@@ -7,7 +7,7 @@ import {
 } from "@razzoozle/web/features/game/contexts/socket-context"
 import { usePlayerStore } from "@razzoozle/web/features/game/stores/player"
 import { useSearch } from "@tanstack/react-router"
-import { ArrowRight, CircleAlert, Clock } from "lucide-react"
+import { CircleAlert, Clock } from "lucide-react"
 import { type FormEvent, useCallback, useEffect, useRef, useState } from "react"
 import toast from "react-hot-toast"
 import { useTranslation } from "react-i18next"
@@ -155,7 +155,7 @@ const Room = () => {
         {isJoining ? (
           <><Clock aria-hidden />{t("game:join.checking")}</>
         ) : (
-          <>{t("game:join.play")}<ArrowRight aria-hidden /></>
+          t("game:join.play")
         )}
       </Button>
     </form>

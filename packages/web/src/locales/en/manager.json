@@ -137,7 +137,8 @@
     "stats": {
       "correctAnswers": "Correct answers",
       "playersAnswered": "Players answered",
-      "avgResponseTime": "Avg. response"
+      "avgResponseTime": "Avg. response",
+      "median": "Median {{value}}"
     },
     "table": {
       "answered": "Answered",
@@ -722,7 +723,7 @@
       "technology": "Technology",
       "other": "Other"
     },
-    "submitLinkUnavailable": "Not yet available — your personal link will be activated soon.",
+    "submitLinkUnavailable": "Your personal submission link is unavailable.",
     "intro": "Review submitted questions and approve them.",
     "approved": "Submission approved",
     "rejected": "Submission rejected",
@@ -1038,6 +1039,7 @@
     "loadFailed": "Failed to load users",
     "invalidInput": "Username and password required",
     "createFailed": "Creation failed",
+    "usernameTaken": "This username is already taken.",
     "networkError": "Network error",
     "usernameLabel": "Username",
     "passwordLabel": "Password",

@@ -22,6 +22,8 @@ pub enum PasswordError {
     Failed(String),
 }
 
+pub const USERNAME_TAKEN: &str = "Username already taken";
+
 impl From<String> for PasswordError {
     fn from(error: String) -> Self {
         Self::Failed(error)
@@ -113,17 +115,20 @@ pub async fn create_user(
     let result = sqlx::query_as::<_, (i64,)>(
         "INSERT INTO users (username, password_hash, role, active, created_at, submit_token) \
          VALUES ($1, $2, $3, true, now(), $4) \
+         ON CONFLICT (username) DO NOTHING \
          RETURNING id",
     )
     .bind(username)
     .bind(&password_hash)
     .bind(role)
     .bind(&submit_token)
-    .fetch_one(pool)
+    .fetch_optional(pool)
     .await
     .map_err(|e| e.to_string())?;
 
-    Ok(result.0)
+    result
+        .map(|(id,)| id)
+        .ok_or_else(|| PasswordError::Failed(USERNAME_TAKEN.to_string()))
 }
 
 /// Resolve the owner user id for a public submit token.

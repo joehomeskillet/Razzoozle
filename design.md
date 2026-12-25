@@ -21,6 +21,7 @@ The two o’s in Razzoozle form a pair of eyes. Use the full wordmark for entry,
 - **School themes.** An uploaded logo replaces the full mark, including the eyes. Render uploads as images and fall back to the trimmed school name on failure. A school name alone also replaces the mark. Keep the entry field light even with a dark game backdrop. Version and source follow `showBranding`.
 - **Contrast.** Use `--entry-ink` for text and `--game-fg`, `--entry-muted` for secondary links, `--entry-line` for field outlines and `--entry-error` for errors. Pair `--color-primary` with `--primary-contrast-text`. For bright primaries, `--entry-focus` switches digits and focus to ink and `--entry-edge` outlines the action. Maintain 4.5:1 for text, 3:1 for control boundaries and a single visible focus indicator.
 - **Small screens.** Keep interactive targets at least 44 px. Fit the PIN, message and action in the visual viewport with the keyboard open at 375 × 667. Support Chrome 100 and iOS 16.0.
+- **Primary actions.** Centre the action labels on the PIN and teacher login screens. Reserve status icons for feedback while the action is running.
 - **Static assets.** Generate launcher PNGs from `public/icon.svg` and the maskable PNG from `public/icon-maskable.svg`. The offline page embeds the bundled wordmark at build time. These assets and link previews use the default brand.
 
 **Canonical accent = AMBER `#ff9900`.** Both the `index.css` (`@theme { --color-accent }`) seed and the `packages/common` theme defaults (`types/theme.ts` + `validators/theme.ts` → `accentColor`) use amber `#ff9900`, applied at runtime by `applyTheme`. (Decision: amber stays.)
@@ -677,6 +678,10 @@ Host/Display facing screens (Lobby, Question Display, Leaderboard, Podium/Recap)
 
 - All of them use the surface card and scrim from §3·B, `text-field-ink`, and the shared `Button`: `stage` to cancel, `danger` to remove or end.
 - The display status panel uses the same viewport height limit as the pairing panel and scrolls internally. On the pairing screen, the app title and fullscreen control share a header. The pairing content scrolls between this header and the waiting message when space runs out.
+
+### Recaps
+
+- Below `md`, the compact award card scrolls independently of the progress and controls. Keep the opaque control row below the card and its buttons at least 44 px tall. This applies to the shared result, podium and round recap.
 
 ### Token Set (Stage Only)
 

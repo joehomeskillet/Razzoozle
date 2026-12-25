@@ -30,6 +30,15 @@ describe("MicroLessonViewer Component (Issue #470 / SDD #470)", () => {
     expect(html).toContain("Folie 1 von 2")
   })
 
+  it("formats each line while preserving numbered and bulleted prefixes", () => {
+    const html = renderToStaticMarkup(
+      <MicroLessonViewer slides={[{ ...sampleSlides[0], content: "Zähle bis **sechs**.\n1. **Eins**\n- **Zwei**" }]} />,
+    )
+    expect(html).toContain("<strong>sechs</strong>")
+    expect(html).toContain("1. <strong>Eins</strong>")
+    expect(html).toContain("- <strong>Zwei</strong>")
+  })
+
   it("renders slide counter and dots container", () => {
     const html = renderToStaticMarkup(
       <MicroLessonViewer slides={sampleSlides} />

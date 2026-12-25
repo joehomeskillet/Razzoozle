@@ -143,13 +143,17 @@ async fn create_after_auth(
     let user_id = match db::users::create_user(pool, &req.username, &req.password, role).await {
         Ok(id) => id,
         Err(PasswordError::Unavailable) => return Err(password_unavailable()),
-        Err(PasswordError::Failed(e)) => {
-            let msg = if e.contains("unique violation") || e.contains("duplicate") {
-                "Username already taken".to_string()
-            } else {
-                format!("Failed to create user: {}", e)
-            };
-            return Err(json_error_response(StatusCode::BAD_REQUEST, msg));
+        Err(PasswordError::Failed(e)) if e == db::users::USERNAME_TAKEN => {
+            return Err(json_error_response(
+                StatusCode::CONFLICT,
+                db::users::USERNAME_TAKEN,
+            ));
+        }
+        Err(PasswordError::Failed(_)) => {
+            return Err(json_error_response(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "Failed to create user",
+            ));
         }
     };
 
@@ -744,6 +748,27 @@ mod tests {
         .await
         .unwrap_err();
         assert_eq!(err.0, StatusCode::INTERNAL_SERVER_ERROR);
+    }
+
+    #[tokio::test]
+    #[ignore = "requires disposable PostgreSQL"]
+    async fn pk6_duplicate_username_returns_conflict() {
+        let pool = crate::migrate::tests::disposable_test_pool().await;
+        let username = format!("pk6-{}", uuid::Uuid::new_v4());
+        let body = || CreateUserRequest {
+            username: username.clone(),
+            password: "test-only".into(),
+            role: None,
+        };
+        let db_pool = Some(pool.clone());
+        let user = create_after_auth(&db_pool, body()).await.unwrap().0;
+        let duplicate = create_after_auth(&db_pool, body()).await.unwrap_err();
+        sqlx::query("DELETE FROM users WHERE id = $1")
+            .bind(user.id)
+            .execute(&pool)
+            .await
+            .unwrap();
+        assert_eq!(duplicate.0, StatusCode::CONFLICT);
     }
 
     #[tokio::test]

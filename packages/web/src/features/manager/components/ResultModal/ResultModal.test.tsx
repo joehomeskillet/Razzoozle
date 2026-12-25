@@ -9,12 +9,17 @@ import { ResultModalProvider, useResultModal } from "@razzoozle/web/features/man
 import { buildQuestionsCsv } from "@razzoozle/web/features/manager/utils/resultExport"
 import { byLabel, cleanup, click, render as renderDom, setupDom } from "@razzoozle/web/features/quizz/components/__tests__/editorHarness"
 import type { TFunction } from "i18next"
+import german from "@razzoozle/web/locales/de/manager.json"
 import type { ReactNode } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it, vi } from "vitest"
 
 vi.mock("react-i18next", () => ({
-  useTranslation: () => ({ t: (key: string) => key }),
+  useTranslation: () => ({
+    t: (key: string, options?: { value: string }) => key === "manager:result.stats.median"
+      ? german.result.stats.median.replace("{{value}}", options!.value)
+      : key,
+  }),
 }))
 
 // `answered` of `players` picked option A, everyone else stayed silent.
@@ -281,6 +286,14 @@ describe("ResultModalHeader", () => {
 })
 
 describe("ResultModalStats", () => {
+  it("labels the median in German and renders subsecond answers in seconds", () => {
+    const result = makeResult(1, 1)
+    result.questions[0].playerAnswers[0].responseMs = 604
+    const html = render(result, <ResultModalStats />)
+    expect(html).toContain("Median 0.6 s")
+    expect(html).toContain("min 0.6 s · max 0.6 s")
+  })
+
   it("shows correct answers percentage for scored questions", () => {
     const html = render(makeResult(2, 1), <ResultModalStats />)
     expect(html).toContain("manager:result.stats.correctAnswers")

@@ -142,7 +142,8 @@
     "stats": {
       "correctAnswers": "Bonnes réponses",
       "playersAnswered": "Joueurs ayant répondu",
-      "avgResponseTime": "Temps moyen"
+      "avgResponseTime": "Temps moyen",
+      "median": "Médiane {{value}}"
     },
     "table": {
       "answered": "A répondu",
@@ -521,7 +522,7 @@
       "technology": "Technologie",
       "other": "Autre"
     },
-    "submitLinkUnavailable": "Pas encore disponible — ton lien personnel sera activé bientôt.",
+    "submitLinkUnavailable": "Ton lien personnel de soumission est indisponible.",
     "intro": "Vérifie les questions proposées et valide-les.",
     "approved": "Proposition approuvée",
     "rejected": "Proposition refusée",
@@ -1004,6 +1005,7 @@
     "loadFailed": "Impossible de charger les utilisateurs",
     "invalidInput": "Nom d'utilisateur et mot de passe requis",
     "createFailed": "Création échouée",
+    "usernameTaken": "Ce nom d’utilisateur est déjà pris.",
     "networkError": "Erreur réseau",
     "usernameLabel": "Nom d'utilisateur",
     "passwordLabel": "Mot de passe",

@@ -117,7 +117,8 @@
     "stats": {
       "correctAnswers": "Risposte corrette",
       "playersAnswered": "Giocatori che hanno risposto",
-      "avgResponseTime": "Tempo medio"
+      "avgResponseTime": "Tempo medio",
+      "median": "Mediana {{value}}"
     },
     "table": {
       "answered": "Risposto",
@@ -521,7 +522,7 @@
       "technology": "Tecnologia",
       "other": "Altro"
     },
-    "submitLinkUnavailable": "Non ancora disponibile — il tuo link personale sarà attivato presto.",
+    "submitLinkUnavailable": "Il tuo link personale per gli invii non è disponibile.",
     "intro": "Esamina le domande inviate e approvale.",
     "approved": "Proposta approvata",
     "rejected": "Proposta rifiutata",
@@ -1004,6 +1005,7 @@
     "loadFailed": "Impossibile caricare gli utenti",
     "invalidInput": "Nome utente e password obbligatori",
     "createFailed": "Creazione non riuscita",
+    "usernameTaken": "Questo nome utente è già in uso.",
     "networkError": "Errore di rete",
     "usernameLabel": "Nome utente",
     "passwordLabel": "Password",

@@ -8,6 +8,7 @@ import type { ManagedUser } from "./users/userManagementApi"
 const mocks = vi.hoisted(() => ({
   t: (key: string) => key,
   createUserApi: vi.fn(),
+  deleteUserApi: vi.fn(),
   resetUserPasswordApi: vi.fn(),
   fetchUsers: vi.fn(async (): Promise<ManagedUser[]> => []),
   createDialogProps: null as null | {
@@ -20,8 +21,10 @@ const mocks = vi.hoisted(() => ({
     onSubmit: (user: ManagedUser) => void
   },
   listProps: null as null | {
+    onOpenDelete: (user: ManagedUser) => void
     onOpenResetPassword: (user: ManagedUser) => void
   },
+  confirmDelete: null as null | (() => Promise<void>),
 }))
 
 vi.mock("react-i18next", () => ({
@@ -54,18 +57,21 @@ vi.mock("@razzoozle/web/features/game/stores/manager", () => ({
 
 vi.mock(
   "@razzoozle/web/features/manager/components/configurations/users/userManagementApi",
-  () => ({
-    bulkUserActionApi: vi.fn(),
+  async (original) => ({
+    ...await original<typeof import("./users/userManagementApi")>(),
     createUserApi: mocks.createUserApi,
-    deleteUserApi: vi.fn(),
+    deleteUserApi: mocks.deleteUserApi,
     fetchUsers: mocks.fetchUsers,
-    parseErrorMessage: vi.fn(async () => null),
     resetUserPasswordApi: mocks.resetUserPasswordApi,
-    toggleUserActiveApi: vi.fn(),
   }),
 )
 
-vi.mock("@razzoozle/web/components/AlertDialog", () => ({ default: () => null }))
+vi.mock("@razzoozle/web/components/AlertDialog", () => ({
+  default: (props: { open: boolean; onConfirm: () => Promise<void> }) => {
+    if (props.open) mocks.confirmDelete = props.onConfirm
+    return null
+  },
+}))
 vi.mock("@razzoozle/web/components/ui", () => ({
   ActionFooterCompact: () => null,
 }))
@@ -122,10 +128,38 @@ describe("ConfigUsers password length validation", () => {
     mocks.createDialogProps = null
     mocks.resetDialogProps = null
     mocks.listProps = null
+    mocks.confirmDelete = null
+    mocks.createUserApi.mockReset()
+    mocks.deleteUserApi.mockReset()
     mocks.fetchUsers.mockResolvedValue([SAMPLE_USER])
   })
 
   afterEach(resetHarness)
+
+  it.each([
+    [409, "manager:users.usernameTaken"],
+    [500, "manager:users.createFailed"],
+  ])("translates a create failure with HTTP %s", async (status, message) => {
+    mocks.createUserApi.mockResolvedValue(new Response('{"error":"server detail"}', { status }))
+    await mount(<ConfigUsers />)
+    await act(async () => {
+      mocks.createDialogProps?.onUsernameChange("alice")
+      mocks.createDialogProps?.onPasswordChange("example")
+    })
+    await act(async () => {
+      mocks.createDialogProps?.onSubmit({ preventDefault: () => undefined } as SyntheticEvent)
+    })
+    expect(toast.error).toHaveBeenCalledExactlyOnceWith(message)
+  })
+
+  it("translates a rejected deletion without displaying the server message", async () => {
+    mocks.deleteUserApi.mockResolvedValue(new Response('{"error":"server detail"}', { status: 403 }))
+    await mount(<ConfigUsers />)
+    await act(async () => mocks.listProps?.onOpenDelete(SAMPLE_USER))
+    await act(async () => mocks.confirmDelete?.())
+    expect(mocks.deleteUserApi).toHaveBeenCalledExactlyOnceWith(SAMPLE_USER.id)
+    expect(toast.error).toHaveBeenCalledExactlyOnceWith("manager:users.deleteFailed")
+  })
 
   it("rejects creating a user with fewer than 6 characters before calling the API", async () => {
     await mount(<ConfigUsers />)

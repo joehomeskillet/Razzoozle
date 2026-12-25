@@ -41,16 +41,19 @@ const podiumHeights = ["90%", "75%", "60%"]
 
 const medalColor = [
   {
-    background: "bg-yellow-500",
-    border: "border-yellow-600",
+    background: "bg-tier-gold",
+    border: "border-tier-gold",
+    text: "text-field-ink",
   },
   {
-    background: "bg-gray-400",
-    border: "border-gray-200",
+    background: "bg-tier-silver",
+    border: "border-tier-silver",
+    text: "text-field-ink",
   },
   {
-    background: "bg-amber-700",
-    border: "border-amber-800",
+    background: "bg-tier-bronze",
+    border: "border-tier-bronze",
+    text: "text-white",
   },
 ]
 
@@ -60,21 +63,17 @@ const Medal = ({ rank }: { rank: number }) => {
   return (
     <div
       className={clsx(
-        "relative flex aspect-square size-14 items-center justify-center overflow-hidden rounded-full border-4 text-2xl font-extrabold text-white drop-shadow-sm md:size-20 md:border-6 md:text-4xl",
+        "relative flex aspect-square size-14 items-center justify-center overflow-hidden rounded-full border-4 text-2xl font-extrabold drop-shadow-sm md:size-20 md:border-6 md:text-4xl",
         color.background,
         color.border,
+        color.text,
       )}
     >
-      <div className="pointer-events-none absolute inset-0 overflow-hidden rounded-full">
+      <div className={clsx("pointer-events-none absolute inset-0 overflow-hidden rounded-full", rank === 3 && "opacity-20")}>
         <div className="absolute top-[30%] left-1/2 h-6 w-[160%] -translate-x-1/2 -rotate-40 bg-white/60" />
         <div className="absolute top-[70%] left-1/2 h-3 w-[160%] -translate-x-1/2 -rotate-40 bg-white/60" />
       </div>
-      <p
-        className="relative z-10"
-        style={{ textShadow: "1px 1px rgba(0,0,0, 0.25)" }}
-      >
-        {rank}
-      </p>
+      <p className="relative z-10">{rank}</p>
     </div>
   )
 }
@@ -355,7 +354,7 @@ const SharePage = ({ id }: Props) => {
                 <p className="text-field-ink line-clamp-2 max-w-full shrink-0 text-center text-base font-bold md:text-lg px-1 break-words">
                   {top3[0].username}
                 </p>
-                <div className="flex w-full flex-1 flex-col items-center justify-between rounded-t-xl bg-[var(--color-accent)] pt-4 pb-4 shadow-xl border-t-2 border-yellow-400/20">
+                <div className="flex w-full flex-1 flex-col items-center justify-between rounded-t-xl bg-[var(--color-accent)] pt-4 pb-4 shadow-xl">
                   <Medal rank={ranks[0]} />
                   <p className="text-xl font-extrabold text-[var(--accent-contrast-text)] tabular-nums md:text-2xl">
                     {top3[0].points}

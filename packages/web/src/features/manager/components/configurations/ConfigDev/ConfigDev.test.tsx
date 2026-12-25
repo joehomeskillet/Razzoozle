@@ -6,13 +6,24 @@ import {
   cleanup, click, emitted, find, fire, perform, render, setupDom,
 } from "@razzoozle/web/features/quizz/components/__tests__/editorHarness"
 import { useThemeStore } from "@razzoozle/web/features/theme/store"
+import german from "@razzoozle/web/locales/de/errors.json"
 import type { ComponentProps } from "react"
 import { afterEach, expect, it, vi } from "vitest"
 import ConfigDev from "./ConfigDev"
+import { useSkeletonDrafts } from "../skeleton/useSkeletonDrafts"
 
 const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }))
 vi.mock("react-hot-toast", () => ({ default: toast }))
-vi.mock("react-i18next", async () => (await import("@razzoozle/web/features/quizz/components/__tests__/editorHarness")).i18nMock)
+vi.mock("react-i18next", async () => {
+  const { i18nMock } = await import("@razzoozle/web/features/quizz/components/__tests__/editorHarness")
+  return { useTranslation: () => {
+    const translation = i18nMock.useTranslation()
+    const t: typeof translation.t = (key, options) => key === "errors:theme.saveFailed"
+      ? german.theme.saveFailed
+      : translation.t(key, options)
+    return { ...translation, t }
+  } }
+})
 vi.mock("@razzoozle/web/features/game/contexts/socket-context", async () => (await import("@razzoozle/web/features/quizz/components/__tests__/editorHarness")).socketContextMock)
 vi.mock("@razzoozle/web/features/manager/contexts/config-context", () => ({ useConfig: () => ({}) }))
 vi.mock("@razzoozle/web/components/ui", async (importOriginal) => ({
@@ -22,7 +33,15 @@ vi.mock("@razzoozle/web/components/ui", async (importOriginal) => ({
   )),
 }))
 vi.mock("../ConfigSkeleton", () => ({
-  default: () => null,
+  default: function SkeletonActions() {
+    const { save, reset, savingKind, resetting } = useSkeletonDrafts()
+    return (
+      <>
+        <Button data-testid="skeleton-save" onClick={() => save("css")} disabled={savingKind !== null} />
+        <Button data-testid="skeleton-reset" onClick={reset} disabled={resetting} />
+      </>
+    )
+  },
   resetTriggerFromClick: () => null,
   restoreResetFocus: () => undefined,
 }))
@@ -33,6 +52,7 @@ vi.mock("@razzoozle/web/components/AlertDialog", () => ({
 
 afterEach(() => {
   cleanup()
+  vi.clearAllMocks()
   useThemeStore.setState(useThemeStore.getInitialState())
 })
 
@@ -55,7 +75,7 @@ it("updates animated CSS only after the server confirms a save or reset", async 
   expect(toast.success).not.toHaveBeenCalled()
 
   await fire(EVENTS.MANAGER.THEME_ERROR, "errors:theme.saveFailed")
-  expect(toast.error).toHaveBeenCalledExactlyOnceWith("errors:theme.saveFailed")
+  expect(toast.error).toHaveBeenCalledExactlyOnceWith(german.theme.saveFailed)
   expect(activeCss()).toBe(".old {}")
   expect(editor().value).toBe(".new {}")
   await click(action("dev-save-btn"))
@@ -73,4 +93,18 @@ it("updates animated CSS only after the server confirms a save or reset", async 
   expect(activeCss()).toBe("")
   expect(editor().value).toBe("")
   expect(toast.success).toHaveBeenLastCalledWith("manager:achievementsConfig.resetDone")
+})
+
+it.each(["save", "reset"])("only reports the skeleton %s failure while its own request is pending", async (action) => {
+  setupDom()
+  await render(<ConfigDev />)
+  await fire(EVENTS.MANAGER.THEME_ERROR, "errors:theme.saveFailed")
+  expect(toast.error).not.toHaveBeenCalled()
+
+  const button = () => find((props) => props["data-testid"] === `skeleton-${action}`)
+  await click(button())
+  expect(button().disabled).toBe(true)
+  await fire(EVENTS.MANAGER.THEME_ERROR, "errors:theme.saveFailed")
+  expect(button().disabled).toBe(false)
+  expect(toast.error).toHaveBeenCalledExactlyOnceWith(german.theme.saveFailed)
 })

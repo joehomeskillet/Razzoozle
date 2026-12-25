@@ -84,6 +84,7 @@ test.beforeAll(async () => {
             import { Route as DisplayPlay } from "@razzoozle/web/pages/display/play"
             import { Route as Trophies } from "@razzoozle/web/pages/trophies/index"
             import { Route as Shared } from "@razzoozle/web/pages/r/$id"
+            import { Route as ManagerLogin } from "@razzoozle/web/pages/(auth)/manager/index"
             import { applyTheme } from "@razzoozle/web/features/theme/apply"
             import { DEFAULT_THEME } from "@razzoozle/common/types/theme"
             import QuizzEditorShell from "@razzoozle/web/features/quizz/components/QuizzEditorShell"
@@ -95,7 +96,10 @@ test.beforeAll(async () => {
             const page = (route, path) => route.update({ id: path, path, getParentRoute: () => root })
             const auth = AuthLayout.update({ id: "/(auth)", getParentRoute: () => root })
             const routeTree = root.addChildren([
-              auth.addChildren([AuthIndex.update({ id: "/", path: "/", getParentRoute: () => auth })]),
+              auth.addChildren([
+                AuthIndex.update({ id: "/", path: "/", getParentRoute: () => auth }),
+                ManagerLogin.update({ id: "/manager", path: "/manager", getParentRoute: () => auth }),
+              ]),
               page(DisplayPlay, "/display/play"),
               page(Trophies, "/trophies/"),
               page(Shared, "/r/$id"),
@@ -198,6 +202,30 @@ async function openPage(
 const shoot = async (page: Page, name: string) => {
   const dir = process.env.JOIN_SHOTS_DIR
   if (dir) await page.screenshot({ path: join(dir, `${name}.png`) })
+}
+
+for (const viewport of [PHONES[1], VIEWPORTS[3], VIEWPORTS[4]]) {
+  const size = `${viewport.width}x${viewport.height}`
+  test(`entry action labels are centred at ${size}`, async ({ page }) => {
+    for (const language of ["de", "fr"]) {
+      for (const [path, id] of [["/", "join-submit"], ["/manager", "login-submit"]]) {
+        await openPage(page, viewport, path, {}, undefined, language)
+        const action = page.getByTestId(id)
+        await expect(action).toBeVisible()
+        await page.evaluate(() => document.fonts.ready)
+        await shoot(page, `pk6-${id}-${language}-${size}`)
+        const { offset, height } = await action.evaluate(el => {
+          const range = document.createRange()
+          range.selectNode(document.createTreeWalker(el, NodeFilter.SHOW_TEXT).nextNode()!)
+          const text = range.getBoundingClientRect()
+          const button = el.getBoundingClientRect()
+          return { offset: text.x + text.width / 2 - button.x - button.width / 2, height: button.height }
+        })
+        expect.soft(Math.abs(offset)).toBeLessThanOrEqual(1)
+        expect.soft(height).toBeGreaterThanOrEqual(TOUCH)
+      }
+    }
+  })
 }
 
 const box = async (locator: Locator) => {

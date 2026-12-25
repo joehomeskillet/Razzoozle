@@ -45,8 +45,6 @@ export const formatDate = (iso: string) => {
   })}`
 }
 
-export const parseTags = (value: string) =>
-  value
-    .split(",")
-    .map((tag) => tag.trim())
-    .filter((tag) => tag.length > 0)
+export const parseTags = (value: string) => [
+  ...new Set(value.split(",").map((tag) => tag.trim()).filter(Boolean)),
+]
