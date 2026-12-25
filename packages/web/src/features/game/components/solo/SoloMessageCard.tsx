@@ -15,7 +15,7 @@ const SoloMessageCard = ({
 }: PropsWithChildren<SoloMessageCardProps>) => (
   <section className="flex min-h-dvh flex-col items-center justify-center bg-field-cream px-4 py-6">
     <div className="w-full max-w-md rounded-[var(--radius-theme)] border border-hairline bg-surface p-5 text-center shadow-[var(--shadow-flat)] sm:p-8">
-      <p role={role} data-testid={testId} className="text-xl font-bold text-balance text-field-ink">
+      <p role={role} data-testid={testId} className="text-xl font-bold text-field-ink">
         {message}
       </p>
       <div className="mt-6 flex flex-col gap-3">{children}</div>

@@ -66,7 +66,9 @@ const StudyPage = () => {
       nextError = "networkError"
     }
     if (requestRef.current !== request) return
-    if (!quiet || (nextError !== "statusError" && nextError !== "networkError")) setError(nextError)
+    // Any other failure of a silent check, such as a slow database, keeps the open page.
+    const lock = nextError === "game:study.assignmentOpen" || nextError === "game:study.gameLive"
+    if (!quiet || !nextError || lock) setError(nextError)
     setLoading(false)
   }, [id])
 

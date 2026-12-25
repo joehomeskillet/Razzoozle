@@ -197,6 +197,11 @@ it("hides the answers when a live game starts and returns to the same question",
   expect(fetchMock).toHaveBeenCalledTimes(3)
   expect(readText(container)).toContain("Second?")
 
+  // The server also answers so when its database is slow.
+  fetchMock.mockResolvedValueOnce(new Response("study_denied", { status: 403 }))
+  await flushAct(() => listeners.get("visibilitychange")!())
+  expect(readText(container)).toContain("Second?")
+
   fetchMock.mockImplementation(async () => new Response("game_live", { status: 403 }))
   await flushAct(() => listeners.get("visibilitychange")!())
   expect(readText(container)).toContain(game.study.gameLive)
