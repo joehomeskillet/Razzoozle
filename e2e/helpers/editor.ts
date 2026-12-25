@@ -18,7 +18,9 @@ export const answerField = (page: Page, letter: string) =>
 export const slide = (page: Page, index: number) =>
   button(page, `Folie ${index}`)
 export const editQuiz = (page: Page, title: string) =>
-  button(page, `„${title}" bearbeiten`)
+  button(page, `«${title}» bearbeiten`)
+export const typeTrigger = (page: Page) =>
+  page.getByTestId("question-type-trigger")
 
 export async function login(page: Page) {
   const { E2E_BASE_URL, E2E_USER, E2E_PW } = process.env
@@ -74,7 +76,7 @@ export async function fillChoice(
 }
 
 export async function chooseType(page: Page, type: string) {
-  await button(page, "Fragetyp wählen").click()
+  await typeTrigger(page).click()
   const option = page
     .getByRole("listbox")
     .getByRole("option", { name: type, exact: true })
@@ -84,7 +86,7 @@ export async function chooseType(page: Page, type: string) {
     exact: true,
   })
   if (await confirm.isVisible()) await confirm.click()
-  await expect(button(page, "Fragetyp wählen")).toHaveText(type)
+  await expect(typeTrigger(page)).toHaveText(type)
 }
 
 export async function saveQuiz(page: Page) {
@@ -157,7 +159,7 @@ export async function searchCatalog(page: Page, prompt: string) {
 export async function cleanCatalog(page: Page, prompt: string) {
   const panel = await searchCatalog(page, prompt)
   const entry = panel.getByRole("button", {
-    name: `„${prompt}“ bearbeiten`,
+    name: `«${prompt}» bearbeiten`,
     exact: true,
   })
   await expect(entry).toBeVisible()

@@ -461,6 +461,8 @@ fn register_duplicate(socket: &SocketRef, ctx: HandlerCtx) {
 
                         match db::duplicate_quiz(
                             &ctx.db_pool,
+                            &source_id,
+                            me,
                             &new_id,
                             &new_subject,
                             copy["questions"].take(),

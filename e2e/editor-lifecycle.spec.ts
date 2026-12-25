@@ -26,6 +26,7 @@ import {
   showArchive,
   slide,
   titleField,
+  typeTrigger,
 } from "./helpers/editor"
 
 const sentenceField = (page: Page) =>
@@ -250,7 +251,7 @@ test("05 saves a sentence builder converted to choice", async ({
   await button(page, "Antwort B als richtig markieren").click()
   await saveQuiz(page)
   await openSavedQuiz(page, title)
-  await expect(button(page, "Fragetyp wählen")).toHaveText("Auswahl")
+  await expect(typeTrigger(page)).toHaveText("Auswahl")
   await expect(answerField(page, "B")).toHaveValue("Der Hund rennt.")
   await expect(button(page, "Antwort B als richtig markieren")).toHaveAttribute(
     "aria-pressed",
@@ -412,7 +413,12 @@ test("11 vocabulary generation leaves the following question intact", async ({
   // configuration request uses the routed socket.
   await page.goto(quizListPath)
   await expect
-    .poll(() => socketReady, { message: "Editor socket upgrades to WebSocket" })
+    .poll(() => socketReady, {
+      message: "Editor socket upgrades to WebSocket",
+      // A routed WebSocket can miss the server's flush of the open poll. The
+      // upgrade then waits for the next ping, about ten seconds later.
+      timeout: 20_000,
+    })
     .toBe(true)
   await page.getByTestId("quizz-create-btn").click()
   await titleField(page).fill(title)
