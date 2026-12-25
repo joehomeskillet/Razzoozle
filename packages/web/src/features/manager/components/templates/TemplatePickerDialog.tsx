@@ -71,6 +71,8 @@ const TemplatePickerDialog = ({
     const cats = new Set(templates.map((t) => t.category))
     return Array.from(cats).sort()
   }, [templates])
+  const categoryLabel = (category: string) =>
+    category === "custom" ? t("manager:templates.categoryCustom") : category
 
   // Filter templates by search query and category
   const filteredTemplates = useMemo(() => {
@@ -239,7 +241,7 @@ const TemplatePickerDialog = ({
                       active={selectedCategory === category}
                       onClick={() => setSelectedCategory(category)}
                     >
-                      {category}
+                      {categoryLabel(category)}
                     </FilterPill>
                   </Fragment>
                 ))}
@@ -294,7 +296,7 @@ const TemplatePickerDialog = ({
                   >
                     <ListRow
                       title={template.name}
-                      meta={`${template.category} · ${template.canUse
+                      meta={`${categoryLabel(template.category)} · ${template.canUse
                         ? t("manager:templates.questionCount", { count: template.questionCount })
                         : t("manager:templates.draft")}`}
                       density="compact"

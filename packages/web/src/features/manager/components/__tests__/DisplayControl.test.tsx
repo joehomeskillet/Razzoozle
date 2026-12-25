@@ -14,6 +14,7 @@ const h = vi.hoisted(() => ({
   handlers: new Map<string, (data: unknown) => void>(),
   buttons: new Map<string, () => void>(),
   socket: { emit: vi.fn() },
+  qr: vi.fn(),
 }))
 
 vi.mock("react-i18next", () => ({
@@ -38,6 +39,12 @@ vi.mock("lucide-react", () => ({
   MonitorCheck: () => null,
 }))
 vi.mock("@razzoozle/web/components/Input", () => ({ default: () => null }))
+vi.mock("@razzoozle/web/components/QRCode", () => ({
+  default: ({ value }: { value: string }) => {
+    h.qr(value)
+    return null
+  },
+}))
 // Record each rendered button under its label, so the test can press it.
 vi.mock("@razzoozle/web/components/Button", () => ({
   default: ({
@@ -66,6 +73,7 @@ const textOf = (node: Node): string =>
 
 describe("DisplayControl", () => {
   const open = vi.fn()
+  const writeText = vi.fn().mockResolvedValue(undefined)
   let root: Root
   let container: Node
 
@@ -76,7 +84,11 @@ describe("DisplayControl", () => {
       createTextNode: (text: string) => ({ nodeType: 3, textContent: text }),
     })
     vi.stubGlobal("document", doc)
-    vi.stubGlobal("window", Object.assign(doc.defaultView, { open }))
+    vi.stubGlobal("window", Object.assign(doc.defaultView, {
+      open,
+      location: { origin: "https://quiz.example", pathname: "/party/manager/game-a" },
+    }))
+    vi.stubGlobal("navigator", { clipboard: { writeText } })
     vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true)
     useManagerStore.setState({
       gameId: "game-a",
@@ -109,6 +121,15 @@ describe("DisplayControl", () => {
       "_blank",
       "noopener",
     )
+  })
+
+  it("shows, encodes and copies the complete pairing address", async () => {
+    const url = "https://quiz.example/display"
+    expect(textOf(container)).toContain(url)
+    expect(h.qr).toHaveBeenCalledWith(url)
+
+    await press("common:copy")
+    expect(writeText).toHaveBeenCalledExactlyOnceWith(url)
   })
 
   it("never opens the current game with the PIN of the previous one", async () => {

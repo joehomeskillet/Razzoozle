@@ -1,4 +1,4 @@
-// The Classic lobby on the satellite: the server answers a display that joins
+// The shared lobby on the satellite: the server answers a display that joins
 // before the start with SHOW_ROOM (Game::display_join_status). Real page, session
 // hook, component map, Room and store; socket, router and shell are stubbed.
 import { EVENTS } from "@razzoozle/common/constants"
@@ -17,6 +17,7 @@ type Handler = (data: unknown) => void
 const h = vi.hoisted(() => ({
   handlers: new Map<string, Set<(data: unknown) => void>>(),
   socket: { connected: true, emit: vi.fn() },
+  qr: vi.fn(),
 }))
 
 vi.mock("@tanstack/react-router", () => ({
@@ -52,7 +53,15 @@ vi.mock("@razzoozle/web/features/game/components/GameWrapper", () => ({
   default: ({ children }: { children?: ReactNode }) => children,
 }))
 // The DOM shim cannot create SVG elements or run animations.
-vi.mock("@razzoozle/web/components/QRCode", () => ({ default: () => null }))
+vi.mock("@razzoozle/web/components/QRCode", () => ({
+  default: ({ value }: { value: string }) => {
+    h.qr(value)
+    return null
+  },
+}))
+vi.mock("@razzoozle/web/features/game/components/display/ExperienceDisplay", () => ({
+  ExperienceDisplay: ({ data }: { data: { mode: string } }) => <div>{data.mode}</div>,
+}))
 vi.mock("@razzoozle/web/components/Avatar", () => ({ default: () => null }))
 vi.mock("@razzoozle/web/components/Loader", () => ({ default: () => null }))
 vi.mock("@razzoozle/web/components/CreamBackdrop", async (original) => ({
@@ -139,7 +148,7 @@ describe("satellite lobby", () => {
       }),
     )
     vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true)
-    useManagerStore.setState({ status: null, gameId: null, players: [] })
+    useManagerStore.setState({ status: null, gameId: null, players: [], experienceTransition: null })
     const element = doc.createElement("div")
     container = element as unknown as FakeNode
     root = createRoot(element as unknown as HTMLElement)
@@ -148,6 +157,7 @@ describe("satellite lobby", () => {
   afterEach(async () => {
     await flushAct(() => root.unmount())
     h.handlers.clear()
+    h.qr.mockClear()
     vi.unstubAllGlobals()
   })
 
@@ -175,6 +185,24 @@ describe("satellite lobby", () => {
     expect(textOf(container)).toContain("123456")
     expect(textOf(container)).toContain("Ada")
     expect(countHostButtons(container)).toBe(0)
+  })
+
+  it.each([
+    ["satellite", SatelliteManagerPage],
+    ["code-paired beamer", DisplayPlayPage],
+  ] as const)("shows the lobby on the %s until the live experience starts", async (_name, Page) => {
+    await render(<Page />)
+    await receive(EVENTS.GAME.STATUS, { name: "SHOW_ROOM", data: { ...LOBBY, totalPlayers: 3 } })
+
+    expect(textOf(container)).toContain("123456")
+    expect(textOf(container)).toMatch(/game:playersJoined\s*3/)
+    expect(h.qr).toHaveBeenCalledWith(expect.stringContaining("123456"))
+
+    // Live experience displays get this instead of a raw SHOW_START status.
+    await receive(EVENTS.EXPERIENCE.TRANSITION, { mode: "pyramidClimb", phase: "intro" })
+
+    expect(textOf(container)).toContain("pyramidClimb")
+    expect(textOf(container)).not.toContain("123456")
   })
 
   it("shows the snapshot count on PIN join and reconnect, then follows live totals", async () => {

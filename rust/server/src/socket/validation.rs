@@ -378,11 +378,19 @@ const SLIDER_LIMIT: f64 = 9_007_199_254_740_991.0;
 ///
 /// On failure returns the first matching i18n key (e.g. `errors:quizz.questionEmpty`).
 pub fn validate_question(q: &Value) -> Result<(), &'static str> {
-    validate_and_normalize_question(&mut q.clone())
+    normalize_question_for_read(&mut q.clone())
 }
 
 /// Validate a question and leave it in the normalized form that must be persisted.
 pub fn validate_and_normalize_question(q: &mut Value) -> Result<(), &'static str> {
+    normalize_question(q, true)
+}
+
+pub(crate) fn normalize_question_for_read(q: &mut Value) -> Result<(), &'static str> {
+    normalize_question(q, false)
+}
+
+fn normalize_question(q: &mut Value, writing: bool) -> Result<(), &'static str> {
     use QuestionType::*;
 
     const INVALID_QUESTION_TYPE: &str = "errors:quizz.invalidQuestionType";
@@ -421,7 +429,7 @@ pub fn validate_and_normalize_question(q: &mut Value) -> Result<(), &'static str
     db::normalize_question(q);
     check_field_types(q)?;
     let question = Question::deserialize(&*q).map_err(|_| INVALID_PAYLOAD)?;
-    validate_parsed_question(&question)
+    validate_parsed_question(&question, writing)
 }
 
 /// `quizzValidator.themeId` of a quiz payload: optional string of at most 80
@@ -438,7 +446,7 @@ pub fn validate_theme_id(quiz: &Value) -> Result<Option<String>, &'static str> {
     Ok(Some(theme_id.to_string()))
 }
 
-fn validate_parsed_question(question: &Question) -> Result<(), &'static str> {
+fn validate_parsed_question(question: &Question, writing: bool) -> Result<(), &'static str> {
     // Base: non-empty question text
     if is_blank(&question.question) {
         return Err("errors:quizz.questionEmpty");
@@ -617,6 +625,9 @@ fn validate_parsed_question(question: &Question) -> Result<(), &'static str> {
             }
             if correct < min || correct > max {
                 return Err("errors:quizz.sliderCorrect");
+            }
+            if writing {
+                validate_slider_grid(min, max, correct, question.step)?;
             }
         }
         Some(QuestionType::MultipleSelect) => {
@@ -803,6 +814,38 @@ fn validate_parsed_question(question: &Question) -> Result<(), &'static str> {
         return Ok(());
     }
     validate_solution_bounds(question)
+}
+
+fn validate_slider_grid(
+    min: f64,
+    max: f64,
+    correct: f64,
+    step: Option<f64>,
+) -> Result<(), &'static str> {
+    let range = max - min;
+    let step = step.unwrap_or_else(|| {
+        // Mirrors sliderDefaultStep in common/src/utils/slider.ts.
+        let places = |value: f64| {
+            value
+                .to_string()
+                .split_once('.')
+                .map_or(0, |(_, fraction)| fraction.len())
+        };
+        let places = (places(min).max(places(max)) as f64)
+            .max(-(range / 10.0).log10().floor()) as u32;
+        format!("1e-{places}").parse().unwrap_or(0.0)
+    });
+    if step - range > 4.0 * f64::EPSILON * step {
+        return Err("errors:quizz.sliderStepRange");
+    }
+    let offset = correct - min;
+    let ticks = offset / step;
+    // Match the native range input's min-based grid, allowing float rounding.
+    let tolerance = (step / 4.0).min(4.0 * f64::EPSILON * min.abs().max(correct.abs()).max(offset));
+    if ticks.is_finite() && (offset - ticks.round() * step).abs() > tolerance {
+        return Err("errors:quizz.sliderOffGrid");
+    }
+    Ok(())
 }
 
 /// Absolute http(s) URL or site-relative `/media/` / `/theme/` path (no `..`).
@@ -1213,6 +1256,27 @@ mod tests {
                 Err("errors:quizz.sliderStepPositive")
             );
         }
+    }
+
+    #[test]
+    fn slider_grid_is_validated_on_save_only() {
+        let mut legacy = slider(0.0, 10.0, 5.0, 3.0);
+        assert!(validate_question(&legacy).is_ok());
+        assert_eq!(
+            validate_and_normalize_question(&mut legacy),
+            Err("errors:quizz.sliderOffGrid")
+        );
+        assert_eq!(
+            validate_and_normalize_question(&mut slider(0.0, 10.0, 0.0, 50.0)),
+            Err("errors:quizz.sliderStepRange")
+        );
+        assert!(validate_and_normalize_question(&mut slider(-0.2, 0.9, 0.4, 0.2)).is_ok());
+        let mut implicit = slider(0.0, 10.0, 5.5, 1.0);
+        implicit.as_object_mut().unwrap().remove("step");
+        assert_eq!(
+            validate_and_normalize_question(&mut implicit),
+            Err("errors:quizz.sliderOffGrid")
+        );
     }
 
     #[derive(serde::Deserialize)]

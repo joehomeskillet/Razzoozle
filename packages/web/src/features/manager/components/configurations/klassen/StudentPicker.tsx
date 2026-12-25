@@ -103,13 +103,13 @@ const StudentPicker = ({
                 <span className="min-w-0 truncate text-[var(--ink)]">
                   {student.displayName}
                   {student.birthdate && (
-                    <span className="ml-2 text-xs font-normal text-[var(--ink-faint)]">
+                    <span className="ml-2 text-xs font-normal text-ink-medium">
                       {formatBirthdate(student.birthdate)}
                     </span>
                   )}
                 </span>
                 {alreadyIn && (
-                  <span className="shrink-0 text-xs text-[var(--ink-faint)]">
+                  <span className="shrink-0 text-xs text-ink-medium">
                     {t("manager:classes.pickerAlreadyIn")}
                   </span>
                 )}

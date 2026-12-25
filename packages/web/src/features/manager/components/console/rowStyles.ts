@@ -31,6 +31,6 @@ export const rowTitleSlotClass = "flex min-w-0 flex-col justify-center max-sm:mi
 export const rowMetaClass = "text-xs leading-4 font-normal text-[var(--ink-subtle)]"
 export const rowLeadingClass = "flex shrink-0 items-center text-[var(--ink-muted)]"
 export const rowActionGroupClass = "flex shrink-0 items-center gap-1 max-sm:ml-auto"
-export const rowActionBase = "shrink-0 text-[var(--ink-faint)]"
+export const rowActionBase = "shrink-0 text-ink-muted"
 export const rowActionHover = "hover:bg-accent-tint hover:text-accent-contrast"
 export const rowActionDestructiveHover = "hover:bg-[var(--state-wrong-soft)] hover:text-[var(--state-wrong)]"

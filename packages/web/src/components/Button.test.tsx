@@ -6,6 +6,7 @@ import Button, { type ButtonVariant } from "./Button"
 it("uses the game primary at rest and derives only interaction colours", () => {
   const html = renderToStaticMarkup(<Button>Go</Button>)
   expect(html).toContain("bg-brand-primary")
+  expect(html).toContain("text-primary-contrast-text")
   expect(html).toContain("hover:bg-primary-hover")
   expect(html).toContain("active:bg-primary-pressed")
 })

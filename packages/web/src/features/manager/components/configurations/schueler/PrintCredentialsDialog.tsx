@@ -45,6 +45,9 @@ const PrintCredentialsDialog = ({
   const [scope, setScope] = useState<"active" | "all" | "selected">("active")
   const [format, setFormat] = useState<"sheets" | "summary">("sheets")
   const [isPrinting, setIsPrinting] = useState(false)
+  const cancelPrintRef = useRef<(() => void) | null>(null)
+  useEffect(() => () => cancelPrintRef.current?.(), [])
+
   // Local pin store for print dialog only — unicast PINS_DATA, not global STUDENT_PIN_DATA
   const [printPinData, setPrintPinData] = useState<PrintPinsData | null>(null)
   const [isLoadingPins, setIsLoadingPins] = useState(false)
@@ -111,14 +114,35 @@ const PrintCredentialsDialog = ({
   }, [classId, students, pinMap, scope])
 
   const handlePrint = useCallback(() => {
+    if (cancelPrintRef.current) return
     setIsPrinting(true)
-    // Use window.print() after render
-    setTimeout(() => {
-      window.print()
+
+    const cleanup = () => {
+      clearTimeout(timer)
+      window.removeEventListener("afterprint", finishPrint)
+      document.body.removeAttribute("data-print-credentials")
+      cancelPrintRef.current = null
+    }
+    const finishPrint = () => {
+      cleanup()
       setIsPrinting(false)
       onOpenChange(false)
+    }
+
+    // Use window.print() after render
+    const timer = setTimeout(() => {
+      document.body.setAttribute("data-print-credentials", "")
+      window.addEventListener("afterprint", finishPrint, { once: true })
+      try {
+        window.print()
+      } catch {
+        cleanup()
+        setIsPrinting(false)
+        toast.error(t("errors:generic.description"))
+      }
     }, 100)
-  }, [onOpenChange])
+    cancelPrintRef.current = cleanup
+  }, [onOpenChange, t])
 
   return (
     <>
@@ -253,7 +277,7 @@ const PrintCredentialsDialog = ({
       {/* Hidden print container — portaled to <body> so the console-shell's
           @media-print display:none cannot swallow it (structural, not CSS). */}
       {createPortal(
-        <div className="print-only" style={{ display: "none" }}>
+        <div className="print-only credential-print" style={{ display: "none" }}>
           {format === "sheets" ? (
             <PrintSheets students={filteredStudents} pins={pinMap} className={selectedClass?.name ?? ""} loginUrl={window.location.origin} />
           ) : (

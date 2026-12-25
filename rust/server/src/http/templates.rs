@@ -261,10 +261,12 @@ pub async fn handle_create_template(
     )
 }
 
-fn validate_template_questions(questions: &mut [Value]) -> Result<(), (StatusCode, String)> {
+fn validate_template_questions(
+    questions: &mut [Value],
+    validate: fn(&mut Value) -> Result<(), &'static str>,
+) -> Result<(), (StatusCode, String)> {
     for q in questions.iter_mut() {
-        crate::socket::validation::validate_and_normalize_question(q)
-            .map_err(|e| (StatusCode::BAD_REQUEST, e.to_string()))?;
+        validate(q).map_err(|e| (StatusCode::BAD_REQUEST, e.to_string()))?;
     }
     Ok(())
 }
@@ -282,7 +284,10 @@ fn quiz_questions_from_template(template: &Value) -> Result<Value, (StatusCode, 
             "errors:quizz.noQuestions".to_string(),
         ));
     }
-    validate_template_questions(&mut questions)?;
+    validate_template_questions(
+        &mut questions,
+        crate::socket::validation::normalize_question_for_read,
+    )?;
     Ok(Value::Array(questions))
 }
 
@@ -290,7 +295,10 @@ fn create_template_in_dir(
     dir: &std::path::Path,
     mut body: TemplateWriteBody,
 ) -> Result<(StatusCode, Json<TemplateFull>), (StatusCode, String)> {
-    validate_template_questions(&mut body.questions)?;
+    validate_template_questions(
+        &mut body.questions,
+        crate::socket::validation::validate_and_normalize_question,
+    )?;
 
     // Generate ID from name
     if body.name.trim().is_empty() {
@@ -385,7 +393,10 @@ fn update_template_in_dir(
         return Err((StatusCode::NOT_FOUND, "Template not found".to_string()));
     }
 
-    validate_template_questions(&mut body.questions)?;
+    validate_template_questions(
+        &mut body.questions,
+        crate::socket::validation::validate_and_normalize_question,
+    )?;
 
     // Build updated template object
     let template = serde_json::json!({
@@ -993,9 +1004,18 @@ mod tests {
             if path.extension().and_then(|x| x.to_str()) != Some("json") {
                 continue;
             }
-            let template = load_template_file(&path).unwrap();
-            if let Err(error) = super::quiz_questions_from_template(&template) {
-                panic!("{}: {error:?}", path.display());
+            let mut template = load_template_file(&path).unwrap();
+            let mut quiz_questions = super::quiz_questions_from_template(&template)
+                .unwrap_or_else(|error| panic!("{}: {error:?}", path.display()));
+            for questions in [
+                template["questions"].as_array_mut().unwrap(),
+                quiz_questions.as_array_mut().unwrap(),
+            ] {
+                super::validate_template_questions(
+                    questions,
+                    crate::socket::validation::validate_and_normalize_question,
+                )
+                .unwrap_or_else(|error| panic!("{}: {error:?}", path.display()));
             }
             checked += 1;
         }

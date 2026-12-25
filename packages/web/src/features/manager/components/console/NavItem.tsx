@@ -108,7 +108,7 @@ const NavItem = ({
           active
             ? "bg-[var(--accent-contrast)] text-white" // token-ok: white-on-accent-contrast, AA per tokens.css §design.md
             : "bg-[var(--surface-4)] text-[var(--ink-muted)] group-hover:bg-[var(--surface-5)]",
-          !isVertical && "absolute -top-0.5 -right-0.5 sm:static",
+          !isVertical && hasBadge && "absolute -top-0.5 -right-0.5 sm:static",
           !hasBadge && "sr-only",
         )}
       >
