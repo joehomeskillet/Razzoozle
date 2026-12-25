@@ -106,6 +106,7 @@
       "missingHeaders": "The columns question, answer1, answer2 and correctIndex are required.",
       "unclosedQuote": "A quotation mark is never closed. Nothing was read from here on.",
       "textAfterQuote": "There is more text after a closing quotation mark.",
+      "extraColumns": "This row has more fields than the header.",
       "invalidCorrectIndex": "correctIndex must point to a filled-in answer. Only filled-in answers are counted, starting at 0.",
       "invalidField": "Invalid value in “{{field}}”."
     }

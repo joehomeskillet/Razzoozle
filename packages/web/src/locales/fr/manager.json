@@ -106,6 +106,7 @@
       "missingHeaders": "Les colonnes question, answer1, answer2 et correctIndex sont requises.",
       "unclosedQuote": "Un guillemet n’est pas fermé. Rien n’a été lu à partir d’ici.",
       "textAfterQuote": "Du texte suit un guillemet fermant.",
+      "extraColumns": "La ligne contient plus de champs que l’en-tête.",
       "invalidCorrectIndex": "correctIndex doit désigner une réponse remplie. Seules les réponses remplies sont comptées, à partir de 0.",
       "invalidField": "Valeur non valide dans « {{field}} »."
     }

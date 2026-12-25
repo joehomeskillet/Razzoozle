@@ -70,6 +70,8 @@ export const useOptimisticConfigToggle = <K extends keyof GameConfigPatch>({
               [patchKey]: next,
             } as GameConfigPatch),
           replies: {
+            [EVENTS.MANAGER.ERROR_MESSAGE]: (message) =>
+              message === "errors:manager.saveFailed" ? message : null,
             [EVENTS.MANAGER.CONFIG]: (config) =>
               config[patchKey as keyof ManagerConfig] === next,
           },

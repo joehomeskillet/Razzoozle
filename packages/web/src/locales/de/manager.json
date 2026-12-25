@@ -106,6 +106,7 @@
       "missingHeaders": "Die Spalten question, answer1, answer2 und correctIndex werden benötigt.",
       "unclosedQuote": "Ein Anführungszeichen wird nicht geschlossen. Ab hier wurde nichts gelesen.",
       "textAfterQuote": "Nach einem schliessenden Anführungszeichen steht weiterer Text.",
+      "extraColumns": "Die Zeile enthält mehr Felder als die Kopfzeile.",
       "invalidCorrectIndex": "correctIndex muss auf eine ausgefüllte Antwort zeigen. Gezählt werden nur ausgefüllte Antworten, ab 0.",
       "invalidField": "Ungültiger Wert in «{{field}}»."
     }
