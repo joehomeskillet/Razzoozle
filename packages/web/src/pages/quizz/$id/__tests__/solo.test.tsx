@@ -109,6 +109,7 @@ beforeEach(() => {
   currentRouteId = "quiz-a"
   mockStore.quizzId = "quiz-a"
   mockStore.phase = "finished"
+  mockStore.playerName = "Alex"
   mockStore.totalPoints = 250
   mockStore.submitError = null
   mockStore.isSubmittingScore = false
@@ -296,6 +297,35 @@ describe("SoloPlayPage route switch score submission (mounted)", () => {
 
     expect(mockStore.resumePendingScore).toHaveBeenCalledWith("quiz-a")
     expect(mockStore.loadQuiz).not.toHaveBeenCalled()
+    expect(mockStore.finishGame).toHaveBeenCalledExactlyOnceWith("quiz-a")
+    await flushAct(() => {
+      root.unmount()
+    })
+  })
+
+  it("asks for a new name before it sends a score with a refused one", async () => {
+    const domDocument = (globalThis as unknown as { document: ReturnType<typeof createDomDocument> })
+      .document
+    // The name field takes the focus when it mounts.
+    const createElement = domDocument.createElement.bind(domDocument)
+    domDocument.createElement = (tag) => Object.assign(createElement(tag), { focus() {} })
+    const root = createRoot(domDocument.createElement("div") as unknown as HTMLElement)
+    mockStore.resumePendingScore.mockReturnValue(true)
+    mockStore.playerName = "\u0085".repeat(4)
+    const html = renderToStaticMarkup(<SoloPlayPage />)
+    expect(html).toContain("game:usernameRequired")
+    expect(html).toContain("common:submit")
+    expect(html).not.toContain('data-testid="finished-screen"')
+
+    await flushAct(() => {
+      root.render(<SoloPlayPage />)
+    })
+    expect(mockStore.finishGame).not.toHaveBeenCalled()
+
+    mockStore.playerName = "Anna"
+    await flushAct(() => {
+      root.render(<SoloPlayPage />)
+    })
     expect(mockStore.finishGame).toHaveBeenCalledExactlyOnceWith("quiz-a")
     await flushAct(() => {
       root.unmount()

@@ -372,19 +372,16 @@ export const getSubmissionById = (id: string): Submission | null => {
   }
 }
 
-const saveSubmission = (data: Submission): void => {
-  assertSafeId(data.id)
+// Changes only the given fields of a record that getSubmissionById accepted.
+// The parsed copy lacks fields the validator drops, so the stored JSON is
+// written back (like setQuizzArchived).
+const patchSubmission = (id: string, changes: Partial<Submission>): void => {
+  assertSafeId(id)
 
-  const dir = getPath("submissions")
+  const file = getPath(`submissions/${id}.json`)
+  const stored = JSON.parse(fs.readFileSync(file, "utf-8"))
 
-  if (!fs.existsSync(dir)) {
-    fs.mkdirSync(dir, { recursive: true })
-  }
-
-  fs.writeFileSync(
-    getPath(`submissions/${data.id}.json`),
-    JSON.stringify(data, null, 2),
-  )
+  fs.writeFileSync(file, JSON.stringify({ ...stored, ...changes }, null, 2))
 }
 
 // Approve a pending submission by appending its question to an existing quizz
@@ -413,7 +410,7 @@ export const approveSubmission = (
     ],
   })
 
-  saveSubmission({ ...submission, status: "approved" })
+  patchSubmission(id, { status: "approved" })
 
   return { quizzId }
 }
@@ -425,17 +422,14 @@ export const rejectSubmission = (
 ): void => {
   assertSafeId(id)
 
-  const submission = getSubmissionById(id)
-
-  if (!submission) {
+  if (!getSubmissionById(id)) {
     throw new Error(`Submission "${id}" not found`)
   }
 
   // WP-17 — persist the optional moderator note + category override identically
   // to the socket REJECT_SUBMISSION path. Only set fields that are present so an
   // absent value never overwrites an existing one with undefined.
-  saveSubmission({
-    ...submission,
+  patchSubmission(id, {
     status: "rejected",
     ...(reason !== undefined ? { rejectionReason: reason } : {}),
     ...(category !== undefined ? { category } : {}),

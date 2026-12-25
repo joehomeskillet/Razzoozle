@@ -11,7 +11,7 @@ import { motion } from "motion/react"
 import { trimWhiteSpace } from "@razzoozle/common/validators/auth"
 import Button from "@razzoozle/web/components/Button"
 import Loader from "@razzoozle/web/components/Loader"
-import { useSoloStore } from "@razzoozle/web/features/game/stores/solo"
+import { needsNameCorrection, useSoloStore } from "@razzoozle/web/features/game/stores/solo"
 import { usePlayerStore } from "@razzoozle/web/features/game/stores/player"
 import ScoreToast from "@razzoozle/web/features/game/components/ScoreToast"
 import SoloRewardToast from "@razzoozle/web/features/game/components/SoloRewardToast"
@@ -142,6 +142,7 @@ const AssignmentPlayPage = () => {
   } = useSoloStore()
 
   const finishedRef = useRef(false)
+  const correctName = needsNameCorrection({ phase, playerName, submitError })
 
   // 1. Load and validate assignment
   useEffect(() => {
@@ -203,11 +204,11 @@ const AssignmentPlayPage = () => {
 
   // 2. When phase = "finished", submit score with assignmentId
   useEffect(() => {
-    if (quizzId !== null && phase === "finished" && !finishedRef.current) {
+    if (quizzId !== null && phase === "finished" && !correctName && !finishedRef.current) {
       finishedRef.current = true
       void finishGame(quizzId)
     }
-  }, [phase, quizzId, finishGame])
+  }, [phase, quizzId, correctName, finishGame])
 
   // 3. Keep player store points in sync
   useEffect(() => {
@@ -258,13 +259,14 @@ const AssignmentPlayPage = () => {
   }
 
   // ─ Name entry
-  if (phase === "name") {
+  if (phase === "name" || correctName) {
     return (
       <NameScreen
         subject={subject}
+        invalidName={correctName ? playerName : undefined}
         onStart={(name) => {
           setPlayerName(trimWhiteSpace(name) || t("game:solo.anonymousName"))
-          startGame()
+          if (!correctName) startGame()
         }}
       />
     )

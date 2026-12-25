@@ -21,12 +21,15 @@ const fieldErrorKey = (value: string): string | null =>
 
 interface NameScreenProps {
   subject: string
+  /** Stored name the server refuses. The quiz is over, only the score waits. */
+  invalidName?: string
   onStart: (name: string) => void
 }
 
-const NameScreen = ({ subject, onStart }: NameScreenProps) => {
-  const [name, setName] = useState("")
-  const [errorKey, setErrorKey] = useState<string | null>(null)
+const NameScreen = ({ subject, invalidName, onStart }: NameScreenProps) => {
+  const correcting = invalidName !== undefined
+  const [name, setName] = useState(invalidName ?? "")
+  const [errorKey, setErrorKey] = useState(correcting ? fieldErrorKey(invalidName) : null)
   const inputRef = useRef<HTMLInputElement>(null)
   const { t } = useTranslation()
   const reduced = useReducedMotion() ?? false
@@ -73,7 +76,7 @@ const NameScreen = ({ subject, onStart }: NameScreenProps) => {
           {subject}
         </h1>
         <p className="mb-6 text-center text-lg text-[color:var(--color-field-ink)]/70">
-          {t("game:solo.play")}
+          {t(correcting ? "game:solo.enterName" : "game:solo.play")}
         </p>
 
         <form
@@ -109,7 +112,7 @@ const NameScreen = ({ subject, onStart }: NameScreenProps) => {
             variant="primary"
             size="lg"
           >
-            {t("game:startGame")}
+            {t(correcting ? "common:submit" : "game:startGame")}
           </Button>
         </form>
       </motion.div>

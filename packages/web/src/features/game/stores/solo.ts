@@ -9,7 +9,7 @@
  */
 import type { SequencingItem, SoloCheckAnswerResponse, SoloQuestion, SoloScoreEntry } from "@razzoozle/common/types/game"
 import { mergeAchievementsConfig } from "@razzoozle/common/achievements"
-import { trimWhiteSpace } from "@razzoozle/common/validators/auth"
+import { storedNameValidator, trimWhiteSpace } from "@razzoozle/common/validators/auth"
 import { v4 as uuid } from "uuid"
 import { create } from "zustand"
 
@@ -324,7 +324,7 @@ function savePendingScore(run: StoredSoloProgress) {
   const key = pendingScoreKey(run.quizzId, run.assignmentId)
   const runs = loadPendingScores(key)
   const index = runs.findIndex(({ submissionId }) => submissionId === run.submissionId)
-  if (index < 0 || run.submitError) {
+  if (index < 0 || run.submitError || runs[index].playerName !== run.playerName) {
     runs[index < 0 ? runs.length : index] = run
     if (!storePendingScores(key, runs)) return false
   }
@@ -365,6 +365,18 @@ export function isFinalRejection(status: number) {
 
 function isRejectedSubmission(error: SubmitError | null): error is RejectedSubmission {
   return error?.kind === "rejected" && error.status !== undefined && isFinalRejection(error.status)
+}
+
+// A finished run resumed from older storage may hold a name the server refuses.
+// The page asks for a new one before finishGame sends the score.
+export function needsNameCorrection(
+  { phase, playerName, submitError }: Pick<SoloState, "phase" | "playerName" | "submitError">,
+) {
+  return (
+    phase === "finished" &&
+    !isRejectedSubmission(submitError) &&
+    !storedNameValidator.safeParse(playerName).success
+  )
 }
 
 function toStoredProgress(state: SoloState, quizzId: string): StoredSoloProgress {
@@ -701,6 +713,9 @@ export const useSoloStore = create<SoloState>((set, get) => ({
     } = get()
     if (startQuizzId !== null && startQuizzId !== id) return
     if (mode !== "ranked" || isSubmittingScore || isRejectedSubmission(submitError)) return
+    // Same rule as the server; see needsNameCorrection.
+    const name = storedNameValidator.safeParse(playerName)
+    if (!name.success) return
 
     const myRunSeq = runSeq
     const isStaleFinish = () =>
@@ -723,7 +738,7 @@ export const useSoloStore = create<SoloState>((set, get) => ({
         headers: { "Content-Type": "application/json" },
         signal: timeout.signal,
         body: JSON.stringify({
-          playerName: trimWhiteSpace(playerName) || "Anonym",
+          playerName: name.data,
           score: totalPoints,
           submissionId,
           // #471: the server reads assignmentId from the JSON body (see

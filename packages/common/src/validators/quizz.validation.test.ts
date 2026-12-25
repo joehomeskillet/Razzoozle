@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url"
 import { describe, expect, it, vi } from "vitest"
 import { questionReadValidator, questionValidator, quizzReadValidator, quizzValidator } from "./quizz"
 import { soloScoreSubmitValidator } from "./solo"
-import { submissionRecordValidator, submissionValidator } from "./submission"
+import { submissionFormValidator, submissionRecordValidator, submissionValidator } from "./submission"
 
 vi.mock("uuid", () => ({
   v4: () => "12345678-1234-1234-1234-123456789012",
@@ -27,6 +27,9 @@ const fixturesPath = join(here, "__fixtures__/question-cases.json")
 const fixtureCases = JSON.parse(
   readFileSync(fixturesPath, "utf8"),
 ) as QuestionFixtureCase[]
+const categoryCases = JSON.parse(
+  readFileSync(join(here, "__fixtures__/submission-category-cases.json"), "utf8"),
+) as Array<{ name: string; category: string | null; valid: boolean }>
 
 const LOCALES = ["de", "en", "es", "fr", "it", "zh"] as const
 
@@ -175,18 +178,25 @@ describe("quiz and submission write validation", () => {
     expect(submissionRecordValidator.parse({ ...storedRecord, submittedBy }).submittedBy).toBe(submittedBy)
   })
 
-  it("treats a null category like a missing one", () => {
-    const submission = { submittedBy: "Anna", question: choice }
+  // http/submit.rs runs the same fixture.
+  it.each(categoryCases)("checks the category like the server: $name", ({ category, valid }) => {
+    const parsed = submissionValidator.safeParse({ submittedBy: "Anna", question: choice, category })
 
-    expect(submissionValidator.parse({ ...submission, category: null }).category).toBeUndefined()
-    expect(submissionValidator.parse(submission).category).toBeUndefined()
+    expect(parsed.success).toBe(valid)
+    if (parsed.success) {
+      expect(parsed.data.category).toBe(category ?? undefined)
+    }
   })
 
-  it("accepts known categories on write and any category that fits the column on read", () => {
+  it("takes only known categories from the public form", () => {
     const submission = { submittedBy: "Anna", question: choice }
 
-    expect(submissionValidator.safeParse({ ...submission, category: "science" }).success).toBe(true)
-    expect(submissionValidator.safeParse({ ...submission, category: "x".repeat(51) }).success).toBe(false)
+    expect(submissionFormValidator.safeParse(submission).success).toBe(true)
+    expect(submissionFormValidator.safeParse({ ...submission, category: "science" }).success).toBe(true)
+    expect(submissionFormValidator.safeParse({ ...submission, category: "Weihnachten" }).success).toBe(false)
+  })
+
+  it("reads any stored category that fits the column", () => {
     expect(submissionRecordValidator.safeParse({ ...storedRecord, category: "🌳".repeat(50) }).success).toBe(true)
     expect(submissionRecordValidator.safeParse({ ...storedRecord, category: "🌳".repeat(51) }).success).toBe(false)
   })
@@ -581,6 +591,69 @@ describe("questionValidator & quizzValidator - field paths", () => {
         configStore.setQuizzArchived("stored", archived)
         expect(JSON.parse(readFileSync(file, "utf8"))).toEqual({ ...stored, archived })
       }
+    } finally {
+      if (prevEnv === undefined) {
+        delete process.env.RAHOOT_CONFIG
+      } else {
+        process.env.RAHOOT_CONFIG = prevEnv
+      }
+      vi.resetModules()
+      rmSync(tempConfig, { recursive: true, force: true })
+    }
+  })
+
+  it("changes only the moderation fields when MCP config-store rejects or approves a submission", async () => {
+    const slider = {
+      question: "Guess?",
+      type: "slider",
+      min: 0,
+      max: 10,
+      correct: 5,
+      step: 1,
+      cooldown: 5,
+      time: 20,
+    }
+    const stored = {
+      id: "stored",
+      submittedBy: "Anna",
+      submittedAt: "2026-01-01T00:00:00.000Z",
+      status: "pending",
+      customNote: "keep",
+      // Left over from an earlier question type; reads drop it.
+      question: { ...slider, answers: ["A", "B"] },
+    }
+    const tempConfig = mkdtempSync(join(tmpdir(), "rzz-mcp-moderation-"))
+    const file = join(tempConfig, "submissions", "stored.json")
+    const prevEnv = process.env.RAHOOT_CONFIG
+    try {
+      mkdirSync(join(tempConfig, "submissions"))
+      mkdirSync(join(tempConfig, "quizz"))
+      writeFileSync(
+        join(tempConfig, "quizz", "target.json"),
+        JSON.stringify({ subject: "Target", questions: [slider] }),
+      )
+
+      process.env.RAHOOT_CONFIG = tempConfig
+      vi.resetModules()
+      const configStore = (await import(
+        /* @vite-ignore */ join(repoRoot, "packages/mcp/src/config-store.ts")
+      )) as {
+        approveSubmission: (id: string, quizzId: string) => unknown
+        rejectSubmission: (id: string, reason?: string, category?: string) => void
+      }
+
+      writeFileSync(file, JSON.stringify(stored))
+      configStore.rejectSubmission("stored", "Duplicate", "science")
+      expect(JSON.parse(readFileSync(file, "utf8"))).toEqual({
+        ...stored,
+        status: "rejected",
+        rejectionReason: "Duplicate",
+        category: "science",
+      })
+
+      writeFileSync(file, JSON.stringify(stored))
+      configStore.approveSubmission("stored", "target")
+      expect(JSON.parse(readFileSync(file, "utf8"))).toEqual({ ...stored, status: "approved" })
     } finally {
       if (prevEnv === undefined) {
         delete process.env.RAHOOT_CONFIG

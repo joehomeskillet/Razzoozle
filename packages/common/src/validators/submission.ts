@@ -3,7 +3,12 @@ import { z } from "zod"
 import { storedNameValidator, trimWhiteSpace } from "./auth"
 import { questionReadValidator, questionValidator } from "./quizz"
 
-// Used on both socket server (input guard) and web client (pre-submit validation)
+// VARCHAR(50) counts code points, not UTF-16 units.
+const storedCategoryValidator = z
+  .string()
+  .refine((category) => [...category].length <= 50, "errors:submission.invalid")
+
+// Matches POST /api/submit/:token (sender_is_valid in rust/server/src/http/submit.rs).
 export const submissionValidator = z.object({
   submittedBy: storedNameValidator,
   question: questionValidator.superRefine(({ question }, ctx) => {
@@ -16,12 +21,17 @@ export const submissionValidator = z.object({
       })
     }
   }),
-  // WP-17 — INPUT: enforce a known category, but optional (old clients send none).
-  // The server treats null like a missing category.
-  category: z
-    .enum(SUBMISSION_CATEGORIES)
+  // The endpoint takes free text and treats null like a missing category.
+  category: storedCategoryValidator
+    // PostgreSQL text cannot hold U+0000.
+    .refine((category) => !category.includes("\0"), "errors:submission.invalid")
     .nullish()
     .transform((category) => category ?? undefined),
+})
+
+// WP-17 — the public form submits over the socket, which takes known categories only.
+export const submissionFormValidator = submissionValidator.extend({
+  category: z.enum(SUBMISSION_CATEGORIES).optional(),
 })
 
 // Server-side full-record validator (used when reading back from disk)
@@ -35,11 +45,7 @@ export const submissionRecordValidator = submissionValidator.extend({
   // WP-17 — ON DISK: drop-safe. category is a free string here (NOT z.enum) so a
   // future enum rename never silently drops a persisted record on read.
   rejectionReason: z.string().max(500).optional(),
-  // VARCHAR(50) counts code points, not UTF-16 units.
-  category: z
-    .string()
-    .refine((category) => [...category].length <= 50)
-    .optional(),
+  category: storedCategoryValidator.optional(),
 })
 
 export type SubmissionRecord = z.infer<typeof submissionRecordValidator>

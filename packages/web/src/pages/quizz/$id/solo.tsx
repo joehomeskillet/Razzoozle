@@ -17,6 +17,7 @@ import ScoreToast from "@razzoozle/web/features/game/components/ScoreToast"
 import SoloRewardToast from "@razzoozle/web/features/game/components/SoloRewardToast"
 import SoloAnswers from "@razzoozle/web/features/game/components/states/SoloAnswers"
 import {
+  needsNameCorrection,
   type SoloPhase,
   useSoloStore,
 } from "@razzoozle/web/features/game/stores/solo"
@@ -102,6 +103,8 @@ const SoloPlayPage = () => {
     reset,
   } = useSoloStore()
 
+  const correctName = needsNameCorrection({ phase, playerName, submitError })
+
   // Track if finishGame has been called for the current quiz run to avoid
   // double-submit. Reset whenever the route quiz id changes or on replay.
   const finishedRef = useRef(false)
@@ -125,6 +128,7 @@ const SoloPlayPage = () => {
   // When phase transitions to "finished" for the current quiz id, POST the score once.
   useEffect(() => {
     if (
+      !correctName &&
       shouldAutoSubmitSoloScore({
         phase,
         quizzId,
@@ -135,7 +139,7 @@ const SoloPlayPage = () => {
       finishedRef.current = true
       void finishGame(id)
     }
-  }, [phase, id, quizzId, finishGame])
+  }, [phase, id, quizzId, correctName, finishGame])
 
   // Keep the player store's point counter in sync for the bottom bar reference.
   useEffect(() => {
@@ -169,13 +173,14 @@ const SoloPlayPage = () => {
   }
 
   // ---- Name entry ----
-  if (phase === "name") {
+  if (phase === "name" || correctName) {
     return (
       <NameScreen
         subject={subject}
+        invalidName={correctName ? playerName : undefined}
         onStart={(name) => {
           setPlayerName(trimWhiteSpace(name) || "Anonym")
-          startGame()
+          if (!correctName) startGame()
         }}
       />
     )
