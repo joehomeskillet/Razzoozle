@@ -80,8 +80,10 @@ vi.mock("@razzoozle/web/features/game/stores/sound", () => ({
     selector({ muted: false }),
 }))
 
-vi.mock("@razzoozle/web/features/game/utils/sfx", () => ({
+vi.mock("@razzoozle/web/features/game/utils/sfx", async (original) => ({
+  ...(await original<object>()),
   useSoundUrl: (slot: string) => slot,
+  usePodiumSoundPreload: () => {},
 }))
 
 const audio = vi.hoisted(() => ({ play: vi.fn(), stop: vi.fn() }))

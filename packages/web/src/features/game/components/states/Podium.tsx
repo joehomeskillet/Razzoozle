@@ -6,7 +6,11 @@ import { resolveThemeTokenColor } from "@razzoozle/web/experiences/_core/color/r
 import { pixiContrastRatio } from "@razzoozle/web/experiences/_core/color/contrast"
 import { dispatchCelebration } from "@razzoozle/web/experiences/shared/celebration/ConfettiAdapter"
 import { hapticWin } from "@razzoozle/web/features/game/utils/haptics"
-import { useSoundUrl } from "@razzoozle/web/features/game/utils/sfx"
+import {
+  PODIUM_SLOTS,
+  usePodiumSoundPreload,
+  useSoundUrl,
+} from "@razzoozle/web/features/game/utils/sfx"
 import { useSfx } from "@razzoozle/web/features/game/utils/useSfx"
 import { useExperienceTimeline } from "@razzoozle/web/features/experience/timeline/useExperienceTimeline"
 import { EASE, useReveal } from "@razzoozle/web/features/game/animation/presets"
@@ -63,7 +67,6 @@ function isManagerRecap(
 // used (Three → Second → SnearRoll → First, one step per PODIUM_REVEAL_STEP_MS).
 const PODIUM_REVEAL_STEP_MS = 2000
 const PODIUM_REVEAL_STEPS = 4
-const podiumSlots = ["podiumThree", "podiumSecond", "podiumSnearRoll", "podiumFirst"] as const
 
 /**
  * Maps elapsed phase time into the podium's 4 discrete reveal steps. Pure and
@@ -126,7 +129,8 @@ const usePodiumAnimation = (
   // and does not bring it back. The confetti is a one-shot burst of the shared
   // celebration adapter ("game-win", issue 918).
   const lastCue = useRef(0)
-  const play = useSfx(useSoundUrl(podiumSlots[apparition - 1] ?? "podiumThree"), 0.1)
+  usePodiumSoundPreload()
+  const play = useSfx(useSoundUrl(PODIUM_SLOTS[apparition - 1] ?? "podiumThree"), 0.1)
   useEffect(() => {
     if (apparition <= lastCue.current) return
     let cancelled = false

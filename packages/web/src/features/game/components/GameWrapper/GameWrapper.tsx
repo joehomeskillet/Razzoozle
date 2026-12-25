@@ -12,6 +12,7 @@ import GameControlPanel from "./GameControlPanel"
 import LowLatencyHealth from "@razzoozle/web/features/game/components/LowLatencyHealth"
 import { getLowLatencyPref } from "@razzoozle/web/features/game/utils/lowLatencyPref"
 import { preloadFirstCorrectSound } from "@razzoozle/web/features/game/utils/firstCorrectSound"
+import { usePodiumSoundPreload } from "@razzoozle/web/features/game/utils/sfx"
 import { useAudioUnlock } from "@razzoozle/web/features/game/hooks/useAudioUnlock"
 import { useWakeLock } from "@razzoozle/web/features/game/hooks/useWakeLock"
 import {
@@ -175,6 +176,15 @@ const GameWrapper = ({
   useEffect(() => {
     if (statusName === STATUS.SELECT_ANSWER) preloadFirstCorrectSound()
   }, [statusName])
+
+  // The podium follows the last question and may play its fanfare at once. Only
+  // host and display show it, and the experience scenes have their own finale.
+  usePodiumSoundPreload(
+    manager === true &&
+      contentTransitionKey === undefined &&
+      questionStates != null &&
+      questionStates.current >= questionStates.total,
+  )
 
   const handleNext = () => {
     setIsDisabled(true)
