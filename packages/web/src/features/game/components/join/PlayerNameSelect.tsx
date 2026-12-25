@@ -296,16 +296,12 @@ const PlayerNameSelect = ({
                 onClick={() => handleRowClick(entry.studentId, entry.alreadyJoined)}
                 className={clsx(
                   "flex items-center gap-3 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface)] px-4 py-3 transition-colors",
-                  isActive &&
-                    "outline-2 -outline-offset-2 outline-[var(--color-primary)]",
-                  isDisabledRow ? "cursor-not-allowed" : "cursor-pointer",
+                  isActive && "outline-2 -outline-offset-2 outline-field-ink",
+                  isDisabledRow ? "cursor-not-allowed" : "cursor-pointer hover:bg-field-cream",
                   isDisabledRow && !isActive && "opacity-50",
                   isSelected && !isDisabledRow && "ring-2 ring-[var(--color-primary)]",
                 )}
                 tabIndex={-1}
-                onMouseEnter={() => {
-                  commitActive(entry.studentId, false)
-                }}
               >
                 {/* Avatar */}
                 <Avatar src={undefined} name={entry.displayName} size={40} />

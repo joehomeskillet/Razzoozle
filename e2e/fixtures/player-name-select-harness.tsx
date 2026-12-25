@@ -36,5 +36,6 @@ createRoot(root).render(
         picks.push(studentId)
       }}
     />
+    <button type="button">After roster</button>
   </I18nextProvider>,
 )

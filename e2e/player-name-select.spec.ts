@@ -3,9 +3,10 @@
 import { expect, test, type Locator, type Page } from "@playwright/test"
 import path from "node:path"
 import { fileURLToPath, pathToFileURL } from "node:url"
+import { playerViewports } from "./helpers/live-game"
 
 const ORIGIN = "http://127.0.0.1:4215"
-const PHONE = { width: 375, height: 667 }
+const PHONE = playerViewports[0].viewport
 
 const e2eDir = path.dirname(fileURLToPath(import.meta.url))
 const webDir = path.resolve(e2eDir, "../packages/web")
@@ -155,10 +156,7 @@ test("tab, arrows, enter and escape drive one visible roster option", async ({
   await expect(options.nth(7)).toHaveAttribute("aria-disabled", "true")
 
   await page.keyboard.press("Tab")
-  await expect(list).not.toBeFocused()
-  expect(
-    await page.evaluate(() => document.activeElement?.getAttribute("role")),
-  ).not.toBe("option")
+  await expect(page.getByRole("button", { name: "After roster" })).toBeFocused()
   await page.keyboard.press("Shift+Tab")
   await expect(list).toBeFocused()
 
@@ -193,11 +191,34 @@ test("tab, arrows, enter and escape drive one visible roster option", async ({
     (await chosen.getAttribute("id"))!,
   )
   await expectActiveContour(chosen)
+  const hovered = options.nth(1)
+  const idleBackground = await hovered.evaluate((el) => getComputedStyle(el).backgroundColor)
+  await hovered.hover()
+  await expect(list).toHaveAttribute(
+    "aria-activedescendant",
+    (await chosen.getAttribute("id"))!,
+  )
+  await expect.poll(() => hovered.evaluate((el) => getComputedStyle(el).backgroundColor))
+    .not.toBe(idleBackground)
   await page.keyboard.press("Enter")
   expect(await picks(page)).toEqual([3])
   await expect(search).toBeFocused()
   await expect(list).toHaveCount(0)
 })
+
+for (const { viewport } of playerViewports) {
+  test(`active roster contour has 3:1 contrast with a white primary at ${viewport.width}px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize(viewport)
+    await page.evaluate(() => document.documentElement.style.setProperty("--color-primary", "white"))
+    const search = page.getByRole("textbox", { name: "Find your name" })
+    await search.focus()
+    await page.keyboard.press("Tab")
+    await expect(page.getByRole("listbox")).toBeFocused()
+    await expectActiveContour(row(page, 1))
+  })
+}
 
 test("a click on a joined row keeps listbox focus and does not confirm another name", async ({
   page,
