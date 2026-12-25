@@ -15,7 +15,6 @@ import { useThemeStore } from "@razzoozle/web/features/theme/store"
 import { createFileRoute, useNavigate, useParams } from "@tanstack/react-router"
 import { useEffect, useState } from "react"
 import { useTranslation } from "react-i18next"
-import { z } from "zod"
 
 // The satellite is a display-only "kiosk" client: a Raspberry Pi wired to a
 // beamer/TV renders this route fullscreen, while the real manager drives the
@@ -29,16 +28,6 @@ import { z } from "zod"
 //
 // Without a valid credential the page falls back to `/display`, which shows a
 // fresh pairing code.
-
-const searchSchema = z.object({
-  // `?satellite=true` signals that route-level auth is intentionally skipped;
-  // the socket.io token is the only credential.
-  satellite: z.coerce.boolean().optional(),
-  // Bleibt im Schema: dokumentiert den Kiosk-URL-Contract (?token=...) und
-  // verhindert, dass der Router den Param strippt — GELESEN wird der Token
-  // modulglobal in socket-context.tsx (resolveSatelliteAuth), nicht hier.
-  token: z.coerce.string().optional(),
-})
 
 // The PIN stays in the fragment (never sent to the server) so a reload pairs again.
 const readPin = (): string | null =>
@@ -186,5 +175,16 @@ export function SatelliteManagerPage() {
 
 export const Route = createFileRoute("/satellite/$gameId")({
   component: SatelliteManagerPage,
-  validateSearch: searchSchema,
+  validateSearch: ({ satellite, token }: Record<string, unknown>): {
+    satellite?: boolean
+    token?: string
+  } => ({
+    // `?satellite=true` signals that route-level auth is intentionally skipped;
+    // the socket.io token is the only credential.
+    satellite: satellite === undefined ? undefined : Boolean(satellite),
+    // Bleibt im Schema: dokumentiert den Kiosk-URL-Contract (?token=...) und
+    // verhindert, dass der Router den Param strippt — GELESEN wird der Token
+    // modulglobal in socket-context.tsx (resolveSatelliteAuth), nicht hier.
+    token: token === undefined ? undefined : String(token),
+  }),
 })

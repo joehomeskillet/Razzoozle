@@ -6,7 +6,7 @@ import {
   useSocket,
 } from "@razzoozle/web/features/game/contexts/socket-context"
 import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
-import { resolveDefaultManagerTab } from "@razzoozle/web/features/manager/components/configurations"
+import { resolveDefaultManagerTab } from "@razzoozle/web/features/manager/components/configurations/tabRules"
 import {
   createFileRoute,
   Outlet,

@@ -11,6 +11,7 @@ import {
 import { applyTheme, fetchTheme } from "@razzoozle/web/features/theme/apply"
 import { sanitizeAnimatedCss } from "@razzoozle/web/features/theme/sanitizeAnimatedCss"
 import { useThemeStore } from "@razzoozle/web/features/theme/store"
+import { loadRouteTranslations } from "@razzoozle/web/i18n"
 import {
   createRootRoute,
   Outlet,
@@ -115,6 +116,7 @@ const GameLayout = () => {
 }
 
 export const Route = createRootRoute({
+  beforeLoad: ({ location }) => loadRouteTranslations(location.pathname),
   component: () => (
     <SocketProvider>
       {/* Top-level safety net for non-router render errors. The router's own

@@ -20,7 +20,7 @@ import Podium from "@razzoozle/web/features/game/components/states/Podium"
 import { applyTheme } from "@razzoozle/web/features/theme/apply"
 
 import { cssColorToPixiNumber } from "../_core/color/resolveThemeColor"
-import { pixiContrastRatio } from "../_core/presenter-hud"
+import { pixiContrastRatio } from "../_core/color/contrast"
 import { DeepSeaPresenterHud } from "../deep-sea/DeepSeaPresenterHud"
 import { PyramidPlayerStatus } from "../pyramid/PyramidPlayerStatus"
 import { PyramidPresenterHud } from "../pyramid/PyramidPresenterHud"

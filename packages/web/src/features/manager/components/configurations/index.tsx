@@ -10,6 +10,12 @@ import ConfigAI from "@razzoozle/web/features/manager/components/configurations/
 import ConfigAchievements from "@razzoozle/web/features/manager/components/configurations/ConfigAchievements"
 import ConfigCatalog from "@razzoozle/web/features/manager/components/configurations/ConfigCatalog"
 import ConfigDev from "./ConfigDev"
+import {
+  BUILTIN_TAB_RULES,
+  isTabAllowed,
+  TAB_STORAGE_KEY,
+  type TabRule,
+} from "./tabRules"
 import ConfigGameMode from "@razzoozle/web/features/manager/components/configurations/ConfigGameMode"
 import ConfigManageQuizz from "@razzoozle/web/features/manager/components/configurations/ConfigManageQuizz"
 import ConfigMedia from "@razzoozle/web/features/manager/components/configurations/ConfigMedia"
@@ -80,24 +86,10 @@ export type ActionFooterPolicy =
  */
 export type ActionFooterVariant = "default" | "compact"
 
-export type TabDef = {
-  key: string
+type TabView = {
   nameKey: string
   icon: LucideIcon
   component: ComponentType
-  /**
-   * Role visibility gate.
-   *  - undefined → visible to both user and admin
-   *  - "admin" → admin only
-   *  - "user" → user only
-   */
-  roleGate?: "user" | "admin"
-  /**
-   * Feature gate.
-   *  - "devMode" → only when RAZZOOLE_DEV is on
-   *  - "klassenEnabled" → only when klassenEnabled is true
-   */
-  gated?: "devMode" | "klassenEnabled"
   /**
    * Footer variant. "default" → standard ActionFooter zones; "compact" →
    * CompactIconBar. Optional — undefined falls back to "default" at runtime.
@@ -105,12 +97,11 @@ export type TabDef = {
   actionFooterVariant?: ActionFooterVariant
 } & ActionFooterPolicy
 
-// The built-in sections, in display order. The nav rail maps each to a NavItem;
-// the matching component renders in the console panel.
-// Exported for route-level default-tab resolution (`/manager/config` redirect).
-export const BUILTIN_TABS: TabDef[] = [
-  {
-    key: "play",
+export type TabDef = TabRule & TabView
+
+// UI bindings are only needed when the console renders.
+const TAB_VIEWS: Record<(typeof BUILTIN_TAB_RULES)[number]["key"], TabView> = {
+  play: {
     nameKey: "manager:tabs.play",
     icon: Play,
     component: ConfigSelectQuizz,
@@ -119,8 +110,7 @@ export const BUILTIN_TABS: TabDef[] = [
     // bottom bar order remains Copy, Spieloptionen, Start.
     actionFooterVariant: "compact",
   },
-  {
-    key: "quiz",
+  quiz: {
     nameKey: "manager:tabs.quizz",
     icon: ListChecks,
     component: ConfigManageQuizz,
@@ -130,42 +120,35 @@ export const BUILTIN_TABS: TabDef[] = [
     // users tabs in #1045.
     actionFooterVariant: "compact",
   },
-  {
-    key: "catalog",
+  catalog: {
     nameKey: "manager:tabs.catalog",
     icon: Library,
     component: ConfigCatalog,
     actionFooter: "required",
     actionFooterVariant: "compact",
   },
-  {
-    key: "classes",
+  classes: {
     nameKey: "manager:tabs.klassen",
     icon: GraduationCap,
     component: ConfigKlassen,
-    gated: "klassenEnabled",
     actionFooter: "required",
     actionFooterVariant: "compact",
   },
-  {
-    key: "students",
+  students: {
     nameKey: "manager:tabs.schueler",
     icon: Users,
     component: ConfigSchueler,
-    gated: "klassenEnabled",
     actionFooter: "required",
     actionFooterVariant: "compact",
   },
-  {
-    key: "media",
+  media: {
     nameKey: "manager:tabs.media",
     icon: Images,
     component: ConfigMedia,
     actionFooter: "required",
     actionFooterVariant: "compact",
   },
-  {
-    key: "results",
+  results: {
     nameKey: "manager:tabs.results",
     icon: Trophy,
     component: ConfigResults,
@@ -174,175 +157,89 @@ export const BUILTIN_TABS: TabDef[] = [
       "Results are reviewed in the list; this tab has no footer actions",
     actionFooterVariant: "compact",
   },
-  {
-    key: "submissions",
+  submissions: {
     nameKey: "manager:tabs.submissions",
     icon: ClipboardList,
     component: ConfigSubmissions,
     actionFooter: "required",
     actionFooterVariant: "compact",
   },
-  {
-    key: "profile",
+  profile: {
     nameKey: "manager:tabs.profile",
     icon: User,
     component: ConfigProfile,
     actionFooter: "required",
     actionFooterVariant: "compact",
   },
-  {
-    key: "gamemode",
+  gamemode: {
     nameKey: "manager:tabs.gamemode",
     icon: Users,
     component: ConfigGameMode,
-    roleGate: "admin",
     actionFooter: "none",
     actionFooterReason:
       "Each control saves itself; this tab has no footer actions",
     actionFooterVariant: "compact",
   },
-  {
-    key: "ai",
+  ai: {
     nameKey: "manager:tabs.ki",
     icon: Sparkles,
     component: ConfigAI,
-    roleGate: "admin",
     actionFooter: "required",
     actionFooterVariant: "compact",
   },
-  {
-    key: "achievements",
+  achievements: {
     nameKey: "manager:tabs.achievements",
     icon: Award,
     component: ConfigAchievements,
-    roleGate: "admin",
     actionFooter: "required",
     actionFooterVariant: "compact",
   },
-  {
-    key: "running",
+  running: {
     nameKey: "manager:tabs.running",
     icon: Radio,
     component: RunningGamesSection,
-    roleGate: "admin",
     actionFooter: "none",
     actionFooterReason:
       "Running games are monitored in the list; this tab has no footer actions",
     actionFooterVariant: "compact",
   },
-  {
-    key: "users",
+  users: {
     nameKey: "manager:tabs.users",
     icon: UserCog,
     component: ConfigUsers,
-    roleGate: "admin",
     actionFooter: "required",
     actionFooterVariant: "compact",
   },
-  {
-    key: "design",
+  design: {
     nameKey: "manager:tabs.design",
     icon: Palette,
     component: ConfigTheme,
-    roleGate: "admin",
     actionFooter: "required",
     // WP wp-b-6 — design tab joined the AF-compact rollout (PR #1045
     // landed play/users/catalog). Reset + Save collapse into the icon bar;
     // the host stays the gradient band so the wave-1 chrome is unchanged.
     actionFooterVariant: "compact",
   },
-  {
-    key: "labels",
+  labels: {
     nameKey: "manager:tabs.labels",
     icon: Puzzle,
     component: ConfigLabels,
-    roleGate: "admin",
-    gated: "klassenEnabled",
     actionFooter: "required",
     actionFooterVariant: "compact",
   },
-  {
-    key: "dev",
+  dev: {
     nameKey: "manager:tabs.dev",
     icon: Terminal,
-    gated: "devMode",
-    roleGate: "admin",
     component: ConfigDev,
     actionFooter: "required",
     actionFooterVariant: "compact",
   },
-]
-
-/**
- * Visibility gate for builtins based on role, dev mode, and klassenEnabled.
- */
-export const isTabAllowed = (
-  tab: TabDef,
-  opts: { devMode: boolean; klassenEnabled: boolean; role: "admin" | "user" | null },
-): boolean => {
-  // Dev mode gate
-  if (tab.gated === "devMode" && !opts.devMode) {
-    return false
-  }
-
-  // Klassen enabled gate
-  if (tab.gated === "klassenEnabled" && !opts.klassenEnabled) {
-    return false
-  }
-
-  // Role gate
-  if (tab.roleGate && tab.roleGate !== opts.role) {
-    return false
-  }
-
-  return true
 }
 
-/** localStorage key for last-selected manager tab (reload continuity only). */
-export const TAB_STORAGE_KEY = "rahoot_manager_tab"
-
-// Map old German/alternate tab keys to new English keys for backwards compatibility.
-export const oldToNewTabKeyMap: Record<string, string> = {
-  klassen: "classes",
-  schueler: "students",
-  ki: "ai",
-  quizz: "quiz",
-}
-
-/**
- * Default tab for `/manager/config` redirect: last valid stored tab, else first
- * allowed under current role/config gates. Unregistered/missing storage falls
- * through. Does not 404 — always returns a concrete key.
- */
-export const resolveDefaultManagerTab = (opts?: {
-  devMode?: boolean
-  klassenEnabled?: boolean
-  role?: "admin" | "user" | null
-}): string => {
-  const gateOpts = {
-    devMode: Boolean(opts?.devMode),
-    klassenEnabled: Boolean(opts?.klassenEnabled ?? false),
-    role: opts?.role ?? "user",
-  }
-  const allowed = BUILTIN_TABS.filter((tab) => isTabAllowed(tab, gateOpts))
-  const fallback = allowed[0]?.key ?? BUILTIN_TABS[0].key
-
-  try {
-    if (typeof window === "undefined") return fallback
-    let stored = window.localStorage.getItem(TAB_STORAGE_KEY)
-    if (!stored) return fallback
-    // Backwards compatibility: map old German keys to new English keys
-    if (stored in oldToNewTabKeyMap) {
-      stored = oldToNewTabKeyMap[stored]
-    }
-    // Valid = known builtin key AND currently allowed
-    if (allowed.some((tab) => tab.key === stored)) return stored
-  } catch {
-    // Ignore storage failures (private mode / quota).
-  }
-
-  return fallback
-}
+export const BUILTIN_TABS: TabDef[] = BUILTIN_TAB_RULES.map((rule) => ({
+  ...rule,
+  ...TAB_VIEWS[rule.key],
+}))
 
 /**
  * Compact brand mark for the console header band. Mirrors <Background>'s themed
