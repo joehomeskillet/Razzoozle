@@ -374,8 +374,10 @@ it("saves a micro-lesson with a single filled line", async () => {
 
   expect(io.toast.error).not.toHaveBeenCalled()
   expect(io.emit).toHaveBeenLastCalledWith(EVENTS.QUIZZ.SAVE, expect.objectContaining({
-    questions: [expect.objectContaining({ type: "micro-lesson", answers: ["One line"], solutions: [] })],
+    questions: [expect.objectContaining({ type: "micro-lesson", answers: ["One line"] })],
   }))
+  const [payload] = sent(EVENTS.QUIZZ.SAVE)
+  expect(payload.questions[0]).not.toHaveProperty("solutions")
 })
 
 it.each(["bonus", "practice"] as const)(
