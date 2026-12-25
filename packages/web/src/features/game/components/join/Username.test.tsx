@@ -45,9 +45,13 @@ const socketHarness = vi.hoisted(() => {
   }
 })
 
+const preloadRoute = vi.hoisted(() => vi.fn(async (_options: unknown) => undefined))
+const router = { preloadRoute }
+
 vi.mock("@tanstack/react-router", () => ({
   createFileRoute: () => (options: unknown) => ({ options }),
   useNavigate: () => () => undefined,
+  useRouter: () => router,
   useSearch: () => ({}),
 }))
 
@@ -363,6 +367,7 @@ beforeAll(async () => {
 beforeEach(() => {
   socketHarness.reset()
   toastError.mockReset()
+  preloadRoute.mockClear()
   usePlayerStore.getState().reset()
   usePlayerStore.getState().setGameId("game-1")
   const doc = createDocument()
@@ -910,5 +915,41 @@ describe("PlayerAuthPage error messages", () => {
     expect(alertNode()?.textContent).toBe(errorsDe.game.notFound)
     expect(studentSearchNode()?.getAttribute("aria-describedby")).toBe("class-roster-error")
     expect(toastError).not.toHaveBeenCalled()
+  })
+})
+
+describe("PlayerAuthPage game preload", () => {
+  it("preloads the game at idle after the room accepts the code", () => {
+    const requestIdleCallback = vi.fn((_callback: () => void) => 1)
+    Object.assign(window, { requestIdleCallback, cancelIdleCallback: vi.fn() })
+    mount(<PlayerAuthPage />)
+    expect(requestIdleCallback).not.toHaveBeenCalled()
+
+    act(() => socketHarness.fire(EVENTS.GAME.SUCCESS_ROOM, { gameId: "accepted-room" }))
+    expect(requestIdleCallback).toHaveBeenCalledTimes(1)
+    expect(preloadRoute).not.toHaveBeenCalled()
+
+    requestIdleCallback.mock.calls[0]![0]()
+    expect(preloadRoute).toHaveBeenCalledWith({
+      to: "/party/$gameId",
+      params: { gameId: "accepted-room" },
+    })
+  })
+
+  it("warms the game with a timer on browsers without requestIdleCallback", () => {
+    vi.useFakeTimers()
+    try {
+      mount(<PlayerAuthPage />)
+      act(() => socketHarness.fire(EVENTS.GAME.SUCCESS_ROOM, "accepted-room"))
+      expect(preloadRoute).not.toHaveBeenCalled()
+
+      act(() => vi.runOnlyPendingTimers())
+      expect(preloadRoute).toHaveBeenCalledExactlyOnceWith({
+        to: "/party/$gameId",
+        params: { gameId: "accepted-room" },
+      })
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

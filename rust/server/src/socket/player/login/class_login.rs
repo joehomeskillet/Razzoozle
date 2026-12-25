@@ -38,18 +38,23 @@ pub(super) fn resume_class_slot(
     if let Some(resumed) = game.resume_student_slot(student_id, client_id, socket_id) {
         return Some(resumed);
     }
-    let identifier = student_id.to_string();
-    if game.engine.phase == GamePhase::ShowRoom
-        && (join_open
-            || game.players.iter().any(|player| {
-                !player.connected && player.identifier_hash.as_deref() == Some(identifier.as_str())
-            }))
-    {
-        // A ghost for another student on this browser can block the transfer.
-        old_socket_ids.push(game.take_over_ghost_slot(client_id)?);
-        return game.resume_student_slot(student_id, client_id, socket_id);
+    if game.engine.phase != GamePhase::ShowRoom {
+        return None;
     }
-    None
+    // A ghost for another student on this browser can block the transfer.
+    if join_open {
+        old_socket_ids.push(game.take_over_ghost_slot(client_id)?);
+    } else {
+        // The other student could not join again, so their slot has to survive.
+        let identifier = student_id.to_string();
+        let has_own_slot = game.players.iter().any(|player| {
+            !player.connected && player.identifier_hash.as_deref() == Some(identifier.as_str())
+        });
+        if !has_own_slot || !game.park_ghost_slot(client_id) {
+            return None;
+        }
+    }
+    game.resume_student_slot(student_id, client_id, socket_id)
 }
 
 /// Perform klassen login validation and decision against roster.
@@ -210,6 +215,8 @@ mod tests {
             for player in game.players.iter_mut().chain(&mut game.engine.players) {
                 if player.id == socket {
                     player.identifier_hash = Some(student.into());
+                    player.team_id = Some("red".into());
+                    player.points = 300;
                     player.connected = false;
                 }
             }
@@ -226,8 +233,35 @@ mod tests {
         assert_eq!(old_socket, "alice-old");
         assert_eq!(player.username, "Alice");
         assert_eq!(player.client_id, "tablet");
-        assert_eq!(removed, ["bob-old"]);
-        assert_eq!(game.players.len(), 1);
+        assert!(removed.is_empty(), "Bob stays on the roster: {removed:?}");
+        assert_eq!(game.players.len(), 2);
+
+        // Nobody else may add a player now, so Bob needs the slot he had.
+        let (bob, old_socket) = resume_class_slot(
+            &mut game,
+            Some(8),
+            "bob-phone",
+            "bob-new",
+            false,
+            &mut removed,
+        )
+        .expect("Bob returns on another device");
+        assert_eq!(old_socket, "bob-old");
+        assert_eq!(
+            (bob.username.as_str(), bob.points, bob.team_id.as_deref()),
+            ("Bob", 300, Some("red"))
+        );
+        assert!(game.player_item_inventories.contains_key("bob-phone"));
+        for players in [&game.players, &game.engine.players] {
+            let slots: Vec<_> = players
+                .iter()
+                .map(|p| (p.username.as_str(), p.client_id.as_str(), p.connected))
+                .collect();
+            assert_eq!(
+                slots,
+                [("Alice", "tablet", true), ("Bob", "bob-phone", true)]
+            );
+        }
     }
 
     #[test]

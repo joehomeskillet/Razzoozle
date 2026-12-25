@@ -7,13 +7,15 @@ import {
   type DomElement,
 } from "@razzoozle/web/experiences/shared/test-utils/dom-shim"
 import { useSoloStore } from "@razzoozle/web/features/game/stores/solo"
-import PracticePage from "../practice"
+import { Route } from "../practice"
+
+const PracticePage = Route.options.component!
 
 const quizId = "quiz-a"
 const quizPath = `/api/quizz/${quizId}`
 
 vi.mock("@tanstack/react-router", () => ({
-  createFileRoute: () => (options: unknown) => options,
+  createFileRoute: () => (options: unknown) => ({ options }),
   useNavigate: () => vi.fn(),
   useParams: () => ({ id: quizId }),
 }))

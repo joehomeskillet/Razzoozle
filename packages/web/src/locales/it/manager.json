@@ -74,6 +74,7 @@
     "moreActions": "Altre opzioni",
     "intro": "Crea, modifica e organizza i quiz.",
     "readError": "Impossibile leggere il file",
+    "importTooLarge": "Il file è troppo grande (max. {{limit, number}} MB). Scegli un file più piccolo.",
     "imported": "Quiz importato",
     "csv": {
       "title": "Controlla importazione CSV",

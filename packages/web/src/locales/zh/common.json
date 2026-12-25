@@ -2,6 +2,11 @@
   "home": "返回首页",
   "back": "返回",
   "networkError": "网络错误",
+  "offlinePage": {
+    "title": "网络连接已断开",
+    "description": "网络恢复后，页面将自动重新加载。",
+    "retry": "重试"
+  },
   "cancel": "取消",
   "confirm": "确认",
   "connecting": "连接中…",

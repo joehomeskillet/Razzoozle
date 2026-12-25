@@ -276,6 +276,7 @@
   },
   "catalog": {
     "notFound": "未找到题库中的题目。",
+    "loadFailed": "无法加载题库。请稍后重试。",
     "saveFailed": "无法将题目保存到题库。",
     "deleteFailed": "无法移除该题目。",
     "invalid": "该题目不完整。"

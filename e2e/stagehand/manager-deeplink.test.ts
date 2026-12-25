@@ -27,10 +27,9 @@
  * Requires: E2E_PW or RAZZOOZLE_ADMIN_PW. Cases 2 & 3 need klassenEnabled on the
  * target (classes is only an allowed tab when klassenEnabled is true).
  */
-import { newStagehand } from './config';
+import { BASE_URL, newStagehand } from './config';
 import type { Page } from '@browserbasehq/stagehand/lib/v3/understudy/page.js';
 
-const BASE_URL = 'https://rust.razzoozle.xyz';
 const TAB_STORAGE_KEY = 'rahoot_manager_tab';
 
 function requireAdminPassword(): string {

@@ -9,7 +9,7 @@
  */
 import type { SequencingItem, SoloCheckAnswerResponse, SoloQuestion, SoloScoreEntry } from "@razzoozle/common/types/game"
 import { mergeAchievementsConfig } from "@razzoozle/common/achievements"
-import { storedNameValidator, trimWhiteSpace } from "@razzoozle/common/validators/auth"
+import { storedNameIssues, trimWhiteSpace } from "@razzoozle/common/validators/storedName"
 import { v4 as uuid } from "uuid"
 import { create } from "zustand"
 
@@ -380,7 +380,7 @@ export function needsNameCorrection(
   return (
     phase === "finished" &&
     !isRejectedSubmission(submitError) &&
-    !storedNameValidator.safeParse(playerName).success
+    (typeof playerName !== "string" || storedNameIssues(trimWhiteSpace(playerName)).length > 0)
   )
 }
 
@@ -712,8 +712,9 @@ export const useSoloStore = create<SoloState>((set, get) => ({
     if (startQuizzId !== null && startQuizzId !== id) return
     if (mode !== "ranked" || isSubmittingScore || isRejectedSubmission(submitError)) return
     // Same rule as the server; see needsNameCorrection.
-    const name = storedNameValidator.safeParse(playerName)
-    if (!name.success) return
+    if (typeof playerName !== "string") return
+    const name = trimWhiteSpace(playerName)
+    if (storedNameIssues(name).length > 0) return
 
     const myRunSeq = runSeq
     const isStaleFinish = () =>
@@ -736,7 +737,7 @@ export const useSoloStore = create<SoloState>((set, get) => ({
         headers: { "Content-Type": "application/json" },
         signal: timeout.signal,
         body: JSON.stringify({
-          playerName: name.data,
+          playerName: name,
           score: totalPoints,
           submissionId,
           // #471: the server reads assignmentId from the JSON body (see

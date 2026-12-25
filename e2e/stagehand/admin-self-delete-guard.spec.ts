@@ -7,10 +7,8 @@
  *
  * Run: cd e2e && E2E_PW=… npx tsx stagehand/admin-self-delete-guard.spec.ts
  */
-import { newStagehand } from './config';
+import { BASE_URL, newStagehand } from './config';
 import type { Page } from '@browserbasehq/stagehand/lib/v3/understudy/page.js';
-
-const BASE_URL = process.env.E2E_BASE_URL ?? 'https://rust.razzoozle.xyz';
 
 function requireE2EPassword(): string {
   const pw = process.env.E2E_PW;

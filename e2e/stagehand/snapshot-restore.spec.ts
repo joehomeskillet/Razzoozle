@@ -27,7 +27,7 @@
  */
 import { Stagehand } from '@browserbasehq/stagehand';
 import type { Page } from '@browserbasehq/stagehand/lib/v3/understudy/page.js';
-import { newStagehand } from './config';
+import { BASE_URL, newStagehand } from './config';
 import { seededQuizIds } from './seed-quiz-id';
 import quizFixture from '../fixtures/all-types-quiz.json';
 import {
@@ -38,7 +38,6 @@ import {
   sameSeatFromFooter,
 } from './snapshot-restore-verdict.mjs';
 
-const BASE_URL = process.env.E2E_BASE_URL ?? 'https://rust.razzoozle.xyz';
 const PLAYER_NAME = 'Snapshot-Player';
 const testIdSel = (id: string) => `[data-testid="${id}"]`;
 const testIdPrefixSel = (prefix: string) => `[data-testid^="${prefix}"]`;

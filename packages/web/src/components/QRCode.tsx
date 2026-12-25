@@ -1,6 +1,7 @@
 import { useThemeStore } from "@razzoozle/web/features/theme/store"
 import clsx from "clsx"
-import QRCodeStyling, { type Options } from "qr-code-styling"
+import type QRCodeStyling from "qr-code-styling"
+import type { Options } from "qr-code-styling"
 import { useEffect, useMemo, useRef } from "react"
 
 interface Props {
@@ -41,25 +42,33 @@ const QRCode = ({ value, size, className }: Props) => {
     [value, size, theme.colorSecondary, theme.colorPrimary],
   )
 
-  const qr = useMemo(() => new QRCodeStyling(options), [])
-  // `qr` is intentionally created once; subsequent option changes go through
-  // `.update()` below. The eslint-deps lint is satisfied by the empty array
-  // semantics of the constructor memo.
+  const qr = useRef<QRCodeStyling | null>(null)
+  const latestOptions = useRef(options)
 
   useEffect(() => {
     const container = ref.current
-    if (!container) {
-      return
-    }
-    qr.append(container)
+    if (!container) return
+
+    let mounted = true
+    void import("qr-code-styling").then(({ default: Renderer }) => {
+      if (!mounted) return
+      const instance = new Renderer(latestOptions.current)
+      qr.current = instance
+      instance.append(container)
+    }).catch(() => {
+      // The join code or link remains available if the QR renderer fails to load.
+    })
     return () => {
+      mounted = false
+      qr.current = null
       container.replaceChildren()
     }
-  }, [qr])
+  }, [])
 
   useEffect(() => {
-    qr.update(options)
-  }, [qr, options])
+    latestOptions.current = options
+    qr.current?.update(options)
+  }, [options])
 
   return (
     <div
