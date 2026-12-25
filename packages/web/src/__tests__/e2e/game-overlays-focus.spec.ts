@@ -7,6 +7,7 @@ declare global {
   interface Window {
     __mountFixture: (name: string) => void
     __fireHealth: () => void
+    __fireGameStatus: (name: string, data: unknown) => void
   }
 }
 
@@ -58,11 +59,30 @@ test.beforeAll(async () => {
         load(id) {
           if (id === "\0mock-router") {
             return `
+              import { useEffect, useRef, useState } from "react"
               export function createFileRoute() { return (options) => options }
               export function useNavigate() { return () => {} }
               export function useParams() { return { gameId: "game-1" } }
               export function useSearch() { return {} }
-              export function useBlocker() { return { status: "idle" } }
+              export function useBlocker(opts = {}) {
+                const [status, setStatus] = useState("idle")
+                const optsRef = useRef(opts)
+                optsRef.current = opts
+                useEffect(() => {
+                  const onPopState = () => {
+                    if (optsRef.current.disabled) return
+                    if (optsRef.current.shouldBlockFn && !optsRef.current.shouldBlockFn({ action: "BACK" })) return
+                    setStatus("blocked")
+                  }
+                  window.addEventListener("popstate", onPopState)
+                  return () => window.removeEventListener("popstate", onPopState)
+                }, [])
+                return {
+                  status,
+                  reset: () => setStatus("idle"),
+                  proceed: () => setStatus("idle"),
+                }
+              }
             `
           }
           if (id === "\0mock-socket-context") {
@@ -73,20 +93,22 @@ test.beforeAll(async () => {
               export function fireSocketEvent(event, payload) {
                 for (const cb of listeners.get(event) ?? []) cb(payload)
               }
+              export const socketClient = {
+                id: "sock-1",
+                connected: true,
+                emit: (ev, data) => emitLog.push([ev, data]),
+                on: (ev, cb) => {
+                  if (!listeners.has(ev)) listeners.set(ev, new Set())
+                  listeners.get(ev).add(cb)
+                },
+                off: (ev, cb) => listeners.get(ev)?.delete(cb),
+              }
+              export function useClockSync() {}
               export function useSocket() {
                 return {
                   isConnected: true,
                   clientId: "client-1",
-                  socket: {
-                    id: "sock-1",
-                    connected: true,
-                    emit: (ev, data) => emitLog.push([ev, data]),
-                    on: (ev, cb) => {
-                      if (!listeners.has(ev)) listeners.set(ev, new Set())
-                      listeners.get(ev).add(cb)
-                    },
-                    off: (ev, cb) => listeners.get(ev)?.delete(cb),
-                  },
+                  socket: socketClient,
                 }
               }
               export function useEvent(event, handler) {
@@ -133,6 +155,7 @@ test.beforeAll(async () => {
             import { EVENTS } from "@razzoozle/common/constants"
             import { STATUS } from "@razzoozle/common/types/game/status"
             import Room from "@razzoozle/web/features/game/components/states/Room"
+            import { Route as PlayerGameRoute } from "@razzoozle/web/pages/party/$gameId"
             import { Route as ManagerGameRoute } from "@razzoozle/web/pages/party/manager/$gameId"
 
             await i18n.changeLanguage("de")
@@ -228,6 +251,10 @@ test.beforeAll(async () => {
               })
             }
 
+            window.__fireGameStatus = (name, data) => {
+              fireSocketEvent(EVENTS.GAME.STATUS, { name, data })
+            }
+
             let root = null
             window.__mountFixture = (name) => {
               if (root) root.unmount()
@@ -276,6 +303,16 @@ test.beforeAll(async () => {
                 root.render(createElement(Room, {
                   data: { text: "game:waitingForPlayers", inviteCode: "123456" },
                 }))
+              } else if (name === "player-leave") {
+                usePlayerStore.getState().setPlayer({ username: "Ada", points: 0 })
+                usePlayerStore.getState().setStatus(STATUS.SELECT_ANSWER, {
+                  question: "Was ist richtig?",
+                  answers: ["Alpha", "Beta"],
+                  time: 30,
+                  totalPlayer: 1,
+                  type: "choice",
+                })
+                root.render(createElement(PlayerGameRoute.component))
               } else if (name === "manager-exit") {
                 useManagerStore.setState({
                   gameId: "game-1",
@@ -590,6 +627,28 @@ test("Join overlays (EmojiPinInput, PlayerNameSelect, LanguageSwitcher)", async 
   await expect(page.getByRole("listbox")).toHaveCount(0)
   await expect(search).toBeFocused()
 
+  // Escape directly in search input after typing temporary query closes roster AND discards text.
+  await search.click()
+  await expect(page.getByRole("listbox")).toBeVisible()
+  await search.fill("Bert")
+  await expect(page.getByRole("listbox")).toHaveCount(0)
+  await page.keyboard.press("Escape")
+  await expect(search).toHaveValue("")
+  await expect(search).toHaveAttribute("placeholder", "Anna")
+  await expect(search).toBeFocused()
+  await expect(page.getByRole("status")).toHaveCount(0)
+
+  // Re-open after selection, ArrowDown into listbox, then Escape: closes list, clears search, returns focus.
+  await search.click()
+  await search.fill("Br")
+  await page.keyboard.press("ArrowDown")
+  await expect(page.getByRole("listbox")).toBeFocused()
+  await page.keyboard.press("Escape")
+  await expect(page.getByRole("listbox")).toHaveCount(0)
+  await expect(search).toHaveValue("")
+  await expect(search).toHaveAttribute("placeholder", "Anna")
+  await expect(search).toBeFocused()
+
   // LanguageSwitcher
   await page.evaluate(() => window.__mountFixture("lang"))
   const langTrigger = page.getByRole("combobox")
@@ -647,4 +706,116 @@ test("ManagerGamePage exit confirm AlertDialog: focuses Cancel on open and retur
   await page.keyboard.press("Escape")
   await expect(exitDialog).toHaveCount(0)
   await expect(exitBtn).toBeFocused()
+})
+
+test("ManagerGamePage exit confirm AlertDialog: tapping Exit without pre-focus restores focus to Exit on Cancel and Escape", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1024, height: 800 })
+  await page.evaluate(() => window.__mountFixture("manager-exit"))
+
+  const autoBtn = page.getByRole("button", { name: /Auto-Modus/i })
+  const exitBtn = page.getByRole("button", { name: /Beenden/i })
+  await autoBtn.focus()
+  await expect(exitBtn).not.toBeFocused()
+
+  // Simulate touch/Safari tap where click fires without focusing the button beforehand.
+  await exitBtn.evaluate((el) => (el as HTMLButtonElement).click())
+  const exitDialog = page.getByRole("alertdialog")
+  await expect(exitDialog).toBeVisible()
+  await exitDialog.getByRole("button", { name: /Abbrechen/i }).click()
+  await expect(exitDialog).toHaveCount(0)
+  await expect(exitBtn).toBeFocused()
+
+  // Repeat with focus on document.body (no control focused) and close via Escape.
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
+  await exitBtn.evaluate((el) => (el as HTMLButtonElement).click())
+  await expect(exitDialog).toBeVisible()
+  await page.keyboard.press("Escape")
+  await expect(exitDialog).toHaveCount(0)
+  await expect(exitBtn).toBeFocused()
+})
+
+test("Toolbar popovers (DisplayStatusCard + LowLatencyHealth): keyboard switch leaves only active popover open and Escape returns focus to active trigger", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1024, height: 800 })
+  await page.evaluate(() => window.__mountFixture("toolbar"))
+  await page.waitForTimeout(50)
+  await page.evaluate(() => window.__fireHealth())
+
+  const statusTrigger = page.locator('button[aria-controls="display-status-popover"]')
+  const healthTrigger = page.locator('button[aria-controls="low-latency-health-popover"]')
+  const statusPopover = page.locator("#display-status-popover")
+  const healthPopover = page.locator("#low-latency-health-popover")
+
+  // Open DisplayStatusCard, Tab to LowLatencyHealth, open it -> only LowLatencyHealth stays open.
+  await statusTrigger.focus()
+  await page.keyboard.press("Enter")
+  await expect(statusPopover).toBeVisible()
+  await page.keyboard.press("Tab")
+  await expect(healthTrigger).toBeFocused()
+  await page.keyboard.press("Enter")
+  await expect(healthPopover).toBeVisible()
+  await expect(statusPopover).toHaveCount(0)
+  await expect(statusTrigger).toHaveAttribute("aria-expanded", "false")
+  await page.keyboard.press("Escape")
+  await expect(healthPopover).toHaveCount(0)
+  await expect(healthTrigger).toBeFocused()
+
+  // Reverse order: open LowLatencyHealth, Shift+Tab to DisplayStatusCard, open it -> only DisplayStatusCard stays open.
+  await page.keyboard.press("Enter")
+  await expect(healthPopover).toBeVisible()
+  await page.keyboard.press("Shift+Tab")
+  await expect(statusTrigger).toBeFocused()
+  await page.keyboard.press("Enter")
+  await expect(statusPopover).toBeVisible()
+  await expect(healthPopover).toHaveCount(0)
+  await expect(healthTrigger).toHaveAttribute("aria-expanded", "false")
+  await page.keyboard.press("Escape")
+  await expect(statusPopover).toHaveCount(0)
+  await expect(statusTrigger).toBeFocused()
+})
+
+test("PlayerGamePage leave AlertDialog: Browser Back restores focus on Escape/Cancel and falls back to game view if opener disappears", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.evaluate(() => {
+    window.__mountFixture("player-leave")
+    history.pushState({ step: 1 }, "", "#q1")
+  })
+
+  const answer0 = page.getByTestId("answer-btn-0")
+  await answer0.focus()
+  await expect(answer0).toBeFocused()
+
+  // Browser Back opens controlled leave dialog; Escape restores focus to answer button.
+  await page.goBack()
+  const leaveDialog = page.getByRole("alertdialog")
+  await expect(leaveDialog).toBeVisible()
+  await expect(leaveDialog.getByRole("button", { name: /Abbrechen/i })).toBeFocused()
+  await page.keyboard.press("Escape")
+  await expect(leaveDialog).toHaveCount(0)
+  await expect(answer0).toBeFocused()
+
+  // Browser Back again; Cancel button restores focus to answer button.
+  await page.evaluate(() => history.pushState({ step: 2 }, "", "#q2"))
+  await page.goBack()
+  await expect(leaveDialog).toBeVisible()
+  await leaveDialog.getByRole("button", { name: /Abbrechen/i }).click()
+  await expect(leaveDialog).toHaveCount(0)
+  await expect(answer0).toBeFocused()
+
+  // If the question ends while leave dialog is open (opener unmounts), focus falls back to the player game area.
+  await page.evaluate(() => history.pushState({ step: 3 }, "", "#q3"))
+  await page.goBack()
+  await expect(leaveDialog).toBeVisible()
+  await page.evaluate(() =>
+    window.__fireGameStatus("WAIT", { text: "game:waitingForAnswers" }),
+  )
+  await expect(answer0).toHaveCount(0)
+  await page.keyboard.press("Escape")
+  await expect(leaveDialog).toHaveCount(0)
+  await expect(page.locator('[data-audience="player"]')).toBeFocused()
 })

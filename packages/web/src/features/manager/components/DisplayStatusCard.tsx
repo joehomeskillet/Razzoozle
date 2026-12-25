@@ -40,11 +40,46 @@ const DisplayStatusCard = () => {
   const triggerRef = useRef<HTMLButtonElement>(null)
 
   useOnClickOutside({ ref: panelRef, handler: () => setOpen(false) })
+  useOnClickOutside({
+    ref: panelRef,
+    handler: () => setOpen(false),
+    eventType: "focusin",
+  })
+
+  useEffect(() => {
+    const onPopoverOpen = (e: Event) => {
+      if ((e as CustomEvent<string>).detail !== "display-status") {
+        setOpen(false)
+      }
+    }
+    document.addEventListener("razzoozle:toolbar-popover-open", onPopoverOpen)
+    return () =>
+      document.removeEventListener("razzoozle:toolbar-popover-open", onPopoverOpen)
+  }, [])
 
   useEffect(() => {
     if (!open) return
+    if (
+      typeof document.dispatchEvent === "function" &&
+      typeof CustomEvent === "function"
+    ) {
+      document.dispatchEvent(
+        new CustomEvent("razzoozle:toolbar-popover-open", {
+          detail: "display-status",
+        }),
+      )
+    }
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return
+      const active = document.activeElement
+      if (
+        active &&
+        active !== document.body &&
+        active !== document.documentElement &&
+        !panelRef.current?.contains(active)
+      ) {
+        return
+      }
       e.preventDefault()
       e.stopPropagation()
       setOpen(false)

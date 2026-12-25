@@ -247,7 +247,10 @@ const ManagerGamePage = () => {
         onNext={handleSkip}
         // Exit (LogOut) button opens the confirm dialog instead of leaving
         // immediately; performExit runs after the host confirms.
-        onBack={() => setConfirmExit(true)}
+        onBack={(event) => {
+          exitOpenerRef.current = event?.currentTarget ?? null
+          setConfirmExit(true)
+        }}
         // WP-FIN-SHELL: Toggle Finale <-> Gesamtrangliste on game complete.
         // Server toggelt (toggle_terminal_view), "Zurück" kommt ohne erneute
         // Animation (bump_revision: false).
@@ -296,16 +299,23 @@ const ManagerGamePage = () => {
             <AlertDialog.Overlay className="fixed inset-0 z-50 bg-black/60" />
             <AlertDialog.Content
               onOpenAutoFocus={() => {
-                exitOpenerRef.current =
+                if (
+                  !exitOpenerRef.current &&
                   document.activeElement instanceof HTMLElement
-                    ? document.activeElement
-                    : null
+                ) {
+                  exitOpenerRef.current = document.activeElement
+                }
               }}
               onCloseAutoFocus={(event) => {
                 event.preventDefault()
                 const opener = exitOpenerRef.current
                 exitOpenerRef.current = null
-                if (opener?.isConnected && opener !== document.body) {
+                if (
+                  opener?.isConnected &&
+                  opener !== document.body &&
+                  opener !== document.documentElement &&
+                  !(opener as { disabled?: boolean }).disabled
+                ) {
                   opener.focus({ preventScroll: true })
                 }
               }}

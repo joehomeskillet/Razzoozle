@@ -32,6 +32,7 @@ import {
 } from "@razzoozle/web/features/game/animation/presets"
 import { LogOut, Maximize } from "lucide-react"
 import {
+  type MouseEvent,
   type PropsWithChildren,
   type ReactNode,
   useEffect,
@@ -61,7 +62,7 @@ type Props = PropsWithChildren & {
    */
   hidePlayerTopbar?: boolean
   onNext?: () => void
-  onBack?: () => void
+  onBack?: (event?: MouseEvent<HTMLButtonElement>) => void
   /** Extra phase action, rendered next to the exit button. */
   toolbarAction?: ReactNode
   manager?: boolean

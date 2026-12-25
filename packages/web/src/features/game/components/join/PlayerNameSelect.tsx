@@ -64,6 +64,16 @@ const PlayerNameSelect = ({
     }
   }
 
+  // Shared Escape dismissal for both search input and listbox navigation.
+  const closeOnEscape = () => {
+    setHighlightedIndex(null)
+    if (value !== null) {
+      setCollapsed(true)
+      setSearch("")
+    }
+    searchInputRef.current?.focus()
+  }
+
   // Handle keyboard navigation in list
   const handleListKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     if (filteredRoster.length === 0) {
@@ -97,9 +107,7 @@ const PlayerNameSelect = ({
       }
       case "Escape": {
         e.preventDefault()
-        // Clear selection/highlighting
-        setHighlightedIndex(null)
-        searchInputRef.current?.focus()
+        closeOnEscape()
         break
       }
       default:
@@ -111,8 +119,7 @@ const PlayerNameSelect = ({
   const handleSearchKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
     if (e.key === "Escape" && !collapsed && value !== null) {
       e.preventDefault()
-      setCollapsed(true)
-      setHighlightedIndex(null)
+      closeOnEscape()
       return
     }
 
