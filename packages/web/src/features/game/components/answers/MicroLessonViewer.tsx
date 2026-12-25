@@ -50,6 +50,7 @@ export function MicroLessonViewer({
   }
 
   const handlePrev = () => {
+    lastNext.current = -Infinity
     if (!isFirst) {
       setCurrentIndex((prev) => prev - 1)
     }

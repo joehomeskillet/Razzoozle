@@ -789,12 +789,13 @@ export function thinOutFishNames(slots: FishSlot[], leftEdge: number, rightEdge:
       const inTheWay = shown.filter((other) => Math.abs(other.y - slot.laneY) < DISPLAY_NAME_HEIGHT)
       offsets.push(Math.min(behind, ...inTheWay.map((other) => other.left - x - DISPLAY_NAME_GAP - width)))
     }
-    const nameX = offsets.find((offset) => {
-      const name: Box = { left: x + offset, right: x + offset + width, y: slot.laneY }
-      return name.left >= leftEdge && name.right <= rightEdge &&
-        !shown.some((other) => crossing(name, other)) &&
-        (top || !entries.some((other) => other.fish !== fish && crossing(name, other.fish)))
-    })
+    const nameAt = (offset: number): Box => ({ left: x + offset, right: x + offset + width, y: slot.laneY })
+    const free = offsets.map(nameAt).filter((name) =>
+      name.left >= leftEdge && name.right <= rightEdge && !shown.some((other) => crossing(name, other)))
+    // Only a top name may cover a neighbouring fish, and only if every free place does.
+    const place = free.find((name) =>
+      !entries.some((other) => other.fish !== fish && crossing(name, other.fish))) ?? (top ? free[0] : undefined)
+    const nameX = place && place.left - x
     slot.nameCrowded = nameX === undefined
     // A better rank is drawn on top, so no other fish hides its name.
     slot.root.zIndex = -slot.lastRank

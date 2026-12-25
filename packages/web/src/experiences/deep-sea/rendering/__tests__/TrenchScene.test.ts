@@ -527,6 +527,35 @@ describe("createTrenchScene", () => {
     scene.destroy()
   })
 
+  it("puts a top name behind its fish when a neighbour swims in front of it", () => {
+    const { app } = fakeApp()
+    const scene = createTrenchScene(app, { palette: TEST_PALETTE, display: true, reducedMotion: true })
+    const show = (leader = "", second = "") => {
+      scene.updateSnapshot({
+        players: Array.from({ length: 34 }, (_, i) => {
+          const playerId = String(i)
+          const rank = playerId === leader ? 1 : playerId === second ? 2 : i + 3
+          return player({ playerId, rank, name: `Alexandrine Wüthrich ${i}`, progress: rank === 1 ? 0.5214 : rank === 2 ? 0.5 : 0 })
+        }),
+        background: BACKGROUND,
+      })
+      renderDisplay(scene)
+    }
+    show()
+    // Two fish whose lanes are closer than a name is high.
+    const lanes = [...fishLayer(scene).children].sort((a, b) => a.y - b.y)
+    const [leader, second] = [lanes[16]!, lanes[17]!]
+    expect(second.y - leader.y).toBeLessThan(30)
+    const idOf = (fish: Container) => (fish.getChildByLabel("fishNameLabel") as Text).text.split(" ").pop()!
+    show(idOf(leader), idOf(second))
+    // The leader itself is in the way, its name is not.
+    expect(leader.x - second.x).toBeGreaterThan(320)
+    expect(leader.x - second.x).toBeLessThan(430)
+    expect(second.getChildByLabel("fishNameLabel")!.visible).toBe(true)
+    expect(second.getChildByLabel("fishNameLabel")!.x).toBeLessThan(0)
+    scene.destroy()
+  })
+
   it("snaps position to the target immediately under reducedMotion (no eased glide)", () => {
     const { app } = fakeApp()
     const scene = createTrenchScene(app, {

@@ -143,6 +143,10 @@ for (const size of phones) {
       await expect(prev).toBeDisabled()
       await next.tap()
       await expect(next).toHaveText("Finish lesson")
+      // A second tap within 400 ms does not submit.
+      await next.tap()
+      expect(await emittedAnswers(page)).toHaveLength(0)
+      await page.waitForTimeout(450)
       await next.tap()
       await expect.poll(() => emittedAnswers(page)).toHaveLength(1)
     })

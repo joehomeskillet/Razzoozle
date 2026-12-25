@@ -203,8 +203,9 @@ test("tab, arrows, enter and escape drive one visible roster option", async ({
     .not.toBe(idleBackground)
   await page.keyboard.press("Enter")
   expect(await picks(page)).toEqual([3])
-  await expect(search).toBeFocused()
   await expect(list).toHaveCount(0)
+  // The join form moves the focus on to the PIN.
+  await expect(search).not.toBeFocused()
 })
 
 for (const { viewport } of playerViewports) {
@@ -285,7 +286,7 @@ test.describe("roster clipped by the join page", () => {
 
       await expect.poll(() => picks(page)).toEqual([2])
       await expect(list).toHaveCount(0)
-      await expect(page.getByRole("textbox", { name: "Find your name" })).toBeFocused()
+      await expect(page.getByRole("textbox", { name: "Find your name" })).not.toBeFocused()
     })
   }
 })

@@ -151,8 +151,8 @@ Herbst-Gate, HUD-Season-Zeile). Aber:
 Weitere SDD-Korrektur: `rendering/eventBanner.ts` **existiert längst**
 (Pixi-Event-Banner im `layer-event-banner`, WP-PRESENTER-5) — entgegen
 Seasons-SDD §8, das ihn als offen führte. Produktion nutzt für
-Powerup-Events derzeit die DOM-`FlowerEventBubble`; der Pixi-Banner ist
-gebaut und getestet, aber nicht der aktive Pfad.
+Powerup-Events die DOM-`FlowerEventBubble`; der nie genutzte Pixi-Banner
+wurde am 25.12.2026 entfernt.
 
 ### 1.5 gardenLayers — 18-Layer-Stack + Builder
 

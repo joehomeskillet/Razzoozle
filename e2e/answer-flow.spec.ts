@@ -265,6 +265,8 @@ async function answerConfidence(page: Page, level: "high" | "medium" | "low") {
 async function answerMicroLesson(page: Page, slideCount: number) {
   const next = page.getByTestId("microlesson-next")
   for (let slide = 0; slide < slideCount; slide++) {
+    // The viewer ignores a second tap within 400 ms, so that nobody skips a slide.
+    if (slide > 0) await page.waitForTimeout(450)
     await next.click()
   }
 }
