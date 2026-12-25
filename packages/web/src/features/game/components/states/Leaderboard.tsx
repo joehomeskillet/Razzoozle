@@ -433,7 +433,7 @@ const Leaderboard = ({
                         <span aria-hidden="true">{displayedRanks[index]}</span>
                       </span>
                       <Avatar src={avatar} name={username} size={36} />
-                      <span className="line-clamp-2 min-w-0 wrap-anywhere sm:line-clamp-1" title={username}>{username}</span>
+                      <span className="min-w-0 max-sm:line-clamp-2 max-sm:wrap-anywhere sm:truncate" title={username}>{username}</span>
                       <StreakBadge streak={streak} />
                       {emphasize && (
                         <RankDeltaChip move={rank.move} delta={rank.delta} />
