@@ -79,12 +79,15 @@ const FIELD_LABELS: Record<string, string> = {
 interface QuestionEditorConfigProps {
   excludeTypes?: QuestionTypeKey[]
   section?: "type" | "details"
+  /** Validation error of one field here, shown at that field. */
+  issue?: { field: string; message: string }
 }
 
-const QuestionEditorConfig = ({ excludeTypes, section }: QuestionEditorConfigProps) => {
+const QuestionEditorConfig = ({ excludeTypes, section, issue }: QuestionEditorConfigProps) => {
   const { currentQuestion, currentIndex, updateQuestion } = useQuizzEditor()
   const { t } = useTranslation("quizz")
   const sliderErrorId = useId()
+  const issueId = useId()
 
   const [pendingChange, setPendingChange] = useState<{
     questionId: string
@@ -193,6 +196,21 @@ const QuestionEditorConfig = ({ excludeTypes, section }: QuestionEditorConfigPro
   const sliderStepInvalid = (currentQuestion.step ?? 1) <= 0
   const stepErrorId = `${sliderErrorId}-step`
   const boundsErrorId = `${sliderErrorId}-bounds`
+  const sliderFieldErrors = (field: string) => clsx(
+    field === "step" && sliderStepInvalid && stepErrorId,
+    sliderOutOfRange.some((item) => item === field) && boundsErrorId,
+  )
+
+  const issueProps = (field: string) => ({
+    name: field,
+    "aria-invalid": issue?.field === field || undefined,
+    "aria-describedby": issue?.field === field ? issueId : undefined,
+  })
+  const issueText = (...fields: string[]) => issue && fields.includes(issue.field) && (
+    <p id={issueId} role="alert" className="text-xs font-medium text-status-offline-text">
+      {t(issue.message)}
+    </p>
+  )
 
   const typePicker = section !== "details" && (
     <>
@@ -251,7 +269,9 @@ const QuestionEditorConfig = ({ excludeTypes, section }: QuestionEditorConfigPro
             min={COOLDOWN_MIN}
             max={COOLDOWN_MAX}
             onChange={handleUpdateQuestion("cooldown")}
+            {...issueProps("cooldown")}
           />
+          {issueText("cooldown")}
           <ConfigField.Description>
             {t("quizz:question.config.questionDisplayHint", {
               defaultValue: "Dauer bevor Antworten erscheinen ({{min}}–{{max}} Sek.).",
@@ -272,7 +292,9 @@ const QuestionEditorConfig = ({ excludeTypes, section }: QuestionEditorConfigPro
             min={TIME_MIN}
             max={TIME_MAX}
             onChange={handleUpdateQuestion("time")}
+            {...issueProps("time")}
           />
+          {issueText("time")}
           <ConfigField.Description>
             {t("quizz:question.config.answerTimeHint", {
               defaultValue: "Zeit, die Spieler zum Antworten haben ({{min}}–{{max}} Sek.).",
@@ -290,10 +312,7 @@ const QuestionEditorConfig = ({ excludeTypes, section }: QuestionEditorConfigPro
             <div className="flex flex-col gap-4 border-b border-line pb-4">
               <div className="grid grid-cols-2 gap-4">
                 {SLIDER_FIELDS.map(({ field, labelKey }) => {
-                  const describedBy = clsx(
-                    field === "step" && sliderStepInvalid && stepErrorId,
-                    sliderOutOfRange.includes(field) && boundsErrorId,
-                  )
+                  const ownErrors = sliderFieldErrors(field)
 
                   return (
                     <label key={field} className="flex flex-col gap-2">
@@ -305,8 +324,8 @@ const QuestionEditorConfig = ({ excludeTypes, section }: QuestionEditorConfigPro
                         value={currentQuestion[field] ?? ""}
                         onChange={setNum(field)}
                         className="min-h-11 w-full"
-                        aria-invalid={describedBy ? true : undefined}
-                        aria-describedby={describedBy || undefined}
+                        {...issueProps(field)}
+                        {...(ownErrors && { "aria-invalid": true, "aria-describedby": ownErrors })}
                       />
                     </label>
                   )
@@ -322,6 +341,8 @@ const QuestionEditorConfig = ({ excludeTypes, section }: QuestionEditorConfigPro
                   {t("errors:quizz.sliderBounds")}
                 </p>
               )}
+              {/* An error the fields show themselves already reads the same. */}
+              {issueText(...SLIDER_FIELDS.map(({ field }) => field).filter((field) => !sliderFieldErrors(field)))}
               <label className="flex flex-col gap-2">
                 <span className="text-xs font-semibold text-ink-muted">{t("quizz:slider.unit")}</span>
                 <Input
@@ -330,8 +351,10 @@ const QuestionEditorConfig = ({ excludeTypes, section }: QuestionEditorConfigPro
                   onChange={setUnit}
                   placeholder={t("quizz:slider.unitPlaceholder")}
                   className="min-h-11 w-full"
+                  {...issueProps("unit")}
                 />
               </label>
+              {issueText("unit")}
             </div>
           )}
 

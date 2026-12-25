@@ -47,21 +47,31 @@ const directText = (children: unknown): string => {
     .join("")
 }
 
+const scrolled: string[] = []
+
 const armDom = () => {
   setupDom()
   const doc = document as unknown as {
+    createElement: (tag: string) => object
     getElementById: (id: string) => {
       focus: () => void
       scrollIntoView: () => void
-      querySelector: () => { focus: () => void }
+      querySelector: (selector: string) => { focus: () => void; scrollIntoView: () => void } | null
     } | null
   }
+  const { createElement } = doc
+  doc.createElement = (tag) => Object.assign(createElement(tag), { focus: () => {} })
   doc.getElementById = (id: string) => {
     if (findAll((props) => props.id === id).length === 0) return null
     return {
       focus: () => focused.push(id),
-      scrollIntoView: () => {},
-      querySelector: () => ({ focus: () => focused.push(`${id}:field`) }),
+      scrollIntoView: () => scrolled.push(id),
+      querySelector: (selector) => {
+        const name = /\[name="(.+)"\]/.exec(selector)?.[1]
+        if (name && findAll((props) => props.name === name).length === 0) return null
+        const field = name ?? `${id}:field`
+        return { focus: () => focused.push(field), scrollIntoView: () => scrolled.push(field) }
+      },
     }
   }
 }
@@ -70,6 +80,7 @@ const clickSubmit = () => click(button("submit:form.submitButton"))
 
 beforeEach(() => {
   toast.error.mockClear()
+  scrolled.length = 0
   armDom()
 })
 afterEach(cleanup)
@@ -98,6 +109,54 @@ it("shows a missing name once and clears a question error after the question cha
   const answer = find((props) => props["data-testid"] === "answer-input-0")
   perform(() => answer.onChange({ target: { value: "Fuchs" } }))
   expect(findAll((props) => props.role === "alert")).toHaveLength(0)
+})
+
+/** The type list is a portal, outside the container that `find` searches. */
+const clickInBody = (testId: string) => {
+  const nodes = [document.body] as unknown as Array<Record<string, any>>
+  for (const node of nodes) {
+    const props = node[Object.keys(node).find((key) => key.startsWith("__reactProps$")) ?? ""]
+    if (props?.["data-testid"] === testId) return click(props)
+    nodes.push(...(node.children ?? []))
+  }
+  throw new Error(`No ${testId}`)
+}
+
+it("shows, focuses and scrolls to a slider error at its own field", () => {
+  render(<SubmitPage />)
+  const type = (match: (props: Record<string, unknown>) => boolean, value: string) => {
+    const field = find(match)
+    perform(() => field.onChange({ target: { value } }))
+  }
+  type((props) => props.id === "submit-submitted-by", "Ada")
+  type((props) => props["aria-label"] === "quizz:question.inputLabel", "Wie viele Beine hat eine Spinne?")
+  click(find((props) => props["data-testid"] === "question-type-trigger"))
+  clickInBody("question-type-option-slider")
+
+  const invalidNames = () => findAll((props) => props["aria-invalid"] === true).map((props) => props.name)
+  const expectErrorAt = (name: string, message: string) => {
+    clickSubmit()
+    expect(focused.at(-1)).toBe(name)
+    expect(scrolled.at(-1)).toBe(name)
+    expect(invalidNames()).toEqual([name])
+    const messages = findAll((props) => directText(props.children) === message)
+    expect(messages).toHaveLength(1)
+    expect(find((props) => props.name === name)["aria-describedby"]).toBe(messages[0].id)
+  }
+
+  type((props) => props.name === "correct", "")
+  expectErrorAt("correct", "errors:quizz.sliderMissing")
+  type((props) => props.name === "correct", "8")
+  expect(invalidNames()).toEqual([])
+
+  type((props) => props.name === "step", "0")
+  expectErrorAt("step", "errors:quizz.sliderStepPositive")
+  type((props) => props.name === "step", "500")
+  expectErrorAt("step", "errors:quizz.sliderStepRange")
+  type((props) => props.name === "step", "1")
+
+  type((props) => props.name === "min", "200")
+  expectErrorAt("min", "errors:quizz.sliderRange")
 })
 
 it("places the question type once, before the question section", () => {
