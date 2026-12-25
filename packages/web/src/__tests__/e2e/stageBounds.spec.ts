@@ -323,7 +323,7 @@ for (const [index, viewport] of PLAYER_VIEWPORTS.entries()) {
     await receive(page, EVENTS.GAME.STATUS, { name: "SELECT_ANSWER", data: choiceQuestion })
     await page.getByRole("button", { name: /Basel/ }).click()
     await expect.poll(() => sent(page, EVENTS.PLAYER.SELECTED_ANSWER)).toEqual([
-      { gameId: "game-1", data: { answerKey: 0, playerToken: "fixture-token" } },
+      { gameId: "game-1", data: { answerKey: 0, playerToken: "fixture-token", questionIndex: 0 } },
     ])
     await expect(selector).toHaveCount(0)
     await receive(page, EVENTS.GAME.STATUS, { name: "WAIT", data: { text: "game:waitingForAnswers" } })
@@ -362,7 +362,7 @@ for (const [index, viewport] of PLAYER_VIEWPORTS.entries()) {
     await input.fill(draft)
     await submit.click()
     await expect.poll(() => sent(page, EVENTS.PLAYER.SELECTED_ANSWER)).toEqual([
-      { gameId: "game-1", data: { answerKey: -1, answerText: draft } },
+      { gameId: "game-1", data: { answerKey: -1, answerText: draft, questionIndex: 0 } },
     ])
     await expect(page.getByTestId("answer-submitted")).toHaveCount(0)
     await receive(page, EVENTS.GAME.ERROR_MESSAGE, "errors:game.invalidAnswer")

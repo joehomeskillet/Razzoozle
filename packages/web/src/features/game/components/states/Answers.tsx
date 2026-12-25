@@ -30,6 +30,7 @@ import {
 import { useAnswerStore } from "@razzoozle/web/features/game/stores/answer"
 import { useLowLatencyStore } from "@razzoozle/web/features/game/stores/lowLatency"
 import { usePlayerStore } from "@razzoozle/web/features/game/stores/player"
+import { useQuestionStore } from "@razzoozle/web/features/game/stores/question"
 import { useSoundStore } from "@razzoozle/web/features/game/stores/sound"
 import { useSoundUrl } from "@razzoozle/web/features/game/utils/sfx"
 import { hapticTap } from "@razzoozle/web/features/game/utils/haptics"
@@ -83,7 +84,7 @@ const Answers = ({
     answerDeadlineAtServerMs,
   },
 }: Props) => {
-  const { socket } = useSocket()
+  const { socket, isConnected } = useSocket()
   const { player, gameId } = usePlayerStore()
   const audience = useGameAudience()
   const muted = useSoundStore((s) => s.muted)
@@ -91,6 +92,13 @@ const Answers = ({
   const clockOffsetMs = useLowLatencyStore((s) => s.offsetMs)
   const clockSynced = useLowLatencyStore((s) => s.synced)
   const playerToken = localStorage.getItem(`player_token:${gameId}`) ?? undefined
+  const questionNumber = useQuestionStore((s) => s.questionStates?.current)
+  // Sent with every answer: who answers, and which question. The server drops an
+  // answer to a question that is no longer open.
+  const answerContext = {
+    ...(playerToken ? { playerToken } : {}),
+    ...(questionNumber ? { questionIndex: questionNumber - 1 } : {}),
+  }
   // Resume signal: did the server tell us we already answered this question?
   const resumeAnswered = useAnswerStore(
     (s) => s.alreadyAnswered && s.gameId === gameId,
@@ -152,6 +160,11 @@ const Answers = ({
   // answer per question. Seeded from the resume signal so a reconnected player
   // who already answered sees the locked/answered state immediately.
   const [submitted, setSubmitted] = useState(resumeAnswered)
+  // False from a connection loss until the server has sent the current state:
+  // the host may have opened another question in the meantime.
+  const [synced, setSynced] = useState(true)
+  const locked =
+    submitted || (audience === "player" && (!isConnected || !synced))
   // Which answer key the player tapped (for instant local highlight). -1 = none.
   const [selectedKey, setSelectedKey] = useState<number | null>(null)
   // Multiple-select: the set of option keys the player has toggled on. Reset to
@@ -323,7 +336,7 @@ const Answers = ({
   // a lock against further taps. Low-latency mode also attaches a per-tap
   // clientMessageId for server idempotency and arms the ack-pending hint.
   const handleAnswer = (answerKey: number) => () => {
-    if (!player || !gameId || submitted) {
+    if (!player || !gameId || locked) {
       return
     }
 
@@ -341,7 +354,7 @@ const Answers = ({
         // OPTIONAL — omitted in normal mode so the server dedups by
         // player+question only (today's behaviour).
         ...(clientMessageId ? { clientMessageId } : {}),
-        ...(playerToken ? { playerToken } : {}),
+        ...answerContext,
       },
     })
 
@@ -350,7 +363,7 @@ const Answers = ({
   }
 
   const submitSlider = () => {
-    if (!player || !gameId || submitted) {
+    if (!player || !gameId || locked) {
       return
     }
 
@@ -361,7 +374,7 @@ const Answers = ({
       data: {
         answerKey: sliderValue,
         ...(clientMessageId ? { clientMessageId } : {}),
-        ...(playerToken ? { playerToken } : {}),
+        ...answerContext,
       },
     })
     setSubmitted(true)
@@ -375,7 +388,7 @@ const Answers = ({
   // Multiple-select: explicit submit of the toggled set. Sends the sentinel
   // answerKey: -1 plus the selected keys; the server scores the set all-or-nothing.
   const submitMultiSelect = () => {
-    if (!player || !gameId || submitted || multiSelectedKeys.length === 0) {
+    if (!player || !gameId || locked || multiSelectedKeys.length === 0) {
       return
     }
 
@@ -387,14 +400,14 @@ const Answers = ({
       data: {
         answerKey: -1,
         answerKeys: multiSelectedKeys,
-        ...(playerToken ? { playerToken } : {}),
+        ...answerContext,
       },
     })
   }
 
   // Type-answer, brainstorm and word cloud use the same free-text wire format.
   const submitTextAnswer = () => {
-    if (!player || !gameId || submitted) {
+    if (!player || !gameId || locked) {
       return
     }
 
@@ -421,7 +434,7 @@ const Answers = ({
         answerKey: -1,
         answerText: trimmed,
         ...(clientMessageId ? { clientMessageId } : {}),
-        ...(playerToken ? { playerToken } : {}),
+        ...answerContext,
       },
     })
     setSubmittedText(trimmed)
@@ -431,7 +444,7 @@ const Answers = ({
 
 
   const submitMathematikAnswer = () => {
-    if (!player || !gameId || submitted || !mathematikAnswer.trim()) {
+    if (!player || !gameId || locked || !mathematikAnswer.trim()) {
       return
     }
 
@@ -446,7 +459,7 @@ const Answers = ({
         answerKey: -1,
         answerText: mathematikAnswer.trim(),
         ...(clientMessageId ? { clientMessageId } : {}),
-        ...(playerToken ? { playerToken } : {}),
+        ...answerContext,
       },
     })
 
@@ -463,7 +476,7 @@ const Answers = ({
     if (
       !player ||
       !gameId ||
-      submitted ||
+      locked ||
       wortartenChoices.length === 0
     ) {
       return
@@ -494,7 +507,7 @@ const Answers = ({
         answerKey: -1,
         answerText: JSON.stringify(answerArray),
         ...(clientMessageId ? { clientMessageId } : {}),
-        ...(playerToken ? { playerToken } : {}),
+        ...answerContext,
       },
     })
 
@@ -504,7 +517,7 @@ const Answers = ({
   }
 
   const submitSentenceBuilder = () => {
-    if (!player || !gameId || submitted || placedChunks.length === 0) {
+    if (!player || !gameId || locked || placedChunks.length === 0) {
       return
     }
 
@@ -521,7 +534,7 @@ const Answers = ({
         answerKey: -1,
         answerText,
         ...(clientMessageId ? { clientMessageId } : {}),
-        ...(playerToken ? { playerToken } : {}),
+        ...answerContext,
       },
     })
 
@@ -532,7 +545,7 @@ const Answers = ({
 
 
   const submitDropPin = () => {
-    if (!player || !gameId || submitted || !pinPoint) return
+    if (!player || !gameId || locked || !pinPoint) return
     const clientMessageId = lowLatency ? uuid() : undefined
     setSubmitted(true)
     sfxPop()
@@ -543,7 +556,7 @@ const Answers = ({
         answerKey: -1,
         answerText: JSON.stringify(pinPoint),
         ...(clientMessageId ? { clientMessageId } : {}),
-        ...(playerToken ? { playerToken } : {}),
+        ...answerContext,
       },
     })
     setSubmittedPin(pinPoint)
@@ -551,7 +564,7 @@ const Answers = ({
   }
 
   const submitSlotAnswer = () => {
-    if (!player || !gameId || submitted) {
+    if (!player || !gameId || locked) {
       return
     }
     if (slotSelections.some((v) => v === null || v === undefined)) {
@@ -573,7 +586,7 @@ const Answers = ({
         answerKey: -1,
         answerText: JSON.stringify(slotSelections),
         ...(clientMessageId ? { clientMessageId } : {}),
-        ...(playerToken ? { playerToken } : {}),
+        ...answerContext,
       },
     })
     setSubmittedChunks(labels)
@@ -586,7 +599,7 @@ const Answers = ({
   }
 
   const submitSequencing = () => {
-    if (!player || !gameId || submitted || placedChunks.length === 0) {
+    if (!player || !gameId || locked || placedChunks.length === 0) {
       return
     }
 
@@ -603,7 +616,7 @@ const Answers = ({
         answerKey: -1,
         answerText,
         ...(clientMessageId ? { clientMessageId } : {}),
-        ...(playerToken ? { playerToken } : {}),
+        ...answerContext,
       },
     })
 
@@ -695,12 +708,18 @@ const Answers = ({
     }
   })
 
+  useEffect(() => {
+    if (!isConnected) setSynced(false)
+  }, [isConnected])
+
   // After a reconnect the server knows whether the answer arrived. If it was
-  // lost with the old connection, the player may send it again.
+  // lost with the old connection, the player may send it again. Without a lost
+  // connection "not answered" only means the reply is older than the answer.
   useEvent(EVENTS.PLAYER.SUCCESS_RECONNECT, (state) => {
-    if (state.gameId !== gameId) return
+    if (state.gameId !== gameId || (synced && !state.alreadyAnswered)) return
 
     setSubmitted(state.alreadyAnswered ?? false)
+    setSynced(true)
     clearAckPending()
   })
 
@@ -821,7 +840,7 @@ const Answers = ({
         <TypeAnswerInput
           {...textField}
           onSubmit={submitTextAnswer}
-          disabled={submitted}
+          disabled={locked}
           testIdPrefix=""
         />
       ) : isMathematik ? (
@@ -829,7 +848,7 @@ const Answers = ({
           value={mathematikAnswer}
           onChange={setMathematikAnswer}
           onSubmit={submitMathematikAnswer}
-          disabled={submitted}
+          disabled={locked}
           testIdPrefix=""
         />
       ) : isWortarten ? (
@@ -851,7 +870,7 @@ const Answers = ({
             }
           }}
           onSubmit={submitWortarten}
-          disabled={submitted}
+          disabled={locked}
           testIdPrefix=""
           sentence={sentence}
           tokens={tokens}
@@ -867,7 +886,7 @@ const Answers = ({
             sfxPop()
           }}
           onSubmit={submitSentenceBuilder}
-          disabled={submitted}
+          disabled={locked}
           testIdPrefix=""
         />
       ) : isDropPin ? (
@@ -875,7 +894,7 @@ const Answers = ({
           value={pinPoint}
           onChange={setPinPoint}
           onSubmit={submitDropPin}
-          disabled={submitted}
+          disabled={locked}
           imageUrl={media!.url}
           coordSpace={hotspotSpace === "image" ? "image" : "frame"}
         />
@@ -884,7 +903,7 @@ const Answers = ({
           value={slotSelections}
           onChange={setSlotSelections}
           onSubmit={submitSlotAnswer}
-          disabled={submitted}
+          disabled={locked}
           slotOptions={
             isFillBlank
               ? (slotOptions ?? [])
@@ -906,7 +925,7 @@ const Answers = ({
             sfxPop()
           }}
           onSubmit={submitSequencing}
-          disabled={submitted}
+          disabled={locked}
           testIdPrefix=""
         />
       ) : isMultiSelect ? (
@@ -917,7 +936,7 @@ const Answers = ({
             sfxPop()
           }}
           onSubmit={submitMultiSelect}
-          disabled={submitted}
+          disabled={locked}
           testIdPrefix=""
           answers={answers ?? []}
           displayOrder={tileOrder}
@@ -927,7 +946,7 @@ const Answers = ({
           value={sliderValue}
           onChange={setSliderValue}
           onSubmit={submitSlider}
-          disabled={submitted}
+          disabled={locked}
           min={min ?? 0}
           max={max ?? 100}
           step={step}
@@ -939,14 +958,14 @@ const Answers = ({
           words={answers?.map((text) => ({ text, count: 1 })) ?? []}
           onSubmitWord={submitTextAnswer}
           textField={textField}
-          disabled={submitted}
+          disabled={locked}
         />
       ) : isBrainstorm ? (
         <BrainstormBoard
           ideas={answers?.map((text, i) => ({ id: String(i), text, upvotes: 1 })) ?? []}
           onAddIdea={submitTextAnswer}
           textField={textField}
-          disabled={submitted}
+          disabled={locked}
         />
       ) : isConfidence ? (
         <ConfidenceSelector
@@ -955,7 +974,7 @@ const Answers = ({
             setConfidenceLevel(level)
             handleAnswer(level === "high" ? 0 : level === "medium" ? 1 : 2)()
           }}
-          disabled={submitted}
+          disabled={locked}
         />
       ) : isMicroLesson ? (
         <MicroLessonViewer
@@ -965,7 +984,7 @@ const Answers = ({
           onComplete={() => {
             handleAnswer(0)()
           }}
-          disabled={submitted}
+          disabled={locked}
         />
       ) : isChoiceLike ? (
         <ChoiceGrid
@@ -974,7 +993,7 @@ const Answers = ({
             if (key !== null) handleAnswer(key)()
           }}
           onSubmit={() => {}}
-          disabled={submitted}
+          disabled={locked}
           testIdPrefix=""
           answers={answers}
           displayOrder={tileOrder}

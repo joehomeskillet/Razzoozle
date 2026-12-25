@@ -1,7 +1,8 @@
 use super::broadcast_player_update;
 use super::HandlerCtx;
 use crate::socket::lifecycle::flower_battle_emit::{
-    migrate_socket_keyed_cache, player_status_for_reconnect as flower_battle_status_for_reconnect,
+    migrate_socket_keyed_cache, open_offer_for_reconnect,
+    player_status_for_reconnect as flower_battle_status_for_reconnect,
 };
 use crate::socket::manager::game_flow::deep_sea_display::player_status_for_reconnect as deep_sea_status_for_reconnect;
 use crate::socket::manager::game_flow::pyramid_display::player_status_for_reconnect as pyramid_status_for_reconnect;
@@ -346,6 +347,17 @@ pub(super) fn send_player_state(
     socket
         .emit(constants::player::SUCCESS_RECONNECT, &payload)
         .ok();
+    // After the state: the client matches the offer against its team in there.
+    let open_offer = game
+        .players
+        .iter()
+        .find(|player| player.client_id == client_id)
+        .and_then(|player| open_offer_for_reconnect(game_id, &game, player));
+    if let Some(offer) = open_offer {
+        socket
+            .emit(constants::flower_battle::POWERUP_OFFERED, &offer)
+            .ok();
+    }
     if let Some(transition) = terminal_transition {
         socket
             .emit(constants::experience::TRANSITION, &transition)
@@ -711,6 +723,122 @@ mod tests {
 
             server.abort();
         }
+    }
+
+    /// A child who reloads during a Flower Battle vote gets the offer of their
+    /// own team again, as long as their vote can still count.
+    #[tokio::test]
+    async fn reconnect_repeats_the_open_power_up_offer() {
+        use razzoozle_engine::flower_battle::{VoteChoice, VoteState};
+        use razzoozle_protocol::experience::PowerupOffer;
+
+        let (client, io, socket, server) = PollingSocketClient::connect().await;
+        let quiz = QuizFixture::load().unwrap();
+        let mut registry = GameRegistry::new(&None, quiz.clone()).await;
+        registry.quizzes.insert("test-quiz".into(), quiz);
+        let (game_id, _, _) = registry
+            .create_game(
+                "offline-manager".into(),
+                Some("test-quiz".into()),
+                "manager-client".into(),
+                None,
+                false,
+                serde_json::json!({"enabled": false}),
+                None,
+            )
+            .unwrap();
+        let game_ref = registry.get_game_by_id(&game_id).unwrap();
+        let expires_at = crate::state::get_now_ms() as i64 + 60_000;
+        let token = {
+            let mut game = game_ref.lock().unwrap();
+            game.selected_modes.experience_mode = Some(ExperienceMode::FlowerBattle);
+            let player = game
+                .add_player("old-socket".into(), "client-a".into(), "Ada".into(), None)
+                .unwrap();
+            game.players[0].team_id = Some("red".into());
+            game.engine.players[0].team_id = Some("red".into());
+            game.engine.phase = GamePhase::ShowResult;
+            for (team, question) in [("red", 0), ("red", 1), ("blue", 1)] {
+                game.flower_battle_offers.insert(
+                    (game_id.clone(), team.into(), question),
+                    PowerupOffer {
+                        id: format!("{team}-{question}"),
+                        offer_type: "fertilizer,sunbeam,acid_rain".into(),
+                        expires_at,
+                    },
+                );
+                game.flower_battle_votes.insert(
+                    team.into(),
+                    VoteState::new_powerup(expires_at, 1, vec!["fertilizer".into()], team),
+                );
+            }
+            player.player_token.unwrap()
+        };
+        register_reconnect(
+            &socket,
+            HandlerCtx {
+                registry: Arc::new(RwLock::new(registry)),
+                io,
+                client_id: "client-a".into(),
+                db_pool: None,
+                session_token: None,
+                satellite_token: None,
+                user_cache: Arc::new(RwLock::new(None)),
+            },
+        );
+        // Names of the state events and the offer ids, in wire order.
+        let reconnect = || async {
+            client
+                .emit(
+                    constants::player::RECONNECT,
+                    serde_json::json!({ "gameId": game_id, "playerToken": token }),
+                )
+                .await;
+            let mut events = Vec::new();
+            while !events
+                .iter()
+                .any(|(event, _)| event == constants::game::TOTAL_PLAYERS)
+            {
+                events.extend(client.poll_events().await);
+            }
+            events
+                .into_iter()
+                .filter_map(|(event, payload)| match event.as_str() {
+                    constants::player::SUCCESS_RECONNECT => Some("state".to_string()),
+                    constants::flower_battle::POWERUP_OFFERED => {
+                        assert_eq!(payload["teamId"], "red");
+                        payload["offer"]["id"].as_str().map(str::to_string)
+                    }
+                    _ => None,
+                })
+                .collect::<Vec<_>>()
+        };
+        let set_deadline = |deadline_ms: i64| {
+            let mut game = game_ref.lock().unwrap();
+            game.flower_battle_votes.get_mut("red").unwrap().deadline_ms = deadline_ms;
+        };
+
+        assert_eq!(reconnect().await, ["state", "red-1"]);
+
+        set_deadline(1);
+        assert_eq!(reconnect().await, ["state"], "window over");
+        set_deadline(expires_at);
+
+        game_ref.lock().unwrap().engine.phase = GamePhase::SelectAnswer;
+        assert_eq!(reconnect().await, ["state"], "next question open");
+        game_ref.lock().unwrap().engine.phase = GamePhase::ShowResult;
+
+        game_ref
+            .lock()
+            .unwrap()
+            .flower_battle_votes
+            .get_mut("red")
+            .unwrap()
+            .vote("client-a", VoteChoice::PowerupOption(0), 1)
+            .unwrap();
+        assert_eq!(reconnect().await, ["state"], "already voted");
+
+        server.abort();
     }
 
     /// A child who signs in while a question is open gets that question, not the

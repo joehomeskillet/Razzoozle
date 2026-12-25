@@ -7,13 +7,14 @@ import { useEvent } from "../../contexts/socket-context"
 import { useAnswerStore } from "../../stores/answer"
 import { useLowLatencyStore } from "../../stores/lowLatency"
 import { usePlayerStore } from "../../stores/player"
+import { useQuestionStore } from "../../stores/question"
 import { GameHud } from "../stage/GameHud"
 import Answers from "./Answers"
 import Result from "./Result"
 
 vi.mock("@razzoozle/web/features/game/contexts/socket-context", () => ({
   useEvent: vi.fn(),
-  useSocket: () => ({ socket: { emit: socketEmit } }),
+  useSocket: () => ({ socket: { emit: socketEmit }, ...connection }),
 }))
 
 vi.mock("react-i18next", () => ({
@@ -39,6 +40,7 @@ vi.mock("../../stores/answer", async (importOriginal) => {
 })
 
 const socketEmit = vi.hoisted(() => vi.fn())
+const connection = vi.hoisted(() => ({ isConnected: true }))
 
 type ListenerEntry = { fn: (ev: DomEvent) => void; capture: boolean }
 
@@ -493,6 +495,8 @@ afterEach(() => {
   useAnswerStore.getState().setAlreadyAnswered(null, false)
   useAnswerStore.getState().setSubmittedChunks(undefined)
   useLowLatencyStore.getState().reset()
+  useQuestionStore.getState().setQuestionStates(null)
+  connection.isConnected = true
 })
 
 const choiceQuestion = {
@@ -533,18 +537,58 @@ it.each(["choice", "confidence", "micro-lesson"] as const)(
   },
 )
 
+const setConnected = (isConnected: boolean) => {
+  connection.isConnected = isConnected
+  act(() => activeRoot?.render(<Answers data={choiceQuestion} />))
+}
+const stateReply = (alreadyAnswered: boolean, gameId = "game-1") =>
+  receive(EVENTS.PLAYER.SUCCESS_RECONNECT, { gameId, alreadyAnswered })
+const sentAnswers = () =>
+  socketEmit.mock.calls
+    .filter(([event]) => event === EVENTS.PLAYER.SELECTED_ANSWER)
+    .map(([, message]) => (message as { data: unknown }).data)
+
 it("lets a player answer again when the first answer was lost with the connection", () => {
   const container = renderChoice()
   const tile = () => container.querySelectorAll('[data-testid="answer-btn-1"]')[0]!
   act(() => tile().click())
-  expect(tile().disabled).toBe(true)
+  setConnected(false)
+  setConnected(true)
 
-  receive(EVENTS.PLAYER.SUCCESS_RECONNECT, { gameId: "other-game", alreadyAnswered: false })
+  stateReply(false, "other-game")
   expect(tile().disabled).toBe(true)
-  receive(EVENTS.PLAYER.SUCCESS_RECONNECT, { gameId: "game-1", alreadyAnswered: true })
-  expect(tile().disabled).toBe(true)
-  receive(EVENTS.PLAYER.SUCCESS_RECONNECT, { gameId: "game-1", alreadyAnswered: false })
+  stateReply(false)
   expect(tile().disabled).toBe(false)
+})
+
+it("keeps the answer locked when a state reply from before the answer arrives late", () => {
+  const container = renderChoice()
+  const tile = () => container.querySelectorAll('[data-testid="answer-btn-1"]')[0]!
+  stateReply(false)
+  act(() => tile().click())
+
+  stateReply(false)
+  expect(tile().disabled).toBe(true)
+  stateReply(true)
+  stateReply(false)
+  expect(tile().disabled).toBe(true)
+})
+
+it("sends no answer between a connection loss and the server's current state", () => {
+  useQuestionStore.getState().setQuestionStates({ current: 3, total: 5 })
+  const container = renderChoice()
+  const tap = () =>
+    act(() => container.querySelectorAll('[data-testid="answer-btn-1"]')[0]!.click())
+
+  setConnected(false)
+  tap()
+  setConnected(true)
+  tap()
+  expect(sentAnswers()).toEqual([])
+
+  stateReply(false)
+  tap()
+  expect(sentAnswers()).toEqual([{ answerKey: 1, questionIndex: 2 }])
 })
 
 it("orders the tiles as the question says, for players only", () => {
