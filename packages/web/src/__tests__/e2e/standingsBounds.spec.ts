@@ -418,6 +418,26 @@ for (const viewport of [{ width: 1280, height: 720 }, laptop]) {
   })
 }
 
+for (const status of ["SHOW_LEADERBOARD", "FINISHED"]) {
+  test(`the hint for more players keeps its height on a 4K projector on ${status}`, async ({ page }) => {
+    const leaderboard = players(60)
+    await openStage(page, { width: 3840, height: 2160 }, status === "SHOW_LEADERBOARD"
+      ? { leaderboard, oldLeaderboard: leaderboard }
+      : finished(60), { status, beamer: true })
+    const hint = page.getByTestId("ranking-more")
+    await expect(hint).not.toBeEmpty()
+    // Longer than any translation. Wrapping would make the hint taller, shrink the
+    // list, change the number in the hint, and start over.
+    const sizes = await hint.evaluate((el: HTMLElement) => ["", "und 188 weitere Person"].map(text => {
+      el.textContent = text
+      const range = document.createRange()
+      range.selectNodeContents(el)
+      return [el.offsetHeight, range.getBoundingClientRect().width <= el.clientWidth]
+    }))
+    expect(sizes).toEqual(sizes.map(() => [48, true]))
+  })
+}
+
 for (const count of [2, 3, 4]) test(`${count} teams move beside the projector ranking when fewer than five rows fit below`, async ({ page }) => {
   const oldLeaderboard = players(16)
   const leaderboard = [{ ...oldLeaderboard[0], achievements: ["first_correct"] }, ...oldLeaderboard.slice(1)]

@@ -15,6 +15,8 @@ export function useWholeRankingRows(rows: readonly unknown[], enabled: boolean, 
     if (!enabled || !frame || !content || !layout || typeof ResizeObserver === "undefined") return
     const teams = content.previousElementSibling
 
+    // The hint below the rows has a fixed height. If its text could resize this
+    // frame, the row count and the text would keep changing each other.
     const measure = () => {
       // Measure the stacked layout even when the teams are beside the rows.
       const stackedTop = teams instanceof HTMLElement

@@ -91,7 +91,7 @@ const AnswerButton = ({
     // (--answer-text) per design.md guardrail #5 (white fails on green/red).
     correct === undefined
       ? muted
-        ? "bg-surface-3 text-answer-text"
+        ? "bg-surface-3 text-ink-muted"
         : colorIndex !== undefined && answerColor(colorIndex)
       : correct
         ? "bg-[var(--state-correct)] text-answer-text"
@@ -119,7 +119,9 @@ const AnswerButton = ({
         </span>
       )}
       <p className={clsx(
-        "min-w-0 flex-1 wrap-anywhere hyphens-auto text-answer-text",
+        "min-w-0 flex-1 wrap-anywhere hyphens-auto",
+        // The theme picks --answer-text for the tile colours, not for the grey one.
+        muted && correct === undefined ? "text-ink-muted" : "text-answer-text",
         compact ? "text-xs" : "text-sm md:text-lg lg:text-[clamp(1.25rem,2.8vh,2.5rem)]",
       )}>
         {children}

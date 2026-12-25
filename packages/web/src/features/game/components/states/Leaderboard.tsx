@@ -506,7 +506,7 @@ const Leaderboard = ({
         </div>
       </div>
       {isDisplay && (
-        <p className="hidden min-h-12 shrink-0 pt-1 text-center font-medium leading-none text-field-ink lg:block lg:text-[clamp(1.25rem,2.5vh,2.5rem)]">
+        <p data-testid="ranking-more" className="hidden h-12 shrink-0 pt-1 text-center font-medium leading-none whitespace-nowrap text-field-ink lg:block lg:text-[clamp(1.25rem,2.5vh,2.5rem)]">
           {remaining > 0 && t("game:leaderboard.andMore", { count: remaining })}
         </p>
       )}

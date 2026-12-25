@@ -1586,9 +1586,10 @@ test("Player lobby moves focus into the avatar picker and back to Change Avatar"
   await expect(change).toBeFocused()
 
   await page.keyboard.press("Enter")
-  const selectedStyle = lobby.getByRole("group", { name: "Stil", exact: true }).getByRole("button", { pressed: true })
-  await expect(selectedStyle).toBeFocused()
+  // Without a generated avatar no style is pressed, so the first one takes the focus.
+  const styles = lobby.getByRole("group", { name: "Stil", exact: true }).getByRole("button")
+  await expect(styles.first()).toBeFocused()
   await page.keyboard.press("Escape")
   await expect(change).toBeFocused()
-  await expect(selectedStyle).toHaveCount(0)
+  await expect(styles).toHaveCount(0)
 })
