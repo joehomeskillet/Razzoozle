@@ -153,9 +153,9 @@ async function expectNames(fields: Locator, count: number) {
   ).map(el => [el.textContent, el.clientWidth, el.scrollWidth, el.clientHeight, el.scrollHeight]))).toEqual([])
 }
 
-test("stage sparkles clear the presenter toolbar at 1600x900", async ({ page }) => {
+for (const viewport of [laptop, { width: 1600, height: 900 }]) test(`stage sparkles clear the presenter toolbar at ${viewport.width}`, async ({ page }) => {
   const leaderboard = players(3)
-  await openStage(page, { width: 1600, height: 900 }, {
+  await openStage(page, viewport, {
     leaderboard, oldLeaderboard: leaderboard,
   }, { status: "SHOW_LEADERBOARD" })
   const toolbar = page.getByTestId("presenter-toolbar")
