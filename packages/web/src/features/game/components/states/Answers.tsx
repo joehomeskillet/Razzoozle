@@ -11,6 +11,7 @@ import MultiSelectGrid from "@razzoozle/web/features/game/components/answers/Mul
 import { SequencingBoard, type SequencingBoardValue } from "@razzoozle/web/features/game/components/answers/SequencingBoard"
 import SentenceBuilderBoard from "@razzoozle/web/features/game/components/answers/SentenceBuilderBoard"
 import SliderInput from "@razzoozle/web/features/game/components/answers/SliderInput"
+import { sliderMidpoint } from "@razzoozle/web/features/game/utils/slider"
 import TypeAnswerInput from "@razzoozle/web/features/game/components/answers/TypeAnswerInput"
 import WortartenPicker from "@razzoozle/web/features/game/components/answers/WortartenPicker"
 import { SlotDropdownBoard, type SlotSelections } from "@razzoozle/web/features/game/components/answers/SlotDropdownBoard"
@@ -134,7 +135,7 @@ const Answers = ({
   const [totalAnswer, setTotalAnswer] = useState(0)
   const [sliderValue, setSliderValue] = useState(
     type === "slider" && min != null && max != null
-      ? Math.round((min + max) / 2)
+      ? sliderMidpoint(min, max, step)
       : 0,
   )
   // `submitted` covers slider (today's behaviour) AND, in low-latency mode,
@@ -950,7 +951,7 @@ const Answers = ({
           disabled={submitted}
           min={min ?? 0}
           max={max ?? 100}
-          step={step ?? 1}
+          step={step}
           unit={unit}
           testIdPrefix=""
         />

@@ -66,7 +66,7 @@ mod tests {
 
     /// Minimal quiz + assignment so `validate_student_pin` can pass the assignment gate.
     /// Both use the same per-run unique id, which is returned.
-    async fn create_assignment(pool: &sqlx::PgPool) -> String {
+    async fn create_assignment(pool: &sqlx::PgPool, owner_id: i64) -> String {
         let id = format!("test_validate_pin_{}", uuid::Uuid::new_v4());
         sqlx::query(
             "INSERT INTO quizzes (id, subject, questions) VALUES ($1, 'pin-test', '[]'::jsonb)",
@@ -77,10 +77,11 @@ mod tests {
         .expect("Failed to insert test quiz");
 
         sqlx::query(
-            "INSERT INTO assignments (id, quiz_id, assigned_to, assigned_at, metadata, version) \
-             VALUES ($1, $1, NULL, now(), '{}'::jsonb, 0)",
+            "INSERT INTO assignments (id, quiz_id, assigned_at, owner_id) \
+             VALUES ($1, $1, now(), $2)",
         )
         .bind(&id)
+        .bind(owner_id)
         .execute(pool)
         .await
         .expect("Failed to insert test assignment");
@@ -895,7 +896,7 @@ mod tests {
         let stored_pin = fetch_student_pin(&pool, student_id).await;
         assert_eq!(stored_pin, PLAIN_PIN, "stored pin must match create input");
 
-        let assignment_id = create_assignment(&pool).await;
+        let assignment_id = create_assignment(&pool, owner_id).await;
 
         let result = validate_student_pin(&pool, &assignment_id, student_id, &stored_pin)
             .await
@@ -947,7 +948,7 @@ mod tests {
         let stored_pin = fetch_student_pin(&pool, student_id).await;
         assert_eq!(stored_pin, PLAIN_PIN);
 
-        let assignment_id = create_assignment(&pool).await;
+        let assignment_id = create_assignment(&pool, owner_id).await;
 
         let result = validate_student_pin(&pool, &assignment_id, student_id, &stored_pin)
             .await

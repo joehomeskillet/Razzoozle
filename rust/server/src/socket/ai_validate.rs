@@ -234,7 +234,8 @@ pub fn validate_generate_question(payload: &Value) -> Result<(String, String, St
         .and_then(|v| v.as_str())
         .unwrap_or("choice");
 
-    // All platform question types (mirror packages/common QUESTION_TYPES).
+    // Types with a prompt and mapping in ai_provider.rs. The editor offers the
+    // same list (AI_QUESTION_TYPES in QuestionEditorAIAssist.tsx).
     const ALLOWED_TYPES: &[&str] = &[
         "choice",
         "boolean",
@@ -251,7 +252,7 @@ pub fn validate_generate_question(payload: &Value) -> Result<(String, String, St
         "drop-pin",
     ];
     if !ALLOWED_TYPES.contains(&q_type) {
-        return Err(format!("type must be one of: {}", ALLOWED_TYPES.join(", ")));
+        return Err("errors:ai.unsupportedType".to_string());
     }
 
     let language = payload
@@ -386,12 +387,14 @@ mod tests {
     }
 
     #[test]
-    fn generate_question_rejects_unknown_type() {
-        let r = validate_generate_question(&json!({
-            "topic": "x",
-            "type": "not-a-real-type",
-            "language": "de"
-        }));
-        assert!(r.is_err());
+    fn generate_question_rejects_unsupported_types_with_translatable_key() {
+        for ty in ["not-a-real-type", "word-cloud", "micro-lesson"] {
+            let r = validate_generate_question(&json!({
+                "topic": "x",
+                "type": ty,
+                "language": "de"
+            }));
+            assert_eq!(r.unwrap_err(), "errors:ai.unsupportedType");
+        }
     }
 }

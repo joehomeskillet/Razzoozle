@@ -110,6 +110,23 @@ pub struct PlayerRecap {
     pub highlight: Option<RecapHighlight>,
 }
 
+/// JSON form of an answer key: whole numbers stay JSON integers, so stored results
+/// and snapshots remain readable for consumers that expect an integer index.
+pub fn answer_number(value: f64) -> serde_json::Value {
+    if value.fract() == 0.0 && value.abs() <= f64::from(i32::MAX) {
+        serde_json::Value::from(value as i64)
+    } else {
+        serde_json::Value::from(value)
+    }
+}
+
+pub(crate) fn serialize_answer_number<S: serde::Serializer>(
+    value: &Option<f64>,
+    serializer: S,
+) -> Result<S::Ok, S::Error> {
+    value.map(answer_number).serialize(serializer)
+}
+
 /// Per-answer record for a single player on a single question.
 /// Part of QuestionResult; tracked during gameplay.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
@@ -117,8 +134,10 @@ pub struct PlayerRecap {
 #[ts(export)]
 pub struct PlayerAnswerRecord {
     pub player_name: String,
-    /// Single-choice answer index, or null for no answer / type-answer.
-    pub answer_id: Option<i32>,
+    /// Single-choice answer index or slider value (may be fractional), or null
+    /// for no answer / type-answer.
+    #[serde(serialize_with = "serialize_answer_number")]
+    pub answer_id: Option<f64>,
     /// Multiple-select indices (absent for single-choice).
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
@@ -282,6 +301,21 @@ pub struct DisconnectPayload {}
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn answer_id_keeps_integers_and_carries_decimals() {
+        let mut record: PlayerAnswerRecord =
+            serde_json::from_str(r#"{"playerName":"Alice","answerId":2}"#).unwrap();
+        assert_eq!(
+            serde_json::to_string(&record).unwrap(),
+            r#"{"playerName":"Alice","answerId":2}"#
+        );
+        record.answer_id = Some(2.5);
+        assert_eq!(
+            serde_json::to_string(&record).unwrap(),
+            r#"{"playerName":"Alice","answerId":2.5}"#
+        );
+    }
 
     #[test]
     fn test_game_result_round_trip() {

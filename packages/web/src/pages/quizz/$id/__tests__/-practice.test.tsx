@@ -1,0 +1,142 @@
+import type { PropsWithChildren } from "react"
+import { createRoot } from "react-dom/client"
+import { expect, it, vi } from "vitest"
+import {
+  createDomDocument,
+  flushAct,
+  type DomElement,
+} from "@razzoozle/web/experiences/shared/test-utils/dom-shim"
+import { useSoloStore } from "@razzoozle/web/features/game/stores/solo"
+import PracticePage from "../practice"
+
+const quizId = "quiz-a"
+const quizPath = `/api/quizz/${quizId}`
+
+vi.mock("@tanstack/react-router", () => ({
+  createFileRoute: () => (options: unknown) => options,
+  useNavigate: () => vi.fn(),
+  useParams: () => ({ id: quizId }),
+}))
+
+vi.mock("react-i18next", () => ({
+  useTranslation: () => ({ t: (key: string) => key }),
+}))
+
+vi.mock("@razzoozle/web/features/game/components/solo/SoloShell", () => ({
+  default: ({ children }: PropsWithChildren) => <>{children}</>,
+}))
+
+vi.mock("@razzoozle/web/features/game/components/solo/SoloNameScreen", () => ({
+  default: ({ onStart }: { onStart: (name: string) => void }) => (
+    <button type="button" onClick={() => onStart("Alex")}>Start</button>
+  ),
+}))
+
+vi.mock("@razzoozle/web/features/game/components/states/SoloAnswers", () => ({
+  default: ({ quizzId }: { quizzId: string }) => (
+    <button type="button" onClick={() => void useSoloStore.getState().submitAnswer(quizzId, { answerId: 0 })}>
+      Answer
+    </button>
+  ),
+}))
+
+function findElement(element: DomElement, matches: (element: DomElement) => boolean): DomElement | undefined {
+  if (matches(element)) return element
+  for (const child of element.children) {
+    if (!child || typeof child !== "object" || !("tagName" in child)) continue
+    const found = findElement(child as DomElement, matches)
+    if (found) return found
+  }
+}
+
+function buttonProps(element: DomElement) {
+  // Read React's button callbacks through the project's Node DOM shim.
+  const key = Object.keys(element).find((key) => key.startsWith("__reactProps$"))
+  return key ? Reflect.get(element, key) as { children: string; onClick: () => void } : undefined
+}
+
+it("finishes practice once per run, saves progress, and can replay", async () => {
+  const doc = createDomDocument()
+  Object.assign(doc, {
+    createTextNode: (text: string) => ({ nodeType: 3, nodeValue: text, parentNode: null, ownerDocument: doc }),
+    createElementNS: (_namespace: string, tag: string) => doc.createElement(tag),
+  })
+  const storage = new Map<string, string>()
+  vi.stubGlobal("document", doc)
+  vi.stubGlobal("window", Object.assign(doc.defaultView, {
+    sessionStorage: {
+      getItem: (key: string) => storage.get(key) ?? null,
+      setItem: (key: string, value: string) => storage.set(key, value),
+      removeItem: (key: string) => storage.delete(key),
+    },
+  }))
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true)
+  const fetchMock = vi.fn(async (url: string, _init?: RequestInit) => {
+    switch (url) {
+      case `${quizPath}/solo`:
+        return Response.json({
+          subject: "Practice quiz",
+          questions: [{ question: "Pick A", type: "choice", answers: ["A", "B"], time: 20, cooldown: 3 }],
+        })
+      case `${quizPath}/check-answer`:
+        return Response.json({ correct: true, points: 40 })
+      default:
+        return Response.json({ leaderboard: [] })
+    }
+  })
+  vi.stubGlobal("fetch", fetchMock)
+
+  const container = doc.createElement("div")
+  doc.body.appendChild(container)
+  const root = createRoot(container as unknown as HTMLElement)
+  const click = (label: string) => flushAct(() => {
+    const button = findElement(container, (element) => (
+      element.tagName === "BUTTON" && buttonProps(element)?.children === label
+    ))
+    if (!button) throw new Error(`Missing button: ${label}`)
+    buttonProps(button)?.onClick()
+  })
+  const finishedScreen = () => findElement(container, (element) => (
+    element.getAttribute("data-testid") === "practice-finished"
+  ))
+  const scorePosts = () => fetchMock.mock.calls.filter(([url]) => url.endsWith("-score"))
+  const practicePost = [
+    `${quizPath}/practice-score`,
+    expect.objectContaining({
+      method: "POST",
+      body: JSON.stringify({
+        playerName: "Alex",
+        score: 40,
+        answers: [{ questionIndex: 0, correct: true, answerId: 0 }],
+      }),
+    }),
+  ]
+  const progressKey = "razzoozle_solo_progress"
+
+  try {
+    await flushAct(() => root.render(<PracticePage />))
+    await click("Start")
+    await click("Answer")
+    expect(JSON.parse(storage.get(progressKey) ?? "null")).toMatchObject({
+      quizzId: quizId, phase: "result", totalPoints: 40,
+    })
+
+    await click("game:solo.finish")
+    expect(scorePosts()).toEqual([practicePost])
+    expect(finishedScreen()).toBeDefined()
+    expect(storage.has(progressKey)).toBe(false)
+
+    await click("game:solo.replay")
+    expect(finishedScreen()).toBeUndefined()
+    expect(useSoloStore.getState()).toMatchObject({ phase: "name", currentIndex: 0, totalPoints: 0 })
+    await click("Start")
+    await click("Answer")
+    await click("game:solo.finish")
+
+    expect(finishedScreen()).toBeDefined()
+    expect(scorePosts()).toEqual([practicePost, practicePost])
+  } finally {
+    await flushAct(() => root.unmount())
+    vi.unstubAllGlobals()
+  }
+})

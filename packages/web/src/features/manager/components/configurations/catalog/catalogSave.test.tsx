@@ -1,0 +1,407 @@
+// Drives useCatalogManager + CatalogQuestionModal together, as ConfigCatalog does.
+import { EVENTS } from "@razzoozle/common/constants"
+import type { CatalogEntry } from "@razzoozle/common/types/catalog"
+import {
+  button,
+  choice,
+  cleanup,
+  click,
+  emitted,
+  find,
+  findAll,
+  fire,
+  perform,
+  render,
+  setConnected,
+  setupDom,
+} from "@razzoozle/web/features/quizz/components/__tests__/editorHarness"
+import { QuestionTypeSelector } from "@razzoozle/web/features/quizz/components/QuestionTypeSelector"
+import { useQuizzEditor } from "@razzoozle/web/features/quizz/contexts/quizz-editor-context"
+import type { ReactNode } from "react"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+
+import { CatalogQuestionModal } from "./CatalogQuestionModal"
+import { useCatalogManager } from "./useCatalogManager"
+
+const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }))
+const dialog = vi.hoisted(() => ({
+  modal: undefined as boolean | undefined,
+  onOpenChange: (_open: boolean) => {},
+}))
+
+vi.mock("react-hot-toast", () => ({ default: toast }))
+vi.mock(
+  "react-i18next",
+  async () =>
+    (
+      await import("@razzoozle/web/features/quizz/components/__tests__/editorHarness")
+    ).i18nMock,
+)
+vi.mock(
+  "@razzoozle/web/features/game/contexts/socket-context",
+  async () =>
+    (
+      await import("@razzoozle/web/features/quizz/components/__tests__/editorHarness")
+    ).socketContextMock,
+)
+vi.mock("@razzoozle/web/features/game/stores/manager", () => ({
+  useManagerStore: (select: (_state: unknown) => unknown) =>
+    select({ config: { klassenEnabled: true } }),
+}))
+vi.mock(
+  "@razzoozle/web/features/manager/components/configurations/labels/useLabelManager",
+  () => ({ useLabelManager: () => ({ labels: [{ id: 7, name: "Bio" }] }) }),
+)
+vi.mock("@razzoozle/web/components/labels/LabelChip", () => ({
+  default: ({ label }: { label: { name: string } }) => label.name,
+}))
+vi.mock("@radix-ui/react-dialog", () => ({
+  Root: ({
+    children,
+    modal = true,
+    onOpenChange,
+  }: {
+    children: ReactNode
+    modal?: boolean
+    onOpenChange: (_open: boolean) => void
+  }) => {
+    dialog.modal = modal
+    dialog.onOpenChange = onOpenChange
+
+    return children
+  },
+  Content: ({ children }: { children: ReactNode }) => (
+    <div role="dialog" data-dialog>
+      {children}
+    </div>
+  ),
+  Title: ({ children }: { children: ReactNode }) => <h2>{children}</h2>,
+}))
+vi.mock("@razzoozle/web/components/AlertDialog", () => ({
+  default: ({ open, onConfirm }: { open: boolean; onConfirm: () => void }) =>
+    open ? <button data-discard onClick={onConfirm} /> : null,
+}))
+
+let modalEditor: ReturnType<typeof useQuizzEditor>
+vi.mock("@razzoozle/web/features/quizz/components/QuestionEditor", () => ({
+  default: () => {
+    modalEditor = useQuizzEditor()
+
+    return <QuestionTypeSelector currentType="choice" onTypeChange={vi.fn()} />
+  },
+}))
+
+let manager: ReturnType<typeof useCatalogManager>
+
+const Catalog = () => {
+  manager = useCatalogManager()
+
+  return (
+    <CatalogQuestionModal
+      open={manager.modalOpen}
+      mode={manager.modalMode}
+      editingEntry={manager.editingEntry}
+      onClose={manager.closeModal}
+      onSaveStart={manager.startSave}
+      saving={manager.saving}
+    />
+  )
+}
+
+const { CATALOG, LABEL } = EVENTS
+const entry: CatalogEntry = {
+  id: "igel",
+  question: choice("Igel?"),
+  tags: ["tiere"],
+  labelIds: [],
+} as unknown as CatalogEntry
+
+const isOpen = () => findAll((p) => "data-dialog" in p).length > 0
+const save = () => click(button("common:save"))
+const cancel = () => click(button("common:cancel"))
+const escape = () => perform(() => dialog.onOpenChange(false))
+const toggleLabel = () =>
+  click(
+    find(
+      (p) =>
+        p.onClick && p.type === "button" && /rounded-full/.test(p.className),
+    ),
+  )
+
+beforeEach(() => {
+  setupDom()
+  render(<Catalog />)
+})
+afterEach(cleanup)
+
+describe("saving a catalog question", () => {
+  it("drops blank answers and sends a double click only once", () => {
+    perform(() => manager.openAddModal())
+    perform(() =>
+      modalEditor.updateQuestion(0, {
+        question: "Winterschlaf?",
+        answers: ["Igel", "Fuchs", "", ""],
+      }),
+    )
+    const saveButton = button("common:save")
+
+    // Both clicks hit the handler of the same render.
+    perform(() => {
+      saveButton.onClick()
+      saveButton.onClick()
+    })
+
+    expect(emitted(CATALOG.ADD)).toHaveLength(1)
+    expect(emitted(CATALOG.ADD)[0].question.answers).toEqual(["Igel", "Fuchs"])
+    expect(button("common:save").disabled).toBe(true)
+    expect(toast.success).not.toHaveBeenCalled()
+
+    fire(CATALOG.ADD_SUCCESS, { id: "winterschlaf" })
+    expect(isOpen()).toBe(false)
+    expect(toast.success).toHaveBeenCalledExactlyOnceWith(
+      "manager:catalog.saved",
+    )
+  })
+
+  it("shows the reason for an incomplete question and sends nothing", () => {
+    perform(() => manager.openAddModal())
+
+    save()
+
+    expect(emitted(CATALOG.ADD)).toEqual([])
+    expect(toast.error).toHaveBeenCalledExactlyOnceWith(
+      "errors:quizz.questionEmpty",
+    )
+  })
+
+  it("assigns the labels only after the reply for this add", () => {
+    perform(() => manager.openAddModal())
+    perform(() => modalEditor.updateQuestion(0, choice("Winterschlaf?")))
+    toggleLabel()
+    save()
+
+    const [{ clientRef }] = emitted(CATALOG.ADD)
+    expect(clientRef).toEqual(expect.any(String))
+    fire(CATALOG.ADD_SUCCESS, { id: "other", clientRef: "other" })
+    fire(CATALOG.ADD_SUCCESS, {})
+    expect(isOpen()).toBe(true)
+    expect(button("common:save").disabled).toBe(true)
+    expect(emitted(LABEL.ASSIGN)).toEqual([])
+
+    fire(CATALOG.ADD_SUCCESS, { id: "winterschlaf", clientRef })
+    expect(isOpen()).toBe(false)
+    expect(emitted(LABEL.ASSIGN)).toEqual([
+      { entityType: "catalog", entityId: "winterschlaf", labelIds: [7] },
+    ])
+  })
+
+  it("can be repeated after an error or a lost connection", () => {
+    perform(() => manager.openEditModal(entry))
+    save()
+    fire(CATALOG.ERROR, "errors:catalog.saveFailed")
+    expect(isOpen()).toBe(true)
+
+    save()
+    setConnected(false, () => manager.setSearch("x"))
+    setConnected(true, () => manager.setSearch(""))
+    expect(toast.error).toHaveBeenCalledTimes(2)
+
+    save()
+    expect(emitted(CATALOG.UPDATE)).toHaveLength(3)
+  })
+
+  describe("when the reply to a new entry is lost with the connection", () => {
+    let olderEntry: CatalogEntry
+
+    beforeEach(() => {
+      perform(() => manager.openAddModal())
+      perform(() =>
+        modalEditor.updateQuestion(0, {
+          question: "Winterschlaf?",
+          answers: ["Igel", "Fuchs"],
+        }),
+      )
+      olderEntry = {
+        ...entry,
+        id: "older-winterschlaf",
+        addedAt: new Date(Date.now() + 60_000).toISOString(),
+        question: modalEditor.currentQuestion,
+      }
+      fire(CATALOG.DATA, [olderEntry])
+      toggleLabel()
+      save()
+      setConnected(false, () => manager.setSearch("x"))
+      setConnected(true, () => manager.setSearch(""))
+      save()
+
+      expect(toast.error).not.toHaveBeenCalled()
+      expect(emitted(CATALOG.ADD)).toHaveLength(1)
+      expect(emitted(CATALOG.LIST).at(-1)).toEqual({ scope: "own" })
+    })
+
+    it("finishes the save if the catalog has the entry", () => {
+      fire(CATALOG.DATA, [
+        { ...olderEntry, question: emitted(CATALOG.ADD)[0].question },
+        {
+          ...entry,
+          id: "winterschlaf",
+          addedAt: new Date(Date.now() - 60_000).toISOString(),
+          question: emitted(CATALOG.ADD)[0].question,
+        },
+      ])
+
+      expect(isOpen()).toBe(false)
+      expect(toast.success).toHaveBeenCalledExactlyOnceWith(
+        "manager:catalog.saved",
+      )
+      expect(emitted(LABEL.ASSIGN)).toEqual([
+        { entityType: "catalog", entityId: "winterschlaf", labelIds: [7] },
+      ])
+    })
+
+    it("leaves an older entry with the same question alone", () => {
+      fire(CATALOG.DATA, [
+        { ...olderEntry, question: emitted(CATALOG.ADD)[0].question },
+      ])
+
+      expect(isOpen()).toBe(true)
+      expect(emitted(LABEL.ASSIGN)).toEqual([])
+      expect(toast.success).not.toHaveBeenCalled()
+      expect(toast.error).toHaveBeenCalledExactlyOnceWith(
+        "errors:catalog.saveFailed",
+      )
+    })
+
+    it("reports the failure and can be repeated if it does not", () => {
+      fire(CATALOG.DATA, [entry])
+
+      expect(isOpen()).toBe(true)
+      expect(toast.error).toHaveBeenCalledExactlyOnceWith(
+        "errors:catalog.saveFailed",
+      )
+
+      save()
+      expect(emitted(CATALOG.ADD)).toHaveLength(2)
+    })
+  })
+
+  it("keeps the dialog open while the request is running", () => {
+    perform(() => manager.openEditModal(entry))
+    save()
+
+    escape()
+
+    expect(isOpen()).toBe(true)
+  })
+
+  it("recovers a saved entry that reuses a confirmed deleted id", () => {
+    fire(CATALOG.DATA, [entry])
+    perform(() => manager.setPendingDelete({ id: entry.id, question: "Igel?" }))
+    perform(() => manager.handleDelete())
+    expect(emitted(CATALOG.DELETE)).toEqual([{ id: entry.id }])
+    fire(CATALOG.DATA, [])
+    expect(toast.success).toHaveBeenCalledWith("manager:catalog.deleted")
+
+    perform(() => manager.openAddModal())
+    perform(() => modalEditor.updateQuestion(0, entry.question))
+    toggleLabel()
+    save()
+    setConnected(false, () => manager.setSearch("x"))
+    setConnected(true, () => manager.setSearch(""))
+    fire(CATALOG.DATA, [
+      { ...entry, question: emitted(CATALOG.ADD)[0].question },
+    ])
+
+    expect(isOpen()).toBe(false)
+    expect(toast.error).not.toHaveBeenCalled()
+    expect(toast.success).toHaveBeenCalledWith("manager:catalog.saved")
+    expect(emitted(CATALOG.ADD)).toHaveLength(1)
+    expect(emitted(LABEL.ASSIGN)).toEqual([
+      { entityType: "catalog", entityId: entry.id, labelIds: [7] },
+    ])
+  })
+})
+
+describe("focus", () => {
+  it("is trapped, with the type list inside the dialog", () => {
+    perform(() => manager.openAddModal())
+    expect(dialog.modal).toBe(true)
+
+    click(find((p) => p["data-testid"] === "question-type-trigger"))
+
+    // findAll only sees the rendered tree, not a portal to <body>.
+    expect(findAll((p) => p.role === "listbox")).toHaveLength(1)
+  })
+})
+
+describe("closing the dialog", () => {
+  it("closes at once without changes", () => {
+    perform(() => manager.openEditModal(entry))
+    escape()
+    expect(isOpen()).toBe(false)
+  })
+
+  it("asks before dropping changes", () => {
+    perform(() => manager.openEditModal(entry))
+    perform(() => modalEditor.updateQuestion(0, { question: "Neu?" }))
+
+    escape()
+    expect(isOpen()).toBe(true)
+
+    click(find((p) => "data-discard" in p))
+    expect(isOpen()).toBe(false)
+  })
+})
+
+describe("labels", () => {
+  it("are discarded on cancel", () => {
+    perform(() => manager.openEditModal(entry))
+    toggleLabel()
+
+    cancel()
+    click(find((p) => "data-discard" in p))
+
+    expect(emitted(LABEL.ASSIGN)).toEqual([])
+  })
+
+  it("are assigned once the edited entry is saved", () => {
+    perform(() => manager.openEditModal(entry))
+    toggleLabel()
+    save()
+    expect(emitted(LABEL.ASSIGN)).toEqual([])
+
+    // UPDATE confirms without an id.
+    fire(CATALOG.ADD_SUCCESS, {})
+
+    expect(emitted(LABEL.ASSIGN)).toEqual([
+      { entityType: "catalog", entityId: "igel", labelIds: [7] },
+    ])
+  })
+})
+
+describe("deleting", () => {
+  it("reports success when the server's list no longer has the entry", () => {
+    fire(CATALOG.DATA, [entry])
+    perform(() => manager.setPendingDelete({ id: "igel", question: "Igel?" }))
+    perform(() => manager.handleDelete())
+
+    fire(CATALOG.DATA, [entry])
+    expect(toast.success).not.toHaveBeenCalled()
+
+    fire(CATALOG.DATA, [])
+    expect(toast.success).toHaveBeenCalledExactlyOnceWith(
+      "manager:catalog.deleted",
+    )
+  })
+
+  it("reports only the error when the server refuses", () => {
+    perform(() => manager.setPendingDelete({ id: "igel", question: "Igel?" }))
+    perform(() => manager.handleDelete())
+
+    fire(CATALOG.ERROR, "errors:catalog.deleteFailed")
+    fire(CATALOG.DATA, [])
+
+    expect(toast.success).not.toHaveBeenCalled()
+    expect(toast.error).toHaveBeenCalledTimes(1)
+  })
+})

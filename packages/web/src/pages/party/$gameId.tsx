@@ -10,10 +10,7 @@ import FlowerPowerupVote from "@razzoozle/web/features/game/components/player/Fl
 import TargetTeamVote from "@razzoozle/web/features/game/components/player/TargetTeamVote"
 import PlayerFinalResults from "@razzoozle/web/features/game/components/player/PlayerFinalResults"
 import type { FlowerBattleSeasonHudState } from "@razzoozle/web/experiences/flower-battle/flower-battle-scene.types"
-import {
-  type FlowerTeamView,
-  type TargetVoteSelection,
-} from "@razzoozle/web/features/game/components/player/flower-battle.types"
+import type { TargetVoteSelection } from "@razzoozle/web/features/game/components/player/flower-battle.types"
 import { TARGETED_POWERUP_IDS } from "@razzoozle/web/features/game/components/player/hooks/useTargetTeamVote"
 import {
   socketClient,
@@ -63,14 +60,6 @@ const DeepSeaPlayerStatus = lazy(() =>
   import("@razzoozle/web/features/game/components/player/DeepSeaPlayerStatus").then((m) => ({
     default: m.DeepSeaPlayerStatus,
   })),
-)
-
-const FLOWER_TEAM_VIEWS: FlowerTeamView[] = ["red", "blue", "green", "yellow"].map(
-  (name) => ({
-    name,
-    effects: [],
-    previousAttackerTeamId: undefined,
-  }),
 )
 
 /**
@@ -145,16 +134,23 @@ export const PlayerGamePage = () => {
   )
 
   const [endedMessage, setEndedMessage] = useState<string | null>(null)
-  const [flowerBattleTeams, setFlowerBattleTeams] = useState(FLOWER_TEAM_VIEWS)
   const [flowerBattleSeason, setFlowerBattleSeason] = useState<
     FlowerBattleSeasonHudState | undefined
   >(undefined)
 
   // Also while connecting (no status yet, e.g. after a reload): leaving would
   // drop the player from a lobby they are still registered in.
-  const backConfirmation = useBackConfirmation(
-    endedMessage === null && status?.name !== STATUS.FINISHED,
-  )
+  const isBackGuarded =
+    endedMessage === null && status?.name !== STATUS.FINISHED
+  const backConfirmation = useBackConfirmation(isBackGuarded)
+
+  // The game can end while the Back question is still open. Disabling the
+  // blocker does not settle that navigation, so end it here: stay on the page.
+  useEffect(() => {
+    if (!isBackGuarded && backConfirmation.status === "blocked") {
+      backConfirmation.reset()
+    }
+  }, [isBackGuarded, backConfirmation])
 
   const clearReconnectTimeout = () => {
     clearTimeout(reconnectTimeoutRef.current)
@@ -268,13 +264,6 @@ export const PlayerGamePage = () => {
     if (!payload?.teams?.length) {
       return
     }
-    setFlowerBattleTeams(
-      payload.teams.map((team) => ({
-        name: team.name,
-        effects: team.effects.map((effect) => effect.kind),
-        previousAttackerTeamId: team.previousAttackerTeamId,
-      })),
-    )
     setFlowerBattleSeason(
       payload.season
         ? {
@@ -374,6 +363,7 @@ export const PlayerGamePage = () => {
 
   const leaveDialog = (
     <AlertDialog
+      gameTheme
       open={backConfirmation.status === "blocked"}
       onOpenChange={(open) => {
         if (!open) {
@@ -409,8 +399,8 @@ export const PlayerGamePage = () => {
     flowerBattlePlayerStatus,
   )
 
-    // Issue 1388: Server-side target window starts on POWERUP_SELECTED emit and
-  // runs for 5s independently of client phase (TARGET_VOTE_WINDOW_MS).
+  // Issue 1388: Server-side target window starts on POWERUP_SELECTED emit and
+  // runs independently of client phase (targetVote.deadlineAtServerMs).
   // Thus TargetTeamVote must mount whenever a targeted powerup selection exists,
   // regardless of whether we're in a gameplay phase or transiting between
   // questions. Non-targeted powerups (fertilizer, sunbeam, umbrella_shield)
@@ -444,13 +434,12 @@ export const PlayerGamePage = () => {
             />
           </Suspense>
         )}
-        {/* Pyramid item buttons (WP pyr-b-items-1, B1): Mount on player-route
-            when in a Pyramid game during SELECT_ANSWER phase. The component reads
-            pyramidPlayerStatus and phase internally and disables itself if conditions
-            aren't met. */}
-        {pyramidPlayerStatus && experienceTransition?.mode === "pyramidClimb" && status.name === STATUS.SELECT_ANSWER && (
+        {/* Pyramid item buttons (WP pyr-b-items-1, B1). Bound to the game status:
+            players get no game:experience before the finale, that envelope is
+            for the display. */}
+        {pyramidPlayerStatus && status.name === STATUS.SELECT_ANSWER && (
           <Suspense fallback={null}>
-            <PyramidItemButtons phase={experienceTransition?.phase ?? ""} />
+            <PyramidItemButtons phase={status.name} />
           </Suspense>
         )}
         {deepSeaPlayerStatus && (
@@ -491,8 +480,6 @@ export const PlayerGamePage = () => {
           <TargetTeamVote
             mode="flowerBattle"
             selection={targetVoteSelection}
-            teams={flowerBattleTeams}
-            ownTeamName={flowerBattlePlayerStatus.teamId ?? ""}
           />
         )}
       </GameWrapper>

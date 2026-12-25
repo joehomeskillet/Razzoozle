@@ -22,6 +22,7 @@ async fn wire_emits_skip_ack_on_success() {
             constants::player::ITEM_APPLY,
             serde_json::json!({
                 "gameId": game_id,
+                "questionIndex": 0,
                 "itemId": "skip",
                 "playerToken": token,
             }),
@@ -75,6 +76,7 @@ async fn wire_emits_push_down_ack_on_success_with_target() {
             constants::player::ITEM_APPLY,
             serde_json::json!({
                 "gameId": game_id,
+                "questionIndex": 0,
                 "itemId": "push-down",
                 "targetTeamId": "blue",
                 "playerToken": token,
@@ -116,6 +118,7 @@ async fn wire_emits_deny_on_invalid_token() {
             constants::player::ITEM_APPLY,
             serde_json::json!({
                 "gameId": game_id,
+                "questionIndex": 0,
                 "itemId": "skip",
                 "playerToken": "wrong",
             }),
@@ -171,6 +174,7 @@ async fn wire_emits_deny_on_invalid_push_down_target_with_target_in_payload() {
             constants::player::ITEM_APPLY,
             serde_json::json!({
                 "gameId": game_id,
+                "questionIndex": 0,
                 "itemId": "push-down",
                 "playerToken": token,
             }),
@@ -212,6 +216,7 @@ async fn wire_emits_deny_on_out_of_stock() {
             constants::player::ITEM_APPLY,
             serde_json::json!({
                 "gameId": game_id,
+                "questionIndex": 0,
                 "itemId": "skip",
                 "playerToken": token,
             }),
@@ -225,6 +230,7 @@ async fn wire_emits_deny_on_out_of_stock() {
             constants::player::ITEM_APPLY,
             serde_json::json!({
                 "gameId": game_id,
+                "questionIndex": 0,
                 "itemId": "skip",
                 "playerToken": token,
             }),

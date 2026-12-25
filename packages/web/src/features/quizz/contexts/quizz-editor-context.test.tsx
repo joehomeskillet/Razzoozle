@@ -69,6 +69,19 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
+it("starts a new quiz with a blank title and tracks title edits", () => {
+  mount()
+
+  expect(editor.subject).toBe("")
+  expect(editor.isDirty).toBe(false)
+
+  act(() => editor.setSubject("Tiere"))
+  expect(editor.isDirty).toBe(true)
+
+  act(() => editor.setSubject(""))
+  expect(editor.isDirty).toBe(false)
+})
+
 describe("saving", () => {
   it("keeps edits made during the request unsaved", () => {
     mount(quizz("A", "B"))

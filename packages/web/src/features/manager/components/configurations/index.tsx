@@ -441,7 +441,7 @@ const ConsoleBody = ({ activeKey, onSelect }: ConsoleBodyProps) => {
           type="button"
           onClick={() => onSelect("play")}
           aria-label={t("manager:tabs.play")}
-          className="flex min-w-0 items-center rounded-[var(--radius-theme)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
+          className="flex min-h-11 min-w-11 items-center justify-center rounded-[var(--radius-theme)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
         >
           <ConsoleBrand />
         </button>
@@ -454,7 +454,7 @@ const ConsoleBody = ({ activeKey, onSelect }: ConsoleBodyProps) => {
       footerPolicy={active.actionFooter}
       headerActions={
         <>
-          <LanguageSwitcher />
+          <LanguageSwitcher consoleTheme />
           <Button
             variant="ghost"
             size="icon"

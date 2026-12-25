@@ -8,12 +8,12 @@ use tracing::info;
 
 pub(crate) async fn reindex_player_socket(
     registry: Arc<tokio::sync::RwLock<GameRegistry>>,
-    old_socket_id: Option<&str>,
+    old_socket_ids: &[String],
     new_socket_id: String,
     game_id: String,
 ) {
     let mut reg = registry.write().await;
-    if let Some(old_id) = old_socket_id {
+    for old_id in old_socket_ids {
         reg.deindex_player_socket(old_id);
     }
     reg.index_player_socket(new_socket_id, game_id);

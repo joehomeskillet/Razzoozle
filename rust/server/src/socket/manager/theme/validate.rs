@@ -163,7 +163,8 @@ pub fn validate_theme(payload: &serde_json::Value) -> Result<(), String> {
             return Err("errors:theme.invalidAppTitle".to_string());
         }
         if let Some(s) = title.as_str() {
-            if s.len() > 40 {
+            // Characters, not bytes. "ä" is one character and two bytes.
+            if s.chars().count() > 40 {
                 return Err("errors:theme.invalidAppTitle".to_string());
             }
         }
@@ -216,4 +217,29 @@ pub fn validate_theme(payload: &serde_json::Value) -> Result<(), String> {
     }
 
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::validate_theme;
+
+    fn with_title(title: &str) -> serde_json::Value {
+        serde_json::json!({
+            "colorPrimary": "#112233",
+            "colorSecondary": "#445566",
+            "answerColors": ["#111111", "#222222", "#333333", "#444444"],
+            "appTitle": title,
+        })
+    }
+
+    #[test]
+    fn r5a_app_title_counts_characters() {
+        let forty: String = "ä".repeat(40);
+        assert!(
+            validate_theme(&with_title(&forty)).is_ok(),
+            "40 umlauts are 40 characters and 80 bytes"
+        );
+        let forty_one: String = "ä".repeat(41);
+        assert!(validate_theme(&with_title(&forty_one)).is_err());
+    }
 }
