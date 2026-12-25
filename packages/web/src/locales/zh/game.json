@@ -993,6 +993,19 @@
     "stufenLabel": "层数"
   },
   "pyramid": {
+    "item": {
+      "groupLabel": "道具",
+      "skip": {
+        "label": "跳过",
+        "description": "你可以跳过这道题。"
+      },
+      "push-down": {
+        "label": "击退",
+        "description": "让另一支队伍后退一级。"
+      },
+      "denied": "{{item}}未成功。",
+      "applied": "已使用{{item}}！"
+    },
     "targetPicker": {
       "selectingTarget": "选择目标队伍",
       "description": "选择要后退一级的队伍。"

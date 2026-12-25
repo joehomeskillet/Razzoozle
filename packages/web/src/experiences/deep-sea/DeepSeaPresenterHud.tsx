@@ -58,12 +58,8 @@ const COMPACT_RANK_COUNT = 7
 const MAX_VISIBLE_CARDS = DETAILED_RANK_COUNT + COMPACT_RANK_COUNT
 
 /**
- * Chip skins. `bg-secondary`/`text-text` are registered theme colors
- * (`--color-secondary`, `--color-text` in index.css `@theme`) — the previous
- * `bg-surface`/`text-ink` pair generated NO css (no `--color-surface` /
- * `--color-ink` is registered), so every pill was a transparent box with
- * body-inherited near-black text sitting on near-black water. Alpha keeps the
- * reef readable through the chip so the canvas stays the dominant surface.
+ * Chip skins. Alpha keeps the reef readable through the chip so the canvas
+ * stays the dominant surface.
  */
 const CHIP_BASE =
   "inline-flex shrink-0 items-center gap-1 rounded-full text-text"
@@ -159,7 +155,7 @@ const TrenchSeaFishRankRow = ({
               >
                 <Sparkles
                   size={16}
-                  className="text-surface-accent"
+                  className="text-text"
                   strokeWidth={2.5}
                 />
               </span>

@@ -15,8 +15,12 @@ const compareText = (left: string, right: string): number => {
   return 0
 }
 
+// Above this many players the cards shrink and the list widens, so a class
+// of 30 fits a 1366x768 beamer without scrolling.
+const MAX_LARGE_CARDS = 20
+
 /**
- * DeepSeaFinalResults — player finish order flowing from right to left.
+ * DeepSeaFinalResults — player finish order, first place at the top left.
  * Scaffolded via `pnpm g:display DeepSeaFinalResults`.
  */
 export function DeepSeaFinalResults({
@@ -30,6 +34,8 @@ export function DeepSeaFinalResults({
     (left, right) =>
       left.rank - right.rank || compareText(left.username, right.username),
   )
+
+  const compact = rows.length > MAX_LARGE_CARDS
 
   return (
     <section
@@ -48,15 +54,15 @@ export function DeepSeaFinalResults({
 
       <ol
         aria-live="polite"
-        className="mx-auto mt-8 flex min-h-0 w-full max-w-5xl flex-1 flex-row-reverse flex-wrap-reverse content-center justify-center gap-3 overflow-y-auto"
+        className={`mx-auto mt-8 grid min-h-0 w-full flex-1 grid-cols-[repeat(auto-fit,minmax(13rem,1fr))] content-center-safe overflow-y-auto ${compact ? "max-w-7xl gap-2" : "max-w-5xl gap-3"}`}
       >
         {rows.map((row) => {
           return (
             <li
               key={`${row.rank}:${row.username}:${row.points}`}
-              className="border-primary/40 bg-primary/20 relative flex max-w-sm min-w-52 flex-1 items-center gap-4 rounded-full border px-5 py-3 text-start"
+              className={`border-primary/40 bg-primary/20 relative flex min-w-0 items-center rounded-full border text-start ${compact ? "gap-3 px-4 py-2" : "gap-4 px-5 py-3"}`}
             >
-              <span className="bg-primary text-text flex h-12 w-12 shrink-0 items-center justify-center rounded-full text-2xl font-extrabold tabular-nums">
+              <span className={`bg-primary text-text flex shrink-0 items-center justify-center rounded-full font-extrabold tabular-nums ${compact ? "h-10 w-10 text-xl" : "h-12 w-12 text-2xl"}`}>
                 <span className="sr-only">
                   {t("game:leaderboard.place", { rank: row.rank })}
                 </span>
@@ -64,7 +70,7 @@ export function DeepSeaFinalResults({
               </span>
               <span
                 title={row.username}
-                className="min-w-0 flex-1 truncate text-xl font-semibold"
+                className={`min-w-0 flex-1 truncate font-semibold ${compact ? "text-lg" : "text-xl"}`}
               >
                 {row.username}
               </span>
@@ -76,7 +82,7 @@ export function DeepSeaFinalResults({
               </span>
               <span
                 aria-hidden="true"
-                className="bg-accent/60 absolute inset-x-6 bottom-2 h-px"
+                className={`bg-accent/60 absolute inset-x-6 h-px ${compact ? "bottom-1" : "bottom-2"}`}
               />
             </li>
           )

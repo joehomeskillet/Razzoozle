@@ -143,10 +143,11 @@ export function DeepSeaPlayerStatus({ playerState, playerStatus }: DeepSeaPlayer
         </div>
       )}
 
-      {/* Progress bar — ink on surface, because a themed accent can match the track. */}
+      {/* Progress bar — ink on surface, because a themed accent can match the track.
+          The ink border keeps the empty track visible on the cream field. */}
       <div
         data-testid="deep-sea-player-status-progress-bar"
-        className="h-2 w-full overflow-hidden rounded-full border border-[var(--border-hairline)] bg-[var(--surface)]"
+        className="h-2 w-full overflow-hidden rounded-full border border-[var(--game-fg)] bg-[var(--surface)]"
         role="progressbar"
         aria-valuenow={Math.round(view.progress * 100)}
         aria-valuemin={0}
