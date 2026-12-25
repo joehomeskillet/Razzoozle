@@ -33,6 +33,7 @@ interface MockSoloStoreState {
   toggleAutoAdvance: ReturnType<typeof vi.fn>
   finishGame: ReturnType<typeof vi.fn>
   reset: ReturnType<typeof vi.fn>
+  discardPendingScore: ReturnType<typeof vi.fn>
 }
 
 const mockStore: MockSoloStoreState = {
@@ -59,6 +60,7 @@ const mockStore: MockSoloStoreState = {
   toggleAutoAdvance: vi.fn(),
   finishGame: vi.fn(),
   reset: vi.fn(),
+  discardPendingScore: vi.fn(),
 }
 
 vi.mock("@razzoozle/web/features/game/stores/solo", async (importOriginal) => ({
@@ -83,25 +85,69 @@ vi.mock("react-i18next", () => ({
 }))
 
 vi.mock("@razzoozle/web/features/game/components/solo/SoloFinishedScreen", () => ({
-  default: ({ subject, totalPoints, replayDisabled }: {
+  default: ({ subject, totalPoints, replayDisabled, onReplay }: {
     subject: string
     totalPoints: number
     replayDisabled?: boolean
+    onReplay?: () => void
   }) => (
     <div
       data-testid="finished-screen"
       data-subject={subject}
       data-points={totalPoints}
       data-replay={replayDisabled ? "locked" : "open"}
-    />
+    >
+      {onReplay && (
+        <button type="button" data-testid="solo-finished-restart" onClick={onReplay}>
+          replay
+        </button>
+      )}
+    </div>
   ),
+}))
+
+vi.mock("@razzoozle/web/components/AlertDialog", () => ({
+  default: ({
+    open,
+    title,
+    description,
+    confirmLabel,
+    onConfirm,
+    onOpenChange,
+    onCloseAutoFocus,
+  }: {
+    open?: boolean
+    title: string
+    description: string
+    confirmLabel?: string
+    onConfirm: () => void
+    onOpenChange?: (open: boolean) => void
+    onCloseAutoFocus?: (event: Event) => void
+  }) => {
+    discardCloseFocus = onCloseAutoFocus
+    return open ? (
+      <div role="alertdialog" data-testid="solo-discard-confirm">
+        <h2>{title}</h2>
+        <p>{description}</p>
+        <button type="button" data-testid="solo-discard-cancel" onClick={() => onOpenChange?.(false)}>
+          cancel
+        </button>
+        <button type="button" data-testid="solo-discard-confirm-action" onClick={onConfirm}>
+          {confirmLabel}
+        </button>
+      </div>
+    ) : null
+  },
 }))
 
 import {
   Route,
   getSoloSubmitErrorContent,
+  returnFocusToSoloReplay,
   shouldAutoSubmitSoloScore,
 } from "../solo"
+
+let discardCloseFocus: ((event: Event) => void) | undefined
 
 const SoloPlayPage = (Route as unknown as { component: React.ComponentType }).component
 
@@ -116,6 +162,8 @@ beforeEach(() => {
   mockStore.resumePendingScore.mockReset()
   mockStore.finishGame.mockReset()
   mockStore.reset.mockReset()
+  mockStore.discardPendingScore.mockReset()
+  discardCloseFocus = undefined
 })
 
 describe("shouldAutoSubmitSoloScore", () => {
@@ -243,6 +291,12 @@ describe("getSoloSubmitErrorContent & SoloPlayPage error banner", () => {
     expect(htmlDeadline).toContain("errors:game.submitRejectedTitle")
     expect(htmlDeadline).toContain("errors:game.submitDeadlinePassed")
     expect(htmlDeadline).not.toContain('data-testid="solo-score-retry"')
+
+    for (const status of [408, 429, 500, 502, 503, 504]) {
+      expect(
+        getSoloSubmitErrorContent({ kind: "rejected", reason: "deadline", status }),
+      ).toMatchObject({ canRetry: true, messageKey: "errors:game.submitRejectedOther" })
+    }
   })
 
   it("renders FinishedScreen without error banner when submitError is null", () => {
@@ -374,5 +428,142 @@ describe("SoloPlayPage route switch score submission (mounted)", () => {
     })
     expect(secondSignal.aborted).toBe(true)
     expect(mockStore.reset).toHaveBeenCalledTimes(2)
+  })
+})
+
+function reactProps(element: { [key: string]: unknown }): Record<string, unknown> | undefined {
+  const key = Object.keys(element).find((name) => name.startsWith("__reactProps$"))
+  return key ? (element[key] as Record<string, unknown>) : undefined
+}
+
+function findElement(
+  element: { children?: unknown[]; getAttribute?: (name: string) => string | null; tagName?: string },
+  matches: (element: { getAttribute?: (name: string) => string | null; tagName?: string }) => boolean,
+): { children?: unknown[] } | undefined {
+  if (matches(element)) return element
+  for (const child of element.children ?? []) {
+    if (!child || typeof child !== "object" || !("tagName" in child)) continue
+    const found = findElement(child as { children?: unknown[]; getAttribute?: (name: string) => string | null; tagName?: string }, matches)
+    if (found) return found
+  }
+  return undefined
+}
+
+describe("SoloPlayPage replay keeps a sendable score", () => {
+  beforeEach(() => {
+    const domDocument = Object.assign(createDomDocument(), {
+      createElementNS(_ns: string, tag: string) {
+        return domDocument.createElement(tag)
+      },
+      createTextNode(text: string) {
+        return {
+          nodeType: 3,
+          nodeName: "#text",
+          nodeValue: text,
+          data: text,
+          parentNode: null as { removeChild?: (child: unknown) => void } | null,
+          ownerDocument: domDocument,
+          remove() {
+            this.parentNode?.removeChild?.(this)
+          },
+        }
+      },
+    })
+    vi.stubGlobal("document", domDocument)
+    vi.stubGlobal("window", domDocument.defaultView)
+    vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true)
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  async function mountFinished() {
+    const domDocument = (globalThis as unknown as { document: ReturnType<typeof createDomDocument> }).document
+    const container = domDocument.createElement("div")
+    const root = createRoot(container as unknown as HTMLElement)
+    await flushAct(() => {
+      root.render(<SoloPlayPage />)
+    })
+    return { container, root }
+  }
+
+  function clickTestId(container: { children?: unknown[] }, testId: string) {
+    const element = findElement(container, (node) => node.getAttribute?.("data-testid") === testId)
+    expect(element, testId).toBeDefined()
+    const onClick = reactProps(element as { [key: string]: unknown })?.onClick as (() => void) | undefined
+    onClick?.()
+  }
+
+  it.each([
+    { kind: "network" } as const,
+    { kind: "rejected", reason: "other", status: 408 } as const,
+    { kind: "rejected", reason: "other", status: 429 } as const,
+    { kind: "rejected", reason: "other", status: 500 } as const,
+    { kind: "rejected", reason: "other", status: 503 } as const,
+  ])("asks before discarding a retryable submission (%j)", async (submitError) => {
+    mockStore.submitError = submitError
+    const { container, root } = await mountFinished()
+    const loadsBeforeReplay = mockStore.loadQuiz.mock.calls.length
+
+    await flushAct(() => {
+      clickTestId(container, "solo-finished-restart")
+    })
+
+    expect(mockStore.discardPendingScore).not.toHaveBeenCalled()
+    expect(mockStore.reset).not.toHaveBeenCalled()
+    expect(mockStore.loadQuiz).toHaveBeenCalledTimes(loadsBeforeReplay)
+    expect(findElement(container, (node) => node.getAttribute?.("data-testid") === "solo-discard-confirm")).toBeDefined()
+
+    await flushAct(() => {
+      clickTestId(container, "solo-discard-cancel")
+    })
+    expect(mockStore.discardPendingScore).not.toHaveBeenCalled()
+    expect(mockStore.reset).not.toHaveBeenCalled()
+
+    await flushAct(() => {
+      clickTestId(container, "solo-finished-restart")
+    })
+    await flushAct(() => {
+      clickTestId(container, "solo-discard-confirm-action")
+    })
+    expect(mockStore.discardPendingScore).toHaveBeenCalledTimes(1)
+    expect(mockStore.reset).toHaveBeenCalledTimes(1)
+    expect(mockStore.loadQuiz).toHaveBeenCalledTimes(loadsBeforeReplay + 1)
+
+    await flushAct(() => root.unmount())
+  })
+
+  it("discards a final rejection immediately", async () => {
+    mockStore.submitError = { kind: "rejected", reason: "attemptLimit", status: 403 }
+    const { container, root } = await mountFinished()
+
+    await flushAct(() => {
+      clickTestId(container, "solo-finished-restart")
+    })
+
+    expect(mockStore.discardPendingScore).toHaveBeenCalledTimes(1)
+    expect(mockStore.reset).toHaveBeenCalledTimes(1)
+    expect(findElement(container, (node) => node.getAttribute?.("data-testid") === "solo-discard-confirm")).toBeUndefined()
+
+    await flushAct(() => root.unmount())
+  })
+
+  it("returns focus to replay after cancel or escape closes the discard dialog", async () => {
+    mockStore.submitError = { kind: "network" }
+    const { root } = await mountFinished()
+    expect(discardCloseFocus).toBe(returnFocusToSoloReplay)
+
+    const focus = vi.fn()
+    const doc = (globalThis as { document: { querySelector?: (selector: string) => unknown } }).document
+    doc.querySelector = (selector: string) =>
+      selector === '[data-testid="solo-finished-restart"]' ? { focus } : null
+    const event = { preventDefault: vi.fn() } as unknown as Event
+    discardCloseFocus?.(event)
+
+    expect(event.preventDefault).toHaveBeenCalledOnce()
+    expect(focus).toHaveBeenCalledOnce()
+    expect(focus).toHaveBeenCalledWith({ preventScroll: true })
+    await flushAct(() => root.unmount())
   })
 })

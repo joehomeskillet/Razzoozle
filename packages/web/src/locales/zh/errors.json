@@ -48,7 +48,11 @@
     "submitNetworkTitle": "提交未发送成功",
     "submitNetworkMessage": "你的提交没有送达。请检查网络连接后再试一次。",
     "submitRetry": "重新发送",
+    "checkAnswerNetwork": "无法核对答案。",
+    "checkAnswerRetry": "重试",
     "submitDiscard": "丢弃提交",
+    "submitDiscardConfirmTitle": "丢弃这次提交？",
+    "submitDiscardConfirmMessage": "保存在此设备上的提交会丢失。",
     "invalidPayload": "游戏数据无效。",
     "noScoredQuestions": "此测验没有计分题目。"
   },

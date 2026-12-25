@@ -70,6 +70,11 @@ type RejectedSubmission = Extract<SubmitError, { kind: "rejected" }>
 // "sending" up.
 export const SOLO_SCORE_TIMEOUT_MS = 15_000
 
+// check-answer is not a score. Past this the player keeps the entry and retries.
+export const SOLO_CHECK_ANSWER_TIMEOUT_MS = 5_000
+
+export type CheckAnswerOutcome = "scored" | "retryable" | "ignored"
+
 export interface SoloQuestionResult {
   questionIndex: number
   correct: boolean
@@ -135,7 +140,7 @@ interface SoloState {
   submitAnswer: (
     id: string,
     payload: { answerId?: number; answerIds?: number[]; answerText?: string },
-  ) => Promise<void>
+  ) => Promise<CheckAnswerOutcome>
   nextQuestion: () => void
   toggleAutoAdvance: () => void
   finishGame: (id: string) => Promise<void>
@@ -545,13 +550,13 @@ export const useSoloStore = create<SoloState>((set, get) => ({
     payload: { answerId?: number; answerIds?: number[]; answerText?: string },
   ) => {
     const { currentIndex, quizzId: startQuizzId, phase, answers } = get()
-    if (startQuizzId !== null && startQuizzId !== id) return
-    if (phase !== "question" && phase !== "answering") return
-    if (answers.some((a) => a.questionIndex === currentIndex)) return
+    if (startQuizzId !== null && startQuizzId !== id) return "ignored"
+    if (phase !== "question" && phase !== "answering") return "ignored"
+    if (answers.some((a) => a.questionIndex === currentIndex)) return "ignored"
 
     const myRunSeq = runSeq
     const submitKey = `${myRunSeq}:${currentIndex}`
-    if (inFlightSubmitKey === submitKey) return
+    if (inFlightSubmitKey === submitKey) return "ignored"
     inFlightSubmitKey = submitKey
 
     const isStaleAnswer = () =>
@@ -560,16 +565,22 @@ export const useSoloStore = create<SoloState>((set, get) => ({
       get().currentIndex !== currentIndex ||
       get().phase !== "answering"
 
+    // Stay on "answering" when the check cannot be scored. Dropping back to
+    // "question" would unmount SoloAnswers and throw away the entry.
     set({ phase: "answering" })
+    const timeout = new AbortController()
+    const timeoutId = setTimeout(() => timeout.abort(), SOLO_CHECK_ANSWER_TIMEOUT_MS)
     try {
       const res = await fetch(`/api/quizz/${encodeURIComponent(id)}/check-answer`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
+        signal: timeout.signal,
         body: JSON.stringify({ questionIndex: currentIndex, ...payload }),
       })
-      if (isStaleAnswer()) return
+      if (isStaleAnswer()) return "ignored"
       if (!res.ok) {
-        // Still move on; treat as wrong — a wrong answer resets the streak.
+        // 5xx and transport failures are not a verdict. 4xx is.
+        if (res.status >= 500) return "retryable"
         set((s) => ({
           lastResult: { correct: false, points: 0 },
           lastAchievements: [],
@@ -586,10 +597,10 @@ export const useSoloStore = create<SoloState>((set, get) => ({
           ],
           phase: "result",
         }))
-        return
+        return "scored"
       }
       const result = (await res.json()) as SoloCheckAnswerResponse
-      if (isStaleAnswer()) return
+      if (isStaleAnswer()) return "ignored"
       set((s) => {
         // Poll responses: don't reset streak, don't add achievements, just show neutral feedback.
         if (result.poll) {
@@ -641,25 +652,12 @@ export const useSoloStore = create<SoloState>((set, get) => ({
           phase: "result",
         }
       })
+      return "scored"
     } catch {
-      if (isStaleAnswer()) return
-      set((s) => ({
-        lastResult: { correct: false, points: 0 },
-        lastAchievements: [],
-        streak: 0,
-        answers: [
-          ...s.answers,
-          {
-            questionIndex: currentIndex,
-            correct: false,
-            points: 0,
-            achievements: [],
-            ...payload,
-          },
-        ],
-        phase: "result",
-      }))
+      if (isStaleAnswer()) return "ignored"
+      return "retryable"
     } finally {
+      clearTimeout(timeoutId)
       if (inFlightSubmitKey === submitKey) {
         inFlightSubmitKey = null
       }
