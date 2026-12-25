@@ -157,8 +157,6 @@ test.describe("WP-QEI-13: Inspector Flow", () => {
     await expect(page.getByLabel("Antwort A", { exact: true })).toHaveValue("3")
     await expect(page.getByLabel("Antwort B", { exact: true })).toHaveValue("4")
     await expect(page.getByRole("button", { name: "Antwort A als richtig markieren" })).toHaveAttribute("aria-pressed", "true")
-    await page.getByRole("button", { name: "Antwort B als richtig markieren" }).click()
-
     // One correct answer is not enough for this type. Older builds mark a
     // second one on the switch, so start from exactly one.
     const markB = page.getByRole("button", {
@@ -172,6 +170,7 @@ test.describe("WP-QEI-13: Inspector Flow", () => {
       page.getByText("Wähle mindestens zwei richtige Antworten aus.").first(),
     ).toBeVisible()
     await markB.click()
+    await expect(markB).toHaveAttribute("aria-pressed", "true")
 
     await saveQuiz(page)
 
