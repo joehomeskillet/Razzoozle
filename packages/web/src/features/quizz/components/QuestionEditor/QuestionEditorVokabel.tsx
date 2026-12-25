@@ -1,3 +1,4 @@
+import type { Question } from "@razzoozle/common/types/game"
 import { useQuizzEditor } from "@razzoozle/web/features/quizz/contexts/quizz-editor-context"
 import { useTranslation } from "react-i18next"
 import { useState } from "react"
@@ -9,9 +10,42 @@ interface VokabelRow {
   translation: string
 }
 
+export type VokabelDirection = "word-to-translation" | "translation-to-word"
+
+/**
+ * Build the type-answer questions that replace one vocabulary list.
+ * Neighbours stay untouched because the caller swaps this id in one update.
+ */
+export function planVokabelReplacement(
+  id: string,
+  rows: VokabelRow[],
+  direction: VokabelDirection,
+  timings: { cooldown: number; time: number },
+): { id: string; questions: Question[] } | null {
+  const questions: Question[] = []
+
+  for (const row of rows) {
+    const word = row.word.trim()
+    const translation = row.translation.trim()
+    if (!word || !translation) continue
+    const prompt = direction === "word-to-translation" ? word : translation
+    const answer = direction === "word-to-translation" ? translation : word
+    questions.push({
+      type: "type-answer",
+      question: prompt,
+      acceptedAnswers: [answer],
+      matchMode: "normalized",
+      cooldown: timings.cooldown,
+      time: timings.time,
+    })
+  }
+
+  if (questions.length === 0) return null
+  return { id, questions }
+}
+
 const QuestionEditorVokabel = () => {
-  const { currentIndex, addQuestion, removeQuestion, updateQuestion } =
-    useQuizzEditor()
+  const { currentQuestion, replaceQuestionWithMany } = useQuizzEditor()
   const { t } = useTranslation("quizz")
   const [rows, setRows] = useState<VokabelRow[]>([
     { word: "", translation: "" },
@@ -41,48 +75,12 @@ const QuestionEditorVokabel = () => {
   }
 
   const createQuestions = () => {
-    // Filter out empty rows
-    const validRows = rows.filter(
-      (row) => row.word.trim() && row.translation.trim(),
-    )
-
-    if (validRows.length === 0) {
-      return
-    }
-
-    const vokabelIdx = currentIndex
-
-    // Create type-answer questions for each row
-    validRows.forEach(() => addQuestion())
-
-    // Update each new question to be a type-answer question with the corresponding pair
-    const startIdx = vokabelIdx + 1 // First new question is after the vokabelliste position
-    for (let i = 0; i < validRows.length; i++) {
-      const [prompt, answer] =
-        direction === "word-to-translation"
-          ? [validRows[i].word, validRows[i].translation]
-          : [validRows[i].translation, validRows[i].word]
-
-      updateQuestion(startIdx + i, {
-        type: "type-answer",
-        question: prompt,
-        acceptedAnswers: [answer],
-        matchMode: "normalized",
-        cooldown: 5,
-        time: 20,
-        answers: undefined,
-        solutions: undefined,
-        chunks: undefined,
-        min: undefined,
-        max: undefined,
-        correct: undefined,
-        step: undefined,
-        unit: undefined,
-      })
-    }
-
-    // Remove the vokabelliste pseudo-question
-    removeQuestion(vokabelIdx)
+    const plan = planVokabelReplacement(currentQuestion.id, rows, direction, {
+      cooldown: currentQuestion.cooldown,
+      time: currentQuestion.time,
+    })
+    if (!plan) return
+    replaceQuestionWithMany(plan.id, plan.questions)
   }
 
   const hasValidRows = rows.some(

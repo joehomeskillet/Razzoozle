@@ -106,6 +106,7 @@
       "missingHeaders": "Les colonnes question, answer1, answer2 et correctIndex sont requises.",
       "unclosedQuote": "Un guillemet n’est pas fermé. Rien n’a été lu à partir d’ici.",
       "textAfterQuote": "Du texte suit un guillemet fermant.",
+      "extraColumns": "La ligne contient plus de champs que l’en-tête.",
       "invalidCorrectIndex": "correctIndex doit désigner une réponse remplie. Seules les réponses remplies sont comptées, à partir de 0.",
       "invalidField": "Valeur non valide dans « {{field}} »."
     }
@@ -160,7 +161,10 @@
     "share": {
       "action": "Partager le lien",
       "copied": "Lien copié",
-      "copyFailed": "Impossible de copier le lien"
+      "copyFailed": "Impossible de copier le lien",
+      "confirmTitle": "Partager ce résultat ?",
+      "confirmDescription": "Toute personne avec ce lien voit les noms et les points, sans se connecter.",
+      "confirmAction": "Copier le lien"
     },
     "export": {
       "csv": "Exporter en CSV",
@@ -249,7 +253,10 @@
     },
     "animatedCss": {
       "title": "CSS animé",
-      "description": "CSS personnalisé pour l’arrière-plan animé. Enregistrer applique le thème actuel."
+      "description": "CSS personnalisé pour l’arrière-plan animé. Enregistrer applique le thème actuel.",
+      "resetTitle": "Réinitialiser le CSS animé ?",
+      "resetDescription": "Le CSS animé est effacé et le thème est enregistré.",
+      "resetConfirm": "Réinitialiser"
     },
     "title": "Outils de développement",
     "intro": "Diagnostic, données de test et outils d'API pour le mode développement.",
@@ -317,6 +324,19 @@
     },
     "sounds": {
       "slots": {
+        "answersMusic": "Musique des réponses",
+        "answersSound": "Son de réponse",
+        "podiumThree": "Podium 3e place",
+        "podiumSecond": "Podium 2e place",
+        "podiumFirst": "Podium 1re place",
+        "podiumSnearRoll": "Roulement de podium",
+        "results": "Son des résultats",
+        "show": "Son de révélation",
+        "boump": "Son d'impact",
+        "tierBronze": "Niveau bronze",
+        "tierSilver": "Niveau argent",
+        "tierGold": "Niveau or",
+        "tierDiamant": "Niveau diamant",
         "flowerFertilizer": "Son Engrais (Bataille des Fleurs)",
         "flowerSunbeam": "Son Rayon de Soleil (Bataille des Fleurs)",
         "flowerAcidRain": "Son Pluie Acide (Bataille des Fleurs)"
@@ -791,7 +811,8 @@
         "description": "Points de soleil requis avant qu'un bonus ne soit proposé."
       },
       "powerupThresholdSavedLocally": "Seuil {{threshold}} enregistré localement — la synchronisation serveur arrive bientôt"
-    }
+    },
+    "intro": "Définis comment les parties se déroulent et comment elles sont notées."
   },
   "achievementsConfig": {
     "title": "Configurer les succès",
@@ -806,6 +827,8 @@
     "saved": "Enregistré",
     "reset": "Réinitialiser les valeurs par défaut",
     "resetDone": "Valeurs par défaut restaurées",
+    "resetTitle": "Réinitialiser les succès ?",
+    "resetDescription": "Les seuils reviennent à leurs valeurs par défaut et les succès désactivés sont réactivés. Les noms, les descriptions et les points bonus personnalisés déjà enregistrés sont conservés. Les modifications non enregistrées sont perdues. La modification est enregistrée.",
     "thresholdHint": {
       "lastPercent": "Derniers % du temps",
       "maxMs": "Temps de réponse max (ms)",
@@ -1169,6 +1192,7 @@
   "templates": {
     "title": "Modèles",
     "use": "Utiliser",
+    "draft": "Brouillon",
     "open": "À partir d’un modèle",
     "dialogTitle": "Choisir un modèle",
     "searchPlaceholder": "Rechercher des modèles",

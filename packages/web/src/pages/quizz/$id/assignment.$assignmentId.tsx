@@ -5,7 +5,7 @@
  * passing assignmentId through to score submission.
  */
 import { createFileRoute, useNavigate, useParams } from "@tanstack/react-router"
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useRef, useState, type CSSProperties } from "react"
 import { useTranslation } from "react-i18next"
 import { motion } from "motion/react"
 import Loader from "@razzoozle/web/components/Loader"
@@ -116,6 +116,7 @@ const AssignmentPlayPage = () => {
     answers,
     error,
     submitError,
+    isSubmittingScore,
     loadQuiz,
     setPlayerName,
     setAssignmentId,
@@ -254,6 +255,27 @@ const AssignmentPlayPage = () => {
 
   // ─ Finished
   if (phase === "finished") {
+    // finishGame clears submitError as soon as a retry starts. Until the
+    // response arrives, keep the result screen (and its replay) hidden so a
+    // second run cannot drop the in-flight submission.
+    if (isSubmittingScore) {
+      return (
+        <section
+          role="status"
+          className="flex min-h-dvh flex-col items-center justify-center gap-4 bg-field-cream"
+          style={
+            {
+              "--game-fg": "var(--color-field-ink)",
+              color: "var(--game-fg)",
+            } as CSSProperties
+          }
+        >
+          <Loader className="h-20" />
+          <p className="text-xl font-bold">{t("game:sending")}</p>
+        </section>
+      )
+    }
+
     // #471: the score POST was rejected or never reached the server. Same
     // mapping as free solo: retry on network, 429 and 503; a definitive
     // rejection (including 403) does not offer a retry.

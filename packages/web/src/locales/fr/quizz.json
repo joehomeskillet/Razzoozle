@@ -16,7 +16,9 @@
       "timings": "Durées",
       "rangeMin": "Au moins {{min}} secondes.",
       "rangeMax": "Au plus {{max}} secondes.",
-      "wholeSeconds": "Saisissez un nombre entier de secondes."
+      "wholeSeconds": "Saisissez un nombre entier de secondes.",
+      "questionType": "Type de question",
+      "options": "Options"
     },
     "deleteQuestion": "Supprimer la question",
     "deleteQuestionConfirm": "Veux-tu vraiment supprimer cette question ?",
@@ -206,6 +208,8 @@
     "saveInterrupted": "L’enregistrement a été interrompu. Vérifiez la version enregistrée après la reconnexion.",
     "saveTimeout": "Le serveur n’a pas encore confirmé l’enregistrement. Rechargez l’éditeur pour pouvoir enregistrer à nouveau. Vos modifications seront conservées dans un brouillon local.",
     "saveTimeoutCreate": "Avant d’enregistrer à nouveau, vérifiez dans la liste des quiz si le quiz a déjà été créé.",
+    "saveRetryPending": "Le serveur n’a pas encore confirmé l’enregistrement. Vous pouvez réessayer ici.",
+    "retrySave": "Réessayer l’enregistrement",
     "saveUnauthorized": "Impossible d’enregistrer. Reconnectez-vous.",
     "draftPersistFailed": "Le brouillon n’a pas pu être enregistré localement. L’éditeur reste ouvert.",
     "loadError": "Impossible de charger le quiz.",
@@ -219,7 +223,14 @@
     "overwrite": "Remplacer quand même",
     "testDirty": "L’essai ouvre la version enregistrée. Enregistrez d’abord pour tester vos modifications.",
     "templateDirty": "Le modèle utilise la version enregistrée. Enregistrez d’abord pour inclure vos modifications.",
-    "useSaved": "Utiliser la version enregistrée"
+    "useSaved": "Utiliser la version enregistrée",
+    "saveReconciling": "Connexion interrompue. L’état enregistré sera vérifié après la reconnexion.",
+    "sessionExpired": "Votre session a expiré. Votre brouillon reste enregistré sur cet appareil. Reconnectez-vous.",
+    "deletedTitle": "Ce quiz a été supprimé",
+    "deletedDescription": "Vous pouvez enregistrer votre version comme nouveau quiz.",
+    "saveAsNew": "Enregistrer comme nouveau quiz",
+    "openDraftAsNew": "Ouvrir le brouillon comme nouveau quiz",
+    "startBlank": "Commencer à vide"
   },
   "sequencing": {
     "itemsLabel": "Éléments dans le bon ordre",
@@ -254,7 +265,18 @@
     "prompt": "Clique sur le bon endroit",
     "addZone": "Ajouter une zone",
     "removeZone": "Supprimer la zone",
-    "minZonesRequired": "Au moins une zone requise"
+    "minZonesRequired": "Au moins une zone requise",
+    "editorHint": "Trace une zone directement sur l'image. Déplace-la et change sa taille à la souris, au toucher ou avec les flèches.",
+    "zoneLabel": "Zone {{index}}, x {{x}}, y {{y}}, largeur {{w}}, hauteur {{h}}",
+    "moved": "Zone {{index}} déplacée, x {{x}}, y {{y}}",
+    "resized": "Zone {{index}} redimensionnée, largeur {{w}}, hauteur {{h}}",
+    "zoneCount": "{{count}} zones",
+    "useImageSpace": "Passer aux coordonnées de l'image",
+    "keyboardHint": "Les flèches gardent un brouillon. Entrée l'applique, Échap l'annule.",
+    "dropZonesTitle": "Supprimer des zones ?",
+    "dropZonesDescription": "Ces zones se trouvent dans la marge, à côté de l'image, et seront supprimées :",
+    "dropZonesConfirm": "Changer et supprimer",
+    "outOfRange": "{{field}} n'a pas été appliqué. Autorisé : de {{min}} à {{max}}."
   },
   "typeCategory": {
     "basic": "Choix",
@@ -289,6 +311,7 @@
       "sentence": "Phrase",
       "tokens": "Mots",
       "posSet": "Parties du Discours",
+      "disabledTokens": "Mots Désactivés",
       "tolerance": "Tolérance",
       "decimals": "Décimales"
     }
@@ -301,5 +324,18 @@
     "dropped": "Diapositive déposée en position {{index}}.",
     "cancelled": "Déplacement annulé. La diapositive reste en position {{index}}.",
     "outside": "La diapositive est hors de la liste."
+  },
+  "boolean": {
+    "true": "Vrai",
+    "false": "Faux"
+  },
+  "mathematik": {
+    "correct": "Bonne réponse",
+    "tolerance": "Tolérance",
+    "decimals": "Décimales",
+    "correctRequired": "Une bonne réponse est nécessaire.",
+    "toleranceRequired": "Une tolérance est nécessaire.",
+    "toleranceNonNegative": "La tolérance doit être 0 ou plus.",
+    "decimalsRange": "Décimales de 0 à 6."
   }
 }

@@ -162,3 +162,26 @@ describe("MultiSelectGrid — Parity RED Characterization (Issue #319 / WP #435)
     })
   })
 })
+
+describe("MultiSelectGrid — live shape icons follow the canonical key", () => {
+  test("keeps ShapeIcon and color bound to the canonical answer key when displayOrder is swapped", () => {
+    const html = renderToStaticMarkup(
+      <MultiSelectGrid
+        value={[]}
+        disabled={false}
+        onChange={() => {}}
+        onSubmit={() => {}}
+        answers={["Alpha", "Beta", "Gamma"]}
+        displayOrder={[2, 0]}
+      />,
+    )
+
+    const circleIdx = html.indexOf('<circle cx="12" cy="12" r="10"')
+    const triangleIdx = html.indexOf('<polygon points="12,3 22,21 2,21"')
+    expect(circleIdx).toBeGreaterThan(-1)
+    expect(triangleIdx).toBeGreaterThan(-1)
+    expect(circleIdx).toBeLessThan(triangleIdx)
+    expect(html).toContain("bg-answer-3 text-answer-text")
+    expect(html).toContain("bg-answer-1 text-answer-text")
+  })
+})

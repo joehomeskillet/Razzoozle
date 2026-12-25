@@ -25,7 +25,7 @@ import { useConfig } from "@razzoozle/web/features/manager/contexts/config-conte
 import { useEntitySelection } from "@razzoozle/web/features/manager/hooks/useEntitySelection"
 import { BarChart3, SearchX, Share2, Trash2 } from "lucide-react"
 import { motion, useReducedMotion } from "motion/react"
-import { useCallback, useMemo, useState } from "react"
+import { useCallback, useMemo, useRef, useState } from "react"
 import toast from "react-hot-toast"
 import { useTranslation } from "react-i18next"
 
@@ -65,6 +65,8 @@ const ConfigResults = () => {
     id: string
     subject: string
   } | null>(null)
+  const [pendingShareId, setPendingShareId] = useState<string | null>(null)
+  const shareReturnFocus = useRef<HTMLElement | null>(null)
   const [bulkConfirm, setBulkConfirm] = useState(false)
   const [typeConfirmValue, setTypeConfirmValue] = useState("")
   const { t } = useTranslation()
@@ -119,9 +121,11 @@ const ConfigResults = () => {
       chunks.map((chunk, index) => ({
         send: () => socket.emit(EVENTS.RESULTS.BULK_DELETE, { ids: chunk }),
         replies: {
+          [EVENTS.MANAGER.ERROR_MESSAGE]: (message) =>
+            message.startsWith("errors:results.bulk") ? message : null,
           [EVENTS.RESULTS.BULK_DELETED]: ({ succeeded, failed }) => {
-            const answered = [...succeeded, ...failed.map(({ id }) => id)]
-            if (!answered.includes(chunk[0])) return false
+            const answered = new Set([...succeeded, ...failed.map(({ id }) => id)])
+            if (answered.size !== chunk.length || !chunk.every((id) => answered.has(id))) return false
             deleted[index] = succeeded.length
             return true
           },
@@ -164,8 +168,29 @@ const ConfigResults = () => {
     setTypeConfirmValue("")
   }
 
-  const handleShare = (id: string) => async () => {
-    const url = `${window.location.origin}/r/${id}`
+  // Safari does not focus a button on click, so activeElement stays on the
+  // previous control. currentTarget is the share button either way.
+  // https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/button#clicking_and_focus
+  const handleShare = (id: string) => (event?: { currentTarget: EventTarget | null }) => {
+    const trigger = event?.currentTarget
+    shareReturnFocus.current =
+      trigger && typeof (trigger as HTMLElement).focus === "function"
+        ? (trigger as HTMLElement)
+        : null
+    setPendingShareId(id)
+  }
+
+  const dismissShare = () => {
+    const returnFocus = shareReturnFocus.current
+    shareReturnFocus.current = null
+    setPendingShareId(null)
+    // After the dialog unmounts. Radix restores focus on a timer as well.
+    if (returnFocus) setTimeout(() => returnFocus.focus(), 0)
+  }
+
+  const confirmShare = async () => {
+    if (!pendingShareId) return
+    const url = `${window.location.origin}/r/${pendingShareId}`
     try {
       await navigator.clipboard.writeText(url)
       toast.success(t("manager:result.share.copied"))
@@ -398,6 +423,17 @@ const ConfigResults = () => {
         confirmLabel={t("manager:bulk.deleteSelected")}
         onConfirm={handleBulkDelete}
         confirmDisabled={bulkProcessing || !isTypeConfirmValid}
+      />
+
+      <AlertDialog
+        open={pendingShareId !== null}
+        onOpenChange={(open) => {
+          if (!open) dismissShare()
+        }}
+        title={t("manager:result.share.confirmTitle")}
+        description={t("manager:result.share.confirmDescription")}
+        confirmLabel={t("manager:result.share.confirmAction")}
+        onConfirm={() => confirmShare()}
       />
 
       {selectedResult && (

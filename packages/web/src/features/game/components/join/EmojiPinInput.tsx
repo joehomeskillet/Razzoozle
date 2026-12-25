@@ -1,4 +1,5 @@
 import clsx from "clsx"
+import { AlertTriangle } from "lucide-react"
 import { useEffect, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 import type { EmojiPinSetEntry } from "@razzoozle/common/types/game/socket"
@@ -10,6 +11,15 @@ interface Props {
   onChange: (next: string[]) => void
   error?: string
   disabled?: boolean
+}
+
+// Same fold for the query and the visible name: accents and ’ must not hide a hit.
+function normalizeEmojiSearch(value: string): string {
+  return value
+    .normalize("NFD")
+    .replace(/\p{M}/gu, "")
+    .replace(/\u2019/g, "'")
+    .toLowerCase()
 }
 
 const EmojiPinInput = ({ value, onChange, error, disabled = false }: Props) => {
@@ -44,7 +54,8 @@ const EmojiPinInput = ({ value, onChange, error, disabled = false }: Props) => {
   }, [])
 
   // Keep the wire symbol and legacy search alias alongside the translated name.
-  const query = searchQuery.trim().toLowerCase()
+  const trimmedQuery = searchQuery.trim()
+  const query = normalizeEmojiSearch(trimmedQuery)
   const filteredEmoji = activeSlot === null ? [] : emojiSet
     .map(({ emoji, label }) => ({
       emoji,
@@ -52,7 +63,9 @@ const EmojiPinInput = ({ value, onChange, error, disabled = false }: Props) => {
       name: t(`game:emojiPin.names.${emoji}`, { defaultValue: label }),
     }))
     .filter(({ emoji, label, name }) =>
-      name.toLowerCase().includes(query) || label.toLowerCase().includes(query) || emoji.includes(query),
+      normalizeEmojiSearch(name).includes(query) ||
+      normalizeEmojiSearch(label).includes(query) ||
+      emoji.includes(trimmedQuery.toLowerCase()),
     )
 
   const handleSlotClick = (index: number) => {
@@ -360,8 +373,9 @@ const EmojiPinInput = ({ value, onChange, error, disabled = false }: Props) => {
         <div
           id="emoji-pin-error"
           role="alert"
-          className="mt-2 text-sm font-medium text-status-offline-text"
+          className="mt-2 flex items-center gap-2 rounded-lg bg-state-wrong-soft px-3 py-2 text-sm font-medium text-field-ink"
         >
+          <AlertTriangle aria-hidden="true" className="size-4 shrink-0" />
           {error}
         </div>
       )}

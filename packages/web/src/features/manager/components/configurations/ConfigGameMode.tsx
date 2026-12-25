@@ -18,7 +18,10 @@ import { useCallback, useEffect, useMemo, useState } from "react"
 import { useTranslation } from "react-i18next"
 import toast from "react-hot-toast"
 
-import { useOptimisticConfigToggle } from "./useOptimisticConfigToggle"
+import {
+  isGameConfigSaveError,
+  useOptimisticConfigToggle,
+} from "./useOptimisticConfigToggle"
 import { useAckQueue } from "./useAckQueue"
 
 const TEAM_COLOR_MAP: Record<string, string> = {
@@ -138,7 +141,7 @@ const ConfigGameMode = () => {
   const [pendingEndScreenMode, setPendingEndScreenMode] = useState<string | null>(null)
 
   useAckQueue(EVENTS.MANAGER.ERROR_MESSAGE, (message) => {
-    if (message === "errors:manager.saveFailed") toast.error(t(message))
+    if (isGameConfigSaveError(message)) toast.error(t(message))
   })
 
   // Keep the toggle in sync with the persisted config: emitConfig round-trips
@@ -483,7 +486,7 @@ const ConfigGameMode = () => {
       <div className="mb-4 flex shrink-0 flex-col gap-3">
         <PageHeader
           title={t("manager:gameMode.title")}
-          subtitle={t("manager:gameMode.description")}
+          subtitle={t("manager:gameMode.intro")}
         />
       </div>
 

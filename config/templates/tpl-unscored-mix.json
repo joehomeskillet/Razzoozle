@@ -11,12 +11,21 @@
     {
       "question": "Nennt Wörter, die euch zu Klimawandel einfallen",
       "type": "word-cloud",
+      "answers": [
+        "CO2",
+        "Erderwärmung",
+        "Energiewende"
+      ],
       "cooldown": 5,
       "time": 30
     },
     {
       "question": "Sammelt Ideen: Wie können wir Plastik in unserer Schule sparen?",
       "type": "brainstorm",
+      "answers": [
+        "Mehrwegflaschen",
+        "Unverpackt-Aktion"
+      ],
       "cooldown": 5,
       "time": 40
     },
@@ -29,6 +38,10 @@
     {
       "question": "Kurz erklärt: Der Unterschied zwischen Wetter und Klima",
       "type": "micro-lesson",
+      "answers": [
+        "Wetter: der Zustand der Atmosphäre an einem Ort zu einem bestimmten Zeitpunkt",
+        "Klima: das durchschnittliche Wetter über mindestens 30 Jahre"
+      ],
       "cooldown": 5,
       "time": 35
     }

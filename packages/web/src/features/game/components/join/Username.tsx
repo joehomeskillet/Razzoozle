@@ -14,6 +14,7 @@ import EmojiPinInput from "./EmojiPinInput"
 import PlayerNameSelect from "./PlayerNameSelect"
 
 import { useNavigate } from "@tanstack/react-router"
+import { AlertTriangle } from "lucide-react"
 import { type KeyboardEvent, useEffect, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 
@@ -276,8 +277,9 @@ const Username = () => {
             <p
               id={CLASS_ROSTER_ERROR_ID}
               role="alert"
-              className="mt-2 text-sm font-semibold text-status-offline-text"
+              className="mt-2 flex items-center gap-2 rounded-lg bg-state-wrong-soft p-3 text-sm font-medium text-field-ink"
             >
+              <AlertTriangle aria-hidden="true" className="size-4 shrink-0" />
               {klassError}
             </p>
           )}

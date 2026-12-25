@@ -994,6 +994,19 @@
     "stufenLabel": "Étape"
   },
   "pyramid": {
+    "item": {
+      "groupLabel": "Objets",
+      "skip": {
+        "label": "Passer",
+        "description": "Passe cette question pour toi."
+      },
+      "push-down": {
+        "label": "Faire descendre",
+        "description": "Fais descendre une autre équipe d'une marche."
+      },
+      "denied": "{{item}} : ça n'a pas marché.",
+      "applied": "{{item}} : utilisé !"
+    },
     "targetPicker": {
       "selectingTarget": "Choisis une équipe cible",
       "description": "Choisis l'équipe qui redescend d'une marche."
@@ -1023,6 +1036,7 @@
   "finalResults": {
     "yourRank": "Ton rang",
     "standings": "Résultats finaux",
+    "overall": "Classement général",
     "points_one": "{{count}} point",
     "points_other": "{{count}} points"
   },

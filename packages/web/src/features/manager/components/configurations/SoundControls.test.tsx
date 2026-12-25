@@ -1,8 +1,10 @@
-import { EVENTS } from "@razzoozle/common/constants"
+import { EVENTS, SOUND_SLOTS } from "@razzoozle/common/constants"
 import { DEFAULT_THEME } from "@razzoozle/common/types/theme"
 import type { DomElement } from "@razzoozle/web/experiences/shared/test-utils/dom-shim"
 import { useThemeStore } from "@razzoozle/web/features/theme/store"
-import { act, type ChangeEvent, type ReactNode } from "react"
+import errors from "@razzoozle/web/locales/de/errors.json"
+import manager from "@razzoozle/web/locales/de/manager.json"
+import { act, type ChangeEvent, type MouseEventHandler, type ReactNode } from "react"
 import { afterEach, expect, it, vi } from "vitest"
 
 import SoundControls from "./SoundControls"
@@ -18,7 +20,12 @@ import {
 import { useConfigTheme } from "./theme/useConfigTheme"
 
 vi.mock("@razzoozle/web/features/game/contexts/socket-context", async () => (await import("./testHarness")).socketContext)
-vi.mock("react-i18next", async () => (await import("./testHarness")).i18n)
+vi.mock("react-i18next", async () => {
+  const { createInstance } = await import("i18next")
+  const i18n = createInstance()
+  await i18n.init({ lng: "de", resources: { de: { errors, manager } } })
+  return { useTranslation: () => ({ t: i18n.t }) }
+})
 vi.mock("react-hot-toast", async () => ({ default: (await import("./testHarness")).toast }))
 vi.mock("@razzoozle/web/features/theme/apply", () => ({ applyTheme: vi.fn() }))
 vi.mock("@razzoozle/web/features/theme/preview-channel", () => ({
@@ -26,7 +33,12 @@ vi.mock("@razzoozle/web/features/theme/preview-channel", () => ({
   postThemeDraft: () => undefined,
 }))
 vi.mock("@tanstack/react-router", () => ({ useBlocker: () => ({ status: "idle" }) }))
-vi.mock("@razzoozle/web/components/Button", () => ({ default: () => null }))
+vi.mock("@razzoozle/web/components/Button", () => ({
+  default: (props: {
+    "aria-label"?: string
+    onClick?: MouseEventHandler<HTMLButtonElement>
+  }) => <button aria-label={props["aria-label"]} onClick={props.onClick} />,
+}))
 vi.mock("@razzoozle/web/features/manager/components/console", () => ({
   SectionCard: ({ children }: { children: ReactNode }) => children,
 }))
@@ -40,33 +52,105 @@ const DesignTab = () => {
 }
 
 type InputProps = { onChange: (event: ChangeEvent<HTMLInputElement>) => void; disabled: boolean }
-const firstInput = (element: DomElement): InputProps | undefined => {
-  if (element.tagName === "INPUT") {
-    const key = Object.keys(element).find((name) => name.startsWith("__reactProps"))
-    return key ? Reflect.get(element, key) : undefined
-  }
-  for (const child of (element.children ?? []) as DomElement[]) {
-    const found = firstInput(child)
-    if (found) return found
-  }
-}
+const elements = (element: DomElement, tag: string): DomElement[] => [
+  ...(element.tagName === tag ? [element] : []),
+  ...(element.children ?? []).flatMap((child) => elements(child as DomElement, tag)),
+]
+const props = <T,>(element: DomElement): T =>
+  Reflect.get(element, Object.keys(element).find((name) => name.startsWith("__reactProps"))!)
+const alerts = (container: DomElement) =>
+  elements(container, "P")
+    .filter((element) => element.getAttribute("role") === "alert")
+    .map((element) => props<{ children: string }>(element).children)
 
 const openTab = async () => {
   useThemeStore.setState({ theme: DEFAULT_THEME })
   const container = await mount(<DesignTab />)
   vi.stubGlobal("FileReader", FakeFileReader)
-  const input = () => firstInput(container)!
-  const upload = async () => {
-    const files = [new File(["x"], "a.mp3", { type: "audio/mpeg" })]
-    await act(async () =>
+  const input = () => props<InputProps>(elements(container, "INPUT")[0]!)
+  const selectFile = (file: File) =>
+    act(async () => {
       input().onChange({
-        target: { files, value: "" },
-      } as unknown as ChangeEvent<HTMLInputElement>),
-    )
+        target: { files: [file], value: "" },
+      } as unknown as ChangeEvent<HTMLInputElement>)
+    })
+  const upload = async () => {
+    await selectFile(new File(["x"], "a.mp3", { type: "audio/mpeg" }))
     await vi.waitFor(() => expect(sent(EVENTS.MANAGER.UPLOAD_SOUND)).toHaveLength(1))
   }
-  return { input, upload }
+  return { container, input, selectFile, upload }
 }
+
+it("renders a translated label for every sound slot", async () => {
+  const { container } = await openTab()
+  const labels = elements(container, "INPUT").map((input) => input.getAttribute("aria-label"))
+  expect(labels).toEqual(SOUND_SLOTS.map((slot) =>
+    `${manager.theme.sounds.upload} — ${manager.theme.sounds.slots[slot]}`,
+  ))
+})
+
+it("reports an oversized audio file with the audio size error", async () => {
+  const { container, selectFile } = await openTab()
+  await selectFile(new File([new Uint8Array(4 * 1024 * 1024 + 1)], "a.mp3"))
+  expect(alerts(container)).toEqual([errors.theme.audioTooLarge])
+  expect(sent(EVENTS.MANAGER.UPLOAD_SOUND)).toEqual([])
+})
+
+it("reports a failed file read with the audio upload error", async () => {
+  const { container, input, selectFile } = await openTab()
+  vi.stubGlobal("FileReader", class extends FakeFileReader {
+    readAsDataURL() {
+      this.onerror?.()
+    }
+  })
+  await selectFile(new File(["x"], "a.mp3", { type: "audio/mpeg" }))
+  expect(alerts(container)).toEqual([errors.theme.audioUploadFailed])
+  expect(input().disabled).toBe(false)
+  expect(sent(EVENTS.MANAGER.UPLOAD_SOUND)).toEqual([])
+})
+
+it("reports a server upload failure only at the sound slot", async () => {
+  const { container, input, upload } = await openTab()
+  await upload()
+  await reply(EVENTS.MANAGER.THEME_ERROR, "errors:theme.audioUploadFailed")
+  expect(alerts(container)).toEqual([errors.theme.audioUploadFailed])
+  expect(input().disabled).toBe(false)
+  expect(toast.error).not.toHaveBeenCalled()
+})
+
+it("reports playback failure only for the current preview", async () => {
+  const { container } = await openTab()
+  const paused = vi.fn()
+  let failCurrent: (error: Error) => void = () => undefined
+  vi.stubGlobal("Audio", class {
+    private reject!: (error: Error) => void
+    play() {
+      return new Promise<void>((_resolve, reject) => {
+        this.reject = reject
+        failCurrent = reject
+      })
+    }
+    pause() {
+      paused()
+      this.reject(new DOMException("Preview stopped", "AbortError"))
+    }
+  })
+  const previews = elements(container, "BUTTON")
+    .filter((button) => button.getAttribute("aria-label") === manager.theme.sounds.test)
+  const start = (index: number) => act(async () => {
+    props<{ onClick: () => void }>(previews[index]!).onClick()
+  })
+
+  await start(0)
+  await start(1)
+  expect(paused).toHaveBeenCalledOnce()
+  expect(alerts(container)).toEqual([])
+
+  await act(async () => failCurrent(new Error("Playback blocked")))
+  const rows = elements(container, "LI")
+  expect(alerts(rows[0]!)).toEqual([])
+  expect(alerts(rows[1]!)).toEqual([errors.theme.audioPlaybackFailed])
+})
 
 it("does not take a refused sound for a refused theme save", async () => {
   const { input, upload } = await openTab()
@@ -79,7 +163,7 @@ it("does not take a refused sound for a refused theme save", async () => {
   expect(input().disabled).toBe(false)
   expect(sent(EVENTS.MANAGER.SET_THEME)).toHaveLength(1)
   await reply(EVENTS.MANAGER.SET_THEME_SUCCESS, { ...DEFAULT_THEME, appTitle: "Neu" })
-  expect(toast.success).toHaveBeenCalledExactlyOnceWith("manager:theme.toast.saved")
+  expect(toast.success).toHaveBeenCalledExactlyOnceWith(manager.theme.toast.saved)
   expect(toast.error).not.toHaveBeenCalled()
 })
 

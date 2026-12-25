@@ -106,6 +106,7 @@
       "missingHeaders": "Se necesitan las columnas question, answer1, answer2 y correctIndex.",
       "unclosedQuote": "Hay unas comillas sin cerrar. No se ha leído nada a partir de aquí.",
       "textAfterQuote": "Hay más texto después de unas comillas de cierre.",
+      "extraColumns": "La fila tiene más campos que la cabecera.",
       "invalidCorrectIndex": "correctIndex debe indicar una respuesta rellenada. Solo se cuentan las respuestas rellenadas, a partir de 0.",
       "invalidField": "Valor no válido en «{{field}}»."
     }
@@ -160,7 +161,10 @@
     "share": {
       "action": "Compartir enlace",
       "copied": "Enlace copiado",
-      "copyFailed": "No se pudo copiar el enlace"
+      "copyFailed": "No se pudo copiar el enlace",
+      "confirmTitle": "¿Compartir este resultado?",
+      "confirmDescription": "Cualquier persona con este enlace ve los nombres y los puntos, sin iniciar sesión.",
+      "confirmAction": "Copiar enlace"
     },
     "export": {
       "csv": "Exportar como CSV",
@@ -212,7 +216,10 @@
     "redactionNotice": "Las contraseñas, los tokens de API y las soluciones de respuestas nunca se registran.",
     "animatedCss": {
       "title": "CSS animado",
-      "description": "CSS propio para el fondo animado. Guardar aplica el tema actual."
+      "description": "CSS propio para el fondo animado. Guardar aplica el tema actual.",
+      "resetTitle": "¿Restablecer el CSS animado?",
+      "resetDescription": "El CSS animado se vacía y el tema se guarda.",
+      "resetConfirm": "Restablecer"
     },
     "api": {
       "title": "Explorador de API",
@@ -317,6 +324,19 @@
     },
     "sounds": {
       "slots": {
+        "answersMusic": "Música de respuestas",
+        "answersSound": "Sonido de respuesta",
+        "podiumThree": "Podio 3.er puesto",
+        "podiumSecond": "Podio 2.º puesto",
+        "podiumFirst": "Podio 1.er puesto",
+        "podiumSnearRoll": "Redoble del podio",
+        "results": "Sonido de resultados",
+        "show": "Sonido de revelación",
+        "boump": "Sonido de impacto",
+        "tierBronze": "Nivel bronce",
+        "tierSilver": "Nivel plata",
+        "tierGold": "Nivel oro",
+        "tierDiamant": "Nivel diamante",
         "flowerFertilizer": "Sonido de Fertilizante (Batalla Floral)",
         "flowerSunbeam": "Sonido de Rayo Solar (Batalla Floral)",
         "flowerAcidRain": "Sonido de Lluvia Ácida (Batalla Floral)"
@@ -791,7 +811,8 @@
         "description": "Puntos de sol necesarios antes de ofrecer un power-up."
       },
       "powerupThresholdSavedLocally": "Umbral {{threshold}} guardado localmente — la sincronización con el servidor llegará pronto"
-    }
+    },
+    "intro": "Define cómo se desarrollan las partidas y cómo se puntúan."
   },
   "achievementsConfig": {
     "title": "Configurar logros",
@@ -806,6 +827,8 @@
     "saved": "Guardado",
     "reset": "Restablecer valores predeterminados",
     "resetDone": "Valores predeterminados restablecidos",
+    "resetTitle": "¿Restablecer logros?",
+    "resetDescription": "Los umbrales vuelven a sus valores predeterminados y se reactivan los logros desactivados. Se conservan los nombres, las descripciones y los puntos de bonificación personalizados que ya se hayan guardado. Se descartan los cambios sin guardar. El cambio se guarda.",
     "thresholdHint": {
       "lastPercent": "Último % del tiempo",
       "maxMs": "Tiempo máx. de respuesta (ms)",
@@ -1169,6 +1192,7 @@
   "templates": {
     "title": "Plantillas",
     "use": "Usar",
+    "draft": "Borrador",
     "open": "Desde plantilla",
     "dialogTitle": "Seleccionar plantilla",
     "searchPlaceholder": "Buscar plantillas",

@@ -1,0 +1,1655 @@
+[
+  {
+    "name": "choice valid single solution",
+    "valid": true,
+    "question": {
+      "question": "2+2?",
+      "type": "choice",
+      "answers": ["3", "4"],
+      "solutions": [1],
+      "cooldown": 5,
+      "time": 20
+    }
+  },
+  {
+    "name": "choice valid multiple solutions (back-compat)",
+    "valid": true,
+    "question": {
+      "question": "Primary colors?",
+      "type": "choice",
+      "answers": ["Red", "Green", "Blue"],
+      "solutions": [0, 2],
+      "cooldown": 5,
+      "time": 20
+    }
+  },
+  {
+    "name": "boolean valid multiple solutions (back-compat)",
+    "valid": true,
+    "question": {
+      "question": "Legacy boolean",
+      "type": "boolean",
+      "answers": ["Wahr", "Falsch"],
+      "solutions": [0, 1],
+      "cooldown": 5,
+      "time": 20
+    }
+  },
+  {
+    "name": "choice missing solution",
+    "valid": false,
+    "expectedError": "errors:quizz.noSolution",
+    "question": {
+      "question": "2+2?",
+      "type": "choice",
+      "answers": ["3", "4"],
+      "solutions": [],
+      "cooldown": 5,
+      "time": 20
+    }
+  },
+  {
+    "name": "choice negative solution index",
+    "valid": false,
+    "expectedError": "errors:quizz.invalidSolutionIndex",
+    "question": {
+      "question": "2+2?",
+      "type": "choice",
+      "answers": ["3", "4"],
+      "solutions": [-1],
+      "cooldown": 5,
+      "time": 20
+    }
+  },
+  {
+    "name": "choice solution index out of bounds",
+    "valid": false,
+    "expectedError": "errors:quizz.invalidSolutionIndex",
+    "question": {
+      "question": "2+2?",
+      "type": "choice",
+      "answers": ["3", "4"],
+      "solutions": [2],
+      "cooldown": 5,
+      "time": 20
+    }
+  },
+  {
+    "name": "choice solution exceeds i32",
+    "valid": false,
+    "expectedError": "errors:quizz.integerOutOfRange",
+    "question": {
+      "question": "2+2?",
+      "type": "choice",
+      "answers": ["3", "4"],
+      "solutions": [3000000000],
+      "cooldown": 5,
+      "time": 20
+    }
+  },
+  {
+    "name": "multiple-select single solution rejected",
+    "valid": false,
+    "expectedError": "errors:quizz.solutionsMin2",
+    "question": {
+      "question": "Pick two",
+      "type": "multiple-select",
+      "answers": ["a", "b", "c"],
+      "solutions": [0],
+      "cooldown": 5,
+      "time": 20
+    }
+  },
+  {
+    "name": "multiple-select out of bounds index rejected",
+    "valid": false,
+    "expectedError": "errors:quizz.invalidSolutionIndex",
+    "question": {
+      "question": "Pick two",
+      "type": "multiple-select",
+      "answers": ["a", "b"],
+      "solutions": [0, 5],
+      "cooldown": 5,
+      "time": 20
+    }
+  },
+  {
+    "name": "mathematik valid boundary decimals 0 and tolerance 0",
+    "valid": true,
+    "question": {
+      "question": "What is 6*7?",
+      "type": "mathematik",
+      "correct": 42,
+      "tolerance": 0,
+      "decimals": 0,
+      "cooldown": 5,
+      "time": 20
+    }
+  },
+  {
+    "name": "mathematik valid boundary decimals 6",
+    "valid": true,
+    "question": {
+      "question": "Pi approx?",
+      "type": "mathematik",
+      "correct": 3.141593,
+      "tolerance": 0.001,
+      "decimals": 6,
+      "cooldown": 5,
+      "time": 20
+    }
+  },
+  {
+    "name": "mathematik keeps its unit on write",
+    "valid": true,
+    "expectedUnit": "cm",
+    "question": {
+      "question": "How long is the line?",
+      "type": "mathematik",
+      "correct": 3.14159,
+      "tolerance": 0.01,
+      "decimals": 2,
+      "unit": "cm",
+      "cooldown": 5,
+      "time": 20
+    }
+  },
+  {
+    "name": "mathematik missing correct",
+    "valid": false,
+    "expectedError": "errors:quizz.mathematikCorrectMissing",
+    "question": {
+      "question": "What is 2+2?",
+      "type": "mathematik",
+      "tolerance": 0.1,
+      "decimals": 2,
+      "cooldown": 5,
+      "time": 20
+    }
+  },
+  {
+    "name": "mathematik missing tolerance",
+    "valid": false,
+    "expectedError": "errors:quizz.mathematikToleranceMissing",
+    "question": {
+      "question": "What is 2+2?",
+      "type": "mathematik",
+      "correct": 4,
+      "decimals": 2,
+      "cooldown": 5,
+      "time": 20
+    }
+  },
+  {
+    "name": "mathematik negative tolerance",
+    "valid": false,
+    "expectedError": "errors:quizz.mathematikToleranceNegative",
+    "question": {
+      "question": "What is 2+2?",
+      "type": "mathematik",
+      "correct": 4,
+      "tolerance": -0.1,
+      "decimals": 2,
+      "cooldown": 5,
+      "time": 20
+    }
+  },
+  {
+    "name": "mathematik decimals > 6",
+    "valid": false,
+    "expectedError": "errors:quizz.mathematikDecimalsRange",
+    "question": {
+      "question": "What is 2+2?",
+      "type": "mathematik",
+      "correct": 4,
+      "tolerance": 0.1,
+      "decimals": 7,
+      "cooldown": 5,
+      "time": 20
+    }
+  },
+  {
+    "name": "mathematik decimals < 0",
+    "valid": false,
+    "expectedError": "errors:quizz.mathematikDecimalsRange",
+    "question": {
+      "question": "What is 2+2?",
+      "type": "mathematik",
+      "correct": 4,
+      "tolerance": 0.1,
+      "decimals": -1,
+      "cooldown": 5,
+      "time": 20
+    }
+  },
+  {
+    "name": "mathematik decimals exceeds i32",
+    "valid": false,
+    "expectedError": "errors:quizz.integerOutOfRange",
+    "question": {
+      "question": "What is 2+2?",
+      "type": "mathematik",
+      "correct": 4,
+      "tolerance": 0.1,
+      "decimals": 3000000000,
+      "cooldown": 5,
+      "time": 20
+    }
+  },
+  {
+    "name": "wortarten valid",
+    "valid": true,
+    "question": {
+      "question": "Bestimme die Wortarten",
+      "type": "wortarten",
+      "sentence": "Der Hund bellt",
+      "tokens": ["Der", "Hund", "bellt"],
+      "posSet": ["Artikel", "Nomen", "Verb"],
+      "solutions": [0, 1, 2],
+      "disabledTokens": [0],
+      "cooldown": 5,
+      "time": 30
+    }
+  },
+  {
+    "name": "wortarten whitespace sentence",
+    "valid": false,
+    "expectedError": "errors:quizz.sentenceEmpty",
+    "question": {
+      "question": "Bestimme die Wortarten",
+      "type": "wortarten",
+      "sentence": "   ",
+      "tokens": ["Der"],
+      "posSet": ["Artikel"],
+      "solutions": [0],
+      "cooldown": 5,
+      "time": 30
+    }
+  },
+  {
+    "name": "wortarten empty tokens",
+    "valid": false,
+    "expectedError": "errors:quizz.wortartenTokensEmpty",
+    "question": {
+      "question": "Bestimme die Wortarten",
+      "type": "wortarten",
+      "sentence": "Der Hund",
+      "tokens": [],
+      "posSet": ["Artikel", "Nomen"],
+      "cooldown": 5,
+      "time": 30
+    }
+  },
+  {
+    "name": "wortarten empty posSet",
+    "valid": false,
+    "expectedError": "errors:quizz.wortartenPosSetEmpty",
+    "question": {
+      "question": "Bestimme die Wortarten",
+      "type": "wortarten",
+      "sentence": "Der Hund",
+      "tokens": ["Der", "Hund"],
+      "posSet": [],
+      "solutions": [0, 0],
+      "cooldown": 5,
+      "time": 30
+    }
+  },
+  {
+    "name": "wortarten solutions length mismatch",
+    "valid": false,
+    "expectedError": "errors:quizz.wortartenSolutionsLength",
+    "question": {
+      "question": "Bestimme die Wortarten",
+      "type": "wortarten",
+      "sentence": "Der Hund",
+      "tokens": ["Der", "Hund"],
+      "posSet": ["Artikel", "Nomen"],
+      "solutions": [0],
+      "cooldown": 5,
+      "time": 30
+    }
+  },
+  {
+    "name": "wortarten solution index out of posSet bounds",
+    "valid": false,
+    "expectedError": "errors:quizz.invalidSolutionIndex",
+    "question": {
+      "question": "Bestimme die Wortarten",
+      "type": "wortarten",
+      "sentence": "Der Hund",
+      "tokens": ["Der", "Hund"],
+      "posSet": ["Artikel", "Nomen"],
+      "solutions": [0, 2],
+      "cooldown": 5,
+      "time": 30
+    }
+  },
+  {
+    "name": "wortarten negative disabledToken",
+    "valid": false,
+    "expectedError": "errors:quizz.invalidDisabledToken",
+    "question": {
+      "question": "Bestimme die Wortarten",
+      "type": "wortarten",
+      "sentence": "Der Hund",
+      "tokens": ["Der", "Hund"],
+      "posSet": ["Artikel", "Nomen"],
+      "solutions": [0, 1],
+      "disabledTokens": [-1],
+      "cooldown": 5,
+      "time": 30
+    }
+  },
+  {
+    "name": "wortarten out of bounds disabledToken",
+    "valid": false,
+    "expectedError": "errors:quizz.invalidDisabledToken",
+    "question": {
+      "question": "Bestimme die Wortarten",
+      "type": "wortarten",
+      "sentence": "Der Hund",
+      "tokens": ["Der", "Hund"],
+      "posSet": ["Artikel", "Nomen"],
+      "solutions": [0, 1],
+      "disabledTokens": [2],
+      "cooldown": 5,
+      "time": 30
+    }
+  },
+  {
+    "name": "wortarten disabledToken exceeds i32",
+    "valid": false,
+    "expectedError": "errors:quizz.integerOutOfRange",
+    "question": {
+      "question": "Bestimme die Wortarten",
+      "type": "wortarten",
+      "sentence": "Der Hund",
+      "tokens": ["Der", "Hund"],
+      "posSet": ["Artikel", "Nomen"],
+      "solutions": [0, 1],
+      "disabledTokens": [3000000000],
+      "cooldown": 5,
+      "time": 30
+    }
+  },
+  {
+    "name": "slider valid with positive step",
+    "valid": true,
+    "question": {
+      "question": "Age?",
+      "type": "slider",
+      "min": 0,
+      "max": 100,
+      "correct": 50,
+      "step": 5,
+      "cooldown": 5,
+      "time": 20
+    }
+  },
+  {
+    "name": "slider step 0 rejected",
+    "valid": false,
+    "expectedError": "errors:quizz.sliderStepPositive",
+    "question": {
+      "question": "Age?",
+      "type": "slider",
+      "min": 0,
+      "max": 100,
+      "correct": 50,
+      "step": 0,
+      "cooldown": 5,
+      "time": 20
+    }
+  },
+  {
+    "name": "slider negative step rejected",
+    "valid": false,
+    "expectedError": "errors:quizz.sliderStepPositive",
+    "question": {
+      "question": "Age?",
+      "type": "slider",
+      "min": 0,
+      "max": 100,
+      "correct": 50,
+      "step": -1,
+      "cooldown": 5,
+      "time": 20
+    }
+  },
+  {
+    "name": "type-answer valid matchMode",
+    "valid": true,
+    "question": {
+      "question": "Capital of Switzerland?",
+      "type": "type-answer",
+      "acceptedAnswers": ["Bern"],
+      "matchMode": "normalized",
+      "cooldown": 5,
+      "time": 20
+    }
+  },
+  {
+    "name": "type-answer unknown matchMode rejected",
+    "valid": false,
+    "expectedError": "errors:quizz.invalidMatchMode",
+    "question": {
+      "question": "Capital of Switzerland?",
+      "type": "type-answer",
+      "acceptedAnswers": ["Bern"],
+      "matchMode": "phonetic",
+      "cooldown": 5,
+      "time": 20
+    }
+  },
+  {
+    "name": "type-answer whitespace acceptedAnswer rejected",
+    "valid": false,
+    "expectedError": "errors:quizz.acceptedAnswerEmpty",
+    "question": {
+      "question": "Capital of Switzerland?",
+      "type": "type-answer",
+      "acceptedAnswers": ["   "],
+      "cooldown": 5,
+      "time": 20
+    }
+  },
+  {
+    "name": "sequencing valid",
+    "valid": true,
+    "question": {
+      "question": "Order",
+      "type": "sequencing",
+      "items": [
+        { "id": "a", "label": "First" },
+        { "id": "b", "label": "Second" }
+      ],
+      "correctOrder": ["b", "a"],
+      "cooldown": 5,
+      "time": 20
+    }
+  },
+  {
+    "name": "sequencing duplicate item ids rejected",
+    "valid": false,
+    "expectedError": "errors:quizz.sequencingDuplicateItemId",
+    "question": {
+      "question": "Order",
+      "type": "sequencing",
+      "items": [
+        { "id": "a", "label": "First" },
+        { "id": "a", "label": "Second" }
+      ],
+      "correctOrder": ["a", "a"],
+      "cooldown": 5,
+      "time": 20
+    }
+  },
+  {
+    "name": "sequencing duplicate in correctOrder rejected",
+    "valid": false,
+    "expectedError": "errors:quizz.sequencingOrderInvalid",
+    "question": {
+      "question": "Order",
+      "type": "sequencing",
+      "items": [
+        { "id": "a", "label": "First" },
+        { "id": "b", "label": "Second" }
+      ],
+      "correctOrder": ["a", "a"],
+      "cooldown": 5,
+      "time": 20
+    }
+  },
+  {
+    "name": "sequencing unknown id in correctOrder rejected",
+    "valid": false,
+    "expectedError": "errors:quizz.sequencingOrderInvalid",
+    "question": {
+      "question": "Order",
+      "type": "sequencing",
+      "items": [
+        { "id": "a", "label": "First" },
+        { "id": "b", "label": "Second" }
+      ],
+      "correctOrder": ["a", "c"],
+      "cooldown": 5,
+      "time": 20
+    }
+  },
+  {
+    "name": "fill-blank whitespace option rejected",
+    "valid": false,
+    "expectedError": "errors:quizz.slotOptionEmpty",
+    "question": {
+      "question": "Fill",
+      "type": "fill-blank",
+      "segments": ["Hello ", "!"],
+      "slots": [{ "options": ["   ", "World"], "correctIndex": 1 }],
+      "cooldown": 5,
+      "time": 20
+    }
+  },
+  {
+    "name": "fill-blank 12 options valid",
+    "valid": true,
+    "question": {
+      "question": "Fill",
+      "type": "fill-blank",
+      "segments": ["Hello ", "!"],
+      "slots": [
+        {
+          "options": [
+            "1",
+            "2",
+            "3",
+            "4",
+            "5",
+            "6",
+            "7",
+            "8",
+            "9",
+            "10",
+            "11",
+            "12"
+          ],
+          "correctIndex": 11
+        }
+      ],
+      "cooldown": 5,
+      "time": 20
+    }
+  },
+  {
+    "name": "fill-blank 13 options rejected",
+    "valid": false,
+    "expectedError": "errors:quizz.slotTooManyOptions",
+    "question": {
+      "question": "Fill",
+      "type": "fill-blank",
+      "segments": ["Hello ", "!"],
+      "slots": [
+        {
+          "options": [
+            "1",
+            "2",
+            "3",
+            "4",
+            "5",
+            "6",
+            "7",
+            "8",
+            "9",
+            "10",
+            "11",
+            "12",
+            "13"
+          ],
+          "correctIndex": 0
+        }
+      ],
+      "cooldown": 5,
+      "time": 20
+    }
+  },
+  {
+    "name": "matching empty label rejected",
+    "valid": false,
+    "expectedError": "errors:quizz.matchingLabelEmpty",
+    "question": {
+      "question": "Match",
+      "type": "matching",
+      "leftItems": [
+        { "label": "  ", "options": ["A", "B"], "correctIndex": 0 }
+      ],
+      "cooldown": 5,
+      "time": 20
+    }
+  },
+  {
+    "name": "matching empty option rejected",
+    "valid": false,
+    "expectedError": "errors:quizz.slotOptionEmpty",
+    "question": {
+      "question": "Match",
+      "type": "matching",
+      "leftItems": [
+        { "label": "France", "options": ["", "Berlin"], "correctIndex": 1 }
+      ],
+      "cooldown": 5,
+      "time": 20
+    }
+  },
+  {
+    "name": "matching 13 options rejected",
+    "valid": false,
+    "expectedError": "errors:quizz.slotTooManyOptions",
+    "question": {
+      "question": "Match",
+      "type": "matching",
+      "leftItems": [
+        {
+          "label": "Num",
+          "options": [
+            "1",
+            "2",
+            "3",
+            "4",
+            "5",
+            "6",
+            "7",
+            "8",
+            "9",
+            "10",
+            "11",
+            "12",
+            "13"
+          ],
+          "correctIndex": 0
+        }
+      ],
+      "cooldown": 5,
+      "time": 20
+    }
+  },
+  {
+    "name": "drop-pin valid image and min hotspot 0.01",
+    "valid": true,
+    "question": {
+      "question": "Pin",
+      "type": "drop-pin",
+      "media": { "type": "image", "url": "/media/map.png" },
+      "hotspots": [{ "x": 0.1, "y": 0.1, "w": 0.01, "h": 0.01 }],
+      "cooldown": 5,
+      "time": 20
+    }
+  },
+  {
+    "name": "drop-pin video media rejected",
+    "valid": false,
+    "expectedError": "errors:quizz.dropPinMediaRequired",
+    "question": {
+      "question": "Pin",
+      "type": "drop-pin",
+      "media": { "type": "video", "url": "https://example.com/clip.mp4" },
+      "hotspots": [{ "x": 0.1, "y": 0.1, "w": 0.2, "h": 0.2 }],
+      "cooldown": 5,
+      "time": 20
+    }
+  },
+  {
+    "name": "drop-pin media without type rejected",
+    "valid": false,
+    "expectedError": "errors:quizz.dropPinMediaRequired",
+    "question": {
+      "question": "Pin",
+      "type": "drop-pin",
+      "media": { "url": "/media/map.png" },
+      "hotspots": [{ "x": 0.1, "y": 0.1, "w": 0.2, "h": 0.2 }],
+      "cooldown": 5,
+      "time": 20
+    }
+  },
+  {
+    "name": "drop-pin hotspot width 0.005 rejected",
+    "valid": false,
+    "expectedError": "errors:quizz.dropPinHotspotSize",
+    "question": {
+      "question": "Pin",
+      "type": "drop-pin",
+      "media": { "type": "image", "url": "/media/map.png" },
+      "hotspots": [{ "x": 0.1, "y": 0.1, "w": 0.005, "h": 0.2 }],
+      "cooldown": 5,
+      "time": 20
+    }
+  },
+  {
+    "name": "media unknown type rejected",
+    "valid": false,
+    "expectedError": "errors:quizz.invalidMediaType",
+    "question": {
+      "question": "Look",
+      "type": "choice",
+      "media": { "type": "pdf", "url": "/media/doc.pdf" },
+      "answers": ["A", "B"],
+      "solutions": [0],
+      "cooldown": 5,
+      "time": 20
+    }
+  },
+  {
+    "name": "wortarten missing solutions rejected",
+    "valid": false,
+    "expectedError": "errors:quizz.wortartenSolutionsLength",
+    "question": {
+      "question": "Bestimme die Wortarten",
+      "type": "wortarten",
+      "sentence": "Der Hund",
+      "tokens": ["Der", "Hund"],
+      "posSet": ["Artikel", "Nomen"],
+      "cooldown": 5,
+      "time": 30
+    }
+  },
+  {
+    "name": "type-answer BOM whitespace acceptedAnswer rejected",
+    "valid": false,
+    "expectedError": "errors:quizz.acceptedAnswerEmpty",
+    "question": {
+      "question": "Capital of Switzerland?",
+      "type": "type-answer",
+      "acceptedAnswers": ["\uFEFF"],
+      "cooldown": 5,
+      "time": 20
+    }
+  },
+  {
+    "name": "matchMode non-string rejected",
+    "valid": false,
+    "expectedError": "errors:quizz.invalidMatchMode",
+    "question": {
+      "question": "Capital of Switzerland?",
+      "type": "type-answer",
+      "acceptedAnswers": ["Bern"],
+      "matchMode": 42,
+      "cooldown": 5,
+      "time": 20
+    }
+  },
+  {
+    "name": "media null rejected",
+    "valid": false,
+    "expectedError": "errors:quizz.invalidPayload",
+    "question": {
+      "question": "2+2?",
+      "type": "choice",
+      "media": null,
+      "answers": ["3", "4"],
+      "solutions": [1],
+      "cooldown": 5,
+      "time": 20
+    }
+  },
+  {
+    "name": "multiple-select duplicate solutions rejected",
+    "valid": false,
+    "expectedError": "errors:quizz.solutionsMin2",
+    "question": {
+      "question": "Pick two",
+      "type": "multiple-select",
+      "answers": ["a", "b", "c"],
+      "solutions": [0, 0],
+      "cooldown": 5,
+      "time": 20
+    }
+  },
+  {
+    "name": "type-answer 101 emoji acceptedAnswer accepted by Unicode scalar count",
+    "valid": true,
+    "question": {
+      "question": "Emoji answer?",
+      "type": "type-answer",
+      "acceptedAnswers": ["😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀"],
+      "cooldown": 5,
+      "time": 20
+    }
+  },
+  {
+    "name": "type-answer 201 emoji acceptedAnswer rejected",
+    "valid": false,
+    "expectedError": "errors:quizz.acceptedAnswerTooLong",
+    "question": {
+      "question": "Too many emoji?",
+      "type": "type-answer",
+      "acceptedAnswers": ["😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀"],
+      "cooldown": 5,
+      "time": 20
+    }
+  },
+  {
+    "name": "sentence-builder 21 emoji chunk accepted by Unicode scalar count",
+    "valid": true,
+    "question": {
+      "question": "Build emoji sentence",
+      "type": "sentence-builder",
+      "chunks": ["😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀", "ok"],
+      "cooldown": 5,
+      "time": 20
+    }
+  },
+  {
+    "name": "sentence-builder 41 emoji chunk rejected",
+    "valid": false,
+    "expectedError": "errors:quizz.chunkTooLong",
+    "question": {
+      "question": "Too long emoji chunk",
+      "type": "sentence-builder",
+      "chunks": ["😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀", "ok"],
+      "cooldown": 5,
+      "time": 20
+    }
+  },
+  {
+    "name": "mathematik integral JSON float decimals 6.0 accepted",
+    "valid": true,
+    "question": {
+      "question": "2+2?",
+      "type": "mathematik",
+      "correct": 4,
+      "tolerance": 0.1,
+      "decimals": 6.0,
+      "cooldown": 5,
+      "time": 20
+    }
+  },
+  {
+    "name": "media url with U+0085 accepted (not JS whitespace)",
+    "valid": true,
+    "question": {
+      "question": "Pick one",
+      "type": "choice",
+      "answers": ["A", "B"],
+      "solutions": [0],
+      "media": {
+        "type": "image",
+        "url": "https://example.com/a\u0085b.png"
+      },
+      "cooldown": 5,
+      "time": 20
+    }
+  },
+  {
+    "name": "media url with U+FEFF rejected (JS whitespace)",
+    "valid": false,
+    "expectedError": "errors:quizz.invalidMediaUrl",
+    "question": {
+      "question": "Pick one",
+      "type": "choice",
+      "answers": ["A", "B"],
+      "solutions": [0],
+      "media": {
+        "type": "image",
+        "url": "https://example.com/a\uFEFFb.png"
+      },
+      "cooldown": 5,
+      "time": 20
+    }
+  },
+  {
+    "name": "poll without solutions accepted",
+    "valid": true,
+    "question": {
+      "question": "Vote",
+      "type": "poll",
+      "answers": ["A", "B"],
+      "cooldown": 5,
+      "time": 20
+    }
+  },
+  {
+    "name": "poll with empty solutions accepted",
+    "valid": true,
+    "question": {
+      "question": "Vote",
+      "type": "poll",
+      "answers": ["A", "B"],
+      "solutions": [],
+      "cooldown": 5,
+      "time": 20
+    }
+  },
+  {
+    "name": "poll solution index out of bounds rejected",
+    "valid": false,
+    "expectedError": "errors:quizz.invalidSolutionIndex",
+    "question": {
+      "question": "Vote",
+      "type": "poll",
+      "answers": ["A", "B"],
+      "solutions": [99],
+      "cooldown": 5,
+      "time": 20
+    }
+  },
+  {
+    "name": "word-cloud solution index out of bounds rejected",
+    "valid": false,
+    "expectedError": "errors:quizz.invalidSolutionIndex",
+    "question": {
+      "question": "Words",
+      "type": "word-cloud",
+      "answers": ["A", "B"],
+      "solutions": [2],
+      "cooldown": 5,
+      "time": 20
+    }
+  },
+  {
+    "name": "micro-lesson with a single line accepted",
+    "valid": true,
+    "question": {
+      "question": "Weather",
+      "type": "micro-lesson",
+      "answers": ["One line"],
+      "solutions": [],
+      "cooldown": 5,
+      "time": 20
+    }
+  },
+  {
+    "name": "micro-lesson with an empty line rejected",
+    "valid": false,
+    "expectedError": "errors:quizz.answerEmpty",
+    "question": {
+      "question": "Weather",
+      "type": "micro-lesson",
+      "answers": [""],
+      "cooldown": 5,
+      "time": 20
+    }
+  },
+  {
+    "name": "micro-lesson without lines rejected",
+    "valid": false,
+    "expectedError": "errors:quizz.answerEmpty",
+    "question": {
+      "question": "Weather",
+      "type": "micro-lesson",
+      "cooldown": 5,
+      "time": 20
+    }
+  },
+  {
+    "name": "micro-lesson with only blank lines rejected",
+    "valid": false,
+    "expectedError": "errors:quizz.answerEmpty",
+    "question": {
+      "question": "Weather",
+      "type": "micro-lesson",
+      "answers": [" ", "\ufeff"],
+      "cooldown": 5,
+      "time": 20
+    }
+  },
+  {
+    "name": "micro-lesson with an empty list rejected",
+    "valid": false,
+    "expectedError": "errors:quizz.tooFewAnswers",
+    "question": {
+      "question": "Weather",
+      "type": "micro-lesson",
+      "answers": [],
+      "cooldown": 5,
+      "time": 20
+    }
+  },
+  {
+    "name": "choice with a single answer rejected",
+    "valid": false,
+    "expectedError": "errors:quizz.tooFewAnswers",
+    "question": {
+      "question": "Pick one",
+      "type": "choice",
+      "answers": ["A"],
+      "solutions": [0],
+      "cooldown": 5,
+      "time": 20
+    }
+  },
+  {
+    "name": "poll without answers rejected",
+    "valid": false,
+    "expectedError": "errors:quizz.tooFewAnswers",
+    "question": {
+      "question": "Vote",
+      "type": "poll",
+      "cooldown": 5,
+      "time": 20
+    }
+  },
+  {
+    "name": "mathematik string tolerance names the field",
+    "valid": false,
+    "expectedError": "errors:quizz.mathematikToleranceMissing",
+    "question": {
+      "question": "2+2?",
+      "type": "mathematik",
+      "correct": 4,
+      "tolerance": "0",
+      "cooldown": 5,
+      "time": 20
+    }
+  },
+  {
+    "name": "mathematik null tolerance names the field",
+    "valid": false,
+    "expectedError": "errors:quizz.mathematikToleranceMissing",
+    "question": {
+      "question": "2+2?",
+      "type": "mathematik",
+      "correct": 4,
+      "tolerance": null,
+      "cooldown": 5,
+      "time": 20
+    }
+  },
+  {
+    "name": "mathematik string correct names the field",
+    "valid": false,
+    "expectedError": "errors:quizz.mathematikCorrectMissing",
+    "question": {
+      "question": "2+2?",
+      "type": "mathematik",
+      "correct": "4",
+      "tolerance": 0.1,
+      "cooldown": 5,
+      "time": 20
+    }
+  },
+  {
+    "name": "mathematik fractional decimals names the field",
+    "valid": false,
+    "expectedError": "errors:quizz.mathematikDecimalsRange",
+    "question": {
+      "question": "2+2?",
+      "type": "mathematik",
+      "correct": 4,
+      "tolerance": 0.1,
+      "decimals": 6.5,
+      "cooldown": 5,
+      "time": 20
+    }
+  },
+  {
+    "name": "mathematik decimals beyond the safe integer range",
+    "valid": false,
+    "expectedError": "errors:quizz.integerOutOfRange",
+    "question": {
+      "question": "2+2?",
+      "type": "mathematik",
+      "correct": 4,
+      "tolerance": 0.1,
+      "decimals": 1e+300,
+      "cooldown": 5,
+      "time": 20
+    }
+  },
+  {
+    "name": "slider string min names the field",
+    "valid": false,
+    "expectedError": "errors:quizz.sliderMissing",
+    "question": {
+      "question": "Age?",
+      "type": "slider",
+      "min": "0",
+      "max": 10,
+      "correct": 5,
+      "cooldown": 5,
+      "time": 20
+    }
+  },
+  {
+    "name": "slider null step names the field",
+    "valid": false,
+    "expectedError": "errors:quizz.sliderStepPositive",
+    "question": {
+      "question": "Age?",
+      "type": "slider",
+      "min": 0,
+      "max": 10,
+      "correct": 5,
+      "step": null,
+      "cooldown": 5,
+      "time": 20
+    }
+  },
+  {
+    "name": "question text of wrong type names the field",
+    "valid": false,
+    "expectedError": "errors:quizz.questionEmpty",
+    "question": {
+      "question": 5,
+      "type": "choice",
+      "answers": ["A", "B"],
+      "solutions": [0],
+      "cooldown": 5,
+      "time": 20
+    }
+  },
+  {
+    "name": "string cooldown names the field",
+    "valid": false,
+    "expectedError": "errors:quizz.cooldownRange",
+    "question": {
+      "question": "Pick one",
+      "type": "choice",
+      "answers": ["A", "B"],
+      "solutions": [0],
+      "cooldown": "5",
+      "time": 20
+    }
+  },
+  {
+    "name": "fractional time names the field",
+    "valid": false,
+    "expectedError": "errors:quizz.timeRange",
+    "question": {
+      "question": "Pick one",
+      "type": "choice",
+      "answers": ["A", "B"],
+      "solutions": [0],
+      "time": 20.5,
+      "cooldown": 5
+    }
+  },
+  {
+    "name": "answers of wrong type names the field",
+    "valid": false,
+    "expectedError": "errors:quizz.tooFewAnswers",
+    "question": {
+      "question": "Pick one",
+      "type": "choice",
+      "answers": "A",
+      "solutions": [0],
+      "cooldown": 5,
+      "time": 20
+    }
+  },
+  {
+    "name": "numeric answer names the field",
+    "valid": false,
+    "expectedError": "errors:quizz.answerEmpty",
+    "question": {
+      "question": "Pick one",
+      "type": "choice",
+      "answers": ["A", 2],
+      "solutions": [0],
+      "cooldown": 5,
+      "time": 20
+    }
+  },
+  {
+    "name": "string solution names the field",
+    "valid": false,
+    "expectedError": "errors:quizz.invalidSolutionIndex",
+    "question": {
+      "question": "Pick one",
+      "type": "choice",
+      "answers": ["A", "B"],
+      "solutions": ["0"],
+      "cooldown": 5,
+      "time": 20
+    }
+  },
+  {
+    "name": "fractional solution names the field",
+    "valid": false,
+    "expectedError": "errors:quizz.invalidSolutionIndex",
+    "question": {
+      "question": "Pick one",
+      "type": "choice",
+      "answers": ["A", "B"],
+      "solutions": [0.5],
+      "cooldown": 5,
+      "time": 20
+    }
+  },
+  {
+    "name": "numeric chunk names the field",
+    "valid": false,
+    "expectedError": "errors:quizz.chunkEmpty",
+    "question": {
+      "question": "Build",
+      "type": "sentence-builder",
+      "chunks": ["a", 1],
+      "cooldown": 5,
+      "time": 20
+    }
+  },
+  {
+    "name": "numeric accepted answer names the field",
+    "valid": false,
+    "expectedError": "errors:quizz.acceptedAnswerEmpty",
+    "question": {
+      "question": "Capital?",
+      "type": "type-answer",
+      "acceptedAnswers": [1],
+      "cooldown": 5,
+      "time": 20
+    }
+  },
+  {
+    "name": "wortarten numeric sentence names the field",
+    "valid": false,
+    "expectedError": "errors:quizz.sentenceEmpty",
+    "question": {
+      "question": "Tag",
+      "type": "wortarten",
+      "sentence": 1,
+      "tokens": ["Der"],
+      "posSet": ["Artikel"],
+      "solutions": [0],
+      "cooldown": 5,
+      "time": 20
+    }
+  },
+  {
+    "name": "wortarten numeric token names the field",
+    "valid": false,
+    "expectedError": "errors:quizz.wortartenTokenEmpty",
+    "question": {
+      "question": "Tag",
+      "type": "wortarten",
+      "sentence": "Der",
+      "tokens": [1],
+      "posSet": ["Artikel"],
+      "solutions": [0],
+      "cooldown": 5,
+      "time": 20
+    }
+  },
+  {
+    "name": "wortarten numeric part of speech names the field",
+    "valid": false,
+    "expectedError": "errors:quizz.wortartenPosEmpty",
+    "question": {
+      "question": "Tag",
+      "type": "wortarten",
+      "sentence": "Der",
+      "tokens": ["Der"],
+      "posSet": [1],
+      "solutions": [0],
+      "cooldown": 5,
+      "time": 20
+    }
+  },
+  {
+    "name": "sequencing numeric item id names the field",
+    "valid": false,
+    "expectedError": "errors:quizz.sequencingItemIdEmpty",
+    "question": {
+      "question": "Order",
+      "type": "sequencing",
+      "items": [
+        {
+          "id": 1,
+          "label": "A"
+        },
+        {
+          "id": "b",
+          "label": "B"
+        }
+      ],
+      "correctOrder": ["b", "b"],
+      "cooldown": 5,
+      "time": 20
+    }
+  },
+  {
+    "name": "sequencing string order names the field",
+    "valid": false,
+    "expectedError": "errors:quizz.sequencingOrderInvalid",
+    "question": {
+      "question": "Order",
+      "type": "sequencing",
+      "items": [
+        {
+          "id": "a",
+          "label": "A"
+        },
+        {
+          "id": "b",
+          "label": "B"
+        }
+      ],
+      "correctOrder": "a,b",
+      "cooldown": 5,
+      "time": 20
+    }
+  },
+  {
+    "name": "fill-blank numeric option names the field",
+    "valid": false,
+    "expectedError": "errors:quizz.slotOptionEmpty",
+    "question": {
+      "question": "Fill",
+      "type": "fill-blank",
+      "slots": [
+        {
+          "options": ["a", 1],
+          "correctIndex": 0
+        }
+      ],
+      "cooldown": 5,
+      "time": 20
+    }
+  },
+  {
+    "name": "fill-blank missing correctIndex names the field",
+    "valid": false,
+    "expectedError": "errors:quizz.slotCorrectIndex",
+    "question": {
+      "question": "Fill",
+      "type": "fill-blank",
+      "slots": [
+        {
+          "options": ["a", "b"]
+        }
+      ],
+      "cooldown": 5,
+      "time": 20
+    }
+  },
+  {
+    "name": "fill-blank string segments names the field",
+    "valid": false,
+    "expectedError": "errors:quizz.fillBlankSegmentCount",
+    "question": {
+      "question": "Fill",
+      "type": "fill-blank",
+      "segments": "a",
+      "slots": [
+        {
+          "options": ["a", "b"],
+          "correctIndex": 0
+        }
+      ],
+      "cooldown": 5,
+      "time": 20
+    }
+  },
+  {
+    "name": "matching string correctIndex names the field",
+    "valid": false,
+    "expectedError": "errors:quizz.slotCorrectIndex",
+    "question": {
+      "question": "Match",
+      "type": "matching",
+      "leftItems": [
+        {
+          "label": "L",
+          "options": ["a", "b"],
+          "correctIndex": "0"
+        }
+      ],
+      "cooldown": 5,
+      "time": 20
+    }
+  },
+  {
+    "name": "drop-pin string width names the field",
+    "valid": false,
+    "expectedError": "errors:quizz.dropPinHotspotSize",
+    "question": {
+      "question": "Pin",
+      "type": "drop-pin",
+      "media": {
+        "type": "image",
+        "url": "/media/m.png"
+      },
+      "hotspots": [
+        {
+          "x": 0,
+          "y": 0,
+          "w": "1",
+          "h": 1
+        }
+      ],
+      "cooldown": 5,
+      "time": 20
+    }
+  },
+  {
+    "name": "unknown question type rejected",
+    "valid": false,
+    "expectedError": "errors:quizz.invalidQuestionType",
+    "question": {
+      "question": "Pick one",
+      "type": "riddle",
+      "answers": ["A", "B"],
+      "solutions": [0],
+      "cooldown": 5,
+      "time": 20
+    }
+  },
+  {
+    "name": "non-string question type names the field",
+    "valid": false,
+    "expectedError": "errors:quizz.invalidQuestionType",
+    "question": {
+      "question": "Pick one",
+      "type": { "choice": null },
+      "answers": ["A", "B"],
+      "solutions": [0],
+      "cooldown": 5,
+      "time": 20
+    }
+  },
+  {
+    "name": "slider solution index out of bounds rejected",
+    "valid": false,
+    "expectedError": "errors:quizz.invalidSolutionIndex",
+    "question": {
+      "question": "Guess",
+      "type": "slider",
+      "min": 0,
+      "max": 10,
+      "correct": 5,
+      "cooldown": 5,
+      "time": 20,
+      "solutions": [99]
+    }
+  },
+  {
+    "name": "type-answer solution index out of bounds rejected",
+    "valid": false,
+    "expectedError": "errors:quizz.invalidSolutionIndex",
+    "question": {
+      "question": "Capital?",
+      "type": "type-answer",
+      "acceptedAnswers": ["Bern"],
+      "cooldown": 5,
+      "time": 20,
+      "solutions": [99]
+    }
+  },
+  {
+    "name": "sentence-builder solution index out of bounds rejected",
+    "valid": false,
+    "expectedError": "errors:quizz.invalidSolutionIndex",
+    "question": {
+      "question": "Order",
+      "type": "sentence-builder",
+      "chunks": ["a", "b"],
+      "cooldown": 5,
+      "time": 20,
+      "solutions": [99]
+    }
+  },
+  {
+    "name": "mathematik solution index out of bounds rejected",
+    "valid": false,
+    "expectedError": "errors:quizz.invalidSolutionIndex",
+    "question": {
+      "question": "2+2?",
+      "type": "mathematik",
+      "correct": 4,
+      "tolerance": 0,
+      "cooldown": 5,
+      "time": 20,
+      "solutions": [99]
+    }
+  },
+  {
+    "name": "sequencing solution index out of bounds rejected",
+    "valid": false,
+    "expectedError": "errors:quizz.invalidSolutionIndex",
+    "question": {
+      "question": "Order",
+      "type": "sequencing",
+      "items": [
+        {
+          "id": "a",
+          "label": "A"
+        },
+        {
+          "id": "b",
+          "label": "B"
+        }
+      ],
+      "correctOrder": ["a", "b"],
+      "cooldown": 5,
+      "time": 20,
+      "solutions": [99]
+    }
+  },
+  {
+    "name": "fill-blank solution index out of bounds rejected",
+    "valid": false,
+    "expectedError": "errors:quizz.invalidSolutionIndex",
+    "question": {
+      "question": "Gap",
+      "type": "fill-blank",
+      "slots": [
+        {
+          "options": ["a", "b"],
+          "correctIndex": 0
+        }
+      ],
+      "cooldown": 5,
+      "time": 20,
+      "solutions": [99]
+    }
+  },
+  {
+    "name": "matching solution index out of bounds rejected",
+    "valid": false,
+    "expectedError": "errors:quizz.invalidSolutionIndex",
+    "question": {
+      "question": "Match",
+      "type": "matching",
+      "leftItems": [
+        {
+          "label": "L",
+          "options": ["a", "b"],
+          "correctIndex": 0
+        }
+      ],
+      "cooldown": 5,
+      "time": 20,
+      "solutions": [99]
+    }
+  },
+  {
+    "name": "drop-pin solution index out of bounds rejected",
+    "valid": false,
+    "expectedError": "errors:quizz.invalidSolutionIndex",
+    "question": {
+      "question": "Pin",
+      "type": "drop-pin",
+      "media": {
+        "type": "image",
+        "url": "/media/map.png"
+      },
+      "hotspots": [
+        {
+          "x": 0.1,
+          "y": 0.1,
+          "w": 0.2,
+          "h": 0.2
+        }
+      ],
+      "cooldown": 5,
+      "time": 20,
+      "solutions": [99]
+    }
+  },
+  {
+    "name": "confidence solution index out of bounds rejected",
+    "valid": false,
+    "expectedError": "errors:quizz.invalidSolutionIndex",
+    "question": {
+      "question": "Sure?",
+      "type": "confidence",
+      "cooldown": 5,
+      "time": 20,
+      "solutions": [99]
+    }
+  },
+  {
+    "name": "slider with empty solutions accepted",
+    "valid": true,
+    "question": {
+      "question": "Guess",
+      "type": "slider",
+      "min": 0,
+      "max": 10,
+      "correct": 5,
+      "cooldown": 5,
+      "time": 20,
+      "solutions": []
+    }
+  },
+  {
+    "name": "drop-pin with zones on the picture",
+    "valid": true,
+    "question": {
+      "question": "Pin",
+      "type": "drop-pin",
+      "media": {
+        "type": "image",
+        "url": "/media/map.png"
+      },
+      "hotspots": [
+        {
+          "x": 0.1,
+          "y": 0.1,
+          "w": 0.01,
+          "h": 0.01
+        }
+      ],
+      "cooldown": 5,
+      "time": 20,
+      "hotspotSpace": "image"
+    }
+  },
+  {
+    "name": "drop-pin with an unknown coordinate space",
+    "valid": false,
+    "expectedError": "errors:quizz.invalidPayload",
+    "question": {
+      "question": "Pin",
+      "type": "drop-pin",
+      "media": {
+        "type": "image",
+        "url": "/media/map.png"
+      },
+      "hotspots": [
+        {
+          "x": 0.1,
+          "y": 0.1,
+          "w": 0.01,
+          "h": 0.01
+        }
+      ],
+      "cooldown": 5,
+      "time": 20,
+      "hotspotSpace": "px"
+    }
+  },
+  {
+    "name": "slider beyond the exact number range",
+    "valid": false,
+    "expectedError": "errors:quizz.sliderBounds",
+    "question": {
+      "question": "Age?",
+      "type": "slider",
+      "min": 0,
+      "max": 9007199254740992,
+      "correct": 50,
+      "step": 5,
+      "cooldown": 5,
+      "time": 20
+    }
+  }
+]

@@ -993,6 +993,19 @@
     "stufenLabel": "Stufe"
   },
   "pyramid": {
+    "item": {
+      "groupLabel": "Gegenstände",
+      "skip": {
+        "label": "Überspringen",
+        "description": "Überspringe diese Frage für dich."
+      },
+      "push-down": {
+        "label": "Zurückwerfen",
+        "description": "Wirf ein anderes Team eine Stufe zurück."
+      },
+      "denied": "{{item}} hat nicht geklappt.",
+      "applied": "{{item}} eingesetzt!"
+    },
     "targetPicker": {
       "selectingTarget": "Wähle ein Zielteam",
       "description": "Wähle das Team, das eine Stufe zurückfällt."
@@ -1022,6 +1035,7 @@
   "finalResults": {
     "yourRank": "Deine Platzierung",
     "standings": "Endergebnisse",
+    "overall": "Gesamtrangliste",
     "points_one": "{{count}} Punkt",
     "points_other": "{{count}} Punkte"
   },
