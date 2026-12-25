@@ -6,10 +6,12 @@ Use [docker-compose.yaml](../docker-compose.yaml) and follow the [Compose setup]
 
 Set `BOOTSTRAP_ADMIN_USER` in the `app` service environment before startup. Compose passes `BOOTSTRAP_ADMIN_PASSWORD_FILE` to `app`. The server creates the admin only when the users table is empty and both the username and password are available.
 
+Also set `REQUIRE_DATABASE: "1"` in the `app` service environment. Without it, an `app` process that cannot read its `database_url` secret file starts without a database: `/readyz` returns HTTP 200 while the admin login fails. With it, the start fails instead. Compose mounts secret files with their host permissions, so they must be readable by UID `10001` or GID `999`.
+
 ```bash
 docker compose up -d --build
 ```
-`docker-compose.yaml` builds `razzoozle-app:dck09-hardened`, runs the one-shot `migrate` service first (`razzoozle-server migrate`), and then starts `app` on internal port `3020` mapped to an ephemeral `127.0.0.1` loopback port on the host (query it with `docker compose port app 3020`). Runtime data lives in the `/config` volume, created and seeded on first boot (including crash-recovery snapshots under `/config/state/registry-rust.json` and solo item wire keys under `/config/state/solo-wire-key`). `/readyz` verifies readiness (database and migrations). The Docker `HEALTHCHECK` (`razzoozle-server healthcheck`) only checks `/livez`, so a database outage does not mark the container unhealthy.
+`docker-compose.yaml` builds `razzoozle-app:dck09-hardened`, runs the one-shot `migrate` service first (`razzoozle-server migrate`), and then starts `app` on internal port `3020` mapped to an ephemeral `127.0.0.1` loopback port on the host (query it with `docker compose port app 3020`). Runtime data lives in the `/config` volume, created and seeded on first boot (including crash-recovery snapshots under `/config/state/registry-rust.json` and solo item wire keys under `/config/state/solo-wire-key`). The deployment is ready only when `/readyz` returns HTTP 200 **and** its body contains `"db":"connected"`. That confirms the database connection and the migration state; HTTP 200 alone does not. The Docker `HEALTHCHECK` (`razzoozle-server healthcheck`) only checks `/livez`, so a database outage does not mark the container unhealthy.
 
 Note on AI key encryption: `razzoozle-server` currently reads `AI_KEY_ENCRYPTION_KEY` directly from the environment (not `AI_KEY_ENCRYPTION_KEY_FILE`), and `razzoozle-server migrate` reads `DATABASE_URL` directly (not `DATABASE_URL_FILE`). See [Configuration](operations/configuration.md).
 

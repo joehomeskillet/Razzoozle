@@ -4,6 +4,23 @@ This document describes all environment variables supported by the Razzoozle ser
 
 The `.env.example` file in the repository root contains the authoritative list of environment variables with example values. Copy this file to `.env` and fill in appropriate values for your deployment.
 
+Neither `serve` nor `migrate` reads `.env` itself. The values must be in the process environment.
+
+**Standalone**: export the file in the shell that runs the server. First delete or comment out every line you do not fill in, because an empty or placeholder value is exported as set. Put values that contain spaces or shell characters in single quotes.
+
+```bash
+set -a
+. ./.env
+set +a
+cargo run --manifest-path rust/Cargo.toml --bin razzoozle-server -- migrate
+cargo run --manifest-path rust/Cargo.toml --bin razzoozle-server -- serve
+```
+
+**Docker Compose** ([docker-compose.yaml](../../docker-compose.yaml)): the two services receive different values.
+
+- `migrate` receives the whole `.env` file through `env_file` (override the path with `RAZZOOZLE_MIGRATE_ENV_FILE`). It needs `DATABASE_URL` there.
+- `app` does not receive that file. It gets only the entries under its `environment` key: `PORT`, `CONFIG_PATH`, `BOOTSTRAP_ADMIN_USER` and the `*_FILE` paths for `DATABASE_URL`, `AI_KEY_ENCRYPTION_KEY` and `BOOTSTRAP_ADMIN_PASSWORD`, whose files come from `.secrets/`. Add any other variable to that key, and see [Self-Hosting](self-hosting.md#quick-start) for the bootstrap admin and `REQUIRE_DATABASE`.
+
 ## Secret Management Pattern
 
 Many sensitive variables support a `*_FILE` suffix to read values from files instead of directly from the environment:

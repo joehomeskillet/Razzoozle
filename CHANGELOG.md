@@ -123,13 +123,13 @@ namespaces). The e2e fixture covers 9 question types.
 
 ### Rollback
 
-- **Database rollback to 2.0.0 state** — If 3.0.0 deployment encounters data
-  integrity issues, manually revert the most recent schema migration(s) using
-  the `_sqlx_migrations` audit table and your database backup. No automatic
-  rollback script is provided; each migration must be undone in reverse order
-  by restoring from backup or running explicit DDL reversals (documented inline
-  in `db/migrations/*.sql`). Recommendation: always test migrations in a staging
-  environment before production deployment. Contact ops for migration support.
+- **Database rollback to 2.0.0 state** — The embedded migrator only applies
+  migrations forward and ships no down migrations. Do not reverse the schema by
+  hand: that leaves the schema and the `_sqlx_migrations` ledger out of step.
+  Restore the backup taken before the upgrade into a new, empty database, which
+  brings schema and ledger back together, and point the previous release at it.
+  Data written after that backup is not in it. See
+  [Restore from Backup](docs/operations/migrations.md#2-restore-from-backup).
 
 ## [2.0.0] — 2026-07-09
 

@@ -198,7 +198,7 @@ ohne die bestehenden Workflows zu blockieren:
 | Enforcement | Auf Push-Zeit; blockiert sofort |
 
 **Regel 3 (Optional): Require status checks to pass**
-- CI-Checks (lint, typecheck, rust gate) müssen grün sein.
+- Die CI-Jobs der jeweiligen Plattform müssen grün sein (siehe §6). Das Rust-Gate läuft derzeit in keiner CI, es bleibt lokal `rust/gate.sh`.
 - Nur empfohlen, nicht blockierend (falls implementiert, als `Draft` in der Konfiguration).
 
 | Aspekt | Detail |
@@ -326,11 +326,11 @@ e0ee6cc78..9095c4310 -> protection-probe                                     # F
 
 ### Regel 3 (Status-Checks) — nicht aktiviert
 
-**Vorbedingung:** CI-Soft-Fails müssen behoben sein. Vorbedingung-Issues #780 (#781 für Gitea):
-- **#780 (GitHub):** `rust` Job `if: ${{ false }}` — **Vorbedingung NICHT erfüllt** (weiterhin deaktiviert).
-- **#781 (Gitea):** `lint-typecheck` `continue-on-error: true` — **Vorbedingung NICHT erfüllt** (weiterhin aktiv).
+**Vorbedingung:** CI-Soft-Fails müssen behoben sein. Stand der Workflow-Dateien:
+- **Gitea (#781), `.gitea/workflows/ci.yml`:** Der Job `rust` (`rust gate`) ist mit `if: ${{ false }}` deaktiviert. Im Job `lint-typecheck` (`lint + typecheck`) ist nur der letzte Schritt `Lint (warn-only)` fehlertolerant (`continue-on-error: true`), die übrigen Schritte blockieren. **Vorbedingung NICHT erfüllt.**
+- **GitHub (#780), `.github/workflows/`:** Es gibt keinen Rust-Job und kein `continue-on-error`. Als Statuschecks kommen die Jobs `Container Static Checks`, `Build Container (amd64)`, `Container Smoke Tests`, `Container Security Scan` (`container-ci.yml`) und `tokens-sync` (`tokens-sync.yml`, mit Typecheck, oxlint und Tests) infrage. Beide Workflows laufen nur bei passenden Pfaden; als Pflichtcheck bliebe ein nicht gestarteter Job offen und würde den Merge blockieren.
 
-Da die Soft-Fails noch bestehen, bleibt **Regel 3 nicht aktiviert**. Den Fast-Forward-Push gemäss [Prüfung nach Aktivierung](#nach-aktivierung-prüfen) bei einem regulären `push`-Lauf auf `main` prüfen.
+Solange das Rust-Gate fehlt und der Lint-Schritt fehlertolerant ist, bleibt **Regel 3 nicht aktiviert**. Den Fast-Forward-Push gemäss [Prüfung nach Aktivierung](#nach-aktivierung-prüfen) bei einem regulären `push`-Lauf auf `main` prüfen.
 
 ---
 
