@@ -200,7 +200,9 @@
     "tapHint": "点击每个词来选择其词性",
     "disableTokenLabel": "禁用单词",
     "enableTokenLabel": "启用单词",
-    "allTokensDisabledError": "至少有一个单词必须处于活跃状态"
+    "allTokensDisabledError": "至少有一个单词必须处于活跃状态",
+    "tokensOutdated": "词语列表与句子不再匹配。",
+    "rebuildTokens": "重新生成词语列表"
   },
   "editor": {
     "testPlay": "试玩",
@@ -276,7 +278,12 @@
     "dropZonesTitle": "删除目标区域？",
     "dropZonesDescription": "以下区域位于图片旁的空白处，将被删除：",
     "dropZonesConfirm": "切换并删除",
-    "outOfRange": "{{field}} 未应用。允许范围：{{min}} 到 {{max}}。"
+    "outOfRange": "{{field}} 未应用。允许范围：{{min}} 到 {{max}}。",
+    "left": "左边",
+    "top": "上边",
+    "width": "宽度",
+    "height": "高度",
+    "percent": "{{value}}%"
   },
   "typeCategory": {
     "basic": "选择",
@@ -337,5 +344,9 @@
     "toleranceRequired": "需要填写容差。",
     "toleranceNonNegative": "容差必须大于或等于 0。",
     "decimalsRange": "小数位数为 0 到 6。"
+  },
+  "preview": {
+    "zoneCount_one": "{{count}} 个区域",
+    "zoneCount_other": "{{count}} 个区域"
   }
 }

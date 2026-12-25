@@ -7,7 +7,9 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import { EVENTS } from "@razzoozle/common/constants"
 import errorsDe from "../../../../locales/de/errors.json"
 import errorsFr from "../../../../locales/fr/errors.json"
+import errorsIt from "../../../../locales/it/errors.json"
 import gameDe from "../../../../locales/de/game.json"
+import gameIt from "../../../../locales/it/game.json"
 import commonDe from "../../../../locales/de/common.json"
 import { usePlayerStore } from "@razzoozle/web/features/game/stores/player"
 
@@ -15,6 +17,10 @@ const REQUIRED = gameDe.usernameRequired
 const TOO_SHORT = errorsDe.auth.usernameTooShort
 const DUPLICATE = errorsDe.game.duplicateName
 const GENERAL = gameDe.joinTimeout
+const CLASS_GENERIC = gameDe.classJoin.error
+const CLASS_NAME = "Anna"
+const PIN = "🐱🐶🐭🐹"
+const PIN_SYMBOLS = ["🐱", "🐶", "🐭", "🐹"]
 
 const socketHarness = vi.hoisted(() => {
   const handlers = new Map<string, Set<(message: string) => void>>()
@@ -47,7 +53,8 @@ vi.mock("@tanstack/react-router", () => ({
 const toastError = vi.hoisted(() => vi.fn())
 vi.mock("react-hot-toast", () => ({ default: { error: toastError } }))
 vi.mock("@razzoozle/web/lib/api", () => ({
-  fetchWithAuth: vi.fn(async () => ({ ok: true, json: async () => [] })),
+  // PIN entry by paste does not need the emoji catalog.
+  fetchWithAuth: vi.fn(() => new Promise(() => {})),
 }))
 
 vi.mock("@razzoozle/web/features/game/contexts/socket-context", async () => {
@@ -347,6 +354,7 @@ beforeAll(async () => {
     resources: {
       de: { game: gameDe, errors: errorsDe, common: commonDe },
       fr: { errors: errorsFr },
+      it: { game: gameIt, errors: errorsIt },
     },
   })
 })
@@ -428,35 +436,120 @@ function expectFieldError(message: string) {
   expect(error?.getAttribute("id")).toBe("username-error")
 }
 
-async function openClassPin() {
-  usePlayerStore.getState().join("game-1", {
-    klassen: true,
-    roster: [{ studentId: 1, displayName: "Mia", alreadyJoined: false }],
+function selectClassName() {
+  const option = findNode(container as DomNode, (node) => node.getAttribute("role") === "option")
+  if (!option) throw new Error("roster option missing")
+  act(() => {
+    reactHandler(option, "onClick")({})
   })
-  mount(<PlayerAuthPage />)
-  const name = findNode(container as DomNode, (node) => node.getAttribute("role") === "option")!
-  await act(async () => reactHandler(name, "onClick")({}))
-  return findNode(container as DomNode, (node) => node.getAttribute("id") === "emoji-pin-1")!
 }
 
-function pastePin(slot: DomNode, pin: string) {
-  act(() => reactHandler(slot.parentNode!, "onPaste")({
-    preventDefault() {},
-    clipboardData: { getData: () => pin },
-  }))
+function pasteClassPin(pin = PIN) {
+  const group = findNode(container as DomNode, (node) => node.getAttribute("role") === "group")
+  if (!group) throw new Error("pin group missing")
+  act(() => {
+    reactHandler(group, "onPaste")({
+      preventDefault() {},
+      clipboardData: { getData: () => pin },
+    })
+  })
+}
+
+function pinSlots(): DomNode[] {
+  const slots: DomNode[] = []
+  walk(container as DomNode, (node) => {
+    const id = node.getAttribute("id")
+    if (id?.startsWith("emoji-pin-") && id !== "emoji-pin-error") slots.push(node)
+  })
+  return slots
+}
+
+function classErrorNode(): DomNode | null {
+  return findNode(container as DomNode, (node) => node.getAttribute("id") === "emoji-pin-error")
+}
+
+function mountClassJoin() {
+  usePlayerStore.getState().join("game-1", {
+    klassen: true,
+    roster: [{ studentId: 1, displayName: CLASS_NAME, alreadyJoined: false }],
+  })
+  mount(<PlayerAuthPage />)
+  selectClassName()
+  pasteClassPin()
+}
+
+function expectAttemptKept() {
+  expect(pinSlots().map((slot) => slot.textContent).join("")).toBe(PIN)
+  const selected = findNode(
+    container as DomNode,
+    (node) => node.getAttribute("role") === "option" && node.getAttribute("aria-selected") === "true",
+  )
+  expect(selected?.textContent).toContain(CLASS_NAME)
+  expect(container?.textContent).toContain(`Beitreten als ${CLASS_NAME}`)
 }
 
 function submitClassJoin() {
-  const button = findNode(container as DomNode, (node) => node.getAttribute("data-testid") === "class-join-submit")!
-  act(() => reactHandler(button, "onClick")({ type: "click" }))
+  const button = findNode(
+    container as DomNode,
+    (node) => node.getAttribute("data-testid") === "class-join-submit",
+  )
+  if (!button) throw new Error("class join submit missing")
+  act(() => {
+    reactHandler(button, "onClick")({ type: "click" })
+  })
 }
 
-function classAlerts() {
+function expectClassLogin() {
+  expect(socketHarness.emit).toHaveBeenCalledWith(
+    EVENTS.PLAYER.LOGIN,
+    expect.objectContaining({
+      gameId: "game-1",
+      data: expect.objectContaining({
+        username: CLASS_NAME,
+        studentId: 1,
+        emojiPin: PIN_SYMBOLS,
+      }),
+    }),
+  )
+}
+
+function beginClassAttempt() {
+  mountClassJoin()
+  submitClassJoin()
+  expectClassLogin()
+}
+
+function alertNode(): DomNode | null {
   const alerts: DomNode[] = []
   walk(container as DomNode, (node) => {
     if (node.getAttribute("role") === "alert") alerts.push(node)
   })
-  return alerts
+  expect(alerts.length).toBeLessThanOrEqual(1)
+  return alerts[0] ?? null
+}
+
+function studentSearchNode(): DomNode | null {
+  return findNode(container as DomNode, (node) => node.getAttribute("id") === "student-search")
+}
+
+function expectAlertStyle(alert: DomNode | null) {
+  expect(alert?.getAttribute("class")?.split(" ")).toEqual(
+    expect.arrayContaining(["bg-state-wrong-soft", "text-field-ink"]),
+  )
+  expect(alert?.children[0]?.getAttribute("aria-hidden")).toBe("true")
+}
+
+function expectLinkedClassError(message: string) {
+  const error = alertNode()
+  expect(error?.textContent).toBe(message)
+  expect(error?.getAttribute("id")).toBe("emoji-pin-error")
+  expectAlertStyle(error)
+  const slot = pinSlots()[0]
+  expect(slot?.getAttribute("aria-describedby")).toBe("emoji-pin-error")
+  expect(slot?.getAttribute("aria-invalid")).toBe("true")
+  expect(studentSearchNode()?.getAttribute("aria-describedby")).toBeNull()
+  expectAttemptKept()
+  expect(toastError).not.toHaveBeenCalled()
 }
 
 describe("Username", () => {
@@ -533,6 +626,131 @@ describe("PlayerAuthPage error messages", () => {
     expect(toastError.mock.calls).toEqual([[DUPLICATE]])
   })
 
+  it("keeps the class attempt and hides credential oracles", () => {
+    beginClassAttempt()
+    fireError("errors:game.invalidCredentials")
+    expectLinkedClassError(CLASS_GENERIC)
+    expect(container?.textContent).not.toContain(errorsDe.game.invalidCredentials)
+
+    fireError("errors:game.duplicateName")
+    expectLinkedClassError(CLASS_GENERIC)
+    expect(container?.textContent).not.toContain(DUPLICATE)
+  })
+
+  it.each([
+    ["errors:game.alreadyJoined", errorsDe.game.alreadyJoined],
+    ["errors:game.locked", errorsDe.game.locked],
+    ["errors:game.gameFull", errorsDe.game.gameFull],
+    ["errors:game.gameEnded", errorsDe.game.gameEnded],
+    ["errors:game.notFound", errorsDe.game.notFound],
+    ["errors:game.expired", errorsDe.game.expired],
+    ["errors:game.invalidPayload", errorsDe.game.invalidPayload],
+  ] as const)("names %s with its own text", (key, copy) => {
+    beginClassAttempt()
+    fireError(key)
+    expectLinkedClassError(copy)
+    expect(container?.textContent).not.toContain(CLASS_GENERIC)
+  })
+
+  it("distinguishes an expired game from an ended game in Italian", async () => {
+    beginClassAttempt()
+    await act(async () => {
+      await i18n.changeLanguage("it")
+    })
+    fireError("errors:game.expired")
+    expect(alertNode()?.textContent).toBe("Partita scaduta")
+    fireError("errors:game.gameEnded")
+    expect(alertNode()?.textContent).toBe("La partita è terminata")
+  })
+
+  it.each([
+    "errors:game.notARealKey",
+    "errors:game.invalidAnswer",
+    "plain server text",
+  ])("uses the general join message for %s", (message) => {
+    beginClassAttempt()
+    fireError(message)
+    expectLinkedClassError(GENERAL)
+  })
+
+  it("clears the class alert on resubmit and announces the same rejection again", () => {
+    beginClassAttempt()
+    fireError("errors:game.locked")
+    expectLinkedClassError(errorsDe.game.locked)
+    const firstAlert = classErrorNode()
+
+    submitClassJoin()
+    expect(alertNode()).toBeNull()
+    expectAttemptKept()
+    expect(socketHarness.emit).toHaveBeenCalledTimes(2)
+    expectClassLogin()
+
+    fireError("errors:game.locked")
+    expectLinkedClassError(errorsDe.game.locked)
+    expect(classErrorNode()).not.toBe(firstAlert)
+  })
+
+  it("sends the edited class PIN and announces the generic rejection again", () => {
+    beginClassAttempt()
+    fireError("errors:game.invalidCredentials")
+    expectLinkedClassError(CLASS_GENERIC)
+    const firstAlert = alertNode()
+
+    pasteClassPin("🐸🐶🐭🐹")
+    submitClassJoin()
+    expect(alertNode()).toBeNull()
+    expect(socketHarness.emit).toHaveBeenCalledTimes(2)
+    expect(socketHarness.emit).toHaveBeenLastCalledWith(EVENTS.PLAYER.LOGIN, expect.objectContaining({
+      data: expect.objectContaining({ studentId: 1, emojiPin: ["🐸", "🐶", "🐭", "🐹"] }),
+    }))
+
+    fireError("errors:game.invalidCredentials")
+    const retryAlert = alertNode()
+    expect(retryAlert?.textContent).toBe(CLASS_GENERIC)
+    expect(retryAlert).not.toBe(firstAlert)
+    expect(pinSlots()[0]?.getAttribute("aria-describedby")).toBe("emoji-pin-error")
+    expect(toastError).not.toHaveBeenCalled()
+  })
+
+  it("retranslates a class rejection when the language changes", async () => {
+    beginClassAttempt()
+    fireError("errors:game.locked")
+    expectLinkedClassError(errorsDe.game.locked)
+
+    await act(async () => {
+      await i18n.changeLanguage("fr")
+    })
+    expect(classErrorNode()?.textContent).toBe(errorsFr.game.locked)
+  })
+
+  it("keeps class mode for an empty roster and shows the server reason", () => {
+    usePlayerStore.getState().join("game-1", { klassen: true, roster: [] })
+    mount(<PlayerAuthPage />)
+
+    expect(
+      findNode(container as DomNode, (node) => node.getAttribute("data-testid") === "username-input"),
+    ).toBeNull()
+    expect(container?.textContent).toContain(gameDe.classJoin.heading)
+    expect(container?.textContent).toContain(gameDe.nameSelect.empty)
+    expect(studentSearchNode()?.getAttribute("aria-describedby")).toBeNull()
+
+    fireError("errors:game.invalidCredentials")
+    const generic = alertNode()
+    expect(generic?.getAttribute("id")).toBe("class-roster-error")
+    expect(generic?.textContent).toBe(CLASS_GENERIC)
+    expect(container?.textContent).not.toContain(errorsDe.game.invalidCredentials)
+    expectAlertStyle(generic)
+    expect(studentSearchNode()?.getAttribute("aria-describedby")).toBe("class-roster-error")
+    expect(studentSearchNode()?.getAttribute("aria-invalid")).toBe("true")
+
+    fireError("errors:game.notFound")
+    expect(alertNode()?.getAttribute("id")).toBe("class-roster-error")
+    expect(alertNode()?.textContent).toBe(errorsDe.game.notFound)
+    expect(studentSearchNode()?.getAttribute("aria-describedby")).toBe("class-roster-error")
+    expect(toastError).not.toHaveBeenCalled()
+    expect(socketHarness.emit).not.toHaveBeenCalled()
+  })
+
   it("keeps the question suggestion link large and visibly focusable", () => {
     mount(<PlayerAuthPage />)
     const link = findNode(container as DomNode, (node) => node.getAttribute("href") === "/submit")
@@ -543,85 +761,16 @@ describe("PlayerAuthPage error messages", () => {
     ]))
   })
 
-  it.each([
-    { label: "with names", roster: [{ studentId: 1, displayName: "Mia", alreadyJoined: false }] },
-    { label: "with an empty roster", roster: [] },
-  ])("shows the cause once before PIN entry $label", ({ roster }) => {
+  it("shows the cause once before PIN entry when the roster has names", () => {
     usePlayerStore.getState().join("game-1", {
       klassen: true,
-      roster,
+      roster: [{ studentId: 1, displayName: CLASS_NAME, alreadyJoined: false }],
     })
     mount(<PlayerAuthPage />)
     fireError("errors:game.notFound")
     expect(findNode(container as DomNode, (node) => node.getAttribute("id") === "student-search")).not.toBeNull()
-    expect(classAlerts().map((alert) => alert.textContent)).toEqual([errorsDe.game.notFound])
+    expect(alertNode()?.textContent).toBe(errorsDe.game.notFound)
+    expect(studentSearchNode()?.getAttribute("aria-describedby")).toBe("class-roster-error")
     expect(toastError).not.toHaveBeenCalled()
-  })
-
-  it("announces each rejected class PIN once and describes the PIN slots", async () => {
-    const slot = await openClassPin()
-    pastePin(slot, "🐱🐶🐸🐵")
-    submitClassJoin()
-    expect(socketHarness.emit).toHaveBeenCalledWith(EVENTS.PLAYER.LOGIN, expect.objectContaining({
-      data: expect.objectContaining({ studentId: 1, emojiPin: ["🐱", "🐶", "🐸", "🐵"] }),
-    }))
-
-    fireError("errors:game.invalidCredentials")
-    const alerts = classAlerts()
-    expect(alerts.map((alert) => alert.textContent)).toEqual([gameDe.classJoin.error])
-    expect(alerts[0].getAttribute("class")?.split(" ")).toEqual(expect.arrayContaining(["bg-state-wrong-soft", "text-field-ink"]))
-    expect(alerts[0].children[0].getAttribute("aria-hidden")).toBe("true")
-    expect(alerts[0].getAttribute("id")).toBe("emoji-pin-error")
-    expect(slot.getAttribute("aria-describedby")).toBe("emoji-pin-error")
-    expect(slot.getAttribute("aria-invalid")).toBe("true")
-
-    expect(slot.textContent).toBe("🐱")
-    pastePin(slot, "🐭🐶🐸🐵")
-    submitClassJoin()
-    expect(classAlerts().length).toBe(0)
-    expect(socketHarness.emit).toHaveBeenCalledTimes(2)
-    expect(socketHarness.emit).toHaveBeenLastCalledWith(EVENTS.PLAYER.LOGIN, expect.objectContaining({
-      data: expect.objectContaining({ studentId: 1, emojiPin: ["🐭", "🐶", "🐸", "🐵"] }),
-    }))
-
-    fireError("errors:game.invalidCredentials")
-    const retryAlerts = classAlerts()
-    expect(retryAlerts.map((alert) => alert.textContent)).toEqual([gameDe.classJoin.error])
-    expect(retryAlerts[0]).not.toBe(alerts[0])
-    expect(slot.getAttribute("aria-describedby")).toBe("emoji-pin-error")
-    expect(toastError).not.toHaveBeenCalled()
-  })
-
-  it.each([
-    ["errors:game.alreadyJoined", gameDe.classJoin.error],
-    ["errors:game.duplicateName", gameDe.classJoin.error],
-    ["errors:game.locked", errorsDe.game.locked],
-    ["errors:game.gameFull", errorsDe.game.gameFull],
-    ["errors:game.gameEnded", errorsDe.game.gameEnded],
-    ["errors:game.notFound", errorsDe.game.notFound],
-    ["errors:game.expired", errorsDe.game.expired],
-    ["errors:game.notARealKey", GENERAL],
-    ["plain server text", GENERAL],
-  ] as const)("shows the expected inline class message for %s", async (key, message) => {
-    const slot = await openClassPin()
-    pastePin(slot, "🐱🐶🐸🐵")
-    submitClassJoin()
-    fireError(key)
-    expect(classAlerts().map((alert) => alert.textContent)).toEqual([message])
-    expect(slot.getAttribute("aria-describedby")).toBe("emoji-pin-error")
-    expect(toastError).not.toHaveBeenCalled()
-  })
-
-  it("retranslates the class error when the player changes language", async () => {
-    const slot = await openClassPin()
-    pastePin(slot, "🐱🐶🐸🐵")
-    submitClassJoin()
-    fireError("errors:game.locked")
-    expect(classAlerts().map((alert) => alert.textContent)).toEqual([errorsDe.game.locked])
-
-    await act(async () => {
-      await i18n.changeLanguage("fr")
-    })
-    expect(classAlerts().map((alert) => alert.textContent)).toEqual([errorsFr.game.locked])
   })
 })

@@ -55,6 +55,7 @@
     "duplicate": "复制“{{name}}”",
     "duplicated": "测验已复制",
     "export": "将“{{name}}”导出为 JSON",
+    "exportMenu": "导出",
     "exported": "测验已导出为 JSON",
     "import": "从 JSON 或 CSV 导入测验",
     "none": "尚未创建测验",
@@ -144,7 +145,8 @@
       "question": "题目",
       "responseMs": "作答时间（毫秒）",
       "yes": "是",
-      "no": "否"
+      "no": "否",
+      "label": "玩家表"
     },
     "playerCount": "{{count}} 名玩家",
     "timeLimitSuffix": "秒时间限制",

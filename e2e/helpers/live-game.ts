@@ -6,6 +6,7 @@ import {
   type Page,
 } from "@playwright/test"
 import { io, type Socket } from "socket.io-client"
+import { ensureExperienceModesEnabled } from "./flower-battle"
 
 type Viewport = { width: number; height: number }
 type EndScreen = "full" | "top3" | "private"
@@ -216,6 +217,8 @@ export async function openLiveGame(
     )
     quizId = saved.id
 
+    const experienceMode = options.experienceMode ?? "classic"
+    if (experienceMode !== "classic") await ensureExperienceModesEnabled(host)
     await host.goto(new URL("/manager/config/play", baseURL).href)
     await host.getByRole("textbox", { name: "Quiz suchen" }).fill(title)
     await host.getByText(title, { exact: true }).click()
@@ -224,7 +227,6 @@ export async function openLiveGame(
     const experience = optionPanel.getByRole("combobox", {
       name: /^(Experience-Modus|Spielwelt)$/,
     })
-    const experienceMode = options.experienceMode ?? "classic"
     if (experienceMode !== "classic" || (await experience.isEnabled())) {
       await experience.selectOption(experienceMode)
       await expect(experience).toHaveValue(experienceMode)

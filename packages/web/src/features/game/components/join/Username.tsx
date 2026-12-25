@@ -14,20 +14,35 @@ import EmojiPinInput from "./EmojiPinInput"
 import PlayerNameSelect from "./PlayerNameSelect"
 
 import { useNavigate } from "@tanstack/react-router"
+import { AlertTriangle } from "lucide-react"
 import { type KeyboardEvent, useEffect, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 
 const USERNAME_MIN_LENGTH = 4
 const USERNAME_MAX_LENGTH = 20
+const CLASS_ROSTER_ERROR_ID = "class-roster-error"
 // Non-key server payloads. Not game:usernameRequired — that copy means the field was empty.
 const GENERAL_JOIN_ERROR_KEY = "game:joinTimeout"
 const CLASS_JOIN_ERROR_KEY = "game:classJoin.error"
 const ERRORS_KEY = /^errors:[A-Za-z][A-Za-z0-9]*\.[A-Za-z][A-Za-z0-9]*$/
-// These confirm or deny that a name is on the class list. Game state stays specific.
+// Keep credential failures generic in class mode.
 const CLASS_CREDENTIAL_KEYS = new Set([
   "errors:game.invalidCredentials",
-  "errors:game.alreadyJoined",
   "errors:game.duplicateName",
+])
+const CLASS_JOIN_REASON_KEYS = new Set([
+  // No oracle: the roster already marks joined names for everyone.
+  "errors:game.alreadyJoined",
+  "errors:game.locked",
+  "errors:game.gameFull",
+  "errors:game.gameEnded",
+  "errors:game.notFound",
+  "errors:game.expired",
+  "errors:game.invalidPayload",
+  "errors:game.playerAlreadyConnected",
+  "errors:auth.usernameTooShort",
+  "errors:auth.usernameTooLong",
+  "errors:avatar.tooLarge",
 ])
 
 // ponytail: SoloNameScreen has its own fieldErrorKey. A shared module would be a new file outside this fix.
@@ -42,12 +57,9 @@ function serverErrorKey(message: string): string {
   return ERRORS_KEY.test(message) ? message : GENERAL_JOIN_ERROR_KEY
 }
 
-function classServerErrorKey(
-  message: string,
-  keyExists: (key: string) => boolean,
-): string {
+function classServerErrorKey(message: string): string {
   if (CLASS_CREDENTIAL_KEYS.has(message)) return CLASS_JOIN_ERROR_KEY
-  if (ERRORS_KEY.test(message) && keyExists(message)) return message
+  if (CLASS_JOIN_REASON_KEYS.has(message)) return message
   return GENERAL_JOIN_ERROR_KEY
 }
 
@@ -71,7 +83,7 @@ const Username = () => {
   const [emojiPin, setEmojiPin] = useState<string[]>(["", "", "", ""])
   const [klassErrorKey, setKlassErrorKey] = useState<string | null>(null)
 
-  const { t, i18n } = useTranslation()
+  const { t } = useTranslation()
   // Translate on render so a language change updates an alert that is already open.
   const klassError = klassErrorKey ? t(klassErrorKey) : ""
 
@@ -206,7 +218,7 @@ const Username = () => {
   useEvent(EVENTS.GAME.ERROR_MESSAGE, (message: string) => {
     if (klassen) {
       // Name and PIN stay filled for the next attempt.
-      setKlassErrorKey(classServerErrorKey(message, (key) => i18n.exists(key)))
+      setKlassErrorKey(classServerErrorKey(message))
       return
     }
     setErrorKey(serverErrorKey(message))
@@ -252,6 +264,9 @@ const Username = () => {
               value={selectedStudentId}
               onChange={setSelectedStudentId}
               disabled={false}
+              describedBy={
+                klassError && selectedStudentId === null ? CLASS_ROSTER_ERROR_ID : undefined
+              }
             />
           </div>
 
@@ -269,7 +284,12 @@ const Username = () => {
 
           {/* Before a name is chosen there is no PIN field to describe. */}
           {klassError && selectedStudentId === null && (
-            <p role="alert" className="mt-2 rounded-lg bg-state-wrong-soft p-3 text-sm font-medium text-field-ink">
+            <p
+              id={CLASS_ROSTER_ERROR_ID}
+              role="alert"
+              className="mt-2 flex items-center gap-2 rounded-lg bg-state-wrong-soft p-3 text-sm font-medium text-field-ink"
+            >
+              <AlertTriangle aria-hidden="true" className="size-4 shrink-0" />
               {klassError}
             </p>
           )}

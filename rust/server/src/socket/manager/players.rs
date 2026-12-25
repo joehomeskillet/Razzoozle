@@ -3,8 +3,11 @@
 use super::super::HandlerCtx;
 use crate::bot::BotManager;
 use crate::is_game_host;
+use crate::socket::items::maybe_advance_pyramid;
+use crate::state::Game;
 use razzoozle_engine::state::GamePhase;
 use razzoozle_protocol::constants;
+use razzoozle_protocol::game::ExperienceMode;
 use socketioxide::extract::{Data, SocketRef};
 use std::collections::HashSet;
 use std::sync::Arc;
@@ -57,15 +60,8 @@ fn register_kick_player(socket: &SocketRef, ctx: HandlerCtx) {
                                 socket.emit(constants::manager::UNAUTHORIZED, &serde_json::json!([])).ok();
                                 return;
                             }
-                            if let Some(pos) = game.players.iter().position(|p| p.id == player_id) {
-                                let client_id = game.players[pos].client_id.clone();
+                            if let Some(client_id) = remove_kicked_player(&mut game, &player_id) {
                                 let bot_manager = game.bot_manager.clone();
-                                game.players.remove(pos);
-                                game.engine.players.retain(|p| p.client_id != client_id);
-                                game.engine.current_answers.remove(&client_id);
-                                game.engine.answer_order.retain(|c| c != &client_id);
-                                game.player_item_inventories.remove(&client_id);
-                                game.pyramid_skipped_question_by_player.remove(&client_id);
                                 let cancel = if client_id.starts_with("bot-") {
                                     Some((bot_manager, client_id))
                                 } else {
@@ -117,6 +113,20 @@ fn register_kick_player(socket: &SocketRef, ctx: HandlerCtx) {
             });
         }
     });
+}
+
+pub(crate) fn remove_kicked_player(game: &mut Game, player_id: &str) -> Option<String> {
+    let pos = game.players.iter().position(|p| p.id == player_id)?;
+    let client_id = game.players.remove(pos).client_id;
+    game.engine.players.retain(|p| p.client_id != client_id);
+    game.engine.current_answers.remove(&client_id);
+    game.engine.answer_order.retain(|c| c != &client_id);
+    game.player_item_inventories.remove(&client_id);
+    game.pyramid_skipped_question_by_player.remove(&client_id);
+    if game.selected_modes.experience_mode == Some(ExperienceMode::PyramidClimb) {
+        maybe_advance_pyramid(game);
+    }
+    Some(client_id)
 }
 
 fn register_add_bots(socket: &SocketRef, ctx: HandlerCtx) {

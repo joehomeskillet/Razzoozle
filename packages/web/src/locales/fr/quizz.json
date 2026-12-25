@@ -200,7 +200,9 @@
     "tapHint": "Appuie sur chaque mot pour sélectionner sa partie du discours",
     "disableTokenLabel": "Désactiver le mot",
     "enableTokenLabel": "Activer le mot",
-    "allTokensDisabledError": "Au moins un mot doit être actif"
+    "allTokensDisabledError": "Au moins un mot doit être actif",
+    "tokensOutdated": "La liste de mots ne correspond plus à la phrase.",
+    "rebuildTokens": "Recréer la liste de mots"
   },
   "editor": {
     "testPlay": "Test",
@@ -276,7 +278,12 @@
     "dropZonesTitle": "Supprimer des zones ?",
     "dropZonesDescription": "Ces zones se trouvent dans la marge, à côté de l'image, et seront supprimées :",
     "dropZonesConfirm": "Changer et supprimer",
-    "outOfRange": "{{field}} n'a pas été appliqué. Autorisé : de {{min}} à {{max}}."
+    "outOfRange": "{{field}} n'a pas été appliqué. Autorisé : de {{min}} à {{max}}.",
+    "left": "Gauche",
+    "top": "Haut",
+    "width": "Largeur",
+    "height": "Hauteur",
+    "percent": "{{value}} %"
   },
   "typeCategory": {
     "basic": "Choix",
@@ -337,5 +344,9 @@
     "toleranceRequired": "Une tolérance est nécessaire.",
     "toleranceNonNegative": "La tolérance doit être 0 ou plus.",
     "decimalsRange": "Décimales de 0 à 6."
+  },
+  "preview": {
+    "zoneCount_one": "{{count}} zone",
+    "zoneCount_other": "{{count}} zones"
   }
 }

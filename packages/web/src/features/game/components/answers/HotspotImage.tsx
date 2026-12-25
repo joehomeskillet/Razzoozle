@@ -1,5 +1,13 @@
 import clsx from "clsx"
-import { useCallback, useRef, useState } from "react"
+import {
+  ArrowDown,
+  ArrowLeft,
+  ArrowRight,
+  ArrowUp,
+  Square,
+  SquareCheck,
+} from "lucide-react"
+import { useCallback, useId, useRef, useState, type KeyboardEvent } from "react"
 import { useTranslation } from "react-i18next"
 import {
   pinBoxToFrame,
@@ -20,8 +28,26 @@ export type HotspotImageProps = AnswerViewProps<PinPoint | null> & {
   coordSpace?: PinSpace
 }
 
+const DIRECTIONS = [
+  { key: "ArrowLeft", x: -1, y: 0, Icon: ArrowLeft, label: "moveLeft", fallback: "Move pin left" },
+  { key: "ArrowUp", x: 0, y: -1, Icon: ArrowUp, label: "moveUp", fallback: "Move pin up" },
+  { key: "ArrowDown", x: 0, y: 1, Icon: ArrowDown, label: "moveDown", fallback: "Move pin down" },
+  { key: "ArrowRight", x: 1, y: 0, Icon: ArrowRight, label: "moveRight", fallback: "Move pin right" },
+]
+// Zones can be as small as 0.01, so a wider step could jump over one.
+const STEP = 0.01
+const LARGE_STEP = 0.05
+
+const CONTROL =
+  "inline-flex min-h-11 min-w-11 items-center justify-center rounded-[var(--radius-theme)] border border-[var(--border-hairline)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)] disabled:cursor-not-allowed disabled:opacity-50"
+
+const nudge = (from: number, by: number) =>
+  Math.round(Math.min(1, Math.max(0, from + by)) * 10000) / 10000
+
 /**
- * Drop-pin answer UI: image with one relative pin (0–1). Click/touch places pin.
+ * Drop-pin answer UI: image with one relative pin (0–1). Click/touch places the
+ * pin; arrow keys and the arrow buttons (for switch access, which only has
+ * Enter or Space) place it in the centre first, then move it.
  */
 export function HotspotImage({
   value,
@@ -38,7 +64,10 @@ export function HotspotImage({
   const { t } = useTranslation()
   const isSolo = testIdPrefix === "solo-"
   const boxRef = useRef<HTMLDivElement>(null)
+  const hintId = useId()
   const [dragging, setDragging] = useState(false)
+  const [fineSteps, setFineSteps] = useState(false)
+  const StepIcon = fineSteps ? SquareCheck : Square
   const { content, frame, ready, measure } = useObjectContainBox(boxRef, imageUrl)
 
   const place = useCallback(
@@ -60,6 +89,25 @@ export function HotspotImage({
     [coordSpace, disabled, onChange, ready],
   )
 
+  const move = (direction: PinPoint, step: number) => {
+    if (disabled || !ready) return
+    onChange(
+      value
+        ? {
+            x: nudge(value.x, direction.x * step),
+            y: nudge(value.y, direction.y * step),
+          }
+        : { x: 0.5, y: 0.5 },
+    )
+  }
+
+  const onKeyDown = (e: KeyboardEvent) => {
+    const direction = DIRECTIONS.find((d) => d.key === e.key)
+    if (!direction || disabled || !ready || e.altKey || e.ctrlKey || e.metaKey) return
+    e.preventDefault()
+    move(direction, e.shiftKey ? LARGE_STEP : STEP)
+  }
+
   return (
     <div className="mx-auto mb-4 flex w-full max-w-4xl flex-col gap-3 px-4">
       <p className="text-center text-sm text-[color:var(--game-fg)]/70">
@@ -67,13 +115,18 @@ export function HotspotImage({
       </p>
       <div
         ref={boxRef}
-        role="img"
+        // Not "img": screen readers only pass arrow keys on to a widget.
+        role="application"
+        tabIndex={disabled ? -1 : 0}
+        aria-disabled={disabled}
+        aria-describedby={hintId}
         aria-label={t("game:dropPin.prompt", {
           defaultValue: "Click the correct spot on the image",
         })}
         data-testid={isSolo ? "solo-hotspot-image" : "hotspot-image"}
         className={clsx(
-          "relative aspect-video w-full cursor-crosshair overflow-hidden rounded-[var(--radius-theme)] border border-[var(--border-hairline)] bg-[var(--surface)] shadow-[var(--shadow-flat)]",
+          "peer relative aspect-video w-full cursor-crosshair overflow-hidden rounded-[var(--radius-theme)] border border-[var(--border-hairline)] bg-[var(--surface)] shadow-[var(--shadow-flat)]",
+          "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]",
           disabled && "cursor-not-allowed opacity-90",
         )}
         onClick={(e) => {
@@ -91,6 +144,8 @@ export function HotspotImage({
           place(e.clientX, e.clientY)
         }}
         onPointerUp={() => setDragging(false)}
+        onPointerCancel={() => setDragging(false)}
+        onKeyDown={onKeyDown}
       >
         <img
           src={imageUrl}
@@ -133,6 +188,61 @@ export function HotspotImage({
           />
         )}
       </div>
+      {/* Keeps its room while hidden, so submit does not move on blur. */}
+      <p
+        id={hintId}
+        className="text-center text-sm text-[color:var(--game-fg)]/70 opacity-0 peer-focus-visible:opacity-100"
+      >
+        {t("game:dropPin.keyboardHint", {
+          defaultValue: "Arrow keys move the pin, with Shift in larger steps.",
+        })}
+      </p>
+      <div className="flex flex-wrap justify-center gap-2">
+        {DIRECTIONS.map(({ Icon, label, fallback, ...direction }) => (
+          <button
+            key={direction.key}
+            type="button"
+            disabled={disabled || !ready}
+            onClick={() => move(direction, fineSteps ? STEP : LARGE_STEP)}
+            aria-label={t(`game:dropPin.${label}`, { defaultValue: fallback })}
+            data-testid={`${testIdPrefix}hotspot-${label}`}
+            className={clsx(CONTROL, "bg-[var(--surface)] text-[color:var(--game-fg)]")}
+          >
+            <Icon className="size-5" aria-hidden />
+          </button>
+        ))}
+        <button
+          type="button"
+          disabled={disabled || !ready}
+          onClick={() => setFineSteps((fine) => !fine)}
+          aria-pressed={fineSteps}
+          data-testid={`${testIdPrefix}hotspot-fineSteps`}
+          className={clsx(
+            CONTROL,
+            "gap-2 bg-[var(--surface)] px-4 text-sm font-semibold text-[color:var(--game-fg)]",
+          )}
+        >
+          <StepIcon className="size-5" aria-hidden />
+          {t("game:dropPin.fineSteps", { defaultValue: "Small steps" })}
+        </button>
+      </div>
+      <div className="sr-only" aria-live="polite">
+        {value &&
+          // The legacy frame is wider than a portrait picture, so name it.
+          t(
+            coordSpace === "frame"
+              ? "game:dropPin.pinPositionFrame"
+              : "game:dropPin.pinPosition",
+            {
+              x: Math.round(value.x * 100),
+              y: Math.round(value.y * 100),
+              defaultValue:
+                coordSpace === "frame"
+                  ? "Pin in the frame around the image: {{x}}% from the left, {{y}}% from the top"
+                  : "Pin in the image: {{x}}% from the left, {{y}}% from the top",
+            },
+          )}
+      </div>
       <button
         type="button"
         disabled={disabled || !value}
@@ -140,6 +250,7 @@ export function HotspotImage({
         data-testid={isSolo ? "solo-hotspot-submit" : "hotspot-submit"}
         className={clsx(
           "mx-auto min-h-12 w-full max-w-sm rounded-[var(--radius-theme)] px-6 py-3 text-base font-semibold text-white",
+          "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]",
           value && !disabled
             ? "bg-[var(--color-primary)]"
             : "cursor-not-allowed bg-[var(--color-primary)]/40",

@@ -128,7 +128,12 @@ async function consoleFixtures(
   })
   return () =>
     expect
-      .poll(() => upgraded, { message: "Manager socket upgrades to WebSocket" })
+      .poll(() => upgraded, {
+        message: "Manager socket upgrades to WebSocket",
+        // A routed WebSocket can miss the server's flush of the open poll. The
+        // upgrade then waits for the next ping, about ten seconds later.
+        timeout: 20_000,
+      })
       .toBe(true)
 }
 

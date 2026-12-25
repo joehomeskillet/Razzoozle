@@ -268,10 +268,7 @@ export default function QuestionPreview({ question }: Props) {
         )}
         {hotspots.length > 0 && (
           <span className="text-xs text-ink-subtle">
-            {t("dropPin.zoneCount", {
-              count: hotspots.length,
-              defaultValue: "{{count}} zones",
-            })}
+            {t("preview.zoneCount", { count: hotspots.length })}
           </span>
         )}
       </div>
