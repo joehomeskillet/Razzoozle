@@ -23,6 +23,15 @@ import { useTranslation } from "react-i18next"
 
 // Low stages leave too little space below the bottom row's 92% centres.
 const SHORT_STAGE_QUERY = "(max-height: 719px)"
+// Tailwind's `lg`, negated.
+const NARROW_STAGE_QUERY = "not all and (min-width: 1024px)"
+// Tailwind's `xl`, negated: XGA projectors and tablets held sideways.
+const TIGHT_STAGE_QUERY = "not all and (min-width: 1280px)"
+
+// From the 21st player: two side columns of three cards per row, six rows each.
+const SIDE_COLS = 3
+const SIDE_ROWS = 6
+const SIDE_PLACES = 2 * SIDE_COLS * SIDE_ROWS
 
 // Used from lg when the stage and join area leave room for floating cards.
 const LOBBY_SLOTS = [
@@ -36,9 +45,13 @@ const LOBBY_SLOTS = [
 
 /**
  * Lobby place per player id. A place stays with its player when others leave. A
- * freed one goes to the first stacked player, else to the next who joins.
+ * freed one goes to the first player beyond the capacity, else to the next who joins.
  */
-function assignPlaces(places: Map<string, number>, ids: string[]) {
+function assignPlaces(
+  places: Map<string, number>,
+  ids: string[],
+  capacity: number,
+) {
   const present = new Set(ids)
   for (const id of places.keys()) {
     if (!present.has(id)) places.delete(id)
@@ -48,13 +61,30 @@ function assignPlaces(places: Map<string, number>, ids: string[]) {
   let next = 0
   for (const id of ids) {
     const place = places.get(id)
-    if (place !== undefined && place < LOBBY_SLOTS.length) continue
+    if (place !== undefined && place < capacity) continue
     while (taken.has(next)) next += 1
-    // Still full: a stacked player stays where they are.
-    if (place !== undefined && next >= LOBBY_SLOTS.length) continue
+    // Still full: a player beyond the capacity stays where they are.
+    if (place !== undefined && next >= capacity) continue
     places.set(id, next)
     taken.add(next)
   }
+}
+
+function useMedia(query: string) {
+  const [matches, setMatches] = useState(
+    () => typeof window !== "undefined" && !!window.matchMedia?.(query).matches,
+  )
+
+  useEffect(() => {
+    const media = window.matchMedia?.(query)
+    if (!media) return
+    const update = () => setMatches(media.matches)
+    update()
+    media.addEventListener("change", update)
+    return () => media.removeEventListener("change", update)
+  }, [query])
+
+  return matches
 }
 
 interface Props {
@@ -72,29 +102,25 @@ const Room = ({ data, controls = true }: Props) => {
   const { players, totalPlayers } = useManagerStore()
   const [playerList, setPlayerList] = useState<Player[]>(players)
   const [qrOpen, setQrOpen] = useState(false)
-  const [shortStage, setShortStage] = useState(
-    () => typeof window !== "undefined" && !!window.matchMedia?.(SHORT_STAGE_QUERY).matches,
-  )
+  const shortStage = useMedia(SHORT_STAGE_QUERY)
+  const narrowStage = useMedia(NARROW_STAGE_QUERY)
+  const tightStage = useMedia(TIGHT_STAGE_QUERY)
+  // The game whose lobby has once held more players than there are floating places.
+  const [classGameId, setClassGameId] = useState<string | null>(null)
+  const [showAllPlayers, setShowAllPlayers] = useState(false)
   // Single shared kick dialog — the targeted player. Mounting one
   // dialog subtree instead of one per roster card keeps a ~200-player lobby light.
   const [kickTarget, setKickTarget] = useState<Player | null>(null)
   // Separate from the target: the dialog still names the player while it fades out.
   const [kickOpen, setKickOpen] = useState(false)
   const kickTriggerRef = useRef<HTMLButtonElement | null>(null)
+  const showAllRef = useRef<HTMLButtonElement>(null)
+  const showCompactRef = useRef<HTMLButtonElement>(null)
   const qrTriggerRef = useRef<HTMLButtonElement>(null)
   const qrContentRef = useRef<HTMLDivElement>(null)
   const { t } = useTranslation()
   const { theme } = useThemeStore()
   const reveal = useReveal()
-
-  useEffect(() => {
-    const media = window.matchMedia?.(SHORT_STAGE_QUERY)
-    if (!media) return
-    const update = () => setShortStage(media.matches)
-    update()
-    media.addEventListener("change", update)
-    return () => media.removeEventListener("change", update)
-  }, [])
 
   // Re-seed the local roster from the store snapshot. NEW_PLAYER mutates
   // `playerList` directly (so single joins still animate in one-by-one), but on a
@@ -137,10 +163,36 @@ const Room = ({ data, controls = true }: Props) => {
     setPlayerList((prev) => prev.filter((p) => p.id !== playerId))
   })
 
+  const teamsUnbalanced = isTeamsUnbalanced(playerList)
+  const hasTeams = playerList.some((p) => Boolean(p.teamId))
+  const showTeamControls =
+    controls && (hasTeams || teamsUnbalanced)
+
+  // Stays on until the room closes, so a lost connection does not flip the layout.
+  const crowded = playerList.length > LOBBY_SLOTS.length
+  if (crowded && classGameId !== gameId) setClassGameId(gameId)
+  const classLobby = crowded || (gameId !== null && classGameId === gameId)
+  const sideColumnsFit =
+    classLobby && !shortStage && !narrowStage && !(controls && teamsUnbalanced)
+  const expanded = sideColumnsFit && showAllPlayers && playerList.length > SIDE_PLACES
+  const sideColumns = sideColumnsFit && !expanded
+  // A narrower centre with the PIN below the address leaves room for whole names.
+  const tightCentre = sideColumns && tightStage
+  const useRosterGrid =
+    !sideColumns && (shortStage || teamsUnbalanced || showTeamControls || expanded)
+  const floating = !sideColumns && !useRosterGrid
+
+  // The last side place turns into the "+ n" tile when it cannot hold everyone.
+  const capacity = !classLobby
+    ? LOBBY_SLOTS.length
+    : playerList.length > SIDE_PLACES
+      ? SIDE_PLACES - 1
+      : SIDE_PLACES
   const placesRef = useRef(new Map<string, number>())
   assignPlaces(
     placesRef.current,
     playerList.map((p) => p.id),
+    capacity,
   )
 
   useEvent(EVENTS.MANAGER.PLAYER_RECONNECTED, ({ id, oldId }) => {
@@ -170,11 +222,6 @@ const Room = ({ data, controls = true }: Props) => {
     void sendCommand(EVENTS.MANAGER.BALANCE_TEAMS, { gameId })
   }
 
-  const teamsUnbalanced = isTeamsUnbalanced(playerList)
-  const hasTeams = playerList.some((p) => Boolean(p.teamId))
-  const showTeamControls =
-    controls && (hasTeams || teamsUnbalanced)
-  const useRosterGrid = shortStage || teamsUnbalanced || showTeamControls
   const displayedTotalPlayers = totalPlayers ?? snapshotTotal ?? playerList.length
   const formattedPin =
     inviteCode?.length === 6 ? (
@@ -186,36 +233,186 @@ const Room = ({ data, controls = true }: Props) => {
       inviteCode
     )
 
-  return (
-    // Auto margins centre a short lobby and keep the top reachable on overflow.
-    <section className={clsx(
-      "console-scroll relative mx-auto flex min-h-0 w-full max-w-7xl flex-1 flex-col items-center px-2 before:mt-auto after:mb-auto",
-      !controls && (useRosterGrid ? "overflow-y-auto" : "max-lg:overflow-y-auto"),
-    )}>
-      <h1 className="mb-3 flex h-20 w-full max-w-lg shrink-0 items-center justify-center text-3xl font-extrabold text-field-ink select-none max-sm:mb-2 max-sm:h-10 md:h-24">
+  const sidePlayers = sideColumns
+    ? playerList.flatMap((player) => {
+        const place = placesRef.current.get(player.id) ?? 0
+        return place < capacity ? [{ player, place }] : []
+      })
+    : []
+  const hiddenCount = playerList.length - sidePlayers.length
+  const sideRows = hiddenCount
+    ? SIDE_ROWS
+    : 1 + Math.floor(Math.max(0, ...sidePlayers.map(({ place }) => place)) / (2 * SIDE_COLS))
+
+  // Places alternate between the sides and fill each one row by row.
+  const sideCell = (place: number) => ({
+    gridColumnStart: (Math.floor(place / 2) % SIDE_COLS) + 1,
+    gridRowStart: Math.floor(place / (2 * SIDE_COLS)) + 1,
+  })
+  const overflowCount = (
+    <span className="flex h-[clamp(2.5rem,5.5vh,3rem)] min-w-[clamp(2.5rem,5.5vh,3rem)] items-center justify-center rounded-full border border-[var(--border-hairline)] bg-surface px-3 text-[clamp(1rem,2.2vh,1.25rem)] font-bold text-field-ink tabular-nums">
+      + {hiddenCount}
+    </span>
+  )
+
+  const toggleAllPlayers = (show: boolean) => {
+    setShowAllPlayers(show)
+    // The pressed button is gone after the change; focus its counterpart.
+    requestAnimationFrame(() => {
+      const target = show ? showCompactRef.current : showAllRef.current
+      target?.focus({ preventScroll: true })
+      target?.scrollIntoView({ block: "center" })
+    })
+  }
+
+  const playerCard = (player: Player, place: number) => {
+    const pos = LOBBY_SLOTS[place % LOBBY_SLOTS.length]
+    const card = (
+      <>
+        <span className="relative">
+          <Avatar
+            src={player.avatar}
+            name={player.username}
+            size={sideColumns ? 48 : 72}
+            className={
+              sideColumns
+                ? "size-[clamp(2.5rem,5.5vh,3rem)]! text-[clamp(1rem,2.2vh,1.25rem)]!"
+                : useRosterGrid
+                  ? undefined
+                  : "lg:size-13! lg:text-xl!"
+            }
+          />
+          {player.teamId && teamDot(player.teamId) && (
+            <span className={`absolute -right-0.5 -bottom-0.5 size-4 rounded-full ${teamDot(player.teamId)} ring-2 ring-white`} aria-hidden />
+          )}
+        </span>
+        <span
+          className={clsx(
+            "max-w-full text-center font-bold text-field-ink line-clamp-2 wrap-anywhere",
+            sideColumns
+              ? "min-h-[2.5em] text-[clamp(0.875rem,min(1.95vh,1.1vw),1.125rem)] leading-tight"
+              : "text-lg leading-tight lg:max-w-36",
+          )}
+        >
+          {player.username}
+        </span>
+      </>
+    )
+    return (
+      <motion.div
+        key={player.id}
+        className={clsx("min-w-0", floating && "max-lg:transform-none! lg:absolute lg:w-max lg:max-w-36")}
+        // The top inset clears half a card plus the 9px upward bob.
+        style={
+          sideColumns
+            ? sideCell(place)
+            : useRosterGrid
+              ? undefined
+              : { top: `max(4rem, ${pos.top})`, left: pos.left, x: "-50%", y: "-50%" }
+        }
+        initial={{ opacity: 0, scale: 0.6 }}
+        animate={{ opacity: 1, scale: 1 }}
+        exit={{ opacity: 0, scale: 0.6 }}
+        transition={reveal.tween()}
+      >
+        <div
+          // Players beyond the floating places stay still.
+          className={floating && place < LOBBY_SLOTS.length ? "lobby-bob" : undefined}
+          data-testid={`roster-card-${player.id}`}
+          data-username={player.username}
+          data-side={sideColumns ? (place % 2 === 0 ? "left" : "right") : undefined}
+          style={{ animationDelay: `${(place % 7) * -0.7}s` }}
+        >
+          {controls ? (
+            <button
+              type="button"
+              data-testid={`kick-btn-${player.id}`}
+              onClick={(e) => {
+                kickTriggerRef.current = e.currentTarget
+                setKickTarget(player)
+                setKickOpen(true)
+              }}
+              aria-label={t("manager:kickPlayer.aria", { name: player.username })}
+              className={clsx(
+                "pointer-events-auto flex w-full cursor-pointer flex-col items-center rounded-lg transition-colors duration-150 hover:bg-status-offline-bg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-accent",
+                sideColumns ? "gap-1 py-1" : "gap-1.5",
+              )}
+            >
+              {card}
+            </button>
+          ) : (
+            <div className={clsx("flex flex-col items-center", sideColumns ? "gap-1 py-1" : "gap-1.5")}>
+              {card}
+            </div>
+          )}
+        </div>
+      </motion.div>
+    )
+  }
+
+  const centerLobby = (
+    <>
+      <h1
+        className={clsx(
+          "flex w-full shrink-0 items-center justify-center text-3xl font-extrabold text-field-ink select-none max-sm:mb-2 max-sm:h-10",
+          tightCentre ? "h-16 max-w-xs" : "h-20 max-w-lg md:h-24",
+          sideColumns && showTeamControls ? "mb-2" : "mb-3",
+        )}
+      >
         <Brand theme={theme} />
       </h1>
-      <div className="mb-4 flex shrink-0 flex-col items-center gap-3">
+      <div
+        className={clsx(
+          "flex shrink-0 flex-col items-center",
+          sideColumns ? (showTeamControls ? "mb-0 gap-2" : "mb-0 gap-3") : "mb-4 gap-3",
+        )}
+      >
         <div className="flex flex-col gap-3 md:flex-row">
-          <div className="flex flex-col items-center justify-center rounded-xl bg-white px-6 py-4 shadow-sm max-sm:py-3 md:flex-row">
-            <div>
-              <p className="text-2xl font-bold lg:text-[clamp(1.5rem,min(3.5vh,2.2vw),2.75rem)]">
+          <div
+            className={clsx(
+              "flex flex-col items-center justify-center rounded-xl bg-white shadow-sm",
+              tightCentre
+                ? clsx("px-4", showTeamControls ? "py-2" : "gap-1 py-3")
+                : "px-6 py-4 max-sm:py-3 md:flex-row",
+            )}
+          >
+            <div className={tightCentre ? "text-center" : undefined}>
+              <p
+                className={clsx(
+                  "font-bold",
+                  tightCentre ? "text-xl" : "text-2xl lg:text-[clamp(1.5rem,min(3.5vh,2.2vw),2.75rem)]",
+                )}
+              >
                 {t("game:joinInstruction")}
               </p>
-              <p className="max-w-64 text-lg font-extrabold break-words lg:max-w-[11em] lg:text-[clamp(1.5rem,min(3.5vh,2.2vw),2.75rem)] lg:leading-tight">
+              <p
+                className={clsx(
+                  "text-lg font-extrabold break-words lg:text-[clamp(1.5rem,min(3.5vh,2.2vw),2.75rem)] lg:leading-tight",
+                  tightCentre ? "max-w-96" : "max-w-64 lg:max-w-[11em]",
+                )}
+              >
                 {webUrl.replace(/^https:\/\//, "")}
               </p>
             </div>
 
-            <div className="my-4 h-0.5 w-full max-sm:my-2 bg-[var(--border-hairline)] md:mx-4 md:h-full md:w-0.5" />
+            {!tightCentre && (
+              <div className="my-4 h-0.5 w-full max-sm:my-2 bg-[var(--border-hairline)] md:mx-4 md:h-full md:w-0.5" />
+            )}
 
-            <div>
-              <p className="text-2xl font-bold">{t("game:gamePinLabel")}</p>
+            <div className={tightCentre ? "flex items-center gap-3" : undefined}>
+              <p className={tightCentre ? "max-w-26 text-lg leading-tight font-bold" : "text-2xl font-bold"}>
+                {t("game:gamePinLabel")}
+              </p>
               <p
                 data-testid="game-pin"
                 data-invite-code={inviteCode}
                 data-join-url={buildJoinUrl(inviteCode, webUrl)}
-                className="text-5xl font-extrabold tabular-nums slashed-zero lg:text-[clamp(3rem,9vh,7rem)]"
+                className={clsx(
+                  "font-extrabold tabular-nums slashed-zero",
+                  tightCentre
+                    ? "text-[clamp(3rem,min(8vh,6vw),7rem)] leading-none"
+                    : "text-5xl lg:text-[clamp(3rem,9vh,7rem)]",
+                )}
               >
                 {formattedPin}
               </p>
@@ -223,8 +420,13 @@ const Room = ({ data, controls = true }: Props) => {
           </div>
         </div>
 
-        <div className="flex flex-col items-center gap-2">
-          <div className="flex items-center justify-center gap-2.5 rounded-lg bg-white px-6 py-3 shadow-sm">
+        <div className={clsx("flex flex-col items-center", sideColumns && showTeamControls ? "gap-1.5" : "gap-2")}>
+          <div
+            className={clsx(
+              "flex items-center justify-center gap-2.5 rounded-lg bg-white px-6 shadow-sm",
+              tightCentre && showTeamControls ? "py-2" : "py-3",
+            )}
+          >
             <span className="text-2xl font-bold text-field-ink max-sm:text-xl">
               {t("game:playersJoined")}
               {displayedTotalPlayers}
@@ -305,7 +507,7 @@ const Room = ({ data, controls = true }: Props) => {
               aria-label={t("game:enlargeQr")}
               className={clsx(
                 "flex w-50 shrink-0 cursor-pointer flex-col items-center gap-1 rounded-xl bg-surface p-3 text-field-ink shadow-sm transition-colors max-sm:p-2 duration-150 hover:bg-field-cream focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-primary",
-                useRosterGrid
+                useRosterGrid || showTeamControls || teamsUnbalanced
                   ? "lg:w-[clamp(10.5rem,40vh_-_8rem,26rem)]"
                   : "lg:w-[clamp(12.5rem,46vh_-_8rem,28rem)]",
               )}
@@ -360,6 +562,63 @@ const Room = ({ data, controls = true }: Props) => {
           </AlertDialog.Portal>
         </AlertDialog.Root>
       </div>
+    </>
+  )
+
+  const sideGrid = (side: 0 | 1) => (
+    <div
+      className="pointer-events-none grid w-full min-w-0 grid-cols-3 gap-x-1 gap-y-[clamp(0.375rem,1vh,0.75rem)] 2xl:gap-x-2"
+      // The same equal rows on both sides keep the cards level.
+      style={{ gridTemplateRows: `repeat(${sideRows}, 1fr)` }}
+    >
+      <AnimatePresence initial={false}>
+        {sidePlayers
+          .filter(({ place }) => place % 2 === side)
+          .map(({ player, place }) => playerCard(player, place))}
+      </AnimatePresence>
+      {side === 1 && hiddenCount > 0 && (
+        <div
+          data-testid="roster-overflow-tile"
+          className="flex min-w-0 flex-col items-center py-1"
+          style={sideCell(SIDE_PLACES - 1)}
+        >
+          {controls ? (
+            <button
+              ref={showAllRef}
+              type="button"
+              data-testid="roster-overflow-btn"
+              onClick={() => toggleAllPlayers(true)}
+              className="pointer-events-auto flex min-h-11 w-full cursor-pointer flex-col items-center gap-1 rounded-lg transition-colors duration-150 hover:bg-field-cream focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-primary"
+            >
+              {overflowCount}
+              <span className="text-sm leading-tight font-semibold text-field-ink/70">
+                {t("game:lobby.showAll")}
+              </span>
+            </button>
+          ) : (
+            overflowCount
+          )}
+        </div>
+      )}
+    </div>
+  )
+
+  return (
+    // Auto margins centre a short lobby and keep the top reachable on overflow.
+    <section className={clsx(
+      "console-scroll relative mx-auto flex min-h-0 w-full flex-1 flex-col items-center before:mt-auto after:mb-auto",
+      sideColumns ? !controls && "px-3" : "max-w-7xl px-2",
+      !controls && (useRosterGrid ? "overflow-y-auto" : "max-lg:overflow-y-auto"),
+    )}>
+      {/* The centre keeps its place in the tree: an open QR dialog survives the
+          change to side columns. */}
+      <div className={sideColumns ? "grid w-full grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-x-1.5 2xl:gap-x-6" : "contents"}>
+        {sideColumns && sideGrid(0)}
+        <div className={sideColumns ? clsx("flex min-w-0 flex-col items-center", tightCentre && "max-w-md") : "contents"}>
+          {centerLobby}
+        </div>
+        {sideColumns && sideGrid(1)}
+      </div>
 
       {/* The presenter lobby always sits on the cream body backdrop, so the
           waiting headline reads in field ink — the previous --game-fg white
@@ -370,75 +629,31 @@ const Room = ({ data, controls = true }: Props) => {
         </h2>
       )}
 
+      {expanded && (
+        <Button
+          ref={showCompactRef}
+          type="button"
+          variant="stage"
+          size="sm"
+          data-testid="roster-collapse-btn"
+          className="mb-3 h-auto min-h-11 shrink-0"
+          onClick={() => toggleAllPlayers(false)}
+        >
+          {t("game:lobby.showCompact")}
+        </Button>
+      )}
+
       {/* Short stages and extra team rows need the roster in flow below the QR. */}
-      <div className={clsx(
-        "pointer-events-none grid w-full shrink-0 grid-cols-3 gap-3 pb-4 sm:grid-cols-5",
-        useRosterGrid ? "lg:grid-cols-10" : "lg:absolute lg:inset-y-0 lg:left-[calc(50%_-_50vw)] lg:z-0 lg:block lg:w-screen lg:pb-0",
-      )}>
-        <AnimatePresence initial={false}>
-          {playerList.map((player) => {
-            const place = placesRef.current.get(player.id) ?? 0
-            const pos = LOBBY_SLOTS[place % LOBBY_SLOTS.length]
-            const card = (
-              <>
-                <span className="relative">
-                  <Avatar
-                    src={player.avatar}
-                    name={player.username}
-                    size={72}
-                    className={useRosterGrid ? undefined : "lg:size-13! lg:text-xl!"}
-                  />
-                  {player.teamId && teamDot(player.teamId) && (
-                    <span className={`absolute -right-0.5 -bottom-0.5 size-4 rounded-full ${teamDot(player.teamId)} ring-2 ring-white`} aria-hidden />
-                  )}
-                </span>
-                <span className="max-w-full text-center text-lg leading-tight font-bold text-field-ink line-clamp-2 wrap-anywhere lg:max-w-36">
-                  {player.username}
-                </span>
-              </>
-            )
-            return (
-              <motion.div
-                key={player.id}
-                className={clsx("min-w-0", !useRosterGrid && "max-lg:transform-none! lg:absolute lg:w-max lg:max-w-36")}
-                // The top inset clears half a card plus the 9px upward bob.
-                style={useRosterGrid ? undefined : { top: `max(4rem, ${pos.top})`, left: pos.left, x: "-50%", y: "-50%" }}
-                initial={{ opacity: 0, scale: 0.6 }}
-                animate={{ opacity: 1, scale: 1 }}
-                exit={{ opacity: 0, scale: 0.6 }}
-                transition={reveal.tween()}
-              >
-                <div
-                  // Players beyond the places are stacked: those stay still.
-                  className={!useRosterGrid && place < LOBBY_SLOTS.length ? "lobby-bob" : undefined}
-                  data-testid={`roster-card-${player.id}`}
-                  data-username={player.username}
-                  style={{ animationDelay: `${(place % 7) * -0.7}s` }}>
-                  {controls ? (
-                    <button
-                      type="button"
-                      data-testid={`kick-btn-${player.id}`}
-                      onClick={(e) => {
-                        kickTriggerRef.current = e.currentTarget
-                        setKickTarget(player)
-                        setKickOpen(true)
-                      }}
-                      aria-label={t("manager:kickPlayer.aria", { name: player.username })}
-                      className="pointer-events-auto flex w-full cursor-pointer flex-col items-center gap-1.5 rounded-lg transition-colors duration-150 hover:bg-status-offline-bg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-accent"
-                    >
-                      {card}
-                    </button>
-                  ) : (
-                    <div className="flex flex-col items-center gap-1.5">
-                      {card}
-                    </div>
-                  )}
-                </div>
-              </motion.div>
-            )
-          })}
-        </AnimatePresence>
-      </div>
+      {!sideColumns && (
+        <div className={clsx(
+          "pointer-events-none grid w-full shrink-0 grid-cols-3 gap-3 pb-4 sm:grid-cols-5",
+          useRosterGrid ? "lg:grid-cols-10" : "lg:absolute lg:inset-y-0 lg:left-[calc(50%_-_50vw)] lg:z-0 lg:block lg:w-screen lg:pb-0",
+        )}>
+          <AnimatePresence initial={false}>
+            {playerList.map((player) => playerCard(player, placesRef.current.get(player.id) ?? 0))}
+          </AnimatePresence>
+        </div>
+      )}
 
       {/* Single shared kick confirmation — opened by any roster card's X button. */}
       <AlertDialog.Root

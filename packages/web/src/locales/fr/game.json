@@ -1117,5 +1117,9 @@
     "complete": "Terminer la leçon",
     "done": "Leçon terminée !",
     "notCompleted": "Leçon non terminée"
+  },
+  "lobby": {
+    "showAll": "Tout voir",
+    "showCompact": "Vue compacte"
   }
 }

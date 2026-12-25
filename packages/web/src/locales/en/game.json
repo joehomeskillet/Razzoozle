@@ -1117,5 +1117,9 @@
     "complete": "Finish lesson",
     "done": "Lesson complete!",
     "notCompleted": "Lesson not finished"
+  },
+  "lobby": {
+    "showAll": "Show all",
+    "showCompact": "Compact view"
   }
 }
