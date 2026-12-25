@@ -13,8 +13,10 @@ import { renderToStaticMarkup } from "react-dom/server"
 import { build } from "vite"
 import { beforeAll, describe, expect, it, vi } from "vitest"
 
+import { DEFAULT_THEME } from "@razzoozle/common/types/theme"
 import { DeepSeaFinalResults } from "@razzoozle/web/features/game/components/display/DeepSeaFinalResults"
 import { DeepSeaPlayerStatus } from "@razzoozle/web/features/game/components/player/DeepSeaPlayerStatus"
+import Podium from "@razzoozle/web/features/game/components/states/Podium"
 
 import { pixiContrastRatio } from "../_core/presenter-hud"
 import { DeepSeaPresenterHud } from "../deep-sea/DeepSeaPresenterHud"
@@ -24,7 +26,13 @@ import { PyramidPresenterHud } from "../pyramid/PyramidPresenterHud"
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({ t: (key: string) => key }),
 }))
-vi.mock("motion/react", () => ({ useReducedMotion: () => false }))
+vi.mock("motion/react", async (original) => ({
+  ...(await original<object>()),
+  useReducedMotion: () => false,
+}))
+vi.mock("use-sound", () => ({
+  default: () => [vi.fn(), { stop: vi.fn() }],
+}))
 
 /** The part of PostCSS (a dependency of Vite) this test reads. */
 interface CssParent {
@@ -321,6 +329,53 @@ describe("stage color classes in the built CSS", () => {
         effectiveColor(track, "background-color", whiteAccent),
       ),
     ).toBeGreaterThanOrEqual(3)
+  })
+})
+
+describe("podium points on the accent block", () => {
+  it.each([
+    ["three winners", [2103, 1850, 1732]],
+    ["a single winner", [2103]],
+  ])("are readable with the default theme for %s", (_name, scores) => {
+    const html = markupOf(
+      <Podium
+        data={{
+          subject: "Quiz",
+          top: scores.map((points) => ({
+            id: `p-${points}`,
+            clientId: `p-${points}`,
+            connected: true,
+            username: `P${points}`,
+            points,
+            streak: 0,
+          })),
+        }}
+      />,
+    )
+    const blocks = html
+      .split(/(?=<div class="[^"]*bg-\[var\(--color-accent\)\][^"]*")/)
+      .slice(1)
+    expect(blocks).toHaveLength(scores.length)
+
+    const theme = { "--color-accent": DEFAULT_THEME.accentColor }
+    for (const block of blocks) {
+      const surface = /class="([^"]*)"/.exec(block)![1]!
+      const texts = [
+        ...block.matchAll(
+          /<p class="([^"]*)">(?:game:podium\.points|\d{4})<\/p>/g,
+        ),
+      ]
+      expect(texts).toHaveLength(2)
+      for (const [, text] of texts) {
+        expect(
+          pixiContrastRatio(
+            // Text without its own color inherits the one of the block.
+            effectiveColor(`${surface} ${text}`, "color", theme),
+            effectiveColor(surface, "background-color", theme),
+          ),
+        ).toBeGreaterThanOrEqual(4.5)
+      }
+    }
   })
 })
 

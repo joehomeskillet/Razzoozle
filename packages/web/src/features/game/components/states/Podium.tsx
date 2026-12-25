@@ -426,11 +426,11 @@ const SingleWinner = ({
         </p>
       </div>
 
-      <div className="flex flex-col items-center gap-2 rounded-lg bg-[var(--color-accent)] px-6 py-4 text-center text-white shadow-lg">
+      <div className="flex flex-col items-center gap-2 rounded-lg bg-[var(--color-accent)] px-6 py-4 text-center text-[var(--accent-contrast-text)] shadow-lg">
         <p className="text-sm font-semibold opacity-90">
           {t("game:podium.points")}
         </p>
-        <p className="text-5xl font-bold tabular-nums drop-shadow-sm">
+        <p className="text-5xl font-bold tabular-nums">
           {p.points}
         </p>
       </div>
@@ -622,10 +622,10 @@ const Podium = ({
                         <Medal rank={2} />
                       </motion.div>
                       <div className="flex flex-col items-center">
-                        <p className="text-sm font-semibold text-white/90">
+                        <p className="text-sm font-semibold text-[var(--accent-contrast-text)]">
                           {t("game:podium.points")}
                         </p>
-                        <p className="text-3xl font-bold text-white tabular-nums drop-shadow-sm md:text-4xl lg:text-[clamp(2rem,5vh,6rem)]">
+                        <p className="text-3xl font-bold text-[var(--accent-contrast-text)] tabular-nums md:text-4xl lg:text-[clamp(2rem,5vh,6rem)]">
                           {topThree[1].points}
                         </p>
                       </div>
@@ -683,10 +683,10 @@ const Podium = ({
                       <Medal rank={1} />
                     </motion.div>
                     <div className="flex flex-col items-center">
-                      <p className="text-sm font-semibold text-white/90">
+                      <p className="text-sm font-semibold text-[var(--accent-contrast-text)]">
                         {t("game:podium.points")}
                       </p>
-                      <p className="text-3xl font-bold text-white tabular-nums drop-shadow-sm md:text-4xl lg:text-[clamp(2rem,5vh,6rem)]">
+                      <p className="text-3xl font-bold text-[var(--accent-contrast-text)] tabular-nums md:text-4xl lg:text-[clamp(2rem,5vh,6rem)]">
                         {topThree[0].points}
                       </p>
                     </div>
@@ -742,10 +742,10 @@ const Podium = ({
                       </motion.div>
 
                       <div className="flex flex-col items-center">
-                        <p className="text-sm font-semibold text-white/90">
+                        <p className="text-sm font-semibold text-[var(--accent-contrast-text)]">
                           {t("game:podium.points")}
                         </p>
-                        <p className="text-3xl font-bold text-white tabular-nums drop-shadow-sm md:text-4xl lg:text-[clamp(2rem,5vh,6rem)]">
+                        <p className="text-3xl font-bold text-[var(--accent-contrast-text)] tabular-nums md:text-4xl lg:text-[clamp(2rem,5vh,6rem)]">
                           {topThree[2].points}
                         </p>
                       </div>
