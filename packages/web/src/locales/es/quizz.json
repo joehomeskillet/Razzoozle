@@ -62,7 +62,8 @@
     "min": "Mín",
     "step": "Paso",
     "unit": "Unidad",
-    "unitPlaceholder": "p. ej. kWh"
+    "unitPlaceholder": "p. ej. kWh",
+    "offGridHint": "La respuesta correcta no se puede seleccionar con este tamaño de paso. Valor seleccionable más cercano: {{value}}."
   },
   "subjectInputLabel": "Título del cuestionario",
   "titleQuizzPlaceholder": "Título del cuestionario...",

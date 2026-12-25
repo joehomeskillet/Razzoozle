@@ -1,5 +1,4 @@
 import { MEDIA_TYPES, QUESTION_TYPES } from "@razzoozle/common/constants"
-import { sliderDefaultStep } from "@razzoozle/common/utils/slider"
 import { z } from "zod"
 
 const I32_MIN = -2147483648
@@ -407,20 +406,10 @@ const buildQuestionValidator = (strict: boolean) => {
             message: "errors:quizz.sliderCorrect",
             path: ["correct"],
           })
-        } else if (strict && q.min < q.max && (q.step ?? 1) > 0) {
-          const range = q.max - q.min
-          const step = q.step ?? sliderDefaultStep(q.min, q.max)
-          if (step - range > 4 * Number.EPSILON * step) {
+        } else if (strict && q.min < q.max && q.step != null) {
+          // An answer beside the step grid stays playable: the editor only points it out.
+          if (q.step - (q.max - q.min) > 4 * Number.EPSILON * q.step) {
             ctx.addIssue({ code: "custom", message: "errors:quizz.sliderStepRange", path: ["step"] })
-          } else {
-            const offset = q.correct - q.min
-            const ticks = offset / step
-            // Match the native range input's min-based grid, allowing float rounding.
-            const tolerance = Math.min(step / 4, 4 * Number.EPSILON *
-              Math.max(Math.abs(q.min), Math.abs(q.correct), offset))
-            if (Number.isFinite(ticks) && Math.abs(offset - Math.round(ticks) * step) > tolerance) {
-              ctx.addIssue({ code: "custom", message: "errors:quizz.sliderOffGrid", path: ["correct"] })
-            }
           }
         }
       } else if (q.type === "multiple-select") {

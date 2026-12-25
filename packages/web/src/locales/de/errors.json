@@ -161,7 +161,6 @@
     "sliderBounds": "Die Werte müssen zwischen -9007199254740991 und 9007199254740991 liegen.",
     "sliderStepPositive": "Die Schrittweite muss grösser als 0 sein",
     "sliderStepRange": "Die Schrittweite darf den Wertebereich nicht überschreiten.",
-    "sliderOffGrid": "Die richtige Antwort muss mit dieser Schrittweite einstellbar sein.",
     "acceptedAnswersMin": "Gib mindestens eine gültige Antwort an.",
     "acceptedAnswersMax": "Maximal 20 gültige Antworten erlaubt",
     "acceptedAnswerEmpty": "Eine gültige Antwort darf nicht leer sein",

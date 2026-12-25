@@ -35,15 +35,17 @@ describe("questionValidator follow-up rules", () => {
     ])
   })
 
-  it("requires a reachable answer and a step within the range on save only", () => {
-    expect(slider(0, 10, 5, 3)).toEqual(["errors:quizz.sliderOffGrid"])
+  it("accepts an answer beside the step grid and rejects a step beyond the range on save only", () => {
+    expect(slider(0, 10, 5, 3)).toEqual([])
+    expect(slider(0, 10, 11, 3)).toEqual(["errors:quizz.sliderCorrect"])
+    expect(slider(10, 10, 10, 3)).toEqual(["errors:quizz.sliderRange"])
     expect(slider(0, 10, 0, 50)).toEqual(["errors:quizz.sliderStepRange"])
     expect(slider(-0.2, 0.9, 0.4, 0.2)).toEqual([])
     expect(questionValidator.safeParse({ ...base, type: "slider", min: 0, max: 10, correct: 5.5 }).success)
-      .toBe(false)
+      .toBe(true)
     expect(quizzReadValidator.safeParse({
       subject: "Alt",
-      questions: [{ ...base, type: "slider", min: 0, max: 10, correct: 5, step: 3 }],
+      questions: [{ ...base, type: "slider", min: 0, max: 10, correct: 0, step: 50 }],
     }).success).toBe(true)
   })
 

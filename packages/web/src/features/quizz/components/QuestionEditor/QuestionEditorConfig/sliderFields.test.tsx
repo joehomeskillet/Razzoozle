@@ -79,6 +79,23 @@ describe("slider number fields", () => {
     )
   })
 
+  it("suggests the nearest selectable value for an answer beside the step grid", () => {
+    mountEditor(<QuestionEditorConfig />, [{ ...slider, min: 0, max: 10, correct: 5, step: 3 }])
+
+    const correct = () => find((props) => props.name === "correct")
+    const hint = find((props) => props.role === "status")
+    expect(hint.children).toBe("quizz:slider.offGridHint 6")
+    expect(correct()["aria-describedby"]).toBe(hint.id)
+    expect(correct()["aria-invalid"]).toBeUndefined()
+
+    type(5, "6")
+    expect(findAll((props) => props.role === "status")).toEqual([])
+    expect(correct()["aria-describedby"]).toBeUndefined()
+
+    type(6, "")
+    expect(findAll((props) => props.role === "status")).toEqual([])
+  })
+
   it.each(["min", "max", "correct", "step", "unit", "cooldown", "time"])(
     "shows a validation error of %s at that field only",
     (field) => {

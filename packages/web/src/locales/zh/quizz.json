@@ -62,7 +62,8 @@
     "correct": "正确值",
     "step": "步长",
     "unit": "单位",
-    "unitPlaceholder": "例如：kWh"
+    "unitPlaceholder": "例如：kWh",
+    "offGridHint": "用此步长无法选中正确答案。最接近的可选值：{{value}}。"
   },
   "subjectInputLabel": "测验标题",
   "titleQuizzPlaceholder": "测验标题…",

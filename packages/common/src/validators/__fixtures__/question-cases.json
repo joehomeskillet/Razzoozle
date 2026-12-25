@@ -552,6 +552,20 @@
     }
   },
   {
+    "name": "slider answer beside the step grid is accepted",
+    "valid": true,
+    "question": {
+      "question": "Age?",
+      "type": "slider",
+      "min": 0,
+      "max": 10,
+      "correct": 5,
+      "step": 3,
+      "cooldown": 5,
+      "time": 20
+    }
+  },
+  {
     "name": "type-answer valid matchMode",
     "valid": true,
     "question": {

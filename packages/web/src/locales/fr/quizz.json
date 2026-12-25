@@ -62,7 +62,8 @@
     "correct": "Correct",
     "step": "Pas",
     "unit": "Unité",
-    "unitPlaceholder": "ex. kWh"
+    "unitPlaceholder": "ex. kWh",
+    "offGridHint": "La bonne réponse ne peut pas être sélectionnée avec ce pas. Valeur sélectionnable la plus proche : {{value}}."
   },
   "subjectInputLabel": "Titre du quizz",
   "titleQuizzPlaceholder": "Titre du quizz...",
