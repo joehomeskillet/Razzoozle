@@ -253,7 +253,25 @@ describe("Solo retry resends what was submitted", () => {
     ])
   })
 
-  it("does not offer the old answer while a changed one is waiting to be submitted", async () => {
+  it.each(["", "Basel"])("retries the submitted answer while the draft is %j", async (draft) => {
+    fetchMock.mockImplementation(async () => new Response("unavailable", { status: 503 }))
+    await showQuestion(typed)
+
+    await type("solo-type-answer-input", "Bern")
+    await click("solo-type-answer-submit")
+    await type("solo-type-answer-input", draft)
+    expect(props("solo-check-retry").disabled).toBe(false)
+    await click("solo-check-retry")
+    expect(sentBodies().map(({ answerText }) => answerText)).toEqual(["Bern", "Bern"])
+
+    // The draft was never submitted, so the deadline keeps the submitted answer.
+    await flushAct(async () => {
+      await vi.advanceTimersByTimeAsync(5_000)
+    })
+    expect(sentBodies().map(({ answerText }) => answerText)).toEqual(["Bern", "Bern", "Bern"])
+  })
+
+  it("sends a changed answer through its own submit button before the deadline", async () => {
     fetchMock
       .mockResolvedValueOnce(new Response("unavailable", { status: 503 }))
       .mockResolvedValueOnce(Response.json({ correct: true, points: 500 }))
@@ -262,10 +280,55 @@ describe("Solo retry resends what was submitted", () => {
     await type("solo-type-answer-input", "Basel")
     await click("solo-type-answer-submit")
     await type("solo-type-answer-input", "Bern")
-    expect(props("solo-check-retry").disabled).toBe(true)
     await click("solo-type-answer-submit")
 
     expect(sentBodies().map(({ answerText }) => answerText)).toEqual(["Basel", "Bern"])
+  })
+
+  // A failed check at 2.4 s restarts the clock interval, so its ticks fall on
+  // 3.4, 4.4 and 5.4 s. At 5.1 s the time is up but no tick has said so yet.
+  async function failAt2400ThenPassDeadline(submit: () => Promise<void>) {
+    await flushAct(async () => {
+      await vi.advanceTimersByTimeAsync(2_400)
+    })
+    await submit()
+    await flushAct(async () => {
+      await vi.advanceTimersByTimeAsync(2_700)
+    })
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+  }
+
+  it("ignores typing between the deadline and the next clock tick", async () => {
+    fetchMock.mockImplementation(async () => new Response("unavailable", { status: 503 }))
+    await showQuestion(typed)
+    await failAt2400ThenPassDeadline(async () => {
+      await type("solo-type-answer-input", "Basel")
+      await click("solo-type-answer-submit")
+    })
+
+    await type("solo-type-answer-input", "Bern")
+    expect(props("solo-type-answer-input")).toMatchObject({ value: "Basel", disabled: true })
+    await click("solo-type-answer-submit")
+
+    expect(sentBodies().map(({ answerText }) => answerText)).toEqual(["Basel", "Basel"])
+  })
+
+  it("ignores another tile between the deadline and the next clock tick", async () => {
+    fetchMock.mockImplementation(async () => new Response("unavailable", { status: 503 }))
+    await showQuestion({ ...choice("Hauptstadt"), time: 5 })
+    const tap = (key: number) => flushAct(async () => {
+      const tile = findElement(
+        queryTestId(`solo-choice-tile-${key}`)!,
+        (node) => node.tagName.toLowerCase() === "button",
+      )
+      ;(reactProps(tile!)!.onClick as () => void)()
+      await Promise.resolve()
+    })
+    await failAt2400ThenPassDeadline(() => tap(1))
+
+    await tap(0)
+
+    expect(sentBodies().map(({ answerId }) => answerId)).toEqual([1, 1])
   })
 })
 
