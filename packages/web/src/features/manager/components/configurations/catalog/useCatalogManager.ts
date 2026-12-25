@@ -110,18 +110,6 @@ export const useCatalogManager = () => {
     }
   }, [isConnected, settleSave, t])
 
-  useEvent(
-    EVENTS.CATALOG.ERROR,
-    useCallback(
-      (message: string) => {
-        settleSave()
-        deletingRef.current = new Set()
-        toast.error(t(message))
-      },
-      [settleSave, t],
-    ),
-  )
-
   const confirmSave = useCallback(
     (id: string | undefined) => {
       const request = pendingSaveRef.current
@@ -153,7 +141,15 @@ export const useCatalogManager = () => {
     [requestCatalog, settleSave, socket, t],
   )
 
-  const add = useCatalogAdd(() => pendingSaveRef.current?.sent, confirmSave)
+  const add = useCatalogAdd(
+    () => pendingSaveRef.current?.sent,
+    confirmSave,
+    (message) => {
+      settleSave()
+      deletingRef.current = new Set()
+      toast.error(t(message))
+    },
+  )
 
   useEvent(
     EVENTS.CATALOG.DATA,

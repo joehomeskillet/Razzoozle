@@ -551,9 +551,11 @@ async fn q4_catalog_adds_a_request_once_and_never_reuses_an_entry_id() {
     let tab_b = connect(&router, Some(&token)).await;
     let add = |client_ref: &str| {
         json!({
-            "question": {
-                "question": fixture, "answers": ["a", "b"], "solutions": [0],
-                "cooldown": 5, "time": 20
+            "entry": {
+                "question": {
+                    "question": fixture, "answers": ["a", "b"], "solutions": [0],
+                    "cooldown": 5, "time": 20
+                }
             },
             "clientRef": client_ref
         })

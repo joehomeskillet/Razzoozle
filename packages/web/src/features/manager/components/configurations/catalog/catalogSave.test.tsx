@@ -178,7 +178,7 @@ describe("saving a catalog question", () => {
     })
 
     expect(emitted(CATALOG.ADD)).toHaveLength(1)
-    expect(emitted(CATALOG.ADD)[0].question.answers).toEqual(["Igel", "Fuchs"])
+    expect(emitted(CATALOG.ADD)[0].entry.question.answers).toEqual(["Igel", "Fuchs"])
     expect(button("common:save").disabled).toBe(true)
     expect(toast.success).not.toHaveBeenCalled()
 
@@ -279,9 +279,14 @@ describe("saving a catalog question", () => {
     })
 
     it("leaves the labels of an equal entry from another tab alone", () => {
-      const [{ question, clientRef }] = emitted(CATALOG.ADD)
+      const [{ entry: sent, clientRef }] = emitted(CATALOG.ADD)
       fire(CATALOG.DATA, [
-        { ...entry, id: "winterschlaf", question, labelIds: [8] },
+        {
+          ...entry,
+          id: "winterschlaf",
+          question: sent.question,
+          labelIds: [8],
+        },
       ])
 
       expect(emitted(LABEL.ASSIGN)).toEqual([])
@@ -307,6 +312,58 @@ describe("saving a catalog question", () => {
       save()
       expect(emitted(CATALOG.ADD)).toHaveLength(3)
       expect(emitted(CATALOG.ADD)[2].clientRef).not.toBe(clientRef)
+    })
+
+    it("sends nothing an older server would save again", () => {
+      // Such a server needs the question at the top level.
+      expect(emitted(CATALOG.ADD)[1]).not.toHaveProperty("question")
+
+      fire(CATALOG.ERROR, "errors:catalog.invalid")
+      expect(emitted(CATALOG.ADD)).toHaveLength(2)
+      expect(isOpen()).toBe(true)
+      expect(toast.error).toHaveBeenCalledExactlyOnceWith(
+        "errors:catalog.saveFailed",
+      )
+    })
+  })
+
+  describe("with an older server that refuses the repeatable form", () => {
+    beforeEach(() => {
+      perform(() => manager.openAddModal())
+      perform(() => modalEditor.updateQuestion(0, choice("Winterschlaf?")))
+      save()
+      fire(CATALOG.ERROR, "errors:catalog.invalid")
+    })
+
+    it("saves in the flat form", () => {
+      const [{ entry: sent, clientRef }, second, ...more] = emitted(CATALOG.ADD)
+      expect(second).toEqual({ ...sent, clientRef })
+      expect(more).toEqual([])
+      expect(toast.error).not.toHaveBeenCalled()
+
+      fire(CATALOG.ADD_SUCCESS, { id: "winterschlaf", clientRef })
+      expect(isOpen()).toBe(false)
+    })
+
+    it("does not repeat the flat form when the reply is lost", () => {
+      setConnected(false, () => manager.setSearch("x"))
+      setConnected(true, () => manager.setSearch(""))
+
+      expect(emitted(CATALOG.ADD)).toHaveLength(2)
+      expect(isOpen()).toBe(true)
+      expect(button("common:save").disabled).toBe(false)
+      expect(toast.error).toHaveBeenCalledExactlyOnceWith(
+        "errors:catalog.saveFailed",
+      )
+    })
+
+    it("reports a question that is refused in both forms", () => {
+      fire(CATALOG.ERROR, "errors:catalog.invalid")
+
+      expect(emitted(CATALOG.ADD)).toHaveLength(2)
+      expect(toast.error).toHaveBeenCalledExactlyOnceWith(
+        "errors:catalog.invalid",
+      )
     })
   })
 

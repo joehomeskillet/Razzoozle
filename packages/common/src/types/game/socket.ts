@@ -912,6 +912,8 @@ export interface ClientToServerEvents {
   [EVENTS.CATALOG.LIST]: (
     _payload?: { scope?: "own" | "global" | "all" },
   ) => void
+  // `{ entry, clientRef }` can be repeated: a server either stores the clientRef
+  // or refuses this form. The flat form is the one older servers understand.
   [EVENTS.CATALOG.ADD]: (_payload: unknown) => void
   [EVENTS.CATALOG.UPDATE]: (_payload: unknown) => void
   [EVENTS.CATALOG.DELETE]: (_payload: { id: string }) => void

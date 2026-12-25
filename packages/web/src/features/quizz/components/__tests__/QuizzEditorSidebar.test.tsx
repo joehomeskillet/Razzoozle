@@ -248,8 +248,7 @@ describe("saving to the catalog", () => {
 
     expect(emitted(EVENTS.CATALOG.ADD)).toEqual([
       {
-        question: choice("A", ["x", "y"]),
-        source: "editor",
+        entry: { question: choice("A", ["x", "y"]), source: "editor" },
         clientRef: expect.any(String),
       },
     ])

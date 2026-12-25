@@ -311,6 +311,8 @@ fn register_catalog_delete(socket: &SocketRef, ctx: HandlerCtx, scope: Arc<Mutex
 }
 
 /// Adds the entry. A payload with a `clientRef` adds at most one, however often it is sent.
+/// Servers that do not store the `clientRef` refuse the form `{ entry, clientRef }`,
+/// so only that form is safe to repeat.
 pub(super) async fn add_catalog_entry_from_payload(
     pool: &Option<sqlx::PgPool>,
     payload: &serde_json::Value,
@@ -325,19 +327,20 @@ pub(super) async fn add_catalog_entry_from_payload(
         ),
         None => None,
     };
-    let mut question = payload
+    let entry = payload.get("entry").unwrap_or(payload);
+    let mut question = entry
         .get("question")
         .cloned()
         .ok_or_else(|| "errors:catalog.invalid".to_string())?;
     validation::validate_and_normalize_question(&mut question).map_err(str::to_string)?;
 
-    let tags = payload
+    let tags = entry
         .get("tags")
         .cloned()
         .unwrap_or_else(|| serde_json::json!([]));
     validate_tags(&tags).map_err(str::to_string)?;
 
-    let source = payload
+    let source = entry
         .get("source")
         .and_then(|v| v.as_str())
         .unwrap_or("manual")
@@ -369,7 +372,14 @@ pub(super) async fn add_catalog_entry_from_payload(
 #[cfg(test)]
 mod tests {
     use super::{add_catalog_entry_from_payload, catalog_add_success};
-    use serde_json::json;
+    use serde_json::{json, Value};
+
+    fn valid_question() -> Value {
+        json!({
+            "question": "2+2?", "answers": ["3", "4"], "solutions": [1],
+            "cooldown": 5, "time": 20
+        })
+    }
 
     #[tokio::test]
     async fn catalog_add_rejects_slider_step_zero() {
@@ -395,23 +405,39 @@ mod tests {
     #[tokio::test]
     async fn catalog_add_rejects_malformed_client_refs() {
         for client_ref in [json!("short"), json!("x".repeat(65)), json!(null), json!(7)] {
-            let payload = json!({ "clientRef": client_ref });
+            let payload = json!({ "question": valid_question(), "clientRef": client_ref });
             assert_eq!(
                 add_catalog_entry_from_payload(&None, &payload, 1).await,
-                Err("errors:catalog.invalid".into())
+                Err("errors:catalog.invalid".into()),
+                "{client_ref}"
             );
         }
         // A well-formed one reaches the storage.
+        let payload = json!({ "question": valid_question(), "clientRef": "request-1" });
+        assert_eq!(
+            add_catalog_entry_from_payload(&None, &payload, 1).await,
+            Err("errors:catalog.saveFailed".into())
+        );
+    }
+
+    #[tokio::test]
+    async fn catalog_add_reads_a_nested_entry() {
         let payload = json!({
-            "question": {
-                "question": "2+2?", "answers": ["3", "4"], "solutions": [1],
-                "cooldown": 5, "time": 20
-            },
+            "entry": { "question": valid_question(), "source": "editor" },
             "clientRef": "request-1"
         });
         assert_eq!(
             add_catalog_entry_from_payload(&None, &payload, 1).await,
             Err("errors:catalog.saveFailed".into())
+        );
+
+        let payload = json!({
+            "entry": { "question": valid_question(), "source": "unknown" },
+            "clientRef": "request-1"
+        });
+        assert_eq!(
+            add_catalog_entry_from_payload(&None, &payload, 1).await,
+            Err("errors:catalog.invalid".into())
         );
     }
 

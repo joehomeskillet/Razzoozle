@@ -16,11 +16,17 @@ export interface CatalogSaveItem {
   question: Question
 }
 
-export interface SentCatalogSave {
+interface NewCatalogEntry {
   question: Question
   tags?: string[]
   source: "manual" | "editor"
+}
+
+export interface SentCatalogSave {
+  entry: NewCatalogEntry
   clientRef: string
+  /** Set once the request went out again: after a reconnect or for an older server. */
+  resent?: "repeated" | "flat"
 }
 
 /**
@@ -29,10 +35,15 @@ export interface SentCatalogSave {
  * request again: the server recognises its clientRef and answers with the id of
  * the entry it already saved. Until then the save stays unconfirmed. An equal
  * question in the catalog proves nothing, it may come from another tab.
+ *
+ * Older servers save every request anew. They refuse the form with `entry`, so
+ * repeating it is safe. They get the flat form instead, which is sent only once
+ * and never after a repetition: the first attempt may have been saved.
  */
 export const useCatalogAdd = (
   getSent: () => SentCatalogSave | undefined,
   onSuccess: (_id: string | undefined) => void,
+  onError: (_message: string) => void,
 ) => {
   const { socket, isConnected } = useSocket()
   const replyLostRef = useRef(false)
@@ -45,8 +56,14 @@ export const useCatalogAdd = (
     } else if (replyLostRef.current) {
       replyLostRef.current = false
 
-      if (sent) {
-        socket.emit(EVENTS.CATALOG.ADD, sent)
+      if (sent?.resent === "flat") {
+        onError("errors:catalog.saveFailed")
+      } else if (sent) {
+        sent.resent = "repeated"
+        socket.emit(EVENTS.CATALOG.ADD, {
+          entry: sent.entry,
+          clientRef: sent.clientRef,
+        })
       }
     }
     // oxlint-disable-next-line react-hooks/exhaustive-deps
@@ -63,14 +80,29 @@ export const useCatalogAdd = (
     }
   })
 
-  return (entry: Omit<SentCatalogSave, "clientRef">): SentCatalogSave => {
-    const sent = {
-      ...entry,
-      clientRef: crypto.getRandomValues(new Uint32Array(4)).join("-"),
-    }
-    socket.emit(EVENTS.CATALOG.ADD, sent)
+  useEvent(EVENTS.CATALOG.ERROR, (message) => {
+    const sent = getSent()
 
-    return sent
+    if (!sent || message !== "errors:catalog.invalid") {
+      onError(message)
+    } else if (sent.resent) {
+      onError(
+        sent.resent === "repeated" ? "errors:catalog.saveFailed" : message,
+      )
+    } else {
+      sent.resent = "flat"
+      socket.emit(EVENTS.CATALOG.ADD, {
+        ...sent.entry,
+        clientRef: sent.clientRef,
+      })
+    }
+  })
+
+  return (entry: NewCatalogEntry): SentCatalogSave => {
+    const clientRef = crypto.getRandomValues(new Uint32Array(4)).join("-")
+    socket.emit(EVENTS.CATALOG.ADD, { entry, clientRef })
+
+    return { entry, clientRef }
   }
 }
 
@@ -139,8 +171,6 @@ export const useCatalogSave = (onSaved: (_id: string) => void) => {
     next()
   }
 
-  useEvent(EVENTS.CATALOG.ERROR, reject)
-
   // The session is gone, so nothing in the queue will be saved.
   useEvent(EVENTS.MANAGER.UNAUTHORIZED, () => {
     if (queueRef.current.length > 0) {
@@ -156,6 +186,7 @@ export const useCatalogSave = (onSaved: (_id: string) => void) => {
         confirm()
       }
     },
+    reject,
   )
 
   const save = (items: CatalogSaveItem[]) => {
