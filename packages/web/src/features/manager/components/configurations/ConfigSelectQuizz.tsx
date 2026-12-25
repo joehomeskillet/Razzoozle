@@ -332,7 +332,7 @@ const ConfigSelectQuizz = () => {
   const config = useConfig()
   const navigate = useNavigate()
   const { classes } = useClassManager()
-  const [selected, setSelected] = useState<string | null>(null)
+  const [selectedId, setSelected] = useState<string | null>(null)
   const [scoringMode, setScoringMode] = useState<"speed" | "accuracy">("speed")
   const [teamMode, setTeamMode] = useState(false)
   const [teamAssignment, setTeamAssignment] = useState<"self" | "auto">("self")
@@ -357,11 +357,17 @@ const ConfigSelectQuizz = () => {
       : list.filter((q) => q.subject.toLowerCase().includes(query))
   }, [list, search])
 
+  const selected = useMemo(
+    () =>
+      selectedId && filteredList.some((q) => q.id === selectedId)
+        ? selectedId
+        : null,
+    [filteredList, selectedId],
+  )
+
   useEffect(() => {
-    if (selected && (filteredList.length === 0 || !list.some((q) => q.id === selected))) {
-      setSelected(null)
-    }
-  }, [filteredList.length, list, selected])
+    if (selectedId && !selected) setSelected(null)
+  }, [selectedId, selected])
 
   // Parse endScreenModes CSV and set defaults
   useEffect(() => {
