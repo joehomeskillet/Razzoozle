@@ -93,6 +93,7 @@ type DomNode = {
   querySelectorAll: (selector: string) => DomNode[]
   remove: () => void
   focus: () => void
+  getBoundingClientRect: () => Pick<DOMRect, "width" | "height" | "top" | "bottom" | "left">
 }
 
 type DomDoc = {
@@ -163,6 +164,7 @@ function createTestDom(): { doc: DomDoc; container: DomNode } {
       children,
       childNodes: children,
       className: "",
+      getBoundingClientRect: () => ({ width: 0, height: 0, top: 0, bottom: 0, left: 0 }),
       value: "",
       disabled: false,
       nodeValue: nodeType === 3 ? "" : null,
@@ -349,7 +351,7 @@ function createTestDom(): { doc: DomDoc; container: DomNode } {
   }
 
   const win = {
-    innerWidth: 390,
+    innerWidth: 1024,
     innerHeight: 844,
     document: null as unknown as DomDoc,
     HTMLElement: class HTMLElement {},
@@ -358,7 +360,7 @@ function createTestDom(): { doc: DomDoc; container: DomNode } {
     cancelAnimationFrame: () => {},
     getComputedStyle: () => ({ getPropertyValue: () => "" }),
     matchMedia: (query: string) => ({
-      matches: false,
+      matches: query === "(min-width: 768px)",
       media: query,
       addEventListener: () => {},
       removeEventListener: () => {},
@@ -390,6 +392,7 @@ function createTestDom(): { doc: DomDoc; container: DomNode } {
     createElement(tag: string) {
       const element = makeNode(1, tag)
       element.ownerDocument = doc as unknown as DomDoc
+      if (tag === "select") Object.defineProperty(element, "options", { get: () => element.children })
       return element
     },
     createElementNS(_ns: string, tag: string) {
@@ -492,8 +495,7 @@ afterEach(() => {
   }
   vi.unstubAllGlobals()
   usePlayerStore.getState().reset()
-  useAnswerStore.getState().setAlreadyAnswered(null, false)
-  useAnswerStore.getState().setSubmittedChunks(undefined)
+  useAnswerStore.getState().reset()
   useLowLatencyStore.getState().reset()
   useQuestionStore.getState().setQuestionStates(null)
   connection.isConnected = true
@@ -620,6 +622,128 @@ it("starts a replayed question with the time that is left, before any clock sync
   expect(container.textContent).toContain("6")
 })
 
+const startedAt = 1_700_000_000_000
+
+const byTestId = (container: DomNode, id: string) =>
+  container.querySelectorAll(`[data-testid="${id}"]`)[0]!
+
+it.each([
+  {
+    type: "sentence-builder",
+    shuffledChunks: ["Heute"],
+    input: "sentence-chunk-0",
+    submit: "sentence-submit",
+  },
+  {
+    type: "sequencing",
+    shuffledItems: SEQUENCING_ITEMS.slice(0, 1),
+    input: "sequencing-item-0",
+    submit: "sequencing-submit",
+  },
+  {
+    type: "wortarten",
+    tokens: ["Heute"],
+    posSet: ["Adverb"],
+    input: "wortarten-token-0",
+    pick: "wortarten-pos-0-Adverb",
+    submit: "wortarten-submit",
+  },
+  {
+    type: "fill-blank",
+    slotOptions: [["Heute", "Morgen"]],
+    input: "slot-select-0",
+    submit: "slot-submit",
+  },
+] satisfies Array<Partial<Parameters<typeof Answers>[0]["data"]> & {
+  input: string
+  pick?: string
+  submit: string
+}>)("preserves the $type draft on a replay of the same question", (scenario) => {
+  const { input, submit, ...question } = scenario
+  useQuestionStore.getState().setQuestionStates({ current: 1, total: 2 })
+  const data = { ...choiceQuestion, ...question, questionStartAtServerMs: startedAt }
+  const container = renderChoice(data)
+  const submitButton = () => byTestId(container, submit)
+
+  expect(submitButton().disabled).toBe(true)
+  act(() => {
+    const control = byTestId(container, input)
+    if (data.type === "fill-blank") {
+      control.value = "1"
+      control.dispatchEvent({ type: "change", bubbles: true })
+    } else {
+      control.click()
+    }
+  })
+  const pick = "pick" in scenario ? scenario.pick : undefined
+  if (pick) act(() => byTestId(container.ownerDocument!.body, pick).click())
+
+  expect(submitButton().disabled).toBe(false)
+  expect(sentAnswers()).toEqual([])
+  act(() => activeRoot?.render(<Answers data={structuredClone(data)} />))
+  expect(submitButton().disabled).toBe(false)
+
+  act(() => activeRoot?.render(
+    <Answers data={{ ...data, questionStartAtServerMs: startedAt + 30_000 }} />,
+  ))
+  expect(submitButton().disabled).toBe(true)
+})
+
+it("hides the previous child's text after a locked rejoin on the same device", () => {
+  useQuestionStore.getState().setQuestionStates({ current: 1, total: 2 })
+  const data = { ...choiceQuestion, type: "type-answer" as const, questionStartAtServerMs: startedAt }
+  const container = renderChoice(data)
+  const input = byTestId(container, "type-answer-input")
+  const inputPropsKey = Object.keys(input).find((key) => key.startsWith("__reactProps"))!
+  const inputProps = Reflect.get(input, inputPropsKey)
+  act(() => inputProps.onChange({ target: { value: "Antwort von Ada" } }))
+  act(() => byTestId(container, "type-answer-submit").click())
+  expect(sentAnswers()).toEqual([
+    { answerKey: -1, answerText: "Antwort von Ada", questionIndex: 0 },
+  ])
+  expect(useAnswerStore.getState().submittedText).toBe("Antwort von Ada")
+
+  act(() => {
+    usePlayerStore.getState().setPlayer({ username: "Ben" })
+    useAnswerStore.getState().setAlreadyAnswered("game-1", true)
+    activeRoot?.render(<Answers data={{ ...data }} />)
+  })
+  expect(byTestId(container, "type-answer-submit").disabled).toBe(true)
+
+  act(() => activeRoot?.render(
+    <Result
+      audience="player"
+      data={{
+        correct: true,
+        message: "game:result",
+        points: 100,
+        myPoints: 100,
+        rank: 1,
+        aheadOfMe: null,
+        playerCount: 2,
+      }}
+    />,
+  ))
+  expect(container.textContent).not.toContain("Antwort von Ada")
+  expect(useAnswerStore.getState().submittedText).toBeUndefined()
+})
+
+it("updates the timer on a mounted question replay before COOLDOWN", () => {
+  const anchors = {
+    questionStartAtServerMs: startedAt,
+    serverNowMs: startedAt,
+    answerDeadlineAtServerMs: startedAt + 20_000,
+  }
+  const container = renderChoice(anchors)
+  const timer = () => container.querySelectorAll('[role="timer"]')[0]!.textContent
+
+  expect(timer()).toBe("20")
+  act(() => activeRoot?.render(
+    <Answers data={{ ...choiceQuestion, ...anchors, serverNowMs: startedAt + 12_500 }} />,
+  ))
+  expect(timer()).toBe("8")
+})
+
 it.each([
   ["expects no ack in normal mode, even after a low-latency game", undefined, false],
   ["waits for the ack in low-latency mode", 1, true],
@@ -643,10 +767,17 @@ it.each([
 })
 
 it.each([
-  ["keeps the given answer for the reveal when the locked question mounts again", true, ["item-2"]],
-  ["drops the previous question's answer when a new question mounts", false, undefined],
-])("%s", (_title, answered, kept) => {
+  ["keeps the given answer for the reveal when the locked question mounts again", true, "game-1", 2, ["item-2"]],
+  ["drops the previous question's answer when a new question mounts", false, "game-1", 1, undefined],
+  ["drops the previous question's answer when a new locked question mounts", true, "game-1", 1, undefined],
+  ["drops the previous game's answer when a locked question mounts", true, "old-game", 2, undefined],
+])("%s", (_title, answered, gameId, questionNumber, kept) => {
+  useQuestionStore.getState().setQuestionStates({ current: 2, total: 2 })
   useAnswerStore.getState().setAlreadyAnswered("game-1", answered)
+  useAnswerStore.getState().setSubmissionScope(
+    { gameId, username: "Ada", questionNumber },
+    false,
+  )
   useAnswerStore.getState().setSubmittedChunks(["item-2"])
   renderChoice({ type: "sequencing", shuffledItems: SEQUENCING_ITEMS })
 
