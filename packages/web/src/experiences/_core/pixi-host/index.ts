@@ -4,6 +4,10 @@ export {
   resolveExperienceRenderQuality,
   useExperienceCanvasHost,
 } from "./ExperienceCanvasHost"
+export {
+  detectInitialExperienceRenderQuality,
+  type ExperienceHardwareHints,
+} from "./experienceRenderQuality"
 export type {
   ExperienceAttachFn,
   ExperienceAttachOptions,

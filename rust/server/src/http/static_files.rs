@@ -63,6 +63,12 @@ pub(super) async fn canonical_static_path(
     base_dir: &str,
     rel_path: &str,
 ) -> Result<PathBuf, (StatusCode, String)> {
+    if rel_path.starts_with('/') {
+        return Err((
+            StatusCode::BAD_REQUEST,
+            "Absolute paths not allowed".to_string(),
+        ));
+    }
     // Validate the relative path components
     for component in rel_path.split('/').filter(|c| !c.is_empty()) {
         safe_path_component(component).map_err(|e| (StatusCode::BAD_REQUEST, e))?;

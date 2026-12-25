@@ -34,6 +34,7 @@ const retryUrls = import.meta.glob<string>(
 )
 const RETRY_DELAY_MS = 300
 const LOCALE_FETCH_TIMEOUT_MS = 1_500
+const RECOVERY_DELAYS_MS = [2_000, 5_000, 10_000]
 
 const fetchLocale = async (url: string): Promise<ResourceKey> => {
   const controller = new AbortController()
@@ -165,23 +166,36 @@ if (typeof window !== "undefined") {
   )
   if (missing.length) {
     // i18next skips previously failed reads even on reloadResources().
-    let recovery = Promise.resolve()
-    const recover = () => {
-      recovery = recovery.then(async () => {
-        await Promise.allSettled(missing.map(async ({ lang, ns }) => {
-          if (i18n.hasResourceBundle(lang, ns)) return
-          const data = await fetchLocale(retryUrls[`./locales/${lang}/${ns}.json`])
-          i18n.addResourceBundle(lang, ns, data)
-        }))
-        if (missing.every(({ lang, ns }) => i18n.hasResourceBundle(lang, ns))) {
-          window.removeEventListener("online", recover)
-          window.removeEventListener("focus", recover)
+    let running = false
+    let nextRetry = 0
+    let retry: ReturnType<typeof setTimeout> | undefined
+    const recover = async () => {
+      if (running) return
+      running = true
+      clearTimeout(retry)
+      await Promise.allSettled(missing.map(async ({ lang, ns }) => {
+        if (i18n.hasResourceBundle(lang, ns)) return
+        const data = await fetchLocale(retryUrls[`./locales/${lang}/${ns}.json`])
+        i18n.addResourceBundle(lang, ns, data)
+      }))
+      running = false
+      if (missing.every(({ lang, ns }) => i18n.hasResourceBundle(lang, ns))) {
+        window.removeEventListener("online", recover)
+        window.removeEventListener("focus", recover)
+      } else {
+        // A brief outage can end while the tab stays focused and online.
+        const delay = RECOVERY_DELAYS_MS[nextRetry]
+        if (delay !== undefined) {
+          retry = setTimeout(() => {
+            nextRetry += 1
+            void recover()
+          }, delay)
         }
-      })
+      }
     }
     window.addEventListener("online", recover)
     window.addEventListener("focus", recover)
-    recover()
+    void recover()
   }
 }
 

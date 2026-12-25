@@ -88,7 +88,7 @@ export function FlowerBattleFinalResults({
 
       <ol
         aria-live="polite"
-        className="mx-auto mt-8 flex min-h-0 w-full max-w-5xl flex-1 flex-col justify-center-safe gap-3 overflow-y-auto"
+        className="mx-auto mt-8 flex min-h-0 w-full max-w-5xl flex-1 flex-col justify-start supports-[justify-content:safe_center]:justify-center-safe gap-3 overflow-y-auto"
       >
         {rows.map((row) => {
           const dot = teams.length > 0 && teamDot(row.key)

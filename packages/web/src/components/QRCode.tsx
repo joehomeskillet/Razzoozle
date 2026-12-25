@@ -1,4 +1,3 @@
-import { getThemeTokenCssVar } from "@razzoozle/common/theme-tokens"
 import { useThemeStore } from "@razzoozle/web/features/theme/store"
 import clsx from "clsx"
 import type QRCodeStyling from "qr-code-styling"
@@ -77,7 +76,7 @@ const QRCode = ({ value, size, className }: Props) => {
       margin: 4,
       qrOptions: { errorCorrectionLevel: "M" },
       dotsOptions: { type: "rounded", color: theme.colorSecondary },
-      backgroundOptions: { color: getThemeTokenCssVar("--surface") },
+      backgroundOptions: { color: "white" },
       cornersSquareOptions: {
         type: "extra-rounded",
         color: theme.colorPrimary,
