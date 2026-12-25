@@ -31,7 +31,15 @@ export function FlowerBattleFinalResults({
   // Growth decides the battle, so a winner can have fewer points than a loser.
   const isWinner = (teamId: string) =>
     projection.winnerTeamIds?.includes(teamId) ?? false
-  const teams = projection.teamStandings ?? []
+  const standings = projection.teamStandings ?? []
+  // Standings are built from the players. A winner whose last member was removed
+  // has none and, as in the win check, no points.
+  const teams = [
+    ...standings,
+    ...(projection.winnerTeamIds ?? [])
+      .filter((id) => !standings.some(({ teamId }) => teamId === id))
+      .map((teamId) => ({ teamId, points: 0 })),
+  ]
   const rows =
     teams.length > 0
       ? [...teams]

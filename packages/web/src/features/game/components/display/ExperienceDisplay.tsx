@@ -16,14 +16,14 @@
  *
  * WP-FIN-SHELL: Added terminalView switch. If terminalView is present
  * ("final_results" or "recap_leaderboard"), the FinalePresenter renders the
- * appropriate final view; Pixi scene pauses/hides but stays mounted (R25).
- * Otherwise, normal mode rendering.
+ * appropriate final view instead of the scene. A running deep-sea scene shows
+ * its end for DEEP_SEA_FINALE_MS first. Otherwise, normal mode rendering.
  *
  * Scaffolded via `pnpm g:display ExperienceDisplay` with WP 877.
  */
 
 import type { ExperienceTransition } from "@razzoozle/common/types/game/experience"
-import { lazy, Suspense } from "react"
+import { lazy, Suspense, useCallback, useEffect, useState } from "react"
 import { FinalePresenter } from "./FinalePresenter"
 
 const DeepSeaDisplay = lazy(() =>
@@ -48,11 +48,61 @@ export interface ExperienceDisplayProps {
   data: ExperienceTransition
 }
 
+/**
+ * `game_complete` and the results arrive in one envelope, but the winner burst
+ * and the win sound of the deep-sea race come from its mounted scene. The scene
+ * gets this long, from its first frame of the end, before the results replace it.
+ */
+const DEEP_SEA_FINALE_MS = 2000
+/** The results must not depend on a scene that never gets ready. */
+const DEEP_SEA_FINALE_MAX_WAIT_MS = 10_000
+
 export function ExperienceDisplay({ data }: ExperienceDisplayProps) {
+  const { terminalView } = data
+  // A screen that opens after the end has no scene to finish.
+  const [sceneFinished, setSceneFinished] = useState(Boolean(terminalView))
+  const [sceneReady, setSceneReady] = useState(false)
+  const [finaleShown, setFinaleShown] = useState(false)
+  const handleFinaleShown = useCallback(() => setFinaleShown(true), [])
+
+  const sceneFinishing =
+    data.mode === "deepSeaEscape" &&
+    terminalView === "final_results" &&
+    !sceneFinished
+
+  useEffect(() => {
+    if (terminalView !== "final_results") {
+      // The standings end the scene early; any other phase is a new race.
+      setSceneFinished(terminalView === "recap_leaderboard")
+      setFinaleShown(false)
+      return
+    }
+    if (!sceneFinishing) return
+
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const schedule = () => {
+      clearTimeout(timer)
+      // Pixi stops ticking in a hidden tab. A ready scene can finish on return.
+      if (sceneReady && document.visibilityState === "hidden") return
+      timer = setTimeout(
+        () => setSceneFinished(true),
+        finaleShown ? DEEP_SEA_FINALE_MS : DEEP_SEA_FINALE_MAX_WAIT_MS,
+      )
+    }
+    schedule()
+    if (sceneReady) document.addEventListener("visibilitychange", schedule)
+    return () => {
+      clearTimeout(timer)
+      if (sceneReady) document.removeEventListener("visibilitychange", schedule)
+    }
+  }, [terminalView, sceneFinishing, sceneReady, finaleShown])
+
   // WP-FIN-SHELL: Terminal-view presenter switch. If terminalView is set,
   // we render FinalePresenter which routes to FinalResults or RecapLeaderboard.
-  // The scene stays mounted but is paused/hidden (R25).
-  if (data.terminalView === "final_results" || data.terminalView === "recap_leaderboard") {
+  if (
+    (terminalView === "final_results" && !sceneFinishing) ||
+    terminalView === "recap_leaderboard"
+  ) {
     return <FinalePresenter data={data} />
   }
 
@@ -67,7 +117,11 @@ export function ExperienceDisplay({ data }: ExperienceDisplayProps) {
   if (data.mode === "deepSeaEscape") {
     return (
       <Suspense fallback={null}>
-        <DeepSeaDisplay data={data} />
+        <DeepSeaDisplay
+          data={data}
+          onSceneReady={setSceneReady}
+          onFinaleShown={sceneFinishing ? handleFinaleShown : undefined}
+        />
       </Suspense>
     )
   }

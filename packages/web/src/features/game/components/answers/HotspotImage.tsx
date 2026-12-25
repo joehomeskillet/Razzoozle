@@ -4,6 +4,7 @@ import {
   ArrowLeft,
   ArrowRight,
   ArrowUp,
+  RotateCcw,
   Square,
   SquareCheck,
 } from "lucide-react"
@@ -70,6 +71,9 @@ export function HotspotImage({
   const [fineSteps, setFineSteps] = useState(false)
   const StepIcon = fineSteps ? SquareCheck : Square
   const { content, frame, ready, measure } = useObjectContainBox(boxRef, imageUrl)
+  // Keyed by address, so the next question's picture starts without an error.
+  const [failedUrl, setFailedUrl] = useState<string | null>(null)
+  const [attempt, setAttempt] = useState(0)
 
   const place = useCallback(
     (clientX: number, clientY: number) => {
@@ -100,6 +104,13 @@ export function HotspotImage({
           }
         : { x: 0.5, y: 0.5 },
     )
+  }
+
+  const reload = () => {
+    setFailedUrl(null)
+    setAttempt((count) => count + 1)
+    // The button goes away with the error, so keep the keyboard user here.
+    boxRef.current?.focus()
   }
 
   const onKeyDown = (e: KeyboardEvent) => {
@@ -149,11 +160,17 @@ export function HotspotImage({
         onKeyDown={onKeyDown}
       >
         <img
+          // A new element makes the browser ask for the same address again.
+          key={attempt}
           src={imageUrl}
           alt=""
           className="pointer-events-none h-full w-full object-contain"
           draggable={false}
           onLoad={measure}
+          onError={() => {
+            setFailedUrl(imageUrl)
+            measure()
+          }}
         />
         {showZones &&
           ready &&
@@ -187,6 +204,29 @@ export function HotspotImage({
             }}
             data-testid={isSolo ? "solo-hotspot-pin" : "hotspot-pin"}
           />
+        )}
+        {/* Inside the empty frame: below it, the sticky submit row covers the button. */}
+        {failedUrl === imageUrl && (
+          <div
+            role="alert"
+            className="absolute inset-0 flex cursor-default flex-col items-center justify-center gap-3 bg-surface p-2 text-center text-base font-semibold text-field-ink"
+          >
+            {t("game:dropPin.imageFailed", {
+              defaultValue: "The image could not be loaded.",
+            })}
+            <button
+              type="button"
+              onClick={reload}
+              data-testid={`${testIdPrefix}hotspot-reload`}
+              className={clsx(
+                CONTROL,
+                "gap-2 bg-surface px-4 text-sm font-semibold text-field-ink",
+              )}
+            >
+              <RotateCcw className="size-5" aria-hidden />
+              {t("game:dropPin.reloadImage", { defaultValue: "Reload image" })}
+            </button>
+          </div>
         )}
       </div>
       {/* Keeps its room while hidden, so submit does not move on blur. */}

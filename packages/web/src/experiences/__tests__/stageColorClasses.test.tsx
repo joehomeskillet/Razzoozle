@@ -11,11 +11,15 @@ import tailwindcss from "@tailwindcss/vite"
 import type { ReactElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { build } from "vite"
-import { beforeAll, describe, expect, it, vi } from "vitest"
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest"
 
+import { DEFAULT_THEME } from "@razzoozle/common/types/theme"
 import { DeepSeaFinalResults } from "@razzoozle/web/features/game/components/display/DeepSeaFinalResults"
 import { DeepSeaPlayerStatus } from "@razzoozle/web/features/game/components/player/DeepSeaPlayerStatus"
+import Podium from "@razzoozle/web/features/game/components/states/Podium"
+import { applyTheme } from "@razzoozle/web/features/theme/apply"
 
+import { cssColorToPixiNumber } from "../_core/color/resolveThemeColor"
 import { pixiContrastRatio } from "../_core/presenter-hud"
 import { DeepSeaPresenterHud } from "../deep-sea/DeepSeaPresenterHud"
 import { PyramidPlayerStatus } from "../pyramid/PyramidPlayerStatus"
@@ -24,7 +28,20 @@ import { PyramidPresenterHud } from "../pyramid/PyramidPresenterHud"
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({ t: (key: string) => key }),
 }))
-vi.mock("motion/react", () => ({ useReducedMotion: () => false }))
+vi.mock("motion/react", async (original) => ({
+  ...(await original<object>()),
+  useReducedMotion: () => false,
+}))
+vi.mock("use-sound", () => ({
+  default: () => [vi.fn(), { stop: vi.fn() }],
+}))
+
+// The static renderer only sees the initial state of the real store.
+const appliedTheme = vi.hoisted(() => ({ current: null as unknown }))
+vi.mock("@razzoozle/web/features/theme/store", () => ({
+  useThemeStore: (select: (_state: { theme: unknown }) => unknown) =>
+    select({ theme: appliedTheme.current }),
+}))
 
 /** The part of PostCSS (a dependency of Vite) this test reads. */
 interface CssParent {
@@ -128,13 +145,20 @@ function effectiveColor(
     ["--game-fg", rootTokens.get("--color-field-ink")!] as const,
     ...Object.entries(overrides),
   ])
-  let value =
+  const value =
     classNames
       .split(/\s+/)
       .flatMap((name) => classRules.get(name) ?? [])
       .filter((rule) => rule.prop === prop)
       .sort((a, b) => a.order - b.order)
       .at(-1)?.value ?? "unset"
+  const resolved = resolveCssValue(value, tokens)
+  const color = cssColorToPixiNumber(resolved)
+  if (color === null) throw new Error(`${prop} of "${classNames}" is ${resolved}`)
+  return color
+}
+
+function resolveCssValue(value: string, tokens: Map<string, string>): string {
   for (
     let match = /^var\((--[\w-]+)\)$/.exec(value);
     match;
@@ -142,9 +166,7 @@ function effectiveColor(
   ) {
     value = tokens.get(match[1]!) ?? "undefined token"
   }
-  const hex = /^#([\da-f]{3}|[\da-f]{6})$/i.exec(value)?.[1]
-  if (!hex) throw new Error(`${prop} of "${classNames}" is ${value}`)
-  return parseInt(hex.length === 3 ? hex.replace(/./g, "$&$&") : hex, 16)
+  return value
 }
 
 const pyramidHud = (
@@ -321,6 +343,126 @@ describe("stage color classes in the built CSS", () => {
         effectiveColor(track, "background-color", whiteAccent),
       ),
     ).toBeGreaterThanOrEqual(3)
+  })
+})
+
+/**
+ * The app applies this accent; `stylesheet` is what the theme.css of a skeleton
+ * sets on :root. Returns the winning variables on <html>.
+ */
+function applyAccent(
+  accentColor: string,
+  stylesheet: Record<string, string> = {},
+): Record<string, string> {
+  const inline: Record<string, string> = {}
+  vi.stubGlobal("document", {
+    documentElement: {
+      dataset: {},
+      style: {
+        setProperty: (name: string, value: string) => {
+          inline[name] = value
+        },
+      },
+    },
+    getElementById: () => null,
+  })
+  const theme = { ...DEFAULT_THEME, accentColor }
+  appliedTheme.current = theme
+  applyTheme(theme)
+  const tokens = { ...stylesheet, ...inline }
+  const computed = new Map([...rootTokens, ...Object.entries(tokens)])
+  vi.stubGlobal("getComputedStyle", () => ({
+    getPropertyValue: (name: string) =>
+      resolveCssValue(computed.get(name) ?? "", computed),
+  }))
+  return tokens
+}
+
+describe("podium points on the accent block", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    appliedTheme.current = DEFAULT_THEME
+  })
+
+  /** Text and block color of every points label and number on the podium. */
+  const pointsColors = (scores: number[], theme: Record<string, string>) => {
+    const html = markupOf(
+      <Podium
+        data={{
+          subject: "Quiz",
+          top: scores.map((points) => ({
+            id: `p-${points}`,
+            clientId: `p-${points}`,
+            connected: true,
+            username: `P${points}`,
+            points,
+            streak: 0,
+          })),
+        }}
+      />,
+    )
+    const blocks = html
+      .split(/(?=<div class="[^"]*bg-brand-accent[^"]*")/)
+      .slice(1)
+    expect(blocks).toHaveLength(scores.length)
+
+    return blocks.flatMap((block) => {
+      const surface = /class="([^"]*)"/.exec(block)![1]!
+      const texts = [
+        ...block.matchAll(
+          /<p class="([^"]*)">(?:game:podium\.points|\d{4})<\/p>/g,
+        ),
+      ]
+      expect(texts).toHaveLength(2)
+      return texts.map(([, text]) => {
+        expect(text).not.toMatch(/(^|\s)opacity-/)
+        return {
+          // Text without its own color inherits the one of the block.
+          text: effectiveColor(`${surface} ${text}`, "color", theme),
+          block: effectiveColor(surface, "background-color", theme),
+        }
+      })
+    })
+  }
+
+  it.each(
+    [
+      ["default", DEFAULT_THEME.accentColor],
+      ["white", "#ffffff"],
+      ["ink", "#0E1120"],
+      ["violet", "#7c3aed"],
+      // Neither ink nor white reaches 4.5:1 here.
+      ["indigo", "#6366f1"],
+    ].flatMap(([accent, color]) => [
+      [accent!, "three winners", color!, [2103, 1850, 1732]] as const,
+      [accent!, "a single winner", color!, [2103]] as const,
+    ]),
+  )("are readable on the %s accent for %s", (_accent, _name, color, scores) => {
+    const theme = applyAccent(color)
+    for (const { text, block } of pointsColors([...scores], theme)) {
+      expect(pixiContrastRatio(text, block)).toBeGreaterThanOrEqual(4.5)
+    }
+  })
+
+  it("keep the readable contrast color of a theme.css on a dark accent", () => {
+    const cream = rootTokens.get("--color-field-cream")!
+    const theme = applyAccent("#0E1120", { "--accent-contrast-text": cream })
+    // Not only here: the variable stays what the stylesheet says everywhere.
+    expect(theme["--accent-contrast-text"]).toBe(cream)
+    for (const { text } of pointsColors([2103, 1850, 1732], theme)) {
+      expect(text).toBe(effectiveColor("bg-field-cream", "background-color"))
+    }
+  })
+
+  it("checks an RGB contrast token against the actual accent from the stylesheet", () => {
+    const theme = applyAccent("#0E1120", {
+      "--accent-contrast-text": "rgb(14 17 32)",
+    })
+    for (const scores of [[2103], [2103, 1850, 1732]]) {
+      for (const { text, block } of pointsColors(scores, theme)) {
+        expect(pixiContrastRatio(text, block)).toBeGreaterThanOrEqual(4.5)
+      }
+    }
   })
 })
 

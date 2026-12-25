@@ -159,6 +159,20 @@ test.describe("WP-QEI-13: Inspector Flow", () => {
     await expect(page.getByRole("button", { name: "Antwort A als richtig markieren" })).toHaveAttribute("aria-pressed", "true")
     await page.getByRole("button", { name: "Antwort B als richtig markieren" }).click()
 
+    // One correct answer is not enough for this type. Older builds mark a
+    // second one on the switch, so start from exactly one.
+    const markB = page.getByRole("button", {
+      name: "Antwort B als richtig markieren",
+      exact: true,
+    })
+    if ((await markB.getAttribute("aria-pressed")) === "true") await markB.click()
+    await expect(markB).toHaveAttribute("aria-pressed", "false")
+    await page.getByRole("button", { name: /^Speichern/ }).click()
+    await expect(
+      page.getByText("Wähle mindestens zwei richtige Antworten aus.").first(),
+    ).toBeVisible()
+    await markB.click()
+
     await saveQuiz(page)
 
     await page.goto("/manager/config/quiz")

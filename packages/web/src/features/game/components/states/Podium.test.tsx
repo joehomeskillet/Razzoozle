@@ -1,6 +1,10 @@
-import { describe, expect, it, vi } from "vitest"
+import { afterEach, describe, expect, it, vi } from "vitest"
+import { act } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import type { ManagerStatusDataMap } from "@razzoozle/common/types/game/status"
+import type { DomElement } from "@razzoozle/web/experiences/shared/test-utils/dom-shim"
+import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
+import { mount, resetHarness } from "@razzoozle/web/features/manager/components/configurations/testHarness"
 import Podium, {
   deriveApparitionFromElapsed,
   shouldFireGameWinCelebration,
@@ -82,6 +86,30 @@ const base: Finished = {
 
 const render = (data: Partial<Finished> = {}) =>
   renderToStaticMarkup(<Podium stickers data={{ ...base, ...data }} />)
+
+describe("Podium standings toggle", () => {
+  afterEach(async () => {
+    await resetHarness()
+    useManagerStore.setState({ terminalView: null })
+  })
+
+  it("returns to the same podium without enabling the heading entrance again", async () => {
+    const root = await mount(<Podium data={base} />)
+    const wrapper = root.children[0] as DomElement
+    const podium = wrapper.children[0] as DomElement
+    const heading = podium.children[0] as DomElement
+    expect(heading.tagName).toBe("H2")
+    expect(heading.getAttribute("class")).toContain("anim-show")
+
+    await act(async () => useManagerStore.setState({ terminalView: "recap_leaderboard" }))
+    expect(wrapper.getAttribute("class")).toBe("hidden")
+
+    await act(async () => useManagerStore.setState({ terminalView: "final_results" }))
+    expect(wrapper.children[0]).toBe(podium)
+    expect(podium.children[0]).toBe(heading)
+    expect(heading.getAttribute("class")).not.toContain("anim-show")
+  })
+})
 
 describe("Podium (SSR regression, WP-KIT-14 / WP-KIT-15)", () => {
   it("renders the podium structure without throwing (react-confetti's lazy+Suspense pattern is gone)", () => {

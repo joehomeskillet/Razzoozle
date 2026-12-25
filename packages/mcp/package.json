@@ -8,6 +8,7 @@
     "build": "node esbuild.config.js",
     "start": "node dist/index.cjs",
     "types": "tsc --noEmit",
+    "test": "node --import tsx --test src/tools/ai.test.ts",
     "format": "prettier --check . --log-level warn",
     "format:fix": "prettier --write . --log-level warn",
     "smoke": "tsx scripts/smoke.ts"
