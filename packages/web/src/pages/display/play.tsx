@@ -2,6 +2,7 @@ import {
   DISPLAY_HEARTBEAT_INTERVAL_MS,
   EVENTS,
 } from "@razzoozle/common/constants"
+import { STATUS } from "@razzoozle/common/types/game/status"
 import Button from "@razzoozle/web/components/Button"
 import Loader from "@razzoozle/web/components/Loader"
 import PinInput from "@razzoozle/web/components/PinInput"
@@ -254,11 +255,25 @@ const DisplayPlayPage = () => {
     heldStatus.current = null
   })
 
-  // PIN_JOIN already claims the display role and replays the snapshot.
-  const { status, experienceTransition } = useManagerGameSession(
-    pin ? undefined : gameId,
-    { reconnectIfConnected: true, shownGameId: gameId },
-  )
+  const { status, experienceTransition } = useManagerGameSession(undefined, {
+    shownGameId: gameId,
+  })
+
+  // PIN_JOIN already replays the snapshot. A code-paired or token kiosk
+  // reconnect must stay read-only even if the socket has a manager session.
+  const reconnectDisplay = useCallback(() => {
+    if (!pin && gameId) {
+      const request = { gameId, displayOnly: true }
+      socket.emit(EVENTS.MANAGER.RECONNECT, request)
+    }
+  }, [pin, gameId, socket])
+
+  useEvent("connect", reconnectDisplay)
+  useEffect(() => {
+    if (socket.connected) {
+      reconnectDisplay()
+    }
+  }, [socket, reconnectDisplay])
 
   const cached = heldStatus.current
   let visibleStatus: ShownStatus | null = null
@@ -284,6 +299,9 @@ const DisplayPlayPage = () => {
       experienceTransition &&
       experienceTransition.mode !== "classic",
   )
+  const isPlayerLobby =
+    visibleStatus?.name === STATUS.WAIT &&
+    (visibleStatus.data as { text?: string }).text === "game:waitingForPlayers"
   const VisibleState =
     visibleStatus &&
     isKeyOf(GAME_STATE_COMPONENTS_MANAGER, visibleStatus.name)
@@ -338,7 +356,7 @@ const DisplayPlayPage = () => {
   // on this idle screen forever for pyramid_climb / deep_sea_escape /
   // flower_battle (crit-1): the manager's own screen never showed the bug
   // because broadcast_status backfills it a raw STATUS directly.
-  if (!gameId || (!visibleStatus && !showExperience)) {
+  if (!gameId || ((!visibleStatus || isPlayerLobby) && !showExperience)) {
     return (
       <div className="flex h-full w-full flex-col items-center justify-center gap-[3vh] text-center">
         <Loader className="h-[12vh]" />
@@ -354,7 +372,7 @@ const DisplayPlayPage = () => {
   // GameWrapper with `manager` chrome but `controls={false}` → a clean,
   // distraction-free presentation sized for a beamer/TV.
   return (
-    <div className="display-stage h-full w-full">
+    <div className="display-stage h-full w-full cursor-none">
       <GameWrapper
         statusName={status?.name}
         // WP-958F-W: stable content key while a non-classic ExperienceDisplay is
@@ -376,7 +394,15 @@ const DisplayPlayPage = () => {
           <ExperienceDisplay data={experienceTransition} />
         ) : (
           visibleStatus &&
-          VisibleState && <VisibleState data={visibleStatus.data as never} />
+          VisibleState && (
+            <VisibleState
+              data={visibleStatus.data as never}
+              {...((visibleStatus.name === STATUS.SHOW_ROOM ||
+                visibleStatus.name === STATUS.SHOW_ROUND_RECAP) && {
+                controls: false,
+              })}
+            />
+          )
         )}
       </GameWrapper>
     </div>

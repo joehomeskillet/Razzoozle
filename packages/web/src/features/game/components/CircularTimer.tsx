@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next"
 interface Props {
   /** Remaining whole seconds to display in the centre and drive the ring. */
   seconds: number
-  /** The question's total time, i.e. the value `seconds` started from. */
+  /** The full duration in seconds, including any adjustments. */
   total: number
   /** Size of the SVG square in pixels or as a CSS length. Defaults to 88 px. */
   size?: number | string
@@ -50,14 +50,10 @@ const URGENT_STROKE = "var(--timer-urgent)"
  */
 const CircularTimer = ({ seconds, total, size = 88, className }: Props) => {
   const { t } = useTranslation()
-  // Clamp the displayed seconds and the fill fraction so a late/early tick or a
-  // bad `total` (0/NaN) can never produce a negative offset or a NaN dash.
+  // Keep the countdown visible even if an updated tick arrives before the total.
+  // Clamp the ring separately to keep its offset in range.
   const safeTotal = Number.isFinite(total) && total > 0 ? total : 0
-  const safeSeconds = Number.isFinite(seconds)
-    ? safeTotal > 0
-      ? Math.min(safeTotal, Math.max(0, seconds))
-      : Math.max(0, seconds)
-    : 0
+  const safeSeconds = Number.isFinite(seconds) ? Math.max(0, seconds) : 0
   const fraction = safeTotal > 0 ? Math.min(1, safeSeconds / safeTotal) : 0
   // Full ring at fraction=1 (offset 0), empty at fraction=0 (offset = full ring).
   const dashOffset = CIRCUMFERENCE * (1 - fraction)

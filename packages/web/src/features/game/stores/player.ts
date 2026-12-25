@@ -121,7 +121,7 @@ interface PlayerStore<T> {
    */
   setGameId: (_gameId: string | null) => void
 
-  /** Merges, since the server's reconnect state does not carry the avatar. */
+  /** Merges the reconnect snapshot, including the avatar when present. */
   setPlayer: (_state: PlayerState) => void
   login: (_username: string) => void
   /**
