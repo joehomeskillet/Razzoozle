@@ -36,11 +36,17 @@ export function registerAiTools(server: McpServer): void {
           .max(8)
           .optional()
           .describe("BCP-47-ish language code (default de)."),
+        mediaUrl: z
+          .string()
+          .optional()
+          .describe(
+            "drop-pin only, required there: the picture to place the pin on (e.g. a /media/...webp from generate_question_image, or an absolute URL). The model does not see it, so check the returned hotspots.",
+          ),
       },
     },
-    async ({ topic, type, language }: { topic: string; type?: string; language?: string }) => {
+    async ({ topic, type, language, mediaUrl }: { topic: string; type?: string; language?: string; mediaUrl?: string }) => {
       try {
-        return ok(await generateQuestion(topic, type as (typeof QUESTION_TYPES)[number], language))
+        return ok(await generateQuestion(topic, type as (typeof QUESTION_TYPES)[number], language, mediaUrl))
       } catch (e) {
         return fail(e)
       }
