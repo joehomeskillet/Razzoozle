@@ -1949,6 +1949,24 @@ async fn shutdown_saves_snapshot_before_waiting_for_results() {
 }
 
 #[tokio::test]
+async fn shutdown_returns_durable_results_when_no_writer_was_active() {
+    let (game_id, pending, saved) = {
+        let _guard = ConfigPathGuard::acquire().unwrap();
+        let (registry, game_id) = registry_with_finished_game().await;
+        let pending = snapshot::save_shutdown_snapshot(&registry, None).await;
+        (game_id, pending, snapshot::load_snapshot().await)
+    };
+
+    assert_eq!(saved.pending_results.len(), 1);
+    assert_eq!(pending.len(), 1);
+    assert_eq!(pending[0].game_id, game_id);
+    assert_eq!(
+        serde_json::to_value(pending[0].as_ref()).unwrap(),
+        serde_json::to_value(&saved.pending_results[0]).unwrap()
+    );
+}
+
+#[tokio::test]
 async fn concurrent_snapshots_do_not_break_each_other() {
     let _guard = ConfigPathGuard::acquire().unwrap();
     let registry = tokio::sync::RwLock::new(GameRegistry::new(&None, test_quiz()).await);

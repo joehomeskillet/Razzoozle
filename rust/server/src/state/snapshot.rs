@@ -1128,10 +1128,11 @@ pub(crate) async fn save_finale_snapshot(registry: &RwLock<GameRegistry>) -> Res
     Ok(())
 }
 
+/// Checkpoint the registry and return the durably saved results still awaiting persistence.
 pub(crate) async fn save_shutdown_snapshot(
     registry: &RwLock<GameRegistry>,
     result_task: Option<tokio::task::JoinHandle<()>>,
-) {
+) -> Vec<Arc<PendingGameResult>> {
     if let Some(task) = result_task {
         // Protect current games and the outbox before a slow database can delay shutdown.
         if let Err(error) = save_finale_snapshot(registry).await {
@@ -1142,9 +1143,15 @@ pub(crate) async fn save_shutdown_snapshot(
         }
     }
     // Record any acknowledgements received while the result task drained.
-    match save_finale_snapshot(registry).await {
-        Ok(()) => info!("Final snapshot saved"),
-        Err(error) => warn!("Failed to save final snapshot: {}", error),
+    match save_snapshot_impl(registry, true).await {
+        Ok(pending) => {
+            info!("Final snapshot saved");
+            pending
+        }
+        Err(error) => {
+            warn!("Failed to save final snapshot: {}", error);
+            Vec::new()
+        }
     }
 }
 
