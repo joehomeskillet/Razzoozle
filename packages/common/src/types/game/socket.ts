@@ -718,7 +718,7 @@ export interface ServerToClientEvents {
   // displayToken: only for a display paired by code, to come back on its own.
   [EVENTS.DISPLAY.PAIR_SUCCESS]: (_data: { gameId: string; displayToken?: string }) => void
   [EVENTS.DISPLAY.PAIR_ERROR]: (_message: string) => void
-  [EVENTS.DISPLAY.MUTED]: (_data: { muted: boolean }) => void
+  [EVENTS.DISPLAY.MUTED]: (_data: { gameId: string; muted: boolean }) => void
 
   // WP-15 — display live status (manager-facing). lastPingAt is epoch seconds
   // (dayjs().unix()), matching DisplayPairing.createdAt; manager renders relative.
@@ -901,7 +901,7 @@ export interface ClientToServerEvents {
   [EVENTS.DISPLAY.PIN_JOIN]: (_data: { pin: string; gameId?: string }) => void
   [EVENTS.DISPLAY.RECONNECT]: (_data: { gameId: string; token: string }) => void
   // Host only: the displays of the game follow the host's sound switch.
-  [EVENTS.DISPLAY.SET_MUTED]: (_data: { gameId: string; muted: boolean }) => void
+  [EVENTS.DISPLAY.SET_MUTED]: (_data: { gameId: string; muted: boolean; initialize?: boolean }) => void
   // WP-15 — display heartbeat (C2S). name optional; clamped server-side.
   [EVENTS.DISPLAY.PING]: (_data: { gameId: string; name?: string }) => void
 

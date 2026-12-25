@@ -3327,8 +3327,6 @@ test.describe("FX5 phone solo layout & focus ring checks", () => {
           expect((await box(page.getByTestId("solo-hotspot-image"))).height).toBeGreaterThanOrEqual(143)
           if (viewport.height < 600) continue
         }
-        const actionRow = page.getByTestId("stage-action-row")
-        const rowBox = await box(actionRow)
         for (const id of item.targets) {
           const el = page.getByTestId(id)
           await expect(el).toBeVisible()

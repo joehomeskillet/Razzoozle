@@ -16,11 +16,12 @@ import {
 } from "@razzoozle/web/features/game/contexts/socket-context"
 import { useManagerGameSession } from "@razzoozle/web/features/game/hooks/useManagerGameSession"
 import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
+import { useSoundStore } from "@razzoozle/web/features/game/stores/sound"
 import { isKeyOf } from "@razzoozle/web/features/game/utils/constants"
 import { GAME_STATE_COMPONENTS_MANAGER } from "@razzoozle/web/features/game/utils/presenterStates"
 import { useThemeStore } from "@razzoozle/web/features/theme/store"
 import { createFileRoute, useNavigate, useSearch } from "@tanstack/react-router"
-import { type FormEvent, useCallback, useEffect, useRef, useState } from "react"
+import { type FormEvent, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 
 // Fullscreen display "play" view.
@@ -122,6 +123,16 @@ const DisplayPlayPage = () => {
   const awaitingToken = useRef(false)
   const pinRejected = useRef(false)
   const heldStatus = useRef<{ gameId: string; status: ShownStatus } | null>(null)
+  const setDisplayMuted = useSoundStore((s) => s.setDisplayMuted)
+
+  // The first PIN join hydrates the display before PAIR_SUCCESS names the game.
+  useEvent(EVENTS.DISPLAY.MUTED, ({ gameId: sourceGameId, muted }) => {
+    const expectedGameId = gameIdParam ?? gameId
+    if (sourceGameId === expectedGameId || (!expectedGameId && awaitingPin.current)) {
+      setDisplayMuted(muted)
+    }
+  })
+  useLayoutEffect(() => () => setDisplayMuted(null), [gameIdParam, setDisplayMuted])
 
   const sendPinJoin = useCallback(() => {
     if (!pin || joinedThisConnection.current) {
@@ -209,7 +220,7 @@ const DisplayPlayPage = () => {
   // operator can enter another PIN. A stray error during a code-paired game
   // is not that reply and leaves the running game alone.
   useEvent(EVENTS.DISPLAY.PAIR_ERROR, (message) => {
-    // The token is void, e.g. after a server restart. A signed-in browser may
+    // The token is void, e.g. when an older snapshot was restored. A signed-in browser may
     // still get in; for anyone else UNAUTHORIZED ends the pairing.
     if (awaitingToken.current) {
       window.sessionStorage.removeItem(DISPLAY_TOKEN_STORAGE_KEY)
@@ -226,6 +237,7 @@ const DisplayPlayPage = () => {
     joinedThisConnection.current = false
     pinRejected.current = true
     heldStatus.current = null
+    setDisplayMuted(null)
     resetStatus()
     setExperienceTransition(null)
     useManagerStore.setState({ gameId: null })
@@ -251,6 +263,7 @@ const DisplayPlayPage = () => {
     }
 
     setPairingLost(true)
+    setDisplayMuted(null)
   })
 
   // WP-15 — once paired, the display heartbeats so the manager's live status
@@ -280,6 +293,7 @@ const DisplayPlayPage = () => {
 
   useEvent(EVENTS.GAME.RESET, () => {
     heldStatus.current = null
+    setDisplayMuted(null)
     window.sessionStorage.removeItem(PIN_STORAGE_KEY)
     window.sessionStorage.removeItem(PIN_GAME_STORAGE_KEY)
     window.sessionStorage.removeItem(DISPLAY_TOKEN_STORAGE_KEY)

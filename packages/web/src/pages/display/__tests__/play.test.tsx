@@ -538,13 +538,20 @@ describe("display/play reconnect", () => {
   it("follows the host's sound switch without changing this browser's own setting", () => {
     const stored = vi.fn()
     vi.stubGlobal("localStorage", { getItem: () => null, setItem: stored })
-    act(() => root.render(createElement(Layout)))
+    mount()
 
-    receive(EVENTS.DISPLAY.MUTED, { muted: true })
+    receive(EVENTS.DISPLAY.MUTED, { gameId: "game-a", muted: true })
     expect(useSoundStore.getState().muted).toBe(true)
-    receive(EVENTS.DISPLAY.MUTED, { muted: false })
+    receive(EVENTS.DISPLAY.MUTED, { gameId: "old-game", muted: false })
+    expect(useSoundStore.getState().muted).toBe(true)
+    receive(EVENTS.DISPLAY.MUTED, { gameId: "game-a", muted: false })
     expect(useSoundStore.getState().muted).toBe(false)
     expect(stored).not.toHaveBeenCalled()
+
+    receive(EVENTS.DISPLAY.MUTED, { gameId: "game-a", muted: true })
+    act(() => root.unmount())
+    root = createRoot(container as unknown as HTMLElement)
+    expect(useSoundStore.getState().muted).toBe(false)
   })
 
   it("scales the type with the screen on display pages only", () => {

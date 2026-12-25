@@ -179,9 +179,9 @@ describe("satellite lobby", () => {
 
   it("follows the host's sound switch", async () => {
     await render(<SatelliteManagerPage />)
-    await receive(EVENTS.DISPLAY.MUTED, { muted: true })
+    await receive(EVENTS.DISPLAY.MUTED, { gameId: "game-a", muted: true })
     expect(useSoundStore.getState().muted).toBe(true)
-    await receive(EVENTS.DISPLAY.MUTED, { muted: false })
+    await receive(EVENTS.DISPLAY.MUTED, { gameId: "game-a", muted: false })
     expect(useSoundStore.getState().muted).toBe(false)
   })
 

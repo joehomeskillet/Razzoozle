@@ -1,6 +1,7 @@
 use super::session::send_player_state;
 use super::HandlerCtx;
 use crate::socket::lifecycle::flower_battle_emit::migrate_socket_keyed_cache;
+use crate::socket::manager::balance_teams;
 use crate::socket::SocketOps;
 use crate::state::{socket_role, Game};
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine as _};
@@ -327,22 +328,6 @@ pub(super) fn register_login(socket: &SocketRef, ctx: HandlerCtx) {
                                     }
                                 };
 
-                                let (team_mode, team_assignment_auto, is_experience_team_mode, game_already_started) =
-                                {
-                                    let game = game_ref.lock().unwrap();
-                                    (
-                                        game.selected_modes.team_mode.unwrap_or(false),
-                                        game.selected_modes.team_assignment
-                                            == razzoozle_protocol::game::TeamAssignment::Auto,
-                                        matches!(
-                                            game.selected_modes.experience_mode,
-                                            Some(razzoozle_protocol::game::ExperienceMode::PyramidClimb)
-                                                | Some(razzoozle_protocol::game::ExperienceMode::FlowerBattle)
-                                        ),
-                                        game.engine.phase != GamePhase::ShowRoom,
-                                    )
-                                };
-
                                 let (game_id_ret, manager_socket_id, player, total_players, ghost_old_socket_ids) =
                                 {
                                     let mut game = game_ref.lock().unwrap();
@@ -478,25 +463,36 @@ pub(super) fn register_login(socket: &SocketRef, ctx: HandlerCtx) {
                                         player.identifier_hash = Some(sid_str);
                                     }
 
-                                    if should_auto_assign_team(
-                                        team_mode,
+                                    let game_already_started = game.engine.phase != GamePhase::ShowRoom;
+                                    let assigned_team = if should_auto_assign_team(
+                                        game.selected_modes.team_mode.unwrap_or(false),
                                         player.team_id.is_some(),
-                                        team_assignment_auto,
-                                        is_experience_team_mode,
+                                        game.selected_modes.team_assignment
+                                            == razzoozle_protocol::game::TeamAssignment::Auto,
+                                        matches!(
+                                            game.selected_modes.experience_mode,
+                                            Some(razzoozle_protocol::game::ExperienceMode::PyramidClimb)
+                                                | Some(razzoozle_protocol::game::ExperienceMode::FlowerBattle)
+                                        ),
                                         game_already_started,
                                     ) {
+                                        let game = &mut *game;
                                         let counts: Vec<(bool, Option<&str>)> = game
                                             .players
                                             .iter()
                                             .filter(|p| p.id != player.id)
                                             .map(|p| (p.connected, p.team_id.as_deref()))
                                             .collect();
-                                        let team = if game_already_started {
-                                            crate::socket::manager::balance_teams::smallest_team_in_use(&counts)
+                                        if game_already_started {
+                                            balance_teams::assign_late_join_team(&counts, &mut game.starting_teams)
                                         } else {
-                                            crate::socket::manager::balance_teams::smallest_team(&counts)
+                                            Some(balance_teams::smallest_team(&counts))
                                         }
-                                        .to_string();
+                                    } else {
+                                        None
+                                    };
+                                    if let Some(team) = assigned_team {
+                                        let team = team.to_string();
                                         if let Some(p) =
                                             game.players.iter_mut().find(|p| p.id == player.id)
                                         {
@@ -545,7 +541,7 @@ pub(super) fn register_login(socket: &SocketRef, ctx: HandlerCtx) {
                                     if in_lobby {
                                         let wait_status = GameStatus::Wait(WaitData {
                                             text: "game:waitingForPlayers".to_string(),
-                                            team_mode: Some(team_mode),
+                                            team_mode: Some(game.selected_modes.team_mode.unwrap_or(false)),
                                         });
                                         socket.emit(constants::game::STATUS, &wait_status).ok();
                                     }

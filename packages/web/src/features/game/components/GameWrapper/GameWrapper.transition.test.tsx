@@ -10,7 +10,7 @@ import { usePlayerStore } from "@razzoozle/web/features/game/stores/player"
 import { useSoundStore } from "@razzoozle/web/features/game/stores/sound"
 import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
-import { afterEach, beforeEach, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 // Real motion/react on a frame loop the test can stop: a stopped loop is an
 // animation that never ends.
@@ -46,7 +46,6 @@ vi.mock("@razzoozle/web/features/game/contexts/socket-context", () => ({
 vi.mock("@razzoozle/web/features/game/utils/firstCorrectSound", () => ({
   preloadFirstCorrectSound: vi.fn(),
 }))
-vi.mock("./AvToggles", () => ({ default: () => null }))
 vi.mock("@razzoozle/web/features/manager/components/DisplayControl", () => ({ default: () => null }))
 vi.mock("@razzoozle/web/features/manager/components/DisplayStatusCard", () => ({ default: () => null }))
 vi.mock("@razzoozle/web/features/manager/components/SimControl", () => ({ default: () => null }))
@@ -180,13 +179,13 @@ it("follows status changes in quick succession", async () => {
 type ButtonProps = { onClick: () => void; className: string; "aria-pressed"?: boolean }
 
 /** React props of the first host button whose props match. */
-const hostButton = (name: string, node: DomElement = container): ButtonProps | undefined => {
+const hostButton = (name: string, node: DomElement = container, value?: string): ButtonProps | undefined => {
   if (node.nodeType !== 1) return undefined
   const key = Object.keys(node).find((candidate) => candidate.startsWith("__reactProps"))
   const props = (key ? Reflect.get(node, key) : {}) as ButtonProps
-  if (name in props && node.tagName === "BUTTON") return props
+  if (name in props && node.tagName === "BUTTON" && (value === undefined || Reflect.get(props, name) === value)) return props
   for (const child of node.children) {
-    const found = hostButton(name, child as DomElement)
+    const found = hostButton(name, child as DomElement, value)
     if (found) return found
   }
 
@@ -227,38 +226,60 @@ it("sends no host command while offline and lets a lost click be repeated", asyn
   expect(nextBlocked()).toBe(false)
 })
 
-it("tells the displays about the host's sound switch, again after every reconnect", async () => {
-  const wrapper = async (isConnected: boolean, props: { manager?: boolean; controls?: boolean }) => {
-    connection.isConnected = isConnected
-    await act(async () => root.render(<GameWrapper statusName={STATUS.SHOW_ROOM} {...props} />))
-  }
-  const sent = () =>
-    connection.socket.emit.mock.calls
-      .filter(([event]) => event === EVENTS.DISPLAY.SET_MUTED)
-      .map(([, payload]) => payload)
-  const switched = (muted: boolean) => ({ gameId: "game-a", muted })
-  connection.socket.emit.mockClear()
-  useManagerStore.setState({ gameId: "game-a", awaitingSync: false })
-  useSoundStore.setState({ muted: true })
+describe("beamer sound", () => {
+  const render = (props: { manager?: boolean; controls?: boolean } = { manager: true }) =>
+    act(async () => root.render(<GameWrapper statusName={STATUS.SHOW_ROOM} {...props} />))
+  const sent = () => connection.socket.emit.mock.calls
+    .filter(([event]) => event === EVENTS.DISPLAY.SET_MUTED)
+    .map(([, payload]) => payload)
+  const click = (action: "mute" | "unmute") =>
+    act(async () => hostButton("aria-label", container, `game:controls.${action}`)!.onClick())
 
-  // Phones and displays have their own switch or follow the host's.
-  await wrapper(true, {})
-  await wrapper(true, { manager: true, controls: false })
-  expect(sent()).toEqual([])
+  beforeEach(() => {
+    connection.isConnected = true
+    connection.socket.connected = true
+    connection.socket.emit.mockClear()
+    useManagerStore.setState({ gameId: "game-a", awaitingSync: false })
+    useSoundStore.setState({ muted: true, localMuted: true })
+  })
 
-  await wrapper(true, { manager: true })
-  expect(sent()).toEqual([switched(true)])
-  await act(async () => useSoundStore.getState().toggle())
-  expect(sent()).toEqual([switched(true), switched(false)])
+  afterEach(() => {
+    act(() => {
+      useSoundStore.setState({ muted: false, localMuted: false })
+      useManagerStore.setState({ gameId: null, awaitingSync: false })
+    })
+  })
 
-  await wrapper(false, { manager: true })
-  await act(async () => useSoundStore.getState().toggle())
-  expect(sent()).toHaveLength(2)
-  await wrapper(true, { manager: true })
-  expect(sent().slice(2)).toEqual([switched(true)])
+  it("offers the local mute preference as an initial value once when the host opens the game", async () => {
+    await render({})
+    await render({ manager: true, controls: false })
+    expect(sent()).toEqual([])
 
-  useSoundStore.setState({ muted: false })
-  useManagerStore.setState({ gameId: null })
+    await render()
+    await render()
+    expect(sent()).toEqual([{ gameId: "game-a", muted: true, initialize: true }])
+  })
+
+  it("sends an explicit offline switch once after host synchronization", async () => {
+    await render()
+    await click("unmute")
+    expect(sent().at(-1)).toEqual({ gameId: "game-a", muted: false })
+    connection.socket.emit.mockClear()
+
+    connection.isConnected = false
+    connection.socket.connected = false
+    await act(async () => useManagerStore.setState({ awaitingSync: true }))
+    await click("mute")
+    expect(sent()).toEqual([])
+
+    connection.isConnected = true
+    connection.socket.connected = true
+    await render()
+    expect(sent()).toEqual([])
+    await act(async () => useManagerStore.setState({ awaitingSync: false }))
+    await render()
+    expect(sent()).toEqual([{ gameId: "game-a", muted: true }])
+  })
 })
 
 it("reads auto mode when the reconnect status mounts the toolbar", async () => {

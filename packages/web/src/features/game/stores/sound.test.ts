@@ -37,3 +37,19 @@ it("follows the switch of another window in the same browser", async () => {
   windowB.dispatchEvent(Object.assign(new Event("storage"), { key: null }))
   expect(beamer.getState().muted).toBe(false)
 })
+
+it("keeps the display game's sound when another window changes local sound", async () => {
+  const browser = new EventTarget()
+  const stored = new Map([["rahoot_muted", "true"]])
+  vi.stubGlobal("window", browser)
+  vi.stubGlobal("localStorage", { getItem: (key: string) => stored.get(key) ?? null })
+  const { useSoundStore } = await import("./sound")
+
+  useSoundStore.getState().setDisplayMuted(true)
+  stored.set("rahoot_muted", "false")
+  browser.dispatchEvent(Object.assign(new Event("storage"), { key: "rahoot_muted" }))
+  expect(useSoundStore.getState().muted).toBe(true)
+
+  useSoundStore.getState().setDisplayMuted(null)
+  expect(useSoundStore.getState().muted).toBe(false)
+})

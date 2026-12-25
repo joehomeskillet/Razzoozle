@@ -339,7 +339,7 @@ async fn database_failure_does_not_count_as_a_wrong_class_pin() {
 }
 
 #[tokio::test]
-async fn late_joiner_goes_to_a_team_in_use() {
+async fn late_joiner_goes_to_a_starting_team_after_it_empties() {
     use razzoozle_protocol::game::ExperienceMode;
 
     let (clients, io, sockets, server) = PollingSocketClient::connect_many(1).await;
@@ -350,12 +350,17 @@ async fn late_joiner_goes_to_a_team_in_use() {
         let mut game = game_ref.lock().unwrap();
         game.selected_modes.team_mode = Some(true);
         game.selected_modes.experience_mode = Some(ExperienceMode::PyramidClimb);
-        for (name, team) in [("Mia", "red"), ("Ben", "red"), ("Noah", "blue")] {
+        for (name, team) in [("Mia", "red"), ("Ben", "red"), ("Noah", "green")] {
             game.add_player(name.into(), name.into(), name.into(), None)
                 .unwrap();
             game.players.last_mut().unwrap().team_id = Some(team.into());
+            game.engine.players.last_mut().unwrap().team_id = Some(team.into());
         }
-        game.engine.start().unwrap();
+        // Noah's phone sleeps while the host starts. His team still takes part.
+        game.players.last_mut().unwrap().connected = false;
+        game.start().unwrap();
+        game.players.pop();
+        game.engine.players.pop();
     }
     let registry = Arc::new(RwLock::new(registry));
     register_login(&sockets[0], handler_ctx(&registry, &io, "phone", None));
@@ -371,7 +376,53 @@ async fn late_joiner_goes_to_a_team_in_use() {
     let game = game_ref.lock().unwrap();
     for players in [&game.players, &game.engine.players] {
         let zoe = players.iter().find(|p| p.username == "Zoe").unwrap();
-        assert_eq!(zoe.team_id.as_deref(), Some("blue"));
+        assert_eq!(zoe.team_id.as_deref(), Some("green"));
+    }
+    server.abort();
+}
+
+#[tokio::test]
+async fn late_joiners_open_and_keep_an_opponent_for_a_single_starting_team() {
+    use razzoozle_protocol::game::ExperienceMode;
+
+    let (clients, io, sockets, server) = PollingSocketClient::connect_many(2).await;
+    let mut registry = registry_with_quiz().await;
+    let game_id = create_test_game(&mut registry);
+    let game_ref = registry.get_game_by_id(&game_id).unwrap();
+    {
+        let mut game = game_ref.lock().unwrap();
+        game.selected_modes.team_mode = Some(true);
+        game.selected_modes.experience_mode = Some(ExperienceMode::FlowerBattle);
+        game.add_player("mia".into(), "mia".into(), "Mia".into(), None)
+            .unwrap();
+        game.players[0].team_id = Some("green".into());
+        game.engine.players[0].team_id = Some("green".into());
+        game.start().unwrap();
+    }
+    let registry = Arc::new(RwLock::new(registry));
+    for (i, (name, team)) in [("Zoe", "red"), ("Ben", "green")].into_iter().enumerate() {
+        register_login(&sockets[i], handler_ctx(&registry, &io, name, None));
+        clients[i]
+            .emit(
+                constants::player::LOGIN,
+                json!({ "gameId": game_id, "data": { "username": name } }),
+            )
+            .await;
+        poll_through(&clients[i], &[constants::game::TOTAL_PLAYERS]).await;
+
+        let mut game = game_ref.lock().unwrap();
+        for players in [&game.players, &game.engine.players] {
+            let player = players
+                .iter()
+                .find(|player| player.username == name)
+                .unwrap();
+            assert_eq!(player.team_id.as_deref(), Some(team));
+        }
+        // Keep the newly opened team eligible even when a starting team empties.
+        if i == 0 {
+            game.players.remove(0);
+            game.engine.players.remove(0);
+        }
     }
     server.abort();
 }

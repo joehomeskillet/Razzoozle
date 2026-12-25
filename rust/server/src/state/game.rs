@@ -1,7 +1,7 @@
 use crate::bot::BotManager;
 use rand::Rng;
 use razzoozle_engine::flower_battle::{EffectsState, OfferCacheKey, SeasonState, VoteState};
-use razzoozle_engine::state::{GamePhase, GameState};
+use razzoozle_engine::state::{GameError, GamePhase, GameState};
 use razzoozle_protocol::experience::{
     FinalResultsProjection, GameResultPlayerProjection, PowerupOffer, PyramidConfidenceOutcome,
     TerminalViewKind,
@@ -10,7 +10,7 @@ use razzoozle_protocol::game::SelectedModes;
 use razzoozle_protocol::player::{ItemTypeId, Player, PyramidConfidenceLevel};
 use razzoozle_protocol::quizz::Quizz;
 use razzoozle_protocol::status::{
-    FinishedData, GameStatus, RoundRecapAward, ShowResultData, Status,
+    FinishedData, GameStatus, RoundRecapAward, ShowResultData, ShowStartData, Status,
 };
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
@@ -21,7 +21,7 @@ use tokio::task::JoinHandle;
 use tracing::warn;
 use uuid::Uuid;
 
-use super::{get_now_ms, GAME_EVICTION_TTL_MS};
+use super::{get_now_ms, GAME_EVICTION_TTL_MS, TEAMS};
 use crate::db::users::hash_token;
 use crate::socket::lifecycle::flower_battle_emit::migrate_socket_keyed_cache as rekey;
 
@@ -35,12 +35,14 @@ fn new_player_token() -> String {
 
 /// A display paired by code. Its token lets the same browser come back after a
 /// dropped connection. The server keeps the hash only, and it goes with the game.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct DisplayPairing {
     token_hash: String,
     client_id: String,
     pub name: String,
     /// The connection that last used the token: one display at a time.
+    #[serde(skip)]
     pub socket_id: String,
 }
 
@@ -350,7 +352,9 @@ pub struct Game {
     /// Cached shuffled question indices (if seed is Some).
     /// Permutation of 0..questions.len(); None = natural order.
     pub shuffled_question_indices: Option<Vec<usize>>,
-    /// Displays paired by code. Process-local, never in a snapshot.
+    /// Teams occupied at the start, in TEAMS order.
+    pub starting_teams: [bool; TEAMS.len()],
+    /// Displays paired by code, including their reconnect credentials.
     pub display_pairings: Vec<DisplayPairing>,
     /// Sound switch of the host, repeated to the displays. `None`: never sent.
     pub display_muted: Option<bool>,
@@ -487,9 +491,21 @@ impl Game {
             ],
             question_order_seed: None,
             shuffled_question_indices: None,
+            starting_teams: [false; TEAMS.len()],
             display_pairings: Vec::new(),
             display_muted: None,
         }
+    }
+
+    pub fn start(&mut self) -> Result<ShowStartData, GameError> {
+        let data = self.engine.start()?;
+        // A sleeping phone keeps its seat and its team, so it counts as well.
+        self.starting_teams = TEAMS.map(|team| {
+            self.players
+                .iter()
+                .any(|player| player.team_id.as_deref() == Some(team))
+        });
+        Ok(data)
     }
 
     /// Remember a display paired by code and return its reconnect token.

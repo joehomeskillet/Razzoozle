@@ -100,7 +100,6 @@ const GameWrapper = ({
 }: Props) => {
   const { socket, isConnected } = useSocket()
   const { ready, sendCommand } = useHostCommand()
-  const muted = useSoundStore((s) => s.muted)
   const { player, gameId: playerGameId, status: playerStatus } = usePlayerStore()
   const { gameId, inviteCode, status } = useManagerStore()
   const { questionStates, setQuestionStates } = useQuestionStore()
@@ -151,14 +150,31 @@ const GameWrapper = ({
     presenting && (manager === true || statusName !== STATUS.FINISHED)
   useWakeLock(keepScreenAwake)
 
-  // The beamer has no controls, so it follows the host's sound switch. Sent again
-  // after a reconnect; the server passes it on to displays that join later.
-  const isHost = manager === true && controls
+  const pendingDisplayMute = useRef<{ gameId: string; muted: boolean } | null>(null)
   useEffect(() => {
-    if (isHost && ready && gameId) {
-      socket.emit(EVENTS.DISPLAY.SET_MUTED, { gameId, muted })
+    if (!manager || !controls || pendingDisplayMute.current?.gameId !== gameId) {
+      pendingDisplayMute.current = null
     }
-  }, [socket, isHost, ready, gameId, muted])
+    if (!manager || !controls || !ready || !gameId || !socket.connected) return
+
+    // Only the server knows if a previous host has already set the volume.
+    socket.emit(EVENTS.DISPLAY.SET_MUTED, pendingDisplayMute.current ?? {
+      gameId,
+      muted: useSoundStore.getState().localMuted,
+      initialize: true,
+    })
+    pendingDisplayMute.current = null
+  }, [manager, controls, ready, gameId, socket])
+
+  const changeDisplayMute = (muted: boolean) => {
+    if (!gameId) return
+    const change = { gameId, muted }
+    if (ready && socket.connected) {
+      socket.emit(EVENTS.DISPLAY.SET_MUTED, change)
+    } else {
+      pendingDisplayMute.current = change
+    }
+  }
 
   const toggleAuto = async () => {
     const nextAuto = !autoOn
@@ -486,7 +502,7 @@ const GameWrapper = ({
                       "flex flex-1 flex-wrap items-center justify-center gap-2 p-0 max-xl:order-last max-xl:flex-none max-xl:basis-full max-sm:relative max-sm:gap-0.5",
                     )}
                   >
-                    <AvToggles />
+                    <AvToggles onMuteChange={changeDisplayMute} />
                     {statusName !== STATUS.FINISHED && lowLatencyEnabled && (
                       <LowLatencyHealth />
                     )}
@@ -699,7 +715,7 @@ const GameWrapper = ({
                       "pointer-events-auto flex max-w-full flex-1 flex-wrap items-center justify-center gap-2 p-0 max-xl:order-last max-xl:flex-none max-xl:basis-full max-sm:relative max-sm:gap-0.5",
                     )}
                   >
-                    <AvToggles />
+                    <AvToggles onMuteChange={changeDisplayMute} />
                     {statusName !== STATUS.FINISHED && lowLatencyEnabled && (
                       <LowLatencyHealth />
                     )}
