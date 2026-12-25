@@ -43,7 +43,8 @@
       "editing": "Modifica in corso",
       "chooseTypeHint": "Scegli immagine, video o audio per allegare il contenuto.",
       "targetGone": "La domanda di questa immagine non esiste più. L'immagine non è stata applicata.",
-      "targetChanged": "La nuova immagine non è stata inserita perché nel frattempo ne hai scelta un'altra."
+      "targetChanged": "La nuova immagine non è stata inserita perché nel frattempo ne hai scelta un'altra.",
+      "loadError": "Impossibile caricare questo contenuto multimediale."
     },
     "mediaUrlPlaceholder": "Inserisci URL...",
     "placeholder": "Inizia a scrivere la tua domanda...",
@@ -363,5 +364,8 @@
   "preview": {
     "zoneCount_one": "{{count}} zona",
     "zoneCount_other": "{{count}} zone"
+  },
+  "picker": {
+    "clearSearch": "Cancella ricerca"
   }
 }

@@ -46,7 +46,8 @@
       "editing": "Editing",
       "chooseTypeHint": "Choose image, video or audio to attach the media.",
       "targetGone": "The question for this image no longer exists. The image was not applied.",
-      "targetChanged": "The new image was not added because you have chosen a different one in the meantime."
+      "targetChanged": "The new image was not added because you have chosen a different one in the meantime.",
+      "loadError": "This medium cannot be loaded."
     },
     "mediaUrlPlaceholder": "Enter URL...",
     "placeholder": "Start typing your question...",
@@ -363,5 +364,8 @@
   "preview": {
     "zoneCount_one": "{{count}} zone",
     "zoneCount_other": "{{count}} zones"
+  },
+  "picker": {
+    "clearSearch": "Clear search"
   }
 }

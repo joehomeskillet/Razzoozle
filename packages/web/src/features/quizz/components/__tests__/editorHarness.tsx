@@ -244,6 +244,7 @@ export const setupDom = () => {
 
       return node
     }
+    el.focus = () => focused.push(el.getAttribute("id") ?? "")
     el.setPointerCapture = () => {}
     el.focus = () => {}
     el.getBoundingClientRect = () => ({

@@ -110,12 +110,12 @@ const LabelRow = forwardRef<HTMLDivElement, LabelRowProps>(
 
         <div
           className={clsx(
-            "flex min-h-11 flex-1 items-center gap-2",
+            "flex min-h-11 min-w-0 flex-1 items-center gap-2",
             disabled && "opacity-50"
           )}
           aria-describedby={describedBy || undefined}
         >
-          <div className="flex-1">{children}</div>
+          <div className="min-w-0 flex-1">{children}</div>
         </div>
 
         {description && (

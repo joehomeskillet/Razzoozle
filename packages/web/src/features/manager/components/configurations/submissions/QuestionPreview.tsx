@@ -1,24 +1,12 @@
+import { isUnscoredQuestionType } from "@razzoozle/common/constants"
 import type { Question } from "@razzoozle/common/types/game"
 import Badge from "@razzoozle/web/components/manager/Badge"
 import QuestionMedia from "@razzoozle/web/components/QuestionMedia"
-import {
-  ANSWERS_COLORS,
-  ANSWERS_LABELS,
-} from "@razzoozle/web/features/game/utils/constants"
+import { ANSWERS_LABELS } from "@razzoozle/web/features/game/utils/constants"
+import { TYPE_META_BY_ID } from "@razzoozle/web/lib/questionTypeMeta"
 import clsx from "clsx"
 import { Check, Clock, Timer } from "lucide-react"
 import { useTranslation } from "react-i18next"
-
-// Map the question kind to the existing quizz editor type-label keys so the
-// preview names the type with the same wording the editor uses.
-const TYPE_LABEL_KEY: Record<string, string> = {
-  choice: "quizz:type.choice",
-  boolean: "quizz:type.boolean",
-  slider: "quizz:type.slider",
-  poll: "quizz:type.poll",
-  "multiple-select": "quizz:type.multipleSelect",
-  "type-answer": "quizz:type.typeAnswer",
-}
 
 // Read-only render of the full question for the moderator to vet correctness.
 // Manager-auth only — showing the solution(s) is intended here.
@@ -26,7 +14,7 @@ export const QuestionPreview = ({ question }: { question: Question }) => {
   const { t } = useTranslation()
 
   const type = question.type ?? "choice"
-  const isPoll = type === "poll"
+  const isScored = !isUnscoredQuestionType(type)
   const isSlider = type === "slider"
   const isTypeAnswer = type === "type-answer"
   const solutions = question.solutions ?? []
@@ -35,9 +23,7 @@ export const QuestionPreview = ({ question }: { question: Question }) => {
   return (
     <div className="mt-3 space-y-3 rounded-lg bg-[var(--surface-2)] p-3">
       {/* Type badge */}
-      <Badge>
-        {t(TYPE_LABEL_KEY[type] ?? "quizz:type.choice")}
-      </Badge>
+      <Badge>{t(TYPE_META_BY_ID[type].labelKey)}</Badge>
 
       <p className="font-semibold text-[var(--ink)]">{question.question}</p>
 
@@ -47,29 +33,42 @@ export const QuestionPreview = ({ question }: { question: Question }) => {
         </div>
       )}
 
-      {/* Choice / boolean / poll / multiple-select: answer grid with the
-          correct option(s) highlighted. Poll has no correct answer. */}
+      {/* Sentence builder: the building blocks in solution order. */}
+      {type === "sentence-builder" && (
+        <div className="flex flex-wrap gap-2">
+          {(question.chunks ?? []).map((chunk, ci) => (
+            <Badge
+              key={ci}
+              className="bg-[var(--surface)] break-all text-[var(--ink)]"
+            >
+              {chunk}
+            </Badge>
+          ))}
+        </div>
+      )}
+
+      {/* Answer grid with the correct option(s) highlighted. Unscored types
+          have no correct answer. Console tokens only, no game colors. */}
       {!isSlider && !isTypeAnswer && (question.answers?.length ?? 0) > 0 && (
         <div className="grid gap-2 sm:grid-cols-2">
           {(question.answers ?? []).map((answer, ai) => {
-            const correct = solutions.includes(ai)
+            const correct = isScored && solutions.includes(ai)
 
             return (
               <div
                 key={ai}
                 className={clsx(
-                  "flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium",
-                  ANSWERS_COLORS[ai % ANSWERS_COLORS.length],
+                  "flex items-center gap-2 rounded-lg border border-[var(--line)] px-3 py-2 text-sm font-medium",
                   correct
-                    ? "outline-2 -outline-offset-2 outline-[var(--state-correct)]"
-                    : "opacity-90",
+                    ? "bg-status-online-bg text-status-online-text"
+                    : "bg-[var(--surface)] text-[var(--ink)]",
                 )}
               >
-                <span className="flex size-6 shrink-0 items-center justify-center rounded-md bg-black/20 text-xs font-bold"> {/* token-ok: image-overlay scrim, deferred→W5 */}
+                <span className="flex size-6 shrink-0 items-center justify-center rounded-md bg-[var(--surface-4)] text-xs font-bold text-[var(--ink)]">
                   {ANSWERS_LABELS[ai % ANSWERS_LABELS.length]}
                 </span>
                 <span className="min-w-0 flex-1 break-words">{answer}</span>
-                {!isPoll && correct && (
+                {correct && (
                   <Check className="size-5 shrink-0" aria-hidden />
                 )}
               </div>

@@ -1,0 +1,38 @@
+import { QUESTION_TYPES, UNSCORED_QUESTION_TYPES } from "@razzoozle/common/constants"
+import type { Question } from "@razzoozle/common/types/game"
+import { TYPE_META_BY_ID } from "@razzoozle/web/lib/questionTypeMeta"
+import { renderToStaticMarkup } from "react-dom/server"
+import { expect, it, vi } from "vitest"
+
+import { QuestionPreview } from "./QuestionPreview"
+
+vi.mock("react-i18next", async () => (await import("../testHarness")).i18n)
+
+const render = (question: Partial<Question>) =>
+  renderToStaticMarkup(
+    <QuestionPreview
+      question={{ question: "Q?", cooldown: 5, time: 20, ...question } as Question}
+    />,
+  )
+
+it.each(QUESTION_TYPES)("names the type %s like the editor does", (type) => {
+  expect(render({ type })).toContain(`>${TYPE_META_BY_ID[type].labelKey}<`)
+})
+
+it.each(UNSCORED_QUESTION_TYPES)("marks no solution for %s", (type) => {
+  const html = render({ type, answers: ["A", "B"], solutions: [0] })
+  expect(html).not.toContain("lucide-check")
+  expect(html).not.toContain("status-online")
+})
+
+it("marks the solution of a scored question", () => {
+  const html = render({ type: "choice", answers: ["A", "B"], solutions: [1] })
+  expect(html.match(/lucide-check/g)).toHaveLength(1)
+  expect(html.match(/bg-status-online-bg/g)).toHaveLength(1)
+})
+
+it("lists the building blocks of a sentence in order", () => {
+  const html = render({ type: "sentence-builder", chunks: ["the", "quick"] })
+  expect(html).toContain(">the<")
+  expect(html.indexOf(">quick<")).toBeGreaterThan(html.indexOf(">the<"))
+})
