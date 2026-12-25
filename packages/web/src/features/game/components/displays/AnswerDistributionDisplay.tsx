@@ -13,6 +13,10 @@ interface Props {
   percentages: Record<string, string>
 }
 
+// Bars follow each other by this much, the count appears while its bar grows.
+const BAR_STAGGER = 0.08
+const COUNT_DELAY = 0.3
+
 /**
  * Displays answer distribution as a bar chart with motion animation.
  * Each bar height corresponds to answer frequency percentage.
@@ -28,7 +32,7 @@ export function AnswerDistributionDisplay({
     <motion.div
       className={`mt-8 grid h-40 w-full max-w-3xl items-end gap-4 px-2 lg:h-[clamp(10rem,28vh,32rem)]`}
       style={{ gridTemplateColumns: `repeat(${answers.length}, 1fr)` }}
-      variants={reveal.container()}
+      variants={reveal.container(BAR_STAGGER)}
       initial="hidden"
       animate="visible"
     >
@@ -48,19 +52,25 @@ export function AnswerDistributionDisplay({
               className="size-4 shrink-0 sm:size-5 lg:size-[clamp(1.125rem,2.6vh,2.25rem)]"
             />
             <span>{answerLabel(key)}</span>
-            <span className="text-field-ink rounded-md border border-[var(--border-hairline)] bg-[var(--surface)] px-1.5 tabular-nums lg:px-2">
+            <motion.span
+              className="text-field-ink rounded-md border border-[var(--border-hairline)] bg-[var(--surface)] px-1.5 tabular-nums lg:px-2"
+              initial={reveal.reduced ? false : { opacity: 0 }}
+              animate={{ opacity: 1 }}
+              transition={{
+                ...reveal.tween(),
+                delay: key * BAR_STAGGER + COUNT_DELAY,
+              }}
+            >
               {responses[key] || 0}
-            </span>
+            </motion.span>
           </span>
-          <div
+          <motion.div
             data-testid={`distribution-bar-${key}`}
-            className={clsx("rounded-md", answerColor(key))}
-            style={{
-              height: percentages[key],
-              transition: reveal.reduced
-                ? undefined
-                : "height 320ms cubic-bezier(0.16,1,0.3,1)",
-            }}
+            className={clsx("origin-bottom rounded-md", answerColor(key))}
+            style={{ height: percentages[key] }}
+            initial={reveal.reduced ? false : { scaleY: 0 }}
+            animate={{ scaleY: 1 }}
+            transition={{ ...reveal.tween(0.6), delay: key * BAR_STAGGER }}
           />
         </motion.div>
       ))}

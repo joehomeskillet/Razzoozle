@@ -1,8 +1,6 @@
 // @vitest-environment node
 /**
- * Game-end audio feedback (WP dsgw-1) — the scene now reads `phase` and,
- * on the edge into `game_complete`, fires the game-win audio feedback cue
- * exactly once, regardless of repeated snapshots.
+ * The display owns the game-win cue once the final frame has rendered.
  *
  * `fireFeedback` is mocked: it reaches `Audio`/zustand stores that we inject.
  * jsdom environment allows Pixi.js rendering for layer initialization.
@@ -74,7 +72,7 @@ describe("TrenchScene — game-end audio (WP dsgw-1)", () => {
     scene.destroy()
   })
 
-  it("fires the game-win feedback cue exactly once, even if game_complete repeats across snapshots", () => {
+  it("leaves audio to the display even if game_complete repeats across snapshots", () => {
     const app = new FakeTrenchPixiApp()
     const scene = createTrenchScene(app, {
       palette: MOCK_PALETTE,
@@ -90,8 +88,7 @@ describe("TrenchScene — game-end audio (WP dsgw-1)", () => {
     scene.updateSnapshot(snapshot)
     scene.updateSnapshot(snapshot)
 
-    expect(fireFeedback).toHaveBeenCalledTimes(1)
-    expect(fireFeedback).toHaveBeenCalledWith("game-win")
+    expect(fireFeedback).not.toHaveBeenCalled()
 
     scene.destroy()
   })
@@ -128,7 +125,7 @@ describe("TrenchScene — game-end audio (WP dsgw-1)", () => {
       }),
     ).not.toThrow()
 
-    expect(fireFeedback).toHaveBeenCalledWith("game-win")
+    expect(fireFeedback).not.toHaveBeenCalled()
     scene.destroy()
   })
 })

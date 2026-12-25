@@ -415,6 +415,36 @@ it("shows the search hint and clears the selection when no quiz matches", async 
   }
 })
 
+it("clears a selected quiz when search only shows a different quiz", async () => {
+  currentUseConfig.mockReturnValue({
+    ...fullConfig,
+    quizz: [{ ...QUIZZ, id: "q-2", subject: "Astronomy Bee" }, QUIZZ],
+  })
+  const container = await mount(<ConfigSelectQuizz />)
+  const search = findElement(container, (node) => node.getAttribute("id") === "play-quizz-search")
+  const start = () => findElement(container, (node) => node.getAttribute("data-testid") === "quizz-start-btn")
+  const row = (id: string) => findElement(container, (node) => node.getAttribute("data-testid") === `quizz-row-${id}`)
+
+  try {
+    if (!search) throw new Error("Missing quiz search input")
+    const typeSearch = (value: string) =>
+      React.act(async () => reactProps(search).onChange({ target: { value } }))
+
+    await clickOn(container, "quizz-row-q-1")
+    await typeSearch("astronomy")
+    expect(row("q-1")).toBeUndefined()
+    expect(row("q-2")).toBeDefined()
+    expect(start()?.getAttribute("aria-disabled")).toBe("true")
+
+    await typeSearch("")
+    expect(start()?.getAttribute("aria-disabled")).toBe("true")
+    await clickOn(container, "quizz-row-q-2")
+    expect(start()?.getAttribute("aria-disabled")).not.toBe("true")
+  } finally {
+    await resetHarness()
+  }
+})
+
 it("sends the only allowed end screen when opening the lobby", async () => {
   currentUseConfig.mockReturnValue({
     quizz: [QUIZZ],

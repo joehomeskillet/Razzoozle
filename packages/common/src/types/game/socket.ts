@@ -678,7 +678,9 @@ export interface ServerToClientEvents {
     id?: string
     clientRef?: string
   }) => void
-  [EVENTS.CATALOG.ERROR]: (_message: string) => void
+  // `_deleteId` is set when the error answers a DELETE. With loadFailed the entry
+  // is deleted and only the list is missing.
+  [EVENTS.CATALOG.ERROR]: (_message: string, _deleteId?: string) => void
 
   // AI provider config + generation — server → client. Settings carry only a
   // `keyConfigured` flag per provider (AISettingsPublic), never a secret.
@@ -810,7 +812,10 @@ export interface ClientToServerEvents {
     deltaSeconds: number
   }) => void
   [EVENTS.MANAGER.REVEAL_ANSWER]: (_message: MessageGameId) => void
-  [EVENTS.MANAGER.GET_CONFIG]: () => void
+  // The optional acknowledgement says whether the session is still signed in.
+  [EVENTS.MANAGER.GET_CONFIG]: (
+    ..._args: [] | [_ack: (_signedIn: boolean) => void]
+  ) => void
   [EVENTS.MANAGER.LOGOUT]: (_ack: (_revoked: boolean) => void) => void
 
   // Manager plugin system (client -> server, all manager-auth-gated server-side).

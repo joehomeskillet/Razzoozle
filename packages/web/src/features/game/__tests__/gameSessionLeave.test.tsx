@@ -28,10 +28,12 @@ type BlockerOptions = {
 
 const h = vi.hoisted(() => {
   const handlers = new Map<string, Set<(...args: unknown[]) => void>>()
+  const emit = vi.fn()
+  const socket = { connected: true, emit, timeout: () => ({ emit }) }
 
   return {
     handlers,
-    socket: { connected: true, emit: vi.fn() },
+    socket,
     navigate: vi.fn(),
     replaceLocation: vi.fn(),
     toastError: vi.fn(),
@@ -332,6 +334,20 @@ describe("host route", () => {
       .setStatus(STATUS.SHOW_ROOM, { text: "x", inviteCode: "123456" })
     mount(hostRoute)
   }
+  const confirmEnd = () => {
+    openRunningGame()
+    act(() => h.hostDialog?.onOpenChange(true))
+    act(() => h.hostConfirm?.())
+  }
+  const answerSessionCheck = (error: Error | null, signedIn?: boolean) => {
+    const answer = sent(EVENTS.MANAGER.GET_CONFIG).at(-1)?.[1] as Handler
+    act(() => answer(error, signedIn))
+  }
+  const loginForThisGame = {
+    to: "/manager",
+    search: { redirect: "/party/manager/game-a" },
+    replace: true,
+  }
 
   it("asks for the running game when entered on a live socket", () => {
     mount(hostRoute)
@@ -371,17 +387,34 @@ describe("host route", () => {
     expect(sent(EVENTS.MANAGER.LEAVE)).toEqual([])
   })
 
-  it("ends the game once on confirmation and ignores the reset it caused", () => {
-    h.blocker = { status: "blocked", proceed: vi.fn(), reset: vi.fn() }
+  it("keeps the game when the exit question was already cancelled", () => {
     openRunningGame()
+    expect(h.hostDialog?.open).toBe(false)
+    // Enter still reaches the focused button while the dialog fades out.
     act(() => h.hostConfirm?.())
-    receive(EVENTS.GAME.RESET, "errors:game.managerDisconnected")
 
+    expect(sent(EVENTS.MANAGER.END_GAME)).toEqual([])
+    expect(h.navigate).not.toHaveBeenCalled()
+  })
+
+  it("leaves for the console only once the server has ended the game", () => {
+    confirmEnd()
     expect(sent(EVENTS.MANAGER.END_GAME)).toEqual([
       [EVENTS.MANAGER.END_GAME, { gameId: "game-a" }],
     ])
-    expect(h.blocker.proceed).toHaveBeenCalledOnce()
+    expect(h.navigate).not.toHaveBeenCalled()
+
+    receive(EVENTS.GAME.RESET, "errors:game.managerDisconnected")
+    expect(h.navigate).toHaveBeenCalledExactlyOnceWith({ to: "/manager/config" })
     expect(h.toastError).not.toHaveBeenCalled()
+  })
+
+  it("opens the login for this game when ending it is refused", () => {
+    confirmEnd()
+    receive(EVENTS.MANAGER.UNAUTHORIZED, [])
+    answerSessionCheck(null, false)
+
+    expect(h.navigate).toHaveBeenCalledExactlyOnceWith(loginForThisGame)
   })
 
   it("returns to the console without ending the game", () => {
@@ -401,21 +434,31 @@ describe("host route", () => {
   it("opens the login for this game once the session is confirmed lost", () => {
     openRunningGame()
     receive(EVENTS.MANAGER.UNAUTHORIZED, [])
+    // The refused check itself and other requests of the page.
+    receive(EVENTS.MANAGER.UNAUTHORIZED, [])
+    receive(EVENTS.MANAGER.UNAUTHORIZED, [])
     expect(sent(EVENTS.MANAGER.GET_CONFIG)).toHaveLength(1)
     expect(h.navigate).not.toHaveBeenCalled()
 
+    answerSessionCheck(null, false)
+    expect(h.navigate).toHaveBeenCalledExactlyOnceWith(loginForThisGame)
+  })
+
+  it("checks again when the session check got no answer", () => {
+    openRunningGame()
     receive(EVENTS.MANAGER.UNAUTHORIZED, [])
-    expect(h.navigate).toHaveBeenCalledExactlyOnceWith({
-      to: "/manager",
-      search: { redirect: "/party/manager/game-a" },
-      replace: true,
-    })
+    answerSessionCheck(new Error("operation has timed out"))
+    expect(h.navigate).not.toHaveBeenCalled()
+
+    receive(EVENTS.MANAGER.UNAUTHORIZED, [])
+    expect(sent(EVENTS.MANAGER.GET_CONFIG)).toHaveLength(2)
   })
 
   it("stays in the game when only another window holds the controls", () => {
     openRunningGame()
     receive(EVENTS.MANAGER.UNAUTHORIZED, [])
-    receive(EVENTS.MANAGER.CONFIG, {})
+    receive(EVENTS.MANAGER.UNAUTHORIZED, [])
+    answerSessionCheck(null, true)
 
     expect(h.toastError).toHaveBeenCalledExactlyOnceWith(
       "errors:game.managerAlreadyConnected",

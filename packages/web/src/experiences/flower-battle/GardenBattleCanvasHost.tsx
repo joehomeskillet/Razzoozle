@@ -108,6 +108,7 @@ function GardenStaticFallback({
     >
       {fallback ?? (
         <FlowerGardenScene
+          staticMode
           seed={seed}
           recipeVersion={recipeVersion}
           teams={teams}

@@ -48,6 +48,7 @@ const Responses = ({
     correctMatches,
     correctMatchPairs,
     correctHotspotIndex,
+    dropPin,
   },
 }: Props) => {
   const isSlider = type === "slider"
@@ -103,6 +104,7 @@ const Responses = ({
           correctMatches,
           correctMatchPairs,
           correctHotspotIndex,
+          dropPin,
         })}
       </div>
 

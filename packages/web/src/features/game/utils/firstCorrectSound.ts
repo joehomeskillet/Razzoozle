@@ -1,43 +1,17 @@
 // "We are the champions" sting for the first player to answer correctly.
-// Uses the native Audio API (no extra dep) and preloads on game start so it
+// Uses the native Web Audio API (no extra dep) and preloads on game start so it
 // plays instantly when the result arrives.
 import { useSoundStore } from "@razzoozle/web/features/game/stores/sound"
 import { SOUND_DEFAULTS } from "@razzoozle/common/constants"
-
-let audio: HTMLAudioElement | null = null
-// The chime asset is optional and may 404. Track load failure so we can skip
-// playback silently instead of letting the browser surface an uncaught error.
-let loadFailed = false
+import { loadClip } from "./useSfx"
 
 export const preloadFirstCorrectSound = () => {
-  if (!audio) {
-    // Use the standard podiumFirst sound from SOUND_DEFAULTS (/sounds/first.mp3)
-    const soundUrl = SOUND_DEFAULTS.podiumFirst
-    audio = new Audio(soundUrl)
-    audio.preload = "auto"
-    audio.volume = 0.6
-    // Swallow load/404 errors: the chime is optional, no console spam.
-    audio.addEventListener("error", () => {
-      loadFailed = true
-    })
-    audio.load()
-  }
-}
-
-export const playFirstCorrectSound = () => {
   // Respect the global mute toggle. Read straight from the store (this is a
   // plain module fn, not a hook) so it stays in sync with the useSound calls.
-  if (useSoundStore.getState().muted) {
-    return
-  }
-
-  preloadFirstCorrectSound()
-
-  if (audio && !loadFailed) {
-    audio.currentTime = 0
-    void audio.play().catch(() => {
-      // Ignore autoplay rejection and missing-asset (404) rejections — the
-      // chime is optional and must degrade silently.
-    })
-  }
+  if (useSoundStore.getState().muted) return
+  // Share the context that useAudioUnlock wakes before a result arrives by socket.
+  // Use the standard podiumFirst sound from SOUND_DEFAULTS (/sounds/first.mp3)
+  // The chime asset is optional and may 404. The clip cache tracks load failure
+  // so the next screen can retry without surfacing an uncaught error.
+  void loadClip(SOUND_DEFAULTS.podiumFirst).catch(() => {})
 }

@@ -63,7 +63,7 @@ const SoloFooterControls = ({
         transition={
           reduced
             ? undefined
-            : { duration: 1.6, repeat: Infinity, ease: "easeInOut" }
+            : { duration: 1.6, repeat: 2, ease: "easeInOut" }
         }
       >
         <Button

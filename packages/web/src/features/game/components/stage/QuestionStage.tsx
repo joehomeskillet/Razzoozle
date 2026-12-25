@@ -32,6 +32,8 @@ export interface QuestionStageProps {
    * On phones the media shares one row with the HUD to leave the height to the answers.
    */
   fitContent?: boolean
+  /** Question and media rise in. Only for the screen that shows them first. */
+  animateQuestion?: boolean
 }
 
 const PHONE_LINE_CHARS = 25
@@ -51,6 +53,7 @@ export function QuestionStage({
   actions,
   children,
   fitContent = false,
+  animateQuestion = false,
 }: QuestionStageProps): ReactNode {
   const audience = useGameAudience()
   const reveal = useReveal()
@@ -78,13 +81,13 @@ export function QuestionStage({
         ? `contents max-sm:grid max-sm:min-h-min max-sm:flex-1 max-sm:grid-cols-stage-media
            max-sm:grid-rows-stage-media max-sm:items-start max-sm:gap-(--game-space-2)`
         : "contents"}>
-      {/* Question + optional media — reveal container animates on question change */}
+      {/* Question + optional media. The player has already read the question when the
+          answers open, so it only animates where `animateQuestion` is set. */}
       <motion.div
         key={`question-reveal-${question}`}
         variants={reveal.container()}
-        initial="hidden"
+        initial={animateQuestion ? "hidden" : false}
         animate="visible"
-        transition={reveal.spring}
         className={`mx-auto inline-flex w-full max-w-7xl flex-1 flex-col items-center gap-(--game-space-5) lg:max-w-[85vw] ${
           !fitContent
             ? "min-h-0 justify-center"
@@ -97,6 +100,7 @@ export function QuestionStage({
       >
         <motion.h2
           variants={reveal.item()}
+          transition={reveal.spring}
           data-testid="question-text"
           className={`text-center text-[color:var(--game-fg)] ${headingClass}`}
         >
@@ -106,6 +110,7 @@ export function QuestionStage({
         {media && (
           <motion.div
             variants={reveal.item()}
+            transition={reveal.spring}
             className={fitContent
               ? `relative w-full has-[>:is(img,video)]:min-h-24 [@media(height>=36rem)]:max-sm:has-[>video]:min-h-32
                  has-[>:is(img,video)]:max-h-60 has-[>:is(img,video)]:flex-1

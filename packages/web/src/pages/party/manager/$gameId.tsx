@@ -30,35 +30,34 @@ import { useTranslation } from "react-i18next"
 // progress pill. Absent field (manual mode / old server) => renders nothing.
 const AutoAdvanceCountdown = ({ ms }: { ms: number | undefined }) => {
   const { t } = useTranslation()
-  const [remaining, setRemaining] = useState(ms ?? 0)
+  const [seconds, setSeconds] = useState(Math.ceil((ms ?? 0) / 1000))
 
   useEffect(() => {
     if (typeof ms !== "number" || ms <= 0) {
       return
     }
 
-    // Anchor to wall-clock so the bar stays accurate even if a render is missed.
+    // Anchor to wall-clock so the number stays accurate even if a timer is late.
     const deadline = Date.now() + ms
-    setRemaining(ms)
+    let id = 0
+    const tick = () => {
+      const left = Math.max(0, deadline - Date.now())
+      setSeconds(Math.ceil(left / 1000))
 
-    const id = window.setInterval(() => {
-      const left = deadline - Date.now()
-      setRemaining(left > 0 ? left : 0)
-
-      if (left <= 0) {
-        window.clearInterval(id)
+      if (left > 0) {
+        id = window.setTimeout(tick, left % 1000 || 1000)
       }
-    }, 100)
+    }
+    tick()
 
-    return () => window.clearInterval(id)
+    return () => window.clearTimeout(id)
   }, [ms])
 
   if (typeof ms !== "number" || ms <= 0) {
     return null
   }
 
-  const seconds = Math.ceil(remaining / 1000)
-  const pct = Math.max(0, Math.min(100, (remaining / ms) * 100))
+  const fraction = Math.min(1, (seconds * 1000) / ms)
 
   return (
     <div className="pointer-events-none absolute bottom-6 left-1/2 -translate-x-1/2 z-30">
@@ -77,17 +76,25 @@ const AutoAdvanceCountdown = ({ ms }: { ms: number | undefined }) => {
           })}
           aria-valuemin={0}
           aria-valuemax={100}
-          aria-valuenow={Math.round(pct)}
+          aria-valuenow={Math.round(fraction * 100)}
         >
+          {/* One CSS run over the whole time. Without motion the bar steps with
+              the seconds. */}
           <div
-            className="h-full rounded-full bg-[var(--color-accent)] transition-[width] duration-100 ease-linear"
-            style={{ width: `${pct}%` }}
+            key={ms}
+            className="animate-countdown-bar h-full origin-left rounded-full bg-[var(--color-accent)] motion-reduce:animate-none"
+            style={{
+              animationDuration: `${ms}ms`,
+              transform: `scaleX(${fraction})`,
+            }}
           />
         </div>
       </div>
     </div>
   )
 }
+
+const SESSION_CHECK_TIMEOUT_MS = 5_000
 
 const ManagerGamePage = () => {
   const navigate = useNavigate()
@@ -97,8 +104,10 @@ const ManagerGamePage = () => {
   const { setQuestionStates } = useQuestionStore()
   const { t } = useTranslation()
   const [confirmExit, setConfirmExit] = useState(false)
-  // Set once the host leaves, so the server's GAME.RESET echo of our own
-  // MANAGER.END_GAME is not reported as an error while the route is still leaving.
+  const exitOpenerRef = useRef<HTMLElement | null>(null)
+  // Set once the host ends the game: the server's GAME.RESET then confirms it
+  // and is not an error.
+  const endingRef = useRef(false)
   const hasLeftRef = useRef(false)
   const checkingSessionRef = useRef(false)
 
@@ -112,63 +121,85 @@ const ManagerGamePage = () => {
         return
       }
 
-      navigate({ to: "/manager/config" })
-      reset()
-      setQuestionStates(null)
-      toast.error(t(message))
+      if (!endingRef.current) {
+        toast.error(t(message))
+      }
+
+      leaveToConsole()
     },
   })
 
   // The server refuses a lost session, but also a second window of a host who is
-  // still signed in. GET_CONFIG tells the two apart.
+  // still signed in. Only the acknowledgement of GET_CONFIG tells the two apart:
+  // further refusals can arrive while it is pending.
   useEvent(EVENTS.MANAGER.UNAUTHORIZED, () => {
-    if (hasLeftRef.current) {
+    if (hasLeftRef.current || checkingSessionRef.current) {
       return
     }
 
-    if (!checkingSessionRef.current) {
-      checkingSessionRef.current = true
-      socket.emit(EVENTS.MANAGER.GET_CONFIG)
+    endingRef.current = false
+    checkingSessionRef.current = true
+    socket
+      .timeout(SESSION_CHECK_TIMEOUT_MS)
+      .emit(EVENTS.MANAGER.GET_CONFIG, (error, signedIn) => {
+        checkingSessionRef.current = false
 
-      return
-    }
+        // No answer: the next refusal is checked again.
+        if (error || hasLeftRef.current) {
+          return
+        }
 
-    // The login page explains itself and leads back to this game.
-    navigate({
-      to: "/manager",
-      search: { redirect: `/party/manager/${gameIdParam}` },
-      replace: true,
-    })
-  })
+        if (signedIn) {
+          toast.error(t("errors:game.managerAlreadyConnected"))
 
-  useEvent(EVENTS.MANAGER.CONFIG, () => {
-    if (checkingSessionRef.current) {
-      checkingSessionRef.current = false
-      toast.error(t("errors:game.managerAlreadyConnected"))
-    }
+          return
+        }
+
+        // The login page explains itself and leads back to this game.
+        navigate({
+          to: "/manager",
+          search: { redirect: `/party/manager/${gameIdParam}` },
+          replace: true,
+        })
+      })
   })
 
   const backConfirmation = useBackConfirmation(Boolean(status))
+
+  // A held browser Back has already moved the history. Dismissing it steps
+  // forward again; a navigation before that step landed would be lost.
+  const afterHeldBack = (next: () => void) => {
+    if (backConfirmation.status !== "blocked") {
+      next()
+
+      return
+    }
+
+    window.addEventListener("popstate", next, { once: true })
+    backConfirmation.reset()
+  }
 
   // Leaving alone neither parks nor ends the game: it stays in the console's
   // list of running games.
   const leaveToConsole = () => {
     hasLeftRef.current = true
-
-    if (backConfirmation.status === "blocked") {
-      backConfirmation.proceed()
-    } else {
+    afterHeldBack(() => {
       navigate({ to: "/manager/config" })
-    }
-
-    reset()
-    setQuestionStates(null)
+      reset()
+      setQuestionStates(null)
+    })
   }
 
+  // The page stays until the server confirms the end with GAME.RESET. A refusal
+  // (UNAUTHORIZED) thus still reaches the host here, not in the console.
   const performExit = () => {
-    socket.emit(EVENTS.MANAGER.END_GAME, { gameId: gameIdParam })
-    leaveToConsole()
+    endingRef.current = true
+    afterHeldBack(() =>
+      socket.emit(EVENTS.MANAGER.END_GAME, { gameId: gameIdParam }),
+    )
   }
+
+  const exitOpen = confirmExit || backConfirmation.status === "blocked"
 
   const handleExitDialogChange = (open: boolean) => {
     setConfirmExit(open)
@@ -283,7 +314,10 @@ const ManagerGamePage = () => {
         onNext={handleSkip}
         // Exit (LogOut) button opens the confirm dialog instead of leaving
         // immediately; performExit runs after the host confirms.
-        onBack={() => setConfirmExit(true)}
+        onBack={(event) => {
+          exitOpenerRef.current = event?.currentTarget ?? null
+          setConfirmExit(true)
+        }}
         // WP-FIN-SHELL: Toggle Finale <-> Gesamtrangliste on game complete.
         // Server toggelt (toggle_terminal_view), "Zurück" kommt ohne erneute
         // Animation (bump_revision: false).
@@ -305,7 +339,7 @@ const ManagerGamePage = () => {
         }
         manager
       >
-        <AutoAdvanceCountdown ms={autoAdvanceMs} />
+        <AutoAdvanceCountdown key={status.name} ms={autoAdvanceMs} />
         {/* E-11rev/E-12rev soft start gates (experience modes, WP #879). */}
         <ExperienceStartWarning gameId={gameId} />
         
@@ -325,12 +359,35 @@ const ManagerGamePage = () => {
         )}
 
         <AlertDialog.Root
-          open={confirmExit || backConfirmation.status === "blocked"}
+          open={exitOpen}
           onOpenChange={handleExitDialogChange}
         >
           <AlertDialog.Portal>
-            <AlertDialog.Overlay className="fixed inset-0 z-50 bg-black/60" />
-            <AlertDialog.Content className="fixed top-1/2 left-1/2 z-50 w-[min(90vw,28rem)] -translate-x-1/2 -translate-y-1/2 rounded-[var(--radius-theme)] bg-white p-6 shadow-xl">
+            <AlertDialog.Overlay className="data-[state=open]:animate-overlay-in data-[state=closed]:animate-overlay-out data-[state=closed]:pointer-events-none! fixed inset-0 z-50 bg-black/40" />
+            <AlertDialog.Content
+              onOpenAutoFocus={() => {
+                if (
+                  !exitOpenerRef.current &&
+                  document.activeElement instanceof HTMLElement
+                ) {
+                  exitOpenerRef.current = document.activeElement
+                }
+              }}
+              onCloseAutoFocus={(event) => {
+                event.preventDefault()
+                const opener = exitOpenerRef.current
+                exitOpenerRef.current = null
+                if (
+                  opener?.isConnected &&
+                  opener !== document.body &&
+                  opener !== document.documentElement &&
+                  !(opener as { disabled?: boolean }).disabled
+                ) {
+                  opener.focus({ preventScroll: true })
+                }
+              }}
+              className="data-[state=open]:animate-dialog-in data-[state=closed]:animate-dialog-out data-[state=closed]:pointer-events-none! dialog-center fixed z-50 w-[min(90vw,28rem)] rounded-[var(--radius-theme)] bg-white p-6 shadow-xl"
+            >
               <AlertDialog.Title className="text-xl font-bold text-gray-900">
                 {t("manager:exit.title", {
                   defaultValue: "Spiel wirklich beenden?",
@@ -346,7 +403,7 @@ const ManagerGamePage = () => {
                 <button
                   type="button"
                   onClick={leaveToConsole}
-                  className="focus-visible:ring-primary/60 min-h-11 rounded-[var(--radius-theme)] px-4 py-2 text-base font-semibold text-gray-700 hover:bg-gray-100 focus-visible:ring-2 focus-visible:outline-none"
+                  className="focus-visible:ring-primary/60 min-h-11 rounded-[var(--radius-theme)] px-4 py-2 text-base font-semibold text-ink-medium hover:bg-surface-2 focus-visible:ring-2 focus-visible:outline-none"
                 >
                   {t("manager:exit.keepRunning")}
                 </button>
@@ -354,7 +411,12 @@ const ManagerGamePage = () => {
                   {t("common:cancel", { defaultValue: "Abbrechen" })}
                 </AlertDialog.Cancel>
                 <AlertDialog.Action
-                  onClick={performExit}
+                  // The button keeps the focus during the fade-out: Enter must
+                  // not end the game after Escape.
+                  disabled={!exitOpen}
+                  onClick={() => {
+                    if (exitOpen) performExit()
+                  }}
                   className="focus-visible:ring-primary/60 min-h-11 rounded-[var(--radius-theme)] bg-red-600 px-4 py-2 text-base font-semibold text-white hover:bg-red-700 focus-visible:ring-2 focus-visible:outline-none"
                 >
                   {t("manager:exit.confirm", { defaultValue: "Beenden" })}

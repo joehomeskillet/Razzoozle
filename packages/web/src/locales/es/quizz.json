@@ -247,6 +247,8 @@
     "addItem": "Añadir elemento",
     "moveUp": "Mover arriba",
     "moveDown": "Mover abajo",
+    "moveLeft": "Mover a la izquierda",
+    "moveRight": "Mover a la derecha",
     "removeItem": "Eliminar elemento",
     "preview": "Los jugadores ven estos elementos mezclados",
     "minItemsRequired": "Se requieren al menos 2 elementos"

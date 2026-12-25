@@ -100,6 +100,20 @@ describe("GardenPowerupEffectController", () => {
     },
   )
 
+  it("fades a cancelled effect and stops all drops at 120 ms", () => {
+    const { c, container } = makeController()
+    c.spawn("acid_rain", 50, 50)
+    c.update(100)
+    const sprite = activeSprites(container)[0]!
+    const alpha = sprite.alpha
+    c.cancel("acid_rain")
+    c.update(60)
+    expect(sprite.alpha).toBeCloseTo(alpha / 2)
+    c.update(60)
+    expect(activeSprites(container)).toHaveLength(0)
+    c.destroy()
+  })
+
   it("particles fade to invisible once lifetime elapses", () => {
     const { c, container } = makeController()
     c.spawn("sunbeam", 50, 50)

@@ -60,7 +60,8 @@ function createLightRays(
     const gfx = new Graphics()
     gfx.label = `light-ray-${i}`
     gfx.rect(-width / 2, 0, width, LIGHT_RAY_HEIGHT)
-    gfx.fill({ color: palette.bioGlow, alpha: LIGHT_RAY_ALPHA_MIN })
+    gfx.fill({ color: palette.bioGlow })
+    gfx.alpha = LIGHT_RAY_ALPHA_MIN
     const baseX = rng.range(0, TRENCH_LOGICAL_WIDTH)
     gfx.position.set(baseX, rng.range(0, TRENCH_LOGICAL_HEIGHT * 0.5))
     container.addChild(gfx)
