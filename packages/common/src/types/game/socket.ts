@@ -542,9 +542,9 @@ export interface ServerToClientEvents {
     status: { name: Status; data: StatusDataMap[Status] }
     player: { username: string; points: number }
     currentQuestion: GameUpdateQuestion
-    // Low-latency mode: true if this player already answered the current
-    // question (resume shows "answered" instead of re-enabling buttons).
-    // OPTIONAL — absent in normal mode; client must default to false.
+    // True if this player already answered or skipped the current question
+    // (resume shows "answered" instead of re-enabling buttons).
+    // OPTIONAL — client must default to false.
     alreadyAnswered?: boolean
     /** Optional personalized FlowerBattle state for reconnect-capable clients. */
     flowerBattlePlayerStatus?: FlowerBattlePlayerStatus

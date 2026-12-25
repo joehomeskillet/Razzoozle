@@ -150,6 +150,7 @@ async fn open_question(
         server_now_ms,
         deadline_ms,
         server_seq,
+        display_order,
         shuffled_chunks,
         shuffled_items,
     ) = {
@@ -225,6 +226,7 @@ async fn open_question(
             server_now_ms,
             deadline_ms,
             server_seq,
+            game.engine.current_display_order.clone(),
             shuffled,
             shuffled_items_opt,
         )
@@ -237,6 +239,7 @@ async fn open_question(
         server_now_ms,
         deadline_ms,
         server_seq,
+        display_order,
         shuffled_chunks,
         shuffled_items,
     );

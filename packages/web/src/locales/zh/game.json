@@ -40,6 +40,7 @@
   "usernameRequired": "请输入昵称",
   "waitingForAnswers": "等待玩家作答",
   "waitingForPlayers": "等待玩家",
+  "waitingToContinue": "马上继续",
   "wrong": "很遗憾",
   "slider": {
     "submit": "确认",

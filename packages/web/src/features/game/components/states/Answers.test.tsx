@@ -1,7 +1,11 @@
 import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, expect, it, vi } from "vitest"
+import { EVENTS } from "@razzoozle/common/constants"
+import { GameAudienceContext } from "../../audience"
+import { useEvent } from "../../contexts/socket-context"
 import { useAnswerStore } from "../../stores/answer"
+import { useLowLatencyStore } from "../../stores/lowLatency"
 import { usePlayerStore } from "../../stores/player"
 import { GameHud } from "../stage/GameHud"
 import Answers from "./Answers"
@@ -488,6 +492,88 @@ afterEach(() => {
   usePlayerStore.getState().reset()
   useAnswerStore.getState().setAlreadyAnswered(null, false)
   useAnswerStore.getState().setSubmittedChunks(undefined)
+  useLowLatencyStore.getState().reset()
+})
+
+const choiceQuestion = {
+  question: "Welche Stadt?",
+  answers: ["Basel", "Bern", "Genf"],
+  time: 20,
+  totalPlayer: 2,
+  type: "choice" as const,
+}
+
+const renderChoice = (data: Partial<Parameters<typeof Answers>[0]["data"]> = {}) => {
+  const container = installAnswerDom()
+  usePlayerStore.getState().setGameId("game-1")
+  usePlayerStore.getState().setPlayer({ username: "Ada" })
+  socketEmit.mockClear()
+  vi.mocked(useEvent).mockClear()
+  act(() => activeRoot?.render(<Answers data={{ ...choiceQuestion, ...data }} />))
+  return container
+}
+
+const receive = (event: string, payload: unknown) => {
+  const handler = vi.mocked(useEvent).mock.calls.filter(([name]) => name === event).at(-1)?.[1]
+  if (!handler) throw new Error(`no handler for ${event}`)
+  act(() => (handler as unknown as (_payload: unknown) => void)(payload))
+}
+
+it.each(["choice", "confidence", "micro-lesson"] as const)(
+  "sends a %s answer once, also without low latency",
+  (type) => {
+    const container = renderChoice({ type })
+    const buttons = () => container.querySelectorAll("button")
+
+    for (let tap = 0; tap < 4; tap += 1) {
+      act(() => buttons().at(-1)?.click())
+    }
+
+    expect(socketEmit.mock.calls.filter(([event]) => event === EVENTS.PLAYER.SELECTED_ANSWER)).toHaveLength(1)
+  },
+)
+
+it("lets a player answer again when the first answer was lost with the connection", () => {
+  const container = renderChoice()
+  const tile = () => container.querySelectorAll('[data-testid="answer-btn-1"]')[0]!
+  act(() => tile().click())
+  expect(tile().disabled).toBe(true)
+
+  receive(EVENTS.PLAYER.SUCCESS_RECONNECT, { gameId: "other-game", alreadyAnswered: false })
+  expect(tile().disabled).toBe(true)
+  receive(EVENTS.PLAYER.SUCCESS_RECONNECT, { gameId: "game-1", alreadyAnswered: true })
+  expect(tile().disabled).toBe(true)
+  receive(EVENTS.PLAYER.SUCCESS_RECONNECT, { gameId: "game-1", alreadyAnswered: false })
+  expect(tile().disabled).toBe(false)
+})
+
+it("orders the tiles as the question says, for players only", () => {
+  const order = (container: DomNode) =>
+    container.querySelectorAll("button").map((tile) => tile.getAttribute("data-testid"))
+  const container = renderChoice({ displayOrder: [2, 0, 1] })
+  expect(order(container)).toEqual(["answer-btn-2", "answer-btn-0", "answer-btn-1"])
+
+  act(() =>
+    activeRoot?.render(
+      <GameAudienceContext.Provider value="presenter">
+        <Answers data={{ ...choiceQuestion, displayOrder: [2, 0, 1] }} />
+      </GameAudienceContext.Provider>,
+    ),
+  )
+  expect(order(container)).toEqual(["answer-btn-0", "answer-btn-1", "answer-btn-2"])
+})
+
+it("starts a replayed question with the time that is left, before any clock sync", () => {
+  useLowLatencyStore.getState().setActive(true)
+  const container = renderChoice({
+    serverNowMs: 1_700_000_012_500,
+    answerDeadlineAtServerMs: 1_700_000_020_000,
+  })
+  expect(container.textContent).toContain("8")
+  expect(container.textContent).not.toContain("20")
+
+  receive(EVENTS.GAME.COOLDOWN, 6)
+  expect(container.textContent).toContain("6")
 })
 
 it("keeps the HUD live region mounted and announces only the saved answer", () => {

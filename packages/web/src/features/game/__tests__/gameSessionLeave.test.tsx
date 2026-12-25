@@ -5,6 +5,7 @@
 // approach as contexts/socket-context.test.tsx (no jsdom in this package).
 import { EVENTS } from "@razzoozle/common/constants"
 import { STATUS } from "@razzoozle/common/types/game/status"
+import { useLowLatencyStore } from "@razzoozle/web/features/game/stores/lowLatency"
 import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
 import { usePlayerStore } from "@razzoozle/web/features/game/stores/player"
 import {
@@ -46,6 +47,7 @@ const h = vi.hoisted(() => {
     },
     hostConfirm: null as null | (() => void),
     pinInput: null as null | { onChange: (value: string) => void },
+    answerMounts: 0,
   }
 })
 
@@ -88,7 +90,17 @@ vi.mock("@razzoozle/web/features/game/contexts/socket-context", () => ({
 
 vi.mock("@razzoozle/web/features/game/utils/constants", async (original) => ({
   ...(await original<object>()),
-  GAME_STATE_COMPONENTS: { WAIT: () => null, FINISHED: () => null },
+  GAME_STATE_COMPONENTS: {
+    WAIT: () => null,
+    FINISHED: () => null,
+    SELECT_ANSWER: () => {
+      useEffect(() => {
+        h.answerMounts += 1
+      }, [])
+
+      return null
+    },
+  },
   GAME_STATE_COMPONENTS_MANAGER: {
     SHOW_ROOM: () => null,
     // Keyed: the DOM shim does not see in-place text updates.
@@ -440,6 +452,45 @@ describe("player route", () => {
 
     expect(usePlayerStore.getState().status).toBeNull()
     expect(sent(EVENTS.PLAYER.RECONNECT)).toHaveLength(1)
+  })
+
+  const reconnectTo = (question: number) =>
+    receive(EVENTS.PLAYER.SUCCESS_RECONNECT, {
+      gameId: "game-a",
+      status: {
+        name: STATUS.SELECT_ANSWER,
+        data: { question: `Q${question}`, serverNowMs: 1, answerDeadlineAtServerMs: 2 },
+      },
+      player: { username: "Ada", points: 300 },
+      currentQuestion: { current: question, total: 3 },
+      alreadyAnswered: false,
+    })
+
+  it("restores a running question like a live one", () => {
+    useLowLatencyStore.getState().reset()
+    usePlayerStore.getState().setAvatar("dicebear:fox:1")
+    mount(playerRoute)
+    reconnectTo(2)
+
+    expect(usePlayerStore.getState().status?.name).toBe(STATUS.SELECT_ANSWER)
+    expect(useLowLatencyStore.getState().active).toBe(true)
+    expect(usePlayerStore.getState().player).toEqual({
+      username: "Ada",
+      points: 300,
+      avatar: "dicebear:fox:1",
+    })
+  })
+
+  it("starts over when the reconnect lands in a later question", () => {
+    h.answerMounts = 0
+    mount(playerRoute)
+    reconnectTo(1)
+    // Same question: a typed draft must survive a short network drop.
+    reconnectTo(1)
+    expect(h.answerMounts).toBe(1)
+
+    reconnectTo(2)
+    expect(h.answerMounts).toBe(2)
   })
 
   it("shows a loading state until the server answers", () => {

@@ -1,3 +1,4 @@
+use super::session::send_player_state;
 use super::HandlerCtx;
 use crate::socket::SocketOps;
 use crate::state::socket_role;
@@ -454,11 +455,28 @@ pub(super) fn register_login(socket: &SocketRef, ctx: HandlerCtx) {
                                     )
                                     .ok();
 
-                                let wait_status = GameStatus::Wait(WaitData {
-                                    text: "game:waitingForPlayers".to_string(),
-                                    team_mode: Some(team_mode),
-                                });
-                                socket.emit(constants::game::STATUS, &wait_status).ok();
+                                // The lobby screen belongs to the lobby. Whoever joins or
+                                // resumes a running game gets that game's current state.
+                                let in_lobby = {
+                                    let game = game_ref.lock().unwrap();
+                                    let in_lobby = game.engine.phase == GamePhase::ShowRoom;
+                                    if in_lobby {
+                                        let wait_status = GameStatus::Wait(WaitData {
+                                            text: "game:waitingForPlayers".to_string(),
+                                            team_mode: Some(team_mode),
+                                        });
+                                        socket.emit(constants::game::STATUS, &wait_status).ok();
+                                    }
+                                    in_lobby
+                                };
+                                if !in_lobby {
+                                    send_player_state(
+                                        &socket,
+                                        &game_ref,
+                                        &game_id_ret,
+                                        &client_id,
+                                    );
+                                }
 
                                 for old_socket_id in ghost_old_socket_ids {
                                     notify_manager_ghost_removal(

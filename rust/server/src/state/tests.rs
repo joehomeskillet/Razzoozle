@@ -959,6 +959,7 @@ fn test_manager_reconnect_records_status_roundtrip() {
     let select = GameStatus::SelectAnswer(SelectAnswerData {
         question: "What?".to_string(),
         answers: Some(vec!["A".to_string(), "B".to_string()]),
+        display_order: None,
         media: None,
         time: 10,
         total_player: 2,
@@ -1058,8 +1059,89 @@ fn test_player_reconnect_fallback_when_nothing_recorded() {
     assert_eq!(status_name, "WAIT");
     assert_eq!(
         status_data,
-        serde_json::json!({ "text": "game:waitingForPlayers" })
+        serde_json::json!({ "text": "game:waitingForPlayers", "teamMode": false })
     );
+}
+
+/// A player has no screen for the host's reveal, recap and leaderboard, and
+/// their payloads name every other player.
+#[test]
+fn player_reconnect_never_replays_a_host_status() {
+    use razzoozle_protocol::status::Status;
+
+    let mut game = Game::new(
+        "game-player-host-status".into(),
+        "INVITE".into(),
+        "manager-socket".into(),
+        "test-quiz".into(),
+        test_quiz(),
+    );
+    for (phase, recorded) in [
+        (GamePhase::ShowResult, Some(Status::ShowResponses)),
+        (GamePhase::ShowRoundRecap, Some(Status::ShowRoundRecap)),
+        (GamePhase::ShowLeaderboard, Some(Status::ShowLeaderboard)),
+        (GamePhase::ShowLeaderboard, None),
+        // The finale is settled but not released yet.
+        (GamePhase::Finished, Some(Status::ShowLeaderboard)),
+        // Restored after a restart: this question is no longer open.
+        (GamePhase::ShowLeaderboard, Some(Status::SelectAnswer)),
+    ] {
+        game.engine.phase = phase;
+        game.last_manager_status =
+            recorded.map(|status| (status, serde_json::json!({ "leaderboard": ["Ben"] })));
+        assert_eq!(
+            game.player_reconnect_status(),
+            (
+                "WAIT".to_string(),
+                serde_json::json!({ "text": "game:waitingToContinue" })
+            ),
+            "{phase:?} {recorded:?}"
+        );
+    }
+
+    game.engine.phase = GamePhase::ShowRoom;
+    game.selected_modes.team_mode = Some(true);
+    for recorded in [None, Some(Status::ShowRoom), Some(Status::Wait)] {
+        game.last_manager_status =
+            recorded.map(|status| (status, serde_json::json!({ "inviteCode": "INVITE" })));
+        assert_eq!(
+            game.player_reconnect_status(),
+            (
+                "WAIT".to_string(),
+                serde_json::json!({ "text": "game:waitingForPlayers", "teamMode": true })
+            ),
+            "{recorded:?}"
+        );
+    }
+}
+
+#[test]
+fn player_reconnect_replays_the_open_question_on_the_current_server_clock() {
+    use razzoozle_protocol::status::Status;
+
+    let mut game = Game::new(
+        "game-player-open-question".into(),
+        "INVITE".into(),
+        "manager-socket".into(),
+        "test-quiz".into(),
+        test_quiz(),
+    );
+    game.engine.phase = GamePhase::SelectAnswer;
+    game.last_manager_status = Some((
+        Status::SelectAnswer,
+        serde_json::json!({
+            "question": "Q",
+            "serverNowMs": 1_000,
+            "answerDeadlineAtServerMs": 21_000
+        }),
+    ));
+
+    let (name, data) = game.player_reconnect_status();
+
+    assert_eq!(name, "SELECT_ANSWER");
+    assert_eq!(data["question"], "Q");
+    assert_eq!(data["answerDeadlineAtServerMs"], 21_000);
+    assert!(data["serverNowMs"].as_i64().unwrap() > 1_000, "{data}");
 }
 
 #[test]

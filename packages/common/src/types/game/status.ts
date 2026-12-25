@@ -52,6 +52,9 @@ export interface CommonStatusDataMap {
   SELECT_ANSWER: {
     question: string
     answers?: string[]
+    // Same permutation as in SHOW_QUESTION, so a player who reconnects into the
+    // open question sees the same tile order.
+    displayOrder?: number[]
     media?: QuestionMedia
     time: number
     totalPlayer: number

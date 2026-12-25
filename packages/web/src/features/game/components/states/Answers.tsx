@@ -28,7 +28,6 @@ import {
   useSocket,
 } from "@razzoozle/web/features/game/contexts/socket-context"
 import { useAnswerStore } from "@razzoozle/web/features/game/stores/answer"
-import { useQuestionStore } from "@razzoozle/web/features/game/stores/question"
 import { useLowLatencyStore } from "@razzoozle/web/features/game/stores/lowLatency"
 import { usePlayerStore } from "@razzoozle/web/features/game/stores/player"
 import { useSoundStore } from "@razzoozle/web/features/game/stores/sound"
@@ -52,7 +51,6 @@ const ACK_PENDING_HINT_MS = 800
 const MAX_ANSWER_TEXT_BYTES = 400
 
 const Answers = ({
-  data,
   data: {
     question,
     answers,
@@ -80,6 +78,8 @@ const Answers = ({
     slotOptions,
     matchItems,
     hotspotSpace,
+    displayOrder,
+    serverNowMs,
     answerDeadlineAtServerMs,
   },
 }: Props) => {
@@ -89,8 +89,8 @@ const Answers = ({
   const muted = useSoundStore((s) => s.muted)
   const llActive = useLowLatencyStore((s) => s.active)
   const clockOffsetMs = useLowLatencyStore((s) => s.offsetMs)
+  const clockSynced = useLowLatencyStore((s) => s.synced)
   const playerToken = localStorage.getItem(`player_token:${gameId}`) ?? undefined
-  const displayOrder = useQuestionStore((s) => s.displayOrder)
   // Resume signal: did the server tell us we already answered this question?
   const resumeAnswered = useAnswerStore(
     (s) => s.alreadyAnswered && s.gameId === gameId,
@@ -106,6 +106,10 @@ const Answers = ({
   // the payload actually carried a server deadline to count down from.
   const hasServerDeadline = typeof answerDeadlineAtServerMs === "number"
   const lowLatency = llActive && hasServerDeadline
+  // Without a synced clock the deadline cannot be compared with this device.
+  const serverCountdown = lowLatency && clockSynced
+  // The big screen keeps the authored order it already showed with the question.
+  const tileOrder = audience === "player" ? displayOrder : undefined
 
   const isSlider = type === "slider" && min != null && max != null
   const isMultiSelect = type === "multiple-select"
@@ -126,11 +130,17 @@ const Answers = ({
   // correct-answer reveal (server never marks a right option).
   const isChoiceLike =
     type === "choice" || type === "boolean" || type === "poll"
-  const [cooldown, setCooldown] = useState(() =>
-    time > 100000
+  const [cooldown, setCooldown] = useState(() => {
+    // Both on the server clock: the full time for a new question, the rest of
+    // it for one that is replayed after a reconnect.
+    if (typeof serverNowMs === "number" && hasServerDeadline) {
+      return Math.max(0, Math.ceil((answerDeadlineAtServerMs - serverNowMs) / 1000))
+    }
+
+    return time > 100000
       ? Math.max(0, Math.ceil(((time * 1000) - Date.now()) / 1000))
-      : time,
-  )
+      : time
+  })
   const [confidenceLevel, setConfidenceLevel] = useState<ConfidenceLevel | undefined>()
   const [totalAnswer, setTotalAnswer] = useState(0)
   const [sliderValue, setSliderValue] = useState(
@@ -138,10 +148,9 @@ const Answers = ({
       ? sliderMidpoint(min, max, step)
       : 0,
   )
-  // `submitted` covers slider (today's behaviour) AND, in low-latency mode,
-  // multiple-choice (lock after first tap). In normal mode multiple-choice stays
-  // unlocked exactly as before. Seeded from the resume signal so a reconnected
-  // player who already answered sees the locked/answered state immediately.
+  // Locks every answer type after the first submission: the server accepts one
+  // answer per question. Seeded from the resume signal so a reconnected player
+  // who already answered sees the locked/answered state immediately.
   const [submitted, setSubmitted] = useState(resumeAnswered)
   // Which answer key the player tapped (for instant local highlight). -1 = none.
   const [selectedKey, setSelectedKey] = useState<number | null>(null)
@@ -197,6 +206,16 @@ const Answers = ({
     ackTimerRef.current = setTimeout(() => {
       setAckPending(true)
     }, ACK_PENDING_HINT_MS)
+  }
+
+  const clearAckPending = () => {
+    if (ackTimerRef.current) {
+      clearTimeout(ackTimerRef.current)
+      ackTimerRef.current = null
+    }
+    pendingMessageIdRef.current = null
+    pendingSentAtRef.current = null
+    setAckPending(false)
   }
 
   const popUrl = useSoundUrl("answersSound")
@@ -300,18 +319,11 @@ const Answers = ({
     [],
   )
 
-  // Send a multiple-choice answer. In low-latency mode this gives instant local
-  // feedback (highlight + sfx synchronously), locks further taps, attaches a
-  // per-tap clientMessageId for server idempotency, and arms the ack-pending
-  // hint. In normal mode it behaves exactly as before (no lock, no ack tracking).
+  // Send a multiple-choice answer: instant local feedback (highlight + sfx) and
+  // a lock against further taps. Low-latency mode also attaches a per-tap
+  // clientMessageId for server idempotency and arms the ack-pending hint.
   const handleAnswer = (answerKey: number) => () => {
-    if (!player || !gameId) {
-      return
-    }
-
-    // Lock after the first tap only in low-latency mode; normal mode keeps
-    // today's multi-tap behaviour to stay byte-identical.
-    if (lowLatency && submitted) {
+    if (!player || !gameId || submitted) {
       return
     }
 
@@ -333,10 +345,8 @@ const Answers = ({
       },
     })
 
-    if (lowLatency) {
-      setSubmitted(true)
-      armAckPending(clientMessageId)
-    }
+    setSubmitted(true)
+    armAckPending(clientMessageId)
   }
 
   const submitSlider = () => {
@@ -627,7 +637,7 @@ const Answers = ({
   // to the server deadline. This keeps every client's visible timer in sync with
   // the server even on laggy links — and is UI-only; scoring is unaffected.
   useEffect(() => {
-    if (!lowLatency || typeof answerDeadlineAtServerMs !== "number") {
+    if (!serverCountdown || typeof answerDeadlineAtServerMs !== "number") {
       return
     }
 
@@ -645,18 +655,19 @@ const Answers = ({
     const id = setInterval(tick, 250)
 
     return () => clearInterval(id)
-    // data.serverNowMs restarts the timer on a re-anchored question.
+    // serverNowMs restarts the timer on a re-anchored question.
     // oxlint-disable-next-line react-hooks/exhaustive-deps
-  }, [lowLatency, answerDeadlineAtServerMs, data.serverNowMs, clockOffsetMs])
+  }, [serverCountdown, answerDeadlineAtServerMs, serverNowMs, clockOffsetMs])
 
-  // Normal-mode countdown: keep listening to the server COOLDOWN broadcast. In
-  // low-latency mode the server still emits COOLDOWN, but the local server-clock
-  // timer above is the source of truth, so we ignore it there to avoid jitter.
+  // Normal-mode countdown: keep listening to the server COOLDOWN broadcast, also
+  // until the first clock sync. After it, in low-latency mode, the server still
+  // emits COOLDOWN, but the local server-clock timer above is the source of
+  // truth, so we ignore it there to avoid jitter.
   // Defensive: if the value is suspiciously large (>100k seconds, ~27 hours),
   // it's likely an absolute deadline in seconds (Unix epoch) rather than remaining
   // seconds. Convert it back to remaining seconds.
   useEvent(EVENTS.GAME.COOLDOWN, (sec) => {
-    if (lowLatency) {
+    if (serverCountdown) {
       return
     }
 
@@ -677,17 +688,20 @@ const Answers = ({
     if (message !== "errors:game.invalidAnswer" || !submitted || resumeAnswered || textAnswerAccepted) return
 
     setSubmitted(false)
-    if (ackTimerRef.current) {
-      clearTimeout(ackTimerRef.current)
-      ackTimerRef.current = null
-    }
-    pendingMessageIdRef.current = null
-    pendingSentAtRef.current = null
-    setAckPending(false)
+    clearAckPending()
     if (isFreeText) {
       setSubmittedText(undefined)
       setTextError(message)
     }
+  })
+
+  // After a reconnect the server knows whether the answer arrived. If it was
+  // lost with the old connection, the player may send it again.
+  useEvent(EVENTS.PLAYER.SUCCESS_RECONNECT, (state) => {
+    if (state.gameId !== gameId) return
+
+    setSubmitted(state.alreadyAnswered ?? false)
+    clearAckPending()
   })
 
   useEffect(() => {
@@ -745,12 +759,8 @@ const Answers = ({
     }
   }, [resumeAnswered])
 
-  // True when multiple-choice buttons should be disabled: low-latency mode after
-  // a tap, or a resumed already-answered state. Normal mode never disables.
-  const choiceLocked = (lowLatency && submitted) || resumeAnswered
-
   // Free text uses the server's ack or the subsequent WAIT state as confirmation.
-  const showAnswerSaved = (choiceLocked || submitted) && (!isFreeText || resumeAnswered || textAnswerAccepted)
+  const showAnswerSaved = submitted && (!isFreeText || resumeAnswered || textAnswerAccepted)
   const textField: TextAnswerFieldProps = {
     value: textAnswer,
     onChange: (value) => {
@@ -910,7 +920,7 @@ const Answers = ({
           disabled={submitted}
           testIdPrefix=""
           answers={answers ?? []}
-          displayOrder={displayOrder}
+          displayOrder={tileOrder}
         />
       ) : isSlider ? (
         <SliderInput
@@ -964,10 +974,10 @@ const Answers = ({
             if (key !== null) handleAnswer(key)()
           }}
           onSubmit={() => {}}
-          disabled={choiceLocked}
+          disabled={submitted}
           testIdPrefix=""
           answers={answers}
-          displayOrder={displayOrder}
+          displayOrder={tileOrder}
         />
       ) : null}
 

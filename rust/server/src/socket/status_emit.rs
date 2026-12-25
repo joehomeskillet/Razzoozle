@@ -1821,6 +1821,7 @@ pub(crate) mod tests {
             status_to_experience_phase(&GameStatus::SelectAnswer(SelectAnswerData {
                 question: "x".into(),
                 answers: None,
+                display_order: None,
                 media: None,
                 time: 20,
                 total_player: 1,
