@@ -70,9 +70,12 @@ it("does not cover the picture under a revealed drop-pin zone", async () => {
     <DropPinReveal imageUrl="/map.png" hotspotSpace="image" hotspots={[{ x: 0, y: 0, w: 0.5, h: 0.5 }]} />,
     /<div[^>]*data-testid="drop-pin-reveal-zone-0"[^>]*>/,
   )
-  const { "background-color": background } = await paint(zone)
-  expect(background).toBeTruthy()
-  expect(background).not.toBe("var(--color-state-correct)")
+  const { "background-color": background } = await paint(zone, true)
+  const opacity = /^rgb\(\d+ \d+ \d+\s*\/\s*([\d.]+)(%?)\)$/.exec(background)
+  expect(opacity, background).not.toBeNull()
+  const alpha = Number(opacity?.[1]) / (opacity?.[2] ? 100 : 1)
+  expect(alpha).toBeGreaterThan(0)
+  expect(alpha).toBeLessThan(1)
 })
 
 it("labels the new-game link with the contrast colour of the themed primary", async () => {

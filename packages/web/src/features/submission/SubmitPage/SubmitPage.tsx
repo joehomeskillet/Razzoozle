@@ -33,6 +33,7 @@ import {
   prepareSubmission,
   sameSubmission,
   SUBMISSION_ACK_MS,
+  type PreparedSubmission,
   type SubmissionAttempt,
 } from "./submitAttempt"
 import RevealSection from "./RevealSection"
@@ -106,7 +107,9 @@ const SubmitInner = ({ onReset }: SubmitInnerProps) => {
     message: string
     target: InvalidTarget
   } | null>(null)
-  const attemptRef = useRef<{ body: SubmissionAttempt; confirmed: boolean } | null>(null)
+  const attempts = useRef(new Map<string, { body: SubmissionAttempt; confirmed: boolean }>())
+  const latestAttemptId = useRef<string | null>(null)
+  const pendingMedia = useRef<boolean>(null)
   const awaiting = status === "awaiting"
 
   const isSlider = currentQuestion.type === "slider"
@@ -118,21 +121,21 @@ const SubmitInner = ({ onReset }: SubmitInnerProps) => {
   }, [currentQuestion])
 
   useEvent(EVENTS.MANAGER.SUBMIT_SUCCESS, (reply) => {
-    const attempt = attemptRef.current
-    if (!attempt || attempt.confirmed || reply?.id !== attempt.body.id) return
+    const attempt = reply?.id ? attempts.current.get(reply.id) : undefined
+    if (!attempt || attempt.confirmed) return
 
     attempt.confirmed = true
-    if (sameSubmission(attempt.body, prepareForm())) {
+    const latest = attempt.body.id === latestAttemptId.current
+    if ((latest || !awaiting) && !pendingMedia.current && sameSubmission(attempt.body, prepareForm())) {
       setStatus("success")
     } else {
-      setStatus("idle")
+      if (latest) setStatus("idle")
       toast.success(t("submit:success.body"))
     }
   })
 
   useEvent(EVENTS.MANAGER.SUBMISSION_ERROR, (message: string, id?: string) => {
-    const attempt = attemptRef.current
-    if (!attempt || attempt.confirmed || id !== attempt.body.id) return
+    if (!id || id !== latestAttemptId.current || attempts.current.get(id)?.confirmed) return
     setStatus("retry")
     toast.error(t(message))
   })
@@ -147,9 +150,18 @@ const SubmitInner = ({ onReset }: SubmitInnerProps) => {
   }, [awaiting])
 
   const send = (attempt: SubmissionAttempt) => {
-    attemptRef.current = { body: attempt, confirmed: false }
+    if (!attempts.current.has(attempt.id)) {
+      attempts.current.set(attempt.id, { body: attempt, confirmed: false })
+    }
+    latestAttemptId.current = attempt.id
     setStatus("awaiting")
     socket.emit(EVENTS.MANAGER.SUBMIT_QUESTION, attempt)
+  }
+
+  const findAttempt = (prepared: PreparedSubmission) => {
+    for (const attempt of attempts.current.values()) {
+      if (sameSubmission(attempt.body, prepared)) return attempt
+    }
   }
 
   function prepareForm() {
@@ -202,12 +214,12 @@ const SubmitInner = ({ onReset }: SubmitInnerProps) => {
     }
 
     setFieldError(null)
-    const attempt = attemptRef.current
-    if (attempt && sameSubmission(attempt.body, prepared)) {
-      if (attempt.confirmed) setStatus("success")
-      else send(attempt.body)
+    const attempt = findAttempt(prepared)
+    if (attempt?.confirmed) {
+      if (pendingMedia.current) toast.success(t("submit:success.body"))
+      else setStatus("success")
     } else {
-      send({ ...prepared.body, id: newSubmissionId() })
+      send(attempt?.body ?? { ...prepared.body, id: newSubmissionId() })
     }
   }
 
@@ -216,7 +228,8 @@ const SubmitInner = ({ onReset }: SubmitInnerProps) => {
     setCategory("")
     setStatus("idle")
     setFieldError(null)
-    attemptRef.current = null
+    attempts.current.clear()
+    latestAttemptId.current = null
     onReset()
   }
 
@@ -239,10 +252,8 @@ const SubmitInner = ({ onReset }: SubmitInnerProps) => {
       {t(fieldError.message)}
     </p>
   )
-  const attempt = attemptRef.current
-  const retry = status === "retry" && attempt && sameSubmission(attempt.body, prepareForm())
-    ? attempt.body
-    : null
+  const retryAttempt = status === "retry" ? findAttempt(prepareForm()) : undefined
+  const retry = retryAttempt && !retryAttempt.confirmed ? retryAttempt.body : null
 
   if (status === "success") {
     return (
@@ -389,7 +400,7 @@ const SubmitInner = ({ onReset }: SubmitInnerProps) => {
           <div className="flex min-w-0 flex-1 flex-col gap-4">
             <RevealSection index={4} label={t("submit:form.section.media")}>
               <div className="overflow-hidden rounded-2xl bg-white shadow-sm [&_audio]:max-w-full [&_img]:max-w-full [&_video]:max-w-full [&>div]:min-h-0">
-                <QuestionEditorMedia />
+                <QuestionEditorMedia pendingChangesRef={pendingMedia} />
               </div>
             </RevealSection>
 
