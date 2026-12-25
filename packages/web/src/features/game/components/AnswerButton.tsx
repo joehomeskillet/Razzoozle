@@ -15,7 +15,7 @@ import type { ButtonHTMLAttributes, PropsWithChildren } from "react"
  */
 export const ShapeIcon = ({
   colorIndex,
-  className = "size-4 drop-shadow-sm sm:size-5 md:size-6 lg:size-9",
+  className = "size-4 sm:size-5 md:size-6 lg:size-9",
 }: {
   colorIndex: number
   className?: string

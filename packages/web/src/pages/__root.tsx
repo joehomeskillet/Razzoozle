@@ -35,30 +35,20 @@ const slotFromPath = (pathname: string): BackdropSlot => {
 const isStagePath = (pathname: string) =>
   pathname.startsWith("/party/manager") || pathname.startsWith("/display")
 
-// Join (/), the player handset (/party/$id), and solo. These must not paint
-// the academy blobs while the theme file is still missing.
+// Join (/), the player handset (/party/$id), and the solo runs. These stay on
+// the plain body field until the theme has arrived.
 const isLightPlayPath = (pathname: string) => {
   if (pathname === "/") return true
   if (pathname.startsWith("/party/manager")) return false
   if (pathname.startsWith("/party/")) return true
-  return /^\/quizz\/[^/]+\/solo(?:\/|$)/.test(pathname)
+  return /^\/quizz\/[^/]+\/(?:solo|practice|assignment)(?:\/|$)/.test(pathname)
 }
 
-const prefersReducedMotion = () =>
-  typeof window !== "undefined" &&
-  typeof window.matchMedia === "function" &&
-  window.matchMedia("(prefers-reduced-motion: reduce)").matches
-
 export const ThemedBackdrop = () => {
-  const { theme } = useThemeStore()
+  const { theme, loaded } = useThemeStore()
   const pathname = useRouterState({ select: (s) => s.location.pathname })
 
-  // Academy blobs are blur(64px) plus will-change. Reduced motion skips that
-  // layer entirely. Join, player, and solo also skip it until a theme exists;
-  // the body cream field is the light background. The theme store already
-  // seeds a default, so the unloaded branch is the fallback only.
-  if (prefersReducedMotion() || (!theme && isLightPlayPath(pathname))) return null
-  if (!theme) return <CreamBackdrop />
+  if (!loaded && isLightPlayPath(pathname)) return null
 
   const slot = slotFromPath(pathname)
   const cfg = theme.backgrounds?.animated?.[slot]
@@ -104,6 +94,9 @@ const GameLayout = () => {
   // Load + apply the persisted theme on first render.
   useEffect(() => {
     fetchTheme().then((theme) => {
+      // A theme pushed over the socket meanwhile is newer than this answer,
+      // and must not lose to the default that a timeout resolves to.
+      if (useThemeStore.getState().loaded) return
       setTheme(theme)
       applyTheme(theme)
     })

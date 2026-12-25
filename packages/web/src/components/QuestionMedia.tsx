@@ -28,6 +28,13 @@ const isAnsweringDevice = (): boolean => {
   return typeof pathname === "string" && isAnsweringDevicePath(pathname)
 }
 
+// The ratio holds the place, so the answers do not jump when the file loads.
+// On phones the width follows the viewport height, which leaves room for the
+// answers. Inside a `fitContent` stage, QuestionStage overrides these sizes, so
+// the media must stay its direct child.
+const ANSWERING_MEDIA_CLASS =
+  "mx-auto aspect-video max-h-60 w-full max-w-[max(12rem,32vh)] rounded-md object-contain sm:max-h-100 sm:[@media(min-height:40rem)]:max-w-none"
+
 const QuestionMedia = ({
   media,
   alt = "",
@@ -39,17 +46,8 @@ const QuestionMedia = ({
   const answeringDevice = isAnsweringDevice()
 
   if (media?.type === MEDIA_TYPES.IMAGE) {
-    // Fixed frame so the answers below do not jump when the file decodes.
     if (answeringDevice) {
-      return (
-        <div className="mx-auto h-60 w-full sm:h-100">
-          <img
-            alt={alt}
-            src={media.url}
-            className="h-full w-full rounded-md object-contain"
-          />
-        </div>
-      )
+      return <img alt={alt} src={media.url} className={ANSWERING_MEDIA_CLASS} />
     }
     return (
       <img
@@ -64,7 +62,7 @@ const QuestionMedia = ({
     if (answeringDevice) {
       return (
         <video
-          className="mx-auto aspect-video h-auto w-full max-h-60 rounded-md object-contain sm:max-h-100"
+          className={ANSWERING_MEDIA_CLASS}
           src={media.url}
           playsInline
           preload="metadata"

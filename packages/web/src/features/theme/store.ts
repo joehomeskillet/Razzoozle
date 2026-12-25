@@ -3,10 +3,13 @@ import { create } from "zustand"
 
 interface ThemeState {
   theme: Theme
+  /** False while `theme` is still the bundled default nobody has confirmed. */
+  loaded: boolean
   setTheme: (_theme: Theme) => void
 }
 
 export const useThemeStore = create<ThemeState>((set) => ({
   theme: DEFAULT_THEME,
-  setTheme: (theme) => set({ theme }),
+  loaded: false,
+  setTheme: (theme) => set({ theme, loaded: true }),
 }))

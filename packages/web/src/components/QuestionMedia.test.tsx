@@ -14,11 +14,11 @@ afterEach(() => {
 })
 
 describe("QuestionMedia on a weak handset", () => {
-  it("reserves an image frame on the player and solo routes", () => {
+  // A wrapper would escape the stage's `>:is(img,video)` size rules.
+  it("reserves the image place without a frame around it", () => {
     for (const path of ["/party/game-a", "/quizz/abc/solo"]) {
       const html = renderAt(path, "image")
-      expect(html).toContain('class="mx-auto h-60 w-full sm:h-100"')
-      expect(html).toContain('class="h-full w-full rounded-md object-contain"')
+      expect(html).toMatch(/^(?:<link[^>]*>)?<img[^>]*aspect-video[^>]*>$/)
     }
   })
 

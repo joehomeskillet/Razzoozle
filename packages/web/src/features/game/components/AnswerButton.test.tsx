@@ -57,7 +57,9 @@ describe("AnswerButton", () => {
     )
     const paragraph = /<p[^>]*class="([^"]*)"/.exec(html)?.[1] ?? ""
 
-    expect(paragraph).not.toContain("drop-shadow")
+    // Label and shape icon alike.
+    expect(html).toContain("<svg")
+    expect(html).not.toContain("drop-shadow")
     expect(paragraph).toContain("text-answer-text")
   })
 })

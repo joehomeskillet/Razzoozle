@@ -1,0 +1,124 @@
+// Backdrop while theme.json is on its way: real store, real fetchTheme, the real
+// root route. Only the router, the socket and the browser globals are stand-ins.
+import { DEFAULT_THEME, type Theme } from "@razzoozle/common/types/theme"
+import {
+  createDomDocument,
+  type DomElement,
+  flushAct,
+} from "@razzoozle/web/experiences/shared/test-utils/dom-shim"
+import { useThemeStore } from "@razzoozle/web/features/theme/store"
+import { act, type ComponentType } from "react"
+import { createRoot, type Root } from "react-dom/client"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+
+let pathname = "/"
+let pushTheme: (theme: Theme) => void = () => {}
+
+vi.mock("@tanstack/react-router", () => ({
+  createRootRoute: (opts: unknown) => opts,
+  Outlet: () => null,
+  useRouterState: () => pathname,
+}))
+
+vi.mock("@razzoozle/web/features/game/contexts/socket-context", () => ({
+  SocketProvider: ({ children }: { children: unknown }) => children,
+  useSocket: () => ({ isConnected: true, connect: () => {} }),
+  useEvent: (_event: string, callback: (theme: Theme) => void) => {
+    pushTheme = callback
+  },
+}))
+
+// Let a render error fail the test instead of painting the error page.
+vi.mock("@razzoozle/web/components/ErrorBoundary", () => ({
+  default: ({ children }: { children: unknown }) => children,
+}))
+
+const { Route } = await import("../__root")
+const App = (Route as unknown as { component: ComponentType }).component
+
+const classesIn = (node: DomElement): string[] => [
+  node.getAttribute?.("class") ?? "",
+  ...(node.children ?? []).flatMap((child) => classesIn(child as DomElement)),
+]
+
+describe("backdrop while the theme loads", () => {
+  let container: DomElement
+  let root: Root
+  let answer: (response: object) => void
+
+  const backdrop = () => classesIn(container).join(" ").includes("cream-backdrop")
+  const open = async (path: string) => {
+    pathname = path
+    await flushAct(() => root.render(<App />))
+  }
+
+  beforeEach(() => {
+    useThemeStore.setState(useThemeStore.getInitialState(), true)
+    const doc = createDomDocument()
+    vi.stubGlobal("document", Object.assign(doc, {
+      documentElement: Object.assign(doc.createElement("html"), { dataset: {} }),
+      createElementNS: (_ns: string, tag: string) => doc.createElement(tag),
+      getElementById: () => null,
+    }))
+    vi.stubGlobal("window", doc.defaultView)
+    vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true)
+    vi.stubGlobal("fetch", vi.fn((_url: string, init: RequestInit) =>
+      new Promise((resolve, reject) => {
+        answer = resolve
+        init.signal?.addEventListener("abort", () => reject(new Error("aborted")))
+      })))
+    container = doc.createElement("div")
+    root = createRoot(container as unknown as HTMLElement)
+  })
+
+  afterEach(() => {
+    act(() => root.unmount())
+    vi.useRealTimers()
+    vi.unstubAllGlobals()
+  })
+
+  it.each(["/", "/party/game-a", "/quizz/abc/solo", "/quizz/abc/practice", "/quizz/abc/assignment/a1"])(
+    "keeps the plain field on %s until theme.json answers",
+    async (path) => {
+      await open(path)
+      expect(backdrop()).toBe(false)
+
+      await act(async () => {
+        answer({ ok: true, json: async () => ({ appTitle: "Schule" }) })
+        await vi.waitFor(() => expect(useThemeStore.getState().loaded).toBe(true))
+      })
+      expect(useThemeStore.getState().theme.appTitle).toBe("Schule")
+      expect(backdrop()).toBe(true)
+    },
+  )
+
+  it.each(["/party/manager/game-a", "/display/play", "/manager/config"])(
+    "paints the backdrop on %s at once",
+    async (path) => {
+      await open(path)
+      expect(backdrop()).toBe(true)
+    },
+  )
+
+  it.each([
+    ["none", undefined, DEFAULT_THEME.appTitle],
+    ["one", "Vom Socket", "Vom Socket"],
+  ])("after a timeout with %s pushed over the socket, the right theme stays", async (_label, pushed, expected) => {
+    await open("/party/game-a")
+    vi.useFakeTimers()
+    // The request started on mount; mount again so its timer is a fake one.
+    act(() => root.unmount())
+    useThemeStore.setState(useThemeStore.getInitialState(), true)
+    root = createRoot(container as unknown as HTMLElement)
+    await act(async () => root.render(<App />))
+
+    if (pushed) act(() => pushTheme({ ...DEFAULT_THEME, appTitle: pushed }))
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(4000)
+    })
+
+    expect(useThemeStore.getState().theme.appTitle).toBe(expected)
+    expect(useThemeStore.getState().loaded).toBe(true)
+    expect(backdrop()).toBe(true)
+  })
+})

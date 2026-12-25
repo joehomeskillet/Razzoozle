@@ -219,6 +219,11 @@ async function openStage(
         })
       : route.fulfill({ status: 404 }),
   )
+  // QuestionMedia tells the answering phone from the host by the route.
+  if (stage.status === "SOLO" || !(stage.manager || stage.beamer)) {
+    const path = stage.status === "SOLO" ? "/quizz/quiz-1/solo" : "/party/game-1"
+    await page.addInitScript((url) => history.replaceState(null, "", url), path)
+  }
   await page.goto(FIXTURE_URL)
   await page.addStyleTag({ content: fixture.css })
   await page.addScriptTag({ type: "module", content: fixture.js })
@@ -670,6 +675,60 @@ async function expectMediaLoaded(player: Locator, media: string) {
 
 const twoLines = "Welche dieser Städte liegen direkt an der Aare?"
 const threeLines = "Welche dieser vier Schweizer Städte liegen direkt an der Aare und haben eine alte Holzbrücke?"
+
+for (const viewport of [PHONE, { width: 667, height: 375 }]) {
+  const size = `${viewport.width}x${viewport.height}`
+
+  for (const mode of MODES) {
+    test(`a slow image does not move the ${mode} answers at ${size}`, async ({ page }) => {
+      const slowUrl = "https://slow-media.invalid/q.svg"
+      let release = () => {}
+      const held = new Promise<void>((resolve) => { release = resolve })
+      await page.route(slowUrl, async (route) => {
+        await held
+        await route.fulfill({
+          contentType: "image/svg+xml",
+          body: '<svg xmlns="http://www.w3.org/2000/svg" width="800" height="600"/>',
+        })
+      })
+      await openBoard(page, viewport, mode, { ...choiceQuestion, question: threeLines, media: { type: "image", url: slowUrl } })
+      const answers = page.getByRole("button", { name: /Basel|Bern|Genf|Lugano/ })
+      const image = page.getByRole("img", { name: threeLines })
+      await expect(answers).toHaveCount(4)
+      const before = await box(answers.first())
+      release()
+      await expectMediaLoaded(image, "image")
+      expect((await box(answers.first())).y).toBe(before.y)
+    })
+  }
+
+  for (const media of ["image", "video"]) {
+    test(`live ${media} leaves room for the answers at ${size}`, async ({ page }) => {
+      await openBoard(page, viewport, "live", { ...choiceQuestion, question: threeLines, media: mediaFixtures[media] })
+      const player = page.getByTestId("question-text").locator("..").locator(media === "image" ? "img" : media)
+      await expectMediaLoaded(player, media)
+      const answers = page.getByRole("button", { name: /Basel|Bern|Genf|Lugano/ })
+      await expect(answers).toHaveCount(4)
+      if (viewport === PHONE) expect(await hiddenEdges(answers)).toEqual([])
+      // Too low for question, media, timer and answers at once: keep the media small.
+      else expect((await box(player)).height).toBeLessThanOrEqual(108)
+    })
+  }
+}
+
+test("reduced motion drops the backdrop blur and its layers while the page is open", async ({ page }) => {
+  await openStage(page, PHONE, { status: "WAIT", data: { text: "game:waitingForPlayers" } })
+  const styles = () => page.evaluate(() =>
+    ["cb-blob", "cb-ico", "cb-brand-bubble", "cb-brand-sparkle"].map((name) => {
+      const el = document.body.appendChild(Object.assign(document.createElement("i"), { className: name }))
+      const { display, willChange } = getComputedStyle(el)
+      el.remove()
+      return display === "none" ? "none" : willChange
+    }))
+  expect(await styles()).toEqual(["none", "auto", "auto", "auto"])
+  await page.emulateMedia({ reducedMotion: "no-preference" })
+  expect(await styles()).toEqual(["transform", "transform", "transform", "transform, opacity"])
+})
 
 const checkAnswerUrl = `${FIXTURE_URL}api/quizz/quiz-1/check-answer`
 

@@ -19,13 +19,9 @@
 // established pattern in party/__tests__/$gameId.test.tsx. No jsdom.
 
 import { renderToStaticMarkup } from "react-dom/server"
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { describe, expect, it, vi } from "vitest"
 
 let mockPathname = "/"
-let mockTheme: { backgrounds: { animated: object; animatedCss?: string } } | undefined = {
-  backgrounds: { animated: {}, animatedCss: undefined },
-}
-let mockReducedMotion = false
 
 vi.mock("@tanstack/react-router", () => ({
   createRootRoute: (opts: unknown) => opts,
@@ -35,7 +31,8 @@ vi.mock("@tanstack/react-router", () => ({
 
 vi.mock("@razzoozle/web/features/theme/store", () => ({
   useThemeStore: () => ({
-    theme: mockTheme,
+    theme: { backgrounds: { animated: {}, animatedCss: undefined } },
+    loaded: true,
     setTheme: vi.fn(),
   }),
 }))
@@ -43,24 +40,6 @@ vi.mock("@razzoozle/web/features/theme/store", () => ({
 const { ThemedBackdrop } = await import("../__root")
 
 describe("ThemedBackdrop route wiring", () => {
-  beforeEach(() => {
-    mockPathname = "/"
-    mockTheme = { backgrounds: { animated: {}, animatedCss: undefined } }
-    mockReducedMotion = false
-    vi.stubGlobal("window", {
-      matchMedia: (query: string) => ({
-        matches: mockReducedMotion && query === "(prefers-reduced-motion: reduce)",
-        media: query,
-        addEventListener: () => {},
-        removeEventListener: () => {},
-      }),
-    })
-  })
-
-  afterEach(() => {
-    vi.unstubAllGlobals()
-  })
-
   it("forwards motif=\"brand\" (full dosage) to CreamBackdrop on the auth slot", () => {
     mockPathname = "/"
     const html = renderToStaticMarkup(<ThemedBackdrop />)
@@ -93,24 +72,4 @@ describe("ThemedBackdrop route wiring", () => {
     const html = renderToStaticMarkup(<ThemedBackdrop />)
     expect(html).toContain('data-testid="cream-backdrop-brand"')
     expect(html).toContain('data-density="phone"')
-  })
-
-  it("uses the plain field on join, player, and solo routes before a theme exists", () => {
-    mockTheme = undefined
-    for (const path of ["/", "/party/game-a", "/quizz/abc/solo"]) {
-      mockPathname = path
-      const html = renderToStaticMarkup(<ThemedBackdrop />)
-      expect(html).not.toContain("cb-blob")
-      expect(html).not.toContain("cb-brand")
-    }
-  })
-
-  it("drops blur and will-change decorations when reduced motion is requested", () => {
-    mockReducedMotion = true
-    mockPathname = "/manager/config"
-    const html = renderToStaticMarkup(<ThemedBackdrop />)
-    expect(html).not.toContain("cb-blob")
-    expect(html).not.toContain("cb-brand")
-    expect(html).not.toContain("will-change")
-  })
-})
+  })})

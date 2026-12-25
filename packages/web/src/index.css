@@ -325,7 +325,10 @@ body {
 .cb-brand-sparkle--b { animation: brand-twinkle calc(3.4s / var(--cb-speed, 1)) ease-in-out infinite; }
 @keyframes brand-twinkle { 0%, 100% { transform: scale(0.85); opacity: .3; } 50% { transform: scale(1.05); opacity: .7; } }
 @keyframes brand-bubble-drift { 0%, 100% { transform: translate(0, 0); } 50% { transform: translate(0.6rem, -0.5rem); } }
-@media (prefers-reduced-motion: reduce) { .cb-blob, .cb-ico, .cb-brand-bubble, .cb-brand-sparkle { animation: none !important; } }
+@media (prefers-reduced-motion: reduce) {
+  .cb-blob { display: none; }
+  .cb-ico, .cb-brand-bubble, .cb-brand-sparkle { animation: none !important; will-change: auto; }
+}
 
 button:not(:disabled),
 [role="button"]:not(:disabled) {

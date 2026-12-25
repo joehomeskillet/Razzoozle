@@ -6,7 +6,7 @@ use crate::state::safe_asset_id;
 use chrono::Utc;
 use image::codecs::webp::WebPEncoder;
 use image::io::Reader as ImageReader;
-use image::ColorType;
+use image::{ColorType, DynamicImage};
 use razzoozle_protocol::constants;
 use socketioxide::extract::{Data, SocketRef, TryData};
 use std::io::Cursor;
@@ -17,9 +17,26 @@ use uuid::Uuid;
 mod files;
 mod validate;
 
+/// Long edge of a stored upload. Generated images keep their own size.
+const UPLOAD_MAX_EDGE: u32 = 1600;
+
 /// Transcode raw image bytes (PNG/JPEG/WebP) to WebP. Returns (webp_bytes, width, height).
 /// Never panics — all decode/encode failures become `Err(String)`.
 pub fn to_webp(bytes: &[u8]) -> Result<(Vec<u8>, u32, u32), String> {
+    encode_webp(decode_image(bytes)?)
+}
+
+/// Like [`to_webp`], for uploads: larger images shrink to `UPLOAD_MAX_EDGE`.
+pub fn upload_to_webp(bytes: &[u8]) -> Result<(Vec<u8>, u32, u32), String> {
+    let img = decode_image(bytes)?;
+    encode_webp(if img.width().max(img.height()) > UPLOAD_MAX_EDGE {
+        img.thumbnail(UPLOAD_MAX_EDGE, UPLOAD_MAX_EDGE)
+    } else {
+        img
+    })
+}
+
+fn decode_image(bytes: &[u8]) -> Result<DynamicImage, String> {
     // Decode image (PNG/JPEG/WebP only, enforced by Cargo.toml feature allowlist).
     // This will fail on formats outside the allowlist due to missing decoders.
     let mut reader = ImageReader::new(Cursor::new(bytes))
@@ -35,24 +52,17 @@ pub fn to_webp(bytes: &[u8]) -> Result<(Vec<u8>, u32, u32), String> {
     limits.max_alloc = Some(64 * 1024 * 1024);
     reader.limits(limits);
 
-    let img = reader
+    reader
         .decode()
-        .map_err(|_| "errors:media.invalidDataUrl".to_string())?;
+        .map_err(|_| "errors:media.invalidDataUrl".to_string())
+}
 
-    // New uploads only. Files already stored on disk are not rewritten.
-    // Lossy WebP (quality ~80) needs image's `webp-encoder` feature, which
-    // pulls the `webp` crate. That dependency is not enabled, so the bytes
-    // stay lossless VP8L and keep their alpha channel.
-    const MAX_EDGE: u32 = 1600;
-    let fitted = if img.width() > MAX_EDGE || img.height() > MAX_EDGE {
-        img.thumbnail(MAX_EDGE, MAX_EDGE)
-    } else {
-        img
-    };
-    let width = fitted.width();
-    let height = fitted.height();
+/// Lossless: lossy WebP needs the `webp` crate, a dependency we do not have.
+fn encode_webp(img: DynamicImage) -> Result<(Vec<u8>, u32, u32), String> {
+    let width = img.width();
+    let height = img.height();
 
-    let rgba = fitted.to_rgba8();
+    let rgba = img.to_rgba8();
     let mut output = Vec::new();
     WebPEncoder::new_lossless(&mut output)
         .encode(rgba.as_raw(), width, height, ColorType::Rgba8)
@@ -168,7 +178,7 @@ fn register_upload(socket: &SocketRef, ctx: HandlerCtx, scope: Arc<Mutex<&'stati
                 let (write_buffer, size, width, height) = if inferred_type == "image" {
                     let buffer_clone = buffer.clone();
                     let transcode_result =
-                        tokio::task::spawn_blocking(move || to_webp(&buffer_clone)).await;
+                        tokio::task::spawn_blocking(move || upload_to_webp(&buffer_clone)).await;
 
                     let (webp_bytes, w, h) = match transcode_result {
                         Ok(Ok(v)) => v,
@@ -378,7 +388,7 @@ fn register_delete(socket: &SocketRef, ctx: HandlerCtx, scope: Arc<Mutex<&'stati
 
 #[cfg(test)]
 mod tests {
-    use super::to_webp;
+    use super::{to_webp, upload_to_webp};
     use image::ImageEncoder;
 
     fn rgba_png(width: u32, height: u32, alpha: u8) -> Vec<u8> {
@@ -425,8 +435,8 @@ mod tests {
     }
 
     #[test]
-    fn to_webp_limits_long_edge_and_keeps_alpha() {
-        let (webp, width, height) = to_webp(&rgba_png(1700, 8, 0)).expect("webp");
+    fn upload_limits_long_edge_and_keeps_alpha() {
+        let (webp, width, height) = upload_to_webp(&rgba_png(1700, 8, 0)).expect("webp");
         assert!(width <= 1600 && height <= 1600, "{width}x{height}");
         assert_eq!(width.max(height), 1600, "the long edge should hit the cap");
         let decoded = image::load_from_memory(&webp)
@@ -436,8 +446,14 @@ mod tests {
     }
 
     #[test]
-    fn to_webp_does_not_upscale_small_images() {
-        let (_webp, width, height) = to_webp(&rgba_png(32, 16, 255)).expect("webp");
+    fn upload_does_not_upscale_small_images() {
+        let (_webp, width, height) = upload_to_webp(&rgba_png(32, 16, 255)).expect("webp");
         assert_eq!((width, height), (32, 16));
+    }
+
+    #[test]
+    fn generated_images_keep_their_size() {
+        let (_webp, width, height) = to_webp(&rgba_png(1700, 8, 255)).expect("webp");
+        assert_eq!((width, height), (1700, 8));
     }
 }
