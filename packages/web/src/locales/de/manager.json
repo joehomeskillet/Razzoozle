@@ -1015,6 +1015,8 @@
     },
     "aiKeys": {
       "title": "Eigene KI-Anbieter",
+      "statusLoadFailed": "Der Status deiner KI-Schlüssel konnte nicht geladen werden.",
+      "retryStatus": "Erneut versuchen",
       "description": "Hinterlege deinen eigenen API-Schlüssel für die KI-Generierung. Ohne eigenen Schlüssel wird — falls vorhanden — der Standard der Instanz verwendet. Ein gespeicherter Schlüssel wird nie wieder angezeigt.",
       "configured": "Eigener Schlüssel hinterlegt",
       "notConfigured": "Kein eigener Schlüssel",
