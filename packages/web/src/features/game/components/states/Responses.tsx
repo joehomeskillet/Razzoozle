@@ -47,6 +47,7 @@ const Responses = ({
     media,
     correctOptions,
     correctMatches,
+    correctMatchPairs,
     correctHotspotIndex,
   },
 }: Props) => {
@@ -130,6 +131,7 @@ const Responses = ({
           items,
           correctOptions,
           correctMatches,
+          correctMatchPairs,
           correctHotspotIndex,
         })}
       </div>

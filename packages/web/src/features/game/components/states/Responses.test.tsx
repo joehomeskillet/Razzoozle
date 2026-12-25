@@ -153,6 +153,21 @@ describe("Responses (registry wiring, MUI-02d)", () => {
     expect(html).not.toContain("A-1")
   })
 
+  it("renders matching pairs whose labels contain middle dots", () => {
+    const html = render({
+      type: "matching",
+      correctMatches: ["Schweiz", "Italien · Europa"],
+      correctAnswer: "Genf · Schweiz → Schweiz · Rom → Italien · Europa",
+      correctMatchPairs: [
+        ["Genf · Schweiz", "Schweiz"],
+        ["Rom", "Italien · Europa"],
+      ],
+    })
+
+    expect(html).toContain(">Genf · Schweiz → Schweiz<")
+    expect(html).toContain(">Rom → Italien · Europa<")
+  })
+
   it("drop-pin guard: WITH media/answer/hotspot renders the reveal block", () => {
     const html = render({
       type: "drop-pin",

@@ -35,6 +35,7 @@ export interface ResponsesDisplayProps {
   correctTokenPos?: { token: string; pos: string }[]
   correctOptions?: string[]
   correctMatches?: string[]
+  correctMatchPairs?: [left: string, right: string][]
   correctHotspotIndex?: number
 }
 
@@ -137,6 +138,7 @@ export const QUESTION_TYPE_DISPLAYS: Partial<
     <ResultShell>
       <MatchingDisplay
         correctMatches={props.correctMatches}
+        correctMatchPairs={props.correctMatchPairs}
         correctAnswer={props.correctAnswer}
       />
     </ResultShell>
