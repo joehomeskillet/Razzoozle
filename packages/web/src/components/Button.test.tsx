@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest"
 import Button, { type ButtonVariant } from "./Button"
 
 describe("Button focus ring", () => {
-  it.each<ButtonVariant>(["primary", "secondary", "danger", "ghost"])(
+  it.each<ButtonVariant>(["primary", "secondary", "danger", "ghost", "stage"])(
     "uses the shared accent outline for %s",
     (variant) => {
       const html = renderToStaticMarkup(<Button variant={variant}>Go</Button>)

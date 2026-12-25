@@ -289,12 +289,20 @@ const SoloAnswers = ({ quizzId, question }: Props) => {
   }
 
   const submitDropPin = () => {
-    if (!pinPoint) return
+    if (submitted || !pinPoint) return
+    setSubmitted(true)
+    sfxPop()
+    hapticTap()
+    if (timerRef.current) clearInterval(timerRef.current)
     void submitAnswer(quizzId, { answerText: JSON.stringify(pinPoint) })
   }
 
   const submitSlotAnswer = () => {
-    if (slotSelections.some((v) => v === null || v === undefined)) return
+    if (submitted || slotSelections.some((v) => v === null || v === undefined)) return
+    setSubmitted(true)
+    sfxPop()
+    hapticTap()
+    if (timerRef.current) clearInterval(timerRef.current)
     void submitAnswer(quizzId, { answerText: JSON.stringify(slotSelections) })
   }
 

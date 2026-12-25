@@ -26,6 +26,19 @@ export function getSoloSubmitErrorContent(
     }
   }
 
+  // 408, 429 and every 5xx can be sent again, whatever the body says.
+  // A 504 "upstream request deadline exceeded" is a proxy timeout, not a quiz deadline.
+  if (
+    typeof submitError.status === "number" &&
+    !isFinalRejection(submitError.status)
+  ) {
+    return {
+      titleKey: "errors:game.submitRejectedTitle",
+      messageKey: "errors:game.submitRejectedOther",
+      canRetry: true,
+    }
+  }
+
   if (submitError.reason === "deadline") {
     return {
       titleKey: "errors:game.submitRejectedTitle",
@@ -45,8 +58,6 @@ export function getSoloSubmitErrorContent(
   return {
     titleKey: "errors:game.submitRejectedTitle",
     messageKey: "errors:game.submitRejectedOther",
-    canRetry:
-      typeof submitError.status === "number" &&
-      !isFinalRejection(submitError.status),
+    canRetry: false,
   }
 }
