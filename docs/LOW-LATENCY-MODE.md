@@ -64,8 +64,8 @@ When `lowLatencyMode.enabled = true`, the server and client additionally:
 
 **socket.io over WebSocket stays the default transport.** Reasons:
 
-- It is already the entire realtime layer of this app (`packages/socket/src/index.ts`,
-  path `/ws`, with tuned `pingInterval`/`pingTimeout`, compression, and an
+- It is already the entire realtime layer of this app (`rust/server/src/socket/mod.rs`,
+  path `/ws` / `/socket.io`, with tuned `pingInterval`/`pingTimeout`, compression, and an
   Infinity-retry reconnect client in `socket-context.tsx`). It works in every
   browser the audience uses, behind every proxy, on flaky venue wifi.
 - The reconnect/resume guarantee this mode needs is built on socket.io's
@@ -97,7 +97,7 @@ point. This doc records the design intent, not an implemented abstraction.
 ## 4. Config shape
 
 Extends `GameConfig` (loaded from `config/game.json` by
-`packages/socket/src/services/config.ts`). Validated with **zod**, fully
+`rust/server/src/config/mod.rs` / `db/config.rs`). Validated with **zod**, fully
 defaulted and back-compatible — an existing `game.json` with only
 `managerPassword` keeps working and gets `enabled = false`.
 
@@ -254,7 +254,7 @@ identity mechanism is introduced — `clientId` is reused.
 ## 11. Observability
 
 Metrics are aggregated **per room** in a small in-memory module
-(`packages/socket/src/services/metrics.ts`) — bounded ring buffers plus a
+(`rust/server/src/socket/metrics.rs`) — bounded ring buffers plus a
 `p50`/`p95` getter, no timers and no new datastore. Three additive events carry
 them (`EVENTS.METRICS`, inert in normal mode):
 
@@ -329,4 +329,4 @@ four optional anchors from §5.
   just-before/grace/just-after-deadline, the 2000 ms compensation clamp, the
   flag-off byte-identical path, clock-offset median-of-5 + outlier rejection,
   and a real socket.io integration test (idempotency + ack reasons over the
-  wire). See `packages/socket/src/services/game/__tests__/`.
+  wire). See `rust/server/src/socket/player/answer.rs` and `rust/server/src/socket/lifecycle/`.

@@ -94,11 +94,13 @@ Every handler MUST call one of these guards before executing privileged operatio
 - **Session Maintenance**: `rust/server/src/socket/player/session.rs:8` — `register_leave()` handler — hard-removes player from lobby (or marks disconnected mid-game).
 - **Reconnect**: `rust/server/src/socket/player/session.rs:163` — `register_reconnect()` handler — restores player state on reconnect via `player_token`.
 
-### Display Role (Code-Based Pairing)
-- **Register Display**: `rust/server/src/socket/display.rs:241` — `DISPLAY.REGISTER` handler — generates pairing code and stores in `PAIRING_REGISTRY`.
-- **Pair to Game**: `rust/server/src/socket/display.rs:263` — `DISPLAY.PAIR` handler — verifies code exists, validates manager identity or password (:321-352), joins display to game room (:375).
-- **Disconnect**: `rust/server/src/socket/display.rs:454` — `DISPLAY.DISCONNECT` handler — removes pairing code (one-time use).
-- **Transport Disconnect**: `rust/server/src/socket/display.rs:466` — native socket disconnect handler — removes display from active registry.
+### Display Role (Code- and PIN-Based Pairing)
+- **Register Display**: `rust/server/src/socket/display.rs:435` — `DISPLAY.REGISTER` handler — generates pairing code and stores in `PAIRING_REGISTRY`.
+- **Pair to Game (Code)**: `rust/server/src/socket/display.rs:457` — `DISPLAY.PAIR` handler — requires `require_user()` or `hostToken` and `is_game_host()` (`:469-478`), validates code in `PAIRING_REGISTRY`, joins display to game + `display:{gameId}` rooms and hydrates snapshot (`attach_display`, `:306-337`).
+- **Join/Rejoin by Game PIN**: `rust/server/src/socket/display.rs:546` — `DISPLAY.PIN_JOIN` handler — joins a display by 6-digit game PIN (and optional expected `gameId` on reconnect, rate-limited via `RATE_LIMITER.check_pin_rate`), attaches `VerifiedRole::Display` and hydrates snapshot.
+- **Heartbeat**: `rust/server/src/socket/display.rs:524` — `DISPLAY.PING` handler — updates `last_ping_at` for the paired display and notifies the manager.
+- **Disconnect**: `rust/server/src/socket/display.rs:601` — `DISPLAY.DISCONNECT` handler — removes pairing code owned by that socket.
+- **Transport Disconnect**: `rust/server/src/socket/display.rs:265` — `on_disconnect()` — removes pairing codes and active display record and notifies the manager.
 
 ### Transport Disconnect (All Roles)
 - **Entry**: `rust/server/src/socket/game.rs:242` — `register_disconnect()` handler — gracefully handles transport loss, marks player disconnected (but preserves roster slot per #83).
@@ -138,9 +140,9 @@ Every handler MUST call one of these guards before executing privileged operatio
    - It is NOT a distinct socket role. Satellite controllers maintain the `Manager` role.
 
 2. **Kiosk Display Pairing**:
-   - Display pairing relies on code verification via `PAIRING_REGISTRY` (rust/server/src/socket/display.rs:182).
-   - Display sockets are assigned the `Display` role and joined exclusively to display broadcast channels.
-   - Password fallback (rust/server/src/socket/display.rs:321-352): If the caller is not the manager socket, password validation is required.
+   - Display pairing supports code verification via `PAIRING_REGISTRY` (`rust/server/src/socket/display.rs:457`) and 6-digit game PIN join/reconnect via `DISPLAY.PIN_JOIN` (`rust/server/src/socket/display.rs:546`), with reconnect replay bounded to the paired game (`resend_join_snapshot` at `display.rs:365-380`, `complete_manager_reconnect` at `status_emit.rs:833-864` with `authoritative_status_allowed = false` for `VerifiedRole::Display`).
+   - Display sockets are assigned `VerifiedRole::Display` and joined to `game_id` + `display:{game_id}` rooms, receiving only display-safe projections (`classic_display_snapshot` / `game:experience`).
+   - `DISPLAY.PAIR` requires an authenticated user or `hostToken` verified via `is_game_host()` (`display.rs:469-478`).
 
 ---
 

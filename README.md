@@ -54,10 +54,11 @@ cd Razzoozle
 DOCKER_BUILDKIT=1 docker build -f rust/Dockerfile -t razzoozle:latest .
 
 # Run with Postgres (requires DATABASE_URL environment variable)
-# Example: set a default admin password for the manager
+# Example: set an initial bootstrap admin user + password for the manager
 docker run -d \
   -p 3020:3020 \
   -e DATABASE_URL='postgresql://razzoozle:password@postgres:5432/razzoozle' \
+  -e BOOTSTRAP_ADMIN_USER='admin' \
   -e BOOTSTRAP_ADMIN_PASSWORD='your-secure-password' \
   -v razzoozle-config:/config \
   razzoozle:latest

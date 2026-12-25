@@ -4,17 +4,17 @@
 ```bash
 git clone https://github.com/joehomeskillet/Razzoozle.git
 cd Razzoozle
-docker build -t razzoozle:custom .
+DOCKER_BUILDKIT=1 docker build -f rust/Dockerfile -t razzoozle:custom .
 docker compose up -d
 ```
-The app serves on `http://127.0.0.1:3010` (nginx + the socket server in one container, via supervisord). Runtime data lives in the `./config` volume, created + seeded on first boot. A `/healthz` endpoint + Docker `HEALTHCHECK` allow auto-heal.
+The Rust server serves the bundled web SPA, REST API, and Socket.IO on port `3020` (mapped to `http://127.0.0.1:3099` by `docker-compose.yaml`). Runtime data lives in the `/config` volume, created and seeded on first boot. `/readyz` + Docker `HEALTHCHECK` (`razzoozle-server healthcheck`) verify readiness.
 
 ## Reverse proxy (TLS + public hostname)
 Put it behind your own proxy. Example with **Caddy**:
 ```caddy
 quiz.example.com {
     encode gzip zstd
-    reverse_proxy 127.0.0.1:3010 {
+    reverse_proxy 127.0.0.1:3099 {
         header_up X-Real-IP {remote}
         header_up X-Forwarded-Proto {scheme}
     }
@@ -22,32 +22,27 @@ quiz.example.com {
 ```
 
 ## Without Docker
+Requires Node 22+, pnpm 11+, and a Rust toolchain (see `rust/README.md`).
 ```bash
 pnpm install
-pnpm build && pnpm start   # or: pnpm dev (web + socket, hot reload)
+pnpm --filter @razzoozle/web run build
+cargo run --manifest-path rust/Cargo.toml --bin razzoozle-server -- serve
 ```
-Requires Node 22+ and pnpm 11+.
 
 ## Migrations
-Back up PostgreSQL before migrating. Run migrations before the first
-Postgres-backed deployment and after updating to a release that includes
-migrations.
+Back up PostgreSQL before migrating. Run the embedded SQLx migrator before starting or rolling the server container (see `docs/operations/migrations.md`; `scripts/migrate-apply.sh` is deprecated and must not be run against existing databases):
 
 ```bash
 export DATABASE_URL='postgresql://user:password@host:5432/razzoozle'
-./scripts/migrate-apply.sh --dry-run  # preview only; makes no database changes
-./scripts/migrate-apply.sh
+razzoozle-server migrate
 ```
 
-Always run `--dry-run` before the actual apply. Numbered migrations execute in
-order. In the initial migration, table and index creation uses `IF NOT EXISTS`,
-so existing table and index objects are not recreated.
+On existing databases without a `_sqlx_migrations` ledger, reconcile the baseline before running `razzoozle-server migrate` (`docs/operations/migrations.md`).
 
 ## Beamer / kiosk
-- `/display` renders the host presentation fullscreen for a projector/TV (vh-scaled type), pairable from a phone.
-- `/satellite/<gameId>?satellite=true&token=<token>` is a control-free kiosk view (token auth, no manager password). An optional Raspberry-Pi satellite image is included.
+- `/display` renders the host presentation fullscreen for a projector/TV (vh-scaled type), pairable from a manager phone via pairing code or via 6-digit game PIN on `/display/play`.
+- `/satellite/<gameId>#pin=<game PIN>` pairs a control-free kiosk view via `display:pinJoin`; `/satellite/<gameId>?satellite=true&token=<token>` (or `VITE_SATELLITE_TOKEN`) authenticates via configured satellite token.
 
 ## Useful environment variables
-- `COMFYUI_URL` — ComfyUI endpoint for local AI image generation (default `http://host.docker.internal:8188`).
-- `BRANDING_PATH` — where the seed brand assets live in the image (default `/app/branding`).
-- `CONFIG_PATH` — config volume root (default `/app/config`).
+- `COMFYUI_URL` — ComfyUI endpoint for local AI image generation (default `http://127.0.0.1:8188`).
+- `CONFIG_PATH` — config volume root (default `./config`, `/config` in Docker).

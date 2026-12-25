@@ -248,7 +248,7 @@ All file:line citations are current to 2026-07-18. Paths are relative to `packag
 | **Error message (validation)** | `aria-invalid` + `aria-describedby` pointing to error text | `join/Username.tsx:88-111` has this for MP. Solo `SoloNameScreen` needs verification. | **PENDING** — Verify Solo. |
 | **Medal badge** | No `aria-label` found (likely missing). Medal meaning (1st/2nd/3rd) inferred from context or row position. | `Leaderboard.tsx:106-146` / `Podium.tsx:107-124` — needs verification. Medal should have `aria-label="1st place medal"` or similar. | **MEDIUM** — Medal lacks explicit label. |
 | **QR code** | `aria-hidden="true"` (decorative; join URL is text). | `QRCode.tsx:20-70` — needs verification. | **PENDING** |
-| **Toast message** | react-hot-toast's default `aria-live="polite"` and message as text content. | Toaster.tsx and library defaults. Verify toast message text is rendered in the DOM (not just visual). | **PENDING** — Verify toast renders text content for SR. |
+| **Toast message** | Wrapper `<div aria-live="polite">` (`Toaster.tsx:9`) with `ariaProps: NO_LIVE_REGION` on `ToastBar` (`:6,23`). | Keeps toasts audible when Radix dialogs set `aria-hidden` on outside elements without double announcement. | ✅ Implemented (`e2e/toaster-dialog.spec.ts`) |
 
 **Verdict:** aria-labels are **mostly present** on critical components (answer buttons, timer), but **several need verification** (PIN cells, medal, QR, toast).
 
@@ -258,7 +258,7 @@ All file:line citations are current to 2026-07-18. Paths are relative to `packag
 |---|---|---|---|
 | **Reconnecting banner** | `role="status" aria-live="polite"` | `GameWrapper.tsx:153` | ✅ PASS |
 | **Correct/wrong feedback (tile recolor)** | **No live region.** Tile recolors silently; SR users don't hear "Correct!" or "Wrong!". | No announcement found. | **CRITICAL** — Tile recolor is silent for SR users. Should announce via live region. |
-| **Toast error messages** | react-hot-toast's `aria-live="polite"` (library default). | Toaster.tsx config or library default. **Verify toast actually has aria-live and announces text.** | **PENDING** |
+| **Toast error messages** | Outer wrapper `<div aria-live="polite">` (`Toaster.tsx:9`); `ToastBar` clears per-toast `ariaProps` (`:6,23`). | Prevents Radix dialog `aria-hidden` from silencing toast error announcements. | ✅ Implemented (`e2e/toaster-dialog.spec.ts`) |
 | **Timer tick-down** | No live region. Timer updates via `aria-label` (label changes as time updates). **Verify aria-label actually updates on every tick, not just on mount.** If label is static (set once), SR won't announce updates. | `CircularTimer.tsx:43-45` sets `aria-label` with `{count}` prop. Verify this re-renders (depends on React tracking the prop change). | **MEDIUM** — If timer's aria-label doesn't update dynamically, SR users won't hear countdown. |
 | **Game status changes (question → answer → result)** | No explicit live region. Screen reader announces the new phase by reading the new screen content. Depends on semantic HTML structure. | When phase changes, react re-renders the new component. Screen reader should announce the new content if it has a heading/label. Verify headings are present. | **PENDING** — Verify each game phase has a descriptive heading. |
 

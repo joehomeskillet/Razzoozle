@@ -1,7 +1,8 @@
 # Native Finale Mode Results — Design Spec
 
-Status: the three standalone result components are implemented for Issue #1349.
-Consumer wiring into the presenter shell is intentionally outside this branch.
+Status: implemented and wired into the presenter shell (`FinalePresenter.tsx`,
+`ExperienceDisplay.tsx`, `pages/party/manager/$gameId.tsx`, `pages/display/play.tsx`,
+`pages/satellite/$gameId.tsx`).
 Contract source: `docs/design/finale-wire-contract.md`.
 
 ## Single job
@@ -20,8 +21,9 @@ ranking quiet and legible:
   marker and score is secondary.
 - PyramidClimb: team rows form an ascending stepped silhouette, with first place
   highest. Do not render a generic medal podium.
-- DeepSea: players form a horizontal finish-order current; first place leads on
-  the right, later finishers trail left.
+- DeepSea: players form an ordered multi-column grid (`sm:grid-cols-2 lg:grid-cols-4`,
+  or single-column `max-w-2xl` below 4 players) in normal reading order with
+  first place at the top left (`DeepSeaFinalResults.tsx:22,55`).
 
 This is one deliberate visual gesture per mode. No confetti, gradients, glass
 cards, decorative charts, or replay animation. Transition ownership remains in
@@ -29,9 +31,10 @@ the presenter shell.
 
 ## Project tokens
 
-No literal colors or arbitrary token syntax. Use the currently registered
-Tailwind theme utilities (`bg-surface` and `text-ink` are not emitted by the
-current `@theme` mapping):
+No literal colors or unmapped arbitrary hex/color syntax. `FlowerBattleFinalResults`
+and `PyramidFinalResults` use the registered Tailwind theme utilities, while
+`DeepSeaFinalResults` (`DeepSeaFinalResults.tsx:61`) uses the `LeaderboardRow`
+tokens from `design.md` §3·B (`rounded-[var(--radius-theme)] border border-[var(--border-hairline)] bg-[var(--surface)] text-[var(--game-fg)]`):
 
 | Role | Utilities |
 | --- | --- |
@@ -75,8 +78,9 @@ Expected data:
   `game:teams.${teamId}`. Empty or absent standings falls back to
   `displayResults`.
 - PyramidClimb uses `teamStandings` when present, otherwise
-  `displayResults`; displayed order is rank/score order from projection, with a
-  deterministic raw-`teamId` tie fallback and localized displayed team names.
+  `displayResults`; team rows sort by `points` descending with a deterministic
+  raw-`teamId` ascending tie-break and localized displayed team names
+  (`PyramidFinalResults.tsx:31-47`).
 - DeepSea uses `displayResults` only and sorts exactly by one-based `rank`
   ascending, then `username` ascending. Points are never a tie-breaker.
 - Components never mutate, enrich, or persist projection data.
@@ -138,11 +142,8 @@ Generated Vitest files must cover:
 4. empty projection;
 5. semantic ordered list and full accessible name.
 
-Visual proof requires one screenshot per mode from a real preview or app route,
-plus crops covering the full ranking area. Fake static HTML is not evidence.
-This proof is **BLOCKED until presenter-shell integration** because this branch
-deliberately adds no consumer wiring and therefore has no real application
-route that can render the components. No screenshot claim belongs to this
-branch.
+Presenter-shell integration and visual stage checks are covered in
+`packages/web/src/pages/__tests__/finale.test.tsx`,
+`packages/web/src/__tests__/e2e/stageBounds.spec.ts`, and `e2e/game-end.spec.ts`.
 Required project gates: web tsc, full web Vitest, `tokens:validate`,
 `tokens:hex-lint`, then the complete UI governance chain before final merge.

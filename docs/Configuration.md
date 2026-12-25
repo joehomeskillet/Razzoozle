@@ -46,6 +46,14 @@ Build quizzes in the manager's editor (recommended) or as JSON files.
 - **sentence-builder** — players tap shuffled word chunks to rebuild a sentence in the correct order.
 - **mathematik** — math input; the answer is evaluated numerically.
 - **wortarten** — grammar word-types (parts of speech) tagging.
+- **sequencing** — put items into the correct order.
+- **fill-blank** — fill blanks via dropdown choices in a text.
+- **matching** — pair matching left/right items.
+- **drop-pin** — place a pin on a target zone of an image.
+- **word-cloud** — unscored free-text word cloud.
+- **brainstorm** — unscored idea collection.
+- **confidence** — unscored self-assessment rating.
+- **micro-lesson** — unscored info/lesson slide.
 
 ## AI provider
-Configured in the manager **AI** tab (Off / local ComfyUI / cloud). API keys are stored server-side in `config/` and never sent to clients.
+Configured in the manager **AI** tab (Off / local ComfyUI / cloud). Instance-wide settings are stored server-side in `config/` / DB, and personal user API keys are stored encrypted in PostgreSQL (`AI_KEY_ENCRYPTION_KEY`); keys are never sent to clients.

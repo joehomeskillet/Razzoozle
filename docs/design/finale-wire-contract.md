@@ -61,8 +61,8 @@ Sichere Ergebnisanzeige für alle drei Modi (Classic, FlowerBattle, PyramidClimb
 | Feld | Typ | Erforderlich | Bedeutung |
 |------|-----|--------------|-----------|
 | `playerRank` | `Option<i32>` | Nein | Rang des aktuellen Spielers. Wird nur gesetzt, wenn der Host den Spieler verfolgt. |
-| `displayResults` | `Array<GameResultPlayerProjection>` | Ja | Geordnete Liste der Spieler im Endergebnis (Top-5 oder alle). |
-| `teamStandings` | `Option<Array<TeamStanding>>` | Nein | Team-Ergebnisse für Team-Modi (FlowerBattle, PyramidClimb). |
+| `displayResults` | `Array<GameResultPlayerProjection>` | Ja | Geordnete Liste der Spieler im Endergebnis (vollständig oder bei `endScreen = "top3"` auf Top 3 gekürzt; bei `endScreen = "private"` auf dem Spielerpfad nur der eigene Eintrag). |
+| `teamStandings` | `Option<Array<TeamStanding>>` | Nein | Team-Ergebnisse für Team-Modi (FlowerBattle, PyramidClimb; bei `endScreen = "top3"` ebenfalls auf 3 Einträge gekürzt). |
 | `winnerTeamIds` | `Option<Array<String>>` | Nein | Siegerteams im FlowerBattle. Das Wachstum entscheidet, ein Siegerteam kann also weniger Punkte haben. |
 
 **Serde:** `#[serde(rename_all = "camelCase")]` + `#[serde(skip_serializing_if = "Option::is_none")]` für optionale Felder.
@@ -111,9 +111,10 @@ Sichere Ergebnisanzeige für alle drei Modi (Classic, FlowerBattle, PyramidClimb
       { "username": "Team Blue: Bob", "points": 900, "rank": 2 }
     ],
     "teamStandings": [
-      { "team_id": "red", "name": "Red", "score": 1000 },
-      { "team_id": "blue", "name": "Blue", "score": 900 }
-    ]
+      { "teamId": "red", "points": 1000, "playerCount": 1 },
+      { "teamId": "blue", "points": 900, "playerCount": 1 }
+    ],
+    "winnerTeamIds": ["red"]
   },
   "payload": { "data": "..." }
 }
@@ -143,14 +144,14 @@ Sichere Ergebnisanzeige für alle drei Modi (Classic, FlowerBattle, PyramidClimb
 
 ## Host-Aktion: manager:showLeaderboard
 
-Wenn der Host die Gesamtrangliste anzeigen möchte, sendet er das Signal `manager:showLeaderboard` mit `{ gameId }` an den Server.
+Wenn der Host zwischen Finale und Gesamtrangliste umschalten möchte, sendet er das Signal `manager:showLeaderboard` mit `{ gameId }` an den Server.
 
 **Sequenz:**
 1. Host-UI emittiert `EVENTS.MANAGER.SHOW_LEADERBOARD` (`packages/common/src/constants.ts:53`)
-2. Server verarbeitet in `rust/server/src/socket/manager/game_state.rs`
+2. Server verarbeitet in `rust/server/src/socket/manager/game_state.rs:149-158` (`toggle_terminal_view` in `status_emit.rs:1025-1041`)
 3. Server antwortet mit neuem `ExperienceTransition`:
-   - `terminalView` wechselt zu `"recap_leaderboard"`
-   - `resultsProjection` enthält die aktuelle Gesamtrangliste
+   - `terminalView` wechselt zwischen `"final_results"` und `"recap_leaderboard"`
+   - `resultsProjection` enthält die zwischengespeicherte Projektion
    - **Revision wird NICHT erhöht** (Display-Anweisung, kein State-Change)
 
 **Beispiel-Response:**
@@ -174,26 +175,18 @@ Wenn der Host die Gesamtrangliste anzeigen möchte, sendet er das Signal `manage
 
 ---
 
-## Offene Implementierungsfragen für WP2–5
+## Implementierungsstand (WP2–5 umgesetzt)
 
-**Diese Felder werden derzeit immer auf `None` gesetzt (rust/server/src/socket/status_emit.rs:223-224).** WP2–5 müssen implementieren:
+Die Felder `terminal_view` und `results_projection` sind server- und clientseitig vollständig verdrahtet:
 
-### WP2 (Server/Snapshot/Reconnect)
-- Wo wird `terminal_view` und `results_projection` mit echten Daten gefüllt, wenn `phase == GameComplete`?
-- Snapshot muss `terminal_view` + `results_projection` + `revision` speichern für Reconnect
-
-### WP3 (Presenter-Shell + Routen)
-- Presenter-UI prüft auf `terminalView`-Wechsel und rendert entsprechende Komponente
-- `manager:showLeaderboard`-Handler: Transition mit `terminalView: "recap_leaderboard"` senden
-
-### WP4 (Finale aller drei Modi)
-- Classic: `resultsProjection` mit Top-N-Spielern füllen
-- FlowerBattle: `resultsProjection` + `teamStandings` füllen
-- PyramidClimb: `resultsProjection` mit finalen Rängen füllen
-
-### WP5 (Player-Ende + E2E)
-- Player-UI: Quando erhält `terminalView: "final_results"`, zeigt Endergebnis
-- E2E-Test: Verifiziert, dass `terminal_view` und `resultsProjection` auf allen Displays sync sind
+- **Server / Snapshot / Reconnect (`status_emit.rs`, `snapshot.rs`, `lifecycle/mod.rs`, `display.rs`):**
+  - `cache_final_results` (`status_emit.rs:229-241`) und `project_final_results` (`:206-225`) speichern Projektion und `TerminalViewKind::FinalResults`; `build_experience_transition` (`:347-351`) fügt sie bei `ExperiencePhase::GameComplete` ein (inkl. `endScreen = "top3"`-Kürzung auch für `teamStandings`).
+  - `finish_with` (`lifecycle/mod.rs:759-789`) persistiert das Ergebnis vor dem Finale-Broadcast im Snapshot und wiederholt fehlgeschlagene Schreibvorgänge; `snapshot.rs:189-190,911-914` sichert `terminalView` und `finalResultsProjection`.
+  - `display.rs:280-310,365-380` liefert den Terminal-Zustand auch für Classic- und spät gekoppelte Beamer.
+- **Presenter-Shell & Finale-Komponenten:**
+  - `FinalePresenter.tsx` routet `"final_results"` (Classic `Podium`, `FlowerBattleFinalResults`, `PyramidFinalResults`, `DeepSeaFinalResults`) und `"recap_leaderboard"` (`FinalStandings`).
+- **Player-Ende & E2E:**
+  - `build_player_finale_replay` (`status_emit.rs:246-320`) und `PlayerFinalResults.tsx` zeigen das Finale inkl. `endScreen`-Regeln (`full` / `top3` / `private`); abgedeckt durch `packages/web/src/pages/__tests__/finale.test.tsx` und `e2e/game-end.spec.ts`.
 
 ---
 
@@ -224,9 +217,7 @@ Alle ts-rs-generiert, **frisch ab Commit 885dfcac0**.
 
 ## Status
 
-✅ **STRUKTURELL SAUBER** — Additives, abwärtskompatibles Update. Optionale Felder, saubere Serde-Konfiguration, FinishedData-Sicherheit bestätigt, Testabdeckung vollständig.
-
-**Für WP2–5:** Strukturen bereit. Implementierung muss Orte definieren, wo Felder mit echten Daten gefüllt werden (derzeit immer `None`) und Snapshot diese Felder speichern.
+✅ **IMPLEMENTIERT & VERIFIZIERT** — Additives, abwärtskompatibles Update mit vollständiger Server-, Snapshot-, Display-, Presenter- und Player-Verdrahtung.
 
 ---
 
