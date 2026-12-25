@@ -32,6 +32,9 @@ import { useTranslation } from "react-i18next"
 import { sendFile, UPLOAD_TIMEOUT_MS, useAckQueue } from "../useAckQueue"
 import { MAX_UPLOAD_BYTES } from "./constants"
 
+// Sound requests in the shared theme queue can settle after this tab unmounts.
+let pendingSoundUploads = 0
+
 export const useConfigTheme = () => {
   const { socket } = useSocket()
   const { theme, setTheme } = useThemeStore()
@@ -43,9 +46,6 @@ export const useConfigTheme = () => {
   const { enqueue } = useAckQueue(
     EVENTS.MANAGER.THEME_ERROR,
     (message) => toast.error(t(message)),
-  )
-  const { busy: soundUploading, enqueue: enqueueSound } = useAckQueue(
-    EVENTS.MANAGER.THEME_ERROR,
   )
   const { enqueue: enqueueTemplate } = useAckQueue(
     EVENTS.THEME_TEMPLATE.ERROR,
@@ -100,7 +100,8 @@ export const useConfigTheme = () => {
     }
 
     return new Promise<string | null>((resolve) => {
-      enqueueSound(
+      pendingSoundUploads += 1
+      enqueue(
         [
           {
             send: sendFile(file, "errors:theme.audioUploadFailed", (dataUrl) =>
@@ -109,14 +110,21 @@ export const useConfigTheme = () => {
             replies: {
               [EVENTS.MANAGER.SOUND_UPLOADED]: (uploaded) => {
                 if (uploaded.slot !== slot) return false
-                updateSoundDraft(slot, uploaded.assetRef)
+                const { theme, setTheme } = useThemeStore.getState()
+                setTheme({
+                  ...theme,
+                  sounds: { ...theme.sounds, [slot]: uploaded.assetRef },
+                })
                 return true
               },
             },
             timeoutMs: UPLOAD_TIMEOUT_MS,
           },
         ],
-        ({ error }) => resolve(error),
+        ({ error }) => {
+          pendingSoundUploads -= 1
+          resolve(error)
+        },
       )
     })
   }
@@ -144,6 +152,10 @@ export const useConfigTheme = () => {
         ? { ...prev, logo: path }
         : { ...prev, backgrounds: { ...prev.backgrounds, [slot]: path } },
     )
+  })
+
+  useEvent(EVENTS.MANAGER.SOUND_UPLOADED, ({ slot, assetRef }) => {
+    updateSoundDraft(slot, assetRef)
   })
 
   useEvent(EVENTS.MANAGER.SET_THEME_SUCCESS, (saved) => {
@@ -268,7 +280,7 @@ export const useConfigTheme = () => {
   }
 
   const handleSave = () => {
-    if (soundUploading) {
+    if (pendingSoundUploads > 0) {
       toast.error(t("manager:media.uploading"), { id: "theme-sound-upload" })
       return
     }

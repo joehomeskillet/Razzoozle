@@ -101,3 +101,40 @@ it("ends a running image upload on a disconnect", async () => {
   expect(theme().pendingSlot).toBeNull()
   expect(theme().slotErrors.logo).toBe("errors:connection.interrupted")
 })
+
+it.each([true, false])("retains an uploaded sound across tab changes (return before reply: %s)", async (returnBeforeReply) => {
+  const slot = "answersMusic"
+  const assetRef = "/theme/new.mp3"
+  useThemeStore.setState({
+    theme: { ...saved, sounds: { ...saved.sounds, [slot]: "/theme/old.mp3" } },
+  })
+  let tab = await mountHook(useConfigTheme)
+  vi.stubGlobal("FileReader", FakeFileReader)
+  let upload!: Promise<string | null>
+  await act(async () => {
+    upload = tab().setSoundSlot(slot, new File(["x"], "sound.mp3", { type: "audio/mpeg" }))
+  })
+  expect(sent(EVENTS.MANAGER.UPLOAD_SOUND)).toHaveLength(1)
+  expect(mocks.shouldBlock(leaving)).toBe(false)
+  await unmount()
+
+  if (returnBeforeReply) {
+    tab = await mountHook(useConfigTheme)
+    await act(async () => tab().preview({ ...tab().draft, appTitle: "Neu" }))
+    await act(async () => tab().handleSave())
+  }
+
+  await reply(EVENTS.MANAGER.SOUND_UPLOADED, { slot, assetRef })
+  await expect(upload).resolves.toBeNull()
+  expect(sent(EVENTS.MANAGER.SET_THEME)).toEqual([])
+  expect(useThemeStore.getState().theme.sounds[slot]).toBe(assetRef)
+  if (!returnBeforeReply) tab = await mountHook(useConfigTheme)
+
+  await act(async () => tab().handleSave())
+  expect(sent(EVENTS.MANAGER.SET_THEME)).toEqual([
+    expect.objectContaining({
+      appTitle: returnBeforeReply ? "Neu" : saved.appTitle,
+      sounds: expect.objectContaining({ [slot]: assetRef }),
+    }),
+  ])
+})
