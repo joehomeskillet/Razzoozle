@@ -412,6 +412,90 @@ async fn consumed_legacy_session_without_result_does_not_use_attempt() {
     fx.cleanup().await;
 }
 
+/// Before result ids named their session, the token was consumed first and the
+/// result inserted right after it under a random id.
+#[tokio::test]
+#[ignore]
+async fn result_stored_before_the_upgrade_still_uses_its_attempt() {
+    let fx = Fixture::new().await;
+    fx.mint("tok-old", LIMITED, fx.student_a).await;
+    fx.mint("tok-open", LIMITED, fx.student_a).await;
+    sqlx::query("UPDATE solo_sessions SET used = true, consumed_at = now() WHERE token_hash = encode(digest($1, 'sha256'), 'hex')")
+        .bind(fx.key("tok-old"))
+        .execute(&fx.pool)
+        .await
+        .unwrap();
+    let mint = |token: &str, student_id: i64| {
+        let (token, assignment) = (fx.key(token), fx.key(LIMITED));
+        let pool = fx.pool.clone();
+        async move { create_solo_session(&pool, &token, &assignment, student_id, 120, Some(1)).await }
+    };
+    let random_id = uuid::Uuid::new_v4().simple().to_string();
+    sqlx::query(
+        "INSERT INTO solo_results (id, quiz_id, player_name, score, answered_at, assignment_id)
+         VALUES ($1, $2, 'P', 1000, now(), $3)",
+    )
+    .bind(format!("{}-{}", fx.key(QUIZ_X), &random_id[..12]))
+    .bind(fx.key(QUIZ_X))
+    .bind(fx.key(LIMITED))
+    .execute(&fx.pool)
+    .await
+    .unwrap();
+
+    let rejected = error(fx.submit(QUIZ_X, Some(LIMITED), Some("tok-open")).await);
+    assert_eq!(rejected.1, "Maximum number of attempts reached");
+    sqlx::query("DELETE FROM solo_sessions WHERE assignment_id = $1 AND NOT used")
+        .bind(fx.key(LIMITED))
+        .execute(&fx.pool)
+        .await
+        .unwrap();
+    assert_eq!(mint("tok-a", fx.student_a).await, Ok(None));
+    // Classmates keep their own attempt.
+    assert!(mint("tok-b", fx.student_b).await.unwrap().is_some());
+
+    // A result from another time says nothing about this token.
+    sqlx::query(
+        "UPDATE solo_results SET created_at = created_at + INTERVAL '1 hour' WHERE quiz_id = $1",
+    )
+    .bind(fx.key(QUIZ_X))
+    .execute(&fx.pool)
+    .await
+    .unwrap();
+    assert!(mint("tok-a", fx.student_a).await.unwrap().is_some());
+    fx.cleanup().await;
+}
+
+#[tokio::test]
+#[ignore]
+async fn stored_submission_is_confirmed_after_the_quiz_was_shortened() {
+    let fx = Fixture::new().await;
+    fx.mint("tok-run", OPEN, fx.student_a).await;
+    let run = Some(uuid::Uuid::new_v4());
+    for token in [None, Some("tok-run")] {
+        let first = fx.submit_run(QUIZ_X, Some(OPEN), token, run).await;
+        assert!(first.is_ok());
+    }
+
+    // The teacher removes a question before the retry arrives.
+    let quiz: Quizz = serde_json::from_value(json!({"subject": "t", "questions": []})).unwrap();
+    let mut registry = fx.state.registry.write().await;
+    registry.reload_quizzes([(fx.key(QUIZ_X), quiz)].into());
+    drop(registry);
+
+    for token in [None, Some("tok-run")] {
+        let Json(retry) = fx.submit_run(QUIZ_X, Some(OPEN), token, run).await.unwrap();
+        assert_eq!(retry.leaderboard.len(), 2);
+    }
+    // Neither a new submission nor a foreign assignment profits from it.
+    let new_run = Some(uuid::Uuid::new_v4());
+    for (assignment, run) in [(OPEN, new_run), (LIMITED, run)] {
+        let rejected = error(fx.submit_run(QUIZ_X, Some(assignment), None, run).await);
+        assert_eq!(rejected.0, StatusCode::BAD_REQUEST);
+    }
+    assert_eq!(fx.result_count().await, 2);
+    fx.cleanup().await;
+}
+
 #[tokio::test]
 #[ignore]
 async fn repeated_submission_uses_one_result_even_after_limit_or_deadline() {

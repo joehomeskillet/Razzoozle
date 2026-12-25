@@ -10,7 +10,9 @@ use std::net::SocketAddr;
 use tracing::warn;
 
 use super::AppState;
-use crate::db::pins::{store_solo_result, SoloResult, SoloSubmitOutcome};
+use crate::db::pins::{
+    solo_submission_is_stored, store_solo_result, SoloResult, SoloSubmitOutcome,
+};
 use crate::question_type_wire;
 use crate::state::safe_asset_id;
 
@@ -41,9 +43,57 @@ fn shuffle_chunks_with_guard(chunks: Vec<String>) -> Vec<String> {
     shuffled
 }
 
-/// Sequencing items sorted by label. The position in this list is the item id on
-/// the solo wire: stored ids may reveal the solution (generated quizzes number
-/// them in solution order).
+/// Reads the installation key for solo item ids, creating it on first use. It
+/// lives next to the game snapshots, so rounds survive a restart.
+fn load_or_create_wire_key(dir: &std::path::Path) -> std::io::Result<String> {
+    use std::io::Write;
+
+    let path = dir.join("solo-wire-key");
+    if !path.exists() {
+        std::fs::create_dir_all(dir)?;
+        let id = uuid::Uuid::new_v4().simple();
+        let draft = dir.join(format!("solo-wire-key.{id}"));
+        let mut options = std::fs::OpenOptions::new();
+        options.write(true).create_new(true);
+        #[cfg(unix)]
+        std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+        options
+            .open(&draft)?
+            .write_all(uuid::Uuid::new_v4().simple().to_string().as_bytes())?;
+        // Linking the finished file lets parallel starts agree on one key.
+        let linked = std::fs::hard_link(&draft, &path);
+        std::fs::remove_file(&draft)?;
+        match linked {
+            Err(e) if e.kind() != std::io::ErrorKind::AlreadyExists => return Err(e),
+            _ => {}
+        }
+    }
+    std::fs::read_to_string(path)
+}
+
+/// Item id on the solo wire. It depends on the stored id, never on the label, so
+/// a text edit during a round keeps its meaning. Stored ids may reveal the
+/// solution (generated quizzes number them in solution order), hence the key;
+/// quiz and question keep one solution from giving away the next.
+fn sequencing_wire_id(quiz_id: &str, question_index: usize, item_id: &str) -> String {
+    use sha2::{Digest, Sha256};
+    static KEY: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+
+    let key = KEY.get_or_init(|| {
+        load_or_create_wire_key(&crate::state::snapshot::snapshot_dir()).unwrap_or_else(|e| {
+            warn!("solo: item id key not persisted, open rounds end with this process: {e}");
+            uuid::Uuid::new_v4().simple().to_string()
+        })
+    });
+    let hash = format!(
+        "{:x}",
+        Sha256::digest(format!("{key}\0{quiz_id}\0{question_index}\0{item_id}"))
+    );
+    format!("v2:{}", &hash[..16])
+}
+
+/// Sequencing items sorted by label. Rounds started before the v2 ids sent the
+/// position in this list.
 fn sequencing_wire_items(items: &[SequencingItem]) -> Vec<&SequencingItem> {
     let mut sorted: Vec<&SequencingItem> = items.iter().collect();
     sorted.sort_by(|a, b| (&a.label, &a.id).cmp(&(&b.label, &b.id)));
@@ -53,14 +103,17 @@ fn sequencing_wire_items(items: &[SequencingItem]) -> Vec<&SequencingItem> {
 /// Play-time item list for a sequencing question: wire ids, random order. Plain
 /// shuffle on purpose — excluding the stored order would give away the solution
 /// of a two-item question.
-fn shuffled_sequencing_items(items: &[SequencingItem]) -> Vec<SequencingItem> {
+fn shuffled_sequencing_items(
+    quiz_id: &str,
+    question_index: usize,
+    items: &[SequencingItem],
+) -> Vec<SequencingItem> {
     use rand::seq::SliceRandom;
 
-    let mut wire: Vec<SequencingItem> = sequencing_wire_items(items)
-        .into_iter()
-        .enumerate()
-        .map(|(position, item)| SequencingItem {
-            id: format!("v1:{position}"),
+    let mut wire: Vec<SequencingItem> = items
+        .iter()
+        .map(|item| SequencingItem {
+            id: sequencing_wire_id(quiz_id, question_index, &item.id),
             label: item.label.clone(),
         })
         .collect();
@@ -68,9 +121,14 @@ fn shuffled_sequencing_items(items: &[SequencingItem]) -> Vec<SequencingItem> {
     wire
 }
 
-/// Maps v1 wire ids to stored ids. Old rounds sent stored ids directly;
-/// the interim R3 format used untagged numeric positions.
-fn sequencing_answer_from_wire(items: &[SequencingItem], answer_text: &str) -> Option<String> {
+/// Maps wire ids to stored ids. Older rounds sent v1 label positions, before
+/// that untagged positions (interim R3) or the stored ids themselves.
+fn sequencing_answer_from_wire(
+    quiz_id: &str,
+    question_index: usize,
+    items: &[SequencingItem],
+    answer_text: &str,
+) -> Option<String> {
     let ids: Vec<String> = serde_json::from_str(answer_text).ok()?;
     if let Some(original) = ids
         .iter()
@@ -78,6 +136,20 @@ fn sequencing_answer_from_wire(items: &[SequencingItem], answer_text: &str) -> O
         .collect::<Option<Vec<_>>>()
     {
         return serde_json::to_string(&original).ok();
+    }
+    if ids.iter().all(|id| id.starts_with("v2:")) {
+        let wire: std::collections::HashMap<String, &str> = items
+            .iter()
+            .map(|item| {
+                let wire_id = sequencing_wire_id(quiz_id, question_index, &item.id);
+                (wire_id, item.id.as_str())
+            })
+            .collect();
+        let stored = ids
+            .iter()
+            .map(|id| wire.get(id).copied())
+            .collect::<Option<Vec<&str>>>()?;
+        return serde_json::to_string(&stored).ok();
     }
     let versioned = ids.iter().all(|id| id.starts_with("v1:"));
     if !versioned && ids.iter().all(|id| items.iter().any(|item| item.id == *id)) {
@@ -100,15 +172,16 @@ fn sequencing_answer_from_wire(items: &[SequencingItem], answer_text: &str) -> O
 
 /// Engine input for a solo answer (shared by /check-answer and /solo-score).
 fn solo_answer_input(
+    quiz_id: &str,
+    question_index: usize,
     question: &Question,
     answer_id: Option<f64>,
     answer_ids: Option<Vec<i32>>,
     answer_text: Option<String>,
 ) -> AnswerInput {
     let answer_text = match (&question.r#type, &question.items) {
-        (Some(QuestionType::Sequencing), Some(items)) => {
-            answer_text.and_then(|text| sequencing_answer_from_wire(items, &text))
-        }
+        (Some(QuestionType::Sequencing), Some(items)) => answer_text
+            .and_then(|text| sequencing_answer_from_wire(quiz_id, question_index, items, &text)),
         _ => answer_text,
     };
     AnswerInput {
@@ -288,7 +361,8 @@ pub async fn handle_get_quiz_solo(
     let questions = quiz
         .questions
         .iter()
-        .map(|q| {
+        .enumerate()
+        .map(|(question_index, q)| {
             // Shuffle chunks for sentence-builder questions
             let shuffled_chunks =
                 if q.r#type.as_ref().map(|t| question_type_wire(t)) == Some("sentence-builder") {
@@ -302,7 +376,7 @@ pub async fn handle_get_quiz_solo(
             // Shuffled items for sequencing questions; the stored list is in solution order.
             let shuffled_items = match (&q.r#type, &q.items) {
                 (Some(QuestionType::Sequencing), Some(items)) => {
-                    Some(shuffled_sequencing_items(items))
+                    Some(shuffled_sequencing_items(&quiz_id, question_index, items))
                 }
                 _ => None,
             };
@@ -406,6 +480,8 @@ pub async fn handle_check_answer(
     }
 
     let answer_input = solo_answer_input(
+        &quiz_id,
+        payload.question_index,
         question,
         payload.answer_id,
         payload.answer_ids,
@@ -447,7 +523,11 @@ pub async fn handle_check_answer(
 /// `/check-answer` and multiplayer. Fail-closed: missing/empty answers score 0.
 /// Duplicate question indices count only the first occurrence; out-of-range/
 /// negative indices are ignored.
-fn compute_solo_score(quiz: &Quizz, answers: Option<&[SoloScoreSubmitAnswer]>) -> i32 {
+fn compute_solo_score(
+    quiz_id: &str,
+    quiz: &Quizz,
+    answers: Option<&[SoloScoreSubmitAnswer]>,
+) -> i32 {
     let answers = match answers {
         Some(a) if !a.is_empty() => a,
         _ => return 0,
@@ -470,6 +550,8 @@ fn compute_solo_score(quiz: &Quizz, answers: Option<&[SoloScoreSubmitAnswer]>) -
 
         let question = &quiz.questions[idx];
         let answer_input = solo_answer_input(
+            quiz_id,
+            idx,
             question,
             answer.answer_id,
             answer.answer_ids.clone(),
@@ -689,6 +771,29 @@ pub async fn handle_solo_score(
         }
     }
 
+    // A retry whose first delivery was stored succeeds even if the quiz was edited
+    // since, so it is recognised before its answers are checked against the quiz.
+    if let (Some(pool), Some(submission_id)) = (&state.db_pool, payload.submission_id) {
+        let stored = solo_submission_is_stored(
+            pool,
+            &quiz_id,
+            payload.assignment_id.as_deref(),
+            submission_id,
+            payload.student_token.as_deref(),
+        )
+        .await
+        .map_err(|e| {
+            warn!("solo_score: looking up the submission failed: {}", e);
+            (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "Failed to store result".to_string(),
+            )
+        })?;
+        if stored {
+            return solo_leaderboard(pool, &quiz_id, payload.assignment_id.as_deref()).await;
+        }
+    }
+
     // Load quiz to verify it exists and validate answer array structure
     let registry = state.registry.read().await;
     let quiz = registry.get_quiz_by_id(&quiz_id).ok_or_else(|| {
@@ -758,7 +863,7 @@ pub async fn handle_solo_score(
     // Recompute score server-side (SEC-05): each answer's
     // client-supplied `correct` flag is never trusted. Missing/empty answers
     // fail closed to 0 — a client that wants points must submit real answers.
-    let verified_score = compute_solo_score(&quiz, payload.answers.as_deref());
+    let verified_score = compute_solo_score(&quiz_id, &quiz, payload.answers.as_deref());
 
     // Cap at theoretical maximum
     let final_score = std::cmp::min(verified_score, theoretical_max);
@@ -872,17 +977,25 @@ pub async fn handle_solo_score(
         }
     }
 
+    solo_leaderboard(pool, &quiz_id, payload.assignment_id.as_deref()).await
+}
+
+async fn solo_leaderboard(
+    pool: &sqlx::PgPool,
+    quiz_id: &str,
+    assignment_id: Option<&str>,
+) -> Result<Json<SoloScoreResponse>, (StatusCode, String)> {
     // SELECT leaderboard: ORDER BY score DESC LIMIT 1000
     // SEC-#856: Filter leaderboard scope to prevent cross-assignment leaks:
     // - If assignment_id was submitted: return ONLY results from that assignment
     // - If no assignment_id (anonymous solo): return ONLY results without assignment_id
     // Never leak cross-assignment results or assignment identifiers to unauthorized clients.
     let leaderboard: Vec<(String, i32, chrono::DateTime<chrono::Utc>, Option<String>)> =
-    if let Some(ref assignment_id) = payload.assignment_id {
+    if let Some(assignment_id) = assignment_id {
         sqlx::query_as(
             "SELECT player_name, score, answered_at, assignment_id FROM solo_results              WHERE quiz_id = $1 AND assignment_id = $2              ORDER BY score DESC LIMIT 1000"
         )
-        .bind(&quiz_id)
+        .bind(quiz_id)
         .bind(assignment_id)
         .fetch_all(pool)
         .await
@@ -890,7 +1003,7 @@ pub async fn handle_solo_score(
         sqlx::query_as(
             "SELECT player_name, score, answered_at, assignment_id FROM solo_results              WHERE quiz_id = $1 AND assignment_id IS NULL              ORDER BY score DESC LIMIT 1000"
         )
-        .bind(&quiz_id)
+        .bind(quiz_id)
         .fetch_all(pool)
         .await
     }
@@ -1020,10 +1133,6 @@ mod tests {
             assert!(json.get("items").is_none());
             assert!(!json.to_string().contains("item-"), "stored ids leaked");
             delivered = response.questions[0].shuffledItems.clone().unwrap();
-            // Ids carry no more than the label does.
-            let mut by_id = delivered.clone();
-            by_id.sort_by(|a, b| a.id.cmp(&b.id));
-            assert!(by_id.windows(2).all(|w| w[0].label <= w[1].label));
             orders.insert(delivered.iter().map(|i| i.id.clone()).collect::<Vec<_>>());
         }
         assert!(orders.len() > 1, "delivery order must be random");
@@ -1037,12 +1146,54 @@ mod tests {
         let submit = |ids: &[&str]| {
             let mut submitted = answer(0, None);
             submitted.answer_text = Some(serde_json::to_string(ids).unwrap());
-            compute_solo_score(&quiz, Some(&[submitted]))
+            compute_solo_score("seq", &quiz, Some(&[submitted]))
         };
         assert_eq!(submit(&ids), 1000);
         ids.swap(0, 1);
         assert_eq!(submit(&ids), 0);
         assert_eq!(submit(&["9", "x"]), 0);
+        assert_eq!(submit(&["v2:9", "v2:x"]), 0);
+    }
+
+    /// One solved question must not reveal the order of the next one.
+    #[test]
+    fn solo_sequencing_ids_differ_between_questions_and_quizzes() {
+        let ids: std::collections::HashSet<String> = [("a", 0), ("a", 1), ("b", 0)]
+            .into_iter()
+            .map(|(quiz_id, index)| sequencing_wire_id(quiz_id, index, "item-0"))
+            .collect();
+        assert_eq!(ids.len(), 3);
+    }
+
+    #[test]
+    fn solo_sequencing_order_survives_a_label_edit() {
+        let mut quiz = sequencing_quiz();
+        let items = quiz.questions[0].items.clone().unwrap();
+        let delivered = shuffled_sequencing_items("seq", 0, &items);
+        let ordered: Vec<&str> = ["Tertiary", "Jurassic", "Cretaceous", "Triassic"]
+            .iter()
+            .map(|label| delivered.iter().find(|i| i.label == *label).unwrap())
+            .map(|item| item.id.as_str())
+            .collect();
+        let mut submitted = answer(0, None);
+        submitted.answer_text = Some(serde_json::to_string(&ordered).unwrap());
+        let submitted = [submitted];
+        assert_eq!(compute_solo_score("seq", &quiz, Some(&submitted)), 1000);
+
+        // Both edits move their item to another place in the alphabet.
+        quiz.questions[0].items.as_mut().unwrap()[0].label = "Paleogene".to_string();
+        quiz.questions[0].items.as_mut().unwrap()[3].label = "A Triassic".to_string();
+        assert_eq!(compute_solo_score("seq", &quiz, Some(&submitted)), 1000);
+    }
+
+    #[test]
+    fn solo_wire_key_survives_a_restart() {
+        let dir = std::env::temp_dir().join(format!("rzz-wire-{}", uuid::Uuid::new_v4()));
+        let created = load_or_create_wire_key(&dir).unwrap();
+        assert_eq!(created.len(), 32);
+        assert_eq!(load_or_create_wire_key(&dir).unwrap(), created);
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1);
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]
@@ -1052,6 +1203,7 @@ mod tests {
             ["item-0", "item-1", "item-2", "item-3"],
             ["v0:item-0", "v0:item-1", "v0:item-2", "v0:item-3"],
             ["2", "1", "0", "3"],
+            ["v1:2", "v1:1", "v1:0", "v1:3"],
         ] {
             let payload: SoloScoreRequest = serde_json::from_value(serde_json::json!({
                 "playerName": "Alex",
@@ -1061,7 +1213,10 @@ mod tests {
                 }]
             }))
             .unwrap();
-            assert_eq!(compute_solo_score(&quiz, payload.answers.as_deref()), 1000);
+            assert_eq!(
+                compute_solo_score("seq", &quiz, payload.answers.as_deref()),
+                1000
+            );
         }
     }
 
@@ -1135,7 +1290,10 @@ mod tests {
             r#"{"playerName":"A","answers":[{"questionIndex":0,"answerId":0.5}]}"#,
         )
         .unwrap();
-        assert_eq!(compute_solo_score(&quiz, request.answers.as_deref()), 1000);
+        assert_eq!(
+            compute_solo_score("seq", &quiz, request.answers.as_deref()),
+            1000
+        );
     }
 
     #[test]
@@ -1302,15 +1460,15 @@ mod tests {
         // must score 0, not the claimed 1000.
         let quiz = test_quiz();
         let answers = vec![answer(0, Some(0))]; // solution is 1, submits 0
-        assert_eq!(compute_solo_score(&quiz, Some(&answers)), 0);
+        assert_eq!(compute_solo_score("seq", &quiz, Some(&answers)), 0);
     }
 
     #[test]
     fn compute_solo_score_fail_closed_on_missing_answers() {
         // Bypass #1 from SEC-05: no answers submitted → 0.
         let quiz = test_quiz();
-        assert_eq!(compute_solo_score(&quiz, None), 0);
-        assert_eq!(compute_solo_score(&quiz, Some(&[])), 0);
+        assert_eq!(compute_solo_score("seq", &quiz, None), 0);
+        assert_eq!(compute_solo_score("seq", &quiz, Some(&[])), 0);
     }
 
     #[test]
@@ -1324,14 +1482,14 @@ mod tests {
             answer_ids: None,
             answer_text: Some(r#"["Artikel","Verb","Adjektiv"]"#.to_string()),
         }];
-        assert_eq!(compute_solo_score(&quiz, Some(&answers)), 667);
+        assert_eq!(compute_solo_score("seq", &quiz, Some(&answers)), 667);
     }
 
     #[test]
     fn compute_solo_score_honest_full_credit() {
         let quiz = test_quiz();
         let answers = vec![answer(0, Some(1))]; // matches solutions=[1]
-        assert_eq!(compute_solo_score(&quiz, Some(&answers)), 1000);
+        assert_eq!(compute_solo_score("seq", &quiz, Some(&answers)), 1000);
     }
 
     #[test]
@@ -1351,7 +1509,7 @@ mod tests {
     fn compute_solo_score_out_of_range_and_negative_index_ignored() {
         let quiz = test_quiz();
         let answers = vec![answer(-1, Some(1)), answer(99, Some(1))];
-        assert_eq!(compute_solo_score(&quiz, Some(&answers)), 0);
+        assert_eq!(compute_solo_score("seq", &quiz, Some(&answers)), 0);
     }
 
     #[test]
@@ -1361,7 +1519,7 @@ mod tests {
             answer(0, Some(1)), // first: correct, 1000
             answer(0, Some(0)), // duplicate index, ignored
         ];
-        assert_eq!(compute_solo_score(&quiz, Some(&answers)), 1000);
+        assert_eq!(compute_solo_score("seq", &quiz, Some(&answers)), 1000);
     }
 
     #[test]
@@ -1372,7 +1530,7 @@ mod tests {
             answer(0, Some(0)), // first: wrong, 0
             answer(0, Some(1)), // duplicate index, would be correct — ignored
         ];
-        assert_eq!(compute_solo_score(&quiz, Some(&answers)), 0);
+        assert_eq!(compute_solo_score("seq", &quiz, Some(&answers)), 0);
     }
 
     #[test]
@@ -1398,7 +1556,7 @@ mod tests {
             answer(3, Some(0)), // poll, contributes 0
         ];
 
-        let score = compute_solo_score(&quiz, Some(&answers));
+        let score = compute_solo_score("seq", &quiz, Some(&answers));
         assert_eq!(theoretical_max, 2000);
         assert_eq!(score, theoretical_max);
     }

@@ -6,6 +6,14 @@ pub(crate) const SOLO_RESULT_SESSION_MATCH: &str = "r.assignment_id = s.assignme
     r.id = r.quiz_id || '-s' || s.id OR r.id ~ ('^run-[0-9a-f]{32}-s' || s.id || '$')
 )";
 
+/// Results stored before session ids went into the result id (`{quiz}-{12 hex}`).
+/// That code consumed the token and inserted the result right after it, so the
+/// first minute after consumption ties them. Good enough to count an attempt,
+/// not to name a student.
+const LEGACY_RESULT_SESSION_MATCH: &str = "r.assignment_id = s.assignment_id AND s.used
+    AND r.id ~ '-[0-9a-f]{12}$'
+    AND r.created_at BETWEEN s.consumed_at AND s.consumed_at + INTERVAL '1 minute'";
+
 pub(crate) const STUDENT_IN_ASSIGNMENT_SCOPE: &str = "(st.owner_id = a.owner_id OR EXISTS (
     SELECT 1 FROM class_students cs JOIN classes c ON c.id = cs.class_id
     WHERE cs.student_id = st.id AND c.owner_id = a.owner_id
@@ -125,7 +133,8 @@ async fn count_student_attempts(
         "SELECT COUNT(*) FROM solo_sessions s
          WHERE s.assignment_id = $1 AND s.student_id = $2 AND (
             ($3 AND NOT s.used AND s.expires_at > now()) OR
-            EXISTS (SELECT 1 FROM solo_results r WHERE {SOLO_RESULT_SESSION_MATCH})
+            EXISTS (SELECT 1 FROM solo_results r
+                    WHERE ({SOLO_RESULT_SESSION_MATCH}) OR ({LEGACY_RESULT_SESSION_MATCH}))
          )"
     ))
     .bind(assignment_id)
@@ -169,6 +178,76 @@ pub enum SoloSubmitOutcome {
     SubmissionConflict,
 }
 
+/// The session behind a token as (id, student, still usable). None if the token
+/// is unknown or minted for another assignment.
+async fn load_solo_session(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    token: &str,
+    assignment_id: Option<&str>,
+) -> Result<Option<(i64, i64, bool)>, String> {
+    // A missing assignment_id binds NULL and never matches (fail-closed).
+    sqlx::query_as(
+        "SELECT id, student_id, NOT used AND expires_at > now()
+         FROM solo_sessions WHERE token_hash = $1 AND assignment_id = $2 FOR UPDATE",
+    )
+    .bind(hash_student_token(token))
+    .bind(assignment_id)
+    .fetch_optional(&mut **tx)
+    .await
+    .map_err(|e| format!("Failed to load solo session: {}", e))
+}
+
+fn submission_result_id(submission_id: uuid::Uuid, session_id: Option<i64>) -> String {
+    let run = submission_id.simple();
+    session_id.map_or_else(|| format!("run-{run}"), |id| format!("run-{run}-s{id}"))
+}
+
+/// Looks up an earlier delivery of the same submission and waits for one still
+/// in flight. Some(false): the id belongs to another quiz or assignment.
+async fn prior_submission_in_scope(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    result_id: &str,
+    quiz_id: &str,
+    assignment_id: Option<&str>,
+) -> Result<Option<bool>, String> {
+    advisory_lock(tx, &format!("solo-result:{result_id}")).await?;
+    sqlx::query_scalar(
+        "SELECT quiz_id IS NOT DISTINCT FROM $2 AND assignment_id IS NOT DISTINCT FROM $3
+         FROM solo_results WHERE id = $1",
+    )
+    .bind(result_id)
+    .bind(quiz_id)
+    .bind(assignment_id)
+    .fetch_optional(&mut **tx)
+    .await
+    .map_err(|e| format!("Failed to find prior submission: {}", e))
+}
+
+/// True if this submission is already stored for the same quiz, assignment and
+/// token. Lets a retry succeed although the quiz was edited in the meantime.
+pub async fn solo_submission_is_stored(
+    pool: &PgPool,
+    quiz_id: &str,
+    assignment_id: Option<&str>,
+    submission_id: uuid::Uuid,
+    student_token: Option<&str>,
+) -> Result<bool, String> {
+    let mut tx = pool
+        .begin()
+        .await
+        .map_err(|e| format!("Failed to begin transaction: {}", e))?;
+    let session_id = match student_token {
+        Some(token) => match load_solo_session(&mut tx, token, assignment_id).await? {
+            Some((id, _, _)) => Some(id),
+            None => return Ok(false),
+        },
+        None => None,
+    };
+    let result_id = submission_result_id(submission_id, session_id);
+    let prior = prior_submission_in_scope(&mut tx, &result_id, quiz_id, assignment_id).await?;
+    Ok(prior == Some(true))
+}
+
 /// Store a solo result. Token consumption, attempt limit and INSERT share one
 /// transaction: a failed or rejected submission leaves the token usable.
 ///
@@ -199,19 +278,7 @@ pub async fn store_solo_result(
     }
 
     let session = if let Some(token) = student_token {
-        let token_hash = hash_student_token(token);
-        // A missing assignment_id binds NULL and never matches (fail-closed).
-        let session: Option<(i64, i64, bool)> = sqlx::query_as(
-            "SELECT id, student_id, NOT used AND expires_at > now()
-             FROM solo_sessions WHERE token_hash = $1 AND assignment_id = $2 FOR UPDATE",
-        )
-        .bind(&token_hash)
-        .bind(result.assignment_id)
-        .fetch_optional(&mut *tx)
-        .await
-        .map_err(|e| format!("Failed to load solo session: {}", e))?;
-
-        let Some(session) = session else {
+        let Some(session) = load_solo_session(&mut tx, token, result.assignment_id).await? else {
             return Ok(SoloSubmitOutcome::InvalidToken);
         };
         Some(session)
@@ -220,8 +287,7 @@ pub async fn store_solo_result(
     };
 
     let result_id = match (result.submission_id, session) {
-        (Some(id), Some((session_id, _, _))) => format!("run-{}-s{session_id}", id.simple()),
-        (Some(id), None) => format!("run-{}", id.simple()),
+        (Some(id), session) => submission_result_id(id, session.map(|(id, _, _)| id)),
         (None, Some((id, _, _))) => format!("{}-s{id}", result.quiz_id),
         (None, None) => {
             let uuid = uuid::Uuid::new_v4().simple().to_string();
@@ -231,18 +297,10 @@ pub async fn store_solo_result(
 
     if result.submission_id.is_some() {
         // A retry must see the committed result before checking deadline or limits.
-        advisory_lock(&mut tx, &format!("solo-result:{result_id}")).await?;
-        let same_scope: Option<bool> = sqlx::query_scalar(
-            "SELECT quiz_id IS NOT DISTINCT FROM $2 AND assignment_id IS NOT DISTINCT FROM $3
-             FROM solo_results WHERE id = $1",
-        )
-        .bind(&result_id)
-        .bind(result.quiz_id)
-        .bind(result.assignment_id)
-        .fetch_optional(&mut *tx)
-        .await
-        .map_err(|e| format!("Failed to find prior submission: {}", e))?;
-        if let Some(same_scope) = same_scope {
+        let prior =
+            prior_submission_in_scope(&mut tx, &result_id, result.quiz_id, result.assignment_id)
+                .await?;
+        if let Some(same_scope) = prior {
             return Ok(if same_scope {
                 SoloSubmitOutcome::Stored
             } else {
