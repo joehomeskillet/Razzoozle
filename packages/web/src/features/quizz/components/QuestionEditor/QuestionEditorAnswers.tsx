@@ -253,7 +253,7 @@ const QuestionEditorAnswers = () => {
                         "flex size-7 items-center justify-center rounded-full border-2 transition-colors",
                         isSelected
                           ? "border-answer-text bg-[var(--surface)] text-status-online-text"
-                          : "border-answer-text/70 bg-[var(--surface)]/30",
+                          : "border-answer-text supports-[color:color-mix(in_oklab,black,white)]:border-answer-text/70 bg-transparent supports-[color:color-mix(in_oklab,black,white)]:bg-[var(--surface)]/30",
                       )}
                     >
                       {isSelected && <Check className="size-4 stroke-5" />}

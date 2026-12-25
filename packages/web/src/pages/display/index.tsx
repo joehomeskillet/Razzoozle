@@ -113,7 +113,7 @@ const DisplayRegisterPage = () => {
         onClick={toggleFullscreen}
         title={t("display:fullscreen", { defaultValue: "Vollbild" })}
         aria-label={t("display:fullscreen", { defaultValue: "Vollbild" })}
-        className="fixed top-[2vh] right-[2vh] z-50 rounded-md bg-field-ink/5 p-[1.4vh] text-field-ink ring-1 ring-hairline transition-colors duration-150 hover:bg-field-ink/10 not-supports-[color:color-mix(in_oklab,black,white)]:bg-surface-2 not-supports-[color:color-mix(in_oklab,black,white)]:hover:bg-surface-3 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-field-ink"
+        className="fixed top-[2vh] right-[2vh] z-50 rounded-md bg-surface-2 p-[1.4vh] text-field-ink ring-1 ring-hairline transition-colors duration-150 hover:bg-surface-3 supports-[color:color-mix(in_oklab,black,white)]:bg-field-ink/5 supports-[color:color-mix(in_oklab,black,white)]:hover:bg-field-ink/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-field-ink"
       >
         <Maximize className="h-[3vh] w-[3vh]" />
       </button>
@@ -160,8 +160,8 @@ const DisplayRegisterPage = () => {
 
       <p className="mt-[2vh] flex items-center gap-[1.2vh] text-[2vh] font-semibold text-[color:var(--color-field-ink)]/60">
         <span className="relative flex h-[1.6vh] w-[1.6vh]">
-          <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[color:var(--color-field-ink)]/40" />
-          <span className="relative inline-flex h-[1.6vh] w-[1.6vh] rounded-full bg-[color:var(--color-field-ink)]/40" />
+          <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-ink-faint supports-[color:color-mix(in_oklab,black,white)]:bg-[color:var(--color-field-ink)]/40" />
+          <span className="relative inline-flex h-[1.6vh] w-[1.6vh] rounded-full bg-ink-faint supports-[color:color-mix(in_oklab,black,white)]:bg-[color:var(--color-field-ink)]/40" />
         </span>
         {t("display:waitingForManager", {
           defaultValue: "Waiting for manager to pair…",

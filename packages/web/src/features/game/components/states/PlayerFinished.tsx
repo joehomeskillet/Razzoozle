@@ -191,21 +191,14 @@ const HighlightBadge = ({
 
   return (
     <motion.div
-      className="flex w-full flex-col items-center gap-1 rounded-2xl border-2 px-5 py-4 text-center text-answer-text"
-      style={{
-        background:
-          "linear-gradient(to bottom right, color-mix(in srgb, var(--tier-gold), white 18%), color-mix(in srgb, var(--tier-gold), black 22%))",
-        borderColor: "color-mix(in srgb, var(--tier-gold), white 35%)",
-        boxShadow: "var(--tier-gold-glow)",
-      }}
+      className="tier-gold-highlight flex w-full flex-col items-center gap-1 rounded-2xl border-2 px-5 py-4 text-center text-answer-text"
       variants={reveal.pop()}
       initial="hidden"
       animate="visible"
       transition={reveal.spring}
     >
       <Trophy
-        className="size-7 drop-shadow"
-        style={{ color: "color-mix(in srgb, var(--tier-gold), black 55%)" }}
+        className="size-7 text-tier-gold-ink drop-shadow"
         aria-hidden
       />
       <span className="text-xs font-bold tracking-widest uppercase opacity-80">
@@ -306,7 +299,7 @@ const TrophySummary = ({ thisGame }: { thisGame: string[] }) => {
                       "relative flex flex-col items-center gap-1 rounded-2xl px-2 py-2",
                       isNew
                         ? `bg-gradient-to-br ring-2 ${TIER_GRADIENT[tier]} ${TIER_RING[tier]}`
-                        : "bg-[color:var(--color-field-ink)]/5 ring-1 ring-[var(--border-hairline)]",
+                        : "bg-[var(--surface-2)] ring-1 ring-[var(--border-hairline)] supports-[color:color-mix(in_oklab,black,white)]:bg-[color:var(--color-field-ink)]/5",
                     )}
                   >
                     <AchievementMedal id={id} tier={tier} size="sm" />

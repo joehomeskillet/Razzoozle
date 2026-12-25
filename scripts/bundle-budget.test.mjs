@@ -21,6 +21,7 @@ import assert from 'node:assert/strict';
 import { execSync } from 'child_process';
 import { fileURLToPath } from 'url';
 import { runInNewContext } from 'node:vm';
+import { createRequire } from 'node:module';
 import { gzipSync } from 'node:zlib';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -28,6 +29,9 @@ const projectRoot = path.resolve(__dirname, '..');
 const baselineJsonPath = path.resolve(projectRoot, 'docs/perf/web-bundle-baseline.json');
 const webPackageDir = path.resolve(projectRoot, 'packages/web');
 const webDistPath = path.resolve(webPackageDir, 'dist');
+const requireFromWeb = createRequire(path.join(webPackageDir, 'package.json'));
+const requireFromVite = createRequire(requireFromWeb.resolve('vite/package.json'));
+const postcss = requireFromVite('postcss');
 const joinRoutes = ['src/pages/(auth)/layout.tsx', 'src/pages/(auth)/index.tsx'];
 const playRoutes = [
   'src/pages/party/$gameId.tsx',
@@ -264,27 +268,171 @@ function verifyPlayAssets({ entries }, manifest) {
   }
 }
 
-function verifyOldPhones() {
-  const assetsDir = path.join(webDistPath, 'assets');
-  const read = (extension) => fs.readdirSync(assetsDir)
-    .filter((file) => file.endsWith(extension))
-    .map((file) => [file, fs.readFileSync(path.join(assetsDir, file), 'utf8')]);
+const viewportUnit = /\d[dls]v[whbi]\b/u;
+const containerUnit = /\dcq(?:[whib]|min|max)\b/u;
+const lineUnit = /\dr?lh\b/u;
+const modernColor = /(?:color-mix|oklch|oklab|lab|lch)\(|color\(\s*(?:from|display-p3|srgb)|\bin\s+(?:oklab|oklch)\b/u;
+const supportsColor = /color-mix\(|oklch\(|oklab\(|lab\(|lch\(|linear-gradient\([^)]*in oklab/u;
 
-  // Either one is a syntax error for the whole chunk in Safari before 16.4.
-  const scripts = read('.js');
-  for (const [name, syntax] of [
-    ['RegExp lookbehind', /\(\?<[=!]/u],
-    ['Class static block', /\bstatic\s*\{/u]
-  ]) {
-    const files = scripts.filter(([, code]) => syntax.test(code)).map(([file]) => file);
-    assert.deepEqual(files, [], `${name} breaks iOS 16.0-16.3`);
+export function verifyOldPhoneCss(css) {
+  const root = postcss.parse(css);
+  const violations = [];
+  const initialValues = new Set();
+  const ruleDeclarations = new Map();
+  const supports = new Map();
+  const condition = (rule, pattern, negative = false) => supports.get(rule).some((params) =>
+    params.startsWith('not ') === negative && pattern.test(params));
+  // Tailwind groups selectors during minification. Index their declarations separately.
+  const selectors = (rule) => rule.selectors.map((value) => value.replace(/,\s*/gu, ','));
+
+  root.walkRules((rule) => {
+    const conditions = [];
+    for (let ancestor = rule.parent; ancestor.type !== 'root'; ancestor = ancestor.parent) {
+      if (ancestor.name === 'supports') conditions.push(ancestor.params);
+      if (ancestor.name === 'layer' && ancestor.params === 'properties') {
+        rule.each((node) => { if (node.type === 'decl') initialValues.add(node.prop); });
+      }
+    }
+    supports.set(rule, conditions);
+    for (const selector of selectors(rule)) {
+      const declarations = ruleDeclarations.get(selector) ?? [];
+      rule.each((node) => { if (node.type === 'decl') declarations.push(node); });
+      ruleDeclarations.set(selector, declarations);
+    }
+    if (rule.selector.includes(':has(') && !condition(rule, /selector\(.*:has\(/u)) {
+      violations.push(`Unconditional :has(): ${rule.selector}`);
+    }
+    if (rule.parent.type === 'rule') violations.push(`Nested CSS rule: ${rule.selector}`);
+  });
+
+  root.walkAtRules((rule) => {
+    if (rule.name === 'media' && /[<>]|\b(?:width|height)\s*=/u.test(rule.params)) {
+      violations.push(`Media query range: ${rule.params}`);
+    }
+    if (rule.name === 'property' && !initialValues.has(rule.params)) {
+      violations.push(`Unregistered custom property needs a fallback: ${rule.params}`);
+    }
+    if (rule.parent.type === 'rule') violations.push(`Nested @${rule.name}: ${rule.parent.selector}`);
+  });
+
+  function hasFallback(decl, pattern, guard, fallbackProp = decl.prop) {
+    return selectors(decl.parent).every((selector) =>
+      ruleDeclarations.get(selector).some((candidate) =>
+        candidate !== decl && candidate.prop === fallbackProp && !pattern.test(candidate.value) &&
+        (supports.get(candidate.parent).length === 0 || condition(candidate.parent, guard, true))));
   }
 
-  // Chrome before 108 ignores dvh. The minifier must keep the vh fallback.
+  const transforms = /^(?:translate|rotate|scale)$/u;
+  const safeAlignment = /\bsafe\s+/u;
+  const legacyGeometry = [
+    [viewportUnit, /height:\s*\d+(?:dvh|svh)/u],
+    [containerUnit, /width:\s*1cqw/u],
+    [lineUnit, /height:\s*1lh/u],
+    [safeAlignment, /(?:justify|align|place)-\w+:\s*safe\s/u],
+    [/\bsubgrid\b/u, /grid-template-(?:rows|columns):\s*subgrid/u],
+  ];
+  root.walkDecls((decl) => {
+    const { parent, prop, value } = decl;
+    if (parent.type !== 'rule') return;
+    const fail = () => violations.push(`${parent.selector} { ${prop}: ${value} }`);
+    for (const [pattern, guard] of legacyGeometry) {
+      if (pattern.test(value) && !condition(parent, guard) && !hasFallback(decl, pattern, guard)) fail();
+    }
+    if (transforms.test(prop) && !condition(parent, /(?:translate|rotate|scale):/u) &&
+        !hasFallback(decl, /^(?:none|initial)$/u, /translate:\s*0/u, 'transform')) fail();
+    if (modernColor.test(value) && !condition(parent, supportsColor) &&
+        !hasFallback(decl, modernColor, supportsColor)) fail();
+    if (prop === 'background-image' && /^url\(.*oklch\(/u.test(value) &&
+        !ruleDeclarations.get('select')?.some((candidate) =>
+          candidate.prop === 'background-image' && candidate.value === 'none' &&
+          condition(candidate.parent, /oklch\(/u, true) && candidate.parent.parent.parent.type === 'root')) fail();
+    if ((prop === 'text-wrap' || prop === 'text-wrap-style' || prop === 'animation-timeline') &&
+        !condition(parent, new RegExp(prop, 'u'))) fail();
+  });
+
+  // Tailwind's opacity utilities can emit the fully opaque token outside the
+  // color-mix guard. Retain solid fallbacks only where the fill is still useful.
+  const solidFills = new Set([
+    '.bg-accent-tint\\/10', '.bg-accent-tint\\/90',
+    '.bg-\\[var\\(--surface\\)\\]\\/40', '.bg-\\[var\\(--surface\\)\\]\\/90',
+  ]);
+  for (const [selector, declarations] of ruleDeclarations) {
+    if (!selector.includes('\\/') || solidFills.has(selector)) continue;
+    if (declarations.some((decl) =>
+      decl.prop === 'background-color' && /^var\(--[\w-]+\)$/u.test(decl.value) &&
+      !condition(decl.parent, supportsColor)) &&
+      declarations.some(({ prop, value }) => prop === 'background-color' && value.includes('color-mix('))) {
+      violations.push(`Opaque color-mix fallback: ${selector}`);
+    }
+  }
+
+  return violations;
+}
+
+export function verifyOldPhoneJs(scripts) {
+  const unsupported = [
+    ['RegExp lookbehind', /\(\?<[=!]/u],
+    ['Class static block', /\bstatic\s*\{/u],
+    ['New static APIs', /\b(?:Array\.fromAsync|Promise\.withResolvers|Object\.groupBy|Map\.groupBy|URL\.(?:canParse|parse)|AbortSignal\.(?:any|timeout))\b/u],
+    ['New Array or String methods', /\.(?:toSorted|toReversed|toSpliced|isWellFormed|toWellFormed)\(/u],
+    ['New Set methods', /\.(?:union|intersection|difference|symmetricDifference|isSubsetOf|isSupersetOf|isDisjointFrom)\(/u],
+    ['Inline color-mix()', /(?:linear-gradient\([^`]*?color-mix\(|background(?:Color)?:`color-mix\()/u],
+  ];
+  const violations = [];
+  for (const [file, code] of scripts) {
+    // Radix's method belongs to its own ordered map, not Array.prototype.
+    const builtIns = /^assets\/vendor-radix-/u.test(file) && /toSorted\(\w+\)\{let \w+=\[\.\.\.this\.entries\(\)\]\.sort\(/u.test(code)
+      ? code.replace(/\.toSorted\(/gu, '')
+      : code;
+    for (const [name, pattern] of unsupported) {
+      // These two calls combine Zod schemas in Zod's own JSON Schema converter.
+      const input = name === 'New Set methods' && /^assets\/zod-/u.test(file)
+        ? builtIns.replace(/\.\b(?:union|intersection)\(/gu, '')
+        : builtIns;
+      if (pattern.test(input)) violations.push(`${file}: ${name}`);
+    }
+
+    if (/document\.startViewTransition\(/u.test(code) &&
+        !/typeof document\.startViewTransition\s*===?\s*[`'"]function[`'"]/u.test(code)) {
+      violations.push(`${file}: unguarded document.startViewTransition`);
+    }
+    if (/\bnew OffscreenCanvas\(/u.test(code)) {
+      // Pixi tests the canvas in try/catch. Confetti tests the constructor,
+      // 2D context and worker prerequisites before using offscreen rendering.
+      const pixi = /^assets\/experience-pixi-/u.test(file) && /try\{let \w+=new OffscreenCanvas\(/u.test(code);
+      const confetti = /^assets\/confetti-/u.test(file) && /if\(!\w+\.OffscreenCanvas\)return!1;try\{/u.test(code);
+      if (!pixi && !confetti) violations.push(`${file}: unguarded OffscreenCanvas`);
+    }
+  }
+  return violations;
+}
+
+export function verifyOldPhones(distDir = webDistPath) {
+  const assetsDir = path.join(distDir, 'assets');
+  const read = (extension) => fs.readdirSync(assetsDir)
+    .filter((file) => file.endsWith(extension))
+    .map((file) => [`assets/${file}`, fs.readFileSync(path.join(assetsDir, file), 'utf8')]);
+
+  const scripts = read('.js');
+  for (const extra of ['sw.js', ...fs.readdirSync(distDir).filter((f) => /^workbox-.*\.js$/u.test(f))]) {
+    const full = path.join(distDir, extra);
+    if (fs.existsSync(full)) scripts.push([extra, fs.readFileSync(full, 'utf8')]);
+  }
+  const offline = path.join(distDir, 'offline.html');
+  if (fs.existsSync(offline)) {
+    const html = fs.readFileSync(offline, 'utf8');
+    const inlineScript = /<script>([\s\S]*?)<\/script>/u.exec(html)?.[1] ?? '';
+    scripts.push(['offline.html', inlineScript]);
+  }
+
+  const jsViolations = verifyOldPhoneJs(scripts);
+  assert.deepEqual(jsViolations, [], `Old-phone JS incompatibilities:\n${jsViolations.join('\n')}`);
+
   const css = read('.css').map(([, code]) => code).join('\n');
-  assert.match(css, /@supports not \(height:\s*100dvh\)\s*\{[^@]*\.h-dvh\s*\{\s*height:\s*100vh/u,
-    'Missing 100vh fallback for h-dvh');
-  console.log('✅ No syntax beyond iOS 16.0, vh fallback present');
+  assert.match(css, /@supports not \(height:\s*100dvh\)\s*\{/u, 'Missing legacy viewport fallback');
+  const cssViolations = verifyOldPhoneCss(css);
+  assert.deepEqual(cssViolations, [], `Old-phone CSS incompatibilities:\n${cssViolations.join('\n')}`);
+  console.log('✅ Built CSS/JS passed Chrome 100 and iOS 16.0 compatibility checks');
 }
 
 function validateBudget(baseline, actual) {
@@ -358,4 +506,6 @@ function main() {
   }
 }
 
-main();
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  main();
+}

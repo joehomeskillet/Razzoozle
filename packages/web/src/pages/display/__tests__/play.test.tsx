@@ -156,7 +156,7 @@ const createFakeDocument = () => {
       tagName: tag.toUpperCase(),
       namespaceURI: "http://www.w3.org/1999/xhtml",
       ownerDocument: doc,
-      style: {},
+      style: { setProperty: noop },
       children: [],
       appendChild: (child: FakeNode) => {
         node.children.push(child)

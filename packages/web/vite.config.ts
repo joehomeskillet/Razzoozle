@@ -323,6 +323,7 @@ export default defineConfig({
                 if (
                   id.includes("/experiences/_core/") ||
                   id.includes("/experiences/shared/") ||
+                  id.includes("/features/game/audience") ||
                   id.includes("/features/theme/store") ||
                   id.includes("/features/game/stores/sound") ||
                   id.includes("/features/game/stores/haptics") ||

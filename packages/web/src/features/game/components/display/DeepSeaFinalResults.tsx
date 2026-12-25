@@ -52,7 +52,7 @@ export function DeepSeaFinalResults({
 
       <ol
         aria-live="polite"
-        className={`mx-auto mt-8 grid min-h-0 w-full flex-1 content-center-safe gap-3 overflow-y-auto ${rows.length < MIN_GRID_PLAYERS ? "max-w-2xl" : "max-w-7xl sm:grid-cols-2 lg:grid-cols-4"}`}
+        className={`mx-auto mt-8 grid min-h-0 w-full flex-1 content-start gap-3 overflow-y-auto supports-[align-content:safe_center]:content-center-safe ${rows.length < MIN_GRID_PLAYERS ? "max-w-2xl" : "max-w-7xl sm:grid-cols-2 lg:grid-cols-4"}`}
       >
         {rows.map((row) => (
           <li

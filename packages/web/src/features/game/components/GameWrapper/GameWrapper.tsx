@@ -23,13 +23,18 @@ import { usePlayerStore } from "@razzoozle/web/features/game/stores/player"
 import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
 import { useQuestionStore } from "@razzoozle/web/features/game/stores/question"
 import { MANAGER_SKIP_BTN } from "@razzoozle/web/features/game/utils/constants"
-import { GameAudienceContext, audienceFromWrapperProps } from "../../audience"
+import {
+  GameAudienceContext,
+  StickyActionsContext,
+  audienceFromWrapperProps,
+} from "../../audience"
 import clsx from "clsx"
 import { LogOut, Maximize } from "lucide-react"
 import {
   type MouseEvent,
   type PropsWithChildren,
   type ReactNode,
+  useCallback,
   useEffect,
   useState,
   useRef,
@@ -109,6 +114,10 @@ const GameWrapper = ({
   const { t } = useTranslation()
   const [isDisabled, setIsDisabled] = useState(false)
   const [autoOn, setAutoOn] = useState(false)
+  const [stickyActionCount, setStickyActionCount] = useState(0)
+  const registerStickyAction = useCallback((active: boolean) => {
+    setStickyActionCount((count) => Math.max(0, count + (active ? 1 : -1)))
+  }, [])
   const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   // Unlock audio on first user gesture (bypass browser autoplay policy)
@@ -398,7 +407,7 @@ const GameWrapper = ({
                           "relative h-5 w-9 rounded-full transition-colors",
                           autoOn
                             ? "bg-[var(--accent-contrast)]"
-                            : "bg-[color:var(--color-field-ink)]/20",
+                            : "bg-[var(--surface-4)] supports-[color:color-mix(in_oklab,black,white)]:bg-[color:var(--color-field-ink)]/20",
                         )}
                       >
                         <span
@@ -612,7 +621,7 @@ const GameWrapper = ({
                           "relative h-5 w-9 rounded-full transition-colors",
                           autoOn
                             ? "bg-[var(--accent-contrast)]"
-                            : "bg-[color:var(--color-field-ink)]/20",
+                            : "bg-[var(--surface-4)] supports-[color:color-mix(in_oklab,black,white)]:bg-[color:var(--color-field-ink)]/20",
                         )}
                       >
                         <span
@@ -770,13 +779,18 @@ const GameWrapper = ({
                     // the name bar at the end of the scroll.
                     // Manager keeps the flex-1 height chain and its own pad.
                     !manager && !isContentFullBleed
-                      ? "my-auto justify-center pb-4 has-[[data-testid=answer-actions]]:pb-0 [&_div:has(>[data-testid=answer-actions])]:mb-0"
+                      ? clsx(
+                          "my-auto justify-center",
+                          stickyActionCount > 0 ? "pb-0" : "pb-4",
+                        )
                       : "min-h-0 flex-1",
                     isContentFullBleed && "h-full",
                     manager && !isContentFullBleed && "justify-center",
                   )}
                 >
-                  {children}
+                  <StickyActionsContext.Provider value={registerStickyAction}>
+                    {children}
+                  </StickyActionsContext.Provider>
                 </div>
               </div>
 

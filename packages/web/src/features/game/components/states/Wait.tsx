@@ -11,6 +11,7 @@ import {
 } from "@razzoozle/web/features/game/contexts/socket-context"
 import { usePlayerStore } from "@razzoozle/web/features/game/stores/player"
 import { useReveal } from "@razzoozle/web/features/game/animation/presets"
+import { useStickyActions } from "@razzoozle/web/features/game/audience"
 import { isTeamsUnbalanced } from "@razzoozle/web/features/game/utils/teamBalance"
 import { teamSwatch } from "@razzoozle/web/features/game/utils/teams"
 import { Scale } from "lucide-react"
@@ -65,6 +66,7 @@ const Wait = ({ data: { text, teamMode } }: Props) => {
   // Only the lobby wait (pre-game) lets the player pick an avatar; the same WAIT
   // state is reused between questions where the picker would be out of place.
   const isLobby = text === "game:waitingForPlayers"
+  useStickyActions(isLobby && showPicker)
   const teamsUnbalanced =
     isLobby && Boolean(teamMode) && isTeamsUnbalanced(roster)
 

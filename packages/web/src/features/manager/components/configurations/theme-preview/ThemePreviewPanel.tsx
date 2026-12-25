@@ -268,7 +268,7 @@ const ThemePreviewPanel = ({ theme, className }: ThemePreviewPanelProps) => {
                   {rank === 1 ? (
                     <Trophy className="size-3.5 shrink-0" aria-hidden />
                   ) : (
-                    <span className="grid size-4 shrink-0 place-items-center rounded-full bg-[var(--surface)]/25 text-[10px]">
+                    <span className="grid size-4 shrink-0 place-items-center rounded-full bg-transparent supports-[color:color-mix(in_oklab,black,white)]:bg-[var(--surface)]/25 text-[10px]">
                       {rank}
                     </span>
                   )}

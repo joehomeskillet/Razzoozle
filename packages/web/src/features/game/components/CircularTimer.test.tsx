@@ -126,3 +126,15 @@ it("ticks the number in the last quarter and never fades the dial", () => {
   expect(classes()).toContain("animate-timer-tick")
   expect(classes()).not.toContain("animate-pulse")
 })
+
+it("sizes the dial label via circular-timer-label and --timer-size so Chrome 100 keeps a fallback without cqw", () => {
+  render(<CircularTimer seconds={5} total={10} size={120} />)
+  const [root] = findAll((p) => p.role === "timer")
+  expect(root.style["--timer-size"]).toBe("120px")
+
+  const [label] = findAll((p) =>
+    String(p.className ?? "").includes("circular-timer-label"),
+  )
+  expect(label).toBeDefined()
+  expect(label.style?.fontSize).toBeUndefined()
+})

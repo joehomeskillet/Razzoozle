@@ -76,22 +76,22 @@ const DOT: Record<Team, string> = {
 // `*-100` tints) so it stays themeable without a separate token.
 const COLOR: Record<Team, { bg: string; text: string; bar: string }> = {
   red: {
-    bg: "bg-[color-mix(in_srgb,var(--team-red),white_85%)]",
+    bg: "bg-team-red-soft",
     text: "text-[var(--team-red-text)]",
     bar: "bg-[var(--team-red)]",
   },
   blue: {
-    bg: "bg-[color-mix(in_srgb,var(--team-blue),white_85%)]",
+    bg: "bg-team-blue-soft",
     text: "text-[var(--team-blue-text)]",
     bar: "bg-[var(--team-blue)]",
   },
   green: {
-    bg: "bg-[color-mix(in_srgb,var(--team-green),white_85%)]",
+    bg: "bg-team-green-soft",
     text: "text-[var(--team-green-text)]",
     bar: "bg-[var(--team-green)]",
   },
   yellow: {
-    bg: "bg-[color-mix(in_srgb,var(--team-yellow),white_85%)]",
+    bg: "bg-team-yellow-soft",
     text: "text-[var(--team-yellow-text)]",
     bar: "bg-[var(--team-yellow)]",
   },
