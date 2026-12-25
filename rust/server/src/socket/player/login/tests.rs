@@ -413,11 +413,23 @@ enum Reply {
 /// "Alice" is in the class and the lobby is open. Each reply can be switched
 /// while the server runs, which a closed pool cannot do.
 #[derive(Clone)]
-struct FakeDatabase(Arc<std::sync::Mutex<(Reply, Reply)>>);
+struct FakeDatabase(Arc<std::sync::Mutex<DatabaseState>>);
+
+struct DatabaseState {
+    roster: Reply,
+    join_lock: Reply,
+    join_reads: usize,
+    locked: u8,
+}
 
 impl FakeDatabase {
     async fn start(roster: Reply, join_lock: Reply) -> (Self, Option<sqlx::PgPool>) {
-        let database = Self(Arc::new(std::sync::Mutex::new((roster, join_lock))));
+        let database = Self(Arc::new(std::sync::Mutex::new(DatabaseState {
+            roster,
+            join_lock,
+            join_reads: 0,
+            locked: 0,
+        })));
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let url = format!(
             "postgres://test@{}/test?sslmode=disable",
@@ -438,7 +450,9 @@ impl FakeDatabase {
     }
 
     fn set(&self, roster: Reply, join_lock: Reply) {
-        *self.0.lock().unwrap() = (roster, join_lock);
+        let mut state = self.0.lock().unwrap();
+        state.roster = roster;
+        state.join_lock = join_lock;
     }
 
     async fn serve(&self, mut stream: tokio::net::TcpStream) -> std::io::Result<()> {
@@ -461,6 +475,8 @@ impl FakeDatabase {
         // Statement name -> whether it is the roster query.
         let mut statements = std::collections::HashMap::new();
         let mut is_roster = false;
+        let mut is_update = false;
+        let mut lock_value = 0;
         let mut out = Vec::new();
         loop {
             let kind = stream.read_u8().await?;
@@ -474,10 +490,16 @@ impl FakeDatabase {
                     let sql = String::from_utf8_lossy(texts.next().unwrap()).into_owned();
                     is_roster = sql.contains("class_students");
                     assert!(is_roster || sql.contains("join_locked"), "{sql}");
-                    statements.insert(name, is_roster);
+                    is_update = sql.starts_with("UPDATE games_config");
+                    statements.insert(name, (is_roster, is_update));
                     message(&mut out, b'1', b"");
                 }
                 b'D' => {
+                    if is_update {
+                        message(&mut out, b't', b"\0\x01\0\0\0\x10"); // One boolean
+                        message(&mut out, b'n', b""); // No result columns
+                        continue;
+                    }
                     let (parameters, columns): (&[i32], &[i32]) = if is_roster {
                         (&[20, 20], &[20, 25, 25, 16])
                     } else {
@@ -495,12 +517,27 @@ impl FakeDatabase {
                     message(&mut out, b'T', &description);
                 }
                 b'B' => {
-                    is_roster = statements[texts.nth(1).unwrap()];
+                    (is_roster, is_update) = statements[texts.nth(1).unwrap()];
+                    if is_update {
+                        // The single binary bool precedes the result format count and code.
+                        lock_value = body[body.len() - 5];
+                    }
                     message(&mut out, b'2', b"");
                 }
                 b'E' => {
-                    let (roster, join_lock) = *self.0.lock().unwrap();
-                    let reply = if is_roster { roster } else { join_lock };
+                    let (reply, locked) = {
+                        let mut state = self.0.lock().unwrap();
+                        if is_roster {
+                            (state.roster, state.locked)
+                        } else if is_update {
+                            state.locked = lock_value;
+                            message(&mut out, b'C', b"UPDATE 1\0");
+                            continue;
+                        } else {
+                            state.join_reads += 1;
+                            (state.join_lock, state.locked)
+                        }
+                    };
                     match reply {
                         Reply::Rows => {}
                         Reply::Slow => tokio::time::sleep(Duration::from_secs(4)).await,
@@ -513,7 +550,7 @@ impl FakeDatabase {
                     let values: &[&[u8]] = if is_roster {
                         &[&7_i64.to_be_bytes(), b"Alice", "🐱🐶🐭🐹".as_bytes(), &[1]]
                     } else {
-                        &[&[0]]
+                        &[&[locked]]
                     };
                     let mut row = (values.len() as i16).to_be_bytes().to_vec();
                     for value in values {
@@ -538,6 +575,43 @@ impl FakeDatabase {
             }
         }
     }
+}
+
+#[tokio::test]
+async fn join_lock_shares_one_read_and_reflects_manager_updates_immediately() {
+    let (database, pool) = FakeDatabase::start(Reply::Rows, Reply::Rows).await;
+    let mut joins = tokio::task::JoinSet::new();
+    for _ in 0..50 {
+        let pool = pool.clone();
+        joins.spawn(async move { crate::db::get_join_locked(&pool).await });
+    }
+    while let Some(result) = joins.join_next().await {
+        assert!(!result.unwrap().unwrap());
+    }
+    assert_eq!(database.0.lock().unwrap().join_reads, 1);
+
+    for locked in [true, false] {
+        crate::db::update_game_config(&pool, &json!({"joinLocked": locked}))
+            .await
+            .unwrap();
+        assert_eq!(crate::db::get_join_locked(&pool).await.unwrap(), locked);
+    }
+}
+
+#[tokio::test]
+async fn expired_join_lock_fails_closed_and_retries_after_recovery() {
+    let (database, pool) = FakeDatabase::start(Reply::Rows, Reply::Rows).await;
+    assert!(!crate::db::get_join_locked(&pool).await.unwrap());
+    database.set(Reply::Rows, Reply::Fail);
+    tokio::time::pause();
+    tokio::time::advance(Duration::from_secs(2)).await;
+    tokio::time::resume();
+    assert!(crate::db::get_join_locked(&pool).await.is_err());
+    database.set(Reply::Rows, Reply::Rows);
+    assert!(!crate::db::get_join_locked(&pool).await.unwrap());
+
+    let other_pool = unavailable_db().await;
+    assert!(crate::db::get_join_locked(&other_pool).await.is_err());
 }
 
 async fn class_registry() -> (
