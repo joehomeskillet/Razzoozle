@@ -1,11 +1,16 @@
 {
   "auth": {
+    "showPassword": "显示密码",
+    "hidePassword": "隐藏密码",
+    "signIn": "登录",
     "title": "管理员",
     "subtitle": "登录以管理你的游戏。",
+    "signedOut": "你已退出登录。请重新登录。",
     "usernameLabel": "用户名",
     "usernamePlaceholder": "用户名",
     "invalidInput": "需要用户名和密码",
     "invalidCredentials": "用户名或密码无效",
+    "sessionsFull": "此账号的所有登录都正在主持游戏。请先结束其中一场游戏。",
     "passwordLabel": "密码",
     "error": "身份验证失败",
     "networkError": "连接错误"
@@ -89,7 +94,8 @@
     "bulkSelected": "已选择 {{count}} 项",
     "bulkDelete": "删除",
     "bulkDeleteTitle": "删除测验",
-    "bulkDeleteConfirm": "已选择的 {{count}} 个测验将被永久删除。",
+    "bulkDeleteConfirm_one": "已选择的 {{count}} 个测验将被永久删除。",
+    "bulkDeleteConfirm_other": "已选择的 {{count}} 个测验将被永久删除。",
     "selectQuiz": "选择“{{name}}”",
     "moreActions": "更多选项",
     "intro": "创建、编辑并整理测验。",
@@ -175,7 +181,8 @@
       "json": "导出为 JSON"
     },
     "intro": "查看过往游戏并分享结果。",
-    "bulkDeleteTitle": "删除 {{count}} 条结果？",
+    "bulkDeleteTitle_one": "删除 {{count}} 条结果？",
+    "bulkDeleteTitle_other": "删除 {{count}} 条结果？",
     "bulkDeleteWarning": "此操作无法撤销。",
     "bulkDeleteFilterHint": "当前筛选：{{filter}}",
     "confirmAllPhrase": "全部删除",
@@ -284,10 +291,11 @@
     "uploading": "上传中…",
     "uploaded": "媒体已上传",
     "delete": "删除",
-    "deleteConfirm": "确定要删除此媒体项吗？",
+    "deleteConfirm": "确定要删除媒体“{{name}}”吗？",
     "search": "搜索媒体",
     "searchPlaceholder": "搜索媒体 …",
     "noResults": "无匹配媒体",
+    "noResultsHint": "请调整搜索条件或筛选条件。",
     "tooLarge": "文件太大",
     "uploadFailed": "上传失败",
     "filters": {
@@ -312,7 +320,8 @@
     "bulk": {
       "selected": "已选择 {{count}} 项",
       "delete": "删除",
-      "deleteConfirm": "确定要删除 {{count}} 个媒体吗？",
+      "deleteConfirm_one": "确定要删除 {{count}} 个媒体吗？",
+      "deleteConfirm_other": "确定要删除 {{count}} 个媒体吗？",
       "toggle": "选择 {{name}}"
     },
     "dropHint": "将文件拖到此处以上传",
@@ -347,7 +356,7 @@
     "insertTitle": "从题库中挑选一道题目",
     "insertSuccess": "题目已插入",
     "delete": "从题库移除",
-    "deleteConfirm": "确定要将此题目从题库中移除吗？",
+    "deleteConfirm": "确定要从题库中移除题目“{{name}}”吗？",
     "deleted": "题目已移除",
     "edit": "编辑",
     "view": "查看",
@@ -357,6 +366,7 @@
     "search": "搜索",
     "searchPlaceholder": "搜索题库 …",
     "noResults": "无匹配题目",
+    "noResultsHint": "请调整搜索条件或筛选条件。",
     "count": "{{count}} 道题目",
     "count_other": "{{count}} 道题目",
     "source": {
@@ -380,7 +390,8 @@
     "bulkSelected": "已选择 {{count}} 项",
     "bulkDelete": "删除",
     "bulkDeleteTitle": "删除题目",
-    "bulkDeleteConfirm": "已选择的 {{count}} 道题目将从题库中永久移除。",
+    "bulkDeleteConfirm_one": "已选择的 {{count}} 道题目将从题库中永久移除。",
+    "bulkDeleteConfirm_other": "已选择的 {{count}} 道题目将从题库中永久移除。",
     "savedCount": "已将 {{count}} 道题目保存到题库",
     "discardDescription": "你对这道题目的更改将会丢失。"
   },
@@ -650,7 +661,7 @@
       "intensity": "强度",
       "speed": "速度",
       "slot": {
-        "auth": "开始 / 加入",
+        "auth": "奖杯、单人游戏和结果",
         "managerGame": "主持人屏幕",
         "playerGame": "玩家手机"
       }
@@ -925,7 +936,8 @@
   "exit": {
     "title": "确定要结束游戏吗？",
     "description": "所有玩家都会收到通知，游戏将结束。",
-    "confirm": "结束游戏"
+    "confirm": "结束游戏",
+    "keepRunning": "返回控制台，游戏继续"
   },
   "classes": {
     "create": "创建班级",
@@ -1083,11 +1095,13 @@
   "schueler": {
     "title": "学生管理",
     "description": "跨班级管理学生，一览他们的游戏成绩。",
-    "empty": "还没有学生。点击右下角的加号添加第一名学生。",
+    "empty": "还没有学生",
+    "emptyHint": "使用“创建学生”添加第一名学生。",
     "create": "创建学生",
     "createTitle": "创建学生",
     "createDescription": "创建一名新学生，并可选择立即将其分配到一个或多个班级。",
     "firstNamePlaceholder": "名",
+    "firstNameInvalid": "请输入 UTF-8 编码下长度为 1 至 255 字节的名字。",
     "lastNamePlaceholder": "姓",
     "birthdateLabel": "出生日期（可选）",
     "selectClasses": "班级（可选）",
@@ -1133,6 +1147,7 @@
     "printScopeActiveOnly": "仅启用中的学生",
     "printScopeAll": "全部学生",
     "printScopeSelected": "当前所选",
+    "printNoClass": "请先将学生分配到班级",
     "printFormatSheets": "单人纸张",
     "printFormatSummary": "教师汇总单",
     "printConfidentialNote": "机密 — 请勿外传。",
@@ -1144,7 +1159,7 @@
   "labels": {
     "title": "标签",
     "description": "定义全局标签（科目）以组织测验、媒体和目录条目。",
-    "emptyState": "使用右上角的按钮创建你的第一个标签。",
+    "emptyState": "在上方输入名称，然后选择“创建标签”。",
     "create": "创建标签",
     "namePlaceholder": "标签名称",
     "colorLabel": "颜色",

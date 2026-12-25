@@ -1,22 +1,26 @@
 import { EVENTS } from "@razzoozle/common/constants"
 import Button from "@razzoozle/web/components/Button"
-import Card from "@razzoozle/web/components/Card"
 import Input from "@razzoozle/web/components/Input"
 import { useEvent } from "@razzoozle/web/features/game/contexts/socket-context"
 import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
-import { Lock } from "lucide-react"
-import { type SyntheticEvent, useRef, useState } from "react"
+import { ArrowRight, CircleAlert, Eye, EyeOff } from "lucide-react"
+import { type SyntheticEvent, useEffect, useRef, useState } from "react"
 import toast from "react-hot-toast"
 import { useTranslation } from "react-i18next"
 
 interface Props {
   onSubmit: (_username: string, _password: string) => void
+  /** The stored session is gone: say so instead of the usual greeting. */
+  signedOut?: boolean
 }
 
-const ManagerPassword = ({ onSubmit }: Props) => {
+const ManagerPassword = ({ onSubmit, signedOut = false }: Props) => {
   const [username, setUsername] = useState("")
   const [password, setPassword] = useState("")
   const [isLoading, setIsLoading] = useState(false)
+  const [showPassword, setShowPassword] = useState(false)
+  const [error, setError] = useState("")
+  const invalidCredentials = error === "manager:auth.invalidCredentials"
   const [usernameMissing, setUsernameMissing] = useState(false)
   const [passwordMissing, setPasswordMissing] = useState(false)
   const usernameRef = useRef<HTMLInputElement>(null)
@@ -24,8 +28,14 @@ const ManagerPassword = ({ onSubmit }: Props) => {
   const { t } = useTranslation()
   const { setToken, setRole, setUsername: setStoreUsername } = useManagerStore()
 
+  useEffect(() => {
+    if (window.matchMedia?.("(pointer: fine)").matches) usernameRef.current?.focus()
+  }, [])
+
   const handleSubmit = async (event: SyntheticEvent) => {
     event.preventDefault()
+    if (isLoading) return
+    setError("")
 
     if (!username || !password) {
       setUsernameMissing(!username)
@@ -44,16 +54,11 @@ const ManagerPassword = ({ onSubmit }: Props) => {
       })
 
       if (!response.ok) {
-        if (response.status === 401) {
-          toast.error(t("manager:auth.invalidCredentials", {
-            defaultValue: "Benutzername oder Passwort falsch",
-          }))
+        if (response.status === 409) {
+          setError("manager:auth.sessionsFull")
         } else {
-          toast.error(t("manager:auth.error", {
-            defaultValue: "Authentifizierung fehlgeschlagen",
-          }))
+          setError(response.status === 401 ? "manager:auth.invalidCredentials" : "manager:auth.error")
         }
-        setIsLoading(false)
         return
       }
 
@@ -66,9 +71,7 @@ const ManagerPassword = ({ onSubmit }: Props) => {
       onSubmit(username, password)
     } catch (error) {
       console.error("Login error:", error)
-      toast.error(t("manager:auth.networkError", {
-        defaultValue: "Verbindungsfehler",
-      }))
+      setError("manager:auth.networkError")
     } finally {
       setIsLoading(false)
     }
@@ -79,93 +82,81 @@ const ManagerPassword = ({ onSubmit }: Props) => {
   })
 
   return (
-    <div className="z-10 w-full max-w-80 animate-console-enter">
-      <Card>
-        <div className="flex items-center gap-3">
-          <div className="flex size-11 shrink-0 items-center justify-center rounded-[var(--radius-theme)] bg-accent-tint text-[var(--color-primary)]">
-            <Lock className="size-5" aria-hidden />
-          </div>
-          <div className="min-w-0">
-            <h1 className="text-lg font-bold text-[color:var(--color-field-ink)]">
-              {t("manager:auth.title")}
-            </h1>
-            <p className="text-sm text-[color:var(--color-field-ink)]/60">
-              {t("manager:auth.subtitle")}
-            </p>
-          </div>
-        </div>
+    <form className="entry-login" onSubmit={handleSubmit}>
+      <h1 className="entry-heading">{t("common:entry.teachers")}</h1>
+      {signedOut && (
+        <p role="alert" className="text-sm font-semibold">
+          {t("manager:auth.signedOut")}
+        </p>
+      )}
+      <label htmlFor="manager-username">{t("manager:auth.usernameLabel")}</label>
+      <Input
+        ref={usernameRef}
+        data-testid="login-username"
+        id="manager-username"
+        name="username"
+        autoComplete="username"
+        autoCapitalize="none"
+        aria-invalid={usernameMissing || invalidCredentials || undefined}
+        aria-describedby={usernameMissing || invalidCredentials ? "manager-login-error" : undefined}
+        onChange={(e) => {
+          setUsername(e.target.value)
+          setUsernameMissing(false)
+          setError("")
+        }}
+        disabled={isLoading}
+        value={username}
+      />
+      <label htmlFor="manager-password">{t("manager:auth.passwordLabel")}</label>
+      <div className="relative">
+        <Input
+          ref={passwordRef}
+          data-testid="login-password"
+          id="manager-password"
+          name="password"
+          type={showPassword ? "text" : "password"}
+          autoComplete="current-password"
+          autoCapitalize="none"
+          spellCheck={false}
+          aria-invalid={passwordMissing || invalidCredentials || undefined}
+          aria-describedby={passwordMissing || invalidCredentials ? "manager-login-error" : undefined}
+          onChange={(e) => {
+            setPassword(e.target.value)
+            setPasswordMissing(false)
+            setError("")
+          }}
+          disabled={isLoading}
+          value={password}
+        />
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          className="entry-reveal"
+          aria-label={t(showPassword ? "manager:auth.hidePassword" : "manager:auth.showPassword")}
+          disabled={isLoading}
+          onClick={() => setShowPassword(!showPassword)}
+        >
+          {showPassword ? <EyeOff aria-hidden /> : <Eye aria-hidden />}
+        </Button>
+      </div>
 
-        <form className="mt-4 space-y-3" onSubmit={handleSubmit}>
-          <div>
-            <label htmlFor="manager-username" className="sr-only">
-              {t("manager:auth.usernameLabel")}
-            </label>
-            <Input
-              ref={usernameRef}
-              data-testid="login-username"
-              id="manager-username"
-              name="username"
-              type="text"
-              autoComplete="username"
-              autoFocus
-              className="w-full"
-              aria-invalid={usernameMissing || undefined}
-              aria-describedby={usernameMissing ? "manager-login-error" : undefined}
-              onChange={(e) => {
-                setUsername(e.target.value)
-                setUsernameMissing(false)
-              }}
-              placeholder={t("manager:auth.usernamePlaceholder", {
-                defaultValue: "Benutzername",
-              })}
-              disabled={isLoading}
-              value={username}
-            />
-          </div>
+      {(usernameMissing || passwordMissing || error) && (
+        <p id="manager-login-error" role="alert" className="entry-error">
+          <CircleAlert aria-hidden />{t(error || "manager:auth.invalidInput")}
+        </p>
+      )}
 
-          <div>
-            <label htmlFor="manager-password" className="sr-only">
-              {t("manager:auth.passwordLabel")}
-            </label>
-            <Input
-              ref={passwordRef}
-              data-testid="login-password"
-              id="manager-password"
-              name="password"
-              type="password"
-              autoComplete="current-password"
-              className="w-full"
-              aria-invalid={passwordMissing || undefined}
-              aria-describedby={passwordMissing ? "manager-login-error" : undefined}
-              onChange={(e) => {
-                setPassword(e.target.value)
-                setPasswordMissing(false)
-              }}
-              placeholder={t("manager:passwordPlaceholder")}
-              disabled={isLoading}
-              value={password}
-            />
-          </div>
-
-          {(usernameMissing || passwordMissing) && (
-            <p id="manager-login-error" role="alert" className="text-sm text-status-offline-text">
-              {t("manager:auth.invalidInput")}
-            </p>
-          )}
-
-          <Button
-            data-testid="login-submit"
-            className="mt-4 w-full"
-            type="submit"
-            disabled={isLoading}
-          >
-            {isLoading
-              ? t("common:loading", { defaultValue: "Wird geladen…" })
-              : t("common:submit")}
-          </Button>
-        </form>
-      </Card>
-    </div>
+      <Button
+        data-testid="login-submit"
+        className="entry-send"
+        type="submit"
+        disabled={isLoading}
+        aria-busy={isLoading}
+      >
+        {isLoading ? t("common:loading") : <>{t("manager:auth.signIn")}<ArrowRight aria-hidden /></>}
+      </Button>
+    </form>
   )
 }
 

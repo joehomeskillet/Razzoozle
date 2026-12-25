@@ -287,11 +287,11 @@ describe("Podium (SSR regression, WP-KIT-14 / WP-KIT-15)", () => {
     // The CSS cheer replaces any transform on its own element, so the name's
     // entrance scale has to sit on the parent.
     const name = /<p data-testid="podium-winner-name"[^>]*opacity:0[^>]*><span class="([^"]*)">Alice<\/span><\/p>/
-    expect(name.exec(render())?.[1]).toBe("inline-block")
+    expect(name.exec(render())?.[1]).toBe("line-clamp-2")
 
     motionPref.reduced = true
     try {
-      expect(name.exec(render())?.[1]).toBe("inline-block anim-balanced")
+      expect(name.exec(render())?.[1]).toBe("line-clamp-2 anim-balanced")
     } finally {
       motionPref.reduced = false
     }
@@ -304,20 +304,47 @@ describe("Podium (SSR regression, WP-KIT-14 / WP-KIT-15)", () => {
     expect(render({ recap: { superlatives: [...superlatives] } })).not.toMatch(title)
   })
 
+  it("uses the winner's avatar even outside the top three and respects an explicit award image", () => {
+    const winner = { ...basePlayer("Dana", 80), avatar: "/dana.png" }
+    const award = { key: "most_correct", winnerName: winner.username, value: 3 } as const
+    const card = (winnerAvatar?: string) =>
+      render({
+        top: [...base.top, winner],
+        endScreen: "top3",
+        recap: { superlatives: [{ ...award, winnerAvatar }] },
+      }).split('data-testid="recap-sequence"')[1].split("</section>")[0]
+    expect(card()).toContain('src="/dana.png"')
+    expect(card("/award.png")).toContain('src="/award.png"')
+  })
+
+  it.each([
+    ["most_correct", 3, "3×"],
+    ["fastest_finger", 1500, "1.5 s"],
+    ["biggest_climber", 2, "+2"],
+    ["comeback_kid", 4, "+4"],
+    ["hardest_question", 25, "25 %"],
+  ] as const)("shows the unit of %s on the award", (key, value, label) => {
+    const html = render({ recap: { superlatives: [{ key, winnerName: "Alice", value }] } })
+    expect(html).toContain(`>${label}</p>`)
+  })
+
   it("does not hide the podium behind the award recap under reduced motion", () => {
     const recap: Finished["recap"] = {
       superlatives: [{ key: "fastest_finger", winnerName: "Alice", value: 1200 }],
     }
-    expect(render({ recap })).toContain('data-testid="recap-sequence"')
+    const podiumTag = /<section data-testid="podium"[^>]*>/
+    const animated = render({ recap })
+    expect(animated).toContain('data-testid="recap-sequence"')
+    expect(animated.match(podiumTag)?.[0]).toMatch(/\bhidden\b/)
 
     motionPref.reduced = true
     try {
       const html = render({ recap })
       expect(html).not.toContain('data-testid="recap-sequence"')
       expect(html).toContain("game:recap.sticker.create")
-      expect(html.match(/<section data-testid="podium"[^>]*>/)?.[0]).not.toContain(
-        "opacity-0",
-      )
+      const podium = html.match(podiumTag)?.[0]
+      expect(podium).not.toMatch(/\bhidden\b/)
+      expect(podium).toMatch(/\bflex\b/)
     } finally {
       motionPref.reduced = false
     }

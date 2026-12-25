@@ -92,6 +92,11 @@ pub const SUBMISSION_GLOBAL_WINDOW_MS: u64 = 60_000; // 60 seconds
 // ── Student PIN validation rate limiting ──────────────────────────────────────
 pub const PIN_RATE_MAX_PER_CLIENT: i32 = 3; // throttle once failures exceed 3 in 60s per key
 pub const PIN_RATE_WINDOW_MS: u64 = 60_000; // 60 seconds
+/// PIN checks per client key and window, apart from the solo budget. A class sharing one
+/// school IP needs at most 35 × 5 = 175, so three classes can start at the same time.
+pub const PIN_CHECK_RATE_MAX_PER_CLIENT: i32 = 600;
+/// Hard limit for the entries of each PIN table.
+pub const PIN_RATE_MAX_KEYS: usize = 10_000;
 
 // ── Klassen live-join PIN throttle (A9 dual: game-scoped 5 fails / 5 min) ─────
 pub const KLASSEN_PIN_RATE_MAX: i32 = 5; // max 5 failed PIN attempts / 5 min per (game, client_ip)

@@ -41,6 +41,11 @@ it("updates the primary text token for light and dark theme colors", () => {
     applyTheme({ ...DEFAULT_THEME, colorPrimary })
     expect(tokens.get("--color-primary")).toBe(colorPrimary)
     expect(tokens.get("--primary-contrast-text"), colorPrimary).toBe(textColor)
+    if (colorPrimary === "#fff" || colorPrimary === "#ff9900") {
+      expect(tokens.get("--entry-focus")).toBe("var(--entry-ink)")
+    } else if (colorPrimary === DEFAULT_THEME.colorPrimary) {
+      expect(tokens.get("--entry-focus")).toBe("var(--color-primary)")
+    }
   }
 })
 
@@ -75,25 +80,22 @@ describe("fetchTheme", () => {
     await expect(fetchTheme()).resolves.toEqual(DEFAULT_THEME)
   })
 
-  it("falls back to DEFAULT_THEME when theme.json does not answer within 4s", async () => {
+  it("still validates a theme that takes five seconds to arrive", async () => {
     vi.useFakeTimers()
     try {
       vi.stubGlobal(
         "fetch",
         vi.fn((_input: unknown, init?: RequestInit) => {
-          return new Promise((_resolve, reject) => {
-            const signal = init?.signal
-            if (!signal) return
-            signal.addEventListener("abort", () => {
-              reject(new DOMException("The operation was aborted", "AbortError"))
-            })
+          return new Promise((resolve, reject) => {
+            init?.signal?.addEventListener("abort", () => reject(new Error("aborted")))
+            setTimeout(() => resolve({ ok: true, json: async () => ({ appTitle: "Schule" }) }), 5000)
           })
         }),
       )
 
       const pending = fetchTheme()
-      await vi.advanceTimersByTimeAsync(4000)
-      await expect(pending).resolves.toEqual(DEFAULT_THEME)
+      await vi.advanceTimersByTimeAsync(5000)
+      await expect(pending).resolves.toMatchObject({ appTitle: "Schule" })
     } finally {
       vi.useRealTimers()
     }

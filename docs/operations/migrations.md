@@ -112,21 +112,38 @@ The readiness probe compares the ledger with the versions and checksums embedded
 
 ## Backup Before Migration
 
-**Always backup before any production database migration.**
+**Always back up the database that `migrate` will change.** A dump of a different database with the same name, for example a local PostgreSQL on `localhost`, also succeeds and leaves the real target without a backup. Use the commands for your deployment. Continue only after they print `Backup verified`.
+
+### Docker Compose
+
+[docker-compose.yaml](../../docker-compose.yaml) publishes no PostgreSQL port, and its role and database are both `razzoozle`. Run the backup inside the `db` service, from the repository root. Start only `db`: a plain `docker compose up` also runs `migrate`.
 
 ```bash
-# Create a full database backup in custom format (allows selective restore)
-pg_dump -Fc \
-  -U postgres \
-  -h localhost \
-  razzoozle > razzoozle_$(date +%Y%m%d_%H%M%S).dump
+docker compose stop app
+docker compose up -d --wait db
 
-# Verify backup size (should be > 1 MB for a populated database)
-ls -lh razzoozle_*.dump
+dump="razzoozle_$(date +%Y%m%d_%H%M%S).dump"
+docker compose exec -T db pg_dump -U razzoozle -d razzoozle -Fc > "$dump" \
+  && docker compose exec -T db pg_restore -f /dev/null < "$dump" \
+  && echo "Backup verified: $dump" \
+  || { echo "Backup failed, do not migrate"; false; }
 ```
 
+### Standalone
+
+Stop the server first. Run the backup in the shell that will run `migrate`, so both use the same `DATABASE_URL`. The PostgreSQL client tools must not be older than the database server.
+
+```bash
+dump="razzoozle_$(date +%Y%m%d_%H%M%S).dump"
+pg_dump -Fc --dbname="${DATABASE_URL:?DATABASE_URL is not set}" --file="$dump" \
+  && pg_restore -f /dev/null "$dump" \
+  && echo "Backup verified: $dump" \
+  || { echo "Backup failed, do not migrate"; false; }
+```
+
+`pg_restore -f /dev/null` reads the whole archive and fails on a damaged or truncated file. It restores nothing.
+
 **Best practices**:
-- Stop the server or drain connections before backup
 - Store backups in a safe location (replicated storage, offsite)
 - Test restore procedures periodically
 - Include backup timestamp in filename
@@ -139,7 +156,7 @@ ls -lh razzoozle_*.dump
 
 The Docker image (`rust/Dockerfile`) defaults to serving HTTP/WebSocket traffic (`CMD ["razzoozle-server"]`); `main.rs` separates `serve` and `migrate`, so starting the container without running `migrate` first leaves pending migrations unapplied and causes `/readyz` to fail with HTTP 503. The container `HEALTHCHECK` probes `/livez` and stays green.
 
-Gate release and traffic on `/readyz` returning HTTP 200.
+Gate release and traffic on `/readyz` returning HTTP 200 with `"db":"connected"`. Without a database pool the endpoint also returns HTTP 200; [`REQUIRE_DATABASE=1`](configuration.md#require_database) on the `app` service stops the server instead.
 
 The Docker command below starts the migrate job on a fresh database. Before migrating any existing database, [back it up](#backup-before-migration) and complete the [baseline and ledger checks](#pre-sqlx-baseline-initialization-for-existing-databases). A missing row for migration 014 can cause the migrator to restore an old class membership even when `_sqlx_migrations` exists.
 
@@ -192,16 +209,29 @@ docker logs <container-id> | grep -i "migrate"
 
 Restore the pre-migration backup into a newly created, empty recovery database. Use one transaction so an interrupted or failed restore cannot leave a partial state.
 
+With Docker Compose:
+
 ```bash
-pg_restore \
-  --single-transaction \
-  -U postgres \
-  -h localhost \
-  -d razzoozle_recovery \
-  razzoozle_YYYYMMDD_HHMMSS.dump
+docker compose stop app
+docker compose exec -T db createdb -U razzoozle razzoozle_recovery
+docker compose exec -T db pg_restore --single-transaction \
+  -U razzoozle -d razzoozle_recovery < razzoozle_YYYYMMDD_HHMMSS.dump
 ```
 
-The `_sqlx_migrations` ledger will also be restored to its backup state. Point `DATABASE_URL` at the recovery database before verifying the restored ledger and retrying.
+Standalone, with a role that may create databases:
+
+```bash
+createdb --maintenance-db="${DATABASE_URL:?DATABASE_URL is not set}" razzoozle_recovery
+RECOVERY_DATABASE_URL='postgresql://<user>:<password>@<host>:5432/razzoozle_recovery'
+pg_restore --single-transaction --dbname="$RECOVERY_DATABASE_URL" razzoozle_YYYYMMDD_HHMMSS.dump
+```
+
+The `_sqlx_migrations` ledger will also be restored to its backup state. Point `DATABASE_URL` at the recovery database before verifying the restored ledger and retrying. With Docker Compose, change it in both `.secrets/database_url` and `.env`, and check the ledger before `docker compose up`, which runs `migrate`:
+
+```bash
+docker compose exec -T db psql -U razzoozle -d razzoozle_recovery \
+  -c "SELECT version, success FROM _sqlx_migrations ORDER BY version;"
+```
 
 ### 3. Investigate Root Cause
 
@@ -247,23 +277,23 @@ To verify migrations work in your development environment:
 ### Setup Local PostgreSQL
 
 ```bash
-# Start a temporary PostgreSQL container
+# Start a temporary PostgreSQL container (matches docker-compose.yaml / rust/gate.sh)
 docker run -d \
   --name razzoozle-db \
   -e POSTGRES_PASSWORD=postgres \
   -e POSTGRES_DB=razzoozle \
-  -p 5432:5432 \
-  postgres:14-alpine
+  -p 127.0.0.1:5432:5432 \
+  postgres:16.4-alpine
 ```
 
 ### Run Migrations from Source
 
 ```bash
 # Set DATABASE_URL to local database
-export DATABASE_URL=postgresql://postgres:postgres@localhost:5432/razzoozle
+export DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:5432/razzoozle
 
-# Run migrations from source
-cargo run --bin razzoozle-server -- migrate
+# Run migrations from the repository root
+cargo run --manifest-path rust/Cargo.toml --bin razzoozle-server -- migrate
 
 # Verify
 psql $DATABASE_URL -c "SELECT COUNT(*) FROM _sqlx_migrations WHERE success = true;"

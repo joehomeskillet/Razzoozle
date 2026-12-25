@@ -12,7 +12,7 @@ export interface AnimatedBackgroundConfig {
 }
 
 export interface ThemeBackgrounds {
-  // Start / join / manager-login / result screens (the <Background> wrapper)
+  // Public content screens, including trophies, solo and shared results.
   auth: string | null
   // The host's big presentation screen during a game
   managerGame: string | null
@@ -30,6 +30,14 @@ export interface ThemeBackgrounds {
 // Single source of truth is the zod validator: a parsed/persisted theme IS a
 // `Theme`, so the type is inferred rather than hand-mirrored.
 export type Theme = z.infer<typeof themeValidator>
+
+export const getCustomAppTitle = (appTitle: Theme["appTitle"]): string | undefined => {
+  const title = appTitle?.trim()
+  return title && title.toLowerCase() !== "razzoozle" ? title : undefined
+}
+
+export const getCustomLogo = (logo: Theme["logo"]): Theme["logo"] =>
+  logo === "/theme/razzoozle-logo.svg" ? null : logo
 
 export const DEFAULT_THEME: Theme = {
   colorPrimary: "#7c3aed",

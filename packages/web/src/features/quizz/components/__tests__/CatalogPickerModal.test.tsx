@@ -72,13 +72,15 @@ it("shows a loading state until the first reply, not an empty catalog", () => {
   expect(hasText("manager:catalog.empty")).toBe(true)
 })
 
-it("clears a search without hits and brings the entries back", () => {
+it.each([false, true])("clears a search without hits (load failure: %s)", (loadFailed) => {
   const question = { question: "Capital of France" }
   const search = () => find((p) => p.id === "catalog-picker-search")
   render(<CatalogPickerModal open onClose={() => {}} onPick={() => {}} />)
   fire(EVENTS.CATALOG.DATA, [{ id: "1", question }])
+  if (loadFailed) fire(EVENTS.CATALOG.ERROR, "errors:catalog.loadFailed")
   perform(() => search().onChange({ target: { value: "zzz" } }))
   expect(hasText(question.question)).toBe(false)
+  expect(hasText("errors:catalog.loadFailed")).toBe(loadFailed)
 
   click(button("quizz:picker.clearSearch"))
 

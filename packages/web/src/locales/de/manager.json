@@ -1,11 +1,16 @@
 {
   "auth": {
+    "showPassword": "Passwort zeigen",
+    "hidePassword": "Passwort verbergen",
+    "signIn": "Anmelden",
     "title": "Manager",
     "subtitle": "Melde dich an, um dein Spiel zu verwalten.",
+    "signedOut": "Du bist nicht mehr angemeldet. Melde dich neu an.",
     "usernameLabel": "Benutzername",
     "usernamePlaceholder": "Benutzername",
     "invalidInput": "Benutzername und Passwort erforderlich",
     "invalidCredentials": "Ungültiger Benutzername oder Passwort",
+    "sessionsFull": "Alle Anmeldungen dieses Kontos leiten gerade ein Spiel. Beende zuerst eines dieser Spiele.",
     "passwordLabel": "Passwort",
     "error": "Authentifizierung fehlgeschlagen",
     "networkError": "Verbindungsfehler"
@@ -89,7 +94,8 @@
     "bulkSelected": "{{count}} ausgewählt",
     "bulkDelete": "Löschen",
     "bulkDeleteTitle": "Quizze löschen",
-    "bulkDeleteConfirm": "{{count}} ausgewählte Quizze werden dauerhaft gelöscht.",
+    "bulkDeleteConfirm_one": "{{count}} ausgewähltes Quiz wird dauerhaft gelöscht.",
+    "bulkDeleteConfirm_other": "{{count}} ausgewählte Quizze werden dauerhaft gelöscht.",
     "selectQuiz": "«{{name}}» auswählen",
     "moreActions": "Weitere Optionen",
     "intro": "Quizze erstellen, bearbeiten und organisieren.",
@@ -175,7 +181,8 @@
       "json": "Als JSON exportieren"
     },
     "intro": "Vergangene Spiele ansehen und teilen.",
-    "bulkDeleteTitle": "{{count}} Ergebnisse löschen?",
+    "bulkDeleteTitle_one": "{{count}} Ergebnis löschen?",
+    "bulkDeleteTitle_other": "{{count}} Ergebnisse löschen?",
     "bulkDeleteWarning": "Diese Aktion kann nicht rückgängig gemacht werden.",
     "bulkDeleteFilterHint": "Aktiver Filter: {{filter}}",
     "confirmAllPhrase": "ALLE LÖSCHEN",
@@ -284,10 +291,11 @@
     "uploading": "Wird hochgeladen…",
     "uploaded": "Medium hochgeladen",
     "delete": "Löschen",
-    "deleteConfirm": "Dieses Medium wirklich löschen?",
+    "deleteConfirm": "Medium «{{name}}» wirklich löschen?",
     "search": "Medien durchsuchen",
     "searchPlaceholder": "Medien durchsuchen …",
     "noResults": "Keine passenden Medien",
+    "noResultsHint": "Suche oder Filter anpassen.",
     "tooLarge": "Datei ist zu gross",
     "uploadFailed": "Hochladen fehlgeschlagen",
     "filters": {
@@ -312,7 +320,8 @@
     "bulk": {
       "selected": "{{count}} ausgewählt",
       "delete": "Löschen",
-      "deleteConfirm": "{{count}} Medien wirklich löschen?",
+      "deleteConfirm_one": "{{count}} Medium wirklich löschen?",
+      "deleteConfirm_other": "{{count}} Medien wirklich löschen?",
       "toggle": "{{name}} auswählen"
     },
     "dropHint": "Dateien hier ablegen zum Hochladen",
@@ -347,7 +356,7 @@
     "insertTitle": "Frage aus Katalog wählen",
     "insertSuccess": "Frage eingefügt",
     "delete": "Aus Katalog entfernen",
-    "deleteConfirm": "Diese Frage wirklich aus dem Katalog entfernen?",
+    "deleteConfirm": "Frage «{{name}}» wirklich aus dem Katalog entfernen?",
     "deleted": "Frage entfernt",
     "edit": "Bearbeiten",
     "view": "Ansehen",
@@ -357,6 +366,7 @@
     "search": "Suchen",
     "searchPlaceholder": "Katalog durchsuchen …",
     "noResults": "Keine passenden Fragen",
+    "noResultsHint": "Suche oder Filter anpassen.",
     "count": "{{count}} Frage",
     "count_other": "{{count}} Fragen",
     "source": {
@@ -380,7 +390,8 @@
     "bulkSelected": "{{count}} ausgewählt",
     "bulkDelete": "Löschen",
     "bulkDeleteTitle": "Fragen löschen",
-    "bulkDeleteConfirm": "{{count}} ausgewählte Fragen werden dauerhaft aus dem Katalog entfernt.",
+    "bulkDeleteConfirm_one": "{{count}} ausgewählte Frage wird dauerhaft aus dem Katalog entfernt.",
+    "bulkDeleteConfirm_other": "{{count}} ausgewählte Fragen werden dauerhaft aus dem Katalog entfernt.",
     "savedCount": "{{count}} Fragen im Katalog gespeichert",
     "discardDescription": "Deine Änderungen an dieser Frage gehen verloren."
   },
@@ -650,7 +661,7 @@
       "intensity": "Intensität",
       "speed": "Geschwindigkeit",
       "slot": {
-        "auth": "Start / Beitritt",
+        "auth": "Trophäen, Solo und Ergebnisse",
         "managerGame": "Host-Ansicht",
         "playerGame": "Spieler-Handy"
       }
@@ -925,7 +936,8 @@
   "exit": {
     "title": "Spiel wirklich beenden?",
     "description": "Alle Spieler werden benachrichtigt und das Spiel wird beendet.",
-    "confirm": "Beenden"
+    "confirm": "Beenden",
+    "keepRunning": "Zur Konsole, Spiel läuft weiter"
   },
   "classes": {
     "create": "Klasse erstellen",
@@ -1083,11 +1095,13 @@
   "schueler": {
     "title": "Schülerverwaltung",
     "description": "Verwalte Schüler klassenübergreifend und sieh ihre Spielergebnisse im Überblick.",
-    "empty": "Noch keine Schüler erfasst. Lege mit dem Plus unten rechts den ersten Schüler an.",
+    "empty": "Noch keine Schüler erfasst",
+    "emptyHint": "Lege den ersten Schüler mit «Schüler anlegen» an.",
     "create": "Schüler anlegen",
     "createTitle": "Schüler anlegen",
     "createDescription": "Lege einen neuen Schüler an und weise ihn optional direkt einer oder mehreren Klassen zu.",
     "firstNamePlaceholder": "Vorname",
+    "firstNameInvalid": "Gib einen Vornamen mit 1 bis 255 UTF-8-Bytes ein.",
     "lastNamePlaceholder": "Nachname",
     "birthdateLabel": "Geburtsdatum (optional)",
     "selectClasses": "Klassen (optional)",
@@ -1133,6 +1147,7 @@
     "printScopeActiveOnly": "Nur aktive Schüler",
     "printScopeAll": "Alle Schüler",
     "printScopeSelected": "Aktuell ausgewählte",
+    "printNoClass": "Ordne die Schüler zuerst einer Klasse zu",
     "printFormatSheets": "Einzelblätter",
     "printFormatSummary": "Gesamtblatt für Lehrperson",
     "printConfidentialNote": "Vertraulich — nicht weitergeben.",
@@ -1144,7 +1159,7 @@
   "labels": {
     "title": "Fächerverwaltung",
     "description": "Definiere globale Fächer zur Kategorisierung von Quizzen, Medien und Katalogeinträgen.",
-    "emptyState": "Erstelle dein erstes Fach über die Schaltfläche oben rechts.",
+    "emptyState": "Gib oben einen Namen ein und wähle ‹Fach erstellen›.",
     "create": "Fach erstellen",
     "namePlaceholder": "Name des Fachs",
     "colorLabel": "Farbe",

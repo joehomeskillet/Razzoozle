@@ -9,12 +9,9 @@ const ConfigSection = ({ title, children }: Props) => {
 
   return (
     <section aria-labelledby={headingId} className="flex flex-col gap-4">
-      <h3
-        id={headingId}
-        className="text-sm font-bold tracking-wide text-[var(--ink-subtle)] uppercase"
-      >
+      <h2 id={headingId} className="text-base font-semibold text-ink">
         {title}
-      </h3>
+      </h2>
       {children}
     </section>
   )

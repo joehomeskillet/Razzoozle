@@ -14,6 +14,7 @@ import { getLowLatencyPref } from "@razzoozle/web/features/game/utils/lowLatency
 import { preloadFirstCorrectSound } from "@razzoozle/web/features/game/utils/firstCorrectSound"
 import { usePodiumSoundPreload } from "@razzoozle/web/features/game/utils/sfx"
 import { useAudioUnlock } from "@razzoozle/web/features/game/hooks/useAudioUnlock"
+import { useHostCommand } from "@razzoozle/web/features/game/hooks/useHostCommand"
 import { useWakeLock } from "@razzoozle/web/features/game/hooks/useWakeLock"
 import {
   useEvent,
@@ -23,13 +24,19 @@ import { usePlayerStore } from "@razzoozle/web/features/game/stores/player"
 import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
 import { useQuestionStore } from "@razzoozle/web/features/game/stores/question"
 import { MANAGER_SKIP_BTN } from "@razzoozle/web/features/game/utils/constants"
-import { GameAudienceContext, audienceFromWrapperProps } from "../../audience"
+import {
+  GameAudienceContext,
+  StickyActionsContext,
+  audienceFromWrapperProps,
+} from "../../audience"
 import clsx from "clsx"
 import { LogOut, Maximize } from "lucide-react"
 import {
   type MouseEvent,
   type PropsWithChildren,
   type ReactNode,
+  type RefObject,
+  useCallback,
   useEffect,
   useState,
   useRef,
@@ -56,8 +63,11 @@ type Props = PropsWithChildren & {
    * replaces it; classic/join/waiting keep the default top bar.
    */
   hidePlayerTopbar?: boolean
-  onNext?: () => void
+  // Resolves to true once the server has confirmed the advance. Until then the
+  // host may repeat it.
+  onNext?: (event: MouseEvent<HTMLButtonElement>) => Promise<boolean | null> | undefined
   onBack?: (event?: MouseEvent<HTMLButtonElement>) => void
+  exitButtonRef?: RefObject<HTMLButtonElement | null>
   /** Extra phase action, rendered next to the exit button. */
   toolbarAction?: ReactNode
   manager?: boolean
@@ -91,6 +101,7 @@ const GameWrapper = ({
   hidePlayerTopbar = false,
   onNext,
   onBack,
+  exitButtonRef,
   toolbarAction,
   manager,
   controls = true,
@@ -98,8 +109,9 @@ const GameWrapper = ({
   presenterLayout = "normal",
   fullBleedCanvas = false,
 }: Props) => {
-  const { isConnected, socket } = useSocket()
-  const { player } = usePlayerStore()
+  const { isConnected } = useSocket()
+  const { ready, sendCommand } = useHostCommand()
+  const { player, gameId: playerGameId } = usePlayerStore()
   const { gameId, inviteCode } = useManagerStore()
   const { questionStates, setQuestionStates } = useQuestionStore()
   // Host opt-in for the LowLatencyHealth diagnostic widget. Mirrors the
@@ -107,8 +119,15 @@ const GameWrapper = ({
   // since GameWrapper renders outside the manager ConfigProvider. Default off.
   const [lowLatencyEnabled] = useState(getLowLatencyPref)
   const { t } = useTranslation()
+  // Players cannot answer again before the server has sent the current state.
+  const [playerSynced, setPlayerSynced] = useState(true)
+  const reconnecting = !isConnected || (!manager && !playerSynced)
   const [isDisabled, setIsDisabled] = useState(false)
   const [autoOn, setAutoOn] = useState(false)
+  const [stickyActionCount, setStickyActionCount] = useState(0)
+  const registerStickyAction = useCallback((active: boolean) => {
+    setStickyActionCount((count) => Math.max(0, count + (active ? 1 : -1)))
+  }, [])
   const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   // Unlock audio on first user gesture (bypass browser autoplay policy)
@@ -125,13 +144,13 @@ const GameWrapper = ({
     presenting && (manager === true || statusName !== STATUS.FINISHED)
   useWakeLock(keepScreenAwake)
 
-  const toggleAuto = () => {
+  const toggleAuto = async () => {
     const nextAuto = !autoOn
-    setAutoOn(nextAuto)
-    socket.emit(EVENTS.MANAGER.SET_AUTO, {
+    const sent = await sendCommand(EVENTS.MANAGER.SET_AUTO, {
       gameId: gameId ?? undefined,
       auto: nextAuto,
     })
+    if (sent) setAutoOn(nextAuto)
   }
 
   const toggleFullscreen = () => {
@@ -163,13 +182,22 @@ const GameWrapper = ({
   })
 
   useEffect(() => {
-    // Clear any pending timeout when status changes (action succeeded)
+    if (!isConnected) setPlayerSynced(false)
+  }, [isConnected])
+
+  useEvent(EVENTS.PLAYER.SUCCESS_RECONNECT, (state) => {
+    if (state.gameId === playerGameId) setPlayerSynced(true)
+  })
+
+  useEffect(() => {
+    // Clear any pending timeout when status changes (action succeeded) or the
+    // connection was replaced (a click lost with the old one can be repeated)
     if (timeoutRef.current) {
       clearTimeout(timeoutRef.current)
       timeoutRef.current = null
     }
     setIsDisabled(false)
-  }, [statusName])
+  }, [statusName, ready])
 
   // Preload the "champions" sting while the players answer: the result that may
   // need it comes next, and the lobby stays light.
@@ -186,7 +214,11 @@ const GameWrapper = ({
       questionStates.current >= questionStates.total,
   )
 
-  const handleNext = () => {
+  const handleNext = (event: MouseEvent<HTMLButtonElement>) => {
+    if (timeoutRef.current) {
+      clearTimeout(timeoutRef.current)
+    }
+
     setIsDisabled(true)
     // Arm a timeout: if no new status arrives within ~5s, re-enable the button
     // so the host can retry instead of being permanently stuck. Clear the
@@ -195,7 +227,9 @@ const GameWrapper = ({
       setIsDisabled(false)
       timeoutRef.current = null
     }, 5000)
-    onNext?.()
+    void onNext?.(event)?.then((sent) => {
+      if (!sent) setIsDisabled(false)
+    })
   }
 
   const audience = audienceFromWrapperProps(manager, controls)
@@ -297,8 +331,9 @@ const GameWrapper = ({
                   statusName is already set, so the full-screen connecting loader
                   above no longer fires) would otherwise be invisible. Show it
                   whenever the socket is down so players/host know the game is
-                  paused, and block answer interaction until it recovers. */}
-              {!isConnected && (
+                  paused. For players it stays until the current state is here,
+                  which is also when every answer type unlocks again. */}
+              {reconnecting && statusName && (
                 <div
                   role="status"
                   aria-live="polite"
@@ -398,7 +433,7 @@ const GameWrapper = ({
                           "relative h-5 w-9 rounded-full transition-colors",
                           autoOn
                             ? "bg-[var(--accent-contrast)]"
-                            : "bg-[color:var(--color-field-ink)]/20",
+                            : "bg-[var(--surface-4)] supports-[color:color-mix(in_oklab,black,white)]:bg-[color:var(--color-field-ink)]/20",
                         )}
                       >
                         <span
@@ -487,6 +522,8 @@ const GameWrapper = ({
                     {toolbarAction}
                     {onBack && (
                       <Button
+                        ref={exitButtonRef}
+                        aria-label={t("common:exit")}
                         variant="secondary"
                         size="sm"
                         className="min-h-11"
@@ -560,6 +597,8 @@ const GameWrapper = ({
                       )}
                     {onBack && (
                       <Button
+                        ref={exitButtonRef}
+                        aria-label={t("common:exit")}
                         variant="secondary"
                         size="sm"
                         className="min-h-11"
@@ -612,7 +651,7 @@ const GameWrapper = ({
                           "relative h-5 w-9 rounded-full transition-colors",
                           autoOn
                             ? "bg-[var(--accent-contrast)]"
-                            : "bg-[color:var(--color-field-ink)]/20",
+                            : "bg-[var(--surface-4)] supports-[color:color-mix(in_oklab,black,white)]:bg-[color:var(--color-field-ink)]/20",
                         )}
                       >
                         <span
@@ -696,6 +735,8 @@ const GameWrapper = ({
                     {toolbarAction}
                     {onBack && (
                       <Button
+                        ref={exitButtonRef}
+                        aria-label={t("common:exit")}
                         variant="secondary"
                         size="sm"
                         className="min-h-11"
@@ -770,13 +811,18 @@ const GameWrapper = ({
                     // the name bar at the end of the scroll.
                     // Manager keeps the flex-1 height chain and its own pad.
                     !manager && !isContentFullBleed
-                      ? "my-auto justify-center pb-4 has-[[data-testid=answer-actions]]:pb-0 [&_div:has(>[data-testid=answer-actions])]:mb-0"
+                      ? clsx(
+                          "my-auto justify-center",
+                          stickyActionCount > 0 ? "pb-0" : "pb-4",
+                        )
                       : "min-h-0 flex-1",
                     isContentFullBleed && "h-full",
                     manager && !isContentFullBleed && "justify-center",
                   )}
                 >
-                  {children}
+                  <StickyActionsContext.Provider value={registerStickyAction}>
+                    {children}
+                  </StickyActionsContext.Provider>
                 </div>
               </div>
 

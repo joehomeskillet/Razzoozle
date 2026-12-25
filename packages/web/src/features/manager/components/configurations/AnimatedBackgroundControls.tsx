@@ -43,7 +43,7 @@ const SLOTS: Array<{ key: SlotKey; labelKey: string; fallback: string }> = [
   {
     key: "auth",
     labelKey: "manager:theme.animatedBg.slot.auth",
-    fallback: "Start / Beitritt",
+    fallback: "Trophäen, Solo und Ergebnisse",
   },
   {
     key: "managerGame",

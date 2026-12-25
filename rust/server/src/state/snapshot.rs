@@ -250,6 +250,9 @@ pub fn game_to_snapshot(game: &Game) -> serde_json::Value {
         "shuffledQuestionIndices": &game.shuffled_question_indices,
         "snapshotInstanceId": &game.snapshot_instance_id,
     });
+    if let Some(detached_at_ms) = game.console_detached_at_ms {
+        snapshot["consoleDetachedAtMs"] = detached_at_ms.into();
+    }
     // Set these separately: the json! literal above is at the macro recursion limit.
     snapshot["randomizeAnswers"] = serde_json::Value::Bool(game.engine.randomize_answers);
     let identifier_hashes: std::collections::HashMap<_, _> = players
@@ -971,6 +974,8 @@ fn game_from_snapshot_with_version(
         owner_user_id,
         class_id,
         manager_client_id,
+        manager_session: None,
+        console_detached_at_ms: snap.get("consoleDetachedAtMs").and_then(|v| v.as_u64()),
         host_token,
         snapshot_instance_id,
         players,

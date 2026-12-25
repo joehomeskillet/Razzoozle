@@ -75,7 +75,10 @@ impl GameRegistry {
 
         for game_id in to_reset_and_remove {
             io.to(game_id.clone())
-                .emit(constants::game::RESET, "errors:game.managerDisconnected")
+                .emit(
+                    constants::game::RESET,
+                    &("errors:game.managerDisconnected", &game_id),
+                )
                 .ok();
             self.remove_game(&game_id);
         }

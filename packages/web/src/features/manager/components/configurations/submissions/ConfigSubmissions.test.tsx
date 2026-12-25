@@ -88,6 +88,23 @@ it("keeps an open draft when another card is approved or rejected", async () => 
   expect(card()).toMatchObject({ editingId: "s1", editValue: "Neu?", rejectingId: "s2" })
 })
 
+it("keeps the rejection reason and category when editing another submission", async () => {
+  ui.submissions = [pending, { ...pending, id: "s2", question: "Zweite?" }]
+  await mount(<ConfigSubmissions />)
+  await act(async () => card().handleOpenReject("s1")())
+  await act(async () => {
+    card().setRejectReason("Quelle fehlt")
+    card().setRejectCategory("history")
+  })
+  await act(async () => card().handleOpenEdit("s2", "Zweite?")())
+  expect(card()).toMatchObject({
+    editingId: "s2",
+    rejectingId: "s1",
+    rejectReason: "Quelle fehlt",
+    rejectCategory: "history",
+  })
+})
+
 it("closes the reject form when the same card is edited", async () => {
   ui.submissions = [pending]
   await mount(<ConfigSubmissions />)

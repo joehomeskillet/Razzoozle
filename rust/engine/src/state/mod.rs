@@ -374,6 +374,18 @@ impl GameState {
         Ok(())
     }
 
+    /// Whether this very answer already counts for the current question, as with
+    /// a repeated delivery. `record_answer_input` stores option keys as indices.
+    pub fn is_recorded_answer(&self, client_id: &str, input: &AnswerInput) -> bool {
+        self.current_answers.get(client_id).is_some_and(|answer| {
+            let recorded = &answer.answer_input;
+            recorded.answer_keys == input.answer_keys
+                && recorded.answer_text == input.answer_text
+                && (recorded.answer_key == input.answer_key
+                    || recorded.answer_key == input.answer_index().map(f64::from))
+        })
+    }
+
     pub fn reveal(&mut self, scoring_mode: ScoringMode) -> Result<Vec<RoundResult>, GameError> {
         if self.phase != GamePhase::SelectAnswer {
             return Err(GameError::InvalidTransition {

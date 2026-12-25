@@ -1,11 +1,16 @@
 {
   "auth": {
+    "showPassword": "Show password",
+    "hidePassword": "Hide password",
+    "signIn": "Sign in",
     "title": "Manager",
     "subtitle": "Sign in to manage your game.",
+    "signedOut": "You are no longer signed in. Sign in again.",
     "usernameLabel": "Username",
     "usernamePlaceholder": "Username",
     "invalidInput": "Username and password required",
     "invalidCredentials": "Invalid username or password",
+    "sessionsFull": "Every sign-in of this account is running a game right now. End one of those games first.",
     "passwordLabel": "Password",
     "error": "Authentication failed",
     "networkError": "Connection error"
@@ -89,7 +94,8 @@
     "bulkSelected": "{{count}} selected",
     "bulkDelete": "Delete",
     "bulkDeleteTitle": "Delete quizzes",
-    "bulkDeleteConfirm": "{{count}} selected quizzes will be permanently deleted.",
+    "bulkDeleteConfirm_one": "{{count}} selected quiz will be permanently deleted.",
+    "bulkDeleteConfirm_other": "{{count}} selected quizzes will be permanently deleted.",
     "selectQuiz": "Select “{{name}}”",
     "moreActions": "More options",
     "intro": "Create, edit and organise quizzes.",
@@ -175,7 +181,8 @@
       "json": "Export as JSON"
     },
     "intro": "Review past games and share results.",
-    "bulkDeleteTitle": "Delete {{count}} results?",
+    "bulkDeleteTitle_one": "Delete {{count}} result?",
+    "bulkDeleteTitle_other": "Delete {{count}} results?",
     "bulkDeleteWarning": "This action cannot be undone.",
     "bulkDeleteFilterHint": "Active filter: {{filter}}",
     "confirmAllPhrase": "DELETE ALL",
@@ -284,10 +291,11 @@
     "uploading": "Uploading…",
     "uploaded": "Media uploaded",
     "delete": "Delete",
-    "deleteConfirm": "Really delete this media item?",
+    "deleteConfirm": "Delete the media item \"{{name}}\"?",
     "search": "Search media",
     "searchPlaceholder": "Search media …",
     "noResults": "No matching media",
+    "noResultsHint": "Adjust your search or filters.",
     "tooLarge": "File is too large",
     "uploadFailed": "Upload failed",
     "filters": {
@@ -312,7 +320,8 @@
     "bulk": {
       "selected": "{{count}} selected",
       "delete": "Delete",
-      "deleteConfirm": "Really delete {{count}} media?",
+      "deleteConfirm_one": "Delete {{count}} media item?",
+      "deleteConfirm_other": "Delete {{count}} media items?",
       "toggle": "Select {{name}}"
     },
     "dropHint": "Drop files here to upload",
@@ -347,7 +356,7 @@
     "insertTitle": "Pick a question from the catalog",
     "insertSuccess": "Question inserted",
     "delete": "Remove from catalog",
-    "deleteConfirm": "Really remove this question from the catalog?",
+    "deleteConfirm": "Remove the question \"{{name}}\" from the catalog?",
     "deleted": "Question removed",
     "edit": "Edit",
     "view": "View",
@@ -357,6 +366,7 @@
     "search": "Search",
     "searchPlaceholder": "Search the catalog …",
     "noResults": "No matching questions",
+    "noResultsHint": "Adjust your search or filters.",
     "count": "{{count}} question",
     "count_other": "{{count}} questions",
     "source": {
@@ -380,7 +390,8 @@
     "bulkSelected": "{{count}} selected",
     "bulkDelete": "Delete",
     "bulkDeleteTitle": "Delete questions",
-    "bulkDeleteConfirm": "{{count}} selected questions will be permanently removed from the catalog.",
+    "bulkDeleteConfirm_one": "{{count}} selected question will be permanently removed from the catalog.",
+    "bulkDeleteConfirm_other": "{{count}} selected questions will be permanently removed from the catalog.",
     "savedCount": "{{count}} questions saved to the catalog",
     "discardDescription": "Your changes to this question will be lost."
   },
@@ -650,7 +661,7 @@
       "intensity": "Intensity",
       "speed": "Speed",
       "slot": {
-        "auth": "Start / join",
+        "auth": "Trophies, solo and results",
         "managerGame": "Host screen",
         "playerGame": "Player phone"
       }
@@ -925,7 +936,8 @@
   "exit": {
     "title": "Really end the game?",
     "description": "All players will be notified and the game will end.",
-    "confirm": "End game"
+    "confirm": "End game",
+    "keepRunning": "To the console, keep game running"
   },
   "profile": {
     "clearInputs": "Clear inputs",
@@ -1083,11 +1095,13 @@
   "schueler": {
     "title": "Student Management",
     "description": "Manage students across classes and see their game results at a glance.",
-    "empty": "No students yet. Add the first student with the plus button at the bottom right.",
+    "empty": "No students yet",
+    "emptyHint": "Add the first student with “Create student”.",
     "create": "Create student",
     "createTitle": "Create student",
     "createDescription": "Create a new student and optionally assign them to one or more classes right away.",
     "firstNamePlaceholder": "First name",
+    "firstNameInvalid": "Enter a first name of 1 to 255 UTF-8 bytes.",
     "lastNamePlaceholder": "Last name",
     "birthdateLabel": "Date of birth (optional)",
     "selectClasses": "Classes (optional)",
@@ -1133,6 +1147,7 @@
     "printScopeActiveOnly": "Active students only",
     "printScopeAll": "All students",
     "printScopeSelected": "Currently selected",
+    "printNoClass": "Assign the students to a class first",
     "printFormatSheets": "Individual sheets",
     "printFormatSummary": "Teacher summary sheet",
     "printConfidentialNote": "Confidential — do not share.",
@@ -1144,7 +1159,7 @@
   "labels": {
     "title": "Labels",
     "description": "Define global labels (subjects) for organizing quizzes, media, and catalog entries.",
-    "emptyState": "Create your first label using the button at the top right.",
+    "emptyState": "Enter a name above and choose ‘Create label’.",
     "create": "Create label",
     "namePlaceholder": "Label name",
     "colorLabel": "Color",

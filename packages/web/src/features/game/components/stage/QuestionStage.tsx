@@ -10,6 +10,10 @@ import { useReveal } from "@razzoozle/web/features/game/animation/presets"
 
 const ActionRowContext = createContext<HTMLElement | null>(null)
 
+export function useHasActionRowPortal(): boolean {
+  return Boolean(useContext(ActionRowContext))
+}
+
 /**
  * Submit row of an answer board. A stage with `fitContent` shows it in its fixed
  * action row, below the scrolling content; elsewhere it stays inside the board.
@@ -110,10 +114,10 @@ export function QuestionStage({
                    [@media(height<40rem)]:[&>h2]:col-span-2 [@media(height<40rem)]:[&>h2]:self-center`
                 : ""}`
             : media
-              ? "min-h-min justify-center gap-2 max-sm:contents max-sm:[&>h2]:col-span-2 [&>*]:shrink-0 [&>h2]:max-h-[calc(3lh+0.25rem)] [&>h2]:overflow-y-auto [&>h2]:pb-1 [@media(height>=40rem)]:max-sm:[&>h2]:max-h-[calc(5lh+0.25rem)]"
-              : `${reservedLines} justify-center-safe overflow-y-auto overscroll-contain [&>*]:shrink-0
+              ? "min-h-min justify-center gap-2 max-sm:contents max-sm:[&>h2]:col-span-2 [&>*]:shrink-0 [&>h2]:max-h-[calc(4em+0.25rem)] supports-[height:1lh]:[&>h2]:max-h-[calc(3lh+0.25rem)] [&>h2]:overflow-y-auto [&>h2]:pb-1 [@media(height>=40rem)]:max-sm:[&>h2]:max-h-[calc(6.67em+0.25rem)] supports-[height:1lh]:[@media(height>=40rem)]:max-sm:[&>h2]:max-h-[calc(5lh+0.25rem)]"
+              : `${reservedLines} overflow-y-auto overscroll-contain [&>*]:shrink-0 [&>h2]:my-auto
                  [@media(height<40rem)]:min-h-min [@media(height<40rem)]:overflow-visible
-                 [@media(height<40rem)]:[&>h2]:max-h-[5lh] [@media(height<40rem)]:[&>h2]:overflow-y-auto`
+                 [@media(height<40rem)]:[&>h2]:max-h-[7em] supports-[height:1lh]:[@media(height<40rem)]:[&>h2]:max-h-[5lh] [@media(height<40rem)]:[&>h2]:overflow-y-auto`
         }`}
       >
         <motion.h2
@@ -134,7 +138,8 @@ export function QuestionStage({
                   "relative w-full",
                   visual
                     ? `min-h-24 max-h-60 flex-1 max-sm:h-full sm:max-h-100
-                       [@media(height>=34rem)]:sm:min-h-[clamp(6rem,calc(140dvh-45.5rem),15rem)]
+                       [@media(height>=34rem)]:sm:min-h-[clamp(6rem,calc(140vh-45.5rem),15rem)]
+                       supports-[height:100dvh]:[@media(height>=34rem)]:sm:min-h-[clamp(6rem,calc(140dvh-45.5rem),15rem)]
                        [&>:is(img,video)]:absolute [&>:is(img,video)]:inset-0 [&>:is(img,video)]:m-auto
                        [&>:is(img,video)]:h-full [&>:is(img,video)]:max-w-full [&>:is(img,video)]:object-contain
                        [&>video]:p-0`

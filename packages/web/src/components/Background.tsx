@@ -1,7 +1,33 @@
-import defaultLogo from "@razzoozle/web/assets/logo.svg"
+import { getCustomAppTitle, getCustomLogo, type Theme } from "@razzoozle/common/types/theme"
+import logoMark from "@razzoozle/web/assets/logo-mark.svg"
+import wordmark from "@razzoozle/web/assets/logo.svg?raw"
 import GithubIcon from "@razzoozle/web/components/GithubIcon"
 import { useThemeStore } from "@razzoozle/web/features/theme/store"
-import { type PropsWithChildren } from "react"
+import { type PropsWithChildren, useState } from "react"
+
+// The same precedence applies in the console, the entry form and the lobby.
+// Only the bundled wordmark is inline. Uploaded files stay isolated in <img>.
+export const Brand = ({ theme, compact = false }: {
+  theme: Pick<Theme, "logo" | "appTitle">
+  compact?: boolean
+}) => {
+  const logo = getCustomLogo(theme.logo)
+  const title = getCustomAppTitle(theme.appTitle)
+  const [failed, setFailed] = useState<string>()
+  if (logo && failed !== logo) {
+    return (
+      <img
+        src={logo}
+        alt={title || "Razzoozle"}
+        className={compact ? "h-7 min-w-0 max-w-full object-contain" : "max-h-full max-w-full object-contain"}
+        onError={() => setFailed(logo)}
+      />
+    )
+  }
+  if (title || logo) return <span className="truncate">{title || "Razzoozle"}</span>
+  if (compact) return <img src={logoMark} alt="Razzoozle" className="h-7 w-auto" />
+  return <span className="brand-word" dangerouslySetInnerHTML={{ __html: wordmark }} />
+}
 
 // `plain` is kept for API compatibility but no longer changes the visuals: the
 // page background is now painted exclusively by the single cream gradient on
@@ -20,13 +46,12 @@ const Background = ({
   scrollable?: boolean
 }>) => {
   const { theme } = useThemeStore()
-  const appTitle = theme.appTitle?.trim()
   const isCream = field === "cream"
 
   return (
     // h-dvh keeps scrolling inside this root or its children because the
-    // body uses touch-none. justify-center-safe keeps overflowing content
-    // reachable from the top.
+    // body uses touch-none. Auto margins centre content when there is room and
+    // keep the top reachable when it overflows.
     // align="top" pages (/trophies, /r/:id) supply their own scroll container
     // as a direct flex child after the logo (min-h-0 flex-1 overflow-y-auto).
     // It ends above the version link, so the link never covers content.
@@ -34,46 +59,13 @@ const Background = ({
       className={`relative flex h-dvh flex-col items-center ${
         scrollable ? "touch-pan-y overflow-x-hidden overflow-y-auto px-4 py-6 *:shrink-0" : "overflow-hidden"
       } ${
-        align === "top" ? "pt-8" : "justify-center-safe"
+        align === "top" ? "pt-8" : "before:mt-auto after:mb-auto"
       }`}
       style={isCream ? { color: "var(--color-field-ink)" } : undefined}
     >
-      {/* Brand above the login: a custom uploaded logo wins; otherwise show the
-          themed appTitle as text; fall back to the bundled logo only when
-          neither is set. */}
-      {theme.logo ? (
-        <>
-          <div className="relative z-10 mb-10 flex items-center justify-center">
-            <span aria-hidden className="brand-halo h-36 w-36 md:h-44 md:w-44" />
-            <img
-              src={theme.logo}
-              className="relative z-10 h-24 md:h-28"
-              alt={appTitle ?? "logo"}
-            />
-          </div>
-          <h1 className="sr-only">{appTitle ?? "Razzoozle"}</h1>
-        </>
-      ) : appTitle ? (
-        <h1
-          className={`z-10 mb-10 max-w-full text-center text-3xl font-extrabold tracking-tight wrap-anywhere hyphens-auto sm:text-4xl md:text-5xl ${
-            isCream ? "text-[color:var(--color-field-ink)]" : "text-white drop-shadow-lg"
-          }`}
-        >
-          {appTitle}
-        </h1>
-      ) : (
-        <>
-          <div className="relative z-10 mb-10 flex items-center justify-center">
-            <span aria-hidden className="brand-halo h-36 w-36 md:h-44 md:w-44" />
-            <img
-              src={defaultLogo}
-              className="relative z-10 h-24 md:h-28"
-              alt="logo"
-            />
-          </div>
-          <h1 className="sr-only">{appTitle ?? "Razzoozle"}</h1>
-        </>
-      )}
+      <h1 className="z-10 mb-10 flex min-h-24 w-4/5 max-w-md items-center justify-center text-center text-3xl font-extrabold tracking-tight text-field-ink wrap-anywhere hyphens-auto *:whitespace-normal sm:text-4xl md:min-h-28 md:text-5xl">
+        <Brand theme={theme} />
+      </h1>
       {children}
 
       {theme.showBranding && (

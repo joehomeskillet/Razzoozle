@@ -4,7 +4,7 @@ import RowSelectionControl from "@razzoozle/web/components/manager/RowSelectionC
 import { ListRow } from "@razzoozle/web/features/manager/components/console"
 import type { ListRowAction } from "@razzoozle/web/features/manager/components/console"
 import type { ManagedUser } from "./userManagementApi"
-import { Ban, CheckCircle2, Copy, Key, Trash2, UserCog } from "lucide-react"
+import { Copy, Key, Power, Trash2, UserCog } from "lucide-react"
 import { useTranslation } from "react-i18next"
 
 interface UserManagementRowProps {
@@ -69,7 +69,7 @@ export default function UserManagementRow({
     },
     {
       key: "toggle",
-      icon: user.active ? Ban : CheckCircle2,
+      icon: Power,
       label: user.active ? t("manager:users.disable") : t("manager:users.enable"),
       destructive: user.active,
       disabled: isBusy || isSelf,

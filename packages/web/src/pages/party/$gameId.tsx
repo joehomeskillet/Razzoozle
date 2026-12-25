@@ -7,6 +7,7 @@ import {
 import type { FlowerBattlePlayerStatus as FlowerBattlePlayerStatusData } from "@razzoozle/common/types/game/socket"
 import AlertDialog from "@razzoozle/web/components/AlertDialog"
 import Loader from "@razzoozle/web/components/Loader"
+import { sendPendingAnswer } from "@razzoozle/web/features/game/components/states/Answers"
 import Ended from "@razzoozle/web/features/game/components/states/Ended"
 import GameWrapper from "@razzoozle/web/features/game/components/GameWrapper"
 import PluginRenderSlot from "@razzoozle/web/features/game/components/PluginRenderSlot"
@@ -39,6 +40,10 @@ import { monoNow } from "@razzoozle/web/features/game/utils/monoNow"
 import { isReconnectForActiveRoute } from "@razzoozle/web/features/game/utils/reconnectRouteGuard"
 import { posLabel } from "@razzoozle/web/features/game/components/stage/AnswerRevealPanel"
 import Result from "@razzoozle/web/features/game/components/states/Result"
+import {
+  isChunkFailure,
+  reloadWhenReachable,
+} from "@razzoozle/web/utils/chunkRecovery"
 import { createFileRoute, useNavigate, useParams } from "@tanstack/react-router"
 import {
   lazy,
@@ -78,8 +83,19 @@ const DeepSeaPlayerStatus = lazy(() =>
 
 // A mode HUD is optional: after an update its chunk can be gone from the server.
 // Then only the HUD is missing, and the player can still answer the question.
-const OptionalHud = ({ children }: { children: ReactNode }) => (
-  <ExperienceCanvasErrorBoundary fallback={null}>
+const OptionalHud = ({
+  children,
+  onMissing,
+}: {
+  children: ReactNode
+  onMissing: () => void
+}) => (
+  <ExperienceCanvasErrorBoundary
+    fallback={null}
+    onError={(error) => {
+      if (isChunkFailure(error)) onMissing()
+    }}
+  >
     <Suspense fallback={null}>{children}</Suspense>
   </ExperienceCanvasErrorBoundary>
 )
@@ -112,6 +128,18 @@ export const isFlowerBattleGameplay = (
   FLOWER_BATTLE_GAMEPLAY_STATUSES.has(statusName)
 
 const RECONNECT_RETRY_MS = 8000
+const OPENED_IN_OTHER_TAB = "errors:game.openedInOtherTab"
+const reconnectStorageKey = (gameId: string) => `player_reconnect:${gameId}`
+
+const loadReconnectSocketIds = (gameId: string): string[] => {
+  try {
+    const ids: unknown = JSON.parse(window.sessionStorage.getItem(reconnectStorageKey(gameId)) ?? "[]")
+    if (Array.isArray(ids) && ids.every((id) => typeof id === "string")) return ids
+  } catch {
+    // Reconnect still works within the current mount when storage is unavailable.
+  }
+  return []
+}
 
 const PlayerGamePage = () => {
   const navigate = useNavigate()
@@ -146,6 +174,13 @@ const PlayerGamePage = () => {
   const setSubmissionScope = useAnswerStore((s) => s.setSubmissionScope)
   const setAlreadyAnswered = useAnswerStore((s) => s.setAlreadyAnswered)
   const alreadyAnswered = useAnswerStore((s) => s.alreadyAnswered && s.gameId === gameIdParam)
+  const waitAnswer = useAnswerStore((s) => {
+    if (status?.name !== STATUS.WAIT || status.data.text !== "game:waitingForAnswers") return
+    if (s.answerSaved && s.gameId === gameIdParam) return "game:hud.answerSaved"
+    if (questionStates && s.pendingAnswers.some(({ message }) =>
+      message.gameId === gameIdParam && message.data.questionIndex === questionStates.current - 1
+    )) return "game:sending"
+  })
   const { t } = useTranslation()
   // PyramidClimb teamSteps LWW (WP-pyr-p6-b2 / conf-1 confidence follow-up).
   usePyramidPlayerStatusSync()
@@ -153,6 +188,10 @@ const PlayerGamePage = () => {
   useClockSync()
 
   const lastServerSeqRef = useRef<number | undefined>(undefined)
+  const reconnectSocketsRef = useRef<{ gameId: string; ids: string[] } | undefined>(
+    undefined,
+  )
+  const reconcileAfterTabReset = useRef(false)
 
   const reconnectTimeoutRef = useRef<ReturnType<typeof setTimeout> | undefined>(
     undefined,
@@ -198,19 +237,37 @@ const PlayerGamePage = () => {
     reconnectTimeoutRef.current = undefined
   }
 
-  const requestReconnect = () => {
+  const rememberReconnectSockets = (ids: string[]) => {
+    reconnectSocketsRef.current = { gameId: gameIdParam, ids }
+    try {
+      window.sessionStorage.setItem(reconnectStorageKey(gameIdParam), JSON.stringify(ids))
+    } catch {
+      // The ref is still available for reconnects before a reload.
+    }
+  }
+
+  const requestReconnect = (automatic = true) => {
     if (!gameIdParam) {
       return
     }
 
     clearReconnectTimeout()
     setGameId(gameIdParam)
-    socket.emit(EVENTS.PLAYER.RECONNECT, {
+    const known = reconnectSocketsRef.current
+    const ids = known?.gameId === gameIdParam ? known.ids : loadReconnectSocketIds(gameIdParam)
+    const [previousSocketId, ...reconnectSocketIds] = ids
+    const request = {
       gameId: gameIdParam,
+      automatic,
+      previousSocketId,
+      ...(reconnectSocketIds.length ? { reconnectSocketIds } : {}),
       playerToken:
         localStorage.getItem(`player_token:${gameIdParam}`) ?? undefined,
       lastServerSeq: lastServerSeqRef.current,
-    })
+    }
+    // The server can switch to this socket before the reply reaches the tab.
+    if (socket.id && !ids.includes(socket.id)) rememberReconnectSockets([...ids, socket.id])
+    socket.emit(EVENTS.PLAYER.RECONNECT, request)
 
     // A slow answer does not mean the game is gone — the server says so itself
     // with GAME.RESET. Until either answer arrives, ask again.
@@ -220,7 +277,11 @@ const PlayerGamePage = () => {
     )
   }
 
-  useEvent("connect", requestReconnect)
+  // Two tabs must not take the game from each other on every network change.
+  const openedInOtherTab = endedMessage === OPENED_IN_OTHER_TAB
+  useEvent("connect", () => {
+    if (!openedInOtherTab) requestReconnect()
+  })
 
   // Coming back to the route on a live socket never re-fires `connect`. The same
   // request serves a fresh join: whatever the server sent before this page was
@@ -249,6 +310,58 @@ const PlayerGamePage = () => {
     }
   }
 
+  // The server's verdict comes on the connection the answer was sent on. After a
+  // reconnect a retry can still recover the verdict on a previous question.
+  const settleLostAnswers = (currentIndex: number, open: boolean) => {
+    const { pendingAnswers, takePendingAnswer } = useAnswerStore.getState()
+
+    for (const { message, socketId } of pendingAnswers) {
+      if (message.gameId !== gameIdParam || (!reconcileAfterTabReset.current && socketId === socket.id)) {
+        continue
+      }
+
+      const index = message.data.questionIndex
+      if (index !== undefined && (index < currentIndex || (open && index === currentIndex))) {
+        sendPendingAnswer(socket, { message })
+      } else {
+        takePendingAnswer(message.data.clientMessageId)
+        toast.error(t("errors:game.answerTooLate"))
+      }
+    }
+  }
+
+  // Handled here and not on the answer screen: by the time the verdict arrives,
+  // WAIT or the next question can have replaced that screen. Every field is
+  // guarded, a malformed ack must never throw.
+  useEvent(EVENTS.PLAYER.ANSWER_ACK, (ack) => {
+    const pending = useAnswerStore.getState().takePendingAnswer(ack?.clientMessageId)
+
+    if (!pending || pending.message.gameId !== gameIdParam) {
+      return
+    }
+
+    if (!ack.accepted) {
+      toast.error(t("errors:game.answerTooLate"))
+      return
+    }
+
+    // UPDATE_QUESTION can arrive in the same render batch as this ACK.
+    const current = useQuestionStore.getState().questionStates?.current
+    if (current && pending.message.data.questionIndex === current - 1) {
+      useAnswerStore.getState().setAnswerSaved(gameIdParam)
+    }
+
+    // Observability: report send→ack latency for the host health widget.
+    // UI-derived metric, never a scoring input.
+    if (pending.sentAt !== undefined) {
+      const latency = monoNow() - pending.sentAt
+
+      if (Number.isFinite(latency) && latency >= 0) {
+        socket.emit(EVENTS.METRICS.REPORT, { kind: "answerAck", value: latency })
+      }
+    }
+  })
+
   useEvent(
     EVENTS.PLAYER.SUCCESS_RECONNECT,
     ({
@@ -257,6 +370,7 @@ const PlayerGamePage = () => {
       player,
       currentQuestion,
       alreadyAnswered,
+      skipped,
       flowerBattlePlayerStatus,
       pyramidPlayerStatus,
       deepSeaPlayerStatus,
@@ -265,7 +379,11 @@ const PlayerGamePage = () => {
         return
       }
 
+      if (socket.id) {
+        rememberReconnectSockets([socket.id])
+      }
       clearReconnectTimeout()
+      setEndedMessage((message) => message === OPENED_IN_OTHER_TAB ? null : message)
 
       // A replay can open the result directly, without mounting Answers.
       setSubmissionScope(
@@ -300,6 +418,21 @@ const PlayerGamePage = () => {
       setPlayer(player)
       setQuestionStates(currentQuestion)
       setAlreadyAnswered(gameIdParam, alreadyAnswered ?? false)
+
+      const { pendingAnswers, setAnswerSaved, takePendingAnswer } =
+        useAnswerStore.getState()
+      if (alreadyAnswered && !skipped) {
+        setAnswerSaved(gameIdParam)
+        // The state says it as well: this answer has arrived.
+        const arrived = pendingAnswers.find(
+          ({ message }) =>
+            message.gameId === gameIdParam &&
+            message.data.questionIndex === currentQuestion.current - 1,
+        )
+        takePendingAnswer(arrived?.message.data.clientMessageId)
+      }
+      settleLostAnswers(currentQuestion.current - 1, reconnectStatus.name === STATUS.SELECT_ANSWER)
+      reconcileAfterTabReset.current = false
 
       const itemCounts = pyramidPlayerStatus?.itemCounts
       if (pyramidPlayerStatus?.gameId === gameIdParam && itemCounts) {
@@ -407,8 +540,10 @@ const PlayerGamePage = () => {
 
     reset()
     setQuestionStates(null)
+    reconcileAfterTabReset.current = message === OPENED_IN_OTHER_TAB
+    if (!reconcileAfterTabReset.current) useAnswerStore.getState().clearPendingAnswers()
 
-    if (message === "errors:game.managerDisconnected") {
+    if (message === "errors:game.managerDisconnected" || message === OPENED_IN_OTHER_TAB) {
       setEndedMessage(message)
       return
     }
@@ -423,6 +558,15 @@ const PlayerGamePage = () => {
     }
   }, [isConnected])
 
+  // A mode HUD that did not load stays away until the page reloads. Do that
+  // while a result is on screen: no answer is open then.
+  const [hudMissing, setHudMissing] = useState(false)
+  const reportMissingHud = () => setHudMissing(true)
+  const showsResult = status?.name === STATUS.SHOW_RESULT
+  useEffect(() => {
+    if (showsResult && hudMissing) return reloadWhenReachable()
+  }, [showsResult, hudMissing])
+
   if (!gameIdParam) {
     return null
   }
@@ -434,7 +578,11 @@ const PlayerGamePage = () => {
 
   let announcement = ""
   if (!endedMessage && status?.name === STATUS.WAIT) {
-    announcement = t(status.data.text)
+    announcement = waitAnswer
+      ? `${t(waitAnswer)}. ${t(status.data.text)}`
+      : t(status.data.text)
+  } else if (!endedMessage && status?.name === STATUS.PAUSED) {
+    announcement = `${t("game:pause.paused")} — ${status.data.reason ?? t("game:pause.resumeHint")}`
   } else if (!endedMessage && status?.name === STATUS.SHOW_RESULT) {
     const { message, poll, correctAnswer, correctChunks, correctOrder, items, correctTokenPos } = status.data
     announcement = t(message)
@@ -463,7 +611,17 @@ const PlayerGamePage = () => {
       <>
         {gameStatusRegion}
         <GameWrapper statusName={undefined}>
-          <Ended data={{ message: endedMessage }} />
+          <Ended
+            data={{ message: endedMessage }}
+            onResume={
+              openedInOtherTab
+                ? () => {
+                    setEndedMessage(null)
+                    requestReconnect(false)
+                  }
+                : undefined
+            }
+          />
         </GameWrapper>
       </>
     )
@@ -557,7 +715,7 @@ const PlayerGamePage = () => {
         hidePlayerTopbar={flowerBattleGameplay}
       >
         {flowerBattleGameplay && flowerBattlePlayerStatus && (
-          <OptionalHud>
+          <OptionalHud onMissing={reportMissingHud}>
             <FlowerBattlePlayerStatus
               status={flowerBattlePlayerStatus}
               season={flowerBattleSeason}
@@ -565,7 +723,7 @@ const PlayerGamePage = () => {
           </OptionalHud>
         )}
         {pyramidPlayerStatus && (
-          <OptionalHud>
+          <OptionalHud onMissing={reportMissingHud}>
             <PyramidPlayerStatus
               playerStatus={pyramidPlayerStatus}
               maxStep={pyramidStepCount ?? 10}
@@ -576,12 +734,12 @@ const PlayerGamePage = () => {
             players get no game:experience before the finale, that envelope is
             for the display. */}
         {pyramidPlayerStatus && status.name === STATUS.SELECT_ANSWER && (
-          <OptionalHud>
+          <OptionalHud onMissing={reportMissingHud}>
             <PyramidItemButtons phase={status.name} />
           </OptionalHud>
         )}
         {deepSeaPlayerStatus && (
-          <OptionalHud>
+          <OptionalHud onMissing={reportMissingHud}>
             <DeepSeaPlayerStatus
               playerStatus={deepSeaPlayerStatus}
             />
@@ -598,18 +756,26 @@ const PlayerGamePage = () => {
             }
           />
         )}
+        {/* The open decision comes before the waiting screen. */}
+        {showPyramidConfidence && <PyramidConfidenceSelector gameId={gameIdParam} />}
         {CurrentComponent && (
           <CurrentComponent
             // A reconnect can go straight from one open question to the next.
             key={status.name === STATUS.SELECT_ANSWER ? questionStates?.current : undefined}
+            {...(status.name === STATUS.WAIT ? { waitAnswer } : {})}
             {...(CurrentComponent === Result ? { audience: "player" } : {})}
             {...(status.name === STATUS.FINISHED
-              ? { showStandings: !experienceFinalResults?.displayResults?.length }
+              ? {
+                  showStandings: !experienceFinalResults?.displayResults?.length,
+                  showResultCard: !(
+                    experienceFinalResults?.playerRank &&
+                    experienceFinalResults.displayResults?.length
+                  ),
+                }
               : {})}
             data={status.data as never}
           />
         )}
-        {showPyramidConfidence && <PyramidConfidenceSelector gameId={gameIdParam} />}
         {CurrentComponent && (
           <PluginRenderSlot status={status.name} data={status.data} />
         )}
@@ -645,5 +811,6 @@ export const Route = createFileRoute("/party/$gameId")({
     // The server may have dropped the player: a stale status would show a
     // waiting room they are no longer in when they navigate forward again.
     usePlayerStore.getState().reset()
+    useAnswerStore.getState().clearPendingAnswers()
   },
 })

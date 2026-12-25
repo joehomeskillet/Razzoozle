@@ -179,7 +179,7 @@ export function HotspotImage({
             return (
               <div
                 key={i}
-                className="pointer-events-none absolute border-2 border-[var(--state-correct)] bg-[var(--state-correct)]/25"
+                className="pointer-events-none absolute border-2 border-[var(--state-correct)] bg-state-correct-soft"
                 style={{
                   left: box.left,
                   top: box.top,

@@ -39,6 +39,7 @@ test.beforeAll(async () => {
 
   const result = await build({
     configFile: false,
+    envDir: false,
     root: webDir,
     logLevel: "error",
     plugins: [tailwindcss()],
@@ -448,11 +449,539 @@ test.describe("game theme stays out of the console", () => {
   })
 })
 
+test.describe("DP14 classes, students and confirmations", () => {
+  const phone = { width: 390, height: 844 }
+  const tablet = { width: 820, height: 1180 }
+  const laptop = { width: 1366, height: 768 }
+  const DANGER_TINT = "rgb(254, 226, 226)"
+
+  const shot = async (page: Page, name: string, viewports = [PHONE, laptop]) => {
+    const dir = process.env.DP14_SHOTS_DIR
+    if (!dir) return
+    const before = page.viewportSize()!
+    for (const viewport of viewports) {
+      await page.setViewportSize(viewport)
+      // Let entry animations and reflow settle before the picture.
+      await page.waitForTimeout(400)
+      await page.screenshot({ path: path.join(dir, `${name}-${viewport.width}x${viewport.height}.png`) })
+    }
+    await page.setViewportSize(before)
+  }
+
+  const classes = [{ id: 1, name: "Class 1a", createdAt: "2026-01-01T10:00:00.000Z", studentCount: 1 }]
+  const pupils = {
+    students: [{ id: 1, displayName: "Ada Example", firstName: "Ada", lastName: "Example", classes: [{ id: 1, name: "Class 1a" }] }],
+  }
+  const sendLists = async (page: Page, classList: unknown[] = classes, list: unknown = pupils) => {
+    await serverEvent(page, "class:data", classList)
+    await serverEvent(page, "class:allStudentsData", list)
+  }
+  const footer = (page: Page) => page.getByTestId("console-action-footer-host")
+
+  for (const viewport of [PHONE, DESKTOP]) {
+    test(`creates a label from the footer at ${viewport.width}px`, async ({ page }) => {
+      await openTab(page, "labels", viewport)
+      const create = page.getByRole("button", { name: "Create label" })
+      await expect(create).toHaveCount(1)
+      await expect(footer(page).getByRole("button", { name: "Create label" })).toBeDisabled()
+      await shot(page, "labels-empty", [viewport])
+      const input = page.getByPlaceholder("Label name")
+      await input.fill("Maths")
+      await create.click()
+      // The field empties only once the server lists the label.
+      await expect(input).toHaveValue("Maths")
+      await serverEvent(page, "label:error", { message: "create_failed" })
+      await expect(input).toHaveValue("Maths")
+      await create.click()
+      await serverEvent(page, "label:data", { labels: [{ id: 1, name: "Maths", color: "blue" }] })
+      await expect(input).toHaveValue("")
+      await input.fill("Biology")
+      await input.press("Enter")
+      await serverEvent(page, "label:data", { labels: [{ id: 2, name: "Biology", color: "blue" }] })
+      await expect(input).toHaveValue("")
+    })
+  }
+
+  test("offers one create button on an empty class list", async ({ page }) => {
+    await openTab(page, "classes")
+    await serverEvent(page, "class:data", [])
+    await expect(page.getByText("No classes created yet")).toBeVisible()
+    await expect(page.getByRole("button", { name: "Create class" })).toHaveCount(1)
+    await shot(page, "classes-empty")
+  })
+
+  test("shows a compact empty state for students", async ({ page }) => {
+    await openTab(page, "students")
+    await sendLists(page, [], { students: [] })
+    const title = page.getByText("No students yet", { exact: true })
+    await expect(title).toBeVisible()
+    expect((await title.locator("..").boundingBox())!.height).toBeLessThanOrEqual(260)
+    await shot(page, "students-empty")
+  })
+
+  test("colours sharing as an action and deleting as danger", async ({ page }) => {
+    await openTab(page, "results")
+    await page.getByRole("button", { name: /share/i }).first().click()
+    const dialog = page.getByRole("alertdialog")
+    await expect(dialog.getByRole("button").last()).toHaveCSS("background-color", CONSOLE_PRIMARY)
+    await shot(page, "share-confirm", [PHONE, phone, laptop])
+    await dialog.getByRole("button", { name: "Cancel" }).click()
+    await expect(dialog).toBeHidden()
+    await page.getByRole("button", { name: /delete/i }).first().click()
+    await expect(dialog.getByRole("button").last()).toHaveCSS("background-color", DANGER_TINT)
+  })
+
+  test("keeps the class dialog and its name until the server confirms", async ({ page }) => {
+    await openTab(page, "classes")
+    await serverEvent(page, "class:data", classes)
+    await page.getByRole("button", { name: "Create class" }).click()
+    const dialog = page.getByRole("dialog")
+    const submit = dialog.getByRole("button", { name: "Create", exact: true })
+    await expect(submit).toBeDisabled()
+    await shot(page, "class-new")
+    const name = dialog.getByLabel("Class name")
+    await name.fill("Class 2b")
+    await submit.click()
+    await expect(submit).toBeDisabled()
+    await expect(name).toBeDisabled()
+    await expect(dialog.getByRole("button", { name: "Cancel" })).toBeEnabled()
+    await serverEvent(page, "class:error", "errors:class.createFailed")
+    await expect(submit).toBeEnabled()
+    await expect(name).toHaveValue("Class 2b")
+    await expect(page.getByText("Could not create the class.", { exact: false })).toBeVisible()
+    await shot(page, "class-error", [PHONE, tablet, laptop])
+    await name.press("Enter")
+    await serverEvent(page, "class:createSuccess", { id: 2, name: "Class 2b" })
+    await expect(dialog).toBeHidden()
+  })
+
+  test("keeps the rename dialog until the server confirms", async ({ page }) => {
+    await openTab(page, "classes", laptop)
+    await serverEvent(page, "class:data", classes)
+    await page.getByRole("button", { name: "Edit class" }).click()
+    const dialog = page.getByRole("dialog")
+    await dialog.getByLabel("Class name").fill("Class 1b")
+    await dialog.getByRole("button", { name: "Save" }).click()
+    await expect(dialog.getByLabel("Class name")).toBeDisabled()
+    await expect(dialog.getByRole("button", { name: "Cancel" })).toBeEnabled()
+    await serverEvent(page, "class:error", "errors:class.updateFailed")
+    await expect(dialog.getByLabel("Class name")).toHaveValue("Class 1b")
+    await dialog.getByRole("button", { name: "Save" }).click()
+    await serverEvent(page, "class:updateSuccess", {})
+    await expect(dialog).toBeHidden()
+  })
+
+  test("keeps the student form until the server confirms", async ({ page }) => {
+    await openTab(page, "students")
+    await sendLists(page)
+    await footer(page).getByRole("button", { name: "Create student" }).click()
+    const dialog = page.getByRole("dialog")
+    const submit = dialog.getByRole("button", { name: "Create student" })
+    await expect(submit).toBeDisabled()
+    await dialog.getByLabel("First name").fill("Lin")
+    await dialog.getByLabel("Last name").fill("Example")
+    await expect(dialog.getByText("First name", { exact: true })).toBeVisible()
+    await shot(page, "student-new")
+    await submit.click()
+    await expect(submit).toBeDisabled()
+    for (const label of ["First name", "Last name", "Date of birth", "Class 1a"]) {
+      await expect(dialog.getByLabel(label)).toBeDisabled()
+    }
+    await serverEvent(page, "class:error", "errors:class.createStudentFailed")
+    await expect(dialog.getByLabel("First name")).toHaveValue("Lin")
+    await expect(dialog.getByLabel("Last name")).toHaveValue("Example")
+    // Cancelling dismisses the dialog while the request is still pending.
+    await submit.click()
+    await dialog.getByRole("button", { name: "Cancel" }).click()
+    await expect(dialog).toBeHidden()
+    await footer(page).getByRole("button", { name: "Create student" }).click()
+    const form = page.getByRole("dialog", { name: "Create student" })
+    await expect(form.getByLabel("First name")).toBeDisabled()
+    await expect(form.getByRole("button", { name: "Create student" })).toBeDisabled()
+    const created = (id: number, firstName: string) => serverEvent(page, "class:studentCreated", {
+      id, displayName: `${firstName} Example`, firstName, lastName: "Example",
+      pin: "🐱🕷️✈️🐶", labels: ["cat", "spider", "plane", "dog"], classes: [],
+    })
+    await created(2, "Lin")
+    await expect(page.getByRole("dialog", { name: /login code/i })).toBeVisible()
+    await page.keyboard.press("Escape")
+    await expect(form.getByLabel("First name")).toHaveValue("")
+    await form.getByLabel("First name").fill("Mia")
+    await form.getByLabel("Last name").fill("Example")
+    await form.getByRole("button", { name: "Create student" }).click()
+    await created(3, "Mia")
+    await expect(form).toHaveCount(0)
+    // The login code takes over, and the next form starts empty.
+    await expect(page.getByRole("dialog")).toContainText("Mia Example")
+    await page.keyboard.press("Escape")
+    await footer(page).getByRole("button", { name: "Create student" }).click()
+    await expect(page.getByRole("dialog").getByLabel("First name")).toHaveValue("")
+  })
+
+  test("focuses the first name when it exceeds the UTF-8 limit", async ({ page }) => {
+    await openTab(page, "students")
+    await sendLists(page)
+    await footer(page).getByRole("button", { name: "Create student" }).click()
+    const dialog = page.getByRole("dialog")
+    const name = dialog.getByLabel("First name")
+    await name.fill("é".repeat(128))
+    await dialog.getByRole("button", { name: "Create student" }).click()
+    await expect(name).toBeFocused()
+    await expect(name).toHaveAttribute("aria-invalid", "true")
+    await expect(name).toHaveAccessibleDescription("Enter a first name of 1 to 255 UTF-8 bytes.")
+    await name.fill(`${"é".repeat(127)}a`)
+    await expect(name).not.toHaveAttribute("aria-invalid", "true")
+    await dialog.getByRole("button", { name: "Create student" }).click()
+    await expect(name).toBeDisabled()
+    await serverEvent(page, "class:error", "errors:class.invalidName")
+    await expect(name).toBeFocused()
+    await expect(name).toHaveAttribute("aria-invalid", "true")
+    await expect(name).toHaveValue(`${"é".repeat(127)}a`)
+    await expect(page.getByText("Invalid class name")).toHaveCount(0)
+  })
+
+  test("can reach both student form actions on a short phone with four classes", async ({ page }) => {
+    await openTab(page, "students", { width: 375, height: 600 })
+    await sendLists(page, Array.from({ length: 4 }, (_, index) => ({
+      ...classes[0], id: index + 1, name: `Class ${index + 1}a`,
+    })))
+    await footer(page).getByRole("button", { name: "Create student" }).click()
+    const dialog = page.getByRole("dialog")
+    await expect(dialog).toHaveCSS("overflow-y", "auto")
+    await dialog.getByLabel("First name").fill("Lin")
+    const submit = dialog.getByRole("button", { name: "Create student" })
+    const cancel = dialog.getByRole("button", { name: "Cancel" })
+    await submit.scrollIntoViewIfNeeded()
+    await expect(submit).toBeInViewport()
+    await expect(cancel).toBeInViewport()
+    await cancel.click()
+    await expect(dialog).toBeHidden()
+  })
+
+  test("prints the selected students and keeps the trigger at control height", async ({ page }) => {
+    await openTab(page, "students", laptop)
+    await sendLists(page)
+    const trigger = page.getByTestId("print-credentials-button")
+    expect((await trigger.boundingBox())!.height).toBeLessThanOrEqual(MIN_TARGET)
+    await page.getByTestId("student-select-1").click()
+    await shot(page, "students-selected")
+    await trigger.click()
+    await sendLists(page)
+    await expect(page.getByTestId("print-scope-selected")).toBeEnabled()
+    await page.getByTestId("print-scope-selected").check()
+    await serverEvent(page, "class:pinsData", {
+      classId: 1, pins: [{ studentId: 1, pin: "🐱🕷️✈️🐶", active: true }],
+    })
+    const dialog = page.getByRole("dialog")
+    await expect(dialog).toContainText("Currently selected (1)")
+    await expect(dialog.getByRole("button", { name: "Print credentials" })).toBeEnabled()
+    await shot(page, "print-selected", [PHONE, phone, tablet, laptop])
+  })
+
+  test("explains an empty print dialog", async ({ page }) => {
+    await openTab(page, "students")
+    const lonely = { students: [{ id: 1, displayName: "Ada", classes: [] }] }
+    await sendLists(page, [], lonely)
+    await page.getByTestId("print-credentials-button").click()
+    await sendLists(page, [], lonely)
+    const dialog = page.getByRole("dialog")
+    await expect(dialog).toContainText("Assign the students to a class first")
+    await expect(dialog.getByRole("button", { name: "Print credentials" })).toHaveCount(0)
+    await shot(page, "print-no-class")
+  })
+
+  test("merges the assignment actions and lists student rows with one button", async ({ page }) => {
+    await openTab(page, "students", phone)
+    await sendLists(page)
+    await shot(page, "students-list", [PHONE, phone])
+    await page.getByTestId("student-select-1").click()
+    await expect(page.getByRole("button", { name: "Assign class" })).toBeEnabled()
+    await shot(page, "students-bulk", [PHONE])
+    await page.getByRole("button", { name: "More options" }).click()
+    await expect(page.getByRole("menuitem")).toHaveCount(2)
+  })
+
+  test("gives user inputs the width of the role select", async ({ page }) => {
+    await page.route(`${ORIGIN}/api/users`, (route) => route.fulfill({ json: [] }))
+    await openTab(page, "users")
+    await footer(page).getByRole("button").first().click()
+    const dialog = page.getByRole("dialog")
+    const name = (await dialog.locator("#create-user-username").boundingBox())!
+    const role = (await dialog.locator("#create-user-role").boundingBox())!
+    expect(Math.abs(name.width - role.width)).toBeLessThanOrEqual(1)
+    await shot(page, "user-new")
+  })
+
+  test("sizes the password fields of the profile", async ({ page }) => {
+    await openTab(page, "profile")
+    const field = page.locator("#current-password")
+    const column = (await field.locator("..").boundingBox())!
+    expect((await field.boundingBox())!.width).toBeCloseTo(column.width, 0)
+    await shot(page, "profile")
+    await page.setViewportSize(laptop)
+    expect((await field.boundingBox())!.width).toBe(288)
+  })
+})
+
 test("game mode sections follow the page heading", async ({ page }) => {
   await openTab(page, "gamemode")
   const panel = page.getByRole("tabpanel")
   await expect(panel.getByRole("heading", { level: 1 })).toHaveCount(1)
   await expect(panel.getByRole("heading", { level: 2 })).toHaveCount(6)
+})
+
+const useLanguage = (page: Page, language: string) =>
+  page.route(`${ORIGIN}/manager/**`, (route) => route.fulfill({
+    contentType: "text/html",
+    body: html.replace("</head>", `<script>localStorage.setItem('i18nextLng', ${JSON.stringify(language)})</script></head>`),
+  }))
+
+test.describe("DP10 console lists", () => {
+  const phone = { width: 390, height: 844 }
+  const tablet = { width: 820, height: 1180 }
+  const laptop = { width: 1366, height: 768 }
+  const questions = Array.from({ length: 6 }, (_, i) => ({
+    id: String(i + 1),
+    question: { type: "choice", question: `Question ${i + 1}?`, answers: [] },
+    addedAt: "2026-01-01T10:00:00.000Z",
+  }))
+  const media = questions.map(({ id, addedAt }) => ({
+    id, filename: `Mountain landscape ${id}.webp`, type: "image", category: "questions",
+    source: "upload", uploadedAt: addedAt, size: 204800, width: 1920, height: 1080,
+    url: `/media/questions/${id}.webp`,
+    usage: id === "6" ? [{ quizTitle: "Example", questionIndex: 0, questionLabel: "Mountain?" }] : [],
+  }))
+  const labels = { labels: [{ id: 1, name: "Maths", color: "blue" }] }
+  const capture = async (page: Page, name: string, target?: Locator) => {
+    const dir = process.env.DP10_SHOTS_DIR
+    if (!dir) return
+    await target?.evaluate((node) => node.scrollIntoView({ block: "center" }))
+    await page.screenshot({ path: path.join(dir, `${name}-${page.viewportSize()!.width}.png`) })
+  }
+
+  for (const size of [PHONE, DESKTOP]) {
+    test(`select all and toolbar hit areas at ${size.width}`, async ({ page }) => {
+      await openTab(page, "quiz", size)
+      const row = page.getByTestId("quizz-select-all")
+      const label = row.locator("xpath=ancestor::label[1]")
+      await label.click({ position: { x: 40, y: 4 } })
+      await expect(row).toBeChecked()
+      await expectTouchTarget(label)
+      const toolbar = page.getByRole("toolbar")
+      await capture(page, "quiz-bulk", toolbar)
+      for (const action of await toolbar.getByRole("button").all()) {
+        await expect(action).toHaveCSS("height", size === PHONE ? "44px" : "36px")
+      }
+      if (size === DESKTOP) {
+        await page.setViewportSize(tablet)
+        await capture(page, "quiz-bulk", toolbar)
+      }
+      await toolbar.getByRole("button", { name: "Delete selected" }).click()
+      await expect(page.getByRole("alertdialog")).toHaveAccessibleDescription(/Quiz one/)
+      if (size === PHONE) {
+        await page.setViewportSize(phone)
+        await capture(page, "quiz-confirm")
+      }
+    })
+
+    test(`catalog filters have the same height at ${size.width}`, async ({ page }) => {
+      await openTab(page, "catalog", size)
+      await serverEvent(page, "catalog:data", questions)
+      const panel = page.getByRole("tabpanel")
+      await expect(panel.getByRole("group", { name: "Labels" })).toHaveCount(0)
+      await serverEvent(page, "label:data", labels)
+      const pills = panel.locator("button[aria-pressed]")
+      await expect(pills).toHaveCount(5)
+      for (const pill of await pills.all()) {
+        await expect(pill).toHaveCSS("height", size === PHONE ? "44px" : "36px")
+      }
+      await capture(page, "catalog")
+      if (size === DESKTOP) {
+        await page.setViewportSize(tablet)
+        await capture(page, "catalog")
+      }
+      await panel.getByRole("button", { name: "Maths", exact: true }).click()
+      await expect(page.getByTestId("catalog-row-1")).toHaveCount(0)
+      await panel.getByRole("button", { name: "Reset filters" }).click()
+      await expect(page.getByTestId("catalog-row-1")).toBeVisible()
+    })
+  }
+
+  for (const tab of ["catalog", "media"]) {
+    test(`${tab} explains and resets an empty search`, async ({ page }) => {
+      await openTab(page, tab, phone)
+      await serverEvent(page, `${tab}:data`, tab === "media" ? media : questions)
+      const search = page.locator(`#${tab}-search`)
+      await search.fill("missing")
+      await expect(page.getByText(/Adjust your search or filters/)).toBeVisible()
+      const reset = page.getByRole("button", { name: "Reset filters" })
+      await capture(page, `${tab}-empty`, reset)
+      await reset.click()
+      await expect(search).toHaveValue("")
+      await expect(page.getByText(tab === "media" ? media[0].filename : "Question 1?", { exact: true })).toBeVisible()
+    })
+  }
+
+  for (const tab of ["catalog", "results", "media"]) {
+    test(`${tab} shows selected rows and previews deletion targets`, async ({ page }) => {
+      await openTab(page, tab, DESKTOP)
+      if (tab === "media") {
+        await serverEvent(page, "media:data", media)
+        const boxes = page.getByRole("article").getByRole("checkbox")
+        await expect(boxes).toHaveCount(6)
+        await page.setViewportSize(laptop)
+        await capture(page, "media")
+        const card = page.getByRole("article").first()
+        for (const name of ["Details", "Delete"]) {
+          const action = card.getByRole("button", { name, exact: true })
+          await expect(action).toBeVisible()
+          await expect(action).toHaveCSS("opacity", "1")
+          await expect(action.locator("..")).toHaveCSS("opacity", "1")
+        }
+        await boxes.first().click()
+        await boxes.last().click({ modifiers: ["Shift"] })
+      } else {
+        if (tab === "catalog") await serverEvent(page, "catalog:data", questions)
+        await page.getByTestId(`${tab}-select-all`).click()
+      }
+      const toolbar = page.getByRole("toolbar")
+      await expect(toolbar).toContainText(tab === "results" ? "1 selected" : "6 selected")
+      if (tab === "catalog") {
+        await expect(toolbar.getByTestId("catalog-bulk-delete-btn")).toBeVisible()
+        await expect(page.getByTestId("console-action-footer-host").getByTestId("catalog-create-btn")).toBeVisible()
+      } else if (tab === "results") {
+        const row = page.getByRole("button", { name: 'Open result for "Result one"' }).locator("../..")
+        const tint = await row.evaluate((node) => {
+          const probe = node.appendChild(document.createElement("i"))
+          probe.style.backgroundColor = "var(--accent-tint)"
+          const color = getComputedStyle(probe).backgroundColor
+          probe.remove()
+          return color
+        })
+        await expect(row).toHaveCSS("background-color", tint)
+      }
+      await capture(page, `${tab}-bulk`, toolbar)
+      await page.setViewportSize(tablet)
+      await capture(page, `${tab}-bulk`, toolbar)
+      await page.setViewportSize(phone)
+      await capture(page, `${tab}-bulk`, toolbar)
+      if (tab === "media") {
+        const remove = page.getByRole("article").first().getByRole("button", { name: "Delete" })
+        await expect(remove.locator("..")).toHaveCSS("opacity", "1")
+        await expectTouchTarget(remove)
+      }
+      await toolbar.getByRole("button", { name: "Delete selected" }).click()
+      const dialog = page.getByRole("alertdialog")
+      if (tab === "results") {
+        await expect(dialog).toHaveAccessibleDescription(/Result one.*2026/)
+      } else {
+        const names = tab === "media" ? media.map((item) => item.filename) : questions.map((item) => item.question.question)
+        for (const name of names.slice(0, 5)) await expect(dialog).toContainText(name)
+        await expect(dialog).not.toContainText(names[5])
+        await expect(dialog).toHaveAccessibleDescription(/and 1 more/)
+      }
+      if (tab === "media") await expect(dialog).toContainText("Used in 1 question")
+      await page.setViewportSize(tab === "results" ? tablet : tab === "media" ? PHONE : phone)
+      await capture(page, `${tab}-confirm`)
+    })
+  }
+
+  test("catalog delete confirms the question", async ({ page }) => {
+    await openTab(page, "catalog")
+    const question = "Question 1? " + "VeryLongWord".repeat(12)
+    await serverEvent(page, "catalog:data", [{ ...questions[0], question: { type: "choice", question, answers: [] } }])
+    await page.getByTestId("catalog-row-1").getByRole("button", { name: "Remove from catalog" }).click()
+    const dialog = page.getByRole("alertdialog")
+    await expect(dialog).toContainText(question)
+    expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+    await capture(page, "catalog-delete")
+  })
+
+  test("empty French library stays below filters and upload is reachable", async ({ page }) => {
+    await useLanguage(page, "fr")
+    await openTab(page, "media")
+    await serverEvent(page, "media:data", [])
+    const group = page.getByRole("group", { name: "Visibilité" })
+    const empty = page.getByText("La bibliothèque est vide").locator("..")
+    await expect(empty).toBeVisible()
+    const last = (await group.boundingBox())!
+    expect((await empty.boundingBox())!.y).toBeGreaterThanOrEqual(last.y + last.height)
+    await capture(page, "media-fr")
+    const upload = empty.getByRole("button", { name: "Importer" })
+    await upload.click({ trial: true })
+    await expect(upload).toBeInViewport({ ratio: 1 })
+    await capture(page, "media-fr-end", upload)
+  })
+
+  test("class list and selection keep touch targets", async ({ page }) => {
+    await openTab(page, "classes")
+    await serverEvent(page, "class:data", [{ id: 1, name: "Class 1a", active: true, createdAt: "2026-01-01T10:00:00.000Z" }])
+    const select = page.getByTestId("classes-select-all")
+    await expectTouchTarget(select.locator(".."))
+    await capture(page, "class-list")
+    await select.click()
+    const toolbar = page.getByTestId("classes-bulk-toolbar")
+    await expect(toolbar).toBeVisible()
+    for (const action of await toolbar.getByRole("button").all()) await expectTouchTarget(action)
+    await capture(page, "class-bulk", toolbar)
+  })
+
+  test("reset password identifies the account", async ({ page }) => {
+    await page.route(`${ORIGIN}/api/users`, (route) => route.fulfill({
+      json: [{ id: 1, username: "alice", role: "user", active: true, created_at: "2026-01-01" }],
+    }))
+    await openTab(page, "users", phone)
+    await page.locator("#users-select-all").click()
+    const toolbar = page.getByRole("toolbar")
+    await expect(toolbar).toBeVisible()
+    for (const action of await toolbar.getByRole("button").all()) await expectTouchTarget(action)
+    await capture(page, "users-bulk", toolbar)
+    await page.getByRole("button", { name: "Reset password" }).click()
+    await expect(page.getByRole("dialog")).toContainText("alice")
+    await capture(page, "user-reset")
+  })
+
+  test.describe("touch", () => {
+    test.use({ hasTouch: true })
+    test("media actions are visible, sized and identify the file", async ({ page }) => {
+      await page.route(`${ORIGIN}/media/questions/1.webp`, (route) =>
+        route.fulfill({ path: path.join(webDir, "public/og-image.webp") }))
+      await openTab(page, "media")
+      await serverEvent(page, "media:data", media.slice(0, 2))
+      const card = page.getByRole("article").first()
+      await expect(card).toBeVisible()
+      expect((await card.boundingBox())!.width).toBeGreaterThanOrEqual(150)
+      const details = card.getByRole("button", { name: "Details" })
+      const remove = card.getByRole("button", { name: "Delete" })
+      await expect(details.locator("..")).toHaveCSS("opacity", "1")
+      await expectTouchTarget(details)
+      await expectTouchTarget(remove)
+      const size = card.getByText("200 KB · 1920×1080", { exact: true })
+      await expect(size).toBeVisible()
+      expect(await size.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+      await capture(page, "media-end", card)
+      await remove.tap()
+      await expect(page.getByRole("alertdialog")).toHaveAccessibleDescription(/Mountain landscape 1.webp/)
+      await capture(page, "media-delete")
+      await page.keyboard.press("Escape")
+      await details.tap()
+      const dialog = page.getByRole("dialog")
+      await expect(dialog).toBeVisible()
+      await expect(dialog).not.toContainText("Assign label")
+      await capture(page, "media-info")
+      await page.setViewportSize(laptop)
+      await capture(page, "media-info")
+      await serverEvent(page, "label:data", labels)
+      await expect(dialog.getByText("Assign label")).toBeVisible()
+      await page.setViewportSize(PHONE)
+      await expect(dialog).toBeInViewport({ ratio: 1 })
+      await dialog.getByRole("button", { name: "Close" }).last().click({ trial: true })
+      await capture(page, "media-info-label")
+      await page.keyboard.press("Escape")
+      await page.setViewportSize(phone)
+      await capture(page, "media", card)
+    })
+  })
 })
 
 test.describe("DP17 console settings", () => {
@@ -489,12 +1018,6 @@ test.describe("DP17 console settings", () => {
       setStatus: (value: number) => { status = value },
     }
   }
-
-  const useLanguage = (page: Page, language: string) =>
-    page.route(`${ORIGIN}/manager/**`, (route) => route.fulfill({
-      contentType: "text/html",
-      body: html.replace("</head>", `<script>localStorage.setItem('i18nextLng', ${JSON.stringify(language)})</script></head>`),
-    }))
 
   const scrollTo = (target: Locator) => target.evaluate((node) => {
     node.scrollIntoView({ block: "center" })
@@ -577,6 +1100,7 @@ test.describe("DP17 console settings", () => {
     await capture(page, "design-tokens", [tablet], () => scrollTo(teams))
     await capture(page, "brand", [tablet, desktop, wide], () => scrollTo(scrim))
     await expect(teams).toHaveText("Teams und Stufen")
+    await expect(page.getByText("Trophäen, Solo und Ergebnisse", { exact: true })).toBeVisible()
     await expect(scrim).toHaveText(/Hintergrund abdunkeln \(\d+ %\)/)
     await expect(page.getByText("Team Rot", { exact: true })).toBeVisible()
   })

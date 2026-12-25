@@ -18,6 +18,8 @@ describe("SliderInput Characterization & Parity Tests", () => {
     onChange: vi.fn(),
     onSubmit: vi.fn(),
     disabled: false,
+    submitted: false,
+    sending: false,
     min: 0,
     max: 100,
     step: 1,
@@ -59,5 +61,11 @@ describe("SliderInput Characterization & Parity Tests", () => {
   it("renders disabled state on input and submit button", () => {
     const html = renderToStaticMarkup(<SliderInput {...defaultProps} disabled={true} />)
     expect(html).toContain("disabled")
+  })
+
+  it("omits aria-live from the visual value display so native range input is not duplicated", () => {
+    const html = renderToStaticMarkup(<SliderInput {...defaultProps} />)
+    expect(html).toContain('data-testid="slider-value-display"')
+    expect(html).not.toContain('aria-live="polite"')
   })
 })

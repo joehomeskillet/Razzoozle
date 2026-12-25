@@ -1,11 +1,16 @@
 {
   "auth": {
+    "showPassword": "Afficher le mot de passe",
+    "hidePassword": "Masquer le mot de passe",
+    "signIn": "Se connecter",
     "title": "Manager",
     "subtitle": "Connecte-toi pour gérer ta partie.",
+    "signedOut": "Ta session n’est plus active. Reconnecte-toi.",
     "usernameLabel": "Nom d'utilisateur",
     "usernamePlaceholder": "Nom d'utilisateur",
     "invalidInput": "Le nom d'utilisateur et le mot de passe sont requis",
     "invalidCredentials": "Nom d'utilisateur ou mot de passe invalide",
+    "sessionsFull": "Toutes les sessions de ce compte animent une partie en ce moment. Termine d’abord l’une de ces parties.",
     "passwordLabel": "Mot de passe",
     "error": "Authentification échouée",
     "networkError": "Erreur de connexion"
@@ -89,7 +94,8 @@
     "bulkSelected": "{{count}} sélectionnés",
     "bulkDelete": "Supprimer",
     "bulkDeleteTitle": "Supprimer les quizz",
-    "bulkDeleteConfirm": "{{count}} quizz sélectionnés seront définitivement supprimés.",
+    "bulkDeleteConfirm_one": "{{count}} quizz sélectionné sera définitivement supprimé.",
+    "bulkDeleteConfirm_other": "{{count}} quizz sélectionnés seront définitivement supprimés.",
     "selectQuiz": "Sélectionner « {{name}} »",
     "moreActions": "Plus d'options",
     "intro": "Crée, modifie et organise des quiz.",
@@ -175,7 +181,8 @@
       "json": "Exporter en JSON"
     },
     "intro": "Consulte les parties passées et partage les résultats.",
-    "bulkDeleteTitle": "Supprimer {{count}} résultats ?",
+    "bulkDeleteTitle_one": "Supprimer {{count}} résultat ?",
+    "bulkDeleteTitle_other": "Supprimer {{count}} résultats ?",
     "bulkDeleteWarning": "Cette action est irréversible.",
     "bulkDeleteFilterHint": "Filtre actif : {{filter}}",
     "confirmAllPhrase": "TOUT SUPPRIMER",
@@ -453,7 +460,7 @@
       "intensity": "Intensité",
       "speed": "Vitesse",
       "slot": {
-        "auth": "Accueil / rejoindre une partie",
+        "auth": "Trophées, jeu solo et résultats",
         "managerGame": "Écran de l’hôte",
         "playerGame": "Téléphone du joueur"
       }
@@ -531,10 +538,11 @@
     "uploading": "Envoi…",
     "uploaded": "Média importé",
     "delete": "Supprimer",
-    "deleteConfirm": "Veux-tu vraiment supprimer ce média ?",
+    "deleteConfirm": "Supprimer le média « {{name}} » ?",
     "search": "Rechercher des médias",
     "searchPlaceholder": "Rechercher des médias …",
     "noResults": "Aucun média correspondant",
+    "noResultsHint": "Ajuste ta recherche ou les filtres.",
     "tooLarge": "Le fichier est trop volumineux",
     "uploadFailed": "Échec de l'envoi",
     "filters": {
@@ -559,7 +567,8 @@
     "bulk": {
       "selected": "{{count}} sélectionnés",
       "delete": "Supprimer",
-      "deleteConfirm": "Supprimer vraiment {{count}} médias ?",
+      "deleteConfirm_one": "Supprimer vraiment {{count}} média ?",
+      "deleteConfirm_other": "Supprimer vraiment {{count}} médias ?",
       "toggle": "Sélectionner {{name}}"
     },
     "dropHint": "Dépose les fichiers ici pour les envoyer",
@@ -594,7 +603,7 @@
     "insertTitle": "Choisis une question dans le catalogue",
     "insertSuccess": "Question insérée",
     "delete": "Retirer du catalogue",
-    "deleteConfirm": "Veux-tu vraiment retirer cette question du catalogue ?",
+    "deleteConfirm": "Retirer la question « {{name}} » du catalogue ?",
     "deleted": "Question retirée",
     "edit": "Modifier",
     "view": "Voir",
@@ -604,6 +613,7 @@
     "search": "Rechercher",
     "searchPlaceholder": "Rechercher dans le catalogue …",
     "noResults": "Aucune question correspondante",
+    "noResultsHint": "Ajuste ta recherche ou les filtres.",
     "count": "{{count}} question",
     "count_other": "{{count}} questions",
     "source": {
@@ -627,7 +637,8 @@
     "bulkSelected": "{{count}} sélectionnés",
     "bulkDelete": "Supprimer",
     "bulkDeleteTitle": "Supprimer les questions",
-    "bulkDeleteConfirm": "{{count}} questions sélectionnées seront définitivement retirées du catalogue.",
+    "bulkDeleteConfirm_one": "{{count}} question sélectionnée sera définitivement retirée du catalogue.",
+    "bulkDeleteConfirm_other": "{{count}} questions sélectionnées seront définitivement retirées du catalogue.",
     "savedCount": "{{count}} questions enregistrées dans le catalogue",
     "discardDescription": "Tes modifications de cette question seront perdues."
   },
@@ -925,7 +936,8 @@
   "exit": {
     "title": "Vraiment mettre fin à la partie ?",
     "description": "Tous les joueurs seront notifiés et la partie prendra fin.",
-    "confirm": "Terminer"
+    "confirm": "Terminer",
+    "keepRunning": "Vers la console, la partie continue"
   },
   "classes": {
     "create": "Créer une classe",
@@ -1083,11 +1095,13 @@
   "schueler": {
     "title": "Gestion des Élèves",
     "description": "Gère les élèves de toutes les classes et consulte leurs résultats de jeu en un coup d’œil.",
-    "empty": "Aucun élève pour l’instant. Crée le premier avec le bouton plus en bas à droite.",
+    "empty": "Aucun élève pour l’instant",
+    "emptyHint": "Ajoute le premier avec « Créer un élève ».",
     "create": "Créer un élève",
     "createTitle": "Créer un élève",
     "createDescription": "Crée un nouvel élève et affecte-le éventuellement à une ou plusieurs classes tout de suite.",
     "firstNamePlaceholder": "Prénom",
+    "firstNameInvalid": "Saisissez un prénom de 1 à 255 octets en UTF-8.",
     "lastNamePlaceholder": "Nom",
     "birthdateLabel": "Date de naissance (optionnel)",
     "selectClasses": "Classes (optionnel)",
@@ -1133,6 +1147,7 @@
     "printScopeActiveOnly": "Élèves actifs uniquement",
     "printScopeAll": "Tous les élèves",
     "printScopeSelected": "Sélection actuelle",
+    "printNoClass": "Attribue d’abord les élèves à une classe",
     "printFormatSheets": "Feuilles individuelles",
     "printFormatSummary": "Feuille récapitulative pour l’enseignant",
     "printConfidentialNote": "Confidentiel — ne pas diffuser.",
@@ -1144,7 +1159,7 @@
   "labels": {
     "title": "Étiquettes",
     "description": "Définis des étiquettes globales (matières) pour organiser les quiz, les médias et les entrées de catalogue.",
-    "emptyState": "Crée ta première étiquette avec le bouton en haut à droite.",
+    "emptyState": "Saisis un nom ci-dessus et choisis ‹ Créer une étiquette ›.",
     "create": "Créer une étiquette",
     "namePlaceholder": "Nom de l'étiquette",
     "colorLabel": "Couleur",

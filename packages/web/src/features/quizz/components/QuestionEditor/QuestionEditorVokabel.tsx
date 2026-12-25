@@ -134,9 +134,9 @@ const QuestionEditorVokabel = ({ onReplaced }: Props) => {
   )
 
   return (
-    <div className="flex flex-col gap-4 rounded-xl bg-white p-4 shadow-sm">
+    <div className="flex flex-col gap-4 rounded-[var(--radius-theme)] border border-[var(--border-hairline)] bg-[var(--surface)] p-4 shadow-[var(--shadow-flat)]">
       <div className="flex flex-col gap-2">
-        <label className="text-sm font-semibold text-gray-700">
+        <label className="text-sm font-semibold text-ink-muted">
           {t("quizz:vokabel.direction", "Direction")}
         </label>
         <div className="flex gap-2">
@@ -144,10 +144,10 @@ const QuestionEditorVokabel = ({ onReplaced }: Props) => {
             type="button"
             onClick={() => updateDraft({ direction: "word-to-translation" })}
             className={clsx(
-              "flex-1 rounded-lg px-3 py-2 text-sm font-semibold transition-colors",
+              "min-h-11 flex-1 rounded-lg px-3 py-2 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]",
               direction === "word-to-translation"
-                ? "bg-[color-mix(in_srgb,var(--color-primary),white_92%)] text-accent-contrast"
-                : "bg-gray-50 text-gray-700 hover:bg-gray-100",
+                ? "bg-accent-tint text-accent-contrast"
+                : "bg-surface-2 text-ink-muted hover:bg-surface-3",
             )}
           >
             {t("quizz:vokabel.wordToTranslation", "Word → Translation")}
@@ -156,10 +156,10 @@ const QuestionEditorVokabel = ({ onReplaced }: Props) => {
             type="button"
             onClick={() => updateDraft({ direction: "translation-to-word" })}
             className={clsx(
-              "flex-1 rounded-lg px-3 py-2 text-sm font-semibold transition-colors",
+              "min-h-11 flex-1 rounded-lg px-3 py-2 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]",
               direction === "translation-to-word"
-                ? "bg-[color-mix(in_srgb,var(--color-primary),white_92%)] text-accent-contrast"
-                : "bg-gray-50 text-gray-700 hover:bg-gray-100",
+                ? "bg-accent-tint text-accent-contrast"
+                : "bg-surface-2 text-ink-muted hover:bg-surface-3",
             )}
           >
             {t("quizz:vokabel.translationToWord", "Translation → Word")}
@@ -168,36 +168,43 @@ const QuestionEditorVokabel = ({ onReplaced }: Props) => {
       </div>
 
       <div className="flex flex-col gap-3">
-        <label className="text-sm font-semibold text-gray-700">
+        <label className="text-sm font-semibold text-ink-muted">
           {t("quizz:vokabel.wordList", "Word List")}
         </label>
         <div className="flex flex-col gap-2">
           {rows.map((row, index) => (
             <div key={index} className="flex gap-2">
-              <input
-                type="text"
-                value={row.word}
-                onChange={(e) => updateRow(index, "word", e.target.value)}
-                placeholder={t("quizz:vokabel.wordPlaceholder", "Word")}
-                className="focus-visible:border-primary focus-visible:ring-primary/30 flex-1 rounded-lg border border-[var(--border-hairline)] bg-white px-3 py-2 text-sm text-gray-800 outline-none placeholder:text-gray-400 focus-visible:ring-2"
-              />
-              <input
-                type="text"
-                value={row.translation}
-                onChange={(e) =>
-                  updateRow(index, "translation", e.target.value)
-                }
-                placeholder={t(
-                  "quizz:vokabel.translationPlaceholder",
-                  "Translation",
-                )}
-                className="focus-visible:border-primary focus-visible:ring-primary/30 flex-1 rounded-lg border border-[var(--border-hairline)] bg-white px-3 py-2 text-sm text-gray-800 outline-none placeholder:text-gray-400 focus-visible:ring-2"
-              />
+              <div className="flex min-w-0 flex-1 flex-col gap-2 sm:flex-row">
+                <input
+                  type="text"
+                  value={row.word}
+                  onChange={(e) => updateRow(index, "word", e.target.value)}
+                  placeholder={t("quizz:vokabel.wordPlaceholder", "Word")}
+                  aria-label={t("quizz:vokabel.wordPlaceholder", "Word")}
+                  className="min-h-11 w-full min-w-0 rounded-lg border border-[var(--border-hairline)] bg-surface px-3 py-2 text-sm text-ink placeholder:text-ink-subtle focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
+                />
+                <input
+                  type="text"
+                  value={row.translation}
+                  onChange={(e) =>
+                    updateRow(index, "translation", e.target.value)
+                  }
+                  placeholder={t(
+                    "quizz:vokabel.translationPlaceholder",
+                    "Translation",
+                  )}
+                  aria-label={t(
+                    "quizz:vokabel.translationPlaceholder",
+                    "Translation",
+                  )}
+                  className="min-h-11 w-full min-w-0 rounded-lg border border-[var(--border-hairline)] bg-surface px-3 py-2 text-sm text-ink placeholder:text-ink-subtle focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
+                />
+              </div>
               <button
                 type="button"
                 onClick={() => removeRow(index)}
                 disabled={rows.length <= 1}
-                className="flex items-center justify-center rounded-lg bg-red-50 p-2 text-red-600 hover:bg-red-100 disabled:cursor-not-allowed disabled:opacity-50"
+                className="flex size-11 shrink-0 items-center justify-center self-center rounded-lg bg-status-offline-bg text-status-offline-text transition-colors enabled:hover:bg-danger-hover disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
                 aria-label={t("quizz:vokabel.removeRow", "Remove row")}
               >
                 <X className="size-4" />
@@ -209,7 +216,7 @@ const QuestionEditorVokabel = ({ onReplaced }: Props) => {
         <button
           type="button"
           onClick={addRow}
-          className="flex items-center justify-center gap-2 rounded-lg bg-gray-50 px-3 py-2 text-sm font-semibold text-gray-700 transition-colors hover:bg-gray-100"
+          className="flex min-h-11 items-center justify-center gap-2 rounded-lg bg-surface-2 px-3 py-2 text-sm font-semibold text-ink-muted transition-colors hover:bg-surface-3 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
         >
           <Plus className="size-4" />
           {t("quizz:vokabel.addRow", "Add row")}
@@ -226,7 +233,7 @@ const QuestionEditorVokabel = ({ onReplaced }: Props) => {
         type="button"
         onClick={createQuestions}
         disabled={!hasInput}
-        className="rounded-lg bg-[var(--color-primary)] px-4 py-2 text-sm font-semibold text-white transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
+        className="min-h-11 rounded-lg bg-surface-3 px-4 py-2 text-sm font-semibold text-ink transition-colors enabled:hover:bg-surface-2 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
       >
         {t("quizz:vokabel.createQuestions", "Create Questions")}
       </button>

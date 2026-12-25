@@ -192,6 +192,90 @@ for (const [width, height, dpr] of [...phones, [820, 1180, 1], [1366, 768, 1], [
       await shot(page, "confidence")
     })
 
+    if (width === 1366) {
+      const longPairs = [
+        "Donaudampfschifffahrtsgesellschaft", "Rindfleischetikettierungsüberwachungsaufgaben",
+        "Verkehrsinfrastrukturfinanzierung", "Geschwindigkeitsbegrenzungsschild",
+        "Kraftfahrzeughaftpflichtversicherung", "Wohngebäudeversicherungspolice",
+        "Wasseraufbereitungsanlagenüberwachung", "Lebensmittelunverträglichkeitsprüfung",
+        "Elektrizitätsversorgungsunternehmen", "Telekommunikationsdienstleistungen",
+        "Kindertagesstättenverwaltung", "Schulbibliotheksbenutzungsordnung",
+        "Binnenschifffahrtsverkehrsregelung", "Photovoltaikanlagenbetreiber",
+        "Stromnetzanschlussbedingungen", "Rettungshubschrauberlandeplatz",
+        "Krankenhausfinanzierungsgesetz", "Straßenverkehrszulassungsordnung",
+        "Lebensmittelkennzeichnungsverordnung", "Wasserschutzgebietsverordnung",
+      ].map(token => ({ token, pos: "Substantiv" }))
+      const shortPairs = [
+        { token: "Der", pos: "Artikel" },
+        { token: "kleine", pos: "Adjektiv" },
+        { token: "braune", pos: "Adjektiv" },
+        { token: "Hund", pos: "Nomen" },
+        { token: "läuft", pos: "Verb" },
+        { token: "heute", pos: "Adverb" },
+        { token: "sehr", pos: "Adverb" },
+        { token: "schnell", pos: "Adjektiv" },
+        { token: "über", pos: "Präposition" },
+        { token: "die", pos: "Artikel" },
+        { token: "weite", pos: "Adjektiv" },
+        { token: "grüne", pos: "Adjektiv" },
+        { token: "Wiese", pos: "Nomen" },
+        { token: "und", pos: "Konjunktion" },
+        { token: "bellt", pos: "Verb" },
+        { token: "laut", pos: "Adverb" },
+        { token: "vor", pos: "Präposition" },
+        { token: "dem", pos: "Artikel" },
+        { token: "alten", pos: "Adjektiv" },
+        { token: "Tor", pos: "Nomen" },
+      ]
+      const mixedPairs = [...shortPairs, ...shortPairs.slice(0, 19), { token: "Geschwindigkeitsbegrenzung", pos: "Nomen" }]
+
+      for (const { pairs, name, minFont, columns } of [
+        { pairs: longPairs.slice(0, 7), name: "7 long", minFont: 24, columns: 2 },
+        { pairs: longPairs.slice(0, 16), name: "16 long", minFont: 24, columns: 2 },
+        { pairs: longPairs, name: "20 long", minFont: 20, columns: 2 },
+        { pairs: shortPairs, name: "20 short", minFont: 30, columns: 3 },
+        { pairs: mixedPairs, name: "40 mixed", minFont: 30, columns: 3 },
+      ]) {
+        for (const beamer of [true, false]) {
+          test(`wortarten fits ${name} pairs on ${beamer ? "beamer" : "host"}`, async ({ page }) => {
+            const question = columns === 2
+              ? "Welche Wortarten gehören zu diesen langen zusammengesetzten Wörtern?"
+              : "Welche Wortarten gehören zu diesem langen Satz?"
+            await show(page, "SHOW_RESPONSES", {
+              ...responses, question, type: "wortarten", correctTokenPos: pairs,
+            }, beamer)
+            const heading = page.getByRole("heading", { name: question })
+            const title = page.getByText(de.reveal.correctAnswer, { exact: true })
+            const card = title.locator("..")
+            await expect(title).toBeVisible()
+            await page.evaluate(() => document.fonts.ready)
+            await expect(heading).toBeInViewport({ ratio: 1 })
+            await expect(card).toBeInViewport({ ratio: 1 })
+            if (!beamer) {
+              const toolbar = (await page.getByTestId("presenter-toolbar").boundingBox())!
+              expect((await heading.boundingBox())!.y).toBeGreaterThanOrEqual(toolbar.y + toolbar.height)
+            }
+
+            const layout = title.locator("xpath=following-sibling::div")
+            const rendered = await layout.locator(":scope > div").evaluateAll(items => items.map(item => {
+              const { y } = item.getBoundingClientRect()
+              const [word, , pos] = Array.from(item.children)
+              const font = Math.min(parseFloat(getComputedStyle(word).fontSize), parseFloat(getComputedStyle(pos).fontSize))
+              return { y, font, token: word.textContent, pos: pos.textContent }
+            }))
+            expect(rendered.map(({ token, pos }) => ({ token, pos }))).toEqual(pairs)
+            expect(Math.min(...rendered.map(({ font }) => font))).toBeGreaterThanOrEqual(minFont)
+            const rows = new Map<number, number>()
+            for (const { y } of rendered) rows.set(y, (rows.get(y) ?? 0) + 1)
+            const widestRow = Math.max(...rows.values())
+            if (columns === 2) expect(widestRow).toBe(2)
+            else expect(widestRow).toBeGreaterThanOrEqual(columns)
+            expect(await card.evaluate(el => el.scrollHeight === el.clientHeight && el.scrollWidth === el.clientWidth)).toBe(true)
+          })
+        }
+      }
+    }
+
     if (width > 820) return
 
     test("player sees the pin and centered solution chips", async ({ page }) => {

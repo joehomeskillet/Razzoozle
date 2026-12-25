@@ -21,6 +21,9 @@ const MAX_UPLOAD_BYTES = 8 * 1024 * 1024
 // neutral "generated" library bucket only when nothing else is selected.
 const UPLOAD_CATEGORY: MediaCategory = "generated"
 
+/** The list could not be read. Says nothing against the write before it. */
+export const MEDIA_LOAD_FAILED = "errors:media.loadFailed"
+
 export const useMediaUpload = (
   requestMedia: () => void,
   { enqueue }: ReturnType<typeof useAckQueue>,
@@ -55,29 +58,20 @@ export const useMediaUpload = (
 
     setBatches((count) => count + 1)
     enqueue(
-      accepted.map((file) => {
-        let stored = false
-
-        return {
-          send: sendFile(file, "manager:media.uploadFailed", (dataUrl) =>
-            socket.emit(EVENTS.MEDIA.UPLOAD, {
-              filename: file.name,
-              dataUrl,
-              category: UPLOAD_CATEGORY,
-            }),
-          ),
-          // The server refreshes the list right after the confirmation. That
-          // list must have arrived before the next request is sent.
-          replies: {
-            [EVENTS.MEDIA.UPLOAD_SUCCESS]: () => {
-              stored = true
-              return false
+      accepted.map((file) => ({
+        send: sendFile(file, "manager:media.uploadFailed", (dataUrl, { complete }) =>
+          socket.timeout(UPLOAD_TIMEOUT_MS).emit(
+            EVENTS.MEDIA.UPLOAD,
+            { filename: file.name, dataUrl, category: UPLOAD_CATEGORY },
+            (error, reply) => {
+              if (error) return complete("errors:connection.timeout")
+              if (reply === true) return complete(null)
+              complete(typeof reply === "string" ? reply : "errors:media.saveFailed")
             },
-            [EVENTS.MEDIA.DATA]: () => stored,
-          },
-          timeoutMs: UPLOAD_TIMEOUT_MS,
-        }
-      }),
+          ),
+        ),
+        timeoutMs: UPLOAD_TIMEOUT_MS,
+      })),
       (summary) => {
         setBatches((count) => count - 1)
         requestMedia()

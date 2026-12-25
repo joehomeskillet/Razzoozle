@@ -1,7 +1,17 @@
 import { mountHook, resetHarness } from "@razzoozle/web/features/manager/components/configurations/testHarness"
+import { DEFAULT_THEME, type Theme } from "@razzoozle/common/types/theme"
 import { act } from "react"
+import { renderToStaticMarkup } from "react-dom/server"
 import { afterEach, expect, it, vi } from "vitest"
+import TrophySticker from "../components/TrophySticker"
 import useStickerExport from "./useStickerExport"
+
+let theme = DEFAULT_THEME
+vi.mock("@razzoozle/web/assets/logo-mark.svg", () => ({ default: "/logo-mark.svg" }))
+vi.mock("@razzoozle/web/features/theme/store", () => ({
+  useThemeStore: (select: (state: { theme: Theme }) => Theme) => select({ theme }),
+}))
+vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key }) }))
 
 const loadExporter = vi.hoisted(() => vi.fn())
 vi.mock("./stickerExport", async (original) => {
@@ -12,7 +22,24 @@ vi.mock("modern-screenshot", () => ({
   domToBlob: async () => new Blob(["test"], { type: "image/png" }),
 }))
 
-afterEach(resetHarness)
+afterEach(() => {
+  theme = DEFAULT_THEME
+  return resetHarness()
+})
+
+it("exports the default mark or school logo and honours the attribution switch", () => {
+  const render = () => renderToStaticMarkup(<TrophySticker rank={1} name="Leo" points={120} subject="Quiz" />)
+  const standard = render()
+  expect(standard).toContain('src="/logo-mark.svg"')
+  expect(standard).toContain("game:recap.sticker.attribution")
+  theme = { ...DEFAULT_THEME, appTitle: " rAzZoOzLe " }
+  expect(render()).toBe(standard)
+  theme = { ...DEFAULT_THEME, logo: "/media/school.svg", showBranding: false }
+  const school = render()
+  expect(school).toContain('src="/media/school.svg"')
+  expect(school).not.toContain("/logo-mark.svg")
+  expect(school).not.toContain("game:recap.sticker.attribution")
+})
 
 it("loads the exporter on the first tap and starts sharing synchronously on the second", async () => {
   const get = await mountHook(useStickerExport)
