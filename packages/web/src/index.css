@@ -614,3 +614,81 @@ button:not(:disabled),
     margin: 0;
   }
 }
+
+@supports not (color: color-mix(in srgb, red, blue)) {
+  /* The pre-mixed sRGB values use the same default palette as :root above. */
+  :root {
+    --team-red-ring: rgb(163 46 46);
+    --team-red-text: rgb(108 31 31);
+    --team-blue-ring: rgb(40 88 167);
+    --team-blue-text: rgb(27 58 111);
+    --team-green-ring: rgb(23 134 64);
+    --team-green-text: rgb(15 89 42);
+    --team-yellow-ring: rgb(170 139 14);
+    --team-yellow-text: rgb(112 92 9);
+    --tier-bronze-glow: 0 8px 20px rgb(180 83 9 / 16%);
+    --tier-silver-glow: 0 8px 20px rgb(156 163 175 / 16%);
+    --tier-gold-glow: 0 8px 20px rgb(234 179 8 / 18%);
+    --tier-diamant-glow: 0 8px 20px rgb(56 189 248 / 18%);
+    --state-correct-soft: rgb(34 197 94 / 22%);
+    --state-wrong-soft: rgb(239 68 68 / 22%);
+    --danger-bg: rgb(215 61 61);
+    --rank-up-soft: rgb(16 185 129 / 25%);
+    --rank-down-soft: rgb(244 63 94 / 25%);
+    --timer-track: rgb(255 255 255 / 22%);
+    --label-red-bg: rgb(254 240 240);
+    --label-blue-bg: rgb(239 245 254);
+    --label-green-bg: rgb(237 250 242);
+    --label-yellow-bg: rgb(255 251 236);
+    --label-purple-bg: rgb(248 241 254);
+    --label-pink-bg: rgb(253 240 247);
+    --label-indigo-bg: rgb(243 243 254);
+    --label-gray-bg: rgb(243 244 245);
+    --accent-tint: rgb(239 231 253);
+    --accent-contrast: rgb(76 39 144);
+    --brand-star-backdrop-cyan: rgb(210 233 235);
+    --brand-star-backdrop-coral: rgb(246 225 212);
+    --brand-star-backdrop-pink: rgb(243 229 236);
+  }
+
+  @media screen {
+    body {
+      background: radial-gradient(135% 105% at 50% -10%, rgb(249 247 243), var(--color-field-cream) 52%, rgb(229 227 220));
+    }
+  }
+}
+
+@supports not (height: 100dvh) {
+  .h-dvh,
+  .h-svh,
+  .display-kiosk {
+    height: var(--app-height, 100vh);
+  }
+
+  .min-h-dvh,
+  .min-h-svh,
+  body {
+    min-height: var(--app-height, 100vh);
+  }
+
+  .max-h-dvh {
+    max-height: var(--app-height, 100vh);
+  }
+}
+
+@supports not (translate: 0) {
+  :is(
+    [class^="translate-x-"], [class*=" translate-x-"],
+    [class^="-translate-x-"], [class*=" -translate-x-"],
+    [class^="translate-y-"], [class*=" translate-y-"],
+    [class^="-translate-y-"], [class*=" -translate-y-"]
+  ) {
+    transform: translate(var(--tw-translate-x, 0), var(--tw-translate-y, 0));
+  }
+
+  @media (hover: hover) {
+    [class~="hover:-translate-y-0.5"]:hover {
+      transform: translate(var(--tw-translate-x, 0), var(--tw-translate-y, 0));
+    }
+  }
+}
