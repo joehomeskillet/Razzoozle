@@ -1,4 +1,4 @@
-import { EVENTS } from "@razzoozle/common/constants"
+import { EVENTS, MEDIA_UPLOAD_MAX_BYTES } from "@razzoozle/common/constants"
 import { act, type ChangeEvent } from "react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
@@ -26,17 +26,28 @@ vi.mock("./downloadQuizzJson", () => ({ downloadQuizzJson: vi.fn() }))
 
 afterEach(resetHarness)
 
+const readerOpened = vi.fn()
+
+class CountedFileReader extends FakeFileReader {
+  constructor() {
+    super()
+    readerOpened()
+  }
+}
+
 const importFile = async (
   manager: () => ReturnType<typeof useQuizzManager>,
   file: File,
 ) => {
-  vi.stubGlobal("FileReader", FakeFileReader)
+  vi.stubGlobal("FileReader", CountedFileReader)
+  const input = { files: [file], value: file.name }
   await act(async () => {
     manager().handleImport({
-      target: { files: [file], value: "" },
+      target: input,
     } as unknown as ChangeEvent<HTMLInputElement>)
     await new Promise((resolve) => setTimeout(resolve, 0))
   })
+  return input
 }
 
 describe("quiz actions wait for the server", () => {
@@ -275,6 +286,37 @@ describe("quiz actions wait for the server", () => {
 
     expect(toast.error).toHaveBeenCalledExactlyOnceWith("errors:quizz.invalidQuestionType")
     expect(sent(EVENTS.QUIZZ.SAVE)).toEqual([])
+  })
+
+  it.each([
+    ["quiz.json", "application/json", 12 * 1024 * 1024],
+    ["quiz.csv", "text/csv", 1024 * 1024],
+  ])("refuses an oversized %s unread and imports a small file next", async (name, type, limit) => {
+    const manager = await mountHook(useQuizzManager)
+    const input = await importFile(manager, new File([" ".repeat(limit + 1)], name, { type }))
+
+    expect(readerOpened).not.toHaveBeenCalled()
+    expect(toast.error).toHaveBeenCalledExactlyOnceWith("manager:quizz.importTooLarge")
+    expect(manager().importPreview).toBeNull()
+    expect(sent(EVENTS.QUIZZ.SAVE)).toEqual([])
+    // Picking the same file again must fire another change event.
+    expect(input.value).toBe("")
+
+    await importFile(
+      manager,
+      new File(["question,answer1,answer2,correctIndex\nA?,Ja,Nein,0"], "A.csv", { type: "text/csv" }),
+    )
+    expect(manager().importPreview?.quizz?.questions).toHaveLength(1)
+    expect(toast.error).toHaveBeenCalledOnce()
+  })
+
+  it("still reads an export as large as one 8 MB image in a data URL", async () => {
+    const manager = await mountHook(useQuizzManager)
+    const image = `data:image/png;base64,${"A".repeat(Math.ceil(MEDIA_UPLOAD_MAX_BYTES / 3) * 4)}`
+    await importFile(manager, new File([JSON.stringify({ image }, null, 2)], "quiz.json"))
+
+    expect(readerOpened).toHaveBeenCalledOnce()
+    expect(toast.error).not.toHaveBeenCalledWith("manager:quizz.importTooLarge")
   })
 
   it("previews a CSV and saves it only after the confirmation", async () => {

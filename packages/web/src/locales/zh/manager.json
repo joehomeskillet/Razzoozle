@@ -94,6 +94,7 @@
     "moreActions": "更多选项",
     "intro": "创建、编辑并整理测验。",
     "readError": "无法读取文件",
+    "importTooLarge": "文件太大（最大 {{limit}} MB）。请选择较小的文件。",
     "imported": "测验已导入",
     "csv": {
       "title": "检查 CSV 导入",
