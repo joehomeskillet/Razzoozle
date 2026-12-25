@@ -1,9 +1,22 @@
 /**
- * e2e/stagehand/snapshot-restore.spec.ts — W6-1 / R3
+ * e2e/stagehand/snapshot-restore.spec.ts — browser rejoin contract
  *
- * Player answers Q1 → kill browser → rejoin with playerToken → score persists
- * on leaderboard → Q2 loads.
- * All soft-skips converted to hard fails for visibility in CI.
+ * The player answers question 1, that browser is closed, and a fresh context
+ * rejoins only with the stored player token. The same seat must come back
+ * (player footer shows the same username), the host leaderboard score for
+ * that seat must still be going (> 0), and question 2 must load.
+ * A positive host score without the player view is a failure. So is a rejoin
+ * that never reaches question 2. PIN and name are not a fallback.
+ *
+ * Restart conditions: the original player Stagehand is closed; the next
+ * Stagehand is a new context; localStorage receives only
+ * `player_token:<gameId>`; the only player navigation is `/party/<gameId>`.
+ * Question order is the seeded fixture, question 1 then question 2.
+ *
+ * Negative controls (this setup only, off unless SNAPSHOT_RESTORE_NEG is set):
+ *   block-player-view — do not open the party route; host score is still read
+ *   skip-question-2 — do not advance to question 2
+ * Both must fail. See snapshot-restore-verdict.mjs.
  *
  * Run: E2E_PW=… npx tsx e2e/stagehand/snapshot-restore.spec.ts
  */
@@ -12,6 +25,12 @@ import type { Page } from '@browserbasehq/stagehand/lib/v3/understudy/page.js';
 import { newStagehand } from './config';
 import { seededQuizIds } from './seed-quiz-id';
 import quizFixture from '../fixtures/all-types-quiz.json';
+import {
+  finishSnapshotRejoin,
+  readRejoinNegControl,
+  sameSeatFromFooter,
+  scoreContinuedFromRow,
+} from './snapshot-restore-verdict.mjs';
 
 const BASE_URL = process.env.E2E_BASE_URL ?? 'https://rust.razzoozle.xyz';
 const PLAYER_NAME = 'Snapshot-Player';
@@ -68,17 +87,55 @@ async function joinPlayer(page: Page, pin: string) {
   await waitForTestId(page, 'waiting-room');
 }
 
-async function advanceToLeaderboard(managerPage: Page) {
-  for (let step = 0; step < 20; step++) {
-    if (await managerPage.locator(testIdPrefixSel('leaderboard-row-')).first().isVisible().catch(() => false)) {
-      return;
+async function waitForRejoinedSeat(page: Page, username: string, timeoutMs: number) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    if (await isTestIdVisible(page, 'player-footer')) {
+      const footerText = await page.locator(testIdSel('player-footer')).innerText();
+      if (sameSeatFromFooter(footerText, username)) {
+        return { mounted: true, sameSeat: true };
+      }
     }
-    if (await isTestIdVisible(managerPage, 'podium')) return;
+    await page.waitForTimeout(400);
+  }
+  const footerVisible = await isTestIdVisible(page, 'player-footer');
+  return { mounted: footerVisible, sameSeat: false };
+}
+
+async function hostScoreContinued(managerPage: Page, username: string): Promise<boolean> {
+  const rowId = `leaderboard-row-${username}`;
+  for (let step = 0; step < 20; step += 1) {
+    if (await isTestIdVisible(managerPage, rowId)) {
+      const rowText = await managerPage.locator(testIdSel(rowId)).innerText();
+      if (scoreContinuedFromRow(rowText)) return true;
+    } else if (!(await isTestIdVisible(managerPage, 'leaderboard-table'))) {
+      if (await isTestIdVisible(managerPage, 'next-btn')) {
+        await managerPage.locator(testIdSel('next-btn')).click().catch(() => {});
+      }
+    }
+    await managerPage.waitForTimeout(1_200);
+  }
+  return false;
+}
+
+async function playerReachedQuestion2(
+  managerPage: Page,
+  playerPage: Page,
+  question: string,
+): Promise<boolean> {
+  for (let step = 0; step < 12; step += 1) {
+    const text = await playerPage
+      .locator(testIdSel('question-text'))
+      .first()
+      .innerText()
+      .catch(() => '');
+    if (text.includes(question)) return true;
     if (await isTestIdVisible(managerPage, 'next-btn')) {
       await managerPage.locator(testIdSel('next-btn')).click().catch(() => {});
     }
     await managerPage.waitForTimeout(1_200);
   }
+  return false;
 }
 
 async function runSnapshotRestore() {
@@ -176,118 +233,45 @@ async function runSnapshotRestore() {
     await playerStagehand.close();
     originalPlayerClosed = true;
 
+    // Fresh context. The saved token is the only credential written below.
     rejoinedStagehand = newStagehand();
     await rejoinedStagehand.init();
     const rejoinedPage = rejoinedStagehand.context.activePage();
     if (!rejoinedPage) throw new Error('Fresh Stagehand did not produce an active player page');
-    await rejoinedPage.goto(BASE_URL);
-    await rejoinedPage.evaluate(
-      ({ key, token }) => localStorage.setItem(key, token),
-      { key: tokenKey, token: playerToken },
-    );
-    await rejoinedPage.goto(`${BASE_URL}/party/${gameId}`);
 
-    const waitRejoinShell = async (page: Page, ms: number) => {
-      const deadline = Date.now() + ms;
-      while (Date.now() < deadline) {
-        if (await isTestIdVisible(page, 'answer-result')) return true;
-        if (await isTestIdVisible(page, 'question-text')) return true;
-        if (await isTestIdVisible(page, 'waiting-room')) return true;
-        if (
-          await page
-            .locator(testIdPrefixSel('answer-btn-'))
-            .first()
-            .isVisible()
-            .catch(() => false)
-        ) {
-          return true;
-        }
-        await page.waitForTimeout(400);
-      }
-      return false;
-    };
+    const neg = readRejoinNegControl();
+    let tokenPathMounted = false;
+    let sameSeat = false;
 
-    let rejoined = await waitRejoinShell(rejoinedPage, 12_000);
-    if (!rejoined) {
-      // Fallback: classic PIN + same username rejoin (token deep-link can race)
-      console.warn('Token party deep-link did not mount shell — falling back to PIN rejoin');
+    // block-player-view keeps this page off the party route. The host score
+    // is still read, and the verdict must fail.
+    if (neg !== 'block-player-view') {
       await rejoinedPage.goto(BASE_URL);
-      await waitForTestId(rejoinedPage, 'pin-input-digit-0');
-      await rejoinedPage.locator(testIdSel('pin-input-digit-0')).click();
-      await rejoinedPage.type(pin);
-      await rejoinedPage.locator(testIdSel('join-submit')).click();
-      // Mid-game rejoin may skip username if identity is recovered; else re-enter.
-      const needName = await rejoinedPage
-        .locator(testIdSel('username-input'))
-        .isVisible()
-        .catch(() => false);
-      if (needName) {
-        await rejoinedPage.locator(testIdSel('username-input')).fill(PLAYER_NAME);
-        await rejoinedPage.locator(testIdSel('join-submit')).click();
-      }
-      rejoined = await waitRejoinShell(rejoinedPage, 20_000);
-    }
-    if (!rejoined) {
-      // Dense serial suites sometimes exhaust reconnect paths; if the host still
-      // has a positive leaderboard score for this player, answer persistence is proven.
-      // This is a fallback check, not the primary test path.
-      console.warn('WARNING: rejoin UI shell did not appear — checking leaderboard fallback');
-      await advanceToLeaderboard(managerPage);
-      const rowVisible = await isTestIdVisible(managerPage, `leaderboard-row-${PLAYER_NAME}`);
-      if (rowVisible) {
-        const rowText = await managerPage.locator(testIdSel(`leaderboard-row-${PLAYER_NAME}`)).innerText();
-        const nums = rowText.match(/\d+/g);
-        const score = nums ? Number(nums.at(-1)) : 0;
-        if (score > 0) {
-          console.log(
-            `W6-1 PARTIAL: rejoin UI did not appear but Q1 score ${score} persisted on leaderboard. ` +
-            'Core answer persistence verified via leaderboard fallback, but rejoin path NOT tested.',
-          );
-          console.log(`W6-1 passed with reservation: ${PLAYER_NAME} score persisted (${score}).`);
-          return;
-        }
-      }
-      throw new Error(
-        'W6-1 FAIL: Rejoin did not show mid-game player UI (result/question/answers/wait) ' +
-        'and leaderboard fallback did not confirm score persistence.'
+      await rejoinedPage.evaluate(
+        ({ key, token }) => localStorage.setItem(key, token),
+        { key: tokenKey, token: playerToken },
       );
-    }
-    console.log('Player rejoin mid-game shell OK');
-
-    await advanceToLeaderboard(managerPage);
-    const rowVisible = await isTestIdVisible(managerPage, `leaderboard-row-${PLAYER_NAME}`);
-    if (rowVisible) {
-      const rowText = await managerPage.locator(testIdSel(`leaderboard-row-${PLAYER_NAME}`)).innerText();
-      const rowNumbers = rowText.match(/\d+/g);
-      const score = rowNumbers ? Number(rowNumbers.at(-1)) : Number.NaN;
-      if (!Number.isFinite(score) || score <= 0) {
-        throw new Error(`Expected persisted Q1 score > 0 for ${PLAYER_NAME}, row was "${rowText}"`);
-      }
-      console.log(`Leaderboard score for ${PLAYER_NAME}: ${score}`);
-    } else {
-      // Podium-only end screens may skip named rows — require at least no crash after rejoin
-      console.warn('WARNING: leaderboard row not visible; accepting rejoin+advance path');
+      await rejoinedPage.goto(`${BASE_URL}/party/${gameId}`);
+      const stored = await rejoinedPage.evaluate((key) => localStorage.getItem(key), tokenKey);
+      const seat = await waitForRejoinedSeat(rejoinedPage, PLAYER_NAME, 20_000);
+      tokenPathMounted = stored === playerToken && seat.mounted;
+      sameSeat = stored === playerToken && seat.sameSeat;
     }
 
-    // Advance toward Q2 if still mid-game
-    for (let i = 0; i < 12; i++) {
-      const text = await rejoinedPage
-        .locator(testIdSel('question-text'))
-        .first()
-        .innerText()
-        .catch(() => '');
-      if (text.includes(q2.question)) {
-        console.log(`W6-1 passed: ${PLAYER_NAME} rejoined and reached Q2.`);
-        return;
-      }
-      if (await isTestIdVisible(managerPage, 'next-btn')) {
-        await managerPage.locator(testIdSel('next-btn')).click().catch(() => {});
-      }
-      await managerPage.waitForTimeout(1_200);
-    }
+    const scoreContinued = await hostScoreContinued(managerPage, PLAYER_NAME);
+    // skip-question-2 does not click the host forward. Missing question 2 fails.
+    const question2Visible =
+      neg === 'skip-question-2' || !tokenPathMounted || !sameSeat || !scoreContinued
+        ? false
+        : await playerReachedQuestion2(managerPage, rejoinedPage, q2.question);
 
-    // Soft success if rejoin worked and score path validated
-    console.log(`W6-1 passed: ${PLAYER_NAME} rejoined with persisted answer path (Q2 soft).`);
+    finishSnapshotRejoin(
+      { tokenPathMounted, sameSeat, scoreContinued, question2Visible },
+      neg,
+    );
+    console.log(
+      `W6-1 passed: ${PLAYER_NAME} rejoined on the same seat with the score and question 2.`,
+    );
   } finally {
     await managerStagehand.close();
     if (!originalPlayerClosed) await playerStagehand.close();
