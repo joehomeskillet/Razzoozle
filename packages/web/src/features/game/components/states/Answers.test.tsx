@@ -1113,7 +1113,7 @@ it("starts a replayed question with the time that is left, before any clock sync
 })
 
 it("renders neither question nor tiles again for ten ticks and ten answers", () => {
-  const container = renderChoice({ totalPlayer: 30 })
+  const container = renderChoice({ totalPlayer: 30, question: "**Welche Stadt?**" })
   const renders = [QuestionStage, ChoiceGrid, ReactMarkdown].map((component) => vi.mocked(component))
   expect(renders.map(({ mock }) => mock.calls.length > 0)).toEqual([true, true, true])
   renders.forEach((spy) => spy.mockClear())
@@ -1129,7 +1129,8 @@ it("renders neither question nor tiles again for ten ticks and ten answers", () 
 })
 
 it("does not parse the question and tile texts again when a tile is tapped", () => {
-  const container = renderChoice()
+  const container = renderChoice({ question: "**Welche Stadt?**", answers: ["Basel", "*Bern*", "Genf"] })
+  expect(ReactMarkdown).toHaveBeenCalled()
   vi.mocked(ReactMarkdown).mockClear()
   act(() => byTestId(container, "answer-btn-1").click())
 

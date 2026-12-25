@@ -54,7 +54,7 @@ test.beforeAll(async () => {
             import { PlantTeamCard } from "@razzoozle/web/experiences/flower-battle/PlantTeamCard"
             import GameWrapper from "@razzoozle/web/features/game/components/GameWrapper"
             import { FinalePresenter } from "@razzoozle/web/features/game/components/display/FinalePresenter"
-            import { GAME_STATE_COMPONENTS_MANAGER } from "@razzoozle/web/features/game/utils/constants"
+            import { GAME_STATE_COMPONENTS_MANAGER } from "@razzoozle/web/features/game/utils/presenterStates"
             import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
             import { useQuestionStore } from "@razzoozle/web/features/game/stores/question"
             import i18n, { loadRouteTranslations } from "@razzoozle/web/i18n"

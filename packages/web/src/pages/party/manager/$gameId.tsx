@@ -16,10 +16,8 @@ import { useManagerGameSession } from "@razzoozle/web/features/game/hooks/useMan
 import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
 import ExperienceStartWarning from "@razzoozle/web/features/manager/components/configurations/ExperienceStartWarning"
 import { useQuestionStore } from "@razzoozle/web/features/game/stores/question"
-import {
-  MANAGER_SKIP_EVENTS,
-  isKeyOf,
-} from "@razzoozle/web/features/game/utils/constants"
+import { isKeyOf } from "@razzoozle/web/features/game/utils/constants"
+import { MANAGER_SKIP_EVENTS } from "@razzoozle/web/features/game/utils/presenterStates"
 import { createFileRoute, useNavigate, useParams } from "@tanstack/react-router"
 import { useEffect, useRef, useState, type MouseEvent } from "react"
 import toast from "react-hot-toast"
