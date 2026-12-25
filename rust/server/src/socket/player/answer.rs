@@ -1,4 +1,5 @@
 use super::HandlerCtx;
+use crate::http::solo::{decode_sequencing_wire_ids, SEQUENCING_WIRE_ID_LEN};
 use crate::socket::items::maybe_advance_pyramid;
 use crate::socket::lifecycle::pyramid_items_emit::emit_pyramid_player_statuses;
 use razzoozle_engine::eval::AnswerInput;
@@ -90,6 +91,23 @@ fn answer_text_limit(question: &Question) -> usize {
         Some(DropPin) => 64,
         _ => 400,
     }
+}
+
+/// Keep stored IDs in the engine and history. Old phones can still send the
+/// stored IDs they received before the upgrade.
+fn live_sequence_answer(
+    game: &crate::state::Game,
+    index: usize,
+    text: Option<&str>,
+) -> Option<String> {
+    let text = text.filter(|text| text.len() <= MAX_STRUCTURED_ANSWER_BYTES)?;
+    let question = game.engine.quiz.questions.get(index)?;
+    if question.r#type != Some(QuestionType::Sequencing) {
+        return None;
+    }
+    let items = question.items.as_deref()?;
+    let ids: Vec<String> = serde_json::from_str(text).ok()?;
+    decode_sequencing_wire_ids(&game.game_id, index, items, &ids)
 }
 
 /// The verdict on one tap. The echoed id ties it to that tap, also when the
@@ -271,7 +289,7 @@ pub(super) fn register_selected_answer(socket: &SocketRef, ctx: HandlerCtx) {
                                     && revealed_answer(&game, index as usize, &client_id).is_some_and(|row| {
                                         row.answer_id == answer_key_opt
                                             && row.answer_ids == answer_keys_opt
-                                            && row.answer_text.as_deref() == answer_text_opt
+                                            && row.answer_text.as_deref() == live_sequence_answer(&game, index as usize, answer_text_opt).as_deref().or(answer_text_opt)
                                     })
                                 {
                                     send_answer_ack(&socket, AnswerAckReason::Ok, server_now_ms, client_message_id);
@@ -312,10 +330,12 @@ pub(super) fn register_selected_answer(socket: &SocketRef, ctx: HandlerCtx) {
                                 return;
                             }
 
+                            let decoded = live_sequence_answer(&game, open_question, answer_text_opt);
+                            let opaque_item_ids = decoded.is_some();
                             let answer = AnswerInput {
                                 answer_key: answer_key_opt,
                                 answer_keys: answer_keys_opt,
-                                answer_text: answer_text_opt.map(str::to_owned),
+                                answer_text: decoded.or_else(|| answer_text_opt.map(str::to_owned)),
                             };
                             // The same answer again, after a repeated POST or a reconnect:
                             // it counts already, also if the question has closed since.
@@ -347,8 +367,13 @@ pub(super) fn register_selected_answer(socket: &SocketRef, ctx: HandlerCtx) {
                             }
 
                             if answer_text_opt.is_some_and(|text| {
-                                text.len() > MAX_STRUCTURED_ANSWER_BYTES
-                                    || text.len() > answer_text_limit(game.engine.current_question())
+                                let question = game.engine.current_question();
+                                let limit = if opaque_item_ids {
+                                    1 + question.items.as_ref().map_or(0, Vec::len) * (SEQUENCING_WIRE_ID_LEN + 3)
+                                } else {
+                                    answer_text_limit(question)
+                                };
+                                text.len() > MAX_STRUCTURED_ANSWER_BYTES || text.len() > limit
                             }) {
                                 drop(game);
                                 socket.emit(constants::game::ERROR_MESSAGE, "errors:game.invalidAnswer").ok();
@@ -363,6 +388,11 @@ pub(super) fn register_selected_answer(socket: &SocketRef, ctx: HandlerCtx) {
 
                             // Touch activity on successful answer
                             if result.is_ok() {
+                                if !repeated && opaque_item_ids {
+                                    if let Some(answer) = game.engine.current_answers.get_mut(&client_id) {
+                                        answer.opaque_item_ids = true;
+                                    }
+                                }
                                 game.touch();
                             }
 

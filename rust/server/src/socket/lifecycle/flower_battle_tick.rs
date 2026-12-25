@@ -36,7 +36,6 @@ use std::sync::{Arc, Mutex};
 use tokio::sync::RwLock;
 use tracing::{info, warn};
 
-use super::finish_and_broadcast;
 use super::flower_battle_emit::{
     emit_flb_snapshot, emit_player_statuses, emit_powerup_offered, emit_round_resolved,
     is_flower_battle,
@@ -56,60 +55,57 @@ fn battle_outcome(game: &Game) -> ModeOutcome {
     check_mode_outcome(&game.flower_battle_effects, &team_scores)
 }
 
-/// After reveal: growth from answers, offers, early-finish check.
-///
-/// Returns `true` if the game finished early (caller must `return` from loop).
-pub async fn after_reveal_tick(
+/// Apply growth, offers and the outcome under the round reveal lock.
+pub(crate) fn apply_reveal_tick(io: &SocketIo, game: &mut Game, game_id: &str) -> bool {
+    if !is_flower_battle(game)
+        || game.flower_battle_effects.victory_resolved
+        || game.finish_broadcast_done
+    {
+        return false;
+    }
+
+    let autumn_reward_teams = apply_growth_from_answers(game);
+    emit_round_resolved(io, game_id, game);
+    emit_flb_snapshot(io, game_id, game);
+
+    // The last reveal needs its own dwell. No vote can be used after it.
+    if game.engine.current_question_index + 1 >= game.engine.quiz.questions.len() {
+        emit_player_statuses(io, game_id, game);
+        return false;
+    }
+
+    match battle_outcome(game) {
+        ModeOutcome::Ongoing => {
+            generate_offers_after_growth(io, game, game_id, &autumn_reward_teams);
+            emit_flb_snapshot(io, game_id, game);
+        }
+        ModeOutcome::Completed { winner_team_ids } => {
+            if EARLY_FINISH_ENABLED {
+                mark_victory_resolved(&mut game.flower_battle_effects);
+                game.flower_battle_winner_team_ids = Some(winner_team_ids);
+                game.engine.phase = GamePhase::Finished;
+            }
+        }
+    }
+    if !game.flower_battle_effects.victory_resolved {
+        // Emit only after the full outcome mutation, including sun and effects.
+        emit_player_statuses(io, game_id, game);
+    }
+    game.flower_battle_effects.victory_resolved
+}
+
+#[cfg(test)]
+pub(crate) async fn after_reveal_tick(
     io: &SocketIo,
     game_ref: &Arc<Mutex<Game>>,
     game_id: &str,
     registry: Option<&RwLock<GameRegistry>>,
 ) -> bool {
-    {
-        let mut game = game_ref.lock().unwrap();
-        if !is_flower_battle(&game) {
-            return false;
-        }
-        if game.flower_battle_effects.victory_resolved || game.finish_broadcast_done {
-            // Already finished — never double-finish.
-            return false;
-        }
-
-        let autumn_reward_teams = apply_growth_from_answers(&mut game);
-        emit_round_resolved(io, game_id, &game);
-        emit_flb_snapshot(io, game_id, &game);
-
-        // The last reveal needs its own dwell. No vote can be used after it.
-        if game.engine.current_question_index + 1 >= game.engine.quiz.questions.len() {
-            emit_player_statuses(io, game_id, &mut game);
-            return false;
-        }
-
-        match battle_outcome(&game) {
-            ModeOutcome::Ongoing => {
-                // Offers only when not entering victory resolution.
-                generate_offers_after_growth(io, &mut game, game_id, &autumn_reward_teams);
-                emit_flb_snapshot(io, game_id, &game);
-            }
-            ModeOutcome::Completed { winner_team_ids } => {
-                if EARLY_FINISH_ENABLED {
-                    mark_victory_resolved(&mut game.flower_battle_effects);
-                    game.flower_battle_winner_team_ids = Some(winner_team_ids);
-                    game.engine.phase = GamePhase::Finished;
-                }
-            }
-        }
-        // Victory is resolved only by an early finish or on the last question.
-        if !game.flower_battle_effects.victory_resolved {
-            // Emit only after the full outcome mutation. The payload must
-            // observe consumed sun and current effects.
-            emit_player_statuses(io, game_id, &mut game);
-            return false;
-        }
+    let finished = apply_reveal_tick(io, &mut game_ref.lock().unwrap(), game_id);
+    if finished {
+        super::finish_and_broadcast(io, game_ref, game_id, registry).await;
     }
-
-    finish_and_broadcast(io, game_ref, game_id, registry).await;
-    true
+    finished
 }
 
 /// Growth + sun points from real answer data (L-05). Uses eval base_factor.

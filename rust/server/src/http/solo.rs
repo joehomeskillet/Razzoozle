@@ -4,6 +4,7 @@ use axum::{
     Json,
 };
 use razzoozle_engine::eval::{evaluate_answer, AnswerInput};
+use razzoozle_engine::state::is_scored_question;
 use razzoozle_protocol::quizz::{Question, QuestionType, Quizz, SequencingItem};
 use serde::{Deserialize, Serialize};
 use std::net::SocketAddr;
@@ -92,7 +93,7 @@ pub(crate) fn sequencing_wire_key() -> &'static str {
 /// a text edit during a round keeps its meaning. Stored ids may reveal the
 /// solution (generated quizzes number them in solution order), hence the key;
 /// quiz and question keep one solution from giving away the next.
-fn sequencing_wire_id(quiz_id: &str, question_index: usize, item_id: &str) -> String {
+pub(crate) fn sequencing_wire_id(quiz_id: &str, question_index: usize, item_id: &str) -> String {
     use sha2::{Digest, Sha256};
     let key = sequencing_wire_key();
     let hash = format!(
@@ -101,6 +102,8 @@ fn sequencing_wire_id(quiz_id: &str, question_index: usize, item_id: &str) -> St
     );
     format!("v2:{}", &hash[..16])
 }
+
+pub(crate) const SEQUENCING_WIRE_ID_LEN: usize = "v2:".len() + 16;
 
 /// Sequencing items sorted by label. Unreleased interim builds sent the position
 /// in this list; released versions always sent the stored ids.
@@ -113,7 +116,7 @@ fn sequencing_wire_items(items: &[SequencingItem]) -> Vec<&SequencingItem> {
 /// Play-time item list for a sequencing question: wire ids, random order. Plain
 /// shuffle on purpose — excluding the stored order would give away the solution
 /// of a two-item question.
-fn shuffled_sequencing_items(
+pub(crate) fn shuffled_sequencing_items(
     quiz_id: &str,
     question_index: usize,
     items: &[SequencingItem],
@@ -129,6 +132,31 @@ fn shuffled_sequencing_items(
         .collect();
     wire.shuffle(&mut rand::thread_rng());
     wire
+}
+
+pub(crate) fn decode_sequencing_wire_ids(
+    scope: &str,
+    question_index: usize,
+    items: &[SequencingItem],
+    ids: &[String],
+) -> Option<String> {
+    if !ids.iter().all(|id| id.starts_with("v2:")) {
+        return None;
+    }
+    let wire: std::collections::HashMap<String, &str> = items
+        .iter()
+        .map(|item| {
+            (
+                sequencing_wire_id(scope, question_index, &item.id),
+                item.id.as_str(),
+            )
+        })
+        .collect();
+    let stored = ids
+        .iter()
+        .map(|id| wire.get(id).copied())
+        .collect::<Option<Vec<_>>>()?;
+    serde_json::to_string(&stored).ok()
 }
 
 /// Maps wire ids to stored ids. Rounds of the released version send the stored
@@ -151,18 +179,7 @@ fn sequencing_answer_from_wire(
         return serde_json::to_string(&original).ok();
     }
     if ids.iter().all(|id| id.starts_with("v2:")) {
-        let wire: std::collections::HashMap<String, &str> = items
-            .iter()
-            .map(|item| {
-                let wire_id = sequencing_wire_id(quiz_id, question_index, &item.id);
-                (wire_id, item.id.as_str())
-            })
-            .collect();
-        let stored = ids
-            .iter()
-            .map(|id| wire.get(id).copied())
-            .collect::<Option<Vec<&str>>>()?;
-        return serde_json::to_string(&stored).ok();
+        return decode_sequencing_wire_ids(quiz_id, question_index, items, &ids);
     }
     let versioned = ids.iter().all(|id| id.starts_with("v1:"));
     if !versioned && ids.iter().all(|id| items.iter().any(|item| item.id == *id)) {
@@ -434,6 +451,7 @@ pub async fn handle_get_quiz_solo(
         ));
     }
 
+    authorize_account_quiz_use(&headers, &state, &quiz_id).await?;
     let registry = state.registry.read().await;
     let quiz = registry
         .get_quiz_by_id(&quiz_id)
@@ -542,6 +560,7 @@ pub async fn handle_check_answer(
         ));
     }
 
+    authorize_account_quiz_use(&headers, &state, &quiz_id).await?;
     let registry = state.registry.read().await;
     let quiz = registry
         .get_quiz_by_id(&quiz_id)
@@ -595,7 +614,12 @@ async fn check_answer_response(
     let is_unscored = question.r#type.as_ref().is_some_and(|t| t.is_unscored());
 
     // Calculate points: base × 1000, rounded
-    let points = (eval_result.base * 1000.0).round() as i32;
+    let scored = is_scored_question(question);
+    let points = if scored {
+        (eval_result.base * 1000.0).round() as i32
+    } else {
+        0
+    };
 
     let mut response = CheckAnswerResponse {
         correct: eval_result.correct,
@@ -620,7 +644,7 @@ async fn check_answer_response(
         response.accuracy = Some(eval_result.base);
 
         // Check for sharpshooter achievement (95%+ accuracy on slider)
-        if eval_result.correct && eval_result.base * 100.0 >= 95.0 {
+        if scored && eval_result.correct && eval_result.base * 100.0 >= 95.0 {
             response.achievements = Some(vec!["sharpshooter".to_string()]);
         }
     }
@@ -660,6 +684,9 @@ fn compute_solo_score(
         }
 
         let question = &quiz.questions[idx];
+        if !is_scored_question(question) {
+            continue;
+        }
         let answer_input = solo_answer_input(
             quiz_id,
             idx,
@@ -680,8 +707,37 @@ fn compute_solo_score(
 pub fn count_scored_questions(quiz: &Quizz) -> i32 {
     quiz.questions
         .iter()
-        .filter(|q| !q.r#type.as_ref().is_some_and(|t| t.is_unscored()))
+        .filter(|q| is_scored_question(q))
         .count() as i32
+}
+
+/// Signed-in play checks account rights. Student assignment play uses the
+/// existing anonymous transport, with its own results and submission checks.
+async fn authorize_account_quiz_use(
+    headers: &HeaderMap,
+    state: &AppState,
+    quiz_id: &str,
+) -> Result<(), (StatusCode, String)> {
+    let token = crate::auth::manager_token(headers);
+    let Some(pool) = state.db_pool.as_ref().filter(|_| !token.is_empty()) else {
+        return Ok(());
+    };
+    let allowed = tokio::time::timeout(SOLUTION_LOOKUP_TIMEOUT, async {
+        let user = crate::db::users::session_user(pool, token)
+            .await
+            .map_err(|e| super::internal_error("Failed to check quiz access", e))?;
+        match user {
+            Some(user) => crate::db::quiz_usable_by(pool, quiz_id, &user)
+                .await
+                .map_err(|e| super::internal_error("Failed to check quiz access", e)),
+            None => Ok(true),
+        }
+    })
+    .await
+    .map_err(|e| super::internal_error("Failed to check quiz access", e))??;
+    allowed
+        .then_some(())
+        .ok_or_else(|| (StatusCode::NOT_FOUND, "Quiz not found".to_string()))
 }
 
 /// The quiz ID suffices for shared quizzes. Check the quiz itself, since
@@ -724,16 +780,16 @@ async fn may_see_solutions(
 ) -> Result<(), &'static str> {
     tokio::time::timeout(SOLUTION_LOOKUP_TIMEOUT, async {
         let pool = state.db_pool.as_ref().ok_or("study_denied")?;
-        let token = headers
-            .get("authorization")
-            .and_then(|v| v.to_str().ok())
-            .and_then(|s| s.strip_prefix("Bearer "))
-            .or_else(|| headers.get("x-manager-token").and_then(|v| v.to_str().ok()));
-        let viewer = match token {
-            Some(token) => crate::db::users::session_user(pool, token)
+        let token = crate::auth::manager_token(headers);
+        let viewer = if token.is_empty() {
+            None
+        } else {
+            crate::db::users::session_user(pool, token)
                 .await
-                .map_err(|_| "study_denied")?,
-            None => None,
+                .map_err(|error| {
+                    warn!(%error, "Failed to check study session");
+                    "study_denied"
+                })?
         };
         let (owner, visibility, assignments) =
             sqlx::query_as::<_, (Option<i64>, Option<String>, Vec<serde_json::Value>)>(
@@ -744,7 +800,10 @@ async fn may_see_solutions(
             .bind(quiz_id)
             .fetch_optional(pool)
             .await
-            .map_err(|_| "study_denied")?
+            .map_err(|error| {
+                warn!(%error, "Failed to check study access");
+                "study_denied"
+            })?
             .ok_or("study_denied")?;
         let registry = state.registry.read().await;
         solution_access(
@@ -775,6 +834,7 @@ pub async fn handle_get_quiz_study(
             "Rate limit exceeded".to_string(),
         ));
     }
+    authorize_account_quiz_use(&headers, &state, &quiz_id).await?;
     let registry = state.registry.read().await;
     let quiz = registry
         .get_quiz_by_id(&quiz_id)
@@ -793,7 +853,7 @@ fn study_response(mut quiz: Quizz) -> Result<serde_json::Value, (StatusCode, Str
         question.submitted_by = None;
     }
     let questions = serde_json::to_value(&quiz.questions)
-        .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
+        .map_err(|e| super::internal_error("Failed to build study response", e))?;
     Ok(serde_json::json!({
         "subject": quiz.subject,
         "questions": questions,
@@ -1006,6 +1066,8 @@ pub async fn handle_solo_score(
         }
     }
 
+    authorize_account_quiz_use(&headers, &state, &quiz_id).await?;
+
     // A retry whose first delivery was stored succeeds even if the quiz was edited
     // since, so it is recognised before its answers are checked against the quiz.
     if let Some(confirmed) = confirm_stored_submission(&state, &headers, &quiz_id, &payload).await?
@@ -1073,12 +1135,7 @@ pub async fn handle_solo_score(
                 .bind(&quiz_id)
                 .fetch_optional(pool)
                 .await
-                .map_err(|e| {
-                    (
-                        StatusCode::INTERNAL_SERVER_ERROR,
-                        format!("Failed to load assignment: {}", e),
-                    )
-                })?;
+                .map_err(|e| super::internal_error("Failed to load assignment", e))?;
 
         let Some(metadata) = metadata else {
             warn!(
@@ -1187,7 +1244,7 @@ async fn solo_leaderboard(
         .fetch_all(pool)
         .await
     }
-    .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, format!("Failed to fetch leaderboard: {}", e)))?;
+    .map_err(|e| super::internal_error("Failed to fetch leaderboard", e))?;
 
     let leaderboard = leaderboard
         .into_iter()
@@ -2454,6 +2511,71 @@ mod tests {
             db_pool: None,
             io: socketioxide::SocketIo::builder().build_layer().1,
         }
+    }
+
+    #[tokio::test]
+    async fn rf8_practice_feedback_works_without_leaderboard_points() {
+        let mut quiz = test_quiz();
+        quiz.questions.truncate(1);
+        quiz.questions[0].practice = Some(true);
+        quiz.questions[0].solutions = Some(vec![1]);
+        let answers = [SoloScoreSubmitAnswer {
+            question_index: 0,
+            answer_id: Some(1.0),
+            answer_ids: None,
+            answer_text: None,
+        }];
+        let question = &quiz.questions[0];
+        for (answer, correct) in [(0.0, false), (1.0, true)] {
+            let input = solo_answer_input("rf8", 0, question, Some(answer), None, None);
+            let response = check_answer_response(question, input, std::future::ready(Ok(()))).await;
+            assert_eq!(response.correct, correct);
+            assert_eq!(response.points, Some(0));
+        }
+        assert_eq!(compute_solo_score("rf8", &quiz, Some(&answers)), 0);
+        assert_eq!(count_scored_questions(&quiz), 0);
+    }
+
+    #[tokio::test]
+    async fn rf8_solo_database_errors_have_fixed_responses() {
+        let mut state = solo_test_state("rf8-error", test_quiz()).await;
+        // A closed lazy pool gives a real SQLx error without a database connection.
+        let pool = sqlx::PgPool::connect_lazy("postgres://localhost/unused").unwrap();
+        pool.close().await;
+        state.db_pool = Some(pool);
+        let response = handle_solo_score(
+            HeaderMap::new(),
+            ConnectInfo("192.0.2.8:4000".parse().unwrap()),
+            Path("rf8-error".into()),
+            axum::extract::State(state.clone()),
+            Json(
+                serde_json::from_value(serde_json::json!({
+                    "playerName": "Ada", "assignmentId": "test"
+                }))
+                .unwrap(),
+            ),
+        )
+        .await
+        .err()
+        .unwrap();
+        assert_eq!(
+            response,
+            (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "Failed to load assignment".to_string()
+            )
+        );
+        let response = solo_leaderboard(&state, &HeaderMap::new(), "rf8-error", None)
+            .await
+            .err()
+            .unwrap();
+        assert_eq!(
+            response,
+            (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "Failed to fetch leaderboard".to_string()
+            )
+        );
     }
 
     async fn send_router_request(

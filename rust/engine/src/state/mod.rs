@@ -17,7 +17,7 @@ mod achievement_awards;
 mod recap;
 pub use achievement_awards::*;
 
-fn is_scored_question(question: &Question) -> bool {
+pub fn is_scored_question(question: &Question) -> bool {
     question.practice != Some(true)
         && !question
             .r#type
@@ -99,6 +99,7 @@ impl std::error::Error for GameError {}
 pub struct Answer {
     pub answer_input: AnswerInput,
     pub response_time_ms: i64,
+    pub opaque_item_ids: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -368,6 +369,7 @@ impl GameState {
             Answer {
                 answer_input,
                 response_time_ms,
+                opaque_item_ids: false,
             },
         );
         self.answer_order.push(client_id.to_string());

@@ -51,7 +51,7 @@ pub(crate) use payloads::{broadcast_open_question, build_select_answer_data};
 pub(crate) mod offer_timing_test;
 pub(crate) mod pyramid_items_emit;
 pub(crate) mod timing;
-use pyramid_items_emit::{emit_pyramid_item_grants, emit_pyramid_player_statuses};
+use pyramid_items_emit::emit_pyramid_player_statuses;
 pub(crate) use timing::dwell_auto_or_manual;
 #[cfg(test)]
 pub use timing::request_abort;
@@ -177,7 +177,9 @@ async fn open_question(
         let mut game = game_ref.lock().unwrap();
         // Fresh question → clear per-round confidence votes/outcomes (WP conf-1).
         // Cumulative pyramid_confidence_points persist for the session.
-        crate::socket::manager::game_flow::pyramid_confidence::begin_confidence_round(&mut game);
+        if game.interrupted_question.is_none() {
+            crate::socket::manager::game_flow::pyramid_confidence::begin_confidence_round(&mut game);
+        }
         // `next_or_finish()` (engine/state.rs) already performs the exact
         // ShowLeaderboard -> ShowQuestion transition for `index` when advancing
         // past a question's leaderboard, BEFORE the driver loop gets back here.
@@ -342,35 +344,15 @@ async fn open_answer_window(
             game.shuffled_chunks = None;
             None
         };
-        // Shuffle items for sequencing questions
         let shuffled_items_opt =
-            if question.r#type.as_ref().map(|t| question_type_wire(t)) == Some("sequencing") {
-                if let Some(items) = &question.items {
-                    // Extract item IDs for shuffling
-                    let item_ids: Vec<String> = items.iter().map(|item| item.id.clone()).collect();
-                    if !item_ids.is_empty() {
-                        let shuffled_ids = payloads::shuffle_chunks_with_guard(item_ids);
-                        // Map shuffled IDs back to original items
-                        let id_to_item: std::collections::HashMap<_, _> = items
-                            .iter()
-                            .map(|item| (item.id.clone(), item.clone()))
-                            .collect();
-                        let shuffled: Vec<_> = shuffled_ids
-                            .iter()
-                            .filter_map(|id| id_to_item.get(id).cloned())
-                            .collect();
-                        game.shuffled_items = Some(shuffled.clone());
-                        Some(shuffled)
-                    } else {
-                        None
-                    }
-                } else {
-                    None
-                }
+            if question.r#type == Some(razzoozle_protocol::quizz::QuestionType::Sequencing) {
+                question.items.as_deref().map(|items| {
+                    crate::http::solo::shuffled_sequencing_items(game_id, index, items)
+                })
             } else {
-                game.shuffled_items = None;
                 None
             };
+        game.shuffled_items = shuffled_items_opt.clone();
         let select_data = build_select_answer_data(
             &question,
             total_players,
@@ -567,7 +549,7 @@ async fn run_lifecycle_from(
         // Reveal now — safe to call regardless of WHY the wait ended (timeout,
         // skip, revealAnswer, all-answered): engine.reveal() is phase-guarded,
         // so a reveal already performed by a racing path is a silent no-op.
-        // Reconnects that join from here through `after_reveal_tick` receive
+        // Reconnects that join from here through the mode scoring receive
         // answers_locked first and wait for the authoritative post-tick room
         // resolution instead of projecting the pre-growth ShowResult state.
         let result_resolution_window = begin_result_resolution_window(&game_id);
@@ -587,31 +569,20 @@ async fn run_lifecycle_from(
         let abort_result =
             perform_reveal_and_broadcast(game_ref.clone(), game_id.clone(), io.clone(), true).await;
 
-        // Touch activity on reveal (phase transition)
-        {
-            game_ref.lock().unwrap().touch();
-        }
-
-        // Early-finish hook (generic ModeOutcome — coordination for #884 Pyramid
-        // and #892 DeepSea; flower-specific growth/win lives in flower_battle_tick).
-        // AFTER perform_reveal_and_broadcast, BEFORE result dwell / leaderboard.
-        // Order (WP-958F-R): player SHOW_RESULT + manager SHOW_RESPONSES/answers_locked
-        // already emitted; tick mutates Growth/Sun/Offers/Victory + player status;
-        // then resolution from post-tick state. If tick finishes, game_complete is
-        // final (finish path) — do not emit resolution after.
-        // Early-finish hook: mode-specific outcome check
-        // FlowerBattle returns true = already finished; DeepSea/others return false = continue normal flow
-        let game_mode = {
+        let (game_mode, flower_finished) = {
             let g = game_ref.lock().unwrap();
-            g.selected_modes.experience_mode
+            (
+                g.selected_modes.experience_mode,
+                g.flower_battle_effects.victory_resolved && g.engine.phase == GamePhase::Finished,
+            )
         };
 
         let should_finish = match game_mode {
-            Some(razzoozle_protocol::game::ExperienceMode::FlowerBattle) => {
-                flower_battle_tick::after_reveal_tick(&io, &game_ref, &game_id, Some(&registry))
-                    .await
+            Some(ExperienceMode::FlowerBattle) if flower_finished => {
+                finish_and_broadcast(&io, &game_ref, &game_id, Some(&registry)).await;
+                true
             }
-            Some(razzoozle_protocol::game::ExperienceMode::DeepSeaEscape) => {
+            Some(ExperienceMode::DeepSeaEscape) => {
                 deep_sea_tick::after_reveal_tick(&io, &game_ref, &game_id, Some(&registry)).await
             }
             _ => false,
@@ -621,23 +592,6 @@ async fn run_lifecycle_from(
             result_resolution_window.complete();
             return;
         }
-        // Resolve confidence wagers (WP conf-1). Votes collected during SELECT_ANSWER phase.
-        // Confidence delta applied to pyramid_confidence_points; step recalc includes it.
-        if game_mode == Some(ExperienceMode::PyramidClimb) {
-            let mut game = game_ref.lock().unwrap();
-            crate::socket::manager::game_flow::pyramid_confidence::resolve_pyramid_confidence(
-                &mut game,
-            );
-            // Evaluate pyramid item grants and respawn (WP W2-A/W2-B, R-1 through R-7).
-            let grant_events =
-                crate::socket::manager::game_flow::pyramid_items::evaluate_pyramid_item_grants(
-                    &mut game,
-                );
-            if !grant_events.is_empty() {
-                emit_pyramid_item_grants(&io, &game_id, &game, &grant_events);
-            }
-        }
-
         // The first resolution already includes the wager and item grants.
         emit_post_reveal_resolution(&io, &game_ref, &game_id);
         result_resolution_window.complete();

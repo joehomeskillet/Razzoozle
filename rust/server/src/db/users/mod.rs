@@ -247,25 +247,38 @@ pub async fn mint_session(
     Ok(token)
 }
 
+pub(crate) enum OpenSession {
+    Created { token: String, role: String },
+    CredentialsChanged,
+    AtCapacity,
+}
+
 /// Login: mint a session and apply the session cap, both or neither. Of the valid
 /// sessions, those in `leading` stay first, then the new one, then by last use.
 /// A disconnected host (`away`) wins only a tie in last use.
-/// `None`: sessions that lead a game hold every place, so nothing was changed.
+/// `AtCapacity`: sessions that lead a game hold every place, so nothing was changed.
 /// Call it with the account's write guard to protect the hosting sessions.
-pub async fn open_session(
+pub(crate) async fn open_session(
     pool: &PgPool,
     user_id: i64,
+    verified_hash: &str,
     ttl_days: i64,
     leading: &[String],
     away: &[String],
-) -> Result<Option<String>, String> {
+) -> Result<OpenSession, String> {
     let mut tx = pool.begin().await.map_err(|e| e.to_string())?;
     // Serialize mint and eviction at the database too, including across processes.
-    sqlx::query_scalar::<_, i64>("SELECT id FROM users WHERE id = $1 FOR NO KEY UPDATE")
-        .bind(user_id)
-        .fetch_one(&mut *tx)
-        .await
-        .map_err(|e| e.to_string())?;
+    let role = sqlx::query_scalar::<_, String>(
+        "SELECT role FROM users WHERE id = $1 AND active AND password_hash = $2 FOR NO KEY UPDATE",
+    )
+    .bind(user_id)
+    .bind(verified_hash)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(|e| e.to_string())?;
+    let Some(role) = role else {
+        return Ok(OpenSession::CredentialsChanged);
+    };
     let token = mint_session(&mut *tx, user_id, ttl_days).await?;
     let token_hash = hash_token(&token);
     let dropped: Vec<String> = sqlx::query_scalar(
@@ -288,10 +301,10 @@ pub async fn open_session(
     if dropped.contains(&token_hash) {
         // Dropping the transaction would roll back too, but only later.
         tx.rollback().await.map_err(|e| e.to_string())?;
-        return Ok(None);
+        return Ok(OpenSession::AtCapacity);
     }
     tx.commit().await.map_err(|e| e.to_string())?;
-    Ok(Some(token))
+    Ok(OpenSession::Created { token, role })
 }
 
 /// Retrieve a user by session token. Returns AuthUser if token is valid and not expired.

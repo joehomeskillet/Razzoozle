@@ -119,6 +119,7 @@ pub fn game_to_snapshot(game: &Game) -> serde_json::Value {
                     "answerText": &answer.answer_input.answer_text,
                 },
                 "responseTimeMs": answer.response_time_ms,
+                "opaqueItemIds": answer.opaque_item_ids,
             })
         })
         .collect::<Vec<_>>();
@@ -290,6 +291,9 @@ pub fn game_to_snapshot(game: &Game) -> serde_json::Value {
     // Additive without a version bump: older servers ignore the key, and
     // snapshots without it restore a zero balance.
     snapshot["pyramidConfidencePoints"] = serde_json::json!(game.pyramid_confidence_points);
+    if snapshot["phase"] == "SELECT_ANSWER" && !game.pyramid_confidence_votes.is_empty() {
+        snapshot["pyramidConfidenceVotes"] = serde_json::json!(game.pyramid_confidence_votes);
+    }
     snapshot["startingTeams"] = serde_json::json!(game.starting_teams);
     snapshot["displayPairings"] = serde_json::json!(game.display_pairings);
     snapshot["displayMuted"] = serde_json::json!(game.display_muted);
@@ -858,6 +862,10 @@ fn game_from_snapshot_with_version(
                             answer_text,
                         },
                         response_time_ms,
+                        opaque_item_ids: answer_obj
+                            .get("opaqueItemIds")
+                            .and_then(|v| v.as_bool())
+                            .unwrap_or(false),
                     },
                 );
             }
@@ -1120,10 +1128,12 @@ fn game_from_snapshot_with_version(
             .get("seasonState")
             .and_then(|v| serde_json::from_value(v.clone()).ok())
             .unwrap_or_default(),
-        // WP conf-1: votes and outcomes of the open round are process-local
-        // (same policy as flower_battle_votes). Only the resolved balance counts
-        // towards later steps and is restored.
-        pyramid_confidence_votes: std::collections::HashMap::new(),
+        // WP conf-1: open wagers return with the question, so the reveal after a
+        // restart scores the whole round. A resolved round keeps only its balance.
+        pyramid_confidence_votes: snap
+            .get("pyramidConfidenceVotes")
+            .and_then(|v| serde_json::from_value(v.clone()).ok())
+            .unwrap_or_default(),
         pyramid_confidence_points: snap
             .get("pyramidConfidencePoints")
             .and_then(|value| serde_json::from_value(value.clone()).ok())
@@ -1180,6 +1190,33 @@ fn game_from_snapshot_with_version(
             {
                 game.last_display_status = Some((status, data.clone()));
             }
+        }
+    }
+
+    // Before RF8 the recorded answering status contained the authored IDs.
+    // Restore the playable version before any socket can replay that status.
+    if let Some((Status::SelectAnswer, data)) = &mut game.last_manager_status {
+        let index = game.engine.current_question_index;
+        let items = game
+            .engine
+            .quiz
+            .questions
+            .get(index)
+            .filter(|question| {
+                question.r#type == Some(razzoozle_protocol::quizz::QuestionType::Sequencing)
+            })
+            .and_then(|question| question.items.as_deref());
+        if let Some(items) = items {
+            let wire = crate::http::solo::shuffled_sequencing_items(&game.game_id, index, items);
+            if data.is_object() {
+                data["shuffledItems"] = serde_json::json!(wire);
+            }
+            if let Some((Status::SelectAnswer, data)) = &mut game.last_display_status {
+                if data["shuffledItems"].is_array() {
+                    data["shuffledItems"] = serde_json::json!(wire);
+                }
+            }
+            game.shuffled_items = Some(wire);
         }
     }
 

@@ -300,6 +300,7 @@ mod tests {
                 answer_text: None,
             },
             response_time_ms: 100,
+            opaque_item_ids: false,
         }
     }
 

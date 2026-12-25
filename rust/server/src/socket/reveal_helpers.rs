@@ -1,14 +1,16 @@
 //! Helper functions for the reveal/auto-advance flow — factored to eliminate duplication
 //! between manager:REVEAL_ANSWER handler and player auto-advance on all-answered
 
-use crate::socket::status_emit::emit_plugin_lifecycle;
-use crate::socket::status_emit::send_status_to_manager;
+use crate::socket::lifecycle::{flower_battle_tick, pyramid_items_emit::emit_pyramid_item_grants};
+use crate::socket::manager::game_flow::{pyramid_confidence, pyramid_items};
+use crate::socket::status_emit::{emit_plugin_lifecycle, send_locked_status_to_manager};
 use crate::state::Game;
 use crate::{match_mode_from_str, question_type_wire};
 use razzoozle_engine::eval::normalize_text;
 use razzoozle_engine::round_recap::{compute_round_recap, RoundRecapRow};
 use razzoozle_engine::scoring::competition_ranks;
 use razzoozle_protocol::constants;
+use razzoozle_protocol::game::ExperienceMode;
 use razzoozle_protocol::quizz::{Question, QuestionType, SequencingItem};
 use razzoozle_protocol::status::{
     DropPinPoint, DropPinRevealData, GameStatus, ShowResponsesData, TokenPos,
@@ -526,8 +528,8 @@ pub fn build_manager_show_responses(game: &Game) -> GameStatus {
     })
 }
 
-/// Perform the reveal-only flow: call engine.reveal, broadcast SHOW_RESULT to
-/// each player, and SHOW_RESPONSES to the manager. Phase-guarded via
+/// Resolve the round, including mode scoring, and broadcast SHOW_RESULT to
+/// each player and SHOW_RESPONSES to the manager. Phase-guarded via
 /// `engine.reveal()` — safe to call from multiple racing triggers (cooldown
 /// timeout, manager:skipQuestion/revealAnswer, all-answered): only the first
 /// caller whose reveal succeeds actually broadcasts anything.
@@ -542,14 +544,13 @@ pub async fn perform_reveal_and_broadcast(
     io_handle: SocketIo,
     is_auto_advance: bool,
 ) -> Arc<tokio::sync::Notify> {
-    // Call reveal on engine
-    let (reveal_result, abort_result) = {
-        let mut game = game_ref.lock().unwrap();
-        let scoring_mode = game.engine.scoring_mode;
-        (game.engine.reveal(scoring_mode).ok(), game.arm_abort())
-    };
+    // Snapshots must see either the open round or both sets of scores.
+    let mut game = game_ref.lock().unwrap();
+    let scoring_mode = game.engine.scoring_mode;
+    let revealed = game.engine.reveal(scoring_mode).is_ok();
+    let abort_result = game.arm_abort();
 
-    if let Some(_results) = reveal_result {
+    if revealed {
         if is_auto_advance {
             info!("Answer revealed (auto-advance): gameId={}", game_id);
         } else {
@@ -558,7 +559,6 @@ pub async fn perform_reveal_and_broadcast(
 
         // Send SHOW_RESULT to each player with their personalized data
         {
-            let mut game = game_ref.lock().unwrap();
             let total_players = game.engine.players.len() as i32;
 
             // STEP 1: One-time extraction of constant fields (same across all players)
@@ -624,6 +624,25 @@ pub async fn perform_reveal_and_broadcast(
                 } else {
                     None
                 };
+            let wire_id = |id: &str| {
+                crate::http::solo::sequencing_wire_id(
+                    &game_id,
+                    game.engine.current_question_index,
+                    id,
+                )
+            };
+            let opaque_order = correct_order
+                .as_ref()
+                .map(|order| order.iter().map(|id| wire_id(id)).collect());
+            let opaque_items = items.as_ref().map(|items| {
+                items
+                    .iter()
+                    .map(|item| SequencingItem {
+                        id: wire_id(&item.id),
+                        label: item.label.clone(),
+                    })
+                    .collect()
+            });
 
             // Aggregate text responses for word-cloud and brainstorm questions
             let is_word_cloud = matches!(question.r#type.as_ref(), Some(QuestionType::WordCloud));
@@ -748,8 +767,21 @@ pub async fn perform_reveal_and_broadcast(
                             });
                         reveal
                     });
-                    show_result_data.correct_order = correct_order.clone();
-                    show_result_data.items = items.clone();
+                    let opaque = game
+                        .engine
+                        .current_answers
+                        .get(&player.client_id)
+                        .is_some_and(|answer| answer.opaque_item_ids);
+                    show_result_data.correct_order = if opaque {
+                        opaque_order.clone()
+                    } else {
+                        correct_order.clone()
+                    };
+                    show_result_data.items = if opaque {
+                        opaque_items.clone()
+                    } else {
+                        items.clone()
+                    };
                     show_result_data.correct_token_pos = correct_token_pos.clone();
                     show_result_data.poll = Some(is_unscored);
                     show_result_data.bonus = Some(bonus_flag && result.correct && !is_practice);
@@ -827,12 +859,24 @@ pub async fn perform_reveal_and_broadcast(
 
         // Manager SHOW_RESPONSES + content-free answers_locked display.
         // Works without a connected manager socket (display room still gets
-        // game:experience). Resolution is owned by lifecycle post after_reveal_tick.
-        let manager_status = {
-            let game = game_ref.lock().unwrap();
-            build_manager_show_responses(&game)
-        };
-        send_status_to_manager(&io_handle, &game_ref, &game_id, &manager_status);
+        // game:experience). Resolution is owned by the lifecycle after this lock.
+        let manager_status = build_manager_show_responses(&game);
+        send_locked_status_to_manager(&io_handle, &mut game, &game_id, &manager_status);
+
+        match game.selected_modes.experience_mode {
+            Some(ExperienceMode::FlowerBattle) => {
+                flower_battle_tick::apply_reveal_tick(&io_handle, &mut game, &game_id);
+            }
+            Some(ExperienceMode::PyramidClimb) => {
+                pyramid_confidence::resolve_pyramid_confidence(&mut game);
+                let grants = pyramid_items::evaluate_pyramid_item_grants(&mut game);
+                if !grants.is_empty() {
+                    emit_pyramid_item_grants(&io_handle, &game_id, &game, &grants);
+                }
+            }
+            _ => {}
+        }
+        game.touch();
     }
     abort_result
 }

@@ -100,6 +100,24 @@ fn register_create(socket: &SocketRef, ctx: HandlerCtx) {
                     return;
                 }
 
+                if let Some(pool) = &ctx.db_pool {
+                    let Some(id) = quizz_id.as_deref().filter(|id| !id.is_empty()) else {
+                        socket.emit(constants::game::ERROR_MESSAGE, "errors:quizz.notFound").ok();
+                        return;
+                    };
+                    match crate::db::quiz_usable_by(pool, id, &user).await {
+                        Ok(true) => {}
+                        Ok(false) => {
+                            socket.emit(constants::game::ERROR_MESSAGE, "errors:quizz.notFound").ok();
+                            return;
+                        }
+                        Err(error) => {
+                            tracing::warn!(%error, "game:create could not check quiz access");
+                            socket.emit(constants::game::ERROR_MESSAGE, "errors:game.serverBusy").ok();
+                            return;
+                        }
+                    }
+                }
                 let owner_user_id = Some(user.user_id);
 
                 // Read global config for availability gates

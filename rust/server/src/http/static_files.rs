@@ -87,12 +87,7 @@ pub(super) async fn canonical_static_path(
         }
     })
     .await
-    .map_err(|e| {
-        (
-            StatusCode::INTERNAL_SERVER_ERROR,
-            format!("Task join error: {}", e),
-        )
-    })?;
+    .map_err(|e| super::internal_error("Task join error", e))?;
 
     let canonical = canonical.map_err(|_| (StatusCode::NOT_FOUND, "File not found".to_string()))?;
 
@@ -224,12 +219,7 @@ async fn serve_static_file(
         move || fs::read(&canonical)
     })
     .await
-    .map_err(|e| {
-        (
-            StatusCode::INTERNAL_SERVER_ERROR,
-            format!("Task join error: {}", e),
-        )
-    })?
+    .map_err(|e| super::internal_error("Task join error", e))?
     .map_err(|_| (StatusCode::NOT_FOUND, "File not found".to_string()))?;
 
     let ext = canonical.extension().and_then(|s| s.to_str()).unwrap_or("");
