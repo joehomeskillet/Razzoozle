@@ -1,6 +1,7 @@
 import { MEDIA_TYPES } from "@razzoozle/common/constants"
 import type { QuestionMedia as QuestionMediaType } from "@razzoozle/common/types/game"
 import { useSoundStore } from "@razzoozle/web/features/game/stores/sound"
+import type { CSSProperties } from "react"
 
 interface Props {
   media?: QuestionMediaType
@@ -48,7 +49,25 @@ const QuestionMedia = ({
   const answeringDevice = isAnsweringDevice()
 
   if (media?.type === MEDIA_TYPES.IMAGE) {
-    if (answeringDevice || reserveImageSpace) {
+    if (reserveImageSpace) {
+      return (
+        <img
+          alt={alt}
+          src={media.url}
+          className={`mx-auto w-full rounded-md object-contain lg:h-(--question-preview-height-lg) ${
+            answeringDevice
+              ? "aspect-video max-h-60 max-w-stage-media sm:h-(--question-preview-height) sm:max-h-none sm:max-w-none"
+              : "h-(--question-preview-height)"
+          }`}
+          style={{
+            "--question-preview-height": "28vh",
+            // The header, two question lines, timer and name bar need room on short laptops.
+            "--question-preview-height-lg": answeringDevice ? "clamp(28vh, 100vh - 25rem, 42vh)" : "42vh",
+          } as CSSProperties}
+        />
+      )
+    }
+    if (answeringDevice) {
       return <img alt={alt} src={media.url} className={ANSWERING_MEDIA_CLASS} />
     }
     return (

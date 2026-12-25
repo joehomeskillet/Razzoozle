@@ -678,37 +678,66 @@ async function expectMediaLoaded(player: Locator, media: string) {
 const twoLines = "Welche dieser Städte liegen direkt an der Aare?"
 const threeLines = "Welche dieser vier Schweizer Städte liegen direkt an der Aare und haben eine alte Holzbrücke?"
 
-for (const viewport of PLAYER_VIEWPORTS) {
-  test.describe(`question preview at ${viewport.width}x${viewport.height}`, () => {
-    test.use({ deviceScaleFactor: viewport === PHONE ? 2 : 3 })
+const LAPTOP_PREVIEW_VIEWPORTS = [
+  { width: 1366, height: 650 },
+  { width: 1280, height: 720 },
+  { width: 1024, height: 768 },
+]
 
-    test("reserves space and keeps the timer in place while the image loads", async ({ page }) => {
-      const url = "https://slow-media.invalid/preview.svg"
-      let release = () => {}
-      const imagePending = new Promise<void>((resolve) => { release = resolve })
-      await page.route(url, async (route) => {
-        await imagePending
-        await route.fulfill({
-          contentType: "image/svg+xml",
-          body: '<svg xmlns="http://www.w3.org/2000/svg" width="800" height="600"/>',
+for (const { role, path, viewports } of [
+  { role: "player", path: "/party/game-1", viewports: [...PLAYER_VIEWPORTS, ...LAPTOP_PREVIEW_VIEWPORTS] },
+  { role: "manager", path: "/party/manager/game-1", viewports: [...STAGE_VIEWPORTS, ...LAPTOP_PREVIEW_VIEWPORTS] },
+  { role: "beamer", path: "/display/play", viewports: [...STAGE_VIEWPORTS, ...LAPTOP_PREVIEW_VIEWPORTS, { width: 800, height: 768 }, { width: 3840, height: 2160 }] },
+]) {
+  for (const viewport of viewports) {
+    const phone = PLAYER_VIEWPORTS.includes(viewport)
+    const size = `${viewport.width}x${viewport.height}`
+    test.describe(`question preview for ${role} at ${size}`, () => {
+      test.use({ deviceScaleFactor: phone ? viewport === PHONE ? 2 : 3 : 1 })
+
+      const questions = phone ? [threeLines] : [choiceQuestion.question, "Welche dieser vier Schweizer Städte  \nliegen direkt an der Aare?"]
+      for (const [index, question] of questions.entries()) {
+        const shape = phone ? "long" : index === 0 ? "single-line" : "two-line"
+        test(`keeps the ${shape} question, image and timer visible while loading`, async ({ page }) => {
+          const url = "https://slow-media.invalid/preview.svg"
+          let release = () => {}
+          const imagePending = new Promise<void>((resolve) => { release = resolve })
+          await page.route(url, async (route) => {
+            await imagePending
+            await route.fulfill({
+              contentType: "image/svg+xml",
+              body: '<svg xmlns="http://www.w3.org/2000/svg" width="800" height="600"><rect width="100%" height="100%" fill="navy"/></svg>',
+            })
+          })
+          if (role !== "player") await page.addInitScript((url) => history.replaceState(null, "", url), path)
+          await openStage(page, viewport, {
+            status: "SHOW_QUESTION",
+            manager: role === "manager",
+            beamer: role === "beamer",
+            data: { question, cooldown: 5, media: { type: "image", url } },
+          })
+          const heading = page.getByTestId("question-text")
+          const image = heading.locator("..").locator("img")
+          const timer = page.getByRole("timer")
+          await expect(image).toBeVisible()
+          await page.evaluate(() => document.fonts.ready)
+          const parts = [heading, image, timer]
+          const before = await Promise.all(parts.map(box))
+          const hiddenBefore = (await Promise.all(parts.map(hiddenEdges))).flat()
+          release()
+
+          await expectMediaLoaded(image, "image")
+          expect(hiddenBefore).toEqual([])
+          expect((await Promise.all(parts.map(hiddenEdges))).flat()).toEqual([])
+          expect(await Promise.all(parts.map(box))).toEqual(before)
+          if (role !== "player") {
+            const heightRatio = viewport.width >= 1024 ? 0.42 : 0.28
+            expect(before[1]!.height).toBeCloseTo(viewport.height * heightRatio, 0)
+          }
         })
-      })
-      await openStage(page, viewport, {
-        status: "SHOW_QUESTION",
-        data: { question: threeLines, cooldown: 5, media: { type: "image", url } },
-      })
-      const image = page.getByRole("img", { name: threeLines })
-      const timer = page.getByRole("timer")
-      const before = await box(image)
-      const timerTop = (await box(timer)).y
-      release()
-
-      await expectMediaLoaded(image, "image")
-      expect(before.height).toBeGreaterThan(0)
-      expect(await box(image)).toEqual(before)
-      expect((await box(timer)).y).toBe(timerTop)
+      }
     })
-  })
+  }
 }
 
 // Chrome 100 drops every rule with :has(), which came with Chrome 105.

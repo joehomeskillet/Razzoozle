@@ -8,7 +8,7 @@ import { QuestionStage } from "./QuestionStage"
 vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key }) }))
 
 describe("QuestionStage", () => {
-  it("reserves the answer phase's media box before the preview image loads", () => {
+  it("renders the preview image and timer before the image loads", () => {
     const html = renderToStaticMarkup(
       <Question data={{
         question: "Welche Stadt?",
@@ -18,8 +18,7 @@ describe("QuestionStage", () => {
     )
 
     expect(html).toContain('alt="Welche Stadt?"')
-    expect(html).toContain("aspect-video")
-    expect(html).toContain("max-w-stage-media")
+    expect(html).toContain('src="/city.png"')
     expect(html).toContain('role="timer"')
   })
 
