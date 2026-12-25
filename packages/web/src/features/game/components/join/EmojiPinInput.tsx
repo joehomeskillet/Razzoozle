@@ -13,6 +13,15 @@ interface Props {
   disabled?: boolean
 }
 
+// Same fold for the query and the visible name: accents and ’ must not hide a hit.
+function normalizeEmojiSearch(value: string): string {
+  return value
+    .normalize("NFD")
+    .replace(/\p{M}/gu, "")
+    .replace(/\u2019/g, "'")
+    .toLowerCase()
+}
+
 const EmojiPinInput = ({ value, onChange, error, disabled = false }: Props) => {
   const { t } = useTranslation()
   const [emojiSet, setEmojiSet] = useState<EmojiPinSetEntry[]>([])
@@ -45,7 +54,8 @@ const EmojiPinInput = ({ value, onChange, error, disabled = false }: Props) => {
   }, [])
 
   // Keep the wire symbol and legacy search alias alongside the translated name.
-  const query = searchQuery.trim().toLowerCase()
+  const trimmedQuery = searchQuery.trim()
+  const query = normalizeEmojiSearch(trimmedQuery)
   const filteredEmoji = activeSlot === null ? [] : emojiSet
     .map(({ emoji, label }) => ({
       emoji,
@@ -53,7 +63,9 @@ const EmojiPinInput = ({ value, onChange, error, disabled = false }: Props) => {
       name: t(`game:emojiPin.names.${emoji}`, { defaultValue: label }),
     }))
     .filter(({ emoji, label, name }) =>
-      name.toLowerCase().includes(query) || label.toLowerCase().includes(query) || emoji.includes(query),
+      normalizeEmojiSearch(name).includes(query) ||
+      normalizeEmojiSearch(label).includes(query) ||
+      emoji.includes(trimmedQuery.toLowerCase()),
     )
 
   const handleSlotClick = (index: number) => {
