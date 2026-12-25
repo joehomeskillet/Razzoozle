@@ -7,7 +7,7 @@ import { createRoot, type Root } from "react-dom/client"
 import { renderToStaticMarkup } from "react-dom/server"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
-const { store, handlers, socket, search } = vi.hoisted(() => {
+const { store, handlers, socket, search, navigate } = vi.hoisted(() => {
   const state: Record<string, unknown> = {
     token: null as string | null,
     status: null,
@@ -31,12 +31,15 @@ const { store, handlers, socket, search } = vi.hoisted(() => {
     handlers: new Map<string, Set<(_payload: unknown) => void>>(),
     socket: { connected: false, emit: vi.fn() },
     search: { gameId: "game-a" as string | undefined },
+    navigate: vi.fn(),
   }
 })
 
 vi.mock("@razzoozle/web/features/game/stores/manager", () => ({
-  useManagerStore: (selector?: (_s: typeof store) => unknown) =>
-    selector ? selector(store) : store,
+  useManagerStore: Object.assign(
+    (selector?: (_s: typeof store) => unknown) => selector ? selector(store) : store,
+    { setState: (state: Partial<typeof store>) => Object.assign(store, state) },
+  ),
 }))
 
 vi.mock("@razzoozle/web/features/game/contexts/socket-context", () => ({
@@ -60,6 +63,7 @@ vi.mock("@razzoozle/web/features/game/contexts/socket-context", () => ({
 
 vi.mock("@tanstack/react-router", () => ({
   createFileRoute: () => (opts: unknown) => opts,
+  useNavigate: () => navigate,
   useSearch: () => search,
 }))
 
@@ -80,10 +84,12 @@ vi.mock("@razzoozle/web/features/game/components/GameWrapper", () => ({
   ),
 }))
 
+import { Route as RegisterRoute } from "../index"
 import { Route } from "../play"
 
 const Page = (Route as unknown as { component: () => React.ReactElement })
   .component
+const RegisterPage = (RegisterRoute as unknown as { component: typeof Page }).component
 
 const receive = (event: string, payload?: unknown) => {
   const set = handlers.get(event)
@@ -305,6 +311,7 @@ describe("display/play reconnect", () => {
     search: "",
     pathname: "/display/play",
     hash: "",
+    origin: "http://fixture.test",
   }
 
   const mount = () => {
@@ -423,6 +430,41 @@ describe("display/play reconnect", () => {
     expect(sent(EVENTS.MANAGER.RECONNECT)).toEqual([
       [EVENTS.MANAGER.RECONNECT, { gameId: "game-b" }],
     ])
+  })
+
+  it("drops the previous game stage before opening a new code pairing", () => {
+    socket.connected = true
+    mount()
+    receive(EVENTS.GAME.STATUS, finished)
+    receive(EVENTS.EXPERIENCE.TRANSITION, {
+      mode: "classic",
+      phase: "game_complete",
+      terminalView: "final_results",
+      resultsProjection: {
+        displayResults: [{ username: "Alice", points: 300, rank: 1 }],
+      },
+    })
+    paint()
+    expect(allText(container)).toContain("Alice")
+
+    act(() => root.render(createElement(RegisterPage)))
+    expect(sent(EVENTS.DISPLAY.REGISTER)).toHaveLength(1)
+    receive(EVENTS.DISPLAY.PAIR_SUCCESS, { gameId: "game-b" })
+    expect(navigate).toHaveBeenLastCalledWith({
+      to: "/display/play",
+      search: { gameId: "game-b" },
+    })
+    search.gameId = "game-b"
+    mount()
+    expect(allText(container)).toContain("Waiting for the game")
+
+    receive(EVENTS.GAME.STATUS, {
+      name: "SHOW_QUESTION",
+      data: { question: "Question from game B", cooldown: 0 },
+    })
+    paint()
+    expect(allText(container)).toContain("Question from game B")
+    expect(allText(container)).not.toContain("Alice")
   })
 
   it("lets a display join a new game after its repeat join is rejected", () => {
