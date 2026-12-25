@@ -1004,9 +1004,18 @@ mod tests {
             if path.extension().and_then(|x| x.to_str()) != Some("json") {
                 continue;
             }
-            let template = load_template_file(&path).unwrap();
-            if let Err(error) = super::quiz_questions_from_template(&template) {
-                panic!("{}: {error:?}", path.display());
+            let mut template = load_template_file(&path).unwrap();
+            let mut quiz_questions = super::quiz_questions_from_template(&template)
+                .unwrap_or_else(|error| panic!("{}: {error:?}", path.display()));
+            for questions in [
+                template["questions"].as_array_mut().unwrap(),
+                quiz_questions.as_array_mut().unwrap(),
+            ] {
+                super::validate_template_questions(
+                    questions,
+                    crate::socket::validation::validate_and_normalize_question,
+                )
+                .unwrap_or_else(|error| panic!("{}: {error:?}", path.display()));
             }
             checked += 1;
         }

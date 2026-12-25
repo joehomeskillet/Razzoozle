@@ -168,14 +168,11 @@ for (const format of ["sheets", "summary"]) {
   test(`credentials print as ${format} without the app backdrop or an extra page`, async ({ page }) => {
     await open(page, "/print")
     await page.evaluate(() => {
-      window.print = () => { document.documentElement.dataset.printSnapshot = document.body.outerHTML }
+      window.print = () => { document.documentElement.dataset.printRequested = "true" }
     })
     await page.getByTestId(`print-format-${format}`).check()
     await page.getByRole("button", { name: "Print credentials" }).click()
-    await expect(page.locator("html")).toHaveAttribute("data-print-snapshot", /Ada Example/)
-    await page.evaluate(() => {
-      document.body.outerHTML = document.documentElement.dataset.printSnapshot!
-    })
+    await expect(page.locator("html")).toHaveAttribute("data-print-requested", "true")
     await page.emulateMedia({ media: "print" })
     await expect(page.locator("#root")).toBeHidden()
     const printed = page.locator(format === "sheets" ? ".print-sheet" : ".print-summary")
@@ -183,5 +180,7 @@ for (const format of ["sheets", "summary"]) {
     await expect(printed.first()).toBeVisible()
     const pdf = await page.pdf({ preferCSSPageSize: true })
     expect(pdf.toString("latin1").match(/\/Type\s*\/Page\b/g)).toHaveLength(format === "sheets" ? 2 : 1)
+    await page.evaluate(() => { window.dispatchEvent(new Event("afterprint")) })
+    await expect(printed.first()).toBeHidden()
   })
 }

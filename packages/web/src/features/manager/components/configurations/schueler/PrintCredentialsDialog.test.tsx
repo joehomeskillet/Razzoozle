@@ -15,6 +15,7 @@ import {
   resetHarness,
   sent,
   setConnected,
+  unmount,
 } from "../testHarness"
 import PrintCredentialsDialog from "./PrintCredentialsDialog"
 import PrintSheets from "./PrintSheets"
@@ -211,11 +212,12 @@ describe("printed credentials", () => {
   describe("loading lifecycle on error and disconnect/reconnect", () => {
     afterEach(resetHarness)
 
-    it("isolates the credentials portal while the browser prints", async () => {
+    it.each(["afterprint", "print error", "unmount"])("cleans up print mode on %s", async (end) => {
       vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] })
       const print = vi.fn(() => {
         expect(document.body.hasAttribute("data-print-credentials")).toBe(true)
         expect(collectText(container)).toContain("Ada Example")
+        if (end === "print error") throw new Error("Print failed")
       })
       const close = vi.fn()
       const container = await mount(
@@ -223,15 +225,37 @@ describe("printed credentials", () => {
           <PrintCredentialsDialog open onOpenChange={close} students={students} classes={[classroom]} />
         </I18nextProvider>,
       )
-      Object.assign(window, { print })
+      const printEvents = new EventTarget()
+      Object.assign(window, {
+        print,
+        addEventListener: printEvents.addEventListener.bind(printEvents),
+        removeEventListener: printEvents.removeEventListener.bind(printEvents),
+      })
       await reply(EVENTS.CLASS.PINS_DATA, { classId: 1, pins: [{ studentId: 1, pin: "🐱🕷️✈️🐶", active: true }] })
       const printButton = findButtonByText(container, "Print credentials")!
       const key = Object.keys(printButton).find((name) => name.startsWith("__reactProps"))!
       await act(async () => Reflect.get(printButton, key).onClick())
       await act(async () => vi.advanceTimersByTime(100))
       expect(print).toHaveBeenCalledOnce()
+      expect(close).not.toHaveBeenCalled()
+      if (end === "print error") {
+        expect(isButtonDisabled(findButtonByText(container, "Print credentials"))).toBe(false)
+        expect(toast.error).toHaveBeenCalledOnce()
+      } else {
+        expect(document.body.hasAttribute("data-print-credentials")).toBe(true)
+        expect(collectText(container)).toContain("🐱")
+      }
+      if (end === "unmount") {
+        await unmount()
+        expect(document.body.hasAttribute("data-print-credentials")).toBe(false)
+      }
+      await act(async () => {
+        printEvents.dispatchEvent(new Event("afterprint"))
+        printEvents.dispatchEvent(new Event("afterprint"))
+      })
       expect(document.body.hasAttribute("data-print-credentials")).toBe(false)
-      expect(close).toHaveBeenCalledWith(false)
+      if (end === "afterprint") expect(close).toHaveBeenCalledExactlyOnceWith(false)
+      else expect(close).not.toHaveBeenCalled()
     })
 
     it("keeps loading on a foreign CLASS.ERROR and stops with an error after 15 seconds", async () => {
