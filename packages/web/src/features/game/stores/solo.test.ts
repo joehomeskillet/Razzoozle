@@ -7,7 +7,7 @@
 
 import type { SoloQuestion } from "@razzoozle/common/types/game"
 import { afterEach, describe, expect, it, vi } from "vitest"
-import { useSoloStore } from "./solo"
+import { SOLO_SCORE_TIMEOUT_MS, useSoloStore } from "./solo"
 
 function makeQuestion(text: string): SoloQuestion {
   return {
@@ -30,6 +30,7 @@ function createDeferred<T>() {
 }
 
 afterEach(() => {
+  vi.useRealTimers()
   vi.unstubAllGlobals()
   useSoloStore.getState().reset()
 })
@@ -159,6 +160,73 @@ describe("useSoloStore.finishGame", () => {
       reason: "other",
       status: 500,
     })
+  })
+
+  it("aborts a hung score POST and retries the same answers with the same submissionId", async () => {
+    vi.useFakeTimers()
+    const answers = [
+      {
+        questionIndex: 0,
+        correct: true,
+        points: 100,
+        achievements: [],
+        answerId: 1,
+      },
+    ]
+    const fetchMock = vi.fn((_url: string, init?: RequestInit) => {
+      return new Promise((_resolve, reject) => {
+        const signal = init?.signal
+        const abort = () => {
+          reject(new DOMException("The operation was aborted.", "AbortError"))
+        }
+        if (!signal) return
+        if (signal.aborted) {
+          abort()
+          return
+        }
+        signal.addEventListener("abort", abort)
+      })
+    })
+    vi.stubGlobal("fetch", fetchMock)
+
+    useSoloStore.setState({
+      quizzId: "quizz-1",
+      assignmentId: "assign-123",
+      playerName: "Alex",
+      totalPoints: 100,
+      answers,
+      phase: "finished",
+    })
+
+    const pending = useSoloStore.getState().finishGame("quizz-1")
+    expect(useSoloStore.getState().isSubmittingScore).toBe(true)
+    await vi.advanceTimersByTimeAsync(SOLO_SCORE_TIMEOUT_MS)
+    await pending
+
+    expect(useSoloStore.getState().isSubmittingScore).toBe(false)
+    expect(useSoloStore.getState().submitError).toEqual({ kind: "network" })
+    expect(useSoloStore.getState().submissionId).toEqual(expect.any(String))
+    expect(useSoloStore.getState().answers).toEqual(answers)
+
+    const firstBody = JSON.parse(fetchMock.mock.calls[0]?.[1]?.body as string) as {
+      submissionId: string
+      answers: unknown
+    }
+    fetchMock.mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({ leaderboard: [] }),
+    })
+    await useSoloStore.getState().finishGame("quizz-1")
+
+    const retryBody = JSON.parse(fetchMock.mock.calls[1]?.[1]?.body as string) as {
+      submissionId: string
+      answers: unknown
+      assignmentId?: string
+    }
+    expect(retryBody.submissionId).toBe(firstBody.submissionId)
+    expect(retryBody.answers).toEqual(firstBody.answers)
+    expect(retryBody.assignmentId).toBe("assign-123")
+    expect(useSoloStore.getState().submitError).toBeNull()
   })
 
   it("sets a network submitError when the request throws, distinct from a server rejection", async () => {

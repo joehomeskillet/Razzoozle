@@ -694,8 +694,8 @@ const buildQuestionValidator = (strict: boolean) => {
 }
 
 const typeSpecificFields = [
-  [["slider"], ["min", "max", "step", "unit"]],
-  [["slider", "mathematik"], ["correct"]],
+  [["slider"], ["min", "max", "step"]],
+  [["slider", "mathematik"], ["correct", "unit"]],
   [["mathematik"], ["tolerance", "decimals"]],
   [["type-answer"], ["acceptedAnswers", "matchMode"]],
   [["sentence-builder"], ["chunks"]],

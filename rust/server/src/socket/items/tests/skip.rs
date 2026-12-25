@@ -1,5 +1,50 @@
 use super::*;
 
+#[tokio::test]
+async fn pyramid_last_skip_keeps_confidence_window_open() {
+    let (client, io, socket, server) = PollingSocketClient::connect().await;
+    let (registry, game_ref, game_id, token) = setup_game("client-a").await;
+    let abort = {
+        let mut game = game_ref.lock().unwrap();
+        game.add_player("other-socket".into(), "client-b".into(), "Bob".into(), None)
+            .unwrap();
+        game.engine
+            .record_answer("client-b", Some(0), None, None)
+            .unwrap();
+        assert_eq!(game.completed_player_count(), 1);
+        game.arm_abort()
+    };
+    register(
+        &socket,
+        HandlerCtx {
+            registry,
+            io,
+            client_id: "client-a".into(),
+            db_pool: None,
+            session_token: None,
+            satellite_token: None,
+            user_cache: Arc::new(RwLock::new(None)),
+        },
+    );
+    client
+        .send_event(
+            constants::player::ITEM_APPLY,
+            serde_json::json!({"gameId": game_id, "questionIndex": 0, "itemId": "skip", "playerToken": token}),
+        )
+        .await;
+    assert!(client.poll_events().await.iter().any(|(event, payload)| {
+        event == constants::player::ITEM_RESULT && payload["accepted"] == true
+    }));
+    assert_eq!(game_ref.lock().unwrap().completed_player_count(), 2);
+    assert!(
+        tokio::time::timeout(Duration::from_millis(200), abort.notified())
+            .await
+            .is_err(),
+        "the last skip must leave time for the other player's wager"
+    );
+    server.abort();
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn wire_skip_consumes_inventory_and_marks_only_current_question() {
     let (client, io, socket, server) = PollingSocketClient::connect().await;
