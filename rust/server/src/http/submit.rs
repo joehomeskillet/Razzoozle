@@ -80,10 +80,9 @@ pub async fn handle_submit(
         return Err((StatusCode::TOO_MANY_REQUESTS, "Queue full".to_string()));
     }
 
-    // Namespace the id per owner so a deterministic slug cannot collide across
-    // owners — a colliding slug otherwise hits the ON CONFLICT path and could let a
-    // submitter to one manager's token overwrite another manager's submission.
-    let id = format!("{}-{}", owner_id, slug_id(&q_text));
+    // A new id for every accepted submit. The same question text must not reuse
+    // a row and set a reviewed status back to pending.
+    let id = Uuid::new_v4().to_string();
 
     db::insert_submission(
         &db_pool,
@@ -102,27 +101,6 @@ pub async fn handle_submit(
     })?;
 
     Ok(StatusCode::CREATED)
-}
-
-/// Slug a question text into a safe id, mirroring the public socket submit path.
-fn slug_id(text: &str) -> String {
-    let mut s = String::new();
-    let mut last_dash = false;
-    for c in text.chars() {
-        if c.is_ascii_alphanumeric() {
-            s.push(c.to_ascii_lowercase());
-            last_dash = false;
-        } else if !last_dash {
-            s.push('-');
-            last_dash = true;
-        }
-    }
-    let s = s.trim_matches('-').chars().take(48).collect::<String>();
-    if s.is_empty() {
-        Uuid::new_v4().simple().to_string()
-    } else {
-        s
-    }
 }
 
 #[cfg(test)]
@@ -196,5 +174,123 @@ mod tests {
                 (StatusCode::BAD_REQUEST, expected.to_string())
             );
         }
+    }
+
+    async fn disposable_pool() -> PgPool {
+        let url = std::env::var("DATABASE_URL")
+            .or_else(|_| std::env::var("TEST_DATABASE_URL"))
+            .expect("set disposable test DATABASE_URL");
+        std::env::set_var("DATABASE_URL", &url);
+        assert_eq!(crate::migrate::execute_migrate().await, 0);
+        PgPool::connect(&url)
+            .await
+            .expect("connect disposable test database")
+    }
+
+    #[tokio::test]
+    #[ignore = "requires disposable PostgreSQL"]
+    async fn g2_submission_same_text_keeps_reviewed_status() {
+        let pool = disposable_pool().await;
+        let name = format!("g2-submit-{}", Uuid::new_v4());
+        let user_id = db::users::create_user(&pool, &name, "test-only", "user")
+            .await
+            .unwrap();
+        let db_pool = Some(pool.clone());
+        let token = db::users::get_submit_token(&db_pool, user_id)
+            .await
+            .unwrap();
+        let question = json!({
+            "question": "What is 2+2?",
+            "type": "choice",
+            "answers": ["3", "4"],
+            "solutions": [1],
+            "cooldown": 5,
+            "time": 20
+        });
+        let other_answers = json!({
+            "question": "What is 2+2?",
+            "type": "choice",
+            "answers": ["4", "5"],
+            "solutions": [0],
+            "cooldown": 5,
+            "time": 20
+        });
+        let submit = |submitted_by: &str, question: serde_json::Value| {
+            handle_submit(
+                Path(token.clone()),
+                State(db_pool.clone()),
+                Json(SubmitRequest {
+                    submitted_by: submitted_by.into(),
+                    question,
+                    category: None,
+                }),
+            )
+        };
+
+        submit("Anna", question.clone()).await.unwrap();
+        let listed = || async {
+            sqlx::query_as::<_, (String, String, String)>(
+                "SELECT id, status, submitted_by FROM submissions \
+                 WHERE owner_id = $1 AND question->>'question' = 'What is 2+2?' \
+                 ORDER BY submitted_at ASC, id ASC",
+            )
+            .bind(user_id)
+            .fetch_all(&pool)
+            .await
+        };
+        let first = listed().await.unwrap();
+        assert_eq!(first.len(), 1);
+        let first_id = first[0].0.clone();
+        sqlx::query("UPDATE submissions SET status = 'approved' WHERE id = $1")
+            .bind(&first_id)
+            .execute(&pool)
+            .await
+            .unwrap();
+
+        submit("Anna", question.clone()).await.unwrap();
+        let after_double_click = listed().await.unwrap();
+
+        submit("Ben", question.clone()).await.unwrap();
+        let after_other_person = listed().await.unwrap();
+
+        submit("Anna", other_answers).await.unwrap();
+        let after_other_answers = listed().await.unwrap();
+
+        sqlx::query(
+            "UPDATE submissions SET submitted_at = now() - interval '61 seconds' WHERE id = $1",
+        )
+        .bind(&first_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+        submit("Anna", question).await.unwrap();
+        let after_window = listed().await.unwrap();
+
+        sqlx::query("DELETE FROM submissions WHERE owner_id = $1")
+            .bind(user_id)
+            .execute(&pool)
+            .await
+            .unwrap();
+        sqlx::query("DELETE FROM users WHERE id = $1")
+            .bind(user_id)
+            .execute(&pool)
+            .await
+            .unwrap();
+
+        assert_eq!(
+            after_double_click,
+            vec![(first_id.clone(), "approved".to_string(), "Anna".to_string())]
+        );
+        assert_eq!(after_other_person.len(), 2, "{after_other_person:?}");
+        assert_eq!(after_other_person[0].0, first_id);
+        assert_eq!(after_other_person[0].1, "approved");
+        assert_eq!(after_other_person[1].2, "Ben");
+        assert_eq!(after_other_answers.len(), 3, "{after_other_answers:?}");
+        assert_eq!(after_other_answers[0].1, "approved");
+        assert_eq!(after_window.len(), 4, "{after_window:?}");
+        assert_eq!(after_window[0].0, first_id);
+        assert_eq!(after_window[0].1, "approved");
+        assert_eq!(after_window[3].1, "pending");
+        assert_eq!(after_window[3].2, "Anna");
     }
 }
