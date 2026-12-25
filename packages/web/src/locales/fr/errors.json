@@ -9,6 +9,8 @@
     "invalidInviteCode": "Code d'invitation invalide",
     "usernameTooLong": "Le pseudo ne peut pas dépasser 20 caractères",
     "usernameTooShort": "Le pseudo doit faire au moins 4 caractères",
+    "nameTooLong": "Le nom ne peut pas dépasser 100 caractères",
+    "nameInvalidCharacter": "Le nom contient un caractère non valide",
     "roleConflict": "Ce compte est déjà connecté avec un autre rôle."
   },
   "avatar": {

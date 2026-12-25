@@ -496,6 +496,15 @@ const buildQuestionValidator = (strict: boolean) => {
                 })
               }
             })
+            // Without an active word nobody can answer the question.
+            const disabled = new Set(q.disabledTokens)
+            if (q.tokens.every((_, i) => disabled.has(i))) {
+              ctx.addIssue({
+                code: "custom",
+                message: "errors:quizz.invalidDisabledToken",
+                path: ["disabledTokens"],
+              })
+            }
           }
         }
         if (!q.posSet || q.posSet.length === 0) {
@@ -707,7 +716,8 @@ const typeSpecificFields = [
   [["drop-pin"], ["hotspots", "hotspotSpace"]],
 ] satisfies [string[], string[]][]
 
-export const questionValidator = z.preprocess((value) => {
+/** Drops fields left by older editors after a question type change. Mirrors validation.rs. */
+const dropUnusedFields = (value: unknown) => {
   if (value === null || typeof value !== "object" || Array.isArray(value)) return value
 
   const question: Record<string, unknown> = { ...value }
@@ -717,10 +727,18 @@ export const questionValidator = z.preprocess((value) => {
     for (const field of fields) delete question[field]
   }
   return question
-}, buildQuestionValidator(true))
+}
+
+export const questionValidator = z.preprocess(
+  dropUnusedFields,
+  buildQuestionValidator(true),
+)
 
 /** Back-compatible read validator for already-saved quizzes on disk. */
-export const questionReadValidator = buildQuestionValidator(false)
+export const questionReadValidator = z.preprocess(
+  dropUnusedFields,
+  buildQuestionValidator(false),
+)
 
 const buildQuizzValidator = (
   qSchema: typeof questionValidator | typeof questionReadValidator,

@@ -889,11 +889,19 @@ pub async fn handle_solo_score(
     // ── STRUCTURE VALIDATION (SEC-05 DoS guards) ───────────────────────────────
     // Prevent oversized payloads: player name, assignment ID, answer text lengths.
 
-    // Validate player name length
-    if payload.player_name.len() > crate::state::SOLO_SCORE_PLAYER_NAME_MAX {
+    // Validate player name (same rule as storedNameValidator in packages/common)
+    let player_name = payload.player_name.trim();
+    if player_name.is_empty() {
+        return Err((
+            StatusCode::BAD_REQUEST,
+            "Player name is required".to_string(),
+        ));
+    }
+    let player_name_length = player_name.chars().count();
+    if player_name_length > crate::state::SOLO_SCORE_PLAYER_NAME_MAX {
         warn!(
             "solo_score: playerName exceeds max ({} > {})",
-            payload.player_name.len(),
+            player_name_length,
             crate::state::SOLO_SCORE_PLAYER_NAME_MAX
         );
         return Err((
@@ -902,6 +910,14 @@ pub async fn handle_solo_score(
                 "Player name exceeds maximum length of {}",
                 crate::state::SOLO_SCORE_PLAYER_NAME_MAX
             ),
+        ));
+    }
+
+    // PostgreSQL text cannot hold U+0000.
+    if player_name.contains('\0') {
+        return Err((
+            StatusCode::BAD_REQUEST,
+            "Player name contains an invalid character".to_string(),
         ));
     }
 
@@ -1017,7 +1033,7 @@ pub async fn handle_solo_score(
         pool,
         &SoloResult {
             quiz_id: &quiz_id,
-            player_name: &payload.player_name,
+            player_name,
             score: final_score,
             answered_at: now,
             assignment_id: payload.assignment_id.as_deref(),
@@ -1543,6 +1559,36 @@ mod tests {
             .await;
             let status = score.map_or_else(|e| e.0, |_| StatusCode::OK);
             assert_eq!(status, score_status, "score {question_index}/{answer_id}");
+        }
+    }
+
+    #[tokio::test]
+    async fn names_follow_the_column_width() {
+        let state = AppState {
+            registry: std::sync::Arc::new(tokio::sync::RwLock::new(
+                crate::state::GameRegistry::new(&None, test_quiz()).await,
+            )),
+            db_pool: None,
+            io: socketioxide::SocketIo::builder().build_layer().1,
+        };
+        // A name that passes ends at the unknown quiz.
+        for (name, expected) in [
+            ("A".to_string(), 404),
+            (format!("\u{85} {} ", "🌳".repeat(100)), 404),
+            (String::new(), 400),
+            (" \t\u{85}".to_string(), 400),
+            ("🌳".repeat(101), 400),
+            ("A".repeat(101), 400),
+            ("An\0na".to_string(), 400),
+        ] {
+            let result = handle_solo_score(
+                ConnectInfo(SocketAddr::from(([10, 77, 1, 3], 1))),
+                Path("unknown".to_string()),
+                axum::extract::State(state.clone()),
+                Json(serde_json::from_value(serde_json::json!({ "playerName": name })).unwrap()),
+            )
+            .await;
+            assert_eq!(result.unwrap_err().0, expected, "{name:?}");
         }
     }
 

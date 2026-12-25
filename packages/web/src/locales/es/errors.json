@@ -9,6 +9,8 @@
     "invalidInviteCode": "Código de invitación inválido",
     "usernameTooLong": "El nombre de usuario no puede superar los 20 caracteres",
     "usernameTooShort": "El nombre de usuario no puede tener menos de 4 caracteres",
+    "nameTooLong": "El nombre no puede superar los 100 caracteres",
+    "nameInvalidCharacter": "El nombre contiene un carácter no válido",
     "roleConflict": "Esta cuenta ya está conectada con otro rol."
   },
   "avatar": {

@@ -24,6 +24,16 @@ pub struct SubmitRequest {
     pub category: Option<String>,
 }
 
+/// The columns are `submitted_by VARCHAR(100)` and `category VARCHAR(50)`, and
+/// PostgreSQL text cannot hold U+0000. Same name rule as `storedNameValidator`
+/// in packages/common; the category is free text, as in `submissionValidator`.
+fn sender_is_valid(submitted_by: &str, category: Option<&str>) -> bool {
+    !submitted_by.is_empty()
+        && submitted_by.chars().count() <= 100
+        && !submitted_by.contains('\0')
+        && category.is_none_or(|c| c.chars().count() <= 50 && !c.contains('\0'))
+}
+
 /// POST /api/submit/:token
 ///
 /// Public (no session). Token identifies the receiving manager.
@@ -58,8 +68,7 @@ pub async fn handle_submit(
         .map(|s| s.len())
         .unwrap_or(usize::MAX);
 
-    if submitted_by.is_empty()
-        || submitted_by.chars().count() > 100
+    if !sender_is_valid(&submitted_by, req.category.as_deref())
         || q_text.chars().count() > 1000
         || question_bytes > 16_384
     {
@@ -129,6 +138,43 @@ fn slug_id(text: &str) -> String {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn sender_follows_the_column_widths() {
+        for (name, expected) in [
+            ("A".to_string(), true),
+            ("🌳".repeat(100), true),
+            (String::new(), false),
+            ("🌳".repeat(101), false),
+            ("An\0na".to_string(), false),
+        ] {
+            assert_eq!(sender_is_valid(&name, None), expected, "{name:?}");
+        }
+    }
+
+    // submissionValidator in packages/common runs the same fixture.
+    #[test]
+    fn shared_submission_category_cases() {
+        let cases: Vec<serde_json::Value> = serde_json::from_str(include_str!(
+            "../../../../packages/common/src/validators/__fixtures__/submission-category-cases.json"
+        ))
+        .unwrap();
+        assert!(!cases.is_empty());
+
+        for case in cases {
+            let request: SubmitRequest = serde_json::from_value(json!({
+                "submittedBy": "Anna", "question": {}, "category": case["category"]
+            }))
+            .unwrap();
+            assert_eq!(request.category.as_deref(), case["category"].as_str());
+            assert_eq!(
+                sender_is_valid(&request.submitted_by, request.category.as_deref()),
+                case["valid"].as_bool().unwrap(),
+                "{}",
+                case["name"]
+            );
+        }
+    }
 
     #[tokio::test]
     #[ignore = "requires R2 disposable PostgreSQL"]
