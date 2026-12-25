@@ -54,6 +54,12 @@ export const submissionAttemptKey = (data: {
     category: data.category ?? null,
   })
 
+export const SUBMISSION_ACK_MS = 8_000
+
+// The send button stays disabled only while an acknowledgement can still arrive.
+export const submitStillAwaiting = (elapsedMs: number): boolean =>
+  elapsedMs < SUBMISSION_ACK_MS
+
 export const nextSubmissionAttempt = (
   previous: SubmissionAttempt | null,
   key: string,

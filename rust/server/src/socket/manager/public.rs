@@ -250,22 +250,10 @@ fn register_submit_question(socket: &SocketRef, ctx: HandlerCtx) {
                     }
                 };
 
-                // Flood cap on the public, unauthenticated endpoint (mirrors Node's
-                // PENDING_QUEUE_CAP). Fail-open on a count error so a DB hiccup does
-                // not lock out legitimate submitters.
-                if db::count_pending_submissions(&ctx.db_pool).await >= 200 {
-                    socket
-                        .emit(
-                            constants::manager::SUBMISSION_ERROR,
-                            "errors:submission.queueFull",
-                        )
-                        .ok();
-                    return;
-                }
-
                 // One id per form submission. A retry repeats it. Old clients omit it
                 // and still get a row; a bad id is refused instead of minted, so the
-                // retry stays on the same key.
+                // retry stays on the same key. The queue cap is applied inside
+                // accept_public_submission, after a stored matching retry is confirmed.
                 let provided_id = match payload.get("id") {
                     None | Some(serde_json::Value::Null) => None,
                     Some(serde_json::Value::String(id)) => Some(id.as_str()),
@@ -287,7 +275,7 @@ fn register_submit_question(socket: &SocketRef, ctx: HandlerCtx) {
                     }
                 };
 
-                match db::insert_submission(
+                match db::accept_public_submission(
                     &ctx.db_pool,
                     &id,
                     &submitted_by,
@@ -302,7 +290,23 @@ fn register_submit_question(socket: &SocketRef, ctx: HandlerCtx) {
                             .emit(constants::manager::SUBMIT_SUCCESS, &serde_json::json!({}))
                             .ok();
                     }
-                    Err(_) => {
+                    Err(db::AcceptSubmissionError::QueueFull) => {
+                        socket
+                            .emit(
+                                constants::manager::SUBMISSION_ERROR,
+                                "errors:submission.queueFull",
+                            )
+                            .ok();
+                    }
+                    Err(db::AcceptSubmissionError::Conflict) => {
+                        socket
+                            .emit(
+                                constants::manager::SUBMISSION_ERROR,
+                                "errors:submission.conflict",
+                            )
+                            .ok();
+                    }
+                    Err(db::AcceptSubmissionError::Store(_)) => {
                         socket
                             .emit(
                                 constants::manager::SUBMISSION_ERROR,

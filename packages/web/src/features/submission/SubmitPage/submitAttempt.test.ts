@@ -1,7 +1,11 @@
 import { submissionFormValidator } from "@razzoozle/common/validators/submission"
 import { describe, expect, it } from "vitest"
 
-import { prepareSubmission } from "./submitAttempt"
+import {
+  prepareSubmission,
+  SUBMISSION_ACK_MS,
+  submitStillAwaiting,
+} from "./submitAttempt"
 
 const question = {
   question: "What is 2+2?",
@@ -57,6 +61,30 @@ describe("prepareSubmission", () => {
       submissionFormValidator.safeParse({ ...corrected.body, id: "bad id" })
         .success,
     ).toBe(false)
+  })
+
+  it("frees the send button when the socket answer never arrives and retries the same id", () => {
+    const first = prepareSubmission({
+      submittedBy: "Anna",
+      question,
+      category: "science",
+      previous: null,
+    })
+    expect(first.ok).toBe(true)
+    if (!first.ok) return
+
+    expect(submitStillAwaiting(SUBMISSION_ACK_MS - 1)).toBe(true)
+    expect(submitStillAwaiting(SUBMISSION_ACK_MS)).toBe(false)
+
+    const retry = prepareSubmission({
+      submittedBy: "Anna",
+      question,
+      category: "science",
+      previous: first.attempt,
+    })
+    expect(retry.ok).toBe(true)
+    if (!retry.ok) return
+    expect(retry.body.id).toBe(first.body.id)
   })
 
   it("does not mint an id for a form the validator rejects", () => {

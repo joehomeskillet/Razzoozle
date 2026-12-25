@@ -260,6 +260,7 @@
     "rateLimited": "Du hast zu viele Fragen eingereicht. Bitte warte einen Moment.",
     "notFound": "Vorschlag nicht gefunden.",
     "notPending": "Dieser Vorschlag wurde bereits entschieden und kann nicht mehr bearbeitet werden.",
+    "conflict": "Diese Kennung gehört bereits zu einem anderen Vorschlag.",
     "quizzNotFound": "Quiz nicht gefunden.",
     "queueFull": "Es liegen gerade zu viele Vorschläge in der Moderation. Bitte später erneut.",
     "imageLimitReached": "Du hast das Stunden-Limit für KI-Bilder erreicht. Bitte später erneut.",

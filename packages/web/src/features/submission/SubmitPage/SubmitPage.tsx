@@ -24,12 +24,14 @@ import QuestionMarksField from "@razzoozle/web/features/submission/QuestionMarks
 import { useThemeStore } from "@razzoozle/web/features/theme/store"
 import logoMark from "@razzoozle/web/assets/logo-mark.svg"
 import { motion, useReducedMotion } from "motion/react"
-import { useRef, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import toast from "react-hot-toast"
 import { useTranslation } from "react-i18next"
 
 import {
   prepareSubmission,
+  SUBMISSION_ACK_MS,
+  submitStillAwaiting,
   type SubmissionAttempt,
 } from "./submitAttempt"
 import RevealSection from "./RevealSection"
@@ -117,6 +119,17 @@ const SubmitInner = ({ onReset }: SubmitInnerProps) => {
     setAwaiting(false)
     toast.error(t(message))
   })
+
+  // A dropped socket answer (network change) must not leave the button dead.
+  // The stored attempt keeps its id, so the next click of unchanged fields retries it.
+  useEffect(() => {
+    if (!awaiting) return
+    const started = Date.now()
+    const timer = window.setTimeout(() => {
+      setAwaiting(submitStillAwaiting(Date.now() - started))
+    }, SUBMISSION_ACK_MS)
+    return () => window.clearTimeout(timer)
+  }, [awaiting])
 
   const handleSubmit = () => {
     const { id: _id, ...rest } = currentQuestion

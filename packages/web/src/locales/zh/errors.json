@@ -260,6 +260,7 @@
     "rateLimited": "你提交的题目太多了。请稍候片刻。",
     "notFound": "未找到建议。",
     "notPending": "这条建议已经处理过，不能再编辑。",
+    "conflict": "此标识已属于另一条建议。",
     "quizzNotFound": "未找到测验。",
     "queueFull": "当前审核中的建议过多。请稍后再试。",
     "imageLimitReached": "你已达到 AI 图片的每小时上限。请稍后再试。",
