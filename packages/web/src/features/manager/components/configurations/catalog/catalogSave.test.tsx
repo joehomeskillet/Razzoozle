@@ -3,6 +3,7 @@ import { EVENTS } from "@razzoozle/common/constants"
 import type { CatalogEntry } from "@razzoozle/common/types/catalog"
 import {
   button,
+  byLabel,
   choice,
   cleanup,
   click,
@@ -27,6 +28,7 @@ const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }))
 const dialog = vi.hoisted(() => ({
   modal: undefined as boolean | undefined,
   onOpenChange: (_open: boolean) => {},
+  onCloseAutoFocus: (_event: { preventDefault: () => void }) => {},
 }))
 
 vi.mock("react-hot-toast", () => ({ default: toast }))
@@ -70,16 +72,39 @@ vi.mock("@radix-ui/react-dialog", () => ({
 
     return children
   },
-  Content: ({ children }: { children: ReactNode }) => (
-    <div role="dialog" data-dialog>
-      {children}
-    </div>
-  ),
+  Content: ({
+    children,
+    onCloseAutoFocus,
+  }: {
+    children: ReactNode
+    onCloseAutoFocus: typeof dialog.onCloseAutoFocus
+  }) => {
+    dialog.onCloseAutoFocus = onCloseAutoFocus
+
+    return (
+      <div role="dialog" data-dialog>
+        {children}
+      </div>
+    )
+  },
   Title: ({ children }: { children: ReactNode }) => <h2>{children}</h2>,
 }))
 vi.mock("@razzoozle/web/components/AlertDialog", () => ({
-  default: ({ open, onConfirm }: { open: boolean; onConfirm: () => void }) =>
-    open ? <button data-discard onClick={onConfirm} /> : null,
+  default: ({
+    open,
+    onConfirm,
+    onOpenChange,
+  }: {
+    open: boolean
+    onConfirm: () => void
+    onOpenChange: (_open: boolean) => void
+  }) =>
+    open ? (
+      <>
+        <button data-discard onClick={onConfirm} />
+        <button data-keep onClick={() => onOpenChange(false)} />
+      </>
+    ) : null,
 }))
 
 let modalEditor: ReturnType<typeof useQuizzEditor>
@@ -101,6 +126,7 @@ const Catalog = () => {
       open={manager.modalOpen}
       mode={manager.modalMode}
       editingEntry={manager.editingEntry}
+      opener={manager.opener}
       onClose={manager.closeModal}
       onSaveStart={manager.startSave}
       saving={manager.saving}
@@ -211,45 +237,35 @@ describe("saving a catalog question", () => {
   })
 
   describe("when the reply to a new entry is lost with the connection", () => {
-    let olderEntry: CatalogEntry
+    const reconnect = () => {
+      setConnected(false, () => manager.setSearch("x"))
+      setConnected(true, () => manager.setSearch(""))
+    }
 
     beforeEach(() => {
       perform(() => manager.openAddModal())
-      perform(() =>
-        modalEditor.updateQuestion(0, {
-          question: "Winterschlaf?",
-          answers: ["Igel", "Fuchs"],
-        }),
-      )
-      olderEntry = {
-        ...entry,
-        id: "older-winterschlaf",
-        addedAt: new Date(Date.now() + 60_000).toISOString(),
-        question: modalEditor.currentQuestion,
-      }
-      fire(CATALOG.DATA, [olderEntry])
+      perform(() => modalEditor.updateQuestion(0, choice("Winterschlaf?")))
       toggleLabel()
       save()
-      setConnected(false, () => manager.setSearch("x"))
-      setConnected(true, () => manager.setSearch(""))
-      save()
-
-      expect(toast.error).not.toHaveBeenCalled()
-      expect(emitted(CATALOG.ADD)).toHaveLength(1)
-      expect(emitted(CATALOG.LIST).at(-1)).toEqual({ scope: "own" })
+      reconnect()
     })
 
-    it("finishes the save if the catalog has the entry", () => {
-      fire(CATALOG.DATA, [
-        { ...olderEntry, question: emitted(CATALOG.ADD)[0].question },
-        {
-          ...entry,
-          id: "winterschlaf",
-          addedAt: new Date(Date.now() - 60_000).toISOString(),
-          question: emitted(CATALOG.ADD)[0].question,
-        },
-      ])
+    it("repeats the same request and finishes on its reply", () => {
+      save()
+      const [first, second, ...more] = emitted(CATALOG.ADD)
+      expect(second).toEqual(first)
+      expect(more).toEqual([])
 
+      // Lost once more: the server still recognises the request.
+      reconnect()
+      expect(emitted(CATALOG.ADD)).toEqual([first, first, first])
+      expect(isOpen()).toBe(true)
+      expect(toast.error).not.toHaveBeenCalled()
+
+      fire(CATALOG.ADD_SUCCESS, {
+        id: "winterschlaf",
+        clientRef: first.clientRef,
+      })
       expect(isOpen()).toBe(false)
       expect(toast.success).toHaveBeenCalledExactlyOnceWith(
         "manager:catalog.saved",
@@ -257,31 +273,24 @@ describe("saving a catalog question", () => {
       expect(emitted(LABEL.ASSIGN)).toEqual([
         { entityType: "catalog", entityId: "winterschlaf", labelIds: [7] },
       ])
+
+      reconnect()
+      expect(emitted(CATALOG.ADD)).toHaveLength(3)
     })
 
-    it("leaves an older entry with the same question alone", () => {
+    it("leaves the labels of an equal entry from another tab alone", () => {
+      const [{ question, clientRef }] = emitted(CATALOG.ADD)
       fire(CATALOG.DATA, [
-        { ...olderEntry, question: emitted(CATALOG.ADD)[0].question },
+        { ...entry, id: "winterschlaf", question, labelIds: [8] },
       ])
 
-      expect(isOpen()).toBe(true)
       expect(emitted(LABEL.ASSIGN)).toEqual([])
-      expect(toast.success).not.toHaveBeenCalled()
-      expect(toast.error).toHaveBeenCalledExactlyOnceWith(
-        "errors:catalog.saveFailed",
-      )
-    })
-
-    it("reports the failure and can be repeated if it does not", () => {
-      fire(CATALOG.DATA, [entry])
-
       expect(isOpen()).toBe(true)
-      expect(toast.error).toHaveBeenCalledExactlyOnceWith(
-        "errors:catalog.saveFailed",
-      )
 
-      save()
-      expect(emitted(CATALOG.ADD)).toHaveLength(2)
+      fire(CATALOG.ADD_SUCCESS, { id: "winterschlaf-2", clientRef })
+      expect(emitted(LABEL.ASSIGN)).toEqual([
+        { entityType: "catalog", entityId: "winterschlaf-2", labelIds: [7] },
+      ])
     })
   })
 
@@ -292,33 +301,6 @@ describe("saving a catalog question", () => {
     escape()
 
     expect(isOpen()).toBe(true)
-  })
-
-  it("recovers a saved entry that reuses a confirmed deleted id", () => {
-    fire(CATALOG.DATA, [entry])
-    perform(() => manager.setPendingDelete({ id: entry.id, question: "Igel?" }))
-    perform(() => manager.handleDelete())
-    expect(emitted(CATALOG.DELETE)).toEqual([{ id: entry.id }])
-    fire(CATALOG.DATA, [])
-    expect(toast.success).toHaveBeenCalledWith("manager:catalog.deleted")
-
-    perform(() => manager.openAddModal())
-    perform(() => modalEditor.updateQuestion(0, entry.question))
-    toggleLabel()
-    save()
-    setConnected(false, () => manager.setSearch("x"))
-    setConnected(true, () => manager.setSearch(""))
-    fire(CATALOG.DATA, [
-      { ...entry, question: emitted(CATALOG.ADD)[0].question },
-    ])
-
-    expect(isOpen()).toBe(false)
-    expect(toast.error).not.toHaveBeenCalled()
-    expect(toast.success).toHaveBeenCalledWith("manager:catalog.saved")
-    expect(emitted(CATALOG.ADD)).toHaveLength(1)
-    expect(emitted(LABEL.ASSIGN)).toEqual([
-      { entityType: "catalog", entityId: entry.id, labelIds: [7] },
-    ])
   })
 })
 
@@ -332,6 +314,43 @@ describe("focus", () => {
     // findAll only sees the rendered tree, not a portal to <body>.
     expect(findAll((p) => p.role === "listbox")).toHaveLength(1)
   })
+
+  // Safari does not focus a clicked button, so activeElement is another control.
+  const control = () =>
+    Object.assign(Object.create(HTMLElement.prototype), { focus: vi.fn() })
+
+  it.each([
+    ["new", (event: { currentTarget: HTMLElement }) => manager.openAddModal(event)],
+    ["edit", (event: { currentTarget: HTMLElement }) => manager.openEditModal(entry, event)],
+  ])("returns to the clicked control (%s)", (_mode, open) => {
+    const opener = control()
+    perform(() => open({ currentTarget: opener }))
+
+    const preventDefault = vi.fn()
+    perform(() => dialog.onCloseAutoFocus({ preventDefault }))
+
+    expect(preventDefault).toHaveBeenCalledOnce()
+    expect(opener.focus).toHaveBeenCalledOnce()
+  })
+
+  it.each(["header", "footer"])(
+    "returns to the clicked %s button when closing is called off",
+    (place) => {
+      const closer = control()
+      perform(() => manager.openEditModal(entry))
+      perform(() => modalEditor.updateQuestion(0, { question: "Neu?" }))
+      click(
+        place === "header" ? byLabel("common:cancel") : button("common:cancel"),
+        { currentTarget: closer },
+      )
+      expect(closer.focus).not.toHaveBeenCalled()
+
+      click(find((p) => "data-keep" in p))
+
+      expect(isOpen()).toBe(true)
+      expect(closer.focus).toHaveBeenCalledOnce()
+    },
+  )
 })
 
 describe("closing the dialog", () => {
@@ -380,15 +399,32 @@ describe("labels", () => {
 })
 
 describe("deleting", () => {
-  it("reports success when the server's list no longer has the entry", () => {
+  it("reports success only when the server confirms the entry", () => {
     fire(CATALOG.DATA, [entry])
     perform(() => manager.setPendingDelete({ id: "igel", question: "Igel?" }))
     perform(() => manager.handleDelete())
 
-    fire(CATALOG.DATA, [entry])
+    // The late answer to another filter does not contain the entry either.
+    perform(() => manager.setScope("global"))
+    fire(CATALOG.DATA, [])
+    fire(CATALOG.DATA, [], "other")
     expect(toast.success).not.toHaveBeenCalled()
 
-    fire(CATALOG.DATA, [])
+    fire(CATALOG.DATA, [], "igel")
+    expect(toast.success).toHaveBeenCalledExactlyOnceWith(
+      "manager:catalog.deleted",
+    )
+  })
+
+  it("reports several deletions once all are confirmed", () => {
+    fire(CATALOG.DATA, [entry, { ...entry, id: "fuchs" }])
+    perform(() => manager.selection.toggleAll())
+    perform(() => manager.handleBulkDelete())
+
+    fire(CATALOG.DATA, [], "igel")
+    expect(toast.success).not.toHaveBeenCalled()
+
+    fire(CATALOG.DATA, [], "fuchs")
     expect(toast.success).toHaveBeenCalledExactlyOnceWith(
       "manager:catalog.deleted",
     )

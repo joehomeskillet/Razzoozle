@@ -521,6 +521,84 @@ async fn r2_socket_normalizes_legacy_quiz_edits_and_catalog_adds() {
 }
 
 #[tokio::test]
+#[ignore = "requires disposable PostgreSQL"]
+async fn q4_catalog_replays_an_add_and_confirms_a_deletion_by_id() {
+    async fn reply(router: &Router, uri: &str, event: &str, payload: Value, name: &str) -> Value {
+        let packet = format!("42{}", json!([event, payload]));
+        poll_request(router, Method::POST, uri, packet).await;
+        loop {
+            let batch = poll_request(router, Method::GET, uri, String::new()).await;
+            for packet in batch.split('\x1e').filter_map(|p| p.strip_prefix("42")) {
+                let response: Value = serde_json::from_str(packet).unwrap();
+                if response[0] == name {
+                    return response;
+                }
+            }
+        }
+    }
+
+    let pool = PgPool::connect(&std::env::var("DATABASE_URL").expect("set test DATABASE_URL"))
+        .await
+        .unwrap();
+    let fixture = format!("q4-{}", Uuid::new_v4());
+    let user = users::create_user(&pool, &fixture, "test-only", "user")
+        .await
+        .unwrap();
+    let token = users::mint_session(&pool, user, 1).await.unwrap();
+    let router = quiz_router(Some(pool.clone())).await;
+    let tab_a = connect(&router, Some(&token)).await;
+    let tab_b = connect(&router, Some(&token)).await;
+    let add = |client_ref: &str| {
+        json!({
+            "question": {
+                "question": fixture, "answers": ["a", "b"], "solutions": [0],
+                "cooldown": 5, "time": 20
+            },
+            "clientRef": client_ref
+        })
+    };
+    let success = "catalog:addSuccess";
+
+    let first = reply(&router, &tab_a, "catalog:add", add("request-a"), success).await;
+    let equal = reply(&router, &tab_b, "catalog:add", add("request-b"), success).await;
+    // Tab A lost the reply and asks again on a new connection.
+    let tab_a = connect(&router, Some(&token)).await;
+    let replayed = reply(&router, &tab_a, "catalog:add", add("request-a"), success).await;
+    let count: i64 = sqlx::query_scalar("SELECT count(*) FROM catalog_entries WHERE owner_id = $1")
+        .bind(user)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+
+    // An id is free again after a deletion: the old request must not claim it.
+    let id = first[1]["id"].clone();
+    let delete = json!({ "id": id });
+    // A new connection has no earlier list waiting.
+    let tab_b = connect(&router, Some(&token)).await;
+    let deleted = reply(&router, &tab_b, "catalog:delete", delete, "catalog:data").await;
+    let reused = reply(&router, &tab_b, "catalog:add", add("request-c"), success).await;
+    let repeated = reply(&router, &tab_a, "catalog:add", add("request-a"), success).await;
+
+    sqlx::query("DELETE FROM catalog_entries WHERE owner_id = $1")
+        .bind(user)
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query("DELETE FROM users WHERE id = $1")
+        .bind(user)
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    assert_ne!(equal[1]["id"], id);
+    assert_eq!(replayed, first);
+    assert_eq!(count, 2);
+    assert_eq!(deleted[2], id, "{deleted}");
+    assert_eq!(reused[1]["id"], id);
+    assert_ne!(repeated[1]["id"], id);
+}
+
+#[tokio::test]
 #[ignore = "requires R2 disposable PostgreSQL"]
 async fn r2_quiz_duplicate_checks_and_stores_one_source_version() {
     let pool = PgPool::connect(&std::env::var("DATABASE_URL").unwrap())

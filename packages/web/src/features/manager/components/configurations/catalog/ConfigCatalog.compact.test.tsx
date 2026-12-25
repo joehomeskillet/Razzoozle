@@ -9,8 +9,16 @@ import { describe, expect, it, vi } from "vitest"
 
 import ConfigCatalog from "../ConfigCatalog"
 
+type RowProps = {
+  onClick: (_event: unknown) => void
+  actions: { key: string; onClick: (_event: unknown) => void }[]
+}
+
 const mocks = vi.hoisted(() => ({
   openAddModal: vi.fn(),
+  openEditModal: vi.fn(),
+  entries: [] as unknown[],
+  row: undefined as RowProps | undefined,
   setBulkDeleteOpen: vi.fn(),
   selectionActive: false,
   selectionCount: 0,
@@ -57,10 +65,10 @@ vi.mock("../catalog/useCatalogManager", () => ({
     setBulkDeleteOpen: mocks.setBulkDeleteOpen,
     selectionCount: mocks.selectionCount,
     selectionActive: mocks.selectionActive,
-    entries: [],
-    filteredEntries: [],
+    entries: mocks.entries,
+    filteredEntries: mocks.entries,
     openAddModal: mocks.openAddModal,
-    openEditModal: vi.fn(),
+    openEditModal: mocks.openEditModal,
     closeModal: vi.fn(),
     handleDelete: vi.fn(),
     selection: {
@@ -177,7 +185,11 @@ vi.mock("@razzoozle/web/features/manager/components/console", () => ({
         {action.label}
       </button>
     ) : null,
-  ListRow: () => null,
+  ListRow: (props: RowProps) => {
+    mocks.row = props
+
+    return null
+  },
   SearchField: () => null,
 }))
 
@@ -247,5 +259,24 @@ describe("ConfigCatalog compact footer", () => {
     expect(html).not.toContain('data-testid="action-footer-summary"')
     expect(html).not.toContain("pb-20")
     expect(html.match(/<button/g)).toHaveLength(1)
+  })
+})
+
+describe("ConfigCatalog rows", () => {
+  it("hands the clicked control to the edit dialog", () => {
+    const entry = { id: "igel", question: { question: "Igel?" } }
+    mocks.entries = [entry]
+    render(<ConfigCatalog />)
+    mocks.entries = []
+
+    const body = { currentTarget: "body" }
+    const pencil = { currentTarget: "pencil" }
+    mocks.row?.onClick(body)
+    mocks.row?.actions.find(({ key }) => key === "edit")?.onClick(pencil)
+
+    expect(mocks.openEditModal.mock.calls).toEqual([
+      [entry, body],
+      [entry, pencil],
+    ])
   })
 })

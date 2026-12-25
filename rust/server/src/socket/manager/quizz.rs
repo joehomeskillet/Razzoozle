@@ -34,9 +34,10 @@ struct WriteSuccess {
     response: Value,
 }
 
-type WriteEntry = Arc<Mutex<Option<(Instant, WriteSuccess)>>>;
-static WRITE_REQUESTS: LazyLock<Mutex<HashMap<(i64, String), WriteEntry>>> =
-    LazyLock::new(|| Mutex::new(HashMap::new()));
+type WriteEntry<T> = Arc<Mutex<Option<(Instant, T)>>>;
+/// Finished and running writes by user and request id.
+pub(super) type WriteRequests<T> = LazyLock<Mutex<HashMap<(i64, String), WriteEntry<T>>>>;
+static WRITE_REQUESTS: WriteRequests<WriteSuccess> = LazyLock::new(|| Mutex::new(HashMap::new()));
 
 /// Normalize a title to a safe ID slug and append a random 8-character suffix.
 fn normalize_filename(s: &str) -> String {
@@ -148,20 +149,22 @@ fn emit_write_error(socket: &SocketRef, error: &str, request_id: Option<&Value>)
     }
 }
 
+pub(super) fn valid_request_id(value: &Value) -> bool {
+    value.as_str().is_some_and(|id| {
+        (8..=64).contains(&id.len())
+            && id
+                .bytes()
+                .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, b'-' | b'_'))
+    })
+}
+
 fn register_write(socket: &SocketRef, ctx: HandlerCtx, event: &'static str) {
     socket.on(event, move |socket: SocketRef, Data::<Value>(payload)| {
         let ctx = ctx.clone();
 
         tokio::spawn(async move {
             let request_id = payload.get("requestId");
-            if request_id.is_some_and(|value| {
-                !value.as_str().is_some_and(|id| {
-                    (8..=64).contains(&id.len())
-                        && id
-                            .bytes()
-                            .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, b'-' | b'_'))
-                })
-            }) {
+            if request_id.is_some_and(|value| !valid_request_id(value)) {
                 emit_write_error(&socket, "errors:quizz.invalidPayload", request_id);
                 return;
             }
@@ -203,38 +206,59 @@ async fn write_once(
     request_id: &str,
     write: impl Future<Output = Result<WriteSuccess, &'static str>>,
 ) -> Result<(WriteSuccess, bool), &'static str> {
-    let entry = {
-        let mut requests = WRITE_REQUESTS.lock().await;
-        let key = (user_id, request_id.to_owned());
-        if let Some(entry) = requests.get(&key) {
-            Arc::clone(entry)
-        } else {
-            let now = Instant::now();
-            let mut user_requests = 0;
-            requests.retain(|(owner, _), entry| {
-                // Keep entries held by either a writer or a waiting retry.
-                let active = Arc::strong_count(entry) > 1
-                    || entry
-                        .try_lock()
-                        .is_ok_and(|cached| cached.as_ref().is_some_and(|(until, _)| *until > now));
-                if active && *owner == user_id {
-                    user_requests += 1;
-                }
-                active
-            });
-            if requests.len() >= WRITE_REQUEST_LIMIT {
-                tracing::warn!(limit = WRITE_REQUEST_LIMIT, "Quiz write request cache full");
-                return Err(STORAGE_FAILED);
-            }
-            if user_requests >= WRITE_REQUEST_USER_LIMIT {
-                return Err(STORAGE_FAILED);
-            }
-            let entry = Arc::new(Mutex::new(None));
-            requests.insert(key, Arc::clone(&entry));
-            entry
-        }
-    };
+    let entry = write_entry(
+        &WRITE_REQUESTS,
+        WRITE_REQUEST_USER_LIMIT,
+        user_id,
+        request_id,
+    )
+    .await
+    .ok_or(STORAGE_FAILED)?;
+    replay_or_write(&entry, write).await
+}
 
+/// The entry shared by all attempts of one request; `None` when the cache is full.
+pub(super) async fn write_entry<T>(
+    requests: &WriteRequests<T>,
+    user_limit: usize,
+    user_id: i64,
+    request_id: &str,
+) -> Option<WriteEntry<T>> {
+    let mut requests = requests.lock().await;
+    let key = (user_id, request_id.to_owned());
+    if let Some(entry) = requests.get(&key) {
+        return Some(Arc::clone(entry));
+    }
+    let now = Instant::now();
+    let mut user_requests = 0;
+    requests.retain(|(owner, _), entry| {
+        // Keep entries held by either a writer or a waiting retry.
+        let active = Arc::strong_count(entry) > 1
+            || entry
+                .try_lock()
+                .is_ok_and(|cached| cached.as_ref().is_some_and(|(until, _)| *until > now));
+        if active && *owner == user_id {
+            user_requests += 1;
+        }
+        active
+    });
+    if requests.len() >= WRITE_REQUEST_LIMIT {
+        tracing::warn!(limit = WRITE_REQUEST_LIMIT, "Write request cache full");
+        return None;
+    }
+    if user_requests >= user_limit {
+        return None;
+    }
+    let entry = Arc::new(Mutex::new(None));
+    requests.insert(key, Arc::clone(&entry));
+    Some(entry)
+}
+
+/// Runs the write once; later attempts get the first result and `true`.
+pub(super) async fn replay_or_write<T: Clone, E>(
+    entry: &WriteEntry<T>,
+    write: impl Future<Output = Result<T, E>>,
+) -> Result<(T, bool), E> {
     let mut cached = entry.lock().await;
     if let Some((until, success)) = &*cached {
         if *until > Instant::now() {

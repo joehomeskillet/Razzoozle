@@ -662,7 +662,11 @@ export interface ServerToClientEvents {
   [EVENTS.QUIZZ.ERROR]: (_message: string) => void
 
   // Catalog (question bank) — server → client
-  [EVENTS.CATALOG.DATA]: (_entries: CatalogEntry[]) => void
+  // `_deletedId` is set when the list answers a DELETE.
+  [EVENTS.CATALOG.DATA]: (
+    _entries: CatalogEntry[],
+    _deletedId?: string,
+  ) => void
   [EVENTS.CATALOG.ADD_SUCCESS]: (_payload: {
     id?: string
     clientRef?: string
