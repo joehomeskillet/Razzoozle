@@ -653,6 +653,23 @@ button:not(:disabled),
   grid-template-rows: min-content minmax(min-content, 1fr);
 }
 
+/* Live player stage on low screens (QuestionStage.tsx). The HUD wraps at its limit,
+   so the "saved" pill does not take the width of the media or the question.
+   Portrait: media | HUD. Landscape: question | HUD, then media | answers. */
+@utility grid-cols-stage-media-low {
+  grid-template-columns: minmax(0, 1fr) fit-content(15rem);
+}
+
+@utility grid-cols-stage-media-landscape {
+  grid-template-columns: max(9rem, 32vh) minmax(0, 1fr) fit-content(15rem);
+}
+
+/* Width of the question media on an answering phone: it follows the viewport
+   height, which leaves room for the answers (QuestionMedia.tsx). */
+@utility max-w-stage-media {
+  max-width: max(12rem, 32vh);
+}
+
 .lobby-bob { animation: lobby-bob 4.5s ease-in-out infinite; }
 /* WP921-Audit: lobby-bob (4.5s simple Y-translate) is NOT a duplicate of actorIdleFloat. Kept as CSS; staggered via inline style. */
 @keyframes lobby-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-9px); } }

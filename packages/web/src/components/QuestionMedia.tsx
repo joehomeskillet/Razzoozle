@@ -33,7 +33,7 @@ const isAnsweringDevice = (): boolean => {
 // answers. Inside a `fitContent` stage, QuestionStage overrides these sizes, so
 // the media must stay its direct child.
 const ANSWERING_MEDIA_CLASS =
-  "mx-auto aspect-video max-h-60 w-full max-w-[max(12rem,32vh)] rounded-md object-contain sm:max-h-100 sm:[@media(min-height:40rem)]:max-w-none"
+  "mx-auto aspect-video max-h-60 w-full max-w-stage-media rounded-md object-contain sm:max-h-100 sm:[@media(min-height:40rem)]:max-w-none"
 
 const QuestionMedia = ({
   media,
@@ -78,7 +78,6 @@ const QuestionMedia = ({
         autoPlay
         playsInline
         controls
-        playsInline
         muted={muted}
       />
     )

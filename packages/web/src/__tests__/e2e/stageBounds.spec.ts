@@ -676,7 +676,22 @@ async function expectMediaLoaded(player: Locator, media: string) {
 const twoLines = "Welche dieser Städte liegen direkt an der Aare?"
 const threeLines = "Welche dieser vier Schweizer Städte liegen direkt an der Aare und haben eine alte Holzbrücke?"
 
-for (const viewport of [PHONE, { width: 667, height: 375 }]) {
+// Chrome 100 drops every rule with :has(), which came with Chrome 105.
+test("the solo image keeps its place without :has() at 375x667", async ({ page }) => {
+  const css = fixture.css
+  fixture.css = css.replaceAll(":has(", ":unknown-has(")
+  try {
+    await openBoard(page, PHONE, "solo", { ...choiceQuestion, question: threeLines, media: mediaFixtures.image })
+  } finally {
+    fixture.css = css
+  }
+  const player = page.getByTestId("question-text").locator("..").locator("img")
+  await expectMediaLoaded(player, "image")
+  expect((await box(player)).height).toBeGreaterThanOrEqual(96)
+  expect(await hiddenEdges(player)).toEqual([])
+})
+
+for (const viewport of [PHONE, { width: 375, height: 553 }, { width: 667, height: 375 }, { width: 844, height: 390 }]) {
   const size = `${viewport.width}x${viewport.height}`
 
   for (const mode of MODES) {
@@ -709,9 +724,19 @@ for (const viewport of [PHONE, { width: 667, height: 375 }]) {
       await expectMediaLoaded(player, media)
       const answers = page.getByRole("button", { name: /Basel|Bern|Genf|Lugano/ })
       await expect(answers).toHaveCount(4)
-      if (viewport === PHONE) expect(await hiddenEdges(answers)).toEqual([])
-      // Too low for question, media, timer and answers at once: keep the media small.
-      else expect((await box(player)).height).toBeLessThanOrEqual(108)
+      await shoot(page, `s10/live-${media}-${size}`)
+      for (const part of [player, page.getByTestId("question-text"), page.getByRole("timer"), answers]) {
+        expect(await hiddenEdges(part)).toEqual([])
+        expect(await scrollOffset(part.first())).toBe(0)
+      }
+      for (const answer of await answers.all()) {
+        expect((await box(answer)).height).toBeGreaterThanOrEqual(44)
+        // A trial click checks that the tile takes a tap where it is now.
+        await answer.click({ trial: true, timeout: 4000 })
+      }
+      expect(await scrollOffset(answers.first())).toBe(0)
+      await answers.last().click()
+      await expect.poll(() => sent(page, EVENTS.PLAYER.SELECTED_ANSWER)).toHaveLength(1)
     })
   }
 }

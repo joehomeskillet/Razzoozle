@@ -64,6 +64,9 @@ export function QuestionStage({
       : "text-3xl font-bold md:text-5xl lg:text-[clamp(2.5rem,6vh,6rem)]"
 
   const sharedRow = fitContent && media
+  // The live player stage stacks its parts while they fit. On low screens they
+  // share rows, so the answers stay in view without scrolling.
+  const lowSharedRow = !fitContent && media && audience === "player"
 
   // Three lines stay visible for a question that wraps or breaks past two on a phone.
   const reservedLines =
@@ -73,11 +76,15 @@ export function QuestionStage({
     <div className={`flex flex-1 flex-col justify-between gap-(--game-space-4) ${
       !fitContent ? "min-h-full" : media ? "min-h-min" : "min-h-0 [@media(height<40rem)]:min-h-min"
     }`}>
-      {/* No box of its own, except on phones with media: question, media | HUD, answers. */}
+      {/* No box of its own, except on phones with media: question, media | HUD, answers.
+          Low landscape screens have no height for three rows: question | HUD, media | answers. */}
       <div className={sharedRow
         ? `contents max-sm:grid max-sm:min-h-min max-sm:flex-1 max-sm:grid-cols-stage-media
            max-sm:grid-rows-stage-media max-sm:items-start max-sm:gap-(--game-space-2)`
-        : "contents"}>
+        : lowSharedRow
+          ? `contents [@media(height<40rem)]:grid [@media(height<40rem)]:items-start [@media(height<40rem)]:gap-(--game-space-2)
+             [@media(height<40rem)]:max-sm:grid-cols-stage-media-low [@media(height<40rem)]:sm:grid-cols-stage-media-landscape`
+          : "contents"}>
       {/* Question + optional media — reveal container animates on question change */}
       <motion.div
         key={`question-reveal-${question}`}
@@ -87,7 +94,10 @@ export function QuestionStage({
         transition={reveal.spring}
         className={`mx-auto inline-flex w-full max-w-7xl flex-1 flex-col items-center gap-(--game-space-5) lg:max-w-[85vw] ${
           !fitContent
-            ? "min-h-0 justify-center"
+            ? `min-h-0 justify-center ${lowSharedRow
+                ? `[@media(height<40rem)]:contents [@media(height<40rem)]:[&>h2]:text-xl
+                   [@media(height<40rem)]:[&>h2]:col-span-2 [@media(height<40rem)]:[&>h2]:self-center`
+                : ""}`
             : media
               ? "min-h-min justify-center gap-2 max-sm:contents max-sm:[&>h2]:col-span-2 [&>*]:shrink-0 [&>h2]:max-h-[calc(3lh+0.25rem)] [&>h2]:overflow-y-auto [&>h2]:pb-1 [@media(height>=40rem)]:max-sm:[&>h2]:max-h-[calc(5lh+0.25rem)]"
               : `${reservedLines} justify-center-safe overflow-y-auto overscroll-contain [&>*]:shrink-0
@@ -107,14 +117,17 @@ export function QuestionStage({
           <motion.div
             variants={reveal.item()}
             className={fitContent
-              ? `relative w-full has-[>:is(img,video)]:min-h-24 [@media(height>=36rem)]:max-sm:has-[>video]:min-h-32
-                 has-[>:is(img,video)]:max-h-60 has-[>:is(img,video)]:flex-1
-                 sm:has-[>:is(img,video)]:max-h-100
-                 [@media(height>=34rem)]:sm:has-[>:is(img,video)]:min-h-[clamp(6rem,calc(140dvh-45.5rem),15rem)]
+              // The size does not depend on :has(), which Chrome only knows from 105 on.
+              ? `relative min-h-24 max-h-60 w-full flex-1 max-sm:h-full sm:max-h-100
+                 [@media(height>=36rem)]:max-sm:has-[>video]:min-h-32
+                 [@media(height>=34rem)]:sm:min-h-[clamp(6rem,calc(140dvh-45.5rem),15rem)]
+                 has-[>audio]:h-auto has-[>audio]:min-h-0 has-[>audio]:flex-none
                  [&>:is(img,video)]:absolute [&>:is(img,video)]:inset-0 [&>:is(img,video)]:m-auto
                  [&>:is(img,video)]:h-full [&>:is(img,video)]:max-w-full [&>:is(img,video)]:object-contain
-                 max-sm:has-[>:is(img,video)]:h-full                 [&>video]:p-0 [&>audio]:mx-auto [&>audio]:my-0 [&>audio]:block [&>audio]:w-full [&>audio]:max-w-75`
-              : "w-full"}
+                 [&>video]:p-0 [&>audio]:mx-auto [&>audio]:my-0 [&>audio]:block [&>audio]:w-full [&>audio]:max-w-75`
+              : `w-full ${lowSharedRow
+                  ? "[@media(height<40rem)]:sm:row-start-2"
+                  : ""}`}
           >
             {media}
           </motion.div>
@@ -123,19 +136,23 @@ export function QuestionStage({
 
       {/* HUD + interaction + actions */}
       <div className={!fitContent
-        ? "space-y-(--game-space-5)"
+        ? `space-y-(--game-space-5) ${lowSharedRow
+            ? "[@media(height<40rem)]:contents [@media(height<40rem)]:space-y-0 [@media(height<40rem)]:[&>:first-child]:flex-wrap"
+            : ""}`
         : `flex flex-col gap-(--game-space-3) ${media ? "shrink-0 max-sm:contents" : "min-h-0"}`}>
         {hud}
 
         {children && (
           <div className={fitContent && !media
             ? "w-full overflow-y-auto overscroll-contain [@media(height<40rem)]:overflow-visible"
-            : `w-full ${sharedRow ? "max-sm:col-span-2" : ""}`}>
+            : `w-full ${sharedRow ? "max-sm:col-span-2" : ""} ${lowSharedRow
+                ? "[@media(height<40rem)]:col-span-2 [@media(height<40rem)]:[&>*]:mb-0"
+                : ""}`}>
             <ActionRowContext value={actionRow}>{children}</ActionRowContext>
           </div>
         )}
 
-        {actions && <div className={`w-full ${sharedRow ? "max-sm:col-span-2" : ""}`}>{actions}</div>}
+        {actions && <div className={`w-full ${sharedRow ? "max-sm:col-span-2" : ""} ${lowSharedRow ? "[@media(height<40rem)]:col-span-full" : ""}`}>{actions}</div>}
       </div>
       </div>
 
