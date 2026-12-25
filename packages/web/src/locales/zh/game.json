@@ -29,6 +29,10 @@
   "rankSuffix": " 名",
   "resultBehind": "，落后于 ",
   "resultTop": "当前排名：",
+  "scoring": {
+    "doublePoints": "双倍积分",
+    "practice": "练习，不计分"
+  },
   "startGame": "开始游戏",
   "streak": {
     "bonus": "奖励 ×2",

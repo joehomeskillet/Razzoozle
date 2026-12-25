@@ -28,6 +28,10 @@
   "rankSuffix": "° posto",
   "resultBehind": ", dietro ",
   "resultTop": "Sei al ",
+  "scoring": {
+    "doublePoints": "Punti doppi",
+    "practice": "Esercizio senza punti"
+  },
   "startGame": "Inizia il gioco",
   "usernamePlaceholder": "Nome utente qui",
   "waitingForAnswers": "In attesa delle risposte dei giocatori",

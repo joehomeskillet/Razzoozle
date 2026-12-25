@@ -585,6 +585,7 @@ mod tests {
                 streak: None,
                 streak_bonus: None,
                 bonus: None,
+                practice: None,
                 first_correct: None,
                 poll: None,
                 achievements: None,

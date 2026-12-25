@@ -30,6 +30,10 @@
   "rankSuffix": " place",
   "resultBehind": ", behind ",
   "resultTop": "You're in ",
+  "scoring": {
+    "doublePoints": "Double points",
+    "practice": "Practice, no points"
+  },
   "startGame": "Start Game",
   "streak": {
     "bonus": "Bonus ×2",

@@ -30,6 +30,10 @@
   "rankSuffix": ". Platz",
   "resultBehind": ", hinter ",
   "resultTop": "Du bist auf dem ",
+  "scoring": {
+    "doublePoints": "Doppelte Punkte",
+    "practice": "Übung, keine Punkte"
+  },
   "startGame": "Spiel starten",
   "usernameLabel": "Spitzname",
   "usernamePlaceholder": "Benutzername hier",

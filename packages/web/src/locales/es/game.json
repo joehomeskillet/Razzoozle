@@ -29,6 +29,10 @@
   "rejoin": "Volver a entrar",
   "resultBehind": ", detrás de ",
   "resultTop": "Estás en ",
+  "scoring": {
+    "doublePoints": "Puntos dobles",
+    "practice": "Práctica sin puntos"
+  },
   "startGame": "Iniciar juego",
   "streak": {
     "bonus": "Bonus ×2",

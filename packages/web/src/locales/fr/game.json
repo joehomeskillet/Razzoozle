@@ -29,6 +29,10 @@
   "rankSuffix": "e place",
   "resultBehind": ", derrière ",
   "resultTop": "Tu es à la ",
+  "scoring": {
+    "doublePoints": "Points doublés",
+    "practice": "Exercice sans points"
+  },
   "startGame": "Démarrer la partie",
   "usernamePlaceholder": "Pseudo",
   "waitingForAnswers": "En attente des réponses des joueurs",

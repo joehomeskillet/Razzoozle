@@ -216,6 +216,12 @@ pub struct SelectAnswerData {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub hotspot_space: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub bonus: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub practice: Option<bool>,
 }
 
 /// Matching play-time row (no correctIndex — anti-cheat).
@@ -246,6 +252,9 @@ pub struct ShowResultData {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub bonus: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub practice: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub first_correct: Option<bool>,
@@ -563,6 +572,7 @@ mod tests {
             streak: None,
             streak_bonus: None,
             bonus: None,
+            practice: None,
             first_correct: None,
             poll: None,
             achievements: None,

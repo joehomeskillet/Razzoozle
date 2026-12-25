@@ -1,4 +1,4 @@
-import { EVENTS, MEDIA_TYPES } from "@razzoozle/common/constants"
+import { EVENTS, isUnscoredQuestionType, MEDIA_TYPES } from "@razzoozle/common/constants"
 import type { CommonStatusDataMap } from "@razzoozle/common/types/game/status"
 import QuestionMedia from "@razzoozle/web/components/QuestionMedia"
 import { useGameAudience } from "@razzoozle/web/features/game/audience"
@@ -155,6 +155,7 @@ const AnswerQuestion = ({
   const isMatching = type === "matching" && !!matchItems?.length
   const isDropPin = type === "drop-pin" && !!media?.url
   const interactive = audience === "player"
+  const doublePoints = data.bonus && !isUnscoredQuestionType(type)
   const isWordCloud = type === "word-cloud"
   const isBrainstorm = type === "brainstorm"
   const isFreeText = isTypeAnswer || isWordCloud || isBrainstorm
@@ -583,6 +584,11 @@ const AnswerQuestion = ({
       wideHud
       fitContent
     >
+      {interactive && (data.practice || doublePoints) && (
+        <p className="text-center text-sm font-semibold text-field-ink">
+          {data.practice ? t("game:scoring.practice") : t("game:scoring.doublePoints")}
+        </p>
+      )}
       {submittedBy && (
         <p className="text-sm text-[color:var(--game-fg)]/60 text-center">
           {t("game:submittedBy", { name: submittedBy })}

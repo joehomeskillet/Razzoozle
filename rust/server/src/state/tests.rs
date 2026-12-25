@@ -1125,6 +1125,8 @@ fn test_manager_reconnect_records_status_roundtrip() {
     );
     let select = GameStatus::SelectAnswer(SelectAnswerData {
         question: "What?".to_string(),
+        bonus: None,
+        practice: None,
         answers: Some(vec!["A".to_string(), "B".to_string()]),
         display_order: None,
         media: None,
@@ -1377,6 +1379,7 @@ fn g1_rejoin_during_resolution_sends_personal_show_result() {
             streak: None,
             streak_bonus: None,
             bonus: None,
+            practice: None,
             first_correct: None,
             poll: None,
             achievements: None,

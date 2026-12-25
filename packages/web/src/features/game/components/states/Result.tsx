@@ -55,6 +55,7 @@ const Result = ({
     streak,
     streakBonus,
     bonus,
+    practice,
     firstCorrect,
     poll,
     achievements,
@@ -195,6 +196,11 @@ const Result = ({
       <h2 className="mt-1 text-center text-4xl font-bold text-[color:var(--game-fg)] md:text-5xl lg:text-[clamp(2.5rem,6vh,6rem)]">
         {t(message)}
       </h2>
+      {audience === "player" && practice && (
+        <p className="mt-1 text-center text-sm font-semibold text-field-ink">
+          {t("game:scoring.practice")}
+        </p>
+      )}
 
       {/* client reveal: type-answer slider mathematik fill-blank matching */}
       <div className="mx-auto mb-4 flex w-full max-w-3xl flex-col items-center justify-center gap-2 px-4 text-center">
