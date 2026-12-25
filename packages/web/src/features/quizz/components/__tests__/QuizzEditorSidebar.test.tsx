@@ -248,8 +248,7 @@ describe("saving to the catalog", () => {
 
     expect(emitted(EVENTS.CATALOG.ADD)).toEqual([
       {
-        question: choice("A", ["x", "y"]),
-        source: "editor",
+        entry: { question: choice("A", ["x", "y"]), source: "editor" },
         clientRef: expect.any(String),
       },
     ])
@@ -302,93 +301,42 @@ describe("saving to the catalog", () => {
       "manager:catalog.savedCount 2",
     )
     expect(selectedTitles()).toEqual(["B"])
+
+    saveSelected()
+    expect(emitted(EVENTS.CATALOG.ADD)[3]).toEqual(second)
+    fire(EVENTS.CATALOG.ADD_SUCCESS, { id: "b", clientRef: second.clientRef })
+    expect(selectedTitles()).toEqual([])
   })
 
-  const loseReply = () => {
-    setConnected(false, () => editor.setSubject("neu"))
-    // Unconfirmed: neither reported nor sent a second time.
-    saveCurrent()
-    expect(toast.error).not.toHaveBeenCalled()
-    expect(emitted(EVENTS.CATALOG.LIST)).toEqual([])
-
-    setConnected(true, () => editor.setSubject("neuer"))
-    saveCurrent()
-    expect(emitted(EVENTS.CATALOG.ADD)).toHaveLength(1)
-    expect(emitted(EVENTS.CATALOG.LIST)).toEqual([{ scope: "own" }])
-  }
-
-  it("finds the entry in the catalog when only the reply was lost", () => {
+  it("repeats the same request when the reply was lost", () => {
     mountEditor(<QuizzEditorSidebar />, [choice("A"), choice("B")])
     selectSlide(1)
     selectSlide(2)
     saveSelected()
-    loseReply()
 
-    // The database returns object keys in its own order.
-    const stored = Object.fromEntries(Object.entries(choice("A")).reverse())
-    const addedAt = new Date(Date.now() - 60_000).toISOString()
-    fire(EVENTS.CATALOG.DATA, [{ id: "a", question: stored, addedAt }])
+    setConnected(false, () => editor.setSubject("neu"))
+    // Unconfirmed: neither reported nor sent as a new request.
+    saveCurrent()
+    expect(toast.error).not.toHaveBeenCalled()
+    expect(emitted(EVENTS.CATALOG.ADD)).toHaveLength(1)
+
+    setConnected(true, () => editor.setSubject("neuer"))
+    saveCurrent()
+    const [first, second, ...more] = emitted(EVENTS.CATALOG.ADD)
+    expect(second).toEqual(first)
+    expect(more).toEqual([])
+
+    // An equal entry in a list confirms nothing: it may be another one.
+    fire(EVENTS.CATALOG.DATA, [{ id: "a", question: choice("A") }])
+    expect(selectedTitles()).toEqual(["A", "B"])
+
+    fire(EVENTS.CATALOG.ADD_SUCCESS, { id: "a-2", clientRef: first.clientRef })
     expect(selectedTitles()).toEqual(["B"])
-    expect(
-      emitted(EVENTS.CATALOG.ADD).map(({ question }) => question.question),
-    ).toEqual(["A", "B"])
-
-    // A later list does not confirm the running request.
-    fire(EVENTS.CATALOG.DATA, [])
     fire(EVENTS.CATALOG.ADD_SUCCESS, { id: "b" })
     expect(toast.error).not.toHaveBeenCalled()
     expect(toast.success).toHaveBeenCalledExactlyOnceWith(
       "manager:catalog.savedCount 2",
     )
-  })
-
-  it("does not take an older entry with the same question for the new one", () => {
-    mountEditor(<QuizzEditorSidebar />, [choice("A"), choice("A")])
-    const olderEntry = {
-      id: "a-2",
-      question: choice("A"),
-      addedAt: new Date(Date.now() + 60_000).toISOString(),
-    }
-    fire(EVENTS.CATALOG.DATA, [olderEntry])
-    selectSlide(1)
-    selectSlide(2)
-    saveSelected()
-    fire(EVENTS.CATALOG.ADD_SUCCESS, { id: "a" })
-    setConnected(false, () => editor.setSubject("neu"))
-    setConnected(true, () => editor.setSubject("neuer"))
-
-    fire(EVENTS.CATALOG.DATA, [
-      // Just confirmed for slide 1; the server clock is ahead of this device.
-      {
-        id: "a",
-        question: choice("A"),
-        addedAt: new Date(Date.now() + 60_000).toISOString(),
-      },
-      olderEntry,
-    ])
-
-    expect(toast.success).toHaveBeenCalledExactlyOnceWith(
-      "manager:catalog.saved",
-    )
-    expect(toast.error).toHaveBeenCalledExactlyOnceWith(
-      "quizz:slideLabel 2: errors:catalog.saveFailed",
-    )
-    expect(findAll((p) => p.role === "checkbox" && p["aria-checked"])).toHaveLength(1)
-  })
-
-  it("can be repeated when the lost request never arrived", () => {
-    mountEditor(<QuizzEditorSidebar />, [choice("A")])
-    saveCurrent()
-    loseReply()
-
-    fire(EVENTS.CATALOG.DATA, [{ id: "b", question: choice("B") }])
-    expect(toast.success).not.toHaveBeenCalled()
-    expect(toast.error).toHaveBeenCalledExactlyOnceWith(
-      "quizz:slideLabel 1: errors:catalog.saveFailed",
-    )
-
-    saveCurrent()
-    expect(emitted(EVENTS.CATALOG.ADD)).toHaveLength(2)
   })
 
   it("sends nothing while offline", () => {

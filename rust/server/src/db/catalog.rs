@@ -74,6 +74,60 @@ pub async fn insert_catalog_entry_with_tags(
     insert_catalog_entry_on(&mut connection, question, source, tags, added_at, owner_id).await
 }
 
+/// Adds the entry for a `catalog:add` request, or returns the id it already got
+/// under the same `client_ref`. The reference is stored with the entry in one
+/// transaction and outlives it: a repetition after the deletion is an error.
+pub async fn insert_catalog_entry_once(
+    pool: &Option<PgPool>,
+    user_id: i64,
+    client_ref: &str,
+    question: &serde_json::Value,
+    source: &str,
+    tags: &serde_json::Value,
+    added_at: chrono::DateTime<chrono::Utc>,
+) -> Result<String, String> {
+    let failed = |e| catalog_error("errors:catalog.saveFailed", e);
+    let pool = pool.as_ref().ok_or("errors:catalog.saveFailed")?;
+    let mut tx = pool.begin().await.map_err(failed)?;
+
+    // Waits for a running transaction with the same reference.
+    let claimed = sqlx::query(
+        "INSERT INTO catalog_add_requests (user_id, client_ref) VALUES ($1, $2) \
+         ON CONFLICT DO NOTHING",
+    )
+    .bind(user_id)
+    .bind(client_ref)
+    .execute(&mut *tx)
+    .await
+    .map_err(failed)?;
+
+    if claimed.rows_affected() == 0 {
+        let entry_id: Option<String> = sqlx::query_scalar(
+            "SELECT entry_id FROM catalog_add_requests WHERE user_id = $1 AND client_ref = $2",
+        )
+        .bind(user_id)
+        .bind(client_ref)
+        .fetch_one(&mut *tx)
+        .await
+        .map_err(failed)?;
+        return entry_id.ok_or_else(|| "errors:catalog.notFound".to_string());
+    }
+
+    let id =
+        insert_catalog_entry_on(&mut tx, question, source, tags, added_at, Some(user_id)).await?;
+    sqlx::query(
+        "UPDATE catalog_add_requests SET entry_id = $1 WHERE user_id = $2 AND client_ref = $3",
+    )
+    .bind(&id)
+    .bind(user_id)
+    .bind(client_ref)
+    .execute(&mut *tx)
+    .await
+    .map_err(failed)?;
+    tx.commit().await.map_err(failed)?;
+    Ok(id)
+}
+
 pub(super) async fn insert_catalog_entry_on(
     connection: &mut PgConnection,
     question: &serde_json::Value,
@@ -88,29 +142,13 @@ pub(super) async fn insert_catalog_entry_on(
         .and_then(|v| v.as_str())
         .unwrap_or("untitled");
 
-    // 80 characters leave room for the suffix below (safe_id is VARCHAR(100))
-    let base_id = ascii_slug(question_text, 80, "question");
-
-    // Check for existing entries and deduplicate with -2, -3 suffix
-    let mut id = base_id.clone();
-    let mut suffix = 2;
-
-    loop {
-        let existing: Option<(String,)> =
-            sqlx::query_as("SELECT id FROM catalog_entries WHERE id = $1")
-                .bind(&id)
-                .fetch_optional(&mut *connection)
-                .await
-                .ok()
-                .flatten();
-
-        if existing.is_none() {
-            break;
-        }
-
-        id = format!("{}-{}", base_id, suffix);
-        suffix += 1;
-    }
+    // Keep the full UUID so stale label assignments cannot hit a reused id.
+    // The slug, separator and 32 UUID digits fit safe_id (VARCHAR(100)).
+    let id = format!(
+        "{}-{}",
+        ascii_slug(question_text, 67, "question"),
+        uuid::Uuid::new_v4().simple(),
+    );
 
     // Insert the catalog entry
     sqlx::query(

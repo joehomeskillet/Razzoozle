@@ -664,7 +664,11 @@ export interface ServerToClientEvents {
   [EVENTS.QUIZZ.ERROR]: (_message: string) => void
 
   // Catalog (question bank) — server → client
-  [EVENTS.CATALOG.DATA]: (_entries: CatalogEntry[]) => void
+  // `_deletedId` is set when the list answers a DELETE.
+  [EVENTS.CATALOG.DATA]: (
+    _entries: CatalogEntry[],
+    _deletedId?: string,
+  ) => void
   [EVENTS.CATALOG.ADD_SUCCESS]: (_payload: {
     id?: string
     clientRef?: string
@@ -910,6 +914,8 @@ export interface ClientToServerEvents {
   [EVENTS.CATALOG.LIST]: (
     _payload?: { scope?: "own" | "global" | "all" },
   ) => void
+  // `{ entry, clientRef }` can be repeated: a server either stores the clientRef
+  // or refuses this form. The flat form is the one older servers understand.
   [EVENTS.CATALOG.ADD]: (_payload: unknown) => void
   [EVENTS.CATALOG.UPDATE]: (_payload: unknown) => void
   [EVENTS.CATALOG.DELETE]: (_payload: { id: string }) => void

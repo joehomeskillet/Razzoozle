@@ -148,20 +148,22 @@ fn emit_write_error(socket: &SocketRef, error: &str, request_id: Option<&Value>)
     }
 }
 
+pub(super) fn valid_request_id(value: &Value) -> bool {
+    value.as_str().is_some_and(|id| {
+        (8..=64).contains(&id.len())
+            && id
+                .bytes()
+                .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, b'-' | b'_'))
+    })
+}
+
 fn register_write(socket: &SocketRef, ctx: HandlerCtx, event: &'static str) {
     socket.on(event, move |socket: SocketRef, Data::<Value>(payload)| {
         let ctx = ctx.clone();
 
         tokio::spawn(async move {
             let request_id = payload.get("requestId");
-            if request_id.is_some_and(|value| {
-                !value.as_str().is_some_and(|id| {
-                    (8..=64).contains(&id.len())
-                        && id
-                            .bytes()
-                            .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, b'-' | b'_'))
-                })
-            }) {
+            if request_id.is_some_and(|value| !valid_request_id(value)) {
                 emit_write_error(&socket, "errors:quizz.invalidPayload", request_id);
                 return;
             }

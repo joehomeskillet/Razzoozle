@@ -27,7 +27,7 @@ Do not run `scripts/migrate-apply.sh` against an existing database. It replays e
 
 ## Migration Count
 
-The database schema consists of **28 sequential migrations** (`001` through `028`):
+The database schema consists of **29 sequential migrations** (`001` through `029`):
 
 | Migration | Description |
 |-----------|-------------|
@@ -39,11 +39,12 @@ The database schema consists of **28 sequential migrations** (`001` through `028
 | `026_quiz_visibility.sql` | Quiz visibility enum and column |
 | `027_solo_sessions_token_hash.sql` | Hashed solo-session tokens and consumption timestamp |
 | `028_repair_legacy_organizations.sql` | Reconciles installations that applied the original 025 |
+| `029_catalog_add_requests.sql` | Saved entry for each catalog add request |
 
 **Verify locally**:
 ```bash
 ls db/migrations/ | wc -l
-# Expected output: 28
+# Expected output: 29
 ```
 
 ### Apply path for pending migrations
@@ -74,7 +75,7 @@ Legacy production databases applied migrations via the **bash script** (`scripts
 
 A database without `_sqlx_migrations` is `PreSqlx` only when `has_verified_legacy_baseline` in `rust/server/src/migrate.rs` finds every required object below. `/readyz` does not audit the whole schema. HTTP 503 (`Uninitialized`) means the ledger is missing **and at least one of these objects is absent**:
 
-- tables: `games_config`, `quizzes`, `users`, `sessions`, `classes`, `students`, `class_students`, `solo_sessions`, `assignments`, `organizations`, `organization_memberships`, `class_memberships`
+- tables: `games_config`, `quizzes`, `users`, `sessions`, `classes`, `students`, `class_students`, `solo_sessions`, `assignments`, `organizations`, `organization_memberships`, `class_memberships`, `catalog_add_requests`
 - columns from migrations 023–027: `games_config.experience_modes_enabled`, `games_config.flower_battle_target_level`, `games_config.flower_battle_powerups_enabled`, `games_config.flower_battle_acid_rain_enabled`, `games_config.flower_battle_powerup_threshold`, `quizzes.organization_id`, `users.organization_id`, `classes.organization_id`, `quizzes.visibility`, `solo_sessions.id`, `solo_sessions.token_hash`, `solo_sessions.consumed_at`
 - unique constraint `solo_sessions_token_hash_key` on `solo_sessions`
 
@@ -189,7 +190,7 @@ After migrations complete, verify the ledger table:
 ```bash
 # Connect to the database and count successful migrations, as /readyz does
 psql $DATABASE_URL -c "SELECT COUNT(*) FROM _sqlx_migrations WHERE success = true;"
-# Expected output: 28
+# Expected output: 29
 
 # View all applied migrations with timestamps
 psql $DATABASE_URL -c "SELECT installed_on, version, description, success FROM _sqlx_migrations ORDER BY installed_on;"
@@ -297,7 +298,7 @@ cargo run --bin razzoozle-server -- migrate
 
 # Verify
 psql $DATABASE_URL -c "SELECT COUNT(*) FROM _sqlx_migrations WHERE success = true;"
-# Expected: 28
+# Expected: 29
 
 # View detailed migration history
 psql $DATABASE_URL << EOF
@@ -382,7 +383,7 @@ An empty database has no applied migrations. Skip the baseline and run `razzoozl
 ## References
 
 - **ADR 006**: `docs/adr/006-embedded-migration-architecture.md` — Detailed rationale for embedded vs. bash migrations
-- **Migration Source**: `db/migrations/` — All 28 SQL migration files
+- **Migration Source**: `db/migrations/` — All 29 SQL migration files
 - **Migration Runner**: `rust/server/src/migrate.rs` — Embedded migrator implementation, pre-sqlx detection, ledger semantics
 - **Deprecated Script**: `scripts/migrate-apply.sh` — Legacy bash-based migrator kept for reference
 - **PostgreSQL Backup**: [pg_dump documentation](https://www.postgresql.org/docs/current/app-pgdump.html)

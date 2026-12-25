@@ -30,6 +30,7 @@ import {
   listContainerMotion,
   listItemMotion,
 } from "@razzoozle/web/features/manager/components/console/listMotion"
+import type { ClickEvent } from "./types"
 import { useCatalogManager } from "./useCatalogManager"
 import { formatDate } from "./utils"
 import { CatalogQuestionModal } from "./CatalogQuestionModal"
@@ -50,6 +51,7 @@ const ConfigCatalog = () => {
     modalMode,
     editingEntry,
     modalOpen,
+    opener,
     pendingDelete,
     setPendingDelete,
     bulkDeleteOpen,
@@ -196,7 +198,9 @@ const ConfigCatalog = () => {
                         <Library className="size-5 shrink-0 text-[var(--ink-muted)]" />
                       }
                       title={entry.question.question}
-                      onClick={() => openEditModal(entry)}
+                      onClick={(event?: ClickEvent) =>
+                        openEditModal(entry, event)
+                      }
                       bodyLabel={t("manager:catalog.editEntry", {
                         name: entry.question.question,
                       })}
@@ -293,7 +297,8 @@ const ConfigCatalog = () => {
                           key: "edit",
                           icon: Pencil,
                           label: t("manager:catalog.edit"),
-                          onClick: () => openEditModal(entry),
+                          onClick: (event?: ClickEvent) =>
+                            openEditModal(entry, event),
                         },
                         {
                           key: "delete",
@@ -319,6 +324,7 @@ const ConfigCatalog = () => {
           open={modalOpen}
           mode={modalMode}
           editingEntry={editingEntry}
+          opener={opener}
           onClose={closeModal}
           onSaveStart={startSave}
           saving={saving}

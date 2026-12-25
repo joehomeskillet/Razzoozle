@@ -45,6 +45,7 @@ const LEGACY_BASELINE_TABLES: &[&str] = &[
     "organizations",
     "organization_memberships",
     "class_memberships",
+    "catalog_add_requests",
 ];
 
 /// Migration status for readiness checks.
@@ -71,7 +72,7 @@ fn is_undefined_table_error(err: &sqlx::Error) -> bool {
         .is_some_and(|code| code == "42P01")
 }
 
-/// Verify the core tables and schema changes from migrations 023–027.
+/// Verify the core tables and schema changes from migrations 023–029.
 async fn has_verified_legacy_baseline(pool: &PgPool) -> Result<bool, String> {
     sqlx::query_scalar(
         "SELECT (SELECT COUNT(*) FROM information_schema.tables
@@ -450,8 +451,8 @@ pub(crate) mod tests {
             tx.commit().await.unwrap();
 
             let expected = match migration.version {
-                24 | 26 => StatusCode::SERVICE_UNAVAILABLE,
-                27 => StatusCode::OK,
+                24 | 26 | 27 => StatusCode::SERVICE_UNAVAILABLE,
+                29 => StatusCode::OK,
                 _ => continue,
             };
             let response = app
