@@ -30,6 +30,7 @@ const ConfigTheme = () => {
     leaveBlocker,
     draft,
     setDraft,
+    uploading,
     pendingSlot,
     slotErrors,
     templates,
@@ -392,6 +393,8 @@ const ConfigTheme = () => {
             testId: "design-save-btn",
             label: t("manager:achievementsConfig.save"),
             onClick: handleSave,
+            disabled: uploading,
+            disabledReason: t("manager:media.uploading"),
           },
         ]}
       />

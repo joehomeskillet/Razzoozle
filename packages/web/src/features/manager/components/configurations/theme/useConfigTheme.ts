@@ -26,14 +26,24 @@ import {
 } from "@razzoozle/web/features/theme/preview-channel"
 import { useThemeStore } from "@razzoozle/web/features/theme/store"
 import { useBlocker } from "@tanstack/react-router"
-import { type ChangeEvent, useEffect, useRef, useState } from "react"
+import { type ChangeEvent, useEffect, useLayoutEffect, useRef, useState } from "react"
 import toast from "react-hot-toast"
 import { useTranslation } from "react-i18next"
+import { create } from "zustand"
 import { sendFile, UPLOAD_TIMEOUT_MS, useAckQueue } from "../useAckQueue"
 import { MAX_UPLOAD_BYTES } from "./constants"
 
-// Sound requests in the shared theme queue can settle after this tab unmounts.
-let pendingSoundUploads = 0
+// The shared theme queue can complete uploads while the editor is unmounted.
+const useThemeUploads = create<{
+  pending: number
+  images: { token: string | null; paths: Partial<Record<ThemeSlot, string>> } | null
+}>(() => ({ pending: 0, images: null }))
+
+const changePendingUploads = (delta: 1 | -1) =>
+  useThemeUploads.setState(({ pending }) => ({ pending: pending + delta }))
+
+const hasUnappliedUploads = ({ pending, images }: ReturnType<typeof useThemeUploads.getState>) =>
+  pending > 0 || images !== null
 
 export const useConfigTheme = () => {
   const { socket } = useSocket()
@@ -43,6 +53,7 @@ export const useConfigTheme = () => {
   // The draft as last saved. Same key order as `draft`, so JSON compares them.
   const [savedDraft, setSavedDraft] = useState(draft)
   const isDirty = JSON.stringify(draft) !== JSON.stringify(savedDraft)
+  const uploading = useThemeUploads(hasUnappliedUploads)
   const { enqueue } = useAckQueue(
     EVENTS.MANAGER.THEME_ERROR,
     (message) => toast.error(t(message)),
@@ -100,7 +111,7 @@ export const useConfigTheme = () => {
     }
 
     return new Promise<string | null>((resolve) => {
-      pendingSoundUploads += 1
+      changePendingUploads(1)
       enqueue(
         [
           {
@@ -122,7 +133,7 @@ export const useConfigTheme = () => {
           },
         ],
         ({ error }) => {
-          pendingSoundUploads -= 1
+          changePendingUploads(-1)
           resolve(error)
         },
       )
@@ -146,13 +157,23 @@ export const useConfigTheme = () => {
     if (error) toast.error(t(error))
   }
 
-  useEvent(EVENTS.MANAGER.BACKGROUND_UPLOADED, ({ slot, path }) => {
-    setDraft((prev) =>
-      slot === "logo"
-        ? { ...prev, logo: path }
-        : { ...prev, backgrounds: { ...prev.backgrounds, [slot]: path } },
-    )
-  })
+  // Unlike sounds, image uploads only replace the path in the unsaved draft.
+  useLayoutEffect(() => {
+    const applyUploadedImages = ({ images }: ReturnType<typeof useThemeUploads.getState>) => {
+      if (!images) return
+      if (images.token === useManagerStore.getState().token) {
+        const { logo, ...backgrounds } = images.paths
+        setDraft((prev) => ({
+          ...prev,
+          logo: logo ?? prev.logo,
+          backgrounds: { ...prev.backgrounds, ...backgrounds },
+        }))
+      }
+      useThemeUploads.setState({ images: null })
+    }
+    applyUploadedImages(useThemeUploads.getState())
+    return useThemeUploads.subscribe(applyUploadedImages)
+  }, [])
 
   useEvent(EVENTS.MANAGER.SOUND_UPLOADED, ({ slot, assetRef }) => {
     updateSoundDraft(slot, assetRef)
@@ -235,6 +256,8 @@ export const useConfigTheme = () => {
 
     setSlotError(slot, null)
     setPendingSlot(slot)
+    const token = useManagerStore.getState().token
+    changePendingUploads(1)
 
     enqueue(
       [
@@ -243,8 +266,21 @@ export const useConfigTheme = () => {
             socket.emit(EVENTS.MANAGER.UPLOAD_BACKGROUND, { slot, dataUrl }),
           ),
           replies: {
-            [EVENTS.MANAGER.BACKGROUND_UPLOADED]: (uploaded) =>
-              uploaded.slot === slot,
+            [EVENTS.MANAGER.BACKGROUND_UPLOADED]: (uploaded) => {
+              if (uploaded.slot !== slot) return false
+              if (useManagerStore.getState().token === token) {
+                useThemeUploads.setState(({ images }) => ({
+                  images: {
+                    token,
+                    paths: {
+                      ...(images?.token === token ? images.paths : {}),
+                      [slot]: uploaded.path,
+                    },
+                  },
+                }))
+              }
+              return true
+            },
           },
           timeoutMs: UPLOAD_TIMEOUT_MS,
         },
@@ -252,6 +288,7 @@ export const useConfigTheme = () => {
       ({ error }) => {
         setPendingSlot((current) => (current === slot ? null : current))
         setSlotError(slot, error)
+        changePendingUploads(-1)
         if (!error) toast.success(t("manager:theme.toast.imageUploaded"))
       },
     )
@@ -280,7 +317,7 @@ export const useConfigTheme = () => {
   }
 
   const handleSave = () => {
-    if (pendingSoundUploads > 0) {
+    if (uploading || hasUnappliedUploads(useThemeUploads.getState())) {
       toast.error(t("manager:media.uploading"), { id: "theme-sound-upload" })
       return
     }
@@ -444,6 +481,7 @@ export const useConfigTheme = () => {
     leaveBlocker,
     draft,
     setDraft,
+    uploading,
     pendingSlot,
     slotErrors,
     templates,
