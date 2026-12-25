@@ -35,8 +35,6 @@ export function GameHud({
           ? "flex items-center justify-between gap-[var(--game-space-4)] text-lg font-bold text-[color:var(--game-fg)] md:text-xl"
           : "flex items-center justify-between gap-[var(--game-space-6)] text-2xl font-bold text-[color:var(--game-fg)] md:text-3xl lg:text-[clamp(1.5rem,3vh,2.5rem)]"
       }`}
-      role="status"
-      aria-live="polite"
     >
       {/* Timer slot */}
       {timer && (
@@ -61,14 +59,16 @@ export function GameHud({
       )}
 
       {/* Submitted confirmation pill (appears after answer lock-in) */}
-      {submitted && (
-        <div
-          data-testid={submittedTestId}
-          className="inline-flex items-center rounded-full bg-white px-4 py-2 text-sm font-bold text-[color:var(--color-field-ink)] border border-[var(--border-hairline)] shadow-sm"
-        >
-          {t("game:hud.answerSaved")}
-        </div>
-      )}
+      <div
+        role="status"
+        aria-live="polite"
+        data-testid={submitted ? submittedTestId : undefined}
+        className={submitted
+          ? "inline-flex items-center rounded-full bg-white px-4 py-2 text-sm font-bold text-[color:var(--color-field-ink)] border border-[var(--border-hairline)] shadow-sm"
+          : "sr-only"}
+      >
+        {submitted ? t("game:hud.answerSaved") : ""}
+      </div>
     </div>
   )
 }

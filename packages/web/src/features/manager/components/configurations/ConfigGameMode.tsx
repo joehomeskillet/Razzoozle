@@ -486,7 +486,7 @@ const ConfigGameMode = () => {
       <div className="mb-4 flex shrink-0 flex-col gap-3">
         <PageHeader
           title={t("manager:gameMode.title")}
-          subtitle={t("manager:gameMode.description")}
+          subtitle={t("manager:gameMode.intro")}
         />
       </div>
 

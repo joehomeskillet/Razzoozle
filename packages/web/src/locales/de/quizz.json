@@ -16,7 +16,9 @@
       "timings": "Zeiten",
       "rangeMin": "Mindestens {{min}} Sekunden.",
       "rangeMax": "Höchstens {{max}} Sekunden.",
-      "wholeSeconds": "Gib ganze Sekunden ein."
+      "wholeSeconds": "Gib ganze Sekunden ein.",
+      "questionType": "Fragetyp",
+      "options": "Optionen"
     },
     "deleteQuestion": "Frage löschen",
     "deleteQuestionConfirm": "Möchtest du diese Frage wirklich löschen?",
@@ -198,7 +200,9 @@
     "tapHint": "Tippe jedes Wort, um seine Wortart zu wählen",
     "disableTokenLabel": "Wort deaktivieren",
     "enableTokenLabel": "Wort aktivieren",
-    "allTokensDisabledError": "Mindestens ein Wort muss aktiv sein"
+    "allTokensDisabledError": "Mindestens ein Wort muss aktiv sein",
+    "tokensOutdated": "Die Wortliste passt nicht mehr zum Satz.",
+    "rebuildTokens": "Wortliste neu bilden"
   },
   "editor": {
     "testPlay": "Probe spielen",
@@ -206,6 +210,8 @@
     "saveInterrupted": "Speichern wurde unterbrochen. Prüfe nach dem Verbinden den gespeicherten Stand.",
     "saveTimeout": "Der Server hat das Speichern noch nicht bestätigt. Lade den Editor neu, um wieder speichern zu können. Deine Änderungen bleiben als lokaler Entwurf erhalten.",
     "saveTimeoutCreate": "Prüfe vor dem nächsten Speichern in der Quizliste, ob das Quiz bereits angelegt wurde.",
+    "saveRetryPending": "Der Server hat das Speichern noch nicht bestätigt. Du kannst es hier erneut versuchen.",
+    "retrySave": "Speichern erneut versuchen",
     "saveUnauthorized": "Speichern nicht möglich. Melde dich erneut an.",
     "draftPersistFailed": "Der Entwurf konnte lokal nicht gesichert werden. Der Editor bleibt geöffnet.",
     "loadError": "Das Quiz konnte nicht geladen werden.",
@@ -219,7 +225,14 @@
     "overwrite": "Trotzdem überschreiben",
     "testDirty": "Das Probespiel öffnet den gespeicherten Stand. Speichere zuerst, um deine Änderungen zu testen.",
     "templateDirty": "Die Vorlage übernimmt den gespeicherten Stand. Speichere zuerst, um deine Änderungen zu übernehmen.",
-    "useSaved": "Gespeicherten Stand verwenden"
+    "useSaved": "Gespeicherten Stand verwenden",
+    "saveReconciling": "Verbindung unterbrochen. Der Speicherstand wird nach dem Verbinden abgeglichen.",
+    "sessionExpired": "Deine Sitzung ist abgelaufen. Dein Entwurf bleibt auf diesem Gerät gespeichert. Melde dich neu an.",
+    "deletedTitle": "Dieses Quiz wurde gelöscht",
+    "deletedDescription": "Du kannst deinen Stand als neues Quiz speichern.",
+    "saveAsNew": "Als neues Quiz speichern",
+    "openDraftAsNew": "Entwurf als neues Quiz öffnen",
+    "startBlank": "Leer beginnen"
   },
   "sequencing": {
     "itemsLabel": "Elemente in der richtigen Reihenfolge",
@@ -254,7 +267,23 @@
     "prompt": "Klicke auf die richtige Stelle im Bild",
     "addZone": "Zone hinzufügen",
     "removeZone": "Zone entfernen",
-    "minZonesRequired": "Mindestens eine Zone erforderlich"
+    "minZonesRequired": "Mindestens eine Zone erforderlich",
+    "editorHint": "Ziehe eine Zone direkt auf dem Bild auf. Verschieben und Grösse ändern geht mit Maus, Touch oder Pfeiltasten.",
+    "zoneLabel": "Zone {{index}}, x {{x}}, y {{y}}, Breite {{w}}, Höhe {{h}}",
+    "moved": "Zone {{index}} verschoben, x {{x}}, y {{y}}",
+    "resized": "Zone {{index}} geändert, Breite {{w}}, Höhe {{h}}",
+    "zoneCount": "{{count}} Zonen",
+    "useImageSpace": "Auf Bildkoordinaten umstellen",
+    "keyboardHint": "Pfeiltasten merken die Änderung. Enter übernimmt sie, Escape verwirft sie.",
+    "dropZonesTitle": "Trefferzonen löschen?",
+    "dropZonesDescription": "Diese Zonen liegen im Seitenrand neben dem Bild und werden gelöscht:",
+    "dropZonesConfirm": "Umstellen und löschen",
+    "outOfRange": "{{field}} wurde nicht übernommen. Erlaubt: {{min}} bis {{max}}.",
+    "left": "Links",
+    "top": "Oben",
+    "width": "Breite",
+    "height": "Höhe",
+    "percent": "{{value}} %"
   },
   "typeCategory": {
     "basic": "Auswahl",
@@ -302,5 +331,22 @@
     "dropped": "Folie auf Position {{index}} abgelegt.",
     "cancelled": "Verschieben abgebrochen. Die Folie bleibt auf Position {{index}}.",
     "outside": "Die Folie ist ausserhalb der Folienleiste."
+  },
+  "boolean": {
+    "true": "Wahr",
+    "false": "Falsch"
+  },
+  "mathematik": {
+    "correct": "Richtige Antwort",
+    "tolerance": "Toleranz",
+    "decimals": "Dezimalstellen",
+    "correctRequired": "Eine richtige Antwort ist nötig.",
+    "toleranceRequired": "Eine Toleranz ist nötig.",
+    "toleranceNonNegative": "Die Toleranz muss 0 oder grösser sein.",
+    "decimalsRange": "Dezimalstellen von 0 bis 6."
+  },
+  "preview": {
+    "zoneCount_one": "{{count}} Zone",
+    "zoneCount_other": "{{count}} Zonen"
   }
 }

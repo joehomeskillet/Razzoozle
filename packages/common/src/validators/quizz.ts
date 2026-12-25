@@ -298,6 +298,10 @@ const buildQuestionValidator = (strict: boolean) => {
         hotspots: z
           .array(hotspotValidator, { error: "errors:quizz.dropPinMinHotspots" })
           .optional(),
+        // "image" is the picture. Absent or "frame" is a legacy zone on the letterbox.
+        hotspotSpace: z
+          .enum(["image", "frame"], { error: "errors:quizz.invalidPayload" })
+          .optional(),
       },
       { error: "errors:quizz.invalidPayload" },
     )
@@ -363,6 +367,18 @@ const buildQuestionValidator = (strict: boolean) => {
           })
 
           return
+        }
+
+        // The answer protocol carries the value as f64: whole numbers are only
+        // exact up to 2^53 - 1. Mirrors validation.rs.
+        for (const field of ["min", "max", "correct", "step"] as const) {
+          if (strict && Math.abs(q[field] ?? 0) > Number.MAX_SAFE_INTEGER) {
+            ctx.addIssue({
+              code: "custom",
+              message: "errors:quizz.sliderBounds",
+              path: [field],
+            })
+          }
         }
 
         if (q.min >= q.max) {
@@ -678,8 +694,8 @@ const buildQuestionValidator = (strict: boolean) => {
 }
 
 const typeSpecificFields = [
-  [["slider"], ["min", "max", "step", "unit"]],
-  [["slider", "mathematik"], ["correct"]],
+  [["slider"], ["min", "max", "step"]],
+  [["slider", "mathematik"], ["correct", "unit"]],
   [["mathematik"], ["tolerance", "decimals"]],
   [["type-answer"], ["acceptedAnswers", "matchMode"]],
   [["sentence-builder"], ["chunks"]],
@@ -687,7 +703,7 @@ const typeSpecificFields = [
   [["sequencing"], ["items", "correctOrder"]],
   [["fill-blank"], ["segments", "slots"]],
   [["matching"], ["leftItems"]],
-  [["drop-pin"], ["hotspots"]],
+  [["drop-pin"], ["hotspots", "hotspotSpace"]],
 ] satisfies [string[], string[]][]
 
 export const questionValidator = z.preprocess((value) => {
@@ -705,12 +721,19 @@ export const questionValidator = z.preprocess((value) => {
 /** Back-compatible read validator for already-saved quizzes on disk. */
 export const questionReadValidator = buildQuestionValidator(false)
 
-const buildQuizzValidator = (qSchema: typeof questionValidator | typeof questionReadValidator) =>
+const buildQuizzValidator = (
+  qSchema: typeof questionValidator | typeof questionReadValidator,
+  strict: boolean,
+) =>
   z.object(
     {
       subject: z
         .string({ error: "errors:quizz.invalidPayload" })
-        .min(1, "errors:quizz.subjectEmpty"),
+        .min(1, "errors:quizz.subjectEmpty")
+        .refine(
+          (value) => !strict || scalarLength(value) <= 255,
+          "errors:quizz.subjectTooLong",
+        ),
       questions: z
         .array(qSchema, { error: "errors:quizz.invalidPayload" })
         .min(1, "errors:quizz.noQuestions"),
@@ -730,7 +753,7 @@ const buildQuizzValidator = (qSchema: typeof questionValidator | typeof question
     { error: "errors:quizz.invalidPayload" },
   )
 
-export const quizzValidator = buildQuizzValidator(questionValidator)
+export const quizzValidator = buildQuizzValidator(questionValidator, true)
 
 /** Back-compatible read validator for already-saved quizzes on disk. */
-export const quizzReadValidator = buildQuizzValidator(questionReadValidator)
+export const quizzReadValidator = buildQuizzValidator(questionReadValidator, false)

@@ -126,7 +126,7 @@
     "notFound": "未找到测验",
     "questionEmpty": "题目不能为空",
     "invalidQuestionType": "题型无效。",
-    "subjectEmpty": "主题不能为空",
+    "subjectEmpty": "测验标题不能为空",
     "tooFewAnswers": "一道题目至少需要 2 个答案",
     "tooManyAnswers": "一道题目最多只能有 4 个答案",
     "fillBlankMinSlots": "至少需要一个空格",
@@ -147,6 +147,7 @@
     "sliderMissing": "请填写最小值、最大值和正确答案。",
     "sliderRange": "最小值必须小于最大值。",
     "sliderCorrect": "正确答案必须在滑块范围内。",
+    "sliderBounds": "数值必须介于 -9007199254740991 和 9007199254740991 之间。",
     "sliderStepPositive": "步长必须大于 0",
     "acceptedAnswersMin": "请至少填写一个可接受的答案。",
     "acceptedAnswersMax": "最多允许 20 个可接受的答案",
@@ -178,7 +179,9 @@
     "slotTooManyOptions": "每个选项组最多允许 12 个选项",
     "slotOptionEmpty": "选项不能为空",
     "matchingLabelEmpty": "配对项左侧标签不能为空",
-    "themeIdTooLong": "主题 ID 不能超过 80 个字符"
+    "themeIdTooLong": "主题 ID 不能超过 80 个字符",
+    "storageFailed": "无法保存测验。请稍后重试。",
+    "subjectTooLong": "测验标题不能超过 255 个字符。"
   },
   "route": {
     "back": "返回首页",
@@ -323,7 +326,7 @@
   },
   "label": {
     "nameExists": "已存在同名标签。",
-    "entityNotOwned": "您无权编辑此实体。",
+    "entityNotOwned": "你无权编辑此实体。",
     "invalid": "无效的标签请求。",
     "nameRequired": "请输入标签名称。",
     "idRequired": "标签 ID 缺失或无效。",

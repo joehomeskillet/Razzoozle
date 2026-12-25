@@ -795,6 +795,14 @@
   "dropPin": {
     "prompt": "Klicke auf die richtige Stelle im Bild",
     "clickImage": "Setze den Pin",
+    "keyboardHint": "Pfeiltasten verschieben den Pin, mit Umschalttaste in grösseren Schritten.",
+    "pinPosition": "Pin im Bild bei {{x}} % von links, {{y}} % von oben",
+    "pinPositionFrame": "Pin im Rahmen um das Bild bei {{x}} % von links, {{y}} % von oben",
+    "moveLeft": "Pin nach links",
+    "moveUp": "Pin nach oben",
+    "moveDown": "Pin nach unten",
+    "moveRight": "Pin nach rechts",
+    "fineSteps": "Kleine Schritte",
     "reveal": "Richtige Zone",
     "correct": "Treffer!",
     "incorrect": "Daneben",
@@ -993,6 +1001,19 @@
     "stufenLabel": "Stufe"
   },
   "pyramid": {
+    "item": {
+      "groupLabel": "Gegenstände",
+      "skip": {
+        "label": "Überspringen",
+        "description": "Überspringe diese Frage für dich."
+      },
+      "push-down": {
+        "label": "Zurückwerfen",
+        "description": "Wirf ein anderes Team eine Stufe zurück."
+      },
+      "denied": "{{item}} hat nicht geklappt.",
+      "applied": "{{item}} eingesetzt!"
+    },
     "targetPicker": {
       "selectingTarget": "Wähle ein Zielteam",
       "description": "Wähle das Team, das eine Stufe zurückfällt."

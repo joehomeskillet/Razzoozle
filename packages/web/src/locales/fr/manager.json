@@ -55,6 +55,7 @@
     "duplicate": "Dupliquer « {{name}} »",
     "duplicated": "Quizz dupliqué",
     "export": "Exporter « {{name}} » au format JSON",
+    "exportMenu": "Exporter",
     "exported": "Quiz exporté en JSON",
     "edit": "Modifier « {{name}} »",
     "import": "Importer un quizz (JSON ou CSV)",
@@ -149,7 +150,8 @@
       "question": "Question",
       "responseMs": "Temps de réponse (ms)",
       "yes": "Oui",
-      "no": "Non"
+      "no": "Non",
+      "label": "Tableau des joueurs"
     },
     "playerCount": "{{count}} joueur(s)",
     "timeLimitSuffix": "s limite",
@@ -161,7 +163,10 @@
     "share": {
       "action": "Partager le lien",
       "copied": "Lien copié",
-      "copyFailed": "Impossible de copier le lien"
+      "copyFailed": "Impossible de copier le lien",
+      "confirmTitle": "Partager ce résultat ?",
+      "confirmDescription": "Toute personne avec ce lien voit les noms et les points, sans se connecter.",
+      "confirmAction": "Copier le lien"
     },
     "export": {
       "csv": "Exporter en CSV",
@@ -808,7 +813,8 @@
         "description": "Points de soleil requis avant qu'un bonus ne soit proposé."
       },
       "powerupThresholdSavedLocally": "Seuil {{threshold}} enregistré localement — la synchronisation serveur arrive bientôt"
-    }
+    },
+    "intro": "Définis comment les parties se déroulent et comment elles sont notées."
   },
   "achievementsConfig": {
     "title": "Configurer les succès",

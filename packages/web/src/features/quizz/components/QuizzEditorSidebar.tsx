@@ -24,6 +24,7 @@ import {
   useQuizzEditor,
   type QuestionWithId,
 } from "@razzoozle/web/features/quizz/contexts/quizz-editor-context"
+import { projectQuestionForSave } from "@razzoozle/web/features/quizz/questionTypeTransition"
 import { useThemeStore } from "@razzoozle/web/features/theme/store"
 import useScreenSize from "@razzoozle/web/hooks/useScreenSize"
 import clsx from "clsx"
@@ -42,10 +43,10 @@ const QuizzEditorSidebar = () => {
     currentQuestion,
     setCurrentIndex,
     addQuestion,
+    insertQuestions,
     removeQuestion,
     removeQuestions,
     reorderQuestions,
-    insertQuestions,
     duplicateQuestion,
     themeId,
   } = useQuizzEditor()
@@ -197,7 +198,7 @@ const QuizzEditorSidebar = () => {
   }
 
   const handlePick = (question: Question) => {
-    insertQuestions(questions.length, [question])
+    insertQuestions(questions.length, [projectQuestionForSave(question)])
     toast.success(t("manager:catalog.insertSuccess"))
   }
 

@@ -226,9 +226,8 @@ async function answerSlotBoard(
   }
 }
 
-/** Drop-pin: click a relative (0–1) point on the hotspot image. HotspotImage
-    measures clicks relative to its own bounding box (same math used here),
-    so any relX/relY in [0,1] lands at the matching spot. */
+/** Drop-pin: click a relative (0–1) point on the picture, not the letterbox.
+    Falls back to the frame when the image size is not known yet. */
 async function answerDropPin(
   page: Page,
   relX: number,
@@ -240,7 +239,20 @@ async function answerDropPin(
   if (!box) {
     throw new Error("hotspot-image has no bounding box")
   }
-  await img.click({ position: { x: box.width * relX, y: box.height * relY } })
+  const natural = await img.locator("img").evaluate((el: HTMLImageElement) => ({
+    w: el.naturalWidth,
+    h: el.naturalHeight,
+  }))
+  let x = box.width * relX
+  let y = box.height * relY
+  if (natural.w > 0 && natural.h > 0) {
+    const scale = Math.min(box.width / natural.w, box.height / natural.h)
+    const contentW = natural.w * scale
+    const contentH = natural.h * scale
+    x = (box.width - contentW) / 2 + relX * contentW
+    y = (box.height - contentH) / 2 + relY * contentH
+  }
+  await img.click({ position: { x, y } })
   const submit = page.getByTestId("hotspot-submit")
   await submit.click()
   if (opts?.doubleSubmit) {

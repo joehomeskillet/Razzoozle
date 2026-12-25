@@ -270,6 +270,13 @@ fn emit_join_snapshot(socket: &SocketRef, game: &Game) {
             socket
                 .emit(constants::experience::TRANSITION, &transition)
                 .ok();
+            if let Some(completed) =
+                crate::socket::lifecycle::flower_battle_emit::completed_payload(game)
+            {
+                socket
+                    .emit(constants::flower_battle::GAME_COMPLETED, &completed)
+                    .ok();
+            }
             info!(
                 "display:latejoin sent game:experience hydration gameId={} mode={:?}",
                 game.game_id, mode
@@ -848,7 +855,7 @@ mod tests {
     }
 
     /// Joining by PIN and by pairing code must hydrate a Classic display with the
-    /// status the displays already in the room are showing, and both must refresh
+    /// status a display that was there all along is showing, and both must refresh
     /// the manager's display list.
     #[tokio::test]
     async fn pin_join_and_code_pairing_send_the_same_classic_snapshot() {
@@ -877,27 +884,29 @@ mod tests {
                 .unwrap();
         winner.points = 300;
         winner.identifier_hash = Some("4711".into());
+        let reveal: GameStatus = serde_json::from_value(serde_json::json!({
+            "name": "SHOW_RESPONSES",
+            "data": {
+                "question": "What is 2+2?",
+                "responses": {},
+                "solutions": [],
+                "answers": [],
+                "type": "type-answer",
+                "cooldown": 0,
+                "time": 20,
+                "acceptedAnswers": ["four"],
+                "textResponses": { "private submission": 1 }
+            }
+        }))
+        .unwrap();
         let leaderboard = GameStatus::ShowLeaderboard(ShowLeaderboardData {
-            old_leaderboard: vec![],
+            old_leaderboard: vec![winner.clone()],
             leaderboard: vec![winner.clone()],
             team_standings: None,
             auto_advance_ms: None,
             round_recap: None,
         });
-        let display_leaderboard = serde_json::json!({
-            "name": "SHOW_LEADERBOARD",
-            "data": {
-                "oldLeaderboard": [],
-                "leaderboard": [{
-                    "id": "0", "username": "Alice", "points": 300, "streak": 0,
-                    "avatar": null, "achievements": null
-                }],
-                "teamStandings": null,
-                "autoAdvanceMs": null,
-                "roundRecap": null
-            }
-        });
-        let recap = GameStatus::ShowRoundRecap(ShowRoundRecapData {
+        let round_recap = GameStatus::ShowRoundRecap(ShowRoundRecapData {
             round_recap: vec![],
         });
         let finished = GameStatus::Finished(FinishedData {
@@ -929,30 +938,55 @@ mod tests {
             "name": "WAIT",
             "data": { "text": "game:waitingForPlayers" }
         });
-        let as_json = |status: &GameStatus| serde_json::to_value(status).unwrap();
-        // (statuses sent so far, true = room-wide / false = manager only; expected)
+        // (statuses sent so far, true = room-wide / false = manager path; status
+        // name shown; payload, unless it is what the display in the room received)
         let cases = [
             (
                 vec![],
-                serde_json::json!({
+                "SHOW_ROOM",
+                Some(serde_json::json!({
                     "name": "SHOW_ROOM",
                     "data": { "text": "game:waitingForPlayers", "teamMode": null, "totalPlayers": 1 }
-                }),
+                })),
             ),
-            (vec![(true, &question)], as_json(&question)),
+            (vec![(true, &question)], "SHOW_QUESTION", None),
             (
-                vec![(true, &question), (true, &leaderboard)],
-                display_leaderboard.clone(),
+                vec![(true, &question), (false, &reveal)],
+                "SHOW_RESPONSES",
+                None,
             ),
             (
                 vec![(true, &question), (false, &leaderboard)],
-                display_leaderboard,
+                "SHOW_LEADERBOARD",
+                None,
             ),
-            (vec![(false, &recap)], wait),
-            (vec![(true, &question), (false, &finished)], podium),
+            // A resumed leaderboard goes to the whole room.
+            (
+                vec![(true, &question), (true, &leaderboard)],
+                "SHOW_LEADERBOARD",
+                None,
+            ),
+            // The next question replaces the recorded round result.
+            (
+                vec![(false, &leaderboard), (true, &question)],
+                "SHOW_QUESTION",
+                None,
+            ),
+            // The round recap goes to the manager alone.
+            (
+                vec![(true, &question), (false, &round_recap)],
+                "SHOW_QUESTION",
+                None,
+            ),
+            (vec![(false, &round_recap)], "WAIT", Some(wait)),
+            (
+                vec![(true, &question), (false, &finished)],
+                "FINISHED",
+                Some(podium),
+            ),
         ];
 
-        for (sent, mut expected) in cases {
+        for (sent, name, mut fixed) in cases {
             let (clients, io, sockets, server) = PollingSocketClient::connect_many(4).await;
             let quiz = QuizFixture::load().expect("fixture quiz");
             let mut registry = GameRegistry::new(&None, quiz.clone()).await;
@@ -969,8 +1003,8 @@ mod tests {
                 )
                 .unwrap();
             let game_ref = registry.get_game_by_id(&game_id).unwrap();
-            if expected["name"] == "SHOW_ROOM" {
-                expected["data"]["inviteCode"] = serde_json::json!(invite_code);
+            if name == "SHOW_ROOM" {
+                fixed.as_mut().unwrap()["data"]["inviteCode"] = serde_json::json!(invite_code);
                 game_ref
                     .lock()
                     .unwrap()
@@ -979,12 +1013,42 @@ mod tests {
             } else {
                 game_ref.lock().unwrap().engine.phase = GamePhase::ShowQuestion;
             }
+            sockets[3].join(game_id.clone()).unwrap();
+            sockets[3].join(format!("display:{game_id}")).unwrap();
             for &(room_wide, status) in &sent {
                 if room_wide {
                     status_emit::broadcast_status(&io, &game_ref, &game_id, status);
                 } else {
                     status_emit::send_status_to_manager(&io, &game_ref, &game_id, status);
                 }
+            }
+            sockets[3].emit("test:sentinel", &true).unwrap();
+            let live = wait_for(&clients[3], "test:sentinel").await;
+            let expected = fixed.unwrap_or_else(|| {
+                let shown = live
+                    .iter()
+                    .rfind(|(event, _)| event == constants::game::STATUS);
+                shown.expect("live display status").1.clone()
+            });
+            assert_eq!(expected["name"], name);
+            if name == "SHOW_LEADERBOARD" {
+                let row = serde_json::json!({
+                    "id": "1", "username": "Alice", "points": 300, "streak": 0,
+                    "avatar": null, "achievements": null
+                });
+                assert_eq!(
+                    expected["data"],
+                    serde_json::json!({
+                        "oldLeaderboard": [row.clone()],
+                        "leaderboard": [row],
+                        "teamStandings": null,
+                        "autoAdvanceMs": null,
+                        "roundRecap": null
+                    })
+                );
+            }
+            for private in ["private submission", "4711", "client-a", "socket-a"] {
+                assert!(!expected.to_string().contains(private), "{expected}");
             }
             let is_finished = matches!(sent.last(), Some((_, GameStatus::Finished(_))));
             let registry = Arc::new(RwLock::new(registry));
@@ -1123,7 +1187,7 @@ mod tests {
                 let rejoined = wait_for(&clients[3], constants::display::PAIR_SUCCESS).await;
                 assert_eq!(
                     payload(&rejoined, constants::game::STATUS),
-                    Some(&as_json(&next_question))
+                    Some(&serde_json::to_value(&next_question).unwrap())
                 );
             }
 

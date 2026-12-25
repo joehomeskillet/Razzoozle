@@ -218,6 +218,10 @@ pub struct Question {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub hotspots: Option<Vec<Hotspot>>,
+    /// "image" or legacy "frame". Absent means the zone was drawn on the letterbox.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub hotspot_space: Option<String>,
 }
 
 /// A complete quiz definition

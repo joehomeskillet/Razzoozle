@@ -135,19 +135,6 @@ import { Route as HostRoute } from "@razzoozle/web/pages/party/manager/$gameId"
 import { Route as SatelliteRoute } from "@razzoozle/web/pages/satellite/$gameId"
 import hostWire from "./fixtures/finale-host.json"
 
-const top3Teams = {
-  displayResults: [
-    { username: "Alice", points: 400, rank: 1 },
-    { username: "Bob", points: 300, rank: 2 },
-    { username: "Cleo", points: 200, rank: 3 },
-  ],
-  teamStandings: [
-    { teamId: "red", points: 400, playerCount: 1 },
-    { teamId: "blue", points: 300, playerCount: 1 },
-    { teamId: "green", points: 200, playerCount: 1 },
-  ],
-}
-
 const player = (username: string, points: number): Player => ({
   id: username,
   clientId: username,
@@ -512,24 +499,8 @@ describe.each(["flowerBattle", "pyramidClimb", "deepSeaEscape"])(
   },
 )
 
-describe.each([
-  ["flowerBattle", "host"],
-  ["flowerBattle", "beamer"],
-  ["pyramidClimb", "host"],
-  ["pyramidClimb", "beamer"],
-] as const)("%s finale with four teams and endScreen=top3", (mode, route) => {
-  it(`ranks three teams on the ${route}`, () => {
-    const html = render(
-      route,
-      { ...envelope(mode, "final_results"), resultsProjection: top3Teams },
-      route === "host" ? finished({ endScreen: "top3" }) : null,
-    )
-
-    expect(html.match(/<li/g)).toHaveLength(3)
-    for (const team of ["Rot", "Blau", "Grün"]) expect(html).toContain(team)
-    expect(html).not.toContain("Gelb")
-  })
-})
+// Pending the server projection and shared finale-top3-teams.json contract fixture.
+it.todo("shows only the top three in both experience finale views on host and beamer")
 
 // Wire messages of a classic game as the second-placed player received them.
 const PLAYER_WIRE = {

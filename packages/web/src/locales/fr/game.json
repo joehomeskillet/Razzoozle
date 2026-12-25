@@ -796,6 +796,14 @@
   "dropPin": {
     "prompt": "Clique sur le bon endroit",
     "clickImage": "Place l'épingle",
+    "keyboardHint": "Les flèches déplacent l'épingle, avec Maj par plus grands pas.",
+    "pinPosition": "Épingle dans l'image à {{x}} % de la gauche et {{y}} % du haut",
+    "pinPositionFrame": "Épingle dans le cadre autour de l'image à {{x}} % de la gauche et {{y}} % du haut",
+    "moveLeft": "Épingle vers la gauche",
+    "moveUp": "Épingle vers le haut",
+    "moveDown": "Épingle vers le bas",
+    "moveRight": "Épingle vers la droite",
+    "fineSteps": "Petits pas",
     "reveal": "Zone correcte",
     "correct": "Touché !",
     "incorrect": "Raté",
@@ -994,6 +1002,19 @@
     "stufenLabel": "Étape"
   },
   "pyramid": {
+    "item": {
+      "groupLabel": "Objets",
+      "skip": {
+        "label": "Passer",
+        "description": "Passe cette question pour toi."
+      },
+      "push-down": {
+        "label": "Faire descendre",
+        "description": "Fais descendre une autre équipe d'une marche."
+      },
+      "denied": "{{item}} : ça n'a pas marché.",
+      "applied": "{{item}} : utilisé !"
+    },
     "targetPicker": {
       "selectingTarget": "Choisis une équipe cible",
       "description": "Choisis l'équipe qui redescend d'une marche."
