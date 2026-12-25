@@ -172,6 +172,22 @@ for (const [width, height, dpr] of [...phones, [820, 1180, 1], [1366, 768, 1], [
     test.use({ viewport: { width, height }, deviceScaleFactor: dpr })
 
     if (width === 375) {
+      test("a place that needs two lines stays centred", async ({ page }) => {
+        await show(page, "SHOW_RESULT", { ...result, aheadOfMe: "Alexandra Magdalena" })
+        const lines = await page.getByText("Alexandra Magdalena").evaluate((place) => {
+          const range = document.createRange()
+          range.selectNodeContents(place)
+          const rows = new Map<number, { left: number; right: number }>()
+          for (const { top, left, right } of range.getClientRects()) {
+            const row = rows.get(Math.round(top))
+            rows.set(Math.round(top), { left: Math.min(left, row?.left ?? left), right: Math.max(right, row?.right ?? right) })
+          }
+          return [...rows.values()].map(({ left, right }) => (left + right) / 2)
+        })
+        expect(lines).toHaveLength(2)
+        for (const centre of lines) expect(Math.abs(centre - width / 2)).toBeLessThanOrEqual(4)
+      })
+
       for (const hotspotSpace of ["image", "frame"]) {
         test(`drop-pin preview recovers from a broken ${hotspotSpace}-space image`, async ({ page }) => {
           const question = { type: "drop-pin", hotspotSpace }

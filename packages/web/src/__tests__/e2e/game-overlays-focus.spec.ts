@@ -649,6 +649,43 @@ test("WortartenPicker mobile bottom sheet: focuses first option on open and rest
   await expect(token0).toBeFocused()
 })
 
+test.describe("WortartenPicker bottom sheet on a phone", () => {
+  test.use({ viewport: { width: 375, height: 667 }, hasTouch: true, deviceScaleFactor: 2 })
+
+  test("a tap on the next word opens it while the sheet still fades out", async ({ page }) => {
+    // A slow phone stays in the fade for longer than the 120 ms it is set to.
+    await page.addStyleTag({ content: '[data-state="closed"] { animation-duration: 3s !important }' })
+    await page.evaluate(() => window.__mountFixture("wortarten"))
+    await page.getByTestId("wortarten-token-0").tap()
+    await page.getByTestId("wortarten-pos-0-Adverb").tap()
+    await expect(page.getByTestId("wortarten-sheet")).toHaveAttribute("data-state", "closed")
+    await page.getByTestId("wortarten-token-1").tap()
+    await page.getByTestId("wortarten-pos-1-Verb").tap()
+    await expect(page.getByTestId("wortarten-token-0")).toContainText("Adverb")
+    await expect(page.getByTestId("wortarten-token-1")).toContainText("Verb")
+  })
+
+  test("a tap beside the sheet closes it", async ({ page }) => {
+    await page.evaluate(() => window.__mountFixture("wortarten"))
+    await page.getByTestId("wortarten-token-0").tap()
+    await expect(page.getByTestId("wortarten-sheet")).toBeVisible()
+    await page.touchscreen.tap(187, 40)
+    await expect(page.getByTestId("wortarten-sheet")).toHaveCount(0)
+  })
+
+  test("the last options keep clear of the screen edge without a safe area", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" })
+    await page.evaluate(() => window.__mountFixture("wortarten"))
+    await page.getByTestId("wortarten-token-0").tap()
+    await expect
+      .poll(async () => {
+        const box = await page.getByTestId("wortarten-pos-0-Verb").boundingBox()
+        return box ? 667 - box.y - box.height : 0
+      })
+      .toBeGreaterThanOrEqual(16)
+  })
+})
+
 test("SimControl popover: focuses count input on open and restores focus on Escape and Enter submit", async ({
   page,
 }) => {
@@ -1521,6 +1558,15 @@ test("AvatarPicker announces an oversize photo once", async ({ page }) => {
   const message = "Das Bild ist zu gross"
   await expect(page.getByRole("alert")).toHaveText(message)
   await expect(page.getByText(message, { exact: true })).toHaveCount(1)
+})
+
+test("the ring around the chosen avatar is round on iOS 16.0", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 667 })
+  await page.evaluate(() => window.__mountFixture("live-regions"))
+  // Safari draws an outline as a rectangle before 16.4, a shadow follows the corners.
+  const avatar = page.getByRole("button", { name: "Ausgewählter Avatar" })
+  await expect(avatar).toHaveCSS("outline-style", "none")
+  await expect(avatar).not.toHaveCSS("box-shadow", "none")
 })
 
 test("Player lobby moves focus into the avatar picker and back to Change Avatar", async ({ page }) => {
