@@ -525,7 +525,8 @@ const receive = (event: string, payload: unknown) => {
   act(() => (handler as unknown as (_payload: unknown) => void)(payload))
 }
 
-it.each(["choice", "confidence", "micro-lesson"] as const)(
+// The editor leaves out the type of a plain choice question.
+it.each([undefined, "choice", "confidence", "micro-lesson"] as const)(
   "sends a %s answer once, also without low latency",
   (type) => {
     const container = renderChoice({ type })
