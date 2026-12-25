@@ -63,6 +63,7 @@
     "step": "Pas",
     "unit": "Unité",
     "unitPlaceholder": "ex. kWh",
+    "toleranceHint": "Accepté comme correct : de {{min}} à {{max}}",
     "offGridHint": "Aucune réponse sélectionnable ne correspond exactement à la valeur cible. Avec {{value}}, vous vous en approchez au maximum."
   },
   "subjectInputLabel": "Titre du quizz",

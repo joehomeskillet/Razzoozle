@@ -63,6 +63,7 @@
     "step": "Paso",
     "unit": "Unidad",
     "unitPlaceholder": "p. ej. kWh",
+    "toleranceHint": "Se acepta como correcto: de {{min}} a {{max}}",
     "offGridHint": "Ninguna respuesta seleccionable coincide exactamente con el valor objetivo. Con {{value}} te acercas lo máximo posible."
   },
   "subjectInputLabel": "Título del cuestionario",

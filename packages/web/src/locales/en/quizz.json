@@ -63,6 +63,7 @@
     "step": "Step",
     "unit": "Unit",
     "unitPlaceholder": "e.g. kWh",
+    "toleranceHint": "Accepted as correct: {{min}} to {{max}}",
     "offGridHint": "No selectable answer matches the target exactly. {{value}} is as close as you can get."
   },
   "subjectInputLabel": "Quiz title",

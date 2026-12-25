@@ -48,3 +48,50 @@ export const sliderNearestTarget = (
 
   return nearest === correct ? undefined : nearest
 }
+
+export const SLIDER_TOLERANCE_FRACTION = 0.05
+
+/**
+ * Accepted inclusive range `[min, max]` around `correct` for a slider question,
+ * matching `rust/engine/src/eval.rs` (`max(step, (max - min) * 0.05)` clamped to `[min, max]`).
+ */
+export const sliderToleranceRange = (
+  min: number,
+  max: number,
+  correct: number,
+  step?: number,
+): { min: number; max: number } | undefined => {
+  if (
+    !Number.isFinite(min) ||
+    !Number.isFinite(max) ||
+    !Number.isFinite(correct) ||
+    min >= max ||
+    correct < min ||
+    correct > max ||
+    (step !== undefined && (!Number.isFinite(step) || step <= 0)) ||
+    [min, max, correct, step ?? 0].some((v) => Math.abs(v) > Number.MAX_SAFE_INTEGER)
+  ) {
+    return undefined
+  }
+
+  const range = max - min
+  const tolerance = Math.max(step ?? 0, range * SLIDER_TOLERANCE_FRACTION)
+  const places = Math.min(
+    100,
+    Math.max(
+      decimalPlaces(min),
+      decimalPlaces(max),
+      decimalPlaces(correct),
+      step !== undefined ? decimalPlaces(step) : 0,
+    ) + 2,
+  )
+  const round = (n: number) => {
+    const val = Number(n.toFixed(places))
+    return val === 0 ? 0 : val
+  }
+
+  return {
+    min: round(Math.max(min, correct - tolerance)),
+    max: round(Math.min(max, correct + tolerance)),
+  }
+}

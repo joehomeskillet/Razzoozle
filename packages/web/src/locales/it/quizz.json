@@ -107,6 +107,7 @@
     "step": "Passo",
     "unit": "Unità",
     "unitPlaceholder": "es. kWh",
+    "toleranceHint": "Accettato come corretto: da {{min}} a {{max}}",
     "offGridHint": "Nessuna risposta selezionabile corrisponde esattamente al valore obiettivo. Con {{value}} ci si avvicina il più possibile."
   },
   "multipleSelect": {

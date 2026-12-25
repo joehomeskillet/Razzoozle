@@ -17,10 +17,20 @@ import QuestionEditorConfig from "./index"
 
 vi.mock(
   "react-i18next",
-  async () =>
-    (
-      await import("@razzoozle/web/features/quizz/components/__tests__/editorHarness")
-    ).i18nMock,
+  async () => {
+    const { i18nMock } = await import(
+      "@razzoozle/web/features/quizz/components/__tests__/editorHarness"
+    )
+    return {
+      useTranslation: () => ({
+        ...i18nMock.useTranslation(),
+        t: (key: string, opts?: Record<string, unknown>) =>
+          key === "quizz:slider.toleranceHint" && opts
+            ? `${key} ${opts.min}..${opts.max}`
+            : i18nMock.useTranslation().t(key, opts as { index?: number; count?: number; value?: number }),
+      }),
+    }
+  },
 )
 vi.mock("@razzoozle/web/features/quizz/components/QuestionEditorAIAssist", () => ({
   default: () => null,
@@ -142,5 +152,29 @@ describe("slider number fields", () => {
     for (const field of findAll((props) => props.type === "number" && props.value !== 0)) {
       expect(field["aria-invalid"]).not.toBe(true)
     }
+  })
+
+  it("shows the accepted tolerance range under the slider fields and updates live", () => {
+    mountEditor(<QuestionEditorConfig />, [
+      { ...slider, min: 0, max: 60, correct: 31, step: 1 },
+    ])
+
+    expect(hasText("quizz:slider.toleranceHint 28..34")).toBe(true)
+    expect(findAll((props) => props.role === "status")).toEqual([])
+    expect(find((props) => props.name === "correct")["aria-describedby"]).toBeUndefined()
+
+    type(31, "2")
+    expect(hasText("quizz:slider.toleranceHint 0..5")).toBe(true)
+
+    type(2, "")
+    expect(hasText("quizz:slider.toleranceHint")).toBe(false)
+  })
+
+  it("avoids floating-point noise in the decimal tolerance range", () => {
+    mountEditor(<QuestionEditorConfig />, [
+      { ...slider, min: 0, max: 1, correct: 0.3, step: 0.1 },
+    ])
+
+    expect(hasText("quizz:slider.toleranceHint 0.2..0.4")).toBe(true)
   })
 })

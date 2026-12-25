@@ -63,6 +63,7 @@
     "step": "步长",
     "unit": "单位",
     "unitPlaceholder": "例如：kWh",
+    "toleranceHint": "视为正确：{{min}} 至 {{max}}",
     "offGridHint": "没有任何可选答案能与目标值完全一致。选择 {{value}} 可以尽可能接近目标值。"
   },
   "subjectInputLabel": "测验标题",

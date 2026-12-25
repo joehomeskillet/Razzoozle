@@ -44,7 +44,7 @@ const QuestionEditorWortarten = () => {
 
   const handlePosChange = (tokenIndex: number, posIndex: number) => {
     sentenceEdit.current = null
-    const next = tokens.map((_, i) => solutions[i] ?? 0)
+    const next = tokens.map((_, i) => solutions[i] ?? -1)
     next[tokenIndex] = posIndex
     updateQuestion(currentIndex, {
       solutions: next,
@@ -157,16 +157,17 @@ const QuestionEditorWortarten = () => {
                   </span>
                   <select
                     data-testid={`wortarten-editor-pos-${i}`}
-                    value={solutions[i] ?? 0}
+                    value={solutions[i] ?? -1}
                     onChange={(e) => handlePosChange(i, Number(e.target.value))}
                     aria-label={`${t("quizz:wortarten.selectLabel")}: ${token}`}
                     disabled={isDisabled}
-                    className={`min-h-11 min-w-11 flex-1 rounded-lg border border-hairline bg-surface py-2 pr-9 pl-2 text-sm lg:flex-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)] ${
+                    className={`min-h-11 min-w-11 flex-1 rounded-lg border border-hairline bg-surface py-2 pr-9 pl-2 text-sm lg:flex-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)] aria-invalid:border-status-offline-text ${
                       isDisabled
                         ? "cursor-not-allowed text-ink-muted"
                         : "text-ink"
                     }`}
                   >
+                    <option value={-1}>{t("quizz:wortarten.selectLabel")}</option>
                     {posOptions.map((label, idx) => (
                       <option key={idx} value={idx}>
                         {t(`quizz:wortarten.pos.${label}`, label)}

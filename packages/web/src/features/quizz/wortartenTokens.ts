@@ -33,7 +33,7 @@ export const reconcileWortartenTokens = (previous: WordList, sentence: string) =
     ? tokenizeSentence(previous.sentence)
     : undefined
   const oldDisabled = new Set(previous.disabledTokens)
-  const solutions = tokens.map(() => 0)
+  const solutions = tokens.map(() => -1)
   const disabledTokens: number[] = []
   const keepWord = (oldIndex: number, newIndex: number) => {
     const { index } = oldWords[oldIndex]
@@ -43,7 +43,7 @@ export const reconcileWortartenTokens = (previous: WordList, sentence: string) =
       && oldToken !== previousSentenceTokens[oldIndex]) {
       tokens[newIndex] = oldToken
     }
-    solutions[newIndex] = previous.solutions[index] ?? 0
+    solutions[newIndex] = previous.solutions[index] ?? -1
     if (oldDisabled.has(index)) disabledTokens.push(newIndex)
   }
 

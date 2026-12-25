@@ -1,6 +1,6 @@
 import { isUnscoredQuestionType } from "@razzoozle/common/constants"
 import type { Question } from "@razzoozle/common/types/game"
-import { sliderNearestTarget } from "@razzoozle/common/utils/slider"
+import { sliderNearestTarget, sliderToleranceRange } from "@razzoozle/common/utils/slider"
 import AlertDialog from "@razzoozle/web/components/AlertDialog"
 import Input from "@razzoozle/web/components/Input"
 import ConfigField from "@razzoozle/web/features/quizz/components/QuestionEditor/QuestionEditorConfig/ConfigField"
@@ -194,6 +194,9 @@ const QuestionEditorConfig = ({ excludeTypes, section, issue }: QuestionEditorCo
   const nearestTarget = min != null && max != null && correct != null
     ? sliderNearestTarget(min, max, correct, step)
     : undefined
+  const toleranceRange = min != null && max != null && correct != null
+    ? sliderToleranceRange(min, max, correct, step)
+    : undefined
   const offGridHintId = `${sliderErrorId}-off-grid`
 
   const issueProps = (field: string) => ({
@@ -351,6 +354,11 @@ const QuestionEditorConfig = ({ excludeTypes, section, issue }: QuestionEditorCo
                   )
                 })}
               </div>
+              {toleranceRange !== undefined && (
+                <p className="text-xs text-ink-subtle">
+                  {t("quizz:slider.toleranceHint", toleranceRange)}
+                </p>
+              )}
               {nearestTarget !== undefined && (
                 <p
                   id={offGridHintId}

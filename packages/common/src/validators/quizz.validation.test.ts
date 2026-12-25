@@ -373,6 +373,70 @@ describe("questionValidator & quizzValidator - field paths", () => {
         expectedPath: ["media"],
         expectedMessage: "errors:quizz.invalidPayload",
       },
+      {
+        input: {
+          question: "Choice dup",
+          type: "choice",
+          answers: ["Igel", " igel "],
+          solutions: [0],
+          cooldown: 5,
+          time: 20,
+        },
+        expectedPath: ["answers", 1],
+        expectedMessage: "errors:quizz.duplicateAnswer",
+      },
+      {
+        input: {
+          question: "Multi dup",
+          type: "multiple-select",
+          answers: ["Igel", "Igel"],
+          solutions: [0],
+          cooldown: 5,
+          time: 20,
+        },
+        expectedPath: ["answers", 1],
+        expectedMessage: "errors:quizz.duplicateAnswer",
+      },
+      {
+        input: {
+          question: "Poll dup",
+          type: "poll",
+          answers: ["Ja", "JA"],
+          cooldown: 5,
+          time: 20,
+        },
+        expectedPath: ["answers", 1],
+        expectedMessage: "errors:quizz.duplicateAnswer",
+      },
+      {
+        input: {
+          question: "Seq dup",
+          type: "sequencing",
+          items: [
+            { id: "a", label: "Mai" },
+            { id: "b", label: " mai " },
+          ],
+          correctOrder: ["a", "b"],
+          cooldown: 5,
+          time: 20,
+        },
+        expectedPath: ["items", 1, "label"],
+        expectedMessage: "errors:quizz.sequencingDuplicateLabel",
+      },
+      {
+        input: {
+          question: "Wortarten missing POS",
+          type: "wortarten",
+          sentence: "Die Katze",
+          tokens: ["Die", "Katze"],
+          posSet: ["Artikel", "Nomen"],
+          solutions: [0, -1],
+          cooldown: 5,
+          time: 20,
+        },
+        expectedPath: ["solutions", 1],
+        expectedMessage: "errors:quizz.wortartenMissingPos",
+      },
     ]
 
     for (const c of cases) {
@@ -383,6 +447,30 @@ describe("questionValidator & quizzValidator - field paths", () => {
         expect(res.error.issues[0]?.path).toEqual(c.expectedPath)
       }
     }
+  })
+
+  it("keeps legacy duplicate answers and duplicate sequencing labels readable", () => {
+    const legacyChoice = {
+      question: "Old choice",
+      type: "choice",
+      answers: ["Igel", " igel "],
+      solutions: [0],
+      cooldown: 5,
+      time: 20,
+    }
+    const legacySeq = {
+      question: "Old seq",
+      type: "sequencing",
+      items: [
+        { id: "a", label: "Mai" },
+        { id: "b", label: "mai" },
+      ],
+      correctOrder: ["a", "b"],
+      cooldown: 5,
+      time: 20,
+    }
+    expect(questionReadValidator.safeParse(legacyChoice).success).toBe(true)
+    expect(questionReadValidator.safeParse(legacySeq).success).toBe(true)
   })
 
   it("limits quiz titles to 255 Unicode scalar values on write", () => {
