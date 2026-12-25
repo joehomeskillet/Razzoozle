@@ -1,6 +1,6 @@
 /** Trims like Rust's str::trim(): NEL is whitespace, BOM is not. */
 export const trimWhiteSpace = (value: string): string =>
-  value.match(/\P{White_Space}(?:.*\P{White_Space})?/su)?.[0] ?? ""
+  (/\P{White_Space}(?:.*\P{White_Space})?/su.exec(value))?.[0] ?? ""
 
 export const USERNAME_MIN_LENGTH = 2
 export const USERNAME_MAX_LENGTH = 20

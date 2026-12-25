@@ -74,7 +74,7 @@ describe("FlowerBattleFinalResults", () => {
 
   it("keeps one labelled polite ordered-list region when results are empty", async () => {
     const markup = await renderResults({ displayResults: [] })
-    const headingId = markup.match(/<h2 id="([^"]+)"/)?.[1]
+    const headingId = (/<h2 id="([^"]+)"/.exec(markup))?.[1]
 
     expect(headingId).toBeDefined()
     expect(markup).toMatch(

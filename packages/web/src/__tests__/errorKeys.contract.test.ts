@@ -52,7 +52,7 @@ function scanErrorKeys() {
         const tokens = /\/\/[^\n]*|\/\*[\s\S]*?\*\/|r(#*)"([\s\S]*?)"\1|"((?:\\[\s\S]|[^"\\])*)"/g
         for (const token of source.matchAll(tokens)) {
           const value = token[2] ?? token[3] ?? ""
-          const match = value.match(keyPattern)
+          const match = keyPattern.exec(value)
           if (!match) continue
           keys.add(match[1])
           if (match[0] !== value) {
@@ -66,7 +66,7 @@ function scanErrorKeys() {
       const parsed = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true)
       function visit(node: ts.Node) {
         if (ts.isStringLiteralLike(node)) {
-          const match = node.text.match(keyPattern)
+          const match = keyPattern.exec(node.text)
           const parent = node.parent
           const isPrefix = ts.isCallExpression(parent) && parent.arguments[0] === node &&
             ts.isPropertyAccessExpression(parent.expression) && parent.expression.name.text === "startsWith"

@@ -145,7 +145,6 @@ describe("trenchLayers — section-aware rendering (WP-B1)", () => {
     })
 
     it("sections are correctly spaced by SECTION_WIDTH = 1440", () => {
-
       for (let i = 0; i < 3; i++) {
         const baseI = sectionBaseX(i)
         const baseI1 = sectionBaseX(i + 1)

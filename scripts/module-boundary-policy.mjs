@@ -101,7 +101,7 @@ function saveAllowlist(allowlist) {
 }
 
 function checkViolations(productionFiles, allowlist) {
-  let violations = [];
+  const violations = [];
   for (const [file, lines] of productionFiles.entries()) {
     const isAllowlisted = file in allowlist;
     if (isAllowlisted) continue;

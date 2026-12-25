@@ -88,10 +88,10 @@ const PERFECT_ROUND_RATIO = 1
 interface TeamRoundStreakEntry {
   /** Consecutive fully-correct post-reveal rounds seen so far. */
   count: number
-  /** Whether `lastRatio` was defined (post-reveal) on the previous call —
-   * detects the undefined -> defined flank so a round is only ever
-   * counted once, no matter how many re-renders land during the same
-   * post-reveal window (countdown ticks, other prop churn). */
+  // Whether `lastRatio` was defined (post-reveal) on the previous call —
+  // detects the undefined -> defined flank so a round is only ever
+  // counted once, no matter how many re-renders land during the same
+  // post-reveal window (countdown ticks, other prop churn). 
   hadRatioLastCall: boolean
 }
 

@@ -40,7 +40,7 @@ describe("ItemRegistry (per-game per-player inventory)", () => {
 
     it("grants 1 skip + 1 push-down as the skeleton starting budget", () => {
       const inv = SKELETON_STARTING_INVENTORY()
-      expect(inv["skip"]).toBe(1)
+      expect(inv.skip).toBe(1)
       expect(inv["push-down"]).toBe(1)
     })
 
@@ -197,7 +197,7 @@ describe("ItemRegistry (per-game per-player inventory)", () => {
 
   describe("grantItem (W4 client-increment, server-authoritative)", () => {
     it("increments item count from server grant event", () => {
-      let map = ensureInventory(createEmptyInventoryMap(), "g1", "p1")
+      const map = ensureInventory(createEmptyInventoryMap(), "g1", "p1")
       const result = grantItem(map, "g1", "p1", "skip", 1)
       expect(result.grantOk).toBe(true)
       expect(countOf(result.next, "g1", "p1", "skip")).toBe(2)
@@ -212,14 +212,14 @@ describe("ItemRegistry (per-game per-player inventory)", () => {
     })
 
     it("accepts custom amount parameter (multi-item grants)", () => {
-      let map = ensureInventory(createEmptyInventoryMap(), "g1", "p1")
+      const map = ensureInventory(createEmptyInventoryMap(), "g1", "p1")
       const result = grantItem(map, "g1", "p1", "skip", 3)
       expect(result.grantOk).toBe(true)
       expect(countOf(result.next, "g1", "p1", "skip")).toBe(4)
     })
 
     it("defaults amount to 1 when omitted", () => {
-      let map = ensureInventory(createEmptyInventoryMap(), "g1", "p1")
+      const map = ensureInventory(createEmptyInventoryMap(), "g1", "p1")
       const result = grantItem(map, "g1", "p1", "skip")
       expect(result.grantOk).toBe(true)
       expect(countOf(result.next, "g1", "p1", "skip")).toBe(2)

@@ -350,7 +350,7 @@ function sameValue(a: unknown, b: unknown): boolean {
 function isValueEmpty(value: unknown): boolean {
   if (value === undefined || value === null) return true
   if (typeof value === "string") return value.trim() === ""
-  if (typeof value === "boolean") return value === false
+  if (typeof value === "boolean") return ! value
   if (typeof value === "number") return false
   if (Array.isArray(value)) {
     return value.length === 0 || value.every((entry) => isValueEmpty(entry))
@@ -463,7 +463,7 @@ export function projectQuestionForMerge(question: object): Partial<Question> {
   const patch: Record<string, unknown> = { ...projected }
   delete patch.id
   for (const key of TYPE_FIELDS) {
-    if (!Object.prototype.hasOwnProperty.call(projected, key)) patch[key] = undefined
+    if (! Object.hasOwn(projected, key)) patch[key] = undefined
   }
   return patch
 }

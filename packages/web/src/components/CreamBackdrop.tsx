@@ -91,8 +91,8 @@ interface Props {
   iconCount?: number
   color?: string
   motif?: "academy" | "brand"
-  /** Brand dosage: "full" (login hero), "stage" (presenter lobby), or "phone"
-   *  (player handset — sparse edge dressing, center stays clear). */
+  // Brand dosage: "full" (login hero), "stage" (presenter lobby), or "phone"
+  //  (player handset — sparse edge dressing, center stays clear). 
   brandDensity?: "full" | "stage" | "phone"
 }
 

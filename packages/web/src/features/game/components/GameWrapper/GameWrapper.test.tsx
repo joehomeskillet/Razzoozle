@@ -367,7 +367,7 @@ describe("GameWrapper manager kiosk full-bleed chrome", () => {
 
   const toolbarClassOf = (html: string, variant: "flow" | "overlay") => {
     const match = new RegExp(
-      `<div[^>]*data-testid="presenter-toolbar"[^>]*data-toolbar-variant="${variant}"[^>]*class="([^\"]*)"`,
+      `<div[^>]*data-testid="presenter-toolbar"[^>]*data-toolbar-variant="${variant}"[^>]*class="([^"]*)"`,
     ).exec(html)
     expect(match).not.toBeNull()
     return match![1]
@@ -945,7 +945,6 @@ describe("GameWrapper player Flower HUD chrome (WP-946-C3)", () => {
     expect(shellOf(classic)).toEqual(expect.arrayContaining(["my-auto", "justify-center"]))
     expect(shellOf(flower)).toContain("grow")
     expect(shellOf(flower)).not.toContain("my-auto")
-
   })
 
   it("portrait geometry invariants — compact HUD slot does not force full-bleed overflow chrome", () => {

@@ -207,7 +207,7 @@ describe("trench bubble controller burst activation", () => {
     const { controller } = mount("high")
     controller.burstBubbles(100, 100)
 
-    let activeCount = controller.getActiveCount()
+    const activeCount = controller.getActiveCount()
     expect(activeCount).toBeGreaterThan(0)
 
     // Decay the burst timer by stepping just past the duration

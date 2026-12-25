@@ -6,13 +6,13 @@
  */
 
 /** Logical canvas dimensions for pyramid layout. */
-export const PYRAMID_LOGICAL = { width: 1920, height: 1080 } as const;
+export const PYRAMID_LOGICAL = { width: 1920, height: 1080 } as const
 
 /** Base Y coordinate (bottom terrace where climbers start). */
-export const CLIMB_BASE_Y = 950;
+export const CLIMB_BASE_Y = 950
 
 /** Top Y coordinate (temple platform where climbers finish). */
-export const CLIMB_TOP_Y = 190;
+export const CLIMB_TOP_Y = 190
 
 /**
  * Calculate Y position of a terrace standing surface for a given step.
@@ -24,9 +24,9 @@ export const CLIMB_TOP_Y = 190;
  * @returns Y coordinate in logical pixels
  */
 export function terraceYForStep(step: number, stepCount: number): number {
-  const clampedStep = Math.max(0, Math.min(step, stepCount));
-  const ratio = stepCount === 0 ? 0 : clampedStep / stepCount;
-  return CLIMB_BASE_Y + (CLIMB_TOP_Y - CLIMB_BASE_Y) * ratio;
+  const clampedStep = Math.max(0, Math.min(step, stepCount))
+  const ratio = stepCount === 0 ? 0 : clampedStep / stepCount
+  return CLIMB_BASE_Y + (CLIMB_TOP_Y - CLIMB_BASE_Y) * ratio
 }
 
 /**
@@ -43,9 +43,9 @@ export function terraceYForProportionalStep(
   proportionalStep: number,
   stepCount: number,
 ): number {
-  const clampedStep = Math.max(0, Math.min(proportionalStep, stepCount));
-  const ratio = stepCount === 0 ? 0 : clampedStep / stepCount;
-  return CLIMB_BASE_Y + (CLIMB_TOP_Y - CLIMB_BASE_Y) * ratio;
+  const clampedStep = Math.max(0, Math.min(proportionalStep, stepCount))
+  const ratio = stepCount === 0 ? 0 : clampedStep / stepCount
+  return CLIMB_BASE_Y + (CLIMB_TOP_Y - CLIMB_BASE_Y) * ratio
 }
 
 /**
@@ -59,16 +59,16 @@ export function terraceYForProportionalStep(
  */
 export function laneXForTeamSlot(slot: number, teamCount: number): number {
   // Clamp team count to valid range [2, 4]
-  const validTeamCount = Math.max(2, Math.min(teamCount, 4));
+  const validTeamCount = Math.max(2, Math.min(teamCount, 4))
 
   // Even distribution within margin [160, 1760] (1600px available)
-  const laneStartMargin = 160;
-  const availableWidth = 1600;
+  const laneStartMargin = 160
+  const availableWidth = 1600
 
   // Position: laneStart + (slot + 0.5) / teamCount * availableWidth
-  const laneX = laneStartMargin + ((slot + 0.5) / validTeamCount) * availableWidth;
+  const laneX = laneStartMargin + ((slot + 0.5) / validTeamCount) * availableWidth
 
-  return laneX;
+  return laneX
 }
 
 /**
@@ -89,23 +89,23 @@ export function climbWaypoints(
   laneX: number,
 ): ReadonlyArray<{ x: number; y: number }> {
   // Clamp both step values
-  const clampedFrom = Math.max(0, Math.min(fromStep, stepCount));
-  const clampedTo = Math.max(0, Math.min(toStep, stepCount));
+  const clampedFrom = Math.max(0, Math.min(fromStep, stepCount))
+  const clampedTo = Math.max(0, Math.min(toStep, stepCount))
 
   // Generate waypoints from clampedFrom to clampedTo (inclusive)
-  const waypoints: Array<{ x: number; y: number }> = [];
-  const step = clampedFrom <= clampedTo ? 1 : -1;
+  const waypoints: Array<{ x: number; y: number }> = []
+  const step = clampedFrom <= clampedTo ? 1 : -1
 
-  let current = clampedFrom;
+  let current = clampedFrom
   while (step > 0 ? current <= clampedTo : current >= clampedTo) {
     waypoints.push({
       x: laneX,
       y: terraceYForStep(current, stepCount),
-    });
-    current += step;
+    })
+    current += step
   }
 
-  return waypoints;
+  return waypoints
 }
 
 /**
@@ -126,7 +126,7 @@ export function climbWaypoints(
  */
 const BACKDROP_STEP_Y_PERCENT = [
   29.6, 35.8, 41.9, 48.1, 54.2, 62.6, 71.5,
-] as const;
+] as const
 
 const BACKDROP_STEP_X_PERCENT: ReadonlyArray<readonly [number, number]> = [
   [33.3, 69.9],
@@ -136,17 +136,17 @@ const BACKDROP_STEP_X_PERCENT: ReadonlyArray<readonly [number, number]> = [
   [16.7, 86.5],
   [11.0, 92.2],
   [5.1, 97.9],
-];
+]
 
 /**
  * Map a step ratio (0 = base, 1 = temple) to a backdrop tread index
  * (0 = topmost measured tread, `BACKDROP_STEP_Y_PERCENT.length - 1` = base).
  */
 function backdropTreadIndex(step: number, stepCount: number): number {
-  const clampedStep = Math.max(0, Math.min(step, stepCount));
-  const ratio = stepCount === 0 ? 0 : clampedStep / stepCount;
-  const lastIndex = BACKDROP_STEP_Y_PERCENT.length - 1;
-  return Math.round((1 - ratio) * lastIndex);
+  const clampedStep = Math.max(0, Math.min(step, stepCount))
+  const ratio = stepCount === 0 ? 0 : clampedStep / stepCount
+  const lastIndex = BACKDROP_STEP_Y_PERCENT.length - 1
+  return Math.round((1 - ratio) * lastIndex)
 }
 
 /**
@@ -158,8 +158,8 @@ function backdropTreadIndex(step: number, stepCount: number): number {
  * @returns Y coordinate in logical pixels, always one of the 7 measured tread edges
  */
 export function backdropTerraceYForStep(step: number, stepCount: number): number {
-  const index = backdropTreadIndex(step, stepCount);
-  return (BACKDROP_STEP_Y_PERCENT[index]! / 100) * PYRAMID_LOGICAL.height;
+  const index = backdropTreadIndex(step, stepCount)
+  return (BACKDROP_STEP_Y_PERCENT[index]! / 100) * PYRAMID_LOGICAL.height
 }
 
 /**
@@ -175,8 +175,8 @@ export function backdropTerraceYForProportionalStep(
   proportionalStep: number,
   stepCount: number,
 ): number {
-  const index = backdropTreadIndex(proportionalStep, stepCount);
-  return (BACKDROP_STEP_Y_PERCENT[index]! / 100) * PYRAMID_LOGICAL.height;
+  const index = backdropTreadIndex(proportionalStep, stepCount)
+  return (BACKDROP_STEP_Y_PERCENT[index]! / 100) * PYRAMID_LOGICAL.height
 }
 
 /**
@@ -198,12 +198,12 @@ export function backdropLaneXForStep(
   slot: number,
   teamCount: number,
 ): number {
-  const validTeamCount = Math.max(2, Math.min(teamCount, 4));
-  const index = backdropTreadIndex(step, stepCount);
-  const [minPercent, maxPercent] = BACKDROP_STEP_X_PERCENT[index]!;
-  const treadWidthPercent = maxPercent - minPercent;
-  const xPercent = minPercent + ((slot + 0.5) / validTeamCount) * treadWidthPercent;
-  return (xPercent / 100) * PYRAMID_LOGICAL.width;
+  const validTeamCount = Math.max(2, Math.min(teamCount, 4))
+  const index = backdropTreadIndex(step, stepCount)
+  const [minPercent, maxPercent] = BACKDROP_STEP_X_PERCENT[index]!
+  const treadWidthPercent = maxPercent - minPercent
+  const xPercent = minPercent + ((slot + 0.5) / validTeamCount) * treadWidthPercent
+  return (xPercent / 100) * PYRAMID_LOGICAL.width
 }
 
 /**
@@ -222,12 +222,12 @@ export function backdropLaneXForProportionalStep(
   slot: number,
   teamCount: number,
 ): number {
-  const validTeamCount = Math.max(2, Math.min(teamCount, 4));
-  const index = backdropTreadIndex(proportionalStep, stepCount);
-  const [minPercent, maxPercent] = BACKDROP_STEP_X_PERCENT[index]!;
-  const treadWidthPercent = maxPercent - minPercent;
-  const xPercent = minPercent + ((slot + 0.5) / validTeamCount) * treadWidthPercent;
-  return (xPercent / 100) * PYRAMID_LOGICAL.width;
+  const validTeamCount = Math.max(2, Math.min(teamCount, 4))
+  const index = backdropTreadIndex(proportionalStep, stepCount)
+  const [minPercent, maxPercent] = BACKDROP_STEP_X_PERCENT[index]!
+  const treadWidthPercent = maxPercent - minPercent
+  const xPercent = minPercent + ((slot + 0.5) / validTeamCount) * treadWidthPercent
+  return (xPercent / 100) * PYRAMID_LOGICAL.width
 }
 
 /**
@@ -252,21 +252,21 @@ export function backdropClimbWaypoints(
   teamCount: number,
 ): ReadonlyArray<{ x: number; y: number }> {
   // Clamp both step values
-  const clampedFrom = Math.max(0, Math.min(fromStep, stepCount));
-  const clampedTo = Math.max(0, Math.min(toStep, stepCount));
+  const clampedFrom = Math.max(0, Math.min(fromStep, stepCount))
+  const clampedTo = Math.max(0, Math.min(toStep, stepCount))
 
   // Generate waypoints from clampedFrom to clampedTo (inclusive)
-  const waypoints: Array<{ x: number; y: number }> = [];
-  const step = clampedFrom <= clampedTo ? 1 : -1;
+  const waypoints: Array<{ x: number; y: number }> = []
+  const step = clampedFrom <= clampedTo ? 1 : -1
 
-  let current = clampedFrom;
+  let current = clampedFrom
   while (step > 0 ? current <= clampedTo : current >= clampedTo) {
     waypoints.push({
       x: backdropLaneXForStep(current, stepCount, slot, teamCount),
       y: backdropTerraceYForStep(current, stepCount),
-    });
-    current += step;
+    })
+    current += step
   }
 
-  return waypoints;
+  return waypoints
 }

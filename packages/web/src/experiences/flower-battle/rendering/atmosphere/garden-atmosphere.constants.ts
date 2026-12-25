@@ -31,8 +31,8 @@ export const MOTE_COUNTS: Record<GardenRenderQuality, [number, number]> = {
   static: [0, 0],
 }
 
-/** Motes selected from this range per quality band; mid count is the
- *  canonical pick the controllers read at construction. */
+// Motes selected from this range per quality band; mid count is the
+//  canonical pick the controllers read at construction. 
 export const GRASS_TUFT_COUNTS: Record<GardenRenderQuality, [number, number]> = {
   high: [12, 18],
   medium: [8, 10],
@@ -316,8 +316,8 @@ export const GUST_PEAK_MS = 100
 /** Decay back to zero. */
 export const GUST_DECAY_RANGE: readonly [number, number] = [1_200, 2_000]
 
-/** Gust leaves ride the wind envelope only above this wind sample
- *  threshold (positive-only bursts). */
+// Gust leaves ride the wind envelope only above this wind sample
+//  threshold (positive-only bursts). 
 export const GUST_LEAF_ACTIVATION_THRESHOLD = 0.18
 
 /** Mote Y band (fraction of logical height). */
@@ -335,8 +335,8 @@ export const WIND_PRIMARY_AMP = 0.55
 export const WIND_SECONDARY_AMP = 0.25
 export const WIND_GUST_AMP = 0.75
 
-/** Logical-viewport helpers exposed for tests that need a frame of
- *  reference independent of the host's renderer size. */
+// Logical-viewport helpers exposed for tests that need a frame of
+//  reference independent of the host's renderer size. 
 export const ATMOSPHERE_WIDTH = GARDEN_LOGICAL_WIDTH
 export const ATMOSPHERE_HEIGHT = GARDEN_LOGICAL_HEIGHT
 

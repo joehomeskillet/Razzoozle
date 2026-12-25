@@ -90,8 +90,8 @@ function darkenColor(color: number, factor: number): number {
   return (red << 16) | (green << 8) | blue
 }
 
-/** Lighten a Pixi 0xRRGGBB color by blending each channel toward white.
- *  `factor` in (0, 1); higher = lighter. Mirror of darkenColor above. */
+// Lighten a Pixi 0xRRGGBB color by blending each channel toward white.
+//  `factor` in (0, 1); higher = lighter. Mirror of darkenColor above. 
 function lightenColor(color: number, factor: number): number {
   const red = Math.round(((color >> 16) & 0xff) + (255 - ((color >> 16) & 0xff)) * factor)
   const green = Math.round(((color >> 8) & 0xff) + (255 - ((color >> 8) & 0xff)) * factor)

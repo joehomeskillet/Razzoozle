@@ -79,10 +79,10 @@ export interface PyramidLayerSet {
   ordered: Container[]
 }
 
-/** Lighten a Pixi 0xRRGGBB color by blending each channel toward white.
- *  `factor` in (0, 1); higher = lighter. Mirrors flower-battle's
- *  `gardenLayers.ts` `lightenColor` helper (no shared cross-experience
- *  color util exists yet, so this is a local, byte-identical copy). */
+// Lighten a Pixi 0xRRGGBB color by blending each channel toward white.
+//  `factor` in (0, 1); higher = lighter. Mirrors flower-battle's
+//  `gardenLayers.ts` `lightenColor` helper (no shared cross-experience
+//  color util exists yet, so this is a local, byte-identical copy). 
 function lightenColor(color: number, factor: number): number {
   const red = Math.round(((color >> 16) & 0xff) + (255 - ((color >> 16) & 0xff)) * factor)
   const green = Math.round(((color >> 8) & 0xff) + (255 - ((color >> 8) & 0xff)) * factor)
@@ -90,20 +90,20 @@ function lightenColor(color: number, factor: number): number {
   return (red << 16) | (green << 8) | blue
 }
 
-/* ─────────────────────────────────────────────────────────────────────────
- * Sky — vertical gradient (zenith → horizon) with cloud banks and haze.
- *
- * Builds:
- * - Enhanced vertical gradient: zenith (deep) → horizon (light & warm)
- * - 2 cloud bank layers per FLB idiom: ALL puffs of a bank pathed into one
- *   Graphics, ONE fill() call per bank/stratum → merged silhouette instead
- *   of overlapping alpha-blended discs. Cloud tone: `lightenColor` off
- *   `skyHorizon` (clouds must read lighter than the sky, not just more
- *   transparent).
- * - Horizon haze (bright alpha zone above jungle)
- *
- * (WP-PY-V3: visual polish per FLB gardenLayers idiom, fix-runde-2)
- * ────────────────────────────────────────────────────────────────────── */
+// ─────────────────────────────────────────────────────────────────────────
+// Sky — vertical gradient (zenith → horizon) with cloud banks and haze.
+// 
+// Builds:
+// - Enhanced vertical gradient: zenith (deep) → horizon (light & warm)
+// - 2 cloud bank layers per FLB idiom: ALL puffs of a bank pathed into one
+//    Graphics, ONE fill() call per bank/stratum → merged silhouette instead
+//    of overlapping alpha-blended discs. Cloud tone: `lightenColor` off
+//    `skyHorizon` (clouds must read lighter than the sky, not just more
+//    transparent).
+// - Horizon haze (bright alpha zone above jungle)
+// 
+// (WP-PY-V3: visual polish per FLB gardenLayers idiom, fix-runde-2)
+// ────────────────────────────────────────────────────────────────────── 
 export function buildSkyLayer(palette: PyramidPalette): Container {
   const layer = new Container()
   layer.label = "layer-sky"
@@ -205,11 +205,11 @@ export function buildSkyLayer(palette: PyramidPalette): Container {
   return layer
 }
 
-/* ─────────────────────────────────────────────────────────────────────────
- * Sun — core + 2 halo rings with alpha-falloff + subtle radial rays.
- *
- * (WP-PY-V3: 2 halos + subtle 10 rays with alpha falloff, fix-runde-3)
- * ────────────────────────────────────────────────────────────────────── */
+// ─────────────────────────────────────────────────────────────────────────
+// Sun — core + 2 halo rings with alpha-falloff + subtle radial rays.
+// 
+// (WP-PY-V3: 2 halos + subtle 10 rays with alpha falloff, fix-runde-3)
+// ────────────────────────────────────────────────────────────────────── 
 const SUN_RADIUS = 80
 const SUN_INNER_HALO_RADIUS = 130
 const SUN_MIDDLE_HALO_RADIUS = 170
@@ -299,27 +299,27 @@ export function buildSunLayer(palette: PyramidPalette): Container {
   return layer
 }
 
-/* ─────────────────────────────────────────────────────────────────────────
- * Team climbers — empty anchor container; PyramidScene mounts climber slots here.
- * ────────────────────────────────────────────────────────────────────── */
+// ─────────────────────────────────────────────────────────────────────────
+// Team climbers — empty anchor container; PyramidScene mounts climber slots here.
+// ────────────────────────────────────────────────────────────────────── 
 export function buildTeamClimbersLayer(): Container {
   const layer = new Container()
   layer.label = "layer-team-climbers"
   return layer
 }
 
-/* ─────────────────────────────────────────────────────────────────────────
- * Particles — empty anchor container; PyramidScene mounts effects here.
- * ────────────────────────────────────────────────────────────────────── */
+// ─────────────────────────────────────────────────────────────────────────
+// Particles — empty anchor container; PyramidScene mounts effects here.
+// ────────────────────────────────────────────────────────────────────── 
 export function buildParticlesLayer(): Container {
   const layer = new Container()
   layer.label = "layer-particles"
   return layer
 }
 
-/* ─────────────────────────────────────────────────────────────────────────
- * Presenter HUD — reserved empty layer for DOM/canvas overlay.
- * ────────────────────────────────────────────────────────────────────── */
+// ─────────────────────────────────────────────────────────────────────────
+// Presenter HUD — reserved empty layer for DOM/canvas overlay.
+// ────────────────────────────────────────────────────────────────────── 
 export function buildPresenterHudLayer(): Container {
   const layer = new Container()
   layer.label = "layer-presenter-hud"
@@ -410,8 +410,8 @@ function hasUsableTexture(texture: Texture | undefined): texture is Texture {
   return texture != null && texture.width > 0 && texture.height > 0
 }
 
-/** Bare labeled container — used in place of a procedural builder's output
- *  when the scene backdrop takes over that layer's content (pybg-2). */
+// Bare labeled container — used in place of a procedural builder's output
+//  when the scene backdrop takes over that layer's content (pybg-2). 
 function createEmptyLayer(label: PyramidLayerLabel): Container {
   const layer = new Container()
   layer.label = label

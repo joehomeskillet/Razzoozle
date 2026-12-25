@@ -55,13 +55,13 @@ export const EVENTS = {
     SET_AVATAR: "player:setAvatar",
     SELECT_TEAM: "player:selectTeam",
     SELECT_CONFIDENCE: "player:selectConfidence",
-    /** `player:item:apply` — client-emit when the player taps an item button
-     * (Skip / Push-Down). WP p0-add-items-skeleton. Server handler is a
-     * stub (NO-OP); see `rust/server/src/socket/items.rs`. */
+    // `player:item:apply` — client-emit when the player taps an item button
+    // (Skip / Push-Down). WP p0-add-items-skeleton. Server handler is a
+    // stub (NO-OP); see `rust/server/src/socket/items.rs`. 
     ITEM_APPLY: "player:item:apply",
-    /** `player:itemResult` — server response to `player:item:apply`, emitted
-     * to the requesting socket on both acceptance and denial. Additive wire
-     * contract (R23 — new event, no changes to existing payloads). */
+    // `player:itemResult` — server response to `player:item:apply`, emitted
+    // to the requesting socket on both acceptance and denial. Additive wire
+    // contract (R23 — new event, no changes to existing payloads). 
     ITEM_RESULT: "player:itemResult",
     ITEM_GRANTED: "player:item:granted",
     /** S2C: personalized PyramidClimb status for this player socket. */

@@ -367,7 +367,7 @@ const { createDomDocument } = vi.hoisted(() => {
         if (eq < 0) return node.hasAttribute(body)
         return node.getAttribute(body.slice(0, eq)) === body.slice(eq + 1).replace(/^['"]|['"]$/g, "")
       }
-      const tag = part.split(/[#.\[]/)[0]
+      const tag = part.split(/[#.[]/)[0]
       return tag === "" || tag === "*" || node.tagName === tag.toUpperCase()
     }
     element.querySelectorAll = (selector: string) => {

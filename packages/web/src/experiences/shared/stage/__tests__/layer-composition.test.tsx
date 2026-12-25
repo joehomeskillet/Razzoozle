@@ -49,7 +49,7 @@ describe("ExperienceStage Layer Composition", () => {
     // Extract z-index values in order they appear in markup
     const zIndexMatches = html.match(/style="z-index:(\d+)"/g) || []
     const zIndexValues = zIndexMatches.map((match) =>
-      parseInt(match.match(/\d+/)![0], 10),
+      parseInt(/\d+/.exec(match)![0], 10),
     )
 
     // Verify z-index values are in ascending order (1, 2, 3, 4, 5)
@@ -81,9 +81,7 @@ describe("ExperienceStage Layer Composition", () => {
     
     // Extract the specific effects div to ensure pointer-events-none is on the
     // effects layer specifically, not inherited from parent
-    const effectsMatch = html.match(
-      /<div[^>]*aria-label="effects layer"[^>]*>/,
-    )
+    const effectsMatch = /<div[^>]*aria-label="effects layer"[^>]*>/.exec(html)
     expect(effectsMatch).toBeTruthy()
     expect(effectsMatch?.[0]).toContain("pointer-events-none")
   })

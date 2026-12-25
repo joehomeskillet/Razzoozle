@@ -94,8 +94,8 @@ export interface GardenAtmosphereInput {
   moteTexture?: Texture | null
   /** Plot-band safe zones (logical px). Birds reject spawns inside these. */
   safeZones?: readonly BirdSafeZone[]
-  /** Sun-holder world position (logical px). Non-null enables the
-   *  `SUN_SAFE_RADIUS` exclusion; null disables it (back-compatible). */
+  // Sun-holder world position (logical px). Non-null enables the
+  //  `SUN_SAFE_RADIUS` exclusion; null disables it (back-compatible). 
   sunPosition?: { x: number; y: number } | null
   /**
    * Color resolver for theme-token lookups. Currently unused inside
@@ -157,15 +157,15 @@ export interface BoundGardenAtmosphere {
   setSeasonalLeavesEnabled(enabled: boolean): void
 }
 
-/* --------------------------------------------------------------------------
- * Shared WindField (FU-Q).
- *
- * Single source of truth for `direction` (1 = LTR, -1 = RTL) and
- * `midlineY` (the speed-line corridor centre). The aggregator creates
- * one instance and threads it into both the wind-line controller
- * (which stacks the 6 lines around `midlineY`) and the particle
- * controller (which spawns leaves within ±30 px of `midlineY`).
- * ------------------------------------------------------------------------*/
+// --------------------------------------------------------------------------
+// Shared WindField (FU-Q).
+// 
+// Single source of truth for `direction` (1 = LTR, -1 = RTL) and
+// `midlineY` (the speed-line corridor centre). The aggregator creates
+// one instance and threads it into both the wind-line controller
+// (which stacks the 6 lines around `midlineY`) and the particle
+// controller (which spawns leaves within ±30 px of `midlineY`).
+// ------------------------------------------------------------------------
 
 const DEFAULT_WIND_MIDLINE_FRAC = 0.4
 

@@ -385,7 +385,6 @@ describe("PyramidPresenterHud — hot-streak badge (WP pyrmech-1)", () => {
     )
     expect(html).not.toContain("data-testid=\"pyramid-team-streak-")
   })
-
 })
 describe("deriveHotStreakTeamIds — pure edge-triggered derivation", () => {
   const teamAt = (
@@ -488,8 +487,6 @@ describe("PyramidPresenterHud — final-stretch badge (WP w5-tension-w2)", () =>
     )
     expect(html).not.toContain('data-testid="pyramid-team-final-stretch-')
   })
-
-
 })
 
 

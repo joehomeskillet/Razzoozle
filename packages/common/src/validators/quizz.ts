@@ -768,7 +768,7 @@ export const questionReadValidator = z.preprocess(
 )
 
 const buildQuizzValidator = (
-  qSchema: typeof questionValidator | typeof questionReadValidator,
+  qSchema: typeof questionValidator  ,
   strict: boolean,
 ) =>
   z.object(

@@ -196,9 +196,7 @@ describe("ConfigMedia — Footer Migration (WP-B)", () => {
   it("PageHeader has no upload button in action prop", () => {
     const html = renderToStaticMarkup(<ConfigMedia />)
     // Regression check: PageHeader should NOT have an action prop with a button.
-    const pageHeaderMatch = html.match(
-      /<div[^>]*data-testid="page-header"[^>]*>[\s\S]*?<\/div>/,
-    )
+    const pageHeaderMatch = /<div[^>]*data-testid="page-header"[^>]*>[\s\S]*?<\/div>/.exec(html)
     expect(pageHeaderMatch).toBeTruthy()
     if (pageHeaderMatch) {
       const pageHeaderHtml = pageHeaderMatch[0]

@@ -87,8 +87,8 @@ function drawTree(
   }
 }
 
-/** Far tree row — smallest, edge-inclusive so the margins beside the
- *  pyramid stay populated instead of reading empty. Center reserved for pyramid. */
+// Far tree row — smallest, edge-inclusive so the margins beside the
+//  pyramid stay populated instead of reading empty. Center reserved for pyramid. 
 const FAR_TREES: readonly TreeSpec[] = [
   { xFrac: 0.03, kind: "round", height: 100, radius: 34 },
   { xFrac: 0.08, kind: "cone", height: 120, radius: 30 },

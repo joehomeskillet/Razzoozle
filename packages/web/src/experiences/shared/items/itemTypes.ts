@@ -14,9 +14,7 @@ import type { ItemTypeId } from "@razzoozle/common/types/game/socket"
  * given game. Pure data, no methods, no rendering. Consumed by
  * `ItemRegistry.ts` (pure state machine) and the store wrapper.
  */
-export type ItemInventory = {
-  readonly [K in ItemTypeId]: number
-}
+export type ItemInventory = Readonly<Record<ItemTypeId, number>>
 
 /**
  * Per-game, per-player inventory record. `Map` is intentional (not a
@@ -34,8 +32,8 @@ export type ItemDescriptor = {
   readonly descriptionKey: string
   /** Initial per-player grant at game start. `1` for both skeleton items. */
   readonly initialCount: number
-  /** When TRUE, the item requires a target team (e.g. Push-Down). The
-   *  UI must surface a team-picker before letting the player tap "use". */
+  // When TRUE, the item requires a target team (e.g. Push-Down). The
+  //  UI must surface a team-picker before letting the player tap "use". 
   readonly requiresTarget: boolean
   /** Asset URL (PNG, 64×64) for the icon displayed in the item button. */
   readonly assetUrl: string
@@ -82,9 +80,9 @@ export const findItemDescriptor = (
 export const inventoryKey = (gameId: string, playerId: string): string =>
   `${gameId}|${playerId}`
 
-/** Parse an inventory key back into its parts. Pure / total — returns
- *  `null` when the key does not contain the separator (defensive against
- *  foreign keys accidentally inserted into the map). */
+// Parse an inventory key back into its parts. Pure / total — returns
+//  `null` when the key does not contain the separator (defensive against
+//  foreign keys accidentally inserted into the map). 
 export const parseInventoryKey = (
   key: string,
 ): { gameId: string; playerId: string } | null => {

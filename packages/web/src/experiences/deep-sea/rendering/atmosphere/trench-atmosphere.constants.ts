@@ -14,9 +14,9 @@ type TrenchQualityCounts = Readonly<Record<TrenchRenderQuality, number>>
 
 export type TrenchRenderQuality = "high" | "medium" | "low" | "static"
 
-/** ────────────────────────────────────────────────────────────────
- * BUBBLE POOL (TrenchBubbleController)
- * ─────────────────────────────────────────────────────────────── */
+// ────────────────────────────────────────────────────────────────
+// BUBBLE POOL (TrenchBubbleController)
+// ─────────────────────────────────────────────────────────────── 
 
 /** Fixed bubble pool size per quality tier. */
 export const BUBBLE_COUNTS: TrenchQualityCounts = {
@@ -43,9 +43,9 @@ export const OVERTAKE_BURST_DURATION_MS = 700
 /** Seeded RNG seed for bubbles — ensures deterministic sequence. */
 export const BUBBLE_SEED = 424242
 
-/** ────────────────────────────────────────────────────────────────
- * PLANKTON POOL (TrenchPlanktonController)
- * ─────────────────────────────────────────────────────────────── */
+// ────────────────────────────────────────────────────────────────
+// PLANKTON POOL (TrenchPlanktonController)
+// ─────────────────────────────────────────────────────────────── 
 
 /** Drifting plankton particles (small luminescent specs). */
 export const PLANKTON_COUNTS: TrenchQualityCounts = {
@@ -69,9 +69,9 @@ export const PLANKTON_ALPHA_FADEOUT_START = 0.3 // Fraction of life when fadeout
 /** Seeded seed for plankton so it doesn't sync with bubbles. */
 export const PLANKTON_SEED = 111111
 
-/** ────────────────────────────────────────────────────────────────
- * LIGHT RAYS (TrenchLightRaysController)
- * ─────────────────────────────────────────────────────────────── */
+// ────────────────────────────────────────────────────────────────
+// LIGHT RAYS (TrenchLightRaysController)
+// ─────────────────────────────────────────────────────────────── 
 
 /** Wandering light rays filtering down from above. */
 export const LIGHT_RAY_COUNTS: TrenchQualityCounts = {
@@ -93,9 +93,9 @@ export const LIGHT_RAY_ALPHA_MAX = 0.25
 /** Seeded seed for light rays (independent oscillation). */
 export const LIGHT_RAY_SEED = 222222
 
-/** ────────────────────────────────────────────────────────────────
- * KELP (TrenchKelpController)
- * ─────────────────────────────────────────────────────────────── */
+// ────────────────────────────────────────────────────────────────
+// KELP (TrenchKelpController)
+// ─────────────────────────────────────────────────────────────── 
 
 /** Tall kelp swaying with the current (visual only, no collision). */
 export const KELP_COUNTS: TrenchQualityCounts = {
@@ -114,9 +114,9 @@ export const KELP_ALPHA = 0.7
 /** Seeded seed for kelp swaying patterns (deterministic per-plant). */
 export const KELP_SEED = 333333
 
-/** ────────────────────────────────────────────────────────────────
- * CURRENT / WATER FLOW (TrenchCurrentController)
- * ─────────────────────────────────────────────────────────────── */
+// ────────────────────────────────────────────────────────────────
+// CURRENT / WATER FLOW (TrenchCurrentController)
+// ─────────────────────────────────────────────────────────────── 
 
 /**
  * Seeded deterministic current sampler — shared signal that drives
@@ -158,9 +158,9 @@ export const CURRENT_GUST_PERIOD_MIN = 2500
 /** Maximum time between gust events (ms). */
 export const CURRENT_GUST_PERIOD_MAX = 6000
 
-/** ────────────────────────────────────────────────────────────────
- * SCENE LAYOUT
- * ─────────────────────────────────────────────────────────────── */
+// ────────────────────────────────────────────────────────────────
+// SCENE LAYOUT
+// ─────────────────────────────────────────────────────────────── 
 
 export const TRENCH_LOGICAL_WIDTH = 1920
 export const TRENCH_LOGICAL_HEIGHT = 1080

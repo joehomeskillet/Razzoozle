@@ -48,15 +48,13 @@ const teams: FlowerBattleTeamState[] = [
 ]
 
 const readSlotStyle = (html: string, index: number): string => {
-  const match = html.match(
-    new RegExp(`data-testid="garden-team-overlay-slot-${index}"[^>]*style="([^"]+)"`),
-  )
+  const match = new RegExp(`data-testid="garden-team-overlay-slot-${index}"[^>]*style="([^"]+)"`).exec(html)
   expect(match?.[1]).toBeDefined()
   return match?.[1] ?? ""
 }
 
 const readStyleValue = (style: string, property: string): number => {
-  const match = style.match(new RegExp(`${property}:([\\d.]+)%`))
+  const match = new RegExp(`${property}:([\\d.]+)%`).exec(style)
   expect(match?.[1]).toBeDefined()
   return Number(match?.[1])
 }

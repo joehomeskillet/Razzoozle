@@ -49,13 +49,13 @@ const WIND_LINE_OFFSCREEN_MARGIN = 80
 
 interface WindLine {
   graphics: Graphics
-  /** Per-line horizontal speed magnitude (px/s). Sign follows
-   *  `windField.direction`. */
+  // Per-line horizontal speed magnitude (px/s). Sign follows
+  //  `windField.direction`. 
   vx: number
   /** Y in [midlineY - corridor/2, midlineY + corridor/2] (logical px). */
   baseY: number
-  /** Current horizontal position; when it exits the canvas + margin
-   *  we recycle. */
+  // Current horizontal position; when it exits the canvas + margin
+  //  we recycle. 
   x: number
 }
 
@@ -120,9 +120,9 @@ export class GardenWindLineController {
       : (Math.sign(this.lines[0]!.vx) as 1 | -1)
   }
 
-  /** Per-line update — `windSample` drives alpha, the line's position
-   *  drifts continuously on `vx`. On recycle we read the latest
-   *  `windField.direction` so the stream flips with the wind. */
+  // Per-line update — `windSample` drives alpha, the line's position
+  //  drifts continuously on `vx`. On recycle we read the latest
+  //  `windField.direction` so the stream flips with the wind. 
   update(deltaMs: number, windSample: number): void {
     if (this.destroyed || this.reducedMotion) return
     const clamped = Math.min(50, Math.max(0, deltaMs))

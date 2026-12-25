@@ -2513,7 +2513,7 @@ describe("SDD §30 probe-v3: two independent signals on canvas host", () => {
 
   function canvasProbe(canvas: DomElement) {
     const target = canvas as unknown as Record<string, unknown>
-    return target["__razzoozleGardenE2E"] as
+    return target.__razzoozleGardenE2E as
       | {
           getE2EIdentity: () => {
             root: object
@@ -2727,11 +2727,9 @@ describe("SDD §30 probe-v3: two independent signals on canvas host", () => {
       // The data-* attributes on the slot div are emitted as raw numbers
       // (e.g. data-slot-x="33.333333333333336"); the HTML serializes the
       // exact value, so we round-trip through the layout function instead.
-      const rendered = html.match(
-        new RegExp(
+      const rendered = new RegExp(
           `data-testid="garden-team-slot-${slot.index}"[^>]*data-slot-x="([^"]+)"`,
-        ),
-      )
+        ).exec(html)
       expect(rendered).not.toBeNull()
       const renderedX = Number(rendered![1])
       // Same width 0..100 percent grid as the layout function.

@@ -303,7 +303,7 @@ it("replays the host finale and both toolbar toggles without remounting the podi
     return click(toolbar && findElement(toolbar, (node) => node.tagName === "BUTTON"))
   }
   const expectToolbar = (html: string, label: string) => {
-    const toolbar = html.match(/<nav>.*?<\/nav>/)?.[0]
+    const toolbar = (/<nav>.*?<\/nav>/.exec(html))?.[0]
     expect(toolbar).toContain(label)
     expect(toolbar).toContain("bg-[var(--surface)]")
     expect(toolbar).toContain("text-[var(--ink-muted)]")

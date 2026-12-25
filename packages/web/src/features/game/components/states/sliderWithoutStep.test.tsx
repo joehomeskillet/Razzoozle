@@ -23,9 +23,9 @@ const slider = {
 
 /** Attributes of the rendered range input. */
 const rangeInput = (markup: string) => {
-  const tag = markup.match(/<input[^>]*type="range"[^>]*>/)?.[0] ?? ""
+  const tag = (/<input[^>]*type="range"[^>]*>/.exec(markup))?.[0] ?? ""
   const attribute = (name: string) =>
-    Number(tag.match(new RegExp(` ${name}="([^"]*)"`))?.[1])
+    Number((new RegExp(` ${name}="([^"]*)"`).exec(tag))?.[1])
 
   return {
     min: attribute("min"),
