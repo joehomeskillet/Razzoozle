@@ -26,6 +26,8 @@ test("verifyOldPhoneCss rejects unbacked :has, safe center, lh, cqw, dvh, oklab 
   assert.ok(verifyOldPhoneCss(`${baseH}.a{max-height:92svh}`).length > 0);
   assert.ok(verifyOldPhoneCss(`${baseH}.bg-gradient-r{--tw-gradient-position:to right in oklab}`).length > 0);
   assert.ok(verifyOldPhoneCss(`${baseH}.a{rotate:-90deg}`).length > 0);
+  assert.ok(verifyOldPhoneCss(`${baseH}.ring-2{box-shadow:var(--tw-ring-inset,) 0 0 0 2px red}`).length > 0);
+  assert.equal(verifyOldPhoneCss(`${baseH}.ring-2{box-shadow:var(--tw-ring-inset, ) 0 0 0 2px red}`).length, 0);
   assert.ok(verifyOldPhoneCss(`${baseH}.bg-rank-up\\/25{background-color:var(--color-rank-up)}@supports (color:color-mix(in lab,red,red)){.bg-rank-up\\/25{background-color:color-mix(in oklab,var(--color-rank-up) 25%,transparent)}}`).length > 0);
 });
 
