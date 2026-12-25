@@ -35,6 +35,7 @@ impl RoundResult {
             correct_chunks: None,
             correct_options: None,
             correct_matches: None,
+            correct_match_pairs: None,
             correct_hotspot_index: None,
             correct_order: None,
             items: None,
