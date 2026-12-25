@@ -1301,7 +1301,7 @@
     "teamSetupIncomplete": "Este modo recomienda al menos dos equipos. La configuración actual de equipos está incompleta.",
     "confirmAnyway": "Iniciar de todos modos",
     "unscoredFiltered": "Algunas preguntas se omitirán en este modo.",
-    "seasonMinEligibleNotMet": "El modo de estaciones necesita al menos 4 preguntas puntuadas — este cuestionario solo tiene {{count}}."
+    "seasonInsufficientQuestions": "Las estaciones requieren al menos 4 preguntas puntuadas. Esta partida se juega sin estaciones."
   },
   "cap": {
     "title": "Límite de participantes",

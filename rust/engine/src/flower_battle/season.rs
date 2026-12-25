@@ -12,6 +12,7 @@
 
 use std::collections::{HashMap, HashSet};
 
+use razzoozle_protocol::manager::StartWarningReason;
 use serde::{Deserialize, Serialize};
 
 /// One of the four seasons, or the one-shot Finale ("Fruehlingserwachen")
@@ -163,9 +164,11 @@ pub fn season_for_index(index: u32, schedule: &SeasonSchedule) -> SeasonKind {
 /// D1 (owner decision, 2026-08-04): season mode may only activate when there
 /// are at least 4 eligible (scored, non-practice) questions — one per season
 /// at minimum.
-pub fn evaluate_season_start_gate(eligible_count: u32) -> Result<SeasonSchedule, &'static str> {
+pub fn evaluate_season_start_gate(
+    eligible_count: u32,
+) -> Result<SeasonSchedule, StartWarningReason> {
     if eligible_count < 4 {
-        return Err("seasonInsufficientQuestions");
+        return Err(StartWarningReason::SeasonInsufficientQuestions);
     }
     Ok(compute_season_schedule(eligible_count))
 }

@@ -1301,7 +1301,7 @@
     "teamSetupIncomplete": "This mode recommends at least two teams. The current team setup is incomplete.",
     "confirmAnyway": "Start anyway",
     "unscoredFiltered": "Some questions will be skipped in this mode.",
-    "seasonMinEligibleNotMet": "Season mode needs at least 4 scored questions — this quiz only has {{count}}."
+    "seasonInsufficientQuestions": "Seasons need at least 4 scored questions. This game will run without seasons."
   },
   "cap": {
     "title": "Participant limit",

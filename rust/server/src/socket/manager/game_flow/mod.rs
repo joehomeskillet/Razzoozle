@@ -17,6 +17,7 @@ use crate::socket::lifecycle;
 use crate::socket::status_emit::broadcast_status;
 use razzoozle_engine::state::{GameError, GamePhase};
 use razzoozle_protocol::constants;
+use razzoozle_protocol::manager::StartWarningReason;
 use razzoozle_protocol::status::GameStatus;
 use socketioxide::extract::{AckSender, Data, SocketRef};
 use std::time::Duration;
@@ -24,10 +25,14 @@ use tracing::{info, warn};
 
 /// Result-screen auto-advance countdown (mirrors Node AUTO_RESULT_MS).
 const AUTO_RESULT_MS: i32 = 6000;
+const NO_PLAYERS_CONNECTED_ERROR: &str = "errors:game.noPlayersConnected";
+const NO_SCORED_QUESTIONS_ERROR: &str = "errors:game.noScoredQuestions";
 
 pub mod deep_sea_display;
 pub mod experience;
 pub mod flower_battle_display;
+#[cfg(test)]
+mod i18n_tests;
 mod pacing;
 #[cfg(test)]
 pub(in crate::socket) use pacing::HoldAfterRelease;
@@ -127,7 +132,7 @@ fn register_start_game(socket: &SocketRef, ctx: HandlerCtx) {
                                         game_id, reason
                                     );
                                     let msg = if reason == "noPlayersConnected" {
-                                        "errors:game.noPlayersConnected"
+                                        NO_PLAYERS_CONNECTED_ERROR
                                     } else {
                                         "errors:game.notFound"
                                     };
@@ -136,7 +141,7 @@ fn register_start_game(socket: &SocketRef, ctx: HandlerCtx) {
                                 }
                                 experience::StartGateResult::SoftWarning { reason } => {
                                     info!(
-                                        "manager:startGame soft-warning gameId={} reason={} (confirmed={})",
+                                        "manager:startGame soft-warning gameId={} reason={:?} (confirmed={})",
                                         game_id, reason, confirmed
                                     );
                                     socket
@@ -228,7 +233,7 @@ fn register_start_game(socket: &SocketRef, ctx: HandlerCtx) {
                                 socket
                                     .emit(
                                         constants::game::ERROR_MESSAGE,
-                                        "errors:game.noScoredQuestions",
+                                        NO_SCORED_QUESTIONS_ERROR,
                                     )
                                     .ok();
                                 return Err(Refusal::Reported);
@@ -240,7 +245,7 @@ fn register_start_game(socket: &SocketRef, ctx: HandlerCtx) {
                                         constants::manager::START_WARNING,
                                         &serde_json::json!({
                                             "gameId": game_id,
-                                            "reason": "unscoredFiltered",
+                                            "reason": StartWarningReason::UnscoredFiltered,
                                             "skipped": skipped,
                                             "remaining": game.engine.quiz.questions.len(),
                                         }),
@@ -264,7 +269,7 @@ fn register_start_game(socket: &SocketRef, ctx: HandlerCtx) {
                                     }
                                     Err(reason) => {
                                         warn!(
-                                            "manager:startGame season disabled gameId={} reason={} eligibleCount={}",
+                                            "manager:startGame season disabled gameId={} reason={:?} eligibleCount={}",
                                             game_id, reason, eligible_count
                                         );
                                         socket

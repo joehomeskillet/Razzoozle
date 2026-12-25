@@ -30,6 +30,7 @@ import type { Status, StatusDataMap } from "@razzoozle/common/types/game/status"
 import type { DeepSeaPlayerStatus } from "../../../../../rust/protocol/bindings/DeepSeaPlayerStatus"
 import type { LeaderboardPlayer } from "../../../../../rust/protocol/bindings/LeaderboardPlayer"
 import type { PlayerItemGranted } from "../../../../../rust/protocol/bindings/PlayerItemGranted"
+import type { StartWarningReason } from "../../../../../rust/protocol/bindings/StartWarningReason"
 import type { PlayerItemResult } from "../../../../../rust/protocol/bindings/PlayerItemResult"
 import type { PlayerSelectConfidence } from "../../../../../rust/protocol/bindings/PlayerSelectConfidence"
 import type { PlayerUpdateLeaderboard } from "../../../../../rust/protocol/bindings/PlayerUpdateLeaderboard"
@@ -609,21 +610,15 @@ export interface ServerToClientEvents {
     oldId: string
     username: string
   }) => void
-  // Soft start-gate / unscored-filter warning (WP #878 emit sites, WP #879 UI).
-  // Socket-direct to the starting manager. `teamSetupIncomplete` (E-11rev) is a
-  // warning, NOT a hard block — the host confirms via START_GAME
-  // { confirmed: true }. `unscoredFiltered` (E-12rev) is a pure notice (the
-  // game starts anyway) carrying the skipped question count.
-  // `seasonMinEligibleNotMet` is a pure notice (also non-overrideable) when
-  // Season has too few scored questions: payload.remaining is the eligible
-  // question count and must be 0..n. TODO: this reason string is a client-side
-  // placeholder until WP-SEASON-1A emits the real START_WARNING payload.
+  // Only teamSetupIncomplete requires confirmation. The other reasons are
+  // notices sent while the server proceeds with the start.
   [EVENTS.MANAGER.START_WARNING]: (_payload: {
     gameId: string
-    reason: "teamSetupIncomplete" | "unscoredFiltered" | "seasonMinEligibleNotMet"
+    reason: StartWarningReason
     confirmedRequired?: boolean
     skipped?: number
     remaining?: number
+    eligibleCount?: number
   }) => void
   // Manager plugin system (server -> client). Broadcast of the installed plugin
   // list whenever it changes (install / remove / config patch).

@@ -18,13 +18,6 @@ export interface ExperienceStartWarningViewProps {
   onCloseAutoFocus?: (event: Event) => void
 }
 
-/**
- * Pure presentational half of the E-11rev soft start-gate dialog — split out
- * from the socket-wiring container so it is directly testable. `useEvent`
- * subscribes via `useEffect`, which never runs during `renderToStaticMarkup`
- * — a static render can't exercise the socket flow anyway, so the container
- * itself stays untested and this view carries all dialog-state coverage.
- */
 export const ExperienceStartWarningView = ({
   warning,
   onConfirm,
@@ -59,23 +52,7 @@ interface ExperienceStartWarningProps {
   onCloseAutoFocus?: (event: Event) => void
 }
 
-/**
- * WP-EXP-05 (E-11rev/E-12rev) — client side of the server's soft start
- * gates for experience modes (emit sites: rust/server/.../game_flow/mod.rs
- * and game_flow/experience.rs):
- *
- * - `teamSetupIncomplete` (E-11rev, e.g. pyramid_climb without team mode /
- *   <2 non-empty teams): warning, NOT a hard block. Opens a confirm dialog;
- *   "Trotzdem starten" re-emits MANAGER.START_GAME with `confirmed: true`.
- * - `unscoredFiltered` (E-12rev): fire-and-forget toast with the exact spec
- *   wording — the game starts anyway, N comes from the server payload.
- * - `seasonMinEligibleNotMet` (E-12rev): fire-and-forget toast with direct copy
- *   from server payload. Season mode refuses start below minimum eligible
- *   questions and reverts to classic/offline gameplay flow.
- *
- * Rendered by the host route (/party/manager/$gameId); the warning is emitted
- * socket-direct to the starting manager, so displays/players never see it.
- */
+/** Asks the host to confirm incomplete teams and shows other start notices. */
 const ExperienceStartWarning = ({ gameId, onCloseAutoFocus }: ExperienceStartWarningProps) => {
   const { sendCommand } = useHostCommand()
   const { t } = useTranslation()
@@ -92,12 +69,8 @@ const ExperienceStartWarning = ({ gameId, onCloseAutoFocus }: ExperienceStartWar
       )
       return
     }
-    if (payload.reason === "seasonMinEligibleNotMet") {
-      toast(
-        t("manager:startWarning.seasonMinEligibleNotMet", {
-          count: payload.remaining ?? 0,
-        }),
-      )
+    if (payload.reason === "seasonInsufficientQuestions") {
+      toast(t("manager:startWarning.seasonInsufficientQuestions"))
       return
     }
     setWarning(payload)

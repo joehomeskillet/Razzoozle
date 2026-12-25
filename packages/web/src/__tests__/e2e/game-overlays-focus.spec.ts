@@ -2,6 +2,7 @@ import { fileURLToPath } from "node:url"
 import { expect, test } from "@playwright/test"
 import tailwindcss from "@tailwindcss/vite"
 import { build } from "vite"
+import { startLiveGame } from "../../../../../e2e/helpers/live-game"
 import { contrastRatio } from "../../features/manager/components/console/contrast"
 
 declare global {
@@ -1400,6 +1401,29 @@ test("ExperienceStartWarning restores focus to next-btn on touch open and falls 
   await page.keyboard.press("Escape")
   await expect(warningDialog).toHaveCount(0)
   await expect(page.getByRole("button", { name: "Beenden", exact: true })).toBeFocused()
+})
+
+test("startLiveGame confirms a delayed start warning", async ({ page }) => {
+  await page.evaluate(() => window.__mountFixture("manager-room"))
+  const startCommands = () =>
+    page.evaluate(() =>
+      window.__socketEmits
+        .filter(([event]) => event === "manager:startGame")
+        .map(([, payload]) => payload),
+    )
+
+  await Promise.all([
+    startLiveGame({ host: page }),
+    (async () => {
+      await expect.poll(startCommands).toHaveLength(1)
+      await page.evaluate(() => window.__fireStartWarning())
+    })(),
+  ])
+
+  expect(await startCommands()).toEqual([
+    expect.anything(),
+    expect.objectContaining({ confirmed: true }),
+  ])
 })
 
 test("EmojiPinInput closes picker when Tab or Shift+Tab moves focus outside widget", async ({

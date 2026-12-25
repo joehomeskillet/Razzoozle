@@ -1301,7 +1301,7 @@
     "teamSetupIncomplete": "此模式建议至少两个队伍。当前的队伍分配尚不完整。",
     "confirmAnyway": "仍要开始",
     "unscoredFiltered": "此模式下部分问题将被跳过。",
-    "seasonMinEligibleNotMet": "季节模式至少需要4个评分问题 — 本测验只有 {{count}} 个。"
+    "seasonInsufficientQuestions": "季节模式至少需要 4 道计分题。本局将不启用季节。"
   },
   "cap": {
     "title": "参与人数上限",
