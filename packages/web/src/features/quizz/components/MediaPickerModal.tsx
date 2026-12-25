@@ -4,6 +4,7 @@ import Button from "@razzoozle/web/components/Button"
 import Input from "@razzoozle/web/components/Input"
 import Loader from "@razzoozle/web/components/Loader"
 import EmptyState from "@razzoozle/web/features/manager/components/console/EmptyState"
+import { MEDIA_LOAD_FAILED } from "@razzoozle/web/features/manager/components/configurations/ConfigMedia/useMediaUpload"
 import DialogPanel from "@razzoozle/web/components/manager/DialogPanel"
 import {
   useEvent,
@@ -12,8 +13,6 @@ import {
 import { ImageOff, Images, SearchX } from "lucide-react"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
-
-const MEDIA_LOAD_FAILED = "errors:media.loadFailed"
 
 interface MediaPickerModalProps {
   open: boolean

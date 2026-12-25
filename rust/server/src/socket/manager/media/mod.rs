@@ -92,6 +92,25 @@ async fn send_media_list(
     };
 }
 
+/// Confirms a stored upload before its list. A `loadFailed` after the confirmation is
+/// about the list only. The URL lets the client use the file without that list.
+async fn confirm_upload(
+    socket: &SocketRef,
+    pool: &Option<sqlx::PgPool>,
+    me: Option<i64>,
+    owner_id: i64,
+    scope: &str,
+    url: &str,
+) {
+    socket
+        .emit(
+            constants::media::UPLOAD_SUCCESS,
+            &serde_json::json!({ "url": url }),
+        )
+        .ok();
+    send_media_list(socket, pool, me, owner_id, Some(scope)).await;
+}
+
 fn register_list(socket: &SocketRef, ctx: HandlerCtx, scope: Arc<Mutex<&'static str>>) {
     socket.on(constants::media::LIST, {
         let ctx = ctx.clone();
@@ -273,9 +292,7 @@ fn register_upload(socket: &SocketRef, ctx: HandlerCtx, scope: Arc<Mutex<&'stati
                 .await
                 {
                     Ok(_) => {
-                        socket.emit(constants::media::UPLOAD_SUCCESS, &()).ok();
-                        send_media_list(&socket, &ctx.db_pool, me, user.user_id, Some(*scope))
-                            .await;
+                        confirm_upload(&socket, &ctx.db_pool, me, user.user_id, *scope, &url).await;
                     }
                     Err(e) => {
                         socket.emit(constants::media::ERROR, &e).ok();
@@ -390,6 +407,7 @@ fn register_delete(socket: &SocketRef, ctx: HandlerCtx, scope: Arc<Mutex<&'stati
                     return;
                 }
 
+                // Deleted. DATA or `loadFailed` without an error before it says so.
                 send_media_list(&socket, &ctx.db_pool, me, user.user_id, Some(*scope)).await;
             });
         }
@@ -420,6 +438,34 @@ mod tests {
                 "{scope}"
             );
         }
+        server.abort();
+    }
+
+    #[tokio::test]
+    async fn a_stored_upload_is_confirmed_although_its_list_is_unreadable() {
+        use crate::socket::status_emit::tests::PollingSocketClient;
+        use razzoozle_protocol::constants::media::{ERROR, UPLOAD_SUCCESS};
+
+        let (client, _io, socket, server) = PollingSocketClient::connect().await;
+        let url = "/media/questions/igel.webp";
+        super::confirm_upload(&socket, &closed_pool().await, Some(1), 1, "all", url).await;
+        let mut events = Vec::new();
+        while events.len() < 2 {
+            events.extend(client.poll_events().await);
+        }
+        assert_eq!(
+            events,
+            [
+                (
+                    UPLOAD_SUCCESS.to_string(),
+                    serde_json::json!({ "url": url })
+                ),
+                (
+                    ERROR.to_string(),
+                    serde_json::json!("errors:media.loadFailed")
+                ),
+            ]
+        );
         server.abort();
     }
 

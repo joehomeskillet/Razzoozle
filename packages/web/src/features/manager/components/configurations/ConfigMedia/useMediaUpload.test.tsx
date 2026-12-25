@@ -42,6 +42,22 @@ it("sends only formats the server accepts", async () => {
   expect(media().uploading).toBe(false)
 })
 
+it("counts a stored file as uploaded although its list could not be read", async () => {
+  const media = await mountHook(useUpload)
+  await upload(media, png("a.png"), png("b.png"))
+  await reply(EVENTS.MEDIA.UPLOAD_SUCCESS, { url: "/media/generated/a-1.webp" })
+  await reply(EVENTS.MEDIA.ERROR, "errors:media.loadFailed")
+  await vi.waitFor(() => expect(sent(EVENTS.MEDIA.UPLOAD)).toHaveLength(2))
+
+  // Without a confirmation the same kind of reply is a refusal.
+  await reply(EVENTS.MEDIA.ERROR, "errors:media.saveFailed")
+  expect(media().uploading).toBe(false)
+  expect(toast.success).not.toHaveBeenCalled()
+  expect(toast.error).toHaveBeenCalledExactlyOnceWith(
+    "manager:bulk.resultSucceeded=1 · manager:bulk.resultFailed=1 · errors:media.saveFailed",
+  )
+})
+
 it("stops reading a file whose upload has already failed", async () => {
   const readers: { onload: () => void; onerror: () => void; abort: () => void }[] = []
   const media = await mountHook(useUpload)

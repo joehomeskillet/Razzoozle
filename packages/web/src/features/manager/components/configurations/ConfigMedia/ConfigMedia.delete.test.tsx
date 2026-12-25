@@ -196,6 +196,30 @@ it("fails a missing item once its list has arrived", async () => {
   expect(toast.error).toHaveBeenCalledExactlyOnceWith("errors:media.notFound")
 })
 
+it("confirms a delete whose list could not be read", async () => {
+  await remove("own")
+  ui.cards = {}
+  await reply(EVENTS.MEDIA.ERROR, "errors:media.loadFailed")
+
+  expect(toast.success).toHaveBeenCalledExactlyOnceWith("manager:bulk.resultSucceeded=1")
+  expect(toast.error).not.toHaveBeenCalled()
+  expect(Object.keys(ui.cards)).toEqual(["shared"])
+
+  // The list is read again and reports its own error.
+  expect(sent(EVENTS.MEDIA.LIST)).toHaveLength(2)
+  await reply(EVENTS.MEDIA.ERROR, "errors:media.loadFailed")
+  expect(toast.error).toHaveBeenCalledExactlyOnceWith("errors:media.loadFailed")
+})
+
+it("keeps a delete refused when the list after the refusal cannot be read", async () => {
+  await remove("own")
+  await reply(EVENTS.MEDIA.ERROR, "errors:media.notFound")
+  await reply(EVENTS.MEDIA.ERROR, "errors:media.loadFailed")
+
+  expect(toast.success).not.toHaveBeenCalled()
+  expect(toast.error).toHaveBeenCalledExactlyOnceWith("errors:media.notFound")
+})
+
 it("reports a refused delete after the tab is left", async () => {
   await remove("own")
   await unmount()

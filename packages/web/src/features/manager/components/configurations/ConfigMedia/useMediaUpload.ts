@@ -21,6 +21,9 @@ const MAX_UPLOAD_BYTES = 8 * 1024 * 1024
 // neutral "generated" library bucket only when nothing else is selected.
 const UPLOAD_CATEGORY: MediaCategory = "generated"
 
+/** The list could not be read. Says nothing against the write before it. */
+export const MEDIA_LOAD_FAILED = "errors:media.loadFailed"
+
 export const useMediaUpload = (
   requestMedia: () => void,
   { enqueue }: ReturnType<typeof useAckQueue>,
@@ -67,13 +70,15 @@ export const useMediaUpload = (
             }),
           ),
           // The server refreshes the list right after the confirmation. That
-          // list must have arrived before the next request is sent.
+          // list, or the error in its place, must have arrived before the next
+          // request is sent. Reloading the list reports its own error.
           replies: {
             [EVENTS.MEDIA.UPLOAD_SUCCESS]: () => {
               stored = true
               return false
             },
             [EVENTS.MEDIA.DATA]: () => stored,
+            [EVENTS.MEDIA.ERROR]: (message) => stored || message,
           },
           timeoutMs: UPLOAD_TIMEOUT_MS,
         }

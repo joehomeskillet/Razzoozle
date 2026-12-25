@@ -617,7 +617,10 @@ export interface ServerToClientEvents {
   [EVENTS.MANAGER.PLUGIN_CONFIG]: (_plugins: InstalledPlugin[]) => void
   // Media-manager events (server -> client)
   [EVENTS.MEDIA.DATA]: (_media: MediaMeta[]) => void
-  [EVENTS.MEDIA.UPLOAD_SUCCESS]: () => void
+  // Older servers send no URL.
+  [EVENTS.MEDIA.UPLOAD_SUCCESS]: (_data?: { url: string }) => void
+  // loadFailed is only about the list that follows a write. After UPLOAD_SUCCESS, or
+  // as the only answer to a DELETE, the write itself has succeeded.
   [EVENTS.MEDIA.ERROR]: (_message: string) => void
 
   // Theme events

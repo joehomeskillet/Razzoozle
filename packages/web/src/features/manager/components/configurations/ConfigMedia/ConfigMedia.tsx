@@ -36,7 +36,7 @@ import { MANAGER_MEDIA_ACCEPT } from "./acceptedMedia"
 import MediaCard from "./MediaCard"
 import { useMediaDragDrop } from "./useMediaDragDrop"
 import { useMediaSelection } from "./useMediaSelection"
-import { useMediaUpload } from "./useMediaUpload"
+import { MEDIA_LOAD_FAILED, useMediaUpload } from "./useMediaUpload"
 
 type MediaScope = "own" | "global" | "all"
 
@@ -144,6 +144,12 @@ const ConfigMedia = () => {
           send: () => socket.emit(EVENTS.MEDIA.DELETE, { id, scope: "all" }),
           replies: {
             [EVENTS.MEDIA.ERROR]: (message) => {
+              // Only the list is missing. Without a refusal the item is gone.
+              if (message === MEDIA_LOAD_FAILED) {
+                if (refusal) return refusal
+                setItems((current) => current.filter((item) => item.id !== id))
+                return true
+              }
               if (message !== "errors:media.notFound") return message
               // This refusal is followed by a list, which confirms nothing.
               refusal = message
