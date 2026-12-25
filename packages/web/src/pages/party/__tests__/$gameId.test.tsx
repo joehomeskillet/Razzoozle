@@ -1107,7 +1107,7 @@ it.each([STATUS.SELECT_ANSWER, STATUS.SHOW_RESULT])(
     vi.stubGlobal("window", page)
     vi.stubGlobal("localStorage", { getItem: () => null })
     vi.stubGlobal("sessionStorage", { getItem: () => null, setItem: vi.fn() })
-    vi.stubGlobal("fetch", async () => ({ status: 200 }))
+    vi.stubGlobal("fetch", async () => new Response(null, { status: 200 }))
     vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true)
     const root = createRoot(document.createElement("div") as unknown as HTMLElement, {
       onCaughtError: () => {},

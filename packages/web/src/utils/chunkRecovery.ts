@@ -6,6 +6,7 @@ const RELOADS_KEY = "chunk-recovery:"
 const MAX_RELOADS = 3
 const RETRY_MS = 3_000
 const ATTEMPT_TIMEOUT_MS = 20_000
+const CHUNK_TIMEOUT_MS = 1_000
 
 /** Chrome, Firefox, WebKit, and Vite for a style sheet. An error that a loaded module throws keeps its own text. */
 const LOAD_FAILURE =
@@ -29,17 +30,12 @@ export const takeOverRouterReload = (): void => {
 }
 
 /**
- * Requests the page and the chunks Vite has asked for so far; rejects while one
- * of them is unavailable. WebKit also hands the failed response to the next
- * document until the same address has been fetched again.
+ * WebKit can hand a failed response to the next document until the same
+ * address has been fetched again. The new page may name different chunks.
  */
-const refetchChunks = async (signal: AbortSignal): Promise<void> => {
+const refetchChunks = (signal: AbortSignal) => {
   const links = document.querySelectorAll<HTMLLinkElement>('link[rel="modulepreload"]')
-  const responses = await Promise.all(
-    ["/", ...Array.from(links, ({ href }) => href)].map((url) => fetch(url, { signal })),
-  )
-  // A chunk that is gone after an update is no reason to wait: the new page names another one.
-  if (responses.some(({ status }) => status >= 500)) throw new Error("Server unavailable")
+  return Promise.allSettled(Array.from(links, ({ href }) => fetch(href, { signal })))
 }
 
 /**
@@ -74,9 +70,19 @@ export const reloadWhenReachable = (): (() => void) | undefined => {
       const reloads = Number(sessionStorage.getItem(key))
       if (reloads >= MAX_RELOADS) return
       timer = setTimeout(attempt, ATTEMPT_TIMEOUT_MS)
-      await refetchChunks(signal)
+      const page = await fetch("/", { signal, cache: "no-store" })
+      if (!page.ok) throw new Error("Page unavailable")
       if (signal.aborted) return
       clearTimeout(timer)
+      const chunksSettled = await Promise.race([
+        refetchChunks(signal).then(() => true),
+        new Promise<boolean>((resolve) => {
+          timer = setTimeout(() => resolve(false), CHUNK_TIMEOUT_MS)
+        }),
+      ])
+      if (signal.aborted) return
+      clearTimeout(timer)
+      if (!chunksSettled) current.abort()
       sessionStorage.setItem(key, String(reloads + 1))
       window.location.reload()
     } catch {

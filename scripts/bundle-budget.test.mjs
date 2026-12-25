@@ -125,8 +125,8 @@ function routeAssets(manifest, routes, inspect) {
   return files;
 }
 
-function measureJoin(manifest) {
-  const { packages, importers } = JSON.parse(fs.readFileSync(path.join(webDistPath, '.vite/join-vendors.json'), 'utf8'));
+export function measureJoin(manifest, distPath = webDistPath) {
+  const { packages, importers } = JSON.parse(fs.readFileSync(path.join(distPath, '.vite/join-vendors.json'), 'utf8'));
   const forbidden = [];
   const files = routeAssets(manifest, joinRoutes, (file, chain) => {
     const names = [...(packages[file] ?? [])];
@@ -142,8 +142,9 @@ function measureJoin(manifest) {
     }).join('\n  -> ');
     forbidden.push(`${names.join(', ')}:\n  ${trail}`);
   });
+  assert.equal(forbidden.length, 0, `Forbidden code in the static join path (stage, validation, console or Markdown):\n${forbidden.join('\n')}`);
   files.add('index.html');
-  const gzipBytes = (file) => gzipSync(fs.readFileSync(path.join(webDistPath, file))).length;
+  const gzipBytes = (file) => gzipSync(fs.readFileSync(path.join(distPath, file))).length;
   const staticBytes = [...files].reduce((sum, file) => sum + gzipBytes(file), 0);
   console.log(`Join HTML, JS and CSS: ${files.size} files, ${staticBytes} gzip bytes (${(staticBytes / 1024).toFixed(2)} KiB)`);
 
@@ -156,7 +157,6 @@ function measureJoin(manifest) {
   const totalBytes = staticBytes + fallbackBytes + largestLocale +
     shellAssets.reduce((sum, file) => sum + gzipBytes(file), 0);
   console.log(`Join with startup locale, English fallback, Latin font and icons: ${totalBytes} gzip bytes (${(totalBytes / 1024).toFixed(2)} KiB)`);
-  assert.equal(forbidden.length, 0, `Forbidden code in the static join path (stage, validation, console or Markdown):\n${forbidden.join('\n')}`);
   assert(totalBytes <= joinBudgetKb * 1024, `Join route exceeds ${joinBudgetKb} KiB gzip budget`);
   return files;
 }
@@ -374,4 +374,4 @@ function main() {
   }
 }
 
-main();
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main();

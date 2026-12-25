@@ -1,3 +1,4 @@
+import { getThemeTokenCssVar } from "@razzoozle/common/theme-tokens"
 import { useThemeStore } from "@razzoozle/web/features/theme/store"
 import clsx from "clsx"
 import type QRCodeStyling from "qr-code-styling"
@@ -17,29 +18,40 @@ const HANGING_MS = 10_000
 /**
  * The library is a classic script that sets a global. Unlike a failed import(),
  * which the browser keeps until the page reloads, a script can be requested again.
- * The query keeps a new attempt from joining a request that hangs.
+ * Fetch the bytes first so that the network request can be cancelled.
  */
-const loadRenderer = (attempt: number) =>
-  new Promise<typeof QRCodeStyling>((resolve, reject) => {
-    const renderer = () =>
-      (window as { QRCodeStyling?: typeof QRCodeStyling }).QRCodeStyling
-    const loaded = renderer()
-    if (loaded) {
-      resolve(loaded)
-      return
-    }
+const loadRenderer = async (attempt: number, signal: AbortSignal) => {
+  const renderer = () =>
+    (window as { QRCodeStyling?: typeof QRCodeStyling }).QRCodeStyling
+  const loaded = renderer()
+  if (loaded) return loaded
+
+  const url = attempt > 1 ? `${rendererUrl}?attempt=${attempt}` : rendererUrl
+  const response = await fetch(url, { signal })
+  if (!response.ok) throw new Error("QR renderer unavailable")
+  const source = await response.blob()
+  if (signal.aborted) throw signal.reason
+
+  return new Promise<typeof QRCodeStyling>((resolve, reject) => {
     const script = document.createElement("script")
-    script.src = attempt > 1 ? `${rendererUrl}?attempt=${attempt}` : rendererUrl
+    const sourceUrl = URL.createObjectURL(source)
     const settle = () => {
+      signal.removeEventListener("abort", settle)
+      script.onload = null
+      script.onerror = null
       script.remove()
+      URL.revokeObjectURL(sourceUrl)
       const Renderer = renderer()
-      if (Renderer) resolve(Renderer)
+      if (Renderer && !signal.aborted) resolve(Renderer)
       else reject(new Error("QR renderer unavailable"))
     }
+    signal.addEventListener("abort", settle, { once: true })
+    script.src = sourceUrl
     script.onload = settle
     script.onerror = settle
     document.head.append(script)
   })
+}
 
 /**
  * Themed, on-brand QR code (qr-code-styling). Players SCAN this to join, so
@@ -65,7 +77,7 @@ const QRCode = ({ value, size, className }: Props) => {
       margin: 4,
       qrOptions: { errorCorrectionLevel: "M" },
       dotsOptions: { type: "rounded", color: theme.colorSecondary },
-      backgroundOptions: { color: "#ffffff" },
+      backgroundOptions: { color: getThemeTokenCssVar("--surface") },
       cornersSquareOptions: {
         type: "extra-rounded",
         color: theme.colorPrimary,
@@ -85,30 +97,38 @@ const QRCode = ({ value, size, className }: Props) => {
 
     let mounted = true
     let attempts = 0
+    let request: AbortController | undefined
     let retry: ReturnType<typeof setTimeout> | undefined
     const load = async () => {
-      if (qr.current) return
+      if (qr.current || request) return
       attempts += 1
       clearTimeout(retry)
-      retry = setTimeout(load, HANGING_MS)
+      const current = new AbortController()
+      request = current
+      retry = setTimeout(() => current.abort(), HANGING_MS)
       try {
-        const Renderer = await loadRenderer(attempts)
-        if (!mounted || qr.current) return
+        const Renderer = await loadRenderer(attempts, current.signal)
+        if (!mounted) return
         const instance = new Renderer(latestOptions.current)
         instance.append(container)
         qr.current = instance
-        clearTimeout(retry)
         setDrawn(true)
+        return
       } catch {
-        if (!mounted || qr.current) return
+        // Keep the address visible while the renderer is unavailable.
+      } finally {
         clearTimeout(retry)
-        retry = setTimeout(load, RETRY_MS)
+        request = undefined
       }
+      if (!mounted) return
+      if (current.signal.aborted) void load()
+      else retry = setTimeout(load, RETRY_MS)
     }
     void load()
     window.addEventListener("online", load)
     return () => {
       mounted = false
+      request?.abort()
       clearTimeout(retry)
       window.removeEventListener("online", load)
       qr.current = null

@@ -86,7 +86,7 @@ export function ExperienceDisplay({ data }: ExperienceDisplayProps) {
   const [sceneFinished, setSceneFinished] = useState(Boolean(terminalView))
   const [sceneReady, setSceneReady] = useState(false)
   const [finaleShown, setFinaleShown] = useState(false)
-  const [stageMissing, setStageMissing] = useState(false)
+  const [failedStage, setFailedStage] = useState<ExperienceTransition["mode"]>()
   const fanfarePlayed = useRef(Boolean(terminalView))
   const cuePlayed = useRef<number | null>(null)
   const stopCue = useRef<(() => void) | undefined>(undefined)
@@ -153,6 +153,7 @@ export function ExperienceDisplay({ data }: ExperienceDisplayProps) {
   }, [terminalView, sceneFinishing, sceneReady, finaleShown, data.mode, data.revision])
 
   const showFinalResults = terminalView === "final_results" && !sceneFinishing
+  const showFinale = showFinalResults || terminalView === "recap_leaderboard"
   const hasResults = Boolean(data.resultsProjection)
   useEffect(() => {
     if (!terminalView) fanfarePlayed.current = false
@@ -163,15 +164,12 @@ export function ExperienceDisplay({ data }: ExperienceDisplayProps) {
   }, [data.mode, terminalView, showFinalResults, hasResults])
 
   useEffect(() => {
-    if (stageMissing) return reloadWhenReachable()
-  }, [stageMissing])
+    if (!showFinale && failedStage === data.mode) return reloadWhenReachable()
+  }, [showFinale, failedStage, data.mode])
 
   // WP-FIN-SHELL: Terminal-view presenter switch. If terminalView is set,
   // we render FinalePresenter which routes to FinalResults or RecapLeaderboard.
-  if (
-    showFinalResults ||
-    terminalView === "recap_leaderboard"
-  ) {
+  if (showFinale) {
     return <FinalePresenter data={data} />
   }
 
@@ -183,7 +181,7 @@ export function ExperienceDisplay({ data }: ExperienceDisplayProps) {
     <div className="display-stage flex h-full flex-col items-center justify-center gap-8 p-8 text-center text-[var(--game-fg)]">
       <div className="flex flex-col items-center gap-4">
         <p className="text-[3vh] font-semibold">{t("roundProgress.label")}</p>
-        <div className="h-3 w-64 overflow-hidden rounded-full border border-[var(--border-hairline)] bg-[var(--surface)]">
+        <div className="h-3 w-64 overflow-hidden rounded-full border border-hairline bg-surface">
           <div
             className="bg-primary h-full origin-left rounded-full motion-safe:transition-transform motion-safe:duration-200 motion-safe:ease-out"
             style={{ transform: `scaleX(${progressPct / 100})` }}
@@ -209,7 +207,7 @@ export function ExperienceDisplay({ data }: ExperienceDisplayProps) {
     // keeps its connection. Other errors still reach the error page.
     <ExperienceCanvasErrorBoundary
       key={data.mode}
-      onError={() => setStageMissing(true)}
+      onError={() => setFailedStage(data.mode)}
       fallback={(error) => {
         if (error && !isChunkFailure(error)) throw error
         return placeholder

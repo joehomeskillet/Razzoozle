@@ -16,6 +16,12 @@ vi.mock("@razzoozle/web/components/AnimatedErrorPage", () => ({
   default: () => <p>error page</p>,
 }))
 
+vi.mock("@razzoozle/web/experiences/deep-sea/DeepSeaDisplay", () => ({
+  get DeepSeaDisplay() {
+    throw new TypeError(MESSAGE)
+  },
+}))
+
 const { ExperienceCanvasHost } = await import(
   "@razzoozle/web/experiences/_core/pixi-host/ExperienceCanvasHost"
 )
@@ -29,7 +35,7 @@ const { takeOverRouterReload } = await import("./chunkRecovery")
 const reload = vi.fn()
 const CHUNK = "https://quiz.example/assets/stage.js"
 const location = { pathname: "", search: "", hash: "", reload }
-const fetchPage = vi.fn(async (_url: string) => ({ status: 200 }))
+const fetchPage = vi.fn(async (_url: string, _options?: RequestInit) => ({ ok: true, status: 200 }))
 let storage: Map<string, string>
 let root: Root | undefined
 
@@ -147,11 +153,33 @@ it("waits for the server before it reloads a stage that did not load", async () 
   await render(<Stage />)
   expect(reload).not.toHaveBeenCalled()
 
-  fetchPage.mockResolvedValueOnce({ status: 503 })
+  fetchPage.mockResolvedValueOnce({ ok: false, status: 503 })
   await act(async () => vi.advanceTimersByTimeAsync(3_000))
   expect(reload).not.toHaveBeenCalled()
 
   await act(async () => window.dispatchEvent(new Event("online")))
+  expect(reload).toHaveBeenCalledTimes(1)
+})
+
+it("reloads when the new page is available and the old chunk returns 503", async () => {
+  fetchPage.mockResolvedValueOnce({ ok: true, status: 200 })
+  fetchPage.mockResolvedValueOnce({ ok: false, status: 503 })
+  const Stage = lazy(failedImport)
+  await render(<Stage />)
+
+  expect(fetchPage.mock.calls.map(([url]) => url)).toEqual(["/", CHUNK])
+  expect(reload).toHaveBeenCalledTimes(1)
+})
+
+it("gives up on a hanging old chunk after a short deadline", async () => {
+  fetchPage.mockResolvedValueOnce({ ok: true, status: 200 })
+  fetchPage.mockImplementationOnce(() => new Promise(() => {}))
+  const Stage = lazy(failedImport)
+  await render(<Stage />)
+  expect(reload).not.toHaveBeenCalled()
+
+  await act(async () => vi.advanceTimersByTimeAsync(1_000))
+  expect(fetchPage.mock.calls[1][1]?.signal?.aborted).toBe(true)
   expect(reload).toHaveBeenCalledTimes(1)
 })
 
@@ -218,11 +246,6 @@ it.each([
   const i18n = createInstance({ lng, resources: { [lng]: { experience_hud } } })
   await i18n.init()
   Object.assign(location, { pathname: "/display/play", search: "?gameId=game-1" })
-  vi.doMock("@razzoozle/web/experiences/deep-sea/DeepSeaDisplay", () => ({
-    get DeepSeaDisplay() {
-      throw new TypeError(MESSAGE)
-    },
-  }))
   const container = await render(
     <I18nextProvider i18n={i18n}>
       <ExperienceDisplay data={{ mode: "deepSeaEscape", phase: "question", answered: 2, total: 5 }} />
@@ -232,6 +255,38 @@ it.each([
   await act(async () => vi.advanceTimersByTimeAsync(60_000))
   const { label, unit } = experience_hud.roundProgress
   expect(text(container)).toBe(`${label}2 / 540 ${unit}`)
+  expect(reload).not.toHaveBeenCalled()
+})
+
+it("stops the stage recovery when the host can see the final standings", async () => {
+  fetchPage.mockImplementationOnce(() => new Promise(() => {}))
+  const i18n = createInstance({ lng: "en", resources: { en: { experience_hud: en } } })
+  await i18n.init()
+  const container = await render(
+    <I18nextProvider i18n={i18n}>
+      <ExperienceDisplay data={{ mode: "deepSeaEscape", phase: "question", answered: 2, total: 5 }} />
+    </I18nextProvider>,
+  )
+  await act(async () => vi.dynamicImportSettled())
+  expect(text(container)).toContain(en.roundProgress.label)
+  const signal = fetchPage.mock.calls[0]?.[1]?.signal
+  expect(signal?.aborted).toBe(false)
+
+  await act(async () => root?.render(
+    <ErrorBoundary><Suspense><I18nextProvider i18n={i18n}>
+      <ExperienceDisplay data={{
+        mode: "deepSeaEscape",
+        phase: "finale",
+        terminalView: "recap_leaderboard",
+        resultsProjection: { displayResults: [{ username: "Ada", rank: 1, points: 120 }] },
+      }} />
+    </I18nextProvider></Suspense></ErrorBoundary>,
+  ))
+  expect(text(container)).toContain("Ada")
+  expect(signal?.aborted).toBe(true)
+
+  await act(async () => window.dispatchEvent(new Event("online")))
+  await act(async () => vi.advanceTimersByTimeAsync(60_000))
   expect(reload).not.toHaveBeenCalled()
 })
 

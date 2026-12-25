@@ -158,6 +158,7 @@ describe("ExperienceDisplay — Content-Free Display", () => {
     )
     expect(markup).toContain(">0<")
     expect(markup).toContain("0 roundProgress.unit")
+    expect(markup).toContain("border-hairline bg-surface")
   })
 
   it("mode=flowerBattle delegates to FlowerBattleDisplay instead of the generic placeholder (WP-939C)", () => {
