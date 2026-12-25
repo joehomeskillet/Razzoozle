@@ -330,7 +330,7 @@
   "correctAnswer": "Correct!",
   "leave": {
     "title": "Really leave the game?",
-    "description": "You will leave the current round. In the lobby this removes you from the list.",
+    "description": "You will leave the current round. In the waiting room this removes you from the list.",
     "confirm": "Leave"
   },
   "classJoin": {

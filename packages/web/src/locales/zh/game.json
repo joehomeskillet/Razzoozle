@@ -329,7 +329,7 @@
   "correctAnswer": "正确！",
   "leave": {
     "title": "确定要离开游戏吗？",
-    "description": "你将离开当前这一局。在大厅中离开会将你从名单中移除。",
+    "description": "你将离开当前这一局。在等候室中离开会将你从名单中移除。",
     "confirm": "离开"
   },
   "classJoin": {

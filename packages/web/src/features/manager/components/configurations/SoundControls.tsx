@@ -136,7 +136,7 @@ const SoundControls = ({ draft, onSlotChange }: SoundControlsProps) => {
                 <Button
                   variant="secondary"
                   size="sm"
-                  className="min-h-11 sm:min-h-0"
+                  className="min-h-11"
                   type="button"
                   onClick={handleTest(slot)}
                   aria-label={t("manager:theme.sounds.test")}
@@ -149,7 +149,7 @@ const SoundControls = ({ draft, onSlotChange }: SoundControlsProps) => {
                 <Button
                   variant="secondary"
                   size="sm"
-                  className="min-h-11 sm:min-h-0"
+                  className="min-h-11"
                   type="button"
                   onClick={() => fileInputRefs.current[slot]?.click()}
                   disabled={uploading}
@@ -180,7 +180,7 @@ const SoundControls = ({ draft, onSlotChange }: SoundControlsProps) => {
                   <Button
                     variant="secondary"
                     size="sm"
-                    className="min-h-11 sm:min-h-0"
+                    className="min-h-11"
                     type="button"
                     onClick={() => onSlotChange(slot, null)}
                     aria-label={t("manager:theme.sounds.reset")}

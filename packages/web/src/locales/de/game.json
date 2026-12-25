@@ -339,7 +339,7 @@
   "correctAnswer": "Richtig!",
   "leave": {
     "title": "Spiel wirklich verlassen?",
-    "description": "Du verlässt die laufende Runde. In der Lobby wirst du dabei aus der Liste entfernt.",
+    "description": "Du verlässt die laufende Runde. Im Warteraum wirst du dabei aus der Liste entfernt.",
     "confirm": "Verlassen"
   },
   "classJoin": {

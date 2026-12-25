@@ -63,7 +63,7 @@
     "invalidPassword": "Password non valida",
     "passwordNotConfigured": "La password del gestore non è configurata",
     "simModeDisabled": "La modalità simulazione non è attivata sul server",
-    "simWindowOpen": "Puoi aggiungere bot solo nella lobby o tra una domanda e l'altra, non mentre una domanda è aperta",
+    "simWindowOpen": "Puoi aggiungere bot solo nella sala d’attesa o tra una domanda e l'altra, non mentre una domanda è aperta",
     "saveFailed": "Impossibile salvare le impostazioni.",
     "logoutUnconfirmed": "Hai effettuato la disconnessione su questo dispositivo. Il server non ha confermato la revoca della sessione."
   },

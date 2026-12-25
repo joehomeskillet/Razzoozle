@@ -92,14 +92,14 @@ const openTab = async () => {
   return { container, input, selectFile, upload }
 }
 
-it("renders secondary sm buttons with 44px mobile touch target on sound rows", async () => {
+it("renders secondary sm buttons with 44px touch target on sound rows", async () => {
   const { container } = await openTab()
   const buttons = elements(container, "BUTTON")
   expect(buttons).toHaveLength(SOUND_SLOTS.length * 2)
   for (const btn of buttons) {
     expect(btn.getAttribute("data-variant")).toBe("secondary")
     expect(btn.getAttribute("data-size")).toBe("sm")
-    expect(btn.getAttribute("class")).toContain("min-h-11 sm:min-h-0")
+    expect(btn.getAttribute("class")).toContain("min-h-11")
   }
 })
 

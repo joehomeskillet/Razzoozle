@@ -330,7 +330,7 @@
   "correctAnswer": "Correct !",
   "leave": {
     "title": "Vraiment quitter la partie ?",
-    "description": "Tu vas quitter la manche en cours. Dans le salon, tu seras retiré de la liste.",
+    "description": "Tu vas quitter la manche en cours. Dans la salle d’attente, tu seras retiré de la liste.",
     "confirm": "Quitter"
   },
   "classJoin": {

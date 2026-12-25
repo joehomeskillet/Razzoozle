@@ -2,7 +2,7 @@
   "fullscreen": "Plein écran",
   "enterCode": "Saisis ce code sous « Affichage » dans la console Razzoozle",
   "registering": "Préparation de l'affichage…",
-  "waitingForManager": "En attente du couplage par la régie…",
+  "waitingForManager": "En attente du code saisi par l’enseignant…",
   "waitingForGame": "En attente du début de la partie…",
   "defaultName": "Écran",
   "pairingLost": "La connexion au jeu a été coupée. Couple l'affichage à nouveau.",

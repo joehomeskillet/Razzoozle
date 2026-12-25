@@ -177,7 +177,7 @@ const ConfigMedia = () => {
         sourceFilter === "all" || item.source === sourceFilter
       const matchesSearch =
         !q ||
-        item.filename.toLowerCase().includes(q) ||
+        mediaDisplayName(item.filename).toLowerCase().includes(q) ||
         item.category.toLowerCase().includes(q)
       const matchesLabel =
         labelFilter === null || (item.labelIds?.includes(labelFilter) ?? false)

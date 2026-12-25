@@ -39,7 +39,7 @@
     "serverBusy": "Server ausgelastet, bitte später erneut versuchen",
     "commandOutdated": "Nicht ausgeführt: Das Spiel ist schon an einer anderen Stelle.",
     "createLimit": "Du hast in kurzer Zeit sehr viele Spiele eröffnet. Das nächste kannst du in {{minutes}} Min. eröffnen.",
-    "locked": "Die Lobby ist gesperrt — es können keine neuen Spieler beitreten.",
+    "locked": "Der Warteraum ist gesperrt. Neue Kinder können nicht mehr beitreten.",
     "playerNotFound": "Spiel oder Spieler nicht gefunden — bitte neu beitreten",
     "invalidCredentials": "Name oder PIN stimmen nicht mit der Klasse überein.",
     "alreadyJoined": "Dieser Name ist schon beigetreten.",
@@ -68,7 +68,7 @@
     "invalidPassword": "Ungültiges Passwort",
     "passwordNotConfigured": "Manager-Passwort ist nicht konfiguriert",
     "simModeDisabled": "Der Simulationsmodus ist auf dem Server nicht aktiviert",
-    "simWindowOpen": "Du kannst Bots nur in der Lobby oder zwischen Fragen hinzufügen, nicht während eine Frage offen ist",
+    "simWindowOpen": "Du kannst Bots nur im Warteraum oder zwischen Fragen hinzufügen, nicht während eine Frage offen ist",
     "saveFailed": "Die Einstellungen konnten nicht gespeichert werden.",
     "logoutUnconfirmed": "Du wurdest lokal abgemeldet. Der Server hat den Widerruf deiner Sitzung nicht bestätigt."
   },

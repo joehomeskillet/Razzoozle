@@ -63,7 +63,7 @@
     "invalidPassword": "Mot de passe invalide",
     "passwordNotConfigured": "Mot de passe manager non configuré",
     "simModeDisabled": "Le mode simulation n'est pas activé sur le serveur",
-    "simWindowOpen": "Tu ne peux ajouter des bots que dans le salon ou entre les questions, pas pendant qu'une question est ouverte",
+    "simWindowOpen": "Tu ne peux ajouter des bots que dans la salle d’attente ou entre les questions, pas pendant qu'une question est ouverte",
     "saveFailed": "Impossible d’enregistrer les paramètres.",
     "logoutUnconfirmed": "Tu as été déconnecté sur cet appareil. Le serveur n’a pas confirmé la révocation de ta session."
   },
