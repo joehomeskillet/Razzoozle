@@ -1072,6 +1072,8 @@
     }
   },
   "finalResults": {
+    "pyramidRanking": "Le rang dépend du total des points de l’équipe. La marche dépend de la moyenne par enfant. Les paris et les objets peuvent la changer.",
+    "flowerRanking": "Si plusieurs équipes atteignent le niveau 10, celle qui a le plus de points au quiz gagne.",
     "yourRank": "Ton rang",
     "standings": "Résultats finaux",
     "overall": "Classement général",

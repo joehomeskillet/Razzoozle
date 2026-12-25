@@ -41,6 +41,7 @@ import {
 } from "./attachPyramidPixiApplication"
 import type { PyramidSceneSnapshot as PyramidSceneInternalSnapshot } from "./rendering/PyramidScene"
 import { PyramidPresenterHud } from "./PyramidPresenterHud"
+import { usePresenterProgress } from "../_core/usePresenterProgress"
 
 export interface PyramidDisplayProps extends ExperienceFinaleCallbacks {
   data: ExperienceTransition
@@ -165,6 +166,11 @@ export function PyramidDisplay({ data, quality, onSceneReady, onFinaleShown }: P
   const stepCount = climb?.stepCount ?? 0
   const isFinalStretch = climb?.isFinalStretch ?? false
   const background = climb?.background ?? DEFAULT_PYRAMID_BACKGROUND
+  const { countdown, answerCounter } = usePresenterProgress(
+    data,
+    teamSteps.reduce((total, team) => total + team.memberCount, 0),
+    teamSteps.reduce((total, team) => total + team.answeredCount, 0),
+  )
 
   // Background ambient loop — under the cue sounds, respects global mute.
   useSceneAmbient("/sounds/ambient/pyramid-ambient.mp3")
@@ -258,6 +264,8 @@ export function PyramidDisplay({ data, quality, onSceneReady, onFinaleShown }: P
           teams={teamSteps}
           stepCount={stepCount}
           isFinalStretch={isFinalStretch}
+          countdown={data.phase === "question" ? countdown : undefined}
+          answerCounter={answerCounter}
         />
       </div>
     </div>

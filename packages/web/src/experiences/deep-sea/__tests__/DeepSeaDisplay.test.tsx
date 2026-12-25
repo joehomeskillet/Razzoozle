@@ -233,14 +233,13 @@ describe("DeepSeaDisplay canvas host (mounted)", () => {
     const root = createRoot(container as unknown as HTMLElement)
 
     try {
-      await act(() => root.render(
-        <DeepSeaDisplay quality="static" data={{
-          mode: "deepSeaEscape",
-          phase: "question",
-          phaseStartedAtServerMs: serverNow - 14_750,
-          phaseDurationMs: 20_000,
-        }} />,
-      ))
+      const data: ExperienceTransition = {
+        mode: "deepSeaEscape",
+        phase: "question",
+        phaseStartedAtServerMs: serverNow - 14_750,
+        phaseDurationMs: 20_000,
+      }
+      await act(() => root.render(<DeepSeaDisplay quality="static" data={data} />))
       const timer = findByTestId(container, "hud-countdown-display")
       const number = timer?.children[0] as (DomElement & { textContent: string }) | undefined
       expect(number?.textContent).toBe("6")
@@ -259,7 +258,13 @@ describe("DeepSeaDisplay canvas host (mounted)", () => {
       expect(number?.textContent).toBe("5")
       expect(number?.getAttribute("class")).toContain("text-[var(--timer-urgent)]")
 
-      await act(() => { vi.advanceTimersByTime(6000) })
+      await act(() => root.render(
+        <DeepSeaDisplay quality="static" data={{ ...data, phaseDurationMs: 30_000 }} />,
+      ))
+      expect(number?.textContent).toBe("15")
+      expect(number?.getAttribute("class")).not.toContain("text-[var(--timer-urgent)]")
+
+      await act(() => { vi.advanceTimersByTime(16_000) })
       expect(number?.textContent).toBe("0")
     } finally {
       await act(() => root.unmount())
@@ -301,6 +306,11 @@ describe("DeepSeaDisplay canvas host (mounted)", () => {
         }
       })
       expect(counter?.children[1]).toHaveProperty("textContent", "2/2")
+
+      await flushAct(() => root.render(
+        <DeepSeaDisplay quality="static" data={{ ...data, phaseDurationMs: 30_000 }} />,
+      ))
+      expect(findByTestId(container, "hud-answer-counter")?.children[1]).toHaveProperty("textContent", "2/2")
 
       await flushAct(() => root.render(
         <DeepSeaDisplay quality="static" data={{ ...data, answered: 1, phaseStartedAtServerMs: 2000 }} />,

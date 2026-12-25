@@ -5,6 +5,7 @@ import type { ExperienceTransition } from "@razzoozle/common/types/game/experien
 import { CURRENT_GARDEN_RECIPE_VERSION } from "./background"
 import { FlowerBattlePresenterHud } from "./FlowerBattlePresenterHud"
 import { GardenBattleCanvasHost } from "./GardenBattleCanvasHost"
+import { usePresenterProgress } from "../_core/usePresenterProgress"
 import type { ExperienceFinaleCallbacks } from "../_core/pixi-host"
 
 export interface FlowerBattleDisplayProps extends ExperienceFinaleCallbacks {
@@ -22,9 +23,8 @@ export interface FlowerBattleDisplayProps extends ExperienceFinaleCallbacks {
  * GameWrapper `presenterLayout="experience-immersive"` removes flow chrome
  * so the body cream field never shows beside/under the game.
  *
- * Purely presentational — no local state. Every render reflects exactly the
- * latest envelope prop, so a reconnect that hands in a fresh envelope never
- * shows a stale mid-animation snapshot.
+ * The scene follows the latest envelope. Only the timer and live answer count
+ * update between snapshots.
  */
 export function FlowerBattleDisplay({ data, onSceneReady, onFinaleShown }: FlowerBattleDisplayProps) {
   const storedWinnerTeamIds = useManagerStore((s) => s.flowerBattleWinnerTeamIds)
@@ -33,6 +33,12 @@ export function FlowerBattleDisplay({ data, onSceneReady, onFinaleShown }: Flowe
     data.payload?.mode === "flowerBattle" ? data.payload.data?.state : undefined
   const season = state?.season
   const teams = state?.teams ?? []
+  const { countdown, answerCounter } = usePresenterProgress(
+    data,
+    teams.reduce((total, team) => total + team.members.length, 0),
+    0,
+  )
+  const showProgress = data.phase === "question" && state?.phase !== "start" && state?.phase !== "greeting"
   const seed = state?.background.seed ?? 0
   const recipeVersion =
     state?.background.recipeVersion ?? CURRENT_GARDEN_RECIPE_VERSION
@@ -86,6 +92,8 @@ export function FlowerBattleDisplay({ data, onSceneReady, onFinaleShown }: Flowe
           variant="overlay"
           teams={teams}
           sunPoints={{}}
+          countdown={showProgress ? countdown : undefined}
+          answerCounter={showProgress ? answerCounter : undefined}
           season={
             season
               ? {

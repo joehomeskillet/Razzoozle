@@ -1070,6 +1070,8 @@
     }
   },
   "finalResults": {
+    "pyramidRanking": "排名看全队总分，台阶看每个孩子的平均分。押分和道具也会影响台阶。",
+    "flowerRanking": "如果多支队伍达到第10级，答题总分最高的队伍获胜。",
     "yourRank": "你的排名",
     "standings": "最终结果",
     "overall": "总排行榜",

@@ -35,6 +35,21 @@ const teamFallbackCases: Array<{
 ]
 
 describe("FlowerBattleFinalResults", () => {
+  it("explains why the winner on stage 10 can have fewer points than another team", async () => {
+    const markup = await renderResults({
+      displayResults: [],
+      winnerTeamIds: ["red"],
+      teamStandings: [
+        { teamId: "green", points: 15000, playerCount: 4 },
+        { teamId: "red", points: 14502, playerCount: 4 },
+        { teamId: "yellow", points: 12500, playerCount: 3 },
+      ],
+    })
+    expect(markup.indexOf(">Rot<")).toBeLessThan(markup.indexOf(">Grün<"))
+    expect(markup).toContain("Erreichen mehrere Teams Stufe 10, gewinnt das Team mit den meisten Quizpunkten.")
+    expect(markup).toContain(">14502<")
+  })
+
   it("localizes team names while sorting tied teams by raw team id", async () => {
     const markup = await renderResults({
       displayResults: [{ username: "Player fallback", points: 999, rank: 1 }],

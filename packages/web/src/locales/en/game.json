@@ -1072,6 +1072,8 @@
     }
   },
   "finalResults": {
+    "pyramidRanking": "Rank uses the team’s total points. The step depends on the average per child. Bets and items can change the step.",
+    "flowerRanking": "If several teams reach stage 10, the team with the most quiz points wins.",
     "yourRank": "Your rank",
     "standings": "Final standings",
     "overall": "Overall standings",
