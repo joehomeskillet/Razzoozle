@@ -2,6 +2,7 @@ import { fileURLToPath } from "node:url"
 import { expect, test } from "@playwright/test"
 import tailwindcss from "@tailwindcss/vite"
 import { build } from "vite"
+import { contrastRatio } from "../../features/manager/components/console/contrast"
 
 declare global {
   interface Window {
@@ -765,6 +766,36 @@ test("Vote dialogs (FlowerPowerupVote, TargetTeamVote) and PyramidItemTargetPick
   await expect(pushDownBtn).toBeDisabled()
   await expect(page.locator('[data-audience="player"]')).toBeFocused()
 })
+
+for (const [vote, width, height] of [
+  ["powerup", 375, 667], ["powerup", 390, 844], ["powerup", 440, 956],
+  ["target", 375, 667], ["target", 390, 844], ["target", 440, 956],
+] as const) {
+  test(`${vote} vote shows the remaining seconds readably on its card at ${width}x${height}`, async ({ page }) => {
+    await page.setViewportSize({ width, height })
+    await page.evaluate((name) => window.__mountFixture(name), `${vote}-vote`)
+    await page.getByTestId("open-vote-btn").click()
+    const dialog = page.getByTestId(`flb-${vote}-vote`)
+    await expect(dialog).toBeVisible()
+    const { digits, card } = await dialog.evaluate((element) => {
+      const context = document.createElement("canvas").getContext("2d")!
+      const hex = (color: string) => {
+        context.fillStyle = color
+        return String(context.fillStyle)
+      }
+      const number = element.querySelector("[role=timer] > span")!
+      return {
+        digits: hex(getComputedStyle(number).color),
+        card: hex(getComputedStyle(element).backgroundColor),
+      }
+    })
+    if (process.env.STAGE_SHOTS_DIR) {
+      await page.waitForTimeout(500)
+      await page.screenshot({ path: `${process.env.STAGE_SHOTS_DIR}/${vote}-vote-${width}x${height}.png` })
+    }
+    expect(contrastRatio(digits, card)).toBeGreaterThanOrEqual(4.5)
+  })
+}
 
 test("Join overlays (EmojiPinInput, PlayerNameSelect, LanguageSwitcher)", async ({
   page,
