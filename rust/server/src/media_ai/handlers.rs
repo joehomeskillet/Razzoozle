@@ -230,7 +230,7 @@ pub(super) fn register_enhance_prompt(socket: &SocketRef, client_id: String) {
                 }
 
                 // 2. per-client submission throttle (3/60s, shared with upload), durable clientId
-                if !RATE_LIMITER.check_submission_rate(&client_id) {
+                if !RATE_LIMITER.check_submission_rate(&format!("client:{client_id}")) {
                     socket
                         .emit(
                             constants::manager::IMAGE_ERROR,
@@ -305,7 +305,7 @@ pub(super) fn register_submit_upload_image(
                 }
 
                 // 2. per-client submission throttle (shared with ENHANCE_PROMPT)
-                if !RATE_LIMITER.check_submission_rate(&client_id) {
+                if !RATE_LIMITER.check_submission_rate(&format!("client:{client_id}")) {
                     socket
                         .emit(
                             constants::manager::IMAGE_ERROR,

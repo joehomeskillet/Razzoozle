@@ -167,7 +167,8 @@ impl RateLimiter {
         }
     }
 
-    /// Check if a submission is allowed for the given durable client ID (per-client throttle).
+    /// Check if a submission is allowed for the given client (per-client throttle).
+    /// The key is "client:<durable client ID>" or "ip:<address>", never the bare ID.
     /// Returns true if allowed, false if rate-limited.
     /// Mirrors Node's checkRateLimit(): MAX_COUNT=3 per WINDOW_MS=60s per durable client.
     pub fn check_submission_rate(&self, key: &str) -> bool {
