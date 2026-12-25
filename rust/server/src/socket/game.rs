@@ -209,6 +209,9 @@ fn register_create(socket: &SocketRef, ctx: HandlerCtx) {
                 match create_result {
                     Ok((game_id, invite_code, host_token)) => {
                         info!("Game created: gameId={}", game_id);
+                        super::manager::games_list::detach_from_other_games(
+                            &socket, &registry, &game_id,
+                        );
 
                         // Join socket to the game room
                         socket.join(game_id.clone()).ok();

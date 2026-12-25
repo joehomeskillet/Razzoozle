@@ -7,6 +7,7 @@
     "usernamePlaceholder": "用户名",
     "invalidInput": "需要用户名和密码",
     "invalidCredentials": "用户名或密码无效",
+    "sessionsFull": "此账号的所有登录都正在主持游戏。请先结束其中一场游戏。",
     "passwordLabel": "密码",
     "error": "身份验证失败",
     "networkError": "连接错误"

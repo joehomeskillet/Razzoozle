@@ -7,7 +7,7 @@ use crate::db::users;
 use crate::socket::status_emit::tests::PollingSocketClient;
 use crate::socket::test_support::{empty_registry, AbortOnDrop};
 use crate::socket::HandlerCtx;
-use axum::{extract::State, Json};
+use axum::{extract::State, http::StatusCode, Json};
 use razzoozle_protocol::{constants, quizz::Quizz};
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -29,13 +29,38 @@ async fn setup() -> (sqlx::PgPool, AppState, i64, String) {
     (pool, state, user_id, username)
 }
 
-async fn login(state: &AppState, username: &str) -> String {
+async fn try_login(state: &AppState, username: &str) -> Result<String, StatusCode> {
     let request = LoginRequest {
         username: username.to_string(),
         password: PASSWORD.to_string(),
     };
-    let response = handle_login(State(state.clone()), Json(request)).await;
-    response.expect("login").0.token
+    match handle_login(State(state.clone()), Json(request)).await {
+        Ok(response) => Ok(response.0.token),
+        Err((status, _)) => Err(status),
+    }
+}
+
+async fn login(state: &AppState, username: &str) -> String {
+    try_login(state, username).await.expect("login")
+}
+
+async fn add_quiz(state: &AppState) {
+    let quiz = Quizz {
+        subject: "Sessions".into(),
+        questions: vec![],
+        archived: None,
+        theme_id: None,
+    };
+    let quizzes = HashMap::from([("q".into(), quiz)]);
+    state.registry.write().await.reload_quizzes(quizzes);
+}
+
+async fn count_sessions(pool: &sqlx::PgPool, user_id: i64) -> i64 {
+    sqlx::query_scalar("SELECT count(*) FROM sessions WHERE user_id = $1")
+        .bind(user_id)
+        .fetch_one(pool)
+        .await
+        .unwrap()
 }
 
 async fn age_all_sessions(pool: &sqlx::PgPool, user_id: i64) {
@@ -64,23 +89,14 @@ async fn delete_user(pool: &sqlx::PgPool, user_id: i64) {
 #[tokio::test]
 #[ignore] // Runs only when TEST_DATABASE_URL is set
 async fn logins_elsewhere_keep_the_session_that_hosts_a_game() {
-    let (pool, state, user_id, username) = setup().await;
+    let (pool, mut state, user_id, username) = setup().await;
     let idle = login(&state, &username).await;
     let host = login(&state, &username).await;
 
-    let quiz = Quizz {
-        subject: "Sessions".into(),
-        questions: vec![],
-        archived: None,
-        theme_id: None,
-    };
-    state
-        .registry
-        .write()
-        .await
-        .reload_quizzes(HashMap::from([("q".into(), quiz)]));
+    add_quiz(&state).await;
     let (client, io, socket, server) = PollingSocketClient::connect().await;
     let _server = AbortOnDrop(server);
+    state.io = io.clone();
     crate::socket::game::register(
         &socket,
         HandlerCtx {
@@ -110,15 +126,118 @@ async fn logins_elsewhere_keep_the_session_that_hosts_a_game() {
 
     let host_signed_in = is_signed_in(&pool, &host).await;
     let idle_signed_in = is_signed_in(&pool, &idle).await;
-    let kept: i64 = sqlx::query_scalar("SELECT count(*) FROM sessions WHERE user_id = $1")
-        .bind(user_id)
-        .fetch_one(&pool)
-        .await
-        .unwrap();
+    let kept = count_sessions(&pool, user_id).await;
     delete_user(&pool, user_id).await;
     assert!(host_signed_in, "the hosting session was signed out");
     assert!(!idle_signed_in, "the cap no longer drops idle sessions");
     assert_eq!(kept, 30, "the hosting session counts towards the cap");
+}
+
+/// Sessions that lead a game are never signed out, so a login beyond them is
+/// refused instead of answered with a token that is already gone. A host who is
+/// away gives way.
+#[tokio::test]
+#[ignore] // Runs only when TEST_DATABASE_URL is set
+async fn a_login_is_refused_only_while_every_session_leads_a_game() {
+    let (pool, mut state, user_id, username) = setup().await;
+    add_quiz(&state).await;
+    let (_client, io, socket, server) = PollingSocketClient::connect().await;
+    let _server = AbortOnDrop(server);
+    state.io = io;
+
+    let mut hosts = Vec::new();
+    let mut last_game = None;
+    for _ in 0..30 {
+        let token = login(&state, &username).await;
+        let mut registry = state.registry.write().await;
+        let (game_id, ..) = registry
+            .create_game(
+                socket.id.to_string(),
+                Some("q".into()),
+                "host-browser".into(),
+                Some(user_id),
+                false,
+                serde_json::json!({ "enabled": false }),
+                None,
+            )
+            .unwrap();
+        let game = registry.get_game_by_id(&game_id).unwrap();
+        game.lock().unwrap().manager_session = Some(users::hash_token(&token));
+        hosts.push(token);
+        last_game = Some(game);
+    }
+    age_all_sessions(&pool, user_id).await;
+
+    let refused = try_login(&state, &username).await;
+    let kept_when_refused = count_sessions(&pool, user_id).await;
+
+    last_game.unwrap().lock().unwrap().manager_socket_id = "closed".into();
+    let accepted = login(&state, &username).await;
+    let accepted_signed_in = is_signed_in(&pool, &accepted).await;
+    let mut signed_in = Vec::new();
+    for host in &hosts {
+        signed_in.push(is_signed_in(&pool, host).await);
+    }
+    delete_user(&pool, user_id).await;
+
+    assert_eq!(refused, Err(StatusCode::CONFLICT));
+    assert_eq!(kept_when_refused, 30);
+    assert!(accepted_signed_in, "the login got a token that is gone");
+    let (away, leading) = signed_in.split_last().unwrap();
+    assert!(leading.iter().all(|kept| *kept), "{signed_in:?}");
+    assert!(!away, "a host who is away blocked the login");
+}
+
+#[tokio::test]
+#[ignore] // Runs only when TEST_DATABASE_URL is set
+async fn a_host_who_is_away_goes_after_idle_sessions() {
+    let (pool, state, user_id, username) = setup().await;
+    add_quiz(&state).await;
+    let away = login(&state, &username).await;
+    let game_id = {
+        let mut registry = state.registry.write().await;
+        let created = registry.create_game(
+            "closed".into(),
+            Some("q".into()),
+            "host-browser".into(),
+            Some(user_id),
+            false,
+            serde_json::json!({ "enabled": false }),
+            None,
+        );
+        created.unwrap().0
+    };
+    let game = state.registry.read().await.get_game_by_id(&game_id);
+    game.unwrap().lock().unwrap().manager_session = Some(users::hash_token(&away));
+    age_all_sessions(&pool, user_id).await;
+    for _ in 0..30 {
+        login(&state, &username).await;
+    }
+
+    let away_signed_in = is_signed_in(&pool, &away).await;
+    delete_user(&pool, user_id).await;
+    assert!(away_signed_in, "a short drop signed the host out");
+}
+
+#[tokio::test]
+#[ignore] // Runs only when TEST_DATABASE_URL is set
+async fn a_deactivated_account_does_not_use_its_session() {
+    let (pool, state, user_id, username) = setup().await;
+    let token = login(&state, &username).await;
+    age_all_sessions(&pool, user_id).await;
+    users::set_user_active(&pool, user_id, false).await.unwrap();
+
+    let signed_in = is_signed_in(&pool, &token).await;
+    let untouched: bool = sqlx::query_scalar(
+        "SELECT last_seen < now() - interval '30 minutes' FROM sessions WHERE user_id = $1",
+    )
+    .bind(user_id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    delete_user(&pool, user_id).await;
+    assert!(!signed_in);
+    assert!(untouched, "a refused request wrote last_seen");
 }
 
 #[tokio::test]

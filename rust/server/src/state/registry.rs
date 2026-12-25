@@ -2,6 +2,7 @@ use crate::socket::lifecycle::PendingGameResult;
 use rand::Rng;
 use razzoozle_engine::state::GamePhase;
 use razzoozle_protocol::quizz::Quizz;
+use socketioxide::SocketIo;
 use sqlx::PgPool;
 use std::collections::HashMap;
 use std::fs;
@@ -256,12 +257,22 @@ impl GameRegistry {
             .cloned()
     }
 
-    /// Token hashes of the login sessions that control a game right now.
-    pub fn hosting_sessions(&self) -> Vec<String> {
-        self.games_by_id
-            .values()
-            .filter_map(|game_ref| Self::lock_game_recover(game_ref).manager_session.clone())
-            .collect()
+    /// Token hashes of the login sessions that host a game: first those whose
+    /// host is connected and leads it, then those whose host is away.
+    pub fn hosting_sessions(&self, io: &SocketIo) -> (Vec<String>, Vec<String>) {
+        let (mut leading, mut away) = (Vec::new(), Vec::new());
+        for game_ref in self.games_by_id.values() {
+            let game = Self::lock_game_recover(game_ref);
+            let Some(session) = game.manager_session.clone() else {
+                continue;
+            };
+            let connected = game
+                .manager_socket_id
+                .parse()
+                .is_ok_and(|sid| io.get_socket(sid).is_some());
+            if connected { &mut leading } else { &mut away }.push(session);
+        }
+        (leading, away)
     }
 
     /// Resolve a game by socket ID (clock_ping gate): uses the O(1) socket_to_game

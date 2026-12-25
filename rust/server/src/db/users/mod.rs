@@ -11,12 +11,12 @@ use tracing::info;
 
 /// Maximum concurrent sessions retained per user (X2a). Enforced at login by
 /// deleting the least recently used rows beyond this count — no cron, no
-/// background job. Sessions that host a game count first and are never deleted.
+/// background job. Sessions that lead a game count too and are never deleted.
 const MAX_SESSIONS_PER_USER: i64 = 30;
 
 /// Keeps the session cap and the takeover of a game apart. A host holds `read`
 /// from the check of its session until the game names that session; the login
-/// holds `write` from reading the hosting sessions until the excess is deleted.
+/// holds `write` from reading the hosting sessions until `open_session` is done.
 /// Lock it before the registry.
 pub static SESSION_CAP: tokio::sync::RwLock<()> = tokio::sync::RwLock::const_new(());
 
@@ -156,7 +156,11 @@ pub fn verify_password(hash: &str, plain: &str) -> bool {
 /// Token expires after ttl_days. Inserts a NEW row into sessions (X2a: multiple
 /// concurrent sessions per user are intentional — a prior login is never revoked),
 /// storing only the SHA-256 hash of the token.
-pub async fn mint_session(pool: &PgPool, user_id: i64, ttl_days: i64) -> Result<String, String> {
+pub async fn mint_session(
+    db: impl sqlx::PgExecutor<'_>,
+    user_id: i64,
+    ttl_days: i64,
+) -> Result<String, String> {
     // Generate 256-bit (32 bytes) random token — scoped so the ThreadRng (!Send)
     // is dropped BEFORE the await below, keeping the handler future Send.
     let token = {
@@ -178,37 +182,52 @@ pub async fn mint_session(pool: &PgPool, user_id: i64, ttl_days: i64) -> Result<
     .bind(&token_hash)
     .bind(user_id)
     .bind(expires_at)
-    .execute(pool)
+    .execute(db)
     .await
     .map_err(|e| e.to_string())?;
 
     Ok(token)
 }
 
-/// Session cap at login: keep MAX_SESSIONS_PER_USER sessions of this user, first
-/// those in `hosting` (token hashes of the sessions that host a game, see
-/// `GameRegistry::hosting_sessions`), then the valid ones by last use.
+/// Login: mint a session and apply the session cap, both or neither. Of the valid
+/// sessions, those in `leading` stay first, then the new one, then those in `away`
+/// (both token hashes from `GameRegistry::hosting_sessions`), then by last use.
+/// `None`: sessions that lead a game hold every place, so nothing was changed.
 /// Call it under `SESSION_CAP.write()`.
-pub async fn drop_excess_sessions(
+pub async fn open_session(
     pool: &PgPool,
     user_id: i64,
-    hosting: &[String],
-) -> Result<(), String> {
-    sqlx::query(
-        "DELETE FROM sessions WHERE user_id = $1 AND token_hash <> ALL($3) AND id NOT IN ( \
+    ttl_days: i64,
+    leading: &[String],
+    away: &[String],
+) -> Result<Option<String>, String> {
+    let mut tx = pool.begin().await.map_err(|e| e.to_string())?;
+    let token = mint_session(&mut *tx, user_id, ttl_days).await?;
+    let token_hash = hash_token(&token);
+    let dropped: Vec<String> = sqlx::query_scalar(
+        "DELETE FROM sessions WHERE user_id = $1 AND id NOT IN ( \
            SELECT id FROM sessions WHERE user_id = $1 \
-           ORDER BY token_hash = ANY($3) DESC, expires_at > now() DESC, last_seen DESC, id DESC \
+           ORDER BY expires_at > now() DESC, token_hash = ANY($3) DESC, token_hash = $4 DESC, \
+                    token_hash = ANY($5) DESC, last_seen DESC, id DESC \
            LIMIT $2 \
-         )",
+         ) RETURNING token_hash",
     )
     .bind(user_id)
     .bind(MAX_SESSIONS_PER_USER)
-    .bind(hosting)
-    .execute(pool)
+    .bind(leading)
+    .bind(&token_hash)
+    .bind(away)
+    .fetch_all(&mut *tx)
     .await
     .map_err(|e| e.to_string())?;
 
-    Ok(())
+    if dropped.contains(&token_hash) {
+        // Dropping the transaction would roll back too, but only later.
+        tx.rollback().await.map_err(|e| e.to_string())?;
+        return Ok(None);
+    }
+    tx.commit().await.map_err(|e| e.to_string())?;
+    Ok(Some(token))
 }
 
 /// Retrieve a user by session token. Returns AuthUser if token is valid and not expired.
@@ -220,9 +239,10 @@ pub async fn session_user(pool: &PgPool, token: &str) -> Result<Option<AuthUser>
     let token_hash = hash_token(token);
     let result = sqlx::query_as::<_, (i64, String)>(
         "WITH used AS ( \
-           UPDATE sessions SET last_seen = now() \
-           WHERE token_hash = $1 AND expires_at > now() \
-             AND last_seen < now() - interval '1 minute' \
+           UPDATE sessions s SET last_seen = now() FROM users u \
+           WHERE s.token_hash = $1 AND s.expires_at > now() \
+             AND s.last_seen < now() - interval '1 minute' \
+             AND u.id = s.user_id AND u.active = true \
          ) \
          SELECT u.id, u.role FROM sessions s \
          JOIN users u ON s.user_id = u.id \

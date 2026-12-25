@@ -65,6 +65,16 @@ impl HandlerCtx {
         }
 
         // Not cached or cache expired; try to resolve from token.
+        let user = self.lookup_user().await?;
+        *self.user_cache.write().await = Some(CachedUserWithTimestamp {
+            user: user.clone(),
+            cached_at: Instant::now(),
+        });
+        Some(user)
+    }
+
+    /// Resolve the user from the session token, past the cache.
+    async fn lookup_user(&self) -> Option<AuthUser> {
         // Test builds can name a user without a database. The token is ignored
         // whenever a pool is configured, so a real session still has to match.
         #[cfg(test)]
@@ -76,30 +86,22 @@ impl HandlerCtx {
             }
         }
 
-        if let Some(ref token) = self.session_token {
-            if let Some(ref pool) = self.db_pool {
-                if let Ok(Some(user)) = crate::db::users::session_user(pool, token).await {
-                    // Cache it with current timestamp
-                    let cached = CachedUserWithTimestamp {
-                        user: user.clone(),
-                        cached_at: Instant::now(),
-                    };
-                    let mut cache = self.user_cache.write().await;
-                    *cache = Some(cached);
-                    return Some(user);
-                }
-            }
-        }
-
-        // Session invalid or no token
-        None
+        let (pool, token) = (self.db_pool.as_ref()?, self.session_token.as_deref()?);
+        crate::db::users::session_user(pool, token)
+            .await
+            .ok()
+            .flatten()
     }
 
-    /// Like `require_user`, but always asks the database. A session that is about
+    /// Like `require_user`, but answers from the database alone: a parallel request
+    /// can put an older answer into the cache at any time. A session that is about
     /// to host a game must still exist; see `SESSION_CAP`.
     pub async fn recheck_user(&self) -> Option<AuthUser> {
-        *self.user_cache.write().await = None;
-        self.require_user().await
+        let user = self.lookup_user().await;
+        if user.is_none() {
+            *self.user_cache.write().await = None;
+        }
+        user
     }
 
     /// Hash of this connection's session token, as stored in `sessions`.
@@ -305,6 +307,20 @@ mod tests {
             .connect(&db_url)
             .await
             .expect("TEST_DATABASE_URL must point to a reachable test database")
+    }
+
+    /// A takeover must not depend on the cache that parallel requests fill.
+    #[tokio::test]
+    async fn recheck_user_does_not_use_the_cache() {
+        let registry = test_support::empty_registry().await;
+        let (_client, _socket, ctx, server) =
+            test_support::connect_with_role(7, "lehrkraft", "browser", registry).await;
+        let _server = test_support::AbortOnDrop(server);
+
+        let _parallel_request = ctx.user_cache.write().await;
+        let user =
+            tokio::time::timeout(std::time::Duration::from_millis(500), ctx.recheck_user()).await;
+        assert_eq!(user.expect("waited for the cache").unwrap().user_id, 7);
     }
 
     /// Regression test for #712–#714: a session revoked in the database must be

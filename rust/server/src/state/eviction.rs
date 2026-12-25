@@ -93,7 +93,10 @@ impl GameRegistry {
         for game_id in abandoned_running_games {
             // Emit RESET to notify displays still in the room
             io.to(game_id.clone())
-                .emit(constants::game::RESET, "errors:game.managerDisconnected")
+                .emit(
+                    constants::game::RESET,
+                    &("errors:game.managerDisconnected", &game_id),
+                )
                 .ok();
 
             // Remove via canonical path (cleans all indices: games_by_id, games_by_code,

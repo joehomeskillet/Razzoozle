@@ -116,8 +116,10 @@ const ManagerGamePage = () => {
     // Returning to a running game (browser Forward, "take over") never re-fires
     // `connect`, so ask for the current state on mount.
     reconnectIfConnected: true,
-    onReset: (message) => {
-      if (hasLeftRef.current) {
+    onReset: (message, endedGameId) => {
+      // Until the server has switched this socket over, the end of the game the
+      // host left for the console can still arrive here.
+      if (hasLeftRef.current || (endedGameId ?? gameIdParam) !== gameIdParam) {
         return
       }
 
@@ -180,7 +182,8 @@ const ManagerGamePage = () => {
   }
 
   // Leaving alone neither parks nor ends the game: it stays in the console's
-  // list of running games.
+  // list of running games. The server detaches this socket from it as soon as
+  // the host opens another game.
   const leaveToConsole = () => {
     hasLeftRef.current = true
     afterHeldBack(() => {

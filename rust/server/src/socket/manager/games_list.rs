@@ -4,7 +4,7 @@
 use super::super::HandlerCtx;
 use crate::is_game_host;
 use crate::state::socket_role;
-use crate::state::GameRegistry;
+use crate::state::{Game, GameRegistry};
 use razzoozle_protocol::constants;
 use serde_json::json;
 use socketioxide::extract::{Data, SocketRef};
@@ -238,18 +238,40 @@ fn register_leave(socket: &SocketRef, ctx: HandlerCtx) {
                         };
                         let mut game = game_ref.lock().unwrap();
                         // Detach before the next broadcast can reach this tab.
-                        socket
-                            .leave([game_id.clone(), format!("display:{game_id}")])
-                            .ok();
-                        if game.manager_socket_id == socket.id.to_string() {
-                            game.manager_socket_id.clear();
-                        }
+                        detach_host(&socket, &mut game);
                         registry.mark_game_as_empty(game_id);
                     }
                 }
             });
         }
     });
+}
+
+/// Take this socket out of a game that goes on without it.
+fn detach_host(socket: &SocketRef, game: &mut Game) {
+    socket
+        .leave([game.game_id.clone(), format!("display:{}", game.game_id)])
+        .ok();
+    if game.manager_socket_id == socket.id.to_string() {
+        game.manager_socket_id.clear();
+        game.manager_session = None;
+    }
+}
+
+/// A host socket leads one game. Opening `game_id` detaches it from the game it
+/// left for the console, whose events would otherwise reach the new one.
+pub(in crate::socket) fn detach_from_other_games(
+    socket: &SocketRef,
+    registry: &GameRegistry,
+    game_id: &str,
+) {
+    for room in socket.rooms().unwrap_or_default() {
+        if room != game_id {
+            if let Some(game_ref) = registry.get_game_by_id(&room) {
+                detach_host(socket, &mut game_ref.lock().unwrap());
+            }
+        }
+    }
 }
 
 pub(crate) async fn remove_game_and_reset(
@@ -260,7 +282,10 @@ pub(crate) async fn remove_game_and_reset(
     let mut registry = registry.write().await;
     if registry.remove_game(game_id) {
         io.to(game_id.to_owned())
-            .emit(constants::game::RESET, "errors:game.managerDisconnected")
+            .emit(
+                constants::game::RESET,
+                &("errors:game.managerDisconnected", game_id),
+            )
             .ok();
     }
 }
@@ -426,6 +451,94 @@ mod tests {
             (Some(false), 0, 0),
             "the host must be disconnected from the parked game, its rooms and its events",
         );
+    }
+
+    /// «To the console, the game goes on» sends nothing. The next game this socket
+    /// opens must end its tie to the previous one, whichever way it is opened.
+    #[tokio::test]
+    async fn opening_another_game_detaches_the_host_from_the_previous_one() {
+        use crate::socket::test_support::{connect_with_role, empty_registry, AbortOnDrop};
+        use constants::game::{CREATE, RESET};
+        use constants::manager::{END_GAME, GAME_CREATED, RECONNECT, SUCCESS_RECONNECT};
+        use razzoozle_protocol::quizz::Quizz;
+        use std::collections::HashMap;
+
+        let registry = empty_registry().await;
+        let quiz = Quizz {
+            subject: "TE4".into(),
+            questions: vec![],
+            archived: None,
+            theme_id: None,
+        };
+        registry
+            .write()
+            .await
+            .reload_quizzes(HashMap::from([("q".into(), quiz)]));
+        let (client, socket, ctx, server) =
+            connect_with_role(7, "lehrkraft", "host-browser", registry.clone()).await;
+        let _server = AbortOnDrop(server);
+        crate::socket::game::register(&socket, ctx.clone());
+        crate::socket::manager::auth::register(&socket, ctx.clone());
+        register(&socket, ctx.clone());
+
+        let answer = |event: &'static str| {
+            let client = &client;
+            async move {
+                loop {
+                    let events = client.poll_events().await;
+                    assert!(events.iter().all(|(name, _)| name != RESET), "{events:?}");
+                    if let Some((_, data)) = events.into_iter().find(|(name, _)| name == event) {
+                        break data["gameId"].as_str().unwrap().to_string();
+                    }
+                }
+            }
+        };
+        let session = ctx.session_hash().unwrap();
+        let assert_leads_only = |game_id: String| {
+            let (registry, socket, io, session) = (&registry, &socket, &ctx.io, &session);
+            async move {
+                let mut rooms: Vec<String> = socket
+                    .rooms()
+                    .unwrap()
+                    .iter()
+                    .map(ToString::to_string)
+                    .filter(|room| *room != socket.id.to_string())
+                    .collect();
+                rooms.sort_by_key(String::len);
+                assert_eq!(rooms, [game_id.clone(), format!("display:{game_id}")]);
+                assert_eq!(
+                    registry.read().await.hosting_sessions(io),
+                    (vec![session.clone()], vec![]),
+                );
+            }
+        };
+
+        client.emit(CREATE, json!("q")).await;
+        let first = answer(GAME_CREATED).await;
+        assert_leads_only(first.clone()).await;
+        client.emit(CREATE, json!("q")).await;
+        let second = answer(GAME_CREATED).await;
+        assert_leads_only(second.clone()).await;
+        client.emit(RECONNECT, json!({ "gameId": first })).await;
+        assert_eq!(answer(SUCCESS_RECONNECT).await, first);
+        assert_leads_only(first.clone()).await;
+
+        // Only the end of the game on screen arrives, and it names that game.
+        client.emit(END_GAME, json!({ "gameId": second })).await;
+        while registry.read().await.get_game_by_id(&second).is_some() {
+            tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+        }
+        client.emit(END_GAME, json!({ "gameId": first })).await;
+        let mut packets = String::new();
+        while !packets.contains(RESET) {
+            packets = client.poll_packets().await;
+        }
+        let resets: Vec<&str> = packets
+            .split('\u{1e}')
+            .filter(|packet| packet.contains(RESET))
+            .collect();
+        let expected = json!([RESET, "errors:game.managerDisconnected", first]);
+        assert_eq!(resets, [format!("42{expected}")]);
     }
 
     #[tokio::test]

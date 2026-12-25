@@ -179,6 +179,7 @@ pub(in crate::socket) async fn reconnect_session(
                 return;
             }
             registry.reactivate_game(game_id.to_owned());
+            super::games_list::detach_from_other_games(socket, &registry, game_id);
             let mut game = game_ref.lock().unwrap();
             // Keep the verified host identity current across browser restarts.
             game.manager_client_id = Some(ctx.client_id.clone());
@@ -311,8 +312,8 @@ mod tests {
         let _host_server = AbortOnDrop(host_server);
         let user = host_ctx.require_user().await;
         reconnect_session(&host_socket, &host_ctx, &payload, user.as_ref()).await;
-        let hosting = registry.read().await.hosting_sessions();
-        assert_eq!(hosting, vec![host_ctx.session_hash().unwrap()]);
+        let (leading, _) = registry.read().await.hosting_sessions(&host_ctx.io);
+        assert_eq!(leading, vec![host_ctx.session_hash().unwrap()]);
 
         // The host's socket belongs to another server instance here, so the
         // second login finds the controls free and takes them over.
@@ -320,14 +321,15 @@ mod tests {
             connect_with_role(7, "user", "browser-2", registry.clone()).await;
         let _next_server = AbortOnDrop(next_server);
         let next_session = next_ctx.session_hash().unwrap();
+        let next_io = next_ctx.io.clone();
         register(&next_socket, next_ctx);
 
         // While a login drops excess sessions, nobody takes over a game.
         let cap = crate::db::users::SESSION_CAP.write().await;
         next.emit(constants::manager::RECONNECT, payload).await;
         tokio::time::sleep(std::time::Duration::from_millis(100)).await;
-        let hosting = registry.read().await.hosting_sessions();
-        assert_eq!(hosting, vec![host_ctx.session_hash().unwrap()]);
+        let (leading, _) = registry.read().await.hosting_sessions(&host_ctx.io);
+        assert_eq!(leading, vec![host_ctx.session_hash().unwrap()]);
         drop(cap);
 
         while !next
@@ -336,8 +338,8 @@ mod tests {
             .iter()
             .any(|(event, _)| event == constants::manager::SUCCESS_RECONNECT)
         {}
-        let hosting = registry.read().await.hosting_sessions();
-        assert_eq!(hosting, vec![next_session.clone()]);
+        let (leading, _) = registry.read().await.hosting_sessions(&next_io);
+        assert_eq!(leading, vec![next_session.clone()]);
         assert_ne!(host_ctx.session_hash(), Some(next_session));
     }
 

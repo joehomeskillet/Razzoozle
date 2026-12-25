@@ -85,24 +85,28 @@ async fn handle_login_impl(
     };
 
     // Mint a 7-day session token
-    let token = match db::users::mint_session(pool, user_row.0, 7).await {
-        Ok(t) => t,
-        Err(_) => {
+    let opened = {
+        let _cap = db::users::SESSION_CAP.write().await;
+        let (leading, away) = state.registry.read().await.hosting_sessions(&state.io);
+        db::users::open_session(pool, user_row.0, 7, &leading, &away).await
+    };
+    let token = match opened {
+        Ok(Some(t)) => t,
+        Ok(None) => {
+            return Err((
+                StatusCode::CONFLICT,
+                "Every session of this account is leading a game".to_string(),
+            ));
+        }
+        Err(e) => {
             // Failed to mint session; fail closed
+            tracing::warn!("session not created: {e}");
             return Err((
                 StatusCode::INTERNAL_SERVER_ERROR,
                 "Failed to create session".to_string(),
             ));
         }
     };
-    {
-        let _cap = db::users::SESSION_CAP.write().await;
-        let hosting = state.registry.read().await.hosting_sessions();
-        if let Err(e) = db::users::drop_excess_sessions(pool, user_row.0, &hosting).await {
-            // The next login retries it.
-            tracing::warn!("session cap not applied: {e}");
-        }
-    }
 
     Ok(Json(LoginResponse {
         token,

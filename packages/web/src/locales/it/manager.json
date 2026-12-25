@@ -7,6 +7,7 @@
     "usernamePlaceholder": "Nome utente",
     "invalidInput": "Nome utente e password sono obbligatori",
     "invalidCredentials": "Nome utente o password non valido",
+    "sessionsFull": "Tutte le sessioni di questo account stanno conducendo una partita. Termina prima una di queste partite.",
     "passwordLabel": "Password",
     "error": "Autenticazione non riuscita",
     "networkError": "Errore di connessione"

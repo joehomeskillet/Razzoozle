@@ -50,6 +50,8 @@ const ManagerPassword = ({ onSubmit, signedOut = false }: Props) => {
           toast.error(t("manager:auth.invalidCredentials", {
             defaultValue: "Benutzername oder Passwort falsch",
           }))
+        } else if (response.status === 409) {
+          toast.error(t("manager:auth.sessionsFull"))
         } else {
           toast.error(t("manager:auth.error", {
             defaultValue: "Authentifizierung fehlgeschlagen",

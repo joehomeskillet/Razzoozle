@@ -7,6 +7,7 @@
     "usernamePlaceholder": "Nombre de usuario",
     "invalidInput": "Se requiere nombre de usuario y contraseña",
     "invalidCredentials": "Nombre de usuario o contraseña inválido",
+    "sessionsFull": "Todas las sesiones de esta cuenta están dirigiendo un juego. Termina primero uno de esos juegos.",
     "passwordLabel": "Contraseña",
     "error": "Autenticación fallida",
     "networkError": "Error de conexión"

@@ -409,6 +409,16 @@ describe("host route", () => {
     expect(h.toastError).not.toHaveBeenCalled()
   })
 
+  it("ignores the end of the game the host left before this one", () => {
+    confirmEnd()
+    receive(EVENTS.GAME.RESET, "errors:game.managerDisconnected", "game-b")
+    expect(h.navigate).not.toHaveBeenCalled()
+    expect(h.toastError).not.toHaveBeenCalled()
+
+    receive(EVENTS.GAME.RESET, "errors:game.managerDisconnected", "game-a")
+    expect(h.navigate).toHaveBeenCalledExactlyOnceWith({ to: "/manager/config" })
+  })
+
   it("opens the login for this game when ending it is refused", () => {
     confirmEnd()
     receive(EVENTS.MANAGER.UNAUTHORIZED, [])
