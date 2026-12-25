@@ -42,7 +42,8 @@ const AMBIENT_VOLUME = 0.25
  * itself after firing, so duplicate arms just become duplicate redundant
  * retries that resolve harmlessly.
  */
-function attemptPlay(audio: HTMLAudioElement): () => void {
+export function attemptPlay(audio: HTMLAudioElement): () => void {
+  let cancelled = false
   let cleanup: (() => void) | null = null
   void audio.play().then(() => {
     if (cleanup) {
@@ -50,6 +51,8 @@ function attemptPlay(audio: HTMLAudioElement): () => void {
       cleanup = null
     }
   }).catch(() => {
+    // Stopped before playback began: pause() rejects the pending play().
+    if (cancelled) return
     // Autoplay-blocked (or 404). Arm a one-shot gesture retry. Kept on
     // `window` because the audio element lives outside the React tree.
     let detached = false
@@ -70,6 +73,7 @@ function attemptPlay(audio: HTMLAudioElement): () => void {
     cleanup = detach
   })
   return () => {
+    cancelled = true
     if (cleanup) {
       cleanup()
       cleanup = null

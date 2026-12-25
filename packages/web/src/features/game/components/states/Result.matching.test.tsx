@@ -89,10 +89,6 @@ vi.mock("react-i18next", () => ({
   }),
 }))
 
-vi.mock("use-sound", () => ({
-  default: () => [vi.fn()],
-}))
-
 type ShowResult = CommonStatusDataMap["SHOW_RESULT"]
 
 const PAIRS = "Hund → Welpe · Pferd → Fohlen · Huhn → Küken"
