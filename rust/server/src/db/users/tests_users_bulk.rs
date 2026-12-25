@@ -1,6 +1,6 @@
 //! Tests for bulk user operations: bulk_activate, bulk_deactivate, bulk_delete.
-//! These tests require a live Postgres database (DATABASE_URL env var).
-//! Run with: `cargo test -- --ignored --test-threads=1` (DATABASE_URL set).
+//! These tests require a migrated disposable PostgreSQL database (TEST_DATABASE_URL env var).
+//! Run with: `cargo test -- --ignored --test-threads=1` (TEST_DATABASE_URL set).
 
 #[cfg(test)]
 mod tests {

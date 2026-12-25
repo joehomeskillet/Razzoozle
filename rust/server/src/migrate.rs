@@ -326,6 +326,42 @@ pub(crate) mod tests {
         assert!(!is_undefined_table_error(&sqlx::Error::RowNotFound));
     }
 
+    pub(crate) fn test_database_url() -> String {
+        std::env::var("TEST_DATABASE_URL")
+            .ok()
+            .filter(|url| !url.trim().is_empty())
+            .expect("TEST_DATABASE_URL must be set to a disposable PostgreSQL database")
+    }
+
+    pub(crate) async fn disposable_test_pool() -> PgPool {
+        PgPool::connect(&test_database_url())
+            .await
+            .expect("TEST_DATABASE_URL must point to a reachable test database")
+    }
+
+    #[test]
+    fn test_database_url_requires_explicit_configuration() {
+        const PROBE: &str = "RAZZOOOZLE_TEST_DATABASE_URL_PROBE";
+        if std::env::var_os(PROBE).is_some() {
+            test_database_url();
+            return;
+        }
+
+        let output = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "migrate::tests::test_database_url_requires_explicit_configuration",
+            ])
+            .env_clear()
+            .env(PROBE, "1")
+            .env("DATABASE_URL", "postgres://example.invalid/disposable")
+            .output()
+            .unwrap();
+        assert!(!output.status.success());
+        assert!(String::from_utf8_lossy(&output.stdout)
+            .contains("TEST_DATABASE_URL must be set to a disposable PostgreSQL database"));
+    }
+
     /// These tests are `#[ignore]`d, so reaching this point is an explicit DB run.
     /// A missing or unreachable database must fail instead of passing unasserted.
     /// Callers pass a per-run unique schema name, so teardown only drops its own.
@@ -333,12 +369,12 @@ pub(crate) mod tests {
         schema: &str,
         include_public: bool,
     ) -> (PgPool, PgPool) {
-        let db_url = std::env::var("DATABASE_URL").expect("DATABASE_URL must be set for DB tests");
+        let db_url = test_database_url();
         let admin_pool = PgPoolOptions::new()
             .max_connections(1)
             .connect(&db_url)
             .await
-            .expect("DATABASE_URL must point to a reachable test database");
+            .expect("TEST_DATABASE_URL must point to a reachable test database");
 
         sqlx::query(&format!("CREATE SCHEMA {schema}"))
             .execute(&admin_pool)
