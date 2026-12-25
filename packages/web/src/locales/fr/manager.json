@@ -1015,6 +1015,8 @@
     },
     "aiKeys": {
       "title": "Fournisseurs d'IA personnalisés",
+      "statusLoadFailed": "Impossible de charger le statut de tes clés d’IA.",
+      "retryStatus": "Réessayer",
       "description": "Configure ta propre clé API pour la génération d'IA. Sans ta propre clé, la valeur par défaut de l'instance sera utilisée si elle est disponible. Une clé stockée ne sera jamais affichée à nouveau.",
       "configured": "Clé personnalisée configurée",
       "notConfigured": "Aucune clé personnalisée",

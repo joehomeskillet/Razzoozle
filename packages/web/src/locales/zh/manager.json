@@ -1015,6 +1015,8 @@
     },
     "aiKeys": {
       "title": "自定义 AI 提供商",
+      "statusLoadFailed": "无法加载你的 AI 密钥状态。",
+      "retryStatus": "重试",
       "description": "设置你自己的 API 密钥用于 AI 生成。如果你没有自己的密钥，将使用实例默认值（如果可用）。存储的密钥永远不会再次显示。",
       "configured": "已配置自定义密钥",
       "notConfigured": "未配置自定义密钥",

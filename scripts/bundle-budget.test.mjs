@@ -10,7 +10,7 @@
  * Compares against baseline + tolerance, exits 1 if over budget
  *
  * Usage:
- *   node scripts/bundle-budget.test.mjs          # Build if needed, then test
+ *   node scripts/bundle-budget.test.mjs            # Build, then test
  *   node scripts/bundle-budget.test.mjs --no-build # Skip build, test existing dist/
  */
 
@@ -50,12 +50,6 @@ function readBaseline() {
 
 function buildWebPackage() {
   console.log('Building web package...');
-
-  // Check if dist already exists
-  if (fs.existsSync(webDistPath)) {
-    console.log(`  dist/ already exists at ${webDistPath}`);
-    return;
-  }
 
   try {
     // Build from within packages/web using the local pnpm build script
