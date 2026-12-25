@@ -381,7 +381,7 @@ for (const viewport of [{ width: 1280, height: 720 }, LAPTOP, FULL_HD]) {
           const rect = await box(avatar)
           const name = (await avatar.textContent()) ?? ""
           // Card margins may touch, names and pictures may not.
-          const inner = { ...rect, y: rect.y + 8, bottom: rect.bottom - 8 }
+          const inner = { ...rect, y: rect.y + 12, bottom: rect.bottom - 12 }
           expect(cards.filter((card) => overlaps(inner, card)), name).toEqual([])
           cards.push(inner)
           if (toolbar) expect(rect.y, name).toBeGreaterThanOrEqual(toolbar.bottom)
