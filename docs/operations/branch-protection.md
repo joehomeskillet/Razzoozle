@@ -6,10 +6,10 @@
 
 ## 1. Ist-Zustand (2026-07-29)
 
-### GitHub
+### Hosting-Plattform A (GitHub)
 
 ```bash
-$ gh api repos/joehomeskillet/Razzoozle/branches/main/protection
+$ gh api repos/<owner>/Razzoozle/branches/main/protection
 {
   "message": "Branch not protected",
   "documentation_url": "...",
@@ -19,11 +19,11 @@ $ gh api repos/joehomeskillet/Razzoozle/branches/main/protection
 
 **Ergebnis:** Keine Schutzregeln aktiv.
 
-### Gitea
+### Hosting-Plattform B (Self-Hosted Git / Gitea)
 
 ```bash
 $ curl -H "Authorization: token $TOKEN" \
-  https://git.joelduss.xyz/api/v1/repos/agent-claude/Razzoozle/branches/main
+  https://<git-host>/api/v1/repos/<owner>/Razzoozle/branches/main
 {
   "protected": false,
   "required_approvals": 0,
@@ -44,7 +44,7 @@ Dieses Projekt arbeitet mit drei Akteuren, die direkt auf `main` schreiben oder 
 
 ### 2.1 Orchestrator (Merges Branch → main)
 
-**Akteur:** `claude-orchestrator` (lokal, programmatisch) oder Human-Orchestrator  
+**Akteur:** Automatisierter oder menschlicher Orchestrator\
 **Aktion:** Mergt Feature/Fix-Branches direkt auf `main` und pusht
 
 ```bash
@@ -63,12 +63,13 @@ weil Orchestrator keinen PR öffnet.
 
 **Datei:** `.gitea/workflows/tokens-sync.yml`
 
-**Trigger:** Push zu `main` oder `workflow_dispatch`
+**Trigger:** `push` und `pull_request` mit Pfadfiltern sowie `workflow_dispatch`. Der Commit- und Push-Schritt läuft nur bei einem `push` auf `main`.
 
 **Aktion:** (Zeilen 45–55)
 ```bash
 git add \
   packages/common/src/theme-tokens.generated.ts \
+  packages/web/src/tokens.generated.css \
   build/css/tokens.css \
   docs/design/LIVING_DESIGN_SYSTEM.md
 git diff-index --quiet HEAD || \
@@ -86,7 +87,7 @@ ist unklar (ist der Commit/Push gespeichert oder nicht?).
 
 ### 2.3 CD-Timer (Host-Polling)
 
-**Mechanismus:** `razzoozle-cd.timer` (systemd, alle ~5 Minuten)
+**Mechanismus:** Periodischer Deploy-Timer (alle ~5 Minuten)
 
 **Aktion:** Prüft `main`-SHA, zieht ggf. neue Commits, buildet und deployed
 
@@ -197,7 +198,7 @@ ohne die bestehenden Workflows zu blockieren:
 | Enforcement | Auf Push-Zeit; blockiert sofort |
 
 **Regel 3 (Optional): Require status checks to pass**
-- CI-Checks (lint, typecheck, rust gate) müssen grün sein.
+- Die CI-Jobs der jeweiligen Plattform müssen grün sein (siehe §6). Das Rust-Gate läuft derzeit in keiner CI, es bleibt lokal `rust/gate.sh`.
 - Nur empfohlen, nicht blockierend (falls implementiert, als `Draft` in der Konfiguration).
 
 | Aspekt | Detail |
@@ -231,24 +232,23 @@ Falls diese Regeln aktiviert werden:
 
 ### Vor Aktivierung testen
 
-1. **Lokal:** 
+1. **Force-Push und Löschung:** Den Wegwerf-Branch `protection-probe` mit mindestens einem eigenen Test-Commit auf dem jeweiligen Remote anlegen. Darauf dieselben Schutzregeln und Ausnahmen wie für `main` konfigurieren. Die folgenden Befehle in einem Testklon gegen den Probe-Branch ausführen:
    ```bash
-   git push --force origin main  # Sollte abgelehnt werden
+   git fetch origin refs/heads/protection-probe
+   git push --force origin FETCH_HEAD~1:refs/heads/protection-probe
+   git push origin --delete protection-probe
    ```
-   Ergebnis muss sein: `rejected ... hook declined`.
+   Beide Pushes müssen wegen der Schutzregeln abgelehnt werden. Danach prüfen, dass `protection-probe` weiterhin auf den ursprünglichen Test-Commit zeigt.
 
-2. **Workflow-Test:**
+2. **Normaler Push:** Im Testklon von `protection-probe` aus einen weiteren Test-Commit anlegen und ohne Force-Option auf denselben Wegwerf-Branch pushen:
    ```bash
-   # Orchestrator macht normalen Merge und Push
-   git checkout main && git pull
-   git merge fix/test-branch
-   git push  # Sollte funktionieren
+   git push origin HEAD:refs/heads/protection-probe
    ```
-   Ergebnis muss sein: `Fast-forward [...]` erfolgreich.
+   Der Fast-Forward-Push muss erfolgreich sein.
 
-3. **Token-Sync-Test:**
-   - Manuell in `.gitea/workflows/tokens-sync.yml` Trigger auslösen.
-   - Workflow muss zum Abschluss kommen (Commit und Push erfolgreich).
+### Nach Aktivierung prüfen
+
+Beim nächsten pfadpassenden `push` auf `main` mit generierten Änderungen im Log von `.gitea/workflows/tokens-sync.yml` prüfen, dass der Schritt `Commit Auto-Fixed Tokens & Specs if Changed` ausgeführt wurde und `git push origin main` den erzeugten Commit übertragen hat. Den Commit auf dem Remote-Branch `main` bestätigen. Ein übersprungener Schritt oder `Everything up-to-date` liefert keinen Nachweis für die Push-Berechtigung.
 
 ### Im Fehlerfall Escalation
 
@@ -271,7 +271,7 @@ Falls eine Regel einen kritischen Workflow blockiert:
 
 ```bash
 printf '{"required_status_checks":null,"enforce_admins":false,"required_pull_request_reviews":null,"restrictions":null,"allow_force_pushes":false,"allow_deletions":false}' | \
-  gh api -X PUT repos/joehomeskillet/Razzoozle/branches/main/protection --input -
+  gh api -X PUT repos/<owner>/Razzoozle/branches/main/protection --input -
 ```
 
 **Verifizierung (GET):**
@@ -286,11 +286,11 @@ printf '{"required_status_checks":null,"enforce_admins":false,"required_pull_req
 
 **Ergebnis:** Regeln 1 und 2 aktiv; Force-Push blockiert, Branch-Löschung blockiert.
 
-### Gitea (Implementiert)
+### Self-Hosted Git / Gitea (Implementiert)
 
 ```bash
 curl -X POST -H "Authorization: token $TOKEN" -H "Content-Type: application/json" \
-  https://git.joelduss.xyz/api/v1/repos/agent-claude/Razzoozle/branch_protections \
+  https://<git-host>/api/v1/repos/<owner>/Razzoozle/branch_protections \
   -d '{"branch_name":"main","enable_push":true}'
 ```
 
@@ -326,12 +326,11 @@ e0ee6cc78..9095c4310 -> protection-probe                                     # F
 
 ### Regel 3 (Status-Checks) — nicht aktiviert
 
-**Vorbedingung:** CI-Soft-Fails müssen behoben sein. Vorbedingung-Issues #780 (#781 für Gitea):
-- **#780 (GitHub):** `rust` Job `if: ${{ false }}` — **Vorbedingung NICHT erfüllt** (weiterhin deaktiviert).
-- **#781 (Gitea):** `lint-typecheck` `continue-on-error: true` — **Vorbedingung NICHT erfüllt** (weiterhin aktiv).
+**Vorbedingung:** CI-Soft-Fails müssen behoben sein. Stand der Workflow-Dateien:
+- **Gitea (#781), `.gitea/workflows/ci.yml`:** Der Job `rust` (`rust gate`) ist mit `if: ${{ false }}` deaktiviert. Im Job `lint-typecheck` (`lint + typecheck`) ist nur der letzte Schritt `Lint (warn-only)` fehlertolerant (`continue-on-error: true`), die übrigen Schritte blockieren. **Vorbedingung NICHT erfüllt.**
+- **GitHub (#780), `.github/workflows/`:** Es gibt keinen Rust-Job und kein `continue-on-error`. Als Statuschecks kommen die Jobs `Container Static Checks`, `Build Container (amd64)`, `Container Smoke Tests`, `Container Security Scan` (`container-ci.yml`) und `tokens-sync` (`tokens-sync.yml`, mit Typecheck, oxlint und Tests) infrage. Beide Workflows laufen nur bei passenden Pfaden; als Pflichtcheck bliebe ein nicht gestarteter Job offen und würde den Merge blockieren.
 
-Da die Soft-Fails noch bestehen, bleibt **Regel 3 nicht aktiviert**. Beim nächsten `tokens-sync`-Lauf
-(manuell oder per `workflow_dispatch`) kann der Livetest der ff-Push-Logik stattfinden.
+Solange das Rust-Gate fehlt und der Lint-Schritt fehlertolerant ist, bleibt **Regel 3 nicht aktiviert**. Den Fast-Forward-Push gemäss [Prüfung nach Aktivierung](#nach-aktivierung-prüfen) bei einem regulären `push`-Lauf auf `main` prüfen.
 
 ---
 
@@ -348,7 +347,7 @@ Da die Soft-Fails noch bestehen, bleibt **Regel 3 nicht aktiviert**. Beim nächs
 **Geplante Regeln (aktiviert):**
 - ✅ Prevent force pushes (beide Plattformen) — **LIVE**
 - ✅ Prevent deletions (beide Plattformen) — **LIVE**
-- ⚠️ Require status checks (Optional; nächster Livetest bei tokens-sync; Vorbedingung noch nicht erfüllt)
+- ⚠️ Require status checks (optional, Vorbedingung noch nicht erfüllt)
 
 **Nicht aktiviert:**
 - ❌ Require pull request reviews (blockiert Orchestrator)

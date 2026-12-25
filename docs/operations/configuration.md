@@ -4,14 +4,34 @@ This document describes all environment variables supported by the Razzoozle ser
 
 The `.env.example` file in the repository root contains the authoritative list of environment variables with example values. Copy this file to `.env` and fill in appropriate values for your deployment.
 
+Neither `serve` nor `migrate` reads `.env` itself. The values must be in the process environment.
+
+**Standalone**: export the file in the shell that runs the server. First delete or comment out every line you do not fill in, because an empty or placeholder value is exported as set. Put values that contain spaces or shell characters in single quotes.
+
+```bash
+set -a
+. ./.env
+set +a
+export CONFIG_PATH=./config WEB_DIST=./packages/web/dist
+cargo run --manifest-path rust/Cargo.toml --bin razzoozle-server -- migrate
+cargo run --manifest-path rust/Cargo.toml --bin razzoozle-server -- serve
+```
+
+Both paths are relative to the repository root. Build the web client first (`pnpm --filter @razzoozle/web run build`).
+
+**Docker Compose** ([docker-compose.yaml](../../docker-compose.yaml)): the two services receive different values.
+
+- `migrate` receives the whole `.env` file through `env_file` (override the path with `RAZZOOZLE_MIGRATE_ENV_FILE`). It needs `DATABASE_URL` there.
+- `app` does not receive that file. It gets only the entries under its `environment` key: `PORT`, `CONFIG_PATH`, `BOOTSTRAP_ADMIN_USER` and the `*_FILE` paths for `DATABASE_URL`, `AI_KEY_ENCRYPTION_KEY` and `BOOTSTRAP_ADMIN_PASSWORD`, whose files come from `.secrets/`. Add any other variable to that key, and see [Self-Hosting](self-hosting.md#quick-start) for the bootstrap admin and `REQUIRE_DATABASE`.
+
 ## Secret Management Pattern
 
 Many sensitive variables support a `*_FILE` suffix to read values from files instead of directly from the environment:
 
 ```bash
 # Pattern: VARIABLE_NAME_FILE=/path/to/secret
-# Example: instead of MANAGER_PASSWORD=secret123
-MANAGER_PASSWORD_FILE=/run/secrets/manager_password
+# Example: instead of DATABASE_URL=postgresql://...
+DATABASE_URL_FILE=/run/secrets/database_url
 ```
 
 When a `*_FILE` variable is set:
@@ -19,9 +39,10 @@ When a `*_FILE` variable is set:
 2. The value becomes available to the application
 3. If both `VARIABLE_NAME` and `VARIABLE_NAME_FILE` are set, an error is returned (fail-safe)
 
-This pattern is particularly useful for containerized deployments (Docker, Kubernetes) where secrets are mounted as files.
-
-**Reference implementation**: `rust/server/src/config/config_secret.rs`
+This pattern is implemented by `resolve_secret()` in `rust/server/src/config/config_secret.rs` and is currently used for:
+- `DATABASE_URL` / `DATABASE_URL_FILE` (runtime server pool in `db/config.rs`; note caveat below for `migrate`)
+- `BOOTSTRAP_ADMIN_PASSWORD` / `BOOTSTRAP_ADMIN_PASSWORD_FILE` (`db/users/mod.rs`)
+- `DEV_API_KEY` / `DEV_API_KEY_FILE` (`http/mod.rs`, `socket/manager/config_helper.rs`)
 
 ---
 
@@ -33,11 +54,13 @@ This pattern is particularly useful for containerized deployments (Docker, Kuber
 
 **Example**: `postgresql://username:password@localhost:5432/razzoozle`
 
-**Supports**: `DATABASE_URL_FILE`
+**Supports**:
+- `razzoozle-server serve`: Direct env var or `DATABASE_URL_FILE` (`resolve_secret` in `rust/server/src/db/config.rs`)
+- `razzoozle-server migrate`: Direct `DATABASE_URL` env var only (`rust/server/src/migrate.rs` reads `std::env::var("DATABASE_URL")`, not `DATABASE_URL_FILE`)
 
-**Required**: Yes
+**Required**: Conditional (optional unless `REQUIRE_DATABASE=1`, which makes database failure fatal at startup)
 
-**Default**: None (must be set)
+**Default**: None (server runs in file mode without `DATABASE_URL`)
 
 Used for all database connections, including the embedded SQLx migration runner.
 
@@ -73,7 +96,7 @@ Used for all database connections, including the embedded SQLx migration runner.
 
 ### CONFIG_PATH
 
-**Description**: Absolute or relative path to the configuration directory (contains `game.json`, `config.toml`, etc.).
+**Description**: Absolute or relative path to the configuration directory (`quizz/`, `templates/`, `state/`, `media/`, etc.).
 
 **Example**: `/etc/razzoozle/config` or `./config`
 
@@ -81,23 +104,25 @@ Used for all database connections, including the embedded SQLx migration runner.
 
 **Required**: No
 
-**Default**: `./config` (relative to server working directory)
+**Default**: `{cwd}/../../config` (falling back to `./config` when parent resolution is unavailable; `/config` in `docker-compose.yaml`)
 
-If unset, the server looks for configuration files relative to the current working directory.
+If unset, `http::get_config_path()` / `snapshot::snapshot_dir()` resolve `../../config` relative to `std::env::current_dir()` (matching `cargo run` from `rust/server/`).
 
 ### WEB_DIST
 
 **Description**: Path to compiled web SPA assets (frontend build output).
 
-**Example**: `/app/web` or `/usr/local/razzoozle/web`
+**Example**: `/app/web` or `./packages/web/dist`
 
 **Supports**: Direct environment variable only
 
 **Required**: No (has built-in fallback paths)
 
-**Default**: Automatic detection
-- Production Docker: `/app/web`
-- Development: `packages/web/dist`
+**Default**: Automatic detection (`rust/server/src/http/static_files.rs`)
+- 1. `WEB_DIST` if set
+- 2. `/app/web` if that directory exists
+- 3. `{cwd}/../../packages/web/dist` if that directory exists
+- 4. Otherwise `/app/web`
 
 If unset, the server attempts to locate web assets in standard locations.
 
@@ -107,45 +132,35 @@ If unset, the server attempts to locate web assets in standard locations.
 
 ### AI_KEY_ENCRYPTION_KEY
 
-**Description**: Encryption passphrase for user AI provider keys (OpenAI, Claude, etc.) stored encrypted in the database using PostgreSQL's `pgp_sym_encrypt` function.
+**Description**: Encryption passphrase for user AI provider keys (OpenAI, Claude, etc.) stored encrypted in the database using PostgreSQL's `pgp_sym_encrypt` function (`rust/server/src/db/user_ai.rs`).
 
 **Example**: A strong key, minimum 20 characters (actual value not shown for security)
 
-**Supports**: `AI_KEY_ENCRYPTION_KEY_FILE`
+**Supports**: Direct environment variable only (`std::env::var("AI_KEY_ENCRYPTION_KEY")` — does **not** yet read `AI_KEY_ENCRYPTION_KEY_FILE`, even though `.env.example` / `docker-compose.yaml` reference `_FILE`)
 
-**Required**: Yes (if users are allowed to set external AI provider keys)
+**Required**: Yes, if users are allowed to store external AI provider keys (returns `errors:ai.userKeysUnavailable` when unset or whitespace)
 
-**Default**: None (must be set if AI key management is enabled)
+**Default**: None
 
 Users can configure their own external AI provider keys in the application; these are encrypted at rest using this passphrase.
 
 ### SATELLITE_TOKEN
 
-**Description**: Optional authentication token for external satellite services or integrations.
+**Description**: Optional authentication token allowing headless/kiosk displays to emit presenter control events without password login (`rust/server/src/socket/auth.rs`).
 
 **Example**: Not shown (secret value)
 
-**Supports**: `SATELLITE_TOKEN_FILE`
+**Supports**: Direct environment variable only (`std::env::var("SATELLITE_TOKEN")` — does **not** read `SATELLITE_TOKEN_FILE`)
 
 **Required**: No
 
-**Default**: Unset (satellite authentication disabled)
+**Default**: Unset (satellite authentication fail-closed / disabled)
 
-If set, enables satellite mode for incoming connections authenticated with this token.
+Validated in constant time via `subtle::ConstantTimeEq` against the Socket.IO handshake payload `satelliteToken`. Leave it unset when you only need [PIN-paired displays](../Self-Hosting.md#beamer--kiosk).
 
-### MANAGER_PASSWORD
+### Game Manager Password (`games_config.manager_password`)
 
-**Description**: Display password for manager to control the game from a separate terminal or device (e.g., for show control, game progression).
-
-**Example**: Not shown (secret value)
-
-**Supports**: `MANAGER_PASSWORD_FILE`
-
-**Required**: No (has a default, but default is a security no-op)
-
-**Default**: `PASSWORD` (if unset; this is a sentinel value that fails authentication)
-
-For production, always set an actual password. The default sentinel ensures the manager interface cannot be accessed unintentionally.
+Note: `razzoozle-server` does **not** read `MANAGER_PASSWORD` or `MANAGER_PASSWORD_FILE` from environment variables (despite older templates in `.env.example`). The manager display password is stored in PostgreSQL table `games_config` (`manager_password`, defaulting to the sentinel `"PASSWORD"`).
 
 ### BOOTSTRAP_ADMIN_USER
 
@@ -180,17 +195,20 @@ Must be set together with `BOOTSTRAP_ADMIN_USER` to enable admin account creatio
 
 ### DEV_API_KEY
 
-**Description**: Authentication key for protected developer API endpoints.
+**Description**: Authentication key for protected metrics, observability, and log-download HTTP endpoints (`http/mod.rs`, `http/observability.rs`, `http/logs.rs`).
 
 **Example**: Not shown (secret value)
 
 **Supports**: `DEV_API_KEY_FILE`
 
-**Required**: No (only used when `RAZZOOLE_DEV=1`)
+**Required**: Yes for `GET /metrics` and `GET /api/v1/observability/logs/{server,client}`
 
 **Default**: Unset
 
-Only has an effect when development mode is enabled. Used to guard experimental or debug endpoints.
+Auth behavior by route:
+- `GET /metrics`: Always requires a non-empty `DEV_API_KEY` (via `Authorization: Bearer` or `X-Manager-Token`), even when `RAZZOOLE_DEV` is unset; fails closed (`401`) if unset.
+- `GET /api/v1/observability/logs/server` and `/client`: Require `RAZZOOLE_DEV=1` (`404` otherwise) **and** non-empty `DEV_API_KEY` (`401` otherwise). Accepts `Bearer`, `X-Manager-Token`, or `?token=`.
+- `GET /api/v1/observability/events` and `/schema`: Require `RAZZOOLE_DEV=1` (`404` otherwise); if `DEV_API_KEY` is set, require a matching token; if unset in dev mode, allow access.
 
 ---
 
@@ -198,7 +216,7 @@ Only has an effect when development mode is enabled. Used to guard experimental 
 
 ### RAZZOOLE_DEV
 
-**Description**: Enable development mode (relaxes security checks, enables dev-only endpoints).
+**Description**: Enable development mode (`rust/server/src/http/mod.rs`, `socket/manager/config_helper.rs`). Enables the `dev` manager tab and `/api/v1/observability/*` routes.
 
 **Example**: `1`
 
@@ -208,11 +226,11 @@ Only has an effect when development mode is enabled. Used to guard experimental 
 
 **Default**: Unset (production mode)
 
-**Note**: Set to any non-empty value to activate. Commonly set to `1`. When enabled, allows use of `DEV_API_KEY` and exposes additional debugging endpoints.
+**Note**: Only the exact string `"1"` activates dev mode (`std::env::var("RAZZOOLE_DEV").ok() == Some("1")`).
 
 ### RAHOOT_SIM_MODE
 
-**Description**: Enable simulation mode for testing with player bots (automated players).
+**Description**: Enable simulation mode for adding bot players (`rust/server/src/socket/manager/players.rs`).
 
 **Example**: `1`
 
@@ -222,7 +240,29 @@ Only has an effect when development mode is enabled. Used to guard experimental 
 
 **Default**: Unset (disabled)
 
-When enabled, the `/sim_players` manager command becomes available to add bot players for testing game flow.
+Only the exact value `"1"` enables the `manager:addBots` Socket.IO event (`errors:manager.simModeDisabled` otherwise).
+
+### RAZZOOZLE_BUILD_SHA
+
+**Description**: Build git SHA returned by `GET /readyz` (`rust/server/src/http/mod.rs`, set via Docker build arg or runtime env).
+
+**Example**: `a1b2c3d4`
+
+**Supports**: Direct environment variable only
+
+**Required**: No
+
+**Default**: `"unknown"`
+
+---
+
+## FRONTEND BUILD VARIABLES (VITE)
+
+- `VITE_DEFAULT_BACKEND`: Optional client backend selector (defaults to `"rust"` in `packages/web/src/features/game/contexts/socket-context.tsx`).
+
+### Restricted kiosk builds
+
+Use `VITE_SATELLITE_TOKEN` only in a separate build served exclusively to authorized kiosks. Vite embeds the value in the browser bundle, so anyone who can download that bundle can read it. The matching `SATELLITE_TOKEN` permits presenter controls such as timer adjustment without a host login. Leave `VITE_SATELLITE_TOKEN` unset for all publicly served builds and keep the kiosk assets out of public distribution.
 
 ---
 
@@ -287,8 +327,7 @@ DEV_API_KEY=my-dev-key-for-testing
 
 ```bash
 DATABASE_URL_FILE=/run/secrets/db_url
-MANAGER_PASSWORD_FILE=/run/secrets/manager_password
-AI_KEY_ENCRYPTION_KEY_FILE=/run/secrets/ai_key_encryption_key
+AI_KEY_ENCRYPTION_KEY=<your-strong-encryption-key-min-20-chars>
 BOOTSTRAP_ADMIN_USER=admin
 BOOTSTRAP_ADMIN_PASSWORD_FILE=/run/secrets/admin_password
 ```
@@ -297,9 +336,9 @@ BOOTSTRAP_ADMIN_PASSWORD_FILE=/run/secrets/admin_password
 
 ```bash
 DATABASE_URL_FILE=/etc/secrets/database-url
-MANAGER_PASSWORD_FILE=/etc/secrets/manager-password
-AI_KEY_ENCRYPTION_KEY_FILE=/etc/secrets/ai-encryption-key
+AI_KEY_ENCRYPTION_KEY=<your-strong-encryption-key-min-20-chars>
 BOOTSTRAP_ADMIN_PASSWORD_FILE=/etc/secrets/admin-password
+DEV_API_KEY_FILE=/etc/secrets/dev-api-key
 COMFYUI_URL=https://comfyui.internal.example.com
 ```
 
