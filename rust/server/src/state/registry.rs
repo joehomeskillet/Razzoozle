@@ -8,6 +8,7 @@ use std::fs;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 use tokio::sync::Notify;
+use tracing::warn;
 use uuid::Uuid;
 
 use super::{
@@ -417,8 +418,24 @@ impl GameRegistry {
         );
 
         let mut plans = Vec::new();
-        for (game, plan) in snapshot.games {
+        for (mut game, plan) in snapshot.games {
             let game_id = game.game_id.clone();
+            // Older snapshots can store the same PIN twice. Insert would
+            // replace the first game's code; keep that code and reissue one.
+            if self.games_by_code.contains_key(&game.invite_code) {
+                let colliding = game.invite_code.clone();
+                let kept_by = self.games_by_code[&colliding]
+                    .lock()
+                    .unwrap()
+                    .game_id
+                    .clone();
+                let replacement =
+                    self.generate_invite_code(|| rand::thread_rng().gen_range(100_000..1_000_000));
+                warn!(
+                    "snapshot invite code {colliding} already used by game {kept_by}; game {game_id} receives {replacement}"
+                );
+                game.invite_code = replacement;
+            }
             let invite_code = game.invite_code.clone();
             if game.engine.phase == GamePhase::Finished {
                 // Older terminal snapshots have no link to their random DB keys.

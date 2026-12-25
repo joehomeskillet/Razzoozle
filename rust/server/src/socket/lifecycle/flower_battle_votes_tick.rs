@@ -175,8 +175,9 @@ fn evaluate_all_votes(
                     None,
                 );
                 if let Some(offered) = option_to_offered(&option_id, None) {
-                    apply_and_emit(io, game, game_id, &team_id, offered, &option_id);
-                    effects_applied = true;
+                    if apply_and_emit(io, game, game_id, &team_id, offered, &option_id) {
+                        effects_applied = true;
+                    }
                 } else {
                     warn!(
                         "FLB powerup apply failed (no target): gameId={} team={} option_id={}",
@@ -195,13 +196,16 @@ fn evaluate_all_votes(
                     game_id, attacker, target
                 );
                 if let Some(offered) = option_to_offered(&option_id, Some(target.as_str())) {
-                    apply_and_emit(io, game, game_id, &attacker, offered, &option_id);
-                    effects_applied = true;
-                    record_attack(
-                        &mut game.flower_battle_previous_attacker,
-                        &target,
-                        &attacker,
-                    );
+                    // A target that already has a negative effect rejects the
+                    // attack. Only a successful apply may replace the attacker.
+                    if apply_and_emit(io, game, game_id, &attacker, offered, &option_id) {
+                        effects_applied = true;
+                        record_attack(
+                            &mut game.flower_battle_previous_attacker,
+                            &target,
+                            &attacker,
+                        );
+                    }
                 }
                 vote_closed = true;
             }
@@ -403,7 +407,7 @@ fn apply_and_emit(
     acting_team: &str,
     offered: OfferedEffect,
     option_id: &str,
-) {
+) -> bool {
     let offer_id = game
         .flower_battle_offers
         .iter()
@@ -425,12 +429,14 @@ fn apply_and_emit(
     ) {
         Ok(applied) => {
             emit_powerup_applied(io, game_id, acting_team, option_id, &applied);
+            true
         }
         Err(e) => {
             warn!(
                 "FLB apply_effects failed: gameId={} team={} err={:?}",
                 game_id, acting_team, e
             );
+            false
         }
     }
 }
@@ -572,5 +578,40 @@ mod tests {
         assert!(!opened, "nobody could vote, so the class must not wait");
         assert!(!game.flower_battle_votes.contains_key("red"));
         assert!(selected_by_red(&events).get("targetVote").is_none());
+    }
+
+    /// Acid rain on a team that already has a negative effect is rejected.
+    /// That rejection must leave the last successful attacker in place.
+    #[tokio::test]
+    async fn g1_failed_attack_keeps_previous_attacker() {
+        let mut game = two_team_game_with(OPTION_FERTILIZER);
+        game.flower_battle_votes.clear();
+        game.flower_battle_effects
+            .push_effect("blue", FlowerBattleEffect::acid_rain("green", 0));
+        game.flower_battle_previous_attacker
+            .insert("blue".into(), Some("green".into()));
+        let mut vote = VoteState::new_target(
+            1_000,
+            1,
+            vec!["blue".into()],
+            "red",
+            game.flower_battle_previous_attacker.clone(),
+            OPTION_ACID_RAIN,
+        );
+        vote.vote("c-red", VoteChoice::TargetTeam("blue".into()), 500)
+            .unwrap();
+        game.flower_battle_votes.insert("red".into(), vote);
+
+        let (_layer, io) = SocketIo::builder().build_layer();
+        io.ns("/", |_socket: socketioxide::extract::SocketRef| {});
+        let _ = evaluate_all_votes(&io, &mut game, GAME, false);
+
+        assert_eq!(
+            game.flower_battle_previous_attacker
+                .get("blue")
+                .and_then(|attacker| attacker.as_deref()),
+            Some("green"),
+            "rejected attack replaced the last successful attacker"
+        );
     }
 }

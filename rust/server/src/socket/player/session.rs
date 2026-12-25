@@ -301,7 +301,7 @@ fn build_reconnect_payload(
         avatar: player.avatar.clone(),
     };
 
-    let (status_name, status_data) = game.player_reconnect_status();
+    let (status_name, status_data) = game.player_reconnect_status_for(socket_id);
     let (status, terminal_transition) = personalize_finished_reconnect(
         game,
         socket_id,

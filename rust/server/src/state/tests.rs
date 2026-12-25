@@ -8,7 +8,9 @@ use razzoozle_protocol::constants;
 use razzoozle_protocol::game::ExperienceMode;
 use razzoozle_protocol::player::{Player, PyramidConfidenceLevel};
 use razzoozle_protocol::quizz::Quizz;
-use razzoozle_protocol::status::{GameStatus, PausedData, SelectAnswerData, ShowRoomData};
+use razzoozle_protocol::status::{
+    GameStatus, PausedData, SelectAnswerData, ShowResultData, ShowRoomData,
+};
 use socketioxide::SocketIo;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
@@ -1146,6 +1148,73 @@ fn player_reconnect_replays_the_open_question_on_the_current_server_clock() {
 }
 
 #[test]
+fn g1_rejoin_during_resolution_sends_personal_show_result() {
+    use razzoozle_protocol::status::Status;
+
+    let mut game = Game::new(
+        "game-show-result-rejoin".into(),
+        "INVITE".into(),
+        "manager-socket".into(),
+        "test-quiz".into(),
+        test_quiz(),
+    );
+    game.engine.phase = GamePhase::ShowResult;
+    game.last_manager_status = Some((
+        Status::ShowResponses,
+        serde_json::json!({ "leaderboard": ["Ben"] }),
+    ));
+    game.last_show_result_data.insert(
+        "sock-ada".into(),
+        ShowResultData {
+            correct: true,
+            message: "game:correct".into(),
+            points: 40,
+            my_points: 90,
+            rank: 2,
+            ahead_of_me: Some("Ben".into()),
+            streak: None,
+            streak_bonus: None,
+            bonus: None,
+            first_correct: None,
+            poll: None,
+            achievements: None,
+            bonus_points: None,
+            player_count: None,
+            correct_answer: Some("4".into()),
+            correct_chunks: None,
+            correct_options: None,
+            correct_matches: None,
+            correct_match_pairs: None,
+            correct_hotspot_index: None,
+            correct_order: None,
+            items: None,
+            correct_token_pos: None,
+            scoring_mode: None,
+            auto_advance_ms: None,
+            round_recap: None,
+            text_responses: None,
+        },
+    );
+
+    let (name, data) = game.player_reconnect_status_for("sock-ada");
+    assert_eq!(name, "SHOW_RESULT");
+    assert_eq!(data["message"], "game:correct");
+    assert_eq!(data["points"], 40);
+    assert_eq!(data["myPoints"], 90);
+    assert_eq!(data["correctAnswer"], "4");
+    assert!(data.get("leaderboard").is_none(), "{data}");
+
+    let (name, data) = game.player_reconnect_status_for("sock-ben");
+    assert_eq!(name, "WAIT");
+    assert_eq!(data["text"], "game:waitingToContinue");
+
+    game.engine.phase = GamePhase::ShowLeaderboard;
+    let (name, data) = game.player_reconnect_status_for("sock-ada");
+    assert_eq!(name, "WAIT", "{data}");
+    assert_eq!(data["text"], "game:waitingToContinue");
+}
+
+#[test]
 fn test_player_reconnect_recorded_status_priority_over_phase_fallback() {
     let quiz = test_quiz();
     let mut game = Game::new(
@@ -1256,6 +1325,29 @@ async fn test_bot_manager_schedule_answers() {
     bot_manager.cancel_pending(Some(bot_client_id)).await;
 }
 
+#[test]
+fn g1_restore_recreates_bot_manager() {
+    let mut game = Game::new(
+        "game-bots".into(),
+        "BOTPIN".into(),
+        "manager-socket".into(),
+        "test-quiz".into(),
+        test_quiz(),
+    );
+    game.players.push(test_bot_player("bot-1"));
+    game.bot_manager = Some(Arc::new(BotManager::new()));
+    let restored = snapshot::game_from_snapshot(&snapshot::game_to_snapshot(&game))
+        .expect("snapshot restores");
+    assert!(
+        restored.bot_manager.is_some(),
+        "restart dropped BotManager, so bot questions run until the clock ends"
+    );
+    assert!(restored
+        .players
+        .iter()
+        .any(|player| player.is_bot == Some(true)));
+}
+
 #[tokio::test]
 async fn test_load_snapshot_restores_games_by_invite_code() {
     let _guard = ConfigPathGuard::acquire().expect("Failed to create test config directory");
@@ -1358,6 +1450,88 @@ async fn colliding_invite_codes_never_replace_another_game() {
     ));
     assert!(registry.remove_game("newer"));
     assert!(registry.get_game_by_code("123456").is_none());
+}
+
+#[tokio::test]
+async fn g1_duplicate_invite_code_does_not_overwrite_game() {
+    let _guard = ConfigPathGuard::acquire().unwrap();
+    let quiz = test_quiz();
+    let mut registry = GameRegistry::new(&None, quiz.clone()).await;
+    seed_quiz(&mut registry, "test-quiz", quiz);
+    let (id_first, code, _) = registry
+        .create_game(
+            "manager-a".into(),
+            Some("test-quiz".into()),
+            "host-a".into(),
+            None,
+            false,
+            serde_json::json!({"enabled": false}),
+            None,
+        )
+        .unwrap();
+    let (id_second, _other, _) = registry
+        .create_game(
+            "manager-b".into(),
+            Some("test-quiz".into()),
+            "host-b".into(),
+            None,
+            false,
+            serde_json::json!({"enabled": false}),
+            None,
+        )
+        .unwrap();
+    {
+        let game = registry.get_game_by_id(&id_first).unwrap();
+        game.lock()
+            .unwrap()
+            .add_player("s-a".into(), "c-a".into(), "Anna".into(), None)
+            .unwrap();
+    }
+    {
+        let game = registry.get_game_by_id(&id_second).unwrap();
+        let mut game = game.lock().unwrap();
+        game.invite_code = code.clone();
+        game.add_player("s-b".into(), "c-b".into(), "Bert".into(), None)
+            .unwrap();
+    }
+    let registry = tokio::sync::RwLock::new(registry);
+    snapshot::save_snapshot(&registry).await.unwrap();
+
+    let mut fresh = GameRegistry::new(&None, test_quiz()).await;
+    fresh.load_snapshot().await;
+    assert!(fresh.get_game_by_id(&id_first).is_some());
+    assert!(fresh.get_game_by_id(&id_second).is_some());
+    let kept = fresh.get_game_by_code(&code).unwrap();
+    let kept_id = kept.lock().unwrap().game_id.clone();
+    let other_id = if kept_id == id_first {
+        id_second.clone()
+    } else {
+        id_first.clone()
+    };
+    let other_code = fresh
+        .get_game_by_id(&other_id)
+        .unwrap()
+        .lock()
+        .unwrap()
+        .invite_code
+        .clone();
+    assert_ne!(
+        other_code, code,
+        "the later snapshot game kept the code and replaced the earlier one"
+    );
+    assert_eq!(
+        fresh.get_game_by_code(&code).unwrap().lock().unwrap().game_id,
+        kept_id
+    );
+    assert_eq!(
+        fresh
+            .get_game_by_code(&other_code)
+            .unwrap()
+            .lock()
+            .unwrap()
+            .game_id,
+        other_id
+    );
 }
 
 #[tokio::test]

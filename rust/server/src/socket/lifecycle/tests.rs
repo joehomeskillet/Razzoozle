@@ -252,6 +252,90 @@ async fn pause_during_manual_dwell_does_not_advance() {
     );
 }
 
+/// Auto mode dwells 5s on the leaderboard, then opens the next question.
+/// A pause in that window has to hold the advance until resume: the 5s timer
+/// may elapse, but `next_or_finish` must not run while `paused` is set.
+#[tokio::test(start_paused = true)]
+async fn g1_paused_leaderboard_does_not_open_the_next_question() {
+    let _guard = crate::state::tests::ConfigPathGuard::acquire().unwrap();
+    let quiz = QuizFixture::load().expect("fixture quiz loads");
+    let mut registry = GameRegistry::new(&None, quiz.clone()).await;
+    let mut quizzes = std::collections::HashMap::new();
+    quizzes.insert("test-quiz".to_string(), quiz);
+    registry.reload_quizzes(quizzes);
+    let (game_id, _invite, _host) = registry
+        .create_game(
+            "manager-socket".to_string(),
+            Some("test-quiz".to_string()),
+            "manager-client-1".to_string(),
+            None,
+            false,
+            serde_json::json!({"enabled": false, "clockSync": true}),
+            None,
+        )
+        .unwrap();
+    let game_ref = registry.get_game_by_id(&game_id).unwrap();
+    {
+        let mut game = game_ref.lock().unwrap();
+        game.add_player(
+            "player-socket".to_string(),
+            "client-1".to_string(),
+            "Alice".to_string(),
+            None,
+        )
+        .unwrap();
+        game.engine.start().unwrap();
+        game.auto_mode = true;
+    }
+    let registry = Arc::new(RwLock::new(registry));
+    let (_layer, io) = SocketIo::builder().build_layer();
+    io.ns("/", |_socket: socketioxide::extract::SocketRef| {});
+    let lifecycle = tokio::spawn(run_game_lifecycle(io, registry, game_id));
+    struct Stop(tokio::task::JoinHandle<()>);
+    impl Drop for Stop {
+        fn drop(&mut self) {
+            self.0.abort();
+        }
+    }
+    let _stop = Stop(lifecycle);
+
+    let mut reached = false;
+    for _ in 0..400 {
+        if game_ref.lock().unwrap().engine.phase == GamePhase::ShowLeaderboard {
+            reached = true;
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    assert!(reached, "lifecycle never showed the first leaderboard");
+    {
+        let mut game = game_ref.lock().unwrap();
+        assert_eq!(game.engine.current_question_index, 0);
+        game.paused = true;
+    }
+    // Longer than LEADERBOARD_DWELL_SECS. The timer may finish; the phase must not.
+    tokio::time::sleep(Duration::from_secs(8)).await;
+    {
+        let game = game_ref.lock().unwrap();
+        assert_eq!(
+            game.engine.phase,
+            GamePhase::ShowLeaderboard,
+            "leaderboard auto-advance opened the next question while paused"
+        );
+        assert_eq!(game.engine.current_question_index, 0);
+    }
+
+    {
+        let mut game = game_ref.lock().unwrap();
+        game.paused = false;
+        game.pause_resume.notify_one();
+    }
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    let game = game_ref.lock().unwrap();
+    assert_eq!(game.engine.current_question_index, 1);
+    assert_eq!(game.engine.phase, GamePhase::ShowQuestion);
+}
+
 /// Proves `manager:adjustTimer` (via `Game::shift_deadline`, the exact
 /// method pacing.rs's handler calls) genuinely moves WHEN the reveal fires
 /// on the server's own tick loop (`run_cooldown_with_deadline` +
