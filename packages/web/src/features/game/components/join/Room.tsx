@@ -88,11 +88,12 @@ const Room = () => {
     }
   })
 
-  // The auth page surfaces game:errorMessage as a toast; here we just unwind the
-  // in-flight state so the player can correct the code and retry.
-  useEvent(EVENTS.GAME.ERROR_MESSAGE, () => {
+  // Unwind the in-flight state so the player can correct the code and retry.
+  // After the swap to the name step, Username owns game:errorMessage.
+  useEvent(EVENTS.GAME.ERROR_MESSAGE, (message) => {
     clearJoinTimeout()
     setIsJoining(false)
+    toast.error(t(message))
   })
 
   useEffect(() => {
@@ -131,7 +132,7 @@ const Room = () => {
           so a plain anchor / full navigation is fine and keeps Cmd-click). */}
       <a
         href="/submit"
-        className="text-primary focus-visible:ring-primary/40 mt-4 block rounded text-center text-sm font-semibold underline-offset-4 hover:underline focus-visible:ring-2 focus-visible:outline-none"
+        className="mt-4 flex min-h-11 items-center justify-center rounded text-center text-sm font-semibold text-primary underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
       >
         {t("submit:form.title")}
       </a>

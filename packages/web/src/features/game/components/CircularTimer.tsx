@@ -6,8 +6,8 @@ interface Props {
   seconds: number
   /** The question's total time, i.e. the value `seconds` started from. */
   total: number
-  /** Pixel size of the SVG square. Defaults to 88. Overridable per call-site. */
-  size?: number
+  /** Size of the SVG square in pixels or as a CSS length. Defaults to 88 px. */
+  size?: number | string
   /** Extra classes for the wrapping element (e.g. responsive sizing). */
   className?: string
 }
@@ -78,7 +78,7 @@ const CircularTimer = ({ seconds, total, size = 88, className }: Props) => {
         isUrgent && "animate-pulse motion-reduce:animate-none",
         className,
       )}
-      style={{ width: size, height: size }}
+      style={{ width: size, height: size, containerType: "inline-size" }}
       role="timer"
       aria-live="off"
       aria-label={t("game:timer.remaining", { count: displaySeconds })}
@@ -123,7 +123,7 @@ const CircularTimer = ({ seconds, total, size = 88, className }: Props) => {
           isUrgent ? "text-[var(--timer-urgent)]" : "text-[color:var(--game-fg)]",
           "transition-colors duration-300 motion-reduce:transition-none",
         )}
-        style={{ fontSize: Math.max(14, Math.round(size * 0.34)) }}
+        style={{ fontSize: "max(14px, 34cqw)" }}
         aria-hidden="true"
       >
         {displaySeconds}

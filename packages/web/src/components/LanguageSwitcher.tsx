@@ -1,6 +1,8 @@
 import * as Select from "@radix-ui/react-select"
+import clsx from "clsx"
 import { Globe } from "lucide-react"
 import { useTranslation } from "react-i18next"
+import { popoverContentClass, popoverItemClass } from "./manager/popover"
 
 const LANGUAGES = [
   { code: "de", label: "common:language.de" },
@@ -11,7 +13,7 @@ const LANGUAGES = [
   { code: "zh", label: "common:language.zh" },
 ]
 
-const LanguageSwitcher = () => {
+const LanguageSwitcher = ({ consoleTheme = false }: { consoleTheme?: boolean }) => {
   const { t, i18n } = useTranslation()
   const normalizedLanguage = i18n.language.slice(0, 2)
 
@@ -20,8 +22,13 @@ const LanguageSwitcher = () => {
       value={normalizedLanguage}
       onValueChange={(lang) => i18n.changeLanguage(lang)}
     >
-      <Select.Trigger className="flex min-h-11 cursor-pointer items-center gap-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface)] px-2 py-1.5 text-sm font-semibold text-answer-text hover:border-[var(--border-hairline)] focus:outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]">
-        <Globe className="size-4 text-answer-text" />
+      <Select.Trigger
+        className={clsx(
+          "flex min-h-11 cursor-pointer items-center gap-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface)] px-2 py-1.5 text-sm font-semibold hover:border-[var(--border-hairline)] focus:outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]",
+          consoleTheme ? "text-[var(--ink)]" : "text-answer-text",
+        )}
+      >
+        <Globe className="size-4" />
         <Select.Value>{normalizedLanguage.toUpperCase()}</Select.Value>
       </Select.Trigger>
 
@@ -29,14 +36,24 @@ const LanguageSwitcher = () => {
         <Select.Content
           position="popper"
           sideOffset={4}
-          className="z-50 min-w-32 overflow-hidden rounded-lg border border-[var(--border-hairline)] bg-[var(--surface)] shadow-[var(--shadow-flat)]"
+          className={clsx(
+            "z-50 min-w-32 overflow-hidden",
+            consoleTheme
+              ? popoverContentClass
+              : "rounded-lg border border-[var(--border-hairline)] bg-[var(--surface)] shadow-[var(--shadow-flat)]",
+          )}
         >
           <Select.Viewport className="p-1">
             {LANGUAGES.map((l) => (
               <Select.Item
                 key={l.code}
                 value={l.code}
-                className="flex min-h-11 cursor-pointer items-center rounded-sm px-3 py-1.5 text-sm text-answer-text outline-none hover:bg-[color-mix(in_srgb,white_95%,black)] focus:bg-[color-mix(in_srgb,white_95%,black)] data-[state=checked]:font-semibold"
+                className={clsx(
+                  "outline-none data-[state=checked]:font-semibold",
+                  consoleTheme
+                    ? popoverItemClass
+                    : "flex min-h-11 cursor-pointer items-center rounded-sm px-3 py-1.5 text-sm text-answer-text hover:bg-[color-mix(in_srgb,white_95%,black)] focus:bg-[color-mix(in_srgb,white_95%,black)]",
+                )}
               >
                 <Select.ItemText>{t(l.label)}</Select.ItemText>
               </Select.Item>

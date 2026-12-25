@@ -864,7 +864,13 @@
       "submit": "Abstimmen",
       "status": {
         "selected": "{{name}} ausgewählt",
-        "submitted": "Stimme abgegeben"
+        "sending": "Wird gesendet…",
+        "submitted": "Stimme abgegeben",
+        "rejected": "Stimme nicht angenommen — bitte versuche es nochmals",
+        "expired": "Zeit abgelaufen",
+        "awaiting": "Warte auf Bestätigung…",
+        "unconfirmed": "Keine Bestätigung erhalten",
+        "error": "Verbindungsfehler — bitte lade die Seite neu"
       },
       "options": {
         "fertilizer": {
@@ -895,7 +901,13 @@
       "submit": "Bestätigen",
       "status": {
         "selected": "{{name}} ausgewählt",
-        "submitted": "Ziel bestätigt"
+        "sending": "Wird gesendet…",
+        "submitted": "Ziel bestätigt",
+        "rejected": "Ziel nicht angenommen — bitte versuche es nochmals",
+        "expired": "Zeit abgelaufen",
+        "awaiting": "Warte auf Bestätigung…",
+        "unconfirmed": "Keine Bestätigung erhalten",
+        "error": "Verbindungsfehler — bitte lade die Seite neu"
       },
       "shieldBadge": "Geschützt",
       "disabledReason": {
@@ -981,6 +993,23 @@
     "stufenLabel": "Stufe"
   },
   "pyramid": {
+    "item": {
+      "groupLabel": "Gegenstände",
+      "skip": {
+        "label": "Überspringen",
+        "description": "Überspringe diese Frage für dich."
+      },
+      "push-down": {
+        "label": "Zurückwerfen",
+        "description": "Wirf ein anderes Team eine Stufe zurück."
+      },
+      "denied": "{{item}} hat nicht geklappt.",
+      "applied": "{{item}} eingesetzt!"
+    },
+    "targetPicker": {
+      "selectingTarget": "Wähle ein Zielteam",
+      "description": "Wähle das Team, das eine Stufe zurückfällt."
+    },
     "confidence": {
       "title": "Wie sicher ist euer Team?",
       "description": "Setzt niedrig, mittel oder hoch, bevor der Aufstieg gewertet wird.",
@@ -1006,6 +1035,7 @@
   "finalResults": {
     "yourRank": "Deine Platzierung",
     "standings": "Endergebnisse",
+    "overall": "Gesamtrangliste",
     "points_one": "{{count}} Punkt",
     "points_other": "{{count}} Punkte"
   },

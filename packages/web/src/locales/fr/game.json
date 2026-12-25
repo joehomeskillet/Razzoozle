@@ -865,7 +865,13 @@
       "submit": "Voter",
       "status": {
         "selected": "{{name}} sélectionné",
-        "submitted": "Vote envoyé"
+        "sending": "Envoi…",
+        "submitted": "Vote envoyé",
+        "rejected": "Vote refusé — réessaie",
+        "expired": "Temps écoulé",
+        "awaiting": "En attente de confirmation…",
+        "unconfirmed": "Aucune confirmation reçue",
+        "error": "Erreur de connexion — recharge la page"
       },
       "options": {
         "fertilizer": {
@@ -896,7 +902,13 @@
       "submit": "Confirmer",
       "status": {
         "selected": "{{name}} sélectionnée",
-        "submitted": "Cible confirmée"
+        "sending": "Envoi…",
+        "submitted": "Cible confirmée",
+        "rejected": "Cible refusée — réessaie",
+        "expired": "Temps écoulé",
+        "awaiting": "En attente de confirmation…",
+        "unconfirmed": "Aucune confirmation reçue",
+        "error": "Erreur de connexion — recharge la page"
       },
       "shieldBadge": "Protégée",
       "disabledReason": {
@@ -982,6 +994,23 @@
     "stufenLabel": "Étape"
   },
   "pyramid": {
+    "item": {
+      "groupLabel": "Objets",
+      "skip": {
+        "label": "Passer",
+        "description": "Passe cette question pour toi."
+      },
+      "push-down": {
+        "label": "Faire descendre",
+        "description": "Fais descendre une autre équipe d'une marche."
+      },
+      "denied": "{{item}} : ça n'a pas marché.",
+      "applied": "{{item}} : utilisé !"
+    },
+    "targetPicker": {
+      "selectingTarget": "Choisis une équipe cible",
+      "description": "Choisis l'équipe qui redescend d'une marche."
+    },
     "confidence": {
       "title": "Ton équipe est sûre ?",
       "description": "Mise bas, moyen ou haut avant la résolution de l'ascension.",
@@ -1007,6 +1036,7 @@
   "finalResults": {
     "yourRank": "Ton rang",
     "standings": "Résultats finaux",
+    "overall": "Classement général",
     "points_one": "{{count}} point",
     "points_other": "{{count}} points"
   },

@@ -25,9 +25,11 @@ import { useConfig } from "@razzoozle/web/features/manager/contexts/config-conte
 import { useEntitySelection } from "@razzoozle/web/features/manager/hooks/useEntitySelection"
 import { BarChart3, SearchX, Share2, Trash2 } from "lucide-react"
 import { motion, useReducedMotion } from "motion/react"
-import { useCallback, useMemo, useState } from "react"
+import { useCallback, useMemo, useRef, useState } from "react"
 import toast from "react-hot-toast"
 import { useTranslation } from "react-i18next"
+
+import { type AckSummary, describeBatch, useAckQueue } from "./useAckQueue"
 
 const formatDate = (iso: string) => {
   const d = new Date(iso)
@@ -41,6 +43,9 @@ const formatDate = (iso: string) => {
     minute: "2-digit",
   })}`
 }
+
+// The server rejects larger results:bulkDelete requests.
+const BULK_LIMIT = 200
 
 const localDateKey = (iso: string) => {
   const d = new Date(iso)
@@ -60,11 +65,18 @@ const ConfigResults = () => {
     id: string
     subject: string
   } | null>(null)
+  const [pendingShareId, setPendingShareId] = useState<string | null>(null)
+  const shareReturnFocus = useRef<HTMLElement | null>(null)
   const [bulkConfirm, setBulkConfirm] = useState(false)
-  const [bulkProcessing, setBulkProcessing] = useState(false)
   const [typeConfirmValue, setTypeConfirmValue] = useState("")
   const { t } = useTranslation()
   const reducedMotion = useReducedMotion()
+  const { busy: bulkProcessing, enqueue } = useAckQueue(
+    EVENTS.MANAGER.ERROR_MESSAGE,
+    (message) => {
+      if (message.startsWith("errors:results.")) toast.error(t(message))
+    },
+  )
 
   const filteredResults = useMemo(() => {
     const q = search.trim().toLowerCase()
@@ -88,47 +100,42 @@ const ConfigResults = () => {
     useCallback((data) => setSelectedResult(data), []),
   )
 
-  // Socket listener for bulk delete completion. Decoupled from selection via
-  // useCallback (only t in deps) to avoid re-registration on every filter change.
-  useEvent(
-    EVENTS.RESULTS.BULK_DELETED,
-    useCallback(
-      (data: { succeeded: string[]; failed: Array<{ id: string; reason: string }> }) => {
-        const succeeded = data.succeeded.length
-        const failed = data.failed.length
-
-        let message = ""
-        if (succeeded > 0) {
-          message += t("manager:bulk.resultSucceeded", { count: succeeded })
-        }
-        if (failed > 0) {
-          message += (message ? ", " : "") + t("manager:bulk.resultFailed", { count: failed })
-        }
-
-        toast.success(message || t("manager:bulk.resultCompleted"))
-        selection.clear()
-        setBulkConfirm(false)
-        setTypeConfirmValue("")
-        setBulkProcessing(false)
-      },
-      [t, selection],
-    ),
-  )
-
-  useEvent(
-    EVENTS.MANAGER.ERROR_MESSAGE,
-    useCallback(
-      (message) => {
-        if (!message.startsWith("errors:results.bulk")) return
-        setBulkProcessing(false)
-        toast.error(t(message))
-      },
-      [t],
-    ),
-  )
-
   const handleOpen = (id: string) => () => {
     socket.emit(EVENTS.RESULTS.GET, id)
+  }
+
+  // Single deletes use results:bulkDelete too: only its reply names the ids. A
+  // refreshed list proves nothing, because a failed read arrives as an empty one.
+  const deleteResults = (
+    ids: string[],
+    onSettled: (summary: AckSummary) => void,
+  ) => {
+    const chunks: string[][] = []
+    for (let start = 0; start < ids.length; start += BULK_LIMIT) {
+      chunks.push(ids.slice(start, start + BULK_LIMIT))
+    }
+
+    // Rows the server reported as deleted, per block.
+    const deleted = chunks.map(() => 0)
+    enqueue(
+      chunks.map((chunk, index) => ({
+        send: () => socket.emit(EVENTS.RESULTS.BULK_DELETE, { ids: chunk }),
+        replies: {
+          [EVENTS.MANAGER.ERROR_MESSAGE]: (message) =>
+            message.startsWith("errors:results.bulk") ? message : null,
+          [EVENTS.RESULTS.BULK_DELETED]: ({ succeeded, failed }) => {
+            const answered = new Set([...succeeded, ...failed.map(({ id }) => id)])
+            if (answered.size !== chunk.length || !chunk.every((id) => answered.has(id))) return false
+            deleted[index] = succeeded.length
+            return true
+          },
+        },
+      })),
+      ({ error }) => {
+        const ok = deleted.reduce((sum, count) => sum + count, 0)
+        onSettled({ ok, failed: ids.length - ok, error })
+      },
+    )
   }
 
   const handleDelete = () => {
@@ -136,22 +143,54 @@ const ConfigResults = () => {
       return
     }
 
-    socket.emit(EVENTS.RESULTS.DELETE, pendingDelete.id)
-    toast.success(t("manager:result.deleted"))
+    deleteResults([pendingDelete.id], ({ failed, error }) => {
+      if (failed > 0) toast.error(t(error ?? "errors:results.notFound"))
+      else toast.success(t("manager:result.deleted"))
+    })
     setPendingDelete(null)
   }
 
   const handleBulkDelete = () => {
-    if (selection.selected.size === 0 || bulkProcessing) return
+    const ids = Array.from(selection.selected)
+    if (ids.length === 0 || bulkProcessing) return
 
-    setBulkProcessing(true)
-    socket.emit(EVENTS.RESULTS.BULK_DELETE, {
-      ids: Array.from(selection.selected),
+    deleteResults(ids, (summary) => {
+      const message = describeBatch(t, summary)
+      if (summary.failed > 0) {
+        // Deleted rows leave the selection with the refreshed list.
+        toast.error(message)
+        return
+      }
+      toast.success(message)
+      selection.clear()
     })
+    setBulkConfirm(false)
+    setTypeConfirmValue("")
   }
 
-  const handleShare = (id: string) => async () => {
-    const url = `${window.location.origin}/r/${id}`
+  // Safari does not focus a button on click, so activeElement stays on the
+  // previous control. currentTarget is the share button either way.
+  // https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/button#clicking_and_focus
+  const handleShare = (id: string) => (event?: { currentTarget: EventTarget | null }) => {
+    const trigger = event?.currentTarget
+    shareReturnFocus.current =
+      trigger && typeof (trigger as HTMLElement).focus === "function"
+        ? (trigger as HTMLElement)
+        : null
+    setPendingShareId(id)
+  }
+
+  const dismissShare = () => {
+    const returnFocus = shareReturnFocus.current
+    shareReturnFocus.current = null
+    setPendingShareId(null)
+    // After the dialog unmounts. Radix restores focus on a timer as well.
+    if (returnFocus) setTimeout(() => returnFocus.focus(), 0)
+  }
+
+  const confirmShare = async () => {
+    if (!pendingShareId) return
+    const url = `${window.location.origin}/r/${pendingShareId}`
     try {
       await navigator.clipboard.writeText(url)
       toast.success(t("manager:result.share.copied"))
@@ -384,6 +423,17 @@ const ConfigResults = () => {
         confirmLabel={t("manager:bulk.deleteSelected")}
         onConfirm={handleBulkDelete}
         confirmDisabled={bulkProcessing || !isTypeConfirmValid}
+      />
+
+      <AlertDialog
+        open={pendingShareId !== null}
+        onOpenChange={(open) => {
+          if (!open) dismissShare()
+        }}
+        title={t("manager:result.share.confirmTitle")}
+        description={t("manager:result.share.confirmDescription")}
+        confirmLabel={t("manager:result.share.confirmAction")}
+        onConfirm={() => confirmShare()}
       />
 
       {selectedResult && (

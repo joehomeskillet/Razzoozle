@@ -206,6 +206,8 @@
     "saveInterrupted": "Se interrumpió el guardado. Comprueba la versión guardada al reconectar.",
     "saveTimeout": "El servidor aún no ha confirmado el guardado. Recarga el editor para volver a guardar. Tus cambios se conservarán como borrador local.",
     "saveTimeoutCreate": "Antes de volver a guardar, comprueba en la lista de cuestionarios si el cuestionario ya se ha creado.",
+    "saveRetryPending": "El servidor aún no ha confirmado el guardado. Puedes volver a intentarlo aquí.",
+    "retrySave": "Reintentar el guardado",
     "saveUnauthorized": "No se puede guardar. Vuelve a iniciar sesión.",
     "draftPersistFailed": "No se ha podido guardar el borrador localmente. El editor seguirá abierto.",
     "loadError": "No se pudo cargar el cuestionario.",
@@ -219,7 +221,14 @@
     "overwrite": "Sobrescribir de todos modos",
     "testDirty": "La prueba abre la versión guardada. Guarda primero para probar tus cambios.",
     "templateDirty": "La plantilla usa la versión guardada. Guarda primero para incluir tus cambios.",
-    "useSaved": "Usar la versión guardada"
+    "useSaved": "Usar la versión guardada",
+    "saveReconciling": "Conexión interrumpida. El estado guardado se comprobará al reconectar.",
+    "sessionExpired": "Tu sesión ha caducado. Tu borrador sigue guardado en este dispositivo. Vuelve a iniciar sesión.",
+    "deletedTitle": "Este cuestionario se ha eliminado",
+    "deletedDescription": "Puedes guardar tu versión como un cuestionario nuevo.",
+    "saveAsNew": "Guardar como cuestionario nuevo",
+    "openDraftAsNew": "Abrir el borrador como cuestionario nuevo",
+    "startBlank": "Empezar en blanco"
   },
   "sequencing": {
     "itemsLabel": "Elementos en el orden correcto",
@@ -289,6 +298,7 @@
       "sentence": "Oración",
       "tokens": "Palabras",
       "posSet": "Partes de la Oración",
+      "disabledTokens": "Palabras Desactivadas",
       "tolerance": "Tolerancia",
       "decimals": "Lugares Decimales"
     }

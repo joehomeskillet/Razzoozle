@@ -55,7 +55,7 @@
     "duplicate": "«{{name}}» duplizieren",
     "duplicated": "Quiz dupliziert",
     "edit": "«{{name}}» bearbeiten",
-    "import": "Quiz aus JSON importieren",
+    "import": "Quiz aus JSON oder CSV importieren",
     "export": "«{{name}}» als JSON exportieren",
     "exported": "Quiz als JSON exportiert",
     "invalidJson": "Ungültige oder unvollständige JSON-Datei",
@@ -64,6 +64,7 @@
     "pleaseCreate": "Bitte erstelle zuerst ein Quiz",
     "pleaseSelect": "Bitte wähle ein Quiz aus",
     "startGame": "Spiel starten",
+    "openLobby": "Zum Warteraum",
     "archive": "Archivieren",
     "unarchive": "Wiederherstellen",
     "archived": "Archiviert",
@@ -91,7 +92,24 @@
     "selectQuiz": "«{{name}}» auswählen",
     "moreActions": "Weitere Optionen",
     "intro": "Quizze erstellen, bearbeiten und organisieren.",
-    "readError": "Datei konnte nicht gelesen werden"
+    "readError": "Datei konnte nicht gelesen werden",
+    "imported": "Quiz importiert",
+    "csv": {
+      "title": "CSV-Import prüfen",
+      "ready_one": "{{count}} Frage wird importiert.",
+      "ready_other": "{{count}} Fragen werden importiert.",
+      "skipped_one": "{{count}} Zeile wird übersprungen:",
+      "skipped_other": "{{count}} Zeilen werden übersprungen:",
+      "line": "Zeile {{line}}",
+      "confirm": "Importieren",
+      "emptyFile": "Die Datei ist leer.",
+      "missingHeaders": "Die Spalten question, answer1, answer2 und correctIndex werden benötigt.",
+      "unclosedQuote": "Ein Anführungszeichen wird nicht geschlossen. Ab hier wurde nichts gelesen.",
+      "textAfterQuote": "Nach einem schliessenden Anführungszeichen steht weiterer Text.",
+      "extraColumns": "Die Zeile enthält mehr Felder als die Kopfzeile.",
+      "invalidCorrectIndex": "correctIndex muss auf eine ausgefüllte Antwort zeigen. Gezählt werden nur ausgefüllte Antworten, ab 0.",
+      "invalidField": "Ungültiger Wert in «{{field}}»."
+    }
   },
   "result": {
     "delete": "Ergebnis löschen",
@@ -120,6 +138,7 @@
       "incorrect": " Falsch",
       "player": "Spieler",
       "points": "Punkte",
+      "totalPoints": "Gesamtpunkte",
       "rank": "Rang",
       "questionNo": "Frage",
       "question": "Frage",
@@ -142,7 +161,10 @@
     "share": {
       "action": "Link teilen",
       "copied": "Link kopiert",
-      "copyFailed": "Link konnte nicht kopiert werden"
+      "copyFailed": "Link konnte nicht kopiert werden",
+      "confirmTitle": "Ergebnis teilen?",
+      "confirmDescription": "Alle mit diesem Link sehen Namen und Punkte, ohne Anmeldung.",
+      "confirmAction": "Link kopieren"
     },
     "export": {
       "csv": "Als CSV exportieren",
@@ -231,7 +253,10 @@
     },
     "animatedCss": {
       "title": "Animated CSS",
-      "description": "Eigenes CSS für den animierten Hintergrund. Speichern überträgt das aktuelle Theme."
+      "description": "Eigenes CSS für den animierten Hintergrund. Speichern überträgt das aktuelle Theme.",
+      "resetTitle": "Animiertes CSS zurücksetzen?",
+      "resetDescription": "Das animierte CSS wird geleert und das Theme gespeichert.",
+      "resetConfirm": "Zurücksetzen"
     },
     "title": "Entwicklungswerkzeuge",
     "intro": "Diagnose, Testdaten und API-Werkzeuge für den Entwicklungsmodus.",
@@ -304,7 +329,8 @@
       "count": "Wird in 1 Frage verwendet",
       "count_other": "Wird in {{count}} Fragen verwendet"
     },
-    "usageBadge": "{{count}}×"
+    "usageBadge": "{{count}}×",
+    "unsupported": "{{name}}: Format nicht unterstützt (PNG, JPEG, WebP, MP3, WAV, OGG)"
   },
   "catalog": {
     "title": "Fragenkatalog",
@@ -446,6 +472,7 @@
     "codePlaceholder": "ABC123",
     "codeLabel": "Kopplungscode",
     "pair": "Koppeln",
+    "openHere": "Auf diesem Gerät öffnen",
     "paired": "Anzeige gekoppelt",
     "step1": "Verbinde den Pi oder Beamer mit dem Internet. Öffne dort die Adresse dieser Konsole, ersetze darin aber /manager und alles danach durch /display – der grosse Bildschirm zeigt dann einen Kopplungs-Code.",
     "step3": "Dein Handy bleibt die Fernbedienung: Starten, Weiter und Auto-Modus steuerst du von hier.",
@@ -490,6 +517,19 @@
     },
     "sounds": {
       "slots": {
+        "answersMusic": "Antwort-Musik",
+        "answersSound": "Antwort-Sound",
+        "podiumThree": "Podium Platz 3",
+        "podiumSecond": "Podium Platz 2",
+        "podiumFirst": "Podium Platz 1",
+        "podiumSnearRoll": "Podium-Trommelwirbel",
+        "results": "Ergebnis-Sound",
+        "show": "Einblend-Sound",
+        "boump": "Bump-Sound",
+        "tierBronze": "Bronze-Stufe",
+        "tierSilver": "Silber-Stufe",
+        "tierGold": "Gold-Stufe",
+        "tierDiamant": "Diamant-Stufe",
         "flowerFertilizer": "Dünger-Sound (Blüten-Battle)",
         "flowerSunbeam": "Sonnenstrahl-Sound (Blüten-Battle)",
         "flowerAcidRain": "Saurer-Regen-Sound (Blüten-Battle)"
@@ -575,7 +615,8 @@
       "imageUploaded": "Bild hochgeladen",
       "saved": "Design gespeichert"
     },
-    "upload": "Hochladen"
+    "upload": "Hochladen",
+    "leaveDescription": "Deine Änderungen am Design sind nicht gespeichert und gehen beim Verlassen verloren."
   },
   "submissions": {
     "empty": "Keine ausstehenden Vorschläge.",
@@ -623,7 +664,10 @@
       "other": "Sonstiges"
     },
     "submitLinkUnavailable": "Noch nicht verfügbar — dein persönlicher Link wird demnächst aktiviert.",
-    "intro": "Eingereichte Fragen prüfen und freigeben."
+    "intro": "Eingereichte Fragen prüfen und freigeben.",
+    "approved": "Vorschlag genehmigt",
+    "rejected": "Vorschlag abgelehnt",
+    "edited": "Vorschlag gespeichert"
   },
   "selectQuizz": {
     "copySoloLink": "Solo-Link kopieren",
@@ -640,6 +684,8 @@
     "selectClass": "Klasse wählen",
     "chooseClass": "Klasse auswählen …",
     "klassenModeNeedsClass": "Bitte wähle eine Klasse aus",
+    "playWithClassList": "Mit Klassenliste spielen",
+    "playWithClassListDescription": "Kinder treten mit ihrem Namen aus deiner Klassenliste bei.",
     "intro": "Wähle ein Quiz und starte ein Spiel.",
     "optionsTitle": "Spieloptionen",
     "applyOptions": "Optionen übernehmen",
@@ -697,6 +743,8 @@
     "saved": "Gespeichert",
     "reset": "Auf Standard zurücksetzen",
     "resetDone": "Auf Standard zurückgesetzt",
+    "resetTitle": "Achievements zurücksetzen?",
+    "resetDescription": "Die Schwellenwerte werden auf die Standardwerte gesetzt und deaktivierte Achievements wieder aktiviert. Gespeicherte eigene Namen, Beschreibungen und Bonuspunkte bleiben erhalten. Ungespeicherte Änderungen werden verworfen. Die Änderung wird gespeichert.",
     "thresholdHint": {
       "lastPercent": "Letzte % des Zeitfensters",
       "maxMs": "Maximale Antwortzeit (ms)",
@@ -789,7 +837,8 @@
         "description": "Anzahl Sonnenpunkte, ab der ein Power-up angeboten wird."
       },
       "powerupThresholdSavedLocally": "Schwelle {{threshold}} lokal gespeichert — Server-Synchronisierung folgt"
-    }
+    },
+    "intro": "Lege fest, wie Spiele ablaufen und gewertet werden."
   },
   "achievements": {
     "active": "aktiv"
@@ -972,7 +1021,8 @@
       "removed": "Schlüssel entfernt",
       "emptyHeadline": "Keine externen Anbieter",
       "empty": "Der Administrator hat noch keine externen KI-Anbieter eingerichtet.",
-      "remove": "Entfernen"
+      "remove": "Entfernen",
+      "unavailable": "Eigene Schlüssel sind auf dieser Instanz nicht eingerichtet. Du musst nichts tun."
     },
     "welcome": "Willkommen"
   },
@@ -1142,6 +1192,7 @@
   "templates": {
     "title": "Vorlagen",
     "use": "Verwenden",
+    "draft": "Entwurf",
     "open": "Aus Vorlage",
     "dialogTitle": "Vorlage wählen",
     "searchPlaceholder": "Vorlage suchen",

@@ -320,7 +320,7 @@ describe("ExperienceDisplay — Content-Free Display", () => {
     expect(markup).not.toContain('data-testid="question-text"')
   })
 
-  it('terminalView="recap_leaderboard" renders FinalePresenter recap view with Gesamtrangliste text (WP-FIN-SHELL)', () => {
+  it('terminalView="recap_leaderboard" renders the FinalStandings list (WP-FIN-SHELL)', () => {
     const markup = renderToStaticMarkup(
       <ExperienceDisplay
         data={{
@@ -344,7 +344,7 @@ describe("ExperienceDisplay — Content-Free Display", () => {
       />,
     )
 
-    expect(markup).toContain("Gesamtrangliste")
+    expect(markup).toContain('data-testid="final-standings"')
     expect(markup).not.toContain('data-testid="pyramid-display"')
     expect(markup).not.toContain('data-testid="question-text"')
   })
@@ -370,7 +370,7 @@ describe("ExperienceDisplay — Content-Free Display", () => {
     )
 
     expect(markup).toContain('data-testid="pyramid-display"')
-    expect(markup).not.toContain("Gesamtrangliste")
+    expect(markup).not.toContain('data-testid="final-standings"')
     expect(markup).not.toContain('data-testid="finale-container"')
   })
 })

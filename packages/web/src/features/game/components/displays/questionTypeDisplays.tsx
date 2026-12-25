@@ -135,7 +135,10 @@ export const QUESTION_TYPE_DISPLAYS: Partial<
   ),
   matching: (props) => (
     <ResultShell>
-      <MatchingDisplay correctMatches={props.correctMatches} />
+      <MatchingDisplay
+        correctMatches={props.correctMatches}
+        correctAnswer={props.correctAnswer}
+      />
     </ResultShell>
   ),
   "drop-pin": (props) => (

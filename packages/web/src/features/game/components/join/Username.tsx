@@ -19,6 +19,37 @@ import { useTranslation } from "react-i18next"
 
 const USERNAME_MIN_LENGTH = 4
 const USERNAME_MAX_LENGTH = 20
+// Non-key server payloads. Not game:usernameRequired — that copy means the field was empty.
+const GENERAL_JOIN_ERROR_KEY = "game:joinTimeout"
+const CLASS_JOIN_ERROR_KEY = "game:classJoin.error"
+const ERRORS_KEY = /^errors:[A-Za-z][A-Za-z0-9]*\.[A-Za-z][A-Za-z0-9]*$/
+// These confirm or deny that a name is on the class list. Game state stays specific.
+const CLASS_CREDENTIAL_KEYS = new Set([
+  "errors:game.invalidCredentials",
+  "errors:game.alreadyJoined",
+  "errors:game.duplicateName",
+])
+
+// ponytail: SoloNameScreen has its own fieldErrorKey. A shared module would be a new file outside this fix.
+function fieldErrorKey(value: string): string | null {
+  const trimmed = value.trim()
+  if (trimmed.length === 0) return "game:usernameRequired"
+  if (trimmed.length < USERNAME_MIN_LENGTH) return "errors:auth.usernameTooShort"
+  return null
+}
+
+function serverErrorKey(message: string): string {
+  return ERRORS_KEY.test(message) ? message : GENERAL_JOIN_ERROR_KEY
+}
+
+function classServerErrorKey(
+  message: string,
+  keyExists: (key: string) => boolean,
+): string {
+  if (CLASS_CREDENTIAL_KEYS.has(message)) return CLASS_JOIN_ERROR_KEY
+  if (ERRORS_KEY.test(message) && keyExists(message)) return message
+  return GENERAL_JOIN_ERROR_KEY
+}
 
 const Username = () => {
   const { socket } = useSocket()
@@ -28,7 +59,7 @@ const Username = () => {
 
   // Free-text flow state
   const [username, setUsername] = useState("")
-  const [error, setError] = useState(false)
+  const [errorKey, setErrorKey] = useState<string | null>(null)
   const [identifier, setIdentifier] = useState("")
   const [requireIdentifier, setRequireIdentifier] = useState(false)
   const inputRef = useRef<HTMLInputElement>(null)
@@ -38,9 +69,11 @@ const Username = () => {
   const [roster, setRoster] = useState<RosterEntry[]>([])
   const [selectedStudentId, setSelectedStudentId] = useState<number | null>(null)
   const [emojiPin, setEmojiPin] = useState<string[]>(["", "", "", ""])
-  const [klassError, setKlassError] = useState("")
+  const [klassErrorKey, setKlassErrorKey] = useState<string | null>(null)
 
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
+  // Translate on render so a language change updates an alert that is already open.
+  const klassError = klassErrorKey ? t(klassErrorKey) : ""
 
   // Apply SUCCESS_ROOM stash from Room → Username swap (event is not replayed).
   useEffect(() => {
@@ -50,7 +83,7 @@ const Username = () => {
     setKlassen(pendingRoom.klassen)
     if (pendingRoom.klassen) {
       setRoster(pendingRoom.roster)
-      setKlassError("")
+      setKlassErrorKey(null)
     } else {
       setRequireIdentifier(pendingRoom.requireIdentifier)
     }
@@ -62,15 +95,15 @@ const Username = () => {
       return
     }
 
-    const trimmedUsername = username.trim()
-    if (!trimmedUsername || trimmedUsername.length < USERNAME_MIN_LENGTH) {
-      setError(true)
+    const validationError = fieldErrorKey(username)
+    if (validationError) {
+      setErrorKey(validationError)
       inputRef.current?.focus()
 
       return
     }
 
-    setError(false)
+    setErrorKey(null)
     const style =
       AVATAR_STYLES[Math.floor(Math.random() * AVATAR_STYLES.length)]!
     const seed =
@@ -100,6 +133,9 @@ const Username = () => {
     if (!selectedStudent) {
       return
     }
+
+    // Drop the previous alert so the same rejection mounts a new one and is read again.
+    setKlassErrorKey(null)
 
     const style =
       AVATAR_STYLES[Math.floor(Math.random() * AVATAR_STYLES.length)]!
@@ -152,7 +188,7 @@ const Username = () => {
     if (isKlassen) {
       setRoster(rosterData)
       // Clear any previous errors when reconnecting
-      setKlassError("")
+      setKlassErrorKey(null)
     }
 
     // For free-text flow, extract requireIdentifier (backward compat)
@@ -167,19 +203,14 @@ const Username = () => {
     }
   })
 
-  useEvent(EVENTS.GAME.ERROR_MESSAGE, (_message: string) => {
+  useEvent(EVENTS.GAME.ERROR_MESSAGE, (message: string) => {
     if (klassen) {
-      // For class mode, show the non-specific error message
-      // A7: Keep name and PIN prefilled on retry
-      setKlassError(
-        t("game:classJoin.error", {
-          defaultValue: "Name oder PIN stimmen nicht — versuch es nochmal",
-        })
-      )
-    } else {
-      // For free-text mode, show generic error
-      setError(true)
+      // Name and PIN stay filled for the next attempt.
+      setKlassErrorKey(classServerErrorKey(message, (key) => i18n.exists(key)))
+      return
     }
+    setErrorKey(serverErrorKey(message))
+    inputRef.current?.focus()
   })
 
   useEvent(EVENTS.GAME.SUCCESS_JOIN, (payload) => {
@@ -192,8 +223,8 @@ const Username = () => {
     navigate({ to: "/party/$gameId", params: { gameId: payload.gameId } })
   })
 
-  // Class-mode flow
-  if (klassen && roster.length > 0) {
+  // Class mode, including an empty roster. The free-text form would hide klassError.
+  if (klassen) {
     return (
       <Card>
         <div className="space-y-4">
@@ -236,15 +267,11 @@ const Username = () => {
             </div>
           )}
 
-          {/* Error message - aria live for screen readers */}
-          {klassError && (
-            <div
-              role="alert"
-              aria-live="polite"
-              className="mt-2 rounded-lg bg-red-50 p-3 text-sm font-medium text-[var(--state-wrong)]"
-            >
+          {/* Before a name is chosen there is no PIN field to describe. */}
+          {klassError && selectedStudentId === null && (
+            <p role="alert" className="mt-2 rounded-lg bg-state-wrong-soft p-3 text-sm font-medium text-field-ink">
               {klassError}
-            </div>
+            </p>
           )}
 
           {/* Submit button */}
@@ -283,8 +310,8 @@ const Username = () => {
         onChange={(e) => {
           setUsername(e.target.value)
 
-          if (error) {
-            setError(false)
+          if (errorKey) {
+            setErrorKey(null)
           }
         }}
         onKeyDown={handleKeyDown}
@@ -293,15 +320,15 @@ const Username = () => {
         maxLength={USERNAME_MAX_LENGTH}
         autoComplete="nickname"
         autoCapitalize="words"
-        aria-invalid={error}
-        aria-describedby={error ? "username-error" : undefined}
+        aria-invalid={errorKey !== null}
+        aria-describedby={errorKey ? "username-error" : undefined}
       />
-      {error && (
+      {errorKey && (
         <p
           id="username-error"
           className="mt-2 text-sm font-semibold text-red-600"
         >
-          {t("game:usernameRequired")}
+          {t(errorKey)}
         </p>
       )}
       {requireIdentifier && (

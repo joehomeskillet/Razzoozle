@@ -30,15 +30,51 @@ export type TemplateCreateBody = TemplateWriteBody & {
   fromQuizId?: string
 }
 
+/** Error thrown by template REST calls, preserving backend `errors:*` i18n keys. */
+export class TemplateApiError extends Error {
+  readonly key?: string
+
+  constructor(message: string, key?: string) {
+    super(message)
+    this.name = "TemplateApiError"
+    this.key = key
+  }
+}
+
+/**
+ * Localized message for a caught template API error. Raw API text is English and
+ * never shown; without a translated `errors:*` key the fallback applies.
+ */
+export const formatTemplateApiError = (
+  err: unknown,
+  t: (keys: string[]) => string,
+  fallbackKey: string,
+): string =>
+  t(
+    err instanceof TemplateApiError && err.key
+      ? [err.key, fallbackKey]
+      : [fallbackKey],
+  )
+
+const throwTemplateApiError = async (
+  response: Response,
+  fallbackPrefix: string,
+): Promise<never> => {
+  const text = (await response.text()).trim()
+  if (text.startsWith("errors:")) {
+    throw new TemplateApiError(text, text)
+  }
+  throw new TemplateApiError(text ? `${fallbackPrefix}: ${text}` : fallbackPrefix)
+}
+
 /**
  * List all templates (metadata only).
  * GET /api/templates
  */
-export const listTemplates = async (): Promise<TemplateMeta[]> => {
+export const listTemplates = async (): Promise<(TemplateMeta & { canUse: boolean })[]> => {
   const response = await fetchWithAuth("/api/templates")
   if (!response.ok) {
-    const text = await response.text()
-    throw new Error(`Failed to list templates: ${text}`)
+    await throwTemplateApiError(response, "Failed to list templates")
   }
   return response.json()
 }
@@ -50,8 +86,7 @@ export const listTemplates = async (): Promise<TemplateMeta[]> => {
 export const getTemplate = async (id: string): Promise<TemplateFull> => {
   const response = await fetchWithAuth(`/api/templates/${encodeURIComponent(id)}`)
   if (!response.ok) {
-    const text = await response.text()
-    throw new Error(`Failed to get template: ${text}`)
+    await throwTemplateApiError(response, "Failed to get template")
   }
   return response.json()
 }
@@ -69,8 +104,7 @@ export const createTemplate = async (
     body: JSON.stringify(body),
   })
   if (!response.ok) {
-    const text = await response.text()
-    throw new Error(`Failed to create template: ${text}`)
+    await throwTemplateApiError(response, "Failed to create template")
   }
   return response.json()
 }
@@ -89,8 +123,7 @@ export const updateTemplate = async (
     body: JSON.stringify(body),
   })
   if (!response.ok) {
-    const text = await response.text()
-    throw new Error(`Failed to update template: ${text}`)
+    await throwTemplateApiError(response, "Failed to update template")
   }
   return response.json()
 }
@@ -104,8 +137,7 @@ export const deleteTemplate = async (id: string): Promise<void> => {
     method: "DELETE",
   })
   if (!response.ok) {
-    const text = await response.text()
-    throw new Error(`Failed to delete template: ${text}`)
+    await throwTemplateApiError(response, "Failed to delete template")
   }
 }
 
@@ -126,8 +158,7 @@ export const createQuizFromTemplate = async (
     }),
   })
   if (!response.ok) {
-    const text = await response.text()
-    throw new Error(`Failed to create quiz from template: ${text}`)
+    await throwTemplateApiError(response, "Failed to create quiz from template")
   }
   return response.json()
 }

@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest"
 
 import type { ManagerConfig } from "@razzoozle/common/types/manager"
 import { ConfigProvider } from "@razzoozle/web/features/manager/contexts/config-context"
+import managerDe from "@razzoozle/web/locales/de/manager.json"
 
 import ConfigGameMode from "./ConfigGameMode"
 
@@ -207,5 +208,34 @@ describe("ConfigGameMode — Blüten-Battle mode card (WP-FLB-18)", () => {
       html,
     )?.[0]
     expect(thresholdSelect).toContain('value="1" selected')
+  })
+})
+
+function elementText(html: string, openAt: number): string | null {
+  const openEnd = html.indexOf(">", openAt)
+  const close = html.indexOf("</", openEnd)
+  if (openEnd === -1 || close === -1) return null
+  return html.slice(openEnd + 1, close)
+}
+
+describe("ConfigGameMode — page subtitle", () => {
+  it("describes the whole page and stays distinct from the team-mode switch", () => {
+    const html = renderGameMode(baseConfig)
+    const heading = html.indexOf("<h1")
+    const subtitle = elementText(html, html.indexOf("<p", heading))
+    const teamDescription = elementText(
+      html,
+      html.indexOf('id="setting-team-mode-desc"'),
+    )
+
+    expect(subtitle).toBe("manager:gameMode.intro")
+    expect(teamDescription).toBe("manager:gameMode.description")
+    expect(subtitle).not.toBe(teamDescription)
+    expect(managerDe.gameMode.intro).toBe(
+      "Lege fest, wie Spiele ablaufen und gewertet werden.",
+    )
+    expect(managerDe.gameMode.description).toBe(
+      "Im Team-Modus werden Punkte pro Team aufsummiert und eine Team-Rangliste angezeigt.",
+    )
   })
 })

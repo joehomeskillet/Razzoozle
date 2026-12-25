@@ -3,10 +3,7 @@ import Markdown from "@razzoozle/web/components/Markdown"
 import AnswerButton from "@razzoozle/web/features/game/components/AnswerButton"
 import SubmitButton from "./SubmitButton"
 import { useReveal } from "@razzoozle/web/features/game/animation/presets"
-import {
-  ANSWERS_COLORS,
-  ANSWERS_LABELS,
-} from "@razzoozle/web/features/game/utils/answers"
+import { ANSWERS_LABELS } from "@razzoozle/web/features/game/utils/answers"
 import clsx from "clsx"
 import { Check } from "lucide-react"
 import { motion } from "motion/react"
@@ -129,11 +126,11 @@ export default function MultiSelectGrid({
             <AnswerButton
               data-testid={getTileTestId(key)}
               key={key}
+              colorIndex={key}
               aria-pressed={isPicked}
               className={clsx(
                 tileLayout,
                 "break-words hyphens-auto",
-                ANSWERS_COLORS[key],
                 !disabled && PRESS_FEEDBACK,
                 disabled && !isPicked && "opacity-40",
                 selectionRing,

@@ -5,6 +5,7 @@ import { Plus } from "lucide-react"
 import { useState } from "react"
 import { useTranslation } from "react-i18next"
 import { ANSWERS_COLORS } from "@razzoozle/web/features/game/utils/answers"
+import type { TextAnswerFieldProps } from "./TypeAnswerInput"
 
 export interface WordCloudItem {
   text: string
@@ -15,6 +16,7 @@ export interface WordCloudDisplayProps {
   words: WordCloudItem[]
   onSubmitWord?: (text: string) => void
   disabled?: boolean
+  textField?: TextAnswerFieldProps
   maxWords?: number
   testIdPrefix?: string
   className?: string
@@ -24,18 +26,20 @@ export function WordCloudDisplay({
   words,
   onSubmitWord,
   disabled = false,
+  textField,
   maxWords = 50,
   testIdPrefix = "",
   className,
 }: WordCloudDisplayProps) {
   const { t } = useTranslation()
-  const [newWord, setNewWord] = useState("")
+  const [draft, setDraft] = useState("")
+  const newWord = textField?.value ?? draft
 
   const handleWordSubmit = (e: React.FormEvent) => {
     e.preventDefault()
     if (!newWord.trim() || disabled) return
     onSubmitWord?.(newWord.trim())
-    setNewWord("")
+    if (!textField) setDraft("")
   }
 
   const displayedWords = words.slice(0, maxWords)
@@ -61,13 +65,15 @@ export function WordCloudDisplay({
               className="w-full"
               type="text"
               value={newWord}
-              onChange={(e) => setNewWord(e.target.value)}
+              onChange={(e) => (textField?.onChange ?? setDraft)(e.target.value)}
               placeholder={t("game:wordCloud.inputPlaceholder", {
                 defaultValue: "Deinen Begriff eingeben...",
               })}
               disabled={disabled}
               data-testid={`${testIdPrefix}word-cloud-input`}
+              {...textField?.inputProps}
             />
+            {textField?.error}
           </div>
           <Button
             className="w-full sm:w-auto sm:shrink-0"

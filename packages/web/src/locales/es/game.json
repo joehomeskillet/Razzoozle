@@ -865,7 +865,13 @@
       "submit": "Votar",
       "status": {
         "selected": "{{name}} seleccionado",
-        "submitted": "Voto enviado"
+        "sending": "Enviando…",
+        "submitted": "Voto enviado",
+        "rejected": "Voto no aceptado: inténtalo de nuevo",
+        "expired": "Se acabó el tiempo",
+        "awaiting": "Esperando confirmación…",
+        "unconfirmed": "No se recibió confirmación",
+        "error": "Error de conexión: vuelve a cargar la página"
       },
       "options": {
         "fertilizer": {
@@ -896,7 +902,13 @@
       "submit": "Confirmar",
       "status": {
         "selected": "{{name}} seleccionado",
-        "submitted": "Objetivo confirmado"
+        "sending": "Enviando…",
+        "submitted": "Objetivo confirmado",
+        "rejected": "Objetivo no aceptado: inténtalo de nuevo",
+        "expired": "Se acabó el tiempo",
+        "awaiting": "Esperando confirmación…",
+        "unconfirmed": "No se recibió confirmación",
+        "error": "Error de conexión: vuelve a cargar la página"
       },
       "shieldBadge": "Protegido",
       "disabledReason": {
@@ -982,6 +994,23 @@
     "stufenLabel": "Escalón"
   },
   "pyramid": {
+    "item": {
+      "groupLabel": "Objetos",
+      "skip": {
+        "label": "Omitir",
+        "description": "Omite esta pregunta para ti."
+      },
+      "push-down": {
+        "label": "Hacer bajar",
+        "description": "Haz bajar un escalón a otro equipo."
+      },
+      "denied": "{{item}}: no ha funcionado.",
+      "applied": "{{item}}: ¡usado!"
+    },
+    "targetPicker": {
+      "selectingTarget": "Elige un equipo objetivo",
+      "description": "Elige el equipo que baja un escalón."
+    },
     "confidence": {
       "title": "¿Qué tan seguro está tu equipo?",
       "description": "Apuesta bajo, medio o alto antes de que se resuelva el ascenso.",
@@ -1007,6 +1036,7 @@
   "finalResults": {
     "yourRank": "Tu rango",
     "standings": "Resultados finales",
+    "overall": "Clasificación general",
     "points_one": "{{count}} punto",
     "points_other": "{{count}} puntos"
   },

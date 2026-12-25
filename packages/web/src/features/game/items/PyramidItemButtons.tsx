@@ -4,16 +4,16 @@
  * Renders exactly two buttons (Skip + Push-Down) inside the Pyramid player HUD.
  * The buttons are DISABLED when:
  *  - the player has 0 of the corresponding item in their inventory, OR
- *  - the current experience phase is anything other than `question`.
+ *  - the current game status is anything other than `SELECT_ANSWER`, OR
+ *  - the item needs a target team and there is none.
  *
  * Tapping a button is a single-fire action: the local inventory is decremented
  * first (synchronous, optimistic), then the wire event is emitted. A duplicate
  * tap is impossible because the disabled state flips the moment the count
  * drops to 0.
  *
- * Mount contract: render this component inside the Pyramid display / HUD
- * overlay. Pass `phase` from the experience envelope (`data.phase` from
- * `ExperienceTransition`). The component reads everything else from the
+ * Mount contract: render this component on the player route and pass the game
+ * status name as `phase`. The component reads everything else from the
  * player + socket + item-registry stores.
  */
 
@@ -21,6 +21,7 @@ import { useEffect, useState } from "react"
 import { useTranslation } from "react-i18next"
 
 import type { ItemTypeId, PlayerItemResult } from "@razzoozle/common/types/game/socket"
+import { STATUS } from "@razzoozle/common/types/game/status"
 
 import {
   ITEM_DESCRIPTORS,
@@ -29,21 +30,19 @@ import {
 import { useSocket } from "@razzoozle/web/features/game/contexts/socket-context"
 import { useItemRegistryStore } from "@razzoozle/web/features/game/items/itemRegistryStore"
 import { usePlayerStore } from "@razzoozle/web/features/game/stores/player"
+import { useQuestionStore } from "@razzoozle/web/features/game/stores/question"
 import { EVENTS } from "@razzoozle/common/constants"
 import clsx from "clsx"
 import toast from "react-hot-toast"
 import PyramidItemTargetPicker from "@razzoozle/web/features/game/items/PyramidItemTargetPicker"
-import {
-  filterVoteCandidates,
-  type FlowerTeamView,
-} from "@razzoozle/web/features/game/components/player/flower-battle.types"
+import type { FlowerTeamView } from "@razzoozle/web/features/game/components/player/flower-battle.types"
 
-/** The player route mounts this only for game status SELECT_ANSWER. */
-export const PYRAMID_PHASE_SELECT_ANSWER = "question"
+/** The server accepts items only while answers are open. */
+export const PYRAMID_PHASE_SELECT_ANSWER = STATUS.SELECT_ANSWER
 
 export interface PyramidItemButtonsProps {
 
-  /** Phase string from `ExperienceTransition.phase`. */
+  /** Name of the current game status. */
   phase: string
   /** Extra classes for the outer wrapper. */
   className?: string
@@ -52,7 +51,7 @@ export interface PyramidItemButtonsProps {
 /**
  * Decide whether the buttons should be enabled for `phase`. Defensive —
  * the phase can come from the wire as anything; only the exact match
- * `question` opens the buttons. Any drift between TS and Rust is
+ * `SELECT_ANSWER` opens the buttons. Any drift between TS and Rust is
  * surfaced immediately (the buttons stay disabled).
  */
 export const isItemPhaseOpen = (phase: string): boolean =>
@@ -73,13 +72,15 @@ const ItemButton = ({
   disabled: boolean
   onApply: (_id: ItemTypeId) => void
 }) => {
+  const { t } = useTranslation()
   const [iconError, setIconError] = useState(false)
+  const label = t(descriptor.labelKey)
   const hasItem = count > 0
   const isDisabled = disabled || !hasItem
   const buttonClass = clsx(
-    "inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold transition-colors",
-    "border-[var(--border-hairline)] bg-surface text-ink",
-    "hover:bg-surface-3",
+    "inline-flex min-h-11 min-w-11 items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold transition-colors",
+    "border-[var(--border-hairline)] bg-[var(--surface)] text-[color:var(--color-field-ink)]",
+    "hover:brightness-95",
     "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]",
     "disabled:cursor-not-allowed disabled:opacity-50",
   )
@@ -94,14 +95,14 @@ const ItemButton = ({
       data-enabled={!isDisabled ? "true" : "false"}
       disabled={isDisabled}
       onClick={() => onApply(descriptor.id)}
-      aria-label={descriptor.label}
-      title={descriptor.description}
+      aria-label={label}
+      title={t(descriptor.descriptionKey)}
       className={buttonClass}
     >
       {!iconError && (
         <img
           src={descriptor.assetUrl}
-          alt={`${descriptor.label} icon`}
+          alt=""
           width={32}
           height={32}
           onError={() => setIconError(true)}
@@ -109,7 +110,7 @@ const ItemButton = ({
         />
       )}
       <span aria-hidden="true" className="font-bold tabular-nums">
-        {`${descriptor.label} ${count}`}
+        {`${label} ${count}`}
       </span>
     </button>
   )
@@ -118,17 +119,17 @@ const ItemButton = ({
 /**
  * PyramidItemButtons — the actual mount surface. Renders ZERO buttons when
  * the player is not in a Pyramid game (no pyramidPlayerStatus). Renders
- * DISABLED buttons when phase != select_answer (the engine-side phase gate
+ * DISABLED buttons when phase != SELECT_ANSWER (the engine-side phase gate
  * mirrors the client-side one).
  */
 export function PyramidItemButtons({
   phase,
   className,
 }: PyramidItemButtonsProps) {
+  const { t } = useTranslation()
   const { socket, clientId: playerId } = useSocket()
   const gameId = usePlayerStore((s) => s.gameId)
   const pyramidPlayerStatus = usePlayerStore((s) => s.pyramidPlayerStatus)
-  const experienceTransition = usePlayerStore((s) => s.experienceTransition)
 
   const seedIfNeeded = useItemRegistryStore((s) => s.seedIfNeeded)
   const consume = useItemRegistryStore((s) => s.consume)
@@ -142,7 +143,6 @@ export function PyramidItemButtons({
   // renders, which would otherwise change the hook count and crash React).
   const [showPicker, setShowPicker] = useState(false)
   const [pendingItemId, setPendingItemId] = useState<ItemTypeId | null>(null)
-  const { t } = useTranslation()
 
   const isPyramid = pyramidPlayerStatus != null
   const phaseOpen = isItemPhaseOpen(phase)
@@ -160,12 +160,28 @@ export function PyramidItemButtons({
 
   const phaseDisabled = !phaseOpen
 
-  const handleApply = (itemId: ItemTypeId) => {
-    if (!gameId) return
-    if (phaseDisabled) return
+  /** Spends the item on the question that is on screen right now. */
+  const applyItem = (itemId: ItemTypeId, targetTeamId?: string) => {
+    const question = useQuestionStore.getState().questionStates
+    if (!gameId || !question) return
 
     const playerToken = localStorage.getItem(`player_token:${gameId}`)
     if (!playerToken) return
+
+    const result = consume(gameId, playerId, itemId, targetTeamId ?? null)
+    if (!result.consumeOk) return
+
+    socket.emit(EVENTS.PLAYER.ITEM_APPLY, {
+      gameId,
+      questionIndex: question.current - 1,
+      itemId,
+      playerToken,
+      ...(targetTeamId && { targetTeamId }),
+    })
+  }
+
+  const handleApply = (itemId: ItemTypeId) => {
+    if (phaseDisabled) return
 
     // B4: If this item requires a target, open picker instead of applying
     // immediately. `requiresTarget` is owned by the descriptor (single
@@ -178,75 +194,34 @@ export function PyramidItemButtons({
     }
 
     // Skip or other items without targets: apply immediately
-    const result = consume(gameId, playerId, itemId, null)
-    if (!result.consumeOk) return
-
-    socket.emit(EVENTS.PLAYER.ITEM_APPLY, {
-      gameId,
-      itemId,
-      playerToken,
-    })
+    applyItem(itemId)
   }
 
   const handleTargetSelect = (targetTeamName: string) => {
-    if (!gameId || !pendingItemId) return
+    if (!pendingItemId) return
 
-    const playerToken = localStorage.getItem(`player_token:${gameId}`)
-    if (!playerToken) return
-
-    const result = consume(gameId, playerId, pendingItemId, targetTeamName)
-    if (!result.consumeOk) return
-
-    socket.emit(EVENTS.PLAYER.ITEM_APPLY, {
-      gameId,
-      itemId: pendingItemId,
-      playerToken,
-      targetTeamId: targetTeamName,
-    })
-
-    // D4: success feedback for the target-based apply (mirrors the D1 deny
-    // toast pattern). Skip's immediate-apply path stays silent — it never
-    // opens the picker, so there is nothing to confirm.
-    const appliedDescriptor = ITEM_DESCRIPTORS.find(
-      (d) => d.id === pendingItemId,
-    )
-    if (appliedDescriptor) {
-      toast.success(
-        t("game:pyramid.item.applied", {
-          defaultValue: `${appliedDescriptor.label} applied!`,
-          item: appliedDescriptor.label,
-        }),
-      )
-    }
-
+    applyItem(pendingItemId, targetTeamName)
     setShowPicker(false)
     setPendingItemId(null)
   }
 
-  // B4/B3: Build team candidates for picker — `name` carries the wire-stable
-  // teamId (matches `targetTeamId` on the wire and `pyramidPlayerStatus.teamId`
-  // used for `ownTeamName`), not the localised display name. Own team is
-  // filtered out via the shared `filterVoteCandidates` helper (same pattern
-  // as TargetTeamVote's flower-battle target picker) rather than only
-  // disabling it — B3 spec: "Kandidaten = Teams ohne eigenes".
-  const payload = experienceTransition?.payload
-  const allTeamCandidates: FlowerTeamView[] =
-    (payload?.mode === "pyramid" ? payload.data.teamSteps : []).map((ts) => ({
-      name: ts.teamId,
+  // B4/B3: Team candidates for the picker — `name` carries the wire-stable
+  // teamId (matches `targetTeamId` on the wire), not the localised display
+  // name. The server already leaves out the own team.
+  const teamCandidates: FlowerTeamView[] =
+    pyramidPlayerStatus.targetTeamIds.map((teamId) => ({
+      name: teamId,
       effects: [],
       previousAttackerTeamId: undefined,
     }))
-  const teamCandidates = filterVoteCandidates(
-    allTeamCandidates,
-    pyramidPlayerStatus?.teamId ?? "",
-  )
 
   return (
     <div
       data-testid="pyramid-item-buttons"
       data-phase={phase}
       data-phase-open={phaseOpen ? "true" : "false"}
-      aria-label="Pyramid items"
+      role="group"
+      aria-label={t("game:pyramid.item.groupLabel")}
       className={clsx("flex items-center gap-2", className)}
     >
       {ITEM_DESCRIPTORS.map((descriptor) => (
@@ -254,7 +229,10 @@ export function PyramidItemButtons({
           key={descriptor.id}
           descriptor={descriptor}
           count={counts[descriptor.id]}
-          disabled={phaseDisabled}
+          disabled={
+            phaseDisabled ||
+            (descriptor.requiresTarget && teamCandidates.length === 0)
+          }
           onApply={handleApply}
         />
       ))}
@@ -263,7 +241,7 @@ export function PyramidItemButtons({
       <PyramidItemTargetPicker
         isOpen={showPicker}
         candidates={teamCandidates}
-        ownTeamName={pyramidPlayerStatus?.teamId ?? ""}
+        ownTeamName={pyramidPlayerStatus.teamId ?? ""}
         onSelect={handleTargetSelect}
         onClose={() => {
           setShowPicker(false)
@@ -298,21 +276,27 @@ function useItemResultListener(
     const handleItemResult = ({ accepted, itemId }: PlayerItemResult) => {
       if (itemId !== "skip" && itemId !== "push-down") return
 
+      const descriptor = ITEM_DESCRIPTORS.find((d) => d.id === itemId)
+
       if (!accepted) {
         // Server denied — rollback the optimistic decrement and show feedback
         restore(gameId, playerId, itemId)
-        const descriptor = ITEM_DESCRIPTORS.find((d) => d.id === itemId)
         if (descriptor) {
           toast.error(
             t("game:pyramid.item.denied", {
-              defaultValue: `${descriptor.label} denied`,
-              item: descriptor.label,
+              item: t(descriptor.labelKey),
             }),
           )
         }
+      } else if (descriptor?.requiresTarget) {
+        // D4: the inventory was already decremented optimistically. Skip stays
+        // silent, its confirmation is the switch to the waiting screen.
+        toast.success(
+          t("game:pyramid.item.applied", {
+            item: t(descriptor.labelKey),
+          }),
+        )
       }
-      // Accepted case: inventory already decremented optimistically,
-      // and server has now confirmed it. No action needed.
     }
 
     socket.on(EVENTS.PLAYER.ITEM_RESULT, handleItemResult)

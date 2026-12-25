@@ -236,6 +236,18 @@ describe("PyramidScene", () => {
       expect(revisionAfter).toBe(revisionBefore + 1)
     })
 
+    it("leaves the standings to the HTML rank row (no second strip in the canvas)", () => {
+      scene.updateSnapshot({
+        teamSteps: mockTeams,
+        stepCount: 3,
+        background: mockBackground,
+      })
+
+      expect(
+        findLayer(scene.root, "layer-presenter-hud")?.children,
+      ).toHaveLength(0)
+    })
+
     it("populates teamIds from snapshot", () => {
       const snapshot: PyramidSceneSnapshot = {
         teamSteps: [mockTeams[0]!, mockTeams[1]!],

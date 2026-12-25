@@ -14,4 +14,4 @@ optionIndex: number,
 /**
  * Server-minted per-player secret from `game:successJoin` / localStorage.
  */
-playerToken: string, };
+playerToken: string, clientMessageId?: string, };

@@ -56,12 +56,13 @@
     "duplicated": "测验已复制",
     "export": "将“{{name}}”导出为 JSON",
     "exported": "测验已导出为 JSON",
-    "import": "从 JSON 导入测验",
+    "import": "从 JSON 或 CSV 导入测验",
     "none": "尚未创建测验",
     "notFound": "未找到测验",
     "pleaseCreate": "请先创建一个测验",
     "pleaseSelect": "请选择一个测验",
     "startGame": "开始游戏",
+    "openLobby": "进入等候室",
     "invalidJson": "JSON 文件无效或不完整",
     "edit": "编辑“{{name}}”",
     "archive": "归档",
@@ -91,7 +92,24 @@
     "selectQuiz": "选择“{{name}}”",
     "moreActions": "更多选项",
     "intro": "创建、编辑并整理测验。",
-    "readError": "无法读取文件"
+    "readError": "无法读取文件",
+    "imported": "测验已导入",
+    "csv": {
+      "title": "检查 CSV 导入",
+      "ready_one": "将导入 {{count}} 道题目。",
+      "ready_other": "将导入 {{count}} 道题目。",
+      "skipped_one": "将跳过 {{count}} 行：",
+      "skipped_other": "将跳过 {{count}} 行：",
+      "line": "第 {{line}} 行",
+      "confirm": "导入",
+      "emptyFile": "文件为空。",
+      "missingHeaders": "需要 question、answer1、answer2 和 correctIndex 列。",
+      "unclosedQuote": "有引号未闭合。从此处起的内容均未读取。",
+      "textAfterQuote": "右引号后还有其他文本。",
+      "extraColumns": "此行的字段数多于表头。",
+      "invalidCorrectIndex": "correctIndex 必须指向已填写的答案。只计算已填写的答案，从 0 开始。",
+      "invalidField": "“{{field}}”中的值无效。"
+    }
   },
   "result": {
     "delete": "删除结果",
@@ -120,6 +138,7 @@
       "incorrect": " 错误",
       "player": "玩家",
       "points": "分数",
+      "totalPoints": "总分",
       "rank": "排名",
       "questionNo": "题目",
       "question": "题目",
@@ -142,7 +161,10 @@
     "share": {
       "action": "分享链接",
       "copied": "链接已复制",
-      "copyFailed": "无法复制链接"
+      "copyFailed": "无法复制链接",
+      "confirmTitle": "分享这个结果？",
+      "confirmDescription": "拥有此链接的人无需登录即可看到姓名和分数。",
+      "confirmAction": "复制链接"
     },
     "export": {
       "csv": "导出为 CSV",
@@ -194,7 +216,10 @@
     "redactionNotice": "密码、API 令牌和答案解析绝不会被记录。",
     "animatedCss": {
       "title": "动态 CSS",
-      "description": "动画背景的自定义 CSS。保存会应用当前主题。"
+      "description": "动画背景的自定义 CSS。保存会应用当前主题。",
+      "resetTitle": "重置动态 CSS？",
+      "resetDescription": "动态 CSS 将被清空并保存主题。",
+      "resetConfirm": "重置"
     },
     "api": {
       "title": "API 浏览器",
@@ -304,7 +329,8 @@
       "count": "用于 1 个问题",
       "count_other": "用于 {{count}} 个问题"
     },
-    "usageBadge": "{{count}}×"
+    "usageBadge": "{{count}}×",
+    "unsupported": "{{name}}：不支持的格式（PNG、JPEG、WebP、MP3、WAV、OGG）"
   },
   "catalog": {
     "title": "题目题库",
@@ -446,6 +472,7 @@
     "codePlaceholder": "ABC123",
     "codeLabel": "配对码",
     "pair": "配对",
+    "openHere": "在此设备上打开",
     "paired": "显示屏已配对",
     "step1": "将树莓派或投影仪连接到互联网，在上面打开本控制台的网址，但要把 /manager 及其后的所有内容替换为 /display —— 大屏幕随后会显示一个配对码。",
     "step3": "你的手机仍是遥控器：开始、下一题和自动模式都在这里操控。",
@@ -490,6 +517,19 @@
     },
     "sounds": {
       "slots": {
+        "answersMusic": "答题音乐",
+        "answersSound": "答题音效",
+        "podiumThree": "领奖台第三名",
+        "podiumSecond": "领奖台第二名",
+        "podiumFirst": "领奖台第一名",
+        "podiumSnearRoll": "领奖台鼓点",
+        "results": "结果音效",
+        "show": "揭晓音效",
+        "boump": "撞击音效",
+        "tierBronze": "青铜等级",
+        "tierSilver": "白银等级",
+        "tierGold": "黄金等级",
+        "tierDiamant": "钻石等级",
         "flowerFertilizer": "肥料声效（花卉战役）",
         "flowerSunbeam": "阳光束声效（花卉战役）",
         "flowerAcidRain": "酸雨声效（花卉战役）"
@@ -575,7 +615,8 @@
       "imageUploaded": "图片已上传",
       "saved": "设计已保存"
     },
-    "upload": "上传"
+    "upload": "上传",
+    "leaveDescription": "你的设计更改尚未保存，离开后将丢失。"
   },
   "submissions": {
     "empty": "没有待处理的建议。",
@@ -623,7 +664,10 @@
       "other": "其他"
     },
     "submitLinkUnavailable": "暂不可用 — 你的个人链接即将激活。",
-    "intro": "审核提交的题目并予以通过。"
+    "intro": "审核提交的题目并予以通过。",
+    "approved": "建议已批准",
+    "rejected": "建议已拒绝",
+    "edited": "建议已保存"
   },
   "selectQuizz": {
     "copySoloLink": "复制单人链接",
@@ -640,6 +684,8 @@
     "selectClass": "选择班级",
     "chooseClass": "选择一个班级 …",
     "klassenModeNeedsClass": "请选择一个班级",
+    "playWithClassList": "用班级名单进行",
+    "playWithClassListDescription": "学生用你班级名单里的名字加入。",
     "intro": "选择一个测验并开始游戏。",
     "optionsTitle": "游戏选项",
     "applyOptions": "应用选项",
@@ -765,7 +811,8 @@
         "description": "触发道具提供所需的阳光点数。"
       },
       "powerupThresholdSavedLocally": "阈值 {{threshold}} 已本地保存——服务器同步即将推出"
-    }
+    },
+    "intro": "设定对局如何进行以及如何计分。"
   },
   "achievementsConfig": {
     "title": "配置成就",
@@ -780,6 +827,8 @@
     "saved": "已保存",
     "reset": "重置为默认值",
     "resetDone": "已重置为默认值",
+    "resetTitle": "重置成就？",
+    "resetDescription": "阈值将恢复为默认值，已停用的成就将重新启用。已保存的自定义名称、描述和奖励分数将保留。未保存的编辑将被丢弃。更改将保存。",
     "thresholdHint": {
       "lastPercent": "时间窗口的最后百分比",
       "maxMs": "最长答题时间（毫秒）",
@@ -972,7 +1021,8 @@
       "removed": "密钥已删除",
       "emptyHeadline": "无外部提供商",
       "empty": "管理员尚未设置任何外部 AI 提供商。",
-      "remove": "移除"
+      "remove": "移除",
+      "unavailable": "此实例尚未配置个人密钥。你无需进行任何操作。"
     },
     "welcome": "欢迎"
   },
@@ -1142,6 +1192,7 @@
   "templates": {
     "title": "模板",
     "use": "使用",
+    "draft": "草稿",
     "open": "从模板创建",
     "dialogTitle": "选择模板",
     "searchPlaceholder": "搜索模板",

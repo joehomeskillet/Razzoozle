@@ -56,12 +56,13 @@
     "duplicated": "Quiz duplicated",
     "export": "Export “{{name}}” as JSON",
     "exported": "Quiz exported as JSON",
-    "import": "Import quiz from JSON",
+    "import": "Import quiz from JSON or CSV",
     "none": "No quiz created yet",
     "notFound": "No quiz found",
     "pleaseCreate": "Please create a quiz first",
     "pleaseSelect": "Please select a quiz",
     "startGame": "Start game",
+    "openLobby": "To the waiting room",
     "invalidJson": "Invalid or incomplete JSON file",
     "edit": "Edit “{{name}}”",
     "archive": "Archive",
@@ -91,7 +92,24 @@
     "selectQuiz": "Select “{{name}}”",
     "moreActions": "More options",
     "intro": "Create, edit and organise quizzes.",
-    "readError": "Could not read file"
+    "readError": "Could not read file",
+    "imported": "Quiz imported",
+    "csv": {
+      "title": "Check CSV import",
+      "ready_one": "{{count}} question will be imported.",
+      "ready_other": "{{count}} questions will be imported.",
+      "skipped_one": "{{count}} line will be skipped:",
+      "skipped_other": "{{count}} lines will be skipped:",
+      "line": "Line {{line}}",
+      "confirm": "Import",
+      "emptyFile": "The file is empty.",
+      "missingHeaders": "The columns question, answer1, answer2 and correctIndex are required.",
+      "unclosedQuote": "A quotation mark is never closed. Nothing was read from here on.",
+      "textAfterQuote": "There is more text after a closing quotation mark.",
+      "extraColumns": "This row has more fields than the header.",
+      "invalidCorrectIndex": "correctIndex must point to a filled-in answer. Only filled-in answers are counted, starting at 0.",
+      "invalidField": "Invalid value in “{{field}}”."
+    }
   },
   "result": {
     "delete": "Delete result",
@@ -120,6 +138,7 @@
       "incorrect": " Incorrect",
       "player": "Player",
       "points": "Points",
+      "totalPoints": "Total points",
       "rank": "Rank",
       "questionNo": "Question",
       "question": "Question",
@@ -142,7 +161,10 @@
     "share": {
       "action": "Share link",
       "copied": "Link copied",
-      "copyFailed": "Could not copy the link"
+      "copyFailed": "Could not copy the link",
+      "confirmTitle": "Share this result?",
+      "confirmDescription": "Anyone with this link can see names and scores, without signing in.",
+      "confirmAction": "Copy link"
     },
     "export": {
       "csv": "Export as CSV",
@@ -231,7 +253,10 @@
     },
     "animatedCss": {
       "title": "Animated CSS",
-      "description": "Custom CSS for the animated background. Saving applies the current theme."
+      "description": "Custom CSS for the animated background. Saving applies the current theme.",
+      "resetTitle": "Reset animated CSS?",
+      "resetDescription": "Animated CSS is cleared and the theme is saved.",
+      "resetConfirm": "Reset"
     },
     "title": "Developer tools",
     "intro": "Diagnostics, test data and API tools for development mode.",
@@ -304,7 +329,8 @@
       "count": "Used in 1 question",
       "count_other": "Used in {{count}} questions"
     },
-    "usageBadge": "{{count}}×"
+    "usageBadge": "{{count}}×",
+    "unsupported": "{{name}}: unsupported format (PNG, JPEG, WebP, MP3, WAV, OGG)"
   },
   "catalog": {
     "title": "Question catalog",
@@ -446,6 +472,7 @@
     "codePlaceholder": "ABC123",
     "codeLabel": "Pairing code",
     "pair": "Pair",
+    "openHere": "Open on this device",
     "paired": "Display paired",
     "step1": "Connect the Pi or projector to the internet. Open the address of this console there, but replace /manager and everything after it with /display — the big screen then shows a pairing code.",
     "step3": "Your phone stays the remote: start, next and auto-mode are all driven from here.",
@@ -490,6 +517,19 @@
     },
     "sounds": {
       "slots": {
+        "answersMusic": "Answer music",
+        "answersSound": "Answer sound",
+        "podiumThree": "Podium 3rd place",
+        "podiumSecond": "Podium 2nd place",
+        "podiumFirst": "Podium 1st place",
+        "podiumSnearRoll": "Podium drumroll",
+        "results": "Results sound",
+        "show": "Reveal sound",
+        "boump": "Bump sound",
+        "tierBronze": "Bronze tier",
+        "tierSilver": "Silver tier",
+        "tierGold": "Gold tier",
+        "tierDiamant": "Diamond tier",
         "flowerFertilizer": "Fertilizer Sound (Flower Battle)",
         "flowerSunbeam": "Sunbeam Sound (Flower Battle)",
         "flowerAcidRain": "Acid Rain Sound (Flower Battle)"
@@ -575,7 +615,8 @@
       "imageUploaded": "Image uploaded",
       "saved": "Theme saved"
     },
-    "upload": "Upload"
+    "upload": "Upload",
+    "leaveDescription": "Your design changes are not saved and will be lost if you leave."
   },
   "submissions": {
     "empty": "No pending suggestions.",
@@ -623,7 +664,10 @@
       "other": "Other"
     },
     "submitLinkUnavailable": "Not yet available — your personal link will be activated soon.",
-    "intro": "Review submitted questions and approve them."
+    "intro": "Review submitted questions and approve them.",
+    "approved": "Submission approved",
+    "rejected": "Submission rejected",
+    "edited": "Submission saved"
   },
   "selectQuizz": {
     "copySoloLink": "Copy solo link",
@@ -640,6 +684,8 @@
     "selectClass": "Select class",
     "chooseClass": "Choose a class …",
     "klassenModeNeedsClass": "Please select a class",
+    "playWithClassList": "Play with the class list",
+    "playWithClassListDescription": "Children join with their name from your class list.",
     "intro": "Pick a quiz and start a game.",
     "optionsTitle": "Game options",
     "applyOptions": "Apply options",
@@ -765,7 +811,8 @@
         "description": "Sun points required before a power-up is offered."
       },
       "powerupThresholdSavedLocally": "Threshold {{threshold}} saved locally — server sync coming soon"
-    }
+    },
+    "intro": "Set how games run and how they are scored."
   },
   "achievementsConfig": {
     "title": "Configure Achievements",
@@ -780,6 +827,8 @@
     "saved": "Saved",
     "reset": "Reset to defaults",
     "resetDone": "Reset to defaults",
+    "resetTitle": "Reset achievements?",
+    "resetDescription": "Thresholds return to their defaults and disabled achievements are re-enabled. Saved custom names, descriptions and bonus points are preserved. Unsaved edits will be discarded. The change is saved.",
     "thresholdHint": {
       "lastPercent": "Last % of the time window",
       "maxMs": "Max answer time (ms)",
@@ -855,7 +904,8 @@
       "removed": "Key removed",
       "emptyHeadline": "No external providers",
       "empty": "The administrator has not set up any external AI providers yet.",
-      "remove": "Remove"
+      "remove": "Remove",
+      "unavailable": "Personal keys are not set up on this instance. You don’t need to do anything."
     }
   },
   "classes": {
@@ -1142,6 +1192,7 @@
   "templates": {
     "title": "Templates",
     "use": "Use",
+    "draft": "Draft",
     "open": "From Template",
     "dialogTitle": "Choose Template",
     "searchPlaceholder": "Search templates",

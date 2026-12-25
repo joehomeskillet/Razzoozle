@@ -12,7 +12,10 @@ import {
 import type { SubmissionCategory } from "@razzoozle/common/constants"
 import { gameConfigValidator } from "@razzoozle/common/validators/game-config"
 import type { GameConfig } from "@razzoozle/common/validators/game-config"
-import { quizzValidator } from "@razzoozle/common/validators/quizz"
+import {
+  quizzReadValidator,
+  quizzValidator,
+} from "@razzoozle/common/validators/quizz"
 import { themeValidator } from "@razzoozle/common/validators/theme"
 import { submissionRecordValidator } from "@razzoozle/common/validators/submission"
 import {
@@ -141,7 +144,7 @@ export const getAllQuizzes = (): QuizzWithId[] => {
     .flatMap((file) => {
       try {
         const id = file.replace(/\.json$/u, "")
-        const parsed = quizzValidator.safeParse(
+        const parsed = quizzReadValidator.safeParse(
           JSON.parse(fs.readFileSync(getPath(`quizz/${file}`), "utf-8")),
         )
 
@@ -161,7 +164,7 @@ export const getQuizzById = (id: string): QuizzWithId => {
     throw new Error(`Quizz "${id}" not found`)
   }
 
-  const parsed = quizzValidator.safeParse(
+  const parsed = quizzReadValidator.safeParse(
     JSON.parse(fs.readFileSync(file, "utf-8")),
   )
 
@@ -221,9 +224,9 @@ export const updateQuizz = (id: string, data: unknown): { id: string } => {
 }
 
 // Archive toggle: flip the `archived` flag on a quizz without deleting it.
-// Reads the on-disk file through quizzValidator (so the rest of the record is
-// re-validated), sets the flag, and writes it back. assertSafeId guards the
-// path. Mirrors socket setQuizzArchived.
+// Reads the on-disk file through quizzReadValidator (so legacy saved quizzes
+// remain archivable), sets the flag, and writes it back. assertSafeId guards
+// the path. Mirrors socket setQuizzArchived.
 export const setQuizzArchived = (id: string, archived: boolean): void => {
   assertSafeId(id)
 
@@ -233,7 +236,7 @@ export const setQuizzArchived = (id: string, archived: boolean): void => {
     throw new Error(`Quizz "${id}" not found`)
   }
 
-  const parsed = quizzValidator.safeParse(
+  const parsed = quizzReadValidator.safeParse(
     JSON.parse(fs.readFileSync(file, "utf-8")),
   )
 

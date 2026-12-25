@@ -206,6 +206,8 @@
     "saveInterrupted": "Speichern wurde unterbrochen. Prüfe nach dem Verbinden den gespeicherten Stand.",
     "saveTimeout": "Der Server hat das Speichern noch nicht bestätigt. Lade den Editor neu, um wieder speichern zu können. Deine Änderungen bleiben als lokaler Entwurf erhalten.",
     "saveTimeoutCreate": "Prüfe vor dem nächsten Speichern in der Quizliste, ob das Quiz bereits angelegt wurde.",
+    "saveRetryPending": "Der Server hat das Speichern noch nicht bestätigt. Du kannst es hier erneut versuchen.",
+    "retrySave": "Speichern erneut versuchen",
     "saveUnauthorized": "Speichern nicht möglich. Melde dich erneut an.",
     "draftPersistFailed": "Der Entwurf konnte lokal nicht gesichert werden. Der Editor bleibt geöffnet.",
     "loadError": "Das Quiz konnte nicht geladen werden.",
@@ -219,7 +221,14 @@
     "overwrite": "Trotzdem überschreiben",
     "testDirty": "Das Probespiel öffnet den gespeicherten Stand. Speichere zuerst, um deine Änderungen zu testen.",
     "templateDirty": "Die Vorlage übernimmt den gespeicherten Stand. Speichere zuerst, um deine Änderungen zu übernehmen.",
-    "useSaved": "Gespeicherten Stand verwenden"
+    "useSaved": "Gespeicherten Stand verwenden",
+    "saveReconciling": "Verbindung unterbrochen. Der Speicherstand wird nach dem Verbinden abgeglichen.",
+    "sessionExpired": "Deine Sitzung ist abgelaufen. Dein Entwurf bleibt auf diesem Gerät gespeichert. Melde dich neu an.",
+    "deletedTitle": "Dieses Quiz wurde gelöscht",
+    "deletedDescription": "Du kannst deinen Stand als neues Quiz speichern.",
+    "saveAsNew": "Als neues Quiz speichern",
+    "openDraftAsNew": "Entwurf als neues Quiz öffnen",
+    "startBlank": "Leer beginnen"
   },
   "sequencing": {
     "itemsLabel": "Elemente in der richtigen Reihenfolge",
@@ -289,6 +298,7 @@
       "sentence": "Satz",
       "tokens": "Wörter",
       "posSet": "Wortarten",
+      "disabledTokens": "Deaktivierte Wörter",
       "tolerance": "Toleranz",
       "decimals": "Dezimalstellen"
     }

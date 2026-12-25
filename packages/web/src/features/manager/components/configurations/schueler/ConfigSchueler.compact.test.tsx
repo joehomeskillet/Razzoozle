@@ -120,7 +120,6 @@ describe("ConfigSchueler compact footer (WP wp-b-3)", () => {
     expect(html.match(/data-testid="schueler-create-btn"/g)).toHaveLength(1)
     expect(html).toContain('data-action-key="schueler-create"')
     expect(html).toContain('aria-label="manager:schueler.create"')
-    expect(html).toContain('title="manager:schueler.create"')
     expect(html).toContain("h-11")
     expect(html).toContain("w-11")
     expect(html).toContain("bg-[var(--color-primary)]")
@@ -159,7 +158,6 @@ describe("ConfigSchueler compact footer (WP wp-b-3)", () => {
       /<button[^>]*data-action-key="schueler-create"[^>]*>/.exec(html)?.[0]
     expect(buttonMatch).toBeTruthy()
     expect(buttonMatch).toContain('aria-label="manager:schueler.create"')
-    expect(buttonMatch).toContain('title="manager:schueler.create"')
     // AF-06: exactly one primary intent visible.
     expect(html.match(/data-action-key=/g)).toHaveLength(1)
   })

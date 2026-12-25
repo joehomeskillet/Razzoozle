@@ -12,6 +12,7 @@ import { renderToStaticMarkup } from "react-dom/server"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import { EVENTS } from "@razzoozle/common/constants"
+import type { ExperienceTransition } from "@razzoozle/common/types/game/experience"
 import type { FlowerBattlePlayerStatus as FlowerBattlePlayerStatusData } from "@razzoozle/common/types/game/socket"
 import type { Status } from "@razzoozle/common/types/game/status"
 import { STATUS } from "@razzoozle/common/types/game/status"
@@ -29,6 +30,10 @@ type MockPowerupSelection = {
   offerId: string
   optionId: string
   selectedAtServerMs: number
+  targetVote?: {
+    deadlineAtServerMs: number
+    candidates: { teamId: string; shielded: boolean; selectable: boolean }[]
+  }
 }
 
 type PlayerStoreSlice = {
@@ -54,7 +59,7 @@ type PlayerStoreSlice = {
   receiveFlowerBattlePowerupApplied: ReturnType<typeof vi.fn>
   pyramidPlayerStatus: { gameId: string; currentStep: number; maxStep: number } | null
   pyramidStepCount: number | null
-  experienceTransition: { mode?: string; phase?: string } | null
+  experienceTransition: Partial<ExperienceTransition> | null
 }
 
 const playerStore: PlayerStoreSlice = {
@@ -207,20 +212,20 @@ vi.mock("@razzoozle/web/features/game/components/player/TargetTeamVote", () => (
   default: ({
     mode,
     selection,
-    teams,
-    ownTeamName,
   }: {
     mode: string
-    selection?: { optionId: string } | null
-    teams?: unknown[]
-    ownTeamName?: string
+    selection?: {
+      optionId: string
+      targetVote?: { candidates: { teamId: string }[] }
+    } | null
   }) => (
     <div
       data-testid="target-team-vote"
       data-mode={mode}
       data-selection-option={selection?.optionId ?? ""}
-      data-teams-count={teams?.length ?? 0}
-      data-own-team={ownTeamName ?? ""}
+      data-candidates={
+        selection?.targetVote?.candidates.map((c) => c.teamId).join(",") ?? ""
+      }
     />
   ),
 }))
@@ -260,8 +265,7 @@ vi.mock("@razzoozle/web/experiences/pyramid/PyramidPlayerStatus", () => ({
 }))
 
 // B4-B5 (Pyramid items wave): PyramidItemButtons mounts on the player
-// route with the same phase gate (pyramidPlayerStatus + select_answer)
-// that drives PyramidPlayerStatus. Stub it to a tiny marker so this
+// route for pyramidPlayerStatus + game status SELECT_ANSWER. Stub it to a tiny marker so this
 // file stays a route-wiring test, not a re-test of the buttons
 // themselves (PyramidItemButtons.test.tsx owns that surface).
 vi.mock("@razzoozle/web/features/game/items/PyramidItemButtons", () => ({
@@ -318,6 +322,42 @@ const setGameStatus = (name: Status, data: unknown = {}) => {
   playerStore.status = { name, data }
 }
 
+it("renders a polite status outside the game wrapper for waiting and results", () => {
+  const previousStatus = playerStore.status
+  const region = '<div class="sr-only" role="status" aria-live="polite" aria-atomic="true">'
+  const expectAnnouncement = (message: string) => {
+    const html = renderToStaticMarkup(<PlayerGamePage />)
+    expect(html).toContain(`${region}${message}</div><main`)
+  }
+
+  try {
+    playerStore.status = null
+    expect(renderToStaticMarkup(<PlayerGamePage />)).toContain(`${region}</div>`)
+
+    setGameStatus(STATUS.SELECT_ANSWER)
+    expectAnnouncement("")
+
+    setGameStatus(STATUS.WAIT, { text: "game:waitingForAnswers" })
+    expectAnnouncement("game:waitingForAnswers")
+
+    setGameStatus(STATUS.SHOW_RESULT, { message: "game:wrong", correctAnswer: "Bern" })
+    expectAnnouncement("game:wrong — game:reveal.correctAnswer: Bern")
+
+    setGameStatus(STATUS.SHOW_RESULT, {
+      correct: true,
+      message: "game:correct",
+      correctOrder: ["a", "b"],
+      items: [{ id: "a", label: "Morgen" }, { id: "b", label: "Abend" }],
+    })
+    expectAnnouncement("game:correct — game:reveal.correctAnswer: Morgen, Abend")
+
+    setGameStatus(STATUS.SHOW_RESULT, { message: "game:pollThanks", poll: true, correctAnswer: "Bern" })
+    expectAnnouncement("game:pollThanks")
+  } finally {
+    playerStore.status = previousStatus
+  }
+})
+
 /** Finds the handler registered for `event` on the most recent render. */
 const handlerFor = (event: string) => {
   const call = vi.mocked(useEvent).mock.calls.find(([e]) => e === event)
@@ -344,6 +384,7 @@ it("uses the reconnect inventory to render Pyramid item buttons", async () => {
     answeredCount: 1,
     memberCount: 1,
     itemCounts: { skip: 0, pushDown: 3 },
+    targetTeamIds: ["red"],
   }
 
   try {
@@ -358,7 +399,7 @@ it("uses the reconnect inventory to render Pyramid item buttons", async () => {
     playerStore.pyramidPlayerStatus = { ...pyramidPlayerStatus, currentStep: 1, maxStep: 9 }
     itemStore.seedIfNeeded("game-a", "player-a")
 
-    const html = renderToStaticMarkup(<PyramidItemButtons phase="question" />)
+    const html = renderToStaticMarkup(<PyramidItemButtons phase={STATUS.SELECT_ANSWER} />)
     expect(html).toMatch(/data-testid="pyramid-item-btn-skip"[^>]*data-count="0"[^>]* disabled=""/)
     expect(html).toMatch(/data-testid="pyramid-item-btn-push-down"[^>]*data-count="3"[^>]*data-enabled="true"/)
   } finally {
@@ -408,7 +449,6 @@ describe("PlayerGamePage power-up-vote mount gating (FLB-T5)", () => {
     expect(html).toContain('data-testid="flower-powerup-vote"')
     expect(html).toContain('data-offer-id="offer-1"')
     expect(html).toContain('data-testid="target-team-vote"')
-    expect(html).toContain('data-own-team="blue"')
   })
 
   it("passes a null targetVoteSelection for a garbled/unknown optionId, and the parsed PowerupType otherwise", () => {
@@ -716,7 +756,15 @@ describe("PlayerGamePage FLOWER_BATTLE handler wiring (FLB-T5)", () => {
     playerStore.flowerBattlePlayerStatus = makeFlowerStatus({ teamId: "blue" })
     playerStore.flowerBattlePowerup = {
       offer: null,
-      selection: { offerId: "o1", optionId: "acid_rain", selectedAtServerMs: 1 },
+      selection: {
+        offerId: "o1",
+        optionId: "acid_rain",
+        selectedAtServerMs: 1,
+        targetVote: {
+          deadlineAtServerMs: 2,
+          candidates: [{ teamId: "red", shielded: false, selectable: true }],
+        },
+      },
     }
     // Use a non-gameplay status: SHOW_START (pre-gameplay)
     setGameStatus(STATUS.SHOW_START, { time: 5, subject: "Quiz" })
@@ -728,6 +776,7 @@ describe("PlayerGamePage FLOWER_BATTLE handler wiring (FLB-T5)", () => {
     // But TargetTeamVote SHOULD mount because selection exists
     expect(html).toContain('data-testid="target-team-vote"')
     expect(html).toContain('data-selection-option="acid_rain"')
+    expect(html).toContain('data-candidates="red"')
   })
 })
 
@@ -809,72 +858,99 @@ describe("PlayerGamePage lazy-loaded component rendering (PyramidPlayerStatus + 
   })
 })
 
-// B4-B5: PyramidItemButtons mount gating on the player route.
-// Mirrors the FLB-T5 vote-mount gating pattern: PyramidItemButtons is
-// mounted iff pyramidPlayerStatus is set AND experienceTransition.phase
-// is exactly "select_answer". Any other phase (or a classic game without
-// pyramidPlayerStatus) keeps the HUD mount off the wire.
+// B4-B5: PyramidItemButtons mount gating on the player route: mounted iff
+// pyramidPlayerStatus is set AND the game status is SELECT_ANSWER. The display
+// envelope (game:experience) plays no part, players do not get it in-game.
 describe("PlayerGamePage PyramidItemButtons mount gating (B4-B5)", () => {
-  beforeEach(() => {
-    playerStore.status = null
+  const pyramidPlayerStatus = { gameId: "game-a", currentStep: 3, maxStep: 10 }
+
+  /** Static markup shows a lazy component only once its import has settled. */
+  const expectButtonsMounted = () =>
+    vi.waitFor(() => {
+      expect(renderToStaticMarkup(<PlayerGamePage />)).toContain(
+        '<div data-testid="pyramid-item-buttons" data-phase="SELECT_ANSWER">',
+      )
+    })
+
+  beforeEach(async () => {
     playerStore.flowerBattlePlayerStatus = null
-    playerStore.pyramidPlayerStatus = null
+    playerStore.pyramidPlayerStatus = pyramidPlayerStatus
     playerStore.pyramidStepCount = null
     playerStore.flowerBattlePowerup = { offer: null, selection: null }
     playerStore.experienceTransition = null
     playerStore.player = { username: "Ada", points: 0 }
+    setGameStatus(STATUS.SELECT_ANSWER)
+    // Loads the lazy chunk, so the negative cases below cannot pass by default.
+    await expectButtonsMounted()
   })
 
-  it("mounts PyramidItemButtons when pyramidPlayerStatus is set AND phase is select_answer", () => {
-    playerStore.pyramidPlayerStatus = {
-      gameId: "game-a",
-      currentStep: 3,
-      maxStep: 10,
-    }
-    playerStore.experienceTransition = { mode: "pyramidClimb", phase: "select_answer" }
-    setGameStatus(STATUS.SELECT_ANSWER)
-
-    // Just verify that renderToStaticMarkup doesn't crash (lazy component)
-    expect(() => {
-      renderToStaticMarkup(<PlayerGamePage />)
-    }).not.toThrow()
+  it("mounts PyramidItemButtons with the game status while no experience envelope arrived", async () => {
+    expect(playerStore.experienceTransition).toBeNull()
+    await expectButtonsMounted()
   })
 
   it("does NOT mount PyramidItemButtons when pyramidPlayerStatus is null", () => {
-    playerStore.experienceTransition = { mode: "pyramidClimb", phase: "select_answer" }
-    setGameStatus(STATUS.SELECT_ANSWER)
+    playerStore.pyramidPlayerStatus = null
 
-    const html = renderToStaticMarkup(<PlayerGamePage />)
-
-    expect(html).not.toContain('data-testid="pyramid-item-buttons"')
+    expect(renderToStaticMarkup(<PlayerGamePage />)).not.toContain(
+      'data-testid="pyramid-item-buttons"',
+    )
   })
 
-  it("does NOT mount PyramidItemButtons when phase is anything other than select_answer", () => {
-    playerStore.pyramidPlayerStatus = {
-      gameId: "game-a",
-      currentStep: 3,
-      maxStep: 10,
+  it("does NOT mount PyramidItemButtons in any other game status", () => {
+    for (const name of [STATUS.SHOW_QUESTION, STATUS.SHOW_RESULT, STATUS.PAUSED]) {
+      setGameStatus(name)
+      expect(renderToStaticMarkup(<PlayerGamePage />)).not.toContain(
+        'data-testid="pyramid-item-buttons"',
+      )
     }
-    playerStore.experienceTransition = { mode: "pyramidClimb", phase: "show_question" }
-    setGameStatus(STATUS.SHOW_QUESTION)
+  })
+})
 
-    const html = renderToStaticMarkup(<PlayerGamePage />)
-
-    expect(html).not.toContain('data-testid="pyramid-item-buttons"')
+describe("PlayerGamePage end screen", () => {
+  const finale = (mode: string) => ({
+    mode,
+    phase: "game_complete",
+    terminalView: "final_results" as const,
+    resultsProjection: {
+      playerRank: 2,
+      displayResults: [
+        { username: "Fuchs", points: 2103, rank: 1 },
+        { username: "Ada", points: 1850, rank: 2 },
+      ],
+    },
   })
 
-  it("does NOT mount PyramidItemButtons when experienceTransition is null", () => {
-    playerStore.pyramidPlayerStatus = {
-      gameId: "game-a",
-      currentStep: 3,
-      maxStep: 10,
-    }
-    // experienceTransition stays null.
-    setGameStatus(STATUS.SELECT_ANSWER)
+  beforeEach(() => {
+    playerStore.flowerBattlePlayerStatus = null
+    playerStore.pyramidPlayerStatus = null
+    playerStore.flowerBattlePowerup = { offer: null, selection: null }
+  })
 
-    const html = renderToStaticMarkup(<PlayerGamePage />)
+  // Classic games: see "player end screen" in pages/__tests__/finale.test.tsx,
+  // which renders the real PlayerFinished instead of the stub used here.
 
-    expect(html).not.toContain('data-testid="pyramid-item-buttons"')
+  it.each(["flowerBattle", "pyramidClimb", "deepSeaEscape"])(
+    "adds the standings in %s and respects endScreen=private",
+    (mode) => {
+      playerStore.experienceTransition = finale(mode)
+      setGameStatus(STATUS.FINISHED, { endScreen: "full" })
+      const full = renderToStaticMarkup(<PlayerGamePage />)
+      expect(full).toContain('data-testid="finale-container"')
+      expect(full).toContain("Fuchs")
+
+      setGameStatus(STATUS.FINISHED, { endScreen: "private" })
+      expect(renderToStaticMarkup(<PlayerGamePage />)).not.toContain("Fuchs")
+    },
+  )
+
+  it("does not carry an old finale into the next game", () => {
+    playerStore.experienceTransition = finale("flowerBattle")
+    setGameStatus(STATUS.SHOW_START, { time: 3, subject: "Quiz" })
+
+    expect(renderToStaticMarkup(<PlayerGamePage />)).not.toContain(
+      'data-testid="finale-container"',
+    )
   })
 })
 

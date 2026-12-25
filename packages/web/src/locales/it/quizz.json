@@ -206,6 +206,8 @@
     "saveInterrupted": "Il salvataggio è stato interrotto. Controlla la versione salvata dopo la riconnessione.",
     "saveTimeout": "Il server non ha ancora confermato il salvataggio. Ricarica l’editor per poter salvare di nuovo. Le tue modifiche saranno conservate in una bozza locale.",
     "saveTimeoutCreate": "Prima di salvare di nuovo, controlla nell’elenco dei quiz se il quiz è già stato creato.",
+    "saveRetryPending": "Il server non ha ancora confermato il salvataggio. Puoi riprovare qui.",
+    "retrySave": "Riprova a salvare",
     "saveUnauthorized": "Impossibile salvare. Accedi di nuovo.",
     "draftPersistFailed": "Non è stato possibile salvare la bozza in locale. L’editor resta aperto.",
     "loadError": "Impossibile caricare il quiz.",
@@ -219,7 +221,14 @@
     "overwrite": "Sovrascrivi comunque",
     "testDirty": "La prova apre la versione salvata. Salva prima per provare le modifiche.",
     "templateDirty": "Il modello usa la versione salvata. Salva prima per includere le tue modifiche.",
-    "useSaved": "Usa la versione salvata"
+    "useSaved": "Usa la versione salvata",
+    "saveReconciling": "Connessione interrotta. Lo stato salvato verrà verificato dopo la riconnessione.",
+    "sessionExpired": "La tua sessione è scaduta. La bozza resta salvata su questo dispositivo. Accedi di nuovo.",
+    "deletedTitle": "Questo quiz è stato eliminato",
+    "deletedDescription": "Puoi salvare la tua versione come nuovo quiz.",
+    "saveAsNew": "Salva come nuovo quiz",
+    "openDraftAsNew": "Apri la bozza come nuovo quiz",
+    "startBlank": "Inizia da zero"
   },
   "sequencing": {
     "itemsLabel": "Elementi nell’ordine corretto",
@@ -289,6 +298,7 @@
       "sentence": "Frase",
       "tokens": "Parole",
       "posSet": "Parti del Discorso",
+      "disabledTokens": "Parole Disattivate",
       "tolerance": "Tolleranza",
       "decimals": "Decimali"
     }

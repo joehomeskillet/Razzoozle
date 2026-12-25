@@ -25,6 +25,7 @@ import { useTranslation } from "react-i18next"
 
 interface Props {
   data: CommonStatusDataMap["FINISHED"]
+  showStandings?: boolean
 }
 
 const LS_KEY = "rahoot_achievements"
@@ -55,7 +56,13 @@ const tierColors: Record<number, string> = {
   3: "var(--tier-bronze)",
 }
 
-const TopThreeLeaderboard = ({ topPlayers }: { topPlayers: Player[] }) => {
+const TopThreeLeaderboard = ({
+  topPlayers,
+  topThree,
+}: {
+  topPlayers: Player[]
+  topThree: boolean
+}) => {
   const { t } = useTranslation()
   const reveal = useReveal()
 
@@ -63,7 +70,7 @@ const TopThreeLeaderboard = ({ topPlayers }: { topPlayers: Player[] }) => {
     return null
   }
 
-  const displayPlayers = topPlayers.slice(0, 3)
+  const displayPlayers = topThree ? topPlayers.slice(0, 3) : topPlayers
 
   return (
     <motion.section
@@ -77,7 +84,7 @@ const TopThreeLeaderboard = ({ topPlayers }: { topPlayers: Player[] }) => {
         variants={reveal.item()}
         transition={reveal.spring}
       >
-        {t("game:leaderboard.top3")}
+        {t(topThree ? "game:leaderboard.top3" : "game:finalResults.standings")}
       </motion.h3>
 
       <motion.div
@@ -392,7 +399,7 @@ const ShareStickerButton = ({
   )
 }
 
-const PlayerFinished = ({ data }: Props) => {
+const PlayerFinished = ({ data, showStandings = true }: Props) => {
   const { rank, subject, top, recap, endScreen } = data
   const { player } = usePlayerStore()
   const { t } = useTranslation()
@@ -400,7 +407,7 @@ const PlayerFinished = ({ data }: Props) => {
 
   const rankKey = typeof rank === "number" ? rankKeyFor(rank) : null
   const playerRecap = isPlayerRecap(recap) ? recap : null
-  const showPublicRanking = endScreen !== "private"
+  const showPublicRanking = showStandings && endScreen !== "private"
 
   const isTopThree =
     typeof rank === "number" && rank >= 1 && rank <= 3
@@ -459,7 +466,7 @@ const PlayerFinished = ({ data }: Props) => {
       </motion.div>
 
       {showPublicRanking && top && top.length > 0 && (
-        <TopThreeLeaderboard topPlayers={top} />
+        <TopThreeLeaderboard topPlayers={top} topThree={endScreen === "top3"} />
       )}
 
       {playerRecap && (

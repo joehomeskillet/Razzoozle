@@ -6,10 +6,12 @@ import { fireFeedback } from "@razzoozle/web/features/experience-kit/feedback/ex
 import { useExperienceTimeline } from "@razzoozle/web/features/experience/timeline/useExperienceTimeline"
 import { useReveal } from "@razzoozle/web/features/game/animation/presets"
 import AchievementMedal from "@razzoozle/web/features/game/components/AchievementMedal"
+import { FinalStandings } from "@razzoozle/web/features/game/components/display/FinalStandings"
 import RecapSequence from "@razzoozle/web/features/game/components/RecapSequence"
 import TeamLeaderboard from "@razzoozle/web/features/game/components/TeamLeaderboard"
 import TrophySticker from "@razzoozle/web/features/game/components/TrophySticker"
 import { useLowLatencyStore } from "@razzoozle/web/features/game/stores/lowLatency"
+import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
 import { useSoundStore } from "@razzoozle/web/features/game/stores/sound"
 import { ACHIEVEMENT_META } from "@razzoozle/web/features/game/utils/achievements"
 import { monoNow } from "@razzoozle/web/features/game/utils/monoNow"
@@ -40,6 +42,8 @@ export function shouldFireGameWinCelebration(
 
 interface Props {
   data: ManagerStatusDataMap["FINISHED"]
+  /** Host only: beamer and satellite are pure displays without controls. */
+  stickers?: boolean
 }
 
 /** ManagerRecap is discriminated from PlayerRecap by the `superlatives` array. */
@@ -68,11 +72,18 @@ export function deriveApparitionFromElapsed(elapsedMs: number): number {
   if (!Number.isFinite(elapsedMs)) return 0
   return Math.max(
     0,
-    Math.min(PODIUM_REVEAL_STEPS, Math.floor(elapsedMs / PODIUM_REVEAL_STEP_MS)),
+    Math.min(
+      PODIUM_REVEAL_STEPS,
+      Math.floor(elapsedMs / PODIUM_REVEAL_STEP_MS),
+    ),
   )
 }
 
-const usePodiumAnimation = (topLength: number, enabled: boolean) => {
+const usePodiumAnimation = (
+  topLength: number,
+  enabled: boolean,
+  reduced: boolean,
+) => {
   const muted = useSoundStore((s) => s.muted)
   const clockOffsetMs = useLowLatencyStore((s) => s.offsetMs)
 
@@ -113,18 +124,22 @@ const usePodiumAnimation = (topLength: number, enabled: boolean) => {
   }, [enabled, phaseStartedAt, clockOffsetMs])
 
   // Fewer than 3 players: no timed reveal at all (matches the pre-Kit-Timeline
-  // behaviour, which jumped straight to the final step).
-  const skipToEnd = topLength < 3
+  // behaviour, which jumped straight to the final step). Reduced motion shows
+  // the finished podium at once instead of staging it over 8 seconds.
+  const skipToEnd = reduced || topLength < 3
 
-  const timeline = useExperienceTimeline(
-    enabled && !skipToEnd && phaseStartedAt
-      ? {
-          revision: 0,
-          phaseStartedAt,
-          phaseDurationMs: PODIUM_REVEAL_STEPS * PODIUM_REVEAL_STEP_MS,
-        }
-      : null,
+  const timelineInput = useMemo(
+    () =>
+      enabled && !skipToEnd && phaseStartedAt
+        ? {
+            revision: 0,
+            phaseStartedAt,
+            phaseDurationMs: PODIUM_REVEAL_STEPS * PODIUM_REVEAL_STEP_MS,
+          }
+        : null,
+    [enabled, skipToEnd, phaseStartedAt],
   )
+  const timeline = useExperienceTimeline(timelineInput)
 
   const apparition = !enabled
     ? 0
@@ -203,7 +218,7 @@ const Medal = ({ rank }: { rank: number }) => {
 const PodiumMedals = ({
   achievements,
   autoMode = false,
-  isRevealed = false
+  isRevealed = false,
 }: {
   achievements?: string[]
   autoMode?: boolean
@@ -211,11 +226,16 @@ const PodiumMedals = ({
 }) => {
   const [carouselIndex, setCarouselIndex] = useState(0)
 
-  const shown = useMemo(() => (achievements ?? [])
-    .map((id) => ({ id, meta: ACHIEVEMENT_META[id] }))
-    .filter((x): x is { id: string; meta: (typeof ACHIEVEMENT_META)[string] } =>
-      Boolean(x.meta),
-    ), [achievements])
+  const shown = useMemo(
+    () =>
+      (achievements ?? [])
+        .map((id) => ({ id, meta: ACHIEVEMENT_META[id] }))
+        .filter(
+          (x): x is { id: string; meta: (typeof ACHIEVEMENT_META)[string] } =>
+            Boolean(x.meta),
+        ),
+    [achievements],
+  )
 
   if (shown.length === 0) return null
 
@@ -240,11 +260,14 @@ const PodiumMedals = ({
   }, [autoMode, shown.length])
 
   // Determine which achievements to show (carousel or static)
-  const displayed = autoMode && shown.length > 3
-    ? [shown[(carouselIndex) % shown.length],
-       shown[(carouselIndex + 1) % shown.length],
-       shown[(carouselIndex + 2) % shown.length]]
-    : shown.slice(0, 3)
+  const displayed =
+    autoMode && shown.length > 3
+      ? [
+          shown[carouselIndex % shown.length],
+          shown[(carouselIndex + 1) % shown.length],
+          shown[(carouselIndex + 2) % shown.length],
+        ]
+      : shown.slice(0, 3)
 
   return (
     <div className="flex items-center justify-center gap-2 pt-3">
@@ -370,6 +393,7 @@ interface SingleWinnerProps {
   subject: string
   autoMode: boolean
   apparition: number
+  showSticker: boolean
   reveal: ReturnType<typeof useReveal>
 }
 
@@ -378,6 +402,7 @@ const SingleWinner = ({
   subject,
   autoMode,
   apparition,
+  showSticker,
   reveal,
 }: SingleWinnerProps) => {
   const { t } = useTranslation()
@@ -390,15 +415,10 @@ const SingleWinner = ({
       transition={reveal.spring}
       className="flex flex-1 flex-col items-center justify-center gap-6"
     >
-      <Avatar
-        src={p.avatar}
-        name={p.username}
-        size={128}
-        className="mx-auto"
-      />
+      <Avatar src={p.avatar} name={p.username} size={128} className="mx-auto" />
 
       <div className="text-center">
-        <p className="text-lg font-semibold text-[color:var(--color-accent)] mb-2">
+        <p className="mb-2 text-lg font-semibold text-[color:var(--color-accent)]">
           {t("game:podium.firstPlace")}
         </p>
         <p className="text-3xl font-bold text-[color:var(--game-fg)] md:text-4xl lg:text-5xl">
@@ -415,9 +435,13 @@ const SingleWinner = ({
         </p>
       </div>
 
-      <PodiumMedals achievements={p.achievements} autoMode={autoMode} isRevealed={apparition >= 3} />
+      <PodiumMedals
+        achievements={p.achievements}
+        autoMode={autoMode}
+        isRevealed={apparition >= 3}
+      />
 
-      {apparition >= 4 && (
+      {showSticker && (
         <PodiumStickerButton
           rank={1}
           name={p.username}
@@ -432,6 +456,7 @@ const SingleWinner = ({
 
 const Podium = ({
   data: { subject, top: allPlayers, teamStandings, recap, autoMode, endScreen },
+  stickers = false,
 }: Props) => {
   // W1-M3b: "top3" mode caps the podium at the top 3 players. "full" and
   // "private" are unchanged here — the manager always sees the full result
@@ -441,11 +466,29 @@ const Podium = ({
   // Manager view: play the superlative recap BEFORE the podium when present.
   const managerRecap = isManagerRecap(recap) ? recap : null
   const hasRecap = !!managerRecap && managerRecap.superlatives.length > 0
-  const [recapDone, setRecapDone] = useState(!hasRecap)
-
-  const apparition = usePodiumAnimation(top.length, recapDone)
+  const [recapDone, setRecapDone] = useState(false)
 
   const reveal = useReveal()
+
+  // Reduced motion skips the timed recap: the podium must be visible at once.
+  const recapPending = hasRecap && !recapDone && !reveal.reduced
+
+  const apparition = usePodiumAnimation(
+    top.length,
+    !recapPending,
+    reveal.reduced,
+  )
+  const showSticker = stickers && apparition >= 4
+
+  // Host toggle Podium <-> Gesamtrangliste. Handled here rather than in the
+  // routes so the podium stays mounted and does not replay on the way back.
+  const showStandings = useManagerStore(
+    (s) => s.terminalView === "recap_leaderboard",
+  )
+  const [revisited, setRevisited] = useState(false)
+  useEffect(() => {
+    if (showStandings) setRevisited(true)
+  }, [showStandings])
 
   // Game-win confetti (issue 918: raised from the generic "award-reveal"
   // placeholder to the semantic "game-win" kind — see ConfettiAdapter.ts,
@@ -477,260 +520,304 @@ const Podium = ({
 
   return (
     <>
-      {/* Superlative recap reveal — overlays the podium until it completes. */}
-      {/* #76: terminal recap always auto-plays to the podium, independent of the */}
-      {/* in-game manual/auto pacing toggle (same as RoundRecap). */}
-      {hasRecap && !recapDone && (
-        <RecapSequence
-          superlatives={managerRecap.superlatives}
-          autoMode
-          onComplete={() => setRecapDone(true)}
-        />
-      )}
-
-      {apparition >= 3 && top.length >= 3 && !reveal.reduced && (
-        <div className="pointer-events-none absolute min-h-dvh w-full overflow-hidden">
-          <div className="spotlight"></div>
-        </div>
-      )}
-
-      <section
-        data-testid="podium"
-        className={clsx(
-          "relative mx-auto flex w-full max-w-7xl flex-1 flex-col items-center justify-between transition-opacity",
-          { "opacity-0": hasRecap && !recapDone },
+      {!showStandings &&
+        apparition >= 3 &&
+        top.length >= 3 &&
+        !reveal.reduced &&
+        !revisited && (
+          <div className="pointer-events-none absolute inset-0 overflow-hidden">
+            <div className="spotlight"></div>
+          </div>
         )}
+
+      {/* Positioned box: keeps the recap's inset-0 click layer inside the content
+          area, so it never covers the host toolbar (Gesamtrangliste, Beenden). */}
+      <div
+        hidden={showStandings}
+        className={
+          showStandings
+            ? "hidden"
+            : "relative flex w-full flex-1 flex-col lg:min-h-0"
+        }
       >
-        <h2 className="anim-show text-center text-3xl font-bold text-[color:var(--game-fg)] md:text-4xl lg:text-[clamp(3rem,6vh,6rem)]">
-          {subject}
-        </h2>
-
-        {teamStandings && teamStandings.length > 0 && (
-          <TeamLeaderboard standings={teamStandings} />
+        {/* Superlative recap reveal — overlays the podium until it completes. */}
+        {/* #76: terminal recap always auto-plays to the podium, independent of the */}
+        {/* in-game manual/auto pacing toggle (same as RoundRecap). */}
+        {recapPending && (
+          <RecapSequence
+            superlatives={managerRecap.superlatives}
+            autoMode={!showStandings}
+            controls={!showStandings}
+            onComplete={() => setRecapDone(true)}
+          />
         )}
 
-        {top.length === 1 ? (
-          // Single winner layout
-          <SingleWinner
-            player={top[0]}
-            subject={subject}
-            autoMode={autoMode ?? false}
-            apparition={apparition}
-            reveal={reveal}
-          />
-        ) : (
-          // Traditional podium layout for 2+ players
-          <>
-            <div
-              style={{ gridTemplateColumns: `repeat(${topThree.length}, 1fr)` }}
-              className={`grid w-full max-w-200 flex-1 items-end justify-center justify-self-end overflow-x-visible overflow-y-hidden`}
-            >
-              {topThree[1] && (
+        <section
+          data-testid="podium"
+          className={clsx(
+            "relative mx-auto flex w-full max-w-7xl flex-1 flex-col items-center justify-between transition-opacity lg:min-h-0",
+            { "opacity-0": recapPending },
+          )}
+        >
+          <h2 className="anim-show text-center text-3xl font-bold text-[color:var(--game-fg)] md:text-4xl lg:text-[clamp(3rem,6vh,6rem)]">
+            {subject}
+          </h2>
+
+          {teamStandings && teamStandings.length > 0 && (
+            <TeamLeaderboard standings={teamStandings} />
+          )}
+
+          {top.length === 1 ? (
+            // Single winner layout
+            <SingleWinner
+              player={top[0]}
+              subject={subject}
+              autoMode={autoMode ?? false}
+              apparition={apparition}
+              showSticker={showSticker}
+              reveal={reveal}
+            />
+          ) : (
+            // Traditional podium layout for 2+ players. On the big screen the
+            // ranking sits beside the podium: stacked below, it squeezed the
+            // blocks until medals and points were clipped.
+            <div className="flex w-full flex-1 flex-col items-center lg:min-h-0 lg:flex-row lg:items-stretch lg:justify-center lg:gap-8">
+              <div
+                style={{
+                  gridTemplateColumns: `repeat(${topThree.length}, 1fr)`,
+                }}
+                className={`grid min-h-112 w-full max-w-200 flex-1 items-end justify-center justify-self-end overflow-x-visible overflow-y-hidden`}
+              >
+                {topThree[1] && (
+                  <motion.div
+                    variants={reveal.item(RISE)}
+                    initial="hidden"
+                    animate={apparition >= 2 ? "visible" : "hidden"}
+                    transition={reveal.spring}
+                    className="z-20 flex h-3/4 w-full flex-col items-center gap-3"
+                  >
+                    <Avatar
+                      src={topThree[1].avatar}
+                      name={topThree[1].username}
+                      size={56}
+                      className="mx-auto"
+                    />
+                    <p
+                      className={clsx(
+                        "overflow-visible text-center text-2xl font-bold whitespace-nowrap text-[color:var(--game-fg)] md:text-4xl lg:text-[clamp(2rem,4vh,5rem)]",
+                        {
+                          "anim-balanced": apparition >= 4,
+                        },
+                      )}
+                    >
+                      {topThree[1].username}
+                    </p>
+                    <div className="flex h-full w-full flex-col items-center gap-4 rounded-t-xl bg-[var(--color-accent)] pt-6 text-center shadow-2xl">
+                      <motion.div
+                        variants={reveal.pop()}
+                        initial="hidden"
+                        animate={apparition >= 2 ? "visible" : "hidden"}
+                        transition={reveal.snap}
+                      >
+                        <Medal rank={2} />
+                      </motion.div>
+                      <div className="flex flex-col items-center">
+                        <p className="text-sm font-semibold text-white/90">
+                          {t("game:podium.points")}
+                        </p>
+                        <p className="text-3xl font-bold text-white tabular-nums drop-shadow-sm md:text-4xl lg:text-[clamp(2rem,5vh,6rem)]">
+                          {topThree[1].points}
+                        </p>
+                      </div>
+                      <PodiumMedals
+                        achievements={topThree[1].achievements}
+                        autoMode={autoMode}
+                        isRevealed={apparition >= 2}
+                      />
+                      {showSticker && (
+                        <PodiumStickerButton
+                          rank={rankOf[1]}
+                          name={topThree[1].username}
+                          points={topThree[1].points}
+                          subject={subject}
+                          achievements={topThree[1].achievements}
+                        />
+                      )}
+                    </div>
+                  </motion.div>
+                )}
+
                 <motion.div
                   variants={reveal.item(RISE)}
                   initial="hidden"
-                  animate={apparition >= 2 ? "visible" : "hidden"}
+                  animate={apparition >= 3 ? "visible" : "hidden"}
                   transition={reveal.spring}
-                  className="z-20 flex h-[50%] w-full flex-col items-center justify-center gap-3"
+                  className={clsx(
+                    "z-30 flex h-5/6 w-full flex-col items-center gap-3",
+                    {
+                      "md:min-w-64": topThree.length < 2,
+                    },
+                  )}
                 >
                   <Avatar
-                    src={topThree[1].avatar}
-                    name={topThree[1].username}
-                    size={56}
+                    src={topThree[0].avatar}
+                    name={topThree[0].username}
+                    size={72}
                     className="mx-auto"
                   />
                   <p
                     className={clsx(
-                      "overflow-visible text-center text-2xl font-bold whitespace-nowrap text-[color:var(--game-fg)] md:text-4xl lg:text-[clamp(2rem,4vh,5rem)]",
-                      {
-                        "anim-balanced": apparition >= 4,
-                      },
+                      "overflow-visible text-center text-2xl font-bold whitespace-nowrap text-[color:var(--game-fg)] opacity-0 md:text-4xl lg:text-[clamp(2rem,4vh,5rem)]",
+                      { "anim-balanced opacity-100": apparition >= 4 },
                     )}
                   >
-                    {topThree[1].username}
+                    {topThree[0].username}
                   </p>
                   <div className="flex h-full w-full flex-col items-center gap-4 rounded-t-xl bg-[var(--color-accent)] pt-6 text-center shadow-2xl">
                     <motion.div
                       variants={reveal.pop()}
                       initial="hidden"
-                      animate={apparition >= 2 ? "visible" : "hidden"}
+                      animate={apparition >= 3 ? "visible" : "hidden"}
                       transition={reveal.snap}
                     >
-                      <Medal rank={2} />
+                      <Medal rank={1} />
                     </motion.div>
                     <div className="flex flex-col items-center">
                       <p className="text-sm font-semibold text-white/90">
                         {t("game:podium.points")}
                       </p>
                       <p className="text-3xl font-bold text-white tabular-nums drop-shadow-sm md:text-4xl lg:text-[clamp(2rem,5vh,6rem)]">
-                        {topThree[1].points}
+                        {topThree[0].points}
                       </p>
                     </div>
-                    <PodiumMedals achievements={topThree[1].achievements} autoMode={autoMode} isRevealed={apparition >= 2} />
-                    {apparition >= 4 && (
+                    <PodiumMedals
+                      achievements={topThree[0].achievements}
+                      autoMode={autoMode}
+                      isRevealed={apparition >= 3}
+                    />
+                    {showSticker && (
                       <PodiumStickerButton
-                        rank={rankOf[1]}
-                        name={topThree[1].username}
-                        points={topThree[1].points}
+                        rank={rankOf[0]}
+                        name={topThree[0].username}
+                        points={topThree[0].points}
                         subject={subject}
-                        achievements={topThree[1].achievements}
+                        achievements={topThree[0].achievements}
                       />
                     )}
                   </div>
                 </motion.div>
-              )}
 
-              <motion.div
-                variants={reveal.item(RISE)}
-                initial="hidden"
-                animate={apparition >= 3 ? "visible" : "hidden"}
-                transition={reveal.spring}
-                className={clsx(
-                  "z-30 flex h-[60%] w-full flex-col items-center gap-3",
-                  {
-                    "md:min-w-64": topThree.length < 2,
-                  },
-                )}
-              >
-                <Avatar
-                  src={topThree[0].avatar}
-                  name={topThree[0].username}
-                  size={72}
-                  className="mx-auto"
-                />
-                <p
-                  className={clsx(
-                    "overflow-visible text-center text-2xl font-bold whitespace-nowrap text-[color:var(--game-fg)] opacity-0 md:text-4xl lg:text-[clamp(2rem,4vh,5rem)]",
-                    { "anim-balanced opacity-100": apparition >= 4 },
-                  )}
-                >
-                  {topThree[0].username}
-                </p>
-                <div className="flex h-full w-full flex-col items-center gap-4 rounded-t-xl bg-[var(--color-accent)] pt-6 text-center shadow-2xl">
+                {topThree[2] && (
                   <motion.div
-                    variants={reveal.pop()}
+                    variants={reveal.item(RISE)}
                     initial="hidden"
-                    animate={apparition >= 3 ? "visible" : "hidden"}
-                    transition={reveal.snap}
+                    animate={apparition >= 1 ? "visible" : "hidden"}
+                    transition={reveal.spring}
+                    className="z-10 flex h-2/3 w-full flex-col items-center gap-3"
                   >
-                    <Medal rank={1} />
-                  </motion.div>
-                  <div className="flex flex-col items-center">
-                    <p className="text-sm font-semibold text-white/90">
-                      {t("game:podium.points")}
-                    </p>
-                    <p className="text-3xl font-bold text-white tabular-nums drop-shadow-sm md:text-4xl lg:text-[clamp(2rem,5vh,6rem)]">
-                      {topThree[0].points}
-                    </p>
-                  </div>
-                  <PodiumMedals achievements={topThree[0].achievements} autoMode={autoMode} isRevealed={apparition >= 3} />
-                  {apparition >= 4 && (
-                    <PodiumStickerButton
-                      rank={rankOf[0]}
-                      name={topThree[0].username}
-                      points={topThree[0].points}
-                      subject={subject}
-                      achievements={topThree[0].achievements}
+                    <Avatar
+                      src={topThree[2].avatar}
+                      name={topThree[2].username}
+                      size={56}
+                      className="mx-auto"
                     />
-                  )}
-                </div>
-              </motion.div>
-
-              {topThree[2] && (
-                <motion.div
-                  variants={reveal.item(RISE)}
-                  initial="hidden"
-                  animate={apparition >= 1 ? "visible" : "hidden"}
-                  transition={reveal.spring}
-                  className="z-10 flex h-[40%] w-full flex-col items-center gap-3"
-                >
-                  <Avatar
-                    src={topThree[2].avatar}
-                    name={topThree[2].username}
-                    size={56}
-                    className="mx-auto"
-                  />
-                  <p
-                    className={clsx(
-                      "overflow-visible text-center text-2xl font-bold whitespace-nowrap text-[color:var(--game-fg)] md:text-4xl lg:text-[clamp(2rem,4vh,5rem)]",
-                      {
-                        "anim-balanced": apparition >= 4,
-                      },
-                    )}
-                  >
-                    {topThree[2].username}
-                  </p>
-                  <div className="flex h-full w-full flex-col items-center gap-4 rounded-t-xl bg-[var(--color-accent)] pt-6 text-center shadow-2xl">
-                    <motion.div
-                      variants={reveal.pop()}
-                      initial="hidden"
-                      animate={apparition >= 1 ? "visible" : "hidden"}
-                      transition={reveal.snap}
+                    <p
+                      className={clsx(
+                        "overflow-visible text-center text-2xl font-bold whitespace-nowrap text-[color:var(--game-fg)] md:text-4xl lg:text-[clamp(2rem,4vh,5rem)]",
+                        {
+                          "anim-balanced": apparition >= 4,
+                        },
+                      )}
                     >
-                      <Medal rank={3} />
-                    </motion.div>
+                      {topThree[2].username}
+                    </p>
+                    <div className="flex h-full w-full flex-col items-center gap-4 rounded-t-xl bg-[var(--color-accent)] pt-6 text-center shadow-2xl">
+                      <motion.div
+                        variants={reveal.pop()}
+                        initial="hidden"
+                        animate={apparition >= 1 ? "visible" : "hidden"}
+                        transition={reveal.snap}
+                      >
+                        <Medal rank={3} />
+                      </motion.div>
 
-                    <div className="flex flex-col items-center">
-                      <p className="text-sm font-semibold text-white/90">
-                        {t("game:podium.points")}
-                      </p>
-                      <p className="text-3xl font-bold text-white tabular-nums drop-shadow-sm md:text-4xl lg:text-[clamp(2rem,5vh,6rem)]">
-                        {topThree[2].points}
-                      </p>
-                    </div>
-                    <PodiumMedals achievements={topThree[2].achievements} autoMode={autoMode} isRevealed={apparition >= 1} />
-                    {apparition >= 4 && (
-                      <PodiumStickerButton
-                        rank={rankOf[2]}
-                        name={topThree[2].username}
-                        points={topThree[2].points}
-                        subject={subject}
+                      <div className="flex flex-col items-center">
+                        <p className="text-sm font-semibold text-white/90">
+                          {t("game:podium.points")}
+                        </p>
+                        <p className="text-3xl font-bold text-white tabular-nums drop-shadow-sm md:text-4xl lg:text-[clamp(2rem,5vh,6rem)]">
+                          {topThree[2].points}
+                        </p>
+                      </div>
+                      <PodiumMedals
                         achievements={topThree[2].achievements}
+                        autoMode={autoMode}
+                        isRevealed={apparition >= 1}
                       />
-                    )}
+                      {showSticker && (
+                        <PodiumStickerButton
+                          rank={rankOf[2]}
+                          name={topThree[2].username}
+                          points={topThree[2].points}
+                          subject={subject}
+                          achievements={topThree[2].achievements}
+                        />
+                      )}
+                    </div>
+                  </motion.div>
+                )}
+              </div>
+
+              {showRankingList && (
+                <motion.div
+                  initial={{ opacity: 0 }}
+                  animate={apparition >= 4 ? { opacity: 1 } : { opacity: 0 }}
+                  transition={
+                    reveal.reduced ? reveal.spring : { delay: 1, duration: 0.5 }
+                  }
+                  className="mt-6 w-full px-4 lg:mt-0 lg:max-h-full lg:max-w-sm lg:self-center lg:overflow-y-auto"
+                >
+                  <h3 className="mb-4 text-center text-lg font-semibold text-[color:var(--game-fg)]">
+                    {t("game:podium.ranking")}
+                  </h3>
+                  <div className="mx-auto max-w-md space-y-2">
+                    {rankingList.map((player, idx) => (
+                      <div
+                        key={player.username}
+                        className="flex items-center gap-3 rounded-lg border border-[color:var(--color-accent)]/30 bg-[color:var(--color-accent)]/10 px-4 py-2"
+                      >
+                        <span className="min-w-8 font-semibold text-[color:var(--color-accent)]">
+                          #{idx + 4}
+                        </span>
+                        <Avatar
+                          src={player.avatar}
+                          name={player.username}
+                          size={32}
+                        />
+                        <span className="flex-1 font-medium text-[color:var(--game-fg)]">
+                          {player.username}
+                        </span>
+                        <span className="text-sm font-semibold text-[color:var(--game-fg)]">
+                          {player.points}
+                        </span>
+                      </div>
+                    ))}
                   </div>
                 </motion.div>
               )}
             </div>
-
-            {showRankingList && (
-              <motion.div
-                initial={{ opacity: 0 }}
-                animate={apparition >= 4 ? { opacity: 1 } : { opacity: 0 }}
-                transition={{ delay: 1, duration: 0.5 }}
-                className="w-full mt-6 px-4"
-              >
-                <h3 className="text-center text-lg font-semibold text-[color:var(--game-fg)] mb-4">
-                  {t("game:podium.ranking")}
-                </h3>
-                <div className="space-y-2 max-w-md mx-auto">
-                  {rankingList.map((player, idx) => (
-                    <div
-                      key={player.username}
-                      className="flex items-center gap-3 px-4 py-2 rounded-lg bg-[color:var(--color-accent)]/10 border border-[color:var(--color-accent)]/30"
-                    >
-                      <span className="font-semibold text-[color:var(--color-accent)] min-w-8">
-                        #{idx + 4}
-                      </span>
-                      <Avatar
-                        src={player.avatar}
-                        name={player.username}
-                        size={32}
-                      />
-                      <span className="flex-1 font-medium text-[color:var(--game-fg)]">
-                        {player.username}
-                      </span>
-                      <span className="text-sm font-semibold text-[color:var(--game-fg)]">
-                        {player.points}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              </motion.div>
-            )}
-          </>
-        )}
-      </section>
+          )}
+        </section>
+      </div>
+      {showStandings && (
+        <FinalStandings
+          rows={top.map(({ username, points }, index) => ({
+            username,
+            points,
+            rank: index + 1,
+          }))}
+        />
+      )}
     </>
   )
 }

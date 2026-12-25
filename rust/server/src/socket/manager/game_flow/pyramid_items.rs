@@ -16,8 +16,6 @@ use razzoozle_protocol::player::ItemTypeId;
 pub(crate) struct PyramidItemGrantEvent {
     pub team_id: String,
     pub item_id: ItemTypeId,
-    /// Authoritative post-grant count for the item_id (inventory cap applied).
-    pub new_count: u8,
 }
 
 /// Evaluate pyramid item grants based on current team steps vs. pickup positions.
@@ -82,17 +80,15 @@ pub(crate) fn evaluate_pyramid_item_grants(game: &mut Game) -> Vec<PyramidItemGr
                 .collect();
 
             for client_id in team_members {
-                if let Some(new_count) = grant_item_to_player(game, &client_id, slot_item_id) {
-                    // Event generation: only emit once per (team, slot, item) even if multiple players.
-                    if !events.iter().any(|e: &PyramidItemGrantEvent| {
-                        e.team_id == *winning_team_id && e.item_id == slot_item_id
-                    }) {
-                        events.push(PyramidItemGrantEvent {
-                            team_id: winning_team_id.clone(),
-                            item_id: slot_item_id,
-                            new_count,
-                        });
-                    }
+                grant_item_to_player(game, &client_id, slot_item_id);
+                // Event generation: only emit once per (team, slot, item) even if multiple players.
+                if !events.iter().any(|e: &PyramidItemGrantEvent| {
+                    e.team_id == *winning_team_id && e.item_id == slot_item_id
+                }) {
+                    events.push(PyramidItemGrantEvent {
+                        team_id: winning_team_id.clone(),
+                        item_id: slot_item_id,
+                    });
                 }
             }
 
@@ -114,8 +110,7 @@ pub(crate) fn evaluate_pyramid_item_grants(game: &mut Game) -> Vec<PyramidItemGr
 }
 
 /// Increments one player's item count, respecting the cap of 3 per item.
-/// Returns the new count after the increment (clamped to cap), or None if player not found.
-fn grant_item_to_player(game: &mut Game, client_id: &str, item_id: ItemTypeId) -> Option<u8> {
+fn grant_item_to_player(game: &mut Game, client_id: &str, item_id: ItemTypeId) {
     let inventory = game
         .player_item_inventories
         .entry(client_id.to_string())
@@ -128,7 +123,6 @@ fn grant_item_to_player(game: &mut Game, client_id: &str, item_id: ItemTypeId) -
 
     // Inventory cap: max 3 per item (Owner decision, conservative).
     *count_ref = (*count_ref).saturating_add(1).min(3);
-    Some(*count_ref)
 }
 
 /// Fetch current team step for grant evaluation.

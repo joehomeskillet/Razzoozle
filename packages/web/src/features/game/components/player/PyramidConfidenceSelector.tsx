@@ -4,6 +4,7 @@ import Button from "@razzoozle/web/components/Button"
 import { useSocket } from "@razzoozle/web/features/game/contexts/socket-context"
 import { usePlayerStore } from "@razzoozle/web/features/game/stores/player"
 import clsx from "clsx"
+import { Check } from "lucide-react"
 import { useEffect, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 
@@ -20,7 +21,7 @@ export interface PyramidConfidenceSelectorProps {
 /**
  * PyramidClimb confidence wager UI (WP conf-1).
  *
- * Mount on the player SELECT_ANSWER screen AFTER the answer is submitted.
+ * Mount while the player waits for other answers or reconnects after answering.
  * The team votes on the confidence level (High/Medium/Low) before the answer is
  * revealed, following Blüten-Battle voting patterns. Higher stakes = more points if
  * correct, costs more if wrong. Emits `player:selectConfidence` with SEC-01
@@ -125,15 +126,22 @@ export function PyramidConfidenceSelector({
               disabled={cardsDisabled}
               onClick={() => handleSelect(level)}
               className={clsx(
-                "rounded-[var(--radius-theme)] border px-2 py-3 text-sm font-semibold text-ink transition-colors",
+                "relative rounded-[var(--radius-theme)] border border-[var(--border-hairline)] bg-[var(--surface)] px-2 py-3 text-sm font-semibold text-ink transition-colors",
                 "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]",
-                isSelected
-                  ? "border-[var(--border-strong)] bg-[var(--surface-raised)]"
-                  : "border-[var(--border-hairline)] bg-[var(--surface)]",
+                // Stage ink, not the themeable accent: the ring must stay visible on white.
+                isSelected && "ring-2 ring-[var(--game-fg)]",
                 cardsDisabled && "cursor-not-allowed opacity-60",
               )}
             >
               {t(`game:pyramid.confidence.levels.${level}`)}
+              {isSelected && (
+                <Check
+                  aria-hidden="true"
+                  data-testid={`pyramid-confidence-${level}-check`}
+                  strokeWidth={3}
+                  className="absolute top-1 right-1 size-3.5"
+                />
+              )}
             </button>
           )
         })}

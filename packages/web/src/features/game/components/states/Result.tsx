@@ -1,4 +1,5 @@
 import type { CommonStatusDataMap } from "@razzoozle/common/types/game/status"
+import { matchingRevealChips } from "@razzoozle/web/features/game/components/displays/MatchingDisplay"
 import { AnswerRevealPanel } from "@razzoozle/web/features/game/components/stage/AnswerRevealPanel"
 import CricleCheck from "@razzoozle/web/features/game/components/icons/CricleCheck"
 import CricleXmark from "@razzoozle/web/features/game/components/icons/CricleXmark"
@@ -97,6 +98,11 @@ const Result = ({
   // Map IDs → labels via items for display; fall back to the raw id.
   const sequencingLabel = (id: string) =>
     items?.find((it) => it.id === id)?.label ?? id
+
+  // Pairs come from correctAnswer ("left → right", joined with " · ").
+  // Mismatched part count (a label contains " · ") keeps the target labels.
+  // slotCorrectAnswers above still compares against correctMatches.
+  const matchingChips = matchingRevealChips(correctAnswer, correctMatches)
 
   // Hide points display for players only; managers/presenters always see them
   const showPoints = audience !== "player"
@@ -384,8 +390,6 @@ const Result = ({
           />
         </motion.div>
       ) : !poll && correctMatches && correctMatches.length > 0 ? (
-        // W1a matching: one chip per left item's correct option (the payload
-        // carries option labels only — no left labels to pair for tokenPos).
         <motion.div
           className="mx-auto mt-[var(--game-space-4)] w-full max-w-3xl px-4"
           variants={reveal.pop()}
@@ -396,7 +400,7 @@ const Result = ({
           <AnswerRevealPanel
             variant="chips"
             title={t("game:matching.correctMatches")}
-            chips={correctMatches}
+            chips={matchingChips}
           />
         </motion.div>
       ) : !poll && correctChunks ? (

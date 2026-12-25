@@ -5,12 +5,6 @@ import { DEFAULT_THEME, type Theme } from "@razzoozle/common/types/theme"
 // also guards client-side; this stays as a second line of defence.
 export const MAX_UPLOAD_BYTES = 8 * 1024 * 1024
 
-// The kind of theme operation currently awaiting a server response. THEME_ERROR
-// carries no slot/context, so we track the last action explicitly to route the
-// failure (and clear the right pending state) instead of guessing from
-// pendingSlot, which can misattribute a save error to an in-flight upload slot.
-export type ThemeAction = "upload" | "save" | "template"
-
 // Registry-driven token pickers (contract §10). The two cards below render every
 // THEME_TOKENS entry as a color input bound to its dot-path; grouping the doc's
 // five `group`s into two cards keeps the editor compact. Order within a card

@@ -321,4 +321,49 @@ test.describe("narrow class list", () => {
 
     expect(errors, errors.join("\n")).toEqual([])
   })
+
+  test("reaches clipped actions and scrolls the next tab stop into view", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.goto(url, { waitUntil: "load", timeout: 120_000 })
+    const trigger = page.getByRole("button", { name: "manager:quizz.moreActions" }).nth(2)
+    const next = page.getByRole("checkbox", { name: "Klasse auswählen: Klasse 4" })
+    const clip = page.locator("#clip")
+    await expect(trigger).toBeVisible({ timeout: 60_000 })
+    await trigger.evaluate((el) => {
+      const panel = document.getElementById("clip")!
+      panel.style.height = "240px"
+      el.scrollIntoView({ block: "center" })
+      el.focus({ preventScroll: true })
+    })
+
+    const panel = await boxOf(clip)
+    const anchor = await boxOf(trigger)
+    const scrollTop = await clip.evaluate((el) => el.scrollTop)
+    expect(anchor.y - panel.y).toBeLessThan(132)
+    expect(panel.y + panel.height - anchor.y - anchor.height).toBeLessThan(132)
+
+    await page.keyboard.press("Enter")
+    const menu = page.getByRole("menu")
+    const remove = menu.getByRole("menuitem", { name: "manager:classes.deleteClass" })
+    await page.keyboard.press("End")
+    await expect(remove).toBeFocused()
+    expect(await clip.evaluate((el) => el.scrollTop)).toBeCloseTo(scrollTop, 0)
+    expect(await remove.evaluate((el) => {
+      const { x, y, width, height } = el.getBoundingClientRect()
+      return el.contains(document.elementFromPoint(x + width / 2, y + height / 2))
+    })).toBe(true)
+
+    await page.keyboard.press("Escape")
+    await trigger.evaluate((el) => {
+      const panel = document.getElementById("clip")!
+      panel.scrollTop += el.getBoundingClientRect().bottom - panel.getBoundingClientRect().bottom + 2
+    })
+    await expect(next).not.toBeInViewport()
+    await page.keyboard.press("Enter")
+    await expect(menu.getByRole("menuitem").first()).toBeFocused()
+    await page.keyboard.press("Tab")
+    await expect(menu).toHaveCount(0)
+    await expect(next).toBeFocused()
+    await expect(next).toBeInViewport({ ratio: 1 })
+  })
 })

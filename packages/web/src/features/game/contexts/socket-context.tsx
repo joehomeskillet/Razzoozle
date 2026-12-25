@@ -31,90 +31,17 @@ type TypedSocket = Socket<ServerToClientEvents, ClientToServerEvents>
 // in sync with the constant exported by the /satellite/$gameId route.
 const SATELLITE_TOKEN_HEADER = "X-Satellite-Token"
 
-// Channel for cross-tab satellite-manager communication with nonce-based
-// authentication (SEC-WP 964: Satellite Session Handoff without localStorage).
-// Manager tab generates a cryptographically random nonce and broadcasts its
-// session token ONLY to the satellite tab that presents the matching nonce,
-// preventing unauthorized same-origin interception.
-const SATELLITE_BROADCAST_CHANNEL = "razzoozle-satellite-auth"
-
-// Time window (ms) after the nonce is created. After this the nonce expires
-// and cannot be reused (one-shot). The clock starts at creation, not at a
-// separate page-load timestamp.
-const SATELLITE_NONCE_VALIDITY_MS = 60000
-
-export interface SatelliteHandoffTicket {
-  nonce: string
-  createdAt: number
-  used: boolean
-}
-
-export interface SatelliteTokenReply {
-  type: "satellite-token-response"
-  nonce: string
-  token?: string
-}
-
-export function createSatelliteHandoffTicket(
-  nonce: string,
-  createdAt: number,
-): SatelliteHandoffTicket {
-  return { nonce, createdAt, used: false }
-}
-
-// Accept the request only when the nonce matches, is unused, and is still
-// inside the 60s window measured from `createdAt`. The token is whatever the
-// caller reads at reply time. The reply echoes the nonce so the satellite can
-// ignore answers meant for a different request.
-export function consumeSatelliteTokenRequest(
-  ticket: SatelliteHandoffTicket,
-  requestNonce: unknown,
-  now: number,
-  token: string | null | undefined,
-): SatelliteTokenReply | null {
-  if (typeof requestNonce !== "string" || requestNonce !== ticket.nonce) {
-    return null
-  }
-  if (ticket.used) return null
-  if (now - ticket.createdAt >= SATELLITE_NONCE_VALIDITY_MS) return null
-  ticket.used = true
-  return {
-    type: "satellite-token-response",
-    nonce: ticket.nonce,
-    token: token ? token : undefined,
-  }
-}
-
-// `null` means this message is not the answer to `expectedNonce` and must be
-// ignored. `undefined` means it is the answer, but it carried no token.
-export function tokenFromSatelliteReply(
-  data: unknown,
-  expectedNonce: string | undefined,
-): string | undefined | null {
-  if (!expectedNonce || !data || typeof data !== "object") return null
-  const msg = data as { type?: unknown; nonce?: unknown; token?: unknown }
-  if (msg.type !== "satellite-token-response") return null
-  if (msg.nonce !== expectedNonce) return null
-  return typeof msg.token === "string" && msg.token.length > 0
-    ? msg.token
-    : undefined
-}
-
 interface SatelliteAuth {
   /** Token to send in the handshake, or `undefined` for normal clients. */
   token?: string
   /** True when the current client booted with `?satellite=true`. */
   enabled: boolean
-  /** Nonce for authenticating BroadcastChannel requests. */
-  nonce?: string
 }
 
-// Detect a satellite boot from the URL and resolve its token and nonce.
+// Detect a satellite boot from the URL and resolve its token.
 // The kiosk boots on `/satellite/$gameId` (optionally `?satellite=true&token=...`);
-// the token is passed via URL or environment variable. The nonce is passed via
-// URL fragment (`#satellite=<nonce>`) to prevent server-side logging.
-// Cross-tab satellites use BroadcastChannel with nonce authentication to request
-// the token from the manager tab at connection time (SEC-WP 964).
+// the token is passed via URL or environment variable. A satellite without a
+// token pairs as a display instead (see pages/satellite/$gameId.tsx).
 const resolveSatelliteAuth = (): SatelliteAuth => {
   try {
     if (typeof window === "undefined") {
@@ -144,29 +71,20 @@ const resolveSatelliteAuth = (): SatelliteAuth => {
       window.history.replaceState({}, "", stripped)
     }
 
-    // SEC-WP 964: Extract nonce from URL fragment (#satellite=<nonce>).
-    // Fragment is not sent to server, preventing nonce logging.
-    let nonce: string | undefined
-    const hash = window.location.hash
-    if (hash.startsWith("#satellite=")) {
-      nonce = decodeURIComponent(hash.slice("#satellite=".length))
-      // Clean the fragment from browser history
-      window.history.replaceState({}, "", window.location.pathname + window.location.search)
-    }
-
-    // Fallback to environment variable (production kiosk token).
-    // BroadcastChannel request happens at connection time in the socket auth
-    // callback if the satellite doesn't have a token from URL or env.
+    // Fallback to environment variable (production kiosk token). A `#pin=` link
+    // pairs as a plain display; the kiosk token would let it steer the game.
+    const hasPin = new URLSearchParams(window.location.hash.slice(1)).has("pin")
     const token =
       urlToken ??
-      (import.meta.env.VITE_SATELLITE_TOKEN as string | undefined) ??
+      (hasPin
+        ? undefined
+        : (import.meta.env.VITE_SATELLITE_TOKEN as string | undefined)) ??
       ""
 
     // Treat an empty token as "no token" so we never send an empty header.
     return {
       enabled,
       token: token === "" ? undefined : token,
-      nonce,
     }
   } catch {
     return { enabled: false }
@@ -174,37 +92,6 @@ const resolveSatelliteAuth = (): SatelliteAuth => {
 }
 
 const satelliteAuth = resolveSatelliteAuth()
-
-// Promise-based utility for satellite tab to request token from manager tab
-// via BroadcastChannel with nonce authentication. Times out after 2 seconds
-// (covers normal load + async BroadcastChannel delivery).
-const requestSatelliteTokenViaBroadcastChannel = (
-  nonce?: string
-): Promise<string | undefined> => {
-  return new Promise((resolve) => {
-    const timeout = setTimeout(() => {
-      resolve(undefined)
-    }, 2000)
-
-    try {
-      const channel = new BroadcastChannel(SATELLITE_BROADCAST_CHANNEL)
-      const handleMessage = (event: MessageEvent) => {
-        const token = tokenFromSatelliteReply(event.data, nonce)
-        if (token === null) return
-        clearTimeout(timeout)
-        channel.close()
-        resolve(token)
-      }
-
-      channel.addEventListener("message", handleMessage)
-      // SEC-WP 964: Include nonce in request for authentication.
-      channel.postMessage({ type: "get-satellite-token", nonce })
-    } catch {
-      // BroadcastChannel not supported; resolve with undefined
-      resolve(undefined)
-    }
-  })
-}
 
 export interface SocketContextValue {
   socket: TypedSocket
@@ -280,6 +167,7 @@ export function getGameBackend(): "rust" | "node" {
 //   so the browser hits "/_rust/socket.io/". (Verified: Node=/ws, Rust=/_rust/socket.io/.)
 const chosenBackend = getGameBackend()
 const socketPath = chosenBackend === "rust" ? "/_rust/socket.io/" : "/ws"
+let handshakeSessionToken: string | undefined
 
 export const socketClient: TypedSocket = io("/", {
   path: socketPath,
@@ -302,36 +190,60 @@ export const socketClient: TypedSocket = io("/", {
   // namespace never connects, `isConnected` never flips, and the login splash hangs
   // forever in every real browser. (Node/object-form auth is unaffected, which is
   // why backend/curl smokes passed.) Regression from dd33e187 (W0-A6 login).
-  auth: async (cb) => {
+  auth: (cb) => {
     const store = useManagerStore.getState()
     const payload: SocketAuthPayload = { clientId }
 
-    let satelliteToken = satelliteAuth.token
-
-    // If this is a satellite without a URL/env token, request it from the
-    // manager tab via BroadcastChannel with nonce authentication (SEC-WP 964).
-    if (satelliteAuth.enabled && !satelliteToken && satelliteAuth.nonce) {
-      satelliteToken = await requestSatelliteTokenViaBroadcastChannel(satelliteAuth.nonce)
+    if (satelliteAuth.token) {
+      payload.satelliteToken = satelliteAuth.token
     }
 
-    if (satelliteToken) {
-      payload.satelliteToken = satelliteToken
-    }
-
-    if (store.token) {
+    // A satellite is display-only: with a manager session the server would
+    // treat it as the host and could hand it the manager slot.
+    if (store.token && !satelliteAuth.enabled) {
       payload.sessionToken = store.token
     }
 
+    handshakeSessionToken = payload.sessionToken
     cb(payload)
   },
   // Also expose the token as an HTTP handshake header on the initial polling
   // request, so a server-side validator can read whichever source it prefers.
-  // Only set when this client booted as a satellite and has a token from URL or
-  // env (BroadcastChannel tokens are only available in async auth callback).
+  // Only set when this client booted as a satellite and has a token.
   ...(satelliteAuth.token
     ? { extraHeaders: { [SATELLITE_TOKEN_HEADER]: satelliteAuth.token } }
     : {}),
 })
+
+const LOGOUT_TIMEOUT_MS = 3_000
+
+/** The server revokes the session from the authenticated handshake. */
+export const revokeSession = (sessionToken: string): Promise<boolean> =>
+  new Promise((resolve) => {
+    const deadline = Date.now() + LOGOUT_TIMEOUT_MS
+    const stopWaiting = () => {
+      clearTimeout(timer)
+      socketClient.off("connect", send)
+    }
+    const send = () => {
+      stopWaiting()
+      const remaining = deadline - Date.now()
+      if (handshakeSessionToken !== sessionToken || remaining <= 0) {
+        resolve(false)
+        return
+      }
+      socketClient.timeout(remaining).emit(EVENTS.MANAGER.LOGOUT, (error, revoked: unknown) => {
+        resolve(!error && revoked === true)
+      })
+    }
+    const timer = setTimeout(() => {
+      stopWaiting()
+      resolve(false)
+    }, LOGOUT_TIMEOUT_MS)
+    socketClient.once("connect", send)
+    if (socketClient.connected) send()
+    else socketClient.connect()
+  })
 
 // Number of consecutive failed connect/reconnect attempts before we surface the
 // "connection lost" notice. A single dropped frame on flaky wifi recovers within
@@ -376,52 +288,6 @@ export const SocketProvider = ({ children }: { children: React.ReactNode }) => {
   const tRef = useRef(t)
   tRef.current = t
 
-  // SEC-WP 964: BroadcastChannel listener for the nonce handoff. The ticket's
-  // 60s window starts when the nonce is created. The reply echoes that nonce
-  // and the token is read from the store at reply time, so a login that
-  // happens after this provider mounts is still handed over. Requests with
-  // the wrong, expired, or already-used nonce are ignored.
-  useEffect(() => {
-    if (typeof BroadcastChannel === "undefined") {
-      return
-    }
-
-    try {
-      const channel = new BroadcastChannel(SATELLITE_BROADCAST_CHANNEL)
-
-      const managerNonce =
-        typeof crypto !== "undefined" && crypto.getRandomValues
-          ? Array.from(crypto.getRandomValues(new Uint8Array(16)))
-              .map((b) => b.toString(16).padStart(2, "0"))
-              .join("")
-          : uuid()
-
-      const ticket = createSatelliteHandoffTicket(managerNonce, Date.now())
-
-      const handleMessage = (event: MessageEvent) => {
-        const reply = consumeSatelliteTokenRequest(
-          ticket,
-          event.data?.nonce,
-          Date.now(),
-          useManagerStore.getState().token,
-        )
-        if (!reply) return
-        channel.postMessage(reply)
-      }
-
-      channel.addEventListener("message", handleMessage)
-
-      return () => {
-        channel.removeEventListener("message", handleMessage)
-        channel.close()
-      }
-    } catch {
-      // BroadcastChannel not supported or failed to initialize; satellite
-      // handoff falls back to URL token or environment variable. Future
-      // phases (ADR #858/#964) may implement server-side scoped token exchange.
-    }
-  }, [])
-
   useEffect(() => {
     const showLostNotice = () => {
       failedAttemptsRef.current += 1
@@ -463,6 +329,7 @@ export const SocketProvider = ({ children }: { children: React.ReactNode }) => {
     }
 
     const onDisconnect = () => {
+      handshakeSessionToken = undefined
       setIsConnected(false)
       // A clean server-initiated close still leaves reconnection running; treat
       // the drop itself as the first failed "attempt" so a sustained outage
