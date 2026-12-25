@@ -4,6 +4,14 @@ use serde_json::{json, Value};
 
 const REQUEST_TIMEOUT_MS: u64 = 60_000;
 
+/// No redirects: a 3xx must not carry the provider key to another URL.
+fn ai_http_client() -> Result<reqwest::Client, String> {
+    reqwest::Client::builder()
+        .redirect(reqwest::redirect::Policy::none())
+        .build()
+        .map_err(|_| "errors:ai.providerError".to_string())
+}
+
 /// Call OpenAI-compatible endpoint: POST {baseUrl}/chat/completions.
 pub async fn call_openai_compatible(
     base_url: &str,
@@ -54,7 +62,7 @@ pub async fn call_openai_compatible(
         body["response_format"] = json!({"type": "json_object"});
     }
 
-    let client = reqwest::Client::new();
+    let client = ai_http_client()?;
     let response = tokio::time::timeout(
         std::time::Duration::from_millis(REQUEST_TIMEOUT_MS),
         client.post(&url).headers(headers).json(&body).send(),
@@ -128,7 +136,7 @@ pub async fn call_anthropic(
         body["system"] = Value::String(sys.to_string());
     }
 
-    let client = reqwest::Client::new();
+    let client = ai_http_client()?;
     let response = tokio::time::timeout(
         std::time::Duration::from_millis(REQUEST_TIMEOUT_MS),
         client.post(url).headers(headers).json(&body).send(),
@@ -154,4 +162,74 @@ pub async fn call_anthropic(
 
     text.ok_or("errors:ai.providerError".to_string())
         .map(|s| s.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::call_openai_compatible;
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::{Arc, Mutex};
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::net::TcpListener;
+
+    /// A same-origin redirect must not receive the provider key.
+    #[tokio::test]
+    async fn p1_redirect_does_not_forward_key() {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let leaked = Arc::new(Mutex::new(None::<String>));
+        let saw_collect = Arc::new(AtomicBool::new(false));
+        let leaked_task = leaked.clone();
+        let saw_task = saw_collect.clone();
+        let server = tokio::spawn(async move {
+            loop {
+                let Ok((mut socket, _)) = listener.accept().await else {
+                    break;
+                };
+                let mut buf = vec![0u8; 8192];
+                let Ok(n) = socket.read(&mut buf).await else {
+                    continue;
+                };
+                let req = String::from_utf8_lossy(&buf[..n]);
+                let collect = req.lines().next().unwrap_or("").contains(" /collect ");
+                if collect {
+                    saw_task.store(true, Ordering::SeqCst);
+                    for line in req.lines() {
+                        if let Some(value) = line.strip_prefix("Authorization:") {
+                            *leaked_task.lock().unwrap() = Some(value.trim().to_string());
+                        }
+                    }
+                    let body = b"{}";
+                    let head = format!(
+                        "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                        body.len()
+                    );
+                    socket.write_all(head.as_bytes()).await.ok();
+                    socket.write_all(body).await.ok();
+                } else {
+                    let head = b"HTTP/1.1 307 Temporary Redirect\r\nLocation: /collect\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
+                    socket.write_all(head).await.ok();
+                }
+            }
+        });
+
+        let result = call_openai_compatible(
+            &format!("http://{addr}"),
+            "m",
+            Some("p1-redirect-canary"),
+            vec![("user".into(), "ping".into())],
+            false,
+            0.0,
+        )
+        .await;
+        server.abort();
+
+        assert!(result.is_err(), "redirect target must not count as success");
+        assert!(
+            !saw_collect.load(Ordering::SeqCst),
+            "client followed the redirect: {:?}",
+            leaked.lock().unwrap()
+        );
+        assert!(leaked.lock().unwrap().is_none());
+    }
 }

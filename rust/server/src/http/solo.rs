@@ -337,12 +337,71 @@ pub struct SoloScoreResponse {
 
 // ── Solo HTTP handlers ───────────────────────────────────────────────────────
 
+/// Index rows: public quizzes, plus any quiz owned by the signed-in user.
+/// `org` and `link` are not public. Missing visibility fails closed.
+/// Direct solo play (`handle_get_quiz_solo`) is a separate path and stays open.
+pub(crate) fn quiz_listed_for_index(
+    visibility: Option<&str>,
+    owner_id: Option<i64>,
+    viewer_id: Option<i64>,
+) -> bool {
+    if let (Some(owner), Some(viewer)) = (owner_id, viewer_id) {
+        if owner == viewer {
+            return true;
+        }
+    }
+    matches!(
+        visibility.map(|value| value.to_ascii_lowercase()).as_deref(),
+        Some("public")
+    )
+}
+
+async fn quiz_index_meta(
+    pool: &Option<sqlx::PgPool>,
+) -> std::collections::HashMap<String, (Option<String>, Option<i64>)> {
+    let Some(pool) = pool else {
+        return std::collections::HashMap::new();
+    };
+    let rows: Result<Vec<(String, Option<i64>, Option<String>)>, _> = sqlx::query_as(
+        "SELECT id, owner_id, CAST(visibility AS TEXT) FROM quizzes",
+    )
+    .fetch_all(pool)
+    .await;
+    match rows {
+        Ok(rows) => rows
+            .into_iter()
+            .map(|(id, owner_id, visibility)| (id, (visibility, owner_id)))
+            .collect(),
+        Err(error) => {
+            warn!("quiz index visibility lookup failed: {}", error);
+            std::collections::HashMap::new()
+        }
+    }
+}
+
 pub async fn handle_get_quizzes(
+    headers: HeaderMap,
     axum::extract::State(state): axum::extract::State<AppState>,
 ) -> Json<Vec<String>> {
-    let registry = state.registry.read().await;
-    let ids = registry.list_quiz_ids();
-    Json(ids)
+    let ids = {
+        let registry = state.registry.read().await;
+        registry.list_quiz_ids()
+    };
+    let viewer_id = crate::auth::ensure_manager_user(&headers, &state.db_pool)
+        .await
+        .map(|user| user.user_id);
+    let meta = quiz_index_meta(&state.db_pool).await;
+    let listed = ids
+        .into_iter()
+        .filter(|id| {
+            let (visibility, owner_id) = match meta.get(id) {
+                Some((visibility, owner_id)) => (visibility.as_deref(), *owner_id),
+                None => (None, None),
+            };
+            quiz_listed_for_index(visibility, owner_id, viewer_id)
+        })
+        .collect();
+    Json(listed)
 }
 
 pub async fn handle_get_quiz_solo(
@@ -1060,6 +1119,45 @@ async fn solo_leaderboard(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn p1_quiz_index_lists_public_or_own() {
+        assert!(quiz_listed_for_index(Some("public"), Some(9), None));
+        assert!(quiz_listed_for_index(Some("PUBLIC"), None, None));
+        assert!(!quiz_listed_for_index(Some("private"), Some(9), None));
+        assert!(!quiz_listed_for_index(Some("org"), Some(9), None));
+        assert!(!quiz_listed_for_index(Some("link"), Some(9), None));
+        assert!(!quiz_listed_for_index(None, Some(9), None));
+        assert!(quiz_listed_for_index(Some("private"), Some(7), Some(7)));
+        assert!(quiz_listed_for_index(Some("org"), Some(7), Some(7)));
+        assert!(!quiz_listed_for_index(Some("private"), Some(9), Some(7)));
+        assert!(!quiz_listed_for_index(Some("private"), None, Some(7)));
+        assert!(quiz_listed_for_index(Some("public"), Some(9), Some(7)));
+    }
+
+    #[tokio::test]
+    async fn p1_quiz_index_omits_rows_without_visibility() {
+        let quiz = Quizz {
+            subject: "P1".into(),
+            questions: vec![],
+            archived: None,
+            theme_id: None,
+        };
+        let mut registry = crate::state::GameRegistry::new(&None, quiz.clone()).await;
+        registry.reload_quizzes([("secret".to_string(), quiz)].into());
+        let (_layer, io) = socketioxide::SocketIo::builder().build_layer();
+        let state = AppState {
+            registry: std::sync::Arc::new(tokio::sync::RwLock::new(registry)),
+            db_pool: None,
+            io,
+        };
+        let Json(ids) =
+            handle_get_quizzes(HeaderMap::new(), axum::extract::State(state)).await;
+        assert!(
+            ids.is_empty(),
+            "index listed a quiz with no visibility row: {ids:?}"
+        );
+    }
 
     #[test]
     fn test_solo_question_wortarten_fields() {

@@ -6,8 +6,15 @@
 //! Integrates with ai_secrets, ai_provider, and ai_ratelimit modules.
 
 use super::HandlerCtx;
+use crate::db::users::AuthUser;
 use razzoozle_protocol::constants;
 use socketioxide::extract::{Data, SocketRef};
+
+/// Global settings and the provider test can retarget or exfiltrate the stored
+/// global key. Same rule as SET_KEY: only an admin session.
+pub(crate) fn is_global_ai_admin(user: &AuthUser) -> bool {
+    user.role == "admin"
+}
 
 pub fn register(socket: &SocketRef, ctx: HandlerCtx) {
     // ---- GET_SETTINGS ----
@@ -41,8 +48,8 @@ pub fn register(socket: &SocketRef, ctx: HandlerCtx) {
             let ctx = ctx.clone();
             tokio::spawn(async move {
                 let _user = match ctx.require_user().await {
-                    Some(user) => user,
-                    None => {
+                    Some(user) if is_global_ai_admin(&user) => user,
+                    _ => {
                         socket.emit(constants::manager::UNAUTHORIZED, &"").ok();
                         return;
                     }
@@ -119,8 +126,8 @@ pub fn register(socket: &SocketRef, ctx: HandlerCtx) {
             let ctx = ctx.clone();
             tokio::spawn(async move {
                 let _user = match ctx.require_user().await {
-                    Some(user) => user,
-                    None => {
+                    Some(user) if is_global_ai_admin(&user) => user,
+                    _ => {
                         socket.emit(constants::manager::UNAUTHORIZED, &"").ok();
                         return;
                     }
@@ -374,4 +381,29 @@ pub fn register(socket: &SocketRef, ctx: HandlerCtx) {
             });
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_global_ai_admin;
+    use crate::db::users::AuthUser;
+
+    #[test]
+    fn p1_teacher_cannot_mutate_global_ai() {
+        for role in ["user", "lehrkraft", "teacher"] {
+            let teacher = AuthUser {
+                user_id: 7,
+                role: role.into(),
+            };
+            assert!(
+                !is_global_ai_admin(&teacher),
+                "role {role} must not change or test the global provider"
+            );
+        }
+        let admin = AuthUser {
+            user_id: 1,
+            role: "admin".into(),
+        };
+        assert!(is_global_ai_admin(&admin));
+    }
 }

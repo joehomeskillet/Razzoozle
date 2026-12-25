@@ -9,7 +9,14 @@ use super::super::HandlerCtx;
 use super::config_helper;
 use super::theme;
 use crate::db;
+use crate::db::users::AuthUser;
 use razzoozle_protocol::constants;
+
+/// Restoring a revision writes the same global theme.json as SET_THEME.
+/// Same rule as register_set_theme: admin only.
+pub(crate) fn theme_restore_allowed(user: &AuthUser) -> bool {
+    user.role == "admin"
+}
 use serde_json;
 use socketioxide::extract::{Data, SocketRef};
 use uuid::Uuid;
@@ -294,10 +301,10 @@ fn register_theme_revision_restore(socket: &SocketRef, ctx: HandlerCtx) {
             let ctx = ctx.clone();
 
             tokio::spawn(async move {
-                // Auth-gate
+                // Same admin gate as SET_THEME: a restore writes global theme.json.
                 let user = match ctx.require_user().await {
-                    Some(user) => user,
-                    None => {
+                    Some(user) if theme_restore_allowed(&user) => user,
+                    _ => {
                         socket
                             .emit(constants::manager::UNAUTHORIZED, &serde_json::json!([]))
                             .ok();
@@ -378,6 +385,26 @@ fn register_theme_revision_restore(socket: &SocketRef, ctx: HandlerCtx) {
 mod tests {
     use super::normalize_filename;
     use crate::socket::manager::plugins::is_generic_safe_id;
+
+    #[test]
+    fn p1_teacher_cannot_restore_theme() {
+        use crate::db::users::AuthUser;
+        for role in ["user", "lehrkraft", "teacher"] {
+            let teacher = AuthUser {
+                user_id: 7,
+                role: role.into(),
+            };
+            assert!(
+                !super::theme_restore_allowed(&teacher),
+                "role {role} must not restore the global theme"
+            );
+        }
+        let admin = AuthUser {
+            user_id: 1,
+            role: "admin".into(),
+        };
+        assert!(super::theme_restore_allowed(&admin));
+    }
 
     #[test]
     fn template_ids_are_ascii() {

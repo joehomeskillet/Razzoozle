@@ -23,6 +23,19 @@ enum LeaveAction {
     EndNow,
 }
 
+/// Whether this manager may see the running game. Admins see every game;
+/// everyone else uses the same host check as end/leave (owner user id,
+/// admin bypass, legacy manager client id). The list event has no payload,
+/// so a client-supplied host token cannot widen the result.
+pub(crate) fn game_visible_to_manager(
+    game: &crate::state::Game,
+    client_id: &str,
+    user: &crate::db::users::AuthUser,
+) -> bool {
+    // Empty payload: listGames has no hostToken, so a client token cannot widen the list.
+    is_game_host(game, &json!({}), client_id, Some(user))
+}
+
 /// Pure function: determine leave action from game phase (W4-2 zombie-game fix)
 fn leave_action(phase: razzoozle_engine::state::GamePhase) -> LeaveAction {
     use razzoozle_engine::state::GamePhase;
@@ -48,7 +61,7 @@ fn register_list_games(socket: &SocketRef, ctx: HandlerCtx) {
 
             tokio::spawn(async move {
                 // Auth-gate
-                let _user = match ctx.require_user().await {
+                let user = match ctx.require_user().await {
                     Some(user) => user,
                     None => {
                         socket
@@ -73,8 +86,11 @@ fn register_list_games(socket: &SocketRef, ctx: HandlerCtx) {
                     registry
                         .get_all_games()
                         .iter()
-                        .map(|game_ref| {
+                        .filter_map(|game_ref| {
                             let game = game_ref.lock().unwrap();
+                            if !game_visible_to_manager(&game, &ctx.client_id, &user) {
+                                return None;
+                            }
 
                             // Check if the manager socket is actually connected (mirrors Node's
                             // this._manager.connected check). Socket liveness is determined via
@@ -88,7 +104,7 @@ fn register_list_games(socket: &SocketRef, ctx: HandlerCtx) {
                                 }
                             };
 
-                            json!({
+                            Some(json!({
                                 "gameId": game.game_id,
                                 "inviteCode": game.invite_code,
                                 "subject": game.engine.quiz.subject,
@@ -96,7 +112,7 @@ fn register_list_games(socket: &SocketRef, ctx: HandlerCtx) {
                                 "started": game.engine.phase != razzoozle_engine::state::GamePhase::ShowRoom,
                                 "managerConnected": manager_connected,
                                 "createdAt": game.created_at_ms,
-                            })
+                            }))
                         })
                         .collect::<Vec<_>>()
                 };
@@ -260,5 +276,91 @@ mod tests {
         assert_eq!(leave_action(GamePhase::ShowRoundRecap), LeaveAction::Park);
         assert_eq!(leave_action(GamePhase::ShowLeaderboard), LeaveAction::Park);
         assert_eq!(leave_action(GamePhase::ShowStart), LeaveAction::Park);
+    }
+
+    #[tokio::test]
+    async fn p1_teacher_sees_only_own_games() {
+        use crate::db::users::AuthUser;
+        use crate::state::GameRegistry;
+        use razzoozle_protocol::quizz::Quizz;
+        use std::collections::HashMap;
+
+        let quiz = Quizz {
+            subject: "P1".into(),
+            questions: vec![],
+            archived: None,
+            theme_id: None,
+        };
+        let mut registry = GameRegistry::new(&None, quiz.clone()).await;
+        registry.reload_quizzes(HashMap::from([("q".into(), quiz)]));
+        let low = serde_json::json!({ "enabled": false });
+        let (_, pin_own, _) = registry
+            .create_game(
+                "sock-own".into(),
+                Some("q".into()),
+                "client-own".into(),
+                Some(7),
+                false,
+                low.clone(),
+                None,
+            )
+            .unwrap();
+        let (_, pin_other, _) = registry
+            .create_game(
+                "sock-other".into(),
+                Some("q".into()),
+                "client-other".into(),
+                Some(9),
+                false,
+                low.clone(),
+                None,
+            )
+            .unwrap();
+        let (_, pin_legacy, _) = registry
+            .create_game(
+                "sock-legacy".into(),
+                Some("q".into()),
+                "client-own".into(),
+                None,
+                false,
+                low,
+                None,
+            )
+            .unwrap();
+
+        let pins = |user: &AuthUser, client: &str| {
+            registry
+                .get_all_games()
+                .iter()
+                .filter_map(|game_ref| {
+                    let game = game_ref.lock().unwrap();
+                    game_visible_to_manager(&game, client, user).then(|| game.invite_code.clone())
+                })
+                .collect::<Vec<_>>()
+        };
+
+        let teacher = AuthUser {
+            user_id: 7,
+            role: "lehrkraft".into(),
+        };
+        let seen = pins(&teacher, "client-own");
+        assert!(seen.contains(&pin_own));
+        assert!(
+            seen.contains(&pin_legacy),
+            "legacy game with this manager client id stays visible"
+        );
+        assert!(
+            !seen.contains(&pin_other),
+            "foreign running game pin leaked"
+        );
+
+        let admin = AuthUser {
+            user_id: 1,
+            role: "admin".into(),
+        };
+        let seen_admin = pins(&admin, "client-admin");
+        assert!(seen_admin.contains(&pin_own));
+        assert!(seen_admin.contains(&pin_other));
+        assert!(seen_admin.contains(&pin_legacy));
     }
 }
