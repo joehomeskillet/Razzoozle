@@ -11,6 +11,7 @@ export default function BulkNamePreview<T>({ items, getName, children }: BulkNam
   const { t } = useTranslation()
   const preview = useRef<HTMLSpanElement>(null)
   const names = items.slice(0, 5).map(getName)
+  const hasNames = names.length > 0
   const remaining = items.length - names.length
 
   // Five allowed titles (255 characters) wrap onto many lines. The preview is
@@ -24,9 +25,9 @@ export default function BulkNamePreview<T>({ items, getName, children }: BulkNam
     return () => {
       dialog.classList.remove("console-scroll", "max-h-dvh", "overflow-y-auto")
     }
-  }, [])
+  }, [hasNames])
 
-  if (!names.length) return children
+  if (!hasNames) return children
   return (
     <>
       <span

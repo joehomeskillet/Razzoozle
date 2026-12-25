@@ -33,12 +33,14 @@ import { createRoot } from "react-dom/client"
 
 const data = {
   quizz: [{ id: "quiz-1", subject: "Quiz one", questionCount: 3 }],
-  results: Array.from({ length: 6 }, (_, i) => ({
-    id: `result-${i + 1}`,
-    subject: i === 0 ? "Result one" : `Result ${i + 1}`,
-    date: `2026-01-0${i + 1}T10:00:00.000Z`,
-    playerCount: 1,
-  })),
+  results: [
+    {
+      id: "result-1",
+      subject: "Result one",
+      date: "2026-01-01T10:00:00.000Z",
+      playerCount: 1,
+    },
+  ],
   submissions: [],
   devMode: true,
   klassenEnabled: true,

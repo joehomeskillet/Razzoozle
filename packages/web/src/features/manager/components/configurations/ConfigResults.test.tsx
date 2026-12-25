@@ -1,6 +1,7 @@
 import { EVENTS } from "@razzoozle/common/constants"
 import type { ReactNode } from "react"
 import { act } from "react"
+import { renderToStaticMarkup } from "react-dom/server"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 
 import ConfigResults from "./ConfigResults"
@@ -16,6 +17,9 @@ import {
 
 const ui = vi.hoisted(() => ({
   toggleAll: () => {},
+  toggleRow: {} as Record<string, () => void>,
+  openBulk: () => {},
+  description: null as ReactNode,
   dialogs: {} as Record<string, () => void>,
   bulkDisabled: false,
   openRow: () => {},
@@ -37,8 +41,9 @@ vi.mock("@razzoozle/web/features/manager/contexts/config-context", () => ({
   useConfig: () => ({ results }),
 }))
 vi.mock("@razzoozle/web/components/AlertDialog", () => ({
-  default: (props: { title: string; onConfirm: () => void }) => {
+  default: (props: { title: string; onConfirm: () => void; open: boolean; description: ReactNode }) => {
     ui.dialogs[props.title.split("=")[0]] = props.onConfirm
+    if (props.open) ui.description = props.description
     return null
   },
 }))
@@ -52,8 +57,9 @@ vi.mock("@razzoozle/web/components/manager/BulkActionToolbar", () => ({
   default: ({ children }: { children: ReactNode }) => children,
 }))
 vi.mock("@razzoozle/web/components/Button", () => ({
-  default: (props: { disabled?: boolean }) => {
+  default: (props: { disabled?: boolean; onClick: () => void }) => {
     ui.bulkDisabled = Boolean(props.disabled)
+    ui.openBulk = props.onClick
     return null
   },
 }))
@@ -62,7 +68,13 @@ vi.mock("@razzoozle/web/components/manager/PageHeader", () => ({ default: () => 
 vi.mock("@razzoozle/web/features/manager/components/ResultModal", () => ({ default: () => null }))
 vi.mock("@razzoozle/web/features/manager/components/console", () => ({
   EmptyState: () => null,
-  ListRow: (props: { actions: typeof ui.rowActions; onClick: () => void }) => {
+  ListRow: (props: {
+    actions: typeof ui.rowActions
+    onClick: () => void
+    title: string
+    selection: { props: { onChange: () => void } }
+  }) => {
+    ui.toggleRow[props.title] = props.selection.props.onChange
     ui.rowActions = props.actions
     ui.openRow = props.onClick
     return null
@@ -83,6 +95,19 @@ const deleteAll = async () => {
 
 beforeEach(() => mount(<ConfigResults />))
 afterEach(resetHarness)
+
+it("previews five of six selected results with dates and the remaining count", async () => {
+  await act(async () => {
+    for (const result of results.slice(1, 7)) ui.toggleRow[result.subject]()
+  })
+  await act(async () => ui.openBulk())
+  const html = renderToStaticMarkup(ui.description)
+  for (const result of results.slice(1, 6)) expect(html).toContain(`${result.subject} · `)
+  expect(html).not.toContain("Quiz 0")
+  expect(html).not.toContain("Quiz 6")
+  expect(html).toContain("2026")
+  expect(html).toContain("manager:bulk.andNMore=1")
+})
 
 it("deletes 250 results in blocks of at most 200", async () => {
   await deleteAll()

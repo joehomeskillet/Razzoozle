@@ -549,7 +549,7 @@ test.describe("DP10 console lists", () => {
   }
 
   for (const tab of ["catalog", "results", "media"]) {
-    test(`${tab} shows selected rows and previews five of six deletion targets`, async ({ page }) => {
+    test(`${tab} shows selected rows and previews deletion targets`, async ({ page }) => {
       await openTab(page, tab, DESKTOP)
       if (tab === "media") {
         await serverEvent(page, "media:data", media)
@@ -568,7 +568,7 @@ test.describe("DP10 console lists", () => {
         await page.getByTestId(`${tab}-select-all`).click()
       }
       const toolbar = page.getByRole("toolbar")
-      await expect(toolbar).toContainText("6 selected")
+      await expect(toolbar).toContainText(tab === "results" ? "1 selected" : "6 selected")
       if (tab === "catalog") {
         await expect(toolbar.getByTestId("catalog-bulk-delete-btn")).toBeVisible()
         await expect(page.getByTestId("console-action-footer-host").getByTestId("catalog-create-btn")).toBeVisible()
@@ -595,13 +595,14 @@ test.describe("DP10 console lists", () => {
       }
       await toolbar.getByRole("button", { name: "Delete selected" }).click()
       const dialog = page.getByRole("alertdialog")
-      const names = tab === "media" ? media.map((item) => item.filename)
-        : tab === "catalog" ? questions.map((item) => item.question.question)
-        : ["Result one", "Result 2", "Result 3", "Result 4", "Result 5", "Result 6"]
-      for (const name of names.slice(0, 5)) await expect(dialog).toContainText(name)
-      await expect(dialog).not.toContainText(names[5])
-      await expect(dialog).toHaveAccessibleDescription(/and 1 more/)
-      if (tab === "results") await expect(dialog).toContainText("2026")
+      if (tab === "results") {
+        await expect(dialog).toHaveAccessibleDescription(/Result one.*2026/)
+      } else {
+        const names = tab === "media" ? media.map((item) => item.filename) : questions.map((item) => item.question.question)
+        for (const name of names.slice(0, 5)) await expect(dialog).toContainText(name)
+        await expect(dialog).not.toContainText(names[5])
+        await expect(dialog).toHaveAccessibleDescription(/and 1 more/)
+      }
       if (tab === "media") await expect(dialog).toContainText("Used in 1 question")
       await page.setViewportSize(tab === "results" ? tablet : tab === "media" ? PHONE : phone)
       await capture(page, `${tab}-confirm`)

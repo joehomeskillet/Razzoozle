@@ -405,11 +405,12 @@ const mount = async (node: ReactNode, nativePopover = true) => {
   host.doc.body.appendChild(container)
   const root: Root = createRoot(container as unknown as HTMLElement)
   const i18n = await german()
-  await flushAct(() => {
-    root.render(<I18nextProvider i18n={i18n}>{node}</I18nextProvider>)
-  })
+  const render = (content: ReactNode) =>
+    flushAct(() => root.render(<I18nextProvider i18n={i18n}>{content}</I18nextProvider>))
+  await render(node)
   return {
     ...host,
+    render,
     async unmount() {
       await flushAct(() => root.unmount())
     },
@@ -504,6 +505,22 @@ const dialogProps = (
 describe("QuizzDialogs bulk delete viewport", () => {
   afterEach(() => {
     vi.unstubAllGlobals()
+  })
+
+  it("limits the same open dialog while delayed names are present", async () => {
+    const view = await mount(<QuizzDialogs {...dialogProps([])} />)
+    try {
+      const dialog = view.doc.querySelector("[role='alertdialog']")
+      expect(view.doc.querySelector("[data-bulk-preview]")).toBeNull()
+      await view.render(<QuizzDialogs {...dialogProps(subjects)} />)
+      expect(dialog?.className).toContain("max-h-dvh")
+      expect(dialog?.className).toContain("overflow-y-auto")
+      await view.render(<QuizzDialogs {...dialogProps([])} />)
+      expect(dialog?.className).not.toContain("max-h-dvh")
+      expect(dialog?.className).not.toContain("overflow-y-auto")
+    } finally {
+      await view.unmount()
+    }
   })
 
   it("caps the open dialog to the viewport", async () => {
