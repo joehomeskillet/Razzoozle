@@ -20,7 +20,7 @@ const QuestionEditorSentence = () => {
 
   const updateChunk = (index: number, value: string) => {
     const next = chunks.map((c, i) => (i === index ? value : c))
-    updateQuestion(currentIndex, { chunks: next })
+    updateQuestion(currentIndex, { chunks: next, sentenceDraft: undefined })
   }
 
   const addChunk = () => {
@@ -35,7 +35,7 @@ const QuestionEditorSentence = () => {
       return
     }
     const next = chunks.filter((_, i) => i !== index)
-    updateQuestion(currentIndex, { chunks: next })
+    updateQuestion(currentIndex, { chunks: next, sentenceDraft: undefined })
   }
 
   const moveChunkUp = (index: number) => {
@@ -46,7 +46,7 @@ const QuestionEditorSentence = () => {
     const temp = next[index]!
     next[index] = next[index - 1]!
     next[index - 1] = temp
-    updateQuestion(currentIndex, { chunks: next })
+    updateQuestion(currentIndex, { chunks: next, sentenceDraft: undefined })
   }
 
   const moveChunkDown = (index: number) => {
@@ -57,7 +57,7 @@ const QuestionEditorSentence = () => {
     const temp = next[index]!
     next[index] = next[index + 1]!
     next[index + 1] = temp
-    updateQuestion(currentIndex, { chunks: next })
+    updateQuestion(currentIndex, { chunks: next, sentenceDraft: undefined })
   }
 
   const handleAutoGenerate = () => {

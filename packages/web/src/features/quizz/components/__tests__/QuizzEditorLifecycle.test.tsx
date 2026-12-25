@@ -1968,6 +1968,14 @@ it("saves chunks cut by hand when their sentence is typed as well", async () => 
   expect(sent(EVENTS.QUIZZ.UPDATE)[0].questions[0].chunks).toEqual(["Der Hund", "bellt"])
 })
 
+it("keeps single-word chunks corrected after typing the sentence", async () => {
+  await openStored({ type: "sentence-builder", chunks: ["Der", "Hund", "bellt"] })
+  typeInto(SENTENCE, "Der Hund bellt laut")
+  typeInto("quizz:sentenceBuilder.chunkPlaceholder", "Katze")
+  act(pressSave)
+  expect(sent(EVENTS.QUIZZ.UPDATE)[0].questions[0].chunks).toEqual(["Katze", "Hund", "bellt"])
+})
+
 it("still finds a new quiz draft stored under the former key", async () => {
   const key = JSON.stringify(["razzoozle:editor-draft", "test", "quiz", null])
   localStorage.setItem(key, JSON.stringify({
