@@ -29,6 +29,15 @@ import {
   publishExperienceE2EProbe,
   wrapDisposeWithProbeClear,
 } from "./experienceE2EProbe"
+import {
+  canApplyExperienceQualityDowngrade,
+  createSlowFrameMonitor,
+  detectInitialExperienceRenderQuality,
+  readExperienceHardwareHints,
+  readTickerFrameMs,
+  type ExperienceHardwareHints,
+  type ExperienceTickerLike,
+} from "./experienceRenderQuality"
 import type {
   ExperienceCanvasHostProps,
   ExperiencePixiHookValue,
@@ -52,15 +61,20 @@ export function useExperienceCanvasHost(): ExperiencePixiHookValue {
   return useContext(ExperienceCanvasHostContext)
 }
 
-/** Resolve quality: static wins; reduced-motion demotes high → low. */
+/** Resolve quality: static wins; omitted picks startup hardware tier; reduced-motion demotes to low. */
 export function resolveExperienceRenderQuality(
   quality: ExperienceRenderQuality | undefined,
   prefersReducedMotion: boolean,
+  hardwareHints?: ExperienceHardwareHints,
 ): ExperienceRenderQuality {
-  const requested = quality ?? "high"
-  if (requested === "static") return "static"
-  if (prefersReducedMotion && requested === "high") return "low"
-  return requested
+  if (quality !== undefined) {
+    if (quality === "static") return "static"
+    if (prefersReducedMotion && quality === "high") return "low"
+    return quality
+  }
+  const initial = detectInitialExperienceRenderQuality(hardwareHints)
+  if (prefersReducedMotion && initial !== "static") return "low"
+  return initial
 }
 
 function readPrefersReducedMotion(): boolean {
@@ -154,10 +168,19 @@ export function ExperienceCanvasHost<
     sync()
     return () => media?.removeEventListener?.("change", sync)
   }, [])
-  const effectiveQuality = resolveExperienceRenderQuality(
+  const [initialHardwareHints] = useState(readExperienceHardwareHints)
+  const [downgradePending, setDowngradePending] = useState(false)
+  const [runtimeDowngraded, setRuntimeDowngraded] = useState(false)
+  const phaseRef = useRef(phase)
+  phaseRef.current = phase
+
+  const baseQuality = resolveExperienceRenderQuality(
     quality,
     prefersReducedMotion,
+    initialHardwareHints,
   )
+  const effectiveQuality =
+    runtimeDowngraded && baseQuality !== "static" ? "low" : baseQuality
   const useStatic = effectiveQuality === "static" || error !== null
   const e2eProbeEnabled = isExperienceE2EProbeEnabled(e2eProbeQueryParam)
 
@@ -299,6 +322,76 @@ export function ExperienceCanvasHost<
     document.body.setAttribute("data-scene-running", "")
     return () => document.body.removeAttribute("data-scene-running")
   }, [isReady, useStatic])
+
+  // Apply a deferred runtime downgrade only once outside a running question.
+  useEffect(() => {
+    if (effectiveQuality === "low" || effectiveQuality === "static") {
+      if (downgradePending) setDowngradePending(false)
+      return
+    }
+    if (!downgradePending || runtimeDowngraded) return
+    if (!canApplyExperienceQualityDowngrade(phase)) return
+    setDowngradePending(false)
+    setRuntimeDowngraded(true)
+  }, [downgradePending, runtimeDowngraded, effectiveQuality, phase])
+
+  // Measure real ticker frame intervals; downgrade once if 2s mean stays clearly > 30 ms.
+  useEffect(() => {
+    if (
+      !isReady ||
+      useStatic ||
+      prefersReducedMotion ||
+      runtimeDowngraded ||
+      downgradePending ||
+      (effectiveQuality !== "high" && effectiveQuality !== "medium")
+    ) {
+      return
+    }
+    const ticker = (app as { ticker?: ExperienceTickerLike } | null)?.ticker
+    if (!ticker || typeof ticker.add !== "function") return
+
+    const monitor = createSlowFrameMonitor()
+    let triggered = false
+    const detachFrameListener = (): void => {
+      triggered = true
+      try {
+        ticker.remove?.(onFrame)
+      } catch {
+        // Pixi Ticker.destroy() clears _head when attach disposes before later effect cleanups.
+      }
+    }
+    const onFrame = (tick: ExperienceTickerLike): void => {
+      if (triggered || document.visibilityState === "hidden") return
+      const frameMs = readTickerFrameMs(tick)
+      if (frameMs === null || !monitor.record(frameMs)) return
+      detachFrameListener()
+      if (canApplyExperienceQualityDowngrade(phaseRef.current)) {
+        setRuntimeDowngraded(true)
+      } else {
+        setDowngradePending(true)
+      }
+    }
+    const onVisibilityChange = (): void => {
+      if (document.visibilityState === "hidden") {
+        monitor.reset()
+      }
+    }
+
+    ticker.add(onFrame)
+    document.addEventListener?.("visibilitychange", onVisibilityChange)
+    return () => {
+      detachFrameListener()
+      document.removeEventListener?.("visibilitychange", onVisibilityChange)
+    }
+  }, [
+    app,
+    isReady,
+    useStatic,
+    prefersReducedMotion,
+    runtimeDowngraded,
+    downgradePending,
+    effectiveQuality,
+  ])
 
   useEffect(() => {
     if (!onFinaleShown || (!useStatic && scene !== liveScene.current)) return
