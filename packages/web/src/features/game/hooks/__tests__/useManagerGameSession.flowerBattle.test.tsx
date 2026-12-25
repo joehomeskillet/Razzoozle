@@ -49,4 +49,10 @@ it("shows the winners that arrive before the garden display is mounted", async (
   // The next game on the same screen starts without the old winners.
   await reply(EVENTS.EXPERIENCE.TRANSITION, { mode: "flowerBattle", phase: "intro" })
   expect(garden).toHaveBeenLastCalledWith(undefined)
+
+  // A display that switched games can still get the end of the previous one.
+  await reply(EVENTS.FLOWER_BATTLE.GAME_COMPLETED, { gameId: "game-0", winnerTeamIds: ["red"] })
+  expect(garden).toHaveBeenLastCalledWith(undefined)
+  await reply(EVENTS.FLOWER_BATTLE.GAME_COMPLETED, { gameId: "game-1", winnerTeamIds: ["green"] })
+  expect(garden).toHaveBeenLastCalledWith(["green"])
 })

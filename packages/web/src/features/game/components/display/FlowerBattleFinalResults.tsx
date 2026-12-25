@@ -2,7 +2,6 @@ import { useEffect, useId } from "react"
 import { useTranslation } from "react-i18next"
 
 import type { FinalResultsProjection } from "../../../../../../../rust/protocol/bindings/FinalResultsProjection"
-import { useManagerStore } from "../../stores/manager"
 import { playFinaleFanfareSound } from "../../utils/finaleFanfareSound"
 
 export interface FlowerBattleFinalResultsProps {
@@ -30,8 +29,8 @@ export function FlowerBattleFinalResults({
   const headingId = useId()
   const { t } = useTranslation()
   // Growth decides the battle, so a winner can have fewer points than a loser.
-  const winnerTeamIds = useManagerStore((s) => s.flowerBattleWinnerTeamIds)
-  const isWinner = (teamId: string) => winnerTeamIds?.includes(teamId) ?? false
+  const isWinner = (teamId: string) =>
+    projection.winnerTeamIds?.includes(teamId) ?? false
   const teams = projection.teamStandings ?? []
   const rows =
     teams.length > 0

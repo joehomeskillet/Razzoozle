@@ -52,7 +52,8 @@ export const useManagerGameSession = (
   })
 
   useEvent(EVENTS.FLOWER_BATTLE.GAME_COMPLETED, (payload) => {
-    if ("winnerTeamIds" in payload) {
+    // A display paired to another game can still get events of the previous one.
+    if ("winnerTeamIds" in payload && payload.gameId === gameId) {
       setFlowerBattleWinnerTeamIds(payload.winnerTeamIds)
     }
   })

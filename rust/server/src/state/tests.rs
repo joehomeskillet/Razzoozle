@@ -1399,6 +1399,12 @@ async fn finale_and_result_survive_a_crash_right_after_the_last_reveal() {
         event_payload(&paired, constants::flower_battle::GAME_COMPLETED),
         Some(&expected)
     );
+    // The results name the winner themselves: Blue won with fewer points than Red.
+    assert_eq!(
+        event_payload(&paired, constants::experience::TRANSITION).unwrap()["resultsProjection"]
+            ["winnerTeamIds"],
+        expected["winnerTeamIds"]
+    );
     clients[1]
         .emit(
             constants::manager::RECONNECT,
