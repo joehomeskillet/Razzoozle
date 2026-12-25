@@ -12,6 +12,10 @@ type GameConfigPatch = Parameters<
   ClientToServerEvents[typeof EVENTS.MANAGER.SET_GAME_CONFIG]
 >[0]
 
+export const isGameConfigSaveError = (message: string) =>
+  message === "errors:manager.saveFailed" ||
+  message === "errors:manager.gameConfigAdminRequired"
+
 interface UseOptimisticConfigToggleOptions<K extends keyof GameConfigPatch> {
   /** Current value, restored when the save fails. */
   value: NonNullable<GameConfigPatch[K]>
@@ -71,7 +75,7 @@ export const useOptimisticConfigToggle = <K extends keyof GameConfigPatch>({
             } as GameConfigPatch),
           replies: {
             [EVENTS.MANAGER.ERROR_MESSAGE]: (message) =>
-              message === "errors:manager.saveFailed" ? message : null,
+              isGameConfigSaveError(message) ? message : null,
             [EVENTS.MANAGER.CONFIG]: (config) =>
               config[patchKey as keyof ManagerConfig] === next,
           },
