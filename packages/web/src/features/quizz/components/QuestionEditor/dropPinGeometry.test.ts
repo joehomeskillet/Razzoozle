@@ -1,14 +1,12 @@
 import { describe, expect, it } from "vitest"
 import {
-  handleAtPoint,
-  hitTestZone,
   moveZone,
   nextCoordinateText,
   nudgeZone,
   reducePinKey,
-  resizeHandlePx,
   resizeZone,
   zoneFromPoints,
+  zoneTargets,
   zonesAfterAdd,
   zonesAfterDraw,
 } from "./dropPinGeometry"
@@ -29,12 +27,6 @@ describe("dropPinGeometry", () => {
     const next = resizeZone(zone, "w", 0.5, 0)
     expect(next.w).toBeGreaterThanOrEqual(0.01)
     expect(next.x + next.w).toBeCloseTo(zone.x + zone.w)
-  })
-
-  it("keeps the centre of a narrow zone movable on touch", () => {
-    const narrow = { x: 0.1, y: 0.1, w: 0.022, h: 0.2 }
-    const hit = hitTestZone([narrow], { x: 0.111, y: 0.2 }, 1000, 1000, true)
-    expect(hit?.handle).toBe("move")
   })
 
   it("appends a drawn zone when one was already stored at the default square", () => {
@@ -58,9 +50,37 @@ describe("dropPinGeometry", () => {
     expect(zonesAfterAdd([zone])).toHaveLength(2)
   })
 
-  it("keeps the centre of a 22px zone as a move target", () => {
-    expect(resizeHandlePx(22, 80)).toBeLessThan(11)
-    expect(handleAtPoint(22, 80, 11, 40)).toBe("move")
+  it("does not push the opposite edge when a resize leaves the picture", () => {
+    expect(resizeZone(zone, "se", 2, 2)).toEqual({ x: 0.2, y: 0.2, w: 0.8, h: 0.8 })
+    expect(resizeZone(zone, "nw", -2, -2)).toEqual({ x: 0, y: 0, w: 0.4, h: 0.4 })
+  })
+
+  it.each([
+    ["narrow", { left: 100, top: 100, width: 22, height: 80 }],
+    ["tiny", { left: 100, top: 100, width: 3, height: 3 }],
+    ["wide", { left: 100, top: 100, width: 300, height: 200 }],
+    ["wide at the frame corner", { left: 0, top: 0, width: 300, height: 200 }],
+  ])("gives every grip of a %s zone 24px of its own", (_name, box) => {
+    const { move, ...grips } = zoneTargets(box, { width: 1000, height: 1000 })
+    const overlap = (a: typeof move, b: typeof move) =>
+      a.left < b.left + b.width &&
+      b.left < a.left + a.width &&
+      a.top < b.top + b.height &&
+      b.top < a.top + a.height
+    const centre = { left: box.width / 2, top: box.height / 2, width: 0, height: 0 }
+    const list = Object.values(grips)
+
+    expect(list).toHaveLength(8)
+    for (const [index, grip] of list.entries()) {
+      expect([grip.width, grip.height]).toEqual([24, 24])
+      expect(overlap(grip, centre)).toBe(false)
+      expect(list.slice(index + 1).some((other) => overlap(grip, other))).toBe(false)
+      if (box.left === 0) {
+        expect(grip.left).toBeGreaterThanOrEqual(0)
+        expect(grip.top).toBeGreaterThanOrEqual(0)
+      }
+    }
+    expect(Math.min(move.width, move.height)).toBeGreaterThanOrEqual(24)
   })
 
   it("holds arrow keys as a draft until enter and drops them on escape", () => {
@@ -85,9 +105,18 @@ describe("dropPinGeometry", () => {
     expect(discarded.draft).toBeNull()
   })
 
-  it("keeps a cleared coordinate field empty", () => {
-    expect(nextCoordinateText("")).toEqual({ text: "", value: null })
-    expect(nextCoordinateText("0.")).toEqual({ text: "0.", value: 0 })
-    expect(nextCoordinateText("abc").value).toBeNull()
+  it("keeps a cleared coordinate field empty and refuses values outside the range", () => {
+    expect(nextCoordinateText("", 0, 1)).toEqual({ text: "", value: null, rejected: false })
+    expect(nextCoordinateText("0.", 0, 1)).toEqual({ text: "0.", value: 0, rejected: false })
+    expect(nextCoordinateText("abc", 0, 1).value).toBeNull()
+    expect(nextCoordinateText("0.9", 0, 0.75)).toEqual({ text: "0.9", value: null, rejected: true })
+  })
+
+  it("shows the four decimals that are stored", () => {
+    expect(nextCoordinateText("0.123456", 0, 1)).toEqual({
+      text: "0.1235",
+      value: 0.1235,
+      rejected: false,
+    })
   })
 })

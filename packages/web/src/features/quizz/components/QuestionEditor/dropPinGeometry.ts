@@ -33,14 +33,15 @@ export function resizeZone(
   const east = zone.x + zone.w
   const south = zone.y + zone.h
   let { x, y, w, h } = zone
-  if (handle.includes("e")) w = Math.max(MIN_ZONE, w + dx)
-  if (handle.includes("s")) h = Math.max(MIN_ZONE, h + dy)
+  // Stop at the picture edge. Otherwise clampZone would push the opposite edge.
+  if (handle.includes("e")) w = Math.max(MIN_ZONE, Math.min(1 - x, w + dx))
+  if (handle.includes("s")) h = Math.max(MIN_ZONE, Math.min(1 - y, h + dy))
   if (handle.includes("w")) {
-    w = Math.max(MIN_ZONE, zone.w - dx)
+    w = Math.max(MIN_ZONE, Math.min(east, zone.w - dx))
     x = east - w
   }
   if (handle.includes("n")) {
-    h = Math.max(MIN_ZONE, zone.h - dy)
+    h = Math.max(MIN_ZONE, Math.min(south, zone.h - dy))
     y = south - h
   }
   return clampZone({ x, y, w, h })
@@ -108,47 +109,68 @@ export function zonesAfterAdd(persisted: Hotspot[]): Hotspot[] {
   return [...persisted, added]
 }
 
-/** Visible resize grip. Never larger than a third of the zone, so the centre stays a move target. */
-export function resizeHandlePx(zoneWidthPx: number, zoneHeightPx: number): number {
-  if (!(zoneWidthPx > 0 && zoneHeightPx > 0)) return 0
-  return Math.min(24, zoneWidthPx / 3, zoneHeightPx / 3)
+/** Change one zone. In an empty list, index 0 is the display placeholder. */
+export function zonesAfterEdit(
+  persisted: Hotspot[],
+  index: number,
+  edit: (zone: Hotspot) => Hotspot,
+): Hotspot[] {
+  const base = persisted.length > 0 ? persisted : [DISPLAY_ZONE]
+  return base.map((zone, item) => (item === index ? edit(zone) : zone))
 }
 
-const HANDLE_CENTER: Record<
-  ResizeHandle,
-  (width: number, height: number) => { x: number; y: number }
-> = {
-  nw: () => ({ x: 0, y: 0 }),
-  ne: (width) => ({ x: width, y: 0 }),
-  sw: (_width, height) => ({ x: 0, y: height }),
-  se: (width, height) => ({ x: width, y: height }),
-  n: (width) => ({ x: width / 2, y: 0 }),
-  s: (width, height) => ({ x: width / 2, y: height }),
-  e: (width, height) => ({ x: width, y: height / 2 }),
-  w: (_width, height) => ({ x: 0, y: height / 2 }),
+export function sameZone(a: Hotspot | undefined, b: Hotspot | undefined): boolean {
+  return !!a && !!b && a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h
+}
+
+/** Smallest side of a touch target, see docs/design/drop-pin-direct-manipulation.md C1. */
+export const TOUCH_TARGET = 24
+
+type Box = { left: number; top: number; width: number; height: number }
+
+/** Offsets of the near, middle and far targets along one side of the zone. */
+function targetOffsets(start: number, size: number, limit: number) {
+  const half = TOUCH_TARGET / 2
+  const middle = size / 2 - half
+  // Centred on the edge, moved inwards where the frame would cut the target off,
+  // and moved outwards where a small zone has no room for the middle target.
+  const near = Math.min(middle, Math.max(half, TOUCH_TARGET - start))
+  const far = Math.min(middle, Math.max(half, TOUCH_TARGET - (limit - start - size)))
+  return { near: near - TOUCH_TARGET, middle, far: size - far }
 }
 
 /**
- * Which visible grip contains a point in zone pixels.
- * Handles are centred on the corners and edges and use resizeHandlePx.
+ * Touch targets of a zone in pixels, relative to its top left corner.
+ * The eight grips never overlap each other or the centre of the move target.
  */
-export function handleAtPoint(
-  zoneWidthPx: number,
-  zoneHeightPx: number,
-  x: number,
-  y: number,
-): ResizeHandle | "move" | null {
-  if (!(zoneWidthPx > 0 && zoneHeightPx > 0)) return null
-  const half = resizeHandlePx(zoneWidthPx, zoneHeightPx) / 2
-  const handles: ResizeHandle[] = ["nw", "ne", "sw", "se", "n", "s", "e", "w"]
-  for (const handle of handles) {
-    const center = HANDLE_CENTER[handle](zoneWidthPx, zoneHeightPx)
-    if (Math.abs(x - center.x) <= half && Math.abs(y - center.y) <= half) {
-      return handle
-    }
+export function zoneTargets(
+  box: Box,
+  frame: { width: number; height: number },
+): Record<ResizeHandle | "move", Box> {
+  const x = targetOffsets(box.left, box.width, frame.width)
+  const y = targetOffsets(box.top, box.height, frame.height)
+  const grip = (left: number, top: number): Box => ({
+    left,
+    top,
+    width: TOUCH_TARGET,
+    height: TOUCH_TARGET,
+  })
+  return {
+    move: {
+      left: Math.min(0, x.middle),
+      top: Math.min(0, y.middle),
+      width: Math.max(TOUCH_TARGET, box.width),
+      height: Math.max(TOUCH_TARGET, box.height),
+    },
+    nw: grip(x.near, y.near),
+    n: grip(x.middle, y.near),
+    ne: grip(x.far, y.near),
+    e: grip(x.far, y.middle),
+    se: grip(x.far, y.far),
+    s: grip(x.middle, y.far),
+    sw: grip(x.near, y.far),
+    w: grip(x.near, y.middle),
   }
-  if (x >= 0 && y >= 0 && x <= zoneWidthPx && y <= zoneHeightPx) return "move"
-  return null
 }
 
 export type PinEdit = { saved: Hotspot[]; draft: Hotspot[] | null }
@@ -196,73 +218,21 @@ export function reducePinKey(
   return { saved: state.saved, draft: copy }
 }
 
-/** Empty stays empty. A finite number can be stored; anything else stays uncommitted. */
-export function nextCoordinateText(raw: string): { text: string; value: number | null } {
-  if (raw.trim() === "") return { text: "", value: null }
+/**
+ * Text of a coordinate field and the value it stores. Empty or unfinished text
+ * and values outside min and max store nothing; "rejected" marks the latter.
+ */
+export function nextCoordinateText(
+  raw: string,
+  min: number,
+  max: number,
+): { text: string; value: number | null; rejected: boolean } {
   const value = Number(raw)
-  if (!Number.isFinite(value)) return { text: raw, value: null }
-  return { text: raw, value }
-}
-
-export function hitTestZone(
-  zones: Hotspot[],
-  point: { x: number; y: number },
-  imageWidthPx: number,
-  imageHeightPx: number,
-  coarse: boolean,
-): { index: number; handle: ResizeHandle | "move" } | null {
-  if (imageWidthPx <= 0 || imageHeightPx <= 0) return null
-
-  for (let index = zones.length - 1; index >= 0; index -= 1) {
-    const zone = zones[index]
-    if (!zone) continue
-    const { x, y, w, h } = zone
-    // Cap the touch slop so a zone narrower than the handle still has a centre to drag.
-    const edgeX = Math.min((coarse ? 24 : 8) / imageWidthPx, w / 3)
-    const edgeY = Math.min((coarse ? 24 : 8) / imageHeightPx, h / 3)
-    const cornerX = Math.min((coarse ? 24 : 12) / imageWidthPx, w / 3)
-    const cornerY = Math.min((coarse ? 24 : 12) / imageHeightPx, h / 3)
-    if (
-      point.x < x - cornerX ||
-      point.y < y - cornerY ||
-      point.x > x + w + cornerX ||
-      point.y > y + h + cornerY
-    ) {
-      continue
-    }
-
-    const nearL = Math.abs(point.x - x) <= cornerX
-    const nearR = Math.abs(point.x - (x + w)) <= cornerX
-    const nearT = Math.abs(point.y - y) <= cornerY
-    const nearB = Math.abs(point.y - (y + h)) <= cornerY
-    if (nearT && nearL) return { index, handle: "nw" }
-    if (nearT && nearR) return { index, handle: "ne" }
-    if (nearB && nearL) return { index, handle: "sw" }
-    if (nearB && nearR) return { index, handle: "se" }
-    if (Math.abs(point.y - y) <= edgeY && point.x >= x && point.x <= x + w) {
-      return { index, handle: "n" }
-    }
-    if (
-      Math.abs(point.y - (y + h)) <= edgeY &&
-      point.x >= x &&
-      point.x <= x + w
-    ) {
-      return { index, handle: "s" }
-    }
-    if (Math.abs(point.x - x) <= edgeX && point.y >= y && point.y <= y + h) {
-      return { index, handle: "w" }
-    }
-    if (
-      Math.abs(point.x - (x + w)) <= edgeX &&
-      point.y >= y &&
-      point.y <= y + h
-    ) {
-      return { index, handle: "e" }
-    }
-    if (point.x >= x && point.x <= x + w && point.y >= y && point.y <= y + h) {
-      return { index, handle: "move" }
-    }
+  if (raw.trim() === "" || !Number.isFinite(value)) {
+    return { text: raw.trim(), value: null, rejected: false }
   }
-
-  return null
+  if (value < min || value > max) return { text: raw, value: null, rejected: true }
+  // Zones keep four decimals; show exactly what is stored.
+  const stored = round4(value)
+  return { text: stored === value ? raw : String(stored), value: stored, rejected: false }
 }

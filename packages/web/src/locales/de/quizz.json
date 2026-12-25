@@ -263,7 +263,11 @@
     "resized": "Zone {{index}} geändert, Breite {{w}}, Höhe {{h}}",
     "zoneCount": "{{count}} Zonen",
     "useImageSpace": "Auf Bildkoordinaten umstellen",
-    "keyboardHint": "Pfeiltasten merken die Änderung. Enter übernimmt sie, Escape verwirft sie."
+    "keyboardHint": "Pfeiltasten merken die Änderung. Enter übernimmt sie, Escape verwirft sie.",
+    "dropZonesTitle": "Trefferzonen löschen?",
+    "dropZonesDescription": "Diese Zonen liegen im Seitenrand neben dem Bild und werden gelöscht:",
+    "dropZonesConfirm": "Umstellen und löschen",
+    "outOfRange": "{{field}} wurde nicht übernommen. Erlaubt: {{min}} bis {{max}}."
   },
   "typeCategory": {
     "basic": "Auswahl",

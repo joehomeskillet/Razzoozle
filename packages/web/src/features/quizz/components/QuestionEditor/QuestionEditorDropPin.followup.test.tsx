@@ -1,10 +1,6 @@
-import {
-  objectContainRect,
-  pinBoxToFrame,
-} from "@razzoozle/web/features/game/components/answers/imageContain"
+import { objectContainRect } from "@razzoozle/web/features/game/components/answers/imageContain"
 import { renderToStaticMarkup } from "react-dom/server"
 import { beforeEach, describe, expect, it, vi } from "vitest"
-import { handleAtPoint, resizeHandlePx } from "./dropPinGeometry"
 import QuestionEditorDropPin, { imageSpacePatch } from "./QuestionEditorDropPin"
 
 const editor = vi.hoisted(() => ({
@@ -24,6 +20,8 @@ vi.mock("lucide-react", () => ({
   Minus: () => null,
   Plus: () => null,
 }))
+
+vi.mock("@razzoozle/web/components/AlertDialog", () => ({ default: () => null }))
 
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({
@@ -55,8 +53,6 @@ vi.mock("@razzoozle/web/features/game/components/answers/imageContain", async ()
 })
 
 const narrow = { x: 0, y: 0, w: 0.022, h: 0.08 }
-const frame = { width: 1000, height: 1000 }
-const content = { x: 0, y: 0, width: 1000, height: 1000 }
 
 describe("drop-pin editor follow-up", () => {
   beforeEach(() => {
@@ -71,13 +67,10 @@ describe("drop-pin editor follow-up", () => {
     }
   })
 
-  it("sizes the visible grips so the centre of a narrow zone stays a move target", () => {
+  it("gives the grips of a narrow zone 24px targets", () => {
     const html = renderToStaticMarkup(<QuestionEditorDropPin />)
-    const box = pinBoxToFrame("frame", content, frame, narrow)
-    expect(html).toContain(`data-hit-size="${resizeHandlePx(box.width, box.height)}"`)
-    expect(html).toContain('data-testid="drop-pin-zone-0-resize-nw"')
-    expect(html).not.toContain("size-6")
-    expect(handleAtPoint(22, 80, 11, 40)).toBe("move")
+    expect(html).toMatch(/drop-pin-zone-0-resize-nw"[^>]*width:24px;height:24px/)
+    expect(html).toMatch(/drop-pin-zone-0-move"[^>]*width:24px;height:80px/)
   })
 
   it("offers an image-space switch only for a legacy zone", () => {
@@ -94,7 +87,7 @@ describe("drop-pin editor follow-up", () => {
     expect(waiting).not.toContain("drop-pin-use-image-space")
   })
 
-  it("converts a portrait zone and drops a letterbox zone", () => {
+  it("converts a portrait zone and reports a dropped letterbox zone", () => {
     const picture = objectContainRect(1000, 500, 100, 200)
     const wide = { width: 1000, height: 500 }
     const covering = {
@@ -110,8 +103,8 @@ describe("drop-pin editor follow-up", () => {
         wide,
       ),
     ).toEqual({
-      hotspotSpace: "image",
-      hotspots: [{ x: 0, y: 0, w: 1, h: 1 }],
+      patch: { hotspotSpace: "image", hotspots: [{ x: 0, y: 0, w: 1, h: 1 }] },
+      dropped: [1],
     })
   })
 })

@@ -263,7 +263,11 @@
     "resized": "Zona {{index}} cambiada, ancho {{w}}, alto {{h}}",
     "zoneCount": "{{count}} zonas",
     "useImageSpace": "Pasar a coordenadas de la imagen",
-    "keyboardHint": "Las flechas guardan un borrador. Enter lo aplica, Escape lo descarta."
+    "keyboardHint": "Las flechas guardan un borrador. Enter lo aplica, Escape lo descarta.",
+    "dropZonesTitle": "¿Eliminar zonas?",
+    "dropZonesDescription": "Estas zonas quedan en el margen, fuera de la imagen, y se eliminarán:",
+    "dropZonesConfirm": "Cambiar y eliminar",
+    "outOfRange": "{{field}} no se ha aplicado. Permitido: de {{min}} a {{max}}."
   },
   "typeCategory": {
     "basic": "Selección",

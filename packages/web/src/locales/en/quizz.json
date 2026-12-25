@@ -263,7 +263,11 @@
     "resized": "Zone {{index}} resized, width {{w}}, height {{h}}",
     "zoneCount": "{{count}} zones",
     "useImageSpace": "Switch to image coordinates",
-    "keyboardHint": "Arrow keys keep a draft. Enter applies it, Escape discards it."
+    "keyboardHint": "Arrow keys keep a draft. Enter applies it, Escape discards it.",
+    "dropZonesTitle": "Delete target zones?",
+    "dropZonesDescription": "These zones lie beside the picture and will be deleted:",
+    "dropZonesConfirm": "Switch and delete",
+    "outOfRange": "{{field}} was not applied. Allowed: {{min}} to {{max}}."
   },
   "typeCategory": {
     "basic": "Choice",

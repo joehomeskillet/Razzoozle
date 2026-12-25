@@ -263,7 +263,11 @@
     "resized": "区域 {{index}} 已调整，宽 {{w}}，高 {{h}}",
     "zoneCount": "{{count}} 个区域",
     "useImageSpace": "改用图片坐标",
-    "keyboardHint": "方向键先记下修改。Enter 应用，Escape 放弃。"
+    "keyboardHint": "方向键先记下修改。Enter 应用，Escape 放弃。",
+    "dropZonesTitle": "删除目标区域？",
+    "dropZonesDescription": "以下区域位于图片旁的空白处，将被删除：",
+    "dropZonesConfirm": "切换并删除",
+    "outOfRange": "{{field}} 未应用。允许范围：{{min}} 到 {{max}}。"
   },
   "typeCategory": {
     "basic": "选择",

@@ -263,7 +263,11 @@
     "resized": "Zone {{index}} redimensionnée, largeur {{w}}, hauteur {{h}}",
     "zoneCount": "{{count}} zones",
     "useImageSpace": "Passer aux coordonnées de l'image",
-    "keyboardHint": "Les flèches gardent un brouillon. Entrée l'applique, Échap l'annule."
+    "keyboardHint": "Les flèches gardent un brouillon. Entrée l'applique, Échap l'annule.",
+    "dropZonesTitle": "Supprimer des zones ?",
+    "dropZonesDescription": "Ces zones se trouvent dans la marge, à côté de l'image, et seront supprimées :",
+    "dropZonesConfirm": "Changer et supprimer",
+    "outOfRange": "{{field}} n'a pas été appliqué. Autorisé : de {{min}} à {{max}}."
   },
   "typeCategory": {
     "basic": "Choix",

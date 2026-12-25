@@ -263,7 +263,11 @@
     "resized": "Zona {{index}} ridimensionata, larghezza {{w}}, altezza {{h}}",
     "zoneCount": "{{count}} zone",
     "useImageSpace": "Passa alle coordinate dell'immagine",
-    "keyboardHint": "I tasti freccia tengono una bozza. Invio la applica, Esc la annulla."
+    "keyboardHint": "I tasti freccia tengono una bozza. Invio la applica, Esc la annulla.",
+    "dropZonesTitle": "Eliminare le zone?",
+    "dropZonesDescription": "Queste zone si trovano nel margine accanto all'immagine e verranno eliminate:",
+    "dropZonesConfirm": "Cambia ed elimina",
+    "outOfRange": "{{field}} non è stato applicato. Consentito: da {{min}} a {{max}}."
   },
   "typeCategory": {
     "basic": "Scelta",
