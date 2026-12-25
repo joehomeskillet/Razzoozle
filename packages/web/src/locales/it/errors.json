@@ -30,6 +30,7 @@
     "notFound": "Partita non trovata",
     "playerAlreadyConnected": "Giocatore già connesso",
     "serverBusy": "Server occupato, riprova più tardi",
+    "createLimit": "Hai aperto molte partite in poco tempo. Potrai aprire la prossima tra {{minutes}} min.",
     "locked": "Questa partita è bloccata — non possono unirsi nuovi giocatori.",
     "playerNotFound": "Partita o giocatore non trovato — per favore, riprova a entrare",
     "invalidCredentials": "Il nome o il PIN non corrispondono alla classe.",

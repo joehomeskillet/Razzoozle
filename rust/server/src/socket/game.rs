@@ -79,10 +79,15 @@ fn register_create(socket: &SocketRef, ctx: HandlerCtx) {
                     return;
                 }
 
-                // SEC-03: per-user create limit (10/h) — Cap not exhaustible from one source.
-                if !crate::http::RATE_LIMITER.check_game_create_rate(&format!("user:{}", user.user_id)) {
+                // SEC-03: per-user create limit (60/h) — Cap not exhaustible from one source.
+                if let Err(wait_ms) = crate::http::RATE_LIMITER
+                    .check_game_create_rate(&format!("user:{}", user.user_id))
+                {
                     tracing::warn!("game:create denied: rate limit (user_id={})", user.user_id);
-                    socket.emit(constants::game::ERROR_MESSAGE, "errors:game.serverBusy").ok();
+                    let wait = serde_json::json!({ "minutes": wait_ms.div_ceil(60_000).max(1) });
+                    socket
+                        .emit(constants::game::ERROR_MESSAGE, &("errors:game.createLimit", wait))
+                        .ok();
                     return;
                 }
 
@@ -347,6 +352,30 @@ mod tests {
     use razzoozle_protocol::game::TeamAssignment;
     use razzoozle_protocol::quizz::Quizz;
     use std::sync::{Arc, Mutex};
+
+    #[tokio::test]
+    async fn create_limit_names_the_wait_instead_of_a_busy_server() {
+        use crate::socket::test_support::{connect_with_role, empty_registry, AbortOnDrop};
+        let user_id = 987_654_321;
+        let key = format!("user:{user_id}");
+        while crate::http::RATE_LIMITER
+            .check_game_create_rate(&key)
+            .is_ok()
+        {}
+        let (client, socket, ctx, server) =
+            connect_with_role(user_id, "user", "host-client", empty_registry().await).await;
+        let _server = AbortOnDrop(server);
+        register_create(&socket, ctx);
+        client
+            .emit(constants::game::CREATE, serde_json::json!("quiz"))
+            .await;
+
+        assert_eq!(
+            client.poll_packets().await,
+            r#"42["game:errorMessage","errors:game.createLimit",{"minutes":60}]"#
+        );
+        socket_role::release(&socket.id.to_string());
+    }
 
     #[tokio::test]
     async fn omitted_end_screen_defaults_to_private_at_game_creation() {

@@ -484,7 +484,10 @@ pub async fn handle_create_from_template(
             "errors:quizz.subjectEmpty".to_string(),
         ));
     }
-    if !RATE_LIMITER.check_game_create_rate(&format!("template-create:{}", user.user_id)) {
+    if RATE_LIMITER
+        .check_game_create_rate(&format!("template-create:{}", user.user_id))
+        .is_err()
+    {
         return Err((StatusCode::TOO_MANY_REQUESTS, String::new()));
     }
     safe_asset_id(&body.template_id).map_err(|e| (StatusCode::BAD_REQUEST, e))?;

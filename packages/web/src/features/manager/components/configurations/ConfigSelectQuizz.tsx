@@ -636,9 +636,9 @@ const ConfigSelectQuizz = () => {
   ])
 
   // The server refuses a create (hourly limit, inactive class) with this event.
-  useEvent(EVENTS.GAME.ERROR_MESSAGE, (message) => {
+  useEvent(EVENTS.GAME.ERROR_MESSAGE, (message, params) => {
     setIsOpeningLobby(false)
-    toast.error(t(message))
+    toast.error(t(message, params))
   })
 
   // The answer to a request sent before the connection dropped never arrives.
