@@ -202,6 +202,7 @@ Die Felder `terminal_view` und `results_projection` sind server- und clientseiti
   - `display.rs:280-310,365-380` liefert den Terminal-Zustand auch für Classic- und spät gekoppelte Beamer.
 - **Presenter-Shell & Finale-Komponenten:**
   - `FinalePresenter.tsx` routet `"final_results"` (Classic `Podium`, `FlowerBattleFinalResults`, `PyramidFinalResults`, `DeepSeaFinalResults`) und `"recap_leaderboard"` (`FinalStandings`).
+  - Ein Beamer mit laufender DeepSea-Szene zeigt den Rennschluss ab dessen erstem gerenderten Bild für 2 Sekunden, dann das Finale. Ein nach Rennende geöffneter Beamer zeigt direkt das Finale (`ExperienceDisplay.tsx:51-71,82-106`).
 - **Player-Ende & E2E:**
   - `build_player_finale_replay` (`status_emit.rs:246-320`) und `PlayerFinalResults.tsx` (`:26-28`) zeigen das Finale (serverseitige `private`-Filterung auf dem Spielerpfad, clientseitige `top3`/`private`-Darstellungsregeln in `PlayerFinalResults.tsx`, `PlayerFinished.tsx:469` und `Podium.tsx:464,519`); abgedeckt durch `packages/web/src/pages/__tests__/finale.test.tsx` und `e2e/game-end.spec.ts`.
 

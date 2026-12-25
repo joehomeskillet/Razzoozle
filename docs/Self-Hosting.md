@@ -1,18 +1,18 @@
 # Self-Hosting
 
 ## Docker (recommended)
+
+Use [docker-compose.yaml](../docker-compose.yaml) and follow the [Compose setup](operations/self-hosting.md#quick-start). Before starting with an existing database, back it up and [verify the migration ledger](operations/migrations.md#pre-sqlx-baseline-initialization-for-existing-databases). The command below is for a fresh database.
+
+Set `BOOTSTRAP_ADMIN_USER` in the `app` service environment before startup. Compose passes `BOOTSTRAP_ADMIN_PASSWORD_FILE` to `app`. The server creates the admin only when the users table is empty and both the username and password are available.
+
 ```bash
-git clone https://github.com/joehomeskillet/Razzoozle.git
-cd Razzoozle
-mkdir -p .secrets
-# Copy secrets.example/*.example -> .secrets/* (strip .example) and fill values;
-# also add DATABASE_URL (matching .secrets/database_url) to .env for the migrate service.
 docker compose up -d --build
 ```
 `docker-compose.yaml` builds `razzoozle-app:dck09-hardened`, runs the one-shot `migrate` service first (`razzoozle-server migrate`), and then starts `app` on port `3020` (mapped to `http://127.0.0.1:3099`). Runtime data lives in the `/config` volume, created and seeded on first boot. `/readyz` + Docker `HEALTHCHECK` (`razzoozle-server healthcheck`) verify readiness.
 
 ## Reverse proxy (TLS + public hostname)
-Put it behind your own proxy. The web client connects to Socket.IO at `/_rust/socket.io/` (`packages/web/src/features/game/contexts/socket-context.tsx`), whereas `razzoozle-server` serves Socket.IO at `/socket.io/` (`rust/server/src/main.rs`). Strip the `/_rust` prefix on proxy forwarding. Example with **Caddy**:
+For both Docker and standalone installs, open the app through a reverse proxy that rewrites `/_rust/socket.io/` to `/socket.io/`. The web client uses the prefixed path and `razzoozle-server` serves the unprefixed path. Opening either server port directly can load the page, but game joins and live controls require the rewrite. This Caddy example uses the host port in [docker-compose.yaml](../docker-compose.yaml):
 ```caddy
 quiz.example.com {
     encode gzip zstd
@@ -30,24 +30,10 @@ quiz.example.com {
 ```
 
 ## Without Docker
-Requires Node 22+, pnpm 11+, and a Rust toolchain (see `rust/README.md`). When running from the repository root, set `WEB_DIST=./packages/web/dist` so the server finds the built frontend (`get_web_dist_path()` in `rust/server/src/http/static_files.rs` falls back to `../../packages/web/dist` relative to `cwd`, which expects `rust/server/`). On a fresh PostgreSQL database, run `migrate` before `serve`:
-```bash
-pnpm install
-pnpm --filter @razzoozle/web run build
-export DATABASE_URL='postgresql://user:password@host:5432/razzoozle'
-cargo run --manifest-path rust/Cargo.toml --bin razzoozle-server -- migrate
-WEB_DIST=./packages/web/dist cargo run --manifest-path rust/Cargo.toml --bin razzoozle-server -- serve
-```
+When running from the repository root with the built frontend, set `WEB_DIST` to `./packages/web/dist`. Set `DATABASE_URL` for the standalone process. Complete the migration checks below before running `migrate`, then start `serve`. Point the [reverse proxy](#reverse-proxy-tls--public-hostname) at the standalone bind port (`3020` by default) and apply the same Socket.IO rewrite. For a copyable deployment, use [docker-compose.yaml](../docker-compose.yaml).
 
 ## Migrations
-Back up PostgreSQL before migrating. Run the embedded SQLx migrator before starting or rolling the server container (see `docs/operations/migrations.md`; `scripts/migrate-apply.sh` is deprecated and must not be run against existing databases):
-
-```bash
-export DATABASE_URL='postgresql://user:password@host:5432/razzoozle'
-razzoozle-server migrate
-```
-
-On existing databases without a `_sqlx_migrations` ledger, reconcile the baseline before running `razzoozle-server migrate` (`docs/operations/migrations.md`).
+Before running `razzoozle-server migrate` against an existing database, back it up and [verify the applied versions against `_sqlx_migrations`](operations/migrations.md#pre-sqlx-baseline-initialization-for-existing-databases) even if the ledger already exists. A missing entry for migration 014 can restore a removed class membership. [docker-compose.yaml](../docker-compose.yaml) runs the embedded migrator before starting `app`.
 
 ## Beamer / kiosk
 - `/display` renders the host presentation fullscreen for a projector/TV (vh-scaled type), pairable from a manager phone via pairing code or via 6-digit game PIN on `/display/play`.

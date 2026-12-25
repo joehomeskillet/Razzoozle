@@ -75,8 +75,10 @@ Expected data:
 - FlowerBattle ranks `winnerTeamIds` first, then sorts `teamStandings` by score
   descending, stable by raw
   `teamId`, then localizes the displayed team name through
-  `game:teams.${teamId}`. Empty or absent standings falls back to
-  `displayResults`.
+  `game:teams.${teamId}`. Winner IDs missing from `teamStandings` appear with
+  zero points, including winning teams with no members. It falls back to
+  `displayResults` only when neither `teamStandings` nor `winnerTeamIds`
+  contains an entry (`FlowerBattleFinalResults.tsx:29-58`).
 - PyramidClimb uses `teamStandings` when present, otherwise
   `displayResults`; team rows sort by `points` descending with a deterministic
   raw-`teamId` ascending tie-break and localized displayed team names

@@ -46,36 +46,13 @@ Open `http://localhost:3000` (web client). The server runs on separate ports (ho
 
 ### Option 2: Docker (recommended for production)
 
-```bash
-git clone https://github.com/joehomeskillet/Razzoozle.git
-cd Razzoozle
-
-# Build the Docker image (includes web SPA + Rust server)
-DOCKER_BUILDKIT=1 docker build -f rust/Dockerfile -t razzoozle:latest .
-
-# Run migrations first, then start the server on the same Docker network as Postgres
-# (direct `razzoozle:latest` runs `serve` only; without `migrate`, tables are missing for bootstrap admin and `/readyz` fails)
-docker run --rm --network razzoozle-net \
-  -e DATABASE_URL='postgresql://razzoozle:password@postgres:5432/razzoozle' \
-  razzoozle:latest razzoozle-server migrate
-
-# Example: set an initial bootstrap admin user + password for the manager
-docker run -d --network razzoozle-net \
-  -p 3020:3020 \
-  -e DATABASE_URL='postgresql://razzoozle:password@postgres:5432/razzoozle' \
-  -e BOOTSTRAP_ADMIN_USER='admin' \
-  -e BOOTSTRAP_ADMIN_PASSWORD='your-secure-password' \
-  -v razzoozle-config:/config \
-  razzoozle:latest
-```
-
-For an integrated Compose stack (PostgreSQL + one-shot `migrate` + `app`), see `docker-compose.yaml` and **[Self-Hosting](docs/Self-Hosting.md)**.
+Use [docker-compose.yaml](docker-compose.yaml) for the PostgreSQL, one-shot `migrate`, and `app` services. Follow **[Self-Hosting](docs/Self-Hosting.md)** to configure the bootstrap admin and reverse proxy. Before starting the stack with an existing database, back it up and [verify the migration ledger](docs/operations/migrations.md#pre-sqlx-baseline-initialization-for-existing-databases).
 
 <div align="center">
 <img src="docs/screenshots/start.webp" width="680" alt="Host start screen displaying Game PIN and QR code for players to join" />
 </div>
 
-The server runs on port `3020` and requires a PostgreSQL database. Open the app, go to `/manager`, and **change the default manager password**. Put a reverse proxy (Caddy/Traefik/nginx) in front for TLS and a public hostname. See **[Self-Hosting](docs/Self-Hosting.md)** for detailed setup.
+Open `/manager` through the reverse proxy. The proxy must rewrite `/_rust/socket.io/` to `/socket.io/`. Opening the server port directly can load the page, but game joins and live controls require the rewrite.
 
 ---
 
@@ -176,7 +153,7 @@ Humans review and merge every commit. AI augments speed and quality, not replace
 
 ## Configuration & docs
 
-Runtime data lives in the `config` volume, seeded on first boot. Game settings are in `config/game.json`; quizzes are authored in the manager editor or as `config/quizz/*.json`. See **[docs/](docs/)**: [Self-Hosting](docs/Self-Hosting.md) · [Configuration](docs/Configuration.md) · [Theming](docs/Theming.md) · [Low-latency mode](docs/LOW-LATENCY-MODE.md).
+Runtime data lives in the `config` volume, seeded on first boot. Edit game settings in the manager UI. The Rust server stores them in PostgreSQL table `games_config`. Quizzes are authored in the manager editor or as `config/quizz/*.json`. See **[docs/](docs/)**: [Self-Hosting](docs/Self-Hosting.md) · [Configuration](docs/Configuration.md) · [Theming](docs/Theming.md) · [Low-latency mode](docs/LOW-LATENCY-MODE.md).
 
 ---
 

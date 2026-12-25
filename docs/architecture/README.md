@@ -133,7 +133,7 @@ rust/
 | **db** | SQL queries and schema | `db/mod.rs` public interface; migrations stored in `db/migrations/` (29 files, `001`–`029`); tables: users, classes, students, quizzes, results, media, themes, config |
 | **state** | In-memory game registry | `state/game.rs` wraps engine + session metadata; `state/registry.rs` manages HashMap<gameId, Game> with eviction timers and snapshots |
 | **auth** | JWT and token logic | `auth/jwt.rs` (manager login tokens); `auth/token.rs` (player reconnection tokens) |
-| **config** | Runtime configuration | `config/mod.rs` loads from ENV + `game.json` file (gitignored quiz data) |
+| **config** | Runtime configuration | `config/mod.rs` resolves environment secrets. Edit game settings in the manager UI. `db/config.rs` reads and writes the PostgreSQL `games_config` table. |
 | **media_ai** | AI image generation | Hooks into ComfyUI; stores generated images to disk + Postgres |
 | **bot** | Testing bot client | Simulates players for e2e tests; uses same socket protocol as real clients |
 
