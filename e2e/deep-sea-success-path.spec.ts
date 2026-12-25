@@ -2,25 +2,17 @@
 // Tests: 3-player majority voting, monotonic progress tracking, question confidentiality.
 
 import { expect, test, type BrowserContext, type Page } from "@playwright/test"
-import quizFixture from "./fixtures/all-types-quiz.json" with { type: "json" }
+import { hostClickStartGame, playerJoin } from "./helpers/flower-battle"
 import {
-  answerOneQuestion,
-  ensureExperienceModesEnabled,
-  hostClickStartGame,
-  managerLogin,
-  openOptionsPanel,
-  playerJoin,
-  selectQuizRow,
-  setTeamModeAuto,
-  startQuizAndReadPin,
-} from "./helpers/flower-battle"
-import {
-  setExperienceModDeepSea,
+  answerDeepSeaRound,
+  deepSeaQuestions,
+  openDeepSeaGame,
   advanceToNext,
   readDeepSeaPlayerProgress,
   assertQuestionTextAbsent,
   verifyDeepSeaDisplay,
 } from "./helpers/deep-sea"
+import type { LiveGame } from "./helpers/live-game"
 
 const DEEP_P1 = "DeepP1"
 const DEEP_P2 = "DeepP2"
@@ -44,17 +36,12 @@ test.describe("Deep-Sea success path with 3 players (WP-2)", () => {
 
     const ctxs: BrowserContext[] = [hostCtx, player1Ctx, player2Ctx, player3Ctx, displayCtx]
 
+    let game: LiveGame | undefined
     try {
-      let pin = ""
 
       await test.step("Setup: login + 3 players join", async () => {
-        await managerLogin(host)
-        await ensureExperienceModesEnabled(host)
-        await selectQuizRow(host)
-        await openOptionsPanel(host)
-        await setTeamModeAuto(host)
-        await setExperienceModDeepSea(host)
-        pin = await startQuizAndReadPin(host)
+        game = await openDeepSeaGame(host)
+        const { pin } = game
 
         await playerJoin(player1, pin, DEEP_P1)
         await playerJoin(player2, pin, DEEP_P2)
@@ -70,28 +57,29 @@ test.describe("Deep-Sea success path with 3 players (WP-2)", () => {
               window.sessionStorage.setItem("display.pin", p)
             } catch {}
           },
-          [pin] as const,
+          [game!.pin] as const,
         )
         await display.goto("/display/play?deepSeaE2EProbe=1")
         await verifyDeepSeaDisplay(display)
       })
 
-      const progressValues: number[] = []
+      const progressValues = [await readDeepSeaPlayerProgress(player1)]
+      let score = 0
+      const ownScore = player1.getByTestId("deep-sea-player-status-score-pill")
 
       await test.step("Loop: 6 rounds with majority correct answers", async () => {
         for (let round = 0; round < NUM_ROUNDS; round++) {
-          const qIdx = Math.min(round, quizFixture.questions.length - 1)
-          const question = quizFixture.questions[qIdx]
+          const question = deepSeaQuestions[round]
+          await answerDeepSeaRound(question, [player1, player2, player3], [player2])
 
-          await answerOneQuestion(question, player1, player2)
+          await expect.poll(async () => Number(await ownScore.innerText())).toBeGreaterThan(score)
+          score = Number(await ownScore.innerText())
+          const progress = await Promise.all([player1, player3].map(readDeepSeaPlayerProgress))
+          progressValues.push(Math.max(...progress))
+          await assertQuestionTextAbsent(display, [question.question])
           if (round < NUM_ROUNDS - 1) {
-            const nextQ = quizFixture.questions[Math.min(qIdx + 1, quizFixture.questions.length - 1)]
-            await advanceToNext(host, player1, nextQ.type)
+            await advanceToNext(host, player1, deepSeaQuestions[round + 1].type)
           }
-
-          const progress = await readDeepSeaPlayerProgress(player1)
-          progressValues.push(progress)
-          await assertQuestionTextAbsent(display, [question.question || ""])
         }
       })
 
@@ -103,7 +91,11 @@ test.describe("Deep-Sea success path with 3 players (WP-2)", () => {
       })
 
     } finally {
-      await Promise.all(ctxs.map((c) => c.close()))
+      try {
+        await game?.cleanup()
+      } finally {
+        await Promise.all(ctxs.map((context) => context.close()))
+      }
     }
   })
 })

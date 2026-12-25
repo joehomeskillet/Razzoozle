@@ -180,6 +180,7 @@ type QuizzListProps = Pick<
   | "archivedQuizz"
   | "showArchived"
   | "navigate"
+  | "busy"
   | "handleExport"
   | "handleArchived"
   | "setPendingDelete"
@@ -200,6 +201,7 @@ const QuizzList = ({
   showArchived,
   navigate,
   toggleSelect,
+  busy,
   handleExport,
   handleArchived,
   setPendingDelete,
@@ -261,6 +263,7 @@ const QuizzList = ({
         icon: Download,
         label: t("manager:quizz.exportMenu"),
         title: t("manager:quizz.export", { name: q.subject }),
+        disabled: busy,
         onClick: () => handleExport(q.id),
       },
       {
@@ -306,12 +309,14 @@ const QuizzList = ({
       icon: Download,
       label: t("manager:quizz.exportMenu"),
       title: t("manager:quizz.export", { name: q.subject }),
+      disabled: busy,
       onClick: () => handleExport(q.id),
     }
     const restore: ListRowAction = {
       key: "restore",
       icon: ArchiveRestore,
       label: t("manager:quizz.unarchive"),
+      disabled: busy,
       onClick: () => handleArchived(q.id, false),
     }
     const deleteAction: ListRowAction = {

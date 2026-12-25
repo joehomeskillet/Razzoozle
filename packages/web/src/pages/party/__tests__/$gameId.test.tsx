@@ -8,6 +8,8 @@
 // renderToStaticMarkup + store/socket/router mocks (vitest node env), mirrors
 // the established pattern in satellite/__tests__/$gameId.test.tsx. No jsdom.
 
+import { act } from "react"
+import { createRoot } from "react-dom/client"
 import { renderToStaticMarkup } from "react-dom/server"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
@@ -18,6 +20,10 @@ import type { Status } from "@razzoozle/common/types/game/status"
 import { STATUS } from "@razzoozle/common/types/game/status"
 import { useAnswerStore } from "@razzoozle/web/features/game/stores/answer"
 import { useItemRegistryStore } from "@razzoozle/web/features/game/items/itemRegistryStore"
+import {
+  createDomDocument,
+  type DomElement,
+} from "@razzoozle/web/experiences/shared/test-utils/dom-shim"
 
 // --- Controllable player store mock ----------------------------------------
 
@@ -1037,3 +1043,62 @@ describe("PlayerGamePage end screen", () => {
   })
 })
 
+it("keeps the question answerable when the mode HUD chunks are gone after an update", async () => {
+  const hudChunks = [
+    "@razzoozle/web/experiences/flower-battle/FlowerBattlePlayerStatus",
+    "@razzoozle/web/experiences/pyramid/PyramidPlayerStatus",
+    "@razzoozle/web/features/game/items/PyramidItemButtons",
+    "@razzoozle/web/features/game/components/player/DeepSeaPlayerStatus",
+  ]
+  const requested = new Set<string>()
+  vi.resetModules()
+  for (const chunk of hudChunks) {
+    vi.doMock(chunk, () => {
+      requested.add(chunk)
+      throw new TypeError("Failed to fetch dynamically imported module")
+    })
+  }
+  const { PlayerGamePage: UpdatedPage } = await import("../$gameId")
+
+  const document = createDomDocument()
+  vi.stubGlobal("document", document)
+  vi.stubGlobal("window", document.defaultView)
+  vi.stubGlobal("localStorage", { getItem: () => null })
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true)
+  const hasTestId = (node: DomElement, id: string): boolean =>
+    node.getAttribute?.("data-testid") === id ||
+    (node.children ?? []).some((child) => hasTestId(child as DomElement, id))
+  const container = document.createElement("div")
+  const uncaught = vi.fn()
+  const root = createRoot(container as unknown as HTMLElement, {
+    onCaughtError: () => {},
+    onUncaughtError: uncaught,
+  })
+
+  const previous = { ...playerStore }
+  Object.assign(playerStore, {
+    flowerBattlePlayerStatus: makeFlowerStatus(),
+    pyramidPlayerStatus: { gameId: "game-a", currentStep: 1, maxStep: 9 },
+    deepSeaPlayerStatus: { gameId: "game-a" },
+  })
+  setGameStatus(STATUS.SELECT_ANSWER)
+
+  try {
+    await act(async () => root.render(<UpdatedPage />))
+    await vi.waitFor(() => expect(requested.size).toBe(hudChunks.length))
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0))
+    })
+
+    expect(uncaught).not.toHaveBeenCalled()
+    expect(hasTestId(container, "state-SELECT_ANSWER")).toBe(true)
+    await act(async () => root.unmount())
+  } finally {
+    Object.assign(playerStore, { deepSeaPlayerStatus: null }, previous)
+    vi.unstubAllGlobals()
+    for (const chunk of hudChunks) {
+      vi.doUnmock(chunk)
+    }
+    vi.resetModules()
+  }
+})

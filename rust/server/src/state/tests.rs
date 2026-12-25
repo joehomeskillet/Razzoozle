@@ -117,6 +117,13 @@ fn test_validate_avatar() {
         GameRegistry::validate_avatar(&large_svg).is_err(),
         "Large SVG should be rejected"
     );
+
+    // Photos go to every player too, so they have the same limit.
+    let large_photo = format!("data:image/jpeg;base64,{}", "A".repeat(66000));
+    assert_eq!(
+        GameRegistry::validate_avatar(&large_photo),
+        Err("errors:avatar.tooLarge")
+    );
 }
 
 #[test]
@@ -1846,7 +1853,13 @@ async fn t4_roster_updates_find_engine_player_after_sorting() {
     registry.set_player_team("socket", "red".into()).unwrap();
     registry
         .set_player_avatar("socket", "avatar".into())
+        .unwrap()
         .unwrap();
+    let too_large = format!("data:image/jpeg;base64,{}", "A".repeat(AVATAR_MAX_CHARS));
+    assert_eq!(
+        registry.set_player_avatar("socket", too_large).err(),
+        Some("errors:avatar.tooLarge")
+    );
     let game = game_ref.lock().unwrap();
     assert_eq!(game.engine.players[1].id, "socket");
     assert_eq!(game.engine.players[1].team_id.as_deref(), Some("red"));

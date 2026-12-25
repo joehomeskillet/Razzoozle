@@ -39,6 +39,7 @@ import {
   resolveExperienceRenderQuality,
   useExperienceCanvasHost,
   type ExperienceAttachFn,
+  type ExperienceFinaleCallbacks,
 } from "../_core/pixi-host"
 import { CURRENT_GARDEN_RECIPE_VERSION } from "./background"
 import {
@@ -131,7 +132,8 @@ function makeGardenFallback(
   )
 }
 
-export interface GardenBattleCanvasHostInternalProps extends GardenBattleCanvasHostProps {
+export interface GardenBattleCanvasHostInternalProps
+  extends GardenBattleCanvasHostProps, ExperienceFinaleCallbacks {
   /** Test-only: inject attach options (Application/scene factories). */
   attachOptions?: AttachGardenPixiOptions
   /** Test-only: inject browser environment for attach. */
@@ -192,6 +194,8 @@ export function GardenBattleCanvasHost({
   quality,
   onReady,
   onError,
+  onSceneReady,
+  onFinaleShown,
   className = "",
   seed,
   recipeVersion,
@@ -328,6 +332,8 @@ export function GardenBattleCanvasHost({
       phase={phase}
       onReady={(pixiApp) => onReady?.(pixiApp as Application)}
       onError={onError}
+      onSceneReady={onSceneReady}
+      onFinaleShown={onFinaleShown}
       fallback={resolveFallback}
       overlays={
         <>

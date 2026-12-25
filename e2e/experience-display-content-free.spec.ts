@@ -8,19 +8,24 @@
 // projection — a game created WITHOUT an experience mode (the fixture/UI here
 // never sets one) must render byte-identically to pre-#877 behaviour on the
 // presenter screen: normal question content, no World-Shell blackout. The
-// POSITIVE half (an active Experience mode actually renders the World-Shell
-// instead of question content) needs a game created with `experienceMode` set
-// AND the server's `experienceModesEnabled` allow-list including it — that's
-// manager-config-tab territory, not exercised by this quiz-row UI flow, so
-// it's intentionally left to a future spec once that config surface has its
-// own e2e coverage.
+// POSITIVE half: each experience opens its own live game and verifies the
+// paired beamer's content-free projection through the terminal phase.
 import { expect, test, type Page } from "@playwright/test"
 import quizFixture from "./fixtures/all-types-quiz.json" with { type: "json" }
+import {
+  answerLiveQuestion,
+  finishExperienceGame,
+  joinLivePlayer,
+  openBeamer,
+  openLiveGame,
+  playerViewports,
+  startLiveGame,
+} from "./helpers/live-game"
+import { submitPyramidConfidence } from "./helpers/pyramid"
 
 const E2E_USER = process.env.E2E_USER ?? "admin"
 const QUIZ_SUBJECT = quizFixture.subject
 const PLAYER1 = "ExpDisplayP1"
-const PLAYER2 = "ExpDisplayP2"
 
 async function managerLogin(host: Page) {
   const password = process.env.E2E_PW
@@ -112,58 +117,84 @@ test.describe("Experience Display Content-Free Payload (WP #877)", () => {
     }
   })
 
-  test("pyramid-mode game shows pyramid display on the presenter screen (content-free rendering)", async ({
-    browser,
-  }) => {
-    test.setTimeout(120_000)
+  const modes = [
+    { mode: "pyramid_climb", canvas: "pyramid-pixi-canvas", wire: "pyramidClimb", autoTeams: true },
+    { mode: "flower_battle", canvas: "garden-pixi-canvas", wire: "flowerBattle", autoTeams: true },
+    { mode: "deep_sea_escape", canvas: "deep-sea-pixi-canvas", wire: "deepSeaEscape", autoTeams: false },
+  ] as const
 
-    const hostCtx = await browser.newContext()
-    const playerCtx = await browser.newContext()
-    const host = await hostCtx.newPage()
-    const player = await playerCtx.newPage()
-
-    try {
-      await test.step("manager login", async () => {
-        await managerLogin(host)
-      })
-
-      let pin = ""
-      await test.step("start E2E All Types quiz (pyramid experience mode via config)", async () => {
-        // Note: pyramid experience mode configuration (via manager config UI)
-        // is delegated to pyr-p6-c (e2e/helpers/pyramid.ts). This test assumes
-        // the quiz is already configured with experienceMode="pyramid" by a
-        // prior run or manual setup. Content-free assertion follows the same
-        // pattern as classic-mode: PyramidDisplay mounts, no question-text.
-        pin = await startAllTypesQuiz(host)
-      })
-
-      await test.step("player joins waiting room", async () => {
-        await playerJoin(player, pin, PLAYER2)
-      })
-
-      await test.step("host starts game", async () => {
-        const startOrNext = host.getByTestId("next-btn").or(
-          host.getByTestId("quizz-start-btn"),
-        )
-        await expect(startOrNext.first()).toBeVisible({ timeout: 15_000 })
-        await startOrNext.first().click()
-      })
-
-      // Pyramid mode: when experienceMode is "pyramid", the presenter's
-      // experienceTransition is populated and PyramidDisplay mounts instead of
-      // CurrentComponent (Question). The display is content-free (canvas-slot
-      // renders the pyramid scene, standings show team rankings).
-      await test.step("presenter renders pyramid display, not question content", async () => {
-        await expect(host.getByTestId("pyramid-canvas-slot").first()).toBeVisible({
-          timeout: 45_000,
+  for (const { mode, canvas, wire, autoTeams } of modes) {
+    test(`${mode}: content-free beamer and phone through round, resolution and finale`, async ({ page: host, browser }, testInfo) => {
+      test.setTimeout(120_000)
+      const question = { ...quizFixture.questions[0], time: 60 }
+      const game = await openLiveGame(host, { questions: [question], experienceMode: mode, autoTeams })
+      try {
+        const phases: string[] = []
+        const beamer = await openBeamer(browser, game, (page) => {
+          page.on("websocket", (socket) => {
+            socket.on("framereceived", ({ payload }) => {
+              const raw = payload.toString()
+              if (!raw.startsWith('42["game:experience",')) return
+              const [, transition] = JSON.parse(raw.slice(2))
+              if (transition.mode === wire) phases.push(transition.phase)
+            })
+          })
         })
-        // PyramidDisplay defines no question-text testid (unlike classic mode),
-        // so pyramid-canvas-slot visibility proves ExperienceDisplay rendered
-        // the PyramidDisplay branch, not the fallback CurrentComponent.
-      })
-    } finally {
-      await hostCtx.close()
-      await playerCtx.close()
-    }
-  })
+        const players = await Promise.all(playerViewports.map((viewport, index) =>
+          joinLivePlayer(browser, game, { ...viewport, name: `Stage-${index + 1}` }),
+        ))
+        const solution = question.answers![question.solutions![0]]
+        const capture = async (phase: string) => {
+          const options = { scale: "css", timeout: 25_000 } as const
+          await Promise.all([
+            beamer.screenshot({ ...options, path: testInfo.outputPath(`${phase}-beamer.png`) }),
+            players[1].screenshot({ ...options, path: testInfo.outputPath(`${phase}-handy-390.png`) }),
+          ])
+        }
+        const expectContentFree = async () => {
+          await expect(beamer.getByTestId("question-text")).toHaveCount(0)
+          await expect(beamer.getByText(question.question, { exact: true })).toHaveCount(0)
+          for (const answer of question.answers!) {
+            await expect(beamer.getByText(answer, { exact: true })).toHaveCount(0)
+          }
+        }
+
+        await test.step("Round: real scene and enabled answers", async () => {
+          await startLiveGame(game)
+          await expect.poll(() => phases, { timeout: 20_000 }).toContain("question")
+          await expect(beamer.getByTestId(canvas)).toBeVisible({ timeout: 20_000 })
+          await Promise.all(players.map((player) =>
+            expect(player.getByTestId("answer-btn-0")).toBeEnabled({ timeout: 20_000 }),
+          ))
+          await expectContentFree()
+          await capture("runde")
+        })
+
+        await test.step("Resolution: real reveal and content-free scene", async () => {
+          await Promise.all(players.map((player) => answerLiveQuestion(player, solution)))
+          if (mode === "pyramid_climb") await submitPyramidConfidence(players)
+          await expect.poll(() => phases, { timeout: 20_000 }).toContain("resolution")
+          await Promise.all(players.map((player) =>
+            expect(player.getByTestId("answer-result")).toBeVisible({ timeout: 20_000 }),
+          ))
+          await expectContentFree()
+          await capture("aufloesung")
+        })
+
+        await test.step("Finale: terminal projection on beamer and every phone", async () => {
+          await finishExperienceGame(game)
+          await expect.poll(() => phases).toContain("game_complete")
+          await expect(beamer.getByTestId("finale-container")).toBeVisible()
+          for (const [index, player] of players.entries()) {
+            await expect(player.getByTestId("finale-container").locator('[aria-current="true"]'))
+              .toContainText(`Stage-${index + 1}`)
+          }
+          await expectContentFree()
+          await capture("finale")
+        })
+      } finally {
+        await game.cleanup()
+      }
+    })
+  }
 })

@@ -441,11 +441,9 @@ export function createPyramidScene(
         // Destroy old pickups
         pickups.destroy()
 
-        // Remove old layers and add new ones
+        // Destroy the detached scene graph while preserving shared asset textures.
         for (const layer of oldLayers.ordered) {
-          if (layer.parent === root) {
-            root.removeChild(layer)
-          }
+          layer.destroy({ children: true })
         }
 
         for (const layer of layers.ordered) {

@@ -23,6 +23,7 @@ interface MockSoloStoreState {
   answers: unknown[]
   error: string | null
   submitError: SubmitError | null
+  submissionId: string | undefined
   isSubmittingScore: boolean
   autoAdvance: boolean
   loadQuiz: ReturnType<typeof vi.fn>
@@ -50,6 +51,7 @@ const mockStore: MockSoloStoreState = {
   answers: [],
   error: null,
   submitError: null,
+  submissionId: "sub-a",
   isSubmittingScore: false,
   autoAdvance: false,
   loadQuiz: vi.fn(),
@@ -125,6 +127,7 @@ vi.mock("@razzoozle/web/components/AlertDialog", () => ({
     onCloseAutoFocus?: (event: Event) => void
   }) => {
     discardCloseFocus = onCloseAutoFocus
+    discardConfirm = onConfirm
     return open ? (
       <div role="alertdialog" data-testid="solo-discard-confirm">
         <h2>{title}</h2>
@@ -145,9 +148,11 @@ import {
   getSoloSubmitErrorContent,
   returnFocusToSoloReplay,
   shouldAutoSubmitSoloScore,
+  soloDiscardTargetMatches,
 } from "../solo"
 
 let discardCloseFocus: ((event: Event) => void) | undefined
+let discardConfirm: (() => void) | undefined
 
 const SoloPlayPage = (Route as unknown as { component: React.ComponentType }).component
 
@@ -157,6 +162,7 @@ beforeEach(() => {
   mockStore.phase = "finished"
   mockStore.totalPoints = 250
   mockStore.submitError = null
+  mockStore.submissionId = "sub-a"
   mockStore.isSubmittingScore = false
   mockStore.loadQuiz.mockReset()
   mockStore.resumePendingScore.mockReset()
@@ -164,6 +170,21 @@ beforeEach(() => {
   mockStore.reset.mockReset()
   mockStore.discardPendingScore.mockReset()
   discardCloseFocus = undefined
+  discardConfirm = undefined
+})
+
+describe("soloDiscardTargetMatches", () => {
+  it("accepts only the quiz and submission the dialog was opened for", () => {
+    const opened = { quizzId: "quiz-a", submissionId: "sub-a" as string | undefined }
+    expect(soloDiscardTargetMatches(opened, opened)).toBe(true)
+    expect(
+      soloDiscardTargetMatches(opened, { quizzId: "quiz-b", submissionId: "sub-b" }),
+    ).toBe(false)
+    expect(
+      soloDiscardTargetMatches(opened, { quizzId: "quiz-a", submissionId: "sub-b" }),
+    ).toBe(false)
+    expect(soloDiscardTargetMatches(null, opened)).toBe(false)
+  })
 })
 
 describe("shouldAutoSubmitSoloScore", () => {
@@ -564,6 +585,71 @@ describe("SoloPlayPage replay keeps a sendable score", () => {
     expect(event.preventDefault).toHaveBeenCalledOnce()
     expect(focus).toHaveBeenCalledOnce()
     expect(focus).toHaveBeenCalledWith({ preventScroll: true })
+    await flushAct(() => root.unmount())
+  })
+
+  it("closes the discard dialog when the route quiz changes and does not drop the new run", async () => {
+    mockStore.submissionId = "sub-a"
+    mockStore.submitError = { kind: "network" }
+    const { container, root } = await mountFinished()
+
+    await flushAct(() => {
+      clickTestId(container, "solo-finished-restart")
+    })
+    expect(
+      findElement(container, (node) => node.getAttribute?.("data-testid") === "solo-discard-confirm"),
+    ).toBeDefined()
+
+    currentRouteId = "quiz-b"
+    mockStore.quizzId = "quiz-b"
+    mockStore.submissionId = "sub-b"
+    mockStore.submitError = { kind: "rejected", reason: "attemptLimit", status: 403 }
+    await flushAct(() => {
+      root.render(<SoloPlayPage />)
+    })
+
+    const resetsAfterSwitch = mockStore.reset.mock.calls.length
+    expect(
+      findElement(container, (node) => node.getAttribute?.("data-testid") === "solo-discard-confirm"),
+    ).toBeUndefined()
+    expect(mockStore.discardPendingScore).not.toHaveBeenCalled()
+
+    await flushAct(() => {
+      discardConfirm?.()
+    })
+    expect(mockStore.discardPendingScore).not.toHaveBeenCalled()
+    expect(mockStore.reset).toHaveBeenCalledTimes(resetsAfterSwitch)
+
+    await flushAct(() => root.unmount())
+  })
+
+  it("closes the discard dialog when the submission id changes", async () => {
+    mockStore.submissionId = "sub-a"
+    mockStore.submitError = { kind: "network" }
+    const { container, root } = await mountFinished()
+
+    await flushAct(() => {
+      clickTestId(container, "solo-finished-restart")
+    })
+
+    mockStore.submissionId = "sub-b"
+    mockStore.submitError = { kind: "rejected", reason: "attemptLimit", status: 403 }
+    await flushAct(() => {
+      root.render(<SoloPlayPage />)
+    })
+
+    expect(
+      findElement(container, (node) => node.getAttribute?.("data-testid") === "solo-discard-confirm"),
+    ).toBeUndefined()
+    expect(mockStore.discardPendingScore).not.toHaveBeenCalled()
+    expect(mockStore.reset).not.toHaveBeenCalled()
+
+    await flushAct(() => {
+      discardConfirm?.()
+    })
+    expect(mockStore.discardPendingScore).not.toHaveBeenCalled()
+    expect(mockStore.reset).not.toHaveBeenCalled()
+
     await flushAct(() => root.unmount())
   })
 })

@@ -192,6 +192,7 @@
     "invalidAppTitle": "El título de la aplicación debe tener como máximo 40 caracteres.",
     "imageTooLarge": "La imagen es demasiado grande (máx. 8 MB)",
     "uploadFailed": "No se pudo subir la imagen",
+    "uploadInterrupted": "La conexión se interrumpió antes de la confirmación. Vuelve a subir la imagen.",
     "saveFailed": "No se pudo guardar el diseño",
     "audioTooLarge": "El archivo de audio es demasiado grande (máx. 4 MB)",
     "audioPlaybackFailed": "No se pudo reproducir el sonido",

@@ -21,7 +21,7 @@ import React, {
 } from "react"
 import toast from "react-hot-toast"
 import { useTranslation } from "react-i18next"
-import { io, Socket } from "socket.io-client"
+import { io, NodeWebSocket, NodeXHR, Socket } from "socket.io-client"
 import { v7 as uuid } from "uuid"
 
 type TypedSocket = Socket<ServerToClientEvents, ClientToServerEvents>
@@ -169,9 +169,31 @@ const chosenBackend = getGameBackend()
 const socketPath = chosenBackend === "rust" ? "/_rust/socket.io/" : "/ws"
 let handshakeSessionToken: string | undefined
 
+class TimedWebSocket extends NodeWebSocket {
+  override doOpen() {
+    const clearHandshake = () => {
+      clearTimeout(handshake)
+      this.off("packet", clearHandshake)
+      this.off("error", clearHandshake)
+      this.off("close", clearHandshake)
+    }
+    const handshake = setTimeout(() => {
+      // Fail this transport so Engine.IO can try polling within the same connection.
+      this.onError("websocket handshake timeout", undefined)
+      this.close()
+    }, 1_000)
+    this.once("packet", clearHandshake)
+    this.once("error", clearHandshake)
+    this.once("close", clearHandshake)
+    return super.doOpen()
+  }
+}
+
 export const socketClient: TypedSocket = io("/", {
   path: socketPath,
   autoConnect: false,
+  transports: [TimedWebSocket, NodeXHR],
+  tryAllTransports: true,
   reconnection: true,
   reconnectionAttempts: Infinity,
   reconnectionDelay: 1000,
@@ -207,8 +229,7 @@ export const socketClient: TypedSocket = io("/", {
     handshakeSessionToken = payload.sessionToken
     cb(payload)
   },
-  // Also expose the token as an HTTP handshake header on the initial polling
-  // request, so a server-side validator can read whichever source it prefers.
+  // Also expose the token as an HTTP handshake header whenever polling is used.
   // Only set when this client booted as a satellite and has a token.
   ...(satelliteAuth.token
     ? { extraHeaders: { [SATELLITE_TOKEN_HEADER]: satelliteAuth.token } }

@@ -22,6 +22,7 @@ vi.mock("@tanstack/react-router", () => ({ useNavigate: () => vi.fn() }))
 vi.mock("@razzoozle/web/features/manager/contexts/config-context", () => ({
   useConfig: () => ({ quizz: [] }),
 }))
+vi.mock("./downloadQuizzJson", () => ({ downloadQuizzJson: vi.fn() }))
 
 afterEach(resetHarness)
 
@@ -92,6 +93,28 @@ describe("quiz actions wait for the server", () => {
     await act(async () => manager().handleArchived("a", true))
     expect(sent(EVENTS.QUIZZ.SET_ARCHIVED)).toEqual([])
     expect(toast.error).toHaveBeenLastCalledWith("errors:connection.offline")
+  })
+
+  it("does not export or restore twice while the first request is open", async () => {
+    const manager = await mountHook(useQuizzManager)
+    await act(async () => {
+      manager().handleExport("a")
+      manager().handleExport("a")
+    })
+    expect(manager().busy).toBe(true)
+
+    await reply(EVENTS.QUIZZ.DATA, { id: "a", subject: "A", questions: [] })
+    expect(sent(EVENTS.QUIZZ.GET)).toEqual(["a"])
+    expect(toast.success).toHaveBeenCalledExactlyOnceWith("manager:quizz.exported")
+
+    await act(async () => {
+      manager().handleArchived("a", false)
+      manager().handleArchived("a", false)
+    })
+    await reply(EVENTS.MANAGER.CONFIG, { quizz: [{ id: "a", archived: false }] })
+    expect(sent(EVENTS.QUIZZ.SET_ARCHIVED)).toEqual([
+      { id: "a", archived: false },
+    ])
   })
 
   it("fails when the server never answers", async () => {

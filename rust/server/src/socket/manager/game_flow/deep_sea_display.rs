@@ -35,7 +35,9 @@ fn project_players(
         .map(|(idx, p)| DeepSeaPlayerState {
             player_id: display_player_id(scope, &p.client_id),
             name: p.username.clone(),
-            avatar: p.avatar.clone(),
+            // The trench never draws this field. Omitting it keeps uploaded
+            // photos off the beamer, live and on reconnect.
+            avatar: None,
             team_id: p.team_id.clone(),
             rank: (idx as i32) + 1,
             score: p.points,
@@ -231,6 +233,23 @@ mod tests {
             player("c-second", "ada", 100, 0),
         ];
         game
+    }
+
+    #[test]
+    fn display_projection_omits_player_avatars() {
+        let mut game = game_with_players();
+        game.engine.players[0].avatar = Some("data:image/png;base64,AAAA".into());
+        game.engine.players[1].avatar = Some("dicebear:people:ada-seed".into());
+
+        let ExperiencePayload::DeepSea(payload) = build_deep_sea_payload_from_game(&game) else {
+            panic!("DeepSea payload");
+        };
+        assert!(payload.players.iter().all(|player| player.avatar.is_none()));
+        let wire = serde_json::to_string(&payload).expect("payload serializes");
+        assert!(!wire.contains("data:image"), "{wire}");
+        assert!(!wire.contains("dicebear:"), "{wire}");
+        assert!(wire.contains("zoe"));
+        assert!(wire.contains("ada"));
     }
 
     #[test]

@@ -58,6 +58,18 @@ export function returnFocusToSoloReplay(event: Event) {
     ?.focus({ preventScroll: true })
 }
 
+/** The discard confirmation may only drop the quiz run it was opened for. */
+export function soloDiscardTargetMatches(
+  target: { quizzId: string; submissionId: string | undefined } | null,
+  current: { quizzId: string; submissionId: string | undefined },
+): boolean {
+  return (
+    target !== null &&
+    target.quizzId === current.quizzId &&
+    target.submissionId === current.submissionId
+  )
+}
+
 /**
  * Decides whether entering the finished phase should automatically POST the
  * solo score for the current route quiz `routeId`. Couples submission to both
@@ -100,6 +112,7 @@ const SoloPlayPage = () => {
     answers,
     error,
     submitError,
+    submissionId,
     isSubmittingScore,
     loadQuiz,
     resumePendingScore,
@@ -118,6 +131,10 @@ const SoloPlayPage = () => {
   const finishedRef = useRef(false)
   const loadAbortRef = useRef<AbortController | null>(null)
   const [confirmDiscard, setConfirmDiscard] = useState(false)
+  const [discardTarget, setDiscardTarget] = useState<{
+    quizzId: string
+    submissionId: string | undefined
+  } | null>(null)
 
   // Load quiz on mount / when id changes.
   useEffect(() => {
@@ -155,10 +172,14 @@ const SoloPlayPage = () => {
   }, [totalPoints, updatePoints])
 
   // A retry clears the error while the POST is in flight. Close a discard
-  // prompt that was opened for the previous, still-sendable failure.
+  // prompt that was opened for another quiz or submission, or for a failure
+  // that is already being sent again.
   useEffect(() => {
-    if (!submitError || isSubmittingScore) setConfirmDiscard(false)
-  }, [submitError, isSubmittingScore])
+    const switched =
+      confirmDiscard &&
+      !soloDiscardTargetMatches(discardTarget, { quizzId: id, submissionId })
+    if (!submitError || isSubmittingScore || switched) setConfirmDiscard(false)
+  }, [confirmDiscard, discardTarget, id, submissionId, submitError, isSubmittingScore])
 
   // ---- Error state ----
   if (error) {
@@ -255,6 +276,7 @@ const SoloPlayPage = () => {
             if (isSubmittingScore) return
             // Network, 408, 429 and 5xx can still be sent. Ask before dropping them.
             if (submitErrorContent?.canRetry) {
+              setDiscardTarget({ quizzId: id, submissionId })
               setConfirmDiscard(true)
               return
             }
@@ -267,7 +289,13 @@ const SoloPlayPage = () => {
           title={t("errors:game.submitDiscardConfirmTitle")}
           description={t("errors:game.submitDiscardConfirmMessage")}
           confirmLabel={t("errors:game.submitDiscard")}
-          onConfirm={replay}
+          onConfirm={() => {
+            if (!soloDiscardTargetMatches(discardTarget, { quizzId: id, submissionId })) {
+              setConfirmDiscard(false)
+              return
+            }
+            replay()
+          }}
           onCloseAutoFocus={returnFocusToSoloReplay}
           gameTheme
         />

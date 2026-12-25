@@ -17,8 +17,9 @@
  * because this spec is a plain script: if it is ever wired into a runner or
  * extended to more viewports, keep workers=1 / serial.
  *
- * Quiz resolution: GET /api/quizzes returns bare ids and the subject only
- * appears in the per-quiz solo payload, so candidates are probed in order —
+ * Quiz resolution: upsert-quiz.mjs returns the id (E2E_QUIZ_ID or
+ * e2e/.seed-quiz-ids.json). Org fixtures are absent from the anonymous index.
+ * The subject appears in the per-quiz solo payload, so candidates are probed —
  * ids starting with the deterministic seed prefix "e2e-all-ty-"
  * (normalize_filename("E2E All Types"), rust/server/src/socket/manager/
  * quizz.rs) first, then every other id — accepting the first quiz whose id
@@ -40,6 +41,7 @@
  * (select → submit → result → next), not answer correctness.
  */
 import { newStagehand } from './config';
+import { seededQuizIds } from './seed-quiz-id';
 import type { Page } from '@browserbasehq/stagehand/lib/v3/understudy/page.js';
 
 const BASE_URL = 'https://rust.razzoozle.xyz';
@@ -163,13 +165,7 @@ async function resolveQuiz(page: Page): Promise<ResolvedQuiz | null> {
     await page.goto(BASE_URL);
   }
 
-  const ids = await page.evaluate(async (url) => {
-    const res = await fetch(url);
-    if (!res.ok) {
-      throw new Error(`GET ${url} failed with status ${res.status}`);
-    }
-    return (await res.json()) as string[];
-  }, `${BASE_URL}/api/quizzes`);
+  const ids = seededQuizIds();
 
   // Prefix matches first (V8's sort is stable, so list order is preserved
   // within each group), then all other ids for the subject-needle probe.
