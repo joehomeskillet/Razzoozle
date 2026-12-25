@@ -850,6 +850,7 @@ const ConfigSelectQuizz = () => {
         <LabelRow
           label={t("manager:selectQuizz.selectClass")}
           htmlFor="class-select"
+          className="**:min-w-0"
         >
           <Select
             id="class-select"
@@ -859,7 +860,7 @@ const ConfigSelectQuizz = () => {
             }
             data-testid="class-select"
             disabled={footerControlsDisabled}
-            className="min-h-11 min-w-[10rem]"
+            className="w-full min-w-0 max-w-72 sm:w-full"
           >
             <option value="">{t("manager:selectQuizz.chooseClass")}</option>
             {classes

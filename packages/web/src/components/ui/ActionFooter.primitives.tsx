@@ -358,7 +358,8 @@ export function IconBarButton({
       data-action-key={action.key}
       data-testid={action.testId ?? `icon-bar-button-${action.key}`}
       className={clsx(
-        "relative inline-flex h-11 items-center justify-center rounded-lg",
+        // On phones the hint anchors to the dock, so it cannot leave the console.
+        "inline-flex h-11 items-center justify-center rounded-lg sm:relative",
         // Primary keeps its label beside the icon at every width, including 390px.
         // Secondary actions stay the compact 44×44 icon button.
         intent === "primary" ? "w-auto min-w-11 gap-2 px-3" : "w-11",
@@ -458,7 +459,7 @@ export function IconBarDock({
     <div
       role="group"
       aria-label={ariaLabel}
-      className={clsx("flex items-center gap-1", className)}
+      className={clsx("relative flex items-center gap-1", className)}
     >
       {actions.map((a) => (
         <IconBarButton

@@ -272,12 +272,12 @@ mod tests {
     #[tokio::test]
     #[ignore]
     async fn r5a_player_count_from_sql_keeps_non_array_rows() {
-        let url = std::env::var("DATABASE_URL").expect("DATABASE_URL must be set for DB tests");
+        let url = crate::migrate::tests::test_database_url();
         let pool = sqlx::postgres::PgPoolOptions::new()
             .max_connections(1)
             .connect(&url)
             .await
-            .expect("DATABASE_URL must point to a reachable test database");
+            .expect("TEST_DATABASE_URL must point to a reachable test database");
         let opt = Some(pool.clone());
         let suffix = uuid::Uuid::new_v4().simple();
         let username = format!("test_r5a_results_{suffix}");

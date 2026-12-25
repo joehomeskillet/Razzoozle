@@ -922,14 +922,8 @@ mod tests {
             .contains_key(raw));
         let logs = captured_logs();
         let device = crate::http::logs::log_device_ref(raw);
-        assert!(
-            logs.contains(&format!("client_id={device}")),
-            "{logs}"
-        );
-        assert!(
-            logs.contains("submitPowerupVote accepted:"),
-            "{logs}"
-        );
+        assert!(logs.contains(&format!("client_id={device}")), "{logs}");
+        assert!(logs.contains("submitPowerupVote accepted:"), "{logs}");
         assert!(!logs.contains(raw), "{logs}");
         server.abort();
     }

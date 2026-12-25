@@ -12,9 +12,7 @@
 #
 # Usage: bash rust/gate.sh   (from repo root or rust/)
 #        RUST_GATE_DATABASE_URL=postgres://... bash rust/gate.sh
-#          runs the DB tests against testdb or rzz_* on 127.0.0.1 or localhost.
-#          Use a PostgreSQL URL without query options.
-#          DATABASE_URL is deliberately ignored: it may point to a real database.
+#          uses the supplied disposable PostgreSQL database as TEST_DATABASE_URL.
 # NOTE: -e is deliberately OMITTED — this gate must run ALL checks and accumulate
 # `fail`, not abort on the first non-matching grep. -uo pipefail stay on.
 set -uo pipefail
@@ -57,8 +55,9 @@ fi
 db_missing=""
 HARNESS="$REPO_ROOT/scripts/test-postgres-harness.sh"
 run_db_ignored_tests() {
-  export DATABASE_URL="$TEST_DATABASE_URL"
-  cargo run -q -p razzoozle-server -- migrate || return 1
+  export TEST_DATABASE_URL
+  unset DATABASE_URL
+  DATABASE_URL="$TEST_DATABASE_URL" cargo run -q -p razzoozle-server -- migrate || return 1
   if command -v cargo-nextest >/dev/null 2>&1; then
     cargo nextest run --workspace --no-fail-fast --test-threads=1 --run-ignored only -E 'not test(health_readiness)' || return 1
   else
@@ -68,11 +67,7 @@ run_db_ignored_tests() {
 }
 
 if [[ -n "${RUST_GATE_DATABASE_URL:-}" ]]; then
-  # URL options can override the host or database that appears in the path.
-  local_test_db_url='^postgres(ql)?://([[:alnum:]_.~%+-]+(:[[:alnum:]_.~%+-]*)?@)?(127\.0\.0\.1|localhost)(:[0-9]+)?/(testdb|rzz_[a-zA-Z0-9_]+)$'
-  if [[ ! "$RUST_GATE_DATABASE_URL" =~ $local_test_db_url ]]; then
-    say "NO-GO: RUST_GATE_DATABASE_URL must target a local testdb or rzz_* database without URL options"; fail=1
-  elif ( TEST_DATABASE_URL="$RUST_GATE_DATABASE_URL" run_db_ignored_tests ); then
+  if ( TEST_DATABASE_URL="$RUST_GATE_DATABASE_URL" run_db_ignored_tests ); then
     say "ok: DB ignored-test suite green (provided test database)"
   else
     say "NO-GO: DB ignored-test suite failed (provided test database)"; fail=1

@@ -25,12 +25,6 @@ const PrintSheets = ({ students, pins, className, loginUrl }: PrintSheetsProps) 
             key={student.id}
             className="print-sheet w-full text-(--ink)"
             style={{
-              breakAfter: "page",
-              pageBreakAfter: "always",
-              width: "210mm",
-              height: "297mm",
-              padding: "20mm",
-              boxSizing: "border-box",
               display: "flex",
               flexDirection: "column",
               gap: "16px",

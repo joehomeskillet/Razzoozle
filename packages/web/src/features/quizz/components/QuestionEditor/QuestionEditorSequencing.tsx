@@ -1,7 +1,7 @@
 import { useQuizzEditor } from "@razzoozle/web/features/quizz/contexts/quizz-editor-context"
 import { ArrowDown, ArrowUp, Minus, Plus } from "lucide-react"
-import { useState } from "react"
 import { useTranslation } from "react-i18next"
+import { v7 as uuid } from "uuid"
 
 const QuestionEditorSequencing = () => {
   const { currentQuestion, currentIndex, updateQuestion } = useQuizzEditor()
@@ -9,7 +9,7 @@ const QuestionEditorSequencing = () => {
 
   const items = currentQuestion.items ?? []
   const correctOrder = currentQuestion.correctOrder ?? []
-  const [newItemLabel, setNewItemLabel] = useState("")
+  const newItemLabel = currentQuestion.sequencingDraft ?? ""
 
   // Get items in the order defined by correctOrder
   const orderedItems = correctOrder
@@ -29,11 +29,10 @@ const QuestionEditorSequencing = () => {
     if (!trimmedLabel) {
       return
     }
-    const newId = crypto.randomUUID()
+    const newId = uuid()
     const newItems = [...items, { id: newId, label: trimmedLabel }]
     const newOrder = [...correctOrder, newId]
-    updateQuestion(currentIndex, { items: newItems, correctOrder: newOrder })
-    setNewItemLabel("")
+    updateQuestion(currentIndex, { items: newItems, correctOrder: newOrder, sequencingDraft: undefined })
   }
 
   const removeItem = (id: string) => {
@@ -82,7 +81,12 @@ const QuestionEditorSequencing = () => {
           <input
             type="text"
             value={newItemLabel}
-            onChange={(e) => setNewItemLabel(e.target.value)}
+            onChange={(e) => updateQuestion(currentIndex, { sequencingDraft: e.target.value || undefined })}
+            onKeyDown={(e) => {
+              if (e.key !== "Enter" || e.nativeEvent.isComposing || e.keyCode === 229) return
+              e.preventDefault()
+              addItem()
+            }}
             className="focus-visible:border-primary focus-visible:ring-primary/30 flex-1 rounded-lg border border-[var(--border-hairline)] bg-white px-3 py-2 text-gray-800 outline-none placeholder:text-gray-400 focus-visible:ring-2"
             placeholder={t("quizz:sequencing.newItemPlaceholder", {
               defaultValue: "Type new item...",

@@ -14,7 +14,6 @@ import { Minus, Plus } from "lucide-react"
 import { useId, useRef, useState, type KeyboardEvent, type PointerEvent } from "react"
 import { useTranslation } from "react-i18next"
 import {
-  DISPLAY_ZONE,
   MIN_ZONE,
   TOUCH_TARGET,
   clampZone,
@@ -141,11 +140,10 @@ const QuestionEditorDropPin = () => {
   const [drag, setDrag] = useState<Drag | null>(null)
   const [selected, setSelected] = useState(0)
   const [announce, setAnnounce] = useState("")
-  // A draft of the placeholder belongs to no stored zone, so other actions drop it.
   const keptDraft = persisted.length > 0 ? keyDraft : null
   const zones = live
     ? placeLive(keptDraft ?? persisted, live)
-    : (keyDraft ?? (persisted.length > 0 ? persisted : [DISPLAY_ZONE]))
+    : (keptDraft ?? persisted)
   const boxes = ready ? zones.map((zone) => pinBoxToFrame(space, content, frame, zone)) : []
   const selectedBox = boxes[selected]
   const dropped =
@@ -380,7 +378,7 @@ const QuestionEditorDropPin = () => {
                     className={clsx(
                       "absolute cursor-move border-2 border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]",
                       active ? "z-10 bg-primary/30" : "bg-primary/15",
-                      // Dashed: not stored (placeholder or keyboard draft).
+                      // Dashed: keyboard draft.
                       !live && !sameZone(zone, persisted[index]) && "border-dashed",
                     )}
                     style={{

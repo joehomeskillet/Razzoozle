@@ -2,7 +2,15 @@ import Avatar from "@razzoozle/web/components/Avatar"
 import StatusBadge from "@razzoozle/web/components/StatusBadge"
 import type { RosterEntry } from "@razzoozle/common/types/game/socket"
 import clsx from "clsx"
-import { type ChangeEvent, type KeyboardEvent, useRef, useState } from "react"
+import {
+  type ChangeEvent,
+  type FocusEvent,
+  type KeyboardEvent,
+  type MouseEvent,
+  useId,
+  useRef,
+  useState,
+} from "react"
 import { useTranslation } from "react-i18next"
 
 interface Props {
@@ -18,10 +26,21 @@ interface Props {
  * Used in class-mode join flow (Stage 3).
  *
  * Renders a search input above a scrollable list of roster entries. Each row displays:
- * [Avatar] [Name] [Status/Already-Joined badge] [Radio button]
+ * [Avatar] [Name] [Status/Already-Joined badge] [visual radio mark]
  *
- * Already-joined rows are greyed out and not selectable.
+ * The listbox is the only tab stop. Pointer and keys keep DOM focus there, and
+ * aria-activedescendant names the row that was addressed, including a joined
+ * one. Enter commits that same row only. The active mark is a contour, not a
+ * control. Already-joined rows stay unselectable.
  */
+
+const studentIdFromTarget = (target: EventTarget | null): number | null => {
+  if (typeof Element === "undefined" || !(target instanceof Element)) return null
+  const raw = target.closest("[data-student-id]")?.getAttribute("data-student-id")
+  if (raw == null || raw === "") return null
+  const id = Number(raw)
+  return Number.isSafeInteger(id) ? id : null
+}
 const PlayerNameSelect = ({
   roster,
   value,
@@ -30,43 +49,72 @@ const PlayerNameSelect = ({
   describedBy,
 }: Props) => {
   const { t } = useTranslation()
+  const listId = useId()
   const [search, setSearch] = useState("")
   const [collapsed, setCollapsed] = useState(false)
-  const [highlightedIndex, setHighlightedIndex] = useState<number | null>(null)
+  const [activeStudentId, setActiveStudentId] = useState<number | null>(null)
+  const activeStudentIdRef = useRef<number | null>(null)
   const searchInputRef = useRef<HTMLInputElement>(null)
   const listContainerRef = useRef<HTMLDivElement>(null)
+  const optionRefs = useRef<Array<HTMLDivElement | null>>([])
   const selectedName = roster.find((entry) => entry.studentId === value)?.displayName
 
-  // Filter roster by search term (case-insensitive, displayName only)
   const filteredRoster = roster.filter((entry) =>
     entry.displayName.toLowerCase().includes(search.toLowerCase()),
   )
+  const activeIndex = filteredRoster.findIndex((entry) => entry.studentId === activeStudentId)
+  const activeEntry = activeIndex >= 0 ? filteredRoster[activeIndex] : undefined
 
-  // Handle search input change
-  const handleSearchChange = (e: ChangeEvent<HTMLInputElement>) => {
-    setCollapsed(false)
-    setSearch(e.target.value)
-    setHighlightedIndex(filteredRoster.length > 0 ? 0 : null)
+  const optionDomId = (studentId: number) => `${listId}-option-${studentId}`
+
+  const firstSelectableIndex = (entries: RosterEntry[]) => {
+    const open = entries.findIndex((entry) => !disabled && !entry.alreadyJoined)
+    return open >= 0 ? open : 0
   }
 
-  // Handle row click to select
+  // Keeps the cursor id on the same student when the visible rows change.
+  // A student who left the filter moves to the first row that can be chosen.
+  const cursorIdFor = (entries: RosterEntry[], studentId: number | null) => {
+    if (entries.length === 0) return null
+    if (studentId !== null && entries.some((entry) => entry.studentId === studentId)) {
+      return studentId
+    }
+    if (studentId === null) return null
+    return entries[firstSelectableIndex(entries)]?.studentId ?? null
+  }
+
+  const commitActive = (studentId: number | null, scroll: boolean) => {
+    activeStudentIdRef.current = studentId
+    setActiveStudentId(studentId)
+    if (!scroll || studentId === null) return
+    const index = filteredRoster.findIndex((entry) => entry.studentId === studentId)
+    if (index < 0) return
+    optionRefs.current[index]?.scrollIntoView?.({ block: "nearest" })
+  }
+
+  const handleSearchChange = (e: ChangeEvent<HTMLInputElement>) => {
+    const nextSearch = e.target.value
+    setCollapsed(false)
+    setSearch(nextSearch)
+    const next = roster.filter((entry) =>
+      entry.displayName.toLowerCase().includes(nextSearch.toLowerCase()),
+    )
+    commitActive(cursorIdFor(next, activeStudentIdRef.current), false)
+  }
+
   const handleRowClick = (studentId: number, alreadyJoined: boolean) => {
     if (!disabled && !alreadyJoined) {
-      const returnToSearch =
-        typeof document !== "undefined" &&
-        typeof listContainerRef.current?.contains === "function" &&
-        listContainerRef.current.contains(document.activeElement)
+      const returnToSearch = listContainerRef.current?.contains?.(document.activeElement)
       onChange(studentId)
       setSearch("")
-      setHighlightedIndex(null)
+      commitActive(null, false)
       setCollapsed(true)
       if (returnToSearch) searchInputRef.current?.focus()
     }
   }
 
-  // Shared Escape dismissal for both search input and listbox navigation.
   const closeOnEscape = () => {
-    setHighlightedIndex(null)
+    commitActive(null, false)
     if (value !== null) {
       setCollapsed(true)
       setSearch("")
@@ -74,48 +122,96 @@ const PlayerNameSelect = ({
     searchInputRef.current?.focus()
   }
 
-  // Handle keyboard navigation in list
+  const handleListFocus = () => {
+    if (filteredRoster.length === 0) return
+    const current = activeStudentIdRef.current
+    const existing =
+      current === null
+        ? -1
+        : filteredRoster.findIndex((entry) => entry.studentId === current)
+    if (existing >= 0) {
+      optionRefs.current[existing]?.scrollIntoView?.({ block: "nearest" })
+      return
+    }
+    const next = filteredRoster[firstSelectableIndex(filteredRoster)]
+    if (!next) return
+    commitActive(next.studentId, true)
+  }
+
+  // A click would otherwise focus the row (tabIndex -1). Enter then bubbles
+  // and would commit whatever other name was still active.
+  const addressRow = (studentId: number) => {
+    commitActive(studentId, false)
+    if (document.activeElement === listContainerRef.current) return
+    // Keep the pressed row under the pointer until the click arrives.
+    listContainerRef.current?.focus({ preventScroll: true })
+  }
+
+  const handleOptionMouseDown = (
+    event: MouseEvent<HTMLDivElement>,
+    studentId: number,
+  ) => {
+    if (event.button !== 0) return
+    event.preventDefault()
+    addressRow(studentId)
+  }
+
+  const handleOptionFocus = (
+    event: FocusEvent<HTMLDivElement>,
+    studentId: number,
+  ) => {
+    event.stopPropagation()
+    addressRow(studentId)
+  }
+
   const handleListKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
-    if (filteredRoster.length === 0) {
+    if (filteredRoster.length === 0) return
+
+    const onList = e.target == null || e.target === e.currentTarget
+    const addressed = onList
+      ? activeStudentIdRef.current
+      : studentIdFromTarget(e.target)
+    if (!onList) {
+      if (addressed !== null && addressed !== activeStudentIdRef.current) {
+        commitActive(addressed, false)
+      }
+      if (document.activeElement !== listContainerRef.current) {
+        listContainerRef.current?.focus({ preventScroll: true })
+      }
+    }
+
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault()
+      const currentIndex = filteredRoster.findIndex(
+        (entry) => entry.studentId === activeStudentIdRef.current,
+      )
+      const direction = e.key === "ArrowDown" ? 1 : -1
+      const start = currentIndex >= 0 ? currentIndex : direction === 1 ? -1 : 0
+      const nextIndex = (start + direction + filteredRoster.length) % filteredRoster.length
+      const next = filteredRoster[nextIndex]
+      if (!next) return
+      commitActive(next.studentId, true)
       return
     }
 
-    const len = filteredRoster.length
-    const currentIndex = highlightedIndex !== null ? highlightedIndex : 0
+    if (e.key === "Enter") {
+      e.preventDefault()
+      const active = activeStudentIdRef.current
+      if (addressed === null || addressed !== active) return
+      const entry = filteredRoster.find((item) => item.studentId === active)
+      if (entry && !disabled && !entry.alreadyJoined) {
+        handleRowClick(entry.studentId, entry.alreadyJoined)
+        searchInputRef.current?.focus()
+      }
+      return
+    }
 
-    switch (e.key) {
-      case "ArrowDown": {
-        e.preventDefault()
-        const nextIndex = currentIndex < len - 1 ? currentIndex + 1 : 0
-        setHighlightedIndex(nextIndex)
-        break
-      }
-      case "ArrowUp": {
-        e.preventDefault()
-        const prevIndex = currentIndex > 0 ? currentIndex - 1 : len - 1
-        setHighlightedIndex(prevIndex)
-        break
-      }
-      case "Enter": {
-        e.preventDefault()
-        const highlightedEntry = filteredRoster[currentIndex]
-        if (highlightedEntry && !disabled && !highlightedEntry.alreadyJoined) {
-          handleRowClick(highlightedEntry.studentId, highlightedEntry.alreadyJoined)
-          searchInputRef.current?.focus()
-        }
-        break
-      }
-      case "Escape": {
-        e.preventDefault()
-        closeOnEscape()
-        break
-      }
-      default:
-        break
+    if (e.key === "Escape") {
+      e.preventDefault()
+      closeOnEscape()
     }
   }
 
-  // Handle keyboard nav from search input
   const handleSearchKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
     if (e.key === "Escape" && !collapsed && value !== null) {
       e.preventDefault()
@@ -129,15 +225,13 @@ const PlayerNameSelect = ({
       return
     }
 
-    if (filteredRoster.length === 0) {
-      return
-    }
+    if (e.key !== "ArrowDown" || filteredRoster.length === 0) return
 
-    if (e.key === "ArrowDown") {
-      e.preventDefault()
-      setHighlightedIndex(0)
-      listContainerRef.current?.focus()
-    }
+    e.preventDefault()
+    const next = filteredRoster[firstSelectableIndex(filteredRoster)]
+    if (!next) return
+    commitActive(next.studentId, true)
+    listContainerRef.current?.focus({ preventScroll: true })
   }
 
   return (
@@ -182,42 +276,49 @@ const PlayerNameSelect = ({
       {collapsed ? null : filteredRoster.length > 0 ? (
         <div
           ref={listContainerRef}
+          id={listId}
           role="listbox"
           className={clsx(
             "flex max-h-[300px] flex-col gap-2 overflow-y-auto rounded-lg border border-[var(--border-hairline)] bg-white p-2",
             "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]",
           )}
           onKeyDown={handleListKeyDown}
-          tabIndex={0}
+          onFocus={handleListFocus}
+          tabIndex={disabled ? -1 : 0}
+          aria-activedescendant={activeEntry ? optionDomId(activeEntry.studentId) : undefined}
           aria-label={t("game:nameSelect.rosterLabel", {
             defaultValue: "Student roster",
           })}
         >
           {filteredRoster.map((entry, index) => {
             const isSelected = value === entry.studentId
-            const isHighlighted = highlightedIndex === index
+            const isActive = entry.studentId === activeStudentId
             const isDisabledRow = disabled || entry.alreadyJoined
 
             return (
               <div
                 key={entry.studentId}
+                id={optionDomId(entry.studentId)}
+                ref={(node) => {
+                  optionRefs.current[index] = node
+                }}
                 role="option"
+                data-student-id={entry.studentId}
                 aria-selected={isSelected}
                 aria-disabled={isDisabledRow}
+                aria-posinset={index + 1}
+                aria-setsize={filteredRoster.length}
+                onMouseDown={(event) => handleOptionMouseDown(event, entry.studentId)}
+                onFocus={(event) => handleOptionFocus(event, entry.studentId)}
                 onClick={() => handleRowClick(entry.studentId, entry.alreadyJoined)}
                 className={clsx(
-                  "flex cursor-pointer items-center gap-3 rounded-lg border border-[var(--border-hairline)] px-4 py-3 transition-colors",
-                  "focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--color-primary)]",
-                  isHighlighted && !isDisabledRow
-                    ? "bg-blue-50"
-                    : "bg-[var(--surface)]",
-                  isDisabledRow && "cursor-not-allowed opacity-50",
-                  isSelected && !isDisabledRow
-                    ? "ring-2 ring-[var(--color-primary)]"
-                    : "",
+                  "flex items-center gap-3 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface)] px-4 py-3 transition-colors",
+                  isActive && "outline-2 -outline-offset-2 outline-field-ink",
+                  isDisabledRow ? "cursor-not-allowed" : "cursor-pointer hover:bg-field-cream",
+                  isDisabledRow && !isActive && "opacity-50",
+                  isSelected && !isDisabledRow && "ring-2 ring-[var(--color-primary)]",
                 )}
-                tabIndex={isHighlighted ? 0 : -1}
-                onMouseEnter={() => !isDisabledRow && setHighlightedIndex(index)}
+                tabIndex={-1}
               >
                 {/* Avatar */}
                 <Avatar src={undefined} name={entry.displayName} size={40} />
@@ -244,22 +345,12 @@ const PlayerNameSelect = ({
                   </StatusBadge>
                 )}
 
-                {/* Selection radio */}
-                <input
-                  type="radio"
-                  name="student-select"
-                  value={entry.studentId}
-                  checked={isSelected}
-                  onChange={() => handleRowClick(entry.studentId, entry.alreadyJoined)}
-                  disabled={isDisabledRow}
+                <span
+                  aria-hidden="true"
                   className={clsx(
-                    "shrink-0 accent-[var(--color-primary)]",
-                    isDisabledRow && "cursor-not-allowed",
+                    "size-5 shrink-0 rounded-full border-2 border-hairline bg-surface",
+                    isSelected && !isDisabledRow && "border-primary bg-primary",
                   )}
-                  aria-label={t("game:nameSelect.selectStudent", {
-                    defaultValue: "Select {{ name }}",
-                    name: entry.displayName,
-                  })}
                 />
               </div>
             )

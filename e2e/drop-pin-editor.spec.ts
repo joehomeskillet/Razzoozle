@@ -328,19 +328,14 @@ test("a cancelled touch gesture stores nothing", async ({ page }) => {
 })
 
 test("drawing the first zone stores only that zone", async ({ page }) => {
-  await open(page)
+  await page.goto("/drop-pin-preview.html")
+  const canvas = page.getByTestId("drop-pin-canvas")
+  await expect.poll(() => canvas.locator("img").evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0)
   expect((await saved(page)).hotspots).toEqual([])
-  const placeholder = await zoneBox(page)
+  await expect(page.getByTestId("drop-pin-zone-0")).toHaveCount(0)
+  const picture = await zoneBox(page, "drop-pin-canvas")
 
-  // Right below the placeholder, inside the picture. Chromium itself widens
-  // touch targets by some pixels, so keep clear of the corner grip.
-  await touchDrag(
-    page,
-    placeholder.x + placeholder.width + 30,
-    placeholder.y + placeholder.height + 30,
-    40,
-    40,
-  )
+  await touchDrag(page, picture.cx + 20, picture.cy + 20, 40, 40)
 
   const { hotspots, hotspotSpace } = await saved(page)
   expect(hotspots).toHaveLength(1)

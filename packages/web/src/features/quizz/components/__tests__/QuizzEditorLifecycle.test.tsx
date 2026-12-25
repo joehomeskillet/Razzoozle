@@ -18,8 +18,11 @@ import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import wortartenTemplate from "../../../../../../../config/templates/tpl-deutsch-wortarten.json"
 import QuizzEditorShell, { stageGeneratedQuizDraft } from "../QuizzEditorShell"
+import { slideElementId } from "../QuizzEditorCard"
 import QuestionEditorAnswers from "../QuestionEditor/QuestionEditorAnswers"
 import QuestionEditorConfig from "../QuestionEditor/QuestionEditorConfig"
+import QuestionEditorDropPin from "../QuestionEditor/QuestionEditorDropPin"
+import QuestionEditorSequencing from "../QuestionEditor/QuestionEditorSequencing"
 import QuestionEditorTitle from "../QuestionEditor/QuestionEditorTitle"
 import QuestionEditorVokabel from "../QuestionEditor/QuestionEditorVokabel"
 import QuestionEditorWortarten from "../QuestionEditor/QuestionEditorWortarten"
@@ -50,6 +53,7 @@ const io = vi.hoisted(() => ({
   reload: vi.fn(),
   pressEscape: () => {},
   fadeOut: false,
+  scrollSlide: vi.fn(),
 }))
 
 vi.mock("@razzoozle/web/features/game/contexts/socket-context", () => ({
@@ -74,8 +78,9 @@ vi.mock("@razzoozle/web/features/game/contexts/socket-context", () => ({
 }))
 
 vi.mock("react-i18next", () => {
-  const t = (key: string | string[], options?: { label?: string; fields?: string; row?: number }) => {
+  const t = (key: string | string[], options?: { label?: string; fields?: string; row?: number; index?: number; message?: string }) => {
     const first = Array.isArray(key) ? key[0] : key
+    if (first === "quizz:editor.slideError") return `Slide ${options?.index}: ${options?.message}`
     const detail = options?.label ?? options?.fields ?? options?.row
     return detail ? `${first} ${detail}` : first
   }
@@ -117,7 +122,22 @@ vi.mock("@radix-ui/react-alert-dialog", () => ({
   Cancel: ({ children }: PropsWithChildren) => children,
   Action: ({ children }: PropsWithChildren) => children,
 }))
-vi.mock("@razzoozle/web/features/quizz/components/QuizzEditorSidebar", () => ({ default: () => null }))
+vi.mock("@razzoozle/web/features/quizz/components/QuizzEditorSidebar", () => ({
+  default: function SidebarProbe() {
+    return useQuizzEditor().questions.map(({ id }) => (
+      <button key={id} id={slideElementId(id)} />
+    ))
+  },
+}))
+vi.mock("@razzoozle/web/features/game/components/answers/imageContain", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  useObjectContainBox: () => ({
+    content: { x: 0, y: 0, width: 500, height: 500 },
+    frame: { width: 500, height: 500 },
+    ready: true,
+    measure: () => {},
+  }),
+}))
 vi.mock("@razzoozle/web/features/quizz/components/QuestionEditorAIAssist", () => ({ default: () => null }))
 vi.mock("@razzoozle/web/features/quizz/components/QuestionTypeSelector", () => ({
   QuestionTypeSelector: ({ onTypeChange }: { onTypeChange: (type: string) => void }) =>
@@ -132,7 +152,10 @@ vi.mock("@razzoozle/web/features/quizz/components/QuestionEditor", () => ({
     return <>
       <QuestionEditorTitle />
       {(type as string) === "vokabelliste" ? <QuestionEditorVokabel key={id} onReplaced={() => {}} />
-        : type === "wortarten" ? <QuestionEditorWortarten /> : <QuestionEditorAnswers />}
+        : type === "wortarten" ? <QuestionEditorWortarten />
+        : type === "sequencing" ? <QuestionEditorSequencing key={id} />
+        : type === "drop-pin" ? <QuestionEditorDropPin />
+        : <QuestionEditorAnswers />}
       <QuestionEditorConfig />
     </>
   },
@@ -217,10 +240,13 @@ const click = (label: string) => {
   const node = button(container, label)
   expect(node, label).toBeDefined()
   const propsKey = Object.keys(node!).find((key) => key.startsWith("__reactProps"))!
-  Reflect.get(node!, propsKey).onClick()
+  Reflect.get(node!, propsKey).onClick({ currentTarget: node })
 }
 
-const hasText = (text: string) => descendants(container).some((node) => Reflect.get(node, "textContent") === text)
+const hasText = (text: string) => descendants(container).some((node) => {
+  const content = Reflect.get(node, "textContent")
+  return content === text || content === `Slide ${editor.currentIndex + 1}: ${text}`
+})
 const fillNewQuiz = (subject: string) => act(() => {
   editor.setSubject(subject)
   editor.updateQuestion(0, question)
@@ -289,7 +315,12 @@ const listeners = new WeakMap<object, Array<{ type: string; listener: Listener; 
 const dispatch = (target: DomElement, type: string, init: object = {}) => {
   const path: DomElement[] = []
   for (let node: DomElement | null = target; node; node = node.parentNode as DomElement | null) path.push(node)
-  const event = { type, target, bubbles: true, timeStamp: Date.now(), preventDefault: vi.fn(), ...init }
+  const event = {
+    type, target, bubbles: true, timeStamp: Date.now(), preventDefault: vi.fn(),
+    cancelBubble: false,
+    stopPropagation() { this.cancelBubble = true },
+    ...init,
+  }
   const run = (node: DomElement, capture: boolean) => {
     for (const entry of [...(listeners.get(node) ?? [])]) {
       if (entry.type === type && entry.capture === capture) entry.listener(event)
@@ -297,8 +328,14 @@ const dispatch = (target: DomElement, type: string, init: object = {}) => {
   }
   const early = keyboardCaptures
   if (type === "keydown" && early) keyboard?.(event as unknown as KeyboardEvent)
-  for (const node of [...path].reverse()) run(node, true)
-  for (const node of path) run(node, false)
+  for (const node of [...path].reverse()) {
+    run(node, true)
+    if (event.cancelBubble) return
+  }
+  for (const node of path) {
+    run(node, false)
+    if (event.cancelBubble) return
+  }
   if (type === "keydown" && !early) keyboard?.(event as unknown as KeyboardEvent)
 }
 
@@ -319,6 +356,7 @@ beforeEach(() => {
     createElement: (tag: string) => {
       const element = createElement(tag)
       Object.assign(element, {
+        scrollIntoView: (options: ScrollIntoViewOptions) => io.scrollSlide(element.getAttribute("id"), options),
         focus: () => {
           const previous = doc.activeElement as DomElement | null
           doc.activeElement = element
@@ -449,7 +487,8 @@ it("blocks leaving with an unopened Wortarten slide until its words match the se
   const sentence = descendants(container).find((node) => propsOf(node)?.placeholder === "quizz:wortarten.sentencePlaceholder")!
   expect(sentence.getAttribute("aria-invalid")).toBe("true")
   const description = document.getElementById(sentence.getAttribute("aria-describedby")!)
-  expect(description?.textContent).toBe("quizz:wortarten.tokensMismatch")
+  expect(description?.textContent).toBe("Slide 2: quizz:wortarten.tokensMismatch")
+  expect(io.scrollSlide).toHaveBeenCalledWith(slideElementId(editor.currentQuestion.id), { block: "nearest", inline: "nearest" })
   await vi.waitFor(() => expect(document.activeElement).toBe(sentence))
 
   act(() => editor.updateQuestion(1, { tokens: ["Der", "Hund", "rennt"] }))
@@ -458,6 +497,22 @@ it("blocks leaving with an unopened Wortarten slide until its words match the se
   expect(sent(EVENTS.QUIZZ.UPDATE)).toEqual([expect.objectContaining({
     questions: [expect.objectContaining({ question: "Edited" }), expect.objectContaining({ tokens: ["Der", "Hund", "rennt"] })],
   })])
+})
+
+it("opens a legacy slider and flags its unreachable answer when saving", async () => {
+  await mount("/manager/quizz/quiz-1")
+  act(() => reply(EVENTS.QUIZZ.DATA, {
+    ...quizz, questions: [{ ...question, type: "slider", min: 0, max: 10, correct: 5, step: 3 }],
+  }))
+  expect(editor.currentQuestion.correct).toBe(5)
+  act(pressSave)
+  expect(sent(EVENTS.QUIZZ.UPDATE)).toEqual([])
+  expect(hasText("errors:quizz.sliderOffGrid")).toBe(true)
+  act(() => editor.updateQuestion(0, { correct: 6 }))
+  act(pressSave)
+  expect(sent(EVENTS.QUIZZ.UPDATE)).toEqual([
+    expect.objectContaining({ questions: [expect.objectContaining({ correct: 6, step: 3 })] }),
+  ])
 })
 
 it("saves a true/false question with an explicitly marked answer after a type switch", async () => {
@@ -817,7 +872,7 @@ it.each([
   expect(answer.getAttribute("aria-invalid")).toBe("true")
   expect(title.getAttribute("aria-invalid")).toBeNull()
   const description = document.getElementById(answer.getAttribute("aria-describedby")!)
-  expect(description?.textContent).toBe("errors:quizz.answerEmpty")
+  expect(description?.textContent).toBe("Slide 1: errors:quizz.answerEmpty")
   await vi.waitFor(() => expect(document.activeElement).toBe(answer))
   expect(answer.getAttribute("aria-labelledby")).toBe(label.getAttribute("id"))
 })
@@ -1520,6 +1575,7 @@ it("keeps the drafts of new quizzes in two open tabs apart", async () => {
   act(() => root.render(null))
   await mount("/manager/quizz/")
   act(() => click("manager:editor.discard"))
+  act(() => click("quizz:editor.discardDraftConfirm"))
   expect(storedDrafts()).toEqual([])
 })
 
@@ -1604,6 +1660,41 @@ it("takes over the title of a generated quiz without questions", async () => {
 
   expect(editor.subject).toBe(subject)
   expect(editor.questions).toHaveLength(1)
+})
+
+it("shows the draft lock and asks before discarding the draft", async () => {
+  const key = JSON.stringify(["razzoozle:editor-draft", "test", "quiz", null])
+  localStorage.setItem(key, JSON.stringify({
+    subject: "Former draft", themeId: "", questions: [question], savedAt: Date.now(), updatedAt: null,
+  }))
+  await mount("/manager/quizz/")
+  const locked = () => descendants(container).filter((node) => propsOf(node)?.inert)
+  expect(locked()).toHaveLength(2)
+  for (const node of locked()) expect(propsOf(node).className.split(" ")).toContain("opacity-50")
+  act(() => click("manager:editor.discard"))
+  expect(localStorage.getItem(key)).not.toBeNull()
+  act(io.pressEscape)
+  expect(localStorage.getItem(key)).not.toBeNull()
+  act(() => click("manager:editor.discard"))
+  act(() => click("quizz:editor.discardDraftConfirm"))
+  expect(localStorage.getItem(key)).toBeNull()
+  expect(locked()).toHaveLength(0)
+})
+
+it("keeps a pending sequencing item with its slide and adds it on Enter", async () => {
+  await mount("/manager/quizz/quiz-1")
+  act(() => reply(EVENTS.QUIZZ.DATA, {
+    ...quizz, questions: [{ ...question, type: "sequencing", items: [], correctOrder: [] }, question],
+  }))
+  const placeholder = "quizz:sequencing.newItemPlaceholder"
+  typeInto(placeholder, "First")
+  act(() => editor.setCurrentIndex(1))
+  act(() => editor.setCurrentIndex(0))
+  expect(inputs("placeholder", placeholder)[0].value).toBe("First")
+  const input = descendants(container).find((node) => propsOf(node)?.placeholder === placeholder)!
+  act(() => dispatch(input, "keydown", { key: "Enter", keyCode: 13 }))
+  expect(editor.currentQuestion.items?.map(({ label }) => label)).toEqual(["First"])
+  expect(inputs("placeholder", placeholder)[0].value).toBe("")
 })
 
 it("still finds a new quiz draft stored under the former key", async () => {
@@ -1784,6 +1875,65 @@ it("blocks a stale word list in template mode and accepts the shipped punctuatio
   act(() => editor.setSubject("Edited again"))
   await act(async () => resolve())
   expect(editor.isDirty).toBe(true)
+})
+
+it("disables the editor while a draft is offered", async () => {
+  stubLocks()
+  await mount("/manager/quizz/")
+  fillNewQuiz("Tab A")
+  act(pressSave)
+  const tabA = openTab()
+  await mount("/manager/quizz/")
+
+  expect(button(container, "quizz:editor.restoreDraft")).toBeDefined()
+  const locked = descendants(container)
+    .filter((node) => node.tagName === "FIELDSET")
+    .map(propsOf)
+  expect(locked.length).toBeGreaterThan(0)
+  expect(locked.every((props) => props.disabled === true)).toBe(true)
+  await act(async () => tabA.unmount())
+})
+
+it.each(["pointer", "keyboard"])("blocks %s movement of a drop-pin zone while a draft is offered", async (input) => {
+  const zone = { x: 0.2, y: 0.2, w: 0.2, h: 0.2 }
+  const quiz = { ...quizz, questions: [{
+    type: "drop-pin", question: "Where?", time: 20, cooldown: 5,
+    media: { type: "image", url: "/map.webp" }, hotspotSpace: "image", hotspots: [zone],
+  }] }
+  const key = JSON.stringify(["razzoozle:editor-draft", "test", "quiz", "quiz-1"])
+  localStorage.setItem(key, JSON.stringify({
+    ...quiz, subject: "Draft", themeId: "", savedAt: Date.now(), updatedAt: "v1",
+  }))
+  await mount("/manager/quizz/quiz-1")
+  act(() => reply(EVENTS.QUIZZ.DATA, { ...quiz, updatedAt: "v2" }))
+  expect(button(container, "quizz:editor.restoreDraft")).toBeDefined()
+
+  const sendTo = (id: string, type: string, event: object) => {
+    const target = descendants(container).find((node) => node.getAttribute("data-testid") === id)!
+    act(() => dispatch(target, type, event))
+  }
+  const moveZone = () => {
+    if (input === "pointer") {
+      const canvas = descendants(container).find((node) => node.getAttribute("data-testid") === "drop-pin-canvas")!
+      Object.assign(canvas, {
+        setPointerCapture: vi.fn(),
+        getBoundingClientRect: () => ({ left: 0, top: 0, width: 500, height: 500 }),
+      })
+      sendTo("drop-pin-zone-0-move", "pointerdown", { clientX: 150, clientY: 150, pointerId: 1 })
+      sendTo("drop-pin-canvas", "pointermove", { clientX: 200, clientY: 150, pointerId: 1 })
+      sendTo("drop-pin-canvas", "pointerup", { clientX: 200, clientY: 150, pointerId: 1 })
+    } else {
+      sendTo("drop-pin-zone-0", "keydown", { key: "ArrowRight" })
+      sendTo("drop-pin-zone-0", "keydown", { key: "Enter" })
+    }
+  }
+
+  moveZone()
+  expect(editor.currentQuestion.hotspots).toEqual([zone])
+
+  act(() => click("quizz:editor.restoreDraft"))
+  moveZone()
+  expect(editor.currentQuestion.hotspots?.[0].x).toBeGreaterThan(zone.x)
 })
 
 it("opens an empty template draft with an editable first question", async () => {

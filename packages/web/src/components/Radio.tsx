@@ -23,7 +23,7 @@ const Radio = forwardRef<HTMLInputElement, Props>(
   ({ label, className, ...otherProps }, ref) => {
     const inputClasses = twMerge(
       clsx(
-        "size-5 accent-[var(--color-primary)] cursor-pointer",
+        "size-5 text-brand-primary accent-brand-primary cursor-pointer focus:ring-0 focus:ring-offset-0",
         "disabled:cursor-not-allowed disabled:opacity-60",
         "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]",
         className,

@@ -94,7 +94,7 @@ export const QuestionEditorMediaView = ({
 
   return (
     <div className="relative z-10 flex flex-1 flex-col items-center justify-center gap-3 p-4">
-      <QuestionMedia media={currentQuestion.media} alt="Question Media" />
+      <QuestionMedia media={currentQuestion.media} alt={t("quizz:question.media.alt")} />
 
       {/* Hidden, public file input shared by the upload button below. */}
       <input

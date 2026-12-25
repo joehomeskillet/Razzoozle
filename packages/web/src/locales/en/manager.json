@@ -122,7 +122,7 @@
     "emptyHeadline": "No results yet",
     "open": "Open result for \"{{name}}\"",
     "paginationOf": " of ",
-    "searchPlaceholder": "Search results",
+    "searchPlaceholder": "Search results …",
     "dateFilter": "Filter by date",
     "noResults": "No matching results",
     "noResultsHint": "Adjust the search or date filter.",
@@ -286,7 +286,7 @@
     "delete": "Delete",
     "deleteConfirm": "Really delete this media item?",
     "search": "Search media",
-    "searchPlaceholder": "Search media…",
+    "searchPlaceholder": "Search media …",
     "noResults": "No matching media",
     "tooLarge": "File is too large",
     "uploadFailed": "Upload failed",
@@ -355,7 +355,7 @@
     "tags": "Tags",
     "tagsPlaceholder": "e.g. geography, easy",
     "search": "Search",
-    "searchPlaceholder": "Search the catalog",
+    "searchPlaceholder": "Search the catalog …",
     "noResults": "No matching questions",
     "count": "{{count}} question",
     "count_other": "{{count}} questions",
@@ -475,7 +475,7 @@
   "satellite": {
     "title": "Satellite Display",
     "description": "Attach a Raspberry Pi or a beamer PC as a big screen. The satellite shows the host view (lobby, questions, results) on the big screen, while you drive the whole game from your phone. No laptop needed at the party.",
-    "howto": "On the projector, open the address of this page, but replace /party and everything after it with /display. Enter the code it shows here.",
+    "howto": "Open this address on the projector or scan the QR code. Enter the pairing code from the projector in the field below.",
     "codePlaceholder": "ABC123",
     "codeLabel": "Pairing code",
     "pair": "Pair",
@@ -569,7 +569,47 @@
     "answerColors": "Answer colors",
     "contrastNote": "Contrast automatically adjusts for readability.",
     "showFooter": "Show footer",
+    "scrim": "Dim background ({{value}}%)",
+    "tokens": {
+      "teamsTiers": {
+        "title": "Teams and tiers"
+      },
+      "statesMisc": {
+        "title": "States and other colours"
+      },
+      "fields": {
+        "teamColors": {
+          "red": "Red team",
+          "blue": "Blue team",
+          "green": "Green team",
+          "yellow": "Yellow team"
+        },
+        "tierColors": {
+          "bronze": "Bronze",
+          "silver": "Silver",
+          "gold": "Gold",
+          "diamant": "Diamond"
+        },
+        "stateColors": {
+          "correct": "Correct",
+          "wrong": "Wrong"
+        },
+        "rankColors": {
+          "up": "Rank up",
+          "down": "Rank down"
+        },
+        "timerUrgent": "Timer warning",
+        "streakColor": "Streak badge",
+        "surfaceMuted": "Muted surface",
+        "footerColors": {
+          "bg": "Footer background",
+          "text": "Footer text"
+        }
+      }
+    },
     "preview": {
+      "sampleQuestion": "Which shape do you see?",
+      "sampleAnswer": "Answer {{label}}",
       "openWindow": "Open preview window",
       "join": "Join",
       "leaderboard": "Leaderboard",
@@ -885,6 +925,7 @@
     "confirm": "End game"
   },
   "profile": {
+    "clearInputs": "Clear inputs",
     "welcome": "Welcome",
     "intro": "Your profile and your personal settings.",
     "changePassword": {
@@ -947,6 +988,7 @@
     "studentUpdated": "Student updated",
     "deleteStudent": "Remove student",
     "deleteStudentTitle": "Remove student",
+    "removeStudent": "Remove",
     "deleteStudentConfirm": "Do you really want to remove \"{{name}}\" from the class?",
     "studentRemoved": "Student removed",
     "noStudents": "No students in this class",
@@ -988,7 +1030,7 @@
     "passwordLabel": "Password",
     "roleLabel": "Role",
     "emptyHeadline": "No users yet",
-    "empty": "Create the first account above.",
+    "empty": "Create your first account.",
     "active": "Active",
     "disabledStatus": "Disabled",
     "disabled": "User disabled",
@@ -1031,7 +1073,7 @@
     "statusAll": "All statuses",
     "cannot_copy_self": "You cannot copy your own account",
     "bulkFailed": "Bulk action failed",
-    "searchPlaceholder": "Search by username...",
+    "searchPlaceholder": "Search by username …",
     "usernamePlaceholder": "e.g. max.mustermann",
     "passwordPlaceholder": "At least 6 characters"
   },
@@ -1099,7 +1141,7 @@
   "labels": {
     "title": "Labels",
     "description": "Define global labels (subjects) for organizing quizzes, media, and catalog entries.",
-    "emptyState": "No labels defined yet. Create your first label with the button below.",
+    "emptyState": "Create your first label using the button at the top right.",
     "create": "Create label",
     "namePlaceholder": "Label name",
     "colorLabel": "Color",
@@ -1204,8 +1246,9 @@
     "draft": "Draft",
     "open": "From Template",
     "dialogTitle": "Choose Template",
-    "searchPlaceholder": "Search templates",
+    "searchPlaceholder": "Search templates …",
     "allCategories": "All",
+    "categoryCustom": "Custom",
     "questionCount_one": "{{count}} question",
     "questionCount_other": "{{count}} questions",
     "empty": {

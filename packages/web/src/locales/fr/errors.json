@@ -151,6 +151,8 @@
     "sliderCorrect": "La bonne réponse doit se trouver dans la plage du curseur.",
     "sliderBounds": "Les valeurs doivent être comprises entre -9007199254740991 et 9007199254740991.",
     "sliderStepPositive": "Le pas doit être supérieur à 0",
+    "sliderStepRange": "Le pas ne doit pas dépasser l’intervalle.",
+    "sliderOffGrid": "La bonne réponse doit pouvoir être sélectionnée avec ce pas.",
     "acceptedAnswersMin": "Indique au moins une réponse acceptée.",
     "acceptedAnswersMax": "Au maximum 20 réponses acceptées sont autorisées",
     "acceptedAnswerEmpty": "Une réponse acceptée ne peut pas être vide",
@@ -254,6 +256,8 @@
   "submission": {
     "rateLimited": "Tu as envoyé trop de questions. Attends un instant.",
     "notFound": "Proposition non trouvée.",
+    "notPending": "Cette proposition a déjà été tranchée et ne peut plus être modifiée.",
+    "conflict": "Cet identifiant appartient déjà à une autre proposition.",
     "quizzNotFound": "Quiz non trouvé.",
     "queueFull": "Il y a actuellement trop de propositions en modération. Réessaie plus tard.",
     "imageLimitReached": "Tu as atteint la limite horaire d’images IA. Réessaie plus tard.",
