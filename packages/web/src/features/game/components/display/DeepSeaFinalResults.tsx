@@ -15,9 +15,9 @@ const compareText = (left: string, right: string): number => {
   return 0
 }
 
-// Above this many players the cards shrink and the list widens, so a class
-// of 30 fits a 1366x768 beamer without scrolling.
-const MAX_LARGE_CARDS = 20
+// Below this many players the list is a single column instead of a grid with
+// empty cells.
+const MIN_GRID_PLAYERS = 4
 
 /**
  * DeepSeaFinalResults — player finish order, first place at the top left.
@@ -34,8 +34,6 @@ export function DeepSeaFinalResults({
     (left, right) =>
       left.rank - right.rank || compareText(left.username, right.username),
   )
-
-  const compact = rows.length > MAX_LARGE_CARDS
 
   return (
     <section
@@ -54,39 +52,32 @@ export function DeepSeaFinalResults({
 
       <ol
         aria-live="polite"
-        className={`mx-auto mt-8 grid min-h-0 w-full flex-1 grid-cols-[repeat(auto-fit,minmax(13rem,1fr))] content-center-safe overflow-y-auto ${compact ? "max-w-7xl gap-2" : "max-w-5xl gap-3"}`}
+        className={`mx-auto mt-8 grid min-h-0 w-full flex-1 content-center-safe gap-3 overflow-y-auto ${rows.length < MIN_GRID_PLAYERS ? "max-w-2xl" : "max-w-7xl sm:grid-cols-2 lg:grid-cols-4"}`}
       >
-        {rows.map((row) => {
-          return (
-            <li
-              key={`${row.rank}:${row.username}:${row.points}`}
-              className={`border-primary/40 bg-primary/20 relative flex min-w-0 items-center rounded-full border text-start ${compact ? "gap-3 px-4 py-2" : "gap-4 px-5 py-3"}`}
-            >
-              <span className={`bg-primary text-text flex shrink-0 items-center justify-center rounded-full font-extrabold tabular-nums ${compact ? "h-10 w-10 text-xl" : "h-12 w-12 text-2xl"}`}>
+        {rows.map((row) => (
+          <li
+            key={`${row.rank}:${row.username}:${row.points}`}
+            className="flex min-w-0 items-center justify-between gap-3 rounded-[var(--radius-theme)] border border-[var(--border-hairline)] bg-[var(--surface)] px-4 py-2 text-start text-xl font-semibold text-[var(--game-fg)]"
+          >
+            <span className="flex min-w-0 items-center gap-3">
+              <span className="shrink-0 font-extrabold tabular-nums slashed-zero">
                 <span className="sr-only">
                   {t("game:leaderboard.place", { rank: row.rank })}
                 </span>
                 <span aria-hidden="true">{row.rank}</span>
               </span>
-              <span
-                title={row.username}
-                className={`min-w-0 flex-1 truncate font-semibold ${compact ? "text-lg" : "text-xl"}`}
-              >
+              <span title={row.username} className="truncate">
                 {row.username}
               </span>
-              <span className="text-accent shrink-0 text-lg font-bold tabular-nums">
-                <span className="sr-only">
-                  {t("game:podium.points")}: {row.points}
-                </span>
-                <span aria-hidden="true">{row.points}</span>
+            </span>
+            <span className="shrink-0 font-bold tabular-nums slashed-zero">
+              <span className="sr-only">
+                {t("game:podium.points")}: {row.points}
               </span>
-              <span
-                aria-hidden="true"
-                className={`bg-accent/60 absolute inset-x-6 h-px ${compact ? "bottom-1" : "bottom-2"}`}
-              />
-            </li>
-          )
-        })}
+              <span aria-hidden="true">{row.points}</span>
+            </span>
+          </li>
+        ))}
       </ol>
     </section>
   )

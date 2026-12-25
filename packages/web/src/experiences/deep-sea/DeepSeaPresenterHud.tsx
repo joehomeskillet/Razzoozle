@@ -58,13 +58,13 @@ const COMPACT_RANK_COUNT = 7
 const MAX_VISIBLE_CARDS = DETAILED_RANK_COUNT + COMPACT_RANK_COUNT
 
 /**
- * Chip skins. Alpha keeps the reef readable through the chip so the canvas
- * stays the dominant surface.
+ * Chip skins. Surface and ink are static tokens: a theme may set text and
+ * secondary to the same color, and a translucent chip takes on the scene.
  */
 const CHIP_BASE =
-  "inline-flex shrink-0 items-center gap-1 rounded-full text-text"
-const DETAILED_CHIP = `${CHIP_BASE} gap-1 bg-secondary/85 px-2 py-0.5 text-xs font-semibold`
-const COMPACT_CHIP = `${CHIP_BASE} bg-secondary/70 px-1.5 py-px text-[0.6875rem] font-medium`
+  "inline-flex shrink-0 items-center gap-1 rounded-full border border-[var(--border-hairline)] bg-[var(--surface)] text-field-ink"
+const DETAILED_CHIP = `${CHIP_BASE} px-2 py-0.5 text-xs font-semibold`
+const COMPACT_CHIP = `${CHIP_BASE} px-1.5 py-px text-[0.6875rem] font-medium`
 
 interface TrenchSeaFishRankRowProps {
   players: ReadonlyArray<DeepSeaPlayerState>
@@ -155,7 +155,7 @@ const TrenchSeaFishRankRow = ({
               >
                 <Sparkles
                   size={16}
-                  className="text-text"
+                  className="text-field-ink"
                   strokeWidth={2.5}
                 />
               </span>

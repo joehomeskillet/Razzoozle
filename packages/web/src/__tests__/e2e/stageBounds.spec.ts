@@ -50,6 +50,7 @@ test.beforeAll(async () => {
           import { createElement } from "react"
           import { createRoot } from "react-dom/client"
           import GameWrapper from "@razzoozle/web/features/game/components/GameWrapper"
+          import { FinalePresenter } from "@razzoozle/web/features/game/components/display/FinalePresenter"
           import SoloShell from "@razzoozle/web/features/game/components/solo/SoloShell"
           import Answers from "@razzoozle/web/features/game/components/states/Answers"
           import Responses from "@razzoozle/web/features/game/components/states/Responses"
@@ -71,6 +72,7 @@ test.beforeAll(async () => {
           export const useClockSync = noop
 
           const screens = {
+            FINISHED: FinalePresenter,
             SELECT_ANSWER: Answers,
             SHOW_RESPONSES: Responses,
             SHOW_ROOM: Room,
@@ -146,7 +148,7 @@ test.beforeAll(async () => {
 })
 
 interface Stage {
-  status: "SELECT_ANSWER" | "SHOW_RESPONSES" | "SHOW_ROOM" | "SOLO" | "WAIT"
+  status: "FINISHED" | "SELECT_ANSWER" | "SHOW_RESPONSES" | "SHOW_ROOM" | "SOLO" | "WAIT"
   data: unknown
   manager?: boolean
   /** Paired display: full bleed, without the presenter toolbar. */
@@ -229,6 +231,13 @@ const players = (count: number) =>
     connected: true,
   }))
 
+const ranking = (count: number) =>
+  Array.from({ length: count }, (_, i) => ({
+    username: `Spielerin ${i + 1}`,
+    points: 24_000 - i * 310,
+    rank: i + 1,
+  }))
+
 const STAGE_VIEWPORTS = [
   { width: 1366, height: 768 },
   { width: 1280, height: 800 },
@@ -277,6 +286,43 @@ for (const viewport of STAGE_VIEWPORTS) {
       await expect(toolbar).toHaveCount(screen === "host" ? 1 : 0)
       const top = screen === "host" ? (await box(toolbar)).bottom : 0
       expect((await box(heading)).y).toBeGreaterThanOrEqual(top)
+    })
+  }
+
+  for (const screen of ["host", "beamer"]) {
+    test(`${screen} deep-sea ranking shows a class of 30 without scrolling at ${size}`, async ({ page }) => {
+      await openStage(page, viewport, {
+        status: "FINISHED",
+        manager: screen === "host",
+        beamer: screen === "beamer",
+        data: {
+          mode: "deepSeaEscape",
+          terminalView: "final_results",
+          resultsProjection: { displayResults: ranking(30) },
+        },
+      })
+      const list = page.getByTestId("finale-container").getByRole("list")
+      const cards = list.getByRole("listitem")
+      await expect(cards).toHaveCount(30)
+      await shoot(page, `tiefsee/endrangliste-${screen}-${size}`)
+
+      expect(await hiddenEdges(cards)).toEqual([])
+      expect(
+        await list.evaluate((el) => el.scrollHeight - el.clientHeight),
+      ).toBeLessThanOrEqual(0)
+
+      // Reading order: rank 1 top left, then along each row.
+      const rects = await Promise.all(
+        (await cards.all()).map(async (card) => ({
+          rank: Number(await card.locator("[aria-hidden]").first().textContent()),
+          ...(await box(card)),
+        })),
+      )
+      const visual = [...rects].sort((a, b) => a.y - b.y || a.x - b.x)
+      expect(visual.map(({ rank }) => rank)).toEqual(
+        Array.from({ length: 30 }, (_, i) => i + 1),
+      )
+      expect(visual[0]!.x).toBe(Math.min(...rects.map(({ x }) => x)))
     })
   }
 
@@ -338,6 +384,27 @@ for (const viewport of STAGE_VIEWPORTS) {
     }
   })
 }
+
+test("deep-sea ranking keeps rank 1 reachable when it overflows", async ({ page }) => {
+  await openStage(page, STAGE_VIEWPORTS[0]!, {
+    status: "FINISHED",
+    manager: true,
+    data: {
+      mode: "deepSeaEscape",
+      terminalView: "final_results",
+      resultsProjection: { displayResults: ranking(60) },
+    },
+  })
+  const list = page.getByTestId("finale-container").getByRole("list")
+  const cards = list.getByRole("listitem")
+  await expect(cards).toHaveCount(60)
+  expect(
+    await list.evaluate((el) => el.scrollHeight - el.clientHeight),
+  ).toBeGreaterThan(0)
+  expect(await hiddenEdges(cards.first())).toEqual([])
+  await cards.last().scrollIntoViewIfNeeded()
+  expect(await hiddenEdges(cards.last())).toEqual([])
+})
 
 for (const viewport of [PHONE, STAGE_VIEWPORTS[0]]) {
   const size = `${viewport.width}x${viewport.height}`

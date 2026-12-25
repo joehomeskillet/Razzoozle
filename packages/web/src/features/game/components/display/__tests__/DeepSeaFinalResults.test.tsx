@@ -60,42 +60,6 @@ describe("DeepSeaFinalResults", () => {
     expect(markup.match(/<li/g)).toHaveLength(1)
   })
 
-  it("reads from the top left and keeps an overflowing list scrollable", async () => {
-    const markup = await renderResults({
-      displayResults: [{ username: "Ada", points: 75, rank: 1 }],
-    })
-    const list = /<ol[^>]*class="([^"]*)"/.exec(markup)![1]!.split(" ")
-
-    expect(list.filter((name) => name.includes("reverse"))).toEqual([])
-    // Plain centring cuts off the first row as soon as the list overflows.
-    expect(list).toContain("content-center-safe")
-    expect(list).not.toContain("content-center")
-  })
-
-  it("switches to smaller cards and more columns for a whole class", async () => {
-    const classesFor = async (count: number) => {
-      const markup = await renderResults({
-        displayResults: Array.from({ length: count }, (_, index) => ({
-          username: `Kind ${index + 1}`,
-          points: 1000 - index,
-          rank: index + 1,
-        })),
-      })
-      expect(markup.match(/<li/g)).toHaveLength(count)
-      return {
-        list: /<ol[^>]*class="([^"]*)"/.exec(markup)![1]!.split(" "),
-        card: /<li[^>]*class="([^"]*)"/.exec(markup)![1]!.split(" "),
-      }
-    }
-    const small = await classesFor(20)
-    const large = await classesFor(30)
-
-    expect(small.list).toContain("max-w-5xl")
-    expect(small.card).toContain("py-3")
-    expect(large.list).toContain("max-w-7xl")
-    expect(large.card).toContain("py-2")
-  })
-
   it("renders a stable empty ordered list", async () => {
     const markup = await renderResults({ displayResults: [] })
 
