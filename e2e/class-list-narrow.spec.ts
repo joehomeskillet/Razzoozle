@@ -322,6 +322,28 @@ test.describe("narrow class list", () => {
     expect(errors, errors.join("\n")).toEqual([])
   })
 
+  test("restores focus on outside dismissal and preserves focus on a clicked control", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.goto(url, { waitUntil: "load", timeout: 120_000 })
+    const trigger = page.getByRole("button", { name: "manager:quizz.moreActions" }).first()
+    const menu = page.getByRole("menu")
+    const checkbox = page.getByRole("checkbox", { name: "Klasse auswählen: Testklasse 3a" })
+    await expect(trigger).toBeVisible({ timeout: 60_000 })
+    await page.locator("#clip").evaluate((el) => { el.style.height = "320px" })
+
+    await trigger.click()
+    await expect(menu.getByRole("menuitem").first()).toBeFocused()
+    await page.mouse.click(10, 400)
+    await expect(menu).toHaveCount(0)
+    await expect(trigger).toBeFocused()
+
+    await trigger.click()
+    await expect(menu.getByRole("menuitem").first()).toBeFocused()
+    await checkbox.click()
+    await expect(menu).toHaveCount(0)
+    await expect(checkbox).toBeFocused()
+  })
+
   test("reaches clipped actions and scrolls the next tab stop into view", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 })
     await page.goto(url, { waitUntil: "load", timeout: 120_000 })
