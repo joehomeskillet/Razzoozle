@@ -15,7 +15,7 @@ import { EmptyState } from "@razzoozle/web/features/manager/components/console"
 import { listMotion } from "@razzoozle/web/features/manager/components/console/listMotion"
 import { useConfig } from "@razzoozle/web/features/manager/contexts/config-context"
 import { CheckCircle2, Filter, Inbox, XCircle } from "lucide-react"
-import { useCallback, useEffect, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import toast from "react-hot-toast"
 import { useTranslation } from "react-i18next"
 
@@ -34,6 +34,8 @@ const ConfigSubmissions = () => {
   const { socket, isConnected } = useSocket()
   const { submissions, quizz: quizzList } = useConfig()
   const [statusFilter, setStatusFilter] = useState<SubmissionStatus>("pending")
+  const activeFilter = useRef<HTMLButtonElement>(null)
+  const focusAfterReject = useRef(false)
   const [approvingId, setApprovingId] = useState<string | null>(null)
   const [approveToCatalog, setApproveToCatalog] = useState(false)
   const [editingId, setEditingId] = useState<string | null>(null)
@@ -168,7 +170,7 @@ const ConfigSubmissions = () => {
   const handleOpenEdit = (id: string, question: string) => () => {
     setApprovingId(null)
     setApproveToCatalog(false)
-    handleCancelReject()
+    if (rejectingId === id) handleCancelReject()
     setEditingId(id)
     setEditValue(question)
   }
@@ -223,6 +225,14 @@ const ConfigSubmissions = () => {
     setRejectCategory("")
   }
 
+  useEffect(() => {
+    if (!focusAfterReject.current) return
+    focusAfterReject.current = false
+    if (!document.activeElement || document.activeElement === document.body) {
+      activeFilter.current?.focus()
+    }
+  }, [rejectingId, submissions])
+
   const handleReject = (id: string) => () => {
     const trimmed = rejectReason.trim()
     // WP-17 — only attach optional fields when set so an empty form never
@@ -236,6 +246,7 @@ const ConfigSubmissions = () => {
           ...(rejectCategory ? { category: rejectCategory } : {}),
         }),
       () => {
+        focusAfterReject.current = true
         handleCancelReject()
         setPreviewId(null)
         toast.success(t("manager:submissions.rejected"))
@@ -284,6 +295,7 @@ const ConfigSubmissions = () => {
           {statusFilters.map((entry) => (
             <FilterPill
               key={entry.key}
+              ref={statusFilter === entry.key ? activeFilter : undefined}
               active={statusFilter === entry.key}
               count={entry.count}
               onClick={() => {

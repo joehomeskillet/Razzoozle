@@ -96,7 +96,7 @@ export function WordCloudDisplay({
 
       {displayedWords.length === 0 ? (
         <p
-          className="text-center text-sm font-medium text-[var(--ink-muted)]"
+          className="text-center text-sm font-medium text-[color:var(--game-fg)]/70"
           data-testid={`${testIdPrefix}word-cloud-empty`}
         >
           {t("game:wordCloud.emptyHint", {

@@ -209,7 +209,8 @@
     "byHost": {
       "title": "老师已经结束了游戏。",
       "hint": "你可以把设备收起来了。"
-    }
+    },
+    "resumeHere": "在这里继续"
   },
   "recap": {
     "title": "你的战绩",
@@ -244,6 +245,7 @@
       "badgeAriaNew": "{{name}}，新，{{count}}×"
     },
     "sticker": {
+      "attribution": "使用 Razzoozle 进行游戏",
       "create": "生成贴纸",
       "creating": "正在生成贴纸 …",
       "shared": "贴纸已分享。",
@@ -321,7 +323,6 @@
     "subheading": "在班级名单中找到自己",
     "selectName": "选择你的名字",
     "submit": "加入",
-    "submitAs": "以 {{name}} 身份加入",
     "error": "姓名或 PIN 不匹配 — 请再试一次"
   },
   "emojiPin": {
@@ -746,13 +747,15 @@
     "rosterLabel": "班级名单",
     "alreadyJoined": "已加入",
     "selectStudent": "选择 {{name}}",
-    "empty": "未找到学生。请询问你的老师。"
+    "empty": "未找到学生。请询问你的老师。",
+    "noMatch": "没有匹配的名字。请检查拼写或清除搜索内容。"
   },
   "reveal": {
     "correctAnswer": "正确答案",
     "yourAnswer": "你的答案",
     "yourValue": "你的值",
-    "correctValue": "正确值"
+    "correctValue": "正确值",
+    "noAnswer": "没有提交答案"
   },
   "podium": {
     "firstPlace": "第一名",
@@ -767,6 +770,11 @@
   },
   "sliderAnswerLabel": "答案",
   "join": {
+    "prompt": "输入游戏 PIN 码",
+    "play": "加入游戏",
+    "checking": "正在验证 PIN 码…",
+    "incomplete": "请输入屏幕上的全部六位数字。",
+    "unknown": "未找到 PIN 码。请核对全部 6 位数字。",
     "identifier": "标识符（可选）",
     "identifierHint": "可选用于追踪作业分配"
   },

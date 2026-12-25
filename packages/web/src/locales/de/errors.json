@@ -28,6 +28,8 @@
     "gameFull": "Dieses Spiel ist voll",
     "invalidAnswer": "Ungültige Antwort",
     "answerTextTooLong": "Deine Antwort ist zu lang. Kürze sie etwas.",
+    "answerTooLate": "Die Frage war schon vorbei. Deine Antwort wurde nicht bestätigt.",
+    "openedInOtherTab": "In einem anderen Tab geöffnet",
     "kickedByManager": "Du wurdest vom Manager entfernt",
     "managerAlreadyConnected": "Manager bereits verbunden",
     "managerDisconnected": "Manager getrennt",
@@ -35,6 +37,8 @@
     "notFound": "Spiel nicht gefunden",
     "playerAlreadyConnected": "Spieler bereits verbunden",
     "serverBusy": "Server ausgelastet, bitte später erneut versuchen",
+    "commandOutdated": "Nicht ausgeführt: Das Spiel ist schon an einer anderen Stelle.",
+    "createLimit": "Du hast in kurzer Zeit sehr viele Spiele eröffnet. Das nächste kannst du in {{minutes}} Min. eröffnen.",
     "locked": "Die Lobby ist gesperrt — es können keine neuen Spieler beitreten.",
     "playerNotFound": "Spiel oder Spieler nicht gefunden — bitte neu beitreten",
     "invalidCredentials": "Name oder PIN stimmen nicht mit der Klasse überein.",
@@ -230,6 +234,7 @@
     "notFound": "Medium nicht gefunden.",
     "invalidCategory": "Ungültige Medienkategorie.",
     "invalidId": "Die Medien-ID ist ungültig.",
+    "loadFailed": "Die Medienbibliothek konnte nicht geladen werden. Versuche es später erneut.",
     "saveFailed": "Die Mediendatei konnte nicht gespeichert werden."
   },
   "plugin": {

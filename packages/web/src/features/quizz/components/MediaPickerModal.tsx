@@ -4,6 +4,7 @@ import Button from "@razzoozle/web/components/Button"
 import Input from "@razzoozle/web/components/Input"
 import Loader from "@razzoozle/web/components/Loader"
 import EmptyState from "@razzoozle/web/features/manager/components/console/EmptyState"
+import { MEDIA_LOAD_FAILED } from "@razzoozle/web/features/manager/components/configurations/ConfigMedia/useMediaUpload"
 import DialogPanel from "@razzoozle/web/components/manager/DialogPanel"
 import {
   useEvent,
@@ -43,15 +44,14 @@ const MediaTile = ({
       disabled={failed}
       aria-disabled={loading || undefined}
       title={item.filename}
-      className="group flex min-h-11 flex-col overflow-hidden rounded-xl bg-white text-left outline-2 -outline-offset-2 outline-gray-200 transition-colors enabled:not-aria-disabled:hover:outline-[var(--color-primary)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)] disabled:cursor-not-allowed aria-disabled:cursor-wait"
+      className="flex min-h-11 flex-col overflow-hidden rounded-lg bg-surface text-left outline-2 -outline-offset-2 outline-hairline transition-colors duration-150 enabled:not-aria-disabled:hover:outline-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed aria-disabled:cursor-wait"
     >
-      <div className="flex aspect-video items-center justify-center bg-gray-50">
+      <div className="flex aspect-video w-full items-center justify-center bg-surface-2">
         {failed ? (
-          <ImageOff
-            role="img"
-            aria-label={t("quizz:question.media.loadError")}
-            className="size-10 text-status-offline-text"
-          />
+          <span role="status" className="flex flex-col items-center gap-1 p-2 text-center text-xs text-status-offline-text">
+            <ImageOff aria-hidden className="size-6" />
+            {t("quizz:question.media.loadError")}
+          </span>
         ) : (
           // The file name below is the label.
           <img
@@ -65,7 +65,7 @@ const MediaTile = ({
         )}
       </div>
       <p
-        className="truncate px-3 py-2 text-xs font-semibold text-gray-700"
+        className="w-full truncate px-3 py-2 text-xs font-semibold text-ink-muted"
         title={item.filename}
       >
         {item.filename}
@@ -84,6 +84,7 @@ const MediaPickerModal = ({
   // null until the first reply: "empty" must not be claimed before that.
   const [items, setItems] = useState<MediaMeta[] | null>(null)
   const searchRef = useRef<HTMLInputElement>(null)
+  const [loadFailed, setLoadFailed] = useState(false)
   const [search, setSearch] = useState("")
 
   const requestMedia = useCallback(() => {
@@ -100,6 +101,16 @@ const MediaPickerModal = ({
     EVENTS.MEDIA.DATA,
     useCallback((next: MediaMeta[]) => {
       setItems(next)
+      setLoadFailed(false)
+    }, []),
+  )
+
+  useEvent(
+    EVENTS.MEDIA.ERROR,
+    useCallback((message: string) => {
+      if (message === MEDIA_LOAD_FAILED) {
+        setLoadFailed(true)
+      }
     }, []),
   )
 
@@ -155,10 +166,27 @@ const MediaPickerModal = ({
           placeholder={t("manager:mediaPicker.searchPlaceholder", {
             defaultValue: "Bilder durchsuchen …",
           })}
-          className="min-h-11 w-full rounded-xl bg-white"
+          className="min-h-11 w-full bg-surface"
         />
+        {search.trim() && (
+          <Button
+            type="button"
+            variant="secondary"
+            onClick={() => {
+              setSearch("")
+              searchRef.current?.focus()
+            }}
+          >
+            {t("quizz:picker.clearSearch")}
+          </Button>
+        )}
 
-        {items === null ? (
+        {loadFailed && (
+          <p role="alert" className="rounded-xl bg-status-offline-bg p-4 text-sm text-status-offline-text">
+            {t(MEDIA_LOAD_FAILED)}
+          </p>
+        )}
+        {loadFailed && images.length === 0 ? null : items === null ? (
           <Loader className="mx-auto my-8 size-10 text-ink-subtle" />
         ) : images.length === 0 ? (
           <EmptyState
@@ -175,13 +203,6 @@ const MediaPickerModal = ({
             headline={t("manager:mediaPicker.noResults", {
               defaultValue: "Keine passenden Bilder gefunden.",
             })}
-            action={{
-              label: t("quizz:picker.clearSearch"),
-              onClick: () => {
-                setSearch("")
-                searchRef.current?.focus()
-              },
-            }}
           />
         ) : (
           <div className="grid auto-rows-min grid-cols-2 gap-3 p-0.5 sm:grid-cols-3">

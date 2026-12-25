@@ -1,5 +1,7 @@
 import { EVENTS } from "@razzoozle/common/constants"
+import { getCustomAppTitle } from "@razzoozle/common/types/theme"
 import Loader from "@razzoozle/web/components/Loader"
+import { Brand } from "@razzoozle/web/components/Background"
 import {
   useEvent,
   useSocket,
@@ -26,7 +28,8 @@ const DisplayRegisterPage = () => {
   const navigate = useNavigate()
   const { socket, isConnected } = useSocket()
   const { t } = useTranslation()
-  const appTitle = useThemeStore((s) => s.theme.appTitle)
+  const { theme } = useThemeStore()
+  const { appTitle } = theme
   const [pairingCode, setPairingCode] = useState<string | null>(null)
 
   // Manual fullscreen for the beamer: the auto-request below is blocked without
@@ -49,10 +52,9 @@ const DisplayRegisterPage = () => {
     })
   }, [])
 
-  // WP-15 — label this display for the manager status card. The app title is a
-  // friendly default ("Razzoozle"); the server clamps/sanitises it anyway.
+  // Label this display for the manager status card.
   const displayName =
-    appTitle?.trim() ||
+    getCustomAppTitle(appTitle) ??
     t("display:defaultName", { defaultValue: "Beamer" })
 
   // Register as a display as soon as the socket is connected. The server replies
@@ -109,8 +111,8 @@ const DisplayRegisterPage = () => {
   return (
     <div className="flex h-full w-full flex-col items-center gap-[3vh] px-[5vw] py-[2vh] text-center">
       <header className="relative min-h-11 w-full shrink-0 px-[max(3.5rem,7vh)]">
-        <h1 id="display-pairing-title" className="text-[6vh] leading-tight font-extrabold wrap-anywhere tracking-tight max-sm:text-[min(6vh,9vw)]">
-          {appTitle?.trim() || "Razzoozle"}
+        <h1 id="display-pairing-title" className="mx-auto flex h-20 max-h-[12vh] w-full max-w-md items-center justify-center text-[min(6vh,5vw)] leading-none font-extrabold tracking-tight *:overflow-visible *:whitespace-normal *:wrap-anywhere md:text-4xl">
+          <Brand theme={theme} />
         </h1>
         <button
           type="button"
@@ -171,8 +173,8 @@ const DisplayRegisterPage = () => {
 
       <p className="flex shrink-0 items-center gap-[1.2vh] text-[2vh] font-semibold text-[color:var(--color-field-ink)]/60">
         <span className="relative flex h-[1.6vh] w-[1.6vh]">
-          <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[color:var(--color-field-ink)]/40" />
-          <span className="relative inline-flex h-[1.6vh] w-[1.6vh] rounded-full bg-[color:var(--color-field-ink)]/40" />
+          <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-ink-faint supports-[color:color-mix(in_oklab,black,white)]:bg-[color:var(--color-field-ink)]/40" />
+          <span className="relative inline-flex h-[1.6vh] w-[1.6vh] rounded-full bg-ink-faint supports-[color:color-mix(in_oklab,black,white)]:bg-[color:var(--color-field-ink)]/40" />
         </span>
         {t("display:waitingForManager", {
           defaultValue: "Waiting for manager to pair…",

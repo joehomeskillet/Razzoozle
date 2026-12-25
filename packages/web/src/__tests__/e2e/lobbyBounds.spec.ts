@@ -255,7 +255,7 @@ for (const viewport of [...PHONES, TABLET]) {
 
     // Unscrolled, a lobby taller than the screen starts below the toolbar.
     const toolbar = await box(page.getByTestId("presenter-toolbar"))
-    expect((await box(page.getByAltText("Razzoozle"))).y).toBeGreaterThanOrEqual(toolbar.bottom)
+    expect((await box(page.getByRole("img", { name: "Razzoozle" }))).y).toBeGreaterThanOrEqual(toolbar.bottom)
 
     // PIN and QR code come first: both are on screen before scrolling.
     const label = parts.qr.getByText(deGame.enlargeQr, { exact: true })

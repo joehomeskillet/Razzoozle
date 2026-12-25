@@ -10,10 +10,14 @@ import BulkActionToolbar from "@razzoozle/web/components/manager/BulkActionToolb
 import SelectAllControl from "@razzoozle/web/components/manager/SelectAllControl"
 import { SearchField } from "@razzoozle/web/features/manager/components/console"
 import { useTranslation } from "react-i18next"
-import { useEffect, useMemo, useRef, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import toast from "react-hot-toast"
 import { EVENTS } from "@razzoozle/common/constants"
-import { useSocket } from "@razzoozle/web/features/game/contexts/socket-context"
+import {
+  useEvent,
+  useSocket,
+} from "@razzoozle/web/features/game/contexts/socket-context"
+import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
 import { useEntitySelection } from "@razzoozle/web/features/manager/hooks/useEntitySelection"
 
 import ClassList from "./ClassList"
@@ -23,6 +27,45 @@ import { useClassManager, type Student } from "./useClassManager"
 // Matches the server's UTC "not in the future" check (see class:updateStudent).
 const todayIso = new Date().toISOString().slice(0, 10)
 const BULK_TIMEOUT_MS = 8_000
+const FORM_TIMEOUT_MS = 10_000
+
+// A lost session leads to the login and back here. The name of a class that was
+// not created yet waits in this tab, one per account, until the class exists or
+// the host cancels.
+const readClassDraft = (key: string) => {
+  try {
+    return window.sessionStorage.getItem(key) ?? ""
+  } catch {
+    return ""
+  }
+}
+
+const storeClassDraft = (key: string | null, name: string) => {
+  if (!key) return
+  try {
+    if (name) {
+      window.sessionStorage.setItem(key, name)
+    } else {
+      window.sessionStorage.removeItem(key)
+    }
+  } catch {
+    // Storage blocked: the name is only lost together with the session.
+  }
+}
+
+type ClassForm = "create" | "edit"
+
+// What the server's create and update handlers answer with. class:error carries
+// no request id, so every other key belongs to another action.
+const FORM_ERRORS: Record<ClassForm, string[]> = {
+  create: ["errors:class.invalidName", "errors:class.createFailed"],
+  edit: [
+    "errors:class.invalidName",
+    "errors:class.invalidId",
+    "errors:class.classNotOwned",
+    "errors:class.updateFailed",
+  ],
+}
 
 const ConfigKlassen = () => {
   const {
@@ -43,9 +86,13 @@ const ConfigKlassen = () => {
     handleUpdateStudent,
     handleFetchStudents,
     handleAssignLabels,
-  } = useClassManager({ onBulkSettled: (success) => bulkSettleRef.current(success) })
+  } = useClassManager({
+    onBulkSettled: (success) => bulkSettleRef.current(success),
+    onFormSettled: (saved, error) => formSettleRef.current(saved, error),
+  })
 
   const bulkSettleRef = useRef<(success: boolean) => void>(() => {})
+  const formSettleRef = useRef<(saved?: ClassForm, error?: string) => void>(() => {})
   const { socket, isConnected, reconnect } = useSocket()
   const { t } = useTranslation()
 
@@ -70,12 +117,31 @@ const ConfigKlassen = () => {
   const [pendingBulkAction, setPendingBulkAction] = useState<'activate' | 'deactivate' | 'delete' | null>(null)
   const [bulkOperationLoading, setBulkOperationLoading] = useState(false)
   const bulkConfirmDisabled = bulkOperationLoading || !isConnected
+  // The create or rename request that waits for the server. Replies carry no
+  // request id, so only one is in flight. `stale`: a dialog was opened since.
+  const pendingForm = useRef<{
+    form: ClassForm
+    stale?: boolean
+  } | null>(null)
+  const [pendingFormName, setPendingFormName] = useState<ClassForm | null>(null)
+  const formBlocked = pendingFormName !== null || !isConnected
+  const setPendingForm = useCallback((form: ClassForm | null) => {
+    pendingForm.current = form ? { form } : null
+    setPendingFormName(form)
+  }, [])
 
   useEffect(() => {
-    const unlockBulkActions = () => setBulkOperationLoading(false)
+    const unlockBulkActions = () => {
+      setBulkOperationLoading(false)
+      setPendingForm(null)
+    }
     socket.on("disconnect", unlockBulkActions)
-    return () => { socket.off("disconnect", unlockBulkActions) }
-  }, [socket])
+    return () => {
+      socket.off("disconnect", unlockBulkActions)
+      // An abandoned request may reply after the next tab mount.
+      if (pendingForm.current && socket.connected) reconnect()
+    }
+  }, [socket, reconnect, setPendingForm])
 
   useEffect(() => {
     if (!bulkOperationLoading) return
@@ -88,6 +154,18 @@ const ConfigKlassen = () => {
     return () => clearTimeout(timeout)
   }, [bulkOperationLoading, reconnect, t])
 
+  useEffect(() => {
+    if (!pendingFormName) return
+    const timeout = setTimeout(() => {
+      if (!pendingForm.current) return
+      setPendingForm(null)
+      toast.error(t("errors:connection.timeout"))
+      // As for bulk replies: reconnect before allowing a retry.
+      reconnect()
+    }, FORM_TIMEOUT_MS)
+    return () => clearTimeout(timeout)
+  }, [pendingFormName, reconnect, setPendingForm, t])
+
   // Keep the selection on error so the action can be retried. Clear it and
   // close the confirm dialog on success (#288).
   bulkSettleRef.current = (success) => {
@@ -98,7 +176,10 @@ const ConfigKlassen = () => {
     }
   }
 
-  // Dialog states
+  // Dialog states. createName is kept until the server confirms the class.
+  const token = useManagerStore((state) => state.token)
+  const [draftKey, setDraftKey] = useState<string | null>(null)
+  const [createName, setCreateName] = useState("")
   const [isCreateDialogOpen, setIsCreateDialogOpen] = useState(false)
   const [isEditDialogOpen, setIsEditDialogOpen] = useState(false)
   const [editingClass, setEditingClass] = useState<{
@@ -119,21 +200,71 @@ const ConfigKlassen = () => {
     birthdate: string
   } | null>(null)
 
+  // The dialog closes on the confirmation only: an error keeps the typed name.
+  formSettleRef.current = (saved, error = "") => {
+    const pending = pendingForm.current
+    if (!pending) return
+    const answered = saved
+      ? saved === pending.form
+      : FORM_ERRORS[pending.form].includes(error)
+    if (!answered) return
+    if (saved && !pending.stale) {
+      if (saved === "create") setIsCreateDialogOpen(false)
+      else setIsEditDialogOpen(false)
+    }
+    setPendingForm(null)
+  }
+
+  const markPendingFormStale = () => {
+    if (pendingForm.current) pendingForm.current.stale = true
+  }
+
   // Form states
-  const [createName, setCreateName] = useState("")
   const [editName, setEditName] = useState("")
   const [editStudentFirstName, setEditStudentFirstName] = useState("")
   const [editStudentLastName, setEditStudentLastName] = useState("")
   const [editStudentBirthdate, setEditStudentBirthdate] = useState("")
 
-  const handleOpenCreateDialog = () => {
+  useEffect(() => {
+    setDraftKey(null)
     setCreateName("")
-    setIsCreateDialogOpen(true)
+    setIsCreateDialogOpen(false)
+    if (!token) return
+    let current = true
+    socket.emit(EVENTS.MANAGER.GET_CONFIG, (signedIn, userId) => {
+      if (!current || !signedIn || !userId) return
+      const key = `razzoozle_class_draft_id:${userId}`
+      setDraftKey(key)
+      const saved = readClassDraft(key)
+      if (saved) {
+        setCreateName((name) => name || saved)
+        setIsCreateDialogOpen(true)
+      }
+    })
+    return () => { current = false }
+  }, [socket, token])
+
+  useEffect(() => storeClassDraft(draftKey, createName), [draftKey, createName])
+
+  useEvent(EVENTS.CLASS.CREATE_SUCCESS, ({ name }) => {
+    // A name typed since then is not created yet.
+    if (createName !== name) return
+    setCreateName("")
+  })
+
+  const handleCreateDialogChange = (open: boolean) => {
+    if (open) {
+      markPendingFormStale()
+    } else {
+      setCreateName("")
+    }
+    setIsCreateDialogOpen(open)
   }
 
   const handleOpenEditDialog = (classObj: { id: number; name: string }) => {
     setEditingClass(classObj)
     setEditName(classObj.name)
+    markPendingFormStale()
     setIsEditDialogOpen(true)
   }
 
@@ -300,7 +431,6 @@ const ConfigKlassen = () => {
             active: action === 'activate'
           })
         }}
-        onCreateClass={handleOpenCreateDialog}
         onResetFilters={hasClasses ? () => {
           setSearch("")
           setStatusFilter("all")
@@ -323,7 +453,7 @@ const ConfigKlassen = () => {
       {/* Create Class Dialog */}
       <DialogPanel
         open={isCreateDialogOpen}
-        onOpenChange={setIsCreateDialogOpen}
+        onOpenChange={handleCreateDialogChange}
         titleId="create-class-dialog-title"
         contentId="create-class-dialog"
         contentTestId="create-class-dialog"
@@ -334,22 +464,27 @@ const ConfigKlassen = () => {
         </p>
         <form onSubmit={(event) => {
           event.preventDefault()
-          if (!createName.trim()) return
+          if (!createName.trim() || pendingForm.current || !isConnected || !socket.connected) return
+          setPendingForm("create")
           handleCreateClass(createName)
-          setIsCreateDialogOpen(false)
         }}>
+          <label htmlFor="create-class-name" className="mt-4 block text-sm font-medium text-[var(--ink-muted)]">
+            {t("manager:classes.classNamePlaceholder")}
+          </label>
           <Input
+            id="create-class-name"
             value={createName}
+            disabled={pendingFormName !== null}
             onChange={(e) => setCreateName(e.target.value)}
             placeholder={t("manager:classes.classNamePlaceholder")}
-            className="mt-4 min-h-11 w-full rounded-[var(--radius-theme)]"
+            className="mt-1 min-h-11 w-full rounded-[var(--radius-theme)]"
             autoFocus
           />
           <div className="mt-6 flex justify-end gap-2">
-            <Button type="button" variant="secondary" onClick={() => setIsCreateDialogOpen(false)}>
+            <Button type="button" variant="secondary" onClick={() => handleCreateDialogChange(false)}>
               {t("common:cancel")}
             </Button>
-            <Button type="submit" variant="primary" disabled={!createName.trim()}>
+            <Button type="submit" variant="primary" disabled={!createName.trim() || formBlocked}>
               {t("common:create")}
             </Button>
           </div>
@@ -368,22 +503,27 @@ const ConfigKlassen = () => {
         </p>
         <form onSubmit={(event) => {
           event.preventDefault()
-          if (!editingClass || !editName.trim()) return
+          if (!editingClass || !editName.trim() || pendingForm.current || !isConnected || !socket.connected) return
+          setPendingForm("edit")
           handleUpdateClass(editingClass.id, editName)
-          setIsEditDialogOpen(false)
         }}>
+          <label htmlFor="edit-class-name" className="mt-4 block text-sm font-medium text-[var(--ink-muted)]">
+            {t("manager:classes.classNamePlaceholder")}
+          </label>
           <Input
+            id="edit-class-name"
             value={editName}
+            disabled={pendingFormName !== null}
             onChange={(e) => setEditName(e.target.value)}
             placeholder={t("manager:classes.classNamePlaceholder")}
-            className="mt-4 min-h-11 w-full rounded-[var(--radius-theme)]"
+            className="mt-1 min-h-11 w-full rounded-[var(--radius-theme)]"
             autoFocus
           />
           <div className="mt-6 flex justify-end gap-2">
             <Button type="button" variant="secondary" onClick={() => setIsEditDialogOpen(false)}>
               {t("common:cancel")}
             </Button>
-            <Button type="submit" variant="primary" disabled={!editName.trim()}>
+            <Button type="submit" variant="primary" disabled={!editName.trim() || formBlocked}>
               {t("common:save")}
             </Button>
           </div>
@@ -415,6 +555,7 @@ const ConfigKlassen = () => {
         title={t("manager:classes.bulkConfirmTitleActivate", { count: selection.selected.size })}
         description={bulkDescriptionWithClassNames}
         confirmLabel={t("manager:bulk.activate")}
+        confirmVariant="primary"
         confirmDisabled={bulkConfirmDisabled}
         onConfirm={() => handleBulkAction("activate")}
       />
@@ -480,18 +621,26 @@ const ConfigKlassen = () => {
           })
           setIsEditStudentDialogOpen(false)
         }}>
+          <label htmlFor="klassen-edit-student-first-name" className="mt-4 block text-sm font-medium text-[var(--ink-muted)]">
+            {t("manager:schueler.firstNamePlaceholder")}
+          </label>
           <Input
+            id="klassen-edit-student-first-name"
             value={editStudentFirstName}
             onChange={(e) => setEditStudentFirstName(e.target.value)}
             placeholder={t("manager:schueler.firstNamePlaceholder")}
-            className="mt-4 min-h-11 w-full rounded-[var(--radius-theme)]"
+            className="mt-1 min-h-11 w-full rounded-[var(--radius-theme)]"
             autoFocus
           />
+          <label htmlFor="klassen-edit-student-last-name" className="mt-3 block text-sm font-medium text-[var(--ink-muted)]">
+            {t("manager:schueler.lastNamePlaceholder")}
+          </label>
           <Input
+            id="klassen-edit-student-last-name"
             value={editStudentLastName}
             onChange={(e) => setEditStudentLastName(e.target.value)}
             placeholder={t("manager:schueler.lastNamePlaceholder")}
-            className="mt-3 min-h-11 w-full rounded-[var(--radius-theme)]"
+            className="mt-1 min-h-11 w-full rounded-[var(--radius-theme)]"
           />
           <div>
             <label
@@ -512,7 +661,7 @@ const ConfigKlassen = () => {
             <Button type="button" variant="secondary" onClick={() => setIsEditStudentDialogOpen(false)}>
               {t("common:cancel")}
             </Button>
-            <Button type="submit" variant="primary">
+            <Button type="submit" variant="primary" disabled={!editStudentFirstName.trim()}>
               {t("common:save")}
             </Button>
           </div>
@@ -545,7 +694,7 @@ const ConfigKlassen = () => {
           intent: "primary",
           testId: "klassen-create-btn",
           label: t("manager:classes.create"),
-          onClick: handleOpenCreateDialog,
+          onClick: () => handleCreateDialogChange(true),
           popup: {
             hasPopup: "dialog",
             controls: "create-class-dialog",

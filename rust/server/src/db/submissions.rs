@@ -332,7 +332,7 @@ pub async fn update_submission(
 ) -> Result<u64, String> {
     let pool = match pool {
         Some(p) => p,
-        None => return Err("no database configured".to_string()),
+        None => return Err("errors:submission.saveFailed".to_string()),
     };
 
     let patch_obj = patch.as_object().ok_or("patch must be an object")?;
@@ -366,7 +366,7 @@ pub async fn update_submission(
         .bind(question)
         .execute(pool)
         .await
-        .map_err(|e| e.to_string())?;
+        .map_err(save_failed)?;
         if result.rows_affected() == 0 {
             return Err("errors:submission.notFound".into());
         }
@@ -382,7 +382,7 @@ pub async fn update_submission(
         .bind(me)
         .execute(pool)
         .await
-        .map_err(|e| e.to_string())?;
+        .map_err(save_failed)?;
         if result.rows_affected() == 0 {
             return Err(submission_not_updated(pool, id, me).await);
         }
@@ -398,7 +398,7 @@ pub async fn update_submission(
         .bind(me)
         .execute(pool)
         .await
-        .map_err(|e| e.to_string())?;
+        .map_err(save_failed)?;
         if result.rows_affected() == 0 {
             return Err(submission_not_updated(pool, id, me).await);
         }
@@ -414,7 +414,7 @@ pub async fn update_submission(
         .bind(me)
         .execute(pool)
         .await
-        .map_err(|e| e.to_string())?;
+        .map_err(save_failed)?;
         if result.rows_affected() == 0 {
             return Err(submission_not_updated(pool, id, me).await);
         }
@@ -422,6 +422,12 @@ pub async fn update_submission(
     }
 
     Ok(max_affected)
+}
+
+/// The moderation tabs show the returned error, so it is an i18n key. The cause goes to the log.
+pub(super) fn save_failed(error: sqlx::Error) -> String {
+    tracing::warn!("Failed to save submission: {}", error);
+    "errors:submission.saveFailed".to_string()
 }
 
 async fn submission_not_updated(pool: &sqlx::PgPool, id: &str, me: Option<i64>) -> String {
@@ -441,6 +447,7 @@ async fn submission_not_updated(pool: &sqlx::PgPool, id: &str, me: Option<i64>) 
 
 /// Fetch a submission by id. Returns the full submission including question, rejectionReason, and category.
 /// `me`: None = unfiltered (admin); Some(id) = only that owner's rows.
+#[cfg(test)]
 pub async fn get_submission_by_id(
     pool: &Option<PgPool>,
     id: &str,

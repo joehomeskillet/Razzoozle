@@ -103,7 +103,7 @@ const StudyPage = () => {
         const tokenPos = q.tokens?.flatMap((token, i) => {
           if (q.disabledTokens?.includes(i) || q.solutions?.[i] == null) return []
           const pos = q.posSet?.[q.solutions[i]]
-          return pos ? [{ token, pos: t(`quizz:wortarten.pos.${pos}`, pos) }] : []
+          return pos ? [{ token, pos }] : []
         })
         return tokenPos?.length ? <AnswerRevealPanel variant="tokenPos" tokenPos={tokenPos} /> : null
       }

@@ -28,11 +28,13 @@ import {
 } from "react"
 import toast from "react-hot-toast"
 import { useTranslation } from "react-i18next"
-import { ChevronDown, CopyPlus, Play } from "lucide-react"
+import { CopyPlus, Play } from "lucide-react"
 import { v7 as uuid } from "uuid"
 
 const SUBJECT_INPUT_ID = "quizz-subject-input"
 const SUBJECT_ERROR_ID = "quizz-subject-error"
+/** For mistakes without a field to show them at. A new one replaces the last. */
+const VALIDATION_TOAST = { id: "editor-validation" }
 const SAVE_TIMEOUT_MS = 15_000
 const QUIZ_CONFLICT = "errors:quizz.conflict"
 const QUIZ_NOT_FOUND = "errors:quizz.notFound"
@@ -144,7 +146,8 @@ const QuizzEditorHeader = ({ templateMode, onCreated, onReload, draftGuard }: Qu
   })
 
   const [saveStatus, setSaveStatus] = useState<"idle" | "saving" | "unconfirmed" | "reconciling">("idle")
-  const [subjectError, setSubjectError] = useState<string | null>(null)
+  // An object, so that the same mistake in a second save moves the focus again.
+  const [subjectError, setSubjectError] = useState<{ message: string } | null>(null)
   const [dialog, setDialog] = useState<"conflict" | "deleted" | "test" | "template" | null>(null)
   const [deletedId, setDeletedId] = useState<string | null>(null)
   const pending = useRef<SaveRequest | null>(null)
@@ -299,11 +302,11 @@ const QuizzEditorHeader = ({ templateMode, onCreated, onReload, draftGuard }: Qu
     if (staleWordsIndex >= 0) {
       blocker.reset?.()
       const message = t("quizz:wortarten.tokensMismatch")
-      if (!resumed) {
+      if (resumed) toast.error(message, VALIDATION_TOAST)
+      else {
         setCurrentIndex(staleWordsIndex)
         setIssue({ questionId: questions[staleWordsIndex].id, path: ["sentence"], message })
       }
-      toast.error(message)
       return
     }
 
@@ -316,7 +319,7 @@ const QuizzEditorHeader = ({ templateMode, onCreated, onReload, draftGuard }: Qu
       const { path, message } = result.error.issues[0]
       const translated = t(i18n.exists(message) ? message : "quizz:editor.invalidField")
       if (path[0] === "subject") {
-        setSubjectError(translated)
+        setSubjectError({ message: translated })
       } else if (!resumed && path[0] === "questions" && typeof path[1] === "number") {
         const index = path[1]
         const question = questions[index]
@@ -337,8 +340,7 @@ const QuizzEditorHeader = ({ templateMode, onCreated, onReload, draftGuard }: Qu
         }
         setCurrentIndex(index)
         setIssue({ questionId: question.id, path: fieldPath, message: translated })
-      }
-      toast.error(translated)
+      } else toast.error(translated, VALIDATION_TOAST)
       return
     }
 
@@ -472,11 +474,12 @@ const QuizzEditorHeader = ({ templateMode, onCreated, onReload, draftGuard }: Qu
 
   return (
     <header className="z-20 flex shrink-0 flex-wrap items-start gap-2 border-b border-[var(--line)] bg-[var(--surface-2)] px-2 py-2 sm:gap-4 sm:px-4">
-      <div className="flex min-w-0 basis-full flex-col sm:flex-1">
+      <h1 className="sr-only">{subject || t("quizz:subjectInputLabel")}</h1>
+      <div className="flex min-w-0 basis-full flex-col lg:flex-1">
         <Input
           id={SUBJECT_INPUT_ID}
           variant="sm"
-          className="min-h-11 w-full max-w-xs"
+          className="min-h-11 w-full lg:max-w-xs"
           value={subject}
           onChange={(event) => {
             setSubject(event.target.value)
@@ -488,19 +491,19 @@ const QuizzEditorHeader = ({ templateMode, onCreated, onReload, draftGuard }: Qu
           aria-describedby={subjectError ? SUBJECT_ERROR_ID : undefined}
         />
         {subjectError && (
-          <span id={SUBJECT_ERROR_ID} className="text-xs font-semibold text-state-wrong">
-            {subjectError}
+          <span id={SUBJECT_ERROR_ID} className="mt-1 text-xs font-semibold text-status-offline-text">
+            {subjectError.message}
           </span>
         )}
 
         {!templateMode && (
           <label className="mt-1 flex min-w-0 flex-col gap-1 text-xs font-medium text-[var(--ink-muted)] sm:flex-row sm:items-center">
             {t("quizz:themePicker.label")}
-            <span className="relative w-full min-w-0 max-w-xs sm:w-auto">
+            <span className="w-full min-w-0 sm:w-auto sm:max-w-xs">
               <Select
                 value={themeId}
                 onChange={(event) => setThemeId(event.target.value)}
-                className="w-full max-w-full appearance-none truncate rounded-lg pl-2 pr-9 text-sm sm:w-full"
+                className="w-full max-w-full truncate rounded-lg pl-2 pr-9 text-sm sm:w-full"
               >
                 <option value="">{t("quizz:themePicker.global")}</option>
                 {(themeTemplates ?? []).map((theme) => (
@@ -510,13 +513,12 @@ const QuizzEditorHeader = ({ templateMode, onCreated, onReload, draftGuard }: Qu
                   <option value={themeId}>{themeId}</option>
                 )}
               </Select>
-              <ChevronDown aria-hidden className="pointer-events-none absolute right-2 top-1/2 size-4 -translate-y-1/2" />
             </span>
           </label>
         )}
       </div>
 
-      <div className="flex min-w-0 basis-full items-center justify-end gap-1 sm:shrink-0 sm:basis-auto sm:gap-2">
+      <div className="flex min-w-0 basis-full items-center justify-end gap-1 sm:gap-2 lg:shrink-0 lg:basis-auto">
         <p role="status" className="min-w-0 flex-1 text-xs font-medium text-[var(--ink-muted)]">
           {isDirty && t("manager:editor.unsavedChanges")}
         </p>
@@ -592,6 +594,8 @@ const QuizzEditorHeader = ({ templateMode, onCreated, onReload, draftGuard }: Qu
             onCloseAutoFocus={(event) => {
               // Without a Radix trigger, the focus would get lost.
               event.preventDefault()
+              // A mistake found by saving here has already moved it to its field.
+              if (document.activeElement && document.activeElement !== document.body) return
               const opener = dialogOpener.current
               const target = opener?.isConnected && opener !== document.body
                 ? opener
@@ -619,7 +623,7 @@ const QuizzEditorHeader = ({ templateMode, onCreated, onReload, draftGuard }: Qu
                   }}>
                     {t("quizz:editor.reload")}
                   </Button>
-                  <Button disabled={saveDisabled} onClick={() => handleSave(undefined, "overwrite")}>
+                  <Button variant="danger" disabled={saveDisabled} onClick={() => handleSave(undefined, "overwrite")}>
                     {t("quizz:editor.overwrite")}
                   </Button>
                 </>

@@ -39,7 +39,7 @@ export function DeepSeaFinalResults({
     <section
       data-testid="finale-container"
       aria-labelledby={headingId}
-      className={`display-stage bg-secondary text-text flex h-full w-full flex-col p-8 ${className ?? ""}`}
+      className={`display-stage bg-secondary text-text flex h-full w-full flex-col p-8 lg:px-3 ${className ?? ""}`}
     >
       <header className="shrink-0 text-center">
         <h2
@@ -52,14 +52,14 @@ export function DeepSeaFinalResults({
 
       <ol
         aria-live="polite"
-        className={`mx-auto mt-8 grid min-h-0 w-full flex-1 content-center-safe gap-3 overflow-y-auto ${rows.length < MIN_GRID_PLAYERS ? "max-w-2xl" : "max-w-7xl sm:grid-cols-2 lg:grid-cols-4"}`}
+        className={`mx-auto mt-8 grid min-h-0 w-full flex-1 content-start gap-3 overflow-y-auto supports-[align-content:safe_center]:content-center-safe ${rows.length < MIN_GRID_PLAYERS ? "max-w-2xl" : "max-w-384 sm:grid-cols-2 lg:mt-4 lg:grid-cols-3 lg:gap-y-1"}`}
       >
         {rows.map((row) => (
           <li
             key={`${row.rank}:${row.username}:${row.points}`}
-            className="flex min-w-0 items-center justify-between gap-3 rounded-[var(--radius-theme)] border border-[var(--border-hairline)] bg-[var(--surface)] px-4 py-2 text-start text-xl font-semibold text-[var(--game-fg)]"
+            className="flex min-w-0 items-center justify-between gap-3 rounded-[var(--radius-theme)] border border-[var(--border-hairline)] bg-[var(--surface)] px-4 py-2 text-start text-xl font-semibold text-[var(--game-fg)] lg:gap-2 lg:px-2 lg:py-0 lg:text-4xl lg:leading-12"
           >
-            <span className="flex min-w-0 items-center gap-3">
+            <span className="flex min-w-0 items-center gap-3 lg:gap-2">
               <span className="shrink-0 font-extrabold tabular-nums slashed-zero">
                 <span className="sr-only">
                   {t("game:leaderboard.place", { rank: row.rank })}

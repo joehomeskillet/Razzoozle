@@ -62,10 +62,12 @@ export function DropPinReveal({
           {ready && hotspots.map((zone, index) => (
             <div
               key={index}
-              className="pointer-events-none absolute border-2 border-state-correct bg-state-correct/25"
+              className="pointer-events-none absolute border-2 border-state-correct"
               style={pinBoxToFrame(hotspotSpace, content, frame, zone)}
               data-testid={`drop-pin-reveal-zone-${index}`}
-            />
+            >
+              <span className="absolute inset-0 bg-state-correct opacity-20" />
+            </div>
           ))}
           {pin && (
             <div

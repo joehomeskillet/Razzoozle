@@ -65,34 +65,50 @@ impl HandlerCtx {
         }
 
         // Not cached or cache expired; try to resolve from token.
+        let user = self.lookup_user().await.ok().flatten()?;
+        *self.user_cache.write().await = Some(CachedUserWithTimestamp {
+            user: user.clone(),
+            cached_at: Instant::now(),
+        });
+        Some(user)
+    }
+
+    /// Resolve the user from the session token, past the cache.
+    async fn lookup_user(&self) -> Result<Option<AuthUser>, String> {
         // Test builds can name a user without a database. The token is ignored
         // whenever a pool is configured, so a real session still has to match.
         #[cfg(test)]
         if self.db_pool.is_none() {
             if let Some(token) = &self.session_token {
                 if let Some(user) = user_from_p1_test_token(token) {
-                    return Some(user);
+                    return Ok(Some(user));
                 }
             }
         }
 
-        if let Some(ref token) = self.session_token {
-            if let Some(ref pool) = self.db_pool {
-                if let Ok(Some(user)) = crate::db::users::session_user(pool, token).await {
-                    // Cache it with current timestamp
-                    let cached = CachedUserWithTimestamp {
-                        user: user.clone(),
-                        cached_at: Instant::now(),
-                    };
-                    let mut cache = self.user_cache.write().await;
-                    *cache = Some(cached);
-                    return Some(user);
-                }
-            }
-        }
+        let (Some(pool), Some(token)) = (self.db_pool.as_ref(), self.session_token.as_deref())
+        else {
+            return Ok(None);
+        };
+        crate::db::users::session_user(pool, token).await
+    }
 
-        // Session invalid or no token
-        None
+    /// Like `require_user`, but answers from the database alone: a parallel request
+    /// can put an older answer into the cache at any time. A session that is about
+    /// to host a game must still exist; see `SESSION_CAP`.
+    pub async fn recheck_user(&self) -> Result<Option<AuthUser>, String> {
+        let user = self.lookup_user().await?;
+        if user.is_none() {
+            *self.user_cache.write().await = None;
+        }
+        Ok(user)
+    }
+
+    /// Hash of this connection's session token, as stored in `sessions`.
+    pub fn session_hash(&self) -> Option<String> {
+        self.session_token
+            .as_deref()
+            .map(crate::db::users::hash_token)
     }
 
     /// Require admin role: return Some(user) if logged in AND role=="admin", None otherwise.
@@ -205,6 +221,15 @@ pub(crate) mod test_support {
     use tokio::sync::RwLock;
     use tokio::task::JoinHandle;
 
+    /// A database that refuses every query.
+    pub(crate) async fn closed_pool() -> Option<sqlx::PgPool> {
+        let pool = sqlx::postgres::PgPoolOptions::new()
+            .connect_lazy("postgres://localhost/unavailable")
+            .unwrap();
+        pool.close().await;
+        Some(pool)
+    }
+
     pub(crate) async fn empty_registry() -> Arc<RwLock<GameRegistry>> {
         let quiz = Quizz {
             subject: "p1".into(),
@@ -291,6 +316,21 @@ mod tests {
             .connect(&db_url)
             .await
             .expect("TEST_DATABASE_URL must point to a reachable test database")
+    }
+
+    /// A takeover must not depend on the cache that parallel requests fill.
+    #[tokio::test]
+    async fn recheck_user_does_not_use_the_cache() {
+        let registry = test_support::empty_registry().await;
+        let (_client, _socket, ctx, server) =
+            test_support::connect_with_role(7, "lehrkraft", "browser", registry).await;
+        let _server = test_support::AbortOnDrop(server);
+
+        let _parallel_request = ctx.user_cache.write().await;
+        let user =
+            tokio::time::timeout(std::time::Duration::from_millis(500), ctx.recheck_user()).await;
+        let user = user.expect("waited for the cache").unwrap().unwrap();
+        assert_eq!(user.user_id, 7);
     }
 
     /// Regression test for #712–#714: a session revoked in the database must be

@@ -30,6 +30,7 @@ import type { Status, StatusDataMap } from "@razzoozle/common/types/game/status"
 import type { DeepSeaPlayerStatus } from "../../../../../rust/protocol/bindings/DeepSeaPlayerStatus"
 import type { LeaderboardPlayer } from "../../../../../rust/protocol/bindings/LeaderboardPlayer"
 import type { PlayerItemGranted } from "../../../../../rust/protocol/bindings/PlayerItemGranted"
+import type { StartWarningReason } from "../../../../../rust/protocol/bindings/StartWarningReason"
 import type { PlayerItemResult } from "../../../../../rust/protocol/bindings/PlayerItemResult"
 import type { PlayerSelectConfidence } from "../../../../../rust/protocol/bindings/PlayerSelectConfidence"
 import type { PlayerUpdateLeaderboard } from "../../../../../rust/protocol/bindings/PlayerUpdateLeaderboard"
@@ -63,6 +64,10 @@ export interface MessageGameId {
   // E-11rev (WP #878/#879): host override after a soft START_WARNING — re-emitting
   // START_GAME with `confirmed: true` skips the soft start gate.
   confirmed?: boolean
+  // The screen (status name) and question the host clicked on. The server drops
+  // a command that arrives after the game has moved on.
+  screen?: string
+  questionIndex?: number
 }
 
 export interface SocketAuthPayload {
@@ -238,7 +243,8 @@ export type AnswerAckReason =
   | "invalid_question"
   | "invalid_answer"
 
-// Optional ack the server emits after receiving an answer (low-latency mode).
+// The server's verdict on one tapped answer, for every answer with a
+// clientMessageId.
 export interface AnswerAck {
   accepted: boolean
   reason: AnswerAckReason
@@ -515,10 +521,15 @@ export interface ServerToClientEvents {
   [EVENTS.GAME.SUCCESS_ROOM]: (_data: { gameId: string; requireIdentifier?: boolean; klassen?: boolean; roster?: RosterEntry[] }) => void
   [EVENTS.GAME.SUCCESS_JOIN]: (_data: {gameId: string; playerToken?: string}) => void
   [EVENTS.GAME.TOTAL_PLAYERS]: (_count: number) => void
-  [EVENTS.GAME.ERROR_MESSAGE]: (_message: string) => void
+  // `minutes`: wait until the next attempt, only with errors:game.createLimit.
+  [EVENTS.GAME.ERROR_MESSAGE]: (
+    _message: string,
+    _params?: { minutes: number },
+  ) => void
   [EVENTS.GAME.START_COOLDOWN]: () => void
   [EVENTS.GAME.COOLDOWN]: (_count: number) => void
-  [EVENTS.GAME.RESET]: (_message: string) => void
+  // `_gameId` is set when a game ends for everyone in it.
+  [EVENTS.GAME.RESET]: (_message: string, _gameId?: string) => void
   [EVENTS.GAME.UPDATE_QUESTION]: (_data: {
     current: number
     total: number
@@ -552,6 +563,8 @@ export interface ServerToClientEvents {
     // (resume shows "answered" instead of re-enabling buttons).
     // OPTIONAL — client must default to false.
     alreadyAnswered?: boolean
+    // With alreadyAnswered: the question was skipped, there is no answer.
+    skipped?: boolean
     /** Optional personalized FlowerBattle state for reconnect-capable clients. */
     flowerBattlePlayerStatus?: FlowerBattlePlayerStatus
     /** Optional personalized PyramidClimb state for reconnect-capable clients. */
@@ -560,7 +573,7 @@ export interface ServerToClientEvents {
     deepSeaPlayerStatus?: DeepSeaPlayerStatus
   }) => void
   [EVENTS.PLAYER.UPDATE_LEADERBOARD]: (_data: PlayerUpdateLeaderboard) => void
-  // Low-latency mode: optional ack for a submitted answer.
+  // Verdict on a submitted answer, matched by its clientMessageId.
   [EVENTS.PLAYER.ANSWER_ACK]: (_ack: AnswerAck) => void
 
   [EVENTS.PLAYER.ITEM_GRANTED]: (_data: PlayerItemGranted) => void
@@ -571,6 +584,7 @@ export interface ServerToClientEvents {
   // Manager events
   [EVENTS.MANAGER.SUCCESS_RECONNECT]: (_data: {
     gameId: string
+    hasControl: boolean
     status: { name: Status; data: StatusDataMap[Status] }
     players: Player[]
     currentQuestion: GameUpdateQuestion
@@ -596,28 +610,25 @@ export interface ServerToClientEvents {
     oldId: string
     username: string
   }) => void
-  // Soft start-gate / unscored-filter warning (WP #878 emit sites, WP #879 UI).
-  // Socket-direct to the starting manager. `teamSetupIncomplete` (E-11rev) is a
-  // warning, NOT a hard block — the host confirms via START_GAME
-  // { confirmed: true }. `unscoredFiltered` (E-12rev) is a pure notice (the
-  // game starts anyway) carrying the skipped question count.
-  // `seasonMinEligibleNotMet` is a pure notice (also non-overrideable) when
-  // Season has too few scored questions: payload.remaining is the eligible
-  // question count and must be 0..n. TODO: this reason string is a client-side
-  // placeholder until WP-SEASON-1A emits the real START_WARNING payload.
+  // Only teamSetupIncomplete requires confirmation. The other reasons are
+  // notices sent while the server proceeds with the start.
   [EVENTS.MANAGER.START_WARNING]: (_payload: {
     gameId: string
-    reason: "teamSetupIncomplete" | "unscoredFiltered" | "seasonMinEligibleNotMet"
+    reason: StartWarningReason
     confirmedRequired?: boolean
     skipped?: number
     remaining?: number
+    eligibleCount?: number
   }) => void
   // Manager plugin system (server -> client). Broadcast of the installed plugin
   // list whenever it changes (install / remove / config patch).
   [EVENTS.MANAGER.PLUGIN_CONFIG]: (_plugins: InstalledPlugin[]) => void
   // Media-manager events (server -> client)
   [EVENTS.MEDIA.DATA]: (_media: MediaMeta[]) => void
-  [EVENTS.MEDIA.UPLOAD_SUCCESS]: () => void
+  // Older servers send no URL.
+  [EVENTS.MEDIA.UPLOAD_SUCCESS]: (_data?: { url: string }) => void
+  // loadFailed is only about the list that follows a write. After UPLOAD_SUCCESS, or
+  // as the only answer to a DELETE, the write itself has succeeded.
   [EVENTS.MEDIA.ERROR]: (_message: string) => void
 
   // Theme events
@@ -782,8 +793,14 @@ export interface ClientToServerEvents {
   // Manager actions
   [EVENTS.GAME.CREATE]: (_payload: string | { quizzId: string; selectedModes?: SelectedModes; classId?: number }) => void
   [EVENTS.MANAGER.AUTH]: (_password: string) => void
-  [EVENTS.MANAGER.RECONNECT]: (_message: { gameId: string }) => void
-  [EVENTS.MANAGER.LEAVE]: (_message: { gameId: string }) => void
+  [EVENTS.MANAGER.RECONNECT]: (_message: {
+    gameId: string
+    // This tab's last confirmed connection, replaced if it still holds the host slot.
+    previousSocketId?: string
+  }) => void
+  [EVENTS.MANAGER.LEAVE]: (
+    _message: { gameId: string } | { detachGameId: string },
+  ) => void
   [EVENTS.MANAGER.KICK_PLAYER]: (_message: {
     gameId: string
     playerId: string
@@ -803,7 +820,9 @@ export interface ClientToServerEvents {
   [EVENTS.MANAGER.BALANCE_TEAMS]: (_message: { gameId: string }) => void
   [EVENTS.MANAGER.ABORT_QUIZ]: (_message: MessageGameId) => void
   [EVENTS.MANAGER.NEXT_QUESTION]: (_message: MessageGameId) => void
-  [EVENTS.MANAGER.SHOW_LEADERBOARD]: (_message: MessageGameId) => void
+  [EVENTS.MANAGER.SHOW_LEADERBOARD]: (_message: MessageGameId & {
+    terminalView?: ExperienceTransition["terminalView"]
+  }) => void
   // Host live-control (manager-auth-gated server-side). SKIP ends the question
   // early; ADJUST_TIMER shifts the remaining time by deltaSeconds (+ extend /
   // - shorten); REVEAL discloses the solution while the question is live.
@@ -813,7 +832,10 @@ export interface ClientToServerEvents {
     deltaSeconds: number
   }) => void
   [EVENTS.MANAGER.REVEAL_ANSWER]: (_message: MessageGameId) => void
-  [EVENTS.MANAGER.GET_CONFIG]: () => void
+  // The optional acknowledgement says whether the session is still signed in.
+  [EVENTS.MANAGER.GET_CONFIG]: (
+    ..._args: [] | [_ack: (_signedIn: boolean, _userId?: string) => void]
+  ) => void
   [EVENTS.MANAGER.LOGOUT]: (_ack: (_revoked: boolean) => void) => void
 
   // Manager plugin system (client -> server, all manager-auth-gated server-side).
@@ -962,6 +984,9 @@ export interface ClientToServerEvents {
   [EVENTS.PLAYER.RECONNECT]: (_message: {
     gameId: string
     playerToken?: string
+    automatic?: boolean
+    previousSocketId?: string
+    reconnectSocketIds?: string[]
     // Low-latency mode: last server sequence the client saw, so resume can
     // detect a stale view. OPTIONAL — omitted by old/normal-mode clients.
     lastServerSeq?: number
@@ -974,8 +999,8 @@ export interface ClientToServerEvents {
       answerKeys?: number[]
       // Type-answer: the submitted free-text (answerKey is a sentinel).
       answerText?: string
-      // Low-latency mode: per-tap dedup id. OPTIONAL — server treats a missing
-      // id as today (dedup by player+question only).
+      // Per-tap id, echoed in the ack. OPTIONAL — without it the server sends an
+      // ack in low-latency mode only.
       clientMessageId?: string
       // SEC-04 — Server-minted per-player secret (aus SUCCESS_JOIN, localStorage
       // `player_token:${gameId}`). Server verlangt exakten Match für JEDE Antwort,
@@ -1042,14 +1067,19 @@ export interface ClientToServerEvents {
   // Media-manager actions (client -> server, all auth-gated server-side)
   // `scope` — see EVENTS.CATALOG.LIST above (same own | global | all filter).
   [EVENTS.MEDIA.LIST]: (
-    _payload?: { scope?: "own" | "global" | "all" },
+    ...args:
+      | [_payload?: { scope?: "own" | "global" | "all" }]
+      | [_payload: { scope: "own" | "global" | "all" }, _ack: (reply: MediaMeta[] | string) => void]
   ) => void
-  [EVENTS.MEDIA.UPLOAD]: (_payload: unknown) => void
-  // The scope applies to the refreshed list the server answers with.
-  [EVENTS.MEDIA.DELETE]: (_payload: {
-    id: string
-    scope?: "own" | "global" | "all"
-  }) => void
+  [EVENTS.MEDIA.UPLOAD]: (
+    ...args: [_payload: unknown] | [_payload: unknown, _ack: (reply: true | string) => void]
+  ) => void
+  // The scope applies to the refreshed list for clients without an ack.
+  [EVENTS.MEDIA.DELETE]: (
+    ...args:
+      | [_payload: { id: string; scope?: "own" | "global" | "all" }]
+      | [_payload: { id: string }, _ack: (reply: true | string) => void]
+  ) => void
 
   // Per-user external AI credentials (client -> server, require_user — every
   // user manages only their own keys, never admin-only).

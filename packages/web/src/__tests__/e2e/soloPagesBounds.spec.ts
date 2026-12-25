@@ -1,6 +1,7 @@
 // Browser checks for solo, practice, study and public results. No server.
 // From packages/web run playwright test --config src/__tests__/e2e/playwright.config.ts soloPagesBounds
 // Set SOLO_SHOTS_DIR to keep screenshots.
+// Set SOLO_CONTRAST_WEBKIT=1 to run the contrast cases with WebKit.
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { expect, test, type Locator, type Page } from "@playwright/test"
@@ -8,6 +9,9 @@ import tailwindcss from "@tailwindcss/vite"
 import { build } from "vite"
 import game from "../../locales/de/game.json" with { type: "json" }
 import common from "../../locales/de/common.json" with { type: "json" }
+import results from "../../locales/de/results.json" with { type: "json" }
+import { DEFAULT_THEME } from "../../../../common/src/types/theme"
+import { contrastRatio } from "../../features/manager/components/console/contrast"
 
 const SRC = fileURLToPath(new URL("../../", import.meta.url))
 const ENTRY = "solo-pages-fixture"
@@ -15,6 +19,7 @@ const SOCKET = "solo-pages-socket"
 const subject = "Winterlandschaften und Berufsbildungszusammenarbeit"
 const fixture = { js: "", css: "" }
 const choice = { type: "choice", question: "Wie heisst die Hauptstadt von Frankreich?", answers: ["Paris", "Rom", "Bern", "Wien"], time: 60, cooldown: 1 }
+const longQuestion = "Welche dieser Städte ist seit dem Mittelalter fast ohne Unterbruch die Hauptstadt von Frankreich und liegt an der Seine? ".repeat(2).trim()
 const study = [
   { ...choice, solutions: [0] },
   { type: "matching", question: "Ordne die Hauptstädte zu.", leftItems: [{ label: "Frankreich", options: ["Rom", "Paris"], correctIndex: 1 }] },
@@ -26,6 +31,7 @@ const study = [
 ]
 
 test.use({ contextOptions: { reducedMotion: "reduce" }, locale: "de-CH" })
+if (process.env.SOLO_CONTRAST_WEBKIT) test.use({ browserName: "webkit" })
 
 test.beforeAll(async () => {
   test.setTimeout(180_000)
@@ -78,28 +84,42 @@ test.beforeAll(async () => {
             import { Route as Solo } from "@razzoozle/web/pages/quizz/$id/solo"
             import { Route as Assignment } from "@razzoozle/web/pages/quizz/$id/assignment.$assignmentId"
             import { Route as Shared } from "@razzoozle/web/pages/r/$id"
+            import { Route as Trophies } from "@razzoozle/web/pages/trophies/index"
             import Background from "@razzoozle/web/components/Background"
             import AnimatedErrorPage from "@razzoozle/web/components/AnimatedErrorPage"
             import Start from "@razzoozle/web/features/game/components/states/Start"
             import Podium from "@razzoozle/web/features/game/components/states/Podium"
+            import Room from "@razzoozle/web/features/game/components/states/Room"
+            import Wait from "@razzoozle/web/features/game/components/states/Wait"
             import FinishedScreen from "@razzoozle/web/features/game/components/solo/SoloFinishedScreen"
+            import { DEFAULT_THEME } from "@razzoozle/common/types/theme"
+            import { applyTheme } from "@razzoozle/web/features/theme/apply"
             import { useThemeStore } from "@razzoozle/web/features/theme/store"
+            import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
             import i18n, { loadRouteTranslations } from "@razzoozle/web/i18n"
 
-            window.renderPage = async ({ path, subject }) => {
+            window.renderPage = async ({ path, subject, colorPrimary }) => {
               await i18n.changeLanguage("de")
-              await loadRouteTranslations(path)
+              await loadRouteTranslations(path === "/host-wait" ? "/party/manager/fixture" : path)
+              if (colorPrimary) {
+                const theme = { ...DEFAULT_THEME, appTitle: "Schule West", colorPrimary }
+                useThemeStore.getState().setTheme(theme)
+                applyTheme(theme)
+              }
               const players = ["Lena", "Anna", "Lukas"].map((username, i) => ({ username, points: 900 - i * 100, rank: i + 1 }))
+              if (path === "/host-wait") useManagerStore.setState({ players: [{ id: "lena", username: "Lena", teamId: "red" }] })
               if (path === "/r/shared") window.shared = { id: "shared", subject, players, date: "2026-12-25" }
               if (path === "/brand") useThemeStore.setState(({ theme }) => ({ theme: { ...theme, appTitle: subject } }))
-              const stage = (component, data) => h("div", {
+              const stage = (component, data, props) => h("div", {
                 className: "flex min-h-dvh flex-col px-4", style: { "--game-fg": "var(--color-field-ink)" },
-              }, h(component, { data }))
+              }, h(component, { data, ...props }))
               const screens = {
                 "/brand": h(Background, { field: "cream", scrollable: true }),
                 "/404": h(AnimatedErrorPage, { variant: "notFound" }),
                 "/start": stage(Start, { subject, time: 5 }),
-                "/podium": stage(Podium, { subject, top: players }),
+                "/podium": stage(Podium, { subject, top: players }, { stickers: Boolean(colorPrimary) }),
+                "/wait": stage(Wait, { text: "game:waitingForPlayers" }),
+                "/host-wait": stage(Room, { text: "game:waitingForPlayers", inviteCode: "123456" }),
                 "/finished": h(FinishedScreen, {
                   subject, totalPoints: 900, playerName: "Lena", onReplay: () => {},
                   leaderboard: players.map(p => ({ playerName: p.username, score: p.points, answeredAt: "2026-12-25" })),
@@ -110,7 +130,7 @@ test.beforeAll(async () => {
               const routeTree = root.addChildren([
                 createRoute({ getParentRoute: () => root, path: "/", component: () => screens[path] ?? h(Background, { field: "cream" }) }),
                 route(Study, "/quizz/$id/study"), route(Practice, "/quizz/$id/practice"),
-                route(Solo, "/quizz/$id/solo"), route(Shared, "/r/$id"),
+                route(Solo, "/quizz/$id/solo"), route(Shared, "/r/$id"), route(Trophies, "/trophies"),
                 route(Assignment, "/quizz/$id/assignment/$assignmentId"),
               ])
               const router = createRouter({ routeTree, history: createMemoryHistory({ initialEntries: [screens[path] ? "/" : path] }) })
@@ -132,7 +152,8 @@ test.beforeAll(async () => {
   }
 })
 
-async function open(page: Page, path: string) {
+async function open(page: Page, path: string, colorPrimary?: string) {
+  await page.unrouteAll({ behavior: "wait" })
   await page.route("**/*", route => {
     const url = new URL(route.request().url())
     if (url.pathname === "/") return route.fulfill({
@@ -145,6 +166,8 @@ async function open(page: Page, path: string) {
     })
     if (url.pathname === "/api/quizz/demo/study") return route.fulfill({ json: { subject, questions: study } })
     if (url.pathname === "/api/assignment/example") return route.fulfill({ json: { id: "example", quizzId: "missing" } })
+    if (url.pathname === "/api/assignment/long") return route.fulfill({ json: { id: "long", quizzId: "long" } })
+    if (url.pathname === "/api/quizz/long/solo") return route.fulfill({ json: { subject, questions: [{ ...choice, question: longQuestion }] } })
     if (url.pathname === "/api/quizz/demo/solo") return route.fulfill({ json: { subject, questions: [choice, choice] } })
     if (url.pathname.endsWith("/check-answer")) return route.fulfill({ json: { correct: true, points: 100 } })
     return route.fulfill({ status: 404, json: {} })
@@ -153,7 +176,7 @@ async function open(page: Page, path: string) {
   await page.addStyleTag({ content: fixture.css })
   await page.addScriptTag({ type: "module", content: fixture.js })
   await page.waitForFunction(() => "renderPage" in window)
-  await page.evaluate(args => (window as unknown as { renderPage: (args: unknown) => Promise<void> }).renderPage(args), { path, subject })
+  await page.evaluate(args => (window as unknown as { renderPage: (args: unknown) => Promise<void> }).renderPage(args), { path, subject, colorPrimary })
 }
 
 async function shoot(page: Page, name: string) {
@@ -195,6 +218,106 @@ async function checkVisible(locator: Locator) {
       && el.scrollHeight <= el.clientHeight + 1
   })).toBe(true)
 }
+
+async function checkControlContrast(control: Locator, state: string) {
+  const samples = await control.evaluate(el => {
+    const canvas = document.createElement("canvas")
+    const ctx = canvas.getContext("2d", { willReadFrequently: true })!
+    const paint = (color: string) => {
+      ctx.fillStyle = color
+      ctx.fillRect(0, 0, 1, 1)
+    }
+    const pixel = () => [...ctx.getImageData(0, 0, 1, 1).data].slice(0, 3)
+      .map(channel => channel.toString(16).padStart(2, "0")).join("")
+    const label = el.textContent?.trim() || el.getAttribute("aria-label") || el.tagName
+    return [el, ...el.querySelectorAll<HTMLElement | SVGElement>("*")].flatMap(part => {
+      const text = Array.from(part.childNodes).some(node => node.nodeType === Node.TEXT_NODE && node.textContent?.trim())
+      if ((!text && part.tagName !== "svg") || !part.getClientRects().length) return []
+      const style = getComputedStyle(part)
+      const rect = part.getBoundingClientRect()
+      if (style.visibility !== "visible" || rect.width <= 1 || rect.height <= 1) return []
+
+      const stack = []
+      for (let parent: Element | null = part; parent; parent = parent.parentElement) {
+        stack.unshift(getComputedStyle(parent).backgroundColor)
+      }
+      // Dark end of the shipped cream gradient. Composite translucent fills
+      // over it so quiet links also pass at the bottom of the page.
+      paint("rgb(229 227 220)")
+      stack.forEach(paint)
+      const background = pixel()
+      paint(style.color)
+      return [{ label, foreground: pixel(), background }]
+    })
+  })
+  for (const { label, foreground, background } of samples) {
+    expect.soft(contrastRatio(foreground, background), `${label} (${state}, #${foreground} on #${background})`)
+      .toBeGreaterThanOrEqual(4.5)
+  }
+}
+
+const contrastScreens = [
+  ["/r/shared", "results", 4],
+  ["/trophies", "trophies", 2],
+  ["/finished", "solo-finish", 3],
+  ["/wait", "player-wait", 7],
+  ["/host-wait", "host-wait", 2],
+  ["/podium", "podium", 3],
+] as const
+
+test.describe("school theme contrast", () => {
+  for (const [width, height, deviceScaleFactor] of [[375, 667, 2], [390, 844, 3], [440, 956, 3]]) {
+    test.describe(`${width}x${height}`, () => {
+      test.use({ viewport: { width, height }, deviceScaleFactor })
+      for (const [name, color] of Object.entries({
+        yellow: "#ffe860", green: "#b6f38b", white: "#ffffff", violet: DEFAULT_THEME.colorPrimary,
+      })) {
+        test(`${name} at ${width}px`, async ({ page }) => {
+          test.setTimeout(90_000)
+          for (const [path, screen, minimum] of contrastScreens) {
+            await test.step(screen, async () => {
+              await open(page, path, color)
+              const controls = page.locator("button:visible, a[href]:visible, [role=button]:visible")
+              await expect.poll(() => controls.count()).toBeGreaterThanOrEqual(minimum)
+              if (screen === "podium") {
+                const winner = page.getByTestId("podium-winner-name")
+                await expect(winner).toHaveCSS("opacity", "1")
+                await expect(winner.locator("..")).toHaveCSS("opacity", "1")
+              }
+              await page.evaluate(() => document.fonts.ready)
+              for (const control of await controls.all()) {
+                await checkControlContrast(control, "rest")
+              }
+              for (const control of await controls.and(page.locator(".button-primary")).all()) {
+                if (!(await control.isEnabled())) continue
+                const fill = await control.evaluate(el => getComputedStyle(el).backgroundColor)
+
+                await control.hover()
+                await expect(control).not.toHaveCSS("background-color", fill)
+                const hoverFill = await control.evaluate(async el => {
+                  await Promise.all(el.getAnimations().map(animation => animation.finished))
+                  return getComputedStyle(el).backgroundColor
+                })
+                await checkControlContrast(control, "hover")
+                await page.mouse.down()
+                await expect(control).not.toHaveCSS("background-color", hoverFill)
+                await control.evaluate(el => Promise.all(el.getAnimations().map(animation => animation.finished)))
+                await checkControlContrast(control, "pressed")
+                await page.mouse.move(0, 0)
+                await page.mouse.up()
+              }
+              if (screen === "results") {
+                await page.getByRole("link", { name: results.share.hostYourOwn }).scrollIntoViewIfNeeded()
+              }
+              if (screen === "solo-finish") await controls.last().scrollIntoViewIfNeeded()
+              await shoot(page, `contrast-${name}-${screen}`)
+            })
+          }
+        })
+      }
+    })
+  }
+})
 
 for (const [width, height, deviceScaleFactor] of [[375, 667, 2], [390, 844, 3], [440, 956, 3], [820, 1180, 1], [1366, 768, 1], [1920, 1080, 1]]) {
   test.describe(`${width}x${height}`, () => {
@@ -300,6 +423,50 @@ for (const [width, height, deviceScaleFactor] of [[375, 667, 2], [390, 844, 3], 
       await shoot(page, "404")
     })
 
+    if (width === 375 || width === 390 || width === 440) {
+      for (const [badge, path] of [[game.badge.solo, "/quizz/long/solo"], [game.badge.assignment, "/quizz/long/assignment/long"]] as const) {
+        test(`the points on ${path} clear the header and a long question`, async ({ page }) => {
+          await page.emulateMedia({ reducedMotion: "no-preference" })
+          await open(page, path)
+          await page.getByRole("textbox").fill("Lena")
+          await page.getByRole("button", { name: game.startGame }).click()
+          const counterBounds = (await page.getByText("1 / 1", { exact: true }).boundingBox())!
+          const badgeBounds = (await page.getByText(badge, { exact: true }).boundingBox())!
+          const [animation] = await Promise.all([
+            page.evaluate(() => new Promise<{ initialOpacity: number; top: number }>((resolve) => {
+              let initialOpacity: number | undefined
+              let top = Infinity
+              function sample() {
+                const card = document.querySelector('[data-testid="solo-score-toast"]')
+                if (card) {
+                  const style = getComputedStyle(card.parentElement!)
+                  const opacity = Number(style.opacity)
+                  initialOpacity ??= opacity
+                  top = Math.min(top, card.getBoundingClientRect().top)
+                  if (opacity === 1 && style.transform === "none") {
+                    resolve({ initialOpacity, top })
+                    return
+                  }
+                }
+                requestAnimationFrame(sample)
+              }
+              requestAnimationFrame(sample)
+            })),
+            page.getByTestId("solo-choice-tile-0").click(),
+          ])
+          expect(animation.initialOpacity).toBeLessThan(1)
+          expect(animation.top).toBeGreaterThanOrEqual(Math.max(
+            counterBounds.y + counterBounds.height,
+            badgeBounds.y + badgeBounds.height,
+          ))
+          const toast = page.getByTestId("solo-score-toast")
+          await expect(toast).toContainText("+100")
+          await shoot(page, "points-" + path.split("/")[3])
+          const card = (await toast.boundingBox())!
+          expect((await page.getByTestId("question-text").boundingBox())!.y).toBeGreaterThanOrEqual(card.y + card.height)
+        })
+      }
+    }
     if (width === 375 || width === 390) {
       for (const [key, path] of Object.entries({
         solo: "/quizz/missing/solo", study: "/quizz/missing/study", practice: "/quizz/missing/practice",

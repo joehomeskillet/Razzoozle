@@ -28,6 +28,8 @@
     "gameFull": "This game is full",
     "invalidAnswer": "Invalid answer",
     "answerTextTooLong": "Your answer is too long. Shorten it a bit.",
+    "answerTooLate": "The question was already over. Your answer was not confirmed.",
+    "openedInOtherTab": "Opened in another tab",
     "kickedByManager": "You have been kicked by the manager",
     "managerAlreadyConnected": "Manager already connected",
     "managerDisconnected": "Manager disconnected",
@@ -35,6 +37,8 @@
     "notFound": "Game not found",
     "playerAlreadyConnected": "Player already connected",
     "serverBusy": "Server busy, please try again later",
+    "commandOutdated": "Not carried out: the game has already moved on.",
+    "createLimit": "You have opened a lot of games in a short time. You can open the next one in {{minutes}} min.",
     "locked": "This game is locked — no new players can join.",
     "playerNotFound": "Game or player not found — please rejoin",
     "invalidCredentials": "Name or PIN doesn't match the class.",
@@ -230,6 +234,7 @@
     "notFound": "Media not found.",
     "invalidCategory": "Invalid media category.",
     "invalidId": "The media ID is invalid.",
+    "loadFailed": "Could not load the media library. Try again later.",
     "saveFailed": "Could not save the media file."
   },
   "plugin": {

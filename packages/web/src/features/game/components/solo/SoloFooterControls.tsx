@@ -39,13 +39,13 @@ const SoloFooterControls = ({
           aria-hidden="true"
           className={
             "relative h-5 w-9 shrink-0 rounded-full transition-colors " +
-            (autoAdvance ? "bg-primary" : "bg-[color:var(--color-field-ink)]/20")
+            (autoAdvance ? "bg-primary" : "bg-surface-5 supports-[color:color-mix(in_oklab,black,white)]:bg-[color:var(--color-field-ink)]/20")
           }
         >
           <span
             className={
-              "absolute top-0.5 size-4 rounded-full bg-white transition-[left] " +
-              (autoAdvance ? "left-[18px]" : "left-0.5")
+              "absolute top-0.5 size-4 rounded-full transition-[left] " +
+              (autoAdvance ? "bg-primary-contrast-text left-[18px]" : "bg-white left-0.5")
             }
           />
         </span>

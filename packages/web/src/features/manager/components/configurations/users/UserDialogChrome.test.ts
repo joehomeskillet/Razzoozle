@@ -135,6 +135,7 @@ describe("manager user dialog chrome", () => {
       "lucide-key",
     )
     expect(markup).toContain("manager:users.resetPasswordTitle")
+    expect(markup).toContain(">alice<")
   })
 
   it("keeps Create User labels, autocomplete, role options and form actions", () => {

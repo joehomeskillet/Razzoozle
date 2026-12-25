@@ -23,7 +23,7 @@
     "1": "1st place",
     "2": "2nd place",
     "3": "3rd place",
-    "other": "{{rank}}th place"
+    "other": "Place {{rank}}"
   },
   "rankSuffix": " place",
   "resultBehind": ", behind ",
@@ -214,7 +214,8 @@
     "byHost": {
       "title": "Your teacher ended the game.",
       "hint": "You can put your device away."
-    }
+    },
+    "resumeHere": "Continue here"
   },
   "recap": {
     "title": "Your recap",
@@ -249,6 +250,7 @@
       "badgeAriaNew": "{{name}}, new, {{count}}×"
     },
     "sticker": {
+      "attribution": "Played with Razzoozle",
       "create": "Create sticker",
       "creating": "Creating sticker …",
       "shared": "Sticker shared.",
@@ -321,7 +323,6 @@
     "subheading": "Find yourself on the class list",
     "selectName": "Choose your name",
     "submit": "Join",
-    "submitAs": "Join as {{name}}",
     "error": "Name or PIN doesn't match — try again"
   },
   "emojiPin": {
@@ -746,13 +747,15 @@
     "rosterLabel": "Class list",
     "alreadyJoined": "Joined",
     "selectStudent": "Select {{name}}",
-    "empty": "No students found. Ask your teacher."
+    "empty": "No students found. Ask your teacher.",
+    "noMatch": "No name matches. Check the spelling or clear the search."
   },
   "reveal": {
     "correctAnswer": "Correct answer",
     "yourAnswer": "Your answer",
     "yourValue": "Your value",
-    "correctValue": "Correct value"
+    "correctValue": "Correct value",
+    "noAnswer": "No answer submitted"
   },
   "podium": {
     "firstPlace": "1st place",
@@ -768,6 +771,11 @@
   },
   "sliderAnswerLabel": "Answer",
   "join": {
+    "prompt": "Enter your game PIN",
+    "play": "Join game",
+    "checking": "Checking PIN …",
+    "incomplete": "Enter all six digits from the screen.",
+    "unknown": "PIN not found. Check all 6 digits.",
     "identifier": "Identifier (optional)",
     "identifierHint": "Optional for assignment tracking"
   },

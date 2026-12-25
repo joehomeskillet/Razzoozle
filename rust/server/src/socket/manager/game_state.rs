@@ -8,16 +8,17 @@
 //! `socket::lifecycle` for the rationale).
 
 use super::super::HandlerCtx;
+use super::{answer_host_command, Refusal};
 use crate::is_game_host;
 use crate::socket::auth;
-use crate::socket::lifecycle;
 use crate::socket::status_emit;
 use crate::state::Game;
 use razzoozle_engine::state::GamePhase;
 use razzoozle_protocol::constants;
-use socketioxide::extract::{Data, SocketRef};
+use razzoozle_protocol::experience::TerminalViewKind;
+use serde::Deserialize;
+use socketioxide::extract::{AckSender, Data, SocketRef};
 use socketioxide::SocketIo;
-use std::sync::{Arc, Mutex};
 use tracing::{info, warn};
 
 pub fn register(socket: &SocketRef, ctx: HandlerCtx) {
@@ -32,17 +33,17 @@ fn register_reveal_answer(socket: &SocketRef, ctx: HandlerCtx) {
     socket.on(constants::manager::REVEAL_ANSWER, {
         let ctx = ctx.clone();
 
-        move |socket: SocketRef, Data::<serde_json::Value>(payload)| {
+        move |socket: SocketRef, ack: AckSender, Data::<serde_json::Value>(payload)| {
             let ctx = ctx.clone();
 
-            tokio::spawn(async move {
+            answer_host_command(ack, async move {
                 let user = match ctx.require_user().await {
                     Some(user) => user,
                     None => {
                         socket
                             .emit(constants::manager::UNAUTHORIZED, &serde_json::json!([]))
                             .ok();
-                        return;
+                        return Err(Refusal::Denied);
                     }
                 };
 
@@ -55,29 +56,34 @@ fn register_reveal_answer(socket: &SocketRef, ctx: HandlerCtx) {
                     };
 
                     if let Some(game_ref) = game_opt {
-                        {
-                            let game = game_ref.lock().unwrap();
-                            // Authorization check: allow if satellite-authenticated OR is game host
-                            let is_authorized = if auth::can_authorize_display_event(&ctx) {
-                                // Satellite displays can reveal answers
-                                true
-                            } else if is_game_host(&game, &payload, &ctx.client_id, Some(&user)) {
-                                // Regular managers with session auth
-                                true
-                            } else {
-                                warn!("manager control denied: event=revealAnswer gameId={} satellite_auth=false check=is_game_host", game_id);
-                                false
-                            };
+                        let game = game_ref.lock().unwrap();
+                        // Authorization check: allow if satellite-authenticated OR is game host
+                        let is_authorized = if auth::can_authorize_display_event(&ctx) {
+                            // Satellite displays can reveal answers
+                            true
+                        } else if is_game_host(&game, &payload, &ctx.client_id, Some(&user)) {
+                            // Regular managers with session auth
+                            true
+                        } else {
+                            warn!("manager control denied: event=revealAnswer gameId={} satellite_auth=false check=is_game_host", game_id);
+                            false
+                        };
 
-                            if !is_authorized {
-                                socket.emit(constants::manager::UNAUTHORIZED, &serde_json::json!([])).ok();
-                                return;
-                            }
+                        if !is_authorized {
+                            socket.emit(constants::manager::UNAUTHORIZED, &serde_json::json!([])).ok();
+                            return Err(Refusal::Denied);
                         }
 
-                        lifecycle::request_abort(&game_ref, GamePhase::SelectAnswer);
+                        if game.is_outdated_host_command(&payload)
+                            || !game.abort_phase(GamePhase::SelectAnswer)
+                        {
+                            info!("manager:revealAnswer ignored: outdated, gameId={}", game_id);
+                            return Err(Refusal::Outdated);
+                        }
+                        return Ok(());
                     }
                 }
+                Err(Refusal::GameNotFound)
             });
         }
     });
@@ -89,17 +95,17 @@ fn register_show_leaderboard(socket: &SocketRef, ctx: HandlerCtx) {
     socket.on(constants::manager::SHOW_LEADERBOARD, {
         let ctx = ctx.clone();
 
-        move |socket: SocketRef, Data::<serde_json::Value>(payload)| {
+        move |socket: SocketRef, ack: AckSender, Data::<serde_json::Value>(payload)| {
             let ctx = ctx.clone();
 
-            tokio::spawn(async move {
+            answer_host_command(ack, async move {
                 let user = match ctx.require_user().await {
                     Some(user) => user,
                     None => {
                         socket
                             .emit(constants::manager::UNAUTHORIZED, &serde_json::json!([]))
                             .ok();
-                        return;
+                        return Err(Refusal::Denied);
                     }
                 };
 
@@ -112,13 +118,16 @@ fn register_show_leaderboard(socket: &SocketRef, ctx: HandlerCtx) {
                     };
 
                     if let Some(game_ref) = game_opt {
-                        {
-                            let game = game_ref.lock().unwrap();
-                            if !is_game_host(&game, &payload, &ctx.client_id, Some(&user)) {
-                                warn!("manager control denied: event=showLeaderboard gameId={} check=is_game_host", game_id);
-                                socket.emit(constants::manager::UNAUTHORIZED, &serde_json::json!([])).ok();
-                                return;
-                            }
+                        let mut game = game_ref.lock().unwrap();
+                        if !is_game_host(&game, &payload, &ctx.client_id, Some(&user)) {
+                            warn!("manager control denied: event=showLeaderboard gameId={} check=is_game_host", game_id);
+                            socket.emit(constants::manager::UNAUTHORIZED, &serde_json::json!([])).ok();
+                            return Err(Refusal::Denied);
+                        }
+
+                        if game.is_outdated_host_command(&payload) {
+                            info!("manager:showLeaderboard ignored: outdated, gameId={}", game_id);
+                            return Err(Refusal::Outdated);
                         }
 
                         // Diagnostic (#9): capture the ACTUAL engine phase at click
@@ -126,36 +135,49 @@ fn register_show_leaderboard(socket: &SocketRef, ctx: HandlerCtx) {
                         // showLeaderboard arriving while the engine was momentarily
                         // not exactly ShowResult; logging the real phase makes any
                         // future recurrence diagnosable from the server logs alone.
-                        let phase_at_click = { game_ref.lock().unwrap().engine.phase };
+                        let phase_at_click = game.engine.phase;
                         info!(
                             "manager:showLeaderboard for gameId={}: phase_at_click={:?}",
                             game_id, phase_at_click
                         );
 
-                        let fired = handle_show_leaderboard_action(&ctx.io, &game_ref, game_id);
+                        let target = payload.get("terminalView")
+                            .map(TerminalViewKind::deserialize)
+                            .transpose()
+                            .map_err(|_| Refusal::Outdated)?;
+                        let fired = handle_show_leaderboard_action(&ctx.io, &mut game, game_id, target);
                         if !fired {
                             warn!(
                                 "manager:showLeaderboard no-op for gameId={}: phase={:?} is neither a terminal view nor ShowResult/ShowRoundRecap",
                                 game_id, phase_at_click
                             );
+                            return Err(Refusal::Outdated);
                         }
+                        return Ok(());
                     }
                 }
+                Err(Refusal::GameNotFound)
             });
         }
     });
 }
 
-/// Apply the authorized showLeaderboard action. Finished games toggle between
+/// Apply the authorized showLeaderboard action. Finished games select one of the
 /// cached terminal views; live games retain the existing dwell-abort behavior.
 pub(crate) fn handle_show_leaderboard_action(
     io: &SocketIo,
-    game_ref: &Arc<Mutex<Game>>,
+    game: &mut Game,
     game_id: &str,
+    target: Option<TerminalViewKind>,
 ) -> bool {
-    if game_ref.lock().unwrap().engine.phase == GamePhase::Finished {
-        return status_emit::toggle_terminal_view(io, game_ref, game_id);
+    if game.engine.phase == GamePhase::Finished {
+        // Older hosts sent no target and expect the button to work in both directions.
+        let view = target.unwrap_or(match game.terminal_view {
+            Some(TerminalViewKind::RecapLeaderboard) => TerminalViewKind::FinalResults,
+            _ => TerminalViewKind::RecapLeaderboard,
+        });
+        return status_emit::set_terminal_view(io, game, game_id, view);
     }
-    lifecycle::request_abort(game_ref, GamePhase::ShowResult)
-        || lifecycle::request_abort(game_ref, GamePhase::ShowRoundRecap)
+    target.is_none()
+        && (game.abort_phase(GamePhase::ShowResult) || game.abort_phase(GamePhase::ShowRoundRecap))
 }

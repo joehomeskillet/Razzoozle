@@ -5,6 +5,7 @@ import {
   useSocket,
 } from "@razzoozle/web/features/game/contexts/socket-context"
 import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
+import { useManagerConfig } from "@razzoozle/web/features/manager/hooks/useManagerConfig"
 import { createFileRoute, useMatch, useNavigate, useRouter } from "@tanstack/react-router"
 import { useEffect, useRef, useState } from "react"
 import type { DraftGuard } from "@razzoozle/web/features/quizz/components/QuizzEditorHeader"
@@ -25,7 +26,7 @@ interface EditorEntry {
 
 function RouteComponent() {
   const { socket, isConnected } = useSocket()
-  const { config, setConfig, username } = useManagerStore()
+  const username = useManagerStore((state) => state.username)
   const navigate = useNavigate()
   const router = useRouter()
   const requestedId = useMatch({
@@ -51,14 +52,11 @@ function RouteComponent() {
   }
 
   useEffect(() => {
-    if (isConnected) {
+    // Refresh cached config once per connection. The hook retries a cold load.
+    if (isConnected && useManagerStore.getState().config) {
       socket.emit(EVENTS.MANAGER.GET_CONFIG)
     }
   }, [isConnected, socket])
-
-  useEvent(EVENTS.MANAGER.CONFIG, (data) => {
-    setConfig(data)
-  })
 
   // Skip the leave dialog only if the editor could store its unsaved edits. A
   // late reply to a save of an editor that was already left changes nothing.
@@ -67,6 +65,8 @@ function RouteComponent() {
     const draftSafe = draftGuard.current ? draftGuard.current(requestId) : requestId === undefined || null
     if (draftSafe !== null) setExpired({ draftSafe })
   })
+
+  const { config } = useManagerConfig()
 
   // At the URL for new quizzes, a reload or a new login finds the draft again.
   const openDraftAsNew = (openDraft: StoredDraft) => {

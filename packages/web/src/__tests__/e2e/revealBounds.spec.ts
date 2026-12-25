@@ -5,6 +5,7 @@ import { expect, test, type Page } from "@playwright/test"
 import tailwindcss from "@tailwindcss/vite"
 import { build } from "vite"
 import de from "../../locales/de/game.json" with { type: "json" }
+import es from "../../locales/es/game.json" with { type: "json" }
 
 const src = fileURLToPath(new URL("../../", import.meta.url))
 const entry = "reveal-fixture"
@@ -55,6 +56,7 @@ test.beforeAll(async () => {
             import Answers from "@razzoozle/web/features/game/components/states/Answers"
             import SoloFinishedScreen from "@razzoozle/web/features/game/components/solo/SoloFinishedScreen"
             import SubmitPage from "@razzoozle/web/features/submission/SubmitPage/SubmitPage"
+            import QuestionPreview from "@razzoozle/web/features/quizz/components/QuestionPreview"
             import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
             import { usePlayerStore } from "@razzoozle/web/features/game/stores/player"
             import { useQuestionStore } from "@razzoozle/web/features/game/stores/question"
@@ -67,6 +69,7 @@ test.beforeAll(async () => {
             window.showReveal = async ({ status, data, beamer, lang }) => {
               await i18n.changeLanguage(lang)
               await i18n.loadNamespaces(["quizz", "manager", "display"])
+              if (status === "preview") return root.render(h(QuestionPreview, { question: data }))
               if (status === "submit") return root.render(h(SubmitPage))
               if (status === "solo") return root.render(h(SoloFinishedScreen, {
                 subject: "Hauptstädte", leaderboard: [], playerName: "Lena", totalPoints: 100, onReplay: () => {},
@@ -135,6 +138,13 @@ async function checkMap(page: Page, player: boolean) {
   const map = page.getByTestId("drop-pin-reveal")
   const first = page.getByTestId("drop-pin-reveal-zone-0")
   await expect(page.getByTestId("drop-pin-reveal-zone-1")).toBeInViewport()
+  const original = await first.evaluate(el => getComputedStyle(el).borderTopColor)
+  await page.evaluate(() => document.documentElement.style.setProperty("--state-correct", "var(--color-primary)"))
+  const themed = await first.evaluate(el => getComputedStyle(el).borderTopColor)
+  expect(themed).not.toBe(original)
+  await expect(first.locator("span")).toHaveCSS("background-color", themed)
+  await expect(first.locator("span")).toHaveCSS("opacity", "0.2")
+  await page.evaluate(() => document.documentElement.style.removeProperty("--state-correct"))
   const image = await map.locator("img").boundingBox()
   const zone = await first.boundingBox()
   if (!zone || !image) throw new Error("Missing target or image")
@@ -160,6 +170,20 @@ const phones = [[375, 667, 2], [390, 844, 3], [440, 956, 3]]
 for (const [width, height, dpr] of [...phones, [820, 1180, 1], [1366, 768, 1], [1920, 1080, 1]]) {
   test.describe(`${width}x${height}`, () => {
     test.use({ viewport: { width, height }, deviceScaleFactor: dpr })
+
+    if (width === 375) {
+      for (const hotspotSpace of ["image", "frame"]) {
+        test(`drop-pin preview recovers from a broken ${hotspotSpace}-space image`, async ({ page }) => {
+          const question = { type: "drop-pin", hotspotSpace }
+          const image = page.locator("[data-pin-space] img")
+          await show(page, "preview", { ...question, media: { url: "data:image/png;base64,AA==" } })
+          await expect(image).toHaveCSS("display", "none")
+          await show(page, "preview", { ...question, media: { url: dropPin.imageUrl } })
+          await expect(image).toBeVisible()
+          await expect(image).toHaveJSProperty("naturalWidth", 200)
+        })
+      }
+    }
 
     test("presenter reveals zones, word pairs and confidence", async ({ page }) => {
       const beamer = width >= 1366 || width === 375
@@ -191,6 +215,99 @@ for (const [width, height, dpr] of [...phones, [820, 1180, 1], [1366, 768, 1], [
       await expect(page.getByTestId("responses-view").getByText("0", { exact: true })).toHaveCSS("opacity", "1")
       await shot(page, "confidence")
     })
+
+    if (width === 1366) {
+      const longPairs = [
+        "Donaudampfschifffahrtsgesellschaft", "Rindfleischetikettierungsüberwachungsaufgaben",
+        "Verkehrsinfrastrukturfinanzierung", "Geschwindigkeitsbegrenzungsschild",
+        "Kraftfahrzeughaftpflichtversicherung", "Wohngebäudeversicherungspolice",
+        "Wasseraufbereitungsanlagenüberwachung", "Lebensmittelunverträglichkeitsprüfung",
+        "Elektrizitätsversorgungsunternehmen", "Telekommunikationsdienstleistungen",
+        "Kindertagesstättenverwaltung", "Schulbibliotheksbenutzungsordnung",
+        "Binnenschifffahrtsverkehrsregelung", "Photovoltaikanlagenbetreiber",
+        "Stromnetzanschlussbedingungen", "Rettungshubschrauberlandeplatz",
+        "Krankenhausfinanzierungsgesetz", "Straßenverkehrszulassungsordnung",
+        "Lebensmittelkennzeichnungsverordnung", "Wasserschutzgebietsverordnung",
+      ].map(token => ({ token, pos: "Substantiv" }))
+      const shortPairs = [
+        { token: "Der", pos: "Artikel" },
+        { token: "kleine", pos: "Adjektiv" },
+        { token: "braune", pos: "Adjektiv" },
+        { token: "Hund", pos: "Nomen" },
+        { token: "läuft", pos: "Verb" },
+        { token: "heute", pos: "Adverb" },
+        { token: "sehr", pos: "Adverb" },
+        { token: "schnell", pos: "Adjektiv" },
+        { token: "über", pos: "Präposition" },
+        { token: "die", pos: "Artikel" },
+        { token: "weite", pos: "Adjektiv" },
+        { token: "grüne", pos: "Adjektiv" },
+        { token: "Wiese", pos: "Nomen" },
+        { token: "und", pos: "Konjunktion" },
+        { token: "bellt", pos: "Verb" },
+        { token: "laut", pos: "Adverb" },
+        { token: "vor", pos: "Präposition" },
+        { token: "dem", pos: "Artikel" },
+        { token: "alten", pos: "Adjektiv" },
+        { token: "Tor", pos: "Nomen" },
+      ]
+      const mediumPairs = [
+        "Verkehrsteilnehmer", "Fussgängerstreifen", "Lastwagenchauffeur",
+        "Geschwindigkeitslimite", "Verkehrskontrolle", "Blinkersignal", "Spurwechsel",
+      ].map(token => ({ token, pos: "Substantiv" }))
+      const mixedPairs = [...shortPairs, ...shortPairs.slice(0, 19), { token: "Geschwindigkeitsbegrenzung", pos: "Nomen" }]
+
+      for (const { pairs, name, minFont, columns, grid, lang = "de" } of [
+        { pairs: longPairs.slice(0, 7), name: "7 long", minFont: 24, columns: 2, grid: true },
+        { pairs: longPairs.slice(0, 16), name: "16 long", minFont: 24, columns: 2, grid: true },
+        { pairs: longPairs, name: "20 long", minFont: 20, columns: 2, grid: true },
+        { pairs: longPairs.slice(0, 19).map(({ token }) => ({ token, pos: "Nomen" })), name: "19 translated", minFont: 20, columns: 2, grid: true, lang: "es" },
+        { pairs: shortPairs.slice(0, 13), name: "13 short", minFont: 36, columns: 3 },
+        { pairs: mediumPairs, name: "7 medium", minFont: 36, columns: 2 },
+        { pairs: shortPairs, name: "20 short", minFont: 30, columns: 3 },
+        { pairs: mixedPairs, name: "40 mixed", minFont: 30, columns: 3 },
+      ]) {
+        for (const beamer of [true, false]) {
+          test(`wortarten fits ${name} pairs on ${beamer ? "beamer" : "host"}`, async ({ page }) => {
+            const question = grid
+              ? "Welche Wortarten gehören zu diesen langen zusammengesetzten Wörtern?"
+              : "Welche Wortarten gehören zu diesem langen Satz?"
+            await show(page, "SHOW_RESPONSES", {
+              ...responses, question, type: "wortarten", correctTokenPos: pairs,
+            }, beamer, lang)
+            const heading = page.getByRole("heading", { name: question })
+            const title = page.getByText((lang === "es" ? es : de).reveal.correctAnswer, { exact: true })
+            const card = title.locator("..")
+            await expect(title).toBeVisible()
+            await page.evaluate(() => document.fonts.ready)
+            await expect(heading).toBeInViewport({ ratio: 1 })
+            await expect(card).toBeInViewport({ ratio: 1 })
+            if (!beamer) {
+              const toolbar = (await page.getByTestId("presenter-toolbar").boundingBox())!
+              expect((await heading.boundingBox())!.y).toBeGreaterThanOrEqual(toolbar.y + toolbar.height)
+            }
+
+            const layout = title.locator("xpath=following-sibling::div")
+            await expect(layout).toHaveCSS("display", grid ? "grid" : "flex")
+            const rendered = await layout.locator(":scope > div").evaluateAll(items => items.map(item => {
+              const { y } = item.getBoundingClientRect()
+              const [word, , pos] = Array.from(item.children)
+              const font = Math.min(parseFloat(getComputedStyle(word).fontSize), parseFloat(getComputedStyle(pos).fontSize))
+              return { y, font, token: word.textContent, pos: pos.textContent }
+            }))
+            const expected = lang === "es" ? pairs.map(({ token }) => ({ token, pos: "Sustantivo" })) : pairs
+            expect(rendered.map(({ token, pos }) => ({ token, pos }))).toEqual(expected)
+            expect(Math.min(...rendered.map(({ font }) => font))).toBeGreaterThanOrEqual(minFont)
+            const rows = new Map<number, number>()
+            for (const { y } of rendered) rows.set(y, (rows.get(y) ?? 0) + 1)
+            const widestRow = Math.max(...rows.values())
+            if (grid) expect(widestRow).toBe(columns)
+            else expect(widestRow).toBeGreaterThanOrEqual(columns)
+            expect(await card.evaluate(el => el.scrollHeight === el.clientHeight && el.scrollWidth === el.clientWidth)).toBe(true)
+          })
+        }
+      }
+    }
 
     if (width > 820) return
 

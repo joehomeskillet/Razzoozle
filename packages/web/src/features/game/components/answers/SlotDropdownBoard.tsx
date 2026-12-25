@@ -1,7 +1,12 @@
 import clsx from "clsx"
 import { useTranslation } from "react-i18next"
+import { useStickyActions } from "@razzoozle/web/features/game/audience"
 import { ANSWER_TILE_SURFACE } from "@razzoozle/web/features/game/utils/answers"
-import { StageAction } from "@razzoozle/web/features/game/components/stage/QuestionStage"
+import {
+  StageAction,
+  useHasActionRowPortal,
+} from "@razzoozle/web/features/game/components/stage/QuestionStage"
+import SubmitButton from "./SubmitButton"
 import type { AnswerViewProps } from "./types"
 
 /** Per-slot selection; null means not yet chosen. */
@@ -39,6 +44,8 @@ export function SlotDropdownBoard({
 }: SlotDropdownBoardProps) {
   const { t } = useTranslation()
   const isSolo = testIdPrefix === "solo-"
+  const hasPortal = useHasActionRowPortal()
+  useStickyActions(!hasPortal)
   const allFilled =
     slotOptions.length > 0 &&
     value.length === slotOptions.length &&
@@ -68,8 +75,8 @@ export function SlotDropdownBoard({
           : `slot-select-${slotIdx}`
       }
       className={clsx(
-        "min-h-11 rounded-[var(--radius-theme)] border border-[var(--border-hairline)] bg-[var(--surface)] px-3 py-2 text-base font-medium text-[color:var(--game-fg)] shadow-[var(--shadow-flat)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]",
-        fillRow ? "min-w-0 flex-1" : "min-w-[8rem]",
+        "min-h-11 rounded-[var(--radius-theme)] border border-[var(--border-hairline)] bg-[var(--surface)] py-2 pr-10 pl-3 text-base font-medium text-[color:var(--game-fg)] shadow-[var(--shadow-flat)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]",
+        fillRow ? "min-w-0 flex-1" : "min-w-[10rem]",
         disabled && "cursor-not-allowed opacity-70",
         feedback?.correct && "border-[var(--state-correct)]",
         feedback && !feedback.correct && "border-[var(--state-wrong)]",
@@ -97,7 +104,8 @@ export function SlotDropdownBoard({
   return (
     <div
       className={clsx(
-        "mx-auto mb-2 flex w-full max-w-4xl flex-col gap-2 px-4 sm:mb-4 sm:gap-[var(--game-space-3)]",
+        "mx-auto flex w-full max-w-4xl flex-col gap-2 px-4 sm:gap-[var(--game-space-3)]",
+        hasPortal && "mb-2 sm:mb-4",
       )}
     >
       <div
@@ -145,21 +153,14 @@ export function SlotDropdownBoard({
         // gap to the board that the tighter gap-2 there takes away.
         className="sticky bottom-0 z-10 -mx-4 -mt-2 -mb-1 flex justify-center bg-field-cream px-4 pt-3 pb-1 empty:hidden sm:pt-2"
       >
-        <StageAction className="max-w-4xl justify-center px-4">
-          <button
-            type="button"
-            disabled={disabled || !allFilled}
+        <StageAction className="max-w-xl px-4">
+          <SubmitButton
             onClick={onSubmit}
-            data-testid={isSolo ? "solo-slot-submit" : "slot-submit"}
-            className={clsx(
-              "min-h-12 w-full max-w-sm rounded-[var(--radius-theme)] px-6 py-3 text-base font-semibold text-primary-contrast-text transition-colors duration-150 shadow-[var(--shadow-flat)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]",
-              allFilled && !disabled
-                ? "bg-brand-primary enabled:hover:bg-primary-hover not-supports-[color:color-mix(in_srgb,black,white)]:enabled:hover:text-surface active:scale-[0.98]"
-                : "cursor-not-allowed bg-[var(--color-primary)]/40",
-            )}
+            disabled={disabled || !allFilled}
+            testId={isSolo ? "solo-slot-submit" : "slot-submit"}
           >
             {t("game:submitAnswer", { defaultValue: "Submit" })}
-          </button>
+          </SubmitButton>
         </StageAction>
       </div>
     </div>

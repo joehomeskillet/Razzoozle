@@ -28,6 +28,8 @@
     "gameFull": "该游戏已满",
     "invalidAnswer": "答案无效",
     "answerTextTooLong": "你的答案太长了，请缩短一点。",
+    "answerTooLate": "这道题已经结束，你的答案未被确认。",
+    "openedInOtherTab": "已在另一个标签页中打开",
     "kickedByManager": "你已被主持人移出游戏",
     "managerAlreadyConnected": "主持人已连接",
     "managerDisconnected": "主持人已断开连接",
@@ -35,6 +37,8 @@
     "notFound": "未找到游戏",
     "playerAlreadyConnected": "玩家已连接",
     "serverBusy": "服务器繁忙，请稍后再试",
+    "commandOutdated": "未执行：游戏已经进入其他环节。",
+    "createLimit": "你在短时间内创建了很多游戏。{{minutes}} 分钟后可以创建下一个。",
     "locked": "房间已被锁定 — 新玩家无法加入",
     "playerNotFound": "游戏或玩家未找到 — 请重新加入",
     "invalidCredentials": "姓名或 PIN 与班级不匹配。",
@@ -230,6 +234,7 @@
     "notFound": "未找到媒体。",
     "invalidCategory": "媒体分类无效。",
     "invalidId": "媒体 ID 无效。",
+    "loadFailed": "无法加载媒体库。请稍后重试。",
     "saveFailed": "无法保存媒体文件。"
   },
   "plugin": {

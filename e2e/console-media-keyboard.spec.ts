@@ -30,6 +30,7 @@ test.beforeAll(async () => {
 
   const result = await build({
     configFile: false,
+    envDir: false,
     root: webDir,
     logLevel: "error",
     plugins: [tailwindcss()],
@@ -143,6 +144,16 @@ test("returns Escape from the info dialog to the button that opened it", async (
   await page.keyboard.press("Escape")
   await expect(dialog).toBeHidden()
   await expect(info).toBeFocused()
+})
+
+test("opens details from the usage badge without selecting the card", async ({ page }) => {
+  await open(page)
+  const alpha = card(page, "Alpha.png")
+  await alpha.getByText("1×").click()
+  await expect(page.getByRole("dialog").getByRole("heading", { name: "Alpha.png" })).toBeVisible()
+  await page.keyboard.press("Escape")
+  await expect(alpha.getByRole("button", { name: "Details" })).toBeFocused()
+  await expect(alpha.getByRole("checkbox")).toHaveAttribute("aria-checked", "false")
 })
 
 test("returns focus to Details on the card after opening its thumbnail", async ({ page }) => {

@@ -300,11 +300,11 @@ describe("ConfigField + ConfigNumberInput + ConfigSection", () => {
     expect(descIds).toHaveLength(2)
     expect(describedByIds).toEqual(descIds)
 
-    // ConfigSection uses <section aria-labelledby="..."> matching <h3 id="...">
+    // ConfigSection uses <section aria-labelledby="..."> matching <h2 id="...">
     const sectionMatch = /<section[^>]+aria-labelledby="([^"]+)"/.exec(html)
-    const h3Match = /<h3[^>]+id="([^"]+)"/.exec(html)
+    const h2Match = /<h2[^>]+id="([^"]+)"/.exec(html)
     expect(sectionMatch?.[1]).toBeTruthy()
-    expect(h3Match?.[1]).toBe(sectionMatch?.[1])
+    expect(h2Match?.[1]).toBe(sectionMatch?.[1])
   })
 
   it.each([

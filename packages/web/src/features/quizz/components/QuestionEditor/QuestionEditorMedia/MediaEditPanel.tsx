@@ -81,6 +81,7 @@ const MediaEditPanel = ({
         size="sm"
         className="min-h-11"
         classNameContent="gap-1.5"
+        data-testid="media-upload"
         onClick={handleUploadClick}
         disabled={busy || uploading || editing}
         aria-busy={uploading}

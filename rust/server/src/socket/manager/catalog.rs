@@ -546,15 +546,8 @@ fn note_catalog_list(socket: &SocketRef, requested: Option<&'static str>) {
 #[cfg(test)]
 mod tests {
     use super::{add_catalog_entry_from_payload, catalog_add_success};
+    use crate::socket::test_support::closed_pool;
     use serde_json::{json, Value};
-
-    async fn closed_pool() -> Option<sqlx::PgPool> {
-        let pool = sqlx::postgres::PgPoolOptions::new()
-            .connect_lazy("postgres://localhost/unavailable")
-            .unwrap();
-        pool.close().await;
-        Some(pool)
-    }
 
     #[tokio::test]
     async fn an_unreadable_catalog_is_an_error_and_not_an_empty_list() {

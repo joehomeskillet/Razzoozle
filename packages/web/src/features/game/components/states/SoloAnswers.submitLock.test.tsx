@@ -7,6 +7,8 @@ import {
   type DomElement,
 } from "@razzoozle/web/experiences/shared/test-utils/dom-shim"
 import SoloAnswers from "./SoloAnswers"
+import englishGame from "@razzoozle/web/locales/en/game.json"
+import englishQuizz from "@razzoozle/web/locales/en/quizz.json"
 
 const submitAnswer = vi.hoisted(() => vi.fn())
 const stopMusic = vi.hoisted(() => vi.fn())
@@ -17,7 +19,8 @@ const animateRing = vi.fn((_frames: { strokeDashoffset: number }[], _options: { 
 }))
 const solo = vi.hoisted(() => ({
   phase: "answering",
-  lastResult: null as null | { correct: boolean },
+  lastResult: null as null | { correct: boolean; correctAnswer?: string },
+  assignmentId: undefined as string | undefined,
 }))
 const fireCenterSalvo = vi.hoisted(() => vi.fn())
 
@@ -32,7 +35,14 @@ vi.mock("use-sound", () => ({
 
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({
-    t: (key: string, opts?: { defaultValue?: string }) => opts?.defaultValue ?? key,
+    t: (key: string, fallback?: string | { defaultValue?: string }) => {
+      const labels: Record<string, string> = {
+        "game:reveal.correctAnswer": englishGame.reveal.correctAnswer,
+        "quizz:wortarten.pos.Artikel": englishQuizz.wortarten.pos.Artikel,
+        "quizz:wortarten.pos.Nomen": englishQuizz.wortarten.pos.Nomen,
+      }
+      return labels[key] ?? (typeof fallback === "string" ? fallback : fallback?.defaultValue) ?? key
+    },
   }),
 }))
 
@@ -110,6 +120,7 @@ beforeEach(() => {
     }
     Object.assign(element, {
       insertBefore(this: DomElement, child: DomElement, sibling: DomElement) {
+        child.parentNode?.removeChild(child)
         child.parentNode = this
         this.children.splice(this.children.indexOf(sibling), 0, child)
       },
@@ -170,7 +181,7 @@ afterEach(async () => {
   await flushAct(() => root.unmount())
   vi.useRealTimers()
   vi.unstubAllGlobals()
-  Object.assign(solo, { phase: "answering", lastResult: null })
+  Object.assign(solo, { phase: "answering", lastResult: null, assignmentId: undefined })
 })
 
 async function lockAnswer(prepare: () => void, submitTestId: string) {
@@ -180,6 +191,26 @@ async function lockAnswer(prepare: () => void, submitTestId: string) {
     onClick?.()
   })
 }
+
+it.each([
+  ["wortarten", { tokens: ["Heute"], posSet: ["Adverb"], disabledTokens: [0] }, "game:submitAnswer"],
+  ["slider", { min: 0, max: 10 }, "game:slider.submit"],
+])("does not call a %s answer submitted while the request is still open", async (type, fields, submitLabel) => {
+  let fail = (_outcome: string) => {}
+  submitAnswer.mockReturnValue(new Promise((resolve) => (fail = resolve)))
+  const question = { question: "Q", type, time: 5, cooldown: 0, ...fields } as SoloQuestion
+  await flushAct(() => root.render(<SoloAnswers quizzId="quiz" question={question} />))
+  const label = () => reactProps(byTestId(`solo-${type}-submit`))?.children
+  expect(label()).toBe(submitLabel)
+
+  await lockAnswer(() => {}, `solo-${type}-submit`)
+  expect(submitAnswer).toHaveBeenCalledOnce()
+  expect(label()).toBe("game:sending")
+
+  // No network: the request fails and the child can send again.
+  await flushAct(() => fail("retryable"))
+  expect(label()).toBe(submitLabel)
+})
 
 it("clears the confetti when the next question comes", async () => {
   const show = () => root.render(<SoloAnswers quizzId="quiz" question={fillBlank} />)
@@ -192,6 +223,42 @@ it("clears the confetti when the next question comes", async () => {
   await flushAct(() => root.render(null))
   expect(fireCenterSalvo).toHaveBeenCalledOnce()
   expect(signal.aborted).toBe(true)
+})
+
+it("shows the solution after a wrong solo answer, but not in an assignment", async () => {
+  const solution = async (state: Partial<typeof solo>) => {
+    Object.assign(solo, { phase: "result", assignmentId: undefined }, state)
+    await flushAct(() => root.render(<SoloAnswers quizzId="quiz" question={fillBlank} />))
+    return findElement(container, (node) => node.getAttribute("data-testid") === "solo-solution")
+  }
+  const wrong = { correct: false, correctAnswer: "blue" }
+
+  expect(await solution({ lastResult: wrong })).toBeDefined()
+  expect(await solution({ lastResult: wrong, assignmentId: "a1" })).toBeUndefined()
+  expect(await solution({ lastResult: { correct: false } })).toBeUndefined()
+  expect(await solution({ lastResult: { correct: true } })).toBeUndefined()
+})
+
+it("translates the revealed word classes and keeps a custom label", async () => {
+  const question: SoloQuestion = {
+    question: "Identify the word classes",
+    type: "wortarten",
+    time: 5,
+    cooldown: 0,
+    answers: [],
+    tokens: ["Der", "Hund", "bellt"],
+    posSet: ["Artikel", "Nomen", "Eigene Kategorie"],
+  }
+  Object.assign(solo, {
+    phase: "result",
+    lastResult: { correct: false, correctAnswer: "Artikel, Nomen, Eigene Kategorie" },
+  })
+
+  await flushAct(() => root.render(<SoloAnswers quizzId="quiz" question={question} />))
+
+  const reveal = byTestId("solo-solution")
+  expect(findElement(reveal, (node) => reactProps(node)?.children === "Correct answer")).toBeDefined()
+  expect(findElement(reveal, (node) => reactProps(node)?.children === "Article, Noun, Eigene Kategorie")).toBeDefined()
 })
 
 describe("SoloAnswers locks drop-pin and slot answers", () => {

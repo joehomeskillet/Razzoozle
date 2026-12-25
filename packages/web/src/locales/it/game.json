@@ -209,7 +209,8 @@
     "byHost": {
       "title": "L'insegnante ha terminato la partita.",
       "hint": "Puoi mettere via il dispositivo."
-    }
+    },
+    "resumeHere": "Continua qui"
   },
   "recap": {
     "title": "Il tuo riepilogo",
@@ -244,6 +245,7 @@
       "badgeAriaNew": "{{name}}, nuovo, {{count}}×"
     },
     "sticker": {
+      "attribution": "Giocato con Razzoozle",
       "create": "Crea sticker",
       "creating": "Creazione sticker …",
       "shared": "Sticker condiviso.",
@@ -321,7 +323,6 @@
     "subheading": "Trovati nella lista della classe",
     "selectName": "Scegli il tuo nome",
     "submit": "Unisciti",
-    "submitAs": "Unisciti come {{name}}",
     "error": "Il nome o il PIN non corrispondono — riprova"
   },
   "emojiPin": {
@@ -746,13 +747,15 @@
     "rosterLabel": "Lista della classe",
     "alreadyJoined": "Unito",
     "selectStudent": "Seleziona {{name}}",
-    "empty": "Nessuno studente trovato. Chiedi al tuo insegnante."
+    "empty": "Nessuno studente trovato. Chiedi al tuo insegnante.",
+    "noMatch": "Nessun nome corrisponde. Controlla come è scritto o cancella la ricerca."
   },
   "reveal": {
     "correctAnswer": "Risposta corretta",
     "yourAnswer": "La tua risposta",
     "yourValue": "Il tuo valore",
-    "correctValue": "Valore corretto"
+    "correctValue": "Valore corretto",
+    "noAnswer": "Nessuna risposta inviata"
   },
   "podium": {
     "firstPlace": "1º posto",
@@ -768,6 +771,11 @@
   },
   "sliderAnswerLabel": "Risposta",
   "join": {
+    "prompt": "Inserisci il PIN di gioco",
+    "play": "Gioca",
+    "checking": "Verifica del PIN …",
+    "incomplete": "Inserisci tutte e sei le cifre sullo schermo.",
+    "unknown": "PIN non trovato. Controlla le 6 cifre.",
     "identifier": "Identificatore (facoltativo)",
     "identifierHint": "Facoltativo per il tracciamento delle assegnazioni"
   },

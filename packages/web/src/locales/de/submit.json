@@ -7,6 +7,8 @@
     "answerPlaceholder": "Antwort {{index}}",
     "correctAnswerLabel": "Richtige Antwort",
     "submitButton": "Frage einreichen",
+    "submitting": "Frage wird eingereicht …",
+    "unconfirmed": "Die Bestätigung fehlt. Dein Entwurf ist noch da.",
     "retryButton": "Erneut versuchen",
     "section": {
       "name": "Dein Name",

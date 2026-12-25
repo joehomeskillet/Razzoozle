@@ -3,6 +3,7 @@ import {
   EVENTS,
 } from "@razzoozle/common/constants"
 import { STATUS } from "@razzoozle/common/types/game/status"
+import { getCustomAppTitle } from "@razzoozle/common/types/theme"
 import Button from "@razzoozle/web/components/Button"
 import Loader from "@razzoozle/web/components/Loader"
 import PinInput from "@razzoozle/web/components/PinInput"
@@ -234,7 +235,7 @@ const DisplayPlayPage = () => {
     }
 
     const name =
-      appTitle?.trim() ||
+      getCustomAppTitle(appTitle) ??
       t("display:defaultName", { defaultValue: "Beamer" })
 
     const id = setInterval(() => {

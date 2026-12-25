@@ -86,6 +86,10 @@
   --color-team-blue: var(--team-blue);
   --color-team-green: var(--team-green);
   --color-team-yellow: var(--team-yellow);
+  --color-team-red-soft: var(--team-red-soft);
+  --color-team-blue-soft: var(--team-blue-soft);
+  --color-team-green-soft: var(--team-green-soft);
+  --color-team-yellow-soft: var(--team-yellow-soft);
 
   /* Flower-Battle Presenter Palette (WP-PRESENTER-3 / SDD §1.7) */
   --flower-battle-sky: #c9eaef;
@@ -144,7 +148,6 @@
   --brand-star-highlight: #FFFE6A;
   --brand-star-sparkle: #FFE40E;
   --brand-star-ink: #3F1F0C;
-  --brand-star-halo: #F0E5CE;
   --brand-star-iris: #C75AE5;
   --brand-star-bubble-cyan: #4CC7F0;
   --brand-star-bubble-coral: #FD996E;
@@ -155,6 +158,7 @@
   --color-tier-silver: var(--tier-silver);
   --color-tier-gold: var(--tier-gold);
   --color-tier-diamant: var(--tier-diamant);
+  --color-tier-gold-ink: var(--tier-gold-ink);
 
   /* Game State Colors */
   --color-state-correct: var(--state-correct);
@@ -165,6 +169,8 @@
   /* Rank Delta Colors */
   --color-rank-up: var(--rank-up);
   --color-rank-down: var(--rank-down);
+  --color-rank-up-soft: var(--rank-up-soft);
+  --color-rank-down-soft: var(--rank-down-soft);
 
   /* Status Colors */
   --color-status-online-bg: var(--status-online-bg);
@@ -180,6 +186,7 @@
 @theme inline {
   --color-brand-primary: var(--color-primary);
   --color-primary-contrast-text: var(--primary-contrast-text);
+  --color-primary-readable: var(--primary-readable);
   --color-button-danger: var(--button-danger);
   --color-primary-hover: var(--primary-hover);
   --color-primary-pressed: var(--primary-pressed);
@@ -208,11 +215,20 @@
 @theme reference inline {
   --color-field-cream: var(--color-field-cream);
   --color-field-ink: var(--color-field-ink);
+  --radius-theme: var(--radius-theme);
 }
 
 /* Defaults overridden at runtime by the theme (features/theme/apply.ts). */
 :root {
   --primary-contrast-text: white;
+  --primary-readable: var(--color-field-ink);
+  --entry-field: #f2efff;
+  --entry-ink: #211540;
+  --entry-muted: #53486f;
+  --entry-line: #837a9f;
+  --entry-error: #ad163f;
+  --entry-focus: var(--color-primary);
+  --entry-edge: transparent;
   --answer-1: #e69f00;
   --answer-2: #56b4e9;
   --answer-3: #3dbfa0;
@@ -241,6 +257,10 @@
   --team-green-text:  color-mix(in srgb, var(--team-green), black 55%);
   --team-yellow-ring: color-mix(in srgb, var(--team-yellow), black 32%);
   --team-yellow-text: color-mix(in srgb, var(--team-yellow), black 55%);
+  --team-red-soft:    color-mix(in srgb, var(--team-red),    white 85%);
+  --team-blue-soft:   color-mix(in srgb, var(--team-blue),   white 85%);
+  --team-green-soft:  color-mix(in srgb, var(--team-green),  white 85%);
+  --team-yellow-soft: color-mix(in srgb, var(--team-yellow), white 85%);
 
   /* Tiers + derived glow (box-shadow recipe for leaderboard banners). */
   --tier-bronze: #b45309;  --tier-silver: #9ca3af;  --tier-gold: #eab308;  --tier-diamant: #38bdf8;
@@ -248,6 +268,10 @@
   --tier-silver-glow:  0 8px 20px color-mix(in srgb, var(--tier-silver),  transparent 84%);
   --tier-gold-glow:    0 8px 20px color-mix(in srgb, var(--tier-gold),    transparent 82%);
   --tier-diamant-glow: 0 8px 20px color-mix(in srgb, var(--tier-diamant), transparent 82%);
+  --tier-gold-light:   color-mix(in srgb, var(--tier-gold), white 18%);
+  --tier-gold-dark:    color-mix(in srgb, var(--tier-gold), black 22%);
+  --tier-gold-border:  color-mix(in srgb, var(--tier-gold), white 35%);
+  --tier-gold-ink:     color-mix(in srgb, var(--tier-gold), black 55%);
 
   /* State + soft tints (the /20–/30 chip backgrounds). */
   --state-correct: #22c55e;  --state-wrong: #ef4444;
@@ -291,17 +315,15 @@
   /*
    * Derived accent tokens — globally available (not just inside the console).
    * `color-mix()` re-evaluates at paint, so they track the runtime-themed
-   * `--color-primary` automatically with no JS. `--accent-contrast` darkens the
-   * accent just enough that white text + filled icons stay AA-legible even when
-   * the themed primary is a light color (e.g. #ff9900 ~2.6:1 on white). Mirrored
-   * by features/manager/components/console/tokens.css for the console shell.
+   * `--color-primary` automatically. applyTheme selects field ink when the
+   * darkened accent is too light. The console shell has its own fixed accent.
    */
   --accent-tint: color-mix(in srgb, var(--color-primary), white 88%);
-  --accent-contrast: color-mix(
+  --accent-contrast: var(--accent-contrast-fallback, color-mix(
     in srgb,
     color-mix(in srgb, var(--color-primary), black 34%),
     #1f2937 12%
-  );
+  ));
 
   /* Star Brand backdrop tints — derived from --brand-star-bubble-* (re-evaluate
      at paint via color-mix, same precedent as --accent-tint above). */
@@ -318,10 +340,10 @@
   --status-pending-text: #92400e;
 }
 
-/* Defaults before applyTheme sets the dynamic primary hover. */
+/* Before applyTheme, ink is a safe interaction fill for the default white text. */
 :root {
   --button-danger: var(--status-offline-text);
-  --primary-hover: black;
+  --primary-hover: var(--ink);
   --primary-pressed: var(--ink);
   --danger-hover: var(--ink);
   --danger-pressed: var(--ink);
@@ -332,7 +354,8 @@
   }
 }
 .console-shell {
-  --primary-hover: black;
+  --primary-hover: var(--ink);
+  --primary-pressed: var(--ink);
   --button-danger: var(--status-offline-bg);
   --danger-hover: var(--surface-2);
   --danger-pressed: var(--surface-4);
@@ -353,12 +376,13 @@
 /* Keep hover defaults above rest utilities and below explicit hover/active utilities. */
 @layer utilities {
   @media (hover: hover) {
-    button.button-primary:where(:enabled:hover:not([aria-disabled="true"])) { @apply bg-primary-hover; }
+    .button-primary:where(:hover:not(:disabled, [aria-disabled="true"])) { @apply bg-primary-hover; }
     button.button-secondary:where(:enabled:hover:not([aria-disabled="true"])) { @apply bg-surface-2; }
     button.button-stage:where(:enabled:hover:not([aria-disabled="true"])) { @apply bg-field-cream; }
     button.button-danger:where(:enabled:hover:not([aria-disabled="true"])) { @apply bg-danger-hover; }
     button.button-ghost:where(:enabled:hover:not([aria-disabled="true"])) { @apply bg-surface-3; }
   }
+  .button-primary:where(:active:not(:disabled, [aria-disabled="true"])) { @apply bg-primary-pressed; }
 }
 
 /* Round banner of the ranking: the plain tier colour carries the text where
@@ -368,6 +392,12 @@
   .tier-banner {
     background-image: linear-gradient(to right, var(--banner), color-mix(in srgb, var(--banner), black var(--banner-shade)));
   }
+}
+
+.tier-gold-highlight {
+  background: linear-gradient(to bottom right, var(--tier-gold-light), var(--tier-gold-dark));
+  border-color: var(--tier-gold-border);
+  box-shadow: var(--tier-gold-glow);
 }
 
 body {
@@ -417,20 +447,208 @@ body {
 @keyframes cb-drift-c { 0%,100% { transform: translate(0,0) scale(1); } 50% { transform: translate(-4rem,5rem) scale(1.08); } }
 @keyframes cb-float-1 { 0%,100% { transform: translate(0,0) rotate(-8deg); } 50% { transform: translate(0,-1.5rem) rotate(4deg); } }
 @keyframes cb-float-2 { 0%,100% { transform: translate(0,0) rotate(6deg); } 50% { transform: translate(0,1.5rem) rotate(-6deg); } }
-/* Star Brand backdrop decoration — motif="brand" in CreamBackdrop.tsx plus the
-   local halo/bubble accents in Background.tsx and Room.tsx. Filled, crisp
-   shapes only — no blur, no icon-library glyphs (docs/design/star-brand.md
-   §Brand-Backdrop). Twinkle/drift animate transform+opacity only. */
-.brand-halo {
-  position: absolute;
-  inset: 0;
-  margin: auto;
-  border-radius: 9999px;
-  background: repeating-conic-gradient(
-    var(--brand-star-backdrop-cyan) 0deg 15deg,
-    var(--brand-star-backdrop-coral) 15deg 30deg
-  );
+/* Doppelblick. Only the PIN screen moves the pupils. */
+.brand-word, .brand-word svg { display: block; width: 100%; height: 100%; }
+.entry, .entry-preview {
+  background: var(--entry-field);
+  color: var(--entry-ink);
 }
+.entry {
+  --game-fg: var(--entry-ink);
+  height: 100vh;
+  font-variant-numeric: tabular-nums slashed-zero;
+}
+.entry > * { flex-shrink: 0; }
+.entry header, .entry footer {
+  padding: 1rem clamp(1.125rem, 4vw, 4.25rem);
+  font-size: .9375rem;
+  font-weight: 530;
+  color: var(--entry-muted);
+}
+.entry header { padding-top: max(1rem, env(safe-area-inset-top)); }
+.entry footer {
+  min-height: 4.75rem;
+  padding-bottom: max(1rem, env(safe-area-inset-bottom));
+  gap: clamp(1rem, 3vw, 2.75rem);
+}
+.entry header button, .entry-info, .entry-reveal {
+  color: var(--entry-muted);
+  background: transparent;
+  border: 0;
+  padding: 0;
+  font: inherit;
+}
+.entry a, .entry header button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .5rem;
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  line-height: 1.25;
+  border-radius: .5rem;
+}
+.entry header svg, .entry footer svg, .entry-error svg { width: 1.125rem; height: 1.125rem; flex: none; }
+.entry header button svg:last-child { width: .9375rem; }
+.entry footer a svg { color: var(--entry-focus); }
+.entry-info { position: absolute; right: 3vw; }
+.entry dialog, .entry-languages { color: var(--entry-ink); }
+.entry dialog a { text-decoration: underline; }
+@media (hover: hover) {
+  .entry a:hover, .entry-send:hover { text-decoration: underline; text-underline-offset: .25rem; }
+}
+.entry-languages [data-highlighted] { background: var(--entry-field); outline: 2px solid var(--entry-ink); }
+.entry a:focus-visible, .entry button:focus-visible, .entry-login button:focus-visible {
+  outline: 3px solid var(--entry-ink);
+  outline-offset: 2px;
+}
+.entry-body {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  margin: auto;
+  width: min(100% - 2.75rem, 28rem);
+}
+.entry-body form { width: 100%; }
+.entry-brand {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 112%;
+  margin-bottom: 2.8125rem;
+  font-size: clamp(1.375rem, 5vw, 2.25rem);
+  font-weight: 760;
+  line-height: 1.07;
+  letter-spacing: -.03em;
+  text-align: center;
+}
+.entry-brand .truncate { white-space: normal; overflow-wrap: anywhere; }
+.entry-brand img, .entry-preview img { background: var(--surface); border-radius: .5rem; }
+.entry-brand img { height: 4.5rem; padding: .5rem .875rem; }
+.entry-body[data-pin] .pupil {
+  transform: translate(var(--gaze, -5px), -1px);
+  transition: transform 170ms cubic-bezier(.25,.85,.35,1);
+}
+@media (prefers-reduced-motion: reduce) {
+  .entry-body[data-pin] .pupil { transition: none !important; }
+}
+.entry-heading { font-size: 1.875rem; font-weight: 680; text-align: center; letter-spacing: -.035em; line-height: 1.17; }
+.entry-pin { margin-top: 1.5625rem; }
+.entry-pin input:nth-child(3) { margin-right: .4375rem; }
+.entry-pin input, .entry-login input {
+  width: 100%;
+  border: 2px solid var(--entry-line);
+  border-radius: var(--radius-theme);
+  background: var(--surface);
+  font-variant-numeric: tabular-nums slashed-zero;
+}
+.entry-pin input {
+  height: 4.875rem;
+  flex: 1 1 0%;
+  padding: 0;
+  font-size: 2.375rem;
+  font-weight: 630;
+  color: var(--entry-focus);
+  border-color: currentColor;
+}
+.entry-pin input[data-selected-all] { background: var(--accent-tint); }
+.entry-pin input:placeholder-shown { border-color: var(--entry-line); }
+.entry-pin input::placeholder { color: var(--entry-muted); opacity: 1; }
+.entry-pin input:focus::placeholder { color: transparent; }
+.entry-pin input:focus, .entry-login input:focus {
+  border-color: transparent;
+  outline: 3px solid var(--entry-focus);
+  outline-offset: -3px;
+  box-shadow: none;
+}
+.entry-pin input[aria-invalid], .entry-login input[aria-invalid] {
+  border-color: var(--entry-error);
+  outline-color: var(--entry-error);
+}
+.entry-pin input[aria-invalid] { color: var(--entry-error); }
+.entry-error {
+  display: flex;
+  gap: .5rem;
+  margin-top: .875rem;
+  font-size: .9375rem;
+  line-height: 1.25rem;
+  font-weight: 510;
+  color: var(--entry-error);
+}
+.entry-send {
+  width: 100%;
+  min-height: 3.875rem;
+  margin-top: 1.5rem;
+  border-radius: 2rem;
+  border: 2px solid var(--entry-edge);
+  box-shadow: none;
+  background: var(--color-primary);
+  color: var(--primary-contrast-text);
+  font-size: 1.1875rem;
+  font-weight: 620;
+  letter-spacing: -.02em;
+  transition: none;
+}
+.entry-send > div { gap: .875rem; }
+.entry-send:disabled { opacity: 1; cursor: wait; }
+.entry-send svg, .entry-reveal svg { width: 1.375rem; height: 1.375rem; }
+.entry[data-login] .entry-body, .entry-login { max-width: 24.375rem; }
+.entry[data-login] .entry-brand { width: 76%; margin-bottom: 2.25rem; }
+.entry-login { width: 100%; color: var(--entry-ink); }
+.entry-login .entry-heading { margin-bottom: 1.375rem; font-size: 1.75rem; }
+.entry-login label { display: block; margin: 1rem 0 .375rem; font-weight: 560; font-size: .9375rem; }
+.entry-login input { min-height: 3.375rem; padding: .5rem .875rem; font-weight: 450; border-width: 1.5px; }
+.entry-login input[name=password] { padding-right: 3.5rem; }
+.entry-reveal { position: absolute; top: 50%; right: .3125rem; transform: translateY(-50%); }
+.entry-login .entry-send { min-height: 3.5rem; }
+@media (min-width: 600px) and (min-height: 960px) {
+  .entry-brand { margin-bottom: 3.75rem; }
+}
+@media (max-width: 599px) {
+  .entry header, .entry footer { font-size: .875rem; padding-block: .625rem; }
+  .entry footer { gap: 1rem; padding: .625rem .75rem 1rem; min-height: 3.75rem; }
+  .entry footer a { gap: .375rem; }
+  .entry:not([data-login]) .entry-info { position: static; margin: 0 -.5rem; flex: none; }
+  .entry-brand { width: 98%; margin-bottom: 2.4375rem; }
+  .entry[data-login] .entry-brand { margin-bottom: 1.875rem; }
+  .entry-heading { font-size: 1.625rem; }
+  .entry-login .entry-heading { font-size: 1.5rem; }
+  .entry-pin { gap: .375rem; margin-top: 1.25rem; }
+  .entry-pin input { height: 4.125rem; border-radius: min(.8125rem, var(--radius-theme)); font-size: 2rem; }
+  .entry-pin input:nth-child(3) { margin-right: .3125rem; }
+  .entry-send { margin-top: 1.25rem; min-height: 3.5rem; font-size: 1.125rem; }
+}
+@media (max-width: 374px) {
+  .entry header, .entry footer { font-size: .8125rem; gap: .5625rem; }
+  .entry-body { width: calc(100% - 1.75rem); }
+  .entry-pin { gap: .25rem; margin-inline: .125rem; }
+  .entry-pin input:nth-child(3) { margin-right: 0; }
+}
+@media (max-height: 524px) and (max-width: 959px) {
+  .entry header, .entry footer { padding-block: 0; min-height: 2.75rem; }
+  .entry .entry-brand { width: 65%; margin-bottom: 1rem; }
+  .entry[data-login] .entry-brand { width: 44%; margin-bottom: .375rem; }
+  .entry .entry-heading { font-size: 1.375rem; margin: 0; }
+  .entry-pin { margin-top: .875rem; }
+  .entry-pin input { height: 3.5rem; font-size: 1.875rem; }
+  .entry-login label { margin: .125rem 0 0; }
+  .entry-login input { padding-block: .375rem; min-height: 2.75rem; }
+  .entry-login .entry-error { margin-top: .25rem; line-height: 1.125rem; }
+  .entry .entry-send { margin-top: .5rem; min-height: 3rem; }
+}
+.entry[data-compact] header, .entry[data-compact] footer, .entry[data-compact][data-login] .entry-brand { display: none; }
+.entry[data-compact] .entry-body { padding-block: .75rem; }
+.entry[data-compact] .entry-brand { width: 60%; margin-bottom: .9375rem; }
+.entry[data-compact] .entry-heading { font-size: 1.4375rem; margin: 0; }
+.entry[data-compact] .entry-pin, .entry[data-compact] .entry-send { margin-top: .875rem; }
+.entry[data-compact] .entry-pin input { height: 3.5625rem; font-size: 1.875rem; }
+.entry[data-compact] .entry-send { min-height: 3.125rem; }
+.entry[data-compact] .entry-login label { margin-top: .625rem; }
+.entry[data-compact] .entry-login input { min-height: 3rem; }
+.entry[data-compact] .entry-error { font-size: .875rem; line-height: 1.125rem; }
+
+/* Stage backdrop decoration — motif="brand" in CreamBackdrop.tsx.
+   Twinkle/drift animate transform+opacity only. */
 .cb-brand-bubble { position: absolute; border-radius: 50%; will-change: transform; }
 .cb-brand-bubble--slow { animation: brand-bubble-drift calc(15s / var(--cb-speed, 1)) ease-in-out infinite; }
 .cb-brand-bubble--fast { animation: brand-bubble-drift calc(12s / var(--cb-speed, 1)) ease-in-out infinite; }
@@ -513,7 +731,7 @@ button:not(:disabled, [aria-disabled="true"]),
   );
   opacity: 0;
   /* Resting position; the animation offsets this with transform only. */
-  left: -50%;
+  left: calc(-50% + var(--spotlight-x, 0px));
   top: -50%;
   transform-origin: center;
   transition:
@@ -598,12 +816,16 @@ button:not(:disabled, [aria-disabled="true"]),
 .quiz-range {
   -webkit-appearance: none;
   appearance: none;
+  --quiz-range-track: var(--border-hairline);
+}
+@supports (color: color-mix(in srgb, black, white)) {
+  .quiz-range { --quiz-range-track: color-mix(in srgb, var(--color-field-ink) 20%, transparent); }
 }
 /* WebKit / Blink (Safari, iOS, Chrome, old Android WebView) */
 .quiz-range::-webkit-slider-runnable-track {
   height: 0.75rem;
   border-radius: 9999px;
-  background: var(--surface-2, rgba(255, 255, 255, 0.4));
+  background: var(--quiz-range-track);
 }
 .quiz-range::-webkit-slider-thumb {
   -webkit-appearance: none;
@@ -621,7 +843,7 @@ button:not(:disabled, [aria-disabled="true"]),
 .quiz-range::-moz-range-track {
   height: 0.75rem;
   border-radius: 9999px;
-  background: var(--surface-2, rgba(255, 255, 255, 0.4));
+  background: var(--quiz-range-track);
 }
 .quiz-range::-moz-range-thumb {
   height: 2rem;
@@ -667,13 +889,19 @@ button:not(:disabled, [aria-disabled="true"]),
 .console-scroll::-webkit-scrollbar-thumb,
 .nav-scroll::-webkit-scrollbar-thumb {
   border-radius: 9999px;
-  background-color: color-mix(in srgb, var(--color-primary), white 60%);
+  background-color: var(--accent-tint);
   border: 2px solid transparent;
   background-clip: content-box;
 }
-.console-scroll::-webkit-scrollbar-thumb:hover,
-.nav-scroll::-webkit-scrollbar-thumb:hover {
-  background-color: color-mix(in srgb, var(--color-primary), white 35%);
+@supports (color: color-mix(in srgb, red, blue)) {
+  .console-scroll::-webkit-scrollbar-thumb,
+  .nav-scroll::-webkit-scrollbar-thumb {
+    background-color: color-mix(in srgb, var(--color-primary), white 60%);
+  }
+  .console-scroll::-webkit-scrollbar-thumb:hover,
+  .nav-scroll::-webkit-scrollbar-thumb:hover {
+    background-color: color-mix(in srgb, var(--color-primary), white 35%);
+  }
 }
 
 /* Cream game field — warm cream background with soft brand glows (de-clinical).
@@ -702,11 +930,39 @@ button:not(:disabled, [aria-disabled="true"]),
   grid-template-rows: min-content minmax(min-content, 1fr);
 }
 
-/* Live player stage on low screens (QuestionStage.tsx). The HUD wraps at its limit,
-   so the "saved" pill does not take the width of the media or the question.
-   Portrait: media | HUD. Landscape: question | HUD, then media | answers. */
+/* Live player stage on low portrait screens: media | HUD, then answers. */
 @utility grid-cols-stage-media-low {
-  grid-template-columns: minmax(0, 1fr) fit-content(15rem);
+  grid-template-columns: minmax(8rem, 1fr) minmax(0, max-content);
+
+  & .max-w-stage-media {
+    height: 6rem;
+  }
+
+  /* The answer HUD is the first child of the controls wrapper in QuestionStage. */
+  & > :last-child > .flex:first-child {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: var(--game-space-1);
+    padding-inline: 0;
+
+    & > :first-child > span {
+      display: none; /* The timer has its own translated accessible label. */
+    }
+
+    & [role="timer"] {
+      max-width: 3rem;
+      max-height: 3rem;
+    }
+
+    & > :nth-child(2) {
+      padding-inline: var(--game-space-1);
+      text-align: center;
+    }
+
+    & > [role="status"] {
+      grid-column: 1 / -1;
+    }
+  }
 }
 
 @utility grid-cols-stage-media-landscape {
@@ -777,6 +1033,19 @@ button:not(:disabled, [aria-disabled="true"]),
   }
 }
 
+/* The forms plugin draws its select arrow with OKLCH inside an SVG.
+   Restore the native control where the arrow can't be drawn. */
+@supports not (color: oklch(0 0 0)) {
+  select {
+    appearance: auto;
+    background-image: none;
+  }
+
+  select:where(.appearance-none) {
+    appearance: none;
+  }
+}
+
 @supports not (color: color-mix(in srgb, red, blue)) {
   /* The pre-mixed sRGB values use the same default palette as :root above. */
   :root {
@@ -788,10 +1057,18 @@ button:not(:disabled, [aria-disabled="true"]),
     --team-green-text: rgb(15 89 42);
     --team-yellow-ring: rgb(170 139 14);
     --team-yellow-text: rgb(112 92 9);
+    --team-red-soft: rgb(253 227 227);
+    --team-blue-soft: rgb(226 236 254);
+    --team-green-soft: rgb(222 246 231);
+    --team-yellow-soft: rgb(254 247 220);
     --tier-bronze-glow: 0 8px 20px rgb(180 83 9 / 16%);
     --tier-silver-glow: 0 8px 20px rgb(156 163 175 / 16%);
     --tier-gold-glow: 0 8px 20px rgb(234 179 8 / 18%);
     --tier-diamant-glow: 0 8px 20px rgb(56 189 248 / 18%);
+    --tier-gold-light: rgb(238 193 52);
+    --tier-gold-dark: rgb(183 140 6);
+    --tier-gold-border: rgb(241 206 94);
+    --tier-gold-ink: rgb(105 81 4);
     --state-correct-soft: rgb(34 197 94 / 22%);
     --state-wrong-soft: rgb(239 68 68 / 22%);
     --danger-bg: rgb(215 61 61);
@@ -807,7 +1084,7 @@ button:not(:disabled, [aria-disabled="true"]),
     --label-indigo-bg: rgb(243 243 254);
     --label-gray-bg: rgb(243 244 245);
     --accent-tint: rgb(239 231 253);
-    --accent-contrast: rgb(76 39 144);
+    --accent-contrast: var(--accent-contrast-fallback, rgb(76 39 144));
     --brand-star-backdrop-cyan: rgb(210 233 235);
     --brand-star-backdrop-coral: rgb(246 225 212);
     --brand-star-backdrop-pink: rgb(243 229 236);
@@ -820,11 +1097,39 @@ button:not(:disabled, [aria-disabled="true"]),
   }
 }
 
+.circular-timer-label {
+  font-size: max(14px, calc(var(--timer-size, 88px) * 0.34));
+}
+@supports (width: 1cqw) {
+  .circular-timer-label {
+    font-size: max(14px, 34cqw);
+  }
+}
+
+@supports not (width: 1cqw) {
+  .max-w-\[26cqw\] {
+    max-width: 26%;
+  }
+}
+
+@supports not (background-image: linear-gradient(to right in oklab, red, blue)) {
+  .bg-gradient-to-r {
+    --tw-gradient-position: to right;
+  }
+  .bg-gradient-to-br {
+    --tw-gradient-position: to bottom right;
+  }
+}
+
 @supports not (height: 100dvh) {
   .h-dvh,
   .h-svh,
   .display-kiosk {
     height: var(--app-height, 100vh);
+  }
+
+  .w-dvw {
+    width: 100vw;
   }
 
   .min-h-dvh,
@@ -839,18 +1144,68 @@ button:not(:disabled, [aria-disabled="true"]),
 }
 
 @supports not (translate: 0) {
-  :is(
-    [class^="translate-x-"], [class*=" translate-x-"],
-    [class^="-translate-x-"], [class*=" -translate-x-"],
-    [class^="translate-y-"], [class*=" translate-y-"],
-    [class^="-translate-y-"], [class*=" -translate-y-"]
-  ) {
-    transform: translate(var(--tw-translate-x, 0), var(--tw-translate-y, 0));
+  .-translate-x-1\/2,
+  .translate-x-0\.5,
+  .translate-x-1,
+  .translate-x-4,
+  .translate-x-5,
+  .translate-x-6,
+  .translate-x-\[22px\],
+  .-translate-y-1\/2,
+  .-rotate-40,
+  .-rotate-90,
+  .rotate-180,
+  .group-open\:rotate-180:is(:where(.group):is([open], :popover-open, :open) *),
+  .scale-105,
+  .-scale-x-100,
+  .active\:scale-95:active,
+  .active\:scale-\[0\.97\]:active,
+  .active\:scale-\[0\.98\]:active {
+    transform: translate(var(--tw-translate-x, 0), var(--tw-translate-y, 0))
+      rotate(var(--rz-rot, 0deg))
+      scale(var(--rz-sx, 1), var(--rz-sy, 1));
   }
 
+  .-rotate-40 { --rz-rot: -40deg; }
+  .-rotate-90 { --rz-rot: -90deg; }
+  .rotate-180,
+  .group-open\:rotate-180:is(:where(.group):is([open], :popover-open, :open) *) { --rz-rot: 180deg; }
+  .-scale-x-100 { --rz-sx: -1; }
+  .scale-105 { --rz-sx: 1.05; --rz-sy: 1.05; }
+  .active\:scale-95:active { --rz-sx: .95; --rz-sy: .95; }
+  .active\:scale-\[0\.97\]:active { --rz-sx: .97; --rz-sy: .97; }
+  .active\:scale-\[0\.98\]:active { --rz-sx: .98; --rz-sy: .98; }
+
   @media (hover: hover) {
-    [class~="hover:-translate-y-0.5"]:hover {
-      transform: translate(var(--tw-translate-x, 0), var(--tw-translate-y, 0));
+    [class~="hover:-translate-y-0.5"]:hover,
+    .hover\:scale-105:hover,
+    .hover\:scale-\[1\.02\]:hover {
+      transform: translate(var(--tw-translate-x, 0), var(--tw-translate-y, 0))
+        rotate(var(--rz-rot, 0deg))
+        scale(var(--rz-sx, 1), var(--rz-sy, 1));
+    }
+
+    .hover\:scale-105:hover { --rz-sx: 1.05; --rz-sy: 1.05; }
+    .hover\:scale-\[1\.02\]:hover { --rz-sx: 1.02; --rz-sy: 1.02; }
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .motion-safe\:enabled\:active\:scale-\[0\.97\]:enabled:active {
+      --rz-sx: .97;
+      --rz-sy: .97;
+      transform: translate(var(--tw-translate-x, 0), var(--tw-translate-y, 0))
+        rotate(var(--rz-rot, 0deg))
+        scale(var(--rz-sx, 1), var(--rz-sy, 1));
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .motion-reduce\:active\:scale-100:active {
+      --rz-sx: 1;
+      --rz-sy: 1;
+      transform: translate(var(--tw-translate-x, 0), var(--tw-translate-y, 0))
+        rotate(var(--rz-rot, 0deg))
+        scale(var(--rz-sx, 1), var(--rz-sy, 1));
     }
   }
 }

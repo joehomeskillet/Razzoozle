@@ -44,6 +44,10 @@ it.each(["de", "en", "es", "fr", "it", "zh"])(
 
     expect(i18n.t("manager:theme.scrim", { value: 42 })).toContain("42")
     expect(i18n.t("manager:theme.preview.sampleAnswer", { label: "D" })).toContain("D")
+    expect(i18n.t("manager:theme.templates.deleteConfirm", { name: "Herbst" })).toContain("Herbst")
+    for (const key of ["importError", "readError"]) {
+      expect(i18n.exists(`manager:theme.templates.${key}`)).toBe(true)
+    }
     for (const key of ["teamsTiers", "statesMisc"]) {
       expect(i18n.exists(`manager:theme.tokens.${key}.title`)).toBe(true)
     }

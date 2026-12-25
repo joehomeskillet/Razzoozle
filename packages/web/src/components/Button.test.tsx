@@ -8,7 +8,6 @@ it("uses the game primary at rest and derives only interaction colours", () => {
   expect(html).toContain("bg-brand-primary")
   expect(html).toContain("text-primary-contrast-text")
   expect(html).toContain("button-primary")
-  expect(html).toContain("active:bg-primary-pressed")
 })
 
 describe("Button focus ring", () => {

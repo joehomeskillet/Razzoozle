@@ -126,6 +126,24 @@ beforeEach(() => {
 })
 afterEach(cleanup)
 
+it("loads the requested quiz after an unanswered config request", async () => {
+  useManagerStore.setState({ config: null })
+  installBrowser("/manager/quizz/quiz-1")
+  await mount()
+
+  expect(emitted(EVENTS.QUIZZ.GET)).toEqual([])
+  expect(emitted(EVENTS.MANAGER.GET_CONFIG)).toHaveLength(1)
+  const firstAck = emitted(EVENTS.MANAGER.GET_CONFIG)[0]
+  expect(firstAck).toBeTypeOf("function")
+  act(() => firstAck(new Error("operation has timed out")))
+
+  expect(emitted(EVENTS.MANAGER.GET_CONFIG)).toHaveLength(2)
+  const secondAck = emitted(EVENTS.MANAGER.GET_CONFIG)[1]
+  act(() => secondAck(null, true, "7"))
+  fire(EVENTS.MANAGER.CONFIG, {})
+  expect(emitted(EVENTS.QUIZZ.GET)).toEqual(["quiz-1"])
+})
+
 it("replaces the editor entry only after a blocked Back has returned to it", async () => {
   const browser = installBrowser("/manager/config/quiz", "/manager/quizz")
   await mount()

@@ -16,7 +16,7 @@ export default function QuestionPreview({ question }: Props) {
   // Slider: Bereich min–max [unit]
   if (question.type === "slider") {
     return (
-      <div className="relative z-10 flex h-4 items-center justify-center rounded-md border border-gray-300 text-xs font-semibold text-gray-500">
+      <div className="relative z-10 h-4 truncate rounded-md border border-gray-300 px-1 text-center text-xs leading-3.5 font-semibold text-gray-500">
         {question.min}–{question.max}
         {question.unit ? ` ${question.unit}` : ""}
       </div>
@@ -244,6 +244,7 @@ export default function QuestionPreview({ question }: Props) {
         {pinSpace === "image" ? (
           <div className="relative mx-auto max-h-10 w-auto">
             <img
+              key={media.url}
               src={media.url}
               alt=""
               className="mx-auto max-h-10 w-auto rounded-md object-contain"
@@ -254,8 +255,9 @@ export default function QuestionPreview({ question }: Props) {
             {dots}
           </div>
         ) : (
-          <div className="relative aspect-video w-full overflow-hidden rounded-md border border-line bg-surface-2">
+          <div className="relative aspect-video h-10 overflow-hidden md:h-14 rounded-md border border-line bg-surface-2">
             <img
+              key={media.url}
               src={media.url}
               alt=""
               className="pointer-events-none h-full w-full object-contain"

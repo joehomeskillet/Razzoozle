@@ -1,6 +1,13 @@
 {
+  "entry": {
+    "teachers": "Para docentes",
+    "back": "Volver al PIN",
+    "about": "Acerca de Razzoozle",
+    "source": "Código fuente"
+  },
   "home": "Ir al inicio",
   "back": "Atrás",
+  "skipToContent": "Saltar al contenido",
   "networkError": "Error de red",
   "offlinePage": {
     "title": "Conexión interrumpida",

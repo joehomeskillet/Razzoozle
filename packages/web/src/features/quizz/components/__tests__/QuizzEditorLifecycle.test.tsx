@@ -271,6 +271,25 @@ const stubLocks = () => {
     },
   })
 }
+/** Reports attribute writes like the browser does: at once to takeRecords, later to the callback. */
+class AttributeObserver {
+  private records: string[] = []
+  private readonly callback: () => void
+  constructor(callback: () => void) { this.callback = callback }
+  observe(node: DomElement, { attributeFilter }: { attributeFilter: string[] }) {
+    const record = (name: string) => {
+      if (!attributeFilter.includes(name)) return
+      this.records.push(name)
+      queueMicrotask(() => { if (this.takeRecords().length > 0) this.callback() })
+    }
+    const { setAttribute, removeAttribute } = node
+    node.setAttribute = (name, value) => { setAttribute(name, value); record(name) }
+    node.removeAttribute = (name) => { removeAttribute(name); record(name) }
+    this.disconnect = () => { Object.assign(node, { setAttribute, removeAttribute }) }
+  }
+  takeRecords() { return this.records.splice(0) }
+  disconnect() {}
+}
 /** The page ends without any event or cleanup that could still write a draft. */
 const crash = async () => {
   const items = Array.from({ length: localStorage.length }, (_, index) => localStorage.key(index)!)
@@ -367,7 +386,7 @@ beforeEach(() => {
           listeners.set(element, [...(listeners.get(element) ?? []), { type, listener, capture }])
         },
         querySelectorAll: (selector: string) => descendants(element).filter((node) =>
-          selector === "[aria-label]" ? node.hasAttribute("aria-label") : node.tagName.toLowerCase() === selector),
+          selector === "[aria-label]" ? node.hasAttribute("aria-label") : node.tagName.toLowerCase() === selector.replace("aside ", "")),
         querySelector: (selector: string) => descendants(element).find((node) =>
           selector === `[data-testid="${node.getAttribute("data-testid")}"]` || node.tagName.toLowerCase() === selector) ?? null,
         insertBefore: (child: DomElement, sibling: DomElement) => {
@@ -398,6 +417,7 @@ beforeEach(() => {
   vi.stubGlobal("window", doc.defaultView)
   vi.stubGlobal("self", doc.defaultView)
   vi.stubGlobal("scrollTo", vi.fn())
+  vi.stubGlobal("MutationObserver", AttributeObserver)
   vi.stubGlobal("document", doc)
   vi.stubGlobal("localStorage", {
     getItem: (key: string) => storage.get(key) ?? null,
@@ -429,14 +449,75 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
-it("requires a title before saving a new quiz", async () => {
-  Object.assign(document, { getElementById: () => null })
+it("reports a missing title and then a missing question once, at the field and without a toast", async () => {
   await mount("/manager/quizz/")
-  act(() => editor.updateQuestion(0, question))
+  const expectFieldError = (field: DomElement, message: string) => {
+    expect(field.getAttribute("aria-invalid")).toBe("true")
+    expect(document.getElementById(field.getAttribute("aria-describedby")!)?.textContent).toBe(message)
+    expect(descendants(container).filter((node) => Reflect.get(node, "textContent") === message)).toHaveLength(1)
+  }
+  const field = (label: string) =>
+    descendants(container).find((node) => node.getAttribute("aria-label") === label)!
+
+  const title = field("quizz:subjectInputLabel")
+  act(pressSave)
+  expectFieldError(title, "errors:quizz.subjectEmpty")
+  expect(document.activeElement).toBe(title)
+
+  // Saving again with the same mistake leads back to the field.
+  Object.assign(document, { activeElement: null })
+  act(pressSave)
+  expect(document.activeElement).toBe(title)
+
+  act(() => editor.setSubject(quizz.subject))
+  act(pressSave)
+  const text = field("quizz:question.inputLabel")
+  expectFieldError(text, "Slide 1: errors:quizz.questionEmpty")
+  await vi.waitFor(() => expect(document.activeElement).toBe(text))
+
+  expect(io.toast.error).not.toHaveBeenCalled()
+  expect(sent(EVENTS.QUIZZ.SAVE)).toEqual([])
+})
+
+it.each([
+  ["errors:quizz.questionEmpty", { ...question, question: "" }],
+  ["quizz:wortarten.tokensMismatch", {
+    type: "wortarten", question: "Words", sentence: "Der Hund rennt.", tokens: ["Der", "Hund", "bellt"],
+    posSet: ["Artikel", "Nomen", "Verb"], solutions: [0, 1, 2], cooldown: 5, time: 30,
+  }],
+])("reports %s of a resumed save in one replaceable toast", async (message, stale) => {
+  localStorage.setItem(JSON.stringify(["razzoozle:editor-draft", "test", "quiz", null, "draft-1"]), JSON.stringify({
+    savedAt: 1, updatedAt: null, subject: "Edited", themeId: "", questions: [question],
+    unconfirmedCreate: {
+      requestId: "request-1", snapshot: JSON.stringify({ subject: "Sent", themeId: "", questions: [stale] }),
+    },
+  }))
+  await mount("/manager/quizz/")
+  await act(async () => click("quizz:editor.restoreDraft"))
   act(pressSave)
 
-  expect(io.toast.error).toHaveBeenCalledWith("errors:quizz.subjectEmpty")
-  expect(io.emit.mock.calls.map(([event]) => event)).not.toContain(EVENTS.QUIZZ.SAVE)
+  expect(io.toast.error).toHaveBeenCalledExactlyOnceWith(message, { id: "editor-validation" })
+  expect(sent(EVENTS.QUIZZ.SAVE)).toEqual([])
+})
+
+it("starts its headings with one h1 and lists the settings as h2", async () => {
+  await mount("/manager/quizz/quiz-1")
+  act(() => reply(EVENTS.QUIZZ.DATA, quizz))
+  const headings = () => descendants(container).filter((node) => /^H\d$/.test(node.tagName))
+
+  expect(headings().map((node) => node.tagName)).toEqual(["H1", "H2", "H2", "H2"])
+  expect(Reflect.get(headings()[0], "textContent")).toBe("Quiz")
+  act(() => editor.setSubject(""))
+  expect(Reflect.get(headings()[0], "textContent")).toBe("quizz:subjectInputLabel")
+})
+
+it("leaves the arrow of the design choice to the select", async () => {
+  await mount("/manager/quizz/quiz-1")
+  act(() => reply(EVENTS.QUIZZ.DATA, quizz))
+  const label = descendants(container).find((node) =>
+    node.tagName === "LABEL" && descendants(node).some((child) => child.tagName === "SELECT"))!
+
+  expect(descendants(label).map((node) => node.tagName.toUpperCase())).not.toContain("SVG")
 })
 
 it("requires an explicit answer on a new question and after removing its marked answer", async () => {
@@ -450,7 +531,13 @@ it("requires an explicit answer on a new question and after removing its marked 
   expect(mark("A")["aria-pressed"]).toBe(false)
   expect(hasText("errors:quizz.noSolution")).toBe(true)
   act(pressSave)
-  expect(io.toast.error).toHaveBeenCalledWith("errors:quizz.noSolution")
+  const messages = descendants(container).filter((node) =>
+    String(Reflect.get(node, "textContent")).endsWith("errors:quizz.noSolution") && node.tagName === "P" && !Reflect.get(node, "hidden"))
+  expect(messages.map((node) => Reflect.get(node, "textContent"))).toEqual(["errors:quizz.noSolution"])
+  const first = descendants(container).find((node) => node.getAttribute("aria-label") === "quizz:markAnswerCorrectLabel A")!
+  expect(first.getAttribute("aria-invalid")).toBe("true")
+  expect(first.getAttribute("aria-describedby")).toBe(messages[0].getAttribute("id"))
+  expect(io.toast.error).not.toHaveBeenCalled()
   expect(sent(EVENTS.QUIZZ.SAVE)).toEqual([])
 
   act(() => mark("C").onClick())
@@ -483,7 +570,7 @@ it("blocks leaving with an unopened Wortarten slide until its words match the se
   expect(router.state.location.pathname).toBe("/manager/quizz/quiz-1")
   expect(editor.currentIndex).toBe(1)
   expect(button(container, "manager:editor.discard")).toBeUndefined()
-  expect(io.toast.error).toHaveBeenCalledWith("quizz:wortarten.tokensMismatch")
+  expect(io.toast.error).not.toHaveBeenCalled()
   const sentence = descendants(container).find((node) => propsOf(node)?.placeholder === "quizz:wortarten.sentencePlaceholder")!
   expect(sentence.getAttribute("aria-invalid")).toBe("true")
   const description = document.getElementById(sentence.getAttribute("aria-describedby")!)
@@ -513,6 +600,57 @@ it("opens a legacy slider and flags its unreachable answer when saving", async (
   expect(sent(EVENTS.QUIZZ.UPDATE)).toEqual([
     expect.objectContaining({ questions: [expect.objectContaining({ correct: 6, step: 3 })] }),
   ])
+})
+
+const sliderField = (name: string) => {
+  const label = descendants(container).find((node) => node.tagName === "LABEL" &&
+    descendants(node).some((child) => Reflect.get(child, "textContent") === `quizz:slider.${name}`))!
+  return descendants(label).find((node) => node.tagName === "INPUT")!
+}
+const changeSlider = (name: string, value: string) => act(() => {
+  propsOf(sliderField(name)).onChange({ target: { value } })
+})
+const describedTexts = (node: DomElement) => (node.getAttribute("aria-describedby") ?? "").split(" ").filter(Boolean)
+  .map((id) => document.getElementById(id)?.textContent)
+
+it("reuses the slider field error on save and keeps it until corrected", async () => {
+  await mount("/manager/quizz/quiz-1")
+  act(() => reply(EVENTS.QUIZZ.DATA, {
+    ...quizz, questions: [{ ...question, type: "slider", min: 0, max: 10, correct: 5, step: 1 }],
+  }))
+  const step = sliderField("step")
+  changeSlider("step", "0")
+  act(pressSave)
+  expect(step.getAttribute("aria-invalid")).toBe("true")
+  expect(describedTexts(step)).toEqual(["errors:quizz.sliderStepPositive"])
+
+  // Another field takes the save error away, but the step is still wrong.
+  changeSlider("max", "20")
+  expect(step.getAttribute("aria-invalid")).toBe("true")
+  expect(describedTexts(step)).toEqual(["errors:quizz.sliderStepPositive"])
+
+  act(pressSave)
+  changeSlider("step", "1")
+  expect(step.getAttribute("aria-invalid")).toBeNull()
+  expect(step.getAttribute("aria-describedby")).toBeNull()
+})
+
+it("keeps an error that the slider field gets while the save error is shown", async () => {
+  await mount("/manager/quizz/quiz-1")
+  act(() => reply(EVENTS.QUIZZ.DATA, {
+    ...quizz, questions: [{ ...question, type: "slider", min: 0, max: 10, correct: 5, step: 3 }],
+  }))
+  const correct = sliderField("correct")
+  act(pressSave)
+  expect(describedTexts(correct)).toEqual(["Slide 1: errors:quizz.sliderOffGrid"])
+
+  changeSlider("correct", "9007199254740993")
+  expect(correct.getAttribute("aria-invalid")).toBe("true")
+  expect(describedTexts(correct)).toEqual(["errors:quizz.sliderBounds"])
+
+  changeSlider("correct", "6")
+  expect(correct.getAttribute("aria-invalid")).toBeNull()
+  expect(correct.getAttribute("aria-describedby")).toBeNull()
 })
 
 it("saves a true/false question with an explicitly marked answer after a type switch", async () => {
@@ -760,7 +898,7 @@ it("drops the save error of a word list once its questions are created", async (
   typeInto(WORD, "Hund")
   typeInto(TRANSLATION, "chien")
   act(pressSave)
-  const [message] = io.toast.error.mock.lastCall!
+  const message = "errors:quizz.questionEmpty"
   expect(hasText(message)).toBe(true)
 
   press("quizz:vokabel.createQuestions")
@@ -773,7 +911,7 @@ it("keeps the save error of a slide while another slide is changed", async () =>
   await mount("/manager/quizz/quiz-1")
   act(() => reply(EVENTS.QUIZZ.DATA, { ...quizz, questions: [{ ...question, question: "" }, question] }))
   act(pressSave)
-  const [message] = io.toast.error.mock.lastCall!
+  const message = "errors:quizz.questionEmpty"
   expect(hasText(message)).toBe(true)
 
   act(() => editor.setCurrentIndex(1))
@@ -868,11 +1006,11 @@ it.each([
 
   act(pressSave)
 
-  expect(io.toast.error).toHaveBeenCalledWith("errors:quizz.answerEmpty")
+  expect(io.toast.error).not.toHaveBeenCalled()
   expect(answer.getAttribute("aria-invalid")).toBe("true")
   expect(title.getAttribute("aria-invalid")).toBeNull()
   const description = document.getElementById(answer.getAttribute("aria-describedby")!)
-  expect(description?.textContent).toBe("Slide 1: errors:quizz.answerEmpty")
+  expect(description?.textContent).toBe("errors:quizz.answerEmpty")
   await vi.waitFor(() => expect(document.activeElement).toBe(answer))
   expect(answer.getAttribute("aria-labelledby")).toBe(label.getAttribute("id"))
 })
@@ -1866,7 +2004,8 @@ it("blocks a stale word list in template mode and accepts the shipped punctuatio
   act(pressSave)
   expect(io.updateTemplate).not.toHaveBeenCalled()
   expect(editor.currentIndex).toBe(1)
-  expect(io.toast.error).toHaveBeenCalledWith("quizz:wortarten.tokensMismatch")
+  expect(hasText("quizz:wortarten.tokensMismatch")).toBe(true)
+  expect(io.toast.error).not.toHaveBeenCalled()
 
   act(() => editor.updateQuestion(1, { sentence: questions[1].sentence }))
   act(pressSave)

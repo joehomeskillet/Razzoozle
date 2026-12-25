@@ -1,7 +1,7 @@
 import { submissionFormValidator } from "@razzoozle/common/validators/submission"
 import { describe, expect, it } from "vitest"
 
-import { prepareSubmission } from "./submitAttempt"
+import { newSubmissionId, prepareSubmission } from "./submitAttempt"
 
 const question = {
   question: "What is 2+2?",
@@ -14,53 +14,39 @@ const question = {
 
 const safeId = /^[A-Za-z0-9_-]{1,74}$/
 
+it("mints a distinct safe id for a fresh submission", () => {
+  const first = newSubmissionId()
+  const second = newSubmissionId()
+  expect(first).toMatch(safeId)
+  expect(second).toMatch(safeId)
+  expect(second).not.toBe(first)
+})
+
 describe("prepareSubmission", () => {
-  it("mints a new id for each fresh submission and keeps the chosen category", () => {
-    const first = prepareSubmission({
-      submittedBy: "Anna",
-      question,
-      category: "science",
-    })
-    expect(first.ok).toBe(true)
-    if (!first.ok) return
-
-    const second = prepareSubmission({
-      submittedBy: "Anna",
-      question,
-      category: "science",
-    })
-    expect(second.ok).toBe(true)
-    if (!second.ok) return
-
-    expect(second.body.id).not.toBe(first.body.id)
-    expect(second.body.id).toMatch(safeId)
-    expect(second.body.category).toBe("science")
-
-    const corrected = prepareSubmission({
+  it("keeps the chosen category and produces a valid submission body", () => {
+    const prepared = prepareSubmission({
       submittedBy: "Anna",
       question,
       category: "history",
     })
-    expect(corrected.ok).toBe(true)
-    if (!corrected.ok) return
+    expect(prepared.ok).toBe(true)
+    if (!prepared.ok) return
 
-    expect(corrected.body.id).not.toBe(first.body.id)
-    expect(corrected.body.id).toMatch(safeId)
-    expect(corrected.body.category).toBe("history")
+    expect(prepared.body.category).toBe("history")
     expect(
-      submissionFormValidator.safeParse({ ...corrected.body }).success,
+      submissionFormValidator.safeParse({ ...prepared.body, id: newSubmissionId() }).success,
     ).toBe(true)
     expect(
-      submissionFormValidator.safeParse({ ...corrected.body, id: "bad id" })
+      submissionFormValidator.safeParse({ ...prepared.body, id: "bad id" })
         .success,
     ).toBe(false)
     expect(
-      submissionFormValidator.safeParse({ ...corrected.body, id: "a".repeat(75) })
+      submissionFormValidator.safeParse({ ...prepared.body, id: "a".repeat(75) })
         .success,
     ).toBe(false)
   })
 
-  it("does not mint an id for a form the validator rejects", () => {
+  it("reports the invalid field when preparation fails", () => {
     const rejected = prepareSubmission({
       submittedBy: "",
       question,

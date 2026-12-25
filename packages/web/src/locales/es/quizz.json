@@ -5,7 +5,6 @@
   "answersCountSuffix": " respuestas",
   "deleteQuestion": "Eliminar pregunta",
   "markAnswerCorrectLabel": "Marcar la respuesta {{label}} como correcta",
-  "noQuestionYet": "Aún no hay preguntas",
   "question": {
     "removeOption": "Quitar opción",
     "addMediaHint": "Añade una imagen, video o audio a tu pregunta",
@@ -68,6 +67,7 @@
   "subjectInputLabel": "Título del cuestionario",
   "titleQuizzPlaceholder": "Título del cuestionario...",
   "type": {
+    "unknown": "Tipo de pregunta desconocido",
     "bonusQuestion": "Pregunta bonus (puntos dobles)",
     "boolean": "Verdadero / Falso",
     "choice": "Selección",
@@ -109,7 +109,6 @@
     "selectType": "Seleccionar tipo de pregunta"
   },
   "multipleSelect": {
-    "minSolutionsHint": "Marcar al menos 2 respuestas correctas",
     "submitButton": "Enviar respuestas",
     "selectHint": "Selecciona todas las correctas"
   },
@@ -234,14 +233,14 @@
     "slideError": "Diapositiva {{index}}: {{message}}",
     "restoreDraft": "Restaurar",
     "conflictTitle": "El cuestionario se modificó en otro lugar",
-    "conflictDescription": "Vuelve a cargar la versión actual o sobrescríbela con tus cambios.",
+    "conflictDescription": "«Volver a cargar» descarta tus cambios sin guardar. «Sobrescribir de todos modos» reemplaza la versión guardada.",
     "reload": "Volver a cargar",
     "overwrite": "Sobrescribir de todos modos",
     "testDirty": "La prueba abre la versión guardada. Guarda primero para probar tus cambios.",
     "templateDirty": "La plantilla usa la versión guardada. Guarda primero para incluir tus cambios.",
     "useSaved": "Usar la versión guardada",
     "saveReconciling": "Conexión interrumpida. El estado guardado se comprobará al reconectar.",
-    "sessionExpired": "Tu sesión ha caducado. Tu borrador sigue guardado en este dispositivo. Vuelve a iniciar sesión.",
+    "sessionExpired": "Tu sesión ya no está activa. Tu borrador sigue guardado en este dispositivo. Vuelve a iniciar sesión.",
     "deletedTitle": "Este cuestionario se ha eliminado",
     "deletedDescription": "Puedes guardar tu versión como un cuestionario nuevo.",
     "saveAsNew": "Guardar como cuestionario nuevo",
@@ -262,21 +261,25 @@
     "minItemsRequired": "Se requieren al menos 2 elementos"
   },
   "fillBlank": {
+    "groupLegend": "Hueco {{index}}",
     "addSlot": "Añadir hueco",
     "placeholder": "Texto o hueco",
     "optionPlaceholder": "Opción",
     "removeSlot": "Quitar hueco",
     "optionsLabel": "Opciones del hueco",
-    "correctOption": "Opción correcta",
+    "correctOption": "Opción correcta {{index}}",
+    "removeOption": "Quitar opción {{index}}",
     "minSlotsRequired": "Se requiere al menos 1 hueco"
   },
   "matching": {
+    "groupLegend": "Par {{index}}",
     "addItem": "Añadir par",
     "labelPlaceholder": "Etiqueta izquierda",
     "optionPlaceholder": "Opción derecha",
     "removeItem": "Quitar par",
     "optionsLabel": "Opciones",
-    "correctOption": "Opción correcta",
+    "correctOption": "Opción correcta {{index}}",
+    "removeOption": "Quitar opción {{index}}",
     "minItemsRequired": "Se requiere al menos 1 par"
   },
   "dropPin": {

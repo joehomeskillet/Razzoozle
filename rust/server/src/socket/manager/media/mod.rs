@@ -8,7 +8,11 @@ use image::codecs::webp::WebPEncoder;
 use image::io::Reader as ImageReader;
 use image::{ColorType, DynamicImage};
 use razzoozle_protocol::constants;
-use socketioxide::extract::{Data, SocketRef, TryData};
+use socketioxide::adapter::LocalAdapter;
+use socketioxide::extract::{AckSender, SocketRef, TryData};
+use socketioxide::handler::{FromMessageParts, Value};
+use socketioxide::socket::Socket;
+use std::convert::Infallible;
 use std::io::Cursor;
 use std::sync::Arc;
 use tokio::sync::Mutex;
@@ -16,6 +20,37 @@ use uuid::Uuid;
 
 mod files;
 mod validate;
+
+// Keep the event replies for the editor and picker, which send no acknowledgement ID.
+struct MediaAck(Option<AckSender>);
+
+impl FromMessageParts<LocalAdapter> for MediaAck {
+    type Error = Infallible;
+
+    fn from_message_parts(
+        socket: &Arc<Socket<LocalAdapter>>,
+        value: &mut Value,
+        ack_id: &Option<i64>,
+    ) -> Result<Self, Self::Error> {
+        Ok(Self(if ack_id.is_some() {
+            Some(AckSender::from_message_parts(socket, value, ack_id)?)
+        } else {
+            None
+        }))
+    }
+}
+
+fn send_media_error(socket: &SocketRef, ack: Option<AckSender>, error: &str) {
+    let unauthorized = error == "errors:class.unauthorized";
+    if let Some(ack) = ack {
+        ack.send(error).ok();
+    } else if !unauthorized {
+        socket.emit(constants::media::ERROR, error).ok();
+    }
+    if unauthorized {
+        socket.emit(constants::manager::UNAUTHORIZED, &()).ok();
+    }
+}
 
 /// Long edge of a stored upload. Generated images keep their own size.
 const UPLOAD_MAX_EDGE: u32 = 1600;
@@ -79,12 +114,44 @@ pub fn register(socket: &SocketRef, ctx: HandlerCtx) {
     register_delete(socket, ctx, scope);
 }
 
+async fn send_media_list(
+    socket: &SocketRef,
+    pool: &Option<sqlx::PgPool>,
+    me: Option<i64>,
+    owner_id: i64,
+    scope: Option<&str>,
+) {
+    match db::get_media_list(pool, me, owner_id, scope).await {
+        Ok(media_list) => socket.emit(constants::media::DATA, &media_list).ok(),
+        Err(error) => socket.emit(constants::media::ERROR, &error).ok(),
+    };
+}
+
+/// Confirms a stored upload before its list. A `loadFailed` after the confirmation is
+/// about the list only. The URL lets the client use the file without that list.
+async fn confirm_upload(
+    socket: &SocketRef,
+    pool: &Option<sqlx::PgPool>,
+    me: Option<i64>,
+    owner_id: i64,
+    scope: &str,
+    url: &str,
+) {
+    socket
+        .emit(
+            constants::media::UPLOAD_SUCCESS,
+            &serde_json::json!({ "url": url }),
+        )
+        .ok();
+    send_media_list(socket, pool, me, owner_id, Some(scope)).await;
+}
+
 fn register_list(socket: &SocketRef, ctx: HandlerCtx, scope: Arc<Mutex<&'static str>>) {
     socket.on(constants::media::LIST, {
         let ctx = ctx.clone();
 
         // TryData runs when the client emits no payload. Data<Option<Value>> does not.
-        move |socket: SocketRef, TryData(payload): TryData<serde_json::Value>| {
+        move |socket: SocketRef, MediaAck(ack): MediaAck, TryData(payload): TryData<serde_json::Value>| {
             let ctx = ctx.clone();
             let scope = scope.clone();
 
@@ -94,7 +161,7 @@ fn register_list(socket: &SocketRef, ctx: HandlerCtx, scope: Arc<Mutex<&'static 
                 let user = match ctx.require_user().await {
                     Some(user) => user,
                     None => {
-                        socket.emit(constants::manager::UNAUTHORIZED, &()).ok();
+                        send_media_error(&socket, ack, "errors:class.unauthorized");
                         return;
                     }
                 };
@@ -106,13 +173,18 @@ fn register_list(socket: &SocketRef, ctx: HandlerCtx, scope: Arc<Mutex<&'static 
 
                 // Picker requests without a scope leave the manager filter intact.
                 let requested_scope = payload.as_ref().ok().and_then(super::list_scope);
+                if let Some(ack) = ack {
+                    match db::get_media_list(&ctx.db_pool, me, user.user_id, requested_scope).await {
+                        Ok(list) => ack.send(&(list,)).ok(),
+                        Err(error) => ack.send(&error).ok(),
+                    };
+                    return;
+                }
                 if let Some(requested) = requested_scope {
                     *scope = requested;
                 }
 
-                let media_list =
-                    db::get_media_list(&ctx.db_pool, me, user.user_id, requested_scope).await;
-                socket.emit(constants::media::DATA, &media_list).ok();
+                send_media_list(&socket, &ctx.db_pool, me, user.user_id, requested_scope).await;
             });
         }
     });
@@ -122,7 +194,7 @@ fn register_upload(socket: &SocketRef, ctx: HandlerCtx, scope: Arc<Mutex<&'stati
     socket.on(constants::media::UPLOAD, {
         let ctx = ctx.clone();
 
-        move |socket: SocketRef, Data::<serde_json::Value>(payload)| {
+        move |socket: SocketRef, MediaAck(ack): MediaAck, TryData(payload): TryData<serde_json::Value>| {
             let ctx = ctx.clone();
             let scope = scope.clone();
 
@@ -132,10 +204,11 @@ fn register_upload(socket: &SocketRef, ctx: HandlerCtx, scope: Arc<Mutex<&'stati
                 let user = match ctx.require_user().await {
                     Some(user) => user,
                     None => {
-                        socket.emit(constants::manager::UNAUTHORIZED, &()).ok();
+                        send_media_error(&socket, ack, "errors:class.unauthorized");
                         return;
                     }
                 };
+                let payload = payload.unwrap_or_default();
                 let me = if user.role == "admin" {
                     None
                 } else {
@@ -150,7 +223,7 @@ fn register_upload(socket: &SocketRef, ctx: HandlerCtx, scope: Arc<Mutex<&'stati
                     match validate::validate_upload_payload(&payload) {
                         Ok(data) => data,
                         Err(error_msg) => {
-                            socket.emit(constants::media::ERROR, &error_msg).ok();
+                            send_media_error(&socket, ack, &error_msg);
                             return;
                         }
                     };
@@ -159,7 +232,7 @@ fn register_upload(socket: &SocketRef, ctx: HandlerCtx, scope: Arc<Mutex<&'stati
                 let (mime, buffer) = match validate::decode_data_url(data_url) {
                     Ok(result) => result,
                     Err(e) => {
-                        socket.emit(constants::media::ERROR, &e).ok();
+                        send_media_error(&socket, ack, &e);
                         return;
                     }
                 };
@@ -169,7 +242,7 @@ fn register_upload(socket: &SocketRef, ctx: HandlerCtx, scope: Arc<Mutex<&'stati
                     match validate::infer_type_and_validate_mime(&mime, category) {
                         Ok(result) => result,
                         Err(e) => {
-                            socket.emit(constants::media::ERROR, &e).ok();
+                            send_media_error(&socket, ack, &e);
                             return;
                         }
                     };
@@ -184,13 +257,11 @@ fn register_upload(socket: &SocketRef, ctx: HandlerCtx, scope: Arc<Mutex<&'stati
                     let (webp_bytes, w, h) = match transcode_result {
                         Ok(Ok(v)) => v,
                         Ok(Err(e)) => {
-                            socket.emit(constants::media::ERROR, &e).ok();
+                            send_media_error(&socket, ack, &e);
                             return;
                         }
                         Err(_) => {
-                            socket
-                                .emit(constants::media::ERROR, "errors:media.saveFailed")
-                                .ok();
+                            send_media_error(&socket, ack, "errors:media.saveFailed");
                             return;
                         }
                     };
@@ -217,7 +288,7 @@ fn register_upload(socket: &SocketRef, ctx: HandlerCtx, scope: Arc<Mutex<&'stati
 
                 // Validate asset ID
                 if let Err(e) = safe_asset_id(&asset_id) {
-                    socket.emit(constants::media::ERROR, &e).ok();
+                    send_media_error(&socket, ack, &e);
                     return;
                 }
 
@@ -231,14 +302,12 @@ fn register_upload(socket: &SocketRef, ctx: HandlerCtx, scope: Arc<Mutex<&'stati
                 .await;
 
                 if let Ok(Err(e)) = write_result {
-                    socket.emit(constants::media::ERROR, &e).ok();
+                    send_media_error(&socket, ack, &e);
                     return;
                 }
 
                 if write_result.is_err() {
-                    socket
-                        .emit(constants::media::ERROR, "errors:media.saveFailed")
-                        .ok();
+                    send_media_error(&socket, ack, "errors:media.saveFailed");
                     return;
                 }
 
@@ -262,13 +331,15 @@ fn register_upload(socket: &SocketRef, ctx: HandlerCtx, scope: Arc<Mutex<&'stati
                 .await
                 {
                     Ok(_) => {
-                        socket.emit(constants::media::UPLOAD_SUCCESS, &()).ok();
-                        let media_list =
-                            db::get_media_list(&ctx.db_pool, me, user.user_id, Some(*scope)).await;
-                        socket.emit(constants::media::DATA, &media_list).ok();
+                        if let Some(ack) = ack {
+                            ack.send(&true).ok();
+                        } else {
+                            confirm_upload(&socket, &ctx.db_pool, me, user.user_id, *scope, &url)
+                                .await;
+                        }
                     }
                     Err(e) => {
-                        socket.emit(constants::media::ERROR, &e).ok();
+                        send_media_error(&socket, ack, &e);
                     }
                 }
             });
@@ -280,7 +351,7 @@ fn register_delete(socket: &SocketRef, ctx: HandlerCtx, scope: Arc<Mutex<&'stati
     socket.on(constants::media::DELETE, {
         let ctx = ctx.clone();
 
-        move |socket: SocketRef, Data::<serde_json::Value>(payload)| {
+        move |socket: SocketRef, MediaAck(ack): MediaAck, TryData(payload): TryData<serde_json::Value>| {
             let ctx = ctx.clone();
             let scope = scope.clone();
 
@@ -290,10 +361,11 @@ fn register_delete(socket: &SocketRef, ctx: HandlerCtx, scope: Arc<Mutex<&'stati
                 let user = match ctx.require_user().await {
                     Some(user) => user,
                     None => {
-                        socket.emit(constants::manager::UNAUTHORIZED, &()).ok();
+                        send_media_error(&socket, ack, "errors:class.unauthorized");
                         return;
                     }
                 };
+                let payload = payload.unwrap_or_default();
                 let me = if user.role == "admin" {
                     None
                 } else {
@@ -307,14 +379,14 @@ fn register_delete(socket: &SocketRef, ctx: HandlerCtx, scope: Arc<Mutex<&'stati
                 let id = match validate::validate_delete_payload(&payload) {
                     Ok(id) => id,
                     Err(error_msg) => {
-                        socket.emit(constants::media::ERROR, &error_msg).ok();
+                        send_media_error(&socket, ack, &error_msg);
                         return;
                     }
                 };
 
                 // Validate ID safety
                 if let Err(e) = safe_asset_id(id) {
-                    socket.emit(constants::media::ERROR, &e).ok();
+                    send_media_error(&socket, ack, &e);
                     return;
                 }
 
@@ -322,12 +394,12 @@ fn register_delete(socket: &SocketRef, ctx: HandlerCtx, scope: Arc<Mutex<&'stati
                 let media_entry = match files::get_media_asset_by_id(&ctx.db_pool, id, me).await {
                     Some(entry) => entry,
                     None => {
-                        socket
-                            .emit(constants::media::ERROR, "errors:media.notFound")
-                            .ok();
-                        let media_list =
-                            db::get_media_list(&ctx.db_pool, me, user.user_id, Some(*scope)).await;
-                        socket.emit(constants::media::DATA, &media_list).ok();
+                        let refresh = ack.is_none();
+                        send_media_error(&socket, ack, "errors:media.notFound");
+                        if refresh {
+                            send_media_list(&socket, &ctx.db_pool, me, user.user_id, Some(*scope))
+                                .await;
+                        }
                         return;
                     }
                 };
@@ -336,18 +408,14 @@ fn register_delete(socket: &SocketRef, ctx: HandlerCtx, scope: Arc<Mutex<&'stati
                 let category = match media_entry.get("category").and_then(|v| v.as_str()) {
                     Some(cat) => cat,
                     None => {
-                        socket
-                            .emit(constants::media::ERROR, "errors:media.notFound")
-                            .ok();
+                        send_media_error(&socket, ack, "errors:media.notFound");
                         return;
                     }
                 };
                 let filename = match media_entry.get("filename").and_then(|v| v.as_str()) {
                     Some(f) => f,
                     None => {
-                        socket
-                            .emit(constants::media::ERROR, "errors:media.notFound")
-                            .ok();
+                        send_media_error(&socket, ack, "errors:media.notFound");
                         return;
                     }
                 };
@@ -361,31 +429,29 @@ fn register_delete(socket: &SocketRef, ctx: HandlerCtx, scope: Arc<Mutex<&'stati
                 .await;
 
                 if let Ok(Err(e)) = disk_result {
-                    socket.emit(constants::media::ERROR, &e).ok();
+                    send_media_error(&socket, ack, &e);
                     return;
                 }
 
                 if disk_result.is_err() {
-                    socket
-                        .emit(constants::media::ERROR, "errors:media.saveFailed")
-                        .ok();
+                    send_media_error(&socket, ack, "errors:media.saveFailed");
                     return;
                 }
 
                 // Delete from database (owner-scoped)
-                if !db::delete_media_asset(&ctx.db_pool, id, me).await {
-                    socket
-                        .emit(constants::media::ERROR, "errors:media.notFound")
-                        .ok();
-                    let media_list =
-                        db::get_media_list(&ctx.db_pool, me, user.user_id, Some(*scope)).await;
-                    socket.emit(constants::media::DATA, &media_list).ok();
-                    return;
+                let deleted = db::delete_media_asset(&ctx.db_pool, id, me).await;
+                match ack {
+                    Some(ack) if deleted => {
+                        ack.send(&true).ok();
+                    }
+                    Some(ack) => send_media_error(&socket, Some(ack), "errors:media.notFound"),
+                    None => {
+                        if !deleted {
+                            send_media_error(&socket, None, "errors:media.notFound");
+                        }
+                        send_media_list(&socket, &ctx.db_pool, me, user.user_id, Some(*scope)).await;
+                    }
                 }
-
-                let media_list =
-                    db::get_media_list(&ctx.db_pool, me, user.user_id, Some(*scope)).await;
-                socket.emit(constants::media::DATA, &media_list).ok();
             });
         }
     });
@@ -394,7 +460,135 @@ fn register_delete(socket: &SocketRef, ctx: HandlerCtx, scope: Arc<Mutex<&'stati
 #[cfg(test)]
 mod tests {
     use super::{to_webp, upload_to_webp};
+    use crate::socket::test_support::closed_pool;
     use image::ImageEncoder;
+
+    #[tokio::test]
+    async fn unauthorized_media_requests_ack_and_signal_login() {
+        use crate::socket::test_support::{connect_with_role, empty_registry};
+        use razzoozle_protocol::constants::{
+            manager::UNAUTHORIZED,
+            media::{DELETE, LIST, UPLOAD},
+        };
+
+        let (client, socket, mut ctx, server) =
+            connect_with_role(1, "admin", "media-unauthorized", empty_registry().await).await;
+        ctx.session_token = None;
+        super::register(&socket, ctx);
+
+        for event in [LIST, UPLOAD, DELETE] {
+            client.emit_with_ack(event, None).await;
+            let mut packets = Vec::new();
+            while packets.len() < 2 {
+                packets.extend(
+                    client
+                        .poll_packets()
+                        .await
+                        .split('\u{1e}')
+                        .map(str::to_owned),
+                );
+            }
+            assert_eq!(packets[0], r#"431["errors:class.unauthorized"]"#, "{event}");
+            let notice: Vec<serde_json::Value> =
+                serde_json::from_str(packets[1].strip_prefix("42").unwrap()).unwrap();
+            assert_eq!(notice[0], UNAUTHORIZED, "{event}");
+        }
+        server.abort();
+    }
+
+    #[tokio::test]
+    async fn media_requests_with_an_ack_id_reply_to_that_request() {
+        use crate::socket::test_support::{connect_with_role, empty_registry};
+        use razzoozle_protocol::constants::media::{DELETE, LIST, UPLOAD};
+        use serde_json::json;
+
+        let (client, socket, ctx, server) =
+            connect_with_role(1, "admin", "media-ack", empty_registry().await).await;
+        super::register(&socket, ctx);
+        for (event, payload, expected) in [
+            (LIST, json!({ "scope": "own" }), json!([[]])),
+            (UPLOAD, json!({}), json!(["errors:media.invalidDataUrl"])),
+            (DELETE, json!({ "id": "missing" }), json!(["errors:media.notFound"])),
+        ] {
+            client.emit_with_ack(event, Some(payload)).await;
+            assert_eq!(
+                client.poll_packets().await,
+                format!("431{expected}"),
+                "{event}"
+            );
+        }
+        server.abort();
+    }
+
+    #[tokio::test]
+    async fn an_unreadable_library_is_an_error_and_not_an_empty_list() {
+        use crate::socket::status_emit::tests::PollingSocketClient;
+        use razzoozle_protocol::constants::media::ERROR;
+
+        let (client, _io, socket, server) = PollingSocketClient::connect().await;
+        let pool = closed_pool().await;
+        for scope in ["all", "own", "global"] {
+            super::send_media_list(&socket, &pool, Some(1), 1, Some(scope)).await;
+            assert_eq!(
+                client.poll_events().await,
+                [(
+                    ERROR.to_string(),
+                    serde_json::json!("errors:media.loadFailed")
+                )],
+                "{scope}"
+            );
+        }
+        server.abort();
+    }
+
+    #[tokio::test]
+    async fn a_stored_upload_is_confirmed_although_its_list_is_unreadable() {
+        use crate::socket::status_emit::tests::PollingSocketClient;
+        use razzoozle_protocol::constants::media::{ERROR, UPLOAD_SUCCESS};
+
+        let (client, _io, socket, server) = PollingSocketClient::connect().await;
+        let url = "/media/questions/igel.webp";
+        super::confirm_upload(&socket, &closed_pool().await, Some(1), 1, "all", url).await;
+        let mut events = Vec::new();
+        while events.len() < 2 {
+            events.extend(client.poll_events().await);
+        }
+        assert_eq!(
+            events,
+            [
+                (
+                    UPLOAD_SUCCESS.to_string(),
+                    serde_json::json!({ "url": url })
+                ),
+                (
+                    ERROR.to_string(),
+                    serde_json::json!("errors:media.loadFailed")
+                ),
+            ]
+        );
+        server.abort();
+    }
+
+    #[tokio::test]
+    async fn a_failed_upload_insert_answers_with_an_error_key() {
+        let inserted = crate::db::insert_media_asset(
+            &closed_pool().await,
+            "questions-igel",
+            "igel.webp",
+            "/media/questions/igel.webp",
+            1,
+            "image",
+            "questions",
+            "upload",
+            Some(1),
+            Some(1),
+            chrono::Utc::now(),
+            &[0],
+            Some(1),
+        )
+        .await;
+        assert_eq!(inserted, Err("errors:media.saveFailed".to_string()));
+    }
 
     fn rgba_png(width: u32, height: u32, alpha: u8) -> Vec<u8> {
         let mut raw = vec![0u8; (width * height * 4) as usize];

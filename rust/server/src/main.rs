@@ -14,8 +14,10 @@ pub use game::*;
 use razzoozle_protocol::quizz::QuestionType;
 use razzoozle_protocol::status::MatchMode;
 use socketioxide::extract::{Data, SocketRef};
+use socketioxide::handler::ConnectHandler;
 use socketioxide::SocketIo;
 use state::{GameRegistry, QuizFixture};
+use std::convert::Infallible;
 use std::net::SocketAddr;
 use std::sync::Arc;
 use std::time::Duration;
@@ -118,7 +120,72 @@ async fn shutdown_signal() {
     }
 }
 
-/// Start the server with the given configuration.
+/// Register the "/" namespace with every socket handler.
+///
+/// The handlers are registered in a connect middleware, not in the connect
+/// handler: socketioxide sends the CONNECT acknowledgement between the two and
+/// drops an event that has no handler yet. A client that sends right after the
+/// acknowledgement (login, reconnect) would lose that message.
+fn register_namespace(
+    io: &SocketIo,
+    registry: &Arc<RwLock<GameRegistry>>,
+    db_pool: &Option<sqlx::PgPool>,
+) {
+    let registry = Arc::clone(registry);
+    let db_pool = db_pool.clone();
+    let io_handle = io.clone();
+    let register_handlers =
+        move |socket: SocketRef, Data(auth): Data<serde_json::Value>| -> Result<(), Infallible> {
+            let registry = Arc::clone(&registry);
+            let io_handle = io_handle.clone();
+
+            // Extract clientId and sessionToken from auth
+            let client_id = auth
+                .get("clientId")
+                .and_then(|v| v.as_str())
+                .unwrap_or("unknown")
+                .to_string();
+
+            let session_token = auth
+                .get("sessionToken")
+                .and_then(|v| v.as_str())
+                .map(|s| s.to_string());
+
+            let satellite_token = auth
+                .get("satelliteToken")
+                .and_then(|v| v.as_str())
+                .map(|s| s.to_string());
+
+            log_client_connected(&client_id);
+
+            // Modular handlers (one file each under src/socket/). Migrating incrementally;
+            // handlers not yet moved stay inline below.
+            let ctx = socket::HandlerCtx {
+                registry: Arc::clone(&registry),
+                io: io_handle.clone(),
+                client_id: client_id.clone(),
+                db_pool: db_pool.clone(),
+                session_token,
+                satellite_token,
+                user_cache: std::sync::Arc::new(tokio::sync::RwLock::new(None)),
+            };
+            socket::register_all(&socket, &ctx);
+
+            // clock:ping + metrics handlers now live in src/socket/{clock_ping,metrics}.rs
+            // (registered above via socket::register_all).
+
+            // Register AI/media handlers
+            media_ai::register(
+                &socket,
+                Arc::clone(&registry),
+                client_id.clone(),
+                db_pool.clone(),
+            );
+            Ok(())
+        };
+    io.ns("/", (|_: SocketRef| {}).with(register_handlers));
+}
+
 fn log_client_connected(client_id: &str) {
     info!(
         "Client connected: client_id={}",
@@ -126,6 +193,7 @@ fn log_client_connected(client_id: &str) {
     );
 }
 
+/// Start the server with the given configuration.
 async fn start_server() {
     // fmt layer (stdout, unchanged behaviour) + ADDITIVE ring layer: every
     // event is also mirrored (redacted) into the bounded DEV log ring that
@@ -232,60 +300,7 @@ async fn start_server() {
         .build_layer();
 
     // Configure socket handlers
-    let io_handle = io.clone();
-    io.ns("/", {
-        let registry = Arc::clone(&registry);
-        // Clone so the ns-closure captures a copy and the original db_pool
-        // stays available for the HTTP AppState below.
-        let db_pool = db_pool.clone();
-        move |socket: SocketRef, Data(auth): Data<serde_json::Value>| {
-            let registry = Arc::clone(&registry);
-            let io_handle = io_handle.clone();
-
-            // Extract clientId and sessionToken from auth
-            let client_id = auth
-                .get("clientId")
-                .and_then(|v| v.as_str())
-                .unwrap_or("unknown")
-                .to_string();
-
-            let session_token = auth
-                .get("sessionToken")
-                .and_then(|v| v.as_str())
-                .map(|s| s.to_string());
-
-            let satellite_token = auth
-                .get("satelliteToken")
-                .and_then(|v| v.as_str())
-                .map(|s| s.to_string());
-
-            log_client_connected(&client_id);
-
-            // Modular handlers (one file each under src/socket/). Migrating incrementally;
-            // handlers not yet moved stay inline below.
-            let ctx = socket::HandlerCtx {
-                registry: Arc::clone(&registry),
-                io: io_handle.clone(),
-                client_id: client_id.clone(),
-                db_pool: db_pool.clone(),
-                session_token,
-                satellite_token,
-                user_cache: std::sync::Arc::new(tokio::sync::RwLock::new(None)),
-            };
-            socket::register_all(&socket, &ctx);
-
-            // clock:ping + metrics handlers now live in src/socket/{clock_ping,metrics}.rs
-            // (registered above via socket::register_all).
-
-            // Register AI/media handlers
-            media_ai::register(
-                &socket,
-                Arc::clone(&registry),
-                client_id.clone(),
-                db_pool.clone(),
-            );
-        }
-    });
+    register_namespace(&io, &registry, &db_pool);
 
     // BLOCKER #12 — resume the per-game lifecycle task for every game restored
     // mid-flight, so a restart during a live question (every CD deploy) doesn't
@@ -529,6 +544,92 @@ mod host_token_tests {
 
         // But admin bypass still works for legacy games
         assert!(is_game_host(&game, &payload, "any-client-id", Some(&admin)));
+    }
+}
+
+#[cfg(test)]
+mod namespace_tests {
+    use super::*;
+    use razzoozle_protocol::constants;
+
+    /// The first message straight after the CONNECT acknowledgement must reach
+    /// its handler. The large handshake keeps the server busy between reading
+    /// the auth payload and registering the handlers, so an acknowledgement
+    /// sent too early loses the message every time instead of rarely.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn first_message_after_connect_reaches_its_handler() {
+        let registry = socket::test_support::empty_registry().await;
+        let (layer, io) = SocketIo::builder().max_payload(10_000_000).build_layer();
+        register_namespace(&io, &registry, &None);
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let _server = socket::test_support::AbortOnDrop(tokio::spawn(async move {
+            axum::serve(listener, axum::Router::new().layer(layer))
+                .await
+                .unwrap();
+        }));
+
+        let http = reqwest::Client::new();
+        let endpoint = format!("http://{address}/socket.io/?EIO=4&transport=polling");
+        let get = |url: String| {
+            let request = http.get(url).timeout(Duration::from_secs(5));
+            async move { request.send().await?.text().await }
+        };
+        let open = get(endpoint.clone()).await.unwrap();
+        let open: serde_json::Value = serde_json::from_str(&open[1..]).unwrap();
+        let session = format!("{endpoint}&sid={}", open["sid"].as_str().unwrap());
+        let post = |body: String| {
+            let request = http.post(&session).body(body);
+            async move { assert!(request.send().await.unwrap().status().is_success()) }
+        };
+
+        let padding = vec![0; 1_000_000];
+        let auth = serde_json::json!({ "clientId": "phone-1", "padding": padding });
+        // Poll only after the post: a poll that is already waiting is answered by
+        // the worker that runs the connect handler, which hides the lost message.
+        post(format!("40{auth}")).await;
+        let connected = get(session.clone()).await;
+        let connected = connected.unwrap();
+        let connected: serde_json::Value =
+            serde_json::from_str(connected.strip_prefix("40").expect("CONNECT ack")).unwrap();
+        let socket_id = connected["sid"].as_str().unwrap().to_string();
+
+        let ping = serde_json::json!([constants::clock::PING, { "clientSendMonoMs": 7.0 }]);
+        post(format!("42{ping}")).await;
+        let pong = get(session.clone()).await.expect("first message was lost");
+        assert!(pong.contains(constants::clock::PONG), "{pong}");
+
+        // The single disconnect slot still belongs to the roster cleanup.
+        let game = {
+            let mut registry = registry.write().await;
+            let quiz = QuizFixture::load().unwrap();
+            registry.quizzes.insert("quiz".into(), quiz);
+            let low_latency = serde_json::json!({ "enabled": false });
+            let (game_id, _, _) = registry
+                .create_game(
+                    "host".into(),
+                    Some("quiz".into()),
+                    "host-client".into(),
+                    None,
+                    false,
+                    low_latency,
+                    None,
+                )
+                .unwrap();
+            registry.get_game_by_id(&game_id).unwrap()
+        };
+        game.lock()
+            .unwrap()
+            .add_player(socket_id, "phone-1".into(), "Ada".into(), None)
+            .unwrap();
+        post("41".into()).await;
+        tokio::time::timeout(Duration::from_secs(5), async {
+            while game.lock().unwrap().players[0].connected {
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        })
+        .await
+        .expect("disconnect handler did not run");
     }
 }
 

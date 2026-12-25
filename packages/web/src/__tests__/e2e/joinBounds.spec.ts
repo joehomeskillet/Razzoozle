@@ -1,6 +1,7 @@
 // Real-browser geometry and contrast of the pages before and after a game: PIN
-// entry, trophies and the shared result page (A02, A06 to A08, G25, G26). The
-// real routes run in a memory router, so no server is needed.
+// entry, class and name join, trophies, the shared result page and the skip link
+// of the page shell (A02 to A08, G25, G26, E21). The real routes run in a memory
+// router, so no server is needed.
 // Run from packages/web: playwright test --config src/__tests__/e2e/playwright.config.ts joinBounds
 // Set JOIN_SHOTS_DIR to keep the screenshots.
 import { join } from "node:path"
@@ -12,6 +13,8 @@ import { build } from "vite"
 import { EVENTS } from "../../../../common/src/constants"
 import deCommon from "../../locales/de/common.json" with { type: "json" }
 import deGame from "../../locales/de/game.json" with { type: "json" }
+import frCommon from "../../locales/fr/common.json" with { type: "json" }
+import frGame from "../../locales/fr/game.json" with { type: "json" }
 
 const SRC = fileURLToPath(new URL("../../", import.meta.url))
 const FIXTURE_URL = "https://join-fixture.invalid/"
@@ -50,7 +53,7 @@ test.beforeAll(async () => {
             import { useEffect } from "react"
             const handlers = new Map()
             const noop = () => {}
-            const socket = { connected: true, emit: noop, on: noop, off: noop }
+            const socket = { connected: true, emit: noop, on: noop, off: noop, onAny: noop, offAny: noop }
             export const socketClient = socket
             export const getClientId = () => "client-0"
             export const useSocket = () => ({ socket, isConnected: true, clientId: "client-0", connect: noop })
@@ -63,6 +66,7 @@ test.beforeAll(async () => {
               }, [event, callback])
             }
             export const useClockSync = noop
+            export const SocketProvider = ({ children }) => children
             window.receive = (event, payload) =>
               [...(handlers.get(event) ?? [])].map((callback) => callback(payload)).length
           `
@@ -72,7 +76,9 @@ test.beforeAll(async () => {
             import "@razzoozle/web/index.css"
             import { createElement } from "react"
             import { createRoot } from "react-dom/client"
-            import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from "@tanstack/react-router"
+            import { createMemoryHistory, createRootRoute, createRoute, createRouter, RouterProvider } from "@tanstack/react-router"
+            import { Route as Shell } from "@razzoozle/web/pages/__root"
+            import { usePlayerStore } from "@razzoozle/web/features/game/stores/player"
             import { Route as AuthLayout } from "@razzoozle/web/pages/(auth)/layout"
             import { Route as AuthIndex } from "@razzoozle/web/pages/(auth)/index"
             import { Route as DisplayPlay } from "@razzoozle/web/pages/display/play"
@@ -80,6 +86,8 @@ test.beforeAll(async () => {
             import { Route as Shared } from "@razzoozle/web/pages/r/$id"
             import { applyTheme } from "@razzoozle/web/features/theme/apply"
             import { DEFAULT_THEME } from "@razzoozle/common/types/theme"
+            import QuizzEditorShell from "@razzoozle/web/features/quizz/components/QuizzEditorShell"
+            import { QuizzEditorProvider } from "@razzoozle/web/features/quizz/contexts/quizz-editor-context"
             import i18n, { loadRouteTranslations } from "@razzoozle/web/i18n"
 
             window.applyWhiteAnswerText = () => applyTheme({ ...DEFAULT_THEME, answerTextColor: "white" })
@@ -92,8 +100,24 @@ test.beforeAll(async () => {
               page(Trophies, "/trophies/"),
               page(Shared, "/r/$id"),
             ])
-            window.renderPage = async (path) => {
-              await i18n.changeLanguage("de")
+            window.renderEditor = async () => {
+              await i18n.changeLanguage("fr")
+              const path = "/manager/quizz"
+              const editor = createRoute({
+                getParentRoute: () => Shell,
+                path,
+                component: () => createElement(QuizzEditorProvider, null, createElement(QuizzEditorShell)),
+              })
+              const router = createRouter({
+                history: createMemoryHistory({ initialEntries: [path] }),
+                routeTree: Shell.addChildren([editor]),
+              })
+              createRoot(document.getElementById("root")).render(createElement(RouterProvider, { router }))
+              await document.fonts.ready
+            }
+            window.renderPage = async (path, room, language) => {
+              if (room) usePlayerStore.getState().join("game-1", room)
+              await i18n.changeLanguage(language)
               await loadRouteTranslations(path)
               const router = createRouter({ history: createMemoryHistory({ initialEntries: [path] }), routeTree })
               createRoot(document.getElementById("root")).render(createElement(RouterProvider, { router }))
@@ -129,22 +153,33 @@ const VIEWPORTS = [
   { width: 1920, height: 1080 },
 ]
 const TOUCH = 44
+const EMOJI_SET = [..."🐱🐶🐭🐹🐰🦊🐻🐼🐨🐯🦁🐮"].map((emoji, i) => ({ emoji, label: `Tier ${i + 1}` }))
+
+interface Room {
+  klassen: boolean
+  requireIdentifier?: boolean
+  roster?: { studentId: number; displayName: string; alreadyJoined: boolean }[]
+}
 
 async function openPage(
   page: Page,
   viewport: { width: number; height: number },
   path: string,
   achievements: Record<string, number> = {},
+  room?: Room,
+  language = "de",
 ) {
   await page.setViewportSize(viewport)
-  await page.route(`${FIXTURE_URL}**`, (route) =>
-    route.request().url() === FIXTURE_URL
+  await page.route(`${FIXTURE_URL}**`, (route) => {
+    const url = route.request().url()
+    if (url === `${FIXTURE_URL}api/emoji-pin-set`) return route.fulfill({ json: EMOJI_SET })
+    return url === FIXTURE_URL
       ? route.fulfill({
           contentType: "text/html",
-          body: '<!doctype html><html lang="de"><head><meta name="viewport" content="width=device-width"></head><body class="font-display touch-none overscroll-none"><div id="root"></div></body></html>',
+          body: `<!doctype html><html lang="${language}"><head><meta name="viewport" content="width=device-width"></head><body class="font-display touch-none overscroll-none"><div id="root"></div></body></html>`,
         })
-      : route.fulfill({ status: 404 }),
-  )
+      : route.fulfill({ status: 404 })
+  })
   await page.goto(FIXTURE_URL)
   await page.evaluate(
     (counts) => localStorage.setItem("rahoot_achievements", JSON.stringify(counts)),
@@ -154,8 +189,9 @@ async function openPage(
   await page.addScriptTag({ type: "module", content: fixture.js })
   await page.waitForFunction(() => "renderPage" in window)
   await page.evaluate(
-    (target) => (window as unknown as { renderPage: (_: string) => Promise<void> }).renderPage(target),
-    path,
+    ([target, state, locale]) =>
+      (window as unknown as { renderPage: (_: string, __: unknown, ___: string) => Promise<void> }).renderPage(target, state, locale),
+    [path, room, language] as const,
   )
 }
 
@@ -171,8 +207,8 @@ const box = async (locator: Locator) => {
 }
 
 /** Contrast as painted: every ancestor's background and opacity takes part. */
-const contrast = (locator: Locator) =>
-  locator.evaluate((el) => {
+const contrast = (locator: Locator, kind: "text" | "outline" = "text") =>
+  locator.evaluate((el, kind) => {
     type Rgba = [number, number, number, number]
     const canvas = document.createElement("canvas")
     canvas.width = canvas.height = 1
@@ -193,9 +229,11 @@ const contrast = (locator: Locator) =>
     for (let node: Element | null = el; node; node = node.parentElement) chain.unshift(node)
     const paint = (index: number, below: Rgba): { fill: Rgba; text: Rgba } => {
       const style = getComputedStyle(chain[index])
-      const fill = over(parse(style.backgroundColor), below)
-      const inner = index === chain.length - 1
-        ? { fill, text: over(parse(style.color), fill) }
+      const isTarget = index === chain.length - 1
+      // An offset outline is painted against the background behind the link.
+      const fill = kind === "outline" && isTarget ? below : over(parse(style.backgroundColor), below)
+      const inner = isTarget
+        ? { fill, text: over(parse(kind === "outline" ? style.outlineColor : style.color), fill) }
         : paint(index + 1, fill)
       const opacity = Number(style.opacity)
       return { fill: over(inner.fill, below, opacity), text: over(inner.text, below, opacity) }
@@ -209,7 +247,7 @@ const contrast = (locator: Locator) =>
       }, 0)
     const [light, dark] = [luminance(fill), luminance(text)].sort((a, b) => b - a)
     return (light + 0.05) / (dark + 0.05)
-  })
+  }, kind)
 
 const versionLink = (page: Page) => page.getByRole("link", { name: /Razzoozle - v/ })
 
@@ -390,5 +428,287 @@ for (const viewport of VIEWPORTS) {
     const scroller = await expectFreeVersionLink(page)
     await scroller.evaluate((el) => el.scrollTo(0, el.scrollHeight / 3))
     await shoot(page, `ergebnis-gescrollt-${size}`)
+  })
+}
+
+const LONG_NAME = "Alexandrine Wüthrich-Montgomery"
+const classRoom: Room = {
+  klassen: true,
+  roster: [LONG_NAME, "Anna", "Bruno", "Chiara"].map((displayName, i) => ({
+    studentId: i + 1,
+    displayName,
+    alreadyJoined: false,
+  })),
+}
+
+const openJoin = (page: Page, room: Room, viewport = PHONES[0], language = "de") =>
+  openPage(page, viewport, "/", {}, room, language)
+
+const overflow = (locator: Locator) => locator.evaluate((el) => el.scrollWidth - el.clientWidth)
+
+for (const viewport of PHONES) {
+  const size = `${viewport.width}x${viewport.height}`
+  test(`the chosen class name is readable in full at ${size}`, async ({ page }) => {
+    await openJoin(page, classRoom, viewport, "fr")
+    const option = page.getByRole("option", { name: LONG_NAME })
+    expect(await overflow(option.getByText(LONG_NAME, { exact: true }))).toBeLessThanOrEqual(0)
+    await shoot(page, `klasse-liste-${size}`)
+    const list = page.getByRole("listbox")
+    const active = page.getByRole("option", { name: "Anna" })
+    const idleFill = await active.evaluate((el) => getComputedStyle(el).backgroundColor)
+    await list.focus()
+    await list.press("ArrowDown")
+    await expect(list).toHaveAttribute("aria-activedescendant", await active.evaluate((el) => el.id))
+    await option.hover()
+    await expect(option).not.toHaveCSS("background-color", idleFill)
+    await expect(active).toHaveCSS("background-color", await option.evaluate((el) => getComputedStyle(el).backgroundColor))
+    await expect(active).toHaveCSS("outline-style", "solid")
+    await expect(active).toHaveCSS("outline-width", "2px")
+    await shoot(page, `klasse-liste-tastatur-hover-${size}`)
+    await option.click()
+    const name = page.getByText(LONG_NAME, { exact: true })
+    await expect(name).toBeVisible()
+    expect(await overflow(name)).toBeLessThanOrEqual(0)
+    const submit = page.getByTestId("class-join-submit")
+    await expect(submit).toHaveText(frGame.classJoin.submit)
+    await expect(submit).toHaveAccessibleDescription(LONG_NAME)
+    expect((await box(submit)).height).toBeLessThanOrEqual(48)
+    await shoot(page, `klasse-gewaehlt-${size}`)
+  })
+}
+
+async function holdEmojiResponse(page: Page) {
+  let release!: () => void
+  const reply = new Promise<void>((resolve) => { release = resolve })
+  await page.route(`**/api/emoji-pin-set`, async (route) => {
+    await reply
+    await route.fulfill({ json: EMOJI_SET })
+  })
+  return release
+}
+
+test("the opened emoji picker is scrolled into view", async ({ page }) => {
+  await openJoin(page, classRoom)
+  const reply = await holdEmojiResponse(page)
+  await page.getByRole("option", { name: LONG_NAME }).click()
+  await page.locator("#emoji-pin-1").click()
+  const combo = page.getByRole("combobox", { name: deGame.emojiPin.pickerLabel })
+  await expect(combo).toBeFocused()
+  reply()
+  await expect(page.getByRole("option").first()).toBeVisible()
+  await expect(combo.locator("../..")).toBeInViewport({ ratio: 1 })
+  await shoot(page, "klasse-emoji-375x667")
+})
+
+test("loading the emoji list preserves focus and scroll after tabbing out", async ({ page }) => {
+  await openJoin(page, classRoom)
+  const reply = await holdEmojiResponse(page)
+  await page.getByRole("option", { name: LONG_NAME }).click()
+  await page.locator("#emoji-pin-1").press("Enter")
+  const combo = page.getByRole("combobox", { name: deGame.emojiPin.pickerLabel })
+  await expect(combo).toBeFocused()
+  await expect(page.getByRole("status")).toHaveText(deGame.emojiPin.loading)
+  await page.keyboard.press("Shift+Tab")
+  const lastSlot = page.locator("#emoji-pin-4")
+  await expect(lastSlot).toBeFocused()
+  const scroller = page.locator("section").filter({ has: combo })
+  await scroller.evaluate((el) => el.scrollTo(0, 0))
+  reply()
+  await expect(page.getByRole("option")).toHaveCount(EMOJI_SET.length)
+  await expect(lastSlot).toBeFocused()
+  expect(await scroller.evaluate((el) => el.scrollTop)).toBe(0)
+})
+
+test("the keyboard-active emoji has an outline while another emoji is hovered", async ({ page }) => {
+  await openJoin(page, classRoom)
+  await page.getByRole("option", { name: LONG_NAME }).click()
+  await page.locator("#emoji-pin-1").press("Enter")
+  const active = page.getByRole("option").nth(0)
+  const hovered = page.getByRole("option").nth(1)
+  await expect(hovered).toBeVisible()
+  await page.keyboard.press("ArrowDown")
+  await hovered.hover()
+  await expect(active).toHaveAttribute("aria-selected", "true")
+  await expect(hovered).toHaveAttribute("aria-selected", "false")
+  await expect(hovered).toHaveCSS("background-color", await active.evaluate((el) => getComputedStyle(el).backgroundColor))
+  await expect.soft(active).toHaveCSS("outline-style", "solid")
+  await expect.soft(active).toHaveCSS("outline-width", "2px")
+  await expect.soft(hovered).toHaveCSS("outline-style", "none")
+  await page.emulateMedia({ reducedMotion: "no-preference" })
+  await expect.soft(hovered).toHaveCSS("transition-property", /\bbackground-color\b/)
+  await expect.soft(hovered).toHaveCSS("transition-duration", "0.15s")
+  await shoot(page, "klasse-emoji-tastatur-hover-375x667")
+  await page.keyboard.press("Enter")
+  await expect(page.locator("#emoji-pin-1")).toHaveText(EMOJI_SET[0].emoji)
+})
+
+/** Text, fill and input placeholders must not follow the console tokens. */
+async function expectStagePaint(page: Page, targets: Record<string, Locator>) {
+  const read = async () => {
+    const paint: Record<string, { color: string; backgroundColor: string; placeholder?: string }> = {}
+    for (const [name, target] of Object.entries(targets)) {
+      paint[name] = await target.evaluate((el) => {
+        const { color, backgroundColor } = getComputedStyle(el)
+        const placeholder = el instanceof HTMLInputElement ? getComputedStyle(el, "::placeholder").color : undefined
+        return { color, backgroundColor, placeholder }
+      })
+    }
+    return paint
+  }
+  const tokens = ["--ink", "--ink-muted", "--ink-subtle", "--surface-3", "--color-gray-500"]
+  const before = await read()
+  await page.evaluate(
+    (names) => names.forEach((name) => document.documentElement.style.setProperty(name, "rgb(255, 0, 255)")),
+    tokens,
+  )
+  // Colour transitions would otherwise still be on their way.
+  await page.waitForTimeout(300)
+  expect.soft(await read()).toEqual(before)
+  await page.evaluate(
+    (names) => names.forEach((name) => document.documentElement.style.removeProperty(name)),
+    tokens,
+  )
+  await page.waitForTimeout(300)
+}
+
+test("class join and emoji PIN use stage colours, not console tokens", async ({ page }) => {
+  await openJoin(page, classRoom)
+  const search = page.locator("#student-search")
+  const row = page.getByRole("option", { name: "Anna" })
+  await expectStagePaint(page, {
+    subheading: page.getByText(deGame.classJoin.subheading),
+    search,
+    row,
+    rowName: row.getByText("Anna", { exact: true }),
+  })
+  await search.fill("ZZZ")
+  await expectStagePaint(page, { noMatch: page.getByRole("status") })
+  await shoot(page, "klasse-kein-treffer-375x667")
+  await search.fill("")
+  await row.click()
+  await page.locator("#emoji-pin-1").click()
+  const combo = page.getByRole("combobox", { name: deGame.emojiPin.pickerLabel })
+  await combo.press("ArrowDown")
+  const emoji = page.getByRole("option").first()
+  await expect(emoji).toHaveAttribute("aria-selected", "true")
+  await expectStagePaint(page, {
+    emojiSearch: combo,
+    emojiRow: emoji,
+    emojiName: emoji.getByText(deGame.emojiPin.names["🐱"], { exact: true }),
+  })
+  await combo.fill("ZZZ")
+  await expectStagePaint(page, { emojiEmpty: page.getByText(deGame.emojiPin.noResults) })
+})
+
+test("an empty class keeps its own message", async ({ page }) => {
+  await openJoin(page, { klassen: true, roster: [] })
+  await expect(page.getByRole("status")).toHaveText(deGame.nameSelect.empty)
+  await shoot(page, "klasse-leer-375x667")
+})
+
+async function sendJoinError(page: Page, error: string) {
+  await page.evaluate(
+    ([event, message]) =>
+      (window as unknown as { receive: (_: string, __: unknown) => number }).receive(event, message),
+    [EVENTS.GAME.ERROR_MESSAGE, error] as const,
+  )
+}
+
+test("French class search, picker and rejected PIN at 390x844", async ({ page }) => {
+  await openJoin(page, classRoom, PHONES[1], "fr")
+  const search = page.locator("#student-search")
+  await search.fill("ZZZ")
+  await expect(page.getByRole("status")).toHaveText(frGame.nameSelect.noMatch)
+  await shoot(page, "klasse-kein-treffer-390x844")
+  await search.clear()
+  await page.getByRole("option", { name: LONG_NAME }).click()
+  await page.locator("#emoji-pin-1").click()
+  await expect(page.getByRole("option").first()).toBeVisible()
+  await shoot(page, "klasse-emoji-390x844")
+  const combo = page.getByRole("combobox", { name: frGame.emojiPin.pickerLabel })
+  for (let slot = 0; slot < 4; slot++) await combo.press("Enter")
+  await page.getByTestId("class-join-submit").click()
+  await sendJoinError(page, "errors:game.invalidCredentials")
+  await expect(page.getByRole("alert")).toHaveText(frGame.classJoin.error)
+  await shoot(page, "klasse-pin-fehler-390x844")
+})
+
+test("the French emoji picker shows an empty search at 820x1180", async ({ page }) => {
+  await openJoin(page, classRoom, VIEWPORTS[3], "fr")
+  await page.getByRole("option", { name: LONG_NAME }).click()
+  await page.locator("#emoji-pin-1").click()
+  await expect(page.getByRole("option").first()).toBeVisible()
+  await shoot(page, "klasse-emoji-820x1180")
+  await page.getByRole("combobox", { name: frGame.emojiPin.pickerLabel }).fill("ZZZ")
+  await expect(page.getByRole("status")).toHaveText(frGame.emojiPin.noResults)
+  await shoot(page, "klasse-emoji-kein-treffer-820x1180")
+})
+
+for (const viewport of [PHONES[0], PHONES[1], VIEWPORTS[3], VIEWPORTS[4], VIEWPORTS[5]]) {
+  const size = `${viewport.width}x${viewport.height}`
+  const requireIdentifier = viewport.width !== 820
+  test(`a server error leaves the filled name valid at ${size}`, async ({ page }) => {
+    await openJoin(page, { klassen: false, requireIdentifier }, viewport)
+    const name = page.getByTestId("username-input")
+    await name.fill("Donaudampfschiff")
+    const identifier = page.locator("#identifier")
+    if (requireIdentifier) {
+      const labels = [page.locator('label[for="username"]'), page.locator('label[for="identifier"]')]
+      for (const label of labels) expect((await box(label)).height).toBeGreaterThan(1)
+      await expectStagePaint(page, {
+        nameLabel: labels[0],
+        identifierLabel: labels[1],
+        hint: page.getByText(deGame.join.identifierHint),
+      })
+      await identifier.fill("K-7")
+      await shoot(page, `name-kennung-${size}`)
+    }
+    await page.getByTestId("join-submit").click()
+    await sendJoinError(page, "errors:game.serverBusy")
+    const alert = page.getByRole("alert")
+    await expect(alert).toBeVisible()
+    expect((await box(alert)).y).toBeGreaterThan((await box(requireIdentifier ? identifier : name)).y)
+    await expect(name).not.toHaveAttribute("aria-invalid", "true")
+    await shoot(page, `name-serverfehler-${size}`)
+  })
+}
+
+for (const [viewport, whitePrimary] of [[PHONES[0], false], [VIEWPORTS[3], true], [VIEWPORTS[4], false]] as const) {
+  const size = `${viewport.width}x${viewport.height}`
+
+  test(`the skip link is a translated touch target with a visible outline at ${size}`, async ({ page }) => {
+    await page.setViewportSize(viewport)
+    await page.route(`${FIXTURE_URL}**`, (route) => {
+      const url = route.request().url()
+      if (whitePrimary && url === `${FIXTURE_URL}theme/theme.json`) {
+        return route.fulfill({ json: { colorPrimary: "#ffffff" } })
+      }
+      return url === FIXTURE_URL
+        ? route.fulfill({
+            contentType: "text/html",
+            body: '<!doctype html><html lang="fr"><head><meta name="viewport" content="width=device-width"></head><body class="font-display"><div id="root"></div></body></html>',
+          })
+        : route.fulfill({ status: 404 })
+    })
+    await page.goto(FIXTURE_URL)
+    await page.addStyleTag({ content: fixture.css })
+    await page.addScriptTag({ type: "module", content: fixture.js })
+    await page.waitForFunction(() => "renderEditor" in window)
+    await page.evaluate(() =>
+      (window as unknown as { renderEditor: () => Promise<void> }).renderEditor(),
+    )
+    const skip = page.locator('a[href="#main"]')
+    await expect(skip).toBeAttached()
+    await expect(page.getByTestId("editor-exit")).toBeVisible()
+    await page.keyboard.press("Tab")
+    await expect(skip).toBeFocused()
+    await shoot(page, `sprungmarke-fr-${size}`)
+    await expect(skip).toHaveText(frCommon.skipToContent)
+    expect((await box(skip)).height).toBeGreaterThanOrEqual(TOUCH)
+    if (whitePrimary) await expect(skip).toHaveCSS("background-color", "rgb(255, 255, 255)")
+    await expect(skip).toHaveCSS("outline-style", "solid")
+    await expect(skip).toHaveCSS("outline-width", "2px")
+    expect.soft(await contrast(skip)).toBeGreaterThanOrEqual(4.5)
+    expect.soft(await contrast(skip, "outline")).toBeGreaterThanOrEqual(3)
   })
 }

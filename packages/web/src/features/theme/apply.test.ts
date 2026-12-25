@@ -13,13 +13,14 @@
 
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { DEFAULT_THEME } from "@razzoozle/common/types/theme"
+import { contrastRatio } from "@razzoozle/web/features/manager/components/console/contrast"
 import { applyTheme, fetchTheme } from "./apply"
 
 afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-it("updates the primary text token for light and dark theme colors", () => {
+it("keeps the primary foreground readable at rest, on hover and when pressed", () => {
   const tokens = new Map<string, string>()
   vi.stubGlobal("document", {
     documentElement: {
@@ -33,6 +34,7 @@ it("updates the primary text token for light and dark theme colors", () => {
     [DEFAULT_THEME.colorPrimary, "white"],
     ["#ff9900", "black"],
     ["#fff", "black"],
+    ["#ffe860", "black"],
     ["#000000", "white"],
     ["#767676", "black"],
     ["#757575", "white"],
@@ -41,7 +43,30 @@ it("updates the primary text token for light and dark theme colors", () => {
     applyTheme({ ...DEFAULT_THEME, colorPrimary })
     expect(tokens.get("--color-primary")).toBe(colorPrimary)
     expect(tokens.get("--primary-contrast-text"), colorPrimary).toBe(textColor)
+    for (const state of ["--primary-hover", "--primary-pressed"]) {
+      const rgb = tokens.get(state)!.match(/\d+/g)!.map(Number)
+      const fill = rgb.map(channel => channel.toString(16).padStart(2, "0")).join("")
+      expect(contrastRatio(textColor === "black" ? "#000" : "#fff", fill), `${colorPrimary} ${state}`)
+        .toBeGreaterThanOrEqual(4.5)
+    }
+    if (colorPrimary === "#fff" || colorPrimary === "#ff9900" || colorPrimary === "#ffe860") {
+      expect(tokens.get("--entry-focus")).toBe("var(--entry-ink)")
+      expect(tokens.get("--entry-edge")).toBe("var(--entry-ink)")
+    } else if (colorPrimary === DEFAULT_THEME.colorPrimary) {
+      expect(tokens.get("--entry-focus")).toBe("var(--color-primary)")
+      expect(tokens.get("--entry-edge")).toBe("transparent")
+    }
   }
+
+  applyTheme({ ...DEFAULT_THEME, colorPrimary: "#000000" })
+  expect(tokens.get("--primary-readable")).toBe("var(--color-primary)")
+  expect(tokens.get("--accent-contrast-fallback")).toBe("initial")
+  applyTheme({ ...DEFAULT_THEME, colorPrimary: "#ffe860" })
+  expect(tokens.get("--primary-readable")).toBe("var(--color-field-ink)")
+  expect(tokens.get("--accent-contrast-fallback")).toBe("var(--color-field-ink)")
+  applyTheme({ ...DEFAULT_THEME, colorPrimary: "#16a34a" })
+  expect(tokens.get("--primary-readable")).toBe("rgb(15, 108, 49)")
+  expect(tokens.get("--accent-contrast-fallback")).toBe("initial")
 })
 
 describe("fetchTheme", () => {
@@ -75,25 +100,22 @@ describe("fetchTheme", () => {
     await expect(fetchTheme()).resolves.toEqual(DEFAULT_THEME)
   })
 
-  it("falls back to DEFAULT_THEME when theme.json does not answer within 4s", async () => {
+  it("still validates a theme that takes five seconds to arrive", async () => {
     vi.useFakeTimers()
     try {
       vi.stubGlobal(
         "fetch",
         vi.fn((_input: unknown, init?: RequestInit) => {
-          return new Promise((_resolve, reject) => {
-            const signal = init?.signal
-            if (!signal) return
-            signal.addEventListener("abort", () => {
-              reject(new DOMException("The operation was aborted", "AbortError"))
-            })
+          return new Promise((resolve, reject) => {
+            init?.signal?.addEventListener("abort", () => reject(new Error("aborted")))
+            setTimeout(() => resolve({ ok: true, json: async () => ({ appTitle: "Schule" }) }), 5000)
           })
         }),
       )
 
       const pending = fetchTheme()
-      await vi.advanceTimersByTimeAsync(4000)
-      await expect(pending).resolves.toEqual(DEFAULT_THEME)
+      await vi.advanceTimersByTimeAsync(5000)
+      await expect(pending).resolves.toMatchObject({ appTitle: "Schule" })
     } finally {
       vi.useRealTimers()
     }

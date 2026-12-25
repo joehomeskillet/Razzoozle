@@ -18,6 +18,8 @@ import {
 } from "@razzoozle/web/features/game/contexts/socket-context"
 import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
 import ManagerPassword from "@razzoozle/web/features/manager/components/ManagerPassword"
+import { Route as AuthLayout } from "@razzoozle/web/pages/(auth)/layout"
+import { Route as Join } from "@razzoozle/web/pages/(auth)/index"
 import Configurations from "@razzoozle/web/features/manager/components/configurations"
 import { applyTheme } from "@razzoozle/web/features/theme/apply"
 import { useThemeStore } from "@razzoozle/web/features/theme/store"
@@ -75,11 +77,26 @@ const setManagerConfig = (patch: Partial<ManagerConfig>) => {
   })
 }
 
-Object.assign(window, { serverEvent, setManagerConfig })
+let replyToMediaList: ((_reply: unknown) => void) | undefined
+const replyMediaList = (items: unknown) => {
+  const reply = replyToMediaList
+  if (!reply) return false
+  replyToMediaList = undefined
+  reply(items)
+  return true
+}
+
+Object.assign(window, { serverEvent, setManagerConfig, replyMediaList })
 
 Object.assign(socketClient, {
   connected: true,
   emit: (event: string, ...args: unknown[]) => {
+    if (event === EVENTS.MEDIA.LIST) {
+      const acknowledge = args.at(-1)
+      if (typeof acknowledge === "function") {
+        replyToMediaList = (items) => acknowledge(null, items)
+      }
+    }
     if (event === EVENTS.USER.GET_AI_KEY_STATUS) {
       const acknowledge = args.at(-1) as (error: null, reply: unknown) => void
       acknowledge(null, { status: { openai: true } })
@@ -128,14 +145,24 @@ const tabRoute = createRoute({
   path: "/manager/config/$tab",
   component: Console,
 })
-const loginRoute = createRoute({
+const authRoute = createRoute({
   getParentRoute: () => rootRoute,
+  id: "(auth)",
+  component: AuthLayout.options.component,
+})
+const joinRoute = createRoute({
+  getParentRoute: () => authRoute,
+  path: "/",
+  component: Join.options.component,
+})
+const loginRoute = createRoute({
+  getParentRoute: () => authRoute,
   path: "/manager",
   component: () => (
-    <main className="flex min-h-dvh items-center justify-center">
+    <>
       <ManagerPassword onSubmit={noop} />
       <Toaster />
-    </main>
+    </>
   ),
 })
 const primitivesRoute = createRoute({
@@ -163,7 +190,12 @@ const templateRoute = TemplateRoute.update({
   getParentRoute: () => rootRoute,
 } as never)
 const router = createRouter({
-  routeTree: rootRoute.addChildren([tabRoute, loginRoute, primitivesRoute, templateRoute]),
+  routeTree: rootRoute.addChildren([
+    tabRoute,
+    authRoute.addChildren([joinRoute, loginRoute]),
+    primitivesRoute,
+    templateRoute,
+  ]),
 })
 
 await loadRouteTranslations(location.pathname)
@@ -171,5 +203,6 @@ await loadRouteTranslations(location.pathname)
 createRoot(document.getElementById("root")!).render(
   <SocketContext.Provider value={connection}>
     <RouterProvider router={router} />
+    <Toaster />
   </SocketContext.Provider>,
 )

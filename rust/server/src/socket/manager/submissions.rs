@@ -166,19 +166,6 @@ fn register_approve_submission(socket: &SocketRef, ctx: HandlerCtx) {
                     .and_then(|v| v.as_str())
                     .map(|s| s.to_string());
 
-                if db::get_submission_by_id(&ctx.db_pool, &id, me)
-                    .await
-                    .is_none()
-                {
-                    socket
-                        .emit(
-                            constants::manager::SUBMISSION_ERROR,
-                            "errors:submission.notFound",
-                        )
-                        .ok();
-                    return;
-                }
-
                 // Approve-to-catalog path
                 if to_catalog {
                     match approve_submission_to_catalog(&ctx.db_pool, &id, user.user_id, me).await {
@@ -337,9 +324,6 @@ pub(crate) async fn apply_pending_question_edit(
     mut question: serde_json::Value,
     me: Option<i64>,
 ) -> Result<(), String> {
-    if db::get_submission_by_id(pool, id, me).await.is_none() {
-        return Err("errors:submission.notFound".into());
-    }
     validation::validate_and_normalize_question(&mut question).map_err(str::to_string)?;
     let patch = serde_json::json!({ "question": question });
     match db::update_submission(pool, id, &patch, me).await {
@@ -360,8 +344,43 @@ pub(crate) async fn approve_submission_to_catalog(
 
 #[cfg(test)]
 mod tests {
-    use super::approve_submission_to_catalog;
+    use super::{apply_pending_question_edit, approve_submission_to_catalog};
     use serde_json::json;
+
+    #[tokio::test]
+    async fn a_failed_database_is_not_reported_as_a_missing_submission() {
+        let pool = crate::socket::test_support::closed_pool().await;
+        let question = json!({
+            "question": "2+2?", "answers": ["3", "4"], "solutions": [1],
+            "cooldown": 5, "time": 20
+        });
+        let save_failed = "errors:submission.saveFailed";
+        assert_eq!(
+            apply_pending_question_edit(&pool, "igel", question, Some(1))
+                .await
+                .unwrap_err(),
+            save_failed
+        );
+        for patch in [
+            json!({ "status": "rejected" }),
+            json!({ "category": "history" }),
+            json!({ "rejectionReason": "doppelt" }),
+        ] {
+            assert_eq!(
+                crate::db::update_submission(&pool, "igel", &patch, Some(1))
+                    .await
+                    .unwrap_err(),
+                save_failed,
+                "{patch}"
+            );
+        }
+        assert_eq!(
+            crate::db::append_question_to_quiz(&pool, "quiz", "igel", Some(1))
+                .await
+                .unwrap_err(),
+            save_failed
+        );
+    }
 
     #[tokio::test]
     #[ignore = "requires disposable PostgreSQL"]

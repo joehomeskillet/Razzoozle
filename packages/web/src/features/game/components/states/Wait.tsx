@@ -11,22 +11,25 @@ import {
 } from "@razzoozle/web/features/game/contexts/socket-context"
 import { usePlayerStore } from "@razzoozle/web/features/game/stores/player"
 import { useReveal } from "@razzoozle/web/features/game/animation/presets"
+import { useStickyActions } from "@razzoozle/web/features/game/audience"
 import { isTeamsUnbalanced } from "@razzoozle/web/features/game/utils/teamBalance"
 import { teamSwatch } from "@razzoozle/web/features/game/utils/teams"
 import { Scale } from "lucide-react"
 import { AnimatePresence, motion } from "motion/react"
-import { useCallback, useState } from "react"
+import { useCallback, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 
 interface Props {
   data: PlayerStatusDataMap["WAIT"]
+  waitAnswer?: "game:sending" | "game:hud.answerSaved"
 }
 
-const Wait = ({ data: { text, teamMode } }: Props) => {
+const Wait = ({ data: { text, teamMode }, waitAnswer }: Props) => {
   const { t } = useTranslation()
   const { socket } = useSocket()
   const reveal = useReveal()
   const [showPicker, setShowPicker] = useState(true)
+  const moveAvatarFocus = useRef(false)
   const [selectedTeam, setSelectedTeam] = useState<Team | null>(null)
   const [roster, setRoster] = useState<LeaderboardPlayer[]>([])
 
@@ -65,8 +68,20 @@ const Wait = ({ data: { text, teamMode } }: Props) => {
   // Only the lobby wait (pre-game) lets the player pick an avatar; the same WAIT
   // state is reused between questions where the picker would be out of place.
   const isLobby = text === "game:waitingForPlayers"
+  useStickyActions(isLobby && showPicker)
   const teamsUnbalanced =
     isLobby && Boolean(teamMode) && isTeamsUnbalanced(roster)
+
+  const toggleAvatarPicker = (open: boolean) => {
+    moveAvatarFocus.current = true
+    setShowPicker(open)
+  }
+
+  const focusAvatarControl = (button: HTMLButtonElement | null | undefined) => {
+    if (!button || !moveAvatarFocus.current) return
+    moveAvatarFocus.current = false
+    button.focus()
+  }
 
   return (
     <section
@@ -78,6 +93,16 @@ const Wait = ({ data: { text, teamMode } }: Props) => {
           {showPicker ? (
             <motion.div
               key="avatar-picker"
+              ref={(card) => {
+                const style = card?.querySelector<HTMLButtonElement>('[role="group"] button[aria-pressed="true"]')
+                focusAvatarControl(style)
+              }}
+              onKeyDown={(event) => {
+                if (event.key === "Escape" && !event.defaultPrevented) {
+                  event.preventDefault()
+                  toggleAvatarPicker(false)
+                }
+              }}
               variants={reveal.item()}
               initial="hidden"
               animate="visible"
@@ -98,8 +123,9 @@ const Wait = ({ data: { text, teamMode } }: Props) => {
               className="mt-8 flex w-full justify-center"
             >
               <Button
+                ref={focusAvatarControl}
                 variant="secondary"
-                onClick={() => setShowPicker(true)}
+                onClick={() => toggleAvatarPicker(true)}
               >
                 {t("game:avatar.change")}
               </Button>
@@ -202,6 +228,15 @@ const Wait = ({ data: { text, teamMode } }: Props) => {
           <h2 className="text-center text-3xl font-bold text-[color:var(--game-fg)] md:text-4xl lg:text-[clamp(3rem,6vh,6rem)]">
             {t(text)}
           </h2>
+          {/* Announced by the live region of the page. */}
+          {waitAnswer && (
+            <p
+              data-testid={waitAnswer === "game:hud.answerSaved" ? "answer-submitted" : undefined}
+              className="rounded-full border border-hairline bg-white px-4 py-2 text-sm font-bold text-field-ink shadow-sm"
+            >
+              {t(waitAnswer)}
+            </p>
+          )}
         </div>
       )}
 
@@ -216,7 +251,7 @@ const Wait = ({ data: { text, teamMode } }: Props) => {
           <Button
             variant="primary"
             size="sm"
-            onClick={() => setShowPicker(false)}
+            onClick={() => toggleAvatarPicker(false)}
             className="h-auto min-h-11 w-full max-w-xs"
           >
             {t("game:avatar.done")}

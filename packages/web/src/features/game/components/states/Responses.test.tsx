@@ -130,7 +130,7 @@ describe("Responses (registry wiring, MUI-02d)", () => {
     })
     expect(html).not.toContain("Artikel, Nomen")
     for (const [word, pos] of [["Der", "Artikel"], ["Hund", "Nomen"]]) {
-      expect(html.split(`>${word}<`)[1]?.split("</div>")[0]).toContain(`>${pos}<`)
+      expect(html.split(`>${word}<`)[1]?.split("</div>")[0]).toContain(`>quizz:wortarten.pos.${pos}<`)
     }
   })
 

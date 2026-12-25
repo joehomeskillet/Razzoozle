@@ -7,6 +7,8 @@
     "answerPlaceholder": "Answer {{index}}",
     "correctAnswerLabel": "Correct answer",
     "submitButton": "Submit question",
+    "submitting": "Submitting question…",
+    "unconfirmed": "We haven’t received confirmation. Your draft is still here.",
     "retryButton": "Try again",
     "section": {
       "name": "Your name",

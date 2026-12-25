@@ -21,7 +21,7 @@ import { motion } from "motion/react"
 import type { Transition } from "motion/react"
 import { X } from "lucide-react"
 import { useCallback, useEffect, useRef } from "react"
-import type { ReactNode } from "react"
+import type { CSSProperties, ReactNode } from "react"
 import {
   DURATION,
   EASE,
@@ -40,14 +40,16 @@ export const rewardCardClass = (tone: "compact" | "toast" = "compact") =>
   `relative flex items-center gap-3 overflow-hidden rounded-[var(--radius-theme)] border border-[var(--border-hairline)] bg-white text-[color:var(--color-field-ink)] ${tone === "toast" ? "px-5 py-3 shadow-xl" : "py-2.5 pr-3 pl-2.5 shadow-md"}`
 
 /**
- * Leading accent wash background. Normalized to `color-mix(in srgb, <accent>
- * 20%, transparent)` — a plain string-concat suffix (e.g. `${accent}33`)
- * silently breaks when accent is a `var(--token)` reference, since
- * `var(--x)33` is not valid CSS and the whole `background` declaration is
- * dropped.
+ * Leading accent wash background without color-mix() (unsupported in Chrome <111
+ * / Safari <16.2). Uses masked element opacity so CSS custom property accents
+ * fade cleanly on Chrome 100 and Safari 16.0 as well as modern browsers.
  */
-export const accentWash = (accent: string) =>
-  `linear-gradient(90deg, color-mix(in srgb, ${accent} 20%, transparent), transparent)`
+export const accentWashStyle = (accent: string): CSSProperties => ({
+  backgroundColor: accent,
+  opacity: 0.2,
+  WebkitMaskImage: "linear-gradient(to right, black, transparent)",
+  maskImage: "linear-gradient(to right, black, transparent)",
+})
 
 export interface RewardRowProps {
   id: string
@@ -157,7 +159,7 @@ const RewardRow = ({
       <span
         aria-hidden
         className="pointer-events-none absolute inset-y-0 left-0 w-16"
-        style={{ background: accentWash(accent) }}
+        style={accentWashStyle(accent)}
       />
 
       {/* Icon slot */}
@@ -166,7 +168,7 @@ const RewardRow = ({
       </span>
 
       {/* Title — field ink on the flat white card */}
-      <span className="relative z-10 min-w-0 flex-1 truncate text-sm font-extrabold leading-tight">
+      <span className="relative z-10 min-w-0 flex-1 text-sm font-extrabold leading-tight wrap-anywhere">
         {title}
       </span>
 

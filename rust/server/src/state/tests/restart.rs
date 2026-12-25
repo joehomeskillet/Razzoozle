@@ -20,6 +20,65 @@ async fn boot() -> (SharedRegistry, ResumePlan) {
     (Arc::new(tokio::sync::RwLock::new(restarted)), plan)
 }
 
+#[tokio::test]
+async fn restored_console_detached_lobby_keeps_its_own_deadline() {
+    let _guard = ConfigPathGuard::acquire().unwrap();
+    let quiz = test_quiz();
+    let mut registry = GameRegistry::new(&None, quiz.clone()).await;
+    seed_quiz(&mut registry, "test-quiz", quiz);
+    let now = get_now_ms();
+    let detached_at = now - 10 * 60_000;
+    let lobbies = [None, Some(detached_at)].map(|detached_at| {
+        let (id, pin, _) = registry
+            .create_game(
+                "offline-host".into(),
+                Some("test-quiz".into()),
+                "host".into(),
+                None,
+                false,
+                serde_json::Value::Null,
+                None,
+            )
+            .unwrap();
+        let game = registry.get_game_by_id(&id).unwrap();
+        let mut game = game.lock().unwrap();
+        if detached_at.is_none() {
+            game.add_player("player".into(), "client".into(), "Ada".into(), None)
+                .unwrap();
+        }
+        game.console_detached_at_ms = detached_at;
+        (id, pin)
+    });
+    snapshot::save_snapshot(&tokio::sync::RwLock::new(registry))
+        .await
+        .unwrap();
+
+    let [(ordinary, _), (detached, pin)] = lobbies;
+    let mut restarted = GameRegistry::new(&None, test_quiz()).await;
+    restarted.load_snapshot().await;
+    for entry in &mut restarted.empty_games {
+        entry.marked_at_ms = now - 6 * 60_000;
+    }
+    let io = make_socket_io();
+    restarted.cleanup_empty_games(&io);
+    assert!(restarted.get_game_by_id(&ordinary).is_none());
+
+    restarted.evict_stale_games(&io);
+    let game = restarted
+        .get_game_by_code(&pin)
+        .expect("empty detached lobby keeps its PIN after restart");
+    {
+        let mut game = game.lock().unwrap();
+        assert_eq!(game.game_id, detached);
+        assert!(game.players.is_empty());
+        assert_eq!(game.console_detached_at_ms, Some(detached_at));
+        game.console_detached_at_ms = Some(now - 60 * 60_000);
+    }
+    restarted.evict_stale_games(&io);
+    assert!(restarted.get_game_by_id(&detached).is_none());
+    assert!(restarted.get_game_by_code(&pin).is_none());
+}
+
 /// Ada (red) and Ben (blue) in the first question. Ada answered correctly after
 /// `answered_secs`, Ben did not. Then the server restarts, with the answer
 /// window still `open` or already closed.
@@ -247,6 +306,60 @@ async fn ben_answers_and_both_score(restarted: &Restarted, resumed: &Resumed) {
     assert_eq!(game.engine.questions_history.len(), 1);
 }
 
+async fn wager(restarted: &Restarted, resumed: &Resumed, index: usize) {
+    resumed.clients[index]
+        .emit(
+            constants::player::SELECT_CONFIDENCE,
+            serde_json::json!({
+                "gameId": restarted.game_id, "playerToken": restarted.tokens[index], "confidence": "low"
+            }),
+        )
+        .await;
+}
+
+async fn reopened_pyramid_after_adas_wager() -> (Restarted, Resumed) {
+    let restarted = Restarted::after(12, true, ExperienceMode::PyramidClimb).await;
+    let resumed = restarted.resume_with(&[0]).await;
+    let game_ref = restarted.game().await;
+    wager(&restarted, &resumed, 0).await;
+    wait_until(&game_ref, "Ada's wager", |game| {
+        game.pyramid_confidence_votes.contains_key("ada")
+    })
+    .await;
+    (restarted, resumed)
+}
+
+#[tokio::test]
+async fn reopened_pyramid_waits_for_the_missing_answer_after_adas_wager() {
+    let (restarted, resumed) = reopened_pyramid_after_adas_wager().await;
+    let game_ref = restarted.game().await;
+    // An early reveal would have run on the next countdown tick.
+    tokio::time::pause();
+    tokio::time::sleep(Duration::from_secs(2)).await;
+    assert!(game_ref.lock().unwrap().answer_window_open());
+    tokio::time::resume();
+    restarted.reconnect(&resumed.clients, 1).await;
+    let ben_wagers = async {
+        wait_until(&game_ref, "Ben's answer", |game| {
+            game.engine.current_answers.contains_key("ben")
+        })
+        .await;
+        wager(&restarted, &resumed, 1).await;
+    };
+    tokio::join!(ben_answers_and_both_score(&restarted, &resumed), ben_wagers);
+}
+
+#[tokio::test]
+async fn reopened_pyramid_can_finish_after_grace_if_ben_never_returns() {
+    let (restarted, _resumed) = reopened_pyramid_after_adas_wager().await;
+    let game_ref = restarted.game().await;
+    tokio::time::pause();
+    tokio::time::sleep(Duration::from_secs(9)).await;
+    assert!(game_ref.lock().unwrap().answer_window_open());
+    tokio::time::sleep(Duration::from_secs(3)).await;
+    assert_eq!(game_ref.lock().unwrap().engine.phase, GamePhase::ShowResult);
+}
+
 #[tokio::test]
 async fn a_confirmed_answer_counts_exactly_once_after_a_restart() {
     let restarted = Restarted::after(12, true, ExperienceMode::Classic).await;
@@ -373,6 +486,44 @@ async fn reconnects_after_the_time_was_up_do_not_change_the_team_growth() {
         // Ada's ratio alone is 0.8. With Ben it would be 0.4, too little to grow.
         assert_eq!(game.flower_battle_effects.growth_stage["red"], 2);
     }
+}
+
+#[tokio::test]
+async fn reopened_flower_battle_counts_only_teammates_present_before_the_target_vote() {
+    use razzoozle_engine::flower_battle::{VoteChoice, VoteKind, VoteState, OPTION_ACID_RAIN};
+
+    let restarted = Restarted::after_with(12, true, ExperienceMode::FlowerBattle, |game| {
+        game.add_player("cy-old".into(), "cy".into(), "Cy".into(), None)
+            .unwrap();
+        for players in [&mut game.players, &mut game.engine.players] {
+            players[1].team_id = Some("red".into());
+            players[2].team_id = Some("blue".into());
+        }
+    })
+    .await;
+    let resumed = restarted.resume_with(&[0]).await;
+    let game_ref = restarted.game().await;
+    let mut vote = VoteState::new_powerup(1_000, 1, vec![OPTION_ACID_RAIN.into()], "red");
+    vote.vote("ada", VoteChoice::PowerupOption(0), 500).unwrap();
+    game_ref
+        .lock()
+        .unwrap()
+        .flower_battle_votes
+        .insert("red".into(), vote);
+    request_abort(&game_ref, GamePhase::SelectAnswer);
+    wait_until(&game_ref, "target vote", |game| {
+        game.flower_battle_votes["red"].kind == VoteKind::Target && !game.answer_window_open()
+    })
+    .await;
+    restarted.reconnect(&resumed.clients, 1).await;
+    assert!(game_ref.lock().unwrap().engine.players[1].connected);
+
+    tokio::time::pause();
+    tokio::time::sleep(Duration::from_secs(13)).await;
+    let game = game_ref.lock().unwrap();
+    assert_eq!(game.engine.phase, GamePhase::ShowResult);
+    // Ada alone earns two stages. Counting Ben's missing answer would give zero.
+    assert_eq!(game.flower_battle_effects.stage_of("red"), 2);
 }
 
 /// The update itself is a restart: the previous release saved the answers and the

@@ -1,3 +1,5 @@
+import { ShapeIcon } from "@razzoozle/web/features/game/components/AnswerButton"
+import { answerColor } from "@razzoozle/web/features/game/utils/answers"
 import clsx from "clsx"
 import { useTranslation } from "react-i18next"
 
@@ -20,42 +22,39 @@ export function ConfidenceSelector({
 }: ConfidenceSelectorProps) {
   const { t } = useTranslation()
 
-  const levels: Array<{ id: ConfidenceLevel; label: string; tone: string }> = [
+  const levels: Array<{ id: ConfidenceLevel; label: string }> = [
     {
       id: "high",
       label: t("game:confidence.high", { defaultValue: "100% Sicher" }),
-      tone: "bg-status-online-bg text-status-online-text border-status-online-text/30",
     },
     {
       id: "medium",
       label: t("game:confidence.medium", { defaultValue: "Unsicher" }),
-      tone: "bg-status-pending-bg text-status-pending-text border-status-pending-text/30",
     },
     {
       id: "low",
       label: t("game:confidence.low", { defaultValue: "Geraten" }),
-      tone: "bg-status-offline-bg text-status-offline-text border-status-offline-text/30",
     },
   ]
 
   return (
     <div
       className={clsx(
-        "flex flex-col gap-2 rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-2)] p-4 shadow-sm",
+        "mx-auto mb-4 flex w-full max-w-4xl flex-col gap-3 rounded-[var(--radius-theme)] border border-[var(--border-hairline)] bg-[var(--surface)] p-4 shadow-[var(--shadow-flat)]",
         className,
       )}
       data-testid={`${testIdPrefix}confidence-container`}
     >
-      <span className="text-xs font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
+      <span className="text-center text-sm font-semibold text-[color:var(--game-fg)] lg:text-[clamp(1rem,2.5vh,2rem)]">
         {t("game:confidence.prompt", { defaultValue: "Wie sicher bist du?" })}
       </span>
 
       <div
-        className="flex flex-wrap gap-2"
+        className="grid grid-cols-3 gap-2 sm:gap-3"
         role="radiogroup"
         aria-label={t("game:confidence.prompt", { defaultValue: "Wie sicher bist du?" })}
       >
-        {levels.map((item) => {
+        {levels.map((item, index) => {
           const isSelected = value === item.id
 
           return (
@@ -67,15 +66,15 @@ export function ConfidenceSelector({
               disabled={disabled}
               onClick={() => !disabled && onChange(item.id)}
               className={clsx(
-                "inline-flex min-h-11 items-center rounded-lg border px-4 py-2 text-sm font-bold transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary",
-                isSelected
-                  ? `${item.tone} ring-2 ring-[var(--color-primary)] ring-offset-1 enabled:hover:border-current`
-                  : "border-[var(--border-hairline)] bg-[var(--surface-1)] text-field-ink enabled:hover:bg-field-cream",
-                disabled && "cursor-not-allowed opacity-60",
+                "flex min-h-14 min-w-0 flex-col items-center justify-center gap-1 rounded-[var(--radius-theme)] border border-[var(--border-hairline)] px-2 py-2 text-base font-bold wrap-anywhere hyphens-auto enabled:hover:shadow-[var(--shadow-flat)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed sm:flex-row sm:gap-3 sm:px-4 lg:py-4 lg:text-[clamp(1.25rem,3vh,2.5rem)]",
+                answerColor(index),
+                isSelected && "ring-4 ring-[var(--color-primary)]",
+                disabled && value !== undefined && !isSelected && "opacity-40",
               )}
               data-testid={`${testIdPrefix}confidence-option-${item.id}`}
             >
-              {item.label}
+              <ShapeIcon colorIndex={index} className="size-5 shrink-0 lg:size-9" />
+              <span className="min-w-0">{item.label}</span>
             </button>
           )
         })}

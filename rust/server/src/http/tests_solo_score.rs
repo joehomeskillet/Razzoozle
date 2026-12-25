@@ -7,7 +7,7 @@ use super::assignments::{
     handle_get_assignment_results, handle_validate_pin, GetAssignmentResultsResponse,
     ValidatePinRequest,
 };
-use super::solo::{handle_solo_score, SoloScoreRequest, SoloScoreResponse};
+use super::solo::{handle_check_answer, handle_solo_score, SoloScoreRequest, SoloScoreResponse};
 use super::AppState;
 use crate::db::pins::{create_solo_session, store_solo_result, SoloResult, SoloSubmitOutcome};
 use crate::state::GameRegistry;
@@ -642,6 +642,50 @@ async fn parallel_submissions_cannot_exceed_the_limit() {
     fx.cleanup().await;
 }
 
+/// check-answer has no session: a public quiz names its solutions only while no
+/// assignment for it is open, whatever the caller says about the run.
+#[tokio::test]
+#[ignore]
+async fn check_answer_keeps_the_solution_back_while_an_assignment_is_open() {
+    let fx = Fixture::new().await;
+    sqlx::query("UPDATE quizzes SET visibility = 'public' WHERE id = ANY($1)")
+        .bind([fx.key(QUIZ_X), fx.key(QUIZ_Y)])
+        .execute(&fx.pool)
+        .await
+        .unwrap();
+    let solution = |quiz_id: &str| {
+        let answer = handle_check_answer(
+            HeaderMap::new(),
+            ConnectInfo(SocketAddr::from(([10, 78, 1, 1], 1))),
+            Path(fx.key(quiz_id)),
+            State(fx.state.clone()),
+            Json(serde_json::from_value(json!({"questionIndex": 0, "answerId": 0})).unwrap()),
+        );
+        async {
+            let Json(response) = answer.await.unwrap();
+            let body = serde_json::to_value(&response).unwrap();
+            assert_eq!(body["correct"], false);
+            body.get("correctAnswer").cloned()
+        }
+    };
+
+    assert_eq!(solution(QUIZ_X).await, None);
+    assert_eq!(solution(QUIZ_Y).await, Some(json!("b")));
+
+    // One assignment past its deadline is not enough, both are.
+    for (label, expected) in [(OPEN, None), (LIMITED, Some(json!("b")))] {
+        sqlx::query(
+            "UPDATE assignments SET metadata = metadata || '{\"deadline\": 1}' WHERE id = $1",
+        )
+        .bind(fx.key(label))
+        .execute(&fx.pool)
+        .await
+        .unwrap();
+        assert_eq!(solution(QUIZ_X).await, expected);
+    }
+    fx.cleanup().await;
+}
+
 /// The leaderboard answers every submitter, so it must not reveal who is behind
 /// a token. Only the teacher's results name the verified student.
 #[tokio::test]
@@ -702,6 +746,8 @@ async fn foreign_teacher_cannot_mint_or_see_the_student_identity() {
         .unwrap();
     let validate = |assignment: &str| {
         handle_validate_pin(
+            HeaderMap::new(),
+            ConnectInfo(SocketAddr::from(([10, 78, 1, 1], 1))),
             Path(fx.key(assignment)),
             State(fx.state.clone()),
             Json(ValidatePinRequest {

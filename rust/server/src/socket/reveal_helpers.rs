@@ -120,6 +120,23 @@ pub fn format_correct_answer(question: &Question) -> Option<String> {
                 .join(" · ")
         }),
         Some(QuestionType::DropPin) => None,
+        // Same sentence the engine scores against.
+        Some(QuestionType::SentenceBuilder) => question
+            .chunks
+            .as_ref()
+            .filter(|chunks| !chunks.is_empty())
+            .map(|chunks| chunks.join(" ")),
+        Some(QuestionType::Sequencing) => {
+            let items = question.items.as_deref()?;
+            let labels: Vec<&str> = question
+                .correct_order
+                .as_ref()?
+                .iter()
+                .filter_map(|id| items.iter().find(|item| item.id == *id))
+                .map(|item| item.label.as_str())
+                .collect();
+            (!labels.is_empty()).then(|| labels.join(" → "))
+        }
         Some(QuestionType::Matching) => question.left_items.as_ref().map(|items| {
             items
                 .iter()

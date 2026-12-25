@@ -30,6 +30,16 @@ pub struct MessageGameId {
 
 // ─── Enums ──────────────────────────────────────────────────────────────────
 
+/// Reasons sent with gameFlow:startWarning.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "camelCase")]
+pub enum StartWarningReason {
+    TeamSetupIncomplete,
+    UnscoredFiltered,
+    SeasonInsufficientQuestions,
+}
+
 /// Submission status variants.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]

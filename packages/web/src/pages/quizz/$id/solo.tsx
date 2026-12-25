@@ -321,6 +321,7 @@ const SoloPlayPage = () => {
       cooldown: currentQuestion.cooldown,
       submittedBy: currentQuestion.submittedBy,
     }
+  const toastVisible = phase === "result" && lastResult !== null && !lastResult?.poll
 
   return (
     <>
@@ -331,6 +332,7 @@ const SoloPlayPage = () => {
         totalPoints={totalPoints}
         phaseKey={`${currentIndex}-${phase === "question" ? "question" : "answers"}`}
         variant="solo"
+        resultToast={toastVisible}
         footerAction={
           phase === "result" ? (
             <SoloFooterControls
@@ -379,12 +381,12 @@ const SoloPlayPage = () => {
       <ScoreToast
         correct={lastResult?.correct ?? false}
         points={lastResult?.points ?? 0}
-        visible={phase === "result" && lastResult !== null && !lastResult?.poll}
+        visible={toastVisible}
       />
 
       <SoloRewardToast
         achievementIds={lastAchievements}
-        visible={phase === "result" && lastResult !== null && !lastResult?.poll}
+        visible={toastVisible}
       />
     </>
   )

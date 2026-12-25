@@ -60,9 +60,9 @@ describe("PyramidConfidenceSelector (WP conf-1)", () => {
       createElement(PyramidConfidenceSelector, { gameId: "game-1" }),
     )
     expect(html).toContain('data-testid="pyramid-confidence-selector"')
-    expect(html).toContain('data-testid="pyramid-confidence-high"')
-    expect(html).toContain('data-testid="pyramid-confidence-medium"')
-    expect(html).toContain('data-testid="pyramid-confidence-low"')
+    // Same order as the sentence above the buttons.
+    const order = [...html.matchAll(/role="radio"[^>]*data-testid="pyramid-confidence-(\w+)"/g)]
+    expect(order.map(([, level]) => level)).toEqual(["low", "medium", "high"])
     expect(html).toContain('data-testid="pyramid-confidence-submit"')
     // Pin the wire event name still exists for emit paths.
     expect(EVENTS.PLAYER.SELECT_CONFIDENCE).toBe("player:selectConfidence")

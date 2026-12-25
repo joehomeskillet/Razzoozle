@@ -17,7 +17,7 @@ import {
 } from "@razzoozle/web/features/manager/components/console"
 import clsx from "clsx"
 import { ChevronDown } from "lucide-react"
-import type { Dispatch, SetStateAction } from "react"
+import { type Dispatch, type SetStateAction, useEffect, useRef } from "react"
 import { useTranslation } from "react-i18next"
 import { formatDate } from "./formatDate"
 import { QuestionPreview } from "./QuestionPreview"
@@ -91,6 +91,20 @@ const SubmissionCard = ({
   // While a draft is open, only preview, save and cancel act on this card.
   const isEditing = isPending && editingId === s.id
 
+  // A closing form takes its focused button along: go back to the one that opened it.
+  const openForm = isEditing ? "edit" : isPending && rejectingId === s.id ? "reject" : null
+  const lastForm = useRef(openForm)
+  const editRef = useRef<HTMLButtonElement>(null)
+  const rejectRef = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    const closed = lastForm.current
+    lastForm.current = openForm
+    if (openForm || !closed) return
+    const active = document.activeElement
+    if (active && active !== document.body) return
+    ;(closed === "edit" ? editRef : rejectRef).current?.focus()
+  }, [openForm])
+
   return (
     <div
       className={clsx(
@@ -153,6 +167,7 @@ const SubmissionCard = ({
             </Button>
 
             <Button
+              ref={editRef}
               variant="secondary"
               size="sm"
               className="min-h-11"
@@ -209,6 +224,7 @@ const SubmissionCard = ({
 
         {isPending && !isEditing && rejectingId !== s.id && (
           <Button
+            ref={rejectRef}
             variant="danger"
             size="sm"
             className="min-h-11"

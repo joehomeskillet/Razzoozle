@@ -214,7 +214,8 @@
     "byHost": {
       "title": "Tu docente ha terminado el juego.",
       "hint": "Ya puedes guardar el dispositivo."
-    }
+    },
+    "resumeHere": "Seguir jugando aquí"
   },
   "recap": {
     "title": "Tu resumen",
@@ -249,6 +250,7 @@
       "badgeAriaNew": "{{name}}, nuevo, {{count}}×"
     },
     "sticker": {
+      "attribution": "Jugado con Razzoozle",
       "create": "Crear pegatina",
       "creating": "Creando pegatina…",
       "shared": "Pegatina compartida.",
@@ -321,7 +323,6 @@
     "subheading": "Encuéntrate en la lista de la clase",
     "selectName": "Elige tu nombre",
     "submit": "Unirse",
-    "submitAs": "Unirse como {{name}}",
     "error": "El nombre o el PIN no coinciden — inténtalo de nuevo"
   },
   "emojiPin": {
@@ -746,13 +747,15 @@
     "rosterLabel": "Lista de la clase",
     "alreadyJoined": "Unido",
     "selectStudent": "Seleccionar a {{name}}",
-    "empty": "No se ha encontrado ningún estudiante. Pregunta a tu profesor o profesora."
+    "empty": "No se ha encontrado ningún estudiante. Pregunta a tu profesor o profesora.",
+    "noMatch": "Ningún nombre coincide. Revisa cómo está escrito o borra la búsqueda."
   },
   "reveal": {
     "correctAnswer": "Respuesta correcta",
     "yourAnswer": "Tu respuesta",
     "yourValue": "Tu valor",
-    "correctValue": "Valor correcto"
+    "correctValue": "Valor correcto",
+    "noAnswer": "No has enviado ninguna respuesta"
   },
   "podium": {
     "firstPlace": "1.er puesto",
@@ -768,6 +771,11 @@
   },
   "sliderAnswerLabel": "Respuesta",
   "join": {
+    "prompt": "Introduce el PIN del juego",
+    "play": "Jugar",
+    "checking": "Comprobando PIN …",
+    "incomplete": "Introduce los seis dígitos de la pantalla.",
+    "unknown": "PIN no encontrado. Revisa los 6 dígitos.",
     "identifier": "Identificador (opcional)",
     "identifierHint": "Opcional para el seguimiento de asignaciones"
   },

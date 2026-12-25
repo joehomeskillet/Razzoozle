@@ -425,7 +425,7 @@ test("P49 previews five quiz titles and counts the remaining selection", async (
   await page
     .getByRole("checkbox", { name: "Alle auswählen", exact: true })
     .check()
-  await button(page, "Löschen").click()
+  await button(page, "Ausgewählte löschen").click()
   const dialog = page.getByRole("alertdialog", { name: "Quizze löschen" })
   await expect(dialog).toBeVisible()
   const preview = await dialog.innerText()
@@ -459,10 +459,10 @@ test("P25/P26 names the total and sorts result rows by descending total points",
   const rows = table.getByRole("row").filter({ has: page.getByRole("cell") })
   expect
     .soft(
-      (await headers.last().textContent())?.trim(),
+      (await headers.last().innerText()).trim(),
       "P25 labels the total points column",
     )
-    .toBe("Gesamtpunkte")
+    .toMatch(/^Gesamtpunkte$/i)
   await expect(rows, "All four players are listed").toHaveCount(4)
   const points = await rows.evaluateAll((elements) =>
     elements.map((row) => row.lastElementChild?.textContent?.trim()),

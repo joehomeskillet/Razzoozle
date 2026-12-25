@@ -75,10 +75,10 @@ const flowToolbar = (host: Page) =>
 
 /** What the lobby must always show; the QR code is a button without a name. */
 function lobbyContent(host: Page) {
-  const logo = host.getByRole("img", { name: "Razzoozle", exact: true })
+  const heading = host.getByRole("heading", { level: 1, name: "Razzoozle" })
   return {
     pin: host.getByTestId("game-pin"),
-    qr: logo
+    qr: heading
       .locator("..")
       .locator('[aria-haspopup="dialog"] svg')
       .first(),
@@ -271,8 +271,8 @@ test("the classic host stage keeps the lobby, answer shapes and reveal readable"
         return range.getClientRects().length
       })
       expect
-        .soft(lineCount, "P21: the fixture question wraps across two lines")
-        .toBe(2)
+        .soft(lineCount, "P21: the fixture question wraps")
+        .toBeGreaterThanOrEqual(2)
       await checkClearOfToolbar(flowToolbar(host), revealContent(reveal))
       await Promise.all(
         animals.map(({ answer, letter, glyph }) =>

@@ -89,18 +89,21 @@ const FINAL_CUE_MS = 2000
 
 /**
  * Formats a superlative's numeric `value` for display.
- *   fastest_finger  → ms → "X.Xs"
+ *   fastest_finger  → ms → "X.X s"
  *   hardest_question→ correct% → "XX %"
- *   everything else → raw count.
+ *   climbs → places gained, everything else → count.
  */
 function formatSuperlativeValue(key: SuperlativeKey, value: number): string {
   if (key === "fastest_finger") {
-    return `${(value / 1000).toFixed(1)}s`
+    return `${(value / 1000).toFixed(1)} s`
   }
   if (key === "hardest_question") {
     return `${Math.round(value)} %`
   }
-  return `${value}`
+  if (key === "biggest_climber" || key === "comeback_kid") {
+    return `+${value}`
+  }
+  return `${value}×`
 }
 
 // Normalized card shape so the render path is agnostic to the data source.
@@ -268,7 +271,7 @@ const RecapSequence = ({
       role="region"
       aria-label={awardsTitle}
       aria-live="polite"
-      className="absolute inset-0 z-40 flex w-full flex-col items-center justify-center gap-6 px-6 text-center"
+      className="absolute inset-0 z-40 flex w-full flex-col items-center justify-start supports-[justify-content:safe_center]:justify-center-safe gap-6 overflow-y-auto px-6 text-center"
     >
       {/* Click-anywhere-to-advance — non-essential enhancement, hidden from AT
           (the Weiter button below is the accessible control). */}
@@ -341,7 +344,7 @@ const RecapSequence = ({
                     ))}
                   <motion.svg
                     viewBox={ICON_VIEWBOX}
-                    className="relative size-14 text-[color:var(--color-primary)] md:size-20"
+                    className="text-primary-readable relative size-14 md:size-20"
                     aria-hidden
                     animate={reveal.reduced ? undefined : { scale: [1, 1.08, 1] }}
                     transition={{ duration: 0.6, ease: "easeInOut" }}
@@ -390,7 +393,7 @@ const RecapSequence = ({
             >
               <svg
                 viewBox={ICON_VIEWBOX}
-                className="size-24 text-[color:var(--color-primary)] drop-shadow-lg md:size-28"
+                className="text-primary-readable size-24 drop-shadow-lg md:size-28"
                 aria-hidden
               >
                 <path d={ICON_PATHS[RECAP_FINAL_GLYPH]} fill="currentColor" />

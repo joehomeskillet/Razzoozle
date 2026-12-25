@@ -117,7 +117,7 @@ const CatalogPickerModal = ({
           </p>
         )}
         {filteredEntries.length === 0 ? (
-          loadFailed ? null : entries === null ? (
+          loadFailed && !entries?.length ? null : entries === null ? (
             <Loader className="mx-auto my-8 size-10 text-ink-subtle" />
           ) : entries.length === 0 ? (
             <EmptyState

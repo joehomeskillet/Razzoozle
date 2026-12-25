@@ -28,6 +28,7 @@ tsconfig.tsbuildinfo
 *.bak
 
 # Test / QA / debug screenshots & artifacts — never sync to git
+/docs/screenshots/.capture-*/
 test-results/
 playwright-report/
 **/*-snapshots/

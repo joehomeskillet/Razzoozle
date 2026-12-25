@@ -1,7 +1,6 @@
 // AF-compact catalog callsite — WP-044ccbe01f23.
 //
-// Goal: ConfigCatalog exposes one state-specific ActionFooterCompact action:
-// Create normally, Delete during selection. Body toolbar keeps count + clear.
+// Create stays in the footer. Delete belongs next to the selection count.
 
 import type { ReactNode } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
@@ -156,14 +155,6 @@ vi.mock("@razzoozle/web/components/Input", () => ({
   default: () => null,
 }))
 
-vi.mock("@razzoozle/web/components/Button", () => ({
-  default: ({ children }: { children: ReactNode }) => (
-    <button type="button" data-testid="catalog-body-action">
-      {children}
-    </button>
-  ),
-}))
-
 vi.mock("@razzoozle/web/components/manager/Badge", () => ({
   default: () => null,
   assignTriggerClass: "",
@@ -224,7 +215,7 @@ describe("ConfigCatalog compact footer", () => {
     expect(html.match(/data-testid="catalog-create-btn"/g)).toHaveLength(1)
   })
 
-  it("shows only danger Delete in footer while body toolbar keeps count and clear", () => {
+  it("keeps Create in the footer and labels Delete in the selection toolbar", () => {
     mocks.selectionActive = true
     mocks.selectionCount = 2
     const html = render(<ConfigCatalog />)
@@ -232,11 +223,10 @@ describe("ConfigCatalog compact footer", () => {
     expect(html).toContain('data-testid="catalog-bulk-toolbar"')
     expect(html).toContain('data-count="2"')
     expect(html).toContain('data-testid="catalog-clear-selection"')
-    expect(html).not.toContain('data-testid="catalog-body-action"')
     expect(html).toContain('data-testid="catalog-bulk-delete-btn"')
-    expect(html).toContain('data-action-key="delete"')
-    expect(html).toContain("text-status-offline-text")
-    expect(html).not.toContain('data-testid="catalog-create-btn"')
+    expect(html).toContain("manager:bulk.deleteSelected")
+    expect(html).not.toContain('data-action-key="delete"')
+    expect(html).toContain('data-testid="catalog-create-btn"')
   })
 
   it("uses labelled group semantics without legacy footer zones", () => {
