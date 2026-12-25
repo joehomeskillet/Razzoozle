@@ -258,7 +258,7 @@ pub fn format_correct_hotspot_index(question: &Question) -> Option<i32> {
     }
 }
 
-fn drop_pin_reveal(question: &Question) -> Option<DropPinRevealData> {
+pub(crate) fn drop_pin_reveal(question: &Question) -> Option<DropPinRevealData> {
     if !matches!(question.r#type, Some(QuestionType::DropPin)) {
         return None;
     }

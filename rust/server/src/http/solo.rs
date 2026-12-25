@@ -5,6 +5,7 @@ use axum::{
 };
 use razzoozle_engine::eval::{evaluate_answer, AnswerInput};
 use razzoozle_protocol::quizz::{Question, QuestionType, Quizz, SequencingItem};
+use razzoozle_protocol::status::DropPinRevealData;
 use serde::{Deserialize, Serialize};
 use std::net::SocketAddr;
 use tracing::warn;
@@ -14,7 +15,7 @@ use crate::db::pins::{
     solo_submission_is_stored, store_solo_result, SoloResult, SoloSubmitOutcome,
 };
 use crate::question_type_wire;
-use crate::socket::reveal_helpers::format_correct_answer;
+use crate::socket::reveal_helpers::{drop_pin_reveal, format_correct_answer};
 use crate::state::safe_asset_id;
 
 /// Well below the 5 s after which the browser gives up on check-answer.
@@ -299,6 +300,8 @@ pub struct CheckAnswerResponse {
     pub poll: Option<bool>,
     #[serde(rename = "correctAnswer", skip_serializing_if = "Option::is_none")]
     pub correct_answer: Option<String>,
+    #[serde(rename = "dropPin", skip_serializing_if = "Option::is_none")]
+    pub drop_pin: Option<DropPinRevealData>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -604,14 +607,17 @@ async fn check_answer_response(
         achievements: None,
         poll: if is_unscored { Some(true) } else { None },
         correct_answer: None,
+        drop_pin: None,
     };
 
+    // A slider value inside the tolerance is correct, but it may not be the exact one.
     // The verdict never waits long for the solution: a slow or failed lookup drops it.
-    if !eval_result.correct {
-        if let Some(solution) = format_correct_answer(question) {
-            if access.await.is_ok() {
-                response.correct_answer = Some(solution);
-            }
+    if !eval_result.correct || eval_result.base < 1.0 {
+        let solution = format_correct_answer(question);
+        let zones = drop_pin_reveal(question).filter(|reveal| !reveal.hotspots.is_empty());
+        if (solution.is_some() || zones.is_some()) && access.await.is_ok() {
+            response.correct_answer = solution;
+            response.drop_pin = zones;
         }
     }
 
@@ -1691,6 +1697,15 @@ mod tests {
         use razzoozle_engine::state::GamePhase;
         let mut quiz = test_quiz();
         quiz.questions[0].answers = Some(vec!["Basel".into(), "Bern".into()]);
+        let mut pin = test_question(QuestionType::DropPin);
+        pin.media =
+            serde_json::from_value(serde_json::json!({"type": "image", "url": "/m.png"})).unwrap();
+        pin.hotspots =
+            serde_json::from_value(serde_json::json!([{"x": 0.1, "y": 0.1, "w": 0.2, "h": 0.2}]))
+                .unwrap();
+        let mut slider = test_question(QuestionType::Slider);
+        (slider.min, slider.max) = (Some(0.0), Some(50.0));
+        (slider.step, slider.correct) = (Some(1.0), Some(26.0));
         let state = solo_test_state("quiz", quiz.clone()).await;
         let mut registry = state.registry.write().await;
         let (game_id, _, _) = registry
@@ -1765,6 +1780,15 @@ mod tests {
                         answer.correct_answer.as_deref(),
                         result.ok().map(|_| "Bern")
                     );
+                    let missed = solo_answer_input("quiz", 1, &pin, None, None, None);
+                    let missed =
+                        check_answer_response(&pin, missed, std::future::ready(access)).await;
+                    assert_eq!(missed.drop_pin.is_some(), result.is_ok());
+                    let near = solo_answer_input("quiz", 2, &slider, Some(27.0), None, None);
+                    let near =
+                        check_answer_response(&slider, near, std::future::ready(access)).await;
+                    assert!(near.correct);
+                    assert_eq!(near.correct_answer.as_deref(), result.ok().map(|_| "26"));
                 }
             }
         }
@@ -1923,6 +1947,63 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn check_answer_names_the_exact_slider_value_only_beside_an_inexact_one() {
+        let mut slider = test_question(QuestionType::Slider);
+        slider.min = Some(0.0);
+        slider.max = Some(50.0);
+        slider.step = Some(1.0);
+        slider.correct = Some(26.0);
+        slider.unit = Some("Kantone".to_string());
+        for (value, access, solution) in [
+            (26.0, Ok(()), None),
+            (27.0, Ok(()), Some("26 Kantone")),
+            (27.0, Err("assignment_open"), None),
+            (40.0, Ok(()), Some("26 Kantone")),
+        ] {
+            let input = solo_answer_input("slider", 0, &slider, Some(value), None, None);
+            let response = check_answer_response(&slider, input, std::future::ready(access)).await;
+            assert_eq!(response.correct, value < 30.0);
+            assert_eq!(response.correct_answer.as_deref(), solution, "{value}");
+        }
+    }
+
+    #[tokio::test]
+    async fn check_answer_shows_the_zones_only_after_a_missed_pin() {
+        let mut pin = test_question(QuestionType::DropPin);
+        pin.media = serde_json::from_value(serde_json::json!({
+            "type": "image", "url": "/map.png"
+        }))
+        .unwrap();
+        pin.hotspots = serde_json::from_value(serde_json::json!([
+            { "x": 0.1, "y": 0.2, "w": 0.3, "h": 0.4 }
+        ]))
+        .unwrap();
+        pin.hotspot_space = Some("image".to_string());
+        for (answer, access, shown) in [
+            (r#"{"x":0.9,"y":0.9}"#, Ok(()), true),
+            ("null", Ok(()), true),
+            (r#"{"x":0.2,"y":0.3}"#, Ok(()), false),
+            (r#"{"x":0.9,"y":0.9}"#, Err("game_live"), false),
+        ] {
+            let input = solo_answer_input("pin", 0, &pin, None, None, Some(answer.to_string()));
+            let response = check_answer_response(&pin, input, std::future::ready(access)).await;
+            let wire = serde_json::to_value(&response).unwrap();
+            let expected = shown.then(|| {
+                serde_json::json!({
+                    "imageUrl": "/map.png",
+                    "hotspots": [{ "x": 0.1, "y": 0.2, "w": 0.3, "h": 0.4 }],
+                    "hotspotSpace": "image"
+                })
+            });
+            assert_eq!(
+                wire.get("dropPin"),
+                expected.as_ref(),
+                "{answer} {access:?}"
+            );
+        }
+    }
+
+    #[tokio::test]
     async fn a_silent_database_does_not_hold_up_the_verdict() {
         // Accepts connections and never answers, like an overloaded PostgreSQL.
         let silent = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -2033,6 +2114,7 @@ mod tests {
             achievements: None,
             poll: Some(true),
             correct_answer: None,
+            drop_pin: None,
         };
 
         let json = serde_json::to_string(&response).unwrap();
@@ -2048,6 +2130,7 @@ mod tests {
             achievements: None,
             poll: None,
             correct_answer: None,
+            drop_pin: None,
         };
 
         let json = serde_json::to_string(&response).unwrap();
