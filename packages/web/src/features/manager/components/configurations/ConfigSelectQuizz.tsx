@@ -12,7 +12,10 @@ import {
 import Select from "@razzoozle/web/components/Select"
 import { ActionFooterCompact, LabelRow } from "@razzoozle/web/components/ui"
 import DialogPanel from "@razzoozle/web/components/manager/DialogPanel"
-import { useSocket } from "@razzoozle/web/features/game/contexts/socket-context"
+import {
+  useEvent,
+  useSocket,
+} from "@razzoozle/web/features/game/contexts/socket-context"
 import {
   EmptyState,
   SearchField,
@@ -633,6 +636,11 @@ const ConfigSelectQuizz = () => {
     selectedRequiresTeams,
     t,
   ])
+
+  // The server refuses a create (hourly limit, inactive class) with this event.
+  useEvent(EVENTS.GAME.ERROR_MESSAGE, (message) => {
+    toast.error(t(message))
+  })
 
   const handleCopySoloLink = async () => {
     if (!selected) {

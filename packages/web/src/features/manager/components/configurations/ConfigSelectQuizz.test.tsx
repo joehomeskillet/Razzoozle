@@ -4,6 +4,7 @@ import type { QuizzMeta } from "@razzoozle/common/types/game"
 import type { DomElement } from "@razzoozle/web/experiences/shared/test-utils/dom-shim"
 import { renderToStaticMarkup } from "react-dom/server"
 import * as React from "react"
+import toast from "react-hot-toast"
 import { describe, expect, it, vi } from "vitest"
 
 import ConfigSelectQuizz, {
@@ -146,8 +147,12 @@ vi.mock("@tanstack/react-router", () => ({
 }))
 
 const mockedEmit = vi.fn()
+const socketListeners = new Map<string, (payload: unknown) => void>()
 vi.mock("@razzoozle/web/features/game/contexts/socket-context", () => ({
   useSocket: () => ({ socket: { emit: mockedEmit } }),
+  useEvent: (event: string, listener: (payload: unknown) => void) => {
+    socketListeners.set(event, listener)
+  },
 }))
 
 const currentUseConfig = vi.fn()
@@ -375,6 +380,12 @@ it("sends the only allowed end screen when opening the lobby", async () => {
   } finally {
     await resetHarness()
   }
+})
+
+it("reports why the server refused to open the game", () => {
+  renderPlay()
+  socketListeners.get(EVENTS.GAME.ERROR_MESSAGE)?.("errors:game.serverBusy")
+  expect(toast.error).toHaveBeenCalledWith("errors:game.serverBusy")
 })
 
 describe("ConfigSelectQuizz — compact footer migration (WP wp-ea1a389d5d03)", () => {
