@@ -276,6 +276,7 @@ const CONNECTION_NOTICE_THRESHOLD = 3
 // Stable toast id so repeated failures update the SAME loading toast instead of
 // stacking, and the reconnect handler can dismiss exactly this one.
 const CONNECTION_TOAST_ID = "connection-status"
+const WAKE_PING_TIMEOUT_MS = 2_000
 
 const SocketContext = createContext<SocketContextValue>({
   socket: socketClient,
@@ -310,6 +311,15 @@ export const SocketProvider = ({ children }: { children: React.ReactNode }) => {
   tRef.current = t
 
   useEffect(() => {
+    let wakePing: { sentAt: number; timer: ReturnType<typeof setTimeout> } | undefined
+    const clearWakePing = () => {
+      if (!wakePing) return
+      clearTimeout(wakePing.timer)
+      wakePing = undefined
+    }
+    const onWakePong = (data: { clientSendMonoMs: number }) => {
+      if (wakePing && data?.clientSendMonoMs === wakePing.sentAt) clearWakePing()
+    }
     const showLostNotice = () => {
       failedAttemptsRef.current += 1
 
@@ -350,6 +360,7 @@ export const SocketProvider = ({ children }: { children: React.ReactNode }) => {
     }
 
     const onDisconnect = () => {
+      clearWakePing()
       handshakeSessionToken = undefined
       setIsConnected(false)
       // A clean server-initiated close still leaves reconnection running; treat
@@ -366,33 +377,33 @@ export const SocketProvider = ({ children }: { children: React.ReactNode }) => {
     socketClient.on("connect", onConnect)
     socketClient.on("disconnect", onDisconnect)
     socketClient.on("connect_error", onConnectError)
+    socketClient.on(EVENTS.CLOCK.PONG, onWakePong)
     // The socket.io Manager's own reconnection attempts also count toward the
     // threshold so a slow-to-recover link surfaces the notice even if the very
     // first connect_error was swallowed.
     socketClient.io.on("reconnect_attempt", showLostNotice)
 
-    // #77: iOS/Android freeze on lock keeps the WS falsely "open" — socket.io
-    // then never re-fires `connect`, so the token re-emit in $gameId.tsx never
-    // runs. Force a hard reconnect on resume when we were hidden long enough
-    // that the server (ping_timeout ~8s) may already have dropped us.
-    let hiddenAtMs = 0
-    const STALE_AFTER_MS = 10000 // > ping_interval (10s)
-    const onVisibility = () => {
-      if (document.visibilityState === "hidden") {
-        hiddenAtMs = Date.now()
-        return
-      }
-      const wasHiddenMs = hiddenAtMs === 0 ? 0 : Date.now() - hiddenAtMs
-      hiddenAtMs = 0
+    // A suspended browser can still report the old transport as connected.
+    const probeConnection = () => {
       if (!socketClient.connected) {
         socketClient.connect()
-      } else if (wasHiddenMs > STALE_AFTER_MS) {
+        return
+      }
+      if (wakePing) return
+
+      const sentAt = monoNow()
+      const timer = setTimeout(() => {
+        wakePing = undefined
+        if (!socketClient.connected) return
         socketClient.disconnect()
         socketClient.connect()
-      }
+      }, WAKE_PING_TIMEOUT_MS)
+      wakePing = { sentAt, timer }
+      socketClient.emit(EVENTS.CLOCK.PING, { clientSendMonoMs: sentAt })
     }
-    const onOnline = () => {
-      if (!socketClient.connected) socketClient.connect()
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") probeConnection()
+      else clearWakePing()
     }
     const onPageShow = (e: PageTransitionEvent) => {
       if (e.persisted && socketClient.connected) {
@@ -403,16 +414,18 @@ export const SocketProvider = ({ children }: { children: React.ReactNode }) => {
       }
     }
     document.addEventListener("visibilitychange", onVisibility)
-    window.addEventListener("online", onOnline)
+    window.addEventListener("online", probeConnection)
     window.addEventListener("pageshow", onPageShow)
 
     return () => {
       document.removeEventListener("visibilitychange", onVisibility)
-      window.removeEventListener("online", onOnline)
+      window.removeEventListener("online", probeConnection)
       window.removeEventListener("pageshow", onPageShow)
       socketClient.off("connect", onConnect)
       socketClient.off("disconnect", onDisconnect)
       socketClient.off("connect_error", onConnectError)
+      socketClient.off(EVENTS.CLOCK.PONG, onWakePong)
+      clearWakePing()
       socketClient.io.off("reconnect_attempt", showLostNotice)
       // Dismiss any lingering notice so it doesn't outlive this provider.
       toast.dismiss(CONNECTION_TOAST_ID)

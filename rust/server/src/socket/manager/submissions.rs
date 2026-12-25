@@ -208,8 +208,7 @@ fn register_approve_submission(socket: &SocketRef, ctx: HandlerCtx) {
 
                 // Approve-to-catalog path
                 if to_catalog {
-                    match approve_submission_to_catalog(&ctx.db_pool, &id, user.user_id, me).await
-                    {
+                    match approve_submission_to_catalog(&ctx.db_pool, &id, user.user_id, me).await {
                         Ok(()) => {
                             config_helper::build_and_emit_config(&socket, &ctx).await;
                         }

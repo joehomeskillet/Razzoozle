@@ -24,13 +24,15 @@ fn now_ms() -> i64 {
         .unwrap_or(0)
 }
 
+#[cfg(test)]
+type AdjustTimerHook = Box<dyn FnOnce(&mut crate::state::Game) + Send>;
+
 /// Answer recorded after the deadline moves and before the fan-out. The handler
 /// test uses it to stand in for that arrival; recipients are chosen afterwards,
 /// still under the same guard. Production builds have no gap to hook.
 #[cfg(test)]
-static ADJUST_TIMER_RACE_HOOK: std::sync::Mutex<
-    Option<Box<dyn FnOnce(&mut crate::state::Game) + Send>>,
-> = std::sync::Mutex::new(None);
+static ADJUST_TIMER_RACE_HOOK: std::sync::Mutex<Option<AdjustTimerHook>> =
+    std::sync::Mutex::new(None);
 
 /// Adjust the answer timer by deltaSeconds. Only meaningful while a question is live (SelectAnswer phase).
 /// Handler now supports fallback resolution: when gameId is absent, resolve via manager_client_id.
@@ -827,7 +829,9 @@ mod tests {
         .await;
         let open = status_named(&ben, constants::game::STATUS, "SELECT_ANSWER")
             .unwrap_or_else(|| panic!("open player lost the question: {ben:?}"));
-        let open_deadline = open["data"]["answerDeadlineAtServerMs"].as_i64().unwrap_or(0);
+        let open_deadline = open["data"]["answerDeadlineAtServerMs"]
+            .as_i64()
+            .unwrap_or(0);
         assert!(
             open_deadline >= before_deadline + 10_000,
             "open player did not see the new deadline: {open_deadline} vs {before_deadline}"
@@ -940,7 +944,9 @@ mod tests {
         .await;
         let open = status_named(&host, constants::game::STATUS, "SELECT_ANSWER")
             .unwrap_or_else(|| panic!("host lost the question: {host:?}"));
-        let open_deadline = open["data"]["answerDeadlineAtServerMs"].as_i64().unwrap_or(0);
+        let open_deadline = open["data"]["answerDeadlineAtServerMs"]
+            .as_i64()
+            .unwrap_or(0);
         assert!(
             open_deadline >= before_deadline + 10_000,
             "deadline was not shifted: {open_deadline} vs {before_deadline}"

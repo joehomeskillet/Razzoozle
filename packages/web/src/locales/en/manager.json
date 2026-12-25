@@ -435,6 +435,7 @@
       "generated": "Generated",
       "applied": "Applied",
       "quizCreated": "Quiz created",
+      "quizDraft": "Draft opened in the editor. Mark the missing correct answers.",
       "notConfigured": "No text provider configured. Set up the AI first.",
       "openInEditor": "Open in editor",
       "countValue": "Questions: {{count}}",

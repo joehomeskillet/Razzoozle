@@ -458,10 +458,10 @@ mod tests {
     async fn p1_ai_events_reject_teacher_and_keep_settings() {
         use crate::socket::test_support::{connect_with_role, empty_registry, AbortOnDrop};
         use razzoozle_protocol::constants::{ai, manager};
-        use std::sync::Mutex;
+        use tokio::sync::Mutex;
 
-        static LOCK: Mutex<()> = Mutex::new(());
-        let _lock = LOCK.lock().unwrap_or_else(|err| err.into_inner());
+        static LOCK: Mutex<()> = Mutex::const_new(());
+        let _lock = LOCK.lock().await;
         let file = SettingsFile::snapshot();
         let registry = empty_registry().await;
 
@@ -469,9 +469,7 @@ mod tests {
             connect_with_role(7, "lehrkraft", "p1-ai-teacher", registry.clone()).await;
         let _teacher_server = AbortOnDrop(teacher_server);
         super::register(&teacher_socket, teacher_ctx);
-        teacher
-            .emit(ai::SET_SETTINGS, settings_payload())
-            .await;
+        teacher.emit(ai::SET_SETTINGS, settings_payload()).await;
         let teacher_settings = teacher.poll_events().await;
         assert!(
             teacher_settings
@@ -495,13 +493,13 @@ mod tests {
             .emit(ai::TEST_PROVIDER, serde_json::json!({ "providerId": "" }))
             .await;
         let teacher_test = teacher.poll_events().await;
+        assert!(teacher_test
+            .iter()
+            .any(|(event, _)| event == manager::UNAUTHORIZED));
         assert!(
             teacher_test
                 .iter()
-                .any(|(event, _)| event == manager::UNAUTHORIZED)
-        );
-        assert!(
-            teacher_test.iter().all(|(event, _)| event != ai::TEST_RESULT),
+                .all(|(event, _)| event != ai::TEST_RESULT),
             "teacher reached the provider test: {teacher_test:?}"
         );
 
@@ -512,16 +510,12 @@ mod tests {
         admin.emit(ai::SET_SETTINGS, serde_json::json!({})).await;
         let admin_settings = admin.poll_events().await;
         assert!(
-            admin_settings
-                .iter()
-                .any(|(event, _)| event == ai::ERROR),
+            admin_settings.iter().any(|(event, _)| event == ai::ERROR),
             "admin did not pass the gate: {admin_settings:?}"
         );
-        assert!(
-            admin_settings
-                .iter()
-                .all(|(event, _)| event != manager::UNAUTHORIZED)
-        );
+        assert!(admin_settings
+            .iter()
+            .all(|(event, _)| event != manager::UNAUTHORIZED));
         assert_eq!(std::fs::read(file.path).ok(), file.before);
 
         admin
@@ -529,15 +523,13 @@ mod tests {
             .await;
         let admin_test = admin.poll_events().await;
         assert!(
-            admin_test.iter().any(|(event, payload)| {
-                event == ai::TEST_RESULT && payload["ok"] == false
-            }),
-            "admin provider test did not stay on this server: {admin_test:?}"
-        );
-        assert!(
             admin_test
                 .iter()
-                .all(|(event, _)| event != manager::UNAUTHORIZED)
+                .any(|(event, payload)| { event == ai::TEST_RESULT && payload["ok"] == false }),
+            "admin provider test did not stay on this server: {admin_test:?}"
         );
+        assert!(admin_test
+            .iter()
+            .all(|(event, _)| event != manager::UNAUTHORIZED));
     }
 }

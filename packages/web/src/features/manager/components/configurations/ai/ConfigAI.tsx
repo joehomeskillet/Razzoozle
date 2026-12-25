@@ -12,6 +12,7 @@ import {
   useSocket,
 } from "@razzoozle/web/features/game/contexts/socket-context"
 import { ActionFooterCompact } from "@razzoozle/web/components/ui"
+import { useNavigate } from "@tanstack/react-router"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import toast from "react-hot-toast"
 import { useTranslation } from "react-i18next"
@@ -41,6 +42,7 @@ const savableForm = (s: AISettingsPublic) => ({
 const ConfigAI = () => {
   const { socket } = useSocket()
   const { t } = useTranslation()
+  const navigate = useNavigate()
   // Shared with the import and the editor, whose replies use the same events.
   const { enqueue } = useAckQueue(EVENTS.QUIZZ.ERROR)
   const [settings, setSettings] = useState<AISettingsPublic | null>(null)
@@ -112,6 +114,17 @@ const ConfigAI = () => {
   )
 
   useEvent(EVENTS.AI.QUIZ_GENERATED, ({ quizz }: { quizz: Quizz }) => {
+    if (quizz.questions.some((question) => question.type === "choice" && !question.solutions?.length)) {
+      void import("@razzoozle/web/features/quizz/components/QuizzEditorShell")
+        .then(({ stageGeneratedQuizDraft }) => {
+          const aiQuizDraftKey = stageGeneratedQuizDraft(quizz)
+          toast.success(t("manager:ai.generate.quizDraft"))
+          return navigate({ to: "/manager/quizz", state: { aiQuizDraftKey } })
+        })
+        .catch(() => toast.error(t("quizz:editor.loadError")))
+        .finally(() => setGenerating(false))
+      return
+    }
     enqueue(
       [
         {

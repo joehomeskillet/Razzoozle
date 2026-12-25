@@ -643,14 +643,15 @@ mod tests {
         ];
 
         for (mut question, answer) in cases {
-            let mut game = game_ref.lock().unwrap();
             question["question"] = json!("Question?");
             question["time"] = json!(60);
             question["cooldown"] = json!(3);
             crate::socket::validation::validate_and_normalize_question(&mut question).unwrap();
-            game.engine.quiz.questions[0] = serde_json::from_value(question.clone()).unwrap();
-            game.engine.current_answers.clear();
-            drop(game);
+            {
+                let mut game = game_ref.lock().unwrap();
+                game.engine.quiz.questions[0] = serde_json::from_value(question.clone()).unwrap();
+                game.engine.current_answers.clear();
+            }
 
             let oversized = if question["type"] == "drop-pin" {
                 "x".repeat(65)

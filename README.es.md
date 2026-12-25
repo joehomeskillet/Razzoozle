@@ -46,28 +46,13 @@ Abre `http://localhost:3000` (cliente web). El servidor se ejecuta en puertos se
 
 ### Opción 2: Docker (recomendado para producción)
 
-```bash
-git clone https://github.com/joehomeskillet/Razzoozle.git
-cd Razzoozle
-
-# Construir imagen Docker (incluye SPA web + servidor Rust)
-DOCKER_BUILDKIT=1 docker build -f rust/Dockerfile -t razzoozle:latest .
-
-# Ejecutar con Postgres (requiere variable de entorno DATABASE_URL)
-# Ejemplo: establecer contraseña predeterminada del administrador
-docker run -d \
-  -p 3020:3020 \
-  -e DATABASE_URL='postgresql://razzoozle:password@postgres:5432/razzoozle' \
-  -e BOOTSTRAP_ADMIN_PASSWORD='tu-contraseña-segura' \
-  -v razzoozle-config:/config \
-  razzoozle:latest
-```
+Usa [docker-compose.yaml](docker-compose.yaml) para PostgreSQL, el servicio de ejecución única `migrate` y el servicio `app`. Sigue la guía de **[autoalojamiento](docs/Self-Hosting.md)** para configurar la cuenta inicial de administración y el proxy inverso. Antes de iniciar los servicios con una base de datos existente, haz una copia de seguridad y [verifica el registro de migraciones](docs/operations/migrations.md#pre-sqlx-baseline-initialization-for-existing-databases).
 
 <div align="center">
 <img src="docs/screenshots/start.webp" width="680" alt="Pantalla de inicio del anfitrión mostrando PIN del juego y código QR para que los jugadores se unan" />
 </div>
 
-El servidor se ejecuta en el puerto `3020` y requiere una base de datos PostgreSQL. Abre la aplicación, ve a `/manager` y **cambia la contraseña predeterminada del administrador**. Coloca un proxy inverso (Caddy/Traefik/nginx) enfrente para TLS y un nombre de host público. Consulta **[Auto-hospedaje](docs/Self-Hosting.md)** para una configuración detallada.
+Abre `/manager` a través del proxy inverso. El proxy debe reescribir `/_rust/socket.io/` como `/socket.io/`. Abrir directamente el puerto del servidor puede cargar la página. Unirse a partidas y controlarlas en directo requiere la reescritura.
 
 ---
 

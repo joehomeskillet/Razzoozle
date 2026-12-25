@@ -467,11 +467,9 @@ mod tests {
             }),
             "admin did not pass the gate: {admin_events:?}"
         );
-        assert!(
-            admin_events
-                .iter()
-                .all(|(event, _)| event != manager::UNAUTHORIZED)
-        );
+        assert!(admin_events
+            .iter()
+            .all(|(event, _)| event != manager::UNAUTHORIZED));
         assert_eq!(std::fs::read("config/theme/theme.json").ok(), file.before);
     }
 
