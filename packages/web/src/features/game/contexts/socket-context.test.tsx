@@ -3,6 +3,7 @@
  * sends in the handshake. Node env + the same minimal DOM shim as useSceneAmbient.test.tsx
  * (packages/web vitest has no jsdom). The hook under test is the real one.
  */
+import { createHash } from "node:crypto"
 import { once } from "node:events"
 import { createServer, type IncomingMessage } from "node:http"
 import { createRequire } from "node:module"
@@ -394,6 +395,87 @@ describe("socket transport", () => {
       vi.unstubAllGlobals()
       vi.resetModules()
       for (const socket of stalled) socket.destroy()
+      http.closeAllConnections()
+      await server.close()
+    }
+  })
+
+  // The network accepts the WebSocket and closes it at one of three stages.
+  it.each([
+    ["at once", ["websocket", "polling"]],
+    ["after the handshake", ["websocket", "polling"]],
+    ["after connecting", ["websocket", "websocket", "polling"]],
+  ])("stays on polling when the WebSocket closes %s", async (stage, expected) => {
+    const requireCommon = createRequire(new URL("../../../../../common/package.json", import.meta.url))
+    const { Server } = requireCommon("socket.io")
+    const http = createServer()
+    const attempts: (string | null)[] = []
+    let blocked = true
+    const server = new Server(http, {
+      path: "/_rust/socket.io/",
+      // A browser would try to upgrade again as soon as polling is connected.
+      allowUpgrades: true,
+      allowRequest(request: IncomingMessage, callback: (message: string | null, allowed: boolean) => void) {
+        attempts.push(new URL(request.url ?? "", "http://localhost").searchParams.get("transport"))
+        callback(null, true)
+      },
+    })
+    type Connection = { transport: { name: string }; close: (discard?: boolean) => void }
+    const closes = (connection: Connection) => blocked && connection.transport.name === "websocket"
+    server.engine.on("connection", (connection: Connection) => {
+      if (stage === "after the handshake" && closes(connection)) connection.close(true)
+    })
+    server.on("connection", ({ conn }: { conn: Connection }) => {
+      if (stage === "after connecting" && closes(conn)) conn.close()
+    })
+    const [handleUpgrade] = http.listeners("upgrade")
+    http.removeAllListeners("upgrade")
+    http.on("upgrade", (request: IncomingMessage, socket: Socket, head) => {
+      if (stage !== "at once" || !blocked) {
+        handleUpgrade.call(http, request, socket, head)
+        return
+      }
+      attempts.push("websocket")
+      const accept = createHash("sha1")
+        .update(`${request.headers["sec-websocket-key"]}258EAFA5-E914-47DA-95CA-C5AB0DC85B11`)
+        .digest("base64")
+      socket.write(
+        `HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${accept}\r\n\r\n`,
+      )
+      socket.resume().end(Buffer.from([0x88, 0x00]))
+    })
+    let client: typeof import("./socket-context").socketClient | undefined
+
+    try {
+      http.listen(0, "127.0.0.1")
+      await once(http, "listening")
+      const { port } = http.address() as AddressInfo
+      vi.resetModules()
+      vi.stubGlobal("location", new URL(`http://127.0.0.1:${port}`))
+      const { socketClient } = await import("./socket-context")
+      client = socketClient
+      socketClient.io.reconnectionDelay(10).reconnectionDelayMax(10)
+      const transport = () => socketClient.connected && socketClient.io.engine.transport.name
+
+      socketClient.connect()
+      await vi.waitFor(() => expect(transport()).toBe("polling"), 3_000)
+      const dropped = vi.fn()
+      socketClient.on("disconnect", dropped)
+      await new Promise((resolve) => setTimeout(resolve, 300))
+      expect(dropped).not.toHaveBeenCalled()
+      expect(transport()).toBe("polling")
+      expect(attempts).toEqual(expected)
+
+      // Another network cuts the polling connection and lets WebSockets through.
+      blocked = false
+      attempts.length = 0
+      http.closeAllConnections()
+      await vi.waitFor(() => expect(transport()).toBe("websocket"), 3_000)
+      expect(attempts).toEqual(["websocket"])
+    } finally {
+      client?.disconnect()
+      vi.unstubAllGlobals()
+      vi.resetModules()
       http.closeAllConnections()
       await server.close()
     }

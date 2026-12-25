@@ -170,13 +170,17 @@ const socketPath = chosenBackend === "rust" ? "/_rust/socket.io/" : "/ws"
 let handshakeSessionToken: string | undefined
 
 class TimedWebSocket extends NodeWebSocket {
+  private awaitingHandshake = false
+
   override doOpen() {
     const clearHandshake = () => {
+      this.awaitingHandshake = false
       clearTimeout(handshake)
       this.off("packet", clearHandshake)
       this.off("error", clearHandshake)
       this.off("close", clearHandshake)
     }
+    this.awaitingHandshake = true
     const handshake = setTimeout(() => {
       // Fail this transport so Engine.IO can try polling within the same connection.
       this.onError("websocket handshake timeout", undefined)
@@ -187,12 +191,26 @@ class TimedWebSocket extends NodeWebSocket {
     this.once("close", clearHandshake)
     return super.doOpen()
   }
+
+  // Engine.IO tries the next transport after an error, but not after a close.
+  // Only a close from the network carries details, our own close() has none.
+  override onClose(details?: Parameters<NodeWebSocket["onClose"]>[0]) {
+    if (this.awaitingHandshake && details) {
+      this.onError("websocket closed before handshake", details)
+      return
+    }
+    super.onClose(details)
+  }
 }
+
+const webSocketFirst = [TimedWebSocket, NodeXHR]
+// Without WebSocket in the list Engine.IO does not try to upgrade either.
+const pollingOnly = [NodeXHR]
 
 export const socketClient: TypedSocket = io("/", {
   path: socketPath,
   autoConnect: false,
-  transports: [TimedWebSocket, NodeXHR],
+  transports: webSocketFirst,
   tryAllTransports: true,
   reconnection: true,
   reconnectionAttempts: Infinity,
@@ -234,6 +252,37 @@ export const socketClient: TypedSocket = io("/", {
   ...(satelliteAuth.token
     ? { extraHeaders: { [SATELLITE_TOKEN_HEADER]: satelliteAuth.token } }
     : {}),
+})
+
+// Some school filters and proxies accept a WebSocket and close it right after.
+// Stay on polling then, until polling itself fails, e.g. on another network.
+const SHORT_CONNECTION_MS = 5_000
+let connectedAt: number | undefined
+let shortConnections = 0
+
+socketClient.on("connect", () => {
+  connectedAt = Date.now()
+})
+socketClient.io.on("error", () => {
+  socketClient.io.opts.transports = webSocketFirst
+})
+socketClient.io.on("close", (reason) => {
+  const openedAt = connectedAt
+  connectedAt = undefined
+  // Closed by us or by the server's application, not by the network.
+  if (reason === "forced close") return
+
+  if (socketClient.io.engine.transport.name !== "websocket") {
+    socketClient.io.opts.transports = webSocketFirst
+    return
+  }
+  if (openedAt !== undefined) {
+    const short = Date.now() - openedAt < SHORT_CONNECTION_MS
+    shortConnections = short ? shortConnections + 1 : 0
+    if (shortConnections < 2) return
+  }
+  shortConnections = 0
+  socketClient.io.opts.transports = pollingOnly
 })
 
 const LOGOUT_TIMEOUT_MS = 3_000
