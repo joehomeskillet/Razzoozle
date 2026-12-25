@@ -61,6 +61,12 @@ BEGIN
   END IF;
 
   -- SQLx records installed_on in the same transaction as 025, whose inserts use now().
+  IF NOT EXISTS (
+    SELECT 1 FROM organizations WHERE name = '_legacy_default' AND created_at = applied_at
+  ) THEN
+    RAISE EXCEPTION 'migration 025 repair: 025 ledger timestamp does not match _legacy_default.created_at';
+  END IF;
+
   -- Recover class owners whose teacher insert lost to the earlier student insert.
   UPDATE class_memberships m SET role = 'teacher'
   FROM classes c

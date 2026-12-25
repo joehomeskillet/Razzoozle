@@ -193,3 +193,47 @@ async fn test_origin_main_025_upgrade_from_026_and_027() {
         teardown_isolated_schema(&admin, schema).await;
     }
 }
+
+#[tokio::test]
+#[ignore]
+async fn test_origin_main_025_rejects_a_later_ledger_timestamp() {
+    let schema = &format!("q2_manual_ledger_{}", uuid::Uuid::new_v4().simple());
+    let (admin, pool) = setup_isolated_schema_with_search_path(schema, true).await;
+    origin_main_migrator(24).run(&pool).await.unwrap();
+    seed_legacy_class(&pool, 99).await;
+    origin_main_migrator(27).run(&pool).await.unwrap();
+    sqlx::query(
+        "UPDATE _sqlx_migrations SET installed_on = installed_on + interval '1 day'
+         WHERE version = 25",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let mut conn = pool.acquire().await.unwrap();
+    let error = run_migrations(&mut conn).await.unwrap_err();
+    assert!(
+        error.to_string().contains("025 ledger timestamp"),
+        "{error}"
+    );
+    let stored: Vec<u8> =
+        sqlx::query_scalar("SELECT checksum FROM _sqlx_migrations WHERE version = 25")
+            .fetch_one(&mut *conn)
+            .await
+            .unwrap();
+    assert_eq!(stored, LEGACY_025_CHECKSUM);
+    let version: i64 = sqlx::query_scalar("SELECT max(version) FROM _sqlx_migrations")
+        .fetch_one(&mut *conn)
+        .await
+        .unwrap();
+    assert_eq!(version, 27);
+    let role: String = sqlx::query_scalar("SELECT role FROM class_memberships WHERE user_id = 99")
+        .fetch_one(&mut *conn)
+        .await
+        .unwrap();
+    assert_eq!(role, "student");
+    drop(conn);
+
+    pool.close().await;
+    teardown_isolated_schema(&admin, schema).await;
+}
