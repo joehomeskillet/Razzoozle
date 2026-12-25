@@ -24,15 +24,27 @@ type WordList = {
 
 export const reconcileWortartenTokens = (previous: WordList, sentence: string) => {
   const tokens = tokenizeSentence(sentence)
-  const oldKeys = previous.tokens.map(wordKey)
+  const oldWords = previous.tokens
+    .map((token, index) => ({ key: wordKey(token), index }))
+    .filter(({ key }) => key)
+  const oldKeys = oldWords.map(({ key }) => key)
   const newKeys = tokens.map(wordKey)
+  const previousSentenceTokens = tokensMatchSentence(previous.sentence, previous.tokens)
+    ? tokenizeSentence(previous.sentence)
+    : undefined
   const oldDisabled = new Set(previous.disabledTokens)
   const solutions = tokens.map(() => 0)
   const disabledTokens: number[] = []
   const keepWord = (oldIndex: number, newIndex: number) => {
-    if (oldKeys[oldIndex] === newKeys[newIndex]) tokens[newIndex] = previous.tokens[oldIndex]
-    solutions[newIndex] = previous.solutions[oldIndex] ?? 0
-    if (oldDisabled.has(oldIndex)) disabledTokens.push(newIndex)
+    const { index } = oldWords[oldIndex]
+    const oldToken = previous.tokens[index]
+    // Keep legacy spellings such as a template word saved without its trailing punctuation.
+    if (previousSentenceTokens && oldKeys[oldIndex] === newKeys[newIndex]
+      && oldToken !== previousSentenceTokens[oldIndex]) {
+      tokens[newIndex] = oldToken
+    }
+    solutions[newIndex] = previous.solutions[index] ?? 0
+    if (oldDisabled.has(index)) disabledTokens.push(newIndex)
   }
 
   const sharedLength = Math.min(oldKeys.length, newKeys.length)
@@ -71,10 +83,9 @@ export const reconcileWortartenTokens = (previous: WordList, sentence: string) =
     let j = 0
     let oldGapStart = 0
     let newGapStart = 0
-    const preserveReplacements = tokensMatchSentence(previous.sentence, previous.tokens)
     const keepReplacements = (oldGapEnd: number, newGapEnd: number) => {
       const gapLength = oldGapEnd - oldGapStart
-      if (!preserveReplacements || gapLength !== newGapEnd - newGapStart) return
+      if (!previousSentenceTokens || gapLength !== newGapEnd - newGapStart) return
 
       for (let offset = 0; offset < gapLength; offset++) {
         keepWord(prefix + oldGapStart + offset, prefix + newGapStart + offset)
@@ -102,5 +113,9 @@ export const reconcileWortartenTokens = (previous: WordList, sentence: string) =
     keepWord(oldEnd + i - newEnd, i)
   }
 
-  return { tokens, solutions, disabledTokens }
+  return {
+    tokens,
+    solutions,
+    disabledTokens: disabledTokens.length === tokens.length ? [] : disabledTokens,
+  }
 }

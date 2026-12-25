@@ -72,6 +72,20 @@ it("updates the sentence and its word list in one edit", async () => {
   expect(editor.isDirty).toBe(true)
 })
 
+it("reactivates the remaining words after deleting the last active word", async () => {
+  await mount()
+
+  changeSentence("Paul?")
+
+  expect(editor.currentQuestion).toMatchObject({
+    sentence: "Paul?",
+    tokens: ["Paul"],
+    solutions: [1],
+    disabledTokens: [],
+  })
+  expect(find((props) => props["data-testid"] === "wortarten-editor-pos-0").disabled).toBe(false)
+})
+
 it("keeps Paul's assignment while typing and deleting a word before it", async () => {
   await mount()
 

@@ -39,9 +39,38 @@ describe("Wortarten token reconciliation", () => {
 
   it("keeps the assignment and disabled state of a corrected word", () => {
     expect(reconcileWortartenTokens(previous, "Paul rennt schnell weiter.")).toEqual({
-      tokens: ["Paul", "rennt", "schnell", "weiter"],
+      tokens: ["Paul", "rennt", "schnell", "weiter."],
       solutions: [1, 2, 3, 4],
       disabledTokens: [1, 2, 3],
+    })
+  })
+
+  it.each([
+    ["Paul court vit ?", ["Paul", "court", "vit", "?"], [1, 2, 3, 0], 2],
+    ["Paul court — vit ?", ["Paul", "court", "—", "vit", "?"], [1, 2, 0, 3, 0], 3],
+  ])("ignores standalone punctuation when aligning a correction in %s", (sentence, tokens, solutions, disabledIndex) => {
+    expect(tokensMatchSentence(sentence, tokens)).toBe(true)
+    expect(reconcileWortartenTokens({
+      sentence, tokens, solutions, disabledTokens: [disabledIndex],
+    }, "Paul court vite ?")).toEqual({
+      tokens: ["Paul", "court", "vite"],
+      solutions: [1, 2, 3],
+      disabledTokens: [2],
+    })
+  })
+
+  it.each([
+    ["Paul rennt.", ["Paul", "rennt."], "Paul rennt?", ["Paul", "rennt?"]],
+    ["Paul, rennt", ["Paul,", "rennt"], "Paul rennt", ["Paul", "rennt"]],
+    ["**Paul** rennt", ["**Paul**", "rennt"], "Paul rennt", ["Paul", "rennt"]],
+    ["Paul rennt.", ["Paul", "rennt"], "Paul rennt?", ["Paul", "rennt"]],
+  ])("updates word text that followed the old sentence %s", (sentence, tokens, nextSentence, nextTokens) => {
+    expect(reconcileWortartenTokens({
+      sentence, tokens, solutions: [1, 2], disabledTokens: [1],
+    }, nextSentence)).toEqual({
+      tokens: nextTokens,
+      solutions: [1, 2],
+      disabledTokens: [1],
     })
   })
 
