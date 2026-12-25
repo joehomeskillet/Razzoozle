@@ -1096,7 +1096,7 @@ fn register_create_student(socket: &SocketRef, ctx: HandlerCtx) {
                     match chrono::NaiveDate::parse_from_str(date_str, "%Y-%m-%d") {
                         Ok(d) => {
                             if d > chrono::Utc::now().date_naive() {
-                                tracing::warn!("class:createStudent rejected: birthdate {} is in the future", d);
+                                tracing::warn!("class:createStudent rejected: birthdate is in the future");
                                 socket.emit(constants::class::ERROR, "errors:class.birthdateInFuture").ok();
                                 return;
                             }
@@ -1275,4 +1275,41 @@ fn register_regen_pin(socket: &SocketRef, ctx: HandlerCtx) {
             });
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::socket::test_support::{
+        capture_logs, captured_logs, connect_with_role, empty_registry,
+    };
+
+    #[tokio::test]
+    async fn rejected_birthdate_stays_out_of_the_log() {
+        let (client, socket, ctx, server) =
+            connect_with_role(91_002, "user", "log-teacher", empty_registry().await).await;
+        register_create_student(&socket, ctx);
+
+        capture_logs();
+        client
+            .emit(
+                constants::class::CREATE_STUDENT,
+                serde_json::json!({ "firstName": "Zebrafink", "birthdate": "2999-12-31" }),
+            )
+            .await;
+        assert_eq!(
+            client.poll_events().await,
+            vec![(
+                constants::class::ERROR.to_string(),
+                serde_json::json!("errors:class.birthdateInFuture")
+            )]
+        );
+        let logs = captured_logs();
+        assert!(logs.contains("class:createStudent rejected"), "{logs}");
+        assert!(
+            !logs.contains("2999-12-31") && !logs.contains("Zebrafink"),
+            "{logs}"
+        );
+        server.abort();
+    }
 }

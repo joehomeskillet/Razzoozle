@@ -135,6 +135,19 @@ describe("DialogPanel", () => {
     )
   })
 
+  it("swallows clicks and keys while it fades out", () => {
+    const press = (name: "onClickCapture" | "onKeyDownCapture") => {
+      const event = { preventDefault: vi.fn(), stopPropagation: vi.fn() }
+      ;(lastDialogContentProps?.[name] as ((e: typeof event) => void) | undefined)?.(event)
+      return event.preventDefault.mock.calls.length + event.stopPropagation.mock.calls.length
+    }
+
+    renderPanel()
+    expect(press("onClickCapture") + press("onKeyDownCapture")).toBe(0)
+    renderPanel({ open: false })
+    expect([press("onClickCapture"), press("onKeyDownCapture")]).toEqual([2, 2])
+  })
+
   it("omits the footer wrapper entirely when no footer is given", () => {
     const html = renderPanel()
 

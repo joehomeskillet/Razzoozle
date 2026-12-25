@@ -181,6 +181,7 @@ pub(super) fn register_selected_answer(socket: &SocketRef, ctx: HandlerCtx) {
                     };
 
                     if let Some(game_ref) = game_opt {
+                        let device = crate::http::logs::log_device_ref(&client_id);
                         let (record_result, low_latency, open_question) = {
                             let mut game = game_ref.lock().unwrap();
                             // Use the durable clientId from the socket handshake (captured at
@@ -202,7 +203,7 @@ pub(super) fn register_selected_answer(socket: &SocketRef, ctx: HandlerCtx) {
 
                             if !token_ok {
                                 drop(game);
-                                tracing::warn!("answer denied: playerToken mismatch/missing (game={}, client_id={})", game_id, client_id);
+                                tracing::warn!("answer denied: playerToken mismatch/missing (game={}, client_id={})", game_id, device);
                                 socket.emit(constants::game::ERROR_MESSAGE, "errors:game.invalidAnswer").ok();
                                 return;
                             }
@@ -218,7 +219,7 @@ pub(super) fn register_selected_answer(socket: &SocketRef, ctx: HandlerCtx) {
                                     question_index_opt,
                                     open_question,
                                     game_id,
-                                    client_id
+                                    device
                                 );
                                 return;
                             }
@@ -228,7 +229,7 @@ pub(super) fn register_selected_answer(socket: &SocketRef, ctx: HandlerCtx) {
                                 tracing::warn!(
                                     "answer denied: current question already skipped (game={}, client_id={})",
                                     game_id,
-                                    client_id
+                                    device
                                 );
                                 socket
                                     .emit(
@@ -244,7 +245,7 @@ pub(super) fn register_selected_answer(socket: &SocketRef, ctx: HandlerCtx) {
                                 tracing::warn!(
                                     "answer denied: answer window closed (game={}, client_id={})",
                                     game_id,
-                                    client_id
+                                    device
                                 );
                                 socket
                                     .emit(

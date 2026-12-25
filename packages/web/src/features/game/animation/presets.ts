@@ -49,12 +49,6 @@ const SPRING_SNAP: Transition = {
   stiffness: 400,
   damping: 28,
 }
-/** Numeric count-up spring (AnimatedPoints feel). */
-export const SPRING_COUNT: Transition = {
-  type: "spring",
-  stiffness: 1000,
-  damping: 30,
-}
 
 /** Tween durations (seconds) for CSS-cheap / opacity effects. */
 export const DURATION = {
@@ -78,6 +72,9 @@ const STAGGER = {
   base: 0.06,
   slow: 0.1,
 } as const
+
+/** A whole list is in after this many seconds, however long it is. */
+const MAX_STAGGER_TOTAL = 0.4
 
 /** Default rise distance (px) for fade-up reveals. */
 const RISE = 16
@@ -145,13 +142,40 @@ export const fadeSlideUp = definePreset(
   () => reducedVariants,
 )
 
+/**
+ * Overshoot as a tween: a spring only knows the first and last keyframe, so it
+ * would drop the peak. A variant's own transition beats the component's, so a
+ * delay has to come in here. Without one the key stays away — it would override
+ * the stagger of a parent container.
+ */
+const overshoot = (delay?: number): Transition => {
+  const wait = delay === undefined ? {} : { delay }
+
+  return {
+    opacity: { duration: DURATION.instant, ...wait },
+    scale: { duration: 0.4, times: [0, 0.6, 1], ease: EASE.out, ...wait },
+  }
+}
+
 export const popIn = definePreset(
-  (from = 0.6) => ({
+  (from = 0.6, delay?: number) => ({
     hidden: { opacity: 0, scale: from },
-    visible: { opacity: 1, scale: [from, 1.08, 1] },
+    visible: {
+      opacity: 1,
+      scale: [from, 1.08, 1],
+      transition: overshoot(delay),
+    },
   }),
   () => reducedVariants,
 )
+
+/** The picked answer tile jumps once when the result is in. */
+export const tilePopped = {
+  opacity: 1,
+  y: 0,
+  scale: [1, 1.06, 1],
+  transition: { duration: DURATION.base, ease: EASE.out },
+}
 
 export const softBounce = definePreset(
   (distance = RISE) => ({
@@ -198,7 +222,7 @@ export const actorLand = definePreset(
     visible: {
       opacity: 1,
       scale: [1, 1.1, 1],
-      transition: SPRING_SNAP,
+      transition: overshoot(),
     },
   }),
   () => scaleIn(),
@@ -252,12 +276,19 @@ export interface Reveal {
   spring: Transition
   /** Snappy spring, or instant fade when reduced. */
   snap: Transition
-  /** Container variants with staggerChildren (stagger → 0 when reduced). */
-  container: (stagger?: number, delayChildren?: number) => Variants
+  /**
+   * Container variants with staggerChildren (stagger → 0 when reduced). Pass the
+   * number of children for lists of any length: it caps the total stagger.
+   */
+  container: (
+    stagger?: number,
+    delayChildren?: number,
+    count?: number,
+  ) => Variants
   /** Item reveal variants (fade + rise; opacity-only when reduced). */
   item: (distance?: number) => Variants
   /** Scale / overshoot pop reveal (opacity-only when reduced). */
-  pop: (from?: number) => Variants
+  pop: (from?: number, delay?: number) => Variants
   /** A tween transition honouring reduced motion. */
   tween: (duration?: number, ease?: Bezier) => Transition
 }
@@ -313,14 +344,17 @@ export const useReveal = (override?: Partial<AnimationTokens>): Reveal => {
     reduced,
     spring: reduced ? instant : spring,
     snap: reduced ? instant : SPRING_SNAP,
-    container: (stagger = STAGGER.base, delayChildren = 0) =>
+    container: (stagger = STAGGER.base, delayChildren = 0, count = 0) =>
       staggerContainer(
-        reduced ? 0 : stagger * staggerScale,
+        reduced
+          ? 0
+          : Math.min(stagger * staggerScale, MAX_STAGGER_TOTAL / count),
         reduced ? 0 : delayChildren,
       ),
     item: (distance = RISE) =>
       reduced ? fadeSlideUp.reduced(distance) : fadeSlideUp(distance),
-    pop: (from = 0.6) => (reduced ? popIn.reduced(from) : popIn(from)),
+    pop: (from, delay) =>
+      reduced ? popIn.reduced(from, delay) : popIn(from, delay),
     tween: (duration = DURATION.base, ease = EASE.out) =>
       reduced ? instant : { duration: duration * durationScale, ease },
   }

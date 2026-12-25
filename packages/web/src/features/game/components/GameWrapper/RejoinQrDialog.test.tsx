@@ -33,6 +33,7 @@ vi.mock("@razzoozle/web/components/QRCode", () => ({
 vi.mock("@radix-ui/react-alert-dialog", () => ({
   Root: ({ children }: { children?: ReactNode }) => <div>{children}</div>,
   Trigger: ({ children }: { children?: ReactNode }) => <>{children}</>,
+  Cancel: ({ children }: { children?: ReactNode }) => <>{children}</>,
   Portal: ({ children }: { children?: ReactNode }) => <>{children}</>,
   Overlay: () => null,
   Content: ({ children }: { children?: ReactNode }) => <div>{children}</div>,

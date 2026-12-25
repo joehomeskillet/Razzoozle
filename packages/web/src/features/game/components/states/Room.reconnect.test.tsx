@@ -14,7 +14,7 @@ import {
   render,
   setupDom,
 } from "@razzoozle/web/features/quizz/components/__tests__/editorHarness"
-import type { ReactNode } from "react"
+import type { CSSProperties, ReactNode } from "react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { Route } from "@razzoozle/web/pages/satellite/$gameId"
 
@@ -49,7 +49,9 @@ vi.mock("react-i18next", async () => {
 vi.mock("motion/react", () => ({
   AnimatePresence: ({ children }: { children?: ReactNode }) => children,
   motion: {
-    div: ({ children }: { children?: ReactNode }) => <div>{children}</div>,
+    div: ({ children, style }: { children?: ReactNode; style?: CSSProperties }) => (
+      <div style={style}>{children}</div>
+    ),
   },
 }))
 
@@ -105,6 +107,58 @@ beforeEach(() => {
 afterEach(() => {
   cleanup()
   useManagerStore.getState().reset()
+})
+
+/** Lobby position per player name, plus whether the avatar bobs. */
+const places = (): Record<string, { at: string; bobs: boolean }> =>
+  Object.fromEntries(
+    findAll((p) => Boolean(p.style?.top && p.style?.left)).map((p) => {
+      const card = p.children.props
+      return [
+        card["data-username"],
+        { at: `${p.style.top} ${p.style.left}`, bobs: card.className === "lobby-bob" },
+      ]
+    }),
+  )
+
+describe("lobby places", () => {
+  it("keeps every avatar in its place when someone leaves, and reuses the free one", () => {
+    snapshot(player(1), player(2), player(3))
+    const before = places()
+
+    fire(EVENTS.MANAGER.REMOVE_PLAYER, "player-1")
+    expect(places()).toEqual({ "Kid 2": before["Kid 2"], "Kid 3": before["Kid 3"] })
+
+    fire(EVENTS.MANAGER.NEW_PLAYER, player(4))
+    expect(places()["Kid 4"]).toEqual(before["Kid 1"])
+  })
+
+  it("keeps the place of a player who reconnects under a new id", () => {
+    snapshot(player(1), player(2), player(3))
+    const before = places()
+
+    perform(() => {
+      fire(EVENTS.MANAGER.REMOVE_PLAYER, "player-1")
+      fire(EVENTS.MANAGER.PLAYER_RECONNECTED, { id: "player-9", oldId: "player-3" })
+    })
+    expect(places()["Kid 3"]).toEqual(before["Kid 3"])
+  })
+
+  it("moves a stacked player into the first place that becomes free", () => {
+    snapshot(...Array.from({ length: 22 }, (_, i) => player(i + 1)))
+    const before = places()
+
+    fire(EVENTS.MANAGER.REMOVE_PLAYER, "player-5")
+    const { "Kid 5": free, ...others } = before
+    expect(places()).toEqual({ ...others, "Kid 21": free })
+  })
+
+  it("bobs only the avatars that have a place of their own", () => {
+    snapshot(...Array.from({ length: 22 }, (_, i) => player(i + 1)))
+    const bobbing = Object.values(places()).map((p) => p.bobs)
+    expect(bobbing.slice(0, 20)).not.toContain(false)
+    expect(bobbing.slice(20)).toEqual([false, false])
+  })
 })
 
 describe("lobby while the projector is still opening", () => {

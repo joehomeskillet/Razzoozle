@@ -569,17 +569,17 @@ describe("ClimberView — P2-6 animation (TweenController-backed)", () => {
     expect(figure.scale.y).toBeCloseTo(1.08, 5)
 
     // Mid-air settle complete at squash start (180ms): back to neutral.
-    view.updateTweens(180)
+    view.updateTweens(300)
     expect(figure.scale.x).toBeCloseTo(1, 5)
     expect(figure.scale.y).toBeCloseTo(1, 5)
 
     // Squash peak at return window start (400 - 120 = 280ms).
-    view.updateTweens(280)
+    view.updateTweens(340)
     expect(figure.scale.x).toBeCloseTo(1.06, 5)
     expect(figure.scale.y).toBeCloseTo(0.9, 5)
 
     // Elastic return mid-point (~340ms): Y overshoots above 1.0.
-    view.updateTweens(340)
+    view.updateTweens(370)
     expect(figure.scale.y).toBeGreaterThan(1)
 
     // Climb complete: pose-config climb scale (1, 1).
@@ -605,17 +605,19 @@ describe("ClimberView — P2-6 animation (TweenController-backed)", () => {
     const shadow = findByLabel(view.root, "climber-shadow") as Graphics
     const aura = findByLabel(view.root, "climber-aura") as Graphics
 
-    expect(shadow.alpha).not.toBe(1)
+    expect(shadow.alpha).toBe(1)
     expect(aura.visible).toBe(true)
 
     const startRotation = aura.rotation
     view.updateTweens(200)
     expect(aura.rotation).not.toBe(startRotation)
+    expect(aura.y).toBe(aura.pivot.y)
+    expect(shadow.alpha).toBeLessThan(1)
 
     view.destroy()
   })
 
-  it("rest pose breathes on a local smooth 1.0 → 1.02 → 1.0 cycle", () => {
+  it("keeps the rest pose still after the transition", () => {
     const view = new ClimberView({
       teamTint: TEAM_RED,
       teamName: "Team A",
@@ -631,7 +633,7 @@ describe("ClimberView — P2-6 animation (TweenController-backed)", () => {
     expect(figure.scale.x / POSE_CONFIG.rest.scaleX).toBeCloseTo(1, 5)
 
     view.updateTweens(1100)
-    expect(figure.scale.x / POSE_CONFIG.rest.scaleX).toBeCloseTo(1.02, 5)
+    expect(figure.scale.x / POSE_CONFIG.rest.scaleX).toBeCloseTo(1, 5)
 
     view.updateTweens(1900)
     expect(figure.scale.x / POSE_CONFIG.rest.scaleX).toBeCloseTo(1, 5)

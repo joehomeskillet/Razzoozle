@@ -17,4 +17,18 @@ describe("CreamBackdrop", () => {
     expect(html).not.toContain("cb-ico")
     expect(html).not.toContain("cb-blob")
   })
+
+  it("keeps the phone dosage still", () => {
+    const html = renderToStaticMarkup(<CreamBackdrop motif="brand" brandDensity="phone" />)
+    expect(html.match(/<svg/g)).toHaveLength(4)
+    expect(html).not.toContain("cb-brand-")
+    expect(html).not.toContain("animation-delay")
+  })
+
+  it.each(["full", "stage"] as const)("starts every %s element inside its loop", (density) => {
+    const html = renderToStaticMarkup(<CreamBackdrop motif="brand" brandDensity={density} />)
+    const delays = [...html.matchAll(/animation-delay:([^;"]+)/g)].map((m) => parseFloat(m[1]))
+    expect(delays.length).toBeGreaterThan(5)
+    expect(Math.max(...delays)).toBeLessThanOrEqual(0)
+  })
 })

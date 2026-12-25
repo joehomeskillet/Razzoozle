@@ -210,6 +210,8 @@ export class GardenRabbitController {
     const clamped = Math.min(50, Math.max(0, deltaMs))
     for (const slot of this.pool) {
       this.advanceSlot(slot, clamped)
+      // Keep all three residents visible, but only one hopping on low quality.
+      if (this.quality === "low") break
     }
   }
 

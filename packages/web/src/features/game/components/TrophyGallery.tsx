@@ -102,12 +102,7 @@ const TierSection = ({ tier, metas, counts, mergedList }: TierSectionProps) => {
             >
               {/* Medallion — only the medal fades when locked, so the text stays readable */}
               <div className={clsx(!unlocked && "opacity-50 grayscale")}>
-                <AchievementMedal
-                  id={meta.id}
-                  tier={tier}
-                  size="lg"
-                  pulse={unlocked && (tier === "gold" || tier === "diamant")}
-                />
+                <AchievementMedal id={meta.id} tier={tier} size="lg" />
               </div>
 
               {/* Badge name */}

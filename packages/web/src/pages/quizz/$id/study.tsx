@@ -60,7 +60,7 @@ const StudyPage = () => {
     }
   }, [id])
 
-  if (loading) return <Loader />
+  if (loading) return <Loader className="mx-auto h-20" />
   if (error) {
     return (
       <div className="p-6 text-center text-field-ink" data-testid="study-error" role="alert">

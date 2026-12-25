@@ -2,7 +2,7 @@
  * Game-end celebration (Design §5, WP pyrfin-1) — the scene now reads
  * `phase` and, on the edge into `game_complete`, holds the winning climber's
  * `final` pose, bursts the Pixi-native sparkle pool at its position, and
- * fires the shared feedback cue once.
+ * leaves audio playback to the first visible frame in ExperienceDisplay.
  *
  * `fireFeedback` is mocked: it reaches `Audio`/zustand stores that this
  * package's default `node` vitest environment doesn't provide (no jsdom,
@@ -144,7 +144,7 @@ describe("PyramidScene — game-end celebration (WP pyrfin-1)", () => {
     scene.destroy()
   })
 
-  it("fires the game-win feedback cue exactly once, even if game_complete repeats across snapshots", () => {
+  it("leaves audio to the display even if game_complete repeats across snapshots", () => {
     const app = new FakePixiApp()
     const scene = createPyramidScene(app, {
       palette: MOCK_PALETTE,
@@ -162,8 +162,7 @@ describe("PyramidScene — game-end celebration (WP pyrfin-1)", () => {
     scene.updateSnapshot(snapshot)
     scene.updateSnapshot(snapshot)
 
-    expect(fireFeedback).toHaveBeenCalledTimes(1)
-    expect(fireFeedback).toHaveBeenCalledWith("game-win")
+    expect(fireFeedback).not.toHaveBeenCalled()
 
     scene.destroy()
   })

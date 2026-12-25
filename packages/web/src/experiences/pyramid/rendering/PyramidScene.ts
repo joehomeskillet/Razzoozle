@@ -19,8 +19,8 @@ import type { Texture } from "pixi.js"
 import type {
   PyramidBackground,
   PyramidTeamState,
+  PyramidItemSpawn,
 } from "@razzoozle/common/types/game/experience"
-import { fireFeedback } from "@razzoozle/web/features/experience-kit/feedback/experienceFeedbackService"
 
 import { fitLogicalViewport } from "../../_core/viewport"
 import {
@@ -48,12 +48,9 @@ import {
 } from "./climberCelebrationEffect"
 import {
   terraceYForStep,
-  terraceYForProportionalStep,
   laneXForTeamSlot,
   backdropTerraceYForStep,
-  backdropTerraceYForProportionalStep,
   backdropLaneXForStep,
-  backdropLaneXForProportionalStep,
 } from "./stepMath"
 import type {
   PyramidSceneLoadedAssets,
@@ -178,6 +175,7 @@ export interface CreatePyramidSceneOptions {
 
 export interface PyramidSceneSnapshot {
   teamSteps: PyramidTeamState[]
+  itemSpawns?: PyramidItemSpawn[]
   stepCount: number
   background: PyramidBackground
   /** Experience phase (wire values: `rust/protocol/src/experience.rs`'s `ExperiencePhase`, snake_case). Drives the game-end celebration (Design §5, WP pyrfin-1) — never moves climbers itself. */
@@ -220,6 +218,7 @@ export interface PyramidPixiApplicationHandle {
     add?: (fn: (ticker: { deltaTime: number }) => void) => void
     remove?: (fn: (ticker: { deltaTime: number }) => void) => void
   }
+  readonly render?: () => void
 }
 
 /** Mirrors `pyramidLayers.ts`'s `hasUsableTexture` — kept local, no shared export exists yet. */
@@ -337,14 +336,18 @@ export function createPyramidScene(
   )
 
   // Item pickups on fixed terraces (WP items-render)
+  const redraw = () => app.render?.()
   let pickups: PyramidPickupsController = createPickupsController({
     container: layers.particles,
     palette,
     reducedMotion,
     random: createSeededRandom(Date.now()),
+    redraw,
   })
 
   let lastTeamIds: string[] = []
+  let latestSpawns: PyramidItemSpawn[] | undefined
+  const landings: ClimberReactionController[] = []
   let latestTeamSteps: PyramidTeamState[] = []
   let destroyed = false
   let revision = 0
@@ -371,29 +374,35 @@ export function createPyramidScene(
 
   const onTick = (ticker: { deltaTime: number }): void => {
     if (destroyed) return
-    const deltaMs = Math.min(50, Math.max(0, ticker.deltaTime * (1000 / 60)))
+    const deltaMs = Math.max(0, ticker.deltaTime * (1000 / 60))
+    landings.length = 0
+    let moving = false
     animationNowMs += deltaMs
 
     atmosphere.update(deltaMs)
 
     for (const [teamId, reaction] of teamReactions) {
       reaction.update(deltaMs)
+      moving ||= reaction.moving
       const slot = climberManager.get(teamId)
       if (slot) {
-        syncClimberTransform(slot, reaction)
         slot.view.updateTweens(animationNowMs)
+        syncClimberTransform(slot, reaction)
       }
       if (reaction.consumeLanded() && !reducedMotion) {
-        dustPool.burst(reaction.positionX(), reaction.positionY())
+        landings.push(reaction)
       }
     }
     dustPool.update(deltaMs)
+    landings.forEach((reaction, i) => dustPool.burst(reaction.positionX(), reaction.positionY(), i, landings.length))
     celebrationPool.update(deltaMs)
 
     // Update item pickups on fixed terraces
     pickups.update({
       deltaMs,
       teamStates: latestTeamSteps,
+      itemSpawns: latestSpawns,
+      moving,
       stepCount: lastStepCount,
       useBackdropStepMath,
     })
@@ -417,9 +426,6 @@ export function createPyramidScene(
       const isGameCompleteEdge =
         snapshot.phase === GAME_COMPLETE_PHASE &&
         lastPhase !== GAME_COMPLETE_PHASE
-      if (isGameCompleteEdge) {
-        fireFeedback("game-win")
-      }
 
       // Rebuild layer stack if stepCount changed
       if (stepCount !== lastStepCount && stepCount > 0) {
@@ -489,8 +495,11 @@ export function createPyramidScene(
           palette,
           reducedMotion,
           random: createSeededRandom(Date.now()),
+          redraw,
         })
 
+        lastTeamStates.clear()
+        teamReactions.clear()
         lastStepCount = stepCount
       }
 
@@ -506,30 +515,10 @@ export function createPyramidScene(
         if (!slot) continue
 
         const y = useBackdropStepMath
-          ? team.proportionalStep !== undefined
-            ? backdropTerraceYForProportionalStep(
-                team.proportionalStep,
-                stepCount,
-              )
-            : backdropTerraceYForStep(team.step, stepCount)
-          : team.proportionalStep !== undefined
-            ? terraceYForProportionalStep(team.proportionalStep, stepCount)
-            : terraceYForStep(team.step, stepCount)
-
+          ? backdropTerraceYForStep(team.step, stepCount)
+          : terraceYForStep(team.step, stepCount)
         const x = useBackdropStepMath
-          ? team.proportionalStep !== undefined
-            ? backdropLaneXForProportionalStep(
-                team.proportionalStep,
-                stepCount,
-                slotIndex,
-                teamSteps.length,
-              )
-            : backdropLaneXForStep(
-                team.step,
-                stepCount,
-                slotIndex,
-                teamSteps.length,
-              )
+          ? backdropLaneXForStep(team.step, stepCount, slotIndex, teamSteps.length)
           : laneXForTeamSlot(slotIndex, teamSteps.length)
 
         const lastState = lastTeamStates.get(team.teamId)
@@ -546,7 +535,7 @@ export function createPyramidScene(
             reaction.climbTo(x, y)
           } else {
             // No climb this update — still track roster/backdrop repositioning.
-            reaction.snapTo(x, y)
+            reaction.climbTo(x, y, false)
 
             // A round landed (lastRatio flanked) with zero step progress:
             // the Tiefsee-equivalent "wrong answer" quittance (Design finding
@@ -562,7 +551,7 @@ export function createPyramidScene(
           // Rank change: trigger marker visibility + celebration
           if (team.rank !== lastState.rank) {
             slot.setMarkerVisible(team.rank === 1)
-            if (team.delta > 0) {
+            if (team.rank < lastState.rank) {
               reaction.cheer()
             }
           }
@@ -580,9 +569,9 @@ export function createPyramidScene(
         // Winner celebration (Design §5) — the pose swap always applies
         // (Prinzip 9: reduced-motion degrades, it doesn't silence); the
         // sparkle burst is the moving part, so only that is gated.
-        if (isGameCompleteEdge && team.rank === 1) {
+        if (snapshot.phase === GAME_COMPLETE_PHASE && team.rank === 1) {
           reaction.celebrate()
-          if (!reducedMotion) {
+          if (isGameCompleteEdge && !reducedMotion) {
             celebrationPool.burst(x, y)
           }
         }
@@ -602,11 +591,16 @@ export function createPyramidScene(
       // Drop reactions for teams no longer on the roster (mirrors climberManager.reconcile).
       const rosterIds = new Set(teamSteps.map((t) => t.teamId))
       for (const teamId of teamReactions.keys()) {
-        if (!rosterIds.has(teamId)) teamReactions.delete(teamId)
+        if (!rosterIds.has(teamId)) {
+          teamReactions.delete(teamId)
+          lastTeamStates.delete(teamId)
+        }
       }
 
       lastTeamIds = teamSteps.map((t) => t.teamId)
       latestTeamSteps = teamSteps.slice()
+      latestSpawns = snapshot.itemSpawns
+      onTick({ deltaTime: 0 })
       lastPhase = snapshot.phase
       revision += 1
     },

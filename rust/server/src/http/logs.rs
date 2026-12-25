@@ -98,6 +98,14 @@ const REDACT_KEYS: &[&str] = &[
 
 const REDACTED: &str = "[REDACTED]";
 
+/// Short one-way device reference for log lines. Same client id always maps to
+/// the same prefix, so one device's lines still group together. The id used
+/// for the session stays the raw value.
+pub(crate) fn log_device_ref(client_id: &str) -> String {
+    let digest = crate::db::users::hash_token(client_id);
+    digest[..12].to_string()
+}
+
 pub(super) fn redact_value(value: &mut Value) {
     if let Value::Object(map) = value {
         for (k, v) in map.iter_mut() {
@@ -363,5 +371,106 @@ mod tests {
         assert!(!constant_time_eq(b"abc", b"abd"));
         assert!(!constant_time_eq(b"abc", b"ab"));
         assert!(!constant_time_eq(b"", b"x"));
+    }
+
+    #[tokio::test]
+    async fn typed_game_pin_stays_out_of_the_client_log() {
+        let event = serde_json::from_value(json!({
+            "type": "join-failure", "clientId": "pin-log-test", "pin": "482913",
+            "reason": "errors:game.notFound", "ts": 701
+        }))
+        .unwrap();
+        let response = super::super::client_events::handle_client_events(Ok(Json(event))).await;
+        assert_eq!(response.status(), StatusCode::NO_CONTENT);
+        let line = lines(&CLIENT_RING)
+            .into_iter()
+            .find(|line| line.contains("\"ts\":701"))
+            .expect("the join failure is still recorded");
+        assert!(line.contains("errors:game.notFound"), "{line}");
+        assert!(!line.contains("482913"), "{line}");
+    }
+
+    #[tokio::test]
+    async fn free_text_stays_out_of_the_client_log() {
+        let free_text = "Zebrafink 482913 synthetic-token";
+        for (client_id, field, expected, ts, mut event) in [
+            (
+                "free-text-join",
+                "reason",
+                "other",
+                711,
+                json!({ "type": "join-failure", "reason": free_text }),
+            ),
+            (
+                "free-text-error",
+                "message",
+                "other",
+                712,
+                json!({ "type": "client-error", "message": free_text, "context": free_text }),
+            ),
+            (
+                "free-text-type-error",
+                "message",
+                "TypeError",
+                713,
+                json!({ "type": "client-error", "message": format!("Uncaught TypeError: {free_text}") }),
+            ),
+        ] {
+            event["clientId"] = json!(client_id);
+            event["ts"] = json!(ts);
+            let event = serde_json::from_value(event).unwrap();
+            let response = super::super::client_events::handle_client_events(Ok(Json(event))).await;
+            assert_eq!(response.status(), StatusCode::NO_CONTENT);
+            let line = lines(&CLIENT_RING)
+                .into_iter()
+                .find(|line| line.contains(&format!("\"ts\":{ts}")))
+                .expect("the event is still recorded");
+            for secret in ["Zebrafink", "482913", "synthetic-token"] {
+                assert!(!line.contains(secret), "{line}");
+            }
+            let logged: Value = serde_json::from_str(&line).unwrap();
+            assert_eq!(logged["clientEvent"][field], expected, "{line}");
+        }
+    }
+
+    #[tokio::test]
+    async fn client_id_in_the_log_is_a_stable_short_hash() {
+        let raw = "Zebrafink 482913 synthetic-token";
+        for (id, ts) in [(raw, 721), (raw, 722), ("other-device", 723)] {
+            let event = serde_json::from_value(json!({
+                "type": "join-failure",
+                "clientId": id,
+                "reason": "errors:game.notFound",
+                "ts": ts,
+            }))
+            .unwrap();
+            let response = super::super::client_events::handle_client_events(Ok(Json(event))).await;
+            assert_eq!(response.status(), StatusCode::NO_CONTENT);
+        }
+        let stored = lines(&CLIENT_RING);
+        let logged = |ts: i64| {
+            let line = stored
+                .iter()
+                .find(|line| line.contains(&format!("\"ts\":{ts}")))
+                .expect("the event is still recorded");
+            let value: Value = serde_json::from_str(line).unwrap();
+            value["clientEvent"]["clientId"]
+                .as_str()
+                .unwrap()
+                .to_string()
+        };
+        let first = logged(721);
+        assert_eq!(first, logged(722));
+        assert_ne!(first, logged(723));
+        assert_ne!(first, raw);
+        assert_eq!(first.len(), 12);
+        assert!(first.chars().all(|c| c.is_ascii_hexdigit()));
+        let line = stored
+            .iter()
+            .find(|line| line.contains("\"ts\":721"))
+            .unwrap();
+        for secret in ["Zebrafink", "482913", "synthetic-token"] {
+            assert!(!line.contains(secret), "{line}");
+        }
     }
 }

@@ -45,7 +45,7 @@ const PracticePage = () => {
     }
   }, [phase, id, finishPractice])
 
-  if (phase === "loading" || phase === "idle") return <Loader />
+  if (phase === "loading" || phase === "idle") return <Loader className="mx-auto h-20" />
   if (error) {
     return <div className="p-6 text-center text-red-600">{error}</div>
   }

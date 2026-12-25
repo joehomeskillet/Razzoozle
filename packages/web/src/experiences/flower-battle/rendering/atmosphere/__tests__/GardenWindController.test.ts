@@ -90,6 +90,17 @@ describe("GardenWindController", () => {
     }
   })
 
+  it("keeps the gust alive past its zero-amplitude start", () => {
+    const a = new GardenWindController({ seed: 99 })
+    const b = new GardenWindController({ seed: 99 })
+    a.forceNextGustAt(0)
+    for (let i = 0; i < 4; i++) {
+      a.update(50)
+      b.update(50)
+    }
+    expect(a.getSample()).not.toBe(b.getSample())
+  })
+
   it("rises and falls during a forced gust", () => {
     const c = new GardenWindController({ seed: 99, phase1: 0, phase2: 0 })
     // Step forward 1 s of calm; sample stays in [-1, 1].
