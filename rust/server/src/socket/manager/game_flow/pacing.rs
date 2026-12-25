@@ -6,7 +6,7 @@ use crate::socket::auth;
 use crate::socket::lifecycle::build_select_answer_data;
 use crate::socket::reveal_helpers::build_manager_show_responses;
 use crate::socket::status_emit::{
-    broadcast_status, emit_post_reveal_resolution, send_status_to_manager,
+    broadcast_status, broadcast_status_locked, emit_post_reveal_resolution, send_status_to_manager,
 };
 use razzoozle_engine::state::GamePhase;
 use razzoozle_protocol::constants;
@@ -26,11 +26,13 @@ fn now_ms() -> i64 {
 
 /// Answer recorded after the deadline moves and before the fan-out. The handler
 /// test uses it to stand in for that arrival; recipients are chosen afterwards,
-/// still under the same guard. Production builds have no gap to hook.
+/// still under the same guard. Bound to one game id, other tests adjust timers in
+/// parallel. Production builds have no gap to hook.
 #[cfg(test)]
-static ADJUST_TIMER_RACE_HOOK: std::sync::Mutex<
-    Option<Box<dyn FnOnce(&mut crate::state::Game) + Send>>,
-> = std::sync::Mutex::new(None);
+type AdjustTimerRaceHook = (String, Box<dyn FnOnce(&mut crate::state::Game) + Send>);
+#[cfg(test)]
+static ADJUST_TIMER_RACE_HOOK: std::sync::Mutex<Option<AdjustTimerRaceHook>> =
+    std::sync::Mutex::new(None);
 
 /// Adjust the answer timer by deltaSeconds. Only meaningful while a question is live (SelectAnswer phase).
 /// Handler now supports fallback resolution: when gameId is absent, resolve via manager_client_id.
@@ -147,8 +149,11 @@ pub fn register_adjust_timer(socket: &SocketRef, ctx: HandlerCtx) {
                 // sending before the guard drops, is what keeps the two in step.
                 #[cfg(test)]
                 {
-                    let hook = ADJUST_TIMER_RACE_HOOK.lock().unwrap().take();
-                    if let Some(hook) = hook {
+                    let hook = ADJUST_TIMER_RACE_HOOK
+                        .lock()
+                        .unwrap()
+                        .take_if(|(hooked_game, _)| *hooked_game == game_id);
+                    if let Some((_, hook)) = hook {
                         hook(&mut game);
                     }
                 }
@@ -194,11 +199,13 @@ pub fn register_adjust_timer(socket: &SocketRef, ctx: HandlerCtx) {
                     delta_clamped, new_remaining_secs, game_id
                 );
 
+                // Under the lock that found the window open: the lifecycle closes
+                // it under the same one, so no open question can follow its WAIT.
                 ctx.io
                     .to(game_id.clone())
                     .emit(constants::game::COOLDOWN, &new_remaining_secs)
                     .ok();
-                crate::socket::status_emit::broadcast_status_with_game(
+                broadcast_status_locked(
                     &ctx.io,
                     &mut game,
                     &game_id,
@@ -827,7 +834,9 @@ mod tests {
         .await;
         let open = status_named(&ben, constants::game::STATUS, "SELECT_ANSWER")
             .unwrap_or_else(|| panic!("open player lost the question: {ben:?}"));
-        let open_deadline = open["data"]["answerDeadlineAtServerMs"].as_i64().unwrap_or(0);
+        let open_deadline = open["data"]["answerDeadlineAtServerMs"]
+            .as_i64()
+            .unwrap_or(0);
         assert!(
             open_deadline >= before_deadline + 10_000,
             "open player did not see the new deadline: {open_deadline} vs {before_deadline}"
@@ -895,7 +904,7 @@ mod tests {
             game.deadline_ms
         };
         let probe = game_ref.clone();
-        *ADJUST_TIMER_RACE_HOOK.lock().unwrap() = Some(Box::new(move |game| {
+        let answer = move |game: &mut crate::state::Game| {
             assert!(
                 probe.try_lock().is_err(),
                 "answer landed after the timer update released the game lock"
@@ -903,7 +912,8 @@ mod tests {
             game.engine
                 .record_answer("ben", Some(1), None, None)
                 .expect("answer during timer update");
-        }));
+        };
+        *ADJUST_TIMER_RACE_HOOK.lock().unwrap() = Some((game_id.clone(), Box::new(answer)));
         let _clear_hook = ClearRaceHook;
         for socket in &sockets {
             socket.join(game_id.clone()).unwrap();
@@ -940,7 +950,9 @@ mod tests {
         .await;
         let open = status_named(&host, constants::game::STATUS, "SELECT_ANSWER")
             .unwrap_or_else(|| panic!("host lost the question: {host:?}"));
-        let open_deadline = open["data"]["answerDeadlineAtServerMs"].as_i64().unwrap_or(0);
+        let open_deadline = open["data"]["answerDeadlineAtServerMs"]
+            .as_i64()
+            .unwrap_or(0);
         assert!(
             open_deadline >= before_deadline + 10_000,
             "deadline was not shifted: {open_deadline} vs {before_deadline}"

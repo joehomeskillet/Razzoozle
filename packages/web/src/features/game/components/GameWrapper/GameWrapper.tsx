@@ -13,6 +13,7 @@ import LowLatencyHealth from "@razzoozle/web/features/game/components/LowLatency
 import { getLowLatencyPref } from "@razzoozle/web/features/game/utils/lowLatencyPref"
 import { preloadFirstCorrectSound } from "@razzoozle/web/features/game/utils/firstCorrectSound"
 import { useAudioUnlock } from "@razzoozle/web/features/game/hooks/useAudioUnlock"
+import { useWakeLock } from "@razzoozle/web/features/game/hooks/useWakeLock"
 import {
   useEvent,
   useSocket,
@@ -118,7 +119,16 @@ const GameWrapper = ({
   // Unlock audio on first user gesture (bypass browser autoplay policy)
   useAudioUnlock()
 
+<<<<<<< HEAD
   const screenKey = contentTransitionKey ?? statusName ?? "none"
+=======
+  // Phone players may sleep once the podium is up. Host and display keep
+  // the scoreboard lit for as long as a status is on screen.
+  const keepScreenAwake =
+    statusName != null &&
+    (manager === true || statusName !== STATUS.FINISHED)
+  useWakeLock(keepScreenAwake)
+>>>>>>> stream/grok2
 
   const toggleAuto = () => {
     const nextAuto = !autoOn

@@ -1,9 +1,9 @@
 //! Single chokepoint for manager-relevant STATUS emits.
 //! Mirrors Node `broadcastStatus` / `sendStatus`: record then emit atomically.
 //!
-//! [`broadcast_status`] and [`broadcast_status_except`] take the game lock
-//! themselves — do not call them while holding it. [`broadcast_status_with_game`]
-//! is that same record-then-emit for a caller that already holds the guard.
+//! [`broadcast_status`] takes the game lock itself — do not call it while holding
+//! it. [`broadcast_status_locked`] is that same record-then-emit for a caller
+//! that already holds the guard.
 //! Emit and record happen under one lock guard so recorded state always matches
 //! wire order (Node single-threaded parity).
 //! socketioxide 0.15 emits are sync (no .await) and non-blocking (channel try_send),
@@ -683,39 +683,28 @@ pub fn broadcast_status(
     game_id: &str,
     status: &GameStatus,
 ) {
-    broadcast_status_except(io, game_ref, game_id, status, &[]);
+    broadcast_status_locked(io, &mut game_ref.lock().unwrap(), game_id, status, &[]);
 }
 
-/// [`broadcast_status`], but sockets in `skip_socket_ids` do not receive it.
-pub(crate) fn broadcast_status_except(
+/// [`broadcast_status`] for a caller that decided under the game lock whether the
+/// status is still valid: releasing it before the emit would let another status
+/// overtake this one. Sockets in `skip_socket_ids` do not receive it.
+pub(crate) fn broadcast_status_locked(
     io: &SocketIo,
-    game_ref: &Arc<Mutex<Game>>,
-    game_id: &str,
-    status: &GameStatus,
-    skip_socket_ids: &[String],
-) {
-    let mut game = game_ref.lock().unwrap();
-    broadcast_status_with_game(io, &mut game, game_id, status, skip_socket_ids);
-}
-
-/// Same chokepoint as [`broadcast_status_except`] for a caller that already
-/// holds the game guard. The mutex is not re-entrant; locking again deadlocks.
-pub(crate) fn broadcast_status_with_game(
-    io: &SocketIo,
-    mut game: &mut Game,
+    game: &mut Game,
     game_id: &str,
     status: &GameStatus,
     skip_socket_ids: &[String],
 ) {
     game.record_last_manager_status(status);
-    cache_final_results(&mut game);
+    cache_final_results(game);
     let experience_mode = game.selected_modes.experience_mode;
-    let display_status = project_classic_round_status(&game, status);
+    let display_status = project_classic_round_status(game, status);
     let transition = match (
-        status_experience_mode(&game, status),
+        status_experience_mode(game, status),
         status_to_experience_phase(status),
     ) {
-        (Some(mode), Some(phase)) => Some(build_experience_transition(&game, mode, phase, true)),
+        (Some(mode), Some(phase)) => Some(build_experience_transition(game, mode, phase, true)),
         _ => None,
     };
 
@@ -738,13 +727,7 @@ pub(crate) fn broadcast_status_with_game(
             manager_socket.emit(constants::game::STATUS, status).ok();
         }
         if let Some(display_status) = display_status {
-            emit_classic_display_status(
-                io,
-                &mut game,
-                game_id,
-                manager_socket.as_ref(),
-                display_status,
-            );
+            emit_classic_display_status(io, game, game_id, manager_socket.as_ref(), display_status);
         }
     } else {
         game.last_display_status = game.last_manager_status.clone();

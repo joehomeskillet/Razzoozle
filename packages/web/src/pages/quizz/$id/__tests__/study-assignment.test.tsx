@@ -171,7 +171,9 @@ it("loads, checks and submits using the assignment quiz ID", async () => {
   await flushAct(() => nameScreen.mock.lastCall![0].onStart("  "))
   await flushAct(() => useSoloStore.setState({ phase: "answering" }))
   const { quizzId } = answersScreen.mock.lastCall![0]
-  await flushAct(() => useSoloStore.getState().submitAnswer(quizzId, { answerId: 0 }))
+  await flushAct(async () => {
+    await useSoloStore.getState().submitAnswer(quizzId, { answerId: 0 })
+  })
   await flushAct(() => useSoloStore.getState().nextQuestion())
 
   expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([

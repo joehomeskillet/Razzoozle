@@ -351,7 +351,9 @@ pub(crate) fn quiz_listed_for_index(
         }
     }
     matches!(
-        visibility.map(|value| value.to_ascii_lowercase()).as_deref(),
+        visibility
+            .map(|value| value.to_ascii_lowercase())
+            .as_deref(),
         Some("public")
     )
 }
@@ -362,11 +364,10 @@ async fn quiz_index_meta(
     let Some(pool) = pool else {
         return std::collections::HashMap::new();
     };
-    let rows: Result<Vec<(String, Option<i64>, Option<String>)>, _> = sqlx::query_as(
-        "SELECT id, owner_id, CAST(visibility AS TEXT) FROM quizzes",
-    )
-    .fetch_all(pool)
-    .await;
+    let rows: Result<Vec<(String, Option<i64>, Option<String>)>, _> =
+        sqlx::query_as("SELECT id, owner_id, CAST(visibility AS TEXT) FROM quizzes")
+            .fetch_all(pool)
+            .await;
     match rows {
         Ok(rows) => rows
             .into_iter()
@@ -1167,8 +1168,7 @@ mod tests {
             db_pool: None,
             io,
         };
-        let Json(ids) =
-            handle_get_quizzes(HeaderMap::new(), axum::extract::State(state)).await;
+        let Json(ids) = handle_get_quizzes(HeaderMap::new(), axum::extract::State(state)).await;
         assert!(
             ids.is_empty(),
             "index listed a quiz with no visibility row: {ids:?}"
@@ -1202,22 +1202,14 @@ mod tests {
             .expect("test DB reachable");
 
         let suffix = uuid::Uuid::new_v4().simple().to_string();
-        let owner = crate::db::users::create_user(
-            &pool,
-            &format!("p1own{suffix}"),
-            "test-only",
-            "user",
-        )
-        .await
-        .unwrap();
-        let other = crate::db::users::create_user(
-            &pool,
-            &format!("p1oth{suffix}"),
-            "test-only",
-            "user",
-        )
-        .await
-        .unwrap();
+        let owner =
+            crate::db::users::create_user(&pool, &format!("p1own{suffix}"), "test-only", "user")
+                .await
+                .unwrap();
+        let other =
+            crate::db::users::create_user(&pool, &format!("p1oth{suffix}"), "test-only", "user")
+                .await
+                .unwrap();
         let public_id = format!("p1pub{suffix}");
         let own_id = format!("p1mine{suffix}");
         let foreign_id = format!("p1them{suffix}");
@@ -1289,12 +1281,27 @@ mod tests {
             .await
             .unwrap();
 
-        assert!(anonymous.contains(&public_id), "public row missing: {anonymous:?}");
-        assert!(!anonymous.contains(&own_id), "anonymous index listed a private quiz");
-        assert!(!anonymous.contains(&foreign_id), "anonymous index listed a foreign private quiz");
+        assert!(
+            anonymous.contains(&public_id),
+            "public row missing: {anonymous:?}"
+        );
+        assert!(
+            !anonymous.contains(&own_id),
+            "anonymous index listed a private quiz"
+        );
+        assert!(
+            !anonymous.contains(&foreign_id),
+            "anonymous index listed a foreign private quiz"
+        );
         assert!(owned.contains(&public_id));
-        assert!(owned.contains(&own_id), "owner index omitted their private quiz: {owned:?}");
-        assert!(!owned.contains(&foreign_id), "owner index listed a foreign private quiz");
+        assert!(
+            owned.contains(&own_id),
+            "owner index omitted their private quiz: {owned:?}"
+        );
+        assert!(
+            !owned.contains(&foreign_id),
+            "owner index listed a foreign private quiz"
+        );
         assert!(solo.is_ok(), "anonymous direct solo link must stay open");
     }
 

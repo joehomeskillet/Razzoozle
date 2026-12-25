@@ -45,6 +45,8 @@
     "submitNetworkTitle": "Invio non riuscito",
     "submitNetworkMessage": "Il tuo invio non è arrivato. Controlla la connessione e riprova.",
     "submitRetry": "Invia di nuovo",
+    "checkAnswerNetwork": "Non è stato possibile controllare la risposta.",
+    "checkAnswerRetry": "Riprova",
     "submitDiscard": "Scarta l'invio",
     "submitDiscardConfirmTitle": "Scartare questo invio?",
     "submitDiscardConfirmMessage": "L'invio salvato su questo dispositivo andrà perso.",

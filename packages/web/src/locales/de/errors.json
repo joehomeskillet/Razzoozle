@@ -50,6 +50,8 @@
     "submitNetworkTitle": "Abgabe nicht gesendet",
     "submitNetworkMessage": "Deine Abgabe ist nicht angekommen. Prüfe deine Verbindung und versuche es noch einmal.",
     "submitRetry": "Erneut senden",
+    "checkAnswerNetwork": "Die Antwort konnte nicht geprüft werden.",
+    "checkAnswerRetry": "Erneut versuchen",
     "submitDiscard": "Abgabe verwerfen",
     "submitDiscardConfirmTitle": "Abgabe verwerfen?",
     "submitDiscardConfirmMessage": "Die gespeicherte Abgabe auf diesem Gerät geht verloren.",

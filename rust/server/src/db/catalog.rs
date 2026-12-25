@@ -260,9 +260,13 @@ pub async fn get_catalog(
         };
 
     rows.iter()
-        .map(|(id, question, tags, source, added_at, label_ids, owner_id)| {
-            catalog_entry_json(me, id, question, tags, source, *added_at, label_ids, *owner_id)
-        })
+        .map(
+            |(id, question, tags, source, added_at, label_ids, owner_id)| {
+                catalog_entry_json(
+                    me, id, question, tags, source, *added_at, label_ids, *owner_id,
+                )
+            },
+        )
         .collect()
 }
 

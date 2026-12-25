@@ -26,6 +26,7 @@ import { SequencingBoard } from "@razzoozle/web/features/game/components/answers
 import type { SequencingItem } from "@razzoozle/web/features/game/components/answers/SequencingBoard"
 import SliderInput from "@razzoozle/web/features/game/components/answers/SliderInput"
 import { sliderMidpoint } from "@razzoozle/web/features/game/utils/slider"
+import SubmitButton from "@razzoozle/web/features/game/components/answers/SubmitButton"
 import TypeAnswerInput from "@razzoozle/web/features/game/components/answers/TypeAnswerInput"
 import WortartenPicker from "@razzoozle/web/features/game/components/answers/WortartenPicker"
 import { WordCloudDisplay } from "@razzoozle/web/features/game/components/answers/WordCloudDisplay"
@@ -57,6 +58,57 @@ interface Props {
   question: SoloQuestion
 }
 
+function remainingSeconds(endsAt: number): number {
+  const leftMs = endsAt - Date.now()
+  if (!Number.isFinite(leftMs)) return 0
+  return Math.max(0, Math.ceil(leftMs / 1000))
+}
+
+/**
+ * Own countdown state so a tick does not redraw the question or the tiles.
+ * Remaining time comes from a fixed end, not from counted interval ticks, so a
+ * locked screen does not freeze the clock. Becoming visible catches up at once.
+ */
+function SoloQuestionClock({
+  totalSeconds,
+  paused,
+  onExpire,
+}: {
+  totalSeconds: number
+  paused: boolean
+  onExpire: () => void
+}) {
+  const endsAtRef = useRef(Date.now() + totalSeconds * 1000)
+  const onExpireRef = useRef(onExpire)
+  onExpireRef.current = onExpire
+  const expiredRef = useRef(false)
+  const [seconds, setSeconds] = useState(totalSeconds)
+
+  useEffect(() => {
+    if (paused) return
+    const tick = () => {
+      const left = remainingSeconds(endsAtRef.current)
+      setSeconds(left)
+      if (left <= 0 && !expiredRef.current) {
+        expiredRef.current = true
+        onExpireRef.current()
+      }
+    }
+    tick()
+    const id = setInterval(tick, 1000)
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") tick()
+    }
+    document.addEventListener("visibilitychange", onVisibility)
+    return () => {
+      clearInterval(id)
+      document.removeEventListener("visibilitychange", onVisibility)
+    }
+  }, [paused])
+
+  return <CircularTimer seconds={seconds} total={totalSeconds} size={72} />
+}
+
 const SoloAnswers = ({ quizzId, question }: Props) => {
   const { submitAnswer, lastResult, phase } = useSoloStore()
   const muted = useSoundStore((s) => s.muted)
@@ -82,8 +134,7 @@ const SoloAnswers = ({ quizzId, question }: Props) => {
   const [pinPoint, setPinPoint] = useState<PinPoint | null>(null)
   const [openTokenIndex, setOpenTokenIndex] = useState<number | null>(null)
   const [submitted, setSubmitted] = useState(false)
-  const [countdown, setCountdown] = useState(question.time)
-  const timerRef = useRef<ReturnType<typeof setInterval> | null>(null)
+  const [checkRetry, setCheckRetry] = useState(false)
 
   const popUrl = useSoundUrl("answersSound")
   const resultsUrl = useSoundUrl("results")
@@ -168,24 +219,6 @@ const SoloAnswers = ({ quizzId, question }: Props) => {
   })
   const [placedSequencingItems, setPlacedSequencingItems] = useState<SequencingItem[]>([])
 
-  // Start countdown on mount
-  useEffect(() => {
-    timerRef.current = setInterval(() => {
-      setCountdown((c) => {
-        if (c <= 1) {
-          clearInterval(timerRef.current!)
-          // Auto-submit if time runs out and not yet submitted
-          return 0
-        }
-        return c - 1
-      })
-    }, 1000)
-
-    return () => {
-      if (timerRef.current) clearInterval(timerRef.current)
-    }
-  }, [])
-
   // Start background music
   useEffect(() => {
     playMusic()
@@ -223,49 +256,50 @@ const SoloAnswers = ({ quizzId, question }: Props) => {
     // oxlint-disable-next-line react-hooks/exhaustive-deps
   }, [phase, lastResult])
 
-  // Auto-submit when time runs out (if not already submitted)
-  const hasAutoSubmittedRef = useRef(false)
-  useEffect(() => {
-    if (countdown === 0 && !submitted && !hasAutoSubmittedRef.current) {
-      hasAutoSubmittedRef.current = true
-      handleAutoSubmit()
-    }
-    // oxlint-disable-next-line react-hooks/exhaustive-deps
-  }, [countdown])
+  const sendAnswer = (
+    payload: { answerId?: number; answerIds?: number[]; answerText?: string },
+  ) => {
+    if (submitted) return
+    setSubmitted(true)
+    setCheckRetry(false)
+    void Promise.resolve(submitAnswer(quizzId, payload)).then((outcome) => {
+      if (outcome === "retryable") {
+        setSubmitted(false)
+        setCheckRetry(true)
+      }
+    })
+  }
 
   const handleAutoSubmit = () => {
     if (submitted) return
-    setSubmitted(true)
-    if (timerRef.current) clearInterval(timerRef.current)
     if (isSlider) {
-      void submitAnswer(quizzId, { answerId: sliderValue })
+      sendAnswer({ answerId: sliderValue })
     } else if (isMultiSelect) {
-      void submitAnswer(quizzId, { answerIds: multiSelectedKeys })
+      sendAnswer({ answerIds: multiSelectedKeys })
     } else if (isTypeAnswer) {
-      void submitAnswer(quizzId, { answerText: textAnswer.trim() || "" })
+      sendAnswer({ answerText: textAnswer.trim() || "" })
     } else if (isSentenceBuilder) {
-      void submitAnswer(quizzId, { answerText: placedChips.map(c => c.text).join(" ") })
+      sendAnswer({ answerText: placedChips.map(c => c.text).join(" ") })
     } else if (isSequencing) {
-      void submitAnswer(quizzId, { answerText: JSON.stringify(placedSequencingItems.map(item => item.id)) })
+      sendAnswer({ answerText: JSON.stringify(placedSequencingItems.map(item => item.id)) })
     } else if (isFillBlank || isMatching) {
-      void submitAnswer(quizzId, { answerText: JSON.stringify(slotSelections) })
+      sendAnswer({ answerText: JSON.stringify(slotSelections) })
     } else if (isDropPin) {
-      void submitAnswer(quizzId, { answerText: JSON.stringify(pinPoint) })
+      sendAnswer({ answerText: JSON.stringify(pinPoint) })
     } else if (isMathematik) {
-      void submitAnswer(quizzId, { answerText: mathematikAnswer.trim() || "" })
+      sendAnswer({ answerText: mathematikAnswer.trim() || "" })
     } else if (isWortarten) {
       const answerArray = buildWortartenAnswer(wortartenChoices, question.disabledTokens)
-      void submitAnswer(quizzId, {
+      sendAnswer({
         answerText: JSON.stringify(answerArray),
       })
     } else if (selectedKey !== null) {
-      void submitAnswer(quizzId, { answerId: selectedKey })
+      sendAnswer({ answerId: selectedKey })
     } else if (isWordCloud || isBrainstorm || isConfidence || isMicroLesson) {
       // Unscored opinion types submit empty on timeout (no response expected)
-      void submitAnswer(quizzId, {})
+      sendAnswer({})
     } else {
-      // Fallback: type-specific branch not yet implemented
-      void submitAnswer(quizzId, {})
+      sendAnswer({})
     }
   }
 
@@ -274,65 +308,51 @@ const SoloAnswers = ({ quizzId, question }: Props) => {
     setSelectedKey(key)
     sfxPop()
     hapticTap()
-    setSubmitted(true)
-    if (timerRef.current) clearInterval(timerRef.current)
-    void submitAnswer(quizzId, { answerId: key })
+    sendAnswer({ answerId: key })
   }
 
   const submitSentenceBuilder = () => {
     if (submitted || placedChips.length === 0) return
-    setSubmitted(true)
     sfxPop()
     hapticTap()
-    if (timerRef.current) clearInterval(timerRef.current)
-    void submitAnswer(quizzId, { answerText: placedChips.map(c => c.text).join(" ") })
+    sendAnswer({ answerText: placedChips.map(c => c.text).join(" ") })
   }
 
   const submitDropPin = () => {
     if (submitted || !pinPoint) return
-    setSubmitted(true)
     sfxPop()
     hapticTap()
-    if (timerRef.current) clearInterval(timerRef.current)
-    void submitAnswer(quizzId, { answerText: JSON.stringify(pinPoint) })
+    sendAnswer({ answerText: JSON.stringify(pinPoint) })
   }
 
   const submitSlotAnswer = () => {
     if (submitted || slotSelections.some((v) => v === null || v === undefined)) return
-    setSubmitted(true)
     sfxPop()
     hapticTap()
-    if (timerRef.current) clearInterval(timerRef.current)
-    void submitAnswer(quizzId, { answerText: JSON.stringify(slotSelections) })
+    sendAnswer({ answerText: JSON.stringify(slotSelections) })
   }
 
   const submitSequencing = () => {
     if (submitted || placedSequencingItems.length === 0) return
-    setSubmitted(true)
     sfxPop()
     hapticTap()
-    if (timerRef.current) clearInterval(timerRef.current)
-    void submitAnswer(quizzId, { answerText: JSON.stringify(placedSequencingItems.map(item => item.id)) })
+    sendAnswer({ answerText: JSON.stringify(placedSequencingItems.map(item => item.id)) })
   }
 
   const submitMultiSelect = () => {
     if (submitted) return
-    setSubmitted(true)
     sfxPop()
     hapticTap()
-    if (timerRef.current) clearInterval(timerRef.current)
-    void submitAnswer(quizzId, { answerIds: multiSelectedKeys })
+    sendAnswer({ answerIds: multiSelectedKeys })
   }
 
   const submitTextAnswer = () => {
     if (submitted) return
     const trimmed = textAnswer.trim()
     if (!trimmed) return
-    setSubmitted(true)
     sfxPop()
     hapticTap()
-    if (timerRef.current) clearInterval(timerRef.current)
-    void submitAnswer(quizzId, { answerText: trimmed })
+    sendAnswer({ answerText: trimmed })
   }
 
   // Brainstorm: submit one free-text idea. Same REST payload shape as
@@ -343,11 +363,9 @@ const SoloAnswers = ({ quizzId, question }: Props) => {
     if (submitted) return
     const trimmed = text.trim()
     if (!trimmed) return
-    setSubmitted(true)
     sfxPop()
     hapticTap()
-    if (timerRef.current) clearInterval(timerRef.current)
-    void submitAnswer(quizzId, { answerText: trimmed })
+    sendAnswer({ answerText: trimmed })
   }
 
   // Word cloud: submit one free-text word. Same REST payload shape as
@@ -359,21 +377,17 @@ const SoloAnswers = ({ quizzId, question }: Props) => {
     if (submitted) return
     const trimmed = text.trim()
     if (!trimmed) return
-    setSubmitted(true)
     sfxPop()
     hapticTap()
-    if (timerRef.current) clearInterval(timerRef.current)
-    void submitAnswer(quizzId, { answerText: trimmed })
+    sendAnswer({ answerText: trimmed })
   }
 
 
   const submitMathematikAnswer = () => {
     if (submitted || !mathematikAnswer.trim()) return
-    setSubmitted(true)
     sfxPop()
     hapticTap()
-    if (timerRef.current) clearInterval(timerRef.current)
-    void submitAnswer(quizzId, { answerText: mathematikAnswer.trim() })
+    sendAnswer({ answerText: mathematikAnswer.trim() })
   }
 
   // Wortarten: submit once every active token has a chosen POS label. answerText is
@@ -389,25 +403,21 @@ const SoloAnswers = ({ quizzId, question }: Props) => {
 
     if (hasIncompleteActiveTokens) return
 
-    setSubmitted(true)
     sfxPop()
     hapticTap()
-    if (timerRef.current) clearInterval(timerRef.current)
 
     const answerArray = buildWortartenAnswer(wortartenChoices, question.disabledTokens)
 
-    void submitAnswer(quizzId, {
+    sendAnswer({
       answerText: JSON.stringify(answerArray),
     })
   }
 
   const submitSlider = () => {
     if (submitted) return
-    setSubmitted(true)
     sfxPop()
     hapticTap()
-    if (timerRef.current) clearInterval(timerRef.current)
-    void submitAnswer(quizzId, { answerId: sliderValue })
+    sendAnswer({ answerId: sliderValue })
   }
 
   // Show result feedback inline when server responded (phase === "result")
@@ -426,7 +436,13 @@ const SoloAnswers = ({ quizzId, question }: Props) => {
           ? <QuestionMedia media={question.media} alt={question.question} />
           : undefined
       }
-      hud={<GameHud timer={<CircularTimer seconds={countdown} total={question.time} size={72} />} />}
+      hud={<GameHud timer={
+        <SoloQuestionClock
+          totalSeconds={question.time}
+          paused={submitted}
+          onExpire={handleAutoSubmit}
+        />
+      } />}
       fitContent
     >
       {/* Drop-pin shrinks its 16:9 frame first, so the frame and submit stay in view together. */}
@@ -436,6 +452,20 @@ const SoloAnswers = ({ quizzId, question }: Props) => {
            [&_[role=application]]:shrink [&_[role=application]]:basis-[min(56.25cqw,45dvh)] [&_[role=application]]:self-center`
         : `[&>div>form]:sticky [&>div>form]:top-0 [&>div>form]:z-10 [&>div>form]:bg-surface-1
            ${question.media ? "lg:[&_[data-testid^=solo-choice-tile-]>button]:py-1" : ""}`}>
+        {checkRetry && (
+          <div role="status" className="mx-auto mb-2 flex w-full max-w-xl flex-col items-center gap-2 px-4">
+            <p className="text-center text-sm text-[color:var(--game-fg)]">
+              {t("errors:game.checkAnswerNetwork")}
+            </p>
+            <SubmitButton
+              onClick={handleAutoSubmit}
+              disabled={submitted}
+              testId="solo-check-retry"
+            >
+              {t("errors:game.checkAnswerRetry")}
+            </SubmitButton>
+          </div>
+        )}
         {isTypeAnswer ? (
           <TypeAnswerInput
             value={textAnswer}

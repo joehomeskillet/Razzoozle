@@ -54,6 +54,10 @@ async fn free_text_login_rebinds_disconnected_slot_at_capacity() {
         game.engine.start().unwrap();
         game.engine.show_question(0).unwrap();
         game.engine.open_answers().unwrap();
+        // An open question has a server deadline. Without one the window counts
+        // as closed, and a reconnect during a target vote is a waiting screen.
+        game.deadline_instant =
+            Some(tokio::time::Instant::now() + std::time::Duration::from_secs(20));
         game.player_cap = Some(1);
         game.players[0].team_id = Some("red".into());
         game.engine.players[0].team_id = Some("red".into());
