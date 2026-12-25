@@ -32,6 +32,7 @@ COPY . .
 
 ENV VITE_DEFAULT_BACKEND=rust
 RUN cd packages/web && pnpm build
+RUN node scripts/precompress-assets.mjs
 
 # ---- RUST BUILDER ----
 FROM rust:${RUST_VERSION} AS builder
