@@ -235,8 +235,8 @@ export function PyramidPlayerStatus({
           data-testid="pyramid-player-status-delta-pill"
           className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold tabular-nums ${
             view.delta > 0
-              ? "bg-status-online-bg text-status-online"
-              : "bg-status-offline-bg text-status-offline"
+              ? "bg-status-online-bg text-status-online-text"
+              : "bg-status-offline-bg text-status-offline-text"
           }`}
         >
           {view.delta > 0 ? "+" : ""}

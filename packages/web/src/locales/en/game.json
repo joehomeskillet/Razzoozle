@@ -994,6 +994,19 @@
     "stufenLabel": "Step"
   },
   "pyramid": {
+    "item": {
+      "groupLabel": "Items",
+      "skip": {
+        "label": "Skip",
+        "description": "Skip this question for yourself."
+      },
+      "push-down": {
+        "label": "Push down",
+        "description": "Push another team down one step."
+      },
+      "denied": "{{item}} did not work.",
+      "applied": "{{item}} used!"
+    },
     "targetPicker": {
       "selectingTarget": "Choose a target team",
       "description": "Pick the team to push down one step."
