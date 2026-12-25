@@ -2,10 +2,9 @@ import * as AlertDialog from "@radix-ui/react-alert-dialog"
 import { EVENTS } from "@razzoozle/common/constants"
 import type { Player } from "@razzoozle/common/types/game"
 import type { ManagerStatusDataMap } from "@razzoozle/common/types/game/status"
-import defaultLogo from "@razzoozle/web/assets/logo.svg"
+import { Brand } from "@razzoozle/web/components/Background"
 import Avatar from "@razzoozle/web/components/Avatar"
 import Button from "@razzoozle/web/components/Button"
-import { Sparkle4 } from "@razzoozle/web/components/CreamBackdrop"
 import { useEvent } from "@razzoozle/web/features/game/contexts/socket-context"
 import { useHostCommand } from "@razzoozle/web/features/game/hooks/useHostCommand"
 import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
@@ -161,25 +160,9 @@ const Room = ({ data, controls = true }: Props) => {
 
   return (
     <section className="relative mx-auto flex w-full max-w-7xl flex-1 flex-col items-center justify-center px-2">
-      {/* Stage brand mark — no halo ring (owner directive): the starburst
-          wordmark alone, ~3x the previous render size, marks the stage while
-          PIN + QR below stay the dominant content. The floating backdrop
-          decoration comes from ThemedBackdrop (motif="brand", stage dosage). */}
-      {theme.logo ? (
-        <img
-          src={theme.logo}
-          alt={theme.appTitle ?? "Razzoozle"}
-          className="mb-3 h-20 w-auto select-none md:h-24"
-        />
-      ) : theme.appTitle ? (
-        <h1 className="mb-3 text-3xl font-extrabold text-[color:var(--color-field-ink)] md:text-4xl">{theme.appTitle}</h1>
-      ) : (
-        <img
-          src={defaultLogo}
-          alt="Razzoozle"
-          className="mb-3 h-20 w-auto select-none md:h-24"
-        />
-      )}
+      <h1 className="mb-3 flex h-20 w-full max-w-lg items-center justify-center text-3xl font-extrabold text-field-ink select-none md:h-24 md:text-4xl">
+        <Brand theme={theme} />
+      </h1>
       <div className="mb-4 flex flex-col items-center gap-3">
         <div className="flex flex-col gap-3 md:flex-row">
           <div className="flex flex-col items-center justify-center rounded-xl bg-white px-6 py-4 shadow-sm md:flex-row">
@@ -208,9 +191,6 @@ const Room = ({ data, controls = true }: Props) => {
 
         <div className="flex flex-col items-center gap-2">
           <div className="flex items-center justify-center gap-2.5 rounded-lg bg-white px-6 py-3 shadow-sm">
-            {/* Single sparkle accent (star-brand.md: max one per main page
-                outside the backdrop) — decorative brand tie-in only. */}
-            <Sparkle4 className="size-5 shrink-0 text-[color:var(--brand-star-sparkle)]" />
             <span className="text-2xl font-bold text-[color:var(--color-field-ink)]">
               {t("game:playersJoined")}
               {displayedTotalPlayers}

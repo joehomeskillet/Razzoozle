@@ -1,5 +1,8 @@
 {
   "auth": {
+    "showPassword": "显示密码",
+    "hidePassword": "隐藏密码",
+    "signIn": "登录",
     "title": "管理员",
     "subtitle": "登录以管理你的游戏。",
     "usernameLabel": "用户名",

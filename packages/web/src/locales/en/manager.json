@@ -1,5 +1,8 @@
 {
   "auth": {
+    "showPassword": "Show password",
+    "hidePassword": "Hide password",
+    "signIn": "Sign in",
     "title": "Manager",
     "subtitle": "Sign in to manage your game.",
     "usernameLabel": "Username",

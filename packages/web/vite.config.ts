@@ -7,7 +7,7 @@ import { resolve } from "node:path"
 import { fileURLToPath } from "url"
 import { defineConfig, type Manifest } from "vite"
 import { VitePWA } from "vite-plugin-pwa"
-import { brand, fields, radius, surfaces } from "../../design.tokens.json"
+import { brand, fields, surfaces } from "../../design.tokens.json"
 import { version } from "../../package.json"
 import de from "./src/locales/de/common.json"
 import en from "./src/locales/en/common.json"
@@ -41,13 +41,14 @@ const offlineCopy = {
   it: it.offlinePage,
   zh: zh.offlinePage,
 }
+const entryField = "#f2efff"
 const offlineHtml = readFileSync(new URL("./public/offline.html", import.meta.url), "utf8")
+  .replace("<!-- OFFLINE_LOGO -->", readFileSync(new URL("./src/assets/logo.svg", import.meta.url), "utf8"))
   .replace("/* OFFLINE_TOKENS */", `
-    --color-field-cream: ${fields.cream.$value};
+    --color-field-cream: ${entryField};
     --color-field-ink: ${fields.ink.$value};
     --color-primary: ${brand.primary.$value};
-    --surface: ${surfaces.surface.$value};
-    --radius-theme: ${radius.theme.$value};`)
+    --surface: ${surfaces.surface.$value};`)
   .replace("/* OFFLINE_COPY */ {}", () => JSON.stringify(offlineCopy).replaceAll("<", "\\u003c"))
 let manifestPath: string
 
@@ -147,17 +148,18 @@ export default defineConfig({
         name: "Razzoozle Quiz",
         short_name: "Razzoozle",
         description: "Live quiz",
-        theme_color: "#7c3aed",
-        background_color: "#F4F1EA",
+        theme_color: brand.primary.$value,
+        background_color: entryField,
         display: "standalone",
         orientation: "portrait",
         start_url: "/",
         scope: "/",
+        // Existing installs cache unversioned icons first for up to seven days.
         icons: [
-          { src: "/pwa-192.png", sizes: "192x192", type: "image/png" },
-          { src: "/pwa-512.png", sizes: "512x512", type: "image/png" },
+          { src: "/pwa-192.png?v=doppelblick", sizes: "192x192", type: "image/png" },
+          { src: "/pwa-512.png?v=doppelblick", sizes: "512x512", type: "image/png" },
           {
-            src: "/pwa-maskable-512.png",
+            src: "/pwa-maskable-512.png?v=doppelblick",
             sizes: "512x512",
             type: "image/png",
             purpose: "maskable",

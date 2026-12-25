@@ -46,11 +46,12 @@ const socketHarness = vi.hoisted(() => {
 })
 
 const fetchFile = vi.fn(async (_url: string, _options?: RequestInit) => new Response("file"))
+const search: { pin?: string } = {}
 
 vi.mock("@tanstack/react-router", () => ({
   createFileRoute: () => (options: unknown) => ({ options }),
   useNavigate: () => () => undefined,
-  useSearch: () => ({}),
+  useSearch: () => search,
 }))
 
 const toastError = vi.hoisted(() => vi.fn())
@@ -363,6 +364,7 @@ beforeAll(async () => {
 })
 
 beforeEach(() => {
+  delete search.pin
   socketHarness.reset()
   toastError.mockReset()
   usePlayerStore.getState().reset()
@@ -402,6 +404,31 @@ function mount(node: ReactNode) {
     root?.render(<I18nextProvider i18n={i18n}>{node}</I18nextProvider>)
   })
 }
+
+it("keeps a linked PIN editable after a rejection and locks repeated submissions", () => {
+  search.pin = "012345"
+  mount(<PlayerAuthPage />)
+  expect(socketHarness.emit).toHaveBeenCalledWith(EVENTS.PLAYER.JOIN, "012345")
+  expect(container!.textContent).toContain(gameDe.join.checking)
+  act(() => socketHarness.fire(EVENTS.GAME.ERROR_MESSAGE, "errors:game.notFound"))
+  const digit = findNode(container!, (node) => node.getAttribute("data-testid") === "pin-input-digit-0")!
+  expect(digit.value).toBe("0")
+  expect(digit.getAttribute("aria-invalid")).toBe("true")
+  expect(container!.textContent).toContain(gameDe.join.unknown)
+  act(() => {
+    reactHandler(digit, "onPaste")({ preventDefault: vi.fn(), clipboardData: { getData: () => "987 654" } })
+  })
+  expect(container!.textContent).not.toContain(gameDe.join.unknown)
+  const form = findNode(container!, (node) => node.tagName === "FORM")!
+  const send = () => reactHandler(form, "onSubmit")({ preventDefault: vi.fn() })
+  act(send)
+  act(send)
+  expect(socketHarness.emit).toHaveBeenCalledTimes(2)
+  expect(socketHarness.emit).toHaveBeenLastCalledWith(EVENTS.PLAYER.JOIN, "987654")
+  act(() => socketHarness.fire(EVENTS.GAME.ERROR_MESSAGE, "errors:game.locked"))
+  expect(container!.textContent).toContain(errorsDe.game.locked)
+  expect(digit.getAttribute("aria-invalid")).toBeNull()
+})
 
 function inputNode(): DomNode {
   const found = findNode(container as DomNode, (node) => node.getAttribute("data-testid") === "username-input")
@@ -913,16 +940,6 @@ describe("PlayerAuthPage error messages", () => {
     expect(studentSearchNode()?.getAttribute("aria-describedby")).toBe("class-roster-error")
     expect(toastError).not.toHaveBeenCalled()
     expect(socketHarness.emit).not.toHaveBeenCalled()
-  })
-
-  it("keeps the question suggestion link large and visibly focusable", () => {
-    mount(<PlayerAuthPage />)
-    const link = findNode(container as DomNode, (node) => node.getAttribute("href") === "/submit")
-    expect(link?.tagName).toBe("A")
-    expect(link?.getAttribute("class")?.split(" ")).toEqual(expect.arrayContaining([
-      "flex", "min-h-11", "items-center", "justify-center",
-      "focus-visible:outline-2", "focus-visible:outline-offset-2", "focus-visible:outline-primary",
-    ]))
   })
 
   it("shows the cause once before PIN entry when the roster has names", () => {

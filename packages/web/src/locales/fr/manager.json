@@ -1,5 +1,8 @@
 {
   "auth": {
+    "showPassword": "Afficher le mot de passe",
+    "hidePassword": "Masquer le mot de passe",
+    "signIn": "Se connecter",
     "title": "Manager",
     "subtitle": "Connecte-toi pour gérer ta partie.",
     "usernameLabel": "Nom d'utilisateur",

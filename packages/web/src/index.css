@@ -144,7 +144,6 @@
   --brand-star-highlight: #FFFE6A;
   --brand-star-sparkle: #FFE40E;
   --brand-star-ink: #3F1F0C;
-  --brand-star-halo: #F0E5CE;
   --brand-star-iris: #C75AE5;
   --brand-star-bubble-cyan: #4CC7F0;
   --brand-star-bubble-coral: #FD996E;
@@ -214,6 +213,13 @@
 /* Defaults overridden at runtime by the theme (features/theme/apply.ts). */
 :root {
   --primary-contrast-text: white;
+  --entry-field: #f2efff;
+  --entry-ink: #211540;
+  --entry-muted: #53486f;
+  --entry-line: #837a9f;
+  --entry-error: #ad163f;
+  --entry-focus: var(--color-primary);
+  --entry-edge: transparent;
   --answer-1: #e69f00;
   --answer-2: #56b4e9;
   --answer-3: #3dbfa0;
@@ -421,20 +427,208 @@ body {
 @keyframes cb-drift-c { 0%,100% { transform: translate(0,0) scale(1); } 50% { transform: translate(-4rem,5rem) scale(1.08); } }
 @keyframes cb-float-1 { 0%,100% { transform: translate(0,0) rotate(-8deg); } 50% { transform: translate(0,-1.5rem) rotate(4deg); } }
 @keyframes cb-float-2 { 0%,100% { transform: translate(0,0) rotate(6deg); } 50% { transform: translate(0,1.5rem) rotate(-6deg); } }
-/* Star Brand backdrop decoration — motif="brand" in CreamBackdrop.tsx plus the
-   local halo/bubble accents in Background.tsx and Room.tsx. Filled, crisp
-   shapes only — no blur, no icon-library glyphs (docs/design/star-brand.md
-   §Brand-Backdrop). Twinkle/drift animate transform+opacity only. */
-.brand-halo {
-  position: absolute;
-  inset: 0;
-  margin: auto;
-  border-radius: 9999px;
-  background: repeating-conic-gradient(
-    var(--brand-star-backdrop-cyan) 0deg 15deg,
-    var(--brand-star-backdrop-coral) 15deg 30deg
-  );
+/* Doppelblick. Only the PIN screen moves the pupils. */
+.brand-word, .brand-word svg { display: block; width: 100%; height: 100%; }
+.entry, .entry-preview {
+  background: var(--entry-field);
+  color: var(--entry-ink);
 }
+.entry {
+  --game-fg: var(--entry-ink);
+  height: 100vh;
+  font-variant-numeric: tabular-nums slashed-zero;
+}
+.entry > * { flex-shrink: 0; }
+.entry header, .entry footer {
+  padding: 1rem clamp(1.125rem, 4vw, 4.25rem);
+  font-size: .9375rem;
+  font-weight: 530;
+  color: var(--entry-muted);
+}
+.entry header { padding-top: max(1rem, env(safe-area-inset-top)); }
+.entry footer {
+  min-height: 4.75rem;
+  padding-bottom: max(1rem, env(safe-area-inset-bottom));
+  gap: clamp(1rem, 3vw, 2.75rem);
+}
+.entry header button, .entry-info, .entry-reveal {
+  color: var(--entry-muted);
+  background: transparent;
+  border: 0;
+  padding: 0;
+  font: inherit;
+}
+.entry a, .entry header button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .5rem;
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  line-height: 1.25;
+  border-radius: .5rem;
+}
+.entry header svg, .entry footer svg, .entry-error svg { width: 1.125rem; height: 1.125rem; flex: none; }
+.entry header button svg:last-child { width: .9375rem; }
+.entry footer a svg { color: var(--entry-focus); }
+.entry-info { position: absolute; right: 3vw; }
+.entry dialog, .entry-languages { color: var(--entry-ink); }
+.entry dialog a { text-decoration: underline; }
+@media (hover: hover) {
+  .entry a:hover, .entry-send:hover { text-decoration: underline; text-underline-offset: .25rem; }
+}
+.entry-languages [data-highlighted] { background: var(--entry-field); outline: 2px solid var(--entry-ink); }
+.entry a:focus-visible, .entry button:focus-visible, .entry-login button:focus-visible {
+  outline: 3px solid var(--entry-ink);
+  outline-offset: 2px;
+}
+.entry-body {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  margin: auto;
+  width: min(100% - 2.75rem, 28rem);
+}
+.entry-body form { width: 100%; }
+.entry-brand {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 112%;
+  margin-bottom: 2.8125rem;
+  font-size: clamp(1.375rem, 5vw, 2.25rem);
+  font-weight: 760;
+  line-height: 1.07;
+  letter-spacing: -.03em;
+  text-align: center;
+}
+.entry-brand .truncate { white-space: normal; overflow-wrap: anywhere; }
+.entry-brand img, .entry-preview img { background: var(--surface); border-radius: .5rem; }
+.entry-brand img { height: 4.5rem; padding: .5rem .875rem; }
+.entry-body[data-pin] .pupil {
+  transform: translate(var(--gaze, -5px), -1px);
+  transition: transform 170ms cubic-bezier(.25,.85,.35,1);
+}
+@media (prefers-reduced-motion: reduce) {
+  .entry-body[data-pin] .pupil { transition: none !important; }
+}
+.entry-heading { font-size: 1.875rem; font-weight: 680; text-align: center; letter-spacing: -.035em; line-height: 1.17; }
+.entry-pin { margin-top: 1.5625rem; }
+.entry-pin input:nth-child(3) { margin-right: .4375rem; }
+.entry-pin input, .entry-login input {
+  width: 100%;
+  border: 2px solid var(--entry-line);
+  border-radius: var(--radius-theme);
+  background: var(--surface);
+  font-variant-numeric: tabular-nums slashed-zero;
+}
+.entry-pin input {
+  height: 4.875rem;
+  flex: 1 1 0%;
+  padding: 0;
+  font-size: 2.375rem;
+  font-weight: 630;
+  color: var(--entry-focus);
+  border-color: currentColor;
+}
+.entry-pin input[data-selected-all] { background: var(--accent-tint); }
+.entry-pin input:placeholder-shown { border-color: var(--entry-line); }
+.entry-pin input::placeholder { color: var(--entry-muted); opacity: 1; }
+.entry-pin input:focus::placeholder { color: transparent; }
+.entry-pin input:focus, .entry-login input:focus {
+  border-color: transparent;
+  outline: 3px solid var(--entry-focus);
+  outline-offset: -3px;
+  box-shadow: none;
+}
+.entry-pin input[aria-invalid], .entry-login input[aria-invalid] {
+  border-color: var(--entry-error);
+  outline-color: var(--entry-error);
+}
+.entry-pin input[aria-invalid] { color: var(--entry-error); }
+.entry-error {
+  display: flex;
+  gap: .5rem;
+  margin-top: .875rem;
+  font-size: .9375rem;
+  line-height: 1.25rem;
+  font-weight: 510;
+  color: var(--entry-error);
+}
+.entry-send {
+  width: 100%;
+  min-height: 3.875rem;
+  margin-top: 1.5rem;
+  border-radius: 2rem;
+  border: 2px solid var(--entry-edge);
+  box-shadow: none;
+  background: var(--color-primary);
+  color: var(--primary-contrast-text);
+  font-size: 1.1875rem;
+  font-weight: 620;
+  letter-spacing: -.02em;
+  transition: none;
+}
+.entry-send > div { gap: .875rem; }
+.entry-send:disabled { opacity: 1; cursor: wait; }
+.entry-send svg, .entry-reveal svg { width: 1.375rem; height: 1.375rem; }
+.entry[data-login] .entry-body, .entry-login { max-width: 24.375rem; }
+.entry[data-login] .entry-brand { width: 76%; margin-bottom: 2.25rem; }
+.entry-login { width: 100%; color: var(--entry-ink); }
+.entry-login .entry-heading { margin-bottom: 1.375rem; font-size: 1.75rem; }
+.entry-login label { display: block; margin: 1rem 0 .375rem; font-weight: 560; font-size: .9375rem; }
+.entry-login input { min-height: 3.375rem; padding: .5rem .875rem; font-weight: 450; border-width: 1.5px; }
+.entry-login input[name=password] { padding-right: 3.5rem; }
+.entry-reveal { position: absolute; top: 50%; right: .3125rem; transform: translateY(-50%); }
+.entry-login .entry-send { min-height: 3.5rem; }
+@media (min-width: 600px) and (min-height: 960px) {
+  .entry-brand { margin-bottom: 3.75rem; }
+}
+@media (max-width: 599px) {
+  .entry header, .entry footer { font-size: .875rem; padding-block: .625rem; }
+  .entry footer { gap: 1rem; padding: .625rem .75rem 1rem; min-height: 3.75rem; }
+  .entry footer a { gap: .375rem; }
+  .entry:not([data-login]) .entry-info { position: static; margin: 0 -.5rem; flex: none; }
+  .entry-brand { width: 98%; margin-bottom: 2.4375rem; }
+  .entry[data-login] .entry-brand { margin-bottom: 1.875rem; }
+  .entry-heading { font-size: 1.625rem; }
+  .entry-login .entry-heading { font-size: 1.5rem; }
+  .entry-pin { gap: .375rem; margin-top: 1.25rem; }
+  .entry-pin input { height: 4.125rem; border-radius: min(.8125rem, var(--radius-theme)); font-size: 2rem; }
+  .entry-pin input:nth-child(3) { margin-right: .3125rem; }
+  .entry-send { margin-top: 1.25rem; min-height: 3.5rem; font-size: 1.125rem; }
+}
+@media (max-width: 374px) {
+  .entry header, .entry footer { font-size: .8125rem; gap: .5625rem; }
+  .entry-body { width: calc(100% - 1.75rem); }
+  .entry-pin { gap: .25rem; margin-inline: .125rem; }
+  .entry-pin input:nth-child(3) { margin-right: 0; }
+}
+@media (max-height: 524px) and (max-width: 959px) {
+  .entry header, .entry footer { padding-block: 0; min-height: 2.75rem; }
+  .entry .entry-brand { width: 65%; margin-bottom: 1rem; }
+  .entry[data-login] .entry-brand { width: 44%; margin-bottom: .375rem; }
+  .entry .entry-heading { font-size: 1.375rem; margin: 0; }
+  .entry-pin { margin-top: .875rem; }
+  .entry-pin input { height: 3.5rem; font-size: 1.875rem; }
+  .entry-login label { margin: .125rem 0 0; }
+  .entry-login input { padding-block: .375rem; min-height: 2.75rem; }
+  .entry-login .entry-error { margin-top: .25rem; line-height: 1.125rem; }
+  .entry .entry-send { margin-top: .5rem; min-height: 3rem; }
+}
+.entry[data-compact] header, .entry[data-compact] footer, .entry[data-compact][data-login] .entry-brand { display: none; }
+.entry[data-compact] .entry-body { padding-block: .75rem; }
+.entry[data-compact] .entry-brand { width: 60%; margin-bottom: .9375rem; }
+.entry[data-compact] .entry-heading { font-size: 1.4375rem; margin: 0; }
+.entry[data-compact] .entry-pin, .entry[data-compact] .entry-send { margin-top: .875rem; }
+.entry[data-compact] .entry-pin input { height: 3.5625rem; font-size: 1.875rem; }
+.entry[data-compact] .entry-send { min-height: 3.125rem; }
+.entry[data-compact] .entry-login label { margin-top: .625rem; }
+.entry[data-compact] .entry-login input { min-height: 3rem; }
+.entry[data-compact] .entry-error { font-size: .875rem; line-height: 1.125rem; }
+
+/* Stage backdrop decoration — motif="brand" in CreamBackdrop.tsx.
+   Twinkle/drift animate transform+opacity only. */
 .cb-brand-bubble { position: absolute; border-radius: 50%; will-change: transform; }
 .cb-brand-bubble--slow { animation: brand-bubble-drift calc(15s / var(--cb-speed, 1)) ease-in-out infinite; }
 .cb-brand-bubble--fast { animation: brand-bubble-drift calc(12s / var(--cb-speed, 1)) ease-in-out infinite; }
