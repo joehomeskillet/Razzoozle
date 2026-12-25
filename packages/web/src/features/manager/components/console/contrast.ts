@@ -48,6 +48,12 @@ export const relativeLuminance = ({ r, g, b }: Rgb): number => {
   return 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b)
 }
 
+// Background luminance where black and white have equal WCAG contrast.
+const BLACK_WHITE_CROSSOVER = Math.sqrt(0.05 * 1.05) - 0.05
+
+export const contrastingText = (background: Rgb): "black" | "white" =>
+  relativeLuminance(background) > BLACK_WHITE_CROSSOVER ? "black" : "white"
+
 /**
  * Contrast ratio between two hex colours per WCAG 2.x (range 1..21).
  * Unparseable input yields the worst-case ratio of 1.

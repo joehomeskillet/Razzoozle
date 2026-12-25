@@ -39,7 +39,7 @@ Check these on every change. The three load-bearing ones first.
 Then the rest:
 
 - [ ] **4. In-game foreground text uses `var(--game-fg)`.** `--game-fg` is **STATIC (no theme field)** and is set by the **shell**. The shipped game shells — `GameWrapper` (player **and** manager) and `solo.tsx` — force `--game-fg: #0E1120` (dark ink) because manager/display/podium/recap are now cream-converted. The bare `:root` default is WHITE (`#ffffff`), so any NEW shell that shows text on cream and forgets to set `--game-fg` renders invisible white text. (This exact bug hit solo mode.) **Always set `--game-fg: #0E1120` on a new cream game shell.** A Radix portal renders outside the shell: a dialog whose content reads `--game-fg` (e.g. `CircularTimer`) sets it on its own `Content`.
-- [ ] **5. Never white text on these cream-side fills** (all fail contrast): state-correct green, state-wrong red, tier gold/silver/diamant, amber accent. Use ink text (`--answer-text: #0B0B12`). White is allowed ONLY on **bronze**, on the **violet primary**, and on the **podium/stage** (accepted STAGE convention).
+- [ ] **5. Pair the themeable primary fill with the contrast token.** Use `bg-brand-primary text-primary-contrast-text` for text and icons on the primary fill. Use `Button` or the shared `button-primary` styles for hover and press. `applyTheme` keeps the same foreground at **4.5:1 or higher** across those states, including browsers without `color-mix()`. On cream and white, use `text-primary-readable` for themed links, labels and icons. It uses the darker accent when the primary fails 4.5:1 against the darkest cream gradient stop, falling back to field ink if needed. On cream-side state-correct, state-wrong, tier gold/silver/diamant and amber accent fills, use ink (`--answer-text`) for labels.
 - [ ] **6. No dark surfaces on the cream field.** On cream use `bg-white` + `--shadow-flat`; on ink use the stage surface. Never `bg-black/X` on an **in-flow cream surface/card**. **Carve-out:** `bg-black/X` is allowed on `position: fixed` full-screen **modal/dialog overlay scrims**.
 - [ ] **7. Scrim must be 0 in flat** (`--bg-scrim`). The legacy black scrim over a gradient murks the cream.
 
@@ -61,6 +61,7 @@ Components must read the CSS var — **never the literal**.
 |---|---|---|
 | `--color-primary` | `#7c3aed` | Themeable primary CTA fill. Pair with `--primary-contrast-text`. |
 | `--primary-contrast-text` | `white` by default | Text on the primary fill, derived from the active primary colour by `applyTheme`. Use `text-primary-contrast-text`. |
+| `--primary-readable` | Field ink until theme apply | Primary foreground for light surfaces. Use `text-primary-readable`. |
 | `--color-secondary` | `#2e1065` | Dark ink, headings. |
 | `--color-accent` (amber) | runtime `#ff9900` | **RUNTIME-themeable.** Canonical accent default `#ff9900` (set in `packages/common` + `applyTheme`). The `#FF2D6E` in `index.css @theme` is an unused static seed, overwritten on apply. Use ink/contrast text on accent fills (`--accent-contrast-text`); **NEVER white-on-accent on cream surfaces** (podium/stage white-on-accent is an accepted STAGE convention — see §7). ⚠️ |
 | `--color-field-cream` | `#F4F1EA` | **STATIC (`:root`-only).** Front-of-house background. |

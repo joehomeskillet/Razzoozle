@@ -226,7 +226,7 @@ const Room = ({ data, controls = true }: Props) => {
               type="button"
               data-testid="balance-teams-btn"
               onClick={balanceTeams}
-              className="min-h-11 rounded-md bg-[var(--color-primary)] px-4 py-2 text-sm font-bold text-white shadow-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
+              className="button-primary bg-brand-primary text-primary-contrast-text min-h-11 rounded-md px-4 py-2 text-sm font-bold shadow-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
             >
               {t("manager:balanceTeams")}
             </button>

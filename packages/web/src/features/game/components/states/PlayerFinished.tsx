@@ -333,7 +333,7 @@ const TrophySummary = ({ thisGame }: { thisGame: string[] }) => {
 
       <motion.a
         href="/trophies"
-        className="text-primary focus-visible:ring-primary/40 mt-1 inline-flex min-h-11 w-fit items-center gap-1 rounded text-sm font-semibold hover:underline focus-visible:ring-2 focus-visible:outline-none"
+        className="text-primary-readable focus-visible:ring-primary/40 mt-1 inline-flex min-h-11 w-fit items-center gap-1 rounded text-sm font-semibold hover:underline focus-visible:ring-2 focus-visible:outline-none"
         variants={reveal.item()}
         transition={reveal.spring}
       >
@@ -381,7 +381,7 @@ const ShareStickerButton = ({
         type="button"
         onClick={onShare}
         disabled={isExporting}
-        className="bg-primary focus-visible:ring-primary/60 inline-flex min-h-11 items-center gap-2 rounded-[var(--radius-theme)] px-5 py-2.5 text-base font-bold text-white shadow-lg drop-shadow-lg focus-visible:ring-2 focus-visible:outline-none disabled:opacity-60"
+        className="button-primary bg-brand-primary text-primary-contrast-text focus-visible:ring-primary/60 inline-flex min-h-11 items-center gap-2 rounded-[var(--radius-theme)] px-5 py-2.5 text-base font-bold shadow-lg drop-shadow-lg focus-visible:ring-2 focus-visible:outline-none disabled:opacity-60"
       >
         <Share2 className="size-5" aria-hidden />
         {isExporting
@@ -535,7 +535,7 @@ const PlayerFinished = ({
             "focus-visible:ring-primary/60 inline-flex min-h-11 items-center justify-center rounded-[var(--radius-theme)] px-5 py-2.5 text-base font-bold focus-visible:ring-2 focus-visible:outline-none",
             isTopThree !== null && playerRecap
               ? "border border-[var(--border-hairline)] bg-white text-[color:var(--color-field-ink)] shadow-md hover:bg-field-cream"
-              : "bg-primary text-white shadow-lg drop-shadow-lg",
+              : "button-primary bg-brand-primary text-primary-contrast-text shadow-lg drop-shadow-lg",
           )}
           variants={reveal.item()}
           transition={reveal.spring}

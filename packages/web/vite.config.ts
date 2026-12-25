@@ -7,8 +7,9 @@ import { resolve } from "node:path"
 import { fileURLToPath } from "url"
 import { defineConfig, type Manifest } from "vite"
 import { VitePWA } from "vite-plugin-pwa"
-import { brand, fields, surfaces } from "../../design.tokens.json"
+import { brand, fields } from "../../design.tokens.json"
 import { version } from "../../package.json"
+import { contrastingText, hexToRgb } from "./src/features/manager/components/console/contrast"
 import de from "./src/locales/de/common.json"
 import en from "./src/locales/en/common.json"
 import es from "./src/locales/es/common.json"
@@ -48,7 +49,7 @@ const offlineHtml = readFileSync(new URL("./public/offline.html", import.meta.ur
     --color-field-cream: ${entryField};
     --color-field-ink: ${fields.ink.$value};
     --color-primary: ${brand.primary.$value};
-    --surface: ${surfaces.surface.$value};`)
+    --primary-contrast-text: ${contrastingText(hexToRgb(brand.primary.$value)!)};`)
   .replace("/* OFFLINE_COPY */ {}", () => JSON.stringify(offlineCopy).replaceAll("<", "\\u003c"))
 let manifestPath: string
 
