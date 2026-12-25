@@ -16,7 +16,9 @@ import {
   type TrenchScene,
 } from "@razzoozle/web/experiences/deep-sea/rendering/TrenchScene"
 import type { DomElement } from "@razzoozle/web/experiences/shared/test-utils/dom-shim"
+import type { PyramidPalette } from "@razzoozle/web/experiences/pyramid/rendering/pyramidPalette"
 import { createPyramidScene } from "@razzoozle/web/experiences/pyramid/rendering/PyramidScene"
+import type { GardenPalette } from "@razzoozle/web/experiences/flower-battle/rendering/gardenPalette"
 import { createGardenScene } from "@razzoozle/web/experiences/flower-battle/rendering/GardenScene"
 import { fireFeedback } from "@razzoozle/web/features/experience-kit/feedback/experienceFeedbackService"
 import {
@@ -66,7 +68,7 @@ vi.mock("@razzoozle/web/experiences/pyramid/attachPyramidPixiApplication", async
   attachPyramidPixiApplication: async () => {
     const app = createApp()
     const scene = Object.assign(createPyramidScene(app, {
-      palette: new Proxy({}, { get: () => 0x808080 }),
+      palette: new Proxy({} as PyramidPalette, { get: () => 0x808080 }),
       resolveColor: () => 0x808080,
     }), { updateLayout: vi.fn() })
     return { app, scene, dispose: () => scene.destroy() }
@@ -80,7 +82,7 @@ vi.mock("@razzoozle/web/experiences/flower-battle/attachGardenPixiApplication", 
   ) => {
     const app = createApp()
     const scene = createGardenScene(app, {
-      palette: new Proxy({}, { get: () => 0x808080 }),
+      palette: new Proxy({} as GardenPalette, { get: () => 0x808080 }),
       resolveColor: () => 0x808080,
     })
     options.onReady?.(app as never, scene as never)
