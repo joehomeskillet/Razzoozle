@@ -34,7 +34,7 @@ import {
   type TrenchLayerSet,
   type TrenchLayerTextures,
 } from "./trenchLayers"
-import { worldXForProgress } from "./fishLane"
+import { fishLanes, worldXForProgress } from "./fishLane"
 import { createFishSlot, setFishName, syncFishTransform, applyIdleSway, type FishSlot } from "./fishSlot"
 import {
   calculateTargetCameraX,
@@ -393,6 +393,7 @@ export function createTrenchScene(
   )
 
   const slots = new Map<string, FishSlot>()
+  let lanes = fishLanes(new Set())
   const sharks = new Map<string, SharkView>()
   let lastPlayerIds: string[] = []
   let destroyed = false
@@ -496,6 +497,8 @@ export function createTrenchScene(
       const isRoundStartEdge = snapshot.phase === "question" && lastPhase !== undefined && snapshot.phase !== lastPhase
 
       const nextIds = new Set(players.map((p) => p.playerId))
+      const rosterChanged = lanes.size !== nextIds.size || players.some((p) => !lanes.has(p.playerId))
+      if (rosterChanged) lanes = fishLanes(nextIds)
       for (const [id, slot] of slots) {
         if (!nextIds.has(id)) {
           layers.playerFish.removeChild(slot.root)
@@ -517,10 +520,10 @@ export function createTrenchScene(
         // (die auf DEFAULT_QUESTION_COUNT gepinnt ist). Ein Legacy-Fallback
         // hier liesse Kamera und Fische auseinanderlaufen: die Kamera pannt
         // in die Welt, die Fische blieben im 1920-px-Feld zurück.
-        const targetX = worldXForProgress(
-          player.progress,
-          snapshot.questionCount ?? DEFAULT_QUESTION_COUNT,
-        )
+        const lane = lanes.get(player.playerId)!
+        const laneY = lane.y * TRENCH_LOGICAL_HEIGHT
+        const targetX = worldXForProgress(player.progress, questionCount)
+          + (player.progress === 0 ? lane.startOffset : 0)
         let slot = slots.get(player.playerId)
         if (!slot) {
           // Deterministically select fish texture for this player.
@@ -530,6 +533,7 @@ export function createTrenchScene(
             reducedMotion,
             player.playerId,
             targetX,
+            laneY,
             fishTexture,
           )
           slots.set(player.playerId, slot)
@@ -542,7 +546,8 @@ export function createTrenchScene(
           slot.lastRank = player.rank
         } else {
           const startX = slot.reaction.glideX()
-          if (snap || Math.abs(targetX - startX) > TRENCH_LOGICAL_WIDTH) {
+          slot.laneY = laneY
+          if (snap || rosterChanged || Math.abs(targetX - startX) > TRENCH_LOGICAL_WIDTH) {
             slot.reaction.snapTo(targetX)
           } else if (player.progress !== slot.lastProgress) {
             // Retarget from the visible position, including interrupted glides.

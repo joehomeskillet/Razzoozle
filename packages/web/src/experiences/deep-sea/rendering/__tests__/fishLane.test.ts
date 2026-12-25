@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest"
 
 import {
   laneSeed,
-  laneYForPlayer,
+  fishLanes,
   LANE_BAND_MAX,
   LANE_BAND_MIN,
   raceXForProgress,
@@ -27,35 +27,14 @@ describe("laneSeed", () => {
   })
 })
 
-describe("laneYForPlayer", () => {
-  it("returns an identical Y across repeated calls for the same playerId", () => {
-    const first = laneYForPlayer("alice")
-    const second = laneYForPlayer("alice")
-    expect(second).toBe(first)
-  })
-
-  it("is independent of join order (same id -> same lane regardless of when it's queried)", () => {
-    const before = laneYForPlayer("zeta")
-    laneYForPlayer("alpha")
-    laneYForPlayer("beta")
-    const after = laneYForPlayer("zeta")
-    expect(after).toBe(before)
-  })
-
-  it("keeps every lane inside [LANE_BAND_MIN, LANE_BAND_MAX]", () => {
-    const ids = ["alice", "bob", "carol", "dave", "erin", "frank", "grace", "heidi"]
-    for (const id of ids) {
-      const y = laneYForPlayer(id)
-      expect(y).toBeGreaterThanOrEqual(LANE_BAND_MIN)
-      expect(y).toBeLessThanOrEqual(LANE_BAND_MAX)
-    }
-  })
-
-  it("spreads distinct playerIds across the lane band (not all collapsed to one value)", () => {
-    const ids = ["alice", "bob", "carol", "dave", "erin", "frank", "grace", "heidi"]
-    const values = ids.map((id) => laneYForPlayer(id))
-    const unique = new Set(values.map((v) => v.toFixed(6)))
-    expect(unique.size).toBeGreaterThan(1)
+describe("fishLanes", () => {
+  it("spaces the sorted roster evenly across the safe band regardless of join order", () => {
+    const lanes = fishLanes(new Set(["zeta", "beta", "alpha"]))
+    expect(lanes).toEqual(fishLanes(new Set(["alpha", "beta", "zeta"])))
+    expect(lanes.get("alpha")?.y).toBe(LANE_BAND_MIN)
+    expect(lanes.get("beta")?.y).toBeCloseTo(0.54)
+    expect(lanes.get("zeta")?.y).toBeCloseTo(LANE_BAND_MAX)
+    expect(fishLanes(new Set(["solo"])).get("solo")?.y).toBe(0.5)
   })
 })
 

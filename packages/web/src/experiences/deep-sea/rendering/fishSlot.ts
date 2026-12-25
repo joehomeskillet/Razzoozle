@@ -29,8 +29,7 @@ import { Container, Graphics, Text, Sprite } from "pixi.js"
 import type { TextStyleOptions, Texture } from "pixi.js"
 
 import type { DeepSeaPalette } from "./deepSeaPalette"
-import { laneSeed, laneYForPlayer } from "./fishLane"
-import { TRENCH_LOGICAL_HEIGHT } from "./trenchLayers"
+import { laneSeed } from "./fishLane"
 import { createSeededRandom } from "../../_core/random"
 import { FALLBACK_FONT, FONT_FAMILY } from "../../_core/presenter-hud"
 
@@ -659,15 +658,15 @@ function computeLabelBaseY(playerId: string): number {
   return staggered ? FISH_LABEL_BASE_Y + FISH_LABEL_STAGGER_OFFSET_Y : FISH_LABEL_BASE_Y
 }
 
-/** Builds a new fish slot at its deterministic lane, seeded from playerId. */
+/** Builds a new fish slot at its assigned lane. */
 export function createFishSlot(
   palette: DeepSeaPalette,
   reducedMotion: boolean,
   playerId: string,
   initialTargetX: number,
+  laneY: number,
   fishTexture?: Texture,
 ): FishSlot {
-  const laneY = laneYForPlayer(playerId) * TRENCH_LOGICAL_HEIGHT
   const swayPhase = ((laneSeed(playerId) % 1000) / 1000) * Math.PI * 2
   const ensemble = fishTexture && !reducedMotion ? buildFishSpriteFromTexture(fishTexture, palette) : buildFishEnsemble(palette)
   ensemble.root.label = `fish-${playerId}`
@@ -741,7 +740,8 @@ export function syncFishTransform(slot: FishSlot): void {
   // Label-Sichtbarkeit nach Ranking: Top-N zeigen Namen, dahinter Ruhe.
   // Verhindert Überlappungen bei hoher Dichte und keine Flackerei (Ranking stabil).
   // Prinzip 3: Schwelle ist Konstante.
-  const shouldShowLabel = slot.lastRank > 0 && slot.lastRank <= LABEL_VISIBILITY_RANK_THRESHOLD
+  const shouldShowLabel = slot.lastRank > 0 &&
+    (slot.lastProgress === 0 || slot.lastRank <= LABEL_VISIBILITY_RANK_THRESHOLD)
 
   // Dynamische Pill-Breite aus Textmetriken, begrenzt durch Prinzip 4 (safe-zones)
   parts.answeredCheckmark.visible = slot.lastAnswered === true

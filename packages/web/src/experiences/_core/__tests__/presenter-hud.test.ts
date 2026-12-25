@@ -286,6 +286,21 @@ describe("PresenterHud on screen", () => {
     hud.destroy()
   })
 
+  it.each([1024, 1366, 1920])("counts the players beyond the first four at width %i", (width) => {
+    const { hud, items } = mountDeepSeaHud(width, 768)
+    const names = Array.from({ length: 20 }, (_, i) => `Child ${i}`)
+    hud.update(raceEntries(names, () => 100, 0.5))
+    const more = items.getChildByLabel("hud-overflow")!
+    expect(more).toBeTruthy()
+    expect(contentOf(more)).toBe("…+16")
+    expect(items.getChildByLabel("hud-value-Child 3")!.y).toBe(items.getChildByLabel("hud-value-Child 0")!.y)
+    expect(screenBox(more).right).toBeLessThanOrEqual(width)
+    expect(screenBox(more).left).toBeGreaterThan(screenBox(items.getChildByLabel("hud-value-Child 3")!).right)
+    hud.update(raceEntries(NAMES, () => 100, 0.5))
+    expect(items.getChildByLabel("hud-overflow")).toBeFalsy()
+    hud.destroy()
+  })
+
   it("shortens long names instead of running into the score", () => {
     const { items } = mountDeepSeaHud(1024, 768)
     const name = items.getChildByLabel(/^hud-name-Max/) as RenderedText
