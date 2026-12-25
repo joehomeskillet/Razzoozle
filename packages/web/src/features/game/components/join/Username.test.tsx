@@ -633,6 +633,24 @@ describe("Username", () => {
     )
   })
 
+  it("counts one emoji as one character and does not log in", () => {
+    mount(<Username />)
+    typeName("😀")
+    submit()
+    expectFieldError(TOO_SHORT)
+    expect(socketHarness.emit).not.toHaveBeenCalled()
+
+    typeName("👍a")
+    submit()
+    expect(errorNode()).toBeNull()
+    expect(socketHarness.emit).toHaveBeenCalledWith(
+      EVENTS.PLAYER.LOGIN,
+      expect.objectContaining({
+        data: expect.objectContaining({ username: "👍a" }),
+      }),
+    )
+  })
+
   it("translates an errors: key from game:errorMessage and falls back otherwise", () => {
     mount(<Username />)
     typeName("Mias")

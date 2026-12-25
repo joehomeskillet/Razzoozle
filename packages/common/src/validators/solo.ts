@@ -1,4 +1,5 @@
 import { z } from "zod"
+import { playerNameScalarLength } from "./auth"
 
 // Solo play check-answer request (POST /api/quizz/:id/check-answer)
 export const soloCheckAnswerRequestValidator = z.object({
@@ -12,7 +13,11 @@ export const soloCheckAnswerRequestValidator = z.object({
 // Solo score submission (POST /api/quizz/:id/solo-score)
 export const soloScoreSubmitValidator = z.object({
   // Trim + enforce a max so long names don't bloat the persisted JSON.
-  playerName: z.string().trim().min(2).max(40),
+  playerName: z
+    .string()
+    .trim()
+    .max(40)
+    .refine((value) => playerNameScalarLength(value) >= 2),
   // z.number() in zod v4 already rejects Infinity / -Infinity / NaN; cap at a
   // realistic maximum (1 000 points × 1 000 questions) so a bogus client score
   // can't bloat the persisted leaderboard.

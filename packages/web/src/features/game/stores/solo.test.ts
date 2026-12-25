@@ -6,6 +6,8 @@
 // case, same pattern as features/theme/apply.test.ts.
 
 import type { SoloQuestion } from "@razzoozle/common/types/game"
+import { playerNameScalarLength } from "@razzoozle/common/validators/auth"
+import { soloScoreSubmitValidator } from "@razzoozle/common/validators/solo"
 import { getSoloSubmitErrorContent } from "@razzoozle/web/features/game/components/solo/soloSubmitError"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { SOLO_SCORE_TIMEOUT_MS, useSoloStore } from "./solo"
@@ -37,6 +39,38 @@ afterEach(() => {
 })
 
 describe("useSoloStore.finishGame", () => {
+  it("saves a two-scalar name and rejects one emoji before that name can start", async () => {
+    // "😀" is two UTF-16 units and one Unicode scalar. The score rule matches Rust.
+    expect(playerNameScalarLength("😀")).toBe(1)
+    expect(soloScoreSubmitValidator.safeParse({ playerName: "😀", score: 1 }).success).toBe(false)
+    expect(playerNameScalarLength("👍a")).toBe(2)
+    expect(soloScoreSubmitValidator.parse({ playerName: "  👍a ", score: 3 }).playerName).toBe("👍a")
+
+    const fetchMock = vi.fn().mockResolvedValue(
+      Response.json({
+        leaderboard: [{ playerName: "👍a", score: 3, answeredAt: "2026-01-01T00:00:00Z" }],
+      }),
+    )
+    vi.stubGlobal("fetch", fetchMock)
+    useSoloStore.setState({
+      quizzId: "quiz-emoji",
+      mode: "ranked",
+      phase: "finished",
+      playerName: "👍a",
+      totalPoints: 3,
+      answers: [],
+    })
+
+    await useSoloStore.getState().finishGame("quiz-emoji")
+
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    const [, init] = fetchMock.mock.calls[0] as [string, RequestInit]
+    const body = JSON.parse(init.body as string) as { playerName: string }
+    expect(body.playerName).toBe("👍a")
+    expect(playerNameScalarLength(body.playerName)).toBeGreaterThanOrEqual(2)
+    expect(useSoloStore.getState().submitError).toBeNull()
+  })
+
   it("includes assignmentId in the request body when one is set", async () => {
     const fetchMock = vi.fn().mockResolvedValue({ ok: false })
     vi.stubGlobal("fetch", fetchMock)

@@ -1,3 +1,4 @@
+import { playerNameScalarLength } from "@razzoozle/common/validators/auth"
 import { motion, useReducedMotion } from "motion/react"
 import { useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
@@ -9,11 +10,12 @@ import Button from "@razzoozle/web/components/Button"
 
 const USERNAME_MIN_LENGTH = 2
 
-// ponytail: same helper lives in Username. A shared module would be a new file outside this fix.
 function fieldErrorKey(value: string): string | null {
   const trimmed = value.trim()
   if (trimmed.length === 0) return "game:usernameRequired"
-  if (trimmed.length < USERNAME_MIN_LENGTH) return "errors:auth.usernameTooShort"
+  if (playerNameScalarLength(trimmed) < USERNAME_MIN_LENGTH) {
+    return "errors:auth.usernameTooShort"
+  }
   return null
 }
 

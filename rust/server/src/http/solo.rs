@@ -1514,7 +1514,7 @@ mod tests {
             io,
         };
 
-        for name in ["A", "  A  "] {
+        for name in ["A", "  A  ", "😀"] {
             let result = handle_solo_score(
                 ConnectInfo(std::net::SocketAddr::from(([10, 77, 9, 9], 1))),
                 Path("shortname".to_string()),
@@ -1532,15 +1532,17 @@ mod tests {
             );
         }
 
-        let long_enough = handle_solo_score(
-            ConnectInfo(std::net::SocketAddr::from(([10, 77, 9, 10], 1))),
-            Path("shortname".to_string()),
-            axum::extract::State(state),
-            Json(serde_json::from_value(serde_json::json!({ "playerName": "  Al  " })).unwrap()),
-        )
-        .await;
-        let message = long_enough.as_ref().err().map(|(_, body)| body.as_str());
-        assert_ne!(message, Some("errors:auth.usernameTooShort"));
+        for name in ["  Al  ", "👍a"] {
+            let long_enough = handle_solo_score(
+                ConnectInfo(std::net::SocketAddr::from(([10, 77, 9, 10], 1))),
+                Path("shortname".to_string()),
+                axum::extract::State(state.clone()),
+                Json(serde_json::from_value(serde_json::json!({ "playerName": name })).unwrap()),
+            )
+            .await;
+            let message = long_enough.as_ref().err().map(|(_, body)| body.as_str());
+            assert_ne!(message, Some("errors:auth.usernameTooShort"), "{name}");
+        }
     }
 
     #[tokio::test]

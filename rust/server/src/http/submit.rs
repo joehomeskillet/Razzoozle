@@ -104,7 +104,8 @@ pub async fn handle_submit(
 }
 
 /// Player-name minimum after trim. The 100-character cap stays.
-fn submitted_by_rejected(submitted_by: &str) -> bool {
+/// Unicode scalar values, same as `str::chars().count()`.
+pub(crate) fn submitted_by_rejected(submitted_by: &str) -> bool {
     let name_len = submitted_by.trim().chars().count();
     name_len < crate::state::USERNAME_MIN_LEN || name_len > 100
 }
@@ -138,7 +139,10 @@ mod tests {
     fn submitted_by_minimum_is_two_after_trim() {
         assert!(submitted_by_rejected("A"));
         assert!(submitted_by_rejected("  A  "));
+        // One emoji is one scalar and two UTF-16 units. The minimum counts scalars.
+        assert!(submitted_by_rejected("😀"));
         assert!(!submitted_by_rejected("Li"));
+        assert!(!submitted_by_rejected("👍a"));
         assert!(!submitted_by_rejected("  Li  "));
         assert!(!submitted_by_rejected(&"a".repeat(100)));
         assert!(submitted_by_rejected(&"a".repeat(101)));

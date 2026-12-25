@@ -1,4 +1,5 @@
 import { EVENTS } from "@razzoozle/common/constants"
+import { playerNameScalarLength } from "@razzoozle/common/validators/auth"
 import type { RosterEntry } from "@razzoozle/common/types/game/socket"
 import Button from "@razzoozle/web/components/Button"
 import Card from "@razzoozle/web/components/Card"
@@ -45,11 +46,12 @@ const CLASS_JOIN_REASON_KEYS = new Set([
   "errors:avatar.tooLarge",
 ])
 
-// ponytail: SoloNameScreen has its own fieldErrorKey. A shared module would be a new file outside this fix.
 function fieldErrorKey(value: string): string | null {
   const trimmed = value.trim()
   if (trimmed.length === 0) return "game:usernameRequired"
-  if (trimmed.length < USERNAME_MIN_LENGTH) return "errors:auth.usernameTooShort"
+  if (playerNameScalarLength(trimmed) < USERNAME_MIN_LENGTH) {
+    return "errors:auth.usernameTooShort"
+  }
   return null
 }
 

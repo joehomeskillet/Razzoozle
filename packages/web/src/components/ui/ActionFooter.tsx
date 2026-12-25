@@ -103,6 +103,16 @@ const ActionFooter = ({
 
   const statusNode = status ?? dirtyStatus
 
+  const hasAction =
+    secondaryActions != null ||
+    overflowActions != null ||
+    primaryAction != null ||
+    children != null
+
+  // AF-14: a footer with no action renders nothing. Dirty or status text alone
+  // is not an action, so it must not fill the shell host.
+  if (!hasAction) return null
+
   const hasZones =
     context != null ||
     controls != null ||
@@ -110,10 +120,6 @@ const ActionFooter = ({
     secondaryActions != null ||
     overflowActions != null ||
     primaryAction != null
-
-  // No action and no other footer content: render nothing so the shell band
-  // stays empty and collapses (AF-14).
-  if (!hasZones && children == null) return null
 
   const willPortal = Boolean(portalTarget)
   const body = hasZones ? (

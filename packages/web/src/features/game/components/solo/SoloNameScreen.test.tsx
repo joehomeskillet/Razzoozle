@@ -5,7 +5,10 @@ import { I18nextProvider } from "react-i18next"
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { EVENTS } from "@razzoozle/common/constants"
+import { playerNameScalarLength } from "@razzoozle/common/validators/auth"
+import { soloScoreSubmitValidator } from "@razzoozle/common/validators/solo"
 import { socketClient } from "@razzoozle/web/features/game/contexts/socket-context"
+import { useSoloStore } from "@razzoozle/web/features/game/stores/solo"
 import errorsDe from "../../../../locales/de/errors.json"
 import gameDe from "../../../../locales/de/game.json"
 
@@ -313,6 +316,7 @@ afterEach(() => {
   root = null
   container = null
   vi.unstubAllGlobals()
+  useSoloStore.getState().reset()
 })
 
 function mount(node: ReactNode) {
@@ -386,6 +390,43 @@ describe("SoloNameScreen", () => {
     expect(errorNode()).toBeNull()
     expect(inputNode().getAttribute("aria-describedby")).toBeNull()
     expect(onStart).toHaveBeenCalledWith("Mi")
+  })
+
+  it("counts one emoji as one character, then saves a two-scalar name", async () => {
+    mount(<NameScreen subject="Mathe" onStart={onStart} />)
+    typeName("😀")
+    submit()
+    expectFieldError(TOO_SHORT)
+    expect(onStart).not.toHaveBeenCalled()
+    expect(soloScoreSubmitValidator.safeParse({ playerName: "😀", score: 1 }).success).toBe(false)
+
+    typeName("👍a")
+    submit()
+    expect(errorNode()).toBeNull()
+    expect(onStart).toHaveBeenCalledWith("👍a")
+
+    const fetchMock = vi.fn().mockResolvedValue(
+      Response.json({ leaderboard: [{ playerName: "👍a", score: 3 }] }),
+    )
+    vi.stubGlobal("fetch", fetchMock)
+    useSoloStore.setState({
+      quizzId: "quiz-emoji",
+      mode: "ranked",
+      phase: "finished",
+      playerName: "👍a",
+      totalPoints: 3,
+      answers: [],
+    })
+    await useSoloStore.getState().finishGame("quiz-emoji")
+
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    const body = JSON.parse(
+      (fetchMock.mock.calls[0] as [string, RequestInit])[1].body as string,
+    ) as { playerName: string; score: number }
+    expect(body.playerName).toBe("👍a")
+    expect(playerNameScalarLength(body.playerName)).toBeGreaterThanOrEqual(2)
+    expect(soloScoreSubmitValidator.parse(body).playerName).toBe("👍a")
+    expect(useSoloStore.getState().submitError).toBeNull()
   })
 
   it("updates a visible error while typing, from empty to too short to valid", () => {
