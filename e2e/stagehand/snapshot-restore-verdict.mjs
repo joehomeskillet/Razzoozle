@@ -1,8 +1,8 @@
 /**
  * Single success gate for e2e/stagehand/snapshot-restore.spec.ts.
  * A fresh browser context rejoins only with the stored player token, on the
- * same seat, with the exact Q1 score still in the player footer, and with
- * question 2 on screen. A positive host score alone is not a pass.
+ * same seat, with the exact Q1 score in the host leaderboard and the player
+ * footer, and with question 2 on screen.
  * Negative controls name which browser action the spec skipped. They do not
  * rewrite a successful observation into a failure:
  *   block-player-view — party route was not opened; the captured score must
@@ -18,35 +18,42 @@ export function readRejoinNegControl(env = process.env) {
   throw new Error(`W6-1 FAIL: unknown SNAPSHOT_RESTORE_NEG "${raw}"`)
 }
 
-export function trailingScore(text) {
-  const nums = String(text).match(/\d+/g)
-  if (!nums || nums.length === 0) return Number.NaN
-  return Number(nums[nums.length - 1])
+/** Runs inside the browser so visibility and text come from the same DOM read. */
+export function readVisibleText(selector) {
+  for (const element of document.querySelectorAll(selector)) {
+    if (!element.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })) continue
+    const { width, height } = element.getBoundingClientRect()
+    if (width > 0 && height > 0) return element.innerText
+  }
+  return null
 }
 
-export function displayedScoreMatches(text, expectedScore) {
+function pointsValue(pointsText) {
+  const text = String(pointsText).trim()
+  if (!/^[+-]?\d+$/.test(text)) return Number.NaN
+  const points = Number(text)
+  return Number.isSafeInteger(points) ? points : Number.NaN
+}
+
+export function displayedScoreMatches(pointsText, expectedScore) {
   const expected = Number(expectedScore)
   if (!Number.isFinite(expected) || expected <= 0) return false
-  return trailingScore(text) === expected
+  return pointsValue(pointsText) === expected
 }
 
 // The host next button is visible while the question is still open. A Q1
 // result counts only when the result screen is up and the footer shows the
 // points the server awarded. Zero, a missing number, or a bare next button
 // are not that result.
-export function confirmedQ1Score(footerText, answerResultVisible) {
+export function confirmedQ1Score(pointsText, answerResultVisible) {
   if (answerResultVisible !== true) return null
-  const score = trailingScore(footerText)
+  const score = pointsValue(pointsText)
   if (!Number.isFinite(score) || score <= 0) return null
   return score
 }
 
-export function sameSeatFromFooter(footerText, username) {
-  const lines = String(footerText)
-    .split('\n')
-    .map((line) => line.trim())
-    .filter(Boolean)
-  return lines.some((line) => line === username || line.startsWith(`${username} `))
+export function sameSeatFromFooter(nameText, username) {
+  return nameText === username
 }
 
 export function assertSnapshotRejoin(observation) {

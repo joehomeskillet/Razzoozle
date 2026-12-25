@@ -2,13 +2,11 @@
  * e2e/stagehand/snapshot-restore.spec.ts — browser rejoin contract
  *
  * The player answers question 1. The browser stays open until the result
- * screen shows the Q1 score in the player footer. It then closes, and a fresh
- * context rejoins only with the stored player token. The same seat must come
- * back (player footer shows the same username), that footer must show the
- * same Q1 score, and question 2 must load. A host score without the player
- * footer is not a pass. A positive score that is not the captured Q1 score
- * is not a pass. PIN and name are not a fallback. A missed Q1 result aborts
- * before the browser closes.
+ * screen shows the Q1 score in the player footer. The host advances to the
+ * leaderboard before the player browser closes. A fresh context rejoins with
+ * the stored player token. The player footer must show the same username and
+ * both the host row and player footer must show the exact Q1 score. The host
+ * then advances and the player must see the expected text of question 2.
  *
  * Restart conditions: the original player Stagehand is closed; the next
  * Stagehand is a new context; localStorage receives only
@@ -35,12 +33,15 @@ import {
   displayedScoreMatches,
   finishSnapshotRejoin,
   readRejoinNegControl,
+  readVisibleText,
   sameSeatFromFooter,
 } from './snapshot-restore-verdict.mjs';
 
 const PLAYER_NAME = 'Snapshot-Player';
 const testIdSel = (id: string) => `[data-testid="${id}"]`;
 const testIdPrefixSel = (prefix: string) => `[data-testid^="${prefix}"]`;
+const footerName = `${testIdSel('player-footer')} > p`;
+const footerPoints = `${testIdSel('player-footer')} > div`;
 
 function requireE2EPassword(): string {
   const password = process.env.E2E_PW;
@@ -95,28 +96,20 @@ async function joinPlayer(page: Page, pin: string) {
 async function waitForRejoinedSeat(page: Page, username: string, timeoutMs: number) {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
-    if (await isTestIdVisible(page, 'player-footer')) {
-      const footerText = await page.locator(testIdSel('player-footer')).innerText();
-      if (sameSeatFromFooter(footerText, username)) {
-        return { mounted: true, sameSeat: true };
-      }
+    if (sameSeatFromFooter(await page.evaluate(readVisibleText, footerName), username)) {
+      return { mounted: true, sameSeat: true };
     }
     await page.waitForTimeout(400);
   }
-  const footerVisible = await isTestIdVisible(page, 'player-footer');
+  const footerVisible = (await page.evaluate(readVisibleText, testIdSel('player-footer'))) != null;
   return { mounted: footerVisible, sameSeat: false };
-}
-
-async function readFooterText(page: Page): Promise<string> {
-  if (!(await isTestIdVisible(page, 'player-footer'))) return '';
-  return page.locator(testIdSel('player-footer')).innerText();
 }
 
 async function waitForConfirmedQ1Score(playerPage: Page, managerPage: Page): Promise<number> {
   const deadline = Date.now() + 30_000;
   while (Date.now() < deadline) {
     const score = confirmedQ1Score(
-      await readFooterText(playerPage),
+      await playerPage.evaluate(readVisibleText, footerPoints),
       await isTestIdVisible(playerPage, 'answer-result'),
     );
     if (score != null) return score;
@@ -130,7 +123,12 @@ async function waitForConfirmedQ1Score(playerPage: Page, managerPage: Page): Pro
 async function footerKeepsScore(page: Page, expected: number, timeoutMs: number): Promise<boolean> {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
-    if (displayedScoreMatches(await readFooterText(page), expected)) return true;
+    if (
+      displayedScoreMatches(await page.evaluate(readVisibleText, footerPoints), expected) &&
+      sameSeatFromFooter(await page.evaluate(readVisibleText, footerName), PLAYER_NAME)
+    ) {
+      return true;
+    }
     await page.waitForTimeout(400);
   }
   return false;
@@ -141,19 +139,15 @@ async function hostShowsExactScore(
   username: string,
   expected: number,
 ): Promise<boolean> {
-  const rowId = `leaderboard-row-${username}`;
-  let nudged = false;
-  for (let step = 0; step < 20; step += 1) {
-    if (await isTestIdVisible(managerPage, rowId)) {
-      const rowText = await managerPage.locator(testIdSel(rowId)).innerText();
-      if (displayedScoreMatches(rowText, expected)) return true;
-    } else if (!nudged && !(await isTestIdVisible(managerPage, 'leaderboard-table'))) {
-      if (await isTestIdVisible(managerPage, 'next-btn')) {
-        await managerPage.locator(testIdSel('next-btn')).click().catch(() => {});
-        nudged = true;
-      }
+  const mainRow = `${testIdSel(`leaderboard-row-${username}`)} > div:first-child`;
+  const deadline = Date.now() + 8_000;
+  while (Date.now() < deadline) {
+    const name = await managerPage.evaluate(readVisibleText, `${mainRow} > span > span[title]`);
+    const points = await managerPage.evaluate(readVisibleText, `${mainRow} > span:last-child`);
+    if (name === username && displayedScoreMatches(points, expected)) {
+      return true;
     }
-    await managerPage.waitForTimeout(1_200);
+    await managerPage.waitForTimeout(400);
   }
   return false;
 }
@@ -164,18 +158,15 @@ async function playerReachedQuestion2(
   question: string,
   advance: boolean,
 ): Promise<boolean> {
-  const steps = advance ? 12 : 3;
-  for (let step = 0; step < steps; step += 1) {
-    const text = await playerPage
-      .locator(testIdSel('question-text'))
-      .first()
-      .innerText()
-      .catch(() => '');
-    if (text.includes(question)) return true;
-    if (advance && (await isTestIdVisible(managerPage, 'next-btn'))) {
-      await managerPage.locator(testIdSel('next-btn')).click().catch(() => {});
-    }
-    await managerPage.waitForTimeout(advance ? 1_200 : 400);
+  if (advance) {
+    await waitForTestId(managerPage, 'leaderboard-table');
+    await managerPage.locator(testIdSel('next-btn')).click();
+  }
+  const deadline = Date.now() + (advance ? 15_000 : 1_200);
+  while (Date.now() < deadline) {
+    const text = await playerPage.evaluate(readVisibleText, testIdSel('question-text'));
+    if (text === question) return true;
+    await playerPage.waitForTimeout(400);
   }
   return false;
 }
@@ -264,6 +255,10 @@ async function runSnapshotRestore() {
     // confirm that the server scored the answer. Close only after the result.
     const q1Score = await waitForConfirmedQ1Score(playerPage, managerPage);
 
+    await waitForTestId(managerPage, 'responses-view');
+    await managerPage.locator(testIdSel('next-btn')).click();
+    await waitForTestId(managerPage, 'leaderboard-table');
+
     await playerStagehand.close();
     originalPlayerClosed = true;
 
@@ -291,27 +286,31 @@ async function runSnapshotRestore() {
       const seat = await waitForRejoinedSeat(rejoinedPage, PLAYER_NAME, 20_000);
       tokenPathMounted = stored === playerToken && seat.mounted;
       sameSeat = stored === playerToken && seat.sameSeat;
-      scoreContinued = await footerKeepsScore(rejoinedPage, q1Score, 8_000);
+      const [footerScore, hostScore] = await Promise.all([
+        footerKeepsScore(rejoinedPage, q1Score, 8_000),
+        hostShowsExactScore(managerPage, PLAYER_NAME, q1Score),
+      ]);
+      scoreContinued = footerScore && hostScore;
     } else {
       scoreContinued = await hostShowsExactScore(managerPage, PLAYER_NAME, q1Score);
     }
 
-    // skip-question-2 skips only the host click. The question text is still read.
     let question2Visible = false;
-    if (neg === 'skip-question-2') {
+    // skip-question-2 skips only the host click. The question text is still read.
+    if (tokenPathMounted && sameSeat && scoreContinued) {
       question2Visible = await playerReachedQuestion2(
         managerPage,
         rejoinedPage,
         q2.question,
-        false,
+        neg !== 'skip-question-2',
       );
-    } else if (neg !== 'block-player-view' && tokenPathMounted && sameSeat && scoreContinued) {
-      question2Visible = await playerReachedQuestion2(
-        managerPage,
-        rejoinedPage,
-        q2.question,
-        true,
-      );
+      if (
+        neg === 'skip-question-2' &&
+        !question2Visible &&
+        !sameSeatFromFooter(await rejoinedPage.evaluate(readVisibleText, footerName), PLAYER_NAME)
+      ) {
+        throw new Error('W6-1 FAIL: skip-question-2 lost the rejoined player view');
+      }
     }
 
     finishSnapshotRejoin(
