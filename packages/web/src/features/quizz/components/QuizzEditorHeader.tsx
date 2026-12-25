@@ -14,6 +14,7 @@ import { useAckQueue } from "@razzoozle/web/features/manager/components/configur
 import type { ListRowAction } from "@razzoozle/web/features/manager/components/console"
 import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
 import { useQuizzEditor } from "@razzoozle/web/features/quizz/contexts/quizz-editor-context"
+import { tokensMatchSentence } from "@razzoozle/web/features/quizz/wortartenTokens"
 import {
   createTemplate,
   formatTemplateApiError,
@@ -291,6 +292,21 @@ const QuizzEditorHeader = ({ templateMode, onCreated, onReload, draftGuard }: Qu
     const snapshot = resumed?.snapshot ?? createSnapshot()
     const clicked: { subject: string; themeId: string; questions: Question[] } =
       resumed ? JSON.parse(resumed.snapshot) : { subject, themeId, questions }
+    const staleWordsIndex = clicked.questions.findIndex((question) =>
+      question.type === "wortarten" &&
+      !tokensMatchSentence(question.sentence ?? "", question.tokens ?? []),
+    )
+    if (staleWordsIndex >= 0) {
+      blocker.reset?.()
+      const message = t("quizz:wortarten.tokensMismatch")
+      if (!resumed) {
+        setCurrentIndex(staleWordsIndex)
+        setIssue({ questionId: questions[staleWordsIndex].id, path: ["sentence"], message })
+      }
+      toast.error(message)
+      return
+    }
+
     const trimmedQuestions = clicked.questions.map((question) =>
       dropEmptyAnswers(projectQuestionForSave(question)),
     )

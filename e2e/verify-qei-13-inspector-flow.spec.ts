@@ -149,6 +149,7 @@ test.describe("WP-QEI-13: Inspector Flow", () => {
     await fillQuestionText(page, "Which numbers are less than five?")
     await page.getByLabel("Antwort A", { exact: true }).fill("3")
     await page.getByLabel("Antwort B", { exact: true }).fill("4")
+    await page.getByRole("button", { name: "Antwort A als richtig markieren" }).click()
 
     await openTypePicker(page)
     await page.getByRole("option", { name: /Mehrfachauswahl/ }).click()
@@ -157,13 +158,11 @@ test.describe("WP-QEI-13: Inspector Flow", () => {
     await expect(page.getByLabel("Antwort A", { exact: true })).toHaveValue("3")
     await expect(page.getByLabel("Antwort B", { exact: true })).toHaveValue("4")
     await expect(page.getByRole("button", { name: "Antwort A als richtig markieren" })).toHaveAttribute("aria-pressed", "true")
-    // One correct answer is not enough for this type. Older builds mark a
-    // second one on the switch, so start from exactly one.
+    // One correct answer is not enough for this type.
     const markB = page.getByRole("button", {
       name: "Antwort B als richtig markieren",
       exact: true,
     })
-    if ((await markB.getAttribute("aria-pressed")) === "true") await markB.click()
     await expect(markB).toHaveAttribute("aria-pressed", "false")
     await page.getByRole("button", { name: /^Speichern/ }).click()
     await expect(

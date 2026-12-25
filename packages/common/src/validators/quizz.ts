@@ -4,6 +4,21 @@ import { z } from "zod"
 const I32_MIN = -2147483648
 const I32_MAX = 2147483647
 
+// Keep the write rule in sync with the editor's wortartenTokens.ts.
+const withoutLinkDestinations = (text: string) =>
+  text.replace(/\[([^\]\n]+)\]\([^()\n]*\)/g, "$1")
+
+const wortartenWordKey = (token: string) =>
+  withoutLinkDestinations(token)
+    .replace(/(\*{1,3}|~{2}|`+)(\S+?)\1/g, "$2")
+    .replace(/^[\p{P}`~]+|[\p{P}`~]+$/gu, "")
+
+const wortartenTokensMatch = (sentence: string, tokens: string[]): boolean => {
+  const words = (withoutLinkDestinations(sentence).match(/\S+/g) ?? []).map(wortartenWordKey).filter(Boolean)
+  const savedWords = tokens.map(wortartenWordKey).filter(Boolean)
+  return words.length === savedWords.length && words.every((word, i) => word === savedWords[i])
+}
+
 /** Wrong type or fraction → `message`; the i32 range only binds writes. */
 const i32Int = (message: string, strict: boolean) =>
   z
@@ -526,6 +541,13 @@ const buildQuestionValidator = (strict: boolean) => {
               }
             })
           }
+        }
+        if (q.sentence?.trim() && q.tokens?.length && !wortartenTokensMatch(q.sentence, q.tokens)) {
+          ctx.addIssue({
+            code: "custom",
+            message: "errors:quizz.wortartenTokensMismatch",
+            path: ["sentence"],
+          })
         }
       } else if (q.type === "sequencing") {
         if (!q.items || q.items.length < 2) {

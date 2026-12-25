@@ -500,7 +500,7 @@ mod tests {
                 chunks.join(" "),
             ),
             (
-                json!({"type":"wortarten", "sentence":"A sentence", "tokens":vec!["a"; 100],
+                json!({"type":"wortarten", "sentence":"a ".repeat(100), "tokens":vec!["a"; 100],
                 "solutions":vec![0; 100], "posSet":[pos], "disabledTokens":[0]}),
                 json!(tags).to_string(),
             ),

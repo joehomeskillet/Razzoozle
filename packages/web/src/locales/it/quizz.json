@@ -207,6 +207,7 @@
     "enableTokenLabel": "Abilita parola",
     "allTokensDisabledError": "Almeno una parola deve essere attiva",
     "tokensOutdated": "L’elenco di parole non corrisponde più alla frase.",
+    "tokensMismatch": "L’elenco di parole non corrisponde alla frase. Ricrea l’elenco a partire dalla frase.",
     "rebuildTokens": "Ricrea l’elenco di parole"
   },
   "editor": {
