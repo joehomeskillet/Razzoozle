@@ -43,6 +43,17 @@ vi.mock("react", async (importOriginal) => {
   const react = await importOriginal<typeof import("react")>()
   return {
     ...react,
+    useCallback<T extends (...args: never[]) => unknown>(callback: T, deps: readonly unknown[]) {
+      const state = mocks.state
+      if (!state) return react.useCallback(callback, deps)
+      const index = state.index++
+      const previous = state.values[index] as { callback: T; deps: readonly unknown[] } | undefined
+      if (previous && deps.every((dep, i) => Object.is(dep, previous.deps[i]))) {
+        return previous.callback
+      }
+      state.values[index] = { callback, deps }
+      return callback
+    },
     useRef<T>(initial: T) {
       const state = mocks.state
       if (!state) return react.useRef(initial)
@@ -258,6 +269,9 @@ describe("class management", () => {
     const dialog = () => propsOf(render(), CreateStudentDialog)
     const openForm = () =>
       propsOf(render(), ActionFooterCompact).actions.find((action) => action.key === "schueler-create")?.onClick?.()
+    const creates = () => mocks.socket.emit.mock.calls
+      .filter(([event]) => event === EVENTS.CLASS.CREATE_STUDENT)
+      .map(([, payload]) => payload.firstName)
     const answer = (id: number, firstName: string) =>
       receive(EVENTS.CLASS.STUDENT_CREATED, {
         id, displayName: firstName, firstName, lastName: null, birthdate: null,
@@ -269,11 +283,13 @@ describe("class management", () => {
     dialog().onClose()
     openForm()
     dialog().onCreate("Lin")
-    expect(dialog().busy).toBe(true)
+    expect(dialog().saving).toBe(true)
+    expect(creates()).toEqual(["Ada"])
 
     answer(1, "Ada")
     expect(dialog().open).toBe(true)
-    expect(dialog().busy).toBe(true)
+    expect(dialog().saving).toBe(false)
+    dialog().onCreate("Lin")
     answer(2, "Lin")
     expect(dialog().open).toBe(false)
 
@@ -282,11 +298,15 @@ describe("class management", () => {
     dialog().onClose()
     openForm()
     dialog().onCreate("Noa")
-    // The oldest request failed, so the open form keeps waiting for its own.
+    expect(creates()).toEqual(["Ada", "Lin", "Eva"])
     receive(EVENTS.CLASS.ERROR, "errors:class.createStudentFailed")
-    expect(dialog().busy).toBe(true)
+    expect(dialog().saving).toBe(false)
+    expect(dialog().open).toBe(true)
+    dialog().onCreate("Noa")
+    expect(dialog().saving).toBe(true)
     receive(EVENTS.CLASS.ERROR, "errors:class.createStudentFailed")
-    expect(dialog().busy).toBe(false)
+    expect(dialog().saving).toBe(false)
+    expect(creates()).toEqual(["Ada", "Lin", "Eva", "Noa"])
     expect(dialog().open).toBe(true)
   })
 

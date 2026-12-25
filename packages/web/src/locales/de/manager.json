@@ -1086,6 +1086,7 @@
     "createTitle": "Schüler anlegen",
     "createDescription": "Lege einen neuen Schüler an und weise ihn optional direkt einer oder mehreren Klassen zu.",
     "firstNamePlaceholder": "Vorname",
+    "firstNameInvalid": "Gib einen Vornamen mit 1 bis 255 UTF-8-Bytes ein.",
     "lastNamePlaceholder": "Nachname",
     "birthdateLabel": "Geburtsdatum (optional)",
     "selectClasses": "Klassen (optional)",

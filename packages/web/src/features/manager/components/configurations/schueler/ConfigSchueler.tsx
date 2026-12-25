@@ -28,7 +28,7 @@ type ClassMembership = "all" | "partial" | "none"
 
 const ConfigSchueler = () => {
   const bulkSettleRef = useRef<() => void>(() => {})
-  const createSettleRef = useRef<(created: boolean, request?: number) => void>(() => {})
+  const [isCreateDialogOpen, setIsCreateDialogOpen] = useState(false)
   const {
     allStudents,
     filteredStudents,
@@ -47,6 +47,10 @@ const ConfigSchueler = () => {
     setPendingRemoveFromClass,
     pendingRegenPin,
     setPendingRegenPin,
+    createPending,
+    firstNameInvalid,
+    clearFirstNameError,
+    dismissCreateForm,
     handleCreateStudent,
     handleShowPin,
     handleRegenPin,
@@ -63,20 +67,10 @@ const ConfigSchueler = () => {
     isConnected,
   } = useSchuelerManager({
     onBulkSettled: () => bulkSettleRef.current(),
-    onCreateSettled: (created, request) => createSettleRef.current(created, request),
+    onCreateSucceeded: () => setIsCreateDialogOpen(false),
   })
 
   const { t } = useTranslation()
-  const [isCreateDialogOpen, setIsCreateDialogOpen] = useState(false)
-  const [createPending, setCreatePending] = useState(false)
-  // The request of the open form. A reply to a cancelled one must not close it.
-  const createRequestRef = useRef<number | undefined>(undefined)
-  createSettleRef.current = (created, request) => {
-    if (!createPending) return
-    if (request !== undefined && request !== createRequestRef.current) return
-    setCreatePending(false)
-    if (created) setIsCreateDialogOpen(false)
-  }
 
   // Selection is scoped to the currently filtered list (search + status pills).
   const studentIds = useMemo(
@@ -365,12 +359,15 @@ const ConfigSchueler = () => {
       <CreateStudentDialog
         open={isCreateDialogOpen}
         classes={classes}
-        busy={createPending || !isConnected}
-        onClose={() => setIsCreateDialogOpen(false)}
-        onCreate={(...student) => {
-          setCreatePending(true)
-          createRequestRef.current = handleCreateStudent(...student)
+        saving={createPending}
+        isConnected={isConnected}
+        firstNameInvalid={firstNameInvalid}
+        onEditFirstName={clearFirstNameError}
+        onClose={() => {
+          dismissCreateForm()
+          setIsCreateDialogOpen(false)
         }}
+        onCreate={handleCreateStudent}
       />
 
       <PinDialog
@@ -555,11 +552,7 @@ const ConfigSchueler = () => {
           intent: "primary",
           testId: "schueler-create-btn",
           label: t("manager:schueler.create"),
-          onClick: () => {
-            // A cancelled request must not lock the next form.
-            setCreatePending(false)
-            setIsCreateDialogOpen(true)
-          },
+          onClick: () => setIsCreateDialogOpen(true),
           popup: {
             hasPopup: "dialog",
             controls: "create-student-dialog-title",

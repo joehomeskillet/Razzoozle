@@ -7,11 +7,13 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 import {
   mount,
   mountHook,
+  reconnect,
   reply,
   resetHarness,
   sent,
   setConnected,
   toast,
+  unmount,
 } from "../testHarness"
 import ConfigSchueler from "./ConfigSchueler"
 import PinDialog from "./PinDialog"
@@ -432,44 +434,59 @@ describe("useSchuelerManager PIN dialog & listener hygiene", () => {
     expect(manager().pinView?.studentName).toBe("Lin Example")
   })
 
-  it("pairs swapped STUDENT_CREATED replies with the request that sent them", async () => {
+  it.each(["success", "error"])("serializes creates around an earlier %s reply", async (earlier) => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] })
     const manager = await mountHook(() => useSchuelerManager())
-    await reply(EVENTS.CLASS.ALL_STUDENTS_DATA, {
-      students: [
-        {
-          id: 2,
-          displayName: "Lin Example",
-          firstName: "Lin",
-          lastName: "Example",
-          classes: [],
-        },
-      ],
-    })
-
     await act(async () => manager().handleCreateStudent("Ada", "Alt"))
-    await act(async () => manager().handleShowPin(2))
-    await reply(EVENTS.CLASS.STUDENT_PIN_DATA, {
-      studentId: 2,
-      pin: "🐶🐱🐭🐹",
-      labels: ["Dog", "Cat", "Mouse", "Hamster"],
-    })
     await act(async () => manager().handleCreateStudent("Cora", "Neu"))
+    expect(sent(EVENTS.CLASS.CREATE_STUDENT)).toEqual([
+      { displayName: "Ada Alt", firstName: "Ada", lastName: "Alt" },
+    ])
 
-    await reply(
-      EVENTS.CLASS.STUDENT_CREATED,
-      created(8, "Cora", "Neu", "🐸🐵🐔🐧"),
-    )
-    expect(manager().pinView?.studentId).toBe(8)
-    expect(manager().pinView?.pin).toBe("🐸🐵🐔🐧")
+    if (earlier === "success") {
+      await reply(EVENTS.CLASS.STUDENT_CREATED, created(3, "Ada", "Alt", "🦊🐻🐼🐨"))
+      expect(manager().pinView?.studentId).toBe(3)
+    } else {
+      await reply(EVENTS.CLASS.ERROR, "errors:class.createStudentFailed")
+    }
+    await act(async () => manager().handleCreateStudent("Cora", "Neu"))
+    expect(sent(EVENTS.CLASS.CREATE_STUDENT)).toHaveLength(2)
+
+    if (earlier === "success") {
+      await reply(EVENTS.CLASS.ERROR, "errors:class.createStudentFailed")
+      await act(async () => manager().handleCreateStudent("Cora", "Neu"))
+      expect(sent(EVENTS.CLASS.CREATE_STUDENT)).toHaveLength(3)
+    }
+    await reply(EVENTS.CLASS.STUDENT_CREATED, created(8, "Cora", "Neu", "🐸🐵🐔🐧"))
     expect(manager().pinView?.studentName).toBe("Cora Neu")
+    await act(async () => vi.advanceTimersByTime(10_000))
+    expect(reconnect).not.toHaveBeenCalled()
+  })
 
-    await reply(
-      EVENTS.CLASS.STUDENT_CREATED,
-      created(3, "Ada", "Alt", "🦊🐻🐼🐨"),
-    )
-    expect(manager().allStudents.some((student) => student.id === 3)).toBe(true)
-    expect(manager().pinView?.studentId).toBe(8)
-    expect(manager().pinView?.pin).toBe("🐸🐵🐔🐧")
+  it("reconnects after 10 seconds before allowing another create", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] })
+    const manager = await mountHook(() => useSchuelerManager())
+    await act(async () => manager().handleCreateStudent("Ada"))
+    await act(async () => vi.advanceTimersByTime(9_999))
+    expect(reconnect).not.toHaveBeenCalled()
+    await act(async () => vi.advanceTimersByTime(1))
+    expect(reconnect).toHaveBeenCalledTimes(1)
+    expect(toast.error).toHaveBeenCalledWith("errors:connection.timeout")
+    await act(async () => manager().handleCreateStudent("Cora"))
+    expect(sent(EVENTS.CLASS.CREATE_STUDENT)).toHaveLength(1)
+    await setConnected(true)
+    await act(async () => manager().handleCreateStudent("Cora"))
+    expect(sent(EVENTS.CLASS.CREATE_STUDENT)).toHaveLength(2)
+  })
+
+  it("reconnects if the student tab unmounts with an unanswered create", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] })
+    const manager = await mountHook(() => useSchuelerManager())
+    await act(async () => manager().handleCreateStudent("Ada"))
+    await unmount()
+    await act(async () => vi.advanceTimersByTime(10_000))
+    expect(reconnect).toHaveBeenCalledTimes(1)
+    expect(toast.error).not.toHaveBeenCalled()
   })
 
   it("drops a failed create so a later create of the same name can open the dialog", async () => {

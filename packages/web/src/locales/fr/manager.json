@@ -1086,6 +1086,7 @@
     "createTitle": "Créer un élève",
     "createDescription": "Crée un nouvel élève et affecte-le éventuellement à une ou plusieurs classes tout de suite.",
     "firstNamePlaceholder": "Prénom",
+    "firstNameInvalid": "Saisissez un prénom de 1 à 255 octets en UTF-8.",
     "lastNamePlaceholder": "Nom",
     "birthdateLabel": "Date de naissance (optionnel)",
     "selectClasses": "Classes (optionnel)",

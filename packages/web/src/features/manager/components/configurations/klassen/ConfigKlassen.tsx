@@ -402,6 +402,7 @@ const ConfigKlassen = () => {
           <Input
             id="create-class-name"
             value={createName}
+            disabled={pendingForm !== null}
             onChange={(e) => setCreateName(e.target.value)}
             placeholder={t("manager:classes.classNamePlaceholder")}
             className="mt-1 min-h-11 w-full rounded-[var(--radius-theme)]"
@@ -440,6 +441,7 @@ const ConfigKlassen = () => {
           <Input
             id="edit-class-name"
             value={editName}
+            disabled={pendingForm !== null}
             onChange={(e) => setEditName(e.target.value)}
             placeholder={t("manager:classes.classNamePlaceholder")}
             className="mt-1 min-h-11 w-full rounded-[var(--radius-theme)]"

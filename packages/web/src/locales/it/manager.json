@@ -1086,6 +1086,7 @@
     "createTitle": "Crea studente",
     "createDescription": "Crea un nuovo studente e assegnalo facoltativamente a una o più classi subito.",
     "firstNamePlaceholder": "Nome",
+    "firstNameInvalid": "Inserisci un nome da 1 a 255 byte in UTF-8.",
     "lastNamePlaceholder": "Cognome",
     "birthdateLabel": "Data di nascita (facoltativo)",
     "selectClasses": "Classi (facoltativo)",

@@ -1086,6 +1086,7 @@
     "createTitle": "Create student",
     "createDescription": "Create a new student and optionally assign them to one or more classes right away.",
     "firstNamePlaceholder": "First name",
+    "firstNameInvalid": "Enter a first name of 1 to 255 UTF-8 bytes.",
     "lastNamePlaceholder": "Last name",
     "birthdateLabel": "Date of birth (optional)",
     "selectClasses": "Classes (optional)",

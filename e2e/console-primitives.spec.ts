@@ -450,6 +450,7 @@ test.describe("game theme stays out of the console", () => {
 
 test.describe("DP14 classes, students and confirmations", () => {
   const phone = { width: 390, height: 844 }
+  const tablet = { width: 820, height: 1180 }
   const laptop = { width: 1366, height: 768 }
   const DANGER_TINT = "rgb(254, 226, 226)"
 
@@ -522,7 +523,7 @@ test.describe("DP14 classes, students and confirmations", () => {
     await page.getByRole("button", { name: /share/i }).first().click()
     const dialog = page.getByRole("alertdialog")
     await expect(dialog.getByRole("button").last()).toHaveCSS("background-color", CONSOLE_PRIMARY)
-    await shot(page, "share-confirm")
+    await shot(page, "share-confirm", [PHONE, phone, laptop])
     await dialog.getByRole("button", { name: "Cancel" }).click()
     await expect(dialog).toBeHidden()
     await page.getByRole("button", { name: /delete/i }).first().click()
@@ -541,10 +542,13 @@ test.describe("DP14 classes, students and confirmations", () => {
     await name.fill("Class 2b")
     await submit.click()
     await expect(submit).toBeDisabled()
+    await expect(name).toBeDisabled()
+    await expect(dialog.getByRole("button", { name: "Cancel" })).toBeEnabled()
     await serverEvent(page, "class:error", "errors:class.createFailed")
     await expect(submit).toBeEnabled()
     await expect(name).toHaveValue("Class 2b")
-    await shot(page, "class-error")
+    await expect(page.getByText("Could not create the class.", { exact: false })).toBeVisible()
+    await shot(page, "class-error", [PHONE, tablet, laptop])
     await name.press("Enter")
     await serverEvent(page, "class:createSuccess", { id: 2, name: "Class 2b" })
     await expect(dialog).toBeHidden()
@@ -557,6 +561,8 @@ test.describe("DP14 classes, students and confirmations", () => {
     const dialog = page.getByRole("dialog")
     await dialog.getByLabel("Class name").fill("Class 1b")
     await dialog.getByRole("button", { name: "Save" }).click()
+    await expect(dialog.getByLabel("Class name")).toBeDisabled()
+    await expect(dialog.getByRole("button", { name: "Cancel" })).toBeEnabled()
     await serverEvent(page, "class:error", "errors:class.updateFailed")
     await expect(dialog.getByLabel("Class name")).toHaveValue("Class 1b")
     await dialog.getByRole("button", { name: "Save" }).click()
@@ -577,33 +583,78 @@ test.describe("DP14 classes, students and confirmations", () => {
     await shot(page, "student-new")
     await submit.click()
     await expect(submit).toBeDisabled()
+    for (const label of ["First name", "Last name", "Date of birth", "Class 1a"]) {
+      await expect(dialog.getByLabel(label)).toBeDisabled()
+    }
     await serverEvent(page, "class:error", "errors:class.createStudentFailed")
     await expect(dialog.getByLabel("First name")).toHaveValue("Lin")
     await expect(dialog.getByLabel("Last name")).toHaveValue("Example")
-    // Cancelling an unanswered request must not lock the next form.
+    // Cancelling dismisses the dialog while the request is still pending.
     await submit.click()
     await dialog.getByRole("button", { name: "Cancel" }).click()
     await expect(dialog).toBeHidden()
     await footer(page).getByRole("button", { name: "Create student" }).click()
-    await dialog.getByLabel("First name").fill("Lin")
-    await dialog.getByLabel("Last name").fill("Example")
-    await submit.click()
-    const created = (id: number) => serverEvent(page, "class:studentCreated", {
-      id, displayName: "Lin Example", firstName: "Lin", lastName: "Example",
+    const form = page.getByRole("dialog", { name: "Create student" })
+    await expect(form.getByLabel("First name")).toBeDisabled()
+    await expect(form.getByRole("button", { name: "Create student" })).toBeDisabled()
+    const created = (id: number, firstName: string) => serverEvent(page, "class:studentCreated", {
+      id, displayName: `${firstName} Example`, firstName, lastName: "Example",
       pin: "🐱🕷️✈️🐶", labels: ["cat", "spider", "plane", "dog"], classes: [],
     })
-    // The cancelled request is answered first; only the second reply is ours.
-    await created(2)
-    await expect(page.getByRole("dialog")).toContainText("Login code")
+    await created(2, "Lin")
+    await expect(page.getByRole("dialog", { name: /login code/i })).toBeVisible()
     await page.keyboard.press("Escape")
-    await expect(dialog.getByLabel("First name")).toHaveValue("Lin")
-    await created(3)
-    await expect(dialog.getByLabel("First name")).toHaveCount(0)
+    await expect(form.getByLabel("First name")).toHaveValue("")
+    await form.getByLabel("First name").fill("Mia")
+    await form.getByLabel("Last name").fill("Example")
+    await form.getByRole("button", { name: "Create student" }).click()
+    await created(3, "Mia")
+    await expect(form).toHaveCount(0)
     // The login code takes over, and the next form starts empty.
-    await expect(page.getByRole("dialog")).toContainText("Lin Example")
+    await expect(page.getByRole("dialog")).toContainText("Mia Example")
     await page.keyboard.press("Escape")
     await footer(page).getByRole("button", { name: "Create student" }).click()
     await expect(page.getByRole("dialog").getByLabel("First name")).toHaveValue("")
+  })
+
+  test("focuses the first name when it exceeds the UTF-8 limit", async ({ page }) => {
+    await openTab(page, "students")
+    await sendLists(page)
+    await footer(page).getByRole("button", { name: "Create student" }).click()
+    const dialog = page.getByRole("dialog")
+    const name = dialog.getByLabel("First name")
+    await name.fill("é".repeat(128))
+    await dialog.getByRole("button", { name: "Create student" }).click()
+    await expect(name).toBeFocused()
+    await expect(name).toHaveAttribute("aria-invalid", "true")
+    await expect(name).toHaveAccessibleDescription("Enter a first name of 1 to 255 UTF-8 bytes.")
+    await name.fill(`${"é".repeat(127)}a`)
+    await expect(name).not.toHaveAttribute("aria-invalid", "true")
+    await dialog.getByRole("button", { name: "Create student" }).click()
+    await expect(name).toBeDisabled()
+    await serverEvent(page, "class:error", "errors:class.invalidName")
+    await expect(name).toBeFocused()
+    await expect(name).toHaveAttribute("aria-invalid", "true")
+    await expect(name).toHaveValue(`${"é".repeat(127)}a`)
+    await expect(page.getByText("Invalid class name")).toHaveCount(0)
+  })
+
+  test("can reach both student form actions on a short phone with four classes", async ({ page }) => {
+    await openTab(page, "students", { width: 375, height: 600 })
+    await sendLists(page, Array.from({ length: 4 }, (_, index) => ({
+      ...classes[0], id: index + 1, name: `Class ${index + 1}a`,
+    })))
+    await footer(page).getByRole("button", { name: "Create student" }).click()
+    const dialog = page.getByRole("dialog")
+    await expect(dialog).toHaveCSS("overflow-y", "auto")
+    await dialog.getByLabel("First name").fill("Lin")
+    const submit = dialog.getByRole("button", { name: "Create student" })
+    const cancel = dialog.getByRole("button", { name: "Cancel" })
+    await submit.scrollIntoViewIfNeeded()
+    await expect(submit).toBeInViewport()
+    await expect(cancel).toBeInViewport()
+    await cancel.click()
+    await expect(dialog).toBeHidden()
   })
 
   test("prints the selected students and keeps the trigger at control height", async ({ page }) => {
@@ -616,8 +667,14 @@ test.describe("DP14 classes, students and confirmations", () => {
     await trigger.click()
     await sendLists(page)
     await expect(page.getByTestId("print-scope-selected")).toBeEnabled()
-    await expect(page.getByRole("dialog")).toContainText("Currently selected (1)")
-    await shot(page, "print-selected")
+    await page.getByTestId("print-scope-selected").check()
+    await serverEvent(page, "class:pinsData", {
+      classId: 1, pins: [{ studentId: 1, pin: "🐱🕷️✈️🐶", active: true }],
+    })
+    const dialog = page.getByRole("dialog")
+    await expect(dialog).toContainText("Currently selected (1)")
+    await expect(dialog.getByRole("button", { name: "Print credentials" })).toBeEnabled()
+    await shot(page, "print-selected", [PHONE, phone, tablet, laptop])
   })
 
   test("explains an empty print dialog", async ({ page }) => {

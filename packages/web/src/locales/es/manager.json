@@ -1086,6 +1086,7 @@
     "createTitle": "Crear estudiante",
     "createDescription": "Crea un nuevo estudiante y asígnalo opcionalmente a una o más clases de inmediato.",
     "firstNamePlaceholder": "Nombre",
+    "firstNameInvalid": "Introduce un nombre de pila de entre 1 y 255 bytes en UTF-8.",
     "lastNamePlaceholder": "Apellido",
     "birthdateLabel": "Fecha de nacimiento (opcional)",
     "selectClasses": "Clases (opcional)",

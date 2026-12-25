@@ -1086,6 +1086,7 @@
     "createTitle": "创建学生",
     "createDescription": "创建一名新学生，并可选择立即将其分配到一个或多个班级。",
     "firstNamePlaceholder": "名",
+    "firstNameInvalid": "请输入 UTF-8 编码下长度为 1 至 255 字节的名字。",
     "lastNamePlaceholder": "姓",
     "birthdateLabel": "出生日期（可选）",
     "selectClasses": "班级（可选）",

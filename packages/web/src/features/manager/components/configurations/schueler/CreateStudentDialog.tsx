@@ -3,7 +3,7 @@ import Checkbox from "@razzoozle/web/components/Checkbox"
 import DateInput from "@razzoozle/web/components/DateInput"
 import Input from "@razzoozle/web/components/Input"
 import DialogPanel from "@razzoozle/web/components/manager/DialogPanel"
-import { useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 import type { StudentClassRef } from "./useSchuelerManager"
 
@@ -13,8 +13,10 @@ const todayIso = new Date().toISOString().slice(0, 10)
 interface CreateStudentDialogProps {
   open: boolean
   classes: StudentClassRef[]
-  /** Locks the submit button while a create waits or the server is away. */
-  busy: boolean
+  saving: boolean
+  isConnected: boolean
+  firstNameInvalid: boolean
+  onEditFirstName: () => void
   onClose: () => void
   onCreate: (firstName: string, lastName?: string, classIds?: number[], birthdate?: string) => void
 }
@@ -25,15 +27,23 @@ interface CreateStudentDialogProps {
 const CreateStudentDialog = ({
   open,
   classes,
-  busy,
+  saving,
+  isConnected,
+  firstNameInvalid,
+  onEditFirstName,
   onClose,
   onCreate,
 }: CreateStudentDialogProps) => {
   const { t } = useTranslation()
+  const firstNameInput = useRef<HTMLInputElement>(null)
   const [firstName, setFirstName] = useState("")
   const [lastName, setLastName] = useState("")
   const [birthdate, setBirthdate] = useState("")
   const [selectedClassIds, setSelectedClassIds] = useState<number[]>([])
+
+  useEffect(() => {
+    if (open && firstNameInvalid) firstNameInput.current?.focus()
+  }, [open, firstNameInvalid])
 
   // Every opening starts empty. Not on close: the form is still fading out.
   const [wasOpen, setWasOpen] = useState(open)
@@ -55,9 +65,10 @@ const CreateStudentDialog = ({
     )
   }
 
+  const submitDisabled = saving || !isConnected || firstNameInvalid || !firstName.trim()
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault()
-    if (busy || !firstName.trim()) return
+    if (submitDisabled) return
     onCreate(firstName, lastName || undefined, selectedClassIds.length > 0 ? selectedClassIds : undefined, birthdate || undefined)
   }
 
@@ -67,6 +78,7 @@ const CreateStudentDialog = ({
       onOpenChange={onClose}
       titleId="create-student-dialog-title"
       title={t("manager:schueler.createTitle")}
+      scrollable
     >
       <form onSubmit={handleSubmit} className="mt-4 space-y-4">
             <p className="text-sm text-[var(--ink-subtle)]">
@@ -81,13 +93,25 @@ const CreateStudentDialog = ({
                 {t("manager:schueler.firstNamePlaceholder")}
               </label>
               <Input
+                ref={firstNameInput}
                 id="schueler-create-first-name"
                 value={firstName}
-                onChange={(e) => setFirstName(e.target.value)}
+                onChange={(e) => {
+                  setFirstName(e.target.value)
+                  onEditFirstName()
+                }}
+                disabled={saving}
+                aria-invalid={firstNameInvalid || undefined}
+                aria-describedby={firstNameInvalid ? "schueler-create-first-name-error" : undefined}
                 placeholder={t("manager:schueler.firstNamePlaceholder")}
                 className="mt-1 min-h-11 w-full rounded-[var(--radius-theme)]"
                 autoFocus
               />
+              {firstNameInvalid && (
+                <p id="schueler-create-first-name-error" role="alert" className="mt-1 text-sm text-status-offline-text">
+                  {t("manager:schueler.firstNameInvalid")}
+                </p>
+              )}
             </div>
 
             <div>
@@ -100,6 +124,7 @@ const CreateStudentDialog = ({
               <Input
                 id="schueler-create-last-name"
                 value={lastName}
+                disabled={saving}
                 onChange={(e) => setLastName(e.target.value)}
                 placeholder={t("manager:schueler.lastNamePlaceholder")}
                 className="mt-1 min-h-11 w-full rounded-[var(--radius-theme)]"
@@ -116,6 +141,7 @@ const CreateStudentDialog = ({
               <DateInput
                 id="schueler-create-birthdate"
                 value={birthdate}
+                disabled={saving}
                 max={todayIso}
                 onChange={(e) => setBirthdate(e.target.value)}
                 className="mt-1"
@@ -139,6 +165,7 @@ const CreateStudentDialog = ({
                     >
                       <Checkbox
                         checked={selectedClassIds.includes(c.id)}
+                        disabled={saving}
                         onChange={() => toggleClass(c.id)}
                       />
                       {c.name}
@@ -152,7 +179,7 @@ const CreateStudentDialog = ({
               <Button type="button" variant="secondary" onClick={onClose}>
                 {t("common:cancel")}
               </Button>
-              <Button variant="primary" type="submit" disabled={busy || !firstName.trim()}>
+              <Button variant="primary" type="submit" disabled={submitDisabled}>
                 {t("manager:schueler.create")}
               </Button>
             </div>
