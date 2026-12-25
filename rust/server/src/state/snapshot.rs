@@ -1128,6 +1128,26 @@ pub(crate) async fn save_finale_snapshot(registry: &RwLock<GameRegistry>) -> Res
     Ok(())
 }
 
+pub(crate) async fn save_shutdown_snapshot(
+    registry: &RwLock<GameRegistry>,
+    result_task: Option<tokio::task::JoinHandle<()>>,
+) {
+    if let Some(task) = result_task {
+        // Protect current games and the outbox before a slow database can delay shutdown.
+        if let Err(error) = save_finale_snapshot(registry).await {
+            warn!("Failed to save snapshot before draining results: {}", error);
+        }
+        if let Err(error) = task.await {
+            warn!("Result task stopped unexpectedly: {}", error);
+        }
+    }
+    // Record any acknowledgements received while the result task drained.
+    match save_finale_snapshot(registry).await {
+        Ok(()) => info!("Final snapshot saved"),
+        Err(error) => warn!("Failed to save final snapshot: {}", error),
+    }
+}
+
 async fn save_snapshot_impl(
     registry: &RwLock<GameRegistry>,
     durable: bool,
