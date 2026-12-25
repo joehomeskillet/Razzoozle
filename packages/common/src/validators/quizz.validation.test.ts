@@ -13,6 +13,7 @@ interface QuestionFixtureCase {
   name: string
   valid: boolean
   expectedError?: string
+  expectedUnit?: string
   question: Record<string, unknown>
 }
 
@@ -47,6 +48,9 @@ describe("questionValidator - shared fixture parity cases", () => {
   it.each(fixtureCases)("$name", (testCase) => {
     const result = questionValidator.safeParse(testCase.question)
     expect(result.success).toBe(testCase.valid)
+    if (result.success && testCase.expectedUnit !== undefined) {
+      expect(result.data.unit).toBe(testCase.expectedUnit)
+    }
     if (!testCase.valid) {
       expect(result.success).toBe(false)
       if (!result.success) {

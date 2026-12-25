@@ -140,6 +140,21 @@
     }
   },
   {
+    "name": "mathematik keeps its unit on write",
+    "valid": true,
+    "expectedUnit": "cm",
+    "question": {
+      "question": "How long is the line?",
+      "type": "mathematik",
+      "correct": 3.14159,
+      "tolerance": 0.01,
+      "decimals": 2,
+      "unit": "cm",
+      "cooldown": 5,
+      "time": 20
+    }
+  },
+  {
     "name": "mathematik missing correct",
     "valid": false,
     "expectedError": "errors:quizz.mathematikCorrectMissing",
