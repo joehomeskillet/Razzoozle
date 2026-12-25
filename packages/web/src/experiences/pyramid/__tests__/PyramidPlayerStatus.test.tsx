@@ -83,6 +83,16 @@ describe("PyramidPlayerStatus (Player Client)", () => {
       expect(html).toContain('aria-live="polite"')
     })
 
+    it("keeps the answer counter out of the live region", () => {
+      const region = (answeredCount: number) =>
+        /role="status"[^>]*>([^<]*)</.exec(renderToStaticMarkup(
+          <PyramidPlayerStatus teamState={baseTeamState({ answeredCount })} />,
+        ))?.[1]
+      expect(region(3)).toContain("450 Punkte.")
+      // Otherwise a screen reader repeats the sentence with every answer of the team.
+      expect(region(4)).toBe(region(3))
+    })
+
     it("renders known team with human label, never raw teamId", () => {
       const html = renderToStaticMarkup(
         <PyramidPlayerStatus teamState={baseTeamState({ teamId: "blue", name: "Blau" })} />,

@@ -119,6 +119,22 @@ it("shows usable item buttons at SELECT_ANSWER after a plain join", async () => 
   })
 })
 
+it("notifies nobody when another team's answer leaves the own status unchanged", () => {
+  usePlayerStore.getState().join("game-a")
+  render()
+  receive(EVENTS.PLAYER.PYRAMID_STATUS, status)
+  const listener = vi.fn()
+  const unsubscribe = usePlayerStore.subscribe(listener)
+
+  receive(EVENTS.PLAYER.PYRAMID_STATUS, structuredClone(status))
+  expect(listener).not.toHaveBeenCalled()
+
+  receive(EVENTS.PLAYER.PYRAMID_STATUS, { ...status, targetTeamIds: ["red", "green"] })
+  receive(EVENTS.PLAYER.PYRAMID_STATUS, { ...status, itemCounts: { skip: 1, pushDown: 0 } })
+  expect(listener).toHaveBeenCalledTimes(2)
+  unsubscribe()
+})
+
 it("ignores the status of another game", () => {
   usePlayerStore.getState().join("game-a")
   render()

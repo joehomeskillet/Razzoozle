@@ -2,9 +2,10 @@
 // so the checks read the live scene. Set STAGE_SHOTS_DIR to keep the images.
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
-import { expect, test, type Page } from "@playwright/test"
+import { expect, test, type Locator, type Page } from "@playwright/test"
 import tailwindcss from "@tailwindcss/vite"
 import { build } from "vite"
+import deGame from "../../locales/de/game.json" with { type: "json" }
 
 const src = fileURLToPath(new URL("../../", import.meta.url))
 const entry = "scene-text-fixture"
@@ -283,6 +284,15 @@ for (const size of [...sizes, ...ratios]) {
       if (name === "sea-start") {
         expect(texts.filter(t => t.label === "fishNameLabel")).toHaveLength(20)
       }
+      if (name.startsWith("pyramid")) {
+        const fontSize = (target: Locator) => target.evaluate(element => parseFloat(getComputedStyle(element).fontSize))
+        const ranks = await fontSize(page.getByTestId("pyramid-rank-row").locator("li").first())
+        expect(ranks).toBeGreaterThanOrEqual(18)
+        const hint = page.getByText(deGame.finalResults.pyramidRanking)
+        expect(await fontSize(hint)).toBe(ranks)
+        const { y, height } = (await hint.boundingBox())!
+        expect(texts.filter(t => t.top < y + height - 1)).toEqual([])
+      }
       if (name.startsWith("sea")) {
         expect(texts.filter(t => t.label === "fishNameLabel").map(t => t.text)).toEqual(
           expect.arrayContaining(names))
@@ -303,6 +313,21 @@ test("Spanish and Italian team names fit side by side on the top step", async ({
     await show(page, scenes["pyramid-top"], { lang })
     await expectReadable(page)
   }
+})
+
+test("a class of 30 keeps most names at the start", async ({ page }) => {
+  await page.setViewportSize(sizes[2])
+  await show(page, field(30, () => 0))
+  await shoot(page, "sea-30-start")
+  const names = (await readScene(page)).texts.filter(t => t.label === "fishNameLabel")
+  expect(names.length).toBeGreaterThanOrEqual(20)
+  // The host has every name above its fish, clear of the fish in the lane before.
+  await show(page, field(30, () => 0), { beamer: false })
+  await shoot(page, "host-sea-30-start")
+  const { texts, fish } = await readScene(page)
+  const labels = texts.filter(t => t.label === "fishNameLabel")
+  expect(labels).toHaveLength(30)
+  expect(labels.flatMap(a => fish.filter(b => crossing(a, b)).map(b => [a, b]))).toEqual([])
 })
 
 test("40 fish leave out names instead of stacking them", async ({ page }) => {

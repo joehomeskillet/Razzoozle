@@ -1043,6 +1043,8 @@
     "srSummary": "Team {{teamName}}. Stufe {{step}} von {{maxStep}}, Rang {{rank}}.",
     "srSummaryNeutral": "Stufe {{step}} von {{maxStep}}, Rang {{rank}}.",
     "stufenLabel": "Stufe",
+    "stepDelta_one": "{{delta}} Stufe",
+    "stepDelta_other": "{{delta}} Stufen",
     "scoreLabel": "{{score}} Punkte",
     "answeredLabel": "{{answered}}/{{member}} geantwortet",
     "answeredAria": "{{answered}} von {{member}} im Team haben geantwortet"

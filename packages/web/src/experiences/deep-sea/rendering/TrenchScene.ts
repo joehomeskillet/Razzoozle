@@ -412,6 +412,7 @@ export function createTrenchScene(
   const slots = new Map<string, FishSlot>()
   let lanes = fishLanes(new Set())
   let laneBand: [min: number, max: number] = [LANE_BAND_MIN, LANE_BAND_MAX]
+  const maxColumns = display ? 3 : 4
   let namesStale = false
   const onNameFont = (): void => { namesStale = true }
   const sharks = new Map<string, SharkView>()
@@ -450,7 +451,7 @@ export function createTrenchScene(
       const bandMax = Math.min(LANE_BAND_MAX, (floor - DISPLAY_LANE_CLEARANCE) / TRENCH_LOGICAL_HEIGHT)
       if (Math.abs(bandMin - laneBand[0]) > 0.0005 || Math.abs(bandMax - laneBand[1]) > 0.0005) {
         laneBand = [bandMin, bandMax]
-        lanes = fishLanes(new Set(lanes.keys()), ...laneBand)
+        lanes = fishLanes(new Set(lanes.keys()), ...laneBand, maxColumns)
         for (const [id, slot] of slots) slot.laneY = lanes.get(id)!.y * TRENCH_LOGICAL_HEIGHT
         namesStale = true
       }
@@ -550,7 +551,7 @@ export function createTrenchScene(
 
       const nextIds = new Set(players.map((p) => p.playerId))
       const rosterChanged = lanes.size !== nextIds.size || players.some((p) => !lanes.has(p.playerId))
-      if (rosterChanged) lanes = fishLanes(nextIds, ...laneBand)
+      if (rosterChanged) lanes = fishLanes(nextIds, ...laneBand, maxColumns)
       for (const [id, slot] of slots) {
         if (!nextIds.has(id)) {
           layers.playerFish.removeChild(slot.root)

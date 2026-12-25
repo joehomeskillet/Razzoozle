@@ -1044,6 +1044,8 @@
     "srSummary": "Team {{teamName}}. Step {{step}} out of {{maxStep}}, rank {{rank}}.",
     "srSummaryNeutral": "Step {{step}} out of {{maxStep}}, rank {{rank}}.",
     "stufenLabel": "Step",
+    "stepDelta_one": "{{delta}} step",
+    "stepDelta_other": "{{delta}} steps",
     "scoreLabel": "{{score}} pts",
     "answeredLabel": "{{answered}}/{{member}} answered",
     "answeredAria": "{{answered}} of {{member}} team members answered"

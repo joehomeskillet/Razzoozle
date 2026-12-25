@@ -498,6 +498,11 @@ export const usePlayerStore = create<PlayerStore<StatusDataMap>>((set) => ({
         return { pyramidPlayerStatus: null }
       }
 
+      // Every answer of any team sends a status. Most leave the own one unchanged.
+      if (JSON.stringify(status) === JSON.stringify(state.pyramidPlayerStatus)) {
+        return state
+      }
+
       return { pyramidPlayerStatus: status }
     }),
 

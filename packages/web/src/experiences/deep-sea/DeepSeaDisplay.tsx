@@ -201,7 +201,7 @@ export function DeepSeaDisplay({
         <DeepSeaPresenterHud
           players={players}
           phaseIndicator={phaseIndicator}
-          countdown={countdown}
+          countdown={data.phase === "question" ? countdown : undefined}
           answerCounter={answerCounter}
           hideRankPills={true}
           variant="overlay"

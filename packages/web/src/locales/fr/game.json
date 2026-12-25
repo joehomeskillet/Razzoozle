@@ -1044,6 +1044,8 @@
     "srSummary": "Équipe {{teamName}}. Étape {{step}} sur {{maxStep}}, rang {{rank}}.",
     "srSummaryNeutral": "Étape {{step}} sur {{maxStep}}, rang {{rank}}.",
     "stufenLabel": "Étape",
+    "stepDelta_one": "{{delta}} étape",
+    "stepDelta_other": "{{delta}} étapes",
     "scoreLabel": "{{score}} pts",
     "answeredLabel": "{{answered}}/{{member}} ont répondu",
     "answeredAria": "{{answered}} sur {{member}} dans l'équipe ont répondu"

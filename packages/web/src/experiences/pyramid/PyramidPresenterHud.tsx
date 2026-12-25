@@ -53,6 +53,7 @@ import { useReducedMotion } from "motion/react"
 import { useTranslation } from "react-i18next"
 
 import type { PyramidTeamState } from "@razzoozle/common/types/game/experience"
+import { useGameAudience } from "@razzoozle/web/features/game/audience"
 import { teamDot } from "@razzoozle/web/features/game/utils/teams"
 
 import {
@@ -376,6 +377,8 @@ export const PyramidPresenterHud = ({
   ...experienceHudProps
 }: PyramidPresenterHudProps) => {
   const { t } = useTranslation("experience_hud")
+  // Read from the back of the room. Below the host toolbar there is no space for more.
+  const hintSize = useGameAudience() === "display" ? "text-lg" : "text-sm"
   const showBottomHud = Boolean(countdown || answerCounter)
   const showRankRow = teams.length > 0
   const regionLabel = t("hud.regionLabel", {
@@ -408,7 +411,7 @@ export const PyramidPresenterHud = ({
               isFinalStretch={isFinalStretch}
             />
             {teams.some((team) => team.step > 0) && (
-              <p className="mt-1 w-fit rounded-theme bg-surface px-3 py-1 text-sm font-semibold text-field-ink">
+              <p className={`mt-1 w-fit rounded-theme bg-surface px-3 py-1 font-semibold text-field-ink ${hintSize}`}>
                 {t("game:finalResults.pyramidRanking")}
               </p>
             )}

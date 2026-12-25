@@ -164,7 +164,10 @@ fn aggregate_teams(game: &Game, post_reveal: bool) -> Vec<TeamAggregate> {
                 .collect();
             let answered_count = members
                 .iter()
-                .filter(|p| answered.contains_key(&p.client_id))
+                .filter(|p| {
+                    answered.contains_key(&p.client_id)
+                        || game.has_skipped_current_question(&p.client_id)
+                })
                 .count() as i32;
 
             let (round_points, correct_members, eligible_members) = if post_reveal {
