@@ -59,6 +59,7 @@ type Props = PropsWithChildren &
     colorIndex?: number
     label?: string
     correct?: boolean
+    compact?: boolean
   }
 
 const AnswerButton = ({
@@ -67,6 +68,7 @@ const AnswerButton = ({
   colorIndex,
   children,
   correct,
+  compact,
   ...otherProps
 }: Props) => {
   const interactive = otherProps.onClick !== undefined
@@ -74,9 +76,11 @@ const AnswerButton = ({
   const resolvedLabel =
     label ?? (colorIndex !== undefined ? answerLabel(colorIndex) : undefined)
   const tileClassName = clsx(
-    "relative flex items-center gap-3 rounded-[var(--radius-theme)] border border-[var(--border-hairline)] px-3 py-3 text-left sm:py-5 lg:gap-6 lg:px-8",
+    "relative flex items-center rounded-theme border border-hairline text-left",
     // Tiles share the viewport with the picture or the reveal chart.
-    "[@media(height<40rem)]:sm:max-lg:py-3 lg:py-[clamp(0.75rem,2vh,2.5rem)]",
+    compact
+      ? "gap-1.5 px-2 py-1.5"
+      : "gap-3 px-3 py-3 sm:py-5 lg:gap-6 lg:px-8 [@media(height<40rem)]:sm:max-lg:py-3 lg:py-[clamp(0.75rem,2vh,2.5rem)]",
     interactive && "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-primary",
     // Reveal (correct defined) overrides the answer-tile color with the
     // design state tokens: correct -> green, wrong -> red. Ink label
@@ -98,13 +102,20 @@ const AnswerButton = ({
           className={
             colorIndex === undefined
               ? "sr-only"
-              : "flex size-5 shrink-0 items-center justify-center sm:size-7 md:size-8 lg:size-14"
+              : compact
+                ? "size-3.5 shrink-0"
+                : "flex size-5 shrink-0 items-center justify-center sm:size-7 md:size-8 lg:size-14"
           }
         >
-          {colorIndex !== undefined && <ShapeIcon colorIndex={colorIndex} />}
+          {colorIndex !== undefined && (
+            <ShapeIcon colorIndex={colorIndex} className={compact ? "size-full" : undefined} />
+          )}
         </span>
       )}
-      <p className="min-w-0 flex-1 text-sm wrap-anywhere hyphens-auto text-answer-text md:text-lg lg:text-[clamp(1.25rem,2.8vh,2.5rem)]">
+      <p className={clsx(
+        "min-w-0 flex-1 wrap-anywhere hyphens-auto text-answer-text",
+        compact ? "text-xs" : "text-sm md:text-lg lg:text-[clamp(1.25rem,2.8vh,2.5rem)]",
+      )}>
         {children}
       </p>
       {correct !== undefined && (

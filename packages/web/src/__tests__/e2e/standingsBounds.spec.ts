@@ -47,9 +47,10 @@ test.beforeAll(async () => {
           return `
             import "@fontsource-variable/rubik/wght.css"
             import "@razzoozle/web/index.css"
-            import { createElement as h } from "react"
+            import { createElement as h, Fragment } from "react"
             import { createRoot } from "react-dom/client"
             import Button from "@razzoozle/web/components/Button"
+            import CreamBackdrop from "@razzoozle/web/components/CreamBackdrop"
             import { PlantTeamCard } from "@razzoozle/web/experiences/flower-battle/PlantTeamCard"
             import GameWrapper from "@razzoozle/web/features/game/components/GameWrapper"
             import { FinalePresenter } from "@razzoozle/web/features/game/components/display/FinalePresenter"
@@ -76,7 +77,9 @@ test.beforeAll(async () => {
                 ? h("div", { className: "display-kiosk cream-field relative h-dvh w-dvw overflow-hidden" },
                     h("div", { className: "display-stage h-full w-full" },
                       h(GameWrapper, { ...props, managerKioskFullBleed: true, controls: false }, content)))
-                : h(GameWrapper, { ...props, onNext: noop, onBack: noop, toolbarAction }, content))
+                : h(Fragment, null,
+                    h(CreamBackdrop, { motif: "brand", brandDensity: "stage" }),
+                    h(GameWrapper, { ...props, onNext: noop, onBack: noop, toolbarAction }, content)))
             }
           `
         },
@@ -149,6 +152,21 @@ async function expectNames(fields: Locator, count: number) {
     el.scrollWidth > el.clientWidth || el.scrollHeight > el.clientHeight + 1,
   ).map(el => [el.textContent, el.clientWidth, el.scrollWidth, el.clientHeight, el.scrollHeight]))).toEqual([])
 }
+
+test("stage sparkles clear the presenter toolbar at 1600x900", async ({ page }) => {
+  const leaderboard = players(3)
+  await openStage(page, { width: 1600, height: 900 }, {
+    leaderboard, oldLeaderboard: leaderboard,
+  }, { status: "SHOW_LEADERBOARD" })
+  const toolbar = page.getByTestId("presenter-toolbar")
+  await expect(page.getByTestId("leaderboard-row-DZ-Harald")).toHaveCSS("opacity", "1")
+  await shoot(page, "stage")
+  const bottom = await toolbar.evaluate(el => el.getBoundingClientRect().bottom)
+  const tops = await page.locator(".cb-brand-sparkle").evaluateAll(stars =>
+    stars.map(star => star.getBoundingClientRect().top))
+  expect(tops.length).toBeGreaterThan(0)
+  expect(Math.min(...tops)).toBeGreaterThan(bottom)
+})
 
 for (const viewport of [phone, laptop, projector]) {
   for (const beamer of viewport === phone ? [false] : [false, true]) {
