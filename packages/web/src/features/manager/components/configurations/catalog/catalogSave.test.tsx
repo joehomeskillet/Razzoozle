@@ -979,6 +979,13 @@ describe("tags of an entry that can only be viewed", () => {
     expect(tags.children).toBe("tiere, winter")
     // The form itself stays locked.
     expect(find((props) => props["aria-disabled"] === true).disabled).toBe(true)
+
+    for (const labelProps of [
+      find((props) => props.id === "catalog-tags-label"),
+      find((props) => props.children === "manager:labels.assignLabel"),
+    ]) {
+      expect(labelProps.className).toBe("w-fit text-sm font-semibold text-[var(--ink)]")
+    }
   })
 })
 

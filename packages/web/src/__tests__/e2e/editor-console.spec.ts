@@ -125,6 +125,9 @@ async function open(page: Page, path: string) {
 test("long class names stay inside the options dialog at 820 px and in portrait", async ({ page }) => {
   await page.setViewportSize({ width: 820, height: 1180 })
   await open(page, "/play")
+  const searchBox = (await page.locator("#play-quizz-search").boundingBox())!
+  const rowBox = (await page.getByTestId("quizz-row-one").boundingBox())!
+  expect(Math.abs(rowBox.x - searchBox.x)).toBeLessThanOrEqual(1)
   await page.getByTestId("quizz-row-one").click()
   await page.getByTestId("play-options-btn").click()
   await page.getByTestId("play-klassen-mode").locator("input[value=on]").check()

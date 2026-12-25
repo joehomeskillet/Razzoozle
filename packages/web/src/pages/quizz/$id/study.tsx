@@ -140,7 +140,7 @@ const StudyPage = () => {
     >
       <header className="flex items-center justify-between gap-2">
         <div className="min-w-0 flex-1">
-          <p className="text-xs font-semibold uppercase tracking-wide opacity-60">
+          <p className="text-sm font-medium opacity-70">
             {t("game:study.badge", { defaultValue: "Study" })}
           </p>
           <h1 className="max-w-full text-lg font-bold wrap-anywhere hyphens-auto">{subject}</h1>

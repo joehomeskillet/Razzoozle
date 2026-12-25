@@ -328,7 +328,7 @@ describe("focus after a confirmed reset", () => {
 })
 
 const RESET_COPY: Record<string, string[]> = {
-  de: ["Schwellenwerte", "Namen", "Beschreibungen", "Bonuspunkte", "deaktivierte", "bleiben erhalten"],
+  de: ["Schwellenwerte", "Namen", "Beschreibungen", "Bonuspunkte", "ausgeschaltete", "bleiben erhalten"],
   en: ["Thresholds", "names", "descriptions", "bonus", "disabled", "are preserved"],
   es: ["umbrales", "nombres", "descripciones", "bonificación", "desactivados", "Se conservan"],
   fr: ["seuils", "noms", "descriptions", "bonus", "désactivés", "sont conservés"],

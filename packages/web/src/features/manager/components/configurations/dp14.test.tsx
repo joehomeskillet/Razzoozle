@@ -1,6 +1,6 @@
 import { EVENTS } from "@razzoozle/common/constants"
 import { CircleStop } from "lucide-react"
-import { act } from "react"
+import { act, type ReactElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
@@ -10,7 +10,10 @@ import StudentList from "./schueler/StudentList"
 import { mount, reply, resetHarness, sent } from "./testHarness"
 import UserManagementRow from "./users/UserManagementRow"
 
-const rows = vi.hoisted(() => [] as Array<{ actions: Array<{ key: string; icon: unknown }> }>)
+const rows = vi.hoisted(() => [] as Array<{
+  actions: Array<{ key: string; icon: unknown }>
+  overflow?: ReactElement<{ actions?: Array<{ key: string; icon: unknown }> }>
+}>)
 
 const form = vi.hoisted(() => ({
   value: "",
@@ -105,7 +108,7 @@ describe("console row actions", () => {
     expect(rows.at(-1)?.actions.find((action) => action.key === "end")?.icon).toBe(CircleStop)
   })
 
-  it.each([true, false])("toggles a user with the power symbol when active is %s", (active) => {
+  it.each([true, false])("keeps only reset inline and moves copy/toggle/delete into the overflow menu when active is %s", (active) => {
     rows.length = 0
     renderToStaticMarkup(
       <UserManagementRow
@@ -121,7 +124,11 @@ describe("console row actions", () => {
         onOpenDelete={vi.fn()}
       />,
     )
-    const icon = rows.at(-1)?.actions.find((action) => action.key === "toggle")?.icon
+    const lastRow = rows.at(-1)
+    expect(lastRow?.actions.map((action) => action.key)).toEqual(["reset"])
+    const overflowActions = lastRow?.overflow?.props.actions ?? []
+    expect(overflowActions.map((action) => action.key)).toEqual(["copy", "toggle", "delete"])
+    const icon = overflowActions.find((action) => action.key === "toggle")?.icon
     expect((icon as { displayName?: string }).displayName).toBe("Power")
   })
 })

@@ -39,6 +39,7 @@ async function loadFixture(
           import ConfigView from "@razzoozle/web/features/manager/components/configurations/${component}"
           import { ActionFooterHostProvider, ActionFooterHostSlot } from "@razzoozle/web/features/manager/contexts/action-footer-host-context"
           import { ConfigProvider } from "@razzoozle/web/features/manager/contexts/config-context"
+          import { SelectConsoleTabProvider } from "@razzoozle/web/features/manager/contexts/select-console-tab"
           import i18n from "@razzoozle/web/i18n"
 
           const socket = {
@@ -68,8 +69,9 @@ async function loadFixture(
           const results = [{ id: "result-1", subject: "Test quiz", date: "2026-12-24", playerCount: 1 }]
           createRoot(document.getElementById("root")).render(
             createElement(ConfigProvider, { data: { quizz: [], results, submissions: [], lowLatencyEnabled: false } },
-              createElement(ActionFooterHostProvider, { variant: "compact" },
-                createElement(ConfigView), createElement(ActionFooterHostSlot)),
+              createElement(SelectConsoleTabProvider, { onSelect: () => {} },
+                createElement(ActionFooterHostProvider, { variant: "compact" },
+                  createElement(ConfigView), createElement(ActionFooterHostSlot))),
               createElement(Toaster)),
           )
         `
@@ -167,7 +169,7 @@ test("keeps the achievement draft when the server rejects a reset", async ({ pag
   await name.fill("Draft streak")
   await threshold.fill("7")
   await page.getByTestId("achievements-reset-btn").click()
-  const dialog = page.getByRole("alertdialog", { name: "Reset achievements?" })
+  const dialog = page.getByRole("alertdialog", { name: "Reset trophies?" })
   await expect(dialog).toBeVisible()
   expect(emitted).toEqual([])
   await expect(dialog).toContainText(

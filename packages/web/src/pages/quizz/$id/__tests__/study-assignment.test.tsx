@@ -145,6 +145,9 @@ it("sets the game foreground to the ink token on the study page", async () => {
   await flushAct(() => root.render(<StudyPage />))
 
   expect(setProperty).toHaveBeenCalledWith("--game-fg", "var(--color-field-ink)")
+  const badge = findElement(container, (el) => el.tagName === "P" && readText(el).includes(game.study.badge))
+  ok(badge)
+  expect(badge.getAttribute("class")).toBe("text-sm font-medium opacity-70")
 })
 
 it.each(["unavailable", "empty", "assignment"])("offers a way home for %s quizzes", async (state) => {

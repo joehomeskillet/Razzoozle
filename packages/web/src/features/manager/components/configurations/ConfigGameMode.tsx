@@ -1,7 +1,7 @@
 import { EVENTS } from "@razzoozle/common/constants"
-import flowerBattleIllustration from "@razzoozle/web/assets/experiences/flower-battle/optimized/fixed/manager-illustration.svg"
 import Badge from "@razzoozle/web/components/manager/Badge"
 import PageHeader from "@razzoozle/web/components/manager/PageHeader"
+import { SectionCard } from "@razzoozle/web/features/manager/components/console"
 import { LabelRow, ToggleField } from "@razzoozle/web/components/ui"
 import { RadioGroup, type RadioGroupOption } from "@razzoozle/web/components/Radio"
 import Select from "@razzoozle/web/components/Select"
@@ -610,35 +610,18 @@ const ConfigGameMode = () => {
         </div>
 
         {/* Section 3: Blüten-Battle Moduskarte (WP-FLB-18) */}
-        <div className="flex flex-col gap-4">
-          <h2 className="text-base font-semibold text-[var(--ink)]">
-            {t("manager:gameMode.sections.flowerBattle")}
-          </h2>
-          <div className="flex flex-col gap-4 rounded-[var(--radius-theme)] border border-[var(--border-hairline)] bg-[var(--surface)] p-4">
-            <div className="flex items-start gap-4">
-              <img
-                src={flowerBattleIllustration}
-                alt=""
-                className="size-16 shrink-0"
-              />
-              <div className="flex flex-col gap-1">
-                <span className="text-sm font-semibold text-[var(--ink)]">
-                  {t("manager:gameMode.flowerBattle.name")}
-                </span>
-                <span className="text-xs text-[var(--ink-muted)]">
-                  {t("manager:gameMode.flowerBattle.description")}
-                </span>
-              </div>
-            </div>
+        <SectionCard
+          icon={<Flower2 className="size-5" aria-hidden />}
+          title={t("manager:gameMode.flowerBattle.name")}
+          description={t("manager:gameMode.flowerBattle.description")}
+        >
+          <ul className="flex flex-col gap-1 text-xs text-[var(--ink-muted)]">
+            <li>{t("manager:selectQuizz.experienceMode.devicesOnlyHint")}</li>
+            <li>{t("manager:selectQuizz.experienceMode.teamsRequiredHint")}</li>
+            <li>{t("manager:gameMode.flowerBattle.recommendedParticipants")}</li>
+          </ul>
 
-            <ul className="flex flex-col gap-1 text-xs text-[var(--ink-muted)]">
-              <li>{t("manager:selectQuizz.experienceMode.devicesOnlyHint")}</li>
-              <li>{t("manager:selectQuizz.experienceMode.teamsRequiredHint")}</li>
-              <li>{t("manager:gameMode.flowerBattle.recommendedParticipants")}</li>
-              <li>{t("manager:gameMode.flowerBattle.backgroundHint")}</li>
-            </ul>
-
-            <div className="flex flex-col gap-4">
+          <div className="flex flex-col gap-4">
               <LabelRow
                 id="setting-flower-battle-target-level"
                 htmlFor="flower-battle-target-level"
@@ -731,8 +714,7 @@ const ConfigGameMode = () => {
                 </Select>
               </LabelRow>
             </div>
-          </div>
-        </div>
+        </SectionCard>
 
         {/* Section 4: Wertung (Scoring Mode) */}
         <div className="flex flex-col gap-4">

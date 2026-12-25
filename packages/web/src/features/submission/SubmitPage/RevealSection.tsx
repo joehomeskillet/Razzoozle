@@ -23,7 +23,7 @@ const RevealSection = ({ children, index, label, id }: RevealSectionProps) => {
       }
       className="flex flex-col gap-2"
     >
-      <p className="w-fit text-xs font-semibold tracking-wide text-gray-500 uppercase">
+      <p className="w-fit text-sm font-semibold text-field-ink">
         {label}
       </p>
       {children}

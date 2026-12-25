@@ -1,6 +1,7 @@
 {
   "share": {
     "title": "Final standings",
+    "datedTitle": "Final standings from {{date}}",
     "subtitle": "How the quiz turned out",
     "copyLink": "Copy link",
     "copied": "Link copied",

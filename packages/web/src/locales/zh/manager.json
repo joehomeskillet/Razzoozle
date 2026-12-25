@@ -124,7 +124,7 @@
     "deleteConfirm": "删除“{{name}}”的结果？此操作无法撤销。",
     "deleted": "结果已删除",
     "noAnswer": "无答案",
-    "none": "暂无结果，完成一局游戏即可在此查看报告",
+    "none": "完成第一局游戏后，你可以在这里看到排行榜和所有答案。",
     "emptyHeadline": "暂无结果",
     "open": "打开“{{name}}”的结果",
     "paginationOf": " / ",
@@ -199,7 +199,7 @@
     "submissions": "建议",
     "media": "媒体",
     "gamemode": "模式",
-    "achievements": "成就",
+    "achievements": "奖杯",
     "running": "进行中的游戏",
     "dev": "开发",
     "klassen": "班级",
@@ -347,7 +347,7 @@
   "catalog": {
     "title": "题目题库",
     "intro": "收集可复用的题目，并将它们插入任意测验。",
-    "empty": "题库中还没有题目。",
+    "empty": "把好题目保存在这里，方便随时插入任何测验。",
     "emptyHeadline": "题库为空",
     "addManual": "创建新题目",
     "saveToCatalog": "保存到题库",
@@ -485,7 +485,7 @@
   },
   "satellite": {
     "title": "卫星显示屏",
-    "description": "将树莓派或投影仪电脑作为大屏幕接入。卫星屏会在大屏幕上显示主持人视图（大厅、题目、结果），而你只需用手机操控整局游戏。聚会时无需笔记本电脑。",
+    "description": "将树莓派或投影仪电脑作为大屏幕接入。卫星屏会在大屏幕上显示主持人视图（等候室、题目、结果），而你只需用手机操控整局游戏。聚会时无需笔记本电脑。",
     "howto": "在投影仪上打开此网址，或扫描二维码。然后在下方输入屏幕上显示的配对码。",
     "codePlaceholder": "ABC123",
     "codeLabel": "配对码",
@@ -507,7 +507,7 @@
     "button": "机器人（模拟）",
     "count": "数量",
     "add": "添加",
-    "windowHint": "在大厅或题目之间添加机器人"
+    "windowHint": "在等候室或题目之间添加机器人"
   },
   "lowLatency": {
     "title": "低延迟健康状况",
@@ -750,7 +750,7 @@
     "intro": "选择一个测验并开始游戏。",
     "optionsTitle": "游戏选项",
     "applyOptions": "应用选项",
-    "optionsActivateHint": "打开等候厅后，设置即会生效。",
+    "optionsActivateHint": "打开等候室后，设置即会生效。",
     "discardChangesDialog": {
       "title": "放弃更改？",
       "description": "你修改了尚未应用的选项。要保存它们吗？",
@@ -798,23 +798,23 @@
     "teamModeEnabled": "团队模式已启用",
     "teamModeDisabled": "团队模式已禁用",
     "lowLatency": "低延迟模式",
-    "lowLatencyDescription": "为快速游戏优化时序：时钟同步、答题确认和受限的排行榜更新。同时为主持人显示延迟状态面板。",
+    "lowLatencyDescription": "在 Wi-Fi 较慢时让倒计时保持同步。你还能看到当前的连接速度。",
     "lowLatencyEnabled": "低延迟模式已启用",
     "lowLatencyDisabled": "低延迟模式已禁用",
     "klassenTitle": "班级模式",
-    "klassenDescription": "启用班级模式，学生可以从教师管理的学生目录加入。",
+    "klassenDescription": "学生用你班级名单里的名字加入。",
     "klassenMode": "班级模式可用",
     "klassenEnabled": "班级模式已启用",
     "klassenDisabled": "班级模式已禁用",
     "endScreenTitle": "结束画面选项",
     "endScreenDescription": "选择教师可用的结束画面选项。",
     "endScreenModesUpdated": "结束画面选项已更新",
-    "lobbyTitle": "大厅锁定",
-    "lobbyDescription": "启用后，新玩家无法再加入大厅。现有玩家及其重新连接不受影响。",
-    "lobbyLocked": "锁定大厅",
-    "lobbyUnlocked": "大厅已解锁",
-    "randomizeAnswersTitle": "答案顺序",
-    "randomizeAnswersDescription": "随机打乱每个问题的答案选项顺序，同时保持规范索引以供评分。",
+    "lobbyTitle": "锁定等候室",
+    "lobbyDescription": "新的孩子无法再加入。已经加入的会留在里面。",
+    "lobbyLocked": "等候室已锁定",
+    "lobbyUnlocked": "等候室已开放",
+    "randomizeAnswersTitle": "打乱答案顺序",
+    "randomizeAnswersDescription": "答案会按随机顺序显示。计分方式保持不变。",
     "randomizeAnswersEnabled": "答案将被打乱",
     "randomizeAnswersDisabled": "答案顺序固定",
     "scoringTitle": "评分",
@@ -832,8 +832,7 @@
       "scoring": "评分",
       "school": "学校",
       "endScreen": "结束画面",
-      "experience": "体验模式",
-      "flowerBattle": "花朵大战"
+      "experience": "体验模式"
     },
     "endScreenModeDescription": {
       "full": "在游戏结束时显示完整排行榜。",
@@ -842,14 +841,13 @@
     },
     "endScreenMinOneActive": "至少一个结束画面选项必须保持激活。",
     "experienceModesTitle": "体验模式",
-    "experienceModesDescription": "解锁可在「游戏模式」标签页中选择的其他呈现模式。问题仅显示在玩家设备上。",
+    "experienceModesDescription": "解锁更多游戏世界。之后题目只会显示在孩子们的设备上。",
     "experienceModesEnabled": "体验模式已启用",
     "experienceModesDisabled": "体验模式已禁用",
     "flowerBattle": {
       "name": "花朵大战",
       "description": "各队通过答对问题让植物成长——率先达到目标等级的队伍赢得本轮。",
       "recommendedParticipants": "建议：至少两个队伍（与金字塔攀登相同）。",
-      "backgroundHint": "花园背景会为每局游戏自动、确定性地生成——无需手动选择。",
       "targetLevel": {
         "label": "目标等级",
         "description": "队伍获胜需要达到的成长等级。"
@@ -876,8 +874,8 @@
     "intro": "设定对局如何进行以及如何计分。"
   },
   "achievementsConfig": {
-    "title": "配置成就",
-    "hint": "启用或禁用徽章，自定义其名称和描述，并调整数值阈值。",
+    "title": "奖杯",
+    "hint": "开启或关闭奖杯，并调整名称、说明和分数。",
     "enabled": "已启用",
     "name": "名称",
     "description": "描述",
@@ -888,8 +886,8 @@
     "saved": "已保存",
     "reset": "重置为默认值",
     "resetDone": "已重置为默认值",
-    "resetTitle": "重置成就？",
-    "resetDescription": "阈值将恢复为默认值，已停用的成就将重新启用。已保存的自定义名称、描述和奖励分数将保留。未保存的编辑将被丢弃。更改将保存。",
+    "resetTitle": "重置奖杯？",
+    "resetDescription": "阈值将恢复为默认值，已停用的奖杯将重新启用。已保存的自定义名称、描述和奖励分数将保留。未保存的编辑将被丢弃。更改将保存。",
     "thresholdHint": {
       "lastPercent": "时间窗口的最后百分比",
       "maxMs": "最长答题时间（毫秒）",
@@ -919,7 +917,7 @@
     "pin": "PIN {{pin}}",
     "playerCount": "{{count}} 名玩家",
     "phase": {
-      "lobby": "等候厅",
+      "lobby": "等候室",
       "running": "进行中"
     },
     "hostOffline": "主持人离线",

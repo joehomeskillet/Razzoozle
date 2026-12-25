@@ -21,6 +21,10 @@ vi.mock("@razzoozle/web/features/manager/contexts/config-context", () => ({
   useConfig: () => ({ results: [] }),
 }))
 
+vi.mock("@razzoozle/web/features/manager/contexts/select-console-tab", () => ({
+  useSelectConsoleTab: () => vi.fn(),
+}))
+
 vi.mock("react-hot-toast", () => ({
   default: { error: vi.fn() },
 }))

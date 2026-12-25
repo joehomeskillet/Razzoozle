@@ -24,6 +24,9 @@ const ui = vi.hoisted(() => ({
   bulkDisabled: false,
   openRow: () => {},
   rowActions: [] as { key: string; onClick: () => void }[],
+  selectConsoleTab: vi.fn(),
+  emptyAction: undefined as undefined | { label: string; onClick: () => void },
+  results: [] as Array<{ id: string; subject: string; date: string; playerCount: number }>,
 }))
 const results = vi.hoisted(() =>
   Array.from({ length: 250 }, (_, index) => ({
@@ -38,7 +41,10 @@ vi.mock("@razzoozle/web/features/game/contexts/socket-context", async () => (awa
 vi.mock("react-i18next", async () => (await import("./testHarness")).i18n)
 vi.mock("react-hot-toast", async () => ({ default: (await import("./testHarness")).toast }))
 vi.mock("@razzoozle/web/features/manager/contexts/config-context", () => ({
-  useConfig: () => ({ results }),
+  useConfig: () => ({ results: ui.results }),
+}))
+vi.mock("@razzoozle/web/features/manager/contexts/select-console-tab", () => ({
+  useSelectConsoleTab: () => ui.selectConsoleTab,
 }))
 vi.mock("@razzoozle/web/components/AlertDialog", () => ({
   default: (props: { title: string; onConfirm: () => void; open: boolean; description: ReactNode }) => {
@@ -67,7 +73,10 @@ vi.mock("@razzoozle/web/components/DateInput", () => ({ default: () => null }))
 vi.mock("@razzoozle/web/components/manager/PageHeader", () => ({ default: () => null }))
 vi.mock("@razzoozle/web/features/manager/components/ResultModal", () => ({ default: () => null }))
 vi.mock("@razzoozle/web/features/manager/components/console", () => ({
-  EmptyState: () => null,
+  EmptyState: (props: { action?: { label: string; onClick: () => void } }) => {
+    ui.emptyAction = props.action
+    return null
+  },
   ListRow: (props: {
     actions: typeof ui.rowActions
     onClick: () => void
@@ -93,8 +102,23 @@ const deleteAll = async () => {
   await act(async () => ui.dialogs["manager:result.bulkDeleteTitle"]())
 }
 
-beforeEach(() => mount(<ConfigResults />))
+beforeEach(() => {
+  ui.results = results
+  ui.emptyAction = undefined
+  ui.selectConsoleTab.mockReset()
+  return mount(<ConfigResults />)
+})
 afterEach(resetHarness)
+
+it("routes from the empty state to the play tab", async () => {
+  await unmount()
+  ui.results = []
+  await mount(<ConfigResults />)
+
+  expect(ui.emptyAction?.label).toBe("manager:runningGames.goToPlayTab")
+  ui.emptyAction?.onClick()
+  expect(ui.selectConsoleTab).toHaveBeenCalledExactlyOnceWith("play")
+})
 
 it("previews five of six selected results with dates and the remaining count", async () => {
   await act(async () => {

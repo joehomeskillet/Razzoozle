@@ -48,7 +48,15 @@ export default function UserManagementRow({
     }
   }
 
-  const allActions: ListRowAction[] = [
+  const resetAction: ListRowAction = {
+    key: "reset",
+    icon: Key,
+    label: t("manager:users.resetPassword"),
+    disabled: isBusy,
+    onClick: () => onOpenResetPassword(user),
+  }
+
+  const overflowActions: ListRowAction[] = [
     {
       key: "copy",
       icon: Copy,
@@ -58,14 +66,6 @@ export default function UserManagementRow({
         ? t("manager:users.cannot_copy_self")
         : t("manager:users.copyUser"),
       onClick: () => onCopyUser(user),
-      className: "max-sm:hidden",
-    },
-    {
-      key: "reset",
-      icon: Key,
-      label: t("manager:users.resetPassword"),
-      disabled: isBusy,
-      onClick: () => onOpenResetPassword(user),
     },
     {
       key: "toggle",
@@ -82,7 +82,6 @@ export default function UserManagementRow({
         if (isSelf) return
         onToggleActive(user)
       },
-      className: "max-sm:hidden",
     },
     {
       key: "delete",
@@ -95,7 +94,6 @@ export default function UserManagementRow({
         if (isSelf) return
         onOpenDelete(user)
       },
-      className: "max-sm:hidden",
     },
   ]
 
@@ -121,14 +119,8 @@ export default function UserManagementRow({
           </Badge>
         </span>
       }
-      actions={allActions}
-      overflow={
-        <span className="sm:hidden">
-          <OverflowMenu
-            actions={allActions.filter((a) => a.key === "copy" || a.key === "toggle" || a.key === "delete")}
-          />
-        </span>
-      }
+      actions={[resetAction]}
+      overflow={<OverflowMenu actions={overflowActions} />}
     />
   )
 }

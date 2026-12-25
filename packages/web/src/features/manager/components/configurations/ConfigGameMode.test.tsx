@@ -126,13 +126,14 @@ describe("ConfigGameMode — Blüten-Battle mode card (WP-FLB-18)", () => {
     )
   })
 
-  it("renders the mode card unconditionally (independent of the availability toggle)", () => {
+  it("renders the mode card unconditionally as a SectionCard without duplicate headings or illustration", () => {
     const html = renderGameMode({
       ...baseConfig,
       experienceModesEnabled: "",
     })
 
-    expect(html).toContain("manager:gameMode.flowerBattle.name")
+    expect(html).toContain("<h2 class=\"text-base font-semibold text-[var(--ink)]\">manager:gameMode.flowerBattle.name</h2>")
+    expect(html).not.toContain("manager:gameMode.sections.flowerBattle")
     expect(html).toContain("manager:gameMode.flowerBattle.description")
     expect(html).toContain("manager:selectQuizz.experienceMode.devicesOnlyHint")
     expect(html).toContain(
@@ -141,8 +142,9 @@ describe("ConfigGameMode — Blüten-Battle mode card (WP-FLB-18)", () => {
     expect(html).toContain(
       "manager:gameMode.flowerBattle.recommendedParticipants",
     )
-    expect(html).toContain("manager:gameMode.flowerBattle.backgroundHint")
-    // No background/seed selector — only the explanatory hint text.
+    expect(html).not.toContain("manager:gameMode.flowerBattle.backgroundHint")
+    expect(html).not.toContain("<img")
+    // No background/seed selector — only the target/power-up settings.
     expect(html).not.toContain('id="setting-flower-battle-background"')
   })
 

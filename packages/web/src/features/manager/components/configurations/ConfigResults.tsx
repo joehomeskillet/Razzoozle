@@ -20,6 +20,7 @@ import {
 import { listMotion } from "@razzoozle/web/features/manager/components/console/listMotion"
 import ResultModal from "@razzoozle/web/features/manager/components/ResultModal"
 import { useConfig } from "@razzoozle/web/features/manager/contexts/config-context"
+import { useSelectConsoleTab } from "@razzoozle/web/features/manager/contexts/select-console-tab"
 import { useEntitySelection } from "@razzoozle/web/features/manager/hooks/useEntitySelection"
 import { BarChart3, SearchX, Share2, Trash2 } from "lucide-react"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
@@ -55,6 +56,7 @@ const localDateKey = (iso: string) => {
 const ConfigResults = () => {
   const { socket, isConnected } = useSocket()
   const { results } = useConfig()
+  const selectConsoleTab = useSelectConsoleTab()
   const [selectedResult, setSelectedResult] = useState<GameResult | null>(null)
   const [search, setSearch] = useState("")
   const [dateFilter, setDateFilter] = useState("")
@@ -260,6 +262,10 @@ const ConfigResults = () => {
             icon={BarChart3}
             headline={t("manager:result.emptyHeadline")}
             hint={t("manager:result.none")}
+            action={{
+              label: t("manager:runningGames.goToPlayTab"),
+              onClick: () => selectConsoleTab("play"),
+            }}
           />
         </div>
       ) : (
