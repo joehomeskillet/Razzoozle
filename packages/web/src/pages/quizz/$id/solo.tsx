@@ -102,6 +102,7 @@ const SoloPlayPage = () => {
 
   const {
     quizzId,
+    studyAllowed,
     phase,
     questions,
     currentIndex,
@@ -206,11 +207,23 @@ const SoloPlayPage = () => {
     )
   }
 
+  const studyAction = studyAllowed && quizzId === id && !correctName ? (
+    <Button
+      type="button"
+      variant="stage"
+      disabled={isSubmittingScore}
+      onClick={() => void navigate({ to: "/quizz/$id/study", params: { id } })}
+    >
+      {t("game:study.badge")}
+    </Button>
+  ) : null
+
   // ---- Name entry ----
   if (phase === "name" || correctName) {
     return (
       <NameScreen
         subject={subject}
+        studyAction={studyAction}
         invalidName={correctName ? playerName : undefined}
         onStart={(name) => {
           setPlayerName(trimWhiteSpace(name) || "Anonym")
@@ -267,6 +280,7 @@ const SoloPlayPage = () => {
         )}
         <FinishedScreen
           subject={subject}
+          studyAction={studyAction}
           totalPoints={totalPoints}
           leaderboard={leaderboard}
           playerName={playerName}

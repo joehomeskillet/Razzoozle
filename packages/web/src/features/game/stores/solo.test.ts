@@ -39,6 +39,21 @@ afterEach(() => {
 })
 
 describe("useSoloStore.finishGame", () => {
+  it.each([true, false])("refreshes study access at the end of the run (%s)", async (studyAllowed) => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({ leaderboard: [], studyAllowed })))
+    useSoloStore.setState({
+      quizzId: "quiz",
+      questions: [makeQuestion("Q1")],
+      phase: "result",
+      playerName: "Alex",
+      studyAllowed: true,
+    })
+    useSoloStore.getState().nextQuestion()
+    expect(useSoloStore.getState().studyAllowed).toBe(false)
+    await useSoloStore.getState().finishGame("quiz")
+    expect(useSoloStore.getState().studyAllowed).toBe(studyAllowed)
+  })
+
   it("saves a two-scalar name and rejects one emoji before that name can start", async () => {
     // "😀" is two UTF-16 units and one Unicode scalar. The score rule matches Rust.
     expect(playerNameScalarLength("😀")).toBe(1)

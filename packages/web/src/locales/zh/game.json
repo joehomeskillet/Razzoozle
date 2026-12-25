@@ -826,6 +826,9 @@
     "markedOnScreen": "大屏幕上也标出了目标位置。"
   },
   "study": {
+    "assignmentOpen": "这个测验是作业的一部分。等作业结束后，你就可以来这里学习了。",
+    "gameLive": "大家正在玩这个测验。游戏结束后，你就可以来这里学习了。",
+    "denied": "现在还不能看答案。你可以先自己玩。",
     "badge": "学习",
     "progress": "第 {{n}} / {{total}} 题",
     "correctAnswer": "正确答案",

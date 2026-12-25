@@ -270,6 +270,8 @@ pub struct SoloQuestion {
 pub struct SoloResponse {
     pub subject: String,
     pub questions: Vec<SoloQuestion>,
+    #[serde(rename = "studyAllowed")]
+    pub study_allowed: bool,
 }
 
 #[derive(Debug, Deserialize)]
@@ -339,6 +341,8 @@ pub struct SoloResultEntry {
 #[derive(Debug, Serialize)]
 pub struct SoloScoreResponse {
     pub leaderboard: Vec<SoloResultEntry>,
+    #[serde(rename = "studyAllowed", skip_serializing_if = "Option::is_none")]
+    pub study_allowed: Option<bool>,
 }
 
 // ── Solo HTTP handlers ───────────────────────────────────────────────────────
@@ -434,6 +438,7 @@ pub async fn handle_get_quiz_solo(
     let quiz = registry
         .get_quiz_by_id(&quiz_id)
         .ok_or_else(|| (StatusCode::NOT_FOUND, "Quiz not found".to_string()))?;
+    drop(registry);
 
     let questions = quiz
         .questions
@@ -514,6 +519,7 @@ pub async fn handle_get_quiz_solo(
     Ok(Json(SoloResponse {
         subject: quiz.subject,
         questions,
+        study_allowed: may_see_solutions(&headers, &state, &quiz_id).await.is_ok(),
     }))
 }
 
@@ -568,6 +574,21 @@ pub async fn handle_check_answer(
         payload.answer_text,
     );
 
+    Ok(Json(
+        check_answer_response(
+            question,
+            answer_input,
+            may_see_solutions(&headers, &state, &quiz_id),
+        )
+        .await,
+    ))
+}
+
+async fn check_answer_response(
+    question: &Question,
+    answer_input: AnswerInput,
+    access: impl std::future::Future<Output = Result<(), &'static str>>,
+) -> CheckAnswerResponse {
     let eval_result = evaluate_answer(question, &answer_input);
 
     // Check if this is an unscored question (poll, word-cloud, brainstorm, etc.)
@@ -588,12 +609,7 @@ pub async fn handle_check_answer(
     // The verdict never waits long for the solution: a slow or failed lookup drops it.
     if !eval_result.correct {
         if let Some(solution) = format_correct_answer(question) {
-            let released = tokio::time::timeout(
-                SOLUTION_LOOKUP_TIMEOUT,
-                may_name_solution(&headers, &state.db_pool, &quiz_id),
-            )
-            .await;
-            if matches!(released, Ok(Ok(true))) {
+            if access.await.is_ok() {
                 response.correct_answer = Some(solution);
             }
         }
@@ -609,7 +625,7 @@ pub async fn handle_check_answer(
         }
     }
 
-    Ok(Json(response))
+    response
 }
 
 /// Server-side re-scoring of solo answers (SEC-05). Ignores
@@ -668,127 +684,83 @@ pub fn count_scored_questions(quiz: &Quizz) -> i32 {
         .count() as i32
 }
 
-/// Whether check-answer may name the solution after a miss. The route has no
-/// session, so a wrong guess must not reveal more than study mode, and a quiz
-/// with an open graded assignment keeps its solutions back for every caller:
-/// the client could otherwise simply leave the assignment out of the request.
-async fn may_name_solution(
-    headers: &HeaderMap,
-    db_pool: &Option<sqlx::PgPool>,
+/// The quiz ID suffices for shared quizzes. Check the quiz itself, since
+/// callers can omit an assignment ID. Never use the DB parser's org fallback.
+fn solution_access(
+    viewer: Option<&crate::db::users::AuthUser>,
+    owner_id: Option<i64>,
+    visibility: Option<&str>,
+    assignments: &[serde_json::Value],
+    registry: &crate::state::GameRegistry,
     quiz_id: &str,
-) -> Result<bool, (StatusCode, String)> {
-    if let Some(pool) = db_pool {
-        let assignments: Vec<serde_json::Value> =
-            sqlx::query_scalar("SELECT metadata FROM assignments WHERE quiz_id = $1")
-                .bind(quiz_id)
-                .fetch_all(pool)
-                .await
-                .map_err(|e| {
-                    (
-                        StatusCode::INTERNAL_SERVER_ERROR,
-                        format!("DB error: {}", e),
-                    )
-                })?;
-        let now_ms = chrono::Utc::now().timestamp_millis();
-        if assignments
-            .iter()
-            .any(|metadata| !assignment_closed(metadata, now_ms))
+) -> Result<(), &'static str> {
+    if viewer.is_some_and(|user| user.role == "admin" || Some(user.user_id) == owner_id) {
+        return Ok(());
+    }
+    if !matches!(visibility, Some("public" | "link" | "org")) {
+        return Err("study_denied");
+    }
+    let now = chrono::Utc::now().timestamp_millis();
+    if assignments.iter().any(|data| !assignment_closed(data, now)) {
+        return Err("assignment_open");
+    }
+    for game in registry.get_all_games() {
+        let game = game.lock().map_err(|_| "study_denied")?;
+        if game.quiz_id == quiz_id
+            && game.engine.phase != razzoozle_engine::state::GamePhase::Finished
         {
-            return Ok(false);
+            return Err("game_live");
         }
     }
-    // A shared solo link can start play for an org quiz, but answer feedback
-    // names the solution only for players who are also allowed to study it.
-    may_see_solutions(headers, db_pool, quiz_id).await
+    Ok(())
 }
 
-/// Whether this viewer may see the quiz's solutions (ADR §4.1 quiz.study action).
-/// Without a database there is no ownership to check.
+/// One bounded lookup for the solo button, study and feedback after a miss.
+/// Read visibility and deadlines in the same snapshot, before locking the registry.
 async fn may_see_solutions(
     headers: &HeaderMap,
-    db_pool: &Option<sqlx::PgPool>,
+    state: &AppState,
     quiz_id: &str,
-) -> Result<bool, (StatusCode, String)> {
-    let Some(pool) = db_pool else {
-        return Ok(true);
-    };
-    let (owner_user_id, organization_id, visibility_str): (
-        Option<i64>,
-        Option<i64>,
-        Option<String>,
-    ) = sqlx::query_as(
-        "SELECT owner_id, organization_id, CAST(visibility AS TEXT) FROM quizzes WHERE id = $1",
-    )
-    .bind(quiz_id)
-    .fetch_optional(pool)
-    .await
-    .map_err(|e| {
-        (
-            StatusCode::INTERNAL_SERVER_ERROR,
-            format!("DB error: {}", e),
-        )
-    })?
-    .unwrap_or((None, None, Some("org".to_string())));
-    let visibility = visibility_str.map(|s| crate::db::types::QuizVisibility::from_str(&s));
-
-    let user_opt = if let Some(auth_header) = headers.get("authorization") {
-        if let Ok(auth_str) = auth_header.to_str() {
-            if let Some(token) = auth_str.strip_prefix("Bearer ") {
-                crate::db::users::session_user(pool, token)
-                    .await
-                    .ok()
-                    .flatten()
-            } else {
-                None
-            }
-        } else {
-            None
-        }
-    } else if let Some(token_header) = headers.get("x-manager-token") {
-        if let Ok(token_str) = token_header.to_str() {
-            crate::db::users::session_user(pool, token_str)
+) -> Result<(), &'static str> {
+    tokio::time::timeout(SOLUTION_LOOKUP_TIMEOUT, async {
+        let pool = state.db_pool.as_ref().ok_or("study_denied")?;
+        let token = headers
+            .get("authorization")
+            .and_then(|v| v.to_str().ok())
+            .and_then(|s| s.strip_prefix("Bearer "))
+            .or_else(|| headers.get("x-manager-token").and_then(|v| v.to_str().ok()));
+        let viewer = match token {
+            Some(token) => crate::db::users::session_user(pool, token)
                 .await
-                .ok()
-                .flatten()
-        } else {
-            None
-        }
-    } else {
-        None
-    };
-
-    let ctx = crate::auth::AuthContext {
-        actor_id: user_opt.as_ref().map(|u| u.user_id).unwrap_or(0),
-        actor_role: user_opt
-            .as_ref()
-            .map(|u| u.role.clone())
-            .unwrap_or_default(),
-        organization_id,
-        class_id: None,
-        student_id: None,
-    };
-
-    let resource = crate::auth::Resource {
-        resource_type: crate::auth::ResourceType::Quiz,
-        owner_user_id,
-        organization_id,
-        visibility,
-        class_id: None,
-        student_id: None,
-    };
-
-    Ok(matches!(
-        crate::auth::authorize(
-            &ctx,
-            &crate::auth::Action::Quiz(crate::auth::QuizAction::Study),
-            &resource,
-        ),
-        crate::auth::Decision::Allow
-    ))
+                .map_err(|_| "study_denied")?,
+            None => None,
+        };
+        let (owner, visibility, assignments) =
+            sqlx::query_as::<_, (Option<i64>, Option<String>, Vec<serde_json::Value>)>(
+                "SELECT owner_id, visibility::text, \
+                 ARRAY(SELECT metadata FROM assignments WHERE quiz_id = $1) \
+                 FROM quizzes WHERE id = $1",
+            )
+            .bind(quiz_id)
+            .fetch_optional(pool)
+            .await
+            .map_err(|_| "study_denied")?
+            .ok_or("study_denied")?;
+        let registry = state.registry.read().await;
+        solution_access(
+            viewer.as_ref(),
+            owner,
+            visibility.as_deref(),
+            &assignments,
+            &registry,
+            quiz_id,
+        )
+    })
+    .await
+    .unwrap_or(Err("study_denied"))
 }
 
 /// Study mode: return quiz questions WITH solutions for free-paced review.
-/// Checks authorization via ADR §4.1 quiz.study action (WP-2b).
 pub async fn handle_get_quiz_study(
     headers: HeaderMap,
     ConnectInfo(addr): ConnectInfo<SocketAddr>,
@@ -809,12 +781,9 @@ pub async fn handle_get_quiz_study(
         .ok_or_else(|| (StatusCode::NOT_FOUND, "Quiz not found".to_string()))?;
     drop(registry);
 
-    // WP-2b: Check authorization before returning study mode (solutions/answers).
-    // Study still serves public quizzes with open assignments. Ask the owner
-    // whether public quizzes should be eligible for graded assignments.
-    if !may_see_solutions(&headers, &state.db_pool, &quiz_id).await? {
-        return Err((StatusCode::FORBIDDEN, "Access denied".to_string()));
-    }
+    may_see_solutions(&headers, &state, &quiz_id)
+        .await
+        .map_err(|reason| (StatusCode::FORBIDDEN, reason.to_string()))?;
 
     let questions = serde_json::to_value(&quiz.questions)
         .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
@@ -924,6 +893,7 @@ fn validate_solo_answers(
 /// The leaderboard if an earlier delivery of this submission is stored.
 async fn confirm_stored_submission(
     state: &AppState,
+    headers: &HeaderMap,
     quiz_id: &str,
     payload: &SoloScoreRequest,
 ) -> Result<Option<Json<SoloScoreResponse>>, (StatusCode, String)> {
@@ -944,7 +914,7 @@ async fn confirm_stored_submission(
     if !stored {
         return Ok(None);
     }
-    solo_leaderboard(pool, quiz_id, assignment_id)
+    solo_leaderboard(state, headers, quiz_id, assignment_id)
         .await
         .map(Some)
 }
@@ -1031,7 +1001,8 @@ pub async fn handle_solo_score(
 
     // A retry whose first delivery was stored succeeds even if the quiz was edited
     // since, so it is recognised before its answers are checked against the quiz.
-    if let Some(confirmed) = confirm_stored_submission(&state, &quiz_id, &payload).await? {
+    if let Some(confirmed) = confirm_stored_submission(&state, &headers, &quiz_id, &payload).await?
+    {
         return Ok(confirmed);
     }
 
@@ -1049,7 +1020,7 @@ pub async fn handle_solo_score(
     {
         // The first delivery may have been stored since the lookup above, and the
         // quiz edited after it.
-        return confirm_stored_submission(&state, &quiz_id, &payload)
+        return confirm_stored_submission(&state, &headers, &quiz_id, &payload)
             .await?
             .ok_or(rejection);
     }
@@ -1172,14 +1143,21 @@ pub async fn handle_solo_score(
         }
     }
 
-    solo_leaderboard(pool, &quiz_id, payload.assignment_id.as_deref()).await
+    solo_leaderboard(&state, &headers, &quiz_id, payload.assignment_id.as_deref()).await
 }
 
 async fn solo_leaderboard(
-    pool: &sqlx::PgPool,
+    state: &AppState,
+    headers: &HeaderMap,
     quiz_id: &str,
     assignment_id: Option<&str>,
 ) -> Result<Json<SoloScoreResponse>, (StatusCode, String)> {
+    let pool = state.db_pool.as_ref().ok_or_else(|| {
+        (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "database not configured".to_string(),
+        )
+    })?;
     // SELECT leaderboard: ORDER BY score DESC LIMIT 1000
     // SEC-#856: Filter leaderboard scope to prevent cross-assignment leaks:
     // - If assignment_id was submitted: return ONLY results from that assignment
@@ -1216,7 +1194,16 @@ async fn solo_leaderboard(
         )
         .collect();
 
-    Ok(Json(SoloScoreResponse { leaderboard }))
+    // A game may have started since the solo screen opened, or the run resumed offline.
+    let study_allowed = if assignment_id.is_none() {
+        Some(may_see_solutions(headers, state, quiz_id).await.is_ok())
+    } else {
+        None
+    };
+    Ok(Json(SoloScoreResponse {
+        leaderboard,
+        study_allowed,
+    }))
 }
 
 #[cfg(test)]
@@ -1692,6 +1679,174 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn solution_access_matrix_includes_lobby_and_ignores_finished_games() {
+        use crate::db::users::AuthUser;
+        use razzoozle_engine::state::GamePhase;
+        let mut quiz = test_quiz();
+        quiz.questions[0].answers = Some(vec!["Basel".into(), "Bern".into()]);
+        let state = solo_test_state("quiz", quiz.clone()).await;
+        let mut registry = state.registry.write().await;
+        let (game_id, _, _) = registry
+            .create_game(
+                "host".into(),
+                Some("quiz".into()),
+                "client".into(),
+                None,
+                false,
+                serde_json::json!({}),
+                None,
+            )
+            .unwrap();
+        let game = registry.get_game_by_id(&game_id).unwrap();
+        assert_eq!(game.lock().unwrap().engine.phase, GamePhase::ShowRoom);
+        assert!(solution_access(None, None, Some("org"), &[], &registry, "other").is_ok());
+
+        let free = Ok(());
+        let denied = Err("study_denied");
+        let shared = [
+            Err("game_live"),
+            Err("game_live"),
+            Err("assignment_open"),
+            free,
+        ];
+        let open = [serde_json::json!({"deadline": 1}), serde_json::json!({})];
+        let closed = &open[..1];
+        for (visibility, expected) in [
+            (Some("org"), shared),
+            (Some("link"), shared),
+            (Some("public"), shared),
+            (Some("private"), [denied; 4]),
+            (Some("invalid"), [denied; 4]),
+            (None, [denied; 4]),
+        ] {
+            for (role, id, results) in [
+                (None, 0, expected),
+                (Some("student"), 7, expected),
+                (Some("user"), 8, expected),
+                (Some("lehrkraft"), 9, expected),
+                (Some("lehrkraft"), 1, [free; 4]),
+                (Some("user"), 1, [free; 4]),
+                (Some("admin"), 2, [free; 4]),
+            ] {
+                let viewer = role.map(|role| AuthUser {
+                    user_id: id,
+                    role: role.into(),
+                });
+                for ((phase, assignments), result) in [
+                    (GamePhase::ShowRoom, closed),
+                    (GamePhase::SelectAnswer, closed),
+                    (GamePhase::Finished, &open[..]),
+                    (GamePhase::Finished, closed),
+                ]
+                .into_iter()
+                .zip(results)
+                {
+                    game.lock().unwrap().engine.phase = phase;
+                    let access = solution_access(
+                        viewer.as_ref(),
+                        Some(1),
+                        visibility,
+                        assignments,
+                        &registry,
+                        "quiz",
+                    );
+                    assert_eq!(access, result, "{role:?}/{id} {visibility:?} {phase:?}");
+                    let q = &quiz.questions[0];
+                    let input = solo_answer_input("quiz", 0, q, Some(0.0), None, None);
+                    let answer = check_answer_response(q, input, std::future::ready(access)).await;
+                    assert_eq!(
+                        answer.correct_answer.as_deref(),
+                        result.ok().map(|_| "Bern")
+                    );
+                }
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn missing_visibility_keeps_solutions_off_all_three_routes() {
+        let mut quiz = test_quiz();
+        quiz.questions[0].answers = Some(vec!["Basel".into(), "Bern".into()]);
+        let mut state = solo_test_state("missing", quiz).await;
+        assert_no_solutions(state.clone()).await;
+        let pool = sqlx::postgres::PgPoolOptions::new()
+            .connect_lazy("postgres://127.0.0.1:1/none")
+            .unwrap();
+        pool.close().await;
+        state.db_pool = Some(pool);
+        assert_no_solutions(state).await;
+    }
+
+    async fn assert_no_solutions(state: AppState) {
+        let peer = ConnectInfo(SocketAddr::from(([10, 77, 3, 4], 1)));
+        let id = || Path("missing".to_string());
+        let state = axum::extract::State(state);
+        let study = handle_get_quiz_study(HeaderMap::new(), peer, id(), state.clone()).await;
+        assert_eq!(study.unwrap_err().0, StatusCode::FORBIDDEN);
+        let Json(solo) = handle_get_quiz_solo(HeaderMap::new(), peer, id(), state.clone())
+            .await
+            .unwrap();
+        let wire = serde_json::to_value(solo).unwrap();
+        assert_eq!(wire["studyAllowed"], false);
+        assert_eq!(
+            wire["questions"][0],
+            serde_json::json!({
+                "question": "Test?", "type": "choice", "answers": ["Basel", "Bern"], "time": 10, "cooldown": 1
+            })
+        );
+        let Json(answer) = handle_check_answer(
+            HeaderMap::new(),
+            peer,
+            id(),
+            state,
+            Json(
+                serde_json::from_value(serde_json::json!({"questionIndex":0,"answerId":0}))
+                    .unwrap(),
+            ),
+        )
+        .await
+        .unwrap();
+        assert!(!answer.correct);
+        assert!(serde_json::to_value(answer)
+            .unwrap()
+            .get("correctAnswer")
+            .is_none());
+    }
+
+    #[test]
+    fn assignment_and_live_question_do_not_carry_study_answers() {
+        use serde_json::json;
+        let assignment: super::super::assignments::Assignment = serde_json::from_value(json!({
+            "id": "work", "quizzId": "quiz", "createdAt": 1, "showCorrectAnswers": true,
+            "solutions": [1], "correctAnswer": "Bern", "questions": test_quiz().questions,
+        }))
+        .unwrap();
+        assert_eq!(
+            serde_json::to_value(assignment).unwrap(),
+            json!({
+                "id": "work", "quizzId": "quiz", "createdAt": 1, "showCorrectAnswers": true,
+            })
+        );
+        let mut question = test_quiz().questions.remove(0);
+        question.answers = Some(vec!["Basel".into(), "Bern".into()]);
+        let data = crate::socket::lifecycle::build_select_answer_data(
+            &question, 1, 0, 0, 10000, None, None, None, None,
+        );
+        let event = razzoozle_protocol::status::GameStatus::SelectAnswer(data);
+        let wire = serde_json::to_value(event).unwrap();
+        assert_eq!(wire["data"]["answers"], json!(["Basel", "Bern"]));
+        for key in [
+            "solutions",
+            "correctAnswer",
+            "studyAllowed",
+            "quizId",
+            "quizzId",
+        ] {
+            assert!(wire["data"].get(key).is_none(), "{wire}");
+        }
+    }
+
+    #[tokio::test]
     async fn check_answer_names_the_solution_only_after_a_scored_miss() {
         let mut choice = test_question(QuestionType::Choice);
         choice.answers = Some(vec!["Basel".to_string(), "Bern".to_string()]);
@@ -1706,47 +1861,30 @@ mod tests {
         ]))
         .unwrap();
         sequence.correct_order = Some(["a", "b"].map(String::from).to_vec());
-        let mut quiz = test_quiz();
-        quiz.questions = vec![choice, poll, sentence, sequence];
-        let open = solo_test_state("solution", quiz).await;
-        // The visibility lookup fails here, so nothing may be revealed.
-        let mut unknown = open.clone();
-        unknown.db_pool = Some(
-            sqlx::postgres::PgPoolOptions::new()
-                .acquire_timeout(std::time::Duration::from_millis(200))
-                .connect_lazy("postgres://127.0.0.1:1/none")
-                .unwrap(),
-        );
-
-        for (state, question_index, answer_id, solution) in [
-            (&open, 0, Some(0), Some("Bern")),
-            (&open, 0, None, Some("Bern")),
-            (&open, 0, Some(1), None),
-            (&open, 1, Some(0), None),
-            (&open, 2, None, Some("Der Hund bellt.")),
-            (&open, 3, None, Some("Anfang → Ende")),
-            (&unknown, 0, Some(0), None),
+        for (question, answer_id, solution) in [
+            (&choice, Some(0), Some("Bern")),
+            (&choice, None, Some("Bern")),
+            (&choice, Some(1), None),
+            (&poll, Some(0), None),
+            (&sentence, None, Some("Der Hund bellt.")),
+            (&sequence, None, Some("Anfang → Ende")),
         ] {
-            let Json(response) = handle_check_answer(
-                HeaderMap::new(),
-                ConnectInfo(SocketAddr::from(([10, 77, 3, 1], 1))),
-                Path("solution".to_string()),
-                axum::extract::State(state.clone()),
-                Json(CheckAnswerRequest {
-                    question_index,
-                    answer_id: answer_id.map(f64::from),
-                    answer_ids: None,
-                    answer_text: None,
-                }),
-            )
-            .await
-            .expect("the verdict arrives with or without the solution");
+            let input = solo_answer_input(
+                "solution",
+                0,
+                question,
+                answer_id.map(f64::from),
+                None,
+                None,
+            );
+            let response = check_answer_response(question, input, std::future::ready(Ok(()))).await;
             assert_eq!(response.correct, answer_id == Some(1));
             let wire = serde_json::to_value(&response).unwrap();
             assert_eq!(
                 wire.get("correctAnswer").and_then(|value| value.as_str()),
                 solution,
-                "question {question_index}, answer {answer_id:?}"
+                "question {:?}, answer {answer_id:?}",
+                question.r#type
             );
         }
     }
@@ -2133,8 +2271,10 @@ mod tests {
         };
         let response = SoloScoreResponse {
             leaderboard: vec![entry],
+            study_allowed: None,
         };
         let json = serde_json::to_value(&response).unwrap();
+        assert!(json.get("studyAllowed").is_none());
         let entry_json = &json["leaderboard"][0];
         assert_eq!(entry_json["playerName"], "Alex");
         assert_eq!(entry_json["score"], 667);

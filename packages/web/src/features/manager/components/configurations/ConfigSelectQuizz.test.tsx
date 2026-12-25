@@ -445,6 +445,26 @@ it("clears a selected quiz when search only shows a different quiz", async () =>
   }
 })
 
+it("copies separate solo and study links and tells teachers when study is blocked", async () => {
+  currentUseConfig.mockReturnValue(fullConfig)
+  const container = await mount(<ConfigSelectQuizz />)
+  const writeText = vi.fn().mockResolvedValue(undefined)
+  vi.stubGlobal("navigator", { clipboard: { writeText } })
+  Object.assign(window, { location: { origin: "https://quiz.test" } })
+  try {
+    await clickOn(container, "quizz-row-q-1")
+    await clickOn(container, "play-copy-btn")
+    await clickOn(container, "play-copy-study-btn")
+    expect(writeText.mock.calls).toEqual([
+      ["https://quiz.test/quizz/q-1/solo"],
+      ["https://quiz.test/quizz/q-1/study"],
+    ])
+    expect(toast.success).toHaveBeenLastCalledWith(expect.stringContaining("manager:selectQuizz.studyLinkHint"))
+  } finally {
+    await resetHarness()
+  }
+})
+
 it("sends the only allowed end screen when opening the lobby", async () => {
   currentUseConfig.mockReturnValue({
     quizz: [QUIZZ],
@@ -570,7 +590,7 @@ describe("ConfigSelectQuizz — compact footer migration (WP wp-ea1a389d5d03)", 
     expect(html).toContain('data-testid="play-options-panel"')
   })
 
-  it("registers a compact ActionFooterCompact bar with instanceId=play and three icon actions", () => {
+  it("registers the solo and study links alongside options and start", () => {
     const html = renderPlay()
 
     expect(html).toContain('data-testid="action-footer-compact"')
@@ -578,6 +598,8 @@ describe("ConfigSelectQuizz — compact footer migration (WP wp-ea1a389d5d03)", 
     expect(html).toMatch(/<div[^>]*role="group"[^>]*aria-label="Page actions"/)
 
     expect(html).toContain('data-testid="play-copy-btn"')
+    expect(html).toContain('data-testid="play-copy-study-btn"')
+    expect(html).toContain("manager:selectQuizz.copyStudyLink")
     expect(html).toContain('data-testid="play-options-btn"')
     expect(html).toContain('data-testid="quizz-start-btn"')
     expect(html).toContain('data-action-key="play-copy"')

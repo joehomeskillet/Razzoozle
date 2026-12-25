@@ -732,6 +732,8 @@
   },
   "selectQuizz": {
     "copySoloLink": "Copier le lien solo",
+    "copyStudyLink": "Copier le lien de révision",
+    "studyLinkHint": "Les enfants ne voient pas les réponses si le quiz est privé, si un devoir noté est encore ouvert ou si une partie est en cours.",
     "meta": {
       "questions": "Questions",
       "questions_one": "{{count}} question",

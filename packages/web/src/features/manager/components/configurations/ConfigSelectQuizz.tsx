@@ -654,16 +654,18 @@ const ConfigSelectQuizz = () => {
     }
   }, [isConnected])
 
-  const handleCopySoloLink = async () => {
+  const handleCopyLink = async (mode: "solo" | "study") => {
     if (!selected) {
       return
     }
 
     try {
       await navigator.clipboard.writeText(
-        `${window.location.origin}/quizz/${selected}/solo`,
+        `${window.location.origin}/quizz/${encodeURIComponent(selected)}/${mode}`,
       )
-      toast.success(t("common:copied"))
+      toast.success(mode === "study"
+        ? `${t("common:copied")} ${t("manager:selectQuizz.studyLinkHint")}`
+        : t("common:copied"))
     } catch {
       toast.error(t("manager:result.share.copyFailed"))
     }
@@ -1029,9 +1031,17 @@ const ConfigSelectQuizz = () => {
             intent: "secondary",
             testId: "play-copy-btn",
             label: t("manager:selectQuizz.copySoloLink"),
-            onClick: () => {
-              void handleCopySoloLink()
-            },
+            onClick: () => void handleCopyLink("solo"),
+            disabled: actionDisabledReasons.copy !== undefined,
+            disabledReason: actionDisabledReasons.copy,
+          },
+          {
+            key: "play-copy-study",
+            iconName: "Eye",
+            intent: "secondary",
+            testId: "play-copy-study-btn",
+            label: `${t("manager:selectQuizz.copyStudyLink")}. ${t("manager:selectQuizz.studyLinkHint")}`,
+            onClick: () => void handleCopyLink("study"),
             disabled: actionDisabledReasons.copy !== undefined,
             disabledReason: actionDisabledReasons.copy,
           },

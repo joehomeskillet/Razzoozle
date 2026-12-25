@@ -828,6 +828,9 @@
     "markedOnScreen": "Les cibles sont aussi indiquées sur le grand écran."
   },
   "study": {
+    "assignmentOpen": "Ce quiz fait partie d’un devoir. Tu pourras réviser ici quand le devoir sera terminé.",
+    "gameLive": "Un groupe joue à ce quiz en ce moment. Tu pourras réviser ici après la partie.",
+    "denied": "Tu ne peux pas voir les réponses pour le moment. Tu peux jouer en solo.",
     "badge": "Étude",
     "progress": "Question {{n}} sur {{total}}",
     "correctAnswer": "Bonne réponse",
