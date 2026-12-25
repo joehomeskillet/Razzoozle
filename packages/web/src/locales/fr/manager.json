@@ -1169,6 +1169,7 @@
   "templates": {
     "title": "Modèles",
     "use": "Utiliser",
+    "draft": "Brouillon",
     "open": "À partir d’un modèle",
     "dialogTitle": "Choisir un modèle",
     "searchPlaceholder": "Rechercher des modèles",

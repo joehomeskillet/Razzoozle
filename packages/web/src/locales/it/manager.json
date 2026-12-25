@@ -1169,6 +1169,7 @@
   "templates": {
     "title": "Modelli",
     "use": "Usa",
+    "draft": "Bozza",
     "open": "Da modello",
     "dialogTitle": "Scegli modello",
     "searchPlaceholder": "Cerca modelli",

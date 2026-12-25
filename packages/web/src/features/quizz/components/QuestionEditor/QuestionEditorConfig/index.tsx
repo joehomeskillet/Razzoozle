@@ -56,6 +56,7 @@ const FIELD_LABELS: Record<string, string> = {
   sentence: "quizz:typechange.fieldLabels.sentence",
   tokens: "quizz:typechange.fieldLabels.tokens",
   posSet: "quizz:typechange.fieldLabels.posSet",
+  disabledTokens: "quizz:typechange.fieldLabels.disabledTokens",
   tolerance: "quizz:typechange.fieldLabels.tolerance",
   decimals: "quizz:typechange.fieldLabels.decimals",
 }

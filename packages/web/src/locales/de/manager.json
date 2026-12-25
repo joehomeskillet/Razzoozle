@@ -1169,6 +1169,7 @@
   "templates": {
     "title": "Vorlagen",
     "use": "Verwenden",
+    "draft": "Entwurf",
     "open": "Aus Vorlage",
     "dialogTitle": "Vorlage wählen",
     "searchPlaceholder": "Vorlage suchen",

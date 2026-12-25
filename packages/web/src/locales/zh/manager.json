@@ -1169,6 +1169,7 @@
   "templates": {
     "title": "模板",
     "use": "使用",
+    "draft": "草稿",
     "open": "从模板创建",
     "dialogTitle": "选择模板",
     "searchPlaceholder": "搜索模板",
