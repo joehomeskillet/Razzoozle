@@ -37,11 +37,11 @@ use std::sync::{Arc, Mutex};
 use tokio::sync::RwLock;
 use tracing::{info, warn};
 
+use super::finish_and_broadcast;
 use super::flower_battle_emit::{
-    emit_flb_snapshot, emit_game_completed, emit_player_statuses, emit_powerup_offered,
-    emit_round_resolved, is_flower_battle,
+    emit_flb_snapshot, emit_player_statuses, emit_powerup_offered, emit_round_resolved,
+    is_flower_battle,
 };
-use super::{broadcast_finale, save_finished_result};
 
 // Vote resolve lives in flower_battle_votes_tick (L-03/L-04).
 pub use super::flower_battle_votes_tick::resolve_votes_before_reveal;
@@ -121,26 +121,7 @@ pub async fn after_reveal_tick(
         }
     }
 
-    // The winner events below already reveal the result, so save it first.
-    if !save_finished_result(registry, game_id).await {
-        return true;
-    }
-    {
-        let mut game = game_ref.lock().unwrap();
-        let winner_team_ids = game
-            .flower_battle_winner_team_ids
-            .clone()
-            .unwrap_or_default();
-        emit_game_completed(io, game_id, &winner_team_ids);
-        emit_flb_snapshot(io, game_id, &game);
-        info!(
-            "FLB early finish: gameId={} winners={:?}",
-            game_id, winner_team_ids
-        );
-        // The payload must observe victory and every tied winner.
-        emit_player_statuses(io, game_id, &mut game);
-    }
-    broadcast_finale(io, game_ref, game_id);
+    finish_and_broadcast(io, game_ref, game_id, registry).await;
     true
 }
 

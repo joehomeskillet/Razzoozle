@@ -239,7 +239,9 @@ fn personalize_finished_reconnect(
     serde_json::Value,
     Option<razzoozle_protocol::experience::ExperienceTransition>,
 ) {
-    let fallback_status = if game.engine.phase == razzoozle_engine::state::GamePhase::Finished {
+    let fallback_status = if game.engine.phase == razzoozle_engine::state::GamePhase::Finished
+        && !game.finale_pending()
+    {
         serde_json::json!({ "name": "FINISHED", "data": {} })
     } else {
         fallback_status

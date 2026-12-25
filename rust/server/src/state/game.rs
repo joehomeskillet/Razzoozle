@@ -488,12 +488,17 @@ impl Game {
         }
     }
 
+    /// The engine has settled the result, but the lifecycle has yet to release it.
+    pub(crate) fn finale_pending(&self) -> bool {
+        self.engine.phase == GamePhase::Finished && !self.finish_broadcast_done
+    }
+
     /// Status block for manager:successReconnect — last recorded manager status
     /// when available; otherwise phase wire-name + waitingForPlayers fallback.
     /// ShowRoom (lobby) without a recorded status returns SHOW_ROOM with invite
     /// + teamMode so the manager UI can restore the lobby, not a bare WAIT.
     pub fn manager_reconnect_status(&self) -> (String, serde_json::Value) {
-        if let Some((s, data)) = &self.last_manager_status {
+        if let Some((s, data)) = self.reconnect_status() {
             return (Self::status_wire_name(s), data.clone());
         }
         if self.engine.phase == GamePhase::ShowRoom {
@@ -507,7 +512,7 @@ impl Game {
             );
         }
         (
-            Self::phase_wire_name(self.engine.phase),
+            self.reconnect_phase_name(),
             serde_json::json!({ "text": "game:waitingForPlayers" }),
         )
     }
@@ -519,10 +524,16 @@ impl Game {
     /// The finale is the exception: displays get it as a results projection, and
     /// a late one needs that projection as a status to render the podium.
     pub fn display_join_status(&self) -> (String, serde_json::Value) {
-        if let Some(finished) = self.display_finished_data() {
-            return ("FINISHED".to_string(), serde_json::json!(finished));
+        if !self.finale_pending() {
+            if let Some(finished) = self.display_finished_data() {
+                return ("FINISHED".to_string(), serde_json::json!(finished));
+            }
         }
-        if let Some((status, data)) = &self.last_display_status {
+        if let Some((status, data)) = self
+            .last_display_status
+            .as_ref()
+            .filter(|(status, _)| *status != Status::Finished || !self.finale_pending())
+        {
             return (Self::status_wire_name(status), data.clone());
         }
         if self.engine.phase == GamePhase::ShowRoom {
@@ -569,13 +580,27 @@ impl Game {
     /// Status block for player:successReconnect — replay a recorded status when
     /// available; otherwise preserve the player phase fallback (ShowRoom = WAIT).
     pub fn player_reconnect_status(&self) -> (String, serde_json::Value) {
-        if let Some((s, data)) = &self.last_manager_status {
+        if let Some((s, data)) = self.reconnect_status() {
             return (Self::status_wire_name(s), data.clone());
         }
         (
-            Self::phase_wire_name(self.engine.phase),
+            self.reconnect_phase_name(),
             serde_json::json!({ "text": "game:waitingForPlayers" }),
         )
+    }
+
+    fn reconnect_status(&self) -> Option<&(Status, serde_json::Value)> {
+        self.last_manager_status
+            .as_ref()
+            .filter(|(status, _)| *status != Status::Finished || !self.finale_pending())
+    }
+
+    fn reconnect_phase_name(&self) -> String {
+        if self.finale_pending() {
+            "WAIT".to_owned()
+        } else {
+            Self::phase_wire_name(self.engine.phase)
+        }
     }
 
     /// Full `GameStatus` round-trip from the stored `(Status, data)` tuple.

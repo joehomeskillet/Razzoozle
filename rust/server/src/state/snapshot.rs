@@ -4,6 +4,7 @@ use razzoozle_engine::state::GamePhase;
 use razzoozle_protocol::experience::FinalResultsProjection;
 use serde::Deserialize;
 use std::fs;
+use std::io::Write;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicI32, Ordering};
 use std::sync::Arc;
@@ -921,7 +922,8 @@ fn game_from_snapshot_with_version(
         flower_battle_winner_team_ids: snap
             .get("flowerBattleWinnerTeamIds")
             .and_then(|v| serde_json::from_value(v.clone()).ok()),
-        finish_broadcast_done: finale_broadcast_done(snap).unwrap_or(false),
+        finish_broadcast_done: finale_broadcast_done(snap)
+            .unwrap_or_else(|| snap.get("phase").and_then(|v| v.as_str()) == Some("FINISHED")),
         // WP #939A: garden-background seed (v7); v1–v6 snapshots omit it →
         // safe static default (0), never re-rolled at restore time so a
         // restore stays idempotent/deterministic given the same raw snapshot.
@@ -1071,15 +1073,42 @@ pub fn resume_plan_from_snapshot(snap: &serde_json::Value) -> Option<ResumePlan>
 /// a newer file, and all writers share one temp file.
 static SNAPSHOT_WRITE_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
+#[cfg(test)]
+type FinaleRenameBarrier = (
+    tokio::sync::oneshot::Sender<()>,
+    std::sync::mpsc::Receiver<()>,
+);
+#[cfg(test)]
+pub(super) static BEFORE_FINALE_RENAME: std::sync::Mutex<Option<FinaleRenameBarrier>> =
+    std::sync::Mutex::new(None);
+
 /// Save all in-flight games to disk. Filters out trivially-empty games (no players, not started).
 /// Atomic write via temp file + rename to prevent corruption on crash mid-write.
 /// Crash-guarded: a write failure logs a warning but never throws.
 pub(crate) async fn save_snapshot(
     registry: &RwLock<GameRegistry>,
 ) -> Result<Vec<Arc<PendingGameResult>>, String> {
-    let _write_guard = SNAPSHOT_WRITE_LOCK.lock().await;
+    save_snapshot_impl(registry, false).await
+}
+
+pub(crate) async fn save_finale_snapshot(registry: &RwLock<GameRegistry>) -> Result<(), String> {
+    save_snapshot_impl(registry, true).await.map(|_| ())
+}
+
+async fn save_snapshot_impl(
+    registry: &RwLock<GameRegistry>,
+    durable: bool,
+) -> Result<Vec<Arc<PendingGameResult>>, String> {
+    let (mut registry, write_guard) = loop {
+        let registry = registry.write().await;
+        if let Ok(write_guard) = SNAPSHOT_WRITE_LOCK.try_lock() {
+            break (registry, write_guard);
+        }
+        drop(registry);
+        // Wait for the current writer before retrying both guards.
+        drop(SNAPSHOT_WRITE_LOCK.lock().await);
+    };
     let (payload, pending_results) = {
-        let mut registry = registry.write().await;
         let GameRegistry {
             games_by_id,
             result_outbox,
@@ -1105,25 +1134,52 @@ pub(crate) async fn save_snapshot(
         });
         (payload, pending_results)
     };
-
-    let dir = snapshot_dir();
-    fs::create_dir_all(&dir).map_err(|e| format!("Failed to create snapshot directory: {}", e))?;
+    drop(registry);
 
     let file = snapshot_file();
-    let tmp = file.with_extension("json.tmp");
-
-    tokio::fs::write(
-        &tmp,
-        serde_json::to_string(&payload).map_err(|e| e.to_string())?,
-    )
+    // A finale may time out while the disk is busy. The writer keeps its guard
+    // until the blocking operation ends, even when the caller has stopped waiting.
+    tokio::task::spawn_blocking(move || {
+        let _write_guard = write_guard;
+        let dir = file.parent().expect("snapshot file has a directory");
+        fs::create_dir_all(dir).map_err(|e| format!("Failed to create snapshot directory: {e}"))?;
+        let tmp = file.with_extension("json.tmp");
+        let payload = serde_json::to_vec(&payload).map_err(|e| e.to_string())?;
+        let mut temp_file = fs::File::create(&tmp)
+            .map_err(|e| format!("Failed to create snapshot temp file: {e}"))?;
+        temp_file
+            .write_all(&payload)
+            .map_err(|e| format!("Failed to write snapshot temp file: {e}"))?;
+        if durable {
+            temp_file
+                .sync_all()
+                .map_err(|e| format!("Failed to sync finale snapshot file: {e}"))?;
+            #[cfg(test)]
+            {
+                let barrier = BEFORE_FINALE_RENAME.lock().unwrap().take();
+                if let Some((ready, release)) = barrier {
+                    ready.send(()).ok();
+                    release.recv().ok();
+                }
+            }
+        }
+        drop(temp_file);
+        fs::rename(&tmp, &file).map_err(|e| format!("Failed to rename snapshot temp file: {e}"))?;
+        if durable {
+            fs::File::open(dir)
+                .and_then(|directory| directory.sync_all())
+                .map_err(|e| format!("Failed to sync finale snapshot directory: {e}"))?;
+            // The snapshot directory can be new on the first write.
+            if let Some(parent) = dir.parent().filter(|path| !path.as_os_str().is_empty()) {
+                fs::File::open(parent)
+                    .and_then(|directory| directory.sync_all())
+                    .map_err(|e| format!("Failed to sync finale snapshot parent directory: {e}"))?;
+            }
+        }
+        Ok(pending_results)
+    })
     .await
-    .map_err(|e| format!("Failed to write snapshot temp file: {}", e))?;
-
-    tokio::fs::rename(&tmp, &file)
-        .await
-        .map_err(|e| format!("Failed to rename snapshot temp file: {}", e))?;
-
-    Ok(pending_results)
+    .map_err(|e| format!("Snapshot writer failed: {e}"))?
 }
 
 /// Retry each write from the saved snapshot once per pass. This keeps the

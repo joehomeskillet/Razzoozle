@@ -241,7 +241,7 @@ pub(crate) fn build_player_finale_replay(
     game: &Game,
     client_id: &str,
 ) -> Option<(GameStatus, ExperienceTransition)> {
-    if game.engine.phase != GamePhase::Finished {
+    if game.engine.phase != GamePhase::Finished || game.finale_pending() {
         return None;
     }
     let player = game
@@ -413,6 +413,9 @@ pub(crate) fn emit_pyramid_item_update(io: &SocketIo, game_ref: &Arc<Mutex<Game>
 fn result_window_experience_phases(game: &Game) -> Vec<ExperiencePhase> {
     if active_experience_mode(game).is_none() {
         return Vec::new();
+    }
+    if game.finale_pending() {
+        return vec![ExperiencePhase::AnswersLocked];
     }
     if game.finish_broadcast_done
         || game.engine.phase == GamePhase::Finished
@@ -838,7 +841,9 @@ pub fn complete_manager_reconnect(
     // surfaces SHOW_ROOM inside successReconnect.
     if authoritative_status_allowed {
         if let Some(game_status) = game.last_manager_game_status() {
-            emit_reconnect_event(socket, constants::game::STATUS, &game_status);
+            if !matches!(game_status, GameStatus::Finished(_)) || !game.finale_pending() {
+                emit_reconnect_event(socket, constants::game::STATUS, &game_status);
+            }
         }
     }
 
@@ -857,6 +862,9 @@ pub fn complete_manager_reconnect(
     for transition in reconnect_experience_transitions(&game, was_display_member) {
         emit_reconnect_event(socket, constants::experience::TRANSITION, &transition);
     }
+    if let Some(completed) = flower_battle_emit::completed_payload(&game) {
+        emit_reconnect_event(socket, constants::flower_battle::GAME_COMPLETED, &completed);
+    }
 }
 
 /// Replay `game:flowerBattle:snapshot` directly to a single reconnecting socket.
@@ -872,8 +880,8 @@ fn emit_flb_snapshot_to_socket(socket: &SocketRef, game: &Game) {
         "gameId": game.game_id,
         "growthStage": game.flower_battle_effects.growth_stage,
         "sunPoints": game.flower_battle_sun_points,
-        "winnerTeamIds": game.flower_battle_winner_team_ids,
-        "victoryResolved": game.flower_battle_effects.victory_resolved,
+        "winnerTeamIds": game.flower_battle_winner_team_ids.as_ref().filter(|_| !game.finale_pending()),
+        "victoryResolved": game.flower_battle_effects.victory_resolved && !game.finale_pending(),
         "offers": game.flower_battle_offers.values().cloned().collect::<Vec<_>>(),
     });
     if let Err(error) = socket.emit(constants::flower_battle::SNAPSHOT, &payload) {
@@ -1023,6 +1031,9 @@ pub fn build_current_experience_transition(
     game: &Game,
     mode: ExperienceMode,
 ) -> ExperienceTransition {
+    if game.finale_pending() {
+        return build_experience_transition(game, mode, ExperiencePhase::AnswersLocked, false);
+    }
     let phase = game
         .last_manager_status
         .as_ref()
@@ -1698,6 +1709,7 @@ pub(crate) mod tests {
             ExperienceMode::FlowerBattle,
         ] {
             let mut game = flower_game(GamePhase::Finished);
+            game.finish_broadcast_done = true;
             game.selected_modes.experience_mode = Some(mode);
             game.record_last_manager_status(&GameStatus::Finished(FinishedData {
                 subject: "private".into(),
@@ -2227,6 +2239,7 @@ pub(crate) mod tests {
     #[test]
     fn terminal_ordering_game_complete_no_later_resolution() {
         let mut game = flower_game(GamePhase::Finished);
+        game.finish_broadcast_done = true;
         game.flower_battle_effects.victory_resolved = true;
         let phases = result_window_experience_phases(&game);
         assert_eq!(phases, vec![ExperiencePhase::GameComplete]);
@@ -2516,6 +2529,7 @@ pub(crate) mod tests {
         let game_id = "g-finale-satellite-reconnect";
         let (client, _io, socket, server) = PollingSocketClient::connect().await;
         let mut game = flower_game(GamePhase::Finished);
+        game.finish_broadcast_done = true;
         game.game_id = game_id.into();
         game.selected_modes.experience_mode = Some(ExperienceMode::PyramidClimb);
         game.record_last_manager_status(&GameStatus::Finished(FinishedData {
@@ -2666,7 +2680,8 @@ pub(crate) mod tests {
 
     #[test]
     fn build_current_experience_transition_falls_back_to_engine_phase_game_complete() {
-        let game = flower_game(GamePhase::Finished);
+        let mut game = flower_game(GamePhase::Finished);
+        game.finish_broadcast_done = true;
         assert!(game.last_manager_status.is_none());
         let transition = build_current_experience_transition(&game, ExperienceMode::FlowerBattle);
         assert_eq!(transition.phase, ExperiencePhase::GameComplete);

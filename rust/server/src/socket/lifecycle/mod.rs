@@ -709,32 +709,26 @@ impl PendingGameResult {
 }
 
 const RESULT_SAVE_RETRY: Duration = Duration::from_secs(1);
+const RESULT_SAVE_DEADLINE: Duration = Duration::from_secs(5);
 
-/// Save the finished game and its pending result to disk. Runs before anything
-/// final is shown: the periodic snapshot can be seconds old, and a crash would
-/// otherwise reopen the last question and lose the result players already saw.
-///
-/// A failed write is retried until it succeeds. Returns `false` when the game
-/// was removed in the meantime: there is no finale left to show.
-#[must_use]
-pub(crate) async fn save_finished_result(
-    registry: Option<&RwLock<GameRegistry>>,
-    game_id: &str,
-) -> bool {
-    let Some(registry) = registry else {
-        return true;
-    };
-    while let Err(error) = crate::state::snapshot::save_snapshot(registry).await {
-        warn!(
-            "Finale waits for the result to be saved: gameId={}: {}",
-            game_id, error
-        );
-        if registry.read().await.get_game_by_id(game_id).is_none() {
-            return false;
+async fn save_finished_result(registry: &RwLock<GameRegistry>, game_id: &str) {
+    let save = async {
+        while let Err(error) = crate::state::snapshot::save_finale_snapshot(registry).await {
+            warn!("Finale waits for the result to be saved: gameId={game_id}: {error}");
+            if registry.read().await.get_game_by_id(game_id).is_none() {
+                return;
+            }
+            tokio::time::sleep(RESULT_SAVE_RETRY).await;
         }
-        tokio::time::sleep(RESULT_SAVE_RETRY).await;
+    };
+    if tokio::time::timeout(RESULT_SAVE_DEADLINE, save)
+        .await
+        .is_err()
+    {
+        warn!(
+            "Finale snapshot deadline exceeded; publishing with result still pending: gameId={game_id}"
+        );
     }
-    true
 }
 
 /// Save the result, then broadcast the finale. Reached from both FINISHED sites in
@@ -751,16 +745,38 @@ pub(crate) async fn finish_and_broadcast(
     game_id: &str,
     registry: Option<&RwLock<GameRegistry>>,
 ) {
+    finish_with(io, game_ref, game_id, registry, || {}).await;
+}
+
+async fn finish_with(
+    io: &SocketIo,
+    game_ref: &Arc<Mutex<Game>>,
+    game_id: &str,
+    registry: Option<&RwLock<GameRegistry>>,
+    before_broadcast: impl FnOnce(),
+) {
     {
         let mut game = game_ref.lock().unwrap();
-        if !game.finish_broadcast_done {
-            game.engine.phase = GamePhase::Finished;
+        if game.finish_broadcast_done {
+            return;
         }
+        game.engine.phase = GamePhase::Finished;
     }
     // Saved while the broadcast is still pending, so a restart repeats it. The
     // snapshot worker moves the saved result to the database.
-    if save_finished_result(registry, game_id).await {
-        broadcast_finale(io, game_ref, game_id);
+    if let Some(registry) = registry {
+        save_finished_result(registry, game_id).await;
+        let registry = registry.read().await;
+        // Removal and RESET hold the registry write guard. Keep the read guard
+        // through the synchronous emit so RESET cannot overtake the finale.
+        if registry
+            .get_game_by_id(game_id)
+            .is_some_and(|current| Arc::ptr_eq(&current, game_ref))
+        {
+            broadcast_finale(io, game_ref, game_id, before_broadcast);
+        }
+    } else {
+        broadcast_finale(io, game_ref, game_id, before_broadcast);
     }
 }
 
@@ -768,13 +784,26 @@ pub(crate) async fn finish_and_broadcast(
 /// recap), at most once per game. The caller has saved the result. One lock
 /// covers the marker, FINISHED and the results projection, so a snapshot sees
 /// either all of them or none.
-pub(crate) fn broadcast_finale(io: &SocketIo, game_ref: &Arc<Mutex<Game>>, game_id: &str) {
+fn broadcast_finale(
+    io: &SocketIo,
+    game_ref: &Arc<Mutex<Game>>,
+    game_id: &str,
+    before_broadcast: impl FnOnce(),
+) {
     let mut game = game_ref.lock().unwrap();
     if game.finish_broadcast_done {
         warn!("Finale skipped (already done): gameId={}", game_id);
         return;
     }
     game.finish_broadcast_done = true;
+    before_broadcast();
+    if let Some(completed) = flower_battle_emit::completed_payload(&game) {
+        io.to(game_id.to_string())
+            .emit(constants::flower_battle::GAME_COMPLETED, &completed)
+            .ok();
+        flower_battle_emit::emit_flb_snapshot(io, game_id, &game);
+        flower_battle_emit::emit_player_statuses(io, game_id, &mut game);
+    }
 
     info!("Game finished: gameId={}", game_id);
     let (recap, _) = payloads::build_recap_and_questions(&game.engine);

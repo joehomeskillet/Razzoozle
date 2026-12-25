@@ -135,6 +135,9 @@ fn round_for_question(index: usize, total: usize) -> FlowerBattlePhase {
 }
 
 fn project_phase(game: &Game) -> FlowerBattlePhase {
+    if game.finale_pending() {
+        return FlowerBattlePhase::Results;
+    }
     if game.flower_battle_effects.victory_resolved
         || game.engine.phase == GamePhase::Finished
         || game.flower_battle_winner_team_ids.is_some()

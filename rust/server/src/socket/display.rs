@@ -270,6 +270,13 @@ fn emit_join_snapshot(socket: &SocketRef, game: &Game) {
             socket
                 .emit(constants::experience::TRANSITION, &transition)
                 .ok();
+            if let Some(completed) =
+                crate::socket::lifecycle::flower_battle_emit::completed_payload(game)
+            {
+                socket
+                    .emit(constants::flower_battle::GAME_COMPLETED, &completed)
+                    .ok();
+            }
             info!(
                 "display:latejoin sent game:experience hydration gameId={} mode={:?}",
                 game.game_id, mode
@@ -1029,13 +1036,16 @@ mod tests {
                     "id": "1", "username": "Alice", "points": 300, "streak": 0,
                     "avatar": null, "achievements": null
                 });
-                assert_eq!(expected["data"], serde_json::json!({
-                    "oldLeaderboard": [row.clone()],
-                    "leaderboard": [row],
-                    "teamStandings": null,
-                    "autoAdvanceMs": null,
-                    "roundRecap": null
-                }));
+                assert_eq!(
+                    expected["data"],
+                    serde_json::json!({
+                        "oldLeaderboard": [row.clone()],
+                        "leaderboard": [row],
+                        "teamStandings": null,
+                        "autoAdvanceMs": null,
+                        "roundRecap": null
+                    })
+                );
             }
             for private in ["private submission", "4711", "client-a", "socket-a"] {
                 assert!(!expected.to_string().contains(private), "{expected}");

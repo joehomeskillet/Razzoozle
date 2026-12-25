@@ -8,14 +8,14 @@
 #![allow(clippy::all)]
 
 use crate::state::{Game, GameRegistry};
-use razzoozle_engine::state::{GamePhase, ModeOutcome};
+use razzoozle_engine::state::ModeOutcome;
 use razzoozle_protocol::game::ExperienceMode;
 use socketioxide::SocketIo;
 use std::sync::{Arc, Mutex};
 use tokio::sync::RwLock;
 use tracing::info;
 
-use super::{broadcast_finale, save_finished_result};
+use super::finish_with;
 
 /// Owner-decision 2026-08-13: disable DeepSea GameFailed trigger.
 /// Codepath remains for future re-enable. When false, game continues despite low performance.
@@ -67,11 +67,10 @@ pub async fn after_reveal_tick(
         match outcome {
             ModeOutcome::Completed { .. } => {
                 // GameFailed: save, then emit experience phase + results
-                game_ref.lock().unwrap().engine.phase = GamePhase::Finished;
-                if save_finished_result(registry, game_id).await {
-                    emit_deep_sea_game_failed(io, game_id, game_ref.clone());
-                    broadcast_finale(io, game_ref, game_id);
-                }
+                finish_with(io, game_ref, game_id, registry, || {
+                    emit_deep_sea_game_failed(io, game_id);
+                })
+                .await;
                 info!("DeepSea GameFailed: gameId={}", game_id);
                 true
             }
@@ -83,7 +82,7 @@ pub async fn after_reveal_tick(
 }
 
 /// Emit DeepSea GameFailed experience transition to all players.
-fn emit_deep_sea_game_failed(io: &SocketIo, game_id: &str, _game_ref: Arc<Mutex<Game>>) {
+fn emit_deep_sea_game_failed(io: &SocketIo, game_id: &str) {
     let payload = serde_json::json!({
         "gameId": game_id,
         "phase": "game_failed",
