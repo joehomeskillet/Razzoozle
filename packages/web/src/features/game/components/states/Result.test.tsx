@@ -20,6 +20,8 @@ vi.mock("@razzoozle/web/features/game/stores/player", () => ({
   usePlayerStore: () => playerStore,
 }))
 
+const answerStore: { submittedChunks?: string[] } = {}
+
 vi.mock("@razzoozle/web/features/game/stores/answer", () => ({
   useAnswerStore: (
     selector: (state: {
@@ -28,7 +30,7 @@ vi.mock("@razzoozle/web/features/game/stores/answer", () => ({
       submittedSlotIndices?: number[]
       submittedChunks?: string[]
     }) => unknown,
-  ) => selector({}),
+  ) => selector(answerStore),
 }))
 
 vi.mock("@razzoozle/web/features/game/stores/sound", () => ({
@@ -125,6 +127,21 @@ describe("Result localized messages", () => {
   beforeEach(() => {
     playerStore.flowerBattlePlayerStatus = null
     playerStore.updatePoints.mockClear()
+    answerStore.submittedChunks = undefined
+  })
+
+  it("names the parts of speech in the player's language, as the picker did", async () => {
+    answerStore.submittedChunks = ["Nomen", "", "Adjektiv"]
+    const html = await renderResult("en", {
+      correct: false, message: "game:wrong", points: 0, myPoints: 0, rank: 1, aheadOfMe: null,
+      correctChunks: ["Verb", "", "Adjektiv"],
+      correctTokenPos: [{ token: "run", pos: "Verb" }, { token: "fast", pos: "Adjektiv" }, { token: "x", pos: "Eigenes" }],
+    })
+    expect(html).toContain("Noun")
+    expect(html.match(/>Adjective</g)).toHaveLength(2)
+    expect(html).not.toMatch(/Nomen|Adjektiv|wortarten/)
+    // A label of the author's own set has no translation.
+    expect(html).toContain("Eigenes")
   })
 
   it("renders natural German rank placement instead of 'Du hast 1. Platz'", async () => {

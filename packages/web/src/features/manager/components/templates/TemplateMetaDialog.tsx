@@ -238,7 +238,7 @@ const TemplateMetaDialog = ({
 
         {/* Server error */}
         {serverError && (
-          <div className="rounded-[var(--radius-theme)] border border-[var(--state-wrong)] bg-state-wrong-soft p-3 text-xs text-[var(--state-wrong)]">
+          <div role="alert" className="rounded-[var(--radius-theme)] border border-status-offline-text bg-status-offline-bg p-3 text-xs text-status-offline-text">
             {serverError}
           </div>
         )}

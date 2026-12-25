@@ -1,12 +1,5 @@
 import { submissionFormValidator } from "@razzoozle/common/validators/submission"
 
-export interface SubmissionAttempt {
-  id: string
-  submittedBy: string
-  question: unknown
-  category?: string
-}
-
 export interface PrepareSubmissionInput {
   submittedBy: string
   question: unknown
@@ -16,13 +9,13 @@ export interface PrepareSubmissionInput {
 export type PreparedSubmission =
   | {
       ok: true
-      body: SubmissionAttempt
+      body: PrepareSubmissionInput
     }
   | { ok: false; message: string; path: PropertyKey[] }
 
 // Chrome 100 and iOS 16 have randomUUID. The fallback stays inside safe_id
 // (the submissions primary key) when an older engine does not.
-const newSubmissionId = (): string => {
+export const newSubmissionId = (): string => {
   if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
     return crypto.randomUUID()
   }
@@ -35,9 +28,8 @@ const newSubmissionId = (): string => {
   return `sub-${Date.now().toString(36)}-${suffix}`
 }
 
-export const SUBMISSION_ACK_MS = 8_000
+export const SUBMISSION_ACK_MS = 10_000
 
-// A fresh submission gets its own id. The form keeps this payload for retries.
 export const prepareSubmission = (
   input: PrepareSubmissionInput,
 ): PreparedSubmission => {
@@ -57,6 +49,6 @@ export const prepareSubmission = (
 
   return {
     ok: true,
-    body: { ...parsed.data, id: newSubmissionId() },
+    body: parsed.data,
   }
 }

@@ -428,6 +428,9 @@
     },
     "templates": {
       "delete": "Supprimer le modèle",
+      "deleteConfirm": "Veux-tu vraiment supprimer \"{{name}}\" ? Cette action est irréversible.",
+      "importError": "Fichier de modèle non valide",
+      "readError": "Impossible de lire le fichier",
       "apply": "Appliquer",
       "edit": "Modifier",
       "emptyHeadline": "Pas encore de modèles",

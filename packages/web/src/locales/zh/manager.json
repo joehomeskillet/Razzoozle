@@ -629,6 +629,9 @@
     },
     "templates": {
       "delete": "删除模板",
+      "deleteConfirm": "确定要删除\"{{name}}\"吗？此操作无法撤销。",
+      "importError": "模板文件无效",
+      "readError": "无法读取文件",
       "apply": "应用",
       "edit": "编辑",
       "emptyHeadline": "还没有模板",

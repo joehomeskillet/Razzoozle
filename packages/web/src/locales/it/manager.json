@@ -428,6 +428,9 @@
     },
     "templates": {
       "delete": "Elimina modello",
+      "deleteConfirm": "Vuoi davvero eliminare \"{{name}}\"? L'azione non può essere annullata.",
+      "importError": "File del modello non valido",
+      "readError": "Impossibile leggere il file",
       "apply": "Applica",
       "edit": "Modifica",
       "emptyHeadline": "Ancora nessun modello",

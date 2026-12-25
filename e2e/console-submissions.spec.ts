@@ -171,6 +171,26 @@ for (const viewport of [phone, largePhone, maxPhone, tablet, desktop]) {
   })
 }
 
+test("a confirmed rejection returns focus to the active filter", async ({ page }) => {
+  await openSubmissions(page, phone)
+  const active = page.getByRole("tabpanel").getByRole("button", { pressed: true, name: /Offen/ })
+  await expect(active).toBeVisible()
+  await panelButton(page, "Ablehnen").click()
+  await panelButton(page, "Ablehnen").click()
+  await page.getByRole("alertdialog").getByRole("button", { name: "Ablehnen" }).click()
+  await page.evaluate((meta) => {
+    const harness = window as unknown as {
+      setManagerConfig: (patch: object) => void
+      serverEvent: (event: string, payload: unknown) => void
+    }
+    const patch = { submissions: [{ ...meta, status: "rejected" }] }
+    harness.setManagerConfig(patch)
+    harness.serverEvent("manager:config", patch)
+  }, submission)
+  await expect(panelButton(page, "Ablehnen")).toHaveCount(0)
+  await expect(active).toBeFocused()
+})
+
 test("sentence builder preview shows its blocks", async ({ page }) => {
   await openSubmissions(page, phone, {
     type: "sentence-builder",

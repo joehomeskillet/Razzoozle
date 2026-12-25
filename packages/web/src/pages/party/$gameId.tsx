@@ -38,6 +38,7 @@ import {
 } from "@razzoozle/web/features/game/utils/constants"
 import { monoNow } from "@razzoozle/web/features/game/utils/monoNow"
 import { isReconnectForActiveRoute } from "@razzoozle/web/features/game/utils/reconnectRouteGuard"
+import { posLabel } from "@razzoozle/web/features/game/components/stage/AnswerRevealPanel"
 import Result from "@razzoozle/web/features/game/components/states/Result"
 import {
   isChunkFailure,
@@ -587,7 +588,7 @@ const PlayerGamePage = () => {
     announcement = t(message)
     if (!poll) {
       const solution =
-        correctTokenPos?.map(({ token, pos }) => `${token}: ${pos}`).join(", ") ||
+        correctTokenPos?.map(({ token, pos }) => `${token}: ${posLabel(pos, t)}`).join(", ") ||
         correctAnswer ||
         correctOrder
           ?.map((id) => items?.find((item) => item.id === id)?.label ?? id)

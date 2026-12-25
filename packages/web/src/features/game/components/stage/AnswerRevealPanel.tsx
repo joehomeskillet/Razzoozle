@@ -1,3 +1,4 @@
+import type { TFunction } from "i18next"
 import type { ReactNode } from "react"
 import { useTranslation } from "react-i18next"
 import { useGameAudience } from "@razzoozle/web/features/game/audience"
@@ -11,6 +12,10 @@ export interface AnswerRevealPanelProps {
   tokenPos?: { token: string; pos: string }[];
   className?: string;
 }
+
+/** The server sends the stored label; the author's own labels have no translation. */
+export const posLabel = (pos: string, t: TFunction): string =>
+  t(`quizz:wortarten.pos.${pos}`, pos)
 
 function presenterTokenPosClasses(estimatedWidth: number): string {
   if (estimatedWidth >= 1000) {
@@ -37,7 +42,8 @@ export function AnswerRevealPanel({
   const audience = useGameAudience()
 
   const isPresenter = audience !== "player"
-  const presenterPairs = isPresenter && variant === "tokenPos" ? tokenPos : undefined
+  const pairs = tokenPos?.map(({ token, pos }) => ({ token, pos: posLabel(pos, t) }))
+  const presenterPairs = isPresenter && variant === "tokenPos" ? pairs : undefined
   // Use character widths (including the separator and gaps) to estimate row demand without measuring the DOM.
   const estimatedWidth = presenterPairs?.reduce((sum, { token, pos }) => sum + token.length + pos.length + 5, 0) ?? 0
   const compactPairs = presenterPairs && presenterPairs.length >= 5 && estimatedWidth >= presenterPairs.length * 33
@@ -83,7 +89,7 @@ export function AnswerRevealPanel({
         </div>
       )}
 
-      {variant === "tokenPos" && tokenPos && (
+      {variant === "tokenPos" && pairs && (
         <div
           className={
             !isPresenter
@@ -93,7 +99,7 @@ export function AnswerRevealPanel({
                 : `flex flex-wrap justify-center ${presenterTokenPosClasses(estimatedWidth)}`
           }
         >
-          {tokenPos.map((pair, idx) => (
+          {pairs.map((pair, idx) => (
             <div key={idx} className={compactPairs ? "min-w-0 wrap-anywhere" : "flex flex-wrap items-center gap-2 wrap-anywhere"}>
               <span className="font-semibold">{pair.token}</span>
               <span className="opacity-50"> · </span>

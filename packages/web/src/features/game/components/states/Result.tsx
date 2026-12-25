@@ -1,6 +1,6 @@
 import type { CommonStatusDataMap } from "@razzoozle/common/types/game/status"
 import { matchingRevealChips } from "@razzoozle/web/features/game/components/displays/MatchingDisplay"
-import { AnswerRevealPanel } from "@razzoozle/web/features/game/components/stage/AnswerRevealPanel"
+import { AnswerRevealPanel, posLabel } from "@razzoozle/web/features/game/components/stage/AnswerRevealPanel"
 import { dropPinAnswer, DropPinReveal } from "@razzoozle/web/features/game/components/stage/DropPinReveal"
 import CricleCheck from "@razzoozle/web/features/game/components/icons/CricleCheck"
 import CricleXmark from "@razzoozle/web/features/game/components/icons/CricleXmark"
@@ -277,7 +277,7 @@ const Result = ({
                           : "bg-[var(--state-wrong)]",
                     )}
                   >
-                    {chunk}
+                    {chunk && correctTokenPos ? posLabel(chunk, t) : chunk}
                   </span>
                 )
               })}

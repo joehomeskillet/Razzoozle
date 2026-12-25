@@ -333,7 +333,9 @@ export const useCatalogManager = () => {
       retryAddRef.current = undefined
 
       settleSave()
-    }, [settleSave]),
+      // Recover the saved entry even if the server's list read failed.
+      requestCatalog()
+    }, [requestCatalog, settleSave]),
   )
 
   const filteredEntries = useMemo(() => {

@@ -301,7 +301,8 @@ const TrophySummary = ({ thisGame }: { thisGame: string[] }) => {
                       "relative flex flex-col items-center gap-1 rounded-2xl px-2 py-2",
                       isNew
                         ? `bg-gradient-to-br ring-2 ${TIER_GRADIENT[tier]} ${TIER_RING[tier]}`
-                        : "bg-[var(--surface-2)] ring-1 ring-[var(--border-hairline)] supports-[color:color-mix(in_oklab,black,white)]:bg-[color:var(--color-field-ink)]/5",
+                        : // Not ink/5: Chrome 100 and iOS 16.0 paint it solid.
+                          "bg-field-cream ring-1 ring-hairline supports-[color:color-mix(in_oklab,black,white)]:bg-field-ink/5",
                     )}
                   >
                     <AchievementMedal id={id} tier={tier} size="sm" />
