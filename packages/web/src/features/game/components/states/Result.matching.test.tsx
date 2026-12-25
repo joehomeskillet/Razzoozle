@@ -153,12 +153,12 @@ describe("Result matching reveal", () => {
 
     const html = renderResult()
 
-    expect(html).toContain('bg-[var(--state-wrong)]">Fohlen')
-    expect(html).toContain('bg-[var(--state-wrong)]">Welpe')
-    expect(html).toContain('bg-[var(--state-correct)]">Küken')
+    expect(html).toContain('bg-state-wrong text-state-wrong-text">Fohlen')
+    expect(html).toContain('bg-state-wrong text-state-wrong-text">Welpe')
+    expect(html).toContain('bg-state-correct text-state-correct-text">Küken')
     expect(html).toContain("Hund → Welpe")
     expect(html).toContain("Pferd → Fohlen")
-    expect(html).not.toContain('bg-[var(--state-wrong)]">Hund → Welpe')
+    expect(html).not.toContain('bg-state-wrong text-state-wrong-text">Hund → Welpe')
   })
 
   it("keeps a fully correct target list green while the reveal shows pairs", () => {
@@ -166,10 +166,10 @@ describe("Result matching reveal", () => {
 
     const html = renderResult({ correct: true, message: "game:correct" })
 
-    expect(html).toContain('bg-[var(--state-correct)]">Welpe')
-    expect(html).toContain('bg-[var(--state-correct)]">Fohlen')
-    expect(html).toContain('bg-[var(--state-correct)]">Küken')
-    expect(html).not.toContain("bg-[var(--state-wrong)]")
+    expect(html).toContain('bg-state-correct text-state-correct-text">Welpe')
+    expect(html).toContain('bg-state-correct text-state-correct-text">Fohlen')
+    expect(html).toContain('bg-state-correct text-state-correct-text">Küken')
+    expect(html).not.toContain("bg-state-wrong")
     expect(html).toContain("Hund → Welpe")
   })
 
@@ -186,8 +186,8 @@ describe("Result matching reveal", () => {
     expect(html).toContain(">Fohlen<")
     expect(html).not.toContain("Hund → Welpe")
     expect(html).not.toContain("Pferd → Fohlen")
-    expect(html).toContain('bg-[var(--state-correct)]">Welpe · klein')
-    expect(html).toContain('bg-[var(--state-correct)]">Fohlen')
+    expect(html).toContain('bg-state-correct text-state-correct-text">Welpe · klein')
+    expect(html).toContain('bg-state-correct text-state-correct-text">Fohlen')
   })
 
   it("shows structured matches with middle dots and grades the target labels", () => {
@@ -203,7 +203,7 @@ describe("Result matching reveal", () => {
 
     expect(html).toContain("Genf · Schweiz → Schweiz")
     expect(html).toContain("Rom → Italien · Europa")
-    expect(html).toContain('bg-[var(--state-correct)]">Schweiz')
-    expect(html).toContain('bg-[var(--state-correct)]">Italien · Europa')
+    expect(html).toContain('bg-state-correct text-state-correct-text">Schweiz')
+    expect(html).toContain('bg-state-correct text-state-correct-text">Italien · Europa')
   })
 })

@@ -9,7 +9,6 @@ import {
 } from "@razzoozle/web/features/game/animation/presets"
 import { ANSWERS_LABELS, answerOrder } from "@razzoozle/web/features/game/utils/answers"
 import clsx from "clsx"
-import { Check } from "lucide-react"
 import { motion } from "motion/react"
 import { useTranslation } from "react-i18next"
 
@@ -92,7 +91,7 @@ export default function MultiSelectGrid({
                 <AnswerButton
                   colorIndex={key}
                   correct={feedback && isPicked ? feedback.correct : undefined}
-                  muted={disabled && !isPicked}
+                  muted={disabled}
                   reserveFeedback
                   aria-pressed={isPicked}
                   className={clsx(
@@ -116,12 +115,13 @@ export default function MultiSelectGrid({
               data-testid={getTileTestId(key)}
               key={key}
               colorIndex={key}
+              muted={disabled}
+              reserveFeedback
               aria-pressed={isPicked}
               className={clsx(
                 tileLayout,
                 "break-words hyphens-auto",
                 !disabled && PRESS_FEEDBACK,
-                disabled && !isPicked && "opacity-40",
                 selectionRing,
               )}
               label={ANSWERS_LABELS[key]}
@@ -129,13 +129,6 @@ export default function MultiSelectGrid({
               onClick={handleToggle(key)}
             >
               <Markdown>{answer || ""}</Markdown>
-              {isPicked && (
-                <Check
-                  aria-hidden="true"
-                  className="ml-2 inline-block size-5 align-middle"
-                  strokeWidth={3}
-                />
-              )}
             </AnswerButton>
           )
         })}

@@ -226,10 +226,10 @@ const Result = ({
                 <span
                   key={`${submittedSlotIndices?.[idx] ?? chunk}-${idx}`}
                   className={clsx(
-                    "text-answer-text inline-flex items-center rounded-[var(--radius-theme)] border border-[var(--border-hairline)] px-3 py-2 font-medium",
+                    "inline-flex items-center rounded-[var(--radius-theme)] border border-[var(--border-hairline)] px-3 py-2 font-medium",
                     isCorrect
-                      ? "bg-[var(--state-correct)]"
-                      : "bg-[var(--state-wrong)]",
+                      ? "bg-state-correct text-state-correct-text"
+                      : "bg-state-wrong text-state-wrong-text",
                   )}
                 >
                   {chunk}
@@ -269,12 +269,12 @@ const Result = ({
                   <span
                     key={`${chunk}-${idx}`}
                     className={clsx(
-                      "text-answer-text inline-flex items-center rounded-[var(--radius-theme)] border border-[var(--border-hairline)] px-3 py-2 font-medium",
+                      "inline-flex items-center rounded-[var(--radius-theme)] border border-[var(--border-hairline)] px-3 py-2 font-medium",
                       isDisabled
-                        ? "bg-[var(--tier-silver)]"
+                        ? "bg-surface-3 text-ink-muted"
                         : isCorrect
-                          ? "bg-[var(--state-correct)]"
-                          : "bg-[var(--state-wrong)]",
+                          ? "bg-state-correct text-state-correct-text"
+                          : "bg-state-wrong text-state-wrong-text",
                     )}
                   >
                     {chunk && correctTokenPos ? posLabel(chunk, t) : chunk}
@@ -305,13 +305,13 @@ const Result = ({
                   <span
                     key={`${id}-${idx}`}
                     className={clsx(
-                      "text-answer-text inline-flex items-center gap-2 rounded-[var(--radius-theme)] border border-[var(--border-hairline)] px-3 py-2 font-medium",
+                      "inline-flex items-center gap-2 rounded-[var(--radius-theme)] border border-[var(--border-hairline)] px-3 py-2 font-medium",
                       isCorrect
-                        ? "bg-[var(--state-correct)]"
-                        : "bg-[var(--state-wrong)]",
+                        ? "bg-state-correct text-state-correct-text"
+                        : "bg-state-wrong text-state-wrong-text",
                     )}
                   >
-                    <span className="tabular-nums opacity-70">{idx + 1}.</span>
+                    <span className="tabular-nums">{idx + 1}.</span>
                     {sequencingLabel(id)}
                   </span>
                 )
@@ -439,7 +439,7 @@ const Result = ({
         // Points payoff: emphasised pop, delayed a touch behind the verdict so
         // the score reads as the reward beat. Opacity-only when reduced.
         <motion.span
-          className="text-answer-text mt-2 rounded-[var(--radius-theme)] border border-[var(--border-hairline)] bg-white px-4 py-2 text-2xl font-bold tabular-nums md:text-4xl lg:text-[clamp(1.75rem,4vh,3.5rem)]"
+          className="text-field-ink mt-2 rounded-[var(--radius-theme)] border border-[var(--border-hairline)] bg-white px-4 py-2 text-2xl font-bold tabular-nums md:text-4xl lg:text-[clamp(1.75rem,4vh,3.5rem)]"
           variants={reveal.pop(0.7, 0.18)}
           initial="hidden"
           animate="visible"

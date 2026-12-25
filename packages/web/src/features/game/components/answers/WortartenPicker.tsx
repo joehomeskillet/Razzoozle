@@ -128,7 +128,7 @@ function PosOptionGrid({
           onClick={() => onSelect(tokenIndex, pos)}
           className={clsx(
             ANSWER_TILE_SURFACE,
-            "min-h-11 min-w-11 px-3 py-2 text-sm font-medium text-[color:var(--game-fg)]",
+            "min-h-11 min-w-11 px-3 py-2 text-sm font-medium text-[color:var(--game-fg)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-primary disabled:bg-surface-3 disabled:text-ink-muted disabled:opacity-100",
             !isSolo && PRESS_FEEDBACK,
           )}
         >
@@ -544,19 +544,14 @@ export default function WortartenPicker({
                 aria-label={`${t("quizz:wortarten.selectLabel")}: ${token}`}
                 className={clsx(
                   ANSWER_TILE_SURFACE,
-                  "flex min-h-11 flex-col items-center gap-0.5 px-3 py-2 font-semibold text-[color:var(--game-fg)]",
-                  !isSolo && "disabled:opacity-50",
-                  isDisabled
-                    ? isSolo
-                      ? "cursor-not-allowed opacity-40"
-                      : "opacity-40"
-                    : !disabled && PRESS_FEEDBACK,
+                  "group flex min-h-11 flex-col items-center gap-0.5 px-3 py-2 font-semibold text-[color:var(--game-fg)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-primary disabled:cursor-not-allowed disabled:bg-surface-3 disabled:text-ink-muted disabled:opacity-100",
+                  !disabled && !isDisabled && PRESS_FEEDBACK,
                   choice && !isDisabled && "ring-2 ring-[var(--color-accent)]",
                 )}
               >
                 <span>{token}</span>
                 {choice && (
-                  <span className="text-xs font-normal text-[color:var(--game-fg)]/60">
+                  <span className="text-xs font-normal text-ink-subtle group-disabled:text-ink-muted">
                     {t(`quizz:wortarten.pos.${choice}`, choice)}
                   </span>
                 )}

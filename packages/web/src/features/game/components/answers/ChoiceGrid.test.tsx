@@ -44,8 +44,8 @@ describe("ChoiceGrid — unscored feedback suppression (#504)", () => {
       />,
     )
 
-    expect(html).not.toContain("var(--state-wrong)")
-    expect(html).not.toContain("var(--state-correct)")
+    expect(html).not.toContain("bg-state-wrong")
+    expect(html).not.toContain("bg-state-correct")
   })
 
   it("still marks the picked tile wrong for a SCORED choice question (regression guard)", () => {
@@ -61,7 +61,7 @@ describe("ChoiceGrid — unscored feedback suppression (#504)", () => {
       />,
     )
 
-    expect(html).toContain("var(--state-wrong)")
+    expect(html).toContain("bg-state-wrong text-state-wrong-text")
   })
 
   it("suppresses feedback for all 5 unscored types (poll, word-cloud, brainstorm, confidence, micro-lesson)", () => {
@@ -86,7 +86,7 @@ describe("ChoiceGrid — unscored feedback suppression (#504)", () => {
         />,
       )
 
-      expect(html).not.toContain("var(--state-wrong)")
+      expect(html).not.toContain("bg-state-wrong")
     }
   })
 })

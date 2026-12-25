@@ -111,6 +111,12 @@ export const applyTheme = (theme: Theme) => {
     if (typeof v === "string") style.setProperty(tok.cssVar, v)
   }
 
+  for (const state of ["correct", "wrong"] as const) {
+    const color = t.stateColors?.[state] ?? DEFAULT_THEME.stateColors[state]
+    const background = hexToRgb(color) ?? hexToRgb(DEFAULT_THEME.stateColors[state])!
+    style.setProperty(`--state-${state}-text`, contrastingText(background))
+  }
+
   if (typeof document !== "undefined") {
     document.title = getCustomAppTitle(t.appTitle) ?? "Razzoozle"
 

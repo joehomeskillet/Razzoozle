@@ -41,7 +41,7 @@ const STEP = 0.01
 const LARGE_STEP = 0.05
 
 const CONTROL =
-  "inline-flex min-h-11 min-w-11 items-center justify-center rounded-[var(--radius-theme)] border border-[var(--border-hairline)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)] disabled:cursor-not-allowed disabled:opacity-50"
+  "inline-flex min-h-11 min-w-11 items-center justify-center rounded-[var(--radius-theme)] border border-[var(--border-hairline)] bg-surface text-[color:var(--game-fg)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)] disabled:cursor-not-allowed disabled:bg-surface-3 disabled:text-ink-muted disabled:opacity-100"
 
 const nudge = (from: number, by: number) =>
   Math.round(Math.min(1, Math.max(0, from + by)) * 10000) / 10000
@@ -142,9 +142,9 @@ export function HotspotImage({
            supports-[width:1cqw]:supports-[height:1dvh]:min-h-[min(56.25cqw,12rem,45dvh)]
            supports-[width:1cqw]:supports-[height:1dvh]:basis-[min(56.25cqw,45dvh,max(12rem,100dvh-28rem))]
            shrink self-center supports-[height:1dvh]:w-auto`,
-          "peer relative aspect-video w-full cursor-crosshair overflow-hidden rounded-[var(--radius-theme)] border border-[var(--border-hairline)] bg-[var(--surface)] shadow-[var(--shadow-flat)]",
+          "peer relative aspect-video w-full overflow-hidden rounded-[var(--radius-theme)] border border-[var(--border-hairline)] shadow-[var(--shadow-flat)]",
           "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]",
-          disabled && "cursor-not-allowed opacity-90",
+          disabled ? "cursor-not-allowed bg-surface-3 text-ink-muted" : "cursor-crosshair bg-surface",
         )}
         onClick={(e) => {
           if (disabled) return
@@ -225,7 +225,7 @@ export function HotspotImage({
               data-testid={`${testIdPrefix}hotspot-reload`}
               className={clsx(
                 CONTROL,
-                "gap-2 bg-surface px-4 text-sm font-semibold text-field-ink",
+                "gap-2 px-4 text-sm font-semibold",
               )}
             >
               <RotateCcw className="size-5" aria-hidden />
@@ -252,7 +252,7 @@ export function HotspotImage({
             onClick={() => move(direction, fineSteps ? STEP : LARGE_STEP)}
             aria-label={t(`game:dropPin.${label}`, { defaultValue: fallback })}
             data-testid={`${testIdPrefix}hotspot-${label}`}
-            className={clsx(CONTROL, "bg-[var(--surface)] text-[color:var(--game-fg)]")}
+            className={CONTROL}
           >
             <Icon className="size-5" aria-hidden />
           </button>
@@ -265,7 +265,7 @@ export function HotspotImage({
           data-testid={`${testIdPrefix}hotspot-fineSteps`}
           className={clsx(
             CONTROL,
-            "gap-2 bg-[var(--surface)] px-4 text-sm font-semibold text-[color:var(--game-fg)]",
+            "gap-2 px-4 text-sm font-semibold",
           )}
         >
           <StepIcon className="size-5" aria-hidden />
