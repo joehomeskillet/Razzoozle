@@ -5,9 +5,11 @@ use serde_json::{json, Value};
 const REQUEST_TIMEOUT_MS: u64 = 60_000;
 
 /// No redirects: a 3xx must not carry the provider key to another URL.
+/// The timeout covers the whole request, from connecting to the end of the body.
 fn ai_http_client() -> Result<reqwest::Client, String> {
     reqwest::Client::builder()
         .redirect(reqwest::redirect::Policy::none())
+        .timeout(std::time::Duration::from_millis(REQUEST_TIMEOUT_MS))
         .build()
         .map_err(|_| "errors:ai.providerError".to_string())
 }
@@ -63,13 +65,13 @@ pub async fn call_openai_compatible(
     }
 
     let client = ai_http_client()?;
-    let response = tokio::time::timeout(
-        std::time::Duration::from_millis(REQUEST_TIMEOUT_MS),
-        client.post(&url).headers(headers).json(&body).send(),
-    )
-    .await
-    .map_err(|_| "errors:ai.providerError".to_string())?
-    .map_err(|_| "errors:ai.providerError".to_string())?;
+    let response = client
+        .post(&url)
+        .headers(headers)
+        .json(&body)
+        .send()
+        .await
+        .map_err(|_| "errors:ai.providerError".to_string())?;
 
     if !response.status().is_success() {
         return Err("errors:ai.providerError".to_string());
@@ -137,13 +139,13 @@ pub async fn call_anthropic(
     }
 
     let client = ai_http_client()?;
-    let response = tokio::time::timeout(
-        std::time::Duration::from_millis(REQUEST_TIMEOUT_MS),
-        client.post(url).headers(headers).json(&body).send(),
-    )
-    .await
-    .map_err(|_| "errors:ai.providerError".to_string())?
-    .map_err(|_| "errors:ai.providerError".to_string())?;
+    let response = client
+        .post(url)
+        .headers(headers)
+        .json(&body)
+        .send()
+        .await
+        .map_err(|_| "errors:ai.providerError".to_string())?;
 
     if !response.status().is_success() {
         return Err("errors:ai.providerError".to_string());
@@ -167,10 +169,12 @@ pub async fn call_anthropic(
 #[cfg(test)]
 mod tests {
     use super::call_openai_compatible;
+    use std::net::SocketAddr;
     use std::sync::atomic::{AtomicBool, Ordering};
     use std::sync::{Arc, Mutex};
+    use std::time::Duration;
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
-    use tokio::net::TcpListener;
+    use tokio::net::{TcpListener, TcpStream};
 
     fn header_is(line: &str, name: &str, value: &str) -> bool {
         let Some((got_name, got_value)) = line.split_once(':') else {
@@ -281,5 +285,85 @@ mod tests {
         );
         assert!(leaked.lock().unwrap().is_none());
         assert!(result.is_err(), "redirect target must not count as success");
+    }
+
+    /// Reads one request up to the end of its headers.
+    async fn read_request_head(socket: &mut TcpStream) {
+        let mut buf = Vec::new();
+        let mut tmp = [0u8; 2048];
+        while !buf.windows(4).any(|bytes| bytes == b"\r\n\r\n") {
+            let n = socket.read(&mut tmp).await.unwrap();
+            assert!(n > 0, "client closed before the request was complete");
+            buf.extend_from_slice(&tmp[..n]);
+        }
+    }
+
+    async fn call_test_server(addr: SocketAddr) -> Result<String, String> {
+        call_openai_compatible(
+            &format!("http://{addr}"),
+            "m",
+            None,
+            vec![("user".into(), "ping".into())],
+            false,
+            0.0,
+        )
+        .await
+    }
+
+    #[tokio::test]
+    async fn complete_json_response_is_returned() {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let server = tokio::spawn(async move {
+            let (mut socket, _) = listener.accept().await.unwrap();
+            read_request_head(&mut socket).await;
+            let body = r#"{"choices":[{"message":{"content":"pong"}}]}"#;
+            let response = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{body}",
+                body.len()
+            );
+            socket.write_all(response.as_bytes()).await.unwrap();
+            // Drain until the client is done, so closing never resets the response.
+            while matches!(socket.read(&mut [0u8; 2048]).await, Ok(n) if n > 0) {}
+        });
+
+        assert_eq!(call_test_server(addr).await, Ok("pong".to_string()));
+        server.abort();
+    }
+
+    /// Slow headers and a body that never ends share one 60 s budget.
+    #[tokio::test]
+    async fn open_response_body_ends_with_provider_error() {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let server = tokio::spawn(async move {
+            let (mut socket, _) = listener.accept().await.unwrap();
+            read_request_head(&mut socket).await;
+            // From here on only timers are pending: run them on the virtual clock.
+            tokio::time::pause();
+            tokio::time::sleep(Duration::from_secs(40)).await;
+            socket
+                .write_all(b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 100\r\n\r\n{")
+                .await
+                .unwrap();
+            // Returns once the client has closed the connection.
+            while matches!(socket.read(&mut [0u8; 2048]).await, Ok(n) if n > 0) {}
+        });
+
+        let started = tokio::time::Instant::now();
+        let result = tokio::time::timeout(Duration::from_secs(300), call_test_server(addr))
+            .await
+            .expect("request outlived its budget while the response body stayed open");
+        let elapsed = started.elapsed();
+
+        assert_eq!(result, Err("errors:ai.providerError".to_string()));
+        assert!(
+            (55..65).contains(&elapsed.as_secs()),
+            "headers and body must share the 60 s budget, took {elapsed:?}"
+        );
+        tokio::time::timeout(Duration::from_secs(5), server)
+            .await
+            .expect("client kept the connection open after the timeout")
+            .unwrap();
     }
 }
