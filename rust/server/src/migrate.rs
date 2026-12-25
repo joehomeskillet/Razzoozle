@@ -20,8 +20,16 @@
 /// manually insert the 22 applied migrations into the _sqlx_migrations table
 /// (without re-running them). This prevents migration 001 (CREATE DOMAIN without
 /// IF NOT EXISTS) from failing. This is a manual, gated decision in DCK-07/09.
-use sqlx::PgPool;
+use sqlx::migrate::{Migrate, MigrateError};
+use sqlx::{Connection, PgConnection, PgPool};
 use tracing::warn;
+
+const MIGRATOR: sqlx::migrate::Migrator = sqlx::migrate!("../../db/migrations/");
+// SQLx checksum of origin/main's 025, also used by the transactional repair in 028.
+const LEGACY_025_CHECKSUM: &[u8] =
+    b"\xe5\x97\x22\x6c\xdd\x65\xc8\xc9\x79\x8d\xd1\x33\xe9\x01\x71\x38\
+    \x60\x18\x53\x47\x70\xb5\xa9\xc1\x93\x9d\x5a\xcb\xc6\x2b\x45\xaf\
+    \x81\xab\x6f\xeb\x9f\x5c\xa8\x71\x0d\xc3\x4d\xf0\xf8\x24\x72\x92";
 
 /// Core tables checked in `current_schema()` when `_sqlx_migrations` is missing.
 const LEGACY_BASELINE_TABLES: &[&str] = &[
@@ -106,7 +114,55 @@ async fn has_verified_legacy_baseline(pool: &PgPool) -> Result<bool, String> {
 /// This count is sourced from the actual compiled migrations at build time,
 /// so it is automatically correct when new migrations are added.
 fn get_expected_migration_count() -> i64 {
-    sqlx::migrate!("../../db/migrations/").migrations.len() as i64
+    MIGRATOR
+        .iter()
+        .filter(|migration| !migration.migration_type.is_down_migration())
+        .count() as i64
+}
+
+async fn run_migrations(conn: &mut PgConnection) -> Result<(), MigrateError> {
+    // Keep SQLx's database lock across the ledger lookup and all pending migrations.
+    conn.lock().await?;
+    let result = async {
+        conn.ensure_migrations_table().await?;
+        let mut migrator = MIGRATOR;
+        migrator.set_locking(false);
+        let applied = conn.list_applied_migrations().await?;
+        if let Some(old) = applied
+            .iter()
+            .find(|row| row.version == 25 && row.checksum.as_ref() == LEGACY_025_CHECKSUM)
+        {
+            if applied.iter().any(|row| row.version == 28) {
+                return Err(MigrateError::VersionMismatch(25));
+            }
+            // Replaying a missing prefix entry such as 014 can restore deleted student assignments.
+            for migration in migrator
+                .iter()
+                .take_while(|migration| migration.version < 25)
+            {
+                let row = applied
+                    .iter()
+                    .find(|row| row.version == migration.version)
+                    .ok_or(MigrateError::VersionTooOld(migration.version, old.version))?;
+                if row.checksum != migration.checksum {
+                    return Err(MigrateError::VersionMismatch(migration.version));
+                }
+            }
+            let migration = migrator
+                .migrations
+                .to_mut()
+                .iter_mut()
+                .find(|m| m.version == 25)
+                .ok_or(MigrateError::VersionMissing(25))?;
+            // This acceptance is local to this run. 028 verifies the schema and
+            // records the corrected checksum in the same transaction as the repair.
+            migration.checksum = old.checksum.clone();
+        }
+        migrator.run_direct(conn).await
+    }
+    .await;
+    let unlock = conn.unlock().await;
+    result.and(unlock)
 }
 
 /// Execute pending database migrations.
@@ -126,18 +182,15 @@ pub async fn execute_migrate() -> i32 {
         }
     };
 
-    // Create connection pool
-    let pool = match PgPool::connect(&database_url).await {
-        Ok(pool) => pool,
+    let mut conn = match PgConnection::connect(&database_url).await {
+        Ok(conn) => conn,
         Err(e) => {
             eprintln!("migrate: failed to connect to database: {}", e);
             return 1;
         }
     };
 
-    // Run migrations embedded via sqlx::migrate!()
-    // This macro collects all .sql files from db/migrations/ at compile time.
-    if let Err(e) = sqlx::migrate!("../../db/migrations/").run(&pool).await {
+    if let Err(e) = run_migrations(&mut conn).await {
         eprintln!("migrate: migration failed: {}", e);
         return 1;
     }
@@ -154,31 +207,54 @@ pub async fn execute_migrate() -> i32 {
 /// - `Incomplete`: Ledger exists but not all migrations applied (blocks readiness, 503)
 /// - `Complete`: All migrations applied (readiness OK, 200)
 async fn get_migration_status(pool: &PgPool) -> Result<MigrationStatus, String> {
-    // Count applied migrations from the SQLx ledger.
-    // Expected count is sourced from the embedded migrator at compile time,
-    // so it is automatically correct when new migrations are added.
     let expected_count = get_expected_migration_count();
-
-    let count: i64 =
-        match sqlx::query_scalar("SELECT COUNT(*) FROM _sqlx_migrations WHERE success = true")
-            .fetch_one(pool)
-            .await
-        {
-            Ok(count) => count,
-            Err(e) => {
-                if is_undefined_table_error(&e) {
-                    // Missing _sqlx_migrations ledger: distinguish a verified legacy
-                    // bash-migrated database (PreSqlx) from an empty/uninitialized DB.
-                    if has_verified_legacy_baseline(pool).await? {
-                        return Ok(MigrationStatus::PreSqlx);
-                    }
-                    return Ok(MigrationStatus::Uninitialized);
+    let entries: Vec<(i64, bool, Vec<u8>)> = match sqlx::query_as(
+        "SELECT version, success, checksum FROM _sqlx_migrations ORDER BY version",
+    )
+    .fetch_all(pool)
+    .await
+    {
+        Ok(entries) => entries,
+        Err(e) => {
+            if is_undefined_table_error(&e) {
+                // Missing _sqlx_migrations ledger: distinguish a verified legacy
+                // bash-migrated database (PreSqlx) from an empty/uninitialized DB.
+                if has_verified_legacy_baseline(pool).await? {
+                    return Ok(MigrationStatus::PreSqlx);
                 }
-                // Other DB errors (connection, permission, etc.) are real errors.
-                return Err(format!("failed to check migration status: {}", e));
+                return Ok(MigrationStatus::Uninitialized);
             }
-        };
+            // Other DB errors (connection, permission, etc.) are real errors.
+            return Err(format!("failed to check migration status: {}", e));
+        }
+    };
 
+    let mut previous = None;
+    for (version, success, checksum) in &entries {
+        if previous == Some(*version) {
+            return Err(format!("duplicate SQLx migration version {version}"));
+        }
+        previous = Some(*version);
+        let migration = MIGRATOR
+            .iter()
+            .find(|migration| {
+                migration.version == *version && !migration.migration_type.is_down_migration()
+            })
+            .ok_or_else(|| format!("unexpected SQLx migration version {version}"))?;
+        if !success {
+            return Err(format!("SQLx migration {version} failed"));
+        }
+        if checksum.as_slice() != migration.checksum.as_ref() {
+            if *version == 25 && checksum.as_slice() == LEGACY_025_CHECKSUM {
+                return Err(
+                    "SQLx migration 25 has the legacy checksum and requires repair by migrate"
+                        .into(),
+                );
+            }
+            return Err(format!("SQLx migration {version} checksum mismatch"));
+        }
+    }
+    let count = entries.len() as i64;
     if count == expected_count {
         Ok(MigrationStatus::Complete)
     } else {
@@ -193,7 +269,7 @@ async fn get_migration_status(pool: &PgPool) -> Result<MigrationStatus, String> 
 ///
 /// Used by /readyz to verify database readiness.
 /// Returns `Ok(())` if database is ready (all migrations applied OR verified pre-sqlx baseline).
-/// Returns `Err` if database is uninitialized or ledger is incomplete.
+/// Returns `Err` if the database is uninitialized or the ledger is incomplete or invalid.
 pub async fn check_migrations_applied(pool: &PgPool) -> Result<(), String> {
     match get_migration_status(pool).await? {
         MigrationStatus::Uninitialized => Err(
@@ -303,7 +379,7 @@ pub(crate) mod tests {
             .expect("drop isolated test schema");
     }
 
-    async fn make_app_state(pool: PgPool) -> crate::http::AppState {
+    pub(super) async fn make_app_state(pool: PgPool) -> crate::http::AppState {
         let empty_quiz = razzoozle_protocol::quizz::Quizz {
             subject: "Test".to_string(),
             questions: vec![],
@@ -425,33 +501,25 @@ pub(crate) mod tests {
         .await
         .expect("create _sqlx_migrations");
 
-        let expected = get_expected_migration_count();
-        sqlx::query(
-            "INSERT INTO _sqlx_migrations (version, description, success, checksum, execution_time)
-             VALUES (1, 'initial', true, '\\x01'::bytea, 0)",
-        )
-        .execute(&schema_pool)
-        .await
-        .expect("insert 1 ledger row");
-
         let status = get_migration_status(&schema_pool)
             .await
             .expect("incomplete ledger status");
         assert_eq!(
             status,
             MigrationStatus::Incomplete {
-                applied: 1,
-                expected
+                applied: 0,
+                expected: get_expected_migration_count(),
             }
         );
         assert!(check_migrations_applied(&schema_pool).await.is_err());
 
-        for v in 2..=expected {
+        for migration in sqlx::migrate!("../../db/migrations/").iter() {
             sqlx::query(
                 "INSERT INTO _sqlx_migrations (version, description, success, checksum, execution_time)
-                 VALUES ($1, 'm', true, '\\x01'::bytea, 0)",
+                 VALUES ($1, 'm', true, $2, 0)",
             )
-            .bind(v)
+            .bind(migration.version)
+            .bind(migration.checksum.as_ref())
             .execute(&schema_pool)
             .await
             .expect("insert remaining ledger row");
@@ -462,6 +530,36 @@ pub(crate) mod tests {
             .expect("complete ledger status");
         assert_eq!(status, MigrationStatus::Complete);
         assert!(check_migrations_applied(&schema_pool).await.is_ok());
+
+        let app = crate::http::router(make_app_state(schema_pool.clone()).await);
+        for (statement, issue) in [
+            (
+                "UPDATE _sqlx_migrations SET version = 999 WHERE version = 1",
+                "999",
+            ),
+            (
+                "UPDATE _sqlx_migrations SET version = 1, checksum = '' WHERE version = 999",
+                "checksum",
+            ),
+            (
+                "UPDATE _sqlx_migrations SET success = false WHERE version = 1",
+                "failed",
+            ),
+        ] {
+            sqlx::query(statement).execute(&schema_pool).await.unwrap();
+            let response = app
+                .clone()
+                .oneshot(Request::get("/readyz").body(Body::empty()).unwrap())
+                .await
+                .unwrap();
+            assert_eq!(
+                response.status(),
+                StatusCode::SERVICE_UNAVAILABLE,
+                "{issue}"
+            );
+            let error = check_migrations_applied(&schema_pool).await.unwrap_err();
+            assert!(error.contains(issue), "{error}");
+        }
 
         schema_pool.close().await;
         teardown_isolated_schema(&admin_pool, schema).await;
@@ -526,11 +624,10 @@ pub(crate) mod tests {
         .await
         .expect("insert class_students");
 
-        // 3. Apply remaining embedded migrations 025..=027.
-        sqlx::migrate!("../../db/migrations/")
-            .run(&schema_pool)
+        // 3. Apply the remaining migrations through the CLI's migration runner.
+        run_migrations(&mut schema_pool.acquire().await.unwrap())
             .await
-            .expect("apply migrations 025..=027");
+            .expect("apply migrations 025 and later");
 
         // 4. Verify class_memberships contains ONLY the teacher owner (no student rows,
         //    and no colliding user_id=99), while class_students keeps both students.
@@ -558,3 +655,6 @@ pub(crate) mod tests {
         teardown_isolated_schema(&admin_pool, schema).await;
     }
 }
+
+#[cfg(test)]
+mod q2_tests;

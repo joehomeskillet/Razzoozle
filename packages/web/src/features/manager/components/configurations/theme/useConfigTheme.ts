@@ -44,6 +44,9 @@ export const useConfigTheme = () => {
     EVENTS.MANAGER.THEME_ERROR,
     (message) => toast.error(t(message)),
   )
+  const { busy: soundUploading, enqueue: enqueueSound } = useAckQueue(
+    EVENTS.MANAGER.THEME_ERROR,
+  )
   const { enqueue: enqueueTemplate } = useAckQueue(
     EVENTS.THEME_TEMPLATE.ERROR,
     (message) => toast.error(t(message)),
@@ -83,14 +86,40 @@ export const useConfigTheme = () => {
     applyTheme(next)
   }
 
-  // Immutably set one sound-slot override in the draft (assetRef or null). Used
-  // by SoundControls for both the upload-result feedback and the reset action;
-  // rides the unchanged MANAGER.SET_THEME save path (theme.sounds round-trips).
-  const setSoundSlot = (slot: SoundSlot, value: string | null) =>
+  const updateSoundDraft = (slot: SoundSlot, value: string | null) =>
     setDraft((prev) => ({
       ...prev,
       sounds: { ...prev.sounds, [slot]: value },
     }))
+
+  // Share the theme queue so errors belong to the running upload or save.
+  const setSoundSlot = async (slot: SoundSlot, file: File | null) => {
+    if (!file) {
+      updateSoundDraft(slot, null)
+      return null
+    }
+
+    return new Promise<string | null>((resolve) => {
+      enqueueSound(
+        [
+          {
+            send: sendFile(file, "errors:theme.audioUploadFailed", (dataUrl) =>
+              socket.emit(EVENTS.MANAGER.UPLOAD_SOUND, { slot, dataUrl }),
+            ),
+            replies: {
+              [EVENTS.MANAGER.SOUND_UPLOADED]: (uploaded) => {
+                if (uploaded.slot !== slot) return false
+                updateSoundDraft(slot, uploaded.assetRef)
+                return true
+              },
+            },
+            timeoutMs: UPLOAD_TIMEOUT_MS,
+          },
+        ],
+        ({ error }) => resolve(error),
+      )
+    })
+  }
 
   const leaveBlocker = useBlocker({
     // Logout clears the token first and must not be held back.
@@ -238,7 +267,12 @@ export const useConfigTheme = () => {
     postThemeDraft(channelRef.current, draft)
   }
 
-  const handleSave = () =>
+  const handleSave = () => {
+    if (soundUploading) {
+      toast.error(t("manager:media.uploading"), { id: "theme-sound-upload" })
+      return
+    }
+
     enqueue(
       [
         {
@@ -255,6 +289,7 @@ export const useConfigTheme = () => {
         toast.success(t("manager:theme.toast.saved"))
       },
     )
+  }
 
   const handleReset = () => preview({ ...DEFAULT_THEME })
 

@@ -1,5 +1,6 @@
 import { EVENTS } from "@razzoozle/common/constants"
 import type { Question } from "@razzoozle/common/types/game"
+import { QuizzEditorProvider } from "@razzoozle/web/features/quizz/contexts/quizz-editor-context"
 import type { ReactNode } from "react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
@@ -17,6 +18,7 @@ import {
   hasText,
   mountEditor,
   perform,
+  render,
   setupDom,
 } from "./editorHarness"
 
@@ -80,6 +82,67 @@ describe("QuestionEditorAIAssist", () => {
 
     expect(hasText("manager:ai.generate.preview.typeChanged")).toBe(true)
     expect(findAll((p) => p.children === APPLY)).toEqual([])
+  })
+
+  it.each([
+    { currentSpace: "image", suggestedSpace: undefined, expectedSpace: "image" },
+    { currentSpace: "frame", suggestedSpace: undefined, expectedSpace: "frame" },
+    { currentSpace: "frame", suggestedSpace: "image", expectedSpace: "image" },
+  ] as const)("keeps the selected drop-pin image and uses $expectedSpace coordinates", ({
+    currentSpace,
+    suggestedSpace,
+    expectedSpace,
+  }) => {
+    const media = { type: "image", url: "/media/questions/map.webp" } as const
+    const hotspots = [{ x: 0.1, y: 0.2, w: 0.3, h: 0.4 }]
+    mountEditor(<QuestionEditorAIAssist />, [{
+      question: "Select a city",
+      type: "drop-pin",
+      media,
+      hotspotSpace: currentSpace,
+      time: 20,
+      cooldown: 5,
+    }])
+    generate()
+    fire(AI.QUESTION_GENERATED, {
+      question: {
+        question: "Select Zurich",
+        type: "drop-pin",
+        media: { type: "image", url: "/media/placeholder-map.webp" },
+        hotspotSpace: suggestedSpace,
+        hotspots,
+      },
+    })
+    click(button(APPLY))
+
+    expect(editor.currentQuestion).toMatchObject({
+      question: "Select Zurich",
+      media,
+      hotspots,
+      hotspotSpace: expectedSpace,
+    })
+  })
+
+  it("does not offer AI assistance on the public submission editor", () => {
+    render(
+      <QuizzEditorProvider isManager={false}>
+        <QuestionEditorAIAssist />
+      </QuizzEditorProvider>,
+    )
+
+    expect(findAll((p) => p["aria-haspopup"] === "dialog")).toEqual([])
+  })
+
+  it("releases the request lock when the server rejects the manager session", () => {
+    mountEditor(<QuestionEditorAIAssist />, [choice("A")])
+    generate()
+    expect(button("manager:ai.generate.generating").disabled).toBe(true)
+
+    fire(EVENTS.MANAGER.UNAUTHORIZED)
+
+    expect(button(FROM_TOPIC).disabled).toBe(false)
+    click(button(FROM_TOPIC))
+    expect(emitted(AI.GENERATE_QUESTION)).toHaveLength(2)
   })
 
   it("sends the interface language with both requests", () => {

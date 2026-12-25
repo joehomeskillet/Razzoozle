@@ -301,6 +301,11 @@ describe("saving to the catalog", () => {
       "manager:catalog.savedCount 2",
     )
     expect(selectedTitles()).toEqual(["B"])
+
+    saveSelected()
+    expect(emitted(EVENTS.CATALOG.ADD)[3]).toEqual(second)
+    fire(EVENTS.CATALOG.ADD_SUCCESS, { id: "b", clientRef: second.clientRef })
+    expect(selectedTitles()).toEqual([])
   })
 
   it("repeats the same request when the reply was lost", () => {

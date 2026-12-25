@@ -553,7 +553,7 @@ async fn q4_catalog_adds_a_request_once_and_never_reuses_an_entry_id() {
         json!({
             "entry": {
                 "question": {
-                    "question": fixture, "answers": ["a", "b"], "solutions": [0],
+                    "question": fixture.repeat(3), "answers": ["a", "b"], "solutions": [0],
                     "cooldown": 5, "time": 20
                 }
             },
@@ -668,6 +668,11 @@ async fn q4_catalog_adds_a_request_once_and_never_reuses_an_entry_id() {
         .await
         .unwrap();
 
+    let new_id = added[1]["id"].as_str().unwrap();
+    let (_, suffix) = new_id.rsplit_once('-').unwrap();
+    assert!(new_id.len() <= 100);
+    assert_eq!(suffix.len(), 32);
+    assert_eq!(Uuid::parse_str(suffix).unwrap().get_version_num(), 4);
     assert_ne!(equal[1]["id"], id);
     assert_eq!(replayed, first);
     assert_eq!(after_replay, 2);

@@ -305,15 +305,29 @@ describe("ConfigProfile personal AI keys", () => {
 
   it("does not display raw errors from an older server", async () => {
     mountProfile()
-    receive(EVENTS.AI.ERROR, "Database unavailable")
-    request(EVENTS.USER.GET_AI_KEY_STATUS).reject(
-      new Error("operation has timed out"),
-    )
+    await ack(EVENTS.USER.GET_AI_KEY_STATUS, { error: "Database unavailable" })
+
+    expect(findProps(profile(), "p", (props) => props.role === "alert")?.children)
+      .toBe("manager:profile.aiKeys.statusLoadFailed")
+    expect(toast.error).not.toHaveBeenCalled()
+  })
+
+  it("offers an inline retry after the first key status request times out", async () => {
+    mountProfile()
+    request(EVENTS.USER.GET_AI_KEY_STATUS).reject(new Error("operation has timed out"))
     await flushReply()
 
-    expect(toast.error).toHaveBeenCalledExactlyOnceWith(
-      "errors:ai.userKeyOperationFailed",
-    )
+    expect(keyInput()?.disabled).toBe(true)
+    expect(findProps(profile(), "p", (props) => props.role === "alert")?.children)
+      .toBe("manager:profile.aiKeys.statusLoadFailed")
+    const retry = findProps(profile(), Button, (props) =>
+      props.children === "manager:profile.aiKeys.retryStatus")
+    expect(retry).toBeDefined()
+    retry?.onClick?.({} as never)
+    await ack(EVENTS.USER.GET_AI_KEY_STATUS, { status: { external: true } }, 1)
+
+    expect(configuredStatus()).toBeDefined()
+    expect(keyInput()?.disabled).toBe(false)
   })
 
   it("ignores a delayed initial status after remount while rotating a configured key", async () => {

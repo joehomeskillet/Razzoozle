@@ -43,7 +43,7 @@ export interface SentCatalogSave {
 export const useCatalogAdd = (
   getSent: () => SentCatalogSave | undefined,
   onSuccess: (_id: string | undefined) => void,
-  onError: (_message: string) => void,
+  onError: (_message: string, _retry?: SentCatalogSave) => void,
 ) => {
   const { socket, isConnected } = useSocket()
   const replyLostRef = useRef(false)
@@ -84,7 +84,11 @@ export const useCatalogAdd = (
     const sent = getSent()
 
     if (!sent || message !== "errors:catalog.invalid") {
-      onError(message)
+      const retry =
+        message === "errors:catalog.saveFailed" && sent?.resent !== "flat"
+          ? sent
+          : undefined
+      onError(message, retry)
     } else if (sent.resent) {
       onError(
         sent.resent === "repeated" ? "errors:catalog.saveFailed" : message,
@@ -98,11 +102,15 @@ export const useCatalogAdd = (
     }
   })
 
-  return (entry: NewCatalogEntry): SentCatalogSave => {
-    const clientRef = crypto.getRandomValues(new Uint32Array(4)).join("-")
-    socket.emit(EVENTS.CATALOG.ADD, { entry, clientRef })
+  return (entry: NewCatalogEntry, retry?: SentCatalogSave): SentCatalogSave => {
+    // A different payload needs a new request. A replay may return the old entry.
+    const sent: SentCatalogSave =
+      retry && JSON.stringify(retry.entry) === JSON.stringify(entry)
+        ? { ...retry, resent: "repeated" }
+        : { entry, clientRef: crypto.getRandomValues(new Uint32Array(4)).join("-") }
+    socket.emit(EVENTS.CATALOG.ADD, { entry: sent.entry, clientRef: sent.clientRef })
 
-    return { entry, clientRef }
+    return sent
   }
 }
 
@@ -116,11 +124,14 @@ export const useCatalogSave = (onSaved: (_id: string) => void) => {
   const [saving, setSaving] = useState(false)
   const queueRef = useRef<CatalogSaveItem[]>([])
   const sentRef = useRef<SentCatalogSave | undefined>(undefined)
+  const retriesRef = useRef(new Map<string, SentCatalogSave>())
   const savedCountRef = useRef(0)
 
   const send = () => {
-    const { question } = queueRef.current[0]
-    sentRef.current = add({ question, source: "editor" })
+    const { id, question } = queueRef.current[0]
+    const retry = retriesRef.current.get(id)
+    retriesRef.current.delete(id)
+    sentRef.current = add({ question, source: "editor" }, retry)
   }
 
   const finish = () => {
@@ -160,13 +171,16 @@ export const useCatalogSave = (onSaved: (_id: string) => void) => {
     next()
   }
 
-  const reject = (message: string) => {
+  const reject = (message: string, retry?: SentCatalogSave) => {
     const item = queueRef.current.shift()
 
     if (!item) {
       return
     }
 
+    if (retry) {
+      retriesRef.current.set(item.id, retry)
+    }
     toast.error(`${item.label}: ${t(message)}`)
     next()
   }

@@ -70,6 +70,11 @@ pub struct FinalResultsProjection {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub team_standings: Option<Vec<TeamStanding>>,
+    /// Flower Battle winners. Growth decides the battle, so they can have fewer
+    /// points than other teams.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub winner_team_ids: Option<Vec<String>>,
 }
 
 /// Experience-mode phase within a live game (exactly 8 values).
@@ -1820,6 +1825,7 @@ mod tests {
                 },
             ],
             team_standings: None,
+            winner_team_ids: None,
         };
         let v = serde_json::to_value(&proj).unwrap();
         assert_eq!(v["playerRank"], 2);
@@ -1859,6 +1865,7 @@ mod tests {
                     rank: 1,
                 }],
                 team_standings: None,
+                winner_team_ids: None,
             }),
             payload: ExperiencePayload::Pyramid(PyramidPayload {
                 team_steps: vec![],
@@ -1909,6 +1916,7 @@ mod tests {
                 rank: 1,
             }],
             team_standings: None,
+            winner_team_ids: None,
         };
         let v = serde_json::to_value(&proj).unwrap();
 

@@ -175,6 +175,8 @@ export const useQuizzManager = () => {
     enqueue(
       [
         {
+          // Never repeated, so it needs no requestId and no place in the
+          // server's limited replay cache.
           send: () => socket.emit(EVENTS.QUIZZ.SAVE, imported),
           replies: { [EVENTS.QUIZZ.SAVE_SUCCESS]: () => true },
         },

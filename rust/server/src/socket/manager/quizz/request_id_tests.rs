@@ -33,17 +33,24 @@ async fn v13_write_capacity_is_isolated_per_person() {
     };
     for index in 0..128 {
         let request_id = format!("request_{index}");
-        let (_, replayed) = write_once(user_id, &request_id, success()).await.unwrap();
+        let (_, replayed) = write_once(user_id, Some(&request_id), success())
+            .await
+            .unwrap();
         assert!(!replayed);
     }
 
-    let extra = write_once(user_id, "request_extra", success()).await;
+    let extra = write_once(user_id, Some("request_extra"), success()).await;
     assert_eq!(extra.err(), Some(STORAGE_FAILED));
-    let (_, replayed) = write_once(user_id, "request_0", async { panic!("replayed write") })
-        .await
-        .unwrap();
+    // An import or a generated quiz sends no ID and is still written.
+    let (_, replayed) = write_once(user_id, None, success()).await.unwrap();
+    assert!(!replayed);
+    let (_, replayed) = write_once(user_id, Some("request_0"), async {
+        panic!("replayed write")
+    })
+    .await
+    .unwrap();
     assert!(replayed);
-    let (_, replayed) = write_once(user_id + 1, "request_extra", success())
+    let (_, replayed) = write_once(user_id + 1, Some("request_extra"), success())
         .await
         .unwrap();
     assert!(!replayed);

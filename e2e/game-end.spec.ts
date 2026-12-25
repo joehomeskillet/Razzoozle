@@ -2,6 +2,7 @@ import { expect, test, type Locator, type Page } from "@playwright/test"
 import {
   answerLiveQuestion,
   joinLivePlayer,
+  openBeamer,
   openLiveGame,
   playToEnd,
   startLiveGame,
@@ -42,15 +43,43 @@ function personalResult(page: Page, title: string): Locator {
   return page.getByText(title, { exact: true }).locator("..")
 }
 
+// The podium keeps the winner's name transparent until its last reveal step.
+const winnerName = (page: Page) => {
+  const podium = page.getByTestId("podium")
+  return podium
+    .getByRole("paragraph")
+    .and(podium.getByText(phones[0].name, { exact: true }))
+}
+
+/** Presses "Weiter" through every award card the host sees before the podium. */
+async function walkThroughAwards(host: Page) {
+  const recap = host.getByTestId("recap-sequence")
+  await expect(recap, "The awards precede the podium").toBeVisible({
+    timeout: 15_000,
+  })
+  // Paused cards no longer advance by themselves, so every step is a press.
+  await recap.getByRole("button", { name: "Pause", exact: true }).click()
+  const progress = recap.getByText(/^Auszeichnung \d+ von \d+$/)
+  const [current, total] = (await progress.innerText()).match(/\d+/g)!.map(Number)
+  for (let card = current; card <= total; card++) {
+    await expect(progress).toHaveText(`Auszeichnung ${card} von ${total}`)
+    await recap.getByRole("button", { name: "Weiter", exact: true }).click()
+  }
+  await expect(recap, "The last award hands over to the podium").toHaveCount(0, {
+    timeout: 10_000,
+  })
+}
+
 const place = /^\d+\. Platz$/
 const personalPoints = /^\d+ Pkt\.$/
 
 test("classic finale shows the podium, readable results and exit confirmation", async ({
   page: host,
   browser,
-}) => {
+}, testInfo) => {
   const game = await openLiveGame(host, { questions, endScreen: "full" })
   try {
+    const beamer = await openBeamer(browser, game)
     const podium = host.getByTestId("podium")
     const documentRoot = host.locator("html")
     await host.evaluate(() => {
@@ -80,6 +109,9 @@ test("classic finale shows the podium, readable results and exit confirmation", 
       })),
     ])
 
+    await test.step("The host walks through the awards with Weiter", () =>
+      walkThroughAwards(host))
+
     await test.step("P2/P13: the host sees the classic podium", async () => {
       await expect
         .soft(podium, "Classic mode has a podium after the last question")
@@ -88,9 +120,17 @@ test("classic finale shows the podium, readable results and exit confirmation", 
         .soft(documentRoot, "The first podium entrance plays to completion")
         .toHaveAttribute("data-podium-animationend", "1", { timeout: 15_000 })
     })
-    const winner = podium
-      .getByRole("paragraph")
-      .and(podium.getByText(phones[0].name, { exact: true }))
+    const winner = winnerName(host)
+    await test.step("The podium reveals the winner", async () => {
+      await expect(winner).toHaveCSS("opacity", "1", { timeout: 15_000 })
+      await host.screenshot({ path: testInfo.outputPath("podium-host.png") })
+    })
+    await test.step("The beamer reveals the same winner by itself", async () => {
+      await expect(winnerName(beamer)).toHaveCSS("opacity", "1", {
+        timeout: 45_000,
+      })
+      await beamer.screenshot({ path: testInfo.outputPath("podium-beamer.png") })
+    })
 
     for (const [index, player] of players.entries()) {
       const { viewport } = phones[index]
@@ -109,6 +149,9 @@ test("classic finale shows the podium, readable results and exit confirmation", 
             "Personal points are in the initial viewport",
           )
           .toBeInViewport({ ratio: 1, timeout: 2_000 })
+        await player.screenshot({
+          path: testInfo.outputPath(`endbild-${viewport.width}.png`),
+        })
       })
     }
 
@@ -132,7 +175,6 @@ test("classic finale shows the podium, readable results and exit confirmation", 
     })
 
     await test.step("P14: Gesamtrangliste lists rank, name and points instead of JSON", async () => {
-      await expect.soft(winner).toHaveCSS("opacity", "1", { timeout: 15_000 })
       await host
         .getByRole("button", { name: "Gesamtrangliste", exact: true })
         .click()
@@ -155,6 +197,9 @@ test("classic finale shows the podium, readable results and exit confirmation", 
             .soft(row.getByText("Platz 1", { exact: true }))
             .toBeAttached()
       }
+      await host.screenshot({
+        path: testInfo.outputPath("gesamtrangliste-host.png"),
+      })
     })
 
     await test.step("P14: Zurück restores the podium without replaying its entrance", async () => {
@@ -167,10 +212,9 @@ test("classic finale shows the podium, readable results and exit confirmation", 
             requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
           }),
       )
-      await expect(documentRoot).toHaveAttribute(
-        "data-podium-animationstart",
-        "1",
-      )
+      await expect
+        .soft(documentRoot, "The podium entrance does not play again")
+        .toHaveAttribute("data-podium-animationstart", "1")
       await expect(winner, "The winning name returns already revealed").toHaveCSS(
         "opacity",
         "1",

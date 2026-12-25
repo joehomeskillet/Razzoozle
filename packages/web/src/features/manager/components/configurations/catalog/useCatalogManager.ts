@@ -44,6 +44,7 @@ export const useCatalogManager = () => {
   const pendingSaveRef = useRef<
     (CatalogSaveRequest & { sent?: SentCatalogSave }) | null
   >(null)
+  const retryAddRef = useRef<SentCatalogSave | undefined>(undefined)
   const [saving, setSaving] = useState(false)
   // Deletions the server has not confirmed yet.
   const deletingRef = useRef<Set<string>>(new Set())
@@ -71,8 +72,9 @@ export const useCatalogManager = () => {
     if (entryId === undefined) {
       pendingSaveRef.current = {
         ...request,
-        sent: add({ question, tags, source: "manual" }),
+        sent: add({ question, tags, source: "manual" }, retryAddRef.current),
       }
+      retryAddRef.current = undefined
     } else {
       pendingSaveRef.current = request
       socket.emit(EVENTS.CATALOG.UPDATE, { id: entryId, question, tags })
@@ -144,7 +146,8 @@ export const useCatalogManager = () => {
   const add = useCatalogAdd(
     () => pendingSaveRef.current?.sent,
     confirmSave,
-    (message) => {
+    (message, retry) => {
+      retryAddRef.current = retry
       settleSave()
       deletingRef.current = new Set()
       toast.error(t(message))
@@ -230,6 +233,7 @@ export const useCatalogManager = () => {
   const closeModal = useCallback(() => {
     setModalOpen(false)
     setEditingEntry(null)
+    retryAddRef.current = undefined
     settleSave()
   }, [settleSave])
 

@@ -1015,6 +1015,8 @@
     },
     "aiKeys": {
       "title": "Proveedores de IA personalizados",
+      "statusLoadFailed": "No se pudo cargar el estado de tus claves de IA.",
+      "retryStatus": "Volver a intentar",
       "description": "Establece tu propia clave API para la generación de IA. Sin tu propia clave, se utilizará el predeterminado de la instancia si está disponible. Una clave almacenada nunca se mostrará de nuevo.",
       "configured": "Clave personalizada configurada",
       "notConfigured": "Sin clave personalizada",

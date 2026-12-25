@@ -449,7 +449,6 @@ for (const viewport of PHONE_VIEWPORTS) {
       await serverEvent(page, "user:externalProviders", {
         providers: [{ id: "openai", label: "OpenAI" }],
       })
-      await serverEvent(page, "user:aiKeyStatus", { openai: true })
 
       const panel = page.getByRole("tabpanel")
       await expect(panel.getByRole("button")).toHaveCount(2)

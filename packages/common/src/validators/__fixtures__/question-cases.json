@@ -1,5 +1,77 @@
 [
   {
+    "name": "choice with blank question text is read-only",
+    "valid": false,
+    "readable": true,
+    "expectedError": "errors:quizz.questionEmpty",
+    "question": {
+      "question": " \t\ufeff",
+      "answers": ["A", "B"],
+      "solutions": [0],
+      "cooldown": 5,
+      "time": 20
+    }
+  },
+  {
+    "name": "choice with a blank answer is read-only",
+    "valid": false,
+    "readable": true,
+    "expectedError": "errors:quizz.answerEmpty",
+    "question": {
+      "question": "Pick one",
+      "type": "choice",
+      "answers": ["A", " \t\ufeff"],
+      "solutions": [0],
+      "cooldown": 5,
+      "time": 20
+    }
+  },
+  {
+    "name": "sentence builder with a blank chunk is read-only",
+    "valid": false,
+    "readable": true,
+    "expectedError": "errors:quizz.chunkEmpty",
+    "question": {
+      "question": "Order",
+      "type": "sentence-builder",
+      "chunks": ["a", " \t\ufeff"],
+      "cooldown": 5,
+      "time": 20
+    }
+  },
+  {
+    "name": "slider remains writable after removing legacy blank answers and stale solutions",
+    "valid": true,
+    "readable": true,
+    "expectedAbsent": ["answers", "solutions"],
+    "question": {
+      "question": "Guess",
+      "type": "slider",
+      "min": 0,
+      "max": 10,
+      "correct": 5,
+      "answers": ["A", " \t\ufeff"],
+      "solutions": [99],
+      "cooldown": 5,
+      "time": 20
+    }
+  },
+  {
+    "name": "slider removes legacy empty answers before validation",
+    "valid": true,
+    "expectedAbsent": ["answers"],
+    "question": {
+      "question": "Guess",
+      "type": "slider",
+      "min": 0,
+      "max": 10,
+      "correct": 5,
+      "answers": ["A", ""],
+      "cooldown": 5,
+      "time": 20
+    }
+  },
+  {
     "name": "choice valid single solution",
     "valid": true,
     "question": {
@@ -887,8 +959,9 @@
     }
   },
   {
-    "name": "poll with empty solutions accepted",
+    "name": "poll discards an unused empty solutions array",
     "valid": true,
+    "expectedAbsent": ["solutions"],
     "question": {
       "question": "Vote",
       "type": "poll",
@@ -899,9 +972,9 @@
     }
   },
   {
-    "name": "poll solution index out of bounds rejected",
-    "valid": false,
-    "expectedError": "errors:quizz.invalidSolutionIndex",
+    "name": "poll discards an unused out-of-range solution index",
+    "valid": true,
+    "expectedAbsent": ["solutions"],
     "question": {
       "question": "Vote",
       "type": "poll",
@@ -912,9 +985,9 @@
     }
   },
   {
-    "name": "word-cloud solution index out of bounds rejected",
-    "valid": false,
-    "expectedError": "errors:quizz.invalidSolutionIndex",
+    "name": "word-cloud discards an unused out-of-range solution index",
+    "valid": true,
+    "expectedAbsent": ["solutions"],
     "question": {
       "question": "Words",
       "type": "word-cloud",
@@ -1426,9 +1499,9 @@
     }
   },
   {
-    "name": "slider solution index out of bounds rejected",
-    "valid": false,
-    "expectedError": "errors:quizz.invalidSolutionIndex",
+    "name": "slider discards an unused out-of-range solution index",
+    "valid": true,
+    "expectedAbsent": ["solutions"],
     "question": {
       "question": "Guess",
       "type": "slider",
@@ -1441,9 +1514,9 @@
     }
   },
   {
-    "name": "type-answer solution index out of bounds rejected",
-    "valid": false,
-    "expectedError": "errors:quizz.invalidSolutionIndex",
+    "name": "type-answer discards an unused out-of-range solution index",
+    "valid": true,
+    "expectedAbsent": ["solutions"],
     "question": {
       "question": "Capital?",
       "type": "type-answer",
@@ -1454,9 +1527,9 @@
     }
   },
   {
-    "name": "sentence-builder solution index out of bounds rejected",
-    "valid": false,
-    "expectedError": "errors:quizz.invalidSolutionIndex",
+    "name": "sentence-builder discards an unused out-of-range solution index",
+    "valid": true,
+    "expectedAbsent": ["solutions"],
     "question": {
       "question": "Order",
       "type": "sentence-builder",
@@ -1467,9 +1540,9 @@
     }
   },
   {
-    "name": "mathematik solution index out of bounds rejected",
-    "valid": false,
-    "expectedError": "errors:quizz.invalidSolutionIndex",
+    "name": "mathematik discards an unused out-of-range solution index",
+    "valid": true,
+    "expectedAbsent": ["solutions"],
     "question": {
       "question": "2+2?",
       "type": "mathematik",
@@ -1481,9 +1554,9 @@
     }
   },
   {
-    "name": "sequencing solution index out of bounds rejected",
-    "valid": false,
-    "expectedError": "errors:quizz.invalidSolutionIndex",
+    "name": "sequencing discards an unused out-of-range solution index",
+    "valid": true,
+    "expectedAbsent": ["solutions"],
     "question": {
       "question": "Order",
       "type": "sequencing",
@@ -1504,9 +1577,9 @@
     }
   },
   {
-    "name": "fill-blank solution index out of bounds rejected",
-    "valid": false,
-    "expectedError": "errors:quizz.invalidSolutionIndex",
+    "name": "fill-blank discards an unused out-of-range solution index",
+    "valid": true,
+    "expectedAbsent": ["solutions"],
     "question": {
       "question": "Gap",
       "type": "fill-blank",
@@ -1522,9 +1595,9 @@
     }
   },
   {
-    "name": "matching solution index out of bounds rejected",
-    "valid": false,
-    "expectedError": "errors:quizz.invalidSolutionIndex",
+    "name": "matching discards an unused out-of-range solution index",
+    "valid": true,
+    "expectedAbsent": ["solutions"],
     "question": {
       "question": "Match",
       "type": "matching",
@@ -1541,9 +1614,9 @@
     }
   },
   {
-    "name": "drop-pin solution index out of bounds rejected",
-    "valid": false,
-    "expectedError": "errors:quizz.invalidSolutionIndex",
+    "name": "drop-pin discards an unused out-of-range solution index",
+    "valid": true,
+    "expectedAbsent": ["solutions"],
     "question": {
       "question": "Pin",
       "type": "drop-pin",
@@ -1565,9 +1638,9 @@
     }
   },
   {
-    "name": "confidence solution index out of bounds rejected",
-    "valid": false,
-    "expectedError": "errors:quizz.invalidSolutionIndex",
+    "name": "confidence discards an unused out-of-range solution index",
+    "valid": true,
+    "expectedAbsent": ["solutions"],
     "question": {
       "question": "Sure?",
       "type": "confidence",
@@ -1577,8 +1650,9 @@
     }
   },
   {
-    "name": "slider with empty solutions accepted",
+    "name": "slider discards an unused empty solutions array",
     "valid": true,
+    "expectedAbsent": ["solutions"],
     "question": {
       "question": "Guess",
       "type": "slider",

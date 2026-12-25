@@ -499,6 +499,68 @@ describe.each(["flowerBattle", "pyramidClimb", "deepSeaEscape"])(
   },
 )
 
+// Growth decides the battle, so a winner can have fewer points than a loser. The
+// envelope names the winners: the results never show another ranking first.
+describe("flowerBattle winners", () => {
+  const transition = (winnerTeamIds: string[]) => {
+    const data = envelope("flowerBattle", "final_results")
+    data.resultsProjection = {
+      displayResults: [],
+      teamStandings: [
+        { teamId: "red", points: 900, playerCount: 2 },
+        { teamId: "green", points: 800, playerCount: 2 },
+        { teamId: "blue", points: 700, playerCount: 2 },
+      ],
+      winnerTeamIds,
+    }
+    return data
+  }
+  const teamsOn = (route: RouteName) =>
+    [...renderPage(route).matchAll(/<li.*?<\/li>/g)].map(([row]) =>
+      row.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim(),
+    )
+
+  it.each(["host", "beamer", "satellite"] as const)(
+    "ranks the winner first on the %s, even with fewer points",
+    (route) => {
+      useManagerStore.getState().reset()
+      renderPage(route)
+      receive(EVENTS.MANAGER.SUCCESS_RECONNECT, {
+        gameId: "game-1",
+        currentQuestion: { current: 2, total: 2 },
+        status: { name: STATUS.FINISHED },
+        players: [],
+      })
+      const winnerFirst = [
+        "Platz 1 1 Blau Punkte: 700 700",
+        "Platz 2 2 Rot Punkte: 900 900",
+        "Platz 3 3 Grün Punkte: 800 800",
+      ]
+
+      // A display that pairs after the finale gets the envelope first.
+      receive(EVENTS.EXPERIENCE.TRANSITION, transition(["blue"]))
+      expect(teamsOn(route)).toEqual(winnerFirst)
+      receive(EVENTS.FLOWER_BATTLE.GAME_COMPLETED, { gameId: "game-1", winnerTeamIds: ["blue"] })
+      expect(teamsOn(route)).toEqual(winnerFirst)
+
+      // The previous game of this screen ends late.
+      receive(EVENTS.FLOWER_BATTLE.GAME_COMPLETED, { gameId: "game-0", winnerTeamIds: ["red"] })
+      expect(teamsOn(route)).toEqual(winnerFirst)
+    },
+  )
+
+  it("gives teams that share the win the same rank", () => {
+    useManagerStore.getState().reset()
+    renderPage("beamer")
+    receive(EVENTS.EXPERIENCE.TRANSITION, transition(["blue", "green"]))
+    expect(teamsOn("beamer").map((row) => row.slice(0, 14))).toEqual([
+      "Platz 1 1 Grün",
+      "Platz 1 1 Blau",
+      "Platz 3 3 Rot ",
+    ])
+  })
+})
+
 // Pending the server projection and shared finale-top3-teams.json contract fixture.
 it.todo("shows only the top three in both experience finale views on host and beamer")
 

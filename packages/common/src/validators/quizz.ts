@@ -139,6 +139,9 @@ export const hotspotValidator = z.object(
 )
 
 const buildQuestionValidator = (strict: boolean) => {
+  const text = strict
+    ? nonEmptyTrimmed
+    : (message: string) => z.string({ error: message }).min(1, message)
   const acceptedAnswerBase = z
     .string({ error: "errors:quizz.acceptedAnswerEmpty" })
     .refine(
@@ -155,18 +158,14 @@ const buildQuestionValidator = (strict: boolean) => {
   return z
     .object(
       {
-        question: z
-          .string({ error: "errors:quizz.questionEmpty" })
-          .min(1, "errors:quizz.questionEmpty"),
+        question: text("errors:quizz.questionEmpty"),
         type: z
           .enum(QUESTION_TYPES, { error: "errors:quizz.invalidQuestionType" })
           .optional(),
         media: questionMediaValidator.optional(),
         answers: z
           .array(
-            z
-              .string({ error: "errors:quizz.answerEmpty" })
-              .min(1, "errors:quizz.answerEmpty"),
+            text("errors:quizz.answerEmpty"),
             { error: "errors:quizz.tooFewAnswers" },
           )
           // The superRefine below requires two, except for a micro-lesson.
@@ -204,13 +203,10 @@ const buildQuestionValidator = (strict: boolean) => {
         // Sentence-builder: word chunks in correct order.
         chunks: z
           .array(
-            z
-              .string({ error: "errors:quizz.chunkEmpty" })
-              .min(1, "errors:quizz.chunkEmpty")
-              .refine(
-                (value) => scalarLength(value) <= 40,
-                "errors:quizz.chunkTooLong",
-              ),
+            text("errors:quizz.chunkEmpty").refine(
+              (value) => scalarLength(value) <= 40,
+              "errors:quizz.chunkTooLong",
+            ),
             { error: "errors:quizz.tooFewChunks" },
           )
           .min(2, "errors:quizz.tooFewChunks")
@@ -660,7 +656,7 @@ const buildQuestionValidator = (strict: boolean) => {
         q.type === "word-cloud" ||
         q.type === "brainstorm"
       ) {
-        // Unscored formats: need (seed) answers; solutions are optional.
+        // Unscored formats need (seed) answers.
         if (!q.answers) {
           ctx.addIssue({
             code: "custom",
@@ -670,7 +666,7 @@ const buildQuestionValidator = (strict: boolean) => {
         }
       } else if (q.type === "micro-lesson") {
         // The lines are the slide content: a written lesson needs at least one.
-        if (strict && !q.answers?.some((line) => line.trim().length > 0)) {
+        if (strict && !q.answers) {
           ctx.addIssue({
             code: "custom",
             message: "errors:quizz.answerEmpty",
@@ -694,6 +690,11 @@ const buildQuestionValidator = (strict: boolean) => {
 }
 
 const typeSpecificFields = [
+  [
+    ["choice", "boolean", "multiple-select", "poll", "word-cloud", "brainstorm", "micro-lesson"],
+    ["answers"],
+  ],
+  [["choice", "boolean", "multiple-select", "wortarten"], ["solutions"]],
   [["slider"], ["min", "max", "step"]],
   [["slider", "mathematik"], ["correct", "unit"]],
   [["mathematik"], ["tolerance", "decimals"]],
@@ -729,7 +730,10 @@ const buildQuizzValidator = (
     {
       subject: z
         .string({ error: "errors:quizz.invalidPayload" })
-        .min(1, "errors:quizz.subjectEmpty")
+        .refine(
+          (value) => (strict ? value.trim() : value).length > 0,
+          "errors:quizz.subjectEmpty",
+        )
         .refine(
           (value) => !strict || scalarLength(value) <= 255,
           "errors:quizz.subjectTooLong",

@@ -4,6 +4,7 @@ import { dirname, join, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
 import { describe, expect, it, vi } from "vitest"
 import { questionReadValidator, questionValidator, quizzReadValidator, quizzValidator } from "./quizz"
+import { submissionRecordValidator, submissionValidator } from "./submission"
 
 vi.mock("uuid", () => ({
   v4: () => "12345678-1234-1234-1234-123456789012",
@@ -14,6 +15,8 @@ interface QuestionFixtureCase {
   valid: boolean
   expectedError?: string
   expectedUnit?: string
+  expectedAbsent?: string[]
+  readable?: boolean
   question: Record<string, unknown>
 }
 
@@ -46,10 +49,18 @@ describe("questionValidator - shared fixture parity cases", () => {
   })
 
   it.each(fixtureCases)("$name", (testCase) => {
+    if (testCase.readable) {
+      expect(questionReadValidator.safeParse(testCase.question).success).toBe(true)
+    }
     const result = questionValidator.safeParse(testCase.question)
     expect(result.success).toBe(testCase.valid)
-    if (result.success && testCase.expectedUnit !== undefined) {
-      expect(result.data.unit).toBe(testCase.expectedUnit)
+    if (result.success) {
+      if (testCase.expectedUnit !== undefined) {
+        expect(result.data.unit).toBe(testCase.expectedUnit)
+      }
+      for (const field of testCase.expectedAbsent ?? []) {
+        expect(result.data).not.toHaveProperty(field)
+      }
     }
     if (!testCase.valid) {
       expect(result.success).toBe(false)
@@ -58,6 +69,77 @@ describe("questionValidator - shared fixture parity cases", () => {
         expect(result.error.issues[0]?.path.length).toBeGreaterThan(0)
       }
     }
+  })
+})
+
+describe("quiz and submission write validation", () => {
+  const choice = {
+    question: "Pick one",
+    answers: ["A", "B"],
+    solutions: [0],
+    cooldown: 5,
+    time: 20,
+  }
+
+  it("reads a legacy blank title but requires a non-blank title on write", () => {
+    const quiz = { subject: " \t\ufeff", questions: [choice] }
+
+    expect(quizzReadValidator.safeParse(quiz).success).toBe(true)
+    expect(quizzValidator.safeParse(quiz).error?.issues[0]).toMatchObject({
+      message: "errors:quizz.subjectEmpty",
+      path: ["subject"],
+    })
+  })
+
+  it("can save a title change to a legacy quiz with unused answer fields", () => {
+    const legacy = {
+      subject: "Old title",
+      questions: [{
+        ...choice,
+        type: "slider",
+        min: 0,
+        max: 10,
+        correct: 5,
+        answers: ["A", " "],
+        solutions: [99],
+      }],
+    }
+    const saved = quizzReadValidator.parse(legacy)
+    expect(saved.questions[0]?.solutions).toEqual([99])
+    const updated = quizzValidator.parse({ ...saved, subject: "New title" })
+
+    expect(updated.subject).toBe("New title")
+    expect(updated.questions[0]).not.toHaveProperty("answers")
+    expect(updated.questions[0]).not.toHaveProperty("solutions")
+  })
+
+  it.each([" ", "\u0085"])("rejects blank public submission text %j at the question field", (question) => {
+    const submission = { submittedBy: "Anna", question: { ...choice, question } }
+
+    expect(submissionValidator.safeParse(submission).error?.issues[0]).toMatchObject({
+      message: "errors:quizz.questionEmpty",
+      path: ["question", "question"],
+    })
+  })
+
+  it("limits public submissions to 1000 trimmed Unicode scalars and keeps old records readable", () => {
+    const textAtLimit = "🌳".repeat(1000)
+    const questionAtLimit = `\u0085 ${textAtLimit} \u0085`
+    const submission = { submittedBy: "Anna", question: { ...choice, question: questionAtLimit } }
+    const overLimit = { ...submission, question: { ...choice, question: `\ufeff${textAtLimit}` } }
+    const longRecord = {
+      ...overLimit,
+      id: "legacy",
+      submittedAt: "2026-01-01T00:00:00.000Z",
+      status: "pending",
+    }
+
+    expect(submissionValidator.parse(submission).question.question).toBe(questionAtLimit)
+    expect(submissionValidator.safeParse(overLimit).error?.issues[0]).toMatchObject({
+      message: "errors:submission.invalid",
+      path: ["question", "question"],
+    })
+    expect(submissionRecordValidator.safeParse(longRecord).success).toBe(true)
   })
 })
 

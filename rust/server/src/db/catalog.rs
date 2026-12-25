@@ -34,6 +34,7 @@ fn catalog_error(key: &str, error: sqlx::Error) -> String {
 
 /// Update a submission with a partial patch.
 /// Only updates fields that are present in the patch (status, rejectionReason, category, question).
+#[cfg(test)]
 pub async fn insert_catalog_entry(
     pool: &Option<PgPool>,
     question: &serde_json::Value,
@@ -141,14 +142,12 @@ pub(super) async fn insert_catalog_entry_on(
         .and_then(|v| v.as_str())
         .unwrap_or("untitled");
 
-    // The random part keeps the id of a deleted entry from being used again:
-    // a late label assignment must not reach another question.
-    // 80 characters leave room for it (safe_id is VARCHAR(100)).
-    let suffix = uuid::Uuid::new_v4().simple().to_string();
+    // Keep the full UUID so stale label assignments cannot hit a reused id.
+    // The slug, separator and 32 UUID digits fit safe_id (VARCHAR(100)).
     let id = format!(
         "{}-{}",
-        ascii_slug(question_text, 80, "question"),
-        &suffix[..8]
+        ascii_slug(question_text, 67, "question"),
+        uuid::Uuid::new_v4().simple(),
     );
 
     // Insert the catalog entry

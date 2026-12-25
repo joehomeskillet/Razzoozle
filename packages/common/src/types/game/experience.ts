@@ -34,6 +34,8 @@ export interface ExperienceTransition {
       points: number
       playerCount: number
     }>
+    /** Flower Battle winners; growth decides, so they can have fewer points. */
+    winnerTeamIds?: string[]
   }
   payload?: ExperiencePayload
 }

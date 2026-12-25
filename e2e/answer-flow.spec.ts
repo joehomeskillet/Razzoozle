@@ -11,7 +11,13 @@
 // micro-lesson) end to end. `word-cloud` is NOT exercised in this baseline suite
 // (historical: #533 behoben, input-affordance seit 2026-07-29 verfügbar). Suite-
 // Erweiterung für word-cloud offen; siehe #546 für Scope.
-import { test, expect, type Page, type BrowserContext } from "@playwright/test"
+import {
+  test,
+  expect,
+  type BrowserContext,
+  type Locator,
+  type Page,
+} from "@playwright/test"
 // Path locked per W0_SPEC (W0a owns content; mirrored here for import/parse).
 import quizFixture from "./fixtures/all-types-quiz.json" with { type: "json" }
 
@@ -41,18 +47,17 @@ type RolePages = {
 // ── Answer strategies ─────────────────────────────────────────────────────────
 // Player1 = always correct / fixture solutions; Player2 = wrong or different.
 
+/** A double submit is one real double click: both clicks land within the same
+    gesture, before the server can confirm the first one. */
+const press = (target: Locator, twice?: boolean) =>
+  twice ? target.dblclick() : target.click()
+
 async function answerChoiceLike(
   page: Page,
   index: number,
   opts?: { doubleClick?: boolean },
 ) {
-  const btn = page.getByTestId(`answer-btn-${index}`)
-  await btn.click()
-  if (opts?.doubleClick) {
-    await btn.click({ force: true }).catch(() => {
-      // Second click may be ignored (locked) — that is the desired behaviour.
-    })
-  }
+  await press(page.getByTestId(`answer-btn-${index}`), opts?.doubleClick)
 }
 
 async function answerMultiSelect(
@@ -64,10 +69,7 @@ async function answerMultiSelect(
     await page.getByTestId(`answer-btn-${i}`).click()
   }
   const submit = page.getByTestId("multi-select-submit")
-  await submit.click()
-  if (opts?.doubleSubmit) {
-    await submit.click({ force: true }).catch(() => {})
-  }
+  await press(submit, opts?.doubleSubmit)
 }
 
 async function answerSlider(
@@ -85,10 +87,7 @@ async function answerSlider(
     node.dispatchEvent(new Event("change", { bubbles: true }))
   }, value)
   const submit = page.getByTestId("slider-submit")
-  await submit.click()
-  if (opts?.doubleSubmit) {
-    await submit.click({ force: true }).catch(() => {})
-  }
+  await press(submit, opts?.doubleSubmit)
 }
 
 async function answerTypeAnswer(
@@ -98,10 +97,7 @@ async function answerTypeAnswer(
 ) {
   await page.getByTestId("type-answer-input").fill(text)
   const submit = page.getByTestId("type-answer-submit")
-  await submit.click()
-  if (opts?.doubleSubmit) {
-    await submit.click({ force: true }).catch(() => {})
-  }
+  await press(submit, opts?.doubleSubmit)
 }
 
 /** Sentence-builder: click bank chips by text (order = answer order). */
@@ -118,10 +114,7 @@ async function answerSentenceByWords(
     await chunk.click()
   }
   const submit = page.getByTestId("sentence-submit")
-  await submit.click()
-  if (opts?.doubleSubmit) {
-    await submit.click({ force: true }).catch(() => {})
-  }
+  await press(submit, opts?.doubleSubmit)
 }
 
 /** Mathematik (numeric): submit exact value within tolerance. */
@@ -133,10 +126,7 @@ async function answerMathematik(
   const input = page.getByTestId("mathematik-input")
   await input.fill(String(value))
   const submit = page.getByTestId("mathematik-submit")
-  await submit.click()
-  if (opts?.doubleSubmit) {
-    await submit.click({ force: true }).catch(() => {})
-  }
+  await press(submit, opts?.doubleSubmit)
 }
 
 /** Wortarten (parts of speech): select POS for each token.
@@ -158,10 +148,7 @@ async function answerWortarten(
     await page.getByTestId(`wortarten-pos-${i}-${posLabel}`).click()
   }
   const submit = page.getByTestId("wortarten-submit")
-  await submit.click()
-  if (opts?.doubleSubmit) {
-    await submit.click({ force: true }).catch(() => {})
-  }
+  await press(submit, opts?.doubleSubmit)
 }
 
 /** Sequencing: click bank items in correct order to place them, then submit. */
@@ -186,10 +173,7 @@ async function answerSequencing(
     await bankItem.click()
   }
   const submit = page.getByTestId("sequencing-submit")
-  await submit.click()
-  if (opts?.doubleSubmit) {
-    await submit.click({ force: true }).catch(() => {})
-  }
+  await press(submit, opts?.doubleSubmit)
 }
 
 /** Brainstorm: submit one free-text idea via the input + submit button
@@ -201,10 +185,7 @@ async function answerBrainstorm(
 ) {
   await page.getByTestId("brainstorm-input").fill(text)
   const submit = page.getByTestId("brainstorm-submit")
-  await submit.click()
-  if (opts?.doubleSubmit) {
-    await submit.click({ force: true }).catch(() => {})
-  }
+  await press(submit, opts?.doubleSubmit)
 }
 
 /** Fill-blank / matching: native <select> per slot (SlotDropdownBoard) — both
@@ -220,10 +201,7 @@ async function answerSlotBoard(
     await page.getByTestId(`slot-select-${i}`).selectOption(String(selections[i]))
   }
   const submit = page.getByTestId("slot-submit")
-  await submit.click()
-  if (opts?.doubleSubmit) {
-    await submit.click({ force: true }).catch(() => {})
-  }
+  await press(submit, opts?.doubleSubmit)
 }
 
 /** Drop-pin: click a relative (0–1) point on the picture, not the letterbox.
@@ -254,10 +232,7 @@ async function answerDropPin(
   }
   await img.click({ position: { x, y } })
   const submit = page.getByTestId("hotspot-submit")
-  await submit.click()
-  if (opts?.doubleSubmit) {
-    await submit.click({ force: true }).catch(() => {})
-  }
+  await press(submit, opts?.doubleSubmit)
 }
 
 /** Word-cloud: submit one free-text word via the input + submit button
@@ -270,10 +245,7 @@ async function answerWordCloud(
 ) {
   await page.getByTestId("word-cloud-input").fill(text)
   const submit = page.getByTestId("word-cloud-submit")
-  await submit.click()
-  if (opts?.doubleSubmit) {
-    await submit.click({ force: true }).catch(() => {})
-  }
+  await press(submit, opts?.doubleSubmit)
 }
 
 /** Confidence: pick one of the three fixed self-assessment levels
@@ -646,6 +618,14 @@ async function waitForAnswerControl(page: Page, questionType: string) {
   }
 }
 
+// Outside low-latency mode the server confirms with the waiting screen. Free text
+// never shows the "saved" pill before that confirmation.
+const answerConfirmed = (page: Page) =>
+  page
+    .getByTestId("answer-submitted")
+    .or(page.getByRole("heading", { name: "Waiting for the players to answer" }))
+    .first()
+
 // ── Main suite ────────────────────────────────────────────────────────────────
 
 test.describe("Answer flow — E2E All Types", () => {
@@ -740,7 +720,7 @@ test.describe("Answer flow — E2E All Types", () => {
             // t0 = question start (when controls became visible).
             const t0 = Date.now()
             await p1.run(player1)
-            await expect(player1.getByTestId("answer-submitted")).toBeVisible({
+            await expect(answerConfirmed(player1)).toBeVisible({
               timeout: 10_000,
             })
             // P2 targets ~8.5s after question start (~1-1.5s before 10s timeout).
@@ -756,7 +736,7 @@ test.describe("Answer flow — E2E All Types", () => {
           } else if (i === DOUBLE_SUBMIT_Q) {
             // (b) Double-submit: P1 clicks submit twice rapidly.
             await p1.run(player1, { doubleSubmit: true })
-            await expect(player1.getByTestId("answer-submitted")).toBeVisible({
+            await expect(answerConfirmed(player1)).toBeVisible({
               timeout: 10_000,
             })
             await p2.run(player2)
@@ -767,7 +747,7 @@ test.describe("Answer flow — E2E All Types", () => {
           } else {
             // Sequential: P1 answers first, then P2.
             await p1.run(player1)
-            await expect(player1.getByTestId("answer-submitted")).toBeVisible({
+            await expect(answerConfirmed(player1)).toBeVisible({
               timeout: 10_000,
             })
             await p2.run(player2)
@@ -935,7 +915,7 @@ test.describe("Answer flow — E2E All Types", () => {
       }
     })
 
-    test("double-submit: P1 rapid double click does not error", async ({
+    test("double-submit: P1 double click counts once and does not error", async ({
       browser,
     }) => {
       // Also exercised inline inside the main flow at DOUBLE_SUBMIT_Q, but runs
@@ -950,6 +930,13 @@ test.describe("Answer flow — E2E All Types", () => {
         const host = await hostCtx.newPage()
         const p1 = await p1Ctx.newPage()
         const p2 = await p2Ctx.newPage()
+        const errors: string[] = []
+        p1.on("websocket", (socket) =>
+          socket.on("framereceived", ({ payload }) => {
+            const frame = String(payload)
+            if (frame.startsWith('42["game:errorMessage"')) errors.push(frame)
+          }),
+        )
         await managerLogin(host)
         const pin = await startAllTypesQuiz(host)
         await playerJoin(p1, pin, PLAYER1)
@@ -958,14 +945,44 @@ test.describe("Answer flow — E2E All Types", () => {
         await expect(p1.getByTestId("question-text")).toBeVisible({
           timeout: 45_000,
         })
+        // A locked button still receives pointerdown, but no click event.
+        const answer = p1.getByTestId("answer-btn-1")
+        await answer.evaluate((button) => {
+          document.documentElement.dataset.answerPresses = "0"
+          document.addEventListener(
+            "pointerdown",
+            ({ target }) => {
+              const { dataset } = document.documentElement
+              if (button.contains(target as Node)) {
+                dataset.answerPresses = String(Number(dataset.answerPresses) + 1)
+              }
+            },
+            true,
+          )
+        })
         // Double-click choice answer immediately.
         await player1AnswerPlan(quizFixture.questions[0]).run(p1, {
           doubleSubmit: true,
         })
+        await expect(answerConfirmed(p1)).toBeVisible()
+        await expect(
+          p1.locator("html"),
+          "Both presses hit the answer button",
+        ).toHaveAttribute("data-answer-presses", "2")
+        // The last answer ends the question at once, so P1 goes on to the result.
         await player2AnswerPlan(quizFixture.questions[0]).run(p2)
-        await expect(p1.getByTestId("answer-submitted")).toBeVisible()
-        // No error toast/dialog assumed — page stays usable.
-        await expect(p1.getByTestId("question-text")).toBeVisible()
+        await expect(p1.getByTestId("answer-result")).toBeVisible({
+          timeout: 10_000,
+        })
+        // One vote each: P1 on the solution, P2 on the first answer.
+        const votes = (key: number) =>
+          host.getByTestId(`distribution-bar-${key}`).locator("..")
+        for (const [key, count] of [1, 1, 0, 0].entries()) {
+          await expect(votes(key), `Votes for answer ${key}`).toHaveText(
+            new RegExp(`\\D${count}$`),
+          )
+        }
+        expect(errors, "The second click raises no error message").toEqual([])
       } finally {
         await hostCtx.close()
         await p1Ctx.close()

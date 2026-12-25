@@ -316,28 +316,14 @@ export const useClassManager = (options: UseClassManagerOptions = {}) => {
     }
   }
 
-  const handleUpdateStudent = (
-    studentId: number,
-    firstName: string,
-    lastName: string,
-    birthdate?: string | null,
-  ): void => {
-    if (!firstName.trim()) {
+  const handleUpdateStudent = ({ id, ...changes }: Pick<UpdateStudentPayload, "id" | "firstName" | "lastName" | "birthdate">): void => {
+    if (changes.firstName !== undefined && !changes.firstName?.trim()) {
       toast.error(t("manager:classes.errorEmptyName"))
       return
     }
-    const computedDisplayName = [firstName.trim(), lastName.trim()]
-      .filter(Boolean)
-      .join(" ")
-    const payload = {
-      id: studentId,
-      displayName: computedDisplayName,
-      firstName: firstName.trim(),
-      lastName: lastName.trim(),
-      ...(birthdate !== undefined ? { birthdate } : {}),
-    } satisfies Omit<UpdateStudentPayload, "birthdate"> & { birthdate?: string | null }
-    // The class endpoint accepts null as an explicit clear (R5A).
-    socket.emit(EVENTS.CLASS.UPDATE_STUDENT, payload as UpdateStudentPayload)
+    if (Object.keys(changes).length > 0) {
+      socket.emit(EVENTS.CLASS.UPDATE_STUDENT, { id, ...changes })
+    }
   }
 
   const handleAssignLabels = useCallback(

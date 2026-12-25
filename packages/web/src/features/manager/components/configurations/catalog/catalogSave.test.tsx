@@ -298,6 +298,22 @@ describe("saving a catalog question", () => {
       ])
     })
 
+    it("reuses the request after a temporary database error on replay", () => {
+      const [first] = emitted(CATALOG.ADD)
+      fire(CATALOG.ERROR, "errors:catalog.saveFailed")
+
+      expect(button("common:save").disabled).toBe(false)
+      expect(emitted(LABEL.ASSIGN)).toEqual([])
+      save()
+      expect(emitted(CATALOG.ADD)).toEqual([first, first, first])
+
+      fire(CATALOG.ADD_SUCCESS, { id: "winterschlaf", clientRef: first.clientRef })
+      expect(isOpen()).toBe(false)
+      expect(emitted(LABEL.ASSIGN)).toEqual([
+        { entityType: "catalog", entityId: "winterschlaf", labelIds: [7] },
+      ])
+    })
+
     it("keeps the question when the entry was deleted in the meantime", () => {
       const [{ clientRef }] = emitted(CATALOG.ADD)
       fire(CATALOG.ERROR, "errors:catalog.notFound")

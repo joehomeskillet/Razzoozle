@@ -191,4 +191,21 @@ describe("Result matching reveal", () => {
     expect(html).toContain('bg-[var(--state-correct)]">Welpe · klein')
     expect(html).toContain('bg-[var(--state-correct)]">Fohlen')
   })
+
+  it("shows structured matches with middle dots and grades the target labels", () => {
+    answerState.submittedChunks = ["Schweiz", "Italien · Europa"]
+    const html = renderResult({
+      correctMatches: ["Schweiz", "Italien · Europa"],
+      correctAnswer: "Genf · Schweiz → Schweiz · Rom → Italien · Europa",
+      correctMatchPairs: [
+        ["Genf · Schweiz", "Schweiz"],
+        ["Rom", "Italien · Europa"],
+      ],
+    })
+
+    expect(html).toContain("Genf · Schweiz → Schweiz")
+    expect(html).toContain("Rom → Italien · Europa")
+    expect(html).toContain('bg-[var(--state-correct)]">Schweiz')
+    expect(html).toContain('bg-[var(--state-correct)]">Italien · Europa')
+  })
 })

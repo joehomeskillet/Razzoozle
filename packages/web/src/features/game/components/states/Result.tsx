@@ -63,6 +63,7 @@ const Result = ({
     correctChunks,
     correctOptions,
     correctMatches,
+    correctMatchPairs,
     correctHotspotIndex,
     correctOrder,
     items,
@@ -99,10 +100,8 @@ const Result = ({
   const sequencingLabel = (id: string) =>
     items?.find((it) => it.id === id)?.label ?? id
 
-  // Pairs come from correctAnswer ("left → right", joined with " · ").
-  // Mismatched part count (a label contains " · ") keeps the target labels.
-  // slotCorrectAnswers above still compares against correctMatches.
-  const matchingChips = matchingRevealChips(correctAnswer, correctMatches)
+  // The reveal shows full pairs. Slot grading still uses the target labels.
+  const matchingChips = matchingRevealChips(correctAnswer, correctMatches, correctMatchPairs)
 
   // Hide points display for players only; managers/presenters always see them
   const showPoints = audience !== "player"
@@ -389,7 +388,7 @@ const Result = ({
             chips={correctOptions}
           />
         </motion.div>
-      ) : !poll && correctMatches && correctMatches.length > 0 ? (
+      ) : !poll && matchingChips.length > 0 ? (
         <motion.div
           className="mx-auto mt-[var(--game-space-4)] w-full max-w-3xl px-4"
           variants={reveal.pop()}

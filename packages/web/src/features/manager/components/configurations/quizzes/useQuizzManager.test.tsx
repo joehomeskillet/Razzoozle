@@ -172,6 +172,42 @@ describe("quiz actions wait for the server", () => {
     expect(toast.error).toHaveBeenCalledOnce()
   })
 
+  it("ignores replies that name another request", async () => {
+    const manager = await mountHook(useQuizzManager)
+    await importFile(
+      manager,
+      new File(["question,answer1,answer2,correctIndex\nA?,Ja,Nein,0"], "A.csv", { type: "text/csv" }),
+    )
+    await act(async () => manager().confirmImport())
+    await act(async () => manager().handleBulkDelete(["a"]))
+
+    await reply(EVENTS.QUIZZ.SAVE_SUCCESS, { id: "x", requestId: "foreign-id" })
+    await reply(EVENTS.QUIZZ.ERROR, "errors:quizz.conflict", "foreign-id")
+    expect(sent(EVENTS.QUIZZ.DELETE)).toEqual([])
+    expect(toast.success).not.toHaveBeenCalled()
+
+    await reply(EVENTS.QUIZZ.SAVE_SUCCESS, { id: "a" })
+    expect(toast.success).toHaveBeenCalledExactlyOnceWith("manager:quizz.imported")
+
+    // A delete carries no ID, so an error that names a request is not its own.
+    await reply(EVENTS.QUIZZ.ERROR, "errors:quizz.conflict", "foreign-id")
+    expect(toast.error).not.toHaveBeenCalled()
+    await reply(EVENTS.QUIZZ.DELETE_SUCCESS, { id: "a" })
+    expect(toast.success).toHaveBeenLastCalledWith("manager:quizz.deleted")
+  })
+
+  it("imports without an ID, so the server keeps no replay entry", async () => {
+    const manager = await mountHook(useQuizzManager)
+    await importFile(
+      manager,
+      new File(["question,answer1,answer2,correctIndex\nA?,Ja,Nein,0"], "A.csv", { type: "text/csv" }),
+    )
+    await act(async () => manager().confirmImport())
+    expect(sent(EVENTS.QUIZZ.SAVE)).toEqual([expect.not.objectContaining({ requestId: expect.anything() })])
+    await reply(EVENTS.QUIZZ.ERROR, "errors:quizz.failedToSave")
+    expect(toast.error).toHaveBeenCalledExactlyOnceWith("errors:quizz.failedToSave")
+  })
+
   it("sends what waited behind a timed-out action on the new connection", async () => {
     const manager = await mountHook(useQuizzManager)
     vi.useFakeTimers()
