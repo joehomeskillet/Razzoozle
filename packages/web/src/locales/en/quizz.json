@@ -43,7 +43,8 @@
       "editButton": "Edit image with text",
       "editing": "Editing",
       "chooseTypeHint": "Choose image, video or audio to attach the media.",
-      "targetGone": "The question for this image no longer exists. The image was not applied."
+      "targetGone": "The question for this image no longer exists. The image was not applied.",
+      "targetChanged": "The new image was not added because you have chosen a different one in the meantime."
     },
     "mediaUrlPlaceholder": "Enter URL...",
     "placeholder": "Start typing your question...",
@@ -179,7 +180,10 @@
     "removeRow": "Remove row",
     "addRow": "Add row",
     "createQuestions": "Create Questions",
-    "incompleteRow": "Fill in the missing word or translation in row {{row}}."
+    "incompleteRow": "Fill in the missing word or translation in row {{row}}.",
+    "replaceConfirmTitle": "Discard question text?",
+    "replaceConfirmDescription": "Creating individual questions will replace this slide. Your typed question text will be lost.",
+    "replaceConfirmButton": "Create anyway"
   },
   "wortarten": {
     "sentence": "Sentence",

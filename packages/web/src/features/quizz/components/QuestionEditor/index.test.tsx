@@ -11,15 +11,44 @@ import {
   find,
   findAll,
   fire,
+  focused,
   mountEditor,
   perform,
   setupDom,
 } from "@razzoozle/web/features/quizz/components/__tests__/editorHarness"
 import { buildTypePatch } from "@razzoozle/web/features/quizz/questionTypeTransition"
-import type { ReactNode } from "react"
+import type { PropsWithChildren, ReactNode } from "react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import QuestionEditor from "."
+
+let alertOnOpenChange: ((_open: boolean) => void) | undefined
+let alertOnCloseAutoFocus: ((_event: Event) => void) | undefined
+vi.mock("@radix-ui/react-alert-dialog", () => ({
+  Root: ({
+    open,
+    onOpenChange,
+    children,
+  }: PropsWithChildren<{ open: boolean; onOpenChange: (_open: boolean) => void }>) => {
+    alertOnOpenChange = onOpenChange
+    return open ? <div>{children}</div> : null
+  },
+  Portal: ({ children }: PropsWithChildren) => <div>{children}</div>,
+  Overlay: () => null,
+  Content: ({
+    children,
+    onCloseAutoFocus,
+  }: PropsWithChildren<{ onCloseAutoFocus?: (_event: Event) => void }>) => {
+    alertOnCloseAutoFocus = onCloseAutoFocus
+    return <div role="alertdialog">{children}</div>
+  },
+  Title: ({ children }: PropsWithChildren) => <h2>{children}</h2>,
+  Description: ({ children }: PropsWithChildren) => <p>{children}</p>,
+  Cancel: ({ children }: PropsWithChildren) => (
+    <span onClick={() => alertOnOpenChange?.(false)}>{children}</span>
+  ),
+  Action: ({ children }: PropsWithChildren) => children,
+}))
 
 vi.mock(
   "react-i18next",
@@ -229,3 +258,55 @@ it.each(["before", "after"])(
     expect(editor.currentQuestion).toMatchObject({ question: "Igel", acceptedAnswers: ["hérisson"] })
   },
 )
+
+it("asks via AlertDialog before discarding typed question text when creating questions from a vocabulary list", () => {
+  mountEditor(<QuestionEditor />, [choice("A")])
+  perform(() =>
+    editor.updateQuestion(0, buildTypePatch(editor.currentQuestion, "vokabelliste")),
+  )
+  typeInto("quizz:question.placeholder", "Tiernamen")
+  typeInto("quizz:vokabel.wordPlaceholder", "Igel")
+  typeInto("quizz:vokabel.translationPlaceholder", "hérisson")
+
+  click(button("quizz:vokabel.createQuestions"))
+
+  // Dialog is open and replacement has not happened yet.
+  expect(findAll((p) => p.role === "alertdialog")).toHaveLength(1)
+  expect(editor.currentQuestion.type as string).toBe("vokabelliste")
+  expect(editor.currentQuestion.question).toBe("Tiernamen")
+
+  // Cancelling keeps the vocabulary list and typed question text.
+  click(button("common:cancel"))
+  expect(findAll((p) => p.role === "alertdialog")).toEqual([])
+  expect(editor.currentQuestion.type as string).toBe("vokabelliste")
+  expect(editor.currentQuestion.question).toBe("Tiernamen")
+
+  // Confirming replaces the list with the individual type-answer questions.
+  click(button("quizz:vokabel.createQuestions"))
+  click(button("quizz:vokabel.replaceConfirmButton"))
+  expect(findAll((p) => p.role === "alertdialog")).toEqual([])
+  expect(editor.questions.map((q) => [q.type, q.question, q.acceptedAnswers])).toEqual([
+    ["type-answer", "Igel", ["hérisson"]],
+  ])
+})
+
+it("returns focus to the create button after the vocabulary confirm dialog is cancelled", () => {
+  mountEditor(<QuestionEditor />, [choice("A")])
+  perform(() =>
+    editor.updateQuestion(0, buildTypePatch(editor.currentQuestion, "vokabelliste")),
+  )
+  typeInto("quizz:question.placeholder", "Tiernamen")
+  typeInto("quizz:vokabel.wordPlaceholder", "Igel")
+  typeInto("quizz:vokabel.translationPlaceholder", "hérisson")
+  const createButtonId = button("quizz:vokabel.createQuestions").id as string
+
+  click(button("quizz:vokabel.createQuestions"))
+  click(button("common:cancel"))
+  // Radix calls this when the dialog closes, by Cancel or by Escape alike.
+  const event = { preventDefault: vi.fn() } as unknown as Event
+  perform(() => alertOnCloseAutoFocus?.(event))
+
+  expect(createButtonId).toBeTruthy()
+  expect(event.preventDefault).toHaveBeenCalled()
+  expect(focused).toEqual([createButtonId])
+})

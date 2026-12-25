@@ -203,6 +203,49 @@ describe("generated and uploaded images", () => {
 
     expect(emitted(MANAGER.GENERATE_IMAGE)).toHaveLength(2)
   })
+
+  it("does not overwrite manually added media when a late AI image or upload arrives", () => {
+    mountEditor(<QuestionEditorMedia />, [choice("A")])
+    typePrompt("Igel")
+    click(button(GENERATE))
+
+    // User manually sets an image URL before the AI image arrives.
+    typeUrl("https://example.org/manual.png")
+    click(button("quizz:question.media.image"))
+    expect(editor.currentQuestion.media).toEqual({
+      type: "image",
+      url: "https://example.org/manual.png",
+    })
+
+    fire(MANAGER.IMAGE_GENERATED, { url: "/media/igel.webp" })
+
+    expect(editor.currentQuestion.media).toEqual({
+      type: "image",
+      url: "https://example.org/manual.png",
+    })
+    expect(toast.error).toHaveBeenCalledExactlyOnceWith(
+      "quizz:question.media.targetChanged",
+    )
+
+    // Subsequent upload that gets replaced manually before completion is also rejected.
+    toast.error.mockClear()
+    chooseImage()
+    const uploads = emitted(EVENTS.MEDIA.UPLOAD)
+    const { filename } = uploads[0] as { filename: string }
+    const savedFilename = `${filename.slice(0, -4)}-11112222.webp`
+    const url = `/media/questions/${savedFilename}`
+
+    click(button("common:delete"))
+    fire(EVENTS.MEDIA.UPLOAD_SUCCESS)
+    fire(EVENTS.MEDIA.DATA, [
+      { filename: savedFilename, url, category: "questions", type: "image" },
+    ])
+
+    expect(editor.currentQuestion.media).toBeUndefined()
+    expect(toast.error).toHaveBeenCalledExactlyOnceWith(
+      "quizz:question.media.targetChanged",
+    )
+  })
 })
 
 describe("media URL", () => {
