@@ -166,7 +166,7 @@ export const useManagerStore = create<ManagerStore<StatusDataMap>>((set) => {
     setStatus: (name, data) => {
       const lobbyTotal =
         name === "SHOW_ROOM"
-          ? (data as StatusDataMap["SHOW_ROOM"]).totalPlayers
+          ? (data as StatusDataMap["SHOW_ROOM"] | undefined)?.totalPlayers
           : undefined
       set({
         status: createStatus(name, data),
