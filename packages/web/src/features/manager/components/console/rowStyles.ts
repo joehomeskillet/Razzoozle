@@ -16,10 +16,10 @@
 
 export type ListRowDensity = "compact" | "default"
 
-export const rowShellBase = "rounded-[var(--radius-theme)] outline-2 -outline-offset-2 transition-colors"
+export const rowShellBase = "rounded-[var(--radius-theme)] outline-2 -outline-offset-2 transition-colors duration-150"
 export const rowRestState = "bg-[var(--surface)] outline-[var(--line)]"
 export const rowShellDensity: Record<ListRowDensity, string> = { default: "p-4", compact: "px-4 py-2" }
-export const rowHoverState = "hover:bg-accent-tint hover:outline-[var(--color-primary)]"
+export const rowHoverState = "enabled:not-aria-disabled:hover:bg-surface-2"
 export const rowSelectedState = "bg-accent-tint outline-[var(--color-primary)]"
 export const rowDisabledState = "opacity-60"
 export const rowFocusState = "focus-visible:outline-[var(--color-primary)] focus-visible:outline-offset-2"
@@ -32,5 +32,3 @@ export const rowMetaClass = "text-xs leading-4 font-normal text-[var(--ink-subtl
 export const rowLeadingClass = "flex shrink-0 items-center text-[var(--ink-muted)]"
 export const rowActionGroupClass = "flex shrink-0 items-center gap-1 max-sm:ml-auto"
 export const rowActionBase = "shrink-0 text-ink-muted"
-export const rowActionHover = "hover:bg-accent-tint hover:text-accent-contrast"
-export const rowActionDestructiveHover = "hover:bg-[var(--state-wrong-soft)] hover:text-[var(--state-wrong)]"
