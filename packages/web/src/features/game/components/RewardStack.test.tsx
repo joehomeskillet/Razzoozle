@@ -58,6 +58,17 @@ it("keeps the rewards on the result screen", () => {
   expect(hasText(BONUS)).toBe(true)
 })
 
+it("renders the accent wash with an opacity mask supported by Safari 16.0", () => {
+  render(<RewardStack bonus achievementIds={[]} visible />)
+
+  const [wash] = findAll((props) => props.style?.WebkitMaskImage)
+  expect(wash?.style).toMatchObject({
+    backgroundColor: "var(--answer-4)",
+    opacity: 0.2,
+    WebkitMaskImage: "linear-gradient(to right, black, transparent)",
+  })
+})
+
 it("still times out the solo toast", () => {
   render(<RewardStack bonus achievementIds={[]} visible tone="toast" />)
   expect(hasText(BONUS)).toBe(true)

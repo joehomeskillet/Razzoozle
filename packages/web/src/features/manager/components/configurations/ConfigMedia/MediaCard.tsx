@@ -149,10 +149,13 @@ const MediaCard = ({
         </Button>
       </div>
 
-      {/* Compact meta line — ONE line only: filename · size · dims */}
+      {/* Only the filename may truncate. */}
       <div className="flex min-w-0 flex-1 flex-col gap-1 p-2">
         <p className="truncate text-xs font-semibold text-[var(--ink)]" title={item.filename}>
-          {item.filename} · {formatSize(item.size)}
+          {item.filename}
+        </p>
+        <p className="text-xs text-ink-medium">
+          {formatSize(item.size)}
           {item.type === "image" && item.width && item.height
             ? ` · ${item.width}×${item.height}`
             : ""}
@@ -175,13 +178,10 @@ const MediaCard = ({
         onOpenChange={setDeleteOpen}
         title={t("manager:media.delete")}
         description={
-          deleteWarningText
-            ? `${t("manager:media.deleteConfirm", {
-                name: item.filename,
-              })}\n\n${deleteWarningText}`
-            : t("manager:media.deleteConfirm", {
-                name: item.filename,
-              })
+          <span className="break-words">
+            {t("manager:media.deleteConfirm", { name: item.filename })}
+            {deleteWarningText && <span className="mt-2 block">{deleteWarningText}</span>}
+          </span>
         }
         confirmLabel={t("common:delete")}
         onConfirm={() => handleDelete(item.id)}

@@ -214,7 +214,8 @@
     "byHost": {
       "title": "Tu docente ha terminado el juego.",
       "hint": "Ya puedes guardar el dispositivo."
-    }
+    },
+    "resumeHere": "Seguir jugando aquí"
   },
   "recap": {
     "title": "Tu resumen",
@@ -249,6 +250,7 @@
       "badgeAriaNew": "{{name}}, nuevo, {{count}}×"
     },
     "sticker": {
+      "attribution": "Jugado con Razzoozle",
       "create": "Crear pegatina",
       "creating": "Creando pegatina…",
       "shared": "Pegatina compartida.",
@@ -768,6 +770,11 @@
   },
   "sliderAnswerLabel": "Respuesta",
   "join": {
+    "prompt": "Introduce el PIN del juego",
+    "play": "Jugar",
+    "checking": "Comprobando PIN …",
+    "incomplete": "Introduce los seis dígitos de la pantalla.",
+    "unknown": "PIN no encontrado. Revisa los 6 dígitos.",
     "identifier": "Identificador (opcional)",
     "identifierHint": "Opcional para el seguimiento de asignaciones"
   },

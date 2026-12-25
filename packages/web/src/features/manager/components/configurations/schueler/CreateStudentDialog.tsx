@@ -3,7 +3,7 @@ import Checkbox from "@razzoozle/web/components/Checkbox"
 import DateInput from "@razzoozle/web/components/DateInput"
 import Input from "@razzoozle/web/components/Input"
 import DialogPanel from "@razzoozle/web/components/manager/DialogPanel"
-import { useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 import type { StudentClassRef } from "./useSchuelerManager"
 
@@ -13,36 +13,48 @@ const todayIso = new Date().toISOString().slice(0, 10)
 interface CreateStudentDialogProps {
   open: boolean
   classes: StudentClassRef[]
+  saving: boolean
+  isConnected: boolean
+  firstNameInvalid: boolean
+  onEditFirstName: () => void
   onClose: () => void
   onCreate: (firstName: string, lastName?: string, classIds?: number[], birthdate?: string) => void
 }
 
 // CreateStudentDialog — firstName (required) + lastName (optional) + optional native date input (birthdate,
-// ADDENDUM) + optional class checkboxes. On submit the dialog closes
-// immediately (mirrors ConfigKlassen's create-dialog pattern); the parent
-// switches to the PIN dialog once STUDENT_CREATED arrives.
+// ADDENDUM) + optional class checkboxes. The dialog stays open with its input
+// until the parent closes it on STUDENT_CREATED, so a server error loses nothing.
 const CreateStudentDialog = ({
   open,
   classes,
+  saving,
+  isConnected,
+  firstNameInvalid,
+  onEditFirstName,
   onClose,
   onCreate,
 }: CreateStudentDialogProps) => {
   const { t } = useTranslation()
+  const firstNameInput = useRef<HTMLInputElement>(null)
   const [firstName, setFirstName] = useState("")
   const [lastName, setLastName] = useState("")
   const [birthdate, setBirthdate] = useState("")
   const [selectedClassIds, setSelectedClassIds] = useState<number[]>([])
 
-  const reset = () => {
-    setFirstName("")
-    setLastName("")
-    setBirthdate("")
-    setSelectedClassIds([])
-  }
+  useEffect(() => {
+    if (open && firstNameInvalid) firstNameInput.current?.focus()
+  }, [open, firstNameInvalid])
 
-  const handleClose = () => {
-    reset()
-    onClose()
+  // Every opening starts empty. Not on close: the form is still fading out.
+  const [wasOpen, setWasOpen] = useState(open)
+  if (open !== wasOpen) {
+    setWasOpen(open)
+    if (open) {
+      setFirstName("")
+      setLastName("")
+      setBirthdate("")
+      setSelectedClassIds([])
+    }
   }
 
   const toggleClass = (classId: number) => {
@@ -53,39 +65,71 @@ const CreateStudentDialog = ({
     )
   }
 
+  const submitDisabled = saving || !isConnected || firstNameInvalid || !firstName.trim()
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault()
+    if (submitDisabled) return
     onCreate(firstName, lastName || undefined, selectedClassIds.length > 0 ? selectedClassIds : undefined, birthdate || undefined)
-    reset()
-    onClose()
   }
 
   return (
     <DialogPanel
       open={open}
-      onOpenChange={handleClose}
+      onOpenChange={onClose}
       titleId="create-student-dialog-title"
       title={t("manager:schueler.createTitle")}
+      scrollable
     >
       <form onSubmit={handleSubmit} className="mt-4 space-y-4">
             <p className="text-sm text-[var(--ink-subtle)]">
               {t("manager:schueler.createDescription")}
             </p>
 
-            <Input
-              value={firstName}
-              onChange={(e) => setFirstName(e.target.value)}
-              placeholder={t("manager:schueler.firstNamePlaceholder")}
-              className="min-h-11 w-full rounded-[var(--radius-theme)]"
-              autoFocus
-            />
+            <div>
+              <label
+                htmlFor="schueler-create-first-name"
+                className="block text-sm font-medium text-[var(--ink-muted)]"
+              >
+                {t("manager:schueler.firstNamePlaceholder")}
+              </label>
+              <Input
+                ref={firstNameInput}
+                id="schueler-create-first-name"
+                value={firstName}
+                onChange={(e) => {
+                  setFirstName(e.target.value)
+                  onEditFirstName()
+                }}
+                disabled={saving}
+                aria-invalid={firstNameInvalid || undefined}
+                aria-describedby={firstNameInvalid ? "schueler-create-first-name-error" : undefined}
+                placeholder={t("manager:schueler.firstNamePlaceholder")}
+                className="mt-1 min-h-11 w-full rounded-[var(--radius-theme)]"
+                autoFocus
+              />
+              {firstNameInvalid && (
+                <p id="schueler-create-first-name-error" role="alert" className="mt-1 text-sm text-status-offline-text">
+                  {t("manager:schueler.firstNameInvalid")}
+                </p>
+              )}
+            </div>
 
-            <Input
-              value={lastName}
-              onChange={(e) => setLastName(e.target.value)}
-              placeholder={t("manager:schueler.lastNamePlaceholder")}
-              className="min-h-11 w-full rounded-[var(--radius-theme)]"
-            />
+            <div>
+              <label
+                htmlFor="schueler-create-last-name"
+                className="block text-sm font-medium text-[var(--ink-muted)]"
+              >
+                {t("manager:schueler.lastNamePlaceholder")}
+              </label>
+              <Input
+                id="schueler-create-last-name"
+                value={lastName}
+                disabled={saving}
+                onChange={(e) => setLastName(e.target.value)}
+                placeholder={t("manager:schueler.lastNamePlaceholder")}
+                className="mt-1 min-h-11 w-full rounded-[var(--radius-theme)]"
+              />
+            </div>
 
             <div>
               <label
@@ -97,6 +141,7 @@ const CreateStudentDialog = ({
               <DateInput
                 id="schueler-create-birthdate"
                 value={birthdate}
+                disabled={saving}
                 max={todayIso}
                 onChange={(e) => setBirthdate(e.target.value)}
                 className="mt-1"
@@ -120,6 +165,7 @@ const CreateStudentDialog = ({
                     >
                       <Checkbox
                         checked={selectedClassIds.includes(c.id)}
+                        disabled={saving}
                         onChange={() => toggleClass(c.id)}
                       />
                       {c.name}
@@ -130,10 +176,10 @@ const CreateStudentDialog = ({
             </div>
 
             <div className="flex justify-end gap-2 pt-4">
-              <Button type="button" variant="secondary" onClick={handleClose}>
+              <Button type="button" variant="secondary" onClick={onClose}>
                 {t("common:cancel")}
               </Button>
-              <Button variant="primary" type="submit">
+              <Button variant="primary" type="submit" disabled={submitDisabled}>
                 {t("manager:schueler.create")}
               </Button>
             </div>

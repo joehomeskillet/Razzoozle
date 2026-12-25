@@ -1448,7 +1448,7 @@ impl TargetVoteRound {
                 break true;
             }
             if events.iter().any(|(event, payload)| {
-                event == constants::game::ERROR_MESSAGE && payload == "errors:game.invalidAnswer"
+                event == constants::game::ERROR_MESSAGE && payload == "errors:game.answerTooLate"
             }) {
                 break false;
             }

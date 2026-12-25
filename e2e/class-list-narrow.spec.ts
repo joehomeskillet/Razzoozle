@@ -55,7 +55,6 @@ createRoot(document.getElementById("root")).render(
     selectedIds={new Set()}
     onToggleSelect={() => undefined}
     onToggleSingleAction={(id, action) => calls.push(id + ":" + action)}
-    onCreateClass={() => undefined}
     onEditClass={(row) => calls.push("edit:" + row.id)}
     onDeleteClass={(row) => calls.push("delete:" + row.id)}
     onAddStudent={() => undefined}

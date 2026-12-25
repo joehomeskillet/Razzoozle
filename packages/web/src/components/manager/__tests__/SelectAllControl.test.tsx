@@ -6,7 +6,7 @@
 // 3. Label text comes from manager:bulk.selectAll i18n key.
 // 4. Counter uses manager:bulk.selectedOfTotal (e.g., "3 von 12 ausgewählt").
 // 5. allSelected=true → checked attribute is set.
-// 6. Label htmlFor points to checkbox id.
+// 6. The clickable label wraps the checkbox and its text.
 // 7. Wrapper div has min-h-11 and items-center; counter span has aria-live="polite" and tabular-nums.
 // 8. SelectAllControlProps interface has no className prop (type-level check).
 //
@@ -140,7 +140,7 @@ describe("SelectAllControl — Shared Component", () => {
     expect(markup).toContain('checked=""')
   })
 
-  it("label htmlFor points to checkbox id", async () => {
+  it("wraps the input and text in the same 44px label", async () => {
     const markup = await renderWithI18n(
       <SelectAllControl
         id="my-select-all-id"
@@ -152,8 +152,10 @@ describe("SelectAllControl — Shared Component", () => {
       />,
     )
 
-    // Verify label has htmlFor pointing to the id
-    expect(markup).toContain('for="my-select-all-id"')
+    const label = markup.slice(markup.indexOf("<label"), markup.indexOf("</label>"))
+    expect(label).toContain("min-h-11")
+    expect(label).toContain('id="my-select-all-id"')
+    expect(label).toContain("Alle auswählen")
   })
 
   it("wrapper div contains min-h-11 and items-center classes", async () => {

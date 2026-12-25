@@ -71,7 +71,7 @@ const RankDeltaChip = ({ move, delta }: { move: RankMove; delta: number }) => {
     <span
       role="status"
       aria-label={label}
-      className={`flex shrink-0 items-center gap-1 rounded-full px-1 py-1 text-sm font-bold leading-none tabular-nums sm:px-2 sm:text-xl lg:text-2xl xl:text-3xl ${up ? "bg-rank-up/25" : "bg-rank-down/25"}`}
+      className={`flex shrink-0 items-center gap-1 rounded-full px-1 py-1 text-sm font-bold leading-none tabular-nums sm:px-2 sm:text-xl lg:text-2xl xl:text-3xl ${up ? "bg-rank-up-soft" : "bg-rank-down-soft"}`}
     >
       <span aria-hidden="true">{up ? "▲" : "▼"}</span>
       {delta}
@@ -433,7 +433,7 @@ const Leaderboard = ({
                         <span aria-hidden="true">{displayedRanks[index]}</span>
                       </span>
                       <Avatar src={avatar} name={username} size={36} />
-                      <span className="line-clamp-2 min-w-0 wrap-anywhere sm:line-clamp-1" title={username}>{username}</span>
+                      <span className="min-w-0 max-sm:line-clamp-2 max-sm:wrap-anywhere sm:truncate" title={username}>{username}</span>
                       <StreakBadge streak={streak} />
                       {emphasize && (
                         <RankDeltaChip move={rank.move} delta={rank.delta} />
@@ -465,7 +465,7 @@ const Leaderboard = ({
 
                   {/* Climber flash: a scale would be cut off by the list's edge.
                       The tint comes from the opacity, as Chrome 100 has no
-                      color-mix() and would paint bg-rank-up/25 solid. */}
+                      color-mix() and would paint the opacity utility solid. */}
                   {climbing && !reveal.reduced && (
                     <motion.span
                       data-testid="climber-flash"
