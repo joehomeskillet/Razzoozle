@@ -14,12 +14,14 @@ import QuestionEditorTitle from "@razzoozle/web/features/quizz/components/Questi
 import QuestionEditorMathe from "@razzoozle/web/features/quizz/components/QuestionEditor/QuestionEditorMathe"
 import QuestionEditorWortarten from "@razzoozle/web/features/quizz/components/QuestionEditor/QuestionEditorWortarten"
 import QuestionEditorVokabel from "@razzoozle/web/features/quizz/components/QuestionEditor/QuestionEditorVokabel"
-import { useState } from "react"
+import { useState, type ReactNode } from "react"
 
 type QuestionTypeKey = QuestionType | "vokabelliste"
 
 interface QuestionEditorProps {
   excludeTypes?: QuestionTypeKey[]
+  /** Extra fields of the host form, scrolled together with the question. */
+  children?: ReactNode
 }
 
 /**
@@ -38,7 +40,7 @@ interface QuestionEditorProps {
  * delegates it to QuestionTypeSelector to filter unavailable question types
  * from selection (e.g., hide vokabelliste in catalog context).
  */
-const QuestionEditor = ({ excludeTypes }: QuestionEditorProps) => {
+const QuestionEditor = ({ excludeTypes, children }: QuestionEditorProps) => {
   const { currentQuestion } = useQuizzEditor()
   // A vocabulary list hides the media card; a running request has to survive that.
   const mediaGeneration = useMediaGeneration()
@@ -122,6 +124,8 @@ const QuestionEditor = ({ excludeTypes }: QuestionEditorProps) => {
             )}
           </div>
         )}
+
+        {children}
       </main>
 
       <QuestionEditorConfig excludeTypes={excludeTypes} />
