@@ -147,6 +147,25 @@ it("keeps a status visible when the frames stop during its entrance", async () =
   expect(screens()[0]).toBe(entering)
 })
 
+it("fades each new status in without moving the frame", async () => {
+  await show(STATUS.SHOW_QUESTION)
+  await wait(500)
+  const [question] = screens()
+  await show(STATUS.SELECT_ANSWER)
+  const [answers] = screens()
+  // A new element restarts the CSS animation.
+  expect(answers).not.toBe(question)
+  expect(answers.getAttribute("class")?.split(" ")).toContain("animate-screen-in")
+  for (let frame = 0; frame < 30; frame += 1) {
+    expect((answers.style as unknown as { transform?: string }).transform).toBeUndefined()
+    await wait(16)
+  }
+
+  // An update of the same status does not fade again.
+  await show(STATUS.SELECT_ANSWER)
+  expect(screens()[0]).toBe(answers)
+})
+
 it("follows status changes in quick succession", async () => {
   await show(STATUS.SHOW_RESULT)
   await wait(100)

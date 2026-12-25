@@ -1,4 +1,5 @@
 import type { Question, Quizz } from "@razzoozle/common/types/game"
+import AlertDialog from "@razzoozle/web/components/AlertDialog"
 import Button from "@razzoozle/web/components/Button"
 import { useSocket } from "@razzoozle/web/features/game/contexts/socket-context"
 import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
@@ -10,9 +11,11 @@ import QuizzEditorHeader, {
   type UnconfirmedCreate,
 } from "@razzoozle/web/features/quizz/components/QuizzEditorHeader"
 import QuizzEditorSidebar from "@razzoozle/web/features/quizz/components/QuizzEditorSidebar"
+import { slideElementId } from "@razzoozle/web/features/quizz/components/QuizzEditorCard"
 import { useQuizzEditor } from "@razzoozle/web/features/quizz/contexts/quizz-editor-context"
 import { ANSWERS_LABELS } from "@razzoozle/web/features/game/utils/constants"
-import { useCallback, useEffect, useId, useRef, useState } from "react"
+import clsx from "clsx"
+import { useCallback, useEffect, useId, useRef, useState, type SyntheticEvent } from "react"
 import { useTranslation } from "react-i18next"
 import { v7 as uuid } from "uuid"
 // Side-effect: defines `--accent-tint` / `--accent-contrast`, the derived theme
@@ -58,7 +61,8 @@ const readDraft = (key: string): EditorDraft | null => {
     const draft: EditorDraft = JSON.parse(raw)
     if (Number.isFinite(draft.savedAt) && typeof draft.subject === "string" &&
       typeof draft.themeId === "string" && Array.isArray(draft.questions) &&
-      draft.questions.length && draft.questions.every((item) => typeof item?.question === "string")) {
+      (draft.questions.length > 0 || draft.subject.trim() !== "") &&
+      draft.questions.every((item) => typeof item?.question === "string")) {
       return draft
     }
   } catch {
@@ -170,7 +174,7 @@ const QuizzEditorShell = ({ openDraft, ...props }: QuizzEditorShellProps) => {
   const { t, i18n } = useTranslation()
   const username = useManagerStore((state) => state.username)
   const {
-    quizzId, updatedAt, createSnapshot, isDirty, currentQuestion, questions,
+    quizzId, updatedAt, createSnapshot, isDirty, currentIndex, currentQuestion, questions,
     setSubject, setThemeId, insertQuestions, removeQuestions, setCurrentIndex,
   } = useQuizzEditor()
   const mode = props.templateMode ? "template" : "quiz"
@@ -180,6 +184,14 @@ const QuizzEditorShell = ({ openDraft, ...props }: QuizzEditorShellProps) => {
   const storageKey = draftKey(username, mode, quizzId, quizzId ? undefined : instance)
   const [offeredDrafts, setOfferedDrafts] = useState(() => openDraft ? [] : findDrafts(username, quizzId, mode))
   const draftOffered = offeredDrafts.length > 0
+  const lockedStyle = draftOffered && (
+    typeof HTMLElement !== "undefined" && !("inert" in HTMLElement.prototype)
+      ? "invisible opacity-50"
+      : "pointer-events-none opacity-50"
+  )
+  const [draftToDiscard, setDraftToDiscard] = useState<StoredDraft | null>(null)
+  const draftControls = useRef<HTMLDivElement>(null)
+  const discardTrigger = useRef<HTMLButtonElement | null>(null)
   const unconfirmedCreate = useRef<UnconfirmedCreate | null>(null)
   const [draftVersion, setDraftVersion] = useState<string | null | undefined>(undefined)
   const [saveCount, setSaveCount] = useState(0)
@@ -292,8 +304,10 @@ const QuizzEditorShell = ({ openDraft, ...props }: QuizzEditorShellProps) => {
     const target = draftKey(username, mode, quizzId, quizzId ? undefined : id)
     setSubject(draft.subject)
     setThemeId(draft.themeId)
-    insertQuestions(0, draft.questions)
-    removeQuestions(questions.map((_, index) => draft.questions.length + index))
+    if (draft.questions.length > 0) {
+      insertQuestions(0, draft.questions)
+      removeQuestions(questions.map((_, index) => draft.questions.length + index))
+    }
     setCurrentIndex(0)
     setDraftVersion(draft.updatedAt)
     // Only the original may repeat its create. A copy becomes a quiz of its own.
@@ -328,6 +342,8 @@ const QuizzEditorShell = ({ openDraft, ...props }: QuizzEditorShellProps) => {
   useEffect(() => {
     const frame = questionFrame.current
     if (!activeIssue || !frame) return
+    document.getElementById(slideElementId(activeIssue.questionId))
+      ?.scrollIntoView?.({ block: "nearest", inline: "nearest" })
     const [field, position] = activeIssue.path
     const index = typeof position === "number" ? position : 0
     const answerLabel = ANSWERS_LABELS[index]
@@ -392,6 +408,9 @@ const QuizzEditorShell = ({ openDraft, ...props }: QuizzEditorShellProps) => {
     }
   }, [activeIssue, issueId, t])
 
+  // Older browsers ignore inert, and disabled fieldsets do not lock custom controls.
+  const blockDraftInput = draftOffered ? (event: SyntheticEvent) => event.stopPropagation() : undefined
+
   return (
     <div className="relative flex h-svh flex-col overflow-hidden">
       {/* Solid app surface — content sits here, never on the page background.
@@ -399,9 +418,15 @@ const QuizzEditorShell = ({ openDraft, ...props }: QuizzEditorShellProps) => {
           Editor's derived theme colors (active type selector, header band). */}
       <div className="console-shell relative z-10 m-2 flex min-h-0 flex-1 flex-col overflow-hidden rounded-[var(--radius-theme)] bg-[var(--surface-2)] shadow-lg sm:m-3 2xl:mx-auto 2xl:w-full 2xl:max-w-[110rem]">
         <EditorFeedbackContext.Provider value={{ setIssue, clearDraft, persistDraft, draftVersion, draftOffered, unconfirmedCreate }}>
-          <div className="relative z-20 shrink-0" inert={draftOffered}>
+          <fieldset
+            className={clsx("relative z-20 m-0 min-w-0 shrink-0 border-0 p-0", lockedStyle)}
+            disabled={draftOffered}
+            inert={draftOffered}
+            onPointerDownCapture={blockDraftInput}
+            onKeyDownCapture={blockDraftInput}
+          >
             <QuizzEditorHeader {...props} />
-          </div>
+          </fieldset>
         </EditorFeedbackContext.Provider>
         {!isConnected && (
           <p role="status" className="shrink-0 bg-status-pending-bg px-3 py-1 text-sm text-status-pending-text">
@@ -409,7 +434,8 @@ const QuizzEditorShell = ({ openDraft, ...props }: QuizzEditorShellProps) => {
           </p>
         )}
         {draftOffered && (
-          <div className="flex max-h-60 shrink-0 flex-col items-start gap-2 overflow-y-auto border-b border-[var(--line)] bg-[var(--surface)] px-3 py-2">
+          <div ref={draftControls} className="flex max-h-60 shrink-0 flex-col items-start gap-2 overflow-y-auto border-b border-[var(--line)] bg-[var(--surface)] px-3 py-2">
+            <p role="status" className="text-sm font-medium text-ink">{t("quizz:editor.draftLocked")}</p>
             {offeredDrafts.map((item, index) => {
               const textId = `${issueId}-draft-${index}`
               return (
@@ -419,7 +445,10 @@ const QuizzEditorShell = ({ openDraft, ...props }: QuizzEditorShellProps) => {
                     {t("quizz:editor.draftFound", { date: new Date(item.draft.savedAt).toLocaleString(i18n.language) })}
                   </p>
                   <Button size="sm" variant="secondary" className="min-h-11" aria-describedby={textId} disabled={!ownsInstance} onClick={() => restoreDraft(item)}>{t("quizz:editor.restoreDraft")}</Button>
-                  <Button size="sm" variant="secondary" className="min-h-11" aria-describedby={textId} onClick={() => discardDraft(item)}>{t("manager:editor.discard")}</Button>
+                  <Button size="sm" variant="secondary" className="min-h-11" aria-describedby={textId} onClick={(event) => {
+                    discardTrigger.current = event.currentTarget
+                    setDraftToDiscard(item)
+                  }}>{t("manager:editor.discard")}</Button>
                 </div>
               )
             })}
@@ -428,13 +457,46 @@ const QuizzEditorShell = ({ openDraft, ...props }: QuizzEditorShellProps) => {
             )}
           </div>
         )}
-        <div className="flex min-h-0 flex-1 flex-col overflow-hidden md:flex-row" inert={draftOffered}>
+        <AlertDialog
+          open={draftToDiscard !== null}
+          onOpenChange={(open) => { if (!open) setDraftToDiscard(null) }}
+          title={t("quizz:editor.discardDraftTitle")}
+          description={t("quizz:editor.discardDraftDescription")}
+          confirmLabel={t("quizz:editor.discardDraftConfirm")}
+          onConfirm={() => {
+            if (!draftToDiscard) return
+            discardDraft(draftToDiscard)
+            setDraftToDiscard(null)
+          }}
+          onCloseAutoFocus={(event) => {
+            const target = discardTrigger.current?.isConnected
+              ? discardTrigger.current
+              : draftControls.current?.querySelector<HTMLElement>("button:not(:disabled)") ??
+                questionFrame.current?.querySelector<HTMLElement>("textarea, input")
+            discardTrigger.current = null
+            if (target) {
+              event.preventDefault()
+              target.focus()
+            }
+          }}
+        />
+        <fieldset
+          className={clsx("m-0 flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden border-0 p-0 md:flex-row", lockedStyle)}
+          disabled={draftOffered}
+          inert={draftOffered}
+          onPointerDownCapture={blockDraftInput}
+          onKeyDownCapture={blockDraftInput}
+        >
           <QuizzEditorSidebar />
           <div ref={questionFrame} className="flex min-h-0 flex-1 flex-col overflow-hidden" onChange={() => clearIssueOf(currentQuestion.id)}>
-            {activeIssue && <p id={issueId} className="shrink-0 px-3 py-1 text-sm text-state-wrong">{activeIssue.message}</p>}
+            {activeIssue && (
+              <p id={issueId} className="shrink-0 px-3 py-1 text-sm text-state-wrong">
+                {t("quizz:editor.slideError", { index: currentIndex + 1, message: activeIssue.message })}
+              </p>
+            )}
             <QuestionEditor />
           </div>
-        </div>
+        </fieldset>
       </div>
     </div>
   )

@@ -118,6 +118,9 @@ export const useManagerGameSession = (
     },
   )
 
+  // A mid-game display snapshot can arrive before GameWrapper mounts.
+  useEvent(EVENTS.GAME.UPDATE_QUESTION, setQuestionStates)
+
   // Recorded here, not in Room: right after a reconnect the total arrives before
   // the lobby is mounted.
   useEvent(EVENTS.GAME.TOTAL_PLAYERS, setTotalPlayers)

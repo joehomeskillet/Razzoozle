@@ -12,6 +12,7 @@ import GameControlPanel from "./GameControlPanel"
 import LowLatencyHealth from "@razzoozle/web/features/game/components/LowLatencyHealth"
 import { getLowLatencyPref } from "@razzoozle/web/features/game/utils/lowLatencyPref"
 import { preloadFirstCorrectSound } from "@razzoozle/web/features/game/utils/firstCorrectSound"
+import { usePodiumSoundPreload } from "@razzoozle/web/features/game/utils/sfx"
 import { useAudioUnlock } from "@razzoozle/web/features/game/hooks/useAudioUnlock"
 import { useHostCommand } from "@razzoozle/web/features/game/hooks/useHostCommand"
 import { useWakeLock } from "@razzoozle/web/features/game/hooks/useWakeLock"
@@ -25,14 +26,9 @@ import { useQuestionStore } from "@razzoozle/web/features/game/stores/question"
 import { MANAGER_SKIP_BTN } from "@razzoozle/web/features/game/utils/constants"
 import { GameAudienceContext, audienceFromWrapperProps } from "../../audience"
 import clsx from "clsx"
-import { motion } from "motion/react"
-import {
-  useReveal,
-  DURATION,
-  EASE,
-} from "@razzoozle/web/features/game/animation/presets"
 import { LogOut, Maximize } from "lucide-react"
 import {
+  type MouseEvent,
   type PropsWithChildren,
   type ReactNode,
   useEffect,
@@ -65,7 +61,7 @@ type Props = PropsWithChildren & {
   // Resolves to true once the server has confirmed the advance. Until then the
   // host may repeat it.
   onNext?: () => Promise<boolean | null> | undefined
-  onBack?: () => void
+  onBack?: (event?: MouseEvent<HTMLButtonElement>) => void
   /** Extra phase action, rendered next to the exit button. */
   toolbarAction?: ReactNode
   manager?: boolean
@@ -116,7 +112,6 @@ const GameWrapper = ({
   // since GameWrapper renders outside the manager ConfigProvider. Default off.
   const [lowLatencyEnabled] = useState(getLowLatencyPref)
   const { t } = useTranslation()
-  const reveal = useReveal()
   // Players cannot answer again before the server has sent the current state.
   const [playerSynced, setPlayerSynced] = useState(true)
   const reconnecting = !isConnected || (!manager && !playerSynced)
@@ -198,6 +193,15 @@ const GameWrapper = ({
   useEffect(() => {
     if (statusName === STATUS.SELECT_ANSWER) preloadFirstCorrectSound()
   }, [statusName])
+
+  // The podium follows the last question and may play its fanfare at once. Only
+  // host and display show it, and the experience scenes have their own finale.
+  usePodiumSoundPreload(
+    manager === true &&
+      contentTransitionKey === undefined &&
+      questionStates != null &&
+      questionStates.current >= questionStates.total,
+  )
 
   const handleNext = () => {
     if (timeoutRef.current) {
@@ -407,8 +411,8 @@ const GameWrapper = ({
                       size="sm"
                       onClick={toggleAuto}
                       aria-pressed={autoOn}
-                      className={clsx("min-h-11", {
-                        "bg-accent-tint text-accent-contrast hover:bg-accent-tint border-[var(--accent-tint)]":
+                      className={clsx("min-h-11 duration-150", {
+                        "border-accent-tint bg-accent-tint! text-accent-contrast hover:border-accent-contrast":
                           autoOn,
                       })}
                       title={t("game:controls.autoTitle")}
@@ -446,6 +450,9 @@ const GameWrapper = ({
                   <div
                     className={clsx(
                       "flex flex-1 flex-wrap items-center justify-center gap-2 p-0",
+                      // Keep the lobby icons from stacking into a single
+                      // column and pushing the QR action below the viewport.
+                      statusName === STATUS.SHOW_ROOM && "max-sm:min-w-40",
                     )}
                   >
                     <AvToggles />
@@ -618,8 +625,8 @@ const GameWrapper = ({
                       size="sm"
                       onClick={toggleAuto}
                       aria-pressed={autoOn}
-                      className={clsx("min-h-11", {
-                        "bg-accent-tint text-accent-contrast hover:bg-accent-tint border-[var(--accent-tint)]":
+                      className={clsx("min-h-11 duration-150", {
+                        "border-accent-tint bg-accent-tint! text-accent-contrast hover:border-accent-contrast":
                           autoOn,
                       })}
                       title={t("game:controls.autoTitle")}
@@ -761,21 +768,22 @@ const GameWrapper = ({
                 )}
               >
                 {/* Each game screen replaces the previous one in the same render
-                    and slides in, always at full opacity: the frame loop may
-                    stall (throttled tab, slow phone), so no screen may need a
-                    finished animation to leave or to become visible. That rules
-                    out AnimatePresence mode="wait" and a fade here.
+                    and fades in with CSS. The frame loop may stall (throttled
+                    tab, slow phone), so no screen may need a script frame to
+                    leave or to become visible. That rules out AnimatePresence
+                    mode="wait" and a scripted fade here: the element itself is
+                    opaque, only the keyframe starts transparent.
                     Default key is statusName so classic per-phase
                     remount/re-animation stays inside Question.tsx. Presenter
                     routes with a live non-classic experience pass
                     contentTransitionKey so the React/Pixi scene is not torn down
                     on Question → Result → next Question (WP-958F-W plant jump).
-                    Reduced motion -> no slide. */}
-                <motion.div
+                    Reduced motion -> no fade (global rule in index.css). */}
+                <div
                   key={screenKey}
                   data-content-transition-key={screenKey}
                   className={clsx(
-                    "flex w-full flex-col",
+                    "animate-screen-in flex w-full flex-col",
                     // my-auto centers a short player screen and collapses
                     // when the content is taller, so the scroller starts
                     // at the top. pb-4 is the player bottom pad (see the
@@ -791,12 +799,9 @@ const GameWrapper = ({
                     isContentFullBleed && "h-full",
                     manager && !isContentFullBleed && "justify-center",
                   )}
-                  initial={reveal.reduced ? false : { y: 8 }}
-                  animate={{ y: 0 }}
-                  transition={{ duration: DURATION.base, ease: EASE.out }}
                 >
                   {children}
-                </motion.div>
+                </div>
               </div>
 
               {!manager && (

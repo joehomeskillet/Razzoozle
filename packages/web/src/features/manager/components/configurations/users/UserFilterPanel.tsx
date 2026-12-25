@@ -1,6 +1,6 @@
-import Input from "@razzoozle/web/components/Input"
 import FilterPill from "@razzoozle/web/components/manager/FilterPill"
 import FilterGroup from "@razzoozle/web/components/manager/FilterGroup"
+import SearchField from "@razzoozle/web/features/manager/components/console/SearchField"
 import { useTranslation } from "react-i18next"
 
 interface UserFilterPanelProps {
@@ -23,14 +23,12 @@ export default function UserFilterPanel({
   const { t } = useTranslation()
 
   return (
-    <div className="space-y-3 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-2)] p-4">
-      <Input
-        data-testid="users-search"
-        type="text"
-        className="w-full"
+    <div className="space-y-3">
+      <SearchField
+        id="users-search"
         placeholder={t("manager:users.searchPlaceholder")}
         value={searchTerm}
-        onChange={(e) => onSearchChange(e.target.value)}
+        onChange={onSearchChange}
       />
 
       <div className="flex flex-wrap gap-4">

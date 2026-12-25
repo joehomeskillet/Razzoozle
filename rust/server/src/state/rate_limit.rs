@@ -385,11 +385,11 @@ mod tests {
     use super::*;
 
     #[test]
-    fn test_game_create_rate_limit_60_allowed_61st_denied_with_wait() {
+    fn test_game_create_rate_limit_denies_the_create_after_the_maximum() {
         let limiter = RateLimiter::new();
-        let key = "test_user:create_60_allowed";
+        let key = "test_user:create_max_allowed";
 
-        for i in 0..60 {
+        for i in 0..GAME_CREATE_RATE_MAX_PER_USER {
             assert_eq!(
                 limiter.check_game_create_rate(key),
                 Ok(()),

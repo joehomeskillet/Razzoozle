@@ -4,6 +4,7 @@ import type { Player } from "@razzoozle/common/types/game"
 import type { ManagerStatusDataMap } from "@razzoozle/common/types/game/status"
 import defaultLogo from "@razzoozle/web/assets/logo.svg"
 import Avatar from "@razzoozle/web/components/Avatar"
+import Button from "@razzoozle/web/components/Button"
 import { Sparkle4 } from "@razzoozle/web/components/CreamBackdrop"
 import { useEvent } from "@razzoozle/web/features/game/contexts/socket-context"
 import { useHostCommand } from "@razzoozle/web/features/game/hooks/useHostCommand"
@@ -28,6 +29,29 @@ const LOBBY_SLOTS = [
   { top: "24%", left: "30%" }, { top: "24%", left: "70%" }, { top: "30%", left: "22%" }, { top: "30%", left: "78%" }, { top: "70%", left: "22%" }, { top: "70%", left: "78%" },
 ] as const
 
+/**
+ * Lobby place per player id. A place stays with its player when others leave. A
+ * freed one goes to the first stacked player, else to the next who joins.
+ */
+function assignPlaces(places: Map<string, number>, ids: string[]) {
+  const present = new Set(ids)
+  for (const id of places.keys()) {
+    if (!present.has(id)) places.delete(id)
+  }
+
+  const taken = new Set(places.values())
+  let next = 0
+  for (const id of ids) {
+    const place = places.get(id)
+    if (place !== undefined && place < LOBBY_SLOTS.length) continue
+    while (taken.has(next)) next += 1
+    // Still full: a stacked player stays where they are.
+    if (place !== undefined && next >= LOBBY_SLOTS.length) continue
+    places.set(id, next)
+    taken.add(next)
+  }
+}
+
 interface Props {
   data: ManagerStatusDataMap["SHOW_ROOM"]
   // False on a pure display: no team balancing, no removing players.
@@ -43,9 +67,13 @@ const Room = ({ data, controls = true }: Props) => {
   const { players, totalPlayers } = useManagerStore()
   const [playerList, setPlayerList] = useState<Player[]>(players)
   const [qrOpen, setQrOpen] = useState(false)
-  // Single shared kick dialog — the targeted player (null = closed). Mounting one
+  // Single shared kick dialog — the targeted player. Mounting one
   // dialog subtree instead of one per roster card keeps a ~200-player lobby light.
   const [kickTarget, setKickTarget] = useState<Player | null>(null)
+  // Separate from the target: the dialog still names the player while it fades out.
+  const [kickOpen, setKickOpen] = useState(false)
+  const kickTriggerRef = useRef<HTMLButtonElement | null>(null)
+  const qrTriggerRef = useRef<HTMLButtonElement>(null)
   const qrContentRef = useRef<HTMLDivElement>(null)
   const { t } = useTranslation()
   const { theme } = useThemeStore()
@@ -92,7 +120,18 @@ const Room = ({ data, controls = true }: Props) => {
     setPlayerList((prev) => prev.filter((p) => p.id !== playerId))
   })
 
+  const placesRef = useRef(new Map<string, number>())
+  assignPlaces(
+    placesRef.current,
+    playerList.map((p) => p.id),
+  )
+
   useEvent(EVENTS.MANAGER.PLAYER_RECONNECTED, ({ id, oldId }) => {
+    const place = placesRef.current.get(oldId)
+    if (place !== undefined) {
+      placesRef.current.delete(oldId)
+      placesRef.current.set(id, place)
+    }
     setPlayerList((prev) => prev.map((p) => p.id === oldId ? { ...p, id } : p))
   })
 
@@ -217,28 +256,28 @@ const Room = ({ data, controls = true }: Props) => {
         <AlertDialog.Root open={qrOpen} onOpenChange={setQrOpen}>
           <AlertDialog.Trigger asChild>
             <button
+              ref={qrTriggerRef}
               type="button"
               aria-label={t("game:enlargeQr")}
-              className="group relative flex shrink-0 cursor-pointer rounded-xl bg-white p-3 shadow-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
+              className="flex shrink-0 cursor-pointer flex-col items-center gap-1 rounded-xl bg-surface p-3 text-field-ink shadow-sm transition-colors duration-150 hover:bg-field-cream focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-primary"
             >
               <QRCode
                 className="h-auto w-auto"
-                size={200}
+                size={176}
                 value={buildJoinUrl(inviteCode, webUrl)}
               />
-              <div className="absolute inset-0 flex items-center justify-center rounded-xl opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100">
-                <div className="rounded-md bg-black/80 p-2">
-                  <Maximize2 className="size-6 text-white" />
-                </div>
-              </div>
+              <span className="flex items-center gap-2 text-sm font-semibold">
+                <Maximize2 className="size-4" aria-hidden />
+                {t("game:enlargeQr")}
+              </span>
             </button>
           </AlertDialog.Trigger>
 
           <AlertDialog.Portal>
-            <AlertDialog.Overlay className="fixed inset-0 z-50 bg-black/70" />
+            <AlertDialog.Overlay className="data-[state=open]:animate-overlay-in data-[state=closed]:animate-overlay-out data-[state=closed]:pointer-events-none! fixed inset-0 z-50 bg-black/40" />
             <AlertDialog.Content
               ref={qrContentRef}
-              className="fixed top-1/2 left-1/2 z-50 flex w-[min(92vw,28rem,calc(100dvh-5rem))] -translate-x-1/2 -translate-y-1/2 flex-col items-center gap-2 rounded-2xl bg-white p-6"
+              className="data-[state=open]:animate-dialog-in data-[state=closed]:animate-dialog-out data-[state=closed]:pointer-events-none! dialog-center fixed z-50 flex w-[min(92vw,28rem,calc(100dvh-5rem))] flex-col items-center gap-2 rounded-2xl bg-white p-6"
             >
               <AlertDialog.Title className="sr-only">
                 {t("game:joinInstruction")}
@@ -271,8 +310,9 @@ const Room = ({ data, controls = true }: Props) => {
       {/* Joined players: round avatars floating around the screen, name below. */}
       <div className="pointer-events-none fixed inset-0 z-0">
         <AnimatePresence initial={false}>
-          {playerList.map((player, i) => {
-            const pos = LOBBY_SLOTS[i % LOBBY_SLOTS.length]
+          {playerList.map((player) => {
+            const place = placesRef.current.get(player.id) ?? 0
+            const pos = LOBBY_SLOTS[place % LOBBY_SLOTS.length]
             const card = (
               <>
                 <span className="relative">
@@ -297,17 +337,22 @@ const Room = ({ data, controls = true }: Props) => {
                 transition={reveal.tween()}
               >
                 <div
-                  className="lobby-bob"
+                  // Players beyond the places are stacked: those stay still.
+                  className={place < LOBBY_SLOTS.length ? "lobby-bob" : undefined}
                   data-testid={`roster-card-${player.id}`}
                   data-username={player.username}
-                  style={{ animationDelay: `${(i % 7) * -0.7}s` }}>
+                  style={{ animationDelay: `${(place % 7) * -0.7}s` }}>
                   {controls ? (
                     <button
                       type="button"
                       data-testid={`kick-btn-${player.id}`}
-                      onClick={() => setKickTarget(player)}
+                      onClick={(e) => {
+                        kickTriggerRef.current = e.currentTarget
+                        setKickTarget(player)
+                        setKickOpen(true)
+                      }}
                       aria-label={t("manager:kickPlayer.aria", { name: player.username })}
-                      className="pointer-events-auto flex cursor-pointer flex-col items-center gap-1.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--color-accent)]"
+                      className="pointer-events-auto flex cursor-pointer flex-col items-center gap-1.5 rounded-lg transition-colors duration-150 hover:bg-status-offline-bg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-accent"
                     >
                       {card}
                     </button>
@@ -325,14 +370,23 @@ const Room = ({ data, controls = true }: Props) => {
 
       {/* Single shared kick confirmation — opened by any roster card's X button. */}
       <AlertDialog.Root
-        open={kickTarget !== null}
-        onOpenChange={(open) => {
-          if (!open) setKickTarget(null)
-        }}
+        open={kickOpen}
+        onOpenChange={setKickOpen}
       >
         <AlertDialog.Portal>
-          <AlertDialog.Overlay className="fixed inset-0 z-50 bg-black/70" />
-          <AlertDialog.Content className="fixed top-1/2 left-1/2 z-50 w-[min(90vw,28rem)] -translate-x-1/2 -translate-y-1/2 rounded-2xl bg-white p-6 text-black">
+          <AlertDialog.Overlay className="data-[state=open]:animate-overlay-in data-[state=closed]:animate-overlay-out data-[state=closed]:pointer-events-none! fixed inset-0 z-50 bg-black/40" />
+          <AlertDialog.Content
+            onCloseAutoFocus={(event) => {
+              event.preventDefault()
+              // The card of a removed player is gone or about to go: the QR
+              // button is the lobby control that always stays.
+              const card = kickTriggerRef.current
+              kickTriggerRef.current = null
+              const target = card?.isConnected ? card : qrTriggerRef.current
+              target?.focus({ preventScroll: true })
+            }}
+            className="data-[state=open]:animate-dialog-in data-[state=closed]:animate-dialog-out data-[state=closed]:pointer-events-none! dialog-center fixed z-50 w-[min(90vw,28rem)] rounded-2xl bg-white p-6 text-black"
+          >
             <AlertDialog.Title className="text-xl font-bold">
               {t("manager:kickPlayer.title")}
             </AlertDialog.Title>
@@ -345,22 +399,28 @@ const Room = ({ data, controls = true }: Props) => {
               <AlertDialog.Cancel asChild>
                 <button
                   type="button"
-                  className="min-h-11 rounded-md bg-[var(--surface)] px-4 py-2 font-bold text-ink border border-[var(--border-hairline)] shadow-[var(--shadow-flat)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gray-500"
+                  className="min-h-11 rounded-md border border-hairline bg-surface px-4 py-2 font-bold text-ink shadow-[var(--shadow-flat)] transition-colors duration-150 hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-subtle"
                 >
                   {t("common:cancel")}
                 </button>
               </AlertDialog.Cancel>
               <AlertDialog.Action asChild>
-                <button
+                <Button
                   type="button"
+                  variant="danger"
                   data-testid="kick-confirm-btn"
+                  // The button keeps the focus during the fade-out: Enter must
+                  // not kick after Escape.
+                  disabled={!kickOpen}
                   onClick={() => {
-                    if (kickTarget) kickPlayer(kickTarget.id)
+                    if (!kickOpen || !kickTarget) return
+                    kickTriggerRef.current = null
+                    kickPlayer(kickTarget.id)
                   }}
-                  className="min-h-11 rounded-md bg-[var(--state-wrong)] px-4 py-2 font-bold text-answer-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-700"
+                  className="disabled:bg-button-danger!"
                 >
                   {t("manager:kickPlayer.confirm")}
-                </button>
+                </Button>
               </AlertDialog.Action>
             </div>
           </AlertDialog.Content>

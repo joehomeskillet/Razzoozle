@@ -1,21 +1,17 @@
 import { motion, useReducedMotion } from "motion/react"
 import { useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
-import { storedNameIssues, trimWhiteSpace } from "@razzoozle/common/validators/storedName"
+import { storedNameIssues, trimWhiteSpace, USERNAME_MIN_LENGTH } from "@razzoozle/common/validators/storedName"
 import Button from "@razzoozle/web/components/Button"
 
 // ---------------------------------------------------------------------------
 // Name entry screen
 // ---------------------------------------------------------------------------
 
-const USERNAME_MIN_LENGTH = 4
-
 // The server checks the name only after the quiz, so its rule applies here too.
 function parseName(value: string) {
   const name = trimWhiteSpace(value)
-  const errorKey = storedNameIssues(name)[0] ??
-    (name.length < USERNAME_MIN_LENGTH ? "errors:auth.usernameTooShort" : null)
-  return { name, errorKey }
+  return { name, errorKey: storedNameIssues(name)[0] ?? null }
 }
 
 interface NameScreenProps {

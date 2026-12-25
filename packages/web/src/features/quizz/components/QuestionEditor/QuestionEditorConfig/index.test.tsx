@@ -164,4 +164,15 @@ describe("QuestionEditorConfig", () => {
     expect(html).toContain("xl:w-72")
     expect(html).toContain("aside")
   })
+
+  it("renders the type chooser and the detail fields as separate sections", () => {
+    mockQuestion = { ...mockQuestion, type: "choice" }
+    const typeHtml = renderToStaticMarkup(<QuestionEditorConfig section="type" />)
+    const detailsHtml = renderToStaticMarkup(<QuestionEditorConfig section="details" />)
+
+    expect(typeHtml).toContain('data-testid="question-type-trigger"')
+    expect(typeHtml).not.toContain("question.config.timings")
+    expect(detailsHtml).not.toContain('data-testid="question-type-trigger"')
+    expect(detailsHtml).toContain("question.config.timings")
+  })
 })

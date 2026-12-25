@@ -37,8 +37,57 @@ const DisplayStatusCard = () => {
   // online/stale badge re-evaluate every second without a server round-trip.
   const [now, setNow] = useState(() => Math.floor(Date.now() / 1000))
   const panelRef = useRef<HTMLDivElement>(null)
+  const triggerRef = useRef<HTMLButtonElement>(null)
 
   useOnClickOutside({ ref: panelRef, handler: () => setOpen(false) })
+  useOnClickOutside({
+    ref: panelRef,
+    handler: () => setOpen(false),
+    eventType: "focusin",
+  })
+
+  useEffect(() => {
+    const onPopoverOpen = (e: Event) => {
+      if ((e as CustomEvent<string>).detail !== "display-status") {
+        setOpen(false)
+      }
+    }
+    document.addEventListener("razzoozle:toolbar-popover-open", onPopoverOpen)
+    return () =>
+      document.removeEventListener("razzoozle:toolbar-popover-open", onPopoverOpen)
+  }, [])
+
+  useEffect(() => {
+    if (!open) return
+    if (
+      typeof document.dispatchEvent === "function" &&
+      typeof CustomEvent === "function"
+    ) {
+      document.dispatchEvent(
+        new CustomEvent("razzoozle:toolbar-popover-open", {
+          detail: "display-status",
+        }),
+      )
+    }
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || e.defaultPrevented) return
+      const active = document.activeElement
+      if (
+        active &&
+        active !== document.body &&
+        active !== document.documentElement &&
+        !panelRef.current?.contains(active)
+      ) {
+        return
+      }
+      e.preventDefault()
+      e.stopPropagation()
+      setOpen(false)
+      triggerRef.current?.focus()
+    }
+    document.addEventListener("keydown", onKeyDown)
+    return () => document.removeEventListener("keydown", onKeyDown)
+  }, [open])
 
   useEvent(EVENTS.DISPLAY.STATUS, ({ displays: next }) => {
     setNow(Math.floor(Date.now() / 1000))
@@ -73,15 +122,9 @@ const DisplayStatusCard = () => {
     <div
       className="relative"
       ref={panelRef}
-      onKeyDown={(e) => {
-        // Escape closes the disclosure. Bound on the wrapper so it fires while
-        // focus is still on the trigger button (the panel never takes focus).
-        if (e.key === "Escape" && open) {
-          setOpen(false)
-        }
-      }}
     >
       <Button
+        ref={triggerRef}
         variant="secondary"
         size="sm"
         onClick={() => setOpen((v) => !v)}
@@ -89,8 +132,8 @@ const DisplayStatusCard = () => {
         aria-expanded={open}
         aria-controls="display-status-popover"
         aria-label={`${t("manager:display.status.title")} (${displays.length})`}
-        className={clsx("min-h-11", {
-          "border-[var(--state-correct)]/30 bg-[var(--state-correct)]/15 text-[var(--state-correct)] hover:bg-[var(--state-correct)]/25 active:bg-[var(--state-correct)]/25":
+        className={clsx("min-h-11 duration-150", {
+          "border-status-online-bg bg-status-online-bg! text-status-online-text hover:border-status-online-text":
             onlineCount > 0,
         })}
       >
@@ -140,12 +183,8 @@ const DisplayStatusCard = () => {
                       </p>
                     </div>
                     <Badge
-                      className={clsx(
-                        "shrink-0",
-                        stale
-                          ? "bg-[var(--surface-4)] text-[var(--ink-medium)]"
-                          : "bg-[var(--state-correct)]/15 text-[var(--state-correct)]",
-                      )}
+                      tone={stale ? undefined : "success"}
+                      className={clsx("shrink-0", stale && "bg-surface-4 text-ink-medium")}
                     >
                       {stale
                         ? t("manager:display.status.stale")

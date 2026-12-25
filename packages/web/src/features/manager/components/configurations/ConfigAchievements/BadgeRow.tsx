@@ -102,24 +102,32 @@ const BadgeRow = ({
 
       {/* Compact name + description override inputs */}
       <div className="mt-2 grid gap-2 sm:grid-cols-2">
-        <Input
-          id={nameId}
-          type="text"
-          variant="sm"
-          placeholder={defaultName}
-          aria-label={t("manager:achievementsConfig.name")}
-          value={state.name}
-          onChange={(e) => onChange(id, { name: e.target.value })}
-        />
-        <Input
-          id={descId}
-          type="text"
-          variant="sm"
-          placeholder={defaultDesc || "—"}
-          aria-label={t("manager:achievementsConfig.description")}
-          value={state.description}
-          onChange={(e) => onChange(id, { description: e.target.value })}
-        />
+        <div className="min-w-0 space-y-1">
+          <label htmlFor={nameId} className="block text-xs text-ink-medium">
+            {t("manager:achievementsConfig.name")}
+          </label>
+          <Input
+            id={nameId}
+            variant="sm"
+            className="min-h-11 w-full sm:min-h-0"
+            placeholder={defaultName}
+            value={state.name}
+            onChange={(e) => onChange(id, { name: e.target.value })}
+          />
+        </div>
+        <div className="min-w-0 space-y-1">
+          <label htmlFor={descId} className="block text-xs text-ink-medium">
+            {t("manager:achievementsConfig.description")}
+          </label>
+          <textarea
+            id={descId}
+            rows={2}
+            className="block min-h-11 w-full resize-y rounded-lg border border-line px-3 py-2 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-primary"
+            placeholder={defaultDesc || "—"}
+            value={state.description}
+            onChange={(e) => onChange(id, { description: e.target.value })}
+          />
+        </div>
       </div>
 
       {/* Threshold + explanation of what the value controls */}

@@ -5,6 +5,7 @@
   "deleteQuestion": "Elimina domanda",
   "noQuestionYet": "Nessuna domanda ancora",
   "question": {
+    "removeOption": "Rimuovi opzione",
     "addMediaHint": "Aggiungi un'immagine, video o audio alla tua domanda",
     "config": {
       "answerTime": "Tempo di risposta",
@@ -21,6 +22,7 @@
     "deleteQuestion": "Elimina domanda",
     "deleteQuestionConfirm": "Sei sicuro di voler eliminare questa domanda?",
     "media": {
+      "alt": "Immagine della domanda",
       "audio": "Audio",
       "image": "Immagine",
       "video": "Video",
@@ -41,7 +43,8 @@
       "editing": "Modifica in corso",
       "chooseTypeHint": "Scegli immagine, video o audio per allegare il contenuto.",
       "targetGone": "La domanda di questa immagine non esiste più. L'immagine non è stata applicata.",
-      "targetChanged": "La nuova immagine non è stata inserita perché nel frattempo ne hai scelta un'altra."
+      "targetChanged": "La nuova immagine non è stata inserita perché nel frattempo ne hai scelta un'altra.",
+      "loadError": "Impossibile caricare questo contenuto multimediale."
     },
     "mediaUrlPlaceholder": "Inserisci URL...",
     "placeholder": "Inizia a scrivere la tua domanda...",
@@ -224,6 +227,11 @@
     "saveFailed": "Impossibile salvare il quiz.",
     "invalidField": "Controlla il valore in questo campo.",
     "draftFound": "Bozza locale del {{date}}",
+    "draftLocked": "Scegli come procedere con la bozza prima di modificare il quiz.",
+    "discardDraftTitle": "Scartare la bozza?",
+    "discardDraftDescription": "La bozza salvata su questo dispositivo verrà eliminata.",
+    "discardDraftConfirm": "Scarta la bozza",
+    "slideError": "Diapositiva {{index}}: {{message}}",
     "restoreDraft": "Ripristina",
     "conflictTitle": "Il quiz è stato modificato altrove",
     "conflictDescription": "Ricarica l’ultima versione o sovrascrivila con le tue modifiche.",
@@ -247,6 +255,8 @@
     "addItem": "Aggiungi elemento",
     "moveUp": "Sposta su",
     "moveDown": "Sposta giù",
+    "moveLeft": "Sposta a sinistra",
+    "moveRight": "Sposta a destra",
     "removeItem": "Rimuovi elemento",
     "preview": "I giocatori vedono questi elementi mescolati",
     "minItemsRequired": "Sono richiesti almeno 2 elementi"
@@ -354,5 +364,8 @@
   "preview": {
     "zoneCount_one": "{{count}} zona",
     "zoneCount_other": "{{count}} zone"
+  },
+  "picker": {
+    "clearSearch": "Cancella ricerca"
   }
 }

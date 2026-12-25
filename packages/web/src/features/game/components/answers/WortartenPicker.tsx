@@ -69,28 +69,6 @@ function usePrefersSheet(): boolean {
   return sheet
 }
 
-function useFocusFirstOption(firstOptionRef: RefObject<HTMLButtonElement | null>) {
-  useEffect(() => {
-    firstOptionRef.current?.focus()
-  }, [firstOptionRef])
-}
-
-function useRestoreFocusOnEscape(
-  anchorRef: RefObject<HTMLButtonElement | null>,
-  onClose: () => void,
-) {
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return
-      event.preventDefault()
-      onClose()
-      anchorRef.current?.focus()
-    }
-    document.addEventListener("keydown", onKeyDown)
-    return () => document.removeEventListener("keydown", onKeyDown)
-  }, [anchorRef, onClose])
-}
-
 /** Fixed popover coords from token rect; flip above when short on space below. */
 function positionPopover(
   anchor: DOMRect,
@@ -120,6 +98,8 @@ interface PosOptionGridProps {
   testIdPrefix: string
   isSolo: boolean
   onSelect: (tokenIndex: number, pos: string) => void
+  /** Set while the sheet fades out: Enter still reaches the focused option. */
+  disabled?: boolean
   /** Extra classes for layout (sheet grid vs popover wrap). */
   className?: string
   firstOptionRef?: RefObject<HTMLButtonElement | null>
@@ -131,6 +111,7 @@ function PosOptionGrid({
   testIdPrefix,
   isSolo,
   onSelect,
+  disabled = false,
   className,
   firstOptionRef,
 }: PosOptionGridProps) {
@@ -142,6 +123,7 @@ function PosOptionGrid({
           key={pos}
           ref={index === 0 ? firstOptionRef : undefined}
           type="button"
+          disabled={disabled}
           data-testid={`${testIdPrefix}wortarten-pos-${tokenIndex}-${pos}`}
           onClick={() => onSelect(tokenIndex, pos)}
           className={clsx(
@@ -182,9 +164,20 @@ function MobileBottomSheet({
 }: MobileSheetProps) {
   const { t } = useTranslation()
   const titleId = `${testIdPrefix}wortarten-sheet-title`
+  // Radix handles Escape and both focus moves (see Content): the sheet stays
+  // mounted while closed, so listeners of its own would never stop.
   const firstOptionRef = useRef<HTMLButtonElement>(null)
-  useFocusFirstOption(firstOptionRef)
-  useRestoreFocusOnEscape(anchorRef, onClose)
+  const handleOpenAutoFocus = useCallback((event: Event) => {
+    event.preventDefault()
+    firstOptionRef.current?.focus()
+  }, [])
+  const handleCloseAutoFocus = useCallback(
+    (event: Event) => {
+      event.preventDefault()
+      anchorRef.current?.focus()
+    },
+    [anchorRef],
+  )
 
   return (
     <Dialog.Root
@@ -194,23 +187,18 @@ function MobileBottomSheet({
       }}
     >
       <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-40 bg-black/40" />
+        <Dialog.Overlay className="data-[state=open]:animate-overlay-in data-[state=closed]:animate-overlay-out data-[state=closed]:pointer-events-none! fixed inset-0 z-40 bg-black/40" />
         <Dialog.Content
           aria-labelledby={titleId}
+          aria-describedby={undefined}
           data-testid={`${testIdPrefix}wortarten-sheet`}
-          onOpenAutoFocus={(event) => {
-            event.preventDefault()
-            firstOptionRef.current?.focus()
-          }}
-          onCloseAutoFocus={(event) => {
-            event.preventDefault()
-            anchorRef.current?.focus()
-          }}
+          onOpenAutoFocus={handleOpenAutoFocus}
+          onCloseAutoFocus={handleCloseAutoFocus}
           style={{ "--game-fg": "#0E1120" } as CSSProperties}
           className={clsx(
             ANSWER_TILE_SURFACE,
             "fixed inset-x-0 bottom-0 z-50 rounded-t-2xl border-b-0 p-4 pb-[env(safe-area-inset-bottom,1rem)] shadow-[var(--shadow-flat)] outline-none",
-            "motion-reduce:transition-none",
+            "data-[state=open]:animate-sheet-in data-[state=closed]:animate-overlay-out data-[state=closed]:pointer-events-none!",
           )}
         >
           <div className="mb-3 flex items-center justify-between gap-2">
@@ -239,6 +227,7 @@ function MobileBottomSheet({
             testIdPrefix={testIdPrefix}
             isSolo={isSolo}
             onSelect={onSelect}
+            disabled={!open}
             firstOptionRef={firstOptionRef}
             className="grid grid-cols-2 gap-2 sm:grid-cols-3"
           />
@@ -270,8 +259,6 @@ function DesktopPopover({
   const { t } = useTranslation()
   const popoverRef = useRef<HTMLDivElement>(null)
   const firstOptionRef = useRef<HTMLButtonElement>(null)
-  useFocusFirstOption(firstOptionRef)
-  useRestoreFocusOnEscape(anchorRef, onClose)
   const [style, setStyle] = useState<CSSProperties>({
     position: "fixed",
     top: -9999,
@@ -294,6 +281,35 @@ function DesktopPopover({
   useLayoutEffect(() => {
     updatePosition()
   }, [updatePosition, posSet, tokenIndex])
+
+  // Focus only once the popover is positioned and visible in the DOM.
+  useLayoutEffect(() => {
+    if (style.visibility !== "visible") return
+    firstOptionRef.current?.focus()
+  }, [style.visibility, tokenIndex])
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      // A dialog above the popover has taken this Escape already.
+      if (event.key !== "Escape" || event.defaultPrevented) return
+      event.preventDefault()
+      event.stopPropagation?.()
+      const anchor = anchorRef.current
+      onClose()
+      anchor?.focus()
+    }
+    document.addEventListener("keydown", onKeyDown)
+    return () => document.removeEventListener("keydown", onKeyDown)
+  }, [anchorRef, onClose])
+
+  const handleOptionSelect = useCallback(
+    (idx: number, pos: string) => {
+      const anchor = anchorRef.current
+      onSelect(idx, pos)
+      anchor?.focus()
+    },
+    [anchorRef, onSelect],
+  )
 
   useEffect(() => {
     const onScrollOrResize = () => updatePosition()
@@ -334,7 +350,7 @@ function DesktopPopover({
         posSet={posSet}
         testIdPrefix={testIdPrefix}
         isSolo={isSolo}
-        onSelect={onSelect}
+        onSelect={handleOptionSelect}
         firstOptionRef={firstOptionRef}
         className="flex flex-wrap justify-center gap-1"
       />
@@ -371,12 +387,13 @@ export default function WortartenPicker({
   const isSolo = testIdPrefix === "solo-"
   const prefersSheet = usePrefersSheet()
   const tokenRefs = useRef<Map<number, HTMLButtonElement | null>>(new Map())
-  // Stable ref object for the open token (DesktopPopover needs RefObject).
+  // Keep pointing at the last opened token across the closing render so
+  // onCloseAutoFocus can return focus after openTokenIndex becomes null.
   const openTokenRef = useRef<HTMLButtonElement | null>(null)
-  openTokenRef.current =
-    openTokenIndex != null
-      ? (tokenRefs.current.get(openTokenIndex) ?? null)
-      : null
+  if (openTokenIndex != null) {
+    const tokenEl = tokenRefs.current.get(openTokenIndex)
+    if (tokenEl) openTokenRef.current = tokenEl
+  }
 
   const isTokenDisabled = (i: number): boolean =>
     disabledTokens?.includes(i) ?? false
@@ -387,12 +404,12 @@ export default function WortartenPicker({
 
   const handleSelectPos = useCallback(
     (tokenIndex: number, pos: string) => {
-      if (disabled) return
+      if (disabled || tokenIndex !== openTokenIndex) return
       const next = [...choices]
       next[tokenIndex] = pos
       onChange({ choices: next, openTokenIndex: null })
     },
-    [choices, disabled, onChange],
+    [choices, disabled, onChange, openTokenIndex],
   )
 
   // Every ACTIVE (non-disabled) token must have a choice before submit unlocks.
@@ -409,6 +426,9 @@ export default function WortartenPicker({
       ? tokenList[openTokenIndex]
       : undefined
   const pickerOpen = openTokenIndex != null && openToken !== undefined
+  // The sheet keeps its last word while it closes.
+  const sheetTokenRef = useRef(0)
+  if (pickerOpen) sheetTokenRef.current = openTokenIndex
 
   return (
     <div
@@ -446,10 +466,14 @@ export default function WortartenPicker({
               <button
                 type="button"
                 ref={(el) => {
-                  tokenRefs.current.set(i, el)
-                  // First paint can open a token before this callback runs, so the
-                  // popover's anchor must be updated here, not only during render.
-                  if (i === openTokenIndex) openTokenRef.current = el
+                  if (el) {
+                    tokenRefs.current.set(i, el)
+                    // First paint can open a token before render sees the ref, so
+                    // update the popover anchor here, and never clear it on ref swap.
+                    if (i === openTokenIndex) openTokenRef.current = el
+                  } else {
+                    tokenRefs.current.delete(i)
+                  }
                 }}
                 data-testid={`${testIdPrefix}wortarten-token-${i}`}
                 onClick={() =>
@@ -485,22 +509,22 @@ export default function WortartenPicker({
         })}
       </div>
 
-      {pickerOpen &&
-        openTokenIndex != null &&
-        (prefersSheet ? (
-          <MobileBottomSheet
-            open
-            tokenLabel={openToken}
-            tokenIndex={openTokenIndex}
-            posSet={posList}
-            testIdPrefix={testIdPrefix}
-            isSolo={isSolo}
-            anchorRef={openTokenRef}
-            onClose={closePicker}
-            onSelect={handleSelectPos}
-          />
-        ) : (
+      {prefersSheet ? (
+        <MobileBottomSheet
+          open={pickerOpen}
+          tokenLabel={tokenList[sheetTokenRef.current] ?? ""}
+          tokenIndex={sheetTokenRef.current}
+          posSet={posList}
+          testIdPrefix={testIdPrefix}
+          isSolo={isSolo}
+          anchorRef={openTokenRef}
+          onClose={closePicker}
+          onSelect={handleSelectPos}
+        />
+      ) : (
+        pickerOpen && (
           <DesktopPopover
+            key={openTokenIndex}
             tokenIndex={openTokenIndex}
             posSet={posList}
             testIdPrefix={testIdPrefix}
@@ -509,7 +533,8 @@ export default function WortartenPicker({
             onClose={closePicker}
             onSelect={handleSelectPos}
           />
-        ))}
+        )
+      )}
 
       <StageAction className="max-w-3xl px-4">
         <button
@@ -518,8 +543,8 @@ export default function WortartenPicker({
           onClick={onSubmit}
           disabled={submitDisabled}
           className={clsx(
-            "mx-auto rounded-[var(--radius-theme)] bg-[var(--color-primary)] px-8 py-3 text-xl font-bold text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)] disabled:opacity-50 lg:px-12 lg:py-5 lg:text-[clamp(1.25rem,3vh,2.5rem)]",
-            !isSolo && PRESS_FEEDBACK,
+            "mx-auto rounded-[var(--radius-theme)] bg-[var(--color-primary)] px-8 py-3 text-xl font-bold text-primary-contrast-text transition duration-150 enabled:hover:bg-primary-hover not-supports-[color:color-mix(in_srgb,black,white)]:enabled:hover:text-surface focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)] disabled:cursor-not-allowed disabled:opacity-50 lg:px-12 lg:py-5 lg:text-[clamp(1.25rem,3vh,2.5rem)]",
+            !isSolo && "motion-safe:enabled:active:scale-[0.97] motion-reduce:transition-none",
           )}
         >
           {isSolo && disabled

@@ -172,17 +172,14 @@ async fn handle_powerup_vote_inner(
     player_token: String,
     offer_id: Option<String>,
 ) {
+    let device = crate::http::logs::log_device_ref(&client_id);
     let game_opt = {
         let registry = registry.read().await;
         registry.get_game_by_id(&game_id)
     };
 
     let Some(game_ref) = game_opt else {
-        tracing::warn!(
-            "submitPowerupVote denied: game not found (game={}, client_id={})",
-            game_id,
-            client_id
-        );
+        tracing::warn!("submitPowerupVote denied: reason=game_not_found");
         reply.denied("game_not_found");
         return;
     };
@@ -195,7 +192,7 @@ async fn handle_powerup_vote_inner(
         tracing::warn!(
             "submitPowerupVote denied: player not in game (game={}, client_id={})",
             game_id,
-            client_id
+            device
         );
         reply.denied("not_eligible");
         return;
@@ -208,7 +205,7 @@ async fn handle_powerup_vote_inner(
         tracing::warn!(
             "submitPowerupVote denied: playerToken mismatch/missing (game={}, client_id={})",
             game_id,
-            client_id
+            device
         );
         reply.denied("not_eligible");
         return;
@@ -222,7 +219,7 @@ async fn handle_powerup_vote_inner(
             is_bot,
             connected,
             game_id,
-            client_id
+            device
         );
         reply.denied("not_eligible");
         return;
@@ -232,7 +229,7 @@ async fn handle_powerup_vote_inner(
         tracing::warn!(
             "submitPowerupVote denied: no team (game={}, client_id={})",
             game_id,
-            client_id
+            device
         );
         reply.denied("not_eligible");
         return;
@@ -243,7 +240,7 @@ async fn handle_powerup_vote_inner(
             "submitPowerupVote denied: no active power-up offer (game={}, team={}, client_id={})",
             game_id,
             team_id,
-            client_id
+            device
         );
         reply.denied(VOTE_CLOSED);
         return;
@@ -255,7 +252,7 @@ async fn handle_powerup_vote_inner(
             vote_state.kind,
             game_id,
             team_id,
-            client_id
+            device
         );
         reply.denied(VOTE_CLOSED);
         return;
@@ -266,7 +263,7 @@ async fn handle_powerup_vote_inner(
             "submitPowerupVote denied: stale offer (game={}, team={}, client_id={})",
             game_id,
             team_id,
-            client_id
+            device
         );
         reply.denied(VOTE_CLOSED);
         return;
@@ -283,7 +280,7 @@ async fn handle_powerup_vote_inner(
                 "submitPowerupVote accepted: game={}, team={}, client_id={}, option_index={}, votes_received={}",
                 game_id,
                 team_id,
-                client_id,
+                device,
                 option_index,
                 vote_count
             );
@@ -295,7 +292,7 @@ async fn handle_powerup_vote_inner(
                 e,
                 game_id,
                 team_id,
-                client_id,
+                device,
                 option_index
             );
             reply.denied(denied_reason(&e));
@@ -312,17 +309,14 @@ async fn handle_powerup_target_vote_inner(
     player_token: String,
     offer_id: Option<String>,
 ) {
+    let device = crate::http::logs::log_device_ref(&client_id);
     let game_opt = {
         let registry = registry.read().await;
         registry.get_game_by_id(&game_id)
     };
 
     let Some(game_ref) = game_opt else {
-        tracing::warn!(
-            "submitPowerupTargetVote denied: game not found (game={}, client_id={})",
-            game_id,
-            client_id
-        );
+        tracing::warn!("submitPowerupTargetVote denied: reason=game_not_found");
         reply.denied("game_not_found");
         return;
     };
@@ -335,7 +329,7 @@ async fn handle_powerup_target_vote_inner(
         tracing::warn!(
             "submitPowerupTargetVote denied: player not in game (game={}, client_id={})",
             game_id,
-            client_id
+            device
         );
         reply.denied("not_eligible");
         return;
@@ -347,7 +341,7 @@ async fn handle_powerup_target_vote_inner(
         tracing::warn!(
             "submitPowerupTargetVote denied: playerToken mismatch/missing (game={}, client_id={})",
             game_id,
-            client_id
+            device
         );
         reply.denied("not_eligible");
         return;
@@ -361,7 +355,7 @@ async fn handle_powerup_target_vote_inner(
             is_bot,
             connected,
             game_id,
-            client_id
+            device
         );
         reply.denied("not_eligible");
         return;
@@ -371,7 +365,7 @@ async fn handle_powerup_target_vote_inner(
         tracing::warn!(
             "submitPowerupTargetVote denied: no team (game={}, client_id={})",
             game_id,
-            client_id
+            device
         );
         reply.denied("not_eligible");
         return;
@@ -389,7 +383,7 @@ async fn handle_powerup_target_vote_inner(
             game_id,
             attacker_team_id,
             target_team_id,
-            client_id
+            device
         );
         reply.denied(denied_reason(&e));
         return;
@@ -403,7 +397,7 @@ async fn handle_powerup_target_vote_inner(
             "submitPowerupTargetVote denied: no active target vote (game={}, team={}, client_id={})",
             game_id,
             attacker_team_id,
-            client_id
+            device
         );
         reply.denied(VOTE_CLOSED);
         return;
@@ -415,7 +409,7 @@ async fn handle_powerup_target_vote_inner(
             vote_state.kind,
             game_id,
             attacker_team_id,
-            client_id
+            device
         );
         reply.denied(VOTE_CLOSED);
         return;
@@ -426,7 +420,7 @@ async fn handle_powerup_target_vote_inner(
             "submitPowerupTargetVote denied: stale offer (game={}, team={}, client_id={})",
             game_id,
             attacker_team_id,
-            client_id
+            device
         );
         reply.denied(VOTE_CLOSED);
         return;
@@ -447,7 +441,7 @@ async fn handle_powerup_target_vote_inner(
                 game_id,
                 attacker_team_id,
                 target_team_id,
-                client_id,
+                device,
                 vote_count
             );
             reply.accepted();
@@ -459,7 +453,7 @@ async fn handle_powerup_target_vote_inner(
                 game_id,
                 attacker_team_id,
                 target_team_id,
-                client_id
+                device
             );
             reply.denied(denied_reason(&e));
         }
@@ -788,5 +782,149 @@ mod tests {
     fn token_gate_allows_legacy_player_without_stored_token() {
         // Snapshot-restore pre-token era: stored None → allow any supplied.
         assert_eq!(powerup_vote_token_check(None, "anything"), Ok(()));
+    }
+
+    #[tokio::test]
+    async fn unknown_game_id_is_logged_as_a_fixed_reason() {
+        use crate::socket::test_support::{capture_logs, captured_logs};
+
+        let (client, io, socket, server) = PollingSocketClient::connect().await;
+        let quiz = QuizFixture::load().expect("fixture quiz loads");
+        let registry = GameRegistry::new(&None, quiz).await;
+        register_powerup_vote(
+            &socket,
+            HandlerCtx {
+                registry: Arc::new(RwLock::new(registry)),
+                io,
+                client_id: "tablet".into(),
+                db_pool: None,
+                session_token: None,
+                satellite_token: None,
+                user_cache: Arc::new(RwLock::new(None)),
+            },
+        );
+
+        capture_logs();
+        client
+            .emit(
+                constants::flower_battle::SUBMIT_POWERUP_VOTE,
+                json!({
+                    "gameId": "Zebrafink 482913",
+                    "optionIndex": 0,
+                    "playerToken": "token",
+                    "clientMessageId": "unknown-powerup",
+                }),
+            )
+            .await;
+        let events = client.poll_events().await;
+        assert_eq!(events[0].1["reason"], "game_not_found");
+        let logs = captured_logs();
+        assert!(
+            logs.lines()
+                .any(|line| line.ends_with("submitPowerupVote denied: reason=game_not_found")),
+            "{logs}"
+        );
+        assert!(!logs.contains("Zebrafink"), "{logs}");
+        assert!(!logs.contains("482913"), "{logs}");
+
+        capture_logs();
+        client
+            .emit(
+                constants::flower_battle::SUBMIT_POWERUP_TARGET_VOTE,
+                json!({
+                    "gameId": "synthetic-token",
+                    "targetTeamId": "blue",
+                    "playerToken": "token",
+                    "clientMessageId": "unknown-target",
+                }),
+            )
+            .await;
+        let events = client.poll_events().await;
+        assert_eq!(events[0].1["reason"], "game_not_found");
+        let logs = captured_logs();
+        assert!(
+            logs.lines().any(|line| line
+                .ends_with("submitPowerupTargetVote denied: reason=game_not_found")),
+            "{logs}"
+        );
+        assert!(!logs.contains("synthetic-token"), "{logs}");
+        server.abort();
+    }
+
+    /// An accepted FlowerBattle vote is an INFO line. The raw client id would
+    /// let a log reader take over that seat, so the line keeps only the device ref.
+    #[tokio::test]
+    async fn accepted_vote_log_keeps_the_device_ref() {
+        use crate::socket::test_support::{capture_logs, captured_logs};
+
+        let raw = "Zebrafink takeover-slot";
+        let (client, io, socket, server) = PollingSocketClient::connect().await;
+        let quiz = QuizFixture::load().expect("fixture quiz loads");
+        let mut registry = GameRegistry::new(&None, quiz.clone()).await;
+        registry.reload_quizzes([("test-quiz".to_string(), quiz)].into());
+        let (game_id, _, _) = registry
+            .create_game(
+                "offline-manager".into(),
+                Some("test-quiz".into()),
+                "manager-client".into(),
+                None,
+                false,
+                json!({"enabled": false, "clockSync": true}),
+                None,
+            )
+            .unwrap();
+        let game_ref = registry.get_game_by_id(&game_id).unwrap();
+        let token = {
+            let mut game = game_ref.lock().unwrap();
+            game.add_player("s-red".into(), raw.into(), "Red".into(), None)
+                .unwrap();
+            game.players[0].team_id = Some("red".into());
+            game.flower_battle_votes.insert(
+                "red".into(),
+                VoteState::new_powerup(
+                    now_ms() + 60_000,
+                    1,
+                    vec!["sunbeam".into(), "fertilizer".into(), "acid_rain".into()],
+                    "red",
+                ),
+            );
+            game.players[0].player_token.clone().unwrap()
+        };
+        register_powerup_vote(
+            &socket,
+            HandlerCtx {
+                registry: Arc::new(RwLock::new(registry)),
+                io,
+                client_id: raw.into(),
+                db_pool: None,
+                session_token: None,
+                satellite_token: None,
+                user_cache: Arc::new(RwLock::new(None)),
+            },
+        );
+
+        capture_logs();
+        client
+            .emit(
+                constants::flower_battle::SUBMIT_POWERUP_VOTE,
+                json!({
+                    "gameId": game_id,
+                    "optionIndex": 0,
+                    "playerToken": token,
+                    "clientMessageId": "accepted-log",
+                }),
+            )
+            .await;
+        let events = client.poll_events().await;
+        assert_eq!(events[0].1["accepted"], true);
+        assert!(game_ref.lock().unwrap().flower_battle_votes["red"]
+            .votes
+            .contains_key(raw));
+        let logs = captured_logs();
+        let device = crate::http::logs::log_device_ref(raw);
+        assert!(logs.contains(&format!("client_id={device}")), "{logs}");
+        assert!(logs.contains("submitPowerupVote accepted:"), "{logs}");
+        assert!(!logs.contains(raw), "{logs}");
+        server.abort();
     }
 }

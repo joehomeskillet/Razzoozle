@@ -565,7 +565,7 @@ mod tests {
     }
 
     #[tokio::test]
-    #[ignore = "requires a PostgreSQL test database in DATABASE_URL"]
+    #[ignore = "requires a PostgreSQL test database in TEST_DATABASE_URL"]
     async fn sound_replacement_preserves_old_asset_on_postgres_insert_failure() {
         let pool = db::test_config_pg_pool().await;
         sqlx::query(

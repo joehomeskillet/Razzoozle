@@ -2,9 +2,9 @@
  * RewardRow — one presentational, dismissible reward row atom.
  *
  * Used by <RewardStack> to render achievements and round bonuses in a single,
- * consistent visual language. Each row is dismissible three ways: a hover/focus
+ * consistent visual language. Each row is dismissible three ways: a visible
  * close button, a horizontal swipe (motion drag), and an auto-dismiss timer that
- * pauses while the row is hovered or focused.
+ * pauses while the row is hovered or focused (off when `durationMs` is 0).
  *
  * Titles are rendered in field ink on the flat white card. Accent only drives the
  * left border + leading wash.
@@ -23,6 +23,8 @@ import { X } from "lucide-react"
 import { useCallback, useEffect, useRef } from "react"
 import type { ReactNode } from "react"
 import {
+  DURATION,
+  EASE,
   fadeUp,
   reducedVariants,
 } from "@razzoozle/web/features/game/animation/presets"
@@ -80,7 +82,8 @@ const RewardRow = ({
   onDismiss,
 }: RewardRowProps) => {
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const pausedRef = useRef(false)
+  const hoveredRef = useRef(false)
+  const focusedRef = useRef(false)
 
   const clearTimer = () => {
     if (timerRef.current !== null) {
@@ -93,7 +96,7 @@ const RewardRow = ({
     clearTimer()
     // Reduced-motion: never auto-dismiss (WCAG 2.2.1) — the row persists until
     // the user dismisses it via the close button.
-    if (reduced || durationMs <= 0 || pausedRef.current) return
+    if (reduced || durationMs <= 0 || hoveredRef.current || focusedRef.current) return
     timerRef.current = setTimeout(() => onDismiss(id), durationMs)
     // onDismiss/id/durationMs are stable per row instance
     // oxlint-disable-next-line
@@ -103,15 +106,6 @@ const RewardRow = ({
     startTimer()
     return clearTimer
   }, [startTimer])
-
-  const pause = () => {
-    pausedRef.current = true
-    clearTimer()
-  }
-  const resume = () => {
-    pausedRef.current = false
-    startTimer()
-  }
 
   const handleDragEnd = (
     _e: MouseEvent | TouchEvent | PointerEvent,
@@ -127,22 +121,36 @@ const RewardRow = ({
 
   return (
     <motion.li
-      layout
+      layout={!reduced}
       variants={enterVariants}
       initial="hidden"
       animate="visible"
       transition={spring}
-      exit={reduced ? { opacity: 0 } : { opacity: 0, x: 60 }}
+      exit={
+        reduced
+          ? { opacity: 0 }
+          : {
+              opacity: 0,
+              x: 60,
+              transition: { duration: DURATION.fast, ease: EASE.out },
+            }
+      }
       drag={reduced ? false : "x"}
       dragSnapToOrigin
       dragConstraints={{ left: 0, right: 0 }}
       dragElastic={0.4}
       onDragEnd={reduced ? undefined : handleDragEnd}
-      onMouseEnter={pause}
-      onMouseLeave={resume}
-      onFocus={pause}
-      onBlur={resume}
-      className={`group pointer-events-auto ${rewardCardClass(tone)}`}
+      onPointerEnter={(event) => {
+        if (event.pointerType === "touch" || !window.matchMedia("(hover: hover)").matches) return
+        hoveredRef.current = true
+        clearTimer()
+      }}
+      onPointerLeave={(event) => {
+        if (event.pointerType === "touch" || !hoveredRef.current) return
+        hoveredRef.current = false
+        startTimer()
+      }}
+      className={`pointer-events-auto ${rewardCardClass(tone)}`}
       style={{ borderLeft: `4px solid ${accent}` }}
     >
       {/* Leading accent wash */}
@@ -176,12 +184,20 @@ const RewardRow = ({
         </span>
       )}
 
-      {/* Dismiss button — visible on hover/focus */}
+      {/* Dismiss button */}
       <button
         type="button"
         aria-label={dismissLabel ?? "Dismiss"}
         onClick={() => onDismiss(id)}
-        className="relative z-20 shrink-0 rounded-full p-1 text-[color:var(--color-field-ink)]/40 opacity-0 transition hover:bg-[var(--surface-muted)] hover:text-[color:var(--color-field-ink)] focus-visible:bg-[var(--surface-muted)] focus-visible:opacity-100 focus-visible:outline-none group-hover:opacity-100"
+        onFocus={() => {
+          focusedRef.current = true
+          clearTimer()
+        }}
+        onBlur={() => {
+          focusedRef.current = false
+          startTimer()
+        }}
+        className="relative z-20 flex size-11 shrink-0 items-center justify-center rounded-full text-field-ink transition-colors duration-150 hover:bg-field-cream focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
       >
         <X className="size-4" aria-hidden="true" />
       </button>

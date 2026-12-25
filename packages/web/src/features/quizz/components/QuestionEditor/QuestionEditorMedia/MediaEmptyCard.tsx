@@ -13,12 +13,21 @@ import {
   Video,
   Wand2,
 } from "lucide-react"
-import type { ChangeEvent, Dispatch, SetStateAction } from "react"
+import {
+  useId,
+  type ChangeEvent,
+  type Dispatch,
+  type RefObject,
+  type SetStateAction,
+} from "react"
 import { useTranslation } from "react-i18next"
 
 interface MediaEmptyCardProps {
   /** URL typed so far; not attached to the question before a type is chosen. */
   mediaUrl: string
+  /** Translation key; set while the typed URL is rejected. */
+  urlError?: string
+  urlInputRef: RefObject<HTMLInputElement | null>
   isManager: boolean
   /** A media request is running, possibly for another question. */
   busy: boolean
@@ -38,6 +47,8 @@ interface MediaEmptyCardProps {
 
 const MediaEmptyCard = ({
   mediaUrl,
+  urlError,
+  urlInputRef,
   isManager,
   busy,
   uploading,
@@ -54,6 +65,7 @@ const MediaEmptyCard = ({
   handleGenerate,
 }: MediaEmptyCardProps) => {
   const { t } = useTranslation("quizz")
+  const urlErrorId = useId()
 
   return (
     <Card className="my-auto flex max-h-150 w-full max-w-xl flex-1 flex-col items-center justify-center gap-2 overflow-y-auto bg-white">
@@ -62,16 +74,30 @@ const MediaEmptyCard = ({
         {t("quizz:question.addMediaHint")}
       </p>
       <Input
+        ref={urlInputRef}
         variant="sm"
-        className="w-full max-w-md"
+        className="min-h-11 w-full max-w-md shrink-0"
         placeholder={t("quizz:question.mediaUrlPlaceholder")}
+        aria-label={t("quizz:question.mediaUrlPlaceholder")}
+        aria-invalid={urlError ? true : undefined}
+        aria-describedby={urlError ? urlErrorId : undefined}
         value={mediaUrl}
         onChange={handleChangeMedia}
       />
-      {mediaUrl.trim() && (
-        <p role="status" className="text-sm text-[var(--ink-medium)]">
-          {t("quizz:question.media.chooseTypeHint")}
+      {urlError ? (
+        <p
+          id={urlErrorId}
+          role="alert"
+          className="text-sm font-semibold text-status-offline-text"
+        >
+          {t(urlError)}
         </p>
+      ) : (
+        mediaUrl.trim() && (
+          <p role="status" className="text-sm text-[var(--ink-medium)]">
+            {t("quizz:question.media.chooseTypeHint")}
+          </p>
+        )
       )}
       <div className="flex flex-wrap justify-center gap-2">
         <Button
@@ -152,8 +178,9 @@ const MediaEmptyCard = ({
 
         <Input
           variant="sm"
-          className="w-full"
+          className="min-h-11 w-full shrink-0"
           placeholder={t("quizz:question.media.aiPromptPlaceholder")}
+          aria-label={t("quizz:question.media.aiPromptPlaceholder")}
           value={aiPrompt}
           onChange={(e) => setAiPrompt(e.target.value)}
           disabled={generating}

@@ -162,15 +162,19 @@ export const useManagerStore = create<ManagerStore<StatusDataMap>>((set) => {
           : {},
       ),
 
-    // PIN, live total and winners belong to one game, so they do not outlive a change of game.
+    // Keep the current stage on a same-game reconnect.
     setGameId: (gameId) =>
       set((state) =>
         state.gameId === gameId
-          ? {}
+          ? state
           : {
               gameId,
               inviteCode: null,
+              status: null,
+              players: [],
               totalPlayers: null,
+              experienceTransition: null,
+              terminalView: null,
               flowerBattleWinnerTeamIds: null,
             },
       ),

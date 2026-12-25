@@ -10,14 +10,21 @@ import SoloAnswers from "./SoloAnswers"
 
 const submitAnswer = vi.hoisted(() => vi.fn())
 const stopMusic = vi.hoisted(() => vi.fn())
+const pauseRing = vi.fn()
+const animateRing = vi.fn((_frames: { strokeDashoffset: number }[], _options: { duration: number }) => ({
+  cancel() {},
+  pause: pauseRing,
+}))
+const solo = vi.hoisted(() => ({
+  phase: "answering",
+  lastResult: null as null | { correct: boolean },
+}))
+const fireCenterSalvo = vi.hoisted(() => vi.fn())
 
 vi.mock("@razzoozle/web/features/game/stores/solo", () => ({
-  useSoloStore: () => ({
-    submitAnswer,
-    lastResult: null,
-    phase: "answering",
-  }),
+  useSoloStore: () => ({ submitAnswer, ...solo }),
 }))
+vi.mock("@razzoozle/web/features/game/utils/confetti", () => ({ fireCenterSalvo }))
 
 vi.mock("use-sound", () => ({
   default: () => [vi.fn(), { stop: stopMusic }],
@@ -89,12 +96,18 @@ function byTestId(testId: string): DomElement {
 beforeEach(() => {
   submitAnswer.mockReset()
   stopMusic.mockReset()
+  pauseRing.mockReset()
+  animateRing.mockClear()
   vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] })
   const document = createDomDocument()
   const createElement = document.createElement.bind(document)
   document.createElement = (tag: string) => {
     const element = createElement(tag)
     if (tag === "select") Object.assign(element, { options: [] })
+    // Only the timer ring runs a Web Animation here.
+    if (tag === "circle") {
+      Object.assign(element, { animate: animateRing })
+    }
     Object.assign(element, {
       insertBefore(this: DomElement, child: DomElement, sibling: DomElement) {
         child.parentNode?.removeChild(child)
@@ -158,6 +171,7 @@ afterEach(async () => {
   await flushAct(() => root.unmount())
   vi.useRealTimers()
   vi.unstubAllGlobals()
+  Object.assign(solo, { phase: "answering", lastResult: null })
 })
 
 async function lockAnswer(prepare: () => void, submitTestId: string) {
@@ -188,11 +202,25 @@ it.each([
   expect(label()).toBe(submitLabel)
 })
 
+it("clears the confetti when the next question comes", async () => {
+  const show = () => root.render(<SoloAnswers quizzId="quiz" question={fillBlank} />)
+  await flushAct(show)
+  Object.assign(solo, { phase: "result", lastResult: { correct: true } })
+  await flushAct(show)
+  const signal = fireCenterSalvo.mock.lastCall?.[2] as AbortSignal
+  expect(signal.aborted).toBe(false)
+
+  await flushAct(() => root.render(null))
+  expect(fireCenterSalvo).toHaveBeenCalledOnce()
+  expect(signal.aborted).toBe(true)
+})
+
 describe("SoloAnswers locks drop-pin and slot answers", () => {
   it("stops the timer, the music and a second slot submit", async () => {
     await flushAct(() => {
       root.render(<SoloAnswers quizzId="quiz" question={fillBlank} />)
     })
+    expect(pauseRing).not.toHaveBeenCalled()
     await lockAnswer(() => {
       const onChange = reactProps(byTestId("solo-slot-select-0"))?.onChange as
         | ((event: { target: { value: string } }) => void)
@@ -203,6 +231,7 @@ describe("SoloAnswers locks drop-pin and slot answers", () => {
     expect(submitAnswer).toHaveBeenCalledTimes(1)
     expect(reactProps(byTestId("solo-slot-submit"))?.disabled).toBe(true)
     expect(stopMusic).toHaveBeenCalled()
+    expect(pauseRing).toHaveBeenCalled()
 
     await flushAct(() => {
       const onClick = reactProps(byTestId("solo-slot-submit"))?.onClick as (() => void) | undefined
@@ -213,6 +242,34 @@ describe("SoloAnswers locks drop-pin and slot answers", () => {
     })
 
     expect(submitAnswer).toHaveBeenCalledTimes(1)
+  })
+
+  it("runs the ring on from the deadline after a failed submit between two ticks", async () => {
+    const start = Date.now()
+    const clock = vi.spyOn(Date, "now").mockReturnValue(start)
+    let fail: (outcome: "retryable") => void = () => {}
+    submitAnswer.mockReturnValue(new Promise((resolve) => (fail = resolve)))
+    try {
+      await flushAct(() => root.render(<SoloAnswers quizzId="quiz" question={dropPin} />))
+      expect(animateRing.mock.lastCall?.[1].duration).toBe(5000)
+
+      clock.mockReturnValue(start + 300)
+      await lockAnswer(() => {
+        const onClick = reactProps(byTestId("solo-hotspot-moveUp"))?.onClick as (() => void) | undefined
+        onClick?.()
+      }, "solo-hotspot-submit")
+      expect(pauseRing).toHaveBeenCalled()
+
+      // Still the same displayed second.
+      clock.mockReturnValue(start + 700)
+      await flushAct(async () => fail("retryable"))
+      expect(animateRing).toHaveBeenCalledTimes(2)
+      const [frames, options] = animateRing.mock.lastCall!
+      expect(options.duration).toBe(4300)
+      expect(frames[0].strokeDashoffset / frames[1].strokeDashoffset).toBeCloseTo(0.14)
+    } finally {
+      clock.mockRestore()
+    }
   })
 
   it("stops the timer, the music and a second pin submit", async () => {

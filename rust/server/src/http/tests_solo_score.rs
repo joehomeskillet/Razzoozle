@@ -1,8 +1,6 @@
 //! DB tests for POST /api/quizz/:id/solo-score: assignment binding, student
 //! tokens and attempt limits.
-//! Requires a migrated throwaway Postgres database (`DATABASE_URL`) named
-//! `testdb` (scripts/test-postgres-harness.sh) or `rzz_*`; any other name is
-//! refused before the fixture writes its rows.
+//! Requires a migrated disposable PostgreSQL database (`TEST_DATABASE_URL`).
 //! Run with: `cargo test tests_solo_score -- --ignored --test-threads=1`.
 
 use super::assignments::{
@@ -46,7 +44,7 @@ struct Fixture {
 impl Fixture {
     /// Quizzes X and Y; assignments LIMITED (max 1 attempt) and OPEN, both for X.
     async fn new() -> Self {
-        let url = std::env::var("DATABASE_URL").expect("DATABASE_URL must point to a test DB");
+        let url = crate::migrate::tests::test_database_url();
         let suffix = uuid::Uuid::new_v4().simple().to_string();
         let key = |label| format!("{label}_{suffix}");
         let options: sqlx::postgres::PgConnectOptions = url.parse().expect("valid test DB URL");
@@ -55,14 +53,6 @@ impl Fixture {
             .connect_with(options.application_name(&suffix))
             .await
             .expect("test DB reachable");
-        let database: String = sqlx::query_scalar("SELECT current_database()::text")
-            .fetch_one(&pool)
-            .await
-            .unwrap();
-        assert!(
-            is_throwaway_database(&database),
-            "refusing to write fixture rows in database {database:?}"
-        );
         let owner = crate::db::users::create_user(&pool, &key(OWNER), "irrelevant-pw", "lehrkraft")
             .await
             .unwrap();
@@ -187,7 +177,7 @@ impl Fixture {
         static CLIENT: AtomicU8 = AtomicU8::new(0);
         let client = CLIENT.fetch_add(1, Ordering::Relaxed);
         let payload: SoloScoreRequest = serde_json::from_value(json!({
-            "playerName": "P",
+            "playerName": "Pi",
             "assignmentId": assignment_id.map(|label| self.key(label)),
             "studentToken": token.map(|label| self.key(label)),
             "submissionId": submission_id,
@@ -195,6 +185,7 @@ impl Fixture {
         }))
         .unwrap();
         handle_solo_score(
+            HeaderMap::new(),
             ConnectInfo(SocketAddr::from(([10, 78, 0, client], 1))),
             Path(self.key(quiz_id)),
             State(self.state.clone()),
@@ -220,18 +211,6 @@ impl Fixture {
         .await
         .unwrap()
     }
-}
-
-fn is_throwaway_database(name: &str) -> bool {
-    name == "testdb" || name.starts_with("rzz_")
-}
-
-#[test]
-fn fixture_only_accepts_throwaway_databases() {
-    assert!(is_throwaway_database("testdb"));
-    assert!(is_throwaway_database("rzz_r3"));
-    assert!(!is_throwaway_database("razzoozle"));
-    assert!(!is_throwaway_database("postgres"));
 }
 
 fn error(result: SubmitResult) -> (StatusCode, String) {
@@ -672,7 +651,7 @@ async fn only_the_teacher_sees_the_student_behind_a_token() {
     fx.mint("tok-name", OPEN, fx.student_a).await;
     for token in [Some("tok-name"), None] {
         let Json(response) = fx.submit(QUIZ_X, Some(OPEN), token).await.unwrap();
-        assert!(response.leaderboard.iter().all(|e| e.player_name == "P"));
+        assert!(response.leaderboard.iter().all(|e| e.player_name == "Pi"));
         let body = serde_json::to_string(&response).unwrap();
         assert!(!body.contains(STUDENT_A), "roster name leaked: {body}");
     }
@@ -687,7 +666,7 @@ async fn only_the_teacher_sees_the_student_behind_a_token() {
             .await
             .unwrap();
     assert_eq!(results.len(), 2);
-    assert!(results.iter().all(|r| r["playerName"] == "P"));
+    assert!(results.iter().all(|r| r["playerName"] == "Pi"));
     let (verified, anonymous): (Vec<_>, Vec<_>) =
         results.iter().partition(|r| r.get("studentId").is_some());
     assert_eq!((verified.len(), anonymous.len()), (1, 1));
@@ -723,7 +702,6 @@ async fn foreign_teacher_cannot_mint_or_see_the_student_identity() {
         .unwrap();
     let validate = |assignment: &str| {
         handle_validate_pin(
-            ConnectInfo(SocketAddr::from(([10, 79, 0, 1], 1))),
             Path(fx.key(assignment)),
             State(fx.state.clone()),
             Json(ValidatePinRequest {

@@ -5,9 +5,15 @@ import Avatar from "@razzoozle/web/components/Avatar"
 import { resolveThemeTokenColor } from "@razzoozle/web/experiences/_core/color/resolveThemeColor"
 import { pixiContrastRatio } from "@razzoozle/web/experiences/_core/color/contrast"
 import { dispatchCelebration } from "@razzoozle/web/experiences/shared/celebration/ConfettiAdapter"
-import { fireFeedback } from "@razzoozle/web/features/experience-kit/feedback/experienceFeedbackService"
+import { hapticWin } from "@razzoozle/web/features/game/utils/haptics"
+import {
+  PODIUM_SLOTS,
+  usePodiumSoundPreload,
+  useSoundUrl,
+} from "@razzoozle/web/features/game/utils/sfx"
+import { useSfx } from "@razzoozle/web/features/game/utils/useSfx"
 import { useExperienceTimeline } from "@razzoozle/web/features/experience/timeline/useExperienceTimeline"
-import { useReveal } from "@razzoozle/web/features/game/animation/presets"
+import { EASE, useReveal } from "@razzoozle/web/features/game/animation/presets"
 import AchievementMedal from "@razzoozle/web/features/game/components/AchievementMedal"
 import { FinalStandings } from "@razzoozle/web/features/game/components/display/FinalStandings"
 import RecapSequence from "@razzoozle/web/features/game/components/RecapSequence"
@@ -15,19 +21,16 @@ import TeamLeaderboard from "@razzoozle/web/features/game/components/TeamLeaderb
 import TrophySticker from "@razzoozle/web/features/game/components/TrophySticker"
 import { useLowLatencyStore } from "@razzoozle/web/features/game/stores/lowLatency"
 import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
-import { useSoundStore } from "@razzoozle/web/features/game/stores/sound"
 import { ACHIEVEMENT_META } from "@razzoozle/web/features/game/utils/achievements"
 import { monoNow } from "@razzoozle/web/features/game/utils/monoNow"
-import { useSoundUrl } from "@razzoozle/web/features/game/utils/sfx"
 import useStickerExport from "@razzoozle/web/features/game/utils/useStickerExport"
 import { useThemeStore } from "@razzoozle/web/features/theme/store"
 import clsx from "clsx"
 import { Sparkles } from "lucide-react"
 import { motion } from "motion/react"
-import { useEffect, useMemo, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import toast from "react-hot-toast"
 import { useTranslation } from "react-i18next"
-import useSound from "use-sound"
 
 /**
  * Game-win celebration condition — kept as a named export so the SSR
@@ -86,39 +89,10 @@ const usePodiumAnimation = (
   topLength: number,
   enabled: boolean,
   reduced: boolean,
+  showStandings: boolean,
 ) => {
-  const muted = useSoundStore((s) => s.muted)
   const clockOffsetMs = useLowLatencyStore((s) => s.offsetMs)
 
-  const threeUrl = useSoundUrl("podiumThree")
-  const secondUrl = useSoundUrl("podiumSecond")
-  const snearRollUrl = useSoundUrl("podiumSnearRoll")
-  const firstUrl = useSoundUrl("podiumFirst")
-  const [sfxtThree] = useSound(threeUrl, {
-    volume: 0.1,
-    soundEnabled: !muted,
-  })
-  const [sfxSecond] = useSound(secondUrl, {
-    volume: 0.1,
-    soundEnabled: !muted,
-  })
-  const [sfxRool, { stop: sfxRoolStop }] = useSound(snearRollUrl, {
-    volume: 0.1,
-    soundEnabled: !muted,
-  })
-  const [sfxFirst] = useSound(firstUrl, {
-    volume: 0.1,
-    soundEnabled: !muted,
-  })
-
-  // Kit-Timeline (issue 910) replaces the old raw setInterval counter — same
-  // 4x2000ms cadence, now measured as elapsed time instead of a manually-
-  // ticked step count. `phaseStartedAt` is captured once, the moment the
-  // reveal is armed, in the SAME monoNow()+clockOffset domain
-  // useExperienceTimeline reads back internally on its own 250ms tick — NOT a
-  // wall-clock Date(), which would desync whenever low-latency clock-sync is
-  // inactive (clockOffsetMs === 0, the common case: offsetMs only becomes
-  // nonzero once a real clock-sync handshake has completed).
   const [phaseStartedAt, setPhaseStartedAt] = useState<string | null>(null)
   useEffect(() => {
     if (enabled && phaseStartedAt === null) {
@@ -150,24 +124,37 @@ const usePodiumAnimation = (
       ? PODIUM_REVEAL_STEPS
       : deriveApparitionFromElapsed(timeline?.elapsedMs ?? 0)
 
+  // Sound, haptics and confetti of a step. Each plays once and only while the
+  // podium is in view: the overall ranking covers it, cancels what still runs
+  // and does not bring it back. The confetti is a one-shot burst of the shared
+  // celebration adapter ("game-win", issue 918).
+  const lastCue = useRef(0)
+  usePodiumSoundPreload()
+  const play = useSfx(useSoundUrl(PODIUM_SLOTS[apparition - 1] ?? "podiumThree"), 0.1)
   useEffect(() => {
-    const actions: Partial<Record<number, () => void>> = {
-      4: () => {
-        sfxRoolStop()
-        sfxFirst()
-        // issue 916 feedback cue — haptic-only addition (podiumFirst is
-        // already the "game-win" cue's sound slot, so this doesn't double up
-        // audio, only adds the haptic that Podium never had before).
-        fireFeedback("game-win")
-      },
-      3: sfxRool,
-      2: sfxSecond,
-      1: sfxtThree,
+    if (apparition <= lastCue.current) return
+    let cancelled = false
+    let stop: (() => void) | undefined
+    const confetti = new AbortController()
+    queueMicrotask(() => {
+      if (cancelled) return
+      lastCue.current = apparition
+      if (document.hidden || showStandings) return
+      if (apparition === PODIUM_REVEAL_STEPS) hapticWin()
+      if (shouldFireGameWinCelebration(apparition, reduced)) {
+        void dispatchCelebration(
+          { id: "podium-game-win", kind: "game-win", signal: confetti.signal },
+          reduced,
+        )
+      }
+      stop = play()
+    })
+    return () => {
+      cancelled = true
+      confetti.abort()
+      stop?.()
     }
-
-    actions[apparition]?.()
-  }, [apparition, sfxFirst, sfxSecond, sfxtThree, sfxRool, sfxRoolStop])
-
+  }, [apparition, showStandings, play, reduced])
   return apparition
 }
 
@@ -215,7 +202,8 @@ const Medal = ({ rank }: { rank: number }) => {
 
 // ─── Achievement medal row (per podium block) ─────────────────────────────────
 // Carousel of player's achievements. When autoMode is on and player has >3 badges,
-// cycles through all achievements every 3 seconds. Otherwise shows first 3 static.
+// cycles through all achievements every 3 seconds. Otherwise, and under reduced
+// motion, shows first 3 static.
 // Skips ids absent from the static meta catalog.
 
 const PodiumMedals = ({
@@ -228,6 +216,7 @@ const PodiumMedals = ({
   isRevealed?: boolean
 }) => {
   const [carouselIndex, setCarouselIndex] = useState(0)
+  const { reduced } = useReveal()
 
   const shown = useMemo(
     () =>
@@ -240,19 +229,29 @@ const PodiumMedals = ({
     [achievements],
   )
 
-  if (shown.length === 0) return null
-
   // Set up carousel auto-advance when autoMode is on and podium is revealed
   useEffect(() => {
     if (!autoMode || shown.length <= 3 || !isRevealed) {
       return
     }
 
-    const interval = setInterval(() => {
-      setCarouselIndex((prev) => (prev + 1) % shown.length)
-    }, 3000) // Rotate every 3 seconds
-
-    return () => clearInterval(interval)
+    const media = globalThis.matchMedia?.("(prefers-reduced-motion: reduce)")
+    let interval: ReturnType<typeof setInterval> | undefined
+    const sync = () => {
+      clearInterval(interval)
+      if (document.hidden || media?.matches) return
+      interval = setInterval(() => {
+        setCarouselIndex((prev) => (prev + 1) % shown.length)
+      }, 3000)
+    }
+    sync()
+    document.addEventListener("visibilitychange", sync)
+    media?.addEventListener?.("change", sync)
+    return () => {
+      clearInterval(interval)
+      document.removeEventListener("visibilitychange", sync)
+      media?.removeEventListener?.("change", sync)
+    }
   }, [autoMode, shown.length, isRevealed])
 
   // Reset carousel when auto mode turns off
@@ -263,8 +262,9 @@ const PodiumMedals = ({
   }, [autoMode, shown.length])
 
   // Determine which achievements to show (carousel or static)
+  if (shown.length === 0) return null
   const displayed =
-    autoMode && shown.length > 3
+    autoMode && !reduced && shown.length > 3
       ? [
           shown[carouselIndex % shown.length],
           shown[(carouselIndex + 1) % shown.length],
@@ -507,37 +507,22 @@ const Podium = ({
   // Reduced motion skips the timed recap: the podium must be visible at once.
   const recapPending = hasRecap && !recapDone && !reveal.reduced
 
-  const apparition = usePodiumAnimation(
-    top.length,
-    !recapPending,
-    reveal.reduced,
-  )
-  const showSticker = stickers && apparition >= 4
-
   // Host toggle Podium <-> Gesamtrangliste. Handled here rather than in the
   // routes so the podium stays mounted and does not replay on the way back.
   const showStandings = useManagerStore(
     (s) => s.terminalView === "recap_leaderboard",
   )
+  const apparition = usePodiumAnimation(
+    top.length,
+    !recapPending,
+    reveal.reduced,
+    showStandings,
+  )
+  const showSticker = stickers && apparition >= 4
   const [revisited, setRevisited] = useState(false)
   useEffect(() => {
     if (showStandings) setRevisited(true)
   }, [showStandings])
-
-  // Game-win confetti (issue 918: raised from the generic "award-reveal"
-  // placeholder to the semantic "game-win" kind — see ConfettiAdapter.ts,
-  // additive mapping, same fireFullScreenBurst visual). Fires once via the
-  // shared celebration adapter instead of mounting a persistent
-  // react-confetti canvas. `apparition` only ever rises to 4 and stays
-  // there, so this effect runs exactly once.
-  useEffect(() => {
-    if (shouldFireGameWinCelebration(apparition, reveal.reduced)) {
-      void dispatchCelebration(
-        { id: "podium-game-win", kind: "game-win" },
-        reveal.reduced,
-      )
-    }
-  }, [apparition, reveal.reduced])
 
   // Lifecycle rise distance — the podium blocks lift up from below as each
   // tier reveals. Opacity-only when reduced (reveal.item handles the guard).
@@ -556,7 +541,7 @@ const Podium = ({
   return (
     <>
       {!showStandings &&
-        apparition >= 3 &&
+        apparition === 3 &&
         top.length >= 3 &&
         !reveal.reduced &&
         !revisited && (
@@ -594,11 +579,12 @@ const Podium = ({
             { "opacity-0": recapPending },
           )}
         >
-          {/* Unhiding restarts CSS animations: drop the entrance after a visit. */}
+          {/* Unhiding restarts CSS animations: drop the entrance after a visit.
+              Behind the recap it would run unseen. */}
           <h2
             className={clsx(
               "text-center text-3xl font-bold text-[color:var(--game-fg)] md:text-4xl lg:text-[clamp(3rem,6vh,6rem)]",
-              !revisited && "anim-show",
+              !revisited && !recapPending && "anim-show",
             )}
           >
             {subject}
@@ -712,17 +698,41 @@ const Podium = ({
                     size={72}
                     className="mx-auto"
                   />
-                  <p
-                    className={clsx(
-                      "overflow-visible text-center text-2xl font-bold whitespace-nowrap text-[color:var(--game-fg)] opacity-0 md:text-4xl lg:text-[clamp(2rem,4vh,5rem)]",
-                      {
-                        "anim-balanced": apparition >= 4 && !revisited,
-                        "opacity-100": apparition >= 4,
-                      },
-                    )}
+                  {/* The climax: same step as fanfare, haptics and confetti. */}
+                  <motion.p
+                    data-testid="podium-winner-name"
+                    className="overflow-visible text-center text-2xl font-bold whitespace-nowrap text-[color:var(--game-fg)] md:text-4xl lg:text-[clamp(2rem,4vh,5rem)]"
+                    initial={{ opacity: 0 }}
+                    animate={
+                      apparition < 4
+                        ? { opacity: 0 }
+                        : reveal.reduced
+                          ? { opacity: 1 }
+                          : { opacity: 1, scale: [0.8, 1.12, 1] }
+                    }
+                    transition={
+                      reveal.reduced
+                        ? reveal.spring
+                        : {
+                            duration: 0.5,
+                            ease: EASE.out,
+                            scale: {
+                              duration: 0.5,
+                              times: [0, 0.6, 1],
+                              ease: EASE.out,
+                            },
+                          }
+                    }
                   >
-                    {topThree[0].username}
-                  </p>
+                    {/* Own box: a CSS animation would replace the scale above. */}
+                    <span
+                      className={clsx("inline-block", {
+                        "anim-balanced": apparition >= 4 && !revisited,
+                      })}
+                    >
+                      {topThree[0].username}
+                    </span>
+                  </motion.p>
                   <div className="flex h-full w-full flex-col items-center gap-4 rounded-t-xl bg-brand-accent pt-6 text-center shadow-2xl">
                     <motion.div
                       variants={reveal.pop()}

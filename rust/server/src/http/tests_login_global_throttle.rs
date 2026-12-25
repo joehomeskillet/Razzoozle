@@ -11,15 +11,8 @@
 //! so an attacker's failures no longer affect other clients.
 //!
 //! Test requirements:
-//! - A live PostgreSQL database (DATABASE_URL env var)
-//! - Must be a separate test database (not razzoozle_postgres)
-//! - Example: Start before running:
-//!   docker run --rm -d --name test_razz \
-//!     -e POSTGRES_PASSWORD=testpass \
-//!     -p 5433:5432 \
-//!     postgres:16-alpine
-//!   Then: DATABASE_URL=postgres://postgres:testpass@localhost:5433/postgres \
-//!     cargo test --bin razzoozle-server tests_login_global_throttle -- --ignored --nocapture
+//! - A migrated disposable PostgreSQL database (TEST_DATABASE_URL env var).
+//! - To provision and migrate it automatically, run `bash rust/gate.sh`.
 //!
 //! Run with: cargo test --bin razzoozle-server tests_login_global_throttle -- --ignored
 
@@ -44,12 +37,12 @@ mod tests {
     /// These tests are `#[ignore]`d, so reaching this point is an explicit DB run.
     /// A missing or unreachable database must fail instead of passing unasserted.
     async fn get_test_pool() -> sqlx::PgPool {
-        let db_url = std::env::var("DATABASE_URL").expect("DATABASE_URL must be set for DB tests");
+        let db_url = crate::migrate::tests::test_database_url();
         PgPoolOptions::new()
             .max_connections(10)
             .connect(&db_url)
             .await
-            .expect("DATABASE_URL must point to a reachable test database")
+            .expect("TEST_DATABASE_URL must point to a reachable test database")
     }
 
     /// Calls the production handler as a client connected from `peer`, without a proxy.
@@ -78,7 +71,7 @@ mod tests {
     /// the test fails if the production handler derives a shared key (global throttle)
     /// or a key from the account name instead of the client address.
     #[tokio::test]
-    #[ignore] // Ignore by default; run only when DATABASE_URL is set
+    #[ignore] // Ignore by default; run only when TEST_DATABASE_URL is set
     async fn login_throttle_locks_out_attacker_but_not_other_clients() {
         let pool = get_test_pool().await;
 

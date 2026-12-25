@@ -50,7 +50,7 @@ export function WordCloudDisplay({
   return (
     <div
       className={clsx(
-        "mx-auto flex w-full max-w-4xl flex-wrap items-center justify-center gap-3 rounded-[var(--radius-theme)] border border-[var(--border-hairline)] bg-[var(--surface-1)] p-6 shadow-[var(--shadow-flat)]",
+        "mx-auto flex w-full min-w-0 max-w-4xl flex-wrap items-center justify-center gap-3 rounded-[var(--radius-theme)] border border-[var(--border-hairline)] bg-[var(--surface-1)] p-4 shadow-[var(--shadow-flat)] sm:p-6",
         className,
       )}
       data-testid={`${testIdPrefix}word-cloud-container`}
@@ -105,9 +105,11 @@ export function WordCloudDisplay({
         </p>
       ) : (
         displayedWords.map((item, idx) => {
-          // Compute font-size multiplier based on count relative to maxCount (range 1rem to 2.5rem)
+          // Scale font size by count, then shrink overly long words/ideas so they fit mobile viewports.
           const weightRatio = item.count / maxCount
-          const fontSizeRem = (1 + weightRatio * 1.5).toFixed(2)
+          const baseRem = 1 + weightRatio * 1.5
+          const lengthScale = item.text.length > 18 ? 18 / item.text.length : 1
+          const fontSizeRem = Math.max(0.875, baseRem * lengthScale).toFixed(2)
           const colorClass = ANSWERS_COLORS[idx % ANSWERS_COLORS.length]
 
           return (
@@ -115,7 +117,7 @@ export function WordCloudDisplay({
               key={item.text}
               style={{ fontSize: `${fontSizeRem}rem` }}
               className={clsx(
-                "inline-flex items-center rounded-full px-4 py-2 font-bold shadow-sm transition-transform duration-200 hover:scale-105",
+                "inline-flex max-w-full min-w-0 items-center gap-1.5 rounded-2xl px-4 py-2 text-center leading-snug font-bold shadow-sm",
                 colorClass,
               )}
               data-testid={`${testIdPrefix}word-cloud-item-${item.text}`}
@@ -125,8 +127,8 @@ export function WordCloudDisplay({
                 count: item.count,
               })}
             >
-              {item.text}
-              <span className="ml-2 text-xs opacity-75">({item.count})</span>
+              <span className="min-w-0 wrap-anywhere">{item.text}</span>
+              <span className="shrink-0 text-xs opacity-75">({item.count})</span>
             </span>
           )
         })

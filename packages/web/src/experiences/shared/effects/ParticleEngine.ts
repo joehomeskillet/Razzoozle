@@ -53,6 +53,7 @@ function resetParticle(particle: PooledParticle): void {
   particle.vy = 0
   particle.ageMs = 0
   particle.lifetimeMs = 0
+  particle.size = undefined
   particle.renderer = noopRenderer
 }
 

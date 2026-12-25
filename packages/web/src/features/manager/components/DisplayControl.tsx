@@ -5,6 +5,7 @@ import {
 } from "@razzoozle/web/features/game/contexts/socket-context"
 import Button from "@razzoozle/web/components/Button"
 import Input from "@razzoozle/web/components/Input"
+import QRCode from "@razzoozle/web/components/QRCode"
 import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
 import { useOnClickOutside } from "@razzoozle/web/hooks/useOnClickOutside"
 import clsx from "clsx"
@@ -26,22 +27,43 @@ const DisplayControl = () => {
   const [open, setOpen] = useState(false)
   const [code, setCode] = useState("")
   const [paired, setPaired] = useState(false)
+  const displayUrl = open ? `${window.location.origin}/display` : ""
   const panelRef = useRef<HTMLDivElement>(null)
+  const triggerRef = useRef<HTMLButtonElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
   // Tracks the previous `open` value so focus is only restored to the trigger
   // on a genuine close (not on the initial mount, which would steal focus).
   const wasOpenRef = useRef(false)
+  const restoreFocusRef = useRef(true)
 
-  useOnClickOutside({ ref: panelRef, handler: () => setOpen(false) })
+  useOnClickOutside({
+    ref: panelRef,
+    handler: () => {
+      restoreFocusRef.current = false
+      setOpen(false)
+    },
+  })
+  // Tabbing on to another control closes it too; the focus stays there.
+  useOnClickOutside({
+    ref: panelRef,
+    handler: () => {
+      restoreFocusRef.current = false
+      setOpen(false)
+    },
+    eventType: "focusin",
+  })
 
   // Focus the code field when the popover opens; restore focus to the trigger
-  // button when it closes (minimal focus trap entry + restoration). The trigger
-  // is the first button in the wrapper (Button doesn't forward a ref).
+  // button when it closes via Escape, pairing success, or toggle (not when
+  // clicking outside onto another control).
   useEffect(() => {
     if (open) {
       inputRef.current?.focus()
-    } else if (wasOpenRef.current) {
-      panelRef.current?.querySelector("button")?.focus()
+    } else if (wasOpenRef.current && restoreFocusRef.current) {
+      ;(triggerRef.current ?? panelRef.current?.querySelector("button"))?.focus()
+    }
+    if (!open) {
+      restoreFocusRef.current = true
     }
     wasOpenRef.current = open
   }, [open])
@@ -76,6 +98,15 @@ const DisplayControl = () => {
     })
   }
 
+  const copyDisplayUrl = async () => {
+    try {
+      await navigator.clipboard.writeText(displayUrl)
+      toast.success(t("common:copied"))
+    } catch {
+      toast.error(t("manager:result.share.copyFailed"))
+    }
+  }
+
   // Opens the big screen as a tab on this device. It pairs itself with the game
   // PIN, so the button stays disabled until the PIN is known. `noopener` matters:
   // otherwise the browser copies this tab's sessionStorage, including the manager
@@ -95,6 +126,7 @@ const DisplayControl = () => {
   useEvent(EVENTS.DISPLAY.PAIR_SUCCESS, () => {
     setPaired(true)
     setCode("")
+    restoreFocusRef.current = true
     setOpen(false)
     toast.success(t("manager:satellite.paired"))
   })
@@ -113,11 +145,26 @@ const DisplayControl = () => {
   })
 
   return (
-    <div className="relative" ref={panelRef}>
+    <div
+      className="relative"
+      ref={panelRef}
+      onKeyDown={(e) => {
+        if (e.key === "Escape" && open) {
+          e.preventDefault()
+          e.stopPropagation()
+          restoreFocusRef.current = true
+          setOpen(false)
+        }
+      }}
+    >
       <Button
+        ref={triggerRef}
         variant="secondary"
         size="sm"
-        onClick={() => setOpen((v) => !v)}
+        onClick={() => {
+          restoreFocusRef.current = true
+          setOpen((v) => !v)
+        }}
         title={t("manager:satellite.title")}
         aria-haspopup="dialog"
         aria-expanded={open}
@@ -125,9 +172,10 @@ const DisplayControl = () => {
         aria-label={t("manager:satellite.title")}
         // Paired keeps a green status fill (AA: green-800 on green-100) so the
         // host can see the beamer is bound at a glance; otherwise it reads as a
-        // plain secondary control in the cluster.
-        className={clsx("min-h-11", {
-          "border-[var(--status-online-bg)] bg-status-online-bg text-status-online-text hover:opacity-90 active:opacity-80":
+        // plain secondary control in the cluster. The status fill takes
+        // precedence over the secondary button's hover and pressed fills.
+        className={clsx("min-h-11 duration-150", {
+          "border-status-online-bg bg-status-online-bg! text-status-online-text hover:border-status-online-text":
             paired,
         })}
       >
@@ -153,17 +201,33 @@ const DisplayControl = () => {
           id="display-control-popover"
           role="dialog"
           aria-label={t("manager:satellite.title")}
-          onKeyDown={(e) => {
-            if (e.key === "Escape") {
-              setOpen(false)
-            }
-          }}
-          className="absolute right-0 z-30 mt-2 animate-menu-in w-72 max-w-[calc(100vw-1.5rem)] rounded-lg bg-[var(--surface)] p-3 text-left text-[var(--ink)] shadow-[var(--shadow-flat)]"
+          className="absolute right-0 z-30 mt-2 animate-menu-in w-72 max-w-[calc(100vw-1.5rem)] max-h-[calc(100vh-8rem)] overflow-y-auto rounded-lg bg-surface p-3 text-left text-field-ink shadow-sm supports-[height:100dvh]:max-h-[calc(100dvh-8rem)]"
         >
           <p className="text-sm font-bold">{t("manager:satellite.title")}</p>
-          <p className="mt-1 text-xs leading-snug text-[var(--ink-medium)]">
+          <p className="mt-1 text-xs leading-snug">
             {t("manager:satellite.howto")}
           </p>
+          <div className="mt-2 flex flex-col items-center gap-2">
+            <QRCode value={displayUrl} size={112} />
+            <div className="flex w-full items-center gap-2">
+              <a
+                href={displayUrl}
+                target="_blank"
+                rel="noopener"
+                className="min-w-0 flex-1 text-sm break-all underline"
+              >
+                {displayUrl}
+              </a>
+              <Button
+                type="button"
+                variant="stage"
+                className="shrink-0"
+                onClick={copyDisplayUrl}
+              >
+                {t("common:copy")}
+              </Button>
+            </div>
+          </div>
           <div className="mt-2 flex gap-2">
             <Input
               ref={inputRef}
@@ -174,11 +238,13 @@ const DisplayControl = () => {
               aria-label={t("manager:satellite.codeLabel")}
               maxLength={6}
               variant="md"
+              className="min-w-0 flex-1"
             />
             <Button
               type="button"
               variant="primary"
               size="sm"
+              className="min-h-11 shrink-0"
               onClick={pair}
               disabled={!gameId || code.trim().length === 0}
             >

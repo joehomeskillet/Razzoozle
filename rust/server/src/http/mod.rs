@@ -15,6 +15,7 @@ pub mod skeleton;
 pub mod solo;
 mod static_files;
 mod submit;
+pub(crate) use submit::submitted_by_rejected;
 mod templates;
 #[cfg(test)]
 mod tests_solo_score;
@@ -259,6 +260,13 @@ pub async fn handle_healthz() -> (StatusCode, &'static str) {
 }
 
 // ── Static file helpers ─────────────────────────────────────────────────
+
+/// Derive per-client rate-limit key from peer address and trusted-proxy headers.
+pub(crate) fn request_throttle_key(addr: std::net::SocketAddr, headers: &HeaderMap) -> String {
+    let xff = headers.get("x-forwarded-for").and_then(|v| v.to_str().ok());
+    let real_ip = headers.get("x-real-ip").and_then(|v| v.to_str().ok());
+    crate::state::client_throttle_key(addr.ip(), xff, real_ip)
+}
 
 pub fn get_config_path() -> String {
     if let Ok(config_path) = std::env::var("CONFIG_PATH") {

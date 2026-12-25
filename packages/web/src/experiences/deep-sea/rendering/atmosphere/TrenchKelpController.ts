@@ -107,32 +107,20 @@ export function createKelpController(
     options.seed,
   )
 
+  for (const plant of plants) {
+    drawKelpPlant(plant.gfx, options.palette, plant.baseX, plant.y, 0, plant.thickness)
+  }
   let elapsedMs = 0
   let destroyed = false
 
   return {
     update(deltaMs: number) {
-      if (destroyed) return
+      if (destroyed || options.reducedMotion) return
       const dt = Math.min(DELTA_CLAMP_MS, Math.max(0, deltaMs)) / 1000
       elapsedMs += dt
 
       for (const plant of plants) {
-        let sway = 0
-
-        // Calculate sway (deterministic, seeded)
-        if (!options.reducedMotion) {
-          sway = Math.sin(elapsedMs * KELP_SWAY_HZ * Math.PI * 2 + plant.phase) * KELP_SWAY_AMP
-        }
-
-        // Redraw with current sway
-        drawKelpPlant(
-          plant.gfx,
-          options.palette,
-          plant.baseX,
-          plant.y,
-          sway,
-          plant.thickness,
-        )
+        plant.gfx.x = Math.sin(elapsedMs * KELP_SWAY_HZ * Math.PI * 2 + plant.phase) * KELP_SWAY_AMP
       }
     },
 

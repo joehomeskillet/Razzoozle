@@ -5,8 +5,9 @@ use crate::http::RATE_LIMITER;
 use crate::socket::status_emit;
 use crate::state::{socket_role, Game, GameRegistry};
 use lazy_static::lazy_static;
+use razzoozle_engine::state::GamePhase;
 use razzoozle_protocol::constants;
-use razzoozle_protocol::game::ExperienceMode;
+use razzoozle_protocol::game::{ExperienceMode, GameUpdateQuestion};
 use socketioxide::extract::{Data, SocketRef, TryData};
 use socketioxide::SocketIo;
 use std::collections::HashMap;
@@ -286,10 +287,13 @@ pub(super) fn on_disconnect(socket_id: &str, io: &SocketIo, registry: &Arc<RwLoc
 /// Late-join hydration (WP-6): send the current game state to a display that has
 /// just joined, by code or by PIN. The display's mount gate waits for a status or
 /// an experience transition; without one it stays on the idle spinner until the
-/// next phase. Experience modes get only the content-free transition.
+/// next phase. All modes share the lobby. Once started, experience modes get
+/// the content-free transition.
 fn emit_join_snapshot(socket: &SocketRef, game: &Game) {
     match game.selected_modes.experience_mode {
-        Some(mode) if mode != ExperienceMode::Classic => {
+        Some(mode)
+            if game.engine.phase != GamePhase::ShowRoom && mode != ExperienceMode::Classic =>
+        {
             let transition = status_emit::build_current_experience_transition(game, mode);
             socket
                 .emit(constants::experience::TRANSITION, &transition)
@@ -307,6 +311,22 @@ fn emit_join_snapshot(socket: &SocketRef, game: &Game) {
             );
         }
         _ => {
+            // A display that joins after the live event needs the current question
+            // to preload the podium sounds during the last round.
+            if !matches!(
+                game.engine.phase,
+                GamePhase::ShowRoom | GamePhase::ShowStart
+            ) {
+                socket
+                    .emit(
+                        constants::game::UPDATE_QUESTION,
+                        &GameUpdateQuestion {
+                            current: game.engine.current_question_index as i32 + 1,
+                            total: game.engine.quiz.questions.len() as i32,
+                        },
+                    )
+                    .ok();
+            }
             socket
                 .emit(
                     constants::game::STATUS,
@@ -1100,7 +1120,7 @@ mod tests {
     async fn code_pairing_authorizes_the_owner_session_from_a_second_socket() {
         use crate::db::users::{create_user, mint_session};
 
-        let db_url = std::env::var("DATABASE_URL").expect("test database URL");
+        let db_url = crate::migrate::tests::test_database_url();
         let pool = sqlx::postgres::PgPoolOptions::new()
             .max_connections(1)
             .connect(&db_url)
@@ -1296,6 +1316,88 @@ mod tests {
     /// status a display that was there all along is showing, and both must refresh
     /// the manager's display list.
     #[tokio::test]
+    async fn experience_displays_get_lobby_snapshot_on_pair_and_replay() {
+        let fixture = DisplayFixture::new(3, false).await;
+        let host = &fixture.clients[0];
+        let pin_display = &fixture.clients[1];
+        let code_display = &fixture.clients[2];
+        let game_ref = fixture
+            .registry
+            .read()
+            .await
+            .get_game_by_id(&fixture.game_id)
+            .unwrap();
+        game_ref
+            .lock()
+            .unwrap()
+            .add_player(
+                "player-socket".into(),
+                "player-client".into(),
+                "Alice".into(),
+                None,
+            )
+            .unwrap();
+        for socket in &fixture.sockets {
+            super::super::manager::auth::register(
+                socket,
+                HandlerCtx {
+                    registry: fixture.registry.clone(),
+                    io: fixture.io.clone(),
+                    client_id: socket.id.to_string(),
+                    db_pool: None,
+                    session_token: None,
+                    satellite_token: None,
+                    user_cache: Arc::new(RwLock::new(None)),
+                },
+            );
+        }
+        let expected = json!({
+            "name": "SHOW_ROOM",
+            "data": { "text": "game:waitingForPlayers", "inviteCode": fixture.pin, "teamMode": null, "totalPlayers": 1 }
+        });
+        let assert_lobby = |events: &[(String, serde_json::Value)]| {
+            assert_eq!(payload(events, constants::game::STATUS), Some(&expected));
+            assert_eq!(payload(events, constants::experience::TRANSITION), None);
+        };
+
+        for mode in [
+            ExperienceMode::PyramidClimb,
+            ExperienceMode::FlowerBattle,
+            ExperienceMode::DeepSeaEscape,
+        ] {
+            game_ref.lock().unwrap().selected_modes.experience_mode = Some(mode);
+            pin_display
+                .emit(
+                    constants::display::PIN_JOIN,
+                    json!({ "pin": fixture.pin, "gameId": fixture.game_id }),
+                )
+                .await;
+            assert_lobby(&wait_for(pin_display, constants::display::PAIR_SUCCESS).await);
+
+            code_display
+                .emit(constants::display::REGISTER, json!({}))
+                .await;
+            let registered = wait_for(code_display, constants::display::REGISTERED).await;
+            let code = &payload(&registered, constants::display::REGISTERED).unwrap()["code"];
+            host.emit(
+                constants::display::PAIR,
+                json!({ "code": code, "gameId": fixture.game_id, "hostToken": fixture.host_token }),
+            )
+            .await;
+            assert_lobby(&wait_for(code_display, constants::display::PAIR_SUCCESS).await);
+
+            code_display
+                .emit(
+                    constants::manager::RECONNECT,
+                    json!({ "gameId": fixture.game_id, "displayOnly": true }),
+                )
+                .await;
+            // A poll wakes as soon as there is an event, including the wrong replay.
+            assert_lobby(&code_display.poll_events().await);
+        }
+    }
+
+    #[tokio::test]
     async fn pin_join_and_code_pairing_send_the_same_classic_snapshot() {
         use crate::socket::status_emit::tests::PollingSocketClient;
         use crate::state::{GameRegistry, QuizFixture};
@@ -1440,16 +1542,21 @@ mod tests {
                 )
                 .unwrap();
             let game_ref = registry.get_game_by_id(&game_id).unwrap();
-            if name == "SHOW_ROOM" {
+            let progress = if name == "SHOW_ROOM" {
                 fixed.as_mut().unwrap()["data"]["inviteCode"] = serde_json::json!(invite_code);
                 game_ref
                     .lock()
                     .unwrap()
                     .add_player("socket-a".into(), "client-a".into(), "Alice".into(), None)
                     .unwrap();
+                None
             } else {
-                game_ref.lock().unwrap().engine.phase = GamePhase::ShowQuestion;
-            }
+                let mut game = game_ref.lock().unwrap();
+                game.engine.phase = GamePhase::ShowQuestion;
+                let total = game.engine.quiz.questions.len();
+                game.engine.current_question_index = total - 1;
+                Some(json!({ "current": total, "total": total }))
+            };
             sockets[3].join(game_id.clone()).unwrap();
             sockets[3].join(format!("display:{game_id}")).unwrap();
             for &(room_wide, status) in &sent {
@@ -1537,6 +1644,10 @@ mod tests {
                 .await;
             let by_pin = wait_for(&clients[1], constants::display::PAIR_SUCCESS).await;
             assert_eq!(payload(&by_pin, constants::game::STATUS), Some(&expected));
+            assert_eq!(
+                payload(&by_pin, constants::game::UPDATE_QUESTION),
+                progress.as_ref()
+            );
             // The finale reaches displays as a transition.
             assert_eq!(
                 payload(&by_pin, constants::experience::TRANSITION).map(|t| &t["phase"]),
@@ -1562,6 +1673,10 @@ mod tests {
                 .await;
             let by_code = wait_for(&clients[2], constants::display::PAIR_SUCCESS).await;
             assert_eq!(payload(&by_code, constants::game::STATUS), Some(&expected));
+            assert_eq!(
+                payload(&by_code, constants::game::UPDATE_QUESTION),
+                progress.as_ref()
+            );
 
             // The game view mounts after PAIR_SUCCESS and only then listens. It
             // reconnects without any token and must get the snapshot again.
@@ -1574,6 +1689,10 @@ mod tests {
                     .await;
                 let replay = wait_for(client, constants::game::STATUS).await;
                 assert_eq!(payload(&replay, constants::game::STATUS), Some(&expected));
+                assert_eq!(
+                    payload(&replay, constants::game::UPDATE_QUESTION),
+                    progress.as_ref()
+                );
                 for refused in [
                     constants::manager::UNAUTHORIZED,
                     constants::manager::SUCCESS_RECONNECT,

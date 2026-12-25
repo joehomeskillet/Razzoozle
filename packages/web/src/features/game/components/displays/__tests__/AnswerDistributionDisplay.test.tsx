@@ -7,6 +7,7 @@ vi.mock("@razzoozle/web/features/game/animation/presets", () => ({
   useReveal: () => ({
     item: () => ({}),
     container: () => ({}),
+    tween: () => ({}),
     spring: {},
     reduced: false,
   }),
@@ -58,6 +59,23 @@ describe("AnswerDistributionDisplay", () => {
     )
 
     expect(html).toContain("height:75%")
+  })
+
+  it("lets every bar grow from the bottom instead of standing there at once", () => {
+    const html = renderToStaticMarkup(
+      <AnswerDistributionDisplay
+        answers={["A", "B"]}
+        responses={{ "0": 1, "1": 3 }}
+        percentages={{ "0": "25%", "1": "75%" }}
+      />,
+    )
+
+    const bars = html.match(/<div data-testid="distribution-bar-\d"[^>]*>/g)
+    expect(bars).toHaveLength(2)
+    for (const bar of bars!) {
+      expect(bar).toContain("transform:scaleY(0)")
+      expect(bar).toContain("origin-bottom")
+    }
   })
 
   it("uses correct color classes for each answer", () => {

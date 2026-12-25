@@ -17,7 +17,7 @@
  * player + socket + item-registry stores.
  */
 
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 
 import type { ItemTypeId, PlayerItemResult } from "@razzoozle/common/types/game/socket"
@@ -70,7 +70,7 @@ const ItemButton = ({
   descriptor: ItemDescriptor
   count: number
   disabled: boolean
-  onApply: (_id: ItemTypeId) => void
+  onApply: (_id: ItemTypeId, _trigger?: HTMLButtonElement | null) => void
 }) => {
   const { t } = useTranslation()
   const [iconError, setIconError] = useState(false)
@@ -94,7 +94,7 @@ const ItemButton = ({
       data-count={count}
       data-enabled={!isDisabled ? "true" : "false"}
       disabled={isDisabled}
-      onClick={() => onApply(descriptor.id)}
+      onClick={(e) => onApply(descriptor.id, e.currentTarget)}
       aria-label={label}
       title={t(descriptor.descriptionKey)}
       className={buttonClass}
@@ -143,6 +143,7 @@ export function PyramidItemButtons({
   // renders, which would otherwise change the hook count and crash React).
   const [showPicker, setShowPicker] = useState(false)
   const [pendingItemId, setPendingItemId] = useState<ItemTypeId | null>(null)
+  const pickerTriggerRef = useRef<HTMLButtonElement | null>(null)
 
   const isPyramid = pyramidPlayerStatus != null
   const phaseOpen = isItemPhaseOpen(phase)
@@ -180,7 +181,10 @@ export function PyramidItemButtons({
     })
   }
 
-  const handleApply = (itemId: ItemTypeId) => {
+  const handleApply = (
+    itemId: ItemTypeId,
+    trigger?: HTMLButtonElement | null,
+  ) => {
     if (phaseDisabled) return
 
     // B4: If this item requires a target, open picker instead of applying
@@ -188,6 +192,7 @@ export function PyramidItemButtons({
     // source of truth) so it can never drift from a parallel id list.
     const descriptor = ITEM_DESCRIPTORS.find((d) => d.id === itemId)
     if (descriptor?.requiresTarget) {
+      pickerTriggerRef.current = trigger ?? null
       setPendingItemId(itemId)
       setShowPicker(true)
       return
@@ -243,6 +248,7 @@ export function PyramidItemButtons({
         isOpen={showPicker}
         candidates={teamCandidates}
         ownTeamName={pyramidPlayerStatus.teamId ?? ""}
+        returnFocusTo={pickerTriggerRef}
         onSelect={handleTargetSelect}
         onClose={() => {
           setShowPicker(false)

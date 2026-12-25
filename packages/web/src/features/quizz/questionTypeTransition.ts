@@ -287,8 +287,6 @@ function specificFields(
     case "drop-pin":
       return {
         type: "drop-pin",
-        // The square the editor draws before the first gesture is display-only.
-        // It is not a hit zone until the teacher draws, types, or adds one.
         hotspotSpace: "image",
       }
     case "confidence":
@@ -445,6 +443,7 @@ export function projectQuestionForSave<T extends object>(question: T): T {
   const type = typeof record.type === "string" ? record.type : "choice"
   const allowed = new Set<string>(ALLOWED_BY_TYPE[type] ?? ALLOWED_BY_TYPE.choice)
   const next: Record<string, unknown> = { ...record }
+  delete next.sequencingDraft
   for (const key of TYPE_FIELDS) {
     if (!allowed.has(key)) delete next[key]
   }

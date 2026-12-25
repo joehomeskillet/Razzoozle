@@ -6,7 +6,7 @@ use crate::state::safe_asset_id;
 use chrono::Utc;
 use image::codecs::webp::WebPEncoder;
 use image::io::Reader as ImageReader;
-use image::ColorType;
+use image::{ColorType, DynamicImage};
 use razzoozle_protocol::constants;
 use socketioxide::extract::{Data, SocketRef, TryData};
 use std::io::Cursor;
@@ -17,9 +17,26 @@ use uuid::Uuid;
 mod files;
 mod validate;
 
+/// Long edge of a stored upload. Generated images keep their own size.
+const UPLOAD_MAX_EDGE: u32 = 1600;
+
 /// Transcode raw image bytes (PNG/JPEG/WebP) to WebP. Returns (webp_bytes, width, height).
 /// Never panics — all decode/encode failures become `Err(String)`.
 pub fn to_webp(bytes: &[u8]) -> Result<(Vec<u8>, u32, u32), String> {
+    encode_webp(decode_image(bytes)?)
+}
+
+/// Like [`to_webp`], for uploads: larger images shrink to `UPLOAD_MAX_EDGE`.
+pub fn upload_to_webp(bytes: &[u8]) -> Result<(Vec<u8>, u32, u32), String> {
+    let img = decode_image(bytes)?;
+    encode_webp(if img.width().max(img.height()) > UPLOAD_MAX_EDGE {
+        img.thumbnail(UPLOAD_MAX_EDGE, UPLOAD_MAX_EDGE)
+    } else {
+        img
+    })
+}
+
+fn decode_image(bytes: &[u8]) -> Result<DynamicImage, String> {
     // Decode image (PNG/JPEG/WebP only, enforced by Cargo.toml feature allowlist).
     // This will fail on formats outside the allowlist due to missing decoders.
     let mut reader = ImageReader::new(Cursor::new(bytes))
@@ -35,10 +52,13 @@ pub fn to_webp(bytes: &[u8]) -> Result<(Vec<u8>, u32, u32), String> {
     limits.max_alloc = Some(64 * 1024 * 1024);
     reader.limits(limits);
 
-    let img = reader
+    reader
         .decode()
-        .map_err(|_| "errors:media.invalidDataUrl".to_string())?;
+        .map_err(|_| "errors:media.invalidDataUrl".to_string())
+}
 
+/// Lossless: lossy WebP needs the `webp` crate, a dependency we do not have.
+fn encode_webp(img: DynamicImage) -> Result<(Vec<u8>, u32, u32), String> {
     let width = img.width();
     let height = img.height();
 
@@ -90,7 +110,8 @@ fn register_list(socket: &SocketRef, ctx: HandlerCtx, scope: Arc<Mutex<&'static 
                     *scope = requested;
                 }
 
-                let media_list = db::get_media_list(&ctx.db_pool, me, requested_scope).await;
+                let media_list =
+                    db::get_media_list(&ctx.db_pool, me, user.user_id, requested_scope).await;
                 socket.emit(constants::media::DATA, &media_list).ok();
             });
         }
@@ -158,7 +179,7 @@ fn register_upload(socket: &SocketRef, ctx: HandlerCtx, scope: Arc<Mutex<&'stati
                 let (write_buffer, size, width, height) = if inferred_type == "image" {
                     let buffer_clone = buffer.clone();
                     let transcode_result =
-                        tokio::task::spawn_blocking(move || to_webp(&buffer_clone)).await;
+                        tokio::task::spawn_blocking(move || upload_to_webp(&buffer_clone)).await;
 
                     let (webp_bytes, w, h) = match transcode_result {
                         Ok(Ok(v)) => v,
@@ -242,7 +263,8 @@ fn register_upload(socket: &SocketRef, ctx: HandlerCtx, scope: Arc<Mutex<&'stati
                 {
                     Ok(_) => {
                         socket.emit(constants::media::UPLOAD_SUCCESS, &()).ok();
-                        let media_list = db::get_media_list(&ctx.db_pool, me, Some(*scope)).await;
+                        let media_list =
+                            db::get_media_list(&ctx.db_pool, me, user.user_id, Some(*scope)).await;
                         socket.emit(constants::media::DATA, &media_list).ok();
                     }
                     Err(e) => {
@@ -303,7 +325,8 @@ fn register_delete(socket: &SocketRef, ctx: HandlerCtx, scope: Arc<Mutex<&'stati
                         socket
                             .emit(constants::media::ERROR, "errors:media.notFound")
                             .ok();
-                        let media_list = db::get_media_list(&ctx.db_pool, me, Some(*scope)).await;
+                        let media_list =
+                            db::get_media_list(&ctx.db_pool, me, user.user_id, Some(*scope)).await;
                         socket.emit(constants::media::DATA, &media_list).ok();
                         return;
                     }
@@ -354,12 +377,14 @@ fn register_delete(socket: &SocketRef, ctx: HandlerCtx, scope: Arc<Mutex<&'stati
                     socket
                         .emit(constants::media::ERROR, "errors:media.notFound")
                         .ok();
-                    let media_list = db::get_media_list(&ctx.db_pool, me, Some(*scope)).await;
+                    let media_list =
+                        db::get_media_list(&ctx.db_pool, me, user.user_id, Some(*scope)).await;
                     socket.emit(constants::media::DATA, &media_list).ok();
                     return;
                 }
 
-                let media_list = db::get_media_list(&ctx.db_pool, me, Some(*scope)).await;
+                let media_list =
+                    db::get_media_list(&ctx.db_pool, me, user.user_id, Some(*scope)).await;
                 socket.emit(constants::media::DATA, &media_list).ok();
             });
         }
@@ -368,7 +393,23 @@ fn register_delete(socket: &SocketRef, ctx: HandlerCtx, scope: Arc<Mutex<&'stati
 
 #[cfg(test)]
 mod tests {
-    use super::to_webp;
+    use super::{to_webp, upload_to_webp};
+    use image::ImageEncoder;
+
+    fn rgba_png(width: u32, height: u32, alpha: u8) -> Vec<u8> {
+        let mut raw = vec![0u8; (width * height * 4) as usize];
+        for px in raw.chunks_exact_mut(4) {
+            px[0] = 12;
+            px[1] = 34;
+            px[2] = 56;
+            px[3] = alpha;
+        }
+        let mut png = Vec::new();
+        image::codecs::png::PngEncoder::new(&mut png)
+            .write_image(&raw, width, height, image::ColorType::Rgba8)
+            .expect("png");
+        png
+    }
 
     #[test]
     fn to_webp_rejects_malformed_input_without_panic() {
@@ -396,5 +437,28 @@ mod tests {
         ];
         let result = to_webp(&fake_png);
         assert!(result.is_err(), "Invalid PNG should error");
+    }
+
+    #[test]
+    fn upload_limits_long_edge_and_keeps_alpha() {
+        let (webp, width, height) = upload_to_webp(&rgba_png(1700, 8, 0)).expect("webp");
+        assert!(width <= 1600 && height <= 1600, "{width}x{height}");
+        assert_eq!(width.max(height), 1600, "the long edge should hit the cap");
+        let decoded = image::load_from_memory(&webp)
+            .expect("decode webp")
+            .to_rgba8();
+        assert_eq!(decoded.get_pixel(0, 0)[3], 0, "transparency must survive");
+    }
+
+    #[test]
+    fn upload_does_not_upscale_small_images() {
+        let (_webp, width, height) = upload_to_webp(&rgba_png(32, 16, 255)).expect("webp");
+        assert_eq!((width, height), (32, 16));
+    }
+
+    #[test]
+    fn generated_images_keep_their_size() {
+        let (_webp, width, height) = to_webp(&rgba_png(1700, 8, 255)).expect("webp");
+        assert_eq!((width, height), (1700, 8));
     }
 }

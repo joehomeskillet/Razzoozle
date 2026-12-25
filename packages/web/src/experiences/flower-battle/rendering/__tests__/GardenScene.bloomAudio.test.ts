@@ -1,7 +1,5 @@
 /**
- * Flower bloom moment audio (WP flbs-1) — GardenScene fires the
- * `achievement` cue (tierGold) once when winnerTeamIds first becomes
- * non-empty, and does not re-fire on identical re-snapshots.
+ * The display owns bloom audio after the winner is visible.
  *
  * fireFeedback is mocked: it reaches Audio / zustand stores.
  */
@@ -98,7 +96,7 @@ describe("GardenScene — bloom moment audio (WP flbs-1)", () => {
     scene.destroy()
   })
 
-  it("fires achievement exactly once when winners first arrive, not on re-snapshot", () => {
+  it("leaves the cue to the visible display when winners arrive", () => {
     const app = fakeApp()
     const scene = createGardenScene(app, { palette: TEST_PALETTE })
 
@@ -116,12 +114,11 @@ describe("GardenScene — bloom moment audio (WP flbs-1)", () => {
     scene.updateSnapshot(withWinners)
     scene.updateSnapshot(withWinners)
 
-    expect(fireFeedback).toHaveBeenCalledTimes(1)
-    expect(fireFeedback).toHaveBeenCalledWith("achievement")
+    expect(fireFeedback).not.toHaveBeenCalled()
     scene.destroy()
   })
 
-  it("fires again when the winner set changes", () => {
+  it("does not play from a changed winner set before rendering", () => {
     const app = fakeApp()
     const scene = createGardenScene(app, { palette: TEST_PALETTE })
 
@@ -130,15 +127,14 @@ describe("GardenScene — bloom moment audio (WP flbs-1)", () => {
       phase: "reveal",
       winnerTeamIds: ["A"],
     })
-    expect(fireFeedback).toHaveBeenCalledTimes(1)
+    expect(fireFeedback).not.toHaveBeenCalled()
 
     scene.updateSnapshot({
       teams: [team("A", 10), team("B", 10)],
       phase: "reveal",
       winnerTeamIds: ["A", "B"],
     })
-    expect(fireFeedback).toHaveBeenCalledTimes(2)
-    expect(fireFeedback).toHaveBeenLastCalledWith("achievement")
+    expect(fireFeedback).not.toHaveBeenCalled()
     scene.destroy()
   })
 })

@@ -22,7 +22,7 @@ COPY packages/web/package.json ./packages/web/
 RUN --mount=type=cache,id=pnpm,target=/pnpm/store pnpm install --frozen-lockfile --store-dir /pnpm/store
 
 # Keep Rust and other repository files out of the web build cache key.
-COPY tsconfig.json ./
+COPY tsconfig.json design.tokens.json ./
 COPY packages/common/src/ ./packages/common/src/
 COPY packages/web/index.html packages/web/tsconfig*.json packages/web/vite.config.ts ./packages/web/
 COPY packages/web/public/ ./packages/web/public/

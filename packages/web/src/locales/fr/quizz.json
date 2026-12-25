@@ -7,6 +7,7 @@
   "markAnswerCorrectLabel": "Marquer la réponse {{label}} comme correcte",
   "noQuestionYet": "Aucune question pour l'instant",
   "question": {
+    "removeOption": "Retirer l’option",
     "addMediaHint": "Ajoute une image, une vidéo ou un audio à ta question",
     "config": {
       "answerTime": "Temps de réponse",
@@ -24,6 +25,7 @@
     "deleteQuestionConfirm": "Veux-tu vraiment supprimer cette question ?",
     "inputLabel": "Question",
     "media": {
+      "alt": "Image de la question",
       "audio": "Audio",
       "image": "Image",
       "video": "Vidéo",
@@ -44,7 +46,8 @@
       "editing": "Modification en cours",
       "chooseTypeHint": "Choisis image, vidéo ou audio pour joindre le média.",
       "targetGone": "La question liée à cette image n'existe plus. L'image n'a pas été appliquée.",
-      "targetChanged": "La nouvelle image n'a pas été insérée, car tu en as choisi une autre entre-temps."
+      "targetChanged": "La nouvelle image n'a pas été insérée, car tu en as choisi une autre entre-temps.",
+      "loadError": "Impossible de charger ce média."
     },
     "mediaUrlPlaceholder": "Saisis l'URL...",
     "placeholder": "Commence à écrire ta question...",
@@ -224,6 +227,11 @@
     "saveFailed": "Impossible d’enregistrer le quiz.",
     "invalidField": "Vérifie la valeur de ce champ.",
     "draftFound": "Brouillon local du {{date}}",
+    "draftLocked": "Choisis quoi faire du brouillon avant de modifier le quiz.",
+    "discardDraftTitle": "Abandonner le brouillon ?",
+    "discardDraftDescription": "Le brouillon enregistré sur cet appareil sera supprimé.",
+    "discardDraftConfirm": "Abandonner le brouillon",
+    "slideError": "Diapositive {{index}} : {{message}}",
     "restoreDraft": "Restaurer",
     "conflictTitle": "Ce quiz a été modifié ailleurs",
     "conflictDescription": "Recharge la dernière version ou remplace-la par tes modifications.",
@@ -247,6 +255,8 @@
     "addItem": "Ajouter un élément",
     "moveUp": "Déplacer vers le haut",
     "moveDown": "Déplacer vers le bas",
+    "moveLeft": "Déplacer vers la gauche",
+    "moveRight": "Déplacer vers la droite",
     "removeItem": "Supprimer l'élément",
     "preview": "Les joueurs voient ces éléments mélangés",
     "minItemsRequired": "Au moins 2 éléments sont requis"
@@ -354,5 +364,8 @@
   "preview": {
     "zoneCount_one": "{{count}} zone",
     "zoneCount_other": "{{count}} zones"
+  },
+  "picker": {
+    "clearSearch": "Effacer la recherche"
   }
 }

@@ -11,246 +11,77 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import ts from "typescript";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, "..");
 const E2E_DIR = path.resolve(REPO_ROOT, "e2e");
 
-const DEEP_SEA_FILE = "e2e/deep-sea-endgame.spec.ts";
-const DEEP_SEA_NAME = "GameFailed phase triggered when avg_points < leader_points/10";
-const DEEP_SEA_REASON =
-  "GameFailed trigger disabled per owner decision 2026-08-13; re-enable when owner sets DEEP_SEA_GAME_FAILED_ENABLED=true";
-
 // Approved exceptions. `file` plus `name` or `reason` is the identity.
 const ALLOWLIST = [
   {
-    file: DEEP_SEA_FILE,
-    name: DEEP_SEA_NAME,
-    reason: DEEP_SEA_REASON,
+    file: "e2e/deep-sea-endgame.spec.ts",
+    name: "GameFailed phase triggered when avg_points < leader_points/10",
+    reason: "GameFailed trigger disabled per owner decision 2026-08-13; re-enable when owner sets DEEP_SEA_GAME_FAILED_ENABLED=true",
   },
 ];
 
-// Longest call names first. ponytail: the keyword and "(" stay on one line;
-// a split `test.skip\\n(` is ignored until a spec writes one.
-const DIRECTIVES = [
-  ["test.describe.skip", "skip"],
-  ["test.describe.fixme", "fixme"],
-  ["describe.skip", "skip"],
-  ["describe.fixme", "fixme"],
-  ["test.skip", "skip"],
-  ["test.fixme", "fixme"],
-  ["it.skip", "skip"],
-  ["it.fixme", "fixme"],
-];
-
-const OPENERS = [["test.describe"], ["describe"], ["test"], ["it"]];
-
+const DECLARATIONS = new Set(["test", "it", "test.describe", "describe"]);
+const RUNTIME_DIRECTIVES = new Set(["testInfo", "test.info()"]);
 const SOURCE_EXT = /\.(?:[cm]?[jt]s|tsx)$/;
 
-function isIdentChar(char) {
-  return (
-    (char >= "A" && char <= "Z") ||
-    (char >= "a" && char <= "z") ||
-    char === "_" ||
-    char === "$" ||
-    (char >= "0" && char <= "9")
-  );
-}
-
-function readString(source, index) {
-  const quote = source[index];
-  if (quote !== '"' && quote !== "'" && quote !== "`") return null;
-  let value = "";
-  let i = index + 1;
-  while (i < source.length) {
-    const char = source[i];
-    if (char === "\\") {
-      value += source[i + 1] ?? "";
-      i += 2;
-      continue;
-    }
-    if (char === quote) return { value, end: i + 1 };
-    if (char === "\n" && quote !== "`") return null;
-    value += char;
-    i++;
+function expressionName(expression) {
+  if (ts.isIdentifier(expression)) return expression.text;
+  if (ts.isPropertyAccessExpression(expression)) {
+    return `${expressionName(expression.expression)}.${expression.name.text}`;
+  }
+  if (ts.isCallExpression(expression) && expression.arguments.length === 0) {
+    return `${expressionName(expression.expression)}()`;
   }
   return null;
 }
 
-function skipWs(source, index) {
-  let i = index;
-  while (i < source.length) {
-    const char = source[i];
-    if (char !== " " && char !== "\t" && char !== "\n" && char !== "\r") break;
-    i++;
-  }
-  return i;
-}
-
-function readCall(source, paren) {
-  const first = skipWs(source, paren + 1);
-  const title = readString(source, first);
-  if (title) {
-    let j = skipWs(source, title.end);
-    let reason = null;
-    if (source[j] === ",") {
-      const second = readString(source, skipWs(source, j + 1));
-      if (second) reason = second.value;
-    }
-    return { form: "declaration", name: title.value, reason };
-  }
-
-  const isTrue = source.startsWith("true", first);
-  const isFalse = source.startsWith("false", first);
-  const wordLength = isTrue ? 4 : 5;
-  if ((isTrue || isFalse) && !isIdentChar(source[first + wordLength] ?? "")) {
-    let j = skipWs(source, first + wordLength);
-    let reason = null;
-    if (source[j] === ",") {
-      const second = readString(source, skipWs(source, j + 1));
-      if (second) reason = second.value;
-    }
-    return { form: "conditional", name: null, reason };
-  }
-
-  return { form: "conditional", name: null, reason: null };
-}
-
-function matchCall(source, index, table) {
-  if (index > 0 && isIdentChar(source[index - 1])) return null;
-  for (const [word, kind] of table) {
-    if (!source.startsWith(word, index)) continue;
-    const end = index + word.length;
-    if (isIdentChar(source[end] ?? "")) continue;
-    let paren = end;
-    while (source[paren] === " " || source[paren] === "\t") paren++;
-    if (source[paren] !== "(") continue;
-    return { kind, paren };
-  }
-  return null;
+function stringValue(node) {
+  return node && ts.isStringLiteralLike(node) ? node.text : null;
 }
 
 function findDirectives(file, source) {
+  // Use the existing TypeScript parser to distinguish regex literals, strings and divisions.
+  const ast = ts.createSourceFile(file, source, ts.ScriptTarget.Latest);
   const findings = [];
-  const stack = [];
-  let depth = 0;
-  let pending = null;
-  let quote = null;
-  let line = 1;
-  let i = 0;
 
-  const currentName = () => (stack.length > 0 ? stack[stack.length - 1].name : null);
-
-  while (i < source.length) {
-    const char = source[i];
-
-    if (char === "\n") {
-      line++;
-      i++;
-      continue;
-    }
-
-    if (quote) {
-      if (char === "\\") {
-        i += 2;
-        continue;
+  function visit(node, enclosingName) {
+    let title = null;
+    if (ts.isCallExpression(node)) {
+      const callee = node.expression;
+      const [first, second] = node.arguments;
+      if (DECLARATIONS.has(expressionName(callee))) {
+        title = stringValue(first);
       }
-      if (char === quote) quote = null;
-      i++;
-      continue;
-    }
 
-    if (char === "/" && source[i + 1] === "/") {
-      while (i < source.length && source[i] !== "\n") i++;
-      continue;
-    }
-
-    if (char === "/" && source[i + 1] === "*") {
-      i += 2;
-      while (i < source.length && !(source[i] === "*" && source[i + 1] === "/")) {
-        if (source[i] === "\n") line++;
-        i++;
-      }
-      if (i < source.length) i += 2;
-      continue;
-    }
-
-    if (char === '"' || char === "'" || char === "`") {
-      quote = char;
-      i++;
-      continue;
-    }
-
-    if (char === "{") {
-      depth++;
-      if (pending?.seenArrow) {
-        stack.push({ name: pending.name, bodyDepth: depth });
-        pending = null;
-      }
-      i++;
-      continue;
-    }
-
-    if (char === "}") {
-      depth--;
-      while (stack.length > 0 && stack[stack.length - 1].bodyDepth > depth) stack.pop();
-      i++;
-      continue;
-    }
-
-    if (char === "=" && source[i + 1] === ">") {
-      if (pending) pending.seenArrow = true;
-      i += 2;
-      continue;
-    }
-
-    if (
-      source.startsWith("function", i) &&
-      (i === 0 || !isIdentChar(source[i - 1])) &&
-      !isIdentChar(source[i + 8] ?? "")
-    ) {
-      if (pending) pending.seenArrow = true;
-      i += 8;
-      continue;
-    }
-
-    if (isIdentChar(char) && (i === 0 || !isIdentChar(source[i - 1]))) {
-      const directive = matchCall(source, i, DIRECTIVES);
-      if (directive) {
-        const call = readCall(source, directive.paren);
-        findings.push({
-          file,
-          line,
-          kind: directive.kind,
-          name: call.form === "declaration" ? call.name : currentName(),
-          reason: call.reason,
-        });
-        if (call.form === "declaration" && call.name) {
-          pending = { name: call.name, seenArrow: false };
+      if (ts.isPropertyAccessExpression(callee)) {
+        const kind = callee.name.text;
+        const owner = expressionName(callee.expression);
+        if (
+          (kind === "skip" || kind === "fixme") &&
+          (DECLARATIONS.has(owner) || RUNTIME_DIRECTIVES.has(owner))
+        ) {
+          title = DECLARATIONS.has(owner) ? stringValue(first) : null;
+          findings.push({
+            file,
+            line: ast.getLineAndCharacterOfPosition(node.getStart(ast)).line + 1,
+            kind,
+            name: title ?? enclosingName,
+            reason: stringValue(second),
+          });
         }
-        i = directive.paren + 1;
-        continue;
-      }
-
-      const opener = matchCall(source, i, OPENERS);
-      if (opener) {
-        const title = readString(source, skipWs(source, opener.paren + 1));
-        if (title) {
-          pending = { name: title.value, seenArrow: false };
-          while (i < title.end) {
-            if (source[i] === "\n") line++;
-            i++;
-          }
-          continue;
-        }
-        i = opener.paren + 1;
-        continue;
       }
     }
 
-    i++;
+    ts.forEachChild(node, (child) => visit(child, title ?? enclosingName));
   }
 
+  visit(ast, null);
   return findings;
 }
 
@@ -307,27 +138,12 @@ function failIf(title, items) {
   assert.fail(`${title}\n${items.map(formatFinding).join("\n")}`);
 }
 
-test("e2e skips and fixmes must be in the allowlist", () => {
-  const findings = findSkipsInRepo();
-  const { violations } = audit(findings);
+function checkAllowlist(findings, allowlist = ALLOWLIST) {
+  const { violations, stale } = audit(findings, allowlist);
   failIf(
     `GATE FAIL: Found ${violations.length} unapproved skip/fixme call(s):`,
     violations,
   );
-  const approved = findings.filter((finding) =>
-    ALLOWLIST.some((entry) => sameException(entry, finding)),
-  );
-  assert.equal(approved.length, 1);
-  assert.equal(approved[0].file, DEEP_SEA_FILE);
-  assert.equal(approved[0].kind, "skip");
-  assert.equal(approved[0].name, DEEP_SEA_NAME);
-  assert.equal(approved[0].reason, DEEP_SEA_REASON);
-  assert.equal(typeof approved[0].line, "number");
-  assert.ok(approved[0].line > 0);
-});
-
-test("all allowlisted skips must still exist in the codebase", () => {
-  const { stale } = audit(findSkipsInRepo());
   if (stale.length > 0) {
     const lines = stale.map(
       (entry) => `  ${entry.file} name=${entry.name} reason=${entry.reason}`,
@@ -336,39 +152,49 @@ test("all allowlisted skips must still exist in the codebase", () => {
       `Stale ALLOWLIST: ${stale.length} allowlisted skip(s) no longer found in codebase:\n${lines.join("\n")}\nRemove these stale entries from the ALLOWLIST.`,
     );
   }
+}
+
+test("e2e skips and fixmes must match the allowlist", () => {
+  checkAllowlist(findSkipsInRepo());
 });
 
+const APPROVED = {
+  file: "e2e/approved-fixture.spec.ts",
+  name: "approved test",
+  reason: "approved reason",
+};
+
 test("a moved approved skip stays approved and keeps a diagnostic line", () => {
-  const source = `${"\n".repeat(40)}test.describe("Deep-Sea endgame with failure (WP-3)", () => {\n  test(${JSON.stringify(DEEP_SEA_NAME)}, async ({\n    browser,\n  }) => {\n    test.skip(true, ${JSON.stringify(DEEP_SEA_REASON)})\n  })\n})\n`;
-  const findings = findDirectives(DEEP_SEA_FILE, source);
+  const source = `${"\n".repeat(40)}test.describe("Deep-Sea endgame with failure (WP-3)", () => {\n  test(${JSON.stringify(APPROVED.name)}, async ({\n    browser,\n  }) => {\n    test.skip(true, ${JSON.stringify(APPROVED.reason)})\n  })\n})\n`;
+  const findings = findDirectives(APPROVED.file, source);
   assert.equal(findings.length, 1);
   assert.ok(findings[0].line > 40);
-  assert.equal(findings[0].name, DEEP_SEA_NAME);
-  assert.equal(findings[0].reason, DEEP_SEA_REASON);
-  const { violations, stale } = audit(findings);
+  assert.equal(findings[0].name, APPROVED.name);
+  assert.equal(findings[0].reason, APPROVED.reason);
+  const { violations, stale } = audit(findings, [APPROVED]);
   assert.deepEqual(violations, []);
   assert.deepEqual(stale, []);
 });
 
 test("approval is the path plus the test name or the reason", () => {
   const byName = findDirectives(
-    DEEP_SEA_FILE,
-    `test(${JSON.stringify(DEEP_SEA_NAME)}, async () => {\n  test.skip(true, "different reason text")\n})\n`,
+    APPROVED.file,
+    `test(${JSON.stringify(APPROVED.name)}, async () => {\n  test.skip(true, "different reason text")\n})\n`,
   );
-  assert.equal(audit(byName).violations.length, 0);
-  assert.equal(audit(byName).stale.length, 0);
+  assert.equal(audit(byName, [APPROVED]).violations.length, 0);
+  assert.equal(audit(byName, [APPROVED]).stale.length, 0);
 
   const byReason = findDirectives(
-    DEEP_SEA_FILE,
-    `test("renamed case", async () => {\n  test.skip(true, ${JSON.stringify(DEEP_SEA_REASON)})\n})\n`,
+    APPROVED.file,
+    `test("renamed case", async () => {\n  test.skip(true, ${JSON.stringify(APPROVED.reason)})\n})\n`,
   );
-  assert.equal(audit(byReason).violations.length, 0);
+  assert.equal(audit(byReason, [APPROVED]).violations.length, 0);
 
   const otherFile = findDirectives(
     "e2e/other.spec.ts",
-    `test(${JSON.stringify(DEEP_SEA_NAME)}, async () => {\n  test.skip(true, ${JSON.stringify(DEEP_SEA_REASON)})\n})\n`,
+    `test(${JSON.stringify(APPROVED.name)}, async () => {\n  test.skip(true, ${JSON.stringify(APPROVED.reason)})\n})\n`,
   );
-  assert.equal(audit(otherFile).violations.length, 1);
+  assert.equal(audit(otherFile, [APPROVED]).violations.length, 1);
 });
 
 test("a new test.fixme is rejected", () => {
@@ -379,7 +205,7 @@ test("a new test.fixme is rejected", () => {
   assert.equal(findings[0].name, "pending layout");
   assert.equal(findings[0].reason, "wraps at 1280 and is not approved");
   assert.equal(findings[0].line, 2);
-  assert.equal(audit(findings).violations.length, 1);
+  assert.equal(audit(findings, []).violations.length, 1);
 });
 
 test("skip and fixme on test and describe are detected", () => {
@@ -407,14 +233,45 @@ test("skip and fixme on test and describe are detected", () => {
       "skip:conditional:inner reason",
     ],
   );
-  assert.equal(audit(findings).violations.length, findings.length);
+  assert.equal(audit(findings, []).violations.length, findings.length);
 });
 
 test("removing the approved skip makes the allowlist stale", () => {
-  const { stale, violations } = audit([]);
+  const { stale, violations } = audit([], [APPROVED]);
   assert.equal(violations.length, 0);
   assert.equal(stale.length, 1);
-  assert.equal(stale[0].file, DEEP_SEA_FILE);
+  assert.equal(stale[0].file, APPROVED.file);
+});
+
+test("regular expressions do not hide or introduce skip directives", () => {
+  const source = `test("regex then skip", () => {
+    const fake = /test.skip("fake")/;
+    const quote = /['{}]/;
+    const quotient = 10 / 2;
+    test.skip(quotient > 0, "real reason");
+  })`;
+
+  assert.deepEqual(findDirectives("e2e/regex.spec.ts", source), [
+    { file: "e2e/regex.spec.ts", line: 5, kind: "skip", name: "regex then skip", reason: "real reason" },
+  ]);
+});
+
+test("detects runtime skips through TestInfo in the enclosing test", () => {
+  const source = `test("runtime skips", async ({ page }, testInfo) => {
+    testInfo.skip(page.isClosed(), "first reason");
+    test.info().skip(true, "second reason");
+  })`;
+
+  assert.deepEqual(findDirectives("e2e/runtime.spec.ts", source), [
+    { file: "e2e/runtime.spec.ts", line: 2, kind: "skip", name: "runtime skips", reason: "first reason" },
+    { file: "e2e/runtime.spec.ts", line: 3, kind: "skip", name: "runtime skips", reason: "second reason" },
+  ]);
+});
+
+test("zero directives pass once the last allowlist entry is removed", () => {
+  assert.doesNotThrow(() =>
+    checkAllowlist(findDirectives("e2e/clean.spec.ts", 'test("runs", () => {})'), []),
+  );
 });
 
 test("progress: document current skip count vs. goal (0)", () => {
@@ -424,5 +281,4 @@ test("progress: document current skip count vs. goal (0)", () => {
       ? `GOAL: ${findings.length} remaining → 0 skipped or fixme tests\nApproved:\n${findings.map(formatFinding).join("\n")}`
       : "ACHIEVED: No skipped or fixme tests in e2e/";
   console.log(`\n=== Skip Progress ===\n${msg}\n`);
-  assert.ok(true, msg);
 });

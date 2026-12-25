@@ -73,6 +73,12 @@ test.beforeEach(async ({ page }) => {
     if (pathname === "/") {
       return route.fulfill({ contentType: "text/html", body: html })
     }
+    if (pathname.startsWith("/media/questions/")) {
+      return route.fulfill({
+        contentType: "image/svg+xml",
+        body: '<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"/>',
+      })
+    }
     const file = files.get(pathname)
     if (file === undefined) return route.fulfill({ status: 404, body: "" })
     return route.fulfill({
@@ -139,6 +145,33 @@ test("returns Escape from the info dialog to the button that opened it", async (
   await expect(info).toBeFocused()
 })
 
+test("returns focus to Details on the card after opening its thumbnail", async ({ page }) => {
+  await open(page)
+  const alpha = card(page, "Alpha.png")
+  const dialog = page.getByRole("dialog")
+
+  await page.getByRole("button", { name: "Before" }).focus()
+  await alpha.getByRole("img", { name: "Alpha.png" }).click({ position: { x: 10, y: 65 } })
+  await expect(dialog.getByRole("heading", { name: "Alpha.png" })).toBeVisible()
+  await page.keyboard.press("Escape")
+  await expect(dialog).toBeHidden()
+  await expect(alpha.getByRole("button", { name: "Details" })).toBeFocused()
+})
+
+test("returns focus to Delete if the deletion is rejected and the card remains", async ({ page }) => {
+  await open(page)
+  const beta = card(page, "Beta.png")
+  const remove = beta.getByRole("button", { name: "Delete" })
+  const alert = page.getByRole("alertdialog")
+
+  await page.getByRole("button", { name: "Before" }).focus()
+  await clickWithoutTakingFocus(remove)
+  await alert.getByRole("button", { name: "Delete", exact: true }).click()
+  await expect(alert).toBeHidden()
+  await expect(beta).toBeVisible()
+  await expect(remove).toBeFocused()
+})
+
 test("cancels delete back to the same button and leaves focus when the card is gone", async ({
   page,
 }) => {
@@ -169,7 +202,5 @@ test("cancels delete back to the same button and leaves focus when the card is g
   await expect(alpha).toHaveCount(0)
   await expect(card(page, "Beta.png")).toBeVisible()
   await expect(page.getByRole("button", { name: "Delete" })).toHaveCount(1)
-  expect(
-    await page.evaluate(() => document.activeElement?.isConnected ?? false),
-  ).toBe(true)
+  await expect(page.locator("body")).toBeFocused()
 })

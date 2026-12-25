@@ -167,7 +167,8 @@ fn register_end_game(socket: &SocketRef, ctx: HandlerCtx) {
                 if !owns_game {
                     warn!(
                         "END_GAME denied: not game host (game={}, client_id={})",
-                        game_id, ctx.client_id
+                        game_id,
+                        crate::http::logs::log_device_ref(&ctx.client_id)
                     );
                     ack.send(&false).ok();
                     return;
@@ -186,7 +187,7 @@ fn register_leave(socket: &SocketRef, ctx: HandlerCtx) {
 
         // The ack only says that the server is done with the request. A denied host
         // has nothing to end here and must still be able to go.
-        move |_socket: SocketRef, ack: AckSender, Data::<serde_json::Value>(payload)| {
+        move |socket: SocketRef, ack: AckSender, Data::<serde_json::Value>(payload)| {
             let ctx = ctx.clone();
 
             tokio::spawn(async move {
@@ -223,7 +224,7 @@ fn register_leave(socket: &SocketRef, ctx: HandlerCtx) {
                 if !owns_game {
                     warn!(
                         "LEAVE denied: not game host (game={}, client_id={})",
-                        game_id, ctx.client_id
+                        game_id, crate::http::logs::log_device_ref(&ctx.client_id)
                     );
                     ack.send(&true).ok();
                     return;
@@ -234,13 +235,24 @@ fn register_leave(socket: &SocketRef, ctx: HandlerCtx) {
                         if action == LeaveAction::EndNow {
                             info!(
                                 "LEAVE on finished game: ending immediately (game={}, client_id={})",
-                                game_id, ctx.client_id
+                                game_id, crate::http::logs::log_device_ref(&ctx.client_id)
                             );
                         }
                         remove_game_and_reset(&ctx.registry, &ctx.io, &game_id).await;
                     }
                     LeaveAction::Park => {
                         let mut registry = ctx.registry.write().await;
+                        let Some(game_ref) = registry.get_game_by_id(&game_id) else {
+                            return;
+                        };
+                        let mut game = game_ref.lock().unwrap();
+                        // Detach before the next broadcast can reach this tab.
+                        socket
+                            .leave([game_id.clone(), format!("display:{game_id}")])
+                            .ok();
+                        if game.manager_socket_id == socket.id.to_string() {
+                            game.manager_socket_id.clear();
+                        }
                         registry.mark_game_as_empty(game_id);
                     }
                 }
@@ -346,6 +358,141 @@ mod tests {
                 still_there
             );
         }
+    }
+
+    #[tokio::test]
+    async fn leave_detaches_host_from_parked_game() {
+        use crate::socket::status_emit::broadcast_status;
+        use crate::socket::test_support::{connect_with_role, empty_registry, AbortOnDrop};
+        use constants::game::{RESET, STATUS};
+        use constants::manager::{GAMES_DATA, LEAVE, LIST_GAMES};
+        use razzoozle_protocol::quizz::Quizz;
+        use razzoozle_protocol::status::{GameStatus, ShowRoomData};
+        use std::collections::HashMap;
+        use std::time::Duration;
+
+        let registry = empty_registry().await;
+        let (client, socket, ctx, server) =
+            connect_with_role(7, "lehrkraft", "host-browser", registry.clone()).await;
+        let _server = AbortOnDrop(server);
+        register(&socket, ctx.clone());
+
+        let create_game = |registry: &mut GameRegistry| {
+            registry
+                .create_game(
+                    socket.id.to_string(),
+                    Some("q".into()),
+                    "host-browser".into(),
+                    Some(7),
+                    false,
+                    json!({ "enabled": false }),
+                    None,
+                )
+                .unwrap()
+                .0
+        };
+        let (old_game_id, old_game) = {
+            let mut registry = registry.write().await;
+            registry.reload_quizzes(HashMap::from([(
+                "q".into(),
+                Quizz {
+                    subject: "GX2".into(),
+                    questions: vec![],
+                    archived: None,
+                    theme_id: None,
+                },
+            )]));
+            let id = create_game(&mut registry);
+            let game = registry.get_game_by_id(&id).unwrap();
+            (id, game)
+        };
+        {
+            let mut game = old_game.lock().unwrap();
+            game.engine.phase = GamePhase::SelectAnswer;
+            for player in 0..30 {
+                let id = format!("player-{player}");
+                game.add_player(id.clone(), id.clone(), id, None).unwrap();
+            }
+        }
+        let old_display_room = format!("display:{old_game_id}");
+        socket
+            .join([old_game_id.clone(), old_display_room.clone()])
+            .unwrap();
+        client.emit(LEAVE, json!({ "gameId": old_game_id })).await;
+        tokio::time::timeout(Duration::from_secs(2), async {
+            while !registry.read().await.empty_games_contains(&old_game_id) {
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+        })
+        .await
+        .expect("running game was not parked");
+
+        let new_game_id = {
+            let mut registry = registry.write().await;
+            create_game(&mut registry)
+        };
+        socket
+            .join([new_game_id.clone(), format!("display:{new_game_id}")])
+            .unwrap();
+
+        client.emit_without_payload(LIST_GAMES).await;
+        let (_, rows) = client
+            .poll_events()
+            .await
+            .into_iter()
+            .find(|(name, _)| name == GAMES_DATA)
+            .expect("games list never arrived");
+        let parked = rows
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|row| row["gameId"] == old_game_id)
+            .expect("parked game missing from the list");
+        assert_eq!(parked["playerCount"], 30);
+
+        let old_room_count = socket
+            .rooms()
+            .unwrap()
+            .iter()
+            .filter(|room| room.as_ref() == old_game_id || room.as_ref() == old_display_room)
+            .count();
+        broadcast_status(
+            &ctx.io,
+            &old_game,
+            &old_game_id,
+            &GameStatus::ShowRoom(ShowRoomData {
+                text: "game:waitingForPlayers".into(),
+                invite_code: None,
+                team_mode: None,
+            }),
+        );
+        remove_game_and_reset(&registry, &ctx.io, &old_game_id).await;
+        socket.emit("gx2:probe", &true).unwrap();
+
+        let received_old_events = tokio::time::timeout(Duration::from_secs(2), async {
+            let mut count = 0;
+            loop {
+                let events = client.poll_events().await;
+                count += events
+                    .iter()
+                    .filter(|(name, _)| name == STATUS || name == RESET)
+                    .count();
+                if events.iter().any(|(name, _)| name == "gx2:probe") {
+                    break count;
+                }
+            }
+        })
+        .await
+        .expect("probe never arrived");
+        assert_eq!(
+            (
+                parked["managerConnected"].as_bool(),
+                old_room_count,
+                received_old_events,
+            ),
+            (Some(false), 0, 0),
+            "the host must be disconnected from the parked game, its rooms and its events",
+        );
     }
 
     #[tokio::test]

@@ -133,6 +133,7 @@ export function createTrenchAtmosphere(
       // Each sub-controller decides internally whether to animate
       // based on reducedMotion (Prinzip 9: per-controller, not global).
       bubbles.update(dt)
+      if (options.foreground.parent?.visible === false) return
       plankton.update(dt)
       lightRays.update(dt)
       kelp.update(dt)

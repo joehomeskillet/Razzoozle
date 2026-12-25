@@ -30,16 +30,16 @@ jobs:
         with:
           persist-credentials: false
 
-      # Blocking register of e2e skip/fixme exceptions. A green step does not run a browser.
-      - name: Check e2e skip and fixme allowlist (blocking)
-        run: node --test scripts/e2e-skip-gate.test.mjs
-
       - name: Enable corepack
         run: corepack enable
 
       # CI=true makes pnpm non-interactive (no removal-confirm prompt without a TTY).
       - name: Install dependencies
         run: CI=true corepack pnpm install --frozen-lockfile --ignore-scripts
+
+      # Blocking register of e2e skip/fixme exceptions. A green step does not run a browser.
+      - name: Check e2e skip and fixme allowlist (blocking)
+        run: node --test scripts/e2e-skip-gate.test.mjs
 
       - name: Typecheck (all packages)
         run: corepack pnpm -r run types
@@ -111,10 +111,8 @@ jobs:
           persist-credentials: false
 
       # /config (incl. config/quizz) is entirely gitignored — a fresh checkout
-      # NEVER has it. rust/gate.sh itself only `cargo build`s + compiles tests
-      # (--no-run, no runtime boot), so today it does not actually execute code
-      # that reads config/quizz. We still materialize a synthetic, minimal,
-      # 1-question fixture here so this job is hermetic and self-contained
+      # NEVER has it. Materialize a synthetic, minimal 1-question fixture for
+      # tests that read config/quizz so this job is hermetic and self-contained
       # (matches the shape GameRegistry::load_quizzes expects — see
       # rust/server/src/state.rs) instead of silently depending on host state
       # that only happens to exist on a non-ephemeral runner. CI-only,
@@ -137,14 +135,14 @@ jobs:
           }
           EOF
 
-      # Deterministic gate: build + compile tests + anti-regression feature
-      # markers (see rust/gate.sh). The FULL real-game smoke suite
+      # The gate provisions PostgreSQL via Docker and exports TEST_DATABASE_URL
+      # for the DB tests. The FULL real-game smoke suite
       # (scripts/rust-ci-test.sh — boots the server, plays a multi-question
       # game to FINISHED with scoring + concurrent players) still exists and
       # can be run manually/locally, but is intentionally NOT wired into this
       # pass — out of scope for this pipeline redesign (research doc Stage 4,
       # deferred).
-      - name: Rust gate (build + compile tests + anti-regression markers)
+      - name: Rust gate (build, tests, and anti-regression markers)
         run: bash rust/gate.sh
 
   build:

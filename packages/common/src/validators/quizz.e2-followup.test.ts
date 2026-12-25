@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { questionValidator } from "./quizz"
+import { questionValidator, quizzReadValidator } from "./quizz"
 
 const base = {
   question: "Frage",
@@ -33,6 +33,18 @@ describe("questionValidator follow-up rules", () => {
     expect(slider(0, Number.MAX_SAFE_INTEGER + 1, 1, 1)).toEqual([
       "errors:quizz.sliderBounds",
     ])
+  })
+
+  it("requires a reachable answer and a step within the range on save only", () => {
+    expect(slider(0, 10, 5, 3)).toEqual(["errors:quizz.sliderOffGrid"])
+    expect(slider(0, 10, 0, 50)).toEqual(["errors:quizz.sliderStepRange"])
+    expect(slider(-0.2, 0.9, 0.4, 0.2)).toEqual([])
+    expect(questionValidator.safeParse({ ...base, type: "slider", min: 0, max: 10, correct: 5.5 }).success)
+      .toBe(false)
+    expect(quizzReadValidator.safeParse({
+      subject: "Alt",
+      questions: [{ ...base, type: "slider", min: 0, max: 10, correct: 5, step: 3 }],
+    }).success).toBe(true)
   })
 
   it("rejects an out-of-range decimal count and a negative tolerance", () => {

@@ -21,9 +21,8 @@ export const ACTION_FOOTER_GRADIENT_CLASS =
   "bg-gradient-to-r from-[var(--accent-tint)] to-[var(--surface)]"
 
 /**
- * Reserved footer band height (border-box), sized to match the tallest
- * populated row so the band never grows on tabs with actions vs tabs
- * without (CLS fix — footer used to visibly jump between tabs).
+ * Reserved height of a populated footer row (border-box). An empty slot
+ * does not use it: `empty:hidden` removes the band from the layout.
  * Derived from the SAME tokens the row content itself uses:
  * border-t (1px) + pt-3 (0.75rem) + button/icon row min-h-11 (2.75rem) +
  * pb-3 (0.75rem) = 4.3125rem. Keep in sync with `Button`'s `md` size and
@@ -273,18 +272,9 @@ export function ActionFooterHostProvider({
  * Visible shell footer band. Mount as last child of `.console-shell`
  * (sibling of BodyGrid — NOT inside the tabpanel). AF-02 / AF-03.
  *
- * Lead-Decision 2026-08-02 (AF-Mandatory / PR 1055): the action footer slot
- * ALWAYS renders, even when no action footer instance has registered for the
- * active tab. Type-level `actionFooter: "required"` policy guarantees every
- * BUILTIN_TABS entry opts in, so an empty slot is a real UX state — e.g. the
- * AI tab has no actions today — and the layout must stay consistent across
- * tabs. Previously this slot collapsed to `h-0` on `:empty` (AF-14); that
- * collapse is gone so the chrome band stays reserved below the tabpanel.
- *
- * `ACTION_FOOTER_MIN_HEIGHT_CLASS` reserves the FULL populated-row height
- * (border + padding + 44px button/icon row), not just the chrome padding —
- * otherwise tabs without a registered action rendered ~13px shorter than
- * tabs with one, causing a visible footer height jump on tab switch.
+ * Owner decision 2026-12-25 (AF-14): when the slot has no action content it is
+ * `empty:hidden` — invisible and out of the layout. A populated row still
+ * reserves `ACTION_FOOTER_MIN_HEIGHT_CLASS` (border + padding + 44px row).
  *
  * No sticky / fixed / negative margins (AF-17).
  */
@@ -299,12 +289,9 @@ export function ActionFooterHostSlot({ className }: { className?: string }) {
       data-registered={host.registrationCount}
       aria-label={t("aria.actionFooter")}
       className={clsx(
-        "shrink-0",
+        "shrink-0 empty:hidden",
         ACTION_FOOTER_MIN_HEIGHT_CLASS,
         "bg-[var(--surface)]",
-        // Always-visible chrome — Lead-Decision 2026-08-02: footer slot must
-        // keep its reserved band even when no actions are portaled in, so the
-        // layout is identical across tabs (e.g. AI tab has zero actions today).
         "border-t border-[var(--line)] shadow-[var(--shadow-flat)]",
         "px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] sm:px-6",
         className,

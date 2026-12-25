@@ -122,7 +122,7 @@ describe("DialogPanel", () => {
     )
   }
 
-  it("renders the footer slot wrapped in the ConfigKlassen footer precedent classes", () => {
+  it("centers the footer actions without stretching them", () => {
     const html = renderPanel({
       footer: <button data-testid="footer-action">Go</button>,
     })
@@ -131,14 +131,27 @@ describe("DialogPanel", () => {
     const footerIndex = html.indexOf('data-testid="footer-action"')
     const wrapperOpen = html.lastIndexOf("<div", footerIndex)
     expect(html.slice(wrapperOpen, footerIndex)).toContain(
-      "mt-6 flex justify-end gap-2",
+      "mt-6 flex items-center justify-end gap-2",
     )
+  })
+
+  it("swallows clicks and keys while it fades out", () => {
+    const press = (name: "onClickCapture" | "onKeyDownCapture") => {
+      const event = { preventDefault: vi.fn(), stopPropagation: vi.fn() }
+      ;(lastDialogContentProps?.[name] as ((e: typeof event) => void) | undefined)?.(event)
+      return event.preventDefault.mock.calls.length + event.stopPropagation.mock.calls.length
+    }
+
+    renderPanel()
+    expect(press("onClickCapture") + press("onKeyDownCapture")).toBe(0)
+    renderPanel({ open: false })
+    expect([press("onClickCapture"), press("onKeyDownCapture")]).toEqual([2, 2])
   })
 
   it("omits the footer wrapper entirely when no footer is given", () => {
     const html = renderPanel()
 
-    expect(html).not.toContain("mt-6 flex justify-end gap-2")
+    expect(html).not.toContain("mt-6 flex items-center justify-end gap-2")
   })
 
   it("renders an optional header icon before the title and an optional subtitle", () => {

@@ -169,12 +169,11 @@ const ConfigAchievements = () => {
         />
       </div>
 
-      {/* Extra bottom padding so last badge card isn't hidden behind ActionFooter.
-          No SectionCard wrapper here — this page has a single content block, so
+      {/* No SectionCard wrapper here — this page has a single content block, so
           following the neighbor-tab convention (Play/Results/Media/Users/…), the
           PageHeader above is the sole title; per-tier TierHeader rows below serve
           as the sub-section headers. */}
-      <div className="flex flex-1 flex-col gap-6 pb-20">
+      <div className="flex flex-1 flex-col gap-6">
         {TIER_ORDER.map((tier) => {
           const tierEntries = ACHIEVEMENTS_REGISTRY.filter(
             (e) => e.tier === tier,

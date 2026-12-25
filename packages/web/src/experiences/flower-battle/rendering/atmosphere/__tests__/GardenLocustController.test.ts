@@ -94,13 +94,27 @@ describe("GardenLocustController", () => {
     expect(smallCount).toBeLessThan(fullCount)
   })
 
+  it("releases the same attack after layout changes without clearing a later swarm", () => {
+    const { c, container } = makeController()
+    const first = c.attack(230, 100)
+    c.moveAnchor(413, 100)
+    c.release(first)
+    tick(c, 10, 50)
+    expect(activeLocusts(container)).toHaveLength(0)
+    c.attack(413, 100)
+    c.release(first)
+    tick(c, 11, 50)
+    expect(activeLocusts(container).length).toBeGreaterThan(0)
+    c.destroy()
+  })
+
   it("release() dissolves the swarm back to nothing", () => {
     const { c, container } = makeController()
-    c.attack(150, 100, 1)
+    const attack = c.attack(150, 100, 1)
     tick(c, 5, 50)
     expect(activeLocusts(container).length).toBeGreaterThan(0)
 
-    c.release(150, 100)
+    c.release(attack)
     // 15 s budget — generous headroom for any dissolve/fly-off duration.
     tick(c, 300, 50)
     expect(activeLocusts(container).length).toBe(0)

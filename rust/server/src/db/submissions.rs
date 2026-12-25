@@ -130,11 +130,56 @@ pub async fn count_pending_submissions(pool: &Option<PgPool>) -> i64 {
     row.map(|(c,)| c).unwrap_or(0)
 }
 
+/// Client id for one form submission. Blank means an old client: the server
+/// mints an id and the insert still succeeds. A present id must fit `safe_id`
+/// so the primary key can collapse a repeated retry.
+pub fn resolve_submission_id(client_id: Option<&str>) -> Result<String, &'static str> {
+    let Some(id) = client_id.map(str::trim).filter(|id| !id.is_empty()) else {
+        return Ok(uuid::Uuid::new_v4().to_string());
+    };
+    if is_safe_submission_id(id) {
+        Ok(id.to_string())
+    } else {
+        Err("errors:submission.invalid")
+    }
+}
+
+fn is_safe_submission_id(id: &str) -> bool {
+    // safe_id has 100 characters. Reserve 26 for rest_, an i64 and its delimiter.
+    (1..=74).contains(&id.len())
+        && id
+            .bytes()
+            .all(|c| c.is_ascii_alphanumeric() || c == b'_' || c == b'-')
+}
+
+pub const PENDING_SUBMISSION_CAP: i64 = 200;
+
+/// Primary key for one recipient and client submission id, scoped to its submit route.
+pub fn storage_submission_id(owner_id: Option<i64>, client_id: &str) -> String {
+    match owner_id {
+        Some(owner_id) => format!("rest_{owner_id}_{client_id}"),
+        None => format!("guest_{client_id}"),
+    }
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum AcceptSubmissionError {
+    QueueFull,
+    Invalid(&'static str),
+    Store(String),
+}
+
+pub struct PublicSubmission {
+    pub submitted_by: String,
+    pub question: serde_json::Value,
+    pub category: Option<String>,
+}
+
 /// Persist a public question submission (status 'pending') into the shared DB.
 ///
-/// Inserts a new row. The same person and an identical question for the same
-/// owner inside 60 seconds stay one row: nothing is written, so a reviewed
-/// status is not set back to pending. A conflicting id is an error.
+/// The primary key is the submission id. A retry of the same id writes nothing
+/// and leaves a reviewed row unchanged. Content and the time window are not a
+/// duplicate key: a corrected category is a different id and a new row.
 ///
 /// `category` is optional (WP-17 public topic); when `None` the column stays NULL.
 /// `owner_id` stamps the receiving manager (from submit_token) when known.
@@ -145,25 +190,17 @@ pub async fn insert_submission(
     question: &serde_json::Value,
     category: Option<&str>,
     owner_id: Option<i64>,
-) -> Result<(), String> {
+) -> Result<u64, String> {
     let pool = match pool {
         Some(p) => p,
         None => return Err("no database configured".to_string()),
     };
 
-    // ponytail: one statement, so a single transaction cannot insert twice.
-    // Two transactions that both pass the 60s check can still both insert;
-    // a partial unique index cannot express that window.
+    // The primary key serializes two overlapping retries of the same id.
     let result = sqlx::query(
         "INSERT INTO submissions (id, status, submitted_by, submitted_at, question, source, category, owner_id) \
-         SELECT $1, 'pending', $2, now(), $3::jsonb, 'submission', $4, $5::bigint \
-         WHERE NOT EXISTS ( \
-             SELECT 1 FROM submissions \
-             WHERE submitted_by = $2 \
-               AND question = $3::jsonb \
-               AND owner_id IS NOT DISTINCT FROM $5::bigint \
-               AND submitted_at >= now() - interval '60 seconds' \
-         )",
+         VALUES ($1, 'pending', $2, now(), $3::jsonb, 'submission', $4, $5::bigint) \
+         ON CONFLICT (id) DO NOTHING",
     )
     .bind(id)
     .bind(submitted_by)
@@ -174,10 +211,55 @@ pub async fn insert_submission(
     .await
     .map_err(|e| e.to_string())?;
 
-    if result.rows_affected() == 0 {
+    Ok(result.rows_affected())
+}
+
+/// Confirm an existing id before validating a new submission or checking the queue.
+pub async fn accept_public_submission(
+    pool: &Option<PgPool>,
+    client_id: &str,
+    owner_id: Option<i64>,
+    prepare: impl FnOnce() -> Result<PublicSubmission, &'static str>,
+) -> Result<(), AcceptSubmissionError> {
+    let Some(connection) = pool.as_ref() else {
+        return Err(AcceptSubmissionError::Store(
+            "no database configured".to_string(),
+        ));
+    };
+    let id = storage_submission_id(owner_id, client_id);
+    if submission_exists(connection, &id).await? {
         return Ok(());
     }
-    Ok(())
+
+    let submission = prepare().map_err(AcceptSubmissionError::Invalid)?;
+    if count_pending_submissions(pool).await >= PENDING_SUBMISSION_CAP {
+        // A concurrent insert of this id may have taken the last free slot.
+        return if submission_exists(connection, &id).await? {
+            Ok(())
+        } else {
+            Err(AcceptSubmissionError::QueueFull)
+        };
+    }
+
+    insert_submission(
+        pool,
+        &id,
+        &submission.submitted_by,
+        &submission.question,
+        submission.category.as_deref(),
+        owner_id,
+    )
+    .await
+    .map(|_| ())
+    .map_err(AcceptSubmissionError::Store)
+}
+
+async fn submission_exists(pool: &PgPool, id: &str) -> Result<bool, AcceptSubmissionError> {
+    sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM submissions WHERE id = $1)")
+        .bind(id)
+        .fetch_one(pool)
+        .await
+        .map_err(|error| AcceptSubmissionError::Store(error.to_string()))
 }
 
 /// Approve a pending submission and insert its catalog entry in one transaction.
@@ -259,7 +341,8 @@ pub async fn update_submission(
         return Ok(0); // Nothing to update
     }
 
-    let owner_clause = " AND ($3::bigint IS NULL OR owner_id = $3)";
+    // Edits stay on a still-pending row. An approval that landed first matches nothing.
+    let owner_clause = " AND ($3::bigint IS NULL OR owner_id = $3) AND status = 'pending'";
     let mut max_affected: u64 = 0;
 
     // A status change, including rejection, may only move a still-pending row.
@@ -300,6 +383,9 @@ pub async fn update_submission(
         .execute(pool)
         .await
         .map_err(|e| e.to_string())?;
+        if result.rows_affected() == 0 {
+            return Err(submission_not_updated(pool, id, me).await);
+        }
         max_affected = max_affected.max(result.rows_affected());
     }
 
@@ -313,6 +399,9 @@ pub async fn update_submission(
         .execute(pool)
         .await
         .map_err(|e| e.to_string())?;
+        if result.rows_affected() == 0 {
+            return Err(submission_not_updated(pool, id, me).await);
+        }
         max_affected = max_affected.max(result.rows_affected());
     }
 
@@ -326,10 +415,28 @@ pub async fn update_submission(
         .execute(pool)
         .await
         .map_err(|e| e.to_string())?;
+        if result.rows_affected() == 0 {
+            return Err(submission_not_updated(pool, id, me).await);
+        }
         max_affected = max_affected.max(result.rows_affected());
     }
 
     Ok(max_affected)
+}
+
+async fn submission_not_updated(pool: &sqlx::PgPool, id: &str, me: Option<i64>) -> String {
+    let status: Result<Option<(String,)>, sqlx::Error> = sqlx::query_as(
+        "SELECT status FROM submissions WHERE id = $1 AND ($2::bigint IS NULL OR owner_id = $2)",
+    )
+    .bind(id)
+    .bind(me)
+    .fetch_optional(pool)
+    .await;
+    match status {
+        Err(_) => "errors:submission.saveFailed".to_string(),
+        Ok(Some((status,))) if status != "pending" => "errors:submission.notPending".to_string(),
+        _ => "errors:submission.notFound".to_string(),
+    }
 }
 
 /// Fetch a submission by id. Returns the full submission including question, rejectionReason, and category.
@@ -388,6 +495,48 @@ mod tests {
     use super::*;
     use serde_json::json;
 
+    #[test]
+    fn client_submission_id_is_kept_and_a_missing_id_still_submits() {
+        assert_eq!(
+            resolve_submission_id(Some("retry_1-A")).as_deref(),
+            Ok("retry_1-A")
+        );
+        assert_eq!(
+            resolve_submission_id(Some("  retry_1-A  ")).as_deref(),
+            Ok("retry_1-A")
+        );
+        let minted = resolve_submission_id(None).unwrap();
+        let blank = resolve_submission_id(Some("   ")).unwrap();
+        assert_ne!(minted, blank);
+        assert!(is_safe_submission_id(&minted));
+        assert!(is_safe_submission_id(&blank));
+        assert_eq!(
+            resolve_submission_id(Some("bad id")),
+            Err("errors:submission.invalid")
+        );
+        assert_eq!(
+            resolve_submission_id(Some("bad/id")),
+            Err("errors:submission.invalid")
+        );
+        assert_eq!(
+            resolve_submission_id(Some(&"a".repeat(75))),
+            Err("errors:submission.invalid")
+        );
+    }
+
+    #[test]
+    fn submission_keys_fit_the_primary_key_and_keep_guest_and_rest_separate() {
+        let shared = "same-client-id";
+        let first = storage_submission_id(Some(11), shared);
+        assert_eq!(first, "rest_11_same-client-id");
+        assert_ne!(first, storage_submission_id(Some(22), shared));
+        assert_eq!(storage_submission_id(None, shared), "guest_same-client-id");
+        assert_ne!(first, storage_submission_id(None, &first));
+
+        let longest = resolve_submission_id(Some(&"a".repeat(74))).unwrap();
+        assert_eq!(storage_submission_id(Some(i64::MIN), &longest).len(), 100);
+    }
+
     #[tokio::test]
     async fn update_without_pool_returns_err() {
         let patch = serde_json::json!({ "status": "approved" });
@@ -419,7 +568,7 @@ mod tests {
         assert!(
             insert_submission(&pool, &id, "Guest", &revision, None, None)
                 .await
-                .is_err()
+                .is_ok()
         );
         assert_eq!(
             get_submission_by_id(&pool, &id, Some(owner)).await,
@@ -429,7 +578,7 @@ mod tests {
         assert!(
             insert_submission(&pool, &id, "Author", &revision, None, Some(owner))
                 .await
-                .is_err()
+                .is_ok()
         );
         assert_eq!(
             get_submission_by_id(&pool, &id, Some(owner)).await,
@@ -443,7 +592,7 @@ mod tests {
         assert!(
             insert_submission(&pool, &guest_id, "Guest", &revision, None, None)
                 .await
-                .is_err()
+                .is_ok()
         );
         assert_eq!(
             get_submission_by_id(&pool, &guest_id, None).await.unwrap()["question"],
@@ -466,9 +615,7 @@ mod tests {
     #[tokio::test]
     #[ignore = "requires disposable PostgreSQL"]
     async fn catalog_approval_stores_the_question_locked_in_the_transaction() {
-        let pool = PgPool::connect(&std::env::var("DATABASE_URL").unwrap())
-            .await
-            .unwrap();
+        let pool = crate::migrate::tests::disposable_test_pool().await;
         let id = format!("k2-lock-{}", uuid::Uuid::new_v4());
         let owner = crate::db::users::create_user(&pool, &id, "test-only", "user")
             .await
@@ -588,14 +735,7 @@ mod tests {
     }
 
     async fn disposable_pool() -> PgPool {
-        let url = std::env::var("DATABASE_URL")
-            .or_else(|_| std::env::var("TEST_DATABASE_URL"))
-            .expect("set disposable test DATABASE_URL");
-        std::env::set_var("DATABASE_URL", &url);
-        assert_eq!(crate::migrate::execute_migrate().await, 0);
-        PgPool::connect(&url)
-            .await
-            .expect("connect disposable test database")
+        crate::migrate::tests::disposable_test_pool().await
     }
 
     #[tokio::test]
