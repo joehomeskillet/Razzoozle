@@ -646,6 +646,14 @@ async function waitForAnswerControl(page: Page, questionType: string) {
   }
 }
 
+// Outside low-latency mode the server confirms with the waiting screen. Free text
+// never shows the "saved" pill before that confirmation.
+const answerConfirmed = (page: Page) =>
+  page
+    .getByTestId("answer-submitted")
+    .or(page.getByRole("heading", { name: "Waiting for the players to answer" }))
+    .first()
+
 // ── Main suite ────────────────────────────────────────────────────────────────
 
 test.describe("Answer flow — E2E All Types", () => {
@@ -740,7 +748,7 @@ test.describe("Answer flow — E2E All Types", () => {
             // t0 = question start (when controls became visible).
             const t0 = Date.now()
             await p1.run(player1)
-            await expect(player1.getByTestId("answer-submitted")).toBeVisible({
+            await expect(answerConfirmed(player1)).toBeVisible({
               timeout: 10_000,
             })
             // P2 targets ~8.5s after question start (~1-1.5s before 10s timeout).
@@ -756,7 +764,7 @@ test.describe("Answer flow — E2E All Types", () => {
           } else if (i === DOUBLE_SUBMIT_Q) {
             // (b) Double-submit: P1 clicks submit twice rapidly.
             await p1.run(player1, { doubleSubmit: true })
-            await expect(player1.getByTestId("answer-submitted")).toBeVisible({
+            await expect(answerConfirmed(player1)).toBeVisible({
               timeout: 10_000,
             })
             await p2.run(player2)
@@ -767,7 +775,7 @@ test.describe("Answer flow — E2E All Types", () => {
           } else {
             // Sequential: P1 answers first, then P2.
             await p1.run(player1)
-            await expect(player1.getByTestId("answer-submitted")).toBeVisible({
+            await expect(answerConfirmed(player1)).toBeVisible({
               timeout: 10_000,
             })
             await p2.run(player2)

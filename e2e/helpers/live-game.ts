@@ -85,9 +85,11 @@ function socketReply<T>(
       cleanup()
       resolve(value)
     }
-    const onError = () => {
+    const onError = (reason: unknown) => {
       cleanup()
-      reject(new Error(`Server rejected the request for ${success}`))
+      reject(
+        new Error(`Server rejected the request for ${success}: ${String(reason)}`),
+      )
     }
     const timer = setTimeout(() => {
       cleanup()
@@ -227,6 +229,12 @@ export async function openLiveGame(
     const experience = optionPanel.getByRole("combobox", {
       name: /^(Experience-Modus|Spielwelt)$/,
     })
+    if (experienceMode !== "classic") {
+      await expect(
+        experience.locator(`option[value="${experienceMode}"]`),
+        "The requested experience mode is unlocked",
+      ).toBeEnabled()
+    }
     if (experienceMode !== "classic" || (await experience.isEnabled())) {
       await experience.selectOption(experienceMode)
       await expect(experience).toHaveValue(experienceMode)
@@ -311,6 +319,27 @@ export async function joinLivePlayer(
   const done = button(page, "Fertig")
   if (await done.isVisible()) await done.click()
   await expect(game.host.getByText(options.name, { exact: true })).toBeVisible()
+  return page
+}
+
+/** Opens the display the host's "Satellit" link leads to, paired by the PIN. */
+export async function openBeamer(browser: Browser, game: LiveGame) {
+  const gameId = new URL(game.host.url()).pathname.split("/").pop()
+  const context = await browser.newContext({
+    locale: "de-CH",
+    viewport: { width: 1920, height: 1080 },
+  })
+  game.playerContexts.push(context)
+  const page = await context.newPage()
+  await page.addInitScript(() => localStorage.setItem("i18nextLng", "de"))
+  await page.goto(
+    new URL(`/satellite/${gameId}#pin=${game.pin}`, demoEnvironment().baseURL)
+      .href,
+  )
+  await expect(
+    page.getByTestId("game-pin"),
+    "The beamer shows the lobby of this game",
+  ).toBeVisible({ timeout: 20_000 })
   return page
 }
 
