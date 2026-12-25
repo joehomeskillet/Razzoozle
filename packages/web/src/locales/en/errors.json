@@ -195,6 +195,7 @@
     "invalidAppTitle": "The app title must be at most 40 characters.",
     "imageTooLarge": "Image is too large (max 8 MB)",
     "uploadFailed": "Image upload failed",
+    "uploadInterrupted": "The connection was lost before the image was confirmed. Upload the image again.",
     "saveFailed": "Could not save the design",
     "audioTooLarge": "Audio file is too large (max 4 MB)",
     "audioPlaybackFailed": "Could not play this sound",
