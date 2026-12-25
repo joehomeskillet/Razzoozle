@@ -86,6 +86,7 @@
       "missingHeaders": "Servono le colonne question, answer1, answer2 e correctIndex.",
       "unclosedQuote": "Una virgoletta non viene chiusa. Da qui in poi non è stato letto nulla.",
       "textAfterQuote": "Dopo una virgoletta di chiusura c’è altro testo.",
+      "extraColumns": "La riga contiene più campi dell’intestazione.",
       "invalidCorrectIndex": "correctIndex deve indicare una risposta compilata. Si contano solo le risposte compilate, a partire da 0.",
       "invalidField": "Valore non valido in «{{field}}»."
     }
@@ -1169,6 +1170,7 @@
   "templates": {
     "title": "Modelli",
     "use": "Usa",
+    "draft": "Bozza",
     "open": "Da modello",
     "dialogTitle": "Scegli modello",
     "searchPlaceholder": "Cerca modelli",

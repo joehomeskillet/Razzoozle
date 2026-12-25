@@ -25,6 +25,8 @@ pub struct TemplateMeta {
     pub tags: Vec<String>,
     #[serde(rename = "questionCount")]
     pub question_count: usize,
+    #[serde(rename = "canUse")]
+    pub can_use: bool,
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
@@ -96,8 +98,7 @@ fn slugify_id(name: &str) -> String {
 }
 
 /// Find next available template ID by checking for collisions on disk.
-fn next_template_id(base: &str) -> String {
-    let dir = templates_dir();
+fn next_template_id(dir: &std::path::Path, base: &str) -> String {
     let mut attempt = base.to_string();
     let mut counter = 1;
 
@@ -110,9 +111,12 @@ fn next_template_id(base: &str) -> String {
 }
 
 pub async fn handle_list_templates() -> Result<Json<Vec<TemplateMeta>>, (StatusCode, String)> {
-    let dir = templates_dir();
+    Ok(Json(list_templates_in_dir(&templates_dir())))
+}
+
+fn list_templates_in_dir(dir: &std::path::Path) -> Vec<TemplateMeta> {
     let mut out = Vec::new();
-    if let Ok(rd) = fs::read_dir(&dir) {
+    if let Ok(rd) = fs::read_dir(dir) {
         for ent in rd.flatten() {
             let path = ent.path();
             if path.extension().and_then(|e| e.to_str()) != Some("json") {
@@ -151,12 +155,18 @@ pub async fn handle_list_templates() -> Result<Json<Vec<TemplateMeta>>, (StatusC
                         })
                         .unwrap_or_default(),
                     question_count: questions.map(|a| a.len()).unwrap_or(0),
+                    can_use: questions.is_some_and(|questions| {
+                        !questions.is_empty()
+                            && questions
+                                .iter()
+                                .all(|q| crate::socket::validation::validate_question(q).is_ok())
+                    }),
                 });
             }
         }
     }
     out.sort_by(|a, b| a.name.cmp(&b.name));
-    Ok(Json(out))
+    out
 }
 
 pub async fn handle_get_template(
@@ -238,6 +248,50 @@ pub async fn handle_create_template(
         body.questions
     };
 
+    let dir = templates_dir();
+    create_template_in_dir(
+        &dir,
+        TemplateWriteBody {
+            name: body.name,
+            category: body.category,
+            description: body.description,
+            tags: body.tags,
+            questions,
+        },
+    )
+}
+
+fn validate_template_questions(questions: &mut [Value]) -> Result<(), (StatusCode, String)> {
+    for q in questions.iter_mut() {
+        crate::socket::validation::validate_and_normalize_question(q)
+            .map_err(|e| (StatusCode::BAD_REQUEST, e.to_string()))?;
+    }
+    Ok(())
+}
+
+/// Validated, normalized questions of a stored template, ready to persist as a quiz.
+fn quiz_questions_from_template(template: &Value) -> Result<Value, (StatusCode, String)> {
+    let mut questions = template
+        .get("questions")
+        .and_then(|q| q.as_array())
+        .cloned()
+        .unwrap_or_default();
+    if questions.is_empty() {
+        return Err((
+            StatusCode::BAD_REQUEST,
+            "errors:quizz.noQuestions".to_string(),
+        ));
+    }
+    validate_template_questions(&mut questions)?;
+    Ok(Value::Array(questions))
+}
+
+fn create_template_in_dir(
+    dir: &std::path::Path,
+    mut body: TemplateWriteBody,
+) -> Result<(StatusCode, Json<TemplateFull>), (StatusCode, String)> {
+    validate_template_questions(&mut body.questions)?;
+
     // Generate ID from name
     if body.name.trim().is_empty() {
         return Err((
@@ -246,7 +300,7 @@ pub async fn handle_create_template(
         ));
     }
     let base_id = slugify_id(&body.name);
-    let id = next_template_id(&base_id);
+    let id = next_template_id(dir, &base_id);
 
     // Build template object
     let template = serde_json::json!({
@@ -255,12 +309,11 @@ pub async fn handle_create_template(
         "name": body.name,
         "description": body.description,
         "tags": body.tags,
-        "questions": questions,
+        "questions": body.questions,
     });
 
     // Atomic write: tmp + rename
-    let dir = templates_dir();
-    fs::create_dir_all(&dir).map_err(|e| {
+    fs::create_dir_all(dir).map_err(|e| {
         (
             StatusCode::INTERNAL_SERVER_ERROR,
             format!("Failed to create templates directory: {e}"),
@@ -292,13 +345,13 @@ pub async fn handle_create_template(
     })?;
 
     let full = TemplateFull {
-        id: id.clone(),
+        id,
         category: body.category,
         name: body.name,
         description: body.description,
         tags: body.tags,
-        question_count: questions.len(),
-        questions,
+        question_count: body.questions.len(),
+        questions: body.questions,
     };
 
     Ok((StatusCode::CREATED, Json(full)))
@@ -316,12 +369,23 @@ pub async fn handle_update_template(
         .ok_or_else(|| (StatusCode::FORBIDDEN, "Admin access required".to_string()))?;
 
     safe_asset_id(&id).map_err(|e| (StatusCode::BAD_REQUEST, e))?;
-    let path = templates_dir().join(format!("{}.json", id));
+    let dir = templates_dir();
+    update_template_in_dir(&dir, id, body)
+}
+
+fn update_template_in_dir(
+    dir: &std::path::Path,
+    id: String,
+    mut body: TemplateWriteBody,
+) -> Result<Json<TemplateFull>, (StatusCode, String)> {
+    let path = dir.join(format!("{}.json", id));
 
     // Check that the template exists
     if !path.exists() {
         return Err((StatusCode::NOT_FOUND, "Template not found".to_string()));
     }
+
+    validate_template_questions(&mut body.questions)?;
 
     // Build updated template object
     let template = serde_json::json!({
@@ -358,7 +422,7 @@ pub async fn handle_update_template(
     })?;
 
     let full = TemplateFull {
-        id: id.clone(),
+        id,
         category: body.category,
         name: body.name,
         description: body.description,
@@ -416,10 +480,9 @@ pub async fn handle_create_from_template(
     let path = templates_dir().join(format!("{}.json", body.template_id));
     let tpl = load_template_file(&path)
         .ok_or_else(|| (StatusCode::NOT_FOUND, "Template not found".to_string()))?;
-    let mut questions = tpl
-        .get("questions")
-        .cloned()
-        .unwrap_or_else(|| Value::Array(vec![]));
+    let questions = quiz_questions_from_template(&tpl).inspect_err(|(_, key)| {
+        tracing::warn!(template_id = body.template_id, %key, "Invalid quiz template questions");
+    })?;
     let name = tpl
         .get("name")
         .and_then(|x| x.as_str())
@@ -431,16 +494,6 @@ pub async fn handle_create_from_template(
         uuid::Uuid::new_v4().simple()
     );
 
-    db::normalize_quiz_questions(&mut questions);
-    serde_json::from_value::<Vec<razzoozle_protocol::quizz::Question>>(questions.clone()).map_err(
-        |e| {
-            tracing::warn!(template_id = body.template_id, %e, "Invalid quiz template questions");
-            (
-                StatusCode::INTERNAL_SERVER_ERROR,
-                "errors:quizz.invalidPayload".to_string(),
-            )
-        },
-    )?;
     db::create_quiz(
         &state.db_pool,
         &new_id,
@@ -847,5 +900,135 @@ mod tests {
             StatusCode::FORBIDDEN,
             "DELETE template without admin should return 403"
         );
+    }
+
+    #[test]
+    fn test_quiz_from_template_validates_and_normalizes_questions() {
+        let slider = |step: i32| {
+            serde_json::json!({ "questions": [{
+                "question": "Guess?", "type": "slider", "min": 0, "max": 10,
+                "correct": 5, "step": step, "cooldown": 5.0, "time": 20
+            }]})
+        };
+        assert_eq!(
+            super::quiz_questions_from_template(&slider(0)).unwrap_err(),
+            (
+                StatusCode::BAD_REQUEST,
+                "errors:quizz.sliderStepPositive".to_string()
+            )
+        );
+        assert_eq!(
+            super::quiz_questions_from_template(&slider(1)).unwrap()[0]["cooldown"].as_i64(),
+            Some(5)
+        );
+        assert_eq!(
+            super::quiz_questions_from_template(&serde_json::json!({}))
+                .unwrap_err()
+                .1,
+            "errors:quizz.noQuestions"
+        );
+    }
+
+    #[test]
+    fn test_all_bundled_templates_can_become_quizzes() {
+        let dir =
+            std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../config/templates");
+        let mut checked = 0;
+        for entry in std::fs::read_dir(&dir).unwrap().flatten() {
+            let path = entry.path();
+            if path.extension().and_then(|x| x.to_str()) != Some("json") {
+                continue;
+            }
+            let template = load_template_file(&path).unwrap();
+            if let Err(error) = super::quiz_questions_from_template(&template) {
+                panic!("{}: {error:?}", path.display());
+            }
+            checked += 1;
+        }
+        assert!(checked >= 8, "found only {checked} bundled templates");
+    }
+
+    #[test]
+    fn test_create_and_update_template_validate_questions() {
+        let uniq = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let dir = std::env::temp_dir().join(format!("rzz-tpl-write-{uniq}"));
+        let bad_question = serde_json::json!({
+            "question": "Guess?",
+            "type": "slider",
+            "min": 0,
+            "max": 10,
+            "correct": 5,
+            "step": 0,
+            "cooldown": 5,
+            "time": 20
+        });
+
+        let create_err = super::create_template_in_dir(
+            &dir,
+            TemplateWriteBody {
+                name: "Bad Slider Create".to_string(),
+                category: "math".to_string(),
+                description: String::new(),
+                tags: vec![],
+                questions: vec![bad_question.clone()],
+            },
+        )
+        .unwrap_err();
+        assert_eq!(create_err.0, StatusCode::BAD_REQUEST);
+        assert_eq!(create_err.1, "errors:quizz.sliderStepPositive");
+
+        let created = super::create_template_in_dir(
+            &dir,
+            TemplateWriteBody {
+                name: "Empty Shell".to_string(),
+                category: "custom".to_string(),
+                description: String::new(),
+                tags: vec![],
+                questions: vec![],
+            },
+        )
+        .expect("empty template shell should succeed")
+        .1;
+        let listed = super::list_templates_in_dir(&dir);
+        assert_eq!(listed.len(), 1);
+        assert_eq!(listed[0].id, created.id);
+        assert!(!listed[0].can_use);
+
+        let mut valid_question = bad_question.clone();
+        valid_question["step"] = serde_json::json!(1);
+        let update_err = super::update_template_in_dir(
+            &dir,
+            created.id.clone(),
+            TemplateWriteBody {
+                name: "Updated Bad".to_string(),
+                category: "math".to_string(),
+                description: String::new(),
+                tags: vec![],
+                questions: vec![bad_question],
+            },
+        )
+        .unwrap_err();
+        assert_eq!(update_err.0, StatusCode::BAD_REQUEST);
+        assert_eq!(update_err.1, "errors:quizz.sliderStepPositive");
+
+        let updated = super::update_template_in_dir(
+            &dir,
+            created.id.clone(),
+            TemplateWriteBody {
+                name: "Ready".to_string(),
+                category: "math".to_string(),
+                description: String::new(),
+                tags: vec![],
+                questions: vec![valid_question],
+            },
+        )
+        .unwrap();
+        assert_eq!(updated.question_count, 1);
+        assert!(super::list_templates_in_dir(&dir)[0].can_use);
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

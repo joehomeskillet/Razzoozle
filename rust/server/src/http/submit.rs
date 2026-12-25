@@ -47,7 +47,7 @@ pub async fn handle_submit(
     };
 
     let submitted_by = req.submitted_by.trim().to_string();
-    let question = req.question;
+    let mut question = req.question;
     let q_text = question
         .get("question")
         .and_then(|v| v.as_str())
@@ -60,16 +60,20 @@ pub async fn handle_submit(
 
     if submitted_by.is_empty()
         || submitted_by.chars().count() > 100
-        || q_text.is_empty()
         || q_text.chars().count() > 1000
-        || !question.is_object()
         || question_bytes > 16_384
     {
         return Err((StatusCode::BAD_REQUEST, "Invalid submission".to_string()));
     }
 
-    if let Err(_key) = validation::validate_question(&question) {
-        return Err((StatusCode::BAD_REQUEST, "Invalid question".to_string()));
+    validation::validate_and_normalize_question(&mut question)
+        .map_err(|key| (StatusCode::BAD_REQUEST, key.to_string()))?;
+    // The shared validator accepts a whitespace-only text; the public form does not.
+    if q_text.is_empty() {
+        return Err((
+            StatusCode::BAD_REQUEST,
+            "errors:quizz.questionEmpty".to_string(),
+        ));
     }
 
     if db::count_pending_submissions(&db_pool).await >= 200 {
@@ -118,5 +122,79 @@ fn slug_id(text: &str) -> String {
         Uuid::new_v4().simple().to_string()
     } else {
         s
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[tokio::test]
+    #[ignore = "requires R2 disposable PostgreSQL"]
+    async fn r2_submit_returns_the_key_of_the_invalid_field() {
+        let slider = json!({
+            "question": "Guess?", "type": "slider", "min": 0, "max": 10,
+            "correct": 5, "step": 1, "cooldown": 5, "time": 20
+        });
+        let with = |key: &str, value: serde_json::Value| {
+            let mut question = slider.clone();
+            question[key] = value;
+            question
+        };
+        let cases = [
+            (with("step", json!(0)), "errors:quizz.sliderStepPositive"),
+            (with("question", json!(42)), "errors:quizz.questionEmpty"),
+            (with("question", json!("")), "errors:quizz.questionEmpty"),
+            (with("question", json!("  ")), "errors:quizz.questionEmpty"),
+            (json!("no object"), "errors:quizz.invalidPayload"),
+            (
+                with("question", json!("x".repeat(1001))),
+                "Invalid submission",
+            ),
+            (
+                with("unit", json!("x".repeat(16_384))),
+                "Invalid submission",
+            ),
+        ];
+
+        let pool = PgPool::connect(&std::env::var("DATABASE_URL").unwrap())
+            .await
+            .unwrap();
+        let name = format!("r2-submit-{}", Uuid::new_v4());
+        let user_id = db::users::create_user(&pool, &name, "test-only", "user")
+            .await
+            .unwrap();
+        let db_pool = Some(pool.clone());
+        let token = db::users::get_submit_token(&db_pool, user_id)
+            .await
+            .unwrap();
+
+        let mut results = Vec::new();
+        for (question, expected) in cases {
+            let result = handle_submit(
+                Path(token.clone()),
+                State(db_pool.clone()),
+                Json(SubmitRequest {
+                    submitted_by: "Anna".into(),
+                    question,
+                    category: None,
+                }),
+            )
+            .await;
+            results.push((result, expected));
+        }
+        sqlx::query("DELETE FROM users WHERE id = $1")
+            .bind(user_id)
+            .execute(&pool)
+            .await
+            .unwrap();
+
+        for (result, expected) in results {
+            assert_eq!(
+                result.unwrap_err(),
+                (StatusCode::BAD_REQUEST, expected.to_string())
+            );
+        }
     }
 }

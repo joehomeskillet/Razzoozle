@@ -13,6 +13,7 @@ export type CsvErrorCode =
   | "missingHeaders"
   | "unclosedQuote"
   | "textAfterQuote"
+  | "extraColumns"
   | "emptyQuestion"
   | "tooFewAnswers"
   | "invalidCorrectIndex"
@@ -108,15 +109,25 @@ const textAfterQuote = (line: number): CsvRowError => ({
   message: "Text after a closing quote",
 })
 
+const requiredHeaders = ["question", "answer1", "answer2", "correctindex"]
+
+const hasRequiredHeaders = (record: CsvRecord | undefined) => {
+  const cells = record?.cells.map((cell) => cell.toLowerCase()) ?? []
+  return requiredHeaders.every((column) => cells.includes(column))
+}
+
 export function parseQuestionCsv(csvText: string): ParseResult {
   const questions: ParsedQuestionRow[] = []
   const errors: CsvRowError[] = []
   const source = csvText.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n")
-  const firstLine = source.trimStart().split("\n", 1)[0]
-  // Excel writes semicolons in locales with a decimal comma.
-  const delimiter =
-    firstLine.split(";").length > firstLine.split(",").length ? ";" : ","
-  const { records, unclosedQuoteLine } = parseRecords(source, delimiter)
+  const comma = parseRecords(source, ",")
+  const semicolon = hasRequiredHeaders(comma.records[0])
+    ? null
+    : parseRecords(source, ";")
+  const { records, unclosedQuoteLine } = semicolon && (
+    hasRequiredHeaders(semicolon.records[0]) ||
+    (semicolon.records[0]?.cells.length ?? 0) > (comma.records[0]?.cells.length ?? 0)
+  ) ? semicolon : comma
 
   if (unclosedQuoteLine !== null) {
     errors.push({
@@ -170,6 +181,14 @@ export function parseQuestionCsv(csvText: string): ParseResult {
     }
 
     const cols = record.cells
+    if (cols.length > header.length) {
+      errors.push({
+        line: record.line,
+        code: "extraColumns",
+        message: "More fields than header columns",
+      })
+      continue
+    }
     const questionText = cols[qIdx]
 
     if (!questionText) {

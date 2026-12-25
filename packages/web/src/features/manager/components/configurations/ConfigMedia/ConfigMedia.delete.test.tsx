@@ -1,4 +1,5 @@
 import { EVENTS } from "@razzoozle/common/constants"
+import type { DomElement } from "@razzoozle/web/experiences/shared/test-utils/dom-shim"
 import { act, type ReactNode } from "react"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 
@@ -31,7 +32,7 @@ vi.mock("@razzoozle/web/components/manager/FilterPill", () => ({
     return null
   },
 }))
-// The DOM shim has neither createElementNS nor insertBefore.
+// The DOM shim has no createElementNS.
 vi.mock("lucide-react", async (importOriginal) => ({
   ...(await importOriginal<typeof import("lucide-react")>()),
   Filter: () => null,
@@ -69,7 +70,14 @@ const showGlobal = () => act(async () => ui.filters["manager:media.scope.global"
 
 beforeEach(async () => {
   ui.cards = {}
-  await mount(<ConfigMedia />)
+  const container = await mount(<ConfigMedia />)
+  const mediaRoot = container.children[0] as DomElement
+  Object.assign(mediaRoot, {
+    insertBefore(child: DomElement, sibling: DomElement) {
+      child.parentNode = mediaRoot
+      mediaRoot.children.splice(mediaRoot.children.indexOf(sibling), 0, child)
+    },
+  })
   await reply(EVENTS.MEDIA.DATA, [own, shared])
 })
 afterEach(resetHarness)
@@ -97,12 +105,14 @@ it("does not take a filtered list for the confirmation of a refused delete", asy
   expect(toast.error).toHaveBeenCalledExactlyOnceWith("errors:media.saveFailed")
 })
 
-it("sends a delete only after the running filter change is answered", async () => {
+it("discards stale media actions while a filter change is pending", async () => {
   await showGlobal()
   await remove("own")
   expect(sent(EVENTS.MEDIA.DELETE)).toEqual([])
   await reply(EVENTS.MEDIA.DATA, [shared])
-  expect(sent(EVENTS.MEDIA.DELETE)).toHaveLength(1)
+  expect(sent(EVENTS.MEDIA.DELETE)).toEqual([])
+  await remove("shared")
+  expect(sent(EVENTS.MEDIA.DELETE)).toEqual([{ id: "shared", scope: "all" }])
   expect(toast.success).not.toHaveBeenCalled()
 })
 

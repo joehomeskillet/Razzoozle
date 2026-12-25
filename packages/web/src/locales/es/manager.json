@@ -106,6 +106,7 @@
       "missingHeaders": "Se necesitan las columnas question, answer1, answer2 y correctIndex.",
       "unclosedQuote": "Hay unas comillas sin cerrar. No se ha leído nada a partir de aquí.",
       "textAfterQuote": "Hay más texto después de unas comillas de cierre.",
+      "extraColumns": "La fila tiene más campos que la cabecera.",
       "invalidCorrectIndex": "correctIndex debe indicar una respuesta rellenada. Solo se cuentan las respuestas rellenadas, a partir de 0.",
       "invalidField": "Valor no válido en «{{field}}»."
     }
@@ -1169,6 +1170,7 @@
   "templates": {
     "title": "Plantillas",
     "use": "Usar",
+    "draft": "Borrador",
     "open": "Desde plantilla",
     "dialogTitle": "Seleccionar plantilla",
     "searchPlaceholder": "Buscar plantillas",

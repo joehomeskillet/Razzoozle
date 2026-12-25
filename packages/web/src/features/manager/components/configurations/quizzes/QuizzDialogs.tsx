@@ -19,6 +19,7 @@ type QuizzDialogsProps = Pick<
   | "confirmImport"
   | "dismissImportPreview"
 > & {
+  importPreviewId: string
   selectionCount: number
   handleBulkDelete: () => void
 }
@@ -35,6 +36,7 @@ const QuizzDialogs = ({
   setPendingDuplicate,
   handleDuplicate,
   importPreview,
+  importPreviewId,
   confirmImport,
   dismissImportPreview,
 }: QuizzDialogsProps) => {
@@ -81,6 +83,7 @@ const QuizzDialogs = ({
 
       <DialogPanel
         open={importPreview !== null}
+        contentId={importPreviewId}
         onOpenChange={(open) => {
           if (!open) {
             dismissImportPreview()
