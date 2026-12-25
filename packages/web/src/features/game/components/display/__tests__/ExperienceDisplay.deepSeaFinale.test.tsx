@@ -5,7 +5,7 @@
  * the winner celebration only starts when the mounted scene sees that phase.
  * Real ExperienceDisplay → DeepSeaDisplay → TrenchScene; only WebGL is replaced.
  */
-import { Container } from "pixi.js"
+import { Container, Ticker, UPDATE_PRIORITY } from "pixi.js"
 import { act, useState } from "react"
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest"
 
@@ -23,6 +23,10 @@ import {
 
 const attached = vi.hoisted(() => ({
   scene: null as unknown,
+  ticker: null as unknown,
+  /** Pixi and the assets are loaded once this resolves. */
+  loaded: Promise.resolve(),
+  render: vi.fn(),
   dispose: vi.fn(),
 }))
 
@@ -41,10 +45,15 @@ vi.mock("@razzoozle/web/experiences/deep-sea/attachTrenchPixiApplication", async
     _canvas: unknown,
     options: { onReady?: (_handle: never, _scene: never) => void },
   ) => {
+    await attached.loaded
+    // The test drives the frames. Like Application, render at low priority.
+    const ticker = new Ticker()
+    ticker.add(attached.render, undefined, UPDATE_PRIORITY.LOW)
+    attached.ticker = ticker
     const app = {
       renderer: { width: 1920, height: 1080 },
       stage: new Container(),
-      ticker: { add: () => {}, remove: () => {} },
+      ticker,
     }
     // There are no theme tokens here: every palette color is the same.
     const palette = new Proxy({}, { get: () => 0x808080 }) as DeepSeaPalette
@@ -116,11 +125,18 @@ const sparkles = () =>
 
 const wait = (ms: number) => act(async () => vi.advanceTimersByTime(ms))
 
+const renderFrame = () =>
+  act(async () => {
+    const ticker = attached.ticker as Ticker
+    ticker.update(ticker.lastTime + 16)
+  })
+
 beforeAll(async () => {
   await import("@razzoozle/web/experiences/deep-sea/DeepSeaDisplay")
 })
 beforeEach(() => {
   attached.scene = null
+  attached.loaded = Promise.resolve()
 })
 afterEach(resetHarness)
 
@@ -135,8 +151,64 @@ it("celebrates the winner in the scene, then shows the results", async () => {
   expect(sparkles().length).toBeGreaterThan(0)
   expect(attached.dispose).not.toHaveBeenCalled()
 
-  await wait(5000)
+  await renderFrame()
+  await wait(1900)
+  expect(shows("deep-sea-display")).toBe(true)
+  await wait(200)
   expect(shows("deep-sea-display")).toBe(false)
+  expect(shows("finale-container")).toBe(true)
+})
+
+it("counts from the first frame of the end when the scene loads slowly", async () => {
+  let finishLoading = () => {}
+  attached.loaded = new Promise((resolve) => (finishLoading = resolve))
+  await open(race("resolution"))
+  await receive(finale("final_results"))
+  await wait(5000)
+  expect(shows("finale-container")).toBe(false)
+
+  await act(async () => finishLoading())
+  expect(sparkles().length).toBeGreaterThan(0)
+  // The scene is ready, but the first frame takes its time.
+  await wait(3000)
+  expect(shows("finale-container")).toBe(false)
+
+  attached.render.mockClear()
+  attached.render.mockImplementationOnce(() => vi.advanceTimersByTime(1000))
+  await renderFrame()
+  expect(attached.render).toHaveBeenCalledTimes(1)
+  await wait(1900)
+  expect(shows("deep-sea-display")).toBe(true)
+  await wait(200)
+  expect(shows("finale-container")).toBe(true)
+})
+
+it.each([
+  ["before", 0],
+  ["after", 5000],
+])("shows the results after the static standings if the scene fails %s the end", async (when, delay) => {
+  let fail = (_error: Error) => {}
+  attached.loaded = new Promise((_resolve, reject) => (fail = reject))
+  await open(race("resolution"))
+  if (when === "before") await act(async () => fail(new Error("no WebGL")))
+  await receive(finale("final_results"))
+  await wait(delay)
+  if (when === "after") await act(async () => fail(new Error("no WebGL")))
+
+  expect(shows("deep-sea-static-fallback")).toBe(true)
+  await wait(1900)
+  expect(shows("finale-container")).toBe(false)
+  await wait(200)
+  expect(shows("finale-container")).toBe(true)
+})
+
+it("shows the results without the scene if it never gets ready", async () => {
+  attached.loaded = new Promise(() => {})
+  await open(race("resolution"))
+  await receive(finale("final_results"))
+  await wait(9900)
+  expect(shows("finale-container")).toBe(false)
+  await wait(200)
   expect(shows("finale-container")).toBe(true)
 })
 
@@ -160,11 +232,17 @@ it("follows the host to the standings at once and does not replay the scene", as
 it("celebrates again at the end of the next game", async () => {
   await open(race("resolution"))
   await receive(finale("final_results"))
-  await wait(5000)
+  await renderFrame()
+  await wait(2100)
+  expect(shows("finale-container")).toBe(true)
   await receive(race("question"))
   expect(shows("deep-sea-display")).toBe(true)
 
   await receive(finale("final_results"))
+  await wait(3000)
   expect(shows("finale-container")).toBe(false)
   expect(sparkles().length).toBeGreaterThan(0)
+  await renderFrame()
+  await wait(2100)
+  expect(shows("finale-container")).toBe(true)
 })

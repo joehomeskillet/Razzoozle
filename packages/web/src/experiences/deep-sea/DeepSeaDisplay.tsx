@@ -15,6 +15,7 @@
  */
 import { useCallback, useEffect, useMemo, useState } from "react"
 import { useTranslation } from "react-i18next"
+import { UPDATE_PRIORITY } from "pixi.js"
 
 import { EVENTS } from "@razzoozle/common/constants"
 import { computeClockOffset } from "@razzoozle/common/utils/clock-sync"
@@ -38,6 +39,7 @@ import {
   attachTrenchPixiApplication,
   DEEP_SEA_CANVAS_BACKGROUND,
   type AttachTrenchPixiOptions,
+  type DeepSeaPixiApplicationHandle,
   type HostedTrenchScene,
   type TrenchPixiEnvironment,
 } from "./attachTrenchPixiApplication"
@@ -48,6 +50,11 @@ export interface DeepSeaDisplayProps {
   data: ExperienceTransition
   /** Render quality tier — omitted defaults to "high" (see ExperienceCanvasHost). */
   quality?: ExperienceRenderQuality
+  /**
+   * Passed once the race is over. Called when the first frame of the end is on
+   * screen, or at once if the static standings replace a failed scene.
+   */
+  onFinaleShown?: () => void
 }
 
 /** Deterministic fallback background when the envelope has none yet. */
@@ -100,7 +107,11 @@ const attachTrench: ExperienceAttachFn<
   )
 }
 
-export function DeepSeaDisplay({ data, quality }: DeepSeaDisplayProps) {
+export function DeepSeaDisplay({
+  data,
+  quality,
+  onFinaleShown,
+}: DeepSeaDisplayProps) {
   const { t } = useTranslation(["experience_hud", "game"])
   const race = data.payload?.mode === "deepSea" ? data.payload.data : undefined
   const players: DeepSeaPlayerState[] = race?.players ?? []
@@ -266,6 +277,29 @@ export function DeepSeaDisplay({ data, quality }: DeepSeaDisplayProps) {
     [players, background, data.phase],
   )
 
+  const [app, setApp] = useState<DeepSeaPixiApplicationHandle | null>(null)
+  const [sceneFailed, setSceneFailed] = useState(false)
+  useEffect(() => {
+    if (!onFinaleShown) return
+    if (sceneFailed) {
+      onFinaleShown()
+      return
+    }
+    // The host's effect ran first, so the scene already has the final snapshot.
+    // Pixi renders at LOW priority: UTILITY runs after that frame is drawn.
+    let cancelled = false
+    app?.ticker.addOnce?.(
+      () => {
+        if (!cancelled) onFinaleShown()
+      },
+      undefined,
+      UPDATE_PRIORITY.UTILITY,
+    )
+    return () => {
+      cancelled = true
+    }
+  }, [app, sceneFailed, onFinaleShown])
+
   const fallback = (
     <div
       data-testid="deep-sea-static-fallback"
@@ -320,6 +354,8 @@ export function DeepSeaDisplay({ data, quality }: DeepSeaDisplayProps) {
         recipeVersion={background.recipeVersion}
         defaultRecipeVersion={1}
         phase={data.phase}
+        onReady={(handle) => setApp(handle as DeepSeaPixiApplicationHandle)}
+        onError={() => setSceneFailed(true)}
         fallback={fallback}
         backgroundToken={DEEP_SEA_CANVAS_BACKGROUND}
         attach={attachTrench}
