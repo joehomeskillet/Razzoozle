@@ -207,7 +207,8 @@
     "next": "Next",
     "autoNext": "Auto-advance",
     "autoNextTitle": "Automatically advance to the next question",
-    "finish": "Finish",
+    "finish": "See results",
+    "finishAssignment": "Finish assignment",
     "rank": "Rank {{rank}}",
     "replay": "Play again",
     "trophies": "My trophies",
@@ -746,7 +747,7 @@
     "wrapperAria": "Emoji PIN entry",
     "slotAria": "PIN field {{slot}} of 4: {{emoji}}",
     "pickerLabel": "Emoji picker",
-    "searchPlaceholder": "Search by name …",
+    "searchPlaceholder": "Search emoji…",
     "loading": "Loading …",
     "noResults": "No emoji found"
   },
@@ -756,7 +757,7 @@
     "rosterLabel": "Class list",
     "alreadyJoined": "Joined",
     "selectStudent": "Select {{name}}",
-    "empty": "No students found. Ask your teacher.",
+    "empty": "The class list is empty. Ask your teacher.",
     "noMatch": "No name matches. Check the spelling or clear the search."
   },
   "reveal": {
@@ -787,7 +788,7 @@
     "incomplete": "Enter all six digits from the screen.",
     "unknown": "PIN not found. Check all 6 digits.",
     "identifier": "Identifier (optional)",
-    "identifierHint": "Optional for assignment tracking"
+    "identifierHint": "Only fill this in if you were given an ID."
   },
   "sequencing": {
     "correctOrder": "Correct order",
@@ -846,7 +847,7 @@
     "empty": "No questions"
   },
   "practice": {
-    "banner": "Practice run — score will not be ranked",
+    "banner": "Practice without rankings",
     "finished": "Practice complete",
     "notRanked": "Not ranked — practice only"
   },

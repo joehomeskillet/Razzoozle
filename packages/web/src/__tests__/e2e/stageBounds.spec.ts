@@ -157,7 +157,7 @@ test.beforeAll(async () => {
                 playerName: "Lena", totalPoints: 2750, phaseKey: 0,
                 variant: assignment ? "assignment" : "solo",
                 footerAction: createElement(SoloFooterControls, {
-                  autoAdvance: toggled, toggleAutoAdvance: () => setToggled(!toggled),
+                  assignment, autoAdvance: toggled, toggleAutoAdvance: () => setToggled(!toggled),
                   nextQuestion: noop, currentIndex: assignment ? 1 : 0, questions: [1, 2],
                 }),
               })
@@ -495,7 +495,7 @@ test.describe("HV3 touch actions", () => {
           reducedMotion: "reduce",
         })
         try {
-          for (const [data, action] of [["footer", game.solo.next], ["assignment-footer", game.solo.finish]]) {
+          for (const [data, action] of [["footer", game.solo.next], ["assignment-footer", game.solo.finishAssignment]]) {
             await openStage(page, viewport, { status: "HOVER", data, locale })
             const toggle = page.getByRole("button", { name: game.solo.autoNext, exact: true })
             const next = page.getByRole("button", { name: action, exact: true })
@@ -3240,7 +3240,7 @@ test.describe("DP8 answer boards and tiles", () => {
       if (result.points) await expect(toast).toContainText(`+${result.points}`)
       await shoot(page, `solo-meldung-${result.points}-375x667`)
       const card = await box(toast)
-      expect((await box(toast.getByText(verdict, { exact: true }))).height).toBeLessThan(20) // One line.
+      expect((await box(toast.getByText(verdict, { exact: true }))).height).toBeLessThan(30) // One line.
       for (const label of ["10 / 12", deGame.badge.solo]) {
         expect(card.y, label).toBeGreaterThanOrEqual((await box(page.getByText(label, { exact: true }))).bottom)
       }

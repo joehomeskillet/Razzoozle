@@ -300,7 +300,7 @@ const SubmitInner = ({ onReset, token }: SubmitInnerProps) => {
           {/* Primary column — the question itself. */}
           <div className="flex min-w-0 flex-1 flex-col gap-4">
             <RevealSection index={0} label={t("submit:form.section.name")}>
-              <div className="rounded-2xl bg-white p-4 shadow-sm">
+              <div className="rounded-2xl bg-white p-2 shadow-sm">
                 <label htmlFor={NAME_INPUT_ID} className="sr-only">
                   {t("submit:form.namePlaceholder")}
                 </label>
@@ -326,10 +326,7 @@ const SubmitInner = ({ onReset, token }: SubmitInnerProps) => {
               </div>
             </RevealSection>
 
-            <RevealSection
-              index={1}
-              label={t("quizz:question.config.questionType")}
-            >
+            <RevealSection index={1} label={t("quizz:question.config.questionType")}>
               <div className="rounded-2xl bg-surface p-4 shadow-sm">
                 <QuestionEditorConfig section="type" excludeTypes={EXCLUDED_TYPES} />
               </div>

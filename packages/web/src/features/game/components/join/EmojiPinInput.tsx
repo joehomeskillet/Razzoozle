@@ -11,6 +11,8 @@ interface Props {
   onChange: (next: string[]) => void
   error?: string
   disabled?: boolean
+  /** Counts up when the caller hands over the focus, e.g. after a name was chosen. */
+  focusRequest?: number
 }
 
 // Five columns keep every symbol at least 44 px wide on a 320 px screen.
@@ -32,7 +34,7 @@ function normalizeEmojiSearch(value: string): string {
     .replace(/ß/g, "ss")
 }
 
-const EmojiPinInput = ({ value, onChange, error, disabled = false }: Props) => {
+const EmojiPinInput = ({ value, onChange, error, disabled = false, focusRequest = 0 }: Props) => {
   const { t } = useTranslation()
   const [emojiSet, setEmojiSet] = useState<EmojiPinSetEntry[]>([])
   const [loading, setLoading] = useState(true)
@@ -45,6 +47,13 @@ const EmojiPinInput = ({ value, onChange, error, disabled = false }: Props) => {
   const focusSearch = useRef(true)
   const pickerRef = useRef<HTMLDivElement | null>(null)
   const listRef = useRef<HTMLDivElement | null>(null)
+
+  // The slot only gets the focus. The picker opens when the player activates it.
+  useEffect(() => {
+    if (focusRequest === 0) return
+    slotRefs.current[Math.max(0, value.findIndex((symbol) => !symbol))]?.focus()
+    // oxlint-disable-next-line react-hooks/exhaustive-deps
+  }, [focusRequest])
 
   useEffect(() => {
     if (activeSlot === null) return

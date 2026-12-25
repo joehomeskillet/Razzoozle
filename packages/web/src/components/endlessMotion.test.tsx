@@ -50,17 +50,6 @@ it.each([
   ["4xx page", <AnimatedErrorPage key="b" variant="client" />],
   ["5xx page", <AnimatedErrorPage key="c" variant="server" />],
   ["error page", <AnimatedErrorPage key="d" variant="generic" />],
-  [
-    "solo next button",
-    <SoloFooterControls
-      key="e"
-      autoAdvance={false}
-      toggleAutoAdvance={() => {}}
-      nextQuestion={() => {}}
-      currentIndex={0}
-      questions={[1, 2]}
-    />,
-  ],
 ])("comes to rest on the %s, without a moving shadow", (_name, screen) => {
   renderToStaticMarkup(screen)
   expect(moving).not.toHaveLength(0)
@@ -68,6 +57,19 @@ it.each([
     expect(transition?.repeat ?? 0).toBeLessThanOrEqual(2)
     expect(Object.keys(animate ?? {})).not.toContain("filter")
   }
+})
+
+it("keeps the solo next button still beside the result", () => {
+  renderToStaticMarkup(
+    <SoloFooterControls
+      autoAdvance={false}
+      toggleAutoAdvance={() => {}}
+      nextQuestion={() => {}}
+      currentIndex={0}
+      questions={[1, 2]}
+    />,
+  )
+  expect(moving).toHaveLength(0)
 })
 
 it("moves only the score toast and its trophy", () => {

@@ -745,6 +745,12 @@ describe("Username", () => {
     expectFieldError(DUPLICATE)
   })
 
+  it("uses the same join button as the class form", () => {
+    mount(<Username />)
+    const button = findNode(container!, (node) => node.getAttribute("data-testid") === "join-submit")
+    expect(button?.textContent).toBe(gameDe.classJoin.submit)
+  })
+
   it("puts a general error after the identifier and a name error at the name", () => {
     usePlayerStore.getState().join("game-1", { klassen: false, requireIdentifier: true })
     mount(<Username />)
@@ -786,6 +792,19 @@ describe("PlayerAuthPage error messages", () => {
     expect(option?.getAttribute("aria-selected")).toBe("true")
   })
 
+  it("moves on to the first empty PIN field after a name and keeps the picker closed", () => {
+    mountClassJoin()
+    expect(document.activeElement).toBe(pinSlots()[0])
+    expect(findNode(container!, (node) => node.getAttribute("role") === "combobox")).toBeNull()
+
+    // Correcting the name keeps the PIN and continues where it is incomplete.
+    act(() => reactHandler(pinSlots()[2]!, "onKeyDown")({ key: "Backspace", preventDefault() {} }))
+    act(() => reactHandler(studentSearchNode()!, "onClick")({}))
+    selectClassName()
+    expect(document.activeElement).toBe(pinSlots()[2])
+    expect(pinSlots()[0]?.textContent).toBe(PIN_SYMBOLS[0])
+  })
+
   it("starts a new search when typing after selecting a name with the keyboard", () => {
     usePlayerStore.getState().join("game-1", {
       klassen: true,
@@ -800,7 +819,7 @@ describe("PlayerAuthPage error messages", () => {
     search.focus()
     act(() => reactHandler(search, "onKeyDown")({ key: "ArrowDown", preventDefault() {} }))
     act(() => reactHandler(roster, "onKeyDown")({ key: "Enter", preventDefault() {} }))
-    expect(search.ownerDocument.activeElement).toBe(search)
+    expect(search.ownerDocument.activeElement).toBe(pinSlots()[0])
 
     act(() => reactHandler(search, "onChange")({ target: { value: search.value + "B" } }))
 
@@ -1059,9 +1078,11 @@ describe("PlayerAuthPage error messages", () => {
     expect(
       findNode(container!, (node) => node.getAttribute("data-testid") === "username-input"),
     ).toBeNull()
-    expect(container?.textContent).toContain(gameDe.classJoin.heading)
-    expect(container?.textContent).toContain(gameDe.nameSelect.empty)
-    expect(studentSearchNode()?.getAttribute("aria-describedby")).toBeNull()
+    // One message and nothing to operate.
+    expect(container?.textContent).toBe(gameDe.nameSelect.empty)
+    expect(findNode(container!, (node) => node.getAttribute("role") === "status")?.textContent)
+      .toBe(gameDe.nameSelect.empty)
+    expect(findNode(container!, (node) => ["INPUT", "BUTTON"].includes(node.tagName))).toBeNull()
 
     fireError("errors:game.invalidCredentials")
     const generic = alertNode()
@@ -1069,13 +1090,10 @@ describe("PlayerAuthPage error messages", () => {
     expect(generic?.textContent).toBe(CLASS_GENERIC)
     expect(container?.textContent).not.toContain(errorsDe.game.invalidCredentials)
     expectAlertStyle(generic)
-    expect(studentSearchNode()?.getAttribute("aria-describedby")).toBe("class-roster-error")
-    expect(studentSearchNode()?.getAttribute("aria-invalid")).toBe("true")
 
     fireError("errors:game.notFound")
     expect(alertNode()?.getAttribute("id")).toBe("class-roster-error")
     expect(alertNode()?.textContent).toBe(errorsDe.game.notFound)
-    expect(studentSearchNode()?.getAttribute("aria-describedby")).toBe("class-roster-error")
     expect(toastError).not.toHaveBeenCalled()
     expect(socketHarness.emit).not.toHaveBeenCalled()
   })

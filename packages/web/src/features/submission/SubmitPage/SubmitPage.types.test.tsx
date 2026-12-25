@@ -38,6 +38,11 @@ vi.mock(
   }),
 )
 
+it("names the type section once, because the selector has no visible label", () => {
+  const html = renderToStaticMarkup(<SubmitPage />)
+  expect(html.split("quizz:question.config.questionType")).toHaveLength(2)
+})
+
 it("offers only the types with inputs and renders section labels without uppercase", () => {
   const html = renderToStaticMarkup(<SubmitPage />)
 

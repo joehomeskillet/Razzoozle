@@ -107,12 +107,11 @@ const PlayerNameSelect = ({
 
   const handleRowClick = (studentId: number, alreadyJoined: boolean) => {
     if (!disabled && !alreadyJoined) {
-      const returnToSearch = listContainerRef.current?.contains?.(document.activeElement)
+      // The caller moves the focus on; back in the search it would hide the next step.
       onChange(studentId)
       setSearch("")
       commitActive(null, false)
       setCollapsed(true)
-      if (returnToSearch) searchInputRef.current?.focus()
     }
   }
 
@@ -204,7 +203,6 @@ const PlayerNameSelect = ({
       const entry = filteredRoster.find((item) => item.studentId === active)
       if (entry && !disabled && !entry.alreadyJoined) {
         handleRowClick(entry.studentId, entry.alreadyJoined)
-        searchInputRef.current?.focus()
       }
       return
     }
@@ -235,6 +233,15 @@ const PlayerNameSelect = ({
     if (!next) return
     commitActive(next.studentId, true)
     listContainerRef.current?.focus({ preventScroll: true })
+  }
+
+  // Nothing to search or choose here.
+  if (roster.length === 0) {
+    return (
+      <p role="status" className="text-center text-base font-semibold text-field-ink">
+        {t("game:nameSelect.empty")}
+      </p>
+    )
   }
 
   return (
@@ -368,14 +375,9 @@ const PlayerNameSelect = ({
           aria-live="polite"
           className="rounded-lg border border-[var(--border-hairline)] bg-[var(--surface)] px-4 py-8 text-center text-sm text-field-ink/70"
         >
-          {/* A typo is not a reason to send a pupil to the teacher. */}
-          {roster.length === 0
-            ? t("game:nameSelect.empty", {
-                defaultValue: "No students found. Contact your teacher.",
-              })
-            : t("game:nameSelect.noMatch", {
-                defaultValue: "No name matches. Check the spelling or clear the search.",
-              })}
+          {t("game:nameSelect.noMatch", {
+            defaultValue: "No name matches. Check the spelling or clear the search.",
+          })}
         </div>
       )}
     </div>

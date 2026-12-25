@@ -1,4 +1,3 @@
-import { motion, useReducedMotion } from "motion/react"
 import { useTranslation } from "react-i18next"
 import Button from "@razzoozle/web/components/Button"
 
@@ -13,6 +12,8 @@ interface SoloFooterControlsProps {
   nextQuestion: () => void
   currentIndex: number
   questions: readonly unknown[]
+  /** The last step hands in an assignment instead of only showing the result. */
+  assignment?: boolean
 }
 
 const SoloFooterControls = ({
@@ -22,9 +23,9 @@ const SoloFooterControls = ({
   nextQuestion,
   currentIndex,
   questions,
+  assignment = false,
 }: SoloFooterControlsProps) => {
   const { t } = useTranslation()
-  const reduced = useReducedMotion() ?? false
 
   return (
     <div className={`flex items-center justify-between gap-3${visible ? "" : " invisible"}`}>
@@ -46,8 +47,8 @@ const SoloFooterControls = ({
         >
           <span
             className={
-              "absolute top-0.5 size-4 rounded-full transition-[left] " +
-              (autoAdvance ? "bg-primary-contrast-text left-[18px]" : "bg-white left-0.5")
+              "absolute top-0.5 left-0.5 size-4 rounded-full motion-safe:transition-transform " +
+              (autoAdvance ? "translate-x-4 bg-primary-contrast-text" : "translate-x-0 bg-white")
             }
           />
         </span>
@@ -58,15 +59,7 @@ const SoloFooterControls = ({
           </span>
         </span>
       </button>
-      <motion.div
-        className="shrink-0"
-        animate={reduced || !visible ? undefined : { scale: [1, 1.05, 1] }}
-        transition={
-          reduced
-            ? undefined
-            : { duration: 1.6, repeat: 2, ease: "easeInOut" }
-        }
-      >
+      <div className="shrink-0">
         <Button
           type="button"
           onClick={nextQuestion}
@@ -75,9 +68,9 @@ const SoloFooterControls = ({
         >
           {currentIndex + 1 < questions.length
             ? t("game:solo.next")
-            : t("game:solo.finish")}
+            : t(assignment ? "game:solo.finishAssignment" : "game:solo.finish")}
         </Button>
-      </motion.div>
+      </div>
     </div>
   )
 }

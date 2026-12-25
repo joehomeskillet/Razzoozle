@@ -12,7 +12,7 @@ import { act, type ReactNode } from "react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import SoloAnswers from "./SoloAnswers"
 
-const hapticError = vi.hoisted(() => vi.fn())
+const { hapticError, play } = vi.hoisted(() => ({ hapticError: vi.fn(), play: vi.fn() }))
 
 vi.mock("react-dom", async (original) => ({
   ...(await original<typeof import("react-dom")>()),
@@ -22,7 +22,8 @@ vi.mock("react-i18next", async (original) => ({
   ...(await original<typeof import("react-i18next")>()),
   ...(await import("@razzoozle/web/features/quizz/components/__tests__/editorHarness")).i18nMock,
 }))
-vi.mock("use-sound", () => ({ default: () => [vi.fn(), { stop: vi.fn() }] }))
+vi.mock("use-sound", () => ({ default: () => [play, { stop: vi.fn() }] }))
+vi.mock("@razzoozle/web/components/QuestionMedia", () => ({ default: () => null }))
 vi.mock("@razzoozle/web/features/game/utils/confetti", () => ({ fireCenterSalvo: vi.fn() }))
 vi.mock("@razzoozle/web/features/game/utils/haptics", () => ({
   hapticError, hapticSuccess: vi.fn(), hapticTap: vi.fn(),
@@ -107,29 +108,52 @@ describe("partly right answers", () => {
 })
 
 describe("the player's own word or idea", () => {
-  it("joins the word cloud, counts only the own word and says thanks", () => {
+  it("replaces the examples in the word cloud and says thanks", () => {
     const question = ask("word-cloud", { answers: ["Schnee", "Kalt"] })
     showResult(question, { poll: true, answerText: "Skifahren" })
     expect(byTestId("word-cloud-item-Skifahren")).toBeDefined()
+    expect(byTestId("word-cloud-item-Schnee")).toBeUndefined()
     expect(byTestId("solo-note")).toMatchObject({ role: "status", children: "game:wordCloud.thanks" })
 
     render(null)
     showResult(question, { poll: true, answerText: "Schnee" })
     expect(findAll((p) => p["data-testid"] === "word-cloud-item-Schnee")).toHaveLength(1)
     expect(byTestId("word-cloud-item-Schnee")?.["aria-label"]).toBe("game:wordCloud.wordAria 1")
-    expect(byTestId("word-cloud-item-Kalt")?.["aria-label"]).toBeUndefined()
+    expect(byTestId("word-cloud-item-Kalt")).toBeUndefined()
   })
 
-  it("joins the ideas and says thanks", () => {
+  it("replaces the example ideas and says thanks", () => {
     showResult(ask("brainstorm", { answers: ["Baden"] }), { poll: true, answerText: "Schlitteln" })
     expect(hasText("Schlitteln")).toBe(true)
+    expect(hasText("Baden")).toBe(false)
     expect(byTestId("solo-note")).toMatchObject({ role: "status", children: "game:brainstorm.thanks" })
   })
 
   it("does not say thanks for nothing", () => {
     showResult(ask("brainstorm", { answers: ["Baden"] }), { poll: true })
     expect(byTestId("solo-note")).toBeUndefined()
+    expect(hasText("game:examples")).toBe(true)
+    expect(hasText("Baden")).toBe(true)
   })
+})
+
+it.each([
+  [true, "--state-correct"],
+  [false, "--state-wrong"],
+])("rings the number field after the verdict (%s)", (correct, colour) => {
+  showResult(ask("mathematik", {}), { correct, answerText: "42" }, "practice")
+  expect(byTestId("mathematik-input")?.className).toContain(`ring-[var(${colour})]`)
+})
+
+it.each([
+  ["image", 1],
+  ["audio", 0],
+  ["video", 0],
+] as const)("plays the answer music with %s media %i times", (type, times) => {
+  const question = ask("choice", { answers: ["Bern", "Basel"], media: { type, url: "/clip" } })
+  useSoloStore.setState({ quizzId: "quiz", questions: [question], phase: "answering", answers: [] })
+  render(<SoloAnswers quizzId="quiz" question={question} />)
+  expect(play).toHaveBeenCalledTimes(times)
 })
 
 it("shows a lesson line by line, as in the live game", () => {

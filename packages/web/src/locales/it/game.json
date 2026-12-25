@@ -202,7 +202,8 @@
     "next": "Avanti",
     "autoNext": "Avanzamento auto",
     "autoNextTitle": "Passa automaticamente alla domanda successiva",
-    "finish": "Fine",
+    "finish": "Vedi il risultato",
+    "finishAssignment": "Concludi il compito",
     "rank": "Posto {{rank}}",
     "replay": "Gioca di nuovo",
     "trophies": "I miei trofei",
@@ -746,7 +747,7 @@
     "wrapperAria": "Inserimento PIN emoji",
     "slotAria": "Campo PIN {{slot}} di 4: {{emoji}}",
     "pickerLabel": "Selettore emoji",
-    "searchPlaceholder": "Cerca per nome …",
+    "searchPlaceholder": "Cerca un emoji…",
     "loading": "Caricamento …",
     "noResults": "Nessun emoji trovato"
   },
@@ -756,7 +757,7 @@
     "rosterLabel": "Lista della classe",
     "alreadyJoined": "Unito",
     "selectStudent": "Seleziona {{name}}",
-    "empty": "Nessuno studente trovato. Chiedi al tuo insegnante.",
+    "empty": "La lista della classe è vuota. Chiedi all’insegnante.",
     "noMatch": "Nessun nome corrisponde. Controlla come è scritto o cancella la ricerca."
   },
   "reveal": {
@@ -787,7 +788,7 @@
     "incomplete": "Inserisci tutte e sei le cifre sullo schermo.",
     "unknown": "PIN non trovato. Controlla le 6 cifre.",
     "identifier": "Identificatore (facoltativo)",
-    "identifierHint": "Facoltativo per il tracciamento delle assegnazioni"
+    "identifierHint": "Compila solo se hai ricevuto un codice."
   },
   "sequencing": {
     "correctOrder": "Ordine corretto",
@@ -846,7 +847,7 @@
     "empty": "Nessuna domanda"
   },
   "practice": {
-    "banner": "Esercitazione — punteggio non classificato",
+    "banner": "Esercizio senza classifica",
     "finished": "Esercitazione completata",
     "notRanked": "Non classificato — solo esercitazione"
   },

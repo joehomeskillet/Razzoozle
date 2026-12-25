@@ -5,6 +5,7 @@ import { isUnscoredQuestionType } from "@razzoozle/common/constants"
 import type { Question } from "@razzoozle/common/types/game"
 import Button from "@razzoozle/web/components/Button"
 import Loader from "@razzoozle/web/components/Loader"
+import Markdown from "@razzoozle/web/components/Markdown"
 import QuestionMedia from "@razzoozle/web/components/QuestionMedia"
 import { DropPinDisplay } from "@razzoozle/web/features/game/components/displays/DropPinDisplay"
 import { FillBlankDisplay } from "@razzoozle/web/features/game/components/displays/FillBlankDisplay"
@@ -14,11 +15,16 @@ import { AnswerRevealPanel } from "@razzoozle/web/features/game/components/stage
 import { fetchWithAuth } from "@razzoozle/web/lib/api"
 import { createFileRoute, useNavigate, useParams } from "@tanstack/react-router"
 import { Check } from "lucide-react"
-import { useEffect, useState, type CSSProperties } from "react"
+import { Fragment, useEffect, useState, type CSSProperties } from "react"
 import { useTranslation } from "react-i18next"
 
 type StudyQuestion = Question & { explanation?: string }
 type StudyError = "statusError" | "networkError" | "game:study.assignmentOpen" | "game:study.gameLive" | "game:study.denied"
+
+// Teachers type the parts around a blank without edge spaces. A space goes in,
+// except where a bracket, quote or punctuation mark belongs to the word.
+const OPENS_WORD = /(?:[([{'’„]|(?:^|\s)["“«‘])$/
+const CLOSES_WORD = /^(?:[.,;:!?…)\]}、。，！？；：'’»]|["“”](?!\p{L}))/u
 
 const StudyPage = () => {
   const { id } = useParams({ from: "/quizz/$id/study" })
@@ -105,9 +111,26 @@ const StudyPage = () => {
       }
       case "fill-blank": {
         const options = q.slots?.map((slot) => slot.options[slot.correctIndex])
-        return options?.length && options.every(Boolean)
-          ? <FillBlankDisplay correctOptions={options} />
-          : null
+        if (!options?.length || !options.every(Boolean)) return null
+        if (!q.segments?.some((segment) => segment.trim())) return <FillBlankDisplay correctOptions={options} />
+        return (
+          <div className="rounded-lg bg-state-correct-soft p-3">
+            <p className="text-sm font-semibold">{t("game:study.correctAnswer")}</p>
+            <p className="mt-1 text-lg leading-relaxed">
+              {options.map((option, i) => (
+                <Fragment key={i}>
+                  {q.segments?.[i]}
+                  {OPENS_WORD.test(q.segments?.[i] ?? "") ? "" : " "}
+                  <strong className="rounded-md bg-state-correct box-decoration-clone px-1.5 py-0.5 text-state-correct-text">
+                    {option}
+                  </strong>
+                  {CLOSES_WORD.test(q.segments?.[i + 1] ?? "") ? "" : " "}
+                </Fragment>
+              ))}
+              {q.segments[options.length]}
+            </p>
+          </div>
+        )
       }
       case "sequencing":
         return q.correctOrder?.length && q.items?.length
@@ -129,7 +152,11 @@ const StudyPage = () => {
     if (q.acceptedAnswers?.length) return q.acceptedAnswers.join(" / ")
     if (q.correct != null) return q.unit ? `${q.correct} ${q.unit}` : String(q.correct)
     if (q.chunks?.length) return q.chunks.join(" ")
-    return q.solutions?.map((i) => q.answers?.[i]).filter(Boolean).join(", ")
+    const answers = q.solutions?.flatMap((i) => q.answers?.[i] || [])
+    // Formatted one by one: joined first, signs of two answers could pair up.
+    return answers?.length
+      ? answers.map((answer, i) => <Fragment key={i}>{i > 0 && ", "}<Markdown>{answer}</Markdown></Fragment>)
+      : null
   })()
 
   return (
@@ -158,12 +185,18 @@ const StudyPage = () => {
 
       <section className="rounded-[var(--radius-theme)] border border-hairline bg-surface p-4 shadow-[var(--shadow-flat)]">
         <h2 className="text-xl font-semibold" data-testid="study-question">
-          {q.question}
+          <Markdown>{q.question}</Markdown>
         </h2>
+        {q.type === "wortarten" && q.sentence && (
+          <p className="mt-2 text-lg"><Markdown>{q.sentence}</Markdown></p>
+        )}
         {q.media?.url && !(q.type === "drop-pin" && solution) && (
           <div className="mt-3">
             <QuestionMedia media={q.media} />
           </div>
+        )}
+        {(q.type === "word-cloud" || q.type === "brainstorm") && !!q.answers?.length && (
+          <p className="mt-4 -mb-2 text-sm font-semibold">{t("game:examples")}</p>
         )}
         {q.answers && (
           <ul className="mt-4 flex flex-col gap-2">
@@ -181,7 +214,7 @@ const StudyPage = () => {
                       <span className="sr-only">{t("game:study.correctAnswer")}</span>
                     </>
                   )}
-                  <span>{a}</span>
+                  <Markdown>{a}</Markdown>
                 </li>
               )
             })}
@@ -189,7 +222,7 @@ const StudyPage = () => {
         )}
         {solution && (
           <div className="mt-4" data-testid="study-correct">
-            {typeof solution === "string" ? (
+            {typeof solution === "string" || Array.isArray(solution) ? (
               <div className="rounded-lg bg-state-correct-soft p-3 text-sm">
                 <p className="font-semibold">{t("game:study.correctAnswer")}</p>
                 <p>{solution}</p>

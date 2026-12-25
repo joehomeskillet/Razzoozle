@@ -40,6 +40,38 @@ it.each([true, false])("disables the replay button while the score is unsent (%s
   expect(button?.includes("disabled=\"\"")).toBe(locked)
 })
 
+it.each([
+  ["loading", [], "common:loading"],
+  ["failed", [], undefined],
+  // Without translations the empty text falls back to a dash.
+  [undefined, [], "—"],
+  ["failed", [{ playerName: "Mia", score: 10, answeredAt: "2026-12-25" }], "Mia"],
+] as const)("shows the leaderboard only for what is known (%s)", (leaderboardStatus, leaderboard, text) => {
+  const html = renderToStaticMarkup(
+    <FinishedScreen
+      subject="Quiz"
+      totalPoints={35}
+      leaderboard={[...leaderboard]}
+      playerName="Alex"
+      leaderboardStatus={leaderboardStatus}
+    />,
+  )
+  const list = html.split('data-testid="solo-finished-leaderboard"')[1]
+  if (text) expect(list).toContain(text)
+  else expect(list).toBeUndefined()
+  for (const other of ["common:loading", "—"]) {
+    if (other !== text) expect(html).not.toContain(other)
+  }
+  expect(html).toContain('data-testid="solo-finished-score"')
+})
+
+it("leads home from the result", () => {
+  const html = renderToStaticMarkup(
+    <FinishedScreen subject="Quiz" totalPoints={0} leaderboard={[]} playerName="Alex" />,
+  )
+  expect(/<a href="\/"[^>]*>([^<]*)</.exec(html)?.[1]).toBe("common:home")
+})
+
 it("offers no replay without a handler", () => {
   const html = renderToStaticMarkup(
     <FinishedScreen subject="Quiz" totalPoints={0} leaderboard={[]} playerName="Alex" />,
