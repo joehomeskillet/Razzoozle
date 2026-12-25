@@ -60,19 +60,25 @@ Legacy production databases applied migrations via the **bash script** (`scripts
 
 ### Empty Database vs. Pre-Sqlx
 
-An **empty or partially initialized database** without `_sqlx_migrations` is **NOT** treated as pre-sqlx. `/readyz` verifies that the core legacy schema tables (`games_config`, `quizzes`, `users`, `sessions`, `classes`, `students`, `class_students`, `solo_sessions`, `assignments`) exist before accepting a missing ledger as `PreSqlx`.
+A database without `_sqlx_migrations` is ready only when its schema is already at migration **027**. `/readyz` accepts that missing ledger as `PreSqlx` only after `has_verified_legacy_baseline` in `rust/server/src/migrate.rs` confirms the current objects:
+
+- tables: `games_config`, `quizzes`, `users`, `sessions`, `classes`, `students`, `class_students`, `solo_sessions`, `assignments`, `organizations`, `organization_memberships`, `class_memberships`
+- columns from migrations 023–027: `games_config.experience_modes_enabled`, `games_config.flower_battle_target_level`, `games_config.flower_battle_powerups_enabled`, `games_config.flower_battle_acid_rain_enabled`, `games_config.flower_battle_powerup_threshold`, `quizzes.organization_id`, `users.organization_id`, `classes.organization_id`, `quizzes.visibility`, `solo_sessions.id`, `solo_sessions.token_hash`, `solo_sessions.consumed_at`
+- unique constraint `solo_sessions_token_hash_key` on `solo_sessions`
+
+An empty database, a partial schema, or any older stand fails that check (`Uninitialized`). `/readyz` returns HTTP 503. Run `razzoozle-server migrate` before starting the server.
 
 ### Ledger Semantics
 
 The readiness probe recognizes four database states:
 
-1. **`_sqlx_migrations` table does NOT exist AND core schema tables are missing** (`Uninitialized`)
-   - Status: ✗ Not acceptable (empty or uninitialized database)
+1. **`_sqlx_migrations` table does NOT exist AND the schema is not at 027** (`Uninitialized`)
+   - Status: ✗ Not acceptable (empty database, partial schema, or any older baseline)
    - Readiness check (`/readyz`): ✗ RED (HTTP 503)
    - Action: Run `razzoozle-server migrate` before starting the server
 
-2. **`_sqlx_migrations` table does NOT exist AND core legacy schema tables exist** (`PreSqlx`)
-   - Status: ✓ Acceptable legacy baseline
+2. **`_sqlx_migrations` table does NOT exist AND the schema is verified at 027** (`PreSqlx`)
+   - Status: ✓ Acceptable current baseline without a ledger
    - Readiness check (`/readyz`): ✓ GREEN (with warning in logs)
    - Action: Baseline or run `razzoozle-server migrate` to initialize the ledger
 
