@@ -7,13 +7,11 @@ import type {
   AITestResult,
 } from "@razzoozle/common/types/ai"
 import type { Quizz } from "@razzoozle/common/types/game"
-import { EmptyState } from "@razzoozle/web/features/manager/components/console"
 import {
   useEvent,
   useSocket,
 } from "@razzoozle/web/features/game/contexts/socket-context"
 import { ActionFooterCompact } from "@razzoozle/web/components/ui"
-import { Sparkles } from "lucide-react"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import toast from "react-hot-toast"
 import { useTranslation } from "react-i18next"
@@ -129,7 +127,10 @@ const ConfigAI = () => {
       (message: string) => {
         setTesting(false)
         setGenerating(false)
-        toast.error(t(message))
+        const key = message.startsWith("errors:ai.saveFailed:")
+          ? "errors:ai.saveFailed"
+          : message
+        toast.error(t(key))
       },
       [t],
     ),
@@ -261,11 +262,13 @@ const ConfigAI = () => {
   if (settings === null) {
     return (
       <div className="flex min-h-0 flex-1 flex-col gap-4">
-        <EmptyState
-          icon={Sparkles}
-          headline={t("manager:ai.title")}
-          hint={t("manager:ai.intro")}
+        <PageHeader
+          title={t("manager:ai.title")}
+          subtitle={t("manager:ai.intro")}
         />
+        <p role="status" className="text-sm text-[var(--ink-subtle)]">
+          {t("common:loading")}
+        </p>
       </div>
     )
   }

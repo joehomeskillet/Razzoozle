@@ -1,8 +1,18 @@
 import type { CatalogEntry } from "@razzoozle/common/types/catalog"
+import type { Question } from "@razzoozle/common/types/game"
 
 export type { CatalogEntry }
 
 export type CatalogModalMode = "add" | "edit"
+
+export interface CatalogSaveRequest {
+  /** The entry being edited; absent for a new one. */
+  entryId?: string
+  question: Question
+  tags?: string[]
+  /** Labels to assign once the entry is saved; absent when unchanged. */
+  labelIds?: number[]
+}
 
 export interface CatalogQuestionFormProps {
   mode: CatalogModalMode
@@ -10,9 +20,11 @@ export interface CatalogQuestionFormProps {
   tagsValue: string
   onTagsChange: (value: string) => void
   onClose: () => void
-  onSaveStart: (mode: CatalogModalMode) => void
-  selectedLabelIds?: number[]
-  onLabelIdsChange?: (ids: number[]) => void
+  onSaveStart: (request: CatalogSaveRequest) => void
+  saving: boolean
+  selectedLabelIds: number[]
+  labelsChanged: boolean
+  onLabelIdsChange: (ids: number[]) => void
 }
 
 export interface CatalogQuestionModalProps {
@@ -20,5 +32,6 @@ export interface CatalogQuestionModalProps {
   mode: CatalogModalMode
   editingEntry: CatalogEntry | null
   onClose: () => void
-  onSaveStart: (mode: CatalogModalMode) => void
+  onSaveStart: (request: CatalogSaveRequest) => void
+  saving: boolean
 }

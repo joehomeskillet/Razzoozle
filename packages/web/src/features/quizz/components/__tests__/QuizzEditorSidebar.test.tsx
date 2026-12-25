@@ -1,0 +1,405 @@
+import { EVENTS } from "@razzoozle/common/constants"
+import type { ReactNode } from "react"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+
+import QuizzEditorSidebar from "../QuizzEditorSidebar"
+import {
+  button,
+  byLabel,
+  choice,
+  cleanup,
+  click,
+  editor,
+  emitted,
+  find,
+  findAll,
+  fire,
+  focused,
+  mountEditor,
+  perform,
+  setConnected,
+  setupDom,
+} from "./editorHarness"
+
+const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }))
+const dnd = vi.hoisted(() => ({
+  onDragEnd: (_result: unknown) => {},
+  buttonsMayDrag: false,
+}))
+const picker = vi.hoisted(() => ({ onPick: (_question: unknown) => {} }))
+
+vi.mock("react-hot-toast", () => ({ default: toast }))
+vi.mock("react-i18next", async () => (await import("./editorHarness")).i18nMock)
+vi.mock(
+  "@razzoozle/web/features/game/contexts/socket-context",
+  async () => (await import("./editorHarness")).socketContextMock,
+)
+vi.mock("@razzoozle/web/hooks/useScreenSize", () => ({
+  default: () => ({ width: 1200, height: 800 }),
+}))
+vi.mock("@razzoozle/web/features/theme/store", () => ({
+  useThemeStore: (select: (_state: unknown) => unknown) =>
+    select({
+      theme: {
+        backgrounds: { managerGame: "/media/gone.webp" },
+        colorPrimary: "red",
+        colorSecondary: "blue",
+      },
+    }),
+}))
+vi.mock("@hello-pangea/dnd", () => {
+  const provided = {
+    innerRef: () => {},
+    droppableProps: {},
+    draggableProps: {},
+    dragHandleProps: { "data-drag-handle": true },
+    placeholder: null,
+  }
+
+  return {
+    DragDropContext: ({
+      children,
+      onDragEnd,
+    }: {
+      children: ReactNode
+      onDragEnd: (_result: unknown) => void
+    }) => {
+      dnd.onDragEnd = onDragEnd
+
+      return children
+    },
+    Droppable: ({ children }: { children: (_p: unknown) => ReactNode }) =>
+      children(provided),
+    Draggable: ({
+      children,
+      disableInteractiveElementBlocking = false,
+    }: {
+      children: (_p: unknown, _s: unknown) => ReactNode
+      disableInteractiveElementBlocking?: boolean
+    }) => {
+      dnd.buttonsMayDrag = disableInteractiveElementBlocking
+
+      return children(provided, { isDragging: false })
+    },
+  }
+})
+vi.mock("@razzoozle/web/components/AlertDialog", () => ({
+  default: ({
+    trigger,
+    title,
+    onConfirm,
+  }: {
+    trigger?: ReactNode
+    title: string
+    onConfirm: () => void
+  }) => (
+    <>
+      {trigger}
+      <button data-confirm={title} onClick={onConfirm} />
+    </>
+  ),
+}))
+vi.mock("../CatalogPickerModal", () => ({
+  default: ({ onPick }: { onPick: (_question: unknown) => void }) => {
+    picker.onPick = onPick
+
+    return null
+  },
+}))
+
+const titles = () => editor.questions.map((q) => q.question)
+const selectSlide = (n: number) => click(byLabel(`quizz:selectSlideLabel ${n}`))
+const selectedTitles = () =>
+  findAll((p) => p.role === "checkbox").flatMap((p, i) =>
+    p["aria-checked"] ? [titles()[i]] : [],
+  )
+const deleteSlide = (n: number) =>
+  click(
+    findAll((p) => p["data-confirm"] === "quizz:question.deleteQuestion")[
+      n - 1
+    ],
+  )
+const bulkDelete = () =>
+  click(find((p) => p["data-confirm"] === "quizz:bulkDelete"))
+
+beforeEach(setupDom)
+afterEach(cleanup)
+
+describe("selection", () => {
+  it("keeps pointing at the same question when another one is deleted", () => {
+    mountEditor(
+      <QuizzEditorSidebar />,
+      ["A", "B", "C"].map((q) => choice(q)),
+    )
+    selectSlide(2)
+
+    deleteSlide(1)
+    expect(selectedTitles()).toEqual(["B"])
+
+    bulkDelete()
+    expect(titles()).toEqual(["C"])
+  })
+
+  it("survives reordering", () => {
+    mountEditor(
+      <QuizzEditorSidebar />,
+      ["A", "B", "C"].map((q) => choice(q)),
+    )
+    selectSlide(1)
+
+    perform(() =>
+      dnd.onDragEnd({ source: { index: 0 }, destination: { index: 2 } }),
+    )
+
+    expect(titles()).toEqual(["B", "C", "A"])
+    expect(selectedTitles()).toEqual(["A"])
+  })
+})
+
+describe("card actions", () => {
+  it("duplicates a question directly behind the original", () => {
+    mountEditor(
+      <QuizzEditorSidebar />,
+      ["A", "B"].map((q) => choice(q)),
+    )
+
+    click(
+      findAll((p) => p["aria-label"] === "quizz:question.duplicateQuestion")[0],
+    )
+
+    expect(titles()).toEqual(["A", "A", "B"])
+    expect(editor.currentIndex).toBe(1)
+  })
+
+  it("moves the focus to the next card, or the last one at the end", () => {
+    mountEditor(
+      <QuizzEditorSidebar />,
+      ["A", "B", "C"].map((q) => choice(q)),
+    )
+    const [, b, c] = editor.questions
+
+    deleteSlide(1)
+    expect(focused).toEqual([`slide-${b.id}`])
+
+    deleteSlide(2)
+    expect(titles()).toEqual(["B"])
+    expect(focused).toEqual([`slide-${b.id}`, `slide-${b.id}`])
+    expect(c.id).not.toBe(b.id)
+  })
+
+  it("does not steal the focus when the only question cannot be deleted", () => {
+    mountEditor(<QuizzEditorSidebar />, [choice("A")])
+    selectSlide(1)
+    bulkDelete()
+
+    perform(() => editor.updateQuestion(0, { question: "A2" }))
+
+    expect(titles()).toEqual(["A2"])
+    expect(focused).toEqual([])
+  })
+
+  it("lets a drag start on the handle, which is a button", () => {
+    mountEditor(<QuizzEditorSidebar />, [choice("A")])
+
+    expect(find((p) => p["data-drag-handle"]).type).toBe("button")
+    expect(dnd.buttonsMayDrag).toBe(true)
+  })
+
+  it("replaces a missing theme background with the gradient", () => {
+    mountEditor(<QuizzEditorSidebar />, [choice("A")])
+    const image = find((p) => p.src === "/media/gone.webp")
+
+    perform(image.onError)
+
+    expect(findAll((p) => p.src === "/media/gone.webp")).toEqual([])
+    expect(findAll((p) => !!p.style?.background)).toHaveLength(1)
+  })
+})
+
+describe("inserting from the catalog", () => {
+  it("adds a question without answer tiles unmixed", () => {
+    mountEditor(<QuizzEditorSidebar />, [choice("A")])
+    const slider = {
+      type: "slider" as const,
+      question: "Wie alt?",
+      min: 0,
+      max: 10,
+      correct: 5,
+      cooldown: 5,
+      time: 20,
+    }
+
+    perform(() => picker.onPick(slider))
+
+    const { id: _id, ...inserted } = editor.currentQuestion
+    expect(inserted).toEqual(slider)
+  })
+})
+
+describe("saving to the catalog", () => {
+  const saveCurrent = () => click(button("manager:catalog.saveToCatalog"))
+  const saveSelected = () => click(button("quizz:bulkToCatalog"))
+
+  it("drops blank answers and reports success only after the reply", () => {
+    mountEditor(<QuizzEditorSidebar />, [choice("A", ["x", "y", "", ""])])
+
+    saveCurrent()
+    saveCurrent()
+
+    expect(emitted(EVENTS.CATALOG.ADD)).toEqual([
+      {
+        question: choice("A", ["x", "y"]),
+        source: "editor",
+        clientRef: expect.any(String),
+      },
+    ])
+    expect(toast.success).not.toHaveBeenCalled()
+
+    fire(EVENTS.CATALOG.ADD_SUCCESS, { id: "a" })
+    expect(toast.success).toHaveBeenCalledExactlyOnceWith(
+      "manager:catalog.saved",
+    )
+  })
+
+  it("opens the first incomplete question and sends nothing", () => {
+    mountEditor(<QuizzEditorSidebar />, [choice("A"), choice("")])
+    selectSlide(1)
+    selectSlide(2)
+
+    saveSelected()
+
+    expect(emitted(EVENTS.CATALOG.ADD)).toEqual([])
+    expect(toast.error).toHaveBeenCalledExactlyOnceWith(
+      "quizz:slideLabel 2: errors:quizz.questionEmpty",
+    )
+    expect(editor.currentIndex).toBe(1)
+  })
+
+  it("saves one by one and keeps only the rejected question selected", () => {
+    mountEditor(
+      <QuizzEditorSidebar />,
+      ["A", "B", "C"].map((q) => choice(q)),
+    )
+    selectSlide(1)
+    selectSlide(2)
+    selectSlide(3)
+
+    saveSelected()
+    expect(emitted(EVENTS.CATALOG.ADD)).toHaveLength(1)
+    const [first] = emitted(EVENTS.CATALOG.ADD)
+    fire(EVENTS.CATALOG.ADD_SUCCESS, { id: "a", clientRef: first.clientRef })
+    const [, second] = emitted(EVENTS.CATALOG.ADD)
+    expect(second.clientRef).not.toBe(first.clientRef)
+    fire(EVENTS.CATALOG.ADD_SUCCESS, { id: "a", clientRef: first.clientRef })
+    expect(emitted(EVENTS.CATALOG.ADD)).toHaveLength(2)
+    fire(EVENTS.CATALOG.ERROR, "errors:catalog.saveFailed")
+    fire(EVENTS.CATALOG.ADD_SUCCESS, { id: "c" })
+
+    expect(toast.error).toHaveBeenCalledExactlyOnceWith(
+      "quizz:slideLabel 2: errors:catalog.saveFailed",
+    )
+    expect(toast.success).toHaveBeenCalledExactlyOnceWith(
+      "manager:catalog.savedCount 2",
+    )
+    expect(selectedTitles()).toEqual(["B"])
+  })
+
+  const loseReply = () => {
+    setConnected(false, () => editor.setSubject("neu"))
+    // Unconfirmed: neither reported nor sent a second time.
+    saveCurrent()
+    expect(toast.error).not.toHaveBeenCalled()
+    expect(emitted(EVENTS.CATALOG.LIST)).toEqual([])
+
+    setConnected(true, () => editor.setSubject("neuer"))
+    saveCurrent()
+    expect(emitted(EVENTS.CATALOG.ADD)).toHaveLength(1)
+    expect(emitted(EVENTS.CATALOG.LIST)).toEqual([{ scope: "own" }])
+  }
+
+  it("finds the entry in the catalog when only the reply was lost", () => {
+    mountEditor(<QuizzEditorSidebar />, [choice("A"), choice("B")])
+    selectSlide(1)
+    selectSlide(2)
+    saveSelected()
+    loseReply()
+
+    // The database returns object keys in its own order.
+    const stored = Object.fromEntries(Object.entries(choice("A")).reverse())
+    const addedAt = new Date(Date.now() - 60_000).toISOString()
+    fire(EVENTS.CATALOG.DATA, [{ id: "a", question: stored, addedAt }])
+    expect(selectedTitles()).toEqual(["B"])
+    expect(
+      emitted(EVENTS.CATALOG.ADD).map(({ question }) => question.question),
+    ).toEqual(["A", "B"])
+
+    // A later list does not confirm the running request.
+    fire(EVENTS.CATALOG.DATA, [])
+    fire(EVENTS.CATALOG.ADD_SUCCESS, { id: "b" })
+    expect(toast.error).not.toHaveBeenCalled()
+    expect(toast.success).toHaveBeenCalledExactlyOnceWith(
+      "manager:catalog.savedCount 2",
+    )
+  })
+
+  it("does not take an older entry with the same question for the new one", () => {
+    mountEditor(<QuizzEditorSidebar />, [choice("A"), choice("A")])
+    const olderEntry = {
+      id: "a-2",
+      question: choice("A"),
+      addedAt: new Date(Date.now() + 60_000).toISOString(),
+    }
+    fire(EVENTS.CATALOG.DATA, [olderEntry])
+    selectSlide(1)
+    selectSlide(2)
+    saveSelected()
+    fire(EVENTS.CATALOG.ADD_SUCCESS, { id: "a" })
+    setConnected(false, () => editor.setSubject("neu"))
+    setConnected(true, () => editor.setSubject("neuer"))
+
+    fire(EVENTS.CATALOG.DATA, [
+      // Just confirmed for slide 1; the server clock is ahead of this device.
+      {
+        id: "a",
+        question: choice("A"),
+        addedAt: new Date(Date.now() + 60_000).toISOString(),
+      },
+      olderEntry,
+    ])
+
+    expect(toast.success).toHaveBeenCalledExactlyOnceWith(
+      "manager:catalog.saved",
+    )
+    expect(toast.error).toHaveBeenCalledExactlyOnceWith(
+      "quizz:slideLabel 2: errors:catalog.saveFailed",
+    )
+    expect(findAll((p) => p.role === "checkbox" && p["aria-checked"])).toHaveLength(1)
+  })
+
+  it("can be repeated when the lost request never arrived", () => {
+    mountEditor(<QuizzEditorSidebar />, [choice("A")])
+    saveCurrent()
+    loseReply()
+
+    fire(EVENTS.CATALOG.DATA, [{ id: "b", question: choice("B") }])
+    expect(toast.success).not.toHaveBeenCalled()
+    expect(toast.error).toHaveBeenCalledExactlyOnceWith(
+      "quizz:slideLabel 1: errors:catalog.saveFailed",
+    )
+
+    saveCurrent()
+    expect(emitted(EVENTS.CATALOG.ADD)).toHaveLength(2)
+  })
+
+  it("sends nothing while offline", () => {
+    mountEditor(<QuizzEditorSidebar />, [choice("A")])
+    setConnected(false, () => editor.setSubject("neu"))
+
+    saveCurrent()
+
+    expect(emitted(EVENTS.CATALOG.ADD)).toEqual([])
+    expect(toast.error).toHaveBeenCalledExactlyOnceWith(
+      "errors:catalog.saveFailed",
+    )
+  })
+})

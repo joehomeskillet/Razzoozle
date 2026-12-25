@@ -297,13 +297,11 @@ export function ActionFooterHostSlot({ className }: { className?: string }) {
       ref={host.setTarget}
       data-testid="console-action-footer-host"
       data-registered={host.registrationCount}
-      aria-label={t("aria.actionFooter", {
-        defaultValue: "Page actions",
-      })}
+      aria-label={t("aria.actionFooter")}
       className={clsx(
         "shrink-0",
         ACTION_FOOTER_MIN_HEIGHT_CLASS,
-        ACTION_FOOTER_GRADIENT_CLASS,
+        "bg-[var(--surface)]",
         // Always-visible chrome — Lead-Decision 2026-08-02: footer slot must
         // keep its reserved band even when no actions are portaled in, so the
         // layout is identical across tabs (e.g. AI tab has zero actions today).

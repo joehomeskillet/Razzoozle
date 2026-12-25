@@ -21,10 +21,12 @@ impl GameRegistry {
     /// the empty-grace reaper's job, handled separately (cleanup_empty_games).
     ///
     /// #128 — Additionally, games in RUNNING phase with an unresolvable manager
-    /// socket are evicted immediately once stale, without waiting for all players
-    /// to disconnect. This prevents crashed manager sessions from leaving zombies
-    /// (the manager dies mid-game, never sends LEAVE, so empty_grace never triggers).
-    /// RESET is emitted to the room before removal so connected players are notified.
+    /// socket are evicted once stale, even if bots still count as connected. This
+    /// prevents crashed manager sessions from leaving zombies (the manager dies
+    /// mid-game, never sends LEAVE, so empty_grace never triggers).
+    /// While real players are connected the game is kept. The TTL runs from the
+    /// last disconnect, which mark_player_disconnected records.
+    /// RESET is emitted to the room before removal so the room is notified.
     pub fn evict_stale_games(&mut self, io: &SocketIo) {
         let now = get_now_ms();
 
@@ -33,7 +35,7 @@ impl GameRegistry {
         let mut abandoned_running_games: Vec<String> = Vec::new(); // game_ids
 
         for game_ref in self.games_by_id.values() {
-            let game = Self::lock_game_recover(game_ref);
+            let mut game = Self::lock_game_recover(game_ref);
             if !game.is_stale(now) {
                 continue;
             }
@@ -46,11 +48,13 @@ impl GameRegistry {
                 .is_some();
 
             // #128: Check if this is a RUNNING game with an unresolvable manager.
-            // If so, evict immediately — don't wait for has_connected_players to clear.
+            // If so, evict unless real players are still connected.
             let is_running = game.engine.phase != GamePhase::ShowRoom
                 && game.engine.phase != GamePhase::Finished;
 
-            if is_running && !manager_alive {
+            if is_running && !manager_alive && game.has_connected_humans() {
+                game.touch();
+            } else if is_running && !manager_alive {
                 warn!(
                     "Evicting abandoned RUNNING game: gameId={}, inviteCode={}, phase={:?}, \
                      manager_socket_id={}, last_activity_ms={}, now_ms={}",
@@ -70,26 +74,19 @@ impl GameRegistry {
                 continue;
             } else {
                 // Stale with no connected players and no manager: normal eviction
-                stale_games.push(game.invite_code.clone());
+                stale_games.push(game.game_id.clone());
             }
         }
 
         // Handle normal stale games (no players, no manager, not RUNNING)
-        for invite_code in stale_games {
-            if let Some(game_ref) = self.games_by_code.remove(&invite_code) {
-                let game = Self::lock_game_recover(&game_ref);
-                self.games_by_id.remove(&game.game_id);
-                for player in &game.players {
-                    self.socket_to_game.remove(&player.id);
-                }
-                crate::socket::metrics::clear_room(&game.game_id);
-            }
+        for game_id in stale_games {
+            self.remove_game(&game_id);
         }
 
         // Handle abandoned RUNNING games: emit RESET to room before removal
         // (same pattern as register_end_game, ensuring all registry indices are cleaned)
         for game_id in abandoned_running_games {
-            // Emit RESET to notify any still-connected players
+            // Emit RESET to notify displays still in the room
             io.to(game_id.clone())
                 .emit(constants::game::RESET, "errors:game.managerDisconnected")
                 .ok();
@@ -107,8 +104,18 @@ impl GameRegistry {
         // Try to find the game by id and remove it
         if let Some(game_ref) = self.games_by_id.remove(game_id) {
             let game = Self::lock_game_recover(&game_ref);
-            // Also remove from games_by_code lookup
-            self.games_by_code.remove(&game.invite_code);
+            Self::queue_finished_result(&mut self.result_outbox, &game);
+            if self.result_outbox.get(game_id).is_some_and(Option::is_none) {
+                self.result_outbox.remove(game_id);
+            }
+            // Older snapshots can carry duplicate codes.
+            if self
+                .games_by_code
+                .get(&game.invite_code)
+                .is_some_and(|indexed| std::sync::Arc::ptr_eq(indexed, &game_ref))
+            {
+                self.games_by_code.remove(&game.invite_code);
+            }
             // Remove all players from the socket_to_game index
             for player in &game.players {
                 self.socket_to_game.remove(&player.id);
@@ -146,6 +153,7 @@ impl GameRegistry {
             {
                 let removed_player_socket_id = game.players[player_index].id.clone();
                 let client_id = game.players[player_index].client_id.clone();
+                let was_connected = game.players[player_index].connected;
 
                 let removed = if game.engine.phase == razzoozle_engine::state::GamePhase::ShowRoom
                     && lobby_hard_remove
@@ -168,6 +176,13 @@ impl GameRegistry {
                     false
                 };
 
+                // Both idle deadlines run from the moment the last real player
+                // left, not from the last time a sweep saw them connected.
+                let last_human_left = was_connected && !game.has_connected_humans();
+                if last_human_left {
+                    game.touch();
+                }
+
                 let result = (
                     game.game_id.clone(),
                     game.manager_socket_id.clone(),
@@ -176,6 +191,12 @@ impl GameRegistry {
                     removed,
                 );
                 drop(game);
+                if last_human_left {
+                    if let Some(entry) = self.empty_games.iter_mut().find(|e| e.game_id == result.0)
+                    {
+                        entry.marked_at_ms = get_now_ms();
+                    }
+                }
                 // Either way this socket_id is dead: hard-removed, or kept as
                 // a disconnected slot that will get a BRAND NEW socket_id on
                 // reconnect (this one is never looked up again).

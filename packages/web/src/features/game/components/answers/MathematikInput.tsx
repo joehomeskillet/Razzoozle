@@ -40,7 +40,7 @@ export default function MathematikInput({
         }}
         disabled={disabled}
         placeholder={decimalsHint || t("game:typeAnswerPlaceholder")}
-        aria-label="Numeric answer"
+        aria-label={t("game:mathematik.inputAria")}
         autoFocus
         className={clsx(
           ANSWER_TILE_SURFACE,

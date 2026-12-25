@@ -24,16 +24,29 @@ export const usePyramidPlayerStatusSync = (): void => {
     (s) => s.receivePyramidExperienceTransition,
   )
   const { clientId } = useSocket()
-  const gameIdForGrantEvents = usePlayerStore((s) => s.gameId)
+  const gameId = usePlayerStore((s) => s.gameId)
+  const hydratePyramidPlayerStatus = usePlayerStore(
+    (s) => s.hydratePyramidPlayerStatus,
+  )
   const setCountItem = useItemRegistryStore((s) => s.setCount)
 
   useEvent(EVENTS.EXPERIENCE.TRANSITION, (transition) => {
     receivePyramidExperienceTransition(transition)
   })
 
+  // The own team and the item counts arrive here right before each
+  // SELECT_ANSWER, so the item buttons also work without a reconnect.
+  useEvent(EVENTS.PLAYER.PYRAMID_STATUS, (status) => {
+    if (!clientId || !gameId || status.gameId !== gameId) return
+
+    setCountItem(gameId, clientId, "skip", status.itemCounts.skip)
+    setCountItem(gameId, clientId, "push-down", status.itemCounts.pushDown)
+    hydratePyramidPlayerStatus(status, gameId)
+  })
+
   // W3-D: Listen for server-authoritative grant events (R-6 connected-only delivery)
   useEvent(EVENTS.PLAYER.ITEM_GRANTED, (payload: PlayerItemGranted) => {
-    if (!clientId || payload.gameId !== gameIdForGrantEvents) return
+    if (!clientId || payload.gameId !== gameId) return
 
     // Server sends newCount as authoritative post-grant; set it directly (R-6).
     setCountItem(payload.gameId, clientId, payload.itemId, payload.newCount)

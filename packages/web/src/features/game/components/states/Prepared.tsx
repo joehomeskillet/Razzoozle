@@ -1,6 +1,7 @@
 import type { CommonStatusDataMap } from "@razzoozle/common/types/game/status"
 import { useReveal } from "@razzoozle/web/features/game/animation/presets"
 import {
+  ANSWER_TILE_SURFACE,
   answerColor,
   answerLabel,
 } from "@razzoozle/web/features/game/utils/answers"
@@ -21,7 +22,7 @@ const Prepared = ({ data: { totalAnswers, questionNumber, type } }: Props) => {
 
   const tileGrid = (n: number) => (
     <motion.div
-      className="grid aspect-square w-60 grid-cols-2 gap-4 rounded-2xl bg-[var(--surface-muted)] p-5 md:w-60"
+      className={`grid aspect-square w-60 grid-cols-2 gap-4 p-5 md:w-60 ${ANSWER_TILE_SURFACE}`}
       variants={reveal.pop(0.92)}
       transition={reveal.spring}
     >
@@ -29,7 +30,7 @@ const Prepared = ({ data: { totalAnswers, questionNumber, type } }: Props) => {
         <div
           key={key}
           className={clsx(
-            "button shadow-inset flex aspect-square h-full w-full items-center justify-center rounded-2xl border border-[var(--border-hairline)]",
+            "button flex aspect-square h-full w-full items-center justify-center rounded-2xl border border-[var(--border-hairline)]",
             answerColor(key),
           )}
         >
@@ -46,7 +47,7 @@ const Prepared = ({ data: { totalAnswers, questionNumber, type } }: Props) => {
       aria-hidden="true"
       variants={reveal.pop(0.92)}
       transition={reveal.spring}
-      className="flex aspect-[5/2] w-60 items-center rounded-[var(--radius-theme)] border border-[var(--border-hairline)] bg-white px-6 shadow-[var(--shadow-flat)]"
+      className={`flex aspect-[5/2] w-60 items-center px-6 ${ANSWER_TILE_SURFACE}`}
     >
       <div className="relative h-2 w-full rounded-full bg-[color:var(--surface-muted)]/25">
         <span className="absolute top-1/2 left-1/2 size-7 -translate-x-1/2 -translate-y-1/2 rounded-full border border-[var(--border-hairline)] bg-[var(--color-accent)] shadow-[var(--shadow-flat)]" />
@@ -59,7 +60,7 @@ const Prepared = ({ data: { totalAnswers, questionNumber, type } }: Props) => {
       aria-hidden="true"
       variants={reveal.pop(0.92)}
       transition={reveal.spring}
-      className="flex aspect-[5/2] w-60 items-center gap-2 rounded-[var(--radius-theme)] border border-[var(--border-hairline)] bg-white px-6 shadow-[var(--shadow-flat)]"
+      className={`flex aspect-[5/2] w-60 items-center gap-2 px-6 ${ANSWER_TILE_SURFACE}`}
     >
       <span className="h-3 w-2/3 rounded-full bg-[color:var(--surface-muted)]/30" />
       <motion.span
@@ -75,7 +76,7 @@ const Prepared = ({ data: { totalAnswers, questionNumber, type } }: Props) => {
       aria-hidden="true"
       variants={reveal.pop(0.92)}
       transition={reveal.spring}
-      className="flex aspect-[5/2] w-60 flex-wrap content-center items-center justify-center gap-2 rounded-2xl bg-[var(--surface-muted)] p-4"
+      className={`flex aspect-[5/2] w-60 flex-wrap content-center items-center justify-center gap-2 p-4 ${ANSWER_TILE_SURFACE}`}
     >
       {[0, 1, 2, 3].map((i) => (
         <span
@@ -95,7 +96,7 @@ const Prepared = ({ data: { totalAnswers, questionNumber, type } }: Props) => {
       aria-hidden="true"
       variants={reveal.pop(0.92)}
       transition={reveal.spring}
-      className="flex aspect-[5/2] w-60 flex-wrap content-center items-center justify-center gap-2 rounded-2xl bg-[var(--surface-muted)] p-4"
+      className={`flex aspect-[5/2] w-60 flex-wrap content-center items-center justify-center gap-2 p-4 ${ANSWER_TILE_SURFACE}`}
     >
       {[1, 2, 3, 4].map((n) => (
         <span

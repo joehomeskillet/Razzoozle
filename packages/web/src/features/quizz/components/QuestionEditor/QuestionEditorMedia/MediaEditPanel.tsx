@@ -6,6 +6,8 @@ import type { Dispatch, SetStateAction } from "react"
 import { useTranslation } from "react-i18next"
 
 interface MediaEditPanelProps {
+  /** A media request is running, possibly for another question. */
+  busy?: boolean
   canEditImage: boolean
   editPrompt: string
   setEditPrompt: Dispatch<SetStateAction<string>>
@@ -17,6 +19,7 @@ interface MediaEditPanelProps {
 }
 
 const MediaEditPanel = ({
+  busy = false,
   canEditImage,
   editPrompt,
   setEditPrompt,
@@ -52,7 +55,7 @@ const MediaEditPanel = ({
             size="sm"
             className="min-h-11"
             onClick={handleEdit}
-            disabled={editing || uploading || !editPrompt.trim()}
+            disabled={busy || editing || uploading || !editPrompt.trim()}
             classNameContent="gap-1.5"
           >
             {editing ? (
@@ -79,7 +82,7 @@ const MediaEditPanel = ({
         className="min-h-11"
         classNameContent="gap-1.5"
         onClick={handleUploadClick}
-        disabled={uploading || editing}
+        disabled={busy || uploading || editing}
         aria-busy={uploading}
       >
         {uploading ? (

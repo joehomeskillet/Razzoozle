@@ -37,6 +37,17 @@ async fn quiz_router(pool: Option<PgPool>) -> Router {
             user_cache: Arc::new(RwLock::new(None)),
             ..ctx.clone()
         };
+        socket.on("test:refreshConfig", {
+            let ctx = ctx.clone();
+            move |socket: SocketRef| {
+                let ctx = ctx.clone();
+                async move {
+                    crate::socket::manager::config_helper::build_and_emit_config(&socket, &ctx)
+                        .await;
+                    socket.emit("test:refreshComplete", &()).unwrap();
+                }
+            }
+        });
         register(&socket, ctx);
     });
     Router::new().layer(layer)
@@ -100,6 +111,105 @@ async fn r1_quiz_socket_requires_session() {
     let client = connect(&router, None).await;
     let response = quiz_event(&router, &client, "quizz:delete", json!("missing")).await;
     assert_eq!(response[0], "manager:unauthorized");
+}
+
+async fn refresh_config(router: &Router, uri: &str) -> Option<Value> {
+    poll_request(
+        router,
+        Method::POST,
+        uri,
+        "42[\"test:refreshConfig\"]".into(),
+    )
+    .await;
+    let mut config = None;
+    loop {
+        let batch = poll_request(router, Method::GET, uri, String::new()).await;
+        for packet in batch.split('\x1e').filter_map(|p| p.strip_prefix("42")) {
+            let event: Value = serde_json::from_str(packet).unwrap();
+            match event[0].as_str() {
+                Some("manager:config") => config = Some(event[1].clone()),
+                Some("test:refreshComplete") => return config,
+                _ => panic!("unexpected refresh event"),
+            }
+        }
+    }
+}
+
+#[tokio::test]
+async fn v2_config_refresh_without_session_emits_no_config() {
+    let router = quiz_router(None).await;
+    let client = connect(&router, None).await;
+    assert!(refresh_config(&router, &client).await.is_none());
+}
+
+#[tokio::test]
+#[ignore = "requires disposable PostgreSQL"]
+async fn v2_config_refresh_respects_current_session_and_role() {
+    let pool = PgPool::connect(&std::env::var("DATABASE_URL").expect("set test DATABASE_URL"))
+        .await
+        .expect("connect to disposable PostgreSQL");
+    let fixture = Uuid::new_v4();
+    let admin = users::create_user(&pool, &format!("v2-admin-{fixture}"), "test-only", "admin")
+        .await
+        .unwrap();
+    let owner = users::create_user(&pool, &format!("v2-owner-{fixture}"), "test-only", "user")
+        .await
+        .unwrap();
+    let own_quiz = format!("v2-own-{fixture}");
+    let foreign_quiz = format!("v2-foreign-{fixture}");
+    for (quiz, user) in [(&own_quiz, admin), (&foreign_quiz, owner)] {
+        crate::db::create_quiz(&Some(pool.clone()), quiz, quiz, json!([]), None, Some(user))
+            .await
+            .unwrap();
+    }
+
+    let token = users::mint_session(&pool, admin, 1).await.unwrap();
+    let router = quiz_router(Some(pool.clone())).await;
+    let client = connect(&router, Some(&token)).await;
+    let admin_config = refresh_config(&router, &client).await.unwrap();
+
+    sqlx::query("UPDATE users SET role = 'lehrkraft' WHERE id = $1")
+        .bind(admin)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let teacher_config = refresh_config(&router, &client).await.unwrap();
+
+    sqlx::query("UPDATE sessions SET expires_at = now() WHERE user_id = $1")
+        .bind(admin)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let expired_config = refresh_config(&router, &client).await;
+
+    sqlx::query("DELETE FROM quizzes WHERE id IN ($1, $2)")
+        .bind(&own_quiz)
+        .bind(&foreign_quiz)
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query("DELETE FROM users WHERE id IN ($1, $2)")
+        .bind(admin)
+        .bind(owner)
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    let contains_quiz = |config: &Value, id: &str| {
+        config["quizz"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|quiz| quiz["id"] == id)
+    };
+    assert!(contains_quiz(&admin_config, &own_quiz));
+    assert!(contains_quiz(&admin_config, &foreign_quiz));
+    assert!(contains_quiz(&teacher_config, &own_quiz));
+    assert!(!contains_quiz(&teacher_config, &foreign_quiz));
+    assert!(
+        expired_config.is_none(),
+        "expired session received manager:config"
+    );
 }
 
 #[tokio::test]

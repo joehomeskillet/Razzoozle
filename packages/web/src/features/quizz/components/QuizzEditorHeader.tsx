@@ -49,9 +49,10 @@ export interface EditorFieldIssue {
 export const EditorFeedbackContext = createContext<{
   setIssue: (issue: EditorFieldIssue | null) => void
   clearDraft: (saved?: boolean) => void
+  persistDraft: () => boolean
   draftVersion: string | null | undefined
   draftOffered: boolean
-}>({ setIssue: () => {}, clearDraft: () => {}, draftVersion: undefined, draftOffered: false })
+}>({ setIssue: () => {}, clearDraft: () => {}, persistDraft: () => false, draftVersion: undefined, draftOffered: false })
 
 interface SaveRequest {
   kind: "create" | "update" | "template"
@@ -72,7 +73,7 @@ const QuizzEditorHeader = ({ templateMode, onCreated, onReload }: QuizzEditorHea
     quizzId, updatedAt, subject, setSubject, themeId, setThemeId,
     questions, setCurrentIndex, isDirty, createSnapshot, markSaved,
   } = useQuizzEditor()
-  const { setIssue, clearDraft, draftVersion, draftOffered } = useContext(EditorFeedbackContext)
+  const { setIssue, clearDraft, persistDraft, draftVersion, draftOffered } = useContext(EditorFeedbackContext)
   const themeTemplates = useManagerStore((state) => state.config?.themeTemplates)
   const role = useManagerStore((state) => state.role)
   const { socket, isConnected } = useSocket()
@@ -229,6 +230,9 @@ const QuizzEditorHeader = ({ templateMode, onCreated, onReload }: QuizzEditorHea
   useEvent(EVENTS.QUIZZ.ERROR, (message) => {
     if (pending.current && pending.current.kind !== "template") failSave(message)
   })
+  useEvent(EVENTS.MANAGER.UNAUTHORIZED, () => {
+    if (pending.current && pending.current.kind !== "template") failSave("quizz:editor.saveUnauthorized")
+  })
 
   useEffect(() => {
     if (!isConnected && pending.current && pending.current.kind !== "template") {
@@ -371,9 +375,22 @@ const QuizzEditorHeader = ({ templateMode, onCreated, onReload }: QuizzEditorHea
       </div>
 
       {saveStatus === "unconfirmed" && (
-        <p role="status" className="basis-full rounded-lg bg-status-pending-bg px-2 py-1 text-xs text-status-pending-text">
-          {t("quizz:editor.saveTimeout")}
-        </p>
+        <div className="flex basis-full flex-wrap items-center gap-2 rounded-lg bg-status-pending-bg px-2 py-1 text-xs text-status-pending-text">
+          <p role="status" className="min-w-0 flex-1">
+            {t("quizz:editor.saveTimeout")}
+            {pending.current?.kind === "create" && <> {t("quizz:editor.saveTimeoutCreate")}</>}
+          </p>
+          <Button size="sm" variant="secondary" className="min-h-11" onClick={() => {
+            if (isDirty && !persistDraft()) {
+              toast.error(t("quizz:editor.draftPersistFailed"))
+              return
+            }
+            // A fresh connection keeps late replies from this save out of the next session.
+            window.location.reload()
+          }}>
+            {t("quizz:editor.reload")}
+          </Button>
+        </div>
       )}
 
       <RadixAlertDialog.Root
@@ -387,7 +404,7 @@ const QuizzEditorHeader = ({ templateMode, onCreated, onReload }: QuizzEditorHea
       >
         <RadixAlertDialog.Portal>
           <RadixAlertDialog.Overlay className="fixed inset-0 z-50 bg-black/40" />
-          <RadixAlertDialog.Content className="fixed top-1/2 left-1/2 z-50 w-11/12 max-w-lg -translate-x-1/2 -translate-y-1/2 rounded-[var(--radius-theme)] bg-[var(--surface)] p-5 shadow-xl">
+          <RadixAlertDialog.Content className="console-shell fixed top-1/2 left-1/2 z-50 w-11/12 max-w-lg -translate-x-1/2 -translate-y-1/2 rounded-[var(--radius-theme)] bg-[var(--surface)] p-5 shadow-xl">
             <RadixAlertDialog.Title className="text-lg font-semibold text-[var(--ink)]">
               {t(dialog === "conflict" ? "quizz:editor.conflictTitle" : "manager:editor.leaveTitle")}
             </RadixAlertDialog.Title>

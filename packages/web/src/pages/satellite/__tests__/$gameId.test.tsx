@@ -35,6 +35,7 @@ vi.mock("@tanstack/react-router", () => ({
     (definition: object): object =>
       definition,
   useParams: () => ({ gameId: "satellite-game" }),
+  useNavigate: () => vi.fn(),
 }))
 
 vi.mock("@razzoozle/web/features/game/hooks/useManagerGameSession", () => ({
@@ -72,7 +73,8 @@ vi.mock(
 )
 
 vi.mock("@razzoozle/web/features/game/contexts/socket-context", () => ({
-  socketClient: { emit: vi.fn() },
+  useSocket: () => ({ socket: { connected: false, emit: vi.fn() } }),
+  useEvent: () => {},
 }))
 
 import { SatelliteManagerPage } from "../$gameId"

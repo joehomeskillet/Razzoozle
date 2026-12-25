@@ -32,7 +32,6 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tokio::sync::{Notify, RwLock};
 use tracing::{info, warn};
-use uuid::Uuid;
 
 use super::cooldown::{run_cooldown, run_cooldown_with_deadline};
 use super::reveal_helpers::perform_reveal_and_broadcast;
@@ -51,7 +50,7 @@ pub(crate) use payloads::build_select_answer_data;
 pub(crate) mod offer_timing_test;
 pub(crate) mod pyramid_items_emit;
 pub(crate) mod timing;
-use pyramid_items_emit::emit_pyramid_item_grants;
+use pyramid_items_emit::{emit_pyramid_item_grants, emit_pyramid_player_statuses};
 pub(crate) use timing::dwell_auto_or_manual;
 pub use timing::request_abort;
 
@@ -241,6 +240,8 @@ async fn open_question(
         shuffled_chunks,
         shuffled_items,
     );
+    // Before SELECT_ANSWER, so the item buttons are there when answering opens.
+    emit_pyramid_player_statuses(io, game_id, &game_ref.lock().unwrap());
     let select_status = GameStatus::SelectAnswer(select_data);
     broadcast_status(io, game_ref, game_id, &select_status);
 
@@ -636,7 +637,79 @@ async fn run_lifecycle_from(
     }
 }
 
-/// Persist the final result and broadcast FINISHED to the manager and every
+#[derive(Debug, serde::Serialize, serde::Deserialize)]
+pub(crate) struct PendingGameResult {
+    pub(crate) game_id: String,
+    // This UUID is also the share capability. The game ID is sent to players.
+    #[serde(default = "uuid::Uuid::new_v4")]
+    result_id: uuid::Uuid,
+    quiz_id: String,
+    subject: String,
+    date: chrono::DateTime<chrono::Utc>,
+    players: serde_json::Value,
+    questions: serde_json::Value,
+    recap: Option<serde_json::Value>,
+    owner_user_id: Option<i64>,
+}
+
+impl PendingGameResult {
+    pub(crate) fn from_game(game: &Game) -> Self {
+        let players: Vec<_> = game
+            .engine
+            .sorted_leaderboard()
+            .into_iter()
+            .enumerate()
+            .map(
+                |(index, player)| razzoozle_protocol::results_display::GameResultPlayer {
+                    username: player.username,
+                    points: player.points,
+                    rank: (index + 1) as i32,
+                },
+            )
+            .collect();
+        let (recap, questions) = payloads::build_recap_and_questions(&game.engine);
+        Self {
+            game_id: game.game_id.clone(),
+            result_id: uuid::Uuid::new_v4(),
+            quiz_id: game.quiz_id.clone(),
+            subject: game.engine.quiz.subject.clone(),
+            date: chrono::Utc::now(),
+            players: serde_json::json!(players),
+            questions,
+            recap,
+            owner_user_id: game.owner_user_id,
+        }
+    }
+
+    pub(crate) async fn persist(&self, pool: &Option<sqlx::PgPool>) -> Result<(), String> {
+        let result_id = self.result_id.to_string();
+        let result = db::insert_result(
+            pool,
+            &result_id,
+            Some(&self.quiz_id),
+            &self.subject,
+            self.date,
+            &self.players,
+            Some(&self.questions),
+            self.recap.as_ref(),
+            self.owner_user_id,
+        )
+        .await;
+        match result {
+            Ok(_) => Ok(()),
+            Err(error) => {
+                // An earlier attempt can have committed before its snapshot was acknowledged.
+                if db::get_result_by_id(pool, &result_id, None).await.is_some() {
+                    Ok(())
+                } else {
+                    Err(error)
+                }
+            }
+        }
+    }
+}
+
+/// Broadcast FINISHED to the manager and every
 /// player (personalized rank + own recap). Reached from both FINISHED sites in
 /// the loop (leaderboard_view on the last round, and next_or_finish) and from
 /// `resume_game_lifecycle` when a restart landed post-reveal on the last
@@ -644,15 +717,14 @@ async fn run_lifecycle_from(
 /// already settled in `engine.players`.
 ///
 /// Callers should prefer [`flower_battle_tick::finish_once`] so double-reveal /
-/// retry never re-persists or re-broadcasts (WP #933 idempotency).
+/// retry never re-broadcasts (WP #933 idempotency).
 pub(crate) async fn finish_and_broadcast(
     io: &SocketIo,
     game_ref: &Arc<Mutex<Game>>,
     game_id: &str,
-    db_pool: &Option<sqlx::PgPool>,
+    _db_pool: &Option<sqlx::PgPool>,
 ) {
-    // Idempotency: network-retry / double early-finish must never re-persist
-    // or re-broadcast FINISHED (WP #933).
+    // The snapshot worker persists terminal games independently of the broadcast.
     {
         let mut game = game_ref.lock().unwrap();
         if game.finish_broadcast_done {
@@ -667,83 +739,15 @@ pub(crate) async fn finish_and_broadcast(
     }
 
     info!("Game finished: gameId={}", game_id);
-    let (subject, players_json, quiz_id, owner_user_id) = {
-        let game = game_ref.lock().unwrap();
-        let players: Vec<razzoozle_protocol::results_display::GameResultPlayer> = {
-            let mut sorted = game.engine.players.clone();
-            sorted.sort_by(|a, b| {
-                b.points
-                    .cmp(&a.points)
-                    .then_with(|| a.username.cmp(&b.username))
-            });
-            sorted
-                .iter()
-                .enumerate()
-                .map(
-                    |(idx, p)| razzoozle_protocol::results_display::GameResultPlayer {
-                        username: p.username.clone(),
-                        points: p.points,
-                        rank: (idx + 1) as i32,
-                    },
-                )
-                .collect()
-        };
-        (
-            game.engine.quiz.subject.clone(),
-            serde_json::to_value(&players).unwrap_or(serde_json::json!([])),
-            Some(game.quiz_id.clone()),
-            game.owner_user_id,
-        )
-    };
-
-    // L104: Fire-and-forget result persistence (mirror Node's behavior)
-    let (recap_json, questions_json) = {
-        let game = game_ref.lock().unwrap();
-        payloads::build_recap_and_questions(&game.engine)
-    };
-    let db = db_pool.clone();
-    let gid = game_id.to_string();
-    let questions_json_clone = questions_json.clone();
-    let recap_json_clone = recap_json.clone();
-    tokio::spawn(async move {
-        let now = chrono::Utc::now();
-        let rand8: String = Uuid::new_v4()
-            .simple()
-            .to_string()
-            .chars()
-            .take(8)
-            .collect();
-        let result_id = format!("{}-{}", now.timestamp_millis(), rand8);
-        if let Err(e) = db::insert_result(
-            &db,
-            &result_id,
-            quiz_id.as_deref(),
-            &subject,
-            now,
-            &players_json,
-            Some(&questions_json_clone),
-            recap_json_clone.as_ref(),
-            owner_user_id,
-        )
-        .await
-        {
-            warn!("Result persistence failed for gameId={}: {}", gid, e);
-        }
-    });
-
     let finished = {
         let game = game_ref.lock().unwrap();
-        payloads::build_finished_data(&game, recap_json.clone())
+        let (recap, _) = payloads::build_recap_and_questions(&game.engine);
+        payloads::build_finished_data(&game, recap)
     };
 
     // Personalized FINISHED: send to manager with rank: None, then per-player with personalized rank.
     // Also mirrors GameComplete experience to the display room (works without manager socket).
-    send_status_to_manager(
-        io,
-        game_ref,
-        game_id,
-        &GameStatus::Finished(finished.clone()),
-    );
+    send_status_to_manager(io, game_ref, game_id, &GameStatus::Finished(finished));
 
     // Send each connected human player personalized FINISHED followed by the
     // same safe terminal projection the display received, with playerRank set.

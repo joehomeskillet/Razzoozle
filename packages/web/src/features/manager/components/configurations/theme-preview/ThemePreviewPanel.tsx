@@ -128,6 +128,7 @@ const ThemePreviewPanel = ({ theme, className }: ThemePreviewPanelProps) => {
     "--answer-4": a4,
     "--answer-text": theme.answerTextColor,
     "--bg-scrim": `${theme.scrim / 100}`,
+    "--radius-theme": `${theme.radius}px`,
   } as CSSProperties
 
   return (

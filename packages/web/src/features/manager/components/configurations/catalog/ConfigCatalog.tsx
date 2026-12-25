@@ -22,6 +22,7 @@ import {
   SearchField,
 } from "@razzoozle/web/features/manager/components/console"
 import { useLabelManager } from "@razzoozle/web/features/manager/components/configurations/labels/useLabelManager"
+import { TYPE_META_BY_ID } from "@razzoozle/web/lib/questionTypeMeta"
 import { Library, Pencil, Plus, SearchX, Trash2 } from "lucide-react"
 import { motion, useReducedMotion } from "motion/react"
 import { useTranslation } from "react-i18next"
@@ -29,7 +30,6 @@ import {
   listContainerMotion,
   listItemMotion,
 } from "@razzoozle/web/features/manager/components/console/listMotion"
-import { TYPE_LABEL_KEY } from "./constants"
 import { useCatalogManager } from "./useCatalogManager"
 import { formatDate } from "./utils"
 import { CatalogQuestionModal } from "./CatalogQuestionModal"
@@ -65,7 +65,8 @@ const ConfigCatalog = () => {
     selection,
     handleBulkDelete,
     handleLabelAssign,
-    setPendingOp,
+    startSave,
+    saving,
   } = useCatalogManager()
 
   return (
@@ -202,7 +203,7 @@ const ConfigCatalog = () => {
                       meta={
                         <span className="flex flex-wrap items-center gap-2">
                           <Badge>
-                            {t(TYPE_LABEL_KEY[type] ?? "quizz:type.choice")}
+                            {t(TYPE_META_BY_ID[type].labelKey)}
                           </Badge>
                           <Badge className="bg-[var(--surface-3)] text-[var(--ink-medium)]">
                             {t(`manager:catalog.source.${source}`)}
@@ -319,7 +320,8 @@ const ConfigCatalog = () => {
           mode={modalMode}
           editingEntry={editingEntry}
           onClose={closeModal}
-          onSaveStart={setPendingOp}
+          onSaveStart={startSave}
+          saving={saving}
         />
 
         <AlertDialog
