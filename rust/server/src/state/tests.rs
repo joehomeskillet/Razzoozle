@@ -2,7 +2,8 @@ use super::*;
 
 use crate::bot::BotManager;
 use razzoozle_engine::state::GamePhase;
-use razzoozle_protocol::player::Player;
+use razzoozle_protocol::game::ExperienceMode;
+use razzoozle_protocol::player::{Player, PyramidConfidenceLevel};
 use razzoozle_protocol::quizz::Quizz;
 use razzoozle_protocol::status::{GameStatus, PausedData, SelectAnswerData, ShowRoomData};
 use socketioxide::SocketIo;
@@ -712,6 +713,54 @@ async fn idle_deadlines_start_when_the_last_player_disconnects() {
     registry.mark_player_disconnected("last-socket", false);
     registry.cleanup_empty_games(&io);
     assert!(registry.get_game_by_id(&game_id).is_none());
+}
+
+#[tokio::test]
+async fn pyramid_disconnect_of_last_pending_player_reveals_question() {
+    for lobby_hard_remove in [false, true] {
+        let quiz = test_quiz();
+        let mut registry = GameRegistry::new(&None, quiz.clone()).await;
+        seed_quiz(&mut registry, "test-quiz", quiz);
+        let (game_id, _, _) = registry
+            .create_game(
+                "manager-socket".into(),
+                Some("test-quiz".into()),
+                "manager-client".into(),
+                None,
+                false,
+                serde_json::json!({"enabled": false}),
+                None,
+            )
+            .unwrap();
+        let game_ref = registry.get_game_by_id(&game_id).unwrap();
+        let abort = {
+            let mut game = game_ref.lock().unwrap();
+            game.selected_modes.experience_mode = Some(ExperienceMode::PyramidClimb);
+            for name in ["ada", "ben"] {
+                game.add_player(format!("{name}-socket"), name.into(), name.into(), None)
+                    .unwrap();
+            }
+            for player in &mut game.players {
+                player.team_id = Some("red".into());
+            }
+            game.engine.start().unwrap();
+            game.engine.show_question(0).unwrap();
+            game.engine.open_answers().unwrap();
+            game.engine
+                .record_answer("ada", Some(1), None, None)
+                .unwrap();
+            game.pyramid_confidence_votes
+                .insert("ada".into(), (PyramidConfidenceLevel::High, 0));
+            game.arm_abort()
+        };
+
+        assert!(registry
+            .mark_player_disconnected("ben-socket", lobby_hard_remove)
+            .is_some());
+        tokio::time::timeout(std::time::Duration::ZERO, abort.notified())
+            .await
+            .expect("the last pending player leaving should trigger an early reveal");
+    }
 }
 
 /// After a restart every slot is disconnected. A student who signs in from
