@@ -157,9 +157,12 @@ async fn rf8_live_sequence_hides_item_ids() {
     }
     let (_, silent) = game.player_reconnect_status_for(&sockets[2].id.to_string());
     assert_eq!(silent["correctOrder"], json!(wire_order));
-    for answer in &game.engine.questions_history[0].player_answers {
-        assert_eq!(answer.answer_text.as_deref(), Some(r#"["1","2"]"#));
-    }
+    let stored: Vec<_> = game.engine.questions_history[0]
+        .player_answers
+        .iter()
+        .filter_map(|answer| answer.answer_text.as_deref())
+        .collect();
+    assert_eq!(stored, [r#"["1","2"]"#; 2]);
 }
 
 #[tokio::test]
