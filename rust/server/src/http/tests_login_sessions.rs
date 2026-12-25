@@ -87,6 +87,29 @@ async fn delete_user(pool: &sqlx::PgPool, user_id: i64) {
 }
 
 #[tokio::test]
+#[ignore] // Runs only when TEST_DATABASE_URL is set.
+async fn concurrent_logins_keep_the_account_session_cap() {
+    let (pool, state, user_id, username) = setup().await;
+    for _ in 0..30 {
+        users::mint_session(&pool, user_id, 7).await.unwrap();
+    }
+    age_all_sessions(&pool, user_id).await;
+
+    let (first, second, third) = tokio::join!(
+        login(&state, &username),
+        login(&state, &username),
+        login(&state, &username),
+    );
+    let kept = count_sessions(&pool, user_id).await;
+    let all_accepted = is_signed_in(&pool, &first).await
+        && is_signed_in(&pool, &second).await
+        && is_signed_in(&pool, &third).await;
+    delete_user(&pool, user_id).await;
+    assert_eq!(kept, 30);
+    assert!(all_accepted);
+}
+
+#[tokio::test]
 #[ignore] // Runs only when TEST_DATABASE_URL is set
 async fn logins_elsewhere_keep_the_session_that_hosts_a_game() {
     let (pool, mut state, user_id, username) = setup().await;

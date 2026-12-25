@@ -69,7 +69,7 @@ async fn handle_login_impl(
 
     // Mint a 7-day session token
     let opened = {
-        let _cap = db::users::SESSION_CAP.write().await;
+        let _cap = db::users::session_cap_for(user_row.0).write_owned().await;
         let (leading, away) = state.registry.read().await.hosting_sessions(&state.io);
         db::users::open_session(pool, user_row.0, 7, &leading, &away).await
     };

@@ -847,7 +847,6 @@ mod tests {
         fixture.sockets[0].clone().disconnect().unwrap();
         fixture.join_by_pin(1).await;
 
-        use crate::db::users::AuthUser;
         for (index, user_id, display_only, response, role, roster_size) in [
             (
                 1,
@@ -877,15 +876,11 @@ mod tests {
                     io: fixture.io.clone(),
                     client_id: format!("client-{index}"),
                     db_pool: None,
-                    session_token: None,
+                    session_token: Some(crate::socket::p1_test_session(user_id, "user")),
                     satellite_token: None,
                     user_cache: Arc::new(RwLock::new(None)),
                 },
                 &json!({ "gameId": fixture.game_id, "displayOnly": display_only }),
-                Some(&AuthUser {
-                    user_id,
-                    role: "user".into(),
-                }),
             )
             .await;
 

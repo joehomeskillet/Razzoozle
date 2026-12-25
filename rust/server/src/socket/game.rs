@@ -57,9 +57,8 @@ fn register_create(socket: &SocketRef, ctx: HandlerCtx) {
                 // W0-A3: Require authentication to create a game; get owner_user_id from session
                 // SEC-03 (User-Policy): only authenticated hosts, fail-closed.
                 // Held until the new game names this session as its host.
-                let _claim = crate::db::users::SESSION_CAP.read().await;
-                let user = match ctx.recheck_user().await {
-                    Ok(Some(u)) => u,
+                let (user, _claim) = match ctx.claim_host_session().await {
+                    Ok(Some(session)) => session,
                     Ok(None) => {
                         tracing::warn!(
                             "game:create denied: unauthenticated (client_id={})",

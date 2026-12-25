@@ -86,7 +86,7 @@ fn apply_item_to_game(
     if game.selected_modes.experience_mode != Some(ExperienceMode::PyramidClimb) {
         return Err(ItemApplyError::InvalidMode);
     }
-    if game.engine.phase != GamePhase::SelectAnswer {
+    if !game.answer_window_open() {
         return Err(ItemApplyError::InvalidPhase);
     }
     // Tapped for an earlier question and delivered late: must not hit this one.
