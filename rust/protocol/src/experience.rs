@@ -566,6 +566,10 @@ pub struct PowerupVotePayload {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub client_message_id: Option<String>,
+    // Offer the player voted on. Absent on tabs opened before this field. (line-comment avoids ts-rs 10.x trailing-whitespace bug)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub offer_id: Option<String>,
 }
 
 /// C2S payload for `player:flowerBattle:submitPowerupTargetVote`.
@@ -583,6 +587,10 @@ pub struct TargetVotePayload {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub client_message_id: Option<String>,
+    // Offer the selection came from. Absent on tabs opened before this field. (line-comment avoids ts-rs 10.x trailing-whitespace bug)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub offer_id: Option<String>,
 }
 
 // ============================================================================
@@ -873,7 +881,8 @@ pub struct DeepSeaPayload {
 /// already carries a stable `player_id` (`Player.client_id`), so identity is
 /// never ambiguous/absent the way `team_id` can be.
 ///
-/// Emitted only on `player:successReconnect`, built from the SAME stateless
+/// Emitted on `player:successReconnect` and, after every resolution, as
+/// `player:deepSeaStatus`. Built from the SAME stateless
 /// race projection the broadcast uses (`deep_sea_display::build_player_states`),
 /// keyed by the reconnecting player's own `client_id` — never the first
 /// standings row. No `name`: `PlayerReconnectInfo.username` in the SAME
@@ -1221,6 +1230,7 @@ mod tests {
             option_index: 1,
             player_token: "tok-a".into(),
             client_message_id: None,
+            offer_id: None,
         };
         let v = serde_json::to_value(&p).unwrap();
         assert_eq!(v["gameId"], "g1");
@@ -1232,6 +1242,15 @@ mod tests {
         // Missing playerToken must fail deserialize (SEC-01 required field).
         let missing = json!({"gameId": "g1", "optionIndex": 0});
         assert!(serde_json::from_value::<PowerupVotePayload>(missing).is_err());
+
+        // Tabs opened before offerId existed must still deserialize.
+        let legacy = json!({"gameId": "g1", "optionIndex": 0, "playerToken": "tok-a"});
+        let old: PowerupVotePayload = serde_json::from_value(legacy).unwrap();
+        assert_eq!(old.offer_id, None);
+        let named =
+            json!({"gameId": "g1", "optionIndex": 0, "playerToken": "tok-a", "offerId": "offer-b"});
+        let current: PowerupVotePayload = serde_json::from_value(named).unwrap();
+        assert_eq!(current.offer_id.as_deref(), Some("offer-b"));
     }
 
     #[test]
@@ -1241,6 +1260,7 @@ mod tests {
             target_team_id: "blue".into(),
             player_token: "tok-b".into(),
             client_message_id: Some("msg-1".into()),
+            offer_id: None,
         };
         let v = serde_json::to_value(&p).unwrap();
         assert_eq!(v["gameId"], "g1");
@@ -1252,6 +1272,10 @@ mod tests {
 
         let missing = json!({"gameId": "g1", "targetTeamId": "blue"});
         assert!(serde_json::from_value::<TargetVotePayload>(missing).is_err());
+
+        let legacy = json!({"gameId": "g1", "targetTeamId": "blue", "playerToken": "tok-b"});
+        let old: TargetVotePayload = serde_json::from_value(legacy).unwrap();
+        assert_eq!(old.offer_id, None);
     }
 
     // -------------------------------------------------------------------------

@@ -16,6 +16,9 @@ export interface CatalogSaveItem {
   question: Question
 }
 
+/** The list could not be read. A save still gets a reply of its own. */
+export const CATALOG_LOAD_FAILED = "errors:catalog.loadFailed"
+
 interface NewCatalogEntry {
   question: Question
   tags?: string[]
@@ -80,7 +83,11 @@ export const useCatalogAdd = (
     }
   })
 
-  useEvent(EVENTS.CATALOG.ERROR, (message) => {
+  useEvent(EVENTS.CATALOG.ERROR, (message, deleteId) => {
+    if (message === CATALOG_LOAD_FAILED || deleteId !== undefined) {
+      return
+    }
+
     const sent = getSent()
 
     if (!sent || message !== "errors:catalog.invalid") {

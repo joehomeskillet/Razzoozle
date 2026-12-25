@@ -2,7 +2,7 @@ use sqlx::PgPool;
 
 use super::types::{
     ClassBulkResult, ClassFailedEntry, StudentBulkAssignResult, StudentBulkResult,
-    StudentFailedEntry, StudentSkippedEntry, BULK_MAX_IDS,
+    StudentFailedEntry, StudentSkippedEntry,
 };
 
 fn normalize_bulk_ids(ids: Vec<i64>) -> Vec<i64> {
@@ -19,7 +19,7 @@ fn normalize_bulk_ids(ids: Vec<i64>) -> Vec<i64> {
 /// Bulk-set `classes.active` (owner-scoped, single transaction).
 /// Dedupes `ids`. Already-matching active values count as succeeded (idempotent).
 /// Missing / not-owned ids land in `failed` with reason `not_found`.
-/// Caller must enforce `ids.len() ≤ max` (typically [`BULK_MAX_IDS`]).
+/// Caller must enforce `ids.len() ≤ max` (typically [`super::types::BULK_MAX_IDS`]).
 pub async fn bulk_set_class_active(
     pool: &Option<PgPool>,
     ids: Vec<i64>,
@@ -84,7 +84,7 @@ pub async fn bulk_set_class_active(
 /// Assertion: class_students CASCADE; legacy students.class_id SET NULL by FK.
 /// class_labels CASCADE. Students rows and game results are retained.
 /// Dedupes `ids`. Missing / not-owned → `failed` with reason `not_found`.
-/// Caller must enforce `ids.len() ≤ max` (typically [`BULK_MAX_IDS`]).
+/// Caller must enforce `ids.len() ≤ max` (typically [`super::types::BULK_MAX_IDS`]).
 pub async fn bulk_delete_classes(
     pool: &Option<PgPool>,
     ids: Vec<i64>,

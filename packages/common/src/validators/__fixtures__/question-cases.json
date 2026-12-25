@@ -324,6 +324,36 @@
     }
   },
   {
+    "name": "wortarten with stale words keeps the old quiz readable",
+    "valid": false,
+    "readable": true,
+    "expectedError": "errors:quizz.wortartenTokensMismatch",
+    "question": {
+      "question": "Bestimme die Wortarten",
+      "type": "wortarten",
+      "sentence": "Der Hund rennt.",
+      "tokens": ["Der", "Hund", "bellt"],
+      "posSet": ["Artikel", "Nomen", "Verb"],
+      "solutions": [0, 1, 2],
+      "cooldown": 5,
+      "time": 30
+    }
+  },
+  {
+    "name": "wortarten tolerates markdown and punctuation but retains internal hyphens",
+    "valid": true,
+    "question": {
+      "question": "Bestimme die Wortarten",
+      "type": "wortarten",
+      "sentence": "«Paul re**nn**t [zur E-Mail](https://example.test).» — lo~~s~~! a``b`c``d.",
+      "tokens": ["Paul", "rennt", "zur", "E-Mail", "los", "ab`cd"],
+      "posSet": ["Nomen"],
+      "solutions": [0, 0, 0, 0, 0, 0],
+      "cooldown": 5,
+      "time": 30
+    }
+  },
+  {
     "name": "wortarten whitespace sentence",
     "valid": false,
     "expectedError": "errors:quizz.sentenceEmpty",
@@ -425,6 +455,38 @@
       "posSet": ["Artikel", "Nomen"],
       "solutions": [0, 1],
       "disabledTokens": [2],
+      "cooldown": 5,
+      "time": 30
+    }
+  },
+  {
+    "name": "wortarten with every token disabled",
+    "valid": false,
+    "readable": true,
+    "expectedError": "errors:quizz.invalidDisabledToken",
+    "question": {
+      "question": "Bestimme die Wortarten",
+      "type": "wortarten",
+      "sentence": "Der Hund",
+      "tokens": ["Der", "Hund"],
+      "posSet": ["Artikel", "Nomen"],
+      "solutions": [0, 1],
+      "disabledTokens": [1, 0],
+      "cooldown": 5,
+      "time": 30
+    }
+  },
+  {
+    "name": "wortarten with one token disabled twice",
+    "valid": true,
+    "question": {
+      "question": "Bestimme die Wortarten",
+      "type": "wortarten",
+      "sentence": "Der Hund",
+      "tokens": ["Der", "Hund"],
+      "posSet": ["Artikel", "Nomen"],
+      "solutions": [0, 1],
+      "disabledTokens": [0, 0],
       "cooldown": 5,
       "time": 30
     }

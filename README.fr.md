@@ -46,28 +46,13 @@ Ouvrez `http://localhost:3000` (client web). Le serveur fonctionne sur des ports
 
 ### Option 2 : Docker (recommandé pour production)
 
-```bash
-git clone https://github.com/joehomeskillet/Razzoozle.git
-cd Razzoozle
-
-# Construire l'image Docker (inclut SPA web + serveur Rust)
-DOCKER_BUILDKIT=1 docker build -f rust/Dockerfile -t razzoozle:latest .
-
-# Exécuter avec Postgres (nécessite la variable d'environnement DATABASE_URL)
-# Exemple : définir un mot de passe administrateur par défaut
-docker run -d \
-  -p 3020:3020 \
-  -e DATABASE_URL='postgresql://razzoozle:password@postgres:5432/razzoozle' \
-  -e BOOTSTRAP_ADMIN_PASSWORD='votre-mot-de-passe-sécurisé' \
-  -v razzoozle-config:/config \
-  razzoozle:latest
-```
+Utilisez [docker-compose.yaml](docker-compose.yaml) pour PostgreSQL, le service ponctuel `migrate` et le service `app`. Suivez le guide d’**[auto-hébergement](docs/Self-Hosting.md)** pour configurer le compte d’administration initial et le proxy inverse. Avant de démarrer les services avec une base de données existante, sauvegardez-la et [vérifiez le registre des migrations](docs/operations/migrations.md#pre-sqlx-baseline-initialization-for-existing-databases).
 
 <div align="center">
 <img src="docs/screenshots/start.webp" width="680" alt="Écran de démarrage animateur affichant le code PIN de la partie et le code QR pour que les joueurs se joignent" />
 </div>
 
-Le serveur fonctionne sur le port `3020` et nécessite une base de données PostgreSQL. Ouvrez l'application, allez à `/manager` et **changez le mot de passe administrateur par défaut**. Placez un proxy inverse (Caddy/Traefik/nginx) devant pour TLS et un nom d'hôte public. Consultez **[Auto-hébergement](docs/Self-Hosting.md)** pour la configuration détaillée.
+Ouvrez `/manager` via le proxy inverse. Il doit réécrire `/_rust/socket.io/` en `/socket.io/`. L’accès direct au port du serveur peut charger la page. Rejoindre une partie et la contrôler en direct nécessite cette réécriture.
 
 ---
 
@@ -168,7 +153,7 @@ Les humains examinent et fusionnent chaque commit. L'IA augmente la vitesse et l
 
 ## Configuration et documentation
 
-Les données d'exécution vivent dans le volume `config`, ensemencé au premier démarrage. Les paramètres de jeu sont dans `config/game.json` ; les quiz sont créés dans l'éditeur animateur ou sous `config/quizz/*.json`. Consulter **[docs/](docs/)** : [Auto-hébergement](docs/Self-Hosting.md) · [Configuration](docs/Configuration.md) · [Thématisation](docs/Theming.md) · [Mode faible latence](docs/LOW-LATENCY-MODE.md).
+Les données d'exécution vivent dans le volume `config`, ensemencé au premier démarrage. Les paramètres de jeu se modifient dans l'interface de l'animateur. Le serveur Rust les enregistre dans la table `games_config` de PostgreSQL. Les quiz sont créés dans l'éditeur animateur ou sous `config/quizz/*.json`. Consulter **[docs/](docs/)** : [Auto-hébergement](docs/Self-Hosting.md) · [Configuration](docs/Configuration.md) · [Thématisation](docs/Theming.md) · [Mode faible latence](docs/LOW-LATENCY-MODE.md).
 
 ---
 

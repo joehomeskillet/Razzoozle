@@ -21,10 +21,7 @@ import {
   SearchField,
   SelectableRow,
 } from "@razzoozle/web/features/manager/components/console"
-import {
-  listContainerMotion,
-  listItemMotion,
-} from "@razzoozle/web/features/manager/components/console/listMotion"
+import { listMotion } from "@razzoozle/web/features/manager/components/console/listMotion"
 import { useConfig } from "@razzoozle/web/features/manager/contexts/config-context"
 import { useClassManager } from "@razzoozle/web/features/manager/components/configurations/klassen/useClassManager"
 import { ParticipantCapSetting } from "@razzoozle/web/features/manager/components/configurations/ParticipantCapSetting"
@@ -42,13 +39,13 @@ import {
   Gauge,
   ListChecks,
   Pyramid,
+  SearchX,
   SlidersHorizontal,
   Sparkles,
   Users,
   Waves,
   type LucideIcon,
 } from "lucide-react"
-import { motion, useReducedMotion } from "motion/react"
 import { useCallback, useEffect, useMemo, useState } from "react"
 import toast from "react-hot-toast"
 import { useTranslation } from "react-i18next"
@@ -335,7 +332,7 @@ const ConfigSelectQuizz = () => {
   const config = useConfig()
   const navigate = useNavigate()
   const { classes } = useClassManager()
-  const [selected, setSelected] = useState<string | null>(null)
+  const [selectedId, setSelected] = useState<string | null>(null)
   const [scoringMode, setScoringMode] = useState<"speed" | "accuracy">("speed")
   const [teamMode, setTeamMode] = useState(false)
   const [teamAssignment, setTeamAssignment] = useState<"self" | "auto">("self")
@@ -350,12 +347,8 @@ const ConfigSelectQuizz = () => {
   // True from the create request until the server answers it.
   const [isOpeningLobby, setIsOpeningLobby] = useState(false)
   const { t } = useTranslation()
-  const reducedMotion = useReducedMotion()
   const list = useMemo(() => quizzList.filter((q) => !q.archived), [quizzList])
-  // Same live-search matching as the Quiz tab (QuizzList/useQuizzManager):
-  // case-insensitive substring match on subject. Filtered list only feeds
-  // rendering — `list` (unfiltered) still drives the selection-reset effect
-  // below, so filtering a selected quiz out of view doesn't clear it.
+  // Match subjects case-insensitively, as in the Quiz tab.
   const filteredList = useMemo(() => {
     const query = search.trim().toLowerCase()
 
@@ -364,11 +357,17 @@ const ConfigSelectQuizz = () => {
       : list.filter((q) => q.subject.toLowerCase().includes(query))
   }, [list, search])
 
+  const selected = useMemo(
+    () =>
+      selectedId && filteredList.some((q) => q.id === selectedId)
+        ? selectedId
+        : null,
+    [filteredList, selectedId],
+  )
+
   useEffect(() => {
-    if (selected && !list.some((q) => q.id === selected)) {
-      setSelected(null)
-    }
-  }, [list, selected])
+    if (selectedId && !selected) setSelected(null)
+  }, [selectedId, selected])
 
   // Parse endScreenModes CSV and set defaults
   useEffect(() => {
@@ -913,33 +912,38 @@ const ConfigSelectQuizz = () => {
           />
         </div>
 
-        <motion.div
-          role="radiogroup"
-          aria-label={t("manager:quizz.startGame")}
-          className="min-h-0 flex-1 space-y-3 p-0.5"
-          {...listContainerMotion(reducedMotion)}
-        >
-          {filteredList.map((quizz, index) => (
-            <motion.div
-              key={quizz.id}
-              {...listItemMotion(index, reducedMotion)}
-            >
-              <SelectableRow
-                data-testid={`quizz-row-${quizz.id}`}
-                title={quizz.subject}
-                meta={
-                  quizz.questionCount != null
-                    ? t("manager:selectQuizz.meta.questions", {
-                        count: quizz.questionCount,
-                      })
-                    : undefined
-                }
-                selected={selected === quizz.id}
-                onClick={handleSelect(quizz.id)}
-              />
-            </motion.div>
-          ))}
-        </motion.div>
+        {filteredList.length === 0 ? (
+          <EmptyState
+            icon={SearchX}
+            headline={t("manager:quizz.noResults")}
+            hint={t("manager:quizz.noResultsHint")}
+          />
+        ) : (
+          <div
+            role="radiogroup"
+            aria-label={t("manager:quizz.startGame")}
+            className="min-h-0 flex-1 space-y-3 p-0.5"
+            ref={listMotion("play", filteredList.length)}
+          >
+            {filteredList.map((quizz) => (
+              <div key={quizz.id}>
+                <SelectableRow
+                  data-testid={`quizz-row-${quizz.id}`}
+                  title={quizz.subject}
+                  meta={
+                    quizz.questionCount != null
+                      ? t("manager:selectQuizz.meta.questions", {
+                          count: quizz.questionCount,
+                        })
+                      : undefined
+                  }
+                  selected={selected === quizz.id}
+                  onClick={handleSelect(quizz.id)}
+                />
+              </div>
+            ))}
+          </div>
+        )}
       </div>
 
       <DialogPanel

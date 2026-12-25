@@ -2,6 +2,11 @@
   "home": "Zur Startseite",
   "back": "Zurück",
   "networkError": "Netzwerkfehler",
+  "offlinePage": {
+    "title": "Verbindung unterbrochen",
+    "description": "Die Seite lädt neu, sobald du wieder online bist.",
+    "retry": "Erneut versuchen"
+  },
   "cancel": "Abbrechen",
   "confirm": "Bestätigen",
   "connecting": "Verbinden...",

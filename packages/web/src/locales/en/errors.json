@@ -8,7 +8,9 @@
   "auth": {
     "invalidInviteCode": "Invalid invite code",
     "usernameTooLong": "Username cannot exceed 20 characters",
-    "usernameTooShort": "Username cannot be less than 4 characters",
+    "usernameTooShort": "Username cannot be less than 2 characters",
+    "nameTooLong": "The name cannot exceed 100 characters",
+    "nameInvalidCharacter": "The name contains an invalid character",
     "roleConflict": "This account is already connected in another role."
   },
   "avatar": {
@@ -48,6 +50,8 @@
     "submitNetworkTitle": "Submission not sent",
     "submitNetworkMessage": "Your submission didn't arrive. Check your connection and try again.",
     "submitRetry": "Send again",
+    "checkAnswerNetwork": "The answer could not be checked.",
+    "checkAnswerRetry": "Try again",
     "submitDiscard": "Discard submission",
     "submitDiscardConfirmTitle": "Discard this submission?",
     "submitDiscardConfirmMessage": "The saved submission on this device will be lost.",
@@ -140,7 +144,7 @@
     "dropPinMinHotspots": "At least one zone required",
     "dropPinHotspotBounds": "Zone is outside the image",
     "dropPinHotspotSize": "Zone width and height must be at least 1%",
-    "noSolution": "This question has no solution.",
+    "noSolution": "Mark an answer as correct.",
     "solutionsMin2": "Select at least two correct answers.",
     "invalidSolutionIndex": "A correct answer index is invalid",
     "integerOutOfRange": "Integer is outside the allowed range",
@@ -167,6 +171,7 @@
     "mathematikDecimalsRange": "Decimal places must be between 0 and 6",
     "sentenceEmpty": "The sentence cannot be empty.",
     "wortartenTokensEmpty": "Please split the sentence into words first",
+    "wortartenTokensMismatch": "The word list does not match the sentence.",
     "wortartenTooManyTokens": "The sentence cannot have more than 100 words",
     "wortartenTokenEmpty": "A word cannot be empty",
     "wortartenPosSetEmpty": "At least one part of speech is required",
@@ -271,6 +276,7 @@
   },
   "catalog": {
     "notFound": "Catalog question not found.",
+    "loadFailed": "Could not load the catalog. Try again later.",
     "saveFailed": "Could not save the question to the catalog.",
     "deleteFailed": "Could not remove the question.",
     "invalid": "The question is incomplete."

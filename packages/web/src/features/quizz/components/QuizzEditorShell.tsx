@@ -1,4 +1,4 @@
-import type { Question } from "@razzoozle/common/types/game"
+import type { Question, Quizz } from "@razzoozle/common/types/game"
 import Button from "@razzoozle/web/components/Button"
 import { useSocket } from "@razzoozle/web/features/game/contexts/socket-context"
 import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
@@ -35,6 +35,12 @@ export interface StoredDraft {
   draft: EditorDraft
 }
 
+declare module "@tanstack/react-router" {
+  interface HistoryState {
+    aiQuizDraftKey?: string
+  }
+}
+
 interface QuizzEditorShellProps extends QuizzEditorHeaderProps {
   /** Take over this draft as a new quiz right away. */
   openDraft?: StoredDraft
@@ -52,7 +58,8 @@ const readDraft = (key: string): EditorDraft | null => {
     const draft: EditorDraft = JSON.parse(raw)
     if (Number.isFinite(draft.savedAt) && typeof draft.subject === "string" &&
       typeof draft.themeId === "string" && Array.isArray(draft.questions) &&
-      draft.questions.length && draft.questions.every((item) => typeof item?.question === "string")) {
+      (draft.questions.length > 0 || draft.subject.trim() !== "") &&
+      draft.questions.every((item) => typeof item?.question === "string")) {
       return draft
     }
   } catch {
@@ -68,6 +75,30 @@ const storeDraft = (key: string, draft: EditorDraft) => {
   } catch {
     return false
   }
+}
+
+// Keep the handoff usable when the browser blocks local storage.
+let unstoredDraft: StoredDraft | undefined
+
+export const stageGeneratedQuizDraft = (quizz: Quizz) => {
+  const { username } = useManagerStore.getState()
+  const key = draftKey(username, "quiz", null, uuid())
+  const draft: EditorDraft = {
+    subject: quizz.subject,
+    themeId: quizz.themeId ?? "",
+    questions: quizz.questions,
+    savedAt: Date.now(),
+    updatedAt: null,
+  }
+  unstoredDraft = storeDraft(key, draft) ? undefined : { key, draft }
+  return key
+}
+
+export const readGeneratedQuizDraft = (username: string | null, key: string): StoredDraft | undefined => {
+  if (!key.startsWith(draftKey(username, "quiz", null).slice(0, -1))) return
+  const draft = readDraft(key)
+  if (draft) return { key, draft }
+  if (unstoredDraft?.key === key) return unstoredDraft
 }
 
 /** Gives up the entry of a closed editor, so that restoring may move it. */
@@ -166,12 +197,12 @@ const QuizzEditorShell = ({ openDraft, ...props }: QuizzEditorShellProps) => {
     setIssue((current) => current?.questionId === questionId ? null : current)
   }, [])
 
-  // A field issue describes the type it was found on.
+  // Button-driven edits (for example marking an answer) do not fire onChange.
   const lastQuestion = useRef(currentQuestion)
   useEffect(() => {
-    const { id, type } = lastQuestion.current
+    const previous = lastQuestion.current
     lastQuestion.current = currentQuestion
-    if (id === currentQuestion.id && type !== currentQuestion.type) clearIssueOf(id)
+    if (previous.id === currentQuestion.id && previous !== currentQuestion) clearIssueOf(previous.id)
   }, [currentQuestion, clearIssueOf])
 
   useEffect(() => {
@@ -262,8 +293,10 @@ const QuizzEditorShell = ({ openDraft, ...props }: QuizzEditorShellProps) => {
     const target = draftKey(username, mode, quizzId, quizzId ? undefined : id)
     setSubject(draft.subject)
     setThemeId(draft.themeId)
-    insertQuestions(0, draft.questions)
-    removeQuestions(questions.map((_, index) => draft.questions.length + index))
+    if (draft.questions.length > 0) {
+      insertQuestions(0, draft.questions)
+      removeQuestions(questions.map((_, index) => draft.questions.length + index))
+    }
     setCurrentIndex(0)
     setDraftVersion(draft.updatedAt)
     // Only the original may repeat its create. A copy becomes a quiz of its own.
@@ -290,6 +323,7 @@ const QuizzEditorShell = ({ openDraft, ...props }: QuizzEditorShellProps) => {
     if (!openDraft || openedDraft.current) return
     openedDraft.current = true
     restoreDraft(openDraft)
+    if (unstoredDraft?.key === openDraft.key) unstoredDraft = undefined
   })
 
   // Use the existing controls' labels while the question components retain
@@ -319,6 +353,9 @@ const QuizzEditorShell = ({ openDraft, ...props }: QuizzEditorShellProps) => {
         ?.querySelector("input") ?? undefined
     } else if (field === "acceptedAnswers") {
       control = byPlaceholder("quizz:typeAnswer.acceptedAnswerPlaceholder") ?? labelled(t("quizz:typeAnswer.addAcceptedAnswer"))
+    } else if (field === "sentence") {
+      control = Array.from(frame.querySelectorAll("textarea"))
+        .find((item) => item.getAttribute("placeholder") === t("quizz:wortarten.sentencePlaceholder"))
     } else if (field === "slots" || field === "leftItems") {
       const prefix = field === "slots" ? `fillblank-slot-${index}` : `matching-item-${index}`
       const option = activeIssue.path[3]

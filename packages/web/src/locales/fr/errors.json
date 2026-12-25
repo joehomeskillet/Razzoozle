@@ -8,7 +8,9 @@
   "auth": {
     "invalidInviteCode": "Code d'invitation invalide",
     "usernameTooLong": "Le pseudo ne peut pas dépasser 20 caractères",
-    "usernameTooShort": "Le pseudo doit faire au moins 4 caractères",
+    "usernameTooShort": "Le pseudo doit faire au moins 2 caractères",
+    "nameTooLong": "Le nom ne peut pas dépasser 100 caractères",
+    "nameInvalidCharacter": "Le nom contient un caractère non valide",
     "roleConflict": "Ce compte est déjà connecté avec un autre rôle."
   },
   "avatar": {
@@ -43,6 +45,8 @@
     "submitNetworkTitle": "Envoi non transmis",
     "submitNetworkMessage": "Ton envoi n'est pas arrivé. Vérifie ta connexion et réessaie.",
     "submitRetry": "Renvoyer",
+    "checkAnswerNetwork": "La réponse n'a pas pu être vérifiée.",
+    "checkAnswerRetry": "Réessayer",
     "submitDiscard": "Abandonner l’envoi",
     "submitDiscardConfirmTitle": "Abandonner cet envoi ?",
     "submitDiscardConfirmMessage": "L’envoi enregistré sur cet appareil sera perdu.",
@@ -135,7 +139,7 @@
     "dropPinMinHotspots": "Au moins une zone requise",
     "dropPinHotspotBounds": "La zone dépasse l'image",
     "dropPinHotspotSize": "La largeur et la hauteur de la zone doivent être d'au moins 1 %",
-    "noSolution": "Cette question n’a pas de solution.",
+    "noSolution": "Marque une réponse comme correcte.",
     "solutionsMin2": "Sélectionne au moins deux bonnes réponses.",
     "invalidSolutionIndex": "L'index d'une bonne réponse est invalide",
     "integerOutOfRange": "L'entier est hors de la plage autorisée",
@@ -162,6 +166,7 @@
     "mathematikDecimalsRange": "Les décimales doivent être comprises entre 0 et 6",
     "sentenceEmpty": "La phrase ne peut pas être vide.",
     "wortartenTokensEmpty": "Découpe d’abord la phrase en mots",
+    "wortartenTokensMismatch": "La liste de mots ne correspond pas à la phrase.",
     "wortartenTooManyTokens": "La phrase ne peut pas contenir plus de 100 mots",
     "wortartenTokenEmpty": "Un mot ne peut pas être vide",
     "wortartenPosSetEmpty": "Au moins une classe grammaticale est requise",
@@ -271,6 +276,7 @@
   },
   "catalog": {
     "notFound": "Question du catalogue introuvable.",
+    "loadFailed": "Impossible de charger le catalogue. Réessaie plus tard.",
     "saveFailed": "Impossible d'enregistrer la question dans le catalogue.",
     "deleteFailed": "Impossible de retirer la question.",
     "invalid": "La question est incomplète."

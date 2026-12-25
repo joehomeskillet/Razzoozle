@@ -73,6 +73,7 @@ export async function fillChoice(
   await questionField(page).fill(prompt)
   await answerField(page, "A").fill("4")
   await answerField(page, "B").fill("2")
+  await button(page, "Antwort A als richtig markieren").click()
 }
 
 export async function chooseType(page: Page, type: string) {

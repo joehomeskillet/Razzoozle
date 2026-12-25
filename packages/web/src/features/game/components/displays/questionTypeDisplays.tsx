@@ -1,4 +1,5 @@
 import type { QuestionMedia, SequencingItem } from "@razzoozle/common/types/game"
+import type { ManagerStatusDataMap } from "@razzoozle/common/types/game/status"
 import type { ReactNode } from "react"
 import type { QuestionTypeKey } from "@razzoozle/web/lib/questionTypeMeta"
 import { useReveal } from "@razzoozle/web/features/game/animation/presets"
@@ -37,6 +38,7 @@ export interface ResponsesDisplayProps {
   correctMatches?: string[]
   correctMatchPairs?: [left: string, right: string][]
   correctHotspotIndex?: number
+  dropPin?: ManagerStatusDataMap["SHOW_RESPONSES"]["dropPin"]
 }
 
 export type QuestionTypeDisplay = (
@@ -146,6 +148,7 @@ export const QUESTION_TYPE_DISPLAYS: Partial<
   "drop-pin": (props) => (
     <ResultShell>
       <DropPinDisplay
+        dropPin={props.dropPin}
         media={props.media}
         correctAnswer={props.correctAnswer}
         correctHotspotIndex={props.correctHotspotIndex}

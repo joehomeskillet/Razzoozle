@@ -59,7 +59,10 @@ fn register_create(socket: &SocketRef, ctx: HandlerCtx) {
                 let user = match ctx.require_user().await {
                     Some(u) => u,
                     None => {
-                        tracing::warn!("game:create denied: unauthenticated (client_id={})", ctx.client_id);
+                        tracing::warn!(
+                            "game:create denied: unauthenticated (client_id={})",
+                            crate::http::logs::log_device_ref(&ctx.client_id)
+                        );
                         socket.emit(constants::manager::UNAUTHORIZED, &serde_json::json!([])).ok();
                         return;
                     }
@@ -199,14 +202,11 @@ fn register_create(socket: &SocketRef, ctx: HandlerCtx) {
 
                 // C3 — active-game cap; also rejects an unresolved quizzId
                 // (parity with Node — see create_game's own doc comment).
-                let create_result = registry.create_game(socket.id.to_string(), quizz_id.clone(), ctx.client_id.clone(), owner_user_id, low_latency, low_latency_config.unwrap_or_else(|| serde_json::json!({"enabled": false, "clockSync": true})), question_order_seed);
+                let create_result = registry.create_game(socket.id.to_string(), quizz_id.clone(), ctx.client_id.clone(), owner_user_id, low_latency, low_latency_config.unwrap_or_else(|| serde_json::json!({"enabled": false})), question_order_seed);
 
                 match create_result {
                     Ok((game_id, invite_code, host_token)) => {
-                        info!(
-                            "Game created: gameId={}, inviteCode={}",
-                            game_id, invite_code
-                        );
+                        info!("Game created: gameId={}", game_id);
 
                         // Join socket to the game room
                         socket.join(game_id.clone()).ok();
@@ -401,14 +401,50 @@ mod tests {
             .find(|(event, _)| event == constants::experience::TRANSITION)
             .expect("terminal player transition")
             .1;
+        assert_eq!(status["name"], "FINISHED");
         assert_eq!(status["data"]["endScreen"], "private");
         assert_eq!(status["data"]["rank"], 2);
-        assert_eq!(status["data"]["top"].as_array().unwrap().len(), 1);
-        assert_eq!(status["data"]["top"][0]["username"], "Igel");
+        assert_eq!(
+            status["data"]["top"],
+            serde_json::json!([{ "id": "1", "username": "Igel", "points": 500 }])
+        );
+        assert_eq!(transition["resultsProjection"]["playerRank"], 2);
         assert_eq!(
             transition["resultsProjection"]["displayResults"],
-            serde_json::json!([{ "username": "Igel", "points": 500, "rank": 2 }])
+            serde_json::json!([])
         );
+        server.abort();
+    }
+
+    #[tokio::test]
+    async fn game_pin_stays_out_of_the_creation_log() {
+        use crate::socket::test_support::{capture_logs, captured_logs, connect_with_role};
+        use crate::state::{GameRegistry, QuizFixture};
+
+        let quiz = QuizFixture::load().unwrap();
+        let mut registry = GameRegistry::new(&None, quiz.clone()).await;
+        registry.quizzes.insert("test-quiz".into(), quiz);
+        let registry = Arc::new(tokio::sync::RwLock::new(registry));
+        let (client, socket, ctx, server) =
+            connect_with_role(91_001, "user", "log-host", registry).await;
+        register_create(&socket, ctx);
+
+        capture_logs();
+        client
+            .emit(constants::game::CREATE, serde_json::json!("test-quiz"))
+            .await;
+        let events = client.poll_events().await;
+        let created = &events
+            .iter()
+            .find(|(event, _)| event == constants::manager::GAME_CREATED)
+            .unwrap_or_else(|| panic!("game should be created: {events:?}"))
+            .1;
+        let game_id = created["gameId"].as_str().unwrap();
+        let pin = created["inviteCode"].as_str().unwrap();
+        assert_eq!(pin.len(), 6);
+        let logs = captured_logs();
+        let expected = format!("Game created: gameId={game_id}");
+        assert!(logs.lines().any(|line| line.ends_with(&expected)), "{logs}");
         server.abort();
     }
 }

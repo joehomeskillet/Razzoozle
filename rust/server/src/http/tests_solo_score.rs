@@ -187,7 +187,7 @@ impl Fixture {
         static CLIENT: AtomicU8 = AtomicU8::new(0);
         let client = CLIENT.fetch_add(1, Ordering::Relaxed);
         let payload: SoloScoreRequest = serde_json::from_value(json!({
-            "playerName": "P",
+            "playerName": "Pi",
             "assignmentId": assignment_id.map(|label| self.key(label)),
             "studentToken": token.map(|label| self.key(label)),
             "submissionId": submission_id,
@@ -235,7 +235,7 @@ fn fixture_only_accepts_throwaway_databases() {
 }
 
 fn error(result: SubmitResult) -> (StatusCode, String) {
-    result.err().expect("submission must be rejected")
+    result.expect_err("submission must be rejected")
 }
 
 #[tokio::test]
@@ -672,7 +672,7 @@ async fn only_the_teacher_sees_the_student_behind_a_token() {
     fx.mint("tok-name", OPEN, fx.student_a).await;
     for token in [Some("tok-name"), None] {
         let Json(response) = fx.submit(QUIZ_X, Some(OPEN), token).await.unwrap();
-        assert!(response.leaderboard.iter().all(|e| e.player_name == "P"));
+        assert!(response.leaderboard.iter().all(|e| e.player_name == "Pi"));
         let body = serde_json::to_string(&response).unwrap();
         assert!(!body.contains(STUDENT_A), "roster name leaked: {body}");
     }
@@ -687,7 +687,7 @@ async fn only_the_teacher_sees_the_student_behind_a_token() {
             .await
             .unwrap();
     assert_eq!(results.len(), 2);
-    assert!(results.iter().all(|r| r["playerName"] == "P"));
+    assert!(results.iter().all(|r| r["playerName"] == "Pi"));
     let (verified, anonymous): (Vec<_>, Vec<_>) =
         results.iter().partition(|r| r.get("studentId").is_some());
     assert_eq!((verified.len(), anonymous.len()), (1, 1));

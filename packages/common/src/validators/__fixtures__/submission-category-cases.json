@@ -1,0 +1,32 @@
+[
+  {
+    "name": "no category",
+    "category": null,
+    "valid": true
+  },
+  {
+    "name": "known category",
+    "category": "science",
+    "valid": true
+  },
+  {
+    "name": "free category",
+    "category": "Weihnachten",
+    "valid": true
+  },
+  {
+    "name": "50 characters",
+    "category": "🌳🌳🌳🌳🌳🌳🌳🌳🌳🌳🌳🌳🌳🌳🌳🌳🌳🌳🌳🌳🌳🌳🌳🌳🌳🌳🌳🌳🌳🌳🌳🌳🌳🌳🌳🌳🌳🌳🌳🌳🌳🌳🌳🌳🌳🌳🌳🌳🌳🌳",
+    "valid": true
+  },
+  {
+    "name": "51 characters",
+    "category": "🌳🌳🌳🌳🌳🌳🌳🌳🌳🌳🌳🌳🌳🌳🌳🌳🌳🌳🌳🌳🌳🌳🌳🌳🌳🌳🌳🌳🌳🌳🌳🌳🌳🌳🌳🌳🌳🌳🌳🌳🌳🌳🌳🌳🌳🌳🌳🌳🌳🌳🌳",
+    "valid": false
+  },
+  {
+    "name": "NUL",
+    "category": "a\u0000b",
+    "valid": false
+  }
+]

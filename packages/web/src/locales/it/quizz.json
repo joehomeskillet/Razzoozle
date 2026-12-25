@@ -207,6 +207,7 @@
     "enableTokenLabel": "Abilita parola",
     "allTokensDisabledError": "Almeno una parola deve essere attiva",
     "tokensOutdated": "L’elenco di parole non corrisponde più alla frase.",
+    "tokensMismatch": "L’elenco di parole non corrisponde alla frase. Ricrea l’elenco a partire dalla frase.",
     "rebuildTokens": "Ricrea l’elenco di parole"
   },
   "editor": {
@@ -246,6 +247,8 @@
     "addItem": "Aggiungi elemento",
     "moveUp": "Sposta su",
     "moveDown": "Sposta giù",
+    "moveLeft": "Sposta a sinistra",
+    "moveRight": "Sposta a destra",
     "removeItem": "Rimuovi elemento",
     "preview": "I giocatori vedono questi elementi mescolati",
     "minItemsRequired": "Sono richiesti almeno 2 elementi"

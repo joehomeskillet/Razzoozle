@@ -1,3 +1,4 @@
+import { LoaderCircle } from "lucide-react"
 import { useEffect, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { useNavigate } from "@tanstack/react-router"
@@ -258,7 +259,7 @@ const TemplateMetaDialog = ({
             disabled={loading}
             data-testid="template-save-btn"
           >
-            {loading && <span className="inline-block animate-spin">⟳</span>}
+            {loading && <LoaderCircle aria-hidden className="size-4 animate-spin" />}
             {isEditMode ? t("templates.form.save") : t("templates.create")}
           </Button>
         </div>

@@ -101,7 +101,7 @@ const defaultQuestion = (): QuestionWithId => ({
   // Default to four answer slots (A–D), the classic quiz layout. The editor
   // caps answers at [2,4]; "Remove answer" drops unwanted slots down to 2.
   answers: ["", "", "", ""],
-  solutions: [0],
+  solutions: [],
   cooldown: 5,
   time: 20,
 })

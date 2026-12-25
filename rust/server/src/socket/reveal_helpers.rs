@@ -9,7 +9,9 @@ use razzoozle_engine::eval::normalize_text;
 use razzoozle_engine::round_recap::{compute_round_recap, RoundRecapRow};
 use razzoozle_protocol::constants;
 use razzoozle_protocol::quizz::{Question, QuestionType, SequencingItem};
-use razzoozle_protocol::status::{GameStatus, ShowResponsesData, TokenPos};
+use razzoozle_protocol::status::{
+    DropPinPoint, DropPinRevealData, GameStatus, ShowResponsesData, TokenPos,
+};
 use socketioxide::SocketIo;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
@@ -72,14 +74,7 @@ pub fn format_correct_answer(question: &Question) -> Option<String> {
                 .collect::<Vec<_>>()
                 .join(" · ")
         }),
-        Some(QuestionType::DropPin) => {
-            let n = question.hotspots.as_ref().map(|h| h.len()).unwrap_or(0);
-            if n == 0 {
-                None
-            } else {
-                Some(format!("{n} zone(s)"))
-            }
-        }
+        Some(QuestionType::DropPin) => None,
         Some(QuestionType::Matching) => question.left_items.as_ref().map(|items| {
             items
                 .iter()
@@ -180,6 +175,25 @@ pub fn format_correct_hotspot_index(question: &Question) -> Option<i32> {
         }
         _ => None,
     }
+}
+
+fn drop_pin_reveal(question: &Question) -> Option<DropPinRevealData> {
+    if !matches!(question.r#type, Some(QuestionType::DropPin)) {
+        return None;
+    }
+    let media = question
+        .media
+        .as_ref()
+        .filter(|media| !media.url.is_empty())?;
+    Some(DropPinRevealData {
+        image_url: media.url.clone(),
+        hotspots: question.hotspots.clone().unwrap_or_default(),
+        hotspot_space: question
+            .hotspot_space
+            .clone()
+            .filter(|space| space == "image" || space == "frame"),
+        player_pin: None,
+    })
 }
 
 /// Format per-token POS pairs for wortarten reveal (correctTokenPos field).
@@ -420,6 +434,7 @@ pub fn build_manager_show_responses(game: &Game) -> GameStatus {
         correct_matches,
         correct_match_pairs,
         correct_hotspot_index: format_correct_hotspot_index(question),
+        drop_pin: drop_pin_reveal(question),
         correct_order: if is_sequencing {
             question.correct_order.clone()
         } else {
@@ -477,6 +492,7 @@ pub async fn perform_reveal_and_broadcast(
             let correct_match_pairs =
                 format_correct_match_pairs(&question, correct_matches.as_deref());
             let correct_hotspot_index = format_correct_hotspot_index(&question);
+            let drop_pin = drop_pin_reveal(&question);
             let is_unscored = question.r#type.as_ref().is_some_and(|t| t.is_unscored());
             let bonus_flag = question.bonus.unwrap_or(false);
             let is_practice = question.practice == Some(true);
@@ -550,7 +566,9 @@ pub async fn perform_reveal_and_broadcast(
                     if responses.is_empty() {
                         None
                     } else {
-                        Some(responses)
+                        let mut ranked: Vec<_> = responses.into_iter().collect();
+                        ranked.sort_unstable_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+                        Some(ranked.into_iter().take(50).collect())
                     }
                 } else {
                     None
@@ -629,11 +647,7 @@ pub async fn perform_reveal_and_broadcast(
                     has_prior_round,
                 )
             };
-            let round_recap_opt = if round_recap.is_empty() {
-                None
-            } else {
-                Some(round_recap.clone())
-            };
+            let round_recap_opt = (!round_recap.is_empty()).then_some(round_recap);
 
             game.last_show_result_data.clear();
 
@@ -653,6 +667,18 @@ pub async fn perform_reveal_and_broadcast(
                     show_result_data.correct_matches = correct_matches.clone();
                     show_result_data.correct_match_pairs = correct_match_pairs.clone();
                     show_result_data.correct_hotspot_index = correct_hotspot_index;
+                    show_result_data.drop_pin = drop_pin.clone().map(|mut reveal| {
+                        reveal.player_pin = game
+                            .engine
+                            .current_answers
+                            .get(&player.client_id)
+                            .and_then(|answer| answer.answer_input.answer_text.as_deref())
+                            .and_then(|text| serde_json::from_str::<DropPinPoint>(text).ok())
+                            .filter(|pin| {
+                                (0.0..=1.0).contains(&pin.x) && (0.0..=1.0).contains(&pin.y)
+                            });
+                        reveal
+                    });
                     show_result_data.correct_order = correct_order.clone();
                     show_result_data.items = items.clone();
                     show_result_data.correct_token_pos = correct_token_pos.clone();
@@ -689,8 +715,6 @@ pub async fn perform_reveal_and_broadcast(
                         None
                     };
 
-                    // STEP 2: Set round recap (game-wide, same for all players)
-                    show_result_data.round_recap = round_recap_opt.clone();
                     show_result_data.text_responses = text_responses.clone();
 
                     game.last_show_result_data
@@ -707,7 +731,7 @@ pub async fn perform_reveal_and_broadcast(
                 }
             }
             // Stash the round recap for the lifecycle loop to emit via SHOW_ROUND_RECAP phase
-            game.temp_round_recap = round_recap_opt.clone();
+            game.temp_round_recap = round_recap_opt;
         }
         emit_plugin_lifecycle(&io_handle, &game_id, "onResult", "SHOW_RESULT");
 
@@ -747,6 +771,67 @@ mod tests {
         )
         .unwrap();
         game
+    }
+
+    #[tokio::test]
+    async fn drop_pin_reveal_caches_zones_and_only_the_recipients_pin() {
+        use serde_json::{json, to_value};
+
+        let mut game = game_with_quiz(
+            r#"{"subject":"S","questions":[{"question":"Pin","type":"drop-pin","media":{"type":"image","url":"/map.png"},"hotspotSpace":"image","hotspots":[{"x":0.1,"y":0.2,"w":0.3,"h":0.4},{"x":0.65,"y":0.7,"w":0.2,"h":0.1}],"time":30,"cooldown":5}]}"#,
+        );
+        game.add_player("other-socket".into(), "client-2".into(), "Bob".into(), None)
+            .unwrap();
+        game.engine.start().unwrap();
+        game.engine.show_question(0).unwrap();
+        game.engine.open_answers().unwrap();
+        let open = to_value(crate::socket::lifecycle::build_select_answer_data(
+            game.engine.current_question(),
+            2,
+            0,
+            0,
+            30_000,
+            None,
+            None,
+            None,
+            None,
+        ))
+        .unwrap();
+        assert!(open.get("hotspots").is_none(), "{open}");
+        assert!(open.get("dropPin").is_none(), "{open}");
+        game.engine
+            .record_answer(
+                "client-1",
+                Some(-1),
+                None,
+                Some(r#"{"x":0.75,"y":0.75}"#.into()),
+            )
+            .unwrap();
+
+        let game_ref = Arc::new(Mutex::new(game));
+        let (_layer, io) = SocketIo::builder().build_layer();
+        io.ns("/", |_socket: socketioxide::extract::SocketRef| {});
+        perform_reveal_and_broadcast(game_ref.clone(), "game-rh".into(), io, false).await;
+
+        let game = game_ref.lock().unwrap();
+        let player = to_value(&game.last_show_result_data["player-socket"]).unwrap();
+        let other = to_value(&game.last_show_result_data["other-socket"]).unwrap();
+        let (_, manager) = game.last_manager_status.as_ref().unwrap();
+        let (_, display) = game.display_join_status();
+        assert_eq!(player["correct"], true);
+        for payload in [&player, &other, manager, &display] {
+            assert_eq!(payload["dropPin"]["imageUrl"], "/map.png", "{payload}");
+            assert_eq!(payload["dropPin"]["hotspotSpace"], "image");
+            assert_eq!(payload["dropPin"]["hotspots"].as_array().unwrap().len(), 2);
+            assert!(payload.get("correctAnswer").is_none(), "{payload}");
+        }
+        assert_eq!(
+            player["dropPin"]["playerPin"],
+            json!({"x": 0.75, "y": 0.75})
+        );
+        for payload in [&other, manager, &display] {
+            assert!(payload["dropPin"].get("playerPin").is_none(), "{payload}");
+        }
     }
 
     /// WP-H gap 4 regression: SHOW_RESPONSES must carry cooldown/time always,
@@ -1223,5 +1308,80 @@ mod tests {
             !recap.is_empty(),
             "temp_round_recap must contain at least one award (total != 0)"
         );
+        let player = serde_json::to_value(&game.last_show_result_data["player-socket"]).unwrap();
+        assert!(player.get("roundRecap").is_none(), "{player}");
+        let (_, manager) = game.last_manager_status.as_ref().unwrap();
+        assert!(!manager["roundRecap"].as_array().unwrap().is_empty());
+        let (_, display) = game.display_join_status();
+        assert_eq!(display["roundRecap"], manager["roundRecap"]);
+    }
+
+    #[tokio::test]
+    async fn players_receive_only_the_fifty_most_common_public_text_responses() {
+        use crate::socket::status_emit::tests::PollingSocketClient;
+
+        for kind in ["word-cloud", "brainstorm"] {
+            let (clients, io, sockets, server) = PollingSocketClient::connect_many(3).await;
+            let player_socket_id = sockets[0].id.to_string();
+            let quiz = serde_json::json!({
+                "subject": "S",
+                "questions": [{"question": "Share an idea", "type": kind, "cooldown": 5, "time": 20}]
+            });
+            let mut game = game_with_quiz(&quiz.to_string());
+            game.players[0].id.clone_from(&player_socket_id);
+            game.engine.players[0].id.clone_from(&player_socket_id);
+            game.manager_socket_id = sockets[1].id.to_string();
+            sockets[2].join("display:game-rh".to_string());
+            for index in 2..=52 {
+                game.add_player(
+                    format!("socket-{index}"),
+                    format!("client-{index}"),
+                    format!("Player {index}"),
+                    None,
+                )
+                .unwrap();
+            }
+            game.engine.start().unwrap();
+            game.engine.show_question(0).unwrap();
+            game.engine.open_answers().unwrap();
+            for index in 1..=52 {
+                let answer = if index >= 51 {
+                    "popular".to_string()
+                } else {
+                    format!("word-{index:02}")
+                };
+                game.engine
+                    .record_answer(&format!("client-{index}"), None, None, Some(answer))
+                    .unwrap();
+            }
+
+            let game_ref = std::sync::Arc::new(std::sync::Mutex::new(game));
+            perform_reveal_and_broadcast(game_ref.clone(), "game-rh".to_string(), io, false).await;
+
+            for (index, client) in clients.iter().enumerate() {
+                let (_, status) = client
+                    .poll_events()
+                    .await
+                    .into_iter()
+                    .find(|(event, _)| event == constants::game::STATUS)
+                    .unwrap();
+                let responses = status["data"]["textResponses"].as_object().unwrap();
+                if index == 0 {
+                    assert_eq!(status["name"], "SHOW_RESULT");
+                    assert_eq!(responses.len(), 50, "{kind}");
+                    assert_eq!(responses["popular"], 2);
+                    let game = game_ref.lock().unwrap();
+                    assert_eq!(
+                        status["data"],
+                        serde_json::to_value(&game.last_show_result_data[&player_socket_id])
+                            .unwrap()
+                    );
+                } else {
+                    assert_eq!(status["name"], "SHOW_RESPONSES");
+                    assert_eq!(responses.len(), 51, "{kind}");
+                }
+            }
+            server.abort();
+        }
     }
 }

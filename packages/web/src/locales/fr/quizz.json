@@ -207,6 +207,7 @@
     "enableTokenLabel": "Activer le mot",
     "allTokensDisabledError": "Au moins un mot doit être actif",
     "tokensOutdated": "La liste de mots ne correspond plus à la phrase.",
+    "tokensMismatch": "La liste de mots ne correspond pas à la phrase. Recrée la liste à partir de la phrase.",
     "rebuildTokens": "Recréer la liste de mots"
   },
   "editor": {
@@ -246,6 +247,8 @@
     "addItem": "Ajouter un élément",
     "moveUp": "Déplacer vers le haut",
     "moveDown": "Déplacer vers le bas",
+    "moveLeft": "Déplacer vers la gauche",
+    "moveRight": "Déplacer vers la droite",
     "removeItem": "Supprimer l'élément",
     "preview": "Les joueurs voient ces éléments mélangés",
     "minItemsRequired": "Au moins 2 éléments sont requis"

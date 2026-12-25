@@ -82,6 +82,7 @@ const BRAND_ELS_PHONE: BrandEl[] = [
 ]
 
 interface Props {
+  still?: boolean
   speed?: number
   intensity?: number
   iconCount?: number
@@ -93,6 +94,7 @@ interface Props {
 }
 
 const CreamBackdrop = ({
+  still = false,
   speed = 1,
   intensity = 1,
   iconCount = 12,
@@ -107,6 +109,7 @@ const CreamBackdrop = ({
     return (
       <div
         aria-hidden
+        data-still={still || undefined}
         data-testid="cream-backdrop-brand"
         data-density={brandDensity}
         className="cream-backdrop pointer-events-none fixed inset-0 -z-10 overflow-hidden"
@@ -144,6 +147,7 @@ const CreamBackdrop = ({
   return (
     <div
       aria-hidden
+      data-still={still || undefined}
       className="cream-backdrop pointer-events-none fixed inset-0 -z-10 overflow-hidden"
       style={
         {

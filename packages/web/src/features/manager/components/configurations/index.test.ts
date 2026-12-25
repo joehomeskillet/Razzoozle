@@ -1,11 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import {
-  oldToNewTabKeyMap,
-  resolveDefaultManagerTab,
   BUILTIN_TABS,
   type ActionFooterPolicy,
   type TabDef,
 } from "./index"
+import { oldToNewTabKeyMap, resolveDefaultManagerTab } from "./tabRules"
 
 describe("Manager Configuration Tabs", () => {
   describe("oldToNewTabKeyMap", () => {

@@ -9,6 +9,7 @@ import { useEntitySelection } from "@razzoozle/web/features/manager/hooks/useEnt
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import toast from "react-hot-toast"
 import { useTranslation } from "react-i18next"
+import { describeBatch } from "../useAckQueue"
 
 import type {
   CatalogEntry,
@@ -16,9 +17,20 @@ import type {
   CatalogSaveRequest,
   ClickEvent,
 } from "./types"
-import { type SentCatalogSave, useCatalogAdd } from "./useCatalogSave"
+import {
+  CATALOG_LOAD_FAILED,
+  type SentCatalogSave,
+  useCatalogAdd,
+} from "./useCatalogSave"
 
 export type CatalogScope = "own" | "global" | "all"
+
+type DeleteBatch = {
+  pending: string[]
+  ok: number
+  failed: number
+  error: string | null
+}
 
 // State + socket wiring for the catalog list (search/scope/label-filter,
 // single + bulk delete, inline label assign). Extracted from ConfigCatalog so
@@ -46,8 +58,8 @@ export const useCatalogManager = () => {
   >(null)
   const retryAddRef = useRef<SentCatalogSave | undefined>(undefined)
   const [saving, setSaving] = useState(false)
-  // Deletions the server has not confirmed yet.
-  const deletingRef = useRef<Set<string>>(new Set())
+  const [deleting, setDeleting] = useState(false)
+  const deleteBatchRef = useRef<DeleteBatch | null>(null)
   const [pendingDelete, setPendingDelete] = useState<{
     id: string
     question: string
@@ -55,7 +67,14 @@ export const useCatalogManager = () => {
   const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false)
 
   const startSave = (request: CatalogSaveRequest) => {
-    if (pendingSaveRef.current) {
+    if (pendingSaveRef.current || deleteBatchRef.current) {
+      return
+    }
+
+    if (
+      request.entryId !== undefined &&
+      entries.find((entry) => entry.id === request.entryId)?.canEdit === false
+    ) {
       return
     }
 
@@ -89,28 +108,54 @@ export const useCatalogManager = () => {
   const requestCatalog = useCallback(() => {
     socket.emit(EVENTS.CATALOG.LIST, { scope })
   }, [socket, scope])
-
   useEffect(() => {
-    requestCatalog()
-  }, [requestCatalog])
+    if (isConnected) requestCatalog()
+  }, [isConnected, requestCatalog])
+
+  const advanceDeletes = useCallback(
+    (batch: DeleteBatch) => {
+      // Older servers refuse without an id. Keep only one deletion in flight.
+      if (batch.pending.length > 0) {
+        socket.emit(EVENTS.CATALOG.DELETE, { id: batch.pending[0] })
+        return
+      }
+
+      deleteBatchRef.current = null
+      setDeleting(false)
+
+      if (batch.failed > 0) {
+        toast.error(describeBatch(t, batch))
+      } else {
+        toast.success(
+          batch.ok === 1 ? t("manager:catalog.deleted") : describeBatch(t, batch),
+        )
+      }
+
+      if (batch.ok > 0 && isConnected) {
+        requestCatalog()
+      }
+    },
+    [isConnected, requestCatalog, socket, t],
+  )
 
   // No reply follows a lost connection: release the locks and say so. An update
   // or deletion can be repeated safely; useCatalogAdd repeats a new entry.
   useEffect(() => {
-    if (isConnected) {
-      return
-    }
+    if (isConnected) return
 
     if (pendingSaveRef.current?.entryId !== undefined) {
       settleSave()
       toast.error(t("errors:catalog.saveFailed"))
     }
 
-    if (deletingRef.current.size > 0) {
-      deletingRef.current = new Set()
-      toast.error(t("errors:catalog.deleteFailed"))
+    const batch = deleteBatchRef.current
+    if (batch) {
+      batch.failed += batch.pending.length
+      batch.error ??= "errors:catalog.deleteFailed"
+      batch.pending.length = 0
+      advanceDeletes(batch)
     }
-  }, [isConnected, settleSave, t])
+  }, [advanceDeletes, isConnected, settleSave, t])
 
   const confirmSave = useCallback(
     (id: string | undefined) => {
@@ -143,13 +188,54 @@ export const useCatalogManager = () => {
     [requestCatalog, settleSave, socket, t],
   )
 
+  /** Ends the running deletion if the reply is for it, and says whether it was. */
+  const settleDelete = useCallback(
+    (id: string | undefined, error?: string) => {
+      const batch = deleteBatchRef.current
+
+      // Older servers refuse without an id. Only one deletion is in flight.
+      if (!batch || (id !== undefined && id !== batch.pending[0])) {
+        return false
+      }
+
+      batch.pending.shift()
+      if (error === undefined) {
+        batch.ok += 1
+      } else {
+        batch.failed += 1
+        batch.error ??= error
+      }
+      advanceDeletes(batch)
+
+      return true
+    },
+    [advanceDeletes],
+  )
+
+  useEvent(EVENTS.CATALOG.ERROR, (message, deleteId) => {
+    if (message !== CATALOG_LOAD_FAILED) {
+      if (deleteId !== undefined && !settleDelete(deleteId, message)) {
+        toast.error(t(message))
+      }
+    } else if (deleteId === undefined) {
+      toast.error(t(message))
+    } else {
+      // Deleted, only the new list is missing. advanceDeletes asks for it again.
+      setEntries((current) => current.filter(({ id }) => id !== deleteId))
+      settleDelete(deleteId)
+    }
+  })
+
   const add = useCatalogAdd(
     () => pendingSaveRef.current?.sent,
     confirmSave,
     (message, retry) => {
+      if (settleDelete(undefined, message)) {
+        return
+      }
+
       retryAddRef.current = retry
       settleSave()
-      deletingRef.current = new Set()
       toast.error(t(message))
     },
   )
@@ -161,18 +247,11 @@ export const useCatalogManager = () => {
         setEntries(nextEntries)
 
         // Only the id confirms a deletion: another filter hides entries as well.
-        const deleting = deletingRef.current
-
-        if (
-          deletedId !== undefined &&
-          deleting.delete(deletedId) &&
-          deleting.size === 0
-        ) {
-          toast.success(t("manager:catalog.deleted"))
-          requestCatalog()
+        if (deletedId !== undefined) {
+          settleDelete(deletedId)
         }
       },
-      [requestCatalog, t],
+      [settleDelete],
     ),
   )
 
@@ -213,8 +292,14 @@ export const useCatalogManager = () => {
     return results
   }, [entries, search, selectedLabelId, klassenEnabled])
 
-  const visibleEntryIds = useMemo(() => filteredEntries.map((e) => e.id), [filteredEntries])
-  const selection = useEntitySelection(visibleEntryIds)
+  const selectableEntryIds = useMemo(
+    () =>
+      filteredEntries
+        .filter((entry) => entry.canEdit !== false)
+        .map((entry) => entry.id),
+    [filteredEntries],
+  )
+  const selection = useEntitySelection(selectableEntryIds)
 
   const openAddModal = (event?: ClickEvent) => {
     setOpener(resetTriggerFromClick(event))
@@ -225,7 +310,9 @@ export const useCatalogManager = () => {
 
   const openEditModal = (entry: CatalogEntry, event?: ClickEvent) => {
     setOpener(resetTriggerFromClick(event))
-    setModalMode("edit")
+    setModalMode(
+      entry.canEdit === false || deleteBatchRef.current ? "view" : "edit",
+    )
     setEditingEntry(entry)
     setModalOpen(true)
   }
@@ -238,10 +325,30 @@ export const useCatalogManager = () => {
   }, [settleSave])
 
   const deleteEntries = (ids: string[]) => {
-    ids.forEach((id) => {
-      deletingRef.current.add(id)
-      socket.emit(EVENTS.CATALOG.DELETE, { id })
-    })
+    if (deleteBatchRef.current || pendingSaveRef.current) return
+
+    const allowed = ids.filter(
+      (id) => entries.find((entry) => entry.id === id)?.canEdit !== false,
+    )
+
+    if (allowed.length === 0) {
+      return
+    }
+
+    if (!isConnected) {
+      toast.error(t("errors:catalog.deleteFailed"))
+      return
+    }
+
+    const batch: DeleteBatch = {
+      pending: allowed,
+      ok: 0,
+      failed: 0,
+      error: null,
+    }
+    deleteBatchRef.current = batch
+    setDeleting(true)
+    advanceDeletes(batch)
   }
 
   const handleDelete = () => {
@@ -253,8 +360,6 @@ export const useCatalogManager = () => {
     setPendingDelete(null)
   }
 
-  // Client-side loop over CATALOG.DELETE — no bulk server event, mirrors
-  // useQuizzManager.handleBulkDelete (:137-145).
   const handleBulkDelete = () => {
     deleteEntries([...selection.selected])
     selection.clear()
@@ -262,6 +367,10 @@ export const useCatalogManager = () => {
   }
 
   const handleLabelAssign = (entryId: string, labelIds: number[]) => {
+    if (entries.find((entry) => entry.id === entryId)?.canEdit === false) {
+      return
+    }
+
     socket.emit(EVENTS.LABEL.ASSIGN, {
       entityType: "catalog",
       entityId: entryId,
@@ -287,6 +396,7 @@ export const useCatalogManager = () => {
     modalOpen,
     opener,
     saving,
+    deleting,
     startSave,
     pendingDelete,
     setPendingDelete,

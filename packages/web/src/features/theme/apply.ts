@@ -1,7 +1,10 @@
 import { DEFAULT_THEME, type Theme } from "@razzoozle/common/types/theme"
 import { THEME_TOKENS } from "@razzoozle/common/theme-tokens"
-import { themeValidator } from "@razzoozle/common/validators/theme"
+import { hexToRgb, relativeLuminance } from "@razzoozle/web/features/manager/components/console/contrast"
 import type { RazzoozleGlobal } from "@razzoozle/web/features/manager/plugins/host"
+
+// Background luminance where black and white have equal WCAG contrast.
+const BLACK_WHITE_CROSSOVER = Math.sqrt(0.05 * 1.05) - 0.05
 
 // Resolve a dot-path (e.g. "stateColors.correct") into a nested object.
 const get = (obj: unknown, path: string): unknown =>
@@ -27,6 +30,11 @@ export const applyTheme = (theme: Theme) => {
   }
   const { style } = document.documentElement
   style.setProperty("--color-primary", t.colorPrimary)
+  const primary = hexToRgb(t.colorPrimary)
+  style.setProperty(
+    "--primary-contrast-text",
+    primary && relativeLuminance(primary) > BLACK_WHITE_CROSSOVER ? "black" : "white",
+  )
   style.setProperty("--color-secondary", t.colorSecondary)
   style.setProperty("--color-text", t.colorText)
   style.setProperty("--color-accent", t.accentColor)
@@ -153,6 +161,7 @@ export const fetchTheme = async (): Promise<Theme> => {
     // `as Partial<Theme>` cast. safeParse normalizes nested defaults and rejects
     // malformed values (bad hex, out-of-range numbers); on failure we fall back
     // to the bundled default rather than apply an invalid theme.
+    const { themeValidator } = await import("@razzoozle/common/validators/theme")
     const result = themeValidator.safeParse({ ...DEFAULT_THEME, ...parsed })
 
     return result.success ? result.data : DEFAULT_THEME

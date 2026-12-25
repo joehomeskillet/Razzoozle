@@ -207,6 +207,7 @@
     "enableTokenLabel": "Enable word",
     "allTokensDisabledError": "At least one word must be active",
     "tokensOutdated": "The word list no longer matches the sentence.",
+    "tokensMismatch": "The word list does not match the sentence. Rebuild the word list from the sentence.",
     "rebuildTokens": "Rebuild word list"
   },
   "editor": {
@@ -246,6 +247,8 @@
     "addItem": "Add item",
     "moveUp": "Move up",
     "moveDown": "Move down",
+    "moveLeft": "Move left",
+    "moveRight": "Move right",
     "removeItem": "Remove item",
     "preview": "Players see these items shuffled",
     "minItemsRequired": "At least 2 items required"

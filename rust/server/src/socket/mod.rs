@@ -184,7 +184,7 @@ fn user_from_p1_test_token(token: &str) -> Option<crate::db::users::AuthUser> {
 /// Handlers still inline in main.rs are registered there until they migrate here.
 pub fn register_all(socket: &SocketRef, ctx: &HandlerCtx) {
     ai::register(socket, ctx.clone());
-    clock_ping::register(socket, ctx.clone());
+    clock_ping::register(socket);
     display::register(socket, ctx.clone());
     game::register(socket, ctx.clone());
     items::register(socket, ctx.clone());
@@ -220,12 +220,7 @@ pub(crate) mod test_support {
         role: &str,
         client_id: &str,
         registry: Arc<RwLock<GameRegistry>>,
-    ) -> (
-        PollingSocketClient,
-        SocketRef,
-        HandlerCtx,
-        JoinHandle<()>,
-    ) {
+    ) -> (PollingSocketClient, SocketRef, HandlerCtx, JoinHandle<()>) {
         let (client, io, socket, server) = PollingSocketClient::connect().await;
         let ctx = HandlerCtx {
             registry,
@@ -237,6 +232,41 @@ pub(crate) mod test_support {
             user_cache: Arc::new(RwLock::new(None)),
         };
         (client, socket, ctx, server)
+    }
+
+    thread_local! {
+        static LOGS: std::cell::RefCell<Vec<u8>> = const { std::cell::RefCell::new(Vec::new()) };
+    }
+
+    struct ThreadLogs;
+    impl std::io::Write for ThreadLogs {
+        fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+            LOGS.with_borrow_mut(|logs| logs.extend_from_slice(bytes));
+            Ok(bytes.len())
+        }
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+
+    /// Starts recording what this thread logs. `#[tokio::test]` runs spawned
+    /// handlers on the test thread, so their messages are included. The global
+    /// subscriber keeps parallel tests from caching a log call as disabled.
+    pub(crate) fn capture_logs() {
+        static SUBSCRIBER: std::sync::Once = std::sync::Once::new();
+        SUBSCRIBER.call_once(|| {
+            let subscriber = tracing_subscriber::fmt()
+                .with_ansi(false)
+                .without_time()
+                .with_writer(|| ThreadLogs)
+                .finish();
+            tracing::subscriber::set_global_default(subscriber).unwrap();
+        });
+        LOGS.take();
+    }
+
+    pub(crate) fn captured_logs() -> String {
+        String::from_utf8(LOGS.take()).unwrap()
     }
 
     pub(crate) struct AbortOnDrop(pub JoinHandle<()>);

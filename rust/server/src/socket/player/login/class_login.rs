@@ -6,6 +6,7 @@ use razzoozle_engine::state::GamePhase;
 use razzoozle_protocol::player::Player;
 use socketioxide::extract::SocketRef;
 use sqlx::PgPool;
+use tracing::warn;
 
 /// Klassen login validation result.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -21,6 +22,8 @@ pub(crate) enum KlassenValidationResult {
     AlreadyJoined,
     /// Game configuration error (no class_id/owner_id).
     MissingClassConfig,
+    /// The roster could not be read. Says nothing about the PIN, so no attempt counts.
+    Unavailable,
 }
 
 pub(super) fn resume_class_slot(
@@ -28,18 +31,30 @@ pub(super) fn resume_class_slot(
     student_id: Option<i64>,
     client_id: &str,
     socket_id: &str,
+    join_open: bool,
     old_socket_ids: &mut Vec<String>,
 ) -> Option<(Player, String)> {
     let student_id = student_id?;
     if let Some(resumed) = game.resume_student_slot(student_id, client_id, socket_id) {
         return Some(resumed);
     }
-    if game.engine.phase == GamePhase::ShowRoom {
-        // A ghost for another student on this browser can block the transfer.
-        old_socket_ids.push(game.take_over_ghost_slot(client_id)?);
-        return game.resume_student_slot(student_id, client_id, socket_id);
+    if game.engine.phase != GamePhase::ShowRoom {
+        return None;
     }
-    None
+    // A ghost for another student on this browser can block the transfer.
+    if join_open {
+        old_socket_ids.push(game.take_over_ghost_slot(client_id)?);
+    } else {
+        // The other student could not join again, so their slot has to survive.
+        let identifier = student_id.to_string();
+        let has_own_slot = game.players.iter().any(|player| {
+            !player.connected && player.identifier_hash.as_deref() == Some(identifier.as_str())
+        });
+        if !has_own_slot || !game.park_ghost_slot(client_id) {
+            return None;
+        }
+    }
+    game.resume_student_slot(student_id, client_id, socket_id)
 }
 
 /// Perform klassen login validation and decision against roster.
@@ -93,7 +108,13 @@ pub(super) async fn validate_klassen_login(
     };
 
     // Query students with PINs from database
-    let students_with_pins = crate::db::pins::students_with_pins(db_pool, cid, oid).await;
+    let students_with_pins = match crate::db::pins::students_with_pins(db_pool, cid, oid).await {
+        Ok(students) => students,
+        Err(error) => {
+            warn!("klassen login unavailable: roster read failed: {}", error);
+            return KlassenValidationResult::Unavailable;
+        }
+    };
 
     // Per-student rate limiting
     let student_rate_key = if let Some(sid) = student_id {
@@ -158,9 +179,15 @@ mod tests {
         }
 
         let mut removed = Vec::new();
-        let (player, old_socket) =
-            resume_class_slot(&mut game, Some(7), "tablet", "new-socket", &mut removed)
-                .expect("validated student should resume the existing lobby slot");
+        let (player, old_socket) = resume_class_slot(
+            &mut game,
+            Some(7),
+            "tablet",
+            "new-socket",
+            true,
+            &mut removed,
+        )
+        .expect("validated student should resume the existing lobby slot");
 
         assert!(removed.is_empty());
         assert_eq!(old_socket, "old-socket");
@@ -168,6 +195,73 @@ mod tests {
         assert_eq!(player.id, "new-socket");
         assert_eq!(player.team_id.as_deref(), Some("red"));
         assert_ne!(player.player_token, old_token);
+    }
+
+    #[test]
+    fn locked_lobby_resumes_own_slot_when_tablet_holds_another_students_ghost() {
+        let mut game = Game::new(
+            "game".into(),
+            "123456".into(),
+            "manager".into(),
+            "quiz".into(),
+            QuizFixture::load().unwrap(),
+        );
+        for (socket, client, name, student) in [
+            ("alice-old", "alice-phone", "Alice", "7"),
+            ("bob-old", "tablet", "Bob", "8"),
+        ] {
+            game.add_player(socket.into(), client.into(), name.into(), None)
+                .unwrap();
+            for player in game.players.iter_mut().chain(&mut game.engine.players) {
+                if player.id == socket {
+                    player.identifier_hash = Some(student.into());
+                    player.team_id = Some("red".into());
+                    player.points = 300;
+                    player.connected = false;
+                }
+            }
+        }
+
+        let mut removed = Vec::new();
+        assert!(
+            resume_class_slot(&mut game, Some(9), "tablet", "new", false, &mut removed).is_none()
+        );
+        assert!(removed.is_empty());
+        let (player, old_socket) =
+            resume_class_slot(&mut game, Some(7), "tablet", "new", false, &mut removed)
+                .expect("the returning student has their own slot");
+        assert_eq!(old_socket, "alice-old");
+        assert_eq!(player.username, "Alice");
+        assert_eq!(player.client_id, "tablet");
+        assert!(removed.is_empty(), "Bob stays on the roster: {removed:?}");
+        assert_eq!(game.players.len(), 2);
+
+        // Nobody else may add a player now, so Bob needs the slot he had.
+        let (bob, old_socket) = resume_class_slot(
+            &mut game,
+            Some(8),
+            "bob-phone",
+            "bob-new",
+            false,
+            &mut removed,
+        )
+        .expect("Bob returns on another device");
+        assert_eq!(old_socket, "bob-old");
+        assert_eq!(
+            (bob.username.as_str(), bob.points, bob.team_id.as_deref()),
+            ("Bob", 300, Some("red"))
+        );
+        assert!(game.player_item_inventories.contains_key("bob-phone"));
+        for players in [&game.players, &game.engine.players] {
+            let slots: Vec<_> = players
+                .iter()
+                .map(|p| (p.username.as_str(), p.client_id.as_str(), p.connected))
+                .collect();
+            assert_eq!(
+                slots,
+                [("Alice", "tablet", true), ("Bob", "bob-phone", true)]
+            );
+        }
     }
 
     #[test]

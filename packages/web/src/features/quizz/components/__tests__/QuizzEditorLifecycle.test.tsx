@@ -16,11 +16,13 @@ import {
 import { act, useEffect, useSyncExternalStore, type ChangeEvent, type PropsWithChildren } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
-import QuizzEditorShell from "../QuizzEditorShell"
+import wortartenTemplate from "../../../../../../../config/templates/tpl-deutsch-wortarten.json"
+import QuizzEditorShell, { stageGeneratedQuizDraft } from "../QuizzEditorShell"
 import QuestionEditorAnswers from "../QuestionEditor/QuestionEditorAnswers"
 import QuestionEditorConfig from "../QuestionEditor/QuestionEditorConfig"
 import QuestionEditorTitle from "../QuestionEditor/QuestionEditorTitle"
 import QuestionEditorVokabel from "../QuestionEditor/QuestionEditorVokabel"
+import QuestionEditorWortarten from "../QuestionEditor/QuestionEditorWortarten"
 import { QuizzEditorProvider } from "@razzoozle/web/features/quizz/contexts/quizz-editor-context"
 
 const handlers = vi.hoisted(() => new Map<string, Set<(...args: unknown[]) => void>>())
@@ -128,7 +130,8 @@ vi.mock("@razzoozle/web/features/quizz/components/QuestionEditor", () => ({
     const { id, type } = editor.currentQuestion
     return <>
       <QuestionEditorTitle />
-      {(type as string) === "vokabelliste" ? <QuestionEditorVokabel key={id} onReplaced={() => {}} /> : <QuestionEditorAnswers />}
+      {(type as string) === "vokabelliste" ? <QuestionEditorVokabel key={id} onReplaced={() => {}} />
+        : type === "wortarten" ? <QuestionEditorWortarten /> : <QuestionEditorAnswers />}
       <QuestionEditorConfig />
     </>
   },
@@ -397,7 +400,66 @@ it("requires a title before saving a new quiz", async () => {
   expect(io.emit.mock.calls.map(([event]) => event)).not.toContain(EVENTS.QUIZZ.SAVE)
 })
 
-it("saves a true/false question that was switched from an empty fill-blank", async () => {
+it("requires an explicit answer on a new question and after removing its marked answer", async () => {
+  await mount("/manager/quizz/")
+  act(() => {
+    editor.setSubject(quizz.subject)
+    editor.updateQuestion(0, { question: question.question, answers: ["A", "B", "C"] })
+  })
+  const mark = (label: string) => descendants(container)
+    .map(propsOf).find((props) => props?.["aria-label"] === `quizz:markAnswerCorrectLabel ${label}`)
+  expect(mark("A")["aria-pressed"]).toBe(false)
+  expect(hasText("errors:quizz.noSolution")).toBe(true)
+  act(pressSave)
+  expect(io.toast.error).toHaveBeenCalledWith("errors:quizz.noSolution")
+  expect(sent(EVENTS.QUIZZ.SAVE)).toEqual([])
+
+  act(() => mark("C").onClick())
+  act(() => descendants(container).map(propsOf)
+    .find((props) => props?.["aria-label"] === "quizz:removeAnswerCountLabel").onClick())
+  expect(mark("A")["aria-pressed"]).toBe(false)
+  act(() => mark("B").onClick())
+  expect(hasText("errors:quizz.noSolution")).toBe(false)
+  act(pressSave)
+  expect(sent(EVENTS.QUIZZ.SAVE)).toEqual([expect.objectContaining({
+    questions: [expect.objectContaining({ solutions: [1] })],
+  })])
+})
+
+it("blocks leaving with an unopened Wortarten slide until its words match the sentence", async () => {
+  const stored: Question = {
+    type: "wortarten", question: "Identify the parts of speech", sentence: "Der Hund rennt.",
+    tokens: ["Der", "Hund", "bellt"], posSet: ["Artikel", "Nomen", "Verb"],
+    solutions: [0, 1, 2], cooldown: 5, time: 30,
+  }
+  await mount("/manager/config/quiz", "/manager/quizz/quiz-1")
+  act(() => reply(EVENTS.QUIZZ.DATA, { ...quizz, questions: [question, stored] }))
+  expect(editor.currentIndex).toBe(0)
+  act(() => editor.updateQuestion(0, { question: "Edited" }))
+  await act(async () => { void router.navigate({ to: "/manager/config/$tab", params: { tab: "quiz" } }) })
+  await act(async () => click("common:save"))
+
+  expect(sent(EVENTS.QUIZZ.SAVE)).toEqual([])
+  expect(sent(EVENTS.QUIZZ.UPDATE)).toEqual([])
+  expect(router.state.location.pathname).toBe("/manager/quizz/quiz-1")
+  expect(editor.currentIndex).toBe(1)
+  expect(button(container, "manager:editor.discard")).toBeUndefined()
+  expect(io.toast.error).toHaveBeenCalledWith("quizz:wortarten.tokensMismatch")
+  const sentence = descendants(container).find((node) => propsOf(node)?.placeholder === "quizz:wortarten.sentencePlaceholder")!
+  expect(sentence.getAttribute("aria-invalid")).toBe("true")
+  const description = document.getElementById(sentence.getAttribute("aria-describedby")!)
+  expect(description?.textContent).toBe("quizz:wortarten.tokensMismatch")
+  await vi.waitFor(() => expect(document.activeElement).toBe(sentence))
+
+  act(() => editor.updateQuestion(1, { tokens: ["Der", "Hund", "rennt"] }))
+  expect(sentence.getAttribute("aria-invalid")).toBeNull()
+  act(pressSave)
+  expect(sent(EVENTS.QUIZZ.UPDATE)).toEqual([expect.objectContaining({
+    questions: [expect.objectContaining({ question: "Edited" }), expect.objectContaining({ tokens: ["Der", "Hund", "rennt"] })],
+  })])
+})
+
+it("saves a true/false question with an explicitly marked answer after a type switch", async () => {
   await mount("/manager/quizz/")
   act(() => {
     editor.setSubject(quizz.subject)
@@ -405,6 +467,8 @@ it("saves a true/false question that was switched from an empty fill-blank", asy
   })
   act(() => editor.updateQuestion(0, buildTypePatch(editor.currentQuestion, "fill-blank")))
   act(() => editor.updateQuestion(0, buildTypePatch(editor.currentQuestion, "boolean")))
+  expect(editor.currentQuestion.solutions).toEqual([])
+  act(() => editor.updateQuestion(0, { solutions: [0] }))
   act(pressSave)
 
   expect(io.toast.error).not.toHaveBeenCalled()
@@ -464,6 +528,8 @@ it.each(["bonus", "practice"] as const)(
     switchType("choice")
     expect(editor.currentQuestion.type).toBe("choice")
     expect(editor.currentQuestion[flag]).toBe(true)
+    expect(editor.currentQuestion.solutions).toEqual([])
+    act(() => editor.updateQuestion(0, { solutions: [0] }))
     act(pressSave)
     expect(sent(EVENTS.QUIZZ.UPDATE)[1].questions[0][flag]).toBe(true)
   },
@@ -541,7 +607,7 @@ it("lists the translated target zone once when switching from a stored drop-pin 
 
 it("names the question text that switching to a word list discards", async () => {
   await mount("/manager/quizz/quiz-1")
-  act(() => reply(EVENTS.QUIZZ.DATA, { ...quizz, questions: [{ ...question, answers: ["", ""] }] }))
+  act(() => reply(EVENTS.QUIZZ.DATA, { ...quizz, questions: [{ ...question, answers: ["", ""], solutions: [] }] }))
   switchType("vokabelliste")
 
   expect(hasText("quizz:typechange.fieldLossWarning quizz:question.inputLabel")).toBe(true)
@@ -1507,6 +1573,19 @@ it("keeps the former draft of the tab when starting with a blank quiz", async ()
   expect(storedDrafts()).toMatchObject([{ subject: "Former" }, { subject: "Blank start" }])
 })
 
+it("takes over the title of a generated quiz without questions", async () => {
+  await mount("/manager/config/quiz")
+  const subject = "AI-generated quiz title"
+  const aiQuizDraftKey = stageGeneratedQuizDraft({ subject, questions: [] })
+
+  await act(async () => {
+    await router.navigate({ to: "/manager/quizz", state: { aiQuizDraftKey } })
+  })
+
+  expect(editor.subject).toBe(subject)
+  expect(editor.questions).toHaveLength(1)
+})
+
 it("still finds a new quiz draft stored under the former key", async () => {
   const key = JSON.stringify(["razzoozle:editor-draft", "test", "quiz", null])
   localStorage.setItem(key, JSON.stringify({
@@ -1654,13 +1733,14 @@ it("attributes overlapping import and editor load replies to their own requests"
   expect(io.toast.error).toHaveBeenCalledOnce()
 })
 
-it("saves the edited template name through REST and keeps later edits dirty", async () => {
-  const meta = { id: "tpl", name: "Template", category: "custom", description: "", tags: [], questionCount: 1 }
+it("blocks a stale word list in template mode and accepts the shipped punctuation-free tokens", async () => {
+  const { questions, ...template } = wortartenTemplate
+  const meta = { ...template, questionCount: questions.length }
   let resolve!: () => void
   io.updateTemplate.mockImplementation(() => new Promise<void>((done) => { resolve = done }))
   const route = createRootRoute({
     component: () => (
-      <QuizzEditorProvider initialData={{ ...quizz, id: meta.id }}>
+      <QuizzEditorProvider initialData={{ id: meta.id, subject: meta.name, questions: questions as Question[] }}>
         <QuizzEditorShell templateMode={{ templateId: meta.id, meta }} />
       </QuizzEditorProvider>
     ),
@@ -1671,8 +1751,15 @@ it("saves the edited template name through REST and keeps later edits dirty", as
     await templateRouter.load()
   })
   act(() => editor.setSubject("Renamed"))
+  act(() => editor.updateQuestion(1, { sentence: "Sie schreiben heute." }))
   act(pressSave)
-  expect(io.updateTemplate).toHaveBeenCalledWith("tpl", expect.objectContaining({ name: "Renamed" }))
+  expect(io.updateTemplate).not.toHaveBeenCalled()
+  expect(editor.currentIndex).toBe(1)
+  expect(io.toast.error).toHaveBeenCalledWith("quizz:wortarten.tokensMismatch")
+
+  act(() => editor.updateQuestion(1, { sentence: questions[1].sentence }))
+  act(pressSave)
+  expect(io.updateTemplate).toHaveBeenCalledWith(meta.id, expect.objectContaining({ name: "Renamed", questions }))
   expect(io.emit).not.toHaveBeenCalled()
   act(() => editor.setSubject("Edited again"))
   await act(async () => resolve())

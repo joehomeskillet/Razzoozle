@@ -56,7 +56,7 @@ const MediaPreview = ({ media }: { media?: QuestionMedia }) => {
 }
 
 const ResultModalAnswers = () => {
-  const { questionResult, totalPlayers, answeredCount, maxAnswerCount } = useResultModal()
+  const { questionIndex, questionResult, totalPlayers, answeredCount, maxAnswerCount } = useResultModal()
   const { t } = useTranslation()
 
   // Clamped: a player who left the roster can still have an answer on record.
@@ -212,7 +212,7 @@ const ResultModalAnswers = () => {
           </div>
         ) : (
           rows.map((row, i) => {
-            const barFillPercent = Math.round((row.count / maxRowCount) * 100)
+            const barFillPercent = maxRowCount ? Math.round((row.count / maxRowCount) * 100) : 0
             const barColor = row.isCorrect
               ? "bg-status-online-text"
               : row.answerLabel
@@ -220,7 +220,7 @@ const ResultModalAnswers = () => {
                 : "bg-[var(--ink-faint)]"
 
             return (
-              <div key={i} className="flex flex-col gap-1.5">
+              <div key={`${questionIndex}:${i}`} className="flex flex-col gap-1.5">
                 <div className="flex items-center gap-3">
                   {row.answerLabel ? (
                     <div className="flex size-6 shrink-0 items-center justify-center rounded-lg bg-[var(--surface-4)] text-xs font-bold text-[var(--ink)]">
@@ -259,8 +259,8 @@ const ResultModalAnswers = () => {
 
                 <div className="h-2 w-full overflow-hidden rounded-full bg-[var(--surface-4)]">
                   <div
-                    className={clsx("h-full rounded-full transition-all duration-300", barColor)}
-                    style={{ width: `${barFillPercent}%` }}
+                    className={clsx("h-full w-full animate-result-bar rounded-full", barColor)}
+                    style={{ transform: `translateX(${barFillPercent - 100}%)` }}
                   />
                 </div>
               </div>

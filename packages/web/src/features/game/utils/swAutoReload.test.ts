@@ -1,14 +1,9 @@
 // Unit tests for the service-worker auto-reload guard (swAutoReload.ts).
 //
-// Only initSwAutoReload is exported; the guards (the module-let `refreshing`,
-// the RELOAD_ONCE_KEY sessionStorage flag, isActiveQuestion, doReload and
-// handleSwUpdateActivated) are exercised THROUGH initSwAutoReload
-// plus a faked "controllerchange" event and faked zustand stores.
-//
 // The two stores are mocked so we can drive `status` per test and replay
 // `subscribe` callbacks to simulate a status transition. navigator /
 // window.location.reload / sessionStorage are stubbed via vi.stubGlobal. Module
-// state (`refreshing`, the once-flag closure) is reset by vi.resetModules() +
+// state is reset by vi.resetModules() and
 // a fresh dynamic import inside each test, so cases stay independent and
 // deterministic (no real timers / network). Mirrors the package's vitest
 // conventions (describe/it/expect, 2-space indent, no semicolons).
@@ -108,7 +103,8 @@ const setupGlobals = (controller: object | null): void => {
   vi.stubGlobal("__APP_VERSION__", "1.0.0-test")
 }
 
-const fireControllerChange = (): void => {
+const fireControllerChange = (controller = {}): void => {
+  Object.assign(navigator.serviceWorker, { controller })
   for (const cb of ccListeners) {
     cb()
   }
@@ -138,6 +134,9 @@ describe("initSwAutoReload", () => {
     fireControllerChange()
 
     expect(reloadMock).not.toHaveBeenCalled()
+
+    fireControllerChange()
+    expect(reloadMock).toHaveBeenCalledTimes(1)
   })
 
   it("genuine update reloads when not in an active question", async () => {
@@ -150,37 +149,34 @@ describe("initSwAutoReload", () => {
     fireControllerChange()
 
     expect(reloadMock).toHaveBeenCalledTimes(1)
-    expect(sessionStore.get(RELOAD_ONCE_KEY)).toBe("1.0.0-test")
   })
 
-  it("respects the sessionStorage once-flag for the same version", async () => {
-    setupGlobals({})
+  it("reloads after leaving the game for another build with the same package version", async () => {
+    const current = {}
+    setupGlobals(current)
     sessionStore.set(RELOAD_ONCE_KEY, "1.0.0-test")
-    h.playerStatus = { name: "SHOW_LEADERBOARD" }
-    h.managerStatus = null
     const { initSwAutoReload } = await import("./swAutoReload")
 
     initSwAutoReload(router)
+    goTo("/party/game-1")
     fireControllerChange()
+    expect(reloadMock).not.toHaveBeenCalled()
+
+    goTo("/")
+    expect(reloadMock).toHaveBeenCalledTimes(1)
+  })
+
+
+  it("ignores duplicate notifications for the controller already serving this page", async () => {
+    const current = {}
+    setupGlobals(current)
+    const { initSwAutoReload, handleSwUpdateActivated } = await import("./swAutoReload")
+
+    initSwAutoReload(router)
+    handleSwUpdateActivated()
+    fireControllerChange(current)
 
     expect(reloadMock).not.toHaveBeenCalled()
-  })
-
-
-  it("allows reload with new version despite old once-flag", async () => {
-    setupGlobals({})
-    // Simulate a previous reload with version 0.9.0
-    sessionStore.set(RELOAD_ONCE_KEY, "0.9.0")
-    h.playerStatus = { name: "SHOW_LEADERBOARD" }
-    h.managerStatus = null
-    const { initSwAutoReload } = await import("./swAutoReload")
-
-    initSwAutoReload(router)
-    fireControllerChange()
-
-    // New version (1.0.0-test) should reload even though flag exists for old version
-    expect(reloadMock).toHaveBeenCalledTimes(1)
-    expect(sessionStore.get(RELOAD_ONCE_KEY)).toBe("1.0.0-test")
   })
   it.each(["SHOW_QUESTION", "SELECT_ANSWER"])(
     "defers reload during %s then reloads on transition",

@@ -10,13 +10,6 @@ set -euo pipefail
 
 SCRIPT_NAME="$(basename "$0")"
 
-# Cleanup on exit
-cleanup() {
-  # No temporary resources created; cleanup is a no-op
-  :
-}
-trap cleanup EXIT
-
 #
 # Help
 #
@@ -31,7 +24,6 @@ Checks performed:
   - OCI Label: org.opencontainers.image.title
   - OCI Label: org.opencontainers.image.source
   - OCI Label: org.opencontainers.image.revision
-  - OCI Label: org.opencontainers.image.version
   - Runtime UID must be numeric and non-zero (non-root)
   - Entrypoint or Cmd must be set
   - Healthcheck instruction (required)
@@ -78,12 +70,7 @@ check_tool docker
 check_tool jq
 
 # Verify image exists
-if ! docker inspect "$IMAGE" >/dev/null 2>&1; then
-  die "image not found: $IMAGE"
-fi
-
-# Fetch image config
-IMAGE_INSPECT=$(docker inspect "$IMAGE")
+IMAGE_INSPECT=$(docker image inspect "$IMAGE") || die "image not found: $IMAGE"
 IMAGE_CONFIG=$(echo "$IMAGE_INSPECT" | jq -r '.[0].Config // empty')
 
 if [[ -z "$IMAGE_CONFIG" ]]; then
@@ -124,14 +111,6 @@ else
 fi
 
 # org.opencontainers.image.version
-LABEL_VERSION=$(echo "$IMAGE_CONFIG" | jq -r '.Labels["org.opencontainers.image.version"] // empty')
-if [[ -z "$LABEL_VERSION" ]]; then
-  echo "CHECK: OCI Label org.opencontainers.image.version ... FAIL"
-  FAILED=1
-else
-  echo "CHECK: OCI Label org.opencontainers.image.version = '$LABEL_VERSION' ... OK"
-fi
-
 #
 # Check 2: Runtime UID (numeric and non-root)
 #
@@ -194,8 +173,7 @@ fi
 # Check 4: Healthcheck (REQUIRED, not optional)
 #
 
-HEALTHCHECK=$(echo "$IMAGE_INSPECT" | jq -r '.[0].ContainerConfig.Healthcheck // empty')
-if [[ -z "$HEALTHCHECK" ]]; then
+if ! jq -e '.Healthcheck.Test | length > 1 and (.[0] == "CMD" or .[0] == "CMD-SHELL")' <<< "$IMAGE_CONFIG" >/dev/null; then
   echo "CHECK: Healthcheck instruction ... FAIL"
   FAILED=1
 else

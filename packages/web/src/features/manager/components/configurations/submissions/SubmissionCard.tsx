@@ -11,7 +11,6 @@ import Checkbox from "@razzoozle/web/components/Checkbox"
 import Input from "@razzoozle/web/components/Input"
 import Select from "@razzoozle/web/components/Select"
 import {
-  listItemMotion,
   rowHoverState,
   rowRestState,
   rowShellBase,
@@ -19,7 +18,6 @@ import {
 } from "@razzoozle/web/features/manager/components/console"
 import clsx from "clsx"
 import { Check, ChevronDown } from "lucide-react"
-import { motion } from "motion/react"
 import type { Dispatch, SetStateAction } from "react"
 import { useTranslation } from "react-i18next"
 import { formatDate } from "./formatDate"
@@ -28,8 +26,6 @@ import { StatusBadge } from "./StatusBadge"
 
 interface SubmissionCardProps {
   s: SubmissionMeta
-  index: number
-  reducedMotion: boolean | null
   /** A moderation request is waiting for the server. */
   busy: boolean
   previewId: string | null
@@ -61,8 +57,6 @@ interface SubmissionCardProps {
 
 const SubmissionCard = ({
   s,
-  index,
-  reducedMotion,
   busy,
   previewId,
   editingId,
@@ -97,14 +91,13 @@ const SubmissionCard = ({
   const isPending = s.status === "pending"
 
   return (
-    <motion.div
+    <div
       className={clsx(
         rowShellBase,
         rowShellDensity.default,
         rowRestState,
         rowHoverState,
       )}
-      {...listItemMotion(index, reducedMotion)}
     >
       {!isPending &&
         (() => {
@@ -367,7 +360,7 @@ const SubmissionCard = ({
           </div>
         </div>
       )}
-    </motion.div>
+    </div>
   )
 }
 

@@ -43,6 +43,7 @@ export const socketContext = {
         return () => listeners.delete(notify)
       },
       () => io.connected,
+      () => io.connected,
     ),
   }),
   useEvent: (event: string, callback: Handler) => {

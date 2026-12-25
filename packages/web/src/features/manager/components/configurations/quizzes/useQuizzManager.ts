@@ -13,15 +13,30 @@ import { downloadQuizzJson } from "./downloadQuizzJson"
 import { prepareCsvImport, type CsvImportPreview } from "./importQuizzFile"
 import type { SortKey } from "./types"
 
+// Checked before the file is read, because parsing blocks the main thread.
+// JSON: a saved quiz fits one socket frame (WS_MAX_HTTP_BUFFER_BYTES, 10.9 MB).
+// The export's indentation multiplied our tracked questions by up to 2.65.
+// CSV: a short row grows about twelvefold as a quiz question. 1 MB of them
+// would exceed the frame and block an old phone for seconds.
+const MAX_JSON_IMPORT_MB = 32
+const MAX_CSV_IMPORT_MB = 0.25
+
 export const useQuizzManager = () => {
   const { quizz } = useConfig()
   const { socket } = useSocket()
   const navigate = useNavigate()
   const fileInputRef = useRef<HTMLInputElement>(null)
   const { t } = useTranslation()
-  const { enqueue } = useAckQueue(EVENTS.QUIZZ.ERROR, (message) =>
+  const { busy, enqueue } = useAckQueue(EVENTS.QUIZZ.ERROR, (message) =>
     toast.error(t(message)),
   )
+  // `busy` flips only after a render. A second click in the same turn still
+  // sees the old value, so the lock is armed as soon as a request is accepted.
+  const actionLock = useRef(false)
+  actionLock.current = busy
+  const holdActions = () => {
+    if (socket.connected) actionLock.current = true
+  }
   const [showArchived, setShowArchived] = useState(false)
   const [search, setSearch] = useState("")
   const [sortKey, setSortKey] = useState<SortKey>("name-asc")
@@ -94,6 +109,8 @@ export const useQuizzManager = () => {
     )
 
   const handleExport = (id: string) => {
+    if (actionLock.current) return
+
     let exported: QuizzWithId | null = null
     enqueue(
       [
@@ -113,6 +130,7 @@ export const useQuizzManager = () => {
         notify("manager:quizz.exported")(summary)
       },
     )
+    holdActions()
   }
 
   const handleBulkDelete = (ids: string[]) => {
@@ -149,7 +167,10 @@ export const useQuizzManager = () => {
     setPendingDuplicate(null)
   }
 
-  const handleArchived = (id: string, archived: boolean) =>
+  const handleArchived = (id: string, archived: boolean) => {
+    // Archive may wait behind another action. Restore is the double-click.
+    if (!archived && actionLock.current) return
+
     enqueue(
       [
         {
@@ -170,6 +191,8 @@ export const useQuizzManager = () => {
           : "manager:quizz.unarchivedToast",
       ),
     )
+    if (!archived) holdActions()
+  }
 
   const saveImport = (imported: Quizz) =>
     enqueue(
@@ -191,8 +214,17 @@ export const useQuizzManager = () => {
       return
     }
 
-    const reader = new FileReader()
+    e.target.value = ""
     const isCsv = /\.csv$/i.test(file.name) || file.type === "text/csv"
+    const limit = isCsv ? MAX_CSV_IMPORT_MB : MAX_JSON_IMPORT_MB
+
+    if (file.size > limit * 1024 * 1024) {
+      toast.error(t("manager:quizz.importTooLarge", { limit }))
+
+      return
+    }
+
+    const reader = new FileReader()
 
     reader.onload = (event) => {
       const text = event.target?.result as string
@@ -234,7 +266,6 @@ export const useQuizzManager = () => {
     }
 
     reader.readAsText(file)
-    e.target.value = ""
   }
 
   const confirmImport = () => {
@@ -265,6 +296,7 @@ export const useQuizzManager = () => {
     activeQuizz,
     archivedQuizz,
     hasMatches,
+    busy,
     handleExport,
     handleBulkDelete,
     handleDelete,

@@ -1,0 +1,33 @@
+{
+  "subject": "E2E Live Controls",
+  "questions": [
+    {
+      "type": "choice",
+      "question": "Which planet is known as the Red Planet?",
+      "answers": [
+        "Venus",
+        "Mars",
+        "Jupiter",
+        "Saturn"
+      ],
+      "solutions": [
+        1
+      ],
+      "cooldown": 5,
+      "time": 90
+    },
+    {
+      "type": "boolean",
+      "question": "Water boils at 100 °C at sea level.",
+      "answers": [
+        "True",
+        "False"
+      ],
+      "solutions": [
+        0
+      ],
+      "cooldown": 5,
+      "time": 90
+    }
+  ]
+}

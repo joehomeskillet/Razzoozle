@@ -14,11 +14,9 @@
 import { Stagehand } from '@browserbasehq/stagehand';
 import type { Page } from '@browserbasehq/stagehand/lib/v3/understudy/page.js';
 import { z } from 'zod';
-import { newStagehand } from './config';
+import { BASE_URL, newStagehand } from './config';
 import { seededQuizIds } from './seed-quiz-id';
 import quizFixture from '../fixtures/all-types-quiz.json';
-
-const BASE_URL = process.env.E2E_BASE_URL ?? 'https://rust.razzoozle.xyz';
 
 type FixtureQuestion = (typeof quizFixture.questions)[number];
 

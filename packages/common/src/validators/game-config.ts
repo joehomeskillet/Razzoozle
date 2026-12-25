@@ -11,7 +11,6 @@ import { z } from "zod"
 export const lowLatencyModeValidator = z
   .object({
     enabled: z.boolean().default(false),
-    clockSync: z.boolean().default(true),
     preloadNextQuestion: z.boolean().default(true),
     answerAck: z.boolean().default(true),
     scoreboardBroadcastThrottleMs: z

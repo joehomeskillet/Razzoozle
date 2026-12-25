@@ -358,7 +358,11 @@ export function IconBarButton({
       data-action-key={action.key}
       data-testid={action.testId ?? `icon-bar-button-${action.key}`}
       className={clsx(
-        "relative inline-flex h-11 w-11 items-center justify-center rounded-lg",
+        // On phones the hint anchors to the dock, so it cannot leave the console.
+        "inline-flex h-11 items-center justify-center rounded-lg sm:relative",
+        // Primary keeps its label beside the icon at every width, including 390px.
+        // Secondary actions stay the compact 44×44 icon button.
+        intent === "primary" ? "w-auto min-w-11 gap-2 px-3" : "w-11",
         "transition-colors motion-reduce:transition-none",
         "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]",
         action.disabled
@@ -370,10 +374,18 @@ export function IconBarButton({
       )}
     >
       <Icon
-        className={clsx("size-5", action.disabled && "opacity-50")}
+        className={clsx("size-5 shrink-0", action.disabled && "opacity-50")}
         aria-hidden
         strokeWidth={2}
       />
+      {intent === "primary" && (
+        <span
+          data-footer-label="true"
+          className="whitespace-nowrap text-sm font-semibold"
+        >
+          {action.label}
+        </span>
+      )}
       <span
         aria-hidden="true"
         className={clsx(
@@ -382,7 +394,7 @@ export function IconBarButton({
           "pointer-events-none absolute right-0 bottom-full mb-2 w-max max-w-48",
           "z-10 rounded-[var(--radius-theme)] text-left wrap-break-word",
           "border border-[var(--line)] bg-[var(--surface-2)] px-2 py-1 text-xs",
-          "text-[var(--ink)] transition-opacity motion-reduce:transition-none",
+          "text-[var(--ink)] transition-[opacity,visibility] duration-150 motion-reduce:transition-none",
           hintOpen ? "visible opacity-100" : "invisible opacity-0",
         )}
       >
@@ -447,7 +459,7 @@ export function IconBarDock({
     <div
       role="group"
       aria-label={ariaLabel}
-      className={clsx("flex items-center gap-1", className)}
+      className={clsx("relative flex items-center gap-1", className)}
     >
       {actions.map((a) => (
         <IconBarButton

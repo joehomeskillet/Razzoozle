@@ -5,7 +5,6 @@ import Input from "@razzoozle/web/components/Input"
 import { useEvent } from "@razzoozle/web/features/game/contexts/socket-context"
 import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
 import { Lock } from "lucide-react"
-import { motion, useReducedMotion } from "motion/react"
 import { type SyntheticEvent, useState } from "react"
 import toast from "react-hot-toast"
 import { useTranslation } from "react-i18next"
@@ -19,7 +18,6 @@ const ManagerPassword = ({ onSubmit }: Props) => {
   const [password, setPassword] = useState("")
   const [isLoading, setIsLoading] = useState(false)
   const { t } = useTranslation()
-  const reducedMotion = useReducedMotion()
   const { setToken, setRole, setUsername: setStoreUsername } = useManagerStore()
 
   const handleSubmit = async (event: SyntheticEvent) => {
@@ -76,12 +74,7 @@ const ManagerPassword = ({ onSubmit }: Props) => {
   })
 
   return (
-    <motion.div
-      initial={reducedMotion ? false : { opacity: 0, y: 16 }}
-      animate={reducedMotion ? { opacity: 1 } : { opacity: 1, y: 0 }}
-      transition={reducedMotion ? undefined : { duration: 0.32, ease: "easeOut" }}
-      className="z-10 w-full max-w-sm"
-    >
+    <div className="z-10 w-full max-w-sm animate-console-enter">
       <Card>
         <div className="flex items-center gap-3">
           <div className="flex size-11 shrink-0 items-center justify-center rounded-[var(--radius-theme)] bg-accent-tint text-[var(--color-primary)]">
@@ -149,7 +142,7 @@ const ManagerPassword = ({ onSubmit }: Props) => {
           </Button>
         </form>
       </Card>
-    </motion.div>
+    </div>
   )
 }
 

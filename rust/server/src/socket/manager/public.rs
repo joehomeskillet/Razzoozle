@@ -150,6 +150,20 @@ fn register_get_theme(socket: &SocketRef, _ctx: HandlerCtx) {
     });
 }
 
+/// Same name rule as `http::submit`: minimum of two scalars after trim, cap 100.
+fn submit_question_input_rejected(
+    submitted_by: &str,
+    q_text: &str,
+    question: &serde_json::Value,
+    question_bytes: usize,
+) -> bool {
+    crate::http::submitted_by_rejected(submitted_by)
+        || q_text.is_empty()
+        || q_text.chars().count() > 1000
+        || !question.is_object()
+        || question_bytes > 16_384
+}
+
 fn register_submit_question(socket: &SocketRef, ctx: HandlerCtx) {
     socket.on(constants::manager::SUBMIT_QUESTION, {
         let ctx = ctx.clone();
@@ -210,12 +224,7 @@ fn register_submit_question(socket: &SocketRef, ctx: HandlerCtx) {
                     .map(|s| s.len())
                     .unwrap_or(usize::MAX);
 
-                if submitted_by.is_empty()
-                    || submitted_by.chars().count() > 100
-                    || q_text.is_empty()
-                    || q_text.chars().count() > 1000
-                    || !question.is_object()
-                    || question_bytes > 16_384
+                if submit_question_input_rejected(&submitted_by, &q_text, &question, question_bytes)
                 {
                     socket
                         .emit(
@@ -293,4 +302,40 @@ fn register_submit_question(socket: &SocketRef, ctx: HandlerCtx) {
             });
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::submit_question_input_rejected;
+
+    fn question() -> (serde_json::Value, usize) {
+        let question = serde_json::json!({ "question": "Was ist zwei plus zwei?" });
+        let bytes = serde_json::to_string(&question).unwrap().len();
+        (question, bytes)
+    }
+
+    #[test]
+    fn submit_question_rejects_a_name_shorter_than_two_after_trim() {
+        let (question, bytes) = question();
+        let text = "Was ist zwei plus zwei?";
+        assert!(submit_question_input_rejected(
+            " A ", text, &question, bytes
+        ));
+        assert!(submit_question_input_rejected("😀", text, &question, bytes));
+        assert!(!submit_question_input_rejected(
+            "Li", text, &question, bytes
+        ));
+        assert!(!submit_question_input_rejected(
+            &"a".repeat(100),
+            text,
+            &question,
+            bytes
+        ));
+        assert!(submit_question_input_rejected(
+            &"a".repeat(101),
+            text,
+            &question,
+            bytes
+        ));
+    }
 }

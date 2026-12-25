@@ -351,7 +351,9 @@ pub(crate) fn quiz_listed_for_index(
         }
     }
     matches!(
-        visibility.map(|value| value.to_ascii_lowercase()).as_deref(),
+        visibility
+            .map(|value| value.to_ascii_lowercase())
+            .as_deref(),
         Some("public")
     )
 }
@@ -362,7 +364,7 @@ async fn quiz_index_meta(
     let Some(pool) = pool else {
         return std::collections::HashMap::new();
     };
-    let rows: Result<Vec<(String, Option<i64>, Option<String>)>, _> = sqlx::query_as(
+    let rows = sqlx::query_as::<_, (String, Option<i64>, Option<String>)>(
         "SELECT id, owner_id, CAST(visibility AS TEXT) FROM quizzes",
     )
     .fetch_all(pool)
@@ -889,11 +891,25 @@ pub async fn handle_solo_score(
     // ── STRUCTURE VALIDATION (SEC-05 DoS guards) ───────────────────────────────
     // Prevent oversized payloads: player name, assignment ID, answer text lengths.
 
-    // Validate player name length
-    if payload.player_name.len() > crate::state::SOLO_SCORE_PLAYER_NAME_MAX {
+    // Validate player name (same rule as storedNameValidator in packages/common)
+    let player_name = payload.player_name.trim();
+    if player_name.is_empty() {
+        return Err((
+            StatusCode::BAD_REQUEST,
+            "Player name is required".to_string(),
+        ));
+    }
+    let player_name_length = player_name.chars().count();
+    if player_name_length < crate::state::USERNAME_MIN_LEN {
+        return Err((
+            StatusCode::BAD_REQUEST,
+            "errors:auth.usernameTooShort".to_string(),
+        ));
+    }
+    if player_name_length > crate::state::SOLO_SCORE_PLAYER_NAME_MAX {
         warn!(
             "solo_score: playerName exceeds max ({} > {})",
-            payload.player_name.len(),
+            player_name_length,
             crate::state::SOLO_SCORE_PLAYER_NAME_MAX
         );
         return Err((
@@ -902,6 +918,14 @@ pub async fn handle_solo_score(
                 "Player name exceeds maximum length of {}",
                 crate::state::SOLO_SCORE_PLAYER_NAME_MAX
             ),
+        ));
+    }
+
+    // PostgreSQL text cannot hold U+0000.
+    if player_name.contains('\0') {
+        return Err((
+            StatusCode::BAD_REQUEST,
+            "Player name contains an invalid character".to_string(),
         ));
     }
 
@@ -1017,7 +1041,7 @@ pub async fn handle_solo_score(
         pool,
         &SoloResult {
             quiz_id: &quiz_id,
-            player_name: &payload.player_name,
+            player_name,
             score: final_score,
             answered_at: now,
             assignment_id: payload.assignment_id.as_deref(),
@@ -1151,8 +1175,7 @@ mod tests {
             db_pool: None,
             io,
         };
-        let Json(ids) =
-            handle_get_quizzes(HeaderMap::new(), axum::extract::State(state)).await;
+        let Json(ids) = handle_get_quizzes(HeaderMap::new(), axum::extract::State(state)).await;
         assert!(
             ids.is_empty(),
             "index listed a quiz with no visibility row: {ids:?}"
@@ -1186,22 +1209,14 @@ mod tests {
             .expect("test DB reachable");
 
         let suffix = uuid::Uuid::new_v4().simple().to_string();
-        let owner = crate::db::users::create_user(
-            &pool,
-            &format!("p1own{suffix}"),
-            "test-only",
-            "user",
-        )
-        .await
-        .unwrap();
-        let other = crate::db::users::create_user(
-            &pool,
-            &format!("p1oth{suffix}"),
-            "test-only",
-            "user",
-        )
-        .await
-        .unwrap();
+        let owner =
+            crate::db::users::create_user(&pool, &format!("p1own{suffix}"), "test-only", "user")
+                .await
+                .unwrap();
+        let other =
+            crate::db::users::create_user(&pool, &format!("p1oth{suffix}"), "test-only", "user")
+                .await
+                .unwrap();
         let public_id = format!("p1pub{suffix}");
         let own_id = format!("p1mine{suffix}");
         let foreign_id = format!("p1them{suffix}");
@@ -1273,12 +1288,27 @@ mod tests {
             .await
             .unwrap();
 
-        assert!(anonymous.contains(&public_id), "public row missing: {anonymous:?}");
-        assert!(!anonymous.contains(&own_id), "anonymous index listed a private quiz");
-        assert!(!anonymous.contains(&foreign_id), "anonymous index listed a foreign private quiz");
+        assert!(
+            anonymous.contains(&public_id),
+            "public row missing: {anonymous:?}"
+        );
+        assert!(
+            !anonymous.contains(&own_id),
+            "anonymous index listed a private quiz"
+        );
+        assert!(
+            !anonymous.contains(&foreign_id),
+            "anonymous index listed a foreign private quiz"
+        );
         assert!(owned.contains(&public_id));
-        assert!(owned.contains(&own_id), "owner index omitted their private quiz: {owned:?}");
-        assert!(!owned.contains(&foreign_id), "owner index listed a foreign private quiz");
+        assert!(
+            owned.contains(&own_id),
+            "owner index omitted their private quiz: {owned:?}"
+        );
+        assert!(
+            !owned.contains(&foreign_id),
+            "owner index listed a foreign private quiz"
+        );
         assert!(solo.is_ok(), "anonymous direct solo link must stay open");
     }
 
@@ -1490,6 +1520,53 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn solo_score_rejects_player_name_shorter_than_two_after_trim() {
+        let quiz = Quizz {
+            subject: "n".into(),
+            questions: vec![],
+            archived: None,
+            theme_id: None,
+        };
+        let registry = crate::state::GameRegistry::new(&None, quiz).await;
+        let (_layer, io) = socketioxide::SocketIo::builder().build_layer();
+        let state = AppState {
+            registry: std::sync::Arc::new(tokio::sync::RwLock::new(registry)),
+            db_pool: None,
+            io,
+        };
+
+        for name in ["A", "  A  ", "\u{85}😀\u{85}"] {
+            let result = handle_solo_score(
+                ConnectInfo(std::net::SocketAddr::from(([10, 77, 9, 9], 1))),
+                Path("shortname".to_string()),
+                axum::extract::State(state.clone()),
+                Json(serde_json::from_value(serde_json::json!({ "playerName": name })).unwrap()),
+            )
+            .await;
+            assert_eq!(
+                result.unwrap_err(),
+                (
+                    StatusCode::BAD_REQUEST,
+                    "errors:auth.usernameTooShort".to_string()
+                ),
+                "{name}"
+            );
+        }
+
+        for name in ["  Al  ", "👍a"] {
+            let long_enough = handle_solo_score(
+                ConnectInfo(std::net::SocketAddr::from(([10, 77, 9, 10], 1))),
+                Path("shortname".to_string()),
+                axum::extract::State(state.clone()),
+                Json(serde_json::from_value(serde_json::json!({ "playerName": name })).unwrap()),
+            )
+            .await;
+            let message = long_enough.as_ref().err().map(|(_, body)| body.as_str());
+            assert_ne!(message, Some("errors:auth.usernameTooShort"), "{name}");
+        }
+    }
+
+    #[tokio::test]
     async fn fractional_answer_id_is_rejected_unless_slider() {
         let mut slider = test_question(QuestionType::Slider);
         slider.min = Some(0.0);
@@ -1534,7 +1611,7 @@ mod tests {
                 axum::extract::State(state.clone()),
                 Json(
                     serde_json::from_value(serde_json::json!({
-                        "playerName": "A",
+                        "playerName": "Al",
                         "answers": [{"questionIndex": question_index, "answerId": answer_id}]
                     }))
                     .unwrap(),
@@ -1543,6 +1620,37 @@ mod tests {
             .await;
             let status = score.map_or_else(|e| e.0, |_| StatusCode::OK);
             assert_eq!(status, score_status, "score {question_index}/{answer_id}");
+        }
+    }
+
+    #[tokio::test]
+    async fn names_follow_the_column_width() {
+        let state = AppState {
+            registry: std::sync::Arc::new(tokio::sync::RwLock::new(
+                crate::state::GameRegistry::new(&None, test_quiz()).await,
+            )),
+            db_pool: None,
+            io: socketioxide::SocketIo::builder().build_layer().1,
+        };
+        // A name that passes ends at the unknown quiz.
+        for (name, expected) in [
+            ("A".to_string(), 400),
+            ("😀a".to_string(), 404),
+            (format!("\u{85} {} ", "🌳".repeat(100)), 404),
+            (String::new(), 400),
+            (" \t\u{85}".to_string(), 400),
+            ("🌳".repeat(101), 400),
+            ("A".repeat(101), 400),
+            ("An\0na".to_string(), 400),
+        ] {
+            let result = handle_solo_score(
+                ConnectInfo(SocketAddr::from(([10, 77, 1, 3], 1))),
+                Path("unknown".to_string()),
+                axum::extract::State(state.clone()),
+                Json(serde_json::from_value(serde_json::json!({ "playerName": name })).unwrap()),
+            )
+            .await;
+            assert_eq!(result.unwrap_err().0, expected, "{name:?}");
         }
     }
 

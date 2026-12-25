@@ -2,6 +2,11 @@
   "home": "Ir al inicio",
   "back": "Atrás",
   "networkError": "Error de red",
+  "offlinePage": {
+    "title": "Conexión interrumpida",
+    "description": "La página se recargará cuando vuelvas a tener conexión.",
+    "retry": "Volver a intentar"
+  },
   "cancel": "Cancelar",
   "confirm": "Confirmar",
   "connecting": "Conectando...",

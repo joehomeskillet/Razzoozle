@@ -112,8 +112,7 @@ export const isFlowerBattleGameplay = (
 
 const RECONNECT_RETRY_MS = 8000
 
-/** Exported for focused route-integration tests (WP-946-C3). */
-export const PlayerGamePage = () => {
+const PlayerGamePage = () => {
   const navigate = useNavigate()
   const { socket, isConnected, clientId } = useSocket()
   const { gameId: gameIdParam } = useParams({ from: "/party/$gameId" })
@@ -167,6 +166,22 @@ export const PlayerGamePage = () => {
   const isBackGuarded =
     endedMessage === null && status?.name !== STATUS.FINISHED
   const backConfirmation = useBackConfirmation(isBackGuarded)
+
+  const isLeaveDialogOpen = backConfirmation.status === "blocked"
+  const leaveOpenerRef = useRef<HTMLElement | null>(null)
+  const wasLeaveDialogOpenRef = useRef(false)
+
+  // Capture focus before Radix mounts AlertDialog.Content and moves focus to Cancel.
+  if (
+    isLeaveDialogOpen &&
+    !wasLeaveDialogOpenRef.current &&
+    typeof document !== "undefined"
+  ) {
+    const active = document.activeElement as HTMLElement | null
+    leaveOpenerRef.current =
+      active && typeof active.focus === "function" ? active : null
+  }
+  wasLeaveDialogOpenRef.current = isLeaveDialogOpen
 
   // The game can end while the Back question is still open. Disabling the
   // blocker does not settle that navigation, so end it here: stay on the page.
@@ -267,6 +282,19 @@ export const PlayerGamePage = () => {
       setGameId(gameIdParam)
       syncAnswerClock(reconnectStatus.name, reconnectStatus.data)
       setStatus(reconnectStatus.name, reconnectStatus.data)
+
+      // A stored vote may be long over, this device missed the events that end
+      // it. The server repeats an open one right after this state. Only while the
+      // answers are closed can a selection belong to the running target vote: it
+      // stays, because the server does not repeat it after the player's own vote.
+      const answersClosed =
+        reconnectStatus.name === STATUS.WAIT &&
+        (reconnectStatus.data as CommonStatusDataMap["WAIT"]).text ===
+          "game:waitingForAnswers"
+      if (!answersClosed || usePlayerStore.getState().flowerBattlePowerup.offer) {
+        receiveFlowerBattlePowerupApplied({ gameId: gameIdParam }, gameIdParam)
+      }
+
       setPlayer(player)
       setQuestionStates(currentQuestion)
       setAlreadyAnswered(gameIdParam, alreadyAnswered ?? false)
@@ -288,6 +316,14 @@ export const PlayerGamePage = () => {
       return
     }
     receiveFlowerBattlePlayerStatus(payload, gameIdParam)
+  })
+
+  // Arrives after every resolution, so the HUD keeps up with the beamer.
+  useEvent(EVENTS.PLAYER.DEEP_SEA_STATUS, (payload) => {
+    if (!gameIdParam || payload.gameId !== gameIdParam) {
+      return
+    }
+    hydrateDeepSeaPlayerStatus(payload, gameIdParam)
   })
 
   useEvent(EVENTS.FLOWER_BATTLE.POWERUP_OFFERED, (payload) => {
@@ -434,11 +470,30 @@ export const PlayerGamePage = () => {
   const leaveDialog = (
     <AlertDialog
       gameTheme
-      open={backConfirmation.status === "blocked"}
+      open={isLeaveDialogOpen}
       onOpenChange={(open) => {
         if (!open) {
           backConfirmation.reset?.()
         }
+      }}
+      onCloseAutoFocus={(event) => {
+        event.preventDefault()
+        const opener = leaveOpenerRef.current
+        leaveOpenerRef.current = null
+        if (
+          opener?.isConnected &&
+          opener !== document.body &&
+          opener !== document.documentElement &&
+          !(opener as { disabled?: boolean }).disabled
+        ) {
+          opener.focus({ preventScroll: true })
+          if (document.activeElement === opener) {
+            return
+          }
+        }
+        document
+          .querySelector<HTMLElement>('[data-audience="player"]')
+          ?.focus({ preventScroll: true })
       }}
       title={t("game:leave.title")}
       description={t("game:leave.description")}

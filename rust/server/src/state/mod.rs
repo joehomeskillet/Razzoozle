@@ -42,7 +42,7 @@ pub fn resolve_player_cap(requested: Option<i64>) -> Option<usize> {
     }
 }
 
-pub const USERNAME_MIN_LEN: usize = 4;
+pub const USERNAME_MIN_LEN: usize = 2;
 pub const USERNAME_MAX_LEN: usize = 20;
 pub const AVATAR_MAX_CHARS: usize = 64 * 1024;
 
@@ -123,6 +123,6 @@ impl QuizFixture {
 }
 
 // ── Solo-score payload structure caps ─────────────────────────────────────
-pub const SOLO_SCORE_PLAYER_NAME_MAX: usize = 255; // Max player name length
+pub const SOLO_SCORE_PLAYER_NAME_MAX: usize = 100; // Characters: solo_results.player_name VARCHAR(100)
 pub const SOLO_SCORE_ANSWER_TEXT_MAX: usize = 10_000; // Max single answer text
 pub const SOLO_SCORE_ASSIGNMENT_ID_MAX: usize = 255; // Max assignment ID length

@@ -207,6 +207,7 @@
     "enableTokenLabel": "Wort aktivieren",
     "allTokensDisabledError": "Mindestens ein Wort muss aktiv sein",
     "tokensOutdated": "Die Wortliste passt nicht mehr zum Satz.",
+    "tokensMismatch": "Die Wortliste passt nicht zum Satz. Erstelle die Wortliste aus dem Satz neu.",
     "rebuildTokens": "Wortliste neu bilden"
   },
   "editor": {
@@ -246,6 +247,8 @@
     "addItem": "Element hinzufügen",
     "moveUp": "Nach oben",
     "moveDown": "Nach unten",
+    "moveLeft": "Nach links",
+    "moveRight": "Nach rechts",
     "removeItem": "Element entfernen",
     "preview": "Spieler sehen diese Elemente gemischt",
     "minItemsRequired": "Mindestens 2 Elemente erforderlich"

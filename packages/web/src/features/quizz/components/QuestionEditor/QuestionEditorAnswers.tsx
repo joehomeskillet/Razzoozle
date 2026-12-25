@@ -42,7 +42,7 @@ const QuestionEditorAnswers = () => {
   const { currentQuestion, currentIndex, updateQuestion } = useQuizzEditor()
   const { t } = useTranslation(["quizz", "errors"])
   const baseId = useId()
-  const multiSelectHintId = `${baseId}-multiselect-hint`
+  const solutionHintId = `${baseId}-solution-hint`
 
   const questionType = currentQuestion.type
   const isConfidence = questionType === "confidence"
@@ -133,10 +133,7 @@ const QuestionEditorAnswers = () => {
       currentIndex,
       isUnscored
         ? { answers: next }
-        : {
-            answers: next,
-            solutions: isBoolean || nextSolution.length > 0 ? nextSolution : [0],
-          },
+        : { answers: next, solutions: nextSolution },
     )
   }
 
@@ -160,7 +157,11 @@ const QuestionEditorAnswers = () => {
     }
   }
 
-  const showMultiSelectHint = isMultiSelect && solutions.length < 2
+  const solutionHint = isMultiSelect && solutions.length < 2
+    ? "quizz:multipleSelect.minSolutionsHint"
+    : isSingleSolution && !solutions.some((index) => answers[index]?.trim())
+      ? "errors:quizz.noSolution"
+      : null
 
   return (
     <div className="z-10 flex flex-col gap-3">
@@ -243,9 +244,7 @@ const QuestionEditorAnswers = () => {
                     disabled={isBoolean && i >= maxAnswers}
                     aria-pressed={isSelected}
                     aria-label={t("quizz:markAnswerCorrectLabel", { label })}
-                    aria-describedby={
-                      showMultiSelectHint ? multiSelectHintId : undefined
-                    }
+                    aria-describedby={solutionHint ? solutionHintId : undefined}
                     className="flex size-11 shrink-0 items-center justify-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)] disabled:opacity-40"
                   >
                     <span
@@ -276,13 +275,13 @@ const QuestionEditorAnswers = () => {
         })}
       </div>
 
-      {showMultiSelectHint && (
+      {solutionHint && (
         <p
-          id={multiSelectHintId}
+          id={solutionHintId}
           role="status"
           className="mt-2 w-fit rounded-lg bg-status-pending-bg px-3 py-1.5 text-sm font-medium text-status-pending-text"
         >
-          {t("quizz:multipleSelect.minSolutionsHint")}
+          {t(solutionHint)}
         </p>
       )}
     </div>

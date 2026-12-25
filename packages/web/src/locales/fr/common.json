@@ -2,6 +2,11 @@
   "home": "Retour à l’accueil",
   "back": "Retour",
   "networkError": "Erreur réseau",
+  "offlinePage": {
+    "title": "Connexion interrompue",
+    "description": "La page se rechargera dès que la connexion sera rétablie.",
+    "retry": "Réessayer"
+  },
   "cancel": "Annuler",
   "confirm": "Confirmer",
   "connecting": "Connexion...",

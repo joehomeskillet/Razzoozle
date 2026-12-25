@@ -15,6 +15,8 @@ import {
   type DomElement,
 } from "@razzoozle/web/experiences/shared/test-utils/dom-shim"
 import ConsoleShell from "@razzoozle/web/features/manager/components/console/ConsoleShell"
+import { listMotion } from "../listMotion"
+import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
 
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({ t: (key: string) => key }),
@@ -103,6 +105,10 @@ beforeEach(() => {
         doc.activeElement = element
       },
       scrollTo: () => {},
+      insertBefore: (child: DomElement, next: DomElement) => {
+        element.children.splice(element.children.indexOf(next), 0, child)
+        child.parentNode = element
+      },
       querySelectorAll: (selector: string) => {
         expect(selector).toBe('[role="tab"]')
         return elements(element).filter((el) => el.getAttribute("role") === "tab")
@@ -130,6 +136,54 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.unstubAllGlobals()
+})
+
+it("staggers only the first batch in each tab and forgets visits on logout", () => {
+  const container = doc.createElement("div")
+  const root = createRoot(container as unknown as HTMLElement)
+  const show = (tab: string, count: number) => {
+    act(() => root.render(
+      <ConsoleShell brand="Brand" title="Manager" nav={NAV} activeKey={tab} onSelect={() => {}}>
+        <div ref={listMotion(tab, count)}>
+          {Array.from({ length: count }, (_, i) => <div data-row={i} key={i} />)}
+        </div>
+      </ConsoleShell>,
+    ))
+    return elements(container).filter((el) => el.hasAttribute("data-row"))
+      .map((el) => Reflect.get(el.style, "animationDelay"))
+  }
+  useManagerStore.setState({ token: "session" })
+  try {
+    show("quiz", 0)
+    expect(show("quiz", 6)).toEqual(["0ms", "30ms", "60ms", "90ms", "120ms", "120ms"])
+    show("quiz", 0)
+    expect(show("quiz", 1)).toEqual([undefined])
+    expect(show("play", 1)).toEqual(["0ms"])
+    expect(show("quiz", 1)).toEqual([undefined])
+    act(() => useManagerStore.getState().logout())
+    expect(show("play", 1)).toEqual(["0ms"])
+  } finally {
+    act(() => root.unmount())
+  }
+})
+
+it("does not replay the entry animation when the same rows are sorted", () => {
+  const rows = [0, 1].map(() => Object.assign(new EventTarget(), {
+    style: { animation: "", animationDelay: "" },
+  }))
+  const list = { children: rows } as unknown as HTMLElement
+  listMotion("sort", rows.length)(list)
+  expect(rows.map((row) => row.style.animationDelay)).toEqual(["0ms", "30ms"])
+  for (const [index, row] of rows.entries()) {
+    const event = new Event(index === 0 ? "animationend" : "animationcancel")
+    row.dispatchEvent(Object.assign(event, { animationName: "console-enter" }))
+  }
+  rows.reverse()
+  listMotion("sort", rows.length)(list)
+  for (const row of rows) {
+    expect(row.style.animation).toBe("")
+    expect(row.style.animationDelay).toBe("")
+  }
 })
 
 describe("ConsoleShell mobile drawer keyboard navigation", () => {

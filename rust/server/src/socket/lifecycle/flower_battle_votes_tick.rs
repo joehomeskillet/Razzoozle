@@ -2,11 +2,15 @@
 
 use crate::state::{get_now_ms, Game};
 use razzoozle_engine::flower_battle::{
-    apply_effects, offer_seed, powerup_requires_target, record_attack, validate_target_choice,
-    OfferedEffect, VoteState, VotingResult, OPTION_ACID_RAIN, OPTION_FERTILIZER,
-    OPTION_LOCUST_SWARM, OPTION_SUNBEAM, OPTION_UMBRELLA_SHIELD, TARGET_VOTE_TIMEOUT_MS,
+    apply_effects, offer_seed, parse_offer_options, powerup_requires_target, record_attack,
+    validate_target_choice, OfferedEffect, VoteKind, VoteState, VotingResult, OPTION_ACID_RAIN,
+    OPTION_FERTILIZER, OPTION_LOCUST_SWARM, OPTION_SUNBEAM, OPTION_UMBRELLA_SHIELD,
+    TARGET_VOTE_TIMEOUT_MS,
 };
-use razzoozle_protocol::experience::{PowerupTargetCandidate, PowerupTargetVote};
+use razzoozle_protocol::constants;
+use razzoozle_protocol::experience::{PowerupSelected, PowerupTargetCandidate, PowerupTargetVote};
+use razzoozle_protocol::player::Player;
+use razzoozle_protocol::status::{GameStatus, WaitData};
 use socketioxide::SocketIo;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -30,7 +34,11 @@ pub async fn resolve_votes_before_reveal(
         if !is_flower_battle(&game) || game.flower_battle_effects.victory_resolved {
             return;
         }
-        evaluate_all_votes(io, &mut game, game_id, /*allow_open_target=*/ true)
+        let opened = evaluate_all_votes(io, &mut game, game_id, /*allow_open_target=*/ true);
+        if opened {
+            show_question_closed(io, &game, game_id);
+        }
+        opened
     };
 
     if need_target_wait {
@@ -41,6 +49,69 @@ pub async fn resolve_votes_before_reveal(
         }
         let _ = evaluate_all_votes(io, &mut game, game_id, /*allow_open_target=*/ false);
     }
+}
+
+/// The answer window is over, but SHOW_RESULT only follows the target vote.
+/// Stop the visible countdown at 0 and move every player off the answer fields,
+/// like a submitted answer does. The target vote dialog stays on top of WAIT.
+pub(super) fn show_question_closed(io: &SocketIo, game: &Game, game_id: &str) {
+    io.to(game_id.to_string())
+        .emit(constants::game::COOLDOWN, &0)
+        .ok();
+    let wait_status = GameStatus::Wait(WaitData {
+        text: "game:waitingForAnswers".to_string(),
+        team_mode: None,
+    });
+    for player in game.players.iter().filter(|player| player.connected) {
+        let Ok(socket_id) = player.id.parse() else {
+            continue;
+        };
+        if let Some(socket) = io.get_socket(socket_id) {
+            socket.emit(constants::game::STATUS, &wait_status).ok();
+        }
+    }
+}
+
+/// The target vote a returning player can still take part in: `POWERUP_SELECTED`
+/// is sent only once, and their new socket missed it.
+///
+/// `None` without an open target vote of the player's own team and after their vote.
+pub fn open_target_vote_for_reconnect(
+    game_id: &str,
+    game: &Game,
+    player: &Player,
+) -> Option<PowerupSelected> {
+    let team_id = player.team_id.as_deref()?;
+    let vote = game.flower_battle_votes.get(team_id)?;
+    if vote.kind != VoteKind::Target
+        || vote.deadline_ms <= get_now_ms() as i64
+        || vote.votes.contains_key(&player.client_id)
+    {
+        return None;
+    }
+    let option_id = vote.pending_option_id()?;
+    let (_, offer) = game
+        .flower_battle_offers
+        .iter()
+        .filter(|((gid, tid, _), _)| gid == game_id && tid == team_id)
+        .max_by_key(|((_, _, q), _)| *q)?;
+    // The teams fixed when the vote opened, not the current roster: a team whose
+    // last player left since then can still be chosen on the live screens.
+    let candidates = target_candidates(game, team_id, vote.candidates.clone());
+    Some(PowerupSelected {
+        game_id: game_id.to_string(),
+        team_id: team_id.to_string(),
+        offer_id: offer.id.clone(),
+        option_index: parse_offer_options(&offer.offer_type)
+            .iter()
+            .position(|option| *option == option_id)?,
+        option_id: option_id.to_string(),
+        selected_at_server_ms: offer.expires_at,
+        target_vote: Some(PowerupTargetVote {
+            deadline_at_server_ms: vote.deadline_ms,
+            candidates,
+        }),
+    })
 }
 
 /// Returns true if any new target vote was opened (caller should wait).
@@ -104,8 +175,9 @@ fn evaluate_all_votes(
                     None,
                 );
                 if let Some(offered) = option_to_offered(&option_id, None) {
-                    apply_and_emit(io, game, game_id, &team_id, offered, &option_id);
-                    effects_applied = true;
+                    if apply_and_emit(io, game, game_id, &team_id, offered, &option_id) {
+                        effects_applied = true;
+                    }
                 } else {
                     warn!(
                         "FLB powerup apply failed (no target): gameId={} team={} option_id={}",
@@ -124,13 +196,16 @@ fn evaluate_all_votes(
                     game_id, attacker, target
                 );
                 if let Some(offered) = option_to_offered(&option_id, Some(target.as_str())) {
-                    apply_and_emit(io, game, game_id, &attacker, offered, &option_id);
-                    effects_applied = true;
-                    record_attack(
-                        &mut game.flower_battle_previous_attacker,
-                        &target,
-                        &attacker,
-                    );
+                    // A target that already has a negative effect rejects the
+                    // attack. Only a successful apply may replace the attacker.
+                    if apply_and_emit(io, game, game_id, &attacker, offered, &option_id) {
+                        effects_applied = true;
+                        record_attack(
+                            &mut game.flower_battle_previous_attacker,
+                            &target,
+                            &attacker,
+                        );
+                    }
                 }
                 vote_closed = true;
             }
@@ -205,7 +280,7 @@ fn open_target_vote(
     allow_open_target: bool,
 ) -> bool {
     let candidates = if allow_open_target {
-        target_candidates(game, team_id)
+        target_candidates(game, team_id, other_team_ids(game, team_id))
     } else {
         vec![]
     };
@@ -233,7 +308,7 @@ fn open_target_vote(
         return false;
     };
     let seed = offer_seed(game_id, team_id, game.engine.current_question_index as i32);
-    let vote = VoteState::new_target(
+    let mut vote = VoteState::new_target(
         open.deadline_at_server_ms,
         seed,
         open.candidates.into_iter().map(|c| c.team_id).collect(),
@@ -241,14 +316,19 @@ fn open_target_vote(
         game.flower_battle_previous_attacker.clone(),
         option_id.to_string(),
     );
+    vote.offer_id = offer_id.clone();
     game.flower_battle_votes.insert(team_id.to_string(), vote);
     true
 }
 
-/// Every opposing team with the state the vote dialog needs. `selectable` uses
-/// the same rule the vote handler enforces.
-fn target_candidates(game: &Game, attacker: &str) -> Vec<PowerupTargetCandidate> {
-    other_team_ids(game, attacker)
+/// The given opposing teams with the state the vote dialog needs. `selectable`
+/// uses the same rule the vote handler enforces.
+fn target_candidates(
+    game: &Game,
+    attacker: &str,
+    team_ids: Vec<String>,
+) -> Vec<PowerupTargetCandidate> {
+    team_ids
         .into_iter()
         .map(|team_id| {
             let previous = game
@@ -328,7 +408,7 @@ fn apply_and_emit(
     acting_team: &str,
     offered: OfferedEffect,
     option_id: &str,
-) {
+) -> bool {
     let offer_id = game
         .flower_battle_offers
         .iter()
@@ -350,12 +430,14 @@ fn apply_and_emit(
     ) {
         Ok(applied) => {
             emit_powerup_applied(io, game_id, acting_team, option_id, &applied);
+            true
         }
         Err(e) => {
             warn!(
                 "FLB apply_effects failed: gameId={} team={} err={:?}",
                 game_id, acting_team, e
             );
+            false
         }
     }
 }
@@ -452,8 +534,10 @@ mod tests {
 
         assert!(opened);
         let vote = &game.flower_battle_votes["red"];
+        let selected = selected_by_red(&events);
+        assert_eq!(selected["offerId"].as_str(), Some(vote.offer_id.as_str()));
         assert_eq!(
-            selected_by_red(&events)["targetVote"],
+            selected["targetVote"],
             json!({
                 "deadlineAtServerMs": vote.deadline_ms,
                 "candidates": [{ "teamId": "blue", "shielded": true, "selectable": true }]
@@ -497,5 +581,40 @@ mod tests {
         assert!(!opened, "nobody could vote, so the class must not wait");
         assert!(!game.flower_battle_votes.contains_key("red"));
         assert!(selected_by_red(&events).get("targetVote").is_none());
+    }
+
+    /// Acid rain on a team that already has a negative effect is rejected.
+    /// That rejection must leave the last successful attacker in place.
+    #[tokio::test]
+    async fn g1_failed_attack_keeps_previous_attacker() {
+        let mut game = two_team_game_with(OPTION_FERTILIZER);
+        game.flower_battle_votes.clear();
+        game.flower_battle_effects
+            .push_effect("blue", FlowerBattleEffect::acid_rain("green", 0));
+        game.flower_battle_previous_attacker
+            .insert("blue".into(), Some("green".into()));
+        let mut vote = VoteState::new_target(
+            1_000,
+            1,
+            vec!["blue".into()],
+            "red",
+            game.flower_battle_previous_attacker.clone(),
+            OPTION_ACID_RAIN,
+        );
+        vote.vote("c-red", VoteChoice::TargetTeam("blue".into()), 500)
+            .unwrap();
+        game.flower_battle_votes.insert("red".into(), vote);
+
+        let (_layer, io) = SocketIo::builder().build_layer();
+        io.ns("/", |_socket: socketioxide::extract::SocketRef| {});
+        let _ = evaluate_all_votes(&io, &mut game, GAME, false);
+
+        assert_eq!(
+            game.flower_battle_previous_attacker
+                .get("blue")
+                .and_then(|attacker| attacker.as_deref()),
+            Some("green"),
+            "rejected attack replaced the last successful attacker"
+        );
     }
 }

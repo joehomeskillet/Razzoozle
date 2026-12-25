@@ -6,9 +6,12 @@ use uuid::Uuid;
 #[tokio::test]
 #[ignore = "requires R1 disposable PostgreSQL"]
 async fn r1_quiz_persistence_guards_revisions_and_approval() {
-    let connection = PgPool::connect(&std::env::var("DATABASE_URL").unwrap())
-        .await
-        .unwrap();
+    let url = std::env::var("DATABASE_URL")
+        .or_else(|_| std::env::var("TEST_DATABASE_URL"))
+        .expect("set disposable test DATABASE_URL");
+    std::env::set_var("DATABASE_URL", &url);
+    assert_eq!(crate::migrate::execute_migrate().await, 0);
+    let connection = PgPool::connect(&url).await.unwrap();
     let id = format!("r1-{}", Uuid::new_v4());
     let owner = users::create_user(&connection, &id, "test-only", "user")
         .await
@@ -149,14 +152,7 @@ async fn r1_quiz_persistence_guards_revisions_and_approval() {
             .unwrap();
     }
     assert_eq!(
-        append_question_to_quiz(
-            &pool,
-            "missing-r1-quiz",
-            &submissions[0],
-            &questions[0],
-            Some(owner)
-        )
-        .await,
+        append_question_to_quiz(&pool, "missing-r1-quiz", &submissions[0], Some(owner)).await,
         Err("errors:submission.quizzNotFound".into())
     );
     assert_eq!(
@@ -166,13 +162,13 @@ async fn r1_quiz_persistence_guards_revisions_and_approval() {
         "pending"
     );
     let (first, second) = tokio::join!(
-        append_question_to_quiz(&pool, &id, &submissions[0], &questions[0], Some(owner)),
-        append_question_to_quiz(&pool, &id, &submissions[1], &questions[1], Some(owner)),
+        append_question_to_quiz(&pool, &id, &submissions[0], Some(owner)),
+        append_question_to_quiz(&pool, &id, &submissions[1], Some(owner)),
     );
     first.unwrap();
     second.unwrap();
     assert!(
-        append_question_to_quiz(&pool, &id, &submissions[0], &questions[0], Some(owner))
+        append_question_to_quiz(&pool, &id, &submissions[0], Some(owner))
             .await
             .is_err()
     );
@@ -269,9 +265,12 @@ async fn r1_quiz_persistence_guards_revisions_and_approval() {
 }
 
 async fn duplicate_fixture() -> (Option<PgPool>, String, i64, [i64; 2]) {
-    let connection = PgPool::connect(&std::env::var("DATABASE_URL").unwrap())
-        .await
-        .unwrap();
+    let url = std::env::var("DATABASE_URL")
+        .or_else(|_| std::env::var("TEST_DATABASE_URL"))
+        .expect("set disposable test DATABASE_URL");
+    std::env::set_var("DATABASE_URL", &url);
+    assert_eq!(crate::migrate::execute_migrate().await, 0);
+    let connection = PgPool::connect(&url).await.unwrap();
     let source = format!("cx02-{}", Uuid::new_v4());
     let owner = users::create_user(&connection, &source, "test-only", "user")
         .await

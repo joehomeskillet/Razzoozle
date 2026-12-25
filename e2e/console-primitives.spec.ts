@@ -61,11 +61,23 @@ test.beforeAll(async () => {
   })
 
   let head = ""
-  for (const file of [result].flat().flatMap((bundle) => bundle.output)) {
+  const output = [result].flat().flatMap((bundle) => bundle.output)
+  // Like Vite's own HTML, link the styles of statically imported chunks first.
+  const cssOf = (name: string, seen = new Set<string>()): string[] => {
+    if (seen.has(name)) return []
+    seen.add(name)
+    const chunk = output.find((file) => file.fileName === name)
+    if (chunk?.type !== "chunk") return []
+    return [
+      ...chunk.imports.flatMap((entry: string) => cssOf(entry, seen)),
+      ...(chunk.viteMetadata?.importedCss ?? []),
+    ]
+  }
+  for (const file of output) {
     files.set(`/${file.fileName}`, file.type === "chunk" ? file.code : file.source)
     if (file.type === "chunk" && file.isEntry) {
       head += `<script type="module" src="/${file.fileName}"></script>`
-      for (const css of file.viteMetadata?.importedCss ?? []) {
+      for (const css of cssOf(file.fileName)) {
         head += `<link rel="stylesheet" href="/${css}">`
       }
     }
@@ -374,6 +386,10 @@ test.describe("game theme stays out of the console", () => {
 
   test("result dialog", async ({ page }) => {
     await openTab(page, "results")
+    // Details open only for the row the user asked for.
+    await page
+      .getByRole("button", { name: 'Open result for "Result one"', exact: true })
+      .click()
     await serverEvent(page, "results:data", {
       id: "result-1",
       subject: "Result one",

@@ -3,6 +3,7 @@ use crate::socket::status_emit::tests::PollingSocketClient;
 use crate::state::{GameRegistry, QuizFixture};
 use serde_json::{json, Value};
 use std::sync::Arc;
+use std::time::Duration;
 use tokio::sync::RwLock;
 
 async fn registry_with_quiz() -> GameRegistry {
@@ -53,6 +54,10 @@ async fn free_text_login_rebinds_disconnected_slot_at_capacity() {
         game.engine.start().unwrap();
         game.engine.show_question(0).unwrap();
         game.engine.open_answers().unwrap();
+        // An open question has a server deadline. Without one the window counts
+        // as closed, and a reconnect during a target vote is a waiting screen.
+        game.deadline_instant =
+            Some(tokio::time::Instant::now() + std::time::Duration::from_secs(20));
         game.player_cap = Some(1);
         game.players[0].team_id = Some("red".into());
         game.engine.players[0].team_id = Some("red".into());
@@ -245,5 +250,478 @@ async fn repeated_login_is_discarded_while_socket_login_is_pending() {
     );
     client.emit(constants::player::LOGIN, payload).await;
     assert_eq!(client.poll_events().await, vec![denied]);
+    server.abort();
+}
+
+async fn unavailable_db() -> Option<sqlx::PgPool> {
+    let pool = sqlx::postgres::PgPoolOptions::new()
+        .connect_lazy("postgres://localhost/unavailable")
+        .unwrap();
+    pool.close().await;
+    Some(pool)
+}
+
+fn handler_ctx(
+    registry: &Arc<RwLock<GameRegistry>>,
+    io: &socketioxide::SocketIo,
+    client_id: &str,
+    db_pool: Option<sqlx::PgPool>,
+) -> HandlerCtx {
+    HandlerCtx {
+        registry: registry.clone(),
+        io: io.clone(),
+        client_id: client_id.into(),
+        db_pool,
+        session_token: None,
+        satellite_token: None,
+        user_cache: Arc::new(RwLock::new(None)),
+    }
+}
+
+fn create_test_game(registry: &mut GameRegistry) -> String {
+    registry
+        .create_game(
+            "offline-manager".into(),
+            Some("test-quiz".into()),
+            "manager-client".into(),
+            Some(1),
+            false,
+            json!({ "enabled": false }),
+            None,
+        )
+        .unwrap()
+        .0
+}
+
+#[tokio::test]
+async fn database_failure_does_not_count_as_a_wrong_class_pin() {
+    let (clients, io, sockets, server) = PollingSocketClient::connect_many(2).await;
+    let mut registry = registry_with_quiz().await;
+    let game_id = create_test_game(&mut registry);
+    let game_ref = registry.get_game_by_id(&game_id).unwrap();
+    game_ref.lock().unwrap().class_id = Some(1);
+    let registry = Arc::new(RwLock::new(registry));
+    // Both sockets belong to the same tablet. The second one reads an empty roster,
+    // so every PIN it sends is wrong.
+    register_login(
+        &sockets[0],
+        handler_ctx(&registry, &io, "tablet", unavailable_db().await),
+    );
+    register_login(&sockets[1], handler_ctx(&registry, &io, "tablet", None));
+    let payload = json!({ "gameId": game_id, "data": {
+        "username": "Alice", "studentId": 7, "emojiPin": ["🐱", "🐶", "🐭", "🐹"]
+    } });
+    let limiter = &crate::http::RATE_LIMITER;
+    // The same three limits the login consults.
+    let pin_allowed = || {
+        limiter.check_klassen_pin_rate(&format!("{game_id}:cid:tablet"), false)
+            && limiter.check_pin_rate(&format!("klassen:{game_id}:cid:tablet"), false)
+            && limiter.check_student_pin_rate(&format!("klassen:{game_id}:7"), false)
+    };
+
+    for (client, error, still_allowed) in [
+        (&clients[0], "errors:game.serverBusy", true),
+        (&clients[1], INVALID_CREDENTIALS, false),
+    ] {
+        for _ in 0..5 {
+            client.emit(constants::player::LOGIN, payload.clone()).await;
+            assert_eq!(
+                client.poll_events().await,
+                vec![(constants::game::ERROR_MESSAGE.into(), json!(error))]
+            );
+        }
+        assert_eq!(pin_allowed(), still_allowed, "after five times {error}");
+    }
+    server.abort();
+}
+
+#[tokio::test]
+async fn unknown_join_lock_rejects_new_players_but_not_returning_ones() {
+    let (clients, io, sockets, server) = PollingSocketClient::connect_many(2).await;
+    let mut registry = registry_with_quiz().await;
+    let game_id = create_test_game(&mut registry);
+    let game_ref = registry.get_game_by_id(&game_id).unwrap();
+    game_ref
+        .lock()
+        .unwrap()
+        .add_player("old-socket".into(), "tablet".into(), "Alice".into(), None)
+        .unwrap();
+    registry.index_player_socket("old-socket".into(), game_id.clone());
+    registry
+        .mark_player_disconnected("old-socket", false)
+        .unwrap();
+    let registry = Arc::new(RwLock::new(registry));
+    for (socket, client_id) in sockets.iter().zip(["tablet", "new-tablet"]) {
+        register_login(
+            socket,
+            handler_ctx(&registry, &io, client_id, unavailable_db().await),
+        );
+    }
+    let end = [
+        constants::game::ERROR_MESSAGE,
+        constants::game::TOTAL_PLAYERS,
+    ];
+
+    // The known tablet is a new player too when it signs in under another name.
+    for client in [&clients[1], &clients[0]] {
+        client
+            .emit(
+                constants::player::LOGIN,
+                json!({ "gameId": game_id, "data": { "username": "Bruno" } }),
+            )
+            .await;
+        assert_eq!(poll_through(client, &end).await, vec![server_busy()]);
+        let game = game_ref.lock().unwrap();
+        assert_eq!(game.players.len(), 1);
+        assert_eq!(game.engine.players.len(), 1);
+        assert_eq!(game.players[0].id, "old-socket");
+        assert_eq!(game.players[0].username, "Alice");
+    }
+
+    clients[0]
+        .emit(
+            constants::player::LOGIN,
+            json!({ "gameId": game_id, "data": { "username": "Alice" } }),
+        )
+        .await;
+    let events = poll_through(&clients[0], &end).await;
+    assert!(
+        events
+            .iter()
+            .any(|(event, _)| event == constants::game::SUCCESS_JOIN),
+        "{events:?}"
+    );
+    server.abort();
+}
+
+fn server_busy() -> (String, Value) {
+    (
+        constants::game::ERROR_MESSAGE.into(),
+        json!("errors:game.serverBusy"),
+    )
+}
+
+#[derive(Clone, Copy)]
+enum Reply {
+    Rows,
+    Slow,
+    Fail,
+    Stall,
+}
+
+/// The two login queries as a PostgreSQL server would answer them: student 7
+/// "Alice" is in the class and the lobby is open. Each reply can be switched
+/// while the server runs, which a closed pool cannot do.
+#[derive(Clone)]
+struct FakeDatabase(Arc<std::sync::Mutex<(Reply, Reply)>>);
+
+impl FakeDatabase {
+    async fn start(roster: Reply, join_lock: Reply) -> (Self, Option<sqlx::PgPool>) {
+        let database = Self(Arc::new(std::sync::Mutex::new((roster, join_lock))));
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!(
+            "postgres://test@{}/test?sslmode=disable",
+            listener.local_addr().unwrap()
+        );
+        let served = database.clone();
+        tokio::spawn(async move {
+            while let Ok((stream, _)) = listener.accept().await {
+                let served = served.clone();
+                // Ends with an error once the pool hangs up.
+                tokio::spawn(async move { served.serve(stream).await.ok() });
+            }
+        });
+        let pool = sqlx::postgres::PgPoolOptions::new()
+            .connect_lazy(&url)
+            .unwrap();
+        (database, Some(pool))
+    }
+
+    fn set(&self, roster: Reply, join_lock: Reply) {
+        *self.0.lock().unwrap() = (roster, join_lock);
+    }
+
+    async fn serve(&self, mut stream: tokio::net::TcpStream) -> std::io::Result<()> {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+        fn message(out: &mut Vec<u8>, kind: u8, body: &[u8]) {
+            out.push(kind);
+            out.extend((body.len() as i32 + 4).to_be_bytes());
+            out.extend(body);
+        }
+        const READY: &[u8] = b"Z\0\0\0\x05I";
+
+        let startup = stream.read_i32().await?;
+        stream
+            .read_exact(&mut vec![0; startup as usize - 4])
+            .await?;
+        stream.write_all(b"R\0\0\0\x08\0\0\0\0").await?;
+        stream.write_all(READY).await?;
+
+        // Statement name -> whether it is the roster query.
+        let mut statements = std::collections::HashMap::new();
+        let mut is_roster = false;
+        let mut out = Vec::new();
+        loop {
+            let kind = stream.read_u8().await?;
+            let length = stream.read_i32().await?;
+            let mut body = vec![0; length as usize - 4];
+            stream.read_exact(&mut body).await?;
+            let mut texts = body.split(|byte| *byte == 0);
+            match kind {
+                b'P' => {
+                    let name = texts.next().unwrap().to_vec();
+                    let sql = String::from_utf8_lossy(texts.next().unwrap()).into_owned();
+                    is_roster = sql.contains("class_students");
+                    assert!(is_roster || sql.contains("join_locked"), "{sql}");
+                    statements.insert(name, is_roster);
+                    message(&mut out, b'1', b"");
+                }
+                b'D' => {
+                    let (parameters, columns): (&[i32], &[i32]) = if is_roster {
+                        (&[20, 20], &[20, 25, 25, 16])
+                    } else {
+                        (&[], &[16])
+                    };
+                    let mut description = (parameters.len() as i16).to_be_bytes().to_vec();
+                    description.extend(parameters.iter().flat_map(|oid| oid.to_be_bytes()));
+                    message(&mut out, b't', &description);
+                    let mut description = (columns.len() as i16).to_be_bytes().to_vec();
+                    for oid in columns {
+                        description.extend(b"c\0\0\0\0\0\0\0");
+                        description.extend(oid.to_be_bytes());
+                        description.extend(b"\xff\xff\xff\xff\xff\xff\0\0");
+                    }
+                    message(&mut out, b'T', &description);
+                }
+                b'B' => {
+                    is_roster = statements[texts.nth(1).unwrap()];
+                    message(&mut out, b'2', b"");
+                }
+                b'E' => {
+                    let (roster, join_lock) = *self.0.lock().unwrap();
+                    let reply = if is_roster { roster } else { join_lock };
+                    match reply {
+                        Reply::Rows => {}
+                        Reply::Slow => tokio::time::sleep(Duration::from_secs(4)).await,
+                        Reply::Stall => std::future::pending().await,
+                        Reply::Fail => {
+                            message(&mut out, b'E', b"SERROR\0VERROR\0C57P03\0Mdown\0\0");
+                            continue;
+                        }
+                    }
+                    let values: &[&[u8]] = if is_roster {
+                        &[&7_i64.to_be_bytes(), b"Alice", "🐱🐶🐭🐹".as_bytes(), &[1]]
+                    } else {
+                        &[&[0]]
+                    };
+                    let mut row = (values.len() as i16).to_be_bytes().to_vec();
+                    for value in values {
+                        row.extend((value.len() as i32).to_be_bytes());
+                        row.extend(*value);
+                    }
+                    message(&mut out, b'D', &row);
+                    message(&mut out, b'C', b"SELECT 1\0");
+                }
+                b'C' => message(&mut out, b'3', b""),
+                // The pool's ping is a simple query with only a comment.
+                b'Q' => {
+                    message(&mut out, b'I', b"");
+                    out.extend(READY);
+                }
+                b'S' => out.extend(READY),
+                _ => {}
+            }
+            if matches!(kind, b'S' | b'Q') {
+                stream.write_all(&out).await?;
+                out.clear();
+            }
+        }
+    }
+}
+
+async fn class_registry() -> (
+    Arc<RwLock<GameRegistry>>,
+    String,
+    Arc<std::sync::Mutex<Game>>,
+) {
+    let mut registry = registry_with_quiz().await;
+    let game_id = create_test_game(&mut registry);
+    let game_ref = registry.get_game_by_id(&game_id).unwrap();
+    game_ref.lock().unwrap().class_id = Some(1);
+    (Arc::new(RwLock::new(registry)), game_id, game_ref)
+}
+
+fn alice_login(game_id: &str) -> Value {
+    json!({ "gameId": game_id, "data": {
+        "username": "Alice", "studentId": 7, "emojiPin": ["🐱", "🐶", "🐭", "🐹"]
+    } })
+}
+
+#[tokio::test]
+async fn class_login_works_at_once_after_the_database_recovers() {
+    let (client, io, socket, server) = PollingSocketClient::connect().await;
+    let (registry, game_id, game_ref) = class_registry().await;
+    // Another student's disconnected lobby slot on the same tablet.
+    {
+        let mut game = game_ref.lock().unwrap();
+        game.add_player("ghost".into(), "tablet".into(), "Bruno".into(), None)
+            .unwrap();
+        let game = &mut *game;
+        for player in game.players.iter_mut().chain(&mut game.engine.players) {
+            player.connected = false;
+            player.identifier_hash = Some("9".into());
+        }
+    }
+    let (database, pool) = FakeDatabase::start(Reply::Fail, Reply::Rows).await;
+    register_login(&socket, handler_ctx(&registry, &io, "tablet", pool));
+
+    // More failures than the PIN limit allows: first the roster, then the join
+    // lock after an accepted PIN.
+    for (roster, join_lock) in [(Reply::Fail, Reply::Rows), (Reply::Rows, Reply::Fail)] {
+        database.set(roster, join_lock);
+        for _ in 0..6 {
+            client
+                .emit(constants::player::LOGIN, alice_login(&game_id))
+                .await;
+            assert_eq!(client.poll_events().await, vec![server_busy()]);
+        }
+        let game = game_ref.lock().unwrap();
+        assert_eq!(game.players.len(), 1);
+        assert_eq!(game.players[0].id, "ghost", "the other slot must stay");
+    }
+
+    database.set(Reply::Rows, Reply::Rows);
+    client
+        .emit(constants::player::LOGIN, alice_login(&game_id))
+        .await;
+    let events = poll_through(
+        &client,
+        &[
+            constants::game::ERROR_MESSAGE,
+            constants::game::TOTAL_PLAYERS,
+        ],
+    )
+    .await;
+    assert!(
+        events
+            .iter()
+            .any(|(event, _)| event == constants::game::SUCCESS_JOIN),
+        "{events:?}"
+    );
+    assert_eq!(
+        game_ref.lock().unwrap().players[0]
+            .identifier_hash
+            .as_deref(),
+        Some("7")
+    );
+    server.abort();
+}
+
+#[tokio::test]
+async fn stalled_login_queries_answer_before_the_client_gives_up() {
+    let (clients, io, sockets, server) = PollingSocketClient::connect_many(2).await;
+    let (registry, game_id, game_ref) = class_registry().await;
+    let mut databases = Vec::new();
+    // The second login spends part of the shared budget on the roster.
+    for (socket, (client_id, roster, join_lock)) in sockets.iter().zip([
+        ("tablet", Reply::Stall, Reply::Rows),
+        ("other-tablet", Reply::Slow, Reply::Stall),
+    ]) {
+        let (database, pool) = FakeDatabase::start(roster, join_lock).await;
+        register_login(socket, handler_ctx(&registry, &io, client_id, pool));
+        databases.push(database);
+    }
+    for client in &clients {
+        client
+            .emit(constants::player::LOGIN, alice_login(&game_id))
+            .await;
+    }
+
+    // A poll waits 2 s, so the answers must arrive within the client's 8 s.
+    tokio::time::sleep(Duration::from_secs(6)).await;
+    let (first, second) = tokio::join!(clients[0].poll_events(), clients[1].poll_events());
+    assert_eq!(first, vec![server_busy()]);
+    assert_eq!(second, vec![server_busy()]);
+    assert!(game_ref.lock().unwrap().players.is_empty());
+
+    // The same socket can retry although the first query still hangs.
+    databases[0].set(Reply::Rows, Reply::Rows);
+    clients[0]
+        .emit(constants::player::LOGIN, alice_login(&game_id))
+        .await;
+    let events = poll_through(
+        &clients[0],
+        &[
+            constants::game::ERROR_MESSAGE,
+            constants::game::TOTAL_PLAYERS,
+        ],
+    )
+    .await;
+    assert!(
+        events
+            .iter()
+            .any(|(event, _)| event == constants::game::SUCCESS_JOIN),
+        "{events:?}"
+    );
+    server.abort();
+}
+
+#[tokio::test]
+async fn player_names_stay_out_of_the_login_log() {
+    use crate::socket::test_support::{capture_logs, captured_logs};
+
+    let (clients, io, sockets, server) = PollingSocketClient::connect_many(2).await;
+    let (registry, class_game_id, _) = class_registry().await;
+    let (_database, pool) = FakeDatabase::start(Reply::Rows, Reply::Rows).await;
+    register_login(&sockets[0], handler_ctx(&registry, &io, "tablet", pool));
+    let free_text_game_id = {
+        let mut registry = registry.write().await;
+        let game_id = create_test_game(&mut registry);
+        let game = registry.get_game_by_id(&game_id).unwrap();
+        game.lock()
+            .unwrap()
+            .add_player("taken".into(), "other".into(), "Zebrafink".into(), None)
+            .unwrap();
+        game_id
+    };
+    register_login(&sockets[1], handler_ctx(&registry, &io, "new-tablet", None));
+
+    capture_logs();
+    clients[0]
+        .emit(constants::player::LOGIN, alice_login(&class_game_id))
+        .await;
+    let events = poll_through(
+        &clients[0],
+        &[
+            constants::game::ERROR_MESSAGE,
+            constants::game::TOTAL_PLAYERS,
+        ],
+    )
+    .await;
+    assert!(
+        events
+            .iter()
+            .any(|(event, _)| event == constants::game::SUCCESS_JOIN),
+        "{events:?}"
+    );
+    let logs = captured_logs();
+    assert!(logs.contains("Player joined game"), "{logs}");
+    assert!(logs.contains(&class_game_id), "{logs}");
+    assert!(!logs.contains("Alice"), "{logs}");
+
+    clients[1]
+        .emit(
+            constants::player::LOGIN,
+            json!({ "gameId": free_text_game_id, "data": { "username": "Zebrafink" } }),
+        )
+        .await;
+    assert_eq!(
+        clients[1].poll_events().await,
+        vec![(constants::game::ERROR_MESSAGE.into(), json!(DUPLICATE_NAME))]
+    );
+    let logs = captured_logs();
+    assert!(logs.contains("check=duplicate_name"), "{logs}");
+    assert!(!logs.contains("Zebrafink"), "{logs}");
     server.abort();
 }

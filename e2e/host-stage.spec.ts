@@ -24,13 +24,14 @@ const animals = [
   { answer: "Ente", letter: "C", glyph: "circle" },
   { answer: "Schaf", letter: "D", glyph: "rect" },
 ]
+const answers = animals.map(({ answer }) => answer)
 
 const questions = [
   {
     type: "choice",
     question:
       "Welches dieser Tiere hält im Winter Winterschlaf und wacht erst im Frühling wieder auf?",
-    answers: animals.map(({ answer }) => answer),
+    answers,
     solutions: [0],
     time: 90,
     cooldown: 5,
@@ -38,7 +39,7 @@ const questions = [
   {
     type: "choice",
     question: "Welches Tier legt Eier?",
-    answers: animals.map(({ answer }) => answer),
+    answers,
     solutions: [2],
     time: 90,
     cooldown: 5,
@@ -46,6 +47,7 @@ const questions = [
 ]
 
 const players = ["Fuchs", "Marder", "Eule", "Dachs", "Hase", "Otter"]
+// The first name is the only valid one; the others catch a returning duplicate.
 const answerWindowActions = /^(Auflösen|Frage überspringen|Überspringen)$/
 const timerActions = /^10 Sekunden (dazugeben|wegnehmen)$/
 const check = { timeout: 1_500 }
@@ -71,18 +73,60 @@ const flowToolbar = (host: Page) =>
     .getByTestId("presenter-toolbar")
     .and(host.locator('[data-toolbar-variant="flow"]'))
 
+/** What the lobby must always show; the QR code is a button without a name. */
+function lobbyContent(host: Page) {
+  const logo = host.getByRole("img", { name: "Razzoozle", exact: true })
+  return {
+    pin: host.getByTestId("game-pin"),
+    qr: logo
+      .locator("..")
+      .locator('[aria-haspopup="dialog"] svg')
+      .first(),
+    count: host.getByText(/[:：]\s*6$/),
+  }
+}
+
+/** The whole content is on screen and starts below the toolbar band. */
+async function checkClearOfToolbar(
+  toolbar: Locator,
+  content: Record<string, Locator>,
+) {
+  const bar = await toolbar.boundingBox()
+  expect(bar, "The toolbar has a box").not.toBeNull()
+  for (const [name, item] of Object.entries(content)) {
+    await expect
+      .soft(item, `GK-12: ${name} is fully visible`)
+      .toBeInViewport({ ratio: 1, ...check })
+    const box = await item.boundingBox()
+    expect
+      .soft(box?.y ?? -1, `GK-12: the toolbar does not cover ${name}`)
+      .toBeGreaterThanOrEqual(bar!.y + bar!.height)
+  }
+}
+
+const revealContent = (scope: Page | Locator) =>
+  Object.fromEntries(answers.map((answer) => [answer, answerCard(scope, answer)]))
+
 async function checkToolbar(toolbar: Locator) {
   await expect(toolbar).toBeVisible()
-  const buttonCenters = await toolbar
+  const buttons = await toolbar
     .getByRole("button")
     .filter({ visible: true })
-    .evaluateAll((buttons) =>
-      buttons.map((button) => {
-        const { top, height } = button.getBoundingClientRect()
-        return top + height / 2
+    .evaluateAll((elements) =>
+      elements.map((element) => {
+        const { top, height, width } = element.getBoundingClientRect()
+        const name = element.getAttribute("aria-label") ?? element.textContent
+        return { name, center: top + height / 2, height, width }
       }),
     )
+  const buttonCenters = buttons.map(({ center }) => center)
   expect(buttonCenters.length).toBeGreaterThan(1)
+  expect
+    .soft(
+      buttons.filter(({ height, width }) => Math.min(height, width) < 44),
+      "GK-12: every toolbar button is at least 44×44 px",
+    )
+    .toEqual([])
   const buttonRowSpan = Math.max(...buttonCenters) - Math.min(...buttonCenters)
   const variant = await toolbar.getAttribute("data-toolbar-variant")
   const viewport = toolbar.page().viewportSize()
@@ -162,21 +206,13 @@ test("the classic host stage keeps the lobby, answer shapes and reveal readable"
     )
 
     await atBothViewports(host, "Lobby with six players", async () => {
-      const logo = host.getByRole("img", { name: "Razzoozle", exact: true })
-      const qr = logo
-        .locator("..")
-        .locator('[aria-haspopup="dialog"] svg')
-        .first()
-      const pin = host.getByTestId("game-pin")
+      await checkClearOfToolbar(flowToolbar(host), lobbyContent(host))
       await Promise.all([
         expect
-          .soft(logo, "P20: the whole logo is visible")
-          .toBeInViewport({ ratio: 1, ...check }),
-        expect
-          .soft(pin, "P20: the whole PIN is visible")
-          .toBeInViewport({ ratio: 1, ...check }),
-        expect
-          .soft(qr, "P20: the whole join QR code is visible")
+          .soft(
+            host.getByRole("img", { name: "Razzoozle", exact: true }),
+            "P20: the whole logo is visible",
+          )
           .toBeInViewport({ ratio: 1, ...check }),
         expect
           .soft(
@@ -232,14 +268,9 @@ test("the classic host stage keeps the lobby, answer shapes and reveal readable"
       expect
         .soft(lineCount, "P21: the fixture question wraps across two lines")
         .toBe(2)
+      await checkClearOfToolbar(flowToolbar(host), revealContent(reveal))
       await Promise.all(
-        animals.flatMap(({ answer, letter, glyph }) => [
-          expect
-            .soft(
-              answerCard(reveal, answer),
-              "P9/P21: the whole answer card for " + answer + " is visible",
-            )
-            .toBeInViewport({ ratio: 1, ...check }),
+        animals.map(({ answer, letter, glyph }) =>
           // The SVG is decorative in the accessibility tree. Locate it beside its visible letter.
           expect
             .soft(
@@ -252,7 +283,7 @@ test("the classic host stage keeps the lobby, answer shapes and reveal readable"
                 " carries the same shape as its answer",
             )
             .toBeVisible(check),
-        ]),
+        ),
       )
     })
   } finally {
@@ -260,9 +291,10 @@ test("the classic host stage keeps the lobby, answer shapes and reveal readable"
   }
 })
 
-async function checkAbsoluteToolbars(page: Page) {
-  // No live route enables the interactive overlay. Mount the production wrapper
-  // with its immersive prop and load its stylesheet entirely in the browser test.
+async function checkWrapperToolbars(page: Page) {
+  // No live route enables the interactive overlay, and a paired display and the
+  // low-latency diagnosis widen the bar. Mount the production wrapper with the
+  // production lobby and reveal in each layout, entirely in the browser test.
   const web = fileURLToPath(new URL("../packages/web", import.meta.url))
   const requireWeb = createRequire(resolve(web, "package.json"))
   const load = (name: string) => import(pathToFileURL(requireWeb.resolve(name)).href)
@@ -293,20 +325,55 @@ async function checkAbsoluteToolbars(page: Page) {
           import { createElement } from "react"
           import { createRoot } from "react-dom/client"
           import "@fontsource-variable/rubik/wght.css"
-          import "@razzoozle/web/i18n"
+          import i18n from "@razzoozle/web/i18n"
           import "@razzoozle/web/index.css"
+          import Button from "@razzoozle/web/components/Button"
           import GameWrapper from "@razzoozle/web/features/game/components/GameWrapper"
+          import Room from "@razzoozle/web/features/game/components/states/Room"
+          import Responses from "@razzoozle/web/features/game/components/states/Responses"
+          import { SocketContext, socketClient } from "@razzoozle/web/features/game/contexts/socket-context"
+          import { setLowLatencyPref } from "@razzoozle/web/features/game/utils/lowLatencyPref"
           import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
           import { useQuestionStore } from "@razzoozle/web/features/game/stores/question"
-          useManagerStore.setState({ gameId: "toolbar-fixture", inviteCode: "123456" })
-          useQuestionStore.getState().setQuestionStates({ current: 1, total: 2 })
-          const overlay = location.pathname === "/overlay"
-          createRoot(document.getElementById("root")).render(createElement(GameWrapper, {
-            statusName: "SELECT_ANSWER", manager: true,
-            onNext: () => {}, onBack: () => {},
-            presenterLayout: overlay ? "experience-immersive" : "normal",
-            fullBleedCanvas: !overlay,
-          }))
+          const [, variant, phase, language] = location.pathname.split("/")
+          useManagerStore.setState({
+            gameId: "toolbar-fixture", inviteCode: "123456",
+            status: { name: phase, data: {} },
+            players: ${JSON.stringify(players)}.map((username) => ({ id: username, clientId: username, username, connected: true, points: 0, streak: 0 })),
+            totalPlayers: ${players.length},
+          })
+          useQuestionStore.getState().setQuestionStates({ current: 10, total: 20 })
+          setLowLatencyPref(true)
+          const receive = (event, payload) =>
+            socketClient.listeners(event).forEach((listener) => listener(payload))
+          // Everything a running game can add to the bar: the paired display
+          // brings a count, the low-latency diagnosis its own button.
+          window.widenToolbar = () => {
+            receive("display:status", { displays: [{ socketId: "display", name: "Beamer", lastPingAt: Math.floor(Date.now() / 1000) }] })
+            receive("metrics:health", {})
+          }
+          const stage = {
+            SHOW_ROOM: () => createElement(Room, { data: { text: "game:waitingForPlayers", inviteCode: "123456" } }),
+            SHOW_RESPONSES: () => createElement(Responses, { data: {
+              ...${JSON.stringify(questions[0])}, responses: { 0: 3, 1: 1, 2: 1, 3: 1 },
+            } }),
+          }[phase]
+          const noop = () => {}
+          void i18n.changeLanguage(language).then(() =>
+            createRoot(document.getElementById("root")).render(
+              createElement(SocketContext.Provider, {
+                value: { socket: socketClient, isConnected: true, clientId: "fixture", connect: noop, disconnect: noop, reconnect: noop },
+              }, createElement(GameWrapper, {
+                statusName: phase, manager: true,
+                onNext: noop, onBack: noop,
+                toolbarAction: phase === "FINISHED"
+                  ? createElement(Button, { variant: "secondary", size: "sm", className: "min-h-11", "data-testid": "toolbar-action" }, i18n.t("manager:showLeaderboard"))
+                  : undefined,
+                presenterLayout: variant === "overlay" ? "experience-immersive" : "normal",
+                fullBleedCanvas: variant === "canvas",
+              }, stage?.())),
+            ),
+          )
         ` : undefined,
       },
     ],
@@ -325,7 +392,7 @@ async function checkAbsoluteToolbars(page: Page) {
   await page.route("**/*", async (route) => {
     const url = new URL(route.request().url())
     if (url.origin !== origin) return route.abort()
-    if (url.pathname === "/flow" || url.pathname === "/overlay") {
+    if (/^\/(classic|canvas|overlay)\//.test(url.pathname)) {
       return route.fulfill({
         contentType: "text/html",
         body: `<!doctype html><link rel="stylesheet" href="/${stylesheet.fileName}"><body class="font-display"><div id="root"></div><script type="module" src="/${script.fileName}"></script></body>`,
@@ -335,30 +402,46 @@ async function checkAbsoluteToolbars(page: Page) {
     if (!file) return route.abort()
     return route.fulfill({
       contentType: file.type === "chunk" ? "text/javascript" :
-        url.pathname.endsWith(".css") ? "text/css" : "font/woff2",
+        url.pathname.endsWith(".css") ? "text/css" :
+        url.pathname.endsWith(".svg") ? "image/svg+xml" : "font/woff2",
       body: file.type === "chunk" ? file.code : Buffer.from(file.source),
     })
   })
-  for (const variant of ["flow", "overlay"]) {
-    await page.goto(`${origin}/${variant}`)
-    await expect.poll(async () => {
-      const errors = await page.pageErrors()
-      if (errors.length) throw errors[0]
-      return page.locator("#root > *").count()
-    }).toBeGreaterThan(0)
-    await page.evaluate(async () => { await document.fonts.ready })
-    const toolbar = page.getByTestId("presenter-toolbar")
-      .and(page.locator(`[data-toolbar-variant="${variant}"]`))
-    await expect(toolbar).toHaveCSS("position", "absolute")
-    await expect(toolbar.getByText("1 / 2", { exact: true })).toBeVisible()
-    await expect(toolbar.getByRole("button", { name: "Wieder rein", exact: true })).toBeVisible()
-    await atBothViewports(page, `Absolute ${variant} toolbar`, () => checkToolbar(toolbar))
+  // Spanish has the longest toolbar labels of the six locales.
+  for (const language of ["de", "es"]) {
+    for (const variant of ["classic", "canvas", "overlay"]) {
+      for (const phase of ["SHOW_ROOM", "SELECT_ANSWER", "SHOW_RESPONSES", "SHOW_LEADERBOARD", "FINISHED"]) {
+        await page.goto(`${origin}/${variant}/${phase}/${language}`)
+        await expect.poll(async () => {
+          const errors = await page.pageErrors()
+          if (errors.length) throw errors[0]
+          return page.locator("#root > *").count()
+        }).toBeGreaterThan(0)
+        await page.evaluate(async () => { await document.fonts.ready })
+        const toolbar = page.getByTestId("presenter-toolbar")
+          .and(page.locator(`[data-toolbar-variant="${variant === "overlay" ? "overlay" : "flow"}"]`))
+        await expect(toolbar).toHaveCSS("position", variant === "classic" ? "static" : "absolute")
+        await expect(toolbar.getByText("10 / 20", { exact: true })).toBeVisible()
+        await expect(toolbar.getByTestId("game-control-panel"))
+          .toHaveCount(phase === "SELECT_ANSWER" ? 1 : 0)
+        await expect(toolbar.getByTestId("toolbar-action"))
+          .toHaveCount(phase === "FINISHED" ? 1 : 0)
+        if (phase !== "FINISHED") {
+          await page.evaluate(() => (window as unknown as { widenToolbar(): void }).widenToolbar())
+          await expect(toolbar.getByRole("button", { name: / \(1\)$/ })).toHaveText("1")
+          await expect(toolbar.locator("button:has(svg.lucide-activity)")).toBeVisible()
+        }
+        await atBothViewports(page, `${variant} toolbar, ${phase}, ${language}`, async () => {
+          await checkToolbar(toolbar)
+          if (phase === "SHOW_ROOM") await checkClearOfToolbar(toolbar, lobbyContent(page))
+          if (phase === "SHOW_RESPONSES") await checkClearOfToolbar(toolbar, revealContent(page))
+        })
+      }
+    }
   }
 }
 
-test.describe("GK-04/GK-12 pending toolbar layout at 1366×768 and 1280×800", () => {
-  test.fixme(true, "Populated flow and overlay toolbars wrap at both viewports. Enable after the GK-04 owner decision and integration of GK-12.")
-
+test.describe("GK-12 toolbar layout at 1366×768 and 1280×800", () => {
   test("the classic flow toolbar occupies one row through the game phases", async ({
     page: host,
     browser,
@@ -431,14 +514,12 @@ test.describe("GK-04/GK-12 pending toolbar layout at 1366×768 and 1280×800", (
     }
   })
 
-  test("GameWrapper keeps absolute flow and immersive overlay toolbars on one row", async ({ page }) => {
-    await checkAbsoluteToolbars(page)
+  test("GameWrapper keeps every toolbar layout on one row beside a paired display", async ({ page }) => {
+    await checkWrapperToolbars(page)
   })
 })
 
-test.describe("GK-04 pending owner decision", () => {
-  test.fixme(true, "GK-04 requires the owner's decision on reveal, timer and display controls.")
-
+test.describe("GK-04 host controls", () => {
   test("the answer window has one reveal action and timer buttons only while open", async ({
     page: host,
     browser,
@@ -464,13 +545,13 @@ test.describe("GK-04 pending owner decision", () => {
     }
   })
 
-  test("the display button names no count and shows no digit without a paired display", async ({
+  test("the display button names the count but shows no digit without a paired display", async ({
     page: host,
   }) => {
     const game = await openLiveGame(host, { questions })
     try {
       await atBothViewports(host, "GK-04 unpaired displays", async () => {
-        const displays = host.getByRole("button", { name: "Verbundene Displays", exact: true })
+        const displays = host.getByRole("button", { name: "Verbundene Displays (0)", exact: true })
         await expect(displays).toBeVisible()
         await expect(displays).not.toHaveText(/\d/)
       })

@@ -1,10 +1,11 @@
 use axum::{
-    extract::Path,
-    http::{HeaderMap, StatusCode, Uri},
-    response::IntoResponse,
+    extract::{Path, Request},
+    http::{header, HeaderMap, HeaderValue, StatusCode, Uri},
+    response::{IntoResponse, Response},
 };
 use std::fs;
-use std::path::Path as StdPath;
+use std::path::{Path as StdPath, PathBuf};
+use tower_http::services::ServeFile;
 
 use super::get_config_path;
 
@@ -54,11 +55,10 @@ fn mime_type_for_ext(ext: &str) -> &'static str {
     }
 }
 
-/// Serve a static file with path-traversal protection
-async fn serve_static_file(
+async fn canonical_static_path(
     base_dir: &str,
     rel_path: &str,
-) -> Result<(StatusCode, HeaderMap, Vec<u8>), (StatusCode, String)> {
+) -> Result<PathBuf, (StatusCode, String)> {
     // Validate the relative path components
     for component in rel_path.split('/').filter(|c| !c.is_empty()) {
         safe_path_component(component).map_err(|e| (StatusCode::BAD_REQUEST, e))?;
@@ -96,6 +96,15 @@ async fn serve_static_file(
         return Err((StatusCode::FORBIDDEN, "Path traversal detected".to_string()));
     }
 
+    Ok(canonical)
+}
+
+/// Serve a static file with path-traversal protection
+async fn serve_static_file(
+    base_dir: &str,
+    rel_path: &str,
+) -> Result<(StatusCode, HeaderMap, Vec<u8>), (StatusCode, String)> {
+    let canonical = canonical_static_path(base_dir, rel_path).await?;
     let body = tokio::task::spawn_blocking({
         let canonical = canonical.clone();
         move || fs::read(&canonical)
@@ -208,22 +217,83 @@ pub async fn handle_spa_fallback(uri: Uri) -> Result<impl IntoResponse, (StatusC
 }
 
 /// Handle /assets/* with immutable cache for hashed files
-pub async fn handle_assets(
-    Path(rel_path): Path<String>,
-) -> Result<impl IntoResponse, (StatusCode, String)> {
-    let web_dist = get_web_dist_path();
-    let full_path = format!("assets/{}", rel_path);
+pub async fn handle_assets(Path(rel_path): Path<String>, request: Request) -> Response {
+    serve_asset(&get_web_dist_path(), &rel_path, request).await
+}
 
-    serve_static_file(&web_dist, &full_path)
+async fn serve_asset(web_dist: &str, rel_path: &str, request: Request) -> Response {
+    let full_path = format!("assets/{rel_path}");
+    let extension = StdPath::new(rel_path)
+        .extension()
+        .and_then(|ext| ext.to_str());
+    let mut response = if matches!(extension, Some("js" | "css" | "svg")) {
+        let mut response = serve_precompressed_asset(web_dist, &full_path, request)
+            .await
+            .into_response();
+        response
+            .headers_mut()
+            .append(header::VARY, HeaderValue::from_static("Accept-Encoding"));
+        response
+    } else {
+        serve_static_file(web_dist, &full_path)
+            .await
+            .into_response()
+    };
+
+    if response.status().is_success() {
+        response.headers_mut().insert(
+            header::CACHE_CONTROL,
+            HeaderValue::from_static("public, max-age=31536000, immutable"),
+        );
+    }
+    response
+}
+
+async fn serve_precompressed_asset(
+    web_dist: &str,
+    full_path: &str,
+    request: Request,
+) -> Result<Response, (StatusCode, String)> {
+    let path = canonical_static_path(web_dist, full_path).await?;
+    if !tokio::fs::metadata(&path)
         .await
-        .map(|(status, mut headers, body)| {
-            // Hashed assets get immutable cache
-            headers.insert(
-                axum::http::header::CACHE_CONTROL,
-                "public, max-age=31536000, immutable".parse().unwrap(),
-            );
-            (status, headers, body)
-        })
+        .is_ok_and(|metadata| metadata.is_file())
+    {
+        return Err((StatusCode::NOT_FOUND, "File not found".to_string()));
+    }
+
+    let mut file = ServeFile::new(&path);
+    if request.headers().contains_key(header::ACCEPT_ENCODING) {
+        // ServeFile follows sidecar symlinks independently of the original file.
+        if is_regular_sidecar(&path, ".br").await {
+            file = file.precompressed_br();
+        }
+        if is_regular_sidecar(&path, ".gz").await {
+            file = file.precompressed_gzip();
+        }
+    }
+
+    let mut response = file
+        .try_call(request)
+        .await
+        .map_err(|_| (StatusCode::NOT_FOUND, "File not found".to_string()))?
+        .into_response();
+    if response.headers().contains_key(header::CONTENT_TYPE) {
+        let extension = path.extension().and_then(|ext| ext.to_str()).unwrap_or("");
+        response.headers_mut().insert(
+            header::CONTENT_TYPE,
+            HeaderValue::from_static(mime_type_for_ext(extension)),
+        );
+    }
+    Ok(response)
+}
+
+async fn is_regular_sidecar(path: &StdPath, suffix: &str) -> bool {
+    let mut sidecar = path.as_os_str().to_os_string();
+    sidecar.push(suffix);
+    tokio::fs::symlink_metadata(sidecar)
+        .await
+        .is_ok_and(|metadata| metadata.is_file())
 }
 
 /// Handle specific SPA files: /sw.js, /registerSW.js, /manifest.webmanifest
@@ -261,4 +331,135 @@ pub async fn handle_media_asset(
             );
             (status, headers, body)
         })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use axum::{body, routing::get, Router};
+    use tower::ServiceExt;
+
+    fn assets_router(web_dist: &StdPath) -> Router {
+        let web_dist = web_dist.to_str().unwrap().to_owned();
+        Router::new().route(
+            "/assets/*path",
+            get(
+                move |Path(path): Path<String>, request: Request| async move {
+                    serve_asset(&web_dist, &path, request).await
+                },
+            ),
+        )
+    }
+
+    async fn asset_request(app: &Router, path: &str, encoding: Option<&str>) -> Response {
+        let mut request = Request::builder().uri(path);
+        if let Some(encoding) = encoding {
+            request = request.header(header::ACCEPT_ENCODING, encoding);
+        }
+        app.clone()
+            .oneshot(request.body(body::Body::empty()).unwrap())
+            .await
+            .unwrap()
+    }
+
+    #[tokio::test]
+    async fn asset_encodings_and_identity_fallback() {
+        let root = tempfile::tempdir_in(env!("CARGO_MANIFEST_DIR")).unwrap();
+        let assets = root.path().join("assets");
+        fs::create_dir(&assets).unwrap();
+        fs::write(assets.join("game.css"), "identity").unwrap();
+        fs::write(assets.join("game.css.br"), "brotli").unwrap();
+        fs::write(assets.join("game.css.gz"), "gzip").unwrap();
+        fs::write(assets.join("fallback.css"), "plain").unwrap();
+        fs::write(assets.join("fallback.css.gz"), "fallback gzip").unwrap();
+        let app = assets_router(root.path());
+
+        for (file, accept, encoding, expected) in [
+            ("game.css", Some("gzip, br"), Some("br"), "brotli"),
+            ("game.css", Some("gzip"), Some("gzip"), "gzip"),
+            ("game.css", None, None, "identity"),
+            ("game.css", Some("br;q=0, gzip;q=0"), None, "identity"),
+            ("fallback.css", Some("br"), None, "plain"),
+            (
+                "fallback.css",
+                Some("br, gzip"),
+                Some("gzip"),
+                "fallback gzip",
+            ),
+        ] {
+            let response = asset_request(&app, &format!("/assets/{file}"), accept).await;
+            assert_eq!(response.status(), StatusCode::OK);
+            assert_eq!(response.headers()[header::CONTENT_TYPE], "text/css");
+            let actual_encoding = response
+                .headers()
+                .get(header::CONTENT_ENCODING)
+                .map(|value| value.to_str().unwrap());
+            assert_eq!(actual_encoding, encoding, "{file} {accept:?}");
+            assert_eq!(response.headers()[header::VARY], "Accept-Encoding");
+            assert_eq!(
+                response.headers()[header::CACHE_CONTROL],
+                "public, max-age=31536000, immutable"
+            );
+            assert_eq!(
+                body::to_bytes(response.into_body(), 32).await.unwrap(),
+                expected
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn missing_assets_and_path_traversal_have_no_immutable_cache() {
+        let root = tempfile::tempdir_in(env!("CARGO_MANIFEST_DIR")).unwrap();
+        let assets = root.path().join("assets");
+        fs::create_dir(&assets).unwrap();
+        fs::create_dir(assets.join("directory.js")).unwrap();
+        fs::write(assets.join("orphan.js.br"), "orphan").unwrap();
+        let app = assets_router(root.path());
+
+        for (path, expected_status) in [
+            ("/assets/gone.js", StatusCode::NOT_FOUND),
+            ("/assets/directory.js", StatusCode::NOT_FOUND),
+            ("/assets/orphan.js", StatusCode::NOT_FOUND),
+            ("/assets/%2e%2e/outside.js", StatusCode::BAD_REQUEST),
+        ] {
+            let response = asset_request(&app, path, Some("br")).await;
+            assert_eq!(response.status(), expected_status, "{path}");
+            assert!(!response.headers().contains_key(header::CACHE_CONTROL));
+            assert!(!response.headers().contains_key(header::CONTENT_ENCODING));
+        }
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn assets_never_follow_sidecar_symlinks_out_of_web_dist() {
+        use std::os::unix::fs::symlink;
+
+        let root = tempfile::tempdir_in(env!("CARGO_MANIFEST_DIR")).unwrap();
+        let web_dist = root.path().join("dist");
+        let assets = web_dist.join("assets");
+        fs::create_dir_all(&assets).unwrap();
+        let outside = root.path().join("outside.js");
+        fs::write(&outside, "outside").unwrap();
+        symlink(&outside, assets.join("link.js")).unwrap();
+        symlink(&outside, assets.join("game.js.br")).unwrap();
+        symlink(&outside, assets.join("game.js.gz")).unwrap();
+        fs::write(assets.join("game.js"), "identity").unwrap();
+        let app = assets_router(&web_dist);
+
+        let response = asset_request(&app, "/assets/link.js", Some("br")).await;
+        assert_eq!(response.status(), StatusCode::FORBIDDEN);
+        assert!(!response.headers().contains_key(header::CACHE_CONTROL));
+
+        let response = asset_request(&app, "/assets/game.js", Some("br, gzip")).await;
+        assert_eq!(response.status(), StatusCode::OK);
+        assert_eq!(
+            response.headers()[header::CONTENT_TYPE],
+            "application/javascript"
+        );
+        assert!(!response.headers().contains_key(header::CONTENT_ENCODING));
+        assert_eq!(
+            body::to_bytes(response.into_body(), 32).await.unwrap(),
+            "identity"
+        );
+    }
 }

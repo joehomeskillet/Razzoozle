@@ -8,7 +8,9 @@ use razzoozle_protocol::constants;
 use razzoozle_protocol::game::ExperienceMode;
 use razzoozle_protocol::player::{Player, PyramidConfidenceLevel};
 use razzoozle_protocol::quizz::Quizz;
-use razzoozle_protocol::status::{GameStatus, PausedData, SelectAnswerData, ShowRoomData};
+use razzoozle_protocol::status::{
+    GameStatus, PausedData, SelectAnswerData, ShowResultData, ShowRoomData,
+};
 use socketioxide::SocketIo;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
@@ -70,20 +72,40 @@ fn test_validate_username() {
     assert!(GameRegistry::validate_username("alice").is_ok());
     assert!(GameRegistry::validate_username("1234").is_ok());
     assert!(GameRegistry::validate_username("verylongusername123").is_ok());
+    assert!(GameRegistry::validate_username("ab").is_ok());
+    assert!(GameRegistry::validate_username("  ab  ").is_ok());
+    assert!(GameRegistry::validate_username("  12345678901234567890  ").is_ok());
 
-    // Too short
-    assert!(GameRegistry::validate_username("abc").is_err());
+    // Too short after trim. One character and three characters used to be
+    // rejected when the minimum was 4; two is the minimum now.
+    assert!(GameRegistry::validate_username("a").is_err());
+    assert!(GameRegistry::validate_username(" a ").is_err());
+    assert!(GameRegistry::validate_username("   ").is_err());
+    assert!(GameRegistry::validate_username("abc").is_ok());
 
-    // Too long
+    // Too long (maximum stays 20)
     assert!(GameRegistry::validate_username("verylongusernamethatexceedsmax").is_err());
+    assert!(GameRegistry::validate_username("123456789012345678901").is_err());
 
-    // CJK characters: 3 chars (9 bytes) — should fail (too short)
+    // CJK characters: 1 char — too short
     assert!(
-        GameRegistry::validate_username("中文名").is_err(),
-        "3 CJK chars should be too short"
+        GameRegistry::validate_username("中").is_err(),
+        "1 CJK char should be too short"
     );
 
-    // CJK characters: 4 chars (12 bytes) — should pass (exactly min)
+    // CJK characters: 2 chars — exactly the minimum
+    assert!(
+        GameRegistry::validate_username("中文").is_ok(),
+        "2 CJK chars should be valid"
+    );
+
+    // CJK characters: 3 chars (9 bytes) — valid once the minimum is 2
+    assert!(
+        GameRegistry::validate_username("中文名").is_ok(),
+        "3 CJK chars should be valid"
+    );
+
+    // CJK characters: 4 chars (12 bytes) — still valid
     assert!(
         GameRegistry::validate_username("中文名字").is_ok(),
         "4 CJK chars should be valid"
@@ -670,6 +692,137 @@ async fn empty_grace_keeps_running_game_while_players_are_connected() {
     );
 }
 
+#[tokio::test]
+async fn empty_grace_keeps_lobby_and_finished_while_humans_are_connected() {
+    for is_finished in [false, true] {
+        let quiz = test_quiz();
+        let mut registry = GameRegistry::new(&None, quiz.clone()).await;
+        seed_quiz(&mut registry, "test-quiz", quiz);
+
+        let (game_id, _, _) = registry
+            .create_game(
+                "manager-socket".to_string(),
+                Some("test-quiz".to_string()),
+                "manager-client".to_string(),
+                None,
+                false,
+                serde_json::json!({"enabled": false, "clockSync": true}),
+                None,
+            )
+            .unwrap();
+
+        {
+            let game_ref = registry.get_game_by_id(&game_id).unwrap();
+            let mut game = game_ref.lock().unwrap();
+            game.add_player(
+                "player-socket".to_string(),
+                "player-client".to_string(),
+                "Alice".to_string(),
+                None,
+            )
+            .unwrap();
+            if is_finished {
+                game.engine.phase = GamePhase::Finished;
+            }
+            game.players.push(test_bot_player("bot-client-1"));
+        }
+
+        registry.mark_game_as_empty(game_id.clone());
+        expire_empty_mark(&mut registry, &game_id);
+
+        let io = make_socket_io();
+        registry.cleanup_empty_games(&io);
+
+        assert!(
+            registry.get_game_by_id(&game_id).is_some(),
+            "phase (finished={is_finished}) with a connected human must survive expired empty mark"
+        );
+        let marked_at = registry
+            .empty_games
+            .iter()
+            .find(|entry| entry.game_id == game_id)
+            .expect("game stays in empty_games until host reconnects or humans leave")
+            .marked_at_ms;
+        assert!(
+            get_now_ms().saturating_sub(marked_at) < 10_000,
+            "idle clock must restart while humans are connected (finished={is_finished})"
+        );
+
+        // Once the last human disconnects, the grace timer runs from that disconnect.
+        expire_empty_mark(&mut registry, &game_id);
+        registry.mark_player_disconnected("player-socket", false);
+        registry.cleanup_empty_games(&io);
+        assert!(
+            registry.get_game_by_id(&game_id).is_some(),
+            "grace period must start fresh when last human disconnects (finished={is_finished})"
+        );
+
+        // Only bots remain connected: verify original grace windows stay intact
+        // (60s for lobby ShowRoom, 5 min for Finished podium).
+        let two_minutes_ago = get_now_ms().saturating_sub(120_000);
+        for entry in &mut registry.empty_games {
+            if entry.game_id == game_id {
+                entry.marked_at_ms = two_minutes_ago;
+            }
+        }
+        registry.cleanup_empty_games(&io);
+        if is_finished {
+            assert!(
+                registry.get_game_by_id(&game_id).is_some(),
+                "Finished must keep 5 min grace window after humans leave"
+            );
+            expire_empty_mark(&mut registry, &game_id);
+            registry.cleanup_empty_games(&io);
+        }
+        assert!(
+            registry.get_game_by_id(&game_id).is_none(),
+            "expired grace with only bots connected must remove game (finished={is_finished})"
+        );
+    }
+}
+
+#[tokio::test]
+async fn empty_grace_removes_lobby_and_finished_when_only_bots_are_connected() {
+    for is_finished in [false, true] {
+        let quiz = test_quiz();
+        let mut registry = GameRegistry::new(&None, quiz.clone()).await;
+        seed_quiz(&mut registry, "test-quiz", quiz);
+
+        let (game_id, _, _) = registry
+            .create_game(
+                "manager-socket".to_string(),
+                Some("test-quiz".to_string()),
+                "manager-client".to_string(),
+                None,
+                false,
+                serde_json::json!({"enabled": false, "clockSync": true}),
+                None,
+            )
+            .unwrap();
+
+        {
+            let game_ref = registry.get_game_by_id(&game_id).unwrap();
+            let mut game = game_ref.lock().unwrap();
+            if is_finished {
+                game.engine.phase = GamePhase::Finished;
+            }
+            game.players.push(test_bot_player("bot-client-1"));
+            assert!(!game.has_connected_humans());
+        }
+
+        registry.mark_game_as_empty(game_id.clone());
+        expire_empty_mark(&mut registry, &game_id);
+
+        let io = make_socket_io();
+        registry.cleanup_empty_games(&io);
+
+        assert!(
+            registry.get_game_by_id(&game_id).is_none(),
+            "only bots connected must not keep expired game alive (finished={is_finished})"
+        );
+    }
+}
+
 /// The last player leaves between two sweeps, long after the host did and long
 /// after the last recorded activity. Both deadlines start at that moment.
 #[tokio::test]
@@ -1134,6 +1287,7 @@ fn player_reconnect_replays_the_open_question_on_the_current_server_clock() {
         test_quiz(),
     );
     game.engine.phase = GamePhase::SelectAnswer;
+    game.deadline_instant = Some(tokio::time::Instant::now() + std::time::Duration::from_secs(20));
     game.last_manager_status = Some((
         Status::SelectAnswer,
         serde_json::json!({
@@ -1149,6 +1303,74 @@ fn player_reconnect_replays_the_open_question_on_the_current_server_clock() {
     assert_eq!(data["question"], "Q");
     assert_eq!(data["answerDeadlineAtServerMs"], 21_000);
     assert!(data["serverNowMs"].as_i64().unwrap() > 1_000, "{data}");
+}
+
+#[test]
+fn g1_rejoin_during_resolution_sends_personal_show_result() {
+    use razzoozle_protocol::status::Status;
+
+    let mut game = Game::new(
+        "game-show-result-rejoin".into(),
+        "INVITE".into(),
+        "manager-socket".into(),
+        "test-quiz".into(),
+        test_quiz(),
+    );
+    game.engine.phase = GamePhase::ShowResult;
+    game.last_manager_status = Some((
+        Status::ShowResponses,
+        serde_json::json!({ "leaderboard": ["Ben"] }),
+    ));
+    game.last_show_result_data.insert(
+        "sock-ada".into(),
+        ShowResultData {
+            correct: true,
+            message: "game:correct".into(),
+            points: 40,
+            my_points: 90,
+            rank: 2,
+            ahead_of_me: Some("Ben".into()),
+            streak: None,
+            streak_bonus: None,
+            bonus: None,
+            first_correct: None,
+            poll: None,
+            achievements: None,
+            bonus_points: None,
+            player_count: None,
+            correct_answer: Some("4".into()),
+            correct_chunks: None,
+            correct_options: None,
+            correct_matches: None,
+            correct_match_pairs: None,
+            correct_hotspot_index: None,
+            drop_pin: None,
+            correct_order: None,
+            items: None,
+            correct_token_pos: None,
+            scoring_mode: None,
+            auto_advance_ms: None,
+            round_recap: None,
+            text_responses: None,
+        },
+    );
+
+    let (name, data) = game.player_reconnect_status_for("sock-ada");
+    assert_eq!(name, "SHOW_RESULT");
+    assert_eq!(data["message"], "game:correct");
+    assert_eq!(data["points"], 40);
+    assert_eq!(data["myPoints"], 90);
+    assert_eq!(data["correctAnswer"], "4");
+    assert!(data.get("leaderboard").is_none(), "{data}");
+
+    let (name, data) = game.player_reconnect_status_for("sock-ben");
+    assert_eq!(name, "WAIT");
+    assert_eq!(data["text"], "game:waitingToContinue");
+
+    game.engine.phase = GamePhase::ShowLeaderboard;
+    let (name, data) = game.player_reconnect_status_for("sock-ada");
+    assert_eq!(name, "WAIT", "{data}");
+    assert_eq!(data["text"], "game:waitingToContinue");
 }
 
 #[test]
@@ -1262,6 +1484,29 @@ async fn test_bot_manager_schedule_answers() {
     bot_manager.cancel_pending(Some(bot_client_id)).await;
 }
 
+#[test]
+fn g1_restore_recreates_bot_manager() {
+    let mut game = Game::new(
+        "game-bots".into(),
+        "BOTPIN".into(),
+        "manager-socket".into(),
+        "test-quiz".into(),
+        test_quiz(),
+    );
+    game.players.push(test_bot_player("bot-1"));
+    game.bot_manager = Some(Arc::new(BotManager::new()));
+    let restored = snapshot::game_from_snapshot(&snapshot::game_to_snapshot(&game))
+        .expect("snapshot restores");
+    assert!(
+        restored.bot_manager.is_some(),
+        "restart dropped BotManager, so bot questions run until the clock ends"
+    );
+    assert!(restored
+        .players
+        .iter()
+        .any(|player| player.is_bot == Some(true)));
+}
+
 #[tokio::test]
 async fn test_load_snapshot_restores_games_by_invite_code() {
     let _guard = ConfigPathGuard::acquire().expect("Failed to create test config directory");
@@ -1364,6 +1609,99 @@ async fn colliding_invite_codes_never_replace_another_game() {
     ));
     assert!(registry.remove_game("newer"));
     assert!(registry.get_game_by_code("123456").is_none());
+}
+
+#[tokio::test]
+async fn g1_duplicate_invite_code_does_not_overwrite_game() {
+    let _guard = ConfigPathGuard::acquire().unwrap();
+    let quiz = test_quiz();
+    let mut registry = GameRegistry::new(&None, quiz.clone()).await;
+    seed_quiz(&mut registry, "test-quiz", quiz);
+    let (id_first, code, _) = registry
+        .create_game(
+            "manager-a".into(),
+            Some("test-quiz".into()),
+            "host-a".into(),
+            None,
+            false,
+            serde_json::json!({"enabled": false}),
+            None,
+        )
+        .unwrap();
+    let (id_second, _other, _) = registry
+        .create_game(
+            "manager-b".into(),
+            Some("test-quiz".into()),
+            "host-b".into(),
+            None,
+            false,
+            serde_json::json!({"enabled": false}),
+            None,
+        )
+        .unwrap();
+    {
+        let game = registry.get_game_by_id(&id_first).unwrap();
+        game.lock()
+            .unwrap()
+            .add_player("s-a".into(), "c-a".into(), "Anna".into(), None)
+            .unwrap();
+    }
+    {
+        let game = registry.get_game_by_id(&id_second).unwrap();
+        let mut game = game.lock().unwrap();
+        game.invite_code = code.clone();
+        game.add_player("s-b".into(), "c-b".into(), "Bert".into(), None)
+            .unwrap();
+    }
+    let registry = tokio::sync::RwLock::new(registry);
+    snapshot::save_snapshot(&registry).await.unwrap();
+
+    let mut fresh = GameRegistry::new(&None, test_quiz()).await;
+    crate::socket::test_support::capture_logs();
+    fresh.load_snapshot().await;
+    let logs = crate::socket::test_support::captured_logs();
+    assert!(fresh.get_game_by_id(&id_first).is_some());
+    assert!(fresh.get_game_by_id(&id_second).is_some());
+    let kept = fresh.get_game_by_code(&code).unwrap();
+    let kept_id = kept.lock().unwrap().game_id.clone();
+    let other_id = if kept_id == id_first {
+        id_second.clone()
+    } else {
+        id_first.clone()
+    };
+    let other_code = fresh
+        .get_game_by_id(&other_id)
+        .unwrap()
+        .lock()
+        .unwrap()
+        .invite_code
+        .clone();
+    assert_ne!(
+        other_code, code,
+        "the later snapshot game kept the code and replaced the earlier one"
+    );
+    let expected = format!(
+        "snapshot invite code already used by game {kept_id}; game {other_id} receives a new one"
+    );
+    assert!(logs.lines().any(|line| line.ends_with(&expected)), "{logs}");
+    assert_eq!(
+        fresh
+            .get_game_by_code(&code)
+            .unwrap()
+            .lock()
+            .unwrap()
+            .game_id,
+        kept_id
+    );
+    assert_eq!(
+        fresh
+            .get_game_by_code(&other_code)
+            .unwrap()
+            .lock()
+            .unwrap()
+            .game_id,
+        other_id
+    );
 }
 
 #[tokio::test]
@@ -2619,11 +2957,26 @@ async fn test_evict_running_abandoned_game_with_stale_last_activity() {
     }
 
     let io = make_socket_io();
+    crate::socket::test_support::capture_logs();
     registry.evict_stale_games(&io);
+    let logs = crate::socket::test_support::captured_logs();
 
     assert!(
         registry.get_game_by_id(&game_id).is_none(),
         "RUNNING game with dead manager and stale activity should be evicted"
+    );
+    let expected = format!(
+        "Evicting abandoned RUNNING game: gameId={game_id}, phase=SelectAnswer, \
+         manager_socket_id=manager-socket-dead, last_activity_ms=0, now_ms="
+    );
+    let line = logs
+        .lines()
+        .find(|line| line.contains(&expected))
+        .unwrap_or_else(|| panic!("{logs}"));
+    let stamp = line.split(&expected).nth(1).unwrap();
+    assert!(
+        !stamp.is_empty() && stamp.chars().all(|c| c.is_ascii_digit()),
+        "{line}"
     );
 }
 

@@ -27,21 +27,32 @@ const DisplayControl = () => {
   const [code, setCode] = useState("")
   const [paired, setPaired] = useState(false)
   const panelRef = useRef<HTMLDivElement>(null)
+  const triggerRef = useRef<HTMLButtonElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
   // Tracks the previous `open` value so focus is only restored to the trigger
   // on a genuine close (not on the initial mount, which would steal focus).
   const wasOpenRef = useRef(false)
+  const restoreFocusRef = useRef(true)
 
-  useOnClickOutside({ ref: panelRef, handler: () => setOpen(false) })
+  useOnClickOutside({
+    ref: panelRef,
+    handler: () => {
+      restoreFocusRef.current = false
+      setOpen(false)
+    },
+  })
 
   // Focus the code field when the popover opens; restore focus to the trigger
-  // button when it closes (minimal focus trap entry + restoration). The trigger
-  // is the first button in the wrapper (Button doesn't forward a ref).
+  // button when it closes via Escape, pairing success, or toggle (not when
+  // clicking outside onto another control).
   useEffect(() => {
     if (open) {
       inputRef.current?.focus()
-    } else if (wasOpenRef.current) {
-      panelRef.current?.querySelector("button")?.focus()
+    } else if (wasOpenRef.current && restoreFocusRef.current) {
+      ;(triggerRef.current ?? panelRef.current?.querySelector("button"))?.focus()
+    }
+    if (!open) {
+      restoreFocusRef.current = true
     }
     wasOpenRef.current = open
   }, [open])
@@ -95,6 +106,7 @@ const DisplayControl = () => {
   useEvent(EVENTS.DISPLAY.PAIR_SUCCESS, () => {
     setPaired(true)
     setCode("")
+    restoreFocusRef.current = true
     setOpen(false)
     toast.success(t("manager:satellite.paired"))
   })
@@ -113,11 +125,26 @@ const DisplayControl = () => {
   })
 
   return (
-    <div className="relative" ref={panelRef}>
+    <div
+      className="relative"
+      ref={panelRef}
+      onKeyDown={(e) => {
+        if (e.key === "Escape" && open) {
+          e.preventDefault()
+          e.stopPropagation()
+          restoreFocusRef.current = true
+          setOpen(false)
+        }
+      }}
+    >
       <Button
+        ref={triggerRef}
         variant="secondary"
         size="sm"
-        onClick={() => setOpen((v) => !v)}
+        onClick={() => {
+          restoreFocusRef.current = true
+          setOpen((v) => !v)
+        }}
         title={t("manager:satellite.title")}
         aria-haspopup="dialog"
         aria-expanded={open}
@@ -136,9 +163,16 @@ const DisplayControl = () => {
         ) : (
           <Monitor className="size-5" aria-hidden />
         )}
-        <span className="hidden sm:inline">
-          {paired ? t("manager:satellite.paired") : t("manager:tabs.satellite")}
+        {/* The long paired label only fits beside the host controls from 2xl.
+            Below that the green fill and the check carry the state. */}
+        <span className={clsx("hidden sm:inline", paired && "2xl:hidden")}>
+          {t("manager:tabs.satellite")}
         </span>
+        {paired && (
+          <span className="hidden 2xl:inline">
+            {t("manager:satellite.paired")}
+          </span>
+        )}
       </Button>
 
       {open && (
@@ -146,12 +180,7 @@ const DisplayControl = () => {
           id="display-control-popover"
           role="dialog"
           aria-label={t("manager:satellite.title")}
-          onKeyDown={(e) => {
-            if (e.key === "Escape") {
-              setOpen(false)
-            }
-          }}
-          className="absolute right-0 z-30 mt-2 w-72 max-w-[calc(100vw-1.5rem)] rounded-lg bg-[var(--surface)] p-3 text-left text-[var(--ink)] shadow-[var(--shadow-flat)]"
+          className="absolute right-0 z-30 mt-2 animate-menu-in w-72 max-w-[calc(100vw-1.5rem)] rounded-lg bg-[var(--surface)] p-3 text-left text-[var(--ink)] shadow-[var(--shadow-flat)]"
         >
           <p className="text-sm font-bold">{t("manager:satellite.title")}</p>
           <p className="mt-1 text-xs leading-snug text-[var(--ink-medium)]">

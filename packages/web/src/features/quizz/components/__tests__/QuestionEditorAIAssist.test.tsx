@@ -65,12 +65,20 @@ describe("QuestionEditorAIAssist", () => {
     generate()
 
     perform(() => editor.setCurrentIndex(1))
-    fire(AI.QUESTION_GENERATED, { question: choice("KI", ["x", "y"]) })
+    fire(AI.QUESTION_GENERATED, { question: choice("KI", ["x", "y"], { solutions: [1] }) })
     expect(hasText("KI")).toBe(false)
 
     perform(() => editor.setCurrentIndex(0))
     click(button(APPLY))
     expect(editor.questions.map((q) => q.question)).toEqual(["KI", "B"])
+    expect(editor.currentQuestion.solutions).toEqual([1])
+  })
+
+  it("requires a marked answer before asking AI for distractors", () => {
+    mountEditor(<QuestionEditorAIAssist />, [choice("A", ["a", "b"], { solutions: [] })])
+    click(button("manager:ai.generate.title"))
+    expect(button(DISTRACTORS).disabled).toBe(true)
+    expect(emitted(AI.GENERATE_DISTRACTORS)).toEqual([])
   })
 
   it("does not apply a suggestion after the type changed", () => {

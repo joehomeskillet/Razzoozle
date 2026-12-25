@@ -207,6 +207,7 @@
     "enableTokenLabel": "启用单词",
     "allTokensDisabledError": "至少有一个单词必须处于活跃状态",
     "tokensOutdated": "词语列表与句子不再匹配。",
+    "tokensMismatch": "词语列表与句子不匹配。请根据句子重新生成词语列表。",
     "rebuildTokens": "重新生成词语列表"
   },
   "editor": {
@@ -246,6 +247,8 @@
     "addItem": "添加项目",
     "moveUp": "向上移动",
     "moveDown": "向下移动",
+    "moveLeft": "向左移动",
+    "moveRight": "向右移动",
     "removeItem": "删除项目",
     "preview": "玩家看到的这些项目是打乱的",
     "minItemsRequired": "需要至少 2 个项目"

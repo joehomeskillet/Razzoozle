@@ -1,7 +1,7 @@
 import { EVENTS, SUBMISSION_CATEGORIES } from "@razzoozle/common/constants"
 import type { SubmissionCategory } from "@razzoozle/common/constants"
 import { dropEmptyAnswers } from "@razzoozle/common/utils/dropEmptyAnswers"
-import { submissionValidator } from "@razzoozle/common/validators/submission"
+import { submissionFormValidator } from "@razzoozle/common/validators/submission"
 import Button from "@razzoozle/web/components/Button"
 import Input from "@razzoozle/web/components/Input"
 import LanguageSwitcher from "@razzoozle/web/components/LanguageSwitcher"
@@ -119,7 +119,7 @@ const SubmitInner = ({ onReset }: SubmitInnerProps) => {
     // Trim unfilled answer slots (the editor defaults to four) so a 2–3 answer
     // question doesn't fail validation on the empty trailing slots.
     const question = dropEmptyAnswers(rest)
-    const parsed = submissionValidator.safeParse({
+    const parsed = submissionFormValidator.safeParse({
       submittedBy,
       question,
       // WP-17 — include the optional category only when chosen.

@@ -10,7 +10,9 @@ import type { PyramidPlayerStatus } from "@razzoozle/common/types/game/socket"
 import { STATUS } from "@razzoozle/common/types/game/status"
 import { useItemRegistryStore } from "@razzoozle/web/features/game/items/itemRegistryStore"
 import { usePlayerStore } from "@razzoozle/web/features/game/stores/player"
-import { PlayerGamePage } from "@razzoozle/web/pages/party/$gameId"
+import { Route } from "@razzoozle/web/pages/party/$gameId"
+
+const PlayerGamePage = Route.options.component!
 
 const { handlers, liveStore } = vi.hoisted(() => ({
   handlers: new Map<string, ((_payload: unknown) => void)[]>(),
@@ -54,7 +56,7 @@ vi.mock("react-i18next", () => ({
 }))
 
 vi.mock("@tanstack/react-router", () => ({
-  createFileRoute: () => (options: unknown) => options,
+  createFileRoute: () => (options: unknown) => ({ options }),
   useNavigate: () => vi.fn(),
   useParams: () => ({ gameId: "game-a" }),
   useBlocker: () => ({ status: "idle" }),

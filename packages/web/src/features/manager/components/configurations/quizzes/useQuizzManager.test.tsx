@@ -1,4 +1,5 @@
-import { EVENTS } from "@razzoozle/common/constants"
+import { EVENTS, WS_MAX_HTTP_BUFFER_BYTES } from "@razzoozle/common/constants"
+import type { Quizz, QuizzWithId } from "@razzoozle/common/types/game"
 import { act, type ChangeEvent } from "react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
@@ -22,20 +23,48 @@ vi.mock("@tanstack/react-router", () => ({ useNavigate: () => vi.fn() }))
 vi.mock("@razzoozle/web/features/manager/contexts/config-context", () => ({
   useConfig: () => ({ quizz: [] }),
 }))
+vi.mock("./downloadQuizzJson", () => ({ downloadQuizzJson: vi.fn() }))
 
 afterEach(resetHarness)
+
+const readerOpened = vi.fn()
+
+class CountedFileReader extends FakeFileReader {
+  constructor() {
+    super()
+    readerOpened()
+  }
+}
+
+/** The file that the real export writes for a quiz. */
+const exportFile = async (quizz: QuizzWithId) => {
+  const { downloadQuizzJson } = await vi.importActual<
+    typeof import("./downloadQuizzJson")
+  >("./downloadQuizzJson")
+  const createObjectURL = vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:quiz")
+  vi.stubGlobal("document", {
+    createElement: () => ({ click: vi.fn(), remove: vi.fn() }),
+    body: { appendChild: vi.fn() },
+  })
+  downloadQuizzJson(quizz)
+  const blob = createObjectURL.mock.calls[0][0] as Blob
+  createObjectURL.mockRestore()
+  return new File([blob], "quiz.json", { type: blob.type })
+}
 
 const importFile = async (
   manager: () => ReturnType<typeof useQuizzManager>,
   file: File,
 ) => {
-  vi.stubGlobal("FileReader", FakeFileReader)
+  vi.stubGlobal("FileReader", CountedFileReader)
+  const input = { files: [file], value: file.name }
   await act(async () => {
     manager().handleImport({
-      target: { files: [file], value: "" },
+      target: input,
     } as unknown as ChangeEvent<HTMLInputElement>)
     await new Promise((resolve) => setTimeout(resolve, 0))
   })
+  return input
 }
 
 describe("quiz actions wait for the server", () => {
@@ -92,6 +121,28 @@ describe("quiz actions wait for the server", () => {
     await act(async () => manager().handleArchived("a", true))
     expect(sent(EVENTS.QUIZZ.SET_ARCHIVED)).toEqual([])
     expect(toast.error).toHaveBeenLastCalledWith("errors:connection.offline")
+  })
+
+  it("does not export or restore twice while the first request is open", async () => {
+    const manager = await mountHook(useQuizzManager)
+    await act(async () => {
+      manager().handleExport("a")
+      manager().handleExport("a")
+    })
+    expect(manager().busy).toBe(true)
+
+    await reply(EVENTS.QUIZZ.DATA, { id: "a", subject: "A", questions: [] })
+    expect(sent(EVENTS.QUIZZ.GET)).toEqual(["a"])
+    expect(toast.success).toHaveBeenCalledExactlyOnceWith("manager:quizz.exported")
+
+    await act(async () => {
+      manager().handleArchived("a", false)
+      manager().handleArchived("a", false)
+    })
+    await reply(EVENTS.MANAGER.CONFIG, { quizz: [{ id: "a", archived: false }] })
+    expect(sent(EVENTS.QUIZZ.SET_ARCHIVED)).toEqual([
+      { id: "a", archived: false },
+    ])
   })
 
   it("fails when the server never answers", async () => {
@@ -253,6 +304,56 @@ describe("quiz actions wait for the server", () => {
     expect(toast.error).toHaveBeenCalledExactlyOnceWith("errors:quizz.invalidQuestionType")
     expect(sent(EVENTS.QUIZZ.SAVE)).toEqual([])
   })
+
+  it.each([
+    ["quiz.json", "application/json", 32 * 1024 * 1024],
+    ["quiz.csv", "text/csv", 256 * 1024],
+  ])("refuses an oversized %s unread and imports a small file next", async (name, type, limit) => {
+    const manager = await mountHook(useQuizzManager)
+    const input = await importFile(manager, new File([" ".repeat(limit + 1)], name, { type }))
+
+    expect(readerOpened).not.toHaveBeenCalled()
+    expect(toast.error).toHaveBeenCalledExactlyOnceWith("manager:quizz.importTooLarge")
+    expect(manager().importPreview).toBeNull()
+    expect(sent(EVENTS.QUIZZ.SAVE)).toEqual([])
+    // Picking the same file again must fire another change event.
+    expect(input.value).toBe("")
+
+    await importFile(
+      manager,
+      new File(["question,answer1,answer2,correctIndex\nA?,Ja,Nein,0"], "A.csv", { type: "text/csv" }),
+    )
+    expect(manager().importPreview?.quizz?.questions).toHaveLength(1)
+    expect(toast.error).toHaveBeenCalledOnce()
+  })
+
+  it("imports the export of the largest quiz that one socket frame can save", async () => {
+    // Twelve one-character options: the tracked question whose export grows most.
+    const question: Quizz["questions"][number] = {
+      question: "Fill",
+      type: "fill-blank",
+      cooldown: 5,
+      time: 20,
+      segments: ["Hello ", "!"],
+      slots: [{ options: "123456789abc".split(""), correctIndex: 0 }],
+    }
+    const frame = (quizz: Quizz) => `42${JSON.stringify([EVENTS.QUIZZ.SAVE, quizz])}`
+    const room = WS_MAX_HTTP_BUFFER_BYTES - frame({ subject: "Gross", questions: [] }).length
+    const count = Math.floor(room / (JSON.stringify(question).length + 1))
+    const quizz: Quizz = { subject: "Gross", questions: Array(count).fill(question) }
+    const file = await exportFile({ id: "a", ...quizz })
+    expect(file.size).toBeGreaterThan(2.5 * WS_MAX_HTTP_BUFFER_BYTES)
+
+    const manager = await mountHook(useQuizzManager)
+    await importFile(manager, file)
+    await vi.waitFor(() => expect(sent(EVENTS.QUIZZ.SAVE)).toHaveLength(1), 30_000)
+
+    // Compared as text: a diff of 60000 questions would stall the runner.
+    const [saved] = sent(EVENTS.QUIZZ.SAVE) as Quizz[]
+    expect(saved.questions).toHaveLength(count)
+    expect(JSON.stringify(saved) === JSON.stringify(quizz)).toBe(true)
+    expect(toast.error).not.toHaveBeenCalled()
+  }, 60_000)
 
   it("previews a CSV and saves it only after the confirmation", async () => {
     const manager = await mountHook(useQuizzManager)
