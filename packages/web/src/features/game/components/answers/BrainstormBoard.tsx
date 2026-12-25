@@ -50,6 +50,9 @@ export function BrainstormBoard({
   // Sort ideas by upvotes descending
   const sortedIdeas = [...ideas].sort((a, b) => b.upvotes - a.upvotes)
 
+  // Without examples and without the input, an empty card would remain.
+  if (examples && (disabled || !onAddIdea) && sortedIdeas.length === 0) return null
+
   return (
     <div
       className={clsx(

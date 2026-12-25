@@ -3159,20 +3159,15 @@ test.describe("DP8 answer boards and tiles", () => {
   }
 
   for (const type of ["word-cloud", "brainstorm"]) {
-    test(`the empty ${type} hint uses the stage text colour`, async ({ page }) => {
+    test(`the open ${type} without examples claims nothing about the answers`, async ({ page }) => {
       await openStage(page, STAGE_VIEWPORTS[0]!, {
         status: "SELECT_ANSWER",
         beamer: true,
         data: { ...choiceQuestion, type, answers: [] },
       })
-      const hint = page.getByTestId(`${type}-empty`)
-      const [color, expected] = await hint.evaluate((el) => {
-        const probe = document.createElement("span")
-        probe.style.color = "color-mix(in oklab, var(--game-fg) 70%, transparent)"
-        el.append(probe)
-        return [getComputedStyle(el).color, getComputedStyle(probe).color]
-      })
-      expect(color).toBe(expected)
+      await expect(page.getByTestId("question-text")).toBeVisible()
+      // Neither a hint about missing answers nor an empty card.
+      await expect(page.getByTestId(new RegExp(`^${type}-`))).toHaveCount(0)
     })
   }
 
@@ -3198,8 +3193,10 @@ test.describe("DP8 answer boards and tiles", () => {
       await expect(page.getByRole("heading")).toBeVisible()
       await shoot(page, `g15-vorbereitung-${type}-375x667`)
       if (type !== "boolean") continue
-      for (const letter of ["A", "B"]) {
-        const tile = await box(page.getByText(letter, { exact: true }).locator(".."))
+      const tiles = page.locator(".button.aspect-square")
+      await expect(tiles).toHaveCount(2)
+      for (const preview of await tiles.all()) {
+        const tile = await box(preview)
         expect(tile.height).toBeLessThanOrEqual(tile.width * 1.1)
       }
     }

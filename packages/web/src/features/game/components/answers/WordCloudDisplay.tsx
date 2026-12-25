@@ -49,6 +49,9 @@ export function WordCloudDisplay({
   const displayedWords = words.slice(0, maxWords)
   const maxCount = examples ? 1 : Math.max(1, ...words.map((w) => w.count))
 
+  // Without examples and without the input, an empty card would remain.
+  if (examples && (disabled || !onSubmitWord) && displayedWords.length === 0) return null
+
   return (
     <div
       className={clsx(

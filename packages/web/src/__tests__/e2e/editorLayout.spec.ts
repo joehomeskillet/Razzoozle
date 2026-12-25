@@ -976,7 +976,7 @@ const fieldCases = [
   },
   {
     name: "blank line",
-    question: { ...choice, type: "brainstorm", answers: ["Leise", ""], solutions: [] },
+    question: { ...choice, type: "poll", answers: ["Leise", ""], solutions: [] },
     message: "Eine Antwort darf nicht leer sein",
     field: (page: Page) => page.getByTestId("answer-input-1"),
     fix: (page: Page) => page.getByTestId("answer-input-1").fill("Laut"),
