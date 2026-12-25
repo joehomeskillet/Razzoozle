@@ -51,14 +51,15 @@ it("fetches a lost startup chunk again after a pause and shows German", async ()
   expect(warn).not.toHaveBeenCalled()
 })
 
-it("shows English after failed retries and restores German in the mounted form on reconnect", async () => {
+it.each(["online event", "foreground retry"])("restores German in the mounted form after a failed startup via %s", async (trigger) => {
   loseChunk("./locales/de/common.json")
   loseChunk("./locales/de/submit.json")
   let connected = false
-  vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+  const fetch = vi.fn(async (url: string) => {
     if (!connected) return new Response(null, { status: 503 })
     return Response.json(url.endsWith("/common.json") ? deCommon : deSubmit)
-  }))
+  })
+  vi.stubGlobal("fetch", fetch)
   const warn = vi.spyOn(console, "warn").mockImplementation(() => {})
   const events = new EventTarget()
   const doc = Object.assign(createDomDocument(), { documentElement: { lang: "" } })
@@ -87,18 +88,22 @@ it("shows English after failed retries and restores German in the mounted form o
   try {
     await flushAct(() => root.render(createElement(SubmitTitle)))
     expect(doc.body.children[0]).toHaveProperty("textContent", enSubmit.form.title)
+    // The import fallback, i18next backend, and immediate recovery all saw 503.
+    expect(fetch.mock.calls.filter(([url]) => url.includes("/locales/de/submit.json"))).toHaveLength(3)
 
     connected = true
     await flushAct(async () => {
-      events.dispatchEvent(new Event("online"))
-      await vi.waitFor(() => expect(i18n.getResourceBundle("de", "submit")).toEqual(deSubmit))
+      if (trigger === "online event") events.dispatchEvent(new Event("online"))
+      await vi.waitFor(() => expect(i18n.getResourceBundle("de", "submit")).toEqual(deSubmit), {
+        timeout: 4_000,
+      })
     })
     expect(i18n.t("submit:form.title")).toBe(deSubmit.form.title)
     expect(doc.body.children[0]).toHaveProperty("textContent", deSubmit.form.title)
   } finally {
     await flushAct(() => root.unmount())
   }
-})
+}, 10_000)
 
 it("starts with English fallback when the JSON response body stalls", async () => {
   loseChunk("./locales/de/submit.json")
