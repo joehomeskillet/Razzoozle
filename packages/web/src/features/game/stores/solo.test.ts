@@ -928,6 +928,51 @@ describe("useSoloStore.submitAnswer check-answer transport failures", () => {
     })
   })
 
+  it.each([408, 429])("scores a right answer once after HTTP %i", async (status) => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn()
+        .mockResolvedValueOnce(new Response("try later", { status }))
+        .mockResolvedValueOnce(Response.json({ correct: true, points: 500 })),
+    )
+    armStreak()
+
+    expect(await useSoloStore.getState().submitAnswer("quiz-a", { answerId: 1 })).toBe("retryable")
+    expect(useSoloStore.getState()).toMatchObject({
+      phase: "answering",
+      streak: 4,
+      totalPoints: 100,
+      answers: [],
+      lastResult: null,
+    })
+
+    expect(await useSoloStore.getState().submitAnswer("quiz-a", { answerId: 1 })).toBe("scored")
+    expect(useSoloStore.getState()).toMatchObject({ phase: "result", streak: 5, totalPoints: 600 })
+    expect(useSoloStore.getState().answers).toEqual([
+      expect.objectContaining({ questionIndex: 0, correct: true, points: 500, answerId: 1 }),
+    ])
+  })
+
+  it.each([
+    ["another question", { submissionId: "run-1", questionIndex: 0 }],
+    ["another run", { submissionId: "run-0", questionIndex: 1 }],
+  ])("ignores an answer that was given for %s", async (_label, target) => {
+    const fetchMock = vi.fn()
+    vi.stubGlobal("fetch", fetchMock)
+    useSoloStore.setState({
+      quizzId: "quiz-a",
+      submissionId: "run-1",
+      phase: "question",
+      currentIndex: 1,
+      questions: [makeQuestion("Q1"), makeQuestion("Q2")],
+      answers: [],
+    })
+
+    expect(await useSoloStore.getState().submitAnswer("quiz-a", { answerId: 0 }, target)).toBe("ignored")
+    expect(fetchMock).not.toHaveBeenCalled()
+    expect(useSoloStore.getState()).toMatchObject({ phase: "question", answers: [] })
+  })
+
   it("still scores a 4xx check-answer as a wrong domain answer", async () => {
     vi.stubGlobal(
       "fetch",

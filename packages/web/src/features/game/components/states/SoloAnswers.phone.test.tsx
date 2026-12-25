@@ -10,6 +10,7 @@ import {
 import SoloAnswers from "./SoloAnswers"
 
 const submitAnswer = vi.hoisted(() => vi.fn())
+const target = vi.hoisted(() => ({ submissionId: "run-1", questionIndex: 2 }))
 const renders = vi.hoisted(() => ({ question: 0, tiles: 0 }))
 
 vi.mock("@razzoozle/web/features/game/stores/solo", () => ({
@@ -17,6 +18,8 @@ vi.mock("@razzoozle/web/features/game/stores/solo", () => ({
     submitAnswer,
     lastResult: null,
     phase: "answering",
+    ...target,
+    currentIndex: target.questionIndex,
   }),
 }))
 
@@ -249,7 +252,7 @@ describe("SoloAnswers check-answer retry", () => {
       await Promise.resolve()
     })
 
-    expect(submitAnswer).toHaveBeenCalledWith("quiz", { answerText: "Bern" })
+    expect(submitAnswer).toHaveBeenCalledWith("quiz", { answerText: "Bern" }, target)
     expect(reactProps(byTestId("solo-type-answer-input"))?.value).toBe("Bern")
     expect(reactProps(byTestId("solo-type-answer-input"))?.disabled).toBe(false)
     expect(textOf(byTestId("solo-check-retry"))).toContain("errors:game.checkAnswerRetry")
@@ -259,6 +262,6 @@ describe("SoloAnswers check-answer retry", () => {
       onClick?.()
     })
     expect(submitAnswer).toHaveBeenCalledTimes(2)
-    expect(submitAnswer).toHaveBeenLastCalledWith("quiz", { answerText: "Bern" })
+    expect(submitAnswer).toHaveBeenLastCalledWith("quiz", { answerText: "Bern" }, target)
   })
 })

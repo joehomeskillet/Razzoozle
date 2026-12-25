@@ -76,6 +76,18 @@ export const SOLO_CHECK_ANSWER_TIMEOUT_MS = 5_000
 
 export type CheckAnswerOutcome = "scored" | "retryable" | "ignored"
 
+export interface SoloAnswerPayload {
+  answerId?: number
+  answerIds?: number[]
+  answerText?: string
+}
+
+// The run and question an answer was given for.
+export interface SoloAnswerTarget {
+  submissionId: string | undefined
+  questionIndex: number
+}
+
 export interface SoloQuestionResult {
   questionIndex: number
   correct: boolean
@@ -140,7 +152,8 @@ interface SoloState {
   startGame: () => void
   submitAnswer: (
     id: string,
-    payload: { answerId?: number; answerIds?: number[]; answerText?: string },
+    payload: SoloAnswerPayload,
+    target?: SoloAnswerTarget,
   ) => Promise<CheckAnswerOutcome>
   nextQuestion: () => void
   toggleAutoAdvance: () => void
@@ -560,10 +573,15 @@ export const useSoloStore = create<SoloState>((set, get) => ({
 
   submitAnswer: async (
     id: string,
-    payload: { answerId?: number; answerIds?: number[]; answerText?: string },
+    payload: SoloAnswerPayload,
+    target?: SoloAnswerTarget,
   ) => {
-    const { currentIndex, quizzId: startQuizzId, phase, answers } = get()
+    const { currentIndex, quizzId: startQuizzId, submissionId, phase, answers } = get()
     if (startQuizzId !== null && startQuizzId !== id) return "ignored"
+    if (
+      target &&
+      (target.submissionId !== submissionId || target.questionIndex !== currentIndex)
+    ) return "ignored"
     if (phase !== "question" && phase !== "answering") return "ignored"
     if (answers.some((a) => a.questionIndex === currentIndex)) return "ignored"
 
@@ -592,8 +610,8 @@ export const useSoloStore = create<SoloState>((set, get) => ({
       })
       if (isStaleAnswer()) return "ignored"
       if (!res.ok) {
-        // 5xx and transport failures are not a verdict. 4xx is.
-        if (res.status >= 500) return "retryable"
+        // 5xx, a timeout, a rate limit and transport failures are not a verdict.
+        if (!isFinalRejection(res.status)) return "retryable"
         set((s) => ({
           lastResult: { correct: false, points: 0 },
           lastAchievements: [],
