@@ -132,8 +132,7 @@ const Prepared = ({ data: { totalAnswers, questionNumber, type } }: Props) => {
         variants={reveal.item()}
         transition={reveal.spring}
       >
-        {t("game:questionPrefix")}
-        {questionNumber}
+        {`${t("game:questionPrefix")} ${questionNumber}`}
       </motion.h2>
       {preview()}
     </motion.section>
