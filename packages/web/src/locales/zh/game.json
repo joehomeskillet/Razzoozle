@@ -1110,5 +1110,9 @@
     "complete": "完成课程",
     "done": "课程完成！",
     "notCompleted": "未完成课程"
+  },
+  "lobby": {
+    "showAll": "显示全部",
+    "showCompact": "紧凑视图"
   }
 }
