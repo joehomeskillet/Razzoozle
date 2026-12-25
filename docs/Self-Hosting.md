@@ -9,22 +9,24 @@ Set `BOOTSTRAP_ADMIN_USER` in the `app` service environment before startup. Comp
 ```bash
 docker compose up -d --build
 ```
-`docker-compose.yaml` builds `razzoozle-app:dck09-hardened`, runs the one-shot `migrate` service first (`razzoozle-server migrate`), and then starts `app` on port `3020` (mapped to `http://127.0.0.1:3099`). Runtime data lives in the `/config` volume, created and seeded on first boot. `/readyz` verifies readiness (database and migrations). The Docker `HEALTHCHECK` (`razzoozle-server healthcheck`) only checks `/livez`, so a database outage does not mark the container unhealthy.
+`docker-compose.yaml` builds `razzoozle-app:dck09-hardened`, runs the one-shot `migrate` service first (`razzoozle-server migrate`), and then starts `app` on internal port `3020` mapped to an ephemeral `127.0.0.1` loopback port on the host (query it with `docker compose port app 3020`). Runtime data lives in the `/config` volume, created and seeded on first boot (including crash-recovery snapshots under `/config/state/registry-rust.json` and solo item wire keys under `/config/state/solo-wire-key`). `/readyz` verifies readiness (database and migrations). The Docker `HEALTHCHECK` (`razzoozle-server healthcheck`) only checks `/livez`, so a database outage does not mark the container unhealthy.
+
+Note on AI key encryption: `razzoozle-server` currently reads `AI_KEY_ENCRYPTION_KEY` directly from the environment (not `AI_KEY_ENCRYPTION_KEY_FILE`), and `razzoozle-server migrate` reads `DATABASE_URL` directly (not `DATABASE_URL_FILE`). See [Configuration](operations/configuration.md).
 
 ## Reverse proxy (TLS + public hostname)
 For both Docker and standalone installs, expose `razzoozle-server` publicly only through a reverse proxy. Restrict direct access to the server port to the proxy and local administration. Login and Solo rate limits trust `X-Forwarded-For` and `X-Real-IP` from loopback or private IPv4 peers. Configure the proxy to replace client-supplied values with verified client addresses.
 
-The reverse proxy must rewrite `/_rust/socket.io/` to `/socket.io/` for game joins and live controls. This Caddy example uses the host port in [docker-compose.yaml](../docker-compose.yaml).
+The reverse proxy must rewrite `/_rust/socket.io/` to `/socket.io/` for game joins and live controls. This Caddy example proxies to the host loopback port (query with `docker compose port app 3020` for [docker-compose.yaml](../docker-compose.yaml), or use `3020` for standalone installs):
 ```caddy
 quiz.example.com {
     encode gzip zstd
     handle_path /_rust/* {
-        reverse_proxy 127.0.0.1:3099 {
+        reverse_proxy 127.0.0.1:<HOST_PORT> {
             header_up X-Real-IP {remote}
             header_up X-Forwarded-Proto {scheme}
         }
     }
-    reverse_proxy 127.0.0.1:3099 {
+    reverse_proxy 127.0.0.1:<HOST_PORT> {
         header_up X-Real-IP {remote}
         header_up X-Forwarded-Proto {scheme}
     }
@@ -43,4 +45,6 @@ Before running `razzoozle-server migrate` against an existing database, back it 
 
 ## Useful environment variables
 - `COMFYUI_URL` — ComfyUI endpoint for local AI image generation (default `http://127.0.0.1:8188`).
-- `CONFIG_PATH` — config volume root (default `{cwd}/../../config`, `/config` in Docker).
+- `CONFIG_PATH` — config volume root (defaults to `{cwd}/../../config` with fallback to `config`, or `/config` in Docker).
+- `PORT` — server listen port (default `3020`).
+- `RAZZOOZLE_BUILD_SHA` — build SHA surfaced by `/readyz` (`unknown` when unset).

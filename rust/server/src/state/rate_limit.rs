@@ -190,9 +190,11 @@ impl RateLimiter {
         }
     }
 
-    /// Check if a PIN validation is allowed for the given key (assignment:IP).
-    /// Increments counter ONLY on failed validations.
-    /// Returns false if rate-limited (too many failures), true if allowed.
+    /// Check if a PIN validation is allowed for a caller-chosen throttle `key`
+    /// (e.g. `assignment:{id}:{student_id}`, `klassen:{game_id}:{client_ip}`,
+    /// or `display-pin:{source}`). Increments the counter ONLY on failed
+    /// validations (`failed == true`). Returns `false` once failures exceed
+    /// `PIN_RATE_MAX_PER_CLIENT` within `PIN_RATE_WINDOW_MS`, `true` otherwise.
     pub fn check_pin_rate(&self, key: &str, failed: bool) -> bool {
         let now = get_now_ms();
         if let Ok(mut map) = self.pin_by_key.lock() {

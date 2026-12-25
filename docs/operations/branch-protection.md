@@ -6,10 +6,10 @@
 
 ## 1. Ist-Zustand (2026-07-29)
 
-### GitHub
+### Hosting-Plattform A (GitHub)
 
 ```bash
-$ gh api repos/joehomeskillet/Razzoozle/branches/main/protection
+$ gh api repos/<owner>/Razzoozle/branches/main/protection
 {
   "message": "Branch not protected",
   "documentation_url": "...",
@@ -19,11 +19,11 @@ $ gh api repos/joehomeskillet/Razzoozle/branches/main/protection
 
 **Ergebnis:** Keine Schutzregeln aktiv.
 
-### Gitea
+### Hosting-Plattform B (Self-Hosted Git / Gitea)
 
 ```bash
 $ curl -H "Authorization: token $TOKEN" \
-  https://git.joelduss.xyz/api/v1/repos/agent-claude/Razzoozle/branches/main
+  https://<git-host>/api/v1/repos/<owner>/Razzoozle/branches/main
 {
   "protected": false,
   "required_approvals": 0,
@@ -44,7 +44,7 @@ Dieses Projekt arbeitet mit drei Akteuren, die direkt auf `main` schreiben oder 
 
 ### 2.1 Orchestrator (Merges Branch → main)
 
-**Akteur:** `claude-orchestrator` (lokal, programmatisch) oder Human-Orchestrator  
+**Akteur:** Automatisierter oder menschlicher Orchestrator  
 **Aktion:** Mergt Feature/Fix-Branches direkt auf `main` und pusht
 
 ```bash
@@ -86,7 +86,7 @@ ist unklar (ist der Commit/Push gespeichert oder nicht?).
 
 ### 2.3 CD-Timer (Host-Polling)
 
-**Mechanismus:** `razzoozle-cd.timer` (systemd, alle ~5 Minuten)
+**Mechanismus:** Periodischer Deploy-Timer (alle ~5 Minuten)
 
 **Aktion:** Prüft `main`-SHA, zieht ggf. neue Commits, buildet und deployed
 
@@ -271,7 +271,7 @@ Falls eine Regel einen kritischen Workflow blockiert:
 
 ```bash
 printf '{"required_status_checks":null,"enforce_admins":false,"required_pull_request_reviews":null,"restrictions":null,"allow_force_pushes":false,"allow_deletions":false}' | \
-  gh api -X PUT repos/joehomeskillet/Razzoozle/branches/main/protection --input -
+  gh api -X PUT repos/<owner>/Razzoozle/branches/main/protection --input -
 ```
 
 **Verifizierung (GET):**
@@ -286,11 +286,11 @@ printf '{"required_status_checks":null,"enforce_admins":false,"required_pull_req
 
 **Ergebnis:** Regeln 1 und 2 aktiv; Force-Push blockiert, Branch-Löschung blockiert.
 
-### Gitea (Implementiert)
+### Self-Hosted Git / Gitea (Implementiert)
 
 ```bash
 curl -X POST -H "Authorization: token $TOKEN" -H "Content-Type: application/json" \
-  https://git.joelduss.xyz/api/v1/repos/agent-claude/Razzoozle/branch_protections \
+  https://<git-host>/api/v1/repos/<owner>/Razzoozle/branch_protections \
   -d '{"branch_name":"main","enable_push":true}'
 ```
 

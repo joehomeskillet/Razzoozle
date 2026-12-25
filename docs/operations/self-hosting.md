@@ -2,17 +2,17 @@
 
 This guide walks through deploying a complete Razzoozle instance using Docker Compose. The stack includes the application server, PostgreSQL database, and all required configuration.
 
-> **Note:** This is a tested quick-start for development and self-hosted deployments. Production uses a single containerized runtime behind Caddy (see `rust-cd-poll.sh`).
+> **Note:** This is a tested quick-start for development and self-hosted deployments. Production typically runs the single container built from [`rust/Dockerfile`](../../rust/Dockerfile) behind a reverse proxy (Caddy or Nginx).
 
 ## Architecture
 
 The Docker Compose stack (hardened per WP DCK-09) includes:
 
-- **app** (razzoozle-app): Rust backend + React frontend SPA, serving on port 3099 (configurable)
+- **app** (razzoozle-app): Rust backend + React frontend SPA, listening internally on port `3020` and bound on the host to an ephemeral `127.0.0.1` port (discover with `docker compose port app 3020`, or configure a fixed port in `docker-compose.yaml`)
 - **db** (postgres:16.4-alpine): Isolated PostgreSQL database on internal network only
 - **dck09_net**: Internal bridge network (no public database exposure)
 - **dck09_pgdata**: PostgreSQL data volume
-- **dck09_config**: Razzoozle configuration directory (quizz files, themes, media)
+- **dck09_config**: Razzoozle configuration directory (quiz `.json` files, media, plugins, and crash-recovery state)
 
 ## Prerequisites
 
@@ -48,11 +48,13 @@ postgresql://razzoozle:YOUR_STRONG_PASSWORD_HERE@db:5432/razzoozle
 YOUR_STRONG_PASSWORD_HERE
 ```
 
-**Edit `.secrets/ai_key_encryption_key`** (at least 20 characters):
+**Edit `.secrets/ai_key_encryption_key`** (optional for user-supplied external AI keys):
 
 ```
 your-encryption-key-min-20-chars
 ```
+
+> **Note:** `razzoozle-server` currently reads `AI_KEY_ENCRYPTION_KEY` from the direct environment (`rust/server/src/db/user_ai.rs`), not `AI_KEY_ENCRYPTION_KEY_FILE`. If users store personal external AI keys, also set `AI_KEY_ENCRYPTION_KEY` directly in the `app` environment (or override it alongside the secret).
 
 **Edit `.secrets/bootstrap_admin_password`** (admin login):
 
@@ -96,13 +98,21 @@ razzoozle-dck09-db | (healthy)
 
 ### 4. Verify Deployment
 
-Open the app through a [reverse proxy](../Self-Hosting.md#reverse-proxy-tls--public-hostname) that rewrites `/_rust/socket.io/` to `/socket.io/`. The direct port `3099` can serve the page and readiness probe. Game joins and live controls require the rewrite.
+Find the bound loopback port:
+
+```bash
+docker compose port app 3020
+# e.g. 127.0.0.1:49154
+```
+
+Open the app through a [reverse proxy](../Self-Hosting.md#reverse-proxy-tls--public-hostname) that rewrites `/_rust/socket.io/` to `/socket.io/`. The direct loopback port can serve the page and readiness probe. Game joins and live controls require the rewrite.
 
 To verify via API, the server exposes a readiness endpoint:
 
 ```bash
-curl http://localhost:3099/readyz
-# {"status":"ready","timestamp":"2026-07-29T16:28:29.527Z","db":"connected"}
+HOST_PORT=$(docker compose port app 3020)
+curl "http://${HOST_PORT}/readyz"
+# {"status":"ready","timestamp":"2026-07-29T16:28:29.527Z","db":"connected","build_sha":"..."}
 ```
 
 The built-in healthcheck subcommand only confirms that the server process answers (`/livez`). It does not check the database:
@@ -123,19 +133,19 @@ The server creates the admin on startup only when the users table is empty and b
 
 ## Configuration
 
-### Game Data
+### Game Data & Crash Recovery
 
-Place your quiz files under the `dck09_config/quizz/` directory (mounted from the `dck09_config` volume). The app watches this path at runtime.
+Place your quiz `.json` files under `quizz/` inside `dck09_config` (mounted at `/config`). Restart/crash-recovery checkpoints are written every 5 seconds and on graceful shutdown (`SIGINT`/`SIGTERM`) to `/config/state/registry-rust.json` (`SNAPSHOT_VERSION = 17`), alongside `/config/state/solo-wire-key` for stable solo sequencing item IDs.
 
 ### Theme and Styling
 
-Customize appearance via `dck09_config/theme/` files (tokens, CSS variables, brand assets).
+Customize appearance in the manager Design tab (persisted in PostgreSQL `games_config`); optional file/sound overrides live under `/config/theme/` and `/config/media/sounds/`.
 
 ### Media Assets
 
-Store custom images, videos, and audio in `dck09_config/media/`.
+Store custom images, videos, and audio in `/config/media/`.
 
-> **Important:** Do NOT bind `/nvmetank1/projects/Razzoozle/config` into a fresh instance. The shared config directory may contain production game data that will be loaded instead of your local setup.
+> **Important:** Do NOT mount an existing production `config` directory into a fresh dev/test instance. A shared `config` directory carries production quizzes, `state/registry-rust.json` snapshots, and uploaded media that would be loaded instead of your local setup.
 
 ## Stopping and Cleanup
 
@@ -173,17 +183,19 @@ The compose file uses `env_file: - .env` for the migrate service.
 
 ### Server Starts but Won't Respond
 
-Check that port 3099 is not already in use:
+Check the dynamically assigned port (since `docker-compose.yaml` binds `host_ip: 127.0.0.1` and `target: 3020` without a fixed host port):
 
 ```bash
-netstat -tulpn | grep 3099
+docker compose port app 3020
 ```
 
-If busy, edit `docker-compose.yaml` and change the port mapping:
+If you need a fixed host port (for example `3099`), set `published` in `docker-compose.yaml` (check first that the port is free with `ss -tulpen`):
 
 ```yaml
 ports:
-  - "127.0.0.1:3099:3020"  # Change left side to 3100, 3101, etc.
+  - target: 3020
+    published: 3099
+    host_ip: 127.0.0.1
 ```
 
 Then restart:
@@ -218,7 +230,7 @@ Common issues:
 
 | Service | Port | Host Binding | Network |
 |---------|------|--------------|---------|
-| App (HTTP/WS) | 3020 (internal) | 127.0.0.1:3099 | dck09_net |
+| App (HTTP/WS) | 3020 (internal) | `127.0.0.1:<ephemeral>` (`docker compose port app 3020`) | dck09_net |
 | Database | 5432 (internal) | None (isolated) | dck09_net |
 
 The database is **never** exposed to the host network.
@@ -256,10 +268,10 @@ For production, consider:
 
 ## Next Steps
 
-- **Customize Quiz Data:** Add `.quizz` files to the `dck09_config/quizz/` directory
-- **Branding:** Edit theme tokens in `dck09_config/theme/`
+- **Customize Quiz Data:** Add `.json` quiz files to `quizz/` in the `/config` volume (or author via `/manager`)
+- **Branding:** Customize themes in the manager Design tab (or overrides in `/config/theme/`)
 - **Persistent Deployment:** Move to a Kubernetes cluster or hosted container platform
-- **Monitoring:** Integrate with Prometheus/Grafana using the built-in `/readyz` endpoint
+- **Monitoring:** Integrate probes using `/livez` (process) and `/readyz` (DB + build SHA)
 
 ## Support
 

@@ -247,13 +247,13 @@ To verify migrations work in your development environment:
 ### Setup Local PostgreSQL
 
 ```bash
-# Start a temporary PostgreSQL container
+# Start a temporary PostgreSQL container (matches docker-compose.yaml / rust/gate.sh)
 docker run -d \
   --name razzoozle-db \
   -e POSTGRES_PASSWORD=postgres \
   -e POSTGRES_DB=razzoozle \
   -p 5432:5432 \
-  postgres:14-alpine
+  postgres:16.4-alpine
 ```
 
 ### Run Migrations from Source

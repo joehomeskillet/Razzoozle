@@ -2,9 +2,9 @@
 
 This is **Razzoozle**, a fork of [Razzia](https://github.com/Ralex91/Razzia) (a
 Kahoot-style live quiz). It documents the changes this fork carries **beyond
-upstream** — it is not the upstream changelog. Razzoozle ships two interchangeable
-backends (Rust and Node) as Docker Compose stacks behind a reverse proxy; the
-reference deployment is `razzoozle.joelduss.xyz`.
+upstream** — it is not the upstream changelog. Razzoozle runs a single Rust
+backend (`razzoozle-server` built on `axum` + `socketioxide`) serving the React
+SPA behind a reverse proxy.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
@@ -14,17 +14,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 compose files have been removed; the Rust server with `axum` + `socketioxide` is
 now the sole backend. Deployment is simplified to a single Rust-based `docker
 build` workflow. 🔥 Manager console redesigned with unified row-system layout
-across all 9 tabs. Consistent game UI (presenter, player, display). Class-mode
-with server-enforced join and emoji PINs. Full i18n parity (6 languages, 8
-namespaces). Comprehensive e2e suite (9 question types, host + 2 players).
+across built-in tabs (`17` tabs in `tabRules.ts`). Consistent game UI (presenter,
+player, display). Four live experience modes (`classic`, `pyramidClimb`,
+`deepSeaEscape`, `flowerBattle`) plus team/class/solo modes with server-enforced
+join and emoji PINs. Full i18n parity (`6` languages, `9` namespaces).
+Comprehensive e2e fixture covering all `17` question types (`e2e/fixtures/all-types-quiz.json`).
 
 ### Added
 
 - **Manager console redesign** — unified row-system (`ListRow` component) across
-  all 9 config tabs (users, quizzes, classes, students, results, themes,
-  settings, achievements, plugins). Multi-select checkboxes now live *inside* the
-  row (not in a separate header), with compact checkmark/selection state. Shared
-  `SelectAllControl` component replaces duplicated select-all logic on 6 tabs.
+  built-in config tabs (`play`, `quiz`, `catalog`, `classes`, `students`,
+  `media`, `results`, `submissions`, `profile`, `gamemode`, `ai`,
+  `achievements`, `running`, `users`, `design`, `labels`, `dev`). Multi-select
+  checkboxes now live *inside* the row (not in a separate header), with compact
+  checkmark/selection state. Shared `SelectAllControl` component replaces
+  duplicated select-all logic.
 - **Bulk actions & management** — unified toolbar for bulk delete, activate,
   deactivate, and assign operations across tabs (users, classes, students,
   results). Confirmation dialogs prevent accidental data loss. Localized bulk
@@ -41,9 +45,10 @@ namespaces). Comprehensive e2e suite (9 question types, host + 2 players).
 - **Achievement visibility contracts** — achievements and award badges now
   respect gameplay-context conditions (e.g., hidden until player meets reveal
   thresholds, only shown post-game recap).
-- **i18n completeness** — all 8 namespaces (common, display, errors, game,
-  manager, quizz, results, submit) present across de/en/es/fr/it/zh with CI
-  gate ensuring locale parity on every commit.
+- **i18n completeness** — all 9 namespaces (`common`, `display`, `errors`,
+  `experience_hud`, `game`, `manager`, `quizz`, `results`, `submit`) present
+  across `de/en/es/fr/it/zh` with `pnpm i18n:check` and
+  `scripts/check-locales.sh` gates ensuring locale parity.
 - **Design tokens manifest** — centralized `design.tokens.json` for Figma sync
   and design system governance.
 
@@ -89,10 +94,13 @@ namespaces). Comprehensive e2e suite (9 question types, host + 2 players).
 
 ### Tests
 
-- **e2e answer-flow revival** — comprehensive 9-type all-types flow (choice,
-  boolean, slider, poll, multiple-select, type-answer, sentence-builder,
-  mathematik, wortarten) with host + 2 player actors, covering multiplayer and
-  solo runs. Published as mandatory gate before main-branch merges.
+- **e2e all-types fixture & flow** — all 17 question types defined in
+  `e2e/fixtures/all-types-quiz.json` (`choice`, `boolean`, `slider`, `poll`,
+  `multiple-select`, `type-answer`, `sentence-builder`, `mathematik`, `wortarten`,
+  `sequencing`, `fill-blank`, `matching`, `drop-pin`, `word-cloud`,
+  `brainstorm`, `confidence`, `micro-lesson`), verified by
+  `scripts/check-question-types.sh`, `e2e/answer-flow.spec.ts`, and per-engine
+  unit suites.
 - **Manager checkbox regression suite** — checkbox-in-ListRow selection and
   SelectAllControl unit tests added to prevent future multi-select breakage.
 - **Podium and recap fixtures** — score-cap margin verification, single-winner
@@ -100,24 +108,25 @@ namespaces). Comprehensive e2e suite (9 question types, host + 2 players).
 
 ### i18n
 
-- Full locale key coverage: 6 languages × 8 namespaces. Added bulk-action
+- Full locale key coverage: 6 languages × 9 namespaces. Added bulk-action
   vocabulary (bulk.selectedOfTotal, bulk actions toast messages), game-UI keys
-  (countdown, recap, podium, achievement reveal), and manager-console keys
-  (class assignment, student status, results deletion). All keys synchronized
-  via `scripts/check-locales.sh` CI gate.
+  (countdown, recap, podium, achievement reveal), experience HUD keys, and
+  manager-console keys (class assignment, student status, results deletion). All
+  keys synchronized via `scripts/check-locales.sh` and `pnpm i18n:check`.
 
 ### Migration
 
-- **Database schema updates (24 migrations)** — 3.0.0 includes 24 cumulative
-  schema migrations establishing the production database contract:
-  - `001_initial_schema.sql` — core tables (users, roles, quizzes, questions)
-  - `002–009` — Node.js parity, ownership scoping, themes, sessions
-  - `010–024` — class-mode tables (class_students, student_pins), active flags,
-    experience modes, flower-battle configuration
+- **Database schema updates (29 migrations)** — schema contract spans `001`–`029`
+  under `db/migrations/` (embedded at compile time via
+  `sqlx::migrate!("../../db/migrations/")`), covering core tables (`001`),
+  Node parity/recap/solo/blobs/users (`002–009`), class mode, roles, labels,
+  sessions, active flags, experience modes & FlowerBattle config (`010–024`),
+  organizations, quiz visibility, solo-session token hashes, legacy org repair,
+  and catalog add requests (`025–029`).
 
-  All migrations are idempotent and designed for zero-downtime deployment. Run
-  `sqlx migrate run` before deploying the Rust server to a production database.
-  Existing 2.0.0 deployments must apply all pending migrations in sequence.
+  All migrations run via the embedded SQLx migrator (`razzoozle-server migrate`,
+  reading `DATABASE_URL`). Existing deployments must back up first and verify
+  `_sqlx_migrations` before running migrations.
 
 ### Rollback
 
