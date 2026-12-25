@@ -23,6 +23,7 @@ vi.mock("@tanstack/react-router", () => ({
   createFileRoute: () => (options: object) => options,
   useNavigate: () => vi.fn(),
   useParams: () => ({ gameId: "game-a" }),
+  useSearch: () => ({ gameId: "game-a" }),
 }))
 vi.mock("react-i18next", () => {
   const t = (key: string) => key
@@ -72,6 +73,8 @@ vi.mock("motion/react", async (original) => ({
 }))
 
 import { SatelliteManagerPage } from "../$gameId"
+import { Route as DisplayPlayRoute } from "../../display/play"
+const DisplayPlayPage = (DisplayPlayRoute as unknown as { component: typeof SatelliteManagerPage }).component
 
 type FakeNode = {
   tagName?: string
@@ -152,6 +155,18 @@ describe("satellite lobby", () => {
     await render(<SatelliteManagerPage />)
     await receive(EVENTS.GAME.STATUS, { name: "SHOW_ROOM", data: LOBBY })
     await receive(EVENTS.DISPLAY.PAIR_SUCCESS, { gameId: "game-a" })
+    for (const player of PLAYERS) {
+      await receive(EVENTS.MANAGER.NEW_PLAYER, player)
+    }
+
+    expect(textOf(container)).toContain("123456")
+    expect(textOf(container)).toContain("Ada")
+    expect(countHostButtons(container)).toBe(0)
+  })
+
+  it("shows the paired beamer lobby without team or roster actions", async () => {
+    await render(<DisplayPlayPage />)
+    await receive(EVENTS.GAME.STATUS, { name: "SHOW_ROOM", data: LOBBY })
     for (const player of PLAYERS) {
       await receive(EVENTS.MANAGER.NEW_PLAYER, player)
     }

@@ -4,12 +4,104 @@ use razzoozle_engine::eval::AnswerInput;
 use razzoozle_engine::state::GamePhase;
 use razzoozle_protocol::constants;
 use razzoozle_protocol::game::ExperienceMode;
+use razzoozle_protocol::quizz::{Question, QuestionType};
 use razzoozle_protocol::status::{GameStatus, WaitData};
 use serde_json;
 use socketioxide::extract::{Data, SocketRef};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 const SCOREBOARD_THROTTLE_MS: u64 = 100;
+const MAX_STRUCTURED_ANSWER_BYTES: usize = 10_000;
+
+fn json_string_len(text: &str) -> usize {
+    2 + text
+        .bytes()
+        .map(|byte| match byte {
+            b'"' | b'\\' | b'\x08' | b'\t' | b'\n' | b'\x0c' | b'\r' => 2,
+            0..=31 => 6,
+            _ => 1,
+        })
+        .sum::<usize>()
+}
+
+fn answer_text_limit(question: &Question) -> usize {
+    use QuestionType::*;
+
+    // In a nonempty compact JSON array, each entry adds one separator byte,
+    // and the brackets minus the missing trailing comma add one more byte.
+    let index_entry_len = |option_count: usize| {
+        option_count.saturating_sub(1).checked_ilog10().unwrap_or(0) as usize + 2
+    };
+    match question.r#type {
+        Some(Sequencing) => {
+            1 + question
+                .items
+                .iter()
+                .flatten()
+                .map(|item| json_string_len(&item.id) + 1)
+                .sum::<usize>()
+        }
+        Some(FillBlank) => {
+            1 + question
+                .slots
+                .iter()
+                .flatten()
+                .map(|slot| index_entry_len(slot.options.len()))
+                .sum::<usize>()
+        }
+        Some(Matching) => {
+            1 + question
+                .left_items
+                .iter()
+                .flatten()
+                .map(|item| index_entry_len(item.options.len()))
+                .sum::<usize>()
+        }
+        Some(Wortarten) => {
+            let label_len = question
+                .pos_set
+                .iter()
+                .flatten()
+                .map(|label| json_string_len(label))
+                .max()
+                .unwrap_or(2);
+            let disabled = question.disabled_tokens.as_deref().unwrap_or_default();
+            1 + question
+                .tokens
+                .iter()
+                .flatten()
+                .enumerate()
+                .map(|(index, _)| {
+                    if disabled.contains(&(index as i32)) {
+                        3
+                    } else {
+                        label_len + 1
+                    }
+                })
+                .sum::<usize>()
+        }
+        Some(SentenceBuilder) => question.chunks.as_ref().map_or(0, |chunks| {
+            // The client joins chunks with spaces. Validation allows 16 × 40 Unicode scalars.
+            chunks.iter().map(String::len).sum::<usize>() + chunks.len().saturating_sub(1)
+        }),
+        // Compact {"x":number,"y":number} with both numbers in [0, 1].
+        Some(DropPin) => 64,
+        _ => 400,
+    }
+}
+
+fn send_answer_wait(socket: &SocketRef, game: &crate::state::Game, question_index: usize) {
+    // The caller holds the game lock through the phase check and the send.
+    if game.engine.phase == GamePhase::SelectAnswer
+        && game.engine.current_question_index == question_index
+    {
+        let wait_status = GameStatus::Wait(WaitData {
+            text: "game:waitingForAnswers".into(),
+            team_mode: None,
+        });
+        socket.emit(constants::game::STATUS, &wait_status).ok();
+    }
+}
 
 pub(super) fn register_selected_answer(socket: &SocketRef, ctx: HandlerCtx) {
     socket.on(constants::player::SELECTED_ANSWER, {
@@ -57,16 +149,7 @@ pub(super) fn register_selected_answer(socket: &SocketRef, ctx: HandlerCtx) {
 
                 let answer_text_opt = data_obj
                     .and_then(|v| v.get("answerText"))
-                    .and_then(|v| v.as_str())
-                    .map(|s| s.to_string());
-
-                // #6: Validate answerText ≤ 400 UTF-8 bytes if present
-                if let Some(ref text) = answer_text_opt {
-                    if text.len() > 400 {
-                        socket.emit(constants::game::ERROR_MESSAGE, "errors:game.invalidAnswer").ok();
-                        return;
-                    }
-                }
+                    .and_then(|v| v.as_str());
 
                 // Parse clientMessageId for low-latency ack
                 let client_message_id = data_obj
@@ -98,7 +181,7 @@ pub(super) fn register_selected_answer(socket: &SocketRef, ctx: HandlerCtx) {
                     };
 
                     if let Some(game_ref) = game_opt {
-                        let (record_result, low_latency) = {
+                        let (record_result, low_latency, open_question) = {
                             let mut game = game_ref.lock().unwrap();
                             // Use the durable clientId from the socket handshake (captured at
                             // connect). The old code matched `p.id == socket.id`, but p.id is a
@@ -127,8 +210,8 @@ pub(super) fn register_selected_answer(socket: &SocketRef, ctx: HandlerCtx) {
                             // An answer can arrive after a network gap, when the next
                             // question is already open. No error event: the client would
                             // take it as the verdict on the question it shows by now.
-                            let open_question = game.engine.current_question_index as u64;
-                            if question_index_opt.is_some_and(|index| index != open_question) {
+                            let open_question = game.engine.current_question_index;
+                            if question_index_opt.is_some_and(|index| index != open_question as u64) {
                                 drop(game);
                                 tracing::warn!(
                                     "answer dropped: question {:?} is not open, {} is (game={}, client_id={})",
@@ -172,12 +255,21 @@ pub(super) fn register_selected_answer(socket: &SocketRef, ctx: HandlerCtx) {
                                 return;
                             }
 
+                            if answer_text_opt.is_some_and(|text| {
+                                text.len() > MAX_STRUCTURED_ANSWER_BYTES
+                                    || text.len() > answer_text_limit(game.engine.current_question())
+                            }) {
+                                drop(game);
+                                socket.emit(constants::game::ERROR_MESSAGE, "errors:game.invalidAnswer").ok();
+                                return;
+                            }
+
                             let result = game.engine.record_answer_input(
                                 &client_id,
                                 AnswerInput {
                                     answer_key: answer_key_opt,
                                     answer_keys: answer_keys_opt,
-                                    answer_text: answer_text_opt,
+                                    answer_text: answer_text_opt.map(str::to_owned),
                                 },
                             );
 
@@ -186,8 +278,7 @@ pub(super) fn register_selected_answer(socket: &SocketRef, ctx: HandlerCtx) {
                                 game.touch();
                             }
 
-                            // Capture low_latency flag for later use outside the lock
-                            (result, game.low_latency)
+                            (result, game.low_latency, open_question)
                         };
 
                         // #6: Handle InvalidAnswerShape error from engine
@@ -250,12 +341,8 @@ pub(super) fn register_selected_answer(socket: &SocketRef, ctx: HandlerCtx) {
                                 // for other players, the answer buttons themselves) as soon as
                                 // ONE player answered — which is exactly why the host got
                                 // stuck on "0/1" and "all answered" never fired.
-                                let wait_status = GameStatus::Wait(WaitData {
-                                    text: "game:waitingForAnswers".to_string(),
-                                    team_mode: None,
-                                });
-                                socket
-                                    .emit(constants::game::STATUS, &wait_status).ok();
+                                let game = game_ref.lock().unwrap();
+                                send_answer_wait(&socket, &game, open_question);
 
                                 // Emit player:answerAck for low-latency mode
                                 if low_latency {
@@ -268,7 +355,6 @@ pub(super) fn register_selected_answer(socket: &SocketRef, ctx: HandlerCtx) {
                                     socket.emit(constants::player::ANSWER_ACK, &ack).ok();
                                 }
 
-                                let game = game_ref.lock().unwrap();
                                 if game.selected_modes.experience_mode == Some(ExperienceMode::PyramidClimb) {
                                     maybe_advance_pyramid(&game);
                                 } else if game.engine.phase == GamePhase::SelectAnswer
@@ -317,8 +403,169 @@ mod tests {
     use super::*;
     use crate::socket::status_emit::tests::PollingSocketClient;
     use crate::state::{GameRegistry, QuizFixture};
+    use serde_json::json;
     use std::sync::Arc;
     use tokio::sync::RwLock;
+
+    #[tokio::test]
+    async fn answer_wait_cannot_overwrite_the_result_or_next_question() {
+        let (client, _, socket, server) = PollingSocketClient::connect().await;
+        let quiz = QuizFixture::load().unwrap();
+        let mut game = crate::state::Game::new(
+            "game".into(),
+            "1234".into(),
+            "manager".into(),
+            "quiz".into(),
+            quiz,
+        );
+        for (phase, index, status) in [
+            (GamePhase::ShowResult, 0, "SHOW_RESULT"),
+            (GamePhase::SelectAnswer, 1, "SELECT_ANSWER"),
+        ] {
+            game.engine.phase = phase;
+            game.engine.current_question_index = index;
+            let payload = json!({"name": status});
+            socket.emit(constants::game::STATUS, &payload).unwrap();
+            send_answer_wait(&socket, &game, 0);
+            assert_eq!(
+                client.poll_events().await,
+                [(constants::game::STATUS.to_owned(), payload)]
+            );
+        }
+        server.abort();
+    }
+
+    #[tokio::test]
+    async fn live_answers_use_the_question_specific_text_limit() {
+        let (client, io, socket, server) = PollingSocketClient::connect().await;
+        let quiz = QuizFixture::load().unwrap();
+        let mut registry = GameRegistry::new(&None, quiz.clone()).await;
+        registry.quizzes.insert("test-quiz".into(), quiz);
+        let (game_id, _, _) = registry
+            .create_game(
+                "offline-manager".into(),
+                Some("test-quiz".into()),
+                "manager-client".into(),
+                None,
+                false,
+                json!({"enabled": false}),
+                None,
+            )
+            .unwrap();
+        let game_ref = registry.get_game_by_id(&game_id).unwrap();
+        let token = {
+            let mut game = game_ref.lock().unwrap();
+            let player = game
+                .add_player(socket.id.to_string(), "client-a".into(), "Ada".into(), None)
+                .unwrap();
+            game.engine.start().unwrap();
+            game.engine.show_question(0).unwrap();
+            game.engine.open_answers().unwrap();
+            game.deadline_instant = Some(tokio::time::Instant::now() + Duration::from_secs(60));
+            player.player_token.unwrap()
+        };
+        register_selected_answer(
+            &socket,
+            HandlerCtx {
+                registry: Arc::new(RwLock::new(registry)),
+                io,
+                client_id: "client-a".into(),
+                db_pool: None,
+                session_token: None,
+                satellite_token: None,
+                user_cache: Arc::new(RwLock::new(None)),
+            },
+        );
+
+        let ids: Vec<_> = (1..=16)
+            .map(|i| uuid::Uuid::from_u128(i).to_string())
+            .collect();
+        let items: Vec<_> = ids
+            .iter()
+            .map(|id| json!({"id": id, "label": id}))
+            .collect();
+        let chunks = vec!["🎄".repeat(40); 16];
+        let pos = "Nomen \"Substantiv\" \\ 词";
+        let mut tags = vec![pos; 100];
+        tags[0] = "";
+        let options: Vec<_> = (0..12).map(|i| i.to_string()).collect();
+        let slot = json!({"options": options, "correctIndex": 11, "label": "Pair"});
+        let cases = [
+            (
+                json!({"type":"sequencing", "items":items, "correctOrder":ids}),
+                json!(ids).to_string(),
+            ),
+            (
+                json!({"type":"sentence-builder", "chunks":chunks}),
+                chunks.join(" "),
+            ),
+            (
+                json!({"type":"wortarten", "sentence":"A sentence", "tokens":vec!["a"; 100],
+                "solutions":vec![0; 100], "posSet":[pos], "disabledTokens":[0]}),
+                json!(tags).to_string(),
+            ),
+            (
+                json!({"type":"fill-blank", "slots":vec![slot.clone(); 134]}),
+                json!(vec![11; 134]).to_string(),
+            ),
+            (
+                json!({"type":"matching", "leftItems":vec![slot; 134]}),
+                json!(vec![11; 134]).to_string(),
+            ),
+            (
+                json!({"type":"drop-pin", "media":{"url":"/media/test.png", "type":"image"},
+                "hotspots":[{"x":0, "y":0, "w":1, "h":1}]}),
+                r#"{"x":0.0000010000000000000002,"y":0.0000010000000000000002}"#.into(),
+            ),
+            (
+                json!({"type":"type-answer", "acceptedAnswers":["yes"]}),
+                "🎄".repeat(100),
+            ),
+        ];
+
+        for (mut question, answer) in cases {
+            let mut game = game_ref.lock().unwrap();
+            question["question"] = json!("Question?");
+            question["time"] = json!(60);
+            question["cooldown"] = json!(3);
+            crate::socket::validation::validate_and_normalize_question(&mut question).unwrap();
+            game.engine.quiz.questions[0] = serde_json::from_value(question.clone()).unwrap();
+            game.engine.current_answers.clear();
+            drop(game);
+
+            let oversized = if question["type"] == "drop-pin" {
+                "x".repeat(65)
+            } else {
+                format!("{answer} ")
+            };
+            for (text, expected_event) in [
+                (oversized, constants::game::ERROR_MESSAGE),
+                (answer.clone(), constants::game::STATUS),
+            ] {
+                client
+                    .emit(
+                        constants::player::SELECTED_ANSWER,
+                        json!({"gameId": game_id,
+                    "data": {"answerKey": -1, "answerText": text, "playerToken": token}}),
+                    )
+                    .await;
+                let events = client.poll_events().await;
+                assert!(
+                    events.iter().any(|(event, _)| event == expected_event),
+                    "{}: {events:?}",
+                    question["type"]
+                );
+            }
+            assert_eq!(
+                game_ref.lock().unwrap().engine.current_answers["client-a"]
+                    .answer_input
+                    .answer_text
+                    .as_deref(),
+                Some(answer.as_str()),
+            );
+        }
+        server.abort();
+    }
 
     #[tokio::test]
     async fn pyramid_last_answer_keeps_confidence_window_open() {

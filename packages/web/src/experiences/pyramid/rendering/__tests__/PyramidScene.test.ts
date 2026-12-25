@@ -183,6 +183,15 @@ describe("PyramidScene", () => {
   })
 
   describe("updateSnapshot", () => {
+    it("destroys replaced layers and their children", () => {
+      const layers = [...scene.root.children]
+      const child = layers.flatMap((layer) => layer.children)[0]!
+      scene.updateSnapshot({ teamSteps: [], stepCount: 6, background: { seed: "1", recipeVersion: 1 } })
+
+      expect(layers.every((layer) => layer.destroyed)).toBe(true)
+      expect(child.destroyed).toBe(true)
+    })
+
     const mockTeams: PyramidTeamState[] = [
       {
         teamId: "team-1",

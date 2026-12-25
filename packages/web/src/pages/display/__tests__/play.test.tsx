@@ -66,6 +66,7 @@ vi.mock("@tanstack/react-router", () => ({
   createFileRoute: () => (opts: unknown) => opts,
   useNavigate: () => navigate,
   useSearch: () => search,
+  Outlet: () => <RegisterPage />,
 }))
 
 vi.mock("react-i18next", () => ({
@@ -86,11 +87,13 @@ vi.mock("@razzoozle/web/features/game/components/GameWrapper", () => ({
 }))
 
 import { Route as RegisterRoute } from "../index"
+import { Route as LayoutRoute } from "../layout"
 import { Route } from "../play"
 
 const Page = (Route as unknown as { component: () => React.ReactElement })
   .component
 const RegisterPage = (RegisterRoute as unknown as { component: typeof Page }).component
+const Layout = (LayoutRoute as unknown as { component: typeof Page }).component
 
 const receive = (event: string, payload?: unknown) => {
   const set = handlers.get(event)
@@ -441,7 +444,7 @@ describe("display/play reconnect", () => {
 
     expect(sent(EVENTS.DISPLAY.PIN_JOIN)).toEqual([])
     expect(sent(EVENTS.MANAGER.RECONNECT)).toEqual([
-      [EVENTS.MANAGER.RECONNECT, { gameId: "game-b" }],
+      [EVENTS.MANAGER.RECONNECT, { gameId: "game-b", displayOnly: true }],
     ])
   })
 
@@ -554,6 +557,37 @@ describe("display/play reconnect", () => {
     expect(html).toContain("display:pairingLost")
     expect(html).toContain('href="/display"')
     expect(html).toContain("text-field-ink")
+  })
+
+  it("requests a read-only reconnect even with a manager session", () => {
+    store.token = "fixture-session"
+    socket.connected = true
+    mount()
+    receive("connect")
+
+    expect(sent(EVENTS.MANAGER.RECONNECT)).toEqual([
+      [EVENTS.MANAGER.RECONNECT, { gameId: "game-a", displayOnly: true }],
+      [EVENTS.MANAGER.RECONNECT, { gameId: "game-a", displayOnly: true }],
+    ])
+  })
+
+  it("hides the cursor on the game stage while keeping it for kiosk controls", () => {
+    act(() => root.render(createElement(Layout)))
+    expect(markup(container)).toContain('aria-label="Vollbild"')
+    expect(document.body.style.cursor).not.toBe("none")
+
+    search.gameId = undefined
+    mount()
+    expect(markup(container)).toContain('data-testid="display-pin-input"')
+    expect(markup(container)).not.toContain("cursor-none")
+
+    session.setItem("display.pin", "123456")
+    act(() => root.render(createElement(Layout)))
+    mount()
+    receive(EVENTS.DISPLAY.PAIR_SUCCESS, { gameId: "game-a" })
+    receive(EVENTS.GAME.STATUS, finished)
+    paint()
+    expect(markup(container)).toContain("cursor-none")
   })
 
   it("ignores unauthorized that arrives before the PIN join succeeds", () => {

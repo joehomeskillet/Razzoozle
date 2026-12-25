@@ -43,7 +43,8 @@
       "editButton": "Editar imagen con texto",
       "editing": "Editando",
       "chooseTypeHint": "Elige imagen, vídeo o audio para adjuntar el medio.",
-      "targetGone": "La pregunta de esta imagen ya no existe. La imagen no se ha aplicado."
+      "targetGone": "La pregunta de esta imagen ya no existe. La imagen no se ha aplicado.",
+      "targetChanged": "La nueva imagen no se ha insertado porque mientras tanto elegiste otra."
     },
     "mediaUrlPlaceholder": "Introduce la URL...",
     "placeholder": "Empieza a escribir tu pregunta...",
@@ -179,7 +180,10 @@
     "removeRow": "Eliminar fila",
     "addRow": "Añadir fila",
     "createQuestions": "Crear Preguntas",
-    "incompleteRow": "Completa la palabra o la traducción que falta en la fila {{row}}."
+    "incompleteRow": "Completa la palabra o la traducción que falta en la fila {{row}}.",
+    "replaceConfirmTitle": "¿Descartar el texto de la pregunta?",
+    "replaceConfirmDescription": "Al crear preguntas individuales se reemplazará esta diapositiva y se perderá el texto de la pregunta que escribiste.",
+    "replaceConfirmButton": "Crear de todos modos"
   },
   "wortarten": {
     "sentence": "Frase",

@@ -15,7 +15,6 @@
  */
 import { useCallback, useEffect, useMemo, useState } from "react"
 import { useTranslation } from "react-i18next"
-import { UPDATE_PRIORITY } from "pixi.js"
 
 import { EVENTS } from "@razzoozle/common/constants"
 import { computeClockOffset } from "@razzoozle/common/utils/clock-sync"
@@ -28,6 +27,7 @@ import type {
 import {
   ExperienceCanvasHost,
   type ExperienceAttachFn,
+  type ExperienceFinaleCallbacks,
   type ExperienceRenderQuality,
 } from "../_core/pixi-host"
 import { useSceneAmbient } from "@razzoozle/web/features/game/hooks/useSceneAmbient"
@@ -39,23 +39,16 @@ import {
   attachTrenchPixiApplication,
   DEEP_SEA_CANVAS_BACKGROUND,
   type AttachTrenchPixiOptions,
-  type DeepSeaPixiApplicationHandle,
   type HostedTrenchScene,
   type TrenchPixiEnvironment,
 } from "./attachTrenchPixiApplication"
 import type { TrenchSceneSnapshot } from "./rendering/TrenchScene"
 import { DeepSeaPresenterHud } from "./DeepSeaPresenterHud"
 
-export interface DeepSeaDisplayProps {
+export interface DeepSeaDisplayProps extends ExperienceFinaleCallbacks {
   data: ExperienceTransition
   /** Render quality tier — omitted defaults to "high" (see ExperienceCanvasHost). */
   quality?: ExperienceRenderQuality
-  onSceneReady?: (_ready: boolean) => void
-  /**
-   * Passed once the race is over. Called when the first frame of the end is on
-   * screen, or at once if the static standings replace a failed scene.
-   */
-  onFinaleShown?: () => void
 }
 
 /** Deterministic fallback background when the envelope has none yet. */
@@ -279,35 +272,6 @@ export function DeepSeaDisplay({
     [players, background, data.phase],
   )
 
-  const [app, setApp] = useState<DeepSeaPixiApplicationHandle | null>(null)
-  const [sceneFailed, setSceneFailed] = useState(false)
-  useEffect(() => {
-    if (!app || sceneFailed || !onSceneReady) return
-    onSceneReady(true)
-    return () => onSceneReady(false)
-  }, [app, sceneFailed, onSceneReady])
-
-  useEffect(() => {
-    if (!onFinaleShown) return
-    if (sceneFailed) {
-      onFinaleShown()
-      return
-    }
-    // The host's effect ran first, so the scene already has the final snapshot.
-    // Pixi renders at LOW priority: UTILITY runs after that frame is drawn.
-    let cancelled = false
-    app?.ticker.addOnce?.(
-      () => {
-        if (!cancelled) onFinaleShown()
-      },
-      undefined,
-      UPDATE_PRIORITY.UTILITY,
-    )
-    return () => {
-      cancelled = true
-    }
-  }, [app, sceneFailed, onFinaleShown])
-
   const fallback = (
     <div
       data-testid="deep-sea-static-fallback"
@@ -362,8 +326,8 @@ export function DeepSeaDisplay({
         recipeVersion={background.recipeVersion}
         defaultRecipeVersion={1}
         phase={data.phase}
-        onReady={(handle) => setApp(handle as DeepSeaPixiApplicationHandle)}
-        onError={() => setSceneFailed(true)}
+        onSceneReady={onSceneReady}
+        onFinaleShown={onFinaleShown}
         fallback={fallback}
         backgroundToken={DEEP_SEA_CANVAS_BACKGROUND}
         attach={attachTrench}

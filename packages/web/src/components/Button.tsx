@@ -3,7 +3,7 @@ import type { ButtonHTMLAttributes, PropsWithChildren } from "react"
 import { forwardRef } from "react"
 import { twMerge } from "tailwind-merge"
 
-export type ButtonVariant = "primary" | "secondary" | "danger" | "ghost"
+export type ButtonVariant = "primary" | "secondary" | "danger" | "ghost" | "stage"
 export type ButtonSize = "sm" | "md" | "lg" | "icon"
 
 type Props = ButtonHTMLAttributes<HTMLButtonElement> &
@@ -34,6 +34,12 @@ const variantClasses: Record<ButtonVariant, string> = {
   secondary:
     "bg-[var(--surface)] text-[var(--ink-muted)] border border-[var(--border-hairline)] shadow-sm " +
     "hover:bg-[var(--surface-2)] active:bg-[var(--surface-3)] " +
+    "focus-visible:outline-[var(--color-primary)]",
+  // Neutral action on the player stage. secondary's console ink and surface
+  // washes stay off the field (design.md 8.D).
+  stage:
+    "border border-[var(--border-hairline)] bg-white text-field-ink shadow-sm " +
+    "hover:bg-field-cream active:brightness-95 " +
     "focus-visible:outline-[var(--color-primary)]",
   // The console uses its pinned status pair for destructive actions (D6).
   danger:

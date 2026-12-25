@@ -135,6 +135,9 @@ const AnswerQuestion = ({
   // Every question carries a server deadline; only low-latency mode adds a
   // sequence, and only then does the server ack answers.
   const hasServerDeadline = typeof answerDeadlineAtServerMs === "number"
+  const totalTime = hasServerDeadline && typeof questionStartAtServerMs === "number"
+    ? Math.max(0, (answerDeadlineAtServerMs - questionStartAtServerMs) / 1000)
+    : time
   const lowLatency = typeof serverSeq === "number" && hasServerDeadline
   // Without a synced clock the deadline cannot be compared with this device.
   const serverCountdown = lowLatency && clockSynced
@@ -791,9 +794,8 @@ const AnswerQuestion = ({
       hud={
         <GameHud
           // Kahoot-style circular countdown. `cooldown` is the remaining
-          // seconds (driven by the normal-mode broadcast OR the low-latency
-          // server-clock path above); `time` is the question's total time.
-          timer={<CircularTimer seconds={cooldown} total={time} size={audience === "player" ? 72 : "clamp(96px, 14vh, 180px)"} />}
+          // seconds, and `totalTime` includes any host adjustments.
+          timer={<CircularTimer seconds={cooldown} total={totalTime} size={audience === "player" ? 72 : "clamp(96px, 14vh, 180px)"} />}
           answered={totalAnswer}
           total={totalPlayer}
           submitted={showAnswerSaved}

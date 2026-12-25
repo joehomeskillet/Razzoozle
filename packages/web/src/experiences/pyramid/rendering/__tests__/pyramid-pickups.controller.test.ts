@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from "vitest"
-import { Container } from "pixi.js"
+import { Container, Texture, TextureSource } from "pixi.js"
 
 import { createPickupsController } from "../pyramid-pickups.controller"
 import {
@@ -119,6 +119,47 @@ describe("pyramid-pickups.controller", () => {
     expect(sprites.map((s) => s.label)).toEqual([...PICKUP_LABELS])
     for (const sprite of sprites) {
       expect(sprite.visible).toBe(true)
+    }
+  })
+
+  it("keeps 64px textures at 32px while idle, then scales the collection pop", async () => {
+    vi.resetModules()
+    const { createPickupsController: createWithEmptyCache } = await import("../pyramid-pickups.controller")
+    const texture = new Texture({ source: new TextureSource({ width: 64, height: 64 }) })
+    const from = vi.spyOn(Texture, "from").mockReturnValue(texture)
+    vi.stubGlobal("document", { createElement: () => ({ getContext: () => null }) })
+    vi.stubGlobal("Image", class {
+      naturalWidth = 64
+      naturalHeight = 64
+      onload?: () => void
+      set src(_url: string) { queueMicrotask(() => this.onload?.()) }
+    })
+    const options = { deltaMs: 16, teamStates: [team("team-1", 0, 0)], stepCount: 10,
+      useBackdropStepMath: false }
+    const controller = createWithEmptyCache({ container, palette, reducedMotion: false, random })
+    try {
+      controller.update(options)
+      await vi.waitFor(() => expect(from).toHaveBeenCalledTimes(2))
+      controller.update(options)
+      const pickup = requirePickup(container, PICKUP_LABELS[0])
+      expect(pickup.width).toBe(32)
+      expect(pickup.height).toBe(32)
+
+      controller.update({ ...options, teamStates: [team("team-1", 2, 1)] })
+      expect(pickup.width).toBeGreaterThan(32)
+      expect(pickup.width).toBeLessThan(45)
+
+      const nextContainer = new Container()
+      const next = createWithEmptyCache({ container: nextContainer, palette, reducedMotion: false, random })
+      next.update(options)
+      expect(requirePickup(nextContainer, PICKUP_LABELS[0]).width).toBe(32)
+      next.destroy()
+      expect(texture.destroyed).toBe(false)
+    } finally {
+      controller.destroy()
+      from.mockRestore()
+      vi.unstubAllGlobals()
+      texture.destroy(true)
     }
   })
 
