@@ -278,6 +278,11 @@ impl GameState {
         (now_ms - self.question_opened_at_ms).max(self.response_floor_ms)
     }
 
+    /// Extra time left at `now_ms`, during which the response time stands still.
+    pub fn extra_time_left_at(&self, now_ms: i64) -> i64 {
+        (self.question_opened_at_ms + self.response_floor_ms - now_ms).max(0)
+    }
+
     pub fn record_answer(
         &mut self,
         client_id: &str,

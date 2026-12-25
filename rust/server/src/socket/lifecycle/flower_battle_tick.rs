@@ -177,7 +177,10 @@ fn apply_growth_from_answers(game: &mut Game) -> Vec<String> {
             .unwrap_or(i64::from(q_time) * 1000);
         contributions.push(PlayerRoundContribution {
             is_bot: player.is_bot == Some(true),
-            connected: player.connected || game.window_participants.contains(&player.client_id),
+            connected: match &game.window_participants {
+                Some(participants) => participants.contains(&player.client_id),
+                None => player.connected,
+            },
             team_id,
             base_factor,
             response_time_ms,

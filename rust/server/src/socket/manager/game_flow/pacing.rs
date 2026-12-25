@@ -354,22 +354,55 @@ pub fn register_pause_game(socket: &SocketRef, ctx: HandlerCtx) {
 type ReleaseBarrier = (
     String,
     tokio::sync::oneshot::Sender<()>,
-    tokio::sync::oneshot::Receiver<()>,
+    std::sync::mpsc::Receiver<()>,
 );
 #[cfg(test)]
 static AFTER_RELEASE: std::sync::Mutex<Vec<ReleaseBarrier>> = std::sync::Mutex::new(Vec::new());
 
-/// Lets a test move the round on before the handler continues.
+/// The game lock of a handler. Lets a test move the round on the moment the lock is
+/// released, wherever that is, before the handler runs its next line.
 #[cfg(test)]
-pub(super) async fn hold_after_release(game_id: &str) {
-    let barrier = {
-        let mut barriers = AFTER_RELEASE.lock().unwrap();
-        let held = barriers.iter().position(|(held, _, _)| held == game_id);
-        held.map(|index| barriers.swap_remove(index))
-    };
-    if let Some((_, released, go)) = barrier {
-        released.send(()).ok();
-        let _ = tokio::time::timeout(std::time::Duration::from_secs(10), go).await;
+pub(super) struct HoldAfterRelease<'a>(Option<std::sync::MutexGuard<'a, crate::state::Game>>);
+
+#[cfg(test)]
+impl<'a> HoldAfterRelease<'a> {
+    pub(super) fn new(game: std::sync::MutexGuard<'a, crate::state::Game>) -> Self {
+        Self(Some(game))
+    }
+}
+
+#[cfg(test)]
+impl std::ops::Deref for HoldAfterRelease<'_> {
+    type Target = crate::state::Game;
+    fn deref(&self) -> &Self::Target {
+        self.0.as_ref().unwrap()
+    }
+}
+
+#[cfg(test)]
+impl std::ops::DerefMut for HoldAfterRelease<'_> {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        self.0.as_mut().unwrap()
+    }
+}
+
+#[cfg(test)]
+impl Drop for HoldAfterRelease<'_> {
+    fn drop(&mut self) {
+        let barrier = {
+            let mut barriers = AFTER_RELEASE.lock().unwrap();
+            let held = barriers
+                .iter()
+                .position(|(held, _, _)| *held == self.game_id);
+            held.map(|index| barriers.swap_remove(index))
+        };
+        self.0 = None;
+        if let Some((_, released, go)) = barrier {
+            released.send(()).ok();
+            // Hands the other tasks of this worker over, the round needs them.
+            tokio::task::block_in_place(|| go.recv_timeout(std::time::Duration::from_secs(10)))
+                .ok();
+        }
     }
 }
 
@@ -451,7 +484,10 @@ pub fn register_resume_game(socket: &SocketRef, ctx: HandlerCtx) {
                 }
 
                 let players: Vec<(String, String)> = {
-                    let mut game = game_ref.lock().unwrap();
+                    let game = game_ref.lock().unwrap();
+                    #[cfg(test)]
+                    let game = HoldAfterRelease::new(game);
+                    let mut game = game;
 
                     if !game.paused {
                         info!("manager:resumeGame ignored: not paused, gameId={}", game_id);
@@ -483,8 +519,6 @@ pub fn register_resume_game(socket: &SocketRef, ctx: HandlerCtx) {
                         .map(|player| (player.id.clone(), player.client_id.clone()))
                         .collect()
                 };
-                #[cfg(test)]
-                hold_after_release(&game_id).await;
 
                 // Players have no leaderboard screen. Same state as a reconnect: host
                 // and beamer keep the standings, each device gets
@@ -993,7 +1027,7 @@ mod tests {
         /// question is announced. Returns when that question is open.
         async fn next_question_overtakes(&self, command: &str, payload: serde_json::Value) {
             let (released_tx, released) = tokio::sync::oneshot::channel();
-            let (go, go_rx) = tokio::sync::oneshot::channel();
+            let (go, go_rx) = std::sync::mpsc::channel();
             let barrier = (self.game_id.clone(), released_tx, go_rx);
             AFTER_RELEASE.lock().unwrap().push(barrier);
             self.clients[0].emit(command, payload).await;
@@ -1078,7 +1112,7 @@ mod tests {
 
     /// The dwell ended during the pause, so the round moves on the moment resume
     /// releases it.
-    #[tokio::test]
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn resume_leaves_the_next_question_on_screen() {
         let round = running_round().await;
         for phase in [GamePhase::SelectAnswer, GamePhase::ShowResult] {
@@ -1108,7 +1142,7 @@ mod tests {
 
     /// The host turns auto mode on while the result is up, and the round moves on
     /// at the same moment.
-    #[tokio::test]
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn auto_mode_leaves_the_next_question_on_screen() {
         let round = running_round().await;
         crate::socket::lifecycle::request_abort(&round.game_ref, GamePhase::SelectAnswer);

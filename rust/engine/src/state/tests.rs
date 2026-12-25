@@ -290,12 +290,13 @@ mod tests {
         state.set_clock_ms(100_000);
         // One second was left, the reopened question runs for ten.
         state.reopen_answers(9_000, 9_000).unwrap();
-        for (client_id, after_ms, expected) in [
-            ("a", 2_000, 9_000),
-            ("b", 9_000, 9_000),
-            ("c", 10_000, 10_000),
+        for (client_id, after_ms, expected, extra_left) in [
+            ("a", 2_000, 9_000, 7_000),
+            ("b", 9_000, 9_000, 0),
+            ("c", 10_000, 10_000, 0),
         ] {
             state.set_clock_ms(100_000 + after_ms);
+            assert_eq!(state.extra_time_left_at(100_000 + after_ms), extra_left);
             state.record_answer(client_id, Some(1), None, None).unwrap();
             assert_eq!(state.current_answers[client_id].response_time_ms, expected);
         }

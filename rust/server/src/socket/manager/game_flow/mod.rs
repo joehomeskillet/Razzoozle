@@ -439,7 +439,10 @@ fn register_set_auto(socket: &SocketRef, ctx: HandlerCtx) {
                         }
                     }
 
-                    let mut game = game_ref.lock().unwrap();
+                    let game = game_ref.lock().unwrap();
+                    #[cfg(test)]
+                    let game = pacing::HoldAfterRelease::new(game);
+                    let mut game = game;
                     let was_auto = game.auto_mode;
                     game.auto_mode = auto_flag;
                     info!("auto_mode set to {} for game {}", game.auto_mode, game_id);
@@ -522,10 +525,6 @@ fn register_set_auto(socket: &SocketRef, ctx: HandlerCtx) {
                         game.clear_auto_advance();
                         info!("auto-advance task cancelled for gameId={}", game_id);
                     }
-                }
-                #[cfg(test)]
-                if let Some((_, game_id)) = &game_ref {
-                    pacing::hold_after_release(game_id).await;
                 }
             });
         }

@@ -34,6 +34,16 @@ struct Restarted {
 
 impl Restarted {
     async fn after(answered_secs: i64, open: bool, mode: ExperienceMode) -> Self {
+        Self::after_with(answered_secs, open, mode, |_| {}).await
+    }
+
+    /// `before` changes the game while the answer window is still open.
+    async fn after_with(
+        answered_secs: i64,
+        open: bool,
+        mode: ExperienceMode,
+        before: impl FnOnce(&mut Game),
+    ) -> Self {
         let guard = ConfigPathGuard::acquire().unwrap();
         let mut quiz = test_quiz();
         quiz.questions[0].time = QUESTION_SECS as i32;
@@ -82,6 +92,7 @@ impl Restarted {
             game.deadline_ms = now + left_secs * 1000;
             game.deadline_instant =
                 Some(tokio::time::Instant::now() + Duration::from_secs(left_secs as u64));
+            before(game);
             if !open {
                 game.close_answer_window();
             }
@@ -277,6 +288,20 @@ async fn a_second_restart_before_the_question_reopens_keeps_the_answer() {
     ben_answers_and_both_score(&restarted, &resumed).await;
 }
 
+/// Another restart during the extra time. What is left of it does not count as
+/// response time either, or an answer in time would score nothing.
+#[tokio::test]
+async fn a_second_restart_during_the_extra_time_keeps_answers_in_time() {
+    let mut restarted = Restarted::after(QUESTION_SECS - 1, true, ExperienceMode::Classic).await;
+    drop(restarted.resume().await);
+    (restarted.registry, restarted.plan) = restart(&restarted.registry).await;
+
+    let resumed = restarted.resume().await;
+    assert_eq!(time_left_for_ben(&resumed).await, 10_000);
+    tokio::time::sleep(Duration::from_secs(2)).await;
+    ben_answers_and_both_score(&restarted, &resumed).await;
+}
+
 /// FlowerBattle holds the phase for a target vote after the time is up. A restart
 /// then must not open the question again, where every answer would score nothing.
 #[tokio::test]
@@ -305,19 +330,27 @@ async fn a_restart_after_the_time_was_up_goes_to_the_result() {
     assert!(!game.engine.result_for("ben").unwrap().answered);
 }
 
-/// Whoever was there when the time was up counts for the team, even if the device
-/// only comes back after the result.
+/// Whoever was there when the time was up counts for the team, and nobody else:
+/// Ada, although her device only comes back after the result, but not her
+/// teammate Ben, who was offline then and is back before the result.
 #[tokio::test]
-async fn a_late_reconnect_does_not_cost_the_team_its_growth() {
+async fn reconnects_after_the_time_was_up_do_not_change_the_team_growth() {
     for older_release in [false, true] {
-        let mut restarted = Restarted::after(12, false, ExperienceMode::FlowerBattle).await;
+        let mut restarted =
+            Restarted::after_with(12, false, ExperienceMode::FlowerBattle, |game| {
+                for players in [&mut game.players, &mut game.engine.players] {
+                    players[1].team_id = Some("red".into());
+                    players[1].connected = false;
+                }
+            })
+            .await;
         if older_release {
             restarted.boot_from_older_release().await;
         } else {
             // A second restart during the wait still knows who was there.
             (restarted.registry, restarted.plan) = restart(&restarted.registry).await;
         }
-        let resumed = restarted.resume_with(&[]).await;
+        let resumed = restarted.resume_with(&[1]).await;
         let game_ref = restarted.game().await;
         wait_until(&game_ref, "wait for the devices", |game| {
             game.cooldown_abort.is_some()
@@ -328,14 +361,17 @@ async fn a_late_reconnect_does_not_cost_the_team_its_growth() {
             game.flower_battle_sun_points.contains_key("red")
         })
         .await;
+        {
+            let game = game_ref.lock().unwrap();
+            assert!(!game.players[0].connected && game.players[1].connected);
+        }
         restarted.reconnect(&resumed.clients, 0).await;
 
         let game = game_ref.lock().unwrap();
-        assert!(game.engine.players[0].connected && !game.engine.players[1].connected);
+        assert!(game.engine.players[0].connected);
         assert!(game.engine.result_for("ada").unwrap().points > 0);
-        let growth = &game.flower_battle_effects.growth_stage;
-        assert!(growth.get("red").is_some_and(|stage| *stage > 0));
-        assert!(growth.get("blue").is_none_or(|stage| *stage == 0));
+        // Ada's ratio alone is 0.8. With Ben it would be 0.4, too little to grow.
+        assert_eq!(game.flower_battle_effects.growth_stage["red"], 2);
     }
 }
 
@@ -349,6 +385,26 @@ async fn a_snapshot_of_the_previous_release_keeps_the_confirmed_answer() {
     let left = time_left_for_ben(&resumed).await;
     assert!((16_000..=18_000).contains(&left), "{left} ms left");
     ben_answers_and_both_score(&restarted, &resumed).await;
+}
+
+/// The host had cut the time by ten seconds. That moved the deadline, but not the
+/// start the response times count from.
+#[tokio::test]
+async fn a_shortened_question_of_the_previous_release_keeps_its_response_times() {
+    let mut restarted = Restarted::after(12, true, ExperienceMode::Classic).await;
+    let resumed = restarted.resume().await;
+    restarted.game().await.lock().unwrap().shift_deadline(-10);
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    drop(resumed);
+    snapshot::save_snapshot(&restarted.registry).await.unwrap();
+    restarted.boot_from_older_release().await;
+
+    let resumed = restarted.resume().await;
+    ben_answers_and_both_score(&restarted, &resumed).await;
+    let game_ref = restarted.game().await;
+    let game = game_ref.lock().unwrap();
+    let ben_ms = game.engine.result_for("ben").unwrap().response_time_ms;
+    assert!((13_000..=15_000).contains(&ben_ms), "{ben_ms} ms");
 }
 
 /// Snapshots from before photos had a limit hold larger ones.

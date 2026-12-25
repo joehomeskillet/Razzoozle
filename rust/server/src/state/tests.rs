@@ -1051,6 +1051,11 @@ fn student_slot_moves_to_the_new_browser_with_all_its_state() {
     }
     assert!(!game.players[1].connected);
     assert!(game.engine.current_answers.contains_key("tablet"));
+    assert!(game
+        .window_participants
+        .as_ref()
+        .unwrap()
+        .contains("tablet"));
     assert_eq!(game.engine.answer_order, vec!["tablet"]);
     assert!(game.engine.recap_stats.contains_key("tablet"));
     assert_eq!(game.player_item_inventories["tablet"].skip, 0);

@@ -123,6 +123,10 @@ impl PyramidSpawnState {
 pub struct AnswerWindow {
     pub elapsed_ms: i64,
     pub remaining_ms: i64,
+    /// Part of the remaining time an earlier restart added. It does not count as
+    /// response time.
+    #[serde(default)]
+    pub extra_ms: i64,
 }
 
 /// In-memory game state, wrapping the engine's GameState.
@@ -227,8 +231,9 @@ pub struct Game {
     // confirmed answers are in the engine.
     pub interrupted_question: Option<AnswerWindow>,
     // Client IDs connected when the answer window closed. After a restart before
-    // the reveal they still count for FlowerBattle growth, reconnected or not.
-    pub window_participants: HashSet<String>,
+    // the reveal exactly they count for FlowerBattle growth, whoever is connected
+    // by then. `None`: whoever is connected at the reveal.
+    pub window_participants: Option<HashSet<String>>,
     // Wakes lifecycle dwell pause-loops on resume (separate from cooldown_abort).
     pub pause_resume: Arc<tokio::sync::Notify>,
     // Per-player SHOW_RESULT payloads cached at reveal time — used by setAuto to
@@ -418,7 +423,7 @@ impl Game {
             deadline_instant: None,
             question_start_at_server_ms: 0,
             interrupted_question: None,
-            window_participants: HashSet::new(),
+            window_participants: None,
             pause_resume: Arc::new(tokio::sync::Notify::new()),
             last_show_result_data: HashMap::new(),
             answer_count_push_pending: false,
@@ -846,22 +851,21 @@ impl Game {
         let remaining = self.deadline_instant.map_or(Duration::ZERO, |deadline| {
             deadline.saturating_duration_since(tokio::time::Instant::now())
         });
+        let now = get_now_ms() as i64;
         Some(AnswerWindow {
-            elapsed_ms: self.engine.response_time_at(get_now_ms() as i64),
+            elapsed_ms: self.engine.response_time_at(now),
             remaining_ms: remaining.as_millis() as i64,
+            extra_ms: self.engine.extra_time_left_at(now),
         })
     }
 
     /// Players connected when the answer window closed, or now while it is open.
-    pub fn window_participants(&self) -> HashSet<String> {
+    pub fn window_participants(&self) -> Option<HashSet<String>> {
         if self.deadline_instant.is_none() {
             return self.window_participants.clone();
         }
-        self.players
-            .iter()
-            .filter(|player| player.connected)
-            .map(|player| player.client_id.clone())
-            .collect()
+        let connected = self.players.iter().filter(|player| player.connected);
+        Some(connected.map(|player| player.client_id.clone()).collect())
     }
 
     /// Time is up: no more answers, even though the phase stays SelectAnswer until
@@ -977,6 +981,11 @@ impl Game {
         rekey(&mut self.pyramid_confidence_votes, old, new);
         for vote in self.flower_battle_votes.values_mut() {
             rekey(&mut vote.votes, old, new);
+        }
+        if let Some(participants) = &mut self.window_participants {
+            if participants.remove(old) {
+                participants.insert(new.to_string());
+            }
         }
         for player in self.players.iter_mut().filter(|p| p.client_id == old) {
             player.client_id = new.to_string();

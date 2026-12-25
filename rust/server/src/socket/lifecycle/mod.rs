@@ -162,32 +162,24 @@ async fn open_question(
     broadcast_status(io, game_ref, game_id, &show_question_status);
     emit_plugin_lifecycle(io, game_id, "onQuestionShown", "SHOW_QUESTION");
 
-    let (
-        question,
-        total_players,
-        server_now_ms,
-        question_start_ms,
-        deadline_ms,
-        server_seq,
-        display_order,
-        shuffled_chunks,
-        shuffled_items,
-    ) = {
+    // One lock from opening to sending: manager:adjustTimer moves the deadline of an
+    // open question, and the one sent here must not replace its new one.
+    let question = {
         let mut game = game_ref.lock().unwrap();
         let server_now_ms = timing::now_ms();
         game.engine.set_clock_ms(server_now_ms);
         let question = game.engine.current_question().clone();
         let question_ms = i64::from(question.time.max(0)) * 1000;
-        let (elapsed_ms, left_ms) = game
+        let (elapsed_ms, left_ms, extra_ms) = game
             .interrupted_question
             .take()
-            .map_or((0, question_ms), |window| {
-                (window.elapsed_ms, window.remaining_ms)
+            .map_or((0, question_ms, 0), |window| {
+                (window.elapsed_ms, window.remaining_ms, window.extra_ms)
             });
         let remaining_ms = left_ms.max(question_ms.min(RECONNECT_GRACE.as_millis() as i64));
         let _ = game
             .engine
-            .reopen_answers(elapsed_ms, remaining_ms - left_ms);
+            .reopen_answers(elapsed_ms, extra_ms + remaining_ms - left_ms);
         let total_players = game.players.len() as i32;
         let question_start_ms = server_now_ms - elapsed_ms;
         let deadline_ms = server_now_ms + remaining_ms;
@@ -250,8 +242,8 @@ async fn open_question(
                 game.shuffled_items = None;
                 None
             };
-        (
-            question,
+        let select_data = build_select_answer_data(
+            &question,
             total_players,
             server_now_ms,
             question_start_ms,
@@ -260,23 +252,12 @@ async fn open_question(
             game.engine.current_display_order.clone(),
             shuffled,
             shuffled_items_opt,
-        )
+        );
+        // Before SELECT_ANSWER, so the item buttons are there when answering opens.
+        emit_pyramid_player_statuses(io, game_id, &game);
+        broadcast_open_question(io, &mut game, game_id, select_data);
+        question
     };
-
-    let select_data = build_select_answer_data(
-        &question,
-        total_players,
-        server_now_ms,
-        question_start_ms,
-        deadline_ms,
-        server_seq,
-        display_order,
-        shuffled_chunks,
-        shuffled_items,
-    );
-    // Before SELECT_ANSWER, so the item buttons are there when answering opens.
-    emit_pyramid_player_statuses(io, game_id, &game_ref.lock().unwrap());
-    broadcast_open_question(io, &mut game_ref.lock().unwrap(), game_id, select_data);
 
     let (bot_manager, bots) = {
         let game = game_ref.lock().unwrap();
@@ -424,7 +405,7 @@ async fn run_lifecycle_from(
         flower_battle_tick::resolve_votes_before_reveal(&io, &game_ref, &game_id).await;
         if !time_was_up {
             // Without a restart, whoever is connected at the reveal counts.
-            game_ref.lock().unwrap().window_participants.clear();
+            game_ref.lock().unwrap().window_participants = None;
         }
 
         // Reveal now — safe to call regardless of WHY the wait ended (timeout,

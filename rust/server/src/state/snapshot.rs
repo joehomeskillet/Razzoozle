@@ -577,9 +577,10 @@ fn drop_oversized_avatars(value: &mut serde_json::Value) {
     }
 }
 
-/// Snapshots from before `answerWindow` hold the deadline of an open question, and
-/// the file says when it was written. Without both, the time after the last
-/// confirmed answer is left.
+/// Snapshots from before `answerWindow` hold the deadline of an open question, its
+/// start in the last status, and the file says when it was written. The host can
+/// move the deadline, so it only tells the time left. Without them, the time after
+/// the last confirmed answer is left.
 fn answer_window_of_older_snapshot(
     snap: &serde_json::Value,
     engine: &razzoozle_engine::state::GameState,
@@ -601,9 +602,17 @@ fn answer_window_of_older_snapshot(
         (Some(deadline_ms), Some(saved_at_ms)) => deadline_ms - saved_at_ms,
         _ => (question_ms - last_answer_ms).max(1),
     };
+    let started_at_ms = snap
+        .pointer("/lastManagerStatus/data/questionStartAtServerMs")
+        .and_then(|start| start.as_i64());
+    let elapsed_ms = match (started_at_ms, saved_at_ms) {
+        (Some(started_at_ms), Some(saved_at_ms)) => saved_at_ms - started_at_ms,
+        _ => question_ms - remaining_ms,
+    };
     Some(AnswerWindow {
-        elapsed_ms: (question_ms - remaining_ms).max(last_answer_ms),
+        elapsed_ms: elapsed_ms.max(last_answer_ms),
         remaining_ms,
+        extra_ms: 0,
     })
 }
 
@@ -661,10 +670,10 @@ fn game_from_snapshot_with_version(
     let window_participants = snap
         .get("windowParticipants")
         .and_then(|ids| serde_json::from_value(ids.clone()).ok())
-        // Older snapshots: whoever was connected when it was written.
-        .unwrap_or_else(|| {
+        // Not in it: whoever was connected when it was written.
+        .or_else(|| {
             let connected = players.iter().filter(|player| player.connected);
-            connected.map(|player| player.client_id.clone()).collect()
+            Some(connected.map(|player| player.client_id.clone()).collect())
         });
 
     for player in &mut players {
