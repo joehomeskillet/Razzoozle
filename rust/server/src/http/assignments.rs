@@ -127,6 +127,15 @@ pub async fn handle_create_assignment(
     State(state): State<AppState>,
     Json(payload): Json<CreateAssignmentRequest>,
 ) -> Result<Json<CreateAssignmentResponse>, (StatusCode, Json<serde_json::Value>)> {
+    // The student page has no login yet, so its results carry no student. The limit
+    // would then count the attempts of the whole class and refuse the next student.
+    if payload.max_attempts.is_some() {
+        return Err(json_error_response(
+            StatusCode::BAD_REQUEST,
+            "maxAttempts is not supported without a student login",
+        ));
+    }
+
     // SEC-860: Authorize and extract user from a single lookup (Bearer or X-Manager-Token).
     let user = authorize_manager_request(&headers, &state.registry, &state.db_pool).await?;
 
@@ -176,12 +185,6 @@ pub async fn handle_create_assignment(
         metadata.insert(
             "deadline".to_string(),
             serde_json::Value::Number(deadline.into()),
-        );
-    }
-    if let Some(max_attempts) = payload.max_attempts {
-        metadata.insert(
-            "maxAttempts".to_string(),
-            serde_json::Value::Number(max_attempts.into()),
         );
     }
     if let Some(require_identifier) = payload.require_identifier {
@@ -625,6 +628,36 @@ mod tests {
             db_pool,
             io: socketioxide::SocketIo::builder().build_layer().1,
         })
+    }
+
+    /// Without a student login the limit would count the whole class as one player.
+    #[tokio::test]
+    async fn create_assignment_refuses_an_attempt_limit() {
+        let app = test_app().await;
+        for (body, expected) in [
+            (
+                serde_json::json!({ "quizzId": "pin-solo", "maxAttempts": 1 }),
+                StatusCode::BAD_REQUEST,
+            ),
+            (
+                serde_json::json!({ "quizzId": "pin-solo", "maxAttempts": null }),
+                StatusCode::UNAUTHORIZED,
+            ),
+            (
+                serde_json::json!({ "quizzId": "pin-solo" }),
+                StatusCode::UNAUTHORIZED,
+            ),
+        ] {
+            let status = send(
+                &app,
+                "POST",
+                "/api/assignment".into(),
+                body.clone(),
+                "198.51.100.94",
+            )
+            .await;
+            assert_eq!(status, expected, "{body}");
+        }
     }
 
     async fn exhaust_pin_budget(app: &axum::Router, assignment: &str, ip: &str) -> i64 {

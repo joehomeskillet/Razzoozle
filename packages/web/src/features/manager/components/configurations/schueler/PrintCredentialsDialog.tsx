@@ -32,6 +32,7 @@ interface PrintCredentialsDialogProps {
   classes: StudentClassRef[]
   /** Rows ticked in the student list. */
   selectedIds?: Set<number>
+  initialScope?: "active" | "selected"
 }
 
 const NONE = new Set<number>()
@@ -42,13 +43,14 @@ const PrintCredentialsDialog = ({
   students,
   classes,
   selectedIds = NONE,
+  initialScope = "active",
 }: PrintCredentialsDialogProps) => {
   const { t } = useTranslation()
   const { socket, isConnected } = useSocket()
   const classSelectId = useId()
 
   const [selectedClassId, setSelectedClassId] = useState<string>("")
-  const [scope, setScope] = useState<"active" | "all" | "selected">("active")
+  const [scope, setScope] = useState<"active" | "all" | "selected">(initialScope)
   const [format, setFormat] = useState<"sheets" | "summary">("sheets")
   // What the print click asked for. A later reply (a finished bulk action clears
   // the selection) must not change the print-out.
@@ -317,8 +319,9 @@ const PrintCredentialsDialog = ({
       </DialogPanel>
 
       {/* Hidden print container — portaled to <body> so the console-shell's
-          @media-print display:none cannot swallow it (structural, not CSS). */}
-      {createPortal(
+          @media-print display:none cannot swallow it (structural, not CSS).
+          Only while needed: a second closed dialog would print its sheets too. */}
+      {(open || isPrinting) && createPortal(
         <div className="print-only credential-print" style={{ display: "none" }}>
           {sheet.format === "sheets" ? (
             <PrintSheets students={sheet.students} pins={sheet.pins} className={sheet.className} loginUrl={window.location.origin} />

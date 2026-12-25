@@ -263,6 +263,7 @@
     "deleteFailed": "无法删除设计模板"
   },
   "submission": {
+    "unknownLink": "此链接无效。请向老师索取正确的链接。",
     "rateLimited": "你提交的题目太多了。请稍候片刻。",
     "notFound": "未找到建议。",
     "notPending": "这条建议已经处理过，不能再编辑。",

@@ -2,6 +2,7 @@ import { EVENTS } from "@razzoozle/common/constants"
 import type { DomElement } from "@razzoozle/web/experiences/shared/test-utils/dom-shim"
 import common from "@razzoozle/web/locales/en/common.json"
 import errors from "@razzoozle/web/locales/en/errors.json"
+import game from "@razzoozle/web/locales/en/game.json"
 import manager from "@razzoozle/web/locales/en/manager.json"
 import { createInstance } from "i18next"
 import { act, type ReactNode, useState } from "react"
@@ -130,7 +131,7 @@ vi.mock(
 const i18n = createInstance()
 await i18n.init({
   lng: "en",
-  resources: { en: { manager, common, errors } },
+  resources: { en: { manager, common, errors, game } },
   interpolation: { escapeValue: false },
 })
 const render = (node: ReactNode) =>
@@ -315,6 +316,7 @@ describe("printed credentials", () => {
       )
       for (const emoji of ["🐱", "🕷️", "✈️", "🐶"]) {
         expect(html).toContain(`>${emoji}</span>`)
+        expect(html).toContain(`>${Reflect.get(game.emojiPin.names, emoji)}</p>`)
       }
       expect(html).toContain("Sign in with your PIN:")
       expect(html).toContain("Confidential — do not share.")

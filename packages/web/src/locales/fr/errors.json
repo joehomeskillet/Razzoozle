@@ -258,6 +258,7 @@
     "deleteFailed": "Le modèle de design n'a pas pu être supprimé"
   },
   "submission": {
+    "unknownLink": "Ce lien n’est pas valable. Demande le bon lien à ton enseignant.",
     "rateLimited": "Tu as envoyé trop de questions. Attends un instant.",
     "notFound": "Proposition non trouvée.",
     "notPending": "Cette proposition a déjà été tranchée et ne peut plus être modifiée.",

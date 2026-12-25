@@ -409,13 +409,42 @@ pub const EMOJI_PIN_SET: &[(&str, &str)] = &[
     ("🎗️", "band"),
 ];
 
-/// Generate a random 4-emoji PIN by selecting from EMOJI_PIN_SET.
+/// Set symbols that new PINs leave out: unsuitable for school, or too close to a
+/// symbol that stays. The set itself keeps them, because issued PINs use them.
+#[rustfmt::skip]
+const NOT_ISSUED: &[&str] = &[
+    // Unsuitable or religious
+    "🏩", "🍑", "🍆", "🎰", "💒", "⛪", "🕌", "🕍", "🛕", "🕋",
+    // Animals
+    "🐈", "🐁", "🐀", "🐄", "🐃", "🦬", "🐖", "🐅", "🐆", "🐓", "🐒", "🦧", "🐟", "🐋", "🐏", "🐪",
+    // Vehicles
+    "🚙", "🚎", "🚐", "🚛", "🦼", "⛴️", "🛥️", "🛩️", "🛫", "🛬", "🚟", "🚡", "🚥",
+    // Food
+    "🍏", "🥙", "🥘", "🍖",
+    // Buildings
+    "🏡", "🏘️", "🏚️", "🏢", "🏬", "🏣", "🏤", "🏦", "🏨", "🏪",
+    // Things
+    "📲", "💽", "📀", "📹", "📸", "🔎", "📔", "✒️", "🖋️", "📍", "🗃️", "🗂️", "🔕", "📢", "🎗️",
+    "🎶", "🎇", "🎊", "🏅", "🥈", "🥉", "🎖️",
+    // Plants, sky and weather
+    "🥀", "🌞", "🌝", "🌜", "🌚", "🌕", "🌖", "🌗", "🌘", "🌑", "🌒", "🌓", "🌔", "🌟", "✨", "💫",
+    "🌤️", "⛅", "🌥️", "🌦️", "⛈️", "🌩️", "🌨️", "⛄", "💨", "💦",
+    // Sports
+    "🥎", "🏉", "⛷️", "🤽", "🚵",
+];
+
+/// Generate a random 4-emoji PIN from the symbols of EMOJI_PIN_SET that are still issued.
 /// Must be called BEFORE any async/await to avoid !Send issues with ThreadRng.
 pub fn generate_pin() -> String {
     let mut rng = rand::thread_rng();
-    EMOJI_PIN_SET
-        .choose_multiple(&mut rng, 4)
+    let issued: Vec<&str> = EMOJI_PIN_SET
+        .iter()
         .map(|(emoji, _)| *emoji)
+        .filter(|emoji| !NOT_ISSUED.contains(emoji))
+        .collect();
+    issued
+        .choose_multiple(&mut rng, 4)
+        .copied()
         .collect::<Vec<_>>()
         .join("")
 }
@@ -513,6 +542,28 @@ mod tests {
     fn test_generate_pin_valid() {
         let pin = generate_pin();
         assert!(is_valid_pin(&pin));
+    }
+
+    #[test]
+    fn new_pins_leave_out_unsuitable_and_look_alike_symbols() {
+        let banned = ["🏩", "🍑", "🍆", "🎰", "🕋", "🐈", "🐁", "🐄", "🌖", "🔎"];
+        for _ in 0..3000 {
+            let pin = generate_pin();
+            let symbols = symbols_of(&pin).unwrap();
+            assert_eq!(symbols.len(), 4);
+            assert!(symbols.iter().all(|s| !banned.contains(s)), "{pin}");
+        }
+        for pin in ["🏩🍑🍆🎰", "🕋🐈🐁🐄"] {
+            assert!(is_valid_pin(pin), "an issued PIN must stay valid: {pin}");
+        }
+        // A typo in the list would leave its symbol in new PINs.
+        for symbol in NOT_ISSUED {
+            assert!(
+                EMOJI_PIN_SET.iter().any(|(e, _)| e == symbol),
+                "{symbol} is not in the set"
+            );
+        }
+        assert!(EMOJI_PIN_SET.len() - NOT_ISSUED.len() >= 256);
     }
 
     #[test]

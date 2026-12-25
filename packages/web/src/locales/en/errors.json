@@ -263,6 +263,7 @@
     "deleteFailed": "The design template could not be deleted"
   },
   "submission": {
+    "unknownLink": "This link is invalid. Ask your teacher for the right link.",
     "rateLimited": "You've submitted too many questions. Please wait a moment.",
     "notFound": "Suggestion not found.",
     "notPending": "This suggestion has already been decided and can no longer be edited.",

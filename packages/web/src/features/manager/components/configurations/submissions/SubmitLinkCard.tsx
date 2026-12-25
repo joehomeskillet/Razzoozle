@@ -5,8 +5,8 @@ import toast from "react-hot-toast"
 import { useTranslation } from "react-i18next"
 
 // Per-user opaque submission link (users.submit_token). NEVER the username —
-// an unguessable per-user token identifies the receiving manager on the
-// public POST /api/submit/:token endpoint. Until the socket/emitConfig layer
+// an unguessable per-user token names the receiving manager on the public
+// submission page. Until the socket/emitConfig layer
 // populates `submitToken` (backend follow-up), render a clear "not
 // available" state instead of inventing a fallback URL.
 const SubmitLinkCard = () => {
@@ -26,7 +26,7 @@ const SubmitLinkCard = () => {
     )
   }
 
-  const submitUrl = `${window.location.origin}/api/submit/${submitToken}`
+  const submitUrl = `${window.location.origin}/submit?token=${submitToken}`
 
   const handleCopySubmitLink = async () => {
     try {
