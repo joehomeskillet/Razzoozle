@@ -362,14 +362,17 @@ async fn run_lifecycle_from(
                     .ok();
             },
             move || {
-                // Drive the tick loop off tokio's clock (`Game::remaining_answer_secs`),
+                // Drive the tick loop off tokio's clock (`Game::remaining_answer_ms`),
                 // NOT wall-clock `SystemTime`/`deadline_ms`: under `tokio::time::pause()`
                 // (the whole test suite) `SystemTime::now()` never advances even as
                 // virtual time does, so a wall-clock remaining-time computation here
                 // would desync from the tick interval and the loop would spin/hang.
                 // `deadline_ms` stays wall-clock — it's only for the client-facing
                 // `answer_deadline_at_server_ms` payload field.
-                game_ref_cooldown.lock().unwrap().remaining_answer_secs()
+                // Rounded up like the clients' own countdown, so the window does
+                // not close up to 999 ms before the published deadline.
+                let remaining_ms = game_ref_cooldown.lock().unwrap().remaining_answer_ms();
+                ((remaining_ms + 999) / 1000) as i32
             },
         )
         .await;
@@ -397,20 +400,21 @@ async fn run_lifecycle_from(
         // resolution instead of projecting the pre-growth ShowResult state.
         let result_resolution_window = begin_result_resolution_window(&game_id);
         info!("Question cooldown resolved: gameId={}, revealing", game_id);
-        // FIX #9 (last-question showLeaderboard race): the RESULT-dwell abort is
-        // armed under the same lock that flips the phase to ShowResult. The
-        // broadcast of SHOW_RESULT/SHOW_RESPONSES follows. A manager:showLeaderboard
+        // FIX #9 (last-question showLeaderboard race): arm the RESULT-dwell abort
+        // BEFORE the reveal flips the phase to ShowResult. `engine.reveal()` sets
+        // ShowResult early, then `perform_reveal_and_broadcast` keeps broadcasting
+        // SHOW_RESULT/SHOW_RESPONSES to every socket. A manager:showLeaderboard
         // firing anywhere in that window calls `request_abort(ShowResult)` — which
         // now matches the phase — and its `signal_abort()` must land on THIS Notify.
-        // Arming AFTER the reveal left `cooldown_abort` pointing at the
-        // already-resolved SELECT_ANSWER Notify (no waiter), so the `notify_one`
+        // Arming AFTER the reveal (the old order) left `cooldown_abort` pointing at
+        // the already-resolved SELECT_ANSWER Notify (no waiter), so the `notify_one`
         // was swallowed and the fresh dwell Notify never got it — the (manual-mode,
         // 3600s) result dwell then hung forever on the last question. Notify buffers
         // one permit, so a click landing before the dwell awaits still wakes it.
-        // Arming BEFORE it is wrong too: skip, revealAnswer and a last answer
-        // still see SelectAnswer then, and their permit would end the result at once.
-        let abort_result =
-            perform_reveal_and_broadcast(game_ref.clone(), game_id.clone(), io.clone(), true).await;
+        // Arm only AFTER the target vote: until then skip, revealAnswer and a last
+        // answer still see SelectAnswer, and their permit would end the result at once.
+        let abort_result = { game_ref.lock().unwrap().arm_abort() };
+        perform_reveal_and_broadcast(game_ref.clone(), game_id.clone(), io.clone(), true).await;
 
         // Touch activity on reveal (phase transition)
         {
@@ -450,7 +454,7 @@ async fn run_lifecycle_from(
         result_resolution_window.complete();
 
         // RESULT dwell: host betrachtet die Result-Screens (SHOW_RESULT/SHOW_RESPONSES)
-        // before the leaderboard. The abort Notify was armed WITH the reveal
+        // before the leaderboard. The abort Notify was armed BEFORE the reveal
         // above, so no showLeaderboard signal can be lost in the reveal window.
         dwell_auto_or_manual(&game_ref, 3600, RESULT_DWELL_SECS, abort_result).await;
 

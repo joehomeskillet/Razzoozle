@@ -117,13 +117,10 @@ pub fn register_adjust_timer(socket: &SocketRef, ctx: HandlerCtx) {
                 let delta_clamped = delta_seconds.clamp(-60, 60);
 
                 let mut game = game_ref.lock().unwrap();
-                if game.paused || !game.answer_window_open() {
+                if game.paused || game.engine.phase != GamePhase::SelectAnswer {
                     info!(
-                        "manager:adjustTimer ignored: paused={}, phase={:?}, window_open={}, gameId={}",
-                        game.paused,
-                        game.engine.phase,
-                        game.answer_window_open(),
-                        game_id
+                        "manager:adjustTimer ignored: paused={}, phase={:?}, gameId={}",
+                        game.paused, game.engine.phase, game_id
                     );
                     return;
                 }
@@ -135,7 +132,8 @@ pub fn register_adjust_timer(socket: &SocketRef, ctx: HandlerCtx) {
                 // moving the real reveal moment.
                 game.shift_deadline(delta_clamped);
 
-                let new_remaining_secs = game.remaining_answer_secs();
+                let new_remaining_ms = (game.deadline_ms - now_ms()).max(0);
+                let new_remaining_secs = (new_remaining_ms / 1000) as i32;
 
                 // Re-emit the updated wall-clock deadline to clients (not just the
                 // COOLDOWN tick count) via the same SELECT_ANSWER status they

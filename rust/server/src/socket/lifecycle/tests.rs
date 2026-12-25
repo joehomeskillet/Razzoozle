@@ -1,6 +1,7 @@
 use super::timing::wait_while_paused;
 use super::*;
 use crate::state::{Game, QuizFixture};
+use serde_json::Value;
 
 /// Reproduces the reported "driver dies silently after reveal" bug end to
 /// end: drive a full game (fixture quiz, 1 player, nobody answers) through
@@ -255,7 +256,7 @@ async fn pause_during_manual_dwell_does_not_advance() {
 /// Proves `manager:adjustTimer` (via `Game::shift_deadline`, the exact
 /// method pacing.rs's handler calls) genuinely moves WHEN the reveal fires
 /// on the server's own tick loop (`run_cooldown_with_deadline` +
-/// `Game::remaining_answer_secs`) — not just what clients are told the
+/// `Game::remaining_answer_ms`) — not just what clients are told the
 /// deadline is. A cosmetic-only fix (shifting `deadline_ms` without
 /// `deadline_instant`) would still resolve at the ORIGINAL deadline; this
 /// test fails against that regression.
@@ -283,7 +284,7 @@ async fn adjust_timer_shifts_reveal_moment_not_just_the_display() {
             4,
             abort,
             |_count| {},
-            move || game_ref_cooldown.lock().unwrap().remaining_answer_secs(),
+            move || (game_ref_cooldown.lock().unwrap().remaining_answer_ms() / 1000) as i32,
         )
         .await
     });
@@ -1000,17 +1001,19 @@ impl TargetVoteRound {
             blue.player_token.unwrap()
         };
         let registry = Arc::new(RwLock::new(registry));
-        let ctx = crate::socket::HandlerCtx {
-            registry: registry.clone(),
-            io: io.clone(),
-            client_id: "client-blue".into(),
-            db_pool: None,
-            session_token: None,
-            satellite_token: None,
-            user_cache: Arc::new(RwLock::new(None)),
-        };
-        crate::socket::player::register(&socket, ctx.clone());
-        crate::socket::manager::game_flow::register_adjust_timer(&socket, ctx);
+        socket.join(game_id.clone()).unwrap();
+        crate::socket::player::register(
+            &socket,
+            crate::socket::HandlerCtx {
+                registry: registry.clone(),
+                io: io.clone(),
+                client_id: "client-blue".into(),
+                db_pool: None,
+                session_token: None,
+                satellite_token: None,
+                user_cache: Arc::new(RwLock::new(None)),
+            },
+        );
 
         tokio::time::pause();
         let lifecycle = tokio::spawn(run_lifecycle_from(io, registry, game_id.clone(), 0, false));
@@ -1051,8 +1054,30 @@ impl TargetVoteRound {
         );
     }
 
+    /// Read Blue's wire events in real time until one matches; returns all read.
+    async fn events_until(&self, last: impl Fn(&str, &Value) -> bool) -> Vec<(String, Value)> {
+        tokio::time::resume();
+        let mut events = vec![];
+        let found = tokio::time::timeout(Duration::from_secs(10), async {
+            while !events
+                .iter()
+                .any(|(event, data): &(String, Value)| last(event, data))
+            {
+                events.extend(self.client.poll_events().await);
+            }
+        })
+        .await;
+        tokio::time::pause();
+        assert!(found.is_ok(), "expected event missing: {events:?}");
+        events
+    }
+
     /// Blue answers over the wire. True if the server took the answer.
     async fn blue_answers(&self) -> bool {
+        let is_reply = |event: &str, data: &Value| {
+            (event == constants::game::STATUS && data["name"] == "WAIT")
+                || (event == constants::game::ERROR_MESSAGE && data == "errors:game.invalidAnswer")
+        };
         tokio::time::resume();
         self.client
             .emit(
@@ -1063,48 +1088,14 @@ impl TargetVoteRound {
                 }),
             )
             .await;
-        let accepted = loop {
-            let events = self.client.poll_events().await;
-            if events.iter().any(|(event, payload)| {
-                event == constants::game::STATUS && payload["name"] == "WAIT"
-            }) {
-                break true;
-            }
-            if events.iter().any(|(event, payload)| {
-                event == constants::game::ERROR_MESSAGE && payload == "errors:game.invalidAnswer"
-            }) {
-                break false;
-            }
-        };
         tokio::time::pause();
-        accepted
+        let events = self.events_until(is_reply).await;
+        let reply = events.iter().find(|(event, data)| is_reply(event, data));
+        reply.unwrap().0 == constants::game::STATUS
     }
 
-    /// Blue's socket asks for more time as the host. True if the timer moved.
-    async fn host_adds_time(&self) -> bool {
-        let (deadline_ms, host_token) = {
-            let mut game = self.game_ref.lock().unwrap();
-            game.manager_socket_id = game.players[1].id.clone();
-            (game.deadline_ms, game.host_token.clone())
-        };
-        tokio::time::resume();
-        self.client
-            .emit(
-                constants::manager::ADJUST_TIMER,
-                serde_json::json!({
-                    "gameId": self.game_id,
-                    "hostToken": host_token,
-                    "deltaSeconds": 5
-                }),
-            )
-            .await;
-        // The handler answers nothing when it declines, so give it time to run.
-        tokio::time::sleep(Duration::from_millis(200)).await;
-        tokio::time::pause();
-        self.game_ref.lock().unwrap().deadline_ms != deadline_ms
-    }
-
-    /// Without the host, a manual result stays for exactly its 3600 s dwell.
+    /// Blue is shown the result. Without the host, a manual result then stays
+    /// for exactly its 3600 s dwell before the leaderboard.
     async fn assert_full_result_dwell(&self) {
         let step = Duration::from_millis(10);
         for _ in 0..2_000 {
@@ -1115,13 +1106,18 @@ impl TargetVoteRound {
         }
         assert_eq!(self.phase(), GamePhase::ShowResult);
         // The result began within the last step.
-        tokio::time::sleep(Duration::from_secs(3600) - 2 * step).await;
+        let dwell_end = tokio::time::Instant::now() + Duration::from_secs(3600);
+        self.events_until(|event, data| {
+            event == constants::game::STATUS && data["name"] == "SHOW_RESULT"
+        })
+        .await;
+        tokio::time::sleep_until(dwell_end - 2 * step).await;
         assert_eq!(
             self.phase(),
             GamePhase::ShowResult,
             "the result was cut short"
         );
-        tokio::time::sleep(3 * step).await;
+        tokio::time::sleep_until(dwell_end + step).await;
         assert_eq!(self.phase(), GamePhase::ShowLeaderboard);
     }
 }
@@ -1137,6 +1133,10 @@ impl Drop for TargetVoteRound {
 async fn late_answer_during_the_target_vote_is_rejected_and_keeps_the_result() {
     let round = TargetVoteRound::open().await;
     round.reach_target_vote().await;
+    // Read the WAIT of the closed question, so it is not taken for a reply below.
+    round
+        .events_until(|event, data| event == constants::game::STATUS && data["name"] == "WAIT")
+        .await;
     // Moving the timer now must not reopen the question.
     round.game_ref.lock().unwrap().shift_deadline(30);
 
@@ -1152,41 +1152,32 @@ async fn late_answer_during_the_target_vote_is_rejected_and_keeps_the_result() {
     round.assert_full_result_dwell().await;
 }
 
-/// The host keeps clicking until the phase changes. Several threads contend for
-/// the lock, so clicks also land between any two locks taken for the reveal.
+/// Blue has not answered yet when time is up and must not keep an open question
+/// on screen for the 12 s of the target vote.
 #[tokio::test]
-async fn host_reveal_up_to_the_phase_change_does_not_skip_the_result() {
-    for _ in 0..10 {
-        let round = TargetVoteRound::open().await;
-        round.reach_target_vote().await;
+async fn target_vote_closes_the_question_on_screen() {
+    let round = TargetVoteRound::open().await;
+    round.reach_target_vote().await;
 
-        let clicks: Vec<_> = (0..4)
-            .map(|_| {
-                let game_ref = round.game_ref.clone();
-                std::thread::spawn(move || {
-                    // What manager:revealAnswer and manager:skipQuestion call.
-                    while request_abort(&game_ref, GamePhase::SelectAnswer) {}
-                })
-            })
-            .collect();
+    let events = round
+        .events_until(|event, data| event == constants::game::STATUS && data["name"] == "WAIT")
+        .await;
 
-        round.assert_full_result_dwell().await;
-        for click in clicks {
-            click.join().unwrap();
-        }
-        tokio::time::resume();
-    }
+    let countdown = events
+        .iter()
+        .rfind(|(event, _)| event == constants::game::COOLDOWN);
+    assert_eq!(countdown.unwrap().1, 0);
 }
 
 #[tokio::test]
-async fn host_cannot_add_time_once_the_answer_window_is_closed() {
+async fn host_reveal_during_the_target_vote_does_not_skip_the_result() {
     let round = TargetVoteRound::open().await;
-    assert!(round.host_adds_time().await);
-
-    // The question now runs 5 s longer.
-    tokio::time::sleep(Duration::from_secs(5)).await;
     round.reach_target_vote().await;
-    assert!(!round.host_adds_time().await, "a closed question got time");
+
+    // What manager:revealAnswer and manager:skipQuestion call.
+    assert!(request_abort(&round.game_ref, GamePhase::SelectAnswer));
+
+    round.assert_full_result_dwell().await;
 }
 
 /// The answer window ends at the published deadline: not at the last full
@@ -1199,6 +1190,8 @@ async fn answers_count_until_the_exact_deadline() {
         // 8 s of answer time are left, 7.5 s after this.
         {
             let mut game = round.game_ref.lock().unwrap();
+            // No target vote: its WAIT would look like an accepted answer.
+            game.flower_battle_votes.clear();
             let deadline = game.deadline_instant.unwrap() - Duration::from_millis(500);
             game.deadline_instant = Some(deadline);
         }

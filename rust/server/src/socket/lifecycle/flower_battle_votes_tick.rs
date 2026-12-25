@@ -6,7 +6,9 @@ use razzoozle_engine::flower_battle::{
     OfferedEffect, VoteState, VotingResult, OPTION_ACID_RAIN, OPTION_FERTILIZER,
     OPTION_LOCUST_SWARM, OPTION_SUNBEAM, OPTION_UMBRELLA_SHIELD, TARGET_VOTE_TIMEOUT_MS,
 };
+use razzoozle_protocol::constants;
 use razzoozle_protocol::experience::{PowerupTargetCandidate, PowerupTargetVote};
+use razzoozle_protocol::status::{GameStatus, WaitData};
 use socketioxide::SocketIo;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -34,12 +36,34 @@ pub async fn resolve_votes_before_reveal(
     };
 
     if need_target_wait {
+        show_question_closed(io, &game_ref.lock().unwrap(), game_id);
         tokio::time::sleep(Duration::from_millis(TARGET_VOTE_TIMEOUT_MS as u64)).await;
         let mut game = game_ref.lock().unwrap();
         if game.flower_battle_effects.victory_resolved {
             return;
         }
         let _ = evaluate_all_votes(io, &mut game, game_id, /*allow_open_target=*/ false);
+    }
+}
+
+/// The answer window is over, but SHOW_RESULT only follows the target vote.
+/// Stop the visible countdown at 0 and move every player off the answer fields,
+/// like a submitted answer does. The target vote dialog stays on top of WAIT.
+fn show_question_closed(io: &SocketIo, game: &Game, game_id: &str) {
+    io.to(game_id.to_string())
+        .emit(constants::game::COOLDOWN, &0)
+        .ok();
+    let wait_status = GameStatus::Wait(WaitData {
+        text: "game:waitingForAnswers".to_string(),
+        team_mode: None,
+    });
+    for player in game.players.iter().filter(|player| player.connected) {
+        let Ok(socket_id) = player.id.parse() else {
+            continue;
+        };
+        if let Some(socket) = io.get_socket(socket_id) {
+            socket.emit(constants::game::STATUS, &wait_status).ok();
+        }
     }
 }
 
