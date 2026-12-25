@@ -1528,10 +1528,10 @@ test.describe("Emoji PIN join button below the open picker", () => {
   }
 })
 
-test("Pyramid player status announces the signed points change", async ({ page }) => {
+test("Pyramid player status announces the steps won", async ({ page }) => {
   await page.evaluate(() => window.__mountFixture("live-regions"))
   const hud = page.getByTestId("pyramid-player-status")
-  await expect(hud.getByRole("status")).toContainText("+25 Punkte")
+  await expect(hud.getByRole("status")).toContainText("+25 Stufen")
 })
 
 for (const [hudId, summary, statusCount] of [

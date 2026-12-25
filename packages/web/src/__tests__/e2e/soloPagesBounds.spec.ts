@@ -139,9 +139,9 @@ test.beforeAll(async () => {
               const fullRanking = Array.from({ length: 16 }, (_, index) => ({
                 id: String(index), username: "Rang " + (index + 1), points: 1600 - index * 100, streak: 0,
               }))
-              const rankingStage = (component, data) => h("div", { className: "h-dvh overflow-hidden" },
+              const rankingStage = (component, data, audience = "display") => h("div", { className: "h-dvh overflow-hidden" },
                 h("div", { className: "flex h-full flex-col px-4 pt-20 pb-4", style: { "--game-fg": "var(--color-field-ink)" } },
-                  h(GameAudienceContext.Provider, { value: "display" }, h(component, { data }))))
+                  h(GameAudienceContext.Provider, { value: audience }, h(component, { data }))))
               const screens = {
                 "/brand": h(Background, { field: "cream", scrollable: true }),
                 "/404": h(AnimatedErrorPage, { variant: "notFound" }),
@@ -149,8 +149,8 @@ test.beforeAll(async () => {
                 "/podium": stage(Podium, { subject, top: players }, { stickers: Boolean(colorPrimary) }),
                 "/leaderboard": rankingStage(Leaderboard, { oldLeaderboard: fullRanking, leaderboard: fullRanking }),
                 "/podium-ranking": rankingStage(Podium, { subject, top: fullRanking, endScreen: "full" }),
-                "/podium-recap": rankingStage(Podium, { subject, top: players, recap: { superlatives } }),
-                "/round-recap": rankingStage(RoundRecap, { roundRecap: superlatives }),
+                "/podium-recap": rankingStage(Podium, { subject, top: players, recap: { superlatives } }, "presenter"),
+                "/round-recap": rankingStage(RoundRecap, { roundRecap: superlatives }, "presenter"),
                 "/lesson": stage(MicroLessonViewer, undefined, { slides: [{
                   id: "one", title: language === "fr" ? "Compter jusqu’à six" : "Bis sechs zählen", type: "text",
                   content: language === "fr" ? "Compte jusqu’à **six**.\\n1. **Un**\\n- **Deux**" : "Zähle bis **sechs**.\\n1. **Eins**\\n- **Zwei**",
