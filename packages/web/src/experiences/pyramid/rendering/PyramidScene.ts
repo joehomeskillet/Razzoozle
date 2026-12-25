@@ -71,10 +71,6 @@ import {
   type PyramidPickupsController,
 } from "./pyramid-pickups.controller"
 import { createSeededRandom } from "../../_core/random"
-import {
-  PresenterHud,
-  createPyramidHudEntries,
-} from "../../_core/presenter-hud"
 export type { ClimberPose } from "./climberSlots"
 
 /**
@@ -260,19 +256,8 @@ export function createPyramidScene(
   for (const layer of layers.ordered) {
     root.addChild(layer)
   }
-  // Presenter standings strip (WP #1380) — remounted after stepCount rebuilds.
-  const hud = new PresenterHud({
-    sceneName: "pyramid",
-    width: PYRAMID_LOGICAL_WIDTH,
-    height: PYRAMID_LOGICAL_HEIGHT,
-    bgColor: palette.skyHorizon,
-    // Hierarchy (WP-15 / #1380): jade is the readable primary on light
-    // horizon chips; gold is border accent only (brighter, not body text).
-    textColor: palette.jade,
-    accentColor: palette.gold,
-    valueFormat: "Step %d",
-  })
-  hud.mount(layers.presenterHud)
+  // `layers.presenterHud` stays empty: the standings live in the HTML rank row
+  // (PyramidPresenterHud), which shows every team at the same spot.
   app.stage?.addChild(root)
 
   const rendererWidth = app.renderer?.width ?? PYRAMID_LOGICAL_WIDTH
@@ -508,9 +493,6 @@ export function createPyramidScene(
           random: createSeededRandom(Date.now()),
         })
 
-        // Reparent HUD graphics onto the rebuilt presenter-hud layer.
-        hud.mount(layers.presenterHud)
-
         lastStepCount = stepCount
       }
 
@@ -629,12 +611,6 @@ export function createPyramidScene(
       latestTeamSteps = teamSteps.slice()
       lastPhase = snapshot.phase
       revision += 1
-      hud.update(
-        createPyramidHudEntries(
-          teamSteps.map((t) => ({ name: t.name, stepsClimbed: t.step })),
-          stepCount,
-        ),
-      )
     },
 
     getE2EIdentity(): PyramidSceneE2EIdentity {
@@ -675,7 +651,6 @@ export function createPyramidScene(
       climberManager.destroy()
       lastTeamStates.clear()
       teamReactions.clear()
-      hud.destroy()
       if (root.parent) {
         root.parent.removeChild(root)
       }

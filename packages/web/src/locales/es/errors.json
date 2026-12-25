@@ -52,7 +52,8 @@
     "passwordNotConfigured": "La contraseña del administrador no está configurada",
     "simModeDisabled": "El modo de simulación no está activado en el servidor",
     "simWindowOpen": "Solo puedes añadir bots en la sala de espera o entre preguntas, no mientras una pregunta está abierta",
-    "saveFailed": "No se ha podido guardar la configuración."
+    "saveFailed": "No se ha podido guardar la configuración.",
+    "logoutUnconfirmed": "Has cerrado sesión en este dispositivo. El servidor no ha confirmado la revocación de la sesión."
   },
   "notFound": {
     "back": "Volver al inicio",
@@ -284,7 +285,10 @@
   },
   "connection": {
     "lost": "Conexión perdida — intentando reconectar",
-    "restored": "Conexión restablecida"
+    "restored": "Conexión restablecida",
+    "timeout": "El servidor no ha respondido. Comprueba el estado actual.",
+    "interrupted": "Conexión interrumpida. Comprueba el estado actual al volver a conectarte.",
+    "offline": "Sin conexión. Inténtalo de nuevo cuando vuelvas a conectarte."
   },
   "label": {
     "nameExists": "Ya existe una etiqueta con este nombre.",

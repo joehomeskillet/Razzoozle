@@ -48,6 +48,9 @@ const ConfigManageQuizz = () => {
     handleDuplicate,
     handleArchived,
     handleImport,
+    importPreview,
+    confirmImport,
+    dismissImportPreview,
   } = useQuizzManager()
   const { t } = useTranslation()
   const { klassenEnabled } = useConfig()
@@ -110,7 +113,7 @@ const ConfigManageQuizz = () => {
         <input
           ref={fileInputRef}
           type="file"
-          accept=".json"
+          accept=".json,.csv"
           className="hidden"
           data-testid="quizz-file-input"
           onChange={handleImport}
@@ -226,6 +229,9 @@ const ConfigManageQuizz = () => {
           pendingDuplicate={pendingDuplicate}
           setPendingDuplicate={setPendingDuplicate}
           handleDuplicate={handleDuplicate}
+          importPreview={importPreview}
+          confirmImport={confirmImport}
+          dismissImportPreview={dismissImportPreview}
         />
       </div>
 

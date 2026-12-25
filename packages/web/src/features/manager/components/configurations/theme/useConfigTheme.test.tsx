@@ -1,0 +1,103 @@
+import { EVENTS } from "@razzoozle/common/constants"
+import { DEFAULT_THEME } from "@razzoozle/common/types/theme"
+import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
+import { useThemeStore } from "@razzoozle/web/features/theme/store"
+import { act } from "react"
+import { afterEach, beforeEach, expect, it, vi } from "vitest"
+
+import {
+  FakeFileReader,
+  mountHook,
+  reply,
+  resetHarness,
+  sent,
+  setConnected,
+  toast,
+  unmount,
+} from "../testHarness"
+import { useConfigTheme } from "./useConfigTheme"
+
+const mocks = vi.hoisted(() => ({
+  applyTheme: vi.fn(),
+  shouldBlock: (_args: unknown) => false as boolean,
+}))
+
+vi.mock("@razzoozle/web/features/game/contexts/socket-context", async () => (await import("../testHarness")).socketContext)
+vi.mock("react-i18next", async () => (await import("../testHarness")).i18n)
+vi.mock("react-hot-toast", async () => ({ default: (await import("../testHarness")).toast }))
+vi.mock("@razzoozle/web/features/theme/apply", () => ({ applyTheme: mocks.applyTheme }))
+vi.mock("@razzoozle/web/features/theme/preview-channel", () => ({
+  openThemePreviewChannel: () => null,
+  postThemeDraft: () => undefined,
+}))
+vi.mock("@tanstack/react-router", () => ({
+  useBlocker: (options: { shouldBlockFn: typeof mocks.shouldBlock }) => {
+    mocks.shouldBlock = options.shouldBlockFn
+    return { status: "idle" }
+  },
+}))
+
+const saved = { ...DEFAULT_THEME, appTitle: "Schule" }
+const leaving = {
+  current: { pathname: "/manager/config/design" },
+  next: { pathname: "/manager/config/play" },
+}
+
+beforeEach(() => {
+  useThemeStore.setState({ theme: saved })
+  useManagerStore.setState({ token: "session" })
+})
+afterEach(resetHarness)
+
+it("brings the saved theme back when the tab is left with an unsaved preview", async () => {
+  const theme = await mountHook(useConfigTheme)
+  await act(async () => theme().handleReset())
+  expect(mocks.applyTheme).toHaveBeenLastCalledWith(expect.objectContaining({ appTitle: null }))
+  await unmount()
+  expect(mocks.applyTheme).toHaveBeenLastCalledWith(saved)
+})
+
+it("asks before leaving only while the draft is unsaved", async () => {
+  const theme = await mountHook(useConfigTheme)
+  expect(mocks.shouldBlock(leaving)).toBe(false)
+
+  await act(async () => theme().preview({ ...theme().draft, appTitle: "Neu" }))
+  expect(mocks.shouldBlock(leaving)).toBe(true)
+
+  await act(async () => theme().handleSave())
+  await reply(EVENTS.MANAGER.SET_THEME_SUCCESS, { ...saved, appTitle: "Neu" })
+  expect(mocks.shouldBlock(leaving)).toBe(false)
+})
+
+it("does not hold back a logout", async () => {
+  const theme = await mountHook(useConfigTheme)
+  await act(async () => theme().handleReset())
+  useManagerStore.setState({ token: null })
+  expect(mocks.shouldBlock(leaving)).toBe(false)
+})
+
+it("translates a refused save and keeps the draft unsaved", async () => {
+  const theme = await mountHook(useConfigTheme)
+  await act(async () => theme().preview({ ...theme().draft, appTitle: "Neu" }))
+  await act(async () => theme().handleSave())
+  await reply(EVENTS.MANAGER.THEME_ERROR, "errors:theme.invalidAppTitle")
+
+  expect(toast.error).toHaveBeenCalledExactlyOnceWith("errors:theme.invalidAppTitle")
+  expect(toast.success).not.toHaveBeenCalled()
+  expect(mocks.shouldBlock(leaving)).toBe(true)
+})
+
+it("ends a running image upload on a disconnect", async () => {
+  const theme = await mountHook(useConfigTheme)
+  vi.stubGlobal("FileReader", FakeFileReader)
+  await act(async () => {
+    theme().handleUpload("logo")(new File(["x"], "logo.png", { type: "image/png" }))
+    await new Promise((resolve) => setTimeout(resolve, 0))
+  })
+  expect(theme().pendingSlot).toBe("logo")
+  expect(sent(EVENTS.MANAGER.UPLOAD_BACKGROUND)).toHaveLength(1)
+
+  await setConnected(false)
+  expect(theme().pendingSlot).toBeNull()
+  expect(theme().slotErrors.logo).toBe("errors:connection.interrupted")
+})

@@ -55,7 +55,7 @@
     "duplicate": "«{{name}}» duplizieren",
     "duplicated": "Quiz dupliziert",
     "edit": "«{{name}}» bearbeiten",
-    "import": "Quiz aus JSON importieren",
+    "import": "Quiz aus JSON oder CSV importieren",
     "export": "«{{name}}» als JSON exportieren",
     "exported": "Quiz als JSON exportiert",
     "invalidJson": "Ungültige oder unvollständige JSON-Datei",
@@ -92,7 +92,23 @@
     "selectQuiz": "«{{name}}» auswählen",
     "moreActions": "Weitere Optionen",
     "intro": "Quizze erstellen, bearbeiten und organisieren.",
-    "readError": "Datei konnte nicht gelesen werden"
+    "readError": "Datei konnte nicht gelesen werden",
+    "imported": "Quiz importiert",
+    "csv": {
+      "title": "CSV-Import prüfen",
+      "ready_one": "{{count}} Frage wird importiert.",
+      "ready_other": "{{count}} Fragen werden importiert.",
+      "skipped_one": "{{count}} Zeile wird übersprungen:",
+      "skipped_other": "{{count}} Zeilen werden übersprungen:",
+      "line": "Zeile {{line}}",
+      "confirm": "Importieren",
+      "emptyFile": "Die Datei ist leer.",
+      "missingHeaders": "Die Spalten question, answer1, answer2 und correctIndex werden benötigt.",
+      "unclosedQuote": "Ein Anführungszeichen wird nicht geschlossen. Ab hier wurde nichts gelesen.",
+      "textAfterQuote": "Nach einem schliessenden Anführungszeichen steht weiterer Text.",
+      "invalidCorrectIndex": "correctIndex muss auf eine ausgefüllte Antwort zeigen. Gezählt werden nur ausgefüllte Antworten, ab 0.",
+      "invalidField": "Ungültiger Wert in «{{field}}»."
+    }
   },
   "result": {
     "delete": "Ergebnis löschen",
@@ -306,7 +322,8 @@
       "count": "Wird in 1 Frage verwendet",
       "count_other": "Wird in {{count}} Fragen verwendet"
     },
-    "usageBadge": "{{count}}×"
+    "usageBadge": "{{count}}×",
+    "unsupported": "{{name}}: Format nicht unterstützt (PNG, JPEG, WebP, MP3, WAV, OGG)"
   },
   "catalog": {
     "title": "Fragenkatalog",
@@ -578,7 +595,8 @@
       "imageUploaded": "Bild hochgeladen",
       "saved": "Design gespeichert"
     },
-    "upload": "Hochladen"
+    "upload": "Hochladen",
+    "leaveDescription": "Deine Änderungen am Design sind nicht gespeichert und gehen beim Verlassen verloren."
   },
   "submissions": {
     "empty": "Keine ausstehenden Vorschläge.",
@@ -626,7 +644,10 @@
       "other": "Sonstiges"
     },
     "submitLinkUnavailable": "Noch nicht verfügbar — dein persönlicher Link wird demnächst aktiviert.",
-    "intro": "Eingereichte Fragen prüfen und freigeben."
+    "intro": "Eingereichte Fragen prüfen und freigeben.",
+    "approved": "Vorschlag genehmigt",
+    "rejected": "Vorschlag abgelehnt",
+    "edited": "Vorschlag gespeichert"
   },
   "selectQuizz": {
     "copySoloLink": "Solo-Link kopieren",
