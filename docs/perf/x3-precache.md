@@ -27,7 +27,7 @@ Sum each emitted JS file once when measuring the join route. Follow `imports` in
 
 ## S8 follow-up
 
-Measured in the S8 worktree on 2026-12-25, using Node.js 22.24.0 and Vite 8.1.3. The before build is `81b31a329`. The after build uses the S8 changes on the same base.
+Measured in the S8 worktree on 2026-12-25, using Node.js 22.24.0 and Vite 8.1.3. The before build is `5998301fe`. The after build uses the S8 changes on the same base.
 
 | Metric | Before | After |
 |---|---:|---:|
