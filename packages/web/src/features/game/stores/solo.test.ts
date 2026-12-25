@@ -1126,7 +1126,10 @@ describe("useSoloStore.loadQuiz sessionStorage resume", () => {
     expect(JSON.parse(answers[0].answerText)).toEqual(submittedIds)
   })
 
-  it("restores lastResult and lastAchievements when resuming phase=result after a reload", async () => {
+  it.each([
+    { correct: true, points: 750, achievements: ["sharpshooter"] },
+    { correct: false, points: 0, correctAnswer: "A" },
+  ])("restores lastResult and lastAchievements when resuming phase=result after a reload (correct=$correct)", async (result) => {
     const { sessionStorage } = stubSessionStorage()
     const fetchMock = vi
       .fn()
@@ -1139,17 +1142,13 @@ describe("useSoloStore.loadQuiz sessionStorage resume", () => {
       })
       .mockResolvedValueOnce({
         ok: true,
-        json: async () => ({
-          correct: true,
-          points: 750,
-          achievements: ["sharpshooter"],
-        }),
+        json: async () => result,
       })
     vi.stubGlobal("fetch", fetchMock)
 
     await useSoloStore.getState().loadQuiz("quiz-resume")
     useSoloStore.getState().startGame()
-    await useSoloStore.getState().submitAnswer("quiz-resume", { answerId: 0 })
+    await useSoloStore.getState().submitAnswer("quiz-resume", { answerId: result.correct ? 0 : 1 })
 
     expect(useSoloStore.getState().phase).toBe("result")
     const savedRaw = sessionStorage.getItem("razzoozle_solo_progress")
@@ -1163,12 +1162,8 @@ describe("useSoloStore.loadQuiz sessionStorage resume", () => {
 
     expect(fetchMock).toHaveBeenCalledTimes(2)
     expect(useSoloStore.getState().phase).toBe("result")
-    expect(useSoloStore.getState().lastResult).toEqual({
-      correct: true,
-      points: 750,
-      achievements: ["sharpshooter"],
-    })
-    expect(useSoloStore.getState().lastAchievements).toEqual(["sharpshooter"])
+    expect(useSoloStore.getState().lastResult).toEqual(result)
+    expect(useSoloStore.getState().lastAchievements).toEqual(result.achievements ?? [])
 
     // Continuing after reload advances cleanly instead of hanging.
     useSoloStore.getState().nextQuestion()

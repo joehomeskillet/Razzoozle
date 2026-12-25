@@ -13,7 +13,7 @@ import { isUnscoredQuestionType } from "@razzoozle/common/constants"
 import type { SoloQuestion } from "@razzoozle/common/types/game"
 import QuestionMedia from "@razzoozle/web/components/QuestionMedia"
 import { GameHud } from "@razzoozle/web/features/game/components/stage/GameHud"
-import { AnswerRevealPanel } from "@razzoozle/web/features/game/components/stage/AnswerRevealPanel"
+import { AnswerRevealPanel, posLabel } from "@razzoozle/web/features/game/components/stage/AnswerRevealPanel"
 import { QuestionStage } from "@razzoozle/web/features/game/components/stage/QuestionStage"
 import { useReveal } from "@razzoozle/web/features/game/animation/presets"
 import { buildWortartenAnswer } from "@razzoozle/web/features/game/components/answers/buildWortartenAnswer"
@@ -472,9 +472,12 @@ const SoloAnswers = ({ quizzId, question }: Props) => {
   // Show result feedback inline when server responded (phase === "result")
   const resultReady = phase === "result" && lastResult !== null
   // Assignments are graded and can be repeated, so they keep the solution back.
-  const solution = resultReady && !lastResult.correct && assignmentId === undefined
+  const correctAnswer = resultReady && !lastResult.correct && assignmentId === undefined
     ? lastResult.correctAnswer
     : undefined
+  const solution = correctAnswer && question.type === "wortarten"
+    ? correctAnswer.split(", ").map((pos) => posLabel(pos, t)).join(", ")
+    : correctAnswer
 
   // Format decimals hint for mathematik input
   const decimalsHint = question.decimals

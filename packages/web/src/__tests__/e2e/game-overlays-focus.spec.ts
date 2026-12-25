@@ -362,10 +362,6 @@ test.beforeAll(async () => {
               fireSocketEvent(EVENTS.GAME.UPDATE_QUESTION, { current, total })
             }
 
-            window.__fireQuestionUpdate = (current, total) => {
-              fireSocketEvent(EVENTS.GAME.UPDATE_QUESTION, { current, total })
-            }
-
             window.__socketEmits = emitLog
             window.__firePinError = () => {
               fireSocketEvent(EVENTS.GAME.ERROR_MESSAGE, "errors:game.notFound")
