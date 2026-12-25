@@ -255,6 +255,9 @@ pub fn game_to_snapshot(game: &Game) -> serde_json::Value {
     }
     // Set these separately: the json! literal above is at the macro recursion limit.
     snapshot["randomizeAnswers"] = serde_json::Value::Bool(game.engine.randomize_answers);
+    // Additive without a version bump: older servers ignore the key, and
+    // snapshots without it restore a zero balance.
+    snapshot["pyramidConfidencePoints"] = serde_json::json!(game.pyramid_confidence_points);
     let identifier_hashes: std::collections::HashMap<_, _> = players
         .iter()
         .filter_map(|player| {
@@ -1065,10 +1068,14 @@ fn game_from_snapshot_with_version(
             .get("seasonState")
             .and_then(|v| serde_json::from_value(v.clone()).ok())
             .unwrap_or_default(),
-        // WP conf-1: confidence wager maps are process-local only — never
-        // restored from snapshot (same policy as flower_battle_votes).
+        // WP conf-1: votes and outcomes of the open round are process-local
+        // (same policy as flower_battle_votes). Only the resolved balance counts
+        // towards later steps and is restored.
         pyramid_confidence_votes: std::collections::HashMap::new(),
-        pyramid_confidence_points: std::collections::HashMap::new(),
+        pyramid_confidence_points: snap
+            .get("pyramidConfidencePoints")
+            .and_then(|value| serde_json::from_value(value.clone()).ok())
+            .unwrap_or_default(),
         pyramid_confidence_results: std::collections::HashMap::new(),
         pyramid_confidence_resolved: false,
         player_item_inventories,
@@ -2098,6 +2105,49 @@ mod tests {
         assert_eq!(roundtrip["playerItemInventories"]["client-a"]["skip"], 0);
         assert_eq!(roundtrip["pyramidSkippedQuestionByPlayer"]["client-a"], 3);
         assert_eq!(roundtrip["pyramidPushDownSteps"]["blue"], 2);
+    }
+
+    #[test]
+    fn resolved_pyramid_wagers_keep_the_team_step_across_a_restart() {
+        use crate::socket::manager::game_flow::pyramid_display::current_team_step;
+
+        let mut game = Game::new(
+            "game-wager-rt".into(),
+            "INVWAGER".into(),
+            "mgr".into(),
+            "quiz".into(),
+            serde_json::from_value(serde_json::json!({
+                "subject": "Wager",
+                "questions": [{
+                    "question": "?", "type": "choice", "answers": ["a", "b"],
+                    "solutions": [0], "time": 20, "cooldown": 5
+                }]
+            }))
+            .unwrap(),
+        );
+        game.selected_modes.experience_mode =
+            Some(razzoozle_protocol::game::ExperienceMode::PyramidClimb);
+        game.add_player("socket-a".into(), "client-a".into(), "Alice".into(), None)
+            .unwrap();
+        for player in game.players.iter_mut().chain(&mut game.engine.players) {
+            player.team_id = Some("red".into());
+            player.points = 500;
+        }
+        game.engine.phase = GamePhase::ShowLeaderboard;
+        game.pyramid_confidence_points.insert("red".into(), 300);
+        assert_eq!(current_team_step(&game, "red"), Some(7));
+
+        let mut snapshot = game_to_snapshot(&game);
+        let restored = game_from_snapshot(&snapshot).expect("restore wager balance");
+        assert_eq!(current_team_step(&restored, "red"), Some(7));
+
+        // Snapshots of older versions carry no balance.
+        snapshot
+            .as_object_mut()
+            .unwrap()
+            .remove("pyramidConfidencePoints");
+        let old = game_from_snapshot(&snapshot).expect("restore older snapshot");
+        assert_eq!(current_team_step(&old, "red"), Some(5));
     }
 
     #[test]
