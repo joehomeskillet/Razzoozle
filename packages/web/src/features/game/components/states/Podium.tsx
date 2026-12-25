@@ -14,6 +14,7 @@ import {
 import { useSfx } from "@razzoozle/web/features/game/utils/useSfx"
 import { useExperienceTimeline } from "@razzoozle/web/features/experience/timeline/useExperienceTimeline"
 import { EASE, useReveal } from "@razzoozle/web/features/game/animation/presets"
+import { useGameAudience } from "@razzoozle/web/features/game/audience"
 import AchievementMedal from "@razzoozle/web/features/game/components/AchievementMedal"
 import { FinalStandings } from "@razzoozle/web/features/game/components/display/FinalStandings"
 import RecapSequence from "@razzoozle/web/features/game/components/RecapSequence"
@@ -547,7 +548,8 @@ const Podium = ({
     () => endScreen === "full" ? allPlayers.slice(3) : [],
     [allPlayers, endScreen],
   )
-  const { viewport, visibleRows, remaining } = useWholeRankingRows(rankingList)
+  const isDisplay = useGameAudience() === "display"
+  const { viewport, list, visibleRows, remaining } = useWholeRankingRows(rankingList, isDisplay)
   const showRankingList = rankingList.length > 0
   const showSpotlight =
     !showStandings && apparition === 3 && top.length >= 3 && !reveal.reduced && !revisited
@@ -883,15 +885,21 @@ const Podium = ({
                   <h3 className="mb-4 shrink-0 text-center text-lg font-semibold text-[color:var(--game-fg)]">
                     {t("game:podium.ranking")}
                   </h3>
-                  <div ref={viewport} className="mx-auto w-full max-w-md lg:min-h-0 lg:flex-1 lg:overflow-hidden">
-                    <div className="relative flex flex-col gap-2">
+                  <div
+                    ref={viewport}
+                    className={clsx(
+                      "mx-auto w-full max-w-md lg:min-h-0 lg:flex-1",
+                      isDisplay ? "lg:overflow-hidden" : "nav-scroll lg:overflow-y-auto",
+                    )}
+                  >
+                    <div ref={list} className="relative flex flex-col gap-2">
                       {rankingList.map((player, idx) => (
                         <div
                           key={player.username}
                           data-ranking-row
                           className={clsx(
                             "flex items-center gap-3 rounded-lg border border-[color:var(--color-accent)]/30 bg-[color:var(--color-accent)]/10 px-4 py-2",
-                            idx >= visibleRows && "lg:invisible",
+                            isDisplay && idx >= visibleRows && "lg:invisible",
                           )}
                         >
                           <span className="min-w-8 font-semibold text-[color:var(--color-accent)]">
@@ -912,9 +920,11 @@ const Podium = ({
                       ))}
                     </div>
                   </div>
-                  <p className="hidden min-h-7 shrink-0 pt-1 text-center text-base font-medium text-field-ink lg:block">
-                    {remaining > 0 && t("game:leaderboard.andMore", { count: remaining })}
-                  </p>
+                  {isDisplay && (
+                    <p className="hidden min-h-12 shrink-0 pt-1 text-center font-medium leading-none text-field-ink lg:block lg:text-[clamp(1.25rem,2.5vh,2.5rem)]">
+                      {remaining > 0 && t("game:leaderboard.andMore", { count: remaining })}
+                    </p>
+                  )}
                 </motion.div>
               )}
             </div>

@@ -87,6 +87,7 @@ test.beforeAll(async () => {
             import { Route as Trophies } from "@razzoozle/web/pages/trophies/index"
             import Background from "@razzoozle/web/components/Background"
             import AnimatedErrorPage from "@razzoozle/web/components/AnimatedErrorPage"
+            import { GameAudienceContext } from "@razzoozle/web/features/game/audience"
             import Start from "@razzoozle/web/features/game/components/states/Start"
             import Leaderboard from "@razzoozle/web/features/game/components/states/Leaderboard"
             import Podium from "@razzoozle/web/features/game/components/states/Podium"
@@ -119,7 +120,7 @@ test.beforeAll(async () => {
               }))
               const rankingStage = (component, data) => h("div", { className: "h-dvh overflow-hidden" },
                 h("div", { className: "flex h-full flex-col px-4 pt-20 pb-4", style: { "--game-fg": "var(--color-field-ink)" } },
-                  h(component, { data })))
+                  h(GameAudienceContext.Provider, { value: "display" }, h(component, { data }))))
               const screens = {
                 "/brand": h(Background, { field: "cream", scrollable: true }),
                 "/404": h(AnimatedErrorPage, { variant: "notFound" }),
@@ -243,7 +244,8 @@ for (const [path, podiumPlaces] of [["/leaderboard", 0], ["/podium-ranking", 3]]
           return {
             visible: open.length,
             lastBottom: open.at(-1)?.getBoundingClientRect().bottom ?? Infinity,
-            listBottom: elements[0].parentElement!.parentElement!.getBoundingClientRect().bottom,
+            listBottom: elements[0].closest('[data-testid="leaderboard-table"]')?.getBoundingClientRect().bottom
+              ?? elements[0].parentElement!.parentElement!.getBoundingClientRect().bottom,
           }
         })
         expect(visible).toBeGreaterThan(0)
@@ -253,6 +255,7 @@ for (const [path, podiumPlaces] of [["/leaderboard", 0], ["/podium-ranking", 3]]
         if (remaining > 0) {
           const hint = page.getByText(remaining === 1 ? "und 1 weitere Person" : `und ${remaining} weitere`, { exact: true })
           await checkVisible(hint)
+          expect(await hint.evaluate(el => parseFloat(getComputedStyle(el).fontSize))).toBeGreaterThan(20)
           expect((await hint.boundingBox())!.y).toBeGreaterThan(lastBottom)
         }
       }).toPass({ timeout: 3000 })

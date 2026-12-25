@@ -110,20 +110,19 @@ impl GameState {
         // hardest_question: min correct% over question_stats (floor: total > 0)
         // Quiz-level, not player-attributable — tagged with an empty client_id
         // so it never becomes anyone's `highlight`.
-        let mut hardest: Option<(i32, i32)> = None; // (index, correct_pct)
-        for (idx, q) in self.question_stats.iter() {
-            if q.total > 0 {
+        let hardest_question = self
+            .question_stats
+            .iter()
+            .filter(|(_, q)| q.total > 0)
+            .map(|(&idx, q)| {
                 let pct = (q.correct as f64 / q.total as f64 * 100.0).round() as i32;
-                if hardest.is_none() || pct < hardest.as_ref().unwrap().1 {
-                    hardest = Some((*idx, pct));
-                }
-            }
-        }
-
-        let hardest_question = hardest.map(|(idx, pct)| HardestQuestion {
-            question_index: idx,
-            correct_pct: pct as f64,
-        });
+                (pct, idx)
+            })
+            .min()
+            .map(|(pct, idx)| HardestQuestion {
+                question_index: idx,
+                correct_pct: pct as f64,
+            });
 
         if let Some(hq) = &hardest_question {
             awards.push((

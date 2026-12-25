@@ -185,10 +185,11 @@ for (const viewport of [phone, laptop, projector]) {
       await shoot(page, `leaderboard-${role}`)
       await expectVisible(table.locator("../h2"))
       await expectVisible(first)
-      if (viewport === phone) {
-        await expectNames(table.locator('span[title^="DZ-"]'), 3)
+      if (!beamer) {
+        if (viewport === phone) await expectNames(table.locator('span[title^="DZ-"]'), 3)
         await table.evaluate(el => el.scrollTo(0, el.scrollHeight))
         await expectVisible(table.getByTestId("leaderboard-row-Spielerin 25"))
+        await expect(page.getByText(/^und \d+ weitere(?: Person)?$/)).toBeHidden()
         await shoot(page, `leaderboard-end-${role}`)
       } else {
         const hint = page.getByText(/^und \d+ weitere(?: Person)?$/)
@@ -202,6 +203,26 @@ for (const viewport of [phone, laptop, projector]) {
     })
   }
 }
+
+test("a departing player cannot leave a clipped row on the projector", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" })
+  const oldLeaderboard = players(16)
+  const leaderboard = oldLeaderboard.filter((_, index) => index !== 2)
+  await openStage(page, projector, { leaderboard, oldLeaderboard }, {
+    status: "SHOW_LEADERBOARD", beamer: true,
+  })
+  const table = page.getByTestId("leaderboard-table")
+  const departed = table.getByTestId("leaderboard-row-DZ-Harald")
+  await expect(departed).toHaveCount(1)
+  await expect(departed).toHaveCount(0)
+  const visibleRows = table.locator("[data-ranking-row]:visible")
+  await expect(visibleRows.last()).toBeInViewport({ ratio: 1 })
+  const remaining = leaderboard.length - await visibleRows.count()
+  expect(remaining).toBeGreaterThan(0)
+  await expect(page.getByText(/^und \d+ weitere(?: Person)?$/)).toHaveText(
+    remaining === 1 ? "und 1 weitere Person" : `und ${remaining} weitere`,
+  )
+})
 
 for (const viewport of [phone, { width: 820, height: 1180 }]) {
   test(`overall standings keep names distinct at ${viewport.width}`, async ({ page }) => {
@@ -371,6 +392,42 @@ test("four teams still leave the individual ranking reachable on the phone", asy
   await expectVisible(page.getByTestId("team-leaderboard").getByRole("heading"))
   await table.evaluate(el => el.scrollTo(0, el.scrollHeight))
   await expectVisible(table.getByTestId("leaderboard-row-Spielerin 25"))
+})
+
+for (const viewport of [{ width: 1280, height: 720 }, laptop]) {
+  test(`four teams leave the individual ranking scrollable for the host at ${viewport.width}`, async ({ page }) => {
+    const oldLeaderboard = players(16)
+    const leaderboard = [{ ...oldLeaderboard[0], achievements: ["first_correct"] }, ...oldLeaderboard.slice(1)]
+    await openStage(page, viewport, { leaderboard, oldLeaderboard, teamStandings: teams }, {
+      status: "SHOW_LEADERBOARD",
+    })
+    const table = page.getByTestId("leaderboard-table")
+    await expectVisible(table.getByTestId("team-leaderboard").getByRole("heading"))
+    await expect(table).toHaveCSS("overflow-y", "auto")
+    await expect(table).toHaveCSS("scrollbar-width", "thin")
+    await table.evaluate(el => el.scrollTo(0, el.scrollHeight))
+    await expectVisible(table.getByTestId("leaderboard-row-Spielerin 16"))
+  })
+}
+
+test("four teams move beside the projector ranking when fewer than five rows fit below", async ({ page }) => {
+  const oldLeaderboard = players(16)
+  const leaderboard = [{ ...oldLeaderboard[0], achievements: ["first_correct"] }, ...oldLeaderboard.slice(1)]
+  await openStage(page, { width: 1280, height: 720 }, { leaderboard, oldLeaderboard, teamStandings: teams }, {
+    status: "SHOW_LEADERBOARD", beamer: true,
+  })
+  const table = page.getByTestId("leaderboard-table")
+  const teamPanel = table.getByTestId("team-leaderboard")
+  const rows = table.locator("[data-ranking-row]:visible")
+  await expect(rows.nth(4)).toBeInViewport({ ratio: 1 })
+  await expect(rows.last()).toBeInViewport({ ratio: 1 })
+  const teamBox = (await teamPanel.boundingBox())!
+  expect((await rows.first().boundingBox())!.x).toBeGreaterThanOrEqual(teamBox.x + teamBox.width)
+  await page.setViewportSize(projector)
+  await expect.poll(async () => {
+    const teams = (await teamPanel.boundingBox())!
+    return (await rows.first().boundingBox())!.y - teams.y - teams.height
+  }).toBeGreaterThanOrEqual(0)
 })
 
 const finale = (mode: string, count: number) => ({

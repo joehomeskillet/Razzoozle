@@ -2,6 +2,7 @@ import type { MergedAchievement } from "@razzoozle/common/achievements"
 import type { ManagerStatusDataMap } from "@razzoozle/common/types/game/status"
 import Avatar from "@razzoozle/web/components/Avatar"
 import { EASE, useReveal } from "@razzoozle/web/features/game/animation/presets"
+import { useGameAudience } from "@razzoozle/web/features/game/audience"
 import AchievementMedal from "@razzoozle/web/features/game/components/AchievementMedal"
 import AnimatedPoints from "@razzoozle/web/features/game/components/AnimatedPoints"
 import Fire from "@razzoozle/web/features/game/components/icons/Fire"
@@ -236,7 +237,10 @@ const Leaderboard = ({
   const [chipsVisible, setChipsVisible] = useState(false)
   const [mergedList, setMergedList] = useState<MergedAchievement[]>([])
   const { t } = useTranslation()
-  const { viewport, visibleRows, remaining } = useWholeRankingRows(displayedLeaderboard)
+  const isDisplay = useGameAudience() === "display"
+  const teamCount = teamStandings?.length ?? 0
+  const { viewport, list, visibleRows, remaining, teamsBesideRows } =
+    useWholeRankingRows(displayedLeaderboard, isDisplay, teamCount)
 
   // Load server name overrides once on mount.
   useEffect(() => {
@@ -389,111 +393,123 @@ const Leaderboard = ({
         </div>
       )}
 
-      <div ref={viewport} data-testid="leaderboard-table" className="min-h-0 w-full flex-1 overflow-x-hidden overflow-y-auto touch-pan-y touch-pinch-zoom overscroll-contain lg:overflow-hidden">
-        <div className="relative flex flex-col items-center gap-2">
-          {/* Measure the player rows below any team standings. */}
+      <div
+        ref={viewport}
+        data-testid="leaderboard-table"
+        className={clsx(
+          "min-h-0 w-full flex-1 overflow-x-hidden overflow-y-auto touch-pan-y touch-pinch-zoom overscroll-contain",
+          isDisplay ? "lg:overflow-hidden" : "nav-scroll",
+        )}
+      >
+        <div className={clsx("flex flex-col items-center gap-2", teamsBesideRows && "lg:flex-row lg:items-start")}>
           {teamStandings && teamStandings.length > 0 && (
-            <TeamLeaderboard standings={teamStandings} />
+            <div className={clsx("flow-root w-full max-w-4xl", isDisplay && teamCount >= 4 && "lg:w-80 lg:shrink-0")}>
+              <TeamLeaderboard standings={teamStandings} />
+            </div>
           )}
 
-          <AnimatePresence mode="popLayout">
-            {displayedLeaderboard.map(
-              ({ id, username, points, streak, avatar }, index) => {
-                const achievements = unlocked.get(id)
-                const rank = rankMoves.get(id)
-                // Emphasis only once rows have settled into their new order.
-                const emphasize = isAnimating && rank !== undefined
-                const climbing = emphasize && rank.move === "up"
+          <div ref={list} className="relative flex w-full min-w-0 flex-1 flex-col gap-2">
+            <AnimatePresence mode="popLayout">
+              {displayedLeaderboard.map(
+                ({ id, username, points, streak, avatar }, index) => {
+                  const achievements = unlocked.get(id)
+                  const rank = rankMoves.get(id)
+                  // Emphasis only once rows have settled into their new order.
+                  const emphasize = isAnimating && rank !== undefined
+                  const climbing = emphasize && rank.move === "up"
 
-                return (
-                  <motion.div
-                    data-testid={`leaderboard-row-${username}`}
-                    data-ranking-row
-                    key={id}
-                    // Position only: a full layout animation squeezes the text of a
-                    // row that changes its height.
-                    layout={reveal.reduced ? false : "position"}
-                    initial={{ opacity: 0, y: reveal.reduced ? 0 : 16 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{
-                      opacity: 0,
-                      y: reveal.reduced ? 0 : 16,
-                      transition: reveal.tween(0.2),
-                    }}
-                    transition={{
-                      layout: reveal.spring,
-                      default: reveal.reduced
-                        ? reveal.spring
-                        : { ...reveal.spring, delay: index * 0.04 },
-                    }}
-                    className={clsx(
-                      "leaderboard-row relative flex w-full flex-col gap-1 px-3 py-2 text-base sm:px-4 sm:text-3xl lg:text-[clamp(1.5rem,4vh,4rem)]",
-                      index >= visibleRows && "lg:invisible",
-                    )}
-                  >
-                    {/* Main row: rank + avatar + name + streak + points */}
-                    <div className="flex w-full items-center justify-between gap-2 sm:gap-3">
-                      <span className="flex min-w-0 items-center gap-1 sm:gap-2">
-                        <span className="shrink-0 tabular-nums">
-                          <span className="sr-only">
-                            {t("game:leaderboard.place", { rank: displayedRanks[index] })}
-                          </span>
-                          <span aria-hidden="true">{displayedRanks[index]}</span>
-                        </span>
-                        <Avatar src={avatar} name={username} size={36} />
-                        <span className="min-w-0 max-sm:line-clamp-2 max-sm:wrap-anywhere sm:truncate" title={username}>{username}</span>
-                        <StreakBadge streak={streak} />
-                        {emphasize && (
-                          <RankDeltaChip move={rank.move} delta={rank.delta} />
-                        )}
-                      </span>
-                      {isAnimating ? (
-                        <AnimatedPoints
-                          from={oldPoints.get(id) ?? 0}
-                          to={newPoints.get(id) ?? 0}
-                          className="shrink-0 tabular-nums"
-                        />
-                      ) : (
-                        <span className="shrink-0 tabular-nums">
-                          {points}
-                        </span>
+                  return (
+                    <motion.div
+                      data-testid={`leaderboard-row-${username}`}
+                      data-ranking-row
+                      key={id}
+                      // Position only: a full layout animation squeezes the text of a
+                      // row that changes its height.
+                      layout={reveal.reduced ? false : "position"}
+                      initial={{ opacity: 0, y: reveal.reduced ? 0 : 16 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{
+                        opacity: 0,
+                        y: reveal.reduced ? 0 : 16,
+                        transition: reveal.tween(0.2),
+                      }}
+                      transition={{
+                        layout: reveal.spring,
+                        default: reveal.reduced
+                          ? reveal.spring
+                          : { ...reveal.spring, delay: index * 0.04 },
+                      }}
+                      className={clsx(
+                        "leaderboard-row relative flex w-full flex-col gap-1 px-3 py-2 text-base sm:px-4 sm:text-3xl lg:text-[clamp(1.5rem,4vh,4rem)]",
+                        isDisplay && index >= visibleRows && "lg:invisible",
                       )}
-                    </div>
-
-                    {/* Achievement chips — staggered spring after rank animation */}
-                    {achievements && (
-                      <div className="flex min-h-7 flex-wrap items-center gap-1 pl-1">
-                        <AchievementChips
-                          achievementIds={achievements}
-                          show={chipsVisible}
-                          mergedList={mergedList}
-                        />
+                    >
+                      {/* Main row: rank + avatar + name + streak + points */}
+                      <div className="flex w-full items-center justify-between gap-2 sm:gap-3">
+                        <span className="flex min-w-0 items-center gap-1 sm:gap-2">
+                          <span className="shrink-0 tabular-nums">
+                            <span className="sr-only">
+                              {t("game:leaderboard.place", { rank: displayedRanks[index] })}
+                            </span>
+                            <span aria-hidden="true">{displayedRanks[index]}</span>
+                          </span>
+                          <Avatar src={avatar} name={username} size={36} />
+                          <span className="min-w-0 max-sm:line-clamp-2 max-sm:wrap-anywhere sm:truncate" title={username}>{username}</span>
+                          <StreakBadge streak={streak} />
+                          {emphasize && (
+                            <RankDeltaChip move={rank.move} delta={rank.delta} />
+                          )}
+                        </span>
+                        {isAnimating ? (
+                          <AnimatedPoints
+                            from={oldPoints.get(id) ?? 0}
+                            to={newPoints.get(id) ?? 0}
+                            className="shrink-0 tabular-nums"
+                          />
+                        ) : (
+                          <span className="shrink-0 tabular-nums">
+                            {points}
+                          </span>
+                        )}
                       </div>
-                    )}
 
-                    {/* Climber flash: a scale would be cut off by the list's edge.
-                        The tint comes from the opacity, as Chrome 100 has no
-                        color-mix() and would paint the opacity utility solid. */}
-                    {climbing && !reveal.reduced && (
-                      <motion.span
-                        data-testid="climber-flash"
-                        aria-hidden="true"
-                        className="pointer-events-none absolute inset-0 rounded-[inherit] bg-rank-up"
-                        initial={{ opacity: 0 }}
-                        animate={{ opacity: [0, 0.25, 0] }}
-                        transition={{ duration: 0.6, ease: EASE.out }}
-                      />
-                    )}
-                  </motion.div>
-                )
-              },
-            )}
-          </AnimatePresence>
+                      {/* Achievement chips — staggered spring after rank animation */}
+                      {achievements && (
+                        <div className="flex min-h-7 flex-wrap items-center gap-1 pl-1">
+                          <AchievementChips
+                            achievementIds={achievements}
+                            show={chipsVisible}
+                            mergedList={mergedList}
+                          />
+                        </div>
+                      )}
+
+                      {/* Climber flash: a scale would be cut off by the list's edge.
+                          The tint comes from the opacity, as Chrome 100 has no
+                          color-mix() and would paint the opacity utility solid. */}
+                      {climbing && !reveal.reduced && (
+                        <motion.span
+                          data-testid="climber-flash"
+                          aria-hidden="true"
+                          className="pointer-events-none absolute inset-0 rounded-[inherit] bg-rank-up"
+                          initial={{ opacity: 0 }}
+                          animate={{ opacity: [0, 0.25, 0] }}
+                          transition={{ duration: 0.6, ease: EASE.out }}
+                        />
+                      )}
+                    </motion.div>
+                  )
+                },
+              )}
+            </AnimatePresence>
+          </div>
         </div>
       </div>
-      <p className="hidden min-h-7 shrink-0 pt-1 text-center text-base font-medium text-field-ink lg:block">
-        {remaining > 0 && t("game:leaderboard.andMore", { count: remaining })}
-      </p>
+      {isDisplay && (
+        <p className="hidden min-h-12 shrink-0 pt-1 text-center font-medium leading-none text-field-ink lg:block lg:text-[clamp(1.25rem,2.5vh,2.5rem)]">
+          {remaining > 0 && t("game:leaderboard.andMore", { count: remaining })}
+        </p>
+      )}
     </section>
   )
 }

@@ -631,6 +631,23 @@ mod tests {
     }
 
     #[test]
+    fn hardest_question_tie_goes_to_the_earlier_question() {
+        // New maps exercise different iteration orders for the tied questions.
+        for _ in 0..32 {
+            let mut state = GameState::new(fixture_quizz(), vec![]);
+            state.question_stats.extend(
+                [(0, 3, 5), (1, 2, 5), (4, 4, 10)]
+                    .map(|(index, correct, total)| (index, QuestionStat { correct, total })),
+            );
+
+            let recap = state.build_manager_recap();
+            let question = recap.hardest_question.unwrap();
+            assert_eq!(question.question_index, 1);
+            assert_eq!(question.correct_pct, 40.0);
+        }
+    }
+
+    #[test]
     fn wp_n3_default_config_zero_bonus_points() {
         let quiz = fixture_quizz();
         let mut state = GameState::new(quiz, vec![make_player("p1", "Alice")]);
