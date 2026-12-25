@@ -247,9 +247,9 @@ impl RateLimiter {
         }
     }
 
-    /// Check if a PIN validation is allowed for the given key (assignment:student).
-    /// Stores the key and increments its counter ONLY on failed validations.
-    /// Returns false if rate-limited (too many failures), true if allowed.
+    /// Check a caller-provided assignment/student, class game/client, or display source key.
+    /// Only failures are stored and counted. The fourth failure within 60 seconds
+    /// trips the limit. New keys are denied if the table is full and no entry can be evicted.
     pub fn check_pin_rate(&self, key: &str, failed: bool) -> bool {
         let now = get_now_ms();
         if let Ok(mut map) = self.pin_by_key.lock() {

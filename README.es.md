@@ -13,9 +13,9 @@
 ![Rust](https://img.shields.io/badge/Rust-CE422B?logo=rust&logoColor=white)
 ![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?logo=typescript&logoColor=white)
 ![PWA](https://img.shields.io/badge/PWA-5A0FC8?logo=pwa&logoColor=white)
-![6165 pruebas superadas](https://img.shields.io/badge/tests-6165%20passed-3DBFA0)
+![6471 pruebas superadas](https://img.shields.io/badge/tests-6471%20passed-3DBFA0)
 
-**[▶ Demo en vivo](https://rust.razzoozle.xyz)** · **[🌐 Galería](https://joehomeskillet.github.io/Razzoozle/)** · **[📚 Documentación](docs/)** · **[Reportar un problema](https://github.com/joehomeskillet/Razzoozle/issues)** · *derivado de [Ralex91/Razzia](https://github.com/Ralex91/Razzia)*
+**[🌐 Galería](https://joehomeskillet.github.io/Razzoozle/)** · **[📚 Documentación](docs/)** · **[Reportar un problema](https://github.com/joehomeskillet/Razzoozle/issues)** · *derivado de [Ralex91/Razzia](https://github.com/Ralex91/Razzia)*
 
 </div>
 
@@ -74,7 +74,7 @@ Abre `/manager` a través del proxy inverso. El proxy debe reescribir `/_rust/so
 | 🏆 | **Gamificación** — 14 logros, medallas, rachas, confeti y campanas de sonido, más una galería personal de trofeos. |
 | 🥇 | **Resumen de premios de fin de juego** — una secuencia de superlativos animados (dedo más rápido, mayor escalador, racha más larga, niño regreso…) mostrando avatar y nombre de cada ganador, auto-paced en autoplay. |
 | 👥 | **Modos de juego y equipo** — cuestionario clásico más 3 modos visuales (`pyramidClimb`, `deepSeaEscape`, `flowerBattle`), equipos rojo / azul / verde / amarillo (`self` o `auto` + equilibrio), puntuación (`speed` vs `accuracy`), pantallas finales (`full`/`top3`/`private`) y modo de baja latencia (`lowLatencyMode`). |
-| 📱 | **Individual, práctica y estudio** — practica cualquier cuestionario en `/quizz/:id/solo` (con historial de puntuaciones) o `/quizz/:id/practice`. El estudio (`/quizz/:id/study`) es distinto: muestra las soluciones, por lo que el servidor comprueba antes el acceso. Con base de datos, la página de estudio solo abre cuestionarios con visibilidad `public` y recibe HTTP 403 para todos los demás; los cuestionarios guardados tienen `org` por defecto. |
+| 📱 | **Individual, práctica y estudio** — juega en solitario en `/quizz/:id/solo` (con historial de puntuaciones) o `/quizz/:id/practice`. El modo individual muestra la solución tras una respuesta incorrecta si tienes permiso para verla. El modo estudio (`/quizz/:id/study`) muestra las soluciones desde el principio. Con una base de datos, los visitantes anónimos pueden estudiar los cuestionarios públicos. El valor predeterminado de los cuestionarios guardados es `org`. |
 | 🏫 | **Modo de clase para escuelas** — un modo de maestro opcional: crear clases, gestionar una lista de estudiantes (agregar estudiantes, moverlos entre clases, eliminar), dar a cada estudiante su propio PIN de 4 emojis y asignar un cuestionario a una clase completa con fecha límite, límite de intentos y seguimiento de resultados pseudónimo consciente de privacidad. |
 | ✍️ | **Diecisiete tipos de preguntas** — `choice`, `boolean`, `slider`, `multiple-select`, `type-answer`, `sentence-builder`, `mathematik`, `wortarten`, `sequencing`, `fill-blank`, `matching`, `drop-pin` y 5 formatos sin puntuación (`poll`, `word-cloud`, `brainstorm`, `confidence`, `micro-lesson`), además de los azulejos de respuesta de color clásicos. |
 | 📳 | **Háptica móvil** — vibración opcional en los teléfonos de los jugadores para la cuenta atrás y las respuestas, compatible con el movimiento reducido. |
@@ -85,7 +85,7 @@ Abre `/manager` a través del proxy inverso. El proxy debe reescribir `/_rust/so
 | 📺 | **Kiosko de proyector + recuperación tras reinicio** — vistas `/display` y `/satellite`, modo de baja latencia, puntos de control automáticos del estado de juego y de la bandeja de salida de resultados, gracia de reconexión (`10 s`) y servidor MCP para el control con herramientas de IA. |
 | 🎛️ | **Consola unificada del moderador** — una UI del moderador rediseñada con sistema basado en filas, acciones de selección múltiple, operaciones masivas y controles consistentes en todas las `17` pestañas integradas. |
 
-Las suites de pruebas locales registraron **6165 pruebas superadas**: 229 en `@razzoozle/common`, 4546 en `@razzoozle/web` y 1390 en la ejecución predeterminada del workspace de Rust. El total excluye 5 pruebas omitidas y 1 pendiente de la suite web, además de 128 pruebas de Rust ignoradas. Las pruebas de integración con PostgreSQL se ejecutan por separado en `rust/gate.sh`.
+La versión 3 registró **6471 pruebas superadas** (4795 de web, 229 de common y 1447 en la ejecución predeterminada del workspace de Rust). Las pruebas de integración con PostgreSQL se ejecutan por separado con `rust/gate.sh`.
 
 Las protecciones del servidor incluyen una lista de permitidos contra path traversal, límites de 100 partidas activas y 200 jugadores por partida, límites de 1200 solicitudes individuales por minuto y clave y de 60 creaciones de partidas por hora y cuenta, limitación de intentos de inicio de sesión y de PIN, y tokens de anfitrión emitidos por el servidor. La imagen Docker incluye una comprobación de actividad (`rust/Dockerfile`). Probado históricamente con **600 jugadores concurrentes**.
 
