@@ -13,9 +13,9 @@
 //!
 //! During an Experience game, only the manager receives `SHOW_RESPONSES`.
 //! Paired displays receive content-free `game:experience`. Authoritative Flower
-//! Growth/Sun/Offers/Victory mutate only in `after_reveal_tick`, so:
+//! Growth/Sun/Offers/Victory mutate only in `apply_reveal_tick`, so:
 //! 1. `send_status_to_manager(SHOW_RESPONSES)` → `answers_locked` (pre-tick)
-//! 2. `after_reveal_tick` mutates state + player statuses
+//! 2. `apply_reveal_tick` mutates state + player statuses
 //! 3. `emit_post_reveal_resolution` → `resolution` from **post-tick** state
 //! 4. If the tick finishes the game, `game_complete` is final — no later resolution
 //!
@@ -180,7 +180,7 @@ fn status_to_experience_phase(status: &GameStatus) -> Option<ExperiencePhase> {
 /// Manager-only STATUS path experience phase.
 ///
 /// `Resolution` is **not** emitted here — authoritative post-reveal state
-/// (FlowerBattle growth/sun/offers/victory) lands only after `after_reveal_tick`.
+/// (FlowerBattle growth/sun/offers/victory) lands only after `apply_reveal_tick`.
 /// Lifecycle owns [`emit_post_reveal_resolution`].
 fn manager_status_experience_phase(status: &GameStatus) -> Option<ExperiencePhase> {
     match status_to_experience_phase(status) {
@@ -403,7 +403,7 @@ fn emit_experience_to_display_room(
         .ok();
 }
 
-/// After `after_reveal_tick`: emit personalized-display `resolution` from post-tick state,
+/// After `apply_reveal_tick`: emit personalized-display `resolution` from post-tick state,
 /// plus each PyramidClimb player's own status (no-op in other modes).
 /// No-op when Classic/None or when the tick already finished the game.
 pub fn emit_post_reveal_resolution(io: &SocketIo, game_ref: &Arc<Mutex<Game>>, game_id: &str) {
@@ -778,7 +778,7 @@ fn recorded_status_to_experience_phase(
     }
 }
 
-fn reconnect_experience_transitions(
+pub(super) fn reconnect_experience_transitions(
     game: &Game,
     was_display_member: bool,
 ) -> Vec<ExperienceTransition> {
@@ -1081,7 +1081,7 @@ fn emit_flb_player_statuses_to_socket(socket: &SocketRef, game: &Game) {
 ///
 /// Does **not** require a connected manager socket (display emit still runs).
 /// Does **not** emit `resolution` — that is owned by
-/// [`emit_post_reveal_resolution`] after `after_reveal_tick`.
+/// [`emit_post_reveal_resolution`] after `apply_reveal_tick`.
 pub fn send_status_to_manager(
     io: &SocketIo,
     game_ref: &Arc<Mutex<Game>>,

@@ -114,7 +114,11 @@ async fn concurrent_logins_keep_the_account_session_cap() {
 async fn concurrent_database_sessions_keep_the_account_session_cap() {
     use std::time::Duration;
 
-    let (pool, _, user_id, _) = setup().await;
+    let (pool, _, user_id, username) = setup().await;
+    let (_, hash, _, _) = users::find_user_for_login(&pool, &username)
+        .await
+        .unwrap()
+        .unwrap();
     for _ in 0..30 {
         users::mint_session(&pool, user_id, 7).await.unwrap();
     }
@@ -130,9 +134,9 @@ async fn concurrent_database_sessions_keep_the_account_session_cap() {
     // open_session's account lock should keep these calls waiting.
     let openings = async {
         tokio::join!(
-            users::open_session(&pool, user_id, 7, &[], &[]),
-            users::open_session(&pool, user_id, 7, &[], &[]),
-            users::open_session(&pool, user_id, 7, &[], &[]),
+            users::open_session(&pool, user_id, &hash, 7, &[], &[]),
+            users::open_session(&pool, user_id, &hash, 7, &[], &[]),
+            users::open_session(&pool, user_id, &hash, 7, &[], &[]),
         )
     };
     tokio::pin!(openings);
@@ -152,7 +156,50 @@ async fn concurrent_database_sessions_keep_the_account_session_cap() {
     assert_eq!(kept, 30);
     assert!([first, second, third]
         .into_iter()
-        .all(|result| result.unwrap().is_some()));
+        .all(|result| matches!(result.unwrap(), users::OpenSession::Created { .. })));
+}
+
+#[tokio::test]
+#[ignore = "requires disposable PostgreSQL"]
+async fn rf8_session_open_rechecks_the_verified_account() {
+    let (pool, _, user_id, username) = setup().await;
+    let (_, old_hash, _, _) = users::find_user_for_login(&pool, &username)
+        .await
+        .unwrap()
+        .unwrap();
+    let permit = users::password_permit().await.unwrap();
+    assert!(users::verify_password(permit, old_hash.clone(), PASSWORD)
+        .await
+        .unwrap());
+    users::mint_session(&pool, user_id, 7).await.unwrap();
+    assert!(
+        users::set_password_and_revoke(&pool, user_id, "new-test-password", None, None)
+            .await
+            .unwrap()
+    );
+    let reset_result = users::open_session(&pool, user_id, &old_hash, 7, &[], &[])
+        .await
+        .unwrap();
+
+    let (_, current_hash, _, _) = users::find_user_for_login(&pool, &username)
+        .await
+        .unwrap()
+        .unwrap();
+    users::set_user_active(&pool, user_id, false).await.unwrap();
+    let disabled_result = users::open_session(&pool, user_id, &current_hash, 7, &[], &[])
+        .await
+        .unwrap();
+    let kept = count_sessions(&pool, user_id).await;
+    delete_user(&pool, user_id).await;
+    assert!(matches!(
+        reset_result,
+        users::OpenSession::CredentialsChanged
+    ));
+    assert!(matches!(
+        disabled_result,
+        users::OpenSession::CredentialsChanged
+    ));
+    assert_eq!(kept, 0);
 }
 
 #[tokio::test]
@@ -163,6 +210,20 @@ async fn logins_elsewhere_keep_the_session_that_hosts_a_game() {
     let host = login(&state, &username).await;
 
     add_quiz(&state).await;
+    let quiz_id = format!("session-{user_id}");
+    sqlx::query(
+        "INSERT INTO quizzes (id, subject, questions, owner_id) VALUES ($1, 'Sessions', '[]', $2)",
+    )
+    .bind(&quiz_id)
+    .bind(user_id)
+    .execute(&pool)
+    .await
+    .unwrap();
+    {
+        let mut registry = state.registry.write().await;
+        let quiz = registry.quizzes.remove("q").unwrap();
+        registry.quizzes.insert(quiz_id.clone(), quiz);
+    }
     let (client, io, socket, server) = PollingSocketClient::connect().await;
     let _server = AbortOnDrop(server);
     state.io = io.clone();
@@ -179,14 +240,13 @@ async fn logins_elsewhere_keep_the_session_that_hosts_a_game() {
         },
     );
     client
-        .emit(constants::game::CREATE, serde_json::json!("q"))
+        .emit(constants::game::CREATE, serde_json::json!(quiz_id))
         .await;
-    while !client
+    assert!(client
         .poll_events()
         .await
         .iter()
-        .any(|(event, _)| event == constants::manager::GAME_CREATED)
-    {}
+        .any(|(event, _)| event == constants::manager::GAME_CREATED));
 
     age_all_sessions(&pool, user_id).await;
     for _ in 0..30 {
@@ -196,6 +256,11 @@ async fn logins_elsewhere_keep_the_session_that_hosts_a_game() {
     let host_signed_in = is_signed_in(&pool, &host).await;
     let idle_signed_in = is_signed_in(&pool, &idle).await;
     let kept = count_sessions(&pool, user_id).await;
+    sqlx::query("DELETE FROM quizzes WHERE id = $1")
+        .bind(&quiz_id)
+        .execute(&pool)
+        .await
+        .unwrap();
     delete_user(&pool, user_id).await;
     assert!(host_signed_in, "the hosting session was signed out");
     assert!(!idle_signed_in, "the cap no longer drops idle sessions");

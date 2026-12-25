@@ -27,7 +27,7 @@ use axum::http::HeaderMap;
 
 use crate::db::users::AuthUser;
 
-fn manager_token(headers: &HeaderMap) -> &str {
+pub(crate) fn manager_token(headers: &HeaderMap) -> &str {
     // WP-0: Bearer token first, then X-Manager-Token fallback.
     if let Some(auth_header) = headers.get("authorization") {
         if let Ok(auth_str) = auth_header.to_str() {

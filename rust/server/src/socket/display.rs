@@ -310,16 +310,19 @@ pub(super) fn emit_muted(socket: &SocketRef, game: &Game) {
 /// an experience transition; without one it stays on the idle spinner until the
 /// next phase. All modes share the lobby. Once started, experience modes get
 /// the content-free transition.
-fn emit_join_snapshot(socket: &SocketRef, game: &Game) {
+fn emit_join_snapshot(socket: &SocketRef, game: &Game, was_display_member: bool) {
     emit_muted(socket, game);
     match game.selected_modes.experience_mode {
         Some(mode)
             if game.engine.phase != GamePhase::ShowRoom && mode != ExperienceMode::Classic =>
         {
-            let transition = status_emit::build_current_experience_transition(game, mode);
-            socket
-                .emit(constants::experience::TRANSITION, &transition)
-                .ok();
+            for transition in
+                status_emit::reconnect_experience_transitions(game, was_display_member)
+            {
+                socket
+                    .emit(constants::experience::TRANSITION, &transition)
+                    .ok();
+            }
             if let Some(completed) =
                 crate::socket::lifecycle::flower_battle_emit::completed_payload(game)
             {
@@ -399,7 +402,10 @@ fn attach_display(
     }
 
     let game_id = &game.game_id;
-    for room in socket.rooms().unwrap_or_default() {
+    let display_room = format!("display:{game_id}");
+    let rooms = socket.rooms().unwrap_or_default();
+    let was_display_member = rooms.iter().any(|room| room.as_ref() == display_room);
+    for room in rooms {
         if let Some(previous_game) = room
             .strip_prefix("display:")
             .filter(|id| *id != game_id.as_str())
@@ -410,12 +416,10 @@ fn attach_display(
             broadcast_status(io.clone(), registry.clone(), previous_game.to_owned());
         }
     }
-    socket
-        .join([game_id.clone(), format!("display:{game_id}")])
-        .ok();
+    socket.join([game_id.clone(), display_room]).ok();
     pairing.remove_socket_codes(&socket_id);
     pairing.register_display(socket_id, game_id.clone(), name, io, registry);
-    emit_join_snapshot(socket, game);
+    emit_join_snapshot(socket, game, was_display_member);
     socket
         .emit(
             constants::display::PAIR_SUCCESS,
@@ -466,7 +470,7 @@ pub(crate) async fn resend_join_snapshot(
     let Some(_pairing) = lock_display_pairing(socket, game_id, false) else {
         return false;
     };
-    emit_join_snapshot(socket, &game);
+    emit_join_snapshot(socket, &game, true);
     true
 }
 
@@ -1032,6 +1036,64 @@ mod tests {
         fixture.join_by_pin(1).await;
 
         assert!(PAIRING_REGISTRY.lock().unwrap().get_code(code).is_none());
+    }
+
+    #[tokio::test]
+    async fn rf8_code_pairing_and_reconnect_replay_resolution() {
+        for (auto, paused) in [(false, false), (false, true), (true, false), (true, true)] {
+            let fixture = DisplayFixture::new(3, false).await;
+            fixture.register_as(1, "rf8-beamer");
+            fixture.register_as(2, "rf8-beamer");
+            let game_ref = fixture
+                .registry
+                .read()
+                .await
+                .get_game_by_id(&fixture.game_id)
+                .unwrap();
+            {
+                let mut game = game_ref.lock().unwrap();
+                game.selected_modes.experience_mode = Some(ExperienceMode::PyramidClimb);
+                game.engine.phase = GamePhase::ShowResult;
+                game.auto_mode = auto;
+                game.paused = paused;
+                let status = crate::socket::reveal_helpers::build_manager_show_responses(&game);
+                game.record_last_manager_status(&status);
+            }
+            crate::socket::status_emit::emit_post_reveal_resolution(
+                &fixture.io,
+                &game_ref,
+                &fixture.game_id,
+            );
+            let display = &fixture.clients[1];
+            display.emit(constants::display::REGISTER, json!({})).await;
+            let registered = wait_for(display, constants::display::REGISTERED).await;
+            let code = &payload(&registered, constants::display::REGISTERED).unwrap()["code"];
+            fixture.clients[0]
+                .emit(
+                    constants::display::PAIR,
+                    json!({
+                        "code": code, "gameId": fixture.game_id, "hostToken": fixture.host_token
+                    }),
+                )
+                .await;
+            let paired = wait_for(display, constants::display::PAIR_SUCCESS).await;
+            let token = payload(&paired, constants::display::PAIR_SUCCESS).unwrap()["displayToken"]
+                .as_str()
+                .unwrap();
+            let rejoined = fixture.reconnect_display(2, &fixture.game_id, token).await;
+            for events in [&paired, &rejoined] {
+                let phases: Vec<_> = events
+                    .iter()
+                    .filter(|(event, _)| event == constants::experience::TRANSITION)
+                    .map(|(_, data)| data["phase"].as_str().unwrap())
+                    .collect();
+                assert_eq!(
+                    phases,
+                    ["answers_locked", "resolution"],
+                    "auto={auto} paused={paused}"
+                );
+            }
+        }
     }
 
     #[tokio::test]

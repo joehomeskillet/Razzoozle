@@ -82,12 +82,9 @@ pub async fn list(
         }
     };
 
-    let users = db::users::list_users(pool).await.map_err(|e| {
-        json_error_response(
-            StatusCode::INTERNAL_SERVER_ERROR,
-            format!("Failed to list users: {}", e),
-        )
-    })?;
+    let users = db::users::list_users(pool)
+        .await
+        .map_err(|e| super::json_internal_error("Failed to list users", e))?;
 
     Ok(Json(users))
 }
@@ -149,11 +146,8 @@ async fn create_after_auth(
                 db::users::USERNAME_TAKEN,
             ));
         }
-        Err(PasswordError::Failed(_)) => {
-            return Err(json_error_response(
-                StatusCode::INTERNAL_SERVER_ERROR,
-                "Failed to create user",
-            ));
+        Err(PasswordError::Failed(error)) => {
+            return Err(super::json_internal_error("Failed to create user", error));
         }
     };
 
@@ -222,10 +216,7 @@ pub async fn disable(
                 "Cannot deactivate the last active admin",
             ))
         }
-        Err(e) => Err(json_error_response(
-            StatusCode::INTERNAL_SERVER_ERROR,
-            format!("Failed to disable user: {}", e),
-        )),
+        Err(e) => Err(super::json_internal_error("Failed to disable user", e)),
     }
 }
 
@@ -258,12 +249,7 @@ pub async fn enable(
 
     db::users::set_user_active(pool, id, true)
         .await
-        .map_err(|e| {
-            json_error_response(
-                StatusCode::INTERNAL_SERVER_ERROR,
-                format!("Failed to enable user: {}", e),
-            )
-        })?;
+        .map_err(|e| super::json_internal_error("Failed to enable user", e))?;
 
     Ok(StatusCode::OK)
 }
@@ -328,10 +314,7 @@ pub async fn delete_user_handler(
                 "Cannot delete the last active admin",
             ))
         }
-        Err(e) => Err(json_error_response(
-            StatusCode::INTERNAL_SERVER_ERROR,
-            format!("Failed to delete user: {}", e),
-        )),
+        Err(e) => Err(super::json_internal_error("Failed to delete user", e)),
     }
 }
 
@@ -392,12 +375,9 @@ pub async fn bulk_activate(
         }
     };
 
-    let result = db::users::bulk_activate(pool, req.ids).await.map_err(|e| {
-        json_error_response(
-            StatusCode::INTERNAL_SERVER_ERROR,
-            format!("Failed to bulk-activate users: {}", e),
-        )
-    })?;
+    let result = db::users::bulk_activate(pool, req.ids)
+        .await
+        .map_err(|e| super::json_internal_error("Failed to bulk-activate users", e))?;
 
     info!(
         "bulk-activate: succeeded={}, failed={}",
@@ -438,12 +418,7 @@ pub async fn bulk_deactivate(
 
     let result = db::users::bulk_deactivate(pool, admin.user_id, req.ids)
         .await
-        .map_err(|e| {
-            json_error_response(
-                StatusCode::INTERNAL_SERVER_ERROR,
-                format!("Failed to bulk-deactivate users: {}", e),
-            )
-        })?;
+        .map_err(|e| super::json_internal_error("Failed to bulk-deactivate users", e))?;
 
     if !result.skipped.is_empty() {
         warn!(
@@ -492,12 +467,7 @@ pub async fn bulk_delete(
 
     let result = db::users::bulk_delete(pool, admin.user_id, req.ids)
         .await
-        .map_err(|e| {
-            json_error_response(
-                StatusCode::INTERNAL_SERVER_ERROR,
-                format!("Failed to bulk-delete users: {}", e),
-            )
-        })?;
+        .map_err(|e| super::json_internal_error("Failed to bulk-delete users", e))?;
 
     if !result.skipped.is_empty() {
         warn!(
@@ -564,10 +534,9 @@ async fn reset_password_after_auth(
         .await
         .map_err(|e| match e {
             PasswordError::Unavailable => password_unavailable(),
-            PasswordError::Failed(e) => json_error_response(
-                StatusCode::INTERNAL_SERVER_ERROR,
-                format!("Failed to reset password and revoke sessions: {}", e),
-            ),
+            PasswordError::Failed(e) => {
+                super::json_internal_error("Failed to reset password and revoke sessions", e)
+            }
         })?;
 
     Ok(StatusCode::OK)
@@ -636,12 +605,7 @@ async fn change_password_after_auth(
     .bind(user_id)
     .fetch_optional(pool)
     .await
-    .map_err(|e| {
-        json_error_response(
-            StatusCode::INTERNAL_SERVER_ERROR,
-            format!("Database error: {}", e),
-        )
-    })?
+    .map_err(|e| super::json_internal_error("Database error", e))?
     .ok_or_else(|| json_error_response(StatusCode::UNAUTHORIZED, "User not found or inactive"))?;
 
     // Verify current password
@@ -671,10 +635,9 @@ async fn change_password_after_auth(
     .await
     .map_err(|e| match e {
         PasswordError::Unavailable => password_unavailable(),
-        PasswordError::Failed(e) => json_error_response(
-            StatusCode::INTERNAL_SERVER_ERROR,
-            format!("Failed to change password and revoke sessions: {}", e),
-        ),
+        PasswordError::Failed(e) => {
+            super::json_internal_error("Failed to change password and revoke sessions", e)
+        }
     })?;
     if !changed {
         // Another change or an admin reset came first.

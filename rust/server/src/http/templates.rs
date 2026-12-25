@@ -337,36 +337,20 @@ fn create_template_in_dir(
     });
 
     // Atomic write: tmp + rename
-    fs::create_dir_all(dir).map_err(|e| {
-        (
-            StatusCode::INTERNAL_SERVER_ERROR,
-            format!("Failed to create templates directory: {e}"),
-        )
-    })?;
+    fs::create_dir_all(dir)
+        .map_err(|e| super::internal_error("Failed to create templates directory", e))?;
 
     let tmp_path = dir.join(format!("{}.json.tmp", id));
     let final_path = dir.join(format!("{}.json", id));
 
-    let json_str = serde_json::to_string_pretty(&template).map_err(|e| {
-        (
-            StatusCode::INTERNAL_SERVER_ERROR,
-            format!("Failed to serialize template: {e}"),
-        )
-    })?;
+    let json_str = serde_json::to_string_pretty(&template)
+        .map_err(|e| super::internal_error("Failed to serialize template", e))?;
 
-    fs::write(&tmp_path, json_str).map_err(|e| {
-        (
-            StatusCode::INTERNAL_SERVER_ERROR,
-            format!("Failed to write template: {e}"),
-        )
-    })?;
+    fs::write(&tmp_path, json_str)
+        .map_err(|e| super::internal_error("Failed to write template", e))?;
 
-    fs::rename(&tmp_path, &final_path).map_err(|e| {
-        (
-            StatusCode::INTERNAL_SERVER_ERROR,
-            format!("Failed to rename template file: {e}"),
-        )
-    })?;
+    fs::rename(&tmp_path, &final_path)
+        .map_err(|e| super::internal_error("Failed to rename template file", e))?;
 
     let full = TemplateFull {
         id,
@@ -428,26 +412,14 @@ fn update_template_in_dir(
     // Atomic write: tmp + rename
     let tmp_path = path.with_file_name(format!("{}.json.tmp", id));
 
-    let json_str = serde_json::to_string_pretty(&template).map_err(|e| {
-        (
-            StatusCode::INTERNAL_SERVER_ERROR,
-            format!("Failed to serialize template: {e}"),
-        )
-    })?;
+    let json_str = serde_json::to_string_pretty(&template)
+        .map_err(|e| super::internal_error("Failed to serialize template", e))?;
 
-    fs::write(&tmp_path, json_str).map_err(|e| {
-        (
-            StatusCode::INTERNAL_SERVER_ERROR,
-            format!("Failed to write template: {e}"),
-        )
-    })?;
+    fs::write(&tmp_path, json_str)
+        .map_err(|e| super::internal_error("Failed to write template", e))?;
 
-    fs::rename(&tmp_path, &path).map_err(|e| {
-        (
-            StatusCode::INTERNAL_SERVER_ERROR,
-            format!("Failed to rename template file: {e}"),
-        )
-    })?;
+    fs::rename(&tmp_path, &path)
+        .map_err(|e| super::internal_error("Failed to rename template file", e))?;
 
     let full = TemplateFull {
         id,
@@ -476,9 +448,10 @@ pub async fn handle_delete_template(
     let path = templates_dir().join(format!("{}.json", id));
 
     fs::remove_file(&path).map_err(|e| {
+        tracing::warn!(%e, "Template not found or could not be deleted");
         (
             StatusCode::NOT_FOUND,
-            format!("Template not found or could not be deleted: {e}"),
+            "Template not found or could not be deleted".to_string(),
         )
     })?;
 

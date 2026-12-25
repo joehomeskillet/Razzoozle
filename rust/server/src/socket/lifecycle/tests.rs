@@ -1,3 +1,4 @@
+use super::pyramid_items_emit::emit_pyramid_item_grants;
 use super::*;
 use crate::state::{Game, QuizFixture};
 
@@ -18,6 +19,190 @@ async fn registered_game() -> (Arc<RwLock<GameRegistry>>, String, Arc<Mutex<Game
         .unwrap();
     let game_ref = registry.get_game_by_id(&id).unwrap();
     (Arc::new(RwLock::new(registry)), id, game_ref)
+}
+
+#[tokio::test]
+async fn rf8_live_sequence_hides_item_ids() {
+    use crate::socket::status_emit::tests::PollingSocketClient;
+    use crate::socket::test_support::AbortOnDrop;
+    use crate::state::snapshot::{game_from_snapshot, game_to_snapshot};
+    use serde_json::json;
+
+    let (registry, id, game_ref) = registered_game().await;
+    let (clients, io, sockets, server) = PollingSocketClient::connect_many(2).await;
+    let _server = AbortOnDrop(server);
+    let tokens = {
+        let mut game = game_ref.lock().unwrap();
+        let question = &mut game.engine.quiz.questions[0];
+        question.r#type = Some(razzoozle_protocol::quizz::QuestionType::Sequencing);
+        question.items = Some(
+            serde_json::from_value(serde_json::json!([
+                {"id": "1", "label": "First"}, {"id": "2", "label": "Second"}
+            ]))
+            .unwrap(),
+        );
+        question.correct_order = Some(vec!["1".into(), "2".into()]);
+        let tokens: Vec<_> = sockets
+            .iter()
+            .enumerate()
+            .map(|(i, socket)| {
+                socket.join(id.clone()).unwrap();
+                game.add_player(
+                    socket.id.to_string(),
+                    format!("phone-{i}"),
+                    format!("Player {i}"),
+                    None,
+                )
+                .unwrap()
+                .player_token
+                .unwrap()
+            })
+            .collect();
+        game.engine.start().unwrap();
+        game.engine.show_question(0).unwrap();
+        tokens
+    };
+    for (i, socket) in sockets.iter().enumerate() {
+        crate::socket::player::register(
+            socket,
+            crate::socket::HandlerCtx {
+                registry: registry.clone(),
+                io: io.clone(),
+                client_id: format!("phone-{i}"),
+                db_pool: None,
+                session_token: None,
+                satellite_token: None,
+                user_cache: Arc::new(RwLock::new(None)),
+            },
+        );
+    }
+    open_answer_window(&io, &registry, &game_ref, &id, 0)
+        .await
+        .unwrap();
+    let events = clients[0].poll_events().await;
+    let (_, status) = events
+        .iter()
+        .find(|(event, data)| event == constants::game::STATUS && data["name"] == "SELECT_ANSWER")
+        .unwrap();
+    let items = status["data"]["shuffledItems"].as_array().unwrap();
+    assert_eq!(items.len(), 2);
+    assert!(items
+        .iter()
+        .all(|item| item["id"].as_str().unwrap().starts_with("v2:")));
+    let wire_order: Vec<_> = ["First", "Second"]
+        .iter()
+        .map(|label| items.iter().find(|item| item["label"] == *label).unwrap()["id"].clone())
+        .collect();
+    let stored_order = json!(["1", "2"]);
+
+    // Old cached payloads must not leak IDs to a phone joining after a restart.
+    let mut snapshot = game_to_snapshot(&game_ref.lock().unwrap());
+    snapshot["lastManagerStatus"]["data"]["shuffledItems"] = json!([
+        {"id": "1", "label": "First"}, {"id": "2", "label": "Second"}
+    ]);
+    let restored = game_from_snapshot(&snapshot).unwrap();
+    let (_, replay) = restored.manager_reconnect_status();
+    for item in replay["shuffledItems"].as_array().unwrap() {
+        assert!(wire_order.contains(&item["id"]));
+    }
+
+    for (i, order) in [&wire_order[..], stored_order.as_array().unwrap()]
+        .into_iter()
+        .enumerate()
+    {
+        clients[i]
+            .emit(
+                constants::player::SELECTED_ANSWER,
+                json!({
+                    "gameId": id, "data": {
+                        "answerText": json!(order).to_string(), "playerToken": tokens[i],
+                        "clientMessageId": "sequence", "questionIndex": 0
+                    }
+                }),
+            )
+            .await;
+        loop {
+            let events = clients[i].poll_events().await;
+            assert!(
+                !events
+                    .iter()
+                    .any(|(event, _)| event == constants::game::ERROR_MESSAGE),
+                "{events:?}"
+            );
+            if let Some((_, ack)) = events
+                .iter()
+                .find(|(event, _)| event == constants::player::ANSWER_ACK)
+            {
+                assert_eq!(ack["accepted"], true, "{ack}");
+                break;
+            }
+        }
+    }
+    // The snapshot preserves the ID format each phone needs for the reveal.
+    let snapshot = game_to_snapshot(&game_ref.lock().unwrap());
+    *game_ref.lock().unwrap() = game_from_snapshot(&snapshot).unwrap();
+    open_question(&io, &registry, &game_ref, &id, 0)
+        .await
+        .unwrap();
+    perform_reveal_and_broadcast(game_ref.clone(), id, io, true).await;
+    let game = game_ref.lock().unwrap();
+    for (i, order) in [json!(wire_order), stored_order.clone()]
+        .into_iter()
+        .enumerate()
+    {
+        let (_, replay) = game.player_reconnect_status_for(&sockets[i].id.to_string());
+        assert_eq!(replay["correctOrder"], order);
+        assert_eq!(replay["correct"], true);
+    }
+    for answer in &game.engine.questions_history[0].player_answers {
+        assert_eq!(answer.answer_text.as_deref(), Some(r#"["1","2"]"#));
+    }
+}
+
+#[tokio::test]
+async fn rf8_pyramid_snapshot_contains_completed_wager() {
+    use crate::state::snapshot::{game_from_snapshot, game_to_snapshot};
+
+    let (registry, id, game_ref) = registered_game().await;
+    {
+        let mut game = game_ref.lock().unwrap();
+        game.selected_modes.experience_mode = Some(ExperienceMode::PyramidClimb);
+        game.add_player("phone".into(), "ada".into(), "Ada".into(), None)
+            .unwrap();
+        game.engine.players[0].team_id = Some("red".into());
+        game.players[0].team_id = Some("red".into());
+        let question = &mut game.engine.quiz.questions[0];
+        question.r#type = Some(razzoozle_protocol::quizz::QuestionType::Choice);
+        question.solutions = Some(vec![1]);
+        game.engine.start().unwrap();
+        game.engine.show_question(0).unwrap();
+    }
+    let (_, io) = SocketIo::builder().build_layer();
+    io.ns("/", |_socket: socketioxide::extract::SocketRef| {});
+    open_answer_window(&io, &registry, &game_ref, &id, 0)
+        .await
+        .unwrap();
+    {
+        let mut game = game_ref.lock().unwrap();
+        game.engine
+            .record_answer("ada", Some(1), None, None)
+            .unwrap();
+        game.pyramid_confidence_votes.insert(
+            "ada".into(),
+            (razzoozle_protocol::player::PyramidConfidenceLevel::High, 0),
+        );
+    }
+    // A restart before the reveal keeps the wager, and the reveal scores it once.
+    let snapshot = game_to_snapshot(&game_ref.lock().unwrap());
+    assert_eq!(snapshot["phase"], "SELECT_ANSWER");
+    *game_ref.lock().unwrap() = game_from_snapshot(&snapshot).unwrap();
+    open_question(&io, &registry, &game_ref, &id, 0)
+        .await
+        .unwrap();
+    perform_reveal_and_broadcast(game_ref.clone(), id, io, true).await;
+    let snapshot = game_to_snapshot(&game_ref.lock().unwrap());
+    assert_eq!(snapshot["phase"], "SHOW_RESULT");
+    assert_eq!(snapshot["pyramidConfidencePoints"]["red"], 500);
 }
 
 async fn reading_round(

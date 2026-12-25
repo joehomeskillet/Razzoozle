@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use std::net::SocketAddr;
 
 use super::{AppState, RATE_LIMITER};
-use crate::db;
+use crate::db::{self, users::OpenSession};
 
 #[derive(Debug, Deserialize)]
 pub struct LoginRequest {
@@ -56,8 +56,9 @@ async fn handle_login_impl(
     // Attempt to find the user
     let user = match db::users::find_user_for_login(pool, &req.username).await {
         Ok(user) => user,
-        Err(_) => {
+        Err(error) => {
             // DB error; fail closed
+            tracing::warn!(%error, "Login could not load account");
             return Err((
                 StatusCode::UNAUTHORIZED,
                 "Invalid username or password".to_string(),
@@ -65,17 +66,23 @@ async fn handle_login_impl(
         }
     };
 
-    let user_row = check_credentials(user, &req.password, client_key).await?;
+    let (user_id, verified_hash) = check_credentials(user, &req.password, client_key).await?;
 
     // Mint a 7-day session token
     let opened = {
-        let _cap = db::users::session_cap_for(user_row.0).write_owned().await;
+        let _cap = db::users::session_cap_for(user_id).write_owned().await;
         let (leading, away) = state.registry.read().await.hosting_sessions(&state.io);
-        db::users::open_session(pool, user_row.0, 7, &leading, &away).await
+        db::users::open_session(pool, user_id, &verified_hash, 7, &leading, &away).await
     };
-    let token = match opened {
-        Ok(Some(t)) => t,
-        Ok(None) => {
+    let (token, role) = match opened {
+        Ok(OpenSession::Created { token, role }) => (token, role),
+        Ok(OpenSession::CredentialsChanged) => {
+            return Err((
+                StatusCode::UNAUTHORIZED,
+                "Invalid username or password".to_string(),
+            ));
+        }
+        Ok(OpenSession::AtCapacity) => {
             return Err((
                 StatusCode::CONFLICT,
                 "Every session of this account is leading a game".to_string(),
@@ -93,7 +100,7 @@ async fn handle_login_impl(
 
     Ok(Json(LoginResponse {
         token,
-        role: user_row.1,
+        role,
         username: req.username.clone(),
     }))
 }
@@ -118,20 +125,20 @@ async fn check_credentials(
             "Invalid username or password".to_string(),
         )
     };
-    let Some((user_id, hash, role, active)) = user else {
+    let Some((user_id, hash, _, active)) = user else {
         // User not found; record failure and reject
         return Err(reject());
     };
     // User exists; verify password
     if !active
-        || !db::users::verify_password(permit, hash, password)
+        || !db::users::verify_password(permit, hash.clone(), password)
             .await
             .map_err(unavailable)?
     {
         // Record failure and reject (same message as if user doesn't exist)
         return Err(reject());
     }
-    Ok((user_id, role))
+    Ok((user_id, hash))
 }
 
 /// POST /api/login — authenticate with username and password (production handler).
