@@ -318,10 +318,10 @@
   --status-pending-text: #92400e;
 }
 
-/* Keep the primary theme colour at rest. Older browsers use ink for hover and press. */
+/* Without color-mix, use the primary hover tint directly to keep text legible. */
 :root {
   --button-danger: var(--status-offline-text);
-  --primary-hover: var(--ink);
+  --primary-hover: var(--primary-hover-tint, black);
   --primary-pressed: var(--ink);
   --danger-hover: var(--ink);
   --danger-pressed: var(--ink);
@@ -332,13 +332,15 @@
   }
 }
 .console-shell {
+  --primary-hover-tint: black;
+  --primary-hover: var(--primary-hover-tint);
   --button-danger: var(--status-offline-bg);
   --danger-hover: var(--surface-2);
   --danger-pressed: var(--surface-4);
 }
 @supports (color: color-mix(in srgb, black, white)) {
   :root, .console-shell {
-    --primary-hover: color-mix(in srgb, var(--color-primary), black 10%);
+    --primary-hover: color-mix(in srgb, var(--color-primary), var(--primary-hover-tint, black) 10%);
     --primary-pressed: color-mix(in srgb, var(--color-primary), black 20%);
     --danger-hover: color-mix(in srgb, var(--button-danger), black 15%);
     --danger-pressed: color-mix(in srgb, var(--button-danger), black 25%);
@@ -357,10 +359,6 @@
     button.button-stage:where(:enabled:hover:not([aria-disabled="true"])) { @apply bg-field-cream; }
     button.button-danger:where(:enabled:hover:not([aria-disabled="true"])) { @apply bg-danger-hover; }
     button.button-ghost:where(:enabled:hover:not([aria-disabled="true"])) { @apply bg-surface-3; }
-
-    @supports not (color: color-mix(in srgb, black, white)) {
-      button.button-primary:where(:enabled:hover:not([aria-disabled="true"])) { @apply text-surface; }
-    }
   }
 }
 

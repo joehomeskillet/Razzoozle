@@ -31,10 +31,9 @@ export const applyTheme = (theme: Theme) => {
   const { style } = document.documentElement
   style.setProperty("--color-primary", t.colorPrimary)
   const primary = hexToRgb(t.colorPrimary)
-  style.setProperty(
-    "--primary-contrast-text",
-    primary && relativeLuminance(primary) > BLACK_WHITE_CROSSOVER ? "black" : "white",
-  )
+  const useBlackText = primary !== null && relativeLuminance(primary) > BLACK_WHITE_CROSSOVER
+  style.setProperty("--primary-contrast-text", useBlackText ? "black" : "white")
+  style.setProperty("--primary-hover-tint", useBlackText ? "white" : "black")
   style.setProperty("--color-secondary", t.colorSecondary)
   style.setProperty("--color-text", t.colorText)
   style.setProperty("--color-accent", t.accentColor)
