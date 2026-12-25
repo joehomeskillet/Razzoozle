@@ -991,6 +991,32 @@ test("top3 keeps the fifth player's points in the name bar", async ({ page }) =>
   await expect(page.getByText(/1850/)).toHaveCount(1)
 })
 
+test("an experience finale keeps zero points visible for empty and ambiguous standings", async ({ page }) => {
+  await openStage(page, PHONE, { status: "PARTY", data: null })
+  await expect(page.getByTestId("waiting-room")).toBeVisible()
+  await receive(page, EVENTS.GAME.STATUS, { name: "FINISHED", data: { subject: "Wintertiere", rank: 1 } })
+  const finale = {
+    mode: "deepSeaEscape", phase: "game_complete", phaseStartedAtServerMs: 0, answered: 1, total: 1,
+    terminalView: "final_results",
+  }
+  const footer = page.getByTestId("player-footer")
+  const cardPoints = page.getByText(`0 ${deGame.recap.sticker.points}`, { exact: true })
+  await receive(page, EVENTS.EXPERIENCE.TRANSITION, {
+    ...finale, revision: 1, resultsProjection: { playerRank: 1, displayResults: [] },
+  })
+  await expect(cardPoints).toBeVisible()
+  await expect(footer).toHaveText("Lena")
+
+  const tied = { username: "Lena", points: 0, rank: 1 }
+  await receive(page, EVENTS.EXPERIENCE.TRANSITION, {
+    ...finale, revision: 2, resultsProjection: { playerRank: 1, displayResults: [tied, tied] },
+  })
+  await expect(page.getByTestId("finale-container")).toBeVisible()
+  await expect(footer.getByText("0", { exact: true })).toBeVisible()
+  await expect(cardPoints).toHaveCount(0)
+  await expect(page.getByText("0 Punkte", { exact: true })).toHaveCount(2)
+})
+
 test("finishing restores missed unlocks and opens the gallery without losing the sticker", async ({ page }) => {
   await openStage(page, PHONE, { status: "PARTY", data: null })
   await expect(page.getByTestId("waiting-room")).toBeVisible()
