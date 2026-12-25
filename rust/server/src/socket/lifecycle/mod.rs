@@ -611,9 +611,21 @@ async fn run_lifecycle_from(
         // Notify already armed before leaderboard_view() phase flip (L105-Race safe).
         dwell_auto_or_manual(&game_ref, 3600, LEADERBOARD_DWELL_SECS, abort_leaderboard).await;
 
-        let next_phase = {
-            let mut game = game_ref.lock().unwrap();
-            game.engine.next_or_finish()
+        // The 5s dwell does not watch pause. Recheck under the same lock as
+        // the advance, and drop that lock while waiting for resume — holding
+        // it across the wait would stop resume from taking it.
+        let next_phase = loop {
+            let resume = {
+                let mut game = game_ref.lock().unwrap();
+                if game.paused {
+                    Some(game.pause_resume.clone())
+                } else {
+                    break game.engine.next_or_finish();
+                }
+            };
+            if let Some(resume) = resume {
+                resume.notified().await;
+            }
         };
 
         match next_phase {

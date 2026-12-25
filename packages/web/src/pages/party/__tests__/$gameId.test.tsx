@@ -9,7 +9,7 @@
 // the established pattern in satellite/__tests__/$gameId.test.tsx. No jsdom.
 
 import { renderToStaticMarkup } from "react-dom/server"
-import { beforeEach, describe, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { EVENTS } from "@razzoozle/common/constants"
 import type { ExperienceTransition } from "@razzoozle/common/types/game/experience"
@@ -750,6 +750,71 @@ describe("PlayerGamePage FLOWER_BATTLE handler wiring (FLB-T5)", () => {
       { gameId: "game-a" },
       "game-a",
     )
+  })
+
+  describe("reconnect with a stored power-up vote", () => {
+    const offer = { id: "offer-1", offerType: "fertilizer,sunbeam,acid_rain", expiresAt: 1000 }
+    const selection = { offerId: "offer-1", optionId: "acid_rain", selectedAtServerMs: 1 }
+    const closed = { text: "game:waitingForAnswers" }
+
+    beforeEach(() => {
+      vi.stubGlobal("localStorage", { getItem: () => null })
+    })
+    afterEach(() => {
+      vi.unstubAllGlobals()
+      useAnswerStore.getState().reset()
+    })
+
+    const reconnectInto = (name: Status, data: unknown) =>
+      handlerFor(EVENTS.PLAYER.SUCCESS_RECONNECT)({
+        gameId: "game-a",
+        player: { username: "Ada", points: 0 },
+        status: { name, data },
+        currentQuestion: { current: 2, total: 9 },
+        alreadyAnswered: false,
+        flowerBattlePlayerStatus: makeFlowerStatus({ teamId: "blue" }),
+      })
+
+    it.each([
+      [STATUS.SHOW_PREPARED, {}, { offer, selection: null }],
+      [STATUS.SHOW_QUESTION, {}, { offer, selection: null }],
+      [STATUS.SELECT_ANSWER, {}, { offer, selection: null }],
+      [STATUS.WAIT, closed, { offer, selection: null }],
+      // Result and leaderboard: the question and its target vote were missed.
+      [STATUS.WAIT, { text: "game:waitingToContinue" }, { offer, selection: null }],
+      [STATUS.WAIT, { text: "game:waitingToContinue" }, { offer: null, selection }],
+      [STATUS.FINISHED, {}, { offer, selection: null }],
+    ])("drops the stored vote when the game is in %s %o", (name, data, stored) => {
+      playerStore.flowerBattlePowerup = stored
+      reconnectInto(name, data)
+
+      expect(playerStore.receiveFlowerBattlePowerupApplied).toHaveBeenCalledExactlyOnceWith(
+        { gameId: "game-a" },
+        "game-a",
+      )
+    })
+
+    it("shows the offer the server repeats after the state", () => {
+      playerStore.flowerBattlePowerup = { offer, selection: null }
+      reconnectInto(STATUS.WAIT, { text: "game:waitingToContinue" })
+      const repeated = { gameId: "game-a", teamId: "blue", offer: { ...offer, id: "offer-2" } }
+      handlerFor(EVENTS.FLOWER_BATTLE.POWERUP_OFFERED)(repeated)
+
+      expect(playerStore.receiveFlowerBattlePowerupOffered).toHaveBeenCalledExactlyOnceWith(
+        repeated,
+        "game-a",
+      )
+      expect(playerStore.receiveFlowerBattlePowerupApplied).toHaveBeenCalledBefore(
+        playerStore.receiveFlowerBattlePowerupOffered,
+      )
+    })
+
+    it("keeps the running target vote while the answers are closed", () => {
+      playerStore.flowerBattlePowerup = { offer: null, selection }
+      reconnectInto(STATUS.WAIT, closed)
+
+      expect(playerStore.receiveFlowerBattlePowerupApplied).not.toHaveBeenCalled()
+    })
   })
 
   it("SNAPSHOT ignores empty/short team payloads without throwing", () => {

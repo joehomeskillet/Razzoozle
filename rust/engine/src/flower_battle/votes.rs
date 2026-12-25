@@ -277,6 +277,11 @@ impl VoteState {
         }
     }
 
+    /// The targeted power-up this target vote decides on; `None` for a power-up vote.
+    pub fn pending_option_id(&self) -> Option<&str> {
+        self.pending_option_id.as_deref()
+    }
+
     /// Record or replace a player's vote (upsert). Late / post-eval → error.
     pub fn vote(
         &mut self,
