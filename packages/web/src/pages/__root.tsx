@@ -99,11 +99,10 @@ const GameLayout = () => {
     fetchTheme().then((theme) => {
       // A theme pushed over the socket meanwhile is newer than this answer,
       // and must not lose to the default that a timeout resolves to.
-      if (useThemeStore.getState().loaded) return
-      setTheme(theme)
-      applyTheme(theme)
+      const initialTheme = useThemeStore.getState().initializeTheme(theme)
+      if (initialTheme) applyTheme(initialTheme)
     })
-  }, [setTheme])
+  }, [])
 
   // Live-update when a manager saves a new theme.
   useEvent(EVENTS.MANAGER.THEME, (theme) => {

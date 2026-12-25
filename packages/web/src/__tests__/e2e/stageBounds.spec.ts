@@ -80,6 +80,7 @@ test.beforeAll(async () => {
           import { FinalePresenter } from "@razzoozle/web/features/game/components/display/FinalePresenter"
           import SoloShell from "@razzoozle/web/features/game/components/solo/SoloShell"
           import Answers from "@razzoozle/web/features/game/components/states/Answers"
+          import Question from "@razzoozle/web/features/game/components/states/Question"
           import Responses from "@razzoozle/web/features/game/components/states/Responses"
           import Room from "@razzoozle/web/features/game/components/states/Room"
           import SoloAnswers from "@razzoozle/web/features/game/components/states/SoloAnswers"
@@ -96,6 +97,7 @@ test.beforeAll(async () => {
           const screens = {
             FINISHED: FinalePresenter,
             SELECT_ANSWER: Answers,
+            SHOW_QUESTION: Question,
             SHOW_RESPONSES: Responses,
             SHOW_ROOM: Room,
             WAIT: Wait,
@@ -190,7 +192,7 @@ test.beforeAll(async () => {
 })
 
 interface Stage {
-  status: "SELECT_ANSWER" | "SHOW_RESPONSES" | "SHOW_ROOM" | "SOLO" | "WAIT" | "PARTY"
+  status: "SELECT_ANSWER" | "SHOW_QUESTION" | "SHOW_RESPONSES" | "SHOW_ROOM" | "SOLO" | "WAIT" | "PARTY"
   data: unknown
   manager?: boolean
   /** Paired display: full bleed, without the presenter toolbar. */
@@ -675,6 +677,39 @@ async function expectMediaLoaded(player: Locator, media: string) {
 
 const twoLines = "Welche dieser Städte liegen direkt an der Aare?"
 const threeLines = "Welche dieser vier Schweizer Städte liegen direkt an der Aare und haben eine alte Holzbrücke?"
+
+for (const viewport of PLAYER_VIEWPORTS) {
+  test.describe(`question preview at ${viewport.width}x${viewport.height}`, () => {
+    test.use({ deviceScaleFactor: viewport === PHONE ? 2 : 3 })
+
+    test("reserves space and keeps the timer in place while the image loads", async ({ page }) => {
+      const url = "https://slow-media.invalid/preview.svg"
+      let release = () => {}
+      const imagePending = new Promise<void>((resolve) => { release = resolve })
+      await page.route(url, async (route) => {
+        await imagePending
+        await route.fulfill({
+          contentType: "image/svg+xml",
+          body: '<svg xmlns="http://www.w3.org/2000/svg" width="800" height="600"/>',
+        })
+      })
+      await openStage(page, viewport, {
+        status: "SHOW_QUESTION",
+        data: { question: threeLines, cooldown: 5, media: { type: "image", url } },
+      })
+      const image = page.getByRole("img", { name: threeLines })
+      const timer = page.getByRole("timer")
+      const before = await box(image)
+      const timerTop = (await box(timer)).y
+      release()
+
+      await expectMediaLoaded(image, "image")
+      expect(before.height).toBeGreaterThan(0)
+      expect(await box(image)).toEqual(before)
+      expect((await box(timer)).y).toBe(timerTop)
+    })
+  })
+}
 
 // Chrome 100 drops every rule with :has(), which came with Chrome 105.
 test("the solo image keeps its place without :has() at 375x667", async ({ page }) => {

@@ -100,6 +100,29 @@ describe("backdrop while the theme loads", () => {
     },
   )
 
+  it("combines the first theme.json response with a newer sound upload", async () => {
+    await open("/party/game-a")
+    act(() => useThemeStore.getState().setSound("show", "/theme/new.mp3"))
+    expect(backdrop()).toBe(false)
+
+    await act(async () => {
+      answer({
+        ok: true,
+        json: async () => ({
+          appTitle: "Schule",
+          sounds: { ...DEFAULT_THEME.sounds, show: "/theme/old.mp3", results: "/theme/results.mp3" },
+        }),
+      })
+      await vi.waitFor(() => expect(useThemeStore.getState().loaded).toBe(true))
+    })
+
+    const { theme } = useThemeStore.getState()
+    expect(theme.appTitle).toBe("Schule")
+    expect(theme.sounds.show).toBe("/theme/new.mp3")
+    expect(theme.sounds.results).toBe("/theme/results.mp3")
+    expect(backdrop()).toBe(true)
+  })
+
   it.each([
     ["none", undefined, DEFAULT_THEME.appTitle],
     ["one", "Vom Socket", "Vom Socket"],

@@ -1,5 +1,7 @@
+import { MEDIA_TYPES } from "@razzoozle/common/constants"
+import type { QuestionMedia } from "@razzoozle/common/types/game"
 import clsx from "clsx"
-import { createContext, useContext, useState, type ReactNode } from "react"
+import { createContext, isValidElement, useContext, useState, type ReactNode } from "react"
 import { createPortal } from "react-dom"
 import { motion } from "motion/react"
 import Markdown from "@razzoozle/web/components/Markdown"
@@ -68,6 +70,12 @@ export function QuestionStage({
   // share rows, so the answers stay in view without scrolling.
   const lowSharedRow = !fitContent && media && audience === "player"
 
+  const mediaType = isValidElement<{ media?: QuestionMedia }>(media)
+    ? media.props.media?.type ?? media.type
+    : undefined
+  const video = mediaType === MEDIA_TYPES.VIDEO
+  const visual = video || mediaType === MEDIA_TYPES.IMAGE || mediaType === "img"
+
   // Three lines stay visible for a question that wraps or breaks past two on a phone.
   const reservedLines =
     estimatePhoneQuestionLines(question) > 2 ? "min-h-24 md:min-h-30" : "min-h-16 md:min-h-24"
@@ -117,14 +125,17 @@ export function QuestionStage({
           <motion.div
             variants={reveal.item()}
             className={fitContent
-              // The size does not depend on :has(), which Chrome only knows from 105 on.
-              ? `relative min-h-24 max-h-60 w-full flex-1 max-sm:h-full sm:max-h-100
-                 [@media(height>=36rem)]:max-sm:has-[>video]:min-h-32
-                 [@media(height>=34rem)]:sm:min-h-[clamp(6rem,calc(140dvh-45.5rem),15rem)]
-                 has-[>audio]:h-auto has-[>audio]:min-h-0 has-[>audio]:flex-none
-                 [&>:is(img,video)]:absolute [&>:is(img,video)]:inset-0 [&>:is(img,video)]:m-auto
-                 [&>:is(img,video)]:h-full [&>:is(img,video)]:max-w-full [&>:is(img,video)]:object-contain
-                 [&>video]:p-0 [&>audio]:mx-auto [&>audio]:my-0 [&>audio]:block [&>audio]:w-full [&>audio]:max-w-75`
+              ? clsx(
+                  "relative w-full",
+                  visual
+                    ? `min-h-24 max-h-60 flex-1 max-sm:h-full sm:max-h-100
+                       [@media(height>=34rem)]:sm:min-h-[clamp(6rem,calc(140dvh-45.5rem),15rem)]
+                       [&>:is(img,video)]:absolute [&>:is(img,video)]:inset-0 [&>:is(img,video)]:m-auto
+                       [&>:is(img,video)]:h-full [&>:is(img,video)]:max-w-full [&>:is(img,video)]:object-contain
+                       [&>video]:p-0`
+                    : "flex-none [&>audio]:mx-auto [&>audio]:my-0 [&>audio]:block [&>audio]:w-full [&>audio]:max-w-75",
+                  video && "[@media(height>=36rem)]:max-sm:min-h-32",
+                )
               : `w-full ${lowSharedRow
                   ? "[@media(height<40rem)]:sm:row-start-2"
                   : ""}`}

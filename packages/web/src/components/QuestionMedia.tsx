@@ -5,6 +5,7 @@ import { useSoundStore } from "@razzoozle/web/features/game/stores/sound"
 interface Props {
   media?: QuestionMediaType
   alt?: string
+  reserveImageSpace?: boolean
 }
 
 // Answering handsets. Beamer (/display, /satellite) and the host stage
@@ -38,6 +39,7 @@ const ANSWERING_MEDIA_CLASS =
 const QuestionMedia = ({
   media,
   alt = "",
+  reserveImageSpace = false,
 }: Props) => {
   // Global mute gate: when the player has muted in-game sound, autoplaying
   // question media must be silent too. `controls` stays so a user can manually
@@ -46,7 +48,7 @@ const QuestionMedia = ({
   const answeringDevice = isAnsweringDevice()
 
   if (media?.type === MEDIA_TYPES.IMAGE) {
-    if (answeringDevice) {
+    if (answeringDevice || reserveImageSpace) {
       return <img alt={alt} src={media.url} className={ANSWERING_MEDIA_CLASS} />
     }
     return (
