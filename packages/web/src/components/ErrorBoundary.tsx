@@ -1,5 +1,9 @@
 import AnimatedErrorPage from "@razzoozle/web/components/AnimatedErrorPage"
 import { type ErrorVariant } from "@razzoozle/web/components/errorQuotes"
+import {
+  isChunkFailure,
+  reloadWhenReachable,
+} from "@razzoozle/web/utils/chunkRecovery"
 import i18n from "i18next"
 import { Component, type ErrorInfo, type ReactNode } from "react"
 
@@ -26,18 +30,28 @@ type State = {
 // reads correctly even before a namespace loads.
 class ErrorBoundary extends Component<Props, State> {
   state: State = { error: null }
+  private stopReload?: () => void
 
   static getDerivedStateFromError(error: Error): State {
     return { error }
   }
 
   componentDidCatch(error: Error, info: ErrorInfo): void {
+    // A route or stage that did not load comes back with the connection.
+    if (isChunkFailure(error)) {
+      this.stopReload?.()
+      this.stopReload = reloadWhenReachable()
+    }
     // Dev-only: surface the component stack to the console. In production we
     // stay quiet (the animated page + collapsible detail is the user signal),
     // so normal use adds 0 console errors.
     if (import.meta.env.DEV) {
       console.error("[ErrorBoundary] uncaught render error:", error, info)
     }
+  }
+
+  componentWillUnmount(): void {
+    this.stopReload?.()
   }
 
   private handleReset = () => {

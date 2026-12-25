@@ -8,7 +8,7 @@ import { usePlayerStore } from "@razzoozle/web/features/game/stores/player"
 import { monoNow } from "@razzoozle/web/features/game/utils/monoNow"
 import clsx from "clsx"
 import { CircleAlert, LoaderCircle } from "lucide-react"
-import { useEffect, useRef, useState } from "react"
+import { type CSSProperties, useEffect, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 import {
   parsePowerupOptions,
@@ -422,6 +422,8 @@ export function FlowerPowerupVote({ mode, offer }: FlowerPowerupVoteProps) {
           aria-describedby={DESCRIPTION_ID}
           onOpenAutoFocus={focusVoteDialog}
           onCloseAutoFocus={returnFocusToGame}
+          // The portal is outside the game shell, which sets the ink otherwise.
+          style={{ "--game-fg": "var(--color-field-ink)" } as CSSProperties}
           className="data-[state=open]:animate-dialog-in data-[state=closed]:animate-dialog-out data-[state=closed]:pointer-events-none! dialog-center fixed z-50 outline-none w-[min(92vw,26rem)] rounded-[var(--radius-theme)] border border-[var(--border-hairline)] bg-[var(--surface)] p-5 shadow-[var(--shadow-flat)]"
         >
           <FlowerPowerupVoteCards

@@ -8,6 +8,7 @@ import {
   useEvent,
   useSocket,
 } from "@razzoozle/web/features/game/contexts/socket-context"
+import { useHostCommand } from "@razzoozle/web/features/game/hooks/useHostCommand"
 import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
 import {
   EmptyState,
@@ -28,6 +29,7 @@ import { useTranslation } from "react-i18next"
 // neither a new event nor a new store.
 const RunningGamesSection = () => {
   const { socket, isConnected } = useSocket()
+  const { sendNow } = useHostCommand()
   const { setGameId, setInviteCode } = useManagerStore()
   const selectConsoleTab = useSelectConsoleTab()
   const navigate = useNavigate()
@@ -65,14 +67,20 @@ const RunningGamesSection = () => {
     useCallback((data: GameSummary[]) => setGames(data), []),
   )
 
-  const handleEnd = () => {
+  const handleEnd = async () => {
     if (!pendingEnd) {
       return
     }
 
-    socket.emit(EVENTS.MANAGER.END_GAME, { gameId: pendingEnd.gameId })
-    toast.success(t("manager:runningGames.ended"))
     setPendingEnd(null)
+
+    if (
+      !(await sendNow(EVENTS.MANAGER.END_GAME, { gameId: pendingEnd.gameId }))
+    ) {
+      return
+    }
+
+    toast.success(t("manager:runningGames.ended"))
     // The server pushes a fresh GAMES_DATA after the kill; nudge it in case the
     // broadcast is debounced so the row disappears promptly.
     refresh()
@@ -183,7 +191,7 @@ const RunningGamesSection = () => {
           name: pendingEnd?.subject ?? "",
         })}
         confirmLabel={t("manager:runningGames.end")}
-        onConfirm={handleEnd}
+        onConfirm={() => void handleEnd()}
       />
     </div>
   )

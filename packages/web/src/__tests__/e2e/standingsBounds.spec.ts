@@ -1,0 +1,343 @@
+// Serverless, like stageBounds.spec.ts. Set STAGE_SHOTS_DIR to keep the images.
+import { join } from "node:path"
+import { fileURLToPath } from "node:url"
+import { expect, test, type Locator, type Page } from "@playwright/test"
+import tailwindcss from "@tailwindcss/vite"
+import { build } from "vite"
+
+const src = fileURLToPath(new URL("../../", import.meta.url))
+const entry = "standings-fixture"
+const socket = "standings-socket"
+const url = "https://standings.invalid/"
+const fixture = { js: "", css: "" }
+
+test.use({ contextOptions: { reducedMotion: "reduce" } })
+test.beforeAll(async () => {
+  test.setTimeout(180_000)
+  const bundle = await build({
+    root: join(src, ".."),
+    configFile: false,
+    envDir: false,
+    logLevel: "error",
+    resolve: {
+      alias: {
+        "@razzoozle/web/features/game/contexts/socket-context": socket,
+        "@razzoozle/web": src.replace(/\/$/, ""),
+        "@razzoozle/common": join(src, "../../common/src"),
+      },
+    },
+    plugins: [
+      tailwindcss(),
+      {
+        name: entry,
+        enforce: "pre",
+        resolveId(id) {
+          if (id === entry || id === socket) return "\0" + id
+        },
+        load(id) {
+          if (id === "\0" + socket) return `
+            const noop = () => {}
+            export const socketClient = { connected: true, emit: noop, on: noop, off: noop }
+            export const getClientId = () => "client"
+            export const useSocket = () => ({ socket: socketClient, isConnected: true, clientId: "client" })
+            export const useEvent = noop
+            export const useClockSync = noop
+          `
+          if (id !== "\0" + entry) return
+          return `
+            import "@fontsource-variable/rubik/wght.css"
+            import "@razzoozle/web/index.css"
+            import { createElement as h } from "react"
+            import { createRoot } from "react-dom/client"
+            import Button from "@razzoozle/web/components/Button"
+            import { PlantTeamCard } from "@razzoozle/web/experiences/flower-battle/PlantTeamCard"
+            import GameWrapper from "@razzoozle/web/features/game/components/GameWrapper"
+            import { FinalePresenter } from "@razzoozle/web/features/game/components/display/FinalePresenter"
+            import { GAME_STATE_COMPONENTS_MANAGER } from "@razzoozle/web/features/game/utils/constants"
+            import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
+            import { useQuestionStore } from "@razzoozle/web/features/game/stores/question"
+            import i18n, { loadRouteTranslations } from "@razzoozle/web/i18n"
+
+            const noop = () => {}
+            window.renderStage = async ({ status, data, beamer, lang }) => {
+              await i18n.changeLanguage(lang || "de")
+              await loadRouteTranslations("/party/manager/game-1")
+              useManagerStore.setState({ gameId: "game-1", inviteCode: "123456", terminalView: data.terminalView })
+              useQuestionStore.setState({ questionStates: { current: 6, total: 6 } })
+              const root = createRoot(document.getElementById("root"))
+              if (status === "plant") return root.render(h("div", { className: "bg-secondary p-4" }, h(PlantTeamCard, data)))
+              const screen = data.mode ? FinalePresenter : GAME_STATE_COMPONENTS_MANAGER[status]
+              const content = h(screen, { data, stickers: !beamer, controls: !beamer })
+              const props = { statusName: status, manager: true }
+              const toolbarAction = status === "FINISHED" && h(Button,
+                { variant: "secondary", size: "sm", className: "min-h-11" },
+                i18n.t(data.terminalView === "recap_leaderboard" ? "manager:backToFinale" : "manager:showLeaderboard"))
+              root.render(beamer
+                ? h("div", { className: "display-kiosk cream-field relative h-dvh w-dvw overflow-hidden" },
+                    h("div", { className: "display-stage h-full w-full" },
+                      h(GameWrapper, { ...props, managerKioskFullBleed: true, controls: false }, content)))
+                : h(GameWrapper, { ...props, onNext: noop, onBack: noop, toolbarAction }, content))
+            }
+          `
+        },
+      },
+    ],
+    build: {
+      write: false,
+      assetsInlineLimit: Infinity,
+      target: "esnext",
+      rolldownOptions: { input: entry, output: { codeSplitting: false } },
+    },
+  })
+  if (!("output" in bundle)) throw new Error("Expected one bundle")
+  for (const file of bundle.output) {
+    if (file.type === "chunk") fixture.js += file.code
+    else if (file.fileName.endsWith(".css")) fixture.css += String(file.source)
+  }
+})
+
+const phone = { width: 375, height: 667 }
+const laptop = { width: 1366, height: 768 }
+const projector = { width: 1920, height: 1080 }
+const names = ["DZ-Alessandra", "DZ-Béatrice", "DZ-Harald"]
+const players = (count: number) => Array.from({ length: count }, (_, i) => ({
+  id: String(i), username: names[i] ?? `Spielerin ${i + 1}`,
+  points: 24_000 - i * 310, streak: 3, rank: i + 1, connected: true,
+}))
+const finished = (count: number) => ({
+  subject: "Die grosse Weihnachtsrunde mit unserer ganzen Klasse und allen Gästen",
+  top: players(count), endScreen: "full",
+})
+
+async function openStage(page: Page, viewport: typeof phone, data: object,
+  { beamer = false, lang = "de", status = "FINISHED" } = {},
+) {
+  await page.setViewportSize(viewport)
+  await page.route("**/*", route => route.request().url() === url
+    ? route.fulfill({ contentType: "text/html", body: '<!DOCTYPE html><div id="root"></div>' })
+    : route.fulfill({ status: 404 }))
+  await page.goto(url)
+  await page.addStyleTag({ content: fixture.css })
+  await page.addScriptTag({ type: "module", content: fixture.js })
+  await page.waitForFunction(() => "renderStage" in window)
+  await page.evaluate(options =>
+    (window as unknown as { renderStage: (opts: unknown) => Promise<void> }).renderStage(options),
+  { status, data, beamer, lang })
+  await page.locator("#root > *").first().waitFor()
+  await page.evaluate(() => document.fonts.ready)
+}
+
+async function shoot(page: Page, name: string) {
+  const dir = process.env.STAGE_SHOTS_DIR
+  if (dir) await page.screenshot({ path: join(dir, `${name}-${page.viewportSize()!.width}.png`) })
+}
+
+async function expectVisible(parts: Locator) {
+  await expect(parts.first()).toBeVisible()
+  expect(await parts.evaluateAll(elements => elements.flatMap(el => {
+    const { top, bottom, left, right } = el.getBoundingClientRect()
+    const x = (left + right) / 2
+    const y = (top + bottom) / 2
+    const edges = [[x, top + 1], [x, bottom - 1], [left + 1, y], [right - 1, y]]
+    return edges.some(([a, b]) => !el.contains(document.elementFromPoint(a, b))) ? [el.textContent] : []
+  }))).toEqual([])
+}
+
+async function expectNames(fields: Locator, count: number) {
+  await expect(fields).toHaveCount(count)
+  expect(await fields.evaluateAll(els => els.filter(el =>
+    el.scrollWidth > el.clientWidth || el.scrollHeight > el.clientHeight + 1,
+  ).map(el => [el.textContent, el.clientWidth, el.scrollWidth, el.clientHeight, el.scrollHeight]))).toEqual([])
+}
+
+for (const viewport of [phone, laptop, projector]) {
+  for (const beamer of viewport === phone ? [false] : [false, true]) {
+    const role = beamer ? "beamer" : "host"
+    test(`25 ranks on ${role} at ${viewport.width}`, async ({ page }) => {
+      const leaderboard = players(25)
+      const oldLeaderboard = [...leaderboard.slice(3), ...leaderboard.slice(0, 3)]
+      await openStage(page, viewport, {
+        leaderboard: leaderboard.map((p, i) => i === 0 ? { ...p, achievements: ["first_correct"] } : p),
+        oldLeaderboard,
+      }, { status: "SHOW_LEADERBOARD", beamer })
+      const table = page.getByTestId("leaderboard-table")
+      await expect(page.getByTestId("leaderboard-banner-slot").getByRole("status")).toBeVisible()
+      const first = table.getByTestId("leaderboard-row-DZ-Alessandra")
+      await expect(first.getByRole("status")).toBeVisible()
+      await shoot(page, `leaderboard-${role}`)
+      if (viewport === phone) await expectNames(table.locator('span[title^="DZ-"]'), 3)
+      await expectVisible(table.locator("../h2"))
+      await expectVisible(first)
+      await table.evaluate(el => el.scrollTo(0, el.scrollHeight))
+      await expectVisible(table.getByTestId("leaderboard-row-Spielerin 25"))
+      await shoot(page, `leaderboard-end-${role}`)
+    })
+  }
+}
+
+for (const viewport of [phone, { width: 820, height: 1180 }]) {
+  test(`overall standings keep names distinct at ${viewport.width}`, async ({ page }) => {
+    await openStage(page, viewport, { ...finished(10), terminalView: "recap_leaderboard" })
+    await shoot(page, "overall")
+    await expectNames(page.getByTestId("final-standings").locator('span[title^="DZ-"]'), 3)
+  })
+}
+
+test("a tall round recap starts at the title and scrolls to the controls", async ({ page }) => {
+  await openStage(page, phone, {
+    roundRecap: [{ key: "fastest_finger", winnerName: names[0], value: 1500 }],
+  }, { status: "SHOW_ROUND_RECAP" })
+  const recap = page.getByTestId("recap-sequence")
+  await shoot(page, "recap")
+  await expectVisible(recap.getByRole("heading"))
+  await recap.evaluate(el => el.scrollTo(0, el.scrollHeight))
+  await expectVisible(recap.getByRole("button"))
+  await shoot(page, "recap-end")
+})
+
+for (const viewport of [phone, { width: 390, height: 844 }, { width: 440, height: 956 }, laptop, projector]) {
+  test(`all podium columns and sticker actions at ${viewport.width}`, async ({ page }) => {
+    const data = finished(10)
+    await openStage(page, viewport, data)
+    const podium = page.getByTestId("podium")
+    const buttons = podium.getByRole("button", { name: "Sticker erstellen" })
+    await expect(buttons).toHaveCount(3)
+    await shoot(page, "podium")
+    if (viewport === laptop) {
+      expect(await podium.locator("h2").evaluate(el =>
+        Math.round(el.clientHeight / parseFloat(getComputedStyle(el).lineHeight)))).toBe(2)
+    }
+    for (const player of data.top.slice(0, 3)) {
+      for (const text of [player.username, String(player.points)]) {
+        const field = podium.getByText(text, { exact: true }).and(page.locator(':not([aria-hidden="true"] *)'))
+        await expect(field).toHaveCount(1)
+        await expectVisible(field)
+      }
+    }
+    await expectVisible(buttons)
+    const [silver, gold, bronze] = await buttons.evaluateAll(els =>
+      els.map(el => el.parentElement!.getBoundingClientRect().top))
+    expect(gold).toBeLessThan(silver)
+    expect(silver).toBeLessThan(bronze)
+  })
+}
+
+for (const count of [3, 10]) {
+  test(`spotlight centres on first place with ${count} people`, async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "no-preference" })
+    await page.clock.install()
+    await openStage(page, laptop, finished(count))
+    const spot = page.locator(".spotlight")
+    const winner = page.getByTestId("podium-winner-name").locator("..")
+    await spot.waitFor()
+    await expect.poll(() => winner.evaluate(el => Number(getComputedStyle(el).opacity)),
+      { intervals: [50] }).toBeGreaterThan(0.99)
+    await page.clock.pauseAt(new Date(await page.evaluate(() => Date.now() + 100)))
+    await spot.evaluate(el => {
+      const animation = el.getAnimations()[0]
+      animation.pause()
+      animation.currentTime = 1600
+    })
+    for (const viewport of [laptop, projector]) {
+      await page.setViewportSize(viewport)
+      await page.clock.runFor(32)
+      await shoot(page, `spotlight-${count}`)
+      const centre = (target: Locator) => target.evaluate(el => {
+        const rect = el.getBoundingClientRect()
+        return rect.left + rect.width / 2
+      })
+      expect.soft(Math.abs(await centre(spot) - await centre(winner))).toBeLessThanOrEqual(8)
+    }
+  })
+}
+
+const teams = ["red", "blue", "green", "yellow"].map((teamId, i) =>
+  ({ teamId, points: 25000 - i * 500, playerCount: 3 }))
+
+test("four teams still leave the individual ranking reachable on the phone", async ({ page }) => {
+  const leaderboard = players(25)
+  await openStage(page, phone, {
+    leaderboard, oldLeaderboard: leaderboard, teamStandings: teams,
+  }, { status: "SHOW_LEADERBOARD" })
+  const table = page.getByTestId("leaderboard-table")
+  await shoot(page, "teams")
+  await expectVisible(page.getByTestId("team-leaderboard").getByRole("heading"))
+  await table.evaluate(el => el.scrollTo(0, el.scrollHeight))
+  await expectVisible(table.getByTestId("leaderboard-row-Spielerin 25"))
+})
+
+const finale = (mode: string, count: number) => ({
+  mode, terminalView: "final_results",
+  resultsProjection: { displayResults: players(12), teamStandings: teams.slice(0, count) },
+})
+
+async function checkRadii(page: Page, target: Locator, name: string) {
+  for (const radius of ["2px", "36px"]) {
+    await page.evaluate(r => document.documentElement.style.setProperty("--radius-theme", r), radius)
+    await shoot(page, `${name}-${radius}`)
+    expect.soft(await target.evaluate(el => getComputedStyle(el).borderRadius)).toBe(radius)
+  }
+}
+
+for (const mode of ["flowerBattle", "pyramidClimb"]) {
+  for (const lang of ["de", "fr"]) {
+    test(`${mode} shows all four team names in ${lang} at 375`, async ({ page }) => {
+      await openStage(page, phone, finale(mode, 4), { lang })
+      const names = page.getByTestId("finale-container").locator("li span[title]")
+      await shoot(page, `${mode}-${lang}`)
+      await expect(names.last()).toHaveText(lang === "fr" ? "Jaune" : "Gelb")
+      await expectNames(names, 4)
+    })
+  }
+
+  test(`${mode} follows the theme radius`, async ({ page }) => {
+    await openStage(page, { width: 390, height: 844 }, finale(mode, 4), { beamer: true })
+    await checkRadii(page, page.getByRole("listitem").first(), mode)
+  })
+
+  for (const viewport of [laptop, projector]) {
+    for (const count of [2, 4]) {
+      test(`${mode} centres ${count} teams at ${viewport.width}`, async ({ page }) => {
+        await openStage(page, viewport, finale(mode, count), { beamer: true })
+        const list = page.getByTestId("finale-container").getByRole("list")
+        await expect(list.getByRole("listitem")).toHaveCount(count)
+        await shoot(page, `${mode}-${count}`)
+        const imbalance = await list.evaluate(el => {
+          const { top, bottom } = el.getBoundingClientRect()
+          const above = el.firstElementChild!.getBoundingClientRect().top - top
+          const below = bottom - el.lastElementChild!.getBoundingClientRect().bottom
+          return Math.abs(above - below)
+        })
+        expect.soft(imbalance).toBeLessThanOrEqual(8)
+        await expectLargePoints(page, "25000")
+      })
+    }
+  }
+
+  test(`${mode} keeps the first of 12 players reachable`, async ({ page }) => {
+    await openStage(page, laptop, finale(mode, 0), { beamer: true })
+    const list = page.getByTestId("finale-container").getByRole("list")
+    await expectVisible(list.getByRole("listitem").first())
+    await list.evaluate(el => el.scrollTo(0, el.scrollHeight))
+    await expectVisible(list.getByRole("listitem").last())
+  })
+}
+
+async function expectLargePoints(page: Page, text: string) {
+  const points = page.getByTestId("finale-container").getByText(text, { exact: true })
+  expect(await points.evaluate(el => parseFloat(getComputedStyle(el).fontSize))).toBeGreaterThanOrEqual(32)
+}
+
+test("deep-sea scores are legible on the projector", async ({ page }) => {
+  await openStage(page, projector, finale("deepSeaEscape", 0), { beamer: true })
+  await shoot(page, "deep-sea")
+  await expectLargePoints(page, "24000")
+  await expectNames(page.getByTestId("finale-container").locator("li span[title]"), 12)
+})
+
+test("the plant card follows the theme radius", async ({ page }) => {
+  await openStage(page, { width: 390, height: 844 }, {
+    teamKey: "blue", teamName: "blue", growthStage: 6, sunPoints: 2,
+  }, { status: "plant" })
+  await checkRadii(page, page.getByTestId("plant-team-card"), "plant")
+})

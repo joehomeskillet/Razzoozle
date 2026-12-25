@@ -25,6 +25,7 @@ export type DomElement = {
   className: string
   style: { setProperty: () => void; getPropertyValue: () => string }
   appendChild: (child: unknown) => unknown
+  insertBefore: (child: unknown, before: unknown) => unknown
   removeChild: (child: unknown) => unknown
   addEventListener: (event: string, listener: () => void) => void
   removeEventListener: (event: string, listener: () => void) => void
@@ -41,6 +42,7 @@ export type DomDocument = {
   body: DomElement
   defaultView: DomWindow
   createElement: (tag: string) => DomElement
+  createTextNode: (text: string) => { nodeType: number; nodeValue: string }
   addEventListener: (event: string, listener: () => void) => void
   removeEventListener: (event: string, listener: () => void) => void
 }
@@ -71,6 +73,7 @@ export function createDomDocument(): DomDocument {
     body: null as unknown as DomElement,
     defaultView: win,
     createElement: (tag: string) => createDomElement(tag, doc),
+    createTextNode: (text: string) => ({ nodeType: 3, nodeValue: text }),
     addEventListener: vi.fn(),
     removeEventListener: vi.fn(),
   }
@@ -105,6 +108,11 @@ export function createDomElement(tag: string, ownerDocument: DomDocument): DomEl
         ;(child as DomElement).parentNode = element
       }
       children.push(child)
+      return child
+    },
+    insertBefore(child: unknown, before: unknown) {
+      element.appendChild(child)
+      children.splice(children.indexOf(before), 0, children.pop())
       return child
     },
     removeChild(child: unknown) {

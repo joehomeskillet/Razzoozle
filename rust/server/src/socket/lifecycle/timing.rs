@@ -12,12 +12,7 @@ pub(crate) fn now_ms() -> i64 {
 /// skip/revealAnswer only act during a live SELECT_ANSWER window, matching
 /// node's `if (!this.answerWindowOpen) return`. Returns whether it fired.
 pub fn request_abort(game_ref: &Arc<Mutex<Game>>, expected_phase: GamePhase) -> bool {
-    let game = game_ref.lock().unwrap();
-    if game.engine.phase != expected_phase {
-        return false;
-    }
-    game.signal_abort();
-    true
+    game_ref.lock().unwrap().abort_phase(expected_phase)
 }
 
 async fn wait_abortable(seconds: i32, abort: Arc<Notify>) {

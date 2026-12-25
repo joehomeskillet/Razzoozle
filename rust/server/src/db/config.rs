@@ -374,6 +374,7 @@ struct CachedJoinLock {
 
 static JOIN_LOCK: Mutex<Option<CachedJoinLock>> = Mutex::const_new(None);
 const JOIN_LOCK_TTL: Duration = Duration::from_secs(2);
+const JOIN_LOCK_READ_TIMEOUT: Duration = Duration::from_secs(1);
 
 /// Whether the lobby is closed for new players. Unlike `get_game_config` this
 /// reports a failed read, so a database error cannot pass as an open lobby.
@@ -381,7 +382,8 @@ pub async fn get_join_locked(pool: &Option<PgPool>) -> Result<bool, sqlx::Error>
     let Some(pool) = pool else {
         return Ok(false);
     };
-    // Keep the mutex across the read so simultaneous logins share one query.
+    // Keep the mutex across the read so simultaneous logins share one query,
+    // but cap the read so one stalled connection cannot exhaust others' login budget.
     let mut cache = JOIN_LOCK.lock().await;
     let key = Arc::downgrade(&pool.connect_options());
     if let Some(entry) = cache.as_ref() {
@@ -389,10 +391,13 @@ pub async fn get_join_locked(pool: &Option<PgPool>) -> Result<bool, sqlx::Error>
             return Ok(entry.locked);
         }
     }
-    let row: Option<Option<bool>> =
+    let row: Option<Option<bool>> = tokio::time::timeout(
+        JOIN_LOCK_READ_TIMEOUT,
         sqlx::query_scalar("SELECT join_locked FROM games_config WHERE id = 1")
-            .fetch_optional(pool)
-            .await?;
+            .fetch_optional(pool),
+    )
+    .await
+    .map_err(|_| sqlx::Error::PoolTimedOut)??;
     let locked = row.flatten().unwrap_or(false);
     *cache = Some(CachedJoinLock {
         pool: key,

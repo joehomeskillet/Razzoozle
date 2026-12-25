@@ -56,11 +56,17 @@ export type QuestionTypeDisplay = (
  * shell here (rather than inside the individual display components, which
  * are frozen 1:1 extractions) preserves that always-present layout wrapper.
  */
-function ResultShell({ children }: { children: ReactNode }) {
+function ResultShell({
+  children,
+  maxWidthClass = "max-w-3xl",
+}: {
+  children: ReactNode
+  maxWidthClass?: string
+}) {
   const reveal = useReveal()
   return (
     <motion.div
-      className="mx-auto flex w-full max-w-3xl flex-col items-center gap-4 px-4"
+      className={`mx-auto flex w-full ${maxWidthClass} flex-col items-center gap-4 px-4`}
       variants={reveal.container()}
       initial="hidden"
       animate="visible"
@@ -132,7 +138,7 @@ export const QUESTION_TYPE_DISPLAYS: Partial<
   ),
   mathematik: mathematikWortarten,
   wortarten: (props) => props.correctTokenPos?.length ? (
-    <ResultShell>
+    <ResultShell maxWidthClass="max-w-7xl lg:max-w-[85vw]">
       <AnswerRevealPanel variant="tokenPos" tokenPos={props.correctTokenPos} />
     </ResultShell>
   ) : mathematikWortarten(props),

@@ -15,6 +15,7 @@ const { store, handlers, socket, search, navigate } = vi.hoisted(() => {
     setGameId: () => {},
     setPlayers: () => {},
     setTotalPlayers: () => {},
+    setAwaitingSync: () => {},
     resetStatus: () => {
       state.status = null
     },
