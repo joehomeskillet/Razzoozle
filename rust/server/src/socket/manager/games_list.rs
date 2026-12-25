@@ -238,6 +238,10 @@ fn register_leave(socket: &SocketRef, ctx: HandlerCtx) {
                             ack.send(&false).ok();
                             return;
                         }
+                        if game.manager_socket_id == socket.id.to_string() {
+                            game.touch();
+                            game.console_detached_at_ms = Some(game.last_activity_ms);
+                        }
                         detach_host(&socket, &mut game);
                     }
                     ack.send(&true).ok();
@@ -452,6 +456,10 @@ mod tests {
         use crate::socket::manager::auth;
         use crate::socket::status_emit::tests::PollingSocketClient;
         use crate::socket::test_support::{empty_registry, AbortOnDrop};
+        use crate::state::{
+            get_now_ms,
+            snapshot::{game_from_snapshot, game_to_snapshot},
+        };
         use constants::manager::{LEAVE, RECONNECT, SUCCESS_RECONNECT};
 
         let (clients, io, sockets, server) = PollingSocketClient::connect_many(2).await;
@@ -474,7 +482,11 @@ mod tests {
         auth::register(&sockets[0], ctx.clone());
         auth::register(&sockets[1], phone);
         register(&sockets[0], ctx.clone());
-        for phase in [GamePhase::ShowRoom, GamePhase::SelectAnswer] {
+        for (phase, reclaim) in [
+            (GamePhase::ShowRoom, false),
+            (GamePhase::SelectAnswer, false),
+            (GamePhase::SelectAnswer, true),
+        ] {
             let id = {
                 let mut reg = registry.write().await;
                 reg.quizzes.insert("q".into(), quiz.clone());
@@ -490,7 +502,9 @@ mod tests {
                     )
                     .unwrap();
                 let game = reg.get_game_by_id(&id).unwrap();
-                game.lock().unwrap().engine.phase = phase;
+                let mut game = game.lock().unwrap();
+                game.engine.phase = phase;
+                game.last_activity_ms = 0;
                 id
             };
             // A slow session lookup must not reclaim the controls after the switch.
@@ -505,16 +519,29 @@ mod tests {
             assert!(packets.ends_with("431[true]"), "{packets}");
             assert!(!packets.contains(constants::game::RESET));
             {
-                let reg = registry.read().await;
+                let mut reg = registry.write().await;
+                reg.evict_stale_games(&ctx.io);
                 assert!(!reg.empty_games_contains(&id));
                 assert_eq!(reg.hosting_sessions(&ctx.io), (vec![], vec![]));
                 let game = reg
                     .get_game_by_id(&id)
                     .expect("game must survive the console switch");
-                let game = game.lock().unwrap();
-                assert_eq!(game.engine.phase, phase);
-                assert!(game.manager_socket_id.is_empty());
-                assert!(game.manager_session.is_none());
+                {
+                    let mut game = game.lock().unwrap();
+                    assert_eq!(game.engine.phase, phase);
+                    assert!(game.manager_socket_id.is_empty());
+                    assert!(game.manager_session.is_none());
+                    assert!(game.last_activity_ms > 0);
+                    assert_eq!(game.console_detached_at_ms, Some(game.last_activity_ms));
+                    let restored = game_from_snapshot(&game_to_snapshot(&game)).unwrap();
+                    assert_eq!(restored.console_detached_at_ms, game.console_detached_at_ms);
+
+                    // A stale game is still resumable near the end of the console grace.
+                    game.last_activity_ms = 0;
+                    game.console_detached_at_ms = Some(get_now_ms() - 59 * 60 * 1_000);
+                }
+                reg.evict_stale_games(&ctx.io);
+                assert!(reg.get_game_by_id(&id).is_some());
             }
             assert!(sockets[0].connected());
             let display = format!("display:{id}");
@@ -523,12 +550,33 @@ mod tests {
                 .unwrap()
                 .iter()
                 .all(|r| r.as_ref() != id && r.as_ref() != display));
-            clients[1].emit(RECONNECT, json!({ "gameId": id })).await;
-            assert_eq!(
-                wait_for(&clients[1], SUCCESS_RECONNECT).await["hasControl"],
-                true
-            );
-            registry.write().await.remove_game(&id);
+            if reclaim {
+                clients[1].emit(RECONNECT, json!({ "gameId": id })).await;
+                assert_eq!(
+                    wait_for(&clients[1], SUCCESS_RECONNECT).await["hasControl"],
+                    true
+                );
+                let mut reg = registry.write().await;
+                let game = reg.get_game_by_id(&id).unwrap();
+                assert!(game.lock().unwrap().console_detached_at_ms.is_none());
+                reg.evict_stale_games(&ctx.io);
+                assert!(reg.remove_game(&id));
+            } else {
+                sockets[1].join(id.clone()).unwrap();
+                let mut reg = registry.write().await;
+                let game = reg.get_game_by_id(&id).unwrap();
+                let now = get_now_ms();
+                {
+                    let mut game = game.lock().unwrap();
+                    // The detach deadline holds even with recent game activity.
+                    game.last_activity_ms = now;
+                    game.console_detached_at_ms = Some(now - 60 * 60 * 1_000);
+                }
+                reg.evict_stale_games(&ctx.io);
+                assert!(reg.get_game_by_id(&id).is_none());
+                drop(reg);
+                assert_reset(&clients[1], "errors:game.managerDisconnected", &id).await;
+            }
         }
     }
 

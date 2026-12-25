@@ -59,8 +59,8 @@ fn register_create(socket: &SocketRef, ctx: HandlerCtx) {
                 // Held until the new game names this session as its host.
                 let _claim = crate::db::users::SESSION_CAP.read().await;
                 let user = match ctx.recheck_user().await {
-                    Some(u) => u,
-                    None => {
+                    Ok(Some(u)) => u,
+                    Ok(None) | Err(_) => {
                         tracing::warn!(
                             "game:create denied: unauthenticated (client_id={})",
                             crate::http::logs::log_device_ref(&ctx.client_id)

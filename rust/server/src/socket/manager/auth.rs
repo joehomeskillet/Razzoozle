@@ -87,7 +87,7 @@ fn register_reconnect(socket: &SocketRef, ctx: HandlerCtx) {
                 // Previously require_user-only silently blocked pure kiosks
                 // before they could join display:{gameId} / get the envelope.
                 let _claim = crate::db::users::SESSION_CAP.read().await;
-                let user = ctx.recheck_user().await;
+                let user = ctx.recheck_user().await.ok().flatten();
                 reconnect_session(&socket, &ctx, &payload, user.as_ref()).await;
             });
         }
@@ -232,6 +232,7 @@ pub(in crate::socket) async fn reconnect_session(
     let mut game = game_ref.lock().unwrap();
     if game.manager_socket_id == socket_id {
         game.manager_session = ctx.session_hash();
+        game.console_detached_at_ms = None;
     }
 }
 
@@ -471,5 +472,29 @@ mod tests {
                 assert!(cache.read().await.is_none());
             }
         }
+    }
+
+    #[tokio::test]
+    async fn get_config_leaves_an_unavailable_session_check_unanswered() {
+        use crate::socket::test_support::{connect_with_role, empty_registry, AbortOnDrop};
+        use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
+        use std::time::Duration;
+
+        let (client, socket, mut ctx, server) =
+            connect_with_role(7, "lehrkraft", "browser", empty_registry().await).await;
+        let _server = AbortOnDrop(server);
+        let pool = PgPoolOptions::new().connect_lazy_with(PgConnectOptions::new());
+        pool.close().await;
+        ctx.db_pool = Some(pool);
+        crate::socket::manager::register(&socket, ctx);
+
+        client
+            .emit_with_ack(constants::manager::GET_CONFIG, None)
+            .await;
+        let response = tokio::time::timeout(Duration::from_millis(250), client.poll_packets()).await;
+        assert!(
+            response.is_err(),
+            "unexpected session response: {response:?}"
+        );
     }
 }

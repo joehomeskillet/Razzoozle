@@ -533,6 +533,25 @@ describe("host route", () => {
     expect(h.toastError).toHaveBeenCalledExactlyOnceWith("errors:game.managerDisconnected")
   })
 
+  it("uses a reset for this game to confirm the end if the acknowledgement is lost", async () => {
+    confirmEnd()
+    receive(EVENTS.GAME.RESET, "errors:game.managerDisconnected", "game-a")
+    expect(h.navigate).not.toHaveBeenCalled()
+
+    await answer(new Error("operation has timed out"))
+    expect(h.navigate).toHaveBeenCalledExactlyOnceWith({ to: "/manager/config" })
+    expect(h.toastError).not.toHaveBeenCalled()
+  })
+
+  it("keeps the current game when only another game reset before the timeout", async () => {
+    confirmEnd()
+    receive(EVENTS.GAME.RESET, "errors:game.managerDisconnected", "game-b")
+
+    await answer(new Error("operation has timed out"))
+    expect(h.navigate).not.toHaveBeenCalled()
+    expect(h.toastError).toHaveBeenLastCalledWith("errors:connection.timeout", expect.anything())
+  })
+
   it("does not clear a new game when the old page gets a late acknowledgement", async () => {
     confirmEnd()
     act(() => root.render(null))

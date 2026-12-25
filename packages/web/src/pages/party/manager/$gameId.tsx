@@ -107,7 +107,7 @@ const ManagerGamePage = () => {
   const { t } = useTranslation()
   const [confirmExit, setConfirmExit] = useState(false)
   const exitOpenerRef = useRef<HTMLElement | null>(null)
-  const exitPendingRef = useRef(false)
+  const exitPendingRef = useRef<{ ended: boolean } | null>(null)
   const activeGameRef = useRef<string | null>(gameIdParam)
   const checkingSessionRef = useRef(false)
   const hasLeft = () => activeGameRef.current !== gameIdParam
@@ -115,7 +115,7 @@ const ManagerGamePage = () => {
   // An acknowledgement can outlive this page or belong to the previous game.
   useEffect(() => {
     activeGameRef.current = gameIdParam
-    exitPendingRef.current = false
+    exitPendingRef.current = null
     checkingSessionRef.current = false
     return () => { activeGameRef.current = null }
   }, [gameIdParam])
@@ -133,9 +133,12 @@ const ManagerGamePage = () => {
         return
       }
 
-      // END_GAME sends RESET before its acknowledgement. Only the latter
-      // completes the command, including a retry after a lost reply.
-      if (exitPendingRef.current) return
+      // END_GAME sends RESET before its acknowledgement. Keep the RESET as
+      // confirmation in case the acknowledgement is lost.
+      if (exitPendingRef.current) {
+        if (endedGameId === gameIdParam) exitPendingRef.current.ended = true
+        return
+      }
 
       toast.error(t(message))
       afterHeldBack(leaveToConsole)
@@ -204,18 +207,20 @@ const ManagerGamePage = () => {
 
   const performExit = async (keepRunning = false) => {
     if (exitPendingRef.current || hasLeft()) return false
-    exitPendingRef.current = true
+    const exit = { ended: false }
+    exitPendingRef.current = exit
     setConfirmExit(false)
     if (backConfirmation.status === "blocked") {
       await new Promise<void>((resolve) => afterHeldBack(resolve))
       if (hasLeft()) return false
     }
 
+    const gameEnded = () => exit.ended
     const done = keepRunning
-      ? await sendNow(EVENTS.MANAGER.LEAVE, { detachGameId: gameIdParam })
-      : await sendNow(EVENTS.MANAGER.END_GAME, { gameId: gameIdParam })
+      ? await sendNow(EVENTS.MANAGER.LEAVE, { detachGameId: gameIdParam }, gameEnded)
+      : await sendNow(EVENTS.MANAGER.END_GAME, { gameId: gameIdParam }, gameEnded)
     if (hasLeft()) return done
-    exitPendingRef.current = false
+    exitPendingRef.current = null
     if (done) leaveToConsole()
     if (done === null) checkSession()
 

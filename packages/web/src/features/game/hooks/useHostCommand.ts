@@ -84,8 +84,11 @@ export const useHostCommand = () => {
     async <E extends HostCommand>(
       event: E,
       payload: Payload<E>,
+      confirmOnMissingAck?: () => boolean,
     ): Promise<Outcome> => {
       const { outcome, error } = await emitOnce(socket, event, payload)
+
+      if (outcome === false && confirmOnMissingAck?.()) return true
 
       if (error) {
         toast.error(t(error), { id: "host-command" })

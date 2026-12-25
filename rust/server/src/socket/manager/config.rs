@@ -32,7 +32,12 @@ fn register_get_config(socket: &SocketRef, ctx: HandlerCtx) {
             let ctx = ctx.clone();
 
             tokio::spawn(async move {
-                let Some(user) = ctx.recheck_user().await else {
+                let Ok(user) = ctx.recheck_user().await else {
+                    // Let the client retry instead of treating a database failure as a logout.
+                    warn!("manager:getConfig could not verify the session");
+                    return;
+                };
+                let Some(user) = user else {
                     socket
                         .emit(constants::manager::UNAUTHORIZED, &serde_json::json!([]))
                         .ok();

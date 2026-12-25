@@ -11,6 +11,7 @@ use super::{get_now_ms, GameRegistry};
 use crate::socket::items::maybe_advance_pyramid;
 
 const PYRAMID_RECONNECT_GRACE: Duration = Duration::from_secs(3);
+const CONSOLE_DETACH_GRACE_MS: u64 = 60 * 60 * 1_000;
 
 impl GameRegistry {
     /// C4 — Game eviction: remove stale/finished games and clear their player sessions.
@@ -33,15 +34,21 @@ impl GameRegistry {
     /// While real players are connected the game is kept. The TTL runs from the
     /// last disconnect, which mark_player_disconnected records.
     /// RESET is emitted to the room before removal so the room is notified.
+    /// Games explicitly left running from the console have their own deadline.
     pub fn evict_stale_games(&mut self, io: &SocketIo) {
         let now = get_now_ms();
 
-        // Track abandoned RUNNING games separately so we can emit RESET before removal
         let mut stale_games: Vec<String> = Vec::new();
-        let mut abandoned_running_games: Vec<String> = Vec::new(); // game_ids
+        let mut games_to_reset = Vec::new();
 
         for game_ref in self.games_by_id.values() {
             let mut game = Self::lock_game_recover(game_ref);
+            if let Some(detached_at_ms) = game.console_detached_at_ms {
+                if now.saturating_sub(detached_at_ms) >= CONSOLE_DETACH_GRACE_MS {
+                    games_to_reset.push(game.game_id.clone());
+                }
+                continue;
+            }
             if !game.is_stale(now) {
                 continue;
             }
@@ -70,7 +77,7 @@ impl GameRegistry {
                     game.last_activity_ms,
                     now
                 );
-                abandoned_running_games.push(game.game_id.clone());
+                games_to_reset.push(game.game_id.clone());
             } else if game.has_connected_humans() {
                 // Original #85 Guard: skip if humans are still connected
                 continue;
@@ -88,9 +95,9 @@ impl GameRegistry {
             self.remove_game(&game_id);
         }
 
-        // Handle abandoned RUNNING games: emit RESET to room before removal
+        // Emit RESET to the room before removal
         // (same pattern as register_end_game, ensuring all registry indices are cleaned)
-        for game_id in abandoned_running_games {
+        for game_id in games_to_reset {
             // Emit RESET to notify displays still in the room
             io.to(game_id.clone())
                 .emit(
