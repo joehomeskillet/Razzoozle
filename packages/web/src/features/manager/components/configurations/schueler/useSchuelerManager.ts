@@ -77,8 +77,9 @@ interface CreateStudentPayload {
 interface UseSchuelerManagerOptions {
   /** Called after a bulk op settles (success or partial failure ack). Pattern E5. */
   onBulkSettled?: () => void
-  /** A create was answered: true when the student exists, false on an error. */
-  onCreateSettled?: (created: boolean) => void
+  /** A create was answered: true when the student exists, false on an error.
+   *  `request` is what handleCreateStudent returned; without it, none is left. */
+  onCreateSettled?: (created: boolean, request?: number) => void
 }
 
 const BULK_TIMEOUT_MS = 8_000
@@ -319,7 +320,7 @@ export const useSchuelerManager = (
         })
       }
       toast.success(t("manager:schueler.created"))
-      onCreateSettled?.(true)
+      if (matched) onCreateSettled?.(true, matched.order)
     },
   )
 
@@ -508,9 +509,11 @@ export const useSchuelerManager = (
 
   useEvent(EVENTS.CLASS.ERROR, (message: string) => {
     toast.error(t(message))
-    if (CREATE_STUDENT_FAILURES.has(message)) pendingCreates.current.shift()
+    const failed = CREATE_STUDENT_FAILURES.has(message)
+      ? pendingCreates.current.shift()
+      : undefined
     if (CREATE_STUDENT_FAILURES.has(message) || message === "errors:class.unauthorized") {
-      onCreateSettled?.(false)
+      onCreateSettled?.(false, failed?.order)
     }
     const pending = pendingBulk.current
     if (!pending) return
@@ -536,7 +539,7 @@ export const useSchuelerManager = (
   // ---- Handlers ----
 
   const handleCreateStudent = useCallback(
-    (firstName: string, lastName?: string | null, classIds?: number[], birthdate?: string): void => {
+    (firstName: string, lastName?: string | null, classIds?: number[], birthdate?: string): number | undefined => {
       if (!firstName.trim()) {
         toast.error(t("manager:classes.errorEmptyName"))
         return
@@ -553,6 +556,7 @@ export const useSchuelerManager = (
         ...(classIds && classIds.length > 0 ? { classIds } : {}),
         ...(birthdate ? { birthdate } : {}),
       }
+      const order = ++createOrder.current
       pendingCreates.current.push({
         key: studentIdentityKey(
           payload.firstName,
@@ -561,9 +565,10 @@ export const useSchuelerManager = (
           payload.classIds,
         ),
         generation: requestGeneration.current,
-        order: ++createOrder.current,
+        order,
       })
       socket.emit(EVENTS.CLASS.CREATE_STUDENT, payload)
+      return order
     },
     [socket, t],
   )

@@ -1,15 +1,38 @@
 import { EVENTS } from "@razzoozle/common/constants"
 import { CircleStop } from "lucide-react"
+import { act } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
 import RunningGamesSection from "../console/RunningGamesSection"
+import ConfigLabels from "./labels/ConfigLabels"
 import StudentList from "./schueler/StudentList"
-import { mount, reply, resetHarness } from "./testHarness"
+import { mount, reply, resetHarness, sent } from "./testHarness"
 import UserManagementRow from "./users/UserManagementRow"
 
 const rows = vi.hoisted(() => [] as Array<{ actions: Array<{ key: string; icon: unknown }> }>)
 
+const form = vi.hoisted(() => ({
+  value: "",
+  type: (_value: string) => {},
+  create: () => {},
+}))
+vi.mock("@razzoozle/web/components/Input", () => ({
+  default: (props: { value: string; onChange: (event: unknown) => void }) => {
+    form.value = props.value
+    form.type = (value) => props.onChange({ target: { value } })
+    return null
+  },
+}))
+vi.mock("@razzoozle/web/components/ui", () => ({
+  ActionFooterCompact: ({ actions }: { actions: Array<{ key: string; onClick: () => void }> }) => {
+    const create = actions.find((action) => action.key === "labels-create")
+    if (create) form.create = create.onClick
+    return null
+  },
+}))
+vi.mock("@razzoozle/web/components/AlertDialog", () => ({ default: () => null }))
+vi.mock("./labels/EditLabelDialog", () => ({ default: () => null }))
 vi.mock(
   "@razzoozle/web/features/game/contexts/socket-context",
   async () => (await import("./testHarness")).socketContext,
@@ -52,6 +75,26 @@ describe("console row actions", () => {
     expect(html).toContain('aria-label="manager:quizz.moreActions"')
     expect(html).not.toContain('aria-label="manager:bulk.deactivate"')
     expect(html).not.toContain('aria-label="manager:schueler.deleteTitle"')
+  })
+
+  it("keeps the label name until the server lists the new label", async () => {
+    await mount(<ConfigLabels />)
+    await act(async () => form.type("Bio"))
+    await act(async () => form.create())
+    await reply(EVENTS.LABEL.ERROR, { message: "create_failed" })
+    expect(form.value).toBe("Bio")
+
+    await act(async () => form.create())
+    expect(sent(EVENTS.LABEL.CREATE)).toEqual([{ name: "Bio" }, { name: "Bio" }])
+    await reply(EVENTS.LABEL.DATA, { labels: [{ id: 1, name: "Art", color: "gray" }] })
+    expect(form.value).toBe("Bio")
+    await reply(EVENTS.LABEL.DATA, { labels: [{ id: 2, name: "Bio", color: "gray" }] })
+    expect(form.value).toBe("")
+
+    // An existing name is rejected, so its listed twin confirms nothing.
+    await act(async () => form.type("Bio"))
+    await act(async () => form.create())
+    expect(form.value).toBe("Bio")
   })
 
   it("ends a running game with a stop symbol", async () => {

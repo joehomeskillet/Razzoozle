@@ -7,6 +7,11 @@ import {
   ListRow,
 } from "@razzoozle/web/features/manager/components/console"
 import type { ListRowAction } from "@razzoozle/web/features/manager/components/console"
+import { EVENTS } from "@razzoozle/common/constants"
+import {
+  useEvent,
+  useSocket,
+} from "@razzoozle/web/features/game/contexts/socket-context"
 import { SquarePen, Tags, Trash2 } from "lucide-react"
 import { useState } from "react"
 import { useTranslation } from "react-i18next"
@@ -30,11 +35,24 @@ const ConfigLabels = () => {
   const [pendingEditLabel, setPendingEditLabel] = useState<Label | null>(null)
   const [createInput, setCreateInput] = useState("")
 
+  // The name that waits for the server. The input keeps it until the label list
+  // contains it, so that an error loses nothing.
+  const [pendingName, setPendingName] = useState<string | null>(null)
+  const { isConnected } = useSocket()
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  useEvent(EVENTS.LABEL.ERROR as any, () => setPendingName(null))
+  if (pendingName !== null) {
+    const created = labels.some((label) => label.name === pendingName)
+    if (created && createInput.trim() === pendingName) setCreateInput("")
+    if (created || !isConnected) setPendingName(null)
+  }
+
   const createLabel = () => {
-    if (!createInput.trim()) return
-    if (handleCreateLabel(createInput)) {
-      setCreateInput("")
-    }
+    const name = createInput.trim()
+    if (!name || name === pendingName) return
+    // A name that is already listed gets an error, never a confirmation.
+    const exists = labels.some((label) => label.name === name)
+    if (handleCreateLabel(name) && !exists) setPendingName(name)
   }
 
   const handleCreateSubmit = (e: React.FormEvent) => {
@@ -134,7 +152,7 @@ const ConfigLabels = () => {
             iconName: "Plus",
             intent: "primary",
             label: t("manager:labels.create"),
-            disabled: !createInput.trim(),
+            disabled: !createInput.trim() || createInput.trim() === pendingName,
             onClick: createLabel,
           },
         ]}

@@ -486,10 +486,16 @@ test.describe("DP14 classes, students and confirmations", () => {
       const input = page.getByPlaceholder("Label name")
       await input.fill("Maths")
       await create.click()
-      // The field empties only after the request left.
+      // The field empties only once the server lists the label.
+      await expect(input).toHaveValue("Maths")
+      await serverEvent(page, "label:error", { message: "create_failed" })
+      await expect(input).toHaveValue("Maths")
+      await create.click()
+      await serverEvent(page, "label:data", { labels: [{ id: 1, name: "Maths", color: "blue" }] })
       await expect(input).toHaveValue("")
       await input.fill("Biology")
       await input.press("Enter")
+      await serverEvent(page, "label:data", { labels: [{ id: 2, name: "Biology", color: "blue" }] })
       await expect(input).toHaveValue("")
     })
   }
@@ -582,10 +588,16 @@ test.describe("DP14 classes, students and confirmations", () => {
     await dialog.getByLabel("First name").fill("Lin")
     await dialog.getByLabel("Last name").fill("Example")
     await submit.click()
-    await serverEvent(page, "class:studentCreated", {
-      id: 2, displayName: "Lin Example", firstName: "Lin", lastName: "Example",
+    const created = (id: number) => serverEvent(page, "class:studentCreated", {
+      id, displayName: "Lin Example", firstName: "Lin", lastName: "Example",
       pin: "🐱🕷️✈️🐶", labels: ["cat", "spider", "plane", "dog"], classes: [],
     })
+    // The cancelled request is answered first; only the second reply is ours.
+    await created(2)
+    await expect(page.getByRole("dialog")).toContainText("Login code")
+    await page.keyboard.press("Escape")
+    await expect(dialog.getByLabel("First name")).toHaveValue("Lin")
+    await created(3)
     await expect(dialog.getByLabel("First name")).toHaveCount(0)
     // The login code takes over, and the next form starts empty.
     await expect(page.getByRole("dialog")).toContainText("Lin Example")

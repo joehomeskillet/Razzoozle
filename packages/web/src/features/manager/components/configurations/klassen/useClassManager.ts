@@ -39,8 +39,9 @@ export interface AllStudent {
 
 interface UseClassManagerOptions {
   onBulkSettled?: (success: boolean) => void
-  /** A create or rename was answered: the saved form, or nothing on an error. */
-  onFormSettled?: (saved?: "create" | "edit") => void
+  /** A create or rename was answered with the saved form, or a class error
+   *  arrived that may belong to another action. */
+  onFormSettled?: (saved?: "create" | "edit", error?: string) => void
 }
 
 export const useClassManager = (options: UseClassManagerOptions = {}) => {
@@ -303,7 +304,7 @@ export const useClassManager = (options: UseClassManagerOptions = {}) => {
 
   useEvent(EVENTS.CLASS.ERROR, (message: string) => {
     toast.error(t(message))
-    onFormSettled?.()
+    onFormSettled?.(undefined, message)
     if ([
       "errors:class.bulkEmpty",
       "errors:class.bulkTooMany",

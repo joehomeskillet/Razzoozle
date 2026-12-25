@@ -50,7 +50,15 @@ const PrintCredentialsDialog = ({
   const [selectedClassId, setSelectedClassId] = useState<string>("")
   const [scope, setScope] = useState<"active" | "all" | "selected">("active")
   const [format, setFormat] = useState<"sheets" | "summary">("sheets")
-  const [isPrinting, setIsPrinting] = useState(false)
+  // What the print click asked for. A later reply (a finished bulk action clears
+  // the selection) must not change the print-out.
+  const [printJob, setPrintJob] = useState<{
+    students: SchuelerStudent[]
+    pins: Map<number, PrintPinEntry>
+    className: string
+    format: "sheets" | "summary"
+  } | null>(null)
+  const isPrinting = printJob !== null
   const cancelPrintRef = useRef<(() => void) | null>(null)
   useEffect(() => () => cancelPrintRef.current?.(), [])
 
@@ -115,22 +123,35 @@ const PrintCredentialsDialog = ({
   const selectedCount = students.filter(
     student => selectedIds.has(student.id) && student.classes.some(cls => cls.id === classId),
   ).length
-  // Without a ticked student in this class, "selected" would print nothing.
-  const effectiveScope = scope === "selected" && selectedCount === 0 ? "active" : scope
+  // Without a ticked student in this class, "selected" would print nothing. Reset
+  // it, so that switching back to another class does not turn it on again.
+  if (scope === "selected" && selectedCount === 0) setScope("active")
 
   const filteredStudents = useMemo(() => {
     return students
       .filter(student => student.classes.some(cls => cls.id === classId))
       .map(student => ({ ...student, active: student.active ?? pinMap.get(student.id)?.active }))
       .filter(student =>
-        effectiveScope === "selected"
+        scope === "selected"
           ? selectedIds.has(student.id)
-          : effectiveScope === "all" || student.active !== false)
-  }, [classId, students, pinMap, effectiveScope, selectedIds])
+          : scope === "all" || student.active !== false)
+  }, [classId, students, pinMap, scope, selectedIds])
+
+  const sheet = printJob ?? {
+    students: filteredStudents,
+    pins: pinMap,
+    className: selectedClass?.name ?? "",
+    format,
+  }
 
   const handlePrint = useCallback(() => {
     if (cancelPrintRef.current) return
-    setIsPrinting(true)
+    setPrintJob({
+      students: filteredStudents,
+      pins: pinMap,
+      className: selectedClass?.name ?? "",
+      format,
+    })
 
     const cleanup = () => {
       clearTimeout(timer)
@@ -140,7 +161,7 @@ const PrintCredentialsDialog = ({
     }
     const finishPrint = () => {
       cleanup()
-      setIsPrinting(false)
+      setPrintJob(null)
       onOpenChange(false)
     }
 
@@ -152,12 +173,12 @@ const PrintCredentialsDialog = ({
         window.print()
       } catch {
         cleanup()
-        setIsPrinting(false)
+        setPrintJob(null)
         toast.error(t("errors:generic.description"))
       }
     }, 100)
     cancelPrintRef.current = cleanup
-  }, [onOpenChange, t])
+  }, [filteredStudents, pinMap, selectedClass, format, onOpenChange, t])
 
   return (
     <>
@@ -220,7 +241,7 @@ const PrintCredentialsDialog = ({
               <Radio
                 name="scope"
                 value="active"
-                checked={effectiveScope === "active"}
+                checked={scope === "active"}
                 onChange={(e) => setScope(e.target.value as "active")}
                 data-testid="print-scope-active"
                 label={t("manager:schueler.printScopeActiveOnly")}
@@ -228,7 +249,7 @@ const PrintCredentialsDialog = ({
               <Radio
                 name="scope"
                 value="all"
-                checked={effectiveScope === "all"}
+                checked={scope === "all"}
                 onChange={(e) => setScope(e.target.value as "all")}
                 data-testid="print-scope-all"
                 label={t("manager:schueler.printScopeAll")}
@@ -236,7 +257,7 @@ const PrintCredentialsDialog = ({
               <Radio
                 name="scope"
                 value="selected"
-                checked={effectiveScope === "selected"}
+                checked={scope === "selected"}
                 onChange={(e) => setScope(e.target.value as "selected")}
                 data-testid="print-scope-selected"
                 disabled={selectedCount === 0}
@@ -299,13 +320,13 @@ const PrintCredentialsDialog = ({
           @media-print display:none cannot swallow it (structural, not CSS). */}
       {createPortal(
         <div className="print-only credential-print" style={{ display: "none" }}>
-          {format === "sheets" ? (
-            <PrintSheets students={filteredStudents} pins={pinMap} className={selectedClass?.name ?? ""} loginUrl={window.location.origin} />
+          {sheet.format === "sheets" ? (
+            <PrintSheets students={sheet.students} pins={sheet.pins} className={sheet.className} loginUrl={window.location.origin} />
           ) : (
             <PrintSummary
-              students={filteredStudents}
-              pins={pinMap}
-              className={selectedClass?.name ?? ""}
+              students={sheet.students}
+              pins={sheet.pins}
+              className={sheet.className}
             />
           )}
         </div>,

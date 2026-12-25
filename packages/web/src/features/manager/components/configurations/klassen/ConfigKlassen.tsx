@@ -24,6 +24,20 @@ import { useClassManager, type Student } from "./useClassManager"
 const todayIso = new Date().toISOString().slice(0, 10)
 const BULK_TIMEOUT_MS = 8_000
 
+type ClassForm = "create" | "edit"
+
+// What the server's create and update handlers answer with. class:error carries
+// no request id, so every other key belongs to another action.
+const FORM_ERRORS: Record<ClassForm, string[]> = {
+  create: ["errors:class.invalidName", "errors:class.createFailed"],
+  edit: [
+    "errors:class.invalidName",
+    "errors:class.invalidId",
+    "errors:class.classNotOwned",
+    "errors:class.updateFailed",
+  ],
+}
+
 const ConfigKlassen = () => {
   const {
     classes,
@@ -45,11 +59,11 @@ const ConfigKlassen = () => {
     handleAssignLabels,
   } = useClassManager({
     onBulkSettled: (success) => bulkSettleRef.current(success),
-    onFormSettled: (saved) => formSettleRef.current(saved),
+    onFormSettled: (saved, error) => formSettleRef.current(saved, error),
   })
 
   const bulkSettleRef = useRef<(success: boolean) => void>(() => {})
-  const formSettleRef = useRef<(saved?: "create" | "edit") => void>(() => {})
+  const formSettleRef = useRef<(saved?: ClassForm, error?: string) => void>(() => {})
   const { socket, isConnected, reconnect } = useSocket()
   const { t } = useTranslation()
 
@@ -74,8 +88,13 @@ const ConfigKlassen = () => {
   const [pendingBulkAction, setPendingBulkAction] = useState<'activate' | 'deactivate' | 'delete' | null>(null)
   const [bulkOperationLoading, setBulkOperationLoading] = useState(false)
   const bulkConfirmDisabled = bulkOperationLoading || !isConnected
-  // The create or rename form that waits for the server.
-  const [pendingForm, setPendingForm] = useState<"create" | "edit" | null>(null)
+  // The create or rename request that waits for the server. Replies carry no
+  // request id, so only one is in flight. `stale`: a dialog was opened since.
+  const [pendingForm, setPendingForm] = useState<{
+    form: ClassForm
+    stale?: boolean
+  } | null>(null)
+  const pendingFormName = pendingForm?.form
   const formBlocked = pendingForm !== null || !isConnected
 
   useEffect(() => {
@@ -97,6 +116,17 @@ const ConfigKlassen = () => {
     }, BULK_TIMEOUT_MS)
     return () => clearTimeout(timeout)
   }, [bulkOperationLoading, reconnect, t])
+
+  useEffect(() => {
+    if (!pendingFormName) return
+    const timeout = setTimeout(() => {
+      setPendingForm(null)
+      toast.error(t("errors:connection.timeout"))
+      // As for bulk replies: reconnect before allowing a retry.
+      reconnect()
+    }, BULK_TIMEOUT_MS)
+    return () => clearTimeout(timeout)
+  }, [pendingFormName, reconnect, t])
 
   // Keep the selection on error so the action can be retried. Clear it and
   // close the confirm dialog on success (#288).
@@ -130,13 +160,21 @@ const ConfigKlassen = () => {
   } | null>(null)
 
   // The dialog closes on the confirmation only: an error keeps the typed name.
-  formSettleRef.current = (saved) => {
-    if (saved && saved === pendingForm) {
+  formSettleRef.current = (saved, error = "") => {
+    if (!pendingForm) return
+    const answered = saved
+      ? saved === pendingForm.form
+      : FORM_ERRORS[pendingForm.form].includes(error)
+    if (!answered) return
+    if (saved && !pendingForm.stale) {
       if (saved === "create") setIsCreateDialogOpen(false)
       else setIsEditDialogOpen(false)
     }
     setPendingForm(null)
   }
+
+  const markPendingFormStale = () =>
+    setPendingForm((pending) => pending && { ...pending, stale: true })
 
   // Form states
   const [createName, setCreateName] = useState("")
@@ -147,14 +185,14 @@ const ConfigKlassen = () => {
 
   const handleOpenCreateDialog = () => {
     setCreateName("")
-    setPendingForm(null)
+    markPendingFormStale()
     setIsCreateDialogOpen(true)
   }
 
   const handleOpenEditDialog = (classObj: { id: number; name: string }) => {
     setEditingClass(classObj)
     setEditName(classObj.name)
-    setPendingForm(null)
+    markPendingFormStale()
     setIsEditDialogOpen(true)
   }
 
@@ -355,7 +393,7 @@ const ConfigKlassen = () => {
         <form onSubmit={(event) => {
           event.preventDefault()
           if (!createName.trim() || formBlocked) return
-          setPendingForm("create")
+          setPendingForm({ form: "create" })
           handleCreateClass(createName)
         }}>
           <label htmlFor="create-class-name" className="mt-4 block text-sm font-medium text-[var(--ink-muted)]">
@@ -393,7 +431,7 @@ const ConfigKlassen = () => {
         <form onSubmit={(event) => {
           event.preventDefault()
           if (!editingClass || !editName.trim() || formBlocked) return
-          setPendingForm("edit")
+          setPendingForm({ form: "edit" })
           handleUpdateClass(editingClass.id, editName)
         }}>
           <label htmlFor="edit-class-name" className="mt-4 block text-sm font-medium text-[var(--ink-muted)]">

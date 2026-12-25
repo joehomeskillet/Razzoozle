@@ -28,7 +28,7 @@ type ClassMembership = "all" | "partial" | "none"
 
 const ConfigSchueler = () => {
   const bulkSettleRef = useRef<() => void>(() => {})
-  const createSettleRef = useRef<(created: boolean) => void>(() => {})
+  const createSettleRef = useRef<(created: boolean, request?: number) => void>(() => {})
   const {
     allStudents,
     filteredStudents,
@@ -63,14 +63,17 @@ const ConfigSchueler = () => {
     isConnected,
   } = useSchuelerManager({
     onBulkSettled: () => bulkSettleRef.current(),
-    onCreateSettled: (created) => createSettleRef.current(created),
+    onCreateSettled: (created, request) => createSettleRef.current(created, request),
   })
 
   const { t } = useTranslation()
   const [isCreateDialogOpen, setIsCreateDialogOpen] = useState(false)
   const [createPending, setCreatePending] = useState(false)
-  createSettleRef.current = (created) => {
+  // The request of the open form. A reply to a cancelled one must not close it.
+  const createRequestRef = useRef<number | undefined>(undefined)
+  createSettleRef.current = (created, request) => {
     if (!createPending) return
+    if (request !== undefined && request !== createRequestRef.current) return
     setCreatePending(false)
     if (created) setIsCreateDialogOpen(false)
   }
@@ -366,7 +369,7 @@ const ConfigSchueler = () => {
         onClose={() => setIsCreateDialogOpen(false)}
         onCreate={(...student) => {
           setCreatePending(true)
-          handleCreateStudent(...student)
+          createRequestRef.current = handleCreateStudent(...student)
         }}
       />
 

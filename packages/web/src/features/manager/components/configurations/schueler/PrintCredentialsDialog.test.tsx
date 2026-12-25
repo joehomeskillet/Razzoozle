@@ -4,7 +4,7 @@ import common from "@razzoozle/web/locales/en/common.json"
 import errors from "@razzoozle/web/locales/en/errors.json"
 import manager from "@razzoozle/web/locales/en/manager.json"
 import { createInstance } from "i18next"
-import { act, type ReactNode } from "react"
+import { act, type ReactNode, useState } from "react"
 import toast from "react-hot-toast"
 import { renderToStaticMarkup } from "react-dom/server"
 import { I18nextProvider } from "react-i18next"
@@ -61,8 +61,12 @@ vi.mock("@radix-ui/react-dialog", () => ({
 vi.mock("react-hot-toast", () => ({
   default: { error: vi.fn(), success: vi.fn() },
 }))
+const classSelect = vi.hoisted(() => ({ choose: (_id: string) => {} }))
 vi.mock("@radix-ui/react-select", () => ({
-  Root: ({ children }: { children: ReactNode }) => <>{children}</>,
+  Root: ({ children, onValueChange }: { children: ReactNode; onValueChange: (id: string) => void }) => {
+    classSelect.choose = onValueChange
+    return <>{children}</>
+  },
   Trigger: ({ children }: { children: ReactNode }) => <button>{children}</button>,
   Value: () => null,
   Portal: ({ children }: { children: ReactNode }) => <>{children}</>,
@@ -203,6 +207,69 @@ describe("printed credentials", () => {
       await act(async () => propsOfElement(radio).onChange({ target: { value: "selected" } }))
       expect(collectText(container)).toContain("Lin Example")
       expect(collectText(container)).not.toContain("Ada Example")
+    })
+
+    it("returns to active students after a class without a selection", async () => {
+      const other = { id: 2, name: "Class B" }
+      const container = await mount(
+        <I18nextProvider i18n={i18n}>
+          <PrintCredentialsDialog
+            open
+            onOpenChange={vi.fn()}
+            students={[...students, { id: 3, displayName: "Noa Example", active: true, classes: [other] }]}
+            classes={[classroom, other]}
+            selectedIds={new Set([2])}
+          />
+        </I18nextProvider>,
+      )
+      const checked = (scope: string) =>
+        propsOfElement(findByTestId(container, `print-scope-${scope}`)!).checked
+      await act(async () =>
+        propsOfElement(findByTestId(container, "print-scope-selected")!).onChange({ target: { value: "selected" } }))
+      await act(async () => classSelect.choose("2"))
+      expect(checked("active")).toBe(true)
+      await act(async () => classSelect.choose("1"))
+      expect(checked("selected")).toBe(false)
+      expect(checked("active")).toBe(true)
+    })
+
+    it("prints what was chosen at the click when the selection is cleared right after", async () => {
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] })
+      let clearSelection = () => {}
+      const Host = () => {
+        const [selectedIds, setSelectedIds] = useState(new Set([2]))
+        clearSelection = () => setSelectedIds(new Set())
+        return (
+          <PrintCredentialsDialog
+            open
+            onOpenChange={vi.fn()}
+            students={students}
+            classes={[classroom]}
+            selectedIds={selectedIds}
+          />
+        )
+      }
+      const container = await mount(
+        <I18nextProvider i18n={i18n}>
+          <Host />
+        </I18nextProvider>,
+      )
+      let printed = ""
+      Object.assign(window, {
+        print: () => { printed = collectText(container) },
+        addEventListener: () => {},
+        removeEventListener: () => {},
+      })
+      await reply(EVENTS.CLASS.PINS_DATA, { classId: 1, pins: [{ studentId: 2, pin: "🐱🕷️✈️🐶", active: false }] })
+      await act(async () =>
+        propsOfElement(findByTestId(container, "print-scope-selected")!).onChange({ target: { value: "selected" } }))
+      const printButton = findButtonByText(container, "Print credentials")!
+      await act(async () => propsOfElement(printButton).onClick())
+      // The reply of a pending bulk action clears the selection before window.print().
+      await act(async () => clearSelection())
+      await act(async () => vi.advanceTimersByTime(100))
+      expect(printed).toContain("Lin Example")
+      expect(printed).not.toContain("Ada Example")
     })
 
     it("keeps the selected scope locked without a selection", async () => {

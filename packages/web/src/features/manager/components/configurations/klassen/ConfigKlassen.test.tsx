@@ -12,6 +12,7 @@ import { Children, isValidElement, type ComponentProps, type ElementType, type R
 import { renderToStaticMarkup } from "react-dom/server"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import ConfigSchueler from "../schueler/ConfigSchueler"
+import CreateStudentDialog from "../schueler/CreateStudentDialog"
 import StudentList from "../schueler/StudentList"
 import ClassList from "./ClassList"
 import ConfigKlassen from "./ConfigKlassen"
@@ -200,6 +201,9 @@ describe("class management", () => {
     propsOf(createDialog().children, Input).onChange?.({ target: { value: "6a" } } as never)
     submitDialog(createDialog(), "common:create")
     expect(mocks.socket.emit).toHaveBeenCalledWith(EVENTS.CLASS.CREATE, { name: "6a" })
+    expect(createDialog().open).toBe(true)
+    receive(EVENTS.CLASS.CREATE_SUCCESS, { id: 2, name: "6a" })
+    expect(createDialog().open).toBe(false)
 
     const page = render()
     propsOf(page, ClassList).onEditClass(class5a)
@@ -208,6 +212,82 @@ describe("class management", () => {
     propsOf(editDialog().children, Input).onChange?.({ target: { value: "5b" } } as never)
     submitDialog(editDialog(), "common:save")
     expect(mocks.socket.emit).toHaveBeenCalledWith(EVENTS.CLASS.UPDATE, { id: 1, name: "5b" })
+  })
+
+  it("does not let an earlier request or a foreign error settle a reopened form", () => {
+    const render = mountClasses()
+    const openForm = () =>
+      propsOf(render(), ActionFooterCompact).actions.find((action) => action.key === "classes-create")?.onClick?.()
+    const dialog = () => propsOf(render(), DialogPanel, (p) => p.titleId === "create-class-dialog-title")
+    const type = (name: string) =>
+      propsOf(dialog().children, Input).onChange?.({ target: { value: name } } as never)
+    const submit = () => propsOf(dialog().children, Button, (p) => p.children === "common:create")
+    const created = () => mocks.socket.emit.mock.calls.filter(([event]) => event === EVENTS.CLASS.CREATE)
+
+    openForm()
+    type("6a")
+    submitDialog(dialog(), "common:create")
+    dialog().onOpenChange(false)
+    openForm()
+    type("7a")
+    // One request at a time: the replies cannot be told apart.
+    expect(submit().disabled).toBe(true)
+    receive(EVENTS.CLASS.CREATE_SUCCESS, { id: 2, name: "6a" })
+    expect(dialog().open).toBe(true)
+    expect(submit().disabled).toBe(false)
+
+    submitDialog(dialog(), "common:create")
+    receive(EVENTS.CLASS.ERROR, "errors:class.deleteFailed")
+    expect(submit().disabled).toBe(true)
+    receive(EVENTS.CLASS.ERROR, "errors:class.createFailed")
+    expect(submit().disabled).toBe(false)
+    expect(dialog().open).toBe(true)
+    expect(created()).toHaveLength(2)
+
+    // No reply at all: unlock and reconnect.
+    submitDialog(dialog(), "common:create")
+    expect(submit().disabled).toBe(true)
+    vi.advanceTimersByTime(8_000)
+    expect(mocks.reconnect).toHaveBeenCalledTimes(1)
+    expect(submit().disabled).toBe(false)
+  })
+
+  it("keeps the next student form open when a cancelled create is answered", () => {
+    const state = createState()
+    const render = () => renderComponent(state, ConfigSchueler)
+    const dialog = () => propsOf(render(), CreateStudentDialog)
+    const openForm = () =>
+      propsOf(render(), ActionFooterCompact).actions.find((action) => action.key === "schueler-create")?.onClick?.()
+    const answer = (id: number, firstName: string) =>
+      receive(EVENTS.CLASS.STUDENT_CREATED, {
+        id, displayName: firstName, firstName, lastName: null, birthdate: null,
+        pin: "", labels: [], classes: [],
+      })
+
+    openForm()
+    dialog().onCreate("Ada")
+    dialog().onClose()
+    openForm()
+    dialog().onCreate("Lin")
+    expect(dialog().busy).toBe(true)
+
+    answer(1, "Ada")
+    expect(dialog().open).toBe(true)
+    expect(dialog().busy).toBe(true)
+    answer(2, "Lin")
+    expect(dialog().open).toBe(false)
+
+    openForm()
+    dialog().onCreate("Eva")
+    dialog().onClose()
+    openForm()
+    dialog().onCreate("Noa")
+    // The oldest request failed, so the open form keeps waiting for its own.
+    receive(EVENTS.CLASS.ERROR, "errors:class.createStudentFailed")
+    expect(dialog().busy).toBe(true)
+    receive(EVENTS.CLASS.ERROR, "errors:class.createStudentFailed")
+    expect(dialog().busy).toBe(false)
+    expect(dialog().open).toBe(true)
   })
 
   it("requests an updated list after a rename succeeds", () => {
