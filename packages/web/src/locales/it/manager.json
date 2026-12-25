@@ -141,7 +141,10 @@
     "share": {
       "action": "Condividi link",
       "copied": "Link copiato",
-      "copyFailed": "Impossibile copiare il link"
+      "copyFailed": "Impossibile copiare il link",
+      "confirmTitle": "Condividere il risultato?",
+      "confirmDescription": "Chiunque abbia questo link vede i nomi e i punti, senza autenticazione.",
+      "confirmAction": "Copia il link"
     },
     "export": {
       "csv": "Esporta come CSV",
@@ -808,7 +811,8 @@
         "description": "Punti sole necessari prima che venga offerto un power-up."
       },
       "powerupThresholdSavedLocally": "Soglia {{threshold}} salvata localmente — la sincronizzazione con il server arriverà presto"
-    }
+    },
+    "intro": "Stabilisci come si svolgono le partite e come vengono valutate."
   },
   "achievementsConfig": {
     "title": "Configura obiettivi",

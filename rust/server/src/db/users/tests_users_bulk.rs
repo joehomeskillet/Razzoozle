@@ -1,74 +1,59 @@
 //! Tests for bulk user operations: bulk_activate, bulk_deactivate, bulk_delete.
 //! These tests require a live Postgres database (DATABASE_URL env var).
-//! Run with: `cargo test -- --include-ignored` (ignored tests only run with DATABASE_URL).
+//! Run with: `cargo test -- --ignored --test-threads=1` (DATABASE_URL set).
 
 #[cfg(test)]
 mod tests {
     use super::super::*;
-    use sqlx::postgres::PgPoolOptions;
-    use tokio::sync::Mutex;
+    use crate::migrate::tests::{setup_isolated_schema_with_search_path, teardown_isolated_schema};
 
-    /// Serializes tests that mutate the global active-admin set (suspend/restore).
-    /// cargo test runs cases on multiple threads; without this, remaining_admins
-    /// assertions race with sibling bulk tests.
-    static DB_ISOLATION_LOCK: Mutex<()> = Mutex::const_new(());
-
-    async fn lock_db_isolation() -> tokio::sync::MutexGuard<'static, ()> {
-        DB_ISOLATION_LOCK.lock().await
+    /// Own, fully migrated schema per test. The functions under test act on the global
+    /// set of active admins and on arbitrary ids, so in a shared table they would hit
+    /// foreign users. A failing test leaves at most its own schema behind.
+    struct OwnSchema {
+        admin_pool: sqlx::PgPool,
+        pool: sqlx::PgPool,
+        name: String,
     }
 
-    /// Helper to get a database pool from the DATABASE_URL env var.
-    /// Returns None if DATABASE_URL is not set or connection fails.
-    async fn get_test_pool() -> Option<sqlx::PgPool> {
-        let db_url = std::env::var("DATABASE_URL").ok()?;
-        PgPoolOptions::new()
-            .max_connections(1)
-            .connect(&db_url)
-            .await
-            .ok()
-    }
-
-    /// Helper to clean up test fixtures after each test.
-    /// Deletes users created by bulk and deactivate-guarded specs.
-    async fn cleanup_test_users(pool: &sqlx::PgPool) {
-        let _ = sqlx::query(
-            "DELETE FROM users WHERE username LIKE 'test_bulk_%' \
-             OR username LIKE 'test_deactivate_g_spec_%'",
-        )
-        .execute(pool)
-        .await;
-        let _ = sqlx::query("DELETE FROM quizzes WHERE id LIKE 'test_q_%'")
-            .execute(pool)
-            .await;
-    }
-
-    /// Temporarily deactivate non-test active admins so last-admin scenarios are
-    /// deterministic against a shared DB that may already have a bootstrap admin.
-    /// Returns the IDs that were deactivated so the caller can restore them.
-    async fn suspend_non_test_active_admins(pool: &sqlx::PgPool) -> Vec<i64> {
-        let others: Vec<(i64,)> = sqlx::query_as(
-            "SELECT id FROM users WHERE role = 'admin' AND active = true \
-             AND username NOT LIKE 'test_bulk_%' \
-             AND username NOT LIKE 'test_deactivate_g_spec_%'",
-        )
-        .fetch_all(pool)
-        .await
-        .expect("Failed to list non-test active admins");
-
-        let mut ids = Vec::with_capacity(others.len());
-        for (id,) in others {
-            set_user_active(pool, id, false)
+    impl OwnSchema {
+        async fn create() -> Self {
+            let name = format!("test_users_bulk_{}", uuid::Uuid::new_v4().simple());
+            let (admin_pool, pool) = setup_isolated_schema_with_search_path(&name, false).await;
+            let mut conn = pool.acquire().await.expect("connect to own schema");
+            // Only migrations need pgcrypto from public.
+            sqlx::query(&format!("SET search_path TO {name}, public"))
+                .execute(&mut *conn)
                 .await
-                .expect("Failed to suspend non-test admin for isolation");
-            ids.push(id);
+                .expect("make pgcrypto available for migrations");
+            sqlx::migrate!("../../db/migrations/")
+                .run(&mut *conn)
+                .await
+                .expect("migrate own schema");
+            sqlx::query(&format!("SET search_path TO {name}"))
+                .execute(&mut *conn)
+                .await
+                .expect("restrict the fixture to its own schema");
+            drop(conn);
+            Self {
+                admin_pool,
+                pool,
+                name,
+            }
         }
-        ids
+
+        async fn drop_schema(self) {
+            self.pool.close().await;
+            teardown_isolated_schema(&self.admin_pool, &self.name).await;
+        }
     }
 
-    async fn restore_active_admins(pool: &sqlx::PgPool, ids: &[i64]) {
-        for id in ids {
-            let _ = set_user_active(pool, *id, true).await;
-        }
+    /// Creates a user with a per-run unique name and returns its id.
+    async fn create_test_user(pool: &sqlx::PgPool, tag: &str, role: &str) -> i64 {
+        let username = format!("{tag}_{}", uuid::Uuid::new_v4());
+        create_user(pool, &username, "pass123", role)
+            .await
+            .expect("Failed to create test user")
     }
 
     /// Fetch (id, active) for verification; panics if the row is missing.
@@ -86,34 +71,11 @@ mod tests {
     #[tokio::test]
     #[ignore]
     async fn test_bulk_deactivate_skips_self_target() {
-        let pool = match get_test_pool().await {
-            Some(p) => p,
-            None => {
-                eprintln!("Skipping: DATABASE_URL not set");
-                return;
-            }
-        };
+        let schema = OwnSchema::create().await;
+        let pool = schema.pool.clone();
 
-        let _lock = lock_db_isolation().await;
-
-        cleanup_test_users(&pool).await;
-
-        let id1 = create_user(
-            &pool,
-            "test_bulk_deactivate_g2_self_isolate_a1",
-            "pass123",
-            "admin",
-        )
-        .await
-        .expect("Failed to create admin1 (requester)");
-        let id2 = create_user(
-            &pool,
-            "test_bulk_deactivate_g2_self_isolate_a2",
-            "pass123",
-            "admin",
-        )
-        .await
-        .expect("Failed to create admin2");
+        let id1 = create_test_user(&pool, "test_bulk_deactivate_g2_self_isolate_a1", "admin").await;
+        let id2 = create_test_user(&pool, "test_bulk_deactivate_g2_self_isolate_a2", "admin").await;
 
         let result = bulk_deactivate(&pool, id1, vec![id1, id2])
             .await
@@ -148,60 +110,22 @@ mod tests {
         assert!(active1, "requester id1 must remain active after self skip");
         assert!(!active2, "id2 should be inactive after bulk deactivate");
 
-        cleanup_test_users(&pool).await;
+        schema.drop_schema().await;
     }
 
     /// Skips the last remaining active admin target so bulk cannot zero out admins.
     #[tokio::test]
     #[ignore]
     async fn test_bulk_deactivate_blocks_last_active_admin() {
-        let pool = match get_test_pool().await {
-            Some(p) => p,
-            None => {
-                eprintln!("Skipping: DATABASE_URL not set");
-                return;
-            }
-        };
+        let schema = OwnSchema::create().await;
+        let pool = schema.pool.clone();
 
-        let _lock = lock_db_isolation().await;
-
-        cleanup_test_users(&pool).await;
-        let suspended = suspend_non_test_active_admins(&pool).await;
-
-        // Exactly three active admins in the system (after suspend). Requester is a
+        // Exactly three active admins in the system (own schema). Requester is a
         // non-admin so self-skip does not apply and remaining_admins starts at 3.
-        let id1 = create_user(
-            &pool,
-            "test_bulk_deactivate_g2_last_isolate_a1",
-            "pass123",
-            "admin",
-        )
-        .await
-        .expect("Failed to create admin1");
-        let id2 = create_user(
-            &pool,
-            "test_bulk_deactivate_g2_last_isolate_a2",
-            "pass123",
-            "admin",
-        )
-        .await
-        .expect("Failed to create admin2");
-        let id3 = create_user(
-            &pool,
-            "test_bulk_deactivate_g2_last_isolate_a3",
-            "pass123",
-            "admin",
-        )
-        .await
-        .expect("Failed to create admin3");
-        let id4 = create_user(
-            &pool,
-            "test_bulk_deactivate_g2_last_isolate_req",
-            "pass123",
-            "user",
-        )
-        .await
-        .expect("Failed to create requester (regular user)");
+        let id1 = create_test_user(&pool, "test_bulk_deactivate_g2_last_isolate_a1", "admin").await;
+        let id2 = create_test_user(&pool, "test_bulk_deactivate_g2_last_isolate_a2", "admin").await;
+        let id3 = create_test_user(&pool, "test_bulk_deactivate_g2_last_isolate_a3", "admin").await;
+        let id4 = create_test_user(&pool, "test_bulk_deactivate_g2_last_isolate_req", "user").await;
 
         let result = bulk_deactivate(&pool, id4, vec![id1, id2, id3])
             .await
@@ -243,58 +167,20 @@ mod tests {
         assert!(a3, "id3 (last admin) must remain active");
         assert!(a4, "requester id4 must remain active");
 
-        cleanup_test_users(&pool).await;
-        restore_active_admins(&pool, &suspended).await;
+        schema.drop_schema().await;
     }
 
     /// Mixed outcomes: self skip, peer deactivate, idempotent inactive, not_found.
     #[tokio::test]
     #[ignore]
     async fn test_bulk_deactivate_multiple_ids_mixed_outcomes() {
-        let pool = match get_test_pool().await {
-            Some(p) => p,
-            None => {
-                eprintln!("Skipping: DATABASE_URL not set");
-                return;
-            }
-        };
+        let schema = OwnSchema::create().await;
+        let pool = schema.pool.clone();
 
-        let _lock = lock_db_isolation().await;
-
-        cleanup_test_users(&pool).await;
-
-        let id1 = create_user(
-            &pool,
-            "test_bulk_deactivate_g2_mix_isolate_a1",
-            "pass123",
-            "admin",
-        )
-        .await
-        .expect("Failed to create admin1 (requester)");
-        let id2 = create_user(
-            &pool,
-            "test_bulk_deactivate_g2_mix_isolate_a2",
-            "pass123",
-            "admin",
-        )
-        .await
-        .expect("Failed to create admin2");
-        let id3 = create_user(
-            &pool,
-            "test_bulk_deactivate_g2_mix_isolate_u3",
-            "pass123",
-            "user",
-        )
-        .await
-        .expect("Failed to create regular user");
-        let id4 = create_user(
-            &pool,
-            "test_bulk_deactivate_g2_mix_isolate_u4",
-            "pass123",
-            "user",
-        )
-        .await
-        .expect("Failed to create inactive user");
+        let id1 = create_test_user(&pool, "test_bulk_deactivate_g2_mix_isolate_a1", "admin").await;
+        let id2 = create_test_user(&pool, "test_bulk_deactivate_g2_mix_isolate_a2", "admin").await;
+        let id3 = create_test_user(&pool, "test_bulk_deactivate_g2_mix_isolate_u3", "user").await;
+        let id4 = create_test_user(&pool, "test_bulk_deactivate_g2_mix_isolate_u4", "user").await;
         set_user_active(&pool, id4, false)
             .await
             .expect("Failed to pre-deactivate id4");
@@ -337,41 +223,20 @@ mod tests {
         assert!(!a3, "id3 should be inactive after deactivate");
         assert!(!a4, "id4 should remain inactive (idempotent)");
 
-        cleanup_test_users(&pool).await;
+        schema.drop_schema().await;
     }
 
     /// Duplicate IDs are normalized to a single succeeded entry.
     #[tokio::test]
     #[ignore]
     async fn test_bulk_deactivate_deduplicates_ids() {
-        let pool = match get_test_pool().await {
-            Some(p) => p,
-            None => {
-                eprintln!("Skipping: DATABASE_URL not set");
-                return;
-            }
-        };
+        let schema = OwnSchema::create().await;
+        let pool = schema.pool.clone();
 
-        let _lock = lock_db_isolation().await;
-
-        cleanup_test_users(&pool).await;
-
-        let id1 = create_user(
-            &pool,
-            "test_bulk_deactivate_g2_dedup_isolate_a1",
-            "pass123",
-            "admin",
-        )
-        .await
-        .expect("Failed to create admin1 (requester)");
-        let id2 = create_user(
-            &pool,
-            "test_bulk_deactivate_g2_dedup_isolate_a2",
-            "pass123",
-            "admin",
-        )
-        .await
-        .expect("Failed to create admin2");
+        let id1 =
+            create_test_user(&pool, "test_bulk_deactivate_g2_dedup_isolate_a1", "admin").await;
+        let id2 =
+            create_test_user(&pool, "test_bulk_deactivate_g2_dedup_isolate_a2", "admin").await;
 
         let result = bulk_deactivate(&pool, id1, vec![id2, id2, id2])
             .await
@@ -402,33 +267,18 @@ mod tests {
         let (_, active2) = fetch_id_active(&pool, id2).await;
         assert!(!active2, "id2 should be inactive after deduped deactivate");
 
-        cleanup_test_users(&pool).await;
+        schema.drop_schema().await;
     }
 
     /// All missing IDs land in failed with not_found; no succeeded/skipped.
     #[tokio::test]
     #[ignore]
     async fn test_bulk_deactivate_all_not_found() {
-        let pool = match get_test_pool().await {
-            Some(p) => p,
-            None => {
-                eprintln!("Skipping: DATABASE_URL not set");
-                return;
-            }
-        };
+        let schema = OwnSchema::create().await;
+        let pool = schema.pool.clone();
 
-        let _lock = lock_db_isolation().await;
-
-        cleanup_test_users(&pool).await;
-
-        let id1 = create_user(
-            &pool,
-            "test_bulk_deactivate_g2_nf_isolate_admin",
-            "pass123",
-            "admin",
-        )
-        .await
-        .expect("Failed to create admin (requester)");
+        let id1 =
+            create_test_user(&pool, "test_bulk_deactivate_g2_nf_isolate_admin", "admin").await;
 
         let result = bulk_deactivate(&pool, id1, vec![888888, 999999])
             .await
@@ -458,7 +308,7 @@ mod tests {
         let (_, active1) = fetch_id_active(&pool, id1).await;
         assert!(active1, "requester should remain active");
 
-        cleanup_test_users(&pool).await;
+        schema.drop_schema().await;
     }
 
     // ── Group 3: bulk_delete ────────────────────────────────────────────
@@ -473,35 +323,11 @@ mod tests {
     #[tokio::test]
     #[ignore]
     async fn test_bulk_delete_skips_self_and_last_admin() {
-        let pool = match get_test_pool().await {
-            Some(p) => p,
-            None => {
-                eprintln!("Skipping: DATABASE_URL not set");
-                return;
-            }
-        };
+        let schema = OwnSchema::create().await;
+        let pool = schema.pool.clone();
 
-        let _lock = lock_db_isolation().await;
-
-        cleanup_test_users(&pool).await;
-        let suspended = suspend_non_test_active_admins(&pool).await;
-
-        let id1 = create_user(
-            &pool,
-            "test_bulk_delete_g3_self_isolate_a1",
-            "pass123",
-            "admin",
-        )
-        .await
-        .expect("Failed to create admin1 (requester)");
-        let id2 = create_user(
-            &pool,
-            "test_bulk_delete_g3_self_isolate_a2",
-            "pass123",
-            "admin",
-        )
-        .await
-        .expect("Failed to create admin2");
+        let id1 = create_test_user(&pool, "test_bulk_delete_g3_self_isolate_a1", "admin").await;
+        let id2 = create_test_user(&pool, "test_bulk_delete_g3_self_isolate_a2", "admin").await;
 
         // Sole active admin must be id2 so last_admin fires on the work list.
         set_user_active(&pool, id1, false)
@@ -553,58 +379,20 @@ mod tests {
         assert!(!a1, "id1 stays inactive (setup for sole active admin)");
         assert!(a2, "id2 (last admin) must remain active");
 
-        cleanup_test_users(&pool).await;
-        restore_active_admins(&pool, &suspended).await;
+        schema.drop_schema().await;
     }
 
     /// Regular users delete freely when active admins remain untouched.
     #[tokio::test]
     #[ignore]
     async fn test_bulk_delete_deletes_regular_users_when_admins_remain() {
-        let pool = match get_test_pool().await {
-            Some(p) => p,
-            None => {
-                eprintln!("Skipping: DATABASE_URL not set");
-                return;
-            }
-        };
+        let schema = OwnSchema::create().await;
+        let pool = schema.pool.clone();
 
-        let _lock = lock_db_isolation().await;
-
-        cleanup_test_users(&pool).await;
-
-        let id1 = create_user(
-            &pool,
-            "test_bulk_delete_g3_reg_isolate_a1",
-            "pass123",
-            "admin",
-        )
-        .await
-        .expect("Failed to create admin1 (requester)");
-        let id2 = create_user(
-            &pool,
-            "test_bulk_delete_g3_reg_isolate_a2",
-            "pass123",
-            "admin",
-        )
-        .await
-        .expect("Failed to create admin2");
-        let id3 = create_user(
-            &pool,
-            "test_bulk_delete_g3_reg_isolate_a3",
-            "pass123",
-            "admin",
-        )
-        .await
-        .expect("Failed to create admin3");
-        let id4 = create_user(
-            &pool,
-            "test_bulk_delete_g3_reg_isolate_u4",
-            "pass123",
-            "user",
-        )
-        .await
-        .expect("Failed to create regular user");
+        let id1 = create_test_user(&pool, "test_bulk_delete_g3_reg_isolate_a1", "admin").await;
+        let id2 = create_test_user(&pool, "test_bulk_delete_g3_reg_isolate_a2", "admin").await;
+        let id3 = create_test_user(&pool, "test_bulk_delete_g3_reg_isolate_a3", "admin").await;
+        let id4 = create_test_user(&pool, "test_bulk_delete_g3_reg_isolate_u4", "user").await;
 
         let result = bulk_delete(&pool, id1, vec![id4])
             .await
@@ -657,41 +445,18 @@ mod tests {
         assert_eq!(count2, 1, "admin id2 should still exist");
         assert_eq!(count3, 1, "admin id3 should still exist");
 
-        cleanup_test_users(&pool).await;
+        schema.drop_schema().await;
     }
 
     /// Deleting a user cascade-deletes their sessions via FK ON DELETE CASCADE.
     #[tokio::test]
     #[ignore]
     async fn test_bulk_delete_cascades_sessions() {
-        let pool = match get_test_pool().await {
-            Some(p) => p,
-            None => {
-                eprintln!("Skipping: DATABASE_URL not set");
-                return;
-            }
-        };
+        let schema = OwnSchema::create().await;
+        let pool = schema.pool.clone();
 
-        let _lock = lock_db_isolation().await;
-
-        cleanup_test_users(&pool).await;
-
-        let id1 = create_user(
-            &pool,
-            "test_bulk_delete_g3_sess_isolate_a1",
-            "pass123",
-            "admin",
-        )
-        .await
-        .expect("Failed to create admin (requester)");
-        let id2 = create_user(
-            &pool,
-            "test_bulk_delete_g3_sess_isolate_u2",
-            "pass123",
-            "user",
-        )
-        .await
-        .expect("Failed to create regular user");
+        let id1 = create_test_user(&pool, "test_bulk_delete_g3_sess_isolate_a1", "admin").await;
+        let id2 = create_test_user(&pool, "test_bulk_delete_g3_sess_isolate_u2", "user").await;
 
         sqlx::query(
             "INSERT INTO sessions (user_id, token_hash, created_at, expires_at) \
@@ -766,7 +531,7 @@ mod tests {
             "sessions for id2 should cascade-delete (FK ON DELETE CASCADE)"
         );
 
-        cleanup_test_users(&pool).await;
+        schema.drop_schema().await;
     }
 
     // ── Group 4: bulk_activate ──────────────────────────────────────────
@@ -775,42 +540,12 @@ mod tests {
     #[tokio::test]
     #[ignore]
     async fn test_bulk_activate_idempotent() {
-        let pool = match get_test_pool().await {
-            Some(p) => p,
-            None => {
-                eprintln!("Skipping: DATABASE_URL not set");
-                return;
-            }
-        };
+        let schema = OwnSchema::create().await;
+        let pool = schema.pool.clone();
 
-        let _lock = lock_db_isolation().await;
-
-        cleanup_test_users(&pool).await;
-
-        let id1 = create_user(
-            &pool,
-            "test_bulk_activate_g4_idem_isolate_u1",
-            "pass123",
-            "user",
-        )
-        .await
-        .expect("Failed to create user1");
-        let id2 = create_user(
-            &pool,
-            "test_bulk_activate_g4_idem_isolate_u2",
-            "pass123",
-            "user",
-        )
-        .await
-        .expect("Failed to create user2");
-        let id3 = create_user(
-            &pool,
-            "test_bulk_activate_g4_idem_isolate_u3",
-            "pass123",
-            "user",
-        )
-        .await
-        .expect("Failed to create user3");
+        let id1 = create_test_user(&pool, "test_bulk_activate_g4_idem_isolate_u1", "user").await;
+        let id2 = create_test_user(&pool, "test_bulk_activate_g4_idem_isolate_u2", "user").await;
+        let id3 = create_test_user(&pool, "test_bulk_activate_g4_idem_isolate_u3", "user").await;
 
         set_user_active(&pool, id3, false)
             .await
@@ -844,33 +579,17 @@ mod tests {
         assert!(a2, "id2 should be active");
         assert!(a3, "id3 should be active after bulk_activate");
 
-        cleanup_test_users(&pool).await;
+        schema.drop_schema().await;
     }
 
     /// Missing IDs land in failed with not_found; existing IDs succeed.
     #[tokio::test]
     #[ignore]
     async fn test_bulk_activate_not_found() {
-        let pool = match get_test_pool().await {
-            Some(p) => p,
-            None => {
-                eprintln!("Skipping: DATABASE_URL not set");
-                return;
-            }
-        };
+        let schema = OwnSchema::create().await;
+        let pool = schema.pool.clone();
 
-        let _lock = lock_db_isolation().await;
-
-        cleanup_test_users(&pool).await;
-
-        let id1 = create_user(
-            &pool,
-            "test_bulk_activate_g4_nf_isolate_u1",
-            "pass123",
-            "user",
-        )
-        .await
-        .expect("Failed to create user1");
+        let id1 = create_test_user(&pool, "test_bulk_activate_g4_nf_isolate_u1", "user").await;
 
         let result = bulk_activate(&pool, vec![id1, 999999])
             .await
@@ -899,7 +618,7 @@ mod tests {
         let (_, a1) = fetch_id_active(&pool, id1).await;
         assert!(a1, "id1 should remain active");
 
-        cleanup_test_users(&pool).await;
+        schema.drop_schema().await;
     }
 
     // ── Spec-Required: deactivate_user_guarded ───────────────────────────
@@ -908,25 +627,11 @@ mod tests {
     #[tokio::test]
     #[ignore]
     async fn test_deactivate_user_guarded_last_admin_blocks() {
-        let pool = match get_test_pool().await {
-            Some(p) => p,
-            None => {
-                eprintln!("Skipping: DATABASE_URL not set");
-                return;
-            }
-        };
+        let schema = OwnSchema::create().await;
+        let pool = schema.pool.clone();
 
-        let _lock = lock_db_isolation().await;
-
-        cleanup_test_users(&pool).await;
-        let suspended = suspend_non_test_active_admins(&pool).await;
-
-        let id1 = create_user(&pool, "test_deactivate_g_spec_last_a1", "pass123", "admin")
-            .await
-            .expect("Failed to create admin1");
-        let id2 = create_user(&pool, "test_deactivate_g_spec_last_a2", "pass123", "admin")
-            .await
-            .expect("Failed to create admin2");
+        let id1 = create_test_user(&pool, "test_deactivate_g_spec_last_a1", "admin").await;
+        let id2 = create_test_user(&pool, "test_deactivate_g_spec_last_a2", "admin").await;
 
         let outcome1 = deactivate_user_guarded(&pool, id1)
             .await
@@ -949,36 +654,19 @@ mod tests {
         let (_, a2) = fetch_id_active(&pool, id2).await;
         assert!(a2, "id2 must remain active after LastActiveAdmin");
 
-        cleanup_test_users(&pool).await;
-        restore_active_admins(&pool, &suspended).await;
+        schema.drop_schema().await;
     }
 
     /// Deactivate succeeds when other active admins remain.
     #[tokio::test]
     #[ignore]
     async fn test_deactivate_user_guarded_allows_with_multiple_admins() {
-        let pool = match get_test_pool().await {
-            Some(p) => p,
-            None => {
-                eprintln!("Skipping: DATABASE_URL not set");
-                return;
-            }
-        };
+        let schema = OwnSchema::create().await;
+        let pool = schema.pool.clone();
 
-        let _lock = lock_db_isolation().await;
-
-        cleanup_test_users(&pool).await;
-        let suspended = suspend_non_test_active_admins(&pool).await;
-
-        let id1 = create_user(&pool, "test_deactivate_g_spec_multi_a1", "pass123", "admin")
-            .await
-            .expect("Failed to create admin1");
-        let id2 = create_user(&pool, "test_deactivate_g_spec_multi_a2", "pass123", "admin")
-            .await
-            .expect("Failed to create admin2");
-        let id3 = create_user(&pool, "test_deactivate_g_spec_multi_a3", "pass123", "admin")
-            .await
-            .expect("Failed to create admin3");
+        let id1 = create_test_user(&pool, "test_deactivate_g_spec_multi_a1", "admin").await;
+        let id2 = create_test_user(&pool, "test_deactivate_g_spec_multi_a2", "admin").await;
+        let id3 = create_test_user(&pool, "test_deactivate_g_spec_multi_a3", "admin").await;
 
         let outcome = deactivate_user_guarded(&pool, id1)
             .await
@@ -996,33 +684,18 @@ mod tests {
         assert!(a2, "id2 should remain active");
         assert!(a3, "id3 should remain active");
 
-        cleanup_test_users(&pool).await;
-        restore_active_admins(&pool, &suspended).await;
+        schema.drop_schema().await;
     }
 
     /// Already-inactive target is idempotent success (no last-admin risk).
     #[tokio::test]
     #[ignore]
     async fn test_deactivate_user_guarded_idempotent_when_already_inactive() {
-        let pool = match get_test_pool().await {
-            Some(p) => p,
-            None => {
-                eprintln!("Skipping: DATABASE_URL not set");
-                return;
-            }
-        };
+        let schema = OwnSchema::create().await;
+        let pool = schema.pool.clone();
 
-        let _lock = lock_db_isolation().await;
-
-        cleanup_test_users(&pool).await;
-        let suspended = suspend_non_test_active_admins(&pool).await;
-
-        let _id1 = create_user(&pool, "test_deactivate_g_spec_idem_a1", "pass123", "admin")
-            .await
-            .expect("Failed to create active admin");
-        let id2 = create_user(&pool, "test_deactivate_g_spec_idem_u2", "pass123", "user")
-            .await
-            .expect("Failed to create user");
+        let id1 = create_test_user(&pool, "test_deactivate_g_spec_idem_a1", "admin").await;
+        let id2 = create_test_user(&pool, "test_deactivate_g_spec_idem_u2", "user").await;
         set_user_active(&pool, id2, false)
             .await
             .expect("Failed to pre-deactivate id2");
@@ -1039,25 +712,15 @@ mod tests {
         let (_, a2) = fetch_id_active(&pool, id2).await;
         assert!(!a2, "id2 should remain inactive");
 
-        cleanup_test_users(&pool).await;
-        restore_active_admins(&pool, &suspended).await;
+        schema.drop_schema().await;
     }
 
     /// Missing user id yields NotFound.
     #[tokio::test]
     #[ignore]
     async fn test_deactivate_user_guarded_not_found() {
-        let pool = match get_test_pool().await {
-            Some(p) => p,
-            None => {
-                eprintln!("Skipping: DATABASE_URL not set");
-                return;
-            }
-        };
-
-        let _lock = lock_db_isolation().await;
-
-        cleanup_test_users(&pool).await;
+        let schema = OwnSchema::create().await;
+        let pool = schema.pool.clone();
 
         let outcome = deactivate_user_guarded(&pool, 999999)
             .await
@@ -1068,7 +731,7 @@ mod tests {
             "missing id must return NotFound"
         );
 
-        cleanup_test_users(&pool).await;
+        schema.drop_schema().await;
     }
 
     // ── Spec-Required: quiz owner SET NULL on bulk_delete ─────────────────
@@ -1077,36 +740,13 @@ mod tests {
     #[tokio::test]
     #[ignore]
     async fn test_bulk_delete_quiz_owner_set_null() {
-        let pool = match get_test_pool().await {
-            Some(p) => p,
-            None => {
-                eprintln!("Skipping: DATABASE_URL not set");
-                return;
-            }
-        };
+        let schema = OwnSchema::create().await;
+        let pool = schema.pool.clone();
 
-        let _lock = lock_db_isolation().await;
+        let id1 = create_test_user(&pool, "test_bulk_delete_g3_qown_isolate_a1", "admin").await;
+        let id2 = create_test_user(&pool, "test_bulk_delete_g3_qown_isolate_u2", "user").await;
 
-        cleanup_test_users(&pool).await;
-
-        let id1 = create_user(
-            &pool,
-            "test_bulk_delete_g3_qown_isolate_a1",
-            "pass123",
-            "admin",
-        )
-        .await
-        .expect("Failed to create admin requester");
-        let id2 = create_user(
-            &pool,
-            "test_bulk_delete_g3_qown_isolate_u2",
-            "pass123",
-            "user",
-        )
-        .await
-        .expect("Failed to create quiz owner user");
-
-        let quiz_id = format!("test_q_{}", id2);
+        let quiz_id = format!("test_bulk_q_{}", uuid::Uuid::new_v4());
         sqlx::query(
             "INSERT INTO quizzes (id, subject, questions, owner_id) \
              VALUES ($1, $2, '[]'::jsonb, $3)",
@@ -1167,6 +807,6 @@ mod tests {
             "quiz owner_id should be NULL after bulk_delete (ON DELETE SET NULL)"
         );
 
-        cleanup_test_users(&pool).await;
+        schema.drop_schema().await;
     }
 }
