@@ -283,9 +283,13 @@ mod tests {
     fn submit_question_rejects_a_name_shorter_than_two_after_trim() {
         let (question, bytes) = question();
         let text = "Was ist zwei plus zwei?";
-        assert!(submit_question_input_rejected(" A ", text, &question, bytes));
+        assert!(submit_question_input_rejected(
+            " A ", text, &question, bytes
+        ));
         assert!(submit_question_input_rejected("😀", text, &question, bytes));
-        assert!(!submit_question_input_rejected("Li", text, &question, bytes));
+        assert!(!submit_question_input_rejected(
+            "Li", text, &question, bytes
+        ));
         assert!(!submit_question_input_rejected(
             &"a".repeat(100),
             text,

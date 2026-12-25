@@ -164,7 +164,8 @@ fn register_end_game(socket: &SocketRef, ctx: HandlerCtx) {
                 if !owns_game {
                     warn!(
                         "END_GAME denied: not game host (game={}, client_id={})",
-                        game_id, crate::http::logs::log_device_ref(&ctx.client_id)
+                        game_id,
+                        crate::http::logs::log_device_ref(&ctx.client_id)
                     );
                     return;
                 }
