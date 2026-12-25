@@ -448,6 +448,211 @@ test.describe("game theme stays out of the console", () => {
   })
 })
 
+test.describe("DP14 classes, students and confirmations", () => {
+  const phone = { width: 390, height: 844 }
+  const laptop = { width: 1366, height: 768 }
+  const DANGER_TINT = "rgb(254, 226, 226)"
+
+  const shot = async (page: Page, name: string, viewports = [PHONE, laptop]) => {
+    const dir = process.env.DP14_SHOTS_DIR
+    if (!dir) return
+    const before = page.viewportSize()!
+    for (const viewport of viewports) {
+      await page.setViewportSize(viewport)
+      // Let entry animations and reflow settle before the picture.
+      await page.waitForTimeout(400)
+      await page.screenshot({ path: path.join(dir, `${name}-${viewport.width}x${viewport.height}.png`) })
+    }
+    await page.setViewportSize(before)
+  }
+
+  const classes = [{ id: 1, name: "Class 1a", createdAt: "2026-01-01T10:00:00.000Z", studentCount: 1 }]
+  const pupils = {
+    students: [{ id: 1, displayName: "Ada Example", firstName: "Ada", lastName: "Example", classes: [{ id: 1, name: "Class 1a" }] }],
+  }
+  const sendLists = async (page: Page, classList: unknown[] = classes, list: unknown = pupils) => {
+    await serverEvent(page, "class:data", classList)
+    await serverEvent(page, "class:allStudentsData", list)
+  }
+  const footer = (page: Page) => page.getByTestId("console-action-footer-host")
+
+  for (const viewport of [PHONE, DESKTOP]) {
+    test(`creates a label from the footer at ${viewport.width}px`, async ({ page }) => {
+      await openTab(page, "labels", viewport)
+      const create = page.getByRole("button", { name: "Create label" })
+      await expect(create).toHaveCount(1)
+      await expect(footer(page).getByRole("button", { name: "Create label" })).toBeDisabled()
+      await shot(page, "labels-empty", [viewport])
+      const input = page.getByPlaceholder("Label name")
+      await input.fill("Maths")
+      await create.click()
+      // The field empties only after the request left.
+      await expect(input).toHaveValue("")
+      await input.fill("Biology")
+      await input.press("Enter")
+      await expect(input).toHaveValue("")
+    })
+  }
+
+  test("offers one create button on an empty class list", async ({ page }) => {
+    await openTab(page, "classes")
+    await serverEvent(page, "class:data", [])
+    await expect(page.getByText("No classes created yet")).toBeVisible()
+    await expect(page.getByRole("button", { name: "Create class" })).toHaveCount(1)
+    await shot(page, "classes-empty")
+  })
+
+  test("shows a compact empty state for students", async ({ page }) => {
+    await openTab(page, "students")
+    await sendLists(page, [], { students: [] })
+    const title = page.getByText("No students yet", { exact: true })
+    await expect(title).toBeVisible()
+    expect((await title.locator("..").boundingBox())!.height).toBeLessThanOrEqual(260)
+    await shot(page, "students-empty")
+  })
+
+  test("colours sharing as an action and deleting as danger", async ({ page }) => {
+    await openTab(page, "results")
+    await page.getByRole("button", { name: /share/i }).first().click()
+    const dialog = page.getByRole("alertdialog")
+    await expect(dialog.getByRole("button").last()).toHaveCSS("background-color", CONSOLE_PRIMARY)
+    await shot(page, "share-confirm")
+    await dialog.getByRole("button", { name: "Cancel" }).click()
+    await expect(dialog).toBeHidden()
+    await page.getByRole("button", { name: /delete/i }).first().click()
+    await expect(dialog.getByRole("button").last()).toHaveCSS("background-color", DANGER_TINT)
+  })
+
+  test("keeps the class dialog and its name until the server confirms", async ({ page }) => {
+    await openTab(page, "classes")
+    await serverEvent(page, "class:data", classes)
+    await page.getByRole("button", { name: "Create class" }).click()
+    const dialog = page.getByRole("dialog")
+    const submit = dialog.getByRole("button", { name: "Create", exact: true })
+    await expect(submit).toBeDisabled()
+    await shot(page, "class-new")
+    const name = dialog.getByLabel("Class name")
+    await name.fill("Class 2b")
+    await submit.click()
+    await expect(submit).toBeDisabled()
+    await serverEvent(page, "class:error", "errors:class.createFailed")
+    await expect(submit).toBeEnabled()
+    await expect(name).toHaveValue("Class 2b")
+    await shot(page, "class-error")
+    await name.press("Enter")
+    await serverEvent(page, "class:createSuccess", { id: 2, name: "Class 2b" })
+    await expect(dialog).toBeHidden()
+  })
+
+  test("keeps the rename dialog until the server confirms", async ({ page }) => {
+    await openTab(page, "classes", laptop)
+    await serverEvent(page, "class:data", classes)
+    await page.getByRole("button", { name: "Edit class" }).click()
+    const dialog = page.getByRole("dialog")
+    await dialog.getByLabel("Class name").fill("Class 1b")
+    await dialog.getByRole("button", { name: "Save" }).click()
+    await serverEvent(page, "class:error", "errors:class.updateFailed")
+    await expect(dialog.getByLabel("Class name")).toHaveValue("Class 1b")
+    await dialog.getByRole("button", { name: "Save" }).click()
+    await serverEvent(page, "class:updateSuccess", {})
+    await expect(dialog).toBeHidden()
+  })
+
+  test("keeps the student form until the server confirms", async ({ page }) => {
+    await openTab(page, "students")
+    await sendLists(page)
+    await footer(page).getByRole("button", { name: "Create student" }).click()
+    const dialog = page.getByRole("dialog")
+    const submit = dialog.getByRole("button", { name: "Create student" })
+    await expect(submit).toBeDisabled()
+    await dialog.getByLabel("First name").fill("Lin")
+    await dialog.getByLabel("Last name").fill("Example")
+    await expect(dialog.getByText("First name", { exact: true })).toBeVisible()
+    await shot(page, "student-new")
+    await submit.click()
+    await expect(submit).toBeDisabled()
+    await serverEvent(page, "class:error", "errors:class.createStudentFailed")
+    await expect(dialog.getByLabel("First name")).toHaveValue("Lin")
+    await expect(dialog.getByLabel("Last name")).toHaveValue("Example")
+    // Cancelling an unanswered request must not lock the next form.
+    await submit.click()
+    await dialog.getByRole("button", { name: "Cancel" }).click()
+    await expect(dialog).toBeHidden()
+    await footer(page).getByRole("button", { name: "Create student" }).click()
+    await dialog.getByLabel("First name").fill("Lin")
+    await dialog.getByLabel("Last name").fill("Example")
+    await submit.click()
+    await serverEvent(page, "class:studentCreated", {
+      id: 2, displayName: "Lin Example", firstName: "Lin", lastName: "Example",
+      pin: "🐱🕷️✈️🐶", labels: ["cat", "spider", "plane", "dog"], classes: [],
+    })
+    await expect(dialog.getByLabel("First name")).toHaveCount(0)
+    // The login code takes over, and the next form starts empty.
+    await expect(page.getByRole("dialog")).toContainText("Lin Example")
+    await page.keyboard.press("Escape")
+    await footer(page).getByRole("button", { name: "Create student" }).click()
+    await expect(page.getByRole("dialog").getByLabel("First name")).toHaveValue("")
+  })
+
+  test("prints the selected students and keeps the trigger at control height", async ({ page }) => {
+    await openTab(page, "students", laptop)
+    await sendLists(page)
+    const trigger = page.getByTestId("print-credentials-button")
+    expect((await trigger.boundingBox())!.height).toBeLessThanOrEqual(MIN_TARGET)
+    await page.getByTestId("student-select-1").click()
+    await shot(page, "students-selected")
+    await trigger.click()
+    await sendLists(page)
+    await expect(page.getByTestId("print-scope-selected")).toBeEnabled()
+    await expect(page.getByRole("dialog")).toContainText("Currently selected (1)")
+    await shot(page, "print-selected")
+  })
+
+  test("explains an empty print dialog", async ({ page }) => {
+    await openTab(page, "students")
+    const lonely = { students: [{ id: 1, displayName: "Ada", classes: [] }] }
+    await sendLists(page, [], lonely)
+    await page.getByTestId("print-credentials-button").click()
+    await sendLists(page, [], lonely)
+    const dialog = page.getByRole("dialog")
+    await expect(dialog).toContainText("Assign the students to a class first")
+    await expect(dialog.getByRole("button", { name: "Print credentials" })).toHaveCount(0)
+    await shot(page, "print-no-class")
+  })
+
+  test("merges the assignment actions and lists student rows with one button", async ({ page }) => {
+    await openTab(page, "students", phone)
+    await sendLists(page)
+    await shot(page, "students-list", [PHONE, phone])
+    await page.getByTestId("student-select-1").click()
+    await expect(page.getByRole("button", { name: "Assign class" })).toBeEnabled()
+    await shot(page, "students-bulk", [PHONE])
+    await page.getByRole("button", { name: "More options" }).click()
+    await expect(page.getByRole("menuitem")).toHaveCount(2)
+  })
+
+  test("gives user inputs the width of the role select", async ({ page }) => {
+    await page.route(`${ORIGIN}/api/users`, (route) => route.fulfill({ json: [] }))
+    await openTab(page, "users")
+    await footer(page).getByRole("button").first().click()
+    const dialog = page.getByRole("dialog")
+    const name = (await dialog.locator("#create-user-username").boundingBox())!
+    const role = (await dialog.locator("#create-user-role").boundingBox())!
+    expect(Math.abs(name.width - role.width)).toBeLessThanOrEqual(1)
+    await shot(page, "user-new")
+  })
+
+  test("sizes the password fields of the profile", async ({ page }) => {
+    await openTab(page, "profile")
+    const field = page.locator("#current-password")
+    const column = (await field.locator("..").boundingBox())!
+    expect((await field.boundingBox())!.width).toBeCloseTo(column.width, 0)
+    await shot(page, "profile")
+    await page.setViewportSize(laptop)
+    expect((await field.boundingBox())!.width).toBe(288)
+  })
+})
+
 test("game mode sections follow the page heading", async ({ page }) => {
   await openTab(page, "gamemode")
   const panel = page.getByRole("tabpanel")

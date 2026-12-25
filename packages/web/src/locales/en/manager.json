@@ -1080,7 +1080,8 @@
   "schueler": {
     "title": "Student Management",
     "description": "Manage students across classes and see their game results at a glance.",
-    "empty": "No students yet. Add the first student with the plus button at the bottom right.",
+    "empty": "No students yet",
+    "emptyHint": "Add the first student with “Create student”.",
     "create": "Create student",
     "createTitle": "Create student",
     "createDescription": "Create a new student and optionally assign them to one or more classes right away.",
@@ -1130,6 +1131,7 @@
     "printScopeActiveOnly": "Active students only",
     "printScopeAll": "All students",
     "printScopeSelected": "Currently selected",
+    "printNoClass": "Assign the students to a class first",
     "printFormatSheets": "Individual sheets",
     "printFormatSummary": "Teacher summary sheet",
     "printConfidentialNote": "Confidential — do not share.",
@@ -1141,7 +1143,7 @@
   "labels": {
     "title": "Labels",
     "description": "Define global labels (subjects) for organizing quizzes, media, and catalog entries.",
-    "emptyState": "Create your first label using the button at the top right.",
+    "emptyState": "Enter a name above and choose ‘Create label’.",
     "create": "Create label",
     "namePlaceholder": "Label name",
     "colorLabel": "Color",

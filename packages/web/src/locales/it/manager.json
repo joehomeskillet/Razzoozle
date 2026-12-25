@@ -1080,7 +1080,8 @@
   "schueler": {
     "title": "Gestione Studenti",
     "description": "Gestisci gli studenti di tutte le classi e consulta i loro risultati di gioco a colpo d’occhio.",
-    "empty": "Ancora nessuno studente. Crea il primo con il pulsante più in basso a destra.",
+    "empty": "Ancora nessuno studente",
+    "emptyHint": "Aggiungi il primo con «Crea studente».",
     "create": "Crea studente",
     "createTitle": "Crea studente",
     "createDescription": "Crea un nuovo studente e assegnalo facoltativamente a una o più classi subito.",
@@ -1130,6 +1131,7 @@
     "printScopeActiveOnly": "Solo alunni attivi",
     "printScopeAll": "Tutti gli alunni",
     "printScopeSelected": "Selezione corrente",
+    "printNoClass": "Assegna prima gli studenti a una classe",
     "printFormatSheets": "Fogli singoli",
     "printFormatSummary": "Foglio riepilogativo per l’insegnante",
     "printConfidentialNote": "Riservato — non condividere.",
@@ -1141,7 +1143,7 @@
   "labels": {
     "title": "Etichette",
     "description": "Definisci etichette globali (materie) per organizzare quiz, media e voci di catalogo.",
-    "emptyState": "Crea la tua prima etichetta con il pulsante in alto a destra.",
+    "emptyState": "Inserisci un nome qui sopra e scegli ‹Crea etichetta›.",
     "create": "Crea etichetta",
     "namePlaceholder": "Nome etichetta",
     "colorLabel": "Colore",

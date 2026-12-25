@@ -3,11 +3,12 @@ import { popoverContentClass, popoverItemClass } from "@razzoozle/web/components
 import Button from "@razzoozle/web/components/Button"
 import Radio from "@razzoozle/web/components/Radio"
 import { useTranslation } from "react-i18next"
+import EmptyState from "@razzoozle/web/features/manager/components/console/EmptyState"
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react"
 import { createPortal } from "react-dom"
 import type { SchuelerStudent, StudentClassRef } from "./useSchuelerManager"
 import * as Select from "@radix-ui/react-select"
-import { Check, ChevronDown } from "lucide-react"
+import { Check, ChevronDown, Users } from "lucide-react"
 import { useEvent, useSocket } from "@razzoozle/web/features/game/contexts/socket-context"
 import { EVENTS } from "@razzoozle/common/constants"
 import toast from "react-hot-toast"
@@ -29,13 +30,18 @@ interface PrintCredentialsDialogProps {
   onOpenChange: (open: boolean) => void
   students: SchuelerStudent[]
   classes: StudentClassRef[]
+  /** Rows ticked in the student list. */
+  selectedIds?: Set<number>
 }
+
+const NONE = new Set<number>()
 
 const PrintCredentialsDialog = ({
   open,
   onOpenChange,
   students,
   classes,
+  selectedIds = NONE,
 }: PrintCredentialsDialogProps) => {
   const { t } = useTranslation()
   const { socket, isConnected } = useSocket()
@@ -106,12 +112,21 @@ const PrintCredentialsDialog = ({
     return new Map(pins?.map(pin => [pin.studentId, pin]))
   }, [classId, printPinData])
 
+  const selectedCount = students.filter(
+    student => selectedIds.has(student.id) && student.classes.some(cls => cls.id === classId),
+  ).length
+  // Without a ticked student in this class, "selected" would print nothing.
+  const effectiveScope = scope === "selected" && selectedCount === 0 ? "active" : scope
+
   const filteredStudents = useMemo(() => {
     return students
       .filter(student => student.classes.some(cls => cls.id === classId))
       .map(student => ({ ...student, active: student.active ?? pinMap.get(student.id)?.active }))
-      .filter(student => scope !== "active" || student.active !== false)
-  }, [classId, students, pinMap, scope])
+      .filter(student =>
+        effectiveScope === "selected"
+          ? selectedIds.has(student.id)
+          : effectiveScope === "all" || student.active !== false)
+  }, [classId, students, pinMap, effectiveScope, selectedIds])
 
   const handlePrint = useCallback(() => {
     if (cancelPrintRef.current) return
@@ -152,6 +167,9 @@ const PrintCredentialsDialog = ({
         titleId="print-credentials-dialog-title"
         title={t("manager:schueler.printDialogTitle")}
       >
+        {classesWithStudents.length === 0 ? (
+          <EmptyState icon={Users} headline={t("manager:schueler.printNoClass")} />
+        ) : (
         <div className="space-y-4">
           {/* Class Selection */}
           <div>
@@ -166,7 +184,7 @@ const PrintCredentialsDialog = ({
               <Select.Trigger
                 id={classSelectId}
                 data-testid="print-dialog-class-select"
-                className="inline-flex min-h-11 min-w-11 items-center gap-2 rounded-lg border border-(--border-hairline) bg-(--surface) px-3 text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                className="inline-flex min-h-11 w-full min-w-11 items-center justify-between gap-2 sm:w-72 rounded-lg border border-(--border-hairline) bg-(--surface) px-3 text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
               >
                 <Select.Value />
                 <ChevronDown className="size-4" />
@@ -202,7 +220,7 @@ const PrintCredentialsDialog = ({
               <Radio
                 name="scope"
                 value="active"
-                checked={scope === "active"}
+                checked={effectiveScope === "active"}
                 onChange={(e) => setScope(e.target.value as "active")}
                 data-testid="print-scope-active"
                 label={t("manager:schueler.printScopeActiveOnly")}
@@ -210,7 +228,7 @@ const PrintCredentialsDialog = ({
               <Radio
                 name="scope"
                 value="all"
-                checked={scope === "all"}
+                checked={effectiveScope === "all"}
                 onChange={(e) => setScope(e.target.value as "all")}
                 data-testid="print-scope-all"
                 label={t("manager:schueler.printScopeAll")}
@@ -218,11 +236,11 @@ const PrintCredentialsDialog = ({
               <Radio
                 name="scope"
                 value="selected"
-                checked={scope === "selected"}
+                checked={effectiveScope === "selected"}
                 onChange={(e) => setScope(e.target.value as "selected")}
                 data-testid="print-scope-selected"
-                disabled
-                label={`${t("manager:schueler.printScopeSelected")} (0)`}
+                disabled={selectedCount === 0}
+                label={`${t("manager:schueler.printScopeSelected")} (${selectedCount})`}
               />
             </div>
           </fieldset>
@@ -254,23 +272,26 @@ const PrintCredentialsDialog = ({
             <p className="text-sm text-[var(--ink-subtle)]">{t("common:loading")}</p>
           )}
         </div>
+        )}
 
         <div className="mt-6 flex justify-end gap-2">
           <Button variant="secondary" onClick={() => onOpenChange(false)}>
             {t("common:cancel")}
           </Button>
-          <Button
-            variant="primary"
-            onClick={handlePrint}
-            disabled={
-              filteredStudents.length === 0 ||
-              isPrinting ||
-              isLoadingPins ||
-              printPinData?.classId !== classId
-            }
-          >
-            {t("manager:schueler.printCredentials")}
-          </Button>
+          {classesWithStudents.length > 0 && (
+            <Button
+              variant="primary"
+              onClick={handlePrint}
+              disabled={
+                filteredStudents.length === 0 ||
+                isPrinting ||
+                isLoadingPins ||
+                printPinData?.classId !== classId
+              }
+            >
+              {t("manager:schueler.printCredentials")}
+            </Button>
+          )}
         </div>
       </DialogPanel>
 

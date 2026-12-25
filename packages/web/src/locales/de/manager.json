@@ -1080,7 +1080,8 @@
   "schueler": {
     "title": "Schülerverwaltung",
     "description": "Verwalte Schüler klassenübergreifend und sieh ihre Spielergebnisse im Überblick.",
-    "empty": "Noch keine Schüler erfasst. Lege mit dem Plus unten rechts den ersten Schüler an.",
+    "empty": "Noch keine Schüler erfasst",
+    "emptyHint": "Lege den ersten Schüler mit «Schüler anlegen» an.",
     "create": "Schüler anlegen",
     "createTitle": "Schüler anlegen",
     "createDescription": "Lege einen neuen Schüler an und weise ihn optional direkt einer oder mehreren Klassen zu.",
@@ -1130,6 +1131,7 @@
     "printScopeActiveOnly": "Nur aktive Schüler",
     "printScopeAll": "Alle Schüler",
     "printScopeSelected": "Aktuell ausgewählte",
+    "printNoClass": "Ordne die Schüler zuerst einer Klasse zu",
     "printFormatSheets": "Einzelblätter",
     "printFormatSummary": "Gesamtblatt für Lehrperson",
     "printConfidentialNote": "Vertraulich — nicht weitergeben.",
@@ -1141,7 +1143,7 @@
   "labels": {
     "title": "Fächerverwaltung",
     "description": "Definiere globale Fächer zur Kategorisierung von Quizzen, Medien und Katalogeinträgen.",
-    "emptyState": "Erstelle dein erstes Fach über die Schaltfläche oben rechts.",
+    "emptyState": "Gib oben einen Namen ein und wähle ‹Fach erstellen›.",
     "create": "Fach erstellen",
     "namePlaceholder": "Name des Fachs",
     "colorLabel": "Farbe",

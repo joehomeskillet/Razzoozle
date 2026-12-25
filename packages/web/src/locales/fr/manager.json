@@ -1080,7 +1080,8 @@
   "schueler": {
     "title": "Gestion des Élèves",
     "description": "Gère les élèves de toutes les classes et consulte leurs résultats de jeu en un coup d’œil.",
-    "empty": "Aucun élève pour l’instant. Crée le premier avec le bouton plus en bas à droite.",
+    "empty": "Aucun élève pour l’instant",
+    "emptyHint": "Ajoute le premier avec « Créer un élève ».",
     "create": "Créer un élève",
     "createTitle": "Créer un élève",
     "createDescription": "Crée un nouvel élève et affecte-le éventuellement à une ou plusieurs classes tout de suite.",
@@ -1130,6 +1131,7 @@
     "printScopeActiveOnly": "Élèves actifs uniquement",
     "printScopeAll": "Tous les élèves",
     "printScopeSelected": "Sélection actuelle",
+    "printNoClass": "Attribue d’abord les élèves à une classe",
     "printFormatSheets": "Feuilles individuelles",
     "printFormatSummary": "Feuille récapitulative pour l’enseignant",
     "printConfidentialNote": "Confidentiel — ne pas diffuser.",
@@ -1141,7 +1143,7 @@
   "labels": {
     "title": "Étiquettes",
     "description": "Définis des étiquettes globales (matières) pour organiser les quiz, les médias et les entrées de catalogue.",
-    "emptyState": "Crée ta première étiquette avec le bouton en haut à droite.",
+    "emptyState": "Saisis un nom ci-dessus et choisis ‹ Créer une étiquette ›.",
     "create": "Créer une étiquette",
     "namePlaceholder": "Nom de l'étiquette",
     "colorLabel": "Couleur",

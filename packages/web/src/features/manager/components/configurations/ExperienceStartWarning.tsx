@@ -46,6 +46,7 @@ export const ExperienceStartWarningView = ({
         `manager:startWarning.${warning?.reason ?? "teamSetupIncomplete"}`,
       )}
       confirmLabel={t("manager:startWarning.confirmAnyway")}
+      confirmVariant="primary"
       onConfirm={onConfirm}
     />
   )

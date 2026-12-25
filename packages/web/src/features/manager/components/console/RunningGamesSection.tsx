@@ -16,7 +16,7 @@ import {
 import { useActiveConsoleTab } from "@razzoozle/web/features/manager/contexts/active-console-tab"
 import { useSelectConsoleTab } from "@razzoozle/web/features/manager/contexts/select-console-tab"
 import { useNavigate } from "@tanstack/react-router"
-import { LogIn, RefreshCw, Radio, Square } from "lucide-react"
+import { CircleStop, LogIn, RefreshCw, Radio } from "lucide-react"
 import { useCallback, useEffect, useRef, useState } from "react"
 import toast from "react-hot-toast"
 import { useTranslation } from "react-i18next"
@@ -118,7 +118,7 @@ const RunningGamesSection = () => {
           }}
         />
       ) : (
-        <div className="space-y-3">
+        <div className="space-y-3 p-0.5">
           {games.map((game) => (
             <ListRow
               key={game.gameId}
@@ -160,7 +160,7 @@ const RunningGamesSection = () => {
                 },
                 {
                   key: "end",
-                  icon: Square,
+                  icon: CircleStop,
                   label: t("manager:runningGames.end"),
                   destructive: true,
                   onClick: () => setPendingEnd(game),

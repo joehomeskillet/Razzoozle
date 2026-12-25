@@ -451,6 +451,16 @@ describe("class management", () => {
     expect(propsOf(render(), StudentList).selectedIds).toEqual(new Set())
   })
 
+  it("locks the assignment button while there is no active class", () => {
+    const state = createState()
+    const render = () => renderComponent(state, ConfigSchueler)
+    render()
+    receive(EVENTS.CLASS.DATA, [{ ...class5a, active: false }])
+    receive(EVENTS.CLASS.ALL_STUDENTS_DATA, { students: [{ ...student, classes: [] }] })
+    propsOf(render(), StudentList).onToggleSelect?.(student.id)
+    expect(propsOf(render(), Button, (p) => p.children === "manager:schueler.assignDialogTitle").disabled).toBe(true)
+  })
+
   it("keeps selected students when one of several class assignments is rejected", () => {
     const state = createState()
     const render = () => renderComponent(state, ConfigSchueler)
@@ -461,7 +471,8 @@ describe("class management", () => {
       students: [{ ...student, classes: [class5a, class6a] }],
     })
     propsOf(render(), StudentList).onToggleSelect?.(student.id)
-    propsOf(render(), Button, (p) => p.children === "manager:schueler.addToClass").onClick?.({} as never)
+    expect(findProps(render(), Button, (p) => p.children === "manager:schueler.addToClass")).toBeUndefined()
+    propsOf(render(), Button, (p) => p.children === "manager:schueler.assignDialogTitle").onClick?.({} as never)
     const assign = () => propsOf(render(), Button, (p) => p.children === "common:add")
     expect(assign().disabled).toBe(false)
     assign().onClick?.({} as never)

@@ -317,6 +317,8 @@ Pattern: always pair `-bg` with `-text`; never white text. `--status-*` replaces
 
 **D4 — Destruktive standard (hover intent).** Rows, cards, and form inputs that delete/archive/reset apply `hover:bg-[var(--state-wrong-soft)] hover:text-[var(--state-wrong)]` on hover (using the soft wash from stage). This signals destructive intent without brightening to crimson. Documented exception-marker: `token-ok: destructive-intent` if special hover UX is justified.
 
+Bestätigungsknöpfe folgen derselben Absicht: `AlertDialog` ist standardmässig `danger`. Handlungen, die nichts löschen oder beenden (Ergebnis teilen, Quiz duplizieren, Sammel-Aktivieren, «Trotzdem starten»), setzen `confirmVariant="primary"`.
+
 **D5 — Surface hierarchy, never `bg-white`.** Use only `bg-[var(--surface)]` (the white-level base, used sparingly), `bg-[var(--surface-2)]` (list row hover), `bg-[var(--surface-3)]` (card fills), `bg-[var(--surface-4)]` (modals/popovers). All token-driven; no literal `bg-white` in flow. **Carve-out:** fixed modal/dialog scrims (D10) are allowed `bg-black/40`.
 
 **D6 — Ink-on-fill rule (Guardrail #5 adapted for console).** Never white text on colored fills. On status badges (green/red/amber) and accent fills, use `text-[var(--ink)]` or the dedicated status `-text` token. White text is allowed **only** on the pinned violet primary (`--color-primary: #7c3aed`), on `--accent-contrast` (darkened primary, intentionally lowered for AA white-text legibility; see Console Tokens table), or on stage (accepted STAGE convention, not console).
@@ -591,6 +593,8 @@ Documented exceptions (D8 toolbar-density, D4 destructive-intent, etc.) require 
 13. **Dialog-Kanon (Bulk) & Server-Bestätigung.** AlertDialog immer mit title + description (Namens-Vorschau max 5 + manager:bulk.andNMore) + confirmDisabled während laufender Operation. Loading-Flags via Settled-Callbacks zurückgesetzt. Schreib-, Lösch-, Logout- und KI-Key-Aktionen bestätigen erst nach passender Serverantwort (`useAckQueue.ts:138-288`, `requestId` in `quizz.rs:165-193`, `clientRef`/Tuple-Bestätigung `(catalog, id)` in `catalog.rs:294,321-355`, `results:bulkDeleted` in `ConfigResults.tsx:107-135`, `emitWithAck` für persönliche KI-Keys in `ConfigProfile.tsx:26-34,119-165`); wenn ein Request (auch mit `requestId`) nach dem Timeout noch als `overdue` aussteht oder ein verworfener `requestId` wiederholt wird, wird vor dem nächsten Request neu verbunden (`useAckQueue.ts:142-170,226-234`). Das Teilen eines öffentlichen Ergebnis-Links verlangt vor dem Kopieren eine ausdrückliche `AlertDialog`-Bestätigung (`ConfigResults.tsx:177-212`), und Dialoge (`ConfigResults`, `CatalogQuestionModal`, `ConfigSkeleton`) geben den Fokus beim Schliessen an den geklickten Auslöser zurück.
 
     Die Sammellöschung nennt neben der Namensvorschau auch die Löschfolgen für verknüpfte Daten. Bei Lehrpersonen warnt der Dialog vor dem Mitlöschen von Klassen und Schülern. Der Bestätigungsknopf heisst «Ausgewählte löschen».
+
+    Formulardialoge (Klasse anlegen und umbenennen, Schüler anlegen) schliessen erst nach der Erfolgsantwort. Bei einem Fehler bleiben sie mit allen Eingaben offen. Der Absendeknopf ist während der Anfrage und bei leerem Pflichtnamen gesperrt. Jedes Feld hat ein sichtbares `label`, der Platzhalter ersetzt es nicht.
 
 14. **Select-Breiten.** Formulare/Settings-Selects nie full-width auf Desktop — `w-full sm:w-72` (bzw. max-w-sm) rechtsbündig in der Control-Spalte.
 

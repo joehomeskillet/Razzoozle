@@ -7,8 +7,10 @@ import FilterPill from "@razzoozle/web/components/manager/FilterPill"
 import PageHeader from "@razzoozle/web/components/manager/PageHeader"
 import SelectAllControl from "@razzoozle/web/components/manager/SelectAllControl"
 import { ActionFooterCompact } from "@razzoozle/web/components/ui"
+import EmptyState from "@razzoozle/web/features/manager/components/console/EmptyState"
 import { SearchField } from "@razzoozle/web/features/manager/components/console"
 import { useEntitySelection } from "@razzoozle/web/features/manager/hooks/useEntitySelection"
+import { Users } from "lucide-react"
 import { useMemo, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 
@@ -26,6 +28,7 @@ type ClassMembership = "all" | "partial" | "none"
 
 const ConfigSchueler = () => {
   const bulkSettleRef = useRef<() => void>(() => {})
+  const createSettleRef = useRef<(created: boolean) => void>(() => {})
   const {
     allStudents,
     filteredStudents,
@@ -57,10 +60,20 @@ const ConfigSchueler = () => {
     handleBulkDeleteStudents,
     handleBulkAssignStudents,
     handleBulkRemoveStudents,
-  } = useSchuelerManager({ onBulkSettled: () => bulkSettleRef.current() })
+    isConnected,
+  } = useSchuelerManager({
+    onBulkSettled: () => bulkSettleRef.current(),
+    onCreateSettled: (created) => createSettleRef.current(created),
+  })
 
   const { t } = useTranslation()
   const [isCreateDialogOpen, setIsCreateDialogOpen] = useState(false)
+  const [createPending, setCreatePending] = useState(false)
+  createSettleRef.current = (created) => {
+    if (!createPending) return
+    setCreatePending(false)
+    if (created) setIsCreateDialogOpen(false)
+  }
 
   // Selection is scoped to the currently filtered list (search + status pills).
   const studentIds = useMemo(
@@ -253,6 +266,7 @@ const ConfigSchueler = () => {
               <PrintCredentialsTrigger
                 students={allStudents}
                 classes={classesByRecency}
+                selectedIds={selection.selected}
               />
             </div>
           </div>
@@ -294,18 +308,9 @@ const ConfigSchueler = () => {
                 variant="ghost"
                 size="sm"
                 onClick={openAssignDialog}
-                disabled={bulkActionsDisabled}
+                disabled={bulkActionsDisabled || filteredActiveClasses.length === 0}
               >
-                {t("manager:schueler.addToClass")}
-              </Button>
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                onClick={openAssignDialog}
-                disabled={bulkActionsDisabled}
-              >
-                {t("manager:schueler.removeFromClassTitle")}
+                {t("manager:schueler.assignDialogTitle")}
               </Button>
               <Button
                 type="button"
@@ -345,18 +350,24 @@ const ConfigSchueler = () => {
           />
         </>
       ) : (
-        <div className="flex flex-1 items-center justify-center rounded-[var(--radius-theme)] border border-[var(--border-hairline)] bg-[var(--surface)] p-8">
-          <p className="text-sm text-[var(--ink-subtle)]">
-            {t("manager:schueler.empty")}
-          </p>
+        <div className="flex flex-1 flex-col justify-center">
+          <EmptyState
+            icon={Users}
+            headline={t("manager:schueler.empty")}
+            hint={t("manager:schueler.emptyHint")}
+          />
         </div>
       )}
 
       <CreateStudentDialog
         open={isCreateDialogOpen}
         classes={classes}
+        busy={createPending || !isConnected}
         onClose={() => setIsCreateDialogOpen(false)}
-        onCreate={handleCreateStudent}
+        onCreate={(...student) => {
+          setCreatePending(true)
+          handleCreateStudent(...student)
+        }}
       />
 
       <PinDialog
@@ -423,6 +434,7 @@ const ConfigSchueler = () => {
         })}
         description={bulkNameDescription}
         confirmLabel={t("manager:bulk.activate")}
+        confirmVariant="primary"
         confirmDisabled={bulkActionsDisabled}
         onConfirm={handleBulkActivate}
       />
@@ -540,7 +552,11 @@ const ConfigSchueler = () => {
           intent: "primary",
           testId: "schueler-create-btn",
           label: t("manager:schueler.create"),
-          onClick: () => setIsCreateDialogOpen(true),
+          onClick: () => {
+            // A cancelled request must not lock the next form.
+            setCreatePending(false)
+            setIsCreateDialogOpen(true)
+          },
           popup: {
             hasPopup: "dialog",
             controls: "create-student-dialog-title",

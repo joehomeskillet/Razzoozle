@@ -23,7 +23,7 @@ import {
 } from "@razzoozle/web/features/manager/components/console"
 import { useLabelManager } from "@razzoozle/web/features/manager/components/configurations/labels/useLabelManager"
 import { TYPE_META_BY_ID } from "@razzoozle/web/lib/questionTypeMeta"
-import { Eye, Library, Pencil, Plus, SearchX, Trash2 } from "lucide-react"
+import { Eye, Library, Plus, SearchX, SquarePen, Trash2 } from "lucide-react"
 import { useTranslation } from "react-i18next"
 import { listMotion } from "@razzoozle/web/features/manager/components/console/listMotion"
 import type { ClickEvent } from "./types"
@@ -308,7 +308,7 @@ const ConfigCatalog = () => {
                         canOpenEditor
                           ? {
                               key: "edit",
-                              icon: Pencil,
+                              icon: SquarePen,
                               label: t("manager:catalog.edit"),
                               onClick: (event?: ClickEvent) =>
                                 openEditModal(entry, event),

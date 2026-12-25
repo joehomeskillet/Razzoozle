@@ -77,6 +77,8 @@ interface CreateStudentPayload {
 interface UseSchuelerManagerOptions {
   /** Called after a bulk op settles (success or partial failure ack). Pattern E5. */
   onBulkSettled?: () => void
+  /** A create was answered: true when the student exists, false on an error. */
+  onCreateSettled?: (created: boolean) => void
 }
 
 const BULK_TIMEOUT_MS = 8_000
@@ -116,7 +118,7 @@ const studentIdentityKey = (
 export const useSchuelerManager = (
   options: UseSchuelerManagerOptions = {},
 ) => {
-  const { onBulkSettled } = options
+  const { onBulkSettled, onCreateSettled } = options
   const { socket, isConnected, reconnect } = useSocket()
   const { t } = useTranslation()
 
@@ -205,10 +207,11 @@ export const useSchuelerManager = (
     const onDisconnect = () => {
       resetBulk()
       pendingCreates.current = []
+      onCreateSettled?.(false)
     }
     socket.on("disconnect", onDisconnect)
     return () => { socket.off("disconnect", onDisconnect) }
-  }, [socket, resetBulk])
+  }, [socket, resetBulk, onCreateSettled])
 
   useEffect(() => {
     if (!bulkOperationLoading) return
@@ -316,6 +319,7 @@ export const useSchuelerManager = (
         })
       }
       toast.success(t("manager:schueler.created"))
+      onCreateSettled?.(true)
     },
   )
 
@@ -505,6 +509,9 @@ export const useSchuelerManager = (
   useEvent(EVENTS.CLASS.ERROR, (message: string) => {
     toast.error(t(message))
     if (CREATE_STUDENT_FAILURES.has(message)) pendingCreates.current.shift()
+    if (CREATE_STUDENT_FAILURES.has(message) || message === "errors:class.unauthorized") {
+      onCreateSettled?.(false)
+    }
     const pending = pendingBulk.current
     if (!pending) return
     const isClassMembershipAction = pending.reply === EVENTS.CLASS.BULK_STUDENT_ASSIGNED ||
@@ -705,6 +712,7 @@ export const useSchuelerManager = (
     handleSetStudentActive,
     bulkOperationLoading,
     bulkActionsDisabled: bulkOperationLoading || !isConnected,
+    isConnected,
     handleBulkSetStudentActive,
     handleBulkDeleteStudents,
     handleBulkAssignStudents,

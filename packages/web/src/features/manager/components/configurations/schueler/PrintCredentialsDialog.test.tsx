@@ -45,7 +45,7 @@ vi.mock("qr-code-styling", () => ({
 }))
 vi.mock("lucide-react", () => {
   const Icon = () => null
-  return { Check: Icon, ChevronDown: Icon, X: Icon }
+  return { Check: Icon, ChevronDown: Icon, Users: Icon, X: Icon }
 })
 vi.mock("@radix-ui/react-dialog", () => ({
   Root: ({ open, children }: { open?: boolean; children: ReactNode }) =>
@@ -164,7 +164,62 @@ const findButtonByText = (
 const isButtonDisabled = (button: DomElement | undefined): boolean =>
   Boolean(button?.hasAttribute("disabled") || (button as { disabled?: boolean } | undefined)?.disabled)
 
+const findByTestId = (node: unknown, id: string): DomElement | undefined => {
+  if (!node || typeof node !== "object") return undefined
+  const el = node as DomElement
+  const key = Object.keys(el).find((name) => name.startsWith("__reactProps"))
+  if (key && Reflect.get(el, key)["data-testid"] === id) return el
+  for (const child of el.children ?? []) {
+    const hit = findByTestId(child, id)
+    if (hit) return hit
+  }
+  return undefined
+}
+const propsOfElement = (el: DomElement) =>
+  Reflect.get(el, Object.keys(el).find((name) => name.startsWith("__reactProps"))!)
+
 describe("printed credentials", () => {
+  describe("selection and missing classes", () => {
+    afterEach(resetHarness)
+
+    const open = (selectedIds: Set<number>, list = students) =>
+      mount(
+        <I18nextProvider i18n={i18n}>
+          <PrintCredentialsDialog
+            open
+            onOpenChange={vi.fn()}
+            students={list}
+            classes={[classroom]}
+            selectedIds={selectedIds}
+          />
+        </I18nextProvider>,
+      )
+
+    it("prints only the selected students of the class", async () => {
+      const container = await open(new Set([2, 99]))
+      const radio = findByTestId(container, "print-scope-selected")!
+      expect(propsOfElement(radio).disabled).toBeFalsy()
+      expect(collectText(container)).toContain("Currently selected (1)")
+      await act(async () => propsOfElement(radio).onChange({ target: { value: "selected" } }))
+      expect(collectText(container)).toContain("Lin Example")
+      expect(collectText(container)).not.toContain("Ada Example")
+    })
+
+    it("keeps the selected scope locked without a selection", async () => {
+      const container = await open(new Set())
+      expect(propsOfElement(findByTestId(container, "print-scope-selected")!).disabled).toBe(true)
+      expect(collectText(container)).toContain("Currently selected (0)")
+    })
+
+    it("explains why nothing can be printed without a class", async () => {
+      const container = await open(new Set(), [{ ...students[0]!, classes: [] }])
+      expect(collectText(container)).toContain("Assign the students to a class first")
+      expect(findByTestId(container, "print-scope-active")).toBeUndefined()
+      expect(findButtonByText(container, "Print credentials")).toBeUndefined()
+      expect(findButtonByText(container, "Cancel")).toBeDefined()
+    })
+  })
+
   describe("static rendering", () => {
     beforeEach(() => {
       vi.stubGlobal("document", { body: {} })

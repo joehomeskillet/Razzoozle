@@ -1080,7 +1080,8 @@
   "schueler": {
     "title": "Gestión de Estudiantes",
     "description": "Gestiona estudiantes de todas las clases y consulta sus resultados de juego de un vistazo.",
-    "empty": "Aún no hay estudiantes. Crea el primero con el botón más, abajo a la derecha.",
+    "empty": "Aún no hay estudiantes",
+    "emptyHint": "Añade el primero con «Crear estudiante».",
     "create": "Crear estudiante",
     "createTitle": "Crear estudiante",
     "createDescription": "Crea un nuevo estudiante y asígnalo opcionalmente a una o más clases de inmediato.",
@@ -1130,6 +1131,7 @@
     "printScopeActiveOnly": "Solo alumnos activos",
     "printScopeAll": "Todos los alumnos",
     "printScopeSelected": "Selección actual",
+    "printNoClass": "Primero asigna los estudiantes a una clase",
     "printFormatSheets": "Hojas individuales",
     "printFormatSummary": "Hoja resumen para el docente",
     "printConfidentialNote": "Confidencial — no compartir.",
@@ -1141,7 +1143,7 @@
   "labels": {
     "title": "Etiquetas",
     "description": "Define etiquetas globales (materias) para organizar cuestionarios, medios y entradas de catálogo.",
-    "emptyState": "Crea tu primera etiqueta con el botón de la parte superior derecha.",
+    "emptyState": "Escribe un nombre arriba y elige ‹Crear etiqueta›.",
     "create": "Crear etiqueta",
     "namePlaceholder": "Nombre de la etiqueta",
     "colorLabel": "Color",
