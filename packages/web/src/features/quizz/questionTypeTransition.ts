@@ -1,3 +1,4 @@
+import { isUnscoredQuestionType } from "@razzoozle/common/constants"
 import type { Question, QuestionType } from "@razzoozle/common/types/game"
 
 export type QuestionTypeKey = QuestionType | "vokabelliste"
@@ -311,7 +312,8 @@ export function getClearedNonEmptyFields(
 ): string[] {
   // A new question has no type yet. It is the choice default, including solutions [0].
   const seed = projectType({}, current.type ?? "choice", options)
-  const untouched = isUntouchedDraft(current, seed)
+  const untouched = isUntouchedDraft(current, seed) &&
+    (current.type !== "mathematik" || isValueEmpty(current.question))
   // The answers of a true/false statement are always the seed labels, so a
   // written statement is what makes its marked solution the teacher's own.
   const writtenStatement = current.type === "boolean" && !isValueEmpty(current.question)
@@ -369,6 +371,10 @@ export function projectQuestionForSave<T extends object>(question: T): T {
   const next: Record<string, unknown> = { ...record }
   for (const key of TYPE_FIELDS) {
     if (!allowed.has(key)) delete next[key]
+  }
+  if (isUnscoredQuestionType(type as QuestionType)) {
+    delete next.bonus
+    delete next.practice
   }
   return next as T
 }

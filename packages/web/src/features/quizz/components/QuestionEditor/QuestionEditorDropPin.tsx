@@ -16,6 +16,7 @@ import { useTranslation } from "react-i18next"
 import {
   DISPLAY_ZONE,
   MIN_ZONE,
+  TOUCH_TARGET,
   clampZone,
   dragEndsInside,
   dragZone,
@@ -123,6 +124,8 @@ const QuestionEditorDropPin = () => {
   const zones = live
     ? placeLive(keptDraft ?? persisted, live)
     : (keyDraft ?? (persisted.length > 0 ? persisted : [DISPLAY_ZONE]))
+  const boxes = ready ? zones.map((zone) => pinBoxToFrame(space, content, frame, zone)) : []
+  const selectedBox = boxes[selected]
   const dropped =
     space === "frame" && ready ? imageSpacePatch(persisted, content, frame).dropped : []
 
@@ -323,7 +326,7 @@ const QuestionEditorDropPin = () => {
           <div
             ref={frameRef}
             data-testid="drop-pin-canvas"
-            className="relative aspect-video w-full touch-none rounded-lg border border-line bg-surface-2"
+            className="relative isolate aspect-video w-full touch-none rounded-lg border border-line bg-surface-2"
             // Zones and grips handle their own targets; anywhere else draws.
             onPointerDown={(event) => {
               const point = pointFromEvent(event)
@@ -344,9 +347,17 @@ const QuestionEditorDropPin = () => {
             />
             {ready &&
               zones.map((zone, index) => {
-                const box = pinBoxToFrame(space, content, frame, zone)
+                const box = boxes[index]
                 const targets = zoneTargets(box)
                 const active = selected === index
+                const centreLeft = (box.width - TOUCH_TARGET) / 2
+                const centreTop = (box.height - TOUCH_TARGET) / 2
+                // Only the part outside the selected zone can cover its protruding grips.
+                const centreClip = selectedBox && (
+                  `path(evenodd, "M0 0h${TOUCH_TARGET}v${TOUCH_TARGET}H0Z ` +
+                  `M${selectedBox.left - box.left - centreLeft} ${selectedBox.top - box.top - centreTop}` +
+                  `h${selectedBox.width}v${selectedBox.height}h${-selectedBox.width}Z")`
+                )
                 return (
                   <div
                     key={index}
@@ -355,10 +366,8 @@ const QuestionEditorDropPin = () => {
                     role="group"
                     aria-label={zoneLabel(zone, index)}
                     className={clsx(
-                      "absolute cursor-move border-2 border-primary",
-                      active
-                        ? "z-10 bg-primary/30 ring-2 ring-primary ring-offset-2"
-                        : "bg-primary/15",
+                      "absolute cursor-move border-2 border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]",
+                      active ? "z-10 bg-primary/30" : "bg-primary/15",
                       // Dashed: not stored (placeholder or keyboard draft).
                       !live && !sameZone(zone, persisted[index]) && "border-dashed",
                     )}
@@ -379,13 +388,25 @@ const QuestionEditorDropPin = () => {
                         style={targets.move}
                         onPointerDown={(event) => startDrag(event, index, "move")}
                       />
+                      {!active && (
+                        <div
+                          className="absolute z-20"
+                          style={{
+                            left: centreLeft,
+                            top: centreTop,
+                            width: TOUCH_TARGET,
+                            height: TOUCH_TARGET,
+                            clipPath: centreClip,
+                          }}
+                          onPointerDown={(event) => startDrag(event, index, "move")}
+                        />
+                      )}
                       {HANDLES.map((handle) => (
                         <div
                           key={handle}
                           data-testid={`drop-pin-zone-${index}-resize-${handle}`}
                           className={clsx(
                             "absolute flex items-center justify-center",
-                            // Grips of other zones stay below every move target.
                             active && "z-10",
                             handleCursor[handle],
                           )}
