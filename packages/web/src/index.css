@@ -816,12 +816,16 @@ button:not(:disabled, [aria-disabled="true"]),
 .quiz-range {
   -webkit-appearance: none;
   appearance: none;
+  --quiz-range-track: var(--border-hairline);
+}
+@supports (color: color-mix(in srgb, black, white)) {
+  .quiz-range { --quiz-range-track: color-mix(in srgb, var(--color-field-ink) 20%, transparent); }
 }
 /* WebKit / Blink (Safari, iOS, Chrome, old Android WebView) */
 .quiz-range::-webkit-slider-runnable-track {
   height: 0.75rem;
   border-radius: 9999px;
-  background: var(--surface-2, rgba(255, 255, 255, 0.4));
+  background: var(--quiz-range-track);
 }
 .quiz-range::-webkit-slider-thumb {
   -webkit-appearance: none;
@@ -839,7 +843,7 @@ button:not(:disabled, [aria-disabled="true"]),
 .quiz-range::-moz-range-track {
   height: 0.75rem;
   border-radius: 9999px;
-  background: var(--surface-2, rgba(255, 255, 255, 0.4));
+  background: var(--quiz-range-track);
 }
 .quiz-range::-moz-range-thumb {
   height: 2rem;

@@ -99,7 +99,7 @@ export function BrainstormBoard({
       {/* Ideas Grid */}
       {sortedIdeas.length === 0 ? (
         <p
-          className="py-8 text-center text-sm font-medium text-[var(--ink-muted)]"
+          className="py-8 text-center text-sm font-medium text-[color:var(--game-fg)]/70"
           data-testid={`${testIdPrefix}brainstorm-empty`}
         >
           {t("game:brainstorm.emptyState", {

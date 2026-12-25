@@ -6,6 +6,7 @@ import {
   StageAction,
   useHasActionRowPortal,
 } from "@razzoozle/web/features/game/components/stage/QuestionStage"
+import SubmitButton from "./SubmitButton"
 import type { AnswerViewProps } from "./types"
 
 /** Per-slot selection; null means not yet chosen. */
@@ -74,8 +75,8 @@ export function SlotDropdownBoard({
           : `slot-select-${slotIdx}`
       }
       className={clsx(
-        "min-h-11 rounded-[var(--radius-theme)] border border-[var(--border-hairline)] bg-[var(--surface)] px-3 py-2 text-base font-medium text-[color:var(--game-fg)] shadow-[var(--shadow-flat)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]",
-        fillRow ? "min-w-0 flex-1" : "min-w-[8rem]",
+        "min-h-11 rounded-[var(--radius-theme)] border border-[var(--border-hairline)] bg-[var(--surface)] py-2 pr-10 pl-3 text-base font-medium text-[color:var(--game-fg)] shadow-[var(--shadow-flat)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]",
+        fillRow ? "min-w-0 flex-1" : "min-w-[10rem]",
         disabled && "cursor-not-allowed opacity-70",
         feedback?.correct && "border-[var(--state-correct)]",
         feedback && !feedback.correct && "border-[var(--state-wrong)]",
@@ -152,21 +153,14 @@ export function SlotDropdownBoard({
         // gap to the board that the tighter gap-2 there takes away.
         className="sticky bottom-0 z-10 -mx-4 -mt-2 -mb-1 flex justify-center bg-field-cream px-4 pt-3 pb-1 empty:hidden sm:pt-2"
       >
-        <StageAction className="max-w-4xl justify-center px-4">
-          <button
-            type="button"
-            disabled={disabled || !allFilled}
+        <StageAction className="max-w-xl px-4">
+          <SubmitButton
             onClick={onSubmit}
-            data-testid={isSolo ? "solo-slot-submit" : "slot-submit"}
-            className={clsx(
-              "min-h-12 w-full max-w-sm rounded-[var(--radius-theme)] px-6 py-3 text-base font-semibold transition-colors duration-150 shadow-[var(--shadow-flat)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary",
-              allFilled && !disabled
-                ? "button-primary bg-brand-primary text-primary-contrast-text active:scale-[0.98]"
-                : "cursor-not-allowed bg-surface-3 text-field-ink",
-            )}
+            disabled={disabled || !allFilled}
+            testId={isSolo ? "solo-slot-submit" : "slot-submit"}
           >
             {t("game:submitAnswer", { defaultValue: "Submit" })}
-          </button>
+          </SubmitButton>
         </StageAction>
       </div>
     </div>

@@ -1,12 +1,12 @@
 /**
  * ScoreToast — a Steam/Valve "achievement unlocked"-style result toast for solo
- * play. Slides in at the top-center of the viewport and reveals the points for
- * the answer as a count-up.
+ * play. Reveals the points for the answer as a count-up. On phones it fades
+ * and scales below the header row, in the strip SoloShell keeps free through
+ * `resultToast`. On wider screens it slides in at the top.
  *
  * Flat-light card surface matching the cream field: white background, soft
  * shadow + hairline border, accent-driven left border + leading wash, ink text.
- * Full-motion (slide down + spring settle) collapses to an opacity-only fade
- * under reduced motion. The count-up reuses AnimatedPoints,
+ * Reduced motion uses an opacity-only fade. The count-up reuses AnimatedPoints,
  * which already self-handles reduced motion.
  *
  * Rendered through a portal to document.body so the `position: fixed` toast
@@ -42,6 +42,8 @@ const ScoreToast = ({ correct, points, visible }: Props) => {
 
   if (typeof document === "undefined") return null
 
+  const wide = window.matchMedia("(min-width: 40rem)").matches
+
   return createPortal(
     <AnimatePresence>
       {/* Keep the live region mounted so each result updates its text once.
@@ -53,15 +55,16 @@ const ScoreToast = ({ correct, points, visible }: Props) => {
         <motion.div
           key="card"
           aria-hidden="true"
-          initial={reduced ? { opacity: 0 } : { opacity: 0, y: -64, scale: 0.9 }}
+          initial={reduced ? { opacity: 0 } : { opacity: 0, y: wide ? -64 : 0, scale: wide ? 0.9 : 0.96 }}
           animate={reduced ? { opacity: 1 } : { opacity: 1, y: 0, scale: 1 }}
-          exit={reduced ? { opacity: 0 } : { opacity: 0, y: -32 }}
+          exit={reduced ? { opacity: 0 } : { opacity: 0, y: wide ? -32 : 0 }}
           transition={reveal.spring}
-          className="pointer-events-none fixed left-1/2 z-[60] -translate-x-1/2"
-          style={{ top: "max(1.5rem, env(safe-area-inset-top))" }}
+          // On phones below the header row (4.75rem), so counter and mode badge stay readable.
+          className="pointer-events-none fixed inset-x-4 top-19 z-[60] flex justify-center max-sm:origin-top sm:top-[max(0.5rem,env(safe-area-inset-top))]"
         >
           <div
-            className={rewardCardClass("toast")}
+            data-testid="solo-score-toast"
+            className={`${rewardCardClass("toast")} max-sm:h-11`}
             style={{ borderLeft: `4px solid ${accent}` }}
           >
             {/* Leading accent wash */}
@@ -73,7 +76,7 @@ const ScoreToast = ({ correct, points, visible }: Props) => {
 
             {/* Icon circle */}
             <span
-              className="relative z-10 flex size-11 shrink-0 items-center justify-center rounded-full"
+              className="relative z-10 flex size-8 shrink-0 items-center justify-center rounded-full sm:size-11"
             >
               <span
                 aria-hidden
@@ -101,14 +104,14 @@ const ScoreToast = ({ correct, points, visible }: Props) => {
             </span>
 
             {/* Text column */}
-            <span className="relative z-10 flex min-w-0 flex-col">
+            <span className="relative z-10 flex min-w-0 items-baseline gap-2 sm:flex-col sm:items-stretch sm:gap-0">
               <span className="text-[10px] font-bold uppercase tracking-widest text-[color:var(--color-field-ink)]/60">
                 {correct ? t("game:correct") : t("game:wrong")}
               </span>
               {correct && (
                 <span
                   aria-hidden
-                  className="text-3xl font-black tabular-nums text-[var(--color-accent)]"
+                  className="text-xl font-black tabular-nums text-[var(--color-accent)] sm:text-3xl"
                 >
                   +<AnimatedPoints to={points} className="tabular-nums" />
                 </span>

@@ -84,7 +84,7 @@ const Responses = ({
       className="flex h-full flex-1 flex-col justify-between"
     >
       <div className="mx-auto inline-flex h-full w-full max-w-7xl flex-1 flex-col items-center justify-center gap-5 lg:max-w-[85vw]">
-        <h2 className="text-center text-2xl font-bold text-[color:var(--game-fg)] drop-shadow-lg md:text-4xl lg:text-[clamp(2rem,5.5vh,6rem)]">
+        <h2 className="text-center text-3xl font-bold text-[color:var(--game-fg)] md:text-5xl lg:text-[clamp(2.5rem,6vh,6rem)]">
           <Markdown>{question}</Markdown>
         </h2>
 
@@ -127,7 +127,7 @@ const Responses = ({
         type !== "micro-lesson" &&
         !isBrainstorm && (
           <div>
-            <div className={`mx-auto mb-4 grid w-full max-w-7xl gap-1 rounded-full px-2 text-lg font-bold md:text-xl lg:max-w-[85vw] lg:text-[clamp(1.25rem,3vh,2.5rem)] ${type === "confidence" ? "grid-cols-1 sm:grid-cols-3" : "grid-cols-2"}`}>
+            <div className={`mx-auto mt-3 mb-4 grid w-full max-w-7xl gap-2 px-2 text-lg font-bold md:gap-3 md:text-xl lg:max-w-[85vw] lg:text-[clamp(1.25rem,3vh,2.5rem)] ${type === "confidence" ? "grid-cols-1 sm:grid-cols-3" : "grid-cols-2"}`}>
               {answerList.map((answer, key) => (
                 <AnswerButton
                   key={key}

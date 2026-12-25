@@ -13,6 +13,7 @@ import { isUnscoredQuestionType } from "@razzoozle/common/constants"
 import type { SoloQuestion } from "@razzoozle/common/types/game"
 import QuestionMedia from "@razzoozle/web/components/QuestionMedia"
 import { GameHud } from "@razzoozle/web/features/game/components/stage/GameHud"
+import { AnswerRevealPanel } from "@razzoozle/web/features/game/components/stage/AnswerRevealPanel"
 import { QuestionStage } from "@razzoozle/web/features/game/components/stage/QuestionStage"
 import { useReveal } from "@razzoozle/web/features/game/animation/presets"
 import { buildWortartenAnswer } from "@razzoozle/web/features/game/components/answers/buildWortartenAnswer"
@@ -119,7 +120,7 @@ function SoloQuestionClock({
 }
 
 const SoloAnswers = ({ quizzId, question }: Props) => {
-  const { submitAnswer, lastResult, phase, submissionId, currentIndex } = useSoloStore()
+  const { submitAnswer, lastResult, phase, submissionId, currentIndex, assignmentId } = useSoloStore()
   const muted = useSoundStore((s) => s.muted)
   const { t } = useTranslation()
   const reveal = useReveal()
@@ -470,6 +471,10 @@ const SoloAnswers = ({ quizzId, question }: Props) => {
 
   // Show result feedback inline when server responded (phase === "result")
   const resultReady = phase === "result" && lastResult !== null
+  // Assignments are graded and can be repeated, so they keep the solution back.
+  const solution = resultReady && !lastResult.correct && assignmentId === undefined
+    ? lastResult.correctAnswer
+    : undefined
 
   // Format decimals hint for mathematik input
   const decimalsHint = question.decimals
@@ -698,6 +703,11 @@ const SoloAnswers = ({ quizzId, question }: Props) => {
             testIdPrefix="solo-"
             answers={question.answers}
           />
+        )}
+        {solution && (
+          <div data-testid="solo-solution" className="mx-auto mb-2 w-full max-w-xl px-4">
+            <AnswerRevealPanel variant="text" text={solution} className="text-center wrap-anywhere" />
+          </div>
         )}
       </div>
     </QuestionStage>

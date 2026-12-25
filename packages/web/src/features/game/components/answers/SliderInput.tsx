@@ -76,7 +76,7 @@ export default function SliderInput({
           defaultValue: "Answer value",
         })}
         aria-valuetext={`${value}${unit ? ` ${unit}` : ""}`}
-        className="quiz-range accent-primary h-3 w-full cursor-pointer appearance-none rounded-full bg-surface-4 supports-[color:color-mix(in_oklab,black,white)]:bg-[color:var(--color-field-ink)]/5 disabled:cursor-not-allowed lg:h-[clamp(0.75rem,1.5vh,1.5rem)]"
+        className="quiz-range accent-primary h-11 w-full cursor-pointer appearance-none rounded-full bg-transparent disabled:cursor-not-allowed"
       />}
 
       {/* Min/Mid/Max labels */}
@@ -93,7 +93,7 @@ export default function SliderInput({
       </div>
 
       {/* Submit button */}
-      {!readOnly && <StageAction className="max-w-2xl flex-col items-center px-4">
+      {!readOnly && <StageAction className="max-w-xl px-4">
         <SubmitButton
           onClick={onSubmit}
           disabled={disabled}

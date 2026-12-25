@@ -164,9 +164,11 @@ a **Tailwind 4 utility bound to a §3 token** (no `tailwind.config`; tokens live
 
 **Surface card (cream)** — `bg-[var(--surface)] rounded-[var(--radius-theme)] border border-[var(--border-hairline)] shadow-[var(--shadow-flat)] text-[var(--game-fg)]` · no `bg-black/X` in flow, no `backdrop-blur`.
 
-**Toast / overlay card** — the one shared recipe: `bg-white rounded-[var(--radius-theme)] border border-[var(--border-hairline)] border-l-4 border-l-[var(--color-accent)] px-5 py-3 shadow-xl text-[var(--answer-text)]`. Solo top-center cards (`ScoreToast`, achievement `RewardRow` `tone="toast"`) must match; portal to `document.body`, `fixed` top-center.
+**Toast / overlay card** — the one shared recipe: `bg-white rounded-[var(--radius-theme)] border border-[var(--border-hairline)] border-l-4 border-l-[var(--color-accent)] px-5 py-3 shadow-xl text-[var(--answer-text)]`. Solo top-center cards (`ScoreToast`, achievement `RewardRow` `tone="toast"`) must match; portal to `document.body`, `fixed` top-center. Below `sm` `ScoreToast` is a 44px one-line card under the header row; `SoloShell resultToast` keeps that strip free, so it covers neither the question counter, the mode badge nor the question.
 
-**Answer tile** — `relative flex items-center gap-3 px-4 py-3 rounded-[var(--radius-theme)] bg-[var(--answer-N)] text-[var(--answer-text)] border border-[var(--border-hairline)]` + a shape icon (the non-color separator). On reveal: swap fill to `bg-[var(--state-correct)]` / `bg-[var(--state-wrong)]` **in place**, keep ring + ink label — never animate out.
+**Answer tile** — `relative flex items-center gap-3 px-4 py-3 rounded-[var(--radius-theme)] bg-[var(--answer-N)] text-[var(--answer-text)] border border-[var(--border-hairline)]` + a shape icon (the non-color separator). On reveal: swap fill to `bg-[var(--state-correct)]` / `bg-[var(--state-wrong)]` **in place**, keep ring + ink label — never animate out. Long words break inside the tile and icons keep their size (`min-w-0 flex-1 wrap-anywhere`, icon `shrink-0`). `ConfidenceSelector` uses the same tiles in three equal columns.
+
+**Answer submit** — `SubmitButton` fills its `StageAction`; the width cap (`max-w-xl`) belongs to the `StageAction`, not to the button.
 
 **Input** — `w-full px-4 py-3 rounded-[var(--radius-theme)] bg-[var(--surface)] text-[var(--game-fg)] border border-[var(--border-hairline)]`; PIN/numerals add `[font-variant-numeric:tabular-nums_slashed-zero]`.
 
@@ -232,9 +234,9 @@ The violet liquid-glass theme system has been **fully removed** (2026-07-17, dee
 | Missing hairline on answer tiles | Bright fills fail 1.4.11 against cream | `border: 1px solid var(--border-hairline)` + shape icon on every tile. |
 | Dark `bg-black/X` on an **in-flow cream surface/card** | Dark surface leaks onto flat field | `bg-white` + `--shadow-flat` on cream; stage surface on ink. **Carve-out:** `bg-black/X` IS allowed on `position: fixed` full-screen **modal/dialog overlay scrims** — forbidden only on in-flow cream surfaces/cards. `grep -rn 'bg-black/' packages/web/src` then exclude fixed full-screen overlay scrims. |
 | Unbound scrim | Legacy black scrim murks cream | `--bg-scrim: 0` in flat. |
-| `glass-*` class or `data-theme-style="glass"` | The glass system is **removed** (§6) | Zero glass in shipped code. The back-compat test's `style:"glass"` input remains valid. |
+| `glass-*` class or `data-theme-style="glass"` | The glass system is **removed** (§6) | Zero glass in shipped code. `grep -rniE 'backdrop-filter\|\.glass-\|data-theme-style="glass"' packages/web/src packages/common/src`. The back-compat test's `style:"glass"` input remains valid. |
 | Meta/copy still saying "liquid-glass" | Stale brand language contradicts flat North Star | Describe the flat brand and its two eyes. |
-| `position: fixed` overlay placed inside `SoloShell` | SoloShell's transformed / overflow-hidden wrapper becomes the containing block → the toast clips or its `z-index` is re-scoped (the in-flow achievement-badge regression) | Portal solo overlays to `document.body`. Both `ScoreToast` (points) and `SoloRewardToast` (achievements) do this, fixed top-center; the achievement stack sits just below the points card. |
+| `position: fixed` overlay placed inside `SoloShell` | SoloShell's transformed / overflow-hidden wrapper becomes the containing block → the toast clips or its `z-index` is re-scoped (the in-flow achievement-badge regression) | Portal solo overlays to `document.body`, fixed top-center. Below `sm`, `ScoreToast` fades and scales within the strip under the header. The achievement stack sits just below the points card. |
 | Answer tile vanishes on reveal | Tiles must recolor in place (green/red), not animate out | On reveal the tile keeps its position + ring and only swaps fill to `--state-correct` / `--state-wrong`. See §3 Answer Tiles. |
 
 **Accepted / future-work (not drift):**

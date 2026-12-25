@@ -754,7 +754,8 @@
     "correctAnswer": "正确答案",
     "yourAnswer": "你的答案",
     "yourValue": "你的值",
-    "correctValue": "正确值"
+    "correctValue": "正确值",
+    "noAnswer": "没有提交答案"
   },
   "podium": {
     "firstPlace": "第一名",

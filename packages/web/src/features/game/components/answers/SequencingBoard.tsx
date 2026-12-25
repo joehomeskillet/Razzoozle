@@ -76,8 +76,8 @@ export function SequencingBoard({
         {...(isSolo && { "data-testid": "solo-sequencing-answer-bar" })}
       >
         {value.placed.length === 0 ? (
-          <p className="text-sm text-[color:var(--game-fg)]/60">
-            {t("game:sequencing.tapHint")}
+          <p className={clsx("text-sm", feedback ? "text-answer-text" : "text-[color:var(--game-fg)]/60")}>
+            {feedback ? t("game:reveal.noAnswer") : t("game:sequencing.tapHint")}
           </p>
         ) : (
           value.placed.map((chip, idx) => (

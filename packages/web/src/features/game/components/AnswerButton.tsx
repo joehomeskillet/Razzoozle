@@ -104,11 +104,11 @@ const AnswerButton = ({
           {colorIndex !== undefined && <ShapeIcon colorIndex={colorIndex} />}
         </span>
       )}
-      <p className="w-full flex-1 text-sm break-words text-answer-text md:text-lg lg:text-[clamp(1.25rem,2.8vh,2.5rem)]">
+      <p className="min-w-0 flex-1 text-sm wrap-anywhere hyphens-auto text-answer-text md:text-lg lg:text-[clamp(1.25rem,2.8vh,2.5rem)]">
         {children}
       </p>
       {correct !== undefined && (
-        <CorrectIcon className="size-4 stroke-6 md:size-6 lg:size-10" />
+        <CorrectIcon className="size-4 shrink-0 stroke-6 md:size-6 lg:size-10" />
       )}
     </>
   )

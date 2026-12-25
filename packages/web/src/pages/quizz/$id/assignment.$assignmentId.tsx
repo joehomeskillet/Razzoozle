@@ -362,6 +362,7 @@ const AssignmentPlayPage = () => {
       cooldown: currentQuestion.cooldown,
       submittedBy: currentQuestion.submittedBy,
     }
+  const toastVisible = phase === "result" && lastResult !== null && !lastResult?.poll
 
   return (
     <>
@@ -372,6 +373,7 @@ const AssignmentPlayPage = () => {
         totalPoints={totalPoints}
         phaseKey={`${currentIndex}-${phase === "question" ? "question" : "answers"}`}
         variant="assignment"
+        resultToast={toastVisible}
         footerAction={
           phase === "result" ? (
             <SoloFooterControls
@@ -408,12 +410,12 @@ const AssignmentPlayPage = () => {
       <ScoreToast
         correct={lastResult?.correct ?? false}
         points={lastResult?.points ?? 0}
-        visible={phase === "result" && lastResult !== null && !lastResult?.poll}
+        visible={toastVisible}
       />
 
       <SoloRewardToast
         achievementIds={lastAchievements}
-        visible={phase === "result" && lastResult !== null && !lastResult?.poll}
+        visible={toastVisible}
       />
     </>
   )

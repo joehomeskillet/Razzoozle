@@ -61,12 +61,14 @@ const Question = ({
       media={mediaNode}
       animateQuestion
       hud={
-        <CircularTimer
-          seconds={remaining}
-          total={cooldown}
-          size={140}
-          className="lg:size-[clamp(140px,18vh,220px)]!"
-        />
+        <div className="flex justify-center">
+          <CircularTimer
+            seconds={remaining}
+            total={cooldown}
+            size={140}
+            className="lg:size-[clamp(140px,18vh,220px)]!"
+          />
+        </div>
       }
     >
       {submittedBy && (

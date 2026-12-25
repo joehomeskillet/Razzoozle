@@ -17,7 +17,8 @@ const animateRing = vi.fn((_frames: { strokeDashoffset: number }[], _options: { 
 }))
 const solo = vi.hoisted(() => ({
   phase: "answering",
-  lastResult: null as null | { correct: boolean },
+  lastResult: null as null | { correct: boolean; correctAnswer?: string },
+  assignmentId: undefined as string | undefined,
 }))
 const fireCenterSalvo = vi.hoisted(() => vi.fn())
 
@@ -171,7 +172,7 @@ afterEach(async () => {
   await flushAct(() => root.unmount())
   vi.useRealTimers()
   vi.unstubAllGlobals()
-  Object.assign(solo, { phase: "answering", lastResult: null })
+  Object.assign(solo, { phase: "answering", lastResult: null, assignmentId: undefined })
 })
 
 async function lockAnswer(prepare: () => void, submitTestId: string) {
@@ -213,6 +214,20 @@ it("clears the confetti when the next question comes", async () => {
   await flushAct(() => root.render(null))
   expect(fireCenterSalvo).toHaveBeenCalledOnce()
   expect(signal.aborted).toBe(true)
+})
+
+it("shows the solution after a wrong solo answer, but not in an assignment", async () => {
+  const solution = async (state: Partial<typeof solo>) => {
+    Object.assign(solo, { phase: "result", assignmentId: undefined }, state)
+    await flushAct(() => root.render(<SoloAnswers quizzId="quiz" question={fillBlank} />))
+    return findElement(container, (node) => node.getAttribute("data-testid") === "solo-solution")
+  }
+  const wrong = { correct: false, correctAnswer: "blue" }
+
+  expect(await solution({ lastResult: wrong })).toBeDefined()
+  expect(await solution({ lastResult: wrong, assignmentId: "a1" })).toBeUndefined()
+  expect(await solution({ lastResult: { correct: false } })).toBeUndefined()
+  expect(await solution({ lastResult: { correct: true } })).toBeUndefined()
 })
 
 describe("SoloAnswers locks drop-pin and slot answers", () => {

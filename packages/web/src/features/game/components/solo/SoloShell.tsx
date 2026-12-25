@@ -1,3 +1,4 @@
+import clsx from "clsx"
 import React from "react"
 import { AnimatePresence, motion } from "motion/react"
 import { useTranslation } from "react-i18next"
@@ -30,6 +31,8 @@ interface SoloShellProps {
   // Keep the optional result-phase controls in the bottom bar, below the
   // player name and score on phones and alongside them on wider screens.
   footerAction?: React.ReactNode
+  /** ScoreToast is up: keep its strip below the top bar free on phones. */
+  resultToast?: boolean
   variant: "solo" | "assignment"
 }
 
@@ -41,6 +44,7 @@ const SoloShell = ({
   totalPoints,
   phaseKey,
   footerAction,
+  resultToast = false,
   variant,
 }: SoloShellProps) => {
   const { t } = useTranslation()
@@ -74,7 +78,7 @@ const SoloShell = ({
         </div>
 
         {/* Content */}
-        <div className="flex min-h-0 flex-1 flex-col overflow-hidden px-4 pt-2 pb-3">
+        <div className={clsx("flex min-h-0 flex-1 flex-col overflow-hidden px-4 pt-2 pb-3", resultToast && "max-sm:pt-11")}>
           <AnimatePresence mode="wait">
             <motion.div
               key={phaseKey}

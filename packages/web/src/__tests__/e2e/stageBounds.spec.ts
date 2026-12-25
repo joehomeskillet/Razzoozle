@@ -27,6 +27,7 @@ const SRC = fileURLToPath(new URL("../../", import.meta.url))
 const FIXTURE_URL = "https://stage-fixture.invalid/"
 const ENTRY = "stage-bounds-fixture"
 const SOCKET = "stage-bounds-socket"
+const LIGHT_PRIMARY = { colorPrimary: "#ffffff" }
 
 const fixture = { js: "", css: "" }
 const gameLocales = { de: deGame, en: enGame, es: esGame, fr: frGame, it: itGame, zh: zhGame }
@@ -104,6 +105,7 @@ test.beforeAll(async () => {
           import { FinalePresenter } from "@razzoozle/web/features/game/components/display/FinalePresenter"
           import SoloShell from "@razzoozle/web/features/game/components/solo/SoloShell"
           import SoloFooterControls from "@razzoozle/web/features/game/components/solo/SoloFooterControls"
+          import ScoreToast from "@razzoozle/web/features/game/components/ScoreToast"
           import RewardRow from "@razzoozle/web/features/game/components/RewardRow"
           import RewardStack from "@razzoozle/web/features/game/components/RewardStack"
           import SoloRewardToast from "@razzoozle/web/features/game/components/SoloRewardToast"
@@ -111,6 +113,7 @@ test.beforeAll(async () => {
           import { ConfidenceSelector } from "@razzoozle/web/features/game/components/answers/ConfidenceSelector"
           import { WordCloudDisplay } from "@razzoozle/web/features/game/components/answers/WordCloudDisplay"
           import Answers from "@razzoozle/web/features/game/components/states/Answers"
+          import Prepared from "@razzoozle/web/features/game/components/states/Prepared"
           import Question from "@razzoozle/web/features/game/components/states/Question"
           import Responses from "@razzoozle/web/features/game/components/states/Responses"
           import Room from "@razzoozle/web/features/game/components/states/Room"
@@ -167,6 +170,7 @@ test.beforeAll(async () => {
           const screens = {
             FINISHED: FinalePresenter,
             SELECT_ANSWER: Answers,
+            SHOW_PREPARED: Prepared,
             SHOW_QUESTION: Question,
             SHOW_RESPONSES: Responses,
             SHOW_ROOM: Room,
@@ -179,7 +183,7 @@ test.beforeAll(async () => {
             DISPLAY_REGISTER: [DisplayRoute, "/display/", "/display/"],
             STUDY: [StudyRoute, "/quizz/$id/study", "/quizz/quiz-1/study"],
           }
-          const stage = ({ status, data, manager, beamer, practice, canvas, overlay, presenterLayout }) => {
+          const stage = ({ status, data, manager, beamer, practice, canvas, overlay, presenterLayout, result }) => {
             if (status === "HOVER") return createElement(HoverFixture, { name: data })
             if (routes[status]) {
               const [route, path, entry] = routes[status]
@@ -197,12 +201,16 @@ test.beforeAll(async () => {
               return createElement(
                 SoloShell,
                 {
-                  questionCurrent: 1,
-                  questionTotal: 6,
+                  questionCurrent: result ? 10 : 1,
+                  questionTotal: result ? 12 : 6,
                   playerName: "Lena",
                   totalPoints: 0,
                   phaseKey: 0,
                   variant: "solo",
+                  resultToast: Boolean(result),
+                  footerAction: result && createElement(SoloFooterControls, {
+                    autoAdvance: false, toggleAutoAdvance: noop, nextQuestion: noop, currentIndex: 0, questions: [1, 2],
+                  }),
                 },
                 // Same notice as pages/quizz/$id/practice.tsx.
                 practice && createElement(
@@ -211,6 +219,7 @@ test.beforeAll(async () => {
                   i18n.t("game:practice.banner"),
                 ),
                 createElement(SoloAnswers, { quizzId: "quiz-1", question: data }),
+                result && createElement(ScoreToast, { correct: result.correct, points: result.points, visible: true }),
               )
             }
             // The canvas and immersive layouts carry a scene that fills its box.
@@ -262,7 +271,9 @@ test.beforeAll(async () => {
             useQuestionStore.setState({
               questionStates: status === "SHOW_ROOM" || status === "WAIT" ? null : { current: 1, total: 6 },
             })
-            useSoloStore.setState({ phase: "answering", lastResult: null })
+            useSoloStore.setState({
+              phase: options.result ? "result" : "answering", lastResult: options.result ?? null,
+            })
             createRoot(document.getElementById("root")).render(stage(options))
             await document.fonts.ready
           }
@@ -285,7 +296,7 @@ test.beforeAll(async () => {
 })
 
 interface Stage {
-  status: "SELECT_ANSWER" | "SHOW_QUESTION" | "SHOW_RESPONSES" | "SHOW_ROOM" | "SOLO" | "WAIT" | "PARTY" | "DISPLAY_REGISTER" | "HOVER" | "STUDY"
+  status: "SELECT_ANSWER" | "SHOW_PREPARED" | "SHOW_QUESTION" | "SHOW_RESPONSES" | "SHOW_ROOM" | "SOLO" | "WAIT" | "PARTY" | "DISPLAY_REGISTER" | "HOVER" | "STUDY"
   data: unknown
   manager?: boolean
   lowLatency?: boolean
@@ -293,6 +304,8 @@ interface Stage {
   beamer?: boolean
   /** Practice run: the notice above the solo board takes part in the layout. */
   practice?: boolean
+  /** Solo: the checked answer, with the result controls and the score toast. */
+  result?: { correct: boolean; points: number; correctAnswer?: string }
   /** Flower Battle: the scene fills the stage behind the flow toolbar. */
   canvas?: boolean
   /** Immersive experience: floating toolbar over the scene. */
@@ -586,7 +599,8 @@ for (const viewport of PLAYER_VIEWPORTS) {
       await page.mouse.move(0, 0)
       await expect(option).toBeEnabled()
       await hoverInPlace(option)
-      await expect(option).not.toHaveCSS("background-color", fill)
+      await expect(option).not.toHaveCSS("box-shadow", "none")
+      await expect(option).toHaveCSS("background-color", fill)
       await expect(page.getByTestId("confidence-option-high")).toHaveAttribute("aria-checked", "true")
     })
   })
@@ -903,7 +917,7 @@ for (const viewport of [...PLAYER_VIEWPORTS, { width: 820, height: 1180 }]) {
 }
 
 test("the submit link of the finale stays readable with a white primary colour", async ({ page }) => {
-  await openFinale(page, PHONE, { colorPrimary: "#ffffff" })
+  await openFinale(page, PHONE, LIGHT_PRIMARY)
   const link = page.locator('a[href="/submit"]')
   await link.scrollIntoViewIfNeeded()
   await expect(link).toHaveCSS("text-decoration-line", "underline")
@@ -2061,7 +2075,7 @@ for (const mode of MODES) {
       await shoot(page, `ag03/zuordnen-${mode}-${size}`)
 
       expect(await hiddenEdges(slots)).toEqual([])
-      await expectReachableSubmit(page, submit, board, 48)
+      await expectReachableSubmit(page, submit, board, 52)
     })
   }
 }
@@ -2470,3 +2484,280 @@ for (const viewport of PLAYER_VIEWPORTS) {
     })
   }
 }
+
+test.describe("DP8 answer boards and tiles", () => {
+  const LONG_WORD = "Donaudampfschifffahrtsgesellschaftskapitän"
+  const centre = async (locator: Locator) => {
+    const rect = await box(locator)
+    return (rect.x + rect.right) / 2
+  }
+
+  for (const [screen, viewport, word] of [
+    ["host", PHONE, "Berufsbildungszusammenarbeit"],
+    ["host", STAGE_VIEWPORTS[0]!, LONG_WORD],
+    ["beamer", STAGE_VIEWPORTS[2]!, LONG_WORD],
+  ] as const) {
+    const size = `${viewport.width}x${viewport.height}`
+
+    test(`G11 ${screen} reveal keeps long words and marks inside their tiles at ${size}`, async ({ page }) => {
+      const stage = { manager: screen === "host", beamer: screen === "beamer" }
+      const answers = [word, "Bern", word, "Genf"]
+      await openStage(page, viewport, { status: "SELECT_ANSWER", ...stage, data: { ...choiceQuestion, answers } })
+      const titleStyle = (locator: Locator) => locator.evaluate((el) => {
+        const { fontSize, filter, textShadow } = getComputedStyle(el)
+        return { fontSize, filter, textShadow }
+      })
+      const asked = await titleStyle(page.getByTestId("question-text"))
+
+      await openStage(page, viewport, {
+        status: "SHOW_RESPONSES",
+        ...stage,
+        data: { type: "choice", question: choiceQuestion.question, answers, responses: { 0: 2, 1: 5, 2: 1, 3: 1 }, solutions: [1] },
+      })
+      const view = page.getByTestId("responses-view")
+      const marks = view.locator("svg.lucide-check, svg.lucide-x")
+      const tiles = marks.locator("xpath=..")
+      await expect(marks).toHaveCount(4)
+      await shoot(page, `g11-aufloesung-${screen}-${size}`)
+
+      expect(await titleStyle(view.getByRole("heading"))).toEqual(asked)
+      for (const text of await tiles.locator(":scope > p").all()) {
+        expect(await text.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0)
+      }
+      for (const [i, mark] of (await marks.all()).entries()) {
+        const rect = await box(mark)
+        const tile = await box(tiles.nth(i))
+        expect(rect.width).toBeGreaterThanOrEqual(16)
+        expect(rect.height).toBeGreaterThanOrEqual(16)
+        expect(rect.x).toBeGreaterThanOrEqual(tile.x)
+        expect(rect.right).toBeLessThanOrEqual(tile.right)
+      }
+      // The presenter toolbar wraps on a phone, so the reveal scrolls there.
+      for (const tile of await tiles.all()) {
+        if (viewport === PHONE) await tile.scrollIntoViewIfNeeded()
+        expect(await hiddenEdges(tile)).toEqual([])
+      }
+      const bar = await box(view.getByTestId("distribution-bar-0"))
+      expect((await box(tiles.first())).y - bar.bottom).toBeGreaterThanOrEqual(8)
+    })
+  }
+
+  test("G18 confidence spreads three equal answers over the beamer", async ({ page }) => {
+    await openStage(page, STAGE_VIEWPORTS[2]!, {
+      status: "SELECT_ANSWER",
+      beamer: true,
+      data: { ...choiceQuestion, type: "confidence", question: "Der Mond ist kleiner als die Erde.", answers: undefined },
+    })
+    const options = page.getByRole("radio")
+    await expect(options).toHaveCount(3)
+    await shoot(page, "g18-selbsteinschaetzung-beamer-1920x1080")
+    const rects = await Promise.all((await options.all()).map(box))
+    const widths = rects.map((rect) => rect.width)
+    expect(Math.max(...widths) - Math.min(...widths)).toBeLessThanOrEqual(2)
+    expect(Math.abs((rects[0]!.x + rects[2]!.right) / 2 - 960)).toBeLessThanOrEqual(2)
+    for (const option of await options.all()) {
+      expect(await option.evaluate((el) => parseFloat(getComputedStyle(el).fontSize))).toBeGreaterThanOrEqual(28)
+    }
+  })
+
+  for (const [locale, game] of Object.entries(gameLocales)) {
+    test(`G18 confidence answers stay whole on a phone (${locale})`, async ({ page }) => {
+      await openStage(page, PHONE, {
+        status: "SELECT_ANSWER",
+        locale,
+        data: { ...choiceQuestion, type: "confidence", answers: undefined },
+      })
+      const options = page.getByRole("radio")
+      await expect(options).toHaveText([game.confidence.high, game.confidence.medium, game.confidence.low])
+      await shoot(page, `g18-selbsteinschaetzung-${locale}-375x667`)
+      expect(await hiddenEdges(options)).toEqual([])
+      for (const option of await options.all()) {
+        expect((await box(option)).height).toBeGreaterThanOrEqual(44)
+        expect(await option.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0)
+      }
+    })
+  }
+
+  test("G18 lesson card on the beamer and the phone", async ({ page }) => {
+    const data = { ...choiceQuestion, type: "micro-lesson", question: "Wasser", answers: ["Wasser kocht bei 100 Grad."] }
+    for (const [name, viewport, beamer] of [["beamer", STAGE_VIEWPORTS[0]!, true], ["player", PHONE, false]] as const) {
+      await openStage(page, viewport, { status: "SELECT_ANSWER", beamer, data })
+      await expect(page.getByTestId("microlesson-container")).toBeVisible()
+      await shoot(page, `g18-lektion-${name}-${viewport.width}`)
+      expect(await hiddenEdges(page.getByTestId("microlesson-next"))).toEqual([])
+    }
+  })
+
+  test.describe("G19 slider touch target", () => {
+    test.use({ hasTouch: true, isMobile: true })
+    for (const viewport of PLAYER_VIEWPORTS) {
+      test(`a tap 16px above the track changes the value at ${viewport.width}px`, async ({ page }) => {
+        await openBoard(page, viewport, "live", { type: "slider", question: "Wie viele?", min: 0, max: 100 })
+        const input = page.getByTestId("slider-input")
+        await shoot(page, `g19-schieber-${viewport.width}x${viewport.height}`)
+        const rect = await box(input)
+        expect(rect.height).toBeGreaterThanOrEqual(44)
+        await expect(input).toHaveValue("50")
+        await page.touchscreen.tap(rect.x + rect.width * 0.2, rect.y + rect.height / 2 - 16)
+        await expect.poll(async () => Number(await input.inputValue())).toBeLessThan(30)
+      })
+    }
+  })
+
+  test("G20 both text fields share one focus style", async ({ page }) => {
+    const focusStyle = async (type: string) => {
+      await openBoard(page, PHONE, "live", { type, question: "Wie viele?" })
+      const input = page.getByTestId(`${type}-input`)
+      await input.focus()
+      await shoot(page, `g20-fokus-${type}-375x667`)
+      return input.evaluate((el) => {
+        const { outlineColor, outlineWidth, outlineStyle, outlineOffset, boxShadow, borderColor } = getComputedStyle(el)
+        return { outlineColor, outlineWidth, outlineStyle, outlineOffset, boxShadow, borderColor }
+      })
+    }
+    expect(await focusStyle("mathematik")).toEqual(await focusStyle("type-answer"))
+  })
+
+  test("submit buttons match across the answer boards on a phone", async ({ page }) => {
+    const boards = [
+      { type: "type-answer", submit: "type-answer-submit" },
+      { type: "slider", min: 0, max: 100, submit: "slider-submit" },
+      { type: "matching", matchItems: [{ label: "Schweiz", options: ["Bern", "Paris"] }], submit: "slot-submit" },
+      { type: "sequencing", shuffledItems: [{ id: "a", label: "1" }, { id: "b", label: "2" }], submit: "sequencing-submit" },
+    ]
+    const sizes = []
+    for (const { submit, ...question } of boards) {
+      await openStage(page, PHONE, {
+        status: "SELECT_ANSWER", theme: LIGHT_PRIMARY,
+        data: { time: 30, totalPlayer: 3, question: "Welche Antwort passt?", ...question },
+      })
+      const button = page.getByTestId(submit)
+      if (submit === "slot-submit") {
+        await page.getByRole("combobox").selectOption({ label: "Bern" })
+        await expect(button).toBeEnabled()
+        await expect(button).toHaveCSS("background-color", "rgb(255, 255, 255)")
+        expect(await contrast(button)).toBeGreaterThanOrEqual(4.5)
+      }
+      const { width, height } = await box(button)
+      const fontSize = await button.evaluate((el) => getComputedStyle(el).fontSize)
+      sizes.push({ submit, width, height, fontSize })
+    }
+    for (const size of sizes) {
+      expect.soft(Math.abs(size.width - sizes[0]!.width), size.submit).toBeLessThanOrEqual(2)
+      expect.soft(Math.abs(size.height - sizes[0]!.height), size.submit).toBeLessThanOrEqual(2)
+      expect.soft(size.fontSize, size.submit).toBe(sizes[0]!.fontSize)
+    }
+  })
+
+  for (const [screen, viewport] of [["player", PHONE], ["beamer", STAGE_VIEWPORTS[0]!]] as const) {
+    test(`slot selects keep their arrow clear of the text on the ${screen}`, async ({ page }) => {
+      for (const question of [
+        { type: "fill-blank", segments: ["Die Hauptstadt ist", "."], slotOptions: [["Bern", "Rom"]] },
+        { type: "matching", matchItems: [{ label: "Schweiz", options: ["Bern", "Paris"] }] },
+      ]) {
+        await openStage(page, viewport, {
+          status: "SELECT_ANSWER",
+          beamer: screen === "beamer",
+          data: { ...choiceQuestion, answers: undefined, ...question },
+        })
+        const select = page.getByRole("combobox")
+        await shoot(page, `auswahl-${question.type}-${screen}`)
+        const { padding, room, text } = await select.evaluate((el: HTMLSelectElement) => {
+          const style = getComputedStyle(el)
+          const context = document.createElement("canvas").getContext("2d")!
+          context.font = style.font
+          return {
+            padding: parseFloat(style.paddingRight),
+            room: el.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight),
+            text: context.measureText(el.selectedOptions[0]!.text).width,
+          }
+        })
+        expect(padding).toBeGreaterThanOrEqual(36)
+        expect(text).toBeLessThanOrEqual(room)
+      }
+    })
+  }
+
+  for (const type of ["word-cloud", "brainstorm"]) {
+    test(`the empty ${type} hint uses the stage text colour`, async ({ page }) => {
+      await openStage(page, STAGE_VIEWPORTS[0]!, {
+        status: "SELECT_ANSWER",
+        beamer: true,
+        data: { ...choiceQuestion, type, answers: [] },
+      })
+      const hint = page.getByTestId(`${type}-empty`)
+      const [color, expected] = await hint.evaluate((el) => {
+        const probe = document.createElement("span")
+        probe.style.color = "color-mix(in oklab, var(--game-fg) 70%, transparent)"
+        el.append(probe)
+        return [getComputedStyle(el).color, getComputedStyle(probe).color]
+      })
+      expect(color).toBe(expected)
+    })
+  }
+
+  test("G13 the question image and its clock sit in the middle of the beamer", async ({ page }) => {
+    await openStage(page, STAGE_VIEWPORTS[0]!, {
+      status: "SHOW_QUESTION",
+      beamer: true,
+      data: { question: "Welcher Berg ist das?", cooldown: 5, media: mediaFixtures.image },
+    })
+    const image = page.getByTestId("question-text").locator("..").locator("img")
+    await expect(image).toBeVisible()
+    await shoot(page, "g13-bildfrage-beamer-1366x768")
+    expect(Math.abs(await centre(image) - 683)).toBeLessThanOrEqual(2)
+    expect(Math.abs(await centre(page.getByRole("timer")) - 683)).toBeLessThanOrEqual(2)
+  })
+
+  test("G15 two announced answers are square tiles", async ({ page }) => {
+    for (const type of ["boolean", "mathematik", "confidence", "drop-pin"]) {
+      await openStage(page, PHONE, {
+        status: "SHOW_PREPARED",
+        data: { totalAnswers: type === "boolean" ? 2 : 0, questionNumber: 1, type },
+      })
+      await expect(page.getByRole("heading")).toBeVisible()
+      await shoot(page, `g15-vorbereitung-${type}-375x667`)
+      if (type !== "boolean") continue
+      for (const letter of ["A", "B"]) {
+        const tile = await box(page.getByText(letter, { exact: true }).locator(".."))
+        expect(tile.height).toBeLessThanOrEqual(tile.width * 1.1)
+      }
+    }
+  })
+
+  const soloQuestion = {
+    type: "choice", question: "Was ist die Hauptstadt der Schweiz?", answers: ["Basel", "Bern", "Genf", "Lugano"], time: 20,
+  }
+
+  for (const result of [{ correct: true, points: 1000 }, { correct: false, points: 0 }]) {
+    const verdict = result.correct ? deGame.correct : deGame.wrong
+
+    test(`the solo toast "${verdict}" covers neither the header nor the question`, async ({ page }) => {
+      await openStage(page, PHONE, { status: "SOLO", data: soloQuestion, result })
+      await expect(page.getByRole("status").filter({ hasText: verdict })).toHaveText(
+        result.correct ? `${verdict} +${result.points}` : verdict,
+      )
+      const toast = page.getByTestId("solo-score-toast")
+      await expect(toast.getByText(verdict, { exact: true })).toBeVisible()
+      if (result.correct) await expect(toast).toContainText("+1000")
+      await shoot(page, `solo-meldung-${result.correct ? "richtig" : "falsch"}-375x667`)
+      const card = await box(toast)
+      for (const label of ["10 / 12", deGame.badge.solo]) {
+        expect(card.y, label).toBeGreaterThanOrEqual((await box(page.getByText(label, { exact: true }))).bottom)
+      }
+      expect(card.bottom).toBeLessThanOrEqual((await box(page.getByTestId("question-text"))).y)
+    })
+  }
+
+  test("solo shows the solution after a wrong answer", async ({ page }) => {
+    await openStage(page, PHONE, {
+      status: "SOLO",
+      data: soloQuestion,
+      result: { correct: false, points: 0, correctAnswer: "Bern" },
+    })
+    const solution = page.getByTestId("solo-solution")
+    await expect(solution).toContainText("Bern")
+    await shoot(page, "solo-aufloesung-falsch-375x667")
+    expect(await hiddenEdges(solution.locator(":scope > div"))).toEqual([])
+  })
+})
