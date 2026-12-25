@@ -168,7 +168,8 @@ const AnimatedBackgroundControls = ({
                       animatedOn ? "none" : "creamBackdrop",
                     )
                   }
-                  className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)] ${
+                  // before: extends the 24px track to a 44px touch target (D8).
+                  className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full before:absolute before:inset-x-0 before:-inset-y-2.5 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)] ${
                     animatedOn ? "bg-[var(--color-primary)]" : "bg-[var(--surface-5)]"
                   }`}
                 >

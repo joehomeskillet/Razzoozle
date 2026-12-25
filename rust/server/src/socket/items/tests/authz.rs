@@ -22,6 +22,7 @@ async fn wire_rejects_wrong_token_without_consuming_inventory() {
             constants::player::ITEM_APPLY,
             serde_json::json!({
                 "gameId": game_id,
+                "questionIndex": 0,
                 "itemId": "skip",
                 "playerToken": "wrong",
             }),
@@ -72,6 +73,7 @@ async fn wire_rejects_invalid_targets_at_minimum_without_consuming() {
     for target in [None, Some("red"), Some("missing"), Some("blue")] {
         let mut payload = serde_json::json!({
             "gameId": game_id,
+            "questionIndex": 0,
             "itemId": "push-down",
             "playerToken": token,
         });
@@ -119,7 +121,7 @@ async fn wire_rejects_invalid_phase_bot_disconnected_and_legacy_token() {
     client
         .emit(
             constants::player::ITEM_APPLY,
-            serde_json::json!({"gameId": game_id, "itemId": "skip", "playerToken": token}),
+            serde_json::json!({"gameId": game_id, "questionIndex": 0, "itemId": "skip", "playerToken": token}),
         )
         .await;
     assert!(client
@@ -139,7 +141,7 @@ async fn wire_rejects_invalid_phase_bot_disconnected_and_legacy_token() {
     client
         .emit(
             constants::player::ITEM_APPLY,
-            serde_json::json!({"gameId": game_id, "itemId": "skip", "playerToken": token}),
+            serde_json::json!({"gameId": game_id, "questionIndex": 0, "itemId": "skip", "playerToken": token}),
         )
         .await;
     assert!(client
@@ -159,7 +161,7 @@ async fn wire_rejects_invalid_phase_bot_disconnected_and_legacy_token() {
     client
         .emit(
             constants::player::ITEM_APPLY,
-            serde_json::json!({"gameId": game_id, "itemId": "skip", "playerToken": token}),
+            serde_json::json!({"gameId": game_id, "questionIndex": 0, "itemId": "skip", "playerToken": token}),
         )
         .await;
     assert!(client
@@ -179,7 +181,7 @@ async fn wire_rejects_invalid_phase_bot_disconnected_and_legacy_token() {
     client
         .emit(
             constants::player::ITEM_APPLY,
-            serde_json::json!({"gameId": game_id, "itemId": "skip", "playerToken": token}),
+            serde_json::json!({"gameId": game_id, "questionIndex": 0, "itemId": "skip", "playerToken": token}),
         )
         .await;
     assert!(client
@@ -199,7 +201,7 @@ async fn wire_rejects_invalid_phase_bot_disconnected_and_legacy_token() {
     client
         .emit(
             constants::player::ITEM_APPLY,
-            serde_json::json!({"gameId": game_id, "itemId": "skip", "playerToken": token}),
+            serde_json::json!({"gameId": game_id, "questionIndex": 0, "itemId": "skip", "playerToken": token}),
         )
         .await;
     assert!(client
@@ -219,7 +221,7 @@ async fn wire_rejects_invalid_phase_bot_disconnected_and_legacy_token() {
     client
         .emit(
             constants::player::ITEM_APPLY,
-            serde_json::json!({"gameId": game_id, "itemId": "skip", "playerToken": token}),
+            serde_json::json!({"gameId": game_id, "questionIndex": 0, "itemId": "skip", "playerToken": token}),
         )
         .await;
     assert!(client

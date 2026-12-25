@@ -5,6 +5,8 @@ import * as React from "react"
 import { describe, expect, it, vi } from "vitest"
 
 import ConfigSelectQuizz, {
+  EndScreenModeField,
+  ExperienceModeField,
   ExperienceModeSection,
   getPlayActionDisabledReasons,
 } from "./ConfigSelectQuizz"
@@ -399,18 +401,12 @@ describe("ConfigSelectQuizz — compact footer migration (WP wp-ea1a389d5d03)", 
     const optionsSection = html.slice(
       html.indexOf('data-testid="play-options-btn"'),
     )
-    const optionsTitle = /title="([^"]+)"/.exec(optionsButton ?? "")?.[1]
     const optionsAria = /aria-label="([^"]+)"/.exec(optionsButton ?? "")?.[1]
     const optionsTooltip = /<span aria-hidden="true"[^>]*>([^<]+)<\/span>/.exec(
       optionsSection,
     )?.[1]
-    expect(optionsTitle).toBeTruthy()
     expect(optionsAria).toBeTruthy()
-    expect(optionsTitle).toBe(optionsAria)
-    expect(optionsTooltip).toBeTruthy()
-    if (optionsTitle !== undefined) {
-      expect(optionsTooltip).toContain(optionsTitle)
-    }
+    expect(optionsTooltip).toBe(optionsAria)
 
     expect(html.indexOf("play-copy-btn")).toBeGreaterThan(-1)
     expect(html.indexOf("play-options-btn")).toBeGreaterThan(-1)
@@ -506,7 +502,6 @@ describe("ConfigSelectQuizz — compact footer migration (WP wp-ea1a389d5d03)", 
     expect(optionsMatch).toContain('aria-expanded="false"')
     expect(optionsMatch).toContain('aria-haspopup="dialog"')
     expect(optionsMatch).toContain('aria-controls="play-options-panel"')
-    expect(optionsMatch).toMatch(/title="[^"]+"/)
     expect(optionsMatch).toMatch(/aria-label="[^"]+"/)
   })
 
@@ -674,5 +669,152 @@ describe("ConfigSelectQuizz — discard-changes warning (mgr-1)", () => {
     )
     expect(discardIndex).toBeGreaterThan(-1)
     expect(applyIndex).toBeGreaterThan(discardIndex)
+  })
+})
+
+const descriptionFor = (html: string, controlTag: string) => {
+  const describedBy = /aria-describedby="([^"]+)"/.exec(controlTag)?.[1]
+  expect(describedBy).toBeTruthy()
+  return (
+    new RegExp(`<p[^>]*id="${describedBy}"[^>]*>([^<]*)</p>`).exec(html)?.[1] ??
+    ""
+  )
+}
+
+describe("ConfigSelectQuizz — start option explanations (GK-06)", () => {
+  it("swaps the end-screen description with the selected option", () => {
+    const modes = ["full", "top3", "private"]
+    const full = renderToStaticMarkup(
+      <EndScreenModeField
+        modes={modes}
+        value="full"
+        disabled={false}
+        onChange={() => undefined}
+      />,
+    )
+    const privateScreen = renderToStaticMarkup(
+      <EndScreenModeField
+        modes={modes}
+        value="private"
+        disabled={false}
+        onChange={() => undefined}
+      />,
+    )
+    const fullGroup =
+      /<div[^>]*data-testid="endscreen-select"[^>]*>/.exec(full)?.[0] ?? ""
+    const privateGroup =
+      /<div[^>]*data-testid="endscreen-select"[^>]*>/.exec(privateScreen)?.[0] ??
+      ""
+
+    expect(descriptionFor(full, fullGroup)).toBe(
+      "manager:gameMode.endScreenModeDescription.full",
+    )
+    expect(descriptionFor(privateScreen, privateGroup)).toBe(
+      "manager:gameMode.endScreenModeDescription.private",
+    )
+    expect(full).not.toContain("manager:gameMode.endScreenModeDescription.private")
+    expect(privateScreen).not.toContain(
+      "manager:gameMode.endScreenModeDescription.full",
+    )
+
+    const many = renderToStaticMarkup(
+      <EndScreenModeField
+        modes={["full", "top3", "private", "board"]}
+        value="top3"
+        disabled={false}
+        onChange={() => undefined}
+      />,
+    )
+    const select =
+      /<select[^>]*id="endscreen-select"[^>]*>/.exec(many)?.[0] ?? ""
+    expect(descriptionFor(many, select)).toBe(
+      "manager:gameMode.endScreenModeDescription.top3",
+    )
+  })
+
+  it("swaps the experience-mode description with the selected option and keeps the mode name", () => {
+    const unlocked = new Set([
+      "classic",
+      "pyramidclimb",
+      "deepseaescape",
+      "flowerbattle",
+    ])
+    const classic = renderToStaticMarkup(
+      <ExperienceModeField
+        unlockedExperienceModes={unlocked}
+        active
+        value="classic"
+        disabled={false}
+        onChange={() => undefined}
+      />,
+    )
+    const pyramid = renderToStaticMarkup(
+      <ExperienceModeField
+        unlockedExperienceModes={unlocked}
+        active
+        value="pyramid_climb"
+        disabled={false}
+        onChange={() => undefined}
+      />,
+    )
+    const classicSelect =
+      /<select[^>]*data-testid="experience-mode-select"[^>]*>/.exec(classic)?.[0] ??
+      ""
+    const pyramidSelect =
+      /<select[^>]*data-testid="experience-mode-select"[^>]*>/.exec(pyramid)?.[0] ??
+      ""
+
+    expect(descriptionFor(classic, classicSelect)).toBe(
+      "manager:selectQuizz.experienceMode.options.classic.description",
+    )
+    expect(descriptionFor(pyramid, pyramidSelect)).toBe(
+      "manager:selectQuizz.experienceMode.options.pyramid_climb.description",
+    )
+    expect(classic).toContain("manager:selectQuizz.experienceMode.label")
+    expect(classic).not.toContain(
+      "manager:selectQuizz.experienceMode.options.pyramid_climb.description",
+    )
+    expect(pyramid).not.toContain(
+      "manager:selectQuizz.experienceMode.options.classic.description",
+    )
+  })
+
+  it("explains the class list in the start dialog and names the lobby action", () => {
+    const html = renderPlay()
+    const panel = html.slice(html.indexOf('data-testid="play-options-panel"'))
+    const klassen =
+      /<div[^>]*data-testid="play-klassen-mode"[^>]*>/.exec(panel)?.[0] ?? ""
+    const endScreen =
+      /<div[^>]*data-testid="endscreen-select"[^>]*>/.exec(panel)?.[0] ?? ""
+    const experience =
+      /<select[^>]*data-testid="experience-mode-select"[^>]*>/.exec(panel)?.[0] ??
+      ""
+    const classLabel =
+      /id="play-klassen-mode-label-title"[^>]*>[\s\S]*?<\/span>/.exec(
+        panel,
+      )?.[0] ?? ""
+
+    expect(descriptionFor(panel, klassen)).toBe(
+      "manager:selectQuizz.playWithClassListDescription",
+    )
+    expect(classLabel).toContain("manager:selectQuizz.playWithClassList")
+    expect(classLabel).not.toContain("manager:gameMode.klassenMode")
+    expect(descriptionFor(panel, endScreen)).toBe(
+      "manager:gameMode.endScreenModeDescription.full",
+    )
+    expect(panel).not.toContain("manager:gameMode.endScreenModeDescription.private")
+    expect(descriptionFor(panel, experience)).toBe(
+      "manager:selectQuizz.experienceMode.options.classic.description",
+    )
+    expect(panel).toContain("manager:selectQuizz.experienceMode.label")
+
+    const start =
+      /<button[^>]*data-action-key="play-start"[^>]*>/.exec(html)?.[0] ?? ""
+    expect(start).toContain('aria-label="manager:quizz.openLobby"')
+    expect(start).toContain('data-testid="quizz-start-btn"')
+    expect(start).toContain("h-11")
+    expect(start).toContain("w-11")
+    expect(start).not.toContain("manager:quizz.startGame")
+    expect(html).toContain('data-action-key="play-start"')
   })
 })

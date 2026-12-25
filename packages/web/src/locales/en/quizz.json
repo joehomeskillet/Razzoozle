@@ -206,6 +206,9 @@
     "saveInterrupted": "Saving was interrupted. Check the saved version after reconnecting.",
     "saveTimeout": "The server has yet to confirm the save. Reload the editor to enable saving again. Your changes will be kept as a local draft.",
     "saveTimeoutCreate": "Before saving again, check the quiz list to see whether the quiz was created.",
+    "saveRetryPending": "The server has yet to confirm the save. You can retry it here.",
+    "saveCreateUncertain": "The server could not confirm that this quiz was created. Your draft stays open here. Check the quiz list.",
+    "retrySave": "Retry save",
     "saveUnauthorized": "Saving is unavailable. Sign in again.",
     "draftPersistFailed": "The draft could not be stored locally. The editor will stay open.",
     "loadError": "The quiz could not be loaded.",
@@ -300,5 +303,13 @@
       "decimals": "Decimal Places"
     }
   },
-  "selectSlideLabel": "Select slide {{index}}"
+  "selectSlideLabel": "Select slide {{index}}",
+  "reorderSlide": {
+    "instructions": "Press Space to pick up the slide. Use the arrow keys to move it. Press Space to drop it or Escape to cancel.",
+    "pickedUp": "Picked up slide {{index}}.",
+    "moved": "Moved slide to position {{index}}.",
+    "dropped": "Dropped slide at position {{index}}.",
+    "cancelled": "Move cancelled. The slide remains at position {{index}}.",
+    "outside": "The slide is outside the slide rail."
+  }
 }

@@ -206,6 +206,9 @@
     "saveInterrupted": "Se interrumpió el guardado. Comprueba la versión guardada al reconectar.",
     "saveTimeout": "El servidor aún no ha confirmado el guardado. Recarga el editor para volver a guardar. Tus cambios se conservarán como borrador local.",
     "saveTimeoutCreate": "Antes de volver a guardar, comprueba en la lista de cuestionarios si el cuestionario ya se ha creado.",
+    "saveRetryPending": "El servidor aún no ha confirmado el guardado. Puedes volver a intentarlo aquí.",
+    "saveCreateUncertain": "El servidor no pudo confirmar que se haya creado este cuestionario. Tu borrador sigue abierto aquí. Consulta la lista de cuestionarios.",
+    "retrySave": "Reintentar el guardado",
     "saveUnauthorized": "No se puede guardar. Vuelve a iniciar sesión.",
     "draftPersistFailed": "No se ha podido guardar el borrador localmente. El editor seguirá abierto.",
     "loadError": "No se pudo cargar el cuestionario.",
@@ -300,5 +303,13 @@
       "decimals": "Lugares Decimales"
     }
   },
-  "selectSlideLabel": "Seleccionar diapositiva {{index}}"
+  "selectSlideLabel": "Seleccionar diapositiva {{index}}",
+  "reorderSlide": {
+    "instructions": "Pulsa la barra espaciadora para agarrar la diapositiva. Muévela con las flechas. Pulsa la barra espaciadora para soltarla o Escape para cancelar.",
+    "pickedUp": "Has agarrado la diapositiva {{index}}.",
+    "moved": "Has movido la diapositiva a la posición {{index}}.",
+    "dropped": "Has soltado la diapositiva en la posición {{index}}.",
+    "cancelled": "Movimiento cancelado. La diapositiva sigue en la posición {{index}}.",
+    "outside": "La diapositiva está fuera de la lista de diapositivas."
+  }
 }

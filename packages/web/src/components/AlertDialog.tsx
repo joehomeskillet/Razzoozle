@@ -1,5 +1,6 @@
 import * as RadixAlertDialog from "@radix-ui/react-alert-dialog"
 import Button from "@razzoozle/web/components/Button"
+import clsx from "clsx"
 import type { ReactNode } from "react"
 import { useTranslation } from "react-i18next"
 
@@ -16,6 +17,8 @@ interface Props {
   onOpenChange?: (open: boolean) => void
   /** Optional disabled state for the confirm button (e.g., for form validation gates). */
   confirmDisabled?: boolean
+  /** Follow the game theme instead of the pinned console tokens (player pages). */
+  gameTheme?: boolean
 }
 
 const AlertDialog = ({
@@ -27,6 +30,7 @@ const AlertDialog = ({
   open,
   onOpenChange,
   confirmDisabled,
+  gameTheme = false,
 }: Props) => {
   const { t } = useTranslation()
 
@@ -39,7 +43,13 @@ const AlertDialog = ({
       <RadixAlertDialog.Portal>
         <RadixAlertDialog.Overlay className="data-[state=open]:animate-fade-in fixed inset-0 z-50 bg-black/40" />
 
-        <RadixAlertDialog.Content className="fixed top-1/2 left-1/2 z-50 w-full max-w-lg -translate-x-1/2 -translate-y-1/2 rounded-[var(--radius-theme)] border border-[var(--border-hairline)] bg-[var(--surface)] p-6 shadow-[var(--shadow-flat)]">
+        <RadixAlertDialog.Content
+          className={clsx(
+            // Portaled out of .console-shell: re-pin the console tokens here.
+            !gameTheme && "console-shell",
+            "fixed top-1/2 left-1/2 z-50 w-full max-w-lg -translate-x-1/2 -translate-y-1/2 rounded-[var(--radius-theme)] border border-[var(--border-hairline)] bg-[var(--surface)] p-6 shadow-[var(--shadow-flat)]",
+          )}
+        >
           <RadixAlertDialog.Title className="text-lg font-semibold text-[var(--ink)]">
             {title}
           </RadixAlertDialog.Title>

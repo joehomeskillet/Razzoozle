@@ -48,7 +48,13 @@ vi.mock("@razzoozle/web/features/game/components/states/SoloAnswers", () => ({
   default: (props: { quizzId: string }) => answersScreen(props),
 }))
 vi.mock("@razzoozle/web/features/game/components/states/Question", () => ({ default: () => null }))
-vi.mock("@razzoozle/web/features/game/components/solo/SoloFinishedScreen", () => ({ default: () => null }))
+vi.mock("@razzoozle/web/features/game/components/solo/SoloFinishedScreen", () => ({
+  default: ({ onReplay }: { onReplay: () => void }) => (
+    <button type="button" onClick={onReplay}>
+      {game.solo.replay}
+    </button>
+  ),
+}))
 vi.mock("@razzoozle/web/features/game/components/ScoreToast", () => ({ default: () => null }))
 vi.mock("@razzoozle/web/features/game/components/SoloRewardToast", () => ({ default: () => null }))
 
@@ -159,4 +165,102 @@ it("loads, checks and submits using the assignment quiz ID", async () => {
     playerName: "Anonymous",
     answers: [{ questionIndex: 0, answerId: 0 }],
   })
+})
+
+function buttonLabels(element: DomElement): string[] {
+  if (element.tagName === "BUTTON") {
+    return [readText(element).replace(/\s+/g, " ").trim()]
+  }
+
+  return element.children.flatMap((child) => buttonLabels(child as DomElement))
+}
+
+async function finishAssignmentWithScoreStatus(status: number) {
+  fetchMock.mockReset()
+  nameScreen.mockClear()
+  fetchMock
+    .mockResolvedValueOnce(Response.json({ id: "assignment-a", quizzId: "quiz-a" }))
+    .mockResolvedValueOnce(
+      Response.json({ subject: "Demo", questions: [{ question: "Why?" }] }),
+    )
+    .mockResolvedValueOnce(new Response("rejected", { status }))
+
+  await flushAct(() => root.render(<AssignmentPage />))
+  await flushAct(() => nameScreen.mock.lastCall![0].onStart("Alex"))
+  await flushAct(() => useSoloStore.setState({ phase: "result" }))
+  await flushAct(() => useSoloStore.getState().nextQuestion())
+}
+
+it("offers a retry when the assignment score is rate-limited and none on a 403", async () => {
+  await finishAssignmentWithScoreStatus(429)
+
+  expect(readText(container)).toContain(errors.game.submitRejectedOther)
+  expect(buttonLabels(container)).toContain(errors.game.submitRetry)
+
+  await flushAct(() => root.unmount())
+  root = createRoot(container as unknown as HTMLElement)
+  await finishAssignmentWithScoreStatus(403)
+
+  expect(readText(container)).toContain(errors.game.submitRejectedOther)
+  expect(buttonLabels(container)).not.toContain(errors.game.submitRetry)
+})
+
+function findElement(
+  element: DomElement,
+  matches: (element: DomElement) => boolean,
+): DomElement | undefined {
+  if (matches(element)) return element
+  for (const child of element.children) {
+    if (!child || typeof child !== "object" || !("tagName" in child)) continue
+    const found = findElement(child as DomElement, matches)
+    if (found) return found
+  }
+  return undefined
+}
+
+function reactClick(element: DomElement) {
+  const key = Object.keys(element).find((name) => name.startsWith("__reactProps$"))
+  const props = key
+    ? (Reflect.get(element, key) as { onClick?: () => void })
+    : undefined
+  props?.onClick?.()
+}
+
+it("shows a sending status and blocks replay while an assignment retry is in flight", async () => {
+  await finishAssignmentWithScoreStatus(429)
+
+  let releaseRetry: (response: Response) => void = () => {}
+  fetchMock.mockReset()
+  fetchMock.mockImplementation(
+    () =>
+      new Promise((resolve) => {
+        releaseRetry = resolve
+      }),
+  )
+
+  const retry = findElement(
+    container,
+    (element) =>
+      element.tagName === "BUTTON" &&
+      readText(element).includes(errors.game.submitRetry),
+  )
+  expect(retry).toBeDefined()
+  await flushAct(() => reactClick(retry!))
+
+  expect(readText(container)).toContain(game.sending)
+  expect(buttonLabels(container)).not.toContain(game.solo.replay)
+  expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
+    "/api/quizz/quiz-a/solo-score",
+  ])
+
+  await flushAct(() => {
+    releaseRetry(new Response("still limited", { status: 503 }))
+  })
+
+  expect(readText(container)).toContain(errors.game.submitRejectedOther)
+  expect(buttonLabels(container)).toContain(errors.game.submitRetry)
+  expect(buttonLabels(container)).not.toContain(game.solo.replay)
+  expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
+    "/api/quizz/quiz-a/solo-score",
+  ])
 })

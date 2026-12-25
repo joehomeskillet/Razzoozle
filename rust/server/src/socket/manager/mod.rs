@@ -156,6 +156,15 @@ mod r5a_socket {
     }
 
     #[tokio::test]
+    async fn logout_refuses_revocation_without_a_session() {
+        let (client, socket, ctx, server) = connect(None, None).await;
+        auth::register(&socket, ctx);
+        client.emit_with_ack(manager::LOGOUT, None).await;
+        assert_eq!(client.poll_packets().await, "431[false]");
+        server.abort();
+    }
+
+    #[tokio::test]
     #[ignore]
     async fn r5a_logout_revokes_only_this_session_and_closes_its_socket() {
         let pool = pool().await;
@@ -174,21 +183,23 @@ mod r5a_socket {
             client.emit_without_payload(media_events::LIST).await;
             assert!(receive(&client, media_events::DATA).await.is_array());
 
-            if let Some(payload) = payload {
-                client.emit(manager::LOGOUT, payload).await;
-            } else {
-                client.emit_without_payload(manager::LOGOUT).await;
+            client.emit_with_ack(manager::LOGOUT, payload).await;
+            let packets = client.poll_packets().await;
+            assert_eq!(packets.split('\u{1e}').next(), Some("431[true]"));
+            if !packets.split('\u{1e}').any(|packet| packet == "41") {
+                assert_eq!(client.poll_packets().await, "41");
             }
-            assert!(client
-                .poll_packets()
-                .await
-                .split('\u{1e}')
-                .any(|packet| packet == "41"));
             assert!(ctx.user_cache.read().await.is_none());
             assert!(db::users::session_user(&pool, &token)
                 .await
                 .unwrap()
                 .is_none());
+            server.abort();
+
+            let (client, socket, ctx, server) = connect(Some(pool.clone()), Some(token)).await;
+            catalog::register(&socket, ctx);
+            client.emit_without_payload(catalog_events::LIST).await;
+            receive(&client, manager::UNAUTHORIZED).await;
             server.abort();
         }
         assert!(db::users::session_user(&pool, &other_token)

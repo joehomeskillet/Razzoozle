@@ -206,6 +206,9 @@
     "saveInterrupted": "Speichern wurde unterbrochen. Prüfe nach dem Verbinden den gespeicherten Stand.",
     "saveTimeout": "Der Server hat das Speichern noch nicht bestätigt. Lade den Editor neu, um wieder speichern zu können. Deine Änderungen bleiben als lokaler Entwurf erhalten.",
     "saveTimeoutCreate": "Prüfe vor dem nächsten Speichern in der Quizliste, ob das Quiz bereits angelegt wurde.",
+    "saveRetryPending": "Der Server hat das Speichern noch nicht bestätigt. Du kannst es hier erneut versuchen.",
+    "saveCreateUncertain": "Der Server konnte die Anlage nicht eindeutig bestätigen. Dein Entwurf bleibt hier offen. Prüfe den Stand in der Quizliste.",
+    "retrySave": "Speichern erneut versuchen",
     "saveUnauthorized": "Speichern nicht möglich. Melde dich erneut an.",
     "draftPersistFailed": "Der Entwurf konnte lokal nicht gesichert werden. Der Editor bleibt geöffnet.",
     "loadError": "Das Quiz konnte nicht geladen werden.",
@@ -300,5 +303,13 @@
       "decimals": "Dezimalstellen"
     }
   },
-  "selectSlideLabel": "Folie {{index}} auswählen"
+  "selectSlideLabel": "Folie {{index}} auswählen",
+  "reorderSlide": {
+    "instructions": "Drücke die Leertaste, um die Folie aufzunehmen. Verschiebe sie mit den Pfeiltasten. Drücke die Leertaste zum Ablegen oder Escape zum Abbrechen.",
+    "pickedUp": "Folie {{index}} aufgenommen.",
+    "moved": "Folie auf Position {{index}} verschoben.",
+    "dropped": "Folie auf Position {{index}} abgelegt.",
+    "cancelled": "Verschieben abgebrochen. Die Folie bleibt auf Position {{index}}.",
+    "outside": "Die Folie ist ausserhalb der Folienleiste."
+  }
 }

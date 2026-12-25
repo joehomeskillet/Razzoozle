@@ -18,8 +18,8 @@
 
 | Token Name | CSS Custom Property | Value | Type | Description |
 |---|---|---|---|---|
-| `fields.cream` | `--fields-cream` | `#F4F1EA` | `color` | Front-of-house background. STATIC (:root-only). Cream field for landing, lobby, player phone, trophies, join/auth. |
-| `fields.ink` | `--fields-ink` | `#0E1120` | `color` | Stage background (shared result /r/:id). STATIC (:root-only). Manager/display/podium/recap now cream-converted via GameWrapper force. |
+| `fields.cream` | `--color-field-cream` | `#F4F1EA` | `color` | Front-of-house background. STATIC (:root-only). Cream field for landing, lobby, player phone, trophies, join/auth. |
+| `fields.ink` | `--color-field-ink` | `#0E1120` | `color` | Stage background (shared result /r/:id). STATIC (:root-only). Manager/display/podium/recap now cream-converted via GameWrapper force. |
 
 ### Group: `surfaces`
 

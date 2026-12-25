@@ -206,6 +206,9 @@
     "saveInterrupted": "保存已中断。重新连接后请检查已保存的版本。",
     "saveTimeout": "服务器尚未确认保存。重新加载编辑器后即可再次保存。你的修改将保留在本地草稿中。",
     "saveTimeoutCreate": "再次保存前，请在测验列表中确认该测验是否已创建。",
+    "saveRetryPending": "服务器尚未确认保存。你可以在此重试。",
+    "saveCreateUncertain": "服务器无法确认此测验是否已创建。草稿仍在此处打开。请查看测验列表。",
+    "retrySave": "重试保存",
     "saveUnauthorized": "无法保存。请重新登录。",
     "draftPersistFailed": "无法在本地保存草稿。编辑器将保持打开。",
     "loadError": "无法加载测验。",
@@ -300,5 +303,13 @@
       "decimals": "小数位数"
     }
   },
-  "selectSlideLabel": "选择幻灯片 {{index}}"
+  "selectSlideLabel": "选择幻灯片 {{index}}",
+  "reorderSlide": {
+    "instructions": "按空格键拿起幻灯片。用方向键移动，按空格键放下，或按 Esc 键取消。",
+    "pickedUp": "已拿起第 {{index}} 张幻灯片。",
+    "moved": "已将幻灯片移到第 {{index}} 位。",
+    "dropped": "已将幻灯片放在第 {{index}} 位。",
+    "cancelled": "已取消移动。幻灯片仍在第 {{index}} 位。",
+    "outside": "幻灯片已移出列表。"
+  }
 }

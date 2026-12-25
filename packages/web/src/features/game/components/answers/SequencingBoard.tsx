@@ -50,11 +50,11 @@ export function SequencingBoard({
   const isComplete = value.bank.length === 0
 
   return (
-    <div className="mx-auto mb-4 flex w-full max-w-4xl flex-col gap-[var(--game-space-3)] px-4">
+    <div className="mx-auto mb-2 flex w-full max-w-4xl flex-col gap-2 px-4 sm:mb-4 sm:gap-[var(--game-space-3)]">
       {/* Placed/answer area */}
       <div
         className={clsx(
-          "flex min-h-[64px] flex-wrap content-start items-center gap-2 rounded-[var(--radius-theme)] border border-dashed border-[var(--border-hairline)] p-4 shadow-[var(--shadow-flat)]",
+          "flex min-h-[52px] flex-wrap content-start items-center gap-2 rounded-[var(--radius-theme)] border border-dashed border-[var(--border-hairline)] p-2.5 shadow-[var(--shadow-flat)] sm:min-h-[64px] sm:p-4",
           feedback == null
             ? "bg-[var(--surface)]"
             : feedback.correct
@@ -65,9 +65,7 @@ export function SequencingBoard({
       >
         {value.placed.length === 0 ? (
           <p className="text-sm text-[color:var(--game-fg)]/60">
-            {t("game:sequencing.tapHint", {
-              defaultValue: "Tap items below to order them",
-            })}
+            {t("game:sequencing.tapHint")}
           </p>
         ) : (
           value.placed.map((chip, idx) => (
@@ -78,13 +76,12 @@ export function SequencingBoard({
               disabled={disabled}
               {...(isSolo && { "data-testid": `solo-sequencing-placed-${chip.id}` })}
               className={clsx(
-                "inline-flex min-h-11 items-center rounded-[var(--radius-theme)] border border-[var(--border-hairline)] px-4 py-3 text-base font-medium md:text-lg",
+                "inline-flex min-h-11 min-w-11 items-center justify-center rounded-[var(--radius-theme)] border border-[var(--border-hairline)] px-3 py-2 text-base font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)] sm:px-4 sm:py-3 md:text-lg",
                 ANSWERS_COLORS[idx % ANSWERS_COLORS.length],
                 !disabled && PRESS_FEEDBACK,
                 disabled && "cursor-not-allowed",
               )}
               aria-label={t("game:sequencing.removeItem", {
-                defaultValue: "Remove {{label}}",
                 label: chip.label,
               })}
             >
@@ -96,13 +93,11 @@ export function SequencingBoard({
 
       {/* Item bank */}
       <div
-        className={clsx(ANSWER_TILE_SURFACE, "p-4")}
+        className={clsx(ANSWER_TILE_SURFACE, "p-2.5 sm:p-4")}
         {...(isSolo && { "data-testid": "solo-sequencing-bank" })}
       >
-        <p className="mb-2 text-sm font-semibold text-[color:var(--game-fg)]">
-          {t("game:sequencing.itemBank", {
-            defaultValue: "Item bank",
-          })}
+        <p className="mb-1.5 text-sm font-semibold text-[color:var(--game-fg)] sm:mb-2">
+          {t("game:sequencing.itemBank")}
         </p>
         <div className="flex flex-wrap gap-2">
           {value.bank.map((chip, idx) => (
@@ -113,13 +108,12 @@ export function SequencingBoard({
               disabled={disabled}
               data-testid={isSolo ? `solo-sequencing-bank-${chip.id}` : `sequencing-item-${idx}`}
               className={clsx(
-                "inline-flex min-h-11 items-center rounded-[var(--radius-theme)] border border-[var(--border-hairline)] px-4 py-3 text-base font-medium md:text-lg",
+                "inline-flex min-h-11 min-w-11 items-center justify-center rounded-[var(--radius-theme)] border border-[var(--border-hairline)] px-3 py-2 text-base font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)] sm:px-4 sm:py-3 md:text-lg",
                 ANSWERS_COLORS[idx % ANSWERS_COLORS.length],
                 !disabled && PRESS_FEEDBACK,
                 disabled && "cursor-not-allowed opacity-40 grayscale",
               )}
               aria-label={t("game:sequencing.addItem", {
-                defaultValue: "Add {{label}}",
                 label: chip.label,
               })}
             >
@@ -130,18 +124,25 @@ export function SequencingBoard({
       </div>
 
       {/* Submit button */}
-      <button
-        type="button"
-        onClick={onSubmit}
-        disabled={disabled || !isComplete}
-        data-testid={isSolo ? "solo-sequencing-submit" : "sequencing-submit"}
-        className={clsx(
-          "bg-[var(--color-primary)] rounded-[var(--radius-theme)] px-8 py-3 text-xl font-bold text-white disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)] lg:px-12 lg:py-5 lg:text-[clamp(1.25rem,3vh,2.5rem)]",
-          !disabled && PRESS_FEEDBACK,
-        )}
+      <div
+        data-testid="answer-actions"
+        // Negative margins cancel the padding; below sm it also restores the 12px
+        // gap to the board that the tighter gap-2 there takes away.
+        className="sticky bottom-0 z-10 -mx-4 -mt-2 -mb-1 bg-field-cream px-4 pt-3 pb-1 sm:pt-2"
       >
-        {t("game:sequencing.submit")}
-      </button>
+        <button
+          type="button"
+          onClick={onSubmit}
+          disabled={disabled || !isComplete}
+          data-testid={isSolo ? "solo-sequencing-submit" : "sequencing-submit"}
+          className={clsx(
+            "min-h-11 w-full bg-[var(--color-primary)] rounded-[var(--radius-theme)] px-8 py-3 text-xl font-bold text-white disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)] lg:px-12 lg:py-5 lg:text-[clamp(1.25rem,3vh,2.5rem)]",
+            !disabled && PRESS_FEEDBACK,
+          )}
+        >
+          {t("game:sequencing.submit")}
+        </button>
+      </div>
     </div>
   )
 }

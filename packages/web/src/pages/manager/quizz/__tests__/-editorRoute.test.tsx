@@ -83,6 +83,7 @@ const installBrowser = (...paths: string[]) => {
       for (const listener of [...(listeners.get("pagehide") ?? [])]) listener()
       const stored = [...items]
       render(null)
+      fire("disconnect")
       items.clear()
       for (const [key, value] of stored) items.set(key, value)
     },
@@ -181,11 +182,13 @@ it("opens the local draft of a deleted quiz as a new quiz", async () => {
   expect(editor.subject).toBe("Rescued")
   expect(localStorage.length).toBe(1)
   click(button("common:save"))
-  fire(EVENTS.MANAGER.CONFIG, { quizz: [] })
+  const [probe] = emitted(EVENTS.QUIZZ.UPDATE)
+  expect(probe).toMatchObject({ id: "", questions: [], requestId: expect.any(String) })
+  fire(EVENTS.QUIZZ.ERROR, "errors:quizz.invalidPayload", probe.requestId)
   const [create, repeated] = emitted(EVENTS.QUIZZ.SAVE)
   expect(create).toMatchObject({ subject: "Rescued" })
   expect(repeated.requestId).toBe(create.requestId)
-  expect(emitted(EVENTS.QUIZZ.UPDATE)).toEqual([])
+  expect(emitted(EVENTS.QUIZZ.UPDATE)).toEqual([probe])
   fire(EVENTS.QUIZZ.SAVE_SUCCESS, { id: "quiz-2", updatedAt: "n1", requestId: create.requestId })
   await settle()
   expect(browser.paths()).toEqual(["/manager/config/quiz", "/manager/quizz/quiz-2"])

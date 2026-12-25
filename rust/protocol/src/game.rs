@@ -198,7 +198,8 @@ pub struct PlayerLeave {
 #[ts(export)]
 #[serde(rename_all = "camelCase")]
 pub struct PlayerSelectedAnswer {
-    pub answer_key: i32,
+    /// Option index, or the slider value (may be fractional).
+    pub answer_key: f64,
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub answer_keys: Option<Vec<i32>>,
@@ -391,14 +392,14 @@ mod tests {
     #[test]
     fn test_player_selected_answer_roundtrip() {
         let answer = PlayerSelectedAnswer {
-            answer_key: 2,
+            answer_key: 2.0,
             answer_keys: Some(vec![0, 2]),
             answer_text: Some("Custom answer".to_string()),
             client_message_id: None,
         };
         let json = serde_json::to_value(&answer).unwrap();
         let re_parsed: PlayerSelectedAnswer = serde_json::from_value(json).unwrap();
-        assert_eq!(re_parsed.answer_key, 2);
+        assert_eq!(re_parsed.answer_key, 2.0);
         assert_eq!(re_parsed.answer_keys, Some(vec![0, 2]));
     }
 

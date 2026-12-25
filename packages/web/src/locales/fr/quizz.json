@@ -206,6 +206,9 @@
     "saveInterrupted": "L’enregistrement a été interrompu. Vérifiez la version enregistrée après la reconnexion.",
     "saveTimeout": "Le serveur n’a pas encore confirmé l’enregistrement. Rechargez l’éditeur pour pouvoir enregistrer à nouveau. Vos modifications seront conservées dans un brouillon local.",
     "saveTimeoutCreate": "Avant d’enregistrer à nouveau, vérifiez dans la liste des quiz si le quiz a déjà été créé.",
+    "saveRetryPending": "Le serveur n’a pas encore confirmé l’enregistrement. Vous pouvez réessayer ici.",
+    "saveCreateUncertain": "Le serveur n’a pas pu confirmer la création de ce quiz. Votre brouillon reste ouvert ici. Consultez la liste des quiz.",
+    "retrySave": "Réessayer l’enregistrement",
     "saveUnauthorized": "Impossible d’enregistrer. Reconnectez-vous.",
     "draftPersistFailed": "Le brouillon n’a pas pu être enregistré localement. L’éditeur reste ouvert.",
     "loadError": "Impossible de charger le quiz.",
@@ -300,5 +303,13 @@
       "decimals": "Décimales"
     }
   },
-  "selectSlideLabel": "Sélectionner la diapositive {{index}}"
+  "selectSlideLabel": "Sélectionner la diapositive {{index}}",
+  "reorderSlide": {
+    "instructions": "Appuie sur la barre d’espace pour saisir la diapositive. Déplace-la avec les flèches. Appuie sur la barre d’espace pour la déposer ou sur Échap pour annuler.",
+    "pickedUp": "Diapositive {{index}} saisie.",
+    "moved": "Diapositive déplacée en position {{index}}.",
+    "dropped": "Diapositive déposée en position {{index}}.",
+    "cancelled": "Déplacement annulé. La diapositive reste en position {{index}}.",
+    "outside": "La diapositive est hors de la liste."
+  }
 }

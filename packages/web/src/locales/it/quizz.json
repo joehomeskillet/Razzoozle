@@ -206,6 +206,9 @@
     "saveInterrupted": "Il salvataggio è stato interrotto. Controlla la versione salvata dopo la riconnessione.",
     "saveTimeout": "Il server non ha ancora confermato il salvataggio. Ricarica l’editor per poter salvare di nuovo. Le tue modifiche saranno conservate in una bozza locale.",
     "saveTimeoutCreate": "Prima di salvare di nuovo, controlla nell’elenco dei quiz se il quiz è già stato creato.",
+    "saveRetryPending": "Il server non ha ancora confermato il salvataggio. Puoi riprovare qui.",
+    "saveCreateUncertain": "Il server non ha potuto confermare la creazione di questo quiz. La bozza rimane aperta qui. Controlla l’elenco dei quiz.",
+    "retrySave": "Riprova a salvare",
     "saveUnauthorized": "Impossibile salvare. Accedi di nuovo.",
     "draftPersistFailed": "Non è stato possibile salvare la bozza in locale. L’editor resta aperto.",
     "loadError": "Impossibile caricare il quiz.",
@@ -300,5 +303,13 @@
       "decimals": "Decimali"
     }
   },
-  "selectSlideLabel": "Seleziona diapositiva {{index}}"
+  "selectSlideLabel": "Seleziona diapositiva {{index}}",
+  "reorderSlide": {
+    "instructions": "Premi la barra spaziatrice per afferrare la diapositiva. Usa i tasti freccia per spostarla. Premi la barra spaziatrice per rilasciarla o Esc per annullare.",
+    "pickedUp": "Hai afferrato la diapositiva {{index}}.",
+    "moved": "Hai spostato la diapositiva alla posizione {{index}}.",
+    "dropped": "Hai rilasciato la diapositiva alla posizione {{index}}.",
+    "cancelled": "Spostamento annullato. La diapositiva resta in posizione {{index}}.",
+    "outside": "La diapositiva è fuori dall’elenco."
+  }
 }

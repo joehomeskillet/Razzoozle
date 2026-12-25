@@ -1,0 +1,505 @@
+import { createInstance, type i18n as I18nInstance } from "i18next"
+import { act, type ReactNode } from "react"
+import { createRoot, type Root } from "react-dom/client"
+import { I18nextProvider } from "react-i18next"
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest"
+
+import { EVENTS } from "@razzoozle/common/constants"
+import errorsDe from "../../../../locales/de/errors.json"
+import gameDe from "../../../../locales/de/game.json"
+import commonDe from "../../../../locales/de/common.json"
+import { usePlayerStore } from "@razzoozle/web/features/game/stores/player"
+
+const REQUIRED = gameDe.usernameRequired
+const TOO_SHORT = errorsDe.auth.usernameTooShort
+const DUPLICATE = errorsDe.game.duplicateName
+const GENERAL = gameDe.joinTimeout
+
+const socketHarness = vi.hoisted(() => {
+  const handlers = new Map<string, Set<(message: string) => void>>()
+  return {
+    emit: vi.fn(),
+    fire(event: string, message: string) {
+      for (const cb of handlers.get(event) ?? []) cb(message)
+    },
+    reset() {
+      handlers.clear()
+      this.emit.mockReset()
+    },
+    listen(event: string, cb: (message: string) => void) {
+      const set = handlers.get(event) ?? new Set<(message: string) => void>()
+      set.add(cb)
+      handlers.set(event, set)
+      return () => {
+        set.delete(cb)
+      }
+    },
+  }
+})
+
+vi.mock("@tanstack/react-router", () => ({
+  createFileRoute: () => (options: unknown) => ({ options }),
+  useNavigate: () => () => undefined,
+  useSearch: () => ({}),
+}))
+
+const toastError = vi.hoisted(() => vi.fn())
+vi.mock("react-hot-toast", () => ({ default: { error: toastError } }))
+
+vi.mock("@razzoozle/web/features/game/contexts/socket-context", async () => {
+  const React = await import("react")
+  return {
+    useSocket: () => ({
+      socket: { emit: socketHarness.emit },
+      isConnected: true,
+      connect: () => undefined,
+    }),
+    useEvent: (event: string, callback: (message: string) => void) => {
+      React.useEffect(
+        () => socketHarness.listen(event, callback),
+        [event, callback],
+      )
+    },
+  }
+})
+
+import { Route } from "@razzoozle/web/pages/(auth)/index"
+import Username from "./Username"
+
+const PlayerAuthPage = Route.options.component!
+
+type DomNode = {
+  nodeType: number
+  nodeName: string
+  tagName: string
+  parentNode: DomNode | null
+  ownerDocument: DomDocument
+  children: DomNode[]
+  value: string
+  className: string
+  style: { setProperty: () => void; getPropertyValue: () => string }
+  focus: () => void
+  appendChild: (child: DomNode) => DomNode
+  insertBefore: (child: DomNode, before: DomNode | null) => DomNode
+  removeChild: (child: DomNode) => DomNode
+  setAttribute: (name: string, value: string) => void
+  getAttribute: (name: string) => string | null
+  removeAttribute: (name: string) => void
+  hasAttribute: (name: string) => boolean
+  setAttributeNS: (ns: string, name: string, value: string) => void
+  addEventListener: () => void
+  removeEventListener: () => void
+  remove: () => void
+  textContent: string
+  defaultValue?: string
+  type?: string
+  name?: string
+  checked?: boolean
+  defaultChecked?: boolean
+}
+
+type DomDocument = {
+  nodeType: number
+  visibilityState: string
+  activeElement: DomNode | null
+  body: DomNode
+  documentElement: DomNode
+  defaultView: DomWindow
+  createElement: (tag: string) => DomNode
+  createElementNS: (ns: string, tag: string) => DomNode
+  createTextNode: (text: string) => DomNode
+  createComment: (text: string) => DomNode
+  addEventListener: () => void
+  removeEventListener: () => void
+}
+
+type DomWindow = {
+  document: DomDocument
+  HTMLElement: new () => object
+  Element: new () => object
+  Node: new () => object
+  HTMLIFrameElement: new () => object
+  matchMedia: (query: string) => {
+    matches: boolean
+    media: string
+    addEventListener: () => void
+    removeEventListener: () => void
+    addListener: () => void
+    removeListener: () => void
+  }
+  getComputedStyle: () => { getPropertyValue: () => string }
+  requestAnimationFrame: (cb: (time: number) => void) => number
+  cancelAnimationFrame: (id: number) => void
+  addEventListener: () => void
+  removeEventListener: () => void
+}
+
+function createTextNode(text: string, owner: DomDocument, nodeType: number): DomNode {
+  let value = text
+  const node = {
+    nodeType,
+    nodeName: nodeType === 3 ? "#text" : "#comment",
+    tagName: nodeType === 3 ? "#text" : "#comment",
+    parentNode: null,
+    ownerDocument: owner,
+    children: [],
+    value: "",
+    className: "",
+    style: { setProperty() {}, getPropertyValue: () => "" },
+    focus() {},
+    appendChild(child: DomNode) {
+      return child
+    },
+    insertBefore(child: DomNode) {
+      return child
+    },
+    removeChild(child: DomNode) {
+      return child
+    },
+    setAttribute() {},
+    getAttribute: () => null,
+    removeAttribute() {},
+    hasAttribute: () => false,
+    setAttributeNS() {},
+    addEventListener() {},
+    removeEventListener() {},
+    remove() {},
+    get textContent() {
+      return value
+    },
+    set textContent(next: string) {
+      value = next ?? ""
+    },
+  } as DomNode
+  Object.defineProperty(node, "nodeValue", {
+    get: () => value,
+    set: (next: string) => {
+      value = next
+    },
+  })
+  return node
+}
+
+function createElement(tag: string, owner: DomDocument): DomNode {
+  const children: DomNode[] = []
+  const attributes = new Map<string, string>()
+  let storedText = ""
+  const node = {
+    nodeType: 1,
+    nodeName: tag.toUpperCase(),
+    tagName: tag.toUpperCase(),
+    parentNode: null,
+    ownerDocument: owner,
+    children,
+    value: "",
+    defaultValue: "",
+    className: "",
+    type: tag === "input" ? "text" : "",
+    name: "",
+    checked: false,
+    defaultChecked: false,
+    style: { setProperty() {}, getPropertyValue: () => "" },
+    focus() {
+      owner.activeElement = node
+    },
+    appendChild(child: DomNode) {
+      child.parentNode = node
+      children.push(child)
+      return child
+    },
+    insertBefore(child: DomNode, before: DomNode | null) {
+      child.parentNode = node
+      const index = before ? children.indexOf(before) : -1
+      if (index < 0) children.push(child)
+      else children.splice(index, 0, child)
+      return child
+    },
+    removeChild(child: DomNode) {
+      const index = children.indexOf(child)
+      if (index >= 0) children.splice(index, 1)
+      child.parentNode = null
+      return child
+    },
+    setAttribute(name: string, value: string) {
+      attributes.set(name, String(value))
+    },
+    getAttribute(name: string) {
+      return attributes.get(name) ?? null
+    },
+    removeAttribute(name: string) {
+      attributes.delete(name)
+    },
+    hasAttribute(name: string) {
+      return attributes.has(name)
+    },
+    setAttributeNS(_ns: string, name: string, value: string) {
+      attributes.set(name, String(value))
+    },
+    addEventListener() {},
+    removeEventListener() {},
+    remove() {
+      node.parentNode?.removeChild(node)
+    },
+    get textContent() {
+      if (children.length === 0) return storedText
+      return children.map((child) => child.textContent ?? "").join("")
+    },
+    set textContent(next: string) {
+      storedText = next ?? ""
+      children.splice(0, children.length)
+    },
+  } as DomNode
+  Object.defineProperty(node, "firstChild", {
+    get: () => children[0] ?? null,
+  })
+  Object.defineProperty(node, "lastChild", {
+    get: () => children[children.length - 1] ?? null,
+  })
+  return node
+}
+
+function createDocument(): DomDocument {
+  const win = {
+    document: null!,
+    HTMLElement: class HTMLElement {},
+    Element: class Element {},
+    Node: class Node {},
+    HTMLIFrameElement: class HTMLIFrameElement {},
+    matchMedia: () => ({
+      matches: false,
+      media: "",
+      addEventListener() {},
+      removeEventListener() {},
+      addListener() {},
+      removeListener() {},
+    }),
+    getComputedStyle: () => ({ getPropertyValue: () => "" }),
+    requestAnimationFrame: (cb: (time: number) => void) => setTimeout(() => cb(0), 0) as unknown as number,
+    cancelAnimationFrame: (id: number) => clearTimeout(id),
+    addEventListener() {},
+    removeEventListener() {},
+  } as DomWindow
+  const doc = {
+    nodeType: 9,
+    visibilityState: "visible",
+    activeElement: null,
+    defaultView: win,
+    body: null!,
+    documentElement: null!,
+    createElement: (_tag: string): DomNode => null!,
+    createElementNS: (_ns: string, _tag: string): DomNode => null!,
+    createTextNode: (_text: string): DomNode => null!,
+    createComment: (_text: string): DomNode => null!,
+    addEventListener() {},
+    removeEventListener() {},
+  } as DomDocument
+  win.document = doc
+  doc.body = createElement("body", doc)
+  doc.documentElement = createElement("html", doc)
+  doc.createElement = (tag: string) => createElement(tag, doc)
+  doc.createElementNS = (_ns: string, tag: string) => createElement(tag, doc)
+  doc.createTextNode = (text: string) => createTextNode(text, doc, 3)
+  doc.createComment = (text: string) => createTextNode(text, doc, 8)
+  doc.documentElement.appendChild(doc.body)
+  return doc
+}
+
+function walk(node: DomNode, visit: (node: DomNode) => void) {
+  visit(node)
+  for (const child of node.children) walk(child, visit)
+}
+
+function findNode(root: DomNode, pred: (node: DomNode) => boolean): DomNode | null {
+  let found: DomNode | null = null
+  walk(root, (node) => {
+    if (!found && pred(node)) found = node
+  })
+  return found
+}
+
+function reactHandler(node: DomNode, name: string): (event: unknown) => void {
+  const propsKey = Object.keys(node).find((key) => key.startsWith("__reactProps"))
+  const props = propsKey
+    ? (node as unknown as Record<string, Record<string, unknown>>)[propsKey]
+    : undefined
+  const handler = props?.[name]
+  if (typeof handler !== "function") {
+    throw new Error(`missing ${name} on ${node.tagName}`)
+  }
+  return handler as (event: unknown) => void
+}
+
+let i18n: I18nInstance
+let root: Root | null = null
+let container: DomNode | null = null
+
+beforeAll(async () => {
+  i18n = createInstance()
+  await i18n.init({
+    lng: "de",
+    fallbackLng: false,
+    ns: ["game", "errors", "common"],
+    defaultNS: "game",
+    resources: { de: { game: gameDe, errors: errorsDe, common: commonDe } },
+  })
+})
+
+beforeEach(() => {
+  socketHarness.reset()
+  toastError.mockReset()
+  usePlayerStore.getState().reset()
+  usePlayerStore.getState().setGameId("game-1")
+  const doc = createDocument()
+  vi.stubGlobal("document", doc)
+  vi.stubGlobal("window", doc.defaultView)
+  vi.stubGlobal("HTMLElement", doc.defaultView.HTMLElement)
+  vi.stubGlobal("Element", doc.defaultView.Element)
+  vi.stubGlobal("Node", doc.defaultView.Node)
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true)
+  vi.stubGlobal("requestAnimationFrame", doc.defaultView.requestAnimationFrame)
+  vi.stubGlobal("cancelAnimationFrame", doc.defaultView.cancelAnimationFrame)
+})
+
+afterEach(() => {
+  if (root) {
+    act(() => {
+      root?.unmount()
+    })
+  }
+  root = null
+  container = null
+  usePlayerStore.getState().reset()
+  vi.unstubAllGlobals()
+})
+
+function mount(node: ReactNode) {
+  const doc = document as unknown as DomDocument
+  container = doc.createElement("div")
+  doc.body.appendChild(container)
+  root = createRoot(container as unknown as HTMLElement)
+  act(() => {
+    root?.render(<I18nextProvider i18n={i18n}>{node}</I18nextProvider>)
+  })
+}
+
+function inputNode(): DomNode {
+  const found = findNode(container as DomNode, (node) => node.getAttribute("data-testid") === "username-input")
+  if (!found) throw new Error("username input missing")
+  return found
+}
+
+function errorNode(): DomNode | null {
+  return findNode(container as DomNode, (node) => node.getAttribute("id") === "username-error")
+}
+
+function typeName(value: string) {
+  act(() => {
+    reactHandler(inputNode(), "onChange")({ target: { value } })
+  })
+}
+
+function submit() {
+  const button = findNode(
+    container as DomNode,
+    (node) => node.getAttribute("data-testid") === "join-submit",
+  )
+  if (!button) throw new Error("join submit missing")
+  act(() => {
+    reactHandler(button, "onClick")({ type: "click" })
+  })
+}
+
+function expectFieldError(message: string) {
+  const error = errorNode()
+  expect(error?.textContent).toBe(message)
+  const input = inputNode()
+  expect(input.getAttribute("aria-invalid")).toBe("true")
+  expect(input.getAttribute("aria-describedby")).toBe("username-error")
+  expect(error?.getAttribute("id")).toBe("username-error")
+}
+
+describe("Username", () => {
+  it("shows usernameRequired when the field is empty", () => {
+    mount(<Username />)
+    submit()
+    expectFieldError(REQUIRED)
+    expect(socketHarness.emit).not.toHaveBeenCalled()
+  })
+
+  it("shows usernameTooShort for Mia and keeps length 4 valid", () => {
+    mount(<Username />)
+    typeName("Mia")
+    submit()
+    expectFieldError(TOO_SHORT)
+    expect(errorNode()?.textContent).not.toBe(REQUIRED)
+    expect(socketHarness.emit).not.toHaveBeenCalled()
+
+    typeName("Mias")
+    submit()
+    expect(errorNode()).toBeNull()
+    expect(inputNode().getAttribute("aria-describedby")).toBeNull()
+    expect(socketHarness.emit).toHaveBeenCalledWith(
+      EVENTS.PLAYER.LOGIN,
+      expect.objectContaining({
+        gameId: "game-1",
+        data: expect.objectContaining({ username: "Mias" }),
+      }),
+    )
+  })
+
+  it("translates an errors: key from game:errorMessage and falls back otherwise", () => {
+    mount(<Username />)
+    typeName("Mias")
+    submit()
+    expect(errorNode()).toBeNull()
+
+    act(() => {
+      socketHarness.fire(EVENTS.GAME.ERROR_MESSAGE, "errors:game.duplicateName")
+    })
+    expectFieldError(DUPLICATE)
+    expect(errorNode()?.textContent).not.toBe(REQUIRED)
+
+    typeName("Mina")
+    submit()
+    act(() => {
+      socketHarness.fire(EVENTS.GAME.ERROR_MESSAGE, "plain server text")
+    })
+    expectFieldError(GENERAL)
+    expect(errorNode()?.textContent).not.toBe(REQUIRED)
+  })
+})
+
+describe("PlayerAuthPage error messages", () => {
+  const fireError = (message: string) =>
+    act(() => {
+      socketHarness.fire(EVENTS.GAME.ERROR_MESSAGE, message)
+    })
+
+  it("shows an unstructured join error only as the general field message", () => {
+    usePlayerStore.getState().join("game-1", { klassen: false })
+    mount(<PlayerAuthPage />)
+    typeName("Mias")
+    submit()
+
+    fireError("plain server text")
+    expectFieldError(GENERAL)
+    expect(toastError).not.toHaveBeenCalled()
+  })
+
+  it("keeps the toast in the PIN step", () => {
+    mount(<PlayerAuthPage />)
+    fireError("errors:game.duplicateName")
+    expect(toastError.mock.calls).toEqual([[DUPLICATE]])
+  })
+
+  it("keeps the toast with the cause in class mode", () => {
+    usePlayerStore.getState().join("game-1", {
+      klassen: true,
+      roster: [{ studentId: 1, displayName: "Mia", alreadyJoined: false }],
+    })
+    mount(<PlayerAuthPage />)
+    fireError("errors:game.duplicateName")
+    expect(container?.textContent).toContain(gameDe.classJoin.error)
+    expect(toastError.mock.calls).toEqual([[DUPLICATE]])
+  })
+})

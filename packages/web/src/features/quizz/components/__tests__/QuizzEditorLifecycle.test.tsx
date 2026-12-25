@@ -4,11 +4,13 @@ import type { ManagerConfig } from "@razzoozle/common/types/manager"
 import { createDomDocument, type DomElement } from "@razzoozle/web/experiences/shared/test-utils/dom-shim"
 import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
 import { useQuizzEditor } from "@razzoozle/web/features/quizz/contexts/quizz-editor-context"
+import { useQuizzManager } from "@razzoozle/web/features/manager/components/configurations/quizzes/useQuizzManager"
+import { FakeFileReader } from "@razzoozle/web/features/manager/components/configurations/testHarness"
 import { Route as QuizLayout } from "@razzoozle/web/pages/manager/quizz/layout"
 import {
   createMemoryHistory, createRootRoute, createRoute, createRouter, Outlet, RouterProvider,
 } from "@tanstack/react-router"
-import { act, useEffect, useSyncExternalStore, type PropsWithChildren } from "react"
+import { act, useEffect, useSyncExternalStore, type ChangeEvent, type PropsWithChildren } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import QuizzEditorShell from "../QuizzEditorShell"
@@ -16,9 +18,15 @@ import QuestionEditorAnswers from "../QuestionEditor/QuestionEditorAnswers"
 import QuestionEditorTitle from "../QuestionEditor/QuestionEditorTitle"
 import { QuizzEditorProvider } from "@razzoozle/web/features/quizz/contexts/quizz-editor-context"
 
+const handlers = vi.hoisted(() => new Map<string, Set<(...args: unknown[]) => void>>())
 const io = vi.hoisted(() => ({
   emit: vi.fn(),
-  handlers: new Map<string, Set<(...args: unknown[]) => void>>(),
+  handlers,
+  on: (event: string, callback: (...args: unknown[]) => void) => {
+    handlers.set(event, (handlers.get(event) ?? new Set()).add(callback))
+  },
+  anyHandlers: new Set<(event: string, ...args: unknown[]) => void>(),
+  onAny: (callback: (event: string, ...args: unknown[]) => void) => io.anyHandlers.add(callback),
   change: new Set<() => void>(),
   connected: true,
   toast: { success: vi.fn(), error: vi.fn() },
@@ -33,7 +41,10 @@ vi.mock("@razzoozle/web/features/game/contexts/socket-context", () => ({
       io.change.add(notify)
       return () => io.change.delete(notify)
     }, () => io.connected)
-    return { isConnected, socket: io }
+    return { isConnected, socket: io, reconnect: () => {
+      connection(false)
+      queueMicrotask(() => connection(true))
+    } }
   },
   useEvent: (event: string, callback: (...args: unknown[]) => void) => {
     useEffect(() => {
@@ -49,6 +60,9 @@ vi.mock("react-i18next", () => {
   const t = (key: string, options?: { label?: string }) => options?.label ? `${key} ${options.label}` : key
   return { useTranslation: () => ({ t, i18n: { exists: () => true, language: "en" } }) }
 })
+vi.mock("@razzoozle/web/features/manager/contexts/config-context", () => ({
+  useConfig: () => ({ quizz: [] }),
+}))
 vi.mock("react-hot-toast", () => ({ default: io.toast }))
 vi.mock("@razzoozle/web/lib/templatesApi", () => ({
   updateTemplate: io.updateTemplate,
@@ -62,7 +76,8 @@ vi.mock("@radix-ui/react-alert-dialog", () => ({
   },
   Portal: ({ children }: PropsWithChildren) => <div>{children}</div>,
   Overlay: () => null,
-  Content: function Content({ children, onOpenAutoFocus, onCloseAutoFocus }: PropsWithChildren<{
+  Content: function Content({ children, className, onOpenAutoFocus, onCloseAutoFocus }: PropsWithChildren<{
+    className?: string
     onOpenAutoFocus?: () => void
     onCloseAutoFocus?: (event: { preventDefault: () => void }) => void
   }>) {
@@ -72,7 +87,7 @@ vi.mock("@radix-ui/react-alert-dialog", () => ({
       return () => onCloseAutoFocus?.({ preventDefault: () => {} })
       // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [])
-    return <div role="alertdialog">{children}</div>
+    return <div role="alertdialog" className={className}>{children}</div>
   },
   Title: ({ children }: PropsWithChildren) => <h2>{children}</h2>,
   Description: ({ children }: PropsWithChildren) => <p>{children}</p>,
@@ -91,6 +106,7 @@ const question: Question = {
 }
 const quizz = { id: "quiz-1", subject: "Quiz", questions: [question] }
 const reply = (event: string, ...args: unknown[]) => {
+  for (const handler of io.anyHandlers) handler(event, ...args)
   for (const handler of [...(io.handlers.get(event) ?? [])]) handler(...args)
 }
 const sent = (event: string) => io.emit.mock.calls.filter(([name]) => name === event).map(([, data]) => data)
@@ -98,7 +114,14 @@ const storedDrafts = () => Array.from({ length: localStorage.length }, (_, index
   JSON.parse(localStorage.getItem(localStorage.key(index)!)!))
 const connection = (connected: boolean) => {
   io.connected = connected
+  reply(connected ? "connect" : "disconnect", undefined)
   for (const notify of io.change) notify()
+}
+
+let quizList: ReturnType<typeof useQuizzManager>
+const QuizList = () => {
+  quizList = useQuizzManager()
+  return <p>Quiz list</p>
 }
 
 const createTestRouter = (paths: string[], initialIndex?: number) => {
@@ -111,7 +134,7 @@ const createTestRouter = (paths: string[], initialIndex?: number) => {
   const index = createRoute({ getParentRoute: () => layout, path: "/" })
   const detail = createRoute({ getParentRoute: () => layout, path: "$quizzId" })
   const list = createRoute({
-    getParentRoute: () => rootRoute, path: "manager/config/$tab", component: () => <p>Quiz list</p>,
+    getParentRoute: () => rootRoute, path: "manager/config/$tab", component: QuizList,
   })
   const login = createRoute({ getParentRoute: () => rootRoute, path: "manager" })
   return createRouter({
@@ -166,8 +189,11 @@ const fillNewQuiz = (subject: string) => act(() => {
 const leaveTo = async (to: string) => {
   await act(async () => { await router.navigate({ to, ignoreBlocker: true }) })
 }
-const listQuizzes = (...quizzes: { id: string; subject: string }[]) =>
-  act(() => reply(EVENTS.MANAGER.CONFIG, { quizz: quizzes }))
+const confirmReplaySupport = () => {
+  const probe = sent(EVENTS.QUIZZ.UPDATE).at(-1)
+  expect(probe).toMatchObject({ id: "", subject: "", questions: [], requestId: expect.any(String) })
+  act(() => reply(EVENTS.QUIZZ.ERROR, "errors:quizz.invalidPayload", probe.requestId))
+}
 /** Web Locks of one browser: held until the callback's promise settles. */
 const stubLocks = () => {
   const held = new Set<string>()
@@ -190,6 +216,7 @@ const crash = async () => {
   const items = Array.from({ length: localStorage.length }, (_, index) => localStorage.key(index)!)
     .map((key) => [key, localStorage.getItem(key)!])
   await act(async () => root.unmount())
+  act(() => { connection(false); connection(true) })
   for (const [key, value] of items) localStorage.setItem(key, value)
 }
 // The former tab stays open; localStorage is shared.
@@ -272,6 +299,8 @@ beforeEach(() => {
 
 afterEach(() => {
   act(() => root.unmount())
+  // Ends what the shared request queue still waits for.
+  connection(false)
   vi.unstubAllGlobals()
   vi.useRealTimers()
 })
@@ -374,6 +403,68 @@ it.each(["create", "update"])("keeps a timed-out %s pending until its original c
   }))
 })
 
+it("does not adopt the id of an import that is confirmed during the first save", async () => {
+  await mount("/manager/config/quiz")
+  vi.stubGlobal("FileReader", FakeFileReader)
+  const files = [new File([JSON.stringify({ subject: "Import", questions: [question] })], "a.json")]
+  await act(async () => {
+    quizList.handleImport({ target: { files, value: "" } } as unknown as ChangeEvent<HTMLInputElement>)
+    await new Promise((resolve) => setTimeout(resolve, 0))
+  })
+  await act(async () => router.navigate({ to: "/manager/quizz" }))
+  act(() => {
+    editor.setSubject("New quiz")
+    editor.updateQuestion(0, question)
+  })
+  act(pressSave)
+  const saves = () => io.emit.mock.calls.filter(([event]) => event === EVENTS.QUIZZ.SAVE).map(([, data]) => data.subject)
+  expect(saves()).toEqual(["Import"])
+
+  await act(async () => reply(EVENTS.QUIZZ.SAVE_SUCCESS, { id: "imported", updatedAt: "i1" }))
+  expect(editor.quizzId).toBeNull()
+  expect(saves()).toEqual(["Import", "New quiz"])
+  await act(async () => reply(EVENTS.QUIZZ.SAVE_SUCCESS, { id: "new-quiz", updatedAt: "n1" }))
+  expect(editor.quizzId).toBe("new-quiz")
+  expect(editor.updatedAt).toBe("n1")
+})
+
+it("retries an update that timed out before the connection dropped", async () => {
+  await mount("/manager/quizz/quiz-1")
+  act(() => reply(EVENTS.QUIZZ.DATA, { ...quizz, updatedAt: "v1" }))
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] })
+  Object.assign(window, { setTimeout, clearTimeout })
+  act(() => editor.setSubject("Sent edit"))
+  act(pressSave)
+  act(() => { vi.advanceTimersByTime(15_000) })
+  expect(io.toast.error).not.toHaveBeenCalled()
+
+  act(() => connection(false))
+  expect(hasText("quizz:editor.saveReconciling")).toBe(true)
+  act(() => connection(true))
+  const [first, second] = sent(EVENTS.QUIZZ.UPDATE)
+  expect(second).toMatchObject({
+    subject: "Sent edit", expectedUpdatedAt: "v1",
+  })
+  expect(second).toEqual(first)
+})
+
+it("keeps the editor when the connection drops and retries on an older server", async () => {
+  await mount("/manager/quizz/quiz-1")
+  act(() => reply(EVENTS.QUIZZ.DATA, quizz))
+  act(() => editor.setSubject("Offline change"))
+  const questionId = editor.currentQuestion.id
+  act(pressSave)
+  act(() => connection(false))
+  act(() => connection(true))
+  const [first, second] = sent(EVENTS.QUIZZ.UPDATE)
+  expect(second).toEqual(first)
+  expect(second).not.toHaveProperty("expectedUpdatedAt")
+  act(() => reply(EVENTS.QUIZZ.UPDATE_SUCCESS, { id: "quiz-1" }))
+  expect(editor.currentQuestion.id).toBe(questionId)
+  expect(editor.subject).toBe("Offline change")
+  expect(editor.isDirty).toBe(false)
+})
+
 it.each(["create", "update"])("repeats an interrupted %s once with the same request ID", async (kind) => {
   const creating = kind === "create"
   const event = creating ? EVENTS.QUIZZ.SAVE : EVENTS.QUIZZ.UPDATE
@@ -391,8 +482,9 @@ it.each(["create", "update"])("repeats an interrupted %s once with the same requ
   act(() => connection(true))
   if (creating) {
     expect(sent(event)).toHaveLength(1)
-    listQuizzes()
-    listQuizzes()
+    confirmReplaySupport()
+    act(() => reply(EVENTS.QUIZZ.SAVE_SUCCESS, { id: "uncorrelated", updatedAt: "other" }))
+    expect(editor.quizzId).toBeNull()
   }
   expect(hasText("quizz:editor.saveReconciling")).toBe(false)
   act(() => editor.setSubject("Typed after reconnecting"))
@@ -412,50 +504,76 @@ it.each(["create", "update"])("repeats an interrupted %s once with the same requ
   expect(update.requestId).not.toBe(first.requestId)
 })
 
-it.each([true, false])("looks for the stored quiz before repeating a create (first one stored: %s)", async (stored) => {
+it.each([false, true])("keeps an uncertain legacy create open with another tab's quiz listed: %s", async (listed) => {
   await mount("/manager/config/quiz", "/manager/quizz/")
-  const known = { id: "known", subject: "Sent state" }
-  listQuizzes(known)
   fillNewQuiz("Sent state")
   act(pressSave)
+  const [first] = sent(EVENTS.QUIZZ.SAVE)
   act(() => connection(false))
   act(() => editor.setSubject("Typed while offline"))
   act(() => connection(true))
-  io.emit.mockClear()
 
-  listQuizzes(known, { id: "other", subject: "Other title" }, { id: "gone", subject: "Sent state" }, { id: "quiz-1", subject: "Sent state" })
-  expect(io.emit.mock.calls).toEqual([[EVENTS.QUIZZ.GET, "gone"]])
-  act(() => reply(EVENTS.QUIZZ.ERROR, "errors:quizz.notFound"))
-  expect(io.emit).toHaveBeenLastCalledWith(EVENTS.QUIZZ.GET, "quiz-1")
-  await act(async () => reply(EVENTS.QUIZZ.DATA, {
-    id: "quiz-1", subject: "Sent state", updatedAt: "v1",
-    questions: [stored ? question : { ...question, question: "Someone else's question" }],
-  }))
-  expect(io.toast.error).not.toHaveBeenCalled()
-  expect(sent(EVENTS.QUIZZ.SAVE)).toHaveLength(stored ? 0 : 1)
-  expect(editor.quizzId).toBe(stored ? "quiz-1" : null)
+  // The list can arrive before the first write commits or contain another tab's quiz.
+  act(() => {
+    reply(EVENTS.MANAGER.CONFIG, { quizz: listed ? [{ id: "tab-b", subject: "Sent state" }] : [] })
+    reply(EVENTS.QUIZZ.ERROR, "errors:quizz.invalidPayload")
+    reply(EVENTS.QUIZZ.DATA, { id: "tab-b", subject: "Sent state", questions: [question], updatedAt: "b1" })
+  })
+  expect(sent(EVENTS.QUIZZ.GET)).toEqual([])
+  expect(sent(EVENTS.QUIZZ.SAVE)).toEqual([first])
+  expect(editor.quizzId).toBeNull()
   expect(editor.subject).toBe("Typed while offline")
   expect(editor.isDirty).toBe(true)
-  if (!stored) return
-  expect(router.state.location.pathname).toBe("/manager/quizz/quiz-1")
-  act(pressSave)
-  expect(sent(EVENTS.QUIZZ.UPDATE)).toMatchObject([{ id: "quiz-1", subject: "Typed while offline", expectedUpdatedAt: "v1" }])
+  expect(hasText("quizz:editor.saveCreateUncertain")).toBe(true)
+  expect(storedDrafts()).toMatchObject([{ unconfirmedCreate: { requestId: first.requestId } }])
 })
 
-it("keeps a create unconfirmed if the quiz list does not arrive", async () => {
+it("retries a create from the editor if replay support was not confirmed", async () => {
   await mount("/manager/quizz/")
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] })
   Object.assign(window, { setTimeout, clearTimeout })
   fillNewQuiz("Sent state")
   act(pressSave)
-  const [{ requestId }] = sent(EVENTS.QUIZZ.SAVE)
+  const [first] = sent(EVENTS.QUIZZ.SAVE)
   act(() => connection(false))
   act(() => connection(true))
+  const [firstProbe] = sent(EVENTS.QUIZZ.UPDATE)
   act(() => { vi.advanceTimersByTime(15_000) })
-  expect(button(container, "quizz:editor.reload")).toBeDefined()
-  expect(io.toast.error).not.toHaveBeenCalled()
-  expect(sent(EVENTS.QUIZZ.SAVE)).toHaveLength(1)
-  expect(storedDrafts()).toMatchObject([{ unconfirmedCreate: { requestId } }])
+  act(() => editor.setSubject("Edited after timeout"))
+  act(() => { vi.advanceTimersByTime(400) })
+  expect(hasText("quizz:editor.saveRetryPending")).toBe(true)
+  expect(sent(EVENTS.QUIZZ.SAVE)).toEqual([first])
+  expect(storedDrafts()).toMatchObject([{ subject: "Edited after timeout", unconfirmedCreate: { requestId: first.requestId } }])
+
+  await act(async () => click("quizz:editor.retrySave"))
+  const retryProbe = sent(EVENTS.QUIZZ.UPDATE).at(-1)
+  expect(retryProbe.requestId).not.toBe(firstProbe.requestId)
+  act(() => reply(EVENTS.QUIZZ.ERROR, "errors:quizz.invalidPayload", firstProbe.requestId))
+  expect(sent(EVENTS.QUIZZ.SAVE)).toEqual([first])
+  confirmReplaySupport()
+  expect(sent(EVENTS.QUIZZ.SAVE)).toEqual([first, first])
+  await act(async () => reply(EVENTS.QUIZZ.SAVE_SUCCESS, { id: "confirmed", updatedAt: "v1", requestId: first.requestId }))
+  expect(editor.quizzId).toBe("confirmed")
+  expect(editor.subject).toBe("Edited after timeout")
+  expect(editor.isDirty).toBe(true)
+})
+
+it("keeps a create open when the server's replay window has elapsed", async () => {
+  await mount("/manager/quizz/")
+  fillNewQuiz("Sent state")
+  act(pressSave)
+  const [first] = sent(EVENTS.QUIZZ.SAVE)
+  const now = vi.spyOn(Date, "now").mockReturnValue(Date.now() + 10 * 60_000)
+  try {
+    act(() => connection(false))
+    act(() => connection(true))
+    expect(sent(EVENTS.QUIZZ.SAVE)).toEqual([first])
+    expect(sent(EVENTS.QUIZZ.UPDATE)).toEqual([])
+    expect(hasText("quizz:editor.saveCreateUncertain")).toBe(true)
+    expect(editor.isDirty).toBe(true)
+  } finally {
+    now.mockRestore()
+  }
 })
 
 it("offers to save as new if the quiz is deleted while a conflict is checked", async () => {
@@ -550,15 +668,22 @@ it("does not apply late replies for quiz A to quiz B", async () => {
   act(() => click("quizz:editor.startBlank"))
   fillNewQuiz("Quiz B")
   act(pressSave)
-  const [a, b] = sent(EVENTS.QUIZZ.SAVE)
+  const [a] = sent(EVENTS.QUIZZ.SAVE)
+  expect(sent(EVENTS.QUIZZ.SAVE)).toHaveLength(1)
+  await act(async () => reply(EVENTS.QUIZZ.SAVE_SUCCESS, { id: "quiz-a", updatedAt: "a1", requestId: a.requestId }))
+  const [, b] = sent(EVENTS.QUIZZ.SAVE)
 
   await act(async () => reply(EVENTS.MANAGER.UNAUTHORIZED, { requestId: a.requestId }))
   expect(io.toast.error).not.toHaveBeenCalled()
   expect(router.state.location.pathname).toBe("/manager/quizz")
   expect(editor.subject).toBe("Quiz B")
-  await act(async () => reply(EVENTS.QUIZZ.SAVE_SUCCESS, { id: "quiz-a", updatedAt: "a1", requestId: a.requestId }))
+  await act(async () => {
+    reply(EVENTS.QUIZZ.SAVE_SUCCESS, { id: "quiz-a", updatedAt: "a1", requestId: a.requestId })
+    reply(EVENTS.QUIZZ.ERROR, "errors:quizz.failedToSave", a.requestId)
+  })
   expect(editor.quizzId).toBeNull()
   expect(editor.isDirty).toBe(true)
+  expect(sent(EVENTS.QUIZZ.SAVE)).toHaveLength(2)
   await act(async () => reply(EVENTS.QUIZZ.SAVE_SUCCESS, { id: "quiz-b", updatedAt: "b1", requestId: b.requestId }))
   expect(editor.quizzId).toBe("quiz-b")
   expect(editor.isDirty).toBe(false)
@@ -610,14 +735,21 @@ it("repeats an unconfirmed create after a reload before saving newer edits", asy
   act(() => click("quizz:editor.restoreDraft"))
   expect(storedDrafts()).toHaveLength(1)
   act(pressSave)
-  listQuizzes()
+  confirmReplaySupport()
   expect(sent(EVENTS.QUIZZ.SAVE)[1]).toMatchObject({ subject: "Sent state", requestId: first.requestId })
+  act(() => editor.setSubject("Typed after replay"))
   await act(async () => reply(EVENTS.QUIZZ.SAVE_SUCCESS, { id: "quiz-1", updatedAt: "v1", requestId: first.requestId }))
-  const [update] = sent(EVENTS.QUIZZ.UPDATE)
+  const update = sent(EVENTS.QUIZZ.UPDATE).at(-1)
   expect(update).toMatchObject({ id: "quiz-1", subject: "Newer edit", expectedUpdatedAt: "v1" })
   act(() => reply(EVENTS.QUIZZ.UPDATE_SUCCESS, { id: "quiz-1", updatedAt: "v2", requestId: update.requestId }))
-  expect(editor.isDirty).toBe(false)
+  expect(editor.subject).toBe("Typed after replay")
+  expect(editor.isDirty).toBe(true)
   expect(io.toast.success).toHaveBeenCalledOnce()
+  act(pressSave)
+  const latest = sent(EVENTS.QUIZZ.UPDATE).at(-1)
+  expect(latest).toMatchObject({ id: "quiz-1", subject: "Typed after replay", expectedUpdatedAt: "v2" })
+  act(() => reply(EVENTS.QUIZZ.UPDATE_SUCCESS, { id: "quiz-1", updatedAt: "v3", requestId: latest.requestId }))
+  expect(editor.isDirty).toBe(false)
   expect(storedDrafts()).toEqual([])
 })
 
@@ -638,6 +770,8 @@ it.each(["quiz-2", "quiz-1"])("saves a deleted quiz as a new one with the ID %s"
   const [update] = sent(EVENTS.QUIZZ.UPDATE)
   act(() => reply(EVENTS.QUIZZ.ERROR, "errors:quizz.notFound", update.requestId))
   expect(hasText("quizz:editor.deletedTitle")).toBe(true)
+  const dialog = descendants(container).find((node) => node.getAttribute("role") === "alertdialog")
+  expect(dialog?.getAttribute("class")?.split(" ")).toContain("bg-surface-4")
   act(() => click("common:save"))
   expect(sent(EVENTS.QUIZZ.UPDATE)).toHaveLength(1)
 
@@ -699,6 +833,9 @@ it("saves a draft copied from an open tab as a quiz of its own", async () => {
   fillNewQuiz("Tab A")
   act(pressSave)
   const [a] = sent(EVENTS.QUIZZ.SAVE)
+  act(() => connection(false))
+  act(() => connection(true))
+  act(() => reply(EVENTS.QUIZZ.ERROR, "errors:quizz.invalidPayload"))
 
   const tabA = openTab()
   await mount("/manager/quizz/")
@@ -715,7 +852,7 @@ it("saves a draft copied from an open tab as a quiz of its own", async () => {
   ])
   await act(async () => reply(EVENTS.QUIZZ.SAVE_SUCCESS, { id: "quiz-b", updatedAt: "b1", requestId: b.requestId }))
   expect(editor.quizzId).toBe("quiz-b")
-  expect(sent(EVENTS.QUIZZ.UPDATE)).toEqual([])
+  expect(sent(EVENTS.QUIZZ.UPDATE)).toMatchObject([{ id: "", questions: [] }])
   expect(storedDrafts()).toMatchObject([{ subject: "Tab A" }])
   await act(async () => tabA.unmount())
 })
@@ -737,7 +874,7 @@ it.each(["the same", "a new"])("continues the draft of a crashed editor in %s ta
   expect(storedDrafts()).toMatchObject([{ subject: "Crashed" }])
   expect(localStorage.key(0) === key).toBe(tab === "the same")
   act(pressSave)
-  listQuizzes()
+  confirmReplaySupport()
   expect(sent(EVENTS.QUIZZ.SAVE)[1]).toMatchObject({ subject: "Crashed", requestId })
   await act(async () => reply(EVENTS.QUIZZ.SAVE_SUCCESS, { id: "quiz-1", updatedAt: "v1", requestId }))
   expect(editor.quizzId).toBe("quiz-1")
@@ -770,7 +907,7 @@ it("still finds a new quiz draft stored under the former key", async () => {
   expect(storedDrafts()).toMatchObject([{ subject: "Former draft" }])
 })
 
-it("keeps the latest draft before reloading after a missing save reply", async () => {
+it("stores the latest draft before retrying an update with a missing reply", async () => {
   await mount("/manager/quizz/quiz-1")
   act(() => reply(EVENTS.QUIZZ.DATA, { ...quizz, updatedAt: "v1" }))
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] })
@@ -778,26 +915,28 @@ it("keeps the latest draft before reloading after a missing save reply", async (
 
   act(() => editor.setSubject("Sent edit"))
   act(pressSave)
+  const [first] = sent(EVENTS.QUIZZ.UPDATE)
   act(() => { vi.advanceTimersByTime(15_000) })
   act(() => editor.setSubject("Latest edit"))
   const key = JSON.stringify(["razzoozle:editor-draft", "test", "quiz", "quiz-1"])
-  const originalSetItem = localStorage.setItem
-  act(() => {
-    localStorage.setItem = () => { throw new Error("storage unavailable") }
-    click("quizz:editor.reload")
+  const setItem = vi.spyOn(localStorage, "setItem").mockImplementation(() => {
+    throw new Error("storage unavailable")
   })
-  expect(io.reload).not.toHaveBeenCalled()
+  await act(async () => click("quizz:editor.retrySave"))
+  expect(sent(EVENTS.QUIZZ.UPDATE)).toEqual([first])
   expect(io.toast.error).toHaveBeenCalledWith("quizz:editor.draftPersistFailed")
   expect(editor.subject).toBe("Latest edit")
 
-  localStorage.setItem = originalSetItem
-  io.reload.mockImplementationOnce(() => {
-    expect(JSON.parse(localStorage.getItem(key) ?? "null")).toMatchObject({ subject: "Latest edit", updatedAt: "v1" })
-  })
-  act(() => click("quizz:editor.reload"))
-  expect(io.reload).toHaveBeenCalledOnce()
+  setItem.mockRestore()
+  await act(async () => click("quizz:editor.retrySave"))
+  expect(io.reload).not.toHaveBeenCalled()
+  expect(sent(EVENTS.QUIZZ.UPDATE)).toEqual([first, first])
+  expect(JSON.parse(localStorage.getItem(key) ?? "null")).toMatchObject({ subject: "Latest edit", updatedAt: "v1" })
 
   act(() => root.render(null))
+  // The reloaded page starts on a connection of its own.
+  connection(false)
+  connection(true)
   await mount("/manager/quizz/quiz-1")
   act(() => reply(EVENTS.QUIZZ.DATA, { ...quizz, updatedAt: "v2" }))
   act(() => click("quizz:editor.restoreDraft"))

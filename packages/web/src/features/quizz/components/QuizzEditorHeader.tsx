@@ -6,12 +6,10 @@ import { quizzValidator } from "@razzoozle/common/validators/quizz"
 import Button from "@razzoozle/web/components/Button"
 import Input from "@razzoozle/web/components/Input"
 import Loader from "@razzoozle/web/components/Loader"
-import {
-  useEvent,
-  useSocket,
-} from "@razzoozle/web/features/game/contexts/socket-context"
+import { useSocket, type SocketContextValue } from "@razzoozle/web/features/game/contexts/socket-context"
 import Select from "@razzoozle/web/components/Select"
 import OverflowMenu from "@razzoozle/web/components/manager/OverflowMenu"
+import { useAckQueue } from "@razzoozle/web/features/manager/components/configurations/useAckQueue"
 import type { ListRowAction } from "@razzoozle/web/features/manager/components/console"
 import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
 import { useQuizzEditor } from "@razzoozle/web/features/quizz/contexts/quizz-editor-context"
@@ -33,6 +31,14 @@ import { v7 as uuid } from "uuid"
 const SUBJECT_INPUT_ID = "quizz-subject-input"
 const SUBJECT_ERROR_ID = "quizz-subject-error"
 const SAVE_TIMEOUT_MS = 15_000
+const REQUEST_ID_TTL_MS = 10 * 60_000
+const QUIZ_INVALID_PAYLOAD = "errors:quizz.invalidPayload"
+const QUIZ_CONFLICT = "errors:quizz.conflict"
+const QUIZ_NOT_FOUND = "errors:quizz.notFound"
+const REQUEST_ID_UNCONFIRMED = "quizz:editor.saveCreateUncertain"
+
+// The shared queue sees the first error argument. Socket.IO delivers onAny first.
+const quizErrorIds = new WeakMap<SocketContextValue["socket"], { requestId?: string }>()
 
 export interface QuizzEditorHeaderProps {
   templateMode?: {
@@ -60,8 +66,7 @@ export interface EditorFieldIssue {
 export interface UnconfirmedCreate {
   requestId: string
   snapshot: string
-  /** Quizzes that already had this title when the create was sent. */
-  knownIds: string[]
+  sentAt?: number
 }
 
 export const EditorFeedbackContext = createContext<{
@@ -84,21 +89,17 @@ interface SaveRequest {
   snapshot: string
   /** The sent quiz in the form contentOf() gives a loaded one. */
   content: string
-  timer: number
+  timer?: number
   send: () => void
   proceed?: () => void
-  /** The connection dropped after sending; the same request goes out again. */
   interrupted?: boolean
-  /** An earlier create is repeated first; the current state follows as an update. */
-  followUp?: boolean
-  /** Sent before without a reply, so the server may already have stored it. */
-  repeated?: boolean
-  /** Repeated creates only: the quiz list has been requested. */
-  listing?: boolean
-  /** Repeated creates only: listed quizzes that may be the stored result. */
-  candidates?: string[]
-  /** The ID of the quiz requested to compare it with the sent content. */
-  comparing?: string
+  followUp?: string
+  sent?: boolean
+  sentAt?: number
+  probeId?: string
+  replayed?: boolean
+  comparing?: boolean
+  attempt?: object
 }
 
 interface SavedQuiz {
@@ -128,26 +129,38 @@ const QuizzEditorHeader = ({ templateMode, onCreated, onReload, draftGuard }: Qu
   const { socket, isConnected } = useSocket()
   const navigate = useNavigate()
   const { t, i18n } = useTranslation("quizz")
+  const { enqueue } = useAckQueue(EVENTS.QUIZZ.ERROR)
   const blocker = useBlocker({
     shouldBlockFn: ({ current, next }) => isDirty && current.pathname !== next.pathname,
     enableBeforeUnload: isDirty,
     withResolver: true,
   })
 
-  const [saveStatus, setSaveStatus] = useState<"idle" | "saving" | "unconfirmed" | "reconciling">("idle")
+  const [saveStatus, setSaveStatus] = useState<"idle" | "saving" | "unconfirmed" | "reconciling" | "uncertainCreate">("idle")
   const [subjectError, setSubjectError] = useState<string | null>(null)
   const [dialog, setDialog] = useState<"conflict" | "deleted" | "test" | "template" | null>(null)
   const [deletedId, setDeletedId] = useState<string | null>(null)
   const pending = useRef<SaveRequest | null>(null)
-  const saveAgain = useRef<{ id: string; proceed?: () => void } | null>(null)
+  const saveAgain = useRef<{ id: string; snapshot: string; proceed?: () => void } | null>(null)
   const latestSnapshot = useRef(createSnapshot)
+  const latestPersistDraft = useRef(persistDraft)
   const savedSubject = useRef(subject)
   const saveButton = useRef<HTMLButtonElement>(null)
   const dialogOpener = useRef<HTMLElement | null>(null)
 
   useLayoutEffect(() => {
     latestSnapshot.current = createSnapshot
-  }, [createSnapshot])
+    latestPersistDraft.current = persistDraft
+  }, [createSnapshot, persistDraft])
+
+  useEffect(() => {
+    if (quizErrorIds.has(socket)) return
+    const error: { requestId?: string } = {}
+    quizErrorIds.set(socket, error)
+    socket.onAny((event, _message: unknown, requestId: unknown) => {
+      error.requestId = event === EVENTS.QUIZZ.ERROR && typeof requestId === "string" ? requestId : undefined
+    })
+  }, [socket])
 
   const clearPending = useCallback(() => {
     if (pending.current) window.clearTimeout(pending.current.timer)
@@ -165,9 +178,9 @@ const QuizzEditorHeader = ({ templateMode, onCreated, onReload, draftGuard }: Qu
       unconfirmedCreate.current = null
       if (isDirty) persistDraft()
     }
-    if (message === "errors:quizz.conflict") {
+    if (message === QUIZ_CONFLICT) {
       setDialog("conflict")
-    } else if (message === "errors:quizz.notFound" && request?.kind === "update") {
+    } else if (message === QUIZ_NOT_FOUND && request?.kind === "update") {
       setDeletedId(request.id)
       setDialog("deleted")
     } else {
@@ -188,7 +201,7 @@ const QuizzEditorHeader = ({ templateMode, onCreated, onReload, draftGuard }: Qu
     savedSubject.current = request.subject
     markSaved({ id: data?.id, updatedAt: data?.updatedAt, snapshot: request.snapshot })
     if (request.followUp && data) {
-      saveAgain.current = { id: data.id, proceed: request.proceed }
+      saveAgain.current = { id: data.id, snapshot: request.followUp, proceed: request.proceed }
       onCreated?.(data.id)
       return
     }
@@ -206,28 +219,122 @@ const QuizzEditorHeader = ({ templateMode, onCreated, onReload, draftGuard }: Qu
     }
   }
 
-  const transmit = (request: SaveRequest) => {
-    request.interrupted = false
-    request.comparing = undefined
-    request.listing = request.kind === "create" && request.repeated
-    request.timer = window.setTimeout(() => {
+  const markUnconfirmed = (request: SaveRequest) => {
+    request.proceed = undefined
+    blocker.reset?.()
+    setSaveStatus("unconfirmed")
+  }
+
+  const settleSave = (request: SaveRequest, error: string | null, saved?: SavedQuiz) => {
+    if (!error) completeSave(request, saved)
+    else if (error === "errors:connection.timeout") markUnconfirmed(request)
+    else if (error === REQUEST_ID_UNCONFIRMED) {
+      markUnconfirmed(request)
+      setSaveStatus("uncertainCreate")
+    } else if (error === "errors:connection.interrupted" || error === "errors:connection.offline") {
+      request.interrupted = true
       request.proceed = undefined
       blocker.reset?.()
-      setSaveStatus("unconfirmed")
-    }, SAVE_TIMEOUT_MS)
+      setSaveStatus("reconciling")
+    } else failSave(error)
+  }
+  const latestSettleSave = useRef(settleSave)
+  const latestTransmit = useRef<(request: SaveRequest, listenOnly?: boolean) => void>(() => {})
+  useLayoutEffect(() => {
+    latestSettleSave.current = settleSave
+    latestTransmit.current = transmit
+  })
+
+  const transmit = (request: SaveRequest, listenOnly = false) => {
+    request.interrupted = false
     setSaveStatus("saving")
-    // A server without request IDs would store a repeated create a second time.
-    if (request.listing) socket.emit(EVENTS.MANAGER.GET_CONFIG)
-    else request.send()
+    if (request.kind === "template") {
+      request.timer = window.setTimeout(() => markUnconfirmed(request), SAVE_TIMEOUT_MS)
+      request.send()
+      return
+    }
+
+    const attempt = { started: false, timedOut: false }
+    request.attempt = attempt
+    let signal: AbortSignal
+    let saved: SavedQuiz | undefined
+    const canReplayCreate = () => request.sentAt !== undefined &&
+      Date.now() >= request.sentAt && Date.now() - request.sentAt < REQUEST_ID_TTL_MS
+    const settle = (error: string | null) => {
+      const isCurrent = () => pending.current === request && request.attempt === attempt
+      if (!isCurrent()) return
+      if (error === "errors:class.unauthorized") {
+        // The queue ends all jobs on this event. The route handles matching
+        // refusals. A foreign one leaves this save waiting for its own answer.
+        queueMicrotask(() => {
+          if (isCurrent() && !attempt.timedOut) latestTransmit.current(request, attempt.started)
+        })
+        return
+      }
+      attempt.timedOut = error === "errors:connection.timeout"
+      latestSettleSave.current(request, error, saved)
+    }
+    const confirm = (data: SavedQuiz) => {
+      if (request.probeId || request.comparing || !answers(request, data.requestId)) return false
+      if (request.kind === "create" && request.replayed && data.requestId !== request.requestId) return false
+      if (request.kind === "update" && data.id !== request.id) return false
+      saved = data
+      return true
+    }
+    enqueue([{
+      timeoutMs: SAVE_TIMEOUT_MS,
+      onLate: settle,
+      send: ({ signal: active, fail }) => {
+        signal = active
+        if (pending.current !== request) return fail("errors:connection.interrupted")
+        attempt.started = true
+        if (listenOnly) return
+        request.probeId = undefined
+        request.comparing = false
+        if (request.kind === "create" && request.sent) {
+          if (!canReplayCreate()) return fail(REQUEST_ID_UNCONFIRMED)
+          // An update with no quiz ID or content cannot write on either server.
+          // A V-13 server echoes its probe ID on the validation error.
+          request.probeId = uuid()
+          const probe = { id: "", subject: "", questions: [], requestId: request.probeId }
+          socket.emit(EVENTS.QUIZZ.UPDATE, probe)
+        } else request.send()
+      },
+      replies: {
+        ...(request.kind === "create" ? { [EVENTS.QUIZZ.SAVE_SUCCESS]: confirm } : { [EVENTS.QUIZZ.UPDATE_SUCCESS]: confirm }),
+        [EVENTS.QUIZZ.ERROR]: (message) => {
+          const requestId = quizErrorIds.get(socket)?.requestId
+          if (request.probeId) {
+            if (requestId !== undefined && requestId !== request.probeId) return false
+            const supported = requestId === request.probeId && message === QUIZ_INVALID_PAYLOAD
+            if (!supported || !canReplayCreate() || signal.aborted) return REQUEST_ID_UNCONFIRMED
+            request.probeId = undefined
+            request.replayed = true
+            request.send()
+            return false
+          }
+          if (!answers(request, requestId)) return false
+          if (request.kind === "create" && request.replayed && requestId === undefined) return false
+          if (request.comparing) return message === QUIZ_NOT_FOUND ? message : QUIZ_CONFLICT
+          if (message === QUIZ_CONFLICT && request.kind === "update" && request.id && requestId === undefined && !signal.aborted) {
+            // A legacy server may have stored an update whose reply was lost.
+            request.comparing = true
+            socket.emit(EVENTS.QUIZZ.GET, request.id)
+            return false
+          }
+          return message
+        },
+        [EVENTS.QUIZZ.DATA]: (data: QuizzWithId & { updatedAt?: string }) => {
+          if (!request.comparing || data.id !== request.id) return false
+          if (contentOf(data) !== request.content) return QUIZ_CONFLICT
+          saved = data
+          return true
+        },
+      },
+    }], ({ error }) => settle(error))
   }
 
-  const compareNext = (request: SaveRequest) => {
-    request.comparing = request.candidates?.shift()
-    if (request.comparing) socket.emit(EVENTS.QUIZZ.GET, request.comparing)
-    else request.send()
-  }
-
-  const handleSave = (proceed?: () => void, mode?: "overwrite" | "asNew") => {
+  const handleSave = (proceed?: () => void, mode?: "overwrite" | "asNew", fixedSnapshot?: string) => {
     if (!isConnected || pending.current || draftOffered) return
 
     if (quizzId && quizzId === deletedId && mode !== "asNew") {
@@ -240,8 +347,11 @@ const QuizzEditorHeader = ({ templateMode, onCreated, onReload, draftGuard }: Qu
     setSubjectError(null)
     setIssue(null)
 
-    const trimmedQuestions = questions.map(dropEmptyAnswers)
-    const result = quizzValidator.safeParse({ subject, questions: trimmedQuestions, themeId })
+    const current = fixedSnapshot ?? createSnapshot()
+    const clicked: { subject: string; themeId: string; questions: Question[] } =
+      fixedSnapshot ? JSON.parse(fixedSnapshot) : { subject, themeId, questions }
+    const trimmedQuestions = clicked.questions.map(dropEmptyAnswers)
+    const result = quizzValidator.safeParse({ ...clicked, questions: trimmedQuestions })
     if (!result.success) {
       blocker.reset?.()
       const { path, message } = result.error.issues[0]
@@ -273,13 +383,12 @@ const QuizzEditorHeader = ({ templateMode, onCreated, onReload, draftGuard }: Qu
       return
     }
 
-    const current = createSnapshot()
     const updating = !!quizzId && mode !== "asNew"
     // The server may already hold an unconfirmed create. Repeat exactly that one,
     // otherwise its remembered reply would pass for a save of the newer edits.
     const resumed = templateMode || updating ? null : unconfirmedCreate.current
     const sent: { subject: string; themeId: string; questions: Question[] } =
-      resumed ? JSON.parse(resumed.snapshot) : { subject, themeId, questions }
+      resumed ? JSON.parse(resumed.snapshot) : clicked
     const requestId = resumed?.requestId ?? uuid()
     const payload = {
       subject: sent.subject,
@@ -295,15 +404,15 @@ const QuizzEditorHeader = ({ templateMode, onCreated, onReload, draftGuard }: Qu
       subject: sent.subject,
       snapshot: resumed?.snapshot ?? current,
       content: contentOf(payload),
-      timer: 0,
       proceed,
-      repeated: !!resumed,
-      followUp: !!resumed && resumed.snapshot !== current,
+      followUp: resumed && resumed.snapshot !== current ? current : undefined,
+      sent: !!resumed,
+      sentAt: resumed?.sentAt,
       send: () => {
         if (templateMode) {
           const { category, description, tags } = templateMode.meta
           updateTemplate(templateMode.templateId, {
-            name: subject, category, description, tags, questions: trimmedQuestions,
+            name: clicked.subject, category, description, tags, questions: trimmedQuestions,
           })
             .then(() => completeSave(request))
             .catch(() => {
@@ -317,69 +426,23 @@ const QuizzEditorHeader = ({ templateMode, onCreated, onReload, draftGuard }: Qu
           }
           socket.emit(EVENTS.QUIZZ.UPDATE, update)
         } else {
+          if (!request.sent) {
+            request.sent = true
+            request.sentAt = Date.now()
+            unconfirmedCreate.current = { requestId, snapshot: request.snapshot, sentAt: request.sentAt }
+            latestPersistDraft.current()
+          }
           socket.emit(EVENTS.QUIZZ.SAVE, payload)
         }
       },
     }
     pending.current = request
-    if (request.kind === "create") {
-      const listed = useManagerStore.getState().config?.quizz ?? []
-      unconfirmedCreate.current = resumed ?? {
-        requestId,
-        snapshot: request.snapshot,
-        knownIds: listed.filter((quiz) => quiz.subject === request.subject).map((quiz) => quiz.id),
-      }
-      persistDraft()
-    }
     transmit(request)
   }
 
-  useEvent(EVENTS.QUIZZ.SAVE_SUCCESS, (data: SavedQuiz) => {
-    const request = pending.current
-    if (request?.kind === "create" && answers(request, data.requestId)) completeSave(request, data)
-  })
-  useEvent(EVENTS.QUIZZ.UPDATE_SUCCESS, (data: SavedQuiz) => {
-    const request = pending.current
-    if (request?.kind === "update" && data.id === request.id && answers(request, data.requestId)) {
-      completeSave(request, data)
-    }
-  })
-  useEvent(EVENTS.QUIZZ.ERROR, (message: string, requestId?: string) => {
-    const request = pending.current
-    if (!request || request.kind === "template" || request.listing || !answers(request, requestId)) return
-    if (request.comparing) {
-      // Unless the quiz is gone, a failed comparison leaves the reported conflict.
-      if (request.kind === "create") compareNext(request)
-      else failSave(message === "errors:quizz.notFound" ? message : "errors:quizz.conflict")
-    } else if (message === "errors:quizz.conflict" && request.kind === "update" && request.id) {
-      // An earlier attempt may have been stored although its reply got lost.
-      request.comparing = request.id
-      socket.emit(EVENTS.QUIZZ.GET, request.id)
-    } else {
-      failSave(message)
-    }
-  })
-  useEvent(EVENTS.QUIZZ.DATA, (data: QuizzWithId & { updatedAt?: string }) => {
-    const request = pending.current
-    if (!request?.comparing || data.id !== request.comparing) return
-    if (contentOf(data) === request.content) completeSave(request, { id: data.id, updatedAt: data.updatedAt })
-    else if (request.kind === "create") compareNext(request)
-    else failSave("errors:quizz.conflict")
-  })
-  useEvent(EVENTS.MANAGER.CONFIG, ({ quizz: listed }) => {
-    const request = pending.current
-    if (!request?.listing) return
-    request.listing = false
-    const known = unconfirmedCreate.current?.knownIds ?? []
-    request.candidates = (listed ?? [])
-      .filter((quiz) => quiz.subject === request.subject && !known.includes(quiz.id))
-      .map((quiz) => quiz.id)
-    compareNext(request)
-  })
-
   useImperativeHandle(draftGuard, () => (requestId) => {
     const request = pending.current
-    if (requestId !== undefined && requestId !== request?.requestId) return null
+    if (requestId !== undefined && requestId !== request?.requestId && requestId !== request?.probeId) return null
     clearPending()
     setSaveStatus("idle")
     blocker.reset?.()
@@ -389,35 +452,17 @@ const QuizzEditorHeader = ({ templateMode, onCreated, onReload, draftGuard }: Qu
     return stored || !isDirty
   })
 
-  const interrupt = (request: SaveRequest) => {
-    window.clearTimeout(request.timer)
-    request.interrupted = true
-    request.repeated = true
-    request.listing = false
-    request.proceed = undefined
-    blocker.reset?.()
-    setSaveStatus("reconciling")
-  }
-
-  // A lost connection leaves the result open: once connected again, look for a
-  // stored result or repeat the same request with its request ID.
   useEffect(() => {
     const request = pending.current
-    if (!request || request.kind === "template") return
-    if (isConnected) {
-      if (request.interrupted) transmit(request)
-    } else if (!request.interrupted) {
-      interrupt(request)
-    }
+    if (isConnected && socket.connected && request?.interrupted) transmit(request)
   })
 
   useEffect(() => {
     const next = saveAgain.current
-    if (!next || next.id !== quizzId) return
+    if (!isConnected || !next || next.id !== quizzId) return
     saveAgain.current = null
-    handleSave(next.proceed)
+    handleSave(next.proceed, undefined, next.snapshot)
   })
-
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "s") {
@@ -565,21 +610,25 @@ const QuizzEditorHeader = ({ templateMode, onCreated, onReload, draftGuard }: Qu
         </p>
       )}
 
-      {saveStatus === "unconfirmed" && (
+      {(saveStatus === "unconfirmed" || saveStatus === "uncertainCreate") && (
         <div className="flex basis-full flex-wrap items-center gap-2 rounded-lg bg-status-pending-bg px-2 py-1 text-xs text-status-pending-text">
           <p role="status" className="min-w-0 flex-1">
-            {t("quizz:editor.saveTimeout")}
-            {pending.current?.kind === "create" && <> {t("quizz:editor.saveTimeoutCreate")}</>}
+            {t(templateMode ? "quizz:editor.saveTimeout" : saveStatus === "uncertainCreate"
+              ? "quizz:editor.saveCreateUncertain" : "quizz:editor.saveRetryPending")}
           </p>
-          <Button size="sm" variant="secondary" className="min-h-11" onClick={() => {
+          <Button size="sm" variant="secondary" className="min-h-11" disabled={!templateMode && !isConnected} onClick={() => {
             if (isDirty && !persistDraft()) {
               toast.error(t("quizz:editor.draftPersistFailed"))
+              return
+            }
+            if (!templateMode) {
+              if (pending.current && isConnected) transmit(pending.current)
               return
             }
             // A fresh connection keeps late replies from this save out of the next session.
             window.location.reload()
           }}>
-            {t("quizz:editor.reload")}
+            {t(templateMode ? "quizz:editor.reload" : "quizz:editor.retrySave")}
           </Button>
         </div>
       )}
@@ -606,7 +655,7 @@ const QuizzEditorHeader = ({ templateMode, onCreated, onReload, draftGuard }: Qu
                 : saveButton.current
               target?.focus()
             }}
-            className="fixed top-1/2 left-1/2 z-50 w-11/12 max-w-lg -translate-x-1/2 -translate-y-1/2 rounded-[var(--radius-theme)] bg-[var(--surface)] p-5 shadow-xl"
+            className="console-shell fixed top-1/2 left-1/2 z-50 w-11/12 max-w-lg -translate-x-1/2 -translate-y-1/2 rounded-[var(--radius-theme)] bg-surface-4 p-5 shadow-xl"
           >
             <RadixAlertDialog.Title className="text-lg font-semibold text-[var(--ink)]">
               {t(dialogTitle)}
