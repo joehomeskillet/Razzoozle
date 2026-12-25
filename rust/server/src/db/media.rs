@@ -46,7 +46,8 @@ async fn get_media_usage_batch(pool: &PgPool) -> HashMap<String, Vec<MediaUsageE
 
 /// Load media assets from the database.
 /// Returns a vector of serde_json objects with the shape matching Node's MediaMeta.
-/// Returns empty vec if pool is None or DB query fails.
+/// A failed query is an error: an empty list would look like an empty library.
+/// Returns empty vec if pool is None.
 /// `me`: None = unfiltered (admin); Some(id) = own rows + is_global.
 /// `scope`: "all" (default) = ($me IS NULL OR owner_id = $me OR is_global = true)
 ///          "own" = owner_id = $owner_id
@@ -56,10 +57,10 @@ pub async fn get_media_list(
     me: Option<i64>,
     owner_id: i64,
     scope: Option<&str>,
-) -> Vec<serde_json::Value> {
+) -> Result<Vec<serde_json::Value>, String> {
     let pool_ref = match pool {
         Some(p) => p,
-        None => return Vec::new(),
+        None => return Ok(Vec::new()),
     };
 
     let scope_filter = scope.unwrap_or("all");
@@ -90,7 +91,7 @@ pub async fn get_media_list(
                     Ok(rows) => rows,
                     Err(e) => {
                         tracing::warn!("Failed to fetch media_assets from database: {}", e);
-                        return Vec::new();
+                        return Err("errors:media.loadFailed".to_string());
                     }
                 }
         }
@@ -107,7 +108,7 @@ pub async fn get_media_list(
                     Ok(rows) => rows,
                     Err(e) => {
                         tracing::warn!("Failed to fetch media_assets from database: {}", e);
-                        return Vec::new();
+                        return Err("errors:media.loadFailed".to_string());
                     }
                 }
         }
@@ -126,7 +127,7 @@ pub async fn get_media_list(
                     Ok(rows) => rows,
                     Err(e) => {
                         tracing::warn!("Failed to fetch media_assets from database: {}", e);
-                        return Vec::new();
+                        return Err("errors:media.loadFailed".to_string());
                     }
                 }
         }
@@ -188,11 +189,11 @@ pub async fn get_media_list(
         result.push(media_obj);
     }
 
-    result
+    Ok(result)
 }
 
 /// Insert a media asset into the database.
-/// Returns Ok(id) on success, or Err(message) on failure.
+/// Returns Ok(id) on success, or Err(i18n key) on failure: callers send it to the client.
 pub async fn insert_media_asset(
     pool: &Option<PgPool>,
     id: &str,
@@ -210,7 +211,7 @@ pub async fn insert_media_asset(
 ) -> Result<String, String> {
     let pool = match pool {
         Some(p) => p,
-        None => return Err("Database not available".to_string()),
+        None => return Err("errors:media.saveFailed".to_string()),
     };
 
     sqlx::query(
@@ -232,7 +233,10 @@ pub async fn insert_media_asset(
     .execute(pool)
     .await
     .map(|_| id.to_string())
-    .map_err(|e| e.to_string())
+    .map_err(|e| {
+        tracing::warn!("Failed to insert media asset: {}", e);
+        "errors:media.saveFailed".to_string()
+    })
 }
 
 /// Delete a media asset from the database.

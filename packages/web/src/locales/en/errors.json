@@ -230,6 +230,7 @@
     "notFound": "Media not found.",
     "invalidCategory": "Invalid media category.",
     "invalidId": "The media ID is invalid.",
+    "loadFailed": "Could not load the media library. Try again later.",
     "saveFailed": "Could not save the media file."
   },
   "plugin": {

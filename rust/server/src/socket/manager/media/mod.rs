@@ -79,6 +79,19 @@ pub fn register(socket: &SocketRef, ctx: HandlerCtx) {
     register_delete(socket, ctx, scope);
 }
 
+async fn send_media_list(
+    socket: &SocketRef,
+    pool: &Option<sqlx::PgPool>,
+    me: Option<i64>,
+    owner_id: i64,
+    scope: Option<&str>,
+) {
+    match db::get_media_list(pool, me, owner_id, scope).await {
+        Ok(media_list) => socket.emit(constants::media::DATA, &media_list).ok(),
+        Err(error) => socket.emit(constants::media::ERROR, &error).ok(),
+    };
+}
+
 fn register_list(socket: &SocketRef, ctx: HandlerCtx, scope: Arc<Mutex<&'static str>>) {
     socket.on(constants::media::LIST, {
         let ctx = ctx.clone();
@@ -110,9 +123,7 @@ fn register_list(socket: &SocketRef, ctx: HandlerCtx, scope: Arc<Mutex<&'static 
                     *scope = requested;
                 }
 
-                let media_list =
-                    db::get_media_list(&ctx.db_pool, me, user.user_id, requested_scope).await;
-                socket.emit(constants::media::DATA, &media_list).ok();
+                send_media_list(&socket, &ctx.db_pool, me, user.user_id, requested_scope).await;
             });
         }
     });
@@ -263,9 +274,8 @@ fn register_upload(socket: &SocketRef, ctx: HandlerCtx, scope: Arc<Mutex<&'stati
                 {
                     Ok(_) => {
                         socket.emit(constants::media::UPLOAD_SUCCESS, &()).ok();
-                        let media_list =
-                            db::get_media_list(&ctx.db_pool, me, user.user_id, Some(*scope)).await;
-                        socket.emit(constants::media::DATA, &media_list).ok();
+                        send_media_list(&socket, &ctx.db_pool, me, user.user_id, Some(*scope))
+                            .await;
                     }
                     Err(e) => {
                         socket.emit(constants::media::ERROR, &e).ok();
@@ -325,9 +335,8 @@ fn register_delete(socket: &SocketRef, ctx: HandlerCtx, scope: Arc<Mutex<&'stati
                         socket
                             .emit(constants::media::ERROR, "errors:media.notFound")
                             .ok();
-                        let media_list =
-                            db::get_media_list(&ctx.db_pool, me, user.user_id, Some(*scope)).await;
-                        socket.emit(constants::media::DATA, &media_list).ok();
+                        send_media_list(&socket, &ctx.db_pool, me, user.user_id, Some(*scope))
+                            .await;
                         return;
                     }
                 };
@@ -377,15 +386,11 @@ fn register_delete(socket: &SocketRef, ctx: HandlerCtx, scope: Arc<Mutex<&'stati
                     socket
                         .emit(constants::media::ERROR, "errors:media.notFound")
                         .ok();
-                    let media_list =
-                        db::get_media_list(&ctx.db_pool, me, user.user_id, Some(*scope)).await;
-                    socket.emit(constants::media::DATA, &media_list).ok();
+                    send_media_list(&socket, &ctx.db_pool, me, user.user_id, Some(*scope)).await;
                     return;
                 }
 
-                let media_list =
-                    db::get_media_list(&ctx.db_pool, me, user.user_id, Some(*scope)).await;
-                socket.emit(constants::media::DATA, &media_list).ok();
+                send_media_list(&socket, &ctx.db_pool, me, user.user_id, Some(*scope)).await;
             });
         }
     });
@@ -394,7 +399,50 @@ fn register_delete(socket: &SocketRef, ctx: HandlerCtx, scope: Arc<Mutex<&'stati
 #[cfg(test)]
 mod tests {
     use super::{to_webp, upload_to_webp};
+    use crate::socket::test_support::closed_pool;
     use image::ImageEncoder;
+
+    #[tokio::test]
+    async fn an_unreadable_library_is_an_error_and_not_an_empty_list() {
+        use crate::socket::status_emit::tests::PollingSocketClient;
+        use razzoozle_protocol::constants::media::ERROR;
+
+        let (client, _io, socket, server) = PollingSocketClient::connect().await;
+        let pool = closed_pool().await;
+        for scope in ["all", "own", "global"] {
+            super::send_media_list(&socket, &pool, Some(1), 1, Some(scope)).await;
+            assert_eq!(
+                client.poll_events().await,
+                [(
+                    ERROR.to_string(),
+                    serde_json::json!("errors:media.loadFailed")
+                )],
+                "{scope}"
+            );
+        }
+        server.abort();
+    }
+
+    #[tokio::test]
+    async fn a_failed_upload_insert_answers_with_an_error_key() {
+        let inserted = crate::db::insert_media_asset(
+            &closed_pool().await,
+            "questions-igel",
+            "igel.webp",
+            "/media/questions/igel.webp",
+            1,
+            "image",
+            "questions",
+            "upload",
+            Some(1),
+            Some(1),
+            chrono::Utc::now(),
+            &[0],
+            Some(1),
+        )
+        .await;
+        assert_eq!(inserted, Err("errors:media.saveFailed".to_string()));
+    }
 
     fn rgba_png(width: u32, height: u32, alpha: u8) -> Vec<u8> {
         let mut raw = vec![0u8; (width * height * 4) as usize];

@@ -230,6 +230,7 @@
     "notFound": "未找到媒体。",
     "invalidCategory": "媒体分类无效。",
     "invalidId": "媒体 ID 无效。",
+    "loadFailed": "无法加载媒体库。请稍后重试。",
     "saveFailed": "无法保存媒体文件。"
   },
   "plugin": {

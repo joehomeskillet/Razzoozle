@@ -230,6 +230,7 @@
     "notFound": "Medium nicht gefunden.",
     "invalidCategory": "Ungültige Medienkategorie.",
     "invalidId": "Die Medien-ID ist ungültig.",
+    "loadFailed": "Die Medienbibliothek konnte nicht geladen werden. Versuche es später erneut.",
     "saveFailed": "Die Mediendatei konnte nicht gespeichert werden."
   },
   "plugin": {

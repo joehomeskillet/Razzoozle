@@ -13,6 +13,8 @@ import { ImageOff, Images, SearchX } from "lucide-react"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 
+const MEDIA_LOAD_FAILED = "errors:media.loadFailed"
+
 interface MediaPickerModalProps {
   open: boolean
   onClose: () => void
@@ -84,6 +86,7 @@ const MediaPickerModal = ({
   // null until the first reply: "empty" must not be claimed before that.
   const [items, setItems] = useState<MediaMeta[] | null>(null)
   const searchRef = useRef<HTMLInputElement>(null)
+  const [loadFailed, setLoadFailed] = useState(false)
   const [search, setSearch] = useState("")
 
   const requestMedia = useCallback(() => {
@@ -100,6 +103,16 @@ const MediaPickerModal = ({
     EVENTS.MEDIA.DATA,
     useCallback((next: MediaMeta[]) => {
       setItems(next)
+      setLoadFailed(false)
+    }, []),
+  )
+
+  useEvent(
+    EVENTS.MEDIA.ERROR,
+    useCallback((message: string) => {
+      if (message === MEDIA_LOAD_FAILED) {
+        setLoadFailed(true)
+      }
     }, []),
   )
 
@@ -158,7 +171,12 @@ const MediaPickerModal = ({
           className="min-h-11 w-full rounded-xl bg-white"
         />
 
-        {items === null ? (
+        {loadFailed && (
+          <p role="alert" className="rounded-xl bg-status-offline-bg p-4 text-sm text-status-offline-text">
+            {t(MEDIA_LOAD_FAILED)}
+          </p>
+        )}
+        {loadFailed && images.length === 0 ? null : items === null ? (
           <Loader className="mx-auto my-8 size-10 text-ink-subtle" />
         ) : images.length === 0 ? (
           <EmptyState

@@ -61,6 +61,19 @@ it("shows a loading state until the first reply, not an empty library", () => {
   expect(hasText("manager:mediaPicker.empty")).toBe(true)
 })
 
+it("says that the library could not be read instead of loading forever", () => {
+  render(picker)
+
+  fire(EVENTS.MEDIA.ERROR, "errors:media.loadFailed")
+  expect(hasText("errors:media.loadFailed")).toBe(true)
+  expect(findAll((p) => p.role === "status")).toEqual([])
+  expect(hasText("manager:mediaPicker.empty")).toBe(false)
+
+  fire(EVENTS.MEDIA.DATA, [image])
+  expect(hasText("errors:media.loadFailed")).toBe(false)
+  expect(findAll((p) => p.src === image.url)).toHaveLength(1)
+})
+
 it("clears a search without hits and brings the images back", () => {
   render(picker)
   fire(EVENTS.MEDIA.DATA, [image])
