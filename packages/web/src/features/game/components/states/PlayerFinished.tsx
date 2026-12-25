@@ -12,8 +12,8 @@ import {
   ACHIEVEMENT_META,
   TIER_GRADIENT,
   TIER_ORDER,
-  TIER_RING,
   TIER_TEXT,
+  trophyCardClass,
   type AchievementTier,
 } from "@razzoozle/web/features/game/utils/achievements"
 import { competitionRanks, rankKeyFor } from "@razzoozle/web/features/game/utils/rank"
@@ -291,23 +291,9 @@ const TrophySummary = ({ thisGame }: { thisGame: string[] }) => {
                     key={id}
                     title={name}
                     aria-label={aria}
-                    className={clsx(
-                      "relative flex flex-col items-center gap-1 rounded-2xl px-1 py-2",
-                      isNew
-                        ? `ring-2 ${TIER_GRADIENT[tier]} ${TIER_RING[tier]}`
-                        : // Not ink/5: Chrome 100 and iOS 16.0 paint it solid.
-                          "bg-field-cream ring-1 ring-hairline supports-[color:color-mix(in_oklab,black,white)]:bg-field-ink/5",
-                    )}
+                    className={clsx(trophyCardClass(tier), isNew && "ring-4", "px-1 py-3 text-xs")}
                   >
-                    <AchievementMedal id={id} tier={tier} size="sm" />
-                    <span
-                      className={clsx(
-                        "w-full text-center text-[11px] font-bold leading-tight wrap-anywhere",
-                        isNew ? TIER_TEXT[tier] : "text-[color:var(--game-fg)]",
-                      )}
-                    >
-                      {name}
-                    </span>
+                    <AchievementMedal id={id} tier={tier} size="lg" label={name} />
                     {count > 1 && (
                       <span
                         className={clsx(
