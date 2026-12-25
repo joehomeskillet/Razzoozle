@@ -2456,6 +2456,33 @@ for (const viewport of [...PLAYER_VIEWPORTS, { width: 667, height: 375 }]) {
   }
 }
 
+test.describe("swiping on a stage that is taller than the phone", () => {
+  test.use({ hasTouch: true, isMobile: true })
+
+  for (const start of ["question-text", "sequencing-item-0"]) {
+    test(`scrolls from ${start} to the last card at 375x667`, async ({ page }) => {
+      await openBoard(page, { width: 375, height: 667 }, "live", {
+        question: "In welcher Reihenfolge?",
+        type: "sequencing",
+        shuffledItems: [3, 1, 5, 4, 2].map((n) => ({ id: `${n}`, label: longLabel(n) })),
+      })
+      const scroller = page.locator("[aria-disabled=false]")
+      expect(await scroller.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeGreaterThan(100)
+
+      const from = await box(page.getByTestId(start))
+      const x = from.x + from.width / 2
+      const y = from.y + from.height / 2
+      const touch = await page.context().newCDPSession(page)
+      await touch.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] })
+      for (let step = 1; step <= 10; step++) {
+        await touch.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x, y: y - step * 12 }] })
+      }
+      await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] })
+      await expect.poll(() => scroller.evaluate((el) => el.scrollTop)).toBeGreaterThan(50)
+    })
+  }
+})
+
 test("avatar picker shows the upload hint on a 375x667 phone", async ({ page }) => {
   await openStage(page, PHONE, {
     status: "WAIT",

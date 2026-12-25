@@ -182,8 +182,9 @@ const AvatarPicker = () => {
           disabled={!selected}
           onClick={() => selected && choose(selected)}
           className={clsx(
-            "rounded-full outline-3 outline-offset-2 outline-[var(--color-primary)] transition",
-            "focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[var(--color-primary)]",
+            // A shadow, because Safari before 16.4 draws outlines without round corners.
+            "rounded-full ring-3 ring-[var(--color-primary)] ring-offset-2 ring-offset-[var(--surface)] transition",
+            "focus-visible:outline-2 focus-visible:outline-offset-7 focus-visible:outline-[var(--color-primary)]",
           )}
         >
           <Avatar src={selected} name={username} size={PREVIEW_SIZE} />

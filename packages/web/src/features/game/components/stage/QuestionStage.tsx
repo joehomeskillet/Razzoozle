@@ -132,7 +132,7 @@ export function QuestionStage({
                      supports-[height:1lh]:[@media(height>=40rem)]:max-sm:[&>h2]:max-h-[calc(5lh+0.25rem)]`,
                   sharedRow && "max-sm:contents max-sm:[&>h2]:col-span-2",
                 )
-              : `${reservedLines} overflow-y-auto overscroll-contain [&>*]:shrink-0 [&>h2]:my-auto
+              : `${reservedLines} overflow-y-auto [&>*]:shrink-0 [&>h2]:my-auto
                  [@media(height<40rem)]:min-h-min [@media(height<40rem)]:overflow-visible
                  [@media(height<40rem)]:[&>h2]:max-h-[7em] supports-[height:1lh]:[@media(height<40rem)]:[&>h2]:max-h-[5lh]
                  [@media(height<40rem)]:[&>h2]:overflow-y-auto`,
@@ -187,9 +187,10 @@ export function QuestionStage({
       )}>
         {hud}
 
+        {/* No overscroll-contain: a swipe on answers that fit has to scroll the whole stage. */}
         {children && (
           <div className={fitContent && !media
-            ? "w-full overflow-y-auto overscroll-contain [@media(height<40rem)]:overflow-visible"
+            ? "w-full overflow-y-auto [@media(height<40rem)]:overflow-visible"
             : `w-full ${sharedRow ? "max-sm:col-span-2" : ""} ${lowSharedRow
                 ? "[@media(height<40rem)]:col-span-2 [@media(height<40rem)]:[&>*]:mb-0"
                 : ""}`}>

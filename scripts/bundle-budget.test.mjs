@@ -352,6 +352,8 @@ export function verifyOldPhoneCss(css) {
     const { parent, prop, value } = decl;
     if (parent.type !== 'rule') return;
     const fail = () => violations.push(`${parent.selector} { ${prop}: ${value} }`);
+    // Chrome 100 drops the declaration when the property is registered.
+    if (/var\(--[\w-]+,\)/u.test(value)) fail();
     for (const [pattern, guard] of legacyGeometry) {
       if (pattern.test(value) && !condition(parent, guard) && !hasFallback(decl, pattern, guard)) fail();
     }

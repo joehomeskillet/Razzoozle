@@ -167,6 +167,7 @@ function MobileBottomSheet({
   // Radix handles Escape and both focus moves (see Content): the sheet stays
   // mounted while closed, so listeners of its own would never stop.
   const firstOptionRef = useRef<HTMLButtonElement>(null)
+  const backdropRef = useRef<HTMLDivElement>(null)
   const handleOpenAutoFocus = useCallback((event: Event) => {
     if (firstOptionRef.current) {
       event.preventDefault()
@@ -189,17 +190,25 @@ function MobileBottomSheet({
       }}
     >
       <Dialog.Portal>
-        <Dialog.Overlay className="data-[state=open]:animate-overlay-in data-[state=closed]:animate-overlay-out data-[state=closed]:pointer-events-none! fixed inset-0 z-40 bg-black/40" />
+        <Dialog.Overlay
+          ref={backdropRef}
+          className="data-[state=open]:animate-overlay-in data-[state=closed]:animate-overlay-out data-[state=closed]:pointer-events-none! fixed inset-0 z-40 bg-black/40"
+        />
         <Dialog.Content
           aria-labelledby={titleId}
           aria-describedby={undefined}
           data-testid={`${testIdPrefix}wortarten-sheet`}
           onOpenAutoFocus={handleOpenAutoFocus}
           onCloseAutoFocus={handleCloseAutoFocus}
+          // The backdrop lets taps through while the sheet fades out. Without this,
+          // the tap that opens the next word would also close its sheet again.
+          onPointerDownOutside={(event) => {
+            if (event.target !== backdropRef.current) event.preventDefault()
+          }}
           style={{ "--game-fg": "#0E1120" } as CSSProperties}
           className={clsx(
             ANSWER_TILE_SURFACE,
-            "fixed inset-x-0 bottom-0 z-50 rounded-t-2xl border-b-0 p-4 pb-[env(safe-area-inset-bottom,1rem)] shadow-[var(--shadow-flat)] outline-none",
+            "fixed inset-x-0 bottom-0 z-50 rounded-t-2xl border-b-0 p-4 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-[var(--shadow-flat)] outline-none",
             "data-[state=open]:animate-sheet-in data-[state=closed]:animate-overlay-out data-[state=closed]:pointer-events-none!",
           )}
         >

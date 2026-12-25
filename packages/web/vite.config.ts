@@ -244,6 +244,22 @@ export default defineConfig({
       devOptions: { enabled: false },
     }),
     {
+      // Tailwind composes rings, filters, touch-action and tabular numbers from
+      // registered properties with an empty fallback. Chrome 100 drops the whole
+      // declaration without the space that the minifier takes out.
+      name: "keep-empty-var-fallback",
+      apply: "build",
+      generateBundle: {
+        order: "post",
+        handler(_options, bundle) {
+          for (const file of Object.values(bundle)) {
+            if (file.type !== "asset" || !file.fileName.endsWith(".css")) continue
+            file.source = String(file.source).replace(/(var\(--[\w-]+,)\)/gu, "$1 )")
+          }
+        },
+      },
+    },
+    {
       name: "record-join-vendors",
       apply: "build",
       generateBundle(_options, bundle) {
