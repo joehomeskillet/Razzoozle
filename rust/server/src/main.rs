@@ -172,6 +172,7 @@ async fn start_server() {
     let snapshot_task = {
         // Start the periodic snapshot task (5s interval, matching Node)
         let snapshot_registry = Arc::clone(&registry);
+        let finale_snapshot_saved = Arc::clone(&registry.read().await.finale_snapshot_saved);
         let result_pool = db_pool.clone();
         tokio::spawn(async move {
             let mut interval = tokio::time::interval(Duration::from_secs(5));
@@ -181,12 +182,14 @@ async fn start_server() {
                 tokio::select! {
                     biased;
                     _ = &mut stop_requested => break,
+                    _ = async { result_task.as_mut().unwrap().await }, if result_task.is_some() => {
+                        result_task = None;
+                        continue;
+                    }
+                    _ = finale_snapshot_saved.notified(), if result_pool.is_some() && result_task.is_none() => {}
                     _ = interval.tick() => {}
                 }
-                let can_persist = result_pool.is_some()
-                    && result_task
-                        .as_ref()
-                        .is_none_or(tokio::task::JoinHandle::is_finished);
+                let can_persist = result_pool.is_some() && result_task.is_none();
                 let pending = match state::snapshot::save_snapshot(&snapshot_registry).await {
                     Ok(pending) => pending,
                     Err(error) => {
@@ -203,7 +206,6 @@ async fn start_server() {
                 }
             }
             if let Some(task) = result_task {
-                task.abort();
                 let _ = task.await;
             }
         })
@@ -379,7 +381,7 @@ async fn start_server() {
     if let Err(error) = snapshot_task.await {
         tracing::warn!("Snapshot task stopped unexpectedly: {}", error);
     }
-    match state::snapshot::save_snapshot(&registry).await {
+    match state::snapshot::save_finale_snapshot(&registry).await {
         Ok(_) => info!("Final snapshot saved"),
         Err(error) => tracing::warn!("Failed to save final snapshot: {}", error),
     }

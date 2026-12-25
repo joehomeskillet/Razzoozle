@@ -7,6 +7,7 @@ use std::collections::HashMap;
 use std::fs;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
+use tokio::sync::Notify;
 use uuid::Uuid;
 
 use super::{
@@ -39,6 +40,7 @@ pub struct GameRegistry {
     // Pending results survive game removal. A None entry marks a completed write
     // for a game still in the registry, so later checkpoints cannot enqueue it again.
     pub(super) result_outbox: HashMap<String, Option<Arc<PendingGameResult>>>,
+    pub(crate) finale_snapshot_saved: Arc<Notify>,
 }
 
 impl GameRegistry {
@@ -103,6 +105,7 @@ impl GameRegistry {
             socket_to_game: HashMap::new(),
             empty_games: Vec::new(),
             result_outbox: HashMap::new(),
+            finale_snapshot_saved: Arc::new(Notify::new()),
         }
     }
 
