@@ -1,12 +1,14 @@
 /**
  * e2e/stagehand/snapshot-restore.spec.ts — browser rejoin contract
  *
- * The player answers question 1, that browser is closed, and a fresh context
- * rejoins only with the stored player token. The same seat must come back
- * (player footer shows the same username), the host leaderboard score for
- * that seat must still be going (> 0), and question 2 must load.
- * A positive host score without the player view is a failure. So is a rejoin
- * that never reaches question 2. PIN and name are not a fallback.
+ * The player answers question 1. The browser stays open until the result
+ * screen shows the Q1 score in the player footer. It then closes, and a fresh
+ * context rejoins only with the stored player token. The same seat must come
+ * back (player footer shows the same username), that footer must show the
+ * same Q1 score, and question 2 must load. A host score without the player
+ * footer is not a pass. A positive score that is not the captured Q1 score
+ * is not a pass. PIN and name are not a fallback. A missed Q1 result aborts
+ * before the browser closes.
  *
  * Restart conditions: the original player Stagehand is closed; the next
  * Stagehand is a new context; localStorage receives only
@@ -14,9 +16,12 @@
  * Question order is the seeded fixture, question 1 then question 2.
  *
  * Negative controls (this setup only, off unless SNAPSHOT_RESTORE_NEG is set):
- *   block-player-view — do not open the party route; host score is still read
- *   skip-question-2 — do not advance to question 2
- * Both must fail. See snapshot-restore-verdict.mjs.
+ *   block-player-view — do not open the party route. The host must still show
+ *     the captured score, and the token assertion must then fail.
+ *   skip-question-2 — do not click the host forward. Question 2 is still read.
+ *     The question-2 assertion must fail, and the token, seat, and score must
+ *     already be back.
+ * Neither control rewrites a successful observation. See snapshot-restore-verdict.mjs.
  *
  * Run: E2E_PW=… npx tsx e2e/stagehand/snapshot-restore.spec.ts
  */
@@ -26,10 +31,11 @@ import { newStagehand } from './config';
 import { seededQuizIds } from './seed-quiz-id';
 import quizFixture from '../fixtures/all-types-quiz.json';
 import {
+  confirmedQ1Score,
+  displayedScoreMatches,
   finishSnapshotRejoin,
   readRejoinNegControl,
   sameSeatFromFooter,
-  scoreContinuedFromRow,
 } from './snapshot-restore-verdict.mjs';
 
 const BASE_URL = process.env.E2E_BASE_URL ?? 'https://rust.razzoozle.xyz';
@@ -102,15 +108,50 @@ async function waitForRejoinedSeat(page: Page, username: string, timeoutMs: numb
   return { mounted: footerVisible, sameSeat: false };
 }
 
-async function hostScoreContinued(managerPage: Page, username: string): Promise<boolean> {
+async function readFooterText(page: Page): Promise<string> {
+  if (!(await isTestIdVisible(page, 'player-footer'))) return '';
+  return page.locator(testIdSel('player-footer')).innerText();
+}
+
+async function waitForConfirmedQ1Score(playerPage: Page, managerPage: Page): Promise<number> {
+  const deadline = Date.now() + 30_000;
+  while (Date.now() < deadline) {
+    const score = confirmedQ1Score(
+      await readFooterText(playerPage),
+      await isTestIdVisible(playerPage, 'answer-result'),
+    );
+    if (score != null) return score;
+    await managerPage.waitForTimeout(400);
+  }
+  throw new Error(
+    'W6-1 FAIL: timed out before a confirmed Q1 result. Refusing to close the player.',
+  );
+}
+
+async function footerKeepsScore(page: Page, expected: number, timeoutMs: number): Promise<boolean> {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    if (displayedScoreMatches(await readFooterText(page), expected)) return true;
+    await page.waitForTimeout(400);
+  }
+  return false;
+}
+
+async function hostShowsExactScore(
+  managerPage: Page,
+  username: string,
+  expected: number,
+): Promise<boolean> {
   const rowId = `leaderboard-row-${username}`;
+  let nudged = false;
   for (let step = 0; step < 20; step += 1) {
     if (await isTestIdVisible(managerPage, rowId)) {
       const rowText = await managerPage.locator(testIdSel(rowId)).innerText();
-      if (scoreContinuedFromRow(rowText)) return true;
-    } else if (!(await isTestIdVisible(managerPage, 'leaderboard-table'))) {
+      if (displayedScoreMatches(rowText, expected)) return true;
+    } else if (!nudged && !(await isTestIdVisible(managerPage, 'leaderboard-table'))) {
       if (await isTestIdVisible(managerPage, 'next-btn')) {
         await managerPage.locator(testIdSel('next-btn')).click().catch(() => {});
+        nudged = true;
       }
     }
     await managerPage.waitForTimeout(1_200);
@@ -122,18 +163,20 @@ async function playerReachedQuestion2(
   managerPage: Page,
   playerPage: Page,
   question: string,
+  advance: boolean,
 ): Promise<boolean> {
-  for (let step = 0; step < 12; step += 1) {
+  const steps = advance ? 12 : 3;
+  for (let step = 0; step < steps; step += 1) {
     const text = await playerPage
       .locator(testIdSel('question-text'))
       .first()
       .innerText()
       .catch(() => '');
     if (text.includes(question)) return true;
-    if (await isTestIdVisible(managerPage, 'next-btn')) {
+    if (advance && (await isTestIdVisible(managerPage, 'next-btn'))) {
       await managerPage.locator(testIdSel('next-btn')).click().catch(() => {});
     }
-    await managerPage.waitForTimeout(1_200);
+    await managerPage.waitForTimeout(advance ? 1_200 : 400);
   }
   return false;
 }
@@ -218,17 +261,9 @@ async function runSnapshotRestore() {
     const q1Text = await playerPage.locator(testIdSel('question-text')).innerText();
     if (!q1Text.includes(q1.question)) throw new Error(`Expected Q1 "${q1.question}", got "${q1Text}"`);
     await playerPage.locator(testIdSel(`answer-btn-${q1.solutions[0]}`)).click();
-    // Host-side progress (responses or any post-answer state)
-    const answeredDeadline = Date.now() + 30_000;
-    while (Date.now() < answeredDeadline) {
-      if (
-        (await isTestIdVisible(managerPage, 'responses-view')) ||
-        (await isTestIdVisible(managerPage, 'next-btn'))
-      ) {
-        break;
-      }
-      await managerPage.waitForTimeout(400);
-    }
+    // next-btn is already visible while the question is open, so it does not
+    // confirm that the server scored the answer. Close only after the result.
+    const q1Score = await waitForConfirmedQ1Score(playerPage, managerPage);
 
     await playerStagehand.close();
     originalPlayerClosed = true;
@@ -242,9 +277,10 @@ async function runSnapshotRestore() {
     const neg = readRejoinNegControl();
     let tokenPathMounted = false;
     let sameSeat = false;
+    let scoreContinued = false;
 
-    // block-player-view keeps this page off the party route. The host score
-    // is still read, and the verdict must fail.
+    // block-player-view skips only the party route. The captured score is
+    // still read on the host, and the token assertion then fails for real.
     if (neg !== 'block-player-view') {
       await rejoinedPage.goto(BASE_URL);
       await rejoinedPage.evaluate(
@@ -256,14 +292,28 @@ async function runSnapshotRestore() {
       const seat = await waitForRejoinedSeat(rejoinedPage, PLAYER_NAME, 20_000);
       tokenPathMounted = stored === playerToken && seat.mounted;
       sameSeat = stored === playerToken && seat.sameSeat;
+      scoreContinued = await footerKeepsScore(rejoinedPage, q1Score, 8_000);
+    } else {
+      scoreContinued = await hostShowsExactScore(managerPage, PLAYER_NAME, q1Score);
     }
 
-    const scoreContinued = await hostScoreContinued(managerPage, PLAYER_NAME);
-    // skip-question-2 does not click the host forward. Missing question 2 fails.
-    const question2Visible =
-      neg === 'skip-question-2' || !tokenPathMounted || !sameSeat || !scoreContinued
-        ? false
-        : await playerReachedQuestion2(managerPage, rejoinedPage, q2.question);
+    // skip-question-2 skips only the host click. The question text is still read.
+    let question2Visible = false;
+    if (neg === 'skip-question-2') {
+      question2Visible = await playerReachedQuestion2(
+        managerPage,
+        rejoinedPage,
+        q2.question,
+        false,
+      );
+    } else if (neg !== 'block-player-view' && tokenPathMounted && sameSeat && scoreContinued) {
+      question2Visible = await playerReachedQuestion2(
+        managerPage,
+        rejoinedPage,
+        q2.question,
+        true,
+      );
+    }
 
     finishSnapshotRejoin(
       { tokenPathMounted, sameSeat, scoreContinued, question2Visible },
