@@ -310,7 +310,7 @@ const QuestionEditorConfig = ({ excludeTypes }: QuestionEditorConfigProps) => {
                 type="checkbox"
                 checked={currentQuestion.bonus ?? false}
                 onChange={toggleBonus}
-                className="h-4 w-4 rounded border-[var(--line)] accent-[var(--ink-muted)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink-muted)]"
+                className="h-4 w-4 cursor-pointer rounded border-[var(--line)] accent-[var(--ink-muted)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink-muted)]"
               />
               <span className="text-sm font-semibold text-[var(--ink)]">
                 {t("quizz:type.bonusQuestion")}
@@ -321,7 +321,7 @@ const QuestionEditorConfig = ({ excludeTypes }: QuestionEditorConfigProps) => {
                 type="checkbox"
                 checked={currentQuestion.practice ?? false}
                 onChange={togglePractice}
-                className="h-4 w-4 rounded border-[var(--line)] accent-[var(--ink-muted)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink-muted)]"
+                className="h-4 w-4 cursor-pointer rounded border-[var(--line)] accent-[var(--ink-muted)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink-muted)]"
               />
               <span className="text-sm font-semibold text-[var(--ink)]">
                 {t("quizz:type.practiceQuestion")}

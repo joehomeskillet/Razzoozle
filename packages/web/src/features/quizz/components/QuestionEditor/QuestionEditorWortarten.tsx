@@ -161,7 +161,7 @@ const QuestionEditorWortarten = () => {
                     onChange={(e) => handlePosChange(i, Number(e.target.value))}
                     aria-label={`${t("quizz:wortarten.selectLabel")}: ${token}`}
                     disabled={isDisabled}
-                    className={`min-h-11 min-w-11 rounded-lg border border-hairline bg-surface py-2 pr-9 pl-2 text-sm outline-none focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/30 ${
+                    className={`min-h-11 min-w-11 rounded-lg border border-hairline bg-surface py-2 pr-9 pl-2 text-sm outline-none enabled:cursor-pointer focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/30 ${
                       isDisabled
                         ? "cursor-not-allowed text-ink-muted"
                         : "text-ink"

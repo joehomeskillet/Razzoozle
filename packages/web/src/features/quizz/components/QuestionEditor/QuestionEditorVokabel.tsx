@@ -197,7 +197,7 @@ const QuestionEditorVokabel = ({ onReplaced }: Props) => {
                 type="button"
                 onClick={() => removeRow(index)}
                 disabled={rows.length <= 1}
-                className="flex items-center justify-center rounded-lg bg-red-50 p-2 text-red-600 hover:bg-red-100 disabled:cursor-not-allowed disabled:opacity-50"
+                className="flex items-center justify-center rounded-lg bg-red-50 p-2 text-red-600 transition-colors enabled:hover:bg-status-offline-bg enabled:hover:text-status-offline-text disabled:cursor-not-allowed disabled:opacity-50"
                 aria-label={t("quizz:vokabel.removeRow", "Remove row")}
               >
                 <X className="size-4" />
@@ -226,7 +226,7 @@ const QuestionEditorVokabel = ({ onReplaced }: Props) => {
         type="button"
         onClick={createQuestions}
         disabled={!hasInput}
-        className="rounded-lg bg-[var(--color-primary)] px-4 py-2 text-sm font-semibold text-white transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
+        className="rounded-lg bg-[var(--color-primary)] px-4 py-2 text-sm font-semibold text-white transition-colors enabled:hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-50"
       >
         {t("quizz:vokabel.createQuestions", "Create Questions")}
       </button>

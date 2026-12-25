@@ -443,7 +443,7 @@ const QuestionEditorDropPin = () => {
           type="button"
           data-testid="drop-pin-use-image-space"
           onClick={() => (dropped.length > 0 ? setConfirmSwitch(true) : switchToImageSpace())}
-          className="inline-flex min-h-11 items-center justify-center rounded-md border border-line px-3 text-sm font-medium text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
+          className="inline-flex min-h-11 items-center justify-center rounded-md border border-line px-3 text-sm font-medium text-ink transition-colors enabled:hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
         >
           {t("dropPin.useImageSpace")}
         </button>
@@ -550,7 +550,7 @@ const QuestionEditorDropPin = () => {
             type="button"
             onClick={() => apply((list) => list.filter((_, item) => item !== index))}
             disabled={zones.length <= 1}
-            className="inline-flex min-h-11 items-center justify-center rounded border border-line focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)] disabled:opacity-40"
+            className="inline-flex min-h-11 items-center justify-center rounded border border-line transition-colors enabled:hover:bg-status-offline-bg enabled:hover:text-status-offline-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)] disabled:cursor-not-allowed disabled:opacity-40"
             aria-label={t("dropPin.removeZone")}
           >
             <Minus className="h-4 w-4" />
@@ -560,7 +560,7 @@ const QuestionEditorDropPin = () => {
       <button
         type="button"
         onClick={() => apply(zonesAfterAdd)}
-        className="inline-flex min-h-11 items-center justify-center gap-2 rounded-md border border-dashed border-line text-sm font-medium text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
+        className="inline-flex min-h-11 items-center justify-center gap-2 rounded-md border border-dashed border-line text-sm font-medium text-ink transition-colors enabled:hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
         data-testid="droppin-add-zone"
       >
         <Plus className="h-4 w-4" />

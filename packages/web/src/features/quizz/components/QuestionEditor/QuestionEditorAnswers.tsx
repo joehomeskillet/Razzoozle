@@ -175,7 +175,7 @@ const QuestionEditorAnswers = () => {
             onClick={removeAnswer}
             disabled={answers.length <= minAnswers}
             aria-label={removeCountAriaLabel}
-            className="flex size-11 items-center justify-center rounded-lg bg-[var(--surface-4)] text-[var(--ink-medium)] transition-colors hover:bg-[var(--surface-5)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)] disabled:cursor-not-allowed disabled:opacity-40"
+            className="flex size-11 items-center justify-center rounded-lg bg-[var(--surface-4)] text-[var(--ink-medium)] transition-colors enabled:hover:bg-status-offline-bg enabled:hover:text-status-offline-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)] disabled:cursor-not-allowed disabled:opacity-40"
           >
             <Minus className="size-4" />
           </button>
@@ -184,7 +184,7 @@ const QuestionEditorAnswers = () => {
             onClick={addAnswer}
             disabled={isBoolean || answers.length >= maxAnswers}
             aria-label={addCountAriaLabel}
-            className="flex size-11 items-center justify-center rounded-lg bg-[var(--surface-4)] text-[var(--ink-medium)] transition-colors hover:bg-[var(--surface-5)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)] disabled:cursor-not-allowed disabled:opacity-40"
+            className="flex size-11 items-center justify-center rounded-lg bg-[var(--surface-4)] text-[var(--ink-medium)] transition-colors enabled:hover:bg-surface-5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)] disabled:cursor-not-allowed disabled:opacity-40"
           >
             <Plus className="size-4" />
           </button>
@@ -245,12 +245,12 @@ const QuestionEditorAnswers = () => {
                     aria-pressed={isSelected}
                     aria-label={t("quizz:markAnswerCorrectLabel", { label })}
                     aria-describedby={solutionHint ? solutionHintId : undefined}
-                    className="flex size-11 shrink-0 items-center justify-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)] disabled:opacity-40"
+                    className="group flex size-11 shrink-0 items-center justify-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)] disabled:cursor-not-allowed disabled:opacity-40"
                   >
                     <span
                       aria-hidden="true"
                       className={clsx(
-                        "flex size-7 items-center justify-center rounded-full border-2 transition-colors",
+                        "flex size-7 items-center justify-center rounded-full border-2 transition group-enabled:group-hover:shadow-[var(--shadow-flat)]",
                         isSelected
                           ? "border-answer-text bg-[var(--surface)] text-status-online-text"
                           : "border-answer-text/70 bg-[var(--surface)]/30",

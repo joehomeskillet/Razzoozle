@@ -74,7 +74,7 @@ const QuestionEditorAcceptedAnswers = () => {
           disabled={acceptedAnswers.length >= 20}
           aria-label={t("quizz:typeAnswer.addAcceptedAnswer")}
           aria-describedby={acceptedAnswers.length < 1 ? minErrorId : undefined}
-          className="flex size-11 shrink-0 items-center justify-center rounded-lg bg-[var(--surface-4)] text-[var(--ink-medium)] transition-colors hover:bg-[var(--surface-5)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)] disabled:cursor-not-allowed disabled:opacity-40"
+          className="flex size-11 shrink-0 items-center justify-center rounded-lg bg-[var(--surface-4)] text-[var(--ink-medium)] transition-colors enabled:hover:bg-surface-5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)] disabled:cursor-not-allowed disabled:opacity-40"
         >
           <Plus className="size-5" />
         </button>
@@ -116,7 +116,7 @@ const QuestionEditorAcceptedAnswers = () => {
                   aria-label={t("quizz:typeAnswer.removeAcceptedAnswer", {
                     index: i + 1,
                   })}
-                  className="flex size-11 shrink-0 items-center justify-center rounded-lg bg-[var(--surface-4)] text-[var(--ink-medium)] transition-colors hover:bg-[var(--surface-5)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)] disabled:cursor-not-allowed disabled:opacity-40"
+                  className="flex size-11 shrink-0 items-center justify-center rounded-lg bg-[var(--surface-4)] text-[var(--ink-medium)] transition-colors enabled:hover:bg-status-offline-bg enabled:hover:text-status-offline-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)] disabled:cursor-not-allowed disabled:opacity-40"
                 >
                   <Minus className="size-5" />
                 </button>
@@ -160,7 +160,7 @@ const QuestionEditorAcceptedAnswers = () => {
               matchMode: e.target.value as MatchMode,
             })
           }
-          className="min-h-11 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface)] py-2 pl-3 pr-9 text-sm font-medium text-[var(--ink)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
+          className="min-h-11 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface)] py-2 pl-3 pr-9 text-sm font-medium text-[var(--ink)] enabled:cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
         >
           {MATCH_MODES.map((mode) => (
             <option key={mode} value={mode}>

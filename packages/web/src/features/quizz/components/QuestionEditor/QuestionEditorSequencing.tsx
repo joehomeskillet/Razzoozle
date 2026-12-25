@@ -99,7 +99,7 @@ const QuestionEditorSequencing = () => {
             aria-label={t("quizz:sequencing.addItem", {
               defaultValue: "Add item",
             })}
-            className="focus-visible:ring-primary/30 flex size-10 shrink-0 items-center justify-center rounded-lg bg-gray-200 text-gray-600 transition-colors hover:bg-gray-300 focus-visible:ring-2 focus-visible:outline-none disabled:opacity-40"
+            className="focus-visible:ring-primary/30 flex size-10 shrink-0 items-center justify-center rounded-lg bg-gray-200 text-gray-600 transition-colors enabled:hover:bg-surface-5 focus-visible:ring-2 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-40"
           >
             <Plus className="size-5" />
           </button>
@@ -115,7 +115,7 @@ const QuestionEditorSequencing = () => {
                 aria-label={t("quizz:sequencing.moveUp", {
                   defaultValue: "Move up",
                 })}
-                className="focus-visible:ring-primary/30 flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-lg bg-gray-200 text-gray-600 transition-colors hover:bg-gray-300 focus-visible:ring-2 focus-visible:outline-none disabled:opacity-40"
+                className="focus-visible:ring-primary/30 flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-lg bg-gray-200 text-gray-600 transition-colors enabled:hover:bg-surface-5 focus-visible:ring-2 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-40"
               >
                 <ArrowUp className="size-4" />
               </button>
@@ -128,7 +128,7 @@ const QuestionEditorSequencing = () => {
                 aria-label={t("quizz:sequencing.moveDown", {
                   defaultValue: "Move down",
                 })}
-                className="focus-visible:ring-primary/30 flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-lg bg-gray-200 text-gray-600 transition-colors hover:bg-gray-300 focus-visible:ring-2 focus-visible:outline-none disabled:opacity-40"
+                className="focus-visible:ring-primary/30 flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-lg bg-gray-200 text-gray-600 transition-colors enabled:hover:bg-surface-5 focus-visible:ring-2 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-40"
               >
                 <ArrowDown className="size-4" />
               </button>
@@ -147,7 +147,7 @@ const QuestionEditorSequencing = () => {
                 aria-label={t("quizz:sequencing.removeItem", {
                   defaultValue: "Remove item",
                 })}
-                className="focus-visible:ring-primary/30 flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-lg bg-gray-200 text-gray-600 transition-colors hover:bg-gray-300 focus-visible:ring-2 focus-visible:outline-none disabled:opacity-40"
+                className="focus-visible:ring-primary/30 flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-lg bg-gray-200 text-gray-600 transition-colors enabled:hover:bg-status-offline-bg enabled:hover:text-status-offline-text focus-visible:ring-2 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-40"
               >
                 <Minus className="size-5" />
               </button>

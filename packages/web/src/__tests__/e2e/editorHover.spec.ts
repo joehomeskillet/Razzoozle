@@ -1,0 +1,320 @@
+// Real-browser hover of the question editor controls (H27 to H29): locked
+// controls stay still, active ones react once, removing shows the danger pair,
+// and touch leaves no hover behind. Needs no server.
+// Run from packages/web: playwright test --config src/__tests__/e2e/playwright.config.ts editorHover
+// Set HOVER_SHOTS_DIR to keep screenshots.
+import { join } from "node:path"
+import { fileURLToPath } from "node:url"
+
+import { expect, test, type Locator, type Page } from "@playwright/test"
+import tailwindcss from "@tailwindcss/vite"
+import { build } from "vite"
+
+const SRC = fileURLToPath(new URL("../../", import.meta.url))
+const FIXTURE_URL = "https://editor-hover-fixture.invalid/"
+const ENTRY = "editor-hover-fixture"
+const SOCKET = "editor-hover-socket"
+
+const fixture = { js: "", css: "" }
+
+test.beforeAll(async () => {
+  test.setTimeout(180_000)
+  const bundle = await build({
+    root: join(SRC, ".."),
+    configFile: false,
+    envDir: false,
+    logLevel: "error",
+    resolve: {
+      alias: {
+        "@razzoozle/web/features/game/contexts/socket-context": SOCKET,
+        "@razzoozle/web": SRC.replace(/\/$/, ""),
+        "@razzoozle/common": join(SRC, "../../common/src"),
+      },
+    },
+    plugins: [
+      tailwindcss(),
+      {
+        name: ENTRY,
+        enforce: "pre",
+        resolveId(id) {
+          if (id === ENTRY || id === SOCKET) return `\0${id}`
+        },
+        load(id) {
+          if (id === `\0${SOCKET}`) return `
+            const noop = () => {}
+            const socket = { connected: true, emit: noop, on: noop, off: noop, onAny: noop, offAny: noop }
+            export const socketClient = socket
+            export const getClientId = () => "client-0"
+            export const useSocket = () => ({ socket, isConnected: true, clientId: "client-0", reconnect: noop })
+            export const useEvent = noop
+          `
+          if (id !== `\0${ENTRY}`) return
+          return `
+          import "@razzoozle/web/index.css"
+          import { createElement as el } from "react"
+          import { createRoot } from "react-dom/client"
+          import Select from "@razzoozle/web/components/Select"
+          import QuestionEditor from "@razzoozle/web/features/quizz/components/QuestionEditor"
+          import QuizzEditorSidebar from "@razzoozle/web/features/quizz/components/QuizzEditorSidebar"
+          import { QuizzEditorProvider } from "@razzoozle/web/features/quizz/contexts/quizz-editor-context"
+          import i18n from "@razzoozle/web/i18n"
+
+          window.renderEditor = async (questions) => {
+            await i18n.changeLanguage("en")
+            createRoot(document.getElementById("root")).render(
+              el(QuizzEditorProvider, { initialData: { id: "quiz-1", subject: "Animals", questions } },
+                el(Select, { "data-testid": "select" }, el("option", null, "One")),
+                el(Select, { "data-testid": "select-locked", disabled: true }, el("option", null, "One")),
+                el(QuizzEditorSidebar),
+                el(QuestionEditor),
+              ),
+            )
+          }
+        `
+        },
+      },
+    ],
+    build: {
+      write: false,
+      assetsInlineLimit: Infinity,
+      target: "esnext",
+      rolldownOptions: { input: ENTRY, output: { codeSplitting: false } },
+    },
+  })
+  if (!("output" in bundle)) throw new Error("Expected a single bundle")
+  for (const file of bundle.output) {
+    if (file.type === "chunk") fixture.js += file.code
+    else if (file.fileName.endsWith(".css")) fixture.css += String(file.source)
+  }
+})
+
+type Question = Record<string, unknown>
+
+const openEditor = async (page: Page, ...questions: Question[]) => {
+  await page.route("**/*", (route) =>
+    route.request().url() === FIXTURE_URL
+      ? route.fulfill({
+          contentType: "text/html",
+          body: '<!doctype html><html lang="en"><head><meta name="viewport" content="width=device-width"></head><body><div id="root" class="console-shell"></div></body></html>',
+        })
+      : route.abort(),
+  )
+  await page.goto(FIXTURE_URL)
+  await page.addStyleTag({ content: fixture.css })
+  // End colours at once; the duration is Tailwind's default.
+  await page.addStyleTag({ content: "*, ::before, ::after { transition: none !important; animation: none !important }" })
+  await page.addScriptTag({ type: "module", content: fixture.js })
+  await page.waitForFunction(() => "renderEditor" in window)
+  await page.evaluate(
+    (list) => (window as unknown as { renderEditor: (_: unknown) => Promise<void> }).renderEditor(list),
+    questions.map((question) => ({ question: "Which one?", cooldown: 5, time: 20, ...question })),
+  )
+  await expect(page.locator("main")).toBeVisible()
+}
+
+const shoot = async (target: Locator, name: string) => {
+  const dir = process.env.HOVER_SHOTS_DIR
+  if (dir) await target.screenshot({ path: join(dir, `${name}.png`) })
+}
+
+const look = (locator: Locator) =>
+  locator.evaluate((element) => {
+    const { backgroundColor, color, boxShadow, opacity, filter, cursor } = getComputedStyle(element)
+    const { x, y, width, height } = element.getBoundingClientRect()
+    return { backgroundColor, color, boxShadow, opacity, filter, cursor, box: [x, y, width, height] }
+  })
+
+/** Style at rest and with the mouse on the centre, plus whether the mouse really hit it. */
+const hover = async (page: Page, target: Locator, shown = target) => {
+  await target.scrollIntoViewIfNeeded()
+  await page.mouse.move(0, 0)
+  const rest = await look(shown)
+  const { x, y, width, height } = (await target.boundingBox())!
+  await page.mouse.move(x + width / 2, y + height / 2)
+  expect(await target.evaluate((element) => element.matches(":hover"))).toBe(true)
+  return { rest, over: await look(shown) }
+}
+
+const REMOVE = { backgroundColor: "rgb(254, 226, 226)", color: "rgb(153, 27, 27)" }
+
+const expectLocked = async (page: Page, target: Locator) => {
+  await expect(target).toBeDisabled()
+  const { rest, over } = await hover(page, target)
+  expect(over).toEqual(rest)
+  expect(over.cursor).toBe("not-allowed")
+}
+
+const expectRemoves = async (page: Page, target: Locator) => {
+  await expect(target).toBeEnabled()
+  const { rest, over } = await hover(page, target)
+  expect(rest).not.toMatchObject(REMOVE)
+  expect(over).toEqual({ ...rest, ...REMOVE })
+}
+
+/** Only the surface changes, and not to the danger colour. */
+const expectNeutral = async (page: Page, target: Locator) => {
+  await expect(target).toBeEnabled()
+  const { rest, over } = await hover(page, target)
+  expect(over.backgroundColor).not.toBe(rest.backgroundColor)
+  expect(over.backgroundColor).not.toBe(REMOVE.backgroundColor)
+  expect(over).toEqual({ ...rest, backgroundColor: over.backgroundColor })
+}
+
+const PIXEL = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='90'/%3E"
+const choice = (count: number) => ({
+  type: "choice",
+  answers: ["Basel", "Bern", "Genf", "Lugano"].slice(0, count),
+  solutions: [0],
+})
+const slot = (count: number) => ({ options: ["a", "b", "c"].slice(0, count), correctIndex: 0 })
+const items = (count: number) => {
+  const list = ["1", "2", "3"].slice(0, count).map((id) => ({ id, label: id }))
+  return { type: "sequencing", items: list, correctOrder: list.map(({ id }) => id), sequencingDraft: "4" }
+}
+const zone = { x: 0.1, y: 0.1, w: 0.2, h: 0.2 }
+
+// Removing is locked at the minimum and turns to the danger pair above it.
+const removals: { type: string; least: Question; more: Question }[] = [
+  { type: "choice", least: choice(2), more: choice(3) },
+  {
+    type: "type-answer",
+    least: { type: "type-answer", acceptedAnswers: ["a"] },
+    more: { type: "type-answer", acceptedAnswers: ["a", "b"] },
+  },
+  {
+    type: "sentence-builder",
+    least: { type: "sentence-builder", chunks: ["a", "b"] },
+    more: { type: "sentence-builder", chunks: ["a", "b", "c"] },
+  },
+  { type: "sequencing", least: items(2), more: items(3) },
+  {
+    type: "fill-blank",
+    least: { type: "fill-blank", slots: [slot(2)], segments: ["", ""] },
+    more: { type: "fill-blank", slots: [slot(3), slot(3)], segments: ["", "", ""] },
+  },
+  {
+    type: "matching",
+    least: { type: "matching", leftItems: [{ label: "l", ...slot(2) }] },
+    more: { type: "matching", leftItems: [{ label: "l", ...slot(3) }, { label: "r", ...slot(3) }] },
+  },
+  {
+    type: "drop-pin",
+    least: { type: "drop-pin", media: { type: "image", url: PIXEL }, hotspotSpace: "image", hotspots: [zone] },
+    more: { type: "drop-pin", media: { type: "image", url: PIXEL }, hotspotSpace: "image", hotspots: [zone, zone] },
+  },
+]
+const minus = (page: Page) => page.locator("main button:has(svg.lucide-minus)")
+
+for (const { type, least, more } of removals) {
+  test(`${type}: removing is still while locked and shows danger while active`, async ({ page }) => {
+    await openEditor(page, least)
+    for (const button of await minus(page).all()) await expectLocked(page, button)
+    await openEditor(page, more)
+    const active = await minus(page).all()
+    expect(active.length).toBeGreaterThan(0)
+    for (const button of active) await expectRemoves(page, button)
+    await shoot(page.locator("main"), `${type}-remove`)
+  })
+
+  test(`${type}: adding hovers with a neutral surface`, async ({ page }) => {
+    await openEditor(page, more)
+    const plus = await page.locator("main button:has(svg.lucide-plus)").all()
+    expect(plus.length).toBeGreaterThan(0)
+    for (const button of plus) await expectNeutral(page, button)
+    await shoot(page.locator("main"), `${type}-add`)
+  })
+}
+
+test("a full answer list locks adding", async ({ page }) => {
+  await openEditor(page, choice(4))
+  await expectLocked(page, page.locator("main button:has(svg.lucide-plus)"))
+})
+
+for (const question of [items(3), { type: "sentence-builder", chunks: ["a", "b", "c"] }]) {
+  test(`${question.type}: move buttons react only when they can move`, async ({ page }) => {
+    await openEditor(page, question)
+    const up = page.locator("main button:has(svg.lucide-arrow-up)")
+    const down = page.locator("main button:has(svg.lucide-arrow-down)")
+    await expectLocked(page, up.first())
+    await expectNeutral(page, up.last())
+    await expectNeutral(page, down.first())
+    await expectLocked(page, down.last())
+  })
+}
+
+test("primary editor actions hover only while they can run", async ({ page }) => {
+  await openEditor(page, { type: "sentence-builder", chunks: ["a", "b"] })
+  const generate = page.getByRole("button", { name: "Auto-generate" })
+  await expectNeutral(page, generate)
+  await generate.locator("..").locator("input").fill("")
+  await expectLocked(page, generate)
+
+  await openEditor(page, { type: "vokabelliste" })
+  const create = page.getByRole("button", { name: "Create Questions" })
+  const remove = page.locator("main button:has(svg.lucide-x)")
+  await expectLocked(page, create)
+  await expectLocked(page, remove)
+  await page.getByPlaceholder("Word", { exact: true }).fill("Hund")
+  await expectNeutral(page, create)
+  await page.locator("main button:has(svg.lucide-plus)").click()
+  await expectRemoves(page, remove.first())
+})
+
+test("the correct-answer switch lifts its mark and keeps its surface", async ({ page }) => {
+  await openEditor(page, choice(2))
+  const toggle = page.locator("main button[aria-pressed]").nth(1)
+  const mark = toggle.locator("span")
+  for (const pressed of ["false", "true"]) {
+    await expect(toggle).toHaveAttribute("aria-pressed", pressed)
+    await expect(mark.locator("svg")).toHaveCount(pressed === "true" ? 1 : 0)
+    const { rest, over } = await hover(page, toggle, mark)
+    expect(over.boxShadow).not.toBe(rest.boxShadow)
+    expect(over).toEqual({ ...rest, boxShadow: over.boxShadow })
+    await shoot(page.locator("main"), `correct-${pressed}`)
+    await toggle.click()
+  }
+})
+
+test("a slide reacts on its own surface, not under its action buttons", async ({ page }) => {
+  await openEditor(page, choice(2), choice(3))
+  for (const slide of await page.locator("[id^=slide-][role=button]").all()) {
+    const { rest, over } = await hover(page, slide)
+    expect(over).toEqual({ ...rest, backgroundColor: "rgb(243, 244, 246)" })
+    expect(over.cursor).toBe("pointer")
+    await shoot(slide.locator(".."), "slide")
+    await slide.locator("..").getByRole("checkbox").hover()
+    expect(await look(slide)).toEqual(rest)
+  }
+})
+
+test("selects and checkboxes show the pointer unless locked", async ({ page }) => {
+  await openEditor(page, { type: "type-answer", acceptedAnswers: ["a"] })
+  const cursor = async (locator: Locator) => (await look(locator)).cursor
+  expect(await cursor(page.getByTestId("select"))).toBe("pointer")
+  expect(await cursor(page.getByTestId("select-locked"))).toBe("not-allowed")
+  expect(await cursor(page.locator("main select"))).toBe("pointer")
+  const boxes = page.locator("aside label input[type=checkbox]")
+  await expect(boxes).toHaveCount(2)
+  for (const box of await boxes.all()) {
+    expect(await cursor(box)).toBe("pointer")
+    expect(await cursor(box.locator(".."))).toBe("pointer")
+  }
+})
+
+test.describe("touch", () => {
+  test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } })
+
+  test("a tap leaves no hover colour behind", async ({ page }) => {
+    await openEditor(page, choice(2))
+    const add = page.locator("main button:has(svg.lucide-plus)")
+    const remove = minus(page)
+    const rest = await look(add)
+    await add.tap()
+    await add.tap()
+    await expect(add).toBeDisabled()
+    expect((await look(add)).backgroundColor).toBe(rest.backgroundColor)
+    await remove.tap()
+    await expect(add).toBeEnabled()
+    expect((await look(remove)).backgroundColor).toBe(rest.backgroundColor)
+  })
+})
