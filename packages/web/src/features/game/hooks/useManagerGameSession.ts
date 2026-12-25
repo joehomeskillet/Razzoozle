@@ -43,12 +43,18 @@ export const useManagerGameSession = (
 ) => {
   const { onConnect, onReset, reconnectIfConnected } = options
   const { socket } = useSocket()
-  const { status, experienceTransition, setGameId, setStatus, setPlayers, setTotalPlayers, resetStatus, setExperienceTransition } =
+  const { status, experienceTransition, setGameId, setStatus, setPlayers, setTotalPlayers, resetStatus, setExperienceTransition, setFlowerBattleWinnerTeamIds } =
     useManagerStore()
   const { setQuestionStates } = useQuestionStore()
 
   useEvent(EVENTS.EXPERIENCE.TRANSITION, (data: ExperienceTransition) => {
     setExperienceTransition(data)
+  })
+
+  useEvent(EVENTS.FLOWER_BATTLE.GAME_COMPLETED, (payload) => {
+    if ("winnerTeamIds" in payload) {
+      setFlowerBattleWinnerTeamIds(payload.winnerTeamIds)
+    }
   })
 
   useEvent(EVENTS.GAME.STATUS, ({ name, data }) => {
