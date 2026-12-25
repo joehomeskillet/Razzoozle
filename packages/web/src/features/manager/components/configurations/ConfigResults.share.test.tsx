@@ -6,7 +6,7 @@ import { act } from "react"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 
 import ConfigResults from "./ConfigResults"
-import { mount, reply, resetHarness, sent, toast } from "./testHarness"
+import { mount, reply, resetHarness, sent, setConnected, toast } from "./testHarness"
 
 // Radix portals into document.body and restores focus on a timer. The shared
 // test document has neither events nor focus, so this file supplies them.
@@ -717,7 +717,12 @@ it("copies the public link once after confirmation and returns focus", async () 
   expect(document.activeElement).toBe(button)
 })
 
-it("opens a finished result while nothing is being shared", async () => {
+it("opens a finished result while nothing is being shared and ignores unsolicited replies", async () => {
+  await reply(EVENTS.RESULTS.DATA, { id: "result-1" })
+  expect(resultModal()?.textContent ?? null).toBeNull()
+
+  await click(openRowButton(0))
+  expect(sent(EVENTS.RESULTS.GET)).toEqual(["result-1"])
   await reply(EVENTS.RESULTS.DATA, { id: "result-1" })
 
   expect(dialogs()).toHaveLength(0)
@@ -758,6 +763,65 @@ it("ignores a pending detail reply even if it arrives after the share dialog clo
   expect(resultModal()?.textContent ?? null).toBeNull()
 
   await click(openRowButton(0))
+  await reply(EVENTS.RESULTS.DATA, { id: "result-1" })
+  expect(resultModal()?.textContent).toBe("result-1")
+})
+
+it("coalesces double clicks on the same row and keeps share dismissal clean", async () => {
+  await click(openRowButton(0))
+  await click(openRowButton(0))
+  expect(sent(EVENTS.RESULTS.GET)).toEqual(["result-1"])
+
+  const shareB = await openShare(1)
+  await reply(EVENTS.RESULTS.DATA, { id: "result-1" })
+
+  await click(dialogButton("common:cancel"))
+  await settle()
+
+  expect(dialogs()).toHaveLength(0)
+  expect(resultModal()?.textContent ?? null).toBeNull()
+  expect(document.activeElement).toBe(shareB)
+})
+
+it("shows the open reply when a discarded result is opened again, without a second request", async () => {
+  await click(openRowButton(0))
+  await openShare(1)
+  await click(dialogButton("common:cancel"))
+  await settle()
+
+  await click(openRowButton(0))
+  expect(sent(EVENTS.RESULTS.GET)).toEqual(["result-1"])
+
+  await reply(EVENTS.RESULTS.DATA, { id: "result-1" })
+  expect(resultModal()?.textContent).toBe("result-1")
+})
+
+it("shows only the result opened last", async () => {
+  await click(openRowButton(0))
+  await click(openRowButton(1))
+  expect(sent(EVENTS.RESULTS.GET)).toEqual(["result-1", "result-2"])
+
+  await reply(EVENTS.RESULTS.DATA, { id: "result-1" })
+  expect(resultModal()?.textContent ?? null).toBeNull()
+  await reply(EVENTS.RESULTS.DATA, { id: "result-2" })
+  expect(resultModal()?.textContent).toBe("result-2")
+})
+
+it.each([
+  ["a refused request", () => reply(EVENTS.MANAGER.ERROR_MESSAGE, "errors:results.notFound")],
+  [
+    "a lost connection",
+    async () => {
+      await setConnected(false)
+      await setConnected(true)
+    },
+  ],
+])("requests the same result again after %s", async (_reason, end) => {
+  await click(openRowButton(0))
+  await end()
+
+  await click(openRowButton(0))
+  expect(sent(EVENTS.RESULTS.GET)).toEqual(["result-1", "result-1"])
   await reply(EVENTS.RESULTS.DATA, { id: "result-1" })
   expect(resultModal()?.textContent).toBe("result-1")
 })

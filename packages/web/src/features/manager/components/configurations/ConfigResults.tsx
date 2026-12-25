@@ -25,7 +25,7 @@ import { useConfig } from "@razzoozle/web/features/manager/contexts/config-conte
 import { useEntitySelection } from "@razzoozle/web/features/manager/hooks/useEntitySelection"
 import { BarChart3, SearchX, Share2, Trash2 } from "lucide-react"
 import { motion, useReducedMotion } from "motion/react"
-import { useCallback, useMemo, useRef, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import toast from "react-hot-toast"
 import { useTranslation } from "react-i18next"
 
@@ -56,7 +56,7 @@ const localDateKey = (iso: string) => {
 }
 
 const ConfigResults = () => {
-  const { socket } = useSocket()
+  const { socket, isConnected } = useSocket()
   const { results } = useConfig()
   const [selectedResult, setSelectedResult] = useState<GameResult | null>(null)
   const [search, setSearch] = useState("")
@@ -67,11 +67,10 @@ const ConfigResults = () => {
   } | null>(null)
   const [pendingShareId, setPendingShareId] = useState<string | null>(null)
   const shareReturnFocus = useRef<HTMLElement | null>(null)
-  const shareOpen = useRef(false)
-  // Opening Teilen discards in-flight detail requests so late replies open
-  // neither over the dialog nor after it closes.
-  const pendingDetailIds = useRef(new Set<string>())
-  const discardedDetailIds = useRef(new Set<string>())
+  // Results whose details are on their way, at most one request each.
+  const openDetailIds = useRef(new Set<string>())
+  // The result to show once its details arrive. Opening Teilen clears it.
+  const wantedDetailId = useRef<string | null>(null)
   const [bulkConfirm, setBulkConfirm] = useState(false)
   const [typeConfirmValue, setTypeConfirmValue] = useState("")
   const { t } = useTranslation()
@@ -79,9 +78,16 @@ const ConfigResults = () => {
   const { busy: bulkProcessing, enqueue } = useAckQueue(
     EVENTS.MANAGER.ERROR_MESSAGE,
     (message) => {
+      // The error names no result, so every row may be requested again.
+      if (message === "errors:results.notFound") openDetailIds.current.clear()
       if (message.startsWith("errors:results.")) toast.error(t(message))
     },
   )
+
+  useEffect(() => {
+    // Replies to the old connection no longer arrive.
+    if (!isConnected) openDetailIds.current.clear()
+  }, [isConnected])
 
   const filteredResults = useMemo(() => {
     const q = search.trim().toLowerCase()
@@ -103,19 +109,17 @@ const ConfigResults = () => {
   useEvent(
     EVENTS.RESULTS.DATA,
     useCallback((data) => {
-      pendingDetailIds.current.delete(data.id)
-      if (shareOpen.current) {
-        discardedDetailIds.current.delete(data.id)
-        return
-      }
-      if (discardedDetailIds.current.delete(data.id)) return
+      openDetailIds.current.delete(data.id)
+      if (wantedDetailId.current !== data.id) return
+      wantedDetailId.current = null
       setSelectedResult(data)
     }, []),
   )
 
   const handleOpen = (id: string) => () => {
-    discardedDetailIds.current.delete(id)
-    pendingDetailIds.current.add(id)
+    wantedDetailId.current = id
+    if (openDetailIds.current.has(id)) return
+    openDetailIds.current.add(id)
     socket.emit(EVENTS.RESULTS.GET, id)
   }
 
@@ -192,18 +196,13 @@ const ConfigResults = () => {
       trigger && typeof (trigger as HTMLElement).focus === "function"
         ? (trigger as HTMLElement)
         : null
-    for (const detailId of pendingDetailIds.current) {
-      discardedDetailIds.current.add(detailId)
-    }
-    pendingDetailIds.current.clear()
-    shareOpen.current = true
+    wantedDetailId.current = null
     setPendingShareId(id)
   }
 
   const dismissShare = () => {
     const returnFocus = shareReturnFocus.current
     shareReturnFocus.current = null
-    shareOpen.current = false
     setPendingShareId(null)
     // After the dialog unmounts. Radix restores focus on a timer as well.
     if (returnFocus) setTimeout(() => returnFocus.focus(), 0)
