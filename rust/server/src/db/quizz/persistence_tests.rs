@@ -124,7 +124,8 @@ async fn r1_quiz_persistence_guards_revisions_and_approval() {
             canonical.clone(),
             None,
             true,
-            Some(owner)
+            Some(owner),
+            &[],
         )
         .await
         .unwrap(),
@@ -325,6 +326,10 @@ async fn duplicate_copies_both_labels_and_preserves_the_source() {
     let (pool, source, owner, labels) = duplicate_fixture().await;
     let copy = format!("{source}-copy");
     let theme = Some("cx02-theme".to_string());
+    let (_, label_ids) = get_quiz_for_duplication(&pool, &source, Some(owner))
+        .await
+        .unwrap()
+        .unwrap();
     let result = duplicate_quiz(
         &pool,
         &source,
@@ -335,6 +340,7 @@ async fn duplicate_copies_both_labels_and_preserves_the_source() {
         theme.clone(),
         false,
         Some(owner),
+        &label_ids,
     )
     .await;
     let connection = pool.as_ref().unwrap();
@@ -351,6 +357,66 @@ async fn duplicate_copies_both_labels_and_preserves_the_source() {
 
 #[tokio::test]
 #[ignore = "requires disposable PostgreSQL"]
+async fn duplicate_keeps_the_labels_from_the_validated_question_snapshot() {
+    let (pool, source, owner, labels) = duplicate_fixture().await;
+    let copy = format!("{source}-copy");
+    let old_questions = json!([{"question": "Old", "time": 20, "cooldown": 5}]);
+    update_quiz(
+        &pool,
+        &source,
+        "Source",
+        old_questions,
+        None,
+        Some(owner),
+        None,
+    )
+    .await
+    .unwrap();
+    let (quiz, label_ids) = get_quiz_for_duplication(&pool, &source, Some(owner))
+        .await
+        .unwrap()
+        .unwrap();
+    let questions = serde_json::to_value(&quiz.questions).unwrap();
+
+    update_quiz(
+        &pool,
+        &source,
+        "Updated",
+        json!([{"question": "New", "time": 20, "cooldown": 5}]),
+        None,
+        Some(owner),
+        None,
+    )
+    .await
+    .unwrap();
+    db::assign_labels(&pool, "quizz", &source, &labels[1..])
+        .await
+        .unwrap();
+
+    let result = duplicate_quiz(
+        &pool,
+        &source,
+        Some(owner),
+        &copy,
+        "Copy",
+        questions,
+        None,
+        false,
+        Some(owner),
+        &label_ids,
+    )
+    .await;
+    let copied_labels = assigned_labels(pool.as_ref().unwrap(), &copy).await;
+    let saved_copy = get_quiz(&pool, &copy, Some(owner)).await.unwrap();
+    remove_duplicate_fixture(&pool, &source, &copy, &[owner], &labels).await;
+
+    assert_eq!(result, Ok(copy));
+    assert_eq!(saved_copy.unwrap().0.questions, quiz.questions);
+    assert_eq!(copied_labels, labels);
+}
+
+#[tokio::test]
+#[ignore = "requires disposable PostgreSQL"]
 async fn duplicate_rejects_a_source_owned_by_someone_else() {
     let (pool, source, owner, labels) = duplicate_fixture().await;
     let copy = format!("{source}-copy");
@@ -362,6 +428,10 @@ async fn duplicate_rejects_a_source_owned_by_someone_else() {
     )
     .await
     .unwrap();
+    assert!(get_quiz_for_duplication(&pool, &source, Some(other))
+        .await
+        .unwrap()
+        .is_none());
     let result = duplicate_quiz(
         &pool,
         &source,
@@ -372,6 +442,7 @@ async fn duplicate_rejects_a_source_owned_by_someone_else() {
         None,
         false,
         Some(other),
+        &labels,
     )
     .await;
     let saved_copy = get_quiz(&pool, &copy, None).await.unwrap();
@@ -409,6 +480,7 @@ async fn duplicate_rolls_back_when_copying_labels_fails() {
         None,
         false,
         Some(owner),
+        &labels,
     )
     .await;
     sqlx::query(&format!(
