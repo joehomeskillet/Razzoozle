@@ -169,7 +169,7 @@ const formatSlots = (question: QuestionResult, selected: unknown[]): string => {
       if (i === answers.length) return text
 
       return text + fillBlankSpace(text, "before") + answers[i] + fillBlankSpace(segments[i + 1], "after")
-    }).join("").trim()
+    }).join("").replace(/\s+/g, " ").trim()
   }
 
   return answers.join("; ")

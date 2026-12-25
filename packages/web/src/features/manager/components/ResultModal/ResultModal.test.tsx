@@ -18,7 +18,7 @@ vi.mock("react-i18next", () => ({
   useTranslation: () => ({
     t: (key: string, options?: { value: string }) => {
       if (key === "manager:result.stats.median") return german.result.stats.median.replace("{{value}}", options!.value)
-      if (key === "manager:result.table.answered" || key === "manager:result.table.answer") {
+      if (key === "manager:result.table.answer") {
         return (german.result.table as Record<string, string>)[key.split(".").at(-1)!]
       }
       return key
@@ -191,6 +191,7 @@ it.each([
 
 it.each([
   [["Die Katze", "auf dem Sofa."], "Die Katze sitzt auf dem Sofa."],
+  [["Die Katze ", " auf dem Sofa."], "Die Katze sitzt auf dem Sofa."],
   [["Die Katze (", ")."], "Die Katze (sitzt)."],
   [["Die Katze", "!"], "Die Katze sitzt!"],
 ])("uses word and punctuation spacing around the blank in %j", (segments, sentence) => {

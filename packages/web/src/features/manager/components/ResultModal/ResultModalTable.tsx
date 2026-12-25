@@ -132,7 +132,7 @@ const ResultModalTable = () => {
                   {t("manager:result.table.player")}
                 </th>
                 <th role="columnheader" className={headCell}>
-                  {t("manager:result.table.answered")}
+                  {t("manager:result.table.answer")}
                 </th>
                 <th role="columnheader" className={headCell}>
                   {t("manager:result.table.correctIncorrect")}
