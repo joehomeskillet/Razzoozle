@@ -973,7 +973,8 @@
       "removed": "Chiave rimossa",
       "emptyHeadline": "Nessun provider esterno",
       "empty": "L'amministratore non ha ancora configurato alcun provider di IA esterno.",
-      "remove": "Rimuovi"
+      "remove": "Rimuovi",
+      "unavailable": "Le chiavi personali non sono configurate su questa istanza. Non devi fare nulla."
     },
     "welcome": "Benvenuto"
   },

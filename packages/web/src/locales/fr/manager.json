@@ -973,7 +973,8 @@
       "removed": "Clé supprimée",
       "emptyHeadline": "Aucun fournisseur externe",
       "empty": "L'administrateur n'a pas encore configuré de fournisseur d'IA externe.",
-      "remove": "Supprimer"
+      "remove": "Supprimer",
+      "unavailable": "Les clés personnelles ne sont pas configurées sur cette instance. Tu n’as rien à faire."
     },
     "welcome": "Bienvenue"
   },

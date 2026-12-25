@@ -266,7 +266,11 @@
     "testFailed": "Impossibile connettersi al provider IA.",
     "saveFailed": "Impossibile salvare le impostazioni IA.",
     "unsupported": "Questa funzione non è supportata dal provider selezionato.",
-    "unsupportedType": "L'IA non può generare domande di questo tipo."
+    "unsupportedType": "L'IA non può generare domande di questo tipo.",
+    "userKeysUnavailable": "Le chiavi IA personali non sono configurate su questa istanza.",
+    "userKeyOperationFailed": "Non è stato possibile elaborare le tue chiavi IA. Riprova.",
+    "invalidUserKeyProvider": "Scegli un fornitore di IA valido.",
+    "invalidUserKey": "Inserisci una chiave API da 1 a 400 caratteri."
   },
   "back": "Torna alla home",
   "detail": {
