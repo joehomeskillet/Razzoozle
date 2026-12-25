@@ -666,25 +666,38 @@ impl Game {
         }
     }
 
-    /// Milliseconds remaining until `deadline_instant` on tokio's clock — 0 if
-    /// no question is currently live or the deadline has already passed. This
+    /// Seconds remaining until `deadline_instant` on tokio's clock — 0 if no
+    /// question is currently live or the deadline has already passed. This
     /// is what the lifecycle's per-question tick loop polls once a second to
     /// decide whether to keep counting down or resolve (see the field doc on
     /// `deadline_instant` for why tokio's clock, not wall-clock `SystemTime`).
-    pub fn remaining_answer_ms(&self) -> i64 {
+    /// Rounded up like the clients' own countdown: 0 means the time is really
+    /// over, never up to 999 ms early.
+    pub fn remaining_answer_secs(&self) -> i32 {
         match self.deadline_instant {
             Some(deadline) => deadline
                 .saturating_duration_since(tokio::time::Instant::now())
-                .as_millis() as i64,
+                .as_nanos()
+                .div_ceil(1_000_000_000) as i32,
             None => 0,
         }
+    }
+
+    /// Whether an answer still counts. The phase alone is not enough: it stays
+    /// SelectAnswer while a FlowerBattle target vote delays the reveal. Check it
+    /// under the same lock that records the answer.
+    pub fn answer_window_open(&self) -> bool {
+        self.engine.phase == GamePhase::SelectAnswer
+            && self
+                .deadline_instant
+                .is_some_and(|deadline| tokio::time::Instant::now() < deadline)
     }
 
     /// `manager:adjustTimer`: shifts BOTH clock representations of the current
     /// question's answer-window deadline by `delta_seconds` (may be negative).
     /// `deadline_ms` (wall-clock, client-facing) and `deadline_instant`
     /// (tokio-clock, drives the actual server tick loop via
-    /// `remaining_answer_ms`) MUST move together, or the moment the reveal
+    /// `remaining_answer_secs`) MUST move together, or the moment the reveal
     /// really fires and what clients are told about it desync. No-op on
     /// `deadline_instant` when no question is currently live.
     pub fn shift_deadline(&mut self, delta_seconds: i64) {
