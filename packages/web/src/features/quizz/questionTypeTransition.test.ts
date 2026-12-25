@@ -172,6 +172,30 @@ describe("buildTypePatch", () => {
     expect(patch.solutions).toEqual([0, 2])
   })
 
+  it.each([
+    ["boolean", ["a", "b", "c"], [1, 0], [1]],
+    ["choice", ["a", "b", "c"], [2, 0], [2]],
+    ["choice", ["a", "b"], [5, 1], [1]],
+    ["choice", ["a", "b"], [5], [0]],
+    ["multiple-select", ["a", "b", "c"], [0, 0, 2, 7], [0, 2]],
+    ["multiple-select", ["a", "b"], [1, 1], [0, 1]],
+  ] as const)("switches to %s with answers %j and solutions %j → %j", (next, answers, solutions, kept) => {
+    const from = next === "multiple-select" ? "choice" : "multiple-select"
+    const patch = buildTypePatch({ type: from, answers: [...answers], solutions: [...solutions] }, next)
+
+    expect(patch.solutions).toEqual(kept)
+  })
+
+  it.each([
+    ["boolean", [0]],
+    ["choice", [0]],
+    ["multiple-select", [0, 1]],
+  ] as const)("does not read word classes as answers when switching to %s", (next, solutions) => {
+    const current = { type: "wortarten" as const, tokens: ["Hund", "rennt"], solutions: [1, 0, 1, 5] }
+
+    expect(buildTypePatch(current, next).solutions).toEqual(solutions)
+  })
+
   it("should transition to type-answer with defaults", () => {
     const current = fixtures.choice
     const patch = buildTypePatch(current, "type-answer")
@@ -622,6 +646,18 @@ describe("getClearedNonEmptyFields", () => {
     const patch = buildTypePatch(current, "boolean")
     expect(patch.answers).toEqual(["Wahr", "Falsch"])
     expect(getClearedNonEmptyFields(current, patch)).toContain("answers")
+  })
+
+  it("warns about word pairs, not about an empty word list", () => {
+    const lost = (word: string) => {
+      const current = {
+        type: "vokabelliste" as const,
+        vokabel: { rows: [{ word, translation: "" }], direction: "translation-to-word" as const },
+      }
+      return getClearedNonEmptyFields(current, buildTypePatch(current, "choice"))
+    }
+    expect(lost("Hund")).toEqual(["vokabel"])
+    expect(lost(" ")).toEqual([])
   })
 
   it("uses the active locale for boolean labels", () => {

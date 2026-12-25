@@ -70,6 +70,8 @@ const FIELD_LABELS: Record<string, string> = {
   disabledTokens: "quizz:typechange.fieldLabels.disabledTokens",
   tolerance: "quizz:typechange.fieldLabels.tolerance",
   decimals: "quizz:typechange.fieldLabels.decimals",
+  question: "quizz:question.inputLabel",
+  vokabel: "quizz:vokabel.wordList",
 }
 
 interface QuestionEditorConfigProps {
@@ -216,7 +218,10 @@ const QuestionEditorConfig = ({ excludeTypes }: QuestionEditorConfigProps) => {
             icon={<Clock className="size-4" />}
             label={t("quizz:question.config.questionDisplay")}
           />
+          {/* Keyed per question: an uncommitted entry must not reach the next slide.
+              The panel itself stays mounted, it holds drafts for all questions. */}
           <ConfigNumberInput
+            key={currentQuestion.id}
             value={currentQuestion.cooldown}
             min={COOLDOWN_MIN}
             max={COOLDOWN_MAX}
@@ -237,6 +242,7 @@ const QuestionEditorConfig = ({ excludeTypes }: QuestionEditorConfigProps) => {
             label={t("quizz:question.config.answerTime")}
           />
           <ConfigNumberInput
+            key={currentQuestion.id}
             value={currentQuestion.time}
             min={TIME_MIN}
             max={TIME_MAX}

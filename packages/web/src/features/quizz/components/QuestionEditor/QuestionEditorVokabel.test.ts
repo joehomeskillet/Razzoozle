@@ -36,6 +36,17 @@ describe("planVokabelReplacement", () => {
     expect(plan?.questions[0]).not.toHaveProperty("answers")
   })
 
+  it.each(["bonus", "practice"] as const)("keeps the %s flag of the list", (flag) => {
+    const plan = planVokabelReplacement(
+      "list-1",
+      [{ word: "Hund", translation: "chien" }, { word: "Katze", translation: "chat" }],
+      "word-to-translation",
+      { cooldown: 7, time: 30, [flag]: true },
+    )
+
+    expect(plan?.questions.map((question) => question[flag])).toEqual([true, true])
+  })
+
   it("returns null when no pair is complete", () => {
     expect(
       planVokabelReplacement("list-1", [{ word: "Hund", translation: " " }], "translation-to-word", {

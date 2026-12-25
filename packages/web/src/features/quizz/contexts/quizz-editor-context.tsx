@@ -1,4 +1,5 @@
 import type { Question, QuizzWithId } from "@razzoozle/common/types/game"
+import type { VokabelDraft } from "@razzoozle/web/features/quizz/questionTypeTransition"
 import {
   createContext,
   useCallback,
@@ -11,6 +12,8 @@ import { v7 as uuid } from "uuid"
 
 export type QuestionWithId = Question & {
   id: string
+  /** Editor-only: stored in local drafts, dropped by projectQuestionForSave. */
+  vokabel?: VokabelDraft
 }
 
 interface QuizzEditorContextType {

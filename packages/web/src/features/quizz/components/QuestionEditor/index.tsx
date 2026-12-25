@@ -4,7 +4,8 @@ import { useQuizzEditor } from "@razzoozle/web/features/quizz/contexts/quizz-edi
 import QuestionEditorAcceptedAnswers from "@razzoozle/web/features/quizz/components/QuestionEditor/QuestionEditorAcceptedAnswers"
 import QuestionEditorAnswers from "@razzoozle/web/features/quizz/components/QuestionEditor/QuestionEditorAnswers"
 import QuestionEditorConfig from "@razzoozle/web/features/quizz/components/QuestionEditor/QuestionEditorConfig"
-import QuestionEditorMedia from "@razzoozle/web/features/quizz/components/QuestionEditor/QuestionEditorMedia"
+import { QuestionEditorMediaView } from "@razzoozle/web/features/quizz/components/QuestionEditor/QuestionEditorMedia/QuestionEditorMedia"
+import { useMediaGeneration } from "@razzoozle/web/features/quizz/components/QuestionEditor/QuestionEditorMedia/useMediaGeneration"
 import QuestionEditorSentence from "@razzoozle/web/features/quizz/components/QuestionEditor/QuestionEditorSentence"
 import QuestionEditorFillBlank from "@razzoozle/web/features/quizz/components/QuestionEditor/QuestionEditorFillBlank"
 import QuestionEditorMatching from "@razzoozle/web/features/quizz/components/QuestionEditor/QuestionEditorMatching"
@@ -67,6 +68,8 @@ interface QuestionEditorProps {
  */
 const QuestionEditor = ({ excludeTypes }: QuestionEditorProps) => {
   const { currentQuestion } = useQuizzEditor()
+  // A vocabulary list hides the media card; a running request has to survive that.
+  const mediaGeneration = useMediaGeneration()
 
   const isSlider = currentQuestion.type === "slider"
   const isTypeAnswer = currentQuestion.type === "type-answer"
@@ -89,7 +92,7 @@ const QuestionEditor = ({ excludeTypes }: QuestionEditorProps) => {
         {!isVokabelliste && (
           <Reveal index={1}>
             <div className="overflow-hidden rounded-2xl bg-white shadow-sm [&_audio]:max-w-full [&_img]:max-w-full [&_video]:max-w-full">
-              <QuestionEditorMedia />
+              <QuestionEditorMediaView generation={mediaGeneration} />
             </div>
           </Reveal>
         )}

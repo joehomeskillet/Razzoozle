@@ -1,16 +1,14 @@
 import type { Question } from "@razzoozle/common/types/game"
 import { useQuizzEditor } from "@razzoozle/web/features/quizz/contexts/quizz-editor-context"
+import type { VokabelDraft } from "@razzoozle/web/features/quizz/questionTypeTransition"
 import { useTranslation } from "react-i18next"
-import { useState } from "react"
 import { X, Plus } from "lucide-react"
 import clsx from "clsx"
 
-interface VokabelRow {
-  word: string
-  translation: string
+const EMPTY_DRAFT: VokabelDraft = {
+  rows: [{ word: "", translation: "" }],
+  direction: "word-to-translation",
 }
-
-export type VokabelDirection = "word-to-translation" | "translation-to-word"
 
 /**
  * Build the type-answer questions that replace one vocabulary list.
@@ -18,9 +16,9 @@ export type VokabelDirection = "word-to-translation" | "translation-to-word"
  */
 export function planVokabelReplacement(
   id: string,
-  rows: VokabelRow[],
-  direction: VokabelDirection,
-  timings: { cooldown: number; time: number },
+  rows: VokabelDraft["rows"],
+  direction: VokabelDraft["direction"],
+  settings: Pick<Question, "cooldown" | "time" | "bonus" | "practice">,
 ): { id: string; questions: Question[] } | null {
   const questions: Question[] = []
 
@@ -35,8 +33,10 @@ export function planVokabelReplacement(
       question: prompt,
       acceptedAnswers: [answer],
       matchMode: "normalized",
-      cooldown: timings.cooldown,
-      time: timings.time,
+      cooldown: settings.cooldown,
+      time: settings.time,
+      bonus: settings.bonus,
+      practice: settings.practice,
     })
   }
 
@@ -45,14 +45,17 @@ export function planVokabelReplacement(
 }
 
 const QuestionEditorVokabel = () => {
-  const { currentQuestion, replaceQuestionWithMany } = useQuizzEditor()
+  const { currentQuestion, currentIndex, updateQuestion, replaceQuestionWithMany } =
+    useQuizzEditor()
   const { t } = useTranslation("quizz")
-  const [rows, setRows] = useState<VokabelRow[]>([
-    { word: "", translation: "" },
-  ])
-  const [direction, setDirection] = useState<
-    "word-to-translation" | "translation-to-word"
-  >("word-to-translation")
+  const draft = currentQuestion.vokabel ?? EMPTY_DRAFT
+  const { rows, direction } = draft
+
+  const updateDraft = (changes: Partial<VokabelDraft>) => {
+    updateQuestion(currentIndex, { vokabel: { ...draft, ...changes } })
+  }
+
+  const setRows = (next: VokabelDraft["rows"]) => updateDraft({ rows: next })
 
   const addRow = () => {
     setRows([...rows, { word: "", translation: "" }])
@@ -75,10 +78,12 @@ const QuestionEditorVokabel = () => {
   }
 
   const createQuestions = () => {
-    const plan = planVokabelReplacement(currentQuestion.id, rows, direction, {
-      cooldown: currentQuestion.cooldown,
-      time: currentQuestion.time,
-    })
+    const plan = planVokabelReplacement(
+      currentQuestion.id,
+      rows,
+      direction,
+      currentQuestion,
+    )
     if (!plan) return
     replaceQuestionWithMany(plan.id, plan.questions)
   }
@@ -96,7 +101,7 @@ const QuestionEditorVokabel = () => {
         <div className="flex gap-2">
           <button
             type="button"
-            onClick={() => setDirection("word-to-translation")}
+            onClick={() => updateDraft({ direction: "word-to-translation" })}
             className={clsx(
               "flex-1 rounded-lg px-3 py-2 text-sm font-semibold transition-colors",
               direction === "word-to-translation"
@@ -108,7 +113,7 @@ const QuestionEditorVokabel = () => {
           </button>
           <button
             type="button"
-            onClick={() => setDirection("translation-to-word")}
+            onClick={() => updateDraft({ direction: "translation-to-word" })}
             className={clsx(
               "flex-1 rounded-lg px-3 py-2 text-sm font-semibold transition-colors",
               direction === "translation-to-word"
