@@ -1,16 +1,13 @@
 // What Chrome 100 and iOS 16.0 paint: both lack color-mix(), so a translucent
 // utility such as bg-field-ink/5 falls back to the solid colour.
-import { readFile } from "node:fs/promises"
-import { createRequire } from "node:module"
-import { dirname } from "node:path"
-import { fileURLToPath } from "node:url"
+import { paint } from "@razzoozle/web/__tests__/legacyPaint"
 import type { CommonStatusDataMap } from "@razzoozle/common/types/game/status"
 import SoloLeaderboard from "@razzoozle/web/features/game/components/SoloLeaderboard"
+import FilterPill from "@razzoozle/web/components/manager/FilterPill"
 import { DropPinReveal } from "@razzoozle/web/features/game/components/stage/DropPinReveal"
 import PlayerFinished from "@razzoozle/web/features/game/components/states/PlayerFinished"
 import type { ReactNode } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
-import { compile } from "tailwindcss"
 import { afterEach, expect, it, vi } from "vitest"
 
 vi.mock("react-i18next", () => ({
@@ -27,41 +24,6 @@ vi.mock("@razzoozle/web/features/game/components/answers/imageContain", async (o
 }))
 
 afterEach(() => vi.unstubAllGlobals())
-
-const require = createRequire(import.meta.url)
-const INDEX_CSS = fileURLToPath(new URL("index.css", import.meta.url))
-
-/** Colours the product stylesheet gives an element at rest without color-mix(). */
-async function paint(className: string) {
-  const compiler = await compile(await readFile(INDEX_CSS, "utf8"), {
-    base: dirname(INDEX_CSS),
-    loadStylesheet: async (id, base) => {
-      const path = id === "tailwindcss"
-        ? require.resolve("tailwindcss/index.css")
-        : createRequire(`${base}/`).resolve(id)
-      return { path, base: dirname(path), content: await readFile(path, "utf8") }
-    },
-    loadModule: async (id, base) => {
-      const path = createRequire(`${base}/`).resolve(id)
-      return { path, base: dirname(path), module: (await import(path)).default }
-    },
-  })
-  const names = className.split(/\s+/)
-  const css = compiler.build(names)
-  const colors: Record<string, string> = {}
-  for (const name of names) {
-    // The rule of a plain utility up to its first nested block. The color-mix()
-    // variant sits in an @supports block of its own.
-    const selector = `.${name.replace(/[^\w-]/g, "\\$&")} {`
-    const start = css.indexOf(`  ${selector}`)
-    if (start < 0) continue
-    const body = css.slice(start + selector.length + 2).split(/[{}]/)[0]
-    for (const [, property, value] of body.matchAll(/^\s*(color|background-color): ([^;]+);/gm)) {
-      colors[property] = value
-    }
-  }
-  return colors
-}
 
 const classOf = (node: ReactNode, element: RegExp) => {
   const tag = element.exec(renderToStaticMarkup(node))?.[0] ?? ""
@@ -119,4 +81,12 @@ it("labels the new-game link with the contrast colour of the themed primary", as
     "background-color": "var(--color-primary)",
     color: "var(--primary-contrast-text)",
   })
+})
+
+it("shows the count of the active filter", async () => {
+  const count = classOf(<FilterPill active count={7} onClick={() => {}}>Alle</FilterPill>, /<span[^>]*>7</)
+  const { color, "background-color": background } = await paint(count)
+  expect(color).toBeTruthy()
+  expect(background).toBeTruthy()
+  expect(background).not.toBe(color)
 })

@@ -618,6 +618,9 @@
     },
     "templates": {
       "delete": "Delete template",
+      "deleteConfirm": "Do you really want to delete \"{{name}}\"? This cannot be undone.",
+      "importError": "Invalid template file",
+      "readError": "Could not read the file",
       "apply": "Apply",
       "edit": "Edit",
       "emptyHeadline": "No templates yet",

@@ -618,6 +618,9 @@
     },
     "templates": {
       "delete": "Vorlage löschen",
+      "deleteConfirm": "Möchtest du «{{name}}» wirklich löschen? Diese Aktion kann nicht rückgängig gemacht werden.",
+      "importError": "Ungültige Vorlagen-Datei",
+      "readError": "Datei konnte nicht gelesen werden",
       "apply": "Anwenden",
       "edit": "Bearbeiten",
       "emptyHeadline": "Noch keine Vorlagen",

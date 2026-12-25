@@ -3,6 +3,7 @@ import {
   flushAct,
   type DomElement,
 } from "@razzoozle/web/experiences/shared/test-utils/dom-shim"
+import { paint } from "@razzoozle/web/__tests__/legacyPaint"
 import { act, type PropsWithChildren } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
@@ -12,6 +13,7 @@ import TemplatePickerDialog from "./TemplatePickerDialog"
 const api = vi.hoisted(() => ({
   createTemplate: vi.fn(),
   createQuizFromTemplate: vi.fn(),
+  formatTemplateApiError: (_error: unknown, _t: unknown, key: string) => key,
   listTemplates: vi.fn(),
   navigate: vi.fn(),
   role: "admin" as "admin" | "user",
@@ -50,7 +52,13 @@ beforeEach(() => {
   const createElement = doc.createElement
   Object.assign(doc, {
     createElement: (tag: string) => {
-      const element = Object.assign(createElement(tag), { focus: vi.fn() })
+      const element = Object.assign(createElement(tag), {
+        focus: vi.fn(),
+        insertBefore: (child: DomElement, next: DomElement) => {
+          child.parentNode = element
+          element.children.splice(element.children.indexOf(next), 0, child)
+        },
+      })
       if (tag === "select") Object.defineProperty(element, "options", { get: () => element.children })
       return element
     },
@@ -84,6 +92,22 @@ it("saves a new template as a draft and opens its editor", async () => {
   expect(api.navigate).toHaveBeenCalledWith({
     to: "/manager/template/$templateId", params: { templateId: "draft" },
   })
+})
+
+it("shows a readable server error on phones without color-mix()", async () => {
+  api.createTemplate.mockRejectedValue(new Error("offline"))
+  await flushAct(() => root.render(<TemplateMetaDialog open onOpenChange={vi.fn()} onSaved={vi.fn()} />))
+  const find = (test: (node: DomElement) => boolean) => descendants(container).find(test)!
+  act(() => propsOf(find((node) => node.getAttribute("id") === "template-name")).onChange({ target: { value: "Draft" } }))
+  await flushAct(() =>
+    propsOf(find((node) => node.getAttribute("data-testid") === "template-meta-form")).onSubmit({ preventDefault: vi.fn() }),
+  )
+
+  const error = propsOf(find((node) => node.tagName === "DIV" && propsOf(node).children === "templates.saveError"))
+  const { color, "background-color": background } = await paint(error.className)
+  expect(color).toBeTruthy()
+  expect(background).toBeTruthy()
+  expect(background).not.toBe(color)
 })
 
 it("offers Edit for drafts and Use only for templates the server can turn into quizzes", async () => {

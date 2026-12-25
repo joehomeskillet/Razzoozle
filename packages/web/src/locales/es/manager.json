@@ -421,6 +421,9 @@
     },
     "templates": {
       "delete": "Eliminar plantilla",
+      "deleteConfirm": "¿Seguro que quieres eliminar \"{{name}}\"? Esta acción no se puede deshacer.",
+      "importError": "Archivo de plantilla no válido",
+      "readError": "No se pudo leer el archivo",
       "apply": "Aplicar",
       "edit": "Editar",
       "emptyHeadline": "Aún no hay plantillas",
