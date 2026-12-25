@@ -704,6 +704,8 @@ async function runLiveCapture(config, stagingDir) {
       const startTarget = byName.get("start")
       hostContext = await captureContext(browser, config, startTarget)
       const hostPage = await hostContext.newPage()
+      // The lobby shows the join address. Never publish the address of the test instance.
+      await hostPage.addInitScript(() => { window.__RAZZ_JOIN_BASE = "https://razzoozle.example" })
       game = await liveGame.openLiveGame(hostPage, {
         questions: SWISS_QUIZ_QUESTIONS,
         experienceMode: "classic",
