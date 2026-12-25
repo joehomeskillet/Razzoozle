@@ -129,6 +129,15 @@ describe("isAnswerCorrect", () => {
   })
 
   describe("type-answer", () => {
+    it.each([
+      ["Katze🐈", "Katze", true],
+      ["abcdefghijklmnopqr🐈", "XYcdefghijklmnopqr🐈", false],
+    ])("scores a legacy fuzzy answer against %s by code point", (accepted, answerText, correct) => {
+      const question = makeQuestion({ type: "type-answer", acceptedAnswers: [accepted], matchMode: "fuzzy" })
+
+      expect(isAnswerCorrect(question, { playerName: "Ada", answerId: null, answerText })).toBe(correct)
+    })
+
     it("returns true for normalized match", () => {
       const question = makeQuestion({
         type: "type-answer",

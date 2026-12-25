@@ -1,5 +1,6 @@
 import { isUnscoredQuestionType, MEDIA_TYPES } from "@razzoozle/common/constants"
 import type { QuestionResult } from "@razzoozle/common/types/game"
+import { decimalPlaces, sliderDefaultStep } from "@razzoozle/common/utils/slider"
 import Markdown from "@razzoozle/web/components/Markdown"
 import Badge from "@razzoozle/web/components/manager/Badge"
 import { answerLabel } from "@razzoozle/web/features/game/utils/answers"
@@ -97,11 +98,14 @@ const ResultModalAnswers = () => {
   const sliderGuesses = isSlider
     ? questionResult.playerAnswers.map((pa) => pa.answerId).filter((v): v is number => v !== null)
     : []
-  const sliderAvg = sliderGuesses.length
-    ? Math.round(
-        sliderGuesses.reduce((s, v) => s + v, 0) / sliderGuesses.length,
-      )
-    : null
+  let sliderAvg: number | null = null
+  if (sliderGuesses.length) {
+    const { min = 0, max = 0, step = sliderDefaultStep(min, max) } = questionResult
+    // Keep two more places than the grid to show means between selectable values.
+    const places = Math.max(decimalPlaces(min), decimalPlaces(step)) + 2
+    const mean = sliderGuesses.reduce((sum, value) => sum + value, 0) / sliderGuesses.length
+    sliderAvg = places > 100 ? mean : Number(mean.toFixed(places))
+  }
   const unit = questionResult.unit ? ` ${questionResult.unit}` : ""
 
   const rows: AnswerRow[] = [

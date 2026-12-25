@@ -45,7 +45,7 @@ const ResultModalHeader = () => {
       questionNo: t("manager:result.table.questionNo"),
       question: t("manager:result.table.question", { defaultValue: "Frage" }),
       player: t("manager:result.table.player"),
-      answer: t("manager:result.table.answered", { defaultValue: "Antwort" }),
+      answer: t("manager:result.table.answer"),
       correct: t("manager:result.table.correctIncorrect", {
         defaultValue: "Korrekt",
       }),

@@ -142,6 +142,7 @@
     },
     "table": {
       "answered": "已作答",
+      "answer": "答案",
       "correct": " 正确",
       "correctIncorrect": "正确 / 错误",
       "incorrect": " 错误",

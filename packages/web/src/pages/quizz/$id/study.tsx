@@ -12,6 +12,7 @@ import { FillBlankDisplay } from "@razzoozle/web/features/game/components/displa
 import { MatchingDisplay } from "@razzoozle/web/features/game/components/displays/MatchingDisplay"
 import { SequencingDisplay } from "@razzoozle/web/features/game/components/displays/SequencingDisplay"
 import { AnswerRevealPanel } from "@razzoozle/web/features/game/components/stage/AnswerRevealPanel"
+import { fillBlankSpace } from "@razzoozle/web/features/game/utils/fill-blank-spacing"
 import { fetchWithAuth } from "@razzoozle/web/lib/api"
 import { createFileRoute, useNavigate, useParams } from "@tanstack/react-router"
 import { Check } from "lucide-react"
@@ -20,11 +21,6 @@ import { useTranslation } from "react-i18next"
 
 type StudyQuestion = Question & { explanation?: string }
 type StudyError = "statusError" | "networkError" | "game:study.assignmentOpen" | "game:study.gameLive" | "game:study.denied"
-
-// Teachers type the parts around a blank without edge spaces. A space goes in,
-// except where a bracket, quote or punctuation mark belongs to the word.
-const OPENS_WORD = /(?:[([{'’„]|(?:^|\s)["“«‘])$/
-const CLOSES_WORD = /^(?:[.,;:!?…)\]}、。，！？；：'’»]|["“”](?!\p{L}))/u
 
 const StudyPage = () => {
   const { id } = useParams({ from: "/quizz/$id/study" })
@@ -120,11 +116,11 @@ const StudyPage = () => {
               {options.map((option, i) => (
                 <Fragment key={i}>
                   {q.segments?.[i]}
-                  {OPENS_WORD.test(q.segments?.[i] ?? "") ? "" : " "}
+                  {fillBlankSpace(q.segments?.[i], "before")}
                   <strong className="rounded-md bg-state-correct box-decoration-clone px-1.5 py-0.5 text-state-correct-text">
                     {option}
                   </strong>
-                  {CLOSES_WORD.test(q.segments?.[i + 1] ?? "") ? "" : " "}
+                  {fillBlankSpace(q.segments?.[i + 1], "after")}
                 </Fragment>
               ))}
               {q.segments[options.length]}
