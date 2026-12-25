@@ -666,3 +666,62 @@ async fn stalled_login_queries_answer_before_the_client_gives_up() {
     );
     server.abort();
 }
+
+#[tokio::test]
+async fn player_names_stay_out_of_the_login_log() {
+    use crate::socket::test_support::{capture_logs, captured_logs};
+
+    let (clients, io, sockets, server) = PollingSocketClient::connect_many(2).await;
+    let (registry, class_game_id, _) = class_registry().await;
+    let (_database, pool) = FakeDatabase::start(Reply::Rows, Reply::Rows).await;
+    register_login(&sockets[0], handler_ctx(&registry, &io, "tablet", pool));
+    let free_text_game_id = {
+        let mut registry = registry.write().await;
+        let game_id = create_test_game(&mut registry);
+        let game = registry.get_game_by_id(&game_id).unwrap();
+        game.lock()
+            .unwrap()
+            .add_player("taken".into(), "other".into(), "Zebrafink".into(), None)
+            .unwrap();
+        game_id
+    };
+    register_login(&sockets[1], handler_ctx(&registry, &io, "new-tablet", None));
+
+    capture_logs();
+    clients[0]
+        .emit(constants::player::LOGIN, alice_login(&class_game_id))
+        .await;
+    let events = poll_through(
+        &clients[0],
+        &[
+            constants::game::ERROR_MESSAGE,
+            constants::game::TOTAL_PLAYERS,
+        ],
+    )
+    .await;
+    assert!(
+        events
+            .iter()
+            .any(|(event, _)| event == constants::game::SUCCESS_JOIN),
+        "{events:?}"
+    );
+    let logs = captured_logs();
+    assert!(logs.contains("Player joined game"), "{logs}");
+    assert!(logs.contains(&class_game_id), "{logs}");
+    assert!(!logs.contains("Alice"), "{logs}");
+
+    clients[1]
+        .emit(
+            constants::player::LOGIN,
+            json!({ "gameId": free_text_game_id, "data": { "username": "Zebrafink" } }),
+        )
+        .await;
+    assert_eq!(
+        clients[1].poll_events().await,
+        vec![(constants::game::ERROR_MESSAGE.into(), json!(DUPLICATE_NAME))]
+    );
+    let logs = captured_logs();
+    assert!(logs.contains("check=duplicate_name"), "{logs}");
+    assert!(!logs.contains("Zebrafink"), "{logs}");
+    server.abort();
+}

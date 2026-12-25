@@ -18,30 +18,77 @@ use super::metrics::CLIENT_EVENTS_TOTAL;
 const CAP_SHORT: usize = 200; // clientId, name, url, pin, reason
 const CAP_TEXT: usize = 2000; // message, context
 
+// ── Log codes ──
+// Anyone can post these events, and their free text can hold a student name, a
+// PIN or a token. Only these fixed codes reach the log line.
+const LOG_CODES: &[&str] = &[
+    // Join failures the server reports to players
+    "errors:auth.invalidInviteCode",
+    "errors:auth.usernameTooLong",
+    "errors:auth.usernameTooShort",
+    "errors:game.alreadyJoined",
+    "errors:game.duplicateName",
+    "errors:game.gameEnded",
+    "errors:game.gameFull",
+    "errors:game.invalidCredentials",
+    "errors:game.invalidPayload",
+    "errors:game.locked",
+    "errors:game.notFound",
+    "errors:game.playerAlreadyConnected",
+    "errors:game.playerNotFound",
+    "errors:game.serverBusy",
+    // JavaScript error names, as in "Uncaught TypeError: …"
+    "Error",
+    "RangeError",
+    "ReferenceError",
+    "SyntaxError",
+    "TypeError",
+];
+
+fn log_client_id<S: serde::Serializer>(client_id: &str, serializer: S) -> Result<S::Ok, S::Error> {
+    serializer.serialize_str(&super::logs::log_device_ref(client_id))
+}
+
+/// Serializes free text as its fixed code, or as "other".
+fn log_code<S: serde::Serializer>(text: &str, serializer: S) -> Result<S::Ok, S::Error> {
+    let text = text.trim_start_matches("Uncaught ");
+    let name = text.split_once(": ").map_or(text, |(name, _)| name);
+    let code = LOG_CODES.iter().find(|code| **code == name);
+    serializer.serialize_str(code.unwrap_or(&"other"))
+}
+
 // ── Event types (from packages/common/src/validators/client-events.ts) ──
+// Serialized only for the log line.
 #[derive(Debug, Clone, Deserialize, Serialize)]
 #[serde(tag = "type")]
 pub enum ClientEvent {
     #[serde(rename = "client-error")]
     ClientError {
+        #[serde(serialize_with = "log_client_id")]
         clientId: String,
+        #[serde(serialize_with = "log_code")]
         message: String,
-        #[serde(skip_serializing_if = "Option::is_none")]
+        // Accepted and size-checked, but kept out of the log line.
+        #[serde(skip_serializing)]
         context: Option<String>,
         #[serde(skip_serializing_if = "Option::is_none")]
         ts: Option<i64>,
     },
     #[serde(rename = "join-failure")]
     JoinFailure {
+        #[serde(serialize_with = "log_client_id")]
         clientId: String,
-        #[serde(skip_serializing_if = "Option::is_none")]
+        // Accepted and size-checked, but kept out of the log line.
+        #[serde(skip_serializing)]
         pin: Option<String>,
+        #[serde(serialize_with = "log_code")]
         reason: String,
         #[serde(skip_serializing_if = "Option::is_none")]
         ts: Option<i64>,
     },
     #[serde(rename = "socket-reconnect")]
     SocketReconnect {
+        #[serde(serialize_with = "log_client_id")]
         clientId: String,
         attempts: i32,
         #[serde(skip_serializing_if = "Option::is_none")]
@@ -49,6 +96,7 @@ pub enum ClientEvent {
     },
     #[serde(rename = "answer-latency")]
     AnswerLatency {
+        #[serde(serialize_with = "log_client_id")]
         clientId: String,
         latencyMs: i32,
         #[serde(skip_serializing_if = "Option::is_none")]
@@ -448,9 +496,10 @@ mod tests {
             ts: Some(1234567890),
         };
 
-        // Verify event serializes correctly
+        // The log line keeps a short device reference, not the raw client id.
         let serialized = serde_json::to_string(&event).expect("should serialize");
-        assert!(serialized.contains("test-client"));
+        assert!(!serialized.contains("test-client"));
+        assert!(serialized.contains(&crate::http::logs::log_device_ref("test-client")));
         assert!(serialized.contains("\"type\":\"answer-latency\""));
     }
 }

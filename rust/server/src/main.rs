@@ -119,6 +119,13 @@ async fn shutdown_signal() {
 }
 
 /// Start the server with the given configuration.
+fn log_client_connected(client_id: &str) {
+    info!(
+        "Client connected: client_id={}",
+        http::logs::log_device_ref(client_id)
+    );
+}
+
 async fn start_server() {
     // fmt layer (stdout, unchanged behaviour) + ADDITIVE ring layer: every
     // event is also mirrored (redacted) into the bounded DEV log ring that
@@ -252,7 +259,7 @@ async fn start_server() {
                 .and_then(|v| v.as_str())
                 .map(|s| s.to_string());
 
-            info!("Client connected: client_id={}", client_id);
+            log_client_connected(&client_id);
 
             // Modular handlers (one file each under src/socket/). Migrating incrementally;
             // handlers not yet moved stay inline below.
@@ -522,6 +529,36 @@ mod host_token_tests {
 
         // But admin bypass still works for legacy games
         assert!(is_game_host(&game, &payload, "any-client-id", Some(&admin)));
+    }
+}
+
+#[cfg(test)]
+mod client_connection_log_tests {
+    use super::log_client_connected;
+    use crate::socket::test_support::{capture_logs, captured_logs};
+
+    #[test]
+    fn connection_log_uses_a_short_stable_device_ref() {
+        let raw = "Zebrafink 482913 synthetic-token";
+        capture_logs();
+        log_client_connected(raw);
+        log_client_connected(raw);
+        log_client_connected("other-device");
+        let logs = captured_logs();
+        let refs: Vec<&str> = logs
+            .lines()
+            .filter_map(|line| line.split("client_id=").nth(1))
+            .map(str::trim)
+            .collect();
+        assert_eq!(refs.len(), 3, "{logs}");
+        assert_eq!(refs[0], refs[1]);
+        assert_ne!(refs[0], refs[2]);
+        assert_ne!(refs[0], raw);
+        assert_eq!(refs[0].len(), 12);
+        assert!(refs[0].chars().all(|c| c.is_ascii_hexdigit()), "{logs}");
+        assert!(!logs.contains("Zebrafink"), "{logs}");
+        assert!(!logs.contains("482913"), "{logs}");
+        assert!(!logs.contains("synthetic-token"), "{logs}");
     }
 }
 
