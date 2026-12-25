@@ -165,12 +165,22 @@ for (const viewport of [phone, laptop, projector]) {
       const first = table.getByTestId("leaderboard-row-DZ-Alessandra")
       await expect(first.getByRole("status")).toBeVisible()
       await shoot(page, `leaderboard-${role}`)
-      if (viewport === phone) await expectNames(table.locator('span[title^="DZ-"]'), 3)
       await expectVisible(table.locator("../h2"))
       await expectVisible(first)
-      await table.evaluate(el => el.scrollTo(0, el.scrollHeight))
-      await expectVisible(table.getByTestId("leaderboard-row-Spielerin 25"))
-      await shoot(page, `leaderboard-end-${role}`)
+      if (viewport === phone) {
+        await expectNames(table.locator('span[title^="DZ-"]'), 3)
+        await table.evaluate(el => el.scrollTo(0, el.scrollHeight))
+        await expectVisible(table.getByTestId("leaderboard-row-Spielerin 25"))
+        await shoot(page, `leaderboard-end-${role}`)
+      } else {
+        const hint = page.getByText(/^und \d+ weitere(?: Person)?$/)
+        await expectVisible(hint)
+        const visibleRows = table.locator("[data-ranking-row]:visible")
+        await expect(visibleRows.last()).toBeInViewport({ ratio: 1 })
+        const remaining = leaderboard.length - await visibleRows.count()
+        expect(remaining).toBeGreaterThan(0)
+        await expect(hint).toHaveText(remaining === 1 ? "und 1 weitere Person" : `und ${remaining} weitere`)
+      }
     })
   }
 }

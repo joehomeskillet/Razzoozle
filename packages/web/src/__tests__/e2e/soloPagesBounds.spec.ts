@@ -464,29 +464,33 @@ for (const [width, height, deviceScaleFactor] of [[375, 667, 2], [390, 844, 3], 
       await shoot(page, "404")
     })
 
-    if (width === 375 || width === 390 || width === 440) {
-      test("solo keeps answer geometry and dims unpicked tiles without transparency", async ({ page }) => {
-        await open(page, "/quizz/demo/solo")
+    for (const mode of ["solo", "practice"]) {
+      test(`${mode} keeps answer geometry and dims unpicked tiles without transparency`, async ({ page }) => {
+        await open(page, `/quizz/demo/${mode}`)
         await page.getByRole("textbox").fill("Lena")
         await page.getByRole("button", { name: game.startGame }).click()
         const question = page.getByTestId("question-text")
         const picked = page.getByTestId("solo-choice-tile-0").getByRole("button")
         const other = page.getByTestId("solo-choice-tile-1").getByRole("button")
+        const next = page.getByRole("button", { name: game.solo.next, exact: true })
         await expect(picked).toBeEnabled()
+        await expect(next).toBeHidden()
         await page.evaluate(() => document.fonts.ready)
         const questionBefore = await question.boundingBox()
         const answerBefore = await other.boundingBox()
         const answerColor = await other.evaluate(el => getComputedStyle(el).backgroundColor)
         await picked.click()
-        await expect(page.getByTestId("solo-score-toast")).toContainText("+100")
-        await expect(page.getByRole("button", { name: game.solo.next, exact: true })).toBeVisible()
+        if (mode === "solo") await expect(page.getByTestId("solo-score-toast")).toContainText("+100")
+        await expect(next).toBeVisible()
         expect((await question.boundingBox())!.y).toBeCloseTo(questionBefore!.y, 0)
         expect((await other.boundingBox())!.y).toBeCloseTo(answerBefore!.y, 0)
         await expect(other).toHaveCSS("opacity", "1")
         await expect(other).not.toHaveCSS("background-color", answerColor)
         expect(await other.evaluate(el => getComputedStyle(el).backgroundColor)).toMatch(/^rgb\(/)
       })
+    }
 
+    if (width === 375 || width === 390 || width === 440) {
       for (const [badge, path] of [[game.badge.solo, "/quizz/long/solo"], [game.badge.assignment, "/quizz/long/assignment/long"]] as const) {
         test(`the points on ${path} clear the header and a long question`, async ({ page }) => {
           await page.emulateMedia({ reducedMotion: "no-preference" })
