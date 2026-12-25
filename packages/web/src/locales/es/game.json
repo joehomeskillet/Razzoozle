@@ -126,7 +126,7 @@
   "pause": {
     "title": "Pausa",
     "paused": "El juego está pausado",
-    "resumeHint": "Continuarás cuando el anfitrión reanude",
+    "resumeHint": "El juego sigue en cuanto el docente lo reanude",
     "pauseGame": "Pausar juego",
     "resumeGame": "Reanudar juego"
   },

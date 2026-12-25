@@ -110,7 +110,7 @@
   "pause": {
     "title": "Pausa",
     "paused": "La partita è in pausa",
-    "resumeHint": "Riprendi non appena l'host riavvia",
+    "resumeHint": "Si continua appena l’insegnante riprende",
     "pauseGame": "Metti in pausa",
     "resumeGame": "Riprendi la partita"
   },
