@@ -61,6 +61,10 @@ export async function managerLogin(host: Page) {
 export const ensureExperienceModesEnabled = (host: Page) =>
   ensureGameModeSwitch(host, "setting-experience-modes")
 
+/** Enable the setting that exposes team assignment in the play dialog. */
+export const ensureTeamModeEnabled = (host: Page) =>
+  ensureGameModeSwitch(host, "setting-team-mode")
+
 /** Enable class mode, which unlocks the vocabulary list type (idempotent). */
 export const ensureKlassenModeEnabled = (host: Page) =>
   ensureGameModeSwitch(host, "setting-klassen-mode")
@@ -132,11 +136,13 @@ export async function setExperienceModeFlowerBattle(host: Page) {
     RadioGroup is still visible (it just shows "self"/"auto"). Same
     RadioGroup pattern as setExperienceModeFlowerBattle above. */
 export async function setTeamModeAuto(host: Page) {
-  const group = host.getByTestId("play-team-mode")
-  await expect(group).toBeVisible({ timeout: 10_000 })
-  await host
-    .locator("#play-team-mode input[type='radio'][value='auto']")
-    .check()
+  const panel = host.getByTestId("play-options-panel")
+  const classOff = panel.getByTestId("play-klassen-mode").locator('input[value="off"]')
+  if (await classOff.isVisible()) await classOff.check()
+  const auto = panel.getByTestId("play-team-mode").locator('input[value="auto"]')
+  await expect(auto).toBeEnabled({ timeout: 10_000 })
+  await auto.check()
+  await expect(auto).toBeChecked()
 }
 
 /** Start the quiz, read the PIN. Returns the PIN string. */
@@ -146,15 +152,9 @@ export async function startQuizAndReadPin(host: Page): Promise<string> {
   // enabled" but never actually receives the click (observed live: click
   // retried until timeout). Close it first, then start.
   const panel = host.getByTestId("play-options-panel")
-  if (await panel.isVisible().catch(() => false)) {
-    await host.keyboard.press("Escape")
-    // mgr-1: Escape with changed options opens a discard-warning dialog —
-    // "Übernehmen" (Apply) button must be clicked to keep the mode set.
-    const applyBtn = host.getByRole("button", { name: /Übernehmen|Apply/ })
-    if (await applyBtn.isVisible().catch(() => false)) {
-      await applyBtn.click()
-    }
-    await panel.waitFor({ state: "hidden", timeout: 10_000 })
+  if (await panel.isVisible()) {
+    await panel.getByTestId("play-options-apply-btn").click()
+    await expect(panel).toBeHidden()
   }
   await host.getByTestId("quizz-start-btn").click()
   const pinEl = host.getByTestId("game-pin")
@@ -205,15 +205,13 @@ async function answerMultiSelect(page: Page, indices: number[]) {
 }
 
 async function answerSlider(page: Page, value: number) {
-  // For <input type="range">, .fill() is unreliable. Use JavaScript to set the value
-  // and trigger change/input events (R25: synchronous phase transitions, no setTimeout).
   const sliderInput = page.getByTestId("slider-input")
   await sliderInput.evaluate((el: HTMLInputElement, val: number) => {
-    el.value = String(val)
-    el.dispatchEvent(new Event("change", { bubbles: true }))
+    // Use the native setter so React observes the changed value on input.
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(el, String(val))
     el.dispatchEvent(new Event("input", { bubbles: true }))
   }, value)
-  await page.waitForTimeout(200) // Brief settle after events
+  await expect(sliderInput).toHaveAttribute("aria-valuenow", String(value))
   await page.getByTestId("slider-submit").click()
 }
 
@@ -270,6 +268,30 @@ async function answerSequencing(
 
 type Question = (typeof quizFixture.questions)[number]
 
+async function answerSlots(page: Page, slots: { correctIndex: number; options: string[] }[], offset: number) {
+  for (const [index, slot] of slots.entries()) {
+    await page.getByTestId(`slot-select-${index}`)
+      .selectOption(String((slot.correctIndex + offset) % slot.options.length))
+  }
+  await page.getByTestId("slot-submit").click()
+}
+
+async function answerDropPin(page: Page, relX: number, relY: number) {
+  const frame = page.getByTestId("hotspot-image")
+  const sizing = await frame.locator("img").evaluate((image: HTMLImageElement) => ({
+    width: image.naturalWidth,
+    height: image.naturalHeight,
+  }))
+  const box = await frame.boundingBox()
+  if (!box || !sizing.width || !sizing.height) throw new Error("Drop-pin image has no rendered size")
+  const scale = Math.min(box.width / sizing.width, box.height / sizing.height)
+  await frame.click({ position: {
+    x: (box.width - sizing.width * scale) / 2 + relX * sizing.width * scale,
+    y: (box.height - sizing.height * scale) / 2 + relY * sizing.height * scale,
+  } })
+  await page.getByTestId("hotspot-submit").click()
+}
+
 export async function player1Answer(q: Question, page: Page) {
   switch (q.type) {
     case "choice":
@@ -300,6 +322,13 @@ export async function player1Answer(q: Question, page: Page) {
     case "sequencing":
       await answerSequencing(page, q.correctOrder!, q.items!)
       return
+    case "fill-blank":
+    case "matching":
+      return answerSlots(page, (q.slots ?? q.leftItems)!, 0)
+    case "drop-pin": {
+      const zone = q.hotspots![0]
+      return answerDropPin(page, zone.x + zone.w / 2, zone.y + zone.h / 2)
+    }
     default:
       throw new Error(`Q1-10 unsupported type for P1: ${q.type}`)
   }
@@ -341,27 +370,33 @@ export async function player2Answer(q: Question, page: Page) {
     case "sequencing":
       await answerSequencing(page, [...q.correctOrder!].reverse(), q.items!)
       return
+    case "fill-blank":
+    case "matching":
+      return answerSlots(page, (q.slots ?? q.leftItems)!, 1)
+    case "drop-pin":
+      return answerDropPin(page, 0.85, 0.85)
     default:
       throw new Error(`Q1-10 unsupported type for P2: ${q.type}`)
   }
 }
 
+function answerControlId(type: string) {
+  switch (type) {
+    case "slider": return "slider-input"
+    case "type-answer": return "type-answer-input"
+    case "sentence-builder": return "sentence-chunk-0"
+    case "mathematik": return "mathematik-input"
+    case "wortarten": return "wortarten-token-0"
+    case "sequencing": return "sequencing-item-0"
+    case "fill-blank":
+    case "matching": return "slot-select-0"
+    case "drop-pin": return "hotspot-image"
+    default: return "answer-btn-0"
+  }
+}
+
 export async function waitForAnswerControl(page: Page, qType: string) {
-  const id =
-    qType === "slider"
-      ? "slider-input"
-      : qType === "type-answer"
-        ? "type-answer-input"
-        : qType === "sentence-builder"
-          ? "sentence-chunk-0"
-          : qType === "mathematik"
-            ? "mathematik-input"
-            : qType === "wortarten"
-              ? "wortarten-token-0"
-              : qType === "sequencing"
-                ? "sequencing-item-0"
-                : "answer-btn-0"
-  const control = page.getByTestId(id)
+  const control = page.getByTestId(answerControlId(qType))
   await expect(control).toBeVisible({ timeout: 45_000 })
   // SHOW_QUESTION renders the answer controls already DISABLED; only the
   // following SELECT_ANSWER phase enables them (observed live: click timed
@@ -376,86 +411,27 @@ export async function answerOneQuestion(
 ) {
   await waitForAnswerControl(player1, q.type)
   await Promise.all([player1Answer(q, player1), player2Answer(q, player2)])
-  await expect(
-    player2
-      .getByTestId("answer-submitted")
-      .or(player2.getByTestId("answer-result"))
-      .first(),
-  ).toBeVisible({ timeout: 10_000 })
+  await Promise.all([player1, player2].map((player) =>
+    expect(player.getByTestId("answer-submitted").or(player.getByTestId("answer-result")).first())
+      .toBeVisible({ timeout: 15_000 }),
+  ))
 }
 
-/** Advance through leaderboard/recap to the next question's answer
-    control. Re-clicks next-btn only while the leaderboard is still up. */
-export async function advanceToLeaderboardAndNext(
-  host: Page,
-  player1: Page,
-  nextQType: string,
-) {
-  const controlId =
-    nextQType === "slider"
-      ? "slider-input"
-      : nextQType === "type-answer"
-        ? "type-answer-input"
-        : nextQType === "sentence-builder"
-          ? "sentence-chunk-0"
-          : nextQType === "mathematik"
-            ? "mathematik-input"
-            : nextQType === "wortarten"
-              ? "wortarten-token-0"
-              : nextQType === "sequencing"
-                ? "sequencing-item-0"
-                : "answer-btn-0"
-  // Mirrors the proven advance loop from answer-flow.spec.ts: the host can
-  // sit in responses-view, round-recap or leaderboard between questions —
-  // watching only the leaderboard row stalls on the other two (observed
-  // live: player showed the "Nice!" result screen while the loop waited).
-  // Flower-battle's own manager status walks the SAME classic chain under
-  // the hood (SHOW_RESPONSES -> SHOW_LEADERBOARD -> NEXT_QUESTION), just
-  // with the garden scene painted over every one of those phases, so a
-  // single click can land on an intermediate hop and never actually reach
-  // NEXT_QUESTION (observed live: host frozen on "1 / 12" with an enabled
-  // Next button that visually never seems to do anything). Click on every
-  // iteration where the garden scene shows an enabled Next button; the
-  // check right below only returns once player1's NEXT answer control is
-  // actually up, so this can't over-click into player1's SELECT_ANSWER
-  // window (no repeat click fires once that control is visible).
-  //
-  // Loop/assert budget (15 * 3s + 90s, up from 10 * 2s + 30s): this is a
-  // shared dev host running many concurrent agent browsers — measured via
-  // trace action timestamps under load, a single "instant" isVisible /
-  // isEnabled check here can take seconds instead of milliseconds, stretching
-  // one loop iteration from ~2s to ~17s. The loop returns immediately the
-  // moment player1's control is up regardless of the ceiling, so a bigger
-  // budget costs nothing on a quiet host and only helps under load.
-  for (let s = 0; s < 15; s++) {
-    if (await host.getByTestId("round-recap").isVisible().catch(() => false)) {
-      // Recap self-advances; nudge via its own buttons, never the toolbar.
-      await host.getByTestId("recap-final-advance").click({ timeout: 2_000 }).catch(() => {})
-      await host.getByTestId("recap-advance").first().click({ timeout: 2_000 }).catch(() => {})
-    } else if (
-      (await host.getByTestId("responses-view").isVisible().catch(() => false)) ||
-      (await host.getByTestId("leaderboard-row-FlbP1").isVisible().catch(() => false)) ||
-      // Flower-Battle presenter renders the garden scene instead of the
-      // classic responses-view/leaderboard, so those testids never appear
-      // (observed live: host sat on "2 / 12" with an enabled Next button
-      // while the loop refused to click). Treat a visible flower-battle
-      // display plus an enabled next-btn as an advanceable state.
-      ((await host.getByTestId("flower-battle-display").isVisible().catch(() => false)) &&
-        (await host.getByTestId("next-btn").isEnabled().catch(() => false)))
-    ) {
-      await host.getByTestId("next-btn").click().catch(() => {})
+/** Advance revealed answers without closing the next question's answer window. */
+export async function advanceToLeaderboardAndNext(host: Page, player: Page, nextQType: string) {
+  const control = player.getByTestId(answerControlId(nextQType))
+  const next = host.getByTestId("next-btn").and(host.getByRole("button", { name: /^(Weiter|Next)$/ }))
+  const recap = host.getByTestId("recap-final-advance").or(host.getByTestId("recap-advance")).first()
+  for (let step = 0; step < 30; step++) {
+    if (await control.isVisible() && await control.isEnabled()) return
+    if (await recap.isVisible() && await recap.isEnabled()) {
+      await recap.click()
+    } else if (await next.isVisible() && await next.isEnabled()) {
+      await next.click()
     }
-    await host.waitForTimeout(3_000)
-    // Check AFTER the click+settle wait, not before: the outgoing question's
-    // OWN answer control can share the identical testid with the incoming
-    // one (choice and boolean questions both render their first option as
-    // "answer-btn-0"), so checking before any click/wait can match the
-    // outgoing question's still-mounted (disabled, about-to-unmount) button
-    // and return without the host ever having clicked Next (observed live:
-    // host + player both frozen on the pre-advance question indefinitely).
-    if (await player1.getByTestId(controlId).isVisible().catch(() => false)) return
+    await host.waitForTimeout(1_000)
   }
-  await expect(player1.getByTestId(controlId)).toBeVisible({ timeout: 90_000 })
+  await waitForAnswerControl(player, nextQType)
 }
 
 // ── WP-20: State-driven loop helpers ─────────────────────────────────────

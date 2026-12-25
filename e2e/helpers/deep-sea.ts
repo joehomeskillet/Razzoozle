@@ -3,6 +3,36 @@
 // Contract: docs/design/deep-sea-wps/contracts/client-contract.md §6.
 
 import { expect, type Page } from "@playwright/test"
+import quizFixture from "../fixtures/all-types-quiz.json" with { type: "json" }
+import { player1Answer, player2Answer, waitForAnswerControl } from "./flower-battle"
+import { openLiveGame } from "./live-game"
+
+// These rounds cover the fixture's original scored question types. The poll
+// between the slider and multiple choice is skipped by experience games.
+export const deepSeaQuestions = quizFixture.questions.slice(0, 10).filter(({ type }) => type !== "poll")
+
+export const openDeepSeaGame = (host: Page) => openLiveGame(host, {
+  questions: quizFixture.questions.map((question) => ({ ...question, time: 60 })),
+  experienceMode: "deep_sea_escape",
+  autoTeams: true,
+})
+
+export async function answerDeepSeaRound(
+  question: (typeof deepSeaQuestions)[number],
+  players: readonly Page[],
+  wrongPlayers: readonly Page[] = [],
+) {
+  await Promise.all(players.map(async (player) => {
+    await waitForAnswerControl(player, question.type)
+    await (wrongPlayers.includes(player) ? player2Answer : player1Answer)(question, player)
+  }))
+  await Promise.all(players.map(async (player) => {
+    const result = player.getByTestId("answer-result")
+    await expect(result).toBeVisible({ timeout: 20_000 })
+    await expect(result.getByTestId("correct-answer-highlight"))
+      .toHaveCount(wrongPlayers.includes(player) ? 0 : 1)
+  }))
+}
 
 /**
  * Expected layer labels from TrenchScene (contract §3).
@@ -133,8 +163,6 @@ export async function verifyLayerStructure(page: Page) {
 
 // WP-1: Helper-Contract-Freeze — new exports for expanded e2e coverage
 
-import { waitForAnswerControl } from "./flower-battle"
-
 /** Viewport sizes for testing presenter HUD responsiveness. */
 export const DEEP_SEA_VIEWPORT_MATRIX = [
   { width: 1280, height: 720 },
@@ -161,53 +189,7 @@ export async function setExperienceModDeepSea(host: Page) {
   await select.selectOption("deep_sea_escape")
 }
 
-/**
- * Map question type to answer control testid.
- * Covers: slider, type-answer, sentence-builder, mathematik, wortarten, sequencing.
- */
-export function getAnswerControlId(qType: string): string {
-  switch (qType) {
-    case "slider":
-      return "slider-input"
-    case "type-answer":
-      return "type-answer-input"
-    case "sentence-builder":
-      return "sentence-chunk-0"
-    case "mathematik":
-      return "mathematik-input"
-    case "wortarten":
-      return "wortarten-token-0"
-    case "sequencing":
-      return "sequencing-item-0"
-    default:
-      return "answer-btn-0"
-  }
-}
-
-/**
- * Advance host to next question under deep-sea paint-over.
- * Polls for recap/responses/next-btn visibility and clicks appropriately.
- */
-export async function advanceToNext(host: Page, player1: Page, nextQType: string) {
-  const controlId = getAnswerControlId(nextQType)
-  for (let s = 0; s < 15; s++) {
-    if (await host.getByTestId("round-recap").isVisible().catch(() => false)) {
-      await host.getByTestId("recap-final-advance").click({ timeout: 2_000 }).catch(() => {})
-      await host.getByTestId("recap-advance").first().click({ timeout: 2_000 }).catch(() => {})
-    } else if (
-      (await host.getByTestId("responses-view").isVisible().catch(() => false)) ||
-      ((await host.getByTestId("deep-sea-display").isVisible().catch(() => false)) &&
-        (await host.getByTestId("next-btn").isEnabled().catch(() => false)))
-    ) {
-      await host.getByTestId("next-btn").click().catch(() => {})
-    }
-    if (await player1.getByTestId(controlId).isVisible().catch(() => false)) {
-      return
-    }
-    await host.waitForTimeout(3_000)
-  }
-  await waitForAnswerControl(player1, nextQType)
-}
+export { advanceToLeaderboardAndNext as advanceToNext } from "./flower-battle"
 
 /**
  * Read the current player progress value from the deep-sea HUD progress bar.

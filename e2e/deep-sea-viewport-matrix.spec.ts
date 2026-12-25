@@ -3,25 +3,16 @@
 
 import { expect, test, type BrowserContext, type Page } from "@playwright/test"
 import quizFixture from "./fixtures/all-types-quiz.json" with { type: "json" }
+import { answerOneQuestion, hostClickStartGame, playerJoin } from "./helpers/flower-battle"
 import {
-  answerOneQuestion,
-  ensureExperienceModesEnabled,
-  hostClickStartGame,
-  managerLogin,
-  openOptionsPanel,
-  playerJoin,
-  selectQuizRow,
-  setTeamModeAuto,
-  startQuizAndReadPin,
-} from "./helpers/flower-battle"
-import {
-  setExperienceModDeepSea,
+  openDeepSeaGame,
   advanceToNext,
   assertQuestionTextAbsent,
   verifyDeepSeaDisplay,
   DEEP_SEA_VIEWPORT_MATRIX,
   DEEP_SEA_OVERFLOW_VIEWPORT,
 } from "./helpers/deep-sea"
+import type { LiveGame } from "./helpers/live-game"
 
 const DEEP_P1 = "DeepP1"
 const DEEP_P2 = "DeepP2"
@@ -41,17 +32,12 @@ test.describe("Deep-Sea viewport matrix (WP-5)", () => {
 
     const ctxs: BrowserContext[] = [hostCtx, player1Ctx, player2Ctx, displayCtx]
 
+    let game: LiveGame | undefined
     try {
-      let pin = ""
 
       await test.step("Setup: 2 players", async () => {
-        await managerLogin(host)
-        await ensureExperienceModesEnabled(host)
-        await selectQuizRow(host)
-        await openOptionsPanel(host)
-        await setTeamModeAuto(host)
-        await setExperienceModDeepSea(host)
-        pin = await startQuizAndReadPin(host)
+        game = await openDeepSeaGame(host)
+        const { pin } = game
 
         await playerJoin(player1, pin, DEEP_P1)
         await playerJoin(player2, pin, DEEP_P2)
@@ -66,7 +52,7 @@ test.describe("Deep-Sea viewport matrix (WP-5)", () => {
               window.sessionStorage.setItem("display.pin", p)
             } catch {}
           },
-          [pin] as const,
+          [game!.pin] as const,
         )
         await display.goto("/display/play?deepSeaE2EProbe=1")
       })
@@ -116,7 +102,11 @@ test.describe("Deep-Sea viewport matrix (WP-5)", () => {
       })
 
     } finally {
-      await Promise.all(ctxs.map((c) => c.close()))
+      try {
+        await game?.cleanup()
+      } finally {
+        await Promise.all(ctxs.map((context) => context.close()))
+      }
     }
   })
 })
