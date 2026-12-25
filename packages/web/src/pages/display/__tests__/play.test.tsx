@@ -560,10 +560,19 @@ describe("display/play reconnect", () => {
     receive("connect")
     receive(EVENTS.MANAGER.UNAUTHORIZED)
 
-    const html = markup(container)
-    expect(html).toContain("display:pairingLost")
-    expect(html).toContain('href="/display"')
-    expect(html).toContain("text-field-ink")
+    const find = (match: (_node: FakeNode) => boolean) => {
+      const walk = (node: FakeNode): FakeNode[] =>
+        [...(match(node) ? [node] : []), ...node.children.flatMap(walk)]
+      return walk(container)
+    }
+    const [link, ...otherLinks] = find((node) => node.nodeName === "A")
+    expect(otherLinks).toEqual([])
+    expect(markup(link!)).toContain('href="/display"')
+    expect(allText(link!).trim()).toBe("display:pairAgain")
+    const [alert] = find(
+      (node) => (node.attrs as Record<string, string> | undefined)?.role === "alert",
+    )
+    expect(allText(alert!).trim()).toBe("display:pairingLost")
   })
 
   it("requests a read-only reconnect even with a manager session", () => {

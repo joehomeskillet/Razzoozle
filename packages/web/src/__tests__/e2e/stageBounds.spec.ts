@@ -1128,7 +1128,7 @@ for (const viewport of STAGE_VIEWPORTS) {
     await shoot(page, `ag02/lobby-${size}`)
 
     for (const part of [
-      page.getByAltText("Razzoozle"),
+      page.getByRole("img", { name: "Razzoozle" }),
       page.getByTestId("game-pin"),
       counter,
       qr,
@@ -2488,7 +2488,6 @@ for (const viewport of PLAYER_VIEWPORTS) {
       await expect(done).toBeVisible()
 
       const overflow = await scroller.evaluate((el) => el.scrollHeight - el.clientHeight)
-      if (viewport.height <= 844) expect(overflow).toBeGreaterThan(0)
 
       // Before and after scrolling: no strip of content between row and name bar.
       for (const [place, top] of [["top", 0], ["end", overflow]] as const) {

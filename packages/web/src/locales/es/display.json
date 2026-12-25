@@ -5,5 +5,6 @@
   "waitingForManager": "Esperando a que la gestión vincule…",
   "waitingForGame": "Esperando a que empiece el juego…",
   "defaultName": "Pantalla",
-  "pairingLost": "Se cortó la conexión con el juego. Empareja la pantalla de nuevo."
+  "pairingLost": "Se cortó la conexión con el juego. Empareja la pantalla de nuevo.",
+  "pairAgain": "Emparejar de nuevo"
 }

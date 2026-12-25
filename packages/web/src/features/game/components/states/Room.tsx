@@ -14,18 +14,24 @@ import { isTeamsUnbalanced } from "@razzoozle/web/features/game/utils/teamBalanc
 import { teamDot } from "@razzoozle/web/features/game/utils/teams"
 import { useReveal } from "@razzoozle/web/features/game/animation/presets"
 import { useOnClickOutside } from "@razzoozle/web/hooks/useOnClickOutside"
+import clsx from "clsx"
 import { Maximize2, Scale, X } from "lucide-react"
 import { AnimatePresence, motion } from "motion/react"
 import QRCode from "@razzoozle/web/components/QRCode"
 import { useEffect, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 
+// Low stages leave too little space below the bottom row's 92% centres.
+const SHORT_STAGE_QUERY = "(max-height: 719px)"
+
+// Used from lg when the stage and join area leave room for floating cards.
 const LOBBY_SLOTS = [
-  { top: "24%", left: "8%" }, { top: "38%", left: "13%" }, { top: "54%", left: "7%" }, { top: "70%", left: "13%" }, { top: "86%", left: "9%" },
-  { top: "24%", left: "92%" }, { top: "38%", left: "87%" }, { top: "54%", left: "93%" }, { top: "70%", left: "87%" }, { top: "86%", left: "91%" },
+  { top: "22%", left: "8%" }, { top: "39%", left: "12%" }, { top: "54%", left: "7%" }, { top: "70%", left: "13%" }, { top: "86%", left: "9%" },
+  { top: "22%", left: "92%" }, { top: "39%", left: "88%" }, { top: "54%", left: "93%" }, { top: "70%", left: "87%" }, { top: "86%", left: "91%" },
   // Bottom row leaves the centre free: an avatar over the QR code breaks scanning.
-  { top: "88%", left: "25%" }, { top: "92%", left: "34%" }, { top: "90%", left: "66%" }, { top: "92%", left: "75%" },
-  { top: "24%", left: "30%" }, { top: "24%", left: "70%" }, { top: "30%", left: "22%" }, { top: "30%", left: "78%" }, { top: "70%", left: "22%" }, { top: "70%", left: "78%" },
+  { top: "88%", left: "20%" }, { top: "92%", left: "31%" }, { top: "90%", left: "69%" }, { top: "92%", left: "80%" },
+  // The top row keeps clear of the logo.
+  { top: "52%", left: "22%" }, { top: "52%", left: "78%" }, { top: "12%", left: "19%" }, { top: "12%", left: "81%" }, { top: "70%", left: "22%" }, { top: "70%", left: "78%" },
 ] as const
 
 /**
@@ -66,6 +72,9 @@ const Room = ({ data, controls = true }: Props) => {
   const { players, totalPlayers } = useManagerStore()
   const [playerList, setPlayerList] = useState<Player[]>(players)
   const [qrOpen, setQrOpen] = useState(false)
+  const [shortStage, setShortStage] = useState(
+    () => typeof window !== "undefined" && !!window.matchMedia?.(SHORT_STAGE_QUERY).matches,
+  )
   // Single shared kick dialog — the targeted player. Mounting one
   // dialog subtree instead of one per roster card keeps a ~200-player lobby light.
   const [kickTarget, setKickTarget] = useState<Player | null>(null)
@@ -77,6 +86,15 @@ const Room = ({ data, controls = true }: Props) => {
   const { t } = useTranslation()
   const { theme } = useThemeStore()
   const reveal = useReveal()
+
+  useEffect(() => {
+    const media = window.matchMedia?.(SHORT_STAGE_QUERY)
+    if (!media) return
+    const update = () => setShortStage(media.matches)
+    update()
+    media.addEventListener("change", update)
+    return () => media.removeEventListener("change", update)
+  }, [])
 
   // Re-seed the local roster from the store snapshot. NEW_PLAYER mutates
   // `playerList` directly (so single joins still animate in one-by-one), but on a
@@ -156,24 +174,31 @@ const Room = ({ data, controls = true }: Props) => {
   const showTeamControls =
     controls &&
     (playerList.some((p) => Boolean(p.teamId)) || teamsUnbalanced)
+  const useRosterGrid = shortStage || teamsUnbalanced || showTeamControls
   const displayedTotalPlayers = totalPlayers ?? snapshotTotal ?? playerList.length
 
   return (
-    <section className="relative mx-auto flex w-full max-w-7xl flex-1 flex-col items-center justify-center px-2">
-      <h1 className="mb-3 flex h-20 w-full max-w-lg items-center justify-center text-3xl font-extrabold text-field-ink select-none md:h-24 md:text-4xl">
+    // Auto margins centre a short lobby and keep the top reachable on overflow.
+    <section className={clsx(
+      "console-scroll relative mx-auto flex min-h-0 w-full max-w-7xl flex-1 flex-col items-center px-2 before:mt-auto after:mb-auto",
+      !controls && (useRosterGrid ? "overflow-y-auto" : "max-lg:overflow-y-auto"),
+    )}>
+      <h1 className="mb-3 flex h-20 w-full max-w-lg shrink-0 items-center justify-center text-3xl font-extrabold text-field-ink select-none max-sm:mb-2 max-sm:h-10 md:h-24">
         <Brand theme={theme} />
       </h1>
-      <div className="mb-4 flex flex-col items-center gap-3">
+      <div className="mb-4 flex shrink-0 flex-col items-center gap-3">
         <div className="flex flex-col gap-3 md:flex-row">
-          <div className="flex flex-col items-center justify-center rounded-xl bg-white px-6 py-4 shadow-sm md:flex-row">
+          <div className="flex flex-col items-center justify-center rounded-xl bg-white px-6 py-4 shadow-sm max-sm:py-3 md:flex-row">
             <div>
-              <p className="text-2xl font-bold">{t("game:joinInstruction")}</p>
-              <p className="max-w-64 text-lg font-extrabold break-words">
+              <p className="text-2xl font-bold lg:text-[clamp(1.5rem,min(3.5vh,2.2vw),2.75rem)]">
+                {t("game:joinInstruction")}
+              </p>
+              <p className="max-w-64 text-lg font-extrabold break-words lg:max-w-[11em] lg:text-[clamp(1.5rem,min(3.5vh,2.2vw),2.75rem)] lg:leading-tight">
                 {webUrl}
               </p>
             </div>
 
-            <div className="my-4 h-0.5 w-full bg-[var(--border-hairline)] md:mx-4 md:h-full md:w-0.5" />
+            <div className="my-4 h-0.5 w-full max-sm:my-2 bg-[var(--border-hairline)] md:mx-4 md:h-full md:w-0.5" />
 
             <div>
               <p className="text-2xl font-bold">{t("game:gamePinLabel")}</p>
@@ -181,7 +206,7 @@ const Room = ({ data, controls = true }: Props) => {
                 data-testid="game-pin"
                 data-invite-code={inviteCode}
                 data-join-url={buildJoinUrl(inviteCode, webUrl)}
-                className="text-5xl font-extrabold tabular-nums lg:text-[clamp(3rem,9vh,7rem)]"
+                className="text-5xl font-extrabold tabular-nums slashed-zero lg:text-[clamp(3rem,9vh,7rem)]"
               >
                 {inviteCode}
               </p>
@@ -191,7 +216,7 @@ const Room = ({ data, controls = true }: Props) => {
 
         <div className="flex flex-col items-center gap-2">
           <div className="flex items-center justify-center gap-2.5 rounded-lg bg-white px-6 py-3 shadow-sm">
-            <span className="text-2xl font-bold text-[color:var(--color-field-ink)]">
+            <span className="text-2xl font-bold text-field-ink max-sm:text-xl">
               {t("game:playersJoined")}
               {displayedTotalPlayers}
             </span>
@@ -239,11 +264,13 @@ const Room = ({ data, controls = true }: Props) => {
               ref={qrTriggerRef}
               type="button"
               aria-label={t("game:enlargeQr")}
-              className="flex shrink-0 cursor-pointer flex-col items-center gap-1 rounded-xl bg-surface p-3 text-field-ink shadow-sm transition-colors duration-150 hover:bg-field-cream focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-primary"
+              className="flex w-50 shrink-0 cursor-pointer flex-col items-center gap-1 rounded-xl bg-surface p-3 text-field-ink shadow-sm transition-colors max-sm:p-2 duration-150 hover:bg-field-cream focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-primary lg:w-[clamp(12.5rem,46vh_-_8rem,28rem)]"
             >
+              {/* The button sets the width, `size` is only its upper bound. On phones
+                  the label below must fit on the first screen. */}
               <QRCode
-                className="h-auto w-auto"
-                size={176}
+                className="max-sm:w-40!"
+                size={448}
                 value={buildJoinUrl(inviteCode, webUrl)}
               />
               <span className="flex items-center gap-2 text-sm font-semibold">
@@ -257,7 +284,7 @@ const Room = ({ data, controls = true }: Props) => {
             <AlertDialog.Overlay className="data-[state=open]:animate-overlay-in data-[state=closed]:animate-overlay-out data-[state=closed]:pointer-events-none! fixed inset-0 z-50 bg-black/40" />
             <AlertDialog.Content
               ref={qrContentRef}
-              className="data-[state=open]:animate-dialog-in data-[state=closed]:animate-dialog-out data-[state=closed]:pointer-events-none! dialog-center fixed z-50 flex w-[min(92vw,28rem,calc(100vh-5rem))] flex-col items-center gap-2 rounded-2xl bg-white p-6 supports-[height:100dvh]:w-[min(92vw,28rem,calc(100dvh-5rem))]"
+              className="data-[state=open]:animate-dialog-in data-[state=closed]:animate-dialog-out data-[state=closed]:pointer-events-none! dialog-center fixed z-50 flex w-[min(92vw,28rem,calc(100vh-5rem))] flex-col items-center gap-2 rounded-[var(--radius-theme)] border border-hairline bg-surface p-6 text-field-ink shadow-[var(--shadow-flat)] supports-[height:100dvh]:w-[min(92vw,28rem,calc(100dvh-5rem))]"
             >
               <AlertDialog.Title className="sr-only">
                 {t("game:joinInstruction")}
@@ -267,9 +294,9 @@ const Room = ({ data, controls = true }: Props) => {
                 <button
                   type="button"
                   aria-label={t("common:close")}
-                  className="-mt-3 -mr-3 flex size-11 shrink-0 items-center justify-center self-end rounded-full bg-white hover:bg-gray-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
+                  className="-mt-3 -mr-3 flex size-11 shrink-0 items-center justify-center self-end rounded-full bg-surface transition-colors duration-150 hover:bg-field-cream focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
                 >
-                  <X className="size-6 text-gray-700" aria-hidden />
+                  <X className="size-6" aria-hidden />
                 </button>
               </AlertDialog.Cancel>
               <QRCode size={380} value={buildJoinUrl(inviteCode, webUrl)} />
@@ -287,8 +314,11 @@ const Room = ({ data, controls = true }: Props) => {
         </h2>
       )}
 
-      {/* Joined players: round avatars floating around the screen, name below. */}
-      <div className="pointer-events-none fixed inset-0 z-0">
+      {/* Short stages and extra team rows need the roster in flow below the QR. */}
+      <div className={clsx(
+        "pointer-events-none grid w-full shrink-0 grid-cols-3 gap-3 pb-4 sm:grid-cols-5",
+        useRosterGrid ? "lg:grid-cols-10" : "lg:absolute lg:inset-y-0 lg:left-[calc(50%_-_50vw)] lg:z-0 lg:block lg:w-screen lg:pb-0",
+      )}>
         <AnimatePresence initial={false}>
           {playerList.map((player) => {
             const place = placesRef.current.get(player.id) ?? 0
@@ -301,7 +331,10 @@ const Room = ({ data, controls = true }: Props) => {
                     <span className={`absolute -right-0.5 -bottom-0.5 size-4 rounded-full ${teamDot(player.teamId)} ring-2 ring-white`} aria-hidden />
                   )}
                 </span>
-                <span className="max-w-28 truncate text-lg font-bold text-[color:var(--color-field-ink)] drop-shadow-sm">
+                <span className={clsx(
+                  "max-w-full text-center text-lg font-bold text-field-ink drop-shadow-sm lg:max-w-28",
+                  useRosterGrid ? "line-clamp-2 wrap-anywhere" : "max-lg:line-clamp-2 max-lg:wrap-anywhere lg:truncate",
+                )}>
                   {player.username}
                 </span>
               </>
@@ -309,8 +342,9 @@ const Room = ({ data, controls = true }: Props) => {
             return (
               <motion.div
                 key={player.id}
-                className="absolute"
-                style={{ top: pos.top, left: pos.left, x: "-50%", y: "-50%" }}
+                className={clsx("min-w-0", !useRosterGrid && "max-lg:transform-none! lg:absolute")}
+                // The top inset clears half a card plus the 9px upward bob.
+                style={useRosterGrid ? undefined : { top: `max(4rem, ${pos.top})`, left: pos.left, x: "-50%", y: "-50%" }}
                 initial={{ opacity: 0, scale: 0.6 }}
                 animate={{ opacity: 1, scale: 1 }}
                 exit={{ opacity: 0, scale: 0.6 }}
@@ -318,7 +352,7 @@ const Room = ({ data, controls = true }: Props) => {
               >
                 <div
                   // Players beyond the places are stacked: those stay still.
-                  className={place < LOBBY_SLOTS.length ? "lobby-bob" : undefined}
+                  className={!useRosterGrid && place < LOBBY_SLOTS.length ? "lobby-bob" : undefined}
                   data-testid={`roster-card-${player.id}`}
                   data-username={player.username}
                   style={{ animationDelay: `${(place % 7) * -0.7}s` }}>
@@ -332,7 +366,7 @@ const Room = ({ data, controls = true }: Props) => {
                         setKickOpen(true)
                       }}
                       aria-label={t("manager:kickPlayer.aria", { name: player.username })}
-                      className="pointer-events-auto flex cursor-pointer flex-col items-center gap-1.5 rounded-lg transition-colors duration-150 hover:bg-status-offline-bg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-accent"
+                      className="pointer-events-auto flex w-full cursor-pointer flex-col items-center gap-1.5 rounded-lg transition-colors duration-150 hover:bg-status-offline-bg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-accent"
                     >
                       {card}
                     </button>
@@ -365,24 +399,21 @@ const Room = ({ data, controls = true }: Props) => {
               const target = card?.isConnected ? card : qrTriggerRef.current
               target?.focus({ preventScroll: true })
             }}
-            className="data-[state=open]:animate-dialog-in data-[state=closed]:animate-dialog-out data-[state=closed]:pointer-events-none! dialog-center fixed z-50 w-[min(90vw,28rem)] rounded-2xl bg-white p-6 text-black"
+            className="data-[state=open]:animate-dialog-in data-[state=closed]:animate-dialog-out data-[state=closed]:pointer-events-none! dialog-center fixed z-50 w-[min(90vw,28rem)] rounded-[var(--radius-theme)] border border-hairline bg-surface p-6 text-field-ink shadow-[var(--shadow-flat)]"
           >
             <AlertDialog.Title className="text-xl font-bold">
               {t("manager:kickPlayer.title")}
             </AlertDialog.Title>
-            <AlertDialog.Description className="mt-2 text-gray-600">
+            <AlertDialog.Description className="mt-2 text-field-ink/70">
               {t("manager:kickPlayer.description", {
                 name: kickTarget?.username ?? "",
               })}
             </AlertDialog.Description>
             <div className="mt-6 flex justify-end gap-3">
               <AlertDialog.Cancel asChild>
-                <button
-                  type="button"
-                  className="min-h-11 rounded-md border border-hairline bg-surface px-4 py-2 font-bold text-ink shadow-[var(--shadow-flat)] transition-colors duration-150 hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-subtle"
-                >
+                <Button type="button" variant="stage">
                   {t("common:cancel")}
-                </button>
+                </Button>
               </AlertDialog.Cancel>
               <AlertDialog.Action asChild>
                 <Button

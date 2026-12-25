@@ -35,8 +35,8 @@ vi.mock("@razzoozle/web/hooks/useOnClickOutside", () => ({
 // The DOM shim cannot create SVG elements.
 vi.mock("lucide-react", () => ({
   ExternalLink: () => null,
-  Monitor: () => null,
   MonitorCheck: () => null,
+  ScreenShare: () => null,
 }))
 vi.mock("@razzoozle/web/components/Input", () => ({ default: () => null }))
 vi.mock("@razzoozle/web/components/QRCode", () => ({

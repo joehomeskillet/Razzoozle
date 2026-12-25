@@ -10,7 +10,7 @@ import deGame from "@razzoozle/web/locales/de/game.json"
 import type { ChangeEvent, ReactElement, ReactNode } from "react"
 import { isValidElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
-import { describe, expect, it, vi } from "vitest"
+import { afterEach, describe, expect, it, vi } from "vitest"
 
 const hookHarness = vi.hoisted(() => ({
   active: false,
@@ -29,6 +29,10 @@ const hookHarness = vi.hoisted(() => ({
 
 const mockSocketEmit = vi.hoisted(() => vi.fn())
 const mockSetAvatar = vi.hoisted(() => vi.fn())
+const mockPlayer = vi.hoisted(() => ({
+  username: "Ada",
+  avatar: "data:image/svg+xml;base64,AAA=" as string | undefined,
+}))
 
 vi.mock("react", async () => {
   const actual = await vi.importActual<typeof import("react")>("react")
@@ -91,7 +95,7 @@ vi.mock("@razzoozle/web/features/game/contexts/socket-context", () => ({
 
 vi.mock("@razzoozle/web/features/game/stores/player", () => ({
   usePlayerStore: () => ({
-    player: { username: "Ada", avatar: "data:image/svg+xml;base64,AAA=" },
+    player: mockPlayer,
     setAvatar: mockSetAvatar,
   }),
 }))
@@ -121,6 +125,54 @@ const findElement = (
   const children = el.props.children as ReactNode
   return findElement(children, predicate)
 }
+
+describe("AvatarPicker style of the shown avatar (G06)", () => {
+  const photo = mockPlayer.avatar
+  afterEach(() => {
+    mockPlayer.avatar = photo
+    hookHarness.active = false
+    hookHarness.clear()
+  })
+
+  const pressedStyles = () =>
+    [
+      ...renderToStaticMarkup(<AvatarPicker />).matchAll(
+        /aria-pressed="true"[^>]*>.*?<\/button>/gu,
+      ),
+    ].flatMap(([html]) =>
+      Object.values(deGame.avatar.style).filter((label) =>
+        html.includes(`>${label}<`),
+      ),
+    )
+
+  it.each([
+    ["the random avatar from joining", "dicebear:fun:x", [deGame.avatar.style.fun]],
+    ["a photo", photo, []],
+    ["initials", undefined, []],
+    ["an unknown style", "dicebear:other:x", []],
+  ])("marks the style of %s", (_name, avatar, pressed) => {
+    mockPlayer.avatar = avatar
+    expect(pressedStyles()).toEqual(pressed)
+  })
+
+  it("re-rolls within the shown style, also when it changes after opening", () => {
+    mockSocketEmit.mockClear()
+    hookHarness.clear()
+    hookHarness.active = true
+    for (const style of ["fun", "people"]) {
+      mockPlayer.avatar = `dicebear:${style}:x`
+      hookHarness.reset()
+      const roll = findElement(
+        AvatarPicker(),
+        (el) => el.props.children === deGame.avatar.reroll,
+      )?.props.onClick as () => void
+      roll()
+      expect(mockSocketEmit).toHaveBeenLastCalledWith(EVENTS.PLAYER.SET_AVATAR, {
+        avatar: expect.stringMatching(new RegExp(`^dicebear:${style}:.+$`, "u")),
+      })
+    }
+  })
+})
 
 describe("AvatarPicker (AG-03)", () => {
   it("stores and sends a short DiceBear reference when re-rolling", () => {
