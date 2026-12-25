@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server"
 import { createRoot } from "react-dom/client"
 import { act, type ReactNode } from "react"
-import toast, { type Toast } from "react-hot-toast"
+import type { Toast } from "react-hot-toast"
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest"
 
 // --- Render-contract mocks (route height chain, WP-958D) -------------------
@@ -12,6 +12,7 @@ const socketState = vi.hoisted(() => ({ isConnected: true }))
 const question = vi.hoisted(() => ({ current: 1, total: 2 }))
 const playerState = vi.hoisted(() => ({ player: { username: "Ada", points: 100 } as { username: string; points: number } | null }))
 const toastState = vi.hoisted(() => ({ toasts: [] as Pick<Toast, "id" | "type">[] }))
+const removeToast = vi.hoisted(() => vi.fn())
 
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({
@@ -21,7 +22,7 @@ vi.mock("react-i18next", () => ({
 }))
 
 vi.mock("react-hot-toast", () => ({
-  default: { success: vi.fn(), error: vi.fn(), remove: vi.fn() },
+  default: { success: vi.fn(), error: vi.fn(), remove: removeToast },
   useToasterStore: () => toastState,
 }))
 
@@ -142,7 +143,7 @@ beforeEach(() => {
   socketState.isConnected = true
   playerState.player = { username: "Ada", points: 100 }
   toastState.toasts = []
-  vi.mocked(toast.remove).mockClear()
+  removeToast.mockClear()
 })
 
 it("hides the points footer after the player is cleared", () => {
@@ -163,7 +164,7 @@ it("shows one reconnect notice on the player's game screen", () => {
 
     expect(find((props) => props.role === "status" && Array.isArray(props.children) &&
       props.children.includes("common:reconnecting"))).toBeDefined()
-    expect(toast.remove).toHaveBeenCalledExactlyOnceWith("connection-status")
+    expect(removeToast).toHaveBeenCalledExactlyOnceWith("connection-status")
   } finally {
     cleanup()
   }

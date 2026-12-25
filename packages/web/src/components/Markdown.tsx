@@ -17,7 +17,7 @@ import { twMerge } from "tailwind-merge"
  * button doesn't trigger the button's onClick.
  */
 const ALLOWED_ELEMENTS = ["strong", "em", "del", "a", "code", "br", "p"]
-const MARKDOWN_SYNTAX = /[\r\n\t\0*_~`\[\]<>\\&]|^(?:[-+#=]|\d{1,9}[.)](?: |$))/u
+const MARKDOWN_SYNTAX = /[\r\n\t\0*_~`[\]<>\\&]|^(?:[-+#=]|\d{1,9}[.)](?: |$))/u
 
 const InlineLink = ({
   children,

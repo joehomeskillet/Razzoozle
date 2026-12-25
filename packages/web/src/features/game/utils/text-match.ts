@@ -26,7 +26,7 @@ export function levenshtein(a: string, b: string): number {
     return 0
   }
 
-  const bChars = [...b]
+  const bChars = Array.from(b)
   let prev = Array.from({ length: bChars.length + 1 }, (_, i) => i)
   let curr = new Array<number>(bChars.length + 1)
 
@@ -54,7 +54,7 @@ export function levenshtein(a: string, b: string): number {
 // Fuzzy tolerance: one allowed edit per 10 chars of the (normalized) accepted
 // answer, with a floor of 1 so even very short answers tolerate a single typo.
 const fuzzyThreshold = (s: string): number =>
-  Math.max(1, Math.floor([...s].length / 10))
+  Math.max(1, Math.floor(Array.from(s).length / 10))
 
 // Decide whether a submitted free-text answer matches ANY of the authored
 // accepted answers under the given match mode. Defaults to "normalized" (the
