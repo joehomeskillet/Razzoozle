@@ -2,10 +2,10 @@ import { EVENTS } from "@razzoozle/common/constants"
 import type { Question } from "@razzoozle/common/types/game"
 import type { ManagerConfig } from "@razzoozle/common/types/manager"
 import { createDomDocument, type DomElement } from "@razzoozle/web/experiences/shared/test-utils/dom-shim"
-import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
-import { useQuizzEditor } from "@razzoozle/web/features/quizz/contexts/quizz-editor-context"
 import { buildTypePatch } from "@razzoozle/web/features/quizz/questionTypeTransition"
 import { TemplateApiError } from "@razzoozle/web/lib/templatesApi"
+import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
+import { useQuizzEditor } from "@razzoozle/web/features/quizz/contexts/quizz-editor-context"
 import { Route as QuizLayout } from "@razzoozle/web/pages/manager/quizz/layout"
 import {
   createMemoryHistory, createRootRoute, createRoute, createRouter, Outlet, RouterProvider,
