@@ -10,30 +10,17 @@
 import { EVENTS } from "@razzoozle/common/constants"
 import type { ExperienceTransition } from "@razzoozle/common/types/game/experience"
 import type { Player } from "@razzoozle/common/types/game"
-import { STATUS } from "@razzoozle/common/types/game/status"
+import { STATUS, type Status } from "@razzoozle/common/types/game/status"
+import type { DomElement } from "@razzoozle/web/experiences/shared/test-utils/dom-shim"
+import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
+import { mount, resetHarness } from "@razzoozle/web/features/manager/components/configurations/testHarness"
 import gameDe from "@razzoozle/web/locales/de/game.json"
 import managerDe from "@razzoozle/web/locales/de/manager.json"
 import { createInstance, type i18n as I18n } from "i18next"
-import type { ComponentType, ReactNode } from "react"
+import { act, type ComponentType, type CSSProperties, type ReactNode } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { I18nextProvider } from "react-i18next"
 import { beforeAll, describe, expect, it, vi } from "vitest"
-
-const store = vi.hoisted(() => ({
-  gameId: "game-1",
-  status: null as { name: string; data: unknown } | null,
-  experienceTransition: null as unknown,
-  terminalView: null as string | null,
-  setGameId: vi.fn(),
-  setPlayers: vi.fn(),
-  setStatus(name: string, data: unknown) {
-    store.status = { name, data }
-  },
-  setExperienceTransition(transition: { terminalView?: string } | null) {
-    store.experienceTransition = transition
-    store.terminalView = transition?.terminalView ?? null
-  },
-}))
 
 const playerStore = vi.hoisted(() => ({
   player: null as { username: string; points: number } | null,
@@ -54,11 +41,19 @@ const playerStore = vi.hoisted(() => ({
 const socketHandlers = vi.hoisted(
   () => new Map<string, (_payload: unknown) => void>(),
 )
+const socket = vi.hoisted(() => ({ emit: vi.fn(), connected: true }))
 
-vi.mock("@razzoozle/web/features/game/stores/manager", () => ({
-  useManagerStore: (selector?: (_s: typeof store) => unknown) =>
-    selector ? selector(store) : store,
-}))
+vi.mock("@razzoozle/web/features/game/stores/manager", async (importOriginal) => {
+  const { useManagerStore: store } = await importOriginal<typeof import("@razzoozle/web/features/game/stores/manager")>()
+  const { useSyncExternalStore } = await import("react")
+  type State = ReturnType<typeof store.getState>
+  // The static renderer also needs the current store snapshot after a message.
+  const useStore = (select?: (_state: State) => unknown) => {
+    const state = useSyncExternalStore(store.subscribe, store.getState, store.getState)
+    return select ? select(state) : state
+  }
+  return { useManagerStore: Object.assign(useStore, store) }
+})
 
 vi.mock("@razzoozle/web/features/game/stores/player", () => ({
   usePlayerStore: (selector?: (_s: typeof playerStore) => unknown) =>
@@ -66,8 +61,8 @@ vi.mock("@razzoozle/web/features/game/stores/player", () => ({
 }))
 
 vi.mock("@razzoozle/web/features/game/contexts/socket-context", () => ({
-  socketClient: { emit: vi.fn() },
-  useSocket: () => ({ isConnected: true, socket: { emit: vi.fn() } }),
+  socketClient: socket,
+  useSocket: () => ({ isConnected: true, socket }),
   useClockSync: vi.fn(),
   useEvent: (event: string, handler: (_payload: unknown) => void) => {
     socketHandlers.set(event, handler)
@@ -90,12 +85,34 @@ vi.mock("@razzoozle/web/features/game/components/GameWrapper", () => ({
     children: ReactNode
     toolbarAction?: ReactNode
   }) => (
-    <main>
+    <main style={{ "--color-primary": "rgb(255 248 170)" } as CSSProperties}>
       <nav>{toolbarAction}</nav>
       {children}
     </main>
   ),
 }))
+
+vi.mock("@razzoozle/web/experiences/shared/test-utils/dom-shim", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@razzoozle/web/experiences/shared/test-utils/dom-shim")>()
+  return {
+    ...actual,
+    createDomDocument: () => {
+      const document = actual.createDomDocument()
+      const createElement = document.createElement
+      return Object.assign(document, {
+        createElementNS: (_namespace: string, tag: string) => createElement(tag),
+        createElement: (tag: string) =>
+          Object.assign(createElement(tag), {
+            insertBefore(this: DomElement, child: DomElement, sibling: DomElement) {
+              child.parentNode?.removeChild(child)
+              child.parentNode = this
+              this.children.splice(this.children.indexOf(sibling), 0, child)
+            },
+          }),
+      })
+    },
+  }
+})
 
 vi.mock(
   "@razzoozle/web/features/manager/components/configurations/ExperienceStartWarning",
@@ -106,13 +123,30 @@ vi.mock("use-sound", () => ({
   default: () => [vi.fn(), { stop: vi.fn() }],
 }))
 
+vi.mock("@razzoozle/web/features/experience-kit/feedback/experienceFeedbackService", async (importOriginal) => ({
+  ...await importOriginal<typeof import("@razzoozle/web/features/experience-kit/feedback/experienceFeedbackService")>(),
+  fireFeedback: vi.fn(),
+}))
+
 // Static on purpose: dynamic imports in a hook run into its timeout under load.
 import { Route as BeamerRoute } from "@razzoozle/web/pages/display/play"
 import { PlayerGamePage } from "@razzoozle/web/pages/party/$gameId"
 import { Route as HostRoute } from "@razzoozle/web/pages/party/manager/$gameId"
 import { Route as SatelliteRoute } from "@razzoozle/web/pages/satellite/$gameId"
-// The server test for endScreen=top3 asserts that it sends exactly this.
-import top3Teams from "../../../../../rust/protocol/fixtures/finale-top3-teams.json"
+import hostWire from "./fixtures/finale-host.json"
+
+const top3Teams = {
+  displayResults: [
+    { username: "Alice", points: 400, rank: 1 },
+    { username: "Bob", points: 300, rank: 2 },
+    { username: "Cleo", points: 200, rank: 3 },
+  ],
+  teamStandings: [
+    { teamId: "red", points: 400, playerCount: 1 },
+    { teamId: "blue", points: 300, playerCount: 1 },
+    { teamId: "green", points: 200, playerCount: 1 },
+  ],
+}
 
 const player = (username: string, points: number): Player => ({
   id: username,
@@ -194,9 +228,12 @@ const renderPage = (route: RouteName) => {
 const render = (
   route: RouteName,
   transition: ExperienceTransition,
-  status: typeof store.status,
+  status: { name: Status; data: unknown } | null,
 ) => {
-  store.status = status
+  const store = useManagerStore.getState()
+  store.setGameId("game-1")
+  if (status) store.setStatus(status.name, status.data as never)
+  else store.resetStatus()
   store.setExperienceTransition(transition)
   return renderPage(route)
 }
@@ -210,13 +247,13 @@ const receive = (event: string, payload: unknown) => {
 const finished = (data: object = {}) => ({
   name: STATUS.FINISHED,
   data: { ...FINISHED, ...data },
-})
+} as const)
 // The paired beamer never receives FINISHED in classic games: its last status
 // is still the final question when the envelope arrives.
 const lastQuestion = {
   name: STATUS.SELECT_ANSWER,
   data: { question: "Welches Tier?", answers: ["Igel", "Reh"], time: 15 },
-}
+} as const
 
 const rowsOf = (html: string) =>
   [...html.matchAll(/<li[^>]*final-standings-row-\d+.*?<\/li>/g)].map(([row]) =>
@@ -231,6 +268,110 @@ const expectNoJson = (html: string) => {
   expect(html).not.toContain("&quot;")
   expect(html).not.toContain("<pre")
 }
+
+const findElement = (
+  node: DomElement,
+  matches: (_node: DomElement) => boolean,
+): DomElement | undefined => {
+  if (matches(node)) return node
+  for (const child of node.children) {
+    if ((child as DomElement).nodeType !== 1) continue
+    const match = findElement(child as DomElement, matches)
+    if (match) return match
+  }
+}
+
+const click = (button: DomElement | undefined) => {
+  const key = button && Object.keys(button).find((name) => name.startsWith("__reactProps$"))
+  if (!button || !key) throw new Error("Missing button")
+  return act(async () => Reflect.get(button, key).onClick())
+}
+
+// PollingSocketClient captured the four server messages on the host socket
+// during a synthetic six-player classic game. The child's socket ID was normalized.
+it("replays the host finale and both toolbar toggles without remounting the podium", async () => {
+  const store = useManagerStore.getState()
+  store.setGameId("private-finale")
+  store.resetStatus()
+  store.setExperienceTransition(null)
+  socket.emit.mockClear()
+  const Host = pages.host
+  const container = await mount(<I18nextProvider i18n={i18n}><Host /></I18nextProvider>)
+  const replay = (index: number) =>
+    act(async () => {
+      const [event, payload] = hostWire[index]
+      receive(String(event), payload)
+    })
+  const findById = (id: string) =>
+    findElement(container, (node) => node.getAttribute("data-testid") === id)
+  const toggle = () => {
+    const toolbar = findElement(container, (node) => node.tagName === "NAV")
+    return click(toolbar && findElement(toolbar, (node) => node.tagName === "BUTTON"))
+  }
+  const expectToolbar = (html: string, label: string) => {
+    const toolbar = html.match(/<nav>.*?<\/nav>/)?.[0]
+    expect(toolbar).toContain(label)
+    expect(toolbar).toContain("bg-[var(--surface)]")
+    expect(toolbar).toContain("text-[var(--ink-muted)]")
+  }
+
+  try {
+    await replay(0)
+    await replay(1)
+    const podium = findById("podium")
+    expect(podium).toBeDefined()
+    const podiumHtml = renderPage("host")
+    expect(podiumHtml).toContain("Fuchs")
+    expect(podiumHtml).toContain("600")
+    expectToolbar(podiumHtml, "Gesamtrangliste")
+    expectNoJson(podiumHtml)
+
+    await toggle()
+    expect(socket.emit).toHaveBeenLastCalledWith(EVENTS.MANAGER.SHOW_LEADERBOARD, { gameId: "private-finale" })
+    await replay(2)
+    expect(findById("podium")).toBe(podium)
+    expect(podium?.parentNode?.hasAttribute("hidden")).toBe(true)
+    const standings = renderPage("host")
+    expectToolbar(standings, "Zurück")
+    expect(rowsOf(standings)).toEqual([
+      "Platz 1 1. Fuchs 600 Punkte",
+      "Platz 2 2. Igel 500 Punkte",
+      "Platz 3 3. Dachs 400 Punkte",
+      "Platz 4 4. Hase 300 Punkte",
+      "Platz 5 5. Eule 200 Punkte",
+      "Platz 6 6. Reh 100 Punkte",
+    ])
+    expectNoJson(standings)
+
+    await toggle()
+    expect(socket.emit).toHaveBeenLastCalledWith(EVENTS.MANAGER.SHOW_LEADERBOARD, { gameId: "private-finale" })
+    await replay(3)
+    expect(findById("podium")).toBe(podium)
+    expect(podium?.parentNode?.hasAttribute("hidden")).toBe(false)
+    expect(rowsOf(renderPage("host"))).toHaveLength(0)
+
+    // Exercise the timed awards interstitial as well as the podium itself.
+    await act(async () => receive(EVENTS.GAME.STATUS, finished({
+      recap: {
+        superlatives: [
+          { key: "fastest_finger", winnerName: "Fuchs", value: 1200 },
+          { key: "most_correct", winnerName: "Igel", value: 2 },
+        ],
+      },
+    })))
+    const recap = findById("recap-sequence")
+    expect(recap).toBeDefined()
+    await click(findById("recap-advance"))
+    await replay(2)
+    await replay(3)
+    expect(findById("recap-sequence")).toBe(recap)
+    expect(findById("recap-final-advance")).toBeUndefined()
+    await click(findById("recap-advance"))
+    expect(findById("recap-final-advance")).toBeDefined()
+  } finally {
+    await resetHarness()
+  }
+})
 
 const CLASSIC_SCREENS = [
   ["host", finished()],
@@ -280,7 +421,8 @@ describe("classic finale", () => {
   ] as const)(
     "recovers on the satellite after a reload into %s",
     (view, landmark) => {
-      store.status = null
+      const store = useManagerStore.getState()
+      store.resetStatus()
       store.setExperienceTransition(null)
       renderPage("satellite")
 
@@ -300,22 +442,6 @@ describe("classic finale", () => {
       expectNoJson(html)
     },
   )
-
-  it("offers the toggle in the host toolbar", () => {
-    const podium = render(
-      "host",
-      envelope("classic", "final_results"),
-      finished(),
-    )
-    expect(podium).toMatch(/<nav><button.*?Gesamtrangliste.*?<\/nav>/)
-
-    const standings = render(
-      "host",
-      envelope("classic", "recap_leaderboard"),
-      finished(),
-    )
-    expect(standings).toMatch(/<nav><button.*?Zurück.*?<\/nav>/)
-  })
 
   it("keeps endScreen=top3 to three players in both views", () => {
     for (const view of ["final_results", "recap_leaderboard"] as const) {
@@ -442,3 +568,36 @@ describe("player end screen in classic games", () => {
     },
   )
 })
+
+describe.each(["classic", "flowerBattle", "pyramidClimb", "deepSeaEscape"])(
+  "player standings in %s",
+  (mode) => {
+    it.each([
+      ["full", 6],
+      ["top3", 3],
+      ["private", 0],
+    ] as const)("shows %s as one list with %i rows", (endScreen, visible) => {
+      const top = [...PLAYERS, player("Reh", 0)]
+      const transition = envelope(mode, "final_results")
+      const status = finished({ top, endScreen, rank: 6 })
+      transition.resultsProjection = {
+        playerRank: 6,
+        displayResults: top.map(({ username, points }, index) => ({
+          username,
+          points,
+          rank: index + 1,
+        })),
+      }
+      playerStore.player = { username: "Reh", points: 0 }
+      playerStore.status = status
+      playerStore.experienceTransition = transition
+      const html = renderPage("player")
+
+      for (const [index, { username }] of top.entries()) {
+        expect(html.split(`>${username}<`)).toHaveLength(index < visible ? 2 : 1)
+      }
+      expect(html).toContain("6. Platz")
+      expect(html).toContain("0 Pkt.")
+    })
+  },
+)

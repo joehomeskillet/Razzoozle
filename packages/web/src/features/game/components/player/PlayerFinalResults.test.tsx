@@ -64,7 +64,7 @@ describe("PlayerFinalResults", () => {
     expect(html).toContain("Deine Platzierung")
   })
 
-  it("zeigt Top 5, aber nicht Rang 6", async () => {
+  it("zeigt alle sechs Plätze im vollständigen Endbild", async () => {
     const html = await renderPlayer({
       playerRank: 3,
       displayResults: [
@@ -77,10 +77,9 @@ describe("PlayerFinalResults", () => {
       ],
     })
     expect(html).toContain("Endergebnisse")
-    for (const name of ["Alice", "Bob", "Charlie", "David", "Eve"]) {
+    for (const name of ["Alice", "Bob", "Charlie", "David", "Eve", "Frank"]) {
       expect(html).toContain(name)
     }
-    expect(html).not.toContain("Frank")
   })
 
   it("hebt nur die eigene Zeile hervor, lesbar auch bei hellem Primär-Theme", async () => {

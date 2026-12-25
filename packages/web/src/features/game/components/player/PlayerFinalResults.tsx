@@ -12,8 +12,6 @@ interface Props {
   endScreen?: CommonStatusDataMap["FINISHED"]["endScreen"]
 }
 
-const STANDINGS_LIMIT = { full: 5, top3: 3, private: 0 } as const
-
 export default function PlayerFinalResults({
   projection,
   endScreen = "full",
@@ -25,10 +23,9 @@ export default function PlayerFinalResults({
     return null
   }
 
-  const standings = projection.displayResults.slice(
-    0,
-    STANDINGS_LIMIT[endScreen],
-  )
+  const standings = endScreen === "full"
+    ? projection.displayResults
+    : projection.displayResults.slice(0, endScreen === "top3" ? 3 : 0)
 
   return (
     <motion.section

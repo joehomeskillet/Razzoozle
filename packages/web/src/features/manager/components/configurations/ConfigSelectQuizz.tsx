@@ -594,8 +594,10 @@ const ConfigSelectQuizz = () => {
 
     const endScreenModes =
       config.endScreenModes?.split(",").map((m) => m.trim()) ?? []
-    if (endScreenModes.length > 1) {
-      selectedModes.endScreen = endScreen as "full" | "top3" | "private"
+    if (endScreenModes[0]) {
+      selectedModes.endScreen = (
+        endScreenModes.includes(endScreen) ? endScreen : endScreenModes[0]
+      ) as SelectedModes["endScreen"]
       hasCustomModes = true
     }
 

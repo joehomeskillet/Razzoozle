@@ -1,5 +1,7 @@
+import { EVENTS } from "@razzoozle/common/constants"
 import type { ManagerConfig } from "@razzoozle/common/types/manager"
 import type { QuizzMeta } from "@razzoozle/common/types/game"
+import type { DomElement } from "@razzoozle/web/experiences/shared/test-utils/dom-shim"
 import { renderToStaticMarkup } from "react-dom/server"
 import * as React from "react"
 import { describe, expect, it, vi } from "vitest"
@@ -10,6 +12,27 @@ import ConfigSelectQuizz, {
   ExperienceModeSection,
   getPlayActionDisabledReasons,
 } from "./ConfigSelectQuizz"
+import { mount, resetHarness } from "./testHarness"
+
+vi.mock("@razzoozle/web/experiences/shared/test-utils/dom-shim", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@razzoozle/web/experiences/shared/test-utils/dom-shim")>()
+  return {
+    ...actual,
+    createDomDocument: () => {
+      const document = actual.createDomDocument()
+      const createElement = document.createElement
+      return Object.assign(document, {
+        createElementNS: (_namespace: string, tag: string) => createElement(tag),
+        createElement: (tag: string) => {
+          const element = createElement(tag)
+          return tag === "select"
+            ? Object.assign(element, { options: element.children })
+            : element
+        },
+      })
+    },
+  }
+})
 
 // Node-env SSR render (no jsdom — see vitest.config.ts). Same convention as
 // ParticipantCapSetting.test.tsx: i18next mocked to return the raw key (or
@@ -315,6 +338,44 @@ const renderPlay = (config: ManagerConfig = fullConfig) => {
   lastDialogContentProps = null
   return renderToStaticMarkup(<ConfigSelectQuizz />)
 }
+
+it("sends the only allowed end screen when opening the lobby", async () => {
+  currentUseConfig.mockReturnValue({
+    quizz: [QUIZZ],
+    results: [],
+    submissions: [],
+    endScreenModes: "private",
+  } satisfies ManagerConfig)
+  mockedEmit.mockClear()
+  const container = await mount(<ConfigSelectQuizz />)
+  const click = async (id: string) => {
+    const find = (node: DomElement): DomElement | undefined => {
+      if (node.getAttribute("data-testid") === id) return node
+      for (const child of node.children) {
+        const match = (child as DomElement).nodeType === 1
+          ? find(child as DomElement)
+          : undefined
+        if (match) return match
+      }
+    }
+    const button = find(container)
+    const propsKey = button && Object.keys(button).find((key) => key.startsWith("__reactProps$"))
+    const props = propsKey && Reflect.get(button!, propsKey)
+    if (!props?.onClick) throw new Error(`No click handler for ${id}`)
+    await React.act(async () => props.onClick({}))
+  }
+
+  try {
+    await click("quizz-row-q-1")
+    await click("quizz-start-btn")
+    expect(mockedEmit).toHaveBeenCalledWith(EVENTS.GAME.CREATE, {
+      quizzId: QUIZZ.id,
+      selectedModes: { endScreen: "private" },
+    })
+  } finally {
+    await resetHarness()
+  }
+})
 
 describe("ConfigSelectQuizz — compact footer migration (WP wp-ea1a389d5d03)", () => {
   it("keeps start options in a single column inside the options panel", () => {

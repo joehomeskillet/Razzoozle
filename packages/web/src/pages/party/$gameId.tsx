@@ -413,6 +413,10 @@ export const PlayerGamePage = () => {
     powerupSelection && TARGETED_POWERUP_IDS.includes(powerupSelection.optionId)
       ? { ...powerupSelection, optionId: powerupSelection.optionId as any }
       : null
+  const experienceFinalResults =
+    status.name === STATUS.FINISHED && experienceTransition?.mode !== "classic"
+      ? experienceTransition?.resultsProjection
+      : undefined
 
   return (
     <>
@@ -454,19 +458,20 @@ export const PlayerGamePage = () => {
         )}
         {/* Experience modes only: classic games get the same envelope, but
             PlayerFinished below already is their complete end screen. */}
-        {status.name === STATUS.FINISHED &&
-          experienceTransition?.resultsProjection &&
-          experienceTransition.mode !== "classic" && (
-            <PlayerFinalResults
-              projection={experienceTransition.resultsProjection}
-              endScreen={
-                (status.data as CommonStatusDataMap["FINISHED"]).endScreen
-              }
-            />
-          )}
+        {experienceFinalResults && (
+          <PlayerFinalResults
+            projection={experienceFinalResults}
+            endScreen={
+              (status.data as CommonStatusDataMap["FINISHED"]).endScreen
+            }
+          />
+        )}
         {CurrentComponent && (
           <CurrentComponent
             {...(CurrentComponent === Result ? { audience: "player" } : {})}
+            {...(status.name === STATUS.FINISHED
+              ? { showStandings: !experienceFinalResults?.displayResults?.length }
+              : {})}
             data={status.data as never}
           />
         )}

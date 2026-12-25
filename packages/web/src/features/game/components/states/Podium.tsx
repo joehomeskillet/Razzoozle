@@ -128,15 +128,18 @@ const usePodiumAnimation = (
   // the finished podium at once instead of staging it over 8 seconds.
   const skipToEnd = reduced || topLength < 3
 
-  const timeline = useExperienceTimeline(
-    enabled && !skipToEnd && phaseStartedAt
-      ? {
-          revision: 0,
-          phaseStartedAt,
-          phaseDurationMs: PODIUM_REVEAL_STEPS * PODIUM_REVEAL_STEP_MS,
-        }
-      : null,
+  const timelineInput = useMemo(
+    () =>
+      enabled && !skipToEnd && phaseStartedAt
+        ? {
+            revision: 0,
+            phaseStartedAt,
+            phaseDurationMs: PODIUM_REVEAL_STEPS * PODIUM_REVEAL_STEP_MS,
+          }
+        : null,
+    [enabled, skipToEnd, phaseStartedAt],
   )
+  const timeline = useExperienceTimeline(timelineInput)
 
   const apparition = !enabled
     ? 0
@@ -515,36 +518,36 @@ const Podium = ({
   const rankingList = top.slice(3)
   const showRankingList = endScreen === "full" && rankingList.length > 0
 
-  if (showStandings) {
-    return (
-      <FinalStandings
-        rows={top.map(({ username, points }, index) => ({
-          username,
-          points,
-          rank: index + 1,
-        }))}
-      />
-    )
-  }
-
   return (
     <>
-      {apparition >= 3 && top.length >= 3 && !reveal.reduced && !revisited && (
-        <div className="pointer-events-none absolute inset-0 overflow-hidden">
-          <div className="spotlight"></div>
-        </div>
-      )}
+      {!showStandings &&
+        apparition >= 3 &&
+        top.length >= 3 &&
+        !reveal.reduced &&
+        !revisited && (
+          <div className="pointer-events-none absolute inset-0 overflow-hidden">
+            <div className="spotlight"></div>
+          </div>
+        )}
 
       {/* Positioned box: keeps the recap's inset-0 click layer inside the content
           area, so it never covers the host toolbar (Gesamtrangliste, Beenden). */}
-      <div className="relative flex w-full flex-1 flex-col lg:min-h-0">
+      <div
+        hidden={showStandings}
+        className={
+          showStandings
+            ? "hidden"
+            : "relative flex w-full flex-1 flex-col lg:min-h-0"
+        }
+      >
         {/* Superlative recap reveal — overlays the podium until it completes. */}
         {/* #76: terminal recap always auto-plays to the podium, independent of the */}
         {/* in-game manual/auto pacing toggle (same as RoundRecap). */}
         {recapPending && (
           <RecapSequence
             superlatives={managerRecap.superlatives}
-            autoMode
+            autoMode={!showStandings}
+            controls={!showStandings}
             onComplete={() => setRecapDone(true)}
           />
         )}
@@ -806,6 +809,15 @@ const Podium = ({
           )}
         </section>
       </div>
+      {showStandings && (
+        <FinalStandings
+          rows={top.map(({ username, points }, index) => ({
+            username,
+            points,
+            rank: index + 1,
+          }))}
+        />
+      )}
     </>
   )
 }

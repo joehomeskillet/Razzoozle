@@ -253,9 +253,9 @@ const ManagerGamePage = () => {
         toolbarAction={
           isGameComplete && (
             <Button
-              variant="primary"
+              variant="secondary"
               size="sm"
-              className="min-h-11"
+              className="min-h-11 focus-visible:outline-field-ink"
               onClick={handleShowLeaderboard}
             >
               {isInLeaderboard
