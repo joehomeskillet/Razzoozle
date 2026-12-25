@@ -65,6 +65,7 @@
  */
 
 import { Container, Graphics, Sprite, Text } from "pixi.js"
+import { ensureReadableColor } from "../../_core/color/contrast"
 import type { TextStyleOptions, Texture } from "pixi.js"
 
 import type { PyramidFigureAssetAlias } from "../assets/climber-figure-aliases"
@@ -145,7 +146,7 @@ const ORNAMENT_HEIGHT = 10
  * without overlapping each other (pyrpol-2 follow-up).
  */
 const LABEL_Y = -(FIGURE_DISPLAY_HEIGHT + 6 + ORNAMENT_HEIGHT)
-const LABEL_BLOCK_HEIGHT = 18
+const LABEL_BLOCK_HEIGHT = 28
 const SYMBOL_GAP = 4
 const SYMBOL_Y = LABEL_Y - LABEL_BLOCK_HEIGHT - SYMBOL_GAP
 const MARKER_R = 9
@@ -370,11 +371,12 @@ export class ClimberView {
       style: {
         fontFamily: "sans-serif",
         // Secondary to the figure (Design §5 follow-up) — was 18/2.5, which
-        // read larger than the 68px figure itself.
-        fontSize: 12,
+        // read larger than the 68px figure itself. The light outline now
+        // separates the name from dark stone at projector distance.
+        fontSize: 20,
         fontWeight: "700",
         fill: options.ink,
-        stroke: { color: options.ink, width: 1.5 },
+        stroke: { color: ensureReadableColor(this.palette?.skyHorizon ?? options.ink, options.ink), width: 4 },
         align: "center",
       } satisfies TextStyleOptions,
     })

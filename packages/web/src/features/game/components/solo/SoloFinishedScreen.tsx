@@ -115,8 +115,8 @@ const FinishedScreen = ({
   const reduced = useReducedMotion() ?? false
 
   return (
-    <section className="relative flex min-h-dvh flex-col" style={{ "--game-fg": "#0E1120" } as React.CSSProperties}>
-      <div className="relative z-10 flex flex-1 flex-col items-center justify-start gap-6 overflow-y-auto px-4 py-10">
+    <section className="relative flex h-dvh min-h-0 flex-col" style={{ "--game-fg": "var(--color-field-ink)" } as React.CSSProperties}>
+      <div className="relative z-10 flex flex-1 touch-pan-y flex-col items-center gap-6 overflow-y-auto px-4 py-10 *:shrink-0">
         <motion.div
           initial={reduced ? { opacity: 0 } : { opacity: 0, scale: 0.9 }}
           animate={reduced ? { opacity: 1 } : { opacity: 1, scale: 1 }}
@@ -125,9 +125,9 @@ const FinishedScreen = ({
               ? { duration: 0.3 }
               : { type: "spring", stiffness: 300, damping: 25 }
           }
-          className="text-center"
+          className="max-w-full text-center"
         >
-          <h1 className="text-4xl font-bold text-[color:var(--color-field-ink)]">
+          <h1 className="max-w-full text-4xl font-bold wrap-anywhere hyphens-auto text-field-ink">
             {subject}
           </h1>
           <p className="mt-2 text-2xl font-bold text-[color:var(--color-field-ink)]/80">
@@ -136,10 +136,10 @@ const FinishedScreen = ({
           <div data-testid="solo-finished-score" className="mt-3 inline-block rounded-2xl border border-[var(--border-hairline)] bg-white px-8 py-3 shadow-sm">
             <AnimatedPoints
               to={totalPoints}
-              className="text-6xl font-black tabular-nums text-[var(--game-fg)]"
+              className="text-6xl font-black tabular-nums slashed-zero text-[var(--game-fg)]"
             />
             <span className="ml-2 text-lg text-[color:var(--color-field-ink)]/60">
-              pts
+              {t("game:recap.sticker.points")}
             </span>
           </div>
         </motion.div>
@@ -158,6 +158,7 @@ const FinishedScreen = ({
           {onReplay && (
             <Button
               data-testid="solo-finished-restart"
+              className="rounded-[var(--radius-theme)]"
               type="button"
               onClick={onReplay}
               disabled={replayDisabled}
@@ -169,13 +170,13 @@ const FinishedScreen = ({
           )}
           <a
             href="/trophies"
-            className="flex items-center justify-center rounded-full border border-[var(--border-hairline)] bg-white px-10 py-3 text-xl font-bold text-[color:var(--color-field-ink)] transition-colors hover:bg-gray-50"
+            className="flex items-center justify-center rounded-[var(--radius-theme)] border border-hairline bg-surface px-10 py-3 text-xl font-bold text-field-ink transition-colors duration-150 hover:bg-field-cream"
           >
             {t("game:solo.trophies")}
           </a>
           <a
             href="/"
-            className="flex items-center justify-center rounded-full border border-[var(--border-hairline)] bg-white px-10 py-3 text-xl font-bold text-[color:var(--color-field-ink)] transition-colors hover:bg-gray-50"
+            className="flex items-center justify-center rounded-[var(--radius-theme)] border border-hairline bg-surface px-10 py-3 text-xl font-bold text-field-ink transition-colors duration-150 hover:bg-field-cream"
           >
             {t("common:exit")}
           </a>

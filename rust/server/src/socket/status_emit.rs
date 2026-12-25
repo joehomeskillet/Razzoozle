@@ -209,16 +209,17 @@ fn project_final_results(
     finished: &FinishedData,
     winner_team_ids: Option<Vec<String>>,
 ) -> FinalResultsProjection {
+    let ranks = razzoozle_engine::scoring::competition_ranks(finished.top.iter().map(|p| p.points));
     FinalResultsProjection {
         player_rank: finished.rank,
         display_results: finished
             .top
             .iter()
-            .enumerate()
-            .map(|(index, player)| GameResultPlayerProjection {
+            .zip(ranks)
+            .map(|(player, rank)| GameResultPlayerProjection {
                 username: player.username.clone(),
                 points: player.points,
-                rank: index as i32 + 1,
+                rank,
             })
             .collect(),
         team_standings: finished.team_standings.clone(),
@@ -267,12 +268,17 @@ pub(crate) fn build_player_finale_replay(
     // The safe results projection is cached from this exact ordered `top`
     // list. Deriving the player's rank from it keeps `playerRank` aligned with
     // `displayResults`, including any non-human leaderboard entries.
-    let (index, own) = finished
+    let own = finished
         .top
         .iter()
-        .enumerate()
-        .find(|(_, player)| player.client_id == client_id)?;
-    let rank = index as i32 + 1;
+        .find(|player| player.client_id == client_id)?;
+    // Counting strictly higher scores also works for ties and older snapshots.
+    let rank = finished
+        .top
+        .iter()
+        .take_while(|player| player.points > own.points)
+        .count() as i32
+        + 1;
     let private_result =
         (finished.end_screen == Some(EndScreen::Private)).then(|| GameResultPlayerProjection {
             username: own.username.clone(),
@@ -1724,7 +1730,7 @@ pub(crate) mod tests {
             );
             let mut players = vec![
                 final_result_player("Bob", 200, team_mode.then_some("red")),
-                final_result_player("Alice", 100, team_mode.then_some("blue")),
+                final_result_player("Alice", 200, team_mode.then_some("blue")),
                 final_result_player("Bot", 250, team_mode.then_some("red")),
                 final_result_player("Offline", 125, team_mode.then_some("blue")),
             ];
@@ -1748,7 +1754,7 @@ pub(crate) mod tests {
             sockets[2].emit("test:sentinel", &true).unwrap();
             sockets[3].emit("test:sentinel", &true).unwrap();
 
-            for (client_index, expected_rank) in [(0, 2), (1, 4)] {
+            for (client_index, expected_rank) in [(0, 2), (1, 2)] {
                 let events = clients[client_index].poll_events().await;
                 let status = events
                     .iter()

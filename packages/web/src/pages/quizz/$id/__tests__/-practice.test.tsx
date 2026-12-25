@@ -1,4 +1,4 @@
-import type { PropsWithChildren } from "react"
+import type { PropsWithChildren, ReactNode } from "react"
 import { createRoot } from "react-dom/client"
 import { expect, it, vi } from "vitest"
 import {
@@ -25,12 +25,14 @@ vi.mock("react-i18next", () => ({
 }))
 
 vi.mock("@razzoozle/web/features/game/components/solo/SoloShell", () => ({
-  default: ({ children }: PropsWithChildren) => <>{children}</>,
+  default: ({ children, footerAction }: PropsWithChildren<{ footerAction?: ReactNode }>) => (
+    <section><div>{children}</div><footer>{footerAction}</footer></section>
+  ),
 }))
 
 vi.mock("@razzoozle/web/features/game/components/solo/SoloNameScreen", () => ({
-  default: ({ onStart }: { onStart: (name: string) => void }) => (
-    <button type="button" onClick={() => onStart("Alex")}>Start</button>
+  default: ({ hint, onStart }: { hint?: string; onStart: (name: string) => void }) => (
+    <><p>{hint}</p><button type="button" onClick={() => onStart("Alex")}>Start</button></>
   ),
 }))
 
@@ -54,10 +56,10 @@ function findElement(element: DomElement, matches: (element: DomElement) => bool
 function buttonProps(element: DomElement) {
   // Read React's button callbacks through the project's Node DOM shim.
   const key = Object.keys(element).find((key) => key.startsWith("__reactProps$"))
-  return key ? Reflect.get(element, key) as { onClick: () => void } : undefined
+  return key ? Reflect.get(element, key) as { onClick: () => void; children?: unknown } : undefined
 }
 
-it("finishes practice once per run, saves progress, and can replay", async () => {
+function setup() {
   const doc = createDomDocument()
   Object.assign(doc, {
     createTextNode: (text: string) => ({ nodeType: 3, nodeValue: text, parentNode: null, ownerDocument: doc }),
@@ -73,6 +75,33 @@ it("finishes practice once per run, saves progress, and can replay", async () =>
     },
   }))
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true)
+  const container = doc.createElement("div")
+  doc.body.appendChild(container)
+  return { storage, container, root: createRoot(container as unknown as HTMLElement) }
+}
+
+it.each([
+  [() => Promise.resolve(new Response(null, { status: 404 })), "errors:game.statusError"],
+  [() => Promise.reject(new Error("offline")), "errors:game.networkError"],
+] as const)("shows a practice load error instead of the idle spinner (%#)", async (response, key) => {
+  const { root, container } = setup()
+  vi.stubGlobal("fetch", vi.fn(response))
+  try {
+    await flushAct(() => root.render(<PracticePage />))
+    const alert = findElement(container, el => el.getAttribute("role") === "alert")
+    expect(alert).toBeDefined()
+    expect(alert).toHaveProperty("textContent", key)
+    expect(findElement(container, el => el.getAttribute("role") === "status")).toBeUndefined()
+    const home = findElement(container, el => el.tagName === "BUTTON")
+    expect(home && findElement(home, el => buttonProps(el)?.children === "common:home")).toBeDefined()
+  } finally {
+    await flushAct(() => root.unmount())
+    vi.unstubAllGlobals()
+  }
+})
+
+it("finishes practice once per run, saves progress, and can replay", async () => {
+  const { storage, root, container } = setup()
   const fetchMock = vi.fn(async (url: string, _init?: RequestInit) => {
     switch (url) {
       case `${quizPath}/solo`:
@@ -88,13 +117,9 @@ it("finishes practice once per run, saves progress, and can replay", async () =>
   })
   vi.stubGlobal("fetch", fetchMock)
 
-  const container = doc.createElement("div")
-  doc.body.appendChild(container)
-  const root = createRoot(container as unknown as HTMLElement)
   const click = (label: string) => flushAct(() => {
     const button = findElement(container, (element) => (
-      element.tagName === "BUTTON" &&
-      !!findElement(element, (node: DomElement & { textContent?: string }) => node.textContent === label)
+      element.tagName === "BUTTON" && !!findElement(element, el => buttonProps(el)?.children === label)
     ))
     if (!button) throw new Error(`Missing button: ${label}`)
     buttonProps(button)?.onClick()
@@ -118,8 +143,12 @@ it("finishes practice once per run, saves progress, and can replay", async () =>
 
   try {
     await flushAct(() => root.render(<PracticePage />))
+    expect(!!findElement(container, el => el.tagName === "SECTION")).toBe(false)
+    expect(findElement(container, el => el.tagName === "P")).toHaveProperty("textContent", "game:practice.banner")
     await click("Start")
     await click("Answer")
+    const footer = findElement(container, el => el.tagName === "FOOTER")
+    expect(footer && findElement(footer, el => buttonProps(el)?.children === "game:solo.finish")).toBeDefined()
     expect(JSON.parse(storage.get(progressKey) ?? "null")).toMatchObject({
       quizzId: quizId, phase: "result", totalPoints: 40,
     })

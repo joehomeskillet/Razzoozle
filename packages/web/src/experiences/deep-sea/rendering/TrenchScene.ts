@@ -35,7 +35,7 @@ import {
   type TrenchLayerTextures,
 } from "./trenchLayers"
 import { worldXForProgress } from "./fishLane"
-import { createFishSlot, syncFishTransform, applyIdleSway, type FishSlot } from "./fishSlot"
+import { createFishSlot, setFishName, syncFishTransform, applyIdleSway, type FishSlot } from "./fishSlot"
 import {
   calculateTargetCameraX,
   createTrenchCamera,
@@ -215,14 +215,13 @@ export function createTrenchScene(
 
   // Layer parenting per design spec §2 (only-file constraint keeps builders
   // intact; Steine/Kelp ride with their parent layer):
-  //   viewport (0.0):  waterGradient, lightRays, presenterHud, bubbles (ambient FX, see below)
+  //   viewport (0.0):  waterGradient, lightRays, bubbles (ambient FX, see below)
   //   fern (0.15):     farRock — section-managed below, not parented here
   //   midwater (0.25): foreground (foreground haze; midwater controller reuses)
   //   mittel (0.45):   bioDecor — section-managed below, not parented here
   //   spielfeld (1.0): predators, playerFish, particles (playfield)
   groupViewport.addChild(layers.waterGradient)
   groupViewport.addChild(layers.lightRays)
-  groupViewport.addChild(layers.presenterHud)
   // Presenter standings strip (WP #1380) — viewport-fixed rank chips.
   const hudConfig: PresenterHudConfig = {
     sceneName: "deepSea",
@@ -265,6 +264,8 @@ export function createTrenchScene(
   worldRoot.addChild(groupMidwater)
   worldRoot.addChild(groupMittel)
   worldRoot.addChild(groupSpielfeld)
+  // Standings stay fixed above every parallax group, including fish and particles.
+  worldRoot.addChild(layers.presenterHud)
 
   root.addChild(worldRoot)
   app.stage?.addChild(root)
@@ -533,7 +534,6 @@ export function createTrenchScene(
           )
           slots.set(player.playerId, slot)
           layers.playerFish.addChild(slot.root)
-          slot.nameLabel.text = player.name
           slot.lastProgress = player.progress
           slot.lastCorrect = player.lastCorrect
           slot.lastAnswered = player.answered
@@ -541,8 +541,6 @@ export function createTrenchScene(
           slot.aura.visible = slot.lastStreakActive
           slot.lastRank = player.rank
         } else {
-          slot.nameLabel.text = player.name
-
           const startX = slot.reaction.glideX()
           if (snap || Math.abs(targetX - startX) > TRENCH_LOGICAL_WIDTH) {
             slot.reaction.snapTo(targetX)
@@ -606,6 +604,7 @@ export function createTrenchScene(
           }
         }
 
+        setFishName(slot.nameLabel, player.name)
         syncFishTransform(slot)
       }
 
