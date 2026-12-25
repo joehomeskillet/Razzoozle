@@ -231,7 +231,12 @@ describe("useEvent", () => {
   })
 })
 
-it("probes on wake and online, reconnecting once only if the pong is missing", () => {
+it.each([
+  ["a player", "/party/game-1", "", 1],
+  ["the host", "/party/manager/game-1", "", 1],
+  ["a display paired by PIN", "/display/play", "", 1],
+  ["a display paired by code", "/display/play", "?gameId=game-1", 0],
+])("probes on wake and online, and handles a missing pong for %s", (_, pathname, search, reconnects) => {
   const doc = installDom()
   const visibility = new EventTarget()
   const network = new EventTarget()
@@ -241,6 +246,7 @@ it("probes on wake and online, reconnecting once only if the pong is missing", (
     removeEventListener: visibility.removeEventListener.bind(visibility),
   })
   Object.assign(doc.defaultView, {
+    location: { pathname, search },
     addEventListener: network.addEventListener.bind(network),
     removeEventListener: network.removeEventListener.bind(network),
   })
@@ -275,8 +281,13 @@ it("probes on wake and online, reconnecting once only if the pong is missing", (
     expect(disconnect).not.toHaveBeenCalled()
     vi.advanceTimersByTime(1)
     vi.advanceTimersByTime(10_000)
-    expect(disconnect).toHaveBeenCalledTimes(1)
-    expect(connect).toHaveBeenCalledTimes(1)
+    expect(disconnect).toHaveBeenCalledTimes(reconnects)
+    expect(connect).toHaveBeenCalledTimes(reconnects)
+
+    // A display that kept its socket still reconnects once the socket is really gone.
+    socketClient.connected = false
+    network.dispatchEvent(new Event("online"))
+    expect(connect).toHaveBeenCalledTimes(reconnects + 1)
   } finally {
     act(() => root.unmount())
     socketClient.connected = false

@@ -327,6 +327,12 @@ const CONNECTION_NOTICE_THRESHOLD = 3
 const CONNECTION_TOAST_ID = "connection-status"
 const WAKE_PING_TIMEOUT_MS = 2_000
 
+// The server binds a display paired by code (game ID in the URL) to its current
+// socket. A new socket cannot pair again, so a slow pong must not replace it.
+const isCodePairedDisplay = () =>
+  window.location.pathname === "/display/play" &&
+  new URLSearchParams(window.location.search).has("gameId")
+
 const SocketContext = createContext<SocketContextValue>({
   socket: socketClient,
   isConnected: false,
@@ -443,7 +449,8 @@ export const SocketProvider = ({ children }: { children: React.ReactNode }) => {
       const sentAt = monoNow()
       const timer = setTimeout(() => {
         wakePing = undefined
-        if (!socketClient.connected) return
+        // Engine.IO still closes a dead connection after its own ping timeout.
+        if (!socketClient.connected || isCodePairedDisplay()) return
         socketClient.disconnect()
         socketClient.connect()
       }, WAKE_PING_TIMEOUT_MS)
