@@ -152,15 +152,27 @@ export const useManagerStore = create<ManagerStore<StatusDataMap>>((set) => {
           : {},
       ),
 
-    // A PIN belongs to one game, so it does not outlive a change of game.
+    // PIN and live total belong to one game, so they do not outlive a change of game.
     setGameId: (gameId) =>
       set((state) =>
-        state.gameId === gameId ? {} : { gameId, inviteCode: null },
+        state.gameId === gameId
+          ? {}
+          : { gameId, inviteCode: null, totalPlayers: null },
       ),
 
     setInviteCode: (inviteCode) => set({ inviteCode }),
 
-    setStatus: (name, data) => set({ status: createStatus(name, data) }),
+    // A lobby snapshot carries the total for displays that get no roster.
+    setStatus: (name, data) => {
+      const lobbyTotal =
+        name === "SHOW_ROOM"
+          ? (data as StatusDataMap["SHOW_ROOM"]).totalPlayers
+          : undefined
+      set({
+        status: createStatus(name, data),
+        ...(lobbyTotal === undefined ? {} : { totalPlayers: lobbyTotal }),
+      })
+    },
     resetStatus: () => set({ status: null }),
 
     // The snapshot supersedes a total received before the reconnect.

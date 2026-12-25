@@ -21,6 +21,7 @@ import { SatelliteManagerPage } from "@razzoozle/web/pages/satellite/$gameId"
 vi.mock("@tanstack/react-router", () => ({
   createFileRoute: () => (options: object) => options,
   useParams: () => ({ gameId: "game-1" }),
+  useNavigate: () => vi.fn(),
 }))
 
 vi.mock("@razzoozle/web/features/game/components/GameWrapper", () => ({
@@ -93,6 +94,8 @@ const cards = () =>
 beforeEach(() => {
   setupDom()
   Object.assign(document, { documentElement: {} })
+  vi.stubGlobal("location", { hash: "" })
+  Object.assign(window, { location })
   useManagerStore.getState().reset()
   render(<SatelliteManagerPage />)
 })
