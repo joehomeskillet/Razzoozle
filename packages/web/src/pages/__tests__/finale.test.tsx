@@ -635,9 +635,11 @@ describe("player end screen in classic games", () => {
       const newGameTag = html.slice(html.lastIndexOf("<", markerAt), html.indexOf(">", markerAt))
       expect(newGameTag).toContain("hover:bg-field-cream")
       expect(newGameTag).not.toContain("surface-2")
-      const submitTag = html.match(/<a[^>]*href="\/submit"[^>]*>/)?.[0]
+      const submitTag = /<a[^>]*href="\/submit"[^>]*>/.exec(html)?.[0]
       expect(submitTag).toMatch(/[" ]underline[" ]/)
-      expect(submitTag).toContain("text-primary")
+      // The primary colour is free to choose, it can vanish on the cream field.
+      expect(submitTag).toContain("text-[color:var(--game-fg)]")
+      expect(submitTag).not.toContain("primary")
       expect(html.includes("Fuchs")).toBe(endScreen === "full")
       // The experience block would push PlayerFinished off the screen.
       expect(html).not.toContain('data-testid="finale-container"')

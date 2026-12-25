@@ -704,9 +704,11 @@ test("Vote dialogs (FlowerPowerupVote, TargetTeamVote) and PyramidItemTargetPick
   await expect(page.locator('[data-audience="player"]')).toBeFocused()
 })
 
-for (const vote of ["powerup", "target"]) {
-  test(`${vote} vote shows the remaining seconds readably on its card`, async ({ page }) => {
-    await page.setViewportSize({ width: 375, height: 667 })
+for (const [vote, width, height] of [
+  ["powerup", 375, 667], ["powerup", 390, 844], ["target", 375, 667], ["target", 390, 844],
+] as const) {
+  test(`${vote} vote shows the remaining seconds readably on its card at ${width}x${height}`, async ({ page }) => {
+    await page.setViewportSize({ width, height })
     await page.evaluate((name) => window.__mountFixture(name), `${vote}-vote`)
     await page.getByTestId("open-vote-btn").click()
     const dialog = page.getByTestId(`flb-${vote}-vote`)
@@ -725,7 +727,7 @@ for (const vote of ["powerup", "target"]) {
     })
     if (process.env.STAGE_SHOTS_DIR) {
       await page.waitForTimeout(500)
-      await page.screenshot({ path: `${process.env.STAGE_SHOTS_DIR}/${vote}-vote-375x667.png` })
+      await page.screenshot({ path: `${process.env.STAGE_SHOTS_DIR}/${vote}-vote-${width}x${height}.png` })
     }
     expect(contrastRatio(digits, card)).toBeGreaterThanOrEqual(4.5)
   })
