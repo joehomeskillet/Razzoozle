@@ -24,17 +24,14 @@ import QuestionMarksField from "@razzoozle/web/features/submission/QuestionMarks
 import { useThemeStore } from "@razzoozle/web/features/theme/store"
 import { Brand } from "@razzoozle/web/components/Background"
 import { motion, useReducedMotion } from "motion/react"
-import { useEffect, useRef, useState } from "react"
+import { type SyntheticEvent, useEffect, useRef, useState } from "react"
 import toast from "react-hot-toast"
 import { useTranslation } from "react-i18next"
 
 import {
   newSubmissionId,
   prepareSubmission,
-  sameSubmission,
   SUBMISSION_ACK_MS,
-  type PreparedSubmission,
-  type SubmissionAttempt,
 } from "./submitAttempt"
 import RevealSection from "./RevealSection"
 import SubmitSuccessCard from "./SubmitSuccessCard"
@@ -75,7 +72,7 @@ interface SubmitInnerProps {
 const SubmitInner = ({ onReset }: SubmitInnerProps) => {
   const { currentQuestion } = useQuizzEditor()
   const { theme } = useThemeStore()
-  const { socket } = useSocket()
+  const { socket, isConnected } = useSocket()
   const { t } = useTranslation()
   const reducedMotion = useReducedMotion()
   const [submittedBy, setSubmittedBy] = useState("")
@@ -88,9 +85,7 @@ const SubmitInner = ({ onReset }: SubmitInnerProps) => {
     target: InvalidTarget
     field: string
   } | null>(null)
-  const attempts = useRef(new Map<string, { body: SubmissionAttempt; confirmed: boolean }>())
-  const latestAttemptId = useRef<string | null>(null)
-  const pendingMedia = useRef<boolean>(null)
+  const attemptId = useRef("")
   const awaiting = status === "awaiting"
 
   const isSlider = currentQuestion.type === "slider"
@@ -101,64 +96,37 @@ const SubmitInner = ({ onReset }: SubmitInnerProps) => {
     setFieldError((error) => (error?.target === "name" ? error : null))
   }, [currentQuestion])
 
-  useEvent(EVENTS.MANAGER.SUBMIT_SUCCESS, (reply) => {
-    const attempt = reply?.id ? attempts.current.get(reply.id) : undefined
-    if (!attempt || attempt.confirmed) return
+  // A retry may reuse the server's idempotency key only until the next edit.
+  useEffect(() => {
+    setStatus((current) => current === "retry" ? "idle" : current)
+  }, [submittedBy, category, currentQuestion])
 
-    attempt.confirmed = true
-    const latest = attempt.body.id === latestAttemptId.current
-    if ((latest || !awaiting) && !pendingMedia.current && sameSubmission(attempt.body, prepareForm())) {
-      setStatus("success")
-    } else {
-      if (latest) setStatus("idle")
-      toast.success(t("submit:success.body"))
-    }
+  useEvent(EVENTS.MANAGER.SUBMIT_SUCCESS, (reply) => {
+    if (awaiting && reply?.id === attemptId.current) setStatus("success")
   })
 
   useEvent(EVENTS.MANAGER.SUBMISSION_ERROR, (message: string, id?: string) => {
-    if (!id || id !== latestAttemptId.current || attempts.current.get(id)?.confirmed) return
-    setStatus("retry")
+    if (!awaiting || id !== attemptId.current) return
+    setStatus("idle")
     toast.error(t(message))
   })
 
   // A dropped socket reply must not leave the form disabled.
   useEffect(() => {
     if (!awaiting) return
-    const timer = window.setTimeout(() => {
-      setStatus((current) => current === "awaiting" ? "retry" : current)
-    }, SUBMISSION_ACK_MS)
+    const unconfirmed = () => setStatus((current) => current === "awaiting" ? "retry" : current)
+    if (!isConnected) return unconfirmed()
+    const timer = window.setTimeout(unconfirmed, SUBMISSION_ACK_MS)
     return () => window.clearTimeout(timer)
-  }, [awaiting])
+  }, [awaiting, isConnected])
 
-  const send = (attempt: SubmissionAttempt) => {
-    if (!attempts.current.has(attempt.id)) {
-      attempts.current.set(attempt.id, { body: attempt, confirmed: false })
-    }
-    latestAttemptId.current = attempt.id
-    setStatus("awaiting")
-    socket.emit(EVENTS.MANAGER.SUBMIT_QUESTION, attempt)
-  }
-
-  const findAttempt = (prepared: PreparedSubmission) => {
-    for (const attempt of attempts.current.values()) {
-      if (sameSubmission(attempt.body, prepared)) return attempt
-    }
-  }
-
-  function prepareForm() {
+  const handleSubmit = () => {
+    if (awaiting) return
     const { id: _id, ...rest } = currentQuestion
     // Trim unfilled answer slots (the editor defaults to four) so a 2–3 answer
     // question doesn't fail validation on the empty trailing slots.
     const question = dropEmptyAnswers(rest)
-    return prepareSubmission({
-      submittedBy,
-      question,
-      category,
-    })
-  }
-
-  const handleSubmit = () => {
-    const prepared = prepareForm()
+    const prepared = prepareSubmission({ submittedBy, question, category })
 
     if (!prepared.ok) {
       const target = resolveInvalidTarget(prepared.path, prepared.message)
@@ -204,13 +172,13 @@ const SubmitInner = ({ onReset }: SubmitInnerProps) => {
     }
 
     setFieldError(null)
-    const attempt = findAttempt(prepared)
-    if (attempt?.confirmed) {
-      if (pendingMedia.current) toast.success(t("submit:success.body"))
-      else setStatus("success")
-    } else {
-      send(attempt?.body ?? { ...prepared.body, id: newSubmissionId() })
+    if (status !== "retry") attemptId.current = newSubmissionId()
+    if (!socket.connected) {
+      setStatus("retry")
+      return
     }
+    setStatus("awaiting")
+    socket.emit(EVENTS.MANAGER.SUBMIT_QUESTION, { ...prepared.body, id: attemptId.current })
   }
 
   const handleReset = () => {
@@ -218,8 +186,6 @@ const SubmitInner = ({ onReset }: SubmitInnerProps) => {
     setCategory("")
     setStatus("idle")
     setFieldError(null)
-    attempts.current.clear()
-    latestAttemptId.current = null
     onReset()
   }
 
@@ -242,8 +208,7 @@ const SubmitInner = ({ onReset }: SubmitInnerProps) => {
       {t(fieldError.message)}
     </p>
   )
-  const retryAttempt = status === "retry" ? findAttempt(prepareForm()) : undefined
-  const retry = retryAttempt && !retryAttempt.confirmed ? retryAttempt.body : null
+  const blockInput = awaiting ? (event: SyntheticEvent) => event.stopPropagation() : undefined
 
   if (status === "success") {
     return (
@@ -302,7 +267,13 @@ const SubmitInner = ({ onReset }: SubmitInnerProps) => {
           column never jumps when the answers reflow. Mobile stacks them in
           logical order: name, question type, question, answers, media, settings.
         */}
-        <div className="flex flex-col gap-4 xl:flex-row xl:items-start xl:gap-6">
+        <fieldset
+          disabled={awaiting}
+          inert={awaiting}
+          onPointerDownCapture={blockInput}
+          onKeyDownCapture={blockInput}
+          className="flex min-w-0 shrink-0 flex-col gap-4 disabled:pointer-events-none disabled:opacity-50 xl:flex-row xl:items-start xl:gap-6"
+        >
           {/* Primary column — the question itself. */}
           <div className="flex min-w-0 flex-1 flex-col gap-4">
             <RevealSection index={0} label={t("submit:form.section.name")}>
@@ -390,7 +361,7 @@ const SubmitInner = ({ onReset }: SubmitInnerProps) => {
           <div className="flex min-w-0 flex-1 flex-col gap-4">
             <RevealSection index={4} label={t("submit:form.section.media")}>
               <div className="overflow-hidden rounded-2xl bg-white shadow-sm [&_audio]:max-w-full [&_img]:max-w-full [&_video]:max-w-full [&>div]:min-h-0">
-                <QuestionEditorMedia pendingChangesRef={pendingMedia} />
+                <QuestionEditorMedia />
               </div>
             </RevealSection>
 
@@ -439,13 +410,18 @@ const SubmitInner = ({ onReset }: SubmitInnerProps) => {
               </div>
             </RevealSection>
           </div>
-        </div>
+        </fieldset>
         </div>
 
       </div>
 
       {/* Footer submit bar — pinned to the panel bottom. */}
       <div className="shrink-0 border-t border-gray-200 bg-white px-4 py-3 sm:px-6">
+        {status === "retry" && (
+          <p role="alert" className="mb-2 text-center text-sm font-semibold text-ink">
+            {t("submit:form.unconfirmed")}
+          </p>
+        )}
         <Button
           onClick={handleSubmit}
           disabled={awaiting}
@@ -454,18 +430,12 @@ const SubmitInner = ({ onReset }: SubmitInnerProps) => {
           size="md"
         >
           {awaiting && <Loader className="size-5 text-white" />}
-          <span>{t("submit:form.submitButton")}</span>
+          <span>
+            {awaiting
+              ? t("submit:form.submitting")
+              : status === "retry" ? t("submit:form.retryButton") : t("submit:form.submitButton")}
+          </span>
         </Button>
-        {retry && (
-          <Button
-            onClick={() => send(retry)}
-            variant="secondary"
-            className="mt-2 min-h-11 w-full rounded-xl xl:mx-auto xl:block xl:max-w-lg"
-            size="md"
-          >
-            {t("submit:form.retryButton")}
-          </Button>
-        )}
       </div>
     </motion.section>
   )

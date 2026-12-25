@@ -7,6 +7,8 @@
     "answerPlaceholder": "Respuesta {{index}}",
     "correctAnswerLabel": "Respuesta correcta",
     "submitButton": "Enviar pregunta",
+    "submitting": "Enviando la pregunta…",
+    "unconfirmed": "No se ha recibido la confirmación. Tu borrador sigue aquí.",
     "retryButton": "Volver a intentar",
     "section": {
       "name": "Tu nombre",

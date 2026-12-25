@@ -6,10 +6,6 @@ export interface PrepareSubmissionInput {
   category?: string
 }
 
-export interface SubmissionAttempt extends PrepareSubmissionInput {
-  id: string
-}
-
 export type PreparedSubmission =
   | {
       ok: true
@@ -32,7 +28,7 @@ export const newSubmissionId = (): string => {
   return `sub-${Date.now().toString(36)}-${suffix}`
 }
 
-export const SUBMISSION_ACK_MS = 8_000
+export const SUBMISSION_ACK_MS = 10_000
 
 export const prepareSubmission = (
   input: PrepareSubmissionInput,
@@ -56,12 +52,3 @@ export const prepareSubmission = (
     body: parsed.data,
   }
 }
-
-export const sameSubmission = (
-  sent: SubmissionAttempt,
-  draft: PreparedSubmission,
-): boolean =>
-  draft.ok &&
-  sent.submittedBy === draft.body.submittedBy &&
-  sent.category === draft.body.category &&
-  JSON.stringify(sent.question) === JSON.stringify(draft.body.question)

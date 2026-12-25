@@ -1172,6 +1172,30 @@ for (const viewport of [{ width: 375, height: 667 }, { width: 820, height: 1180 
   }
 }
 
+test("the public form locks the sentence and restores it after ten seconds at 375", async ({ page }) => {
+  await openFixture(page, { width: 375, height: 667 }, "renderSubmit")
+  await page.locator("#submit-submitted-by").fill("Anna")
+  const type = page.getByTestId("question-type-trigger")
+  await type.click()
+  await page.getByRole("option", { name: /Satzbau/ }).click()
+  await page.locator("#submit-section-question textarea").fill("Ordne die Wörter")
+  const sentence = page.locator("#submit-section-answers input").first()
+  await sentence.fill("Der Hund bellt.")
+  await page.getByRole("button", { name: "Automatisch erzeugen" }).click()
+  await page.clock.install()
+  await page.getByRole("button", { name: "Frage einreichen" }).click()
+  await expect(page.getByRole("button", { name: /Frage wird eingereicht/ })).toBeDisabled()
+  await expect(sentence).toBeDisabled()
+  await expect(page.locator("fieldset[disabled]").first()).toHaveCSS("pointer-events", "none")
+  await expect(type).toBeDisabled()
+  await expect(page.locator("#submit-category")).toBeDisabled()
+  await page.clock.fastForward(10_000)
+  await expect(page.getByRole("alert")).toBeInViewport()
+  await expect(sentence).toBeEnabled()
+  await expect(sentence).toHaveValue("Der Hund bellt.")
+  await sentence.fill("Die Katze schläft.")
+})
+
 test("the public sentence builder tabs in the order shown at 375", async ({ page }) => {
   await openFixture(page, { width: 375, height: 667 }, "renderSubmit")
   await page.getByTestId("question-type-trigger").click()

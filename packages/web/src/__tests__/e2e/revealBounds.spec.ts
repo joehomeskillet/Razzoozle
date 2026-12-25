@@ -5,6 +5,7 @@ import { expect, test, type Page } from "@playwright/test"
 import tailwindcss from "@tailwindcss/vite"
 import { build } from "vite"
 import de from "../../locales/de/game.json" with { type: "json" }
+import es from "../../locales/es/game.json" with { type: "json" }
 
 const src = fileURLToPath(new URL("../../", import.meta.url))
 const entry = "reveal-fixture"
@@ -135,6 +136,13 @@ async function checkMap(page: Page, player: boolean) {
   const map = page.getByTestId("drop-pin-reveal")
   const first = page.getByTestId("drop-pin-reveal-zone-0")
   await expect(page.getByTestId("drop-pin-reveal-zone-1")).toBeInViewport()
+  const original = await first.evaluate(el => getComputedStyle(el).borderTopColor)
+  await page.evaluate(() => document.documentElement.style.setProperty("--state-correct", "var(--color-primary)"))
+  const themed = await first.evaluate(el => getComputedStyle(el).borderTopColor)
+  expect(themed).not.toBe(original)
+  await expect(first.locator("span")).toHaveCSS("background-color", themed)
+  await expect(first.locator("span")).toHaveCSS("opacity", "0.2")
+  await page.evaluate(() => document.documentElement.style.removeProperty("--state-correct"))
   const image = await map.locator("img").boundingBox()
   const zone = await first.boundingBox()
   if (!zone || !image) throw new Error("Missing target or image")
@@ -229,10 +237,11 @@ for (const [width, height, dpr] of [...phones, [820, 1180, 1], [1366, 768, 1], [
       ]
       const mixedPairs = [...shortPairs, ...shortPairs.slice(0, 19), { token: "Geschwindigkeitsbegrenzung", pos: "Nomen" }]
 
-      for (const { pairs, name, minFont, columns } of [
+      for (const { pairs, name, minFont, columns, lang = "de" } of [
         { pairs: longPairs.slice(0, 7), name: "7 long", minFont: 24, columns: 2 },
         { pairs: longPairs.slice(0, 16), name: "16 long", minFont: 24, columns: 2 },
         { pairs: longPairs, name: "20 long", minFont: 20, columns: 2 },
+        { pairs: longPairs.slice(0, 19).map(({ token }) => ({ token, pos: "Nomen" })), name: "19 translated", minFont: 20, columns: 2, lang: "es" },
         { pairs: shortPairs, name: "20 short", minFont: 30, columns: 3 },
         { pairs: mixedPairs, name: "40 mixed", minFont: 30, columns: 3 },
       ]) {
@@ -243,9 +252,9 @@ for (const [width, height, dpr] of [...phones, [820, 1180, 1], [1366, 768, 1], [
               : "Welche Wortarten gehören zu diesem langen Satz?"
             await show(page, "SHOW_RESPONSES", {
               ...responses, question, type: "wortarten", correctTokenPos: pairs,
-            }, beamer)
+            }, beamer, lang)
             const heading = page.getByRole("heading", { name: question })
-            const title = page.getByText(de.reveal.correctAnswer, { exact: true })
+            const title = page.getByText((lang === "es" ? es : de).reveal.correctAnswer, { exact: true })
             const card = title.locator("..")
             await expect(title).toBeVisible()
             await page.evaluate(() => document.fonts.ready)
@@ -263,7 +272,8 @@ for (const [width, height, dpr] of [...phones, [820, 1180, 1], [1366, 768, 1], [
               const font = Math.min(parseFloat(getComputedStyle(word).fontSize), parseFloat(getComputedStyle(pos).fontSize))
               return { y, font, token: word.textContent, pos: pos.textContent }
             }))
-            expect(rendered.map(({ token, pos }) => ({ token, pos }))).toEqual(pairs)
+            const expected = lang === "es" ? pairs.map(({ token }) => ({ token, pos: "Sustantivo" })) : pairs
+            expect(rendered.map(({ token, pos }) => ({ token, pos }))).toEqual(expected)
             expect(Math.min(...rendered.map(({ font }) => font))).toBeGreaterThanOrEqual(minFont)
             const rows = new Map<number, number>()
             for (const { y } of rendered) rows.set(y, (rows.get(y) ?? 0) + 1)

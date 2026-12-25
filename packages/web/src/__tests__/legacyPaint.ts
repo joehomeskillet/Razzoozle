@@ -44,7 +44,7 @@ export async function paint(className: string, resolveVariables = false) {
     for (const { type, prop, value } of rule.nodes) {
       if (type !== "decl") continue
       if (root && prop.startsWith("--")) variables.set(prop, value)
-      if (utility && ["color", "background-color", "border-color"].includes(prop)) colors[prop] = value
+      if (utility && ["color", "background-color", "border-color", "opacity"].includes(prop)) colors[prop] = value
     }
   })
   if (!resolveVariables) return colors

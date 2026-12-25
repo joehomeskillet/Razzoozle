@@ -8,21 +8,16 @@ import MediaEmptyCard from "@razzoozle/web/features/quizz/components/QuestionEdi
 import { useMediaGeneration } from "@razzoozle/web/features/quizz/components/QuestionEditor/QuestionEditorMedia/useMediaGeneration"
 import { useQuizzEditor } from "@razzoozle/web/features/quizz/contexts/quizz-editor-context"
 import { ImageOff } from "lucide-react"
-import { useImperativeHandle, useRef, useState, type ChangeEvent, type Ref } from "react"
+import { useRef, useState, type ChangeEvent } from "react"
 import { useTranslation } from "react-i18next"
 
-interface MediaDraftProps {
-  pendingChangesRef?: Ref<boolean>
-}
-
-interface QuestionEditorMediaViewProps extends MediaDraftProps {
+interface QuestionEditorMediaViewProps {
   generation: ReturnType<typeof useMediaGeneration>
 }
 
 /** The media card. Its parent holds the requests, so they outlive the card. */
 export const QuestionEditorMediaView = ({
   generation,
-  pendingChangesRef,
 }: QuestionEditorMediaViewProps) => {
   const { updateQuestion, currentIndex, currentQuestion, isManager } =
     useQuizzEditor()
@@ -63,11 +58,6 @@ export const QuestionEditorMediaView = ({
     handleEnhance,
     handleEdit,
   } = generation
-
-  useImperativeHandle(pendingChangesRef, () => busy || (questionMedia?.type
-    ? canEditImage && !!editPrompt.trim()
-    : !!(draft?.url.trim() || aiPrompt.trim())
-  ))
 
   const handleSelectFromLibrary = (url: string) => {
     updateQuestion(currentIndex, { media: { type: "image", url } })
@@ -199,8 +189,8 @@ export const QuestionEditorMediaView = ({
   )
 }
 
-const QuestionEditorMedia = ({ pendingChangesRef }: MediaDraftProps) => (
-  <QuestionEditorMediaView generation={useMediaGeneration()} pendingChangesRef={pendingChangesRef} />
+const QuestionEditorMedia = () => (
+  <QuestionEditorMediaView generation={useMediaGeneration()} />
 )
 
 export default QuestionEditorMedia

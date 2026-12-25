@@ -17,7 +17,7 @@ vi.mock("@razzoozle/web/features/game/animation/presets", () => ({
 }))
 
 vi.mock("react-i18next", () => ({
-  useTranslation: () => ({ t: (key: string) => key }),
+  useTranslation: () => ({ t: (key: string, fallback?: string) => typeof fallback === "string" ? fallback : key }),
 }))
 
 // MUI-02d registered the ten extracted display types (WP-01 scaffolded the

@@ -1,13 +1,12 @@
 import { EVENTS } from "@razzoozle/common/constants"
 import type { DomElement } from "@razzoozle/web/experiences/shared/test-utils/dom-shim"
 import {
-  FakeFileReader, mount, reply, resetHarness, sent, toast,
+  FakeFileReader, mount, reply, resetHarness, sent, setConnected, toast,
 } from "@razzoozle/web/features/manager/components/configurations/testHarness"
 import { act, type ReactNode } from "react"
 import { afterEach, expect, it, vi } from "vitest"
 
 import SubmitPage from "./SubmitPage"
-import { SUBMISSION_ACK_MS } from "./submitAttempt"
 
 vi.mock("@razzoozle/web/experiences/shared/test-utils/dom-shim", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@razzoozle/web/experiences/shared/test-utils/dom-shim")>()
@@ -55,8 +54,8 @@ vi.mock("@razzoozle/web/features/quizz/contexts/quizz-editor-context", async (im
     QuizzEditorProvider: ({ children }: { children: ReactNode }) => (
       <actual.QuizzEditorProvider isManager={false} initialData={{
         id: "draft", subject: "Math", questions: [{
-          question: "What is 2+2?", type: "choice", answers: ["3", "4"],
-          solutions: [1], cooldown: 5, time: 20,
+          question: "Build a sentence", type: "sentence-builder", chunks: ["The", "cat", "sleeps."],
+          answers: [], solutions: [], cooldown: 5, time: 20,
         }],
       }}>
         {children}
@@ -66,7 +65,7 @@ vi.mock("@razzoozle/web/features/quizz/contexts/quizz-editor-context", async (im
 })
 vi.mock("./RevealSection", () => ({
   default: ({ index, children }: { index: number; children: ReactNode }) =>
-    index === 0 || index === 2 || index === 4 ? children : null,
+    [0, 2, 3, 4].includes(index) ? children : null,
 }))
 vi.mock("./SubmitSuccessCard", () => ({ default: () => <h2>Success</h2> }))
 
@@ -91,12 +90,15 @@ async function openForm() {
   const buttonWith = (node: DomElement, label: string) =>
     node.tagName === "BUTTON" && [...elements(node)].some((child) => props(child).children === label)
   const button = (label: string) => props([...elements(root)].find((node) => buttonWith(node, label))!)
-  const allButtons = () => [...elements(root)].filter((node) =>
-    buttonWith(node, "submit:form.submitButton") || buttonWith(node, "submit:form.retryButton"),
+  const submit = () => props([...elements(root)].find((node) =>
+    buttonWith(node, "submit:form.submitButton") || buttonWith(node, "submit:form.submitting") ||
+    buttonWith(node, "submit:form.retryButton"),
+  )!)
+  const unconfirmed = () => [...elements(root)].some((node) =>
+    props(node)?.role === "alert" && props(node).children === "submit:form.unconfirmed",
   )
-  const submit = () => props(allButtons()[0])
   const sentBodies = () => sent(EVENTS.MANAGER.SUBMIT_QUESTION) as { id: string }[]
-  const expire = () => act(async () => { vi.advanceTimersByTime(SUBMISSION_ACK_MS) })
+  const expire = () => act(async () => { vi.advanceTimersByTime(10_000) })
   const field = (tag: string) => [...elements(root)].find((node) => node.tagName === tag)
   const type = (tag: string, value: string) => act(async () =>
     props(field(tag)!).onChange({ target: { value } }),
@@ -109,126 +111,89 @@ async function openForm() {
   const fileInput = () => [...elements(root)].find((node) =>
     node.tagName === "INPUT" && props(node).type === "file",
   )!
-  return { allButtons, button, submit, sentBodies, expire, field, fileInput, input, type }
+  return { button, submit, sentBodies, expire, field, fileInput, input, type, unconfirmed }
 }
 
-it("unlocks the rendered form and handles older replies without interrupting a newer attempt", async () => {
-  const { allButtons, submit, sentBodies, expire, field, type } = await openForm()
+it("locks the real sentence field and custom controls until the matching reply", async () => {
+  const { submit, sentBodies, field, input, unconfirmed } = await openForm()
+  const sentence = input("quizz:sentenceBuilder.sentencePlaceholder")!
+  expect(props(sentence).value).toBe("The cat sleeps.")
   await act(async () => submit().onClick())
   const [first] = sentBodies()
   expect(first.id).toBeTruthy()
   expect(submit().disabled).toBe(true)
+  expect(submit()["aria-busy"]).toBe(true)
+  const lock = field("FIELDSET")!
+  expect(lock).toBeDefined()
+  expect([...elements(lock)]).toContain(sentence)
+  expect(props(lock)).toMatchObject({ disabled: true, inert: true })
+  for (const handler of [props(lock).onPointerDownCapture, props(lock).onKeyDownCapture]) {
+    const event = { stopPropagation: vi.fn(), preventDefault: vi.fn() }
+    handler(event)
+    expect(event.stopPropagation).toHaveBeenCalledOnce()
+  }
 
-  await expire()
+  await reply(EVENTS.MANAGER.SUBMIT_SUCCESS, { id: "other" })
+  await act(async () => { vi.advanceTimersByTime(9_999) })
+  expect(submit().disabled).toBe(true)
+  await reply(EVENTS.MANAGER.SUBMIT_SUCCESS, { id: first.id })
+  expect(field("INPUT")).toBeUndefined()
+  await act(async () => { vi.advanceTimersByTime(1) })
+  expect(unconfirmed()).toBe(false)
+})
+
+it.each(["timeout", "disconnect"])("unlocks after %s and ignores a late success while typing a sentence", async (reason) => {
+  const { submit, sentBodies, expire, field, input, unconfirmed } = await openForm()
+  await act(async () => submit().onClick())
+  const [first] = sentBodies()
+  if (reason === "timeout") await expire()
+  else await setConnected(false)
   expect(submit().disabled).toBe(false)
-  expect(allButtons()).toHaveLength(2)
-  const retry = props(allButtons()[1])
-  expect(retry.children.props.children).toBe("submit:form.retryButton")
-  await act(async () => retry.onClick())
-  expect(sentBodies()).toEqual([first, first])
+  expect(unconfirmed()).toBe(true)
+  expect(props(field("FIELDSET")!)).toMatchObject({ disabled: false, inert: false })
+  const sentence = () => input("quizz:sentenceBuilder.sentencePlaceholder")!
+  expect(props(sentence()).value).toBe("The cat sleeps.")
+  await act(async () => props(sentence()).onChange({ target: { value: "The dog barks." } }))
+  await reply(EVENTS.MANAGER.SUBMIT_SUCCESS, { id: first.id })
+  expect(props(sentence()).value).toBe("The dog barks.")
+  expect(toast.success).not.toHaveBeenCalled()
+})
 
+it("does not queue an offline submission for automatic delivery on reconnect", async () => {
+  const { submit, sentBodies, unconfirmed } = await openForm()
+  await setConnected(false)
+  await act(async () => submit().onClick())
+  expect(unconfirmed()).toBe(true)
+  expect(submit().disabled).toBe(false)
+  await setConnected(true)
+  expect(sentBodies()).toHaveLength(0)
+  await act(async () => submit().onClick())
+  expect(sentBodies()).toHaveLength(1)
+})
+
+it("retries with the same id and ignores old replies after a change", async () => {
+  const { submit, sentBodies, expire, type, unconfirmed } = await openForm()
+  await act(async () => submit().onClick())
   await expire()
-  await type("TEXTAREA", "What is 3+3?")
+  await act(async () => submit().onClick())
+  const [first, retry] = sentBodies()
+  expect(retry).toEqual(first)
+  await expire()
+  await type("INPUT", "Anna B.")
   await act(async () => submit().onClick())
   const fresh = sentBodies()[2]
   expect(fresh.id).not.toBe(first.id)
-
+  expect(fresh).toMatchObject({ submittedBy: "Anna B." })
   await reply(EVENTS.MANAGER.SUBMIT_SUCCESS, { id: first.id })
   await reply(EVENTS.MANAGER.SUBMISSION_ERROR, "errors:submission.invalid", first.id)
   expect(submit().disabled).toBe(true)
-  expect(toast.success).toHaveBeenCalledExactlyOnceWith("submit:success.body")
-  expect(toast.error).not.toHaveBeenCalled()
-
   await reply(EVENTS.MANAGER.SUBMISSION_ERROR, "errors:submission.saveFailed", fresh.id)
   expect(submit().disabled).toBe(false)
   expect(toast.error).toHaveBeenCalledExactlyOnceWith("errors:submission.saveFailed")
-  await reply(EVENTS.MANAGER.SUBMIT_SUCCESS, { id: fresh.id })
-  expect(sentBodies()).toHaveLength(3)
-  expect(field("INPUT")).toBeUndefined()
+  await expire()
+  expect(unconfirmed()).toBe(false)
 })
 
-it("does not offer to resend the old version once the form was changed", async () => {
-  const { allButtons, submit, expire, type } = await openForm()
-  await act(async () => submit().onClick())
-  await expire()
-  expect(allButtons()).toHaveLength(2)
-
-  await type("INPUT", "Anna B.")
-  expect(allButtons()).toHaveLength(1)
-  await act(async () => submit().onClick())
-  expect(sent(EVENTS.MANAGER.SUBMIT_QUESTION).at(-1)).toMatchObject({ submittedBy: "Anna B." })
-})
-
-it("keeps the edited draft open when a previous version is confirmed after timeout", async () => {
-  const { submit, sentBodies, expire, field, type } = await openForm()
-  await act(async () => submit().onClick())
-  const [first] = sentBodies()
-  await expire()
-  await type("TEXTAREA", "What is 3+3?")
-
-  await reply(EVENTS.MANAGER.SUBMIT_SUCCESS, { id: first.id })
-  expect(field("TEXTAREA")).toBeDefined()
-  expect(props(field("TEXTAREA")!).value).toBe("What is 3+3?")
-  expect(toast.success).toHaveBeenCalledExactlyOnceWith("submit:success.body")
-
-  await act(async () => submit().onClick())
-  expect(sentBodies()[1].id).not.toBe(first.id)
-})
-
-it("restores retry after undoing a question edit and reuses the id on normal submit", async () => {
-  const { allButtons, submit, sentBodies, expire, type } = await openForm()
-  await act(async () => submit().onClick())
-  const [first] = sentBodies()
-  await expire()
-  await type("TEXTAREA", "What is 3+3?")
-  expect(allButtons()).toHaveLength(1)
-
-  await type("TEXTAREA", "What is 2+2?")
-  await type("INPUT", " Anna ")
-  expect(allButtons()).toHaveLength(2)
-  await act(async () => submit().onClick())
-  expect(sentBodies()).toEqual([first, first])
-})
-
-it("does not resend a confirmed version when the user restores and submits it", async () => {
-  const { submit, sentBodies, expire, field, type } = await openForm()
-  await act(async () => submit().onClick())
-  const [first] = sentBodies()
-  await expire()
-  await type("TEXTAREA", "What is 3+3?")
-  await reply(EVENTS.MANAGER.SUBMIT_SUCCESS, { id: first.id })
-
-  await type("TEXTAREA", "What is 2+2?")
-  await act(async () => submit().onClick())
-  expect(sentBodies()).toEqual([first])
-  expect(field("TEXTAREA")).toBeUndefined()
-})
-
-it.each([true, false])("restores the original attempt after A–B–A (confirmed: %s)", async (confirmed) => {
-  const { submit, sentBodies, expire, field, type } = await openForm()
-  await act(async () => submit().onClick())
-  const [first] = sentBodies()
-  await expire()
-  await type("TEXTAREA", "What is 3+3?")
-  await act(async () => submit().onClick())
-  const [, second] = sentBodies()
-  expect(second.id).not.toBe(first.id)
-
-  if (confirmed) await reply(EVENTS.MANAGER.SUBMIT_SUCCESS, { id: first.id })
-  expect(submit().disabled).toBe(true)
-  await expire()
-  await type("TEXTAREA", "What is 2+2?")
-  await type("INPUT", " Anna ")
-  await act(async () => submit().onClick())
-
-  if (confirmed) {
-    expect(sentBodies()).toEqual([first, second])
-    expect(field("TEXTAREA")).toBeUndefined()
-  } else {
-    expect(sentBodies()).toEqual([first, second, first])
-    expect(submit().disabled).toBe(true)
-  }
-})
 
 it("keeps the URL being edited in the media field when a submission is confirmed", async () => {
   const { button, submit, sentBodies, expire, input } = await openForm()
@@ -242,11 +207,7 @@ it("keeps the URL being edited in the media field when a submission is confirmed
   await reply(EVENTS.MANAGER.SUBMIT_SUCCESS, { id: first.id })
   expect(urlInput()).toBeDefined()
   expect(props(urlInput()!).value).toBe(url)
-  expect(toast.success).toHaveBeenCalledExactlyOnceWith("submit:success.body")
-
-  await act(async () => submit().onClick())
-  expect(urlInput()).toBeDefined()
-  expect(sentBodies()).toEqual([first])
+  expect(toast.success).not.toHaveBeenCalled()
 
   await act(async () => button("quizz:question.media.image").onClick())
   await act(async () => submit().onClick())

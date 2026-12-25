@@ -7,6 +7,8 @@
     "answerPlaceholder": "答案 {{index}}",
     "correctAnswerLabel": "正确答案",
     "submitButton": "提交题目",
+    "submitting": "正在提交问题…",
+    "unconfirmed": "尚未收到确认。你的草稿仍在此处。",
     "retryButton": "重试",
     "section": {
       "name": "你的名字",
