@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest"
-import { act } from "react"
+import { act, StrictMode } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import type { ManagerStatusDataMap } from "@razzoozle/common/types/game/status"
 import type { DomElement } from "@razzoozle/web/experiences/shared/test-utils/dom-shim"
@@ -67,7 +67,15 @@ vi.mock("@razzoozle/web/features/game/stores/sound", () => ({
 }))
 
 vi.mock("@razzoozle/web/features/game/utils/sfx", () => ({
-  useSoundUrl: () => "/sounds/mock.mp3",
+  useSoundUrl: (slot: string) => slot,
+}))
+
+const audio = vi.hoisted(() => ({ play: vi.fn(), stop: vi.fn() }))
+vi.mock("@razzoozle/web/features/game/utils/useSfx", () => ({
+  useSfx: (url: string) => () => {
+    audio.play(url)
+    return audio.stop
+  },
 }))
 
 type Finished = ManagerStatusDataMap["FINISHED"]
@@ -95,6 +103,21 @@ describe("Podium standings toggle", () => {
   afterEach(async () => {
     await resetHarness()
     useManagerStore.setState({ terminalView: null })
+  })
+
+  it("plays one winner cue via Web Audio and stops it on the standings", async () => {
+    motionPref.reduced = true
+    try {
+      await mount(<StrictMode><Podium data={base} /></StrictMode>)
+      expect(audio.play).toHaveBeenCalledExactlyOnceWith("podiumFirst")
+      expect(audio.stop).not.toHaveBeenCalled()
+      await act(async () => useManagerStore.setState({ terminalView: "recap_leaderboard" }))
+      expect(audio.stop).toHaveBeenCalledOnce()
+      await act(async () => useManagerStore.setState({ terminalView: "final_results" }))
+      expect(audio.play).toHaveBeenCalledOnce()
+    } finally {
+      motionPref.reduced = false
+    }
   })
 
   it("pauses automatic medals for reduced motion and a hidden tab", async () => {

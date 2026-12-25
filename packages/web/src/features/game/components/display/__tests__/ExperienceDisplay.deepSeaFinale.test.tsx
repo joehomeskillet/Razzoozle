@@ -293,6 +293,8 @@ it("rebuilds on a motion change and shows the static finale without waiting for 
 })
 
 it("celebrates the winner in the scene, then shows the results", async () => {
+  const stop = vi.fn()
+  vi.mocked(fireFeedback).mockReturnValueOnce(stop)
   await open(race("resolution"))
   expect(shows("deep-sea-display")).toBe(true)
   expect(sparkles()).toHaveLength(0)
@@ -309,6 +311,9 @@ it("celebrates the winner in the scene, then shows the results", async () => {
   await wait(200)
   expect(shows("deep-sea-display")).toBe(false)
   expect(shows("finale-container")).toBe(true)
+  expect(stop).not.toHaveBeenCalled()
+  await receive(finale("recap_leaderboard"))
+  expect(stop).toHaveBeenCalledOnce()
 })
 
 it("shows the winner and the celebration if no frame ran since the first points", async () => {
@@ -359,11 +364,14 @@ it("counts from the first frame of the end when the scene loads slowly", async (
 })
 
 it("preserves the visible part of the finale across a hidden tab", async () => {
+  const stop = vi.fn()
+  vi.mocked(fireFeedback).mockReturnValueOnce(stop)
   await open(race("resolution"))
   await receive(finale("final_results"))
   await renderFrame()
   await wait(750)
   await setVisibility("hidden")
+  expect(stop).toHaveBeenCalledOnce()
   await wait(5000)
   await setVisibility("visible")
   await wait(1249)

@@ -66,6 +66,7 @@ export function ExperienceDisplay({ data }: ExperienceDisplayProps) {
   const [finaleShown, setFinaleShown] = useState(false)
   const fanfarePlayed = useRef(Boolean(terminalView))
   const cuePlayed = useRef<number | null>(null)
+  const stopCue = useRef<(() => void) | undefined>(undefined)
   const remaining = useRef(SCENE_FINALE_MS)
   const handleFinaleShown = useCallback(() => setFinaleShown(true), [])
 
@@ -73,6 +74,12 @@ export function ExperienceDisplay({ data }: ExperienceDisplayProps) {
     (data.mode === "deepSeaEscape" || data.mode === "pyramidClimb" || data.mode === "flowerBattle") &&
     terminalView === "final_results" &&
     !sceneFinished
+
+  // The victory cue can outlast the two-second scene and continue over the results.
+  useEffect(() => () => {
+    stopCue.current?.()
+    stopCue.current = undefined
+  }, [terminalView, data.mode, data.revision])
 
   useEffect(() => {
     if (terminalView !== "final_results") {
@@ -89,24 +96,25 @@ export function ExperienceDisplay({ data }: ExperienceDisplayProps) {
     let timer: ReturnType<typeof setTimeout> | undefined
     let started: number | undefined
     let stopped = false
-    let stop: (() => void) | undefined
     const pause = () => {
       clearTimeout(timer)
       if (started !== undefined) remaining.current -= performance.now() - started
       started = undefined
-      stop?.()
-      stop = undefined
     }
     const schedule = () => {
       if (stopped) return
       pause()
-      if ((sceneReady || finaleShown) && document.visibilityState === "hidden") return
+      if ((sceneReady || finaleShown) && document.visibilityState === "hidden") {
+        stopCue.current?.()
+        stopCue.current = undefined
+        return
+      }
       if (finaleShown) {
         started = performance.now()
         const revision = data.revision ?? 0
         if (cuePlayed.current !== revision) {
           cuePlayed.current = revision
-          stop = fireFeedback(data.mode === "flowerBattle" ? "achievement" : "game-win")
+          stopCue.current = fireFeedback(data.mode === "flowerBattle" ? "achievement" : "game-win")
         }
       }
       timer = setTimeout(() => setSceneFinished(true),

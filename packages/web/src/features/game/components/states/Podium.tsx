@@ -5,7 +5,9 @@ import Avatar from "@razzoozle/web/components/Avatar"
 import { resolveThemeTokenColor } from "@razzoozle/web/experiences/_core/color/resolveThemeColor"
 import { pixiContrastRatio } from "@razzoozle/web/experiences/_core/presenter-hud"
 import { dispatchCelebration } from "@razzoozle/web/experiences/shared/celebration/ConfettiAdapter"
-import { fireFeedback, playAudio } from "@razzoozle/web/features/experience-kit/feedback/experienceFeedbackService"
+import { hapticWin } from "@razzoozle/web/features/game/utils/haptics"
+import { useSoundUrl } from "@razzoozle/web/features/game/utils/sfx"
+import { useSfx } from "@razzoozle/web/features/game/utils/useSfx"
 import { useExperienceTimeline } from "@razzoozle/web/features/experience/timeline/useExperienceTimeline"
 import { useReveal } from "@razzoozle/web/features/game/animation/presets"
 import AchievementMedal from "@razzoozle/web/features/game/components/AchievementMedal"
@@ -22,7 +24,7 @@ import { useThemeStore } from "@razzoozle/web/features/theme/store"
 import clsx from "clsx"
 import { Sparkles } from "lucide-react"
 import { motion } from "motion/react"
-import { useEffect, useMemo, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import toast from "react-hot-toast"
 import { useTranslation } from "react-i18next"
 
@@ -61,6 +63,7 @@ function isManagerRecap(
 // used (Three → Second → SnearRoll → First, one step per PODIUM_REVEAL_STEP_MS).
 const PODIUM_REVEAL_STEP_MS = 2000
 const PODIUM_REVEAL_STEPS = 4
+const podiumSlots = ["podiumThree", "podiumSecond", "podiumSnearRoll", "podiumFirst"] as const
 
 /**
  * Maps elapsed phase time into the podium's 4 discrete reveal steps. Pure and
@@ -83,6 +86,7 @@ const usePodiumAnimation = (
   topLength: number,
   enabled: boolean,
   reduced: boolean,
+  showStandings: boolean,
 ) => {
   const clockOffsetMs = useLowLatencyStore((s) => s.offsetMs)
 
@@ -117,12 +121,24 @@ const usePodiumAnimation = (
       ? PODIUM_REVEAL_STEPS
       : deriveApparitionFromElapsed(timeline?.elapsedMs ?? 0)
 
+  const lastCue = useRef(0)
+  const play = useSfx(useSoundUrl(podiumSlots[apparition - 1] ?? "podiumThree"), 0.1)
   useEffect(() => {
-    if (document.hidden || !apparition) return
-    if (apparition === 4) return fireFeedback("game-win", { volume: 0.1 })
-    const slot = (["podiumThree", "podiumSecond", "podiumSnearRoll"] as const)[apparition - 1]
-    if (slot) return playAudio(slot, 0.1)
-  }, [apparition])
+    if (apparition <= lastCue.current) return
+    let cancelled = false
+    let stop: (() => void) | undefined
+    queueMicrotask(() => {
+      if (cancelled) return
+      lastCue.current = apparition
+      if (document.hidden || showStandings) return
+      if (apparition === PODIUM_REVEAL_STEPS) hapticWin()
+      stop = play()
+    })
+    return () => {
+      cancelled = true
+      stop?.()
+    }
+  }, [apparition, showStandings, play])
   return apparition
 }
 
@@ -473,18 +489,18 @@ const Podium = ({
   // Reduced motion skips the timed recap: the podium must be visible at once.
   const recapPending = hasRecap && !recapDone && !reveal.reduced
 
-  const apparition = usePodiumAnimation(
-    top.length,
-    !recapPending,
-    reveal.reduced,
-  )
-  const showSticker = stickers && apparition >= 4
-
   // Host toggle Podium <-> Gesamtrangliste. Handled here rather than in the
   // routes so the podium stays mounted and does not replay on the way back.
   const showStandings = useManagerStore(
     (s) => s.terminalView === "recap_leaderboard",
   )
+  const apparition = usePodiumAnimation(
+    top.length,
+    !recapPending,
+    reveal.reduced,
+    showStandings,
+  )
+  const showSticker = stickers && apparition >= 4
   const [revisited, setRevisited] = useState(false)
   useEffect(() => {
     if (showStandings) setRevisited(true)

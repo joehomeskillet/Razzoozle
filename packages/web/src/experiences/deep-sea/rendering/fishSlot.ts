@@ -98,16 +98,16 @@ export class FishReactionController {
   }
 
   /**
-   * Edge trigger: progress increased (correct answer). 300ms ease-out
-   * glide toward `toX`, plus a brief "happy" upward hop.
+   * Edge trigger: progress changed. 300ms ease-out glide toward `toX`,
+   * plus a brief "happy" upward hop only when progress increased.
    */
-  boost(fromX: number, toX: number): void {
+  boost(fromX: number, toX: number, gained: boolean): void {
     this.glideFromX = fromX
     this.glideToX = toX
     this.glideT = 0
     this.glideActive = !this.reducedMotion
     this.hopT = 0
-    this.hopActive = !this.reducedMotion
+    this.hopActive = gained && !this.reducedMotion
   }
 
   /** Non-increase progress change (defensive) — reposition without FX. */

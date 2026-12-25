@@ -1,6 +1,8 @@
 import type { FlowerBattlePlayerStatus } from "@razzoozle/common/types/game/socket"
 import type { CommonStatusDataMap } from "@razzoozle/common/types/game/status"
+import { StrictMode } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
+import { mount, resetHarness, unmount } from "@razzoozle/web/features/manager/components/configurations/testHarness"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import Result from "./Result"
 
@@ -41,7 +43,15 @@ vi.mock("@razzoozle/web/features/game/animation/presets", () => ({
 }))
 
 vi.mock("@razzoozle/web/features/game/utils/sfx", () => ({
-  useSoundUrl: () => "/sounds/mock.mp3",
+  useSoundUrl: (slot: string) => slot,
+}))
+
+const audio = vi.hoisted(() => ({ play: vi.fn(), stop: vi.fn() }))
+vi.mock("@razzoozle/web/features/game/utils/useSfx", () => ({
+  useSfx: (url: string) => () => {
+    audio.play(url)
+    return audio.stop
+  },
 }))
 
 vi.mock("@razzoozle/web/features/game/utils/firstCorrectSound", () => ({
@@ -124,6 +134,23 @@ function makeFlowerStatus(victoryResolved: boolean): FlowerBattlePlayerStatus {
 function render(audience: Audience): string {
   return renderToStaticMarkup(<Result audience={audience} data={baseResult} />)
 }
+
+it.each([
+  { correct: true, firstCorrect: false, slot: "results" },
+  { correct: false, firstCorrect: false, slot: "boump" },
+  { correct: true, firstCorrect: true, slot: "podiumFirst" },
+])("plays $slot and only the highest award via Web Audio until unmount", async ({ correct, firstCorrect, slot }) => {
+  try {
+    const data = { ...baseResult, correct, firstCorrect, achievements: ["first_correct", "perfect_game"] }
+    await mount(<StrictMode><Result audience="player" data={data} /></StrictMode>)
+    expect(audio.play.mock.calls).toEqual([[slot], ["tierDiamant"]])
+    expect(audio.stop).not.toHaveBeenCalled()
+    await unmount()
+    expect(audio.stop).toHaveBeenCalledTimes(2)
+  } finally {
+    await resetHarness()
+  }
+})
 
 describe("Result Flower Battle rank visibility", () => {
   beforeEach(() => {

@@ -5,7 +5,7 @@
  * - No Pixi dependency: state in, state out.
  * - Lerp-smoothed follow of the leader (60% viewport width bias).
  * - Deadzone to suppress idle-sway jitter.
- * - Phase-gated: only pans in Resolution/WorldTransition, frozen in Question.
+ * - Phase-gated: pans from AnswersLocked through WorldTransition, frozen in Question.
  *   GameComplete cuts to the leader: the end is celebrated there.
  * - Clamped to [0, worldWidth − viewportWidth].
  * - Reduced-motion: snap instead of lerp.
@@ -105,15 +105,15 @@ export function snapTo(
 
 /**
  * Determine if camera should pan during the given phase.
- * Only pans in Resolution and WorldTransition (after answer boost).
+ * AnswersLocked already carries the new scores, before Resolution and WorldTransition.
  * Frozen in Question (readability) and GameComplete (updatePhase cuts there).
  *
  * @param phase - Experience phase (snake_case from wire, e.g., "question", "resolution", "game_complete").
  * @returns true if camera should pan; false if frozen.
  */
 export function shouldUpdateCameraForPhase(phase: string): boolean {
-  // WP-DS-B3 FIX: Include "preview" for dev preview rendering; production phases: resolution, world_transition.
-  return phase === "resolution" || phase === "world_transition" || phase === "preview"
+  // WP-DS-B3 FIX: Include "preview" for dev preview rendering; production phases: answers_locked, resolution, world_transition.
+  return phase === "answers_locked" || phase === "resolution" || phase === "world_transition" || phase === "preview"
 }
 
 // ---------------------------------------------------------------------------

@@ -197,6 +197,53 @@ describe("createTrenchScene", () => {
     boostSpy.mockRestore()
   })
 
+  it("glides with the camera from answers_locked through an unchanged resolution", () => {
+    const { app, tick } = fakeApp()
+    const scene = createTrenchScene(app, { palette: TEST_PALETTE })
+    scene.updateSnapshot({ players: [player({ progress: 0.4 })], background: BACKGROUND, phase: "question" })
+    const fish = fishLayer(scene).children[0]!
+    const start = fish.x
+    const screenX = start - scene.getE2EIdentity().cameraX
+    const target = worldXForProgress(0.45, 12)
+    const scored = { players: [player({ progress: 0.45, lastCorrect: true })], background: BACKGROUND }
+
+    scene.updateSnapshot({ ...scored, phase: "answers_locked" })
+    expect(fish.x).toBe(start)
+    tick(6)
+    expect(fish.x).toBeGreaterThan(start)
+    expect(fish.x).toBeLessThan(target)
+    expect(fish.x - scene.getE2EIdentity().cameraX).toBeCloseTo(screenX)
+    scene.updateSnapshot({ ...scored, phase: "resolution" })
+    expect(scene.arePlayersSettled()).toBe(false)
+    tick(6)
+    expect(fish.x).toBeLessThan(target)
+    expect(fish.x - scene.getE2EIdentity().cameraX).toBeCloseTo(screenX)
+    tick(6)
+    expect(scene.arePlayersSettled()).toBe(true)
+    expect(fish.x).toBeCloseTo(target)
+    expect(fish.x - scene.getE2EIdentity().cameraX).toBeCloseTo(screenX)
+    scene.destroy()
+  })
+
+  it("sinks while gliding back after a wrong answer", () => {
+    const { app, tick } = fakeApp()
+    const scene = createTrenchScene(app, { palette: TEST_PALETTE })
+    scene.updateSnapshot({ players: [player({ progress: 0.45 })], background: BACKGROUND, phase: "question" })
+    const fish = fishLayer(scene).children[0]!
+    const { x, y } = fish
+    scene.updateSnapshot({
+      players: [player({ progress: 0.4, lastCorrect: false })], background: BACKGROUND, phase: "resolution",
+    })
+    tick(9)
+    expect(fish.x).toBeLessThan(x)
+    expect(fish.x).toBeGreaterThan(worldXForProgress(0.4, 12))
+    expect(fish.y).toBeGreaterThan(y)
+    tick(9)
+    expect(fish.x).toBeCloseTo(worldXForProgress(0.4, 12))
+    expect(fish.y).toBe(y)
+    scene.destroy()
+  })
+
   it("keeps the leader in view on the first score and the label upright", () => {
     const { app, tick } = fakeApp()
     const scene = createTrenchScene(app, { palette: TEST_PALETTE })

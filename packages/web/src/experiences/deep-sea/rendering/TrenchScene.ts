@@ -548,7 +548,7 @@ export function createTrenchScene(
             slot.reaction.snapTo(targetX)
           } else if (player.progress !== slot.lastProgress) {
             // Retarget from the visible position, including interrupted glides.
-            slot.reaction.boost(startX, targetX)
+            slot.reaction.boost(startX, targetX, player.progress > slot.lastProgress)
           }
           slot.lastProgress = player.progress
 
