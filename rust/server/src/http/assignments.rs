@@ -1,9 +1,10 @@
 use axum::{
-    extract::{Path, State},
+    extract::{ConnectInfo, Path, State},
     http::{HeaderMap, StatusCode},
     Json,
 };
 use serde::{Deserialize, Serialize};
+use std::net::SocketAddr;
 use std::sync::Arc;
 use tokio::sync::RwLock;
 
@@ -211,10 +212,21 @@ pub async fn handle_create_assignment(
 }
 
 pub async fn handle_validate_pin(
+    headers: HeaderMap,
+    ConnectInfo(addr): ConnectInfo<SocketAddr>,
     Path(id): Path<String>,
     State(state): State<AppState>,
     Json(payload): Json<ValidatePinRequest>,
 ) -> Result<Json<ValidatePinResponse>, (StatusCode, Json<serde_json::Value>)> {
+    // The keys below come from the request. The budget per client, large enough for a
+    // class on one school IP, bounds how many of them one client can make up.
+    if !super::RATE_LIMITER.check_solo_rate(&super::request_throttle_key(addr, &headers)) {
+        return Err(json_error_response(
+            StatusCode::TOO_MANY_REQUESTS,
+            "invalid",
+        ));
+    }
+
     // F-08: Each student has a separate failure budget for each assignment.
     let rate_key = format!("assignment:{id}:{}", payload.student_id);
     if !super::RATE_LIMITER.check_pin_rate(&rate_key, false) {
@@ -562,9 +574,7 @@ mod tests {
         forwarded_ip: &str,
     ) -> StatusCode {
         use axum::body::Body;
-        use axum::extract::ConnectInfo;
         use axum::http::Request;
-        use std::net::SocketAddr;
         use tower::ServiceExt;
 
         let mut req = Request::builder()
@@ -582,20 +592,43 @@ mod tests {
         app.clone().oneshot(req).await.unwrap().status()
     }
 
-    #[tokio::test]
-    async fn validate_pin_throttles_per_assignment_and_student() {
+    async fn test_app() -> axum::Router {
         let quiz = razzoozle_protocol::quizz::Quizz {
             subject: "Test".into(),
             questions: vec![],
             archived: None,
             theme_id: None,
         };
-        let state = AppState {
+        super::super::router(AppState {
             registry: Arc::new(RwLock::new(GameRegistry::new(&None, quiz).await)),
             db_pool: None,
             io: socketioxide::SocketIo::builder().build_layer().1,
-        };
-        let app = super::super::router(state);
+        })
+    }
+
+    /// The student ID comes from the request, so on its own it bounds nothing.
+    #[tokio::test]
+    async fn validate_pin_bounds_a_client_that_changes_the_student() {
+        let app = test_app().await;
+        let limit = i64::from(crate::state::SOLO_RATE_MAX_PER_CLIENT);
+        for student_id in 0..limit {
+            assert_eq!(
+                send_validate_pin(&app, "assign-spray", student_id, "198.51.100.90").await,
+                StatusCode::BAD_REQUEST
+            );
+        }
+        assert_eq!(
+            [
+                send_validate_pin(&app, "assign-spray", limit, "198.51.100.90").await,
+                send_validate_pin(&app, "assign-spray", limit, "198.51.100.91").await,
+            ],
+            [StatusCode::TOO_MANY_REQUESTS, StatusCode::BAD_REQUEST]
+        );
+    }
+
+    #[tokio::test]
+    async fn validate_pin_throttles_per_assignment_and_student() {
+        let app = test_app().await;
         let school_ip = "198.51.100.80";
 
         for _ in 0..=crate::state::PIN_RATE_MAX_PER_CLIENT {
