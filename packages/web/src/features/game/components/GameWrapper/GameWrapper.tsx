@@ -98,7 +98,7 @@ const GameWrapper = ({
 }: Props) => {
   const { isConnected } = useSocket()
   const { ready, sendCommand } = useHostCommand()
-  const { player, gameId: playerGameId } = usePlayerStore()
+  const { player, gameId: playerGameId, status: playerStatus } = usePlayerStore()
   const { gameId, inviteCode } = useManagerStore()
   const { questionStates, setQuestionStates } = useQuestionStore()
   // Host opt-in for the LowLatencyHealth diagnostic widget. Mirrors the
@@ -235,6 +235,20 @@ const GameWrapper = ({
   const showFlowToolbar = manager && !isManagerKioskFullBleed && !isExperienceImmersive
   const showOverlayToolbar = isExperienceImmersive && controls
 
+  // A lobby reconnect already carries question 1. Players also WAIT after answering.
+  const inGameWait =
+    !manager &&
+    playerStatus?.name === STATUS.WAIT &&
+    playerStatus.data.text !== "game:waitingForPlayers"
+  const questionProgress =
+    questionStates &&
+    statusName &&
+    statusName !== STATUS.SHOW_ROOM &&
+    statusName !== STATUS.SHOW_START &&
+    (statusName !== STATUS.WAIT || inGameWait)
+      ? `${questionStates.current} / ${questionStates.total}`
+      : null
+
   return (
     <GameAudienceContext.Provider value={audience}>
       <section
@@ -338,10 +352,10 @@ const GameWrapper = ({
                   className="border-line bg-surface flex w-full items-center justify-between gap-2 border-b px-4 py-2 pt-[max(0.5rem,env(safe-area-inset-top))]"
                 >
                   <div className="flex shrink-0 justify-start">
-                    {questionStates && (
+                    {questionProgress && (
                       <div className="flex items-center gap-1 text-sm font-semibold text-[color:var(--game-fg)]">
                         <span>{t("game:questionPrefix")}</span>
-                        <span>{`${questionStates.current} / ${questionStates.total}`}</span>
+                        <span>{questionProgress}</span>
                       </div>
                     )}
                   </div>
@@ -391,9 +405,9 @@ const GameWrapper = ({
                       "flex shrink-0 items-center gap-1 p-0 sm:gap-2",
                     )}
                   >
-                    {questionStates && (
+                    {questionProgress && (
                       <div className="flex min-h-11 items-center rounded-lg bg-surface px-1 text-lg font-bold text-ink sm:px-4">
-                        {`${questionStates.current} / ${questionStates.total}`}
+                        {questionProgress}
                       </div>
                     )}
                     <Button
@@ -532,9 +546,9 @@ const GameWrapper = ({
                   )}
                 >
                   <div className="flex shrink-0 justify-start p-0">
-                    {questionStates && (
+                    {questionProgress && (
                       <div className="flex min-h-11 items-center rounded-lg bg-surface px-4 text-lg font-bold text-ink">
-                        {`${questionStates.current} / ${questionStates.total}`}
+                        {questionProgress}
                       </div>
                     )}
                   </div>
@@ -602,13 +616,13 @@ const GameWrapper = ({
                       "pointer-events-auto flex shrink-0 items-center gap-1 p-0 sm:gap-2",
                     )}
                   >
-                    {questionStates && (
+                    {questionProgress && (
                       <div
                         className={clsx(
                           "flex min-h-11 items-center rounded-lg px-1 text-lg font-bold text-ink sm:px-4",
                         )}
                       >
-                        {`${questionStates.current} / ${questionStates.total}`}
+                        {questionProgress}
                       </div>
                     )}
                     <Button
