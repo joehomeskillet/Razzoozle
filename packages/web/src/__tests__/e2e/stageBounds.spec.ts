@@ -3335,7 +3335,6 @@ test.describe("FX5 phone solo layout & focus ring checks", () => {
           const edges = await hiddenEdges(el)
           expect.soft(edges, `${size} ${item.name} ${id} hiddenEdges`).toEqual([])
         }
-        console.log(`${size} ${item.name}: actionRow.y=${Math.round(rowBox.y)}, lastTarget.bottom=${Math.round((await box(page.getByTestId(item.targets.at(-2)!))).bottom)}`)
       }
     })
   }
