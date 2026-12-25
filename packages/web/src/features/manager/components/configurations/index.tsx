@@ -39,7 +39,7 @@ import {
 import { ActiveConsoleTabProvider } from "@razzoozle/web/features/manager/contexts/active-console-tab"
 import { SelectConsoleTabProvider } from "@razzoozle/web/features/manager/contexts/select-console-tab"
 import { useThemeStore } from "@razzoozle/web/features/theme/store"
-import logoMark from "@razzoozle/web/assets/logo-mark.svg"
+import { Brand } from "@razzoozle/web/components/Background"
 import clsx from "clsx"
 import {
   Award,
@@ -242,32 +242,6 @@ export const BUILTIN_TABS: TabDef[] = BUILTIN_TAB_RULES.map((rule) => ({
   ...TAB_VIEWS[rule.key],
 }))
 
-/**
- * Compact brand mark for the console header band. Mirrors <Background>'s themed
- * branding logic (custom logo wins, else appTitle text, else bundled logo) but
- * sized for an in-panel header rather than the hero slot.
- */
-const ConsoleBrand = () => {
-  const { theme } = useThemeStore()
-  const appTitle = theme.appTitle?.trim()
-
-  if (theme.logo) {
-    return (
-      <img
-        src={theme.logo}
-        alt={appTitle ?? "logo"}
-        className="h-7 w-auto min-w-0 max-w-full object-contain"
-      />
-    )
-  }
-
-  if (appTitle) {
-    return <span className="truncate">{appTitle}</span>
-  }
-
-  return <img src={logoMark} alt="logo" className="h-7 w-auto min-w-0 max-w-full object-contain" />
-}
-
 interface ConsoleBodyProps {
   activeKey: string
   onSelect: (key: string) => void
@@ -277,6 +251,7 @@ interface ConsoleBodyProps {
 // count for the "Vorschläge" badge.
 const ConsoleBody = ({ activeKey, onSelect }: ConsoleBodyProps) => {
   const { logout, reset } = useManagerStore()
+  const { theme } = useThemeStore()
   const { reconnect } = useSocket()
   const navigate = useNavigate()
   const { t } = useTranslation()
@@ -363,7 +338,7 @@ const ConsoleBody = ({ activeKey, onSelect }: ConsoleBodyProps) => {
             active.key !== "play" && "hover:bg-surface-2",
           )}
         >
-          <ConsoleBrand />
+          <Brand theme={theme} compact />
         </button>
       }
       title={t("manager:configurationsTitle")}

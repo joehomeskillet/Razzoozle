@@ -25,11 +25,13 @@
  */
 
 import { useThemeStore } from "@razzoozle/web/features/theme/store"
+import logoMark from "@razzoozle/web/assets/logo-mark.svg"
 import {
   ACHIEVEMENT_META,
   type AchievementTier,
 } from "@razzoozle/web/features/game/utils/achievements"
 import { safeHex } from "@razzoozle/web/features/game/utils/color"
+import { useState } from "react"
 import { useTranslation } from "react-i18next"
 import AchievementBadge from "@razzoozle/web/features/game/achievements/AchievementBadge"
 
@@ -201,7 +203,8 @@ const TrophySticker = ({
   // Branding: appTitle text, fall back to "Razzoozle". Logo is rendered same-origin
   // (spec §4.6); a missing/broken logo falls back to the appTitle/Razzoozle text.
   const appTitle = theme.appTitle?.trim() || "Razzoozle"
-  const logo = theme.logo ?? null
+  const [failed, setFailed] = useState<string>()
+  const logo = theme.logo || (!theme.appTitle?.trim() && logoMark)
 
   // Optional achievements row — max 3 shown, resolved to per-tier hex.
   const shownAchievements = (achievements ?? [])
@@ -255,19 +258,22 @@ const TrophySticker = ({
         }}
       >
         <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
-          {logo ? (
+          {logo && failed !== logo ? (
             <img
               src={logo}
-              alt={appTitle}
+              alt=""
+              onError={() => setFailed(logo)}
               crossOrigin="anonymous"
               style={{
                 height: "40px",
+                maxWidth: "140px",
                 width: "auto",
                 objectFit: "contain",
               }}
             />
           ) : null}
           <span
+            hidden={Boolean(theme.logo && failed !== theme.logo && !theme.appTitle?.trim())}
             style={{
               fontSize: "22px",
               fontWeight: 800,
@@ -475,31 +481,19 @@ const TrophySticker = ({
         )}
       </div>
 
-      {/* ── Watermark footer: attribution (left), wordmark (right) ── */}
-      <div
-        style={{
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "space-between",
-          padding: "14px 32px",
-          backgroundColor: footerBg,
-          color: footerText,
-        }}
-      >
-        <span style={{ fontSize: "15px", fontWeight: 600, color: footerText }}>
-          Gespielt mit Razzoozle
-        </span>
-        <span
+      {theme.showBranding && (
+        <div
           style={{
-            fontSize: "16px",
-            fontWeight: 800,
-            letterSpacing: "0.02em",
+            padding: "14px 32px",
+            backgroundColor: footerBg,
             color: footerText,
+            fontSize: "15px",
+            fontWeight: 600,
           }}
         >
-          razzoozle
-        </span>
-      </div>
+          {t("game:recap.sticker.attribution")}
+        </div>
+      )}
     </div>
   )
 }

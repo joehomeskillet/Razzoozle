@@ -67,7 +67,7 @@ run('Tailwind Arbitrary Class Linter', 'node scripts/wasm-token-codemod.mjs')
 run('Inline Style Converter','node scripts/ast-morph-tailwind.mjs')
 run('Colour Classes Without CSS',     'node scripts/lint-color-classes.mjs')
 run('Colour Classes In Production CSS', 'pnpm tokens:classes:dist', true, 600_000) // builds packages/web first
-run('Colour Class And Token Build Tests', 'node --test scripts/__tests__/lint-color-classes.test.mjs scripts/__tests__/build-tokens.test.mjs')
+run('Colour Class And Token Build Tests', 'node --test scripts/__tests__/lint-color-classes.test.mjs scripts/__tests__/build-tokens.test.mjs scripts/__tests__/old-phones-dist.test.mjs')
 run('Viewport Pixel Compliance Checker', 'node scripts/validate-viewport-pixels.mjs')
 
 // --- Phase 3: Governance (BLOCKING) ---

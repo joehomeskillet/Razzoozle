@@ -396,28 +396,37 @@ const QuizzEditorShell = ({ openDraft, ...props }: QuizzEditorShellProps) => {
     }
     control ??= frame.querySelector<HTMLElement>("input") ?? undefined
     if (!control) return
-    const previousInvalid = control.getAttribute("aria-invalid")
-    const previousDescription = control.getAttribute("aria-describedby")
-    // A message at the field is the only one; the line above the question is for the rest.
-    const fieldMessageId = control.getAttribute("data-field-message")
-    const alreadyReported = previousInvalid === "true"
+    const descriptions = control.getAttribute("aria-describedby")?.split(/\s+/) ?? []
+    // Reuse the field message only when it describes this save error.
+    const fieldMessageId = control.getAttribute("data-field-message") ?? descriptions.find((id) =>
+      document.getElementById(id)?.textContent === activeIssue.message,
+    )
+    const messageId = fieldMessageId ?? issueId
     const summary = document.getElementById(issueId)
-    if (summary) summary.hidden = alreadyReported || !!fieldMessageId
+    if (summary) summary.hidden = !!fieldMessageId
     const focus = window.requestAnimationFrame(() => {
       if (fieldMessageId) document.getElementById(fieldMessageId)?.scrollIntoView?.({ block: "nearest" })
       control.focus()
     })
-    if (alreadyReported) return () => window.cancelAnimationFrame(focus)
-
+    let ownInvalid = control.getAttribute("aria-invalid")
+    const ownsDescription = !descriptions.includes(messageId)
+    if (ownInvalid === "true" && !ownsDescription) return () => window.cancelAnimationFrame(focus)
     control.setAttribute("aria-invalid", "true")
-    const descriptions = new Set(previousDescription?.split(" ")).add(fieldMessageId ?? issueId)
-    control.setAttribute("aria-describedby", [...descriptions].join(" "))
+    if (ownsDescription) control.setAttribute("aria-describedby", [...descriptions, messageId].join(" "))
+    // React updates the field's own error on the same attributes in the meantime.
+    const readOwnInvalid = () => { ownInvalid = control.getAttribute("aria-invalid") }
+    const observer = new MutationObserver(readOwnInvalid)
+    observer.observe(control, { attributeFilter: ["aria-invalid"] })
     return () => {
       window.cancelAnimationFrame(focus)
-      if (previousInvalid === null) control.removeAttribute("aria-invalid")
-      else control.setAttribute("aria-invalid", previousInvalid)
-      if (previousDescription === null) control.removeAttribute("aria-describedby")
-      else control.setAttribute("aria-describedby", previousDescription)
+      if (observer.takeRecords().length > 0) readOwnInvalid()
+      observer.disconnect()
+      if (ownInvalid === null) control.removeAttribute("aria-invalid")
+      else control.setAttribute("aria-invalid", ownInvalid)
+      if (!ownsDescription) return
+      const description = control.getAttribute("aria-describedby")?.split(" ").filter((id) => id !== messageId).join(" ")
+      if (description) control.setAttribute("aria-describedby", description)
+      else control.removeAttribute("aria-describedby")
     }
   }, [activeIssue, issueId, t])
 

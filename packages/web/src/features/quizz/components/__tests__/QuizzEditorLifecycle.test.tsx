@@ -271,6 +271,25 @@ const stubLocks = () => {
     },
   })
 }
+/** Reports attribute writes like the browser does: at once to takeRecords, later to the callback. */
+class AttributeObserver {
+  private records: string[] = []
+  private readonly callback: () => void
+  constructor(callback: () => void) { this.callback = callback }
+  observe(node: DomElement, { attributeFilter }: { attributeFilter: string[] }) {
+    const record = (name: string) => {
+      if (!attributeFilter.includes(name)) return
+      this.records.push(name)
+      queueMicrotask(() => { if (this.takeRecords().length > 0) this.callback() })
+    }
+    const { setAttribute, removeAttribute } = node
+    node.setAttribute = (name, value) => { setAttribute(name, value); record(name) }
+    node.removeAttribute = (name) => { removeAttribute(name); record(name) }
+    this.disconnect = () => { Object.assign(node, { setAttribute, removeAttribute }) }
+  }
+  takeRecords() { return this.records.splice(0) }
+  disconnect() {}
+}
 /** The page ends without any event or cleanup that could still write a draft. */
 const crash = async () => {
   const items = Array.from({ length: localStorage.length }, (_, index) => localStorage.key(index)!)
@@ -367,7 +386,7 @@ beforeEach(() => {
           listeners.set(element, [...(listeners.get(element) ?? []), { type, listener, capture }])
         },
         querySelectorAll: (selector: string) => descendants(element).filter((node) =>
-          selector === "[aria-label]" ? node.hasAttribute("aria-label") : node.tagName.toLowerCase() === selector),
+          selector === "[aria-label]" ? node.hasAttribute("aria-label") : node.tagName.toLowerCase() === selector.replace("aside ", "")),
         querySelector: (selector: string) => descendants(element).find((node) =>
           selector === `[data-testid="${node.getAttribute("data-testid")}"]` || node.tagName.toLowerCase() === selector) ?? null,
         insertBefore: (child: DomElement, sibling: DomElement) => {
@@ -398,6 +417,7 @@ beforeEach(() => {
   vi.stubGlobal("window", doc.defaultView)
   vi.stubGlobal("self", doc.defaultView)
   vi.stubGlobal("scrollTo", vi.fn())
+  vi.stubGlobal("MutationObserver", AttributeObserver)
   vi.stubGlobal("document", doc)
   vi.stubGlobal("localStorage", {
     getItem: (key: string) => storage.get(key) ?? null,
@@ -580,6 +600,57 @@ it("opens a legacy slider and flags its unreachable answer when saving", async (
   expect(sent(EVENTS.QUIZZ.UPDATE)).toEqual([
     expect.objectContaining({ questions: [expect.objectContaining({ correct: 6, step: 3 })] }),
   ])
+})
+
+const sliderField = (name: string) => {
+  const label = descendants(container).find((node) => node.tagName === "LABEL" &&
+    descendants(node).some((child) => Reflect.get(child, "textContent") === `quizz:slider.${name}`))!
+  return descendants(label).find((node) => node.tagName === "INPUT")!
+}
+const changeSlider = (name: string, value: string) => act(() => {
+  propsOf(sliderField(name)).onChange({ target: { value } })
+})
+const describedTexts = (node: DomElement) => (node.getAttribute("aria-describedby") ?? "").split(" ").filter(Boolean)
+  .map((id) => document.getElementById(id)?.textContent)
+
+it("reuses the slider field error on save and keeps it until corrected", async () => {
+  await mount("/manager/quizz/quiz-1")
+  act(() => reply(EVENTS.QUIZZ.DATA, {
+    ...quizz, questions: [{ ...question, type: "slider", min: 0, max: 10, correct: 5, step: 1 }],
+  }))
+  const step = sliderField("step")
+  changeSlider("step", "0")
+  act(pressSave)
+  expect(step.getAttribute("aria-invalid")).toBe("true")
+  expect(describedTexts(step)).toEqual(["errors:quizz.sliderStepPositive"])
+
+  // Another field takes the save error away, but the step is still wrong.
+  changeSlider("max", "20")
+  expect(step.getAttribute("aria-invalid")).toBe("true")
+  expect(describedTexts(step)).toEqual(["errors:quizz.sliderStepPositive"])
+
+  act(pressSave)
+  changeSlider("step", "1")
+  expect(step.getAttribute("aria-invalid")).toBeNull()
+  expect(step.getAttribute("aria-describedby")).toBeNull()
+})
+
+it("keeps an error that the slider field gets while the save error is shown", async () => {
+  await mount("/manager/quizz/quiz-1")
+  act(() => reply(EVENTS.QUIZZ.DATA, {
+    ...quizz, questions: [{ ...question, type: "slider", min: 0, max: 10, correct: 5, step: 3 }],
+  }))
+  const correct = sliderField("correct")
+  act(pressSave)
+  expect(describedTexts(correct)).toEqual(["Slide 1: errors:quizz.sliderOffGrid"])
+
+  changeSlider("correct", "9007199254740993")
+  expect(correct.getAttribute("aria-invalid")).toBe("true")
+  expect(describedTexts(correct)).toEqual(["errors:quizz.sliderBounds"])
+
+  changeSlider("correct", "6")
+  expect(correct.getAttribute("aria-invalid")).toBeNull()
+  expect(correct.getAttribute("aria-describedby")).toBeNull()
 })
 
 it("saves a true/false question with an explicitly marked answer after a type switch", async () => {

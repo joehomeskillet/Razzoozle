@@ -5,7 +5,7 @@ import Button from "@razzoozle/web/components/Button"
 import Loader from "@razzoozle/web/components/Loader"
 import { ExperienceDisplay } from "@razzoozle/web/features/game/components/display/ExperienceDisplay"
 import GameWrapper from "@razzoozle/web/features/game/components/GameWrapper"
-import { useSocket } from "@razzoozle/web/features/game/contexts/socket-context"
+import { useHostCommand } from "@razzoozle/web/features/game/hooks/useHostCommand"
 import { useBackConfirmation } from "@razzoozle/web/features/game/hooks/useBackConfirmation"
 import Podium from "@razzoozle/web/features/game/components/states/Podium"
 import { useManagerGameSession } from "@razzoozle/web/features/game/hooks/useManagerGameSession"
@@ -66,7 +66,7 @@ const AutoAdvanceCountdown = ({ ms }: { ms: number | undefined }) => {
           })}
         </span>
         <div
-          className="h-1.5 w-full overflow-hidden rounded-full bg-[color:var(--color-field-ink)]/10"
+          className="h-1.5 w-full overflow-hidden rounded-full bg-surface-4 supports-[color:color-mix(in_oklab,black,white)]:bg-[color:var(--color-field-ink)]/10"
           role="progressbar"
           aria-label={t("manager:auto.countdownLabel", {
             defaultValue: "Auto-advance countdown",
@@ -94,18 +94,19 @@ const AutoAdvanceCountdown = ({ ms }: { ms: number | undefined }) => {
 const ManagerGamePage = () => {
   const navigate = useNavigate()
   const { gameId: gameIdParam } = useParams({ from: "/party/manager/$gameId" })
-  const { socket } = useSocket()
+  const { sendCommand, sendNow } = useHostCommand()
   const { gameId, reset, terminalView } = useManagerStore()
   const { setQuestionStates } = useQuestionStore()
   const { t } = useTranslation()
   const [confirmExit, setConfirmExit] = useState(false)
   const exitOpenerRef = useRef<HTMLElement | null>(null)
-  // Set once the host ends the game, so the server's GAME.RESET echo of our own
+  // Set while the host ends the game, so the server's GAME.RESET echo of our own
   // MANAGER.LEAVE is not reported as an error while the route is still leaving.
   const hasLeftRef = useRef(false)
 
   const { status, CurrentComponent, experienceTransition } =
     useManagerGameSession(gameIdParam, {
+    requestControl: true,
     // Returning to a running game (browser Forward, "take over") never re-fires
     // `connect`, so ask for the current state on mount.
     reconnectIfConnected: true,
@@ -124,10 +125,21 @@ const ManagerGamePage = () => {
   const backConfirmation = useBackConfirmation(Boolean(status))
 
   // The only place that tells the server the host is gone for good. Merely
-  // leaving the route must not park or end the running game.
-  const performExit = () => {
+  // leaving the route must not park or end the running game. The route is only
+  // left once the server has confirmed, so a lost exit is not taken for done.
+  const performExit = async () => {
+    if (hasLeftRef.current) {
+      return true
+    }
+
     hasLeftRef.current = true
-    socket.emit(EVENTS.MANAGER.LEAVE, { gameId: gameIdParam })
+
+    if (!(await sendNow(EVENTS.MANAGER.LEAVE, { gameId: gameIdParam }))) {
+      hasLeftRef.current = false
+      handleExitDialogChange(false)
+
+      return false
+    }
 
     if (backConfirmation.status === "blocked") {
       backConfirmation.proceed()
@@ -137,6 +149,8 @@ const ManagerGamePage = () => {
 
     reset()
     setQuestionStates(null)
+
+    return true
   }
 
   const exitOpen = confirmExit || backConfirmation.status === "blocked"
@@ -144,7 +158,12 @@ const ManagerGamePage = () => {
   const handleExitDialogChange = (open: boolean) => {
     setConfirmExit(open)
 
-    if (!open && backConfirmation.status === "blocked") {
+    // While the exit is on its way, the held browser Back stays open for it.
+    if (
+      !open &&
+      !hasLeftRef.current &&
+      backConfirmation.status === "blocked"
+    ) {
       backConfirmation.reset()
     }
   }
@@ -155,9 +174,7 @@ const ManagerGamePage = () => {
     }
 
     if (status.name === STATUS.FINISHED) {
-      performExit()
-
-      return
+      return performExit()
     }
 
     if (!gameId) {
@@ -165,18 +182,19 @@ const ManagerGamePage = () => {
     }
 
     if (isKeyOf(MANAGER_SKIP_EVENTS, status.name)) {
-      socket.emit(MANAGER_SKIP_EVENTS[status.name], { gameId })
+      return sendCommand(MANAGER_SKIP_EVENTS[status.name], { gameId })
     }
   }
 
-  // WP-FIN-SHELL: showLeaderboard handler sendet Signal zum Server,
-  // um auf Gesamtrangliste zu wechseln. Server antwortet mit
-  // terminalView: "recap_leaderboard" in der nächsten Transition.
+  // WP-FIN-SHELL: Der Server bestätigt die gewählte Ansicht in der nächsten Transition.
   const handleShowLeaderboard = () => {
     if (!gameId) {
       return
     }
-    socket.emit(EVENTS.MANAGER.SHOW_LEADERBOARD, { gameId })
+    void sendCommand(EVENTS.MANAGER.SHOW_LEADERBOARD, {
+      gameId,
+      terminalView: isInLeaderboard ? "final_results" : "recap_leaderboard",
+    })
   }
 
   if (!status) {
@@ -207,8 +225,7 @@ const ManagerGamePage = () => {
   // above the canvas via its own flex item, not via letterbox math.
   const isExperienceImmersive = false
 
-  // WP-FIN-SHELL: Zeige showLeaderboard-Button nur auf GameComplete und nicht
-  // wenn bereits Leaderboard angezeigt wird.
+  // WP-FIN-SHELL: Im Finale wechselt der Button zwischen Ergebnis und Gesamtrangliste.
   // STATUS kennt kein GAME_COMPLETE — der terminale Manager-Status heisst FINISHED.
   const isGameComplete = status.name === STATUS.FINISHED
   const isInLeaderboard = terminalView === "recap_leaderboard"
@@ -259,8 +276,7 @@ const ManagerGamePage = () => {
           setConfirmExit(true)
         }}
         // WP-FIN-SHELL: Toggle Finale <-> Gesamtrangliste on game complete.
-        // Server toggelt (toggle_terminal_view), "Zurück" kommt ohne erneute
-        // Animation (bump_revision: false).
+        // Die Zielansicht bleibt bei Doppelklicks gleich. "Zurück" startet keine neue Animation.
         toolbarAction={
           isGameComplete && (
             <Button
@@ -348,7 +364,7 @@ const ManagerGamePage = () => {
                   // not end the game after Escape.
                   disabled={!exitOpen}
                   onClick={() => {
-                    if (exitOpen) performExit()
+                    if (exitOpen) void performExit()
                   }}
                   className="focus-visible:ring-primary/60 min-h-11 rounded-[var(--radius-theme)] bg-red-600 px-4 py-2 text-base font-semibold text-white hover:bg-red-700 focus-visible:ring-2 focus-visible:outline-none"
                 >

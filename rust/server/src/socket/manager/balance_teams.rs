@@ -4,11 +4,12 @@
 //! by player login / selectTeam for auto-assignment.
 
 use super::super::HandlerCtx;
+use super::{answer_host_command, Refusal};
 use crate::is_game_host;
 use crate::state::TEAMS;
 use razzoozle_engine::state::GamePhase;
 use razzoozle_protocol::constants;
-use socketioxide::extract::{Data, SocketRef};
+use socketioxide::extract::{AckSender, Data, SocketRef};
 use tracing::warn;
 
 /// Count of connected players currently on each TEAMS slot (unassigned ignored).
@@ -137,10 +138,10 @@ pub fn register(socket: &SocketRef, ctx: HandlerCtx) {
     socket.on(constants::manager::BALANCE_TEAMS, {
         let ctx = ctx.clone();
 
-        move |socket: SocketRef, Data::<serde_json::Value>(payload)| {
+        move |socket: SocketRef, ack: AckSender, Data::<serde_json::Value>(payload)| {
             let ctx = ctx.clone();
 
-            tokio::spawn(async move {
+            answer_host_command(ack, async move {
                 let user = match ctx.require_user().await {
                     Some(user) => user,
                     None => {
@@ -148,7 +149,7 @@ pub fn register(socket: &SocketRef, ctx: HandlerCtx) {
                         socket
                             .emit(constants::manager::UNAUTHORIZED, &serde_json::json!([]))
                             .ok();
-                        return;
+                        return Err(Refusal::Denied);
                     }
                 };
 
@@ -158,7 +159,7 @@ pub fn register(socket: &SocketRef, ctx: HandlerCtx) {
                     .map(|s| s.to_string())
                 else {
                     warn!("manager control denied: event=balanceTeams check=missing_gameId");
-                    return;
+                    return Err(Refusal::GameNotFound);
                 };
 
                 let game_opt = {
@@ -171,11 +172,11 @@ pub fn register(socket: &SocketRef, ctx: HandlerCtx) {
                         "manager control denied: event=balanceTeams gameId={} check=game_not_found",
                         game_id
                     );
-                    return;
+                    return Err(Refusal::GameNotFound);
                 };
 
-                {
-                    let game = game_ref.lock().unwrap();
+                let (changes, manager_socket_id, leaderboard) = {
+                    let mut game = game_ref.lock().unwrap();
                     if !is_game_host(&game, &payload, &ctx.client_id, Some(&user)) {
                         warn!(
                             "manager control denied: event=balanceTeams gameId={} check=is_game_host",
@@ -184,7 +185,7 @@ pub fn register(socket: &SocketRef, ctx: HandlerCtx) {
                         socket
                             .emit(constants::manager::UNAUTHORIZED, &serde_json::json!([]))
                             .ok();
-                        return;
+                        return Err(Refusal::Denied);
                     }
                     if game.manager_socket_id != socket.id.to_string() {
                         warn!(
@@ -194,26 +195,25 @@ pub fn register(socket: &SocketRef, ctx: HandlerCtx) {
                         socket
                             .emit(constants::manager::UNAUTHORIZED, &serde_json::json!([]))
                             .ok();
-                        return;
+                        return Err(Refusal::Denied);
                     }
-                    if game.engine.phase != GamePhase::ShowRoom {
+                    if game.is_outdated_host_command(&payload)
+                        || game.engine.phase != GamePhase::ShowRoom
+                    {
                         warn!(
                             "manager control denied: event=balanceTeams gameId={} check=phase_not_show_room phase={:?}",
                             game_id, game.engine.phase
                         );
-                        return;
+                        return Err(Refusal::Outdated);
                     }
                     if !game.selected_modes.team_mode.unwrap_or(false) {
                         warn!(
                             "manager control denied: event=balanceTeams gameId={} check=team_mode_off",
                             game_id
                         );
-                        return;
+                        return Err(Refusal::Denied);
                     }
-                }
 
-                let (changes, manager_socket_id, leaderboard) = {
-                    let mut game = game_ref.lock().unwrap();
                     let snapshot: Vec<(String, bool, Option<String>)> = game
                         .players
                         .iter()
@@ -247,6 +247,7 @@ pub fn register(socket: &SocketRef, ctx: HandlerCtx) {
                 }
 
                 crate::socket::player::emit_leaderboard(&ctx.io, &game_id, &leaderboard);
+                Ok(())
             });
         }
     });

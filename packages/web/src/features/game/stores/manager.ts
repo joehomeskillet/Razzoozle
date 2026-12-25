@@ -17,6 +17,9 @@ interface ManagerStore<T> {
   players: Player[]
   // Latest GAME.TOTAL_PLAYERS since the last roster snapshot (null = none yet).
   totalPlayers: number | null
+  // True from a new connection until the server has confirmed the host on it and
+  // sent the current state. Until then the screen may show an old phase.
+  awaitingSync: boolean
   // Kept in-memory only (never persisted) so the satellite-display pairing UI
   // can authenticate the pairing without re-prompting.
   password: string | null
@@ -42,6 +45,7 @@ interface ManagerStore<T> {
   resetStatus: () => void
   setPlayers: (_players: Player[]) => void
   setTotalPlayers: (_total: number) => void
+  setAwaitingSync: (_awaitingSync: boolean) => void
   setPassword: (_password: string) => void
   setExperienceTransition: (_transition: ExperienceTransition | null) => void
   setTerminalView: (_view: "final_results" | "recap_leaderboard" | null) => void
@@ -62,6 +66,7 @@ const initialState = {
   status: null,
   players: [],
   totalPlayers: null,
+  awaitingSync: false,
   password: null,
   experienceTransition: null,
   terminalView: null,
@@ -195,6 +200,7 @@ export const useManagerStore = create<ManagerStore<StatusDataMap>>((set) => {
     // is the only signal that the room emptied, so drop its stale roster too.
     setTotalPlayers: (totalPlayers) =>
       set(totalPlayers === 0 ? { totalPlayers, players: [] } : { totalPlayers }),
+    setAwaitingSync: (awaitingSync) => set({ awaitingSync }),
     setPassword: (password) => set({ password }),
 
     setExperienceTransition: (experienceTransition) =>
@@ -245,6 +251,7 @@ export const useManagerStore = create<ManagerStore<StatusDataMap>>((set) => {
         status: initialState.status,
         players: initialState.players,
         totalPlayers: initialState.totalPlayers,
+        awaitingSync: initialState.awaitingSync,
         password: initialState.password,
         experienceTransition: initialState.experienceTransition,
         terminalView: initialState.terminalView,

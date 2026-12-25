@@ -293,9 +293,9 @@ impl RateLimiter {
     }
 
     /// SEC-03: Check if a game-create is allowed for the given user.
-    /// Returns true if allowed, false if rate-limited (10 per hour per user).
+    /// Returns the wait in milliseconds if rate-limited (60 per hour per user).
     /// Note: window reset is inlined (not via maybe_reset) to use the 1-hour window.
-    pub fn check_game_create_rate(&self, key: &str) -> bool {
+    pub fn check_game_create_rate(&self, key: &str) -> Result<(), u64> {
         let now = get_now_ms();
         if let Ok(mut map) = self.game_create_by_key.lock() {
             let entry = map.entry(key.to_string()).or_insert_with(RateState::new);
@@ -306,10 +306,11 @@ impl RateLimiter {
                 entry.window_start_ms = now;
             }
 
-            let is_limited = entry.count >= GAME_CREATE_RATE_MAX_PER_USER;
-            if !is_limited {
-                entry.count += 1;
+            if entry.count >= GAME_CREATE_RATE_MAX_PER_USER {
+                let elapsed = now.saturating_sub(entry.window_start_ms);
+                return Err(GAME_CREATE_RATE_WINDOW_MS.saturating_sub(elapsed));
             }
+            entry.count += 1;
 
             // Evict stale keys to prevent unbounded growth
             if map.len() > 10000 {
@@ -318,11 +319,8 @@ impl RateLimiter {
                     now.saturating_sub(state.window_start_ms) <= GAME_CREATE_RATE_WINDOW_MS
                 });
             }
-
-            !is_limited
-        } else {
-            true // lock failed, allow in fail-open mode
         }
+        Ok(()) // also when the lock failed: fail-open mode
     }
 }
 
@@ -392,17 +390,24 @@ mod tests {
         let key = "test_user:create_max_allowed";
 
         for i in 0..GAME_CREATE_RATE_MAX_PER_USER {
-            assert!(
+            assert_eq!(
                 limiter.check_game_create_rate(key),
+                Ok(()),
                 "Create {} should be allowed",
                 i + 1
             );
         }
 
-        assert!(
-            !limiter.check_game_create_rate(key),
-            "one create over the maximum should be denied (rate limited)"
-        );
+        // 50 minutes later the same window still blocks for the last 10.
+        limiter
+            .game_create_by_key
+            .lock()
+            .unwrap()
+            .get_mut(key)
+            .unwrap()
+            .window_start_ms -= 50 * 60_000;
+        let wait_ms = limiter.check_game_create_rate(key).unwrap_err();
+        assert!((590_000..=600_000).contains(&wait_ms), "wait: {wait_ms} ms");
     }
 
     #[test]
@@ -461,18 +466,18 @@ mod tests {
 
         // Different keys should be independent
         for _ in 0..GAME_CREATE_RATE_MAX_PER_USER {
-            assert!(limiter.check_game_create_rate("user:alice"));
+            assert!(limiter.check_game_create_rate("user:alice").is_ok());
         }
-        assert!(!limiter.check_game_create_rate("user:alice"));
+        assert!(limiter.check_game_create_rate("user:alice").is_err());
 
         // Bob should still have full quota
         for _ in 0..GAME_CREATE_RATE_MAX_PER_USER {
             assert!(
-                limiter.check_game_create_rate("user:bob"),
+                limiter.check_game_create_rate("user:bob").is_ok(),
                 "Bob's quota should be independent from Alice"
             );
         }
-        assert!(!limiter.check_game_create_rate("user:bob"));
+        assert!(limiter.check_game_create_rate("user:bob").is_err());
     }
 
     #[test]
@@ -482,9 +487,9 @@ mod tests {
 
         // Fill the window
         for _ in 0..GAME_CREATE_RATE_MAX_PER_USER {
-            assert!(limiter.check_game_create_rate(key));
+            assert!(limiter.check_game_create_rate(key).is_ok());
         }
-        assert!(!limiter.check_game_create_rate(key)); // Rate limited
+        assert!(limiter.check_game_create_rate(key).is_err()); // Rate limited
 
         // Manually advance time by more than 1 hour by manipulating the state directly
         // (This test verifies the window reset logic works correctly)
@@ -499,7 +504,7 @@ mod tests {
 
         // After window reset, should be allowed again
         assert!(
-            limiter.check_game_create_rate(key),
+            limiter.check_game_create_rate(key).is_ok(),
             "Should allow after window expires"
         );
     }

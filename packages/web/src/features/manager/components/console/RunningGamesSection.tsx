@@ -8,6 +8,7 @@ import {
   useEvent,
   useSocket,
 } from "@razzoozle/web/features/game/contexts/socket-context"
+import { useHostCommand } from "@razzoozle/web/features/game/hooks/useHostCommand"
 import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
 import {
   EmptyState,
@@ -16,7 +17,7 @@ import {
 import { useActiveConsoleTab } from "@razzoozle/web/features/manager/contexts/active-console-tab"
 import { useSelectConsoleTab } from "@razzoozle/web/features/manager/contexts/select-console-tab"
 import { useNavigate } from "@tanstack/react-router"
-import { LogIn, RefreshCw, Radio, Square } from "lucide-react"
+import { CircleStop, LogIn, RefreshCw, Radio } from "lucide-react"
 import { useCallback, useEffect, useRef, useState } from "react"
 import toast from "react-hot-toast"
 import { useTranslation } from "react-i18next"
@@ -28,6 +29,7 @@ import { useTranslation } from "react-i18next"
 // neither a new event nor a new store.
 const RunningGamesSection = () => {
   const { socket, isConnected } = useSocket()
+  const { sendNow } = useHostCommand()
   const { setGameId, setInviteCode } = useManagerStore()
   const selectConsoleTab = useSelectConsoleTab()
   const navigate = useNavigate()
@@ -65,14 +67,20 @@ const RunningGamesSection = () => {
     useCallback((data: GameSummary[]) => setGames(data), []),
   )
 
-  const handleEnd = () => {
+  const handleEnd = async () => {
     if (!pendingEnd) {
       return
     }
 
-    socket.emit(EVENTS.MANAGER.END_GAME, { gameId: pendingEnd.gameId })
-    toast.success(t("manager:runningGames.ended"))
     setPendingEnd(null)
+
+    if (
+      !(await sendNow(EVENTS.MANAGER.END_GAME, { gameId: pendingEnd.gameId }))
+    ) {
+      return
+    }
+
+    toast.success(t("manager:runningGames.ended"))
     // The server pushes a fresh GAMES_DATA after the kill; nudge it in case the
     // broadcast is debounced so the row disappears promptly.
     refresh()
@@ -118,7 +126,7 @@ const RunningGamesSection = () => {
           }}
         />
       ) : (
-        <div className="space-y-3">
+        <div className="space-y-3 p-0.5">
           {games.map((game) => (
             <ListRow
               key={game.gameId}
@@ -160,7 +168,7 @@ const RunningGamesSection = () => {
                 },
                 {
                   key: "end",
-                  icon: Square,
+                  icon: CircleStop,
                   label: t("manager:runningGames.end"),
                   destructive: true,
                   onClick: () => setPendingEnd(game),
@@ -183,7 +191,7 @@ const RunningGamesSection = () => {
           name: pendingEnd?.subject ?? "",
         })}
         confirmLabel={t("manager:runningGames.end")}
-        onConfirm={handleEnd}
+        onConfirm={() => void handleEnd()}
       />
     </div>
   )

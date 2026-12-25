@@ -497,8 +497,8 @@ const SoloAnswers = ({ quizzId, question }: Props) => {
       {/* Drop-pin shrinks its 16:9 frame first, so the frame and submit stay in view together. */}
       <div className={isDropPin
         ? `h-full [&>div]:@container [&>div]:mb-0 [&>div]:h-full [&>div]:pb-2 [&>div>*]:shrink-0
-           [&_[role=application]]:min-h-[min(56.25cqw,12rem,45dvh)] [&_[role=application]]:w-auto
-           [&_[role=application]]:shrink [&_[role=application]]:basis-[min(56.25cqw,45dvh)] [&_[role=application]]:self-center`
+           [&_[role=application]]:min-h-[min(56.25vw,12rem,45vh)] [&_[role=application]]:supports-[width:1cqw]:supports-[height:1dvh]:min-h-[min(56.25cqw,12rem,45dvh)] [&_[role=application]]:w-auto
+           [&_[role=application]]:shrink [&_[role=application]]:basis-[min(56.25vw,45vh)] [&_[role=application]]:supports-[width:1cqw]:supports-[height:1dvh]:basis-[min(56.25cqw,45dvh)] [&_[role=application]]:self-center`
         : `[&>div>form]:sticky [&>div>form]:top-0 [&>div>form]:z-10 [&>div>form]:bg-surface-1
            ${question.media ? "lg:[&_[data-testid^=solo-choice-tile-]>button]:py-1" : ""}`}>
         {checkRetry && (
@@ -643,6 +643,8 @@ const SoloAnswers = ({ quizzId, question }: Props) => {
             })}
             onSubmit={submitSlider}
             disabled={locked}
+            submitted={resultReady}
+            sending={submitted}
             min={question.min ?? 0}
             max={question.max ?? 100}
             step={question.step}
