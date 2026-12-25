@@ -514,6 +514,35 @@ it("keeps the editor when the connection drops and retries on an older server", 
   expect(editor.isDirty).toBe(false)
 })
 
+it("accepts a create success without a request ID on the first send", async () => {
+  await mount("/manager/quizz/")
+  fillNewQuiz("New quiz")
+  act(pressSave)
+
+  await act(async () => reply(EVENTS.QUIZZ.SAVE_SUCCESS, { id: "quiz-1", updatedAt: "v1" }))
+
+  expect(editor.quizzId).toBe("quiz-1")
+  expect(editor.isDirty).toBe(false)
+  expect(storedDrafts()).toEqual([])
+  expect(sent(EVENTS.QUIZZ.SAVE)).toHaveLength(1)
+})
+
+it("shows a create error without a request ID on the first send", async () => {
+  await mount("/manager/quizz/")
+  fillNewQuiz("New quiz")
+  act(pressSave)
+
+  act(() => reply(EVENTS.QUIZZ.ERROR, "errors:quizz.failedToSave"))
+
+  expect(io.toast.error).toHaveBeenCalledWith("errors:quizz.failedToSave")
+  expect(editor.quizzId).toBeNull()
+  expect(editor.isDirty).toBe(true)
+  expect(storedDrafts()).toMatchObject([{ subject: "New quiz", unconfirmedCreate: null }])
+  act(pressSave)
+  const [first, second] = sent(EVENTS.QUIZZ.SAVE)
+  expect(second.requestId).not.toBe(first.requestId)
+})
+
 it.each(["create", "update"])("repeats an interrupted %s once with the same request ID", async (kind) => {
   const creating = kind === "create"
   const event = creating ? EVENTS.QUIZZ.SAVE : EVENTS.QUIZZ.UPDATE
@@ -595,6 +624,10 @@ it("retries a create from the editor when no save or configuration reply arrives
   await act(async () => click("quizz:editor.retrySave"))
   expect(sent(EVENTS.QUIZZ.UPDATE)).toEqual([])
   expect(sent(EVENTS.QUIZZ.SAVE)).toEqual([first, first, first])
+  act(() => reply(EVENTS.QUIZZ.ERROR, "errors:quizz.failedToSave"))
+  expect(io.toast.error).not.toHaveBeenCalled()
+  expect(editor.quizzId).toBeNull()
+  expect(storedDrafts()).toMatchObject([{ unconfirmedCreate: { requestId: first.requestId } }])
   await act(async () => reply(EVENTS.QUIZZ.SAVE_SUCCESS, { id: "confirmed", updatedAt: "v1", requestId: first.requestId }))
   expect(editor.quizzId).toBe("confirmed")
   expect(editor.subject).toBe("Edited after timeout")

@@ -104,6 +104,7 @@ interface SaveRequest {
   proceed?: () => void
   interrupted?: boolean
   attempt?: object
+  acceptLegacyCreateReply?: boolean
 }
 
 interface SavedQuiz {
@@ -112,9 +113,10 @@ interface SavedQuiz {
   requestId?: string
 }
 
-// Older servers can identify an update by its quiz ID. Creates need a request ID.
+// Older servers cannot correlate a reply to a repeated create.
 const answers = (request: SaveRequest, requestId?: string) =>
-  requestId === request.requestId || (request.kind === "update" && requestId === undefined)
+  requestId === request.requestId ||
+  (requestId === undefined && (request.kind === "update" || request.acceptLegacyCreateReply === true))
 
 const QuizzEditorHeader = ({ templateMode, onCreated, onReload, draftGuard }: QuizzEditorHeaderProps) => {
   const {
@@ -359,7 +361,8 @@ const QuizzEditorHeader = ({ templateMode, onCreated, onReload, draftGuard }: Qu
           }
           socket.emit(EVENTS.QUIZZ.UPDATE, update)
         } else {
-          if (unconfirmedCreate.current?.requestId !== requestId) {
+          request.acceptLegacyCreateReply = unconfirmedCreate.current?.requestId !== requestId
+          if (request.acceptLegacyCreateReply) {
             unconfirmedCreate.current = { requestId, snapshot }
             latestPersistDraft.current()
           }
