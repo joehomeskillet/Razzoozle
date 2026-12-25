@@ -1198,6 +1198,10 @@ mod tests {
                 .unwrap_or_else(|| panic!("player:successReconnect wire event: {events:?}"));
             assert_eq!(success["status"]["name"], "FINISHED", "mode={mode:?}");
             assert_eq!(success["status"]["data"]["rank"], 2, "mode={mode:?}");
+            assert_eq!(
+                success["status"]["data"]["top"][1],
+                serde_json::json!({ "id": "2", "username": "Alice", "points": 100 })
+            );
             assert!(
                 success["status"]["data"].get("autoMode").is_none(),
                 "mode={mode:?}: {success}"
@@ -1223,6 +1227,17 @@ mod tests {
                 .expect("direct reconnect game:experience terminal transition");
             assert_eq!(terminal["terminalView"], "final_results");
             assert_eq!(terminal["resultsProjection"]["playerRank"], 2);
+            assert_eq!(
+                terminal["resultsProjection"]["displayResults"]
+                    .as_array()
+                    .unwrap()
+                    .len(),
+                if mode == ExperienceMode::Classic {
+                    0
+                } else {
+                    2
+                }
+            );
             assert_eq!(terminal["revision"], revision_before_reconnect);
             let wire = terminal.to_string();
             for forbidden in ["subject", "top", "recap", "autoMode", "endScreen"] {

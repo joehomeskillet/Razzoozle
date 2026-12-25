@@ -244,12 +244,12 @@ fn cache_final_results(game: &mut Game) {
 
 /// Personalized terminal replay for one authenticated, connected human player.
 ///
-/// Both player payloads use the full standings to compute the player's rank.
+/// Compute the player's rank before narrowing the standings for the wire.
 /// Initial delivery and reconnect share the same projection and display revision.
 pub(crate) fn build_player_finale_replay(
     game: &Game,
     client_id: &str,
-) -> Option<(GameStatus, ExperienceTransition)> {
+) -> Option<(serde_json::Value, ExperienceTransition)> {
     if game.engine.phase != GamePhase::Finished || game.finale_pending() {
         return None;
     }
@@ -261,7 +261,7 @@ pub(crate) fn build_player_finale_replay(
         return None;
     }
 
-    let GameStatus::Finished(mut finished) = game.last_manager_game_status()? else {
+    let GameStatus::Finished(finished) = game.last_manager_game_status()? else {
         return None;
     };
     // The safe results projection is cached from this exact ordered `top`
@@ -279,26 +279,38 @@ pub(crate) fn build_player_finale_replay(
             points: own.points,
             rank,
         });
-    if private_result.is_some() {
-        finished.top.retain(|player| player.client_id == client_id);
-        finished.team_standings = None;
-    }
-    for player in &mut finished.top {
-        player.identifier_hash = None;
-    }
-    let player_recap = game
+    let top = match finished.end_screen {
+        Some(EndScreen::Private) => std::slice::from_ref(own),
+        Some(EndScreen::Top3) => &finished.top[..finished.top.len().min(3)],
+        _ => finished.top.as_slice(),
+    };
+    let top: Vec<_> = top
+        .iter()
+        .enumerate()
+        .map(|(index, player)| {
+            serde_json::json!({
+                "id": (index + 1).to_string(),
+                "username": player.username,
+                "points": player.points,
+            })
+        })
+        .collect();
+    let mut data = serde_json::json!({
+        "subject": finished.subject,
+        "top": top,
+        "rank": rank,
+    });
+    if let Some(recap) = game
         .engine
         .build_player_recap(client_id)
-        .and_then(|recap| serde_json::to_value(&recap).ok());
-    let personalized_status = GameStatus::Finished(FinishedData {
-        subject: finished.subject,
-        top: finished.top,
-        rank: Some(rank),
-        team_standings: finished.team_standings,
-        recap: player_recap,
-        auto_mode: None,
-        end_screen: finished.end_screen,
-    });
+        .and_then(|recap| serde_json::to_value(&recap).ok())
+    {
+        data["recap"] = recap;
+    }
+    if let Some(end_screen) = finished.end_screen {
+        data["endScreen"] = serde_json::json!(end_screen);
+    }
+    let personalized_status = serde_json::json!({ "name": Status::Finished, "data": data });
 
     let mode = game
         .selected_modes
@@ -321,6 +333,12 @@ pub(crate) fn build_player_finale_replay(
                 payload.state.powerups.clear();
             }
         }
+    }
+    if mode == ExperienceMode::Classic {
+        // The classic player screen renders the standings from FINISHED above.
+        projection.display_results.clear();
+    } else if finished.end_screen == Some(EndScreen::Top3) {
+        projection.display_results.truncate(3);
     }
     Some((personalized_status, transition))
 }
@@ -1703,13 +1721,16 @@ pub(crate) mod tests {
 
     #[tokio::test]
     async fn finished_broadcast_sends_each_real_player_personalized_safe_terminal_wire() {
-        for (mode, private) in [
-            (ExperienceMode::Classic, false),
-            (ExperienceMode::Classic, true),
-            (ExperienceMode::FlowerBattle, true),
-            (ExperienceMode::PyramidClimb, true),
-            (ExperienceMode::DeepSeaEscape, true),
+        for (mode, end_screen) in [
+            (ExperienceMode::Classic, EndScreen::Full),
+            (ExperienceMode::Classic, EndScreen::Top3),
+            (ExperienceMode::Classic, EndScreen::Private),
+            (ExperienceMode::FlowerBattle, EndScreen::Top3),
+            (ExperienceMode::FlowerBattle, EndScreen::Private),
+            (ExperienceMode::PyramidClimb, EndScreen::Private),
+            (ExperienceMode::DeepSeaEscape, EndScreen::Private),
         ] {
+            let private = end_screen == EndScreen::Private;
             let game_id = format!("g-player-finale-{mode:?}");
             let (clients, io, sockets, server) = PollingSocketClient::connect_many(4).await;
             let team_mode = matches!(
@@ -1720,7 +1741,7 @@ pub(crate) mod tests {
                 final_result_player("Bob", 200, team_mode.then_some("red")),
                 final_result_player("Alice", 100, team_mode.then_some("blue")),
                 final_result_player("Bot", 250, team_mode.then_some("red")),
-                final_result_player("Offline", 25, team_mode.then_some("blue")),
+                final_result_player("Offline", 125, team_mode.then_some("blue")),
             ];
             for (player, socket) in players.iter_mut().zip(&sockets) {
                 player.id = socket.id.to_string();
@@ -1732,9 +1753,7 @@ pub(crate) mod tests {
             let mut game = flower_game(GamePhase::Finished);
             game.game_id.clone_from(&game_id);
             game.selected_modes.experience_mode = Some(mode);
-            if private {
-                game.selected_modes.end_screen = Some(razzoozle_protocol::game::EndScreen::Private);
-            }
+            game.selected_modes.end_screen = Some(end_screen);
             game.players.clone_from(&players);
             game.engine.players = players;
             let game_ref = Arc::new(Mutex::new(game));
@@ -1744,7 +1763,7 @@ pub(crate) mod tests {
             sockets[2].emit("test:sentinel", &true).unwrap();
             sockets[3].emit("test:sentinel", &true).unwrap();
 
-            for (client_index, expected_rank) in [(0, 2), (1, 3)] {
+            for (client_index, expected_rank) in [(0, 2), (1, 4)] {
                 let events = clients[client_index].poll_events().await;
                 let status = events
                     .iter()
@@ -1772,7 +1791,16 @@ pub(crate) mod tests {
                 assert_eq!(terminal["terminalView"], "final_results");
                 assert_eq!(terminal["resultsProjection"]["playerRank"], expected_rank);
                 let top = status["data"]["top"].as_array().unwrap();
-                assert!(top.iter().all(|row| row.get("identifierHash").is_none()));
+                assert!(
+                    top.iter().all(|row| {
+                        let row = row.as_object().unwrap();
+                        row.len() == 3
+                            && ["id", "username", "points"]
+                                .iter()
+                                .all(|key| row.contains_key(*key))
+                    }),
+                    "{top:?}"
+                );
                 let display_results = terminal["resultsProjection"]["displayResults"]
                     .as_array()
                     .unwrap();
@@ -1780,16 +1808,24 @@ pub(crate) mod tests {
                     let username = ["Bob", "Alice"][client_index];
                     assert_eq!(top.len(), 1);
                     assert_eq!(top[0]["username"], username);
-                    assert_eq!(display_results.len(), 1);
-                    assert_eq!(display_results[0]["username"], username);
-                    assert_eq!(display_results[0]["rank"], expected_rank);
+                    if mode != ExperienceMode::Classic {
+                        assert_eq!(display_results.len(), 1);
+                        assert_eq!(display_results[0]["username"], username);
+                        assert_eq!(display_results[0]["rank"], expected_rank);
+                    }
                     assert!(status["data"].get("teamStandings").is_none());
                     assert!(terminal["resultsProjection"].get("teamStandings").is_none());
                     let other = ["Alice", "Bob"][client_index];
                     assert!(!terminal.to_string().contains(other));
                 } else {
-                    assert_eq!(top.len(), 4);
-                    assert_eq!(display_results.len(), 4);
+                    let expected = if end_screen == EndScreen::Top3 { 3 } else { 4 };
+                    assert_eq!(top.len(), expected);
+                    if mode != ExperienceMode::Classic {
+                        assert_eq!(display_results.len(), expected);
+                    }
+                }
+                if mode == ExperienceMode::Classic {
+                    assert!(display_results.is_empty());
                 }
                 let wire = terminal.to_string();
                 for forbidden in ["subject", "top", "recap", "autoMode", "endScreen"] {

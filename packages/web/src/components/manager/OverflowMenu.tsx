@@ -1,14 +1,20 @@
 import Button from "@razzoozle/web/components/Button"
 import type { ListRowAction } from "@razzoozle/web/features/manager/components/console"
+import clsx from "clsx"
 import { MoreVertical } from "lucide-react"
-import { useLayoutEffect, useRef, useState } from "react"
+import { useCallback, useLayoutEffect, useRef, useState } from "react"
+import { createPortal } from "react-dom"
 import { useTranslation } from "react-i18next"
 
 export interface OverflowMenuProps {
   actions: ListRowAction[]
 }
 
-function positionMenu(menu: HTMLDivElement, trigger: HTMLButtonElement) {
+function positionMenu(
+  menu: HTMLDivElement,
+  trigger: HTMLButtonElement,
+  dialog: HTMLElement | null,
+) {
   const anchor = trigger.getBoundingClientRect()
   let top = 0
   let bottom = window.innerHeight
@@ -25,21 +31,30 @@ function positionMenu(menu: HTMLDivElement, trigger: HTMLButtonElement) {
   const height = menu.scrollHeight + menu.offsetHeight - menu.clientHeight
   const opensUp = below < height && above > below
   menu.style.maxHeight = `${Math.max(0, opensUp ? above : below)}px`
-  menu.style.top = opensUp ? "auto" : `${anchor.bottom + gap}px`
-  menu.style.bottom = opensUp ? `${window.innerHeight - anchor.top + gap}px` : "auto"
-  menu.style.left = `${Math.max(0, Math.min(anchor.right - menu.offsetWidth, window.innerWidth - menu.offsetWidth))}px`
+  const left = Math.max(0, Math.min(anchor.right - menu.offsetWidth, window.innerWidth - menu.offsetWidth))
+  if (dialog) {
+    const bounds = dialog.getBoundingClientRect()
+    const menuTop = opensUp ? anchor.top - gap - menu.offsetHeight : anchor.bottom + gap
+    menu.style.top = `${menuTop - bounds.top - dialog.clientTop + dialog.scrollTop}px`
+    menu.style.left = `${left - bounds.left - dialog.clientLeft + dialog.scrollLeft}px`
+  } else {
+    menu.style.top = opensUp ? "auto" : `${anchor.bottom + gap}px`
+    menu.style.bottom = opensUp ? `${window.innerHeight - anchor.top + gap}px` : "auto"
+    menu.style.left = `${left}px`
+  }
 }
 
 const OverflowMenu = ({ actions }: OverflowMenuProps) => {
   const { t } = useTranslation()
   const [open, setOpen] = useState(false)
+  const [fallback, setFallback] = useState<{ dialog: HTMLElement | null; consoleTheme: boolean } | null>(null)
   const triggerRef = useRef<HTMLButtonElement>(null)
   const menuRef = useRef<HTMLDivElement>(null)
 
-  const handleClose = () => {
+  const handleClose = useCallback(() => {
     setOpen(false)
-    triggerRef.current?.focus()
-  }
+    triggerRef.current?.focus({ preventScroll: true })
+  }, [])
 
   const usableItems = () =>
     Array.from(
@@ -93,20 +108,93 @@ const OverflowMenu = ({ actions }: OverflowMenuProps) => {
     const trigger = triggerRef.current
     if (!open || !menu || !trigger) return
 
-    menu.showPopover({ source: trigger })
-    positionMenu(menu, trigger)
+    if (!fallback) menu.showPopover({ source: trigger })
+    const dialog = fallback?.dialog ?? null
+    positionMenu(menu, trigger, dialog)
     usableItems()[0]?.focus({ preventScroll: true })
 
     const reposition = (event: Event) => {
-      if (event.target !== menu) positionMenu(menu, trigger)
+      if (event.target === menu) return
+      if (trigger.getClientRects().length === 0) {
+        setOpen(false)
+        return
+      }
+      positionMenu(menu, trigger, dialog)
+    }
+    const isInsideMenu = (target: Node | null) => trigger.contains(target) || menu.contains(target)
+    const dismissOnOutside = (event: PointerEvent) => {
+      if (!isInsideMenu(event.target as Node)) handleClose()
+    }
+    const insideDialog = !!trigger.closest?.("[role=dialog]")
+    const dismissOnEscape = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || !isInsideMenu(event.target as Node)) return
+      // Close the menu before the enclosing Radix dialog handles Escape.
+      event.preventDefault()
+      event.stopPropagation()
+      handleClose()
     }
     window.addEventListener("resize", reposition)
     window.addEventListener("scroll", reposition, true)
+    if (insideDialog) window.addEventListener("keydown", dismissOnEscape, true)
+    if (fallback) document.addEventListener("pointerdown", dismissOnOutside, true)
     return () => {
       window.removeEventListener("resize", reposition)
       window.removeEventListener("scroll", reposition, true)
+      if (insideDialog) window.removeEventListener("keydown", dismissOnEscape, true)
+      if (fallback) document.removeEventListener("pointerdown", dismissOnOutside, true)
     }
-  }, [open])
+  }, [open, fallback, handleClose])
+
+  const menu = open && (
+    <div
+      ref={menuRef}
+      role="menu"
+      popover={fallback ? undefined : "auto"}
+      onToggle={(event) => {
+        if (event.newState !== "closed") return
+
+        const focused = document.activeElement
+        if (focused === document.body || event.currentTarget.contains(focused)) {
+          handleClose()
+        } else {
+          setOpen(false)
+        }
+      }}
+      className={clsx(
+        "console-scroll inset-auto m-0 min-w-40 max-w-full overflow-y-auto rounded-[var(--radius-theme)] border border-[var(--border-hairline)] bg-[var(--surface)] p-1 shadow-[var(--shadow-flat)]",
+        fallback?.dialog ? "absolute" : "fixed",
+        fallback && "z-50",
+        fallback?.consoleTheme && "console-shell",
+      )}
+    >
+      {actions.map(({ key, icon: Icon, label, onClick, disabled, title, destructive }) => (
+        <button
+          key={key}
+          type="button"
+          role="menuitem"
+          tabIndex={-1}
+          onClick={() => {
+            onClick()
+            handleClose()
+          }}
+          disabled={disabled}
+          aria-label={title ?? label}
+          title={title ?? label}
+          data-testid={key}
+          className={`flex w-full min-h-11 items-center gap-3 rounded-lg px-3 py-2 text-sm transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)] ${
+            disabled ? "opacity-50 cursor-not-allowed" : "cursor-pointer"
+          } ${
+            destructive
+              ? "text-status-offline-text enabled:hover:bg-status-offline-bg"
+              : "text-[var(--ink-muted)] enabled:hover:bg-[var(--surface-3)]"
+          }`}
+        >
+          <Icon className="size-5 flex-shrink-0" aria-hidden />
+          <span className="flex-1 text-left">{label}</span>
+        </button>
+      ))}
+    </div>
+  )
 
   return (
     <div className="relative shrink-0" onKeyDown={handleKeyDown}>
@@ -115,7 +203,15 @@ const OverflowMenu = ({ actions }: OverflowMenuProps) => {
         variant="ghost"
         size="icon"
         type="button"
-        onClick={() => setOpen(!open)}
+        onClick={() => {
+          const trigger = triggerRef.current
+          if (!open && trigger && typeof trigger.showPopover !== "function") {
+            const dialog = trigger.closest<HTMLElement>("[role=dialog]")
+            // Stay in the focus trap, outside the transformed and scrollable list rows.
+            setFallback({ dialog, consoleTheme: !dialog && !!trigger.closest(".console-shell") })
+          }
+          setOpen(!open)
+        }}
         aria-label={t("manager:quizz.moreActions")}
         aria-expanded={open}
         aria-haspopup="menu"
@@ -123,52 +219,7 @@ const OverflowMenu = ({ actions }: OverflowMenuProps) => {
       >
         <MoreVertical className="size-5" aria-hidden />
       </Button>
-
-      {open && (
-        <div
-          ref={menuRef}
-          role="menu"
-          popover="auto"
-          onToggle={(event) => {
-            if (event.newState !== "closed") return
-
-            const focused = document.activeElement
-            if (focused === document.body || event.currentTarget.contains(focused)) {
-              handleClose()
-            } else {
-              setOpen(false)
-            }
-          }}
-          className="console-scroll fixed inset-auto m-0 min-w-40 max-w-full overflow-y-auto rounded-[var(--radius-theme)] border border-[var(--border-hairline)] bg-[var(--surface)] p-1 shadow-[var(--shadow-flat)]"
-        >
-          {actions.map(({ key, icon: Icon, label, onClick, disabled, title, destructive }) => (
-            <button
-              key={key}
-              type="button"
-              role="menuitem"
-              tabIndex={-1}
-              onClick={() => {
-                onClick()
-                handleClose()
-              }}
-              disabled={disabled}
-              aria-label={title ?? label}
-              title={title ?? label}
-              data-testid={key}
-              className={`flex w-full min-h-11 items-center gap-3 rounded-lg px-3 py-2 text-sm transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)] ${
-                disabled ? "opacity-50 cursor-not-allowed" : "cursor-pointer"
-              } ${
-                destructive
-                  ? "text-status-offline-text enabled:hover:bg-status-offline-bg"
-                  : "text-[var(--ink-muted)] enabled:hover:bg-[var(--surface-3)]"
-              }`}
-            >
-              <Icon className="size-5 flex-shrink-0" aria-hidden />
-              <span className="flex-1 text-left">{label}</span>
-            </button>
-          ))}
-        </div>
-      )}
+      {fallback ? menu && createPortal(menu, fallback.dialog ?? document.body) : menu}
     </div>
   )
 }
