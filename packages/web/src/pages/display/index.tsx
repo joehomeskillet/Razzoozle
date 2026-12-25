@@ -107,59 +107,69 @@ const DisplayRegisterPage = () => {
   const joinUrl = `${window.location.origin}/manager`
 
   return (
-    <div className="flex h-full w-full flex-col items-center justify-center gap-[3vh] px-[5vw] text-center">
-      <button
-        type="button"
-        onClick={toggleFullscreen}
-        title={t("display:fullscreen", { defaultValue: "Vollbild" })}
-        aria-label={t("display:fullscreen", { defaultValue: "Vollbild" })}
-        className="fixed top-[2vh] right-[2vh] z-50 flex min-h-11 min-w-11 items-center justify-center rounded-md bg-field-ink/5 p-[1.4vh] text-field-ink ring-1 ring-hairline transition-colors duration-150 hover:bg-field-ink/10 not-supports-[color:color-mix(in_oklab,black,white)]:bg-surface-2 not-supports-[color:color-mix(in_oklab,black,white)]:hover:bg-surface-3 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-field-ink"
+    <div className="flex h-full w-full flex-col items-center gap-[3vh] px-[5vw] py-[2vh] text-center">
+      <header className="relative min-h-11 w-full shrink-0 px-[max(3.5rem,7vh)]">
+        <h1 id="display-pairing-title" className="text-[6vh] leading-tight font-extrabold wrap-anywhere tracking-tight max-sm:text-[min(6vh,9vw)]">
+          {appTitle?.trim() || "Razzoozle"}
+        </h1>
+        <button
+          type="button"
+          onClick={toggleFullscreen}
+          title={t("display:fullscreen", { defaultValue: "Vollbild" })}
+          aria-label={t("display:fullscreen", { defaultValue: "Vollbild" })}
+          className="absolute top-0 right-0 flex min-h-11 min-w-11 items-center justify-center rounded-md bg-field-ink/5 p-[1.4vh] text-field-ink ring-1 ring-hairline transition-colors duration-150 hover:bg-field-ink/10 not-supports-[color:color-mix(in_oklab,black,white)]:bg-surface-2 not-supports-[color:color-mix(in_oklab,black,white)]:hover:bg-surface-3 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-field-ink"
+        >
+          <Maximize className="h-[3vh] w-[3vh]" />
+        </button>
+      </header>
+
+      <div
+        role="region"
+        aria-labelledby="display-pairing-title"
+        tabIndex={0}
+        className="console-scroll flex min-h-0 w-full flex-1 flex-col overflow-y-auto focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-field-ink"
       >
-        <Maximize className="h-[3vh] w-[3vh]" />
-      </button>
+        <div className="my-auto flex w-full shrink-0 flex-col items-center gap-[3vh] p-2">
+          {pairingCode ? (
+            <>
+              <p className="text-[2.6vh] font-medium text-[color:var(--color-field-ink)]/70">
+                {t("display:enterCode", {
+                  defaultValue: "Enter this code in the Razzoozle admin on your phone",
+                })}
+              </p>
 
-      <h1 className="max-w-full text-[6vh] leading-tight font-extrabold wrap-anywhere tracking-tight max-sm:px-14 max-sm:text-[min(6vh,9vw)]">
-        {appTitle?.trim() ?? "Razzoozle"}
-      </h1>
+              <div className="rounded-[var(--radius-theme)] bg-surface px-[6vw] py-[4vh] shadow-[var(--shadow-flat)]">
+                {/* Six of the widest letters must fit the width of the screen. */}
+                <span className="font-display text-[min(14vh,10vw)] leading-none font-black tracking-[0.15em] text-field-ink tabular-nums slashed-zero">
+                  {pairingCode}
+                </span>
+              </div>
 
-      {pairingCode ? (
-        <>
-          <p className="text-[2.6vh] font-medium text-[color:var(--color-field-ink)]/70">
-            {t("display:enterCode", {
-              defaultValue: "Enter this code in the Razzoozle admin on your phone",
-            })}
-          </p>
-
-          <div className="rounded-[var(--radius-theme)] bg-surface px-[6vw] py-[4vh] shadow-[var(--shadow-flat)]">
-            {/* Six of the widest letters must fit the width of the screen. */}
-            <span className="font-display text-[min(14vh,10vw)] leading-none font-black tracking-[0.15em] text-field-ink tabular-nums slashed-zero">
-              {pairingCode}
-            </span>
-          </div>
-
-          <div className="mt-[1vh] flex flex-col items-center gap-[1.5vh]">
-            <div className="w-[24vh] max-w-full rounded-2xl bg-white p-[1.4vh]">
-              <QRCode size={320} value={joinUrl} />
+              <div className="mt-[1vh] flex flex-col items-center gap-[1.5vh]">
+                <div className="w-[24vh] max-w-full rounded-2xl bg-white p-[1.4vh]">
+                  <QRCode size={320} value={joinUrl} />
+                </div>
+                <p className="text-[1.8vh] font-semibold break-all text-[color:var(--color-field-ink)]/60">
+                  {joinUrl}
+                </p>
+              </div>
+            </>
+          ) : (
+            <div className="flex flex-col items-center gap-[3vh]">
+              <Loader className="h-[12vh]" />
+              <p className="text-[3vh] font-bold text-[color:var(--color-field-ink)]/80">
+                {isConnected
+                  ? t("display:registering", {
+                      defaultValue: "Preparing display…",
+                    })
+                  : t("common:connecting")}
+              </p>
             </div>
-            <p className="text-[1.8vh] font-semibold break-all text-[color:var(--color-field-ink)]/60">
-              {joinUrl}
-            </p>
-          </div>
-        </>
-      ) : (
-        <div className="flex flex-col items-center gap-[3vh]">
-          <Loader className="h-[12vh]" />
-          <p className="text-[3vh] font-bold text-[color:var(--color-field-ink)]/80">
-            {isConnected
-              ? t("display:registering", {
-                  defaultValue: "Preparing display…",
-                })
-              : t("common:connecting")}
-          </p>
+          )}
         </div>
-      )}
+      </div>
 
-      <p className="mt-[2vh] flex items-center gap-[1.2vh] text-[2vh] font-semibold text-[color:var(--color-field-ink)]/60">
+      <p className="flex shrink-0 items-center gap-[1.2vh] text-[2vh] font-semibold text-[color:var(--color-field-ink)]/60">
         <span className="relative flex h-[1.6vh] w-[1.6vh]">
           <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[color:var(--color-field-ink)]/40" />
           <span className="relative inline-flex h-[1.6vh] w-[1.6vh] rounded-full bg-[color:var(--color-field-ink)]/40" />

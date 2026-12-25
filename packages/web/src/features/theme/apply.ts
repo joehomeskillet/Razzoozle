@@ -31,9 +31,14 @@ export const applyTheme = (theme: Theme) => {
   const { style } = document.documentElement
   style.setProperty("--color-primary", t.colorPrimary)
   const primary = hexToRgb(t.colorPrimary)
-  const useBlackText = primary !== null && relativeLuminance(primary) > BLACK_WHITE_CROSSOVER
+  const luminance = primary ? relativeLuminance(primary) : 0
+  const useBlackText = luminance > BLACK_WHITE_CROSSOVER
   style.setProperty("--primary-contrast-text", useBlackText ? "black" : "white")
-  style.setProperty("--primary-hover-tint", useBlackText ? "white" : "black")
+  // Near black and white, tint in the opposite direction for a visible change.
+  // These endpoints have enough contrast to keep the same text after a 10% mix.
+  const tint = luminance < 0.025 || (useBlackText && luminance < 0.8) ? 255 : 0
+  const hover = primary && [primary.r, primary.g, primary.b].map((channel) => Math.round(channel * 0.9 + tint * 0.1))
+  style.setProperty("--primary-hover", hover ? `rgb(${hover.join(", ")})` : "")
   style.setProperty("--color-secondary", t.colorSecondary)
   style.setProperty("--color-text", t.colorText)
   style.setProperty("--color-accent", t.accentColor)

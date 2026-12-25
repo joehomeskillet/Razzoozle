@@ -318,10 +318,10 @@
   --status-pending-text: #92400e;
 }
 
-/* Without color-mix, use the primary hover tint directly to keep text legible. */
+/* Defaults before applyTheme sets the dynamic primary hover. */
 :root {
   --button-danger: var(--status-offline-text);
-  --primary-hover: var(--primary-hover-tint, black);
+  --primary-hover: black;
   --primary-pressed: var(--ink);
   --danger-hover: var(--ink);
   --danger-pressed: var(--ink);
@@ -332,15 +332,14 @@
   }
 }
 .console-shell {
-  --primary-hover-tint: black;
-  --primary-hover: var(--primary-hover-tint);
+  --primary-hover: black;
   --button-danger: var(--status-offline-bg);
   --danger-hover: var(--surface-2);
   --danger-pressed: var(--surface-4);
 }
 @supports (color: color-mix(in srgb, black, white)) {
   :root, .console-shell {
-    --primary-hover: color-mix(in srgb, var(--color-primary), var(--primary-hover-tint, black) 10%);
+    --primary-hover: color-mix(in srgb, var(--color-primary), black 10%);
     --primary-pressed: color-mix(in srgb, var(--color-primary), black 20%);
     --danger-hover: color-mix(in srgb, var(--button-danger), black 15%);
     --danger-pressed: color-mix(in srgb, var(--button-danger), black 25%);

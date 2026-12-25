@@ -24,7 +24,7 @@ import QRCode from "@razzoozle/web/components/QRCode"
 import { useEffect, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 
-// Used from lg. Smaller screens list the players below the QR code.
+// Used from lg when the join area has no extra team rows.
 const LOBBY_SLOTS = [
   { top: "22%", left: "8%" }, { top: "39%", left: "12%" }, { top: "54%", left: "7%" }, { top: "70%", left: "13%" }, { top: "86%", left: "9%" },
   { top: "22%", left: "92%" }, { top: "39%", left: "88%" }, { top: "54%", left: "93%" }, { top: "70%", left: "87%" }, { top: "86%", left: "91%" },
@@ -161,13 +161,14 @@ const Room = ({ data, controls = true }: Props) => {
   const showTeamControls =
     controls &&
     (playerList.some((p) => Boolean(p.teamId)) || teamsUnbalanced)
+  const useRosterGrid = teamsUnbalanced || showTeamControls
   const displayedTotalPlayers = totalPlayers ?? snapshotTotal ?? playerList.length
 
   return (
     // min-h-0 and safe: a lobby taller than the screen starts at its top and scrolls.
     <section className={clsx(
-      "relative mx-auto flex min-h-0 w-full max-w-7xl flex-1 flex-col items-center justify-center-safe px-2",
-      !controls && "max-lg:overflow-y-auto",
+      "console-scroll relative mx-auto flex min-h-0 w-full max-w-7xl flex-1 flex-col items-center justify-center-safe px-2",
+      !controls && (useRosterGrid ? "overflow-y-auto" : "max-lg:overflow-y-auto"),
     )}>
       {/* Stage brand mark — no halo ring (owner directive): the starburst
           wordmark alone, ~3x the previous render size, marks the stage while
@@ -188,7 +189,7 @@ const Room = ({ data, controls = true }: Props) => {
           className="mb-3 h-20 w-auto select-none max-sm:mb-2 max-sm:h-10 md:h-24"
         />
       )}
-      <div className="mb-4 flex flex-col items-center gap-3">
+      <div className="mb-4 flex shrink-0 flex-col items-center gap-3">
         <div className="flex flex-col gap-3 md:flex-row">
           <div className="flex flex-col items-center justify-center rounded-xl bg-white px-6 py-4 shadow-sm max-sm:py-3 md:flex-row">
             <div>
@@ -319,8 +320,11 @@ const Room = ({ data, controls = true }: Props) => {
         </h2>
       )}
 
-      {/* From lg the places are relative to the lobby below the toolbar. */}
-      <div className="pointer-events-none grid w-full grid-cols-3 gap-3 pb-4 sm:grid-cols-5 lg:absolute lg:inset-y-0 lg:left-1/2 lg:z-0 lg:block lg:w-screen lg:-translate-x-1/2 lg:pb-0">
+      {/* Extra team rows need the space above the QR, so keep the roster in flow. */}
+      <div className={clsx(
+        "pointer-events-none grid w-full shrink-0 grid-cols-3 gap-3 pb-4 sm:grid-cols-5",
+        useRosterGrid ? "lg:grid-cols-10" : "lg:absolute lg:inset-y-0 lg:left-1/2 lg:z-0 lg:block lg:w-screen lg:-translate-x-1/2 lg:pb-0",
+      )}>
         <AnimatePresence initial={false}>
           {playerList.map((player) => {
             const place = placesRef.current.get(player.id) ?? 0
@@ -341,9 +345,9 @@ const Room = ({ data, controls = true }: Props) => {
             return (
               <motion.div
                 key={player.id}
-                className="min-w-0 max-lg:transform-none! lg:absolute"
+                className={clsx("min-w-0", !useRosterGrid && "max-lg:transform-none! lg:absolute")}
                 // The top inset clears half a card plus the 9px upward bob.
-                style={{ top: `max(4rem, ${pos.top})`, left: pos.left, x: "-50%", y: "-50%" }}
+                style={useRosterGrid ? undefined : { top: `max(4rem, ${pos.top})`, left: pos.left, x: "-50%", y: "-50%" }}
                 initial={{ opacity: 0, scale: 0.6 }}
                 animate={{ opacity: 1, scale: 1 }}
                 exit={{ opacity: 0, scale: 0.6 }}
@@ -351,7 +355,7 @@ const Room = ({ data, controls = true }: Props) => {
               >
                 <div
                   // Players beyond the places are stacked: those stay still.
-                  className={place < LOBBY_SLOTS.length ? "lobby-bob" : undefined}
+                  className={!useRosterGrid && place < LOBBY_SLOTS.length ? "lobby-bob" : undefined}
                   data-testid={`roster-card-${player.id}`}
                   data-username={player.username}
                   style={{ animationDelay: `${(place % 7) * -0.7}s` }}>

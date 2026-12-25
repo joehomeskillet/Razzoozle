@@ -156,6 +156,7 @@ const HOST = "/party/manager/game-1"
 const BEAMER = "/display/play?gameId=game-1"
 const PHONE = { width: 375, height: 667 }
 const PHONES = [PHONE, { width: 390, height: 844 }, { width: 440, height: 956 }]
+const TABLET = { width: 820, height: 1180 }
 const LAPTOP = { width: 1366, height: 768 }
 const FULL_HD = { width: 1920, height: 1080 }
 const sizeOf = ({ width, height }: Viewport) => `${width}x${height}`
@@ -227,13 +228,14 @@ const lobbyParts = (page: Page, count: number) => ({
   avatars: page.locator('[data-testid^="roster-card-"]'),
 })
 
-for (const viewport of [...PHONES, { width: 820, height: 1180 }]) {
+for (const viewport of [...PHONES, TABLET]) {
   test(`paired display roster is reachable at ${sizeOf(viewport)}`, async ({ page }) => {
     await openPage(page, viewport, { path: BEAMER, players: players(10) })
     const { avatars, qr } = lobbyParts(page, 10)
     const last = page.getByTestId("roster-card-player-9")
     await expect(avatars).toHaveCount(10)
     await expect(qr.locator("svg:not([aria-hidden])")).toBeInViewport({ ratio: 1 })
+    await expect(qr.locator("xpath=ancestor::section[1]")).toHaveCSS("scrollbar-width", "thin")
     await shoot(page, `lobby-beamer-${sizeOf(viewport)}`)
     if (viewport === PHONE) await expect(last).not.toBeInViewport()
     await qr.hover()
@@ -243,7 +245,7 @@ for (const viewport of [...PHONES, { width: 820, height: 1180 }]) {
   })
 }
 
-for (const viewport of [...PHONES, { width: 820, height: 1180 }]) {
+for (const viewport of [...PHONES, TABLET]) {
   test(`lobby players follow PIN and QR at ${sizeOf(viewport)}`, async ({ page }) => {
     await openPage(page, viewport, { path: HOST, players: players(10) })
     const { avatars, ...parts } = lobbyParts(page, 10)
@@ -257,7 +259,7 @@ for (const viewport of [...PHONES, { width: 820, height: 1180 }]) {
 
     // PIN and QR code come first: both are on screen before scrolling.
     const label = parts.qr.getByText(deGame.enlargeQr, { exact: true })
-    expect((await box(label)).bottom).toBeLessThanOrEqual(viewport.height)
+    await expect(label).toBeInViewport({ ratio: 1 })
 
     const taken = [await box(parts.pin), await box(parts.counter), await box(parts.qr)]
     for (const avatar of await avatars.all()) {
@@ -328,6 +330,29 @@ test("the empty host lobby fits a laptop without scrolling", async ({ page }) =>
   expect(await scroller.evaluate((el) => el.scrollHeight - el.clientHeight)).toBe(0)
 })
 
+for (const [screen, path] of [["host", HOST], ["beamer", BEAMER]] as const) {
+  test(`${screen} lobby keeps the PIN clear with uneven teams at 1366x768`, async ({ page }) => {
+    const roster = players(20).map((player, i) => ({ ...player, teamId: i < 12 ? "red" : "blue" }))
+    await openPage(page, LAPTOP, { path, players: roster })
+    const { avatars, pin, counter, qr } = lobbyParts(page, roster.length)
+    const warning = page.getByTestId("teams-unbalanced-badge")
+    const balance = page.getByTestId("balance-teams-btn")
+    await expect(warning).toBeInViewport({ ratio: 1 })
+    await expect(balance).toHaveCount(screen === "host" ? 1 : 0)
+    await expect(avatars).toHaveCount(roster.length)
+    const parts = await Promise.all([pin, counter, qr, warning, ...await balance.all()].map(box))
+    for (const avatar of await avatars.all()) {
+      const rect = await box(avatar)
+      expect(parts.some((part) => overlaps(rect, part)), await avatar.textContent() ?? "").toBe(false)
+    }
+    await shoot(page, `lobby-teams-${screen}-1366x768`)
+    await qr.hover()
+    await page.mouse.wheel(0, LAPTOP.height)
+    await expect(avatars.last()).toBeInViewport({ ratio: 1 })
+    await shoot(page, `lobby-teams-ende-${screen}-1366x768`)
+  })
+}
+
 for (const viewport of [PHONE, PHONES[1]!, LAPTOP]) {
   test(`display panels stay on screen at ${sizeOf(viewport)}`, async ({ page }) => {
     await openPage(page, viewport, { path: HOST, players: players(3) })
@@ -365,6 +390,7 @@ for (const viewport of [PHONE, PHONES[1]!, LAPTOP]) {
       expect(rect.bottom).toBeLessThanOrEqual(viewport.height)
     }
     if (viewport === PHONE) {
+      await expect(statusPanel).toHaveCSS("scrollbar-width", "thin")
       const rows = statusPanel.getByRole("listitem")
       await expect(rows).toHaveCount(15)
       await expect(rows.last()).toContainText("Anzeige 15")
@@ -377,13 +403,13 @@ for (const viewport of [PHONE, PHONES[1]!, LAPTOP]) {
   })
 }
 
-const LONG_APP_TITLE = "MathematikmeisterschaftZentralschweiz"
+const LONG_APP_TITLE = "Ａ".repeat(40)
 
-for (const viewport of [...PHONES, { width: 1280, height: 720 }, LAPTOP, FULL_HD]) {
+for (const viewport of [...PHONES, TABLET, { width: 1280, height: 720 }, LAPTOP, FULL_HD]) {
   test(`pairing code fits the display at ${sizeOf(viewport)}`, async ({ page }) => {
     await openPage(page, viewport, {
       path: "/display/",
-      appTitle: viewport === PHONE ? LONG_APP_TITLE : undefined,
+      appTitle: viewport.width < viewport.height ? LONG_APP_TITLE : undefined,
     })
     const fullscreen = page.getByRole("button", { name: deDisplay.fullscreen })
     await expect(fullscreen).toBeVisible()
@@ -393,8 +419,9 @@ for (const viewport of [...PHONES, { width: 1280, height: 720 }, LAPTOP, FULL_HD
       [EVENTS.DISPLAY.REGISTERED, { code: "WWWWWW" }] as const,
     )
     const code = page.getByText("WWWWWW", { exact: true })
-    await expect(code).toBeVisible()
-    await expect(page.locator("svg[viewBox^='0 0 320']")).toBeVisible()
+    await expect(code).toBeInViewport({ ratio: 1 })
+    const qr = page.locator("svg[viewBox^='0 0 320']")
+    await expect(qr).toBeVisible()
     await shoot(page, `anzeige-code-${sizeOf(viewport)}`)
 
     const card = await box(code.locator(".."))
@@ -405,7 +432,8 @@ for (const viewport of [...PHONES, { width: 1280, height: 720 }, LAPTOP, FULL_HD
     expect(text.right).toBeLessThanOrEqual(card.right)
 
     const title = page.getByRole("heading", { level: 1 })
-    if (viewport === PHONE) await expect(title).toHaveText(LONG_APP_TITLE)
+    if (viewport.width < viewport.height) await expect(title).toHaveText(LONG_APP_TITLE)
+    await expect(title).toBeInViewport({ ratio: 1 })
     const button = await box(fullscreen)
     expect((await box(title)).y).toBeGreaterThanOrEqual(0)
     expect(button.width).toBeGreaterThanOrEqual(44)
@@ -422,7 +450,19 @@ for (const viewport of [...PHONES, { width: 1280, height: 720 }, LAPTOP, FULL_HD
       expect(line.right).toBeLessThanOrEqual(viewport.width)
       expect(overlaps(line, button)).toBe(false)
     }
-    expect((await box(page.getByText(deDisplay.waitingForManager))).bottom).toBeLessThanOrEqual(viewport.height)
+    const waiting = page.getByText(deDisplay.waitingForManager)
+    await expect(waiting).toBeInViewport({ ratio: 1 })
+    if (viewport === PHONE) {
+      const address = page.getByText(`${new URL(FIXTURE_URL).origin}/manager`, { exact: true })
+      const scroller = page.getByRole("region", { name: LONG_APP_TITLE })
+      await expect(address).not.toBeInViewport({ ratio: 1 })
+      await scroller.focus()
+      await page.keyboard.press("End")
+      await expect(address).toBeInViewport({ ratio: 1 })
+      await expect(title).toBeInViewport({ ratio: 1 })
+      await expect(waiting).toBeInViewport({ ratio: 1 })
+      await shoot(page, "anzeige-code-ende-375x667")
+    }
 
     const paint = await code.evaluate((el) => {
       const probe = document.createElement("i")
@@ -439,9 +479,12 @@ for (const viewport of [...PHONES, { width: 1280, height: 720 }, LAPTOP, FULL_HD
   })
 }
 
-for (const viewport of [PHONES[1]!, LAPTOP]) {
-  test(`a lost pairing offers a button to pair again at ${sizeOf(viewport)}`, async ({ page }) => {
-    await openPage(page, viewport, { path: BEAMER, colorPrimary: viewport === LAPTOP ? "#767676" : undefined })
+for (const [viewport, colorPrimary] of [
+  [PHONES[1]!, undefined], [LAPTOP, "#767676"], [LAPTOP, "#757575"], [LAPTOP, "#fff"], [LAPTOP, "#000"],
+] as const) {
+  const name = `${sizeOf(viewport)}${colorPrimary ? `-${colorPrimary.slice(1)}` : ""}`
+  test(`a lost pairing offers a button to pair again at ${name}`, async ({ page }) => {
+    await openPage(page, viewport, { path: BEAMER, colorPrimary })
     await expect(page.getByTestId("game-pin")).toBeVisible()
     await page.evaluate(
       (event) => (window as unknown as { receive: (_: string) => number }).receive(event),
@@ -450,7 +493,7 @@ for (const viewport of [PHONES[1]!, LAPTOP]) {
     await expect(page.getByRole("alert")).toHaveText(deDisplay.pairingLost)
     const again = page.getByRole("link", { name: deDisplay.pairAgain, exact: true })
     await expect(again).toHaveAttribute("href", "/display")
-    await shoot(page, `anzeige-getrennt-${sizeOf(viewport)}`)
+    await shoot(page, `anzeige-getrennt-${name}`)
     expect((await box(again)).height).toBeGreaterThanOrEqual(44)
     if (viewport === LAPTOP) {
       const colors = () => again.evaluate((el) => {
@@ -468,11 +511,15 @@ for (const viewport of [PHONES[1]!, LAPTOP]) {
       const rest = await colors()
       expect(contrastRatio(rest.text, rest.background)).toBeGreaterThanOrEqual(4.5)
       await again.hover()
+      await expect.poll(async () => (await colors()).background).not.toBe(rest.background)
+      await again.evaluate(async (el) => {
+        await Promise.all(el.getAnimations().map((animation) => animation.finished))
+      })
       const hover = await colors()
       expect(hover.text).toBe(rest.text)
       expect(hover.background).not.toBe(rest.background)
       expect(contrastRatio(hover.text, hover.background)).toBeGreaterThanOrEqual(4.5)
-      await shoot(page, "anzeige-getrennt-hover-1366x768")
+      await shoot(page, `anzeige-getrennt-hover-${name}`)
     }
   })
 }
