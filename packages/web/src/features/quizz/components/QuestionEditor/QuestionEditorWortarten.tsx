@@ -1,6 +1,6 @@
 import { useQuizzEditor } from "@razzoozle/web/features/quizz/contexts/quizz-editor-context"
 import { reconcileWortartenTokens, tokensMatchSentence } from "@razzoozle/web/features/quizz/wortartenTokens"
-import { useId, useState } from "react"
+import { useId, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 
 // Fixed German POS label set (v1). Matches rust/protocol/src/quizz.rs — the
@@ -27,20 +27,23 @@ const QuestionEditorWortarten = () => {
   const tokens = currentQuestion.tokens ?? []
   const solutions = currentQuestion.solutions ?? []
   const disabledTokens = currentQuestion.disabledTokens ?? []
+  const wordList = { sentence, tokens, solutions, disabledTokens }
+  const sentenceEdit = useRef<typeof wordList | null>(null)
 
   const storedPosSet = currentQuestion.posSet ?? []
   const posOptions = [...storedPosSet, ...POS_LABELS.filter((label) => !storedPosSet.includes(label))]
   const tokensOutdated = !tokensMatchSentence(sentence, tokens)
 
-  const updateSentence = (nextSentence: string) => {
+  const updateSentence = (nextSentence: string, previous = wordList) => {
     updateQuestion(currentIndex, {
       sentence: nextSentence,
-      ...reconcileWortartenTokens({ tokens, solutions, disabledTokens }, nextSentence),
+      ...reconcileWortartenTokens(previous, nextSentence),
       posSet: storedPosSet.length ? storedPosSet : POS_LABELS,
     })
   }
 
   const handlePosChange = (tokenIndex: number, posIndex: number) => {
+    sentenceEdit.current = null
     const next = tokens.map((_, i) => solutions[i] ?? 0)
     next[tokenIndex] = posIndex
     updateQuestion(currentIndex, {
@@ -68,11 +71,13 @@ const QuestionEditorWortarten = () => {
       }
 
       // Disable this token
+      sentenceEdit.current = null
       updateQuestion(currentIndex, {
         disabledTokens: [...disabledTokens, tokenIndex].sort((a, b) => a - b),
       })
     } else {
       // Enable this token
+      sentenceEdit.current = null
       updateQuestion(currentIndex, {
         disabledTokens: disabledTokens.filter((idx) => idx !== tokenIndex),
       })
@@ -88,7 +93,12 @@ const QuestionEditorWortarten = () => {
         <textarea
           id={sentenceId}
           value={sentence}
-          onChange={(event) => updateSentence(event.target.value)}
+          onChange={(event) => {
+            // A word can temporarily merge with its neighbour while typing.
+            sentenceEdit.current ??= wordList
+            updateSentence(event.target.value, sentenceEdit.current)
+          }}
+          onBlur={() => { sentenceEdit.current = null }}
           placeholder={t("quizz:wortarten.sentencePlaceholder")}
           className="rounded-lg border border-hairline bg-surface px-3 py-2 text-ink outline-none placeholder:text-ink-muted focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/30"
           rows={3}
@@ -100,7 +110,10 @@ const QuestionEditorWortarten = () => {
           <p role="status">{t("quizz:wortarten.tokensOutdated")}</p>
           <button
             type="button"
-            onClick={() => updateSentence(sentence)}
+            onClick={() => {
+              sentenceEdit.current = null
+              updateSentence(sentence)
+            }}
             className="min-h-11 rounded-lg border border-hairline bg-surface px-3 font-semibold text-ink hover:bg-surface-2 focus-visible:ring-2 focus-visible:ring-primary"
           >
             {t("quizz:wortarten.rebuildTokens")}

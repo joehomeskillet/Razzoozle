@@ -31,16 +31,17 @@ describe("Wortarten token comparison", () => {
 
 describe("Wortarten token reconciliation", () => {
   const previous = {
+    sentence: "Paul rennt schnel weiter",
     tokens: ["Paul", "rennt", "schnel", "weiter"],
     solutions: [1, 2, 3, 4],
     disabledTokens: [1, 2, 3],
   }
 
-  it("keeps the unaffected words when correcting a typo", () => {
+  it("keeps the assignment and disabled state of a corrected word", () => {
     expect(reconcileWortartenTokens(previous, "Paul rennt schnell weiter.")).toEqual({
       tokens: ["Paul", "rennt", "schnell", "weiter"],
-      solutions: [1, 2, 0, 4],
-      disabledTokens: [1, 3],
+      solutions: [1, 2, 3, 4],
+      disabledTokens: [1, 2, 3],
     })
   })
 
@@ -62,13 +63,14 @@ describe("Wortarten token reconciliation", () => {
 
   it("preserves both occurrences separately when changing the words between them", () => {
     const repeated = {
+      sentence: "die Katze und die Maus",
       tokens: ["die", "Katze", "und", "die", "Maus"],
       solutions: [1, 2, 3, 4, 5],
       disabledTokens: [3],
     }
     expect(reconcileWortartenTokens(repeated, "die Katze jagt die Maus")).toEqual({
       tokens: ["die", "Katze", "jagt", "die", "Maus"],
-      solutions: [1, 2, 0, 4, 5],
+      solutions: [1, 2, 3, 4, 5],
       disabledTokens: [3],
     })
     expect(reconcileWortartenTokens(repeated, "die Maus")).toEqual({
@@ -79,9 +81,9 @@ describe("Wortarten token reconciliation", () => {
   })
 
   it("finds an unchanged word between edits and clears all state on empty input", () => {
-    expect(reconcileWortartenTokens(previous, "Anna rennt heute schneller")).toEqual({
-      tokens: ["Anna", "rennt", "heute", "schneller"],
-      solutions: [0, 2, 0, 0],
+    expect(reconcileWortartenTokens(previous, "Anna rennt heute viel schneller")).toEqual({
+      tokens: ["Anna", "rennt", "heute", "viel", "schneller"],
+      solutions: [1, 2, 0, 0, 0],
       disabledTokens: [1],
     })
     expect(reconcileWortartenTokens(previous, " ")).toEqual({
@@ -93,6 +95,7 @@ describe("Wortarten token reconciliation", () => {
 
   it("keeps assignments at the start when the same words are appended", () => {
     expect(reconcileWortartenTokens({
+      sentence: "die Katze",
       tokens: ["die", "Katze"],
       solutions: [1, 2],
       disabledTokens: [1],

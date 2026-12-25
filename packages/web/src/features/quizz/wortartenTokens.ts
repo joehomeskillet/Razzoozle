@@ -16,6 +16,7 @@ export const tokensMatchSentence = (sentence: string, tokens: readonly string[])
 }
 
 type WordList = {
+  sentence: string
   tokens: readonly string[]
   solutions: readonly number[]
   disabledTokens: readonly number[]
@@ -29,7 +30,7 @@ export const reconcileWortartenTokens = (previous: WordList, sentence: string) =
   const solutions = tokens.map(() => 0)
   const disabledTokens: number[] = []
   const keepWord = (oldIndex: number, newIndex: number) => {
-    tokens[newIndex] = previous.tokens[oldIndex]
+    if (oldKeys[oldIndex] === newKeys[newIndex]) tokens[newIndex] = previous.tokens[oldIndex]
     solutions[newIndex] = previous.solutions[oldIndex] ?? 0
     if (oldDisabled.has(oldIndex)) disabledTokens.push(newIndex)
   }
@@ -53,8 +54,7 @@ export const reconcileWortartenTokens = (previous: WordList, sentence: string) =
   const newEnd = newKeys.length - suffix
   for (let i = 0; i < prefix; i++) keepWord(i, i)
 
-  // Align the changed span by longest common subsequence, consuming each
-  // occurrence once and leaving genuinely new words active at solution 0.
+  // Align unchanged occurrences before treating equal-sized gaps as edits in place.
   const oldLength = oldEnd - prefix
   const newLength = newEnd - prefix
   if (oldLength > 0 && newLength > 0) {
@@ -69,17 +69,33 @@ export const reconcileWortartenTokens = (previous: WordList, sentence: string) =
 
     let i = 0
     let j = 0
+    let oldGapStart = 0
+    let newGapStart = 0
+    const preserveReplacements = tokensMatchSentence(previous.sentence, previous.tokens)
+    const keepReplacements = (oldGapEnd: number, newGapEnd: number) => {
+      const gapLength = oldGapEnd - oldGapStart
+      if (!preserveReplacements || gapLength !== newGapEnd - newGapStart) return
+
+      for (let offset = 0; offset < gapLength; offset++) {
+        keepWord(prefix + oldGapStart + offset, prefix + newGapStart + offset)
+      }
+    }
+
     while (i < oldLength && j < newLength) {
       if (oldKeys[prefix + i] === newKeys[prefix + j]) {
+        keepReplacements(i, j)
         keepWord(prefix + i, prefix + j)
         i++
         j++
+        oldGapStart = i
+        newGapStart = j
       } else if (lengths[i + 1][j] >= lengths[i][j + 1]) {
         i++
       } else {
         j++
       }
     }
+    keepReplacements(oldLength, newLength)
   }
 
   for (let i = newEnd; i < tokens.length; i++) {
