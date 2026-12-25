@@ -322,15 +322,17 @@ pub async fn handle_media_asset(
 
     let base_dir = format!("{}/media", get_config_path());
 
-    serve_static_file(&base_dir, &rel_path)
-        .await
-        .map(|(status, mut headers, body)| {
-            headers.insert(
-                axum::http::header::CACHE_CONTROL,
-                "public, max-age=86400".parse().unwrap(),
-            );
-            (status, headers, body)
-        })
+    let (status, mut headers, body) = match serve_static_file(&base_dir, &rel_path).await {
+        Err((StatusCode::NOT_FOUND, _)) if base_dir != "config/media" => {
+            serve_static_file("config/media", &rel_path).await
+        }
+        result => result,
+    }?;
+    headers.insert(
+        axum::http::header::CACHE_CONTROL,
+        "public, max-age=86400".parse().unwrap(),
+    );
+    Ok((status, headers, body))
 }
 
 #[cfg(test)]
