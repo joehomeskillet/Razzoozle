@@ -1,4 +1,5 @@
 import type { QuestionWithId } from "@razzoozle/web/features/quizz/contexts/quizz-editor-context"
+import { useTranslation } from "react-i18next"
 
 interface Props {
   question: QuestionWithId
@@ -10,6 +11,8 @@ interface Props {
  * Spec: docs/design/question-preview-sdd.md §3–4
  */
 export default function QuestionPreview({ question }: Props) {
+  const { t } = useTranslation("quizz")
+
   // Slider: Bereich min–max [unit]
   if (question.type === "slider") {
     return (
@@ -223,36 +226,68 @@ export default function QuestionPreview({ question }: Props) {
       )
     }
 
+    const pinSpace = question.hotspotSpace === "image" ? "image" : "frame"
+    const dots = hotspots.map((hs, i) => (
+      <div
+        key={i}
+        className="pointer-events-none absolute size-2 rounded-full border border-primary bg-primary"
+        style={{
+          left: `${(hs.x + hs.w / 2) * 100}%`,
+          top: `${(hs.y + hs.h / 2) * 100}%`,
+          transform: "translate(-50%, -50%)",
+        }}
+      />
+    ))
+
     return (
-      <div className="relative z-10 flex flex-col items-center gap-1">
-        <div className="relative mx-auto max-h-10 w-auto">
-          <img
-            src={media.url}
-            alt=""
-            className="mx-auto max-h-10 w-auto rounded-md"
-            onError={(e) => {
-              e.currentTarget.style.display = "none"
-            }}
-          />
-          {/* Hotspot-Overlay: kleine Punkte */}
-          {hotspots.map((hs, i) => (
-            <div
-              key={i}
-              className="absolute size-2 bg-red-400 rounded-full border border-red-600 pointer-events-none"
-              style={{
-                left: `${hs.x * 100}%`,
-                top: `${hs.y * 100}%`,
-                transform: "translate(-50%, -50%)",
+      <div className="relative z-10 flex flex-col items-center gap-1" data-pin-space={pinSpace}>
+        {pinSpace === "image" ? (
+          <div className="relative mx-auto max-h-10 w-auto">
+            <img
+              src={media.url}
+              alt=""
+              className="mx-auto max-h-10 w-auto rounded-md object-contain"
+              onError={(e) => {
+                e.currentTarget.style.display = "none"
               }}
-              title={`Hotspot ${i + 1}`}
             />
-          ))}
-        </div>
+            {dots}
+          </div>
+        ) : (
+          <div className="relative aspect-video w-full overflow-hidden rounded-md border border-line bg-surface-2">
+            <img
+              src={media.url}
+              alt=""
+              className="pointer-events-none h-full w-full object-contain"
+              onError={(e) => {
+                e.currentTarget.style.display = "none"
+              }}
+            />
+            {dots}
+          </div>
+        )}
         {hotspots.length > 0 && (
-          <span className="text-xs text-gray-500">
-            {hotspots.length} Hotspot{hotspots.length !== 1 ? "s" : ""}
+          <span className="text-xs text-ink-subtle">
+            {t("dropPin.zoneCount", {
+              count: hotspots.length,
+              defaultValue: "{{count}} zones",
+            })}
           </span>
         )}
+      </div>
+    )
+  }
+
+  if (
+    question.type === "word-cloud" ||
+    question.type === "brainstorm" ||
+    question.type === "confidence" ||
+    question.type === "micro-lesson"
+  ) {
+    const lines = (question.answers ?? []).map((answer) => answer.trim()).filter(Boolean)
+    return (
+      <div className="relative z-10 flex h-4 items-center justify-center truncate rounded-md border border-line bg-surface-2 px-1 text-xs text-ink-subtle">
+        {lines.slice(0, 2).join(" · ") || "–"}
       </div>
     )
   }

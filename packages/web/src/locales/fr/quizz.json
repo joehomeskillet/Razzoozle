@@ -16,7 +16,9 @@
       "timings": "Durées",
       "rangeMin": "Au moins {{min}} secondes.",
       "rangeMax": "Au plus {{max}} secondes.",
-      "wholeSeconds": "Saisissez un nombre entier de secondes."
+      "wholeSeconds": "Saisissez un nombre entier de secondes.",
+      "questionType": "Type de question",
+      "options": "Options"
     },
     "deleteQuestion": "Supprimer la question",
     "deleteQuestionConfirm": "Veux-tu vraiment supprimer cette question ?",
@@ -263,7 +265,18 @@
     "prompt": "Clique sur le bon endroit",
     "addZone": "Ajouter une zone",
     "removeZone": "Supprimer la zone",
-    "minZonesRequired": "Au moins une zone requise"
+    "minZonesRequired": "Au moins une zone requise",
+    "editorHint": "Trace une zone directement sur l'image. Déplace-la et change sa taille à la souris, au toucher ou avec les flèches.",
+    "zoneLabel": "Zone {{index}}, x {{x}}, y {{y}}, largeur {{w}}, hauteur {{h}}",
+    "moved": "Zone {{index}} déplacée, x {{x}}, y {{y}}",
+    "resized": "Zone {{index}} redimensionnée, largeur {{w}}, hauteur {{h}}",
+    "zoneCount": "{{count}} zones",
+    "useImageSpace": "Passer aux coordonnées de l'image",
+    "keyboardHint": "Les flèches gardent un brouillon. Entrée l'applique, Échap l'annule.",
+    "dropZonesTitle": "Supprimer des zones ?",
+    "dropZonesDescription": "Ces zones se trouvent dans la marge, à côté de l'image, et seront supprimées :",
+    "dropZonesConfirm": "Changer et supprimer",
+    "outOfRange": "{{field}} n'a pas été appliqué. Autorisé : de {{min}} à {{max}}."
   },
   "typeCategory": {
     "basic": "Choix",
@@ -311,5 +324,18 @@
     "dropped": "Diapositive déposée en position {{index}}.",
     "cancelled": "Déplacement annulé. La diapositive reste en position {{index}}.",
     "outside": "La diapositive est hors de la liste."
+  },
+  "boolean": {
+    "true": "Vrai",
+    "false": "Faux"
+  },
+  "mathematik": {
+    "correct": "Bonne réponse",
+    "tolerance": "Tolérance",
+    "decimals": "Décimales",
+    "correctRequired": "Une bonne réponse est nécessaire.",
+    "toleranceRequired": "Une tolérance est nécessaire.",
+    "toleranceNonNegative": "La tolérance doit être 0 ou plus.",
+    "decimalsRange": "Décimales de 0 à 6."
   }
 }

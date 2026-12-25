@@ -142,6 +142,7 @@
     "sliderMissing": "Indique le minimum, le maximum et la bonne réponse.",
     "sliderRange": "Le minimum doit être inférieur au maximum.",
     "sliderCorrect": "La bonne réponse doit se trouver dans la plage du curseur.",
+    "sliderBounds": "Les valeurs doivent être comprises entre -9007199254740991 et 9007199254740991.",
     "sliderStepPositive": "Le pas doit être supérieur à 0",
     "acceptedAnswersMin": "Indique au moins une réponse acceptée.",
     "acceptedAnswersMax": "Au maximum 20 réponses acceptées sont autorisées",

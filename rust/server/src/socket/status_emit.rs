@@ -1841,6 +1841,7 @@ pub(crate) mod tests {
                 segments: None,
                 slot_options: None,
                 match_items: None,
+                hotspot_space: None,
             })),
             Some(ExperiencePhase::Question)
         );

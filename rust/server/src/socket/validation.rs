@@ -109,6 +109,11 @@ fn check_field_types(question: &Value) -> Result<(), &'static str> {
         "errors:quizz.mathematikToleranceMissing",
     )?;
     check("unit", Value::is_string, INVALID_PAYLOAD)?;
+    check(
+        "hotspotSpace",
+        |space| matches!(space.as_str(), Some("image" | "frame")),
+        INVALID_PAYLOAD,
+    )?;
     check("submittedBy", Value::is_string, INVALID_PAYLOAD)?;
     check("practice", Value::is_boolean, INVALID_PAYLOAD)?;
     check("bonus", Value::is_boolean, INVALID_PAYLOAD)?;
@@ -273,6 +278,10 @@ fn validate_answer_solutions(
     Ok(())
 }
 
+/// Largest whole number a slider value keeps exactly: the answer protocol
+/// carries it as f64 (JavaScript's `Number.MAX_SAFE_INTEGER`).
+const SLIDER_LIMIT: f64 = 9_007_199_254_740_991.0;
+
 /// Validate a question payload against the Node `questionValidator` contract.
 ///
 /// On failure returns the first matching i18n key (e.g. `errors:quizz.questionEmpty`).
@@ -304,7 +313,7 @@ pub fn validate_and_normalize_question(q: &mut Value) -> Result<(), &'static str
         "items" | "correctOrder" => matches!(kind, Some(Sequencing)),
         "segments" | "slots" => matches!(kind, Some(FillBlank)),
         "leftItems" => matches!(kind, Some(Matching)),
-        "hotspots" => matches!(kind, Some(DropPin)),
+        "hotspots" | "hotspotSpace" => matches!(kind, Some(DropPin)),
         _ => true,
     });
     db::normalize_question(q);
@@ -495,6 +504,12 @@ fn validate_parsed_question(question: &Question) -> Result<(), &'static str> {
                 }
                 _ => return Err("errors:quizz.sliderMissing"),
             };
+            if [min, max, correct, question.step.unwrap_or(0.0)]
+                .iter()
+                .any(|value| value.abs() > SLIDER_LIMIT)
+            {
+                return Err("errors:quizz.sliderBounds");
+            }
             if min >= max {
                 return Err("errors:quizz.sliderRange");
             }
@@ -1061,6 +1076,41 @@ mod tests {
             "time": 10
         });
         assert!(validate_question(&q).is_ok());
+    }
+
+    fn slider(min: f64, max: f64, correct: f64, step: f64) -> Value {
+        json!({
+            "question": "Pick a number",
+            "type": "slider",
+            "min": min,
+            "max": max,
+            "correct": correct,
+            "step": step,
+            "cooldown": 5,
+            "time": 20
+        })
+    }
+
+    #[test]
+    fn slider_accepts_decimals_and_values_beyond_i32() {
+        assert!(validate_question(&slider(0.0, 5.0, 2.5, 0.5)).is_ok());
+        let min = 2_147_483_648.0;
+        assert!(validate_question(&slider(min, min + 2.0, min + 1.0, 1.0)).is_ok());
+        assert!(validate_question(&slider(-SLIDER_LIMIT, SLIDER_LIMIT, 0.0, 1.0)).is_ok());
+    }
+
+    #[test]
+    fn slider_rejects_inexact_values_and_a_step_that_is_not_positive() {
+        assert_eq!(
+            validate_question(&slider(0.0, SLIDER_LIMIT + 1.0, 1.0, 1.0)),
+            Err("errors:quizz.sliderBounds")
+        );
+        for step in [0.0, -0.5] {
+            assert_eq!(
+                validate_question(&slider(0.0, 5.0, 1.0, step)),
+                Err("errors:quizz.sliderStepPositive")
+            );
+        }
     }
 
     #[derive(serde::Deserialize)]

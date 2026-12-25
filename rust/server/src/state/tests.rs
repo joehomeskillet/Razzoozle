@@ -873,6 +873,7 @@ fn test_manager_reconnect_records_status_roundtrip() {
         segments: None,
         slot_options: None,
         match_items: None,
+        hotspot_space: None,
     });
 
     game.record_last_manager_status(&select);

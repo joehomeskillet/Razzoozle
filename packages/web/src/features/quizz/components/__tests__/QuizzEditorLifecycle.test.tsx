@@ -390,6 +390,45 @@ it.each([
   expect(answer.getAttribute("aria-labelledby")).toBe(label.getAttribute("id"))
 })
 
+it("opens a stored micro-lesson without answers, takes a line and saves it", async () => {
+  await mount("/manager/quizz/quiz-1")
+  const stored: Question = { type: "micro-lesson", question: "Lesson", time: 20, cooldown: 5 }
+  act(() => reply(EVENTS.QUIZZ.DATA, { ...quizz, questions: [stored], updatedAt: "v1" }))
+  expect(editor.currentQuestion.answers).toBeUndefined()
+
+  const lines = () => descendants(container).filter((node) =>
+    node.tagName === "INPUT" && node.getAttribute("id")?.includes("-answer-"))
+  expect(lines()).toHaveLength(1)
+  const [line] = lines()
+  const propsKey = Object.keys(line).find((key) => key.startsWith("__reactProps"))!
+  act(() => Reflect.get(line, propsKey).onChange({ target: { value: "First line" } }))
+  act(pressSave)
+
+  expect(io.toast.error).not.toHaveBeenCalled()
+  expect(io.emit).toHaveBeenLastCalledWith(EVENTS.QUIZZ.UPDATE, {
+    id: "quiz-1",
+    subject: "Quiz",
+    questions: [{ ...stored, answers: ["First line"] }],
+    expectedUpdatedAt: "v1",
+  })
+})
+
+it("keeps the unit of a stored mathematics question after a title change", async () => {
+  await mount("/manager/quizz/quiz-1")
+  const stored: Question = {
+    type: "mathematik", question: "How long is the line?",
+    correct: 3.14, tolerance: 0.01, decimals: 2, unit: "cm", time: 20, cooldown: 5,
+  }
+  act(() => reply(EVENTS.QUIZZ.DATA, { ...quizz, questions: [stored], updatedAt: "v1" }))
+  act(() => editor.setSubject("Renamed"))
+  act(pressSave)
+
+  expect(io.toast.error).not.toHaveBeenCalled()
+  expect(io.emit).toHaveBeenLastCalledWith(EVENTS.QUIZZ.UPDATE, {
+    id: "quiz-1", subject: "Renamed", questions: [stored], expectedUpdatedAt: "v1",
+  })
+})
+
 it("replaces the new URL, retains edits made during the save, and then updates the same quiz", async () => {
   await mount("/manager/config/quiz", "/manager/quizz/")
   act(() => {

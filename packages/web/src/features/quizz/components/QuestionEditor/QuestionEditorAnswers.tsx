@@ -31,6 +31,13 @@ const AnswerShapeIcon = ({ index }: { index: number }) => {
   )
 }
 
+/** Replace one answer line. Ungraded editors call this without a solutions array. */
+export function applyAnswerDraft(answers: string[], index: number, value: string): string[] {
+  const next = answers.slice()
+  next[index] = value
+  return next
+}
+
 const QuestionEditorAnswers = () => {
   const { currentQuestion, currentIndex, updateQuestion } = useQuizzEditor()
   const { t } = useTranslation(["quizz", "errors"])
@@ -103,9 +110,7 @@ const QuestionEditorAnswers = () => {
           : t("quizz:answerInputLabel", { label })
 
   const updateAnswer = (index: number, value: string) => {
-    const next = [...answers]
-    next[index] = value
-    updateQuestion(currentIndex, { answers: next })
+    updateQuestion(currentIndex, { answers: applyAnswerDraft(answers, index, value) })
   }
 
   const addAnswer = () => {
@@ -124,14 +129,15 @@ const QuestionEditorAnswers = () => {
     const next = answers.slice(0, -1)
     const nextSolution = solutions.filter((s) => s >= 0 && s < next.length)
 
-    updateQuestion(currentIndex, {
-      answers: next,
-      solutions: isUnscored
-        ? []
-        : isBoolean || nextSolution.length > 0
-          ? nextSolution
-          : [0],
-    })
+    updateQuestion(
+      currentIndex,
+      isUnscored
+        ? { answers: next }
+        : {
+            answers: next,
+            solutions: isBoolean || nextSolution.length > 0 ? nextSolution : [0],
+          },
+    )
   }
 
   const toggleSolution = (index: number) => {

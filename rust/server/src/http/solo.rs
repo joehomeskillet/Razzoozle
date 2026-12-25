@@ -173,6 +173,9 @@ pub struct SoloQuestion {
     /// Matching rows with options only (correctIndex forced 0).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub leftItems: Option<Vec<serde_json::Value>>,
+    /// Drop-pin coordinate space. Zones stay on the server. Absent means legacy frame.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub hotspotSpace: Option<String>,
     pub time: i32,
     pub cooldown: i32,
 }
@@ -350,6 +353,7 @@ pub async fn handle_get_quiz_solo(
                         })
                         .collect()
                 }),
+                hotspotSpace: q.hotspot_space.clone(),
                 time: q.time,
                 cooldown: q.cooldown,
             }
@@ -942,6 +946,7 @@ mod tests {
             segments: None,
             slots: None,
             leftItems: None,
+            hotspotSpace: None,
             time: 30,
             cooldown: 0,
         };
@@ -1207,6 +1212,7 @@ mod tests {
             segments: None,
             slots: None,
             leftItems: None,
+            hotspotSpace: None,
             time: 30,
             cooldown: 0,
         };
@@ -1249,6 +1255,7 @@ mod tests {
             slots: None,
             left_items: None,
             hotspots: None,
+            hotspot_space: None,
         }
     }
 

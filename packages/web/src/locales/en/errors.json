@@ -147,6 +147,7 @@
     "sliderMissing": "Provide the minimum, maximum and correct answer.",
     "sliderRange": "The minimum must be lower than the maximum.",
     "sliderCorrect": "The correct answer must be within the slider range.",
+    "sliderBounds": "Values must be between -9007199254740991 and 9007199254740991.",
     "sliderStepPositive": "Step size must be greater than 0",
     "acceptedAnswersMin": "Provide at least one accepted answer.",
     "acceptedAnswersMax": "At most 20 accepted answers are allowed",

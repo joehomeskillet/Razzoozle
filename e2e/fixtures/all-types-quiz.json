@@ -160,6 +160,7 @@
           "h": 0.3
         }
       ],
+      "hotspotSpace": "image",
       "time": 15,
       "cooldown": 5
     },

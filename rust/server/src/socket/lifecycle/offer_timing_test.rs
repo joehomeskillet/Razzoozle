@@ -50,6 +50,7 @@ mod tests {
             slots: None,
             left_items: None,
             hotspots: None,
+            hotspot_space: None,
         }
     }
 

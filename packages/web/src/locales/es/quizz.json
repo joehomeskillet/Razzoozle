@@ -16,7 +16,9 @@
       "timings": "Tiempos",
       "rangeMin": "Al menos {{min}} segundos.",
       "rangeMax": "Como máximo {{max}} segundos.",
-      "wholeSeconds": "Introduce un número entero de segundos."
+      "wholeSeconds": "Introduce un número entero de segundos.",
+      "questionType": "Tipo de pregunta",
+      "options": "Opciones"
     },
     "deleteQuestion": "Eliminar pregunta",
     "deleteQuestionConfirm": "¿Estás seguro de que quieres eliminar esta pregunta?",
@@ -263,7 +265,18 @@
     "prompt": "Haz clic en el punto correcto",
     "addZone": "Añadir zona",
     "removeZone": "Quitar zona",
-    "minZonesRequired": "Se requiere al menos una zona"
+    "minZonesRequired": "Se requiere al menos una zona",
+    "editorHint": "Dibuja una zona sobre la imagen. Muévela y cambia su tamaño con el ratón, el toque o las flechas.",
+    "zoneLabel": "Zona {{index}}, x {{x}}, y {{y}}, ancho {{w}}, alto {{h}}",
+    "moved": "Zona {{index}} movida, x {{x}}, y {{y}}",
+    "resized": "Zona {{index}} cambiada, ancho {{w}}, alto {{h}}",
+    "zoneCount": "{{count}} zonas",
+    "useImageSpace": "Pasar a coordenadas de la imagen",
+    "keyboardHint": "Las flechas guardan un borrador. Enter lo aplica, Escape lo descarta.",
+    "dropZonesTitle": "¿Eliminar zonas?",
+    "dropZonesDescription": "Estas zonas quedan en el margen, fuera de la imagen, y se eliminarán:",
+    "dropZonesConfirm": "Cambiar y eliminar",
+    "outOfRange": "{{field}} no se ha aplicado. Permitido: de {{min}} a {{max}}."
   },
   "typeCategory": {
     "basic": "Selección",
@@ -311,5 +324,18 @@
     "dropped": "Has soltado la diapositiva en la posición {{index}}.",
     "cancelled": "Movimiento cancelado. La diapositiva sigue en la posición {{index}}.",
     "outside": "La diapositiva está fuera de la lista de diapositivas."
+  },
+  "boolean": {
+    "true": "Verdadero",
+    "false": "Falso"
+  },
+  "mathematik": {
+    "correct": "Respuesta correcta",
+    "tolerance": "Tolerancia",
+    "decimals": "Decimales",
+    "correctRequired": "Hace falta una respuesta correcta.",
+    "toleranceRequired": "Hace falta una tolerancia.",
+    "toleranceNonNegative": "La tolerancia debe ser 0 o mayor.",
+    "decimalsRange": "Decimales de 0 a 6."
   }
 }

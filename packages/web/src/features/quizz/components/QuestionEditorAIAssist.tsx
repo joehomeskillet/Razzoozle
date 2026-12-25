@@ -8,6 +8,7 @@ import {
   useSocket,
 } from "@razzoozle/web/features/game/contexts/socket-context"
 import { useQuizzEditor } from "@razzoozle/web/features/quizz/contexts/quizz-editor-context"
+import { projectQuestionForMerge } from "@razzoozle/web/features/quizz/questionTypeTransition"
 import clsx from "clsx"
 import { CircleHelp, Sparkles } from "lucide-react"
 import { useCallback, useEffect, useId, useRef, useState } from "react"
@@ -235,7 +236,10 @@ const QuestionEditorAIAssist = () => {
     }
 
     if (pendingResult.kind === "question") {
-      updateQuestionById(pendingResult.questionId, pendingResult.question)
+      updateQuestionById(
+        pendingResult.questionId,
+        projectQuestionForMerge(pendingResult.question),
+      )
     } else {
       // Recompute the merge against the LIVE answers/solutions so any edits made
       // between Generate and "Übernehmen" survive.
