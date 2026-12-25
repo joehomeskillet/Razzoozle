@@ -372,25 +372,16 @@ async fn run_lifecycle_from(
         )
         .await;
 
+        // Time is up: no more answers, even though the phase stays SelectAnswer
+        // until the reveal (a FlowerBattle target vote holds it for 12 s).
+        game_ref.lock().unwrap().deadline_instant = None;
+
         {
             let bm = game_ref.lock().unwrap().bot_manager.clone();
             if let Some(bm) = bm {
                 bm.cancel_pending(None).await;
             }
         }
-
-        // FIX #9 (last-question showLeaderboard race): arm the RESULT-dwell abort
-        // BEFORE the reveal flips the phase to ShowResult. `engine.reveal()` sets
-        // ShowResult early, then `perform_reveal_and_broadcast` keeps broadcasting
-        // SHOW_RESULT/SHOW_RESPONSES to every socket. A manager:showLeaderboard
-        // firing anywhere in that window calls `request_abort(ShowResult)` — which
-        // now matches the phase — and its `signal_abort()` must land on THIS Notify.
-        // Arming AFTER the reveal (the old order) left `cooldown_abort` pointing at
-        // the already-resolved SELECT_ANSWER Notify (no waiter), so the `notify_one`
-        // was swallowed and the fresh dwell Notify never got it — the (manual-mode,
-        // 3600s) result dwell then hung forever on the last question. Notify buffers
-        // one permit, so a click landing before the dwell awaits still wakes it.
-        let abort_result = { game_ref.lock().unwrap().arm_abort() };
 
         // FlowerBattle: evaluate open power-up/target votes BEFORE reveal
         // (L-04: after vote-loop wait, before reveal). Non-FLB is a no-op.
@@ -404,6 +395,21 @@ async fn run_lifecycle_from(
         // resolution instead of projecting the pre-growth ShowResult state.
         let result_resolution_window = begin_result_resolution_window(&game_id);
         info!("Question cooldown resolved: gameId={}, revealing", game_id);
+        // FIX #9 (last-question showLeaderboard race): arm the RESULT-dwell abort
+        // BEFORE the reveal flips the phase to ShowResult. `engine.reveal()` sets
+        // ShowResult early, then `perform_reveal_and_broadcast` keeps broadcasting
+        // SHOW_RESULT/SHOW_RESPONSES to every socket. A manager:showLeaderboard
+        // firing anywhere in that window calls `request_abort(ShowResult)` — which
+        // now matches the phase — and its `signal_abort()` must land on THIS Notify.
+        // Arming AFTER the reveal (the old order) left `cooldown_abort` pointing at
+        // the already-resolved SELECT_ANSWER Notify (no waiter), so the `notify_one`
+        // was swallowed and the fresh dwell Notify never got it — the (manual-mode,
+        // 3600s) result dwell then hung forever on the last question. Notify buffers
+        // one permit, so a click landing before the dwell awaits still wakes it.
+        // For the same reason it is armed only after the target vote: until then
+        // skip, revealAnswer and a last answer must hit the finished question's
+        // Notify, or their permit would end the result at once.
+        let abort_result = { game_ref.lock().unwrap().arm_abort() };
         perform_reveal_and_broadcast(game_ref.clone(), game_id.clone(), io.clone(), true).await;
 
         // Touch activity on reveal (phase transition)

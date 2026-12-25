@@ -136,6 +136,24 @@ pub(super) fn register_selected_answer(socket: &SocketRef, ctx: HandlerCtx) {
                                 return;
                             }
 
+                            // The lifecycle clears the deadline when time is up. The phase
+                            // stays SelectAnswer while a FlowerBattle target vote runs.
+                            if game.deadline_instant.is_none() {
+                                drop(game);
+                                tracing::warn!(
+                                    "answer denied: answer window closed (game={}, client_id={})",
+                                    game_id,
+                                    client_id
+                                );
+                                socket
+                                    .emit(
+                                        constants::game::ERROR_MESSAGE,
+                                        "errors:game.invalidAnswer",
+                                    )
+                                    .ok();
+                                return;
+                            }
+
                             let result = game.engine.record_answer_input(
                                 &client_id,
                                 AnswerInput {
@@ -232,20 +250,16 @@ pub(super) fn register_selected_answer(socket: &SocketRef, ctx: HandlerCtx) {
                                     socket.emit(constants::player::ANSWER_ACK, &ack).ok();
                                 }
 
-                                let should_auto_advance = {
-                                    let game = game_ref.lock().unwrap();
-                                    if game.selected_modes.experience_mode == Some(ExperienceMode::PyramidClimb) {
-                                        maybe_advance_pyramid(&game);
-                                        false
-                                    } else {
-                                        // Fire only if all players (including disconnected) have answered and we have at least 1 player
-                                        game.engine.phase == GamePhase::SelectAnswer
-                                            && !game.players.is_empty()
-                                            && game.completed_player_count() >= game.players.len()
-                                    }
-                                };
-
-                                if should_auto_advance {
+                                let game = game_ref.lock().unwrap();
+                                if game.selected_modes.experience_mode == Some(ExperienceMode::PyramidClimb) {
+                                    maybe_advance_pyramid(&game);
+                                } else if game.engine.phase == GamePhase::SelectAnswer
+                                    // Closed since this answer was recorded: nothing left to cut short.
+                                    && game.deadline_instant.is_some()
+                                    // Fire only if all players (including disconnected) have answered and we have at least 1 player
+                                    && !game.players.is_empty()
+                                    && game.completed_player_count() >= game.players.len()
+                                {
                                     // Don't reveal directly here — signal the game-lifecycle
                                     // task's per-question cooldown ticker (socket::lifecycle::
                                     // run_game_lifecycle) to wake immediately instead. It is the
@@ -253,7 +267,8 @@ pub(super) fn register_selected_answer(socket: &SocketRef, ctx: HandlerCtx) {
                                     // broadcast, so a natural timeout racing this all-answered
                                     // signal can never double-reveal (engine.reveal() is also
                                     // phase-guarded as a second line of defence).
-                                    super::lifecycle::request_abort(&game_ref, GamePhase::SelectAnswer);
+                                    // Same lock as the checks, so the signal cannot reach a later wait.
+                                    game.signal_abort();
                                 }
                             }
                             Err(_) => {
@@ -321,6 +336,7 @@ mod tests {
             game.engine.start().unwrap();
             game.engine.show_question(0).unwrap();
             game.engine.open_answers().unwrap();
+            game.deadline_instant = Some(tokio::time::Instant::now() + Duration::from_secs(20));
             (player.player_token.unwrap(), game.arm_abort())
         };
         super::super::register(

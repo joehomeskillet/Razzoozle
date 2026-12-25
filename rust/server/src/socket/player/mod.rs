@@ -1,6 +1,5 @@
 //! Player event handlers: JOIN, LOGIN, SELECTED_ANSWER, SELECT_CONFIDENCE,
 //! FLOWER_BATTLE power-up votes, LEAVE, SELECT_TEAM, SET_AVATAR, RECONNECT
-use super::lifecycle;
 use super::HandlerCtx;
 use razzoozle_protocol::constants;
 use socketioxide::extract::SocketRef;
