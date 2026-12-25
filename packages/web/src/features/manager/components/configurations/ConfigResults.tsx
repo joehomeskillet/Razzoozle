@@ -166,11 +166,14 @@ const ConfigResults = () => {
     setTypeConfirmValue("")
   }
 
-  const handleShare = (id: string) => () => {
-    const active = document.activeElement
+  // Safari does not focus a button on click, so activeElement stays on the
+  // previous control. currentTarget is the share button either way.
+  // https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/button#clicking_and_focus
+  const handleShare = (id: string) => (event?: { currentTarget: EventTarget | null }) => {
+    const trigger = event?.currentTarget
     shareReturnFocus.current =
-      active && typeof (active as HTMLElement).focus === "function"
-        ? (active as HTMLElement)
+      trigger && typeof (trigger as HTMLElement).focus === "function"
+        ? (trigger as HTMLElement)
         : null
     setPendingShareId(id)
   }

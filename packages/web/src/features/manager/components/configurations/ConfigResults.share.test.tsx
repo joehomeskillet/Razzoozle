@@ -16,7 +16,11 @@ const ui = vi.hoisted(() => ({
     onConfirm: () => void | Promise<void>
     onOpenChange?: (open: boolean) => void
   },
-  rowActions: [] as { key: string; onClick: () => void }[],
+  rowActions: [] as {
+    key: string
+    onClick: (event?: { currentTarget: EventTarget | null }) => void
+  }[],
+  buttons: new Map<string, HTMLButtonElement>(),
 }))
 
 const results = vi.hoisted(() => [
@@ -54,6 +58,23 @@ vi.mock("@razzoozle/web/features/manager/components/console", () => ({
   EmptyState: () => null,
   ListRow: (props: { actions: typeof ui.rowActions }) => {
     ui.rowActions = props.actions
+    for (const action of props.actions) {
+      if (ui.buttons.has(action.key)) continue
+      const button = document.createElement("button")
+      button.setAttribute("type", "button")
+      Object.assign(button, {
+        focus() {
+          Object.assign(document, { activeElement: button })
+        },
+        // Safari does not focus a button on mouse click.
+        click() {
+          ui.rowActions
+            .find((item) => item.key === action.key)
+            ?.onClick({ currentTarget: button })
+        },
+      })
+      ui.buttons.set(action.key, button)
+    }
     return null
   },
   SearchField: () => null,
@@ -67,14 +88,22 @@ const deManager = JSON.parse(
   readFileSync(new URL("../../../../locales/de/manager.json", import.meta.url), "utf8"),
 ) as { result: { share: Record<string, string> } }
 
-const shareAction = () => ui.rowActions.find((action) => action.key === "share")
-
-const openShare = async (trigger: { focus: () => void }) => {
-  Object.assign(document, { activeElement: trigger })
-  await act(async () => shareAction()?.onClick())
+const openShare = async () => {
+  const previous = document.createElement("button")
+  Object.assign(previous, {
+    focus() {
+      Object.assign(document, { activeElement: previous })
+    },
+  })
+  previous.focus()
+  const button = ui.buttons.get("share")
+  if (!button) throw new Error("share button missing")
+  // The click leaves focus where it was, as a mouse click does in Safari.
+  await act(async () => button.click())
+  expect(document.activeElement).toBe(previous)
   const dialog = ui.share
   if (!dialog?.open) throw new Error("share dialog did not open")
-  return dialog
+  return { dialog, button }
 }
 
 const flushFocus = () =>
@@ -84,6 +113,8 @@ const flushFocus = () =>
 
 beforeEach(async () => {
   writeText.mockClear()
+  ui.buttons.clear()
+  ui.share = null
   await mount(<ConfigResults />)
   Object.assign(window, { location: { origin: "https://quiz.example" } })
   vi.stubGlobal("navigator", { clipboard: { writeText } })
@@ -100,8 +131,7 @@ it("keeps the public-result warning in German", () => {
 })
 
 it("copies nothing when sharing is cancelled and returns focus to the row action", async () => {
-  const trigger = { focus: vi.fn() }
-  const dialog = await openShare(trigger)
+  const { dialog, button } = await openShare()
 
   expect(writeText).not.toHaveBeenCalled()
   expect(dialog).toMatchObject({
@@ -110,20 +140,17 @@ it("copies nothing when sharing is cancelled and returns focus to the row action
     confirmLabel: "manager:result.share.confirmAction",
   })
 
-  Object.assign(document, { activeElement: null })
   await act(async () => dialog.onOpenChange?.(false))
   await flushFocus()
 
   expect(writeText).not.toHaveBeenCalled()
   expect(toast.success).not.toHaveBeenCalled()
-  expect(trigger.focus).toHaveBeenCalledOnce()
+  expect(document.activeElement).toBe(button)
 })
 
 it("copies the public link once after confirmation and returns focus", async () => {
-  const trigger = { focus: vi.fn() }
-  const dialog = await openShare(trigger)
+  const { dialog, button } = await openShare()
 
-  Object.assign(document, { activeElement: null })
   await act(async () => {
     await dialog.onConfirm()
     dialog.onOpenChange?.(false)
@@ -132,5 +159,5 @@ it("copies the public link once after confirmation and returns focus", async () 
 
   expect(writeText).toHaveBeenCalledExactlyOnceWith("https://quiz.example/r/result-1")
   expect(toast.success).toHaveBeenCalledExactlyOnceWith("manager:result.share.copied")
-  expect(trigger.focus).toHaveBeenCalledOnce()
+  expect(document.activeElement).toBe(button)
 })
