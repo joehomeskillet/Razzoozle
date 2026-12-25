@@ -11,7 +11,7 @@ import { chromium, expect } from "@playwright/test"
 import { spawn, spawnSync } from "node:child_process"
 import { realpathSync } from "node:fs"
 import { lstat, mkdir, mkdtemp, readFile, rename, rm, writeFile } from "node:fs/promises"
-import { register } from "node:module"
+import { createRequire, register } from "node:module"
 import path from "node:path"
 import { fileURLToPath, pathToFileURL } from "node:url"
 
@@ -177,6 +177,9 @@ export async function loadE2eHelpers() {
       const helpers = ${JSON.stringify(helpers)}
 
       export function resolve(specifier, context, next) {
+        if (specifier === "@playwright/test" && context.parentURL?.startsWith(helpers)) {
+          return next(specifier, { ...context, parentURL: ${JSON.stringify(import.meta.url)} })
+        }
         if (context.parentURL?.startsWith(helpers) &&
             (specifier.startsWith("./") || specifier.startsWith("../")) &&
             !path.extname(specifier)) {
@@ -225,7 +228,7 @@ export function formatUsage() {
     "  --out-dir      Zielverzeichnis für die Bilder (Standard: docs/screenshots)",
     "  -h, --help     Diese Hilfe anzeigen",
     "",
-    "Die Testinstanz muss auch die Vite-Vorschau /deep-sea-preview.html bereitstellen.",
+    "Für das Tiefsee-Rennen startet das Skript eine lokale Vite-Vorschau.",
     "Historische Belegbilder, insbesondere docs/assets/deep-sea-race-baseline/, bleiben erhalten.",
     "",
     "Erzeugte Bilder:",
@@ -578,10 +581,12 @@ function captureContext(browser, config, target) {
   })
 }
 
-export async function captureDeepSeaRace(browser, config, stagingDir) {
-  const context = await captureContext(browser, config, { ...DEEP_SEA_RACE_VIEWPORT, deviceScaleFactor: 2 })
+async function captureDeepSeaFrames(browser, baseURL, stagingDir, deviceScaleFactor) {
+  const context = await captureContext(browser, { baseURL }, { ...DEEP_SEA_RACE_VIEWPORT, deviceScaleFactor })
   try {
     const page = await context.newPage()
+    // Reduced motion stops the Pixi ticker. The virtual clock controls this preview instead.
+    await page.emulateMedia({ reducedMotion: "no-preference" })
     await page.addInitScript(() => localStorage.setItem("i18nextLng", "de"))
     await page.clock.install({ time: 0 })
     await page.clock.pauseAt(60_000)
@@ -600,12 +605,37 @@ export async function captureDeepSeaRace(browser, config, stagingDir) {
     // Render one frame beyond each timestamp so the interval's update is painted.
     let elapsed = 0
     for (const target of DEEP_SEA_RACE_TARGETS) {
+      if (target.deviceScaleFactor !== deviceScaleFactor) continue
       if (target.at !== elapsed) await page.clock.runFor(target.at - elapsed + (elapsed === 0 ? 16 : 0))
       elapsed = target.at
       await captureScreenshot(page, target, stagingDir, browser)
     }
   } finally {
     await context.close()
+  }
+}
+
+export async function captureDeepSeaRace(browser, stagingDir) {
+  const root = path.join(REPO_ROOT, "packages/web")
+  const requireFromWeb = createRequire(path.join(root, "package.json"))
+  const { createServer } = await import(pathToFileURL(requireFromWeb.resolve("vite")).href)
+  const preview = await createServer({
+    root,
+    configLoader: "runner",
+    envFile: false,
+    cacheDir: path.join(stagingDir, ".vite"),
+    logLevel: "error",
+    optimizeDeps: { entries: ["deep-sea-preview.html"] },
+    server: { host: "127.0.0.1", port: 0, hmr: false, watch: null },
+  })
+  try {
+    await preview.listen()
+    const [baseURL] = preview.resolvedUrls.local
+    // Capture at native resolution to avoid Chromium rescaling the WebGL surface.
+    await captureDeepSeaFrames(browser, baseURL, stagingDir, 1)
+    await captureDeepSeaFrames(browser, baseURL, stagingDir, 2)
+  } finally {
+    await preview.close()
   }
 }
 
@@ -814,7 +844,7 @@ async function runLiveCapture(config, stagingDir) {
       expect(adminPage.getByRole("heading", { name: "Vorschau", exact: true })).toBeVisible({ timeout: 20_000 }),
     )
 
-    await captureDeepSeaRace(browser, config, stagingDir)
+    await captureDeepSeaRace(browser, stagingDir)
   } finally {
     if (adminContext) await adminContext.close()
     await browser.close()

@@ -1,10 +1,11 @@
-// Tests for scripts/readme-screenshots.mjs without needing a running server.
+// Tests for scripts/readme-screenshots.mjs without a running Razzoozle instance.
 // Run: node --test scripts/__tests__/readme-screenshots.test.mjs
 
 import assert from "node:assert/strict"
 import { spawnSync } from "node:child_process"
 import { readFileSync } from "node:fs"
-import { copyFile, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises"
+import { copyFile, cp, mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from "node:fs/promises"
+import { createRequire } from "node:module"
 import { tmpdir } from "node:os"
 import path from "node:path"
 import { test } from "node:test"
@@ -218,6 +219,27 @@ test("the CLI loads the helpers without native TypeScript stripping", () => {
   assert.equal(res.status, 0, res.stderr)
 })
 
+test("--dry-run uses the root Playwright when e2e has its own package", async (t) => {
+  const checkout = await mkdtemp(path.join(tmpdir(), "readme-e2e-"))
+  t.after(() => rm(checkout, { recursive: true, force: true }))
+  const localModules = path.join(checkout, "e2e/node_modules")
+  const testPackage = createRequire(import.meta.url).resolve("@playwright/test/package.json")
+  const playwrightPackage = createRequire(testPackage).resolve("playwright/package.json")
+  const corePackage = createRequire(playwrightPackage).resolve("playwright-core/package.json")
+  await cp(path.dirname(testPackage), path.join(localModules, "@playwright/test"), { recursive: true })
+  await cp(path.dirname(playwrightPackage), path.join(localModules, "playwright"), { recursive: true })
+  await symlink(path.dirname(corePackage), path.join(localModules, "playwright-core"), "junction")
+  await symlink(path.join(REPO_ROOT, "node_modules"), path.join(checkout, "node_modules"), "junction")
+  await cp(path.join(REPO_ROOT, "e2e/helpers"), path.join(checkout, "e2e/helpers"), { recursive: true })
+  await mkdir(path.join(checkout, "scripts"))
+  const script = path.join(checkout, "scripts/readme-screenshots.mjs")
+  await copyFile(SCRIPT_PATH, script)
+
+  const res = spawnSync(process.execPath, [script, "--dry-run"], { env: offlineEnv, encoding: "utf8" })
+  assert.equal(res.status, 0, res.stderr)
+  assert.match(res.stdout, /Trockenlauf \(keine Serververbindung\)/)
+})
+
 test("--dry-run verifies the Chromium encoder without cwebp on PATH", () => {
   const hideCwebp = `
     import childProcess from "node:child_process"
@@ -280,54 +302,28 @@ test("publication checks the kit before replacing existing images", async (t) =>
   assert.equal((await readdir(path.join(outDir, "deep-sea-race"))).length, 6)
 })
 
-test("captures six reduced-motion race frames and crops offline at the intended times", async (t) => {
+test("captures distinct race frames and both crops from the local Pixi preview", async (t) => {
   const stagingDir = await mkdtemp(path.join(tmpdir(), "readme-race-test-"))
+  t.after(() => rm(stagingDir, { recursive: true, force: true }))
   const browser = await chromium.launch()
-  t.after(async () => {
-    await browser.close()
-    await rm(stagingDir, { recursive: true, force: true })
-  })
-  const captured = []
-  const newContext = browser.newContext.bind(browser)
-  t.mock.method(browser, "newContext", async (options) => {
-    const context = await newContext(options)
-    await context.route("**/*", (route) => route.fulfill({
-      contentType: "text/html; charset=utf-8",
-      body: `
-        <canvas style="width: 100%; height: 100%" data-testid="deep-sea-preview-canvas"></canvas>
-        <output id="status"></output>
-        <script>
-          const url = new URL(location.href)
-          if (url.pathname === "/deep-sea-preview.html" && url.search === "?players=4&race=1" &&
-              matchMedia("(prefers-reduced-motion: reduce)").matches) {
-            setTimeout(() => {
-              const start = performance.now()
-              const statusNode = document.getElementById("status")
-              statusNode.textContent = "✔ scene ready (4 players, phase: preview)"
-              setInterval(() => document.body.dataset.elapsed = Math.min(15000, performance.now() - start), 50)
-            }, 64)
-          }
-        </script>`,
-    }))
-    context.on("page", (page) => {
-      const screenshot = page.screenshot.bind(page)
-      t.mock.method(page, "screenshot", async (options) => {
-        const at = Number(await page.locator("body").getAttribute("data-elapsed"))
-        captured.push({ at, clip: options.clip, animations: options.animations })
-        return screenshot(options)
-      })
-    })
-    return context
-  })
+  t.after(() => browser.close())
 
-  await captureDeepSeaRace(browser, { baseURL: offlineEnv.E2E_BASE_URL }, stagingDir)
-  assert.deepEqual(captured.map(({ at }) => at), [900, 900, 5000, 7900, 10000, 15000])
-  assert.deepEqual(captured.flatMap(({ clip }) => clip ? [clip] : []), [
-    { x: 50, y: 200, width: 400, height: 300 },
-    { x: 700, y: 200, width: 400, height: 300 },
-  ])
-  assert.ok(captured.every(({ animations }) => animations === "disabled"))
-  assert.equal((await readdir(path.join(stagingDir, "deep-sea-race"))).length, 6)
+  await captureDeepSeaRace(browser, stagingDir)
+
+  const frames = []
+  const race = path.join(stagingDir, "deep-sea-race")
+  for (const at of [900, 5000, 10000, 15000]) {
+    const png = await readFile(path.join(race, `race-${at}ms.png`))
+    assert.equal(png.readUInt32BE(16), 1600)
+    assert.equal(png.readUInt32BE(20), 900)
+    assert.ok(frames.every((frame) => !frame.equals(png)), `Repeated race frame at ${at} ms`)
+    frames.push(png)
+  }
+  for (const moment of ["early", "late"]) {
+    const png = await readFile(path.join(race, `race-crop-${moment}.png`))
+    assert.equal(png.readUInt32BE(16), 800)
+    assert.equal(png.readUInt32BE(20), 600)
+  }
 })
 
 function stubLiveSocket(t, { dropSaveReply = false } = {}) {
