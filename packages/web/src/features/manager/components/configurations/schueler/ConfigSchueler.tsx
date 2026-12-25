@@ -59,6 +59,8 @@ const ConfigSchueler = () => {
     handleRemoveFromClass,
     handleAddToClass,
     handleSetStudentActive,
+    bulkOperationLoading,
+    bulkActionsDisabled,
     handleBulkSetStudentActive,
     handleBulkDeleteStudents,
     handleBulkAssignStudents,
@@ -79,9 +81,6 @@ const ConfigSchueler = () => {
   const [pendingBulkAction, setPendingBulkAction] = useState<
     "activate" | "deactivate" | "delete" | null
   >(null)
-  // True while a bulk socket op is in flight (set on confirm, cleared on settle).
-  const [bulkOperationLoading, setBulkOperationLoading] = useState(false)
-
   // WP-F2d: class assignment dialog (active classes only, tri-state membership).
   const [showAssignDialog, setShowAssignDialog] = useState(false)
   // User checkbox overrides: true/false after toggle; seeded from membership on open.
@@ -91,9 +90,8 @@ const ConfigSchueler = () => {
     Record<number, boolean>
   >({})
 
-  // Pattern E5: settled bulk op → reset loading, clear selection, close dialogs.
+  // Pattern E5: acknowledged bulk op → clear selection and close dialogs.
   bulkSettleRef.current = () => {
-    setBulkOperationLoading(false)
     selection.clear()
     setPendingBulkAction(null)
     setShowAssignDialog(false)
@@ -187,26 +185,22 @@ const ConfigSchueler = () => {
   )
 
   const handleBulkActivate = () => {
-    setBulkOperationLoading(true)
     handleBulkSetStudentActive(Array.from(selection.selected), true)
     setPendingBulkAction(null)
   }
 
   const handleBulkDeactivate = () => {
-    setBulkOperationLoading(true)
     handleBulkSetStudentActive(Array.from(selection.selected), false)
     setPendingBulkAction(null)
   }
 
   const handleBulkDelete = () => {
-    setBulkOperationLoading(true)
     handleBulkDeleteStudents(Array.from(selection.selected))
     setPendingBulkAction(null)
   }
 
   const handleBulkAssign = () => {
     if (targetedClassIds.length === 0 || selection.selected.size === 0) return
-    setBulkOperationLoading(true)
     handleBulkAssignStudents(
       Array.from(selection.selected),
       targetedClassIds,
@@ -215,7 +209,6 @@ const ConfigSchueler = () => {
 
   const handleBulkRemove = () => {
     if (targetedClassIds.length === 0 || selection.selected.size === 0) return
-    setBulkOperationLoading(true)
     handleBulkRemoveStudents(
       Array.from(selection.selected),
       targetedClassIds,
@@ -287,7 +280,7 @@ const ConfigSchueler = () => {
                 variant="ghost"
                 size="sm"
                 onClick={() => setPendingBulkAction("activate")}
-                disabled={bulkOperationLoading}
+                disabled={bulkActionsDisabled}
               >
                 {t("manager:bulk.activate")}
               </Button>
@@ -296,7 +289,7 @@ const ConfigSchueler = () => {
                 variant="ghost"
                 size="sm"
                 onClick={() => setPendingBulkAction("deactivate")}
-                disabled={bulkOperationLoading}
+                disabled={bulkActionsDisabled}
               >
                 {t("manager:bulk.deactivate")}
               </Button>
@@ -306,7 +299,7 @@ const ConfigSchueler = () => {
                 variant="ghost"
                 size="sm"
                 onClick={openAssignDialog}
-                disabled={bulkOperationLoading}
+                disabled={bulkActionsDisabled}
               >
                 {t("manager:schueler.addToClass")}
               </Button>
@@ -315,7 +308,7 @@ const ConfigSchueler = () => {
                 variant="ghost"
                 size="sm"
                 onClick={openAssignDialog}
-                disabled={bulkOperationLoading}
+                disabled={bulkActionsDisabled}
               >
                 {t("manager:schueler.removeFromClassTitle")}
               </Button>
@@ -324,7 +317,7 @@ const ConfigSchueler = () => {
                 variant="danger"
                 size="sm"
                 onClick={() => setPendingBulkAction("delete")}
-                disabled={bulkOperationLoading}
+                disabled={bulkActionsDisabled}
               >
                 {t("manager:bulk.deleteSelected")}
               </Button>
@@ -435,7 +428,7 @@ const ConfigSchueler = () => {
         })}
         description={bulkNameDescription}
         confirmLabel={t("manager:bulk.activate")}
-        confirmDisabled={bulkOperationLoading}
+        confirmDisabled={bulkActionsDisabled}
         onConfirm={handleBulkActivate}
       />
 
@@ -450,7 +443,7 @@ const ConfigSchueler = () => {
         })}
         description={bulkNameDescription}
         confirmLabel={t("manager:bulk.deactivate")}
-        confirmDisabled={bulkOperationLoading}
+        confirmDisabled={bulkActionsDisabled}
         onConfirm={handleBulkDeactivate}
       />
 
@@ -465,7 +458,7 @@ const ConfigSchueler = () => {
         })}
         description={deleteBulkDescription}
         confirmLabel={t("common:delete")}
-        confirmDisabled={bulkOperationLoading}
+        confirmDisabled={bulkActionsDisabled}
         onConfirm={handleBulkDelete}
       />
 
@@ -520,7 +513,7 @@ const ConfigSchueler = () => {
             variant="primary"
             onClick={handleBulkAssign}
             disabled={
-              bulkOperationLoading ||
+              bulkActionsDisabled ||
               targetedClassIds.length === 0 ||
               selection.selected.size === 0
             }
@@ -532,7 +525,7 @@ const ConfigSchueler = () => {
             variant="danger"
             onClick={handleBulkRemove}
             disabled={
-              bulkOperationLoading ||
+              bulkActionsDisabled ||
               targetedClassIds.length === 0 ||
               selection.selected.size === 0
             }
