@@ -98,10 +98,8 @@ export const fireFeedback = (cue: ExperienceFeedbackCue, opts?: FireFeedbackOpti
   // Deduplication: skip if same cue fired recently (unless bypassDedup).
   if (!opts?.bypassDedup) {
     const now = performance.now()
-    // No fallback to 0: performance.now() starts there, so a first cue within
-    // the window after page load would count as a repeat.
-    const last = lastFiredTime.get(cue)
-    if (last !== undefined && now - last < DEDUP_WINDOW_MS) {
+    const last = lastFiredTime.get(cue) ?? 0
+    if (now - last < DEDUP_WINDOW_MS) {
       return
     }
     lastFiredTime.set(cue, now)
