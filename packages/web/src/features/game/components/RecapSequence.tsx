@@ -320,7 +320,7 @@ const RecapSequence = ({
 
       {/* Title + progress */}
       <motion.h2
-        className="relative z-10 mt-auto shrink-0 text-2xl font-bold text-[color:var(--game-fg)]/90 md:mt-0 md:text-3xl"
+        className="relative z-10 mt-auto shrink-0 text-2xl font-bold text-[color:var(--game-fg)]/90 md:mt-0 md:text-3xl [@media(height>=54rem)]:lg:text-5xl"
         variants={reveal.item()}
         initial="hidden"
         animate="visible"
@@ -341,7 +341,7 @@ const RecapSequence = ({
             // on the cream field, not bare floating text.
             <motion.div
               key={`card-${step}`}
-              className="relative my-auto flex w-full max-w-4xl shrink-0 flex-col items-stretch justify-between gap-2 rounded-theme border border-hairline bg-surface px-4 py-3 text-center shadow-[var(--shadow-flat)] md:flex-row md:gap-8 md:px-12 md:py-8"
+              className="relative my-auto flex w-full max-w-4xl [@media(height>=54rem)]:lg:max-w-7xl [@media(height>=54rem)]:lg:py-14 shrink-0 flex-col items-stretch justify-between gap-2 rounded-theme border border-hairline bg-surface px-4 py-3 text-center shadow-[var(--shadow-flat)] md:flex-row md:gap-8 md:px-12 md:py-8"
               style={{ transformStyle: "preserve-3d", backfaceVisibility: "hidden" }}
               initial={flip.initial}
               animate={flip.animate}
@@ -351,7 +351,7 @@ const RecapSequence = ({
               {/* Award side — glyph pulses once, sparkles twinkle in CSS (reduced-motion safe) */}
               <div className="flex min-w-0 flex-1 flex-col items-center justify-center gap-2 text-center md:gap-5">
                 <span
-                  className="relative flex size-16 items-center justify-center rounded-full border-4 border-hairline bg-surface md:size-32"
+                  className="relative flex size-16 items-center justify-center rounded-full border-4 border-hairline bg-surface md:size-32 [@media(height>=54rem)]:lg:size-52"
                   aria-hidden
                 >
                   {!reveal.reduced &&
@@ -376,7 +376,7 @@ const RecapSequence = ({
                     ))}
                   <motion.svg
                     viewBox={ICON_VIEWBOX}
-                    className="text-primary-readable relative size-9 md:size-20"
+                    className="text-primary-readable relative size-9 md:size-20 [@media(height>=54rem)]:lg:size-32"
                     aria-hidden
                     animate={reveal.reduced ? undefined : { scale: [1, 1.08, 1] }}
                     transition={{ duration: 0.6, ease: "easeInOut" }}
@@ -384,7 +384,7 @@ const RecapSequence = ({
                     <path d={ICON_PATHS[current.glyph]} fill="currentColor" />
                   </motion.svg>
                 </span>
-                <p className="text-xl font-extrabold text-field-ink wrap-anywhere md:text-3xl lg:text-4xl">
+                <p className="text-xl font-extrabold text-field-ink wrap-anywhere md:text-3xl lg:text-4xl [@media(height>=54rem)]:lg:text-6xl">
                   {t(current.label, { defaultValue: current.labelFallback })}
                 </p>
               </div>
@@ -402,14 +402,14 @@ const RecapSequence = ({
                     src={current.winnerAvatar}
                     name={current.winnerName}
                     size={64}
-                    className="mx-auto md:min-h-32 md:min-w-32 md:text-5xl!"
+                    className="mx-auto md:min-h-32 md:min-w-32 md:text-5xl! [@media(height>=54rem)]:lg:min-h-52 [@media(height>=54rem)]:lg:min-w-52 [@media(height>=54rem)]:lg:text-7xl!"
                   />
                 )}
-                <p className="text-xl font-black text-field-ink wrap-anywhere md:text-3xl lg:text-4xl">
+                <p className="text-xl font-black text-field-ink wrap-anywhere md:text-3xl lg:text-4xl [@media(height>=54rem)]:lg:text-6xl">
                   {current.winnerName}
                 </p>
                 {current.value ? (
-                  <p className="rounded-full border border-hairline bg-surface px-5 py-1 text-base font-bold text-field-ink tabular-nums md:py-2 md:text-xl">
+                  <p className="rounded-full border border-hairline bg-surface px-5 py-1 text-base font-bold text-field-ink tabular-nums md:py-2 md:text-xl [@media(height>=54rem)]:lg:px-8 [@media(height>=54rem)]:lg:text-4xl">
                     {current.value}
                   </p>
                 ) : null}
@@ -456,7 +456,7 @@ const RecapSequence = ({
                 />
               ))}
             </div>
-            <p className="text-lg font-bold tabular-nums text-[color:var(--game-fg)] md:text-2xl">
+            <p className="text-lg font-bold tabular-nums text-[color:var(--game-fg)] md:text-2xl [@media(height>=54rem)]:lg:text-4xl">
               <span className="sr-only">
                 {t("game:recap.awardProgress", { current: step + 1, total })}
               </span>

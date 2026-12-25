@@ -174,6 +174,8 @@ const Room = ({ data, controls = true }: Props) => {
   const classLobby = crowded || (gameId !== null && classGameId === gameId)
   const sideColumnsFit =
     classLobby && !shortStage && !narrowStage && !(controls && teamsUnbalanced)
+  // A class that fits again must not spring open with the next child.
+  if (showAllPlayers && playerList.length <= SIDE_PLACES) setShowAllPlayers(false)
   const expanded = sideColumnsFit && showAllPlayers && playerList.length > SIDE_PLACES
   const sideColumns = sideColumnsFit && !expanded
   // A narrower centre with the PIN below the address leaves room for whole names.

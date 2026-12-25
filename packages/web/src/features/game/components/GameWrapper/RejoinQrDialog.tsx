@@ -103,8 +103,15 @@ const RejoinQrDialog = ({ inviteCode, statusName }: Props) => {
             size={300}
             value={buildJoinUrl(inviteCode)}
           />
-          <div className="font-mono text-3xl font-bold tracking-widest">
-            {inviteCode}
+          <div className="text-4xl font-extrabold tabular-nums slashed-zero">
+            {inviteCode.length === 6 ? (
+              <>
+                {inviteCode.slice(0, 3)}
+                <span className="ml-[0.22em]">{inviteCode.slice(3)}</span>
+              </>
+            ) : (
+              inviteCode
+            )}
           </div>
           {canChangePause && (
             <>
