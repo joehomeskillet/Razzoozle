@@ -24,9 +24,9 @@ Checks performed:
   - OCI Label: org.opencontainers.image.title
   - OCI Label: org.opencontainers.image.source
   - OCI Label: org.opencontainers.image.revision
-  - Runtime UID must be numeric and non-zero (non-root)
-  - Entrypoint or Cmd must be set
-  - Healthcheck instruction (required)
+  - Runtime UID must be numeric and non-zero (non-root, distroless-compatible)
+  - Entrypoint or Cmd must be set in exec form (no shell wrapper)
+  - Healthcheck instruction in CMD exec form (required, no CMD-SHELL)
   - Architecture and OS declared
 
 Exit code: 0 if all checks pass, 1 if any required check fails.
@@ -151,7 +151,7 @@ else
 fi
 
 #
-# Check 3: Entrypoint or Cmd
+# Check 3: Entrypoint or Cmd (exec form, no shell)
 #
 
 ENTRYPOINT=$(echo "$IMAGE_CONFIG" | jq -r '.Entrypoint // empty')
@@ -167,14 +167,25 @@ else
   if [[ -n "$CMD" ]]; then
     echo "CHECK: Cmd is set ... OK"
   fi
+  if jq -e '
+    def is_shell:
+      type == "array" and length > 0 and
+      (.[0] == "/bin/sh" or .[0] == "sh" or .[0] == "/bin/bash" or .[0] == "bash" or .[0] == "/bin/ash" or .[0] == "ash" or .[0] == "/bin/dash" or .[0] == "dash");
+    ((.Entrypoint // null) | is_shell) or ((.Cmd // null) | is_shell)
+  ' <<< "$IMAGE_CONFIG" >/dev/null; then
+    echo "CHECK: Entrypoint/Cmd must use exec form (no shell wrapper) ... FAIL"
+    FAILED=1
+  else
+    echo "CHECK: Entrypoint/Cmd uses exec form ... OK"
+  fi
 fi
 
 #
-# Check 4: Healthcheck (REQUIRED, not optional)
+# Check 4: Healthcheck (REQUIRED, CMD exec form)
 #
 
-if ! jq -e '.Healthcheck.Test | length > 1 and (.[0] == "CMD" or .[0] == "CMD-SHELL")' <<< "$IMAGE_CONFIG" >/dev/null; then
-  echo "CHECK: Healthcheck instruction ... FAIL"
+if ! jq -e '.Healthcheck.Test | type == "array" and length > 1 and .[0] == "CMD"' <<< "$IMAGE_CONFIG" >/dev/null; then
+  echo "CHECK: Healthcheck instruction (CMD exec form required) ... FAIL"
   FAILED=1
 else
   echo "CHECK: Healthcheck instruction ... OK"

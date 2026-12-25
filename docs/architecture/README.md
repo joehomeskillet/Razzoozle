@@ -244,11 +244,11 @@ emit 'game:playerAnswer' received
 # - Copy rust/ and build `cargo build --release -p razzoozle-server`
 
 # Stage 3: Runtime
-# - debian:bookworm-slim
-# - COPY razzoozle-server from stage 2
-# - COPY web/dist from stage 1
-# - Create config dirs (/config/quizz, /config/solo-results, /config/media, /config/theme)
-# - Run as uid 10001 (appuser)
+# - gcr.io/distroless/cc-debian13 (digest-pinned, no shell or package manager)
+# - COPY razzoozle-server from stage 2 (/usr/local/bin/razzoozle-server)
+# - COPY web/dist from stage 1 (/app/web)
+# - COPY pre-created config dirs (/config/quizz, /config/solo-results, /config/media, /config/theme) with --chown=10001:999
+# - Run as numeric uid:gid 10001:999 (exec-form CMD and HEALTHCHECK)
 ```
 
 **Volumes/Mounts:**
