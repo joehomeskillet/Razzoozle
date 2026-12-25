@@ -432,6 +432,23 @@ it("blocks navigation until changes are discarded through the leave dialog", asy
   expect(router.state.location.pathname).toBe("/manager/config/quiz")
 })
 
+it("saves a title-only edit of a legacy boolean question with leftover slots", async () => {
+  const legacy = {
+    ...question, type: "boolean", answers: ["True", "False"],
+    segments: ["", ""], slots: [{ options: ["", ""], correctIndex: 0 }],
+  }
+  await mount("/manager/quizz/quiz-1")
+  act(() => reply(EVENTS.QUIZZ.DATA, { ...quizz, questions: [legacy], updatedAt: "v1" }))
+  act(() => editor.setSubject("Renamed"))
+  act(pressSave)
+  expect(io.emit).toHaveBeenLastCalledWith(EVENTS.QUIZZ.UPDATE, {
+    id: "quiz-1",
+    subject: "Renamed",
+    expectedUpdatedAt: "v1",
+    questions: [{ ...question, type: "boolean", answers: ["True", "False"] }],
+  })
+})
+
 it("only removes the expected version after an explicit conflict overwrite", async () => {
   await mount("/manager/quizz/quiz-1")
   act(() => reply(EVENTS.QUIZZ.DATA, { ...quizz, updatedAt: "v1" }))
@@ -495,4 +512,27 @@ it("saves the edited template name through REST and keeps later edits dirty", as
   act(() => editor.setSubject("Edited again"))
   await act(async () => resolve())
   expect(editor.isDirty).toBe(true)
+})
+
+it("opens an empty template draft with an editable first question", async () => {
+  const meta = { id: "draft", name: "Template", category: "custom", description: "", tags: [], questionCount: 0 }
+  const route = createRootRoute({
+    component: () => (
+      <QuizzEditorProvider initialData={{ id: meta.id, subject: meta.name, questions: [] }}>
+        <QuizzEditorShell templateMode={{ templateId: meta.id, meta }} />
+      </QuizzEditorProvider>
+    ),
+  })
+  const templateRouter = createRouter({ routeTree: route, history: createMemoryHistory(), isServer: false })
+  await act(async () => {
+    root.render(<RouterProvider router={templateRouter} />)
+    await templateRouter.load()
+  })
+  expect(editor.isDirty).toBe(false)
+  act(() => editor.updateQuestion(0, question))
+  io.updateTemplate.mockResolvedValueOnce(undefined)
+  await act(async () => pressSave())
+  expect(io.updateTemplate).toHaveBeenCalledWith("draft", expect.objectContaining({
+    questions: [question],
+  }))
 })

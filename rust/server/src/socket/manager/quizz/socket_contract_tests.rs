@@ -48,6 +48,7 @@ async fn quiz_router(pool: Option<PgPool>) -> Router {
                 }
             }
         });
+        super::super::catalog::register(&socket, ctx.clone());
         register(&socket, ctx);
     });
     Router::new().layer(layer)
@@ -425,6 +426,98 @@ async fn r2_quiz_socket_persists_the_normalized_questions_and_limits_theme_id() 
         .execute(&pool)
         .await
         .unwrap();
+}
+
+#[tokio::test]
+#[ignore = "requires R2 disposable PostgreSQL"]
+async fn r2_socket_normalizes_legacy_quiz_edits_and_catalog_adds() {
+    let pool = PgPool::connect(&std::env::var("DATABASE_URL").expect("set test DATABASE_URL"))
+        .await
+        .unwrap();
+    let fixture = format!("r2-legacy-{}", Uuid::new_v4());
+    let user = users::create_user(&pool, &fixture, "test-only", "user")
+        .await
+        .unwrap();
+    let question = json!({
+        "question": fixture,
+        "type": "boolean",
+        "answers": ["True", "False"],
+        "solutions": [0],
+        "segments": ["", ""],
+        "slots": [{ "options": ["", ""], "correctIndex": 0 }],
+        "cooldown": 5.0,
+        "time": 20
+    });
+    crate::db::create_quiz(
+        &Some(pool.clone()),
+        &fixture,
+        "Original",
+        json!([question.clone()]),
+        None,
+        Some(user),
+    )
+    .await
+    .unwrap();
+    let token = users::mint_session(&pool, user, 1).await.unwrap();
+    let router = quiz_router(Some(pool.clone())).await;
+    let owner = connect(&router, Some(&token)).await;
+    let loaded = quiz_event(&router, &owner, "quizz:get", json!(fixture)).await;
+    assert_eq!(loaded[0], "quizz:data", "{loaded}");
+    assert_eq!(loaded[1]["questions"][0]["slots"], question["slots"]);
+    let mut edit = loaded[1].clone();
+    edit["expectedUpdatedAt"] = edit["updatedAt"].clone();
+    edit["subject"] = json!("Renamed");
+    let updated = quiz_event(&router, &owner, "quizz:update", edit).await;
+    let (subject, stored): (String, Value) =
+        sqlx::query_as("SELECT subject, questions FROM quizzes WHERE id = $1")
+            .bind(&fixture)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+
+    let added = quiz_event(
+        &router,
+        &owner,
+        "catalog:add",
+        json!({
+            "question": question, "clientRef": "request-1"
+        }),
+    )
+    .await;
+    let catalog_question: Option<Value> =
+        sqlx::query_scalar("SELECT question FROM catalog_entries WHERE id = $1 AND owner_id = $2")
+            .bind(added[1]["id"].as_str())
+            .bind(user)
+            .fetch_optional(&pool)
+            .await
+            .unwrap();
+
+    sqlx::query("DELETE FROM catalog_entries WHERE owner_id = $1")
+        .bind(user)
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query("DELETE FROM quizzes WHERE id = $1")
+        .bind(&fixture)
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query("DELETE FROM users WHERE id = $1")
+        .bind(user)
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    let expected = json!({
+        "question": fixture, "type": "boolean", "answers": ["True", "False"],
+        "solutions": [0], "cooldown": 5, "time": 20
+    });
+    assert_eq!(updated[0], "quizz:updateSuccess", "{updated}");
+    assert_eq!(subject, "Renamed");
+    assert_eq!(stored, json!([expected]));
+    assert_eq!(added[0], "catalog:addSuccess", "{added}");
+    assert_eq!(added[1]["clientRef"], "request-1");
+    assert_eq!(catalog_question, Some(expected));
 }
 
 #[tokio::test]

@@ -159,7 +159,7 @@ const buildQuestionValidator = (strict: boolean) => {
           .string({ error: "errors:quizz.questionEmpty" })
           .min(1, "errors:quizz.questionEmpty"),
         type: z
-          .enum(QUESTION_TYPES, { error: "errors:quizz.invalidPayload" })
+          .enum(QUESTION_TYPES, { error: "errors:quizz.invalidQuestionType" })
           .optional(),
         media: questionMediaValidator.optional(),
         answers: z
@@ -677,12 +677,35 @@ const buildQuestionValidator = (strict: boolean) => {
     })
 }
 
-export const questionValidator = buildQuestionValidator(true)
+const typeSpecificFields = [
+  [["slider"], ["min", "max", "step", "unit"]],
+  [["slider", "mathematik"], ["correct"]],
+  [["mathematik"], ["tolerance", "decimals"]],
+  [["type-answer"], ["acceptedAnswers", "matchMode"]],
+  [["sentence-builder"], ["chunks"]],
+  [["wortarten"], ["sentence", "tokens", "posSet", "disabledTokens"]],
+  [["sequencing"], ["items", "correctOrder"]],
+  [["fill-blank"], ["segments", "slots"]],
+  [["matching"], ["leftItems"]],
+  [["drop-pin"], ["hotspots"]],
+] satisfies [string[], string[]][]
+
+export const questionValidator = z.preprocess((value) => {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) return value
+
+  const question: Record<string, unknown> = { ...value }
+  const type = question.type ?? "choice"
+  for (const [types, fields] of typeSpecificFields) {
+    if (typeof type === "string" && types.includes(type)) continue
+    for (const field of fields) delete question[field]
+  }
+  return question
+}, buildQuestionValidator(true))
 
 /** Back-compatible read validator for already-saved quizzes on disk. */
 export const questionReadValidator = buildQuestionValidator(false)
 
-const buildQuizzValidator = (qSchema: typeof questionValidator) =>
+const buildQuizzValidator = (qSchema: typeof questionValidator | typeof questionReadValidator) =>
   z.object(
     {
       subject: z

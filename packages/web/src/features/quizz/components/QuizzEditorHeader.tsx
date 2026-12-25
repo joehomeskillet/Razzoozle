@@ -197,7 +197,7 @@ const QuizzEditorHeader = ({ templateMode, onCreated, onReload }: QuizzEditorHea
     if (templateMode) {
       const { category, description, tags } = templateMode.meta
       updateTemplate(templateMode.templateId, {
-        name: subject, category, description, tags, questions: trimmedQuestions,
+        name: subject, category, description, tags, questions: result.data.questions,
       })
         .then(() => completeSave(request))
         .catch(() => {
@@ -206,7 +206,7 @@ const QuizzEditorHeader = ({ templateMode, onCreated, onReload }: QuizzEditorHea
       return
     }
 
-    const payload = { subject, questions: trimmedQuestions, ...(themeId ? { themeId } : {}) }
+    const payload = { subject, questions: result.data.questions, ...(themeId ? { themeId } : {}) }
     const expectedUpdatedAt = draftVersion === undefined ? updatedAt : draftVersion
     if (quizzId) {
       const update = {

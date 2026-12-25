@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
+import { useNavigate } from "@tanstack/react-router"
 import Button from "../../../../components/Button"
 import DialogPanel from "../../../../components/manager/DialogPanel"
 import Input from "../../../../components/Input"
@@ -39,6 +40,7 @@ const TemplateMetaDialog = ({
   onSaved,
 }: TemplateMetaDialogProps) => {
   const { t } = useTranslation("manager")
+  const navigate = useNavigate()
   const nameInputRef = useRef<HTMLInputElement>(null)
   const [loading, setLoading] = useState(false)
   const [serverError, setServerError] = useState("")
@@ -101,6 +103,7 @@ const TemplateMetaDialog = ({
         .map((t) => t.trim())
         .filter(Boolean)
 
+      let createdId: string | undefined
       if (isEditMode && template) {
         // Edit mode: update existing template
         // Fetch full template to get questions
@@ -114,18 +117,22 @@ const TemplateMetaDialog = ({
         })
       } else {
         // Create mode: create new template
-        await createTemplate({
+        const created = await createTemplate({
           name: form.name.trim(),
           category: form.category,
           description: form.description,
           tags,
           questions: [], // New templates start empty
         })
+        createdId = created.id
       }
 
       // Success
       onOpenChange(false)
       onSaved()
+      if (createdId) {
+        void navigate({ to: "/manager/template/$templateId", params: { templateId: createdId } })
+      }
     } catch (error) {
       setServerError(formatTemplateApiError(error, t, "templates.saveError"))
     } finally {

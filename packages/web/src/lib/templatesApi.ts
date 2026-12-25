@@ -71,7 +71,7 @@ const throwTemplateApiError = async (
  * List all templates (metadata only).
  * GET /api/templates
  */
-export const listTemplates = async (): Promise<TemplateMeta[]> => {
+export const listTemplates = async (): Promise<(TemplateMeta & { canUse: boolean })[]> => {
   const response = await fetchWithAuth("/api/templates")
   if (!response.ok) {
     await throwTemplateApiError(response, "Failed to list templates")

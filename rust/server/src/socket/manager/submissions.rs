@@ -256,8 +256,9 @@ fn register_approve_submission(socket: &SocketRef, ctx: HandlerCtx) {
                 }
 
                 // Validate before append (Node updateQuizz runs quizzValidator)
-                db::normalize_question(&mut question_to_append);
-                if let Err(key) = validation::validate_question(&question_to_append) {
+                if let Err(key) =
+                    validation::validate_and_normalize_question(&mut question_to_append)
+                {
                     socket.emit(constants::manager::SUBMISSION_ERROR, key).ok();
                     return;
                 }
@@ -440,10 +441,7 @@ mod tests {
     #[tokio::test]
     #[ignore] // Requires DATABASE_URL
     async fn both_catalog_write_paths_reject_slider_step_zero_in_db() {
-        let Ok(db_url) = std::env::var("DATABASE_URL") else {
-            eprintln!("Skipping: DATABASE_URL not set");
-            return;
-        };
+        let db_url = std::env::var("DATABASE_URL").expect("set disposable test DATABASE_URL");
         let pool = sqlx::postgres::PgPoolOptions::new()
             .max_connections(2)
             .connect(&db_url)

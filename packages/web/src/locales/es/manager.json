@@ -1144,6 +1144,7 @@
   "templates": {
     "title": "Plantillas",
     "use": "Usar",
+    "draft": "Borrador",
     "open": "Desde plantilla",
     "dialogTitle": "Seleccionar plantilla",
     "searchPlaceholder": "Buscar plantillas",

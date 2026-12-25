@@ -38,8 +38,7 @@ fn validate_questions(questions_json: &mut serde_json::Value) -> Result<(), &'st
         return Err("errors:quizz.noQuestions");
     }
     for q in arr {
-        db::normalize_question(q);
-        validation::validate_question(q)?;
+        validation::validate_and_normalize_question(q)?;
     }
     Ok(())
 }

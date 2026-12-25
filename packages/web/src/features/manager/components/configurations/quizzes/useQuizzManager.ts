@@ -164,7 +164,7 @@ export const useQuizzManager = () => {
       const result = quizzValidator.safeParse(data)
 
       if (!result.success) {
-        toast.error(t("manager:quizz.invalidJson"))
+        toast.error(t([result.error.issues[0].message, "manager:quizz.invalidJson"]))
 
         return
       }

@@ -1144,6 +1144,7 @@
   "templates": {
     "title": "Templates",
     "use": "Use",
+    "draft": "Draft",
     "open": "From Template",
     "dialogTitle": "Choose Template",
     "searchPlaceholder": "Search templates",

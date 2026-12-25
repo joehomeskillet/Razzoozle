@@ -123,6 +123,7 @@
     "noQuestions": "Ein Quiz muss mindestens eine Frage haben",
     "notFound": "Quiz nicht gefunden",
     "questionEmpty": "Die Frage darf nicht leer sein",
+    "invalidQuestionType": "Der Fragetyp ist ungültig.",
     "subjectEmpty": "Das Thema darf nicht leer sein",
     "tooFewAnswers": "Eine Frage muss mindestens 2 Antworten haben",
     "tooManyAnswers": "Eine Frage darf nicht mehr als 4 Antworten haben",

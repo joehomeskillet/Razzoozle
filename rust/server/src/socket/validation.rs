@@ -84,7 +84,6 @@ fn check_field_types(question: &Value) -> Result<(), &'static str> {
         q.get("question").is_some_and(Value::is_string),
         "errors:quizz.questionEmpty",
     )?;
-    check("type", Value::is_string, INVALID_PAYLOAD)?;
     if let Some(media) = q.get("media") {
         let media = media.as_object().ok_or(INVALID_PAYLOAD)?;
         require(
@@ -283,6 +282,31 @@ pub fn validate_question(q: &Value) -> Result<(), &'static str> {
 
 /// Validate a question and leave it in the normalized form that must be persisted.
 pub fn validate_and_normalize_question(q: &mut Value) -> Result<(), &'static str> {
+    use QuestionType::*;
+
+    const INVALID_QUESTION_TYPE: &str = "errors:quizz.invalidQuestionType";
+    let fields = q.as_object_mut().ok_or(INVALID_PAYLOAD)?;
+    let kind = match fields.get("type") {
+        None => None,
+        Some(value @ Value::String(_)) => {
+            Some(QuestionType::deserialize(value).map_err(|_| INVALID_QUESTION_TYPE)?)
+        }
+        Some(_) => return Err(INVALID_QUESTION_TYPE),
+    };
+    // Drop fields left by older editors after a question type change.
+    fields.retain(|field, _| match field.as_str() {
+        "min" | "max" | "step" | "unit" => matches!(kind, Some(Slider)),
+        "correct" => matches!(kind, Some(Slider | Mathematik)),
+        "tolerance" | "decimals" => matches!(kind, Some(Mathematik)),
+        "acceptedAnswers" | "matchMode" => matches!(kind, Some(TypeAnswer)),
+        "chunks" => matches!(kind, Some(SentenceBuilder)),
+        "sentence" | "tokens" | "posSet" | "disabledTokens" => matches!(kind, Some(Wortarten)),
+        "items" | "correctOrder" => matches!(kind, Some(Sequencing)),
+        "segments" | "slots" => matches!(kind, Some(FillBlank)),
+        "leftItems" => matches!(kind, Some(Matching)),
+        "hotspots" => matches!(kind, Some(DropPin)),
+        _ => true,
+    });
     db::normalize_question(q);
     check_field_types(q)?;
     let question = Question::deserialize(&*q).map_err(|_| INVALID_PAYLOAD)?;
@@ -770,9 +794,8 @@ mod tests {
     }
 
     #[test]
-    fn chunks_on_choice_rejected() {
-        // Base schema min(2) applies to any type when chunks is present.
-        let q = json!({
+    fn legacy_chunks_on_choice_are_removed_before_validation() {
+        let mut q = json!({
             "question": "2+2?",
             "type": "choice",
             "answers": ["3", "4"],
@@ -781,7 +804,8 @@ mod tests {
             "cooldown": 5,
             "time": 20
         });
-        assert_eq!(validate_question(&q), Err("errors:quizz.tooFewChunks"));
+        validate_and_normalize_question(&mut q).unwrap();
+        assert!(q.get("chunks").is_none());
     }
 
     #[test]

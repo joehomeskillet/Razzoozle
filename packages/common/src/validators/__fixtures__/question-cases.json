@@ -1387,10 +1387,23 @@
   {
     "name": "unknown question type rejected",
     "valid": false,
-    "expectedError": "errors:quizz.invalidPayload",
+    "expectedError": "errors:quizz.invalidQuestionType",
     "question": {
       "question": "Pick one",
       "type": "riddle",
+      "answers": ["A", "B"],
+      "solutions": [0],
+      "cooldown": 5,
+      "time": 20
+    }
+  },
+  {
+    "name": "non-string question type names the field",
+    "valid": false,
+    "expectedError": "errors:quizz.invalidQuestionType",
+    "question": {
+      "question": "Pick one",
+      "type": { "choice": null },
       "answers": ["A", "B"],
       "solutions": [0],
       "cooldown": 5,

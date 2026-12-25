@@ -25,6 +25,8 @@ pub struct TemplateMeta {
     pub tags: Vec<String>,
     #[serde(rename = "questionCount")]
     pub question_count: usize,
+    #[serde(rename = "canUse")]
+    pub can_use: bool,
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
@@ -109,9 +111,12 @@ fn next_template_id(dir: &std::path::Path, base: &str) -> String {
 }
 
 pub async fn handle_list_templates() -> Result<Json<Vec<TemplateMeta>>, (StatusCode, String)> {
-    let dir = templates_dir();
+    Ok(Json(list_templates_in_dir(&templates_dir())))
+}
+
+fn list_templates_in_dir(dir: &std::path::Path) -> Vec<TemplateMeta> {
     let mut out = Vec::new();
-    if let Ok(rd) = fs::read_dir(&dir) {
+    if let Ok(rd) = fs::read_dir(dir) {
         for ent in rd.flatten() {
             let path = ent.path();
             if path.extension().and_then(|e| e.to_str()) != Some("json") {
@@ -150,12 +155,18 @@ pub async fn handle_list_templates() -> Result<Json<Vec<TemplateMeta>>, (StatusC
                         })
                         .unwrap_or_default(),
                     question_count: questions.map(|a| a.len()).unwrap_or(0),
+                    can_use: questions.is_some_and(|questions| {
+                        !questions.is_empty()
+                            && questions
+                                .iter()
+                                .all(|q| crate::socket::validation::validate_question(q).is_ok())
+                    }),
                 });
             }
         }
     }
     out.sort_by(|a, b| a.name.cmp(&b.name));
-    Ok(Json(out))
+    out
 }
 
 pub async fn handle_get_template(
@@ -981,7 +992,13 @@ mod tests {
         )
         .expect("empty template shell should succeed")
         .1;
+        let listed = super::list_templates_in_dir(&dir);
+        assert_eq!(listed.len(), 1);
+        assert_eq!(listed[0].id, created.id);
+        assert!(!listed[0].can_use);
 
+        let mut valid_question = bad_question.clone();
+        valid_question["step"] = serde_json::json!(1);
         let update_err = super::update_template_in_dir(
             &dir,
             created.id.clone(),
@@ -996,6 +1013,21 @@ mod tests {
         .unwrap_err();
         assert_eq!(update_err.0, StatusCode::BAD_REQUEST);
         assert_eq!(update_err.1, "errors:quizz.sliderStepPositive");
+
+        let updated = super::update_template_in_dir(
+            &dir,
+            created.id.clone(),
+            TemplateWriteBody {
+                name: "Ready".to_string(),
+                category: "math".to_string(),
+                description: String::new(),
+                tags: vec![],
+                questions: vec![valid_question],
+            },
+        )
+        .unwrap();
+        assert_eq!(updated.question_count, 1);
+        assert!(super::list_templates_in_dir(&dir)[0].can_use);
 
         let _ = std::fs::remove_dir_all(&dir);
     }
