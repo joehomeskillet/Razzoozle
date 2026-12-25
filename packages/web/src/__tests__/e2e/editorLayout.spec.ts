@@ -176,7 +176,9 @@ test.beforeAll(async () => {
 
             window.renderLibrary = (items) => {
               replies[EVENTS.MEDIA.LIST] = [EVENTS.MEDIA.DATA, items]
-              return mount(createElement(MediaPickerModal, { open: true, onClose() {}, onSelect() {} }))
+              return mount(createElement(MediaPickerModal, {
+                open: true, onClose() {}, onSelect(url) { window.picked = url },
+              }))
             }
 
             window.renderCatalogPicker = (entries) => {
@@ -184,8 +186,8 @@ test.beforeAll(async () => {
               return mount(createElement(CatalogPickerModal, { open: true, onClose() {}, onPick() {} }))
             }
 
-            window.renderCatalog = () => mount(createElement(CatalogQuestionModal, {
-              open: true, mode: "add", editingEntry: null, opener: null,
+            window.renderCatalog = (entry) => mount(createElement(CatalogQuestionModal, {
+              open: true, mode: entry ? "view" : "add", editingEntry: entry ?? null, opener: null,
               onClose() {}, onSaveStart() {}, saving: false,
             }))
 
@@ -220,7 +222,8 @@ type Render =
   | "renderCatalog"
   | "renderCatalogPicker"
 
-const openFixture = async (page: Page, viewport: { width: number; height: number }, render: Render, argument?: unknown) => {
+// Files named "late-…" are answered only once `held` resolves.
+const openFixture = async (page: Page, viewport: { width: number; height: number }, render: Render, argument?: unknown, held?: Promise<void>) => {
   const errors: string[] = []
   page.on("pageerror", (error) => errors.push(String(error)))
   page.on("console", (msg) => {
@@ -230,8 +233,9 @@ const openFixture = async (page: Page, viewport: { width: number; height: number
     }
   })
   await page.setViewportSize(viewport)
-  await page.route(`${FIXTURE_URL}**`, (route) => {
+  await page.route(`${FIXTURE_URL}**`, async (route) => {
     const url = route.request().url()
+    if (url.includes("/late-")) await held
     if (url === FIXTURE_URL) {
       return route.fulfill({
         contentType: "text/html",
@@ -420,6 +424,59 @@ for (const viewport of tablets.slice(0, 2)) {
     await expect(gone).toBeDisabled()
     await expect(page.getByRole("button", { name: /hill/ })).toBeEnabled()
     await shoot(page, `library-${size}`)
+  })
+}
+
+test("a library file cannot be picked while its answer is still out", async ({ page }) => {
+  let answer = () => {}
+  const held = new Promise<void>((resolve) => {
+    answer = resolve
+  })
+  await openFixture(page, { width: 375, height: 667 }, "renderLibrary", [
+    libraryImage("1", "late-gone.png"),
+    libraryImage("2", "late-hill.svg"),
+  ], held)
+  const gone = page.getByRole("button", { name: /late-gone/ })
+  const hill = page.getByRole("button", { name: /late-hill/ })
+  const picked = () => page.evaluate(() => (window as unknown as { picked?: string }).picked)
+
+  await expect(hill).toBeDisabled()
+  await expect(gone).toBeDisabled()
+  // Reachable by keyboard: a lazy image further down loads once it is scrolled to.
+  await gone.focus()
+  await expect(gone).toBeFocused()
+  await gone.click({ force: true })
+  expect(await picked()).toBeUndefined()
+  await shoot(page, "library-loading-375x667")
+
+  answer()
+  await expect(hill).toBeEnabled()
+  await expect(gone.getByRole("img", { name: "Dieses Medium lässt sich nicht laden." })).toBeVisible()
+  await expect(gone).toBeDisabled()
+  await hill.click()
+  expect(await picked()).toBe(`${FIXTURE_URL}late-hill.svg`)
+})
+
+for (const viewport of [{ width: 375, height: 667 }, { width: 1366, height: 768 }]) {
+  const size = `${viewport.width}x${viewport.height}`
+  test(`tags of a view-only catalog question can be read and copied by keyboard at ${size}`, async ({ page }) => {
+    const tags = Array.from({ length: 12 }, (_, index) => `winterschlaf-${index}`)
+    await openFixture(page, viewport, "renderCatalog", { id: "1", question: choice, tags, canEdit: false })
+    const field = page.locator("#catalog-tags")
+    await field.scrollIntoViewIfNeeded()
+    await expect(field).toHaveAccessibleName("Schlagwörter")
+    // Nothing is cut off.
+    expect(await field.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0)
+
+    // Tab from the header's close button, as a keyboard user does.
+    await page.getByRole("dialog").locator("header button").focus()
+    for (let step = 0; step < 40; step += 1) {
+      if (await field.evaluate((el) => el === document.activeElement)) break
+      await page.keyboard.press("Tab")
+    }
+    await expect(field).toBeFocused()
+    expect(await page.evaluate(() => window.getSelection()?.toString())).toBe(tags.join(", "))
+    await shoot(page, `catalog-view-${size}-tags`)
   })
 }
 

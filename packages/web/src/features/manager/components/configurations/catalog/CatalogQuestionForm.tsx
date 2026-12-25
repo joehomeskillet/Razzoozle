@@ -88,26 +88,46 @@ export const CatalogQuestionForm = ({
           <QuestionEditor excludeTypes={["vokabelliste"]}>
             <section className="flex flex-col gap-2">
               <label
+                id="catalog-tags-label"
                 htmlFor="catalog-tags"
                 className="w-fit text-xs font-semibold tracking-wide text-[var(--ink-subtle)] uppercase"
               >
                 {t("manager:catalog.tags")}
               </label>
-              <Input
-                id="catalog-tags"
-                value={tagsValue}
-                onChange={(e) => {
-                  if (locked) {
-                    return
+              {readOnly ? (
+                // Not a form control: the disabled fieldset would take away its
+                // focus. Focusing selects the text, ready to be copied.
+                <div
+                  id="catalog-tags"
+                  role="textbox"
+                  aria-readonly
+                  aria-multiline
+                  aria-labelledby="catalog-tags-label"
+                  tabIndex={0}
+                  onFocus={(e) =>
+                    window.getSelection()?.selectAllChildren(e.currentTarget)
                   }
+                  className="min-h-11 w-full rounded-[var(--radius-theme)] border-2 border-[var(--border-hairline)] bg-[var(--surface)] p-2 text-lg font-semibold break-words text-[var(--ink)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
+                >
+                  {tagsValue}
+                </div>
+              ) : (
+                <Input
+                  id="catalog-tags"
+                  value={tagsValue}
+                  onChange={(e) => {
+                    if (locked) {
+                      return
+                    }
 
-                  onTagsChange(e.target.value)
-                }}
-                readOnly={locked}
-                disabled={saving}
-                placeholder={t("manager:catalog.tagsPlaceholder")}
-                className="min-h-11 w-full rounded-[var(--radius-theme)] bg-[var(--surface)]"
-              />
+                    onTagsChange(e.target.value)
+                  }}
+                  readOnly={locked}
+                  disabled={saving}
+                  placeholder={t("manager:catalog.tagsPlaceholder")}
+                  className="min-h-11 w-full rounded-[var(--radius-theme)] bg-[var(--surface)]"
+                />
+              )}
             </section>
 
             {klassenEnabled && labels.length > 0 && (

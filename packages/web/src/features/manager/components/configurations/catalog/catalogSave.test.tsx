@@ -923,6 +923,20 @@ describe("entries the signed-in person may not change", () => {
   })
 })
 
+describe("tags of an entry that can only be viewed", () => {
+  it("can be reached by keyboard outside of any disabled control", () => {
+    perform(() => manager.openEditModal({ ...entry, canEdit: false, tags: ["tiere", "winter"] }))
+
+    const tags = find((props) => props.id === "catalog-tags")
+    expect(tags.role).toBe("textbox")
+    expect(tags["aria-readonly"]).toBe(true)
+    expect(tags.tabIndex).toBe(0)
+    expect(tags.children).toBe("tiere, winter")
+    // The form itself stays locked.
+    expect(find((props) => props["aria-disabled"] === true).disabled).toBe(true)
+  })
+})
+
 describe("visibility scope filter", () => {
   it("requests each scope from the server and keeps server entries and edit rights intact", () => {
     expect(emitted(CATALOG.LIST)).toEqual([{ scope: "all" }])

@@ -34,6 +34,23 @@ const picker = <MediaPickerModal open onClose={() => {}} onSelect={() => {}} />
 const image = { id: "1", type: "image", filename: "hedgehog.webp", category: "questions", url: "/media/hedgehog.webp" }
 const search = () => find((p) => p.id === "media-picker-search")
 
+it("releases an image for picking only once it has loaded", () => {
+  const onSelect = vi.fn()
+  render(<MediaPickerModal open onClose={() => {}} onSelect={onSelect} />)
+  fire(EVENTS.MEDIA.DATA, [image])
+  const tile = () => find((p) => p.type === "button" && p.title === image.filename)
+
+  // Still loading: it may yet turn out to be missing.
+  expect(tile()["aria-disabled"]).toBe(true)
+  perform(() => tile().onClick?.({}))
+  expect(onSelect).not.toHaveBeenCalled()
+
+  perform(() => find((p) => p.src === image.url).onLoad())
+  expect(tile()["aria-disabled"]).toBeUndefined()
+  click(tile())
+  expect(onSelect).toHaveBeenCalledExactlyOnceWith(image.url)
+})
+
 it("shows a loading state until the first reply, not an empty library", () => {
   render(picker)
 

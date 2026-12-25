@@ -19,7 +19,7 @@ interface MediaPickerModalProps {
   onSelect: (url: string) => void
 }
 
-/** One library image. A file that does not load cannot be chosen. */
+/** One library image. It can only be chosen once its file has loaded. */
 const MediaTile = ({
   item,
   onPick,
@@ -28,15 +28,22 @@ const MediaTile = ({
   onPick: () => void
 }) => {
   const { t } = useTranslation()
-  const [failed, setFailed] = useState(false)
+  const [status, setStatus] = useState<"loading" | "loaded" | "failed">(
+    "loading",
+  )
+  const failed = status === "failed"
+  const loading = status === "loading"
 
   return (
+    // aria-disabled while loading: a disabled tile could not be tabbed to, and
+    // a lazy image further down only loads once it is scrolled into view.
     <button
       type="button"
-      onClick={onPick}
+      onClick={status === "loaded" ? onPick : undefined}
       disabled={failed}
+      aria-disabled={loading || undefined}
       title={item.filename}
-      className="group flex min-h-11 flex-col overflow-hidden rounded-xl bg-white text-left outline-2 -outline-offset-2 outline-gray-200 transition-colors enabled:hover:outline-[var(--color-primary)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)] disabled:cursor-not-allowed"
+      className="group flex min-h-11 flex-col overflow-hidden rounded-xl bg-white text-left outline-2 -outline-offset-2 outline-gray-200 transition-colors enabled:not-aria-disabled:hover:outline-[var(--color-primary)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)] disabled:cursor-not-allowed aria-disabled:cursor-wait"
     >
       <div className="flex aspect-video items-center justify-center bg-gray-50">
         {failed ? (
@@ -52,7 +59,8 @@ const MediaTile = ({
             alt=""
             loading="lazy"
             className="size-full object-cover"
-            onError={() => setFailed(true)}
+            onLoad={() => setStatus("loaded")}
+            onError={() => setStatus("failed")}
           />
         )}
       </div>
