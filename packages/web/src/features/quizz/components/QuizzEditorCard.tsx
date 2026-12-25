@@ -159,7 +159,8 @@ const QuizzEditorCard = ({
         onClick={onClick}
         onKeyDown={handleKeyDown}
         className={clsx(
-          "relative flex h-28 cursor-pointer flex-col justify-between gap-1 overflow-hidden rounded-t-lg py-2 pr-2 pl-12 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary md:h-36",
+          "relative flex h-28 cursor-pointer flex-col justify-between gap-1 overflow-hidden rounded-t-lg py-2 pr-2 pl-12 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary",
+          (question.media || question.type === "drop-pin") && "md:h-36",
           selected ? "bg-accent-tint" : "hover:bg-surface-2",
         )}
       >

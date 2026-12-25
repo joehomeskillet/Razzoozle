@@ -118,11 +118,13 @@ export const useMediaGeneration = () => {
   const [editPrompt, setEditPrompt] = useState("")
 
   // Prompts describe one question's image; never carry them to the next slide.
-  useEffect(() => {
+  const [promptQuestionId, setPromptQuestionId] = useState(questionId)
+  if (promptQuestionId !== questionId) {
+    setPromptQuestionId(questionId)
     setAiPrompt("")
     setEditPrompt("")
     setEnhancedPrompt(null)
-  }, [questionId])
+  }
 
   // A reply to the old connection never arrives, so release the lock.
   useEffect(() => {
