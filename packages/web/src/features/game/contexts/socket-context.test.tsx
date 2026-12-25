@@ -10,6 +10,7 @@ import type { AddressInfo, Socket } from "node:net"
 import { act } from "react"
 import { createRoot } from "react-dom/client"
 import { afterEach, describe, expect, it, vi } from "vitest"
+import { EVENTS } from "@razzoozle/common/constants"
 import type { ServerToClientEvents } from "@razzoozle/common/types/game/socket"
 
 import {
@@ -310,20 +311,24 @@ describe("socket handshake", () => {
 })
 
 describe("socket transport", () => {
-  it.each(["allowed", "rejected", "silent"])("starts with WebSocket (%s)", async (upgrade) => {
+  it.each(["allowed", "rejected", "silent", "retry"])("recovers with the available transport (%s)", async (upgrade) => {
     // The common workspace already has Socket.IO's server as a test dependency.
     const requireCommon = createRequire(new URL("../../../../../common/package.json", import.meta.url))
     const { Server } = requireCommon("socket.io")
     const http = createServer()
     const attempts: (string | null)[] = []
+    let acceptPolling = upgrade !== "retry"
     const server = new Server(http, {
       path: "/_rust/socket.io/",
       transports: upgrade === "allowed" ? ["websocket", "polling"] : ["polling"],
       allowRequest(request: IncomingMessage, callback: (message: string | null, allowed: boolean) => void) {
         const transport = new URL(request.url ?? "", "http://localhost").searchParams.get("transport")
         attempts.push(transport)
-        callback(null, true)
+        callback(null, acceptPolling || transport === "websocket")
       },
+    })
+    server.on("connection", (socket: { on: (event: string, handler: (ack: (ok: boolean) => void) => void) => void }) => {
+      socket.on(EVENTS.MANAGER.LOGOUT, (ack) => ack(true))
     })
     const stalled = new Set<Socket>()
     if (upgrade !== "allowed") {
@@ -333,26 +338,51 @@ describe("socket transport", () => {
         else stalled.add(socket)
       })
     }
-    http.listen(0, "127.0.0.1")
-    await once(http, "listening")
-    const { port } = http.address() as AddressInfo
-    vi.resetModules()
-    vi.stubGlobal("location", new URL(`http://127.0.0.1:${port}`))
-    const { socketClient } = await import("./socket-context")
+    let client: typeof import("./socket-context").socketClient | undefined
 
     try {
-      socketClient.io.timeout(500).reconnectionDelay(10).reconnectionDelayMax(10)
-      socketClient.connect()
-      await vi.waitFor(() => expect(socketClient.connected).toBe(true), 3_000)
-      expect(attempts).toEqual(upgrade === "allowed" ? ["websocket"] : ["websocket", "polling"])
+      http.listen(0, "127.0.0.1")
+      await once(http, "listening")
+      const { port } = http.address() as AddressInfo
+      vi.resetModules()
+      vi.stubGlobal("location", new URL(`http://127.0.0.1:${port}`))
+      const { socketClient, revokeSession } = await import("./socket-context")
+      client = socketClient
+      const retry = vi.fn()
+      socketClient.io.reconnectionDelay(10).reconnectionDelayMax(10).on("reconnect_attempt", retry)
+
+      if (upgrade === "silent") {
+        const { useManagerStore } = await import("@razzoozle/web/features/game/stores/manager")
+        useManagerStore.setState({ token: "test-session" })
+        expect(await revokeSession("test-session")).toBe(true)
+        expect(retry).not.toHaveBeenCalled()
+      } else if (upgrade === "retry") {
+        socketClient.io.timeout(1_500)
+        socketClient.connect()
+        await vi.waitFor(() => expect(retry).toHaveBeenCalledTimes(3), 7_000)
+        expect(socketClient.io.listeners("open")).toHaveLength(1)
+        acceptPolling = true
+      } else {
+        socketClient.connect()
+      }
+
+      await vi.waitFor(() => expect(socketClient.connected).toBe(true), 4_000)
+      const expected = upgrade === "allowed" ? ["websocket"] : ["websocket", "polling"]
+      expect(attempts.slice(0, expected.length)).toEqual(expected)
       expect(socketClient.io.engine.transport.name).toBe(upgrade === "allowed" ? "websocket" : "polling")
-      expect(socketClient.io.opts.transports).toEqual(["websocket", "polling"])
+      if (upgrade === "silent") {
+        socketClient.disconnect()
+        attempts.length = 0
+        socketClient.connect()
+        await vi.waitFor(() => expect(socketClient.connected).toBe(true), 3_000)
+        expect(attempts).toEqual(["polling"])
+      }
     } finally {
-      socketClient.disconnect()
-      for (const socket of stalled) socket.destroy()
-      await server.close()
+      client?.disconnect()
       vi.unstubAllGlobals()
       vi.resetModules()
+      for (const socket of stalled) socket.destroy()
+      await server.close()
     }
   })
 })
