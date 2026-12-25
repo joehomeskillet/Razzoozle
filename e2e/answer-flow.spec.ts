@@ -634,13 +634,13 @@ async function waitForAnswerControl(page: Page, questionType: string) {
 const answerConfirmed = (page: Page) =>
   page
     .getByTestId("answer-submitted")
-    .or(page.getByRole("heading", { name: "Waiting for the players to answer" }))
+    .or(page.getByRole("heading", { name: "Waiting for everyone else" }))
     .first()
 
 // The recorded-answer signal for free text outside low-latency mode: the server
 // sends WAIT with this heading only after the answer is stored.
 const wordAccepted = (page: Page) =>
-  page.getByRole("heading", { name: "Waiting for the players to answer" })
+  page.getByRole("heading", { name: "Waiting for everyone else" })
 
 /** Latest SHOW_RESULT myPoints on an already-open player socket. */
 function watchShowResultPoints(

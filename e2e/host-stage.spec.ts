@@ -427,7 +427,7 @@ async function checkWrapperToolbars(page: Page) {
           .and(page.locator(`[data-toolbar-variant="${variant === "overlay" ? "overlay" : "flow"}"]`))
         await expect(toolbar).toHaveCSS("position", variant === "classic" ? "static" : "absolute")
         const progress = toolbar.getByText("10 / 20", { exact: true })
-        if (phase === "SHOW_ROOM") await expect(progress).toHaveCount(0)
+        if (["SHOW_ROOM", "FINISHED"].includes(phase)) await expect(progress).toHaveCount(0)
         else await expect(progress).toBeVisible()
         await expect(toolbar.getByTestId("game-control-panel"))
           .toHaveCount(phase === "SELECT_ANSWER" ? 1 : 0)
