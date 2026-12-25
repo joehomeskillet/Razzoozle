@@ -21,7 +21,7 @@ export interface PyramidConfidenceSelectorProps {
 /**
  * PyramidClimb confidence wager UI (WP conf-1).
  *
- * Mount on the player SELECT_ANSWER screen AFTER the answer is submitted.
+ * Mount while the player waits for other answers or reconnects after answering.
  * The team votes on the confidence level (High/Medium/Low) before the answer is
  * revealed, following Blüten-Battle voting patterns. Higher stakes = more points if
  * correct, costs more if wrong. Emits `player:selectConfidence` with SEC-01

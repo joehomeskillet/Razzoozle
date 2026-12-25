@@ -30,7 +30,7 @@ export interface SoundControlsProps {
 }
 
 /**
- * Per-slot sound upload/test/reset list for the Design tab. Each of the 13
+ * Per-slot sound upload/test/reset list for the Design tab. Each of the 16
  * SOUND_SLOTS renders a row with: a human label, a default/custom state badge,
  * an upload control (File → dataURL → MANAGER.UPLOAD_SOUND), a test-play button
  * (plays the resolved url) and a reset button (clears the override → default).
@@ -81,7 +81,7 @@ const SoundControls = ({ draft, onSlotChange }: SoundControlsProps) => {
       }
 
       if (file.size > MAX_UPLOAD_BYTES) {
-        setSlotError(slot, t("errors:theme.imageTooLarge"))
+        setSlotError(slot, t("errors:theme.audioTooLarge"))
 
         return
       }
@@ -93,7 +93,7 @@ const SoundControls = ({ draft, onSlotChange }: SoundControlsProps) => {
       enqueue(
         [
           {
-            send: sendFile(file, "errors:theme.uploadFailed", (dataUrl) =>
+            send: sendFile(file, "errors:theme.audioUploadFailed", (dataUrl) =>
               socket.emit(EVENTS.MANAGER.UPLOAD_SOUND, { slot, dataUrl }),
             ),
             replies: {
@@ -129,7 +129,9 @@ const SoundControls = ({ draft, onSlotChange }: SoundControlsProps) => {
     const audio = new Audio(url)
     audioRef.current = audio
     void audio.play().catch(() => {
-      setSlotError(slot, t("errors:theme.uploadFailed"))
+      if (audioRef.current === audio) {
+        setSlotError(slot, t("errors:theme.audioPlaybackFailed"))
+      }
     })
   }
 

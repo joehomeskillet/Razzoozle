@@ -14,6 +14,7 @@ import {
 import {
   createQuizFromTemplate,
   deleteTemplate,
+  formatTemplateApiError,
   listTemplates,
   type TemplateMeta,
 } from "@razzoozle/web/lib/templatesApi"
@@ -41,7 +42,7 @@ const TemplatePickerDialog = ({
   const navigate = useNavigate()
   const role = useManagerStore((state) => state.role)
 
-  const [templates, setTemplates] = useState<TemplateMeta[]>([])
+  const [templates, setTemplates] = useState<Awaited<ReturnType<typeof listTemplates>>>([])
   const [searchQuery, setSearchQuery] = useState("")
   const [selectedCategory, setSelectedCategory] = useState("Alle")
   const [isLoading, setIsLoading] = useState(false)
@@ -60,7 +61,7 @@ const TemplatePickerDialog = ({
         const data = await listTemplates()
         setTemplates(data)
       } catch (err) {
-        setError(err instanceof Error ? err.message : t("manager:templates.loadError"))
+        setError(formatTemplateApiError(err, t, "manager:templates.loadError"))
       } finally {
         setIsLoading(false)
       }
@@ -103,7 +104,7 @@ const TemplatePickerDialog = ({
         onOpenChange(false)
         navigate({ to: `/manager/quizz/${result.id}` })
       } catch (err) {
-        setError(err instanceof Error ? err.message : t("manager:templates.loadError"))
+        setError(formatTemplateApiError(err, t, "manager:templates.loadError"))
       }
     },
     [navigate, onOpenChange, t],
@@ -119,7 +120,7 @@ const TemplatePickerDialog = ({
       setDeleteConfirmOpen(false)
       setTemplateToDelete(null)
     } catch (err) {
-      setError(err instanceof Error ? err.message : t("manager:templates.deleteError"))
+      setError(formatTemplateApiError(err, t, "manager:templates.deleteError"))
       setDeleteConfirmOpen(false)
       setTemplateToDelete(null)
     }
@@ -140,7 +141,7 @@ const TemplatePickerDialog = ({
         const data = await listTemplates()
         setTemplates(data)
       } catch (err) {
-        setError(err instanceof Error ? err.message : t("manager:templates.loadError"))
+        setError(formatTemplateApiError(err, t, "manager:templates.loadError"))
       } finally {
         setIsLoading(false)
       }
@@ -167,6 +168,9 @@ const TemplatePickerDialog = ({
         <EmptyState
           icon={LayoutTemplate}
           headline={t("manager:templates.loadError")}
+          hint={
+            error === t("manager:templates.loadError") ? undefined : error
+          }
           action={{ label: "Erneut versuchen", onClick: handleRetry }}
           className="mt-6"
         />
@@ -258,18 +262,19 @@ const TemplatePickerDialog = ({
             >
               {filteredTemplates.map((template, index) => {
                 const adminActions: ListRowAction[] = []
+                const editAction: ListRowAction = {
+                  key: `template-edit-${template.id}`,
+                  icon: Edit,
+                  label: t("manager:templates.edit"),
+                  onClick: () => {
+                    onOpenChange(false)
+                    navigate({ to: "/manager/template/$templateId", params: { templateId: template.id } })
+                  },
+                }
 
                 if (role === "admin") {
+                  if (template.canUse) adminActions.push(editAction)
                   adminActions.push(
-                    {
-                      key: `template-edit-${template.id}`,
-                      icon: Edit,
-                      label: t("manager:templates.edit"),
-                      onClick: () => {
-                        onOpenChange(false)
-                        navigate({ to: `/manager/template/${template.id}` })
-                      },
-                    },
                     {
                       key: `template-rename-${template.id}`,
                       icon: Edit,
@@ -294,18 +299,18 @@ const TemplatePickerDialog = ({
                   >
                     <ListRow
                       title={template.name}
-                      meta={`${template.category} · ${t("manager:templates.questionCount", {
-                        count: template.questionCount,
-                      })}`}
+                      meta={`${template.category} · ${template.canUse
+                        ? t("manager:templates.questionCount", { count: template.questionCount })
+                        : t("manager:templates.draft")}`}
                       density="compact"
-                      actions={[
+                      actions={template.canUse ? [
                         {
                           key: `template-use-${template.id}`,
                           icon: LayoutTemplate,
                           label: t("manager:templates.use"),
                           onClick: () => handleUseTemplate(template.id),
                         },
-                      ]}
+                      ] : role === "admin" ? [editAction] : []}
                       overflow={role === "admin" ? <OverflowMenu actions={adminActions} /> : undefined}
                       footer={
                         template.tags.length > 0 ? (

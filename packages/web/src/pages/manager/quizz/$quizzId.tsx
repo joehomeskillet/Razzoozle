@@ -3,12 +3,10 @@ import type { QuizzWithId } from "@razzoozle/common/types/game"
 import Button from "@razzoozle/web/components/Button"
 import Loader from "@razzoozle/web/components/Loader"
 import EmptyState from "@razzoozle/web/features/manager/components/console/EmptyState"
-import {
-  useEvent,
-  useSocket,
-} from "@razzoozle/web/features/game/contexts/socket-context"
+import { useSocket } from "@razzoozle/web/features/game/contexts/socket-context"
 import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
-import type { DraftGuard } from "@razzoozle/web/features/quizz/components/QuizzEditorHeader"
+import { useAckQueue } from "@razzoozle/web/features/manager/components/configurations/useAckQueue"
+import { useQuizRefusalRequestId, type DraftGuard } from "@razzoozle/web/features/quizz/components/QuizzEditorHeader"
 import QuizzEditorShell, {
   findDrafts,
   type StoredDraft,
@@ -16,7 +14,7 @@ import QuizzEditorShell, {
 import { QuizzEditorProvider } from "@razzoozle/web/features/quizz/contexts/quizz-editor-context"
 import { createFileRoute, useNavigate } from "@tanstack/react-router"
 import { AlertCircle } from "lucide-react"
-import { useEffect, useState, type RefObject } from "react"
+import { useEffect, useEffectEvent, useState, type RefObject } from "react"
 import { useTranslation } from "react-i18next"
 
 export const QuizEditorSession = ({ initialId, openDraft, onOpenDraft, draftGuard, onCreated, onReload }: {
@@ -28,29 +26,53 @@ export const QuizEditorSession = ({ initialId, openDraft, onOpenDraft, draftGuar
   onReload: () => void
 }) => {
   const { socket, isConnected } = useSocket()
+  const getQuizRefusalRequestId = useQuizRefusalRequestId(socket)
+  const { enqueue } = useAckQueue(EVENTS.QUIZZ.ERROR)
   const [quizz, setQuizz] = useState<(QuizzWithId & { updatedAt?: string }) | null>(null)
   const [error, setError] = useState<string | null>(null)
   const username = useManagerStore((state) => state.username)
   const navigate = useNavigate()
   const { t } = useTranslation()
 
-  useEvent(EVENTS.QUIZZ.DATA, (data: QuizzWithId & { updatedAt?: string }) => {
-    if (!quizz && data.id === initialId) {
-      setQuizz(data)
-    }
-  })
-
-  // Loading sends no request ID, so an error with one belongs to an earlier save.
-  useEvent(EVENTS.QUIZZ.ERROR, (message: string, requestId?: string) => {
-    if (initialId && !quizz && requestId === undefined) setError(message)
+  const loadQuizz = useEffectEvent((id: string, active: AbortSignal) => {
+    let loaded: typeof quizz = null
+    enqueue(
+      [{
+        send: ({ fail }) => {
+          if (active.aborted) fail("errors:connection.interrupted")
+          else socket.emit(EVENTS.QUIZZ.GET, id)
+        },
+        replies: {
+          [EVENTS.QUIZZ.ERROR]: (message) => getQuizRefusalRequestId() === undefined ? message : false,
+          [EVENTS.QUIZZ.DATA]: (data) => {
+            if (data.id !== id) return false
+            loaded = data
+            return true
+          },
+        },
+        timeoutMs: 15_000,
+      }],
+      ({ error }) => {
+        if (active.aborted || error === "errors:connection.interrupted") return
+        if (error === "errors:class.unauthorized" && getQuizRefusalRequestId() !== undefined) {
+          // The shared queue stopped on a refusal for another request.
+          queueMicrotask(() => {
+            if (!active.aborted) loadQuizz(id, active)
+          })
+          return
+        }
+        if (error) setError(error === "errors:connection.timeout" ? "quizz:editor.loadError" : error)
+        else setQuizz(loaded)
+      },
+    )
   })
 
   useEffect(() => {
     if (!initialId || !isConnected || quizz || error) return
-    const timeout = window.setTimeout(() => setError("quizz:editor.loadError"), 15_000)
-    socket.emit(EVENTS.QUIZZ.GET, initialId)
-    return () => window.clearTimeout(timeout)
-  }, [socket, initialId, isConnected, quizz, error])
+    const load = new AbortController()
+    loadQuizz(initialId, load.signal)
+    return () => load.abort()
+  }, [initialId, isConnected, quizz, error])
 
   if (initialId && !quizz) {
     const lostDraft = error === "errors:quizz.notFound" ? findDrafts(username, initialId).at(0) : undefined

@@ -35,14 +35,17 @@ vi.mock("react-i18next", () => ({
   }),
 }))
 
-vi.mock("@razzoozle/web/features/game/animation/presets", () => ({
+const motionPref = vi.hoisted(() => ({ reduced: false }))
+
+vi.mock("@razzoozle/web/features/game/animation/presets", async (original) => ({
+  ...(await original<object>()),
   useReveal: () => ({
     container: () => ({}),
     item: () => ({}),
     spring: {},
     snap: {},
     pop: () => ({}),
-    reduced: false,
+    reduced: motionPref.reduced,
   }),
 }))
 
@@ -78,7 +81,7 @@ const base: Finished = {
 }
 
 const render = (data: Partial<Finished> = {}) =>
-  renderToStaticMarkup(<Podium data={{ ...base, ...data }} />)
+  renderToStaticMarkup(<Podium stickers data={{ ...base, ...data }} />)
 
 describe("Podium (SSR regression, WP-KIT-14 / WP-KIT-15)", () => {
   it("renders the podium structure without throwing (react-confetti's lazy+Suspense pattern is gone)", () => {
@@ -88,6 +91,38 @@ describe("Podium (SSR regression, WP-KIT-14 / WP-KIT-15)", () => {
     expect(html).toContain("Alice")
     expect(html).toContain("Bob")
     expect(html).toContain("Cleo")
+  })
+
+  it("skips the staged reveal under reduced motion: the podium is complete at once", () => {
+    // The sticker buttons only mount at the last reveal step.
+    const lastStep = "game:recap.sticker.create"
+    expect(render()).not.toContain(lastStep)
+
+    motionPref.reduced = true
+    try {
+      expect(render()).toContain(lastStep)
+    } finally {
+      motionPref.reduced = false
+    }
+  })
+
+  it("does not hide the podium behind the award recap under reduced motion", () => {
+    const recap: Finished["recap"] = {
+      superlatives: [{ key: "fastest_finger", winnerName: "Alice", value: 1200 }],
+    }
+    expect(render({ recap })).toContain('data-testid="recap-sequence"')
+
+    motionPref.reduced = true
+    try {
+      const html = render({ recap })
+      expect(html).not.toContain('data-testid="recap-sequence"')
+      expect(html).toContain("game:recap.sticker.create")
+      expect(html.match(/<section data-testid="podium"[^>]*>/)?.[0]).not.toContain(
+        "opacity-0",
+      )
+    } finally {
+      motionPref.reduced = false
+    }
   })
 
   it("renders the single-winner layout without throwing", () => {

@@ -207,7 +207,6 @@
     "saveTimeout": "Le serveur n’a pas encore confirmé l’enregistrement. Rechargez l’éditeur pour pouvoir enregistrer à nouveau. Vos modifications seront conservées dans un brouillon local.",
     "saveTimeoutCreate": "Avant d’enregistrer à nouveau, vérifiez dans la liste des quiz si le quiz a déjà été créé.",
     "saveRetryPending": "Le serveur n’a pas encore confirmé l’enregistrement. Vous pouvez réessayer ici.",
-    "saveCreateUncertain": "Le serveur n’a pas pu confirmer la création de ce quiz. Votre brouillon reste ouvert ici. Consultez la liste des quiz.",
     "retrySave": "Réessayer l’enregistrement",
     "saveUnauthorized": "Impossible d’enregistrer. Reconnectez-vous.",
     "draftPersistFailed": "Le brouillon n’a pas pu être enregistré localement. L’éditeur reste ouvert.",
@@ -299,6 +298,7 @@
       "sentence": "Phrase",
       "tokens": "Mots",
       "posSet": "Parties du Discours",
+      "disabledTokens": "Mots Désactivés",
       "tolerance": "Tolérance",
       "decimals": "Décimales"
     }

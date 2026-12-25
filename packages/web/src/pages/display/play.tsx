@@ -206,9 +206,8 @@ const DisplayPlayPage = () => {
         controls={false}
       >
         {experienceTransition &&
-        (experienceTransition.terminalView
-          ? isExperienceImmersive
-          : experienceTransition.phase !== "game_complete") ? (
+        (experienceTransition.terminalView ||
+          experienceTransition.phase !== "game_complete") ? (
           <ExperienceDisplay data={experienceTransition} />
         ) : (
           status && CurrentComponent && <CurrentComponent data={status.data as never} />

@@ -207,7 +207,6 @@
     "saveTimeout": "El servidor aún no ha confirmado el guardado. Recarga el editor para volver a guardar. Tus cambios se conservarán como borrador local.",
     "saveTimeoutCreate": "Antes de volver a guardar, comprueba en la lista de cuestionarios si el cuestionario ya se ha creado.",
     "saveRetryPending": "El servidor aún no ha confirmado el guardado. Puedes volver a intentarlo aquí.",
-    "saveCreateUncertain": "El servidor no pudo confirmar que se haya creado este cuestionario. Tu borrador sigue abierto aquí. Consulta la lista de cuestionarios.",
     "retrySave": "Reintentar el guardado",
     "saveUnauthorized": "No se puede guardar. Vuelve a iniciar sesión.",
     "draftPersistFailed": "No se ha podido guardar el borrador localmente. El editor seguirá abierto.",
@@ -299,6 +298,7 @@
       "sentence": "Oración",
       "tokens": "Palabras",
       "posSet": "Partes de la Oración",
+      "disabledTokens": "Palabras Desactivadas",
       "tolerance": "Tolerancia",
       "decimals": "Lugares Decimales"
     }

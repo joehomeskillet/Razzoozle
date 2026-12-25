@@ -218,11 +218,13 @@ function findElement(
   return undefined
 }
 
-function reactClick(element: DomElement) {
+function reactProps(element: DomElement): Record<string, unknown> | undefined {
   const key = Object.keys(element).find((name) => name.startsWith("__reactProps$"))
-  const props = key
-    ? (Reflect.get(element, key) as { onClick?: () => void })
-    : undefined
+  return key ? (Reflect.get(element, key) as Record<string, unknown>) : undefined
+}
+
+function reactClick(element: DomElement) {
+  const props = reactProps(element) as { onClick?: () => void } | undefined
   props?.onClick?.()
 }
 
@@ -249,6 +251,17 @@ it("shows a sending status and blocks replay while an assignment retry is in fli
 
   expect(readText(container)).toContain(game.sending)
   expect(buttonLabels(container)).not.toContain(game.solo.replay)
+  const sending = findElement(
+    container,
+    (element) => element.tagName === "SECTION" && reactProps(element)?.role === "status",
+  )
+  ok(sending)
+  const sendingProps = reactProps(sending)
+  ok(sendingProps)
+  expect(sendingProps.style).toEqual({
+    "--game-fg": "var(--color-field-ink)",
+    color: "var(--game-fg)",
+  })
   expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
     "/api/quizz/quiz-a/solo-score",
   ])

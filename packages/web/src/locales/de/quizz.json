@@ -207,7 +207,6 @@
     "saveTimeout": "Der Server hat das Speichern noch nicht bestätigt. Lade den Editor neu, um wieder speichern zu können. Deine Änderungen bleiben als lokaler Entwurf erhalten.",
     "saveTimeoutCreate": "Prüfe vor dem nächsten Speichern in der Quizliste, ob das Quiz bereits angelegt wurde.",
     "saveRetryPending": "Der Server hat das Speichern noch nicht bestätigt. Du kannst es hier erneut versuchen.",
-    "saveCreateUncertain": "Der Server konnte die Anlage nicht eindeutig bestätigen. Dein Entwurf bleibt hier offen. Prüfe den Stand in der Quizliste.",
     "retrySave": "Speichern erneut versuchen",
     "saveUnauthorized": "Speichern nicht möglich. Melde dich erneut an.",
     "draftPersistFailed": "Der Entwurf konnte lokal nicht gesichert werden. Der Editor bleibt geöffnet.",
@@ -299,6 +298,7 @@
       "sentence": "Satz",
       "tokens": "Wörter",
       "posSet": "Wortarten",
+      "disabledTokens": "Deaktivierte Wörter",
       "tolerance": "Toleranz",
       "decimals": "Dezimalstellen"
     }

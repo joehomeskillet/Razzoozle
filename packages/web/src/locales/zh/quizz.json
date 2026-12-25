@@ -207,7 +207,6 @@
     "saveTimeout": "服务器尚未确认保存。重新加载编辑器后即可再次保存。你的修改将保留在本地草稿中。",
     "saveTimeoutCreate": "再次保存前，请在测验列表中确认该测验是否已创建。",
     "saveRetryPending": "服务器尚未确认保存。你可以在此重试。",
-    "saveCreateUncertain": "服务器无法确认此测验是否已创建。草稿仍在此处打开。请查看测验列表。",
     "retrySave": "重试保存",
     "saveUnauthorized": "无法保存。请重新登录。",
     "draftPersistFailed": "无法在本地保存草稿。编辑器将保持打开。",
@@ -299,6 +298,7 @@
       "sentence": "句子",
       "tokens": "单词",
       "posSet": "词性",
+      "disabledTokens": "停用的词语",
       "tolerance": "容差",
       "decimals": "小数位数"
     }

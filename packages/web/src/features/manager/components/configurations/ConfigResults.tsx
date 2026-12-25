@@ -119,9 +119,11 @@ const ConfigResults = () => {
       chunks.map((chunk, index) => ({
         send: () => socket.emit(EVENTS.RESULTS.BULK_DELETE, { ids: chunk }),
         replies: {
+          [EVENTS.MANAGER.ERROR_MESSAGE]: (message) =>
+            message.startsWith("errors:results.bulk") ? message : null,
           [EVENTS.RESULTS.BULK_DELETED]: ({ succeeded, failed }) => {
-            const answered = [...succeeded, ...failed.map(({ id }) => id)]
-            if (!answered.includes(chunk[0])) return false
+            const answered = new Set([...succeeded, ...failed.map(({ id }) => id)])
+            if (answered.size !== chunk.length || !chunk.every((id) => answered.has(id))) return false
             deleted[index] = succeeded.length
             return true
           },

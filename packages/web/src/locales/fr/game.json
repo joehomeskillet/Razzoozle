@@ -1023,6 +1023,7 @@
   "finalResults": {
     "yourRank": "Ton rang",
     "standings": "Résultats finaux",
+    "overall": "Classement général",
     "points_one": "{{count}} point",
     "points_other": "{{count}} points"
   },

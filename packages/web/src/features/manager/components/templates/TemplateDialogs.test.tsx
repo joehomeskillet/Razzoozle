@@ -1,0 +1,114 @@
+import {
+  createDomDocument,
+  flushAct,
+  type DomElement,
+} from "@razzoozle/web/experiences/shared/test-utils/dom-shim"
+import { act, type PropsWithChildren } from "react"
+import { createRoot, type Root } from "react-dom/client"
+import { afterEach, beforeEach, expect, it, vi } from "vitest"
+import TemplateMetaDialog from "./TemplateMetaDialog"
+import TemplatePickerDialog from "./TemplatePickerDialog"
+
+const api = vi.hoisted(() => ({
+  createTemplate: vi.fn(),
+  createQuizFromTemplate: vi.fn(),
+  listTemplates: vi.fn(),
+  navigate: vi.fn(),
+}))
+const t = (key: string) => key
+
+vi.mock("react-i18next", () => ({ useTranslation: () => ({ t }) }))
+vi.mock("@tanstack/react-router", () => ({ useNavigate: () => api.navigate }))
+vi.mock("@razzoozle/web/lib/templatesApi", () => api)
+vi.mock("@razzoozle/web/components/manager/DialogPanel", () => ({
+  default: ({ open, children }: PropsWithChildren<{ open: boolean }>) => open ? children : null,
+}))
+vi.mock("@razzoozle/web/components/AlertDialog", () => ({ default: () => null }))
+vi.mock("@razzoozle/web/components/manager/OverflowMenu", () => ({ default: () => null }))
+vi.mock("@razzoozle/web/features/manager/components/console/listMotion", () => ({
+  listContainerMotion: () => ({}),
+  listItemMotion: () => ({}),
+}))
+vi.mock("@razzoozle/web/features/game/stores/manager", () => ({
+  useManagerStore: (pick: (state: { role: string }) => unknown) => pick({ role: "admin" }),
+}))
+vi.mock("motion/react", () => ({ motion: { ul: "ul", li: "li" } }))
+
+const template = { id: "draft", name: "Draft", category: "math", description: "", tags: [] }
+let root: Root
+let container: DomElement
+
+const descendants = (node: DomElement): DomElement[] => node.children
+  .filter((child): child is DomElement => !!child && typeof child === "object" && "tagName" in child)
+  .flatMap((child) => [child, ...descendants(child)])
+
+const propsOf = (element: DomElement) => {
+  const key = Object.keys(element).find((key) => key.startsWith("__reactProps"))
+  return Reflect.get(element, key!)
+}
+
+beforeEach(() => {
+  vi.clearAllMocks()
+  const doc = createDomDocument()
+  const createElement = doc.createElement
+  Object.assign(doc, {
+    createElement: (tag: string) => {
+      const element = Object.assign(createElement(tag), { focus: vi.fn() })
+      if (tag === "select") Object.defineProperty(element, "options", { get: () => element.children })
+      return element
+    },
+    createElementNS: (_namespace: string, tag: string) => createElement(tag),
+    createTextNode: (value: string) => ({ nodeType: 3, nodeValue: value }),
+  })
+  vi.stubGlobal("document", doc)
+  vi.stubGlobal("window", doc.defaultView)
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true)
+  container = doc.createElement("div")
+  root = createRoot(container as unknown as HTMLElement)
+})
+
+afterEach(() => {
+  act(() => root.unmount())
+  vi.unstubAllGlobals()
+})
+
+it("saves a new template as a draft and opens its editor", async () => {
+  api.createTemplate.mockResolvedValue({ ...template, questions: [], questionCount: 0 })
+  const close = vi.fn()
+  await flushAct(() => root.render(<TemplateMetaDialog open onOpenChange={close} onSaved={vi.fn()} />))
+
+  const input = descendants(container).find((node) => node.getAttribute("id") === "template-name")!
+  const form = descendants(container).find((node) => node.getAttribute("data-testid") === "template-meta-form")!
+  act(() => propsOf(input).onChange({ target: { value: "Draft" } }))
+  await flushAct(() => propsOf(form).onSubmit({ preventDefault: vi.fn() }))
+
+  expect(api.createTemplate).toHaveBeenCalledWith(expect.objectContaining({ name: "Draft", questions: [] }))
+  expect(close).toHaveBeenCalledWith(false)
+  expect(api.navigate).toHaveBeenCalledWith({
+    to: "/manager/template/$templateId", params: { templateId: "draft" },
+  })
+})
+
+it("offers Edit for drafts and Use only for templates the server can turn into quizzes", async () => {
+  api.listTemplates.mockResolvedValue([
+    { ...template, questionCount: 0, canUse: false },
+    { ...template, id: "invalid", questionCount: 1, canUse: false },
+    { ...template, id: "ready", questionCount: 1, canUse: true },
+  ])
+  api.createQuizFromTemplate.mockResolvedValue({ id: "quiz-from-template" })
+  await flushAct(() => root.render(<TemplatePickerDialog open onOpenChange={vi.fn()} onRename={vi.fn()} onCreate={vi.fn()} />))
+  const rowAction = (id: string, action: string) => {
+    const row = descendants(container).find((node) => node.getAttribute("data-testid") === `template-row-${id}`)!
+    return descendants(row).find((node) => node.getAttribute("aria-label") === `manager:templates.${action}`)
+  }
+
+  expect(rowAction("draft", "use")).toBeUndefined()
+  expect(rowAction("invalid", "use")).toBeUndefined()
+  act(() => propsOf(rowAction("draft", "edit")!).onClick())
+  expect(api.navigate).toHaveBeenCalledWith({
+    to: "/manager/template/$templateId", params: { templateId: "draft" },
+  })
+  await flushAct(() => propsOf(rowAction("ready", "use")!).onClick())
+  expect(api.createQuizFromTemplate).toHaveBeenCalledExactlyOnceWith("ready")
+  expect(api.navigate).toHaveBeenLastCalledWith({ to: "/manager/quizz/quiz-from-template" })
+})

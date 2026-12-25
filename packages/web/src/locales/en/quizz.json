@@ -207,7 +207,6 @@
     "saveTimeout": "The server has yet to confirm the save. Reload the editor to enable saving again. Your changes will be kept as a local draft.",
     "saveTimeoutCreate": "Before saving again, check the quiz list to see whether the quiz was created.",
     "saveRetryPending": "The server has yet to confirm the save. You can retry it here.",
-    "saveCreateUncertain": "The server could not confirm that this quiz was created. Your draft stays open here. Check the quiz list.",
     "retrySave": "Retry save",
     "saveUnauthorized": "Saving is unavailable. Sign in again.",
     "draftPersistFailed": "The draft could not be stored locally. The editor will stay open.",
@@ -299,6 +298,7 @@
       "sentence": "Sentence",
       "tokens": "Words",
       "posSet": "Parts of Speech",
+      "disabledTokens": "Disabled Words",
       "tolerance": "Tolerance",
       "decimals": "Decimal Places"
     }

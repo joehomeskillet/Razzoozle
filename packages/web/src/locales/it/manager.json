@@ -86,6 +86,7 @@
       "missingHeaders": "Servono le colonne question, answer1, answer2 e correctIndex.",
       "unclosedQuote": "Una virgoletta non viene chiusa. Da qui in poi non è stato letto nulla.",
       "textAfterQuote": "Dopo una virgoletta di chiusura c’è altro testo.",
+      "extraColumns": "La riga contiene più campi dell’intestazione.",
       "invalidCorrectIndex": "correctIndex deve indicare una risposta compilata. Si contano solo le risposte compilate, a partire da 0.",
       "invalidField": "Valore non valido in «{{field}}»."
     }
@@ -229,7 +230,10 @@
     },
     "animatedCss": {
       "title": "CSS animato",
-      "description": "CSS personalizzato per lo sfondo animato. Salvare applica il tema corrente."
+      "description": "CSS personalizzato per lo sfondo animato. Salvare applica il tema corrente.",
+      "resetTitle": "Ripristinare il CSS animato?",
+      "resetDescription": "Il CSS animato viene svuotato e il tema viene salvato.",
+      "resetConfirm": "Ripristina"
     },
     "title": "Strumenti di sviluppo",
     "intro": "Diagnostica, dati di test e strumenti API per la modalità di sviluppo.",
@@ -317,6 +321,19 @@
     },
     "sounds": {
       "slots": {
+        "answersMusic": "Musica delle risposte",
+        "answersSound": "Suono di risposta",
+        "podiumThree": "Podio 3° posto",
+        "podiumSecond": "Podio 2° posto",
+        "podiumFirst": "Podio 1° posto",
+        "podiumSnearRoll": "Rullo del podio",
+        "results": "Suono dei risultati",
+        "show": "Suono di rivelazione",
+        "boump": "Suono d'impatto",
+        "tierBronze": "Livello bronzo",
+        "tierSilver": "Livello argento",
+        "tierGold": "Livello oro",
+        "tierDiamant": "Livello diamante",
         "flowerFertilizer": "Suono Fertilizzante (Battaglia dei Fiori)",
         "flowerSunbeam": "Suono Raggio di Sole (Battaglia dei Fiori)",
         "flowerAcidRain": "Suono Pioggia Acida (Battaglia dei Fiori)"
@@ -806,6 +823,8 @@
     "saved": "Salvato",
     "reset": "Ripristina valori predefiniti",
     "resetDone": "Valori predefiniti ripristinati",
+    "resetTitle": "Ripristinare gli obiettivi?",
+    "resetDescription": "Le soglie tornano ai valori predefiniti e gli obiettivi disattivati vengono riattivati. I nomi, le descrizioni e i punti bonus personalizzati già salvati vengono mantenuti. Le modifiche non salvate vengono scartate. La modifica viene salvata.",
     "thresholdHint": {
       "lastPercent": "Ultimi % del tempo",
       "maxMs": "Tempo di risposta max (ms)",
@@ -1169,6 +1188,7 @@
   "templates": {
     "title": "Modelli",
     "use": "Usa",
+    "draft": "Bozza",
     "open": "Da modello",
     "dialogTitle": "Scegli modello",
     "searchPlaceholder": "Cerca modelli",
