@@ -37,7 +37,6 @@ enum ItemApplyError {
 struct ItemApplyOutcome {
     item_id: ItemTypeId,
     completed_players: usize,
-    total_players: usize,
 }
 
 fn apply_item_to_game(
@@ -147,7 +146,6 @@ fn apply_item_to_game(
     Ok(ItemApplyOutcome {
         item_id: payload.item_id,
         completed_players: game.completed_player_count(),
-        total_players: game.players.len(),
     })
 }
 
@@ -237,11 +235,7 @@ pub fn register(socket: &SocketRef, ctx: HandlerCtx) {
                                 &(outcome.completed_players as i32),
                             )
                             .ok();
-                        if outcome.total_players > 0
-                            && outcome.completed_players >= outcome.total_players
-                        {
-                            super::lifecycle::request_abort(&game_ref, GamePhase::SelectAnswer);
-                        }
+                        // Keep the Pyramid countdown running for other players' wagers.
                     }
                     ItemTypeId::PushDown => {
                         super::status_emit::emit_pyramid_item_update(&io, &game_ref, &game_id);
