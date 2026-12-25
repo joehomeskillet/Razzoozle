@@ -16,7 +16,7 @@ function presenterTokenPosClasses(estimatedWidth: number): string {
   if (estimatedWidth >= 1000) {
     return "gap-x-4 gap-y-1 text-lg md:text-2xl"
   }
-  if (estimatedWidth >= 210) {
+  if (estimatedWidth >= 260) {
     return "gap-x-5 gap-y-1.5 text-xl md:text-3xl"
   }
   if (estimatedWidth >= 120) {

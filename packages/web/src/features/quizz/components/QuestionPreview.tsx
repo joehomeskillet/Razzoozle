@@ -244,6 +244,7 @@ export default function QuestionPreview({ question }: Props) {
         {pinSpace === "image" ? (
           <div className="relative mx-auto max-h-10 w-auto">
             <img
+              key={media.url}
               src={media.url}
               alt=""
               className="mx-auto max-h-10 w-auto rounded-md object-contain"
@@ -256,6 +257,7 @@ export default function QuestionPreview({ question }: Props) {
         ) : (
           <div className="relative aspect-video h-10 overflow-hidden md:h-14 rounded-md border border-line bg-surface-2">
             <img
+              key={media.url}
               src={media.url}
               alt=""
               className="pointer-events-none h-full w-full object-contain"

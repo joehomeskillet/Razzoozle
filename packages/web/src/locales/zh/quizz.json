@@ -109,7 +109,6 @@
     "selectType": "选择题目类型"
   },
   "multipleSelect": {
-    "minSolutionsHint": "至少标记 2 个正确答案",
     "submitButton": "提交答案",
     "selectHint": "选择所有适用项"
   },

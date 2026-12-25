@@ -414,7 +414,7 @@ impl GameRegistry {
         }
     }
 
-    /// Restore games from the snapshot, marking them as empty (for reconnect grace window).
+    /// Restore games from the snapshot and apply the reconnect grace window where applicable.
     /// Returns the `ResumePlan`s for games restored mid-flight so the caller can
     /// re-spawn their lifecycle tasks (BLOCKER #12).
     /// Crash-guarded: a snapshot load failure logs a warning but returns an empty Vec (never panics).
@@ -451,16 +451,14 @@ impl GameRegistry {
                 // Older terminal snapshots have no link to their random DB keys.
                 self.result_outbox.entry(game_id.clone()).or_insert(None);
             }
+            // The stale-game reaper owns the deadline for console-detached games.
+            if game.console_detached_at_ms.is_none() {
+                self.mark_game_as_empty(game_id.clone());
+            }
             let game = Arc::new(Mutex::new(game));
 
             self.games_by_code.insert(invite_code, Arc::clone(&game));
-            self.games_by_id.insert(game_id.clone(), game);
-
-            // Mark as empty so it's cleaned up if nobody reconnects within the grace window
-            self.empty_games.push(EmptyGame {
-                game_id,
-                marked_at_ms: crate::state::get_now_ms(),
-            });
+            self.games_by_id.insert(game_id, game);
 
             if let Some(plan) = plan {
                 plans.push(plan);

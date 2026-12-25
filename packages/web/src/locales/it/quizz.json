@@ -109,7 +109,6 @@
     "unitPlaceholder": "es. kWh"
   },
   "multipleSelect": {
-    "minSolutionsHint": "Seleziona almeno 2 risposte corrette",
     "submitButton": "Invia le risposte",
     "selectHint": "Più risposte possibili"
   },
