@@ -43,6 +43,7 @@ const AMBIENT_VOLUME = 0.25
  * retries that resolve harmlessly.
  */
 function attemptPlay(audio: HTMLAudioElement): () => void {
+  let cancelled = false
   let cleanup: (() => void) | null = null
   void audio.play().then(() => {
     if (cleanup) {
@@ -52,6 +53,7 @@ function attemptPlay(audio: HTMLAudioElement): () => void {
   }).catch(() => {
     // Autoplay-blocked (or 404). Arm a one-shot gesture retry. Kept on
     // `window` because the audio element lives outside the React tree.
+    if (cancelled) return
     let detached = false
     const detach = () => {
       if (detached) return
@@ -70,6 +72,7 @@ function attemptPlay(audio: HTMLAudioElement): () => void {
     cleanup = detach
   })
   return () => {
+    cancelled = true
     if (cleanup) {
       cleanup()
       cleanup = null
@@ -127,17 +130,14 @@ export function useSceneAmbient(src: string): void {
     const audio = audioRef.current
     if (!audio) return
 
-    if (muted) {
-      // Tear down any pending autoplay retry listener: an unmute-then-
-      // remute flow shouldn't keep the listener armed.
-      if (detachRef.current) {
-        detachRef.current()
-        detachRef.current = null
-      }
-      audio.pause()
-      return
+    const sync = () => {
+      detachRef.current?.()
+      detachRef.current = null
+      if (muted || document.visibilityState === "hidden") audio.pause()
+      else detachRef.current = attemptPlay(audio)
     }
-
-    detachRef.current = attemptPlay(audio)
-  }, [muted])
+    sync()
+    document.addEventListener("visibilitychange", sync)
+    return () => document.removeEventListener("visibilitychange", sync)
+  }, [muted, src])
 }

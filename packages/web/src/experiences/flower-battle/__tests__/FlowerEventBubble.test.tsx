@@ -16,6 +16,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import de from "../../../locales/de/game.json"
 
 vi.mock("motion/react", () => ({
+  AnimatePresence: ({ children }: { children?: React.ReactNode }) => children,
   useReducedMotion: () => true,
   motion: {
     div: ({

@@ -50,6 +50,8 @@ export class ClimberReactionController {
   private glideToX: number
   private glideToY: number
   private glideT = 0
+  private glideDuration = CLIMB_GLIDE_DURATION_MS
+  private cheerAfterLanding = false
   private glideActive = false
   private glideJustLanded = false
 
@@ -68,14 +70,18 @@ export class ClimberReactionController {
   }
 
   /** Edge trigger: the team's step increased. Glides to the new terrace and holds the `climb` pose for the glide's duration. */
-  climbTo(toX: number, toY: number): void {
-    this.glideFromX = this.glideX()
-    this.glideFromY = this.glideY()
+  climbTo(toX: number, toY: number, ascent = true): void {
+    if (this.glideToX === toX && this.glideToY === toY) return
+    this.glideDuration = ascent ? CLIMB_GLIDE_DURATION_MS : 200
+    this.glideFromX = this.positionX()
+    this.glideFromY = this.positionY()
+    this.wobbleActive = false
+    this.cheerAfterLanding = false
     this.glideToX = toX
     this.glideToY = toY
     this.glideT = 0
     this.glideActive = !this.reducedMotion
-    this.holdPose("climb", CLIMB_POSE_HOLD_MS)
+    if (!this.reducedMotion) this.holdPose(ascent ? "climb" : "idle", this.glideDuration)
   }
 
   /** Defensive reposition (roster/backdrop change without a step climb) — snaps, no FX. */
@@ -89,12 +95,22 @@ export class ClimberReactionController {
   }
 
   /** Edge trigger: the team took the lead this update. */
+  get moving(): boolean {
+    return this.glideActive
+  }
+
   cheer(): void {
+    if (this.reducedMotion) return
+    if (this.glideActive) {
+      this.cheerAfterLanding = true
+      return
+    }
     this.holdPose("cheer", CHEER_POSE_HOLD_MS)
   }
 
   /** Edge trigger: a round landed with zero step progress (Design finding #3). */
   miss(): void {
+    if (this.reducedMotion || this.heldPose === "climb") return
     this.wobbleT = 0
     this.wobbleActive = !this.reducedMotion
     this.holdPose("rest", MISS_POSE_HOLD_MS)
@@ -107,6 +123,9 @@ export class ClimberReactionController {
    * caller's sparkle burst is motion, and that's gated separately).
    */
   celebrate(): void {
+    this.snapTo(this.glideToX, this.glideToY)
+    this.cheerAfterLanding = false
+    this.wobbleActive = false
     this.holdPose("final", CELEBRATION_POSE_HOLD_MS)
   }
 
@@ -117,10 +136,10 @@ export class ClimberReactionController {
 
   update(deltaMs: number): void {
     if (this.glideActive) {
-      this.glideT = Math.min(CLIMB_GLIDE_DURATION_MS, this.glideT + deltaMs)
-      if (this.glideT >= CLIMB_GLIDE_DURATION_MS) {
+      this.glideT = Math.min(this.glideDuration, this.glideT + deltaMs)
+      if (this.glideT >= this.glideDuration) {
         this.glideActive = false
-        this.glideJustLanded = true
+        this.glideJustLanded = this.glideDuration === CLIMB_GLIDE_DURATION_MS
       }
     }
     if (this.wobbleActive) {
@@ -130,8 +149,12 @@ export class ClimberReactionController {
     if (this.heldPose !== undefined) {
       // Keep the pose through the terminal ticker update. The following frame
       // releases it, after root glide and view tween both rendered their end.
+      this.poseHoldMs -= deltaMs
       if (this.poseHoldMs <= 0) this.heldPose = undefined
-      else this.poseHoldMs -= deltaMs
+    }
+    if (this.cheerAfterLanding && !this.glideActive) {
+      this.cheerAfterLanding = false
+      this.cheer()
     }
   }
 
@@ -146,13 +169,13 @@ export class ClimberReactionController {
 
   glideX(): number {
     if (!this.glideActive) return this.glideToX
-    const eased = 1 - (1 - this.glideT / CLIMB_GLIDE_DURATION_MS) ** 3
+    const eased = 1 - (1 - this.glideT / this.glideDuration) ** (this.glideDuration === 200 ? 2 : 3)
     return this.glideFromX + (this.glideToX - this.glideFromX) * eased
   }
 
   glideY(): number {
     if (!this.glideActive) return this.glideToY
-    const eased = 1 - (1 - this.glideT / CLIMB_GLIDE_DURATION_MS) ** 3
+    const eased = 1 - (1 - this.glideT / this.glideDuration) ** (this.glideDuration === 200 ? 2 : 3)
     return this.glideFromY + (this.glideToY - this.glideFromY) * eased
   }
 

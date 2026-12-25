@@ -47,6 +47,7 @@ vi.mock("@razzoozle/web/features/experience-kit/feedback/experienceFeedbackServi
 }))
 vi.mock("../../../utils/finaleFanfareSound", () => ({
   playFinaleFanfareSound: attached.fanfare,
+  preloadFinaleFanfareSound: vi.fn(),
 }))
 
 function createApp() {
@@ -58,6 +59,7 @@ function createApp() {
     renderer: { width: 1920, height: 1080, resize: vi.fn() },
     stage: new Container(),
     ticker,
+    render: attached.render,
     canvas: {} as HTMLCanvasElement,
     destroy: vi.fn(),
   }
@@ -150,7 +152,7 @@ const open = async (first: ExperienceTransition, strict = false) => {
   }
   screen = await mount(strict ? <StrictMode><Screen /></StrictMode> : <Screen />)
   // From here on the test moves the clock.
-  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] })
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] })
 }
 
 const shows = (testId: string, node: DomElement = screen): boolean =>
@@ -226,7 +228,7 @@ it.each([
   await receive(complete)
   expect(shows(canvas)).toBe(true)
   expect(shows("finale-container")).toBe(false)
-  expect(fireFeedback).toHaveBeenCalledExactlyOnceWith(cue)
+  expect(fireFeedback).not.toHaveBeenCalled()
   await wait(2500)
   expect(shows(canvas)).toBe(true)
   await renderFrame()
@@ -245,19 +247,19 @@ it("plays the Flower Battle fanfare once per game across remounts of the results
   }
   await open(complete, true)
   expect(shows("finale-container")).toBe(true)
-  expect(attached.fanfare).toHaveBeenCalledTimes(1)
+  expect(attached.fanfare).not.toHaveBeenCalled()
 
   await receive({ ...complete, terminalView: "recap_leaderboard" })
   await receive(complete)
   expect(shows("finale-container")).toBe(true)
-  expect(attached.fanfare).toHaveBeenCalledTimes(1)
+  expect(attached.fanfare).not.toHaveBeenCalled()
 
   await receive(garden)
   await receive(complete)
   await renderFrame()
   await wait(2000)
   expect(shows("finale-container")).toBe(true)
-  expect(attached.fanfare).toHaveBeenCalledTimes(2)
+  expect(attached.fanfare).toHaveBeenCalledOnce()
 })
 
 it.each([climb, garden])("shows the results immediately when opening ended $mode", async (running) => {
@@ -267,6 +269,27 @@ it.each([climb, garden])("shows the results immediately when opening ended $mode
   })
   expect(shows("finale-container")).toBe(true)
   expect(fireFeedback).not.toHaveBeenCalled()
+})
+
+it("rebuilds on a motion change and shows the static finale without waiting for a ticker", async () => {
+  const change = vi.fn()
+  const media = { matches: false, addEventListener: change, removeEventListener: vi.fn() }
+  const Screen = () => {
+    Object.assign(window, { matchMedia: () => media })
+    const [data, setData] = useState(race("resolution"))
+    receive = (next) => act(async () => setData(next))
+    return <ExperienceDisplay data={data} />
+  }
+  screen = await mount(<Screen />)
+  const first = attached.scene
+  media.matches = true
+  await act(async () => { for (const [, listener] of change.mock.calls) listener() })
+  expect(attached.scene).not.toBe(first)
+  expect(attached.dispose).toHaveBeenCalledOnce()
+  attached.render.mockClear()
+  await receive(finale("final_results"))
+  expect(attached.render).toHaveBeenCalled()
+  expect(fireFeedback).toHaveBeenCalledExactlyOnceWith("game-win")
 })
 
 it("celebrates the winner in the scene, then shows the results", async () => {
@@ -333,6 +356,21 @@ it("counts from the first frame of the end when the scene loads slowly", async (
   expect(shows("deep-sea-display")).toBe(true)
   await wait(200)
   expect(shows("finale-container")).toBe(true)
+})
+
+it("preserves the visible part of the finale across a hidden tab", async () => {
+  await open(race("resolution"))
+  await receive(finale("final_results"))
+  await renderFrame()
+  await wait(750)
+  await setVisibility("hidden")
+  await wait(5000)
+  await setVisibility("visible")
+  await wait(1249)
+  expect(shows("deep-sea-display")).toBe(true)
+  await wait(1)
+  expect(shows("finale-container")).toBe(true)
+  expect(fireFeedback).toHaveBeenCalledOnce()
 })
 
 it("keeps a ready scene while the beamer is hidden until it can show the finale", async () => {

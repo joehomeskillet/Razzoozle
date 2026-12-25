@@ -1,10 +1,10 @@
 // @vitest-environment node
 
-import { beforeEach, describe, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { fireFullScreenBurst } from "./confetti"
 
 // Mock canvas-confetti module
-const mockFireFn = vi.fn()
+const mockFireFn = Object.assign(vi.fn(), { reset: vi.fn() })
 const mockCreate = vi.fn(() => mockFireFn)
 
 vi.mock("canvas-confetti", () => ({
@@ -16,6 +16,38 @@ vi.mock("canvas-confetti", () => ({
 describe("fireFullScreenBurst physics variance", () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    vi.useFakeTimers()
+    vi.stubGlobal("navigator", { hardwareConcurrency: 8 })
+  })
+
+  afterEach(() => {
+    vi.runOnlyPendingTimers()
+    vi.useRealTimers()
+    vi.unstubAllGlobals()
+  })
+
+  it("caps particles on weak devices and resets by two seconds", async () => {
+    vi.stubGlobal("navigator", { hardwareConcurrency: 2 })
+    await fireFullScreenBurst(false)
+    expect(mockFireFn.mock.calls.map(([opts]) => opts.particleCount)).toEqual([32, 48])
+    expect(mockFireFn.mock.calls.every(([opts]) => opts.ticks === 120)).toBe(true)
+    vi.advanceTimersByTime(2000)
+    expect(mockFireFn.reset).toHaveBeenCalledOnce()
+  })
+
+  it("rechecks visibility after loading the chunk", async () => {
+    const pending = fireFullScreenBurst(false)
+    vi.stubGlobal("document", { hidden: true })
+    await pending
+    expect(mockCreate).not.toHaveBeenCalled()
+  })
+
+  it("stops a burst on screen change and removes its deadline", async () => {
+    const controller = new AbortController()
+    await fireFullScreenBurst(false, { signal: controller.signal })
+    controller.abort()
+    vi.advanceTimersByTime(2000)
+    expect(mockFireFn.reset).toHaveBeenCalledOnce()
   })
 
   it("creates worker-backed confetti instance", async () => {

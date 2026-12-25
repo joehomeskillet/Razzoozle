@@ -296,8 +296,8 @@ export const growthStageConfig = (stage: number): GrowthStageConfig => {
   return GROWTH_STAGES[clamped] ?? GROWTH_STAGES[0]
 }
 
-export const GROWTH_ANIMATION_DURATION_S = 1.1
-export const REDUCED_MOTION_DURATION_S = 0.18
+export const GROWTH_ANIMATION_DURATION_S = 0.24
+export const REDUCED_MOTION_DURATION_S = 0.1
 
 type TranslateFn = (
   key: string,

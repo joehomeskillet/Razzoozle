@@ -41,7 +41,7 @@ const TeamLeaderboard = ({ standings }: Props) => {
             return (
               <motion.div
                 key={standing.teamId}
-                layout
+                layout={!reveal.reduced}
                 variants={reveal.item(20)}
                 exit={
                   reveal.reduced
@@ -78,10 +78,10 @@ const TeamLeaderboard = ({ standings }: Props) => {
                 {/* Progress bar */}
                 <div className="flex-1 overflow-hidden rounded-full bg-[var(--surface-muted)]">
                   <motion.div
-                    className={`h-3 rounded-full ${colors.bar}`}
-                    initial={{ width: 0 }}
-                    animate={{ width: `${barWidth}%` }}
-                    transition={reveal.reduced ? reveal.spring : reveal.snap}
+                    className={`h-3 origin-left rounded-full ${colors.bar}`}
+                    initial={reveal.reduced ? false : { scaleX: 0 }}
+                    animate={{ scaleX: barWidth / 100 }}
+                    transition={reveal.reduced ? { duration: 0 } : { duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
                   />
                 </div>
 

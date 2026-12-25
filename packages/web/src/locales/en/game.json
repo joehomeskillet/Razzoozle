@@ -839,6 +839,7 @@
     "upvoteAria": "Support idea '{{text}}' ({{count}} votes)"
   },
   "flowerBattlePlayerStatus": {
+    "ended": " (ended)",
     "effect": {
       "umbrellaShield": "☂ Shield active",
       "acidRain": "☁ Next growth −1",

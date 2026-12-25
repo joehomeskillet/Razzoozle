@@ -24,7 +24,8 @@
 
 import type { ExperienceTransition } from "@razzoozle/common/types/game/experience"
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react"
-import { playFinaleFanfareSound } from "../../utils/finaleFanfareSound"
+import { fireFeedback } from "@razzoozle/web/features/experience-kit/feedback/experienceFeedbackService"
+import { playFinaleFanfareSound, preloadFinaleFanfareSound } from "../../utils/finaleFanfareSound"
 import { FinalePresenter } from "./FinalePresenter"
 
 const DeepSeaDisplay = lazy(() =>
@@ -63,7 +64,9 @@ export function ExperienceDisplay({ data }: ExperienceDisplayProps) {
   const [sceneFinished, setSceneFinished] = useState(Boolean(terminalView))
   const [sceneReady, setSceneReady] = useState(false)
   const [finaleShown, setFinaleShown] = useState(false)
-  const fanfarePlayed = useRef(false)
+  const fanfarePlayed = useRef(Boolean(terminalView))
+  const cuePlayed = useRef<number | null>(null)
+  const remaining = useRef(SCENE_FINALE_MS)
   const handleFinaleShown = useCallback(() => setFinaleShown(true), [])
 
   const sceneFinishing =
@@ -75,28 +78,48 @@ export function ExperienceDisplay({ data }: ExperienceDisplayProps) {
     if (terminalView !== "final_results") {
       // The standings end the scene early; any earlier phase starts a new game.
       setSceneFinished(terminalView === "recap_leaderboard")
+      remaining.current = SCENE_FINALE_MS
+      cuePlayed.current = null
       setFinaleShown(false)
       return
     }
     if (!sceneFinishing) return
+    if (data.mode === "flowerBattle") preloadFinaleFanfareSound()
 
     let timer: ReturnType<typeof setTimeout> | undefined
-    const schedule = () => {
+    let started: number | undefined
+    let stopped = false
+    let stop: (() => void) | undefined
+    const pause = () => {
       clearTimeout(timer)
-      // Pixi stops ticking in a hidden tab. A ready scene can finish on return.
-      if (sceneReady && document.visibilityState === "hidden") return
-      timer = setTimeout(
-        () => setSceneFinished(true),
-        finaleShown ? SCENE_FINALE_MS : SCENE_FINALE_MAX_WAIT_MS,
-      )
+      if (started !== undefined) remaining.current -= performance.now() - started
+      started = undefined
+      stop?.()
+      stop = undefined
+    }
+    const schedule = () => {
+      if (stopped) return
+      pause()
+      if ((sceneReady || finaleShown) && document.visibilityState === "hidden") return
+      if (finaleShown) {
+        started = performance.now()
+        const revision = data.revision ?? 0
+        if (cuePlayed.current !== revision) {
+          cuePlayed.current = revision
+          stop = fireFeedback(data.mode === "flowerBattle" ? "achievement" : "game-win")
+        }
+      }
+      timer = setTimeout(() => setSceneFinished(true),
+        finaleShown ? remaining.current : SCENE_FINALE_MAX_WAIT_MS)
     }
     schedule()
-    if (sceneReady) document.addEventListener("visibilitychange", schedule)
+    document.addEventListener("visibilitychange", schedule)
     return () => {
-      clearTimeout(timer)
-      if (sceneReady) document.removeEventListener("visibilitychange", schedule)
+      stopped = true
+      pause()
+      document.removeEventListener("visibilitychange", schedule)
     }
-  }, [terminalView, sceneFinishing, sceneReady, finaleShown])
+  }, [terminalView, sceneFinishing, sceneReady, finaleShown, data.mode, data.revision])
 
   const showFinalResults = terminalView === "final_results" && !sceneFinishing
   const hasResults = Boolean(data.resultsProjection)
@@ -104,7 +127,7 @@ export function ExperienceDisplay({ data }: ExperienceDisplayProps) {
     if (!terminalView) fanfarePlayed.current = false
     if (data.mode === "flowerBattle" && showFinalResults && hasResults && !fanfarePlayed.current) {
       fanfarePlayed.current = true
-      playFinaleFanfareSound()
+      return playFinaleFanfareSound()
     }
   }, [data.mode, terminalView, showFinalResults, hasResults])
 
@@ -160,8 +183,8 @@ export function ExperienceDisplay({ data }: ExperienceDisplayProps) {
         </p>
         <div className="h-1 w-64 rounded-full bg-surface-2">
           <div
-            className="h-1 rounded-full bg-brand-primary transition-all"
-            style={{ width: `${progressPct}%` }}
+            className="h-1 origin-left rounded-full bg-brand-primary motion-safe:transition-transform motion-safe:duration-200 motion-safe:ease-out"
+            style={{ transform: `scaleX(${progressPct / 100})` }}
           />
         </div>
       </div>

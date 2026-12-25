@@ -181,6 +181,7 @@ interface SplashParticle {
 }
 
 interface EffectSlot {
+  fading?: boolean
   icon: Sprite
   glow: Sprite
   active: boolean
@@ -305,6 +306,7 @@ export class GardenPowerupEffectController {
     const slot = this.pool.find((s) => s.kind === kind) ?? this.pool[0]
     if (!slot) return
 
+    slot.fading = false
     slot.kind = kind
     slot.baseX = x
     slot.baseY = y + POWERUP_EFFECT_ANCHOR_Y_OFFSET
@@ -353,7 +355,16 @@ export class GardenPowerupEffectController {
       droplet.vy = -150 - ((seed + i * 41) % 100)
       droplet.active = true
       droplet.sprite.position.set(droplet.x, droplet.y)
+      droplet.sprite.alpha = 1
       droplet.sprite.visible = true
+    }
+  }
+
+  cancel(kind: PowerupEffectKind): void {
+    for (const slot of this.pool) {
+      if (!slot.active || slot.kind !== kind) continue
+      slot.fading = true
+      slot.lifetimeMs = Math.min(slot.lifetimeMs, slot.ageMs + 120)
     }
   }
 
@@ -363,7 +374,16 @@ export class GardenPowerupEffectController {
     const dtSec = dt / 1000
     for (const slot of this.pool) {
       if (!slot.active) continue
+      const remaining = slot.lifetimeMs - slot.ageMs
       slot.ageMs += dt
+      if (slot.fading && remaining > dt) {
+        const factor = 1 - dt / remaining
+        slot.icon.alpha *= factor
+        slot.glow.alpha *= factor
+        for (const drop of slot.droplets) drop.sprite.alpha *= factor
+        for (const splash of slot.splashParticles) splash.sprite.alpha *= factor
+        continue
+      }
 
       if (slot.kind === "acid_rain") {
         this.updateDroplets(slot, dtSec)

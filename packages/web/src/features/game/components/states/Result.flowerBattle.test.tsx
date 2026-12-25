@@ -49,6 +49,8 @@ vi.mock("@razzoozle/web/features/game/utils/firstCorrectSound", () => ({
 }))
 
 vi.mock("@razzoozle/web/features/game/utils/haptics", () => ({
+  hapticTap: vi.fn(),
+  hapticCountdown: vi.fn(),
   hapticAchievement: vi.fn(),
   hapticError: vi.fn(),
   hapticSuccess: vi.fn(),

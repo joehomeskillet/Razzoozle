@@ -8,8 +8,7 @@ import { WordCloudDisplay } from "@razzoozle/web/features/game/components/answer
 import RoundRecapStrip from "@razzoozle/web/features/game/recap/RoundRecapStrip"
 import { useAnswerStore } from "@razzoozle/web/features/game/stores/answer"
 import { usePlayerStore } from "@razzoozle/web/features/game/stores/player"
-import { useSoundStore } from "@razzoozle/web/features/game/stores/sound"
-import { useSoundUrl } from "@razzoozle/web/features/game/utils/sfx"
+import { playAudio } from "@razzoozle/web/features/experience-kit/feedback/experienceFeedbackService"
 import { playFirstCorrectSound } from "@razzoozle/web/features/game/utils/firstCorrectSound"
 import {
   hapticAchievement,
@@ -27,7 +26,6 @@ import { fireTierConfetti } from "@razzoozle/web/features/game/utils/confetti"
 import { useReveal } from "@razzoozle/web/features/game/animation/presets"
 import { useEffect, useRef } from "react"
 import { useTranslation } from "react-i18next"
-import useSound from "use-sound"
 import { motion } from "motion/react"
 import clsx from "clsx"
 
@@ -81,11 +79,11 @@ const Result = ({
   const submittedSlotIndices = useAnswerStore((s) => s.submittedSlotIndices)
   const submittedChunks =
     useAnswerStore((s) => s.submittedChunks) ?? EMPTY_CHUNKS
-  const muted = useSoundStore((s) => s.muted)
   const { t } = useTranslation()
   const rankKey = rankKeyFor(rank)
   const reveal = useReveal()
   const reduced = reveal.reduced
+  const answerFired = useRef(false)
   const achievementsFired = useRef(false)
   const slotCorrectAnswers =
     correctOptions?.length === submittedChunks.length
@@ -121,56 +119,28 @@ const Result = ({
   // Hide round recap for players; only managers/presenters see the highlights
   const showRoundRecap = audience !== "player"
 
-  const resultsUrl = useSoundUrl("results")
-  const boumpUrl = useSoundUrl("boump")
-  const bronzeUrl = useSoundUrl("tierBronze")
-  const silverUrl = useSoundUrl("tierSilver")
-  const goldUrl = useSoundUrl("tierGold")
-  const diamantUrl = useSoundUrl("tierDiamant")
-  const [sfxResults] = useSound(resultsUrl, {
-    volume: 0.2,
-    soundEnabled: !muted,
-  })
-  // Wrong-answer chime — reuse the existing boump asset (mirrors SoloAnswers).
-  const [sfxWrong] = useSound(boumpUrl, {
-    volume: 0.3,
-    soundEnabled: !muted,
-  })
-  const [sfxBronze] = useSound(bronzeUrl, {
-    volume: 0.4,
-    soundEnabled: !muted,
-  })
-  const [sfxSilver] = useSound(silverUrl, {
-    volume: 0.4,
-    soundEnabled: !muted,
-  })
-  const [sfxGold] = useSound(goldUrl, {
-    volume: 0.4,
-    soundEnabled: !muted,
-  })
-  const [sfxDiamant] = useSound(diamantUrl, {
-    volume: 0.4,
-    soundEnabled: !muted,
-  })
-
   useEffect(() => {
+    if (answerFired.current) return
+    answerFired.current = true
     player.updatePoints(myPoints)
+    if (document.hidden) return
 
     // Correct/wrong answer chime — mirrors the SoloAnswers sound pattern:
     // correct → champions sting (first) or results chime, wrong → boump.
     // playFirstCorrectSound() is itself gated on the mute store.
     if (firstCorrect) {
-      playFirstCorrectSound()
+      const stop = playFirstCorrectSound()
       hapticWin()
+      return stop
     } else if (correct) {
-      sfxResults()
       hapticSuccess()
+      return playAudio("results", 0.2)
     } else if (!poll) {
-      sfxWrong()
       hapticError()
+      return playAudio("boump", 0.3)
     }
     // oxlint-disable-next-line
-  }, [sfxResults])
+  }, [])
 
   useEffect(() => {
     const ids = achievements ?? []
@@ -178,6 +148,7 @@ const Result = ({
     achievementsFired.current = true
 
     persistAchievements(ids)
+    if (document.hidden) return
 
     // Play the highest tier chime once
     const tiers = ids
@@ -185,26 +156,16 @@ const Result = ({
       .filter((t): t is NonNullable<typeof t> => t !== undefined)
     const top = highestTier(tiers)
 
-    if (top === "diamant") {
-      sfxDiamant()
-      hapticAchievement("diamant")
-    } else if (top === "gold") {
-      sfxGold()
-      hapticAchievement("gold")
-    } else if (top === "silver") {
-      sfxSilver()
-      hapticAchievement("silver")
-    } else if (top === "bronze") {
-      sfxBronze()
-      hapticAchievement("bronze")
+    if (!top) return
+    const slots = { bronze: "tierBronze", silver: "tierSilver", gold: "tierGold", diamant: "tierDiamant" } as const
+    hapticAchievement(top)
+    const stop = playAudio(slots[top], 0.4)
+    const controller = new AbortController()
+    void fireTierConfetti(ids, reduced, controller.signal)
+    return () => {
+      controller.abort()
+      stop?.()
     }
-
-    // Small delay so the popup animation starts first
-    const timer = setTimeout(() => {
-      fireTierConfetti(ids, reduced)
-    }, 300)
-
-    return () => clearTimeout(timer)
     // oxlint-disable-next-line
   }, [])
 

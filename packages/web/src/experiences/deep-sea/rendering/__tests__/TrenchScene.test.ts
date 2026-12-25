@@ -186,15 +186,38 @@ describe("createTrenchScene", () => {
     scene.updateSnapshot({ players: [player({ progress: 0 })], background: BACKGROUND })
     expect(boostSpy).not.toHaveBeenCalled()
 
-    scene.updateSnapshot({ players: [player({ progress: 0.2 })], background: BACKGROUND })
+    scene.updateSnapshot({ players: [player({ progress: 0.08 })], phase: "resolution", background: BACKGROUND })
     expect(boostSpy).toHaveBeenCalledTimes(1)
 
     // Unchanged again at the new value — no repeat boost.
-    scene.updateSnapshot({ players: [player({ progress: 0.2 })], background: BACKGROUND })
+    scene.updateSnapshot({ players: [player({ progress: 0.08 })], phase: "resolution", background: BACKGROUND })
     expect(boostSpy).toHaveBeenCalledTimes(1)
 
     scene.destroy()
     boostSpy.mockRestore()
+  })
+
+  it("keeps the leader in view on the first score and the label upright", () => {
+    const { app, tick } = fakeApp()
+    const scene = createTrenchScene(app, { palette: TEST_PALETTE })
+    for (const progress of [0, 1]) {
+      scene.updateSnapshot({ players: [player({ progress })], background: BACKGROUND, phase: "resolution" })
+    }
+    tick(33)
+    const leader = fishLayer(scene).children[0]!
+    expect(leader.x - scene.getE2EIdentity().cameraX).toBeCloseTo(1280)
+    expect(leader.rotation).toBe(0)
+    scene.destroy()
+  })
+
+  it.each([[0.12, 12, 1152], [1, 20, 1280]])("keeps a jumping leader on screen at progress %s with %s sections", (progress, questionCount, screenX) => {
+    const { app } = fakeApp()
+    const scene = createTrenchScene(app, { palette: TEST_PALETTE })
+    for (const value of [0, progress]) {
+      scene.updateSnapshot({ players: [player({ progress: value })], questionCount, background: BACKGROUND, phase: "resolution" })
+    }
+    expect(fishLayer(scene).children[0]!.x - scene.getE2EIdentity().cameraX).toBeCloseTo(screenX)
+    scene.destroy()
   })
 
   it("fires shake exactly once on a lastCorrect false flank", () => {
@@ -333,7 +356,7 @@ describe("createTrenchScene", () => {
     expect(scene.arePlayersSettled()).toBe(true)
 
     scene.updateSnapshot({
-      players: [player({ playerId: "a", progress: 0.4 })],
+      players: [player({ playerId: "a", progress: 0.08 })], phase: "resolution",
       background: BACKGROUND,
     })
     expect(scene.arePlayersSettled()).toBe(false)

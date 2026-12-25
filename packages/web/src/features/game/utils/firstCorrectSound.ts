@@ -27,7 +27,7 @@ export const preloadFirstCorrectSound = () => {
 export const playFirstCorrectSound = () => {
   // Respect the global mute toggle. Read straight from the store (this is a
   // plain module fn, not a hook) so it stays in sync with the useSound calls.
-  if (useSoundStore.getState().muted) {
+  if (useSoundStore.getState().muted || globalThis.document?.hidden) {
     return
   }
 
@@ -39,5 +39,6 @@ export const playFirstCorrectSound = () => {
       // Ignore autoplay rejection and missing-asset (404) rejections — the
       // chime is optional and must degrade silently.
     })
+    return () => audio?.pause()
   }
 }

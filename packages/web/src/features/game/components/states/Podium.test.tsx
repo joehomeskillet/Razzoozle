@@ -53,6 +53,10 @@ vi.mock("@razzoozle/web/features/game/animation/presets", async (original) => ({
   }),
 }))
 
+vi.mock("@razzoozle/web/features/game/components/AchievementMedal", () => ({
+  default: ({ id }: { id: string }) => id,
+}))
+
 vi.mock("use-sound", () => ({
   default: () => [vi.fn(), { stop: vi.fn() }],
 }))
@@ -91,6 +95,35 @@ describe("Podium standings toggle", () => {
   afterEach(async () => {
     await resetHarness()
     useManagerStore.setState({ terminalView: null })
+  })
+
+  it("pauses automatic medals for reduced motion and a hidden tab", async () => {
+    const media = { matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() }
+    vi.stubGlobal("matchMedia", () => media)
+    vi.useFakeTimers()
+    const starts = vi.spyOn(globalThis, "setInterval")
+    const stops = vi.spyOn(globalThis, "clearInterval")
+    const achievements = ["first_correct", "participation", "lucky_guess", "speed_demon"]
+    motionPref.reduced = true
+    try {
+      const top = [{ ...basePlayer("Alice", 300), achievements }]
+      await mount(<Podium data={{ ...base, autoMode: true, top }} />)
+      expect(starts).not.toHaveBeenCalledWith(expect.any(Function), 3000)
+      media.matches = false
+      media.addEventListener.mock.calls[0]![1]()
+      expect(starts).toHaveBeenCalledWith(expect.any(Function), 3000)
+      const timer = starts.mock.results.at(-1)!.value
+      Object.assign(document, { hidden: true })
+      const visibility = vi.mocked(document.addEventListener).mock.calls.find(([name]) => name === "visibilitychange")
+      const onVisibility = visibility![1] as () => void
+      onVisibility()
+      expect(stops).toHaveBeenCalledWith(timer)
+      expect(starts).toHaveBeenCalledTimes(1)
+    } finally {
+      motionPref.reduced = false
+      starts.mockRestore()
+      stops.mockRestore()
+    }
   })
 
   it("returns to the same podium without enabling the heading entrance again", async () => {
