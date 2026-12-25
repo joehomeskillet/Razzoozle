@@ -46,8 +46,9 @@ export function QuestionStage({
         className={`mx-auto inline-flex w-full max-w-7xl flex-1 flex-col items-center gap-(--game-space-5) lg:max-w-[85vw] ${
           fitContent
             ? `min-h-16 justify-center-safe overflow-y-auto overscroll-contain [&>*]:shrink-0
-               has-[>div>img]:min-h-36 has-[>div>img]:gap-2 has-[>div>img]:[&>h2]:min-h-9
-               has-[>div>img]:[&>h2]:shrink has-[>div>img]:[&>h2]:overflow-y-auto
+               has-[>div>:is(img,video,audio)]:min-h-min has-[>div>:is(img,video,audio)]:gap-2
+               has-[>div>:is(img,video,audio)]:[&>h2]:max-h-[calc(3lh+0.25rem)]
+               has-[>div>:is(img,video,audio)]:[&>h2]:overflow-y-auto has-[>div>:is(img,video,audio)]:[&>h2]:pb-1
                [@media(height<34rem)]:min-h-min [@media(height<34rem)]:overflow-visible`
             : "min-h-0 justify-center"
         }`}
@@ -64,8 +65,13 @@ export function QuestionStage({
           <motion.div
             variants={reveal.item()}
             className={fitContent
-              ? `w-full has-[>img]:min-h-24 has-[>img]:max-h-60 has-[>img]:flex-1
-                 sm:has-[>img]:max-h-100 [&>img]:h-full [&>img]:max-h-full [&>img]:w-full [&>img]:object-contain`
+              ? `relative w-full has-[>img]:min-h-24 has-[>video]:min-h-32
+                 has-[>:is(img,video)]:max-h-60 has-[>:is(img,video)]:flex-1
+                 sm:has-[>:is(img,video)]:max-h-100
+                 [@media(height>=34rem)]:sm:has-[>:is(img,video)]:min-h-[clamp(11rem,calc(100dvh-30rem),15rem)]
+                 [&>:is(img,video)]:absolute [&>:is(img,video)]:inset-0 [&>:is(img,video)]:m-auto
+                 [&>:is(img,video)]:h-full [&>:is(img,video)]:max-w-full [&>:is(img,video)]:object-contain
+                 [&>video]:p-0 [&>audio]:mx-auto [&>audio]:my-0 [&>audio]:block [&>audio]:w-full [&>audio]:max-w-75`
               : "w-full"}
           >
             {media}

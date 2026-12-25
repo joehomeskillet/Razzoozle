@@ -428,7 +428,8 @@ const SoloAnswers = ({ quizzId, question }: Props) => {
            [&>div>div]:w-auto [&>div>div]:place-self-center`
         : `[@media(height>=34rem)]:[&>div>button[data-testid$=-submit]]:sticky
            [&>div>button[data-testid$=-submit]]:bottom-0 [&>div>button[data-testid$=-submit]]:z-10
-           [@media(height>=34rem)]:[&>div>form]:sticky [&>div>form]:top-0 [&>div>form]:z-10 [&>div>form]:bg-surface-1`}>
+           [@media(height>=34rem)]:[&>div>form]:sticky [&>div>form]:top-0 [&>div>form]:z-10 [&>div>form]:bg-surface-1
+           ${question.media ? "lg:[&_[data-testid^=solo-choice-tile-]>button]:py-1" : ""}`}>
         {isTypeAnswer ? (
           <TypeAnswerInput
             value={textAnswer}

@@ -622,6 +622,9 @@ const fixtureImage = (width: number, height: number) => ({
   url: `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"><rect width="100%" height="100%" fill="navy"/></svg>`)}`,
 })
 
+// One silent PCM sample so Chromium renders the native audio controls.
+const silentAudio = "data:audio/wav;base64,UklGRiYAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQIAAAAAAA=="
+
 const checkAnswerUrl = `${FIXTURE_URL}api/quizz/quiz-1/check-answer`
 
 test.describe("solo review regressions", () => {
@@ -670,37 +673,58 @@ test.describe("solo review regressions", () => {
     }
   }
 
-  for (const { height, type } of [
-    { height: 667, type: "multiple-select" },
-    { height: 667, type: "matching" },
-    { height: 553, type: "matching" },
+  for (const { width, height, type, media, minHeight } of [
+    { width: 375, height: 667, type: "multiple-select", media: "image", minHeight: 96 },
+    { width: 375, height: 667, type: "matching", media: "image", minHeight: 96 },
+    { width: 375, height: 553, type: "matching", media: "image", minHeight: 96 },
+    { width: 1280, height: 720, type: "choice", media: "image", minHeight: 240 },
+    { width: 375, height: 667, type: "multiple-select", media: "video", minHeight: 128 },
+    { width: 375, height: 553, type: "multiple-select", media: "video", minHeight: 128 },
+    { width: 1280, height: 720, type: "multiple-select", media: "video", minHeight: 240 },
+    { width: 1366, height: 650, type: "choice", media: "video", minHeight: 176 },
+    { width: 375, height: 667, type: "multiple-select", media: "audio", minHeight: 54 },
+    { width: 1280, height: 720, type: "multiple-select", media: "audio", minHeight: 54 },
   ]) {
-    test(`question image stays fully visible with ${type} at 375x${height}`, async ({ page }) => {
+    test(`question ${media} and heading fit with ${type} at ${width}x${height}`, async ({ page }) => {
       const answers = ["Bern", "Basel", "Luzern", "Zürich"]
-      await openBoard(page, { width: 375, height }, "solo", {
-        question: "Welche Antwort passt?",
+      await openBoard(page, { width, height }, "solo", {
+        question: "Welche dieser Städte  \nliegen direkt an der Aare?",
         type,
-        media: fixtureImage(800, 600),
-        answers: answers.map((answer) => `${answer} ${"liegt in Europa ".repeat(8)}`),
+        media: media === "image" ? fixtureImage(800, 600) : { type: media, url: media === "audio" ? silentAudio : "" },
+        answers: type === "multiple-select" ? answers.map((answer) => `${answer} ${"liegt in Europa ".repeat(8)}`) : answers,
         leftItems: ["Schweiz", "Frankreich", "Italien"].map((label) => ({ label, options: answers })),
       })
-      const image = page.getByRole("img", { name: "Welche Antwort passt?" })
-      const submit = page.getByTestId(type === "matching" ? "solo-slot-submit" : "solo-multiple-select-submit")
-      await expect.poll(() => image.evaluate((el: HTMLImageElement) => el.naturalWidth)).toBe(800)
-      const mediaBounds = await image.evaluate((el) => {
-        const image = el.getBoundingClientRect()
+      const heading = page.getByTestId("question-text")
+      const player = heading.locator("..").locator(media === "image" ? "img" : media)
+      const action = page.getByTestId(type === "choice" ? "solo-choice-tile-0"
+        : type === "matching" ? "solo-slot-submit" : "solo-multiple-select-submit")
+      await expect(player).toBeVisible()
+      if (media === "image") {
+        await expect.poll(() => player.evaluate((el: HTMLImageElement) => el.naturalWidth)).toBe(800)
+      }
+      const mediaBounds = await player.evaluate((el) => {
+        const frame = el.getBoundingClientRect()
         const question = el.parentElement!.parentElement!.getBoundingClientRect()
         return {
-          imageHeight: Math.round(image.height),
-          questionHeight: Math.round(question.height),
-          visibleHeight: Math.max(0, Math.round(Math.min(image.bottom, question.bottom) - Math.max(image.top, question.top))),
+          height: Math.round(frame.height),
+          visibleHeight: Math.max(0, Math.round(Math.min(frame.bottom, question.bottom) - Math.max(frame.top, question.top))),
         }
       })
-      console.log(`375x${height} ${type}: ${JSON.stringify(mediaBounds)}`)
-      expect(mediaBounds.visibleHeight).toBeGreaterThanOrEqual(96)
-      expect(await hiddenEdges(image)).toEqual([])
-      expect(await hiddenEdges(submit)).toEqual([])
-      expect(await scrollOffset(submit)).toBe(0)
+      const headingBounds = await heading.evaluate((el) => ({
+        height: el.clientHeight,
+        contentHeight: el.scrollHeight,
+        lineHeight: Number.parseFloat(getComputedStyle(el).lineHeight),
+      }))
+      const offset = await scrollOffset(action)
+      console.log(`${width}x${height} ${media}/${type}: media=${mediaBounds.visibleHeight}/${mediaBounds.height}px, heading=${headingBounds.height}/${headingBounds.contentHeight}px, scroll=${offset}`)
+      expect(mediaBounds.height).toBeGreaterThanOrEqual(minHeight)
+      expect(mediaBounds.visibleHeight).toBe(mediaBounds.height)
+      expect(headingBounds.contentHeight).toBeGreaterThan(headingBounds.lineHeight)
+      expect(headingBounds.height).toBe(headingBounds.contentHeight)
+      for (const part of [player, heading, page.getByRole("timer"), action]) {
+        expect(await hiddenEdges(part)).toEqual([])
+        expect(await scrollOffset(part)).toBe(0)
+      }
     })
   }
 
