@@ -143,4 +143,28 @@ describe("Room lobby layout and waiting state (AG-02)", () => {
     expect(qrIndex).toBeGreaterThan(-1)
     expect(counterIndex).toBeLessThan(qrIndex)
   })
+
+  it("groups the 6-digit PIN visually into 3+3 while keeping exact textContent", () => {
+    const html = renderRoom()
+    const match = /data-testid="game-pin"[^>]*>([\s\S]*?)<\/p>/.exec(html)
+    expect(match?.[1]).toContain("<span>123</span>")
+    expect(match?.[1]).toContain('<span class="ml-[0.22em]">456</span>')
+    expect(match?.[1].replace(/<[^>]+>/g, "")).toBe("123456")
+  })
+
+  it("shows four team count chips only when players have team assignments", () => {
+    expect(renderRoom()).not.toContain('data-testid="team-roster-counts"')
+
+    useManagerStore.getState().setPlayers([
+      { ...makePlayer(1), teamId: "red" },
+      { ...makePlayer(2), teamId: "red" },
+      { ...makePlayer(3), teamId: "blue" },
+    ])
+    const html = renderRoom()
+    expect(html).toContain('data-testid="team-roster-counts"')
+    expect(html).toContain("game:teams.red: 2")
+    expect(html).toContain("game:teams.blue: 1")
+    expect(html).toContain("game:teams.green: 0")
+    expect(html).toContain("game:teams.yellow: 0")
+  })
 })

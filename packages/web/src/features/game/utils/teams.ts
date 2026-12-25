@@ -74,26 +74,33 @@ const DOT: Record<Team, string> = {
 // Leaderboard tint (TeamLeaderboard.tsx): pale panel bg + dark text + solid
 // bar. The pale bg is derived from the base token via color-mix (was the old
 // `*-100` tints) so it stays themeable without a separate token.
-const COLOR: Record<Team, { bg: string; text: string; bar: string }> = {
+const COLOR: Record<
+  Team,
+  { bg: string; text: string; bar: string; badgeText: string }
+> = {
   red: {
     bg: "bg-team-red-soft",
     text: "text-[var(--team-red-text)]",
     bar: "bg-[var(--team-red)]",
+    badgeText: "text-white",
   },
   blue: {
     bg: "bg-team-blue-soft",
     text: "text-[var(--team-blue-text)]",
     bar: "bg-[var(--team-blue)]",
+    badgeText: "text-white",
   },
   green: {
     bg: "bg-team-green-soft",
     text: "text-[var(--team-green-text)]",
     bar: "bg-[var(--team-green)]",
+    badgeText: "text-[color:var(--color-field-ink)]",
   },
   yellow: {
     bg: "bg-team-yellow-soft",
     text: "text-[var(--team-yellow-text)]",
     bar: "bg-[var(--team-yellow)]",
+    badgeText: "text-[color:var(--color-field-ink)]",
   },
 }
 
@@ -102,6 +109,7 @@ const COLOR_FALLBACK = {
   bg: "bg-gray-100",
   text: "text-gray-800",
   bar: "bg-gray-400",
+  badgeText: "text-[color:var(--color-field-ink)]",
 }
 
 export const teamSwatch = (team: Team) => SWATCH[team]

@@ -33,7 +33,7 @@
   --color-primary: #7c3aed;
   --color-secondary: #2e1065;
   --color-text: #ffffff;
-  --color-accent: #FF2D6E;
+  --color-accent: #ff9900;
   --font-display: "Rubik Variable", sans-serif;
 
   /* One-shot UI motion. Keyframes, because Chrome 100 and iOS 16 have no @starting-style. */

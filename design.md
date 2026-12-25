@@ -23,7 +23,7 @@ The two o’s in Razzoozle form a pair of eyes. Use the full wordmark for entry,
 - **Small screens.** Keep interactive targets at least 44 px. Fit the PIN, message and action in the visual viewport with the keyboard open at 375 × 667. Support Chrome 100 and iOS 16.0.
 - **Static assets.** Generate launcher PNGs from `public/icon.svg` and the maskable PNG from `public/icon-maskable.svg`. The offline page embeds the bundled wordmark at build time. These assets and link previews use the default brand.
 
-**Canonical accent = AMBER `#ff9900`.** The live/canonical accent default is amber `#ff9900`, set by the `packages/common` theme defaults (`types/theme.ts` + `validators/theme.ts` → `accentColor`) and applied at runtime by `applyTheme`. The `#FF2D6E` value in `index.css` (`@theme { --color-accent }`) is an **unused static seed only** — it is NOT the live accent and is overwritten on every theme apply. (Decision: amber stays.)
+**Canonical accent = AMBER `#ff9900`.** Both the `index.css` (`@theme { --color-accent }`) seed and the `packages/common` theme defaults (`types/theme.ts` + `validators/theme.ts` → `accentColor`) use amber `#ff9900`, applied at runtime by `applyTheme`. (Decision: amber stays.)
 
 ---
 
@@ -63,7 +63,7 @@ Components must read the CSS var — **never the literal**.
 | `--primary-contrast-text` | `white` by default | Text on the primary fill, derived from the active primary colour by `applyTheme`. Use `text-primary-contrast-text`. |
 | `--primary-readable` | Field ink until theme apply | Primary foreground for light surfaces. Use `text-primary-readable`. |
 | `--color-secondary` | `#2e1065` | Dark ink, headings. |
-| `--color-accent` (amber) | runtime `#ff9900` | **RUNTIME-themeable.** Canonical accent default `#ff9900` (set in `packages/common` + `applyTheme`). The `#FF2D6E` in `index.css @theme` is an unused static seed, overwritten on apply. Use ink/contrast text on accent fills (`--accent-contrast-text`); **NEVER white-on-accent on cream surfaces** (podium/stage white-on-accent is an accepted STAGE convention — see §7). ⚠️ |
+| `--color-accent` (amber) | `#ff9900` | **RUNTIME-themeable.** Canonical accent default `#ff9900` (set in `index.css @theme`, `packages/common`, and `applyTheme`). Use ink/contrast text on accent fills (`--accent-contrast-text`); **NEVER white-on-accent on cream surfaces** (podium/stage white-on-accent is an accepted STAGE convention — see §7). ⚠️ |
 | `--color-field-cream` | `#F4F1EA` | **STATIC (`:root`-only).** Front-of-house background. |
 | `--color-field-ink` | `#0E1120` | **STATIC (`:root`-only).** Stage background. |
 | `--game-fg` | `:root` default `#ffffff`; **shell sets `#0E1120`** | **STATIC (no theme field).** Set by the shell, not the theme. `GameWrapper` (player **and** manager) and `solo.tsx` force `--game-fg: #0E1120` (ink) for the cream-converted game surfaces. Any NEW cream shell MUST set `--game-fg: #0E1120` itself — the bare `:root` default is white and renders invisible on cream. ⚠️ |

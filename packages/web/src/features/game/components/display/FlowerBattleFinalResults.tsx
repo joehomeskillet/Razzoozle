@@ -123,7 +123,7 @@ export function FlowerBattleFinalResults({
               </span>
               <span
                 aria-hidden="true"
-                className="bg-accent absolute inset-x-5 bottom-0 h-1 rounded-t-full"
+                className={`${dot || "bg-brand-accent"} absolute inset-x-5 bottom-0 h-1 rounded-t-full`}
               />
             </li>
           )

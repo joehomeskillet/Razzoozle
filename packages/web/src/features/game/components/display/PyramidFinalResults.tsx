@@ -10,7 +10,12 @@ export interface PyramidFinalResultsProps {
   className?: string
 }
 
-const STEP_WIDTHS = ["w-full", "w-11/12", "w-10/12", "w-9/12"] as const
+const STEP_WIDTHS = [
+  "w-full sm:w-9/12",
+  "w-full sm:w-10/12",
+  "w-full sm:w-11/12",
+  "w-full",
+] as const
 
 const compareText = (left: string, right: string): number => {
   if (left < right) return -1
@@ -87,12 +92,12 @@ export function PyramidFinalResults({
       >
         {rows.map((row, index) => {
           const stepWidth =
-            STEP_WIDTHS[Math.min(index, STEP_WIDTHS.length - 1)] ?? "w-9/12"
+            STEP_WIDTHS[Math.min(index, STEP_WIDTHS.length - 1)] ?? "w-full"
           const dot = teams.length > 0 && teamDot(row.key)
           return (
             <li
               key={row.key}
-              className={`${stepWidth} border-primary/40 bg-primary/20 relative ms-auto flex shrink-0 items-center gap-2 overflow-hidden rounded-theme border px-3 py-3 text-start sm:gap-4 sm:px-5`}
+              className={`${stepWidth} border-primary/40 bg-primary/20 relative mx-auto flex shrink-0 items-center gap-2 overflow-hidden rounded-theme border px-3 py-3 text-start sm:gap-4 sm:px-5`}
             >
               <span className="bg-brand-primary text-primary-contrast-text flex size-9 shrink-0 items-center justify-center rounded-lg text-lg font-extrabold tabular-nums sm:size-12 sm:text-2xl lg:size-16 lg:text-4xl">
                 <span className="sr-only">
@@ -115,7 +120,7 @@ export function PyramidFinalResults({
               </span>
               <span
                 aria-hidden="true"
-                className="bg-accent absolute inset-x-0 bottom-0 h-1"
+                className={`${dot || "bg-brand-accent"} absolute inset-x-0 bottom-0 h-1`}
               />
             </li>
           )

@@ -67,4 +67,23 @@ describe("DeepSeaFinalResults", () => {
     expect(markup).toMatch(/<ol[^>]*aria-live="polite"/)
     expect(markup.match(/<li/g) ?? []).toHaveLength(0)
   })
+
+  it("flows column-first for 4+ players and highlights top 3 with tier borders", async () => {
+    const markup = await renderResults({
+      displayResults: [
+        { username: "One", points: 400, rank: 1 },
+        { username: "Two", points: 300, rank: 2 },
+        { username: "Three", points: 200, rank: 3 },
+        { username: "Four", points: 100, rank: 4 },
+      ],
+    })
+
+    expect(markup).toContain("lg:grid-flow-col")
+    expect(markup).toContain("grid-template-rows:repeat(2, auto)")
+    const rows = markup.split("<li ").slice(1)
+    expect(rows[0]).toContain("border-l-8 border-l-tier-gold")
+    expect(rows[1]).toContain("border-l-8 border-l-tier-silver")
+    expect(rows[2]).toContain("border-l-8 border-l-tier-bronze")
+    expect(rows[3]).not.toContain("border-l-8")
+  })
 })

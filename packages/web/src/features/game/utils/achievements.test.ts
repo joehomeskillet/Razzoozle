@@ -10,6 +10,11 @@
 
 import { describe, expect, it } from "vitest"
 import {
+  ACHIEVEMENT_GLYPH,
+  FALLBACK_GLYPH,
+  getAchievementVisual,
+} from "../achievements/achievementVisuals"
+import {
   ACHIEVEMENT_META,
   type AchievementTier,
   getAchievementDisplay,
@@ -89,6 +94,13 @@ describe("ACHIEVEMENT_META catalog", () => {
     expect(ACHIEVEMENT_META.streak_5.tier).toBe("gold")
     expect(ACHIEVEMENT_META.streak_10.tier).toBe("diamant")
     expect(ACHIEVEMENT_META.speedy_gonzales.tier).toBe("diamant")
+  })
+
+  it("maps every achievement (including underdog) in ACHIEVEMENT_GLYPH", () => {
+    for (const id of Object.keys(ACHIEVEMENT_META)) {
+      expect(ACHIEVEMENT_GLYPH[id], `missing ACHIEVEMENT_GLYPH entry for ${id}`).toBeTruthy()
+    }
+    expect(getAchievementVisual("underdog").glyph).not.toBe(FALLBACK_GLYPH)
   })
 })
 

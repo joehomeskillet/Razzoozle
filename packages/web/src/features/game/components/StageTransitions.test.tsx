@@ -3,6 +3,7 @@ import {
   createDomDocument,
   type DomElement,
 } from "@razzoozle/web/experiences/shared/test-utils/dom-shim"
+import { ICON_PATHS } from "@razzoozle/web/features/game/achievements/iconRegistry"
 import enGame from "@razzoozle/web/locales/en/game.json"
 import { createInstance } from "i18next"
 import { act, type ReactNode } from "react"
@@ -145,11 +146,14 @@ it("reserves the banner's place from the start and flashes only the climber", as
       "climber-flash",
     )
 
-  // Rank, name and points, plus the empty line for the badges still to come.
-  const rowParts = (name: string) =>
-    find(container, "data-testid", `leaderboard-row-${name}`)!.children.length
-  expect(rowParts("Cy")).toBe(2)
-  expect(rowParts("Ada")).toBe(1)
+  // Rank, name and points in one main row, with the inline badge container
+  // reserved on Cy from the start (no separate second block line below).
+  const rowEl = (name: string) =>
+    find(container, "data-testid", `leaderboard-row-${name}`)!
+  expect(rowEl("Cy").children.length).toBe(1)
+  expect(rowEl("Ada").children.length).toBe(1)
+  expect(find(rowEl("Cy"), "data-testid", "leaderboard-row-achievements")).toBeDefined()
+  expect(find(rowEl("Ada"), "data-testid", "leaderboard-row-achievements")).toBeUndefined()
   expect(slot().children).toHaveLength(0)
   expect(flash("Cy")).toBeUndefined()
 
@@ -169,6 +173,29 @@ it("reserves the banner's place from the start and flashes only the climber", as
   const { style } = Reflect.get(banner, propsKey) as { style: Record<string, string> }
   expect(style["--banner"]).toMatch(/^var\(--tier-\w+\)$/)
   expect(JSON.stringify(style)).not.toContain("color-mix(")
+})
+
+it("passes the achievement id (not its translated name) to the banner medal", async () => {
+  const player = (username: string, points: number, achievements?: string[]): Player => ({
+    id: username, clientId: username, username, connected: true, points, streak: 0,
+    achievements,
+  })
+  const oldLeaderboard = [player("Ada", 100), player("Cy", 0)]
+  const leaderboard = [player("Cy", 200, ["sharpshooter"]), oldLeaderboard[0]]
+  await render(<Leaderboard data={{ oldLeaderboard, leaderboard }} />)
+
+  act(() => vi.advanceTimersByTime(1400))
+
+  const banner = find(find(container, "data-testid", "leaderboard-banner-slot")!, "role", "status")!
+  const paths = banner.children
+    .flatMap(function collect(node): DomElement[] {
+      const el = node as DomElement
+      return el.nodeType === 1 ? [el, ...el.children.flatMap(collect)] : []
+    })
+    .filter((el) => el.tagName === "PATH")
+    .map((el) => el.getAttribute("d"))
+
+  expect(paths).toContain(ICON_PATHS.gps_fixed)
 })
 
 it.each(["choice", "sentence-builder", "sequencing"] as const)(

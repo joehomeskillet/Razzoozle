@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { act, StrictMode } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
+import { paint } from "@razzoozle/web/__tests__/legacyPaint"
+import { contrastRatio, hexToRgb } from "@razzoozle/web/features/manager/components/console/contrast"
 import type { ManagerStatusDataMap } from "@razzoozle/common/types/game/status"
 import type { DomElement } from "@razzoozle/web/experiences/shared/test-utils/dom-shim"
 import { dispatchCelebration } from "@razzoozle/web/experiences/shared/celebration/ConfettiAdapter"
@@ -352,6 +354,38 @@ describe("Podium (SSR regression, WP-KIT-14 / WP-KIT-15)", () => {
   it("renders the single-winner layout without throwing", () => {
     const html = render({ top: [basePlayer("Solo", 500)] })
     expect(html).toContain("Solo")
+  })
+
+  it("keeps ranks 4+ readable without color-mix() (Chrome 100 / iOS 16.0)", async () => {
+    const html = render({
+      top: [
+        basePlayer("Alice", 500),
+        basePlayer("Bob", 400),
+        basePlayer("Cleo", 300),
+        basePlayer("Dan", 200),
+        basePlayer("Eve", 100),
+      ],
+      endScreen: "full",
+    })
+    const rowTag = /<div[^>]*data-ranking-row[^>]*>/.exec(html)?.[0] ?? ""
+    const rowClass = /class="([^"]*)"/.exec(rowTag)?.[1] ?? ""
+    const afterRow = html.slice(html.indexOf(rowTag) + rowTag.length)
+    const rankTag = /<span[^>]*>/.exec(afterRow)?.[0] ?? ""
+    const rankClass = /class="([^"]*)"/.exec(rankTag)?.[1] ?? ""
+
+    const rowPaint = await paint(rowClass, true)
+    const rankPaint = await paint(rankClass, true)
+    expect(hexToRgb(rowPaint["background-color"] ?? "")).not.toBeNull()
+    expect(hexToRgb(rankPaint.color ?? "")).not.toBeNull()
+    expect(contrastRatio(rankPaint.color, rowPaint["background-color"])).toBeGreaterThanOrEqual(4.5)
+    expect(html).not.toContain("#4")
+  })
+
+  it("dims the bronze medal shine so the white 3 stays legible", () => {
+    const html = render()
+    const bronzeBlock = html.split(">3<")[0]!.slice(-500)
+    expect(bronzeBlock).toContain("bg-white/25")
+    expect(bronzeBlock).not.toContain("bg-white/60")
   })
 
   it("never mounts a react-confetti/canvas element during SSR (the reveal effect never runs server-side)", () => {
