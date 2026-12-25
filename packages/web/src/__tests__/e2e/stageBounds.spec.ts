@@ -781,7 +781,7 @@ for (const [index, viewport] of PLAYER_VIEWPORTS.entries()) {
   })
 }
 
-for (const viewport of [PHONE, PHONE_390]) {
+for (const viewport of PLAYER_VIEWPORTS) {
   const size = `${viewport.width}x${viewport.height}`
 
   for (const delta of [0, 50]) {
@@ -814,18 +814,24 @@ for (const viewport of [PHONE, PHONE_390]) {
     for (const id of ["push-down", "skip"] as const) {
       await expect(notices.filter({ hasText: deGame.pyramid.item[id].label })).toBeInViewport({ ratio: 1 })
     }
-    await page.waitForTimeout(500)
     await shoot(page, `items-${size}`)
   })
 }
 
-/** Player finale of an experience mode, second of three. */
 async function openFinale(page: Page, viewport: Viewport, theme?: Partial<Theme>) {
   await openStage(page, viewport, { status: "PARTY", data: null, theme })
   await receive(page, EVENTS.EXPERIENCE.TRANSITION, {
     mode: "pyramidClimb", phase: "game_complete", phaseStartedAtServerMs: 0, revision: 1, answered: 2, total: 2,
     terminalView: "final_results",
-    resultsProjection: { playerRank: 2, displayResults: ranking(3) },
+    resultsProjection: {
+      playerRank: 2,
+      displayResults: [
+        { username: "Spielerin 1", points: 24_000, rank: 1 },
+        { username: "Spielerin 2", points: 23_690, rank: 2 },
+        { username: "Lena", points: 23_690, rank: 2 },
+        { username: "Spielerin 4", points: 23_070, rank: 4 },
+      ],
+    },
   })
   await receive(page, EVENTS.GAME.STATUS, { name: "FINISHED", data: {
     subject: "Wintertiere", rank: 2, endScreen: "full",
@@ -834,12 +840,18 @@ async function openFinale(page: Page, viewport: Viewport, theme?: Partial<Theme>
   await expect(page.getByTestId("finale-container")).toBeVisible()
 }
 
-for (const viewport of [PHONE, PHONE_390, { width: 820, height: 1180 }]) {
+for (const viewport of [...PLAYER_VIEWPORTS, { width: 820, height: 1180 }]) {
   const size = `${viewport.width}x${viewport.height}`
 
   test(`an experience finale names the own rank once and leads on to the recap at ${size}`, async ({ page }) => {
     await openFinale(page, viewport)
     await expect(page.getByText("2. Platz", { exact: true })).toHaveCount(1)
+    const finale = page.getByTestId("finale-container")
+    await expect(finale.getByText("2.", { exact: true })).toHaveCount(2)
+    const ownRow = finale.locator('[aria-current="true"]')
+    await expect(ownRow).toHaveCount(1)
+    await expect(ownRow.getByText("Lena", { exact: true })).toBeVisible()
+    await expect(ownRow.getByText("2.", { exact: true })).toBeVisible()
     await shoot(page, `finale-${size}`)
     await page.locator('a[href="/submit"]').scrollIntoViewIfNeeded()
     await shoot(page, `finale-end-${size}`)
@@ -850,9 +862,12 @@ test("the submit link of the finale stays readable with a white primary colour",
   await openFinale(page, PHONE, { colorPrimary: "#ffffff" })
   const link = page.locator('a[href="/submit"]')
   await link.scrollIntoViewIfNeeded()
+  await expect(link).toHaveCSS("text-decoration-line", "underline")
   await shoot(page, "finale-end-light-375x667")
+  await page.getByTestId("player-finished-new-game").focus()
   await page.keyboard.press("Tab")
-  await link.focus()
+  await expect(link).toBeFocused()
+  await expect(link).toHaveCSS("outline-width", "2px")
   await shoot(page, "finale-end-light-focus-375x667")
   const { text, outline, field } = await link.evaluate((el) => {
     const context = document.createElement("canvas").getContext("2d")!

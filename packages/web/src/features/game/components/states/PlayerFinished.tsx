@@ -552,7 +552,7 @@ const PlayerFinished = ({
 
         <motion.a
           href="/submit"
-          className="inline-flex min-h-11 items-center rounded px-3 py-2 text-center text-base font-semibold text-[color:var(--game-fg)] underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--game-fg)]"
+          className="text-field-ink inline-flex min-h-11 items-center rounded px-3 py-2 text-center text-base font-semibold underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-field-ink"
           variants={reveal.item()}
           transition={reveal.spring}
         >

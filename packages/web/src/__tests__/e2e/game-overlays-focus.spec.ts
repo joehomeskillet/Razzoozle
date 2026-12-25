@@ -764,7 +764,8 @@ test("Vote dialogs (FlowerPowerupVote, TargetTeamVote) and PyramidItemTargetPick
 })
 
 for (const [vote, width, height] of [
-  ["powerup", 375, 667], ["powerup", 390, 844], ["target", 375, 667], ["target", 390, 844],
+  ["powerup", 375, 667], ["powerup", 390, 844], ["powerup", 440, 956],
+  ["target", 375, 667], ["target", 390, 844], ["target", 440, 956],
 ] as const) {
   test(`${vote} vote shows the remaining seconds readably on its card at ${width}x${height}`, async ({ page }) => {
     await page.setViewportSize({ width, height })
