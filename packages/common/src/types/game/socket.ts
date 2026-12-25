@@ -28,9 +28,11 @@ import type {
 } from "@razzoozle/common/types/game/experience"
 import type { Status, StatusDataMap } from "@razzoozle/common/types/game/status"
 import type { DeepSeaPlayerStatus } from "../../../../../rust/protocol/bindings/DeepSeaPlayerStatus"
+import type { LeaderboardPlayer } from "../../../../../rust/protocol/bindings/LeaderboardPlayer"
 import type { PlayerItemGranted } from "../../../../../rust/protocol/bindings/PlayerItemGranted"
 import type { PlayerItemResult } from "../../../../../rust/protocol/bindings/PlayerItemResult"
 import type { PlayerSelectConfidence } from "../../../../../rust/protocol/bindings/PlayerSelectConfidence"
+import type { PlayerUpdateLeaderboard } from "../../../../../rust/protocol/bindings/PlayerUpdateLeaderboard"
 import type { ManagerConfig } from "@razzoozle/common/types/manager"
 import type { Submission } from "@razzoozle/common/types/submission"
 import type {
@@ -42,7 +44,7 @@ import type { MediaMeta } from "@razzoozle/common/types/media"
 import type { InstalledPlugin } from "@razzoozle/common/validators/plugin"
 import type { Server as ServerIO, Socket as SocketIO } from "socket.io"
 
-export type { DeepSeaPlayerStatus, PlayerItemGranted, PlayerItemResult }
+export type { DeepSeaPlayerStatus, LeaderboardPlayer, PlayerItemGranted, PlayerItemResult }
 
 export type Server = ServerIO<ClientToServerEvents, ServerToClientEvents>
 
@@ -553,7 +555,7 @@ export interface ServerToClientEvents {
     /** Optional personalized DeepSeaEscape state for reconnect-capable clients. */
     deepSeaPlayerStatus?: DeepSeaPlayerStatus
   }) => void
-  [EVENTS.PLAYER.UPDATE_LEADERBOARD]: (_data: { leaderboard: Player[] }) => void
+  [EVENTS.PLAYER.UPDATE_LEADERBOARD]: (_data: PlayerUpdateLeaderboard) => void
   // Low-latency mode: optional ack for a submitted answer.
   [EVENTS.PLAYER.ANSWER_ACK]: (_ack: AnswerAck) => void
 

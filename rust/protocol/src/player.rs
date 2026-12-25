@@ -40,8 +40,9 @@ pub struct Player {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub team_id: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    #[ts(optional)]
+    // Read legacy snapshots. New snapshots persist this separately from the wire roster.
+    #[serde(skip_serializing)]
+    #[ts(skip)]
     pub identifier_hash: Option<String>,
 }
 
@@ -139,7 +140,39 @@ pub struct PlayerReconnectInfo {
 #[ts(export)]
 #[serde(rename_all = "camelCase")]
 pub struct PlayerUpdateLeaderboard {
-    pub leaderboard: Vec<Player>,
+    pub leaderboard: Vec<LeaderboardPlayer>,
+}
+
+/// Lobby roster row, sent to player sockets.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "camelCase")]
+pub struct LeaderboardPlayer {
+    pub id: String,
+    pub username: String,
+    pub connected: bool,
+    pub points: i32,
+    pub streak: i32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub avatar: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub team_id: Option<String>,
+}
+
+impl From<&Player> for LeaderboardPlayer {
+    fn from(player: &Player) -> Self {
+        Self {
+            id: player.id.clone(),
+            username: player.username.clone(),
+            connected: player.connected,
+            points: player.points,
+            streak: player.streak,
+            avatar: player.avatar.clone(),
+            team_id: player.team_id.clone(),
+        }
+    }
 }
 
 // ============================================================================

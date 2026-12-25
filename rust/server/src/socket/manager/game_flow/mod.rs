@@ -290,15 +290,9 @@ fn register_start_game(socket: &SocketRef, ctx: HandlerCtx) {
                                     }
                                 }
                             }
-                            ctx.io
-                                .to(game_id.to_string())
-                                .emit(
-                                    constants::player::UPDATE_LEADERBOARD,
-                                    &razzoozle_protocol::player::PlayerUpdateLeaderboard {
-                                        leaderboard: auto_team_leaderboard.clone(),
-                                    },
-                                )
-                                .ok();
+                            crate::socket::player::emit_leaderboard(
+                                &ctx.io, &game_id, &auto_team_leaderboard,
+                            );
                         }
 
                         let start_result = {
