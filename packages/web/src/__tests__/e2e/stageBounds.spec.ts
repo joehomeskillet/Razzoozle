@@ -214,7 +214,7 @@ test.beforeAll(async () => {
                   totalPoints: 0,
                   phaseKey: 0,
                   variant: "solo",
-                  resultToast: Boolean(result),
+                  reserveToastSpace: !practice,
                   footerAction: result && createElement(SoloFooterControls, {
                     autoAdvance: false, toggleAutoAdvance: noop, nextQuestion: noop, currentIndex: 0, questions: [1, 2],
                   }),
@@ -3244,4 +3244,225 @@ test.describe("DP8 answer boards and tiles", () => {
     await shoot(page, "solo-aufloesung-falsch-375x667")
     expect(await hiddenEdges(solution.locator(":scope > div"))).toEqual([])
   })
+})
+
+test.describe("FX5 phone solo layout & focus ring checks", () => {
+  const CHECK_VIEWPORTS = [
+    { width: 360, height: 640 },
+    { width: 360, height: 560 },
+    { width: 375, height: 667 },
+    { width: 390, height: 844 },
+    { width: 1280, height: 720 },
+  ]
+
+  for (const viewport of CHECK_VIEWPORTS) {
+    const size = `${viewport.width}x${viewport.height}`
+
+    test(`P2 solo boards keep answers visible above the sticky action bar at ${size}`, async ({ page }) => {
+      const cases = [
+        {
+          name: "wortarten",
+          question: "Bestimme die Wortarten.",
+          data: {
+            type: "wortarten",
+            sentence: "Die kleine Katze schläft",
+            tokens: ["Die", "kleine", "Katze", "schläft"],
+            posSet: ["Artikel", "Adjektiv", "Nomen", "Verb"],
+          },
+          targets: ["solo-wortarten-token-0", "solo-wortarten-token-1", "solo-wortarten-token-2", "solo-wortarten-token-3", "solo-wortarten-submit"],
+        },
+        {
+          name: "sentence-builder",
+          question: "Baue den Satz zusammen.",
+          data: {
+            type: "sentence-builder",
+            shuffledChunks: ["Die", "kleine", "Katze", "schläft", "auf", "dem", "Sofa"],
+          },
+          targets: ["solo-sentence-builder-answer-bar", "solo-sentence-builder-bank", "solo-sentence-builder-submit"],
+        },
+        {
+          name: "sequencing",
+          question: "Ordne der Grösse nach.",
+          data: {
+            type: "sequencing",
+            shuffledItems: ["Maus", "Katze", "Hund", "Elefant"].map((label, i) => ({ id: `${i}`, label })),
+          },
+          targets: ["solo-sequencing-answer-bar", "solo-sequencing-bank", "solo-sequencing-submit"],
+        },
+        {
+          name: "matching",
+          question: "Ordne die Hauptstädte zu.",
+          data: {
+            type: "matching",
+            leftItems: ["Schweiz", "Deutschland", "Österreich", "Frankreich"].map((label) => ({
+              label,
+              options: ["Bern", "Berlin", "Wien", "Paris"],
+            })),
+          },
+          targets: ["solo-slot-select-0", "solo-slot-select-1", "solo-slot-select-2", "solo-slot-select-3", "solo-slot-submit"],
+        },
+        {
+          name: "drop-pin",
+          question: threeLines,
+          data: {
+            type: "drop-pin",
+            media: fixtureImage(1600, 900),
+          },
+          targets: [
+            "solo-hotspot-image",
+            "solo-hotspot-moveLeft",
+            "solo-hotspot-moveUp",
+            "solo-hotspot-moveDown",
+            "solo-hotspot-moveRight",
+            "solo-hotspot-fineSteps",
+            "solo-hotspot-submit",
+          ],
+        },
+      ]
+
+      for (const item of cases) {
+        await openBoard(page, viewport, "solo", { question: item.question, ...item.data })
+        if (item.name === "drop-pin") {
+          await expect.poll(() =>
+            page.getByTestId("solo-hotspot-image").locator("img").evaluate((el: HTMLImageElement) => el.naturalWidth),
+          ).toBe(1600)
+        }
+        const actionRow = page.getByTestId("stage-action-row")
+        const rowBox = await box(actionRow)
+        for (const id of item.targets) {
+          const el = page.getByTestId(id)
+          await expect(el).toBeVisible()
+          const edges = await hiddenEdges(el)
+          expect.soft(edges, `${size} ${item.name} ${id} hiddenEdges`).toEqual([])
+        }
+        console.log(`${size} ${item.name}: actionRow.y=${Math.round(rowBox.y)}, lastTarget.bottom=${Math.round((await box(page.getByTestId(item.targets.at(-2)!))).bottom)}`)
+      }
+    })
+  }
+
+  for (const viewport of [
+    { width: 360, height: 640 },
+    { width: 375, height: 667 },
+    { width: 390, height: 844 },
+    { width: 1280, height: 720 },
+  ]) {
+    const size = `${viewport.width}x${viewport.height}`
+
+    test(`P3 solo focus and feedback rings are not clipped at ${size}`, async ({ page }) => {
+      const checkBoxPaintNotClipped = async (target: Locator, label: string) => {
+        const result = await target.evaluate((el) => {
+          const style = getComputedStyle(el)
+          const outlineExtent = style.outlineStyle !== "none"
+            ? parseFloat(style.outlineWidth) + parseFloat(style.outlineOffset)
+            : 0
+          let ringExtent = 0
+          if (style.boxShadow && style.boxShadow !== "none") {
+            const matches = [...style.boxShadow.matchAll(/(-?[\d.]+)px\s+(-?[\d.]+)px\s+([\d.]+)px\s+([\d.]+)px/g)]
+            for (const m of matches) {
+              if (parseFloat(m[1]!) === 0 && parseFloat(m[2]!) === 0 && parseFloat(m[3]!) === 0) {
+                ringExtent = Math.max(ringExtent, parseFloat(m[4]!))
+              }
+            }
+          }
+          const pad = Math.max(outlineExtent, ringExtent)
+          const rect = el.getBoundingClientRect()
+          const top = rect.top - pad
+          const bottom = rect.bottom + pad
+          const clippedBy: string[] = []
+          for (let parent = el.parentElement; parent; parent = parent.parentElement) {
+            const pStyle = getComputedStyle(parent)
+            if (pStyle.overflowY !== "visible") {
+              const pRect = parent.getBoundingClientRect()
+              if (top < pRect.top + parent.clientTop - 0.5) {
+                clippedBy.push(`top:${Math.round(top)}<${Math.round(pRect.top + parent.clientTop)} (${parent.tagName}.${parent.className.slice(0, 40)})`)
+              }
+              if (bottom > pRect.bottom - parent.clientTop + 0.5) {
+                clippedBy.push(`bottom:${Math.round(bottom)}>${Math.round(pRect.bottom)} (${parent.tagName})`)
+              }
+            }
+          }
+          return { pad, outlineExtent, ringExtent, top, clippedBy }
+        })
+        expect.soft(result.pad, `${size} ${label} has ring or outline`).toBeGreaterThan(0)
+        expect.soft(result.clippedBy, `${size} ${label} clipped`).toEqual([])
+      }
+
+      // 1. Choice tile focus + ring-4 on answered
+      await openBoard(page, viewport, "solo", {
+        type: "choice",
+        question: "Welche Stadt?",
+        answers: ["Bern", "Basel", "Genf", "Zürich"],
+      })
+      const firstTile = page.getByTestId("solo-choice-tile-0").getByRole("button")
+      await page.keyboard.press("Tab")
+      await expect(firstTile).toBeFocused()
+      await checkBoxPaintNotClipped(firstTile, "choice focus")
+      await page.route(checkAnswerUrl, (route) => route.fulfill({ json: { correct: true, points: 100 } }))
+      await firstTile.click()
+      await expect(firstTile).toBeDisabled()
+      await checkBoxPaintNotClipped(firstTile, "choice selected ring-4")
+
+      // 2. Slider focus + feedback ring-2
+      await openBoard(page, viewport, "solo", {
+        type: "slider",
+        question: "Wie viele?",
+        min: 0,
+        max: 100,
+      })
+      const sliderInput = page.getByTestId("solo-slider-input")
+      await sliderInput.focus()
+      await checkBoxPaintNotClipped(sliderInput, "slider focus")
+      await page.route(checkAnswerUrl, (route) => route.fulfill({ json: { correct: true, points: 100 } }))
+      await page.getByTestId("solo-slider-submit").click()
+      const sliderDisplay = page.getByTestId("slider-value-display")
+      await expect(sliderDisplay).toHaveClass(/ring-2/)
+      await checkBoxPaintNotClipped(sliderDisplay, "slider feedback ring-2")
+
+      // 3. TypeAnswer focus + feedback ring-2
+      await openBoard(page, viewport, "solo", {
+        type: "type-answer",
+        question: "Wie heisst der höchste Berg der Schweiz?",
+      })
+      const typeInput = page.getByTestId("solo-type-answer-input")
+      await typeInput.focus()
+      await checkBoxPaintNotClipped(typeInput, "type-answer focus")
+      await typeInput.fill("Dufourspitze")
+      await page.route(checkAnswerUrl, (route) => route.fulfill({ json: { correct: true, points: 100 } }))
+      await page.getByTestId("solo-type-answer-submit").click()
+      await expect(typeInput).toHaveClass(/ring-2/)
+      await expect(typeInput).toBeDisabled()
+      await checkBoxPaintNotClipped(typeInput, "type-answer feedback ring-2")
+
+      // 4. Mathematik focus
+      await openBoard(page, viewport, "solo", {
+        type: "mathematik",
+        question: "Wie viel ist 6 * 7?",
+      })
+      const mathInput = page.getByTestId("mathematik-input")
+      await mathInput.focus()
+      await checkBoxPaintNotClipped(mathInput, "mathematik focus")
+    })
+  }
+
+  for (const viewport of [{ width: 360, height: 640 }, { width: 360, height: 560 }]) {
+    const size = `${viewport.width}x${viewport.height}`
+
+    test(`P2 overflowing solo board shows a scroll hint until scrolled to the bottom at ${size}`, async ({ page }) => {
+      await openBoard(page, viewport, "solo", {
+        question: "Ordne die Hauptstädte zu.",
+        type: "matching",
+        leftItems: Array.from({ length: 10 }, (_, i) => ({
+          label: `Land ${i + 1}`,
+          options: ["Bern", "Berlin", "Wien", "Paris"],
+        })),
+      })
+      const hint = page.getByTestId("stage-scroll-hint")
+      await expect(hint).toBeVisible()
+      await expect(page.getByTestId("solo-slot-submit")).toBeVisible()
+      const last = page.getByTestId("solo-slot-select-9")
+      await last.scrollIntoViewIfNeeded()
+      await expect(hint).toBeHidden()
+      expect(await hiddenEdges(last)).toEqual([])
+    })
+  }
 })

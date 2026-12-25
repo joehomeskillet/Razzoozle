@@ -856,7 +856,8 @@
     "inputPlaceholder": "Deinen Begriff eingeben...",
     "addWord": "Wort hinzufügen",
     "emptyHint": "Warten auf Antworten der Spieler...",
-    "wordAria": "{{text}} ({{count}} Nennungen)"
+    "wordAria_one": "{{text}} ({{count}} Nennung)",
+    "wordAria_other": "{{text}} ({{count}} Nennungen)"
   },
   "brainstorm": {
     "thanks": "Danke für deine Idee!",

@@ -133,7 +133,6 @@ export function WordCloudDisplay({
               )}
               data-testid={`${testIdPrefix}word-cloud-item-${item.text}`}
               aria-label={hasCount ? t("game:wordCloud.wordAria", {
-                defaultValue: "{{text}} ({{count}} Nennungen)",
                 text: item.text,
                 count: item.count,
               }) : undefined}
