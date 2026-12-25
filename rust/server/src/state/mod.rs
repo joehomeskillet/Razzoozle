@@ -42,7 +42,7 @@ pub fn resolve_player_cap(requested: Option<i64>) -> Option<usize> {
     }
 }
 
-pub const USERNAME_MIN_LEN: usize = 4;
+pub const USERNAME_MIN_LEN: usize = 2;
 pub const USERNAME_MAX_LEN: usize = 20;
 pub const AVATAR_MAX_CHARS: usize = 64 * 1024;
 
@@ -96,7 +96,7 @@ pub const KLASSEN_PIN_RATE_WINDOW_MS: u64 = 300_000; // 5 minutes
 
 // ── Game-create rate limiting (per-authenticated-user) ──────────────────────────
 /// SEC-03: max game-creates per authenticated user per window.
-pub const GAME_CREATE_RATE_MAX_PER_USER: i32 = 10; // 10 creates/hour
+pub const GAME_CREATE_RATE_MAX_PER_USER: i32 = 60; // 60 creates/hour
 pub const GAME_CREATE_RATE_WINDOW_MS: u64 = 3_600_000; // 1 hour
 
 pub fn get_now_ms() -> u64 {

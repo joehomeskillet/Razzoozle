@@ -130,7 +130,7 @@ const CreateStudentDialog = ({
             </div>
 
             <div className="flex justify-end gap-2 pt-4">
-              <Button variant="secondary" onClick={handleClose}>
+              <Button type="button" variant="secondary" onClick={handleClose}>
                 {t("common:cancel")}
               </Button>
               <Button variant="primary" type="submit">

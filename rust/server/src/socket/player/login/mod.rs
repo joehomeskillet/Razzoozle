@@ -203,7 +203,8 @@ pub(super) fn register_login(socket: &SocketRef, ctx: HandlerCtx) {
                     });
 
                 match (game_id_opt, username_opt) {
-                    (Some(game_id), Some(username)) => {
+                    (Some(game_id), Some(raw_username)) => {
+                        let username = raw_username.trim();
                         if let Err(e) = crate::state::GameRegistry::validate_username(username) {
                             socket.emit(constants::game::ERROR_MESSAGE, e).ok();
                             return;

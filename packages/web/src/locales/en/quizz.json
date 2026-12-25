@@ -247,6 +247,8 @@
     "addItem": "Add item",
     "moveUp": "Move up",
     "moveDown": "Move down",
+    "moveLeft": "Move left",
+    "moveRight": "Move right",
     "removeItem": "Remove item",
     "preview": "Players see these items shuffled",
     "minItemsRequired": "At least 2 items required"

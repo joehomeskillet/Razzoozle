@@ -17,7 +17,7 @@ import { act, useEffect, useSyncExternalStore, type ChangeEvent, type PropsWithC
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import wortartenTemplate from "../../../../../../../config/templates/tpl-deutsch-wortarten.json"
-import QuizzEditorShell from "../QuizzEditorShell"
+import QuizzEditorShell, { stageGeneratedQuizDraft } from "../QuizzEditorShell"
 import QuestionEditorAnswers from "../QuestionEditor/QuestionEditorAnswers"
 import QuestionEditorConfig from "../QuestionEditor/QuestionEditorConfig"
 import QuestionEditorTitle from "../QuestionEditor/QuestionEditorTitle"
@@ -1591,6 +1591,19 @@ it("keeps the former draft of the tab when starting with a blank quiz", async ()
   fillNewQuiz("Blank start")
   act(pressSave)
   expect(storedDrafts()).toMatchObject([{ subject: "Former" }, { subject: "Blank start" }])
+})
+
+it("takes over the title of a generated quiz without questions", async () => {
+  await mount("/manager/config/quiz")
+  const subject = "AI-generated quiz title"
+  const aiQuizDraftKey = stageGeneratedQuizDraft({ subject, questions: [] })
+
+  await act(async () => {
+    await router.navigate({ to: "/manager/quizz", state: { aiQuizDraftKey } })
+  })
+
+  expect(editor.subject).toBe(subject)
+  expect(editor.questions).toHaveLength(1)
 })
 
 it("still finds a new quiz draft stored under the former key", async () => {

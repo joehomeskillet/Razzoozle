@@ -8,7 +8,7 @@
   "auth": {
     "invalidInviteCode": "Ungültiger Einladungscode",
     "usernameTooLong": "Der Benutzername darf nicht mehr als 20 Zeichen haben",
-    "usernameTooShort": "Der Benutzername muss mindestens 4 Zeichen haben",
+    "usernameTooShort": "Der Benutzername muss mindestens 2 Zeichen haben",
     "nameTooLong": "Der Name darf höchstens 100 Zeichen haben",
     "nameInvalidCharacter": "Der Name enthält ein ungültiges Zeichen",
     "roleConflict": "Dieses Konto ist bereits in einer anderen Rolle verbunden."

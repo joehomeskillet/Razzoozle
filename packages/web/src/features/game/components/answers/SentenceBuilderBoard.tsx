@@ -139,7 +139,7 @@ export default function SentenceBuilderBoard({
           disabled={disabled || !isComplete}
           data-testid={isSolo ? "solo-sentence-builder-submit" : "sentence-submit"}
           className={clsx(
-            "bg-[var(--color-primary)] rounded-[var(--radius-theme)] px-8 py-3 text-xl font-bold text-white disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)] lg:px-12 lg:py-5 lg:text-[clamp(1.25rem,3vh,2.5rem)]",
+            "bg-[var(--color-primary)] rounded-[var(--radius-theme)] px-8 py-3 text-xl font-bold text-primary-contrast-text disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)] lg:px-12 lg:py-5 lg:text-[clamp(1.25rem,3vh,2.5rem)]",
             !disabled && PRESS_FEEDBACK,
           )}
         >

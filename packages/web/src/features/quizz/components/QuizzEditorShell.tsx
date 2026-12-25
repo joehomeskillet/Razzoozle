@@ -58,7 +58,8 @@ const readDraft = (key: string): EditorDraft | null => {
     const draft: EditorDraft = JSON.parse(raw)
     if (Number.isFinite(draft.savedAt) && typeof draft.subject === "string" &&
       typeof draft.themeId === "string" && Array.isArray(draft.questions) &&
-      draft.questions.length && draft.questions.every((item) => typeof item?.question === "string")) {
+      (draft.questions.length > 0 || draft.subject.trim() !== "") &&
+      draft.questions.every((item) => typeof item?.question === "string")) {
       return draft
     }
   } catch {
@@ -292,8 +293,10 @@ const QuizzEditorShell = ({ openDraft, ...props }: QuizzEditorShellProps) => {
     const target = draftKey(username, mode, quizzId, quizzId ? undefined : id)
     setSubject(draft.subject)
     setThemeId(draft.themeId)
-    insertQuestions(0, draft.questions)
-    removeQuestions(questions.map((_, index) => draft.questions.length + index))
+    if (draft.questions.length > 0) {
+      insertQuestions(0, draft.questions)
+      removeQuestions(questions.map((_, index) => draft.questions.length + index))
+    }
     setCurrentIndex(0)
     setDraftVersion(draft.updatedAt)
     // Only the original may repeat its create. A copy becomes a quiz of its own.

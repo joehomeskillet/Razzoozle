@@ -49,7 +49,8 @@ Components must read the CSS var — **never the literal**.
 
 | Token | Value | Use / Rule |
 |---|---|---|
-| `--color-primary` | `#7c3aed` | Violet, primary CTA. **White text OK.** |
+| `--color-primary` | `#7c3aed` | Themeable primary CTA fill. Pair with `--primary-contrast-text`. |
+| `--primary-contrast-text` | `white` by default | Text on the primary fill, derived from the active primary colour by `applyTheme`. Use `text-primary-contrast-text`. |
 | `--color-secondary` | `#2e1065` | Dark ink, headings. |
 | `--color-accent` (amber) | runtime `#ff9900` | **RUNTIME-themeable.** Canonical accent default `#ff9900` (set in `packages/common` + `applyTheme`). The `#FF2D6E` in `index.css @theme` is an unused static seed, overwritten on apply. Use ink/contrast text on accent fills (`--accent-contrast-text`); **NEVER white-on-accent on cream surfaces** (podium/stage white-on-accent is an accepted STAGE convention — see §7). ⚠️ |
 | `--color-field-cream` | `#F4F1EA` | **STATIC (`:root`-only).** Front-of-house background. |
@@ -138,7 +139,7 @@ a **Tailwind 4 utility bound to a §3 token** (no `tailwind.config`; tokens live
 (`bg-[var(--answer-1)]`), never a literal hex. All entries already obey §2.
 
 **Buttons**
-- Primary CTA — `inline-flex items-center justify-center px-5 py-3 rounded-[var(--radius-theme)] bg-[var(--color-primary)] text-white shadow-[var(--shadow-flat)]` · white text OK here only (violet) + bronze + stage.
+- Primary CTA — `inline-flex items-center justify-center px-5 py-3 rounded-[var(--radius-theme)] bg-brand-primary text-primary-contrast-text shadow-[var(--shadow-flat)]`.
 - Accent — `… bg-[var(--color-accent)] text-[var(--accent-contrast-text)] …` · ink text on amber, never white-on-accent on cream.
 - Ghost — `… bg-[var(--surface)] text-[var(--game-fg)] border border-[var(--border-hairline)] shadow-[var(--shadow-flat)]`.
 
@@ -401,6 +402,7 @@ The API maps these zones as named props/slots. Unstructured free `children` are 
 - Mobile: full available width or clearly strongest action.
 - Save / Start / Create / Apply are Primary.
 - Destructive actions are never Primary without a confirmation dialog.
+- Compact footer (2026-12-25): the single primary action always shows its text label beside the icon, including at 390px. The label is visible text, not `sr-only`, and no breakpoint hides it. Secondary actions stay icon-only 44×44 (`h-11 w-11`).
 
 ##### AF-07 – What belongs in the footer
 
@@ -468,7 +470,7 @@ An `EmptyState` recovery CTA may remain in content when it solely resolves the e
 
 ##### AF-14 – No empty footer
 
-Tabs without page actions reserve no footer height. No decorative empty bar.
+Tabs without page actions reserve no footer height. No decorative empty bar. An `ActionFooter` or `ActionFooterCompact` with no action renders nothing. Status and dirty indicators appear in the band only alongside actions. The shell host uses `empty:hidden`, so an empty band is invisible and takes no space. This supersedes the 2026-08-02 decision that kept a reserved band on tabs without actions.
 
 ##### AF-15 – Explicit tab policy
 
