@@ -7,6 +7,8 @@ import {
   type DomElement,
 } from "@razzoozle/web/experiences/shared/test-utils/dom-shim"
 import SoloAnswers from "./SoloAnswers"
+import englishGame from "@razzoozle/web/locales/en/game.json"
+import englishQuizz from "@razzoozle/web/locales/en/quizz.json"
 
 const submitAnswer = vi.hoisted(() => vi.fn())
 const stopMusic = vi.hoisted(() => vi.fn())
@@ -33,7 +35,14 @@ vi.mock("use-sound", () => ({
 
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({
-    t: (key: string, opts?: { defaultValue?: string }) => opts?.defaultValue ?? key,
+    t: (key: string, fallback?: string | { defaultValue?: string }) => {
+      const labels: Record<string, string> = {
+        "game:reveal.correctAnswer": englishGame.reveal.correctAnswer,
+        "quizz:wortarten.pos.Artikel": englishQuizz.wortarten.pos.Artikel,
+        "quizz:wortarten.pos.Nomen": englishQuizz.wortarten.pos.Nomen,
+      }
+      return labels[key] ?? (typeof fallback === "string" ? fallback : fallback?.defaultValue) ?? key
+    },
   }),
 }))
 
@@ -228,6 +237,28 @@ it("shows the solution after a wrong solo answer, but not in an assignment", asy
   expect(await solution({ lastResult: wrong, assignmentId: "a1" })).toBeUndefined()
   expect(await solution({ lastResult: { correct: false } })).toBeUndefined()
   expect(await solution({ lastResult: { correct: true } })).toBeUndefined()
+})
+
+it("translates the revealed word classes and keeps a custom label", async () => {
+  const question: SoloQuestion = {
+    question: "Identify the word classes",
+    type: "wortarten",
+    time: 5,
+    cooldown: 0,
+    answers: [],
+    tokens: ["Der", "Hund", "bellt"],
+    posSet: ["Artikel", "Nomen", "Eigene Kategorie"],
+  }
+  Object.assign(solo, {
+    phase: "result",
+    lastResult: { correct: false, correctAnswer: "Artikel, Nomen, Eigene Kategorie" },
+  })
+
+  await flushAct(() => root.render(<SoloAnswers quizzId="quiz" question={question} />))
+
+  const reveal = byTestId("solo-solution")
+  expect(findElement(reveal, (node) => reactProps(node)?.children === "Correct answer")).toBeDefined()
+  expect(findElement(reveal, (node) => reactProps(node)?.children === "Article, Noun, Eigene Kategorie")).toBeDefined()
 })
 
 describe("SoloAnswers locks drop-pin and slot answers", () => {

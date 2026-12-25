@@ -92,6 +92,7 @@ export interface SoloQuestionResult {
   questionIndex: number
   correct: boolean
   points: number
+  correctAnswer?: string
   // BOUNDED badges unlocked for THIS answer: the server `sharpshooter` (slider
   // accuracy) merged with client-derived streak badges (streak_3/5/10 +
   // perfect_round). Deduped. Read by SoloAnswers to feed <RewardStack>.
@@ -484,6 +485,9 @@ export const useSoloStore = create<SoloState>((set, get) => ({
               ...(resumedAchievements.length > 0
                 ? { achievements: resumedAchievements }
                 : {}),
+              ...(typeof resumedAnswer.correctAnswer === "string"
+                ? { correctAnswer: resumedAnswer.correctAnswer }
+                : {}),
               ...(resumedAnswer.poll !== undefined ? { poll: resumedAnswer.poll } : {}),
             }
           : null,
@@ -646,6 +650,7 @@ export const useSoloStore = create<SoloState>((set, get) => ({
                 questionIndex: currentIndex,
                 correct: result.correct,
                 points: result.points,
+                correctAnswer: result.correctAnswer,
                 achievements: [],
                 ...payload,
                 poll: true,
@@ -676,6 +681,7 @@ export const useSoloStore = create<SoloState>((set, get) => ({
               questionIndex: currentIndex,
               correct: result.correct,
               points: result.points,
+              correctAnswer: result.correctAnswer,
               achievements: merged,
               ...payload,
             },
