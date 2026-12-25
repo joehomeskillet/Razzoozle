@@ -7,6 +7,7 @@ import {
   type PropsWithChildren,
   type ReactNode,
 } from "react"
+import { useTranslation } from "react-i18next"
 
 interface ConfigFieldContextValue {
   inputId: string
@@ -24,9 +25,11 @@ interface LabelProps {
   htmlFor?: string
 }
 
-const Label = ({ icon, label, unit = "sec", htmlFor }: LabelProps) => {
+const Label = ({ icon, label, unit, htmlFor }: LabelProps) => {
+  const { t } = useTranslation("common")
   const field = useConfigField()
   const targetId = htmlFor ?? field?.inputId
+  const shownUnit = unit ?? t("common:seconds")
 
   return (
     <label
@@ -35,7 +38,7 @@ const Label = ({ icon, label, unit = "sec", htmlFor }: LabelProps) => {
     >
       {icon}
       {label}
-      <span className="text-xs font-normal text-[var(--ink-subtle)]">({unit})</span>
+      <span className="text-xs font-normal text-[var(--ink-subtle)]">({shownUnit})</span>
     </label>
   )
 }
