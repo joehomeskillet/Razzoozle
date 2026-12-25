@@ -151,4 +151,50 @@ describe("ResultModalTable", () => {
     ])
     expect(rendered.map(trailingPoints)).toEqual(["900", "500", "500", "100"])
   })
+
+  it("scrolls the rows in a named, focusable box below one shared head", async () => {
+    const markup = await renderTable(makeResult([{ name: "Ada", points: 10 }]))
+    const scroller =
+      /<div[^>]*tabindex="0"[^>]*>/.exec(markup)?.[0] ?? "no scroller"
+    const scrollerAt = markup.indexOf(scroller)
+
+    expect(scroller).toContain('role="rowgroup"')
+    expect(scroller).toContain('aria-label="Spielertabelle"')
+    expect(scroller).toContain("overflow-x-auto")
+    expect(scroller).toContain("console-scroll")
+    // The head stays outside the scroller, otherwise it stops being sticky.
+    expect(markup.lastIndexOf('role="columnheader"')).toBeLessThan(scrollerAt)
+    expect(markup.indexOf('role="cell"')).toBeGreaterThan(scrollerAt)
+    // Two boxes, but one table for assistive technology.
+    expect(markup.match(/role="table"/g)).toHaveLength(1)
+    expect(markup.match(/<table[^>]*>/g)).toHaveLength(2)
+    expect(markup.match(/<table[^>]*role="presentation"/g)).toHaveLength(2)
+  })
+
+  it.each([
+    ["single answers", { answerId: 0 }],
+    ["multiple answers", { answerId: null, answerIds: [0, 1] }],
+  ])("uses no game-stage colors for %s", async (_name, answer) => {
+    const result = makeResult([
+      { name: "Ada", points: 10 },
+      { name: "Bea", points: 0 },
+    ])
+    const question = result.questions[0]
+
+    if (!question) {
+      throw new Error("fixture missing question")
+    }
+
+    question.playerAnswers = [
+      { playerName: "Ada", ...answer },
+      { playerName: "Bea", answerId: 1 },
+    ]
+
+    const markup = await renderTable(result)
+
+    expect(markup).toContain("Falsch")
+    expect(markup).not.toMatch(
+      /answer-[1-4]|answer-text|text-white|state-(correct|wrong)/,
+    )
+  })
 })

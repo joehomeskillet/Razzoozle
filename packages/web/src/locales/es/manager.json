@@ -153,7 +153,8 @@
       "question": "Pregunta",
       "responseMs": "Tiempo de respuesta (ms)",
       "yes": "Sí",
-      "no": "No"
+      "no": "No",
+      "label": "Tabla de jugadores"
     },
     "playerCount": "{{count}} jugador(es)",
     "timeLimitSuffix": "s de tiempo límite",
