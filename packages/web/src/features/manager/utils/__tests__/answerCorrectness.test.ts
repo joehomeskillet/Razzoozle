@@ -231,6 +231,17 @@ describe("isAnswerCorrect", () => {
       expect(isAnswerCorrect(question, pa)).toBe(true)
     })
 
+    it.each([
+      [[0, 0, 1], [0, 1], true],
+      [[0, 1], [1, 0, 1], true],
+      [[0, 0, 1], [0, 1, 2], false],
+      [[0, 0, 1], [0, 0, 0], false],
+    ])("compares solutions %j with answers %j as sets", (solutions, answerIds, expected) => {
+      const question = makeQuestion({ type: "multiple-select", solutions })
+
+      expect(isAnswerCorrect(question, { playerName: "Player 1", answerId: null, answerIds })).toBe(expected)
+    })
+
     it("returns false when not all solutions are selected", () => {
       const question = makeQuestion({
         type: "multiple-select",
