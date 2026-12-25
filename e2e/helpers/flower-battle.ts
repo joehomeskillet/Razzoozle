@@ -278,7 +278,12 @@ async function answerSlots(page: Page, slots: { correctIndex: number; options: s
 
 async function answerDropPin(page: Page, relX: number, relY: number) {
   const frame = page.getByTestId("hotspot-image")
-  const sizing = await frame.locator("img").evaluate((image: HTMLImageElement) => ({
+  const image = frame.locator("img")
+  await expect.poll(() => image.evaluate((node: HTMLImageElement) => node.naturalWidth), {
+    message: "The drop-pin picture has loaded",
+    timeout: 10_000,
+  }).toBeGreaterThan(0)
+  const sizing = await image.evaluate((image: HTMLImageElement) => ({
     width: image.naturalWidth,
     height: image.naturalHeight,
   }))

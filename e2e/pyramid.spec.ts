@@ -70,6 +70,7 @@ test.describe("Pyramid climb main flow (pyr-p6-d2)", () => {
         // pyramidE2EProbe=1 enables canvas __razzoozleE2EE identity probe.
         await display.goto("/display/play?pyramidE2EProbe=1")
         await verifyPyramidDisplay(display)
+        await waitForClimbersSettled(display)
 
         // Verify no question text (confidentiality)
         await expect(display.getByTestId("question-text")).toHaveCount(0)
@@ -88,7 +89,6 @@ test.describe("Pyramid climb main flow (pyr-p6-d2)", () => {
 
       await test.step("06 climbers appear per teams (2 teams expected)", async () => {
         await verifyClimbersAppear(display, EXPECTED_TEAM_COUNT)
-        await waitForClimbersSettled(display)
       })
 
       await test.step("07 Q1..Q4 answer loop (climbers progress)", async () => {

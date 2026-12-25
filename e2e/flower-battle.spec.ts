@@ -73,7 +73,7 @@ const STATUS_POWERUP_TYPES = ["acid_rain", "locust_swarm", "sunbeam", "umbrella_
 
 
 test.describe("Flower Battle main flow (FLB-T6)", () => {
-  test("25-step main flow + confidentiality gate", async ({ browser }) => {
+  test("25-step main flow + confidentiality gate", async ({ browser, baseURL }) => {
     test.setTimeout(600_000)
 
     const hostCtx = await browser.newContext()
@@ -167,7 +167,17 @@ test.describe("Flower Battle main flow (FLB-T6)", () => {
       let chosenOptionId = ""
       game = await test.step("01–07 open the Flower Battle lobby with auto teams", () =>
         openLiveGame(host, {
-          questions: quizFixture.questions.map((question) => ({ ...question, time: 60 })),
+          questions: quizFixture.questions.map((question) => {
+            const { media, ...fields } = question
+            return {
+              ...fields,
+              time: 60,
+              ...(media && { media: {
+                ...media,
+                url: media.url.replace("http://localhost:3000/", new URL("/", baseURL).href),
+              } }),
+            }
+          }),
           experienceMode: "flower_battle",
           autoTeams: true,
         }),

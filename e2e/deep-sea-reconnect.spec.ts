@@ -3,6 +3,7 @@
 // Server fix verified: rust/server/src/socket/manager/auth.rs Z.49-108 (WP #959)
 
 import { expect, test, type BrowserContext, type Page } from "@playwright/test"
+import type { DeepSeaPlayerState, ExperienceTransition } from "../packages/common/src/types/game/experience"
 import { hostClickStartGame, playerJoin } from "./helpers/flower-battle"
 import {
   answerDeepSeaRound,
@@ -32,6 +33,18 @@ test.describe("Deep-Sea display reconnect (WP-4)", () => {
     const player1 = await player1Ctx.newPage()
     const player2 = await player2Ctx.newPage()
     const display = await displayCtx.newPage()
+    let standings: DeepSeaPlayerState[] = []
+    display.on("websocket", (socket) => {
+      standings = []
+      socket.on("framereceived", ({ payload }) => {
+        const frame = payload.toString()
+        if (!frame.startsWith('42["game:experience",')) return
+        const [, transition] = JSON.parse(frame.slice(2)) as [string, ExperienceTransition]
+        if (transition.payload?.mode === "deepSea") standings = transition.payload.data.players
+      })
+    })
+    const fish = (name: string) => standings.find((player) => player.name === name)
+    const progress = () => Math.round((fish(DEEP_P2)?.progress ?? 0) * 100)
 
     const ctxs: BrowserContext[] = [hostCtx, player1Ctx, player2Ctx, displayCtx]
 
@@ -64,16 +77,19 @@ test.describe("Deep-Sea display reconnect (WP-4)", () => {
       let progressAtReload = 0
       let currentQuestion = deepSeaQuestions[0]
 
-      await test.step("Play until progress in [30,70]", async () => {
+      await test.step("Play until the beamer receives progress in [30,70]", async () => {
+        let score = 0
         let round = 0
         const maxRounds = 8
         while (round < maxRounds) {
           currentQuestion = deepSeaQuestions[round]
           await answerDeepSeaRound(currentQuestion, [player1, player2], round === 0 ? [] : [player2])
 
-          const progress = await readDeepSeaPlayerProgress(player2)
-          if (progress >= 30 && progress <= 70) {
-            progressAtReload = progress
+          await expect.poll(() => fish(DEEP_P1)?.score ?? 0).toBeGreaterThan(score)
+          score = fish(DEEP_P1)!.score
+          const currentProgress = progress()
+          if (currentProgress >= 30 && currentProgress <= 70) {
+            progressAtReload = currentProgress
             break
           }
           if (round < maxRounds - 1) {
@@ -96,6 +112,7 @@ test.describe("Deep-Sea display reconnect (WP-4)", () => {
       await test.step("Verify post-reload recovery < 10s", async () => {
         await expect(display.getByTestId("deep-sea-canvas-slot")).toBeVisible({ timeout: 10_000 })
         await waitForDeepSeaSceneReady(display)
+        await expect.poll(progress).toBe(progressAtReload)
         expect(Date.now() - reloadStartTime).toBeLessThan(10_000)
 
         // Verify no replay: full 10-layer identity available immediately
@@ -105,6 +122,10 @@ test.describe("Deep-Sea display reconnect (WP-4)", () => {
 
       await test.step("Verify confidentiality survives reconnect", async () => {
         await assertQuestionTextAbsent(display, [currentQuestion.question])
+      })
+
+      await test.step("The phone shows the same live progress as the beamer", async () => {
+        await expect.poll(() => readDeepSeaPlayerProgress(player2)).toBe(progressAtReload)
       })
 
     } finally {
