@@ -70,13 +70,31 @@ it("reserves the QR space and loads the renderer only on mount", async () => {
   const html = renderToStaticMarkup(<QRCode value={VALUE} size={240} />)
   expect(html).toContain("width:240px")
   expect(html).toContain("aspect-ratio:1")
+  expect(html).toContain(VALUE)
   expect(scripts).toHaveLength(0)
 
   const frame = await show()
   expect(scripts).toHaveLength(1)
   expect(scripts[0].src).toContain("qr-code-styling")
+  expect(text(frame)).toContain(VALUE)
   await load()
   expect(append).toHaveBeenCalledWith(frame.children[0])
+  expect(text(frame)).not.toContain(VALUE)
+})
+
+it("renews a request that hangs and draws the code once", async () => {
+  const frame = await show()
+  await act(async () => vi.advanceTimersByTimeAsync(9_999))
+  expect(scripts).toHaveLength(1)
+  await act(async () => vi.advanceTimersByTimeAsync(1))
+  expect(scripts).toHaveLength(2)
+  // The same address would join the request that hangs.
+  expect(scripts[1].src).not.toBe(scripts[0].src)
+  expect(text(frame)).toContain(VALUE)
+
+  await load()
+  await act(async () => scripts[0].onload())
+  expect(append).toHaveBeenCalledTimes(1)
   expect(text(frame)).not.toContain(VALUE)
 })
 
