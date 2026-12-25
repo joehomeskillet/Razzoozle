@@ -806,7 +806,7 @@ pub fn complete_manager_reconnect(
     // A browser may also carry a host session or kiosk token. Its display
     // pairing still bounds the replay and may have changed during auth.
     let _pairing = if paired_display {
-        let Some(pairing) = super::display::lock_display_pairing(socket, &game_id) else {
+        let Some(pairing) = super::display::lock_display_pairing(socket, &game_id, true) else {
             return;
         };
         Some(pairing)
