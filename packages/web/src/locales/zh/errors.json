@@ -57,7 +57,8 @@
     "passwordNotConfigured": "尚未配置主持人密码",
     "simModeDisabled": "服务器未启用模拟模式",
     "simWindowOpen": "你只能在大厅或题目之间添加机器人，不能在题目进行时添加",
-    "saveFailed": "无法保存设置。"
+    "saveFailed": "无法保存设置。",
+    "logoutUnconfirmed": "你已在此设备上退出登录。服务器未确认撤销你的会话。"
   },
   "notFound": {
     "back": "返回首页",

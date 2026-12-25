@@ -57,7 +57,9 @@ import {
 import {
   type ComponentType,
   useEffect,
+  useState,
 } from "react"
+import toast from "react-hot-toast"
 import { useTranslation } from "react-i18next"
 import { useNavigate, useParams } from "@tanstack/react-router"
 
@@ -378,6 +380,7 @@ const ConsoleBody = ({ activeKey, onSelect }: ConsoleBodyProps) => {
   const { t } = useTranslation()
   const { submissions, devMode, klassenEnabled } = useConfig()
   const { role } = useManagerStore()
+  const [loggingOut, setLoggingOut] = useState(false)
 
   const tabs = BUILTIN_TABS
   const pendingCount = submissions.filter((s) => s.status === "pending").length
@@ -388,14 +391,17 @@ const ConsoleBody = ({ activeKey, onSelect }: ConsoleBodyProps) => {
   }
   const allowedTabs = tabs.filter((tab) => isTabAllowed(tab, gateOpts))
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
+    if (loggingOut) return
+    setLoggingOut(true)
     const { token } = useManagerStore.getState()
-    if (token) revokeSession(token)
+    const revoked = !token || await revokeSession(token)
+    setLoggingOut(false)
+    if (useManagerStore.getState().token !== token) return
     logout()
     reset()
-    // The open connection stays signed in on the server. The new one carries
-    // no token.
     reconnect()
+    if (!revoked) toast.error(t("errors:manager.logoutUnconfirmed"))
     void navigate({ to: "/manager" })
   }
 
@@ -496,6 +502,7 @@ const ConsoleBody = ({ activeKey, onSelect }: ConsoleBodyProps) => {
             size="icon"
             type="button"
             onClick={handleLogout}
+            disabled={loggingOut}
             title={t("manager:logout")}
             aria-label={t("manager:logout")}
           >

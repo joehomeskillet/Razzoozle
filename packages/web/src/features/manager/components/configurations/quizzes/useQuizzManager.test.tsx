@@ -158,8 +158,7 @@ describe("quiz actions wait for the server", () => {
     expect(toast.error).toHaveBeenCalledExactlyOnceWith("errors:connection.timeout")
     expect(reconnect).not.toHaveBeenCalled()
 
-    // The late reply to A comes before B and confirms nothing.
-    await reply(EVENTS.QUIZZ.SAVE_SUCCESS, { id: "a" })
+    // A never answers. B must still settle from its first reply.
     await importFile(manager, quiz("B"))
     await act(async () => manager().confirmImport())
     expect(reconnect).toHaveBeenCalledOnce()

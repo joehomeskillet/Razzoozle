@@ -112,7 +112,7 @@ const QuizzDialogs = ({
         </p>
         {importPreview && importPreview.errors.length > 0 && (
           <>
-            <p className="mt-4 text-sm font-semibold text-[var(--state-wrong)]">
+            <p className="mt-4 text-sm font-semibold text-status-offline-text">
               {t("manager:quizz.csv.skipped", {
                 count: importPreview.errors.length,
               })}

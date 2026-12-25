@@ -4,6 +4,7 @@ import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
 import { createServer, type Server, type ServerResponse } from "node:http"
 import type { AddressInfo } from "node:net"
 import { act, Children, isValidElement, type ReactElement, type ReactNode } from "react"
+import toast from "react-hot-toast"
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest"
 
 import { mount, resetHarness } from "./testHarness"
@@ -43,6 +44,7 @@ const startServer = async (sessions: Set<string>, port = 0) => {
     poll?: ServerResponse
   }
   const connections = new Map<string, Connection>()
+  let pendingLogout: (() => void) | undefined
   const push = (connection: Connection, packet: string) => {
     connection.queue.push(packet)
     if (!connection.poll) return
@@ -54,11 +56,17 @@ const startServer = async (sessions: Set<string>, port = 0) => {
       connection.token = JSON.parse(packet.slice(2)).sessionToken
       push(connection, '40{"sid":"socket"}')
     } else if (packet.startsWith("42")) {
-      const [event] = JSON.parse(packet.slice(2))
+      const eventStart = packet.indexOf("[")
+      const ackId = packet.slice(2, eventStart)
+      const [event] = JSON.parse(packet.slice(eventStart))
       const known = connection.token !== undefined && sessions.has(connection.token)
-      if (event === EVENTS.MANAGER.LOGOUT && connection.token) {
-        sessions.delete(connection.token)
-        push(connection, "41")
+      if (event === EVENTS.MANAGER.LOGOUT && known && ackId) {
+        const token = connection.token!
+        pendingLogout = () => {
+          sessions.delete(token)
+          push(connection, `43${ackId}[true]`)
+          push(connection, "41")
+        }
       } else if (event === EVENTS.MANAGER.GET_CONFIG) {
         push(connection, `42${JSON.stringify([known ? EVENTS.MANAGER.CONFIG : EVENTS.MANAGER.UNAUTHORIZED, {}])}`)
       }
@@ -90,6 +98,14 @@ const startServer = async (sessions: Set<string>, port = 0) => {
   await new Promise<void>((resolve) => server.listen(port, "127.0.0.1", resolve))
   return {
     port: (server.address() as AddressInfo).port,
+    connectedWith: (token: string) =>
+      [...connections.values()].filter((connection) => connection.token === token).length,
+    hasPendingLogout: () => pendingLogout !== undefined,
+    confirmLogout: () => {
+      pendingLogout?.()
+      pendingLogout = undefined
+    },
+    resetLogout: () => { pendingLogout = undefined },
     stop: () =>
       new Promise<void>((resolve) => {
         server.close(() => resolve())
@@ -123,8 +139,10 @@ beforeAll(async () => {
 }, 180_000)
 beforeEach(() => {
   stubLocation()
+  server.resetLogout()
   sessions.clear()
   sessions.add("session").add("other-device")
+  vi.clearAllMocks()
   vi.spyOn(console, "error").mockImplementation(() => undefined)
 })
 afterEach(async () => {
@@ -148,10 +166,10 @@ const openConsole = async () => {
 const logout = async () => {
   const header = ui.headerActions as ReactElement<{ children: ReactNode }>
   const button = Children.toArray(header.props.children).find(
-    (child): child is ReactElement<{ title?: string; onClick: () => void }> =>
+    (child): child is ReactElement<{ title?: string; onClick: () => Promise<void> }> =>
       isValidElement<{ title?: string }>(child) && child.props.title === "manager:logout",
   )
-  await act(async () => button?.props.onClick())
+  await act(async () => { void button?.props.onClick() })
 }
 
 /** What the server answers to a new connection that presents the token. */
@@ -167,20 +185,30 @@ const answerTo = async (token: string) => {
   return answer
 }
 
-const revoked = () =>
-  act(async () =>
-    vi.waitFor(() => expect([...sessions]).toEqual(["other-device"]), 20_000),
-  )
+const waitForLogoutPacket = () =>
+  vi.waitFor(() => expect(server.hasPendingLogout()).toBe(true), 4_000)
+
+const waitForLocalLogout = () =>
+  act(async () => vi.waitFor(() => {
+    expect(useManagerStore.getState()).toMatchObject({ token: null, role: null, config: null })
+    expect(ui.navigate).toHaveBeenCalledWith({ to: "/manager" })
+  }, 10_000))
 
 it("revokes the session, empties the console and opens the login", async () => {
   await openConsole()
+  const connections = server.connectedWith("session")
   await logout()
-  expect(useManagerStore.getState()).toMatchObject({ token: null, role: null, config: null })
-  expect(ui.navigate).toHaveBeenCalledWith({ to: "/manager" })
+  await waitForLogoutPacket()
+  expect(server.connectedWith("session")).toBe(connections)
+  expect(socketClient.connected).toBe(true)
+  expect(useManagerStore.getState().token).toBe("session")
+  expect(ui.navigate).not.toHaveBeenCalled()
 
-  await revoked()
+  server.confirmLogout()
+  await waitForLocalLogout()
   expect(await answerTo("session")).toBe("unauthorized")
   expect(await answerTo("other-device")).toBe("config")
+  expect(toast.error).not.toHaveBeenCalled()
 }, 60_000)
 
 it("revokes the session after a logout without a connection", async () => {
@@ -190,9 +218,18 @@ it("revokes the session after a logout without a connection", async () => {
     vi.waitFor(() => expect(socketClient.connected).toBe(false), 10_000),
   )
   await logout()
-  expect(sessions.has("session")).toBe(true)
-
   server = await startServer(sessions, server.port)
-  await revoked()
+  await waitForLogoutPacket()
+  server.confirmLogout()
+  await waitForLocalLogout()
   expect(await answerTo("session")).toBe("unauthorized")
+}, 60_000)
+
+it("shows that the revocation was unconfirmed when the ack is missing", async () => {
+  await openConsole()
+  await logout()
+  await waitForLogoutPacket()
+  await waitForLocalLogout()
+  expect(toast.error).toHaveBeenCalledWith("errors:manager.logoutUnconfirmed")
+  expect(await answerTo("session")).toBe("config")
 }, 60_000)

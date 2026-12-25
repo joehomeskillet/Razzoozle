@@ -800,7 +800,7 @@ export interface ClientToServerEvents {
   }) => void
   [EVENTS.MANAGER.REVEAL_ANSWER]: (_message: MessageGameId) => void
   [EVENTS.MANAGER.GET_CONFIG]: () => void
-  [EVENTS.MANAGER.LOGOUT]: () => void
+  [EVENTS.MANAGER.LOGOUT]: (_ack: (_revoked: boolean) => void) => void
 
   // Manager plugin system (client -> server, all manager-auth-gated server-side).
   // INSTALL ships a base64 ZIP (mirrors UPLOAD_BACKGROUND's data-carrying shape);

@@ -52,7 +52,8 @@
     "passwordNotConfigured": "La contraseña del administrador no está configurada",
     "simModeDisabled": "El modo de simulación no está activado en el servidor",
     "simWindowOpen": "Solo puedes añadir bots en la sala de espera o entre preguntas, no mientras una pregunta está abierta",
-    "saveFailed": "No se ha podido guardar la configuración."
+    "saveFailed": "No se ha podido guardar la configuración.",
+    "logoutUnconfirmed": "Has cerrado sesión en este dispositivo. El servidor no ha confirmado la revocación de la sesión."
   },
   "notFound": {
     "back": "Volver al inicio",

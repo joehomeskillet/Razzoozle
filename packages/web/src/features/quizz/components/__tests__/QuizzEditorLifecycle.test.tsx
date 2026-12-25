@@ -411,16 +411,15 @@ it("keeps the latest draft before reloading after a missing save reply", async (
   act(() => { vi.advanceTimersByTime(15_000) })
   act(() => editor.setSubject("Latest edit"))
   const key = JSON.stringify(["razzoozle:editor-draft", "test", "quiz", "quiz-1"])
-  const originalSetItem = localStorage.setItem
-  act(() => {
-    localStorage.setItem = () => { throw new Error("storage unavailable") }
-    click("quizz:editor.reload")
+  const setItem = vi.spyOn(localStorage, "setItem").mockImplementation(() => {
+    throw new Error("storage unavailable")
   })
+  act(() => click("quizz:editor.reload"))
   expect(io.reload).not.toHaveBeenCalled()
   expect(io.toast.error).toHaveBeenCalledWith("quizz:editor.draftPersistFailed")
   expect(editor.subject).toBe("Latest edit")
 
-  localStorage.setItem = originalSetItem
+  setItem.mockRestore()
   io.reload.mockImplementationOnce(() => {
     expect(JSON.parse(localStorage.getItem(key) ?? "null")).toMatchObject({ subject: "Latest edit", updatedAt: "v1" })
   })
