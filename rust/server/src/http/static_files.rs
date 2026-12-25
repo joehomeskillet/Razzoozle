@@ -264,7 +264,7 @@ pub(crate) fn get_web_dist_path() -> String {
 
     // Dev fallback paths
     let cwd = std::env::current_dir().unwrap();
-    if let Some(parent) = cwd.parent().and_then(|p| p.parent()) {
+    for parent in cwd.ancestors().take(3) {
         let dist_path = parent.join("packages/web/dist");
         if dist_path.exists() {
             return dist_path.to_string_lossy().to_string();
@@ -551,6 +551,9 @@ mod tests {
             let content = body::to_bytes(response.into_body(), 32).await.unwrap();
             responses.push((status, cache, content));
         }
+        let shared = send("/r/shared-fixture", header::RANGE, range)
+            .await
+            .unwrap();
         match previous {
             Some(path) => std::env::set_var("WEB_DIST", path),
             None => std::env::remove_var("WEB_DIST"),
@@ -576,6 +579,12 @@ mod tests {
             assert_eq!(cache, "no-cache");
             assert_eq!(content, "shell");
         }
+        assert_eq!(shared.status(), StatusCode::OK);
+        assert_eq!(shared.headers()[header::CACHE_CONTROL], "no-cache");
+        assert_eq!(
+            body::to_bytes(shared.into_body(), 32).await.unwrap(),
+            "shell"
+        );
     }
 
     #[tokio::test]

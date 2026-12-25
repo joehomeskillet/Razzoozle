@@ -18,6 +18,7 @@ import ConfigMedia from "./ConfigMedia"
 const ui = vi.hoisted(() => ({
   filters: {} as Record<string, () => void>,
   cards: {} as Record<string, () => void>,
+  select: {} as Record<string, () => void>,
 }))
 
 vi.mock("@razzoozle/web/features/game/contexts/socket-context", async () => (await import("../testHarness")).socketContext)
@@ -43,10 +44,18 @@ vi.mock("motion/react", () => ({
   useReducedMotion: () => true,
 }))
 vi.mock("./MediaCard", () => ({
-  default: (props: { item: { id: string }; handleDelete: (id: string) => void }) => {
+  default: (props: {
+    item: { id: string }
+    handleDelete: (id: string) => void
+    handleCardSelect: (id: string) => (event: { shiftKey: boolean }) => void
+  }) => {
     ui.cards[props.item.id] = () => props.handleDelete(props.item.id)
+    ui.select[props.item.id] = () => props.handleCardSelect(props.item.id)({ shiftKey: false })
     return null
   },
+}))
+vi.mock("@razzoozle/web/components/manager/BulkActionToolbar", () => ({
+  default: ({ count }: { count: number }) => <p data-selection-count={String(count)} />,
 }))
 vi.mock("@razzoozle/web/components/AlertDialog", () => ({ default: () => null }))
 vi.mock("@razzoozle/web/components/manager/PageHeader", () => ({ default: () => null }))
@@ -83,6 +92,7 @@ const loadingText = () =>
 
 beforeEach(async () => {
   ui.cards = {}
+  ui.select = {}
   const container = await mount(<ConfigMedia />)
   mediaRoot = container.children[0] as DomElement
   Object.assign(mediaRoot, {
@@ -94,6 +104,15 @@ beforeEach(async () => {
   await acknowledge(EVENTS.MEDIA.LIST, [own, shared])
 })
 afterEach(resetHarness)
+
+it("clears a selected upload when the AI filter hides it", async () => {
+  await act(async () => ui.select.own())
+  expect(listPlaceholder("data-selection-count", "1")).toBeDefined()
+  await act(async () => ui.filters["manager:media.filters.ai"]())
+  expect(listPlaceholder("data-selection-count")).toBeUndefined()
+  await act(async () => ui.filters["manager:media.filters.all"]())
+  expect(listPlaceholder("data-selection-count")).toBeUndefined()
+})
 
 it("confirms a delete from its acknowledgement", async () => {
   await remove("own")

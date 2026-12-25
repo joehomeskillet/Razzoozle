@@ -1,7 +1,8 @@
 import Button from "@razzoozle/web/components/Button"
+import Markdown from "@razzoozle/web/components/Markdown"
 import clsx from "clsx"
 import { ChevronLeft, ChevronRight, CheckCircle } from "lucide-react"
-import { useState } from "react"
+import { Fragment, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { useGameAudience } from "@razzoozle/web/features/game/audience"
 import { StageAction } from "@razzoozle/web/features/game/components/stage/QuestionStage"
@@ -123,7 +124,17 @@ export function MicroLessonViewer({
         )}
 
         <p className={clsx("whitespace-pre-line text-field-ink", player ? "text-base" : "text-3xl")}>
-          {currentSlide.content}
+          {currentSlide.content.split(/\r?\n/).map((line, index) => (
+            <Fragment key={index}>
+              {index > 0 && <br />}
+              {/* Keep list markers as text while formatting the words after them. */}
+              <Markdown>
+                {line.trimStart()
+                  .replace(/^(\d{1,9})([.)])(?=\s|$)/, "$1\\$2")
+                  .replace(/^([-+*])(?=\s|$)/, "\\$1")}
+              </Markdown>
+            </Fragment>
+          ))}
         </p>
       </div>
 

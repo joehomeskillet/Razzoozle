@@ -29,7 +29,8 @@ pub async fn build_and_emit_config(socket: &SocketRef, ctx: &HandlerCtx) {
 async fn emit_config_for_user(socket: &SocketRef, ctx: &HandlerCtx, user: &AuthUser) {
     let me = scope_me(user);
     let quizz = build_quizz_with_ids(ctx, me).await;
-    let (media, media_error) = match db::get_media_list(&ctx.db_pool, me, user.user_id, None).await {
+    let (media, media_error) = match db::get_media_list(&ctx.db_pool, me, user.user_id, None).await
+    {
         Ok(rows) => (Some(serde_json::Value::Array(rows)), None),
         Err(error) => (None, Some(error)),
     };
@@ -61,11 +62,8 @@ async fn emit_config_for_user(socket: &SocketRef, ctx: &HandlerCtx, user: &AuthU
 
     let dev_mode_on = std::env::var("RAZZOOLE_DEV").as_deref() == Ok("1");
 
-    // Fetch submit_token for current user (non-admin users only)
-    let submit_token = match me {
-        Some(user_id) => db::users::get_submit_token(&ctx.db_pool, user_id).await,
-        None => None,
-    };
+    // The personal link belongs to this account, independently of list scope.
+    let submit_token = db::users::get_submit_token(&ctx.db_pool, user.user_id).await;
 
     let payload = razzoozle_protocol::manager::ManagerConfig {
         quizz: serde_json::Value::Array(quizz),
@@ -123,7 +121,42 @@ async fn build_quizz_with_ids(ctx: &HandlerCtx, me: Option<i64>) -> Vec<serde_js
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::socket::test_support::{closed_pool, connect_with_role, empty_registry, AbortOnDrop};
+    use crate::socket::test_support::{
+        closed_pool, connect_with_role, empty_registry, AbortOnDrop,
+    };
+
+    #[tokio::test]
+    #[ignore = "requires disposable PostgreSQL"]
+    async fn pk6_admin_config_exposes_own_submission_link() {
+        let pool = crate::migrate::tests::disposable_test_pool().await;
+        let username = format!("pk6-{}", uuid::Uuid::new_v4());
+        let user_id = db::users::create_user(&pool, &username, "test-only", "admin")
+            .await
+            .unwrap();
+        let (client, socket, mut ctx, server) =
+            connect_with_role(user_id, "admin", "console", empty_registry().await).await;
+        let _server = AbortOnDrop(server);
+        ctx.db_pool = Some(pool.clone());
+
+        build_and_emit_config(&socket, &ctx).await;
+        let events = client.poll_events().await;
+        let (_, config) = events
+            .iter()
+            .find(|(event, _)| event == constants::manager::CONFIG)
+            .unwrap();
+        let owner = match config["submitToken"].as_str() {
+            Some(token) => db::users::owner_by_submit_token(&ctx.db_pool, token)
+                .await
+                .unwrap(),
+            None => None,
+        };
+        sqlx::query("DELETE FROM users WHERE id = $1")
+            .bind(user_id)
+            .execute(&pool)
+            .await
+            .unwrap();
+        assert_eq!(owner, Some(user_id));
+    }
 
     #[tokio::test]
     async fn failed_media_query_emits_error_and_omits_media_from_config() {

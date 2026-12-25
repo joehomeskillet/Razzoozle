@@ -194,7 +194,7 @@ const ConfigMedia = () => {
     selected,
     selectionActive,
     setBulkDeleteOpen,
-  } = useMediaSelection({ filtered, items, deleteMedia })
+  } = useMediaSelection({ filtered, deleteMedia })
 
   const changeScope = (next: MediaScope) => {
     if (next === latestScope.current) {
@@ -210,8 +210,8 @@ const ConfigMedia = () => {
     setScope(next)
   }
 
-  // Include selected items hidden by the local filters in both preview and warning.
-  const selectedItems = bulkDeleteOpen ? items.filter((item) => selected.has(item.id)) : []
+  // Preview and warn about the same visible selection used for deletion.
+  const selectedItems = bulkDeleteOpen ? filtered.filter((item) => selected.has(item.id)) : []
   const totalUsageCount = selectedItems.reduce((sum, item) => sum + (item.usage?.length ?? 0), 0)
 
   const clearFilters = () => {

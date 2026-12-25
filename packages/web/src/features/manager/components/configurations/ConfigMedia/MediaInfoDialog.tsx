@@ -178,9 +178,9 @@ const MediaInfoDialog = ({
 
           {/* Metadata Badges */}
           <div className="mt-4 flex flex-wrap gap-1.5">
-            <Badge>
-              {t(`manager:media.category.${item.category}`)}
-            </Badge>
+            {item.category !== "generated" && (
+              <Badge>{t(`manager:media.category.${item.category}`)}</Badge>
+            )}
             <Badge className="bg-[var(--surface-3)] text-[var(--ink-medium)]">
               {t(`manager:media.source.${item.source}`)}
             </Badge>

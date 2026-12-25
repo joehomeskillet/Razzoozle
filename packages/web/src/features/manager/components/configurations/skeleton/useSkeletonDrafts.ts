@@ -20,6 +20,7 @@ export function useSkeletonDrafts() {
   const [savingKind, setSavingKind] = useState<"css" | "js" | null>(null)
   const savingKindRef = useRef<"css" | "js" | null>(null)
   const [resetting, setResetting] = useState(false)
+  const resettingRef = useRef(false)
 
   // Prefill editors from live, served files if enabled
   useEffect(() => {
@@ -59,6 +60,7 @@ export function useSkeletonDrafts() {
   })
 
   useEvent(EVENTS.MANAGER.RESET_SKELETON_SUCCESS, () => {
+    resettingRef.current = false
     setResetting(false)
     setCssDraft("")
     setJsDraft("")
@@ -66,12 +68,15 @@ export function useSkeletonDrafts() {
   })
 
   useEvent(EVENTS.MANAGER.THEME_ERROR, (message) => {
+    if (!savingKindRef.current && !resettingRef.current) return
+
+    resettingRef.current = false
     setResetting(false)
     if (savingKindRef.current) {
       savingKindRef.current = null
       setSavingKind(null)
     }
-    toast.error(message)
+    toast.error(t(message))
   })
 
   const save = (kind: "css" | "js") => {
@@ -98,6 +103,7 @@ export function useSkeletonDrafts() {
   }
 
   const reset = () => {
+    resettingRef.current = true
     setResetting(true)
     socket?.emit(EVENTS.MANAGER.RESET_SKELETON)
   }

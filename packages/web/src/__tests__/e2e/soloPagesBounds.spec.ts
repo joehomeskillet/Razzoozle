@@ -11,6 +11,7 @@ import game from "../../locales/de/game.json" with { type: "json" }
 import common from "../../locales/de/common.json" with { type: "json" }
 import errors from "../../locales/de/errors.json" with { type: "json" }
 import results from "../../locales/de/results.json" with { type: "json" }
+import frenchGame from "../../locales/fr/game.json" with { type: "json" }
 import { DEFAULT_THEME } from "../../../../common/src/types/theme"
 import { contrastRatio } from "../../features/manager/components/console/contrast"
 
@@ -94,6 +95,11 @@ test.beforeAll(async () => {
             import Start from "@razzoozle/web/features/game/components/states/Start"
             import Leaderboard from "@razzoozle/web/features/game/components/states/Leaderboard"
             import Podium from "@razzoozle/web/features/game/components/states/Podium"
+            import RoundRecap from "@razzoozle/web/features/game/components/states/RoundRecap"
+            import { MicroLessonViewer } from "@razzoozle/web/features/game/components/answers/MicroLessonViewer"
+            import MediaInfoDialog from "@razzoozle/web/features/manager/components/configurations/ConfigMedia/MediaInfoDialog"
+            import ResultModalStats from "@razzoozle/web/features/manager/components/ResultModal/ResultModalStats"
+            import { ResultModalProvider } from "@razzoozle/web/features/manager/contexts/result-modal-context"
             import Room from "@razzoozle/web/features/game/components/states/Room"
             import Wait from "@razzoozle/web/features/game/components/states/Wait"
             import FinishedScreen from "@razzoozle/web/features/game/components/solo/SoloFinishedScreen"
@@ -109,17 +115,23 @@ test.beforeAll(async () => {
               applyTheme(theme)
             }
 
-            window.renderPage = async ({ path, subject, colorPrimary }) => {
-              await i18n.changeLanguage("de")
-              await loadRouteTranslations(path === "/host-wait" ? "/party/manager/fixture" : path)
+            window.renderPage = async ({ path, subject, colorPrimary, language }) => {
+              document.documentElement.lang = language
+              await i18n.changeLanguage(language)
+              const host = ["/host-wait", "/podium-recap", "/round-recap"].includes(path)
+              await loadRouteTranslations(host ? "/party/manager/fixture" : path)
               if (colorPrimary) {
                 const theme = { ...DEFAULT_THEME, appTitle: "Schule West", colorPrimary }
                 useThemeStore.getState().setTheme(theme)
                 applyTheme(theme)
               }
               const players = ["Lena", "Anna", "Lukas"].map((username, i) => ({ username, points: 900 - i * 100, rank: i + 1 }))
+              const superlatives = [{ key: "fastest_finger", winnerName: "Lena", value: 604 }]
               if (path === "/host-wait") useManagerStore.setState({ players: [{ id: "lena", username: "Lena", teamId: "red" }] })
-              if (path === "/r/shared") window.shared = { id: "shared", subject, players, date: "2026-12-25" }
+              if (path === "/r/shared" || path === "/r/recap") window.shared = {
+                id: path.slice(3), subject, players, date: "2026-12-25",
+                recap: path === "/r/recap" ? { superlatives } : undefined,
+              }
               if (path === "/brand") useThemeStore.setState(({ theme }) => ({ theme: { ...theme, appTitle: subject } }))
               const stage = (component, data, props) => h("div", {
                 className: "flex min-h-dvh flex-col px-4", style: { "--game-fg": "var(--color-field-ink)" },
@@ -137,6 +149,21 @@ test.beforeAll(async () => {
                 "/podium": stage(Podium, { subject, top: players }, { stickers: Boolean(colorPrimary) }),
                 "/leaderboard": rankingStage(Leaderboard, { oldLeaderboard: fullRanking, leaderboard: fullRanking }),
                 "/podium-ranking": rankingStage(Podium, { subject, top: fullRanking, endScreen: "full" }),
+                "/podium-recap": rankingStage(Podium, { subject, top: players, recap: { superlatives } }),
+                "/round-recap": rankingStage(RoundRecap, { roundRecap: superlatives }),
+                "/lesson": stage(MicroLessonViewer, undefined, { slides: [{
+                  id: "one", title: language === "fr" ? "Compter jusqu’à six" : "Bis sechs zählen", type: "text",
+                  content: language === "fr" ? "Compte jusqu’à **six**.\\n1. **Un**\\n- **Deux**" : "Zähle bis **sechs**.\\n1. **Eins**\\n- **Zwei**",
+                }] }),
+                "/manager/config/media": h(MediaInfoDialog, { open: true, item: {
+                  id: "photo", filename: "illustration.svg", url: "/circle.svg",
+                  category: "generated", source: "upload", type: "image", size: 2048, uploadedAt: "2026-01-01T00:00:00Z",
+                } }),
+                "/manager/config/results": h("div", { className: "console-shell mx-auto mt-10 max-w-3xl" },
+                  h(ResultModalProvider, { onClose: () => {}, result: { players, questions: [{
+                    type: "choice", answers: ["Paris", "Bern"], solutions: [0],
+                    playerAnswers: [{ playerName: "Lena", answerId: 0, responseMs: 604 }],
+                  }] } }, h(ResultModalStats))),
                 "/wait": stage(Wait, { text: "game:waitingForPlayers" }),
                 "/host-wait": stage(Room, { text: "game:waitingForPlayers", inviteCode: "123456" }),
                 "/finished": h(FinishedScreen, {
@@ -173,7 +200,7 @@ test.beforeAll(async () => {
   }
 })
 
-async function open(page: Page, path: string, colorPrimary?: string) {
+async function open(page: Page, path: string, colorPrimary?: string, language = "de") {
   await page.unrouteAll({ behavior: "wait" })
   await page.route("**/*", route => {
     const url = new URL(route.request().url())
@@ -202,15 +229,111 @@ async function open(page: Page, path: string, colorPrimary?: string) {
     return route.fulfill({ status: 404, json: {} })
   })
   await page.goto("https://solo-fixture.invalid/")
-  await renderPage(page, path, colorPrimary)
+  await renderPage(page, path, colorPrimary, language)
 }
 
-async function renderPage(page: Page, path: string, colorPrimary?: string) {
+async function renderPage(page: Page, path: string, colorPrimary?: string, language = "de") {
   await page.addStyleTag({ content: fixture.css })
   await page.addScriptTag({ type: "module", content: fixture.js })
   await page.waitForFunction(() => "renderPage" in window)
-  await page.evaluate(args => (window as unknown as { renderPage: (args: unknown) => Promise<void> }).renderPage(args), { path, subject, colorPrimary })
+  await page.evaluate(args => (window as unknown as { renderPage: (args: unknown) => Promise<void> }).renderPage(args), { path, subject, colorPrimary, language })
 }
+
+test.describe("recap layout", () => {
+  for (const [width, height] of [[390, 844], [820, 1180], [1366, 768], [390, 664], [360, 640], [375, 667], [440, 956]]) {
+    const size = `${width}x${height}`
+    test(`shared awards and controls fit at ${size}`, async ({ page }) => {
+      await page.setViewportSize({ width, height })
+      for (const [language, copy] of [["de", game], ["fr", frenchGame]] as const) {
+        await open(page, "/r/recap", undefined, language)
+        const recap = page.getByTestId("recap-sequence")
+        const pause = recap.getByRole("button", { name: copy.recap.pause })
+        const next = recap.getByRole("button", { name: copy.recap.advance })
+        const winner = recap.getByText("Lena", { exact: true })
+        await expect(winner).toBeVisible()
+        await page.evaluate(() => document.fonts.ready)
+        await shoot(page, `pk6-share-recap-${language}-${size}`)
+        await expect.soft(winner).toBeInViewport({ ratio: 1 })
+        const area = (await recap.boundingBox())!
+        const winnerBox = (await winner.boundingBox())!
+        const progress = (await recap.getByText("1 / 1", { exact: true }).boundingBox())!
+        expect.soft(winnerBox.y + winnerBox.height).toBeLessThanOrEqual(progress.y)
+        for (const control of [pause, next]) {
+          const box = (await control.boundingBox())!
+          expect.soft(box.height).toBeGreaterThanOrEqual(44)
+          expect.soft(box.width).toBeGreaterThanOrEqual(44)
+          expect.soft(box.y + box.height).toBeLessThanOrEqual(area.y + area.height)
+          expect.soft(await control.evaluate(el => {
+            const rect = el.getBoundingClientRect()
+            return el.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2))
+          })).toBe(true)
+        }
+        await pause.click()
+        await expect(recap.getByRole("button", { name: copy.recap.resume })).toHaveAttribute("aria-pressed", "true")
+        await next.click()
+        await expect(recap).toBeHidden()
+        await expect(page.getByRole("heading", { name: subject })).toBeVisible()
+        if (height >= 768) await shoot(page, `pk6-share-podium-${language}-${size}`)
+        const podium = page.getByRole("heading", { name: subject }).locator("xpath=../following-sibling::div[1]")
+        for (const [rank, tier, foreground] of [[1, "gold", "field-ink"], [2, "silver", "field-ink"], [3, "bronze", "white"]] as const) {
+          const medal = podium.getByText(String(rank), { exact: true })
+          expect.soft(await medal.evaluate((label, { tier, foreground }) => {
+            const fill = getComputedStyle(label.parentElement!).backgroundColor
+            const text = getComputedStyle(label).color
+            const probe = document.createElement("span")
+            label.parentElement!.append(probe)
+            probe.style.color = foreground === "white" ? "white" : "var(--color-field-ink)"
+            probe.style.backgroundColor = `var(--tier-${tier})`
+            const expected = getComputedStyle(probe)
+            const matches = fill === expected.backgroundColor && text === expected.color
+            probe.remove()
+            return matches
+          }, { tier, foreground }), `tier colours for rank ${rank}`).toBe(true)
+        }
+      }
+    })
+  }
+
+  test("host podium and round recaps keep the controls in view", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 664 })
+    for (const path of ["/podium-recap", "/round-recap"]) {
+      await page.emulateMedia({ reducedMotion: path === "/podium-recap" ? "no-preference" : "reduce" })
+      await open(page, path)
+      const recap = page.getByTestId("recap-sequence")
+      const next = recap.getByRole("button", { name: game.recap.advance })
+      await expect(next).toBeInViewport({ ratio: 1 })
+      await shoot(page, `pk6-${path.slice(1)}-390x664`)
+    }
+  })
+
+  test("the trophy gallery remains reachable at 360x640", async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 640 })
+    await open(page, "/trophies")
+    await expect(page.getByRole("heading", { name: game.achievements.gallery.title })).toBeInViewport()
+    await expect(page.getByRole("link", { name: common.back })).toBeInViewport()
+    await shoot(page, "pk6-trophies-360x640")
+  })
+
+  if (process.env.SOLO_SHOTS_DIR) {
+    for (const [width, height] of [[390, 844], [820, 1180], [1366, 768]]) {
+      test(`captures lesson, media and result details at ${width}x${height}`, async ({ page }) => {
+        await page.setViewportSize({ width, height })
+        for (const language of ["de", "fr"]) {
+          for (const [path, content] of [
+            ["/lesson", page.getByTestId("microlesson-container")],
+            ["/manager/config/media", page.getByRole("dialog")],
+            ["/manager/config/results", page.getByTestId("result-response-time-stats")],
+          ] as const) {
+            await open(page, path, undefined, language)
+            await expect(content).toBeVisible()
+            await page.evaluate(() => document.fonts.ready)
+            await shoot(page, `pk6-${path.split("/").at(-1)}-${language}-${width}x${height}`)
+          }
+        }
+      })
+    }
+  }
+})
 
 async function shoot(page: Page, name: string) {
   const dir = process.env.SOLO_SHOTS_DIR

@@ -189,9 +189,7 @@ fn get_template_in_dir(
         .and_then(|q| q.as_array())
         .cloned()
         .unwrap_or_default();
-    for question in questions.iter_mut().filter_map(Value::as_object_mut) {
-        question.remove("submittedBy");
-    }
+    strip_submitters(&mut questions);
 
     let full = TemplateFull {
         id: v
@@ -281,6 +279,12 @@ fn validate_template_questions(
     Ok(())
 }
 
+fn strip_submitters(questions: &mut [Value]) {
+    for question in questions.iter_mut().filter_map(Value::as_object_mut) {
+        question.remove("submittedBy");
+    }
+}
+
 /// Validated, normalized questions of a stored template, ready to persist as a quiz.
 fn quiz_questions_from_template(template: &Value) -> Result<Value, (StatusCode, String)> {
     let mut questions = template
@@ -298,6 +302,7 @@ fn quiz_questions_from_template(template: &Value) -> Result<Value, (StatusCode, 
         &mut questions,
         crate::socket::validation::normalize_question_for_read,
     )?;
+    strip_submitters(&mut questions);
     Ok(Value::Array(questions))
 }
 
@@ -309,6 +314,7 @@ fn create_template_in_dir(
         &mut body.questions,
         crate::socket::validation::validate_and_normalize_question,
     )?;
+    strip_submitters(&mut body.questions);
 
     // Generate ID from name
     if body.name.trim().is_empty() {
@@ -407,6 +413,7 @@ fn update_template_in_dir(
         &mut body.questions,
         crate::socket::validation::validate_and_normalize_question,
     )?;
+    strip_submitters(&mut body.questions);
 
     // Build updated template object
     let template = serde_json::json!({
@@ -587,6 +594,44 @@ mod tests {
             vec![serde_json::json!({"question": "Which city?"})],
         );
         assert_eq!(load_template_file(&path).unwrap(), template);
+    }
+
+    #[test]
+    fn template_writes_and_quiz_creation_strip_submitter_names() {
+        let dir = tempfile::tempdir().unwrap();
+        let question = serde_json::json!({
+            "question": "Which city?", "type": "choice",
+            "answers": ["Paris", "Bern"], "solutions": [0], "time": 20, "cooldown": 5,
+            "submittedBy": "Private submitter"
+        });
+        let body = || TemplateWriteBody {
+            name: "Cities".into(),
+            category: "custom".into(),
+            description: String::new(),
+            tags: vec![],
+            questions: vec![question.clone()],
+        };
+        let created = super::create_template_in_dir(dir.path(), body()).unwrap().1;
+        let path = dir.path().join(format!("{}.json", created.id));
+        let stored_on_create = load_template_file(&path).unwrap();
+        let updated =
+            super::update_template_in_dir(dir.path(), created.id.clone(), body()).unwrap();
+        let stored_on_update = load_template_file(&path).unwrap();
+        let quiz = super::quiz_questions_from_template(&serde_json::json!({
+            "questions": [question],
+        }))
+        .unwrap();
+
+        for question in [
+            &created.questions[0],
+            &stored_on_create["questions"][0],
+            &updated.questions[0],
+            &stored_on_update["questions"][0],
+            &quiz[0],
+        ] {
+            assert_eq!(question["question"], "Which city?");
+            assert!(question.get("submittedBy").is_none());
+        }
     }
 
     // ── Helper: create a HeaderMap with no authorization ─────────────────────
