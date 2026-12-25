@@ -120,7 +120,7 @@
     "notFound": "Cuestionario no encontrado",
     "questionEmpty": "La pregunta no puede estar vacía",
     "invalidQuestionType": "El tipo de pregunta no es válido.",
-    "subjectEmpty": "El tema no puede estar vacío",
+    "subjectEmpty": "El título del cuestionario no puede estar vacío",
     "tooFewAnswers": "Una pregunta debe tener al menos 2 respuestas",
     "tooManyAnswers": "Una pregunta no puede tener más de 4 respuestas",
     "fillBlankMinSlots": "Se requiere al menos un hueco",

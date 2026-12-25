@@ -20,15 +20,15 @@
     "gameEnded": "La partie est terminée",
     "gameFull": "Cette partie est pleine",
     "invalidAnswer": "Réponse invalide",
-    "kickedByManager": "Vous avez été expulsé par le manager",
+    "kickedByManager": "Tu as été exclu de la partie par le responsable",
     "managerAlreadyConnected": "Un manager est déjà connecté",
     "managerDisconnected": "Le manager s'est déconnecté",
     "noPlayersConnected": "Aucun joueur connecté",
     "notFound": "Partie introuvable",
     "playerAlreadyConnected": "Ce joueur est déjà connecté",
-    "serverBusy": "Serveur occupé, réessayez plus tard",
+    "serverBusy": "Le serveur est occupé. Réessaie plus tard.",
     "locked": "Cette partie est verrouillée — aucun nouveau joueur ne peut rejoindre.",
-    "playerNotFound": "Partie ou joueur introuvable — veuillez rejoindre à nouveau",
+    "playerNotFound": "Partie ou joueur introuvable. Essaie de rejoindre à nouveau.",
     "invalidCredentials": "Le nom ou le PIN ne correspond pas à la classe.",
     "alreadyJoined": "Ce nom a déjà rejoint.",
     "classInactive": "Cette classe est désactivée.",
@@ -53,11 +53,11 @@
     "simModeDisabled": "Le mode simulation n'est pas activé sur le serveur",
     "simWindowOpen": "Tu ne peux ajouter des bots que dans le salon ou entre les questions, pas pendant qu'une question est ouverte",
     "saveFailed": "Impossible d’enregistrer les paramètres.",
-    "logoutUnconfirmed": "Vous avez été déconnecté sur cet appareil. Le serveur n’a pas confirmé la révocation de votre session."
+    "logoutUnconfirmed": "Tu as été déconnecté sur cet appareil. Le serveur n’a pas confirmé la révocation de ta session."
   },
   "notFound": {
     "back": "Retour à l'accueil",
-    "description": "La page que vous recherchez n'existe pas.",
+    "description": "La page que tu recherches n’existe pas.",
     "title": "Page introuvable"
   },
   "client": {
@@ -72,7 +72,7 @@
   },
   "generic": {
     "back": "Retour à l'accueil",
-    "description": "Une erreur inattendue s'est produite. Veuillez réessayer.",
+    "description": "Une erreur inattendue s’est produite. Réessaie.",
     "title": "Une erreur est survenue"
   },
   "quotes": {
@@ -112,15 +112,15 @@
     "conflict": "Ce quiz a été modifié. Recharge-le avant de continuer.",
     "invalidPayload": "Les données du quiz sont invalides.",
     "answerEmpty": "Une réponse ne peut pas être vide",
-    "failedToDelete": "Suppression du quizz a echoué",
-    "failedToSave": "Le quizz est incomplet, vérifiez que chaque question a un titre et au moins une bonne réponse",
-    "failedToUpdate": "La mise à jour du quizz a echoué",
+    "failedToDelete": "La suppression du quiz a échoué",
+    "failedToSave": "Le quiz est incomplet. Vérifie que chaque question a un titre et au moins une bonne réponse.",
+    "failedToUpdate": "La mise à jour du quiz a échoué",
     "invalidMediaUrl": "L'URL du média doit être une URL valide",
-    "noQuestions": "Un quizz doit avoir au moins une question",
+    "noQuestions": "Un quiz doit avoir au moins une question",
     "notFound": "Quizz introuvable",
     "questionEmpty": "La question ne peut pas être vide",
     "invalidQuestionType": "Le type de question est invalide.",
-    "subjectEmpty": "Le sujet ne peut pas être vide",
+    "subjectEmpty": "Le titre du quiz ne peut pas être vide",
     "tooFewAnswers": "Une question doit avoir au moins 2 réponses",
     "tooManyAnswers": "Une question ne peut pas avoir plus de 4 réponses",
     "fillBlankMinSlots": "Au moins un trou est requis",
@@ -151,12 +151,12 @@
     "tooManyChunks": "Au maximum 16 fragments de phrase sont autorisés",
     "chunkEmpty": "Un fragment de phrase ne peut pas être vide.",
     "chunkTooLong": "Un fragment de phrase ne peut pas dépasser 40 caractères.",
-    "mathematikCorrectMissing": "Veuillez saisir un nombre valide comme bonne réponse",
-    "mathematikToleranceMissing": "Veuillez saisir une tolérance",
+    "mathematikCorrectMissing": "Saisis un nombre valide comme bonne réponse",
+    "mathematikToleranceMissing": "Saisis une tolérance",
     "mathematikToleranceNegative": "La tolérance ne peut pas être négative",
     "mathematikDecimalsRange": "Les décimales doivent être comprises entre 0 et 6",
     "sentenceEmpty": "La phrase ne peut pas être vide.",
-    "wortartenTokensEmpty": "Veuillez d'abord découper la phrase en mots",
+    "wortartenTokensEmpty": "Découpe d’abord la phrase en mots",
     "wortartenTooManyTokens": "La phrase ne peut pas contenir plus de 100 mots",
     "wortartenTokenEmpty": "Un mot ne peut pas être vide",
     "wortartenPosSetEmpty": "Au moins une classe grammaticale est requise",
@@ -176,7 +176,7 @@
   },
   "route": {
     "back": "Retour à l'accueil",
-    "description": "Une erreur inattendue s'est produite. Veuillez réessayer.",
+    "description": "Une erreur inattendue s’est produite. Réessaie.",
     "title": "Une erreur est survenue"
   },
   "theme": {
@@ -277,7 +277,7 @@
     "addStudentFailed": "Impossible d'ajouter l'élève",
     "removeStudentFailed": "Impossible de supprimer l'élève",
     "updateStudentFailed": "Impossible de mettre à jour le nom de l'élève",
-    "unauthorized": "Vous n'êtes pas autorisé à effectuer cette action",
+    "unauthorized": "Tu n’as pas l’autorisation d’effectuer cette action",
     "invalidStudentId": "ID d'élève invalide",
     "moveStudentFailed": "Impossible d'ajouter l'élève à la classe",
     "removeFromClassFailed": "Impossible de supprimer l'élève de la classe",
@@ -287,8 +287,8 @@
     "invalidBirthdate": "Date de naissance invalide",
     "studentPinFailed": "Impossible de charger le code",
     "regenPinFailed": "Impossible de générer un nouveau code",
-    "classNotOwned": "Cette classe ne vous appartient pas ou n'existe plus",
-    "cannotManageStudent": "Vous n'êtes pas autorisé à gérer cet élève",
+    "classNotOwned": "Cette classe ne t’appartient pas ou n’existe plus",
+    "cannotManageStudent": "Tu n’as pas l’autorisation de gérer cet élève",
     "birthdateInFuture": "La date de naissance ne peut pas être dans le futur."
   },
   "ai": {
@@ -320,7 +320,7 @@
   },
   "label": {
     "nameExists": "Une étiquette avec ce nom existe déjà.",
-    "entityNotOwned": "Vous n'avez pas la permission de modifier cette entité.",
+    "entityNotOwned": "Tu n’as pas l’autorisation de modifier cette entité.",
     "invalid": "Demande d'étiquette invalide.",
     "nameRequired": "Saisis un nom pour l’étiquette.",
     "idRequired": "L’identifiant de l’étiquette est manquant ou invalide.",

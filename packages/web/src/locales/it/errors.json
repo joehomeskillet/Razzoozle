@@ -120,7 +120,7 @@
     "notFound": "Quiz non trovato",
     "questionEmpty": "La domanda non può essere vuota",
     "invalidQuestionType": "Il tipo di domanda non è valido.",
-    "subjectEmpty": "Il soggetto non può essere vuoto",
+    "subjectEmpty": "Il titolo del quiz non può essere vuoto",
     "tooFewAnswers": "Una domanda deve avere almeno 2 risposte",
     "tooManyAnswers": "Una domanda non può avere più di 4 risposte",
     "fillBlankMinSlots": "Serve almeno uno spazio",
