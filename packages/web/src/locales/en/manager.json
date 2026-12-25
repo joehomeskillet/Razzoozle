@@ -733,7 +733,7 @@
   "selectQuizz": {
     "copySoloLink": "Copy solo link",
     "copyStudyLink": "Copy study link",
-    "studyLinkHint": "Children can’t see answers if the quiz is private, a graded assignment is open or a live game is in progress.",
+    "studyLinkHint": "Study link: Children can’t see answers while a graded assignment is open or a live game is in progress.",
     "meta": {
       "questions_one": "{{count}} question",
       "questions_other": "{{count}} questions",

@@ -166,6 +166,52 @@ it.each(["unavailable", "empty", "assignment"])("offers a way home for %s quizze
   expect(navigate).toHaveBeenCalledWith({ to: "/" })
 })
 
+const button = (label: string) => findElement(container, (el) => el.tagName === "BUTTON" && readText(el).includes(label))
+
+it("loads the study page again after an error", async () => {
+  fetchMock.mockRejectedValueOnce(new Error("offline"))
+  await flushAct(() => root.render(<StudyPage />))
+  const retry = button(common.offlinePage.retry)
+  ok(retry)
+  fetchMock.mockResolvedValueOnce(Response.json({ subject: "Demo", questions: [{ question: "Why?" }] }))
+  await flushAct(() => reactClick(retry))
+  expect(readText(container)).toContain("Why?")
+})
+
+it("hides the answers when a live game starts and returns to the same question", async () => {
+  const quiz = { subject: "Demo", questions: ["First?", "Second?", "Third?"].map((question) => ({ question })) }
+  const listeners = new Map<string, () => void>()
+  const document = container.ownerDocument
+  document.addEventListener = (type, listener) => void listeners.set(type, listener)
+  fetchMock.mockImplementation(async () => Response.json(quiz))
+  await flushAct(() => root.render(<StudyPage />))
+  const next = button(game.study.next)
+  ok(next)
+  await flushAct(() => reactClick(next))
+  expect(readText(container)).toContain("Second?")
+  expect(fetchMock).toHaveBeenCalledTimes(2)
+
+  // No connection is not a refusal.
+  fetchMock.mockRejectedValueOnce(new Error("offline"))
+  await flushAct(() => listeners.get("visibilitychange")!())
+  expect(fetchMock).toHaveBeenCalledTimes(3)
+  expect(readText(container)).toContain("Second?")
+
+  fetchMock.mockImplementation(async () => new Response("game_live", { status: 403 }))
+  await flushAct(() => listeners.get("visibilitychange")!())
+  expect(readText(container)).toContain(game.study.gameLive)
+  expect(readText(container)).not.toContain("Second?")
+
+  const check = button(game.study.checkAgain)
+  ok(check)
+  await flushAct(() => reactClick(check))
+  expect(readText(container)).toContain(game.study.gameLive)
+
+  fetchMock.mockImplementation(async () => Response.json(quiz))
+  await flushAct(() => reactClick(button(game.study.checkAgain)!))
+  expect(readText(container)).toContain("Second?")
+})
+
 async function study(question: object) {
   fetchMock.mockResolvedValue(Response.json({ subject: "Demo", questions: [{ question: "Test", ...question }] }))
   await flushAct(() => root.render(<StudyPage />))
@@ -393,7 +439,7 @@ it("asks for a new name before resending a stored score with a refused one", asy
   await flushAct(() => nameScreen.mock.lastCall?.[0].onStart("Anna"))
   expect(JSON.parse(fetchMock.mock.lastCall?.[1]?.body as string)).toEqual({ ...firstBody, playerName: "Anna" })
   expect(readText(container)).toContain(game.solo.yourScore)
-  expect(storage.size).toBe(0)
+  expect([...storage.keys()]).toEqual(["razzoozle_solo_sent_result:quiz-a:assignment-a"])
 })
 
 it("resends an unsent assignment score when the page is opened again after the deadline", async () => {
@@ -425,9 +471,19 @@ it("resends an unsent assignment score when the page is opened again after the d
   expect(fetchMock.mock.lastCall?.[1]?.body).toBe(firstBody)
   expect(readText(container)).toContain(game.solo.yourScore)
   expect(buttonLabels(container)).not.toContain(game.solo.replay)
-  expect(storage.size).toBe(0)
 
-  // With nothing left to send, the closed assignment stays closed.
+  // The result stays on show in this tab. It is not sent again.
+  await flushAct(() => root.unmount())
+  fetchMock.mockReset()
+  fetchMock.mockResolvedValueOnce(Response.json(closed))
+  root = createRoot(container as unknown as HTMLElement)
+  await flushAct(() => root.render(<AssignmentPage />))
+  expect(readText(container)).toContain(game.solo.yourScore)
+  expect(buttonLabels(container)).not.toContain(game.solo.replay)
+  expect(fetchMock).toHaveBeenCalledTimes(1)
+
+  // Without it, the closed assignment stays closed.
+  storage.clear()
   await flushAct(() => root.unmount())
   fetchMock.mockReset()
   fetchMock.mockResolvedValueOnce(Response.json(closed))

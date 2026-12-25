@@ -25,6 +25,7 @@ interface MockSoloStoreState {
   submitError: SubmitError | null
   submissionId: string | undefined
   isSubmittingScore: boolean
+  scoreSent: boolean
   autoAdvance: boolean
   loadQuiz: ReturnType<typeof vi.fn>
   resumePendingScore: ReturnType<typeof vi.fn>
@@ -53,6 +54,7 @@ const mockStore: MockSoloStoreState = {
   submitError: null,
   submissionId: "sub-a",
   isSubmittingScore: false,
+  scoreSent: false,
   autoAdvance: false,
   loadQuiz: vi.fn(),
   resumePendingScore: vi.fn(),
@@ -171,6 +173,8 @@ beforeEach(() => {
   mockStore.submitError = null
   mockStore.submissionId = "sub-a"
   mockStore.isSubmittingScore = false
+  mockStore.scoreSent = false
+  mockStore.error = null
   mockStore.loadQuiz.mockReset()
   mockStore.resumePendingScore.mockReset()
   mockStore.finishGame.mockReset()
@@ -405,6 +409,38 @@ describe("SoloPlayPage route switch score submission (mounted)", () => {
     await flushAct(() => {
       root.unmount()
     })
+  })
+
+  it("keeps the saved run when the player leaves the page", async () => {
+    const domDocument = (globalThis as unknown as { document: ReturnType<typeof createDomDocument> })
+      .document
+    const root = createRoot(domDocument.createElement("div") as unknown as HTMLElement)
+    await flushAct(() => root.render(<SoloPlayPage />))
+    await flushAct(() => root.unmount())
+    expect(mockStore.reset).toHaveBeenCalledExactlyOnceWith({ keepProgress: true })
+  })
+
+  it("does not wait for the leaderboard of a score that was sent before", () => {
+    mockStore.scoreSent = true
+    expect(renderToStaticMarkup(<SoloPlayPage />)).toContain('data-leaderboard="landed"')
+  })
+
+  it("loads the quiz again after an error", async () => {
+    const domDocument = (globalThis as unknown as { document: ReturnType<typeof createDomDocument> })
+      .document
+    const container = domDocument.createElement("div")
+    const root = createRoot(container as unknown as HTMLElement)
+    mockStore.error = "errors:game.networkError"
+    await flushAct(() => root.render(<SoloPlayPage />))
+    const retry = findElement(container, (node) =>
+      node.tagName === "BUTTON" && renderToStaticMarkup(
+        <>{reactProps(node as Record<string, unknown>)?.children as React.ReactNode}</>,
+      ).includes("common:offlinePage.retry"))
+    expect(retry).toBeDefined()
+    await flushAct(() => (reactProps(retry as Record<string, unknown>)!.onClick as () => void)())
+    expect(mockStore.loadQuiz).toHaveBeenCalledTimes(2)
+    expect(mockStore.loadQuiz.mock.calls[0]![1].aborted).toBe(true)
+    await flushAct(() => root.unmount())
   })
 
   it("tells a leaderboard on its way from a failed and from a landed one", async () => {

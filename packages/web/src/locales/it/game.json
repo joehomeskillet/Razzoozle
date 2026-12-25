@@ -128,7 +128,7 @@
   "achievements": {
     "gallery": {
       "title": "Trofei",
-      "empty": "Ancora nessun trofeo — gioca una partita per guadagnare il primo."
+      "empty": "Ancora nessun trofeo. La maggior parte si vince nelle partite dal vivo. In Solo puoi vincerne alcuni, per esempio con serie di risposte corrette."
     },
     "first_correct": {
       "name": "Primo successo",
@@ -843,6 +843,7 @@
     "assignmentOpen": "Questo quiz fa parte di un compito. Quando il compito sarà finito, potrai studiare qui.",
     "gameLive": "Un gruppo sta giocando a questo quiz. Potrai studiare qui dopo la partita.",
     "denied": "Ora non puoi vedere le risposte. Puoi comunque giocare da solo.",
+    "checkAgain": "Controlla di nuovo",
     "badge": "Studio",
     "progress": "Domanda {{n}} di {{total}}",
     "correctAnswer": "Risposta corretta",

@@ -403,6 +403,14 @@ for (const viewport of [...phones, { width: 820, height: 1180 }, { width: 1366, 
     await expect(type).toHaveAccessibleName(/^Fragetyp wählen:/)
     await expect(page.getByText("Fragetyp wählen", { exact: true })).toHaveCount(0)
     expect((await box(type)).y).toBeLessThan((await box(question)).y)
+    // Beside the second column the answers need the full width of their own.
+    expect(await page.getByTestId("answer-input-0").evaluate((el: HTMLInputElement | HTMLTextAreaElement) => {
+      const style = getComputedStyle(el)
+      const context = document.createElement("canvas").getContext("2d")!
+      context.font = style.font
+      return el.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight)
+        - context.measureText(el.placeholder).width
+    })).toBeGreaterThanOrEqual(0)
   })
 }
 

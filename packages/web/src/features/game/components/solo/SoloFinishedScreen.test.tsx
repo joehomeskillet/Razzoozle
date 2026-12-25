@@ -80,6 +80,23 @@ it("offers no replay without a handler", () => {
   expect(html).not.toContain('data-testid="solo-finished-restart"')
 })
 
+it("counts unanswered questions apart from wrong ones", () => {
+  const answers: SoloQuestionResult[] = [
+    { questionIndex: 0, correct: true, points: 1000, achievements: [] },
+    { questionIndex: 1, correct: false, points: 667, achievements: [] },
+    { questionIndex: 2, correct: false, points: 0, achievements: [], missed: true },
+    { questionIndex: 3, correct: false, points: 0, achievements: [], missed: true, poll: true },
+  ]
+  expect(calculateSoloRecapStats(answers)).toEqual({
+    correct: 1, wrong: 1, missed: 1, accuracyPct: 33, peakStreak: 1,
+  })
+  const card = (shown: SoloQuestionResult[]) => renderToStaticMarkup(
+    <FinishedScreen subject="Quiz" totalPoints={0} leaderboard={[]} playerName="Alex" answers={shown} />,
+  )
+  expect(card(answers)).toContain("game:recap.myCard.missed")
+  expect(card(answers.slice(0, 2))).not.toContain("game:recap.myCard.missed")
+})
+
 describe("calculateSoloRecapStats – unscored (poll) handling", () => {
   it("requires poll flag on SoloQuestionResult to compile", () => {
     // This test verifies the poll field is present in SoloQuestionResult type.

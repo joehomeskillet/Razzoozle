@@ -11,12 +11,13 @@ import { DropPinDisplay } from "@razzoozle/web/features/game/components/displays
 import { FillBlankDisplay } from "@razzoozle/web/features/game/components/displays/FillBlankDisplay"
 import { MatchingDisplay } from "@razzoozle/web/features/game/components/displays/MatchingDisplay"
 import { SequencingDisplay } from "@razzoozle/web/features/game/components/displays/SequencingDisplay"
+import SoloMessageCard from "@razzoozle/web/features/game/components/solo/SoloMessageCard"
 import { AnswerRevealPanel } from "@razzoozle/web/features/game/components/stage/AnswerRevealPanel"
 import { fillBlankSpace } from "@razzoozle/web/features/game/utils/fill-blank-spacing"
 import { fetchWithAuth } from "@razzoozle/web/lib/api"
 import { createFileRoute, useNavigate, useParams } from "@tanstack/react-router"
 import { Check } from "lucide-react"
-import { Fragment, useEffect, useState, type CSSProperties } from "react"
+import { Fragment, useCallback, useEffect, useRef, useState, type CSSProperties } from "react"
 import { useTranslation } from "react-i18next"
 
 type StudyQuestion = Question & { explanation?: string }
@@ -32,64 +33,86 @@ const StudyPage = () => {
   const [error, setError] = useState<StudyError | null>(null)
   const [loading, setLoading] = useState(true)
 
-  useEffect(() => {
-    let cancelled = false
-    setLoading(true)
-    setError(null)
-    ;(async () => {
-      try {
-        const res = await fetchWithAuth(`/api/quizz/${encodeURIComponent(id)}/study`, { cache: "no-store" })
-        if (!res.ok) {
-          const reason = res.status === 403 ? await res.text() : ""
-          if (cancelled) return
-          if (reason === "assignment_open") setError("game:study.assignmentOpen")
-          else if (reason === "game_live") setError("game:study.gameLive")
-          else if (res.status === 403) setError("game:study.denied")
-          else setError("statusError")
-          return
-        }
+  const requestRef = useRef(0)
+
+  // `quiet` checks behind the page: only an answer of the server changes it.
+  const load = useCallback(async (quiet = false) => {
+    const request = ++requestRef.current
+    if (!quiet) {
+      setLoading(true)
+      setError(null)
+    }
+    let nextError: StudyError | null = null
+    try {
+      const res = await fetchWithAuth(`/api/quizz/${encodeURIComponent(id)}/study`, { cache: "no-store" })
+      if (res.ok) {
         const data = (await res.json()) as {
           subject: string
           questions: StudyQuestion[]
         }
-        if (!cancelled) {
-          setSubject(data.subject)
-          setQuestions(data.questions ?? [])
-          setIndex(0)
-        }
-      } catch {
-        if (!cancelled) setError("networkError")
-      } finally {
-        if (!cancelled) setLoading(false)
+        if (requestRef.current !== request) return
+        const loaded = data.questions ?? []
+        setSubject(data.subject)
+        setQuestions(loaded)
+        setIndex((i) => Math.min(i, Math.max(0, loaded.length - 1)))
+      } else {
+        const reason = res.status === 403 ? await res.text() : ""
+        nextError = reason === "assignment_open" ? "game:study.assignmentOpen"
+          : reason === "game_live" ? "game:study.gameLive"
+          : res.status === 403 ? "game:study.denied"
+          : "statusError"
       }
-    })()
-    return () => {
-      cancelled = true
+    } catch {
+      nextError = "networkError"
     }
+    if (requestRef.current !== request) return
+    if (!quiet || (nextError !== "statusError" && nextError !== "networkError")) setError(nextError)
+    setLoading(false)
   }, [id])
+
+  useEffect(() => {
+    setIndex(0)
+    void load()
+    return () => {
+      requestRef.current += 1
+    }
+  }, [load])
+
+  // A live game or an assignment can start while the page is open.
+  useEffect(() => {
+    if (loading) return
+    const recheck = () => {
+      if (document.visibilityState === "visible") void load(true)
+    }
+    document.addEventListener("visibilitychange", recheck)
+    return () => document.removeEventListener("visibilitychange", recheck)
+  }, [load, loading])
+
+  const goTo = (next: number) => {
+    setIndex(next)
+    void load(true)
+  }
 
   if (loading) return <Loader className="mx-auto h-20" />
   const q = questions[index]
-  const backToSolo = (
-    <Button variant="stage" className="shrink-0" onClick={() => void navigate({ to: "/quizz/$id/solo", params: { id } })}>
-      {t("game:solo.play")}
-    </Button>
-  )
+  const playSolo = () => void navigate({ to: "/quizz/$id/solo", params: { id } })
   if (error || !q) {
     const blocked = error && error !== "statusError" && error !== "networkError"
     return (
-      <section className="flex min-h-dvh flex-col items-center justify-center gap-4 bg-field-cream px-6 text-center">
-        <p
-          className="text-2xl font-bold text-field-ink"
-          data-testid={error ? "study-error" : "study-empty"}
-          role={error ? "alert" : "status"}
-        >
-          {blocked ? t(error) : error ? t(`errors:game.${error}`) : t("game:study.empty")}
-        </p>
-        {blocked ? backToSolo : (
-          <Button onClick={() => void navigate({ to: "/" })}>{t("common:home")}</Button>
+      <SoloMessageCard
+        message={blocked ? t(error) : error ? t(`errors:game.${error}`) : t("game:study.empty")}
+        role={error ? "alert" : "status"}
+        testId={error ? "study-error" : "study-empty"}
+      >
+        {error && (
+          <Button size="lg" onClick={() => void load()}>
+            {t(blocked ? "game:study.checkAgain" : "common:offlinePage.retry")}
+          </Button>
         )}
-      </section>
+        <Button size="lg" variant="stage" onClick={blocked ? playSolo : () => void navigate({ to: "/" })}>
+          {t(blocked ? "game:solo.play" : "common:home")}
+        </Button>
+      </SoloMessageCard>
     )
   }
 
@@ -168,7 +191,7 @@ const StudyPage = () => {
           </p>
           <h1 className="max-w-full text-lg font-bold wrap-anywhere hyphens-auto">{subject}</h1>
         </div>
-        {backToSolo}
+        <Button variant="stage" className="shrink-0" onClick={playSolo}>{t("game:solo.play")}</Button>
       </header>
 
       <p className="text-sm opacity-70" data-testid="study-progress">
@@ -234,7 +257,7 @@ const StudyPage = () => {
           variant="stage"
           disabled={index <= 0}
           className="min-h-12 flex-1"
-          onClick={() => setIndex((i) => Math.max(0, i - 1))}
+          onClick={() => goTo(index - 1)}
           data-testid="study-prev"
         >
           {t("game:study.prev", { defaultValue: "Previous" })}
@@ -242,7 +265,7 @@ const StudyPage = () => {
         <Button
           disabled={index >= questions.length - 1}
           className="min-h-12 flex-1"
-          onClick={() => setIndex((i) => Math.min(questions.length - 1, i + 1))}
+          onClick={() => goTo(index + 1)}
           data-testid="study-next"
         >
           {t("game:study.next", { defaultValue: "Next" })}

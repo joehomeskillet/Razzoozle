@@ -50,6 +50,8 @@ interface Props extends AnswerViewProps<WortartenValue> {
   posSet?: string[]
   /** Indices of tokens that are disabled (not scored/clickable). */
   disabledTokens?: number[]
+  /** Solo: the server has the answer. Partly right answers carry no feedback. */
+  submitted?: boolean
 }
 
 function usePrefersSheet(): boolean {
@@ -406,6 +408,7 @@ export default function WortartenPicker({
   onChange,
   onSubmit,
   disabled,
+  submitted,
   feedback,
   testIdPrefix = "",
   sentence,
@@ -601,7 +604,7 @@ export default function WortartenPicker({
           )}
         >
           {isSolo && disabled
-            ? t(feedback ? "game:slider.submitted" : "game:sending")
+            ? t(submitted ? "game:slider.submitted" : "game:sending")
             : t("game:submitAnswer")}
         </button>
       </StageAction>

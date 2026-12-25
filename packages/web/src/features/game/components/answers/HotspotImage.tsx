@@ -124,7 +124,9 @@ export function HotspotImage({
     // The 16:9 frame shrinks first, so frame and submit stay in view together.
     <div className="@container mx-auto flex h-full w-full max-w-4xl flex-col gap-2 px-2 pb-0 sm:gap-3 sm:px-4 sm:pb-2">
       <p className="shrink-0 text-center text-sm text-[color:var(--game-fg)]/70">
-        {t("game:dropPin.clickImage", { defaultValue: "Place the pin" })}
+        {showZones
+          ? t("game:dropPin.correctLocation")
+          : t("game:dropPin.clickImage", { defaultValue: "Place the pin" })}
       </p>
       <div
         ref={boxRef}

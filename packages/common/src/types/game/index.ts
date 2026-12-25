@@ -168,10 +168,13 @@ export interface SoloCheckAnswerResponse {
   // Poll response: true if this is a poll question (neutral feedback, no sfx/haptic,
   // no streak impact). Absent or false for regular questions.
   poll?: boolean
-  // Solution text after a wrong answer to a scored question. Absent when the
+  // Solution text after a wrong answer to a scored question, or the exact value
+  // beside a slider answer that was only close. Absent when the
   // quiz's solutions are not open to this viewer (same rule as study mode), while
   // an assignment for the quiz is open, or when the lookup takes too long.
   correctAnswer?: string
+  // The right zones after a missed pin. Same access rule as correctAnswer.
+  dropPin?: { imageUrl: string; hotspots: Hotspot[]; hotspotSpace?: "image" | "frame" }
 }
 
 export interface SoloScoreEntry {

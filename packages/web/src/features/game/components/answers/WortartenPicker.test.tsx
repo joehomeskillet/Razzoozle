@@ -335,9 +335,9 @@ afterEach(async () => {
 
 describe("WortartenPicker", () => {
   it.each([
-    [undefined, "game:sending"],
-    [{ correct: false }, "game:slider.submitted"],
-  ])("names the state of a locked solo answer with feedback %o", async (feedback, label) => {
+    [false, "game:sending"],
+    [true, "game:slider.submitted"],
+  ])("names the state of a locked solo answer (submitted: %s)", async (submitted, label) => {
     installDom(1024, 800)
     await flushAct(() => {
       root.render(
@@ -346,7 +346,7 @@ describe("WortartenPicker", () => {
           onChange={() => {}}
           onSubmit={() => {}}
           disabled
-          feedback={feedback}
+          submitted={submitted}
           testIdPrefix="solo-"
           tokens={["Heute"]}
           posSet={["Adverb"]}

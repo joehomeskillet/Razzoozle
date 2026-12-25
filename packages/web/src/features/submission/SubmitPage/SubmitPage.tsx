@@ -351,7 +351,7 @@ const SubmitInner = ({ onReset, token }: SubmitInnerProps) => {
                 label={t("submit:form.section.answers")}
               >
                 {fieldError?.target === "answers" && editorError}
-                <div className="w-full overflow-hidden [&>div>div:nth-child(2)]:grid-cols-1 sm:[&>div>div:nth-child(2)]:grid-cols-2">
+                <div className="w-full overflow-hidden [&>div>div:nth-child(2)]:grid-cols-1 sm:max-xl:[&>div>div:nth-child(2)]:grid-cols-2">
                   <QuestionEditorAnswers />
                 </div>
               </RevealSection>

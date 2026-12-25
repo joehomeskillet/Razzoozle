@@ -733,7 +733,7 @@
   "selectQuizz": {
     "copySoloLink": "复制单人链接",
     "copyStudyLink": "复制学习链接",
-    "studyLinkHint": "如果测验是私密的、计分作业还没结束或现场游戏正在进行，孩子们就看不到答案。",
+    "studyLinkHint": "学习链接：计分作业未结束或现场游戏进行时，孩子们看不到答案。",
     "meta": {
       "questions": "题目",
       "questions_one": "{{count}} 道题目",

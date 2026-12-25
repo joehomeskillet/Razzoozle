@@ -34,6 +34,7 @@ export type DomElement = {
   removeAttribute: (name: string) => void
   hasAttribute: (name: string) => boolean
   remove: () => void
+  scrollIntoView: (options?: ScrollIntoViewOptions) => void
 }
 
 export type DomDocument = {
@@ -143,6 +144,7 @@ export function createDomElement(tag: string, ownerDocument: DomDocument): DomEl
       const parent = element.parentNode as DomElement | null
       parent?.removeChild(element)
     },
+    scrollIntoView: vi.fn(),
   }
   return element
 }
