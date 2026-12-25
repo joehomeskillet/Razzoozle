@@ -368,7 +368,8 @@ mod tests {
     #[tokio::test]
     async fn typed_game_pin_stays_out_of_the_client_log() {
         let event = serde_json::from_value(json!({
-            "type": "join-failure", "clientId": "pin-log-test", "pin": "482913", "reason": "notFound"
+            "type": "join-failure", "clientId": "pin-log-test", "pin": "482913",
+            "reason": "errors:game.notFound"
         }))
         .unwrap();
         let response = super::super::client_events::handle_client_events(Ok(Json(event))).await;
@@ -377,7 +378,46 @@ mod tests {
             .into_iter()
             .find(|line| line.contains("pin-log-test"))
             .expect("the join failure is still recorded");
-        assert!(line.contains("notFound"), "{line}");
+        assert!(line.contains("errors:game.notFound"), "{line}");
         assert!(!line.contains("482913"), "{line}");
+    }
+
+    #[tokio::test]
+    async fn free_text_stays_out_of_the_client_log() {
+        let free_text = "Zebrafink 482913 synthetic-token";
+        for (client_id, field, expected, mut event) in [
+            (
+                "free-text-join",
+                "reason",
+                "other",
+                json!({ "type": "join-failure", "reason": free_text }),
+            ),
+            (
+                "free-text-error",
+                "message",
+                "other",
+                json!({ "type": "client-error", "message": free_text, "context": free_text }),
+            ),
+            (
+                "free-text-type-error",
+                "message",
+                "TypeError",
+                json!({ "type": "client-error", "message": format!("Uncaught TypeError: {free_text}") }),
+            ),
+        ] {
+            event["clientId"] = json!(client_id);
+            let event = serde_json::from_value(event).unwrap();
+            let response = super::super::client_events::handle_client_events(Ok(Json(event))).await;
+            assert_eq!(response.status(), StatusCode::NO_CONTENT);
+            let line = lines(&CLIENT_RING)
+                .into_iter()
+                .find(|line| line.contains(&format!("\"{client_id}\"")))
+                .expect("the event is still recorded");
+            for secret in ["Zebrafink", "482913", "synthetic-token"] {
+                assert!(!line.contains(secret), "{line}");
+            }
+            let logged: Value = serde_json::from_str(&line).unwrap();
+            assert_eq!(logged["clientEvent"][field], expected, "{line}");
+        }
     }
 }
