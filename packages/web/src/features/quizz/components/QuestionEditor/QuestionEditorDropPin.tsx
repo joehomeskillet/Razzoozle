@@ -440,13 +440,10 @@ const QuestionEditorDropPin = () => {
               ? clampZone({ ...zone, [key]: 1, [side]: Math.max(zone[side], persisted[index]?.[side] ?? 0) })[key]
               : 1
             const invalid = rejected?.id === fieldId && raw !== undefined
-            const typed = raw === undefined ? Number.NaN : Number(raw)
+            const coordinate = raw === undefined ? null : nextCoordinateText(raw, min, max)
+            // Rejected text is not stored. The percent stays on the zone that still applies.
             const percentSource =
-              raw === undefined
-                ? zone[key]
-                : raw.trim() !== "" && Number.isFinite(typed)
-                  ? typed
-                  : null
+              coordinate === null || coordinate.rejected ? zone[key] : coordinate.value
             const label = t(`dropPin.${FIELD_LABEL[key]}`)
             return (
               <div key={key} className="flex min-w-0 flex-col gap-1">

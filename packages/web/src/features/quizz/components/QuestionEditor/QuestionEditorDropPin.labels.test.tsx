@@ -96,6 +96,32 @@ describe("Bildzone auf Deutsch", () => {
   })
 })
 
+describe("Abgelehnte Bildzone", () => {
+  const tight = { x: 0.2, y: 0.3, w: 0.25, h: 0.5 }
+
+  beforeEach(async () => {
+    setupDom()
+    const i18n = await german()
+    mountEditor(
+      <I18nextProvider i18n={i18n}>
+        <QuestionEditorDropPin />
+      </I18nextProvider>,
+      [question({ hotspots: [tight] })],
+    )
+  })
+
+  afterEach(cleanup)
+
+  it("zeigt bei maximal 0.75 den wirksamen Zonenwert statt 90 %", () => {
+    const field = find((props) => props["data-testid"] === "droppin-x-0")
+    perform(() => field.onChange({ target: { value: "0.9" } }))
+
+    expect(editor.currentQuestion.hotspots?.[0]).toEqual(tight)
+    expect(hasText("0.75")).toBe(true)
+    expect(percent("x")).toBe("20 %")
+  })
+})
+
 describe("Vorschau Zone", () => {
   const preview = async (count: number) => {
     const i18n = await german()
