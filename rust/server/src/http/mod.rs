@@ -15,6 +15,7 @@ pub mod skeleton;
 pub mod solo;
 mod static_files;
 mod submit;
+pub(crate) use submit::submitted_by_rejected;
 mod templates;
 #[cfg(test)]
 mod tests_solo_score;

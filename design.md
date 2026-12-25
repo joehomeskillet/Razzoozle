@@ -401,6 +401,7 @@ The API maps these zones as named props/slots. Unstructured free `children` are 
 - Mobile: full available width or clearly strongest action.
 - Save / Start / Create / Apply are Primary.
 - Destructive actions are never Primary without a confirmation dialog.
+- Compact footer (2026-12-25): the single primary action always shows its text label beside the icon, including at 390px. The label is visible text, not `sr-only`, and no breakpoint hides it. Secondary actions stay icon-only 44×44 (`h-11 w-11`).
 
 ##### AF-07 – What belongs in the footer
 
@@ -468,7 +469,7 @@ An `EmptyState` recovery CTA may remain in content when it solely resolves the e
 
 ##### AF-14 – No empty footer
 
-Tabs without page actions reserve no footer height. No decorative empty bar.
+Tabs without page actions reserve no footer height. No decorative empty bar. An `ActionFooter` or `ActionFooterCompact` with no action renders nothing. Status and dirty indicators appear in the band only alongside actions. The shell host uses `empty:hidden`, so an empty band is invisible and takes no space. This supersedes the 2026-08-02 decision that kept a reserved band on tabs without actions.
 
 ##### AF-15 – Explicit tab policy
 

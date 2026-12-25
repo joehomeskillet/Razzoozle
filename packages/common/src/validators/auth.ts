@@ -1,5 +1,23 @@
 import z from "zod"
-import { storedNameIssues, trimWhiteSpace } from "./storedName"
+import {
+  playerNameScalarLength,
+  storedNameIssues,
+  trimWhiteSpace,
+  USERNAME_MAX_LENGTH,
+  USERNAME_MIN_LENGTH,
+} from "./storedName"
+
+export const usernameValidator = z
+  .string()
+  .overwrite(trimWhiteSpace)
+  .refine(
+    (value) => playerNameScalarLength(value) >= USERNAME_MIN_LENGTH,
+    "errors:auth.usernameTooShort",
+  )
+  .refine(
+    (value) => playerNameScalarLength(value) <= USERNAME_MAX_LENGTH,
+    "errors:auth.usernameTooLong",
+  )
 
 export { trimWhiteSpace } from "./storedName"
 

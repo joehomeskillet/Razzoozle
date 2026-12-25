@@ -72,20 +72,40 @@ fn test_validate_username() {
     assert!(GameRegistry::validate_username("alice").is_ok());
     assert!(GameRegistry::validate_username("1234").is_ok());
     assert!(GameRegistry::validate_username("verylongusername123").is_ok());
+    assert!(GameRegistry::validate_username("ab").is_ok());
+    assert!(GameRegistry::validate_username("  ab  ").is_ok());
+    assert!(GameRegistry::validate_username("  12345678901234567890  ").is_ok());
 
-    // Too short
-    assert!(GameRegistry::validate_username("abc").is_err());
+    // Too short after trim. One character and three characters used to be
+    // rejected when the minimum was 4; two is the minimum now.
+    assert!(GameRegistry::validate_username("a").is_err());
+    assert!(GameRegistry::validate_username(" a ").is_err());
+    assert!(GameRegistry::validate_username("   ").is_err());
+    assert!(GameRegistry::validate_username("abc").is_ok());
 
-    // Too long
+    // Too long (maximum stays 20)
     assert!(GameRegistry::validate_username("verylongusernamethatexceedsmax").is_err());
+    assert!(GameRegistry::validate_username("123456789012345678901").is_err());
 
-    // CJK characters: 3 chars (9 bytes) — should fail (too short)
+    // CJK characters: 1 char — too short
     assert!(
-        GameRegistry::validate_username("中文名").is_err(),
-        "3 CJK chars should be too short"
+        GameRegistry::validate_username("中").is_err(),
+        "1 CJK char should be too short"
     );
 
-    // CJK characters: 4 chars (12 bytes) — should pass (exactly min)
+    // CJK characters: 2 chars — exactly the minimum
+    assert!(
+        GameRegistry::validate_username("中文").is_ok(),
+        "2 CJK chars should be valid"
+    );
+
+    // CJK characters: 3 chars (9 bytes) — valid once the minimum is 2
+    assert!(
+        GameRegistry::validate_username("中文名").is_ok(),
+        "3 CJK chars should be valid"
+    );
+
+    // CJK characters: 4 chars (12 bytes) — still valid
     assert!(
         GameRegistry::validate_username("中文名字").is_ok(),
         "4 CJK chars should be valid"
