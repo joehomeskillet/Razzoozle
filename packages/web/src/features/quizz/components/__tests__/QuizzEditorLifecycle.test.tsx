@@ -487,6 +487,33 @@ it("ends a missing quiz lookup with a route back to the list", async () => {
   expect(router.state.location.pathname).toBe("/manager/config/quiz")
 })
 
+it("attributes overlapping import and editor load replies to their own requests", async () => {
+  await mount("/manager/config/quiz")
+  vi.stubGlobal("FileReader", FakeFileReader)
+  for (const subject of ["Import A", "Import B"]) {
+    const files = [new File([JSON.stringify({ subject, questions: [question] })], "quiz.json")]
+    await act(async () => {
+      quizList.handleImport({ target: { files, value: "" } } as unknown as ChangeEvent<HTMLInputElement>)
+      await new Promise((resolve) => setTimeout(resolve, 0))
+    })
+  }
+
+  await act(async () => router.navigate({ to: "/manager/quizz/$quizzId", params: { quizzId: "missing" } }))
+  expect(io.emit).not.toHaveBeenCalledWith(EVENTS.QUIZZ.GET, "missing")
+  act(() => reply(EVENTS.QUIZZ.SAVE_SUCCESS, { id: "import-a", updatedAt: "a1" }))
+  expect(io.toast.success).toHaveBeenCalledExactlyOnceWith("manager:quizz.imported")
+  expect(io.emit).not.toHaveBeenCalledWith(EVENTS.QUIZZ.GET, "missing")
+
+  act(() => reply(EVENTS.QUIZZ.ERROR, "errors:quizz.failedToSave"))
+  expect(io.toast.error).toHaveBeenCalledExactlyOnceWith("errors:quizz.failedToSave")
+  expect(io.emit).toHaveBeenLastCalledWith(EVENTS.QUIZZ.GET, "missing")
+  expect(button(container, "manager:common.back")).toBeUndefined()
+
+  act(() => reply(EVENTS.QUIZZ.ERROR, "errors:quizz.notFound"))
+  expect(button(container, "manager:common.back")).toBeDefined()
+  expect(io.toast.error).toHaveBeenCalledOnce()
+})
+
 it("saves the edited template name through REST and keeps later edits dirty", async () => {
   const meta = { id: "tpl", name: "Template", category: "custom", description: "", tags: [], questionCount: 1 }
   let resolve!: () => void

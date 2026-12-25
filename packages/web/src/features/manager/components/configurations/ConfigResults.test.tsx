@@ -18,6 +18,7 @@ const ui = vi.hoisted(() => ({
   toggleAll: () => {},
   dialogs: {} as Record<string, () => void>,
   bulkDisabled: false,
+  openRow: () => {},
   rowActions: [] as { key: string; onClick: () => void }[],
 }))
 const results = vi.hoisted(() =>
@@ -61,8 +62,9 @@ vi.mock("@razzoozle/web/components/manager/PageHeader", () => ({ default: () => 
 vi.mock("@razzoozle/web/features/manager/components/ResultModal", () => ({ default: () => null }))
 vi.mock("@razzoozle/web/features/manager/components/console", () => ({
   EmptyState: () => null,
-  ListRow: (props: { actions: typeof ui.rowActions }) => {
+  ListRow: (props: { actions: typeof ui.rowActions; onClick: () => void }) => {
     ui.rowActions = props.actions
+    ui.openRow = props.onClick
     return null
   },
   SearchField: () => null,
@@ -109,6 +111,22 @@ it("shows a server error and unlocks the delete button", async () => {
     "manager:bulk.resultSucceeded=199 · manager:bulk.resultFailed=51 · errors:results.bulkFailed",
   )
   expect(ui.bulkDisabled).toBe(false)
+})
+
+it("reports a missing result read without ending the pending delete block", async () => {
+  await act(async () => ui.openRow())
+  expect(sent(EVENTS.RESULTS.GET)).toEqual(["r249"])
+  await deleteAll()
+  await reply(EVENTS.MANAGER.ERROR_MESSAGE, "errors:results.notFound")
+  expect(toast.error).toHaveBeenCalledExactlyOnceWith("errors:results.notFound")
+  expect(ui.bulkDisabled).toBe(true)
+
+  await reply(EVENTS.RESULTS.BULK_DELETED, { succeeded: ["r0"], failed: [] })
+  expect(sent(EVENTS.RESULTS.BULK_DELETE)).toEqual([{ ids: ids(0, 200) }])
+
+  await reply(EVENTS.RESULTS.BULK_DELETED, { succeeded: ids(0, 200), failed: [] })
+  await reply(EVENTS.RESULTS.BULK_DELETED, { succeeded: ids(200, 250), failed: [] })
+  expect(toast.success).toHaveBeenCalledExactlyOnceWith("manager:bulk.resultSucceeded=250")
 })
 
 it("unlocks the delete button on a disconnect", async () => {
