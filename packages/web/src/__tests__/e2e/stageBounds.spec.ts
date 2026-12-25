@@ -3491,6 +3491,12 @@ test.describe("FX5 phone solo layout & focus ring checks", () => {
           targets: ["solo-sequencing-answer-bar", "solo-sequencing-bank", "solo-sequencing-submit"],
         },
         {
+          name: "slider",
+          question: "Wie viele?",
+          data: { type: "slider", min: 0, max: 100 },
+          targets: ["solo-slider-input", "solo-slider-submit"],
+        },
+        {
           name: "matching",
           question: "Ordne die Hauptstädte zu.",
           data: {
@@ -3550,6 +3556,7 @@ test.describe("FX5 phone solo layout & focus ring checks", () => {
           await expect(fineSteps).toHaveAttribute("aria-pressed", "true")
         }
         const row = page.getByTestId("stage-action-row")
+        expect(await hiddenEdges(row), item.name).toEqual([])
         const scroller = page.locator(".overflow-y-auto").filter({ has: row })
         const { scrollWidth, clientWidth } = await scroller.evaluate((el) => ({
           scrollWidth: el.scrollWidth, clientWidth: el.clientWidth,
