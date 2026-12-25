@@ -167,6 +167,7 @@ export function getGameBackend(): "rust" | "node" {
 //   so the browser hits "/_rust/socket.io/". (Verified: Node=/ws, Rust=/_rust/socket.io/.)
 const chosenBackend = getGameBackend()
 const socketPath = chosenBackend === "rust" ? "/_rust/socket.io/" : "/ws"
+let handshakeSessionToken: string | undefined
 
 export const socketClient: TypedSocket = io("/", {
   path: socketPath,
@@ -203,6 +204,7 @@ export const socketClient: TypedSocket = io("/", {
       payload.sessionToken = store.token
     }
 
+    handshakeSessionToken = payload.sessionToken
     cb(payload)
   },
   // Also expose the token as an HTTP handshake header on the initial polling
@@ -212,6 +214,36 @@ export const socketClient: TypedSocket = io("/", {
     ? { extraHeaders: { [SATELLITE_TOKEN_HEADER]: satelliteAuth.token } }
     : {}),
 })
+
+const LOGOUT_TIMEOUT_MS = 3_000
+
+/** The server revokes the session from the authenticated handshake. */
+export const revokeSession = (sessionToken: string): Promise<boolean> =>
+  new Promise((resolve) => {
+    const deadline = Date.now() + LOGOUT_TIMEOUT_MS
+    const stopWaiting = () => {
+      clearTimeout(timer)
+      socketClient.off("connect", send)
+    }
+    const send = () => {
+      stopWaiting()
+      const remaining = deadline - Date.now()
+      if (handshakeSessionToken !== sessionToken || remaining <= 0) {
+        resolve(false)
+        return
+      }
+      socketClient.timeout(remaining).emit(EVENTS.MANAGER.LOGOUT, (error, revoked: unknown) => {
+        resolve(!error && revoked === true)
+      })
+    }
+    const timer = setTimeout(() => {
+      stopWaiting()
+      resolve(false)
+    }, LOGOUT_TIMEOUT_MS)
+    socketClient.once("connect", send)
+    if (socketClient.connected) send()
+    else socketClient.connect()
+  })
 
 // Number of consecutive failed connect/reconnect attempts before we surface the
 // "connection lost" notice. A single dropped frame on flaky wifi recovers within
@@ -297,6 +329,7 @@ export const SocketProvider = ({ children }: { children: React.ReactNode }) => {
     }
 
     const onDisconnect = () => {
+      handshakeSessionToken = undefined
       setIsConnected(false)
       // A clean server-initiated close still leaves reconnection running; treat
       // the drop itself as the first failed "attempt" so a sustained outage

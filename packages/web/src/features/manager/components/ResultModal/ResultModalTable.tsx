@@ -20,6 +20,17 @@ const ResultModalTable = () => {
   } = useResultModal()
   const { t } = useTranslation()
 
+  // Copy plus original index: descending totals, ties keep engine order.
+  // Sort mutates only this copy, never playerAnswers or players.
+  const rankedAnswers = questionResult.playerAnswers
+    .map((pa, index) => ({ pa, index }))
+    .sort((a, b) => {
+      const byPoints =
+        getPlayerPoints(b.pa.playerName) - getPlayerPoints(a.pa.playerName)
+
+      return byPoints !== 0 ? byPoints : a.index - b.index
+    })
+
   return (
     <>
       {/* Privacy toggle — masks player names as "Spieler N" across the table and
@@ -69,12 +80,12 @@ const ResultModalTable = () => {
             {t("manager:result.table.correctIncorrect")}
           </th>
           <th className="px-4 py-2.5 text-right">
-            {t("manager:result.table.points")}
+            {t("manager:result.table.totalPoints")}
           </th>
         </tr>
       </thead>
       <tbody className="divide-y divide-[var(--line)]">
-        {questionResult.playerAnswers.map((pa) => {
+        {rankedAnswers.map(({ pa }) => {
           const isSlider = questionResult.type === "slider"
           const isUnscored = isUnscoredQuestionType(questionResult.type)
           const isCorrect = isAnswerCorrect(pa)

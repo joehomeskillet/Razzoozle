@@ -36,12 +36,13 @@
     "duplicated": "Quiz duplicato",
     "export": "Esporta «{{name}}» come JSON",
     "exported": "Quiz esportato come JSON",
-    "import": "Importa quiz da JSON",
+    "import": "Importa quiz da JSON o CSV",
     "none": "Nessun quiz creato ancora",
     "notFound": "Nessun quiz trovato",
     "pleaseCreate": "Per favore crea prima un quiz",
     "pleaseSelect": "Per favore seleziona un quiz",
     "startGame": "Inizia il gioco",
+    "openLobby": "Alla sala d'attesa",
     "invalidJson": "File JSON non valido o incompleto",
     "edit": "Modifica «{{name}}»",
     "archive": "Archivia",
@@ -71,7 +72,24 @@
     "selectQuiz": "Seleziona «{{name}}»",
     "moreActions": "Altre opzioni",
     "intro": "Crea, modifica e organizza i quiz.",
-    "readError": "Impossibile leggere il file"
+    "readError": "Impossibile leggere il file",
+    "imported": "Quiz importato",
+    "csv": {
+      "title": "Controlla importazione CSV",
+      "ready_one": "{{count}} domanda verrà importata.",
+      "ready_other": "{{count}} domande verranno importate.",
+      "skipped_one": "{{count}} riga verrà saltata:",
+      "skipped_other": "{{count}} righe verranno saltate:",
+      "line": "Riga {{line}}",
+      "confirm": "Importa",
+      "emptyFile": "Il file è vuoto.",
+      "missingHeaders": "Servono le colonne question, answer1, answer2 e correctIndex.",
+      "unclosedQuote": "Una virgoletta non viene chiusa. Da qui in poi non è stato letto nulla.",
+      "textAfterQuote": "Dopo una virgoletta di chiusura c’è altro testo.",
+      "extraColumns": "La riga contiene più campi dell’intestazione.",
+      "invalidCorrectIndex": "correctIndex deve indicare una risposta compilata. Si contano solo le risposte compilate, a partire da 0.",
+      "invalidField": "Valore non valido in «{{field}}»."
+    }
   },
   "result": {
     "delete": "Elimina risultato",
@@ -100,6 +118,7 @@
       "incorrect": " Errata",
       "player": "Giocatore",
       "points": "Punti",
+      "totalPoints": "Punti totali",
       "rank": "Posizione",
       "questionNo": "Domanda",
       "question": "Domanda",
@@ -211,7 +230,10 @@
     },
     "animatedCss": {
       "title": "CSS animato",
-      "description": "CSS personalizzato per lo sfondo animato. Salvare applica il tema corrente."
+      "description": "CSS personalizzato per lo sfondo animato. Salvare applica il tema corrente.",
+      "resetTitle": "Ripristinare il CSS animato?",
+      "resetDescription": "Il CSS animato viene svuotato e il tema viene salvato.",
+      "resetConfirm": "Ripristina"
     },
     "title": "Strumenti di sviluppo",
     "intro": "Diagnostica, dati di test e strumenti API per la modalità di sviluppo.",
@@ -299,6 +321,19 @@
     },
     "sounds": {
       "slots": {
+        "answersMusic": "Musica delle risposte",
+        "answersSound": "Suono di risposta",
+        "podiumThree": "Podio 3° posto",
+        "podiumSecond": "Podio 2° posto",
+        "podiumFirst": "Podio 1° posto",
+        "podiumSnearRoll": "Rullo del podio",
+        "results": "Suono dei risultati",
+        "show": "Suono di rivelazione",
+        "boump": "Suono d'impatto",
+        "tierBronze": "Livello bronzo",
+        "tierSilver": "Livello argento",
+        "tierGold": "Livello oro",
+        "tierDiamant": "Livello diamante",
         "flowerFertilizer": "Suono Fertilizzante (Battaglia dei Fiori)",
         "flowerSunbeam": "Suono Raggio di Sole (Battaglia dei Fiori)",
         "flowerAcidRain": "Suono Pioggia Acida (Battaglia dei Fiori)"
@@ -384,7 +419,8 @@
       "imageUploaded": "Immagine caricata",
       "saved": "Design salvato"
     },
-    "upload": "Carica"
+    "upload": "Carica",
+    "leaveDescription": "Le modifiche al design non sono salvate e andranno perse se esci."
   },
   "submissions": {
     "empty": "Nessuna proposta in sospeso.",
@@ -432,7 +468,10 @@
       "other": "Altro"
     },
     "submitLinkUnavailable": "Non ancora disponibile — il tuo link personale sarà attivato presto.",
-    "intro": "Esamina le domande inviate e approvale."
+    "intro": "Esamina le domande inviate e approvale.",
+    "approved": "Proposta approvata",
+    "rejected": "Proposta rifiutata",
+    "edited": "Proposta salvata"
   },
   "media": {
     "title": "Libreria multimediale",
@@ -491,7 +530,8 @@
       "count": "Utilizzato in 1 domanda",
       "count_other": "Utilizzato in {{count}} domande"
     },
-    "usageBadge": "{{count}}×"
+    "usageBadge": "{{count}}×",
+    "unsupported": "{{name}}: formato non supportato (PNG, JPEG, WebP, MP3, WAV, OGG)"
   },
   "catalog": {
     "title": "Catalogo delle domande",
@@ -641,6 +681,8 @@
     "selectClass": "Seleziona classe",
     "chooseClass": "Scegli una classe …",
     "klassenModeNeedsClass": "Seleziona una classe",
+    "playWithClassList": "Giocare con l'elenco di classe",
+    "playWithClassListDescription": "I bambini entrano con il loro nome dal tuo elenco di classe.",
     "intro": "Scegli un quiz e avvia una partita.",
     "optionsTitle": "Opzioni del gioco",
     "applyOptions": "Applica opzioni",
@@ -781,6 +823,8 @@
     "saved": "Salvato",
     "reset": "Ripristina valori predefiniti",
     "resetDone": "Valori predefiniti ripristinati",
+    "resetTitle": "Ripristinare gli obiettivi?",
+    "resetDescription": "Le soglie tornano ai valori predefiniti e gli obiettivi disattivati vengono riattivati. I nomi, le descrizioni e i punti bonus personalizzati già salvati vengono mantenuti. Le modifiche non salvate vengono scartate. La modifica viene salvata.",
     "thresholdHint": {
       "lastPercent": "Ultimi % del tempo",
       "maxMs": "Tempo di risposta max (ms)",
@@ -973,7 +1017,8 @@
       "removed": "Chiave rimossa",
       "emptyHeadline": "Nessun provider esterno",
       "empty": "L'amministratore non ha ancora configurato alcun provider di IA esterno.",
-      "remove": "Rimuovi"
+      "remove": "Rimuovi",
+      "unavailable": "Le chiavi personali non sono configurate su questa istanza. Non devi fare nulla."
     },
     "welcome": "Benvenuto"
   },
@@ -1143,6 +1188,7 @@
   "templates": {
     "title": "Modelli",
     "use": "Usa",
+    "draft": "Bozza",
     "open": "Da modello",
     "dialogTitle": "Scegli modello",
     "searchPlaceholder": "Cerca modelli",

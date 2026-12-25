@@ -11,7 +11,7 @@ use crate::socket::display;
 use crate::socket::status_emit;
 use crate::state::socket_role;
 use razzoozle_protocol::constants;
-use socketioxide::extract::{Data, SocketRef};
+use socketioxide::extract::{AckSender, Data, SocketRef};
 use tracing::warn;
 
 pub fn register(socket: &SocketRef, ctx: HandlerCtx) {
@@ -25,21 +25,24 @@ fn register_logout(socket: &SocketRef, ctx: HandlerCtx) {
 
         // The client emits `manager:logout` with no payload. A `Data<T>` extractor
         // then never calls the handler, so the session row and the socket cache
-        // would stay valid. A bare socket argument runs with or without a payload.
-        move |socket: SocketRef| {
+        // would stay valid. AckSender works with or without a payload.
+        move |socket: SocketRef, ack: AckSender| {
             let ctx = ctx.clone();
 
             tokio::spawn(async move {
                 // Revoke only the token from this handshake. Other sessions remain valid.
                 let (Some(pool), Some(token)) = (&ctx.db_pool, &ctx.session_token) else {
+                    ack.send(&false).ok();
                     return;
                 };
                 if crate::db::users::delete_session(pool, token).await.is_err() {
                     warn!("Failed to revoke manager session during logout");
+                    ack.send(&false).ok();
                     return;
                 }
 
                 *ctx.user_cache.write().await = None;
+                ack.send(&true).ok();
                 // Close the namespace so an in-flight auth lookup cannot reuse this socket.
                 socket.disconnect().ok();
             });

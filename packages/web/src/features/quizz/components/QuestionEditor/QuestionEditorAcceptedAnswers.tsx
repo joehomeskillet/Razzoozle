@@ -160,7 +160,7 @@ const QuestionEditorAcceptedAnswers = () => {
               matchMode: e.target.value as MatchMode,
             })
           }
-          className="min-h-11 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface)] px-3 py-2 text-sm font-medium text-[var(--ink)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
+          className="min-h-11 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface)] py-2 pl-3 pr-9 text-sm font-medium text-[var(--ink)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
         >
           {MATCH_MODES.map((mode) => (
             <option key={mode} value={mode}>

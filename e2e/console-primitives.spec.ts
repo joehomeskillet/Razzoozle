@@ -253,6 +253,60 @@ test.describe("keyboard", () => {
       await expectFocusRing(editor)
     }
   })
+
+  for (const [tab, triggerId] of [
+    ["dev", "dev-reset-btn"],
+    ["achievements", "achievements-reset-btn"],
+    ["dev", null],
+  ] as const) {
+    test(`restores focus after Escape, cancel and confirm on ${triggerId ?? "skeleton reset"}`, async ({ page }) => {
+      await openTab(page, tab)
+      const trigger = triggerId
+        ? page.getByTestId(triggerId)
+        : page.getByRole("button", { name: "Alle Skripte zurücksetzen" })
+      const previous = tab === "dev"
+        ? page.getByPlaceholder(/Custom CSS/)
+        : page.getByRole("spinbutton").first()
+
+      await previous.focus()
+      // Reproduce browsers that leave the previously focused field active on mouse clicks.
+      await trigger.evaluate((button) => {
+        button.addEventListener("mousedown", (event) => event.preventDefault(), { once: true })
+      })
+      await trigger.click()
+      const dialog = page.getByRole("alertdialog")
+      await expect(dialog).toBeVisible()
+      await page.keyboard.press("Escape")
+      await expect(dialog).toBeHidden()
+      await expect(trigger).toBeFocused()
+
+      await trigger.click()
+      await dialog.getByRole("button", { name: "Cancel", exact: true }).click()
+      await expect(dialog).toBeHidden()
+      await expect(trigger).toBeFocused()
+
+      const editor = page.getByPlaceholder(/Custom CSS/)
+      if (!triggerId) await editor.fill("body {}")
+      await trigger.click()
+      await dialog.getByRole("button", {
+        name: tab === "achievements" ? "Reset to defaults" : "Reset",
+        exact: true,
+      }).click()
+      await expect(dialog).toBeHidden()
+
+      if (triggerId) {
+        await expect(trigger).toBeFocused()
+      } else {
+        await expect(page.getByRole("button", { name: "Zurücksetzen...", exact: true })).toBeDisabled()
+        await expect(page.getByRole("button", { name: "Import (ZIP)" })).toBeFocused()
+        await expect(editor).toHaveValue("body {}")
+
+        await serverEvent(page, "manager:resetSkeletonSuccess", "")
+        await expect(editor).toHaveValue("")
+        await expect(trigger).toBeEnabled()
+      }
+    })
+  }
 })
 
 test.describe("game theme stays out of the console", () => {

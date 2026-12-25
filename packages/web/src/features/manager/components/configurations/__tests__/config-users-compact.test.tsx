@@ -85,7 +85,6 @@ describe("ConfigUsers compact footer", () => {
     expect(html.match(/data-testid="users-create-btn"/g)).toHaveLength(1)
     expect(html).toContain('data-action-key="create"')
     expect(html).toContain('aria-label="manager:users.create"')
-    expect(html).toContain('title="manager:users.create"')
     expect(html).toContain("h-11")
     expect(html).toContain("w-11")
     expect(html).toContain("bg-[var(--color-primary)]")

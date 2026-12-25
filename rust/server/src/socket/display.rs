@@ -2,14 +2,16 @@
 
 use super::HandlerCtx;
 use crate::socket::status_emit;
-use crate::state::{socket_role, Game};
+use crate::state::{socket_role, Game, GameRegistry};
 use lazy_static::lazy_static;
 use razzoozle_protocol::constants;
 use razzoozle_protocol::game::ExperienceMode;
 use socketioxide::extract::{Data, SocketRef, TryData};
+use socketioxide::SocketIo;
 use std::collections::HashMap;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex, Weak};
 use std::time::{SystemTime, UNIX_EPOCH};
+use tokio::sync::RwLock;
 use tracing::{info, warn};
 
 const CODE_CHARS: &str = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
@@ -65,12 +67,17 @@ struct PairingCode {
     name: Option<String>,
 }
 
-#[derive(Clone, Debug)]
+struct DisplayStatusRoute {
+    io: SocketIo,
+    registry: Weak<RwLock<GameRegistry>>,
+}
+
 struct DisplayRecord {
     socket_id: String,
     game_id: String,
     name: String,
     last_ping_at: u64,
+    status_route: DisplayStatusRoute,
 }
 
 struct PairingRegistry {
@@ -112,7 +119,14 @@ impl PairingRegistry {
             .retain(|_, pairing| now.saturating_sub(pairing.registered_at) <= CODE_TTL_MS);
     }
 
-    fn register_display(&mut self, socket_id: String, game_id: String, name: String) {
+    fn register_display(
+        &mut self,
+        socket_id: String,
+        game_id: String,
+        name: String,
+        io: &SocketIo,
+        registry: &Arc<RwLock<GameRegistry>>,
+    ) {
         let now = get_now_ms();
         self.displays.insert(
             socket_id.clone(),
@@ -121,6 +135,10 @@ impl PairingRegistry {
                 game_id,
                 name,
                 last_ping_at: now,
+                status_route: DisplayStatusRoute {
+                    io: io.clone(),
+                    registry: Arc::downgrade(registry),
+                },
             },
         );
     }
@@ -146,28 +164,23 @@ impl PairingRegistry {
         self.displays.remove(socket_id).map(|d| d.game_id)
     }
 
-    fn get_displays_by_game(&self, game_id: &str) -> Vec<DisplayRecord> {
-        self.displays
-            .values()
-            .filter(|d| d.game_id == game_id)
-            .cloned()
-            .collect()
+    fn get_displays_by_game<'a>(
+        &'a self,
+        game_id: &'a str,
+    ) -> impl Iterator<Item = &'a DisplayRecord> + 'a {
+        self.displays.values().filter(move |d| d.game_id == game_id)
     }
 
     // W2i — sweep stale displays: remove displays that haven't pinged within DISPLAY_STALE_MS
-    fn sweep_stale_displays(&mut self) {
+    fn sweep_stale_displays(&mut self) -> HashMap<String, DisplayStatusRoute> {
         let now = get_now_ms();
-        let stale_ms = DISPLAY_STALE_MS;
-        let mut removed = 0;
-
-        self.displays.retain(|_, display| {
-            if now.saturating_sub(display.last_ping_at) > stale_ms {
-                removed += 1;
-                false
-            } else {
-                true
-            }
-        });
+        let before = self.displays.len();
+        let affected_games = self
+            .displays
+            .extract_if(|_, display| now.saturating_sub(display.last_ping_at) > DISPLAY_STALE_MS)
+            .map(|(_, display)| (display.game_id, display.status_route))
+            .collect();
+        let removed = before - self.displays.len();
 
         if removed > 0 {
             tracing::info!(
@@ -176,6 +189,7 @@ impl PairingRegistry {
                 self.displays.len()
             );
         }
+        affected_games
     }
 
     // W2j — prune stale pairing codes (can be called from periodic sweep)
@@ -191,20 +205,21 @@ lazy_static! {
 
 // W2i + W2j — public entry point for the 60s background sweep task
 pub fn sweep_pairing_and_displays() {
-    if let Ok(mut registry) = PAIRING_REGISTRY.lock() {
+    let affected_games = if let Ok(mut registry) = PAIRING_REGISTRY.lock() {
         registry.sweep_stale_codes();
-        registry.sweep_stale_displays();
+        registry.sweep_stale_displays()
     } else {
         tracing::error!("Failed to acquire PAIRING_REGISTRY lock for sweep");
+        return;
+    };
+    for (game_id, route) in affected_games {
+        if let Some(registry) = route.registry.upgrade() {
+            broadcast_status(route.io, registry, game_id);
+        }
     }
 }
 
-fn broadcast_status(
-    io: socketioxide::SocketIo,
-    registry: std::sync::Arc<tokio::sync::RwLock<crate::state::GameRegistry>>,
-    game_id: String,
-    _db_pool: Option<sqlx::PgPool>,
-) {
+fn broadcast_status(io: SocketIo, registry: Arc<RwLock<GameRegistry>>, game_id: String) {
     tokio::spawn(async move {
         let game_opt = {
             let registry = registry.read().await;
@@ -217,25 +232,21 @@ fn broadcast_status(
                 game.manager_socket_id.clone()
             };
 
-            let displays = {
-                let pairing = PAIRING_REGISTRY.lock().unwrap();
-                pairing.get_displays_by_game(&game_id)
-            };
-
-            let display_list: Vec<serde_json::Value> = displays
-                .iter()
-                .map(|d| {
-                    serde_json::json!({
-                        "socketId": d.socket_id,
-                        "name": d.name,
-                        "lastPingAt": d.last_ping_at,
-                    })
-                })
-                .collect();
-
             // Emit STATUS directly to the manager via get_socket (manager_socket_id is not auto-joined to its SID room)
             if let Ok(sid) = manager_socket_id.parse() {
                 if let Some(manager_socket) = io.get_socket(sid) {
+                    // Keep the snapshot and synchronous send ordered with pairing changes.
+                    let pairing = PAIRING_REGISTRY.lock().unwrap();
+                    let display_list: Vec<_> = pairing
+                        .get_displays_by_game(&game_id)
+                        .map(|d| {
+                            serde_json::json!({
+                                "socketId": d.socket_id,
+                                "name": d.name,
+                                "lastPingAt": d.last_ping_at / 1000,
+                            })
+                        })
+                        .collect();
                     manager_socket
                         .emit(
                             constants::display::STATUS,
@@ -265,7 +276,11 @@ fn emit_join_snapshot(socket: &SocketRef, game: &Game) {
             );
         }
         _ => {
-            let (name, data) = game.display_join_status();
+            let (name, mut data) = game.display_join_status();
+            if name == "SHOW_ROOM" {
+                // The lobby may mount after the entire pairing snapshot has arrived.
+                data["totalPlayers"] = serde_json::json!(game.players.len());
+            }
             socket
                 .emit(
                     constants::game::STATUS,
@@ -482,6 +497,8 @@ pub fn register(socket: &SocketRef, ctx: HandlerCtx) {
                             pairing_data.socket_id.clone(),
                             game_id_clone.clone(),
                             display_name,
+                            &io_clone,
+                            &registry_clone,
                         );
                     }
 
@@ -504,7 +521,7 @@ pub fn register(socket: &SocketRef, ctx: HandlerCtx) {
                         .ok();
 
                     // Broadcast status
-                    broadcast_status(io_clone, registry_clone, game_id_clone, db_pool_clone);
+                    broadcast_status(io_clone, registry_clone, game_id_clone);
                 });
             }
         }
@@ -514,7 +531,6 @@ pub fn register(socket: &SocketRef, ctx: HandlerCtx) {
     socket.on(constants::display::PING, {
         let io = ctx.io.clone();
         let registry = ctx.registry.clone();
-        let db_pool = ctx.db_pool.clone();
 
         move |_socket: SocketRef, Data::<serde_json::Value>(payload)| {
             let socket_id = _socket.id.to_string();
@@ -530,7 +546,6 @@ pub fn register(socket: &SocketRef, ctx: HandlerCtx) {
             if let Some(game_id) = game_id_opt {
                 let io_clone = io.clone();
                 let registry_clone = registry.clone();
-                let db_pool_clone = db_pool.clone();
 
                 tokio::spawn(async move {
                     // Update heartbeat
@@ -541,7 +556,7 @@ pub fn register(socket: &SocketRef, ctx: HandlerCtx) {
                     }
 
                     // Broadcast status
-                    broadcast_status(io_clone, registry_clone, game_id, db_pool_clone);
+                    broadcast_status(io_clone, registry_clone, game_id);
                 });
             }
         }
@@ -552,12 +567,10 @@ pub fn register(socket: &SocketRef, ctx: HandlerCtx) {
     socket.on(constants::display::PIN_JOIN, {
         let registry = ctx.registry.clone();
         let io = ctx.io.clone();
-        let db_pool = ctx.db_pool.clone();
 
         move |socket: SocketRef, Data::<serde_json::Value>(payload)| {
             let registry_clone = registry.clone();
             let io_clone = io.clone();
-            let db_pool_clone = db_pool.clone();
             let pin_opt = payload
                 .get("pin")
                 .and_then(|v| v.as_str())
@@ -623,6 +636,8 @@ pub fn register(socket: &SocketRef, ctx: HandlerCtx) {
                                     socket_id,
                                     game_id.clone(),
                                     display_name,
+                                    &io_clone,
+                                    &registry_clone,
                                 );
                             }
 
@@ -637,7 +652,7 @@ pub fn register(socket: &SocketRef, ctx: HandlerCtx) {
 
                             // Same display-list snapshot the code-pairing path sends
                             // after the display is registered.
-                            broadcast_status(io_clone, registry_clone, game_id, db_pool_clone);
+                            broadcast_status(io_clone, registry_clone, game_id);
                         }
                         None => {
                             socket
@@ -670,14 +685,12 @@ pub fn register(socket: &SocketRef, ctx: HandlerCtx) {
     socket.on("disconnect", {
         let io = ctx.io.clone();
         let registry = ctx.registry.clone();
-        let db_pool = ctx.db_pool.clone();
 
         move |_socket: SocketRef| {
             let socket_id = _socket.id.to_string();
 
             let io_clone = io.clone();
             let registry_clone = registry.clone();
-            let db_pool_clone = db_pool.clone();
 
             tokio::spawn(async move {
                 socket_role::release(&socket_id);
@@ -689,7 +702,7 @@ pub fn register(socket: &SocketRef, ctx: HandlerCtx) {
 
                 // Broadcast status if display was removed
                 if let Some(game_id) = game_id_opt {
-                    broadcast_status(io_clone, registry_clone, game_id, db_pool_clone);
+                    broadcast_status(io_clone, registry_clone, game_id);
                 }
             });
         }
@@ -773,6 +786,65 @@ mod tests {
             .iter()
             .find(|(name, _)| name == event)
             .map(|(_, payload)| payload)
+    }
+
+    #[tokio::test]
+    async fn stale_display_status_uses_epoch_seconds_and_refreshes_after_sweep() {
+        use crate::socket::status_emit::tests::PollingSocketClient;
+        use crate::state::{GameRegistry, QuizFixture};
+        use std::sync::Arc;
+        use tokio::sync::RwLock;
+
+        let (manager, io, socket, server) = PollingSocketClient::connect().await;
+        let quiz = QuizFixture::load().expect("fixture quiz");
+        let mut registry = GameRegistry::new(&None, quiz.clone()).await;
+        registry.reload_quizzes(HashMap::from([("test-quiz".to_string(), quiz)]));
+        let (game_id, _, _) = registry
+            .create_game(
+                socket.id.to_string(),
+                Some("test-quiz".to_string()),
+                "manager-client".into(),
+                None,
+                false,
+                serde_json::json!({"enabled": false, "clockSync": true}),
+                None,
+            )
+            .unwrap();
+        let registry = Arc::new(RwLock::new(registry));
+        let socket_id = "stale-display".to_string();
+        let last_ping_at = get_now_ms() - 40_000;
+        {
+            let mut pairing = PAIRING_REGISTRY.lock().unwrap();
+            pairing.register_display(
+                socket_id.clone(),
+                game_id.clone(),
+                "Beamer".into(),
+                &io,
+                &registry,
+            );
+            pairing.displays.get_mut(&socket_id).unwrap().last_ping_at = last_ping_at;
+        }
+
+        broadcast_status(io, registry.clone(), game_id);
+        let before_sweep = wait_for(&manager, constants::display::STATUS).await;
+        assert_eq!(
+            payload(&before_sweep, constants::display::STATUS),
+            Some(&serde_json::json!({
+                "displays": [{
+                    "socketId": socket_id,
+                    "name": "Beamer",
+                    "lastPingAt": last_ping_at / 1000,
+                }],
+            })),
+        );
+
+        sweep_pairing_and_displays();
+        let after_sweep = wait_for(&manager, constants::display::STATUS).await;
+        assert_eq!(
+            payload(&after_sweep, constants::display::STATUS),
+            Some(&serde_json::json!({ "displays": [] })),
+        );
+        server.abort();
     }
 
     /// Joining by PIN and by pairing code must hydrate a Classic display with the
@@ -860,6 +932,13 @@ mod tests {
         let as_json = |status: &GameStatus| serde_json::to_value(status).unwrap();
         // (statuses sent so far, true = room-wide / false = manager only; expected)
         let cases = [
+            (
+                vec![],
+                serde_json::json!({
+                    "name": "SHOW_ROOM",
+                    "data": { "text": "game:waitingForPlayers", "teamMode": null, "totalPlayers": 1 }
+                }),
+            ),
             (vec![(true, &question)], as_json(&question)),
             (
                 vec![(true, &question), (true, &leaderboard)],
@@ -873,7 +952,7 @@ mod tests {
             (vec![(true, &question), (false, &finished)], podium),
         ];
 
-        for (sent, expected) in cases {
+        for (sent, mut expected) in cases {
             let (clients, io, sockets, server) = PollingSocketClient::connect_many(4).await;
             let quiz = QuizFixture::load().expect("fixture quiz");
             let mut registry = GameRegistry::new(&None, quiz.clone()).await;
@@ -890,7 +969,16 @@ mod tests {
                 )
                 .unwrap();
             let game_ref = registry.get_game_by_id(&game_id).unwrap();
-            game_ref.lock().unwrap().engine.phase = GamePhase::ShowQuestion;
+            if expected["name"] == "SHOW_ROOM" {
+                expected["data"]["inviteCode"] = serde_json::json!(invite_code);
+                game_ref
+                    .lock()
+                    .unwrap()
+                    .add_player("socket-a".into(), "client-a".into(), "Alice".into(), None)
+                    .unwrap();
+            } else {
+                game_ref.lock().unwrap().engine.phase = GamePhase::ShowQuestion;
+            }
             for &(room_wide, status) in &sent {
                 if room_wide {
                     status_emit::broadcast_status(&io, &game_ref, &game_id, status);

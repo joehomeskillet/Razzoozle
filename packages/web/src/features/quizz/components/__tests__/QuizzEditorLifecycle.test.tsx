@@ -2,13 +2,17 @@ import { EVENTS } from "@razzoozle/common/constants"
 import type { Question } from "@razzoozle/common/types/game"
 import type { ManagerConfig } from "@razzoozle/common/types/manager"
 import { createDomDocument, type DomElement } from "@razzoozle/web/experiences/shared/test-utils/dom-shim"
+import { buildTypePatch } from "@razzoozle/web/features/quizz/questionTypeTransition"
+import { TemplateApiError } from "@razzoozle/web/lib/templatesApi"
 import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
 import { useQuizzEditor } from "@razzoozle/web/features/quizz/contexts/quizz-editor-context"
+import { useQuizzManager } from "@razzoozle/web/features/manager/components/configurations/quizzes/useQuizzManager"
+import { FakeFileReader } from "@razzoozle/web/features/manager/components/configurations/testHarness"
 import { Route as QuizLayout } from "@razzoozle/web/pages/manager/quizz/layout"
 import {
   createMemoryHistory, createRootRoute, createRoute, createRouter, Outlet, RouterProvider,
 } from "@tanstack/react-router"
-import { act, useEffect, useSyncExternalStore, type PropsWithChildren } from "react"
+import { act, useEffect, useSyncExternalStore, type ChangeEvent, type PropsWithChildren } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import QuizzEditorShell from "../QuizzEditorShell"
@@ -16,13 +20,18 @@ import QuestionEditorAnswers from "../QuestionEditor/QuestionEditorAnswers"
 import QuestionEditorTitle from "../QuestionEditor/QuestionEditorTitle"
 import { QuizzEditorProvider } from "@razzoozle/web/features/quizz/contexts/quizz-editor-context"
 
+const handlers = vi.hoisted(() => new Map<string, Set<(value: unknown) => void>>())
 const io = vi.hoisted(() => ({
   emit: vi.fn(),
-  handlers: new Map<string, Set<(value: unknown) => void>>(),
+  handlers,
+  on: (event: string, callback: (value: unknown) => void) => {
+    handlers.set(event, (handlers.get(event) ?? new Set()).add(callback))
+  },
   change: new Set<() => void>(),
   connected: true,
   toast: { success: vi.fn(), error: vi.fn() },
   updateTemplate: vi.fn(),
+  createTemplate: vi.fn(),
   reload: vi.fn(),
 }))
 
@@ -32,7 +41,7 @@ vi.mock("@razzoozle/web/features/game/contexts/socket-context", () => ({
       io.change.add(notify)
       return () => io.change.delete(notify)
     }, () => io.connected)
-    return { isConnected, socket: io }
+    return { isConnected, socket: io, reconnect: () => connection(false) }
   },
   useEvent: (event: string, callback: (value: unknown) => void) => {
     useEffect(() => {
@@ -45,14 +54,21 @@ vi.mock("@razzoozle/web/features/game/contexts/socket-context", () => ({
 }))
 
 vi.mock("react-i18next", () => {
-  const t = (key: string, options?: { label?: string }) => options?.label ? `${key} ${options.label}` : key
+  const t = (key: string | string[], options?: { label?: string }) => {
+    const first = Array.isArray(key) ? key[0] : key
+    return options?.label ? `${first} ${options.label}` : first
+  }
   return { useTranslation: () => ({ t, i18n: { exists: () => true, language: "en" } }) }
 })
+vi.mock("@razzoozle/web/features/manager/contexts/config-context", () => ({
+  useConfig: () => ({ quizz: [] }),
+}))
 vi.mock("react-hot-toast", () => ({ default: io.toast }))
 vi.mock("motion/react", () => ({ useReducedMotion: () => true }))
-vi.mock("@razzoozle/web/lib/templatesApi", () => ({
+vi.mock("@razzoozle/web/lib/templatesApi", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@razzoozle/web/lib/templatesApi")>()),
   updateTemplate: io.updateTemplate,
-  createTemplate: vi.fn(),
+  createTemplate: io.createTemplate,
 }))
 vi.mock("@radix-ui/react-alert-dialog", () => ({
   Root: ({ open, children }: PropsWithChildren<{ open: boolean }>) => open ? <div>{children}</div> : null,
@@ -80,7 +96,14 @@ const reply = (event: string, value: unknown) => {
 }
 const connection = (connected: boolean) => {
   io.connected = connected
+  reply(connected ? "connect" : "disconnect", undefined)
   for (const notify of io.change) notify()
+}
+
+let quizList: ReturnType<typeof useQuizzManager>
+const QuizList = () => {
+  quizList = useQuizzManager()
+  return <p>Quiz list</p>
 }
 
 const createTestRouter = (paths: string[], initialIndex?: number) => {
@@ -93,7 +116,7 @@ const createTestRouter = (paths: string[], initialIndex?: number) => {
   const index = createRoute({ getParentRoute: () => layout, path: "/" })
   const detail = createRoute({ getParentRoute: () => layout, path: "$quizzId" })
   const list = createRoute({
-    getParentRoute: () => rootRoute, path: "manager/config/$tab", component: () => <p>Quiz list</p>,
+    getParentRoute: () => rootRoute, path: "manager/config/$tab", component: QuizList,
   })
   const login = createRoute({ getParentRoute: () => rootRoute, path: "manager" })
   return createRouter({
@@ -200,6 +223,8 @@ beforeEach(() => {
 
 afterEach(() => {
   act(() => root.unmount())
+  // Ends what the shared request queue still waits for.
+  connection(false)
   vi.unstubAllGlobals()
   vi.useRealTimers()
 })
@@ -214,15 +239,58 @@ it("requires a title before saving a new quiz", async () => {
   expect(io.emit.mock.calls.map(([event]) => event)).not.toContain(EVENTS.QUIZZ.SAVE)
 })
 
-it.each([
-  ["word-cloud", "quizz:wordCloud.termInputLabel B"],
-  ["brainstorm", "quizz:brainstorm.ideaInputLabel B"],
-  ["micro-lesson", "quizz:microLesson.lineInputLabel 2"],
-] as const)("focuses and describes the blank %s field after saving", async (type, name) => {
+it("saves a true/false question that was switched from an empty fill-blank", async () => {
   await mount("/manager/quizz/")
   act(() => {
     editor.setSubject(quizz.subject)
-    editor.updateQuestion(0, { ...question, type, answers: ["Content", ""], solutions: [] })
+    editor.updateQuestion(0, { question: "Is Bern the capital?" })
+  })
+  act(() => editor.updateQuestion(0, buildTypePatch(editor.currentQuestion, "fill-blank")))
+  act(() => editor.updateQuestion(0, buildTypePatch(editor.currentQuestion, "boolean")))
+  act(pressSave)
+
+  expect(io.toast.error).not.toHaveBeenCalled()
+  const [event, payload] = io.emit.mock.lastCall!
+  expect(event).toBe(EVENTS.QUIZZ.SAVE)
+  expect(payload.questions[0]).toMatchObject({ type: "boolean", answers: ["Wahr", "Falsch"], solutions: [0] })
+  expect(payload.questions[0].slots).toBeUndefined()
+})
+
+it("names the field that keeps a quiz from being saved as a template", async () => {
+  await mount("/manager/quizz/quiz-1")
+  act(() => reply(EVENTS.QUIZZ.DATA, quizz))
+  const key = "errors:quizz.slotOptionEmpty"
+  io.createTemplate.mockRejectedValueOnce(new TemplateApiError(key, key))
+  await act(async () => click("manager:templates.saveAsTemplate"))
+
+  expect(io.createTemplate).toHaveBeenCalledWith(expect.objectContaining({ fromQuizId: "quiz-1" }))
+  expect(io.toast.error).toHaveBeenCalledWith(key)
+})
+
+it("saves a micro-lesson with a single filled line", async () => {
+  await mount("/manager/quizz/")
+  act(() => {
+    editor.setSubject(quizz.subject)
+    editor.updateQuestion(0, { ...question, type: "micro-lesson", answers: ["One line", ""], solutions: [] })
+  })
+  act(pressSave)
+
+  expect(io.toast.error).not.toHaveBeenCalled()
+  expect(io.emit).toHaveBeenLastCalledWith(EVENTS.QUIZZ.SAVE, expect.objectContaining({
+    questions: [expect.objectContaining({ type: "micro-lesson", answers: ["One line"], solutions: [] })],
+  }))
+})
+
+it.each([
+  ["word-cloud", "quizz:wordCloud.termInputLabel B", "Content"],
+  ["brainstorm", "quizz:brainstorm.ideaInputLabel B", "Content"],
+  // One filled line is a valid micro-lesson, so only a fully blank one fails.
+  ["micro-lesson", "quizz:microLesson.lineInputLabel 1", ""],
+] as const)("focuses and describes the blank %s field after saving", async (type, name, first) => {
+  await mount("/manager/quizz/")
+  act(() => {
+    editor.setSubject(quizz.subject)
+    editor.updateQuestion(0, { ...question, type, answers: [first, ""], solutions: [] })
   })
 
   const nodes = descendants(container)
@@ -302,6 +370,51 @@ it.each(["create", "update"])("keeps a timed-out %s pending until its original c
   }))
 })
 
+it("does not adopt the id of an import that is confirmed during the first save", async () => {
+  await mount("/manager/config/quiz")
+  vi.stubGlobal("FileReader", FakeFileReader)
+  const files = [new File([JSON.stringify({ subject: "Import", questions: [question] })], "a.json")]
+  await act(async () => {
+    quizList.handleImport({ target: { files, value: "" } } as unknown as ChangeEvent<HTMLInputElement>)
+    await new Promise((resolve) => setTimeout(resolve, 0))
+  })
+  await act(async () => router.navigate({ to: "/manager/quizz" }))
+  act(() => {
+    editor.setSubject("New quiz")
+    editor.updateQuestion(0, question)
+  })
+  act(pressSave)
+  const saves = () => io.emit.mock.calls.filter(([event]) => event === EVENTS.QUIZZ.SAVE).map(([, data]) => data.subject)
+  expect(saves()).toEqual(["Import"])
+
+  await act(async () => reply(EVENTS.QUIZZ.SAVE_SUCCESS, { id: "imported", updatedAt: "i1" }))
+  expect(editor.quizzId).toBeNull()
+  expect(saves()).toEqual(["Import", "New quiz"])
+  await act(async () => reply(EVENTS.QUIZZ.SAVE_SUCCESS, { id: "new-quiz", updatedAt: "n1" }))
+  expect(editor.quizzId).toBe("new-quiz")
+  expect(editor.updatedAt).toBe("n1")
+})
+
+it("ends an unconfirmed save when the connection drops", async () => {
+  await mount("/manager/quizz/quiz-1")
+  act(() => reply(EVENTS.QUIZZ.DATA, { ...quizz, updatedAt: "v1" }))
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] })
+  Object.assign(window, { setTimeout, clearTimeout })
+  act(() => editor.setSubject("Sent edit"))
+  act(pressSave)
+  act(() => { vi.advanceTimersByTime(15_000) })
+  expect(io.toast.error).not.toHaveBeenCalled()
+
+  act(() => connection(false))
+  expect(io.toast.error).toHaveBeenCalledExactlyOnceWith("quizz:editor.saveInterrupted")
+  act(() => connection(true))
+  io.emit.mockClear()
+  act(pressSave)
+  expect(io.emit).toHaveBeenCalledExactlyOnceWith(EVENTS.QUIZZ.UPDATE, expect.objectContaining({
+    subject: "Sent edit", expectedUpdatedAt: "v1",
+  }))
+})
+
 it("keeps the editor when the connection drops and retries on an older server", async () => {
   await mount("/manager/quizz/quiz-1")
   act(() => reply(EVENTS.QUIZZ.DATA, quizz))
@@ -348,16 +461,15 @@ it("keeps the latest draft before reloading after a missing save reply", async (
   act(() => { vi.advanceTimersByTime(15_000) })
   act(() => editor.setSubject("Latest edit"))
   const key = JSON.stringify(["razzoozle:editor-draft", "test", "quiz", "quiz-1"])
-  const originalSetItem = localStorage.setItem
-  act(() => {
-    localStorage.setItem = () => { throw new Error("storage unavailable") }
-    click("quizz:editor.reload")
+  const setItem = vi.spyOn(localStorage, "setItem").mockImplementation(() => {
+    throw new Error("storage unavailable")
   })
+  act(() => click("quizz:editor.reload"))
   expect(io.reload).not.toHaveBeenCalled()
   expect(io.toast.error).toHaveBeenCalledWith("quizz:editor.draftPersistFailed")
   expect(editor.subject).toBe("Latest edit")
 
-  localStorage.setItem = originalSetItem
+  setItem.mockRestore()
   io.reload.mockImplementationOnce(() => {
     expect(JSON.parse(localStorage.getItem(key) ?? "null")).toMatchObject({ subject: "Latest edit", updatedAt: "v1" })
   })
@@ -365,6 +477,9 @@ it("keeps the latest draft before reloading after a missing save reply", async (
   expect(io.reload).toHaveBeenCalledOnce()
 
   act(() => root.render(null))
+  // The reloaded page starts on a connection of its own.
+  connection(false)
+  connection(true)
   await mount("/manager/quizz/quiz-1")
   act(() => reply(EVENTS.QUIZZ.DATA, { ...quizz, updatedAt: "v2" }))
   act(() => click("quizz:editor.restoreDraft"))
@@ -380,6 +495,23 @@ it("blocks navigation until changes are discarded through the leave dialog", asy
   expect(router.state.location.pathname).toBe("/manager/quizz/quiz-1")
   await act(async () => click("manager:editor.discard"))
   expect(router.state.location.pathname).toBe("/manager/config/quiz")
+})
+
+it("saves a title-only edit of a legacy boolean question with leftover slots", async () => {
+  const legacy = {
+    ...question, type: "boolean", answers: ["True", "False"],
+    segments: ["", ""], slots: [{ options: ["", ""], correctIndex: 0 }],
+  }
+  await mount("/manager/quizz/quiz-1")
+  act(() => reply(EVENTS.QUIZZ.DATA, { ...quizz, questions: [legacy], updatedAt: "v1" }))
+  act(() => editor.setSubject("Renamed"))
+  act(pressSave)
+  expect(io.emit).toHaveBeenLastCalledWith(EVENTS.QUIZZ.UPDATE, {
+    id: "quiz-1",
+    subject: "Renamed",
+    expectedUpdatedAt: "v1",
+    questions: [{ ...question, type: "boolean", answers: ["True", "False"] }],
+  })
 })
 
 it("only removes the expected version after an explicit conflict overwrite", async () => {
@@ -422,6 +554,33 @@ it("ends a missing quiz lookup with a route back to the list", async () => {
   expect(router.state.location.pathname).toBe("/manager/config/quiz")
 })
 
+it("attributes overlapping import and editor load replies to their own requests", async () => {
+  await mount("/manager/config/quiz")
+  vi.stubGlobal("FileReader", FakeFileReader)
+  for (const subject of ["Import A", "Import B"]) {
+    const files = [new File([JSON.stringify({ subject, questions: [question] })], "quiz.json")]
+    await act(async () => {
+      quizList.handleImport({ target: { files, value: "" } } as unknown as ChangeEvent<HTMLInputElement>)
+      await new Promise((resolve) => setTimeout(resolve, 0))
+    })
+  }
+
+  await act(async () => router.navigate({ to: "/manager/quizz/$quizzId", params: { quizzId: "missing" } }))
+  expect(io.emit).not.toHaveBeenCalledWith(EVENTS.QUIZZ.GET, "missing")
+  act(() => reply(EVENTS.QUIZZ.SAVE_SUCCESS, { id: "import-a", updatedAt: "a1" }))
+  expect(io.toast.success).toHaveBeenCalledExactlyOnceWith("manager:quizz.imported")
+  expect(io.emit).not.toHaveBeenCalledWith(EVENTS.QUIZZ.GET, "missing")
+
+  act(() => reply(EVENTS.QUIZZ.ERROR, "errors:quizz.failedToSave"))
+  expect(io.toast.error).toHaveBeenCalledExactlyOnceWith("errors:quizz.failedToSave")
+  expect(io.emit).toHaveBeenLastCalledWith(EVENTS.QUIZZ.GET, "missing")
+  expect(button(container, "manager:common.back")).toBeUndefined()
+
+  act(() => reply(EVENTS.QUIZZ.ERROR, "errors:quizz.notFound"))
+  expect(button(container, "manager:common.back")).toBeDefined()
+  expect(io.toast.error).toHaveBeenCalledOnce()
+})
+
 it("saves the edited template name through REST and keeps later edits dirty", async () => {
   const meta = { id: "tpl", name: "Template", category: "custom", description: "", tags: [], questionCount: 1 }
   let resolve!: () => void
@@ -445,4 +604,27 @@ it("saves the edited template name through REST and keeps later edits dirty", as
   act(() => editor.setSubject("Edited again"))
   await act(async () => resolve())
   expect(editor.isDirty).toBe(true)
+})
+
+it("opens an empty template draft with an editable first question", async () => {
+  const meta = { id: "draft", name: "Template", category: "custom", description: "", tags: [], questionCount: 0 }
+  const route = createRootRoute({
+    component: () => (
+      <QuizzEditorProvider initialData={{ id: meta.id, subject: meta.name, questions: [] }}>
+        <QuizzEditorShell templateMode={{ templateId: meta.id, meta }} />
+      </QuizzEditorProvider>
+    ),
+  })
+  const templateRouter = createRouter({ routeTree: route, history: createMemoryHistory(), isServer: false })
+  await act(async () => {
+    root.render(<RouterProvider router={templateRouter} />)
+    await templateRouter.load()
+  })
+  expect(editor.isDirty).toBe(false)
+  act(() => editor.updateQuestion(0, question))
+  io.updateTemplate.mockResolvedValueOnce(undefined)
+  await act(async () => pressSave())
+  expect(io.updateTemplate).toHaveBeenCalledWith("draft", expect.objectContaining({
+    questions: [question],
+  }))
 })

@@ -1023,6 +1023,7 @@
   "finalResults": {
     "yourRank": "La tua posizione",
     "standings": "Risultati finali",
+    "overall": "Classifica generale",
     "points_one": "{{count}} punto",
     "points_other": "{{count}} punti"
   },

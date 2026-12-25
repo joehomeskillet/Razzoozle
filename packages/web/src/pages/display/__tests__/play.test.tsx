@@ -24,7 +24,8 @@ const { store, handlers } = vi.hoisted(() => {
 })
 
 vi.mock("@razzoozle/web/features/game/stores/manager", () => ({
-  useManagerStore: () => store,
+  useManagerStore: (selector?: (_s: typeof store) => unknown) =>
+    selector ? selector(store) : store,
 }))
 
 vi.mock("@razzoozle/web/features/game/contexts/socket-context", () => ({

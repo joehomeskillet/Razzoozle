@@ -1,7 +1,7 @@
 import { SUBMISSION_CATEGORIES } from "@razzoozle/common/constants"
 import { z } from "zod"
 import { usernameValidator } from "./auth"
-import { questionValidator } from "./quizz"
+import { questionReadValidator, questionValidator } from "./quizz"
 
 // Used on both socket server (input guard) and web client (pre-submit validation)
 export const submissionValidator = z.object({
@@ -16,6 +16,8 @@ export const submissionRecordValidator = submissionValidator.extend({
   id: z.string().regex(/^[A-Za-z0-9_-]+$/),
   submittedAt: z.string().datetime(),
   status: z.enum(["pending", "approved", "rejected"]),
+  // Records stored under older, laxer rules must stay readable.
+  question: questionReadValidator,
   // WP-17 — ON DISK: drop-safe. category is a free string here (NOT z.enum) so a
   // future enum rename never silently drops a persisted record on read.
   rejectionReason: z.string().max(500).optional(),

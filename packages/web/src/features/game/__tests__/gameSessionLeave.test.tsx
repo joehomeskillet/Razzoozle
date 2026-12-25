@@ -325,6 +325,7 @@ describe("host route", () => {
   it("does not tell the server to leave when the route is merely left", () => {
     openRunningGame()
     leave(hostRoute)
+    act(() => root.unmount())
 
     expect(sent(EVENTS.MANAGER.LEAVE)).toEqual([])
   })
@@ -503,8 +504,17 @@ describe("display route", () => {
   })
 
   it("never ends the host's game when the beamer page is left", () => {
+    sessionStorage.setItem("display.pin", "123456")
     mount(displayRoute)
+    receive(EVENTS.DISPLAY.PAIR_SUCCESS, { gameId: "game-a" })
+    receive(EVENTS.GAME.STATUS, {
+      name: STATUS.SHOW_QUESTION,
+      data: { question: "Q1" },
+    })
+    expect(allText(container)).toContain("Q1")
+
     leave(displayRoute)
+    act(() => root.unmount())
 
     expect(sent(EVENTS.MANAGER.LEAVE)).toEqual([])
   })
@@ -655,7 +665,11 @@ describe("satellite route", () => {
 
   it("never ends the host's game when the satellite page is left", () => {
     openWithPin()
+    joinSnapshot("game-a", STATUS.SHOW_QUESTION, { question: "Q1" })
+    expect(allText(container)).toContain("Q1")
+
     leave(satelliteRoute)
+    act(() => root.unmount())
 
     expect(sent(EVENTS.MANAGER.LEAVE)).toEqual([])
   })

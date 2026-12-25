@@ -57,13 +57,14 @@
     "export": "Exportar «{{name}}» como JSON",
     "exported": "Cuestionario exportado como JSON",
     "edit": "Editar «{{name}}»",
-    "import": "Importar cuestionario desde JSON",
+    "import": "Importar cuestionario desde JSON o CSV",
     "invalidJson": "Archivo JSON inválido o incompleto",
     "none": "Aún no se ha creado ningún cuestionario",
     "notFound": "No se encontró ningún cuestionario",
     "pleaseCreate": "Por favor crea un cuestionario primero",
     "pleaseSelect": "Por favor selecciona un cuestionario",
     "startGame": "Iniciar juego",
+    "openLobby": "A la sala de espera",
     "archive": "Archivar",
     "unarchive": "Restaurar",
     "archived": "Archivado",
@@ -91,7 +92,24 @@
     "selectQuiz": "Seleccionar «{{name}}»",
     "moreActions": "Más opciones",
     "intro": "Crea, edita y organiza cuestionarios.",
-    "readError": "No se pudo leer el archivo"
+    "readError": "No se pudo leer el archivo",
+    "imported": "Cuestionario importado",
+    "csv": {
+      "title": "Revisar importación CSV",
+      "ready_one": "Se importará {{count}} pregunta.",
+      "ready_other": "Se importarán {{count}} preguntas.",
+      "skipped_one": "Se omitirá {{count}} línea:",
+      "skipped_other": "Se omitirán {{count}} líneas:",
+      "line": "Línea {{line}}",
+      "confirm": "Importar",
+      "emptyFile": "El archivo está vacío.",
+      "missingHeaders": "Se necesitan las columnas question, answer1, answer2 y correctIndex.",
+      "unclosedQuote": "Hay unas comillas sin cerrar. No se ha leído nada a partir de aquí.",
+      "textAfterQuote": "Hay más texto después de unas comillas de cierre.",
+      "extraColumns": "La fila tiene más campos que la cabecera.",
+      "invalidCorrectIndex": "correctIndex debe indicar una respuesta rellenada. Solo se cuentan las respuestas rellenadas, a partir de 0.",
+      "invalidField": "Valor no válido en «{{field}}»."
+    }
   },
   "result": {
     "aria": {
@@ -130,6 +148,7 @@
       "incorrect": " Incorrecta",
       "player": "Jugador",
       "points": "Puntos",
+      "totalPoints": "Puntos totales",
       "rank": "Puesto",
       "questionNo": "Pregunta",
       "question": "Pregunta",
@@ -194,7 +213,10 @@
     "redactionNotice": "Las contraseñas, los tokens de API y las soluciones de respuestas nunca se registran.",
     "animatedCss": {
       "title": "CSS animado",
-      "description": "CSS propio para el fondo animado. Guardar aplica el tema actual."
+      "description": "CSS propio para el fondo animado. Guardar aplica el tema actual.",
+      "resetTitle": "¿Restablecer el CSS animado?",
+      "resetDescription": "El CSS animado se vacía y el tema se guarda.",
+      "resetConfirm": "Restablecer"
     },
     "api": {
       "title": "Explorador de API",
@@ -299,6 +321,19 @@
     },
     "sounds": {
       "slots": {
+        "answersMusic": "Música de respuestas",
+        "answersSound": "Sonido de respuesta",
+        "podiumThree": "Podio 3.er puesto",
+        "podiumSecond": "Podio 2.º puesto",
+        "podiumFirst": "Podio 1.er puesto",
+        "podiumSnearRoll": "Redoble del podio",
+        "results": "Sonido de resultados",
+        "show": "Sonido de revelación",
+        "boump": "Sonido de impacto",
+        "tierBronze": "Nivel bronce",
+        "tierSilver": "Nivel plata",
+        "tierGold": "Nivel oro",
+        "tierDiamant": "Nivel diamante",
         "flowerFertilizer": "Sonido de Fertilizante (Batalla Floral)",
         "flowerSunbeam": "Sonido de Rayo Solar (Batalla Floral)",
         "flowerAcidRain": "Sonido de Lluvia Ácida (Batalla Floral)"
@@ -384,7 +419,8 @@
       "imageUploaded": "Imagen subida",
       "saved": "Diseño guardado"
     },
-    "upload": "Subir"
+    "upload": "Subir",
+    "leaveDescription": "Los cambios del diseño no están guardados y se perderán si sales."
   },
   "submissions": {
     "empty": "No hay sugerencias pendientes.",
@@ -432,7 +468,10 @@
       "other": "Otros"
     },
     "submitLinkUnavailable": "No disponible aún — tu enlace personal se activará pronto.",
-    "intro": "Revisa las preguntas enviadas y apruébalas."
+    "intro": "Revisa las preguntas enviadas y apruébalas.",
+    "approved": "Propuesta aprobada",
+    "rejected": "Propuesta rechazada",
+    "edited": "Propuesta guardada"
   },
   "media": {
     "title": "Biblioteca de medios",
@@ -491,7 +530,8 @@
       "count": "Se utiliza en 1 pregunta",
       "count_other": "Se utiliza en {{count}} preguntas"
     },
-    "usageBadge": "{{count}}×"
+    "usageBadge": "{{count}}×",
+    "unsupported": "{{name}}: formato no compatible (PNG, JPEG, WebP, MP3, WAV, OGG)"
   },
   "catalog": {
     "title": "Catálogo de preguntas",
@@ -641,6 +681,8 @@
     "selectClass": "Seleccionar clase",
     "chooseClass": "Selecciona una clase …",
     "klassenModeNeedsClass": "Por favor, elige una clase",
+    "playWithClassList": "Jugar con la lista de la clase",
+    "playWithClassListDescription": "Los niños entran con su nombre de tu lista de clase.",
     "intro": "Elige un cuestionario y empieza una partida.",
     "optionsTitle": "Opciones del juego",
     "applyOptions": "Aplicar opciones",
@@ -781,6 +823,8 @@
     "saved": "Guardado",
     "reset": "Restablecer valores predeterminados",
     "resetDone": "Valores predeterminados restablecidos",
+    "resetTitle": "¿Restablecer logros?",
+    "resetDescription": "Los umbrales vuelven a sus valores predeterminados y se reactivan los logros desactivados. Se conservan los nombres, las descripciones y los puntos de bonificación personalizados que ya se hayan guardado. Se descartan los cambios sin guardar. El cambio se guarda.",
     "thresholdHint": {
       "lastPercent": "Último % del tiempo",
       "maxMs": "Tiempo máx. de respuesta (ms)",
@@ -973,7 +1017,8 @@
       "removed": "Clave eliminada",
       "emptyHeadline": "Sin proveedores externos",
       "empty": "El administrador aún no ha configurado ningún proveedor de IA externo.",
-      "remove": "Eliminar"
+      "remove": "Eliminar",
+      "unavailable": "Las claves personales no están habilitadas en esta instancia. No tienes que hacer nada."
     },
     "welcome": "Bienvenido"
   },
@@ -1143,6 +1188,7 @@
   "templates": {
     "title": "Plantillas",
     "use": "Usar",
+    "draft": "Borrador",
     "open": "Desde plantilla",
     "dialogTitle": "Seleccionar plantilla",
     "searchPlaceholder": "Buscar plantillas",

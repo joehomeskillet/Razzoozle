@@ -5,7 +5,6 @@ import PageHeader from "@razzoozle/web/components/manager/PageHeader"
 import { LabelRow, ToggleField } from "@razzoozle/web/components/ui"
 import { RadioGroup, type RadioGroupOption } from "@razzoozle/web/components/Radio"
 import Select from "@razzoozle/web/components/Select"
-import { useEvent } from "@razzoozle/web/features/game/contexts/socket-context"
 import { setLowLatencyPref } from "@razzoozle/web/features/game/utils/lowLatencyPref"
 import { useConfig } from "@razzoozle/web/features/manager/contexts/config-context"
 import {
@@ -19,7 +18,11 @@ import { useCallback, useEffect, useMemo, useState } from "react"
 import { useTranslation } from "react-i18next"
 import toast from "react-hot-toast"
 
-import { useOptimisticConfigToggle } from "./useOptimisticConfigToggle"
+import {
+  isGameConfigSaveError,
+  useOptimisticConfigToggle,
+} from "./useOptimisticConfigToggle"
+import { useAckQueue } from "./useAckQueue"
 
 const TEAM_COLOR_MAP: Record<string, string> = {
   red: "bg-[var(--team-red)]",
@@ -137,8 +140,8 @@ const ConfigGameMode = () => {
     )
   const [pendingEndScreenMode, setPendingEndScreenMode] = useState<string | null>(null)
 
-  useEvent(EVENTS.MANAGER.ERROR_MESSAGE, (message) => {
-    if (message === "errors:manager.saveFailed") toast.error(t(message))
+  useAckQueue(EVENTS.MANAGER.ERROR_MESSAGE, (message) => {
+    if (isGameConfigSaveError(message)) toast.error(t(message))
   })
 
   // Keep the toggle in sync with the persisted config: emitConfig round-trips
@@ -798,7 +801,7 @@ const ConfigGameMode = () => {
                       : undefined
                   }
                   pending={endScreenToggle.saving && pendingEndScreenMode === mode}
-                  statusMessage={pendingEndScreenMode === mode ? pendingStatus(true) : undefined}
+                  statusMessage={pendingEndScreenMode === mode ? pendingStatus(endScreenToggle.saving) : undefined}
                 />
               )
             })}

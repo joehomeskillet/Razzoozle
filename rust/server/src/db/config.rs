@@ -510,6 +510,18 @@ pub async fn update_game_config(
         .map_err(|e| e.to_string())
 }
 
+#[cfg(test)]
+pub(crate) async fn test_config_pg_pool() -> PgPool {
+    use sqlx::postgres::PgPoolOptions;
+
+    let url = std::env::var("DATABASE_URL").expect("set DATABASE_URL to a test database");
+    PgPoolOptions::new()
+        .max_connections(1)
+        .connect(&url)
+        .await
+        .expect("connect to test PostgreSQL")
+}
+
 /// Update achievements config with a partial patch. Deep-merges by id.
 /// Each key in the patch is an achievement id; the value is a partial override
 /// that is merged with the existing record (if any).
@@ -678,6 +690,49 @@ mod tests {
             "flowerBattlePowerupThreshold": 5,
         });
         assert!(update_game_config(&None, &patch).await.is_err());
+    }
+
+    #[tokio::test]
+    #[ignore = "requires a PostgreSQL test database in DATABASE_URL"]
+    async fn achievement_reset_preserves_copy_and_bonus_in_postgres() {
+        let pool = test_config_pg_pool().await;
+        sqlx::query(
+            "CREATE TEMP TABLE achievements_config (
+                id text PRIMARY KEY, enabled boolean, name varchar(100),
+                description text, threshold integer, bonus integer
+            )",
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+        let pool = Some(pool);
+        update_achievements_config(
+            &pool,
+            &serde_json::json!({
+                "streak_3": {
+                    "enabled": false, "name": "Pokal", "description": "Drei Siege in Folge",
+                    "threshold": 12, "bonus": 999
+                }
+            }),
+        )
+        .await
+        .unwrap();
+        update_achievements_config(
+            &pool,
+            &serde_json::json!({
+                "streak_3": {"enabled": true, "threshold": 3}
+            }),
+        )
+        .await
+        .unwrap();
+
+        let rows = get_achievements(&pool).await;
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0]["enabled"], true);
+        assert_eq!(rows[0]["threshold"], 3);
+        assert_eq!(rows[0]["name"], "Pokal");
+        assert_eq!(rows[0]["description"], "Drei Siege in Folge");
+        assert_eq!(rows[0]["bonus"], 999);
     }
 
     #[tokio::test]
