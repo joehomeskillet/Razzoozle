@@ -1,10 +1,8 @@
 import { EVENTS } from "@razzoozle/common/constants"
 import type { ServerToClientEvents } from "@razzoozle/common/types/game/socket"
 import AlertDialog from "@razzoozle/web/components/AlertDialog"
-import {
-  useEvent,
-  useSocket,
-} from "@razzoozle/web/features/game/contexts/socket-context"
+import { useEvent } from "@razzoozle/web/features/game/contexts/socket-context"
+import { useHostCommand } from "@razzoozle/web/features/game/hooks/useHostCommand"
 import { useState } from "react"
 import toast from "react-hot-toast"
 import { useTranslation } from "react-i18next"
@@ -46,6 +44,7 @@ export const ExperienceStartWarningView = ({
         `manager:startWarning.${warning?.reason ?? "teamSetupIncomplete"}`,
       )}
       confirmLabel={t("manager:startWarning.confirmAnyway")}
+      confirmVariant="primary"
       onConfirm={onConfirm}
     />
   )
@@ -74,7 +73,7 @@ interface ExperienceStartWarningProps {
  * socket-direct to the starting manager, so displays/players never see it.
  */
 const ExperienceStartWarning = ({ gameId }: ExperienceStartWarningProps) => {
-  const { socket } = useSocket()
+  const { sendCommand } = useHostCommand()
   const { t } = useTranslation()
   const [warning, setWarning] = useState<StartWarningPayload | null>(null)
 
@@ -100,18 +99,18 @@ const ExperienceStartWarning = ({ gameId }: ExperienceStartWarningProps) => {
     setWarning(payload)
   })
 
-  const handleConfirm = () => {
-    socket.emit(EVENTS.MANAGER.START_GAME, {
+  const handleConfirm = async () => {
+    const sent = await sendCommand(EVENTS.MANAGER.START_GAME, {
       gameId: gameId ?? undefined,
       confirmed: true,
     })
-    setWarning(null)
+    if (sent) setWarning(null)
   }
 
   return (
     <ExperienceStartWarningView
       warning={warning}
-      onConfirm={handleConfirm}
+      onConfirm={() => void handleConfirm()}
       onDismiss={() => setWarning(null)}
     />
   )

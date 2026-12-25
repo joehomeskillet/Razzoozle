@@ -410,6 +410,7 @@ enum Reply {
     Slow,
     Fail,
     Stall,
+    StallFirst,
 }
 
 /// The two login queries as a PostgreSQL server would answer them: student 7
@@ -545,6 +546,10 @@ impl FakeDatabase {
                         Reply::Rows => {}
                         Reply::Slow => tokio::time::sleep(Duration::from_secs(4)).await,
                         Reply::Stall => std::future::pending().await,
+                        Reply::StallFirst => {
+                            self.0.lock().unwrap().join_lock = Reply::Rows;
+                            std::future::pending().await
+                        }
                         Reply::Fail => {
                             message(&mut out, b'E', b"SERROR\0VERROR\0C57P03\0Mdown\0\0");
                             continue;
@@ -615,6 +620,68 @@ async fn expired_join_lock_fails_closed_and_retries_after_recovery() {
 
     let other_pool = unavailable_db().await;
     assert!(crate::db::get_join_locked(&other_pool).await.is_err());
+}
+
+#[tokio::test]
+async fn stalled_join_lock_query_times_out_so_concurrent_logins_recover() {
+    let (clients, io, sockets, server) = PollingSocketClient::connect_many(4).await;
+    let mut registry = registry_with_quiz().await;
+    let game_id = create_test_game(&mut registry);
+    let registry = Arc::new(RwLock::new(registry));
+    let (database, pool) = FakeDatabase::start(Reply::Rows, Reply::StallFirst).await;
+    for (idx, socket) in sockets.iter().enumerate() {
+        register_login(
+            socket,
+            handler_ctx(&registry, &io, &format!("phone-{idx}"), pool.clone()),
+        );
+    }
+
+    for (idx, client) in clients.iter().enumerate() {
+        client
+            .emit(
+                constants::player::LOGIN,
+                json!({ "gameId": game_id, "data": { "username": format!("Kind-{idx}") } }),
+            )
+            .await;
+    }
+
+    let end = [
+        constants::game::ERROR_MESSAGE,
+        constants::game::TOTAL_PLAYERS,
+    ];
+    let (r0, r1, r2, r3) = tokio::join!(
+        tokio::time::timeout(Duration::from_secs(7), poll_through(&clients[0], &end)),
+        tokio::time::timeout(Duration::from_secs(7), poll_through(&clients[1], &end)),
+        tokio::time::timeout(Duration::from_secs(7), poll_through(&clients[2], &end)),
+        tokio::time::timeout(Duration::from_secs(7), poll_through(&clients[3], &end)),
+    );
+    let mut joined = 0;
+    let mut busy = 0;
+    for res in [r0, r1, r2, r3] {
+        let events = res.expect("login must answer within budget");
+        if events
+            .iter()
+            .any(|(event, _)| event == constants::game::SUCCESS_JOIN)
+        {
+            joined += 1;
+        } else if events == vec![server_busy()] {
+            busy += 1;
+        }
+    }
+
+    // Only the stalled caller fails; waiting logins share a fresh read and join.
+    assert_eq!(busy, 1);
+    assert_eq!(joined, 3);
+    assert_eq!(database.0.lock().unwrap().join_reads, 2);
+
+    // A timed-out read must not be cached as an open lobby.
+    crate::db::update_game_config(&pool, &json!({ "joinLocked": true }))
+        .await
+        .unwrap();
+    database.set(Reply::Rows, Reply::StallFirst);
+    assert!(crate::db::get_join_locked(&pool).await.is_err());
+    assert!(crate::db::get_join_locked(&pool).await.unwrap());
+    server.abort();
 }
 
 async fn class_registry() -> (

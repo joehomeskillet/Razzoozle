@@ -77,7 +77,7 @@ export function QuestionEditorSlotOptions({
             type="button"
             onClick={() => removeOption(idx)}
             disabled={options.length <= 2}
-            className="inline-flex min-h-10 min-w-10 items-center justify-center rounded-md border border-gray-200 disabled:opacity-40"
+            className="inline-flex min-h-10 min-w-10 items-center justify-center rounded-md border border-gray-200 bg-status-offline-bg text-status-offline-text transition-colors enabled:hover:bg-danger-hover disabled:cursor-not-allowed disabled:opacity-40"
             aria-label={t("quizz:question.removeOption")}
           >
             <Minus className="h-4 w-4" />
@@ -88,7 +88,7 @@ export function QuestionEditorSlotOptions({
         type="button"
         onClick={addOption}
         disabled={options.length >= 12}
-        className="inline-flex min-h-10 items-center justify-center gap-1 rounded-md border border-dashed border-gray-300 text-sm font-medium text-gray-700 disabled:opacity-40"
+        className="inline-flex min-h-10 items-center justify-center gap-1 rounded-md border border-dashed border-gray-300 text-sm font-medium text-gray-700 transition-colors enabled:hover:bg-surface-3 disabled:cursor-not-allowed disabled:opacity-40"
         data-testid={`${testIdPrefix}-add-opt`}
       >
         <Plus className="h-4 w-4" />

@@ -15,6 +15,10 @@ interface Props {
   length?: number
   selectAllSignal?: number
   className?: string
+  placeholder?: string
+  readOnly?: boolean
+  errorId?: string
+  invalid?: boolean
   "data-testid"?: string
 }
 
@@ -24,6 +28,10 @@ const PinInput = ({
   length = 6,
   selectAllSignal = 0,
   className,
+  placeholder,
+  readOnly,
+  errorId,
+  invalid,
   "data-testid": dataTestId,
 }: Props) => {
   const refs = useRef<Array<HTMLInputElement | null>>([])
@@ -80,6 +88,7 @@ const PinInput = ({
 
   const handleKeyDown =
     (index: number) => (e: KeyboardEvent<HTMLInputElement>) => {
+      if (readOnly) return
       if (e.key === "Backspace" || e.key === "Delete") {
         e.preventDefault()
 
@@ -114,6 +123,7 @@ const PinInput = ({
 
   const handleChange =
     (index: number) => (e: ChangeEvent<HTMLInputElement>) => {
+      if (readOnly) return
       const raw = e.target.value
       const rawDigits = raw.replace(/\D/gu, "")
 
@@ -170,6 +180,7 @@ const PinInput = ({
 
   const handlePaste = (e: ClipboardEvent<HTMLInputElement>) => {
     e.preventDefault()
+    if (readOnly) return
     setAllSelected(false)
     const pasted = e.clipboardData
       .getData("text")
@@ -191,8 +202,13 @@ const PinInput = ({
           }}
           type="text"
           inputMode="numeric"
+          placeholder={placeholder}
           autoComplete={i === 0 ? "one-time-code" : "off"}
           aria-label={t("common:pinDigit", { number: i + 1 })}
+          aria-invalid={invalid || undefined}
+          aria-describedby={errorId}
+          readOnly={readOnly}
+          data-pin-digit={i}
           value={digit}
           onFocus={(e) => e.currentTarget.select?.()}
           onClick={(e) => e.currentTarget.select?.()}
@@ -204,6 +220,7 @@ const PinInput = ({
           }}
           onChange={handleChange(i)}
           onInput={(e) => {
+            if (readOnly) return
             // React skips onChange when typing the selected digit leaves the value unchanged.
             const input = e.nativeEvent as InputEvent
             if (digit && input.data === digit && e.currentTarget.value === digit) {
@@ -213,10 +230,10 @@ const PinInput = ({
           onKeyDown={handleKeyDown(i)}
           onPaste={handlePaste}
           className={clsx(
-            "focus:border-[var(--color-primary)] focus-visible:border-[var(--color-primary)] focus-visible:ring-2 focus-visible:ring-[var(--color-primary)]/40 min-h-11 w-11 min-w-0 flex-1 rounded-lg border-2 p-2 text-center text-lg font-semibold tabular-nums slashed-zero outline-none focus-visible:outline-none",
+            "focus:border-primary focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/40 min-h-11 w-11 min-w-0 flex-1 rounded-lg border-2 p-2 text-center text-lg font-semibold tabular-nums slashed-zero outline-none focus-visible:outline-none",
             allSelected && digit
               ? "border-primary bg-accent-tint"
-              : "border-[var(--border-hairline)]",
+              : "border-hairline",
           )}
         />
       ))}

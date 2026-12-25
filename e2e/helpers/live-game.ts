@@ -302,7 +302,7 @@ export async function openPlayerJoin(page: Page, pin: string) {
   await page.goto(new URL("/", baseURL).href)
   await page.getByTestId("pin-input-digit-0").click()
   await page.keyboard.type(pin)
-  await button(page, "Absenden").click()
+  await page.getByTestId("join-submit").click()
   await expect(page.getByRole("textbox", { name: "Spitzname" })).toBeVisible()
 }
 

@@ -1,5 +1,8 @@
 {
   "auth": {
+    "showPassword": "显示密码",
+    "hidePassword": "隐藏密码",
+    "signIn": "登录",
     "title": "管理员",
     "subtitle": "登录以管理你的游戏。",
     "usernameLabel": "用户名",
@@ -1080,11 +1083,13 @@
   "schueler": {
     "title": "学生管理",
     "description": "跨班级管理学生，一览他们的游戏成绩。",
-    "empty": "还没有学生。点击右下角的加号添加第一名学生。",
+    "empty": "还没有学生",
+    "emptyHint": "使用“创建学生”添加第一名学生。",
     "create": "创建学生",
     "createTitle": "创建学生",
     "createDescription": "创建一名新学生，并可选择立即将其分配到一个或多个班级。",
     "firstNamePlaceholder": "名",
+    "firstNameInvalid": "请输入 UTF-8 编码下长度为 1 至 255 字节的名字。",
     "lastNamePlaceholder": "姓",
     "birthdateLabel": "出生日期（可选）",
     "selectClasses": "班级（可选）",
@@ -1130,6 +1135,7 @@
     "printScopeActiveOnly": "仅启用中的学生",
     "printScopeAll": "全部学生",
     "printScopeSelected": "当前所选",
+    "printNoClass": "请先将学生分配到班级",
     "printFormatSheets": "单人纸张",
     "printFormatSummary": "教师汇总单",
     "printConfidentialNote": "机密 — 请勿外传。",
@@ -1141,7 +1147,7 @@
   "labels": {
     "title": "标签",
     "description": "定义全局标签（科目）以组织测验、媒体和目录条目。",
-    "emptyState": "使用右上角的按钮创建你的第一个标签。",
+    "emptyState": "在上方输入名称，然后选择“创建标签”。",
     "create": "创建标签",
     "namePlaceholder": "标签名称",
     "colorLabel": "颜色",

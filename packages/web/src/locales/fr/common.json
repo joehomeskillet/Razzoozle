@@ -1,4 +1,10 @@
 {
+  "entry": {
+    "teachers": "Pour les enseignants",
+    "back": "Retour au code PIN",
+    "about": "À propos de Razzoozle",
+    "source": "Code source"
+  },
   "home": "Retour à l’accueil",
   "back": "Retour",
   "networkError": "Erreur réseau",
