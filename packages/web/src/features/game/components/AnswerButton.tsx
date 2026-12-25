@@ -69,32 +69,30 @@ const AnswerButton = ({
   correct,
   ...otherProps
 }: Props) => {
+  const interactive = otherProps.onClick !== undefined
   const CorrectIcon = correct ? Check : X
   const resolvedLabel =
     label ?? (colorIndex !== undefined ? answerLabel(colorIndex) : undefined)
+  const tileClassName = clsx(
+    "relative flex items-center gap-3 rounded-[var(--radius-theme)] border border-[var(--border-hairline)] px-3 py-3 text-left sm:py-5 lg:gap-6 lg:px-8",
+    // Tiles without a tap handler are the stage reveal: they share the
+    // viewport with the chart, so their padding follows the window height.
+    interactive
+      ? "lg:py-10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-primary"
+      : "lg:py-[clamp(0.75rem,2vh,2.5rem)]",
+    // Reveal (correct defined) overrides the answer-tile color with the
+    // design state tokens: correct -> green, wrong -> red. Ink label
+    // (--answer-text) per design.md guardrail #5 (white fails on green/red).
+    correct === undefined
+      ? colorIndex !== undefined && answerColor(colorIndex)
+      : correct
+        ? "bg-[var(--state-correct)] text-answer-text"
+        : "bg-[var(--state-wrong)] text-answer-text",
+    className,
+  )
 
-  return (
-    // No aria-label here: it would replace the rendered (Markdown) answer text.
-    // The button is named by its content, "<letter> <answer text>".
-    <button
-      className={clsx(
-        "relative flex items-center gap-3 rounded-[var(--radius-theme)] border border-[var(--border-hairline)] px-3 py-3 text-left sm:py-5 lg:gap-6 lg:px-8",
-        // Tiles without a tap handler are the stage reveal: they share the
-        // viewport with the chart, so their padding follows the window height.
-        otherProps.onClick ? "lg:py-10" : "lg:py-[clamp(0.75rem,2vh,2.5rem)]",
-        "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]",
-        // Reveal (correct defined) overrides the answer-tile color with the
-        // design state tokens: correct -> green, wrong -> red. Ink label
-        // (--answer-text) per design.md guardrail #5 (white fails on green/red).
-        correct === undefined
-          ? colorIndex !== undefined && answerColor(colorIndex)
-          : correct
-            ? "bg-[var(--state-correct)] text-answer-text"
-            : "bg-[var(--state-wrong)] text-answer-text",
-        className,
-      )}
-      {...otherProps}
-    >
+  const content = (
+    <>
       {resolvedLabel !== undefined && (
         <span
           role="img"
@@ -114,7 +112,17 @@ const AnswerButton = ({
       {correct !== undefined && (
         <CorrectIcon className="size-4 stroke-6 md:size-6 lg:size-10" />
       )}
+    </>
+  )
+
+  return interactive ? (
+    // No aria-label here: it would replace the rendered (Markdown) answer text.
+    // The button is named by its content, "<letter> <answer text>".
+    <button type="button" className={tileClassName} {...otherProps}>
+      {content}
     </button>
+  ) : (
+    <div className={tileClassName}>{content}</div>
   )
 }
 
