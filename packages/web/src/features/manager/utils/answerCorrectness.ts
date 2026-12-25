@@ -1,5 +1,6 @@
 import { isUnscoredQuestionType } from "@razzoozle/common/constants"
 import type { PlayerAnswerRecord, QuestionResult } from "@razzoozle/common/types/game"
+import { fillBlankSpace } from "@razzoozle/web/features/game/utils/fill-blank-spacing"
 import { matchAnswer, normalizeText } from "@razzoozle/web/features/game/utils/text-match"
 import type { TFunction } from "i18next"
 
@@ -11,6 +12,21 @@ const parseAnswer = (text?: string | null): unknown => {
   } catch {
     return undefined
   }
+}
+
+const parseDropPin = (text: PlayerAnswerRecord["answerText"]) => {
+  const point = parseAnswer(text)
+  if (typeof point !== "object" || !point || !("x" in point) || !("y" in point)) return undefined
+
+  const { x, y } = point
+  if (typeof x === "number" && typeof y === "number" && x >= 0 && x <= 1 && y >= 0 && y <= 1) {
+    return { x, y }
+  }
+}
+
+export const formatDropPinCoordinates = (text: PlayerAnswerRecord["answerText"]): string => {
+  const point = parseDropPin(text)
+  return point ? `${Math.round(point.x * 100)} % / ${Math.round(point.y * 100)} %` : ""
 }
 
 const matchesOrder = (submitted: unknown, expected: unknown[]): boolean =>
@@ -65,14 +81,13 @@ export const isAnswerCorrect = (
       return active.length > 0 && active.every((i) => submitted[i] === expected[i])
     }
     case "drop-pin": {
-      const point = parseAnswer(answerText)
-      if (typeof point !== "object" || !point || !("x" in point) || !("y" in point)) return false
+      const point = parseDropPin(answerText)
+      if (!point) return false
 
       const { x, y } = point
-      return typeof x === "number" && typeof y === "number" && x >= 0 && x <= 1 && y >= 0 && y <= 1 &&
-        (question.hotspots ?? []).some((zone) =>
-          x >= zone.x && x <= zone.x + zone.w && y >= zone.y && y <= zone.y + zone.h,
-        )
+      return (question.hotspots ?? []).some((zone) =>
+        x >= zone.x && x <= zone.x + zone.w && y >= zone.y && y <= zone.y + zone.h,
+      )
     }
   }
 
@@ -148,8 +163,13 @@ const formatSlots = (question: QuestionResult, selected: unknown[]): string => {
   const answers = question.slots?.map(({ options }, i) =>
     slotOption(options, selected[i]),
   ) ?? []
-  if (question.segments?.length === answers.length + 1) {
-    return question.segments.map((text, i) => text + (answers[i] ?? "")).join("")
+  const { segments } = question
+  if (segments?.length === answers.length + 1) {
+    return segments.map((text, i) => {
+      if (i === answers.length) return text
+
+      return text + fillBlankSpace(text, "before") + answers[i] + fillBlankSpace(segments[i + 1], "after")
+    }).join("").trim()
   }
 
   return answers.join("; ")

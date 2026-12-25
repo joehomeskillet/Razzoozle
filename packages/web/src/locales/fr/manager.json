@@ -147,6 +147,7 @@
     },
     "table": {
       "answered": "A répondu",
+      "answer": "Réponse",
       "correct": " Correct",
       "correctIncorrect": "Correct / Incorrect",
       "incorrect": " Incorrect",

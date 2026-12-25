@@ -122,6 +122,7 @@
     },
     "table": {
       "answered": "Risposto",
+      "answer": "Risposta",
       "correct": " Corretta",
       "correctIncorrect": "Corretta / Errata",
       "incorrect": " Errata",

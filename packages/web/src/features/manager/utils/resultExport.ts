@@ -1,6 +1,6 @@
 import { isUnscoredQuestionType } from "@razzoozle/common/constants"
 import type { GameResult } from "@razzoozle/common/types/game"
-import { formatResultAnswer, isAnswerCorrect } from "@razzoozle/web/features/manager/utils/answerCorrectness"
+import { formatDropPinCoordinates, formatResultAnswer, isAnswerCorrect } from "@razzoozle/web/features/manager/utils/answerCorrectness"
 import type { TFunction } from "i18next"
 
 // Quote a single CSV field per RFC 4180: wrap in double quotes and double any
@@ -15,6 +15,12 @@ const csvField = (value: string | number) => {
   return `"${s.replace(/"/g, '""')}"`
 }
 
+// An invalid/missing date would make `toISOString()` throw a RangeError.
+const resultDay = (date: string) => {
+  const parsed = new Date(date)
+  return Number.isNaN(parsed.getTime()) ? "" : parsed.toISOString().slice(0, 10)
+}
+
 // Build a deterministic, spreadsheet-friendly filename from the game subject +
 // date. Strips anything that isn't a safe path char so the download never
 // produces a slash/colon that confuses the OS.
@@ -25,13 +31,7 @@ const csvFilename = (subject: string, date: string) => {
       .replace(/[^\w-]+/g, "-")
       .replace(/^-+|-+$/g, "")
       .toLowerCase()
-  // An invalid/missing date would make `toISOString()` throw a RangeError, so
-  // guard it and just drop the datestamp from the filename in that case.
-  const parsed = new Date(date)
-  const day = Number.isNaN(parsed.getTime())
-    ? ""
-    : parsed.toISOString().slice(0, 10)
-  const base = [slug(subject), day].filter(Boolean).join("-") || "ergebnis"
+  const base = [slug(subject), resultDay(date)].filter(Boolean).join("-") || "ergebnis"
 
   return `${base}.csv`
 }
@@ -98,13 +98,13 @@ export const exportResultJson = (
   displayName: (_name: string) => string,
   showNames: boolean,
 ) => {
+  // The result ID opens the public ranking and is not needed in a download.
+  const { id: _shareId, ...named } = result
   // Use only the result fields needed for analysis in the masked download.
   // Legacy player/award records can carry extra identifiers and avatars.
-  const masked: GameResult = showNames ? result : {
-    id: result.id,
+  const exported: Omit<GameResult, "id"> = showNames ? named : {
     subject: result.subject,
-    date: result.date,
-    quizId: result.quizId,
+    date: resultDay(result.date),
     players: result.players.map(({ username, rank, points }) => ({
       username: displayName(username), rank, points,
     })),
@@ -124,7 +124,7 @@ export const exportResultJson = (
     },
   }
 
-  downloadResultJson(JSON.stringify(masked, null, 2), result.subject, result.date)
+  downloadResultJson(JSON.stringify(exported, null, 2), result.subject, result.date)
 }
 
 export interface QuestionsCsvLabels {
@@ -166,12 +166,15 @@ export const buildQuestionsCsv = (
     for (const pa of question.playerAnswers) {
       const isCorrect = isAnswerCorrect(question, pa)
       const correct = isUnscoredQuestionType(question.type) ? "" : isCorrect ? labels.yes : labels.no
+      const answer = question.type === "drop-pin"
+        ? formatDropPinCoordinates(pa.answerText)
+        : formatResultAnswer(question, pa, t, isCorrect)
 
       rows.push([
         qi + 1,
         question.question,
         displayName(pa.playerName),
-        formatResultAnswer(question, pa, t, isCorrect),
+        answer,
         correct,
         pa.responseMs ?? "",
       ])

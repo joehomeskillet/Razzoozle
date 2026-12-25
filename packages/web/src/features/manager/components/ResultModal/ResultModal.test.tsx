@@ -16,9 +16,13 @@ import { describe, expect, it, vi } from "vitest"
 
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({
-    t: (key: string, options?: { value: string }) => key === "manager:result.stats.median"
-      ? german.result.stats.median.replace("{{value}}", options!.value)
-      : key,
+    t: (key: string, options?: { value: string }) => {
+      if (key === "manager:result.stats.median") return german.result.stats.median.replace("{{value}}", options!.value)
+      if (key === "manager:result.table.answered" || key === "manager:result.table.answer") {
+        return (german.result.table as Record<string, string>)[key.split(".").at(-1)!]
+      }
+      return key
+    },
   }),
 }))
 
@@ -143,14 +147,62 @@ it("shows lesson completions and missing answers in the results", () => {
   expect(table).not.toContain("Lesson paragraph")
 })
 
+const questionsCsv = (result: GameResult) => buildQuestionsCsv(result, {
+  questionNo: "No.", question: "Question", player: "Player", answer: "Answer",
+  correct: "Correct", responseMs: "Time", yes: "Yes", no: "No",
+}, (name) => name, ((key: string) => key) as TFunction)
+
 it("exports lesson completions as a localized label and leaves missing answers empty", () => {
-  const csv = buildQuestionsCsv(makeLessonResult(), {
-    questionNo: "No.", question: "Question", player: "Player", answer: "Answer",
-    correct: "Correct", responseMs: "Time", yes: "Yes", no: "No",
-  }, (name) => name, ((key: string) => key) as TFunction)
+  const csv = questionsCsv(makeLessonResult())
   expect(csv).toContain('"P0","game:microLesson.done","",""')
   expect(csv).toContain('"P1","","",""')
   expect(csv).not.toContain("Lesson paragraph")
+})
+
+it("exports distinct drop-pin misses as coordinates and keeps the verdict in its own column", () => {
+  const result = makeResult(3, 3)
+  Object.assign(result.questions[0], {
+    type: "drop-pin",
+    hotspots: [{ x: 0, y: 0, w: 0.1, h: 0.1 }],
+    playerAnswers: [
+      { playerName: "P0", answerId: null, answerText: '{"x":0.424,"y":0.629}', correct: false },
+      { playerName: "P1", answerId: null, answerText: '{"x":0.574,"y":0.21}', correct: false },
+      { playerName: "P2", answerId: null, answerText: '{"x":2,"y":null}', correct: false },
+    ],
+  })
+
+  expect(questionsCsv(result)).toContain(
+    '"1","Q","P0","42 % / 63 %","No",""\r\n' +
+    '"1","Q","P1","57 % / 21 %","No",""\r\n' +
+    '"1","Q","P2","","No",""\r\n',
+  )
+})
+
+it.each([
+  [[0.3, 0.3], 0.3],
+  [[0.3, 0.4], 0.35],
+])("shows the mean of slider answers %j with decimal precision", (guesses, mean) => {
+  const result = makeResult(2, 2)
+  Object.assign(result.questions[0], { type: "slider", min: 0, max: 1, step: 0.1, correct: 0.3 })
+  result.questions[0].playerAnswers.forEach((answer, i) => { answer.answerId = guesses[i] })
+
+  expect(render(result, <ResultModalAnswers />)).toContain(`manager:result.slider.average ${mean}<`)
+})
+
+it.each([
+  [["Die Katze", "auf dem Sofa."], "Die Katze sitzt auf dem Sofa."],
+  [["Die Katze (", ")."], "Die Katze (sitzt)."],
+  [["Die Katze", "!"], "Die Katze sitzt!"],
+])("uses word and punctuation spacing around the blank in %j", (segments, sentence) => {
+  const result = makeResult(1, 1)
+  Object.assign(result.questions[0], {
+    type: "fill-blank", segments, slots: [{ options: ["sitzt", "liegt"], correctIndex: 0 }],
+    playerAnswers: [{ playerName: "P0", answerId: null, answerText: "[0]" }],
+  })
+
+  expect(render(result, <ResultModalAnswers />)).toContain(sentence)
+  expect(render(result, <ResultModalTable />)).toContain(sentence)
+  expect(questionsCsv(result)).toContain(`"P0","${sentence}","Yes",""`)
 })
 
 const ToggleNames = () => {
@@ -159,9 +211,12 @@ const ToggleNames = () => {
   return <Button aria-label="Toggle names" onClick={toggleShowNames} />
 }
 
-it("masks JSON downloads by default and restores the full result when names are shown", async () => {
+it("removes result lookup data and masks names from downloads by default", async () => {
   const result = makeResult(1, 1)
-  const avatars = { avatar: "avatar-for-Ada", clientId: "ada-id" }
+  Object.assign(result, {
+    id: "public-share-id", gameId: "live-game-id", quizId: "source-quiz-id", date: "2026-12-24T15:32:47.123Z",
+  })
+  const avatars = { avatar: "avatar-for-Ada", clientId: "ada-id", studentId: "school-id", playerId: "player-id" }
   Object.assign(result.players[0], avatars, { username: "Ada Beispiel" })
   const [question] = result.questions
   question.submittedBy = "Private submitter"
@@ -178,10 +233,13 @@ it("masks JSON downloads by default and restores the full result when names are 
   ] }
   const createUrl = vi.spyOn(URL, "createObjectURL")
   setupDom()
+  const filenames: string[] = []
   const createElement = document.createElement.bind(document)
   vi.spyOn(document, "createElement").mockImplementation(((tag: string) => {
     const node = createElement(tag)
-    if (tag === "a") node.click = vi.fn()
+    if (tag === "a") {
+      node.click = () => { filenames.push((node as HTMLAnchorElement).download) }
+    }
     return node
   }) as typeof document.createElement)
   try {
@@ -197,7 +255,13 @@ it("masks JSON downloads by default and restores the full result when names are 
     expect(masked).not.toContain("avatar-for-Ada")
     expect(masked).not.toContain("ada-id")
     expect(masked).not.toContain("Private submitter")
+    expect(masked).not.toContain("public-share-id")
+    expect(masked).not.toContain("live-game-id")
+    expect(masked).not.toContain("source-quiz-id")
+    expect(masked).not.toContain("school-id")
+    expect(masked).not.toContain("player-id")
     const exported = JSON.parse(masked) as GameResult
+    expect(exported.date).toBe("2026-12-24")
     const alias = exported.players[0].username
     expect(exported.questions[0].playerAnswers[0].playerName).toBe(alias)
     expect(exported.recap?.superlatives.map((award) => award.winnerName)).toEqual([alias, "#1"])
@@ -210,10 +274,37 @@ it("masks JSON downloads by default and restores the full result when names are 
 
     await click(byLabel("manager:result.export.csv"))
     expect(await (createUrl.mock.calls[2][0] as Blob).text()).not.toContain("Private submitter")
+    expect(filenames).toEqual(["quiz-2026-12-24.json", "quiz-2026-12-24-fragen.csv", "quiz-2026-12-24.csv"])
 
     await click(byLabel("Toggle names"))
     await click(byLabel("manager:result.export.json"))
-    expect(JSON.parse(await (createUrl.mock.calls[3][0] as Blob).text())).toEqual(result)
+    const { id: _shareId, ...namedResult } = result
+    expect(JSON.parse(await (createUrl.mock.calls[3][0] as Blob).text())).toEqual(namedResult)
+  } finally {
+    vi.restoreAllMocks()
+    cleanup()
+  }
+})
+
+it("uses the translated Answer label in the question CSV header", async () => {
+  const createUrl = vi.spyOn(URL, "createObjectURL")
+  setupDom()
+  const createElement = document.createElement.bind(document)
+  vi.spyOn(document, "createElement").mockImplementation(((tag: string) => {
+    const node = createElement(tag)
+    if (tag === "a") node.click = vi.fn()
+    return node
+  }) as typeof document.createElement)
+  try {
+    await renderDom(<RadixDialog.Root open>
+      <ResultModalProvider result={makeResult(1, 1)} onClose={() => {}}>
+        <ResultModalHeader />
+      </ResultModalProvider>
+    </RadixDialog.Root>)
+    await click(byLabel("manager:aria.exportQuestionsCsv"))
+
+    const csv = await (createUrl.mock.calls[0][0] as Blob).text()
+    expect(csv.split("\r\n")[0]).toContain('"Antwort"')
   } finally {
     vi.restoreAllMocks()
     cleanup()

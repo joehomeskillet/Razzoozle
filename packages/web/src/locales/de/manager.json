@@ -142,6 +142,7 @@
     },
     "table": {
       "answered": "Beantwortet",
+      "answer": "Antwort",
       "correct": " Richtig",
       "correctIncorrect": "Richtig / Falsch",
       "incorrect": " Falsch",
