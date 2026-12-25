@@ -38,10 +38,17 @@ const EmojiPinInput = ({ value, onChange, error, disabled = false }: Props) => {
 
   useEffect(() => {
     if (activeSlot === null) return
-    searchInputRef.current?.focus()
+    searchInputRef.current?.focus({ preventScroll: true })
     // The picker opens in the flow, so on a short phone it starts below the fold.
     pickerRef.current?.scrollIntoView?.({ block: "nearest" })
-  }, [activeSlot, loading])
+  }, [activeSlot])
+
+  useEffect(() => {
+    const picker = pickerRef.current
+    if (!loading && picker?.contains(document.activeElement)) {
+      picker.scrollIntoView?.({ block: "nearest" })
+    }
+  }, [loading])
 
   // Fetch emoji set from server
   useEffect(() => {
@@ -346,7 +353,7 @@ const EmojiPinInput = ({ value, onChange, error, disabled = false }: Props) => {
                 onClick={() => handleEmojiSelect(entry.emoji)}
                 className={clsx(
                   "flex min-h-11 cursor-pointer items-center gap-3 px-4 py-2 hover:bg-field-cream",
-                  activeOption === index && "bg-field-cream",
+                  activeOption === index && "bg-field-cream outline-2 -outline-offset-2 outline-field-ink",
                 )}
               >
                 <span aria-hidden="true" className="text-2xl">{entry.emoji}</span>

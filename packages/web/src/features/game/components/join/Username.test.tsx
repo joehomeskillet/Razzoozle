@@ -95,6 +95,7 @@ type DomNode = {
   className: string
   style: { setProperty: () => void; getPropertyValue: () => string }
   focus: () => void
+  contains?: (other: DomNode | null) => boolean
   appendChild: (child: DomNode) => DomNode
   insertBefore: (child: DomNode, before: DomNode | null) => DomNode
   removeChild: (child: DomNode) => DomNode
@@ -217,6 +218,12 @@ function createElement(tag: string, owner: DomDocument): DomNode {
     style: { setProperty() {}, getPropertyValue: () => "" },
     focus() {
       owner.activeElement = node
+    },
+    contains(other: DomNode | null) {
+      for (let ancestor = other; ancestor; ancestor = ancestor.parentNode) {
+        if (ancestor === node) return true
+      }
+      return false
     },
     appendChild(child: DomNode) {
       child.parentNode = node
