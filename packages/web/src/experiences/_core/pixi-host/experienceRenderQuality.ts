@@ -25,6 +25,9 @@ export const MAX_TRACKED_FRAME_MS = 500
 /** Minimum frame samples required inside a window so coarse spikes never false-trigger. */
 export const MIN_SLOW_FRAME_SAMPLES = 4
 
+// Carry slow-frame detection across stage remounts, including during a question.
+export const experienceRenderQualitySession = { slowFramesDetected: false }
+
 type NavigatorWithHardwareHints = Navigator & {
   deviceMemory?: unknown
   connection?: { saveData?: unknown }

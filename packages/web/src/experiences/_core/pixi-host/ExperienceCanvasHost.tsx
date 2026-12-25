@@ -33,6 +33,7 @@ import {
   canApplyExperienceQualityDowngrade,
   createSlowFrameMonitor,
   detectInitialExperienceRenderQuality,
+  experienceRenderQualitySession,
   readExperienceHardwareHints,
   readTickerFrameMs,
   type ExperienceHardwareHints,
@@ -170,7 +171,9 @@ export function ExperienceCanvasHost<
   }, [])
   const [initialHardwareHints] = useState(readExperienceHardwareHints)
   const [downgradePending, setDowngradePending] = useState(false)
-  const [runtimeDowngraded, setRuntimeDowngraded] = useState(false)
+  const [runtimeDowngraded, setRuntimeDowngraded] = useState(
+    () => experienceRenderQualitySession.slowFramesDetected,
+  )
   const phaseRef = useRef(phase)
   phaseRef.current = phase
 
@@ -365,6 +368,7 @@ export function ExperienceCanvasHost<
       const frameMs = readTickerFrameMs(tick)
       if (frameMs === null || !monitor.record(frameMs)) return
       detachFrameListener()
+      experienceRenderQualitySession.slowFramesDetected = true
       if (canApplyExperienceQualityDowngrade(phaseRef.current)) {
         setRuntimeDowngraded(true)
       } else {
@@ -497,8 +501,9 @@ export function ExperienceCanvasHost<
                 keeps the canvas pixel-aligned via the values it sets on
                 `canvas.style.{width,height}`.
               */}
+              {/* Pixi loses the WebGL context when the previous renderer is destroyed. */}
               <canvas
-                key={String(prefersReducedMotion)}
+                key={`${prefersReducedMotion}-${runtimeDowngraded}`}
                 ref={canvasRef}
                 data-testid={canvasTestId}
                 role="region"

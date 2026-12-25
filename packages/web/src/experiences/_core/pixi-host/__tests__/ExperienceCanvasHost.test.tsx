@@ -13,6 +13,7 @@ import type {
   ExperienceRenderQuality,
   ExperienceScene,
 } from "../experience-pixi.types"
+import { experienceRenderQualitySession } from "../experienceRenderQuality"
 
 const scene: ExperienceScene<null> = { updateLayout() {}, destroy() {} }
 
@@ -23,7 +24,10 @@ const hostQuality = () =>
     | ExperienceRenderQuality
     | undefined
 
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  experienceRenderQualitySession.slowFramesDetected = false
+})
 
 // index.css pauses the backdrop on this attribute; Chrome 100 has no :has().
 it("tells the page while a scene is running", async () => {
@@ -171,6 +175,7 @@ describe("ExperienceCanvasHost adaptive quality for weak devices", () => {
     setupDom()
     vi.stubGlobal("navigator", { hardwareConcurrency: 8, deviceMemory: 8 })
     const attachCalls: ExperienceRenderQuality[] = []
+    const canvases: HTMLCanvasElement[] = []
     const disposes: ReturnType<typeof vi.fn>[] = []
     const tickers: Ticker[] = []
 
@@ -178,8 +183,9 @@ describe("ExperienceCanvasHost adaptive quality for weak devices", () => {
       ExperienceScene<null>,
       unknown,
       unknown
-    > = async (_canvas, opts) => {
+    > = async (canvas, opts) => {
       attachCalls.push(opts.quality)
+      canvases.push(canvas)
       const ticker = new Ticker()
       tickers.push(ticker)
       const dispose = vi.fn(() => ticker.destroy())
@@ -203,6 +209,7 @@ describe("ExperienceCanvasHost adaptive quality for weak devices", () => {
     expect(attachCalls).toEqual(["high", "low"])
     expect(disposes[0]).toHaveBeenCalledTimes(1)
     expect(hostQuality()).toBe("low")
+    expect(canvases[1]).not.toBe(canvases[0])
 
     // Even with more slow frames across another round, never downgrades a second time
     await flushAct(() => render(renderAutoHost(attach, "question")))
@@ -211,6 +218,36 @@ describe("ExperienceCanvasHost adaptive quality for weak devices", () => {
     expect(attachCalls).toEqual(["high", "low"])
     expect(disposes[1]).not.toHaveBeenCalled()
   })
+
+  it.each([false, true])(
+    "remounts at low quality after detecting slow frames (applied before unmount: %s)",
+    async (applyBeforeUnmount) => {
+      setupDom()
+      vi.stubGlobal("navigator", { hardwareConcurrency: 8, deviceMemory: 8 })
+      const tickers: Ticker[] = []
+      const attach = vi.fn<ExperienceAttachFn<ExperienceScene<null>, unknown, unknown>>(
+        async (_canvas, { onReady }) => {
+          const ticker = new Ticker()
+          tickers.push(ticker)
+          onReady({ ticker }, scene)
+          return { scene, dispose: () => ticker.destroy() }
+        },
+      )
+
+      await flushAct(() => render(renderAutoHost(attach, "question")))
+      await pumpFrames(tickers[0]!, 45, 50)
+      expect(hostQuality()).toBe("high")
+
+      if (applyBeforeUnmount) {
+        await flushAct(() => render(renderAutoHost(attach, "answers_locked")))
+        expect(hostQuality()).toBe("low")
+      }
+      await flushAct(() => render(null))
+      await flushAct(() => render(renderAutoHost(attach, "question")))
+
+      expect(attach.mock.lastCall?.[1].quality).toBe("low")
+    },
+  )
 
   it("ignores fast frames, 30 ms frames, single spikes, and tab-pause gaps", async () => {
     setupDom()
