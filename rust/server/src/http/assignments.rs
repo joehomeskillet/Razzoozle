@@ -212,13 +212,15 @@ pub async fn handle_create_assignment(
 }
 
 pub async fn handle_validate_pin(
+    headers: HeaderMap,
     ConnectInfo(addr): ConnectInfo<SocketAddr>,
     Path(id): Path<String>,
     State(state): State<AppState>,
     Json(payload): Json<ValidatePinRequest>,
 ) -> Result<Json<ValidatePinResponse>, (StatusCode, Json<serde_json::Value>)> {
     // Brute-force guard (F-08): 3 failed attempts / 60s per assignment+IP; failures recorded below
-    let rate_key = format!("{}:{}", id, addr.ip());
+    let client_ip = super::request_throttle_key(addr, &headers);
+    let rate_key = format!("{}:{}", id, client_ip);
     if !super::RATE_LIMITER.check_pin_rate(&rate_key, false) {
         return Err(json_error_response(
             StatusCode::TOO_MANY_REQUESTS,
@@ -555,5 +557,101 @@ mod tests {
         assert!(!can_view_assignment_results("user", Some(42), 42));
         assert!(!can_view_assignment_results("moderator", Some(42), 42));
         assert!(!can_view_assignment_results("guest", None, 42));
+    }
+
+    async fn send_validate_pin(
+        app: &axum::Router,
+        assignment_id: &str,
+        peer: SocketAddr,
+        xff: Option<&str>,
+        x_real_ip: Option<&str>,
+    ) -> StatusCode {
+        use axum::body::Body;
+        use axum::http::Request;
+        use tower::ServiceExt;
+
+        let mut builder = Request::builder()
+            .method(axum::http::Method::POST)
+            .uri(format!("/api/assignment/{assignment_id}/validate-pin"))
+            .header("content-type", "application/json");
+        if let Some(v) = xff {
+            builder = builder.header("x-forwarded-for", v);
+        }
+        if let Some(v) = x_real_ip {
+            builder = builder.header("x-real-ip", v);
+        }
+        let mut req = builder
+            .body(Body::from(r#"{"studentId":1,"pin":"invalid"}"#))
+            .unwrap();
+        req.extensions_mut().insert(ConnectInfo(peer));
+        app.clone().oneshot(req).await.unwrap().status()
+    }
+
+    #[tokio::test]
+    async fn validate_pin_uses_client_throttle_key_behind_trusted_proxy() {
+        let quiz = razzoozle_protocol::quizz::Quizz {
+            subject: "Test".into(),
+            questions: vec![],
+            archived: None,
+            theme_id: None,
+        };
+        let state = AppState {
+            registry: Arc::new(RwLock::new(GameRegistry::new(&None, quiz).await)),
+            db_pool: None,
+            io: socketioxide::SocketIo::builder().build_layer().1,
+        };
+        let app = super::super::router(state);
+        let proxy: SocketAddr = "127.0.0.1:40003".parse().unwrap();
+
+        // Client A exhausts PIN_RATE_MAX_PER_CLIENT (3) -> 4th fail puts count at 4 (>3),
+        // so the 5th attempt is throttled.
+        for attempt in 0..=crate::state::PIN_RATE_MAX_PER_CLIENT {
+            let status =
+                send_validate_pin(&app, "assign-proxy-1", proxy, Some("198.51.100.80"), None).await;
+            assert_eq!(
+                status,
+                StatusCode::BAD_REQUEST,
+                "client A attempt {attempt}"
+            );
+        }
+        assert_eq!(
+            send_validate_pin(&app, "assign-proxy-1", proxy, Some("198.51.100.80"), None).await,
+            StatusCode::TOO_MANY_REQUESTS
+        );
+
+        // Client B behind the same trusted proxy must not inherit Client A's throttle.
+        assert_eq!(
+            send_validate_pin(&app, "assign-proxy-1", proxy, Some("198.51.100.81"), None).await,
+            StatusCode::BAD_REQUEST
+        );
+
+        // Untrusted peer cannot rotate X-Forwarded-For to bypass PIN rate limiting.
+        let untrusted: SocketAddr = "203.0.113.80:40004".parse().unwrap();
+        for attempt in 0..=crate::state::PIN_RATE_MAX_PER_CLIENT {
+            let status = send_validate_pin(
+                &app,
+                "assign-proxy-1",
+                untrusted,
+                Some("198.51.100.82"),
+                None,
+            )
+            .await;
+            assert_eq!(
+                status,
+                StatusCode::BAD_REQUEST,
+                "untrusted attempt {attempt}"
+            );
+        }
+        assert_eq!(
+            send_validate_pin(
+                &app,
+                "assign-proxy-1",
+                untrusted,
+                Some("198.51.100.83"),
+                Some("198.51.100.84"),
+            )
+            .await,
+            StatusCode::TOO_MANY_REQUESTS
+        );
     }
 }

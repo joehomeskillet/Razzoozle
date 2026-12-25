@@ -195,6 +195,7 @@ impl Fixture {
         }))
         .unwrap();
         handle_solo_score(
+            HeaderMap::new(),
             ConnectInfo(SocketAddr::from(([10, 78, 0, client], 1))),
             Path(self.key(quiz_id)),
             State(self.state.clone()),
@@ -723,6 +724,7 @@ async fn foreign_teacher_cannot_mint_or_see_the_student_identity() {
         .unwrap();
     let validate = |assignment: &str| {
         handle_validate_pin(
+            HeaderMap::new(),
             ConnectInfo(SocketAddr::from(([10, 79, 0, 1], 1))),
             Path(fx.key(assignment)),
             State(fx.state.clone()),

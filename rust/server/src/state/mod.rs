@@ -76,7 +76,10 @@ pub fn safe_asset_id(id: &str) -> Result<(), String> {
 }
 
 // ── Solo results rate limiting and caps ────────────────────────────────────────
-pub const SOLO_RATE_MAX_PER_CLIENT: i32 = 120; // max 120 solo calls/min per client IP
+/// Max solo HTTP calls per 60s window and client key: sized for 35 students
+/// sharing one school NAT IP playing briskly (~30 answers/min + quiz load +
+/// score submit + retries, ~1,120 req/min) while keeping a 20 req/s abuse cap.
+pub const SOLO_RATE_MAX_PER_CLIENT: i32 = 1200; // max 1200 solo calls/min per client IP
 pub const AUTH_RATE_MAX_PER_CLIENT: i32 = 10; // max 10 auth failures/min per client IP
 pub const SOLO_RATE_WINDOW_MS: u64 = 60_000; // 60 seconds
 
