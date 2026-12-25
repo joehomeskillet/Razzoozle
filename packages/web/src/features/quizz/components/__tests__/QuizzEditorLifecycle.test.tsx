@@ -24,6 +24,7 @@ const io = vi.hoisted(() => ({
   toast: { success: vi.fn(), error: vi.fn() },
   updateTemplate: vi.fn(),
   reload: vi.fn(),
+  pressEscape: () => {},
 }))
 
 vi.mock("@razzoozle/web/features/game/contexts/socket-context", () => ({
@@ -53,11 +54,26 @@ vi.mock("@razzoozle/web/lib/templatesApi", () => ({
   updateTemplate: io.updateTemplate,
   createTemplate: vi.fn(),
 }))
+// Moves the focus like Radix does: into the dialog and, without a trigger, nowhere on closing.
 vi.mock("@radix-ui/react-alert-dialog", () => ({
-  Root: ({ open, children }: PropsWithChildren<{ open: boolean }>) => open ? <div>{children}</div> : null,
+  Root: ({ open, onOpenChange, children }: PropsWithChildren<{ open: boolean; onOpenChange: (open: boolean) => void }>) => {
+    io.pressEscape = () => onOpenChange(false)
+    return open ? <div>{children}</div> : null
+  },
   Portal: ({ children }: PropsWithChildren) => <div>{children}</div>,
   Overlay: () => null,
-  Content: ({ children }: PropsWithChildren) => <div role="alertdialog">{children}</div>,
+  Content: function Content({ children, onOpenAutoFocus, onCloseAutoFocus }: PropsWithChildren<{
+    onOpenAutoFocus?: () => void
+    onCloseAutoFocus?: (event: { preventDefault: () => void }) => void
+  }>) {
+    useEffect(() => {
+      onOpenAutoFocus?.()
+      Object.assign(document, { activeElement: null })
+      return () => onCloseAutoFocus?.({ preventDefault: () => {} })
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [])
+    return <div role="alertdialog">{children}</div>
+  },
   Title: ({ children }: PropsWithChildren) => <h2>{children}</h2>,
   Description: ({ children }: PropsWithChildren) => <p>{children}</p>,
   Cancel: ({ children }: PropsWithChildren) => children,
@@ -150,6 +166,32 @@ const fillNewQuiz = (subject: string) => act(() => {
 const leaveTo = async (to: string) => {
   await act(async () => { await router.navigate({ to, ignoreBlocker: true }) })
 }
+const listQuizzes = (...quizzes: { id: string; subject: string }[]) =>
+  act(() => reply(EVENTS.MANAGER.CONFIG, { quizz: quizzes }))
+/** Web Locks of one browser: held until the callback's promise settles. */
+const stubLocks = () => {
+  const held = new Set<string>()
+  vi.stubGlobal("navigator", {
+    locks: {
+      request: async (name: string, _options: unknown, callback: (lock: object | null) => unknown) => {
+        if (held.has(name)) return callback(null)
+        held.add(name)
+        try {
+          return await callback({ name })
+        } finally {
+          held.delete(name)
+        }
+      },
+    },
+  })
+}
+/** The page ends without any event or cleanup that could still write a draft. */
+const crash = async () => {
+  const items = Array.from({ length: localStorage.length }, (_, index) => localStorage.key(index)!)
+    .map((key) => [key, localStorage.getItem(key)!])
+  await act(async () => root.unmount())
+  for (const [key, value] of items) localStorage.setItem(key, value)
+}
 // The former tab stays open; localStorage is shared.
 const openTab = () => {
   const former = root
@@ -165,6 +207,7 @@ const descendants = (node: DomElement): DomElement[] => node.children
 beforeEach(() => {
   const doc = createDomDocument()
   const storage = new Map<string, string>()
+  const session = new Map<string, string>()
   const createElement = doc.createElement
   Object.assign(doc, {
     getElementById: (id: string) => descendants(container).find((node) => node.getAttribute("id") === id) ?? null,
@@ -212,6 +255,13 @@ beforeEach(() => {
     key: (index: number) => [...storage.keys()][index] ?? null,
     get length() { return storage.size },
   })
+  // Duplicating a tab copies its sessionStorage, so the tabs of a test share it.
+  vi.stubGlobal("sessionStorage", {
+    getItem: (key: string) => session.get(key) ?? null,
+    setItem: (key: string, value: string) => session.set(key, value),
+    clear: () => session.clear(),
+  })
+  vi.stubGlobal("navigator", {})
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true)
   io.connected = true
   vi.clearAllMocks()
@@ -339,6 +389,11 @@ it.each(["create", "update"])("repeats an interrupted %s once with the same requ
   expect(sent(event)).toHaveLength(1)
 
   act(() => connection(true))
+  if (creating) {
+    expect(sent(event)).toHaveLength(1)
+    listQuizzes()
+    listQuizzes()
+  }
   expect(hasText("quizz:editor.saveReconciling")).toBe(false)
   act(() => editor.setSubject("Typed after reconnecting"))
   const [first, second, ...rest] = sent(event)
@@ -355,6 +410,84 @@ it.each(["create", "update"])("repeats an interrupted %s once with the same requ
   const update = sent(EVENTS.QUIZZ.UPDATE).at(-1)
   expect(update).toMatchObject({ id: "quiz-1", subject: "Typed after reconnecting", expectedUpdatedAt: "v1" })
   expect(update.requestId).not.toBe(first.requestId)
+})
+
+it.each([true, false])("looks for the stored quiz before repeating a create (first one stored: %s)", async (stored) => {
+  await mount("/manager/config/quiz", "/manager/quizz/")
+  const known = { id: "known", subject: "Sent state" }
+  listQuizzes(known)
+  fillNewQuiz("Sent state")
+  act(pressSave)
+  act(() => connection(false))
+  act(() => editor.setSubject("Typed while offline"))
+  act(() => connection(true))
+  io.emit.mockClear()
+
+  listQuizzes(known, { id: "other", subject: "Other title" }, { id: "gone", subject: "Sent state" }, { id: "quiz-1", subject: "Sent state" })
+  expect(io.emit.mock.calls).toEqual([[EVENTS.QUIZZ.GET, "gone"]])
+  act(() => reply(EVENTS.QUIZZ.ERROR, "errors:quizz.notFound"))
+  expect(io.emit).toHaveBeenLastCalledWith(EVENTS.QUIZZ.GET, "quiz-1")
+  await act(async () => reply(EVENTS.QUIZZ.DATA, {
+    id: "quiz-1", subject: "Sent state", updatedAt: "v1",
+    questions: [stored ? question : { ...question, question: "Someone else's question" }],
+  }))
+  expect(io.toast.error).not.toHaveBeenCalled()
+  expect(sent(EVENTS.QUIZZ.SAVE)).toHaveLength(stored ? 0 : 1)
+  expect(editor.quizzId).toBe(stored ? "quiz-1" : null)
+  expect(editor.subject).toBe("Typed while offline")
+  expect(editor.isDirty).toBe(true)
+  if (!stored) return
+  expect(router.state.location.pathname).toBe("/manager/quizz/quiz-1")
+  act(pressSave)
+  expect(sent(EVENTS.QUIZZ.UPDATE)).toMatchObject([{ id: "quiz-1", subject: "Typed while offline", expectedUpdatedAt: "v1" }])
+})
+
+it("keeps a create unconfirmed if the quiz list does not arrive", async () => {
+  await mount("/manager/quizz/")
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] })
+  Object.assign(window, { setTimeout, clearTimeout })
+  fillNewQuiz("Sent state")
+  act(pressSave)
+  const [{ requestId }] = sent(EVENTS.QUIZZ.SAVE)
+  act(() => connection(false))
+  act(() => connection(true))
+  act(() => { vi.advanceTimersByTime(15_000) })
+  expect(button(container, "quizz:editor.reload")).toBeDefined()
+  expect(io.toast.error).not.toHaveBeenCalled()
+  expect(sent(EVENTS.QUIZZ.SAVE)).toHaveLength(1)
+  expect(storedDrafts()).toMatchObject([{ unconfirmedCreate: { requestId } }])
+})
+
+it("offers to save as new if the quiz is deleted while a conflict is checked", async () => {
+  await mount("/manager/quizz/quiz-1")
+  act(() => reply(EVENTS.QUIZZ.DATA, { ...quizz, updatedAt: "v1" }))
+  act(() => editor.setSubject("Rescued"))
+  act(pressSave)
+  act(() => reply(EVENTS.QUIZZ.ERROR, "errors:quizz.conflict"))
+  act(() => reply(EVENTS.QUIZZ.ERROR, "errors:quizz.notFound"))
+  expect(hasText("quizz:editor.deletedTitle")).toBe(true)
+  expect(button(container, "quizz:editor.reload")).toBeUndefined()
+  act(() => click("quizz:editor.saveAsNew"))
+  expect(sent(EVENTS.QUIZZ.SAVE)).toMatchObject([{ subject: "Rescued" }])
+})
+
+it.each(["common:save", "common:exit"])("returns the focus to %s when Escape closes its dialog", async (label) => {
+  await mount("/manager/config/quiz", "/manager/quizz/quiz-1")
+  act(() => reply(EVENTS.QUIZZ.DATA, { ...quizz, updatedAt: "v1" }))
+  act(() => editor.setSubject("Edited"))
+  const opener = button(container, label)!
+  Object.assign(opener, { isConnected: true })
+  opener.focus()
+  await act(async () => click(label))
+  if (label === "common:save") {
+    // The browser drops the focus of a button that gets disabled.
+    Object.assign(document, { activeElement: document.body })
+    act(() => reply(EVENTS.QUIZZ.ERROR, "errors:quizz.notFound"))
+  }
+  expect(document.activeElement).toBeNull()
+  await act(async () => io.pressEscape())
+  expect(button(container, "common:cancel")).toBeUndefined()
+  expect(document.activeElement === (opener as unknown)).toBe(true)
 })
 
 it.each([true, false])("checks the server state when a repeated update conflicts (first one stored: %s)", async (stored) => {
@@ -388,6 +521,8 @@ it.each([true, false])("checks the server state when a repeated update conflicts
 it("ignores replies that belong to another request", async () => {
   await mount("/manager/quizz/quiz-1")
   act(() => reply(EVENTS.QUIZZ.ERROR, "errors:quizz.failedToSave", "foreign-id"))
+  expect(button(container, "common:back")).toBeUndefined()
+  expect(hasText("errors:quizz.failedToSave")).toBe(false)
   act(() => reply(EVENTS.QUIZZ.DATA, { ...quizz, updatedAt: "v1" }))
   act(() => editor.setSubject("Mine"))
   act(pressSave)
@@ -475,6 +610,7 @@ it("repeats an unconfirmed create after a reload before saving newer edits", asy
   act(() => click("quizz:editor.restoreDraft"))
   expect(storedDrafts()).toHaveLength(1)
   act(pressSave)
+  listQuizzes()
   expect(sent(EVENTS.QUIZZ.SAVE)[1]).toMatchObject({ subject: "Sent state", requestId: first.requestId })
   await act(async () => reply(EVENTS.QUIZZ.SAVE_SUCCESS, { id: "quiz-1", updatedAt: "v1", requestId: first.requestId }))
   const [update] = sent(EVENTS.QUIZZ.UPDATE)
@@ -555,6 +691,71 @@ it("keeps the drafts of new quizzes in two open tabs apart", async () => {
   await mount("/manager/quizz/")
   act(() => click("manager:editor.discard"))
   expect(storedDrafts()).toEqual([])
+})
+
+it("saves a draft copied from an open tab as a quiz of its own", async () => {
+  stubLocks()
+  await mount("/manager/quizz/")
+  fillNewQuiz("Tab A")
+  act(pressSave)
+  const [a] = sent(EVENTS.QUIZZ.SAVE)
+
+  const tabA = openTab()
+  await mount("/manager/quizz/")
+  act(() => click("quizz:editor.restoreDraft"))
+  act(() => editor.setSubject("Tab B"))
+  act(pressSave)
+  const [, b, ...rest] = sent(EVENTS.QUIZZ.SAVE)
+  expect(rest).toEqual([])
+  expect(b.subject).toBe("Tab B")
+  expect(b.requestId).not.toBe(a.requestId)
+  expect(storedDrafts()).toMatchObject([
+    { subject: "Tab A", unconfirmedCreate: { requestId: a.requestId } },
+    { subject: "Tab B", unconfirmedCreate: { requestId: b.requestId } },
+  ])
+  await act(async () => reply(EVENTS.QUIZZ.SAVE_SUCCESS, { id: "quiz-b", updatedAt: "b1", requestId: b.requestId }))
+  expect(editor.quizzId).toBe("quiz-b")
+  expect(sent(EVENTS.QUIZZ.UPDATE)).toEqual([])
+  expect(storedDrafts()).toMatchObject([{ subject: "Tab A" }])
+  await act(async () => tabA.unmount())
+})
+
+it.each(["the same", "a new"])("continues the draft of a crashed editor in %s tab", async (tab) => {
+  stubLocks()
+  await mount("/manager/quizz/")
+  fillNewQuiz("Crashed")
+  act(pressSave)
+  const [{ requestId }] = sent(EVENTS.QUIZZ.SAVE)
+  const key = localStorage.key(0)
+  await crash()
+  expect(storedDrafts()).toMatchObject([{ instance: expect.any(String) }])
+  if (tab === "a new") sessionStorage.clear()
+
+  openTab()
+  await mount("/manager/quizz/")
+  act(() => click("quizz:editor.restoreDraft"))
+  expect(storedDrafts()).toMatchObject([{ subject: "Crashed" }])
+  expect(localStorage.key(0) === key).toBe(tab === "the same")
+  act(pressSave)
+  listQuizzes()
+  expect(sent(EVENTS.QUIZZ.SAVE)[1]).toMatchObject({ subject: "Crashed", requestId })
+  await act(async () => reply(EVENTS.QUIZZ.SAVE_SUCCESS, { id: "quiz-1", updatedAt: "v1", requestId }))
+  expect(editor.quizzId).toBe("quiz-1")
+  expect(storedDrafts()).toEqual([])
+})
+
+it("keeps the former draft of the tab when starting with a blank quiz", async () => {
+  stubLocks()
+  await mount("/manager/quizz/")
+  fillNewQuiz("Former")
+  act(pressSave)
+  await crash()
+  openTab()
+  await mount("/manager/quizz/")
+  await act(async () => click("quizz:editor.startBlank"))
+  fillNewQuiz("Blank start")
+  act(pressSave)
+  expect(storedDrafts()).toMatchObject([{ subject: "Former" }, { subject: "Blank start" }])
 })
 
 it("still finds a new quiz draft stored under the former key", async () => {

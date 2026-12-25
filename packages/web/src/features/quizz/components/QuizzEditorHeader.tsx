@@ -60,6 +60,8 @@ export interface EditorFieldIssue {
 export interface UnconfirmedCreate {
   requestId: string
   snapshot: string
+  /** Quizzes that already had this title when the create was sent. */
+  knownIds: string[]
 }
 
 export const EditorFeedbackContext = createContext<{
@@ -80,8 +82,8 @@ interface SaveRequest {
   requestId: string
   subject: string
   snapshot: string
-  /** Set for updates: the sent quiz in the form contentOf() gives a loaded one. */
-  content?: string
+  /** The sent quiz in the form contentOf() gives a loaded one. */
+  content: string
   timer: number
   send: () => void
   proceed?: () => void
@@ -89,8 +91,14 @@ interface SaveRequest {
   interrupted?: boolean
   /** An earlier create is repeated first; the current state follows as an update. */
   followUp?: boolean
-  /** The server reported a conflict; its current state has been requested. */
-  comparing?: boolean
+  /** Sent before without a reply, so the server may already have stored it. */
+  repeated?: boolean
+  /** Repeated creates only: the quiz list has been requested. */
+  listing?: boolean
+  /** Repeated creates only: listed quizzes that may be the stored result. */
+  candidates?: string[]
+  /** The ID of the quiz requested to compare it with the sent content. */
+  comparing?: string
 }
 
 interface SavedQuiz {
@@ -134,6 +142,8 @@ const QuizzEditorHeader = ({ templateMode, onCreated, onReload, draftGuard }: Qu
   const saveAgain = useRef<{ id: string; proceed?: () => void } | null>(null)
   const latestSnapshot = useRef(createSnapshot)
   const savedSubject = useRef(subject)
+  const saveButton = useRef<HTMLButtonElement>(null)
+  const dialogOpener = useRef<HTMLElement | null>(null)
 
   useLayoutEffect(() => {
     latestSnapshot.current = createSnapshot
@@ -198,14 +208,23 @@ const QuizzEditorHeader = ({ templateMode, onCreated, onReload, draftGuard }: Qu
 
   const transmit = (request: SaveRequest) => {
     request.interrupted = false
-    request.comparing = false
+    request.comparing = undefined
+    request.listing = request.kind === "create" && request.repeated
     request.timer = window.setTimeout(() => {
       request.proceed = undefined
       blocker.reset?.()
       setSaveStatus("unconfirmed")
     }, SAVE_TIMEOUT_MS)
     setSaveStatus("saving")
-    request.send()
+    // A server without request IDs would store a repeated create a second time.
+    if (request.listing) socket.emit(EVENTS.MANAGER.GET_CONFIG)
+    else request.send()
+  }
+
+  const compareNext = (request: SaveRequest) => {
+    request.comparing = request.candidates?.shift()
+    if (request.comparing) socket.emit(EVENTS.QUIZZ.GET, request.comparing)
+    else request.send()
   }
 
   const handleSave = (proceed?: () => void, mode?: "overwrite" | "asNew") => {
@@ -275,9 +294,10 @@ const QuizzEditorHeader = ({ templateMode, onCreated, onReload, draftGuard }: Qu
       requestId,
       subject: sent.subject,
       snapshot: resumed?.snapshot ?? current,
-      content: updating ? contentOf(payload) : undefined,
+      content: contentOf(payload),
       timer: 0,
       proceed,
+      repeated: !!resumed,
       followUp: !!resumed && resumed.snapshot !== current,
       send: () => {
         if (templateMode) {
@@ -303,7 +323,12 @@ const QuizzEditorHeader = ({ templateMode, onCreated, onReload, draftGuard }: Qu
     }
     pending.current = request
     if (request.kind === "create") {
-      unconfirmedCreate.current = { requestId, snapshot: request.snapshot }
+      const listed = useManagerStore.getState().config?.quizz ?? []
+      unconfirmedCreate.current = resumed ?? {
+        requestId,
+        snapshot: request.snapshot,
+        knownIds: listed.filter((quiz) => quiz.subject === request.subject).map((quiz) => quiz.id),
+      }
       persistDraft()
     }
     transmit(request)
@@ -321,13 +346,14 @@ const QuizzEditorHeader = ({ templateMode, onCreated, onReload, draftGuard }: Qu
   })
   useEvent(EVENTS.QUIZZ.ERROR, (message: string, requestId?: string) => {
     const request = pending.current
-    if (!request || request.kind === "template" || !answers(request, requestId)) return
+    if (!request || request.kind === "template" || request.listing || !answers(request, requestId)) return
     if (request.comparing) {
-      // The comparison itself failed, so the reported conflict stands.
-      failSave("errors:quizz.conflict")
-    } else if (message === "errors:quizz.conflict" && request.id) {
+      // Unless the quiz is gone, a failed comparison leaves the reported conflict.
+      if (request.kind === "create") compareNext(request)
+      else failSave(message === "errors:quizz.notFound" ? message : "errors:quizz.conflict")
+    } else if (message === "errors:quizz.conflict" && request.kind === "update" && request.id) {
       // An earlier attempt may have been stored although its reply got lost.
-      request.comparing = true
+      request.comparing = request.id
       socket.emit(EVENTS.QUIZZ.GET, request.id)
     } else {
       failSave(message)
@@ -335,9 +361,20 @@ const QuizzEditorHeader = ({ templateMode, onCreated, onReload, draftGuard }: Qu
   })
   useEvent(EVENTS.QUIZZ.DATA, (data: QuizzWithId & { updatedAt?: string }) => {
     const request = pending.current
-    if (!request?.comparing || data.id !== request.id) return
+    if (!request?.comparing || data.id !== request.comparing) return
     if (contentOf(data) === request.content) completeSave(request, { id: data.id, updatedAt: data.updatedAt })
+    else if (request.kind === "create") compareNext(request)
     else failSave("errors:quizz.conflict")
+  })
+  useEvent(EVENTS.MANAGER.CONFIG, ({ quizz: listed }) => {
+    const request = pending.current
+    if (!request?.listing) return
+    request.listing = false
+    const known = unconfirmedCreate.current?.knownIds ?? []
+    request.candidates = (listed ?? [])
+      .filter((quiz) => quiz.subject === request.subject && !known.includes(quiz.id))
+      .map((quiz) => quiz.id)
+    compareNext(request)
   })
 
   useImperativeHandle(draftGuard, () => (requestId) => {
@@ -355,13 +392,15 @@ const QuizzEditorHeader = ({ templateMode, onCreated, onReload, draftGuard }: Qu
   const interrupt = (request: SaveRequest) => {
     window.clearTimeout(request.timer)
     request.interrupted = true
+    request.repeated = true
+    request.listing = false
     request.proceed = undefined
     blocker.reset?.()
     setSaveStatus("reconciling")
   }
 
-  // A lost connection leaves the result open: repeat the same request once
-  // connected again. The server answers a known request ID without saving twice.
+  // A lost connection leaves the result open: once connected again, look for a
+  // stored result or repeat the same request with its request ID.
   useEffect(() => {
     const request = pending.current
     if (!request || request.kind === "template") return
@@ -508,6 +547,7 @@ const QuizzEditorHeader = ({ templateMode, onCreated, onReload, draftGuard }: Qu
           {t("common:exit")}
         </Button>
         <Button
+          ref={saveButton}
           size="sm"
           className="min-h-11 min-w-11 shrink-0"
           onClick={() => handleSave()}
@@ -555,7 +595,19 @@ const QuizzEditorHeader = ({ templateMode, onCreated, onReload, draftGuard }: Qu
       >
         <RadixAlertDialog.Portal>
           <RadixAlertDialog.Overlay className="fixed inset-0 z-50 bg-black/40" />
-          <RadixAlertDialog.Content className="fixed top-1/2 left-1/2 z-50 w-11/12 max-w-lg -translate-x-1/2 -translate-y-1/2 rounded-[var(--radius-theme)] bg-[var(--surface)] p-5 shadow-xl">
+          <RadixAlertDialog.Content
+            onOpenAutoFocus={() => { dialogOpener.current = document.activeElement as HTMLElement | null }}
+            onCloseAutoFocus={(event) => {
+              // Without a Radix trigger, the focus would get lost.
+              event.preventDefault()
+              const opener = dialogOpener.current
+              const target = opener?.isConnected && opener !== document.body
+                ? opener
+                : saveButton.current
+              target?.focus()
+            }}
+            className="fixed top-1/2 left-1/2 z-50 w-11/12 max-w-lg -translate-x-1/2 -translate-y-1/2 rounded-[var(--radius-theme)] bg-[var(--surface)] p-5 shadow-xl"
+          >
             <RadixAlertDialog.Title className="text-lg font-semibold text-[var(--ink)]">
               {t(dialogTitle)}
             </RadixAlertDialog.Title>

@@ -181,6 +181,7 @@ it("opens the local draft of a deleted quiz as a new quiz", async () => {
   expect(editor.subject).toBe("Rescued")
   expect(localStorage.length).toBe(1)
   click(button("common:save"))
+  fire(EVENTS.MANAGER.CONFIG, { quizz: [] })
   const [create, repeated] = emitted(EVENTS.QUIZZ.SAVE)
   expect(create).toMatchObject({ subject: "Rescued" })
   expect(repeated.requestId).toBe(create.requestId)

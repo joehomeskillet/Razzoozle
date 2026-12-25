@@ -70,6 +70,28 @@ const storeDraft = (key: string, draft: EditorDraft) => {
   }
 }
 
+/** Gives up the entry of a closed editor, so that restoring may move it. */
+const releaseDraft = (key: string, instance: string) => {
+  const draft = readDraft(key)
+  if (draft?.instance === instance) storeDraft(key, { ...draft, instance: undefined })
+}
+
+const DRAFT_ID_KEY = "razzoozle:editor-draft-id"
+
+// Reload and crash keep the draft ID of a tab, but duplicating the tab copies it.
+// Only Web Locks tell the two apart; without them every editor gets a new ID.
+const formerDraftId = () => {
+  try {
+    return navigator.locks ? sessionStorage.getItem(DRAFT_ID_KEY) : null
+  } catch {
+    return null
+  }
+}
+
+/** Calls `onFree` unless an open editor holds this draft ID. The browser frees it even after a crash. */
+const lockDraftId = (id: string, onFree: () => Promise<void> | void, onHeld?: () => void) =>
+  navigator.locks.request(`razzoozle:editor:${id}`, { ifAvailable: true }, (lock) => lock ? onFree() : onHeld?.())
+
 const removeDraft = (key: string) => {
   try {
     localStorage.removeItem(key)
@@ -122,7 +144,9 @@ const QuizzEditorShell = ({ openDraft, ...props }: QuizzEditorShellProps) => {
     setSubject, setThemeId, insertQuestions, removeQuestions, setCurrentIndex,
   } = useQuizzEditor()
   const mode = props.templateMode ? "template" : "quiz"
-  const [instance] = useState(() => uuid())
+  const [instance, setInstance] = useState(() => (!openDraft && formerDraftId()) || uuid())
+  const [lockedId, setLockedId] = useState<string | null>(null)
+  const ownsInstance = !navigator.locks || lockedId === instance
   const storageKey = draftKey(username, mode, quizzId, quizzId ? undefined : instance)
   const [offeredDrafts, setOfferedDrafts] = useState(() => openDraft ? [] : findDrafts(username, quizzId, mode))
   const draftOffered = offeredDrafts.length > 0
@@ -136,6 +160,37 @@ const QuizzEditorShell = ({ openDraft, ...props }: QuizzEditorShellProps) => {
   const issueId = useId()
   const activeIssue = issue?.questionId === currentQuestion.id ? issue : null
   const snapshot = createSnapshot()
+
+  useEffect(() => {
+    if (!navigator.locks) return
+    let closed = false
+    let release = () => {}
+    const own = () => {
+      if (closed) return
+      try {
+        sessionStorage.setItem(DRAFT_ID_KEY, instance)
+      } catch {
+        // The next page then starts with a new ID.
+      }
+      setLockedId(instance)
+      return new Promise<void>((resolve) => { release = resolve })
+    }
+    // A duplicated tab continues with an ID of its own.
+    lockDraftId(instance, own, () => { if (!closed) setInstance(uuid()) })
+      .catch(() => { if (!closed) setLockedId(instance) })
+    return () => {
+      closed = true
+      release()
+    }
+  }, [instance])
+
+  // A crashed editor could not release its entry.
+  useEffect(() => {
+    if (!navigator.locks) return
+    for (const { key, draft: { instance: owner } } of offeredDrafts) {
+      if (owner && owner !== instance) lockDraftId(owner, () => releaseDraft(key, owner)).catch(() => {})
+    }
+  }, [offeredDrafts, instance])
 
   // Another tab may keep its own draft of the same quiz under this key.
   const removeOwnDraft = useCallback(() => {
@@ -159,14 +214,12 @@ const QuizzEditorShell = ({ openDraft, ...props }: QuizzEditorShellProps) => {
     unconfirmedCreate: unconfirmedCreate.current,
   }), [snapshot, storageKey, updatedAt, draftVersion, instance])
 
-  // A closed editor gives up its entry, so that restoring may move it.
-  useEffect(() => () => {
-    const draft = readDraft(storageKey)
-    if (draft?.instance === instance) storeDraft(storageKey, { ...draft, instance: undefined })
-  }, [storageKey, instance])
+  useEffect(() => {
+    if (ownsInstance) return () => releaseDraft(storageKey, instance)
+  }, [storageKey, instance, ownsInstance])
 
   useEffect(() => {
-    if (draftOffered) return
+    if (draftOffered || !ownsInstance) return
     if (!isDirty) {
       removeOwnDraft()
       return
@@ -185,22 +238,34 @@ const QuizzEditorShell = ({ openDraft, ...props }: QuizzEditorShellProps) => {
     // The browser may bring the page back from its cache.
     window.addEventListener("pageshow", claim)
     return cancel
-  }, [isDirty, draftOffered, persistDraft, removeOwnDraft, saveCount])
+  }, [isDirty, draftOffered, ownsInstance, persistDraft, removeOwnDraft, saveCount])
 
   const restoreDraft = ({ key, draft: offered }: StoredDraft) => {
     // Its editor may have changed or closed since the draft was offered.
     const draft = readDraft(key) ?? offered
+    const copied = !!draft.instance && draft.instance !== instance
+    // An entry that is offered under this editor's own ID stays where it is.
+    const id = key === storageKey ? instance : uuid()
+    const target = draftKey(username, mode, quizzId, quizzId ? undefined : id)
     setSubject(draft.subject)
     setThemeId(draft.themeId)
     insertQuestions(0, draft.questions)
     removeQuestions(questions.map((_, index) => draft.questions.length + index))
     setCurrentIndex(0)
     setDraftVersion(draft.updatedAt)
-    unconfirmedCreate.current = draft.unconfirmedCreate ?? null
+    // Only the original may repeat its create. A copy becomes a quiz of its own.
+    unconfirmedCreate.current = copied ? null : draft.unconfirmedCreate ?? null
     setOfferedDrafts([])
+    setInstance(id)
     // Move the entry, but leave the original to an editor that is still open.
-    const moved = storeDraft(storageKey, { ...draft, instance })
-    if (moved && key !== storageKey && !draft.instance) removeDraft(key)
+    const moved = storeDraft(target, { ...draft, instance: id, unconfirmedCreate: unconfirmedCreate.current })
+    if (moved && key !== target && !copied) removeDraft(key)
+  }
+
+  const startBlank = () => {
+    // The own ID may belong to one of the offered drafts, which stays stored.
+    setInstance(uuid())
+    setOfferedDrafts([])
   }
 
   const discardDraft = ({ key }: StoredDraft) => {
@@ -306,13 +371,13 @@ const QuizzEditorShell = ({ openDraft, ...props }: QuizzEditorShellProps) => {
                     {!quizzId && item.draft.subject && <strong className="mr-2 text-[var(--ink)]">{item.draft.subject}</strong>}
                     {t("quizz:editor.draftFound", { date: new Date(item.draft.savedAt).toLocaleString(i18n.language) })}
                   </p>
-                  <Button size="sm" variant="secondary" className="min-h-11" aria-describedby={textId} onClick={() => restoreDraft(item)}>{t("quizz:editor.restoreDraft")}</Button>
+                  <Button size="sm" variant="secondary" className="min-h-11" aria-describedby={textId} disabled={!ownsInstance} onClick={() => restoreDraft(item)}>{t("quizz:editor.restoreDraft")}</Button>
                   <Button size="sm" variant="secondary" className="min-h-11" aria-describedby={textId} onClick={() => discardDraft(item)}>{t("manager:editor.discard")}</Button>
                 </div>
               )
             })}
             {!quizzId && (
-              <Button size="sm" variant="secondary" className="min-h-11" onClick={() => setOfferedDrafts([])}>{t("quizz:editor.startBlank")}</Button>
+              <Button size="sm" variant="secondary" className="min-h-11" onClick={startBlank}>{t("quizz:editor.startBlank")}</Button>
             )}
           </div>
         )}
