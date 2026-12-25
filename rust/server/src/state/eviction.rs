@@ -1,10 +1,12 @@
 use razzoozle_engine::state::GamePhase;
 use razzoozle_protocol::constants;
+use razzoozle_protocol::game::ExperienceMode;
 use razzoozle_protocol::player::Player;
 use socketioxide::SocketIo;
 use tracing::warn;
 
 use super::{get_now_ms, GameRegistry};
+use crate::socket::items::maybe_advance_pyramid;
 
 impl GameRegistry {
     /// C4 — Game eviction: remove stale/finished games and clear their player sessions.
@@ -181,6 +183,11 @@ impl GameRegistry {
                 let last_human_left = was_connected && !game.has_connected_humans();
                 if last_human_left {
                     game.touch();
+                }
+                if was_connected
+                    && game.selected_modes.experience_mode == Some(ExperienceMode::PyramidClimb)
+                {
+                    maybe_advance_pyramid(&game);
                 }
 
                 let result = (
