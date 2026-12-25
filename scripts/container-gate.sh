@@ -3,11 +3,11 @@
 # scripts/container-gate.sh — Container Build and Smoke Test Gate
 #
 # Orchestrates the full container lifecycle for CI:
-#  1. Builds rust/Dockerfile to a test image
-#  2. Runs compose-smoke.sh to verify stack health and endpoints
-#  3. Saves build/compose logs on failure, cleans up resources
+#  1. Builds rust/Dockerfile with the current revision and a run-specific tag
+#  2. Passes that image ID and revision to the single Compose smoke test
+#  3. Records build and smoke logs under artifacts/
 #
-# Usage: scripts/container-gate.sh
+# Usage: bash scripts/container-gate.sh
 # Exit code: 0 on success, 1 on failure
 #
 
@@ -16,9 +16,12 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 
-# Build configuration
-IMAGE_TAG="razzoozle-app:dck09-hardened"
-IMAGE_BUILD_LOG="${REPO_ROOT}/artifacts/container-gate-build-$(date +%s).log"
+mkdir -p "$REPO_ROOT/artifacts"
+RUN_DIR=$(mktemp -d "$REPO_ROOT/artifacts/container-gate-XXXXXXXX")
+RUN_NAME=${RUN_DIR##*/}
+IMAGE_TAG="razzoozle-app:${RUN_NAME,,}"
+IMAGE_BUILD_LOG="$RUN_DIR/build.log"
+BUILD_SHA=$(git -C "$REPO_ROOT" rev-parse HEAD)
 
 # Cleanup and error handling
 # shellcheck disable=SC2329
@@ -39,10 +42,9 @@ trap cleanup EXIT
 
 # ---- Section 1: Build Image ----
 echo "[build] Building Dockerfile: rust/Dockerfile → $IMAGE_TAG"
-mkdir -p "$(dirname "$IMAGE_BUILD_LOG")"
-
 if docker build \
   -f "$REPO_ROOT/rust/Dockerfile" \
+  --build-arg "RAZZOOZLE_BUILD_SHA=$BUILD_SHA" \
   -t "$IMAGE_TAG" \
   "$REPO_ROOT" > "$IMAGE_BUILD_LOG" 2>&1; then
   echo "[build] ✓ Successfully built $IMAGE_TAG"
@@ -52,9 +54,14 @@ else
 fi
 
 # ---- Section 2: Run Compose Smoke Test ----
-echo "[smoke] Running compose-smoke.sh..."
+# Inspect the run-specific tag in the engine that will create the containers.
+BUILT_IMAGE_ID=$(docker image inspect --format '{{.Id}}' "$IMAGE_TAG")
+printf '%s\n' "$BUILT_IMAGE_ID" >"$RUN_DIR/image-id"
+echo "[smoke] Checking $IMAGE_TAG at $BUILD_SHA..."
 
-if bash "$REPO_ROOT/scripts/compose-smoke.sh"; then
+if RAZZOOZLE_EXPECTED_IMAGE_ID="$BUILT_IMAGE_ID" \
+   RAZZOOZLE_EXPECTED_SHA="$BUILD_SHA" \
+   bash "$REPO_ROOT/scripts/container/smoke.sh" "$IMAGE_TAG"; then
   echo "[smoke] ✓ Smoke test passed"
 else
   echo "[smoke] ✗ Smoke test failed"
