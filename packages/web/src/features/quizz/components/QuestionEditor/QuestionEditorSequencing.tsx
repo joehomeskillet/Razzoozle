@@ -147,7 +147,7 @@ const QuestionEditorSequencing = () => {
                 aria-label={t("quizz:sequencing.removeItem", {
                   defaultValue: "Remove item",
                 })}
-                className="focus-visible:ring-primary/30 flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-lg bg-gray-200 text-gray-600 transition-colors enabled:hover:bg-status-offline-bg enabled:hover:text-status-offline-text focus-visible:ring-2 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-40"
+                className="focus-visible:ring-primary/30 flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-lg bg-status-offline-bg text-status-offline-text transition-colors enabled:hover:bg-danger-hover focus-visible:ring-2 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-40"
               >
                 <Minus className="size-5" />
               </button>

@@ -1,6 +1,6 @@
 // Real-browser hover of the question editor controls (H27 to H29): locked
-// controls stay still, active ones react once, removing shows the danger pair,
-// and touch leaves no hover behind. Needs no server.
+// controls stay still, active ones react once, removing shows the danger pair
+// at rest, text keeps its contrast on light themes, and touch leaves no hover behind. Needs no server.
 // Run from packages/web: playwright test --config src/__tests__/e2e/playwright.config.ts editorHover
 // Set HOVER_SHOTS_DIR to keep screenshots.
 import { join } from "node:path"
@@ -57,10 +57,17 @@ test.beforeAll(async () => {
           import QuestionEditor from "@razzoozle/web/features/quizz/components/QuestionEditor"
           import QuizzEditorSidebar from "@razzoozle/web/features/quizz/components/QuizzEditorSidebar"
           import { QuizzEditorProvider } from "@razzoozle/web/features/quizz/contexts/quizz-editor-context"
+          import { applyTheme } from "@razzoozle/web/features/theme/apply"
+          import { DEFAULT_THEME } from "@razzoozle/common/types/theme"
           import i18n from "@razzoozle/web/i18n"
 
-          window.renderEditor = async (questions) => {
+          window.renderEditor = async (questions, colorPrimary) => {
             await i18n.changeLanguage("en")
+            if (colorPrimary) {
+              // The public submit form uses the game theme, not the console scope.
+              document.getElementById("root").className = ""
+              applyTheme({ ...DEFAULT_THEME, colorPrimary })
+            }
             createRoot(document.getElementById("root")).render(
               el(QuizzEditorProvider, { initialData: { id: "quiz-1", subject: "Animals", questions } },
                 el(Select, { "data-testid": "select" }, el("option", null, "One")),
@@ -90,7 +97,10 @@ test.beforeAll(async () => {
 
 type Question = Record<string, unknown>
 
-const openEditor = async (page: Page, ...questions: Question[]) => {
+const openEditor = (page: Page, ...questions: Question[]) => open(page, questions)
+
+/** With a theme colour, the editor renders as on the public submit form. */
+const open = async (page: Page, questions: Question[], colorPrimary?: string) => {
   await page.route("**/*", (route) =>
     route.request().url() === FIXTURE_URL
       ? route.fulfill({
@@ -106,8 +116,9 @@ const openEditor = async (page: Page, ...questions: Question[]) => {
   await page.addScriptTag({ type: "module", content: fixture.js })
   await page.waitForFunction(() => "renderEditor" in window)
   await page.evaluate(
-    (list) => (window as unknown as { renderEditor: (_: unknown) => Promise<void> }).renderEditor(list),
-    questions.map((question) => ({ question: "Which one?", cooldown: 5, time: 20, ...question })),
+    ([list, primary]) =>
+      (window as unknown as { renderEditor: (..._: unknown[]) => Promise<void> }).renderEditor(list, primary),
+    [questions.map((question) => ({ question: "Which one?", cooldown: 5, time: 20, ...question })), colorPrimary] as const,
   )
   await expect(page.locator("main")).toBeVisible()
 }
@@ -122,6 +133,31 @@ const look = (locator: Locator) =>
     const { backgroundColor, color, boxShadow, opacity, filter, cursor } = getComputedStyle(element)
     const { x, y, width, height } = element.getBoundingClientRect()
     return { backgroundColor, color, boxShadow, opacity, filter, cursor, box: [x, y, width, height] }
+  })
+
+/** WCAG contrast of the text on the backgrounds painted behind it. */
+const contrast = (locator: Locator) =>
+  locator.evaluate((element) => {
+    const context = document.createElement("canvas").getContext("2d", { willReadFrequently: true })!
+    const luminance = (...layers: string[]) => {
+      for (const layer of ["white", ...layers]) {
+        context.fillStyle = layer
+        context.fillRect(0, 0, 1, 1)
+      }
+      const [r, g, b] = [...context.getImageData(0, 0, 1, 1).data].map((value) => {
+        const channel = value / 255
+        return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4
+      })
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b
+    }
+    const behind: string[] = []
+    for (let node: Element | null = element; node; node = node.parentElement) {
+      behind.unshift(getComputedStyle(node).backgroundColor)
+    }
+    const [dark, light] = [luminance(...behind), luminance(...behind, getComputedStyle(element).color)].sort(
+      (a, b) => a - b,
+    )
+    return (light + 0.05) / (dark + 0.05)
   })
 
 /** Style at rest and with the mouse on the centre, plus whether the mouse really hit it. */
@@ -144,11 +180,16 @@ const expectLocked = async (page: Page, target: Locator) => {
   expect(over.cursor).toBe("not-allowed")
 }
 
-const expectRemoves = async (page: Page, target: Locator) => {
+/** The danger pair shows at rest; hovering only darkens its surface. */
+const expectRemoves = async (page: Page, target: Locator, pair: Partial<typeof REMOVE> = REMOVE) => {
   await expect(target).toBeEnabled()
   const { rest, over } = await hover(page, target)
-  expect(rest).not.toMatchObject(REMOVE)
-  expect(over).toEqual({ ...rest, ...REMOVE })
+  expect(rest).toMatchObject(pair)
+  expect(over.backgroundColor).not.toBe(rest.backgroundColor)
+  expect(over).toEqual({ ...rest, backgroundColor: over.backgroundColor })
+  expect(await contrast(target)).toBeGreaterThanOrEqual(4.5)
+  await page.mouse.move(0, 0)
+  expect(await contrast(target)).toBeGreaterThanOrEqual(4.5)
 }
 
 /** Only the surface changes, and not to the danger colour. */
@@ -173,7 +214,7 @@ const items = (count: number) => {
 }
 const zone = { x: 0.1, y: 0.1, w: 0.2, h: 0.2 }
 
-// Removing is locked at the minimum and turns to the danger pair above it.
+// Removing is locked at the minimum and reacts above it.
 const removals: { type: string; least: Question; more: Question }[] = [
   { type: "choice", least: choice(2), more: choice(3) },
   {
@@ -206,7 +247,7 @@ const removals: { type: string; least: Question; more: Question }[] = [
 const minus = (page: Page) => page.locator("main button:has(svg.lucide-minus)")
 
 for (const { type, least, more } of removals) {
-  test(`${type}: removing is still while locked and shows danger while active`, async ({ page }) => {
+  test(`${type}: removing shows danger, darkens while active and is still while locked`, async ({ page }) => {
     await openEditor(page, least)
     for (const button of await minus(page).all()) await expectLocked(page, button)
     await openEditor(page, more)
@@ -260,6 +301,33 @@ test("primary editor actions hover only while they can run", async ({ page }) =>
   await expectRemoves(page, remove.first())
 })
 
+for (const colorPrimary of ["#ffffff", "#7c3aed"]) {
+  test(`primary editor actions stay readable with the theme colour ${colorPrimary}`, async ({ page }) => {
+    const expectReadable = async (target: Locator) => {
+      await expectNeutral(page, target)
+      expect(await contrast(target)).toBeGreaterThanOrEqual(4.5)
+      await page.mouse.move(0, 0)
+      expect(await contrast(target)).toBeGreaterThanOrEqual(4.5)
+    }
+    await open(page, [{ type: "sentence-builder", chunks: ["a", "b"] }], colorPrimary)
+    await expectReadable(page.getByRole("button", { name: "Auto-generate" }))
+    await shoot(page.locator("main"), `primary-${colorPrimary.slice(1)}`)
+    await open(page, [{ type: "vokabelliste" }], colorPrimary)
+    await page.getByPlaceholder("Word", { exact: true }).fill("Hund")
+    await expectReadable(page.getByRole("button", { name: "Create Questions" }))
+  })
+}
+
+test("removing stays readable on the public form", async ({ page }) => {
+  for (const { type, more } of removals.slice(0, 3)) {
+    await open(page, [more], "#ffffff")
+    const active = await minus(page).all()
+    expect(active.length).toBeGreaterThan(0)
+    for (const button of active) await expectRemoves(page, button, { color: "rgb(255, 255, 255)" })
+    await shoot(page.locator("main"), `public-${type}-remove`)
+  }
+})
+
 test("the correct-answer switch lifts its mark and keeps its surface", async ({ page }) => {
   await openEditor(page, choice(2))
   const toggle = page.locator("main button[aria-pressed]").nth(1)
@@ -278,9 +346,14 @@ test("the correct-answer switch lifts its mark and keeps its surface", async ({ 
 test("a slide reacts on its own surface, not under its action buttons", async ({ page }) => {
   await openEditor(page, choice(2), choice(3))
   for (const slide of await page.locator("[id^=slide-][role=button]").all()) {
+    const number = slide.locator("span").first()
+    await page.mouse.move(0, 0)
+    expect((await look(slide.locator(".."))).backgroundColor).toBe("rgb(255, 255, 255)")
+    expect(await contrast(number)).toBeGreaterThanOrEqual(4.5)
     const { rest, over } = await hover(page, slide)
-    expect(over).toEqual({ ...rest, backgroundColor: "rgb(243, 244, 246)" })
+    expect(over).toEqual({ ...rest, backgroundColor: "rgb(249, 250, 251)" })
     expect(over.cursor).toBe("pointer")
+    expect(await contrast(number)).toBeGreaterThanOrEqual(4.5)
     await shoot(slide.locator(".."), "slide")
     await slide.locator("..").getByRole("checkbox").hover()
     expect(await look(slide)).toEqual(rest)
@@ -309,12 +382,13 @@ test.describe("touch", () => {
     const add = page.locator("main button:has(svg.lucide-plus)")
     const remove = minus(page)
     const rest = await look(add)
+    const removeRest = await look(remove)
     await add.tap()
     await add.tap()
     await expect(add).toBeDisabled()
     expect((await look(add)).backgroundColor).toBe(rest.backgroundColor)
     await remove.tap()
     await expect(add).toBeEnabled()
-    expect((await look(remove)).backgroundColor).toBe(rest.backgroundColor)
+    expect((await look(remove)).backgroundColor).toBe(removeRest.backgroundColor)
   })
 })

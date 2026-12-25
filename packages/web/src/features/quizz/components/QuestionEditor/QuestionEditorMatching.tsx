@@ -63,7 +63,7 @@ const QuestionEditorMatching = () => {
               type="button"
               onClick={() => removeItem(i)}
               disabled={leftItems.length <= 1}
-              className="inline-flex min-h-10 items-center gap-1 rounded-md border border-gray-200 px-2 text-sm transition-colors enabled:hover:bg-status-offline-bg enabled:hover:text-status-offline-text disabled:cursor-not-allowed disabled:opacity-40"
+              className="inline-flex min-h-10 items-center gap-1 rounded-md border border-gray-200 bg-status-offline-bg text-status-offline-text px-2 text-sm transition-colors enabled:hover:bg-danger-hover disabled:cursor-not-allowed disabled:opacity-40"
               aria-label={t("quizz:matching.removeItem", {
                 defaultValue: "Remove pair",
               })}

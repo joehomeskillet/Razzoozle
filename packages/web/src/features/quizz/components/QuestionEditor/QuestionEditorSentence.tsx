@@ -82,7 +82,7 @@ const QuestionEditorSentence = () => {
             type="button"
             onClick={handleAutoGenerate}
             disabled={!localSentence.trim()}
-            className="bg-primary enabled:hover:bg-primary-hover focus-visible:ring-primary/30 flex shrink-0 items-center justify-center gap-2 rounded-lg px-4 py-2 font-semibold text-white transition-colors focus-visible:ring-2 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-40"
+            className="bg-primary enabled:hover:bg-primary-hover focus-visible:ring-primary/30 flex shrink-0 items-center justify-center gap-2 rounded-lg px-4 py-2 font-semibold text-primary-contrast-text not-supports-[color:color-mix(in_srgb,black,white)]:enabled:hover:text-surface transition-colors focus-visible:ring-2 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-40"
           >
             {t("quizz:sentenceBuilder.autoGenerate", {
               defaultValue: "Auto-generate",
@@ -152,7 +152,7 @@ const QuestionEditorSentence = () => {
                   index: i + 1,
                   defaultValue: "Remove chunk",
                 })}
-                className="focus-visible:ring-primary/30 flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-lg bg-gray-200 text-gray-600 transition-colors enabled:hover:bg-status-offline-bg enabled:hover:text-status-offline-text focus-visible:ring-2 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-40"
+                className="focus-visible:ring-primary/30 flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-lg bg-button-danger text-surface in-[.console-shell]:text-status-offline-text transition-colors enabled:hover:bg-danger-hover focus-visible:ring-2 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-40"
               >
                 <Minus className="size-5" />
               </button>

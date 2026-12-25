@@ -77,7 +77,7 @@ export function QuestionEditorSlotOptions({
             type="button"
             onClick={() => removeOption(idx)}
             disabled={options.length <= 2}
-            className="inline-flex min-h-10 min-w-10 items-center justify-center rounded-md border border-gray-200 transition-colors enabled:hover:bg-status-offline-bg enabled:hover:text-status-offline-text disabled:cursor-not-allowed disabled:opacity-40"
+            className="inline-flex min-h-10 min-w-10 items-center justify-center rounded-md border border-gray-200 bg-status-offline-bg text-status-offline-text transition-colors enabled:hover:bg-danger-hover disabled:cursor-not-allowed disabled:opacity-40"
             aria-label={t("quizz:question.removeOption")}
           >
             <Minus className="h-4 w-4" />

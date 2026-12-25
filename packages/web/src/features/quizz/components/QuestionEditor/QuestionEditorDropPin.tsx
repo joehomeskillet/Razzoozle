@@ -550,7 +550,7 @@ const QuestionEditorDropPin = () => {
             type="button"
             onClick={() => apply((list) => list.filter((_, item) => item !== index))}
             disabled={zones.length <= 1}
-            className="inline-flex min-h-11 items-center justify-center rounded border border-line transition-colors enabled:hover:bg-status-offline-bg enabled:hover:text-status-offline-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)] disabled:cursor-not-allowed disabled:opacity-40"
+            className="inline-flex min-h-11 items-center justify-center rounded border border-line bg-status-offline-bg text-status-offline-text transition-colors enabled:hover:bg-danger-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)] disabled:cursor-not-allowed disabled:opacity-40"
             aria-label={t("dropPin.removeZone")}
           >
             <Minus className="h-4 w-4" />

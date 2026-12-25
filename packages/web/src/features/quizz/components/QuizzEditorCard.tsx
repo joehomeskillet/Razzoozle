@@ -139,7 +139,7 @@ const QuizzEditorCard = ({
     <div
       className={twMerge(
         clsx(
-          "relative flex flex-col rounded-lg border-2 border-gray-200 bg-gray-50 transition-colors",
+          "relative flex flex-col rounded-lg border-2 border-gray-200 bg-surface transition-colors",
           {
             "border-primary": isActive,
             "border-primary ring-primary ring-2 ring-offset-1": selected,
@@ -156,7 +156,7 @@ const QuizzEditorCard = ({
         aria-label={t("quizz:slideLabel", { index: index + 1 })}
         onClick={onClick}
         onKeyDown={handleKeyDown}
-        className="relative flex h-28 cursor-pointer flex-col justify-between gap-1 overflow-hidden rounded-t-lg py-2 pr-2 pl-12 transition-colors hover:bg-surface-3 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary md:h-36"
+        className="relative flex h-28 cursor-pointer flex-col justify-between gap-1 overflow-hidden rounded-t-lg py-2 pr-2 pl-12 transition-colors hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary md:h-36"
       >
         {showBackground ? (
           <img
