@@ -14,8 +14,8 @@ import {
   rowSelectedState,
   rowShellBase,
   rowShellDensity,
+  rowTextClass,
   rowTitleClass,
-  rowTitleSlotClass,
   type ListRowDensity,
 } from "./rowStyles"
 
@@ -33,6 +33,8 @@ export interface ListRowAction {
   title?: string
   /** Tints the control red for destructive actions (delete, etc.). */
   destructive?: boolean
+  /** Shows the label beside the icon as the row's primary button. */
+  showLabel?: boolean
   className?: string
   "aria-expanded"?: boolean
 }
@@ -103,10 +105,8 @@ const ListRow = ({
           {leading}
         </span>
       )}
-      <span className="flex min-w-0 flex-1 flex-col">
-        <span className={rowTitleSlotClass}>
-          <span className={rowTitleClass}>{title}</span>
-        </span>
+      <span className={clsx(rowTextClass, meta ? "max-sm:min-h-14" : "max-sm:min-h-10")}>
+        <span className={rowTitleClass}>{title}</span>
         {meta &&
           (typeof meta === "string" ? (
             <span className={clsx("truncate", rowMetaClass)}>{meta}</span>
@@ -167,13 +167,14 @@ const ListRow = ({
                 disabled: actionDisabled,
                 title,
                 destructive,
+                showLabel,
                 className: actionClassName,
                 "aria-expanded": ariaExpanded,
               }) => (
                 <Button
                   key={key}
-                  variant={destructive ? "danger" : "ghost"}
-                  size="icon"
+                  variant={showLabel ? "primary" : destructive ? "danger" : "ghost"}
+                  size={showLabel ? "sm" : "icon"}
                   type="button"
                   onClick={act}
                   disabled={actionDisabled}
@@ -181,11 +182,16 @@ const ListRow = ({
                   aria-expanded={ariaExpanded}
                   title={title ?? label}
                   className={clsx(
-                    destructive ? "shrink-0 shadow-none" : rowActionBase,
+                    showLabel
+                      ? "min-h-11 shrink-0"
+                      : destructive
+                        ? "shrink-0 shadow-none"
+                        : rowActionBase,
                     actionClassName,
                   )}
                 >
                   <Icon className="size-5" aria-hidden />
+                  {showLabel && <span>{label}</span>}
                 </Button>
               ),
             )}

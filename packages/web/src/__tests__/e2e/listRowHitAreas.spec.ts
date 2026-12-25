@@ -129,12 +129,21 @@ for (const width of [320, 375, 390, 440, 640]) {
             )
             .map((b) => `${a.name} / ${b.name}`),
         )
-        return { boxes, overlaps }
+        const title = [...row.querySelectorAll("span")].find((el) => el.className.includes("line-clamp-2"))!
+        return {
+          boxes,
+          overlaps,
+          height: row.getBoundingClientRect().height,
+          titleGap: title.nextElementSibling!.getBoundingClientRect().top - title.getBoundingClientRect().bottom,
+        }
       }),
     )
 
     expect(rows).toHaveLength(2)
-    for (const { boxes, overlaps } of rows) {
+    // Same height for a short and a long title, and the meta line stays at the title.
+    expect(rows[0].height).toBeCloseTo(rows[1].height, 0)
+    for (const { boxes, overlaps, titleGap } of rows) {
+      expect(titleGap).toBeLessThanOrEqual(1)
       expect(boxes).toHaveLength(4)
       expect(overlaps).toEqual([])
       for (const box of boxes) {

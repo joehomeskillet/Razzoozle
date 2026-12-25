@@ -186,7 +186,8 @@ describe("IconBarButton", () => {
 
     expect(designedHint(enabled)).toBe("Auto-Modus")
     expect(designedHint(disabled)).toBe("Bitte wähle ein Quiz aus")
-    expect(disabled).toContain("border-dashed")
+    expect(disabled).toContain("bg-surface-3 text-ink-medium")
+    expect(disabled).not.toContain("border-dashed")
     expect(disabled).toContain("h-11")
     expect(disabled).toContain('data-footer-label="true"')
     expect(disabled).toContain("w-auto")

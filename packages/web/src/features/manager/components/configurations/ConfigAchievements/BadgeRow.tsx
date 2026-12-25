@@ -122,7 +122,7 @@ const BadgeRow = ({
           <textarea
             id={descId}
             rows={2}
-            className="block min-h-11 w-full resize-y rounded-lg border border-line px-3 py-2 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-primary"
+            className="block min-h-11 w-full resize-y rounded-[var(--radius-theme)] border border-line px-3 py-2 text-sm font-semibold placeholder:font-normal focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-primary"
             placeholder={defaultDesc || "—"}
             value={state.description}
             onChange={(e) => onChange(id, { description: e.target.value })}
