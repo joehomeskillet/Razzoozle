@@ -147,6 +147,7 @@
     "sliderMissing": "Gib den Mindestwert, den Höchstwert und die richtige Antwort an.",
     "sliderRange": "Der Mindestwert muss kleiner als der Höchstwert sein.",
     "sliderCorrect": "Die richtige Antwort muss im Wertebereich liegen.",
+    "sliderBounds": "Die Werte müssen zwischen -9007199254740991 und 9007199254740991 liegen.",
     "sliderStepPositive": "Die Schrittweite muss grösser als 0 sein",
     "acceptedAnswersMin": "Gib mindestens eine gültige Antwort an.",
     "acceptedAnswersMax": "Maximal 20 gültige Antworten erlaubt",

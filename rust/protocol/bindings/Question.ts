@@ -25,4 +25,8 @@ leftItems?: Array<MatchingItem>,
 /**
  * Drop-pin: relative [0–1] hit zones on media.
  */
-hotspots?: Array<Hotspot>, };
+hotspots?: Array<Hotspot>, 
+/**
+ * "image" or legacy "frame". Absent means the zone was drawn on the letterbox.
+ */
+hotspotSpace?: string, };

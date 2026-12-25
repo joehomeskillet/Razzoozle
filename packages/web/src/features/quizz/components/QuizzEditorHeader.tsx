@@ -2,6 +2,7 @@ import * as RadixAlertDialog from "@radix-ui/react-alert-dialog"
 import { EVENTS } from "@razzoozle/common/constants"
 import type { Question } from "@razzoozle/common/types/game"
 import { dropEmptyAnswers } from "@razzoozle/common/utils/dropEmptyAnswers"
+import { projectQuestionForSave } from "@razzoozle/web/features/quizz/questionTypeTransition"
 import { quizzValidator } from "@razzoozle/common/validators/quizz"
 import Button from "@razzoozle/web/components/Button"
 import Input from "@razzoozle/web/components/Input"
@@ -295,7 +296,9 @@ const QuizzEditorHeader = ({ templateMode, onCreated, onReload, draftGuard }: Qu
     const snapshot = resumed?.snapshot ?? createSnapshot()
     const clicked: { subject: string; themeId: string; questions: Question[] } =
       resumed ? JSON.parse(resumed.snapshot) : { subject, themeId, questions }
-    const trimmedQuestions = clicked.questions.map(dropEmptyAnswers)
+    const trimmedQuestions = clicked.questions.map((question) =>
+      dropEmptyAnswers(projectQuestionForSave(question)),
+    )
     const result = quizzValidator.safeParse({ ...clicked, questions: trimmedQuestions })
     if (!result.success) {
       blocker.reset?.()

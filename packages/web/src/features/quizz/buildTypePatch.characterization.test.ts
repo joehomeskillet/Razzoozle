@@ -380,12 +380,13 @@ describe("buildTypePatch — Characterization Matrix", () => {
   })
 
   describe("drop-pin type transitions", () => {
-    it("drop-pin: initializes hotspots with default template", () => {
+    it("drop-pin: starts in image space without a stored placeholder zone", () => {
       const current = { type: "choice" as const }
       const patch = buildTypePatch(current, "drop-pin")
 
       expect(patch.type).toBe("drop-pin")
-      expect(patch.hotspots).toEqual([{ x: 0.25, y: 0.25, w: 0.25, h: 0.25 }])
+      expect(patch.hotspots).toBeUndefined()
+      expect(patch.hotspotSpace).toBe("image")
       expect(patch.answers).toBeUndefined()
       expect(patch.solutions).toBeUndefined()
     })
@@ -453,7 +454,7 @@ describe("getClearedNonEmptyFields — Characterization Matrix", () => {
   it("returns fields that are undefined in patch AND non-empty in current", () => {
     const current = {
       answers: ["a", "b"],
-      solutions: [0],
+      solutions: [1],
       min: 10,
     }
     const patch: Partial<Question> = {
@@ -508,7 +509,8 @@ describe("getClearedNonEmptyFields — Characterization Matrix", () => {
     const cleared = getClearedNonEmptyFields(current, patch)
 
     expect(cleared).not.toContain("answers")
-    expect(cleared).toContain("solutions")
+    // solutions [0] is the untouched choice default on a question without a type.
+    expect(cleared).not.toContain("solutions")
     expect(cleared).not.toContain("items")
   })
 
@@ -543,7 +545,7 @@ describe("getClearedNonEmptyFields — Characterization Matrix", () => {
 
     expect(cleared).toContain("min")
     expect(cleared).toContain("max")
-    expect(cleared).not.toContain("answers")
+    expect(cleared).toContain("answers")
   })
 
   it("realistic scenario: choice → slider", () => {
@@ -564,7 +566,7 @@ describe("getClearedNonEmptyFields — Characterization Matrix", () => {
     const current = {
       type: "choice" as const,
       answers: ["Answer 1"],
-      solutions: [0],
+      solutions: [1],
       acceptedAnswers: ["backup"],
       chunks: ["chunk1"],
     }

@@ -16,7 +16,9 @@
       "timings": "Zeiten",
       "rangeMin": "Mindestens {{min}} Sekunden.",
       "rangeMax": "Höchstens {{max}} Sekunden.",
-      "wholeSeconds": "Gib ganze Sekunden ein."
+      "wholeSeconds": "Gib ganze Sekunden ein.",
+      "questionType": "Fragetyp",
+      "options": "Optionen"
     },
     "deleteQuestion": "Frage löschen",
     "deleteQuestionConfirm": "Möchtest du diese Frage wirklich löschen?",
@@ -263,7 +265,18 @@
     "prompt": "Klicke auf die richtige Stelle im Bild",
     "addZone": "Zone hinzufügen",
     "removeZone": "Zone entfernen",
-    "minZonesRequired": "Mindestens eine Zone erforderlich"
+    "minZonesRequired": "Mindestens eine Zone erforderlich",
+    "editorHint": "Ziehe eine Zone direkt auf dem Bild auf. Verschieben und Grösse ändern geht mit Maus, Touch oder Pfeiltasten.",
+    "zoneLabel": "Zone {{index}}, x {{x}}, y {{y}}, Breite {{w}}, Höhe {{h}}",
+    "moved": "Zone {{index}} verschoben, x {{x}}, y {{y}}",
+    "resized": "Zone {{index}} geändert, Breite {{w}}, Höhe {{h}}",
+    "zoneCount": "{{count}} Zonen",
+    "useImageSpace": "Auf Bildkoordinaten umstellen",
+    "keyboardHint": "Pfeiltasten merken die Änderung. Enter übernimmt sie, Escape verwirft sie.",
+    "dropZonesTitle": "Trefferzonen löschen?",
+    "dropZonesDescription": "Diese Zonen liegen im Seitenrand neben dem Bild und werden gelöscht:",
+    "dropZonesConfirm": "Umstellen und löschen",
+    "outOfRange": "{{field}} wurde nicht übernommen. Erlaubt: {{min}} bis {{max}}."
   },
   "typeCategory": {
     "basic": "Auswahl",
@@ -311,5 +324,18 @@
     "dropped": "Folie auf Position {{index}} abgelegt.",
     "cancelled": "Verschieben abgebrochen. Die Folie bleibt auf Position {{index}}.",
     "outside": "Die Folie ist ausserhalb der Folienleiste."
+  },
+  "boolean": {
+    "true": "Wahr",
+    "false": "Falsch"
+  },
+  "mathematik": {
+    "correct": "Richtige Antwort",
+    "tolerance": "Toleranz",
+    "decimals": "Dezimalstellen",
+    "correctRequired": "Eine richtige Antwort ist nötig.",
+    "toleranceRequired": "Eine Toleranz ist nötig.",
+    "toleranceNonNegative": "Die Toleranz muss 0 oder grösser sein.",
+    "decimalsRange": "Dezimalstellen von 0 bis 6."
   }
 }

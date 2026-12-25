@@ -1,0 +1,331 @@
+// e2e/drop-pin-editor.spec.ts — zones of the drop-pin question editor.
+// Renders the real editor through packages/web/drop-pin-preview.html. Runs with
+// playwright.preview.config.ts, which starts the Vite dev server it needs; no
+// game server.
+import { expect, test, type Page } from "@playwright/test"
+
+interface Zone {
+  x: number
+  y: number
+  w: number
+  h: number
+}
+
+test.use({ locale: "de-DE", viewport: { width: 600, height: 960 }, hasTouch: true })
+
+const open = async (page: Page, query = "") => {
+  await page.goto(`/drop-pin-preview.html${query}`)
+  await expect(page.getByTestId("drop-pin-zone-0")).toBeVisible()
+}
+
+const saved = async (page: Page): Promise<{ hotspots: Zone[]; hotspotSpace?: string }> =>
+  JSON.parse(await page.getByTestId("saved").innerText())
+
+const zoneBox = async (page: Page, testId = "drop-pin-zone-0") => {
+  const box = await page.getByTestId(testId).boundingBox()
+
+  if (!box) {
+    throw new Error(`${testId} has no box`)
+  }
+
+  return { ...box, cx: box.x + box.width / 2, cy: box.y + box.height / 2 }
+}
+
+// Real touch input: the browser itself picks the element under the finger.
+const touchDrag = async (
+  page: Page,
+  x: number,
+  y: number,
+  dx: number,
+  dy: number,
+  end: "touchEnd" | "touchCancel" = "touchEnd",
+) => {
+  const cdp = await page.context().newCDPSession(page)
+  const send = (type: "touchStart" | "touchMove" | "touchEnd" | "touchCancel", step = 0) =>
+    cdp.send("Input.dispatchTouchEvent", {
+      type,
+      touchPoints:
+        type === end ? [] : [{ x: x + (dx * step) / 4, y: y + (dy * step) / 4 }],
+    })
+  await send("touchStart")
+  for (let step = 1; step <= 4; step++) {
+    await send("touchMove", step)
+  }
+  await send(end)
+}
+
+const openNarrow = async (page: Page, query = "") => {
+  await open(page, `?w=0.05${query}`)
+  const picture = (await zoneBox(page)).width / 0.05
+  await open(page, `?w=${22 / picture}${query}`)
+  expect((await zoneBox(page)).width).toBeCloseTo(22, 0)
+}
+
+test("a finger in the middle of a 22px wide zone moves it", async ({ page }) => {
+  await openNarrow(page)
+  const before = (await saved(page)).hotspots[0]
+  const box = await zoneBox(page)
+
+  await touchDrag(page, box.cx, box.cy, 40, 20)
+
+  const after = (await saved(page)).hotspots[0]
+  expect(after.w).toBeCloseTo(before.w, 3)
+  expect(after.h).toBeCloseTo(before.h, 3)
+  expect(after.x).toBeGreaterThan(before.x + 0.05)
+  expect(after.y).toBeGreaterThan(before.y + 0.02)
+})
+
+for (const [grip, dx, dy, edges] of [
+  ["se", 30, 20, ["x", "y"]],
+  ["e", 30, 0, ["x", "y", "h"]],
+  ["s", 0, 20, ["x", "y", "w"]],
+  ["nw", -30, -20, []],
+] as const) {
+  test(`a finger near the rim of the 24px ${grip} grip resizes the same zone`, async ({ page }) => {
+    await openNarrow(page)
+    const before = (await saved(page)).hotspots[0]
+    const target = await zoneBox(page, `drop-pin-zone-0-resize-${grip}`)
+    expect(target.width).toBeCloseTo(24, 1)
+    expect(target.height).toBeCloseTo(24, 1)
+
+    await touchDrag(page, target.cx + 9, target.cy + 9, dx, dy)
+
+    const after = (await saved(page)).hotspots[0]
+    for (const edge of edges) {
+      expect(after[edge]).toBeCloseTo(before[edge], 3)
+    }
+    if (dx) expect(after.w).toBeGreaterThan(before.w + 0.05)
+    if (dy) expect(after.h).toBeGreaterThan(before.h + 0.02)
+  })
+}
+
+// Legacy coordinates cover the whole frame, so this zone touches the frame edge.
+test("a finger moves a 22px wide zone at the left frame edge", async ({ page }) => {
+  await openNarrow(page, "&space=frame&x=0")
+  const before = (await saved(page)).hotspots[0]
+  const box = await zoneBox(page)
+
+  await touchDrag(page, box.cx, box.cy, 40, 20)
+
+  const after = (await saved(page)).hotspots[0]
+  expect(after.w).toBeCloseTo(before.w, 3)
+  expect(after.x).toBeGreaterThan(before.x + 0.05)
+  expect(after.y).toBeGreaterThan(before.y + 0.02)
+})
+
+for (const [grip, dx, dy] of [
+  ["w", 12, 0],
+  ["sw", 0, 20],
+  ["nw", 0, -20],
+  ["e", 30, 0],
+] as const) {
+  test(`a finger reaches the whole ${grip} grip at the left frame edge`, async ({ page }) => {
+    await openNarrow(page, "&space=frame&x=0")
+    const before = (await saved(page)).hotspots[0]
+    const grips = await zoneBox(page, `drop-pin-zone-0-resize-${grip}`)
+    expect([Math.round(grips.width), Math.round(grips.height)]).toEqual([24, 24])
+    const testId = `drop-pin-zone-0-resize-${grip}`
+    for (const [x, y] of [
+      [grips.x + 2, grips.y + 2],
+      [grips.x + 22, grips.y + 22],
+    ]) {
+      const hit = await page.evaluate(
+        ([px, py]) =>
+          document.elementFromPoint(px, py)?.closest("[data-testid]")?.getAttribute("data-testid"),
+        [x, y],
+      )
+      expect(hit).toBe(testId)
+    }
+
+    await touchDrag(page, grips.cx, grips.cy, dx, dy)
+
+    const after = (await saved(page)).hotspots[0]
+    if (grip === "w") {
+      expect(after.x).toBeGreaterThan(before.x + 0.01)
+      expect(after.x + after.w).toBeCloseTo(before.w, 3)
+    } else if (grip === "e") {
+      expect(after.x).toBe(before.x)
+      expect(after.w).toBeGreaterThan(before.w + 0.03)
+    } else {
+      expect(after.w).toBeCloseTo(before.w, 3)
+      expect(after.h).toBeGreaterThan(before.h + 0.02)
+    }
+  })
+}
+
+for (const [what, from] of [
+  ["a zone", "drop-pin-zone-0-move"],
+  ["a grip", "drop-pin-zone-0-resize-s"],
+] as const) {
+  test(`dragging ${what} off the picture stores nothing`, async ({ page }) => {
+    await open(page, "?w=0.3")
+    const before = await saved(page)
+    const start = await zoneBox(page)
+    const target = await zoneBox(page, from)
+    const canvas = await zoneBox(page, "drop-pin-canvas")
+
+    await touchDrag(page, target.cx, target.cy, 0, canvas.y + canvas.height + 10 - target.cy)
+
+    expect(await saved(page)).toEqual(before)
+    expect((await zoneBox(page)).y).toBeCloseTo(start.y, 1)
+    expect((await zoneBox(page)).height).toBeCloseTo(start.height, 1)
+  })
+}
+
+test("a grip drag leaves the keyboard draft open for Escape", async ({ page }) => {
+  await open(page, "?w=0.3")
+  const before = (await saved(page)).hotspots[0]
+  const start = await zoneBox(page)
+
+  await page.getByTestId("drop-pin-zone-0").focus()
+  await page.keyboard.press("ArrowRight")
+  const grip = await zoneBox(page, "drop-pin-zone-0-resize-s")
+  await touchDrag(page, grip.cx, grip.cy, 0, 20)
+
+  const after = (await saved(page)).hotspots[0]
+  expect(after.h).toBeGreaterThan(before.h + 0.02)
+  expect(after).toEqual({ ...before, h: after.h })
+  expect((await zoneBox(page)).x).toBeGreaterThan(start.x)
+
+  await page.keyboard.press("Escape")
+  expect((await zoneBox(page)).x).toBeCloseTo(start.x, 1)
+  expect((await saved(page)).hotspots[0]).toEqual(after)
+})
+
+test("a cancelled touch gesture stores nothing", async ({ page }) => {
+  await openNarrow(page)
+  const before = await saved(page)
+  const box = await zoneBox(page)
+
+  await touchDrag(page, box.cx, box.cy, 40, 20, "touchCancel")
+
+  expect(await saved(page)).toEqual(before)
+  expect((await zoneBox(page)).x).toBeCloseTo(box.x, 1)
+})
+
+test("drawing the first zone stores only that zone", async ({ page }) => {
+  await open(page)
+  expect((await saved(page)).hotspots).toEqual([])
+  const placeholder = await zoneBox(page)
+
+  // Right below the placeholder, inside the picture. Chromium itself widens
+  // touch targets by some pixels, so keep clear of the corner grip.
+  await touchDrag(
+    page,
+    placeholder.x + placeholder.width + 30,
+    placeholder.y + placeholder.height + 30,
+    40,
+    40,
+  )
+
+  const { hotspots, hotspotSpace } = await saved(page)
+  expect(hotspots).toHaveLength(1)
+  expect(hotspots[0].x).toBeGreaterThan(0.5)
+  expect(hotspots[0].y).toBeGreaterThan(0.5)
+  expect(hotspotSpace).toBe("image")
+})
+
+test("arrow keys stay a draft until Enter, Escape drops it", async ({ page }) => {
+  await open(page, "?w=0.3")
+  const before = await saved(page)
+  const zone = page.getByTestId("drop-pin-zone-0")
+  const start = await zoneBox(page)
+
+  await zone.focus()
+  await page.keyboard.press("ArrowRight")
+  expect((await zoneBox(page)).x).toBeGreaterThan(start.x)
+  expect(await saved(page)).toEqual(before)
+
+  await page.keyboard.press("Escape")
+  expect((await zoneBox(page)).x).toBeCloseTo(start.x, 1)
+
+  await page.keyboard.press("ArrowRight")
+  await page.keyboard.press("Enter")
+  expect((await saved(page)).hotspots[0].x).toBeCloseTo(0.41, 3)
+})
+
+test("adding a zone leaves the keyboard draft open for Escape", async ({ page }) => {
+  await open(page, "?w=0.3")
+  const before = (await saved(page)).hotspots[0]
+  const zone = page.getByTestId("drop-pin-zone-0")
+  const start = await zoneBox(page)
+
+  await zone.focus()
+  await page.keyboard.press("ArrowRight")
+  await page.getByTestId("droppin-add-zone").click()
+  expect((await saved(page)).hotspots).toHaveLength(2)
+  expect((await saved(page)).hotspots[0]).toEqual(before)
+
+  await zone.focus()
+  await page.keyboard.press("Escape")
+  expect((await zoneBox(page)).x).toBeCloseTo(start.x, 1)
+  expect((await saved(page)).hotspots).toHaveLength(2)
+  expect((await saved(page)).hotspots[0]).toEqual(before)
+})
+
+test("a cleared coordinate stays empty and decimals can be typed", async ({ page }) => {
+  await open(page, "?w=0.3")
+  const x = page.getByTestId("droppin-x-0")
+
+  await x.click()
+  await x.press("ControlOrMeta+a")
+  await x.press("Delete")
+  await expect(x).toHaveValue("")
+  expect((await saved(page)).hotspots[0].x).toBe(0.4)
+
+  await x.pressSequentially("0.15")
+  await expect(x).toHaveValue("0.15")
+  expect((await saved(page)).hotspots[0].x).toBe(0.15)
+})
+
+test("a coordinate beyond the picture is refused with the allowed range", async ({ page }) => {
+  await open(page, "?w=0.25")
+  const x = page.getByTestId("droppin-x-0")
+
+  await x.fill("0.9")
+  await expect(x).toHaveAttribute("aria-invalid", "true")
+  await expect(page.getByTestId("droppin-range-error-0-x")).toContainText("0 bis 0.75")
+  expect((await saved(page)).hotspots[0].x).toBe(0.4)
+
+  await x.fill("0.75")
+  await expect(page.getByTestId("droppin-range-error-0-x")).toHaveCount(0)
+  expect((await saved(page)).hotspots[0].x).toBe(0.75)
+})
+
+test("switching to picture coordinates asks before it deletes a margin zone", async ({ page }) => {
+  await open(page, "?w=0.1&space=frame&margin=1")
+  const before = await saved(page)
+  expect(before.hotspots).toHaveLength(2)
+
+  await page.getByTestId("drop-pin-use-image-space").click()
+  const dialog = page.getByRole("alertdialog")
+  await expect(dialog).toContainText("Zone 2, x 0.02")
+  await expect(dialog).not.toContainText("Zone 1")
+  expect(await saved(page)).toEqual(before)
+
+  await dialog.getByRole("button", { name: "Abbrechen" }).click()
+  await expect(dialog).toHaveCount(0)
+  expect(await saved(page)).toEqual(before)
+
+  await page.getByTestId("drop-pin-use-image-space").click()
+  await dialog.getByRole("button", { name: "Umstellen und löschen" }).click()
+  const after = await saved(page)
+  expect(after.hotspots).toHaveLength(1)
+  expect(after.hotspotSpace).toBe("image")
+})
+
+test("a legacy question switches to picture coordinates without moving the zone", async ({
+  page,
+}) => {
+  await open(page, "?w=0.1&space=frame")
+  const before = await zoneBox(page)
+  expect((await saved(page)).hotspotSpace).toBeUndefined()
+
+  await page.getByTestId("drop-pin-use-image-space").click()
+
+  expect((await saved(page)).hotspotSpace).toBe("image")
+  const after = await zoneBox(page)
+  expect(after.x).toBeCloseTo(before.x, 0)
+  expect(after.width).toBeCloseTo(before.width, 0)
+  await expect(page.getByTestId("drop-pin-use-image-space")).toHaveCount(0)
+})

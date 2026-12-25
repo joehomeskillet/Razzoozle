@@ -79,6 +79,7 @@ const Answers = ({
     segments,
     slotOptions,
     matchItems,
+    hotspotSpace,
     answerDeadlineAtServerMs,
   },
 }: Props) => {
@@ -866,6 +867,7 @@ const Answers = ({
           onSubmit={submitDropPin}
           disabled={submitted}
           imageUrl={media!.url}
+          coordSpace={hotspotSpace === "image" ? "image" : "frame"}
         />
       ) : isFillBlank || isMatching ? (
         <SlotDropdownBoard
