@@ -103,17 +103,11 @@ fn register_start_game(socket: &SocketRef, ctx: HandlerCtx) {
                                 .and_then(|v| v.as_bool())
                                 .unwrap_or(false);
 
-                        // #952: teamless players auto-assigned right before start (below) —
-                        // captured here so the NEW_PLAYER/UPDATE_LEADERBOARD broadcast can
-                        // fire after the game lock is released (mirrors balance_teams.rs).
-                        let mut auto_team_changes: Vec<(String, String)> = Vec::new();
-                        let mut auto_team_manager_socket_id = String::new();
-                        let mut auto_team_leaderboard: Vec<razzoozle_protocol::player::Player> =
-                            Vec::new();
-
-                        {
+                        let start_result = {
                             let mut game = game_ref.lock().unwrap();
-                            if game.is_outdated_host_command(&payload) {
+                            if game.engine.phase != GamePhase::ShowRoom
+                                || game.is_outdated_host_command(&payload)
+                            {
                                 info!("manager:startGame ignored: outdated, gameId={}", game_id);
                                 return Err(Refusal::Outdated);
                             }
@@ -200,10 +194,19 @@ fn register_start_game(socket: &SocketRef, ctx: HandlerCtx) {
                                         changes.len(),
                                         game_id
                                     );
-                                    auto_team_manager_socket_id = game.manager_socket_id.clone();
-                                    auto_team_leaderboard = game.players.clone();
+                                    if let Ok(sid) = game.manager_socket_id.parse() {
+                                        if let Some(mgr) = ctx.io.get_socket(sid) {
+                                            for player in &game.players {
+                                                if changes.iter().any(|(id, _)| id == &player.id) {
+                                                    mgr.emit(constants::manager::NEW_PLAYER, player).ok();
+                                                }
+                                            }
+                                        }
+                                    }
+                                    crate::socket::player::emit_leaderboard(
+                                        &ctx.io, game_id, &game.players,
+                                    );
                                 }
-                                auto_team_changes = changes;
                                 debug_assert!(
                                     experience::no_teamless_connected(&game.players),
                                     "Experience team-mode start left a connected player teamless (gameId={})",
@@ -285,31 +288,7 @@ fn register_start_game(socket: &SocketRef, ctx: HandlerCtx) {
                                     }
                                 }
                             }
-                        }
-
-                        // #952: propagate auto-assigned teams via the SAME broadcast
-                        // pattern manual team selection already uses (manager::balance_teams
-                        // register()) — NEW_PLAYER upsert per changed player + one full
-                        // UPDATE_LEADERBOARD to the room. No new event added.
-                        if !auto_team_changes.is_empty() {
-                            if let Ok(sid) = auto_team_manager_socket_id.parse() {
-                                if let Some(mgr) = ctx.io.get_socket(sid) {
-                                    for player in &auto_team_leaderboard {
-                                        if auto_team_changes.iter().any(|(id, _)| id == &player.id)
-                                        {
-                                            mgr.emit(constants::manager::NEW_PLAYER, player).ok();
-                                        }
-                                    }
-                                }
-                            }
-                            crate::socket::player::emit_leaderboard(
-                                &ctx.io, &game_id, &auto_team_leaderboard,
-                            );
-                        }
-
-                        let start_result = {
-                            let mut game = game_ref.lock().unwrap();
-                            game.engine.start()
+                            game.start()
                         };
 
                         match start_result {

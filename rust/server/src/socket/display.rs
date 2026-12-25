@@ -299,7 +299,7 @@ pub(super) fn emit_muted(socket: &SocketRef, game: &Game) {
         socket
             .emit(
                 constants::display::MUTED,
-                &serde_json::json!({ "muted": muted }),
+                &serde_json::json!({ "gameId": game.game_id, "muted": muted }),
             )
             .ok();
     }
@@ -458,7 +458,8 @@ pub(crate) async fn resend_join_snapshot(
     registry: &tokio::sync::RwLock<crate::state::GameRegistry>,
     game_id: &str,
 ) -> bool {
-    let Some(game_ref) = registry.read().await.get_game_by_id(game_id) else {
+    let registry = registry.read().await;
+    let Some(game_ref) = registry.get_game_by_id(game_id) else {
         return false;
     };
     let game = game_ref.lock().unwrap();
@@ -683,7 +684,8 @@ pub fn register(socket: &SocketRef, ctx: HandlerCtx) {
             ops.spawn(async move {
                 let text = |key| payload.get(key).and_then(|v| v.as_str()).unwrap_or("");
                 let game_id = text("gameId");
-                let Some(game_ref) = ctx.registry.read().await.get_game_by_id(game_id) else {
+                let registry = ctx.registry.read().await;
+                let Some(game_ref) = registry.get_game_by_id(game_id) else {
                     emit_pair_error(&socket, "errors:game.notFound");
                     return;
                 };
@@ -737,7 +739,7 @@ pub fn register(socket: &SocketRef, ctx: HandlerCtx) {
     socket.on(constants::display::SET_MUTED, {
         let ops = SocketOps::of(socket);
 
-        move |Data::<serde_json::Value>(payload)| {
+        move |socket: SocketRef, Data::<serde_json::Value>(payload)| {
             let ctx = ctx.clone();
             ops.spawn(async move {
                 let (Some(game_id), Some(muted)) = (
@@ -747,12 +749,22 @@ pub fn register(socket: &SocketRef, ctx: HandlerCtx) {
                     return;
                 };
                 let user = ctx.require_user().await;
-                let Some(game_ref) = ctx.registry.read().await.get_game_by_id(game_id) else {
+                let registry = ctx.registry.read().await;
+                let Some(game_ref) = registry.get_game_by_id(game_id) else {
                     return;
                 };
                 let mut game = game_ref.lock().unwrap();
-                if !is_verified_host(&game, &payload, &ctx.client_id, user.as_ref()) {
-                    warn!("display:setMuted denied: gameId={game_id} check=is_verified_host");
+                let verified = match payload.get("hostToken") {
+                    None | Some(serde_json::Value::Null) => user.as_ref().is_some_and(|user| {
+                        user.role == "admin" || Some(user.user_id) == game.owner_user_id
+                    }),
+                    Some(token) => token.as_str() == Some(game.host_token.as_str()),
+                };
+                if !socket.connected()
+                    || game.manager_socket_id != socket.id.to_string()
+                    || !verified
+                {
+                    warn!("display:setMuted denied: gameId={game_id} check=host_socket_or_proof");
                     return;
                 }
                 game.display_muted = Some(muted);
@@ -760,7 +772,7 @@ pub fn register(socket: &SocketRef, ctx: HandlerCtx) {
                     .to(format!("display:{game_id}"))
                     .emit(
                         constants::display::MUTED,
-                        &serde_json::json!({ "muted": muted }),
+                        &serde_json::json!({ "gameId": game_id, "muted": muted }),
                     )
                     .ok();
             });
@@ -1137,9 +1149,21 @@ mod tests {
     #[tokio::test]
     async fn host_sound_switch_reaches_present_and_later_displays() {
         let fixture = DisplayFixture::new(4, false).await;
+        register(
+            &fixture.sockets[1],
+            HandlerCtx {
+                registry: fixture.registry.clone(),
+                io: fixture.io.clone(),
+                client_id: "beamer".into(),
+                db_pool: None,
+                session_token: Some(crate::socket::p1_test_session(1, "user")),
+                satellite_token: None,
+                user_cache: Arc::new(RwLock::new(None)),
+            },
+        );
         fixture.join_by_pin(1).await;
         let muted = |events: &[(String, serde_json::Value)]| {
-            payload(events, constants::display::MUTED).map(|data| data["muted"] == true)
+            payload(events, constants::display::MUTED).and_then(|data| data["muted"].as_bool())
         };
 
         // Neither a stranger nor the display itself may switch it.
@@ -1176,6 +1200,91 @@ mod tests {
         for index in [1, 2] {
             assert_eq!(muted(&fixture.events_so_far(index).await), Some(false));
         }
+
+        // A legacy game's matching browser ID does not establish ownership.
+        fixture
+            .registry
+            .read()
+            .await
+            .get_game_by_id(&fixture.game_id)
+            .unwrap()
+            .lock()
+            .unwrap()
+            .owner_user_id = None;
+        register(
+            &fixture.sockets[0],
+            HandlerCtx {
+                registry: fixture.registry.clone(),
+                io: fixture.io.clone(),
+                client_id: "host-client".into(),
+                db_pool: None,
+                session_token: Some(crate::socket::p1_test_session(1, "user")),
+                satellite_token: None,
+                user_cache: Arc::new(RwLock::new(None)),
+            },
+        );
+        fixture.clients[0]
+            .emit(constants::display::SET_MUTED, json!({ "gameId": fixture.game_id, "muted": true }))
+            .await;
+        assert_eq!(muted(&fixture.events_so_far(1).await), None);
+        switch(true).await;
+        assert_eq!(muted(&fixture.events_so_far(1).await), Some(true));
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn reconnect_attaches_before_an_overlapping_game_removal() {
+        let fixture = DisplayFixture::new(2, false).await;
+        fixture.register_as(1, "beamer");
+        let game_ref = fixture
+            .registry
+            .read()
+            .await
+            .get_game_by_id(&fixture.game_id)
+            .unwrap();
+        let token = game_ref.lock().unwrap().add_display_pairing(
+            "beamer".into(),
+            "old-socket".into(),
+            "Hall".into(),
+        );
+
+        // Pause reconnect after token validation but before its room join.
+        let (ready, locked) = tokio::sync::oneshot::channel();
+        let (release, released) = tokio::sync::oneshot::channel();
+        let hold_pairing = tokio::task::spawn_blocking(move || {
+            let _pairing = PAIRING_REGISTRY.lock().unwrap();
+            ready.send(()).unwrap();
+            let _ = released.blocking_recv();
+        });
+        locked.await.unwrap();
+        fixture.clients[1]
+            .emit(
+                constants::display::RECONNECT,
+                json!({ "gameId": fixture.game_id, "token": token }),
+            )
+            .await;
+        let reached_pairing = tokio::time::timeout(std::time::Duration::from_secs(2), async {
+            while game_ref.try_lock().is_ok() {
+                tokio::task::yield_now().await;
+            }
+        })
+        .await;
+        let can_remove_during_attach = fixture.registry.try_write().is_ok();
+        release.send(()).unwrap();
+        hold_pairing.await.unwrap();
+        reached_pairing.expect("reconnect never reached the room join");
+        assert!(
+            !can_remove_during_attach,
+            "registry can remove the game during reconnect"
+        );
+
+        crate::socket::manager::games_list::remove_game_and_reset(
+            &fixture.registry,
+            &fixture.io,
+            &fixture.game_id,
+        )
+        .await;
+        let events = wait_for(&fixture.clients[1], constants::game::RESET).await;
+        assert!(payload(&events, constants::display::PAIR_SUCCESS).is_some());
     }
 
     #[tokio::test]

@@ -56,11 +56,16 @@ pub(crate) fn smallest_team(players: &[(bool, Option<&str>)]) -> &'static str {
     TEAMS[smallest_of(&[0, 1, 2, 3], &team_counts(players))]
 }
 
-/// Team for a player who joins a running game: the smallest one in use, so that
-/// nobody plays alone in a team the game started without.
-pub(crate) fn smallest_team_in_use(players: &[(bool, Option<&str>)]) -> &'static str {
+/// Pick the smallest team among the original teams, including now-empty teams.
+pub(crate) fn smallest_team_in_use(
+    players: &[(bool, Option<&str>)],
+    starting_teams: [bool; TEAMS.len()],
+) -> Option<&'static str> {
     let counts = team_counts(players);
-    TEAMS[smallest_of(&open_teams(&counts), &counts)]
+    (0..TEAMS.len())
+        .filter(|&i| starting_teams[i])
+        .min_by_key(|&i| counts[i])
+        .map(|i| TEAMS[i])
 }
 
 /// Numeric-aware player-id order (numeric ids by value; else lexicographic).
@@ -165,11 +170,24 @@ pub(crate) fn plan_fill_teamless(
 }
 
 pub fn register(socket: &SocketRef, ctx: HandlerCtx) {
+    register_with_leaderboard(socket, ctx, crate::socket::player::emit_leaderboard);
+}
+
+fn register_with_leaderboard(
+    socket: &SocketRef,
+    ctx: HandlerCtx,
+    emit_leaderboard: impl Fn(&socketioxide::SocketIo, &str, &[razzoozle_protocol::player::Player])
+        + Clone
+        + Send
+        + Sync
+        + 'static,
+) {
     socket.on(constants::manager::BALANCE_TEAMS, {
         let ctx = ctx.clone();
 
         move |socket: SocketRef, ack: AckSender, Data::<serde_json::Value>(payload)| {
             let ctx = ctx.clone();
+            let emit_leaderboard = emit_leaderboard.clone();
 
             answer_host_command(ack, async move {
                 let user = match ctx.require_user().await {
@@ -205,7 +223,7 @@ pub fn register(socket: &SocketRef, ctx: HandlerCtx) {
                     return Err(Refusal::GameNotFound);
                 };
 
-                let (changes, manager_socket_id, leaderboard) = {
+                {
                     let mut game = game_ref.lock().unwrap();
                     if !is_game_host(&game, &payload, &ctx.client_id, Some(&user)) {
                         warn!(
@@ -260,23 +278,18 @@ pub fn register(socket: &SocketRef, ctx: HandlerCtx) {
                             }
                         }
                     }
-                    let manager_socket_id = game.manager_socket_id.clone();
-                    let leaderboard = game.players.clone();
-                    (changes, manager_socket_id, leaderboard)
-                };
-
-                // Broadcast each changed player to manager (NEW_PLAYER upsert) + full roster.
-                if let Ok(sid) = manager_socket_id.parse() {
-                    if let Some(mgr) = ctx.io.get_socket(sid) {
-                        for player in &leaderboard {
-                            if changes.iter().any(|(id, _)| id == &player.id) {
-                                mgr.emit(constants::manager::NEW_PLAYER, player).ok();
+                    if let Ok(sid) = game.manager_socket_id.parse() {
+                        if let Some(mgr) = ctx.io.get_socket(sid) {
+                            for player in &game.players {
+                                if changes.iter().any(|(id, _)| id == &player.id) {
+                                    mgr.emit(constants::manager::NEW_PLAYER, player).ok();
+                                }
                             }
                         }
                     }
+                    // Publish before another team choice can change the roster.
+                    emit_leaderboard(&ctx.io, &game_id, &game.players);
                 }
-
-                crate::socket::player::emit_leaderboard(&ctx.io, &game_id, &leaderboard);
                 Ok(())
             });
         }
@@ -286,6 +299,78 @@ pub fn register(socket: &SocketRef, ctx: HandlerCtx) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn balance_publishes_before_a_new_team_selection_can_change_the_roster() {
+        use crate::socket::status_emit::tests::PollingSocketClient;
+        use crate::state::{GameRegistry, QuizFixture};
+        use serde_json::json;
+        use std::sync::Arc;
+        use tokio::sync::RwLock;
+
+        let (client, io, socket, server) = PollingSocketClient::connect().await;
+        let _server = crate::socket::test_support::AbortOnDrop(server);
+        let quiz = QuizFixture::load().unwrap();
+        let mut registry = GameRegistry::new(&None, quiz.clone()).await;
+        registry.reload_quizzes(std::collections::HashMap::from([("quiz".into(), quiz)]));
+        let (game_id, ..) = registry
+            .create_game(
+                socket.id.to_string(),
+                Some("quiz".into()),
+                "host".into(),
+                Some(1),
+                false,
+                json!({ "enabled": false }),
+                None,
+            )
+            .unwrap();
+        let game_ref = registry.get_game_by_id(&game_id).unwrap();
+        {
+            let mut game = game_ref.lock().unwrap();
+            game.selected_modes.team_mode = Some(true);
+            game.add_player("mia".into(), "mia".into(), "Mia".into(), None)
+                .unwrap();
+            game.players[0].team_id = Some("green".into());
+            game.add_player("ben".into(), "ben".into(), "Ben".into(), None)
+                .unwrap();
+        }
+
+        let (published, mut observed) = tokio::sync::mpsc::unbounded_channel();
+        register_with_leaderboard(
+            &socket,
+            HandlerCtx {
+                registry: Arc::new(RwLock::new(registry)),
+                io,
+                client_id: "host".into(),
+                db_pool: None,
+                session_token: Some(crate::socket::p1_test_session(1, "user")),
+                satellite_token: None,
+                user_cache: Arc::new(RwLock::new(None)),
+            },
+            move |io, game_id, leaderboard| {
+                published
+                    .send((game_ref.try_lock().is_err(), leaderboard[1].team_id.clone()))
+                    .unwrap();
+                crate::socket::player::emit_leaderboard(io, game_id, leaderboard);
+            },
+        );
+
+        client
+            .emit_with_ack(
+                constants::manager::BALANCE_TEAMS,
+                Some(json!({ "gameId": game_id })),
+            )
+            .await;
+        let (locked, team) = tokio::time::timeout(std::time::Duration::from_secs(2), observed.recv())
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(team.as_deref(), Some("red"));
+        assert!(
+            locked,
+            "a player can change teams before the balanced roster is published"
+        );
+    }
 
     fn snap<'a>(rows: &'a [(&str, bool, Option<&'a str>)]) -> Vec<(bool, Option<&'a str>)> {
         rows.iter().map(|(_, c, t)| (*c, *t)).collect()

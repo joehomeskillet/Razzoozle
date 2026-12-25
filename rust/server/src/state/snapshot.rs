@@ -1,5 +1,5 @@
 use crate::socket::lifecycle::PendingGameResult;
-use crate::state::{AnswerWindow, Game, GameRegistry, PlayerItemInventory, PyramidSpawnState};
+use crate::state::{AnswerWindow, Game, GameRegistry, PlayerItemInventory, PyramidSpawnState, TEAMS};
 use razzoozle_engine::state::GamePhase;
 use razzoozle_protocol::experience::FinalResultsProjection;
 use razzoozle_protocol::status::ScoringMode;
@@ -39,7 +39,8 @@ use tracing::{info, warn};
 // v16: Persist answer randomization (older snapshots default to false), and
 // playerIdentifierHashes keeps student IDs separate from the wire roster.
 // v17: Persist missed scored questions. Older snapshots have no missed counter.
-const SNAPSHOT_VERSION: u32 = 17;
+// v18: Persist starting teams, display pairings and the host's display mute setting.
+const SNAPSHOT_VERSION: u32 = 18;
 
 /// Get the snapshot directory path. Uses CONFIG_PATH env var or falls back to relative path.
 pub fn snapshot_dir() -> PathBuf {
@@ -255,6 +256,9 @@ pub fn game_to_snapshot(game: &Game) -> serde_json::Value {
     }
     // Set these separately: the json! literal above is at the macro recursion limit.
     snapshot["randomizeAnswers"] = serde_json::Value::Bool(game.engine.randomize_answers);
+    snapshot["startingTeams"] = serde_json::json!(game.starting_teams);
+    snapshot["displayPairings"] = serde_json::json!(game.display_pairings);
+    snapshot["displayMuted"] = serde_json::json!(game.display_muted);
     let identifier_hashes: std::collections::HashMap<_, _> = players
         .iter()
         .filter_map(|player| {
@@ -658,6 +662,13 @@ fn game_from_snapshot_with_version(
     let auto_mode = snap.get("autoMode")?.as_bool()?;
     let mut players: Vec<razzoozle_protocol::player::Player> =
         serde_json::from_value(snap.get("players")?.clone()).ok()?;
+    let starting_teams = snap
+        .get("startingTeams")
+        .and_then(|value| serde_json::from_value(value.clone()).ok())
+        // Older snapshots have only the saved roster to identify their teams.
+        .unwrap_or_else(|| {
+            TEAMS.map(|team| players.iter().any(|p| p.team_id.as_deref() == Some(team)))
+        });
     let quiz: razzoozle_protocol::quizz::Quizz =
         serde_json::from_value(snap.get("quizz")?.clone()).ok()?;
 
@@ -1080,8 +1091,12 @@ fn game_from_snapshot_with_version(
             .get("shuffledQuestionIndices")
             .and_then(|v| serde_json::from_value(v.clone()).ok()),
         pyramid_item_spawns: pyramid_item_spawns_from_json(snap.get("pyramidItemSpawns")),
-        display_pairings: Vec::new(),
-        display_muted: None,
+        starting_teams,
+        display_pairings: snap
+            .get("displayPairings")
+            .and_then(|value| serde_json::from_value(value.clone()).ok())
+            .unwrap_or_default(),
+        display_muted: snap.get("displayMuted").and_then(|value| value.as_bool()),
     };
 
     // Results saved before they named the winners: the game still knows them.
@@ -1476,6 +1491,36 @@ pub(super) async fn load_snapshot() -> RestoredSnapshot {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn display_pairing_survives_a_snapshot_without_its_plaintext_token() {
+        let mut game = Game::new(
+            "game-1".into(),
+            "123456".into(),
+            "mgr".into(),
+            "quiz".into(),
+            crate::state::QuizFixture::load().unwrap(),
+        );
+        let token = game.add_display_pairing("browser".into(), "old-socket".into(), "Hall".into());
+        game.display_muted = Some(true);
+        game.starting_teams = [true, false, true, false];
+        let snapshot = game_to_snapshot(&game);
+        assert!(!snapshot.to_string().contains(&token));
+        assert_eq!(
+            snapshot["displayPairings"][0]["tokenHash"],
+            crate::db::users::hash_token(&token)
+        );
+        assert!(snapshot["displayPairings"][0].get("socketId").is_none());
+        let mut restored = game_from_snapshot(&snapshot).unwrap();
+        assert_eq!(restored.display_muted, Some(true));
+        assert_eq!(restored.starting_teams, game.starting_teams);
+        assert!(restored
+            .display_pairing_mut(&token, "other-browser")
+            .is_none());
+        let pairing = restored.display_pairing_mut(&token, "browser").unwrap();
+        assert_eq!(pairing.name, "Hall");
+        assert!(pairing.socket_id.is_empty());
+    }
 
     /// Test that player tokens are preserved through snapshot round-trip.
     /// WP-M Fix 1 validation: Tokens must survive serialization/deserialization.
@@ -1983,6 +2028,8 @@ mod tests {
         // Verify basic restoration
         assert_eq!(restored.game_id, "old-game");
         assert_eq!(restored.players.len(), 1);
+        assert!(restored.display_pairings.is_empty());
+        assert_eq!(restored.display_muted, None);
 
         // Verify new fields have sensible defaults
         assert_eq!(
@@ -2015,7 +2062,7 @@ mod tests {
     /// v17 adds the number of missed scored questions to the player recap.
     #[test]
     fn test_snapshot_version() {
-        assert_eq!(SNAPSHOT_VERSION, 17);
+        assert_eq!(SNAPSHOT_VERSION, 18);
     }
 
     fn restore_single_game_from_envelope(envelope: &serde_json::Value) -> Game {

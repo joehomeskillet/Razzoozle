@@ -46,7 +46,6 @@ vi.mock("@razzoozle/web/features/game/contexts/socket-context", () => ({
 vi.mock("@razzoozle/web/features/game/utils/firstCorrectSound", () => ({
   preloadFirstCorrectSound: vi.fn(),
 }))
-vi.mock("./AvToggles", () => ({ default: () => null }))
 vi.mock("@razzoozle/web/features/manager/components/DisplayControl", () => ({ default: () => null }))
 vi.mock("@razzoozle/web/features/manager/components/DisplayStatusCard", () => ({ default: () => null }))
 vi.mock("@razzoozle/web/features/manager/components/SimControl", () => ({ default: () => null }))
@@ -180,13 +179,13 @@ it("follows status changes in quick succession", async () => {
 type ButtonProps = { onClick: () => void; className: string; "aria-pressed"?: boolean }
 
 /** React props of the first host button whose props match. */
-const hostButton = (name: string, node: DomElement = container): ButtonProps | undefined => {
+const hostButton = (name: string, node: DomElement = container, value?: string): ButtonProps | undefined => {
   if (node.nodeType !== 1) return undefined
   const key = Object.keys(node).find((candidate) => candidate.startsWith("__reactProps"))
   const props = (key ? Reflect.get(node, key) : {}) as ButtonProps
-  if (name in props && node.tagName === "BUTTON") return props
+  if (name in props && node.tagName === "BUTTON" && (value === undefined || Reflect.get(props, name) === value)) return props
   for (const child of node.children) {
-    const found = hostButton(name, child as DomElement)
+    const found = hostButton(name, child as DomElement, value)
     if (found) return found
   }
 
@@ -227,7 +226,7 @@ it("sends no host command while offline and lets a lost click be repeated", asyn
   expect(nextBlocked()).toBe(false)
 })
 
-it("tells the displays about the host's sound switch, again after every reconnect", async () => {
+it("updates the beamer only from an explicit host sound switch", async () => {
   const wrapper = async (isConnected: boolean, props: { manager?: boolean; controls?: boolean }) => {
     connection.isConnected = isConnected
     await act(async () => root.render(<GameWrapper statusName={STATUS.SHOW_ROOM} {...props} />))
@@ -239,7 +238,7 @@ it("tells the displays about the host's sound switch, again after every reconnec
   const switched = (muted: boolean) => ({ gameId: "game-a", muted })
   connection.socket.emit.mockClear()
   useManagerStore.setState({ gameId: "game-a", awaitingSync: false })
-  useSoundStore.setState({ muted: true })
+  useSoundStore.setState({ muted: true, localMuted: true })
 
   // Phones and displays have their own switch or follow the host's.
   await wrapper(true, {})
@@ -247,17 +246,16 @@ it("tells the displays about the host's sound switch, again after every reconnec
   expect(sent()).toEqual([])
 
   await wrapper(true, { manager: true })
-  expect(sent()).toEqual([switched(true)])
-  await act(async () => useSoundStore.getState().toggle())
-  expect(sent()).toEqual([switched(true), switched(false)])
+  expect(sent()).toEqual([])
+  await act(async () => hostButton("aria-label", container, "game:controls.unmute")!.onClick())
+  expect(sent()).toEqual([switched(false)])
 
   await wrapper(false, { manager: true })
   await act(async () => useSoundStore.getState().toggle())
-  expect(sent()).toHaveLength(2)
   await wrapper(true, { manager: true })
-  expect(sent().slice(2)).toEqual([switched(true)])
+  expect(sent()).toEqual([switched(false)])
 
-  useSoundStore.setState({ muted: false })
+  useSoundStore.setState({ muted: false, localMuted: false })
   useManagerStore.setState({ gameId: null })
 })
 

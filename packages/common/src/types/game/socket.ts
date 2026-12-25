@@ -715,7 +715,7 @@ export interface ServerToClientEvents {
   // displayToken: only for a display paired by code, to come back on its own.
   [EVENTS.DISPLAY.PAIR_SUCCESS]: (_data: { gameId: string; displayToken?: string }) => void
   [EVENTS.DISPLAY.PAIR_ERROR]: (_message: string) => void
-  [EVENTS.DISPLAY.MUTED]: (_data: { muted: boolean }) => void
+  [EVENTS.DISPLAY.MUTED]: (_data: { gameId: string; muted: boolean }) => void
 
   // WP-15 — display live status (manager-facing). lastPingAt is epoch seconds
   // (dayjs().unix()), matching DisplayPairing.createdAt; manager renders relative.
