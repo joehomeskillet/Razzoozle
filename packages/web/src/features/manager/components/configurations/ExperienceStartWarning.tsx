@@ -1,10 +1,8 @@
 import { EVENTS } from "@razzoozle/common/constants"
 import type { ServerToClientEvents } from "@razzoozle/common/types/game/socket"
 import AlertDialog from "@razzoozle/web/components/AlertDialog"
-import {
-  useEvent,
-  useSocket,
-} from "@razzoozle/web/features/game/contexts/socket-context"
+import { useEvent } from "@razzoozle/web/features/game/contexts/socket-context"
+import { useHostCommand } from "@razzoozle/web/features/game/hooks/useHostCommand"
 import { useState } from "react"
 import toast from "react-hot-toast"
 import { useTranslation } from "react-i18next"
@@ -74,7 +72,7 @@ interface ExperienceStartWarningProps {
  * socket-direct to the starting manager, so displays/players never see it.
  */
 const ExperienceStartWarning = ({ gameId }: ExperienceStartWarningProps) => {
-  const { socket } = useSocket()
+  const { sendCommand } = useHostCommand()
   const { t } = useTranslation()
   const [warning, setWarning] = useState<StartWarningPayload | null>(null)
 
@@ -101,11 +99,11 @@ const ExperienceStartWarning = ({ gameId }: ExperienceStartWarningProps) => {
   })
 
   const handleConfirm = () => {
-    socket.emit(EVENTS.MANAGER.START_GAME, {
+    const sent = sendCommand(EVENTS.MANAGER.START_GAME, {
       gameId: gameId ?? undefined,
       confirmed: true,
     })
-    setWarning(null)
+    if (sent) setWarning(null)
   }
 
   return (

@@ -31,7 +31,7 @@ const h = vi.hoisted(() => {
 
   return {
     handlers,
-    socket: { connected: true, emit: vi.fn() },
+    socket: { connected: true, id: "socket-1", emit: vi.fn() },
     navigate: vi.fn(),
     replaceLocation: vi.fn(),
     toastError: vi.fn(),
@@ -47,6 +47,7 @@ const h = vi.hoisted(() => {
       onOpenChange: (open: boolean) => void
     },
     hostConfirm: null as null | (() => void),
+    hostNext: null as null | (() => boolean | void),
     pinInput: null as null | { onChange: (value: string) => void },
     answerMounts: 0,
   }
@@ -118,7 +119,11 @@ vi.mock("@razzoozle/web/features/game/utils/constants", async (original) => ({
 }))
 
 vi.mock("@razzoozle/web/features/game/components/GameWrapper", () => ({
-  default: ({ children }: { children?: ReactNode }) => children,
+  default: (props: { children?: ReactNode; onNext?: () => boolean | void }) => {
+    h.hostNext = props.onNext ?? null
+
+    return props.children
+  },
 }))
 vi.mock("@razzoozle/web/features/game/components/PluginRenderSlot", () => ({
   default: () => null,
@@ -301,6 +306,7 @@ beforeEach(() => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true)
   h.handlers.clear()
   h.socket.connected = true
+  h.socket.id = "socket-1"
   h.blocker = { status: "idle" }
   h.playerDialog = null
   h.hostDialog = null
@@ -340,6 +346,54 @@ describe("host route", () => {
       [EVENTS.MANAGER.RECONNECT, { gameId: "game-a" }],
     ])
     expect(allText(container)).toContain("common:connecting")
+  })
+
+  it("sends no command between a connection loss and the server's current state", () => {
+    openRunningGame()
+    const next = () => {
+      let sentIt: boolean | void = undefined
+      act(() => {
+        sentIt = h.hostNext?.()
+      })
+
+      return sentIt
+    }
+    const show = (name: string) =>
+      receive(EVENTS.MANAGER.SUCCESS_RECONNECT, {
+        gameId: "game-a",
+        status: { name, data: { question: "Q" } },
+        players: [],
+        currentQuestion: { current: 1, total: 2 },
+      })
+    show(STATUS.SHOW_LEADERBOARD)
+    h.socket.emit.mockClear()
+
+    h.socket.connected = false
+    mount(hostRoute)
+    expect(next()).toBe(false)
+    expect(h.toastError).toHaveBeenLastCalledWith(
+      "errors:connection.offline",
+      expect.anything(),
+    )
+
+    // Back online, but still on the old screen until the server has answered.
+    h.socket.connected = true
+    h.socket.id = "socket-2"
+    receive("connect")
+    expect(next()).toBe(false)
+    expect(h.socket.emit.mock.calls).toEqual([
+      [
+        EVENTS.MANAGER.RECONNECT,
+        { gameId: "game-a", previousSocketId: "socket-1" },
+      ],
+    ])
+
+    show(STATUS.SELECT_ANSWER)
+    expect(next()).toBe(true)
+    expect(sent(EVENTS.MANAGER.NEXT_QUESTION)).toEqual([])
+    expect(sent(EVENTS.MANAGER.ABORT_QUIZ)).toEqual([
+      [EVENTS.MANAGER.ABORT_QUIZ, { gameId: "game-a" }],
+    ])
   })
 
   it("does not tell the server to leave when the route is merely left", () => {

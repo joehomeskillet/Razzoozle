@@ -26,7 +26,7 @@ vi.mock("react-i18next", () => ({
 }))
 
 vi.mock("@razzoozle/web/features/game/contexts/socket-context", () => ({
-  useSocket: () => ({ socket: { emit } }),
+  useSocket: () => ({ socket: { emit }, isConnected: true }),
 }))
 
 import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"

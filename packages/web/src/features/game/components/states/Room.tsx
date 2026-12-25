@@ -5,10 +5,8 @@ import type { ManagerStatusDataMap } from "@razzoozle/common/types/game/status"
 import defaultLogo from "@razzoozle/web/assets/logo.svg"
 import Avatar from "@razzoozle/web/components/Avatar"
 import { Sparkle4 } from "@razzoozle/web/components/CreamBackdrop"
-import {
-  useEvent,
-  useSocket,
-} from "@razzoozle/web/features/game/contexts/socket-context"
+import { useEvent } from "@razzoozle/web/features/game/contexts/socket-context"
+import { useHostCommand } from "@razzoozle/web/features/game/hooks/useHostCommand"
 import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
 import { useThemeStore } from "@razzoozle/web/features/theme/store"
 import { buildJoinUrl, resolveJoinBase } from "@razzoozle/web/features/game/utils/joinUrl"
@@ -39,7 +37,7 @@ interface Props {
 const Room = ({ data, controls = true }: Props) => {
   const { text, inviteCode, totalPlayers: snapshotTotal } = data
   const { gameId } = useManagerStore()
-  const { socket } = useSocket()
+  const { sendCommand } = useHostCommand()
   // Host override aware (desktop/relay) — falls back to window.location.origin.
   const webUrl = resolveJoinBase()
   const { players, totalPlayers } = useManagerStore()
@@ -103,7 +101,7 @@ const Room = ({ data, controls = true }: Props) => {
       return
     }
 
-    socket.emit(EVENTS.MANAGER.KICK_PLAYER, {
+    sendCommand(EVENTS.MANAGER.KICK_PLAYER, {
       gameId,
       playerId,
     })
@@ -113,7 +111,7 @@ const Room = ({ data, controls = true }: Props) => {
     if (!gameId) {
       return
     }
-    socket.emit(EVENTS.MANAGER.BALANCE_TEAMS, { gameId })
+    sendCommand(EVENTS.MANAGER.BALANCE_TEAMS, { gameId })
   }
 
   const teamsUnbalanced = isTeamsUnbalanced(playerList)

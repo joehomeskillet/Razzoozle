@@ -6,6 +6,7 @@ import Loader from "@razzoozle/web/components/Loader"
 import { ExperienceDisplay } from "@razzoozle/web/features/game/components/display/ExperienceDisplay"
 import GameWrapper from "@razzoozle/web/features/game/components/GameWrapper"
 import { useSocket } from "@razzoozle/web/features/game/contexts/socket-context"
+import { useHostCommand } from "@razzoozle/web/features/game/hooks/useHostCommand"
 import { useBackConfirmation } from "@razzoozle/web/features/game/hooks/useBackConfirmation"
 import Podium from "@razzoozle/web/features/game/components/states/Podium"
 import { useManagerGameSession } from "@razzoozle/web/features/game/hooks/useManagerGameSession"
@@ -90,6 +91,7 @@ const ManagerGamePage = () => {
   const navigate = useNavigate()
   const { gameId: gameIdParam } = useParams({ from: "/party/manager/$gameId" })
   const { socket } = useSocket()
+  const { sendCommand } = useHostCommand()
   const { gameId, reset, terminalView } = useManagerStore()
   const { setQuestionStates } = useQuestionStore()
   const { t } = useTranslation()
@@ -118,7 +120,8 @@ const ManagerGamePage = () => {
   const backConfirmation = useBackConfirmation(Boolean(status))
 
   // The only place that tells the server the host is gone for good. Merely
-  // leaving the route must not park or end the running game.
+  // leaving the route must not park or end the running game. Not a command to a
+  // phase: sent offline, it may and should still arrive after the reconnect.
   const performExit = () => {
     hasLeftRef.current = true
     socket.emit(EVENTS.MANAGER.LEAVE, { gameId: gameIdParam })
@@ -157,7 +160,7 @@ const ManagerGamePage = () => {
     }
 
     if (isKeyOf(MANAGER_SKIP_EVENTS, status.name)) {
-      socket.emit(MANAGER_SKIP_EVENTS[status.name], { gameId })
+      return sendCommand(MANAGER_SKIP_EVENTS[status.name], { gameId })
     }
   }
 
@@ -168,7 +171,7 @@ const ManagerGamePage = () => {
     if (!gameId) {
       return
     }
-    socket.emit(EVENTS.MANAGER.SHOW_LEADERBOARD, { gameId })
+    sendCommand(EVENTS.MANAGER.SHOW_LEADERBOARD, { gameId })
   }
 
   if (!status) {

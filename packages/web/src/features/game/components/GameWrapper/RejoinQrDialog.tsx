@@ -3,7 +3,7 @@ import { EVENTS } from "@razzoozle/common/constants"
 import type { Status } from "@razzoozle/common/types/game/status"
 import { STATUS } from "@razzoozle/common/types/game/status"
 import Button from "@razzoozle/web/components/Button"
-import { useSocket } from "@razzoozle/web/features/game/contexts/socket-context"
+import { useHostCommand } from "@razzoozle/web/features/game/hooks/useHostCommand"
 import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
 import { buildJoinUrl } from "@razzoozle/web/features/game/utils/joinUrl"
 import { useOnClickOutside } from "@razzoozle/web/hooks/useOnClickOutside"
@@ -18,7 +18,7 @@ type Props = {
 }
 
 const RejoinQrDialog = ({ inviteCode, statusName }: Props) => {
-  const { socket } = useSocket()
+  const { sendCommand } = useHostCommand()
   const { gameId } = useManagerStore()
   const { t } = useTranslation()
   const [qrOpen, setQrOpen] = useState(false)
@@ -32,10 +32,10 @@ const RejoinQrDialog = ({ inviteCode, statusName }: Props) => {
   const isPaused = statusName === STATUS.PAUSED
   const canPause = statusName === STATUS.SHOW_LEADERBOARD
   const pauseGame = () => {
-    socket.emit(EVENTS.MANAGER.PAUSE_GAME, { gameId: gameId ?? undefined })
+    sendCommand(EVENTS.MANAGER.PAUSE_GAME, { gameId: gameId ?? undefined })
   }
   const resumeGame = () => {
-    socket.emit(EVENTS.MANAGER.RESUME_GAME, { gameId: gameId ?? undefined })
+    sendCommand(EVENTS.MANAGER.RESUME_GAME, { gameId: gameId ?? undefined })
   }
 
   return (

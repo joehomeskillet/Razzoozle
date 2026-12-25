@@ -21,7 +21,7 @@ vi.mock("react-i18next", () => ({
 }))
 
 vi.mock("@razzoozle/web/features/game/contexts/socket-context", () => ({
-  useSocket: () => ({ socket: { emit } }),
+  useSocket: () => ({ socket: { emit }, isConnected: true }),
 }))
 
 vi.mock("@razzoozle/web/components/QRCode", () => ({

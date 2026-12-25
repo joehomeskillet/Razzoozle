@@ -11,7 +11,7 @@ import {
   GAME_STATE_COMPONENTS_MANAGER,
   isKeyOf,
 } from "@razzoozle/web/features/game/utils/constants"
-import { useEffect } from "react"
+import { useEffect, useRef } from "react"
 
 interface ManagerGameSessionOptions {
   // Extra work run inside the `connect` handler before the MANAGER.RECONNECT
@@ -51,9 +51,12 @@ export const useManagerGameSession = (
     shownGameId = gameId,
   } = options
   const { socket } = useSocket()
-  const { status, experienceTransition, setGameId, setStatus, setPlayers, setTotalPlayers, resetStatus, setExperienceTransition, setFlowerBattleWinnerTeamIds } =
+  const { status, experienceTransition, setGameId, setStatus, setPlayers, setTotalPlayers, resetStatus, setAwaitingSync, setExperienceTransition, setFlowerBattleWinnerTeamIds } =
     useManagerStore()
   const { setQuestionStates } = useQuestionStore()
+  // The last connection the server confirmed to this tab. After a network drop it
+  // may still be alive there; naming it lets the new connection replace it.
+  const confirmedSocketIdRef = useRef(socket.id)
 
   useEvent(EVENTS.EXPERIENCE.TRANSITION, (data: ExperienceTransition) => {
     setExperienceTransition(data)
@@ -82,7 +85,11 @@ export const useManagerGameSession = (
     onConnect?.()
 
     if (gameId) {
-      socket.emit(EVENTS.MANAGER.RECONNECT, { gameId })
+      setAwaitingSync(true)
+      socket.emit(EVENTS.MANAGER.RECONNECT, {
+        gameId,
+        previousSocketId: confirmedSocketIdRef.current,
+      })
     }
   })
 
@@ -102,6 +109,8 @@ export const useManagerGameSession = (
       players,
       currentQuestion,
     }) => {
+      confirmedSocketIdRef.current = socket.id
+      setAwaitingSync(false)
       setGameId(reconnectGameId)
       setStatus(reconnectStatus.name, reconnectStatus.data)
       setPlayers(players)

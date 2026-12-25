@@ -23,14 +23,18 @@ const frames = vi.hoisted(() => {
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({ t: (key: string) => key }),
 }))
+const connection = vi.hoisted(() => ({ isConnected: true, socket: { emit: vi.fn() } }))
 vi.mock("@razzoozle/web/features/game/contexts/socket-context", () => ({
-  useSocket: () => ({ isConnected: true, socket: { emit: vi.fn() } }),
+  useSocket: () => ({ ...connection }),
   useEvent: vi.fn(),
 }))
 vi.mock("@razzoozle/web/features/game/utils/firstCorrectSound", () => ({
   preloadFirstCorrectSound: vi.fn(),
 }))
 vi.mock("./AvToggles", () => ({ default: () => null }))
+vi.mock("@razzoozle/web/features/manager/components/DisplayControl", () => ({ default: () => null }))
+vi.mock("@razzoozle/web/features/manager/components/DisplayStatusCard", () => ({ default: () => null }))
+vi.mock("@razzoozle/web/features/manager/components/SimControl", () => ({ default: () => null }))
 
 import GameWrapper from "./GameWrapper"
 
@@ -137,4 +141,54 @@ it("follows status changes in quick succession", async () => {
   await wait(32)
   await show(STATUS.SELECT_ANSWER)
   await expectOnly(STATUS.SELECT_ANSWER)
+})
+
+type ButtonProps = { onClick: () => void; className: string; "aria-pressed"?: boolean }
+
+/** React props of the first host button whose props match. */
+const hostButton = (name: string, node: DomElement = container): ButtonProps | undefined => {
+  if (node.nodeType !== 1) return undefined
+  const key = Object.keys(node).find((candidate) => candidate.startsWith("__reactProps"))
+  const props = (key ? Reflect.get(node, key) : {}) as ButtonProps
+  if (name in props && node.tagName === "BUTTON") return props
+  for (const child of node.children) {
+    const found = hostButton(name, child as DomElement)
+    if (found) return found
+  }
+
+  return undefined
+}
+
+it("sends no host command while offline and lets a lost click be repeated", async () => {
+  const onNext = vi.fn(() => connection.isConnected)
+  const showHost = (isConnected: boolean) => {
+    connection.isConnected = isConnected
+
+    return act(async () =>
+      root.render(<GameWrapper statusName={STATUS.SHOW_LEADERBOARD} manager onNext={onNext} />),
+    )
+  }
+  const auto = () => hostButton("aria-pressed")!
+  const next = () => hostButton("data-testid")!
+  const nextBlocked = () => next().className.includes("pointer-events-none")
+
+  await showHost(false)
+  act(() => auto().onClick())
+  expect(connection.socket.emit).not.toHaveBeenCalled()
+  expect(auto()["aria-pressed"]).toBe(false)
+  act(() => next().onClick())
+  expect(onNext).toHaveBeenCalledOnce()
+  expect(nextBlocked()).toBe(false)
+
+  await showHost(true)
+  act(() => auto().onClick())
+  expect(connection.socket.emit).toHaveBeenCalledOnce()
+  expect(auto()["aria-pressed"]).toBe(true)
+  act(() => next().onClick())
+  expect(nextBlocked()).toBe(true)
+
+  // That click was lost with the connection; the button must not stay blocked.
+  await showHost(false)
+  await showHost(true)
+  expect(nextBlocked()).toBe(false)
 })

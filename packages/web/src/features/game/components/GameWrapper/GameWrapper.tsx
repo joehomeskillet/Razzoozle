@@ -13,6 +13,7 @@ import LowLatencyHealth from "@razzoozle/web/features/game/components/LowLatency
 import { getLowLatencyPref } from "@razzoozle/web/features/game/utils/lowLatencyPref"
 import { preloadFirstCorrectSound } from "@razzoozle/web/features/game/utils/firstCorrectSound"
 import { useAudioUnlock } from "@razzoozle/web/features/game/hooks/useAudioUnlock"
+import { useHostCommand } from "@razzoozle/web/features/game/hooks/useHostCommand"
 import { useWakeLock } from "@razzoozle/web/features/game/hooks/useWakeLock"
 import {
   useEvent,
@@ -60,7 +61,8 @@ type Props = PropsWithChildren & {
    * replaces it; classic/join/waiting keep the default top bar.
    */
   hidePlayerTopbar?: boolean
-  onNext?: () => void
+  /** Returns false when the command was not sent. */
+  onNext?: () => boolean | void
   onBack?: () => void
   /** Extra phase action, rendered next to the exit button. */
   toolbarAction?: ReactNode
@@ -102,7 +104,8 @@ const GameWrapper = ({
   presenterLayout = "normal",
   fullBleedCanvas = false,
 }: Props) => {
-  const { isConnected, socket } = useSocket()
+  const { isConnected } = useSocket()
+  const { ready, sendCommand } = useHostCommand()
   const { player } = usePlayerStore()
   const { gameId, inviteCode } = useManagerStore()
   const { questionStates, setQuestionStates } = useQuestionStore()
@@ -132,11 +135,11 @@ const GameWrapper = ({
 
   const toggleAuto = () => {
     const nextAuto = !autoOn
-    setAutoOn(nextAuto)
-    socket.emit(EVENTS.MANAGER.SET_AUTO, {
+    const sent = sendCommand(EVENTS.MANAGER.SET_AUTO, {
       gameId: gameId ?? undefined,
       auto: nextAuto,
     })
+    if (sent) setAutoOn(nextAuto)
   }
 
   const toggleFullscreen = () => {
@@ -168,13 +171,14 @@ const GameWrapper = ({
   })
 
   useEffect(() => {
-    // Clear any pending timeout when status changes (action succeeded)
+    // Clear any pending timeout when status changes (action succeeded) or the
+    // connection was replaced (a click lost with the old one can be repeated)
     if (timeoutRef.current) {
       clearTimeout(timeoutRef.current)
       timeoutRef.current = null
     }
     setIsDisabled(false)
-  }, [statusName])
+  }, [statusName, ready])
 
   // Preload the "champions" sting while the players answer: the result that may
   // need it comes next, and the lobby stays light.
@@ -183,6 +187,10 @@ const GameWrapper = ({
   }, [statusName])
 
   const handleNext = () => {
+    if (onNext?.() === false) {
+      return
+    }
+
     setIsDisabled(true)
     // Arm a timeout: if no new status arrives within ~5s, re-enable the button
     // so the host can retry instead of being permanently stuck. Clear the
@@ -191,7 +199,6 @@ const GameWrapper = ({
       setIsDisabled(false)
       timeoutRef.current = null
     }, 5000)
-    onNext?.()
   }
 
   const audience = audienceFromWrapperProps(manager, controls)

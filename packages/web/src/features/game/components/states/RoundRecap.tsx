@@ -25,10 +25,10 @@
 
 import { EVENTS } from "@razzoozle/common/constants"
 import type { ManagerStatusDataMap } from "@razzoozle/common/types/game/status"
-import { useSocket } from "@razzoozle/web/features/game/contexts/socket-context"
+import { useHostCommand } from "@razzoozle/web/features/game/hooks/useHostCommand"
 import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
 import RecapSequence from "@razzoozle/web/features/game/components/RecapSequence"
-import { useCallback } from "react"
+import { useCallback, useState } from "react"
 
 interface Props {
   data: ManagerStatusDataMap["SHOW_ROUND_RECAP"]
@@ -36,17 +36,23 @@ interface Props {
 }
 
 const RoundRecap = ({ data: { roundRecap }, controls = true }: Props) => {
-  const { socket } = useSocket()
+  const { sendCommand } = useHostCommand()
   const { gameId } = useManagerStore()
+  // RecapSequence completes once per mount. An unsent advance starts it again,
+  // otherwise the host would have no way off this screen after an outage.
+  const [attempt, setAttempt] = useState(0)
 
   const handleComplete = useCallback(() => {
     if (!gameId) return
-    socket.emit(EVENTS.MANAGER.SHOW_LEADERBOARD, { gameId })
-  }, [socket, gameId])
+    if (!sendCommand(EVENTS.MANAGER.SHOW_LEADERBOARD, { gameId })) {
+      setAttempt((count) => count + 1)
+    }
+  }, [sendCommand, gameId])
 
   return (
     <div data-testid="round-recap" className="relative flex h-full w-full flex-1 flex-col">
       <RecapSequence
+        key={attempt}
         roundAwards={roundRecap}
         controls={controls}
         onComplete={controls ? handleComplete : undefined}
