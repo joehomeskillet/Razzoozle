@@ -10,20 +10,17 @@ export const MAX_UPLOAD_BYTES = 8 * 1024 * 1024
 // five `group`s into two cards keeps the editor compact. Order within a card
 // follows THEME_TOKENS so it matches the SKELETON.md doc + applyTheme loop.
 export const TOKEN_CARDS: Array<{
-  /** Stable i18n suffix + dev-default heading. */
+  /** Stable i18n suffix for the heading. */
   key: string
-  defaultTitle: string
   /** THEME_TOKENS `group` values rendered in this card, in order. */
   groups: string[]
 }> = [
   {
     key: "teamsTiers",
-    defaultTitle: "Teams & Tiers",
     groups: ["Teams", "Tiers"],
   },
   {
     key: "statesMisc",
-    defaultTitle: "States & Misc",
     groups: ["State", "Rank", "Misc"],
   },
 ]

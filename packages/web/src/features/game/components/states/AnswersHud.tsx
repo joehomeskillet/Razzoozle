@@ -87,12 +87,13 @@ const AnswersHud = ({
       return
     }
 
+    const maxSeconds = Number.isFinite(totalTime) ? Math.ceil(totalTime) : Infinity
     const tick = () => {
       const serverNowEstimate = monoNow() + (clockOffsetMs || 0)
       const remainingMs = answerDeadlineAtServerMs - serverNowEstimate
-      // Crash-guarded clamp: never negative, never NaN.
+      // The clock can lag after standby. Keep the number within the question time.
       const remainingSec = Number.isFinite(remainingMs)
-        ? Math.max(0, Math.ceil(remainingMs / 1000))
+        ? Math.max(0, Math.min(maxSeconds, Math.ceil(remainingMs / 1000)))
         : cooldown
       setCooldown(remainingSec)
     }
@@ -103,7 +104,7 @@ const AnswersHud = ({
     return () => clearInterval(id)
     // serverNowMs restarts the timer on a re-anchored question.
     // oxlint-disable-next-line react-hooks/exhaustive-deps
-  }, [serverCountdown, answerDeadlineAtServerMs, serverNowMs, clockOffsetMs])
+  }, [serverCountdown, answerDeadlineAtServerMs, serverNowMs, clockOffsetMs, totalTime])
 
   // A replay can update the remaining time while the question stays mounted.
   useEffect(() => {

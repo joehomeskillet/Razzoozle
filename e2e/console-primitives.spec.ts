@@ -455,6 +455,197 @@ test("game mode sections follow the page heading", async ({ page }) => {
   await expect(panel.getByRole("heading", { level: 2 })).toHaveCount(6)
 })
 
+test.describe("DP17 console settings", () => {
+  const phone = { width: 390, height: 844 }
+  const desktop = { width: 1366, height: 768 }
+  const tablet = { width: 820, height: 1180 }
+  const wide = { width: 1920, height: 1080 }
+
+  const capture = async (
+    page: Page,
+    name: string,
+    viewports: (typeof phone)[],
+    align?: (page: Page) => Promise<unknown>,
+  ) => {
+    const dir = process.env.DP17_SHOTS_DIR
+    if (!dir) return
+    for (const viewport of viewports) {
+      await page.setViewportSize(viewport)
+      await align?.(page)
+      await page.screenshot({ path: path.join(dir, `${name}-${viewport.width}.png`) })
+    }
+  }
+
+  const serveUsers = (page: Page, role = "lehrkraft") => {
+    let status = 200
+    const users = [
+      { id: 1, username: "ada", role, active: true, created_at: "2026-01-01" },
+      { id: 2, username: "ben", role: "user", active: true, created_at: "2026-01-02" },
+    ]
+    return {
+      route: page.route(`${ORIGIN}/api/users`, (route) =>
+        route.fulfill({ status, json: status === 200 ? users : {} }),
+      ),
+      setStatus: (value: number) => { status = value },
+    }
+  }
+
+  const useLanguage = (page: Page, language: string) =>
+    page.route(`${ORIGIN}/manager/**`, (route) => route.fulfill({
+      contentType: "text/html",
+      body: html.replace("</head>", `<script>localStorage.setItem('i18nextLng', ${JSON.stringify(language)})</script></head>`),
+    }))
+
+  const scrollTo = (target: Locator) => target.evaluate((node) => {
+    node.scrollIntoView({ block: "center" })
+  })
+
+  test("offers retry after a failed user load and then shows the list", async ({ page }) => {
+    const users = serveUsers(page)
+    await users.route
+    users.setStatus(503)
+    await openTab(page, "users", phone)
+    const panel = page.getByRole("tabpanel")
+    const empty = panel.getByText("No users yet", { exact: true })
+    const error = panel.getByText("Failed to load users", { exact: true })
+    await expect(empty.or(error)).toBeVisible()
+    const retry = panel.getByRole("button", { name: "Try again" })
+    await expect(retry).toBeVisible()
+    await capture(page, "users-fail", [phone, desktop])
+    await expect(error).toBeVisible()
+    await expect(empty).toHaveCount(0)
+    users.setStatus(200)
+    await retry.click()
+    await expect(panel.getByText("ada", { exact: true })).toBeVisible()
+    await expect(error).toHaveCount(0)
+    await capture(page, "users", [desktop])
+  })
+
+  test("users search has an accessible name, icon and working filter", async ({ page }) => {
+    await serveUsers(page).route
+    await openTab(page, "users", phone)
+    await expect(page.getByText("ada", { exact: true })).toBeVisible()
+    const search = page.getByRole("textbox", { name: "Search by username …" })
+    await expect(search).toHaveAttribute("id", "users-search")
+    await expect(search.locator("..").locator("svg.lucide-search")).toBeVisible()
+    await search.fill("ben")
+    await expect(page.getByText("ada", { exact: true })).toHaveCount(0)
+    await expect(page.getByText("ben", { exact: true })).toBeVisible()
+  })
+
+  for (const role of ["lehrkraft", "user"]) {
+    test(`bulk deletion confirmation for ${role}`, async ({ page }) => {
+      await serveUsers(page, role).route
+      await openTab(page, "users", phone)
+      await page.locator("#users-select-all").click()
+      await page.getByRole("button", { name: "Delete selected" }).click()
+      const dialog = page.getByRole("alertdialog")
+      await expect(dialog).toBeVisible()
+      const warning = dialog.getByText(/all classes and students/i)
+      if (role === "lehrkraft") {
+        await capture(page, "users-confirm", [phone])
+        await expect(warning).toBeVisible()
+      } else {
+        await expect(warning).toHaveCount(0)
+      }
+      await expect(dialog).toHaveAccessibleDescription(/ada, ben/)
+      await expect(dialog.getByRole("button", { name: "Delete selected" })).toBeEnabled()
+    })
+  }
+
+  test("renders a French preview with four game shapes and tile borders", async ({ page }) => {
+    await useLanguage(page, "fr")
+    await openTab(page, "design", desktop)
+    const question = page.getByText(/Welche Farbe hat der Himmel|Quel signe vois-tu/)
+    await expect(question).toBeVisible()
+    await capture(page, "fr-design", [phone, desktop], () => scrollTo(question))
+    await expect(page.getByText("Quel signe vois-tu ?", { exact: true })).toBeVisible()
+    for (const letter of ["A", "B", "C", "D"]) {
+      const tile = page.getByText(`Réponse ${letter}`, { exact: true })
+      await expect(tile.locator("svg")).toBeVisible()
+      await expect(tile).toHaveCSS("border-top-width", "1px")
+    }
+  })
+
+  test("labels the theme form in German", async ({ page }) => {
+    await useLanguage(page, "de")
+    await openTab(page, "design", tablet)
+    const question = page.getByText(/Welche Farbe hat der Himmel|Welches Symbol siehst du/)
+    const teams = page.getByRole("heading", { name: /Teams & Tiers|Teams und Stufen/ })
+    const scrim = page.locator('label[for="theme-scrim"]')
+    await capture(page, "design", [tablet], () => scrollTo(question))
+    await capture(page, "design-tokens", [tablet], () => scrollTo(teams))
+    await capture(page, "brand", [tablet, desktop, wide], () => scrollTo(scrim))
+    await expect(teams).toHaveText("Teams und Stufen")
+    await expect(scrim).toHaveText(/Hintergrund abdunkeln \(\d+ %\)/)
+    await expect(page.getByText("Team Rot", { exact: true })).toBeVisible()
+  })
+
+  test("profile footer names its actions and clears local drafts", async ({ page }) => {
+    await openTab(page, "profile", phone)
+    await serverEvent(page, "user:externalProviders", {
+      providers: [{ id: "openai", label: "OpenAI" }],
+    })
+    await capture(page, "profile", [phone])
+    const fields = page.getByRole("tabpanel").locator('input[type="password"]')
+    await expect(fields).toHaveCount(4)
+    for (const input of await fields.all()) await input.fill("draft-value")
+    const save = page.getByTestId("profile-save-btn")
+    const clear = page.getByTestId("profile-reset-btn")
+    await expect(save).toHaveAccessibleName("Change Password")
+    await expect(clear).toHaveAccessibleName("Clear inputs")
+    await clear.click()
+    for (const input of await fields.all()) await expect(input).toHaveValue("")
+    await expect(save).toBeDisabled()
+  })
+
+  test("achievement overrides have visible labels and 44px targets", async ({ page }) => {
+    await openTab(page, "achievements", PHONE)
+    const name = page.getByRole("textbox", { name: "Name", exact: true }).first()
+    const description = page.getByRole("textbox", { name: "Description", exact: true }).first()
+    await capture(page, "achievements", [PHONE], () => scrollTo(name))
+    for (const input of [name, description]) {
+      const id = await input.getAttribute("id")
+      await expect(page.locator(`label[for="${id}"]`)).toBeVisible()
+      await expectTouchTarget(input)
+    }
+    await expect(description).toHaveAttribute("rows", "2")
+    await description.fill("A longer description\nwith a second line")
+    await expect(page.getByTestId("achievements-save-btn")).toBeEnabled()
+  })
+
+  for (const tab of ["design", "profile", "achievements", "dev", "ai"]) {
+    test(`${tab} ends at the panel padding above the footer`, async ({ page }) => {
+      await openTab(page, tab, phone)
+      if (tab === "ai") {
+        await serverEvent(page, "ai:settings", {
+          text: { activeProvider: "off", providers: [] },
+          image: { activeProvider: "off", providers: [] },
+        })
+        await expect(page.getByTestId("config-ai-save-btn")).toBeVisible()
+      }
+      const panel = page.getByRole("tabpanel")
+      const scrollToEnd = () => panel.evaluate((node) => { node.scrollTop = node.scrollHeight })
+      const section = panel.locator(":scope > div > div").last()
+      const content = tab === "design" ? section.locator(":scope > div").last() : section
+      const viewports = tab === "design" ? [phone, desktop] : tab === "profile"
+        ? [PHONE] : tab === "achievements" ? [phone] : []
+      await capture(page, `${tab}-end`, viewports, scrollToEnd)
+      await page.setViewportSize(phone)
+      await scrollToEnd()
+      await expect(content).toHaveCSS("padding-bottom", "0px")
+      const gap = await content.evaluate((node) => {
+        const scroller = node.closest('[role="tabpanel"]')!
+        const bottom = node.lastElementChild!.getBoundingClientRect().bottom
+        return scroller.getBoundingClientRect().bottom - bottom
+      })
+      expect(gap).toBeGreaterThanOrEqual(0)
+      await expect.poll(() => panel.evaluate((node) => node.scrollHeight - node.clientHeight)).toBeGreaterThan(0)
+      expect(gap).toBeLessThanOrEqual(24)
+    })
+  }
+})
+
 for (const viewport of PHONE_VIEWPORTS) {
   test.describe(`44px touch targets at ${viewport.width}x${viewport.height}`, () => {
     test("logo and profile form", async ({ page }) => {

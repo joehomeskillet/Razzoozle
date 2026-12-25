@@ -156,6 +156,8 @@
     "sliderCorrect": "The correct answer must be within the slider range.",
     "sliderBounds": "Values must be between -9007199254740991 and 9007199254740991.",
     "sliderStepPositive": "Step size must be greater than 0",
+    "sliderStepRange": "The step size must not exceed the range.",
+    "sliderOffGrid": "The correct answer must be reachable with this step size.",
     "acceptedAnswersMin": "Provide at least one accepted answer.",
     "acceptedAnswersMax": "At most 20 accepted answers are allowed",
     "acceptedAnswerEmpty": "An accepted answer cannot be empty",
@@ -259,6 +261,8 @@
   "submission": {
     "rateLimited": "You've submitted too many questions. Please wait a moment.",
     "notFound": "Suggestion not found.",
+    "notPending": "This suggestion has already been decided and can no longer be edited.",
+    "conflict": "This id already belongs to a different suggestion.",
     "quizzNotFound": "Quiz not found.",
     "queueFull": "There are currently too many suggestions in moderation. Please try again later.",
     "imageLimitReached": "You've reached the hourly limit for AI images. Please try again later.",

@@ -6,12 +6,7 @@ use uuid::Uuid;
 #[tokio::test]
 #[ignore = "requires R1 disposable PostgreSQL"]
 async fn r1_quiz_persistence_guards_revisions_and_approval() {
-    let url = std::env::var("DATABASE_URL")
-        .or_else(|_| std::env::var("TEST_DATABASE_URL"))
-        .expect("set disposable test DATABASE_URL");
-    std::env::set_var("DATABASE_URL", &url);
-    assert_eq!(crate::migrate::execute_migrate().await, 0);
-    let connection = PgPool::connect(&url).await.unwrap();
+    let connection = crate::migrate::tests::disposable_test_pool().await;
     let id = format!("r1-{}", Uuid::new_v4());
     let owner = users::create_user(&connection, &id, "test-only", "user")
         .await
@@ -265,12 +260,7 @@ async fn r1_quiz_persistence_guards_revisions_and_approval() {
 }
 
 async fn duplicate_fixture() -> (Option<PgPool>, String, i64, [i64; 2]) {
-    let url = std::env::var("DATABASE_URL")
-        .or_else(|_| std::env::var("TEST_DATABASE_URL"))
-        .expect("set disposable test DATABASE_URL");
-    std::env::set_var("DATABASE_URL", &url);
-    assert_eq!(crate::migrate::execute_migrate().await, 0);
-    let connection = PgPool::connect(&url).await.unwrap();
+    let connection = crate::migrate::tests::disposable_test_pool().await;
     let source = format!("cx02-{}", Uuid::new_v4());
     let owner = users::create_user(&connection, &source, "test-only", "user")
         .await

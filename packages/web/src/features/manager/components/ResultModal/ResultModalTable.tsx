@@ -18,9 +18,9 @@ const tableClass =
 const columns = (
   <colgroup>
     <col className="w-28 sm:w-40" />
-    <col className="w-36 sm:w-52" />
+    <col className="w-44 sm:w-52" />
     <col className="w-32 sm:w-36" />
-    <col className="w-32 sm:w-36" />
+    <col className="w-24 sm:w-36" />
   </colgroup>
 )
 
@@ -137,10 +137,11 @@ const ResultModalTable = () => {
                   className={clsx(
                     headCell,
                     pinnedHeadCell,
-                    "right-0 text-right",
+                    "right-0 text-right whitespace-nowrap",
                   )}
                 >
-                  {t("manager:result.table.totalPoints")}
+                  <span className="sm:hidden">{t("manager:result.table.points")}</span>
+                  <span className="hidden sm:inline">{t("manager:result.table.totalPoints")}</span>
                 </th>
               </tr>
             </thead>

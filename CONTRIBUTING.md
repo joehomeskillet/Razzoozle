@@ -50,6 +50,8 @@ pnpm i18n:check   # Locale coverage validation
 - **Add or update tests for behavior changes.** Unit tests in `packages/*/src` and `rust/*/src`; integration tests in `source/e2e/`.
 - **UI tests:** Use Playwright (e2e) or Vitest (component unit tests).
 - **Rust tests:** Run `cargo test --all` from the rust/ directory.
+- **Rust DB tests:** Run `bash rust/gate.sh` from the repository root. For direct
+  runs of ignored tests, set `TEST_DATABASE_URL` to a migrated disposable database.
 
 ### Localization
 

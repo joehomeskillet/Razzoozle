@@ -132,9 +132,9 @@ describe("rowStyles Contract — 16 constants (SDD §3.1, R13)", () => {
     expect(rowActionGroupClass).toContain("gap-1")
   })
 
-  it("rowActionBase contains shrink-0 and ink-faint", () => {
+  it("rowActionBase contains shrink-0 and ink-muted", () => {
     expect(rowActionBase).toContain("shrink-0")
-    expect(rowActionBase).toContain("text-[var(--ink-faint)]")
+    expect(rowActionBase).toContain("text-ink-muted")
   })
 
   it("rowActionHover contains hover:accent-tint and hover:accent-contrast", () => {

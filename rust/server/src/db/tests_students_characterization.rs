@@ -10,9 +10,9 @@
 //! arguably wrong; they are still pinned so a refactor cannot change them by
 //! accident. Each such case is called out with a comment.
 //!
-//! Requires a live Postgres database (`DATABASE_URL`). Ignored by default so
+//! Requires a migrated disposable PostgreSQL database (`TEST_DATABASE_URL`). Ignored by default so
 //! `cargo test` stays green without a DB; `rust/gate.sh` runs them.
-//! Run with: `cargo test -- --ignored --test-threads=1` (DATABASE_URL set).
+//! Run with: `cargo test -- --ignored --test-threads=1` (TEST_DATABASE_URL set).
 //! Such a run fails if the database is missing or unreachable.
 
 #[cfg(test)]
@@ -30,12 +30,12 @@ mod tests {
     /// These tests are `#[ignore]`d, so reaching this point is an explicit DB run.
     /// A missing or unreachable database must fail instead of passing unasserted.
     async fn get_test_pool() -> sqlx::PgPool {
-        let db_url = std::env::var("DATABASE_URL").expect("DATABASE_URL must be set for DB tests");
+        let db_url = crate::migrate::tests::test_database_url();
         PgPoolOptions::new()
             .max_connections(1)
             .connect(&db_url)
             .await
-            .expect("DATABASE_URL must point to a reachable test database")
+            .expect("TEST_DATABASE_URL must point to a reachable test database")
     }
 
     /// Deletes exactly the rows owned by the users this test created. IDs instead of

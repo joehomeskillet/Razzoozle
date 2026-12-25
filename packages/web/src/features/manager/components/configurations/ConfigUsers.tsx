@@ -30,6 +30,7 @@ const ConfigUsers = () => {
   const currentUsername = useManagerStore((s) => s.username)
   const [users, setUsers] = useState<ManagedUser[]>([])
   const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState(false)
 
   // Filters
   const [searchTerm, setSearchTerm] = useState("")
@@ -89,13 +90,18 @@ const ConfigUsers = () => {
     }
     return names.join(", ")
   }, [users, selection.selected, t])
+  const bulkDeletesTeacher = bulkAction === "delete" && users.some(
+    (user) => user.role === "lehrkraft" && selection.selected.has(user.id),
+  )
 
   const loadUsersData = useCallback(async () => {
     setLoading(true)
+    setLoadError(false)
     try {
       const data = await fetchUsers()
       setUsers(data)
     } catch {
+      setLoadError(true)
       toast.error(t("manager:users.loadFailed"))
     } finally {
       setLoading(false)
@@ -328,6 +334,7 @@ const ConfigUsers = () => {
 
       <UserManagementList
         loading={loading}
+        onRetryLoad={loadError ? loadUsersData : undefined}
         hasAnyUsers={users.length > 0}
         filteredUsers={filteredUsers}
         selection={selection}
@@ -397,8 +404,17 @@ const ConfigUsers = () => {
                 ? t("manager:users.bulkConfirmTitleDelete", { count: selection.selected.size })
                 : ""
         }
-        description={bulkAction ? bulkNamePreview : ""}
-        confirmLabel={t("common:confirm")}
+        description={
+          bulkDeletesTeacher ? (
+            <>
+              {bulkNamePreview}
+              <span className="mt-3 block text-status-offline-text">
+                {t("manager:users.deleteConfirmCascade")}
+              </span>
+            </>
+          ) : bulkAction ? bulkNamePreview : ""
+        }
+        confirmLabel={bulkAction === "delete" ? t("manager:bulk.deleteSelected") : t("common:confirm")}
         confirmDisabled={bulkProcessing}
         onConfirm={handleBulkAction}
       />

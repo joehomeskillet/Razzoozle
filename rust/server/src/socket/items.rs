@@ -10,7 +10,7 @@
 //!     Emitted to the requesting socket on BOTH success and denial.
 //!
 use super::lifecycle::pyramid_items_emit::emit_pyramid_player_status;
-use super::HandlerCtx;
+use super::{HandlerCtx, SocketOps};
 use crate::state::Game;
 use razzoozle_engine::state::GamePhase;
 use razzoozle_protocol::constants;
@@ -209,6 +209,7 @@ pub fn register(socket: &SocketRef, ctx: HandlerCtx) {
         let registry = ctx.registry.clone();
         let io = ctx.io.clone();
         let client_id = ctx.client_id.clone();
+        let ops = SocketOps::of(socket);
 
         move |socket: SocketRef, Data::<PlayerItemApply>(payload)| {
             let registry = registry.clone();
@@ -217,7 +218,7 @@ pub fn register(socket: &SocketRef, ctx: HandlerCtx) {
             let game_id = payload.game_id.clone();
             let target_team_id = payload.target_team_id.clone();
 
-            tokio::spawn(async move {
+            ops.spawn(async move {
                 let device = crate::http::logs::log_device_ref(&client_id);
                 let game_ref = {
                     let registry = registry.read().await;
@@ -227,11 +228,8 @@ pub fn register(socket: &SocketRef, ctx: HandlerCtx) {
                     emit_item_result(&socket, false, payload.item_id, target_team_id);
                     return;
                 };
-                let result = {
-                    let mut game = game_ref.lock().unwrap();
-                    apply_item_to_game(&mut game, &client_id, &payload)
-                };
-                let outcome = match result {
+                let mut game = game_ref.lock().unwrap();
+                let outcome = match apply_item_to_game(&mut game, &client_id, &payload) {
                     Ok(outcome) => outcome,
                     Err(reason) => {
                         tracing::warn!(
@@ -242,7 +240,6 @@ pub fn register(socket: &SocketRef, ctx: HandlerCtx) {
                         );
                         emit_item_result(&socket, false, payload.item_id, target_team_id);
                         // The client acted on stale data: hand it the current counts and targets.
-                        let game = game_ref.lock().unwrap();
                         if let Some(player) = game.players.iter().find(|p| p.client_id == client_id)
                         {
                             emit_pyramid_player_status(&io, &game_id, &game, player);
@@ -252,10 +249,11 @@ pub fn register(socket: &SocketRef, ctx: HandlerCtx) {
                 };
 
                 // Emit acceptance ack to the requesting socket.
-                emit_item_result(&socket, true, payload.item_id, target_team_id.clone());
+                emit_item_result(&socket, true, payload.item_id, target_team_id);
 
                 match outcome.item_id {
                     ItemTypeId::Skip => {
+                        // Enqueue WAIT before a reveal can acquire the game lock.
                         socket
                             .emit(
                                 constants::game::STATUS,
@@ -271,9 +269,12 @@ pub fn register(socket: &SocketRef, ctx: HandlerCtx) {
                                 &(outcome.completed_players as i32),
                             )
                             .ok();
-                        maybe_advance_pyramid(&game_ref.lock().unwrap());
+                        maybe_advance_pyramid(&game);
+                        drop(game);
                     }
                     ItemTypeId::PushDown => {
+                        // The projection takes the game lock itself.
+                        drop(game);
                         super::status_emit::emit_pyramid_item_update(&io, &game_ref, &game_id);
                     }
                 }

@@ -1,7 +1,6 @@
 import { EVENTS, SUBMISSION_CATEGORIES } from "@razzoozle/common/constants"
 import type { SubmissionCategory } from "@razzoozle/common/constants"
 import { dropEmptyAnswers } from "@razzoozle/common/utils/dropEmptyAnswers"
-import { submissionFormValidator } from "@razzoozle/common/validators/submission"
 import Button from "@razzoozle/web/components/Button"
 import Input from "@razzoozle/web/components/Input"
 import LanguageSwitcher from "@razzoozle/web/components/LanguageSwitcher"
@@ -25,10 +24,15 @@ import QuestionMarksField from "@razzoozle/web/features/submission/QuestionMarks
 import { useThemeStore } from "@razzoozle/web/features/theme/store"
 import logoMark from "@razzoozle/web/assets/logo-mark.svg"
 import { motion, useReducedMotion } from "motion/react"
-import { useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import toast from "react-hot-toast"
 import { useTranslation } from "react-i18next"
 
+import {
+  prepareSubmission,
+  SUBMISSION_ACK_MS,
+  type SubmissionAttempt,
+} from "./submitAttempt"
 import RevealSection from "./RevealSection"
 import SubmitSuccessCard from "./SubmitSuccessCard"
 import {
@@ -95,43 +99,69 @@ const SubmitInner = ({ onReset }: SubmitInnerProps) => {
   // WP-17 — optional public topic category; sibling of the question (not nested
   // in it). "" means "no category" and is simply omitted from the payload.
   const [category, setCategory] = useState<SubmissionCategory | "">("")
-  const [status, setStatus] = useState<"idle" | "success">("idle")
-  const [fieldError, setFieldError] = useState<string | null>(null)
-  const [invalidTarget, setInvalidTarget] = useState<InvalidTarget | null>(null)
-  const [awaiting, setAwaiting] = useState(false)
+  const [status, setStatus] = useState<"idle" | "awaiting" | "retry" | "success">("idle")
+  const [fieldError, setFieldError] = useState<{
+    message: string
+    target: InvalidTarget
+  } | null>(null)
+  const attemptRef = useRef<SubmissionAttempt | null>(null)
+  const awaiting = status === "awaiting"
 
   const isSlider = currentQuestion.type === "slider"
   const isTypeAnswer = currentQuestion.type === "type-answer"
   const isSentenceBuilder = currentQuestion.type === "sentence-builder"
 
-  useEvent(EVENTS.MANAGER.SUBMIT_SUCCESS, () => {
-    setAwaiting(false)
+  useEffect(() => {
+    setFieldError((error) => (error?.target === "name" ? error : null))
+  }, [currentQuestion])
+
+  useEvent(EVENTS.MANAGER.SUBMIT_SUCCESS, (reply) => {
+    if (!attemptRef.current || reply?.id !== attemptRef.current.id) return
+    attemptRef.current = null
     setStatus("success")
   })
 
-  useEvent(EVENTS.MANAGER.SUBMISSION_ERROR, (message) => {
-    setAwaiting(false)
+  useEvent(EVENTS.MANAGER.SUBMISSION_ERROR, (message: string, id?: string) => {
+    if (!attemptRef.current || id !== attemptRef.current.id) return
+    setStatus("retry")
     toast.error(t(message))
   })
+
+  // A dropped socket reply must not leave the form disabled.
+  useEffect(() => {
+    if (!awaiting) return
+    const timer = window.setTimeout(() => {
+      setStatus((current) => current === "awaiting" ? "retry" : current)
+    }, SUBMISSION_ACK_MS)
+    return () => window.clearTimeout(timer)
+  }, [awaiting])
+
+  const send = (attempt: SubmissionAttempt) => {
+    attemptRef.current = attempt
+    setStatus("awaiting")
+    socket.emit(EVENTS.MANAGER.SUBMIT_QUESTION, attempt)
+  }
 
   const handleSubmit = () => {
     const { id: _id, ...rest } = currentQuestion
     // Trim unfilled answer slots (the editor defaults to four) so a 2–3 answer
     // question doesn't fail validation on the empty trailing slots.
     const question = dropEmptyAnswers(rest)
-    const parsed = submissionFormValidator.safeParse({
+    const prepared = prepareSubmission({
       submittedBy,
       question,
       // WP-17 — include the optional category only when chosen.
       ...(category ? { category } : {}),
     })
 
-    if (!parsed.success) {
-      const firstIssue = parsed.error.issues[0]
-      const target = resolveInvalidTarget(firstIssue.path, firstIssue.message)
+    if (!prepared.ok) {
+      const target = resolveInvalidTarget(prepared.path, prepared.message)
 
-      setFieldError(firstIssue.message)
-      setInvalidTarget(target)
+      setFieldError({ message: prepared.message, target })
+      const scrollOptions: ScrollIntoViewOptions = {
+        behavior: reducedMotion ? "auto" : "smooth",
+        block: "center",
+      }
 
       // Scroll+focus the first invalid field so the user lands on it. The name
       // input can take focus directly; the editor sub-fields live in child
@@ -139,13 +169,13 @@ const SubmitInner = ({ onReset }: SubmitInnerProps) => {
       // focus-within highlight the control inside.
       if (target === "name") {
         const nameInput = document.getElementById(NAME_INPUT_ID)
-        nameInput?.scrollIntoView({ behavior: "smooth", block: "center" })
+        nameInput?.scrollIntoView(scrollOptions)
         nameInput?.focus()
       } else {
         const sectionId =
           target === "answers" ? ANSWERS_SECTION_ID : QUESTION_SECTION_ID
         const section = document.getElementById(sectionId)
-        section?.scrollIntoView({ behavior: "smooth", block: "center" })
+        section?.scrollIntoView(scrollOptions)
         // Move focus to the first focusable control inside the section so
         // keyboard users land on the offending field, not just see it.
         section
@@ -155,15 +185,11 @@ const SubmitInner = ({ onReset }: SubmitInnerProps) => {
           ?.focus()
       }
 
-      toast.error(t(firstIssue.message))
-
       return
     }
 
     setFieldError(null)
-    setInvalidTarget(null)
-    setAwaiting(true)
-    socket.emit(EVENTS.MANAGER.SUBMIT_QUESTION, parsed.data)
+    send(prepared.body)
   }
 
   const handleReset = () => {
@@ -171,8 +197,7 @@ const SubmitInner = ({ onReset }: SubmitInnerProps) => {
     setCategory("")
     setStatus("idle")
     setFieldError(null)
-    setInvalidTarget(null)
-    setAwaiting(false)
+    attemptRef.current = null
     onReset()
   }
 
@@ -181,13 +206,21 @@ const SubmitInner = ({ onReset }: SubmitInnerProps) => {
   const handleNameChange = (value: string) => {
     setSubmittedBy(value)
 
-    if (invalidTarget === "name") {
+    if (fieldError?.target === "name") {
       setFieldError(null)
-      setInvalidTarget(null)
     }
   }
 
-  const nameInvalid = invalidTarget === "name"
+  const nameInvalid = fieldError?.target === "name"
+  const editorError = fieldError && !nameInvalid && (
+    <p
+      role="alert"
+      className="rounded-lg bg-state-wrong-soft px-3 py-2 text-sm font-semibold text-field-ink"
+    >
+      {t(fieldError.message)}
+    </p>
+  )
+  const retry = status === "retry" ? attemptRef.current : null
 
   if (status === "success") {
     return (
@@ -244,7 +277,7 @@ const SubmitInner = ({ onReset }: SubmitInnerProps) => {
           row on every question-type switch. Independent flex columns size on
           their own content, so there is no cross-column gap and the secondary
           column never jumps when the answers reflow. Mobile stacks them in
-          logical order: name → question → answers → media → settings.
+          logical order: name, question type, question, answers, media, settings.
         */}
         <div className="flex flex-col gap-4 xl:flex-row xl:items-start xl:gap-6">
           {/* Primary column — the question itself. */}
@@ -267,28 +300,40 @@ const SubmitInner = ({ onReset }: SubmitInnerProps) => {
                 {nameInvalid && fieldError && (
                   <p
                     id={NAME_ERROR_ID}
-                    className="mt-1.5 text-xs font-semibold text-red-600"
+                    role="alert"
+                    className="mt-1.5 rounded-lg bg-state-wrong-soft px-3 py-2 text-xs font-semibold text-field-ink"
                   >
-                    {t(fieldError)}
+                    {t(fieldError.message)}
                   </p>
                 )}
               </div>
             </RevealSection>
 
             <RevealSection
-              id={QUESTION_SECTION_ID}
               index={1}
+              label={t("quizz:question.config.questionType")}
+            >
+              <div className="rounded-2xl bg-surface p-4 shadow-sm">
+                <QuestionEditorConfig section="type" excludeTypes={EXCLUDED_TYPES} />
+              </div>
+            </RevealSection>
+
+            <RevealSection
+              id={QUESTION_SECTION_ID}
+              index={2}
               label={t("submit:form.section.question")}
             >
+              {fieldError?.target === "question" && editorError}
               <QuestionEditorTitle />
             </RevealSection>
 
             {!isSlider && !isTypeAnswer && !isSentenceBuilder && (
               <RevealSection
                 id={ANSWERS_SECTION_ID}
-                index={2}
+                index={3}
                 label={t("submit:form.section.answers")}
               >
+                {fieldError?.target === "answers" && editorError}
                 <div className="w-full overflow-hidden [&>div>div:nth-child(2)]:grid-cols-1 sm:[&>div>div:nth-child(2)]:grid-cols-2">
                   <QuestionEditorAnswers />
                 </div>
@@ -298,9 +343,10 @@ const SubmitInner = ({ onReset }: SubmitInnerProps) => {
             {isTypeAnswer && (
               <RevealSection
                 id={ANSWERS_SECTION_ID}
-                index={2}
+                index={3}
                 label={t("submit:form.section.answers")}
               >
+                {fieldError?.target === "answers" && editorError}
                 <QuestionEditorAcceptedAnswers />
               </RevealSection>
             )}
@@ -308,9 +354,10 @@ const SubmitInner = ({ onReset }: SubmitInnerProps) => {
             {isSentenceBuilder && (
               <RevealSection
                 id={ANSWERS_SECTION_ID}
-                index={2}
+                index={3}
                 label={t("submit:form.section.answers")}
               >
+                {fieldError?.target === "answers" && editorError}
                 <QuestionEditorSentence />
               </RevealSection>
             )}
@@ -318,22 +365,22 @@ const SubmitInner = ({ onReset }: SubmitInnerProps) => {
 
           {/* Secondary column — media + settings (stable across type switches). */}
           <div className="flex min-w-0 flex-1 flex-col gap-4">
-            <RevealSection index={3} label={t("submit:form.section.media")}>
+            <RevealSection index={4} label={t("submit:form.section.media")}>
               <div className="overflow-hidden rounded-2xl bg-white shadow-sm [&_audio]:max-w-full [&_img]:max-w-full [&_video]:max-w-full [&>div]:min-h-0">
                 <QuestionEditorMedia />
               </div>
             </RevealSection>
 
-            <RevealSection index={4} label={t("submit:form.section.settings")}>
-              <div className="rounded-2xl bg-white p-4 shadow-sm [&>aside]:m-0 [&>aside]:w-full [&>aside]:overflow-visible [&>aside]:rounded-none [&>aside]:bg-transparent [&>aside]:p-0 [&>aside]:shadow-none">
-                <QuestionEditorConfig excludeTypes={EXCLUDED_TYPES} />
+            <RevealSection index={5} label={t("submit:form.section.settings")}>
+              <div className="rounded-2xl bg-surface p-4 shadow-sm">
+                <QuestionEditorConfig section="details" />
               </div>
             </RevealSection>
 
             {/* WP-17 — optional public topic category. A sibling of the
                 question, rides the submission payload (not the question). */}
             <RevealSection
-              index={5}
+              index={6}
               label={t("submit:category.label", {
                 defaultValue: "Kategorie (optional)",
               })}
@@ -369,15 +416,6 @@ const SubmitInner = ({ onReset }: SubmitInnerProps) => {
 
       {/* Footer submit bar — pinned to the panel bottom. */}
       <div className="shrink-0 border-t border-gray-200 bg-white px-4 py-3 sm:px-6">
-        {fieldError && (
-          <p
-            role="alert"
-            className="mb-2 rounded-xl bg-red-50 px-3 py-2 text-center text-sm font-semibold text-red-600"
-          >
-            {t(fieldError)}
-          </p>
-        )}
-
         <Button
           onClick={handleSubmit}
           disabled={awaiting}
@@ -388,6 +426,16 @@ const SubmitInner = ({ onReset }: SubmitInnerProps) => {
           {awaiting && <Loader className="size-5 text-white" />}
           <span>{t("submit:form.submitButton")}</span>
         </Button>
+        {retry && (
+          <Button
+            onClick={() => send(retry)}
+            variant="secondary"
+            className="mt-2 min-h-11 w-full rounded-xl xl:mx-auto xl:block xl:max-w-lg"
+            size="md"
+          >
+            {t("submit:form.retryButton")}
+          </Button>
+        )}
       </div>
     </motion.section>
   )

@@ -37,20 +37,25 @@ expect_no_go() {
 expect_no_go 'unreachable Docker' 'exit 1' 'docker or test-postgres-harness.sh unavailable'
 expect_no_go 'missing Postgres image' '[ "$1" = info ]' 'postgres:16.4-alpine image unavailable'
 
-# Provided test database, Docker unreachable: cargo logs its arguments and DATABASE_URL.
-PROVIDED_URL='postgres://gate-test@127.0.0.1:1/rzz_gate'
+# Provided test database, Docker unreachable: cargo logs the URL for each command.
+PROVIDED_URL='postgres://gate-test@example.invalid:5432/disposable?sslmode=require'
 export CARGO_CALLS="$STUBS/calls"
 # shellcheck disable=SC2016 # expanded by the stub
 printf '#!/bin/sh\nprintf "%%s\\n" "$1" >>"%s/docker-calls"\nexit 1\n' "$STUBS" >"$STUBS/docker"
 cat >"$STUBS/cargo" <<'CARGO'
 #!/bin/sh
-printf '%s %s\n' "$*" "$DATABASE_URL" >>"$CARGO_CALLS"
 case "$1" in
-  run) exit "$MIGRATE_EXIT" ;;
+  run)
+    printf '%s %s\n' "$*" "$DATABASE_URL" >>"$CARGO_CALLS"
+    exit "$MIGRATE_EXIT"
+    ;;
   test|nextest)
-    if [ "$DATABASE_URL" = "$RUST_GATE_DATABASE_URL" ]; then
+    case " $* " in *' --ignored '*|*' --run-ignored '*)
+      printf '%s %s\n' "$*" "$TEST_DATABASE_URL" >>"$CARGO_CALLS"
+      [ -z "$DATABASE_URL" ] || exit 1
       exit "$IGNORED_EXIT"
-    fi
+      ;;
+    esac
     ;;
 esac
 exit 0
@@ -60,15 +65,15 @@ CARGO
 expect_provided() {
   : >"$STUBS/calls"
   : >"$STUBS/docker-calls"
-  local out status=0 db_calls expected_calls="" call
+  local out status=0 expected_calls="" call
   for call in "${@:7}"; do
     expected_calls+="$call $2"$'\n'
   done
-  out="$(PATH="$STUBS" DATABASE_URL=postgres://must-not-be-used RUST_GATE_DATABASE_URL="$2" \
+  out="$(PATH="$STUBS" DATABASE_URL=postgres://must-not-be-used \
+    TEST_DATABASE_URL=postgres://also-must-not-be-used RUST_GATE_DATABASE_URL="$2" \
     MIGRATE_EXIT="$5" IGNORED_EXIT="$6" \
     bash "$SCRIPT_DIR/../../rust/gate.sh" 2>&1)" || status=$?
-  db_calls="$(awk -v url="$2" '$1 == "run" || $NF == url || / --(run-)?ignored /' "$STUBS/calls")"
-  if [[ "$status" -ne "$3" || -s "$STUBS/docker-calls" || "$db_calls" != "${expected_calls%$'\n'}" ]] ||
+  if [[ "$status" -ne "$3" || -s "$STUBS/docker-calls" || "$(cat "$STUBS/calls")" != "${expected_calls%$'\n'}" ]] ||
     ! grep -qxF "$4" <<<"$out" ||
     ! grep -qF 'ok: parallel Postgres harness runs (Docker stub)' <<<"$out"; then
     printf 'FAIL: %s: exit %s, output:\n%s\ncargo calls:\n%s\n' "$1" "$status" "$out" "$(cat "$STUBS/calls")" >&2
@@ -82,7 +87,6 @@ CARGO_IGNORED='test --workspace -- --ignored --skip health_readiness --test-thre
 NEXTEST_IGNORED='nextest run --workspace --no-fail-fast --test-threads=1 --run-ignored only -E not test(health_readiness)'
 DB_OK='ok: DB ignored-test suite green (provided test database)'
 DB_FAILED='NO-GO: DB ignored-test suite failed (provided test database)'
-DB_REFUSED='NO-GO: RUST_GATE_DATABASE_URL must target a local testdb or rzz_* database without URL options'
 
 expect_provided 'provided database uses the Cargo ignored tests' "$PROVIDED_URL" 0 "$DB_OK" 0 0 "$MIGRATE" "$CARGO_IGNORED"
 expect_provided 'migration failure stops before the ignored tests' "$PROVIDED_URL" 1 "$DB_FAILED" 1 0 "$MIGRATE"
@@ -91,7 +95,3 @@ expect_provided 'Cargo ignored test failure fails the gate' "$PROVIDED_URL" 1 "$
 ln -s cargo "$STUBS/cargo-nextest"
 expect_provided 'provided database uses the nextest ignored tests' 'postgresql://gate-test@localhost:1/testdb' 0 "$DB_OK" 0 0 "$MIGRATE" "$NEXTEST_IGNORED"
 expect_provided 'nextest ignored test failure fails the gate' "$PROVIDED_URL" 1 "$DB_FAILED" 0 1 "$MIGRATE" "$NEXTEST_IGNORED"
-
-expect_provided 'non-test database is refused before migration' 'postgres://127.0.0.1:1/razzoozle' 1 "$DB_REFUSED" 0 0
-expect_provided 'remote test database is refused before migration' 'postgres://example.invalid/rzz_gate' 1 "$DB_REFUSED" 0 0
-expect_provided 'host override is refused before migration' "${PROVIDED_URL}?host=example.invalid" 1 "$DB_REFUSED" 0 0

@@ -69,6 +69,32 @@ describe("WordCloudDisplay Component (Issue #467 / SDD #467)", () => {
     expect(html).not.toContain("Kahoot")
   })
 
+  it("scales down long words and wraps long ideas without rounded-full clipping", () => {
+    const longWord = "Rechtsschutzversicherungsgesellschaften"
+    const longIdea =
+      "Wir könnten in der Klasse mehr Gruppenarbeit machen und am Ende gemeinsam darüber sprechen!"
+    const html = renderToStaticMarkup(
+      <WordCloudDisplay
+        words={[
+          { text: longWord, count: 1 },
+          { text: longIdea, count: 1 },
+        ]}
+      />,
+    )
+
+    const longWordItem = new RegExp(
+      `<span[^>]*data-testid="word-cloud-item-${longWord}"[^>]*>`,
+    ).exec(html)?.[0]
+    expect(longWordItem).toBeDefined()
+    const sizeMatch = /font-size:([\d.]+)rem/.exec(longWordItem!)
+    expect(sizeMatch).toBeTruthy()
+    expect(Number(sizeMatch![1])).toBeLessThanOrEqual(1.25)
+    expect(longWordItem).toContain("max-w-full")
+    expect(longWordItem).toContain("rounded-2xl")
+    expect(longWordItem).not.toContain("rounded-full")
+    expect(html).toContain("wrap-anywhere")
+  })
+
   it("exports WordCloudDisplay function component", () => {
     expect(typeof WordCloudDisplay).toBe("function")
   })

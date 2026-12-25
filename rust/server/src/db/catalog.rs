@@ -195,12 +195,13 @@ fn catalog_entry_json(me: Option<i64>, row: &CatalogListRow) -> serde_json::Valu
 /// Node `CatalogEntry` shape: id, question, tags, source, addedAt, labelIds, canEdit).
 /// `me`: None = unfiltered (admin); Some(id) = own rows + is_global.
 /// `scope`: "all" (default) = ($me IS NULL OR owner_id = $me OR is_global = true)
-///          "own" = ($me IS NULL OR owner_id = $me)
+///          "own" = owner_id = $owner_id
 ///          "global" = is_global = true
 /// A failed query is an error: an empty list would look like an empty catalog.
 pub async fn get_catalog(
     pool: &Option<PgPool>,
     me: Option<i64>,
+    owner_id: i64,
     scope: Option<&str>,
 ) -> Result<Vec<serde_json::Value>, String> {
     let pool = match pool {
@@ -219,11 +220,11 @@ pub async fn get_catalog(
                      ce.owner_id \
                      FROM catalog_entries ce \
                      LEFT JOIN catalog_labels cl ON ce.id = cl.catalog_id \
-                     WHERE ($1::bigint IS NULL OR ce.owner_id = $1) \
+                     WHERE ce.owner_id = $1 \
                      GROUP BY ce.id, ce.question, ce.tags, ce.source, ce.added_at, ce.owner_id \
                      ORDER BY ce.added_at DESC"
                 )
-                .bind(me)
+                .bind(owner_id)
                 .fetch_all(pool)
                 .await
             }
@@ -383,9 +384,7 @@ mod tests {
     #[tokio::test]
     #[ignore = "requires disposable PostgreSQL"]
     async fn each_scope_reads_its_own_rows() {
-        let connection = sqlx::PgPool::connect(&std::env::var("DATABASE_URL").unwrap())
-            .await
-            .unwrap();
+        let connection = crate::migrate::tests::disposable_test_pool().await;
         let pool = Some(connection.clone());
         let run = uuid::Uuid::new_v4().simple().to_string();
         let mut users = Vec::new();
@@ -435,7 +434,9 @@ mod tests {
             (Some(users[0]), Some("global")),
             (None, Some("all")),
         ] {
-            let rows = super::get_catalog(&pool, me, scope).await.unwrap();
+            let rows = super::get_catalog(&pool, me, users[0], scope)
+                .await
+                .unwrap();
             // Other tests may leave rows in the same database.
             let found: Vec<bool> = ids
                 .iter()

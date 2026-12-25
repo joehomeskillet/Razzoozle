@@ -122,7 +122,7 @@
     "emptyHeadline": "暂无结果",
     "open": "打开“{{name}}”的结果",
     "paginationOf": " / ",
-    "searchPlaceholder": "搜索结果",
+    "searchPlaceholder": "搜索结果 …",
     "dateFilter": "按日期筛选",
     "noResults": "无匹配结果",
     "noResultsHint": "请调整搜索或日期筛选条件。",
@@ -286,7 +286,7 @@
     "delete": "删除",
     "deleteConfirm": "确定要删除此媒体项吗？",
     "search": "搜索媒体",
-    "searchPlaceholder": "搜索媒体…",
+    "searchPlaceholder": "搜索媒体 …",
     "noResults": "无匹配媒体",
     "tooLarge": "文件太大",
     "uploadFailed": "上传失败",
@@ -355,7 +355,7 @@
     "tags": "标签",
     "tagsPlaceholder": "例如：地理、简单",
     "search": "搜索",
-    "searchPlaceholder": "搜索题库",
+    "searchPlaceholder": "搜索题库 …",
     "noResults": "无匹配题目",
     "count": "{{count}} 道题目",
     "count_other": "{{count}} 道题目",
@@ -475,7 +475,7 @@
   "satellite": {
     "title": "卫星显示屏",
     "description": "将树莓派或投影仪电脑作为大屏幕接入。卫星屏会在大屏幕上显示主持人视图（大厅、题目、结果），而你只需用手机操控整局游戏。聚会时无需笔记本电脑。",
-    "howto": "在投影仪上打开本页面的网址，但要把 /party 及其后的所有内容替换为 /display，然后在此处输入那里显示的代码。",
+    "howto": "在投影仪上打开此网址，或扫描二维码。然后在下方输入屏幕上显示的配对码。",
     "codePlaceholder": "ABC123",
     "codeLabel": "配对码",
     "pair": "配对",
@@ -569,7 +569,47 @@
     "answerColors": "答案颜色",
     "contrastNote": "对比度会自动调整，以保证清晰易读。",
     "showFooter": "显示页脚",
+    "scrim": "调暗背景（{{value}}%）",
+    "tokens": {
+      "teamsTiers": {
+        "title": "队伍和等级"
+      },
+      "statesMisc": {
+        "title": "状态及其他颜色"
+      },
+      "fields": {
+        "teamColors": {
+          "red": "红队",
+          "blue": "蓝队",
+          "green": "绿队",
+          "yellow": "黄队"
+        },
+        "tierColors": {
+          "bronze": "铜级",
+          "silver": "银级",
+          "gold": "金级",
+          "diamant": "钻石级"
+        },
+        "stateColors": {
+          "correct": "正确",
+          "wrong": "错误"
+        },
+        "rankColors": {
+          "up": "排名上升",
+          "down": "排名下降"
+        },
+        "timerUrgent": "计时警告",
+        "streakColor": "连胜徽章",
+        "surfaceMuted": "低调底色",
+        "footerColors": {
+          "bg": "页脚背景",
+          "text": "页脚文字"
+        }
+      }
+    },
     "preview": {
+      "sampleQuestion": "你看到了哪个图形？",
+      "sampleAnswer": "答案 {{label}}",
       "openWindow": "打开预览窗口",
       "join": "加入",
       "leaderboard": "排行榜",
@@ -913,6 +953,7 @@
     "studentUpdated": "学生已更新",
     "deleteStudent": "删除学生",
     "deleteStudentTitle": "删除学生",
+    "removeStudent": "移除",
     "deleteStudentConfirm": "确定要从班级中删除\"{{name}}\"吗？",
     "studentRemoved": "学生已删除",
     "noStudents": "此班级中没有学生",
@@ -955,7 +996,7 @@
     "passwordLabel": "密码",
     "roleLabel": "角色",
     "emptyHeadline": "还没有用户",
-    "empty": "在上面创建第一个账户。",
+    "empty": "创建你的第一个账户。",
     "active": "活跃",
     "disabledStatus": "已禁用",
     "disabled": "用户已禁用",
@@ -998,11 +1039,12 @@
     "statusAll": "所有状态",
     "cannot_copy_self": "你不能复制自己的账户",
     "bulkFailed": "批量操作失败",
-    "searchPlaceholder": "按用户名搜索...",
+    "searchPlaceholder": "按用户名搜索 …",
     "usernamePlaceholder": "例如 max.mustermann",
     "passwordPlaceholder": "至少 6 个字符"
   },
   "profile": {
+    "clearInputs": "清空输入",
     "intro": "你的个人资料和设置",
     "changePassword": {
       "title": "修改密码",
@@ -1099,7 +1141,7 @@
   "labels": {
     "title": "标签",
     "description": "定义全局标签（科目）以组织测验、媒体和目录条目。",
-    "emptyState": "尚未定义任何标签。使用下方按钮创建你的第一个标签。",
+    "emptyState": "使用右上角的按钮创建你的第一个标签。",
     "create": "创建标签",
     "namePlaceholder": "标签名称",
     "colorLabel": "颜色",
@@ -1204,8 +1246,9 @@
     "draft": "草稿",
     "open": "从模板创建",
     "dialogTitle": "选择模板",
-    "searchPlaceholder": "搜索模板",
+    "searchPlaceholder": "搜索模板 …",
     "allCategories": "全部",
+    "categoryCustom": "自定义",
     "questionCount_other": "{{count}} 个问题",
     "empty": {
       "title": "还没有模板",
