@@ -160,7 +160,10 @@
     "share": {
       "action": "Partager le lien",
       "copied": "Lien copié",
-      "copyFailed": "Impossible de copier le lien"
+      "copyFailed": "Impossible de copier le lien",
+      "confirmTitle": "Partager ce résultat ?",
+      "confirmDescription": "Toute personne avec ce lien voit les noms et les points, sans se connecter.",
+      "confirmAction": "Copier le lien"
     },
     "export": {
       "csv": "Exporter en CSV",

@@ -140,7 +140,10 @@
     "share": {
       "action": "Condividi link",
       "copied": "Link copiato",
-      "copyFailed": "Impossibile copiare il link"
+      "copyFailed": "Impossibile copiare il link",
+      "confirmTitle": "Condividere il risultato?",
+      "confirmDescription": "Chiunque abbia questo link vede i nomi e i punti, senza autenticazione.",
+      "confirmAction": "Copia il link"
     },
     "export": {
       "csv": "Esporta come CSV",

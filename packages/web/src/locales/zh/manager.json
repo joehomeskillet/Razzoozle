@@ -160,7 +160,10 @@
     "share": {
       "action": "分享链接",
       "copied": "链接已复制",
-      "copyFailed": "无法复制链接"
+      "copyFailed": "无法复制链接",
+      "confirmTitle": "分享这个结果？",
+      "confirmDescription": "拥有此链接的人无需登录即可看到姓名和分数。",
+      "confirmAction": "复制链接"
     },
     "export": {
       "csv": "导出为 CSV",
