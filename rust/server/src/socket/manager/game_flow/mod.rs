@@ -499,8 +499,8 @@ fn register_set_auto(socket: &SocketRef, ctx: HandlerCtx) {
                                     );
                                 }
 
-                                drop(game);
-
+                                // Under the same lock: otherwise the host can move on to the
+                                // next question first, and this result would cover it.
                                 // Per-player SHOW_RESULT stays raw (personalized — not manager status).
                                 for (socket_id, mut show_result_data) in payloads {
                                     show_result_data.auto_advance_ms = Some(AUTO_RESULT_MS);

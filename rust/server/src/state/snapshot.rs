@@ -1,5 +1,5 @@
 use crate::socket::lifecycle::PendingGameResult;
-use crate::state::{Game, GameRegistry, PlayerItemInventory, PyramidSpawnState};
+use crate::state::{AnswerWindow, Game, GameRegistry, PlayerItemInventory, PyramidSpawnState};
 use razzoozle_engine::state::GamePhase;
 use razzoozle_protocol::experience::FinalResultsProjection;
 use razzoozle_protocol::status::ScoringMode;
@@ -159,6 +159,10 @@ pub fn game_to_snapshot(game: &Game) -> serde_json::Value {
         "hostToken": game.host_token,
         "started": game.engine.phase != GamePhase::ShowRoom,
         "phase": match game.engine.phase {
+            // Restored, but not open again yet: another restart must still find
+            // the question unanswered for the others, not as already scored.
+            GamePhase::ShowLeaderboard | GamePhase::ShowQuestion
+                if game.interrupted_question.is_some() => "SELECT_ANSWER",
             GamePhase::ShowRoom => "WAIT",
             GamePhase::ShowStart => "SHOW_START",
             GamePhase::ShowQuestion => "SHOW_QUESTION",
@@ -176,8 +180,8 @@ pub fn game_to_snapshot(game: &Game) -> serde_json::Value {
         "autoMode": game.auto_mode,
         "currentQuestionIndex": game.engine.current_question_index,
         // Absolute wall-clock answer deadline (ms since epoch) of the in-flight
-        // question, persisted so a mid-SELECT_ANSWER restore can reason about
-        // remaining time. See resume_plan_from_snapshot / resume_game_lifecycle (#12).
+        // question. A restore continues from answerWindow instead: this one keeps
+        // running down while the server is off.
         "answerDeadlineAtServerMs": game.deadline_ms,
         // Last recorded manager status for reconnect replay
         "lastManagerStatus": game.last_manager_status.as_ref().map(|(status, data)| {
@@ -256,6 +260,9 @@ pub fn game_to_snapshot(game: &Game) -> serde_json::Value {
         })
         .collect();
     snapshot["playerIdentifierHashes"] = serde_json::json!(identifier_hashes);
+    if let Some(window) = game.answer_window() {
+        snapshot["answerWindow"] = serde_json::json!(window);
+    }
     // Last status the displays received, for late display joins.
     if let Some((status, data)) = &game.last_display_status {
         snapshot["lastDisplayStatus"] = serde_json::json!({ "name": status, "data": data });
@@ -551,6 +558,25 @@ fn restore_phase(phase_str: &str, started: bool) -> GamePhase {
     }
 }
 
+/// Remove avatars above today's size limit, at any depth. Snapshots from before
+/// photos were limited hold larger ones, and every device would receive them.
+fn drop_oversized_avatars(value: &mut serde_json::Value) {
+    match value {
+        serde_json::Value::Object(fields) => {
+            fields.retain(|key, value| {
+                let is_avatar = matches!(key.as_str(), "avatar" | "winnerAvatar");
+                !(is_avatar
+                    && value
+                        .as_str()
+                        .is_some_and(|avatar| GameRegistry::validate_avatar(avatar).is_err()))
+            });
+            fields.values_mut().for_each(drop_oversized_avatars);
+        }
+        serde_json::Value::Array(items) => items.iter_mut().for_each(drop_oversized_avatars),
+        _ => {}
+    }
+}
+
 /// Deserialize a game snapshot back into a Game instance.
 /// Returns None if the snapshot is malformed; logs the error but never panics.
 ///
@@ -580,8 +606,10 @@ fn game_from_snapshot_with_version(
     let class_id = snap.get("classId").and_then(|v| v.as_i64());
     let host_token = snap.get("hostToken")?.as_str()?.to_string();
     let auto_mode = snap.get("autoMode")?.as_bool()?;
+    let mut players = snap.get("players")?.clone();
+    drop_oversized_avatars(&mut players);
     let mut players: Vec<razzoozle_protocol::player::Player> =
-        serde_json::from_value(snap.get("players")?.clone()).ok()?;
+        serde_json::from_value(players).ok()?;
     let quiz: razzoozle_protocol::quizz::Quizz =
         serde_json::from_value(snap.get("quizz")?.clone()).ok()?;
 
@@ -630,6 +658,26 @@ fn game_from_snapshot_with_version(
     if let Some(phase_str) = snap.get("phase").and_then(|v| v.as_str()) {
         engine.phase = restore_phase(phase_str, started);
     }
+
+    // The phases before the reveal, see resume_plan_from_snapshot. Older
+    // snapshots have no answerWindow: their question starts with its full time.
+    let interrupted_question = (started
+        && matches!(
+            snap.get("phase").and_then(|v| v.as_str()),
+            Some("SHOW_START" | "SHOW_QUESTION" | "SELECT_ANSWER")
+        ))
+    .then(|| {
+        snap.get("answerWindow")
+            .and_then(|window| AnswerWindow::deserialize(window).ok())
+            .unwrap_or_else(|| AnswerWindow {
+                elapsed_ms: 0,
+                remaining_ms: engine
+                    .quiz
+                    .questions
+                    .get(engine.current_question_index)
+                    .map_or(0, |question| i64::from(question.time.max(0)) * 1000),
+            })
+    });
 
     // W1-M2: Restore selected_modes from snapshot
     // v3: experienceMode; v1/v2 snapshots omit it → None (classic default).
@@ -923,6 +971,7 @@ fn game_from_snapshot_with_version(
         deadline_ms: 0,
         deadline_instant: None,
         question_start_at_server_ms: 0,
+        interrupted_question,
         pause_resume: std::sync::Arc::new(tokio::sync::Notify::new()),
         last_show_result_data: std::collections::HashMap::new(),
         answer_count_push_pending: false,
@@ -994,14 +1043,18 @@ fn game_from_snapshot_with_version(
     if let Some(status_obj) = snap.get("lastManagerStatus") {
         if let (Some(name_val), Some(data)) = (status_obj.get("name"), status_obj.get("data")) {
             if let Ok(status) = serde_json::from_value(name_val.clone()) {
-                game.last_manager_status = Some((status, data.clone()));
+                let mut data = data.clone();
+                drop_oversized_avatars(&mut data);
+                game.last_manager_status = Some((status, data));
             }
         }
     }
     if let Some(status_obj) = snap.get("lastDisplayStatus") {
         if let (Some(name_val), Some(data)) = (status_obj.get("name"), status_obj.get("data")) {
             if let Ok(status) = serde_json::from_value(name_val.clone()) {
-                game.last_display_status = Some((status, data.clone()));
+                let mut data = data.clone();
+                drop_oversized_avatars(&mut data);
+                game.last_display_status = Some((status, data));
             }
         }
     }
@@ -1041,8 +1094,9 @@ pub struct ResumePlan {
 ///
 /// Pre-reveal phases (SHOW_START/SHOW_QUESTION/SELECT_ANSWER) replay the
 /// in-flight question: its points were not applied yet (reveal applies them), so
-/// re-opening it is correct and cannot double-count. Per-round answer state is
-/// not persisted, so the answer window simply restarts fresh.
+/// re-opening it is correct and cannot double-count. Confirmed answers stay, and
+/// the answer window continues with the time it had left
+/// (`Game::interrupted_question`).
 ///
 /// Post-reveal phases (SHOW_RESULT/SHOW_ROUND_RECAP/SHOW_LEADERBOARD) already
 /// scored question `index` (points are persisted in the players), so we advance

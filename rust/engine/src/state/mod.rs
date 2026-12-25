@@ -201,6 +201,18 @@ impl GameState {
     }
 
     pub fn show_question(&mut self, question_index: usize) -> Result<ShowQuestionData, GameError> {
+        let data = self.reshow_question(question_index)?;
+        self.current_answers.clear();
+        self.answer_order.clear();
+        Ok(data)
+    }
+
+    /// [`Self::show_question`] for a question a restart interrupted: the answers
+    /// already confirmed to their players stay recorded.
+    pub fn reshow_question(
+        &mut self,
+        question_index: usize,
+    ) -> Result<ShowQuestionData, GameError> {
         let allowed = matches!(
             self.phase,
             GamePhase::ShowStart | GamePhase::ShowLeaderboard
@@ -219,8 +231,6 @@ impl GameState {
         }
 
         self.current_question_index = question_index;
-        self.current_answers.clear();
-        self.answer_order.clear();
         self.last_round_results.clear();
         self.phase = GamePhase::ShowQuestion;
 
@@ -249,6 +259,12 @@ impl GameState {
     }
 
     pub fn open_answers(&mut self) -> Result<(), GameError> {
+        self.reopen_answers(0)
+    }
+
+    /// Continue an answer window of which `elapsed_ms` had already passed, so
+    /// new answers are timed on the same scale as the ones recorded before.
+    pub fn reopen_answers(&mut self, elapsed_ms: i64) -> Result<(), GameError> {
         if self.phase != GamePhase::ShowQuestion {
             return Err(GameError::InvalidTransition {
                 from: self.phase,
@@ -256,7 +272,7 @@ impl GameState {
             });
         }
 
-        self.question_opened_at_ms = self.clock_ms;
+        self.question_opened_at_ms = self.clock_ms - elapsed_ms;
         self.phase = GamePhase::SelectAnswer;
         Ok(())
     }

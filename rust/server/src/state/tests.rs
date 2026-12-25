@@ -15,6 +15,8 @@ use socketioxide::SocketIo;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
+mod restart;
+
 // Test isolation: use Mutex to serialize CONFIG_PATH mutations.
 // std::env is not thread-safe (used by tests in parallel async tasks).
 // This mutex ensures only one test modifies CONFIG_PATH at a time.

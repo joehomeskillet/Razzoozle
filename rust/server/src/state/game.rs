@@ -116,6 +116,15 @@ impl PyramidSpawnState {
     }
 }
 
+/// Progress of one answer window. Relative, because the clock keeps running
+/// while the server is down and the players cannot answer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AnswerWindow {
+    pub elapsed_ms: i64,
+    pub remaining_ms: i64,
+}
+
 /// In-memory game state, wrapping the engine's GameState.
 #[derive(Debug)]
 pub struct Game {
@@ -214,6 +223,9 @@ pub struct Game {
     // (adjustTimer re-emitting SELECT_ANSWER) can report the true original
     // start alongside the shifted deadline instead of resetting it to "now".
     pub question_start_at_server_ms: i64,
+    // Set on restore while the question a restart interrupted waits to be
+    // reopened. Its confirmed answers are in the engine; `None` once it is open.
+    pub interrupted_question: Option<AnswerWindow>,
     // Wakes lifecycle dwell pause-loops on resume (separate from cooldown_abort).
     pub pause_resume: Arc<tokio::sync::Notify>,
     // Per-player SHOW_RESULT payloads cached at reveal time — used by setAuto to
@@ -403,6 +415,7 @@ impl Game {
             deadline_ms: 0,
             deadline_instant: None,
             question_start_at_server_ms: 0,
+            interrupted_question: None,
             pause_resume: Arc::new(tokio::sync::Notify::new()),
             last_show_result_data: HashMap::new(),
             answer_count_push_pending: false,
@@ -810,6 +823,22 @@ impl Game {
                 .div_ceil(1_000_000_000) as i32,
             None => 0,
         }
+    }
+
+    /// How much of the open question's answer window has passed and how much is
+    /// left, for the snapshot. A question still waiting to be reopened after a
+    /// restart keeps the values it was restored with.
+    pub(crate) fn answer_window(&self) -> Option<AnswerWindow> {
+        if self.engine.phase != GamePhase::SelectAnswer {
+            return self.interrupted_question;
+        }
+        let remaining = self.deadline_instant.map_or(Duration::ZERO, |deadline| {
+            deadline.saturating_duration_since(tokio::time::Instant::now())
+        });
+        Some(AnswerWindow {
+            elapsed_ms: (get_now_ms() as i64 - self.question_start_at_server_ms).max(0),
+            remaining_ms: remaining.as_millis() as i64,
+        })
     }
 
     /// Whether an answer still counts. The phase alone is not enough: it stays

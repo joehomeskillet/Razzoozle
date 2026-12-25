@@ -278,6 +278,44 @@ mod tests {
             .is_ok());
     }
 
+    /// A restart shows the interrupted question again: confirmed answers stay
+    /// and later ones are timed from the original start. The next question
+    /// still begins without answers.
+    #[test]
+    fn reshown_question_keeps_answers_and_the_original_clock() {
+        let mut state = GameState::new(
+            fixture_quizz(),
+            vec![
+                make_player("player1", "Alice"),
+                make_player("player2", "Bob"),
+            ],
+        );
+        state.start().unwrap();
+        state.show_question(0).unwrap();
+        state.open_answers().unwrap();
+        state.set_clock_ms(2_000);
+        state.record_answer("player1", Some(1), None, None).unwrap();
+
+        state.phase = GamePhase::ShowLeaderboard;
+        state.reshow_question(0).unwrap();
+        state.set_clock_ms(60_000);
+        state.reopen_answers(3_000).unwrap();
+        assert!(matches!(
+            state.record_answer("player1", Some(0), None, None),
+            Err(GameError::DuplicateAnswer { .. })
+        ));
+        state.set_clock_ms(61_000);
+        state.record_answer("player2", Some(1), None, None).unwrap();
+        assert_eq!(state.current_answers["player1"].response_time_ms, 2_000);
+        assert_eq!(state.current_answers["player2"].response_time_ms, 4_000);
+        assert_eq!(state.answer_order, ["player1", "player2"]);
+
+        state.reveal(ScoringMode::Speed).unwrap();
+        state.leaderboard_view().unwrap();
+        state.show_question(1).unwrap();
+        assert!(state.current_answers.is_empty() && state.answer_order.is_empty());
+    }
+
     // Race-safety net for R3/R4 (rust/server socket::lifecycle): the server's
     // per-question cooldown-timeout, manager:skipQuestion/revealAnswer, and the
     // all-answered path can all independently decide "reveal now" and race each
