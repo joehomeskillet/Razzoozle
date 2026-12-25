@@ -1,8 +1,10 @@
-import { EVENTS } from "@razzoozle/common/constants"
 import type { ManagerConfig } from "@razzoozle/common/types/manager"
 import Button from "@razzoozle/web/components/Button"
 import LanguageSwitcher from "@razzoozle/web/components/LanguageSwitcher"
-import { useSocket } from "@razzoozle/web/features/game/contexts/socket-context"
+import {
+  revokeSession,
+  useSocket,
+} from "@razzoozle/web/features/game/contexts/socket-context"
 import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
 import ConfigAI from "@razzoozle/web/features/manager/components/configurations/ConfigAI"
 import ConfigAchievements from "@razzoozle/web/features/manager/components/configurations/ConfigAchievements"
@@ -55,7 +57,9 @@ import {
 import {
   type ComponentType,
   useEffect,
+  useState,
 } from "react"
+import toast from "react-hot-toast"
 import { useTranslation } from "react-i18next"
 import { useNavigate, useParams } from "@tanstack/react-router"
 
@@ -370,11 +374,13 @@ interface ConsoleBodyProps {
 // Inner body lives under ConfigProvider so it can read the live submissions
 // count for the "Vorschläge" badge.
 const ConsoleBody = ({ activeKey, onSelect }: ConsoleBodyProps) => {
-  const { logout } = useManagerStore()
-  const { socket } = useSocket()
+  const { logout, reset } = useManagerStore()
+  const { reconnect } = useSocket()
+  const navigate = useNavigate()
   const { t } = useTranslation()
   const { submissions, devMode, klassenEnabled } = useConfig()
   const { role } = useManagerStore()
+  const [loggingOut, setLoggingOut] = useState(false)
 
   const tabs = BUILTIN_TABS
   const pendingCount = submissions.filter((s) => s.status === "pending").length
@@ -385,9 +391,18 @@ const ConsoleBody = ({ activeKey, onSelect }: ConsoleBodyProps) => {
   }
   const allowedTabs = tabs.filter((tab) => isTabAllowed(tab, gateOpts))
 
-  const handleLogout = () => {
-    socket.emit(EVENTS.MANAGER.LOGOUT)
+  const handleLogout = async () => {
+    if (loggingOut) return
+    setLoggingOut(true)
+    const { token } = useManagerStore.getState()
+    const revoked = !token || await revokeSession(token)
+    setLoggingOut(false)
+    if (useManagerStore.getState().token !== token) return
     logout()
+    reset()
+    reconnect()
+    if (!revoked) toast.error(t("errors:manager.logoutUnconfirmed"))
+    void navigate({ to: "/manager" })
   }
 
   const nav: ConsoleNavItem[] = allowedTabs
@@ -487,6 +502,7 @@ const ConsoleBody = ({ activeKey, onSelect }: ConsoleBodyProps) => {
             size="icon"
             type="button"
             onClick={handleLogout}
+            disabled={loggingOut}
             title={t("manager:logout")}
             aria-label={t("manager:logout")}
           >

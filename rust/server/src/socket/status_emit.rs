@@ -1217,19 +1217,28 @@ pub(crate) mod tests {
         }
 
         pub(crate) async fn emit(&self, event: &str, payload: serde_json::Value) {
-            self.emit_packet(serde_json::json!([event, payload])).await;
+            self.emit_packet(serde_json::json!([event, payload]), "")
+                .await;
         }
 
         pub(crate) async fn emit_without_payload(&self, event: &str) {
-            self.emit_packet(serde_json::json!([event])).await;
+            self.emit_packet(serde_json::json!([event]), "").await;
         }
 
-        async fn emit_packet(&self, data: serde_json::Value) {
+        pub(crate) async fn emit_with_ack(&self, event: &str, payload: Option<serde_json::Value>) {
+            let data = match payload {
+                Some(payload) => serde_json::json!([event, payload]),
+                None => serde_json::json!([event]),
+            };
+            self.emit_packet(data, "1").await;
+        }
+
+        async fn emit_packet(&self, data: serde_json::Value, ack_id: &str) {
             let response = self
                 .http
                 .post(format!("{}&sid={}", self.endpoint, self.sid))
                 .header("content-type", "text/plain;charset=UTF-8")
-                .body(format!("42{data}"))
+                .body(format!("42{ack_id}{data}"))
                 .send()
                 .await
                 .unwrap();

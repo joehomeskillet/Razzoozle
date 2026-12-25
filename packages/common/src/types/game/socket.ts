@@ -800,7 +800,7 @@ export interface ClientToServerEvents {
   }) => void
   [EVENTS.MANAGER.REVEAL_ANSWER]: (_message: MessageGameId) => void
   [EVENTS.MANAGER.GET_CONFIG]: () => void
-  [EVENTS.MANAGER.LOGOUT]: () => void
+  [EVENTS.MANAGER.LOGOUT]: (_ack: (_revoked: boolean) => void) => void
 
   // Manager plugin system (client -> server, all manager-auth-gated server-side).
   // INSTALL ships a base64 ZIP (mirrors UPLOAD_BACKGROUND's data-carrying shape);
@@ -1026,7 +1026,11 @@ export interface ClientToServerEvents {
     _payload?: { scope?: "own" | "global" | "all" },
   ) => void
   [EVENTS.MEDIA.UPLOAD]: (_payload: unknown) => void
-  [EVENTS.MEDIA.DELETE]: (_payload: { id: string }) => void
+  // The scope applies to the refreshed list the server answers with.
+  [EVENTS.MEDIA.DELETE]: (_payload: {
+    id: string
+    scope?: "own" | "global" | "all"
+  }) => void
 
   // Per-user external AI credentials (client -> server, require_user — every
   // user manages only their own keys, never admin-only).

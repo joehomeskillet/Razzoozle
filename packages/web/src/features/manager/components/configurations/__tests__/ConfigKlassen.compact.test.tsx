@@ -185,7 +185,6 @@ describe("ConfigKlassen — compact footer migration (wp-b-2)", () => {
     expect(createButton).toContain('aria-controls="create-class-dialog"')
     expect(createButton).toContain('aria-expanded="false"')
     expect(createButton).toContain('aria-label="manager:classes.create"')
-    expect(createButton).toContain('title="manager:classes.create"')
     expect(createButton).toContain("h-11")
     expect(createButton).toContain("w-11")
     expect(createButton).toContain("bg-[var(--color-primary)]")

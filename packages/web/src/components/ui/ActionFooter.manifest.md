@@ -19,7 +19,7 @@ Wenn `TabDef.actionFooterVariant: 'compact'` gesetzt ist, mountet `ConsoleShell`
 - `role="group"` auf der Icon-Bar in `ActionFooterCompact` via `IconBarDock`
 - `aria-label` via `aria.actionFooter` mit Fallback `"Page actions"`
 - Toggle-Actions rendern `aria-pressed`
-- Per-Action-Buttons haben `aria-label` + `title`
+- Per-Action-Buttons haben `aria-label`, bei Sperrgrund zusätzlich `aria-describedby`; kein `title`, sonst zeigt der Browser beim Hover einen zweiten Hinweis
 
 ### Spieloptionen-Action (WP wp-bb4e80438e8c)
 - Stabile Action-Kette: `play-copy`, `play-options`, `play-start`

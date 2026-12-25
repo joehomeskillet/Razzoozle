@@ -206,7 +206,6 @@ describe("ConfigCatalog compact footer", () => {
     expect(html.match(/data-testid="catalog-create-btn"/g)).toHaveLength(1)
     expect(html).toContain('data-action-key="create"')
     expect(html).toContain('aria-label="manager:catalog.addManual"')
-    expect(html).toContain('title="manager:catalog.addManual"')
     expect(html).toContain("h-11")
     expect(html).toContain("w-11")
     expect(html).toContain("rounded-lg")

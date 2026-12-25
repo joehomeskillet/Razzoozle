@@ -325,6 +325,7 @@ describe("host route", () => {
   it("does not tell the server to leave when the route is merely left", () => {
     openRunningGame()
     leave(hostRoute)
+    act(() => root.unmount())
 
     expect(sent(EVENTS.MANAGER.LEAVE)).toEqual([])
   })
@@ -505,6 +506,7 @@ describe("display route", () => {
   it("never ends the host's game when the beamer page is left", () => {
     mount(displayRoute)
     leave(displayRoute)
+    act(() => root.unmount())
 
     expect(sent(EVENTS.MANAGER.LEAVE)).toEqual([])
   })
@@ -656,6 +658,7 @@ describe("satellite route", () => {
   it("never ends the host's game when the satellite page is left", () => {
     openWithPin()
     leave(satelliteRoute)
+    act(() => root.unmount())
 
     expect(sent(EVENTS.MANAGER.LEAVE)).toEqual([])
   })

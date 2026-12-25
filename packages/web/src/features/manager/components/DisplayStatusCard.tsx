@@ -14,7 +14,7 @@ import { useTranslation } from "react-i18next"
 // WP-15 — manager-facing live status card for paired satellite displays.
 //
 // Subscribes to DISPLAY.STATUS (server pushes the current display list to THIS
-// manager socket on every pair / ping / disconnect, plus reconnect self-heals
+// manager socket on pair / ping / disconnect / sweep, plus reconnect self-heals
 // via the next 10s ping). Renders each display's name, a relative "last seen"
 // and an online/stale badge derived from lastPingAt vs DISPLAY_STALE_MS.
 //
@@ -41,6 +41,7 @@ const DisplayStatusCard = () => {
   useOnClickOutside({ ref: panelRef, handler: () => setOpen(false) })
 
   useEvent(EVENTS.DISPLAY.STATUS, ({ displays: next }) => {
+    setNow(Math.floor(Date.now() / 1000))
     setDisplays(Array.isArray(next) ? next : [])
   })
 
