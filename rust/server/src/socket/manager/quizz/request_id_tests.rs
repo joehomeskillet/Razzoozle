@@ -234,7 +234,7 @@ async fn test_pool() -> PgPool {
     // A single connection keeps the temporary table private to this test.
     let pool = PgPoolOptions::new()
         .max_connections(1)
-        .connect(&std::env::var("DATABASE_URL").expect("set disposable DATABASE_URL"))
+        .connect(&crate::migrate::tests::test_database_url())
         .await
         .unwrap();
     for statement in [

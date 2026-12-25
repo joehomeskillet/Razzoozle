@@ -1,5 +1,5 @@
 //! Session cap at login: many logins of one account must not end the session
-//! that hosts a game or one that is in use. Needs a throwaway DATABASE_URL.
+//! that hosts a game or one that is in use. Needs a disposable TEST_DATABASE_URL.
 
 use super::login::{handle_login, LoginRequest};
 use super::AppState;
@@ -16,10 +16,7 @@ use tokio::sync::RwLock;
 const PASSWORD: &str = "correct_password_123";
 
 async fn setup() -> (sqlx::PgPool, AppState, i64, String) {
-    let url = std::env::var("DATABASE_URL").expect("DATABASE_URL must be set for DB tests");
-    let pool = sqlx::PgPool::connect(&url)
-        .await
-        .expect("DATABASE_URL must point to a reachable test database");
+    let pool = crate::migrate::tests::disposable_test_pool().await;
     let username = format!("test_sessions_{}", uuid::Uuid::new_v4());
     let user_id = users::create_user(&pool, &username, PASSWORD, "lehrkraft")
         .await
@@ -65,7 +62,7 @@ async fn delete_user(pool: &sqlx::PgPool, user_id: i64) {
 }
 
 #[tokio::test]
-#[ignore] // Runs only when DATABASE_URL is set
+#[ignore] // Runs only when TEST_DATABASE_URL is set
 async fn logins_elsewhere_keep_the_session_that_hosts_a_game() {
     let (pool, state, user_id, username) = setup().await;
     let idle = login(&state, &username).await;
@@ -125,7 +122,7 @@ async fn logins_elsewhere_keep_the_session_that_hosts_a_game() {
 }
 
 #[tokio::test]
-#[ignore] // Runs only when DATABASE_URL is set
+#[ignore] // Runs only when TEST_DATABASE_URL is set
 async fn an_expired_session_does_not_displace_a_valid_one() {
     let (pool, state, user_id, username) = setup().await;
     let valid = login(&state, &username).await;
@@ -152,7 +149,7 @@ async fn an_expired_session_does_not_displace_a_valid_one() {
 }
 
 #[tokio::test]
-#[ignore] // Runs only when DATABASE_URL is set
+#[ignore] // Runs only when TEST_DATABASE_URL is set
 async fn the_least_recently_used_session_goes_first() {
     let (pool, state, user_id, username) = setup().await;
     let used = login(&state, &username).await;

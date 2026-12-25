@@ -7,6 +7,7 @@
   "markAnswerCorrectLabel": "Antwort {{label}} als richtig markieren",
   "noQuestionYet": "Noch keine Fragen",
   "question": {
+    "removeOption": "Option entfernen",
     "addMediaHint": "Füge ein Bild, Video oder Audio zu deiner Frage hinzu",
     "config": {
       "answerTime": "Antwortzeit",
@@ -24,6 +25,7 @@
     "deleteQuestionConfirm": "Möchtest du diese Frage wirklich löschen?",
     "inputLabel": "Frage",
     "media": {
+      "alt": "Bild zur Frage",
       "audio": "Audio",
       "image": "Bild",
       "video": "Video",
@@ -224,6 +226,11 @@
     "saveFailed": "Das Quiz konnte nicht gespeichert werden.",
     "invalidField": "Prüfe den Wert in diesem Feld.",
     "draftFound": "Lokaler Entwurf vom {{date}}",
+    "draftLocked": "Wähle zuerst, wie du mit dem Entwurf weiterfahren möchtest.",
+    "discardDraftTitle": "Entwurf verwerfen?",
+    "discardDraftDescription": "Der lokal gespeicherte Entwurf wird gelöscht.",
+    "discardDraftConfirm": "Entwurf verwerfen",
+    "slideError": "Folie {{index}}: {{message}}",
     "restoreDraft": "Wiederherstellen",
     "conflictTitle": "Quiz wurde zwischenzeitlich geändert",
     "conflictDescription": "Lade den aktuellen Stand oder überschreibe ihn mit deinen Änderungen.",

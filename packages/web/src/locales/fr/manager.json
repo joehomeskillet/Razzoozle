@@ -280,7 +280,7 @@
     "title": "Écran satellite",
     "codeLabel": "Code d'association",
     "description": "Branche un Raspberry Pi ou un PC-vidéoprojecteur comme grand écran. Le satellite affiche la vue hôte (salon, questions, résultats) sur le grand écran, pendant que tu pilotes toute la partie depuis ton téléphone. Pas besoin d'ordinateur portable.",
-    "howto": "Ouvre sur le vidéoprojecteur l’adresse de cette page, mais remplace /party et tout ce qui suit par /display. Saisis ici le code qui s’affiche.",
+    "howto": "Ouvre cette adresse sur le vidéoprojecteur ou scanne le code QR. Saisis ci-dessous le code de jumelage affiché à l’écran.",
     "codePlaceholder": "ABC123",
     "pair": "Associer",
     "openHere": "Ouvrir sur cet appareil",
@@ -915,6 +915,7 @@
     "studentUpdated": "Élève mis à jour",
     "deleteStudent": "Supprimer l'élève",
     "deleteStudentTitle": "Supprimer l'élève",
+    "removeStudent": "Retirer",
     "deleteStudentConfirm": "Veux-tu vraiment retirer \"{{name}}\" de la classe ?",
     "studentRemoved": "Élève supprimé",
     "noStudents": "Pas d'élèves dans cette classe",
@@ -1101,7 +1102,7 @@
   "labels": {
     "title": "Étiquettes",
     "description": "Définis des étiquettes globales (matières) pour organiser les quiz, les médias et les entrées de catalogue.",
-    "emptyState": "Aucune étiquette définie pour l'instant. Crée ta première étiquette avec le bouton ci-dessous.",
+    "emptyState": "Crée ta première étiquette avec le bouton en haut à droite.",
     "create": "Créer une étiquette",
     "namePlaceholder": "Nom de l'étiquette",
     "colorLabel": "Couleur",
@@ -1208,6 +1209,7 @@
     "dialogTitle": "Choisir un modèle",
     "searchPlaceholder": "Rechercher des modèles",
     "allCategories": "Tous",
+    "categoryCustom": "Personnalisée",
     "questionCount_one": "{{count}} question",
     "questionCount_other": "{{count}} questions",
     "empty": {

@@ -259,7 +259,7 @@
   "satellite": {
     "title": "Schermo satellite",
     "description": "Collega un Raspberry Pi o un PC con proiettore come schermo grande. Il satellite mostra la vista host (sala, domande, risultati) sullo schermo grande, mentre tu controlli tutto il gioco dal telefono. Nessun laptop necessario.",
-    "howto": "Apri sul proiettore l’indirizzo di questa pagina, ma sostituisci /party e tutto ciò che segue con /display. Inserisci qui il codice mostrato.",
+    "howto": "Apri questo indirizzo sul proiettore o scansiona il codice QR. Inserisci qui sotto il codice di associazione mostrato sullo schermo.",
     "codePlaceholder": "ABC123",
     "pair": "Abbina",
     "openHere": "Apri su questo dispositivo",
@@ -915,6 +915,7 @@
     "studentUpdated": "Studente aggiornato",
     "deleteStudent": "Rimuovi studente",
     "deleteStudentTitle": "Rimuovi studente",
+    "removeStudent": "Rimuovi",
     "deleteStudentConfirm": "Vuoi davvero rimuovere \"{{name}}\" dalla classe?",
     "studentRemoved": "Studente rimosso",
     "noStudents": "Nessuno studente in questa classe",
@@ -1101,7 +1102,7 @@
   "labels": {
     "title": "Etichette",
     "description": "Definisci etichette globali (materie) per organizzare quiz, media e voci di catalogo.",
-    "emptyState": "Nessuna etichetta definita ancora. Crea la tua prima etichetta con il pulsante qui sotto.",
+    "emptyState": "Crea la tua prima etichetta con il pulsante in alto a destra.",
     "create": "Crea etichetta",
     "namePlaceholder": "Nome etichetta",
     "colorLabel": "Colore",
@@ -1208,6 +1209,7 @@
     "dialogTitle": "Scegli modello",
     "searchPlaceholder": "Cerca modelli",
     "allCategories": "Tutti",
+    "categoryCustom": "Personalizzata",
     "questionCount_one": "{{count}} domanda",
     "questionCount_other": "{{count}} domande",
     "empty": {

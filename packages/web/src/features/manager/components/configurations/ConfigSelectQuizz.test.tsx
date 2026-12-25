@@ -777,7 +777,7 @@ describe("ConfigSelectQuizz — Spieloptionen dialog draft pattern (star-brand.m
     expect(headerHtml).toContain("manager:selectQuizz.optionsActivateHint")
   })
 
-  it("renders a footer with a ghost Abbrechen and a primary Optionen-übernehmen action, wrapped in the ConfigKlassen footer shell", () => {
+  it("renders Abbrechen and Optionen übernehmen in the shared dialog footer", () => {
     const html = renderPlay()
 
     expect(html).toContain('data-testid="play-options-cancel-btn"')
@@ -790,7 +790,7 @@ describe("ConfigSelectQuizz — Spieloptionen dialog draft pattern (star-brand.m
 
     const wrapperOpen = html.lastIndexOf("<div", cancelIndex)
     expect(html.slice(wrapperOpen, cancelIndex)).toContain(
-      "mt-6 flex justify-end gap-2",
+      "mt-6 flex items-center justify-end gap-2",
     )
   })
 

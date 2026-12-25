@@ -10,7 +10,6 @@ use axum::{
 };
 use serde::Deserialize;
 use sqlx::PgPool;
-use uuid::Uuid;
 
 use crate::db;
 use crate::socket::validation;
@@ -22,6 +21,9 @@ pub struct SubmitRequest {
     pub question: serde_json::Value,
     #[serde(default)]
     pub category: Option<String>,
+    /// One id per form submission. A retry repeats it. Old clients omit it.
+    #[serde(default)]
+    pub id: Option<String>,
 }
 
 /// The columns are `submitted_by VARCHAR(100)` and `category VARCHAR(50)`, and
@@ -54,6 +56,26 @@ pub async fn handle_submit(
         }
     };
 
+    let id = db::resolve_submission_id(req.id.as_deref())
+        .map_err(|key| (StatusCode::BAD_REQUEST, key.to_string()))?;
+    match db::accept_public_submission(&db_pool, &id, Some(owner_id), || validate_submission(req))
+        .await
+    {
+        Ok(()) => Ok(StatusCode::CREATED),
+        Err(db::AcceptSubmissionError::QueueFull) => {
+            Err((StatusCode::TOO_MANY_REQUESTS, "Queue full".to_string()))
+        }
+        Err(db::AcceptSubmissionError::Invalid(key)) => {
+            Err((StatusCode::BAD_REQUEST, key.to_string()))
+        }
+        Err(db::AcceptSubmissionError::Store(_)) => Err((
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "Failed to save submission".to_string(),
+        )),
+    }
+}
+
+fn validate_submission(req: SubmitRequest) -> Result<db::PublicSubmission, &'static str> {
     let submitted_by = req.submitted_by.trim().to_string();
     let mut question = req.question;
     let q_text = question
@@ -70,44 +92,20 @@ pub async fn handle_submit(
         || q_text.chars().count() > 1000
         || question_bytes > 16_384
     {
-        return Err((StatusCode::BAD_REQUEST, "Invalid submission".to_string()));
+        return Err("Invalid submission");
     }
 
-    validation::validate_and_normalize_question(&mut question)
-        .map_err(|key| (StatusCode::BAD_REQUEST, key.to_string()))?;
+    validation::validate_and_normalize_question(&mut question)?;
     // The shared validator accepts a whitespace-only text; the public form does not.
     if q_text.is_empty() {
-        return Err((
-            StatusCode::BAD_REQUEST,
-            "errors:quizz.questionEmpty".to_string(),
-        ));
+        return Err("errors:quizz.questionEmpty");
     }
 
-    if db::count_pending_submissions(&db_pool).await >= 200 {
-        return Err((StatusCode::TOO_MANY_REQUESTS, "Queue full".to_string()));
-    }
-
-    // A new id for every accepted submit. The same question text must not reuse
-    // a row and set a reviewed status back to pending.
-    let id = Uuid::new_v4().to_string();
-
-    db::insert_submission(
-        &db_pool,
-        &id,
-        &submitted_by,
-        &question,
-        req.category.as_deref(),
-        Some(owner_id),
-    )
-    .await
-    .map_err(|_| {
-        (
-            StatusCode::INTERNAL_SERVER_ERROR,
-            "Failed to save submission".to_string(),
-        )
-    })?;
-
-    Ok(StatusCode::CREATED)
+    Ok(db::PublicSubmission {
+        submitted_by,
+        question,
+        category: req.category,
+    })
 }
 
 /// Player-name minimum after trim. The 100-character cap stays.
@@ -136,6 +134,7 @@ mod tests {
 
     use super::*;
     use serde_json::json;
+    use uuid::Uuid;
 
     #[test]
     fn sender_follows_the_column_widths() {
@@ -204,9 +203,7 @@ mod tests {
             ),
         ];
 
-        let pool = PgPool::connect(&std::env::var("DATABASE_URL").unwrap())
-            .await
-            .unwrap();
+        let pool = crate::migrate::tests::disposable_test_pool().await;
         let name = format!("r2-submit-{}", Uuid::new_v4());
         let user_id = db::users::create_user(&pool, &name, "test-only", "user")
             .await
@@ -225,6 +222,7 @@ mod tests {
                     submitted_by: "Anna".into(),
                     question,
                     category: None,
+                    id: None,
                 }),
             )
             .await;
@@ -245,14 +243,7 @@ mod tests {
     }
 
     async fn disposable_pool() -> PgPool {
-        let url = std::env::var("DATABASE_URL")
-            .or_else(|_| std::env::var("TEST_DATABASE_URL"))
-            .expect("set disposable test DATABASE_URL");
-        std::env::set_var("DATABASE_URL", &url);
-        assert_eq!(crate::migrate::execute_migrate().await, 0);
-        PgPool::connect(&url)
-            .await
-            .expect("connect disposable test database")
+        crate::migrate::tests::disposable_test_pool().await
     }
 
     #[tokio::test]
@@ -283,22 +274,27 @@ mod tests {
             "cooldown": 5,
             "time": 20
         });
-        let submit = |submitted_by: &str, question: serde_json::Value| {
+        let retry_id = format!("g2-retry-{}", Uuid::new_v4());
+        let corrected_id = format!("g2-cat-{}", Uuid::new_v4());
+        let submit = |submitted_by: &str, question: serde_json::Value, id: Option<String>, category: Option<String>| {
             handle_submit(
                 Path(token.clone()),
                 State(db_pool.clone()),
                 Json(SubmitRequest {
                     submitted_by: submitted_by.into(),
                     question,
-                    category: None,
+                    category,
+                    id,
                 }),
             )
         };
 
-        submit("Anna", question.clone()).await.unwrap();
+        submit("Anna", question.clone(), Some(retry_id.clone()), None)
+            .await
+            .unwrap();
         let listed = || async {
-            sqlx::query_as::<_, (String, String, String)>(
-                "SELECT id, status, submitted_by FROM submissions \
+            sqlx::query_as::<_, (String, String, String, Option<String>)>(
+                "SELECT id, status, submitted_by, category FROM submissions \
                  WHERE owner_id = $1 AND question->>'question' = 'What is 2+2?' \
                  ORDER BY submitted_at ASC, id ASC",
             )
@@ -315,24 +311,23 @@ mod tests {
             .await
             .unwrap();
 
-        submit("Anna", question.clone()).await.unwrap();
-        let after_double_click = listed().await.unwrap();
+        submit("Anna", question.clone(), Some(retry_id.clone()), None)
+            .await
+            .unwrap();
+        let after_retry = listed().await.unwrap();
 
-        submit("Ben", question.clone()).await.unwrap();
-        let after_other_person = listed().await.unwrap();
-
-        submit("Anna", other_answers).await.unwrap();
-        let after_other_answers = listed().await.unwrap();
-
-        sqlx::query(
-            "UPDATE submissions SET submitted_at = now() - interval '61 seconds' WHERE id = $1",
+        submit(
+            "Anna",
+            question.clone(),
+            Some(corrected_id.clone()),
+            Some("science".into()),
         )
-        .bind(&first_id)
-        .execute(&pool)
         .await
         .unwrap();
-        submit("Anna", question).await.unwrap();
-        let after_window = listed().await.unwrap();
+        let after_category = listed().await.unwrap();
+
+        submit("Anna", other_answers, None, None).await.unwrap();
+        let after_old_client = listed().await.unwrap();
 
         sqlx::query("DELETE FROM submissions WHERE owner_id = $1")
             .bind(user_id)
@@ -346,19 +341,361 @@ mod tests {
             .unwrap();
 
         assert_eq!(
-            after_double_click,
-            vec![(first_id.clone(), "approved".to_string(), "Anna".to_string())]
+            first_id,
+            db::storage_submission_id(Some(user_id), &retry_id)
         );
-        assert_eq!(after_other_person.len(), 2, "{after_other_person:?}");
-        assert_eq!(after_other_person[0].0, first_id);
-        assert_eq!(after_other_person[0].1, "approved");
-        assert_eq!(after_other_person[1].2, "Ben");
-        assert_eq!(after_other_answers.len(), 3, "{after_other_answers:?}");
-        assert_eq!(after_other_answers[0].1, "approved");
-        assert_eq!(after_window.len(), 4, "{after_window:?}");
-        assert_eq!(after_window[0].0, first_id);
-        assert_eq!(after_window[0].1, "approved");
-        assert_eq!(after_window[3].1, "pending");
-        assert_eq!(after_window[3].2, "Anna");
+        assert_eq!(
+            after_retry,
+            vec![(
+                first_id.clone(),
+                "approved".to_string(),
+                "Anna".to_string(),
+                None,
+            )]
+        );
+        assert_eq!(after_category.len(), 2, "{after_category:?}");
+        assert_eq!(after_category[0].1, "approved");
+        assert_eq!(
+            after_category[1].0,
+            db::storage_submission_id(Some(user_id), &corrected_id)
+        );
+        assert_eq!(after_category[1].3.as_deref(), Some("science"));
+        assert_eq!(after_old_client.len(), 3, "{after_old_client:?}");
+        assert_eq!(after_old_client[0].1, "approved");
+        assert_ne!(after_old_client[2].0, retry_id);
+        assert_eq!(after_old_client[2].1, "pending");
+    }
+
+    fn choice_question(text: &str) -> serde_json::Value {
+        json!({
+            "question": text,
+            "type": "choice",
+            "answers": ["No", "Yes"],
+            "solutions": [1],
+            "cooldown": 5,
+            "time": 20
+        })
+    }
+
+    fn submit_for(
+        token: &str,
+        pool: &Option<PgPool>,
+        text: &str,
+        id: Option<String>,
+        category: Option<String>,
+    ) -> impl std::future::Future<Output = Result<StatusCode, (StatusCode, String)>> + Send
+    {
+        let token = token.to_string();
+        let pool = pool.clone();
+        let text = text.to_string();
+        async move {
+            handle_submit(
+                Path(token),
+                State(pool),
+                Json(SubmitRequest {
+                    submitted_by: "Anna".into(),
+                    question: choice_question(&text),
+                    category,
+                    id,
+                }),
+            )
+            .await
+        }
+    }
+
+    #[tokio::test]
+    #[ignore = "requires disposable PostgreSQL"]
+    async fn rr2_parallel_first_requests_store_one_row_per_recipient_and_client_id() {
+        let pool = disposable_pool().await;
+        let db_pool = Some(pool.clone());
+        let name_a = format!("rr2a-{}", Uuid::new_v4());
+        let name_b = format!("rr2b-{}", Uuid::new_v4());
+        let owner_a = db::users::create_user(&pool, &name_a, "test-only", "user")
+            .await
+            .unwrap();
+        let owner_b = db::users::create_user(&pool, &name_b, "test-only", "user")
+            .await
+            .unwrap();
+        let token_a = db::users::get_submit_token(&db_pool, owner_a)
+            .await
+            .unwrap();
+        let token_b = db::users::get_submit_token(&db_pool, owner_b)
+            .await
+            .unwrap();
+        let shared = "shared-client-id";
+
+        let barrier = tokio::sync::Barrier::new(2);
+        let first_request = || async {
+            barrier.wait().await;
+            submit_for(
+                &token_a,
+                &db_pool,
+                "Question for A",
+                Some(shared.into()),
+                Some("history".into()),
+            )
+            .await
+        };
+        let (left, twin) = tokio::join!(first_request(), first_request());
+        let first_count = db::get_submissions_full(&db_pool, Some(owner_a))
+            .await
+            .len();
+        let right = submit_for(
+            &token_b,
+            &db_pool,
+            "Question for B",
+            Some(shared.into()),
+            None,
+        )
+        .await;
+        let mismatch = submit_for(
+            &token_a,
+            &db_pool,
+            "A different question",
+            Some(shared.into()),
+            None,
+        )
+        .await;
+        let old_one = submit_for(&token_a, &db_pool, "Old client one", None, None).await;
+        let old_two = submit_for(&token_a, &db_pool, "Old client two", None, None).await;
+        let corrected = submit_for(
+            &token_a,
+            &db_pool,
+            "Question for A",
+            Some("corrected-client-id".into()),
+            Some("science".into()),
+        )
+        .await;
+
+        let list_a = db::get_submissions_full(&db_pool, Some(owner_a)).await;
+        let list_b = db::get_submissions_full(&db_pool, Some(owner_b)).await;
+        let texts = |rows: &[serde_json::Value]| -> Vec<String> {
+            rows.iter()
+                .filter_map(|row| {
+                    row.get("question")
+                        .and_then(|question| question.get("question"))
+                        .and_then(|text| text.as_str())
+                        .map(str::to_string)
+                })
+                .collect()
+        };
+        let texts_a = texts(&list_a);
+        let texts_b = texts(&list_b);
+        let shared_rows: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM submissions WHERE id = $1 OR id = $2",
+        )
+        .bind(db::storage_submission_id(Some(owner_a), shared))
+        .bind(db::storage_submission_id(Some(owner_b), shared))
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        let old_rows: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM submissions WHERE owner_id = $1 AND question->>'question' IN ('Old client one', 'Old client two')",
+        )
+        .bind(owner_a)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+
+        sqlx::query("DELETE FROM submissions WHERE owner_id = $1 OR owner_id = $2")
+            .bind(owner_a)
+            .bind(owner_b)
+            .execute(&pool)
+            .await
+            .unwrap();
+        sqlx::query("DELETE FROM users WHERE id = $1 OR id = $2")
+            .bind(owner_a)
+            .bind(owner_b)
+            .execute(&pool)
+            .await
+            .unwrap();
+
+        assert_eq!(left.unwrap(), StatusCode::CREATED);
+        assert_eq!(right.unwrap(), StatusCode::CREATED);
+        assert_eq!(twin.unwrap(), StatusCode::CREATED);
+        assert_eq!(first_count, 1);
+        assert_eq!(shared_rows, 2);
+        assert!(texts_a.iter().any(|text| text == "Question for A"));
+        assert!(!texts_a.iter().any(|text| text == "Question for B"));
+        assert!(texts_b.iter().any(|text| text == "Question for B"));
+        assert_eq!(mismatch.unwrap(), StatusCode::CREATED);
+        assert!(!texts_a.iter().any(|text| text == "A different question"));
+        assert_eq!(old_one.unwrap(), StatusCode::CREATED);
+        assert_eq!(old_two.unwrap(), StatusCode::CREATED);
+        assert_eq!(old_rows, 2);
+        assert_eq!(corrected.unwrap(), StatusCode::CREATED);
+        for category in ["history", "science"] {
+            assert!(list_a.iter().any(|row| {
+                row["question"]["question"] == "Question for A" && row["category"] == category
+            }));
+        }
+    }
+
+    #[tokio::test]
+    #[ignore = "requires disposable PostgreSQL"]
+    async fn rr2_full_queue_still_confirms_the_stored_retry() {
+        let pool = disposable_pool().await;
+        let db_pool = Some(pool.clone());
+        let name = format!("rr2cap-{}", Uuid::new_v4());
+        let owner = db::users::create_user(&pool, &name, "test-only", "user")
+            .await
+            .unwrap();
+        let token = db::users::get_submit_token(&db_pool, owner).await.unwrap();
+        let stored = submit_for(&token, &db_pool, "Last free slot", Some("slot-id".into()), None)
+            .await;
+        let pending = db::count_pending_submissions(&db_pool).await;
+        let missing = (db::PENDING_SUBMISSION_CAP - pending).max(0);
+        if missing > 0 {
+            let prefix = format!("fill{}", Uuid::new_v4().simple());
+            sqlx::query(
+                "INSERT INTO submissions (id, status, submitted_by, submitted_at, question, source, owner_id) \
+                 SELECT $1 || g::text, 'pending', 'Fill', now(), '{\"question\":\"filler\"}'::jsonb, 'submission', $2 \
+                 FROM generate_series(1, $3::int) AS g",
+            )
+            .bind(&prefix)
+            .bind(owner)
+            .bind(missing as i32)
+            .execute(&pool)
+            .await
+            .unwrap();
+        }
+        let retry = submit_for(&token, &db_pool, "", Some("slot-id".into()), None).await;
+        let fresh = submit_for(&token, &db_pool, "One more", Some("fresh-id".into()), None).await;
+
+        sqlx::query("DELETE FROM submissions WHERE owner_id = $1")
+            .bind(owner)
+            .execute(&pool)
+            .await
+            .unwrap();
+        sqlx::query("DELETE FROM users WHERE id = $1")
+            .bind(owner)
+            .execute(&pool)
+            .await
+            .unwrap();
+
+        assert_eq!(stored.unwrap(), StatusCode::CREATED);
+        assert_eq!(retry.unwrap(), StatusCode::CREATED);
+        assert_eq!(
+            fresh.unwrap_err(),
+            (StatusCode::TOO_MANY_REQUESTS, "Queue full".to_string())
+        );
+    }
+
+    #[tokio::test]
+    #[ignore = "requires disposable PostgreSQL"]
+    async fn rr2_quiz_release_and_edit_both_orders_keep_the_released_question() {
+        let pool = disposable_pool().await;
+        let db_pool = Some(pool.clone());
+        let name = format!("rr2mod-{}", Uuid::new_v4());
+        let owner = db::users::create_user(&pool, &name, "test-only", "user")
+            .await
+            .unwrap();
+        let token = db::users::get_submit_token(&db_pool, owner).await.unwrap();
+        let quiz_id = format!("rr2q{}", Uuid::new_v4().simple());
+        db::create_quiz(&db_pool, &quiz_id, "Moderation", json!([]), None, Some(owner))
+            .await
+            .unwrap();
+
+        let approved_client = "approved-client";
+        let pending_client = "pending-client";
+        submit_for(
+            &token,
+            &db_pool,
+            "Approved text",
+            Some(approved_client.into()),
+            None,
+        )
+        .await
+        .unwrap();
+        let approved_id = db::storage_submission_id(Some(owner), approved_client);
+        db::append_question_to_quiz(&db_pool, &quiz_id, &approved_id, Some(owner))
+            .await
+            .unwrap();
+        let late_edit = crate::socket::manager::submissions::apply_pending_question_edit(
+            &db_pool,
+            &approved_id,
+            choice_question("Later edit"),
+            Some(owner),
+        )
+        .await;
+
+        submit_for(
+            &token,
+            &db_pool,
+            "Still pending",
+            Some(pending_client.into()),
+            None,
+        )
+        .await
+        .unwrap();
+        let pending_id = db::storage_submission_id(Some(owner), pending_client);
+        let early_edit = crate::socket::manager::submissions::apply_pending_question_edit(
+            &db_pool,
+            &pending_id,
+            choice_question("Edited before release"),
+            Some(owner),
+        )
+        .await;
+        let early_release =
+            db::append_question_to_quiz(&db_pool, &quiz_id, &pending_id, Some(owner)).await;
+
+        let quiz_texts: Vec<String> = sqlx::query_scalar(
+            "SELECT elem.value->>'question' FROM quizzes \
+             CROSS JOIN LATERAL jsonb_array_elements(questions) WITH ORDINALITY AS elem(value, ord) \
+             WHERE id = $1 ORDER BY elem.ord",
+        )
+        .bind(&quiz_id)
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+        let approved_row: (String, String) = sqlx::query_as(
+            "SELECT status, question->>'question' FROM submissions WHERE id = $1",
+        )
+        .bind(&approved_id)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        let pending_row: (String, String) = sqlx::query_as(
+            "SELECT status, question->>'question' FROM submissions WHERE id = $1",
+        )
+        .bind(&pending_id)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+
+        sqlx::query("DELETE FROM submissions WHERE owner_id = $1")
+            .bind(owner)
+            .execute(&pool)
+            .await
+            .unwrap();
+        sqlx::query("DELETE FROM quizzes WHERE id = $1")
+            .bind(&quiz_id)
+            .execute(&pool)
+            .await
+            .unwrap();
+        sqlx::query("DELETE FROM users WHERE id = $1")
+            .bind(owner)
+            .execute(&pool)
+            .await
+            .unwrap();
+
+        assert_eq!(
+            late_edit.unwrap_err(),
+            "errors:submission.notPending".to_string()
+        );
+        assert_eq!(early_edit.unwrap(), ());
+        assert_eq!(early_release.unwrap(), ());
+        assert_eq!(
+            quiz_texts,
+            vec![
+                "Approved text".to_string(),
+                "Edited before release".to_string()
+            ]
+        );
+        assert_eq!(approved_row, ("approved".to_string(), "Approved text".to_string()));
+        assert_eq!(
+            pending_row,
+            ("approved".to_string(), "Edited before release".to_string())
+        );
     }
 }

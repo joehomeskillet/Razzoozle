@@ -652,8 +652,9 @@ export interface ServerToClientEvents {
 
   // Question-submission events (feature #5)
   [EVENTS.MANAGER.SUBMISSIONS_DATA]: (_submissions: Submission[]) => void
+  // The public form also receives its client id as an optional second argument.
   [EVENTS.MANAGER.SUBMISSION_ERROR]: (_message: string) => void
-  [EVENTS.MANAGER.SUBMIT_SUCCESS]: () => void
+  [EVENTS.MANAGER.SUBMIT_SUCCESS]: (_reply?: { id: string | null }) => void
   [EVENTS.MANAGER.IMAGE_GENERATED]: (_data: { url: string }) => void
   [EVENTS.MANAGER.IMAGE_ERROR]: (_message: string) => void
   // #23 media pipeline (server -> client). EDIT_IMAGE + SUBMIT_UPLOAD_IMAGE

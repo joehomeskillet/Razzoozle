@@ -476,7 +476,7 @@
   "satellite": {
     "title": "Satellite Display",
     "description": "Attach a Raspberry Pi or a beamer PC as a big screen. The satellite shows the host view (lobby, questions, results) on the big screen, while you drive the whole game from your phone. No laptop needed at the party.",
-    "howto": "On the projector, open the address of this page, but replace /party and everything after it with /display. Enter the code it shows here.",
+    "howto": "Open this address on the projector or scan the QR code. Enter the pairing code from the projector in the field below.",
     "codePlaceholder": "ABC123",
     "codeLabel": "Pairing code",
     "pair": "Pair",
@@ -949,6 +949,7 @@
     "studentUpdated": "Student updated",
     "deleteStudent": "Remove student",
     "deleteStudentTitle": "Remove student",
+    "removeStudent": "Remove",
     "deleteStudentConfirm": "Do you really want to remove \"{{name}}\" from the class?",
     "studentRemoved": "Student removed",
     "noStudents": "No students in this class",
@@ -1101,7 +1102,7 @@
   "labels": {
     "title": "Labels",
     "description": "Define global labels (subjects) for organizing quizzes, media, and catalog entries.",
-    "emptyState": "No labels defined yet. Create your first label with the button below.",
+    "emptyState": "Create your first label using the button at the top right.",
     "create": "Create label",
     "namePlaceholder": "Label name",
     "colorLabel": "Color",
@@ -1208,6 +1209,7 @@
     "dialogTitle": "Choose Template",
     "searchPlaceholder": "Search templates",
     "allCategories": "All",
+    "categoryCustom": "Custom",
     "questionCount_one": "{{count}} question",
     "questionCount_other": "{{count}} questions",
     "empty": {

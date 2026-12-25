@@ -369,27 +369,28 @@ const ConfigKlassen = () => {
         <p className="mt-2 text-sm text-[var(--ink-subtle)]">
           {t("manager:classes.createDescription")}
         </p>
-        <Input
-          value={createName}
-          onChange={(e) => setCreateName(e.target.value)}
-          placeholder={t("manager:classes.classNamePlaceholder")}
-          className="mt-4 min-h-11 w-full rounded-[var(--radius-theme)]"
-          autoFocus
-        />
-        <div className="mt-6 flex justify-end gap-2">
-          <Button variant="secondary" onClick={() => handleCreateDialogChange(false)}>
-            {t("common:cancel")}
-          </Button>
-          <Button
-            variant="primary"
-            onClick={() => {
-              handleCreateClass(createName)
-              setIsCreateDialogOpen(false)
-            }}
-          >
-            {t("common:create")}
-          </Button>
-        </div>
+        <form onSubmit={(event) => {
+          event.preventDefault()
+          if (!createName.trim()) return
+          handleCreateClass(createName)
+          setIsCreateDialogOpen(false)
+        }}>
+          <Input
+            value={createName}
+            onChange={(e) => setCreateName(e.target.value)}
+            placeholder={t("manager:classes.classNamePlaceholder")}
+            className="mt-4 min-h-11 w-full rounded-[var(--radius-theme)]"
+            autoFocus
+          />
+          <div className="mt-6 flex justify-end gap-2">
+            <Button type="button" variant="secondary" onClick={() => handleCreateDialogChange(false)}>
+              {t("common:cancel")}
+            </Button>
+            <Button type="submit" variant="primary" disabled={!createName.trim()}>
+              {t("common:create")}
+            </Button>
+          </div>
+        </form>
       </DialogPanel>
 
       {/* Edit Class Dialog */}
@@ -402,29 +403,28 @@ const ConfigKlassen = () => {
         <p className="mt-2 text-sm text-[var(--ink-subtle)]">
           {t("manager:classes.editDescription")}
         </p>
-        <Input
-          value={editName}
-          onChange={(e) => setEditName(e.target.value)}
-          placeholder={t("manager:classes.classNamePlaceholder")}
-          className="mt-4 min-h-11 w-full rounded-[var(--radius-theme)]"
-          autoFocus
-        />
-        <div className="mt-6 flex justify-end gap-2">
-          <Button variant="secondary" onClick={() => setIsEditDialogOpen(false)}>
-            {t("common:cancel")}
-          </Button>
-          <Button
-            variant="primary"
-            onClick={() => {
-              if (editingClass) {
-                handleUpdateClass(editingClass.id, editName)
-                setIsEditDialogOpen(false)
-              }
-            }}
-          >
-            {t("common:save")}
-          </Button>
-        </div>
+        <form onSubmit={(event) => {
+          event.preventDefault()
+          if (!editingClass || !editName.trim()) return
+          handleUpdateClass(editingClass.id, editName)
+          setIsEditDialogOpen(false)
+        }}>
+          <Input
+            value={editName}
+            onChange={(e) => setEditName(e.target.value)}
+            placeholder={t("manager:classes.classNamePlaceholder")}
+            className="mt-4 min-h-11 w-full rounded-[var(--radius-theme)]"
+            autoFocus
+          />
+          <div className="mt-6 flex justify-end gap-2">
+            <Button type="button" variant="secondary" onClick={() => setIsEditDialogOpen(false)}>
+              {t("common:cancel")}
+            </Button>
+            <Button type="submit" variant="primary" disabled={!editName.trim()}>
+              {t("common:save")}
+            </Button>
+          </div>
+        </form>
       </DialogPanel>
 
       {/* Delete Class Dialog */}
@@ -502,59 +502,58 @@ const ConfigKlassen = () => {
         <p className="mt-2 text-sm text-[var(--ink-subtle)]">
           {t("manager:classes.editStudentDescription")}
         </p>
-        <Input
-          value={editStudentFirstName}
-          onChange={(e) => setEditStudentFirstName(e.target.value)}
-          placeholder={t("manager:schueler.firstNamePlaceholder")}
-          className="mt-4 min-h-11 w-full rounded-[var(--radius-theme)]"
-          autoFocus
-        />
-        <Input
-          value={editStudentLastName}
-          onChange={(e) => setEditStudentLastName(e.target.value)}
-          placeholder={t("manager:schueler.lastNamePlaceholder")}
-          className="mt-3 min-h-11 w-full rounded-[var(--radius-theme)]"
-        />
-        <div>
-          <label
-            htmlFor="klassen-edit-student-birthdate"
-            className="mt-4 block text-sm font-medium text-[var(--ink-muted)]"
-          >
-            {t("manager:schueler.birthdateLabel")}
-          </label>
-          <DateInput
-            id="klassen-edit-student-birthdate"
-            value={editStudentBirthdate}
-            max={todayIso}
-            onChange={(e) => setEditStudentBirthdate(e.target.value)}
-            className="mt-1 text-lg font-semibold"
+        <form onSubmit={(event) => {
+          event.preventDefault()
+          if (!editingStudent) return
+          const firstName = editStudentFirstName.trim()
+          const lastName = editStudentLastName.trim()
+          handleUpdateStudent({
+            id: editingStudent.id,
+            ...(firstName !== editingStudent.firstName ? { firstName } : {}),
+            ...(lastName !== editingStudent.lastName ? { lastName } : {}),
+            ...(editStudentBirthdate !== editingStudent.birthdate
+              ? { birthdate: editStudentBirthdate || null }
+              : {}),
+          })
+          setIsEditStudentDialogOpen(false)
+        }}>
+          <Input
+            value={editStudentFirstName}
+            onChange={(e) => setEditStudentFirstName(e.target.value)}
+            placeholder={t("manager:schueler.firstNamePlaceholder")}
+            className="mt-4 min-h-11 w-full rounded-[var(--radius-theme)]"
+            autoFocus
           />
-        </div>
-        <div className="mt-6 flex justify-end gap-2">
-          <Button variant="secondary" onClick={() => setIsEditStudentDialogOpen(false)}>
-            {t("common:cancel")}
-          </Button>
-          <Button
-            variant="primary"
-            onClick={() => {
-              if (editingStudent) {
-                const firstName = editStudentFirstName.trim()
-                const lastName = editStudentLastName.trim()
-                handleUpdateStudent({
-                  id: editingStudent.id,
-                  ...(firstName !== editingStudent.firstName ? { firstName } : {}),
-                  ...(lastName !== editingStudent.lastName ? { lastName } : {}),
-                  ...(editStudentBirthdate !== editingStudent.birthdate
-                    ? { birthdate: editStudentBirthdate || null }
-                    : {}),
-                })
-                setIsEditStudentDialogOpen(false)
-              }
-            }}
-          >
-            {t("common:save")}
-          </Button>
-        </div>
+          <Input
+            value={editStudentLastName}
+            onChange={(e) => setEditStudentLastName(e.target.value)}
+            placeholder={t("manager:schueler.lastNamePlaceholder")}
+            className="mt-3 min-h-11 w-full rounded-[var(--radius-theme)]"
+          />
+          <div>
+            <label
+              htmlFor="klassen-edit-student-birthdate"
+              className="mt-4 block text-sm font-medium text-[var(--ink-muted)]"
+            >
+              {t("manager:schueler.birthdateLabel")}
+            </label>
+            <DateInput
+              id="klassen-edit-student-birthdate"
+              value={editStudentBirthdate}
+              max={todayIso}
+              onChange={(e) => setEditStudentBirthdate(e.target.value)}
+              className="mt-1 text-lg font-semibold"
+            />
+          </div>
+          <div className="mt-6 flex justify-end gap-2">
+            <Button type="button" variant="secondary" onClick={() => setIsEditStudentDialogOpen(false)}>
+              {t("common:cancel")}
+            </Button>
+            <Button type="submit" variant="primary">
+              {t("common:save")}
+            </Button>
+          </div>
+        </form>
       </DialogPanel>
 
       {/* Delete Student Dialog */}
@@ -569,7 +568,7 @@ const ConfigKlassen = () => {
         description={t("manager:classes.deleteStudentConfirm", {
           name: pendingDeleteStudent?.studentName ?? "",
         })}
-        confirmLabel={t("common:delete")}
+        confirmLabel={t("manager:classes.removeStudent")}
         onConfirm={handleDeleteStudent}
       />
     </div>

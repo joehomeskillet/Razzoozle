@@ -56,6 +56,9 @@ const classNameInput = () =>
 const type = (props: ReturnType<typeof find>, value: string) =>
   perform(() => props.onChange({ target: { value } }))
 
+const submitForm = () =>
+  perform(() => find((props) => !!props.onSubmit).onSubmit({ preventDefault: () => {} }))
+
 const signIn = async (username: string) => {
   vi.stubGlobal("fetch", async () => ({
     ok: true, json: async () => ({ token: "new-token", role: "user", username }),
@@ -108,7 +111,7 @@ const loseSessionWhileCreating = async (name: string) => {
   const path = await open("/manager/config/classes")
   click(button("manager:classes.create"))
   type(classNameInput(), name)
-  click(button("common:create"))
+  submitForm()
   expect(emitted(EVENTS.CLASS.CREATE)).toEqual([{ name }])
   // Every request that was open is refused, not only the new class.
   fire(EVENTS.MANAGER.UNAUTHORIZED, [])
@@ -140,7 +143,7 @@ it("forgets the class name once the class exists", async () => {
   const path = await open("/manager/config/classes")
   click(button("manager:classes.create"))
   type(classNameInput(), "7b")
-  click(button("common:create"))
+  submitForm()
   fire(EVENTS.CLASS.CREATE_SUCCESS, { id: 1, name: "7b" })
   fire(EVENTS.MANAGER.UNAUTHORIZED, [])
   await settle()

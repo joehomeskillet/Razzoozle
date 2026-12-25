@@ -7,6 +7,7 @@
   "markAnswerCorrectLabel": "Marquer la réponse {{label}} comme correcte",
   "noQuestionYet": "Aucune question pour l'instant",
   "question": {
+    "removeOption": "Retirer l’option",
     "addMediaHint": "Ajoute une image, une vidéo ou un audio à ta question",
     "config": {
       "answerTime": "Temps de réponse",
@@ -24,6 +25,7 @@
     "deleteQuestionConfirm": "Veux-tu vraiment supprimer cette question ?",
     "inputLabel": "Question",
     "media": {
+      "alt": "Image de la question",
       "audio": "Audio",
       "image": "Image",
       "video": "Vidéo",
@@ -224,6 +226,11 @@
     "saveFailed": "Impossible d’enregistrer le quiz.",
     "invalidField": "Vérifie la valeur de ce champ.",
     "draftFound": "Brouillon local du {{date}}",
+    "draftLocked": "Choisis quoi faire du brouillon avant de modifier le quiz.",
+    "discardDraftTitle": "Abandonner le brouillon ?",
+    "discardDraftDescription": "Le brouillon enregistré sur cet appareil sera supprimé.",
+    "discardDraftConfirm": "Abandonner le brouillon",
+    "slideError": "Diapositive {{index}} : {{message}}",
     "restoreDraft": "Restaurer",
     "conflictTitle": "Ce quiz a été modifié ailleurs",
     "conflictDescription": "Recharge la dernière version ou remplace-la par tes modifications.",

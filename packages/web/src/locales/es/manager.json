@@ -279,7 +279,7 @@
   "satellite": {
     "title": "Pantalla satélite",
     "description": "Conecta una Raspberry Pi o un PC con proyector como pantalla grande. El satélite muestra la vista del anfitrión (sala, preguntas, resultados) en la pantalla grande, mientras tú controlas todo el juego desde tu teléfono. No necesitas portátil.",
-    "howto": "Abre en el proyector la dirección de esta página, pero sustituye /party y todo lo que sigue por /display. Introduce aquí el código que aparece.",
+    "howto": "Abre esta dirección en el proyector o escanea el código QR. Introduce abajo el código de emparejamiento que aparezca en la pantalla.",
     "codeLabel": "Código de vinculación",
     "codePlaceholder": "ABC123",
     "pair": "Vincular",
@@ -915,6 +915,7 @@
     "studentUpdated": "Estudiante actualizado",
     "deleteStudent": "Eliminar estudiante",
     "deleteStudentTitle": "Eliminar estudiante",
+    "removeStudent": "Quitar",
     "deleteStudentConfirm": "¿Deseas eliminar \"{{name}}\" de la clase?",
     "studentRemoved": "Estudiante eliminado",
     "noStudents": "No hay estudiantes en esta clase",
@@ -1101,7 +1102,7 @@
   "labels": {
     "title": "Etiquetas",
     "description": "Define etiquetas globales (materias) para organizar cuestionarios, medios y entradas de catálogo.",
-    "emptyState": "Aún no hay etiquetas definidas. Crea tu primera etiqueta con el botón de abajo.",
+    "emptyState": "Crea tu primera etiqueta con el botón de la parte superior derecha.",
     "create": "Crear etiqueta",
     "namePlaceholder": "Nombre de la etiqueta",
     "colorLabel": "Color",
@@ -1208,6 +1209,7 @@
     "dialogTitle": "Seleccionar plantilla",
     "searchPlaceholder": "Buscar plantillas",
     "allCategories": "Todas",
+    "categoryCustom": "Personalizada",
     "questionCount_one": "{{count}} pregunta",
     "questionCount_other": "{{count}} preguntas",
     "empty": {

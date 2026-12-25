@@ -7,6 +7,7 @@
     "answerPlaceholder": "Respuesta {{index}}",
     "correctAnswerLabel": "Respuesta correcta",
     "submitButton": "Enviar pregunta",
+    "retryButton": "Volver a intentar",
     "section": {
       "name": "Tu nombre",
       "question": "Tu pregunta",
