@@ -617,6 +617,120 @@ const openBoard = (
     data: { time: 30, totalPlayer: 3, ...question },
   })
 
+const fixtureImage = (width: number, height: number) => ({
+  type: "image",
+  url: `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"><rect width="100%" height="100%" fill="navy"/></svg>`)}`,
+})
+
+const checkAnswerUrl = `${FIXTURE_URL}api/quizz/quiz-1/check-answer`
+
+test.describe("solo review regressions", () => {
+  test.beforeEach(async ({ page }) => {
+    await page.route(checkAnswerUrl, (route) => route.fulfill({ json: { correct: false, points: 0 } }))
+  })
+
+  for (const viewport of [{ width: 667, height: 375 }, { width: 844, height: 390 }]) {
+    const size = `${viewport.width}x${viewport.height}`
+
+    for (const type of ["multiple-select", "type-answer", "sequencing"]) {
+      test(`${type} accepts a pointer answer and submits at ${size}`, async ({ page }) => {
+        await openBoard(page, viewport, "solo", {
+          question: "Welche Antwort passt?",
+          type,
+          answers: ["Bern", "Basel", "Luzern", "Zürich"],
+          shuffledItems: ["3", "1", "4", "2"].map((label) => ({ id: label, label })),
+        })
+        const submit = page.getByTestId(`solo-${type}-submit`)
+        await expect(submit).toBeAttached()
+        const scrollAreaHeight = await submit.evaluate((el) => {
+          let parent = el.parentElement
+          while (parent && getComputedStyle(parent).overflowY !== "auto") parent = parent.parentElement
+          return parent?.clientHeight
+        })
+        console.log(`${size} ${type}: scroll area height=${scrollAreaHeight}px`)
+        if (type === "multiple-select") {
+          await page.getByTestId("solo-multiple-select-tile-0").click({ timeout: 4000 })
+        } else if (type === "type-answer") {
+          const input = page.getByTestId("solo-type-answer-input")
+          await input.click({ timeout: 4000 })
+          await input.fill("Bern")
+        } else {
+          for (const label of ["1", "2", "3", "4"]) {
+            await page.getByRole("button", { name: `${label} hinzufügen` }).click({ timeout: 4000 })
+          }
+        }
+
+        const request = page.waitForRequest(checkAnswerUrl)
+        await submit.click({ timeout: 4000 })
+        const payload = type === "multiple-select" ? { answerIds: [0] }
+          : type === "type-answer" ? { answerText: "Bern" }
+            : { answerText: JSON.stringify(["1", "2", "3", "4"]) }
+        expect((await request).postDataJSON()).toEqual({ questionIndex: 0, ...payload })
+      })
+    }
+  }
+
+  for (const { height, type } of [
+    { height: 667, type: "multiple-select" },
+    { height: 667, type: "matching" },
+    { height: 553, type: "matching" },
+  ]) {
+    test(`question image stays fully visible with ${type} at 375x${height}`, async ({ page }) => {
+      const answers = ["Bern", "Basel", "Luzern", "Zürich"]
+      await openBoard(page, { width: 375, height }, "solo", {
+        question: "Welche Antwort passt?",
+        type,
+        media: fixtureImage(800, 600),
+        answers: answers.map((answer) => `${answer} ${"liegt in Europa ".repeat(8)}`),
+        leftItems: ["Schweiz", "Frankreich", "Italien"].map((label) => ({ label, options: answers })),
+      })
+      const image = page.getByRole("img", { name: "Welche Antwort passt?" })
+      const submit = page.getByTestId(type === "matching" ? "solo-slot-submit" : "solo-multiple-select-submit")
+      await expect.poll(() => image.evaluate((el: HTMLImageElement) => el.naturalWidth)).toBe(800)
+      const mediaBounds = await image.evaluate((el) => {
+        const image = el.getBoundingClientRect()
+        const question = el.parentElement!.parentElement!.getBoundingClientRect()
+        return {
+          imageHeight: Math.round(image.height),
+          questionHeight: Math.round(question.height),
+          visibleHeight: Math.max(0, Math.round(Math.min(image.bottom, question.bottom) - Math.max(image.top, question.top))),
+        }
+      })
+      console.log(`375x${height} ${type}: ${JSON.stringify(mediaBounds)}`)
+      expect(mediaBounds.visibleHeight).toBeGreaterThanOrEqual(96)
+      expect(await hiddenEdges(image)).toEqual([])
+      expect(await hiddenEdges(submit)).toEqual([])
+      expect(await scrollOffset(submit)).toBe(0)
+    })
+  }
+
+  test("drop-pin exposes the entire image above submit at 1280x720", async ({ page }) => {
+    const viewport = { width: 1280, height: 720 }
+    await openBoard(page, viewport, "solo", {
+      question: "Wo liegt Bern?",
+      type: "drop-pin",
+      media: fixtureImage(1600, 900),
+    })
+    const frame = page.getByTestId("solo-hotspot-image")
+    const submit = page.getByTestId("solo-hotspot-submit")
+    await expect.poll(() => frame.locator("img").evaluate((el: HTMLImageElement) => el.naturalWidth)).toBe(1600)
+    const image = await box(frame)
+    const button = await box(submit)
+    console.log(`1280x720 drop-pin: image y=${Math.round(image.y)} h=${Math.round(image.height)}, submit y=${Math.round(button.y)} h=${Math.round(button.height)}`)
+    expect(image.bottom).toBeLessThanOrEqual(button.y)
+    expect(image.width / image.height).toBeCloseTo(16 / 9, 1)
+    expect(await hiddenEdges(frame)).toEqual([])
+    expect(await scrollOffset(submit)).toBe(0)
+    await frame.click({ position: { x: image.width / 2, y: image.height * 0.95 }, timeout: 4000 })
+    await expect(page.getByTestId("solo-hotspot-pin")).toBeVisible()
+    const request = page.waitForRequest(checkAnswerUrl)
+    await submit.click({ timeout: 4000 })
+    const pin = JSON.parse((await request).postDataJSON().answerText)
+    expect(pin.x).toBeCloseTo(0.5, 1)
+    expect(pin.y).toBeCloseTo(0.95, 1)
+  })
+})
+
 /** Total scroll offset of the page and every scroll container around the board. */
 const scrollOffset = (inner: Locator) =>
   inner.evaluate((el) => {
