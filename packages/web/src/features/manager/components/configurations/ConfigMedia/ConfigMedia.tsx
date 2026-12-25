@@ -55,6 +55,8 @@ const ConfigMedia = () => {
   // Server-side ownership filter (own | global | all), sent on every LIST
   // request — see EVENTS.CATALOG.LIST's doc-comment for the same contract.
   const [scope, setScope] = useState<MediaScope>("all")
+  const [loadedScope, setLoadedScope] = useState<MediaScope | null>(null)
+  const [listError, setListError] = useState<string | null>(null)
   const [labelFilter, setLabelFilter] = useState<number | null>(null)
 
   // Lists, uploads and deletes share one queue. They are all answered with
@@ -65,15 +67,15 @@ const ConfigMedia = () => {
 
   // The filter shown right now, for lists that are sent or answered later.
   const latestScope = useRef(scope)
-  const loadedScope = useRef<MediaScope | null>(null)
   const listWaiting = useRef(false)
 
   const requestMedia = () => {
     // A list that still waits asks for the latest filter once it is sent.
     if (listWaiting.current) return
     listWaiting.current = true
+    setListError(null)
     let sent = false
-    let requested = scope
+    let requested = latestScope.current
     let list: MediaMeta[] = []
     queue.enqueue(
       [
@@ -96,12 +98,15 @@ const ConfigMedia = () => {
         // Only a list that was never sent still counts as waiting here.
         if (!sent) listWaiting.current = false
         if (requested !== latestScope.current) return
-        if (!error) {
-          loadedScope.current = requested
-          setItems(list)
+        if (error) {
+          setListError(error)
+          // A lost connection has its own notice, and the list reloads after it.
+          if (socket.connected) toast.error(t(error))
+          return
         }
-        // A lost connection has its own notice, and the list reloads after it.
-        else if (socket.connected) toast.error(t(error))
+        setLoadedScope(requested)
+        setListError(null)
+        setItems(list)
       },
       { next: true },
     )
@@ -129,7 +134,7 @@ const ConfigMedia = () => {
   } = useMediaDragDrop(enqueueFiles)
 
   const deleteMedia = (ids: string[]) => {
-    if (loadedScope.current !== latestScope.current || !socket.connected) return
+    if (loadedScope !== latestScope.current) return
     queue.enqueue(
       ids.map((id) => {
         let refusal: string | null = null
@@ -193,9 +198,13 @@ const ConfigMedia = () => {
   } = useMediaSelection({ filtered, items, deleteMedia })
 
   const changeScope = (next: MediaScope) => {
-    if (next === latestScope.current) return
+    if (next === latestScope.current) {
+      if (listError && isConnected) requestMedia()
+      return
+    }
     latestScope.current = next
-    loadedScope.current = null
+    setLoadedScope(null)
+    setListError(null)
     clearSelection()
     setBulkDeleteOpen(false)
     setItems([])
@@ -228,6 +237,8 @@ const ConfigMedia = () => {
   }
 
   const handleDelete = (id: string) => deleteMedia([id])
+  const listUnavailable = loadedScope !== scope
+  const loadError = listError ?? (isConnected ? null : "errors:connection.offline")
 
   const sourceFilters: Array<{
     key: "all" | MediaMeta["source"]
@@ -349,7 +360,21 @@ const ConfigMedia = () => {
         )}
       </div>
 
-      {items.length === 0 ? (
+      {listUnavailable && loadError ? (
+        <EmptyState
+          icon={Images}
+          headline={t(loadError)}
+          action={
+            isConnected
+              ? { label: t("quizz:editor.reload"), onClick: requestMedia }
+              : undefined
+          }
+        />
+      ) : listUnavailable ? (
+        <p role="status" className="py-10 text-center text-sm text-ink-muted">
+          {t("common:loading")}
+        </p>
+      ) : items.length === 0 ? (
         <div className="flex min-h-0 flex-1 flex-col justify-center">
           <EmptyState
             icon={Images}
