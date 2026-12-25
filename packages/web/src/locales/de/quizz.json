@@ -43,7 +43,8 @@
       "editButton": "Bild per Text ändern",
       "editing": "Wird bearbeitet",
       "chooseTypeHint": "Wähle Bild, Video oder Audio, um das Medium anzuhängen.",
-      "targetGone": "Die Frage zu diesem Bild gibt es nicht mehr. Das Bild wurde nicht übernommen."
+      "targetGone": "Die Frage zu diesem Bild gibt es nicht mehr. Das Bild wurde nicht übernommen.",
+      "targetChanged": "Das neue Bild wurde nicht eingesetzt, weil du inzwischen ein anderes gewählt hast."
     },
     "mediaUrlPlaceholder": "URL eingeben...",
     "placeholder": "Beginne deine Frage zu tippen...",
@@ -179,7 +180,10 @@
     "removeRow": "Zeile entfernen",
     "addRow": "Zeile hinzufügen",
     "createQuestions": "Fragen erstellen",
-    "incompleteRow": "Ergänze in Zeile {{row}} das Wort oder die Übersetzung."
+    "incompleteRow": "Ergänze in Zeile {{row}} das Wort oder die Übersetzung.",
+    "replaceConfirmTitle": "Fragetext verwerfen?",
+    "replaceConfirmDescription": "Die Vokabelliste ersetzt diese Folie durch einzelne Fragen. Dein eingetippter Fragetext geht dabei verloren.",
+    "replaceConfirmButton": "Trotzdem erstellen"
   },
   "wortarten": {
     "sentence": "Satz",

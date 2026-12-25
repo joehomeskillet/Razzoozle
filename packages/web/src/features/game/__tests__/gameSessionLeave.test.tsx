@@ -622,6 +622,34 @@ describe("display route", () => {
 
     expect(sent(EVENTS.MANAGER.LEAVE)).toEqual([])
   })
+
+  it("waits during the player lobby", () => {
+    sessionStorage.setItem("display.pin", "123456")
+    mount(displayRoute)
+    receive(EVENTS.DISPLAY.PAIR_SUCCESS, { gameId: "game-a" })
+    receive(EVENTS.GAME.STATUS, {
+      name: STATUS.WAIT,
+      data: { text: "game:waitingForPlayers" },
+    })
+    expect(allText(container)).toContain("display:waitingForGame")
+    expect(allText(container)).not.toContain("player-lobby")
+  })
+
+  it("shows the recap without controls or a host advance", () => {
+    sessionStorage.setItem("display.pin", "123456")
+    mount(displayRoute)
+    receive(EVENTS.DISPLAY.PAIR_SUCCESS, { gameId: "game-a" })
+    act(() => useManagerStore.getState().setGameId("game-a"))
+    receive(EVENTS.GAME.STATUS, {
+      name: STATUS.SHOW_ROUND_RECAP,
+      data: { roundRecap: [] },
+    })
+    expect(allText(container)).toContain("game:recap.podiumCue")
+    expect(Boolean(findNode(container, "BUTTON"))).toBe(false)
+
+    act(() => vi.advanceTimersByTime(1500))
+    expect(sent(EVENTS.MANAGER.SHOW_LEADERBOARD)).toEqual([])
+  })
 })
 
 describe("satellite route", () => {
@@ -717,6 +745,15 @@ describe("satellite route", () => {
 
     expect(sent(EVENTS.DISPLAY.PIN_JOIN)).toHaveLength(2)
     expect(sent(EVENTS.MANAGER.RECONNECT)).toEqual([])
+  })
+
+  it("returns to pairing when a game reset arrives", () => {
+    openWithPin()
+    joinSnapshot("game-a", STATUS.SHOW_QUESTION, { question: "Q1" })
+
+    receive(EVENTS.GAME.RESET, "errors:game.expired")
+
+    expect(h.navigate).toHaveBeenCalledExactlyOnceWith({ to: "/display", replace: true })
   })
 
   it("reports itself to the host once paired and then every 10s", () => {

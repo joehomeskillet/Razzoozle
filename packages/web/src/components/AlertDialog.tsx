@@ -20,8 +20,8 @@ interface Props {
   /** Follow the game theme instead of the pinned console tokens (player pages). */
   gameTheme?: boolean
   /**
-   * Runs when Cancel or Escape closes the dialog. Use it to return focus when
-   * there is no trigger for Radix to restore.
+   * Where focus goes when Cancel or Escape closes the dialog. Controlled use
+   * has no trigger for Radix to restore.
    */
   onCloseAutoFocus?: (event: Event) => void
 }

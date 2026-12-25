@@ -1,6 +1,9 @@
 //! Class-mode (klassen) login validation and decision handling.
 
 use super::request::{client_ip_key, decide_klassen_login, join_emoji_pin, KlassenLoginDecision};
+use crate::state::Game;
+use razzoozle_engine::state::GamePhase;
+use razzoozle_protocol::player::Player;
 use socketioxide::extract::SocketRef;
 use sqlx::PgPool;
 
@@ -18,6 +21,25 @@ pub(crate) enum KlassenValidationResult {
     AlreadyJoined,
     /// Game configuration error (no class_id/owner_id).
     MissingClassConfig,
+}
+
+pub(super) fn resume_class_slot(
+    game: &mut Game,
+    student_id: Option<i64>,
+    client_id: &str,
+    socket_id: &str,
+    old_socket_ids: &mut Vec<String>,
+) -> Option<(Player, String)> {
+    let student_id = student_id?;
+    if let Some(resumed) = game.resume_student_slot(student_id, client_id, socket_id) {
+        return Some(resumed);
+    }
+    if game.engine.phase == GamePhase::ShowRoom {
+        // A ghost for another student on this browser can block the transfer.
+        old_socket_ids.push(game.take_over_ghost_slot(client_id)?);
+        return game.resume_student_slot(student_id, client_id, socket_id);
+    }
+    None
 }
 
 /// Perform klassen login validation and decision against roster.
@@ -115,6 +137,38 @@ pub(super) async fn validate_klassen_login(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::state::QuizFixture;
+
+    #[test]
+    fn same_browser_student_keeps_lobby_slot_and_team() {
+        let mut game = Game::new(
+            "game".into(),
+            "123456".into(),
+            "manager".into(),
+            "quiz".into(),
+            QuizFixture::load().unwrap(),
+        );
+        game.add_player("old-socket".into(), "tablet".into(), "Alice".into(), None)
+            .unwrap();
+        let old_token = game.players[0].player_token.clone();
+        for player in game.players.iter_mut().chain(&mut game.engine.players) {
+            player.connected = false;
+            player.identifier_hash = Some("7".into());
+            player.team_id = Some("red".into());
+        }
+
+        let mut removed = Vec::new();
+        let (player, old_socket) =
+            resume_class_slot(&mut game, Some(7), "tablet", "new-socket", &mut removed)
+                .expect("validated student should resume the existing lobby slot");
+
+        assert!(removed.is_empty());
+        assert_eq!(old_socket, "old-socket");
+        assert_eq!(game.players.len(), 1);
+        assert_eq!(player.id, "new-socket");
+        assert_eq!(player.team_id.as_deref(), Some("red"));
+        assert_ne!(player.player_token, old_token);
+    }
 
     #[test]
     fn klassen_validation_result_variants() {
