@@ -198,7 +198,7 @@ export const grantItem = (
   gameId: string,
   playerId: string,
   itemId: ItemTypeId,
-  amount: number = 1,
+  amount = 1,
 ): GrantResult => {
   const key = inventoryKey(gameId, playerId)
   const inventory = map.get(key)

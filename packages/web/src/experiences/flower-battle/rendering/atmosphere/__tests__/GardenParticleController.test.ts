@@ -711,7 +711,7 @@ describe("GardenParticleController", () => {
       }
       const observed = new Set(
         leafContainers.map(
-          (leaf) => (leafChild(leaf, "gust-leaf-body-") as Sprite).tint,
+          (leaf) => leafChild(leaf, "gust-leaf-body-")!.tint,
         ),
       )
       const nonForeground = [...observed].filter(

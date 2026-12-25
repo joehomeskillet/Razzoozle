@@ -159,14 +159,15 @@ function effectiveColor(
 }
 
 function resolveCssValue(value: string, tokens: Map<string, string>): string {
+  let resolved = value
   for (
-    let match = /^var\((--[\w-]+)\)$/.exec(value);
+    let match = /^var\((--[\w-]+)\)$/.exec(resolved);
     match;
-    match = /^var\((--[\w-]+)\)$/.exec(value)
+    match = /^var\((--[\w-]+)\)$/.exec(resolved)
   ) {
-    value = tokens.get(match[1]!) ?? "undefined token"
+    resolved = tokens.get(match[1]!) ?? "undefined token"
   }
-  return value
+  return resolved
 }
 
 const pyramidHud = (

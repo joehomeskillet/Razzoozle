@@ -8,7 +8,7 @@ import { ActionFooterCompact } from "@razzoozle/web/components/ui"
 import FilterPill from "@razzoozle/web/components/manager/FilterPill"
 import { EmptyState, SearchField } from "@razzoozle/web/features/manager/components/console"
 import ListRow from "@razzoozle/web/features/manager/components/console/ListRow"
-import { Children, isValidElement, useEffect, type ComponentProps, type ElementType, type ReactNode } from "react"
+import { Children, isValidElement, useEffect, type ComponentProps, type EffectCallback, type ElementType, type ReactNode } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import ConfigSchueler from "../schueler/ConfigSchueler"
@@ -60,14 +60,14 @@ vi.mock("react", async (importOriginal) => {
       state.values[index] = { callback, deps }
       return callback
     },
-    useRef<T>(initial: T) {
+    useRef(initial: unknown) {
       const state = mocks.state
       if (!state) return react.useRef(initial)
       const index = state.index++
       state.values[index] ??= { current: initial }
       return state.values[index]
     },
-    useEffect(effect: () => void | (() => void), deps: readonly unknown[] = []) {
+    useEffect(effect: EffectCallback, deps: readonly unknown[] = []) {
       const state = mocks.state
       if (!state) return react.useEffect(effect, deps)
       const index = state.index++

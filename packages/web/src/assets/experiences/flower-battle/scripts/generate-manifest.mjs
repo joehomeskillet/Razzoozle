@@ -93,7 +93,7 @@ async function main() {
     for (const [a, f] of Object.entries(ALIAS_MAP)) {
       if (f === filename) {
         alias = a;
-        break;
+        break
       }
     }
 
@@ -120,7 +120,7 @@ async function main() {
     if (ak < bk) return -1;
     if (ak > bk) return 1;
     return 0;
-  });
+  })
 
   const manifest = {
     $schema: "./garden-asset-manifest.schema.json",
@@ -153,4 +153,4 @@ async function main() {
 main().catch((err) => {
   console.error("[garden-manifest] FATAL:", err);
   process.exit(1);
-});
+})

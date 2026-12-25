@@ -20,7 +20,7 @@ export function useManagerConfig() {
     const requestConfig = () => {
       if (!active || !socket.connected || useManagerStore.getState().config) return
 
-      socket.timeout(CONFIG_REQUEST_TIMEOUT_MS).emit(EVENTS.MANAGER.GET_CONFIG, (error, signedIn) => {
+      socket.timeout(CONFIG_REQUEST_TIMEOUT_MS).emit(EVENTS.MANAGER.GET_CONFIG, (error, signedIn?: boolean) => {
         if (!active || signedIn === false) return
         if (error) {
           requestConfig()

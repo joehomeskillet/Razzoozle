@@ -283,10 +283,10 @@ function createElement(tag: string, owner: DomDocument): DomNode {
 function createDocument(): DomDocument {
   const win = {
     document: null!,
-    HTMLElement: class HTMLElement {},
-    Element: class Element {},
-    Node: class Node {},
-    HTMLIFrameElement: class HTMLIFrameElement {},
+    HTMLElement: class HTMLElement { readonly tagName = "DIV" },
+    Element: class Element { readonly tagName = "DIV" },
+    Node: class Node { readonly nodeType = 1 },
+    HTMLIFrameElement: class HTMLIFrameElement { readonly tagName = "IFRAME" },
     matchMedia: () => ({
       matches: false,
       media: "",
@@ -438,13 +438,13 @@ it("keeps a linked PIN editable after a rejection and locks repeated submissions
 })
 
 function inputNode(): DomNode {
-  const found = findNode(container as DomNode, (node) => node.getAttribute("data-testid") === "username-input")
+  const found = findNode(container!, (node) => node.getAttribute("data-testid") === "username-input")
   if (!found) throw new Error("username input missing")
   return found
 }
 
 function errorNode(): DomNode | null {
-  return findNode(container as DomNode, (node) => node.getAttribute("id") === "username-error")
+  return findNode(container!, (node) => node.getAttribute("id") === "username-error")
 }
 
 function pressEnter() {
@@ -459,7 +459,7 @@ function typeName(value: string) {
 
 function submit() {
   const button = findNode(
-    container as DomNode,
+    container!,
     (node) => node.getAttribute("data-testid") === "join-submit",
   )
   if (!button) throw new Error("join submit missing")
@@ -485,7 +485,7 @@ function expectJoinError(message: string) {
 }
 
 function selectClassName() {
-  const option = findNode(container as DomNode, (node) => node.getAttribute("role") === "option")
+  const option = findNode(container!, (node) => node.getAttribute("role") === "option")
   if (!option) throw new Error("roster option missing")
   act(() => {
     reactHandler(option, "onClick")({})
@@ -493,7 +493,7 @@ function selectClassName() {
 }
 
 function pasteClassPin(pin = PIN) {
-  const group = findNode(container as DomNode, (node) => node.getAttribute("role") === "group")
+  const group = findNode(container!, (node) => node.getAttribute("role") === "group")
   if (!group) throw new Error("pin group missing")
   act(() => {
     reactHandler(group, "onPaste")({
@@ -505,7 +505,7 @@ function pasteClassPin(pin = PIN) {
 
 function pinSlots(): DomNode[] {
   const slots: DomNode[] = []
-  walk(container as DomNode, (node) => {
+  walk(container!, (node) => {
     const id = node.getAttribute("id")
     if (id?.startsWith("emoji-pin-") && id !== "emoji-pin-error") slots.push(node)
   })
@@ -513,7 +513,7 @@ function pinSlots(): DomNode[] {
 }
 
 function classErrorNode(): DomNode | null {
-  return findNode(container as DomNode, (node) => node.getAttribute("id") === "emoji-pin-error")
+  return findNode(container!, (node) => node.getAttribute("id") === "emoji-pin-error")
 }
 
 function mountClassJoin() {
@@ -546,7 +546,7 @@ function expectAttemptKept() {
 
 function submitClassJoin() {
   const button = findNode(
-    container as DomNode,
+    container!,
     (node) => node.getAttribute("data-testid") === "class-join-submit",
   )
   if (!button) throw new Error("class join submit missing")
@@ -577,7 +577,7 @@ function beginClassAttempt() {
 
 function alertNode(): DomNode | null {
   const alerts: DomNode[] = []
-  walk(container as DomNode, (node) => {
+  walk(container!, (node) => {
     if (node.getAttribute("role") === "alert") alerts.push(node)
   })
   expect(alerts.length).toBeLessThanOrEqual(1)
@@ -585,7 +585,7 @@ function alertNode(): DomNode | null {
 }
 
 function studentSearchNode(): DomNode | null {
-  return findNode(container as DomNode, (node) => node.getAttribute("id") === "student-search")
+  return findNode(container!, (node) => node.getAttribute("id") === "student-search")
 }
 
 function expectAlertStyle(alert: DomNode | null) {
@@ -778,11 +778,11 @@ describe("PlayerAuthPage error messages", () => {
 
   it("collapses the roster on selection and restores it on demand", () => {
     mountClassJoin()
-    const roster = findNode(container as DomNode, (node) => node.getAttribute("role") === "listbox")
+    const roster = findNode(container!, (node) => node.getAttribute("role") === "listbox")
     expect(roster?.tagName).toBeUndefined()
     expectSelectedName()
     act(() => reactHandler(studentSearchNode()!, "onKeyDown")({ key: "ArrowDown", preventDefault() {} }))
-    const option = findNode(container as DomNode, (node) => node.getAttribute("role") === "option")
+    const option = findNode(container!, (node) => node.getAttribute("role") === "option")
     expect(option?.getAttribute("aria-selected")).toBe("true")
   })
 
@@ -796,7 +796,7 @@ describe("PlayerAuthPage error messages", () => {
     })
     mount(<PlayerAuthPage />)
     const search = studentSearchNode()!
-    const roster = findNode(container as DomNode, (node) => node.getAttribute("role") === "listbox")!
+    const roster = findNode(container!, (node) => node.getAttribute("role") === "listbox")!
     search.focus()
     act(() => reactHandler(search, "onKeyDown")({ key: "ArrowDown", preventDefault() {} }))
     act(() => reactHandler(roster, "onKeyDown")({ key: "Enter", preventDefault() {} }))
@@ -805,7 +805,7 @@ describe("PlayerAuthPage error messages", () => {
     act(() => reactHandler(search, "onChange")({ target: { value: search.value + "B" } }))
 
     const options: DomNode[] = []
-    walk(container as DomNode, (node) => {
+    walk(container!, (node) => {
       if (node.getAttribute("role") === "option") options.push(node)
     })
     expect(options).toHaveLength(1)
@@ -815,7 +815,7 @@ describe("PlayerAuthPage error messages", () => {
 
   it("sends one class login per attempt and unlocks on rejection", () => {
     mountClassJoin()
-    const button = findNode(container as DomNode, (node) => node.getAttribute("data-testid") === "class-join-submit")!
+    const button = findNode(container!, (node) => node.getAttribute("data-testid") === "class-join-submit")!
     act(() => {
       const click = reactHandler(button, "onClick")
       click({})
@@ -837,11 +837,11 @@ describe("PlayerAuthPage error messages", () => {
     ])))
     mountClassJoin()
     await act(async () => reactHandler(pinSlots()[0]!, "onClick")({}))
-    const search = findNode(container as DomNode, (node) => node.getAttribute("role") === "combobox")!
+    const search = findNode(container!, (node) => node.getAttribute("role") === "combobox")!
     expect(search?.tagName).toBe("INPUT")
     expect(search.getAttribute("aria-label")).toBe(gameDe.emojiPin.pickerLabel)
     expect(search.getAttribute("aria-expanded")).toBe("true")
-    const list = findNode(container as DomNode, (node) => node.getAttribute("id") === search.getAttribute("aria-controls"))!
+    const list = findNode(container!, (node) => node.getAttribute("id") === search.getAttribute("aria-controls"))!
     expect(list.getAttribute("role")).toBe("listbox")
     const [cat, dog] = list.children
     expect(dog?.getAttribute("role")).toBe("option")
@@ -981,7 +981,7 @@ describe("PlayerAuthPage error messages", () => {
     mount(<PlayerAuthPage />)
 
     expect(
-      findNode(container as DomNode, (node) => node.getAttribute("data-testid") === "username-input"),
+      findNode(container!, (node) => node.getAttribute("data-testid") === "username-input"),
     ).toBeNull()
     expect(container?.textContent).toContain(gameDe.classJoin.heading)
     expect(container?.textContent).toContain(gameDe.nameSelect.empty)
@@ -1024,7 +1024,7 @@ describe("PlayerAuthPage error messages", () => {
     })
     mount(<PlayerAuthPage />)
     fireError("errors:game.notFound")
-    expect(findNode(container as DomNode, (node) => node.getAttribute("id") === "student-search")).not.toBeNull()
+    expect(findNode(container!, (node) => node.getAttribute("id") === "student-search")).not.toBeNull()
     expect(alertNode()?.textContent).toBe(errorsDe.game.notFound)
     expect(studentSearchNode()?.getAttribute("aria-describedby")).toBe("class-roster-error")
     expect(toastError).not.toHaveBeenCalled()

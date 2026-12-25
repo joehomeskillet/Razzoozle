@@ -421,7 +421,7 @@ describe("PresenterHud on screen", () => {
 
   it("clears the first fish lane when there is no floating toolbar", () => {
     const { root, chips } = mountDeepSeaHud(1334, 668)
-    class Canvas {
+    const Canvas = class {
       closest() { return { querySelectorAll: () => [] } }
     }
     vi.stubGlobal("HTMLCanvasElement", Canvas)
@@ -432,7 +432,7 @@ describe("PresenterHud on screen", () => {
   it("follows the lowest top overlay relative to the canvas on the next frame", () => {
     const { root, chips } = mountDeepSeaHud(1024, 768)
     let bannerBottom = 184
-    class Canvas {
+    const Canvas = class {
       closest() {
         return {
           querySelectorAll: () => [

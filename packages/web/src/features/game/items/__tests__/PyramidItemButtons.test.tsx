@@ -394,7 +394,7 @@ function createDomElement(
     const testid = match[1]
     const stack = [...children]
     while (stack.length > 0) {
-      const node = stack.shift() as DomElement
+      const node = stack.shift()!
       if (node.getAttribute("data-testid") === testid) return node
       for (const child of (node.children as DomElement[])) stack.push(child)
     }

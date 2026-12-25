@@ -636,10 +636,11 @@ describe("SoloPlayPage replay keeps a sendable score", () => {
     const doc = (globalThis as { document: { querySelector?: (selector: string) => unknown } }).document
     doc.querySelector = (selector: string) =>
       selector === '[data-testid="solo-finished-restart"]' ? { focus } : null
-    const event = { preventDefault: vi.fn() } as unknown as Event
+    const preventDefault = vi.fn()
+    const event = { preventDefault } as unknown as Event
     discardCloseFocus?.(event)
 
-    expect(event.preventDefault).toHaveBeenCalledOnce()
+    expect(preventDefault).toHaveBeenCalledOnce()
     expect(focus).toHaveBeenCalledOnce()
     expect(focus).toHaveBeenCalledWith({ preventScroll: true })
     await flushAct(() => root.unmount())

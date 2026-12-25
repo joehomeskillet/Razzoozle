@@ -699,7 +699,7 @@ const PlayerGamePage = () => {
   const powerupSelection = flowerBattlePowerup?.selection
   const targetVoteSelection: TargetVoteSelection | null =
     powerupSelection && TARGETED_POWERUP_IDS.includes(powerupSelection.optionId)
-      ? { ...powerupSelection, optionId: powerupSelection.optionId as any }
+      ? { ...powerupSelection, optionId: powerupSelection.optionId as TargetVoteSelection["optionId"] }
       : null
   const experienceFinalResults =
     status.name === STATUS.FINISHED && experienceTransition?.mode !== "classic"

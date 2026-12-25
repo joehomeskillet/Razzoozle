@@ -153,23 +153,23 @@ export function createTrenchAtmosphere(
 
     // Test hooks
     getBubbleCount(): number {
-      return (bubbles as any).getCount?.() ?? 0
+      return bubbles.getCount?.() ?? 0
     },
 
     getActiveBubbleCount(): number {
-      return (bubbles as any).getActiveCount?.() ?? 0
+      return bubbles.getActiveCount?.() ?? 0
     },
 
     getPlanktonCount(): number {
-      return (plankton as any).getCount?.() ?? 0
+      return plankton.getCount?.() ?? 0
     },
 
     getLightRayCount(): number {
-      return (lightRays as any).getCount?.() ?? 0
+      return lightRays.getCount?.() ?? 0
     },
 
     getKelpCount(): number {
-      return (kelp as any).getCount?.() ?? 0
+      return kelp.getCount?.() ?? 0
     },
 
     getMidwaterCount(): number {

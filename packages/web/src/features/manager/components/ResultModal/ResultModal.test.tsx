@@ -114,7 +114,7 @@ describe("ResultModalAnswers distribution", () => {
   it("renders no game-stage answer or state colors", () => {
     const html = render(makeResult(10, 2), <ResultModalAnswers />)
 
-    expect(html).not.toMatch(/answer-[1-4]|answer-text|text-white|state-(correct|wrong)/)
+    expect(html).not.toMatch(/answer-[1-4]|answer-text|text-white|state-(correct|wrong)/) // token-ok: checks forbidden classes are absent
   })
 })
 

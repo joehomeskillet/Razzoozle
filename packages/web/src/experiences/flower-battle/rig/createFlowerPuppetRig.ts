@@ -51,7 +51,7 @@ export function createFlowerPuppetRig(
     root,
     evaluate(stage: number, timeMs: number, reducedMotion: boolean): FlowerRigPoints {
       const pose = sampleFlowerRigPose(stage)
-      if (reducedMotion === true) {
+      if (Object.is(reducedMotion, true)) {
         return solveFlowerRigFk(pose, root)
       }
       // Single source: undefined/nullish → 0; any non-finite number → 0.

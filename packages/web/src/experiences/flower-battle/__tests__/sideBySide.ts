@@ -61,8 +61,8 @@ const crc32Table = (() => {
 
 const crc32 = (buf: Buffer): number => {
   let c = 0xffffffff
-  for (let i = 0; i < buf.length; i++) {
-    c = crc32Table[(c ^ buf[i]) & 0xff] ^ (c >>> 8)
+  for (const byte of buf) {
+    c = crc32Table[(c ^ byte) & 0xff] ^ (c >>> 8)
   }
   return (c ^ 0xffffffff) >>> 0
 }

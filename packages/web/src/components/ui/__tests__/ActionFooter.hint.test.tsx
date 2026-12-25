@@ -96,7 +96,7 @@ function createDom() {
   }
 
   const win: any = { ...createTarget(), document: doc }
-  win.HTMLIFrameElement = class {}
+  win.HTMLIFrameElement = function HTMLIFrameElement() {}
   doc.defaultView = win
   doc.documentElement = createNode(1, "html")
   doc.body = createNode(1, "body")

@@ -687,12 +687,6 @@ describe("FU-L: GardenBirdController per-follower offsets", () => {
         dropsB.push(0)
       },
     })
-    const seedA = 0xa11ce
-    const seedB = 0xa11ce
-    ;(a as unknown as { rng: SeededRandom }).rng =
-      (a as unknown as { rng: SeededRandom }).rng
-    void seedA
-    void seedB
     const aInternals = a as unknown as { pool: Array<{ active: boolean; sprite: Sprite }>; nextDropAtMs: number }
     const bInternals = b as unknown as { pool: Array<{ active: boolean; sprite: Sprite }>; nextDropAtMs: number }
     aInternals.pool[0]!.active = true

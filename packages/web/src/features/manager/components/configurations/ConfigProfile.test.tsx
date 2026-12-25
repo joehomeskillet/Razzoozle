@@ -1,7 +1,7 @@
 import { EVENTS } from "@razzoozle/common/constants"
 import Button from "@razzoozle/web/components/Button"
 import Input from "@razzoozle/web/components/Input"
-import type { ChangeEvent, ComponentProps, ElementType, ReactNode } from "react"
+import type { ChangeEvent, ComponentProps, EffectCallback, ElementType, ReactNode } from "react"
 import { Children, isValidElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import toast from "react-hot-toast"
@@ -19,7 +19,7 @@ const mocks = vi.hoisted(() => ({
   listeners: new Map<string, (data: unknown) => void>(),
   hooks: [] as unknown[],
   index: 0,
-  effect: undefined as (() => void | (() => void)) | undefined,
+  effect: undefined as EffectCallback | undefined,
 }))
 
 // The web suite runs in Node. Preserve hook values between server renders
@@ -28,7 +28,7 @@ vi.mock("react", async (importOriginal) => {
   const react = await importOriginal<typeof import("react")>()
   return {
     ...react,
-    useEffect(effect: () => void | (() => void)) {
+    useEffect(effect: EffectCallback) {
       mocks.effect = effect
     },
     useState<T>(initial: T) {
@@ -44,7 +44,7 @@ vi.mock("react", async (importOriginal) => {
         },
       ]
     },
-    useRef<T>(initial: T) {
+    useRef(initial: unknown) {
       const index = mocks.index++
       if (!(index in mocks.hooks)) mocks.hooks[index] = { current: initial }
       return mocks.hooks[index]
@@ -117,7 +117,7 @@ function mountProfile() {
   mocks.effect = undefined
   mocks.listeners.clear()
   profile()
-  const effect = mocks.effect as (() => void | (() => void)) | undefined
+  const effect = mocks.effect as EffectCallback | undefined
   if (!effect) throw new Error("Profile did not register a mount effect")
   const unmount = effect()
   receive(EVENTS.USER.EXTERNAL_PROVIDERS, {

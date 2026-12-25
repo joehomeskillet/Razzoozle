@@ -35,7 +35,7 @@ const TEST_PALETTE: DeepSeaPalette = {
 
 function mount(
   quality: "high" | "medium" | "low" | "static" = "high",
-  reducedMotion: boolean = false,
+  reducedMotion = false,
 ) {
   const atmosphere = createTrenchAtmosphere({
     bubbles: new Container(),

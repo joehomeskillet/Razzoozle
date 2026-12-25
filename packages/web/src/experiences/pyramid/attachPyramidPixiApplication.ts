@@ -307,10 +307,10 @@ export async function attachPyramidPixiApplication(
     if (cleanupRunning || cleanupComplete) return
     if (environment.document.visibilityState === "hidden") {
       app.ticker.stop()
+    } else if (prefersReducedMotion) {
+      (app as { render?: () => void }).render?.()
     } else {
-      if (prefersReducedMotion) {
-        (app as { render?: () => void }).render?.()
-      } else app.ticker.start()
+      app.ticker.start()
     }
   }
 

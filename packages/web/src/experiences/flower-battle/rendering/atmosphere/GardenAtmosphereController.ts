@@ -209,7 +209,7 @@ export class GardenWindField {
   }
 }
 
-export interface CreateGardenAtmosphereOptions extends GardenAtmosphereInput {}
+export type CreateGardenAtmosphereOptions = GardenAtmosphereInput
 
 export function createGardenAtmosphere(
   options: CreateGardenAtmosphereOptions,

@@ -225,10 +225,8 @@ const PyramidTeamRankRow = ({
     >
       {sorted.map((team) => {
         const safeStep = safeInt(team.step)
-        const hasRatio = team.lastRatio !== undefined
-        const ratioPercent = hasRatio
-          ? safeRatioPercent(team.lastRatio as number)
-          : null
+        const { lastRatio } = team
+        const ratioPercent = lastRatio === undefined ? null : safeRatioPercent(lastRatio)
         const isHotStreak = hotStreakTeamIds.has(team.teamId)
         const dotClass = teamDot(team.teamId)
         const cardAria = t("pyramidPresenter.teamCard.ariaLabel", {

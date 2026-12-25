@@ -160,8 +160,8 @@ function rgbToHsl(color: number): { h: number; s: number; l: number } {
 /** HSL (all channels 0..1, hue as fraction of a turn) → Pixi 0xRRGGBB. */
 function hslToRgb(h: number, s: number, l: number): number {
   const q = l < 0.5 ? l * (1 + s) : l + s - l * s, p = 2 * l - q
-  const hue2rgb = (t: number): number => {
-    t = (t + 1) % 1
+  const hue2rgb = (hue: number): number => {
+    const t = (hue + 1) % 1
     return t < 1 / 6 ? p + (q - p) * 6 * t
       : t < 1 / 2 ? q
       : t < 2 / 3 ? p + (q - p) * (2 / 3 - t) * 6

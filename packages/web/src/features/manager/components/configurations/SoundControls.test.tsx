@@ -56,18 +56,18 @@ const elements = (element: DomElement, tag: string): DomElement[] => [
   ...(element.tagName === tag ? [element] : []),
   ...(element.children ?? []).flatMap((child) => elements(child as DomElement, tag)),
 ]
-const props = <T,>(element: DomElement): T =>
+const props = (element: DomElement): unknown =>
   Reflect.get(element, Object.keys(element).find((name) => name.startsWith("__reactProps"))!)
 const alerts = (container: DomElement) =>
   elements(container, "P")
     .filter((element) => element.getAttribute("role") === "alert")
-    .map((element) => props<{ children: string }>(element).children)
+    .map((element) => (props(element) as { children: string }).children)
 
 const openTab = async () => {
   useThemeStore.setState({ theme: DEFAULT_THEME })
   const container = await mount(<DesignTab />)
   vi.stubGlobal("FileReader", FakeFileReader)
-  const input = () => props<InputProps>(elements(container, "INPUT")[0]!)
+  const input = () => props(elements(container, "INPUT")[0]!) as InputProps
   const selectFile = (file: File) =>
     act(async () => {
       input().onChange({
@@ -138,7 +138,8 @@ it("reports playback failure only for the current preview", async () => {
   const previews = elements(container, "BUTTON")
     .filter((button) => button.getAttribute("aria-label") === manager.theme.sounds.test)
   const start = (index: number) => act(async () => {
-    props<{ onClick: () => void }>(previews[index]!).onClick()
+    const preview = props(previews[index]!) as { onClick: () => void }
+    preview.onClick()
   })
 
   await start(0)

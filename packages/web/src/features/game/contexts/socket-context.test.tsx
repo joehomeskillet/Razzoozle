@@ -147,8 +147,8 @@ function installDom() {
     document: null as unknown as DomDocument,
     addEventListener() {},
     removeEventListener() {},
-    HTMLElement: class HTMLElement {},
-    HTMLIFrameElement: class HTMLIFrameElement {},
+    HTMLElement: class HTMLElement { readonly tagName = "DIV" },
+    HTMLIFrameElement: class HTMLIFrameElement { readonly tagName = "IFRAME" },
   } as DomWindow
   const doc: DomDocument = {
     activeElement: null,

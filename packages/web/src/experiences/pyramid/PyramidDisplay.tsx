@@ -13,7 +13,7 @@
  * specifies 'teamSteps'. This display bridges the gap with a scene adapter
  * that wraps the scene to satisfy the contract. See WP-REPORT.
  */
-import { useMemo } from "react"
+import { useMemo, type CSSProperties } from "react"
 import { useTranslation } from "react-i18next"
 
 import type {
@@ -207,10 +207,10 @@ export function PyramidDisplay({ data, quality, onSceneReady, onFinaleShown }: P
       style={{
         background: "var(--pyramid-sky)",
         // A paired display inherits the immersive layout but has no toolbar.
-        ["--experience-safe-top" as string]: audience === "display" ? "0.75rem" : undefined,
-        ["--experience-safe-bottom-pad" as string]:
+        "--experience-safe-top": audience === "display" ? "0.75rem" : undefined,
+        "--experience-safe-bottom-pad":
           "var(--experience-safe-bottom, 0.75rem)",
-      }}
+      } as CSSProperties}
     >
       {/* z=0 full-bleed game canvas — never a flow sibling under HUD */}
       <ExperienceCanvasHost<

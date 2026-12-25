@@ -211,7 +211,8 @@ const contrast = (locator: Locator, kind: "text" | "outline" = "text") =>
   locator.evaluate((el, kind) => {
     type Rgba = [number, number, number, number]
     const canvas = document.createElement("canvas")
-    canvas.width = canvas.height = 1
+    canvas.height = 1
+    canvas.width = 1
     const context = canvas.getContext("2d", { willReadFrequently: true })
     if (!context) throw new Error("No canvas")
     const parse = (color: string): Rgba => {

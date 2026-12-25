@@ -293,8 +293,8 @@ it("replays the host finale and both toolbar toggles without remounting the podi
   const container = await mount(<I18nextProvider i18n={i18n}><Host /></I18nextProvider>)
   const replay = (index: number) =>
     act(async () => {
-      const [event, payload] = hostWire[index]
-      receive(String(event), payload)
+      const [event, payload] = hostWire[index] as [string, unknown]
+      receive(event, payload)
     })
   const findById = (id: string) =>
     findElement(container, (node) => node.getAttribute("data-testid") === id)

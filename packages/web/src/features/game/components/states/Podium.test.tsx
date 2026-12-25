@@ -200,7 +200,7 @@ describe("Podium standings toggle", () => {
       expect(starts).toHaveBeenCalledWith(expect.any(Function), 3000)
       const timer = starts.mock.results.at(-1)!.value
       Object.assign(document, { hidden: true })
-      const visibility = vi.mocked(document.addEventListener).mock.calls.find(([name]) => name === "visibilitychange")
+      const visibility = vi.mocked(document).addEventListener.mock.calls.find(([name]) => name === "visibilitychange")
       const onVisibility = visibility![1] as () => void
       onVisibility()
       expect(stops).toHaveBeenCalledWith(timer)
