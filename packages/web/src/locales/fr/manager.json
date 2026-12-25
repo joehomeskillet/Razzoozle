@@ -250,7 +250,10 @@
     },
     "animatedCss": {
       "title": "CSS animé",
-      "description": "CSS personnalisé pour l’arrière-plan animé. Enregistrer applique le thème actuel."
+      "description": "CSS personnalisé pour l’arrière-plan animé. Enregistrer applique le thème actuel.",
+      "resetTitle": "Réinitialiser le CSS animé ?",
+      "resetDescription": "Le CSS animé est effacé et le thème est enregistré.",
+      "resetConfirm": "Réinitialiser"
     },
     "title": "Outils de développement",
     "intro": "Diagnostic, données de test et outils d'API pour le mode développement.",
@@ -318,6 +321,19 @@
     },
     "sounds": {
       "slots": {
+        "answersMusic": "Musique des réponses",
+        "answersSound": "Son de réponse",
+        "podiumThree": "Podium 3e place",
+        "podiumSecond": "Podium 2e place",
+        "podiumFirst": "Podium 1re place",
+        "podiumSnearRoll": "Roulement de podium",
+        "results": "Son des résultats",
+        "show": "Son de révélation",
+        "boump": "Son d'impact",
+        "tierBronze": "Niveau bronze",
+        "tierSilver": "Niveau argent",
+        "tierGold": "Niveau or",
+        "tierDiamant": "Niveau diamant",
         "flowerFertilizer": "Son Engrais (Bataille des Fleurs)",
         "flowerSunbeam": "Son Rayon de Soleil (Bataille des Fleurs)",
         "flowerAcidRain": "Son Pluie Acide (Bataille des Fleurs)"
@@ -807,6 +823,8 @@
     "saved": "Enregistré",
     "reset": "Réinitialiser les valeurs par défaut",
     "resetDone": "Valeurs par défaut restaurées",
+    "resetTitle": "Réinitialiser les succès ?",
+    "resetDescription": "Les seuils reviennent à leurs valeurs par défaut et les succès désactivés sont réactivés. Les noms, les descriptions et les points bonus personnalisés déjà enregistrés sont conservés. Les modifications non enregistrées sont perdues. La modification est enregistrée.",
     "thresholdHint": {
       "lastPercent": "Derniers % du temps",
       "maxMs": "Temps de réponse max (ms)",

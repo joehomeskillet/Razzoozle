@@ -213,7 +213,10 @@
     "redactionNotice": "Las contraseñas, los tokens de API y las soluciones de respuestas nunca se registran.",
     "animatedCss": {
       "title": "CSS animado",
-      "description": "CSS propio para el fondo animado. Guardar aplica el tema actual."
+      "description": "CSS propio para el fondo animado. Guardar aplica el tema actual.",
+      "resetTitle": "¿Restablecer el CSS animado?",
+      "resetDescription": "El CSS animado se vacía y el tema se guarda.",
+      "resetConfirm": "Restablecer"
     },
     "api": {
       "title": "Explorador de API",
@@ -318,6 +321,19 @@
     },
     "sounds": {
       "slots": {
+        "answersMusic": "Música de respuestas",
+        "answersSound": "Sonido de respuesta",
+        "podiumThree": "Podio 3.er puesto",
+        "podiumSecond": "Podio 2.º puesto",
+        "podiumFirst": "Podio 1.er puesto",
+        "podiumSnearRoll": "Redoble del podio",
+        "results": "Sonido de resultados",
+        "show": "Sonido de revelación",
+        "boump": "Sonido de impacto",
+        "tierBronze": "Nivel bronce",
+        "tierSilver": "Nivel plata",
+        "tierGold": "Nivel oro",
+        "tierDiamant": "Nivel diamante",
         "flowerFertilizer": "Sonido de Fertilizante (Batalla Floral)",
         "flowerSunbeam": "Sonido de Rayo Solar (Batalla Floral)",
         "flowerAcidRain": "Sonido de Lluvia Ácida (Batalla Floral)"
@@ -807,6 +823,8 @@
     "saved": "Guardado",
     "reset": "Restablecer valores predeterminados",
     "resetDone": "Valores predeterminados restablecidos",
+    "resetTitle": "¿Restablecer logros?",
+    "resetDescription": "Los umbrales vuelven a sus valores predeterminados y se reactivan los logros desactivados. Se conservan los nombres, las descripciones y los puntos de bonificación personalizados que ya se hayan guardado. Se descartan los cambios sin guardar. El cambio se guarda.",
     "thresholdHint": {
       "lastPercent": "Último % del tiempo",
       "maxMs": "Tiempo máx. de respuesta (ms)",
