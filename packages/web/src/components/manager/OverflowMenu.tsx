@@ -114,7 +114,12 @@ const OverflowMenu = ({ actions }: OverflowMenuProps) => {
     usableItems()[0]?.focus({ preventScroll: true })
 
     const reposition = (event: Event) => {
-      if (event.target !== menu) positionMenu(menu, trigger, dialog)
+      if (event.target === menu) return
+      if (trigger.getClientRects().length === 0) {
+        setOpen(false)
+        return
+      }
+      positionMenu(menu, trigger, dialog)
     }
     const isInsideMenu = (target: Node | null) => trigger.contains(target) || menu.contains(target)
     const dismissOnOutside = (event: PointerEvent) => {

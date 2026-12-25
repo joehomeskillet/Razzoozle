@@ -26,6 +26,7 @@ it.each([true, false])("opens, runs actions and restores focus (native popover: 
   const showPopover = vi.fn()
   const createElement = doc.createElement
   const rect = { top: 150, bottom: 194, left: 176, right: 220 }
+  let triggerVisible = true
   doc.createElement = (tag) => {
     const node = createElement(tag)
     Object.defineProperty(node, "parentElement", { get: () => node.parentNode })
@@ -41,6 +42,7 @@ it.each([true, false])("opens, runs actions and restores focus (native popover: 
       querySelectorAll: () => descendants(node).filter((child) =>
         child.getAttribute("role") === "menuitem" && !child.hasAttribute("disabled")),
       focus: () => { doc.activeElement = node },
+      getClientRects: () => triggerVisible ? [rect] : [],
       getBoundingClientRect: () => tag === "button" ? rect : { top: 100, bottom: 500, left: 36, right: 354 },
       scrollHeight: 44,
       offsetHeight: 46,
@@ -112,6 +114,12 @@ it.each([true, false])("opens, runs actions and restores focus (native popover: 
     }]))
     expect(stopPropagation).toHaveBeenCalledOnce()
     checkClosed()
+
+    open()
+    triggerVisible = false
+    const [, onResize] = vi.mocked(doc.defaultView.addEventListener).mock.calls.filter(([event]) => event === "resize").at(-1)!
+    act(() => Reflect.apply(onResize, null, [{ target: doc.defaultView }]))
+    expect(Boolean(currentMenu())).toBe(false)
   } finally {
     act(() => root.unmount())
   }

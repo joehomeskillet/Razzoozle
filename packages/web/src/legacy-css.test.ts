@@ -1,15 +1,20 @@
 import { readFileSync } from "node:fs"
 import { expect, it } from "vitest"
 
-it.each(["index.css", "features/manager/components/console/tokens.css"])(
+it.each([
+  ["index.css", ":root"],
+  ["features/manager/components/console/tokens.css", "\\.console-shell"],
+])(
   "backs up every color-mix token in %s for older browsers",
-  (path) => {
-    const css = readFileSync(new URL(path, import.meta.url), "utf8")
+  (path, scope) => {
+    const css = readFileSync(new URL(path, import.meta.url), "utf8").replace(/\/\*[\s\S]*?\*\//g, "")
     const mixedTokens = Array.from(css.matchAll(/(--[\w-]+):\s*color-mix\(/g), ([, token]) => token)
-    const fallback = css.split("@supports not (color: color-mix(in srgb, red, blue)) {")[1]
+    const fallback = css
+      .split("@supports not (color: color-mix(in srgb, red, blue)) {")[1]
+      ?.match(new RegExp(`^\\s*${scope}\\s*\\{([^{}]*)\\}`))?.[1] ?? ""
 
     expect(mixedTokens.length).toBeGreaterThan(0)
-    expect(fallback).toBeDefined()
+    expect(fallback).not.toBe("")
     for (const token of mixedTokens) {
       const value = new RegExp(`${token}:([^;]+);`).exec(fallback)?.[1].trim()
       expect(value, token).toBeTruthy()
