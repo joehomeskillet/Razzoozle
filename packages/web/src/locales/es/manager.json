@@ -128,7 +128,7 @@
     "emptyHeadline": "Aún no hay resultados",
     "open": "Abrir el resultado de \"{{name}}\"",
     "paginationOf": " de ",
-    "searchPlaceholder": "Buscar resultados",
+    "searchPlaceholder": "Buscar resultados …",
     "dateFilter": "Filtrar por fecha",
     "noResults": "No hay resultados que coincidan",
     "noResultsHint": "Ajusta la búsqueda o el filtro de fecha.",
@@ -373,7 +373,47 @@
     "answerColors": "Colores de respuesta",
     "contrastNote": "El contraste se ajusta automáticamente para facilitar la lectura.",
     "showFooter": "Mostrar pie de página",
+    "scrim": "Oscurecer el fondo ({{value}} %)",
+    "tokens": {
+      "teamsTiers": {
+        "title": "Equipos y niveles"
+      },
+      "statesMisc": {
+        "title": "Estados y otros colores"
+      },
+      "fields": {
+        "teamColors": {
+          "red": "Equipo rojo",
+          "blue": "Equipo azul",
+          "green": "Equipo verde",
+          "yellow": "Equipo amarillo"
+        },
+        "tierColors": {
+          "bronze": "Bronce",
+          "silver": "Plata",
+          "gold": "Oro",
+          "diamant": "Diamante"
+        },
+        "stateColors": {
+          "correct": "Correcto",
+          "wrong": "Incorrecto"
+        },
+        "rankColors": {
+          "up": "Subida de puesto",
+          "down": "Bajada de puesto"
+        },
+        "timerUrgent": "Aviso de tiempo",
+        "streakColor": "Insignia de racha",
+        "surfaceMuted": "Superficie atenuada",
+        "footerColors": {
+          "bg": "Fondo del pie de página",
+          "text": "Texto del pie de página"
+        }
+      }
+    },
     "preview": {
+      "sampleQuestion": "¿Qué figura ves?",
+      "sampleAnswer": "Respuesta {{label}}",
       "openWindow": "Abrir ventana de vista previa",
       "join": "Unirse",
       "leaderboard": "Clasificación",
@@ -491,7 +531,7 @@
     "delete": "Eliminar",
     "deleteConfirm": "¿Seguro que quieres eliminar este medio?",
     "search": "Buscar medios",
-    "searchPlaceholder": "Buscar medios…",
+    "searchPlaceholder": "Buscar medios …",
     "noResults": "No hay medios que coincidan",
     "tooLarge": "El archivo es demasiado grande",
     "uploadFailed": "Error al subir",
@@ -560,7 +600,7 @@
     "tags": "Etiquetas",
     "tagsPlaceholder": "p. ej. geografía, fácil",
     "search": "Buscar",
-    "searchPlaceholder": "Buscar en el catálogo",
+    "searchPlaceholder": "Buscar en el catálogo …",
     "noResults": "No hay preguntas que coincidan",
     "count": "{{count}} pregunta",
     "count_other": "{{count}} preguntas",
@@ -958,7 +998,7 @@
     "passwordLabel": "Contraseña",
     "roleLabel": "Rol",
     "emptyHeadline": "Sin usuarios aún",
-    "empty": "Crea la primera cuenta arriba.",
+    "empty": "Crea tu primera cuenta.",
     "active": "Activo",
     "disabledStatus": "Desactivado",
     "disabled": "Usuario desactivado",
@@ -1001,11 +1041,12 @@
     "statusAll": "Todos los estados",
     "cannot_copy_self": "No puedes copiar tu propia cuenta",
     "bulkFailed": "Acción masiva fallida",
-    "searchPlaceholder": "Buscar por nombre de usuario...",
+    "searchPlaceholder": "Buscar por nombre de usuario …",
     "usernamePlaceholder": "p. ej. max.mustermann",
     "passwordPlaceholder": "Al menos 6 caracteres"
   },
   "profile": {
+    "clearInputs": "Borrar lo introducido",
     "intro": "Tu perfil y tus ajustes personales.",
     "changePassword": {
       "title": "Cambiar contraseña",
@@ -1207,7 +1248,7 @@
     "draft": "Borrador",
     "open": "Desde plantilla",
     "dialogTitle": "Seleccionar plantilla",
-    "searchPlaceholder": "Buscar plantillas",
+    "searchPlaceholder": "Buscar plantillas …",
     "allCategories": "Todas",
     "categoryCustom": "Personalizada",
     "questionCount_one": "{{count}} pregunta",

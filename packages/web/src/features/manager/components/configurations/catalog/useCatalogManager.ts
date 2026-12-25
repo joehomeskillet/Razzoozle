@@ -32,6 +32,16 @@ type DeleteBatch = {
   error: string | null
 }
 
+type PendingSave = CatalogSaveRequest & {
+  sent?: SentCatalogSave
+  /** Set once the entry is stored and the label replace is still in flight. */
+  awaitingLabelId?: string
+}
+
+const sameLabelIds = (left: number[], right: number[]) =>
+  left.length === right.length &&
+  left.every((id, index) => id === right[index])
+
 // State + socket wiring for the catalog list (search/scope/label-filter,
 // single + bulk delete, inline label assign). Extracted from ConfigCatalog so
 // the render tree stays under the monolith-guard budget — mirrors
@@ -53,10 +63,10 @@ export const useCatalogManager = () => {
   // The clicked control: Safari does not focus a button on click.
   const [opener, setOpener] = useState<HTMLElement | null>(null)
   // The ref locks a second click synchronously, the state disables the dialog.
-  const pendingSaveRef = useRef<
-    (CatalogSaveRequest & { sent?: SentCatalogSave }) | null
-  >(null)
+  const pendingSaveRef = useRef<PendingSave | null>(null)
   const retryAddRef = useRef<SentCatalogSave | undefined>(undefined)
+  // The entry exists, but the next save must replace its unconfirmed labels.
+  const unconfirmedLabelEntryIdRef = useRef<string | undefined>(undefined)
   const [saving, setSaving] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const deleteBatchRef = useRef<DeleteBatch | null>(null)
@@ -85,7 +95,9 @@ export const useCatalogManager = () => {
       return
     }
 
-    const { entryId, question, tags } = request
+    const { question, tags } = request
+    // The form still says "add" after the entry exists and its labels were refused.
+    const entryId = request.entryId ?? unconfirmedLabelEntryIdRef.current
     setSaving(true)
 
     if (entryId === undefined) {
@@ -95,7 +107,7 @@ export const useCatalogManager = () => {
       }
       retryAddRef.current = undefined
     } else {
-      pendingSaveRef.current = request
+      pendingSaveRef.current = { ...request, entryId }
       socket.emit(EVENTS.CATALOG.UPDATE, { id: entryId, question, tags })
     }
   }
@@ -139,11 +151,19 @@ export const useCatalogManager = () => {
   )
 
   // No reply follows a lost connection: release the locks and say so. An update
-  // or deletion can be repeated safely; useCatalogAdd repeats a new entry.
+  // or deletion can be repeated safely; useCatalogAdd repeats a new entry that
+  // is not stored yet. Once the entry exists, the next save updates that id.
   useEffect(() => {
     if (isConnected) return
 
-    if (pendingSaveRef.current?.entryId !== undefined) {
+    const request = pendingSaveRef.current
+
+    if (request?.awaitingLabelId) {
+      unconfirmedLabelEntryIdRef.current = request.awaitingLabelId
+      retryAddRef.current = undefined
+    }
+
+    if (request?.awaitingLabelId || request?.entryId !== undefined) {
       settleSave()
       toast.error(t("errors:catalog.saveFailed"))
     }
@@ -157,6 +177,20 @@ export const useCatalogManager = () => {
     }
   }, [advanceDeletes, isConnected, settleSave, t])
 
+  const finishSave = useCallback(
+    (isAdd: boolean) => {
+      setModalOpen(false)
+      setEditingEntry(null)
+      unconfirmedLabelEntryIdRef.current = undefined
+      toast.success(
+        t(isAdd ? "manager:catalog.saved" : "manager:catalog.updated"),
+      )
+      settleSave()
+      requestCatalog()
+    },
+    [requestCatalog, settleSave, t],
+  )
+
   const confirmSave = useCallback(
     (id: string | undefined) => {
       const request = pendingSaveRef.current
@@ -166,26 +200,32 @@ export const useCatalogManager = () => {
         return
       }
 
+      // A second confirmation must not assign the labels again.
+      if (request.awaitingLabelId) {
+        return
+      }
+
       // Only ADD answers with an id; UPDATE confirms the entry being edited.
+      // The dialog stays open until label:assigned. A refusal can still be corrected.
       const entityId = request.entryId ?? id
 
-      if (request.labelIds && entityId) {
+      if (
+        entityId &&
+        (request.labelsChanged || unconfirmedLabelEntryIdRef.current === entityId)
+      ) {
+        pendingSaveRef.current = { ...request, awaitingLabelId: entityId }
         socket.emit(EVENTS.LABEL.ASSIGN, {
           entityType: "catalog",
           entityId,
           labelIds: request.labelIds,
         })
+
+        return
       }
 
-      setModalOpen(false)
-      setEditingEntry(null)
-      toast.success(
-        t(isAdd ? "manager:catalog.saved" : "manager:catalog.updated"),
-      )
-      settleSave()
-      requestCatalog()
+      finishSave(isAdd)
     },
-    [requestCatalog, settleSave, socket, t],
+    [finishSave, socket],
   )
 
   /** Ends the running deletion if the reply is for it, and says whether it was. */
@@ -259,12 +299,41 @@ export const useCatalogManager = () => {
     EVENTS.LABEL.ASSIGNED,
     useCallback(
       (payload) => {
+        const request = pendingSaveRef.current
+
+        if (
+          request?.awaitingLabelId &&
+          payload.entityType === "catalog" &&
+          payload.entityId === request.awaitingLabelId &&
+          sameLabelIds(request.labelIds, payload.labelIds)
+        ) {
+          finishSave(request.entryId === undefined)
+
+          return
+        }
+
         if (payload.entityType === "catalog") {
           requestCatalog()
         }
       },
-      [requestCatalog],
+      [finishSave, requestCatalog],
     ),
+  )
+
+  useEvent(
+    EVENTS.LABEL.ERROR,
+    useCallback(() => {
+      const request = pendingSaveRef.current
+
+      if (!request?.awaitingLabelId) {
+        return
+      }
+
+      unconfirmedLabelEntryIdRef.current = request.awaitingLabelId
+      retryAddRef.current = undefined
+
+      settleSave()
+    }, [settleSave]),
   )
 
   const filteredEntries = useMemo(() => {
@@ -321,6 +390,7 @@ export const useCatalogManager = () => {
     setModalOpen(false)
     setEditingEntry(null)
     retryAddRef.current = undefined
+    unconfirmedLabelEntryIdRef.current = undefined
     settleSave()
   }, [settleSave])
 

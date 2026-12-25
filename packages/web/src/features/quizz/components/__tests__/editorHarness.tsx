@@ -141,6 +141,65 @@ export const perform = (run: () => void) => act(run)
 export const click = (props: Props, event: Props = {}) =>
   act(() => props.onClick(event))
 
+const domHandlers = {
+  pointerdown: ["onPointerDownCapture", "onPointerDown"],
+  pointermove: ["onPointerMoveCapture", "onPointerMove"],
+  pointerup: ["onPointerUpCapture", "onPointerUp"],
+  keydown: ["onKeyDownCapture", "onKeyDown"],
+} as const
+
+/**
+ * The shim never dispatches native events. Walk capture listeners from the root
+ * to the target, then call the target handler, and honor stopPropagation.
+ */
+export const dispatchAt = (
+  match: (_props: Props) => boolean,
+  phase: keyof typeof domHandlers,
+  extra: Props = {},
+) => {
+  const node = walk(container).find((el) => match(propsOf(el)))
+
+  if (!node) {
+    throw new Error("No rendered element matches")
+  }
+
+  const [capture, bubble] = domHandlers[phase]
+  const path: DomElement[] = []
+
+  for (
+    let current: DomElement | null = node;
+    current;
+    current = current.parentNode
+  ) {
+    path.push(current)
+  }
+
+  let stopped = false
+  const event = {
+    ...extra,
+    stopPropagation: () => {
+      stopped = true
+    },
+    preventDefault: () => {},
+  }
+
+  act(() => {
+    for (let index = path.length - 1; index >= 0; index -= 1) {
+      const ancestor = path[index]
+
+      if (ancestor) {
+        propsOf(ancestor)[capture]?.(event)
+      }
+
+      if (stopped) {
+        return
+      }
+    }
+
+    propsOf(node)[bubble]?.(event)
+  })
+}
+
 export const setupDom = () => {
   const doc = createDomDocument() as unknown as Props
   const create = doc.createElement as (_tag: string) => DomElement

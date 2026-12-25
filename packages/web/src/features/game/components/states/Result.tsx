@@ -200,14 +200,14 @@ const Result = ({
       </h2>
 
       {/* client reveal: type-answer slider mathematik fill-blank matching */}
-      <div className="mx-auto mb-4 flex max-w-3xl flex-col items-center justify-center gap-2 px-4 text-center">
+      <div className="mx-auto mb-4 flex w-full max-w-3xl flex-col items-center justify-center gap-2 px-4 text-center">
         {submittedNumber != null && (
           <div className="text-[color:var(--game-fg)] tabular-nums">
             {t("game:reveal.yourValue")} {submittedNumber}
           </div>
         )}
         {submittedText && (
-          <div className="text-lg text-[color:var(--game-fg)]">
+          <div className="max-w-full text-lg text-[color:var(--game-fg)] wrap-anywhere">
             {t("game:reveal.yourAnswer")} {submittedText}
           </div>
         )}

@@ -15,7 +15,7 @@ import { slideElementId } from "@razzoozle/web/features/quizz/components/QuizzEd
 import { useQuizzEditor } from "@razzoozle/web/features/quizz/contexts/quizz-editor-context"
 import { ANSWERS_LABELS } from "@razzoozle/web/features/game/utils/constants"
 import clsx from "clsx"
-import { useCallback, useEffect, useId, useRef, useState } from "react"
+import { useCallback, useEffect, useId, useRef, useState, type SyntheticEvent } from "react"
 import { useTranslation } from "react-i18next"
 import { v7 as uuid } from "uuid"
 // Side-effect: defines `--accent-tint` / `--accent-contrast`, the derived theme
@@ -408,6 +408,9 @@ const QuizzEditorShell = ({ openDraft, ...props }: QuizzEditorShellProps) => {
     }
   }, [activeIssue, issueId, t])
 
+  // Older browsers ignore inert, and disabled fieldsets do not lock custom controls.
+  const blockDraftInput = draftOffered ? (event: SyntheticEvent) => event.stopPropagation() : undefined
+
   return (
     <div className="relative flex h-svh flex-col overflow-hidden">
       {/* Solid app surface — content sits here, never on the page background.
@@ -415,9 +418,15 @@ const QuizzEditorShell = ({ openDraft, ...props }: QuizzEditorShellProps) => {
           Editor's derived theme colors (active type selector, header band). */}
       <div className="console-shell relative z-10 m-2 flex min-h-0 flex-1 flex-col overflow-hidden rounded-[var(--radius-theme)] bg-[var(--surface-2)] shadow-lg sm:m-3 2xl:mx-auto 2xl:w-full 2xl:max-w-[110rem]">
         <EditorFeedbackContext.Provider value={{ setIssue, clearDraft, persistDraft, draftVersion, draftOffered, unconfirmedCreate }}>
-          <div className={clsx("relative z-20 shrink-0", lockedStyle)} inert={draftOffered}>
+          <fieldset
+            className={clsx("relative z-20 m-0 min-w-0 shrink-0 border-0 p-0", lockedStyle)}
+            disabled={draftOffered}
+            inert={draftOffered}
+            onPointerDownCapture={blockDraftInput}
+            onKeyDownCapture={blockDraftInput}
+          >
             <QuizzEditorHeader {...props} />
-          </div>
+          </fieldset>
         </EditorFeedbackContext.Provider>
         {!isConnected && (
           <p role="status" className="shrink-0 bg-status-pending-bg px-3 py-1 text-sm text-status-pending-text">
@@ -471,7 +480,13 @@ const QuizzEditorShell = ({ openDraft, ...props }: QuizzEditorShellProps) => {
             }
           }}
         />
-        <div className={clsx("flex min-h-0 flex-1 flex-col overflow-hidden md:flex-row", lockedStyle)} inert={draftOffered}>
+        <fieldset
+          className={clsx("m-0 flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden border-0 p-0 md:flex-row", lockedStyle)}
+          disabled={draftOffered}
+          inert={draftOffered}
+          onPointerDownCapture={blockDraftInput}
+          onKeyDownCapture={blockDraftInput}
+        >
           <QuizzEditorSidebar />
           <div ref={questionFrame} className="flex min-h-0 flex-1 flex-col overflow-hidden" onChange={() => clearIssueOf(currentQuestion.id)}>
             {activeIssue && (
@@ -481,7 +496,7 @@ const QuizzEditorShell = ({ openDraft, ...props }: QuizzEditorShellProps) => {
             )}
             <QuestionEditor />
           </div>
-        </div>
+        </fieldset>
       </div>
     </div>
   )

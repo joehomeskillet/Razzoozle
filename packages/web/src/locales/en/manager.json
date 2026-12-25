@@ -123,7 +123,7 @@
     "emptyHeadline": "No results yet",
     "open": "Open result for \"{{name}}\"",
     "paginationOf": " of ",
-    "searchPlaceholder": "Search results",
+    "searchPlaceholder": "Search results …",
     "dateFilter": "Filter by date",
     "noResults": "No matching results",
     "noResultsHint": "Adjust the search or date filter.",
@@ -287,7 +287,7 @@
     "delete": "Delete",
     "deleteConfirm": "Really delete this media item?",
     "search": "Search media",
-    "searchPlaceholder": "Search media…",
+    "searchPlaceholder": "Search media …",
     "noResults": "No matching media",
     "tooLarge": "File is too large",
     "uploadFailed": "Upload failed",
@@ -356,7 +356,7 @@
     "tags": "Tags",
     "tagsPlaceholder": "e.g. geography, easy",
     "search": "Search",
-    "searchPlaceholder": "Search the catalog",
+    "searchPlaceholder": "Search the catalog …",
     "noResults": "No matching questions",
     "count": "{{count}} question",
     "count_other": "{{count}} questions",
@@ -570,7 +570,47 @@
     "answerColors": "Answer colors",
     "contrastNote": "Contrast automatically adjusts for readability.",
     "showFooter": "Show footer",
+    "scrim": "Dim background ({{value}}%)",
+    "tokens": {
+      "teamsTiers": {
+        "title": "Teams and tiers"
+      },
+      "statesMisc": {
+        "title": "States and other colours"
+      },
+      "fields": {
+        "teamColors": {
+          "red": "Red team",
+          "blue": "Blue team",
+          "green": "Green team",
+          "yellow": "Yellow team"
+        },
+        "tierColors": {
+          "bronze": "Bronze",
+          "silver": "Silver",
+          "gold": "Gold",
+          "diamant": "Diamond"
+        },
+        "stateColors": {
+          "correct": "Correct",
+          "wrong": "Wrong"
+        },
+        "rankColors": {
+          "up": "Rank up",
+          "down": "Rank down"
+        },
+        "timerUrgent": "Timer warning",
+        "streakColor": "Streak badge",
+        "surfaceMuted": "Muted surface",
+        "footerColors": {
+          "bg": "Footer background",
+          "text": "Footer text"
+        }
+      }
+    },
     "preview": {
+      "sampleQuestion": "Which shape do you see?",
+      "sampleAnswer": "Answer {{label}}",
       "openWindow": "Open preview window",
       "join": "Join",
       "leaderboard": "Leaderboard",
@@ -887,6 +927,7 @@
     "keepRunning": "To the console, keep game running"
   },
   "profile": {
+    "clearInputs": "Clear inputs",
     "welcome": "Welcome",
     "intro": "Your profile and your personal settings.",
     "changePassword": {
@@ -991,7 +1032,7 @@
     "passwordLabel": "Password",
     "roleLabel": "Role",
     "emptyHeadline": "No users yet",
-    "empty": "Create the first account above.",
+    "empty": "Create your first account.",
     "active": "Active",
     "disabledStatus": "Disabled",
     "disabled": "User disabled",
@@ -1034,7 +1075,7 @@
     "statusAll": "All statuses",
     "cannot_copy_self": "You cannot copy your own account",
     "bulkFailed": "Bulk action failed",
-    "searchPlaceholder": "Search by username...",
+    "searchPlaceholder": "Search by username …",
     "usernamePlaceholder": "e.g. max.mustermann",
     "passwordPlaceholder": "At least 6 characters"
   },
@@ -1207,7 +1248,7 @@
     "draft": "Draft",
     "open": "From Template",
     "dialogTitle": "Choose Template",
-    "searchPlaceholder": "Search templates",
+    "searchPlaceholder": "Search templates …",
     "allCategories": "All",
     "categoryCustom": "Custom",
     "questionCount_one": "{{count}} question",

@@ -27,7 +27,7 @@
   },
   "rankSuffix": ". Platz",
   "resultBehind": ", hinter ",
-  "resultTop": "Du hast ",
+  "resultTop": "Du bist auf dem ",
   "startGame": "Spiel starten",
   "usernameLabel": "Spitzname",
   "usernamePlaceholder": "Benutzername hier",
@@ -48,6 +48,7 @@
     "inputAria": "Numerische Antwort"
   },
   "pollThanks": "Danke für deine Stimme",
+  "pollNoVote": "Keine Stimme abgegeben",
   "streak": {
     "bonus": "Bonus ×2",
     "firstCorrect": "Schnellste +100",
@@ -826,12 +827,16 @@
     "notRanked": "Nicht gewertet — nur Übung"
   },
   "wordCloud": {
+    "thanks": "Danke für dein Wort!",
+    "noAnswer": "Kein Wort abgegeben",
     "inputPlaceholder": "Deinen Begriff eingeben...",
     "addWord": "Wort hinzufügen",
     "emptyHint": "Warten auf Antworten der Spieler...",
     "wordAria": "{{text}} ({{count}} Nennungen)"
   },
   "brainstorm": {
+    "thanks": "Danke für deine Idee!",
+    "noIdea": "Keine Idee abgegeben",
     "inputPlaceholder": "Deine Idee eingeben...",
     "addIdea": "Idee hinzufügen",
     "emptyState": "Noch keine Ideen eingereicht. Sei der Erste!",
@@ -1002,7 +1007,10 @@
   "pyramidPlayerStatus": {
     "srSummary": "Team {{teamName}}. Stufe {{step}} von {{maxStep}}, Rang {{rank}}.",
     "srSummaryNeutral": "Stufe {{step}} von {{maxStep}}, Rang {{rank}}.",
-    "stufenLabel": "Stufe"
+    "stufenLabel": "Stufe",
+    "scoreLabel": "{{score}} Punkte",
+    "answeredLabel": "{{answered}}/{{member}} geantwortet",
+    "answeredAria": "{{answered}} von {{member}} im Team haben geantwortet"
   },
   "pyramid": {
     "item": {
@@ -1025,8 +1033,8 @@
     "confidence": {
       "title": "Wie sicher ist euer Team?",
       "description": "Setzt niedrig, mittel oder hoch, bevor der Aufstieg gewertet wird.",
-      "submit": "Einsatz sperren",
-      "submitted": "Einsatz gesperrt",
+      "submit": "Auswahl bestätigen",
+      "submitted": "Auswahl bestätigt",
       "levels": {
         "high": "Hoch",
         "medium": "Mittel",
@@ -1034,7 +1042,7 @@
       },
       "status": {
         "selected": "{{level}} gewählt",
-        "submitted": "Einsatz abgegeben"
+        "submitted": "Auswahl bestätigt"
       }
     }
   },
@@ -1048,10 +1056,13 @@
     "yourRank": "Deine Platzierung",
     "standings": "Endergebnisse",
     "overall": "Gesamtrangliste",
+    "newGame": "Neues Spiel",
     "points_one": "{{count}} Punkt",
     "points_other": "{{count}} Punkte"
   },
   "confidence": {
+    "thanks": "Danke für deine Einschätzung!",
+    "noAnswer": "Keine Einschätzung abgegeben",
     "prompt": "Wie sicher bist du?",
     "high": "100% Sicher",
     "medium": "Unsicher",
@@ -1062,6 +1073,8 @@
     "goToSlide": "Zu Folie {{index}} wechseln",
     "prev": "Zurück",
     "next": "Weiter",
-    "complete": "Lektion abschliessen"
+    "complete": "Lektion abschliessen",
+    "done": "Lektion geschafft!",
+    "notCompleted": "Lektion nicht abgeschlossen"
   }
 }

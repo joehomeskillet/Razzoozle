@@ -686,7 +686,21 @@ pub async fn perform_reveal_and_broadcast(
                     show_result_data.bonus = Some(bonus_flag && result.correct && !is_practice);
                     show_result_data.scoring_mode = None; // parity: Node omits it
                     show_result_data.message = (if is_unscored {
-                        "game:pollThanks"
+                        match (question.r#type.as_ref(), result.answered) {
+                            (Some(QuestionType::Poll), true) => "game:pollThanks",
+                            (Some(QuestionType::Poll), false) => "game:pollNoVote",
+                            (Some(QuestionType::MicroLesson), true) => "game:microLesson.done",
+                            (Some(QuestionType::MicroLesson), false) => {
+                                "game:microLesson.notCompleted"
+                            }
+                            (Some(QuestionType::Brainstorm), true) => "game:brainstorm.thanks",
+                            (Some(QuestionType::Brainstorm), false) => "game:brainstorm.noIdea",
+                            (Some(QuestionType::WordCloud), true) => "game:wordCloud.thanks",
+                            (Some(QuestionType::WordCloud), false) => "game:wordCloud.noAnswer",
+                            (Some(QuestionType::Confidence), true) => "game:confidence.thanks",
+                            (Some(QuestionType::Confidence), false) => "game:confidence.noAnswer",
+                            _ => "game:waitingToContinue",
+                        }
                     } else if result.correct {
                         "game:correct"
                     } else {
@@ -1138,10 +1152,9 @@ mod tests {
         assert_eq!(result, None, "non-wortarten must return None");
     }
 
-    /// WP-540-1: word-cloud reveal must set poll flag and use pollThanks message
-    /// (unscored types should show no-judgment message like poll, not correct/wrong)
+    /// WP-540-1: word-cloud reveals set the unscored flag and give neutral feedback.
     #[tokio::test]
-    async fn word_cloud_reveal_sets_poll_flag_and_thanks_message() {
+    async fn unanswered_word_cloud_reveal_sets_poll_flag_and_no_answer_message() {
         let mut game = game_with_quiz(
             r#"{"subject":"S","questions":[{"question":"What words come to mind?","type":"word-cloud","cooldown":5,"time":20}]}"#,
         );
@@ -1168,10 +1181,9 @@ mod tests {
             "word-cloud is unscored and must set poll flag"
         );
 
-        // word-cloud reveal should show pollThanks (neutral feedback), not correct/wrong
         assert_eq!(
-            show_result.message, "game:pollThanks",
-            "word-cloud reveal must show neutral pollThanks message (no judgment)"
+            show_result.message, "game:wordCloud.noAnswer",
+            "an unanswered word cloud must use its own neutral message"
         );
 
         // word-cloud should have no correct_answer (unscored types don't display answers)
@@ -1382,6 +1394,129 @@ mod tests {
                 }
             }
             server.abort();
+        }
+    }
+
+    #[tokio::test]
+    async fn poll_thanks_only_when_voted_and_micro_lesson_uses_lesson_message() {
+        let mut game = game_with_quiz(
+            r#"{"subject":"S","questions":[
+                {"question":"Lieblingsfarbe?","type":"poll","answers":["Rot","Blau"],"cooldown":5,"time":20},
+                {"question":"Merksatz","type":"micro-lesson","answers":["Wasser kocht bei 100 Grad."],"cooldown":5,"time":20}
+            ]}"#,
+        );
+        game.add_player(
+            "player-socket-2".to_string(),
+            "client-2".to_string(),
+            "Bob".to_string(),
+            None,
+        )
+        .unwrap();
+
+        // Round 0: Poll — client-1 votes, client-2 does not vote
+        game.engine.start().unwrap();
+        game.engine.show_question(0).unwrap();
+        game.engine.open_answers().unwrap();
+        game.engine
+            .record_answer("client-1", Some(0), None, None)
+            .unwrap();
+
+        let game_ref = std::sync::Arc::new(std::sync::Mutex::new(game));
+        let (_layer, io) = socketioxide::SocketIo::builder().build_layer();
+        io.ns("/", |_socket: socketioxide::extract::SocketRef| {});
+
+        perform_reveal_and_broadcast(game_ref.clone(), "game-rh".to_string(), io.clone(), false)
+            .await;
+
+        {
+            let game = game_ref.lock().unwrap();
+            assert_eq!(
+                game.last_show_result_data["player-socket"].message,
+                "game:pollThanks"
+            );
+            assert_eq!(
+                game.last_show_result_data["player-socket-2"].message,
+                "game:pollNoVote"
+            );
+        }
+
+        // Round 1: Micro-lesson — client-1 completes lesson, client-2 does not
+        {
+            let mut game = game_ref.lock().unwrap();
+            game.engine.leaderboard_view().unwrap();
+            game.engine.show_question(1).unwrap();
+            game.engine.open_answers().unwrap();
+            game.engine
+                .record_answer("client-1", Some(0), None, None)
+                .unwrap();
+        }
+        perform_reveal_and_broadcast(game_ref.clone(), "game-rh".to_string(), io, false).await;
+
+        let game = game_ref.lock().unwrap();
+        assert_eq!(
+            game.last_show_result_data["player-socket"].message,
+            "game:microLesson.done"
+        );
+        assert_eq!(
+            game.last_show_result_data["player-socket-2"].message,
+            "game:microLesson.notCompleted"
+        );
+    }
+
+    #[tokio::test]
+    async fn unscored_reveal_distinguishes_submitted_and_missing_responses() {
+        let cases = [
+            (
+                r#"{"subject":"S","questions":[{"question":"Idee?","type":"brainstorm","cooldown":5,"time":20}]}"#,
+                Some("Antwort"),
+                "game:brainstorm.thanks",
+                "game:brainstorm.noIdea",
+            ),
+            (
+                r#"{"subject":"S","questions":[{"question":"Wort?","type":"word-cloud","cooldown":5,"time":20}]}"#,
+                Some("Antwort"),
+                "game:wordCloud.thanks",
+                "game:wordCloud.noAnswer",
+            ),
+            (
+                r#"{"subject":"S","questions":[{"question":"Sicher?","type":"confidence","cooldown":5,"time":20}]}"#,
+                None,
+                "game:confidence.thanks",
+                "game:confidence.noAnswer",
+            ),
+        ];
+
+        for (quiz, text, thanks, skipped) in cases {
+            let mut game = game_with_quiz(quiz);
+            game.add_player(
+                "player-socket-2".to_string(),
+                "client-2".to_string(),
+                "Bob".to_string(),
+                None,
+            )
+            .unwrap();
+            game.engine.start().unwrap();
+            game.engine.show_question(0).unwrap();
+            game.engine.open_answers().unwrap();
+            let key = if text.is_some() { -1 } else { 0 };
+            game.engine
+                .record_answer("client-1", Some(key), None, text.map(str::to_string))
+                .unwrap();
+
+            let game_ref = std::sync::Arc::new(std::sync::Mutex::new(game));
+            let (_layer, io) = socketioxide::SocketIo::builder().build_layer();
+            io.ns("/", |_socket: socketioxide::extract::SocketRef| {});
+            perform_reveal_and_broadcast(game_ref.clone(), "game-rh".to_string(), io, false).await;
+
+            let game = game_ref.lock().unwrap();
+            assert_eq!(
+                game.last_show_result_data["player-socket"].message, thanks,
+                "{quiz}"
+            );
+            assert_eq!(
+                game.last_show_result_data["player-socket-2"].message, skipped,
+                "{quiz}"
+            );
         }
     }
 }
