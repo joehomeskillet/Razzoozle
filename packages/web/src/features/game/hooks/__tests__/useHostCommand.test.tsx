@@ -165,7 +165,7 @@ it("lets the host leave the round recap after the first advance was lost", async
     status: { name: STATUS.SHOW_ROUND_RECAP, data: { roundRecap: [] } } as never,
   })
   await mount(<RoundRecap data={{ roundRecap: [] }} />)
-  const finalCue = () => act(async () => vi.advanceTimersByTimeAsync(1_400))
+  const finalCue = () => act(async () => vi.advanceTimersByTimeAsync(2_000))
   await finalCue()
   expect(wire.map(({ data }) => data[0])).toEqual([EVENTS.MANAGER.SHOW_LEADERBOARD])
 
@@ -184,7 +184,7 @@ it("does not send a refused advance from the round recap again", async () => {
     status: { name: STATUS.SHOW_ROUND_RECAP, data: { roundRecap: [] } } as never,
   })
   await mount(<RoundRecap data={{ roundRecap: [] }} />)
-  await act(async () => vi.advanceTimersByTimeAsync(1_400))
+  await act(async () => vi.advanceTimersByTimeAsync(2_000))
   expect(wire).toHaveLength(1)
 
   await answer("errors:game.commandOutdated")

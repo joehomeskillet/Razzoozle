@@ -15,6 +15,8 @@ use crate::socket::status_emit;
 use crate::state::Game;
 use razzoozle_engine::state::GamePhase;
 use razzoozle_protocol::constants;
+use razzoozle_protocol::experience::TerminalViewKind;
+use serde::Deserialize;
 use socketioxide::extract::{AckSender, Data, SocketRef};
 use socketioxide::SocketIo;
 use tracing::{info, warn};
@@ -139,7 +141,11 @@ fn register_show_leaderboard(socket: &SocketRef, ctx: HandlerCtx) {
                             game_id, phase_at_click
                         );
 
-                        let fired = handle_show_leaderboard_action(&ctx.io, &mut game, game_id);
+                        let target = payload.get("terminalView")
+                            .map(TerminalViewKind::deserialize)
+                            .transpose()
+                            .map_err(|_| Refusal::Outdated)?;
+                        let fired = handle_show_leaderboard_action(&ctx.io, &mut game, game_id, target);
                         if !fired {
                             warn!(
                                 "manager:showLeaderboard no-op for gameId={}: phase={:?} is neither a terminal view nor ShowResult/ShowRoundRecap",
@@ -156,15 +162,22 @@ fn register_show_leaderboard(socket: &SocketRef, ctx: HandlerCtx) {
     });
 }
 
-/// Apply the authorized showLeaderboard action. Finished games toggle between
+/// Apply the authorized showLeaderboard action. Finished games select one of the
 /// cached terminal views; live games retain the existing dwell-abort behavior.
 pub(crate) fn handle_show_leaderboard_action(
     io: &SocketIo,
     game: &mut Game,
     game_id: &str,
+    target: Option<TerminalViewKind>,
 ) -> bool {
     if game.engine.phase == GamePhase::Finished {
-        return status_emit::toggle_terminal_view(io, game, game_id);
+        // Older hosts sent no target and expect the button to work in both directions.
+        let view = target.unwrap_or(match game.terminal_view {
+            Some(TerminalViewKind::RecapLeaderboard) => TerminalViewKind::FinalResults,
+            _ => TerminalViewKind::RecapLeaderboard,
+        });
+        return status_emit::set_terminal_view(io, game, game_id, view);
     }
-    game.abort_phase(GamePhase::ShowResult) || game.abort_phase(GamePhase::ShowRoundRecap)
+    target.is_none()
+        && (game.abort_phase(GamePhase::ShowResult) || game.abort_phase(GamePhase::ShowRoundRecap))
 }

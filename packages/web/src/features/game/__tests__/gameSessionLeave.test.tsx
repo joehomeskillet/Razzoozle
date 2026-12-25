@@ -330,6 +330,7 @@ beforeEach(() => {
   useLowLatencyStore.getState().reset()
   useManagerStore.setState({
     status: null,
+    awaitingSync: false,
     gameId: null,
     config: null,
     experienceTransition: null,
@@ -369,6 +370,7 @@ describe("host route", () => {
     const show = (name: string) =>
       receive(EVENTS.MANAGER.SUCCESS_RECONNECT, {
         gameId: "game-a",
+        hasControl: true,
         status: { name, data: { question: "Q" } },
         players: [],
         currentQuestion: { current: 1, total: 2 },
@@ -408,6 +410,40 @@ describe("host route", () => {
         expect.any(Function),
       ],
     ])
+  })
+
+  it("reclaims control when the first reconnect reply was lost", async () => {
+    openRunningGame()
+    const snapshot = (hasControl: boolean) =>
+      receive(EVENTS.MANAGER.SUCCESS_RECONNECT, {
+        gameId: "game-a",
+        hasControl,
+        status: { name: STATUS.SELECT_ANSWER, data: { question: "Q" } },
+        players: [],
+        currentQuestion: { current: 1, total: 2 },
+      })
+    snapshot(true)
+    h.socket.id = "socket-2"
+    receive("connect")
+    // The second connection claimed the game, then dropped before the reply.
+    h.socket.id = "socket-3"
+    receive("connect")
+    snapshot(false)
+    h.socket.emit.mockClear()
+    expect(useManagerStore.getState().awaitingSync).toBe(true)
+    expect(await h.hostNext?.()).toBe(false)
+    act(() => vi.advanceTimersByTime(5_000))
+    expect(h.socket.emit.mock.calls).toEqual([
+      [EVENTS.MANAGER.RECONNECT, { gameId: "game-a", previousSocketId: "socket-1" }],
+    ])
+
+    snapshot(true)
+    act(() => vi.advanceTimersByTime(10_000))
+    expect(sent(EVENTS.MANAGER.RECONNECT)).toHaveLength(1)
+    const confirmed = h.hostNext?.()
+    await answer(null, true)
+    expect(await confirmed).toBe(true)
+    expect(sent(EVENTS.MANAGER.ABORT_QUIZ)).toHaveLength(1)
   })
 
   it("does not tell the server to leave when the route is merely left", () => {
@@ -881,6 +917,14 @@ describe("satellite route", () => {
 
   it("keeps the token kiosk on MANAGER.RECONNECT", () => {
     mount(satelliteRoute)
+    receive(EVENTS.MANAGER.SUCCESS_RECONNECT, {
+      gameId: "game-a",
+      hasControl: false,
+      status: { name: STATUS.SHOW_ROOM },
+      players: [],
+      currentQuestion: { current: 1, total: 3 },
+    })
+    act(() => vi.advanceTimersByTime(10_000))
 
     expect(sent(EVENTS.MANAGER.RECONNECT)).toEqual([
       [EVENTS.MANAGER.RECONNECT, { gameId: "game-a" }],

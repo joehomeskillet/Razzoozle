@@ -918,7 +918,8 @@ pub fn complete_manager_reconnect(
         None
     };
     let authoritative_status_allowed = authoritative_status_allowed && !paired_display;
-    if claim_manager && authoritative_status_allowed {
+    let has_control = claim_manager && authoritative_status_allowed;
+    if has_control {
         game.manager_socket_id = socket.id.to_string();
     }
 
@@ -946,6 +947,7 @@ pub fn complete_manager_reconnect(
     };
     let success_payload = serde_json::json!({
         "gameId": game_id,
+        "hasControl": has_control,
         "currentQuestion": {
             "current": game.engine.current_question_index + 1,
             "total": game.engine.quiz.questions.len(),
@@ -1096,17 +1098,22 @@ pub(crate) fn send_locked_status_to_manager(
     }
 }
 
-/// Toggle the cached terminal presentation and synchronize every display-room
+/// Set the cached terminal presentation and synchronize every display-room
 /// member. This is presentation-only: it reuses the cached projection and the
 /// current revision without reading FinishedData or advancing game state.
-pub fn toggle_terminal_view(io: &SocketIo, game: &mut Game, game_id: &str) -> bool {
+pub fn set_terminal_view(
+    io: &SocketIo,
+    game: &mut Game,
+    game_id: &str,
+    target: TerminalViewKind,
+) -> bool {
     if game.engine.phase != GamePhase::Finished || game.final_results_projection.is_none() {
         return false;
     }
-    game.terminal_view = Some(match game.terminal_view {
-        Some(TerminalViewKind::RecapLeaderboard) => TerminalViewKind::FinalResults,
-        _ => TerminalViewKind::RecapLeaderboard,
-    });
+    if game.terminal_view == Some(target) {
+        return true;
+    }
+    game.terminal_view = Some(target);
     let mode = game
         .selected_modes
         .experience_mode
@@ -1934,7 +1941,7 @@ pub(crate) mod tests {
     }
 
     #[tokio::test]
-    async fn finished_show_leaderboard_toggles_cached_view_for_host_display_and_satellite() {
+    async fn finished_show_leaderboard_sets_cached_view_for_host_display_and_satellite() {
         let game_id = "g-finale-audience";
         let (clients, io, sockets, server) = PollingSocketClient::connect_many(3).await;
         for socket in &sockets {
@@ -1971,7 +1978,8 @@ pub(crate) mod tests {
             crate::socket::manager::game_state::handle_show_leaderboard_action(
                 &io,
                 &mut game_ref.lock().unwrap(),
-                game_id
+                game_id,
+                Some(TerminalViewKind::RecapLeaderboard),
             )
         );
         for client in &clients {
@@ -1989,7 +1997,8 @@ pub(crate) mod tests {
             crate::socket::manager::game_state::handle_show_leaderboard_action(
                 &io,
                 &mut game_ref.lock().unwrap(),
-                game_id
+                game_id,
+                Some(TerminalViewKind::FinalResults),
             )
         );
         for client in &clients {

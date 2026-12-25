@@ -323,7 +323,11 @@ it("replays the host finale and both toolbar toggles without remounting the podi
     await toggle()
     expect(socket.emit).toHaveBeenLastCalledWith(
       EVENTS.MANAGER.SHOW_LEADERBOARD,
-      expect.objectContaining({ gameId: "private-finale", screen: STATUS.FINISHED }),
+      expect.objectContaining({
+        gameId: "private-finale",
+        screen: STATUS.FINISHED,
+        terminalView: "recap_leaderboard",
+      }),
       expect.any(Function),
     )
     await replay(2)
@@ -344,7 +348,11 @@ it("replays the host finale and both toolbar toggles without remounting the podi
     await toggle()
     expect(socket.emit).toHaveBeenLastCalledWith(
       EVENTS.MANAGER.SHOW_LEADERBOARD,
-      expect.objectContaining({ gameId: "private-finale", screen: STATUS.FINISHED }),
+      expect.objectContaining({
+        gameId: "private-finale",
+        screen: STATUS.FINISHED,
+        terminalView: "final_results",
+      }),
       expect.any(Function),
     )
     await replay(3)

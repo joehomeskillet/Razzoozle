@@ -2,11 +2,11 @@ import { EVENTS } from "@razzoozle/common/constants"
 import { STATUS } from "@razzoozle/common/types/game/status"
 import RejoinQrDialog from "@razzoozle/web/features/game/components/GameWrapper/RejoinQrDialog"
 import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
+import { sent as emitted } from "@razzoozle/web/features/manager/components/configurations/testHarness"
 import {
   button,
   cleanup,
   click,
-  emitted,
   find,
   perform,
   render,
@@ -46,7 +46,7 @@ vi.mock("motion/react", () => ({
 vi.mock("react-i18next", async () =>
   (await import("@razzoozle/web/features/quizz/components/__tests__/editorHarness")).i18nMock)
 vi.mock("@razzoozle/web/features/game/contexts/socket-context", async () =>
-  (await import("@razzoozle/web/features/quizz/components/__tests__/editorHarness")).socketContextMock)
+  (await import("@razzoozle/web/features/manager/components/configurations/testHarness")).socketContext)
 vi.mock("@razzoozle/web/features/theme/store", () => ({
   useThemeStore: () => ({ theme: {} }),
 }))

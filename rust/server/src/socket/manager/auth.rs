@@ -283,10 +283,25 @@ mod tests {
         reconnect_session(&sockets[2], &ctx, &returning, user.as_ref()).await;
         assert_eq!(manager_socket(), sockets[2].id.to_string());
 
+        // B took over from A but its reply never reached the tab. C still names A.
+        clients[1].poll_events().await;
+        for has_control in [false, true] {
+            if has_control {
+                sockets[2].clone().disconnect().unwrap();
+            }
+            reconnect_session(&sockets[1], &ctx, &returning, user.as_ref()).await;
+            let events = clients[1].poll_events().await;
+            let (_, reply) = events
+                .iter()
+                .find(|(event, _)| event == constants::manager::SUCCESS_RECONNECT)
+                .unwrap();
+            assert_eq!(reply["hasControl"], has_control);
+            assert_eq!(manager_socket() == sockets[1].id.to_string(), has_control);
+        }
+
         // The host's commands work again.
-        game_flow::register(&sockets[2], ctx.clone());
-        clients[2].poll_events().await;
-        clients[2]
+        game_flow::register(&sockets[1], ctx.clone());
+        clients[1]
             .emit(
                 constants::manager::SET_AUTO,
                 serde_json::json!({ "gameId": game_id, "auto": true }),

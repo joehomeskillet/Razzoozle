@@ -29,6 +29,8 @@ pub mod deep_sea_display;
 pub mod experience;
 pub mod flower_battle_display;
 mod pacing;
+#[cfg(test)]
+pub(in crate::socket) use pacing::HoldAfterRelease;
 pub mod projection;
 pub mod pyramid_confidence;
 pub mod pyramid_display;
@@ -996,7 +998,7 @@ mod tests {
     }
 
     /// Sends a command as clicked on `screen` and returns the server's answer.
-    async fn click(
+    pub(super) async fn click(
         client: &PollingSocketClient,
         game_ref: &Arc<Mutex<Game>>,
         event: &str,
@@ -1023,6 +1025,38 @@ mod tests {
     }
 
     const OUTDATED: &str = "errors:game.commandOutdated";
+
+    #[tokio::test]
+    async fn repeated_finale_commands_confirm_the_requested_view() {
+        use razzoozle_protocol::experience::{FinalResultsProjection, TerminalViewKind};
+
+        let (clients, game_ref, _server) = hosted_game().await;
+        show(&game_ref, GamePhase::Finished, "FINISHED");
+        game_ref.lock().unwrap().final_results_projection = Some(FinalResultsProjection {
+            player_rank: None,
+            display_results: vec![],
+            team_standings: None,
+            winner_team_ids: None,
+        });
+        for view in [
+            TerminalViewKind::RecapLeaderboard,
+            TerminalViewKind::FinalResults,
+        ] {
+            for _ in 0..2 {
+                let answer = click(
+                    &clients[0],
+                    &game_ref,
+                    constants::manager::SHOW_LEADERBOARD,
+                    "FINISHED",
+                    1,
+                    serde_json::json!({ "terminalView": view }),
+                )
+                .await;
+                assert_eq!(answer, true);
+                assert_eq!(game_ref.lock().unwrap().terminal_view, Some(view));
+            }
+        }
+    }
 
     /// A click delayed in the network arrives when the game shows something else.
     #[tokio::test]

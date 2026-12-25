@@ -579,6 +579,7 @@ export interface ServerToClientEvents {
   // Manager events
   [EVENTS.MANAGER.SUCCESS_RECONNECT]: (_data: {
     gameId: string
+    hasControl: boolean
     status: { name: Status; data: StatusDataMap[Status] }
     players: Player[]
     currentQuestion: GameUpdateQuestion
@@ -815,7 +816,9 @@ export interface ClientToServerEvents {
   [EVENTS.MANAGER.BALANCE_TEAMS]: (_message: { gameId: string }) => void
   [EVENTS.MANAGER.ABORT_QUIZ]: (_message: MessageGameId) => void
   [EVENTS.MANAGER.NEXT_QUESTION]: (_message: MessageGameId) => void
-  [EVENTS.MANAGER.SHOW_LEADERBOARD]: (_message: MessageGameId) => void
+  [EVENTS.MANAGER.SHOW_LEADERBOARD]: (_message: MessageGameId & {
+    terminalView?: ExperienceTransition["terminalView"]
+  }) => void
   // Host live-control (manager-auth-gated server-side). SKIP ends the question
   // early; ADJUST_TIMER shifts the remaining time by deltaSeconds (+ extend /
   // - shorten); REVEAL discloses the solution while the question is live.

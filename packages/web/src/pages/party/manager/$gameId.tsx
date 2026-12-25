@@ -106,6 +106,7 @@ const ManagerGamePage = () => {
 
   const { status, CurrentComponent, experienceTransition } =
     useManagerGameSession(gameIdParam, {
+    requestControl: true,
     // Returning to a running game (browser Forward, "take over") never re-fires
     // `connect`, so ask for the current state on mount.
     reconnectIfConnected: true,
@@ -185,14 +186,15 @@ const ManagerGamePage = () => {
     }
   }
 
-  // WP-FIN-SHELL: showLeaderboard handler sendet Signal zum Server,
-  // um auf Gesamtrangliste zu wechseln. Server antwortet mit
-  // terminalView: "recap_leaderboard" in der nächsten Transition.
+  // WP-FIN-SHELL: Der Server bestätigt die gewählte Ansicht in der nächsten Transition.
   const handleShowLeaderboard = () => {
     if (!gameId) {
       return
     }
-    void sendCommand(EVENTS.MANAGER.SHOW_LEADERBOARD, { gameId })
+    void sendCommand(EVENTS.MANAGER.SHOW_LEADERBOARD, {
+      gameId,
+      terminalView: isInLeaderboard ? "final_results" : "recap_leaderboard",
+    })
   }
 
   if (!status) {
@@ -223,8 +225,7 @@ const ManagerGamePage = () => {
   // above the canvas via its own flex item, not via letterbox math.
   const isExperienceImmersive = false
 
-  // WP-FIN-SHELL: Zeige showLeaderboard-Button nur auf GameComplete und nicht
-  // wenn bereits Leaderboard angezeigt wird.
+  // WP-FIN-SHELL: Im Finale wechselt der Button zwischen Ergebnis und Gesamtrangliste.
   // STATUS kennt kein GAME_COMPLETE — der terminale Manager-Status heisst FINISHED.
   const isGameComplete = status.name === STATUS.FINISHED
   const isInLeaderboard = terminalView === "recap_leaderboard"
@@ -275,8 +276,7 @@ const ManagerGamePage = () => {
           setConfirmExit(true)
         }}
         // WP-FIN-SHELL: Toggle Finale <-> Gesamtrangliste on game complete.
-        // Server toggelt (toggle_terminal_view), "Zurück" kommt ohne erneute
-        // Animation (bump_revision: false).
+        // Die Zielansicht bleibt bei Doppelklicks gleich. "Zurück" startet keine neue Animation.
         toolbarAction={
           isGameComplete && (
             <Button

@@ -367,11 +367,13 @@ static AFTER_RELEASE: std::sync::Mutex<Vec<ReleaseBarrier>> = std::sync::Mutex::
 /// The game lock of a handler. Lets a test move the round on the moment the lock is
 /// released, wherever that is, before the handler runs its next line.
 #[cfg(test)]
-pub(super) struct HoldAfterRelease<'a>(Option<std::sync::MutexGuard<'a, crate::state::Game>>);
+pub(in crate::socket) struct HoldAfterRelease<'a>(
+    Option<std::sync::MutexGuard<'a, crate::state::Game>>,
+);
 
 #[cfg(test)]
 impl<'a> HoldAfterRelease<'a> {
-    pub(super) fn new(game: std::sync::MutexGuard<'a, crate::state::Game>) -> Self {
+    pub(in crate::socket) fn new(game: std::sync::MutexGuard<'a, crate::state::Game>) -> Self {
         Self(Some(game))
     }
 }
@@ -1115,6 +1117,51 @@ mod tests {
             game_ref,
             tasks: [lifecycle, server],
         }
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn immediate_advance_after_select_answer_ends_the_countdown() {
+        let round = running_round().await;
+        let (released_tx, released) = tokio::sync::oneshot::channel();
+        let (go, go_rx) = std::sync::mpsc::channel();
+        AFTER_RELEASE
+            .lock()
+            .unwrap()
+            .push((round.game_id.clone(), released_tx, go_rx));
+        for phase in [
+            GamePhase::SelectAnswer,
+            GamePhase::ShowResult,
+            GamePhase::ShowLeaderboard,
+        ] {
+            wait_until(&round.game_ref, |game| game.engine.phase == phase).await;
+            assert!(crate::socket::lifecycle::request_abort(
+                &round.game_ref,
+                phase
+            ));
+        }
+
+        // Hold the lifecycle immediately after SELECT_ANSWER until the host has its ACK.
+        tokio::time::timeout(Duration::from_secs(5), released)
+            .await
+            .unwrap()
+            .unwrap();
+        let answer = super::super::tests::click(
+            &round.clients[0],
+            &round.game_ref,
+            constants::manager::ABORT_QUIZ,
+            "SELECT_ANSWER",
+            1,
+            serde_json::json!({}),
+        )
+        .await;
+        assert_eq!(answer, true);
+        go.send(()).unwrap();
+        tokio::time::timeout(
+            Duration::from_secs(3),
+            wait_until(&round.game_ref, shows(Status::ShowResponses)),
+        )
+        .await
+        .expect("the acknowledged click must end the question on the next tick");
     }
 
     /// The dwell ended during the pause, so the round moves on the moment resume
