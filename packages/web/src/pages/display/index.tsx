@@ -96,7 +96,7 @@ const DisplayRegisterPage = () => {
       experienceTransition: null,
       terminalView: null,
     })
-    useQuestionStore.setState({ questionStates: null, displayOrder: undefined })
+    useQuestionStore.setState({ questionStates: null })
 
     navigate({
       to: "/display/play",

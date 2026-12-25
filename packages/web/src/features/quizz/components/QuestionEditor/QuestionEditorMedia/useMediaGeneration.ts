@@ -116,7 +116,8 @@ export const useMediaGeneration = () => {
     if (!pending?.uploadId) return
 
     const timeout = setTimeout(() => {
-      if (pendingRef.current === pending) {
+      // moveRequest copies the state object, so compare the request, not the object.
+      if (pendingRef.current?.uploadId === pending.uploadId) {
         finish()
         toast.error(t("errors:connection.timeout"))
       }

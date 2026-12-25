@@ -425,6 +425,7 @@ mod tests {
             game.engine.start().unwrap();
             game.engine.show_question(1).unwrap();
             game.engine.open_answers().unwrap();
+            game.deadline_instant = Some(tokio::time::Instant::now() + Duration::from_secs(60));
             player.player_token.unwrap()
         };
         super::super::register(
