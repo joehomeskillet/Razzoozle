@@ -1,3 +1,5 @@
+import { isUnscoredQuestionType } from "@razzoozle/common/constants"
+import type { Question } from "@razzoozle/common/types/game"
 import AlertDialog from "@razzoozle/web/components/AlertDialog"
 import ConfigField from "@razzoozle/web/features/quizz/components/QuestionEditor/QuestionEditorConfig/ConfigField"
 import ConfigNumberInput from "@razzoozle/web/features/quizz/components/QuestionEditor/QuestionEditorConfig/ConfigNumberInput"
@@ -47,7 +49,6 @@ const SLIDER_FIELDS: Array<{
 const FIELD_LABELS: Record<string, string> = {
   solutions: "quizz:typechange.fieldLabels.solutions",
   answers: "quizz:typechange.fieldLabels.answers",
-  bonus: "quizz:typechange.fieldLabels.bonus",
   acceptedAnswers: "quizz:typechange.fieldLabels.acceptedAnswers",
   matchMode: "quizz:typechange.fieldLabels.matchMode",
   chunks: "quizz:typechange.fieldLabels.chunks",
@@ -57,6 +58,7 @@ const FIELD_LABELS: Record<string, string> = {
   slots: "quizz:typechange.fieldLabels.slots",
   leftItems: "quizz:typechange.fieldLabels.leftItems",
   hotspots: "quizz:typechange.fieldLabels.hotspots",
+  hotspotSpace: "quizz:typechange.fieldLabels.hotspots",
   min: "quizz:typechange.fieldLabels.min",
   max: "quizz:typechange.fieldLabels.max",
   correct: "quizz:typechange.fieldLabels.correct",
@@ -80,6 +82,7 @@ const QuestionEditorConfig = ({ excludeTypes }: QuestionEditorConfigProps) => {
 
   const [dialogOpen, setDialogOpen] = useState(false)
   const pendingTypeRef = useRef<QuestionTypeKey | null>(null)
+  const scoringDrafts = useRef(new Map<string, Pick<Question, "bonus" | "practice">>())
   const currentType = (currentQuestion.type ?? "choice") as QuestionTypeKey
   const typeOptions = {
     booleanAnswers: [
@@ -92,14 +95,29 @@ const QuestionEditorConfig = ({ excludeTypes }: QuestionEditorConfigProps) => {
     updateQuestion(currentIndex, { [key]: value })
   }
 
+  const applyTypeChange = (patch: Partial<Question>) => {
+    const { id, bonus, practice } = currentQuestion
+    if (isUnscoredQuestionType(patch.type)) {
+      // Keep the scoring choices in this editor session, outside unscored questions.
+      if (!scoringDrafts.current.has(id)) scoringDrafts.current.set(id, { bonus, practice })
+      updateQuestion(currentIndex, { ...patch, bonus: undefined, practice: undefined })
+    } else {
+      updateQuestion(currentIndex, { ...patch, ...scoringDrafts.current.get(id) })
+      scoringDrafts.current.delete(id)
+    }
+  }
+
+  const getTypeChangeLoss = (patch: Partial<Question>) =>
+    getClearedNonEmptyFields(currentQuestion, patch, typeOptions).filter((field) => field !== "bonus")
+
   const handleTypeChange = (next: QuestionTypeKey) => {
     if (next === currentType) return
     const patch = buildTypePatch(currentQuestion, next, typeOptions)
-    const cleared = getClearedNonEmptyFields(currentQuestion, patch, typeOptions)
+    const cleared = getTypeChangeLoss(patch)
 
     if (cleared.length === 0) {
       // Non-destructive transition: apply immediately without dialog
-      updateQuestion(currentIndex, patch)
+      applyTypeChange(patch)
     } else {
       // Destructive transition: show confirmation dialog
       pendingTypeRef.current = next
@@ -110,7 +128,7 @@ const QuestionEditorConfig = ({ excludeTypes }: QuestionEditorConfigProps) => {
   const handleConfirmTypeChange = () => {
     if (pendingTypeRef.current) {
       const patch = buildTypePatch(currentQuestion, pendingTypeRef.current, typeOptions)
-      updateQuestion(currentIndex, patch)
+      applyTypeChange(patch)
       pendingTypeRef.current = null
       setDialogOpen(false)
     }
@@ -120,7 +138,7 @@ const QuestionEditorConfig = ({ excludeTypes }: QuestionEditorConfigProps) => {
     if (!pendingTypeRef.current) return ""
 
     const patch = buildTypePatch(currentQuestion, pendingTypeRef.current, typeOptions)
-    const cleared = getClearedNonEmptyFields(currentQuestion, patch, typeOptions)
+    const cleared = getTypeChangeLoss(patch)
 
     if (cleared.length === 0) {
       return t("quizz:typechange.genericWarning", {
@@ -129,13 +147,8 @@ const QuestionEditorConfig = ({ excludeTypes }: QuestionEditorConfigProps) => {
     }
 
     // Build list of field labels
-    const labels = cleared
-      .map((field) => {
-        const labelKey = FIELD_LABELS[field]
-        return labelKey
-          ? t(labelKey, { defaultValue: field })
-          : field
-      })
+    const labels = [...new Set(cleared.map((field) => FIELD_LABELS[field] ?? field))]
+      .map((labelKey) => t(labelKey))
       .join(", ")
 
     return t("quizz:typechange.fieldLossWarning", {
@@ -240,71 +253,73 @@ const QuestionEditorConfig = ({ excludeTypes }: QuestionEditorConfigProps) => {
       </ConfigSection>
 
       {/* Options Section */}
-      <ConfigSection title={t("quizz:question.config.options", { defaultValue: "Optionen" })}>
-        {currentType === "slider" && (
-          <div className="flex flex-col gap-4 pb-4 border-b border-[var(--line)]">
-            <div className="grid gap-4 grid-cols-2">
-              {SLIDER_FIELDS.map(({ field, labelKey }) => (
-                <label key={field} className="flex flex-col gap-2">
+      {!isUnscoredQuestionType(currentQuestion.type) && (
+        <ConfigSection title={t("quizz:question.config.options", { defaultValue: "Optionen" })}>
+          {currentType === "slider" && (
+            <div className="flex flex-col gap-4 pb-4 border-b border-[var(--line)]">
+              <div className="grid gap-4 grid-cols-2">
+                {SLIDER_FIELDS.map(({ field, labelKey }) => (
+                  <label key={field} className="flex flex-col gap-2">
+                    <span className="text-xs font-semibold text-[var(--ink-muted)]">
+                      {t(labelKey)}
+                    </span>
+                    <input
+                      type="number"
+                      step="any"
+                      value={currentQuestion[field] ?? ""}
+                      onChange={setNum(field)}
+                      className="h-8 rounded-md border border-[var(--line)] px-2 text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink-muted)]"
+                    />
+                  </label>
+                ))}
+                <label className="flex flex-col gap-2 col-span-2">
                   <span className="text-xs font-semibold text-[var(--ink-muted)]">
-                    {t(labelKey)}
+                    {t("quizz:slider.unit")}
                   </span>
                   <input
-                    type="number"
-                    step="any"
-                    value={currentQuestion[field] ?? ""}
-                    onChange={setNum(field)}
+                    type="text"
+                    value={currentQuestion.unit ?? ""}
+                    onChange={setUnit}
+                    placeholder={t("quizz:slider.unitPlaceholder")}
                     className="h-8 rounded-md border border-[var(--line)] px-2 text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink-muted)]"
                   />
                 </label>
-              ))}
-              <label className="flex flex-col gap-2 col-span-2">
-                <span className="text-xs font-semibold text-[var(--ink-muted)]">
-                  {t("quizz:slider.unit")}
-                </span>
-                <input
-                  type="text"
-                  value={currentQuestion.unit ?? ""}
-                  onChange={setUnit}
-                  placeholder={t("quizz:slider.unitPlaceholder")}
-                  className="h-8 rounded-md border border-[var(--line)] px-2 text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink-muted)]"
-                />
-              </label>
+              </div>
+              {sliderStepInvalid && (
+                <p className="text-xs text-ink-muted">{t("errors:quizz.sliderStepPositive")}</p>
+              )}
+              {sliderOutOfRange && (
+                <p className="text-xs text-ink-muted">{t("errors:quizz.sliderBounds")}</p>
+              )}
             </div>
-            {sliderStepInvalid && (
-              <p className="text-xs text-ink-muted">{t("errors:quizz.sliderStepPositive")}</p>
-            )}
-            {sliderOutOfRange && (
-              <p className="text-xs text-ink-muted">{t("errors:quizz.sliderBounds")}</p>
-            )}
-          </div>
-        )}
+          )}
 
-        <div className="flex flex-col gap-3">
-          <label className="flex items-center gap-2 cursor-pointer">
-            <input
-              type="checkbox"
-              checked={currentQuestion.bonus ?? false}
-              onChange={toggleBonus}
-              className="h-4 w-4 rounded border-[var(--line)] accent-[var(--ink-muted)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink-muted)]"
-            />
-            <span className="text-sm font-semibold text-[var(--ink)]">
-              {t("quizz:type.bonusQuestion")}
-            </span>
-          </label>
-          <label className="flex items-center gap-2 cursor-pointer">
-            <input
-              type="checkbox"
-              checked={currentQuestion.practice ?? false}
-              onChange={togglePractice}
-              className="h-4 w-4 rounded border-[var(--line)] accent-[var(--ink-muted)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink-muted)]"
-            />
-            <span className="text-sm font-semibold text-[var(--ink)]">
-              {t("quizz:type.practiceQuestion")}
-            </span>
-          </label>
-        </div>
-      </ConfigSection>
+          <div className="flex flex-col gap-3">
+            <label className="flex items-center gap-2 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={currentQuestion.bonus ?? false}
+                onChange={toggleBonus}
+                className="h-4 w-4 rounded border-[var(--line)] accent-[var(--ink-muted)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink-muted)]"
+              />
+              <span className="text-sm font-semibold text-[var(--ink)]">
+                {t("quizz:type.bonusQuestion")}
+              </span>
+            </label>
+            <label className="flex items-center gap-2 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={currentQuestion.practice ?? false}
+                onChange={togglePractice}
+                className="h-4 w-4 rounded border-[var(--line)] accent-[var(--ink-muted)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink-muted)]"
+              />
+              <span className="text-sm font-semibold text-[var(--ink)]">
+                {t("quizz:type.practiceQuestion")}
+              </span>
+            </label>
+          </div>
+        </ConfigSection>
+      )}
 
       {/* AI-Assist Section */}
       <QuestionEditorAIAssist />

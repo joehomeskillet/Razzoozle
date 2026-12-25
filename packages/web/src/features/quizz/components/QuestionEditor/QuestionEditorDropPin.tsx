@@ -323,7 +323,7 @@ const QuestionEditorDropPin = () => {
           <div
             ref={frameRef}
             data-testid="drop-pin-canvas"
-            className="relative aspect-video w-full touch-none rounded-lg border border-line bg-surface-2"
+            className="relative isolate aspect-video w-full touch-none rounded-lg border border-line bg-surface-2"
             // Zones and grips handle their own targets; anywhere else draws.
             onPointerDown={(event) => {
               const point = pointFromEvent(event)
@@ -355,10 +355,8 @@ const QuestionEditorDropPin = () => {
                     role="group"
                     aria-label={zoneLabel(zone, index)}
                     className={clsx(
-                      "absolute cursor-move border-2 border-primary",
-                      active
-                        ? "z-10 bg-primary/30 ring-2 ring-primary ring-offset-2"
-                        : "bg-primary/15",
+                      "absolute cursor-move border-2 border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]",
+                      active ? "bg-primary/30" : "bg-primary/15",
                       // Dashed: not stored (placeholder or keyboard draft).
                       !live && !sameZone(zone, persisted[index]) && "border-dashed",
                     )}
@@ -375,7 +373,8 @@ const QuestionEditorDropPin = () => {
                     <div className="absolute" style={{ inset: -2 }}>
                       <div
                         data-testid={`drop-pin-zone-${index}-move`}
-                        className="absolute z-1"
+                        // Zone centres take precedence over every zone's grips.
+                        className="absolute z-20"
                         style={targets.move}
                         onPointerDown={(event) => startDrag(event, index, "move")}
                       />
@@ -385,7 +384,6 @@ const QuestionEditorDropPin = () => {
                           data-testid={`drop-pin-zone-${index}-resize-${handle}`}
                           className={clsx(
                             "absolute flex items-center justify-center",
-                            // Grips of other zones stay below every move target.
                             active && "z-10",
                             handleCursor[handle],
                           )}

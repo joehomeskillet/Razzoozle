@@ -17,6 +17,7 @@ import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import QuizzEditorShell from "../QuizzEditorShell"
 import QuestionEditorAnswers from "../QuestionEditor/QuestionEditorAnswers"
+import QuestionEditorConfig from "../QuestionEditor/QuestionEditorConfig"
 import QuestionEditorTitle from "../QuestionEditor/QuestionEditorTitle"
 import { QuizzEditorProvider } from "@razzoozle/web/features/quizz/contexts/quizz-editor-context"
 
@@ -60,9 +61,10 @@ vi.mock("@razzoozle/web/features/game/contexts/socket-context", () => ({
 }))
 
 vi.mock("react-i18next", () => {
-  const t = (key: string | string[], options?: { label?: string }) => {
+  const t = (key: string | string[], options?: { label?: string; fields?: string }) => {
     const first = Array.isArray(key) ? key[0] : key
-    return options?.label ? `${first} ${options.label}` : first
+    const detail = options?.label ?? options?.fields
+    return detail ? `${first} ${detail}` : first
   }
   return { useTranslation: () => ({ t, i18n: { exists: () => true, language: "en" } }) }
 })
@@ -100,12 +102,20 @@ vi.mock("@radix-ui/react-alert-dialog", () => ({
   Title: ({ children }: PropsWithChildren) => <h2>{children}</h2>,
   Description: ({ children }: PropsWithChildren) => <p>{children}</p>,
   Cancel: ({ children }: PropsWithChildren) => children,
+  Action: ({ children }: PropsWithChildren) => children,
 }))
 vi.mock("@razzoozle/web/features/quizz/components/QuizzEditorSidebar", () => ({ default: () => null }))
+vi.mock("@razzoozle/web/features/quizz/components/QuestionEditorAIAssist", () => ({ default: () => null }))
+vi.mock("@razzoozle/web/features/quizz/components/QuestionTypeSelector", () => ({
+  QuestionTypeSelector: ({ onTypeChange }: { onTypeChange: (type: string) => void }) =>
+    ["choice", "poll"].map((type) => (
+      <button key={type} data-testid={`switch-${type}`} onClick={() => onTypeChange(type)} />
+    )),
+}))
 vi.mock("@razzoozle/web/features/quizz/components/QuestionEditor", () => ({
   default: function EditorProbe() {
     editor = useQuizzEditor()
-    return <><QuestionEditorTitle /><QuestionEditorAnswers /></>
+    return <><QuestionEditorTitle /><QuestionEditorAnswers /><QuestionEditorConfig /></>
   },
 }))
 
@@ -234,6 +244,14 @@ const descendants = (node: DomElement): DomElement[] => node.children
   .filter((child): child is DomElement => !!child && typeof child === "object" && "tagName" in child)
   .flatMap((child) => [child, ...descendants(child)])
 
+const propsOf = (node: DomElement) =>
+  Reflect.get(node, Object.keys(node).find((key) => key.startsWith("__reactProps"))!)
+
+const switchType = (type: "choice" | "poll") => act(() => {
+  const option = descendants(container).find((node) => node.getAttribute("data-testid") === `switch-${type}`)!
+  propsOf(option).onClick()
+})
+
 beforeEach(() => {
   const doc = createDomDocument()
   const storage = new Map<string, string>()
@@ -358,6 +376,102 @@ it("saves a micro-lesson with a single filled line", async () => {
   expect(io.emit).toHaveBeenLastCalledWith(EVENTS.QUIZZ.SAVE, expect.objectContaining({
     questions: [expect.objectContaining({ type: "micro-lesson", answers: ["One line"], solutions: [] })],
   }))
+})
+
+it.each(["bonus", "practice"] as const)(
+  "saves without hidden scoring flags and restores %s when returning to a scored question",
+  async (flag) => {
+    await mount("/manager/quizz/quiz-1")
+    const stored = { ...question, [flag]: true }
+    act(() => reply(EVENTS.QUIZZ.DATA, { ...quizz, questions: [stored], updatedAt: "v1" }))
+    switchType("poll")
+    act(() => click("quizz:typechange.confirmButton"))
+    expect(editor.currentQuestion.type).toBe("poll")
+
+    act(pressSave)
+    expect(io.toast.error).not.toHaveBeenCalled()
+    const [payload] = sent(EVENTS.QUIZZ.UPDATE)
+    expect(payload.questions[0].type).toBe("poll")
+    expect(payload.questions[0]).not.toHaveProperty("bonus")
+    expect(payload.questions[0]).not.toHaveProperty("practice")
+    await act(async () => reply(EVENTS.QUIZZ.UPDATE_SUCCESS, {
+      id: "quiz-1", updatedAt: "v2", requestId: payload.requestId,
+    }))
+
+    switchType("choice")
+    expect(editor.currentQuestion.type).toBe("choice")
+    expect(editor.currentQuestion[flag]).toBe(true)
+    act(pressSave)
+    expect(sent(EVENTS.QUIZZ.UPDATE)[1].questions[0][flag]).toBe(true)
+  },
+)
+
+it.each(["poll", "word-cloud", "brainstorm", "micro-lesson"] as const)(
+  "creates a %s, reopens the saved payload and updates its lines",
+  async (type) => {
+    await mount("/manager/quizz/")
+    act(() => {
+      editor.setSubject(quizz.subject)
+      editor.updateQuestion(0, {
+        ...question, type, answers: ["Baum", "Haus", "Wald"], bonus: true,
+      })
+    })
+    act(pressSave)
+
+    const [created] = sent(EVENTS.QUIZZ.SAVE)
+    expect(created.questions[0]).toMatchObject({ type, answers: ["Baum", "Haus", "Wald"] })
+    expect(created.questions[0]).not.toHaveProperty("bonus")
+    await act(async () => reply(EVENTS.QUIZZ.SAVE_SUCCESS, {
+      id: "quiz-1", updatedAt: "v1", requestId: created.requestId,
+    }))
+    await leaveTo("/manager/config/quiz")
+    await leaveTo("/manager/quizz/quiz-1")
+    expect(sent(EVENTS.QUIZZ.GET)).toEqual(["quiz-1"])
+    act(() => reply(EVENTS.QUIZZ.DATA, { ...created, id: "quiz-1", updatedAt: "v1" }))
+
+    const line = descendants(container).find((node) =>
+      node.tagName === "INPUT" && propsOf(node)?.value === "Baum")!
+    act(() => propsOf(line).onChange({ target: { value: "Tanne" } }))
+    act(pressSave)
+    expect(io.toast.error).not.toHaveBeenCalled()
+    expect(sent(EVENTS.QUIZZ.UPDATE)).toEqual([expect.objectContaining({
+      id: "quiz-1", expectedUpdatedAt: "v1",
+      questions: [expect.objectContaining({ type, answers: ["Tanne", "Haus", "Wald"] })],
+    })])
+  },
+)
+
+it.each(["", "3 − 3?"])("only warns about default mathematics fields for a filled prompt (%j)", async (prompt) => {
+  await mount("/manager/quizz/quiz-1")
+  const stored: Question = {
+    type: "mathematik", question: prompt, correct: 0, tolerance: 0.1, decimals: 2,
+    time: 20, cooldown: 5,
+  }
+  act(() => reply(EVENTS.QUIZZ.DATA, { ...quizz, questions: [stored] }))
+  switchType("choice")
+
+  expect(hasText("quizz:typechange.confirmTitle")).toBe(Boolean(prompt))
+  if (prompt) {
+    expect(editor.currentQuestion).toMatchObject(stored)
+    expect(hasText(
+      "quizz:typechange.fieldLossWarning quizz:typechange.fieldLabels.correct, quizz:typechange.fieldLabels.tolerance, quizz:typechange.fieldLabels.decimals",
+    )).toBe(true)
+    act(() => click("quizz:typechange.confirmButton"))
+  }
+  expect(editor.currentQuestion).toMatchObject({
+    type: "choice", correct: undefined, tolerance: undefined, decimals: undefined,
+  })
+})
+
+it("lists the translated target zone once when switching from a stored drop-pin question", async () => {
+  await mount("/manager/quizz/quiz-1")
+  act(() => reply(EVENTS.QUIZZ.DATA, { ...quizz, questions: [{
+    ...question, type: "drop-pin", answers: undefined, solutions: undefined,
+    hotspots: [{ x: 0.1, y: 0.2, w: 0.3, h: 0.4 }], hotspotSpace: "image",
+  }] }))
+  switchType("choice")
+
+  expect(hasText("quizz:typechange.fieldLossWarning quizz:typechange.fieldLabels.hotspots")).toBe(true)
 })
 
 it.each([

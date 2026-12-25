@@ -75,6 +75,60 @@ test("a finger in the middle of a 22px wide zone moves it", async ({ page }) => 
   expect(after.y).toBeGreaterThan(before.y + 0.02)
 })
 
+for (const [width, height, deviceScaleFactor] of [
+  [375, 667, 2],
+  [390, 844, 3],
+  [440, 956, 3],
+] as const) {
+  test.describe(`on a ${width}px touch viewport`, () => {
+    test.use({ viewport: { width, height }, deviceScaleFactor })
+
+    test("both 22px zone centres take precedence over the neighbouring grip", async ({ page }) => {
+      await openNarrow(page)
+      const [left] = (await saved(page)).hotspots
+      await page.getByTestId("droppin-w-0").fill(left.w.toFixed(4))
+      await page.getByTestId("droppin-add-zone").click()
+      await page.getByTestId("droppin-w-1").fill(String(left.w))
+      await page.getByTestId("droppin-y-1").fill(String(left.y))
+      await page.getByTestId("droppin-h-1").fill(String(left.h))
+      await page.getByTestId("droppin-x-1").fill(String(left.x + (24 * left.w) / 22))
+      const before = (await saved(page)).hotspots
+      const leftBox = await zoneBox(page)
+      const rightBox = await zoneBox(page, "drop-pin-zone-1")
+      expect(rightBox.width).toBeCloseTo(22, 0)
+      expect(rightBox.x - leftBox.x - leftBox.width).toBeCloseTo(2, 0)
+
+      await touchDrag(page, rightBox.cx, rightBox.cy, 0, 8)
+      const rightMoved = (await saved(page)).hotspots
+      expect(rightMoved[0]).toEqual(before[0])
+      expect(rightMoved[1]).toEqual({ ...before[1], y: rightMoved[1].y })
+      expect(rightMoved[1].y).toBeGreaterThan(before[1].y)
+
+      await touchDrag(page, leftBox.cx, leftBox.cy, 0, 16)
+      const leftMoved = (await saved(page)).hotspots
+      expect(leftMoved[1]).toEqual(rightMoved[1])
+      expect(leftMoved[0]).toEqual({ ...before[0], y: leftMoved[0].y })
+      expect(leftMoved[0].y).toBeGreaterThan(before[0].y)
+    })
+
+    test("the zone keeps its selection fill and loses its outline when tabbing to x", async ({ page }) => {
+      await openNarrow(page)
+      const zone = page.getByTestId("drop-pin-zone-0")
+      await zone.focus()
+      await expect(zone).toHaveCSS("outline-style", "solid")
+      await expect(zone).toHaveCSS("outline-width", "2px")
+      await expect(zone).toHaveCSS("outline-offset", "2px")
+      const selectionFill = await zone.evaluate((element) => getComputedStyle(element).backgroundColor)
+
+      await page.keyboard.press("Tab")
+      await expect(page.getByTestId("droppin-x-0")).toBeFocused()
+      await expect(zone).toHaveCSS("outline-style", "none")
+      await expect(zone).toHaveCSS("box-shadow", "none")
+      await expect(zone).toHaveCSS("background-color", selectionFill)
+    })
+  })
+}
+
 for (const [grip, dx, dy, edges] of [
   ["se", 30, 20, ["x", "y"]],
   ["e", 30, 0, ["x", "y", "h"]],
