@@ -19,6 +19,7 @@ import type { Container } from "pixi.js"
 import type { CssTokenName } from "@razzoozle/common/theme-tokens"
 
 import { resolveThemeTokenColor } from "../_core/color/resolveThemeColor"
+import { isDisplayStage } from "../_core/display-text"
 import { fitLogicalViewport } from "../_core/viewport"
 import {
   createPyramidScene,
@@ -365,6 +366,7 @@ export async function attachPyramidPixiApplication(
         reducedMotion: prefersReducedMotion,
         quality: toAtmosphereQuality(options.quality),
         figureMode: options.figureMode,
+        display: isDisplayStage(canvas),
       })
     }
     scene.updateLayout(width, height)

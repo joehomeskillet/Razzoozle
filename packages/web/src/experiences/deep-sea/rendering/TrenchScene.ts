@@ -34,8 +34,22 @@ import {
   type TrenchLayerSet,
   type TrenchLayerTextures,
 } from "./trenchLayers"
-import { fishLanes, worldXForProgress } from "./fishLane"
-import { createFishSlot, setFishName, syncFishTransform, applyIdleSway, type FishSlot } from "./fishSlot"
+import {
+  DISPLAY_BOTTOM_HUD,
+  DISPLAY_LANE_CLEARANCE,
+  fishLanes,
+  LANE_BAND_MAX,
+  LANE_BAND_MIN,
+  worldXForProgress,
+} from "./fishLane"
+import {
+  applyIdleSway,
+  createFishSlot,
+  setFishName,
+  syncFishTransform,
+  thinOutFishNames,
+  type FishSlot,
+} from "./fishSlot"
 import {
   calculateTargetCameraX,
   createTrenchCamera,
@@ -95,6 +109,8 @@ export interface CreateTrenchSceneOptions {
   quality?: TrenchRenderQuality
   /** Inject preloaded vendor assets; without it, scene renders procedurally. */
   assets?: DeepSeaSceneLoadedAssets
+  /** Beamer or TV: names are larger and stand beside their fish. */
+  display?: boolean
 }
 
 export interface TrenchSceneSnapshot {
@@ -178,6 +194,7 @@ export function createTrenchScene(
   const palette = options.palette ?? resolveDeepSeaPalette()
   const reducedMotion = options.reducedMotion ?? false
   const quality = options.quality ?? "high"
+  const display = options.display ?? false
 
   const root = new Container()
   root.label = "trench-root"
@@ -394,6 +411,9 @@ export function createTrenchScene(
 
   const slots = new Map<string, FishSlot>()
   let lanes = fishLanes(new Set())
+  let laneBand: [min: number, max: number] = [LANE_BAND_MIN, LANE_BAND_MAX]
+  let namesStale = false
+  const onNameFont = (): void => { namesStale = true }
   const sharks = new Map<string, SharkView>()
   let lastPlayerIds: string[] = []
   let destroyed = false
@@ -410,6 +430,38 @@ export function createTrenchScene(
 
   // Pre-compute fish texture list for deterministic selection.
   const fishTextures = assets ? toTextureList(assets.fish) : []
+
+  if (display) {
+    let nameEdges: [left: number, right: number] = [0, 0]
+    // Per rendered frame, because a resize moves the edges without a tick.
+    // Registered after the standings, which therefore have their new place here.
+    layers.playerFish.onRender = () => {
+      const scale = root.scale.x
+      const cutX = Math.max(0, -root.x / scale)
+      // A display wider than 16:9 cuts off the top and bottom of the stage.
+      const cutY = Math.max(0, -root.y / scale)
+      // The HTML at the bottom grows like useDisplayTypeScale.
+      const rem = Math.max(1, scale * Math.min(
+        1 - 2 * cutX / TRENCH_LOGICAL_WIDTH,
+        1 - 2 * cutY / TRENCH_LOGICAL_HEIGHT,
+      ))
+      const floor = TRENCH_LOGICAL_HEIGHT - cutY - DISPLAY_BOTTOM_HUD * rem / scale
+      const bandMin = (hud.bottom() + DISPLAY_LANE_CLEARANCE) / TRENCH_LOGICAL_HEIGHT
+      const bandMax = Math.min(LANE_BAND_MAX, (floor - DISPLAY_LANE_CLEARANCE) / TRENCH_LOGICAL_HEIGHT)
+      if (Math.abs(bandMin - laneBand[0]) > 0.0005 || Math.abs(bandMax - laneBand[1]) > 0.0005) {
+        laneBand = [bandMin, bandMax]
+        lanes = fishLanes(new Set(lanes.keys()), ...laneBand)
+        for (const [id, slot] of slots) slot.laneY = lanes.get(id)!.y * TRENCH_LOGICAL_HEIGHT
+        namesStale = true
+      }
+      const left = camera.getTargetX() + cutX
+      const right = camera.getTargetX() + TRENCH_LOGICAL_WIDTH - cutX
+      if (!namesStale && left === nameEdges[0] && right === nameEdges[1]) return
+      namesStale = false
+      nameEdges = [left, right]
+      thinOutFishNames([...slots.values()], left, right)
+    }
+  }
 
   const onTick = (ticker: { deltaTime: number }): void => {
     if (destroyed) return
@@ -498,7 +550,7 @@ export function createTrenchScene(
 
       const nextIds = new Set(players.map((p) => p.playerId))
       const rosterChanged = lanes.size !== nextIds.size || players.some((p) => !lanes.has(p.playerId))
-      if (rosterChanged) lanes = fishLanes(nextIds)
+      if (rosterChanged) lanes = fishLanes(nextIds, ...laneBand)
       for (const [id, slot] of slots) {
         if (!nextIds.has(id)) {
           layers.playerFish.removeChild(slot.root)
@@ -535,6 +587,7 @@ export function createTrenchScene(
             targetX,
             laneY,
             fishTexture,
+            display,
           )
           slots.set(player.playerId, slot)
           layers.playerFish.addChild(slot.root)
@@ -608,9 +661,10 @@ export function createTrenchScene(
           }
         }
 
-        setFishName(slot.nameLabel, player.name)
+        setFishName(slot.nameLabel, player.name, onNameFont)
         syncFishTransform(slot)
       }
+      namesStale = true
 
       if (isRoundStartEdge && !reducedMotion) {
         const visible = [...slots.values()].filter(slot => {

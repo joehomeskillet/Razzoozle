@@ -471,6 +471,43 @@ describe("PresenterHud on screen", () => {
     expect(chips.getBounds().minY).toBeGreaterThan(214 - 48)
   })
 
+  /** A canvas inside GameWrapper with the given data-audience. */
+  function renderFor(audience: "display" | "presenter", root: Container) {
+    const stage = { querySelectorAll: () => [] }
+    const Canvas = class {
+      closest(selector: string) {
+        return selector.includes('"display"') && audience !== "display" ? null : stage
+      }
+    }
+    vi.stubGlobal("HTMLCanvasElement", Canvas)
+    root.onRender!({ canvas: new Canvas(), resolution: 1 } as never)
+  }
+
+  it.each([
+    [1280, 720],
+    [1920, 1080],
+    [3840, 2160],
+    [1600, 1200],
+  ])("fills 2.2% of a display at %ix%i and gives a long name the first line", (width, height) => {
+    const { root, items, hud } = mountDeepSeaHud(width, height)
+    // More than four players, so the chips are at their narrowest.
+    hud.update(raceEntries(["DZ-Harald Zimmermann", ...NAMES], () => 12_345, 1))
+    renderFor("display", root)
+    const name = items.getChildByLabel("hud-name-DZ-Harald Zimmermann")!
+    const detail = items.getChildByLabel("hud-score-progress-DZ-Harald Zimmermann")!
+    expect(contentOf(name)).toBe("DZ-Harald Zimmermann")
+    expect(screenBox(name).bottom).toBeLessThanOrEqual(screenBox(detail).top)
+    for (const item of items.children) {
+      expect(screenBox(item).fontSize).toBeGreaterThanOrEqual(0.022 * height)
+    }
+  })
+
+  it("keeps the host console at 36px on a 4K screen", () => {
+    const { root, items } = mountDeepSeaHud(3840, 2160)
+    renderFor("presenter", root)
+    expect(screenBox(items.getChildByLabel("hud-name-Ben")!).fontSize).toBeCloseTo(36)
+  })
+
   it("follows a resize on the next rendered frame", () => {
     const { scene, root, chips } = mountDeepSeaHud(1920, 1080)
     fitScene(scene, 1024, 768)

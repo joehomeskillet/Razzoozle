@@ -52,6 +52,7 @@ export function createClimberSlots(
   sheets?: Partial<Record<PyramidFigureAssetAlias, Texture>>,
   figureMode: ClimberFigureMode = "masked",
   reducedMotion = false,
+  display = false,
 ): {
   reconcile(teamIds: ReadonlyArray<{ teamId: string; name: string }>): void
   get(teamId: string): ClimberSlot | undefined
@@ -86,6 +87,7 @@ export function createClimberSlots(
       teamIndex,
       figureMode,
       reducedMotion,
+      display,
     })
     view.root.label = `climber-${teamId}`
 

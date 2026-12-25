@@ -171,6 +171,8 @@ export interface CreatePyramidSceneOptions {
    * the stepCount-triggered rebuild reuses the same value.
    */
   figureMode?: ClimberFigureMode
+  /** Beamer or TV: larger team names. */
+  display?: boolean
 }
 
 export interface PyramidSceneSnapshot {
@@ -278,6 +280,7 @@ export function createPyramidScene(
     translateFigureTextures(options.assets?.figures),
     figureMode,
     reducedMotion,
+    options.display,
   )
 
   // Atmosphere controller
@@ -464,6 +467,7 @@ export function createPyramidScene(
           translateFigureTextures(options.assets?.figures),
           figureMode,
           reducedMotion,
+          options.display,
         )
 
         // Reinstantiate atmosphere with new layers

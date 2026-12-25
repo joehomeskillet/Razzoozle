@@ -18,6 +18,7 @@ import type { Container } from "pixi.js"
 import type { CssTokenName } from "@razzoozle/common/theme-tokens"
 
 import { resolveThemeTokenColor } from "../_core/color/resolveThemeColor"
+import { isDisplayStage } from "../_core/display-text"
 import { fitLogicalViewport } from "../_core/viewport"
 import {
   createTrenchScene,
@@ -340,6 +341,7 @@ export async function attachTrenchPixiApplication(
         reducedMotion: prefersReducedMotion,
         quality: options.quality,
         assets,
+        display: isDisplayStage(canvas),
       })
     }
     scene.updateLayout(width, height)

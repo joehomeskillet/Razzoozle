@@ -699,6 +699,11 @@ Host/Display facing screens (Lobby, Question Display, Leaderboard, Podium/Recap)
 - Console components: ListRow, SectionCard, BulkActionToolbar, LabelRow, ToggleField, FilterPill (console version), NavItem (console nav)
 - Console palette / pinned tokens: `--color-primary` (console `#7c3aed` pin) is conceptually different from stage primary (runtime-themed)
 
+### Scene Text on a Display
+
+- Text that Pixi draws on `/display` and `/satellite` is at least 2.2 % of the screen height (`displayFontSize`), so the last row can read it. Phones and the host console keep their own sizes.
+- **Deep Sea: the name stands beside its fish**, in the same lane: ahead of it, or behind it where the screen ends or another name is in the way. The lanes start below the standings, whatever the aspect ratio cuts off. Where the names do not all fit, the better rank keeps its name; ranks 1 to 3 choose first.
+
 ### Answer Phase and Toolbar
 
 - **Nothing overlaps.** `Answers` always renders `QuestionStage` with `fitContent`: question, media, HUD, tiles. The picture gives way first (at least 160px on the stage, 96px on phones). Content that is still too tall starts at the top (`justify-center-safe`), so the question is never cut off.

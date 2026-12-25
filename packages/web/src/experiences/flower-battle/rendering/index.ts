@@ -77,32 +77,6 @@ export {
 } from "./TeamPlantPlot"
 
 export {
-  buildEventBannerController,
-  EventBannerQueue,
-  EVENT_BANNER_TOKENS,
-  FADE_IN_MS as EVENT_BANNER_FADE_IN_MS,
-  HOLD_MS as EVENT_BANNER_HOLD_MS,
-  FADE_OUT_MS as EVENT_BANNER_FADE_OUT_MS,
-  getEventBannerTokenCssVar,
-  resolveEventBannerPalette,
-  type EventBannerController,
-  type EventBannerInput,
-  type EventBannerKind,
-  type EventBannerPalette,
-} from "./eventBanner"
-
-export {
-  buildPowerupLegend,
-  getPowerupLegendTokenCssVar,
-  POWERUP_KINDS,
-  POWERUP_LEGEND_TOKENS,
-  resolvePowerupLegendPalette,
-  type PowerupKind,
-  type PowerupLegendLabels,
-  type PowerupLegendPalette,
-} from "./powerupLegend"
-
-export {
   POWERUP_EFFECT_ASSET_PATHS,
   POWERUP_EFFECT_KINDS,
   POWERUP_EFFECT_PALETTE_TOKENS,
