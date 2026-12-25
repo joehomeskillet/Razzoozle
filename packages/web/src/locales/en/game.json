@@ -804,6 +804,8 @@
     "moveDown": "Move pin down",
     "moveRight": "Move pin right",
     "fineSteps": "Small steps",
+    "imageFailed": "The image could not be loaded.",
+    "reloadImage": "Reload image",
     "reveal": "Correct zone",
     "correct": "Hit!",
     "incorrect": "Miss",

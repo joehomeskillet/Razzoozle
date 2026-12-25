@@ -804,6 +804,8 @@
     "moveDown": "Épingle vers le bas",
     "moveRight": "Épingle vers la droite",
     "fineSteps": "Petits pas",
+    "imageFailed": "L’image n’a pas pu être chargée.",
+    "reloadImage": "Recharger l’image",
     "reveal": "Zone correcte",
     "correct": "Touché !",
     "incorrect": "Raté",

@@ -804,6 +804,8 @@
     "moveDown": "Pin in basso",
     "moveRight": "Pin a destra",
     "fineSteps": "Passi piccoli",
+    "imageFailed": "Impossibile caricare l'immagine.",
+    "reloadImage": "Ricarica l'immagine",
     "reveal": "Zona corretta",
     "correct": "Colpito!",
     "incorrect": "Mancato",
