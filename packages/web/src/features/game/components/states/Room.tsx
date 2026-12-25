@@ -26,12 +26,12 @@ const SHORT_STAGE_QUERY = "(max-height: 719px)"
 
 // Used from lg when the stage and join area leave room for floating cards.
 const LOBBY_SLOTS = [
-  { top: "22%", left: "8%" }, { top: "39%", left: "12%" }, { top: "54%", left: "7%" }, { top: "70%", left: "13%" }, { top: "86%", left: "9%" },
-  { top: "22%", left: "92%" }, { top: "39%", left: "88%" }, { top: "54%", left: "93%" }, { top: "70%", left: "87%" }, { top: "86%", left: "91%" },
+  { top: "16%", left: "8%" }, { top: "34.5%", left: "9%" }, { top: "53%", left: "7.5%" }, { top: "71.5%", left: "9%" }, { top: "90%", left: "8%" },
+  { top: "16%", left: "92%" }, { top: "34.5%", left: "91%" }, { top: "53%", left: "92.5%" }, { top: "71.5%", left: "91%" }, { top: "90%", left: "92%" },
   // Bottom row leaves the centre free: an avatar over the QR code breaks scanning.
-  { top: "88%", left: "20%" }, { top: "92%", left: "31%" }, { top: "90%", left: "69%" }, { top: "92%", left: "80%" },
+  { top: "90%", left: "20%" }, { top: "92%", left: "32%" }, { top: "92%", left: "68%" }, { top: "90%", left: "80%" },
   // The top row keeps clear of the logo.
-  { top: "52%", left: "22%" }, { top: "52%", left: "78%" }, { top: "12%", left: "19%" }, { top: "12%", left: "81%" }, { top: "70%", left: "22%" }, { top: "70%", left: "78%" },
+  { top: "51%", left: "21%" }, { top: "51%", left: "79%" }, { top: "12%", left: "19%" }, { top: "12%", left: "81%" }, { top: "70%", left: "21%" }, { top: "70%", left: "79%" },
 ] as const
 
 /**
@@ -174,7 +174,7 @@ const Room = ({ data, controls = true }: Props) => {
   const hasTeams = playerList.some((p) => Boolean(p.teamId))
   const showTeamControls =
     controls && (hasTeams || teamsUnbalanced)
-  const useRosterGrid = shortStage || hasTeams || teamsUnbalanced || showTeamControls
+  const useRosterGrid = shortStage || teamsUnbalanced || showTeamControls
   const displayedTotalPlayers = totalPlayers ?? snapshotTotal ?? playerList.length
   const formattedPin =
     inviteCode?.length === 6 ? (
@@ -382,7 +382,12 @@ const Room = ({ data, controls = true }: Props) => {
             const card = (
               <>
                 <span className="relative">
-                  <Avatar src={player.avatar} name={player.username} size={72} />
+                  <Avatar
+                    src={player.avatar}
+                    name={player.username}
+                    size={72}
+                    className={useRosterGrid ? undefined : "lg:size-13! lg:text-xl!"}
+                  />
                   {player.teamId && teamDot(player.teamId) && (
                     <span className={`absolute -right-0.5 -bottom-0.5 size-4 rounded-full ${teamDot(player.teamId)} ring-2 ring-white`} aria-hidden />
                   )}
@@ -395,7 +400,7 @@ const Room = ({ data, controls = true }: Props) => {
             return (
               <motion.div
                 key={player.id}
-                className={clsx("min-w-0", !useRosterGrid && "max-lg:transform-none! lg:absolute")}
+                className={clsx("min-w-0", !useRosterGrid && "max-lg:transform-none! lg:absolute lg:w-max lg:max-w-36")}
                 // The top inset clears half a card plus the 9px upward bob.
                 style={useRosterGrid ? undefined : { top: `max(4rem, ${pos.top})`, left: pos.left, x: "-50%", y: "-50%" }}
                 initial={{ opacity: 0, scale: 0.6 }}

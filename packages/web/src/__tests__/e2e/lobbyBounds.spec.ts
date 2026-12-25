@@ -10,7 +10,7 @@ import { fileURLToPath } from "node:url"
 import { expect, test, type Locator, type Page } from "@playwright/test"
 import tailwindcss from "@tailwindcss/vite"
 import { build } from "vite"
-import { EVENTS } from "../../../../common/src/constants"
+import { EVENTS, TEAMS } from "../../../../common/src/constants"
 import { contrastRatio } from "../../features/manager/components/console/contrast"
 import deCommon from "../../locales/de/common.json" with { type: "json" }
 import deDisplay from "../../locales/de/display.json" with { type: "json" }
@@ -420,6 +420,63 @@ test("the empty host lobby fits a laptop without scrolling", async ({ page }) =>
   const scroller = page.locator("[aria-disabled=false]")
   expect(await scroller.evaluate((el) => el.scrollHeight - el.clientHeight)).toBe(0)
 })
+
+for (const viewport of [{ width: 1280, height: 720 }, LAPTOP]) {
+  test(`host lobby shows two unobstructed name lines in every floating slot at ${sizeOf(viewport)}`, async ({ page }) => {
+    const roster = players(20).map((player, i) => ({ ...player, username: `Spielerin ${i + 1} Maximiliane` }))
+    await openPage(page, viewport, { path: HOST, players: roster })
+    const { avatars } = lobbyParts(page, roster.length)
+    await expect(avatars).toHaveCount(roster.length)
+    await page.evaluate(() => document.fonts.ready.then(() => undefined))
+    await shoot(page, `lobby-long-names-${sizeOf(viewport)}`)
+
+    const pictures = await Promise.all(
+      roster.map(({ id }) => box(page.getByTestId(`kick-btn-${id}`).locator(":scope > :first-child"))),
+    )
+    for (const [i, { id, username }] of roster.entries()) {
+      const label = page.getByTestId(`kick-btn-${id}`).getByText(username, { exact: true })
+      const { lines, bounds } = await label.evaluate((el) => {
+        const range = document.createRange()
+        range.selectNodeContents(el)
+        return {
+          lines: Array.from(range.getClientRects(), (rect) => rect.toJSON() as Box),
+          bounds: el.getBoundingClientRect().toJSON() as Box,
+        }
+      })
+      expect.soft(lines, username).toHaveLength(2)
+      for (const line of lines) {
+        expect.soft(line.x, username).toBeGreaterThanOrEqual(Math.max(0, bounds.x) - 1)
+        expect.soft(line.right, username).toBeLessThanOrEqual(Math.min(viewport.width, bounds.right) + 1)
+        expect.soft(line.bottom, username).toBeLessThanOrEqual(bounds.bottom + 1)
+        // Another card may bob up by up to 9px while this name stays in place.
+        const covering = pictures.flatMap((picture, j) =>
+          i !== j && overlaps(line, { ...picture, y: picture.y - 9 }) ? [roster[j]!.username] : [],
+        )
+        expect.soft(covering, username).toEqual([])
+      }
+    }
+  })
+
+  test(`beamer lobby fits 20 players and the balanced team counts at ${sizeOf(viewport)}`, async ({ page }) => {
+    const roster = players(20).map((player, i) => ({ ...player, teamId: TEAMS[i % TEAMS.length] }))
+    await openPage(page, viewport, { path: BEAMER, players: roster })
+    const { avatars, pin, counter, qr } = lobbyParts(page, roster.length)
+    const counts = page.getByTestId("team-roster-counts")
+    await expect(avatars).toHaveCount(roster.length)
+    await expect(counts.locator(":scope > span")).toHaveText(TEAMS.map((team) => `${deGame.teams[team]}: 5`))
+    await shoot(page, `lobby-balanced-teams-${sizeOf(viewport)}`)
+    await expect(page.getByTestId("teams-unbalanced-badge")).toHaveCount(0)
+    await expect(counts).toBeInViewport({ ratio: 1 })
+    await expect(qr).toBeInViewport({ ratio: 1 })
+
+    const content = await Promise.all([pin, counter, counts, qr].map(box))
+    for (const avatar of await avatars.all()) {
+      await expect(avatar).toBeInViewport({ ratio: 1, timeout: 1_000 })
+      const rect = await box(avatar)
+      expect(content.filter((part) => overlaps(rect, part)), await avatar.getAttribute("data-username") ?? "").toEqual([])
+    }
+  })
+}
 
 for (const [screen, path] of [["host", HOST], ["beamer", BEAMER]] as const) {
   test(`${screen} lobby keeps the PIN clear with uneven teams at 1366x768`, async ({ page }) => {

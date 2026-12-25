@@ -1151,6 +1151,10 @@ for (const viewport of STAGE_VIEWPORTS) {
       expect((await box(heading)).y).toBeGreaterThanOrEqual(top)
     })
   }
+}
+
+for (const viewport of [...STAGE_VIEWPORTS, { width: 1280, height: 720 }]) {
+  const size = `${viewport.width}x${viewport.height}`
 
   for (const screen of ["host", "beamer"]) {
     test(`${screen} deep-sea ranking shows a class of 30 without scrolling at ${size}`, async ({ page }) => {
@@ -1174,20 +1178,28 @@ for (const viewport of STAGE_VIEWPORTS) {
         await list.evaluate((el) => el.scrollHeight - el.clientHeight),
       ).toBeLessThanOrEqual(0)
 
-      // Reading order: rank 1 top left, then along each row.
+      // Reading order: rank 1 top left, then down each column.
       const rects = await Promise.all(
         (await cards.all()).map(async (card) => ({
           rank: Number(await card.locator("[aria-hidden]").first().textContent()),
           ...(await box(card)),
         })),
       )
-      const visual = [...rects].sort((a, b) => a.y - b.y || a.x - b.x)
+      const visual = [...rects].sort((a, b) => a.x - b.x || a.y - b.y)
       expect(visual.map(({ rank }) => rank)).toEqual(
         Array.from({ length: 30 }, (_, i) => i + 1),
       )
-      expect(visual[0]!.x).toBe(Math.min(...rects.map(({ x }) => x)))
+      for (const start of [0, 10, 20]) {
+        const top = rects[start]!
+        expect(top.y).toBe(rects[0]!.y)
+        expect(rects.slice(start, start + 10).every(({ x }) => x === top.x)).toBe(true)
+      }
     })
   }
+}
+
+for (const viewport of STAGE_VIEWPORTS) {
+  const size = `${viewport.width}x${viewport.height}`
 
   test(`lobby keeps logo, PIN, counter and QR visible at ${size}`, async ({ page }) => {
     await openStage(page, viewport, {
