@@ -1,23 +1,54 @@
 import tailwindcss from "@tailwindcss/vite"
 import { tanstackRouter } from "@tanstack/router-plugin/vite"
 import react from "@vitejs/plugin-react"
+import { createHash } from "node:crypto"
 import { readFileSync } from "node:fs"
 import { resolve } from "node:path"
 import { fileURLToPath } from "url"
 import { defineConfig, type Manifest } from "vite"
 import { VitePWA } from "vite-plugin-pwa"
+import { brand, fields, radius, surfaces } from "../../design.tokens.json"
 import { version } from "../../package.json"
+import de from "./src/locales/de/common.json"
+import en from "./src/locales/en/common.json"
+import es from "./src/locales/es/common.json"
+import fr from "./src/locales/fr/common.json"
+import it from "./src/locales/it/common.json"
+import zh from "./src/locales/zh/common.json"
 
 const CORE_ROUTES = new Set([
   "src/pages/(auth)/layout.tsx",
   "src/pages/(auth)/index.tsx",
   "src/pages/party/$gameId.tsx",
+  "src/pages/party/manager/$gameId.tsx",
+  "src/pages/display/play.tsx",
+  "src/pages/satellite/$gameId.tsx",
+  "src/pages/quizz/$id/solo.tsx",
+  "src/pages/quizz/$id/practice.tsx",
+  "src/pages/quizz/$id/assignment.$assignmentId.tsx",
 ])
 const noGfmAutolink = fileURLToPath(
   new URL("./src/utils/noGfmAutolink.ts", import.meta.url),
 )
 const PLAY_LOCALE = /^src\/locales\/[^/]+\/(?:common|errors|experience_hud|game|quizz|submit)\.json$/u
+const QR_RENDERER = /\/qr-code-styling\//u
 const SHELL_FONT = /^assets\/rubik-latin-wght-[^/]+\.woff2$/u
+const offlineCopy = {
+  de: de.offlinePage,
+  en: en.offlinePage,
+  es: es.offlinePage,
+  fr: fr.offlinePage,
+  it: it.offlinePage,
+  zh: zh.offlinePage,
+}
+const offlineHtml = readFileSync(new URL("./public/offline.html", import.meta.url), "utf8")
+  .replace("/* OFFLINE_TOKENS */", `
+    --color-field-cream: ${fields.cream.$value};
+    --color-field-ink: ${fields.ink.$value};
+    --color-primary: ${brand.primary.$value};
+    --surface: ${surfaces.surface.$value};
+    --radius-theme: ${radius.theme.$value};`)
+  .replace("/* OFFLINE_COPY */ {}", () => JSON.stringify(offlineCopy).replaceAll("<", "\\u003c"))
 let manifestPath: string
 
 function coreAssets(manifest: Manifest) {
@@ -32,7 +63,7 @@ function coreAssets(manifest: Manifest) {
 
   addStaticImports("index.html")
   for (const key of Object.keys(manifest)) {
-    if (CORE_ROUTES.has(key.split("?")[0]) || PLAY_LOCALE.test(key)) {
+    if (CORE_ROUTES.has(key.split("?")[0]) || PLAY_LOCALE.test(key) || QR_RENDERER.test(key)) {
       addStaticImports(key)
     }
   }
@@ -56,17 +87,21 @@ export default defineConfig({
     react(),
     tailwindcss(),
     {
-      name: "resolve-precache-manifest",
+      name: "prepare-precache-assets",
       apply: "build",
       configResolved({ root, build }) {
         const manifest =
           typeof build.manifest === "string" ? build.manifest : ".vite/manifest.json"
         manifestPath = resolve(root, build.outDir, manifest)
       },
+      generateBundle() {
+        this.emitFile({ type: "asset", fileName: "offline.html", source: offlineHtml })
+      },
     },
     VitePWA({
       registerType: "autoUpdate",
       injectRegister: false, // manual register via virtual:pwa-register in main.tsx
+      includeAssets: ["offline.html"],
       includeManifestIcons: false,
       manifest: {
         name: "Razzoozle Quiz",
@@ -90,6 +125,12 @@ export default defineConfig({
         ],
       },
       workbox: {
+        navigationPreload: true,
+        // Hash the emitted page so changes to its translations or tokens refresh the cache.
+        additionalManifestEntries: [{
+          url: "offline.html",
+          revision: createHash("sha256").update(offlineHtml).digest("hex"),
+        }],
         // Precache the hashed (immutable) assets, but NOT index.html: serve the
         // HTML shell NetworkFirst so a deploy is picked up on the next reload
         // (no double-reload). This app needs the websocket to function, so an
@@ -119,6 +160,7 @@ export default defineConfig({
             handler: "NetworkFirst",
             options: {
               cacheName: "html-shell",
+              precacheFallback: { fallbackURL: "/offline.html" },
               networkTimeoutSeconds: 3,
               expiration: { maxEntries: 16 },
               cacheableResponse: { statuses: [0, 200] },
@@ -158,6 +200,30 @@ export default defineConfig({
       },
       devOptions: { enabled: false },
     }),
+    {
+      name: "record-join-vendors",
+      apply: "build",
+      generateBundle(_options, bundle) {
+        // The file name alone cannot tell whether Rolldown absorbed a vendor
+        // module into a shared chunk. Record packages from the rendered modules.
+        const packagePattern = /\/node_modules\/(pixi\.js|zod|@hello-pangea\/dnd)\//u
+        const packagesByChunk: Record<string, string[]> = {}
+        for (const chunk of Object.values(bundle)) {
+          if (chunk.type !== "chunk") continue
+          const packages = new Set<string>()
+          for (const [id, { renderedLength }] of Object.entries(chunk.modules)) {
+            const name = packagePattern.exec(id)?.[1]
+            if (renderedLength > 0 && name) packages.add(name)
+          }
+          if (packages.size) packagesByChunk[chunk.fileName] = [...packages].sort()
+        }
+        this.emitFile({
+          type: "asset",
+          fileName: ".vite/join-vendors.json",
+          source: JSON.stringify(packagesByChunk),
+        })
+      },
+    },
   ],
   resolve: {
     alias: {
@@ -226,6 +292,14 @@ export default defineConfig({
             {
               name: "experience-pixi",
               test: /\/(?:pixi\.js\/|experiences\/_core\/presenter-hud\.ts$)/u,
+              priority: 1,
+              includeDependenciesRecursively: false,
+            },
+            {
+              // React DOM is shared with the router. Keep it out of the
+              // editor's DnD chunk so the router cannot pull that chunk in.
+              name: "vendor-dnd",
+              test: /\/@hello-pangea\/dnd\//u,
               priority: 1,
               includeDependenciesRecursively: false,
             },
@@ -372,9 +446,6 @@ export default defineConfig({
                 }
                 if (id.includes("/@tanstack/")) {
                   return "vendor-router"
-                }
-                if (id.includes("/@hello-pangea/dnd/")) {
-                  return "vendor-dnd"
                 }
                 if (id.includes("/i18next/") || id.includes("/react-i18next/")) {
                   return "vendor-i18n"

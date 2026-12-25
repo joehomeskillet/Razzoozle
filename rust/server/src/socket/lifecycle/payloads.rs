@@ -1,6 +1,4 @@
 use super::*;
-use crate::socket::status_emit::broadcast_status_locked;
-use razzoozle_protocol::status::WaitData;
 
 /// Shuffles chunks using Fisher-Yates, retrying up to 10 times
 /// to ensure the result differs from the input order.
@@ -87,52 +85,6 @@ pub(crate) fn build_select_answer_data(
                 .collect()
         }),
         hotspot_space: question.hotspot_space.clone(),
-    }
-}
-
-/// SELECT_ANSWER for everyone who can still answer. Players with a confirmed
-/// answer get the WAIT screen that answer brought them to: a fresh SELECT_ANSWER
-/// mounts the question again and restarts its music.
-///
-/// The caller holds the game lock, so no answer can arrive between choosing the
-/// recipients and sending.
-pub(crate) fn broadcast_open_question(
-    io: &SocketIo,
-    game: &mut Game,
-    game_id: &str,
-    select_data: SelectAnswerData,
-) {
-    let answered_socket_ids: Vec<String> = game
-        .players
-        .iter()
-        .filter(|player| {
-            player.connected
-                && player.is_bot != Some(true)
-                && (game.has_skipped_current_question(&player.client_id)
-                    || game.engine.current_answers.contains_key(&player.client_id))
-        })
-        .map(|player| player.id.clone())
-        .collect();
-    broadcast_status_locked(
-        io,
-        game,
-        game_id,
-        &GameStatus::SelectAnswer(select_data),
-        &answered_socket_ids,
-    );
-    let wait_status = GameStatus::Wait(WaitData {
-        text: "game:waitingForAnswers".to_string(),
-        team_mode: None,
-    });
-    for socket_id in &answered_socket_ids {
-        let Ok(sid) = socket_id.parse() else {
-            continue;
-        };
-        if let Some(player_socket) = io.get_socket(sid) {
-            player_socket
-                .emit(constants::game::STATUS, &wait_status)
-                .ok();
-        }
     }
 }
 

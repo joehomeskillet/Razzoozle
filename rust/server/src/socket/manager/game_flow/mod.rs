@@ -13,7 +13,7 @@ use super::super::HandlerCtx;
 use crate::is_game_host;
 use crate::socket::auth;
 use crate::socket::lifecycle;
-use crate::socket::status_emit::broadcast_status_locked;
+use crate::socket::status_emit::broadcast_status;
 use razzoozle_engine::state::{GameError, GamePhase};
 use razzoozle_protocol::constants;
 use razzoozle_protocol::status::GameStatus;
@@ -297,21 +297,17 @@ fn register_start_game(socket: &SocketRef, ctx: HandlerCtx) {
 
                         let start_result = {
                             let mut game = game_ref.lock().unwrap();
-                            let result = game.engine.start();
-                            if let Ok(start_data) = &result {
-                                // Emit SHOW_START to room (records manager reconnect status).
-                                // Under the lock that changed the phase, so it cannot
-                                // cover a pause of the start screen.
-                                let status = GameStatus::ShowStart(start_data.clone());
-                                broadcast_status_locked(&ctx.io, &mut game, game_id, &status, &[]);
-                            }
-                            result
+                            game.engine.start()
                         };
 
                         match start_result {
-                            Ok(_) => {
+                            Ok(start_data) => {
                                 let game_id = game_id.to_string();
                                 info!("Game started: gameId={}", game_id);
+
+                                // Emit SHOW_START to room (records manager reconnect status)
+                                let status = GameStatus::ShowStart(start_data);
+                                broadcast_status(&ctx.io, &game_ref, &game_id, &status);
 
                                 // After the SHOW_START lead-time, hand off to the single
                                 // game-lifecycle task (3-2-1 intro -> Q1 -> ... -> FINISHED).
@@ -503,8 +499,8 @@ fn register_set_auto(socket: &SocketRef, ctx: HandlerCtx) {
                                     );
                                 }
 
-                                // Under the same lock: otherwise the host can move on to the
-                                // next question first, and this result would cover it.
+                                drop(game);
+
                                 // Per-player SHOW_RESULT stays raw (personalized — not manager status).
                                 for (socket_id, mut show_result_data) in payloads {
                                     show_result_data.auto_advance_ms = Some(AUTO_RESULT_MS);

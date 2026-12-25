@@ -2,7 +2,11 @@
 
 ## Compact-Variante (ActionFooterCompact)
 
-Wenn `TabDef.actionFooterVariant: 'compact'` gesetzt ist, mountet `ConsoleShell` statt des textuellen `ActionFooter` den icon-only `ActionFooterCompact`. Eigener Portal-Consumer über denselben `ActionFooterHost`-Mechanismus.
+Wenn `TabDef.actionFooterVariant: 'compact'` gesetzt ist, mountet `ConsoleShell` statt des textuellen `ActionFooter` den `ActionFooterCompact`. Eigener Portal-Consumer über denselben `ActionFooterHost`-Mechanismus.
+
+Die Hauptaktion (`intent: "primary"`) zeigt immer eine sichtbare Beschriftung neben dem Symbol, auch bei 390 px. Die Beschriftung ist kein `sr-only` und wird von keinem Breakpoint versteckt. Nebenaktionen bleiben kompakt (44×44, `h-11 w-11`).
+
+Ohne Aktion rendert das Fussband nichts. Der Host trägt `empty:hidden` und nimmt dann keinen Platz ein (AF-14, Entscheid 2026-12-25).
 
 ### Token-Mapping
 - `--accent-tint` (hover/idle)
@@ -13,7 +17,8 @@ Wenn `TabDef.actionFooterVariant: 'compact'` gesetzt ist, mountet `ConsoleShell`
 - Status-Token-Familie (für optional leading)
 
 ### Touch-Targets
-44 × 44 px (`min-h-11 w-11`)
+- Nebenaktionen: 44 × 44 px (`h-11 w-11`)
+- Hauptaktion: mindestens 44 px hoch und breit (`h-11 min-w-11`), Breite folgt der Beschriftung (`w-auto`)
 
 ### ARIA
 - `role="group"` auf der Icon-Bar in `ActionFooterCompact` via `IconBarDock`

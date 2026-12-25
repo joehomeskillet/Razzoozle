@@ -5,17 +5,12 @@ import { useTranslation } from "react-i18next"
 import { useReveal } from "@razzoozle/web/features/game/animation/presets"
 
 interface Props {
-  // OPTIONAL — when wired through the player route's GAME.RESET handler the
-  // server message (e.g. "errors:game.managerDisconnected") is forwarded so the
-  // copy can adapt; absent => the generic ended-by-host message.
+  // The player route forwards the GAME.RESET payload.
   data?: { message?: string }
 }
 
-// Player-facing "the host ended the game" view. The server signals the host
-// leaving via notifyManagerGone -> GAME.RESET("errors:game.managerDisconnected").
-// Rendered instead of a silent reset so players get a clear, non-error-toast
-// explanation that the host closed the room (not a connection glitch).
-const Ended = ({ data }: Props) => {
+// Give players the same next step whenever the room has closed.
+const Ended = (_props: Props) => {
   const { t } = useTranslation()
   const reveal = useReveal()
 
@@ -34,20 +29,14 @@ const Ended = ({ data }: Props) => {
         variants={reveal.item()}
         transition={reveal.spring}
       >
-        {t("game:ended.byHost.title", {
-          defaultValue: "Der Host hat das Spiel beendet",
-        })}
+        {t("game:ended.byHost.title")}
       </motion.h2>
       <motion.p
         className="mt-4 text-center text-xl font-semibold text-[color:var(--game-fg)]/80"
         variants={reveal.item()}
         transition={reveal.spring}
       >
-        {data?.message
-          ? t(data.message)
-          : t("game:ended.byHost.hint", {
-              defaultValue: "Danke fürs Mitspielen.",
-            })}
+        {t("game:ended.byHost.hint")}
       </motion.p>
     </motion.section>
   )

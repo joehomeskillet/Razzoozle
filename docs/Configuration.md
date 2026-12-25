@@ -9,7 +9,6 @@ Global game settings (`team_mode`, `low_latency_enabled`, `low_latency_config`, 
 ```jsonc
 {
   "enabled": false,
-  "clockSync": true,
   "answerAck": true,
   "scoreboardBroadcastThrottleMs": 100
 }

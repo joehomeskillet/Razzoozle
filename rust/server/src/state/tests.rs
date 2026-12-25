@@ -15,8 +15,6 @@ use socketioxide::SocketIo;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
-mod restart;
-
 // Test isolation: use Mutex to serialize CONFIG_PATH mutations.
 // std::env is not thread-safe (used by tests in parallel async tasks).
 // This mutex ensures only one test modifies CONFIG_PATH at a time.
@@ -74,20 +72,40 @@ fn test_validate_username() {
     assert!(GameRegistry::validate_username("alice").is_ok());
     assert!(GameRegistry::validate_username("1234").is_ok());
     assert!(GameRegistry::validate_username("verylongusername123").is_ok());
+    assert!(GameRegistry::validate_username("ab").is_ok());
+    assert!(GameRegistry::validate_username("  ab  ").is_ok());
+    assert!(GameRegistry::validate_username("  12345678901234567890  ").is_ok());
 
-    // Too short
-    assert!(GameRegistry::validate_username("abc").is_err());
+    // Too short after trim. One character and three characters used to be
+    // rejected when the minimum was 4; two is the minimum now.
+    assert!(GameRegistry::validate_username("a").is_err());
+    assert!(GameRegistry::validate_username(" a ").is_err());
+    assert!(GameRegistry::validate_username("   ").is_err());
+    assert!(GameRegistry::validate_username("abc").is_ok());
 
-    // Too long
+    // Too long (maximum stays 20)
     assert!(GameRegistry::validate_username("verylongusernamethatexceedsmax").is_err());
+    assert!(GameRegistry::validate_username("123456789012345678901").is_err());
 
-    // CJK characters: 3 chars (9 bytes) — should fail (too short)
+    // CJK characters: 1 char — too short
     assert!(
-        GameRegistry::validate_username("中文名").is_err(),
-        "3 CJK chars should be too short"
+        GameRegistry::validate_username("中").is_err(),
+        "1 CJK char should be too short"
     );
 
-    // CJK characters: 4 chars (12 bytes) — should pass (exactly min)
+    // CJK characters: 2 chars — exactly the minimum
+    assert!(
+        GameRegistry::validate_username("中文").is_ok(),
+        "2 CJK chars should be valid"
+    );
+
+    // CJK characters: 3 chars (9 bytes) — valid once the minimum is 2
+    assert!(
+        GameRegistry::validate_username("中文名").is_ok(),
+        "3 CJK chars should be valid"
+    );
+
+    // CJK characters: 4 chars (12 bytes) — still valid
     assert!(
         GameRegistry::validate_username("中文名字").is_ok(),
         "4 CJK chars should be valid"
@@ -672,6 +690,137 @@ async fn empty_grace_keeps_running_game_while_players_are_connected() {
         get_now_ms().saturating_sub(marked_at) < 10_000,
         "idle clock restarts while players are connected"
     );
+}
+
+#[tokio::test]
+async fn empty_grace_keeps_lobby_and_finished_while_humans_are_connected() {
+    for is_finished in [false, true] {
+        let quiz = test_quiz();
+        let mut registry = GameRegistry::new(&None, quiz.clone()).await;
+        seed_quiz(&mut registry, "test-quiz", quiz);
+
+        let (game_id, _, _) = registry
+            .create_game(
+                "manager-socket".to_string(),
+                Some("test-quiz".to_string()),
+                "manager-client".to_string(),
+                None,
+                false,
+                serde_json::json!({"enabled": false, "clockSync": true}),
+                None,
+            )
+            .unwrap();
+
+        {
+            let game_ref = registry.get_game_by_id(&game_id).unwrap();
+            let mut game = game_ref.lock().unwrap();
+            game.add_player(
+                "player-socket".to_string(),
+                "player-client".to_string(),
+                "Alice".to_string(),
+                None,
+            )
+            .unwrap();
+            if is_finished {
+                game.engine.phase = GamePhase::Finished;
+            }
+            game.players.push(test_bot_player("bot-client-1"));
+        }
+
+        registry.mark_game_as_empty(game_id.clone());
+        expire_empty_mark(&mut registry, &game_id);
+
+        let io = make_socket_io();
+        registry.cleanup_empty_games(&io);
+
+        assert!(
+            registry.get_game_by_id(&game_id).is_some(),
+            "phase (finished={is_finished}) with a connected human must survive expired empty mark"
+        );
+        let marked_at = registry
+            .empty_games
+            .iter()
+            .find(|entry| entry.game_id == game_id)
+            .expect("game stays in empty_games until host reconnects or humans leave")
+            .marked_at_ms;
+        assert!(
+            get_now_ms().saturating_sub(marked_at) < 10_000,
+            "idle clock must restart while humans are connected (finished={is_finished})"
+        );
+
+        // Once the last human disconnects, the grace timer runs from that disconnect.
+        expire_empty_mark(&mut registry, &game_id);
+        registry.mark_player_disconnected("player-socket", false);
+        registry.cleanup_empty_games(&io);
+        assert!(
+            registry.get_game_by_id(&game_id).is_some(),
+            "grace period must start fresh when last human disconnects (finished={is_finished})"
+        );
+
+        // Only bots remain connected: verify original grace windows stay intact
+        // (60s for lobby ShowRoom, 5 min for Finished podium).
+        let two_minutes_ago = get_now_ms().saturating_sub(120_000);
+        for entry in &mut registry.empty_games {
+            if entry.game_id == game_id {
+                entry.marked_at_ms = two_minutes_ago;
+            }
+        }
+        registry.cleanup_empty_games(&io);
+        if is_finished {
+            assert!(
+                registry.get_game_by_id(&game_id).is_some(),
+                "Finished must keep 5 min grace window after humans leave"
+            );
+            expire_empty_mark(&mut registry, &game_id);
+            registry.cleanup_empty_games(&io);
+        }
+        assert!(
+            registry.get_game_by_id(&game_id).is_none(),
+            "expired grace with only bots connected must remove game (finished={is_finished})"
+        );
+    }
+}
+
+#[tokio::test]
+async fn empty_grace_removes_lobby_and_finished_when_only_bots_are_connected() {
+    for is_finished in [false, true] {
+        let quiz = test_quiz();
+        let mut registry = GameRegistry::new(&None, quiz.clone()).await;
+        seed_quiz(&mut registry, "test-quiz", quiz);
+
+        let (game_id, _, _) = registry
+            .create_game(
+                "manager-socket".to_string(),
+                Some("test-quiz".to_string()),
+                "manager-client".to_string(),
+                None,
+                false,
+                serde_json::json!({"enabled": false, "clockSync": true}),
+                None,
+            )
+            .unwrap();
+
+        {
+            let game_ref = registry.get_game_by_id(&game_id).unwrap();
+            let mut game = game_ref.lock().unwrap();
+            if is_finished {
+                game.engine.phase = GamePhase::Finished;
+            }
+            game.players.push(test_bot_player("bot-client-1"));
+            assert!(!game.has_connected_humans());
+        }
+
+        registry.mark_game_as_empty(game_id.clone());
+        expire_empty_mark(&mut registry, &game_id);
+
+        let io = make_socket_io();
+        registry.cleanup_empty_games(&io);
+
+        assert!(
+            registry.get_game_by_id(&game_id).is_none(),
+            "only bots connected must not keep expired game alive (finished={is_finished})"
+        );
+    }
 }
 
 /// The last player leaves between two sweeps, long after the host did and long

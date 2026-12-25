@@ -94,6 +94,7 @@
     "moreActions": "Weitere Optionen",
     "intro": "Quizze erstellen, bearbeiten und organisieren.",
     "readError": "Datei konnte nicht gelesen werden",
+    "importTooLarge": "Die Datei ist zu gross (max. {{limit, number}} MB). Wähle eine kleinere Datei.",
     "imported": "Quiz importiert",
     "csv": {
       "title": "CSV-Import prüfen",

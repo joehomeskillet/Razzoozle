@@ -116,16 +116,6 @@ impl PyramidSpawnState {
     }
 }
 
-/// Progress of one answer window. Relative, because the clock keeps running
-/// while the server is down and the players cannot answer. `elapsed_ms` is the
-/// response time an answer would get, `remaining_ms` the time left to give one.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct AnswerWindow {
-    pub elapsed_ms: i64,
-    pub remaining_ms: i64,
-}
-
 /// In-memory game state, wrapping the engine's GameState.
 #[derive(Debug)]
 pub struct Game {
@@ -165,9 +155,9 @@ pub struct Game {
     // future per-ping gate check this synchronously instead of an async DB
     // round-trip on every clock:ping.
     pub low_latency: bool,
-    // Full low-latency config JSON object (enabled, clockSync, preloadNextQuestion, etc.).
+    // Full low-latency config JSON object (enabled, preloadNextQuestion, etc.).
     // Read ONCE at game creation (Node parity: Game.lowLatency is a read-once snapshot;
-    // config changes only affect games created afterwards). Used by clock_ping — no DB query on the hot path.
+    // config changes only affect games created afterwards).
     pub low_latency_config: serde_json::Value,
     // Monotonic per-game server sequence counter for SELECT_ANSWER emissions.
     // Incremented once per opened question when low_latency is true.
@@ -224,9 +214,6 @@ pub struct Game {
     // (adjustTimer re-emitting SELECT_ANSWER) can report the true original
     // start alongside the shifted deadline instead of resetting it to "now".
     pub question_start_at_server_ms: i64,
-    // Set on restore while the question a restart interrupted waits to be
-    // reopened. Its confirmed answers are in the engine; `None` once it is open.
-    pub interrupted_question: Option<AnswerWindow>,
     // Wakes lifecycle dwell pause-loops on resume (separate from cooldown_abort).
     pub pause_resume: Arc<tokio::sync::Notify>,
     // Per-player SHOW_RESULT payloads cached at reveal time — used by setAuto to
@@ -394,7 +381,6 @@ impl Game {
             low_latency: false,
             low_latency_config: serde_json::json!({
                 "enabled": false,
-                "clockSync": true,
                 "preloadNextQuestion": true,
                 "answerAck": true,
                 "scoreboardBroadcastThrottleMs": 100,
@@ -416,7 +402,6 @@ impl Game {
             deadline_ms: 0,
             deadline_instant: None,
             question_start_at_server_ms: 0,
-            interrupted_question: None,
             pause_resume: Arc::new(tokio::sync::Notify::new()),
             last_show_result_data: HashMap::new(),
             answer_count_push_pending: false,
@@ -826,22 +811,6 @@ impl Game {
         }
     }
 
-    /// How much of the open question's answer window has passed and how much is
-    /// left, for the snapshot. A question still waiting to be reopened after a
-    /// restart keeps the values it was restored with.
-    pub(crate) fn answer_window(&self) -> Option<AnswerWindow> {
-        if self.engine.phase != GamePhase::SelectAnswer {
-            return self.interrupted_question;
-        }
-        let remaining = self.deadline_instant.map_or(Duration::ZERO, |deadline| {
-            deadline.saturating_duration_since(tokio::time::Instant::now())
-        });
-        Some(AnswerWindow {
-            elapsed_ms: self.engine.response_time_at(get_now_ms() as i64),
-            remaining_ms: remaining.as_millis() as i64,
-        })
-    }
-
     /// Whether an answer still counts. The phase alone is not enough: it stays
     /// SelectAnswer while a FlowerBattle target vote delays the reveal. Check it
     /// under the same lock that records the answer.
@@ -950,6 +919,48 @@ impl Game {
         Some(old_socket_id)
     }
 
+    /// Moves everything stored under a client id to another one.
+    fn rename_client(&mut self, old: &str, new: &str) {
+        self.engine.rename_client(old, new);
+        rekey(&mut self.player_item_inventories, old, new);
+        rekey(&mut self.pyramid_skipped_question_by_player, old, new);
+        rekey(&mut self.pyramid_confidence_votes, old, new);
+        for vote in self.flower_battle_votes.values_mut() {
+            rekey(&mut vote.votes, old, new);
+        }
+        for player in self.players.iter_mut().filter(|p| p.client_id == old) {
+            player.client_id = new.to_string();
+        }
+    }
+
+    /// Frees this browser for another student without giving up the
+    /// disconnected slot it holds. The slot keeps score, team and items under a
+    /// placeholder id until its student signs in again. Returns whether there
+    /// was such a slot.
+    pub fn park_ghost_slot(&mut self, client_id: &str) -> bool {
+        if !self
+            .players
+            .iter()
+            .any(|p| p.client_id == client_id && !p.connected)
+        {
+            return false;
+        }
+        let parked_id = format!("parked-{}", uuid::Uuid::new_v4());
+        self.rename_client(client_id, &parked_id);
+        // The reconnect finds a slot by its token alone. Only a new sign-in may
+        // take this one back, because it also replaces the placeholder.
+        let token = new_player_token();
+        for player in self
+            .players
+            .iter_mut()
+            .chain(&mut self.engine.players)
+            .filter(|p| p.client_id == parked_id)
+        {
+            player.player_token = Some(token.clone());
+        }
+        true
+    }
+
     /// Hand a student's disconnected slot to the browser they just signed in
     /// from, keeping score, team and answers. The caller has checked the PIN.
     /// The old browser's token stops working, so only one of them can play.
@@ -979,25 +990,10 @@ impl Game {
             return None;
         }
 
-        self.engine.rename_client(&old_client_id, client_id);
-        rekey(&mut self.player_item_inventories, &old_client_id, client_id);
-        rekey(
-            &mut self.pyramid_skipped_question_by_player,
-            &old_client_id,
-            client_id,
-        );
-        rekey(
-            &mut self.pyramid_confidence_votes,
-            &old_client_id,
-            client_id,
-        );
-        for vote in self.flower_battle_votes.values_mut() {
-            rekey(&mut vote.votes, &old_client_id, client_id);
-        }
+        self.rename_client(&old_client_id, client_id);
         rekey(&mut self.last_show_result_data, &old_socket_id, socket_id);
 
         let token = new_player_token();
-        self.players[idx].client_id = client_id.to_string();
         let mut resumed = None;
         // The engine copy comes last: it holds the authoritative points.
         for player in self

@@ -67,6 +67,13 @@ describe("ActionFooterCompact a11y & integration", () => {
     expect(html).toBe("")
   })
 
+  it("renders nothing when the compact footer has no actions", () => {
+    const html = render(
+      <ActionFooterCompact actions={[]} instanceId="tab-empty" />,
+    )
+    expect(html).toBe("")
+  })
+
   it("leaves toolbar semantics to the labelled icon group", () => {
     const html = render(
       <ActionFooterCompact actions={[baseAction]} instanceId="tab-1" />,

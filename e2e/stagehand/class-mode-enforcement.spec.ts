@@ -12,10 +12,9 @@ import { randomUUID } from 'crypto';
 import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
 import type { Page } from '@browserbasehq/stagehand/lib/v3/understudy/page.js';
-import { newStagehand } from './config';
+import { BASE_URL, newStagehand } from './config';
 import { seededQuizIds } from './seed-quiz-id';
 
-const BASE_URL = process.env.E2E_BASE_URL ?? 'https://rust.razzoozle.xyz';
 const testIdSel = (id: string) => `[data-testid="${id}"]`;
 
 // Resolve socket.io-client like e2e/scripts/upsert-quiz.mjs (pnpm strict layout).

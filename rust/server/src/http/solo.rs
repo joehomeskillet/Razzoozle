@@ -900,6 +900,12 @@ pub async fn handle_solo_score(
         ));
     }
     let player_name_length = player_name.chars().count();
+    if player_name_length < crate::state::USERNAME_MIN_LEN {
+        return Err((
+            StatusCode::BAD_REQUEST,
+            "errors:auth.usernameTooShort".to_string(),
+        ));
+    }
     if player_name_length > crate::state::SOLO_SCORE_PLAYER_NAME_MAX {
         warn!(
             "solo_score: playerName exceeds max ({} > {})",
@@ -1514,6 +1520,53 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn solo_score_rejects_player_name_shorter_than_two_after_trim() {
+        let quiz = Quizz {
+            subject: "n".into(),
+            questions: vec![],
+            archived: None,
+            theme_id: None,
+        };
+        let registry = crate::state::GameRegistry::new(&None, quiz).await;
+        let (_layer, io) = socketioxide::SocketIo::builder().build_layer();
+        let state = AppState {
+            registry: std::sync::Arc::new(tokio::sync::RwLock::new(registry)),
+            db_pool: None,
+            io,
+        };
+
+        for name in ["A", "  A  ", "\u{85}😀\u{85}"] {
+            let result = handle_solo_score(
+                ConnectInfo(std::net::SocketAddr::from(([10, 77, 9, 9], 1))),
+                Path("shortname".to_string()),
+                axum::extract::State(state.clone()),
+                Json(serde_json::from_value(serde_json::json!({ "playerName": name })).unwrap()),
+            )
+            .await;
+            assert_eq!(
+                result.unwrap_err(),
+                (
+                    StatusCode::BAD_REQUEST,
+                    "errors:auth.usernameTooShort".to_string()
+                ),
+                "{name}"
+            );
+        }
+
+        for name in ["  Al  ", "👍a"] {
+            let long_enough = handle_solo_score(
+                ConnectInfo(std::net::SocketAddr::from(([10, 77, 9, 10], 1))),
+                Path("shortname".to_string()),
+                axum::extract::State(state.clone()),
+                Json(serde_json::from_value(serde_json::json!({ "playerName": name })).unwrap()),
+            )
+            .await;
+            let message = long_enough.as_ref().err().map(|(_, body)| body.as_str());
+            assert_ne!(message, Some("errors:auth.usernameTooShort"), "{name}");
+        }
+    }
+
+    #[tokio::test]
     async fn fractional_answer_id_is_rejected_unless_slider() {
         let mut slider = test_question(QuestionType::Slider);
         slider.min = Some(0.0);
@@ -1558,7 +1611,7 @@ mod tests {
                 axum::extract::State(state.clone()),
                 Json(
                     serde_json::from_value(serde_json::json!({
-                        "playerName": "A",
+                        "playerName": "Al",
                         "answers": [{"questionIndex": question_index, "answerId": answer_id}]
                     }))
                     .unwrap(),
@@ -1581,7 +1634,8 @@ mod tests {
         };
         // A name that passes ends at the unknown quiz.
         for (name, expected) in [
-            ("A".to_string(), 404),
+            ("A".to_string(), 400),
+            ("😀a".to_string(), 404),
             (format!("\u{85} {} ", "🌳".repeat(100)), 404),
             (String::new(), 400),
             (" \t\u{85}".to_string(), 400),
