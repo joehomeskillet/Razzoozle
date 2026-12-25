@@ -107,7 +107,7 @@
     "step": "Schritt",
     "unit": "Einheit",
     "unitPlaceholder": "z.B. kWh",
-    "offGridHint": "Die richtige Antwort ist mit dieser Schrittweite nicht einstellbar. Nächster einstellbarer Wert: {{value}}."
+    "offGridHint": "Keine wählbare Antwort trifft den Zielwert genau. {{value}} liegt so nah wie möglich am Zielwert."
   },
   "multipleSelect": {
     "submitButton": "Antworten abschicken",
