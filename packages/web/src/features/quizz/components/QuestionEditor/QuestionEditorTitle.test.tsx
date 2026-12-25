@@ -347,6 +347,81 @@ describe("QuestionEditorTitle", () => {
     expect(field.style.overflowY).toBe("hidden")
   })
 
+  it("refits the title when its width changes without a window resize", async () => {
+    vi.stubGlobal("CSS", { supports: () => false })
+    let onBoxResize: (() => void) | undefined
+    class ResizeObserverFake {
+      constructor(callback: () => void) {
+        onBoxResize = callback
+      }
+      observe() {}
+      disconnect() {}
+    }
+    const view = window as unknown as {
+      ResizeObserver: typeof ResizeObserverFake
+      getComputedStyle: () => Record<string, string>
+    }
+    view.ResizeObserver = ResizeObserverFake
+    view.getComputedStyle = () => ({
+      boxSizing: "border-box",
+      paddingTop: "16px",
+      paddingRight: "16px",
+      paddingBottom: "16px",
+      paddingLeft: "16px",
+      borderTopWidth: "0px",
+      borderRightWidth: "0px",
+      borderBottomWidth: "0px",
+      borderLeftWidth: "0px",
+      fontStyle: "normal",
+      fontWeight: "600",
+      fontSize: "20px",
+      fontFamily: "Rubik",
+      lineHeight: "28px",
+      letterSpacing: "normal",
+      overflowWrap: "break-word",
+      wordBreak: "normal",
+    })
+
+    let width = 358
+    let mirrorHeight = 84
+    type CreatedNode = {
+      parentNode: { removeChild: (child: CreatedNode) => void } | null
+      remove?: () => void
+      getBoundingClientRect?: () => { width: number }
+      style: { height: string }
+    }
+    const doc = document as unknown as { createElement: (tag: string) => CreatedNode }
+    const origCreate = doc.createElement.bind(document)
+    doc.createElement = (tag: string) => {
+      const el = origCreate(tag)
+      el.remove = () => {
+        el.parentNode?.removeChild(el)
+      }
+      if (tag === "textarea") el.getBoundingClientRect = () => ({ width })
+      if (tag === "div") Object.defineProperty(el, "offsetHeight", { get: () => mirrorHeight })
+      return el
+    }
+
+    await mount(question({ question: LONG_TITLE }), <QuestionEditorTitle />)
+    const field = container.querySelectorAll("textarea")[0]
+    if (!field) throw new Error("title field missing")
+    expect(field.style.height).toBe("84px")
+    expect(onBoxResize).toEqual(expect.any(Function))
+
+    mirrorHeight = 140
+    act(() => {
+      onBoxResize?.()
+    })
+    expect(field.style.height).toBe("84px")
+
+    width = 343
+    mirrorHeight = 112
+    act(() => {
+      onBoxResize?.()
+    })
+    expect(field.style.height).toBe("112px")
+  })
+
   it("leaves the title height to field-sizing when the browser supports it", () => {
     vi.stubGlobal("CSS", {
       supports: (prop: string, value: string) => prop === "field-sizing" && value === "content",

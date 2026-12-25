@@ -90,9 +90,26 @@ const QuestionEditorTitle = () => {
     fit()
     const frame = window.requestAnimationFrame?.(fit)
     window.addEventListener("resize", fit)
+
+    // A scrollbar can narrow the field without a window resize. Height writes
+    // must not count: fit() would otherwise observe itself and loop.
+    let lastWidth = field.getBoundingClientRect?.().width ?? 0
+    const onWidth = () => {
+      const width = field.getBoundingClientRect?.().width ?? 0
+      if (!Number.isFinite(width) || width <= 0 || Math.abs(width - lastWidth) < 0.5) return
+      lastWidth = width
+      fit()
+    }
+    const observer =
+      !supportsContentFieldSizing() && typeof window.ResizeObserver === "function"
+        ? new window.ResizeObserver(onWidth)
+        : undefined
+    observer?.observe(field)
+
     return () => {
       if (frame !== undefined) window.cancelAnimationFrame?.(frame)
       window.removeEventListener("resize", fit)
+      observer?.disconnect()
     }
   }, [currentQuestion.question])
 
