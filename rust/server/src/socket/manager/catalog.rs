@@ -134,59 +134,7 @@ fn register_catalog_add(socket: &SocketRef, ctx: HandlerCtx, scope: Arc<Mutex<&'
                     *scope = requested;
                 }
 
-                // Extract and validate question
-                let question = match payload.get("question") {
-                    Some(q) => q.clone(),
-                    None => {
-                        socket
-                            .emit(constants::catalog::ERROR, "errors:catalog.invalid")
-                            .ok();
-                        return;
-                    }
-                };
-
-                if let Err(e) = validation::validate_question(&question) {
-                    socket.emit(constants::catalog::ERROR, e).ok();
-                    return;
-                }
-
-                // Extract and validate tags
-                let tags = payload
-                    .get("tags")
-                    .cloned()
-                    .unwrap_or_else(|| serde_json::json!([]));
-
-                if let Err(e) = validate_tags(&tags) {
-                    socket.emit(constants::catalog::ERROR, e).ok();
-                    return;
-                }
-
-                // Extract and validate source
-                let source = payload
-                    .get("source")
-                    .and_then(|v| v.as_str())
-                    .unwrap_or("manual")
-                    .to_string();
-
-                if let Err(e) = validate_source(&source) {
-                    socket.emit(constants::catalog::ERROR, e).ok();
-                    return;
-                }
-
-                // Timestamp at handler level (Node parity: Date.now() in the handler)
-                let added_at = chrono::Utc::now();
-
-                // Persist to DB
-                match db::insert_catalog_entry_with_tags(
-                    &ctx.db_pool,
-                    &question,
-                    &source,
-                    &tags,
-                    added_at,
-                    Some(user.user_id),
-                )
-                .await
-                {
+                match add_catalog_entry_from_payload(&ctx.db_pool, &payload, user.user_id).await {
                     Ok(id) => {
                         socket
                             .emit(
@@ -247,7 +195,7 @@ fn register_catalog_update(socket: &SocketRef, ctx: HandlerCtx, scope: Arc<Mutex
                 };
 
                 // Extract and validate question
-                let question = match payload.get("question") {
+                let mut question = match payload.get("question") {
                     Some(q) => q.clone(),
                     None => {
                         socket
@@ -257,7 +205,7 @@ fn register_catalog_update(socket: &SocketRef, ctx: HandlerCtx, scope: Arc<Mutex
                     }
                 };
 
-                if let Err(e) = validation::validate_question(&question) {
+                if let Err(e) = validation::validate_and_normalize_question(&mut question) {
                     socket.emit(constants::catalog::ERROR, e).ok();
                     return;
                 }
@@ -360,10 +308,60 @@ fn register_catalog_delete(socket: &SocketRef, ctx: HandlerCtx, scope: Arc<Mutex
     });
 }
 
+pub(super) async fn add_catalog_entry_from_payload(
+    pool: &Option<sqlx::PgPool>,
+    payload: &serde_json::Value,
+    user_id: i64,
+) -> Result<String, String> {
+    let mut question = payload
+        .get("question")
+        .cloned()
+        .ok_or_else(|| "errors:catalog.invalid".to_string())?;
+    validation::validate_and_normalize_question(&mut question).map_err(str::to_string)?;
+
+    let tags = payload
+        .get("tags")
+        .cloned()
+        .unwrap_or_else(|| serde_json::json!([]));
+    validate_tags(&tags).map_err(str::to_string)?;
+
+    let source = payload
+        .get("source")
+        .and_then(|v| v.as_str())
+        .unwrap_or("manual")
+        .to_string();
+    validate_source(&source).map_err(str::to_string)?;
+
+    let added_at = chrono::Utc::now();
+    db::insert_catalog_entry_with_tags(pool, &question, &source, &tags, added_at, Some(user_id))
+        .await
+}
+
 #[cfg(test)]
 mod tests {
-    use super::catalog_add_success;
+    use super::{add_catalog_entry_from_payload, catalog_add_success};
     use serde_json::json;
+
+    #[tokio::test]
+    async fn catalog_add_rejects_slider_step_zero() {
+        let payload = json!({
+            "question": {
+                "question": "Guess?",
+                "type": "slider",
+                "min": 0,
+                "max": 10,
+                "correct": 5,
+                "step": 0,
+                "cooldown": 5,
+                "time": 20
+            }
+        });
+
+        let err = add_catalog_entry_from_payload(&None, &payload, 1)
+            .await
+            .unwrap_err();
+        assert_eq!(err, "errors:quizz.sliderStepPositive");
+    }
 
     #[test]
     fn add_success_echoes_optional_client_ref() {

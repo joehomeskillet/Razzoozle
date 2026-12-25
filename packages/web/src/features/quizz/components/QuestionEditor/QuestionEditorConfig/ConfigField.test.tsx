@@ -1,3 +1,4 @@
+import commonDe from "@razzoozle/web/locales/de/common.json"
 import quizzDe from "@razzoozle/web/locales/de/quizz.json"
 import { createInstance } from "i18next"
 import { act } from "react"
@@ -244,8 +245,8 @@ const createI18n = async () => {
   await i18n.init({
     lng: "de",
     fallbackLng: "de",
-    ns: ["quizz"],
-    resources: { de: { quizz: quizzDe } },
+    ns: ["quizz", "common"],
+    resources: { de: { quizz: quizzDe, common: commonDe } },
   })
   return i18n
 }
@@ -350,5 +351,31 @@ describe("ConfigField + ConfigNumberInput + ConfigSection", () => {
     expect(errorDescribedBy).toContain(initialDescribedBy)
     expect(errorDescribedBy).toContain(alertId)
     expect(onChange).not.toHaveBeenCalled()
+  })
+
+  it("renders the seconds unit from the common translation unless the caller passes one", async () => {
+    const i18n = createInstance()
+    await i18n.init({
+      lng: "de",
+      fallbackLng: "de",
+      ns: ["common"],
+      resources: {
+        de: { common: { ...commonDe, seconds: "SEKUNDEN" } },
+      },
+    })
+    const html = renderToStaticMarkup(
+      <I18nextProvider i18n={i18n}>
+        <ConfigField>
+          <ConfigField.Label icon={null} label="Frageanzeige" />
+        </ConfigField>
+        <ConfigField>
+          <ConfigField.Label icon={null} label="Tempo" unit="min" />
+        </ConfigField>
+      </I18nextProvider>,
+    )
+
+    expect(html).toContain("(SEKUNDEN)")
+    expect(html).toContain("(min)")
+    expect(html).not.toContain("(sec)")
   })
 })

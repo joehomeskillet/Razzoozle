@@ -53,11 +53,11 @@ describe("slider number fields", () => {
 
     type(7, "0")
     expect(editor.currentQuestion.step).toBe(0)
-    expect(hasText("errors:quizz.sliderStep")).toBe(true)
+    expect(hasText("errors:quizz.sliderStepPositive")).toBe(true)
 
     type(0, "0.5")
     expect(editor.currentQuestion.step).toBe(0.5)
-    expect(hasText("errors:quizz.sliderStep")).toBe(false)
+    expect(hasText("errors:quizz.sliderStepPositive")).toBe(false)
 
     type(55, "")
     expect(editor.currentQuestion.correct).toBeUndefined()

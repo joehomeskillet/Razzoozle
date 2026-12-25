@@ -302,6 +302,7 @@
       "sentence": "Frase",
       "tokens": "Parole",
       "posSet": "Parti del Discorso",
+      "disabledTokens": "Parole Disattivate",
       "tolerance": "Tolleranza",
       "decimals": "Decimali"
     }

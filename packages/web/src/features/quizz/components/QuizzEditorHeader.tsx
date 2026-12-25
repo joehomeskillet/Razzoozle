@@ -15,6 +15,7 @@ import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
 import { useQuizzEditor } from "@razzoozle/web/features/quizz/contexts/quizz-editor-context"
 import {
   createTemplate,
+  formatTemplateApiError,
   updateTemplate,
   type TemplateMeta,
 } from "@razzoozle/web/lib/templatesApi"
@@ -218,7 +219,7 @@ const QuizzEditorHeader = ({ templateMode, onCreated, onReload }: QuizzEditorHea
       request.timer = window.setTimeout(() => markUnconfirmed(request), SAVE_TIMEOUT_MS)
       const { category, description, tags } = templateMode.meta
       updateTemplate(templateMode.templateId, {
-        name: subject, category, description, tags, questions: trimmedQuestions,
+        name: subject, category, description, tags, questions: result.data.questions,
       })
         .then(() => completeSave(request))
         .catch(() => {
@@ -227,7 +228,7 @@ const QuizzEditorHeader = ({ templateMode, onCreated, onReload }: QuizzEditorHea
       return
     }
 
-    const payload = { subject, questions: trimmedQuestions, ...(themeId ? { themeId } : {}) }
+    const payload = { subject, questions: result.data.questions, ...(themeId ? { themeId } : {}) }
     const expectedUpdatedAt = draftVersion === undefined ? updatedAt : draftVersion
     let saved: SavedQuiz | undefined
     const settle = (error: string | null) => latestSettleSave.current(request, error, saved)
@@ -300,8 +301,8 @@ const QuizzEditorHeader = ({ templateMode, onCreated, onReload }: QuizzEditorHea
         questions: [], fromQuizId: quizzId,
       })
       toast.success(t("manager:templates.saved"))
-    } catch {
-      toast.error(t("manager:templates.saveError"))
+    } catch (error) {
+      toast.error(formatTemplateApiError(error, t, "manager:templates.saveError"))
     }
   }
 

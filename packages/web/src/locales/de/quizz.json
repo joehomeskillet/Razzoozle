@@ -302,6 +302,7 @@
       "sentence": "Satz",
       "tokens": "Wörter",
       "posSet": "Wortarten",
+      "disabledTokens": "Deaktivierte Wörter",
       "tolerance": "Toleranz",
       "decimals": "Dezimalstellen"
     }

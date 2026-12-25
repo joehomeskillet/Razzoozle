@@ -65,6 +65,7 @@ const FIELD_LABELS: Record<string, string> = {
   sentence: "quizz:typechange.fieldLabels.sentence",
   tokens: "quizz:typechange.fieldLabels.tokens",
   posSet: "quizz:typechange.fieldLabels.posSet",
+  disabledTokens: "quizz:typechange.fieldLabels.disabledTokens",
   tolerance: "quizz:typechange.fieldLabels.tolerance",
   decimals: "quizz:typechange.fieldLabels.decimals",
 }
@@ -271,7 +272,7 @@ const QuestionEditorConfig = ({ excludeTypes }: QuestionEditorConfigProps) => {
               </label>
             </div>
             {sliderStepInvalid && (
-              <p className="text-xs text-ink-muted">{t("errors:quizz.sliderStep")}</p>
+              <p className="text-xs text-ink-muted">{t("errors:quizz.sliderStepPositive")}</p>
             )}
             {sliderOutOfRange && (
               <p className="text-xs text-ink-muted">{t("errors:quizz.sliderBounds")}</p>

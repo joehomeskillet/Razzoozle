@@ -302,6 +302,7 @@
       "sentence": "Sentence",
       "tokens": "Words",
       "posSet": "Parts of Speech",
+      "disabledTokens": "Disabled Words",
       "tolerance": "Tolerance",
       "decimals": "Decimal Places"
     }

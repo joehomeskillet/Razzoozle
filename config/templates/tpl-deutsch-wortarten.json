@@ -20,14 +20,25 @@
         "freudig",
         "davon"
       ],
-      "pos_set": [
-        "artikel",
-        "adjektiv",
-        "nomen",
-        "verb",
-        "adverb",
-        "adverb"
+      "posSet": [
+        "Nomen",
+        "Verb",
+        "Adjektiv",
+        "Artikel",
+        "Pronomen",
+        "Adverb",
+        "Präposition",
+        "Konjunktion"
       ],
+      "solutions": [
+        3,
+        2,
+        0,
+        1,
+        5,
+        5
+      ],
+      "disabledTokens": [],
       "cooldown": 5,
       "time": 45
     },
@@ -42,13 +53,24 @@
         "und",
         "sorgfältig"
       ],
-      "pos_set": [
-        "pronomen",
-        "verb",
-        "adverb",
-        "konjunktion",
-        "adverb"
+      "posSet": [
+        "Nomen",
+        "Verb",
+        "Adjektiv",
+        "Artikel",
+        "Pronomen",
+        "Adverb",
+        "Präposition",
+        "Konjunktion"
       ],
+      "solutions": [
+        4,
+        1,
+        5,
+        7,
+        5
+      ],
+      "disabledTokens": [],
       "cooldown": 5,
       "time": 40
     }
