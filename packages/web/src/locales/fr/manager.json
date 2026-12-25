@@ -64,6 +64,7 @@
     "pleaseCreate": "Crée d’abord un quizz",
     "pleaseSelect": "Sélectionne un quizz",
     "startGame": "Démarrer la partie",
+    "openLobby": "Vers la salle d'attente",
     "archive": "Archiver",
     "unarchive": "Restaurer",
     "archived": "Archivé",
@@ -125,6 +126,7 @@
       "incorrect": " Incorrect",
       "player": "Joueur",
       "points": "Points",
+      "totalPoints": "Points totaux",
       "rank": "Rang",
       "questionNo": "Question",
       "question": "Question",
@@ -641,6 +643,8 @@
     "selectClass": "Choisir la classe",
     "chooseClass": "Sélectionne une classe …",
     "klassenModeNeedsClass": "Choisis une classe",
+    "playWithClassList": "Jouer avec la liste de classe",
+    "playWithClassListDescription": "Les enfants rejoignent la partie avec leur nom de ta liste de classe.",
     "intro": "Choisis un quiz et lance une partie.",
     "optionsTitle": "Options du jeu",
     "applyOptions": "Appliquer les options",
@@ -973,7 +977,8 @@
       "removed": "Clé supprimée",
       "emptyHeadline": "Aucun fournisseur externe",
       "empty": "L'administrateur n'a pas encore configuré de fournisseur d'IA externe.",
-      "remove": "Supprimer"
+      "remove": "Supprimer",
+      "unavailable": "Les clés personnelles ne sont pas configurées sur cette instance. Tu n’as rien à faire."
     },
     "welcome": "Bienvenue"
   },

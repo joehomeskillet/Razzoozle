@@ -272,7 +272,11 @@
     "testFailed": "Verbindung zum KI-Anbieter fehlgeschlagen.",
     "saveFailed": "KI-Einstellungen konnten nicht gespeichert werden.",
     "unsupported": "Diese Funktion wird vom gewählten Anbieter nicht unterstützt.",
-    "unsupportedType": "Für diesen Fragetyp kann die KI keine Fragen erzeugen."
+    "unsupportedType": "Für diesen Fragetyp kann die KI keine Fragen erzeugen.",
+    "userKeysUnavailable": "Eigene KI-Schlüssel sind auf dieser Instanz nicht eingerichtet.",
+    "userKeyOperationFailed": "Deine KI-Schlüssel konnten nicht verarbeitet werden. Bitte versuche es erneut.",
+    "invalidUserKeyProvider": "Wähle einen gültigen KI-Anbieter.",
+    "invalidUserKey": "Gib einen API-Schlüssel mit 1 bis 400 Zeichen ein."
   },
   "back": "Zurück zur Startseite",
   "detail": {

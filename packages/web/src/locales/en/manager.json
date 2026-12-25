@@ -62,6 +62,7 @@
     "pleaseCreate": "Please create a quiz first",
     "pleaseSelect": "Please select a quiz",
     "startGame": "Start game",
+    "openLobby": "To the waiting room",
     "invalidJson": "Invalid or incomplete JSON file",
     "edit": "Edit “{{name}}”",
     "archive": "Archive",
@@ -120,6 +121,7 @@
       "incorrect": " Incorrect",
       "player": "Player",
       "points": "Points",
+      "totalPoints": "Total points",
       "rank": "Rank",
       "questionNo": "Question",
       "question": "Question",
@@ -641,6 +643,8 @@
     "selectClass": "Select class",
     "chooseClass": "Choose a class …",
     "klassenModeNeedsClass": "Please select a class",
+    "playWithClassList": "Play with the class list",
+    "playWithClassListDescription": "Children join with their name from your class list.",
     "intro": "Pick a quiz and start a game.",
     "optionsTitle": "Game options",
     "applyOptions": "Apply options",
@@ -856,7 +860,8 @@
       "removed": "Key removed",
       "emptyHeadline": "No external providers",
       "empty": "The administrator has not set up any external AI providers yet.",
-      "remove": "Remove"
+      "remove": "Remove",
+      "unavailable": "Personal keys are not set up on this instance. You don’t need to do anything."
     }
   },
   "classes": {

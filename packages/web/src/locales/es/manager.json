@@ -64,6 +64,7 @@
     "pleaseCreate": "Por favor crea un cuestionario primero",
     "pleaseSelect": "Por favor selecciona un cuestionario",
     "startGame": "Iniciar juego",
+    "openLobby": "A la sala de espera",
     "archive": "Archivar",
     "unarchive": "Restaurar",
     "archived": "Archivado",
@@ -130,6 +131,7 @@
       "incorrect": " Incorrecta",
       "player": "Jugador",
       "points": "Puntos",
+      "totalPoints": "Puntos totales",
       "rank": "Puesto",
       "questionNo": "Pregunta",
       "question": "Pregunta",
@@ -641,6 +643,8 @@
     "selectClass": "Seleccionar clase",
     "chooseClass": "Selecciona una clase …",
     "klassenModeNeedsClass": "Por favor, elige una clase",
+    "playWithClassList": "Jugar con la lista de la clase",
+    "playWithClassListDescription": "Los niños entran con su nombre de tu lista de clase.",
     "intro": "Elige un cuestionario y empieza una partida.",
     "optionsTitle": "Opciones del juego",
     "applyOptions": "Aplicar opciones",
@@ -973,7 +977,8 @@
       "removed": "Clave eliminada",
       "emptyHeadline": "Sin proveedores externos",
       "empty": "El administrador aún no ha configurado ningún proveedor de IA externo.",
-      "remove": "Eliminar"
+      "remove": "Eliminar",
+      "unavailable": "Las claves personales no están habilitadas en esta instancia. No tienes que hacer nada."
     },
     "welcome": "Bienvenido"
   },

@@ -64,6 +64,7 @@
     "pleaseCreate": "Bitte erstelle zuerst ein Quiz",
     "pleaseSelect": "Bitte wähle ein Quiz aus",
     "startGame": "Spiel starten",
+    "openLobby": "Zum Warteraum",
     "archive": "Archivieren",
     "unarchive": "Wiederherstellen",
     "archived": "Archiviert",
@@ -120,6 +121,7 @@
       "incorrect": " Falsch",
       "player": "Spieler",
       "points": "Punkte",
+      "totalPoints": "Gesamtpunkte",
       "rank": "Rang",
       "questionNo": "Frage",
       "question": "Frage",
@@ -641,6 +643,8 @@
     "selectClass": "Klasse wählen",
     "chooseClass": "Klasse auswählen …",
     "klassenModeNeedsClass": "Bitte wähle eine Klasse aus",
+    "playWithClassList": "Mit Klassenliste spielen",
+    "playWithClassListDescription": "Kinder treten mit ihrem Namen aus deiner Klassenliste bei.",
     "intro": "Wähle ein Quiz und starte ein Spiel.",
     "optionsTitle": "Spieloptionen",
     "applyOptions": "Optionen übernehmen",
@@ -973,7 +977,8 @@
       "removed": "Schlüssel entfernt",
       "emptyHeadline": "Keine externen Anbieter",
       "empty": "Der Administrator hat noch keine externen KI-Anbieter eingerichtet.",
-      "remove": "Entfernen"
+      "remove": "Entfernen",
+      "unavailable": "Eigene Schlüssel sind auf dieser Instanz nicht eingerichtet. Du musst nichts tun."
     },
     "welcome": "Willkommen"
   },

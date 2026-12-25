@@ -272,7 +272,11 @@
     "testFailed": "Could not connect to the AI provider.",
     "saveFailed": "Could not save the AI settings.",
     "unsupported": "This capability is not supported by the selected provider.",
-    "unsupportedType": "The AI cannot generate questions of this type."
+    "unsupportedType": "The AI cannot generate questions of this type.",
+    "userKeysUnavailable": "Personal AI keys are not set up on this instance.",
+    "userKeyOperationFailed": "Your AI keys could not be processed. Please try again.",
+    "invalidUserKeyProvider": "Choose a valid AI provider.",
+    "invalidUserKey": "Enter an API key with 1 to 400 characters."
   },
   "back": "Go back home",
   "detail": {
