@@ -12,11 +12,14 @@ export interface AnswerRevealPanelProps {
   className?: string;
 }
 
-function presenterTokenPosClasses(count: number): string {
-  if (count >= 14) {
+function presenterTokenPosClasses(estimatedWidth: number): string {
+  if (estimatedWidth >= 1000) {
+    return "gap-x-4 gap-y-1 text-lg md:text-2xl"
+  }
+  if (estimatedWidth >= 210) {
     return "gap-x-5 gap-y-1.5 text-xl md:text-3xl"
   }
-  if (count >= 8) {
+  if (estimatedWidth >= 120) {
     return "gap-x-6 gap-y-2 text-2xl md:text-4xl"
   }
   return "gap-x-8 gap-y-2 text-4xl md:text-5xl"
@@ -34,8 +37,11 @@ export function AnswerRevealPanel({
   const audience = useGameAudience()
 
   const isPresenter = audience !== "player"
-  const compactPairs = isPresenter && variant === "tokenPos" && tokenPos && tokenPos.length >= 8
-    && tokenPos.some(({ token, pos }) => token.length + pos.length >= 28)
+  const presenterPairs = isPresenter && variant === "tokenPos" ? tokenPos : undefined
+  // Use character widths (including the separator and gaps) to estimate row demand without measuring the DOM.
+  const estimatedWidth = presenterPairs?.reduce((sum, { token, pos }) => sum + token.length + pos.length + 5, 0) ?? 0
+  const compactPairs = presenterPairs && presenterPairs.length >= 5 && estimatedWidth >= presenterPairs.length * 33
+  const gridFont = estimatedWidth >= 850 ? "text-lg md:text-xl" : "text-xl md:text-2xl"
   const baseClasses = `${ANSWER_TILE_SURFACE} p-[var(--game-space-4)] rounded-[var(--radius-theme)] ${compactPairs ? "w-full " : ""}${className || ""}`.trim()
   const titleClasses = isPresenter ? "text-base" : "text-sm"
   const contentClasses = isPresenter
@@ -83,8 +89,8 @@ export function AnswerRevealPanel({
             !isPresenter
               ? "space-y-2"
               : compactPairs
-                ? "grid gap-x-4 gap-y-1 text-xl leading-tight sm:grid-cols-2 md:text-2xl"
-                : `flex flex-wrap justify-center ${presenterTokenPosClasses(tokenPos.length)}`
+                ? `grid gap-x-4 gap-y-1 leading-tight sm:grid-cols-2 ${gridFont}`
+                : `flex flex-wrap justify-center ${presenterTokenPosClasses(estimatedWidth)}`
           }
         >
           {tokenPos.map((pair, idx) => (
