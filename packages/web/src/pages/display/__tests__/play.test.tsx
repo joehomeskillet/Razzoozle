@@ -500,6 +500,7 @@ describe("display/play reconnect", () => {
     receive(EVENTS.DISPLAY.PAIR_SUCCESS, { gameId: "game-a" })
     expect(allText(container)).toContain("Alice")
 
+    store.gameId = "game-a"
     disconnect()
     connect()
     receive(EVENTS.DISPLAY.PAIR_ERROR, "errors:game.notFound")
@@ -511,6 +512,7 @@ describe("display/play reconnect", () => {
     expect(session.getItem("display.pin")).toBeNull()
     expect(session.getItem("display.pinGameId")).toBeNull()
     expect(store.status).toBeNull()
+    expect(store.gameId).toBeNull()
 
     const form = container.children.find((node) => node.nodeName === "FORM")!
     const pinInput = form.children.find(

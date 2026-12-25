@@ -2,13 +2,16 @@ import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
 import { usePlayerStore } from "@razzoozle/web/features/game/stores/player"
 import { safeSwCall } from "@razzoozle/web/utils/safeSwCall"
 
-// Presenter screens (/display, /satellite) stay on their route between games, so
-// there a running question decides.
+// Protects a running question on any other route.
 const ACTIVE_QUESTION_STATUSES = new Set(["SHOW_QUESTION", "SELECT_ANSWER"])
 
 // Live game (player and host) and every solo mode under /quizz/$id. A reload
 // there interrupts the game or loses the solo run, whatever the status is.
 const GAME_ROUTE = /^\/(?:party|quizz)\//u
+
+// Paired presenter screens. They keep their route when the pairing ends, so the
+// manager store tells whether a game is still on them.
+const DISPLAY_ROUTE = /^\/(?:display\/play|satellite\/)/u
 
 // The part of the TanStack router used here. Its location is used instead of
 // window.location, which is already the previous page while the player is still
@@ -25,14 +28,29 @@ interface AppRouter {
 let refreshing = false
 let updatePending = false
 let router: AppRouter | undefined
+// The router names the next page as soon as a navigation starts. This one stays
+// on screen until the next has loaded.
+let shownPath: string | undefined
 const RELOAD_ONCE_KEY = "rzl_sw_reloaded"
 
 const isInGame = (): boolean => {
-  if (router && GAME_ROUTE.test(router.state.location.pathname)) {
+  const playerStatus = usePlayerStore.getState().status
+  const {
+    status: managerStatus,
+    experienceTransition,
+    gameId,
+  } = useManagerStore.getState()
+  const isPaired = !!(managerStatus || experienceTransition || gameId)
+  const paths = [shownPath, router?.state.location.pathname]
+  if (
+    paths.some(
+      (path) =>
+        path &&
+        (GAME_ROUTE.test(path) || (isPaired && DISPLAY_ROUTE.test(path))),
+    )
+  ) {
     return true
   }
-  const playerStatus = usePlayerStore.getState().status
-  const managerStatus = useManagerStore.getState().status
   return (
     (!!playerStatus && ACTIVE_QUESTION_STATUSES.has(playerStatus.name)) ||
     (!!managerStatus && ACTIVE_QUESTION_STATUSES.has(managerStatus.name))
@@ -94,7 +112,10 @@ export const initSwAutoReload = (appRouter: AppRouter): void => {
     return
   }
   router = appRouter
-  router.subscribe("onResolved", reloadWhenSafe)
+  router.subscribe("onResolved", () => {
+    shownPath = appRouter.state.location.pathname
+    reloadWhenSafe()
+  })
   usePlayerStore.subscribe(reloadWhenSafe)
   useManagerStore.subscribe(reloadWhenSafe)
 

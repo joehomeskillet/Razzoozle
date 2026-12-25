@@ -201,6 +201,7 @@ const DisplayPlayPage = () => {
     heldStatus.current = null
     resetStatus()
     setExperienceTransition(null)
+    useManagerStore.setState({ gameId: null })
     window.sessionStorage.removeItem(PIN_STORAGE_KEY)
     window.sessionStorage.removeItem(PIN_GAME_STORAGE_KEY)
     setPairingLost(false)
