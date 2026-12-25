@@ -512,15 +512,14 @@ pub(super) fn register_reconnect(socket: &SocketRef, ctx: HandlerCtx) {
                             // Join the room
                             socket.join(game_id.clone());
 
-                            // Only the new socket receives game events. A different tab
-                            // also needs to know that it no longer has the player.
+                            // Only the new socket receives game events. Whoever still
+                            // listens on the old one must learn that it no longer has the
+                            // player: a duplicated tab shares the ids of its original.
                             if let Some(old_socket) = old_socket {
                                 old_socket.leave(game_id.clone());
-                                if !same_tab {
-                                    old_socket
-                                        .emit(constants::game::RESET, "errors:game.openedInOtherTab")
-                                        .ok();
-                                }
+                                old_socket
+                                    .emit(constants::game::RESET, "errors:game.openedInOtherTab")
+                                    .ok();
                             }
 
                             // The game may have moved on since the lock above, so the
@@ -828,7 +827,16 @@ mod tests {
                 event == constants::game::RESET || event == "test:room" || event == "test:done"
             });
         }
-        assert_eq!(events, [("test:done".to_owned(), serde_json::json!(true))]);
+        assert_eq!(
+            events,
+            [
+                (
+                    constants::game::RESET.to_owned(),
+                    serde_json::json!("errors:game.openedInOtherTab")
+                ),
+                ("test:done".to_owned(), serde_json::json!(true))
+            ]
+        );
         server.abort();
     }
 
