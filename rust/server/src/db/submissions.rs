@@ -178,13 +178,11 @@ pub async fn insert_submission(
 
 /// Approve a pending submission and insert its catalog entry in one transaction.
 ///
-/// The catalog copy is the question read under a row lock in this transaction.
-/// `question` is ignored: a correction committed by another session must win
-/// over the copy the caller read before the transaction.
+/// The question is read under a row lock, then validated and normalized here.
+/// A correction committed by another session is the copy that is checked and stored.
 pub async fn approve_submission_to_catalog(
     pool: &Option<PgPool>,
     id: &str,
-    _question: &serde_json::Value,
     user_id: i64,
     me: Option<i64>,
 ) -> Result<(), String> {
@@ -203,9 +201,11 @@ pub async fn approve_submission_to_catalog(
     .fetch_optional(&mut *tx)
     .await
     .map_err(|_| "errors:submission.saveFailed")?;
-    let Some((question,)) = locked else {
+    let Some((mut question,)) = locked else {
         return Err("errors:submission.notFound".into());
     };
+    crate::socket::validation::validate_and_normalize_question(&mut question)
+        .map_err(str::to_string)?;
     let approval = sqlx::query(
         "UPDATE submissions SET status = 'approved', updated_at = now() \
          WHERE id = $1 AND ($2::bigint IS NULL OR owner_id = $2) AND status = 'pending'",
@@ -453,9 +453,30 @@ mod tests {
         let owner = crate::db::users::create_user(&pool, &id, "test-only", "user")
             .await
             .unwrap();
-        let original = json!({"question": "Old text", "type": "choice"});
-        let corrected = json!({"question": "Corrected text", "type": "choice"});
-        let stale = json!({"question": "Stale text", "type": "choice"});
+        let original = json!({
+            "question": "Old text",
+            "type": "choice",
+            "answers": ["No", "Yes"],
+            "solutions": 1,
+            "cooldown": 5,
+            "time": 20
+        });
+        let corrected = json!({
+            "question": "Corrected text",
+            "type": "choice",
+            "answers": ["No", "Yes"],
+            "solutions": 0,
+            "cooldown": 5,
+            "time": 20
+        });
+        let expected = json!({
+            "question": "Corrected text",
+            "type": "choice",
+            "answers": ["No", "Yes"],
+            "solutions": [0],
+            "cooldown": 5,
+            "time": 20
+        });
         let scoped = Some(pool.clone());
         insert_submission(&scoped, &id, "Author", &original, None, Some(owner))
             .await
@@ -477,8 +498,13 @@ mod tests {
         let approve_pool = Some(pool.clone());
         let approve_id = id.clone();
         let approve = tokio::spawn(async move {
-            approve_submission_to_catalog(&approve_pool, &approve_id, &stale, owner, Some(owner))
-                .await
+            crate::socket::manager::submissions::approve_submission_to_catalog(
+                &approve_pool,
+                &approve_id,
+                owner,
+                Some(owner),
+            )
+            .await
         });
 
         let mut waiting = false;
@@ -538,6 +564,6 @@ mod tests {
             .unwrap();
 
         approval.unwrap();
-        assert_eq!(stored.map(|(question,)| question), Some(corrected));
+        assert_eq!(stored.map(|(question,)| question), Some(expected));
     }
 }
