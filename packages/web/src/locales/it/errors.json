@@ -23,6 +23,8 @@
     "gameFull": "Questa partita è piena",
     "invalidAnswer": "Risposta non valida",
     "answerTextTooLong": "La tua risposta è troppo lunga. Accorciala un po'.",
+    "answerTooLate": "La domanda era già finita. La tua risposta non è stata confermata.",
+    "openedInOtherTab": "Aperto in un'altra scheda",
     "kickedByManager": "Sei stato espulso dal gestore",
     "managerAlreadyConnected": "Gestore già connesso",
     "managerDisconnected": "Gestore disconnesso",

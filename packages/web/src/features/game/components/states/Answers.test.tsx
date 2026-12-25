@@ -54,6 +54,9 @@ vi.mock("../../stores/answer", async (importOriginal) => {
   }
 })
 
+vi.mock("react-hot-toast", () => ({ default: { error: toastError } }))
+
+const toastError = vi.hoisted(() => vi.fn())
 const socketEmit = vi.hoisted(() => vi.fn())
 const connection = vi.hoisted(() => ({ isConnected: true }))
 
@@ -530,6 +533,7 @@ const renderChoice = (data: Partial<Parameters<typeof Answers>[0]["data"]> = {})
   usePlayerStore.getState().setGameId("game-1")
   usePlayerStore.getState().setPlayer({ username: "Ada" })
   socketEmit.mockClear()
+  toastError.mockClear()
   vi.mocked(useEvent).mockClear()
   act(() => activeRoot?.render(<Answers data={{ ...choiceQuestion, ...data }} />))
   return container
@@ -560,24 +564,115 @@ const setConnected = (isConnected: boolean) => {
   connection.isConnected = isConnected
   act(() => activeRoot?.render(<Answers data={choiceQuestion} />))
 }
-const stateReply = (alreadyAnswered: boolean, gameId = "game-1") =>
-  receive(EVENTS.PLAYER.SUCCESS_RECONNECT, { gameId, alreadyAnswered })
+const stateReply = (
+  alreadyAnswered: boolean,
+  {
+    gameId = "game-1",
+    name = "SELECT_ANSWER",
+    current = useQuestionStore.getState().questionStates?.current,
+  } = {},
+) =>
+  receive(EVENTS.PLAYER.SUCCESS_RECONNECT, {
+    gameId,
+    alreadyAnswered,
+    status: { name, data: name === "SELECT_ANSWER" ? choiceQuestion : {} },
+    currentQuestion: { current, total: 5 },
+  })
+const answerStatus = (container: DomNode) =>
+  container.querySelectorAll('[role="status"]')[0]!.textContent
 const sentAnswers = () =>
   socketEmit.mock.calls
     .filter(([event]) => event === EVENTS.PLAYER.SELECTED_ANSWER)
     .map(([, message]) => (message as { data: unknown }).data)
 
-it("lets a player answer again when the first answer was lost with the connection", () => {
+const tapLosingConnection = () => {
+  useQuestionStore.getState().setQuestionStates({ current: 3, total: 5 })
   const container = renderChoice()
-  const tile = () => container.querySelectorAll('[data-testid="answer-btn-1"]')[0]!
-  act(() => tile().click())
+  act(() => byTestId(container, "answer-btn-1").click())
   setConnected(false)
   setConnected(true)
+  return container
+}
+const lostAnswer = { answerKey: 1, questionIndex: 2 }
 
-  stateReply(false, "other-game")
-  expect(tile().disabled).toBe(true)
+it("shows an answer as sending until the server confirms it, never as saved", () => {
+  const container = renderChoice()
+  expect(answerStatus(container)).toBe("")
+  act(() => byTestId(container, "answer-btn-1").click())
+  expect(answerStatus(container)).toBe("game:sending")
+
+  receive(EVENTS.PLAYER.ANSWER_ACK, { accepted: true, reason: "ok" })
+  expect(answerStatus(container)).toBe("game:hud.answerSaved")
+
+  // A late rejection of a copy does not take back a confirmed answer.
+  receive(EVENTS.GAME.ERROR_MESSAGE, "errors:game.invalidAnswer")
+  expect(byTestId(container, "answer-btn-1").disabled).toBe(true)
+  expect(answerStatus(container)).toBe("game:hud.answerSaved")
+})
+
+it("sends an answer lost with the connection again, once, while the question is open", () => {
+  const container = tapLosingConnection()
+  expect(sentAnswers()).toEqual([lostAnswer])
+
+  stateReply(false, { gameId: "other-game" })
+  expect(sentAnswers()).toHaveLength(1)
   stateReply(false)
-  expect(tile().disabled).toBe(false)
+  stateReply(false)
+  expect(sentAnswers()).toEqual([lostAnswer, lostAnswer])
+  expect(byTestId(container, "answer-btn-1").disabled).toBe(true)
+  expect(answerStatus(container)).toBe("game:sending")
+  expect(toastError).not.toHaveBeenCalled()
+})
+
+it("does not send an answer again that arrived before the connection was lost", () => {
+  const container = tapLosingConnection()
+  stateReply(true)
+
+  expect(sentAnswers()).toHaveLength(1)
+  expect(answerStatus(container)).toBe("game:hud.answerSaved")
+  expect(toastError).not.toHaveBeenCalled()
+})
+
+it.each([
+  ["the question is closed", { name: "WAIT" }],
+  ["the next question is open", { current: 4 }],
+])("tells the player that the lost answer is too late when %s", (_title, state) => {
+  const container = tapLosingConnection()
+  stateReply(false, state)
+  stateReply(false, state)
+
+  expect(sentAnswers()).toHaveLength(1)
+  expect(toastError).toHaveBeenCalledExactlyOnceWith("errors:game.answerTooLate")
+  expect(answerStatus(container)).toBe("")
+})
+
+it("stays quiet when the lost connection hid the result of a counted answer", () => {
+  tapLosingConnection()
+  stateReply(true, { name: "SHOW_RESULT" })
+
+  expect(sentAnswers()).toHaveLength(1)
+  expect(toastError).not.toHaveBeenCalled()
+})
+
+it("keeps the tiles locked when the server says the answer came too late", () => {
+  const container = renderChoice()
+  act(() => byTestId(container, "answer-btn-1").click())
+  receive(EVENTS.GAME.ERROR_MESSAGE, "errors:game.answerTooLate")
+
+  expect(byTestId(container, "answer-btn-1").disabled).toBe(true)
+  expect(answerStatus(container)).toBe("")
+})
+
+it("starts a replayed question with the answers given so far", () => {
+  const container = renderChoice({ totalPlayer: 6, answeredCount: 3 })
+  expect(container.textContent).toContain("3/6")
+  receive(EVENTS.GAME.PLAYER_ANSWER, 4)
+  expect(container.textContent).toContain("4/6")
+
+  act(() => activeRoot?.render(
+    <Answers data={{ ...choiceQuestion, totalPlayer: 6, answeredCount: 5 }} />,
+  ))
+  expect(container.textContent).toContain("5/6")
 })
 
 it("keeps the answer locked when a state reply from before the answer arrives late", () => {
@@ -812,25 +907,18 @@ it("uses the extended deadline for both the seconds and the timer ring", () => {
 })
 
 it.each([
-  ["expects no ack in normal mode, even after a low-latency game", undefined, false],
-  ["waits for the ack in low-latency mode", 1, true],
+  ["sends no message id in normal mode, even after a low-latency game", undefined, false],
+  ["sends a message id for the ack in low-latency mode", 1, true],
 ])("%s", (_title, serverSeq, waits) => {
-  vi.useFakeTimers()
-  try {
-    useLowLatencyStore.getState().setActive(true)
-    const container = renderChoice({
-      serverSeq,
-      serverNowMs: 1_700_000_000_000,
-      answerDeadlineAtServerMs: 1_700_000_020_000,
-    })
-    act(() => container.querySelectorAll('[data-testid="answer-btn-1"]')[0]!.click())
-    act(() => void vi.advanceTimersByTime(1000))
+  useLowLatencyStore.getState().setActive(true)
+  const container = renderChoice({
+    serverSeq,
+    serverNowMs: 1_700_000_000_000,
+    answerDeadlineAtServerMs: 1_700_000_020_000,
+  })
+  act(() => container.querySelectorAll('[data-testid="answer-btn-1"]')[0]!.click())
 
-    expect(container.textContent?.includes("game:sending")).toBe(waits)
-    expect("clientMessageId" in (sentAnswers()[0] as object)).toBe(waits)
-  } finally {
-    vi.useRealTimers()
-  }
+  expect("clientMessageId" in (sentAnswers()[0] as object)).toBe(waits)
 })
 
 it.each([

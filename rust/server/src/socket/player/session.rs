@@ -486,6 +486,24 @@ pub(super) fn register_reconnect(socket: &SocketRef, ctx: HandlerCtx) {
                             // Join the room
                             socket.join(game_id.clone());
 
+                            // Still connected: the game was opened in a second tab. Personal
+                            // results no longer reach the old one, so it must step aside.
+                            if old_socket_id != socket_id {
+                                let old_socket = old_socket_id
+                                    .parse()
+                                    .ok()
+                                    .and_then(|sid| io_handle.get_socket(sid));
+                                if let Some(old_socket) = old_socket {
+                                    old_socket.leave(game_id.clone());
+                                    old_socket
+                                        .emit(
+                                            constants::game::RESET,
+                                            "errors:game.openedInOtherTab",
+                                        )
+                                        .ok();
+                                }
+                            }
+
                             // The game may have moved on while this task waited for the
                             // registry, so the state is read only now.
                             let Some((username, total_players)) =
@@ -682,6 +700,144 @@ mod tests {
         assert_eq!(skips, [("live", 3.into()), ("reconnect", 3.into())]);
 
         server.abort();
+    }
+
+    /// The same game opened in a second tab: the results go to that tab only, so
+    /// the first one must learn that it no longer plays. It can take the game back.
+    #[tokio::test]
+    async fn the_tab_that_loses_the_player_is_told_and_leaves_the_room() {
+        let (clients, io, sockets, server) = PollingSocketClient::connect_many(2).await;
+        let quiz = QuizFixture::load().expect("fixture quiz loads");
+        let mut registry = GameRegistry::new(&None, quiz.clone()).await;
+        registry.quizzes.insert("test-quiz".into(), quiz);
+        let (game_id, _, _) = registry
+            .create_game(
+                "offline-manager".into(),
+                Some("test-quiz".into()),
+                "manager-client".into(),
+                None,
+                false,
+                serde_json::json!({"enabled": false}),
+                None,
+            )
+            .unwrap();
+        let game_ref = registry.get_game_by_id(&game_id).unwrap();
+        let first_socket = sockets[0].id.to_string();
+        let token = game_ref
+            .lock()
+            .unwrap()
+            .add_player(first_socket.clone(), "client-a".into(), "Ada".into(), None)
+            .unwrap()
+            .player_token
+            .unwrap();
+        registry.index_player_socket(first_socket, game_id.clone());
+        sockets[0].join(game_id.clone()).unwrap();
+        let registry = Arc::new(RwLock::new(registry));
+        for socket in &sockets {
+            register_reconnect(
+                socket,
+                HandlerCtx {
+                    registry: registry.clone(),
+                    io: io.clone(),
+                    client_id: "client-a".into(),
+                    db_pool: None,
+                    session_token: None,
+                    satellite_token: None,
+                    user_cache: Arc::new(RwLock::new(None)),
+                },
+            );
+        }
+
+        for (playing, idle) in [(1, 0), (0, 1)] {
+            clients[playing]
+                .emit(
+                    constants::player::RECONNECT,
+                    serde_json::json!({ "gameId": game_id, "playerToken": token }),
+                )
+                .await;
+            // The player count is the last event of the handler.
+            let mut events = Vec::new();
+            while !events
+                .iter()
+                .any(|(event, _)| event == constants::game::TOTAL_PLAYERS)
+            {
+                events.extend(clients[playing].poll_events().await);
+            }
+            assert!(
+                events
+                    .iter()
+                    .any(|(event, _)| event == constants::player::SUCCESS_RECONNECT),
+                "{events:?}"
+            );
+            assert!(
+                !events
+                    .iter()
+                    .any(|(event, _)| event == constants::game::RESET),
+                "{events:?}"
+            );
+
+            io.to(game_id.clone()).emit("test:room", &true).unwrap();
+            sockets[idle].emit("test:done", &true).unwrap();
+            let mut events = Vec::new();
+            while !events.iter().any(|(event, _)| event == "test:done") {
+                events.extend(clients[idle].poll_events().await);
+            }
+            assert_eq!(
+                events,
+                [
+                    (
+                        constants::game::RESET.to_owned(),
+                        serde_json::json!("errors:game.openedInOtherTab")
+                    ),
+                    ("test:done".to_owned(), serde_json::json!(true)),
+                ]
+            );
+            clients[playing].poll_events().await;
+        }
+        server.abort();
+    }
+
+    /// "Answered 0" next to "Answer saved" after a reload: the live count only
+    /// comes with the next answer, so the state has to carry the current one.
+    #[test]
+    fn reconnect_into_an_open_question_carries_the_answer_count() {
+        let quiz = QuizFixture::load().unwrap();
+        let mut game = crate::state::Game::new(
+            "game".into(),
+            "1234".into(),
+            "manager".into(),
+            "quiz".into(),
+            quiz,
+        );
+        for name in ["a", "b", "c"] {
+            game.add_player(
+                format!("socket-{name}"),
+                format!("client-{name}"),
+                name.into(),
+                None,
+            )
+            .unwrap();
+        }
+        game.engine.start().unwrap();
+        game.engine.show_question(0).unwrap();
+        game.engine.open_answers().unwrap();
+        game.deadline_instant =
+            Some(tokio::time::Instant::now() + std::time::Duration::from_secs(20));
+        game.last_manager_status = Some((
+            razzoozle_protocol::status::Status::SelectAnswer,
+            serde_json::json!({ "question": "One?", "time": 20, "totalPlayer": 3 }),
+        ));
+
+        for (answers, client_id) in [(1, "client-a"), (2, "client-b")] {
+            game.engine
+                .record_answer(client_id, Some(0), None, None)
+                .unwrap();
+            let (payload, _) =
+                build_reconnect_payload(&mut game, "game", "client-a", "socket-a").unwrap();
+            assert_eq!(payload.already_answered, Some(true));
+            assert_eq!(payload.status["name"], "SELECT_ANSWER");
+            assert_eq!(payload.status["data"]["answeredCount"], answers);
+        }
     }
 
     #[tokio::test]

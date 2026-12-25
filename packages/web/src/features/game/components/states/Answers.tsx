@@ -1,5 +1,6 @@
 import { EVENTS, MEDIA_TYPES } from "@razzoozle/common/constants"
-import type { CommonStatusDataMap } from "@razzoozle/common/types/game/status"
+import type { ClientToServerEvents } from "@razzoozle/common/types/game/socket"
+import { STATUS, type CommonStatusDataMap } from "@razzoozle/common/types/game/status"
 import QuestionMedia from "@razzoozle/web/components/QuestionMedia"
 import { useGameAudience } from "@razzoozle/web/features/game/audience"
 import { QuestionStage } from "@razzoozle/web/features/game/components/stage/QuestionStage"
@@ -34,6 +35,7 @@ import { hapticTap } from "@razzoozle/web/features/game/utils/haptics"
 import { monoNow } from "@razzoozle/web/features/game/utils/monoNow"
 import { useSfx } from "@razzoozle/web/features/game/utils/useSfx"
 import { useEffect, useId, useRef, useState } from "react"
+import toast from "react-hot-toast"
 import { useTranslation } from "react-i18next"
 import { v7 as uuid } from "uuid"
 
@@ -41,10 +43,8 @@ interface Props {
   data: CommonStatusDataMap["SELECT_ANSWER"]
 }
 
-// How long to wait for a server answer:ack before showing the "wird gesendet…"
-// hint. We do NOT resend — a missing ack just means the network is slow; the
-// server is idempotent and will count the first arrival.
-const ACK_PENDING_HINT_MS = 800
+type AnswerMessage = Parameters<ClientToServerEvents[typeof EVENTS.PLAYER.SELECTED_ANSWER]>[0]
+
 // Matches the UTF-8 byte limit in rust/server/src/socket/player/answer.rs.
 const MAX_ANSWER_TEXT_BYTES = 400
 
@@ -152,6 +152,10 @@ const AnswerQuestion = ({
   // answer per question. Seeded from the resume signal so a reconnected player
   // who already answered sees the locked/answered state immediately.
   const [submitted, setSubmitted] = useState(resumeAnswered)
+  // The answer on its way: kept until the server confirms or rejects it, so it
+  // can be sent again when it was lost with the connection.
+  const [pendingAnswer, setPendingAnswer] = useState<AnswerMessage | null>(null)
+  const [answerConfirmed, setAnswerConfirmed] = useState(false)
   // False from a connection loss until the server has sent the current state:
   // the host may have opened another question in the meantime.
   const [synced, setSynced] = useState(true)
@@ -165,7 +169,6 @@ const AnswerQuestion = ({
   // Keep the free-text draft until the question changes, including on rejection.
   const [textAnswer, setTextAnswer] = useState("")
   const [textError, setTextError] = useState<"errors:game.invalidAnswer" | "errors:game.answerTextTooLong">()
-  const [textAnswerAccepted, setTextAnswerAccepted] = useState(false)
   const textInputRef = useRef<HTMLInputElement>(null)
   const textErrorId = useId()
   // Mathematik: the numeric answer the player is entering. Reset per question.
@@ -204,42 +207,15 @@ const AnswerQuestion = ({
   const [placedChunks, setPlacedChunks] = useState<
     Array<{ text: string; originalIndex: number; id: string }>
   >([])
-  // True once we've sent an answer but not yet seen its ack (LL mode only).
-  const [ackPending, setAckPending] = useState(false)
-  // The clientMessageId of the in-flight answer, so we can match its ack.
-  const pendingMessageIdRef = useRef<string | null>(null)
   // Monotonic send timestamp of the in-flight answer, to measure ack latency
   // (send → ack) for the host health widget. Null when no answer is pending.
   const pendingSentAtRef = useRef<number | null>(null)
-  const ackTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const { t } = useTranslation()
 
-  // Arm the ack-pending hint timer. Sets up refs for latency tracking and arms
-  // a timeout to show "wird gesendet…" if no ack lands within the window.
-  const armAckPending = (clientMessageId: string | undefined) => {
-    if (!lowLatency) return
-
-    pendingMessageIdRef.current = clientMessageId ?? null
-    pendingSentAtRef.current = monoNow()
-    setAckPending(false)
-
-    if (ackTimerRef.current) {
-      clearTimeout(ackTimerRef.current)
-    }
-
-    ackTimerRef.current = setTimeout(() => {
-      setAckPending(true)
-    }, ACK_PENDING_HINT_MS)
-  }
-
-  const clearAckPending = () => {
-    if (ackTimerRef.current) {
-      clearTimeout(ackTimerRef.current)
-      ackTimerRef.current = null
-    }
-    pendingMessageIdRef.current = null
-    pendingSentAtRef.current = null
-    setAckPending(false)
+  const sendAnswer = (message: AnswerMessage) => {
+    setPendingAnswer(message)
+    pendingSentAtRef.current = lowLatency ? monoNow() : null
+    socket.emit(EVENTS.PLAYER.SELECTED_ANSWER, message)
   }
 
   const sfxPop = useSfx(useSoundUrl("answersSound"), 0.1)
@@ -262,19 +238,9 @@ const AnswerQuestion = ({
     resumeAnswered, setSubmissionScope,
   ])
 
-  // Clear any pending ack timer on unmount so it can't fire after teardown.
-  useEffect(
-    () => () => {
-      if (ackTimerRef.current) {
-        clearTimeout(ackTimerRef.current)
-      }
-    },
-    [],
-  )
-
   // Send a multiple-choice answer: instant local feedback (highlight + sfx) and
   // a lock against further taps. Low-latency mode also attaches a per-tap
-  // clientMessageId for server idempotency and arms the ack-pending hint.
+  // clientMessageId, so the server's ack can be matched.
   const handleAnswer = (answerKey: number) => () => {
     if (!player || !gameId || locked) {
       return
@@ -287,7 +253,7 @@ const AnswerQuestion = ({
 
     const clientMessageId = lowLatency ? uuid() : undefined
 
-    socket.emit(EVENTS.PLAYER.SELECTED_ANSWER, {
+    sendAnswer({
       gameId,
       data: {
         answerKey,
@@ -299,7 +265,6 @@ const AnswerQuestion = ({
     })
 
     setSubmitted(true)
-    armAckPending(clientMessageId)
   }
 
   const submitSlider = () => {
@@ -309,7 +274,7 @@ const AnswerQuestion = ({
 
     const clientMessageId = lowLatency ? uuid() : undefined
 
-    socket.emit(EVENTS.PLAYER.SELECTED_ANSWER, {
+    sendAnswer({
       gameId,
       data: {
         answerKey: sliderValue,
@@ -321,8 +286,6 @@ const AnswerQuestion = ({
     sfxPop()
     hapticTap()
     setSubmittedNumber(sliderValue)
-
-    armAckPending(clientMessageId)
   }
 
   // Multiple-select: explicit submit of the toggled set. Sends the sentinel
@@ -335,7 +298,7 @@ const AnswerQuestion = ({
     setSubmitted(true)
     sfxPop()
     hapticTap()
-    socket.emit(EVENTS.PLAYER.SELECTED_ANSWER, {
+    sendAnswer({
       gameId,
       data: {
         answerKey: -1,
@@ -368,7 +331,7 @@ const AnswerQuestion = ({
     setSubmitted(true)
     sfxPop()
     hapticTap()
-    socket.emit(EVENTS.PLAYER.SELECTED_ANSWER, {
+    sendAnswer({
       gameId,
       data: {
         answerKey: -1,
@@ -378,8 +341,6 @@ const AnswerQuestion = ({
       },
     })
     setSubmittedText(trimmed)
-
-    armAckPending(clientMessageId)
   }
 
 
@@ -393,7 +354,7 @@ const AnswerQuestion = ({
     setSubmitted(true)
     sfxPop()
     hapticTap()
-    socket.emit(EVENTS.PLAYER.SELECTED_ANSWER, {
+    sendAnswer({
       gameId,
       data: {
         answerKey: -1,
@@ -406,8 +367,6 @@ const AnswerQuestion = ({
     // Persist for the client reveal; guard against non-numeric input (NaN).
     const parsedAnswer = Number(mathematikAnswer.trim())
     setSubmittedNumber(Number.isFinite(parsedAnswer) ? parsedAnswer : undefined)
-
-    armAckPending(clientMessageId)
   }
 
   // Wortarten: submit with full answer array (disabled tokens get "" placeholders).
@@ -441,7 +400,7 @@ const AnswerQuestion = ({
     sfxPop()
     hapticTap()
 
-    socket.emit(EVENTS.PLAYER.SELECTED_ANSWER, {
+    sendAnswer({
       gameId,
       data: {
         answerKey: -1,
@@ -452,8 +411,6 @@ const AnswerQuestion = ({
     })
 
     setSubmittedChunks(answerArray)
-
-    armAckPending(clientMessageId)
   }
 
   const submitSentenceBuilder = () => {
@@ -468,7 +425,7 @@ const AnswerQuestion = ({
     hapticTap()
     const answerText = placedChunks.map((chunk) => chunk.text).join(" ")
 
-    socket.emit(EVENTS.PLAYER.SELECTED_ANSWER, {
+    sendAnswer({
       gameId,
       data: {
         answerKey: -1,
@@ -479,8 +436,6 @@ const AnswerQuestion = ({
     })
 
     setSubmittedChunks(answerText.split(" "))
-
-    armAckPending(clientMessageId)
   }
 
 
@@ -490,7 +445,7 @@ const AnswerQuestion = ({
     setSubmitted(true)
     sfxPop()
     hapticTap()
-    socket.emit(EVENTS.PLAYER.SELECTED_ANSWER, {
+    sendAnswer({
       gameId,
       data: {
         answerKey: -1,
@@ -500,7 +455,6 @@ const AnswerQuestion = ({
       },
     })
     setSubmittedPin(pinPoint)
-    armAckPending(clientMessageId)
   }
 
   const submitSlotAnswer = () => {
@@ -520,7 +474,7 @@ const AnswerQuestion = ({
         : (matchItems?.[i]?.options ?? [])
       return sel != null ? (opts[sel] ?? String(sel)) : ""
     })
-    socket.emit(EVENTS.PLAYER.SELECTED_ANSWER, {
+    sendAnswer({
       gameId,
       data: {
         answerKey: -1,
@@ -535,7 +489,6 @@ const AnswerQuestion = ({
     setSubmittedSlotIndices(
       slotSelections.filter((sel): sel is number => sel != null),
     )
-    armAckPending(clientMessageId)
   }
 
   const submitSequencing = () => {
@@ -550,7 +503,7 @@ const AnswerQuestion = ({
     hapticTap()
     const answerText = JSON.stringify(placedChunks.map((item) => item.id))
 
-    socket.emit(EVENTS.PLAYER.SELECTED_ANSWER, {
+    sendAnswer({
       gameId,
       data: {
         answerKey: -1,
@@ -563,15 +516,16 @@ const AnswerQuestion = ({
     // SHOW_RESULT compares these with correctOrder item ids. Labels are resolved
     // later by sequencingLabel; storing the visible text makes every card wrong.
     setSubmittedChunks(placedChunks.map((item) => item.id))
-
-    armAckPending(clientMessageId)
   }
 
   useEvent(EVENTS.GAME.ERROR_MESSAGE, (message) => {
-    if (message !== "errors:game.invalidAnswer" || !submitted || resumeAnswered || textAnswerAccepted) return
+    if (!pendingAnswer || resumeAnswered) return
+    // GameWrapper shows the message. The question is over: the tiles stay locked.
+    if (message === "errors:game.answerTooLate") setPendingAnswer(null)
+    if (message !== "errors:game.invalidAnswer") return
 
+    setPendingAnswer(null)
     setSubmitted(false)
-    clearAckPending()
     if (isFreeText) {
       setSubmittedText(undefined)
       setTextError(message)
@@ -583,48 +537,53 @@ const AnswerQuestion = ({
   }, [isConnected])
 
   // After a reconnect the server knows whether the answer arrived. If it was
-  // lost with the old connection, the player may send it again. Without a lost
-  // connection "not answered" only means the reply is older than the answer.
+  // lost with the old connection, it is sent again while the question is open.
+  // Without a lost connection "not answered" only means the reply is older than
+  // the answer.
   useEvent(EVENTS.PLAYER.SUCCESS_RECONNECT, (state) => {
     if (state.gameId !== gameId || (synced && !state.alreadyAnswered)) return
 
-    setSubmitted(state.alreadyAnswered ?? false)
     setSynced(true)
-    clearAckPending()
+    const sameQuestion = state.currentQuestion.current === questionNumber
+    if (pendingAnswer && !(sameQuestion && state.alreadyAnswered)) {
+      if (sameQuestion && state.status.name === STATUS.SELECT_ANSWER) {
+        sendAnswer(pendingAnswer)
+      } else {
+        setPendingAnswer(null)
+        toast.error(t("errors:game.answerTooLate"))
+      }
+      return
+    }
+
+    setPendingAnswer(null)
+    setSubmitted(state.alreadyAnswered ?? false)
+    setAnswerConfirmed(state.alreadyAnswered ?? false)
   })
 
   useEffect(() => {
     if (textError) textInputRef.current?.focus()
   }, [textError])
 
-  // Low-latency answer ack. When the ack for our in-flight answer arrives we
-  // clear the "wird gesendet…" hint. Crash-guard every field — a malformed ack
-  // must never throw. We do not act on rejection reasons beyond clearing the
-  // pending state (the server is authoritative; first valid answer is counted).
+  // Low-latency answer ack. Crash-guard every field — a malformed ack must
+  // never throw.
   useEvent(EVENTS.PLAYER.ANSWER_ACK, (ack) => {
     const ackId = ack?.clientMessageId
+    const pendingId = pendingAnswer?.data.clientMessageId
 
     // Match by id when present; otherwise accept any ack while one is pending.
-    if (
-      pendingMessageIdRef.current &&
-      ackId &&
-      ackId !== pendingMessageIdRef.current
-    ) {
+    if (!pendingAnswer || !ack?.accepted || (pendingId && ackId && ackId !== pendingId)) {
       return
     }
 
-    if (ackTimerRef.current) {
-      clearTimeout(ackTimerRef.current)
-      ackTimerRef.current = null
-    }
+    setPendingAnswer(null)
+    setAnswerConfirmed(true)
 
-    // Observability: report send→ack latency for the host health widget. Only
-    // when we actually have a pending send timestamp (guards a duplicate/late
-    // ack with no in-flight answer). UI-derived metric, never a scoring input.
+    // Observability: report send→ack latency for the host health widget.
+    // UI-derived metric, never a scoring input.
     const sentAt = pendingSentAtRef.current
+    pendingSentAtRef.current = null
 
     if (sentAt !== null) {
-      if (isFreeText && ack?.accepted === true) setTextAnswerAccepted(true)
       const latency = monoNow() - sentAt
 
       if (Number.isFinite(latency) && latency >= 0) {
@@ -634,11 +593,6 @@ const AnswerQuestion = ({
         })
       }
     }
-
-    pendingSentAtRef.current = null
-
-    pendingMessageIdRef.current = null
-    setAckPending(false)
   })
 
   // Resume: if the server reports we already answered, lock the UI immediately.
@@ -648,8 +602,9 @@ const AnswerQuestion = ({
     }
   }, [resumeAnswered])
 
-  // Free text uses the server's ack or the subsequent WAIT state as confirmation.
-  const showAnswerSaved = submitted && (!isFreeText || resumeAnswered || textAnswerAccepted)
+  // Saved means confirmed by the server. Outside low-latency mode the WAIT state
+  // confirms, which replaces this screen.
+  const showAnswerSaved = submitted && (resumeAnswered || answerConfirmed)
   const textField: TextAnswerFieldProps = {
     value: textAnswer,
     onChange: (value) => {
@@ -679,20 +634,18 @@ const AnswerQuestion = ({
       media={
         media ? <QuestionMedia media={media} alt={question} /> : undefined
       }
-      hud={<AnswersHud data={data} submitted={showAnswerSaved} />}
+      hud={
+        <AnswersHud
+          data={data}
+          submitted={showAnswerSaved}
+          sending={!!pendingAnswer && !showAnswerSaved}
+        />
+      }
     >
       {submittedBy && (
         <p className="text-sm text-[color:var(--game-fg)]/60 text-center">
           {t("game:submittedBy", { name: submittedBy })}
         </p>
-      )}
-
-      {/* Low-latency "wird gesendet…" hint — only shown while an answer ack is
-          outstanding. No blind resend happens. */}
-      {ackPending && (
-        <div className="mx-auto mb-2 w-full max-w-7xl px-2 text-center text-sm font-semibold text-[color:var(--game-fg)]/80 lg:max-w-[85vw]">
-          {t("game:sending")}
-        </div>
       )}
 
       {isTypeAnswer ? (

@@ -58,6 +58,8 @@ export interface CommonStatusDataMap {
     media?: QuestionMedia
     time: number
     totalPlayer: number
+    // Answers given so far. Only in the state a reconnecting player gets.
+    answeredCount?: number
     // Slider questions (no `correct` here — must not leak to players)
     type?: QuestionType
     min?: number

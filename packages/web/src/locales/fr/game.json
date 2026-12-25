@@ -208,7 +208,8 @@
     "byHost": {
       "title": "Ton enseignant a mis fin à la partie.",
       "hint": "Tu peux ranger ton appareil."
-    }
+    },
+    "resumeHere": "Continuer ici"
   },
   "recap": {
     "title": "Ton bilan",

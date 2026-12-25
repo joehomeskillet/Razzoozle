@@ -714,6 +714,8 @@ impl Game {
                 if data.get("serverNowMs").is_some() {
                     data["serverNowMs"] = serde_json::json!(get_now_ms());
                 }
+                // Live the count only comes with the next answer.
+                data["answeredCount"] = serde_json::json!(self.completed_player_count());
                 (Self::status_wire_name(&Status::SelectAnswer), data)
             }
             Some((

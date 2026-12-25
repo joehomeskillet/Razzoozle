@@ -111,6 +111,7 @@ export const isFlowerBattleGameplay = (
   FLOWER_BATTLE_GAMEPLAY_STATUSES.has(statusName)
 
 const RECONNECT_RETRY_MS = 8000
+const OPENED_IN_OTHER_TAB = "errors:game.openedInOtherTab"
 
 const PlayerGamePage = () => {
   const navigate = useNavigate()
@@ -202,7 +203,11 @@ const PlayerGamePage = () => {
     )
   }
 
-  useEvent("connect", requestReconnect)
+  // Two tabs must not take the game from each other on every network change.
+  const openedInOtherTab = endedMessage === OPENED_IN_OTHER_TAB
+  useEvent("connect", () => {
+    if (!openedInOtherTab) requestReconnect()
+  })
 
   // Coming back to the route on a live socket never re-fires `connect`. The same
   // request serves a fresh join: whatever the server sent before this page was
@@ -390,7 +395,7 @@ const PlayerGamePage = () => {
     reset()
     setQuestionStates(null)
 
-    if (message === "errors:game.managerDisconnected") {
+    if (message === "errors:game.managerDisconnected" || message === OPENED_IN_OTHER_TAB) {
       setEndedMessage(message)
       return
     }
@@ -445,7 +450,17 @@ const PlayerGamePage = () => {
       <>
         {gameStatusRegion}
         <GameWrapper statusName={undefined}>
-          <Ended data={{ message: endedMessage }} />
+          <Ended
+            data={{ message: endedMessage }}
+            onResume={
+              openedInOtherTab
+                ? () => {
+                    setEndedMessage(null)
+                    requestReconnect()
+                  }
+                : undefined
+            }
+          />
         </GameWrapper>
       </>
     )

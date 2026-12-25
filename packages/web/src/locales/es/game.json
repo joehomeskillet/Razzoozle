@@ -213,7 +213,8 @@
     "byHost": {
       "title": "Tu docente ha terminado el juego.",
       "hint": "Ya puedes guardar el dispositivo."
-    }
+    },
+    "resumeHere": "Seguir jugando aquí"
   },
   "recap": {
     "title": "Tu resumen",

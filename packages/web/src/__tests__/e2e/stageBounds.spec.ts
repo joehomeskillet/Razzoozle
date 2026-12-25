@@ -395,6 +395,27 @@ for (const [index, viewport] of PLAYER_VIEWPORTS.entries()) {
   })
 }
 
+for (const viewport of [{ width: 320, height: 568 }, { width: 360, height: 640 }, PHONE]) {
+  const size = `${viewport.width}x${viewport.height}`
+
+  test(`player answer status is fully on screen at ${size}`, async ({ page }) => {
+    await openStage(page, viewport, { status: "SELECT_ANSWER", data: { ...choiceQuestion, totalPlayer: 30 } })
+    await page.getByRole("button", { name: /Basel/ }).click()
+
+    const sending = page.getByRole("status").filter({ hasText: deGame.sending })
+    await expect(sending).toBeVisible()
+    expect(await hiddenEdges(sending)).toEqual([])
+
+    await receive(page, EVENTS.PLAYER.ANSWER_ACK, { accepted: true, reason: "ok", serverReceivedAtMs: 1 })
+    const saved = page.getByTestId("answer-submitted")
+    await expect(saved).toHaveText(deGame.hud.answerSaved)
+    await shoot(page, `te1/answer-saved-${size}`)
+    for (const part of [saved, page.getByRole("timer"), page.getByText("0/30")]) {
+      expect(await hiddenEdges(part)).toEqual([])
+    }
+  })
+}
+
 for (const viewport of STAGE_VIEWPORTS) {
   const size = `${viewport.width}x${viewport.height}`
 

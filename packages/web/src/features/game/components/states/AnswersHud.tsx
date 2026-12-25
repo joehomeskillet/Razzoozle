@@ -12,6 +12,7 @@ import { useEffect, useState } from "react"
 
 interface Props {
   data: CommonStatusDataMap["SELECT_ANSWER"]
+  sending: boolean
   submitted: boolean
 }
 
@@ -34,11 +35,13 @@ const AnswersHud = ({
   data: {
     time,
     totalPlayer,
+    answeredCount,
     serverSeq,
     serverNowMs,
     questionStartAtServerMs,
     answerDeadlineAtServerMs,
   },
+  sending,
   submitted,
 }: Props) => {
   const audience = useGameAudience()
@@ -59,7 +62,7 @@ const AnswersHud = ({
   const [cooldown, setCooldown] = useState(() =>
     initialCooldown(time, serverNowMs, answerDeadlineAtServerMs),
   )
-  const [totalAnswer, setTotalAnswer] = useState(0)
+  const [totalAnswer, setTotalAnswer] = useState(answeredCount ?? 0)
   const sfxPop = useSfx(useSoundUrl("answersSound"), 0.1)
 
   // Server-authoritative countdown (low-latency mode only). We derive "now" on
@@ -116,6 +119,11 @@ const AnswersHud = ({
     }
   })
 
+  // After a reconnect the question stays mounted and brings the current count.
+  useEffect(() => {
+    if (answeredCount !== undefined) setTotalAnswer(answeredCount)
+  }, [answeredCount])
+
   useEvent(EVENTS.GAME.PLAYER_ANSWER, (count) => {
     setTotalAnswer(count)
     sfxPop()
@@ -129,6 +137,7 @@ const AnswersHud = ({
       timer={<CircularTimer seconds={cooldown} total={totalTime} size={audience === "player" ? 72 : "clamp(96px, 14vh, 180px)"} />}
       answered={totalAnswer}
       total={totalPlayer}
+      sending={sending}
       submitted={submitted}
       submittedTestId="answer-submitted"
     />

@@ -28,6 +28,8 @@
     "gameFull": "该游戏已满",
     "invalidAnswer": "答案无效",
     "answerTextTooLong": "你的答案太长了，请缩短一点。",
+    "answerTooLate": "这道题已经结束，你的答案未被确认。",
+    "openedInOtherTab": "已在另一个标签页中打开",
     "kickedByManager": "你已被主持人移出游戏",
     "managerAlreadyConnected": "主持人已连接",
     "managerDisconnected": "主持人已断开连接",

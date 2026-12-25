@@ -28,6 +28,8 @@
     "gameFull": "This game is full",
     "invalidAnswer": "Invalid answer",
     "answerTextTooLong": "Your answer is too long. Shorten it a bit.",
+    "answerTooLate": "The question was already over. Your answer was not confirmed.",
+    "openedInOtherTab": "Opened in another tab",
     "kickedByManager": "You have been kicked by the manager",
     "managerAlreadyConnected": "Manager already connected",
     "managerDisconnected": "Manager disconnected",
