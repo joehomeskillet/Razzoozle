@@ -6,6 +6,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 
 import { EVENTS } from "@razzoozle/common/constants"
 import errorsDe from "../../../../locales/de/errors.json"
+import errorsFr from "../../../../locales/fr/errors.json"
 import gameDe from "../../../../locales/de/game.json"
 import commonDe from "../../../../locales/de/common.json"
 import { usePlayerStore } from "@razzoozle/web/features/game/stores/player"
@@ -344,7 +345,10 @@ beforeAll(async () => {
     fallbackLng: false,
     ns: ["game", "errors", "common"],
     defaultNS: "game",
-    resources: { de: { game: gameDe, errors: errorsDe, common: commonDe } },
+    resources: {
+      de: { game: gameDe, errors: errorsDe, common: commonDe },
+      fr: { errors: errorsFr },
+    },
   })
 })
 
@@ -364,7 +368,7 @@ beforeEach(() => {
   vi.stubGlobal("cancelAnimationFrame", doc.defaultView.cancelAnimationFrame)
 })
 
-afterEach(() => {
+afterEach(async () => {
   if (root) {
     act(() => {
       root?.unmount()
@@ -374,6 +378,9 @@ afterEach(() => {
   container = null
   usePlayerStore.getState().reset()
   vi.unstubAllGlobals()
+  if (i18n.language !== "de") {
+    await i18n.changeLanguage("de")
+  }
 })
 
 function mount(node: ReactNode) {
@@ -518,13 +525,23 @@ function alertNode(): DomNode | null {
   return findNode(container as DomNode, (node) => node.getAttribute("role") === "alert")
 }
 
+function studentSearchNode(): DomNode | null {
+  return findNode(container as DomNode, (node) => node.getAttribute("id") === "student-search")
+}
+
+function classNames(node: DomNode | null): string {
+  return `${node?.className ?? ""} ${node?.getAttribute("class") ?? ""}`
+}
+
 function expectLinkedClassError(message: string) {
   const error = classErrorNode()
   expect(error?.textContent).toBe(message)
   expect(error?.getAttribute("role")).toBe("alert")
+  expect(classNames(error)).toContain("text-status-offline-text")
   const slot = pinSlots()[0]
   expect(slot?.getAttribute("aria-describedby")).toBe("emoji-pin-error")
   expect(slot?.getAttribute("aria-invalid")).toBe("true")
+  expect(studentSearchNode()?.getAttribute("aria-describedby")).toBeNull()
   expectAttemptKept()
   expect(toastError).not.toHaveBeenCalled()
 }
@@ -659,6 +676,17 @@ describe("PlayerAuthPage error messages", () => {
     expect(classErrorNode()).not.toBe(firstAlert)
   })
 
+  it("retranslates a class rejection when the language changes", async () => {
+    beginClassAttempt()
+    fireClassError("errors:game.locked")
+    expectLinkedClassError(errorsDe.game.locked)
+
+    await act(async () => {
+      await i18n.changeLanguage("fr")
+    })
+    expect(classErrorNode()?.textContent).toBe(errorsFr.game.locked)
+  })
+
   it("keeps class mode for an empty roster and shows the server reason", () => {
     vi.stubGlobal("fetch", () => new Promise(() => {}))
     usePlayerStore.getState().join("game-1", { klassen: true, roster: [] })
@@ -669,17 +697,21 @@ describe("PlayerAuthPage error messages", () => {
     ).toBeNull()
     expect(container?.textContent).toContain(gameDe.classJoin.heading)
     expect(container?.textContent).toContain(gameDe.nameSelect.empty)
+    expect(studentSearchNode()?.getAttribute("aria-describedby")).toBeNull()
 
     fireClassError("errors:game.invalidCredentials")
     const generic = alertNode()
+    expect(generic?.getAttribute("id")).toBe("class-roster-error")
     expect(generic?.textContent).toBe(CLASS_GENERIC)
     expect(container?.textContent).not.toContain(errorsDe.game.invalidCredentials)
-    expect(`${generic?.className ?? ""} ${generic?.getAttribute("class") ?? ""}`).toContain(
-      "text-status-offline-text",
-    )
+    expect(classNames(generic)).toContain("text-status-offline-text")
+    expect(studentSearchNode()?.getAttribute("aria-describedby")).toBe("class-roster-error")
+    expect(studentSearchNode()?.getAttribute("aria-invalid")).toBe("true")
 
     fireClassError("errors:game.notFound")
+    expect(alertNode()?.getAttribute("id")).toBe("class-roster-error")
     expect(alertNode()?.textContent).toBe(errorsDe.game.notFound)
+    expect(studentSearchNode()?.getAttribute("aria-describedby")).toBe("class-roster-error")
     expect(toastError).not.toHaveBeenCalled()
     expect(socketHarness.emit).not.toHaveBeenCalled()
   })

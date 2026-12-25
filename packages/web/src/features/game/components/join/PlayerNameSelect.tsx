@@ -10,6 +10,7 @@ interface Props {
   value: number | null
   onChange: (studentId: number) => void
   disabled?: boolean
+  describedBy?: string
 }
 
 /**
@@ -21,7 +22,13 @@ interface Props {
  *
  * Already-joined rows are greyed out and not selectable.
  */
-const PlayerNameSelect = ({ roster, value, onChange, disabled = false }: Props) => {
+const PlayerNameSelect = ({
+  roster,
+  value,
+  onChange,
+  disabled = false,
+  describedBy,
+}: Props) => {
   const { t } = useTranslation()
   const [search, setSearch] = useState("")
   const [highlightedIndex, setHighlightedIndex] = useState<number | null>(null)
@@ -126,6 +133,8 @@ const PlayerNameSelect = ({ roster, value, onChange, disabled = false }: Props) 
           })}
           maxLength={40}
           disabled={disabled}
+          aria-invalid={describedBy ? true : undefined}
+          aria-describedby={describedBy}
           className={clsx(
             "w-full rounded-lg border border-[var(--border-hairline)] bg-[var(--surface)] px-4 py-3 text-ink placeholder:text-ink-subtle",
             "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]",

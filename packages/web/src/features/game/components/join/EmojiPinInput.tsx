@@ -360,7 +360,7 @@ const EmojiPinInput = ({ value, onChange, error, disabled = false }: Props) => {
         <div
           id="emoji-pin-error"
           role="alert"
-          className="mt-2 text-sm font-medium text-[var(--state-wrong)]"
+          className="mt-2 text-sm font-medium text-status-offline-text"
         >
           {error}
         </div>
