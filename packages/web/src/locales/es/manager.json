@@ -541,7 +541,7 @@
     "searchPlaceholder": "Buscar medios …",
     "noResults": "No hay medios que coincidan",
     "noResultsHint": "Ajusta la búsqueda o los filtros.",
-    "tooLarge": "El archivo es demasiado grande",
+    "tooLarge": "{{name}}: El archivo es demasiado grande",
     "uploadFailed": "Error al subir",
     "filters": {
       "all": "Todos",
@@ -788,7 +788,7 @@
       "previewPlaceholder": "La vista previa llegará pronto",
       "teamsRequiredHint": "Este modo funciona mejor con al menos dos equipos.",
       "skippedQuestions": "{{count}} preguntas no se pueden usar en este modo y se omitirán",
-      "lockedHint": "Bloqueado — actívalo en la pestaña Modo, en Modos de experiencia."
+      "lockedHint": "Bloqueado. Un admin puede activar los modos de experiencia en la pestaña Modo."
     }
   },
   "gameMode": {

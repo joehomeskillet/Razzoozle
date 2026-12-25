@@ -201,7 +201,7 @@ const buildQuestionValidator = (strict: boolean) => {
           )
           .transform((v) => (Array.isArray(v) ? v : [v]))
           .pipe(
-            z.array(nonNegI32("errors:quizz.invalidSolutionIndex", strict)),
+            z.array(i32Int("errors:quizz.invalidSolutionIndex", strict)),
           )
           .optional(),
         // Slider
@@ -322,6 +322,43 @@ const buildQuestionValidator = (strict: boolean) => {
           code: "custom",
           message: "errors:quizz.tooFewAnswers",
           path: ["answers"],
+        })
+      }
+
+      if (q.type !== "wortarten" && q.solutions) {
+        q.solutions.forEach((sol, i) => {
+          if (sol < 0) {
+            ctx.addIssue({
+              code: "custom",
+              message: "errors:quizz.invalidSolutionIndex",
+              path: ["solutions", i],
+            })
+          }
+        })
+      }
+
+      if (
+        strict &&
+        q.answers &&
+        (q.type === undefined ||
+          q.type === "choice" ||
+          q.type === "multiple-select" ||
+          q.type === "poll")
+      ) {
+        const seenAnswers = new Set<string>()
+        q.answers.forEach((answer, i) => {
+          // Case counts: "das Essen" and "das essen" are different answers in a spelling question.
+          const normalized = answer.trim()
+          if (!normalized) return
+          if (seenAnswers.has(normalized)) {
+            ctx.addIssue({
+              code: "custom",
+              message: "errors:quizz.duplicateAnswer",
+              path: ["answers", i],
+            })
+            return
+          }
+          seenAnswers.add(normalized)
         })
       }
 
@@ -546,7 +583,13 @@ const buildQuestionValidator = (strict: boolean) => {
           if (q.solutions) {
             const posCount = q.posSet.length
             q.solutions.forEach((sol, i) => {
-              if (sol < 0 || sol >= posCount) {
+              if (sol < 0) {
+                ctx.addIssue({
+                  code: "custom",
+                  message: "errors:quizz.wortartenMissingPos",
+                  path: ["solutions", i],
+                })
+              } else if (sol >= posCount) {
                 ctx.addIssue({
                   code: "custom",
                   message: "errors:quizz.invalidSolutionIndex",
@@ -581,6 +624,20 @@ const buildQuestionValidator = (strict: boolean) => {
               })
             }
             itemIds.add(item.id)
+          })
+          const itemLabels = new Set<string>()
+          q.items.forEach((item, i) => {
+            const normalized = item.label.trim()
+            if (!normalized) return
+            if (itemLabels.has(normalized)) {
+              ctx.addIssue({
+                code: "custom",
+                message: "errors:quizz.sequencingDuplicateLabel",
+                path: ["items", i, "label"],
+              })
+              return
+            }
+            itemLabels.add(normalized)
           })
           if (!q.correctOrder || q.correctOrder.length !== q.items.length) {
             ctx.addIssue({

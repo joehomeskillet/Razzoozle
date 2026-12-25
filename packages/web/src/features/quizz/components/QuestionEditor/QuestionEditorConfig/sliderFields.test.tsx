@@ -81,6 +81,12 @@ describe("slider number fields", () => {
     expect(describedHint()).toContain("quizz:slider.acceptedRange 0 4")
   })
 
+  it("shows the accepted decimal interval without floating-point noise", () => {
+    mountEditor(<QuestionEditorConfig />, [{ ...slider, min: 0, max: 1, correct: 0.3, step: 0.1 }])
+
+    expect(hasText("quizz:slider.acceptedRange 0.2 0.4")).toBe(true)
+  })
+
   it("accepts a decimal typed digit by digit and an empty field", () => {
     mountEditor(<QuestionEditorConfig />, [slider])
 

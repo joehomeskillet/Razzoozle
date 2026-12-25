@@ -77,7 +77,7 @@ const LabelRow = forwardRef<HTMLDivElement, LabelRowProps>(
       <div
         ref={ref}
         className={clsx(
-          "flex flex-col gap-2 sm:grid sm:grid-cols-[15rem_minmax(0,1fr)] sm:items-center sm:gap-x-4 sm:gap-y-1",
+          "flex flex-col gap-2 sm:grid sm:grid-cols-[15rem_minmax(0,1fr)] sm:items-start sm:gap-x-4 sm:gap-y-1",
           className
         )}
         id={id}

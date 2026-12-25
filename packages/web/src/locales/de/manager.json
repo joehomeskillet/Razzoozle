@@ -296,7 +296,7 @@
     "searchPlaceholder": "Medien durchsuchen …",
     "noResults": "Keine passenden Medien",
     "noResultsHint": "Suche oder Filter anpassen.",
-    "tooLarge": "Datei ist zu gross",
+    "tooLarge": "{{name}}: Datei ist zu gross",
     "uploadFailed": "Hochladen fehlgeschlagen",
     "filters": {
       "all": "Alle",
@@ -788,7 +788,7 @@
       "previewPlaceholder": "Vorschau folgt",
       "teamsRequiredHint": "Dieser Modus funktioniert am besten mit mindestens zwei Teams.",
       "skippedQuestions": "{{count}} Fragen können in diesem Modus nicht verwendet werden und werden übersprungen",
-      "lockedHint": "Gesperrt — im Tab «Modus» unter «Spielwelten» freischalten."
+      "lockedHint": "Gesperrt. Ein Admin kann Spielwelten im Tab «Modus» freischalten."
     }
   },
   "achievementsConfig": {

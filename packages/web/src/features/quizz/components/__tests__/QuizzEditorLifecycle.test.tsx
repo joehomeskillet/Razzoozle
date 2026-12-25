@@ -537,6 +537,9 @@ it("requires an explicit answer on a new question and after removing its marked 
   const first = descendants(container).find((node) => node.getAttribute("aria-label") === "quizz:markAnswerCorrectLabel A")!
   expect(first.getAttribute("aria-invalid")).toBe("true")
   expect(first.getAttribute("aria-describedby")).toBe(messages[0].getAttribute("id"))
+  expect(messages[0].getAttribute("role")).toBe("alert")
+  expect(propsOf(messages[0]).className).toContain("bg-status-offline-bg")
+  await vi.waitFor(() => expect(io.scrollSlide).toHaveBeenCalledWith(messages[0].getAttribute("id"), { block: "center" }))
   expect(io.toast.error).not.toHaveBeenCalled()
   expect(sent(EVENTS.QUIZZ.SAVE)).toEqual([])
 
@@ -2096,4 +2099,100 @@ it("opens an empty template draft with an editable first question", async () => 
   expect(io.updateTemplate).toHaveBeenCalledWith("draft", expect.objectContaining({
     questions: [question],
   }))
+})
+
+it("focuses the duplicate answer input even around an empty slot", async () => {
+  await mount("/manager/quizz/")
+  act(() => {
+    editor.setSubject(quizz.subject)
+    editor.updateQuestion(0, {
+      ...question,
+      type: "multiple-select",
+      answers: ["Igel", "", " Igel ", ""],
+      solutions: [0],
+    })
+  })
+
+  act(pressSave)
+
+  expect(sent(EVENTS.QUIZZ.SAVE)).toEqual([])
+  const duplicateInput = descendants(container).find(
+    (node) => node.getAttribute("data-testid") === "answer-input-2",
+  )!
+  expect(duplicateInput.getAttribute("aria-invalid")).toBe("true")
+  const desc = document.getElementById(duplicateInput.getAttribute("aria-describedby")!)
+  expect(desc?.textContent).toBe("Slide 1: errors:quizz.duplicateAnswer")
+  await vi.waitFor(() => expect(document.activeElement).toBe(duplicateInput))
+})
+
+it("focuses the duplicate sequencing item even after reordering", async () => {
+  await mount("/manager/quizz/")
+  act(() => {
+    editor.setSubject(quizz.subject)
+    editor.updateQuestion(0, {
+      ...question,
+      type: "sequencing",
+      items: [
+        { id: "a", label: "Mai" },
+        { id: "b", label: "Januar" },
+        { id: "c", label: " Mai " },
+      ],
+      correctOrder: ["b", "a", "c"],
+    })
+  })
+
+  act(pressSave)
+
+  expect(sent(EVENTS.QUIZZ.SAVE)).toEqual([])
+  const duplicateInput = descendants(container).find(
+    (node) => node.getAttribute("data-testid") === "sequencing-item-2",
+  )!
+  expect(duplicateInput.getAttribute("aria-invalid")).toBe("true")
+  const desc = document.getElementById(duplicateInput.getAttribute("aria-describedby")!)
+  expect(desc?.textContent).toBe("Slide 1: errors:quizz.sequencingDuplicateLabel")
+  await vi.waitFor(() => expect(document.activeElement).toBe(duplicateInput))
+})
+
+it("focuses an untagged active Wortarten word on save and normalizes disabled words to 0", async () => {
+  await mount("/manager/quizz/")
+  act(() => {
+    editor.setSubject(quizz.subject)
+    editor.updateQuestion(0, {
+      type: "wortarten",
+      question: "Bestimme",
+      sentence: "Die kleine Katze",
+      tokens: ["Die", "kleine", "Katze"],
+      posSet: ["Nomen", "Verb", "Adjektiv", "Artikel"],
+      solutions: [-1, -1, 0],
+      disabledTokens: [0],
+      cooldown: 5,
+      time: 30,
+    })
+  })
+
+  act(pressSave)
+
+  expect(sent(EVENTS.QUIZZ.SAVE)).toEqual([])
+  const missingSelect = descendants(container).find(
+    (node) => node.getAttribute("data-testid") === "wortarten-editor-pos-1",
+  )!
+  expect(missingSelect.getAttribute("aria-invalid")).toBe("true")
+  const desc = document.getElementById(missingSelect.getAttribute("aria-describedby")!)
+  expect(desc?.textContent).toBe("Slide 1: errors:quizz.wortartenMissingPos")
+  await vi.waitFor(() => expect(document.activeElement).toBe(missingSelect))
+
+  act(() => propsOf(missingSelect).onChange({ target: { value: "2" } }))
+  act(pressSave)
+
+  expect(sent(EVENTS.QUIZZ.SAVE)).toEqual([
+    expect.objectContaining({
+      questions: [
+        expect.objectContaining({
+          type: "wortarten",
+          solutions: [0, 2, 0],
+          disabledTokens: [0],
+        }),
+      ],
+    }),
+  ])
 })

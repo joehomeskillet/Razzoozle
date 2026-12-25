@@ -35,6 +35,10 @@ pub(crate) fn is_blank(s: &str) -> bool {
     s.chars().all(is_js_whitespace)
 }
 
+fn trim_js(s: &str) -> &str {
+    s.trim_matches(is_js_whitespace)
+}
+
 static WORD_LINK: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"\[([^\]\n]+)\]\([^()\n]*\)").unwrap());
 static WORD_EDGES: LazyLock<Regex> =
@@ -481,13 +485,30 @@ fn validate_parsed_question(question: &Question, writing: bool) -> Result<(), &'
         if answers.len() > 4 {
             return Err("errors:quizz.tooManyAnswers");
         }
+        if writing
+            && matches!(
+                question.r#type,
+                None | Some(QuestionType::Choice | QuestionType::MultipleSelect | QuestionType::Poll)
+            )
+        {
+            let mut seen = HashSet::with_capacity(answers.len());
+            for answer in answers {
+                // Case counts: "das Essen" and "das essen" are different answers in a spelling question.
+                let normalized = trim_js(answer);
+                if !normalized.is_empty() && !seen.insert(normalized) {
+                    return Err("errors:quizz.duplicateAnswer");
+                }
+            }
+        }
     }
 
-    // solutions (when present): non-negative i32 indices
-    if let Some(ref solutions) = question.solutions {
-        for &s in solutions {
-            if s < 0 {
-                return Err("errors:quizz.invalidSolutionIndex");
+    // solutions (when present): non-negative i32 indices (Wortarten checks -1 separately)
+    if !matches!(question.r#type, Some(QuestionType::Wortarten)) {
+        if let Some(ref solutions) = question.solutions {
+            for &s in solutions {
+                if s < 0 {
+                    return Err("errors:quizz.invalidSolutionIndex");
+                }
             }
         }
     }
@@ -718,7 +739,10 @@ fn validate_parsed_question(question: &Question, writing: bool) -> Result<(), &'
                 }
             }
             for &sol in solutions {
-                if sol < 0 || (sol as usize) >= pos_set.len() {
+                if sol < 0 {
+                    return Err("errors:quizz.wortartenMissingPos");
+                }
+                if (sol as usize) >= pos_set.len() {
                     return Err("errors:quizz.invalidSolutionIndex");
                 }
             }
@@ -737,6 +761,15 @@ fn validate_parsed_question(question: &Question, writing: bool) -> Result<(), &'
             for item in items {
                 if !item_ids.insert(item.id.as_str()) {
                     return Err("errors:quizz.sequencingDuplicateItemId");
+                }
+            }
+            if writing {
+                let mut item_labels = HashSet::with_capacity(items.len());
+                for item in items {
+                    let normalized = trim_js(&item.label);
+                    if !normalized.is_empty() && !item_labels.insert(normalized) {
+                        return Err("errors:quizz.sequencingDuplicateLabel");
+                    }
                 }
             }
             let order = match question.correct_order.as_ref() {
@@ -1351,6 +1384,85 @@ mod tests {
         assert_eq!(
             validate_and_normalize_question(&mut non_int_q),
             Err("errors:quizz.mathematikDecimalsRange")
+        );
+    }
+
+    #[test]
+    fn duplicate_answers_and_sequencing_labels_rejected_on_write_only() {
+        for q_type in [None, Some("choice"), Some("multiple-select"), Some("poll")] {
+            let mut q = json!({
+                "question": "Pick",
+                "answers": ["Igel", " Igel "],
+                "solutions": if q_type == Some("multiple-select") { json!([0, 1]) } else { json!([0]) },
+                "cooldown": 5,
+                "time": 20
+            });
+            if let Some(t) = q_type {
+                q["type"] = json!(t);
+            }
+            assert!(validate_question(&q).is_ok());
+            assert_eq!(
+                validate_and_normalize_question(&mut q),
+                Err("errors:quizz.duplicateAnswer")
+            );
+        }
+
+        let mut ms_one_sol = json!({
+            "question": "Pick",
+            "type": "multiple-select",
+            "answers": ["Igel", "Igel"],
+            "solutions": [0],
+            "cooldown": 5,
+            "time": 20
+        });
+        assert_eq!(
+            validate_and_normalize_question(&mut ms_one_sol),
+            Err("errors:quizz.duplicateAnswer")
+        );
+
+        let mut seq = json!({
+            "question": "Order",
+            "type": "sequencing",
+            "items": [
+                { "id": "a", "label": "Mai" },
+                { "id": "b", "label": " Mai " }
+            ],
+            "correctOrder": ["a", "b"],
+            "cooldown": 5,
+            "time": 20
+        });
+        assert!(validate_question(&seq).is_ok());
+        assert_eq!(
+            validate_and_normalize_question(&mut seq),
+            Err("errors:quizz.sequencingDuplicateLabel")
+        );
+
+        // Spelling questions compare answers that differ only in case.
+        let mut spelling = json!({
+            "question": "Which one is right?",
+            "answers": ["das Essen", "das essen"],
+            "solutions": [0],
+            "cooldown": 5,
+            "time": 20
+        });
+        assert!(validate_and_normalize_question(&mut spelling).is_ok());
+    }
+
+    #[test]
+    fn wortarten_negative_solution_reports_missing_pos() {
+        let mut q = json!({
+            "question": "Wortarten",
+            "type": "wortarten",
+            "sentence": "Die Katze",
+            "tokens": ["Die", "Katze"],
+            "posSet": ["Artikel", "Nomen"],
+            "solutions": [0, -1],
+            "cooldown": 5,
+            "time": 20
+        });
+        assert_eq!(
+            validate_and_normalize_question(&mut q),
+            Err("errors:quizz.wortartenMissingPos")
         );
     }
 }

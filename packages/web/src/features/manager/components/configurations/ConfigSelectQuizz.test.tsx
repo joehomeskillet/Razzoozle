@@ -1040,4 +1040,17 @@ describe("ConfigSelectQuizz — start option explanations (GK-06)", () => {
     expect(start).not.toContain("manager:quizz.startGame")
     expect(html).toContain('data-action-key="play-start"')
   })
+
+  it("keeps experienceMode.lockedHint role-safe across all six locales without Eszett", async () => {
+    const locales = ["de", "en", "es", "fr", "it", "zh"] as const
+    for (const locale of locales) {
+      const mod = await import(`@razzoozle/web/locales/${locale}/manager.json`)
+      const hint: string = mod.default.selectQuizz.experienceMode.lockedHint
+      expect(hint.length).toBeGreaterThan(10)
+      expect(hint).toMatch(/admin|管理员/i)
+    }
+    const deMod = await import("@razzoozle/web/locales/de/manager.json")
+    expect(deMod.default.selectQuizz.experienceMode.lockedHint).not.toContain("ß")
+    expect(deMod.default.selectQuizz.experienceMode.lockedHint).not.toContain("Gesperrt —")
+  })
 })

@@ -1,6 +1,6 @@
 import { isUnscoredQuestionType } from "@razzoozle/common/constants"
 import type { Question } from "@razzoozle/common/types/game"
-import { decimalPlaces, sliderNearestTarget } from "@razzoozle/common/utils/slider"
+import { sliderNearestTarget, sliderToleranceRange } from "@razzoozle/common/utils/slider"
 import AlertDialog from "@razzoozle/web/components/AlertDialog"
 import Input from "@razzoozle/web/components/Input"
 import ConfigField from "@razzoozle/web/features/quizz/components/QuestionEditor/QuestionEditorConfig/ConfigField"
@@ -196,21 +196,9 @@ const QuestionEditorConfig = ({ excludeTypes, section, issue }: QuestionEditorCo
     : undefined
   const offGridHintId = `${sliderErrorId}-off-grid`
   const acceptedRangeId = `${sliderErrorId}-accepted-range`
-  const acceptedRange = (() => {
-    if (currentType !== "slider" || min == null || max == null || correct == null ||
-      min >= max || correct < min || correct > max || (step ?? 1) <= 0 ||
-      Math.max(Math.abs(min), Math.abs(max), step ?? 0) > Number.MAX_SAFE_INTEGER) return
-
-    // Rust scores against 5% of the range or one explicitly authored step.
-    const tolerance = Math.max((max - min) * 0.05, step ?? 0)
-    const digits = Math.max(decimalPlaces(min) + 2, decimalPlaces(max) + 2,
-      decimalPlaces(correct), decimalPlaces(step ?? 0))
-    const round = (value: number) => digits > 100 ? value : Number(value.toFixed(digits))
-    return {
-      min: round(Math.max(min, correct - tolerance)),
-      max: round(Math.min(max, correct + tolerance)),
-    }
-  })()
+  const acceptedRange = currentType === "slider" && min != null && max != null && correct != null
+    ? sliderToleranceRange(min, max, correct, step)
+    : undefined
 
   const issueProps = (field: string) => ({
     name: field,
