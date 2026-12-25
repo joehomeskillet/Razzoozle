@@ -69,11 +69,11 @@ export function AnswerRevealPanel({
       )}
 
       {variant === "text" && text && (
-        <div className={`${contentClasses} font-semibold`}>{text}</div>
+        <div className={`${contentClasses} text-center font-semibold wrap-anywhere`}>{text}</div>
       )}
 
       {variant === "number" && text && (
-        <div className={`${contentClasses} font-semibold tabular-nums`}>
+        <div className={`${contentClasses} text-center font-semibold wrap-anywhere tabular-nums`}>
           {text}
         </div>
       )}
@@ -102,7 +102,7 @@ export function AnswerRevealPanel({
           }
         >
           {pairs.map((pair, idx) => (
-            <div key={idx} className={compactPairs ? "min-w-0 wrap-anywhere" : "flex flex-wrap items-center gap-2 wrap-anywhere"}>
+            <div key={idx} className={compactPairs ? "min-w-0 wrap-anywhere" : "flex flex-wrap items-center justify-center gap-2 wrap-anywhere"}>
               <span className="font-semibold">{pair.token}</span>
               <span className="opacity-50"> · </span>
               <span className={isPresenter ? "opacity-70" : "text-sm opacity-70"}>{pair.pos}</span>
