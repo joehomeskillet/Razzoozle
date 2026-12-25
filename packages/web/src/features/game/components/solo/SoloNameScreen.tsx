@@ -17,12 +17,13 @@ function parseName(value: string) {
 interface NameScreenProps {
   subject: string
   hint?: string
+  studyAction?: React.ReactNode
   /** Stored name the server refuses. The quiz is over, only the score waits. */
   invalidName?: string
   onStart: (name: string) => void
 }
 
-const NameScreen = ({ subject, hint, invalidName, onStart }: NameScreenProps) => {
+const NameScreen = ({ subject, hint, studyAction, invalidName, onStart }: NameScreenProps) => {
   const correcting = invalidName !== undefined
   const [name, setName] = useState(invalidName ?? "")
   const [errorKey, setErrorKey] = useState(correcting ? parseName(invalidName).errorKey : null)
@@ -110,6 +111,7 @@ const NameScreen = ({ subject, hint, invalidName, onStart }: NameScreenProps) =>
           >
             {t(correcting ? "common:submit" : "game:startGame")}
           </Button>
+          {studyAction}
         </form>
       </motion.div>
     </section>

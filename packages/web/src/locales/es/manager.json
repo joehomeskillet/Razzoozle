@@ -732,6 +732,8 @@
   },
   "selectQuizz": {
     "copySoloLink": "Copiar enlace solo",
+    "copyStudyLink": "Copiar enlace de estudio",
+    "studyLinkHint": "Los niños no pueden ver las respuestas si el cuestionario es privado, hay una tarea con nota abierta o hay una partida en directo.",
     "meta": {
       "questions": "Preguntas",
       "questions_one": "{{count}} pregunta",

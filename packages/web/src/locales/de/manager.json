@@ -732,6 +732,8 @@
   },
   "selectQuizz": {
     "copySoloLink": "Solo-Link kopieren",
+    "copyStudyLink": "Lern-Link kopieren",
+    "studyLinkHint": "Kinder sehen keine Lösungen, wenn das Quiz privat ist, ein bewerteter Auftrag offen ist oder ein Live-Spiel läuft.",
     "meta": {
       "questions_one": "{{count}} Frage",
       "questions_other": "{{count}} Fragen",

@@ -828,6 +828,9 @@
     "markedOnScreen": "Los objetivos también están marcados en la pantalla principal."
   },
   "study": {
+    "assignmentOpen": "Este cuestionario forma parte de una tarea. Cuando termine la tarea, podrás estudiar aquí.",
+    "gameLive": "Un grupo está jugando ahora con este cuestionario. Cuando acabe la partida, podrás estudiar aquí.",
+    "denied": "Ahora no puedes ver las respuestas. Puedes jugar por tu cuenta.",
     "badge": "Estudiar",
     "progress": "Pregunta {{n}} de {{total}}",
     "correctAnswer": "Respuesta correcta",

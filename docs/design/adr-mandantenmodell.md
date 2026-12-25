@@ -52,9 +52,9 @@ Jede Phase in einer separaten Welle. Keine Parallel-Implementierung von Phase 0 
 ```
 HTTP:
   POST /api/login                    ← Rollenstring; keine org_id
-  GET  /api/quizzes                  ← Alle IDs, keine Sichtbarkeitsfilter
+  GET  /api/quizzes                  ← Öffentlich nur public, angemeldet zusätzlich eigene IDs
   GET  /api/quizzes/{id}             ← Keine Ownership-Prüfung
-  GET  /api/quizzes/{id}/study       ← Lösungen ohne Gating
+  GET  /api/quizz/{id}/study         ← Gemeinsame Freigabe für Lösungen gemäss §4.1
   POST /api/assignments              ← Quiz-Owner nicht geprüft
   POST /api/assignments/{id}/score   ← solo_sessions.token nicht konsumiert
   GET  /api/assignment/:id           ← Capability-URL, keine Rate-Limits
@@ -91,7 +91,7 @@ Socket:
 
 | Kontext | Aktion | Bindung |
 |---------|--------|---------|
-| Öffentlicher Quiz-Link | `quiz.read` (Metadaten) + evtl. `quiz.study` | Nur wenn Quiz explizit `public` + Study-Freigabe |
+| Quiz-ID im Solo- oder Lern-Link | `quiz.study` | Freigabe nach §4.1 ohne Anmeldung |
 | Assignment über Capability-URL | `assignment.read` (Metadaten) | Nur 48-Bit UUID gekürzt (Capability) |
 
 ---
@@ -107,11 +107,21 @@ Socket:
 | **`teacher`** | `quiz.create` | org_id | Neue Quiz | ALLOW |
 | **`teacher`** | `quiz.manage`, `quiz.share` | org_id | Quiz.owner_user_id == actor.user_id | ALLOW |
 | **`teacher`** | `quiz.assign` | org_id | Quiz.visibility ∈ {org, private} + owner_org_id == actor.org_id | ALLOW |
-| **`co_teacher`** | `quiz.read`, `quiz.study` | org_id + Klasse | Klasse.co_teachers enthält actor | ALLOW |
-| **`student`** | `quiz.read` (Metadaten) | org_id + Klasse | Zugewiesen via Assignment + visibility `study` enabled | ALLOW |
-| **`student`** | `quiz.study` | org_id + Klasse | Zugewiesen via Assignment + visibility `study` enabled | ALLOW |
-| **`anonymous`** | `quiz.read`, `quiz.study` | Capability-Link | Quiz.visibility == `public` + share_token gültig | ALLOW |
+| **`co_teacher`** | `quiz.read` | org_id + Klasse | Klasse.co_teachers enthält actor | ALLOW |
+| **`student`** | `quiz.read` (Metadaten) | org_id + Klasse | Zugewiesen via Assignment | ALLOW |
+| **`anonymous`** | `quiz.read` (Übersicht) | Öffentlich | Quiz.visibility == `public` | ALLOW |
+| Eigentümer und Admin | `quiz.study` | Verwaltetes Quiz | Auch bei `private`, offenem Auftrag und laufendem Spiel | ALLOW |
+| Alle anderen, auch Gäste | `quiz.study` | Bekannte Quiz-ID | `public`, `link` oder `org`, kein offener bewerteter Auftrag und kein laufendes Live-Spiel mit diesem Quiz | ALLOW |
 | Alle | Andere Actions | — | — | DENY |
+
+**Entscheid vom 25.12.2026.** Die Freigabe gilt für den Lernmodus und die Lösung nach einer falschen Solo-Antwort.
+`may_see_solutions` in `rust/server/src/http/solo.rs` prüft beide Anfragen sowie das Feld `studyAllowed` beim Solo-Start und beim Speichern des Solo-Ergebnisses.
+Dieses Feld steuert nur die Schaltfläche. Der Server prüft den Zugriff bei jeder Ausgabe von Lösungen erneut.
+Bei einem Datenbankfehler gibt es keine Freigabe. Ohne Verwaltungsrecht sperren auch fehlende oder unbekannte Sichtbarkeit.
+Ein Auftrag ohne Frist bleibt offen. Bei einer Frist gilt er erst nach deren Ablauf als geschlossen.
+Der Warteraum zählt bereits zum Spiel. Nach Spielende sperrt der Eintrag in der Registry das Lernen nicht mehr.
+Bei einer vorübergehenden Sperre antwortet der Lernmodus mit HTTP 403 und `assignment_open` oder `game_live`.
+Die öffentliche Übersicht enthält weiterhin nur `public`. Ein Auftrag nennt die Quiz-ID im Link und im Feld `quizzId`.
 
 ### 4.2 Assignment-Ressource
 
@@ -268,7 +278,7 @@ let ctx = extract_auth_context(&headers, &state.db_pool).await?;
 let resource = fetch_resource(resource_id, &state.db_pool).await?;
 
 // Central decision
-let decision = authorize(&ctx, &Action::Quiz(QuizAction::Study), &resource, &state.db_pool).await;
+let decision = authorize(&ctx, &Action::Quiz(QuizAction::Read), &resource, &state.db_pool).await;
 
 match decision {
     Decision::Allow => Ok(Json(resource.data())),
@@ -310,8 +320,12 @@ Router (hauptrouter/mod.rs)
   ├─ Route Gruppe: /api/quizzes
   │    ├─ GET / (→ authorize(actor, quiz.read))
   │    ├─ GET /:id (→ authorize(actor, quiz.read))
-  │    ├─ GET /:id/study (→ authorize(actor, quiz.study))
   │    └─ POST / (→ authorize(actor, quiz.create))
+  ├─ Route Gruppe: /api/quizz/:id
+  │    ├─ GET /solo (studyAllowed)
+  │    ├─ POST /solo-score (aktualisiert studyAllowed ausser bei Aufträgen)
+  │    ├─ GET /study (Freigabe nach §4.1)
+  │    └─ POST /check-answer (correctAnswer nach §4.1)
   ├─ Route Gruppe: /api/assignments
   │    └─ POST /:id/score (→ authorize + consume studentToken)
   └─ ...
@@ -345,7 +359,7 @@ Phase 2: Quiz-Sichtbarkeit (#859) (2 WPs)
   │   Abhängig von: WP-0, WP-1
   │   Output: Quiz.visibility column + Enum
   │
-  └─ WP-2b: Quiz-Endpunkte (GET /api/quizzes, /study) schließen authorize() an
+  └─ WP-2b: Sichtbarkeit im Index und Freigabe der Lösungen nach §4.1
       Abhängig von: WP-2a
       Tests: Cross-Owner negativ (fremder Teacher → DENY), Sichtbarkeits-Matix
 
@@ -433,7 +447,7 @@ Richtlinie: Wenn eine Datei >150 LOC Delta wächst → in Sub-WPs aufteilen (z. 
 | Parallele Assignment-Submits mit `maxAttempts=1` | Genau 1 Accept | Integration Test: N requests gleichzeitig, nur 1 kommt durch |
 | Student konsumiert Token zweimal | 2. Versuch DENY | Token-Consumption Test: 1. gültig, 2. verbraucht → DENY |
 | Deaktivierter Student versucht Submission | DENY | Student Deaktivierung → revoke token → DENY |
-| Anonymous über öffentlichen Link | READ nur | Capability-Test: public quiz + study disabled → read OK, study DENY |
+| Gast mit Quiz-ID während eines Auftrags oder Live-Spiels | Keine Lösungen | Lernmodus gesperrt, falsche Solo-Antwort ohne `correctAnswer` |
 | Legacy `client_id` ohne Session | DENY | Socket Test: alter client_id + kein session_token → DENY |
 
 ---

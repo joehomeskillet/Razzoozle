@@ -11,12 +11,14 @@ import { FillBlankDisplay } from "@razzoozle/web/features/game/components/displa
 import { MatchingDisplay } from "@razzoozle/web/features/game/components/displays/MatchingDisplay"
 import { SequencingDisplay } from "@razzoozle/web/features/game/components/displays/SequencingDisplay"
 import { AnswerRevealPanel } from "@razzoozle/web/features/game/components/stage/AnswerRevealPanel"
+import { fetchWithAuth } from "@razzoozle/web/lib/api"
 import { createFileRoute, useNavigate, useParams } from "@tanstack/react-router"
 import { Check } from "lucide-react"
 import { useEffect, useState, type CSSProperties } from "react"
 import { useTranslation } from "react-i18next"
 
 type StudyQuestion = Question & { explanation?: string }
+type StudyError = "statusError" | "networkError" | "game:study.assignmentOpen" | "game:study.gameLive" | "game:study.denied"
 
 const StudyPage = () => {
   const { id } = useParams({ from: "/quizz/$id/study" })
@@ -25,7 +27,7 @@ const StudyPage = () => {
   const [subject, setSubject] = useState("")
   const [questions, setQuestions] = useState<StudyQuestion[]>([])
   const [index, setIndex] = useState(0)
-  const [error, setError] = useState<"statusError" | "networkError" | null>(null)
+  const [error, setError] = useState<StudyError | null>(null)
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
@@ -34,9 +36,14 @@ const StudyPage = () => {
     setError(null)
     ;(async () => {
       try {
-        const res = await fetch(`/api/quizz/${id}/study`)
+        const res = await fetchWithAuth(`/api/quizz/${encodeURIComponent(id)}/study`, { cache: "no-store" })
         if (!res.ok) {
-          if (!cancelled) setError("statusError")
+          const reason = res.status === 403 ? await res.text() : ""
+          if (cancelled) return
+          if (reason === "assignment_open") setError("game:study.assignmentOpen")
+          else if (reason === "game_live") setError("game:study.gameLive")
+          else if (res.status === 403) setError("game:study.denied")
+          else setError("statusError")
           return
         }
         const data = (await res.json()) as {
@@ -61,8 +68,13 @@ const StudyPage = () => {
 
   if (loading) return <Loader className="mx-auto h-20" />
   const q = questions[index]
-  const goHome = () => void navigate({ to: "/" })
+  const backToSolo = (
+    <Button variant="stage" className="shrink-0" onClick={() => void navigate({ to: "/quizz/$id/solo", params: { id } })}>
+      {t("game:solo.play")}
+    </Button>
+  )
   if (error || !q) {
+    const blocked = error && error !== "statusError" && error !== "networkError"
     return (
       <section className="flex min-h-dvh flex-col items-center justify-center gap-4 bg-field-cream px-6 text-center">
         <p
@@ -70,9 +82,11 @@ const StudyPage = () => {
           data-testid={error ? "study-error" : "study-empty"}
           role={error ? "alert" : "status"}
         >
-          {error ? t(`errors:game.${error}`) : t("game:study.empty")}
+          {blocked ? t(error) : error ? t(`errors:game.${error}`) : t("game:study.empty")}
         </p>
-        <Button onClick={goHome}>{t("common:home")}</Button>
+        {blocked ? backToSolo : (
+          <Button onClick={() => void navigate({ to: "/" })}>{t("common:home")}</Button>
+        )}
       </section>
     )
   }
@@ -131,9 +145,7 @@ const StudyPage = () => {
           </p>
           <h1 className="max-w-full text-lg font-bold wrap-anywhere hyphens-auto">{subject}</h1>
         </div>
-        <Button variant="stage" className="shrink-0" onClick={goHome}>
-          {t("common:home")}
-        </Button>
+        {backToSolo}
       </header>
 
       <p className="text-sm opacity-70" data-testid="study-progress">

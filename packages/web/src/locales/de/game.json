@@ -827,6 +827,9 @@
     "markedOnScreen": "Die Ziele sind auch vorne markiert."
   },
   "study": {
+    "assignmentOpen": "Dieses Quiz gehört noch zu einem Auftrag. Wenn der Auftrag vorbei ist, kannst du hier lernen.",
+    "gameLive": "Mit diesem Quiz spielt gerade eine Gruppe. Nach dem Spiel kannst du hier lernen.",
+    "denied": "Du kannst hier gerade keine Lösungen sehen. Du kannst aber alleine spielen.",
     "badge": "Lernen",
     "progress": "Frage {{n}} von {{total}}",
     "correctAnswer": "Richtige Antwort",

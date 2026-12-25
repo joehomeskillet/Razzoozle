@@ -83,7 +83,6 @@ mod tests {
 
         assert!(authorize(&admin_ctx, &Action::Quiz(QuizAction::Read), &quiz).is_allow());
         assert!(authorize(&admin_ctx, &Action::Quiz(QuizAction::Manage), &quiz).is_allow());
-        assert!(authorize(&admin_ctx, &Action::Quiz(QuizAction::Study), &quiz).is_allow());
     }
 
     #[test]

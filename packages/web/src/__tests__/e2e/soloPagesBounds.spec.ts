@@ -175,6 +175,14 @@ async function open(page: Page, path: string, colorPrimary?: string) {
       body: '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200"><circle cx="100" cy="100" r="50"/></svg>',
     })
     if (url.pathname === "/api/quizz/demo/study") return route.fulfill({ json: { subject, questions: study } })
+    if (url.pathname === "/api/quizz/learn/solo") return route.fulfill({ json: { subject, questions: [choice], studyAllowed: true } })
+    if (url.pathname === "/api/quizz/learn/study") return route.fulfill({ json: { subject, questions: study } })
+    if (url.pathname === "/api/quizz/learn/check-answer") return route.fulfill({ json: { correct: false, points: 0, correctAnswer: "Paris" } })
+    if (url.pathname === "/api/quizz/learn/solo-score") return route.fulfill({ json: { leaderboard: [], studyAllowed: true } })
+    if (url.pathname === "/api/quizz/locked/solo") return route.fulfill({ json: { subject, questions: [choice], studyAllowed: false } })
+    if (url.pathname === "/api/quizz/locked/study") return route.fulfill({ status: 403, body: "assignment_open" })
+    if (url.pathname === "/api/quizz/live/study") return route.fulfill({ status: 403, body: "game_live" })
+    if (url.pathname === "/api/quizz/live/solo") return route.fulfill({ json: { subject, questions: [choice], studyAllowed: false } })
     if (url.pathname === "/api/assignment/example") return route.fulfill({ json: { id: "example", quizzId: "missing" } })
     if (url.pathname === "/api/assignment/long") return route.fulfill({ json: { id: "long", quizzId: "long" } })
     if (url.pathname === "/api/quizz/long/solo") return route.fulfill({ json: { subject, questions: [{ ...choice, question: longQuestion }] } })
@@ -183,6 +191,10 @@ async function open(page: Page, path: string, colorPrimary?: string) {
     return route.fulfill({ status: 404, json: {} })
   })
   await page.goto("https://solo-fixture.invalid/")
+  await renderPage(page, path, colorPrimary)
+}
+
+async function renderPage(page: Page, path: string, colorPrimary?: string) {
   await page.addStyleTag({ content: fixture.css })
   await page.addScriptTag({ type: "module", content: fixture.js })
   await page.waitForFunction(() => "renderPage" in window)
@@ -369,8 +381,8 @@ for (const [width, height, deviceScaleFactor] of [[375, 667, 2], [390, 844, 3], 
     test("study answers, navigation and card outline", async ({ page }) => {
       await open(page, "/quizz/demo/study")
       await checkTitle(page)
-      const home = page.getByRole("button", { name: common.home })
-      const rect = await home.boundingBox()
+      const solo = page.getByRole("button", { name: game.solo.play })
+      const rect = await solo.boundingBox()
       expect(rect!.x + rect!.width).toBeLessThanOrEqual(width - 16)
       const card = page.getByTestId("study-question").locator("..")
       expect(await card.evaluate(el => {
@@ -494,6 +506,60 @@ for (const [width, height, deviceScaleFactor] of [[375, 667, 2], [390, 844, 3], 
     }
 
     if (width === 375 || width === 390 || width === 440) {
+      test("study opens from solo start and finish and returns to the same quiz", async ({ page }) => {
+        await open(page, "/quizz/learn/solo")
+        const learn = page.getByRole("button", { name: game.study.badge, exact: true })
+        await checkVisible(learn)
+        await page.reload()
+        await renderPage(page, "/quizz/learn/solo")
+        await checkVisible(learn)
+        for (const screen of ["start", "finish"]) {
+          if (screen === "finish") {
+            await page.getByRole("textbox").fill("Lena")
+            await page.getByRole("button", { name: game.startGame }).click()
+            await page.getByTestId("solo-choice-tile-1").click()
+            await expect(page.getByTestId("solo-solution")).toContainText("Paris")
+            await page.getByRole("button", { name: game.solo.finish }).click()
+            await expect(page.getByTestId("solo-finished-restart")).toBeEnabled()
+            await learn.scrollIntoViewIfNeeded()
+            await checkVisible(learn)
+          }
+          expect((await learn.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+          await learn.click()
+          await expect(page.getByTestId("study-correct")).toContainText("Paris")
+          await page.getByRole("button", { name: game.solo.play }).click()
+          await expect(learn).toBeVisible()
+        }
+      })
+
+      for (const [id, studyAllowed] of [["learn", false], ["live", true]] as const) {
+        test(`solo finish ${studyAllowed ? "shows" : "hides"} study when access changes during play`, async ({ page }) => {
+          await open(page, `/quizz/${id}/solo`)
+          const learn = page.getByRole("button", { name: game.study.badge, exact: true })
+          await page.getByRole("textbox").fill("Lena")
+          await expect(learn).toHaveCount(studyAllowed ? 0 : 1)
+          await page.getByRole("button", { name: game.startGame }).click()
+          await page.getByTestId("solo-choice-tile-1").click()
+          const leaderboard = [{ playerName: "Lena", score: 100, answeredAt: "2026-12-25" }]
+          await page.route("**/solo-score", route => route.fulfill({ json: { leaderboard, studyAllowed } }))
+          await page.getByRole("button", { name: game.solo.finish }).click()
+          await expect(page.getByTestId("solo-finished-leaderboard")).toContainText("Lena")
+          await expect(learn).toHaveCount(studyAllowed ? 1 : 0)
+        })
+      }
+
+      for (const [id, message] of [["locked", game.study.assignmentOpen], ["live", game.study.gameLive]]) {
+        test(`study explains the ${id} restriction and hides the solo action`, async ({ page }) => {
+          await open(page, `/quizz/${id}/study`)
+          await expect(page.getByRole("alert")).toHaveText(message)
+          const back = page.getByRole("button", { name: game.solo.play })
+          await checkVisible(back)
+          await back.click()
+          await expect(page.getByRole("textbox")).toBeVisible()
+          await expect(page.getByRole("button", { name: game.study.badge })).toHaveCount(0)
+        })
+      }
+
       for (const [badge, path] of [[game.badge.solo, "/quizz/long/solo"], [game.badge.assignment, "/quizz/long/assignment/long"]] as const) {
         test(`the points on ${path} clear the header and a long question`, async ({ page }) => {
           await page.emulateMedia({ reducedMotion: "no-preference" })

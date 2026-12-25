@@ -828,6 +828,9 @@
     "markedOnScreen": "The targets are also marked on the main screen."
   },
   "study": {
+    "assignmentOpen": "This quiz is part of an assignment. You can study here when the assignment ends.",
+    "gameLive": "A group is playing this quiz right now. You can study here when the game ends.",
+    "denied": "You can’t see the answers here right now. You can still play on your own.",
     "badge": "Study",
     "progress": "Question {{n}} of {{total}}",
     "correctAnswer": "Correct answer",

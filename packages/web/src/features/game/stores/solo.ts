@@ -10,6 +10,7 @@
 import type { SequencingItem, SoloCheckAnswerResponse, SoloQuestion, SoloScoreEntry } from "@razzoozle/common/types/game"
 import { mergeAchievementsConfig } from "@razzoozle/common/achievements"
 import { storedNameIssues, trimWhiteSpace } from "@razzoozle/common/validators/storedName"
+import { fetchWithAuth } from "@razzoozle/web/lib/api"
 import { v4 as uuid } from "uuid"
 import { create } from "zustand"
 
@@ -110,6 +111,7 @@ export interface SoloQuestionResult {
 
 interface SoloState {
   quizzId: string | null
+  studyAllowed: boolean
   mode: SoloMode
   assignmentId?: string
   submissionId?: string
@@ -166,6 +168,7 @@ interface SoloState {
 
 const initialState = {
   quizzId: null,
+  studyAllowed: false,
   mode: "ranked" as SoloMode,
   assignmentId: undefined,
   submissionId: undefined,
@@ -243,6 +246,8 @@ function loadSoloProgress(
     // being opened right now — a stand from quiz A must never surface in B.
     if (parsed.quizzId !== quizzId) return null
     if (storedRunMode(parsed) !== mode || parsed.assignmentId !== assignmentId) return null
+    // Reload the solo start screen so the server can refresh study access.
+    if (mode === "ranked" && !assignmentId && parsed.phase === "name" && parsed.answers.length === 0) return null
     // Nothing left to play: only resumePendingScore() brings back a finished run.
     if (parsed.phase === "finished") return null
     if (!Array.isArray(parsed.questions) || parsed.questions.length === 0) return null
@@ -470,6 +475,7 @@ export const useSoloStore = create<SoloState>((set, get) => ({
         mode,
         assignmentId,
         submissionId: saved.submissionId ?? uuid(),
+        studyAllowed: false,
         subject: saved.subject,
         questions: saved.questions,
         currentIndex: saved.currentIndex,
@@ -501,6 +507,7 @@ export const useSoloStore = create<SoloState>((set, get) => ({
     }
     set({
       phase: "loading",
+      studyAllowed: false,
       error: null,
       quizzId: id,
       mode,
@@ -517,7 +524,8 @@ export const useSoloStore = create<SoloState>((set, get) => ({
 
     try {
       const url = `/api/quizz/${encodeURIComponent(id)}/solo`
-      const res = signal ? await fetch(url, { signal }) : await fetch(url)
+      const request = assignmentId ? fetch : fetchWithAuth
+      const res = signal ? await request(url, { signal }) : await request(url)
       if (isStaleLoad()) return
       if (!res.ok) {
         const body = await res.json().catch(() => ({}))
@@ -528,10 +536,11 @@ export const useSoloStore = create<SoloState>((set, get) => ({
         })
         return
       }
-      const data = (await res.json()) as { subject: string; questions: SoloQuestion[] }
+      const data = (await res.json()) as { subject: string; questions: SoloQuestion[]; studyAllowed?: boolean }
       if (isStaleLoad()) return
       set({
         subject: data.subject,
+        studyAllowed: data.studyAllowed === true,
         questions: data.questions,
         currentIndex: 0,
         totalPoints: 0,
@@ -606,7 +615,8 @@ export const useSoloStore = create<SoloState>((set, get) => ({
     const timeout = new AbortController()
     const timeoutId = setTimeout(() => timeout.abort(), SOLO_CHECK_ANSWER_TIMEOUT_MS)
     try {
-      const res = await fetch(`/api/quizz/${encodeURIComponent(id)}/check-answer`, {
+      const request = get().assignmentId ? fetch : fetchWithAuth
+      const res = await request(`/api/quizz/${encodeURIComponent(id)}/check-answer`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         signal: timeout.signal,
@@ -716,7 +726,7 @@ export const useSoloStore = create<SoloState>((set, get) => ({
         lastAchievements: [],
       })
     } else {
-      set({ phase: "finished" })
+      set({ phase: "finished", studyAllowed: false })
     }
   },
 
@@ -756,7 +766,8 @@ export const useSoloStore = create<SoloState>((set, get) => ({
     try {
       const url = `/api/quizz/${encodeURIComponent(id)}/solo-score`
 
-      const res = await fetch(url, {
+      const request = assignmentId ? fetch : fetchWithAuth
+      const res = await request(url, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         signal: timeout.signal,
@@ -785,10 +796,12 @@ export const useSoloStore = create<SoloState>((set, get) => ({
         // submitted so a retry never inserts a duplicate row.
         const data = (await res.json().catch(() => ({}))) as {
           leaderboard?: SoloScoreEntry[]
+          studyAllowed?: boolean
         } | null
         if (isStaleFinish()) return
         set({
           ...(Array.isArray(data?.leaderboard) ? { leaderboard: data.leaderboard } : {}),
+          studyAllowed: data?.studyAllowed === true,
           submitError: null,
           isSubmittingScore: false,
         })
