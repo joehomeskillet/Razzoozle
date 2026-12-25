@@ -180,6 +180,7 @@
 @theme inline {
   --color-brand-primary: var(--color-primary);
   --color-primary-contrast-text: var(--primary-contrast-text);
+  --color-primary-readable: var(--primary-readable);
   --color-button-danger: var(--button-danger);
   --color-primary-hover: var(--primary-hover);
   --color-primary-pressed: var(--primary-pressed);
@@ -214,6 +215,7 @@
 /* Defaults overridden at runtime by the theme (features/theme/apply.ts). */
 :root {
   --primary-contrast-text: white;
+  --primary-readable: var(--color-field-ink);
   --answer-1: #e69f00;
   --answer-2: #56b4e9;
   --answer-3: #3dbfa0;
@@ -292,17 +294,15 @@
   /*
    * Derived accent tokens — globally available (not just inside the console).
    * `color-mix()` re-evaluates at paint, so they track the runtime-themed
-   * `--color-primary` automatically with no JS. `--accent-contrast` darkens the
-   * accent just enough that white text + filled icons stay AA-legible even when
-   * the themed primary is a light color (e.g. #ff9900 ~2.6:1 on white). Mirrored
-   * by features/manager/components/console/tokens.css for the console shell.
+   * `--color-primary` automatically. applyTheme selects field ink when the
+   * darkened accent is too light. The console shell has its own fixed accent.
    */
   --accent-tint: color-mix(in srgb, var(--color-primary), white 88%);
-  --accent-contrast: color-mix(
+  --accent-contrast: var(--accent-contrast-fallback, color-mix(
     in srgb,
     color-mix(in srgb, var(--color-primary), black 34%),
     #1f2937 12%
-  );
+  ));
 
   /* Star Brand backdrop tints — derived from --brand-star-bubble-* (re-evaluate
      at paint via color-mix, same precedent as --accent-tint above). */
@@ -319,7 +319,7 @@
   --status-pending-text: #92400e;
 }
 
-/* Keep the primary theme colour at rest. Older browsers use ink for hover and press. */
+/* Before applyTheme, ink is a safe interaction fill for the default white text. */
 :root {
   --button-danger: var(--status-offline-text);
   --primary-hover: var(--ink);
@@ -333,6 +333,8 @@
   }
 }
 .console-shell {
+  --primary-hover: var(--ink);
+  --primary-pressed: var(--ink);
   --button-danger: var(--status-offline-bg);
   --danger-hover: var(--surface-2);
   --danger-pressed: var(--surface-4);
@@ -353,16 +355,13 @@
 /* Keep hover defaults above rest utilities and below explicit hover/active utilities. */
 @layer utilities {
   @media (hover: hover) {
-    button.button-primary:where(:enabled:hover:not([aria-disabled="true"])) { @apply bg-primary-hover; }
+    .button-primary:where(:hover:not(:disabled, [aria-disabled="true"])) { @apply bg-primary-hover; }
     button.button-secondary:where(:enabled:hover:not([aria-disabled="true"])) { @apply bg-surface-2; }
     button.button-stage:where(:enabled:hover:not([aria-disabled="true"])) { @apply bg-field-cream; }
     button.button-danger:where(:enabled:hover:not([aria-disabled="true"])) { @apply bg-danger-hover; }
     button.button-ghost:where(:enabled:hover:not([aria-disabled="true"])) { @apply bg-surface-3; }
-
-    @supports not (color: color-mix(in srgb, black, white)) {
-      button.button-primary:where(:enabled:hover:not([aria-disabled="true"])) { @apply text-surface; }
-    }
   }
+  .button-primary:where(:active:not(:disabled, [aria-disabled="true"])) { @apply bg-primary-pressed; }
 }
 
 /* Round banner of the ranking: the plain tier colour carries the text where
@@ -811,7 +810,7 @@ button:not(:disabled, [aria-disabled="true"]),
     --label-indigo-bg: rgb(243 243 254);
     --label-gray-bg: rgb(243 244 245);
     --accent-tint: rgb(239 231 253);
-    --accent-contrast: rgb(76 39 144);
+    --accent-contrast: var(--accent-contrast-fallback, rgb(76 39 144));
     --brand-star-backdrop-cyan: rgb(210 233 235);
     --brand-star-backdrop-coral: rgb(246 225 212);
     --brand-star-backdrop-pink: rgb(243 229 236);

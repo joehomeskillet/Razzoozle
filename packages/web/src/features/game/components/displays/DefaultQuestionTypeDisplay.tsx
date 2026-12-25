@@ -41,7 +41,7 @@ export function DefaultQuestionTypeDisplay({
       data-testid={`${testIdPrefix}question-type-display-${type}`}
     >
       <div
-        className="inline-flex items-center justify-center text-[var(--color-primary)]"
+        className="text-primary-readable inline-flex items-center justify-center"
         data-testid={`${testIdPrefix}question-type-icon`}
       >
         <Icon className="h-16 w-16" aria-hidden="true" />

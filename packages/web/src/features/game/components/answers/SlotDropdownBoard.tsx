@@ -152,10 +152,10 @@ export function SlotDropdownBoard({
             onClick={onSubmit}
             data-testid={isSolo ? "solo-slot-submit" : "slot-submit"}
             className={clsx(
-              "min-h-12 w-full max-w-sm rounded-[var(--radius-theme)] px-6 py-3 text-base font-semibold text-primary-contrast-text transition-colors duration-150 shadow-[var(--shadow-flat)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]",
+              "min-h-12 w-full max-w-sm rounded-[var(--radius-theme)] px-6 py-3 text-base font-semibold transition-colors duration-150 shadow-[var(--shadow-flat)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary",
               allFilled && !disabled
-                ? "bg-brand-primary enabled:hover:bg-primary-hover not-supports-[color:color-mix(in_srgb,black,white)]:enabled:hover:text-surface active:scale-[0.98]"
-                : "cursor-not-allowed bg-[var(--color-primary)]/40",
+                ? "button-primary bg-brand-primary text-primary-contrast-text active:scale-[0.98]"
+                : "cursor-not-allowed bg-surface-3 text-field-ink",
             )}
           >
             {t("game:submitAnswer", { defaultValue: "Submit" })}

@@ -344,7 +344,7 @@ const RecapSequence = ({
                     ))}
                   <motion.svg
                     viewBox={ICON_VIEWBOX}
-                    className="relative size-14 text-[color:var(--color-primary)] md:size-20"
+                    className="text-primary-readable relative size-14 md:size-20"
                     aria-hidden
                     animate={reveal.reduced ? undefined : { scale: [1, 1.08, 1] }}
                     transition={{ duration: 0.6, ease: "easeInOut" }}
@@ -393,7 +393,7 @@ const RecapSequence = ({
             >
               <svg
                 viewBox={ICON_VIEWBOX}
-                className="size-24 text-[color:var(--color-primary)] drop-shadow-lg md:size-28"
+                className="text-primary-readable size-24 drop-shadow-lg md:size-28"
                 aria-hidden
               >
                 <path d={ICON_PATHS[RECAP_FINAL_GLYPH]} fill="currentColor" />

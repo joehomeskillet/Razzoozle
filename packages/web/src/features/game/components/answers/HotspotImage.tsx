@@ -291,11 +291,11 @@ export function HotspotImage({
           onClick={onSubmit}
           data-testid={isSolo ? "solo-hotspot-submit" : "hotspot-submit"}
           className={clsx(
-            "mx-auto min-h-12 w-full max-w-sm rounded-[var(--radius-theme)] px-6 py-3 text-base font-semibold text-primary-contrast-text transition-colors duration-150",
+            "mx-auto min-h-12 w-full max-w-sm rounded-[var(--radius-theme)] px-6 py-3 text-base font-semibold transition-colors duration-150",
             "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]",
             value && !disabled
-              ? "bg-brand-primary enabled:hover:bg-primary-hover not-supports-[color:color-mix(in_srgb,black,white)]:enabled:hover:text-surface"
-              : "cursor-not-allowed bg-[var(--color-primary)]/40",
+              ? "button-primary bg-brand-primary text-primary-contrast-text"
+              : "cursor-not-allowed bg-surface-3 text-field-ink",
           )}
         >
           {t("game:submitAnswer", { defaultValue: "Submit" })}

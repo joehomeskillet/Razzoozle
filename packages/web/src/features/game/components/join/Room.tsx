@@ -135,7 +135,7 @@ const Room = () => {
           so a plain anchor / full navigation is fine and keeps Cmd-click). */}
       <a
         href="/submit"
-        className="mt-4 flex min-h-11 items-center justify-center rounded text-center text-sm font-semibold text-primary underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+        className="text-primary-readable mt-4 flex min-h-11 items-center justify-center rounded text-center text-sm font-semibold underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
       >
         {t("submit:form.title")}
       </a>

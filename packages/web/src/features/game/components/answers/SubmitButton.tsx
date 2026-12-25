@@ -31,7 +31,7 @@ export default function SubmitButton({
       disabled={disabled}
       data-testid={testId}
       className={clsx(
-        "bg-brand-primary rounded-[var(--radius-theme)] px-8 py-3 text-xl font-bold text-primary-contrast-text enabled:hover:bg-primary-hover not-supports-[color:color-mix(in_srgb,black,white)]:enabled:hover:text-surface disabled:cursor-not-allowed disabled:opacity-50 lg:px-12 lg:py-5 lg:text-[clamp(1.25rem,3vh,2.5rem)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-primary",
+        "button-primary bg-brand-primary rounded-[var(--radius-theme)] px-8 py-3 text-xl font-bold text-primary-contrast-text disabled:cursor-not-allowed disabled:opacity-50 lg:px-12 lg:py-5 lg:text-[clamp(1.25rem,3vh,2.5rem)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-primary",
         PRESS_FEEDBACK,
       )}
     >

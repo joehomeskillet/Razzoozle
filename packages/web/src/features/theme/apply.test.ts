@@ -13,13 +13,14 @@
 
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { DEFAULT_THEME } from "@razzoozle/common/types/theme"
+import { contrastRatio } from "@razzoozle/web/features/manager/components/console/contrast"
 import { applyTheme, fetchTheme } from "./apply"
 
 afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-it("updates the primary text token for light and dark theme colors", () => {
+it("keeps the primary foreground readable at rest, on hover and when pressed", () => {
   const tokens = new Map<string, string>()
   vi.stubGlobal("document", {
     documentElement: {
@@ -41,7 +42,20 @@ it("updates the primary text token for light and dark theme colors", () => {
     applyTheme({ ...DEFAULT_THEME, colorPrimary })
     expect(tokens.get("--color-primary")).toBe(colorPrimary)
     expect(tokens.get("--primary-contrast-text"), colorPrimary).toBe(textColor)
+    for (const state of ["--primary-hover", "--primary-pressed"]) {
+      const rgb = tokens.get(state)!.match(/\d+/g)!.map(Number)
+      const fill = rgb.map(channel => channel.toString(16).padStart(2, "0")).join("")
+      expect(contrastRatio(textColor === "black" ? "#000" : "#fff", fill), `${colorPrimary} ${state}`)
+        .toBeGreaterThanOrEqual(4.5)
+    }
   }
+
+  applyTheme({ ...DEFAULT_THEME, colorPrimary: "#000000" })
+  expect(tokens.get("--primary-readable")).toBe("var(--color-primary)")
+  expect(tokens.get("--accent-contrast-fallback")).toBe("initial")
+  applyTheme({ ...DEFAULT_THEME, colorPrimary: "#ffe860" })
+  expect(tokens.get("--primary-readable")).toBe("var(--accent-contrast)")
+  expect(tokens.get("--accent-contrast-fallback")).toBe("var(--color-field-ink)")
 })
 
 describe("fetchTheme", () => {

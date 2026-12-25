@@ -2,6 +2,7 @@ import { DEFAULT_THEME, type Theme } from "@razzoozle/common/types/theme"
 import CreamBackdrop from "@razzoozle/web/components/CreamBackdrop"
 import { ShapeIcon } from "@razzoozle/web/features/game/components/AnswerButton"
 import { answerColor, ANSWERS_LABELS } from "@razzoozle/web/features/game/utils/answers"
+import { contrastingText, hexToRgb } from "@razzoozle/web/features/manager/components/console/contrast"
 import { sanitizeAnimatedCss } from "@razzoozle/web/features/theme/sanitizeAnimatedCss"
 import clsx from "clsx"
 import { Eye, Trophy } from "lucide-react"
@@ -129,12 +130,16 @@ const ThemePreviewPanel = ({ theme, className }: ThemePreviewPanelProps) => {
   const managerOn = animManager.type === "creamBackdrop"
 
   const customCss = sanitizeAnimatedCss(theme.backgrounds.animatedCss)
+  const primary = hexToRgb(theme.colorPrimary)
+  const accent = hexToRgb(theme.accentColor)
 
   // All theme vars live here and nowhere else — read by the var() refs below.
   const scopeStyle = {
     "--color-primary": theme.colorPrimary,
+    "--primary-contrast-text": primary ? contrastingText(primary) : undefined,
     "--color-secondary": theme.colorSecondary,
     "--color-accent": theme.accentColor,
+    "--accent-contrast-text": accent ? contrastingText(accent) : undefined,
     "--answer-1": a1,
     "--answer-2": a2,
     "--answer-3": a3,
@@ -191,10 +196,7 @@ const ThemePreviewPanel = ({ theme, className }: ThemePreviewPanelProps) => {
             <div className="rounded-md bg-[var(--surface)]/90 px-3 py-1 text-sm font-bold tracking-widest text-[var(--ink)]">
               123 456
             </div>
-            <span
-              className={"rounded-lg px-4 py-1.5 text-sm font-semibold text-white shadow" /* token-ok: stage-preview mirrors real join CTA white-on-primary (SubmitButton.tsx), design.md §2 Guardrail #5 */}
-              style={{ background: "var(--color-primary)" }}
-            >
+            <span className="bg-brand-primary text-primary-contrast-text rounded-lg px-4 py-1.5 text-sm font-semibold shadow">
               {t("manager:themePreview.join")}
             </span>
             {theme.showBranding && (
@@ -257,13 +259,10 @@ const ThemePreviewPanel = ({ theme, className }: ThemePreviewPanelProps) => {
               {MOCK_PODIUM.map(({ rank, score }) => (
                 <div
                   key={rank}
-                  className={"flex items-center gap-2 rounded-md px-2 py-1 text-xs font-bold text-white shadow" /* token-ok: stage-preview mirrors real Podium.tsx white-on-accent/primary (states/Podium.tsx), design.md §2 Guardrail #5 */}
-                  style={{
-                    background:
-                      rank === 1
-                        ? "var(--color-accent)"
-                        : "var(--color-primary)",
-                  }}
+                  className={clsx(
+                    "flex items-center gap-2 rounded-md px-2 py-1 text-xs font-bold shadow",
+                    rank === 1 ? "bg-brand-accent text-accent-contrast-text" : "bg-brand-primary text-primary-contrast-text",
+                  )}
                 >
                   {rank === 1 ? (
                     <Trophy className="size-3.5 shrink-0" aria-hidden />

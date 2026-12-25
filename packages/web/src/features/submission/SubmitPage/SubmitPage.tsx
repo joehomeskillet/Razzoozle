@@ -441,7 +441,7 @@ const SubmitInner = ({ onReset }: SubmitInnerProps) => {
           className="min-h-11 w-full rounded-xl xl:mx-auto xl:block xl:max-w-lg"
           size="md"
         >
-          {awaiting && <Loader className="size-5 text-white" />}
+          {awaiting && <Loader className="size-5" />}
           <span>{t("submit:form.submitButton")}</span>
         </Button>
         {retry && (
