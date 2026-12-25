@@ -688,12 +688,13 @@ impl Game {
     /// is_stale can go true under them. The reaper needs this second
     /// signal before reaping: any live player slot means the game is not
     /// actually abandoned.
+    #[cfg(test)]
     pub fn has_connected_players(&self) -> bool {
         self.players.iter().any(|p| p.connected)
     }
 
-    /// Like [`Self::has_connected_players`] without bots, which count as
-    /// connected for the whole game and must not keep it alive on their own.
+    /// A human player can keep a game alive by staying connected. Bots are
+    /// connected for the whole game and cannot keep it alive on their own.
     pub fn has_connected_humans(&self) -> bool {
         self.players
             .iter()

@@ -4,7 +4,8 @@ import { useTranslation } from "react-i18next"
 
 interface Props {
   correctMatches?: string[]
-  /** Server pairs: "left → right", joined with " · " (format_correct_answer). */
+  correctMatchPairs?: [left: string, right: string][]
+  /** Legacy server pairs: "left → right", joined with " · ". */
   correctAnswer?: string
 }
 
@@ -16,14 +17,17 @@ interface Props {
 const MATCHING_PAIR_SEPARATOR = " · "
 
 /**
- * Chips for the matching reveal. Prefer server pairs when the split count
- * equals `correctMatches`. Otherwise return the target labels unchanged so
- * the player's answer is still graded against `correctMatches`.
+ * Chips for the matching reveal. Legacy payloads can use the joined text
+ * when the split count equals `correctMatches`.
  */
 export function matchingRevealChips(
   correctAnswer: string | undefined,
   correctMatches: string[] | undefined,
+  correctMatchPairs?: Props["correctMatchPairs"],
 ): string[] {
+  if (correctMatchPairs) {
+    return correctMatchPairs.map(([left, right]) => `${left} → ${right}`)
+  }
   if (!correctMatches || correctMatches.length === 0) {
     return []
   }
@@ -38,10 +42,10 @@ export function matchingRevealChips(
  * Displays correct matching pairs as green chips.
  * Renders nothing if there is nothing to show.
  */
-export function MatchingDisplay({ correctMatches, correctAnswer }: Props) {
+export function MatchingDisplay({ correctMatches, correctMatchPairs, correctAnswer }: Props) {
   const { t } = useTranslation()
   const reveal = useReveal()
-  const chips = matchingRevealChips(correctAnswer, correctMatches)
+  const chips = matchingRevealChips(correctAnswer, correctMatches, correctMatchPairs)
 
   if (chips.length === 0) {
     return null
