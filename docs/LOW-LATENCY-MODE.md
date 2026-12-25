@@ -100,7 +100,6 @@ rather than `config/game.json`; updated via `manager:setGameConfig` (`rust/serve
 {
   "lowLatencyEnabled": false,              // master switch in games_config.low_latency_enabled; OFF = today's behaviour
   "lowLatencyMode": {                      // JSONB object in games_config.low_latency_config
-    "clockSync": true,                     // §6 client offset estimation (UI only)
     "preloadNextQuestion": true,           // §8 prefetch next media
     "answerAck": true,                     // §7 emit answer.ack
     "scoreboardBroadcastThrottleMs": 100   // §9 coalesce scoreboard chatter
@@ -150,8 +149,9 @@ New lightweight events `clock:ping` / `clock:pong`:
 
 The offset is used **only** to convert `answerDeadlineAtServerMs` into a local
 deadline for the countdown UI. It is never sent back to the server and never
-influences scoring — so it is not a cheat vector. Gated by
-`lowLatencyMode.clockSync`.
+influences scoring — so it is not a cheat vector. The countdown needs it, so
+there is no setting to turn it off. A `clockSync` value in a stored
+configuration is ignored.
 
 ## 7. Answer path — instant feedback, idempotency, ack
 
@@ -265,7 +265,8 @@ client-reported and for diagnostics only — never an input to scoring.
 
 ## 12. New socket events (appendix)
 
-All additive; in normal mode no side subscribes/emits, so the wire is unchanged.
+All events below are additive. Normal mode still exchanges `clock:ping` and
+`clock:pong` for clock sync. The other events are specific to low-latency mode.
 
 | Event (`EVENTS.…`)            | Constant value          | Direction        | Payload (all guarded)                                              |
 |-------------------------------|-------------------------|------------------|-------------------------------------------------------------------|

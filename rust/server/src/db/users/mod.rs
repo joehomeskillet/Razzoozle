@@ -15,7 +15,7 @@ const MAX_SESSIONS_PER_USER: i64 = 10;
 
 /// Hash a bearer session token for storage/lookup. sessions.token_hash only
 /// ever holds this digest — the raw token itself is never persisted (X2a).
-fn hash_token(token: &str) -> String {
+pub(crate) fn hash_token(token: &str) -> String {
     let mut hasher = Sha256::new();
     hasher.update(token.as_bytes());
     hex_encode(&hasher.finalize())

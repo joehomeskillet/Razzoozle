@@ -5,8 +5,8 @@
  *
  * Flat-light card surface matching the cream field: white background, soft
  * shadow + hairline border, accent-driven left border + leading wash, ink text.
- * Full-motion (slide down + spring settle + one-shot sheen sweep) collapses to
- * an opacity-only fade under reduced motion. The count-up reuses AnimatedPoints,
+ * Full-motion (slide down + spring settle) collapses to an opacity-only fade
+ * under reduced motion. The count-up reuses AnimatedPoints,
  * which already self-handles reduced motion.
  *
  * Rendered through a portal to document.body so the `position: fixed` toast
@@ -19,7 +19,7 @@ import {
   accentWash,
   rewardCardClass,
 } from "@razzoozle/web/features/game/components/RewardRow"
-import { DURATION, EASE, useReveal } from "@razzoozle/web/features/game/animation/presets"
+import { DURATION, useReveal } from "@razzoozle/web/features/game/animation/presets"
 import { AnimatePresence, motion, useReducedMotion } from "motion/react"
 import { Trophy, X } from "lucide-react"
 import { createPortal } from "react-dom"
@@ -72,17 +72,6 @@ const ScoreToast = ({ correct, points, visible }: Props) => {
               className="pointer-events-none absolute inset-y-0 left-0 w-16"
               style={{ background: accentWash(accent) }}
             />
-
-            {/* One-shot sheen sweep — correct only, full-motion only */}
-            {correct && !reduced && (
-              <motion.span
-                aria-hidden
-                initial={{ x: "-150%" }}
-                animate={{ x: "150%" }}
-                transition={{ duration: DURATION.sheen, ease: EASE.out }}
-                className="pointer-events-none absolute inset-y-0 left-0 w-1/3 -skew-x-12 bg-gradient-to-r from-transparent via-white/30 to-transparent"
-              />
-            )}
 
             {/* Icon circle */}
             <span

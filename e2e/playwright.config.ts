@@ -2,6 +2,12 @@
 // Twins (node/rust) run externally — no webServer. baseURL via E2E_BASE_URL.
 import { defineConfig, devices } from "@playwright/test"
 
+// No default: the specs sign in as admin and change data.
+const baseURL = process.env.E2E_BASE_URL
+if (!baseURL) {
+  throw new Error("E2E_BASE_URL is required: the address of the test server, e.g. http://localhost:3012")
+}
+
 export default defineConfig({
   // Config lives in e2e/; specs are siblings of this file.
   testDir: ".",
@@ -14,7 +20,7 @@ export default defineConfig({
   reporter: process.env.CI ? "github" : "list",
   // No webServer: Orchestrator / ops start node|rust twins externally.
   use: {
-    baseURL: process.env.E2E_BASE_URL ?? "http://localhost:3000",
+    baseURL,
     // Playwright's default actionTimeout is 0 = INFINITE: a click on an
     // unmounting element (e.g. deadline-race answer vs question end) retries
     // forever and .catch() never fires. Bound it so races reject fast.

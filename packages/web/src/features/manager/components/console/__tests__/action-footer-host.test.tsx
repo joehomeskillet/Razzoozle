@@ -97,8 +97,8 @@ describe("createActionFooterRegistry", () => {
 
 describe("ActionFooterHostSlot (SSR markup)", () => {
   it("renders host footer with data-testid inside provider", () => {
-    // registrationCount starts at 0; Lead-Decision 2026-08-02: footer slot
-    // ALWAYS renders — no `:empty` collapse anymore.
+    // registrationCount starts at 0. An empty slot stays in the DOM for the
+    // portal target and collapses with empty:hidden (AF-14).
     const html = renderToStaticMarkup(
       <ActionFooterHostProvider
         activeKey="play"
@@ -111,7 +111,7 @@ describe("ActionFooterHostSlot (SSR markup)", () => {
       </ActionFooterHostProvider>,
     )
     expect(html).toContain('data-testid="console-action-footer-host"')
-    expect(html).not.toContain("empty:h-0")
+    expect(html).toContain("empty:hidden")
     expect(html).toContain('data-registered="0"')
   })
 
@@ -144,15 +144,9 @@ describe("ActionFooterHostSlot (SSR markup)", () => {
     expect(footerHtml).toContain("border-[var(--line)]")
     expect(footerHtml).toContain("shadow-[var(--shadow-flat)]")
     expect(footerHtml).toContain("env(safe-area-inset-bottom)")
-    // Lead-Decision 2026-08-02: footer band stays reserved even when empty
-    expect(footerHtml).not.toContain("empty:h-0")
-    expect(footerHtml).not.toContain("empty:border-0")
-    expect(footerHtml).not.toContain("empty:p-0")
-    expect(footerHtml).not.toContain("empty:shadow-none")
-    // Footer-height-jump fix: min-h reserves the FULL populated-row height
-    // (border + padding + 44px button/icon row) — not just chrome padding —
-    // so tabs without a registered action render at the same height as tabs
-    // with one (measured: both 69px in a real browser, see WP report).
+    // Empty slot is display:none, so it takes no space. min-h still sizes a
+    // populated row.
+    expect(footerHtml).toContain("empty:hidden")
     expect(footerHtml).toContain("min-h-[4.3125rem]")
   })
 

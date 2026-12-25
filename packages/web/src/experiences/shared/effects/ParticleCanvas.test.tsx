@@ -115,6 +115,7 @@ function createCanvas(width = 320, height = 180) {
 
 function createEngine() {
   return {
+    activeCount: 1,
     update: vi.fn<(elapsedMs: number) => void>(),
     render: vi.fn<() => void>(),
     clear: vi.fn<() => void>(),
@@ -245,7 +246,7 @@ describe("attachParticleCanvas", () => {
     cleanup()
   })
 
-  it("chooses capacity 20 under reduced motion without disabling emitters", () => {
+  it("does not animate decorative particles under reduced motion", () => {
     const { canvas, context } = createCanvas()
     const browser = createBrowserFake({ reducedMotion: true })
     const registry = new EffectRegistry()
@@ -267,7 +268,8 @@ describe("attachParticleCanvas", () => {
     )
     expect(createEngineFactory).toHaveBeenCalledWith(context, 20)
     registry.trigger("burst", descriptor, "reduced-1")
-    expect(burst.emit).toHaveBeenCalledOnce()
+    expect(burst.emit).not.toHaveBeenCalled()
+    expect(browser.queuedFrameIds()).toEqual([])
     cleanup()
   })
 
@@ -275,15 +277,18 @@ describe("attachParticleCanvas", () => {
     const { canvas } = createCanvas()
     const browser = createBrowserFake()
     const engine = createEngine()
+    const registry = new EffectRegistry()
     const cleanup = attachParticleCanvas(
       canvas as unknown as HTMLCanvasElement,
       {
-        registry: new EffectRegistry(),
-        emittersByPresetId: {},
+        registry,
+        emittersByPresetId: { burst: createEmitter() },
         createEngine: vi.fn(() => engine),
       },
       browser.environment,
     )
+    expect(browser.queuedFrameIds()).toEqual([])
+    registry.trigger("burst", descriptor, "visible-1")
     const hiddenFrame = requiredFrameId(browser)
 
     browser.setVisibility("hidden")
@@ -299,7 +304,11 @@ describe("attachParticleCanvas", () => {
     expect(browser.queuedFrameIds()).toHaveLength(1)
     browser.runFrame(requiredFrameId(browser))
     expect(engine.render).toHaveBeenCalledOnce()
+    expect(engine.update).toHaveBeenCalledWith(0)
     expect(browser.queuedFrameIds()).toHaveLength(1)
+    engine.activeCount = 0
+    browser.runFrame(requiredFrameId(browser))
+    expect(browser.queuedFrameIds()).toEqual([])
     cleanup()
   })
 
@@ -318,6 +327,8 @@ describe("attachParticleCanvas", () => {
       },
       browser.environment,
     )
+    registry.trigger("burst", descriptor, "before-cleanup")
+    burst.emit.mockClear()
     const pendingFrame = requiredFrameId(browser)
     const requestsBeforeCleanup =
       browser.environment.requestAnimationFrame.mock.calls.length

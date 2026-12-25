@@ -17,7 +17,11 @@ import type {
   CatalogSaveRequest,
   ClickEvent,
 } from "./types"
-import { type SentCatalogSave, useCatalogAdd } from "./useCatalogSave"
+import {
+  CATALOG_LOAD_FAILED,
+  type SentCatalogSave,
+  useCatalogAdd,
+} from "./useCatalogSave"
 
 export type CatalogScope = "own" | "global" | "all"
 
@@ -110,7 +114,7 @@ export const useCatalogManager = () => {
 
   const advanceDeletes = useCallback(
     (batch: DeleteBatch) => {
-      // A refusal carries no id. Keep only one deletion in flight.
+      // Older servers refuse without an id. Keep only one deletion in flight.
       if (batch.pending.length > 0) {
         socket.emit(EVENTS.CATALOG.DELETE, { id: batch.pending[0] })
         return
@@ -184,18 +188,49 @@ export const useCatalogManager = () => {
     [requestCatalog, settleSave, socket, t],
   )
 
+  /** Ends the running deletion if the reply is for it, and says whether it was. */
+  const settleDelete = useCallback(
+    (id: string | undefined, error?: string) => {
+      const batch = deleteBatchRef.current
+
+      // Older servers refuse without an id. Only one deletion is in flight.
+      if (!batch || (id !== undefined && id !== batch.pending[0])) {
+        return false
+      }
+
+      batch.pending.shift()
+      if (error === undefined) {
+        batch.ok += 1
+      } else {
+        batch.failed += 1
+        batch.error ??= error
+      }
+      advanceDeletes(batch)
+
+      return true
+    },
+    [advanceDeletes],
+  )
+
+  useEvent(EVENTS.CATALOG.ERROR, (message, deleteId) => {
+    if (message !== CATALOG_LOAD_FAILED) {
+      if (deleteId !== undefined && !settleDelete(deleteId, message)) {
+        toast.error(t(message))
+      }
+    } else if (deleteId === undefined) {
+      toast.error(t(message))
+    } else {
+      // Deleted, only the new list is missing. advanceDeletes asks for it again.
+      setEntries((current) => current.filter(({ id }) => id !== deleteId))
+      settleDelete(deleteId)
+    }
+  })
+
   const add = useCatalogAdd(
     () => pendingSaveRef.current?.sent,
     confirmSave,
     (message, retry) => {
-      const batch = deleteBatchRef.current
-
-      if (batch) {
-        batch.pending.shift()
-        batch.failed += 1
-        batch.error ??= message
-        advanceDeletes(batch)
-
+      if (settleDelete(undefined, message)) {
         return
       }
 
@@ -212,17 +247,11 @@ export const useCatalogManager = () => {
         setEntries(nextEntries)
 
         // Only the id confirms a deletion: another filter hides entries as well.
-        const batch = deleteBatchRef.current
-
-        if (!batch || deletedId === undefined || deletedId !== batch.pending[0]) {
-          return
+        if (deletedId !== undefined) {
+          settleDelete(deletedId)
         }
-
-        batch.pending.shift()
-        batch.ok += 1
-        advanceDeletes(batch)
       },
-      [advanceDeletes],
+      [settleDelete],
     ),
   )
 

@@ -24,14 +24,10 @@ const TeamLeaderboard = ({ standings }: Props) => {
       <h3 className="mb-3 text-2xl font-bold text-[color:var(--game-fg)] drop-shadow-md lg:text-3xl">
         {t("game:teams.teamLeaderboard")}
       </h3>
-      <motion.div
-        className="flex flex-col gap-2"
-        variants={reveal.container()}
-        initial="hidden"
-        animate="visible"
-      >
+      <div className="flex flex-col gap-2">
         <AnimatePresence mode="popLayout">
           {standings.map((standing, rank) => {
+            const delay = reveal.reduced ? 0 : rank * 0.06
             const colors = teamColor(standing.teamId)
             const barWidth =
               maxPoints > 0
@@ -41,8 +37,12 @@ const TeamLeaderboard = ({ standings }: Props) => {
             return (
               <motion.div
                 key={standing.teamId}
-                layout
+                layout={!reveal.reduced}
+                // Set here, not inherited: behind AnimatePresence the variant of
+                // a container never reached the rows, so they stayed invisible.
                 variants={reveal.item(20)}
+                initial="hidden"
+                animate="visible"
                 exit={
                   reveal.reduced
                     ? { opacity: 0 }
@@ -52,8 +52,8 @@ const TeamLeaderboard = ({ standings }: Props) => {
                 // when reduced). Enter/exit fades stay cheap via the tween.
                 transition={{
                   layout: reveal.snap,
-                  opacity: reveal.tween(),
-                  y: reveal.spring,
+                  opacity: { ...reveal.tween(), delay },
+                  y: { ...reveal.spring, delay },
                 }}
                 className={`flex items-center gap-3 overflow-hidden rounded-xl p-3 ${colors.bg}`}
               >
@@ -78,10 +78,11 @@ const TeamLeaderboard = ({ standings }: Props) => {
                 {/* Progress bar */}
                 <div className="flex-1 overflow-hidden rounded-full bg-[var(--surface-muted)]">
                   <motion.div
+                    // Full width, pushed in from the left: no layout per frame.
                     className={`h-3 rounded-full ${colors.bar}`}
-                    initial={{ width: 0 }}
-                    animate={{ width: `${barWidth}%` }}
-                    transition={reveal.reduced ? reveal.spring : reveal.snap}
+                    initial={reveal.reduced ? false : { x: "-100%" }}
+                    animate={{ x: `${barWidth - 100}%` }}
+                    transition={{ ...reveal.tween(0.6), delay }}
                   />
                 </div>
 
@@ -103,7 +104,7 @@ const TeamLeaderboard = ({ standings }: Props) => {
             )
           })}
         </AnimatePresence>
-      </motion.div>
+      </div>
     </div>
   )
 }

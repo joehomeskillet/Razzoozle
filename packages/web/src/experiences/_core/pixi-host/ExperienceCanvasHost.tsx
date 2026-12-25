@@ -146,11 +146,19 @@ export function ExperienceCanvasHost<
   const hostRef = hostRefProp ?? ownHostRef
   const disposeRef = useRef<(() => void) | undefined>(undefined)
   const [app, setApp] = useState<unknown>(null)
+  const liveScene = useRef<TScene | null>(null)
   const [scene, setScene] = useState<TScene | null>(null)
   const [isReady, setIsReady] = useState(false)
   const [error, setError] = useState<Error | null>(null)
 
-  const prefersReducedMotion = useMemo(() => readPrefersReducedMotion(), [])
+  const [prefersReducedMotion, setReducedMotion] = useState(readPrefersReducedMotion)
+  useEffect(() => {
+    const media = window.matchMedia?.("(prefers-reduced-motion: reduce)")
+    const sync = () => setReducedMotion(Boolean(media?.matches))
+    media?.addEventListener?.("change", sync)
+    sync()
+    return () => media?.removeEventListener?.("change", sync)
+  }, [])
   const effectiveQuality = resolveExperienceRenderQuality(
     quality,
     prefersReducedMotion,
@@ -195,6 +203,7 @@ export function ExperienceCanvasHost<
     (canvas: HTMLCanvasElement | null): void => {
       const dispose = disposeRef.current
       disposeRef.current = undefined
+      liveScene.current = null
       clearExperienceE2EProbe(canvas, e2eProbePropertyNameRef.current)
       dispose?.()
     },
@@ -214,6 +223,9 @@ export function ExperienceCanvasHost<
     const canvas = canvasRef.current
     if (!canvas) return
 
+    setScene(null)
+    setApp(null)
+    setIsReady(false)
     let cancelled = false
     let stopReload: (() => void) | undefined
 
@@ -227,6 +239,7 @@ export function ExperienceCanvasHost<
           onReady: (handle, nextScene) => {
             if (cancelled) return
             setApp(handle)
+            liveScene.current = nextScene
             setScene(nextScene)
             setIsReady(true)
             setError(null)
@@ -274,13 +287,16 @@ export function ExperienceCanvasHost<
     }
     // attach / attachOptions / environment / config read via refs — identity
     // must not reattach.
-  }, [effectiveQuality, disposeCurrent])
+  }, [effectiveQuality, prefersReducedMotion, disposeCurrent])
 
   // Push the live snapshot into the same scene instance (no remount).
   useEffect(() => {
-    if (!scene || typeof scene.updateSnapshot !== "function") return
+    if (!scene || scene !== liveScene.current || typeof scene.updateSnapshot !== "function") return
     scene.updateSnapshot(effectiveSnapshot)
-  }, [scene, effectiveSnapshot])
+    if (prefersReducedMotion && document.visibilityState !== "hidden") {
+      (app as { render?: () => void } | null)?.render?.()
+    }
+  }, [scene, effectiveSnapshot, app, prefersReducedMotion])
 
   useEffect(() => {
     if (!isReady || useStatic || !onSceneReady) return
@@ -288,9 +304,23 @@ export function ExperienceCanvasHost<
     return () => onSceneReady(false)
   }, [isReady, useStatic, onSceneReady])
 
+  // index.css pauses the page backdrop behind a running scene.
   useEffect(() => {
-    if (!onFinaleShown) return
-    if (useStatic) {
+    if (!isReady || useStatic) return
+    document.body.setAttribute("data-scene-running", "")
+    return () => document.body.removeAttribute("data-scene-running")
+  }, [isReady, useStatic])
+
+  useEffect(() => {
+    if (!onFinaleShown || (!useStatic && scene !== liveScene.current)) return
+    if (useStatic || (isReady && prefersReducedMotion)) {
+      if (document.visibilityState === "hidden") {
+        const visible = () => {
+          if (document.visibilityState !== "hidden") onFinaleShown()
+        }
+        document.addEventListener("visibilitychange", visible)
+        return () => document.removeEventListener("visibilitychange", visible)
+      }
       onFinaleShown()
       return
     }
@@ -304,7 +334,7 @@ export function ExperienceCanvasHost<
     return () => {
       cancelled = true
     }
-  }, [app, isReady, useStatic, onFinaleShown])
+  }, [app, scene, isReady, useStatic, onFinaleShown, prefersReducedMotion])
 
   // Guarded canvas-local E2E identity probe (no window global).
   useEffect(() => {
@@ -386,6 +416,7 @@ export function ExperienceCanvasHost<
                 `canvas.style.{width,height}`.
               */}
               <canvas
+                key={String(prefersReducedMotion)}
                 ref={canvasRef}
                 data-testid={canvasTestId}
                 role="region"

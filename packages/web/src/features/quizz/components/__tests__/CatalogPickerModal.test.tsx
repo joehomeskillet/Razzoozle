@@ -19,6 +19,30 @@ vi.mock("@razzoozle/web/components/manager/DialogPanel", () => ({
 beforeEach(setupDom)
 afterEach(cleanup)
 
+it("says that the catalog could not be read instead of calling it empty", () => {
+  render(<CatalogPickerModal open onClose={() => {}} onPick={() => {}} />)
+
+  fire(EVENTS.CATALOG.ERROR, "errors:catalog.loadFailed")
+  expect(hasText("errors:catalog.loadFailed")).toBe(true)
+  expect(hasText("manager:catalog.empty")).toBe(false)
+
+  fire(EVENTS.CATALOG.DATA, [])
+  expect(hasText("manager:catalog.empty")).toBe(true)
+})
+
+it("reports a load failure while keeping the last loaded entries usable", () => {
+  const question = { question: "Last loaded question" }
+  render(<CatalogPickerModal open onClose={() => {}} onPick={() => {}} />)
+
+  fire(EVENTS.CATALOG.DATA, [{ id: "1", question }])
+  fire(EVENTS.CATALOG.ERROR, "errors:catalog.loadFailed")
+  expect(hasText("errors:catalog.loadFailed")).toBe(true)
+  expect(hasText(question.question)).toBe(true)
+
+  fire(EVENTS.CATALOG.DATA, [])
+  expect(hasText("errors:catalog.loadFailed")).toBe(false)
+})
+
 it.each(QUESTION_TYPES)("names the question type %s", (type) => {
   render(<CatalogPickerModal open onClose={() => {}} onPick={() => {}} />)
 

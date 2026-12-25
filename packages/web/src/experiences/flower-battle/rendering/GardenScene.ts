@@ -97,7 +97,6 @@ import {
 } from "./PowerupEffectController"
 import type { GardenAtmosphereTextures } from "../assets/loadGardenSceneAssets"
 import { createSeededRandom } from "../../shared/random/createSeededRandom"
-import { fireFeedback } from "@razzoozle/web/features/experience-kit/feedback/experienceFeedbackService"
 import {
   PresenterHud,
   createGardenHudEntries,
@@ -181,7 +180,7 @@ const SAFE_ZONE_HALF_HEIGHT = 220
 /**
  * Finale-Nacht ground-dim fade duration (seconds). SDD addendum: the
  * ground tint (meadow/trees/hills/fence/soil) fades in sync with the sky's
- * hard-cut swap in normal motion; reducedMotion snaps instantly instead
+ * crossfade in normal motion; reducedMotion snaps instantly instead
  * (see `nextFinaleNight` handling below).
  */
 const GROUND_NIGHT_TINT_FADE_SEC = 0.6
@@ -493,7 +492,7 @@ export function createGardenScene(
   // `safeZones` mirrors `anchors` and is recomputed on every rebuild; at
   // bind time anchors is empty (no snapshot applied yet) so an empty
   // array is passed — the bird controller short-circuits on empty zones.
-  let safeZones: BirdSafeZone[] = []
+  const safeZones: BirdSafeZone[] = []
   // Declared up here (instead of in the lower batch) so the atmosphere
   // bind below can read the current anchors — none have been computed
   // yet, so the bind sees an empty safeZones list.
@@ -511,7 +510,7 @@ export function createGardenScene(
       tex && tex.birdUp && tex.birdDown
         ? { up: tex.birdUp, down: tex.birdDown }
         : null
-    safeZones = anchorsToSafeZones(anchors)
+    safeZones.splice(0, safeZones.length, ...anchorsToSafeZones(anchors))
     // FU-R: bird drops target the closest plot anchor (impactY).
     const flowerAnchors = anchors.map((a) => ({ x: a.x, y: a.y }))
     // FU-R: dedicated Pixi containers for the falling-egg system. The
@@ -610,6 +609,7 @@ export function createGardenScene(
           ? Math.min(groundNightTarget, groundNightT + step)
           : Math.max(groundNightTarget, groundNightT - step)
       setGroundNightTintAmount(layers, groundNightT)
+      setSkyFinaleNight(layers.sky, groundNightT)
     }
     if (atmosphere) {
       atmosphere.update(deltaMs)
@@ -660,7 +660,7 @@ export function createGardenScene(
   // tracks the debuff's prior on/off state so `attack`/`release` fire
   // only on a real transition -- same guard shape as the growth puffs.
   const locusts: GardenLocustController[] = []
-  const locustActive: boolean[] = []
+  const locustActive: number[] = []
   // WP-3 power-up bursts (acid_rain / sunbeam / umbrella_shield): one
   // controller per plant slot on `layers.ambient`, edge-triggered from
   // `team.effects[]` the same way locust_swarm fires attack/release.
@@ -838,7 +838,7 @@ export function createGardenScene(
     // FU-C: re-derive bird safe zones so the list follows the plot count
     // (2 → 3 → 4 teams). The closure-local snapshot mirrors anchors; the
     // bird controller's frozen copy was already populated at bind time.
-    safeZones = anchorsToSafeZones(anchors)
+    safeZones.splice(0, safeZones.length, ...anchorsToSafeZones(anchors))
     lastTeamCount = teamCount
     ensureTeamTints(teamCount)
     syncPlotSoil(
@@ -883,6 +883,7 @@ export function createGardenScene(
         // identity alone -- the same team then looks identical across every
         // game, a documented acceptable degradation (see helper doc).
         plant = new SkeletonPlantView({
+          swayPhase: index * 0.53,
           label: `actor-plant-${index}`,
           seed: derivePlantSeed(gameSeed, teamIdentities[index] ?? String(index)),
           bloomTint: tint,
@@ -912,7 +913,7 @@ export function createGardenScene(
       plants.push(plant)
       growthPuffs.push(mountGrowthPuff(plant))
       locusts.push(mountLocustController(index))
-      locustActive.push(false)
+      locustActive.push(0)
       powerupEffects.push(mountPowerupEffectController())
       powerupActive.push(emptyPowerupActive())
       // SDD §30 probe-v3: per-plant team name parallel to the actorPlants
@@ -951,9 +952,11 @@ export function createGardenScene(
       palette.teamMeterFrame,
       layerAssets?.soilPlots,
     )
+    safeZones.splice(0, safeZones.length, ...anchorsToSafeZones(anchors))
     for (let i = 0; i < plants.length; i += 1) {
       const anchor = anchors[i]
       if (anchor) {
+        locusts[i]?.moveAnchor(anchor.x, anchor.y)
         plants[i]!.root.position.set(anchor.x, anchor.y)
       }
     }
@@ -1073,10 +1076,15 @@ export function createGardenScene(
       // logical band after cover-fit and pull sky objects + plot anchors
       // back inside it, so non-16:9 hosts never amputate gameplay content.
       lastVisibleRect = computeVisibleLogicalRect(letterbox)
+      cloudSprites.forEach((sprite, i) => {
+        sprite.x = cloudBaseX[i]!
+        sprite.scale.x = cloudBaseScaleX[i]!
+      })
       layoutSkyForVisibleRect(layers.sky, lastVisibleRect)
       // Cloud parallax bases follow the clamped cloud positions.
       for (let i = 0; i < cloudSprites.length; i += 1) {
         cloudBaseX[i] = cloudSprites[i]!.x
+        cloudBaseScaleX[i] = cloudSprites[i]!.scale.x
       }
       relayoutAnchors()
     },
@@ -1108,7 +1116,9 @@ export function createGardenScene(
         const anchor = anchors[i]
         const nextGrowth = team?.growthStage ?? 0
         const prevGrowth = plant.getGrowthStage()
-        plant.setGrowthStage(nextGrowth)
+        const sameTeam = !!team && teamNames[i] === team.name
+        if (plant instanceof SkeletonPlantView) plant.setGrowthStage(nextGrowth, !sameTeam)
+        else plant.setGrowthStage(nextGrowth)
         // Team-tinted plot marker follows the pot's own visibility gate
         // (SkeletonPlantView.updatePotVisibility: growthStage > 0) so it
         // never floats alone before the pot/stem exist.
@@ -1120,7 +1130,7 @@ export function createGardenScene(
         // to the same "seedling" macro stage and would otherwise miss
         // the macro check); a smaller in-between-macro step (e.g. 3 → 4,
         // still "sprout") gets the reduced 0.45 puff.
-        if (nextGrowth !== prevGrowth) {
+        if (sameTeam && nextGrowth > prevGrowth) {
           const nextMacro = plantMacroStageForGrowth(nextGrowth)
           const prevMacro = plantMacroStageForGrowth(prevGrowth)
           const intensity =
@@ -1138,42 +1148,27 @@ export function createGardenScene(
         // "locust_swarm" effect -- never on every snapshot, same guard
         // shape as the growth puff above.
         const nextLocustActive = team?.effects?.includes("locust_swarm") ?? false
-        if (anchor && nextLocustActive !== locustActive[i]) {
-          if (nextLocustActive) {
-            locusts[i]?.attack(anchor.x, anchor.y, 1)
-          } else {
-            locusts[i]?.release(anchor.x, anchor.y)
-          }
+        const attack = locustActive[i]
+        if (attack && (!nextLocustActive || !sameTeam)) {
+          locusts[i]?.release(attack)
+          locustActive[i] = 0
         }
-        locustActive[i] = nextLocustActive
+        if (anchor && nextLocustActive && !locustActive[i]) {
+          locustActive[i] = locusts[i]!.attack(anchor.x, anchor.y, 1)
+        }
         // WP-3 power-up bursts: edge-trigger spawn() only when a tracked
         // kind newly appears in team.effects[] (never on every snapshot).
-        // Off-transitions do not re-fire — the one-shot lifetime handles fade.
+        // Revoked effects fade from their current opacity.
         const prevPower = powerupActive[i] ?? emptyPowerupActive()
         const nextEffects = team?.effects ?? []
         for (const kind of POWERUP_EFFECT_KINDS) {
           const nextOn = nextEffects.includes(kind)
-          if (anchor && nextOn && !prevPower[kind]) {
+          if (anchor && sameTeam && nextOn && !prevPower[kind]) {
             const floorY = kind === "acid_rain" ? anchor.y + potFootOffset() : undefined
             powerupEffects[i]?.spawn(kind, anchor.x, anchor.y, floorY)
           }
+          if (prevPower[kind] && (!nextOn || !sameTeam)) powerupEffects[i]?.cancel(kind)
           prevPower[kind] = nextOn
-        }
-
-        // Fallback (R4 chain visibility): if effects array is non-empty but edge
-        // detection may have missed the transition, explicitly activate any effect
-        // that's currently active but not yet in prevPower (handles init races).
-        if (anchor && nextEffects.length > 0 && powerupEffects[i]) {
-          for (const effect of nextEffects) {
-            if ((POWERUP_EFFECT_KINDS as readonly string[]).includes(effect)) {
-              const kind = effect as PowerupEffectKind
-              if (!prevPower[kind]) {
-                const floorY = kind === "acid_rain" ? anchor.y + potFootOffset() : undefined
-                powerupEffects[i].spawn(kind, anchor.x, anchor.y, floorY)
-                prevPower[kind] = true
-              }
-            }
-          }
         }
 
         powerupActive[i] = prevPower
@@ -1189,19 +1184,19 @@ export function createGardenScene(
         weatherController.setWeather(nextWeather)
         lastWeatherKind = nextWeather
       }
-      // WP-SEASON-1B finale-night: hard-cut sky/moon + firefly recolor.
+      // WP-SEASON-1B finale-night: sky/moon crossfade + firefly recolor.
       // Finale-night overrides season sky; weather keeps rendering on
       // layer-weather above (z-order already correct — no LAYER_LABELS change).
       const nextFinaleNight = snapshot.season?.finaleNight ?? false
       if (nextFinaleNight !== lastFinaleNight) {
-        setSkyFinaleNight(layers.sky, nextFinaleNight)
+        if (prefersReducedMotion || !stageHost.ticker?.add) setSkyFinaleNight(layers.sky, nextFinaleNight)
         atmosphere?.setNightMode(nextFinaleNight)
         lastFinaleNight = nextFinaleNight
         // Ground dim (meadow/trees/hills/fence/soil): reducedMotion snaps
         // instantly; normal motion ramps via onTick below, synced with the
-        // sky's hard-cut swap above.
+        // sky's crossfade above.
         groundNightTarget = nextFinaleNight ? 1 : 0
-        if (prefersReducedMotion) {
+        if (prefersReducedMotion || !stageHost.ticker?.add) {
           groundNightT = groundNightTarget
           setGroundNightTintAmount(layers, groundNightT)
         }
@@ -1242,11 +1237,7 @@ export function createGardenScene(
           const isWinner = nextWinnerTeamIds.has(teamName)
           plant.root.scale.set(isWinner ? 1.1 : 1.0)
         }
-        // Bloom moment audio: edge-trigger on first (or changed) winners only.
-        // Cue 'achievement' → tierGold.mp3 + hapticAchievement (owner: FLB-Bloom tierGold).
-        if (nextWinnerTeamIds.size > 0) {
-          fireFeedback("achievement")
-        }
+        // ExperienceDisplay plays the bloom cue after the first visible frame.
         lastWinnerTeamIds = nextWinnerTeamIds
       }
       // SDD §30 probe-v3: bump revision exactly once per applied snapshot,

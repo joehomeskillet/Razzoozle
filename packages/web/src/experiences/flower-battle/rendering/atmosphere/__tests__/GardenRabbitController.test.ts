@@ -133,6 +133,23 @@ describe("GardenRabbitController", () => {
     rabbits.destroy()
   })
 
+  it("keeps three rabbits visible but animates only one on low quality", () => {
+    const ground = new Container()
+    const rabbits = new GardenRabbitController(makeOpts({ groundLayer: ground, quality: "low" }))
+    const sprites = rabbitSprites(ground)
+    const starts = sprites.map(s => s.x)
+    const moved = new Set<number>()
+    for (let i = 0; i < 100; i++) {
+      rabbits.update(50)
+      sprites.forEach((sprite, index) => {
+        if (sprite.x !== starts[index]) moved.add(index)
+      })
+    }
+    expect(sprites.filter(sprite => sprite.visible)).toHaveLength(3)
+    expect(moved.size).toBe(1)
+    rabbits.destroy()
+  })
+
   it("rabbits actually hop — positions change over time", () => {
     const ground = new Container()
     const rabbits = new GardenRabbitController(

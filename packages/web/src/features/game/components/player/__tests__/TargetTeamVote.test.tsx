@@ -56,12 +56,15 @@ vi.mock("@razzoozle/web/features/game/contexts/socket-context", () => ({
 // Radix needs a real DOM; the mock keeps only the wiring this suite asserts.
 vi.mock("@radix-ui/react-alert-dialog", () => ({
   Root: ({
+    open,
     children,
     onOpenChange,
   }: {
+    open: boolean
     children?: ReactNode
     onOpenChange: (_open: boolean) => void
   }) => {
+    if (!open) return null
     dialogRef.onOpenChange = onOpenChange
     return children
   },
@@ -443,7 +446,17 @@ describe("useTargetTeamVote (Player Client) — live vote emit", () => {
     vi.clearAllMocks()
   })
 
-  it("emits exactly one SUBMIT_POWERUP_TARGET_VOTE with { gameId, targetTeamId, playerToken, clientMessageId }", () => {
+  it("casts no vote while it fades out after Escape", () => {
+    const mounted = mountHook()
+
+    act(() => mounted.hook().selectTeam("red"))
+    act(() => mounted.hook().dismiss())
+    act(() => mounted.hook().submit())
+    expect(emitMock).not.toHaveBeenCalled()
+    mounted.unmount()
+  })
+
+  it("emits exactly one SUBMIT_POWERUP_TARGET_VOTE with the offer id", () => {
     const mounted = mountHook()
 
     act(() => mounted.hook().selectTeam("red"))
@@ -457,6 +470,7 @@ describe("useTargetTeamVote (Player Client) — live vote emit", () => {
       targetTeamId: "red",
       playerToken: "tok-abc",
       clientMessageId: expect.any(String),
+      offerId: "offer-1",
     })
     mounted.unmount()
   })

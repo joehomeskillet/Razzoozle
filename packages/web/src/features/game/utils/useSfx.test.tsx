@@ -12,6 +12,7 @@ let state: "running" | "suspended"
 let resume: () => void
 
 const started = vi.fn()
+const stopped = vi.fn()
 const suspend = vi.fn(async () => {
   state = "suspended"
 })
@@ -46,6 +47,7 @@ class FakeAudioContext {
         return gain
       },
       start: () => started(source.buffer?.url, source.volume),
+      stop: stopped,
     }
     return source
   }
@@ -155,6 +157,54 @@ it("plays right after the unlocking tap, but drops sounds that waited too long f
   resume()
   await vi.advanceTimersByTimeAsync(0)
   expect(started).toHaveBeenCalledTimes(1)
+})
+
+it.each(["touchend", "click"])("unlocks the shared context on %s before the result mounts", async (event) => {
+  const { useAudioUnlock } = await import("../hooks/useAudioUnlock")
+  const { preloadFirstCorrectSound } = await import("./firstCorrectSound")
+  state = "suspended"
+  useSoundStore.setState({ muted: event === "click" })
+  function Wrapper() {
+    useAudioUnlock()
+    return null
+  }
+  root = createRoot(doc.createElement("div") as unknown as HTMLElement)
+  act(() => root?.render(<Wrapper />))
+  preloadFirstCorrectSound()
+  useSoundStore.setState({ muted: false })
+  const gesture = vi.mocked(doc.addEventListener).mock.calls.find(([name]) => name === event)
+  expect(gesture).toBeDefined()
+  gesture![1]()
+  resume()
+  leave()
+  await show()
+  expect(started).not.toHaveBeenCalled()
+  play()
+  expect(contexts).toHaveBeenCalledOnce()
+  expect(started).toHaveBeenCalledExactlyOnceWith("/sounds/pop.mp3", 0.1)
+})
+
+it("stops a playing clip on hide and does not replay it on return", async () => {
+  await show()
+  play()
+  const change = vi.mocked(doc.addEventListener).mock.calls.find(([name]) => name === "visibilitychange")
+  doc.visibilityState = "hidden"
+  change?.[1]()
+  expect(stopped).toHaveBeenCalledOnce()
+  play()
+  doc.visibilityState = "visible"
+  change?.[1]()
+  expect(started).toHaveBeenCalledOnce()
+})
+
+it("drops a pending resume when the result unmounts", async () => {
+  state = "suspended"
+  await show()
+  play()
+  leave()
+  resume()
+  await flushAct()
+  expect(started).not.toHaveBeenCalled()
 })
 
 it("lets the audio hardware sleep when nothing plays any more", async () => {

@@ -106,6 +106,9 @@ export function createBirdsController(opts: {
     const sprite = new Graphics()
     sprite.label = `pyramid-bird-${i}`
     sprite.position.set(slot.x, slot.y)
+    sprite.visible = false
+    drawBird(sprite, BIRDS_WIDTH, BIRDS_HEIGHT, true, opts.palette.ink)
+    sprite.scale.y = slot.data.wingsUp ? 1 : -1
     opts.container.addChild(sprite)
     sprites.push(sprite)
     baseYs.push(slot.y)
@@ -139,6 +142,7 @@ export function createBirdsController(opts: {
         let wingsUp = slot.data.wingsUp === 1
         if (wingElapsed >= wingSwapInterval) {
           wingsUp = !wingsUp
+          sprite.scale.y = wingsUp ? 1 : -1
           slot.data.wingsUp = wingsUp ? 1 : 0
           slot.data.wingElapsedMs = 0
         } else {
@@ -146,8 +150,7 @@ export function createBirdsController(opts: {
         }
 
         // Draw bird with current wing state
-        const color = opts.palette.ink
-        drawBird(sprite, BIRDS_WIDTH, BIRDS_HEIGHT, wingsUp, color)
+
 
         // Horizontal drift (wind + base speed)
         const newX = sprite.x + ((slot.data.speedX ?? 0) + sample.dirX * 12) * dt

@@ -620,15 +620,15 @@ describe("Username", () => {
     expect(socketHarness.emit).not.toHaveBeenCalled()
   })
 
-  it("shows usernameTooShort for Mia and keeps length 4 valid", () => {
+  it("shows usernameTooShort for one character and keeps length 2 valid", () => {
     mount(<Username />)
-    typeName("Mia")
+    typeName("M")
     submit()
     expectFieldError(TOO_SHORT)
     expect(errorNode()?.textContent).not.toBe(REQUIRED)
     expect(socketHarness.emit).not.toHaveBeenCalled()
 
-    typeName("Mias")
+    typeName("Mi")
     submit()
     expect(errorNode()).toBeNull()
     expect(inputNode().getAttribute("aria-describedby")).toBeNull()
@@ -636,7 +636,31 @@ describe("Username", () => {
       EVENTS.PLAYER.LOGIN,
       expect.objectContaining({
         gameId: "game-1",
-        data: expect.objectContaining({ username: "Mias" }),
+        data: expect.objectContaining({ username: "Mi" }),
+      }),
+    )
+  })
+
+  it("counts one emoji as one character and does not log in", () => {
+    mount(<Username />)
+    typeName("\u0085😀\u0085")
+    submit()
+    expectFieldError(TOO_SHORT)
+    expect(socketHarness.emit).not.toHaveBeenCalled()
+
+    typeName("👍".repeat(21))
+    submit()
+    expectFieldError(errorsDe.auth.usernameTooLong)
+    expect(socketHarness.emit).not.toHaveBeenCalled()
+
+    const name = "👍".repeat(20)
+    typeName(name)
+    submit()
+    expect(errorNode()).toBeNull()
+    expect(socketHarness.emit).toHaveBeenCalledWith(
+      EVENTS.PLAYER.LOGIN,
+      expect.objectContaining({
+        data: expect.objectContaining({ username: name }),
       }),
     )
   })

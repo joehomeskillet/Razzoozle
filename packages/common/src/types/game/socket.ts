@@ -462,6 +462,8 @@ export interface FlowerBattlePowerupVote {
   playerToken: string
   /** Echoed in PowerupVoteAck. */
   clientMessageId?: string
+  /** Offer the player voted on. Omitted by tabs opened before this field. */
+  offerId?: string
 }
 
 /**
@@ -498,6 +500,8 @@ export interface FlowerBattleTargetVote {
   playerToken: string
   /** Echoed in PowerupVoteAck. */
   clientMessageId?: string
+  /** Offer the selection came from. Omitted by tabs opened before this field. */
+  offerId?: string
 }
 
 export interface ServerToClientEvents {
@@ -674,7 +678,9 @@ export interface ServerToClientEvents {
     id?: string
     clientRef?: string
   }) => void
-  [EVENTS.CATALOG.ERROR]: (_message: string) => void
+  // `_deleteId` is set when the error answers a DELETE. With loadFailed the entry
+  // is deleted and only the list is missing.
+  [EVENTS.CATALOG.ERROR]: (_message: string, _deleteId?: string) => void
 
   // AI provider config + generation — server → client. Settings carry only a
   // `keyConfigured` flag per provider (AISettingsPublic), never a secret.

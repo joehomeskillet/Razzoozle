@@ -63,7 +63,7 @@ jobs:
         run: |
           if [[ -f "rust/Dockerfile" ]]; then
             echo "Validating rust/Dockerfile..."
-            docker build --dry-run -f rust/Dockerfile . || exit 1
+            docker build --check -f rust/Dockerfile . || exit 1
           fi
 
   container-build-amd64:
@@ -87,6 +87,7 @@ jobs:
           push: false
           load: true
           tags: razzoozle:test
+          build-args: RAZZOOZLE_BUILD_SHA=${{ github.sha }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
@@ -116,7 +117,12 @@ jobs:
           push: false
           load: true
           tags: razzoozle:test
+          build-args: RAZZOOZLE_BUILD_SHA=${{ github.sha }}
           cache-from: type=gha
+
+      # The smoke test starts Compose with --pull never.
+      - name: Load database image
+        run: docker pull postgres:16.4-alpine
 
       - name: Run smoke tests
         run: |
@@ -144,6 +150,7 @@ jobs:
           push: false
           load: true
           tags: razzoozle:test
+          build-args: RAZZOOZLE_BUILD_SHA=${{ github.sha }}
           cache-from: type=gha
 
       - name: Run Trivy vulnerability scan

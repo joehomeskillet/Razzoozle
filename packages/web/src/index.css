@@ -36,6 +36,18 @@
   --color-accent: #FF2D6E;
   --font-display: "Rubik Variable", sans-serif;
 
+  /* One-shot UI motion. Keyframes, because Chrome 100 and iOS 16 have no @starting-style. */
+  --animate-screen-in: overlay-in 200ms var(--ease-console);
+  --animate-sheet-in: sheet-in 240ms cubic-bezier(0.16, 1, 0.3, 1);
+  --animate-timer-tick: timer-tick 200ms cubic-bezier(0.16, 1, 0.3, 1);
+  /* The element sets the duration. */
+  --animate-countdown-bar: countdown-bar linear forwards;
+  --animate-twinkle: brand-twinkle 2.2s ease-in-out infinite;
+
+  @keyframes sheet-in { from { transform: translateY(100%); } }
+  @keyframes timer-tick { from { transform: scale(1.15); } }
+  @keyframes countdown-bar { from { transform: scaleX(1); } to { transform: scaleX(0); } }
+
   /* Ink/Surface/Line Mapping (Manager-neutral gray consolidation, T-0 contract)
      text-gray-500→text-ink-subtle | text-gray-900→text-ink | text-gray-700→text-ink-muted | text-gray-600→text-ink-medium | text-gray-400→text-ink-faint | text-gray-800→text-ink
      bg-gray-50→bg-surface-2 | bg-gray-100→bg-surface-3 | bg-gray-200→bg-surface-4 | bg-gray-300→bg-surface-5
@@ -337,6 +349,15 @@
   }
 }
 
+/* Round banner of the ranking: the plain tier colour carries the text where
+   color-mix() is missing (Chrome 100, iOS 16.0). */
+.tier-banner { background-color: var(--banner); }
+@supports (color: color-mix(in srgb, black, white)) {
+  .tier-banner {
+    background-image: linear-gradient(to right, var(--banner), color-mix(in srgb, var(--banner), black var(--banner-shade)));
+  }
+}
+
 body {
   background:
     radial-gradient(135% 105% at 50% -10%, color-mix(in srgb, var(--color-field-cream), white 45%), var(--color-field-cream) 52%, color-mix(in srgb, var(--color-field-cream), black 6%));
@@ -406,6 +427,9 @@ body {
 .cb-brand-sparkle--b { animation: brand-twinkle calc(3.4s / var(--cb-speed, 1)) ease-in-out infinite; }
 @keyframes brand-twinkle { 0%, 100% { transform: scale(0.85); opacity: .3; } 50% { transform: scale(1.05); opacity: .7; } }
 @keyframes brand-bubble-drift { 0%, 100% { transform: translate(0, 0); } 50% { transform: translate(0.6rem, -0.5rem); } }
+/* A running Pixi scene (ExperienceCanvasHost sets the attribute) covers the backdrop:
+   give it the GPU. No :has() here, Chrome 100 does not know it. */
+body[data-scene-running] .cream-backdrop * { animation-play-state: paused; }
 @media (prefers-reduced-motion: reduce) { .cb-blob, .cb-ico, .cb-brand-bubble, .cb-brand-sparkle, .animate-loader { animation: none !important; will-change: auto; } }
 
 button:not(:disabled),
@@ -480,7 +504,7 @@ button:not(:disabled),
   transition:
     transform 0.5s,
     opacity 0.5s;
-  animation: spotlightAnim 2.5s ease-in;
+  animation: spotlightAnim 2s ease-in;
 }
 
 /*
@@ -510,8 +534,9 @@ button:not(:disabled),
     opacity: 1;
     transform: translate(0%, 0%);
   }
-  98% {
+  94% {
     opacity: 1;
+    animation-timing-function: linear;
     transform: translate(0%, 0%);
   }
   100% {
@@ -521,21 +546,31 @@ button:not(:disabled),
 }
 
 .anim-show {
-  animation: show 0.5s ease-out;
+  animation: show 320ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 @keyframes show {
-  0% {
-    transform: scale(0);
+  from {
+    opacity: 0;
+    transform: scale(0.85);
+  }
+}
+
+/* Podium cheer: two hops, 300 ms after the winner's name appears. */
+.anim-balanced {
+  animation: balanced 600ms ease-in-out 300ms 2;
+}
+
+@keyframes balanced {
+  0%,
+  100% {
+    transform: translateY(0) rotate(0);
   }
   30% {
-    transform: scale(0.9);
+    transform: translateY(-4px) rotate(-3deg);
   }
   60% {
-    transform: scale(0.8);
-  }
-  80% {
-    transform: scale(1);
+    transform: translateY(-8px) rotate(3deg);
   }
 }
 

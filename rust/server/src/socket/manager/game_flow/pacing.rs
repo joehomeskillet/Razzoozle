@@ -62,7 +62,7 @@ pub fn register_adjust_timer(socket: &SocketRef, ctx: HandlerCtx) {
                         None => {
                             warn!(
                                 "manager:adjustTimer failed: gameId={} not found, clientId={}",
-                                game_id, ctx.client_id
+                                game_id, crate::http::logs::log_device_ref(&ctx.client_id)
                             );
                             None
                         }
@@ -75,14 +75,14 @@ pub fn register_adjust_timer(socket: &SocketRef, ctx: HandlerCtx) {
                             let game_id = game_ref.lock().unwrap().game_id.clone();
                             info!(
                                 "manager:adjustTimer resolved via client fallback: clientId={}, gameId={}",
-                                ctx.client_id, game_id
+                                crate::http::logs::log_device_ref(&ctx.client_id), game_id
                             );
                             Some((game_ref, game_id))
                         }
                         None => {
                             warn!(
                                 "manager:adjustTimer failed: no gameId in payload and no game owned by clientId={}",
-                                ctx.client_id
+                                crate::http::logs::log_device_ref(&ctx.client_id)
                             );
                             None
                         }
@@ -111,7 +111,7 @@ pub fn register_adjust_timer(socket: &SocketRef, ctx: HandlerCtx) {
                         } else if !is_game_host(&game, &payload, &ctx.client_id, user.as_ref()) {
                             warn!(
                                 "manager:adjustTimer denied: satellite_auth=false, host-check failed for clientId={}, gameId={}",
-                                ctx.client_id, game_id
+                                crate::http::logs::log_device_ref(&ctx.client_id), game_id
                             );
                             false
                         } else {
@@ -258,7 +258,7 @@ pub fn register_pause_game(socket: &SocketRef, ctx: HandlerCtx) {
                         None => {
                             warn!(
                                 "manager:pauseGame failed: gameId={} not found, clientId={}",
-                                game_id, ctx.client_id
+                                game_id, crate::http::logs::log_device_ref(&ctx.client_id)
                             );
                             None
                         }
@@ -271,14 +271,14 @@ pub fn register_pause_game(socket: &SocketRef, ctx: HandlerCtx) {
                             let game_id = game_ref.lock().unwrap().game_id.clone();
                             info!(
                                 "manager:pauseGame resolved via client fallback: clientId={}, gameId={}",
-                                ctx.client_id, game_id
+                                crate::http::logs::log_device_ref(&ctx.client_id), game_id
                             );
                             Some((game_ref, game_id))
                         }
                         None => {
                             warn!(
                                 "manager:pauseGame failed: no gameId in payload and no game owned by clientId={}",
-                                ctx.client_id
+                                crate::http::logs::log_device_ref(&ctx.client_id)
                             );
                             None
                         }
@@ -305,7 +305,7 @@ pub fn register_pause_game(socket: &SocketRef, ctx: HandlerCtx) {
                     if !is_game_host(&game, &payload, &ctx.client_id, user.as_ref()) {
                         warn!(
                             "manager:pauseGame host-check failed: clientId={}, gameId={}",
-                            ctx.client_id, game_id
+                            crate::http::logs::log_device_ref(&ctx.client_id), game_id
                         );
                         socket
                             .emit(constants::manager::UNAUTHORIZED, &serde_json::json!([]))
@@ -321,13 +321,9 @@ pub fn register_pause_game(socket: &SocketRef, ctx: HandlerCtx) {
                     return;
                 }
 
-                // Check if current phase is pausable (match Node's isPausableStatus)
-                let is_pausable = matches!(
-                    game.engine.phase,
-                    GamePhase::ShowLeaderboard
-                        | GamePhase::ShowStart
-                        | GamePhase::ShowRoom
-                );
+                // Only ShowLeaderboard can be paused safely (ShowStart lead/intro
+                // and ShowRoom lobby do not honour pause_resume).
+                let is_pausable = matches!(game.engine.phase, GamePhase::ShowLeaderboard);
 
                 if !is_pausable {
                     info!(
@@ -414,7 +410,7 @@ pub fn register_resume_game(socket: &SocketRef, ctx: HandlerCtx) {
                         None => {
                             warn!(
                                 "manager:resumeGame failed: gameId={} not found, clientId={}",
-                                game_id, ctx.client_id
+                                game_id, crate::http::logs::log_device_ref(&ctx.client_id)
                             );
                             None
                         }
@@ -427,14 +423,14 @@ pub fn register_resume_game(socket: &SocketRef, ctx: HandlerCtx) {
                             let game_id = game_ref.lock().unwrap().game_id.clone();
                             info!(
                                 "manager:resumeGame resolved via client fallback: clientId={}, gameId={}",
-                                ctx.client_id, game_id
+                                crate::http::logs::log_device_ref(&ctx.client_id), game_id
                             );
                             Some((game_ref, game_id))
                         }
                         None => {
                             warn!(
                                 "manager:resumeGame failed: no gameId in payload and no game owned by clientId={}",
-                                ctx.client_id
+                                crate::http::logs::log_device_ref(&ctx.client_id)
                             );
                             None
                         }
@@ -461,7 +457,7 @@ pub fn register_resume_game(socket: &SocketRef, ctx: HandlerCtx) {
                     if !is_game_host(&game, &payload, &ctx.client_id, user.as_ref()) {
                         warn!(
                             "manager:resumeGame host-check failed: clientId={}, gameId={}",
-                            ctx.client_id, game_id
+                            crate::http::logs::log_device_ref(&ctx.client_id), game_id
                         );
                         socket
                             .emit(constants::manager::UNAUTHORIZED, &serde_json::json!([]))
@@ -648,6 +644,7 @@ mod tests {
                 correct_matches: None,
                 correct_match_pairs: None,
                 correct_hotspot_index: None,
+                drop_pin: None,
                 correct_order: None,
                 items: None,
                 correct_token_pos: None,
@@ -1048,6 +1045,149 @@ mod tests {
             status_named(&beamer, constants::game::STATUS, "SHOW_LEADERBOARD").is_some(),
             "{beamer:?}"
         );
+        server.abort();
+    }
+
+    #[tokio::test]
+    async fn pause_game_rejects_show_start_and_show_room() {
+        // A rejected pause has no socket reply. Wait for the handler's log before
+        // checking the game and placing the sentinel after any emitted statuses.
+        #[derive(Clone)]
+        struct RejectionLog(Arc<tokio::sync::Notify>);
+        impl std::io::Write for RejectionLog {
+            fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+                if String::from_utf8_lossy(bytes).contains("manager:pauseGame rejected:") {
+                    self.0.notify_one();
+                }
+                Ok(bytes.len())
+            }
+
+            fn flush(&mut self) -> std::io::Result<()> {
+                Ok(())
+            }
+        }
+        let rejected = Arc::new(tokio::sync::Notify::new());
+        let log = RejectionLog(rejected.clone());
+        let _subscriber = tracing::subscriber::set_default(
+            tracing_subscriber::fmt()
+                .with_writer(move || log.clone())
+                .finish(),
+        );
+
+        for phase in [GamePhase::ShowStart, GamePhase::ShowRoom] {
+            let (clients, io, sockets, server) = PollingSocketClient::connect_many(2).await;
+            let quiz = QuizFixture::load().expect("fixture quiz loads");
+            let mut registry = GameRegistry::new(&None, quiz.clone()).await;
+            registry.quizzes.insert("test-quiz".into(), quiz);
+            let (game_id, _, _) = registry
+                .create_game(
+                    sockets[0].id.to_string(),
+                    Some("test-quiz".into()),
+                    "host-client".into(),
+                    None,
+                    false,
+                    serde_json::json!({"enabled": false}),
+                    None,
+                )
+                .unwrap();
+            let game_ref = registry.get_game_by_id(&game_id).unwrap();
+            {
+                let mut game = game_ref.lock().unwrap();
+                game.add_player(sockets[1].id.to_string(), "ada".into(), "Ada".into(), None)
+                    .unwrap();
+                game.engine.phase = phase;
+            }
+            sockets[0].join(game_id.clone()).unwrap();
+            sockets[1].join(game_id.clone()).unwrap();
+            register_pause_game(
+                &sockets[0],
+                host_ctx(Arc::new(RwLock::new(registry)), io.clone()),
+            );
+            clients[0]
+                .emit(
+                    constants::manager::PAUSE_GAME,
+                    serde_json::json!({"gameId": game_id}),
+                )
+                .await;
+
+            tokio::time::timeout(Duration::from_secs(2), rejected.notified())
+                .await
+                .unwrap_or_else(|_| panic!("pauseGame did not reject phase {phase:?}"));
+            {
+                let game = game_ref.lock().unwrap();
+                assert!(
+                    !game.paused,
+                    "phase {phase:?} must reject pauseGame without setting game.paused"
+                );
+                assert!(
+                    game.paused_state.is_none(),
+                    "phase {phase:?} must not save paused_state"
+                );
+            }
+
+            io.to(game_id.clone()).emit("test:sentinel", &true).unwrap();
+            for client in &clients {
+                let events = gather(client, |events| {
+                    events.iter().any(|(event, _)| event == "test:sentinel")
+                })
+                .await;
+                assert!(events.iter().any(|(name, _)| name == "test:sentinel"));
+                assert!(
+                    status_named(&events, constants::game::STATUS, "PAUSED").is_none(),
+                    "phase {phase:?} must not broadcast PAUSED: {events:?}"
+                );
+            }
+            server.abort();
+        }
+    }
+
+    #[tokio::test]
+    async fn pause_game_accepts_show_leaderboard() {
+        let (clients, io, sockets, server) = PollingSocketClient::connect_many(2).await;
+        let quiz = QuizFixture::load().expect("fixture quiz loads");
+        let mut registry = GameRegistry::new(&None, quiz.clone()).await;
+        registry.quizzes.insert("test-quiz".into(), quiz);
+        let (game_id, _, _) = registry
+            .create_game(
+                sockets[0].id.to_string(),
+                Some("test-quiz".into()),
+                "host-client".into(),
+                None,
+                false,
+                serde_json::json!({"enabled": false}),
+                None,
+            )
+            .unwrap();
+        let game_ref = registry.get_game_by_id(&game_id).unwrap();
+        {
+            let mut game = game_ref.lock().unwrap();
+            game.add_player(sockets[1].id.to_string(), "ada".into(), "Ada".into(), None)
+                .unwrap();
+            game.engine.phase = GamePhase::ShowLeaderboard;
+        }
+        sockets[0].join(game_id.clone()).unwrap();
+        sockets[1].join(game_id.clone()).unwrap();
+        register_pause_game(&sockets[0], host_ctx(Arc::new(RwLock::new(registry)), io));
+        clients[0]
+            .emit(
+                constants::manager::PAUSE_GAME,
+                serde_json::json!({"gameId": game_id}),
+            )
+            .await;
+
+        for client in &clients {
+            let events = gather(client, |events| {
+                status_named(events, constants::game::STATUS, "PAUSED").is_some()
+            })
+            .await;
+            assert!(
+                status_named(&events, constants::game::STATUS, "PAUSED").is_some(),
+                "ShowLeaderboard must broadcast PAUSED: {events:?}"
+            );
+        }
+        let game = game_ref.lock().unwrap();
+        assert!(game.paused);
+        assert!(game.paused_state.is_some());
         server.abort();
     }
 }

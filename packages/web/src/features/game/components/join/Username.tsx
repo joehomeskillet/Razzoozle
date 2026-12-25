@@ -1,4 +1,10 @@
 import { EVENTS } from "@razzoozle/common/constants"
+import {
+  playerNameScalarLength,
+  trimWhiteSpace,
+  USERNAME_MAX_LENGTH,
+  USERNAME_MIN_LENGTH,
+} from "@razzoozle/common/validators/storedName"
 import type { RosterEntry } from "@razzoozle/common/types/game/socket"
 import Button from "@razzoozle/web/components/Button"
 import Card from "@razzoozle/web/components/Card"
@@ -17,8 +23,6 @@ import { AlertTriangle } from "lucide-react"
 import { type KeyboardEvent, useEffect, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 
-const USERNAME_MIN_LENGTH = 4
-const USERNAME_MAX_LENGTH = 20
 const LOGIN_TIMEOUT_MS = 8000
 const CLASS_ROSTER_ERROR_ID = "class-roster-error"
 // Non-key server payloads. Not game:usernameRequired — that copy means the field was empty.
@@ -46,11 +50,11 @@ const CLASS_JOIN_REASON_KEYS = new Set([
   "errors:avatar.tooLarge",
 ])
 
-// ponytail: SoloNameScreen has its own fieldErrorKey. A shared module would be a new file outside this fix.
 function fieldErrorKey(value: string): string | null {
-  const trimmed = value.trim()
-  if (trimmed.length === 0) return "game:usernameRequired"
-  if (trimmed.length < USERNAME_MIN_LENGTH) return "errors:auth.usernameTooShort"
+  const length = playerNameScalarLength(trimWhiteSpace(value))
+  if (length === 0) return "game:usernameRequired"
+  if (length < USERNAME_MIN_LENGTH) return "errors:auth.usernameTooShort"
+  if (length > USERNAME_MAX_LENGTH) return "errors:auth.usernameTooLong"
   return null
 }
 
@@ -364,7 +368,6 @@ const Username = () => {
         onKeyDown={handleKeyDown}
         placeholder={t("game:usernamePlaceholder")}
         minLength={USERNAME_MIN_LENGTH}
-        maxLength={USERNAME_MAX_LENGTH}
         autoComplete="nickname"
         autoCapitalize="words"
         aria-invalid={errorKey !== null}

@@ -8,6 +8,7 @@ import {
   useEvent,
   useSocket,
 } from "@razzoozle/web/features/game/contexts/socket-context"
+import { CATALOG_LOAD_FAILED } from "@razzoozle/web/features/manager/components/configurations/catalog/useCatalogSave"
 import { TYPE_META_BY_ID } from "@razzoozle/web/lib/questionTypeMeta"
 import { useCallback, useEffect, useMemo, useState } from "react"
 import { useTranslation } from "react-i18next"
@@ -26,6 +27,7 @@ const CatalogPickerModal = ({
   const { socket } = useSocket()
   const { t } = useTranslation("quizz")
   const [entries, setEntries] = useState<CatalogEntry[]>([])
+  const [loadFailed, setLoadFailed] = useState(false)
   const [search, setSearch] = useState("")
 
   const requestCatalog = useCallback(() => {
@@ -42,6 +44,16 @@ const CatalogPickerModal = ({
     EVENTS.CATALOG.DATA,
     useCallback((nextEntries: CatalogEntry[]) => {
       setEntries(nextEntries)
+      setLoadFailed(false)
+    }, []),
+  )
+
+  useEvent(
+    EVENTS.CATALOG.ERROR,
+    useCallback((message: string) => {
+      if (message === CATALOG_LOAD_FAILED) {
+        setLoadFailed(true)
+      }
     }, []),
   )
 
@@ -93,15 +105,16 @@ const CatalogPickerModal = ({
           className="min-h-11 w-full rounded-xl bg-white"
         />
 
-        {entries.length === 0 ? (
-          <p className="rounded-xl bg-white p-4 text-sm text-gray-500 outline-2 -outline-offset-2 outline-gray-200">
-            {t("manager:catalog.empty")}
+        {loadFailed && (
+          <p role="alert" className="rounded-xl bg-status-offline-bg p-4 text-sm text-status-offline-text">
+            {t(CATALOG_LOAD_FAILED)}
           </p>
-        ) : filteredEntries.length === 0 ? (
+        )}
+        {filteredEntries.length === 0 ? (!loadFailed && (
           <p className="rounded-xl bg-white p-4 text-sm text-gray-500 outline-2 -outline-offset-2 outline-gray-200">
-            {t("manager:catalog.noResults")}
+            {t(entries.length === 0 ? "manager:catalog.empty" : "manager:catalog.noResults")}
           </p>
-        ) : (
+        )) : (
           <div className="space-y-3">
             {filteredEntries.map((entry) => {
               const { icon: TypeIcon, labelKey } =
