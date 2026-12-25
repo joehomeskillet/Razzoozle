@@ -7,6 +7,7 @@ import {
   choice,
   cleanup,
   click,
+  dispatchAt,
   emitted,
   find,
   findAll,
@@ -16,6 +17,7 @@ import {
   setConnected,
   setupDom,
 } from "@razzoozle/web/features/quizz/components/__tests__/editorHarness"
+import QuestionEditorDropPin from "@razzoozle/web/features/quizz/components/QuestionEditor/QuestionEditorDropPin"
 import { QuestionTypeSelector } from "@razzoozle/web/features/quizz/components/QuestionTypeSelector"
 import { useQuizzEditor } from "@razzoozle/web/features/quizz/contexts/quizz-editor-context"
 import type { ReactNode } from "react"
@@ -108,9 +110,25 @@ vi.mock("@razzoozle/web/components/AlertDialog", () => ({
 }))
 
 let modalEditor: ReturnType<typeof useQuizzEditor>
+vi.mock(
+  "@razzoozle/web/features/game/components/answers/imageContain",
+  async (importOriginal) => ({
+    ...(await importOriginal<object>()),
+    useObjectContainBox: () => ({
+      content: { x: 400, y: 0, width: 200, height: 500 },
+      frame: { width: 1000, height: 500 },
+      ready: true,
+      measure: () => {},
+    }),
+  }),
+)
 vi.mock("@razzoozle/web/features/quizz/components/QuestionEditor", () => ({
   default: () => {
     modalEditor = useQuizzEditor()
+
+    if (modalEditor.currentQuestion.type === "drop-pin") {
+      return <QuestionEditorDropPin />
+    }
 
     return <QuestionTypeSelector currentType="choice" onTypeChange={vi.fn()} />
   },
@@ -453,6 +471,51 @@ describe("saving a catalog question", () => {
       ).disabled,
     ).toBe(true)
   })
+
+  it("keeps a drop-pin zone unchanged while the save is in flight", () => {
+    const zone = { x: 0.2, y: 0.2, w: 0.2, h: 0.2 }
+    const dropPin = {
+      ...entry,
+      id: "karte",
+      question: {
+        type: "drop-pin" as const,
+        question: "Wo?",
+        media: { type: "image" as const, url: "/media/karte.webp" },
+        hotspotSpace: "image" as const,
+        hotspots: [zone],
+        cooldown: 5,
+        time: 20,
+      },
+    }
+    perform(() => manager.openEditModal(dropPin))
+    save()
+    expect(button("common:save").disabled).toBe(true)
+
+    const at: (id: string) => Parameters<typeof dispatchAt>[0] =
+      (id) => (props) =>
+        props["data-testid"] === id
+    const pointer = (clientX: number, clientY: number) => ({
+      clientX,
+      clientY,
+      pointerId: 1,
+    })
+
+    dispatchAt(at("drop-pin-zone-0-resize-s"), "pointerdown", pointer(460, 200))
+    dispatchAt(at("drop-pin-canvas"), "pointermove", pointer(460, 250))
+    dispatchAt(at("drop-pin-canvas"), "pointerup", pointer(460, 250))
+    dispatchAt(at("drop-pin-zone-0"), "keydown", {
+      key: "ArrowRight",
+      shiftKey: false,
+      altKey: false,
+    })
+    dispatchAt(at("drop-pin-zone-0"), "keydown", {
+      key: "Enter",
+      shiftKey: false,
+      altKey: false,
+    })
+
+    expect(modalEditor.currentQuestion.hotspots).toEqual([zone])
+  })
 })
 
 describe("focus", () => {
@@ -586,6 +649,74 @@ describe("labels", () => {
           /rounded-full/.test(props.className),
       ).className,
     ).toContain("ring-2")
+  })
+
+  const addWithLabel = () => {
+    perform(() => manager.openAddModal())
+    perform(() => modalEditor.updateQuestion(0, choice("Winterschlaf?")))
+    toggleLabel()
+    save()
+
+    const [{ clientRef }] = emitted(CATALOG.ADD)
+    fire(CATALOG.ADD_SUCCESS, { id: "winterschlaf", clientRef })
+
+    return clientRef as string
+  }
+
+  it("updates the stored entry when the label assignment is refused", () => {
+    const clientRef = addWithLabel()
+    fire(LABEL.ERROR, { message: "errors:label.assignFailed" })
+    expect(isOpen()).toBe(true)
+
+    perform(() =>
+      find((props) => props.id === "catalog-tags").onChange({
+        target: { value: "wald" },
+      }),
+    )
+    save()
+
+    expect(emitted(CATALOG.ADD)).toHaveLength(1)
+    expect(emitted(CATALOG.ADD)[0].clientRef).toBe(clientRef)
+    expect(emitted(CATALOG.UPDATE)).toEqual([
+      expect.objectContaining({ id: "winterschlaf", tags: ["wald"] }),
+    ])
+  })
+
+  it("updates the stored entry when the connection drops during label assignment", () => {
+    const clientRef = addWithLabel()
+    setConnected(false, () => manager.setSearch("x"))
+    setConnected(true, () => manager.setSearch(""))
+    expect(emitted(CATALOG.ADD)).toHaveLength(1)
+    expect(emitted(CATALOG.ADD)[0].clientRef).toBe(clientRef)
+
+    perform(() =>
+      find((props) => props.id === "catalog-tags").onChange({
+        target: { value: "wald" },
+      }),
+    )
+    save()
+
+    expect(emitted(CATALOG.ADD)).toHaveLength(1)
+    expect(emitted(CATALOG.UPDATE)).toEqual([
+      expect.objectContaining({ id: "winterschlaf", tags: ["wald"] }),
+    ])
+  })
+
+  it("adds a new entry after that dialog is closed", () => {
+    const clientRef = addWithLabel()
+    fire(LABEL.ERROR, { message: "errors:label.assignFailed" })
+
+    cancel()
+    click(find((props) => "data-discard" in props))
+    expect(isOpen()).toBe(false)
+
+    perform(() => manager.openAddModal())
+    perform(() => modalEditor.updateQuestion(0, choice("Fuchs?")))
+    save()
+
+    expect(emitted(CATALOG.UPDATE)).toEqual([])
+    expect(emitted(CATALOG.ADD)).toHaveLength(2)
+    expect(emitted(CATALOG.ADD)[1].clientRef).not.toBe(clientRef)
   })
 })
 

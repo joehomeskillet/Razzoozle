@@ -70,7 +70,7 @@ export const CatalogQuestionForm = ({
 
   return (
     <>
-      {/* `inert` plus disabled controls: a late reply must not drop edits typed during the save. */}
+      {/* `inert` plus disabled controls. Drop-pin zones are divs, so capture stops them too. */}
       <div
         inert={saving}
         className="flex min-h-0 flex-1 flex-col bg-[var(--surface-2)]"
@@ -80,10 +80,10 @@ export const CatalogQuestionForm = ({
           aria-disabled={locked || undefined}
           className="m-0 flex min-h-0 min-w-0 flex-1 flex-col border-0 p-0"
           onPointerDownCapture={
-            readOnly ? (event) => event.stopPropagation() : undefined
+            locked ? (event) => event.stopPropagation() : undefined
           }
           onKeyDownCapture={
-            readOnly ? (event) => event.stopPropagation() : undefined
+            locked ? (event) => event.stopPropagation() : undefined
           }
         >
           <QuestionEditor excludeTypes={["vokabelliste"]} />

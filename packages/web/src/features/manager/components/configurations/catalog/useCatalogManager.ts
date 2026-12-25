@@ -62,6 +62,8 @@ export const useCatalogManager = () => {
   // The ref locks a second click synchronously, the state disables the dialog.
   const pendingSaveRef = useRef<PendingSave | null>(null)
   const retryAddRef = useRef<SentCatalogSave | undefined>(undefined)
+  // An add can be stored before its labels are. The next save updates that id.
+  const createdEntryIdRef = useRef<string | undefined>(undefined)
   const [saving, setSaving] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const deleteBatchRef = useRef<DeleteBatch | null>(null)
@@ -90,7 +92,9 @@ export const useCatalogManager = () => {
       return
     }
 
-    const { entryId, question, tags } = request
+    const { question, tags } = request
+    // The form still says "add" after the entry exists and its labels were refused.
+    const entryId = request.entryId ?? createdEntryIdRef.current
     setSaving(true)
 
     if (entryId === undefined) {
@@ -100,7 +104,7 @@ export const useCatalogManager = () => {
       }
       retryAddRef.current = undefined
     } else {
-      pendingSaveRef.current = request
+      pendingSaveRef.current = { ...request, entryId }
       socket.emit(EVENTS.CATALOG.UPDATE, { id: entryId, question, tags })
     }
   }
@@ -144,17 +148,16 @@ export const useCatalogManager = () => {
   )
 
   // No reply follows a lost connection: release the locks and say so. An update
-  // or deletion can be repeated safely; useCatalogAdd repeats a new entry.
-  // A label replace that was still open is not confirmed either.
+  // or deletion can be repeated safely; useCatalogAdd repeats a new entry that
+  // is not stored yet. Once the entry exists, the next save updates that id.
   useEffect(() => {
     if (isConnected) return
 
     const request = pendingSaveRef.current
 
     if (request?.awaitingLabelId) {
-      if (request.sent) {
-        retryAddRef.current = request.sent
-      }
+      createdEntryIdRef.current = request.awaitingLabelId
+      retryAddRef.current = undefined
 
       settleSave()
 
@@ -179,6 +182,7 @@ export const useCatalogManager = () => {
     (isAdd: boolean) => {
       setModalOpen(false)
       setEditingEntry(null)
+      createdEntryIdRef.current = undefined
       toast.success(
         t(isAdd ? "manager:catalog.saved" : "manager:catalog.updated"),
       )
@@ -298,9 +302,8 @@ export const useCatalogManager = () => {
         return
       }
 
-      if (request.sent) {
-        retryAddRef.current = request.sent
-      }
+      createdEntryIdRef.current = request.awaitingLabelId
+      retryAddRef.current = undefined
 
       settleSave()
     }, [settleSave]),
@@ -360,6 +363,7 @@ export const useCatalogManager = () => {
     setModalOpen(false)
     setEditingEntry(null)
     retryAddRef.current = undefined
+    createdEntryIdRef.current = undefined
     settleSave()
   }, [settleSave])
 
