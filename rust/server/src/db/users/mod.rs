@@ -190,8 +190,8 @@ pub async fn mint_session(
 }
 
 /// Login: mint a session and apply the session cap, both or neither. Of the valid
-/// sessions, those in `leading` stay first, then the new one, then those in `away`
-/// (both token hashes from `GameRegistry::hosting_sessions`), then by last use.
+/// sessions, those in `leading` stay first, then the new one, then by last use.
+/// A disconnected host (`away`) wins only a tie in last use.
 /// `None`: sessions that lead a game hold every place, so nothing was changed.
 /// Call it under `SESSION_CAP.write()`.
 pub async fn open_session(
@@ -208,7 +208,7 @@ pub async fn open_session(
         "DELETE FROM sessions WHERE user_id = $1 AND id NOT IN ( \
            SELECT id FROM sessions WHERE user_id = $1 \
            ORDER BY expires_at > now() DESC, token_hash = ANY($3) DESC, token_hash = $4 DESC, \
-                    token_hash = ANY($5) DESC, last_seen DESC, id DESC \
+                    last_seen DESC, token_hash = ANY($5) DESC, id DESC \
            LIMIT $2 \
          ) RETURNING token_hash",
     )

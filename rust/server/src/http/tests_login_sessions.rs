@@ -190,9 +190,10 @@ async fn a_login_is_refused_only_while_every_session_leads_a_game() {
 
 #[tokio::test]
 #[ignore] // Runs only when TEST_DATABASE_URL is set
-async fn a_host_who_is_away_goes_after_idle_sessions() {
+async fn a_disconnected_host_does_not_displace_a_recently_used_session() {
     let (pool, state, user_id, username) = setup().await;
     add_quiz(&state).await;
+    let used = login(&state, &username).await;
     let away = login(&state, &username).await;
     let game_id = {
         let mut registry = state.registry.write().await;
@@ -210,13 +211,19 @@ async fn a_host_who_is_away_goes_after_idle_sessions() {
     let game = state.registry.read().await.get_game_by_id(&game_id);
     game.unwrap().lock().unwrap().manager_session = Some(users::hash_token(&away));
     age_all_sessions(&pool, user_id).await;
-    for _ in 0..30 {
+    assert!(is_signed_in(&pool, &used).await);
+    for _ in 0..29 {
         login(&state, &username).await;
     }
 
+    let used_signed_in = is_signed_in(&pool, &used).await;
     let away_signed_in = is_signed_in(&pool, &away).await;
     delete_user(&pool, user_id).await;
-    assert!(away_signed_in, "a short drop signed the host out");
+    assert!(
+        used_signed_in,
+        "a disconnected host displaced a session in use"
+    );
+    assert!(!away_signed_in, "the oldest session outlived the cap");
 }
 
 #[tokio::test]
