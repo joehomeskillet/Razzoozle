@@ -1346,6 +1346,7 @@ fn g1_rejoin_during_resolution_sends_personal_show_result() {
             correct_matches: None,
             correct_match_pairs: None,
             correct_hotspot_index: None,
+            drop_pin: None,
             correct_order: None,
             items: None,
             correct_token_pos: None,
@@ -1658,7 +1659,9 @@ async fn g1_duplicate_invite_code_does_not_overwrite_game() {
     snapshot::save_snapshot(&registry).await.unwrap();
 
     let mut fresh = GameRegistry::new(&None, test_quiz()).await;
+    crate::socket::test_support::capture_logs();
     fresh.load_snapshot().await;
+    let logs = crate::socket::test_support::captured_logs();
     assert!(fresh.get_game_by_id(&id_first).is_some());
     assert!(fresh.get_game_by_id(&id_second).is_some());
     let kept = fresh.get_game_by_code(&code).unwrap();
@@ -1679,6 +1682,10 @@ async fn g1_duplicate_invite_code_does_not_overwrite_game() {
         other_code, code,
         "the later snapshot game kept the code and replaced the earlier one"
     );
+    let expected = format!(
+        "snapshot invite code already used by game {kept_id}; game {other_id} receives a new one"
+    );
+    assert!(logs.lines().any(|line| line.ends_with(&expected)), "{logs}");
     assert_eq!(
         fresh
             .get_game_by_code(&code)
@@ -2953,11 +2960,26 @@ async fn test_evict_running_abandoned_game_with_stale_last_activity() {
     }
 
     let io = make_socket_io();
+    crate::socket::test_support::capture_logs();
     registry.evict_stale_games(&io);
+    let logs = crate::socket::test_support::captured_logs();
 
     assert!(
         registry.get_game_by_id(&game_id).is_none(),
         "RUNNING game with dead manager and stale activity should be evicted"
+    );
+    let expected = format!(
+        "Evicting abandoned RUNNING game: gameId={game_id}, phase=SelectAnswer, \
+         manager_socket_id=manager-socket-dead, last_activity_ms=0, now_ms="
+    );
+    let line = logs
+        .lines()
+        .find(|line| line.contains(&expected))
+        .unwrap_or_else(|| panic!("{logs}"));
+    let stamp = line.split(&expected).nth(1).unwrap();
+    assert!(
+        !stamp.is_empty() && stamp.chars().all(|c| c.is_ascii_digit()),
+        "{line}"
     );
 }
 

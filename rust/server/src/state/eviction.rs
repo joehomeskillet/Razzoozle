@@ -62,10 +62,9 @@ impl GameRegistry {
                 game.touch();
             } else if is_running && !manager_alive {
                 warn!(
-                    "Evicting abandoned RUNNING game: gameId={}, inviteCode={}, phase={:?}, \
+                    "Evicting abandoned RUNNING game: gameId={}, phase={:?}, \
                      manager_socket_id={}, last_activity_ms={}, now_ms={}",
                     game.game_id,
-                    game.invite_code,
                     game.engine.phase,
                     game.manager_socket_id,
                     game.last_activity_ms,

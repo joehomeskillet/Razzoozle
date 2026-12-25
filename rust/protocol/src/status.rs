@@ -8,7 +8,7 @@ use ts_rs::TS;
 
 // Import Player from sibling module
 use crate::player::Player;
-use crate::quizz::{QuestionMedia, SequencingItem};
+use crate::quizz::{Hotspot, QuestionMedia, SequencingItem};
 
 // RoundRecapKey enum
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
@@ -281,6 +281,9 @@ pub struct ShowResultData {
     pub correct_hotspot_index: Option<i32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
+    pub drop_pin: Option<DropPinRevealData>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
     pub correct_order: Option<Vec<String>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
@@ -300,6 +303,29 @@ pub struct ShowResultData {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub text_responses: Option<HashMap<String, i32>>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct DropPinPoint {
+    pub x: f64,
+    pub y: f64,
+}
+
+/// Drop-pin solution, sent only once answers have closed.
+/// The player pin is private to the recipient, when present.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct DropPinRevealData {
+    pub image_url: String,
+    pub hotspots: Vec<Hotspot>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub hotspot_space: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub player_pin: Option<DropPinPoint>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -379,6 +405,9 @@ pub struct ShowResponsesData {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub correct_hotspot_index: Option<i32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub drop_pin: Option<DropPinRevealData>,
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub correct_order: Option<Vec<String>>,
@@ -545,6 +574,7 @@ mod tests {
             correct_matches,
             correct_match_pairs: None,
             correct_hotspot_index,
+            drop_pin: None,
             correct_order: None,
             items: None,
             correct_token_pos: None,
