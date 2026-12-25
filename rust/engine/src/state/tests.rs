@@ -104,6 +104,43 @@ mod tests {
     }
 
     #[test]
+    fn second_leaderboard_uses_points_from_before_reveal_for_old_standings() {
+        let mut quiz = fixture_quizz();
+        quiz.questions.push(quiz.questions[0].clone());
+        // Bo either keeps a shared first place or catches up with Ada from second.
+        for ada_scores in [false, true] {
+            let players = ["Ada", "Al", "Ana", "Ben", "Bo"]
+                .into_iter()
+                .map(|name| make_player(name, name))
+                .collect();
+            let mut state = GameState::new(quiz.clone(), players);
+            state.start().unwrap();
+            state.show_question(0).unwrap();
+            state.open_answers().unwrap();
+            if ada_scores {
+                state.record_answer("Ada", Some(1), None, None).unwrap();
+            }
+            state.reveal(ScoringMode::Speed).unwrap();
+            let first = state.leaderboard_view().unwrap();
+            assert_eq!(first.old_leaderboard, first.leaderboard);
+
+            state.next_or_finish().unwrap();
+            state.open_answers().unwrap();
+            state.record_answer("Bo", Some(2), None, None).unwrap();
+            state.reveal(ScoringMode::Speed).unwrap();
+            let second = state.leaderboard_view().unwrap();
+
+            assert_eq!(state.phase, GamePhase::ShowLeaderboard);
+            assert_eq!(
+                state.last_round_rank_before["Bo"],
+                if ada_scores { 2 } else { 1 }
+            );
+            assert_eq!(state.ranks_by_client()["Bo"], 1);
+            assert_eq!(second.old_leaderboard, first.leaderboard);
+        }
+    }
+
+    #[test]
     fn unscored_rounds_leave_streaks_and_statistics_intact() {
         let mut quiz = fixture_quizz();
         let scored = quiz.questions[0].clone();

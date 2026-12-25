@@ -380,6 +380,10 @@ impl GameState {
 
         // STEP 2: Snapshot ranks before scoring.
         self.last_round_rank_before = self.ranks_by_client();
+        if self.current_question_index > 0 {
+            // The client derives shared places from the scores on each board.
+            self.old_leaderboard = self.sorted_leaderboard();
+        }
 
         let mut results = Vec::new();
 
@@ -701,11 +705,9 @@ impl GameState {
         // First leaderboard has no prior ranking — everyone started tied — so use
         // the current order as `old` to avoid spurious rank arrows on round 1
         // (matches the Node twin). Round 2+ keeps the previous round's sorted order.
-        self.old_leaderboard = if self.current_question_index == 0 {
-            leaderboard.clone()
-        } else {
-            self.players.clone()
-        };
+        if self.current_question_index == 0 {
+            self.old_leaderboard = leaderboard.clone();
+        }
         self.players = leaderboard.clone();
 
         // Last round: Node's showLeaderboard() (round-manager.ts:1778-1882)
