@@ -136,7 +136,12 @@ pub(super) fn register_selected_answer(socket: &SocketRef, ctx: HandlerCtx) {
                                 return;
                             }
 
-                            if !game.answer_window_open() {
+                            // The phase alone is not enough: it stays SelectAnswer while a
+                            // FlowerBattle target vote delays the reveal.
+                            if !game
+                                .deadline_instant
+                                .is_some_and(|deadline| tokio::time::Instant::now() < deadline)
+                            {
                                 drop(game);
                                 tracing::warn!(
                                     "answer denied: answer window closed (game={}, client_id={})",
@@ -248,14 +253,20 @@ pub(super) fn register_selected_answer(socket: &SocketRef, ctx: HandlerCtx) {
                                     socket.emit(constants::player::ANSWER_ACK, &ack).ok();
                                 }
 
-                                let game = game_ref.lock().unwrap();
-                                if game.selected_modes.experience_mode == Some(ExperienceMode::PyramidClimb) {
-                                    maybe_advance_pyramid(&game);
-                                } else if game.engine.phase == GamePhase::SelectAnswer
-                                    // Fire only if all players (including disconnected) have answered and we have at least 1 player
-                                    && !game.players.is_empty()
-                                    && game.completed_player_count() >= game.players.len()
-                                {
+                                let should_auto_advance = {
+                                    let game = game_ref.lock().unwrap();
+                                    if game.selected_modes.experience_mode == Some(ExperienceMode::PyramidClimb) {
+                                        maybe_advance_pyramid(&game);
+                                        false
+                                    } else {
+                                        // Fire only if all players (including disconnected) have answered and we have at least 1 player
+                                        game.engine.phase == GamePhase::SelectAnswer
+                                            && !game.players.is_empty()
+                                            && game.completed_player_count() >= game.players.len()
+                                    }
+                                };
+
+                                if should_auto_advance {
                                     // Don't reveal directly here — signal the game-lifecycle
                                     // task's per-question cooldown ticker (socket::lifecycle::
                                     // run_game_lifecycle) to wake immediately instead. It is the
@@ -263,9 +274,7 @@ pub(super) fn register_selected_answer(socket: &SocketRef, ctx: HandlerCtx) {
                                     // broadcast, so a natural timeout racing this all-answered
                                     // signal can never double-reveal (engine.reveal() is also
                                     // phase-guarded as a second line of defence).
-                                    // Same lock as the checks: while the phase is SelectAnswer
-                                    // the signal cannot reach the result dwell.
-                                    game.signal_abort();
+                                    super::lifecycle::request_abort(&game_ref, GamePhase::SelectAnswer);
                                 }
                             }
                             Err(_) => {
