@@ -1145,6 +1145,7 @@ fn game_from_snapshot_with_version(
             .and_then(|value| serde_json::from_value(value.clone()).ok())
             .unwrap_or_default(),
         display_muted: snap.get("displayMuted").and_then(|value| value.as_bool()),
+        display_recap: None,
     };
 
     // Results saved before they named the winners: the game still knows them.

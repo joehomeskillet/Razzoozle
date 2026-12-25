@@ -305,6 +305,55 @@ pub(super) fn emit_muted(socket: &SocketRef, game: &Game) {
     }
 }
 
+/// Displays get no raw status in an experience mode, so a pause would just look
+/// like a scene that stands still. Classic shows its PAUSED status instead.
+fn paused_payload(game: &Game) -> Option<serde_json::Value> {
+    let mode = game.selected_modes.experience_mode?;
+    (mode != ExperienceMode::Classic)
+        .then(|| serde_json::json!({ "gameId": game.game_id, "paused": game.paused }))
+}
+
+/// Tell every display of the game that the host has paused or resumed it.
+pub(super) fn broadcast_paused(io: &SocketIo, game: &Game) {
+    if let Some(payload) = paused_payload(game) {
+        io.to(format!("display:{}", game.game_id))
+            .emit(constants::display::PAUSED, &payload)
+            .ok();
+    }
+}
+
+/// Always the current value: a display may have missed the end of a pause.
+pub(super) fn emit_paused(socket: &SocketRef, game: &Game) {
+    if let Some(payload) = paused_payload(game) {
+        socket.emit(constants::display::PAUSED, &payload).ok();
+    }
+}
+
+fn recap_payload(game: &Game) -> Option<serde_json::Value> {
+    game.display_recap.map(|(step, paused)| {
+        serde_json::json!({ "gameId": game.game_id, "step": step, "paused": paused })
+    })
+}
+
+/// Repeat the current card of the final awards. Send it before the FINISHED
+/// status: the awards start at the card known when they mount.
+pub(super) fn emit_recap(socket: &SocketRef, game: &Game) {
+    if let Some(payload) = recap_payload(game) {
+        socket.emit(constants::display::RECAP, &payload).ok();
+    }
+}
+
+/// Number of award cards in the finale the host has received, 0 before it.
+fn recap_card_count(game: &Game) -> usize {
+    match &game.last_manager_status {
+        Some((razzoozle_protocol::status::Status::Finished, data)) => data
+            .pointer("/recap/superlatives")
+            .and_then(|awards| awards.as_array())
+            .map_or(0, Vec::len),
+        _ => 0,
+    }
+}
+
 /// Late-join hydration (WP-6): send the current game state to a display that has
 /// just joined, by code or by PIN. The display's mount gate waits for a status or
 /// an experience transition; without one it stays on the idle spinner until the
@@ -312,6 +361,7 @@ pub(super) fn emit_muted(socket: &SocketRef, game: &Game) {
 /// the content-free transition.
 fn emit_join_snapshot(socket: &SocketRef, game: &Game) {
     emit_muted(socket, game);
+    emit_recap(socket, game);
     match game.selected_modes.experience_mode {
         Some(mode)
             if game.engine.phase != GamePhase::ShowRoom && mode != ExperienceMode::Classic =>
@@ -320,6 +370,7 @@ fn emit_join_snapshot(socket: &SocketRef, game: &Game) {
             socket
                 .emit(constants::experience::TRANSITION, &transition)
                 .ok();
+            emit_paused(socket, game);
             if let Some(completed) =
                 crate::socket::lifecycle::flower_battle_emit::completed_payload(game)
             {
@@ -377,6 +428,21 @@ fn is_verified_host(
 ) -> bool {
     let has_host_token = payload.get("hostToken").and_then(|v| v.as_str()).is_some();
     (user.is_some() || has_host_token) && crate::is_game_host(game, payload, client_id, user)
+}
+
+/// The one socket that controls the game, with proof of its host rights.
+fn is_controlling_host(
+    game: &Game,
+    payload: &serde_json::Value,
+    socket: &SocketRef,
+    user: Option<&crate::db::users::AuthUser>,
+) -> bool {
+    let verified = match payload.get("hostToken") {
+        None | Some(serde_json::Value::Null) => user
+            .is_some_and(|user| user.role == "admin" || Some(user.user_id) == game.owner_user_id),
+        Some(token) => token.as_str() == Some(game.host_token.as_str()),
+    };
+    verified && socket.connected() && game.manager_socket_id == socket.id.to_string()
 }
 
 /// `token` lets a display paired by code return on its own (display:reconnect).
@@ -741,6 +807,7 @@ pub fn register(socket: &SocketRef, ctx: HandlerCtx) {
     });
 
     socket.on(constants::display::SET_MUTED, {
+        let ctx = ctx.clone();
         let ops = SocketOps::of(socket);
 
         move |socket: SocketRef, Data::<serde_json::Value>(payload)| {
@@ -758,22 +825,15 @@ pub fn register(socket: &SocketRef, ctx: HandlerCtx) {
                     return;
                 };
                 let mut game = game_ref.lock().unwrap();
-                let verified = match payload.get("hostToken") {
-                    None | Some(serde_json::Value::Null) => user.as_ref().is_some_and(|user| {
-                        user.role == "admin" || Some(user.user_id) == game.owner_user_id
-                    }),
-                    Some(token) => token.as_str() == Some(game.host_token.as_str()),
-                };
-                if !socket.connected()
-                    || game.manager_socket_id != socket.id.to_string()
-                    || !verified
-                {
+                if !is_controlling_host(&game, &payload, &socket, user.as_ref()) {
                     warn!("display:setMuted denied: gameId={game_id} check=host_socket_or_proof");
                     return;
                 }
                 if game.display_muted.is_some()
                     && payload.get("initialize").and_then(|v| v.as_bool()) == Some(true)
                 {
+                    // A second host device takes over the switch as it stands.
+                    emit_muted(&socket, &game);
                     return;
                 }
                 game.display_muted = Some(muted);
@@ -784,6 +844,46 @@ pub fn register(socket: &SocketRef, ctx: HandlerCtx) {
                         &serde_json::json!({ "gameId": game_id, "muted": muted }),
                     )
                     .ok();
+            });
+        }
+    });
+
+    // The host's card of the final awards. Displays follow it.
+    socket.on(constants::display::SET_RECAP, {
+        let ops = SocketOps::of(socket);
+
+        move |socket: SocketRef, Data::<serde_json::Value>(payload)| {
+            let ctx = ctx.clone();
+            ops.spawn(async move {
+                let (Some(game_id), Some(step), Some(paused)) = (
+                    payload.get("gameId").and_then(|v| v.as_str()),
+                    payload.get("step").and_then(|v| v.as_u64()),
+                    payload.get("paused").and_then(|v| v.as_bool()),
+                ) else {
+                    return;
+                };
+                let user = ctx.require_user().await;
+                let registry = ctx.registry.read().await;
+                let Some(game_ref) = registry.get_game_by_id(game_id) else {
+                    return;
+                };
+                let mut game = game_ref.lock().unwrap();
+                if !is_controlling_host(&game, &payload, &socket, user.as_ref()) {
+                    warn!("display:setRecap denied: gameId={game_id} check=host_socket_or_proof");
+                    return;
+                }
+                let cards = recap_card_count(&game) as u64;
+                if cards == 0 {
+                    return;
+                }
+                // After the cards come the final cue and then the podium.
+                game.display_recap = Some((step.min(cards + 1), paused));
+                if let Some(payload) = recap_payload(&game) {
+                    ctx.io
+                        .to(format!("display:{game_id}"))
+                        .emit(constants::display::RECAP, &payload)
+                        .ok();
+                }
             });
         }
     });
@@ -1264,6 +1364,12 @@ mod tests {
         initialize(false).await;
         let events = fixture.events_so_far(1).await;
         assert!(payload(&events, constants::display::MUTED).is_none());
+        // The host's switch follows the stored value.
+        let events = fixture.events_so_far(0).await;
+        assert_eq!(
+            payload(&events, constants::display::MUTED),
+            Some(&json!({ "gameId": fixture.game_id, "muted": true }))
+        );
         let game = fixture
             .registry
             .read()
@@ -1271,6 +1377,134 @@ mod tests {
             .get_game_by_id(&fixture.game_id)
             .unwrap();
         assert_eq!(game.lock().unwrap().display_muted, Some(true));
+    }
+
+    #[tokio::test]
+    async fn pause_of_an_experience_mode_reaches_joining_displays_without_content() {
+        let fixture = DisplayFixture::new(4, false).await;
+        fixture.register_as(3, "beamer");
+        let game_ref = fixture
+            .registry
+            .read()
+            .await
+            .get_game_by_id(&fixture.game_id)
+            .unwrap();
+        let token = {
+            let mut game = game_ref.lock().unwrap();
+            game.engine.phase = GamePhase::ShowQuestion;
+            game.selected_modes.experience_mode = Some(ExperienceMode::PyramidClimb);
+            game.paused = true;
+            game.add_display_pairing("beamer".into(), "old-socket".into(), "Hall".into())
+        };
+        let expected = |paused: bool| json!({ "gameId": fixture.game_id, "paused": paused });
+        let paused = |events: &[(String, serde_json::Value)]| {
+            assert!(payload(events, constants::game::STATUS).is_none());
+            payload(events, constants::display::PAUSED).cloned()
+        };
+
+        let join = json!({ "pin": fixture.pin, "gameId": fixture.game_id });
+        fixture.clients[1]
+            .emit(constants::display::PIN_JOIN, join.clone())
+            .await;
+        assert_eq!(
+            paused(&fixture.events_so_far(1).await),
+            Some(expected(true))
+        );
+        let back = fixture.reconnect_display(3, &fixture.game_id, &token).await;
+        assert_eq!(paused(&back), Some(expected(true)));
+
+        // The kiosk with a satellite token comes back through manager:reconnect.
+        status_emit::complete_manager_reconnect(&fixture.sockets[2], &game_ref, false, false);
+        let kiosk = fixture.events_so_far(2).await;
+        assert_eq!(
+            payload(&kiosk, constants::display::PAUSED),
+            Some(&expected(true))
+        );
+
+        // A display that missed the end of the pause learns about it.
+        game_ref.lock().unwrap().paused = false;
+        fixture.clients[1]
+            .emit(constants::display::PIN_JOIN, join)
+            .await;
+        assert_eq!(
+            paused(&fixture.events_so_far(1).await),
+            Some(expected(false))
+        );
+    }
+
+    #[tokio::test]
+    async fn displays_and_a_returning_host_get_the_card_of_the_final_awards() {
+        use razzoozle_protocol::status::Status;
+
+        let fixture = DisplayFixture::new(4, false).await;
+        fixture.join_by_pin(1).await;
+        let game_ref = fixture
+            .registry
+            .read()
+            .await
+            .get_game_by_id(&fixture.game_id)
+            .unwrap();
+        let recap = |events: &[(String, serde_json::Value)]| {
+            payload(events, constants::display::RECAP).map(|data| {
+                assert_eq!(data["gameId"], fixture.game_id);
+                (data["step"].as_u64().unwrap(), data["paused"] == true)
+            })
+        };
+        let report = |index: usize, step: serde_json::Value, token: &str| {
+            fixture.clients[index].emit(
+                constants::display::SET_RECAP,
+                json!({
+                    "gameId": fixture.game_id, "step": step, "paused": true, "hostToken": token
+                }),
+            )
+        };
+
+        // There is nothing to follow before the finale.
+        report(0, json!(1), &fixture.host_token).await;
+        assert_eq!(recap(&fixture.events_so_far(1).await), None);
+        {
+            let mut game = game_ref.lock().unwrap();
+            game.engine.phase = GamePhase::Finished;
+            game.finish_broadcast_done = true;
+            game.last_manager_status = Some((
+                Status::Finished,
+                json!({ "subject": "Quiz", "top": [], "recap": { "superlatives": [
+                    { "key": "fastest_finger", "winnerName": "Ada", "value": 1200 },
+                    { "key": "most_correct", "winnerName": "Bo", "value": 2 }
+                ] } }),
+            ));
+        }
+
+        // Neither another device with the token nor the host's without it.
+        report(3, json!(1), &fixture.host_token).await;
+        report(0, json!(1), "wrong").await;
+        report(0, json!(-1), &fixture.host_token).await;
+        assert_eq!(recap(&fixture.events_so_far(1).await), None);
+
+        report(0, json!(1), &fixture.host_token).await;
+        assert_eq!(recap(&fixture.events_so_far(1).await), Some((1, true)));
+        report(0, json!(4_000_000_000_u64), &fixture.host_token).await;
+        assert_eq!(recap(&fixture.events_so_far(1).await), Some((3, true)));
+
+        // The card comes before the status that mounts the awards.
+        let before = |events: &[(String, serde_json::Value)], status: &str| {
+            let at = |event: &str| events.iter().position(|(name, _)| name == event).unwrap();
+            at(constants::display::RECAP) < at(status)
+        };
+        fixture.clients[2]
+            .emit(
+                constants::display::PIN_JOIN,
+                json!({ "pin": fixture.pin, "gameId": fixture.game_id }),
+            )
+            .await;
+        let joined = fixture.events_so_far(2).await;
+        assert_eq!(recap(&joined), Some((3, true)));
+        assert!(before(&joined, constants::game::STATUS));
+
+        status_emit::complete_manager_reconnect(&fixture.sockets[3], &game_ref, true, true);
+        let host = fixture.events_so_far(3).await;
+        assert_eq!(recap(&host), Some((3, true)));
+        assert!(before(&host, constants::manager::SUCCESS_RECONNECT));
     }
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

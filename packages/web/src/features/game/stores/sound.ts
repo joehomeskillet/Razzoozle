@@ -27,6 +27,8 @@ interface SoundStore {
   localMuted: boolean
   displayMuted: boolean | null
   setDisplayMuted: (_muted: boolean | null) => void
+  /** Follow the server without changing the preference stored on this device. */
+  setLocalMuted: (_muted: boolean) => void
   toggle: () => void
 }
 
@@ -40,6 +42,8 @@ export const useSoundStore = create<SoundStore>((set) => {
       displayMuted,
       muted: displayMuted ?? state.localMuted,
     })),
+    setLocalMuted: (localMuted) =>
+      set((state) => ({ localMuted, muted: state.displayMuted ?? localMuted })),
     toggle: () =>
       set((state) => {
         const localMuted = !state.localMuted

@@ -980,6 +980,7 @@ pub fn complete_manager_reconnect(
     if authoritative_status_allowed {
         success_payload["autoMode"] = game.auto_mode.into();
     }
+    super::display::emit_recap(socket, &game);
     emit_reconnect_event(
         socket,
         constants::manager::SUCCESS_RECONNECT,
@@ -1005,6 +1006,7 @@ pub fn complete_manager_reconnect(
         }
     } else {
         super::display::emit_muted(socket, &game);
+        super::display::emit_paused(socket, &game);
     }
 
     // WP #966 — for active FlowerBattle games the manager's display also needs

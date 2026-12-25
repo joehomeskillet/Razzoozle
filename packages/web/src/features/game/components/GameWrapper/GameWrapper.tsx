@@ -152,6 +152,13 @@ const GameWrapper = ({
     presenting && (manager === true || statusName !== STATUS.FINISHED)
   useWakeLock(keepScreenAwake)
 
+  // Only the first answer counts, and only until the host presses the switch.
+  const awaitingDisplayMute = useRef(false)
+  useEvent(EVENTS.DISPLAY.MUTED, (data) => {
+    if (!awaitingDisplayMute.current || data.gameId !== gameId) return
+    awaitingDisplayMute.current = false
+    useSoundStore.getState().setLocalMuted(data.muted)
+  })
   const pendingDisplayMute = useRef<{ gameId: string; muted: boolean } | null>(null)
   useEffect(() => {
     if (!manager || !controls || pendingDisplayMute.current?.gameId !== gameId) {
@@ -159,7 +166,9 @@ const GameWrapper = ({
     }
     if (!manager || !controls || !ready || !gameId || !socket.connected) return
 
-    // Only the server knows if a previous host has already set the volume.
+    // Only the server knows if a previous host has already set the volume. It
+    // answers with the value that counts.
+    awaitingDisplayMute.current = pendingDisplayMute.current === null
     socket.emit(EVENTS.DISPLAY.SET_MUTED, pendingDisplayMute.current ?? {
       gameId,
       muted: useSoundStore.getState().localMuted,
@@ -170,6 +179,7 @@ const GameWrapper = ({
 
   const changeDisplayMute = (muted: boolean) => {
     if (!gameId) return
+    awaitingDisplayMute.current = false
     const change = { gameId, muted }
     if (ready && socket.connected) {
       socket.emit(EVENTS.DISPLAY.SET_MUTED, change)

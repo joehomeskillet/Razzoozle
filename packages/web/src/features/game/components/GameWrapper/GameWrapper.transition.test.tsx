@@ -260,6 +260,32 @@ describe("beamer sound", () => {
     expect(sent()).toEqual([{ gameId: "game-a", muted: true, initialize: true }])
   })
 
+  const answer = (muted: boolean, gameId = "game-a") => {
+    const handler = vi.mocked(useEvent).mock.calls
+      .filter(([event]) => event === EVENTS.DISPLAY.MUTED)
+      .at(-1)?.[1] as unknown as ((_data: { gameId: string; muted: boolean }) => void) | undefined
+    return act(async () => handler?.({ gameId, muted }))
+  }
+
+  it("takes over the stored switch on a second host device", async () => {
+    await render()
+    await answer(false, "another-game")
+    expect(hostButton("aria-label", container, "game:controls.unmute")).toBeDefined()
+    await answer(false)
+    expect(hostButton("aria-label", container, "game:controls.mute")).toBeDefined()
+
+    // The first press already changes the beamer.
+    await click("mute")
+    expect(sent().at(-1)).toEqual({ gameId: "game-a", muted: true })
+  })
+
+  it("keeps a switch pressed before the server's answer", async () => {
+    await render()
+    await click("unmute")
+    await answer(true)
+    expect(hostButton("aria-label", container, "game:controls.mute")).toBeDefined()
+  })
+
   it("sends an explicit offline switch once after host synchronization", async () => {
     await render()
     await click("unmute")

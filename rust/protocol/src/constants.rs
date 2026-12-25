@@ -242,6 +242,9 @@ pub mod display {
     pub const RECONNECT: &str = "display:reconnect";
     pub const SET_MUTED: &str = "display:setMuted";
     pub const MUTED: &str = "display:muted";
+    pub const PAUSED: &str = "display:paused";
+    pub const SET_RECAP: &str = "display:setRecap";
+    pub const RECAP: &str = "display:recap";
     pub const DISCONNECT: &str = "display:disconnect";
     pub const PING: &str = "display:ping";
     pub const STATUS: &str = "display:status";

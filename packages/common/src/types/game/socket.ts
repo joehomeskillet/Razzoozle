@@ -56,6 +56,15 @@ export interface MessageWithoutStatus<T = unknown> {
   data: T
 }
 
+/**
+ * Where the host is in the final awards. `step` counts the cards from 0, then
+ * the final cue, then the podium.
+ */
+export interface RecapProgress {
+  step: number
+  paused: boolean
+}
+
 export interface MessageGameId {
   gameId?: string
   // v2.0 host-token auth: the manager attaches its server-minted host token on every
@@ -719,6 +728,8 @@ export interface ServerToClientEvents {
   [EVENTS.DISPLAY.PAIR_SUCCESS]: (_data: { gameId: string; displayToken?: string }) => void
   [EVENTS.DISPLAY.PAIR_ERROR]: (_message: string) => void
   [EVENTS.DISPLAY.MUTED]: (_data: { gameId: string; muted: boolean }) => void
+  [EVENTS.DISPLAY.PAUSED]: (_data: { gameId: string; paused: boolean }) => void
+  [EVENTS.DISPLAY.RECAP]: (_data: RecapProgress & { gameId: string }) => void
 
   // WP-15 — display live status (manager-facing). lastPingAt is epoch seconds
   // (dayjs().unix()), matching DisplayPairing.createdAt; manager renders relative.
@@ -902,6 +913,8 @@ export interface ClientToServerEvents {
   [EVENTS.DISPLAY.RECONNECT]: (_data: { gameId: string; token: string }) => void
   // Host only: the displays of the game follow the host's sound switch.
   [EVENTS.DISPLAY.SET_MUTED]: (_data: { gameId: string; muted: boolean; initialize?: boolean }) => void
+  // Host only: the displays show the same card of the final awards.
+  [EVENTS.DISPLAY.SET_RECAP]: (_data: RecapProgress & { gameId: string }) => void
   // WP-15 — display heartbeat (C2S). name optional; clamped server-side.
   [EVENTS.DISPLAY.PING]: (_data: { gameId: string; name?: string }) => void
 

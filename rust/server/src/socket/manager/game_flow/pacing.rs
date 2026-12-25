@@ -316,6 +316,7 @@ pub fn register_pause_game(socket: &SocketRef, ctx: HandlerCtx) {
                 // Under the lock that set `paused`: after a resume in between, PAUSED
                 // would cover the next question.
                 broadcast_status_locked(&ctx.io, &mut game, &game_id, &paused_status, &[]);
+                crate::socket::display::broadcast_paused(&ctx.io, &game);
                 Ok(())
             });
         }
@@ -509,6 +510,7 @@ pub fn register_resume_game(socket: &SocketRef, ctx: HandlerCtx) {
                         _ => return Err(Refusal::Outdated),
                     }
                     game.paused = false;
+                    crate::socket::display::broadcast_paused(&ctx.io, &game);
                     game.pause_resume.notify_waiters();
                     info!("manager:resumeGame resumed successfully: gameId={}", game_id);
 
@@ -1344,6 +1346,44 @@ mod tests {
             io,
             tasks: [lifecycle, server],
         }
+    }
+
+    /// The display gets no PAUSED status in an experience mode, only the flag.
+    #[tokio::test]
+    async fn pause_and_resume_tell_experience_displays() {
+        async fn check(screen: &str) {
+            let reading_secs = if screen == "SHOW_QUESTION" { 4 } else { 0 };
+            let round = start_round(Some(ExperienceMode::FlowerBattle), reading_secs).await;
+            if screen == "SHOW_QUESTION" {
+                wait_until(&round.game_ref, shows(Status::ShowQuestion)).await;
+            } else {
+                round.reveal().await;
+            }
+            for (command, shown, paused) in [
+                (constants::manager::PAUSE_GAME, screen, true),
+                (constants::manager::RESUME_GAME, "PAUSED", false),
+            ] {
+                assert_eq!(round.click(command, shown).await, true);
+                let told = tokio::time::timeout(Duration::from_secs(5), async {
+                    loop {
+                        for (event, payload) in round.clients[2].poll_events().await {
+                            assert_ne!(event, constants::game::STATUS, "{screen}");
+                            if event == constants::display::PAUSED {
+                                return payload;
+                            }
+                        }
+                    }
+                })
+                .await
+                .expect("the display is told");
+                assert_eq!(
+                    told,
+                    serde_json::json!({"gameId": round.game_id, "paused": paused}),
+                    "{screen}"
+                );
+            }
+        }
+        tokio::join!(check("SHOW_QUESTION"), check("SHOW_RESPONSES"));
     }
 
     #[tokio::test]
