@@ -9,7 +9,14 @@ use super::super::HandlerCtx;
 use super::config_helper;
 use super::theme;
 use crate::db;
+use crate::db::users::AuthUser;
 use razzoozle_protocol::constants;
+
+/// Restoring a revision writes the same global theme.json as SET_THEME.
+/// Same rule as register_set_theme: admin only.
+pub(crate) fn theme_restore_allowed(user: &AuthUser) -> bool {
+    user.role == "admin"
+}
 use serde_json;
 use socketioxide::extract::{Data, SocketRef};
 use uuid::Uuid;
@@ -294,10 +301,10 @@ fn register_theme_revision_restore(socket: &SocketRef, ctx: HandlerCtx) {
             let ctx = ctx.clone();
 
             tokio::spawn(async move {
-                // Auth-gate
+                // Same admin gate as SET_THEME: a restore writes global theme.json.
                 let user = match ctx.require_user().await {
-                    Some(user) => user,
-                    None => {
+                    Some(user) if theme_restore_allowed(&user) => user,
+                    _ => {
                         socket
                             .emit(constants::manager::UNAUTHORIZED, &serde_json::json!([]))
                             .ok();
@@ -378,6 +385,95 @@ fn register_theme_revision_restore(socket: &SocketRef, ctx: HandlerCtx) {
 mod tests {
     use super::normalize_filename;
     use crate::socket::manager::plugins::is_generic_safe_id;
+
+    #[test]
+    fn p1_teacher_cannot_restore_theme() {
+        use crate::db::users::AuthUser;
+        for role in ["user", "lehrkraft", "teacher"] {
+            let teacher = AuthUser {
+                user_id: 7,
+                role: role.into(),
+            };
+            assert!(
+                !super::theme_restore_allowed(&teacher),
+                "role {role} must not restore the global theme"
+            );
+        }
+        let admin = AuthUser {
+            user_id: 1,
+            role: "admin".into(),
+        };
+        assert!(super::theme_restore_allowed(&admin));
+    }
+
+    struct ThemeFile {
+        before: Option<Vec<u8>>,
+    }
+
+    impl Drop for ThemeFile {
+        fn drop(&mut self) {
+            let path = "config/theme/theme.json";
+            match &self.before {
+                Some(bytes) => {
+                    let _ = std::fs::write(path, bytes);
+                }
+                None => {
+                    let _ = std::fs::remove_file(path);
+                }
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn p1_restore_event_rejects_teacher_without_writing_theme() {
+        use crate::socket::test_support::{connect_with_role, empty_registry, AbortOnDrop};
+        use razzoozle_protocol::constants::{manager, theme_revision};
+
+        let file = ThemeFile {
+            before: std::fs::read("config/theme/theme.json").ok(),
+        };
+        let registry = empty_registry().await;
+        let payload = serde_json::json!({ "id": "p1-missing-revision" });
+
+        let (teacher, teacher_socket, teacher_ctx, teacher_server) =
+            connect_with_role(7, "lehrkraft", "p1-theme-teacher", registry.clone()).await;
+        let _teacher_server = AbortOnDrop(teacher_server);
+        super::register(&teacher_socket, teacher_ctx);
+        teacher
+            .emit(theme_revision::RESTORE_REVISION, payload.clone())
+            .await;
+        let teacher_events = teacher.poll_events().await;
+        assert!(
+            teacher_events
+                .iter()
+                .any(|(event, _)| event == manager::UNAUTHORIZED),
+            "teacher restore was not rejected: {teacher_events:?}"
+        );
+        assert!(teacher_events.iter().all(|(event, _)| {
+            event != theme_revision::RESTORE_SUCCESS && event != theme_revision::ERROR
+        }));
+        assert_eq!(std::fs::read("config/theme/theme.json").ok(), file.before);
+
+        let (admin, admin_socket, admin_ctx, admin_server) =
+            connect_with_role(1, "admin", "p1-theme-admin", registry).await;
+        let _admin_server = AbortOnDrop(admin_server);
+        super::register(&admin_socket, admin_ctx);
+        admin.emit(theme_revision::RESTORE_REVISION, payload).await;
+        let admin_events = admin.poll_events().await;
+        assert!(
+            admin_events.iter().any(|(event, payload)| {
+                event == theme_revision::ERROR
+                    && payload.as_str() == Some("errors:themeRevision.notFound")
+            }),
+            "admin did not pass the gate: {admin_events:?}"
+        );
+        assert!(
+            admin_events
+                .iter()
+                .all(|(event, _)| event != manager::UNAUTHORIZED)
+        );
+        assert_eq!(std::fs::read("config/theme/theme.json").ok(), file.before);
+    }
 
     #[test]
     fn template_ids_are_ascii() {
