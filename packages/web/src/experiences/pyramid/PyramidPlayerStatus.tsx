@@ -179,6 +179,10 @@ export function PyramidPlayerStatus({
     defaultValue: "{{score}} Punkte",
     score: view.score,
   })
+  const signedDelta = view.delta > 0 ? `+${view.delta}` : String(view.delta)
+  const deltaAnnouncement = view.delta !== 0
+    ? ` ${t("pyramidPlayerStatus.scoreLabel", { score: signedDelta })}.`
+    : ""
 
   const answeredLabel = t("pyramidPlayerStatus.answeredLabel", {
     defaultValue: "{{answered}}/{{member}} geantwortet",
@@ -198,7 +202,7 @@ export function PyramidPlayerStatus({
       className="mb-2 flex flex-wrap items-center gap-x-1 gap-y-1 sm:gap-x-2.5"
     >
       <span className="sr-only" role="status" aria-live="polite">
-        {srSummary} {scoreLabel}. {answeredAria}.
+        {srSummary} {scoreLabel}.{deltaAnnouncement} {answeredAria}.
       </span>
 
       {displayTeamName && (
@@ -258,8 +262,7 @@ export function PyramidPlayerStatus({
                 : "bg-status-offline-bg text-status-offline-text"
             }`}
           >
-            {view.delta > 0 ? "+" : ""}
-            {view.delta}
+            {signedDelta}
           </span>
         )}
 

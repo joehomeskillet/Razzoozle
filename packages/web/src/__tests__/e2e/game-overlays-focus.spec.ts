@@ -12,6 +12,7 @@ declare global {
     __firePinError: () => void
     __fireGameStatus: (name: string, data: unknown) => void
     __firePlayerKicked: (playerId: string) => void
+    __fireQuestionUpdate: (current: number, total: number) => void
     __fireStartWarning: () => void
     __setManagerStatus: (name: string, data: unknown) => void
     __setWortartenDisabled: (disabled: boolean) => void
@@ -106,7 +107,14 @@ test.beforeAll(async () => {
               export const socketClient = {
                 id: "sock-1",
                 connected: true,
+                sendBuffer: [],
                 emit: (ev, data) => emitLog.push([ev, data]),
+                timeout: () => ({
+                  emit: (ev, data, ack) => {
+                    socketClient.emit(ev, data)
+                    ack(null, true)
+                  },
+                }),
                 on: (ev, cb) => {
                   if (!listeners.has(ev)) listeners.set(ev, new Set())
                   listeners.get(ev).add(cb)
@@ -309,11 +317,15 @@ test.beforeAll(async () => {
             }
 
             function EmojiHarness() {
-              const [pin, setPin] = useState(["", "", "", ""])
+              const [pin, setPin] = useState(["🐱", "🐶", "🐭", "🐹"])
+              const [joinClicks, setJoinClicks] = useState(0)
               return createElement("div", null,
                 createElement("input", { id: "before-emoji", type: "text", "aria-label": "Before" }),
                 createElement(EmojiPinInput, { value: pin, onChange: setPin }),
-                createElement("button", { id: "after-emoji", type: "button" }, "After"),
+                createElement("button", {
+                  id: "after-emoji", type: "button",
+                  onClick: () => setJoinClicks((count) => count + 1),
+                }, "Beitreten (" + joinClicks + ")"),
               )
             }
 
@@ -344,6 +356,9 @@ test.beforeAll(async () => {
 
             window.__fireGameStatus = (name, data) => {
               fireSocketEvent(EVENTS.GAME.STATUS, { name, data })
+            }
+            window.__fireQuestionUpdate = (current, total) => {
+              fireSocketEvent(EVENTS.GAME.UPDATE_QUESTION, { current, total })
             }
 
             window.__socketEmits = emitLog
@@ -527,13 +542,16 @@ for (const [width, height, deviceScaleFactor] of [[375, 667, 2], [390, 844, 3], 
       await expect(page.getByTestId("player-footer")).toBeVisible()
 
       const word = "Rechtsschutzversicherungsgesellschaften"
-      for (const [type, answer, message] of [
+      for (const [index, [type, answer, message]] of [
         ["word-cloud", word, "game:wordCloud.thanks"],
         ["brainstorm", word.repeat(2), "game:brainstorm.thanks"],
-      ]) {
-        await page.evaluate((type) => window.__fireGameStatus("SELECT_ANSWER", {
-          question: "Was fällt dir ein?", answers: [], type, time: 30, totalPlayer: 1,
-        }), type)
+      ].entries()) {
+        await page.evaluate(({ type, current }) => {
+          window.__fireQuestionUpdate(current, 3)
+          window.__fireGameStatus("SELECT_ANSWER", {
+            question: "Was fällt dir ein?", answers: [], type, time: 30, totalPlayer: 1,
+          })
+        }, { type, current: index + 1 })
         await page.getByTestId(`${type}-input`).fill(answer)
         await page.getByTestId(`${type}-submit`).click()
         const submission = await page.evaluate(() =>
@@ -1425,6 +1443,32 @@ test("ScoreToast announces the final score once", async ({ page }) => {
   await page.evaluate(() => window.__showScoreToast())
   const status = page.getByRole("status").filter({ hasText: "Richtig +100" })
   await expect(status).toHaveText("Richtig +100")
+})
+
+test.describe("Emoji PIN join button below the open picker", () => {
+  test.use({ hasTouch: true })
+
+  for (const action of ["click", "tap"] as const) {
+    test(`receives exactly one ${action}`, async ({ page }) => {
+      await page.setViewportSize({ width: 390, height: 844 })
+      await page.evaluate(() => window.__mountFixture("emoji"))
+      await page.locator("#emoji-pin-1").click()
+      const picker = page.getByRole("combobox")
+      await expect(picker).toBeFocused()
+
+      const join = page.locator("#after-emoji")
+      await join[action]()
+
+      await expect(picker).toHaveCount(0)
+      await expect(join).toHaveText("Beitreten (1)")
+    })
+  }
+})
+
+test("Pyramid player status announces the signed points change", async ({ page }) => {
+  await page.evaluate(() => window.__mountFixture("live-regions"))
+  const hud = page.getByTestId("pyramid-player-status")
+  await expect(hud.getByRole("status")).toContainText("+25 Punkte")
 })
 
 for (const [hudId, summary, statusCount] of [
