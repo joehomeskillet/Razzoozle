@@ -47,7 +47,7 @@ ls db/migrations/ | wc -l
 
 ### Apply path for pending migrations
 
-1. **Standard (embedded SQLx migrator):** run `razzoozle-server migrate` against the target `DATABASE_URL` before starting or rolling the server container. This is safe when the database is empty, or when `_sqlx_migrations` already exists. An existing database with no ledger must be baselined first (see below). `migrate` does not detect bash-applied history.
+1. **Standard (embedded SQLx migrator):** run `razzoozle-server migrate` against the target `DATABASE_URL` before starting or rolling the server container. On an existing database, first [verify the ledger against every migration already applied](#pre-sqlx-baseline-initialization-for-existing-databases). Complete or repair the baseline if any applied version is missing. Repeat this check before a retry. `migrate` does not detect bash-applied history.
 2. **Emergency (deprecated bash):** `scripts/migrate-apply.sh` against the target `DATABASE_URL`.
 
 ---
@@ -72,7 +72,7 @@ An empty database has none of the listed objects, so `/readyz` returns HTTP 503.
 
 ### Ledger Semantics
 
-The readiness probe recognizes four database states:
+The readiness probe recognizes four database states. The expected count comes from the migrations embedded in the server binary (27 in this release).
 
 1. **`_sqlx_migrations` table does NOT exist AND any listed required object is absent** (`Uninitialized`)
    - Status: ✗ Not acceptable
@@ -84,15 +84,15 @@ The readiness probe recognizes four database states:
    - Readiness check (`/readyz`): ✓ GREEN (with warning in logs)
    - Action: Baseline the applied versions with their SQLx checksums, then run `razzoozle-server migrate`. Do not run `migrate` while the ledger is still missing
 
-3. **`_sqlx_migrations` table EXISTS and is COMPLETE** (27 entries)
+3. **`_sqlx_migrations` table EXISTS and has exactly 27 successful entries** (`success = true`)
    - Status: ✓ Acceptable
-   - Readiness check (`/readyz`): ✓ GREEN
-   - Action: Migrator is a no-op (idempotent)
+   - Readiness check (`/readyz`): ✓ GREEN. The probe checks the count of successful rows
+   - Action: Verify versions and checksums before invoking the migrator. With every embedded version recorded successfully and matching its checksum, the migrator has no pending work
 
-4. **`_sqlx_migrations` table EXISTS but is INCOMPLETE** (<27 entries)
+4. **`_sqlx_migrations` table EXISTS but the successful entry count differs from 27**
    - Status: ✗ Not acceptable
-   - Readiness check (`/readyz`): ✗ RED (HTTP 503)
-   - Action: Run `razzoozle-server migrate` until ledger is complete
+   - Readiness check (`/readyz`): ✗ RED (HTTP 503). For example, 27 total rows with one failed row count as 26 successful migrations
+   - Action: Reconcile the ledger with the applied versions and resolve failed entries before running `razzoozle-server migrate` for genuinely pending migrations
 
 **Implementation reference**: `rust/server/src/migrate.rs`
 
@@ -129,18 +129,18 @@ The Docker image (`rust/Dockerfile`) defaults to serving HTTP/WebSocket traffic 
 
 Gate release and traffic on `/readyz` returning HTTP 200.
 
-Both Docker examples below start the migrate job. For an existing database with no `_sqlx_migrations` ledger, finish **Pre-Sqlx Baseline Initialization** first. That includes a database already at migration 026. Do not start either example until the ledger records the applied versions. Without that baseline, `razzoozle-server migrate` creates an empty ledger and replays every unrecorded file. Migration `014_class_students_junction.sql` inserts `class_students` from `students.class_id` (`WHERE class_id IS NOT NULL`) and can restore a membership that was removed from the junction while the legacy column still points at the old class. An empty database, or a database that already has the ledger, does not need that baseline.
+Both Docker examples below start the migrate job. On any existing database, including one already at migration 026, complete the [baseline and ledger checks](#pre-sqlx-baseline-initialization-for-existing-databases) before starting either example. A missing row for migration 014 can cause the migrator to restore an old class membership even when `_sqlx_migrations` exists.
 
 **Docker Compose (reference stack in `docker-compose.yaml`)**:
-Existing database without a ledger: baseline first, then run this command. `docker compose up -d` starts the `migrate` service (`depends_on: migrate: condition: service_completed_successfully`). The `app` service uses `razzoozle-server healthcheck` (which probes `/readyz`):
+On an existing database, verify the ledger first. `docker compose up -d` starts the `migrate` service (`depends_on: migrate: condition: service_completed_successfully`). The `app` service uses `razzoozle-server healthcheck` (which probes `/readyz`):
 ```bash
 docker compose up -d
 ```
 
 **Standalone `docker run` deployment**:
-Existing database without a ledger: baseline first. Step 1 runs `razzoozle-server migrate` on `DATABASE_URL`.
+On an existing database, verify the ledger first. Step 1 runs `razzoozle-server migrate` on `DATABASE_URL`.
 ```bash
-# 1. One-shot migration job. Existing database without a ledger: baseline first.
+# 1. One-shot migration job. Verify the ledger first on any existing database.
 docker run --rm \
   -e DATABASE_URL=postgresql://user:password@host:5432/razzoozle \
   razzoozle-rust:latest \
@@ -158,6 +158,8 @@ curl -fsS http://127.0.0.1:3012/readyz
 
 ### Standalone / Local Testing
 
+Use an empty database or verify the ledger against the applied versions before running either command.
+
 ```bash
 # Set the database connection string
 export DATABASE_URL=postgresql://postgres:postgres@localhost:5432/razzoozle
@@ -174,8 +176,8 @@ cargo run --bin razzoozle-server -- migrate
 After migrations complete, verify the ledger table:
 
 ```bash
-# Connect to the database and check migration count
-psql $DATABASE_URL -c "SELECT COUNT(*) FROM _sqlx_migrations;"
+# Connect to the database and count successful migrations, as /readyz does
+psql $DATABASE_URL -c "SELECT COUNT(*) FROM _sqlx_migrations WHERE success = true;"
 # Expected output: 27
 
 # View all applied migrations with timestamps
@@ -184,11 +186,7 @@ psql $DATABASE_URL -c "SELECT installed_on, version, description, success FROM _
 
 ### Idempotency
 
-If you run the migrator again:
-- It checks the `_sqlx_migrations` ledger
-- Already-applied migrations are skipped (no-op)
-- Only new migrations (if any) are executed
-- Server can be started/stopped/restarted safely
+Before each run on an existing database, verify that the ledger records every already-applied migration with `success = true` and the checksum from the target binary's revision. The migrator checks the ledger and skips all recorded migrations with matching checksums.
 
 ---
 
@@ -198,14 +196,10 @@ If the migration process fails:
 
 ### 1. Check Error Logs
 
-Review the server or migration logs for the specific error:
+Inspect the stderr captured from the failed migration job. For a Docker job, use its logs.
 
 ```bash
-# If running in Docker:
 docker logs <container-id> | grep -i "migrate"
-
-# If running standalone:
-cargo run --bin razzoozle-server -- migrate 2>&1 | grep -i error
 ```
 
 **Common errors**:
@@ -215,38 +209,34 @@ cargo run --bin razzoozle-server -- migrate 2>&1 | grep -i error
 
 ### 2. Restore from Backup
 
-If an error occurs, restore the pre-migration database from backup:
+Restore the pre-migration backup into a newly created, empty recovery database. Use one transaction so an interrupted or failed restore cannot leave a partial state.
 
 ```bash
-# Restore the database
 pg_restore \
+  --single-transaction \
   -U postgres \
   -h localhost \
-  -d razzoozle \
+  -d razzoozle_recovery \
   razzoozle_YYYYMMDD_HHMMSS.dump
-
-# This drops and recreates the schema, returning the database to backup state
 ```
 
-The `_sqlx_migrations` ledger will also be restored to its backup state. After restore, retry the migrator.
+The `_sqlx_migrations` ledger will also be restored to its backup state. Point `DATABASE_URL` at the recovery database before verifying the restored ledger and retrying.
 
 ### 3. Investigate Root Cause
 
 Before retrying:
 - Check if the database schema has been manually modified outside of migrations
 - Verify that no migrations were partially applied by a previous failed run
+- Verify that every already-applied version has a successful ledger row with the correct checksum. Follow [Pre-Sqlx Baseline Initialization](#pre-sqlx-baseline-initialization-for-existing-databases) if the ledger is missing or partial
 - Confirm database permissions are correct for the server user
 - Check the specific migration SQL in `db/migrations/` to understand what was attempted
 
 ### 4. Retry Migrations
 
-Once the root cause is addressed:
+Once the root cause is addressed and the ledger check has passed on the database you will migrate:
 
 ```bash
-# Restore from backup (if not already done)
-pg_restore -U postgres -h localhost -d razzoozle razzoozle_backup.dump
-
-# Run migrations again
+# Run migrations again only after verifying the ledger on the restored database
 razzoozle-server migrate
 ```
 
@@ -263,21 +253,7 @@ SQLx migrations are **forward-only** — there are no "down" migrations to undo 
 
 ### To Rollback to a Previous Database State
 
-The only recovery mechanism is to **restore from a pre-migration backup**:
-
-```bash
-# 1. Restore the database to the backup point
-pg_restore \
-  -U postgres \
-  -h localhost \
-  -d razzoozle \
-  razzoozle_YYYYMMDD_HHMMSS.dump
-
-# 2. This restores both the schema AND the migration ledger to the backup state
-
-# 3. After restore, you can re-apply migrations from that point forward
-razzoozle-server migrate
-```
+Follow [Restore from Backup](#2-restore-from-backup) to recover the schema and ledger together. Verify the restored ledger against the already-applied versions before reapplying pending migrations.
 
 **Critical**: Always create backups BEFORE any production migration. This is your only rollback option.
 
@@ -309,7 +285,7 @@ export DATABASE_URL=postgresql://postgres:postgres@localhost:5432/razzoozle
 cargo run --bin razzoozle-server -- migrate
 
 # Verify
-psql $DATABASE_URL -c "SELECT COUNT(*) FROM _sqlx_migrations;"
+psql $DATABASE_URL -c "SELECT COUNT(*) FROM _sqlx_migrations WHERE success = true;"
 # Expected: 27
 
 # View detailed migration history
@@ -339,13 +315,22 @@ docker rm razzoozle-db
 
 `razzoozle-server migrate` does not detect a bash-applied schema and does not skip files that are already applied. SQLx 0.7 (`Migrator::run`) creates `_sqlx_migrations` when it is missing, then applies every embedded file whose version is absent. A recorded version whose checksum differs from the file aborts with `VersionMismatch` and is not applied again.
 
-On an existing database, verify the applied migrations and baseline the ledger **before** the first `razzoozle-server migrate`:
+On an existing database, verify the applied migrations and reconcile the ledger **before** the first `razzoozle-server migrate` and before any retry. Keep other migration jobs stopped during this procedure.
 
 1. Decide which files in `db/migrations/` are already applied. Confirm the schema and the data effects. Do not infer the version from `/readyz`: that probe only checks the objects listed above.
 2. For each applied file, compute the SQLx checksum from the same revision as the binary you will run. SQLx 0.7 hashes the exact file bytes with SHA-384 (`Sha384::digest(sql.as_bytes())` in `sqlx-core`). The version is the numeric filename prefix (`014_class_students_junction.sql` → `14`). The description is the rest of the name without `.sql`, with underscores replaced by spaces (`class students junction`).
-3. Create the ledger if needed. SQLx uses this shape:
+
+```bash
+# Hex digest of the file. Store those bytes, not the hex text.
+sha384sum db/migrations/014_class_students_junction.sql
+```
+
+3. If the ledger is missing or has gaps, open a single `psql` session. Create the table and insert all missing baseline rows in the **same transaction**. Keep that session open through verification and commit.
 
 ```sql
+\set ON_ERROR_STOP on
+BEGIN;
+
 CREATE TABLE IF NOT EXISTS _sqlx_migrations (
     version BIGINT PRIMARY KEY,
     description TEXT NOT NULL,
@@ -354,16 +339,8 @@ CREATE TABLE IF NOT EXISTS _sqlx_migrations (
     checksum BYTEA NOT NULL,
     execution_time BIGINT NOT NULL
 );
-```
 
-4. Insert one successful row per applied version, with that checksum and `execution_time = 0`. Do not insert a version that is not actually applied, and do not insert a version the binary does not contain (`VersionMissing`).
-
-```bash
-# Hex digest of the file. Store those bytes, not the hex text.
-sha384sum db/migrations/014_class_students_junction.sql
-```
-
-```sql
+-- Example for version 014. Repeat for each verified applied version missing from the ledger.
 INSERT INTO _sqlx_migrations (version, description, success, checksum, execution_time)
 VALUES (
   14,
@@ -374,9 +351,18 @@ VALUES (
 );
 ```
 
-5. Run `razzoozle-server migrate`. SQLx checks the stored checksums and applies only versions that are missing from the ledger.
+4. Inspect the ledger in the same session before committing. Compare each version with the verified list from step 1 and each checksum with step 2. For a database at 026, every version 001–026, including 014, must have a row with `success = true` and the matching checksum. Investigate failed rows, unexpected versions and checksum mismatches before proceeding. Only record versions confirmed applied and embedded in the target binary.
 
-A row without the real checksum makes the next `migrate` fail with `VersionMismatch`. Running `migrate` against a missing ledger on a database that already has tables replays every file, including migration 014's backfill from `students.class_id`.
+```sql
+SELECT version, success, encode(checksum, 'hex') AS checksum_hex
+FROM _sqlx_migrations
+ORDER BY version;
+```
+
+5. If you opened a transaction, run `COMMIT;` only after the check passes. On a mismatch or SQL error, run `ROLLBACK;` and resolve the discrepancy before repeating the check. A disconnect before commit rolls back the table creation and inserts together. If interrupted, reconnect and repeat the check against the committed ledger before retrying the baseline or starting `migrate`. A ledger left by an earlier partial baseline must be reconciled first.
+6. Run `razzoozle-server migrate` only when the committed ledger accounts for every applied migration. SQLx checks stored checksums and applies only missing versions.
+
+A row without the real checksum makes the next `migrate` fail with `VersionMismatch`. If an already-applied version is missing from the ledger, SQLx can replay it, including migration 014's backfill from `students.class_id`.
 
 An empty database has no applied migrations. Skip the baseline and run `razzoozle-server migrate` directly.
 
