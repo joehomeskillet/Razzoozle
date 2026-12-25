@@ -256,6 +256,8 @@
   "submission": {
     "rateLimited": "Hai inviato troppe domande. Aspetta un attimo.",
     "notFound": "Proposta non trovata.",
+    "notPending": "Questa proposta è già stata decisa e non può più essere modificata.",
+    "conflict": "Questo identificativo appartiene già a un'altra proposta.",
     "quizzNotFound": "Quiz non trovato.",
     "queueFull": "Ci sono troppe proposte in moderazione al momento. Riprova più tardi.",
     "imageLimitReached": "Hai raggiunto il limite orario di immagini IA. Riprova più tardi.",

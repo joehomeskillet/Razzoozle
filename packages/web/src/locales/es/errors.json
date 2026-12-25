@@ -256,6 +256,8 @@
   "submission": {
     "rateLimited": "Has enviado demasiadas preguntas. Espera un momento.",
     "notFound": "Sugerencia no encontrada.",
+    "notPending": "Esta sugerencia ya se decidió y ya no se puede editar.",
+    "conflict": "Este identificador ya pertenece a otra sugerencia.",
     "quizzNotFound": "Quiz no encontrado.",
     "queueFull": "Hay demasiadas sugerencias en moderación en este momento. Inténtalo más tarde.",
     "imageLimitReached": "Has alcanzado el límite por hora de imágenes de IA. Inténtalo más tarde.",

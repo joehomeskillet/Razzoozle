@@ -261,6 +261,8 @@
   "submission": {
     "rateLimited": "You've submitted too many questions. Please wait a moment.",
     "notFound": "Suggestion not found.",
+    "notPending": "This suggestion has already been decided and can no longer be edited.",
+    "conflict": "This id already belongs to a different suggestion.",
     "quizzNotFound": "Quiz not found.",
     "queueFull": "There are currently too many suggestions in moderation. Please try again later.",
     "imageLimitReached": "You've reached the hourly limit for AI images. Please try again later.",
