@@ -1344,6 +1344,7 @@ fn g1_rejoin_during_resolution_sends_personal_show_result() {
             correct_matches: None,
             correct_match_pairs: None,
             correct_hotspot_index: None,
+            drop_pin: None,
             correct_order: None,
             items: None,
             correct_token_pos: None,
