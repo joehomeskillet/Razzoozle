@@ -153,7 +153,7 @@ test("reveal shows both correct zones and the private pin only on the player scr
     correctHotspotIndex: 0, dropPin: { ...dropPin, playerPin },
   })
   const playerReveal = page.getByTestId("drop-pin-reveal")
-  await expect(playerReveal.getByText("Correct location")).toBeVisible()
+  await expect(playerReveal.getByText("Here is the correct spot")).toBeVisible()
   await expect(playerReveal.getByTestId("drop-pin-reveal-pin")).toBeVisible()
   await expect(playerReveal.getByTestId("drop-pin-reveal-zone-1")).toBeVisible()
   const photo = playerReveal.locator("img")
@@ -165,7 +165,7 @@ test("reveal shows both correct zones and the private pin only on the player scr
     await page.setViewportSize({ width: 1366, height: 768 })
     await show(page, "SHOW_RESPONSES", { question, type: "drop-pin", answers: [], solutions: [], responses: {}, media, correctHotspotIndex: 0, dropPin }, audience)
     const reveal = page.getByTestId("drop-pin-reveal")
-    await expect(reveal.getByText("Correct location")).toBeVisible()
+    await expect(reveal.getByText("Here is the correct spot")).toBeVisible()
     await expect(reveal.getByTestId("drop-pin-reveal-zone-0")).toBeVisible()
     await expect(reveal.getByTestId("drop-pin-reveal-zone-1")).toBeVisible()
     await expect(reveal.getByTestId("drop-pin-reveal-pin")).toHaveCount(0)

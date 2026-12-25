@@ -109,7 +109,10 @@ const GameWrapper = ({
   const { t } = useTranslation()
   // Players cannot answer again before the server has sent the current state.
   const [playerSynced, setPlayerSynced] = useState(true)
-  const reconnecting = !isConnected || (!manager && !playerSynced)
+  // After the finale there is nothing left to answer, and the server may have closed the game.
+  const reconnecting = statusName === STATUS.FINISHED && !manager
+    ? false
+    : !isConnected || (!manager && !playerSynced)
   const { toasts } = useToasterStore()
   const duplicateNotice = !manager && reconnecting && statusName &&
     toasts.some(({ id, type }) => id === "connection-status" && type === "loading")

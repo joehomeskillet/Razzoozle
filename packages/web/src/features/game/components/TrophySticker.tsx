@@ -117,8 +117,6 @@ function discGradient(tierHex: string): string {
 const FONT_STACK =
   'system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif'
 
-// German thousands grouping for the points number.
-
 // ─── Static mini-medallion (achievements row) ─────────────────────────────────
 // Renders AchievementBadge fully static (animated={false}) with literal-hex
 // colorOverride so the foreignObject capture stays correct (no CSS var / oklch).

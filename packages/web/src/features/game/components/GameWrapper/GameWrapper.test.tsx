@@ -169,6 +169,24 @@ it("shows one reconnect notice on the player's game screen", () => {
   }
 })
 
+it("leaves the player's final screen free of the reconnect notice", () => {
+  setupDom()
+  try {
+    const notice = () => find((props) => props.role === "status" && Array.isArray(props.children) &&
+      props.children.includes("common:reconnecting"))
+    // The connection drops and returns, but a closed game never sends its state again.
+    for (const connected of [true, false, true]) {
+      socketState.isConnected = connected
+      render(<GameWrapper statusName={STATUS.FINISHED} />)
+      expect(notice).toThrow("No rendered element matches")
+    }
+    render(<GameWrapper statusName={STATUS.SELECT_ANSWER} />)
+    expect(notice()).toBeDefined()
+  } finally {
+    cleanup()
+  }
+})
+
 it.each([
   { audience: "player", lobby: STATUS.WAIT, props: {} },
   { audience: "host", lobby: STATUS.SHOW_ROOM, props: { manager: true } },
