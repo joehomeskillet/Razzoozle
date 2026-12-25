@@ -26,14 +26,16 @@ describe("BrainstormBoard Component (Issue #468 / SDD #468)", () => {
     expect(html).toContain('data-testid="brainstorm-empty"')
   })
 
-  it("renders sorted idea cards by upvotes descending", () => {
+  it("renders sorted idea cards without dead upvote buttons", () => {
     const html = renderToStaticMarkup(<BrainstormBoard ideas={sampleIdeas} />)
     expect(html).toContain("More sound effects")
-    expect(html).toContain("12")
     expect(html).toContain("Better dark mode themes")
-    expect(html).toContain("5")
     expect(html).toContain("Offline practice mode")
-    expect(html).toContain("2")
+    expect(html.indexOf("More sound effects")).toBeLessThan(
+      html.indexOf("Better dark mode themes"),
+    )
+    expect(html).not.toContain("brainstorm-upvote-")
+    expect(html).not.toContain("<button")
   })
 
   it("renders submission form when onAddIdea is provided", () => {
@@ -63,20 +65,17 @@ describe("BrainstormBoard Component (Issue #468 / SDD #468)", () => {
     expect(html).toContain('data-testid="kiosk-brainstorm-card-idea-1"')
   })
 
-  it("disables upvote buttons when disabled prop is true or hasVoted is set", () => {
-    const votedIdeas = [
-      { id: "idea-1", text: "Idea 1", upvotes: 3, hasVoted: true },
-    ]
-
-    const htmlDisabled = renderToStaticMarkup(
-      <BrainstormBoard ideas={votedIdeas} disabled={true} />
+  it("constrains cards and wraps long unbroken ideas cleanly", () => {
+    const longIdea = "Donaudampfschifffahrtsgesellschaftskapitaenswitwenversicherungsanstalt"
+    const html = renderToStaticMarkup(
+      <BrainstormBoard
+        ideas={[{ id: "long-1", text: longIdea, upvotes: 1 }]}
+      />,
     )
-    expect(htmlDisabled).toContain("disabled")
-
-    const htmlVoted = renderToStaticMarkup(
-      <BrainstormBoard ideas={votedIdeas} disabled={false} />
-    )
-    expect(htmlVoted).toContain("disabled")
+    const card =
+      /data-testid="brainstorm-card-long-1"[^>]*>[\s\S]*?<\/p>/.exec(html)?.[0] ?? ""
+    expect(html).toContain("min-w-0")
+    expect(card).toContain("wrap-anywhere")
   })
 
   it("exports BrainstormBoard function component", () => {

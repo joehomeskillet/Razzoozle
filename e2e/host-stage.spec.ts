@@ -97,7 +97,7 @@ async function checkClearOfToolbar(
     await expect
       .soft(item, `GK-12: ${name} is fully visible`)
       .toBeInViewport({ ratio: 1, ...check })
-    const box = await item.boundingBox()
+    const box = await item.boundingBox(check)
     expect
       .soft(box?.y ?? -1, `GK-12: the toolbar does not cover ${name}`)
       .toBeGreaterThanOrEqual(bar!.y + bar!.height)
@@ -105,7 +105,12 @@ async function checkClearOfToolbar(
 }
 
 const revealContent = (scope: Page | Locator) =>
-  Object.fromEntries(answers.map((answer) => [answer, answerCard(scope, answer)]))
+  Object.fromEntries(
+    answers.map((answer) => [
+      answer,
+      scope.getByText(answer, { exact: true }).locator("xpath=../.."),
+    ]),
+  )
 
 async function checkToolbar(toolbar: Locator) {
   await expect(toolbar).toBeVisible()

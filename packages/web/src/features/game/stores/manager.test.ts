@@ -38,6 +38,8 @@ describe("useManagerStore", () => {
       status: null,
       players: [],
       password: null,
+      experienceTransition: null,
+      terminalView: null,
       token: null,
       role: null,
       username: null,
@@ -76,6 +78,43 @@ describe("useManagerStore", () => {
 
       store.setGameId("game-2")
       expect(useManagerStore.getState().totalPlayers).toBeNull()
+    })
+  })
+
+  describe("setGameId()", () => {
+    it("drops the previous stage when the host opens another game", () => {
+      const store = useManagerStore.getState()
+      store.setGameId("game-1")
+      store.setInviteCode("123456")
+      store.setPlayers([
+        {
+          id: "p1",
+          clientId: "c1",
+          connected: true,
+          username: "Player 1",
+          points: 0,
+          streak: 0,
+        },
+      ])
+      store.setStatus("SHOW_ROOM", { text: "game:waitingForPlayers" })
+      store.setExperienceTransition({
+        mode: "classic",
+        phase: "game_complete",
+        terminalView: "final_results",
+      })
+
+      const previous = useManagerStore.getState()
+      store.setGameId("game-1")
+      expect(useManagerStore.getState()).toBe(previous)
+
+      store.setGameId("game-2")
+      const next = useManagerStore.getState()
+      expect(next.gameId).toBe("game-2")
+      expect(next.players).toEqual([])
+      expect(next.status).toBeNull()
+      expect(next.experienceTransition).toBeNull()
+      expect(next.terminalView).toBeNull()
+      expect(next.inviteCode).toBeNull()
     })
   })
 

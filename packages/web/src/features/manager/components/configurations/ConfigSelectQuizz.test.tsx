@@ -521,7 +521,7 @@ describe("ConfigSelectQuizz — compact footer migration (WP wp-ea1a389d5d03)", 
     const panelStart = html.indexOf('data-testid="play-options-panel"')
     expect(panelStart).toBeGreaterThan(-1)
     const panelHtml = html.slice(panelStart)
-    expect(panelHtml).toContain('class="grid grid-cols-1 gap-3"')
+    expect(panelHtml).toContain('class="mt-4 grid grid-cols-1 gap-3"')
     expect(panelHtml).not.toContain("xl:grid-cols-2")
     expect(panelHtml).not.toContain("xl:gap-4")
   })

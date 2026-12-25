@@ -15,6 +15,7 @@ import { ConfidenceSelector } from "./answers/ConfidenceSelector"
 import MathematikInput from "./answers/MathematikInput"
 import { MicroLessonViewer } from "./answers/MicroLessonViewer"
 import SentenceBuilderBoard from "./answers/SentenceBuilderBoard"
+import { PyramidPlayerStatus } from "@razzoozle/web/experiences/pyramid/PyramidPlayerStatus"
 
 const catalogs = {
   de: deGame,
@@ -144,5 +145,50 @@ describe("Spieltexte aus den Locale-Dateien", () => {
       />,
     )
     expect(math).toContain(`aria-label="${esGame.mathematik.inputAria}"`)
+  })
+
+  it("zeigt kindgerechte Pyramiden-, Ergebnis-, Umfrage- und Lektionstexte in allen sechs Sprachen", async () => {
+    for (const lng of ["de", "en", "es", "fr", "it", "zh"] as const) {
+      const pyramidHtml = await renderGame(
+        lng,
+        <PyramidPlayerStatus
+          teamState={{
+            teamId: "red",
+            name: catalogs[lng].teams.red,
+            rank: 1,
+            score: 0,
+            step: 0,
+            delta: 0,
+            answeredCount: 0,
+            memberCount: 1,
+          }}
+        />,
+      )
+      expect(pyramidHtml).toContain(
+        fill(catalogs[lng].pyramidPlayerStatus.scoreLabel, { score: "0" }),
+      )
+      expect(pyramidHtml).toContain(
+        fill(catalogs[lng].pyramidPlayerStatus.answeredLabel, {
+          answered: "0",
+          member: "1",
+        }),
+      )
+      expect(pyramidHtml.replaceAll("&#x27;", "'")).toContain(
+        fill(catalogs[lng].pyramidPlayerStatus.answeredAria, {
+          answered: "0",
+          member: "1",
+        }),
+      )
+      expect(pyramidHtml).not.toContain("Fragen beantwortet")
+
+      expect(catalogs[lng].pollNoVote).toBeTruthy()
+      expect(catalogs[lng].microLesson.done).toBeTruthy()
+      expect(catalogs[lng].microLesson.notCompleted).toBeTruthy()
+      expect(catalogs[lng].finalResults.newGame).toBeTruthy()
+    }
+
+    expect(`${deGame.resultTop}${deGame.rank["1"]}`).toBe("Du bist auf dem 1. Platz")
+    expect(deGame.pyramid.confidence.submit).not.toContain("sperren")
+    expect(deGame.pyramid.confidence.submitted).not.toContain("gesperrt")
   })
 })

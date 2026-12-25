@@ -230,6 +230,23 @@ it.each([true, false])("restores the uploaded background as an unsaved change (r
   await reply(EVENTS.MANAGER.SET_THEME_SUCCESS, tab().draft)
 })
 
+it("keeps the initial theme load pending when a sound upload completes first", async () => {
+  useThemeStore.setState(useThemeStore.getInitialState(), true)
+  const tab = await mountHook(useConfigTheme)
+  const slot = "answersMusic"
+  const assetRef = "/theme/new.mp3"
+  vi.stubGlobal("FileReader", FakeFileReader)
+  let upload!: Promise<string | null>
+  await act(async () => {
+    upload = tab().setSoundSlot(slot, new File(["x"], "sound.mp3", { type: "audio/mpeg" }))
+  })
+  await reply(EVENTS.MANAGER.SOUND_UPLOADED, { slot, assetRef })
+
+  await expect(upload).resolves.toBeNull()
+  expect(useThemeStore.getState().theme.sounds[slot]).toBe(assetRef)
+  expect(useThemeStore.getState().loaded).toBe(false)
+})
+
 it.each([true, false])("retains an uploaded sound across tab changes (return before reply: %s)", async (returnBeforeReply) => {
   const slot = "answersMusic"
   const assetRef = "/theme/new.mp3"
