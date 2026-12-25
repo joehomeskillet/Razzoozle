@@ -83,8 +83,8 @@ export const useCatalogAdd = (
     }
   })
 
-  useEvent(EVENTS.CATALOG.ERROR, (message) => {
-    if (message === CATALOG_LOAD_FAILED) {
+  useEvent(EVENTS.CATALOG.ERROR, (message, deleteId) => {
+    if (message === CATALOG_LOAD_FAILED || deleteId !== undefined) {
       return
     }
 

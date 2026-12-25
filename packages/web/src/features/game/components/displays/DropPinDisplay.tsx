@@ -1,8 +1,11 @@
+import type { ManagerStatusDataMap } from "@razzoozle/common/types/game/status"
 import { useReveal } from "@razzoozle/web/features/game/animation/presets"
+import { DropPinReveal } from "@razzoozle/web/features/game/components/stage/DropPinReveal"
 import { motion } from "motion/react"
 import { useTranslation } from "react-i18next"
 
 interface Props {
+  dropPin?: ManagerStatusDataMap["SHOW_RESPONSES"]["dropPin"]
   media?: { url: string }
   correctAnswer?: string
   correctHotspotIndex?: number | null
@@ -13,12 +16,15 @@ interface Props {
  * Renders nothing if none of media.url, correctAnswer, or correctHotspotIndex are present.
  */
 export function DropPinDisplay({
+  dropPin,
   media,
   correctAnswer,
   correctHotspotIndex,
 }: Props) {
   const { t } = useTranslation()
   const reveal = useReveal()
+
+  if (dropPin) return <DropPinReveal {...dropPin} />
 
   if (!media?.url && !correctAnswer && correctHotspotIndex == null) {
     return null

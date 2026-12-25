@@ -13,6 +13,7 @@ interface SliderInputProps extends AnswerViewProps<number> {
   max: number
   step?: number
   unit?: string
+  readOnly?: boolean
 }
 
 export default function SliderInput({
@@ -24,6 +25,7 @@ export default function SliderInput({
   max,
   step = sliderDefaultStep(min, max),
   unit,
+  readOnly = false,
   feedback,
   testIdPrefix = "",
 }: SliderInputProps) {
@@ -34,7 +36,7 @@ export default function SliderInput({
   return (
     <div className="mx-auto mb-4 flex w-full max-w-2xl flex-col items-center gap-4 px-4">
       {/* Slider value display */}
-      <div
+      {!readOnly && <div
         data-testid="slider-value-display"
         aria-live="polite"
         className={clsx(
@@ -50,10 +52,10 @@ export default function SliderInput({
       >
         {value}
         {unit ? ` ${unit}` : ""}
-      </div>
+      </div>}
 
       {/* Slider input */}
-      <input
+      {readOnly ? <div className="h-1 w-full rounded-full bg-field-ink/20" /> : <input
         data-testid={`${testIdPrefix}slider-input`}
         type="range"
         min={min}
@@ -70,7 +72,7 @@ export default function SliderInput({
         })}
         aria-valuetext={`${value}${unit ? ` ${unit}` : ""}`}
         className="quiz-range accent-primary h-3 w-full cursor-pointer appearance-none rounded-full bg-[color:var(--color-field-ink)]/5 disabled:cursor-not-allowed lg:h-[clamp(0.75rem,1.5vh,1.5rem)]"
-      />
+      />}
 
       {/* Min/Mid/Max labels */}
       <div className="flex w-full justify-between text-sm font-semibold text-[color:var(--game-fg)]/70 lg:text-[clamp(1rem,2.5vh,2rem)]">
@@ -86,7 +88,7 @@ export default function SliderInput({
       </div>
 
       {/* Submit button */}
-      <StageAction className="max-w-2xl flex-col items-center px-4">
+      {!readOnly && <StageAction className="max-w-2xl flex-col items-center px-4">
         <SubmitButton
           onClick={onSubmit}
           disabled={disabled}
@@ -94,7 +96,7 @@ export default function SliderInput({
         >
           {disabled ? t("game:slider.submitted") : t("game:slider.submit")}
         </SubmitButton>
-      </StageAction>
+      </StageAction>}
     </div>
   )
 }

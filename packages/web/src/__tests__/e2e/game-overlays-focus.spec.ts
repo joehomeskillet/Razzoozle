@@ -1,0 +1,821 @@
+import { fileURLToPath } from "node:url"
+import { expect, test } from "@playwright/test"
+import tailwindcss from "@tailwindcss/vite"
+import { build } from "vite"
+
+declare global {
+  interface Window {
+    __mountFixture: (name: string) => void
+    __fireHealth: () => void
+    __fireGameStatus: (name: string, data: unknown) => void
+  }
+}
+
+const entry = "game-overlays-focus-fixture"
+let script: string
+let styles = ""
+
+test.beforeAll(async () => {
+  test.setTimeout(120_000)
+  const bundle = await build({
+    root: fileURLToPath(new URL("../../../", import.meta.url)),
+    configFile: false,
+    envDir: false,
+    logLevel: "error",
+    resolve: {
+      alias: {
+        "@razzoozle/web": fileURLToPath(new URL("../../", import.meta.url)),
+        "@razzoozle/common": fileURLToPath(
+          new URL("../../../../common/src", import.meta.url),
+        ),
+      },
+    },
+    plugins: [
+      tailwindcss(),
+      {
+        name: entry,
+        enforce: "pre",
+        resolveId(id) {
+          if (id === entry) return `\0${entry}`
+          if (
+            id === "@razzoozle/web/features/game/contexts/socket-context" ||
+            id.endsWith("/contexts/socket-context") ||
+            id.endsWith("/contexts/socket-context.tsx") ||
+            id === "virtual:mock-socket-bus"
+          ) {
+            return "\0mock-socket-context"
+          }
+          if (
+            id === "@razzoozle/web/lib/api" ||
+            id.endsWith("/lib/api") ||
+            id.endsWith("/lib/api.ts")
+          ) {
+            return "\0mock-api"
+          }
+          if (id === "@tanstack/react-router") {
+            return "\0mock-router"
+          }
+        },
+        load(id) {
+          if (id === "\0mock-router") {
+            return `
+              import { useEffect, useRef, useState } from "react"
+              export function createFileRoute() { return (options) => options }
+              export function useNavigate() { return () => {} }
+              export function useParams() { return { gameId: "game-1" } }
+              export function useSearch() { return {} }
+              export function useBlocker(opts = {}) {
+                const [status, setStatus] = useState("idle")
+                const optsRef = useRef(opts)
+                optsRef.current = opts
+                useEffect(() => {
+                  const onPopState = () => {
+                    if (optsRef.current.disabled) return
+                    if (optsRef.current.shouldBlockFn && !optsRef.current.shouldBlockFn({ action: "BACK" })) return
+                    setStatus("blocked")
+                  }
+                  window.addEventListener("popstate", onPopState)
+                  return () => window.removeEventListener("popstate", onPopState)
+                }, [])
+                return {
+                  status,
+                  reset: () => setStatus("idle"),
+                  proceed: () => setStatus("idle"),
+                }
+              }
+            `
+          }
+          if (id === "\0mock-socket-context") {
+            return `
+              import { useEffect } from "react"
+              const listeners = new Map()
+              export const emitLog = []
+              export function fireSocketEvent(event, payload) {
+                for (const cb of listeners.get(event) ?? []) cb(payload)
+              }
+              export const socketClient = {
+                id: "sock-1",
+                connected: true,
+                emit: (ev, data) => emitLog.push([ev, data]),
+                on: (ev, cb) => {
+                  if (!listeners.has(ev)) listeners.set(ev, new Set())
+                  listeners.get(ev).add(cb)
+                },
+                off: (ev, cb) => listeners.get(ev)?.delete(cb),
+              }
+              export function useClockSync() {}
+              export function useSocket() {
+                return {
+                  isConnected: true,
+                  clientId: "client-1",
+                  socket: socketClient,
+                }
+              }
+              export function useEvent(event, handler) {
+                useEffect(() => {
+                  if (!listeners.has(event)) listeners.set(event, new Set())
+                  listeners.get(event).add(handler)
+                  return () => listeners.get(event)?.delete(handler)
+                }, [event, handler])
+              }
+            `
+          }
+          if (id === "\0mock-api") {
+            return `
+              export async function fetchWithAuth() {
+                return new Response(JSON.stringify([
+                  { emoji: "🐱", label: "katze" },
+                  { emoji: "🐶", label: "hund" },
+                ]), { status: 200, headers: { "content-type": "application/json" } })
+              }
+            `
+          }
+          if (id !== `\0${entry}`) return
+          return `
+            import { createElement, useState } from "react"
+            import { createRoot } from "react-dom/client"
+            import "@razzoozle/web/index.css"
+            import i18n, { loadRouteTranslations } from "@razzoozle/web/i18n"
+            import WortartenPicker from "@razzoozle/web/features/game/components/answers/WortartenPicker"
+            import DisplayControl from "@razzoozle/web/features/manager/components/DisplayControl"
+            import SimControl from "@razzoozle/web/features/manager/components/SimControl"
+            import DisplayStatusCard from "@razzoozle/web/features/manager/components/DisplayStatusCard"
+            import LowLatencyHealth from "@razzoozle/web/features/game/components/LowLatencyHealth"
+            import RejoinQrDialog from "@razzoozle/web/features/game/components/GameWrapper/RejoinQrDialog"
+            import FlowerPowerupVote from "@razzoozle/web/features/game/components/player/FlowerPowerupVote"
+            import TargetTeamVote from "@razzoozle/web/features/game/components/player/TargetTeamVote"
+            import PyramidItemButtons from "@razzoozle/web/features/game/items/PyramidItemButtons"
+            import EmojiPinInput from "@razzoozle/web/features/game/components/join/EmojiPinInput"
+            import PlayerNameSelect from "@razzoozle/web/features/game/components/join/PlayerNameSelect"
+            import LanguageSwitcher from "@razzoozle/web/components/LanguageSwitcher"
+            import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
+            import { usePlayerStore } from "@razzoozle/web/features/game/stores/player"
+            import { useQuestionStore } from "@razzoozle/web/features/game/stores/question"
+            import { fireSocketEvent } from "virtual:mock-socket-bus"
+            import { EVENTS } from "@razzoozle/common/constants"
+            import { STATUS } from "@razzoozle/common/types/game/status"
+            import Room from "@razzoozle/web/features/game/components/states/Room"
+            import { Route as PlayerGameRoute } from "@razzoozle/web/pages/party/$gameId"
+            import { Route as ManagerGameRoute } from "@razzoozle/web/pages/party/manager/$gameId"
+
+            await i18n.changeLanguage("de")
+            await loadRouteTranslations("/party/manager/game-1")
+
+            function WortartenHarness() {
+              const [value, setValue] = useState({ choices: [null, null], openTokenIndex: null })
+              return createElement(WortartenPicker, {
+                value,
+                onChange: setValue,
+                onSubmit: () => {},
+                disabled: false,
+                tokens: ["Heute", "regnet"],
+                posSet: ["Adverb", "Verb"],
+              })
+            }
+
+            function ToolbarHarness() {
+              return createElement("div", { className: "flex gap-2" },
+                createElement(DisplayControl),
+                createElement(SimControl),
+                createElement(DisplayStatusCard),
+                createElement(LowLatencyHealth),
+                createElement(RejoinQrDialog, { inviteCode: "123456", statusName: STATUS.WAIT }),
+                createElement("button", { type: "button", "data-testid": "outside-toolbar-btn" }, "Outside"),
+              )
+            }
+
+            function VoteHarness({ mode }) {
+              const [open, setOpen] = useState(false)
+              return createElement("div", { "data-audience": "player", tabIndex: -1 },
+                createElement("button", {
+                  type: "button",
+                  "data-testid": "open-vote-btn",
+                  onClick: () => setOpen(true),
+                }, "Open Vote"),
+                open && mode === "powerup" && createElement(FlowerPowerupVote, {
+                  mode: "flowerBattle",
+                  offer: {
+                    id: "offer-1",
+                    offerType: "fertilizer,sunbeam,umbrella_shield",
+                    expiresAt: Date.now() + 30_000,
+                  },
+                }),
+                open && mode === "target" && createElement(TargetTeamVote, {
+                  mode: "flowerBattle",
+                  selection: {
+                    offerId: "offer-1",
+                    optionId: "acid_rain",
+                    selectedAtServerMs: Date.now(),
+                    targetVote: {
+                      deadlineAtServerMs: Date.now() + 30_000,
+                      candidates: [
+                        { teamId: "red", shielded: false, selectable: true },
+                        { teamId: "blue", shielded: false, selectable: true },
+                      ],
+                    },
+                  },
+                }),
+              )
+            }
+
+            function PyramidHarness() {
+              return createElement("div", { "data-audience": "player", tabIndex: -1 },
+                createElement(PyramidItemButtons, { phase: STATUS.SELECT_ANSWER }),
+              )
+            }
+
+            function EmojiHarness() {
+              const [pin, setPin] = useState(["", "", "", ""])
+              return createElement(EmojiPinInput, { value: pin, onChange: setPin })
+            }
+
+            function NameSelectHarness() {
+              const [val, setVal] = useState(null)
+              return createElement(PlayerNameSelect, {
+                roster: [
+                  { studentId: 1, displayName: "Anna", alreadyJoined: false },
+                  { studentId: 2, displayName: "Bruno", alreadyJoined: false },
+                ],
+                value: val,
+                onChange: setVal,
+              })
+            }
+
+            window.__fireHealth = () => {
+              fireSocketEvent(EVENTS.METRICS.HEALTH, {
+                rtt: { p50: 10, p95: 20, count: 1 },
+                clockOffset: { p50: 0, p95: 0, count: 1 },
+                answerAck: { p50: 5, p95: 10, count: 1 },
+                reconnectCount: 0,
+                rejected: {},
+              })
+            }
+
+            window.__fireGameStatus = (name, data) => {
+              fireSocketEvent(EVENTS.GAME.STATUS, { name, data })
+            }
+
+            let root = null
+            window.__mountFixture = (name) => {
+              if (root) root.unmount()
+              const container = document.getElementById("root")
+              root = createRoot(container)
+              localStorage.setItem("player_token:game-1", "tok-1")
+              useManagerStore.getState().reset()
+              useManagerStore.setState({ gameId: "game-1", inviteCode: "123456" })
+              usePlayerStore.getState().reset()
+              usePlayerStore.getState().join("game-1")
+              useQuestionStore.setState({ questionStates: { current: 1, total: 3 } })
+
+              if (name === "wortarten") {
+                root.render(createElement(WortartenHarness))
+              } else if (name === "toolbar") {
+                root.render(createElement(ToolbarHarness))
+              } else if (name === "powerup-vote") {
+                root.render(createElement(VoteHarness, { mode: "powerup" }))
+              } else if (name === "target-vote") {
+                root.render(createElement(VoteHarness, { mode: "target" }))
+              } else if (name === "pyramid") {
+                usePlayerStore.getState().hydratePyramidPlayerStatus({
+                  gameId: "game-1",
+                  teamId: "blue",
+                  stepCount: 9,
+                  rank: 1,
+                  score: 0,
+                  step: 0,
+                  delta: 0,
+                  answeredCount: 0,
+                  memberCount: 1,
+                  itemCounts: { skip: 1, pushDown: 1 },
+                  targetTeamIds: ["red"],
+                }, "game-1")
+                root.render(createElement(PyramidHarness))
+              } else if (name === "emoji") {
+                root.render(createElement(EmojiHarness))
+              } else if (name === "name-select") {
+                root.render(createElement(NameSelectHarness))
+              } else if (name === "lang") {
+                root.render(createElement(LanguageSwitcher))
+              } else if (name === "room") {
+                useManagerStore.getState().setPlayers([
+                  { id: "p1", clientId: "c1", username: "Alice", points: 0, streak: 0, connected: true },
+                ])
+                root.render(createElement(Room, {
+                  data: { text: "game:waitingForPlayers", inviteCode: "123456" },
+                }))
+              } else if (name === "player-leave") {
+                usePlayerStore.getState().setPlayer({ username: "Ada", points: 0 })
+                usePlayerStore.getState().setStatus(STATUS.SELECT_ANSWER, {
+                  question: "Was ist richtig?",
+                  answers: ["Alpha", "Beta"],
+                  time: 30,
+                  totalPlayer: 1,
+                  type: "choice",
+                })
+                root.render(createElement(PlayerGameRoute.component))
+              } else if (name === "manager-exit") {
+                useManagerStore.setState({
+                  gameId: "game-1",
+                  inviteCode: "123456",
+                  status: { name: STATUS.WAIT, data: { text: "game:waitingForPlayers" } },
+                })
+                root.render(createElement(ManagerGameRoute.component))
+              }
+            }
+          `
+        },
+      },
+    ],
+    build: {
+      write: false,
+      target: "esnext",
+      rolldownOptions: { input: entry, output: { codeSplitting: false } },
+    },
+  })
+  if (!("output" in bundle)) {
+    throw new Error("Expected a build output for the overlays fixture")
+  }
+  const jsChunk = bundle.output.find((o) => o.type === "chunk")
+  if (!jsChunk || jsChunk.type !== "chunk") {
+    throw new Error("Expected a JavaScript bundle for the overlays fixture")
+  }
+  const cssAsset = bundle.output.find(
+    (o) => o.type === "asset" && o.fileName.endsWith(".css"),
+  )
+  styles = cssAsset && cssAsset.type === "asset" ? String(cssAsset.source) : ""
+  script = jsChunk.code
+})
+
+test.beforeEach(async ({ page }) => {
+  page.on("pageerror", (err) => console.error("PAGEERROR:", err))
+  await page.route("https://overlay-fixture.invalid/", (route) =>
+    route.fulfill({
+      contentType: "text/html",
+      body: `<style>${styles}</style><div id="root"></div>`,
+    }),
+  )
+  await page.goto("https://overlay-fixture.invalid/")
+  await page.addScriptTag({ type: "module", content: script })
+})
+
+test("WortartenPicker desktop popover: focuses first option after becoming visible, restores focus on Escape, selection, and token switch", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1024, height: 800 })
+  await page.evaluate(() => window.__mountFixture("wortarten"))
+
+  const token0 = page.getByTestId("wortarten-token-0")
+  const token1 = page.getByTestId("wortarten-token-1")
+  await token0.focus()
+  await page.keyboard.press("Enter")
+
+  const popover = page.getByTestId("wortarten-popover")
+  await expect(popover).toBeVisible()
+  await expect(page.getByTestId("wortarten-pos-0-Adverb")).toBeFocused()
+
+  // Escape closes popover and returns focus to token 0.
+  await page.keyboard.press("Escape")
+  await expect(popover).toHaveCount(0)
+  await expect(token0).toBeFocused()
+
+  // Reopen via keyboard and select option with Enter -> closes & returns focus to token 0.
+  await page.keyboard.press("Enter")
+  await expect(page.getByTestId("wortarten-pos-0-Adverb")).toBeFocused()
+  await page.keyboard.press("Enter")
+  await expect(popover).toHaveCount(0)
+  await expect(token0).toBeFocused()
+
+  // Open token 0, then click token 1 directly -> focus moves to token 1's first option.
+  await page.keyboard.press("Enter")
+  await expect(page.getByTestId("wortarten-pos-0-Adverb")).toBeFocused()
+  await token1.click()
+  await expect(page.getByTestId("wortarten-pos-1-Adverb")).toBeFocused()
+})
+
+test("WortartenPicker mobile bottom sheet: focuses first option on open and restores focus on Escape, close button, and selection", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 667 })
+  await page.evaluate(() => window.__mountFixture("wortarten"))
+
+  const token0 = page.getByTestId("wortarten-token-0")
+  await token0.focus()
+  await page.keyboard.press("Enter")
+
+  const sheet = page.getByTestId("wortarten-sheet")
+  await expect(sheet).toBeVisible()
+  await expect(page.getByTestId("wortarten-pos-0-Adverb")).toBeFocused()
+
+  // Escape closes sheet and returns focus to token 0.
+  await page.keyboard.press("Escape")
+  await expect(sheet).toHaveCount(0)
+  await expect(token0).toBeFocused()
+
+  // Reopen and close via X button -> returns focus to token 0.
+  await page.keyboard.press("Enter")
+  await expect(sheet).toBeVisible()
+  await sheet.getByRole("button").first().click()
+  await expect(sheet).toHaveCount(0)
+  await expect(token0).toBeFocused()
+
+  // Reopen and pick an option -> returns focus to token 0.
+  await page.keyboard.press("Enter")
+  await expect(page.getByTestId("wortarten-pos-0-Adverb")).toBeFocused()
+  await page.keyboard.press("Enter")
+  await expect(sheet).toHaveCount(0)
+  await expect(token0).toBeFocused()
+})
+
+test("SimControl popover: focuses count input on open and restores focus on Escape and Enter submit", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1024, height: 800 })
+  await page.evaluate(() => window.__mountFixture("toolbar"))
+
+  const simTrigger = page.getByRole("button", { name: /Bots/i })
+  await simTrigger.focus()
+  await page.keyboard.press("Enter")
+  const simDialog = page.locator("#sim-control-popover")
+  await expect(simDialog).toBeVisible()
+  await expect(page.locator("#sim-control-count")).toBeFocused()
+  await page.keyboard.press("Escape")
+  await expect(simDialog).toHaveCount(0)
+  await expect(simTrigger).toBeFocused()
+
+  await page.keyboard.press("Enter")
+  await expect(page.locator("#sim-control-count")).toBeFocused()
+  await page.keyboard.press("Enter")
+  await expect(simDialog).toHaveCount(0)
+  await expect(simTrigger).toBeFocused()
+  await expect(simTrigger).toBeFocused()
+})
+
+test("DisplayControl popover: focuses input on open, handles Escape from trigger, restores focus without stealing outside clicks", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1024, height: 800 })
+  await page.evaluate(() => window.__mountFixture("toolbar"))
+
+  const displayTrigger = page.locator('button[aria-controls="display-control-popover"]')
+  await displayTrigger.focus()
+  await page.keyboard.press("Enter")
+  const displayDialog = page.locator("#display-control-popover")
+  await expect(displayDialog).toBeVisible()
+  await expect(displayDialog.locator("input")).toBeFocused()
+  await page.keyboard.press("Shift+Tab")
+  await expect(displayTrigger).toBeFocused()
+  await page.keyboard.press("Escape")
+  await expect(displayDialog).toHaveCount(0)
+  await expect(displayTrigger).toBeFocused()
+
+  // Clicking outside DisplayControl on another button must NOT steal focus back to DisplayControl
+  await page.keyboard.press("Enter")
+  await expect(displayDialog).toBeVisible()
+  const outsideBtn = page.getByTestId("outside-toolbar-btn")
+  await outsideBtn.click()
+  await expect(displayDialog).toHaveCount(0)
+  await expect(outsideBtn).toBeFocused()
+})
+
+test("DisplayStatusCard and RejoinQrDialog", async ({ page }) => {
+  await page.setViewportSize({ width: 1024, height: 800 })
+  await page.evaluate(() => window.__mountFixture("toolbar"))
+
+  // DisplayStatusCard
+  const statusTrigger = page.locator('button[aria-controls="display-status-popover"]')
+  await statusTrigger.focus()
+  await page.keyboard.press("Enter")
+  await expect(page.locator("#display-status-popover")).toBeVisible()
+  await page.keyboard.press("Escape")
+  await expect(page.locator("#display-status-popover")).toHaveCount(0)
+  await expect(statusTrigger).toBeFocused()
+
+  // RejoinQrDialog
+  const qrTrigger = page.getByRole("button", { name: /Wieder rein/i })
+  await qrTrigger.focus()
+  await page.keyboard.press("Enter")
+  const qrDialog = page.getByRole("alertdialog")
+  await expect(qrDialog).toBeVisible()
+  await expect(qrDialog.getByRole("button").first()).toBeFocused()
+  await page.keyboard.press("Escape")
+  await expect(qrDialog).toHaveCount(0)
+  await expect(qrTrigger).toBeFocused()
+})
+
+test("LowLatencyHealth popover: exposes aria-expanded, closes on Escape and outside click", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1024, height: 800 })
+  await page.evaluate(() => window.__mountFixture("toolbar"))
+  await page.waitForTimeout(50)
+  await page.evaluate(() => window.__fireHealth())
+
+  const healthTrigger = page.getByRole("button", { name: /Low-Latency/i })
+  await expect(healthTrigger).toBeVisible()
+  await healthTrigger.focus()
+  await page.keyboard.press("Enter")
+  await expect(healthTrigger).toHaveAttribute("aria-expanded", "true")
+  await page.keyboard.press("Escape")
+  await expect(healthTrigger).toHaveAttribute("aria-expanded", "false")
+  await expect(healthTrigger).toBeFocused()
+
+  // Outside click closes popover without stealing focus from clicked control
+  await page.keyboard.press("Enter")
+  await expect(healthTrigger).toHaveAttribute("aria-expanded", "true")
+  const outsideBtn = page.getByTestId("outside-toolbar-btn")
+  await outsideBtn.click()
+  await expect(healthTrigger).toHaveAttribute("aria-expanded", "false")
+  await expect(outsideBtn).toBeFocused()
+})
+
+test("Vote dialogs (FlowerPowerupVote, TargetTeamVote) and PyramidItemTargetPicker", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+
+  // FlowerPowerupVote
+  await page.evaluate(() => window.__mountFixture("powerup-vote"))
+  await page.getByTestId("open-vote-btn").click()
+  const powerupDialog = page.getByTestId("flb-powerup-vote")
+  await expect(powerupDialog).toBeVisible()
+  await expect(powerupDialog).toBeFocused()
+  await page.keyboard.press("Escape")
+  await expect(powerupDialog).toHaveCount(0)
+  await expect(page.locator('[data-audience="player"]')).toBeFocused()
+
+  // TargetTeamVote
+  await page.evaluate(() => window.__mountFixture("target-vote"))
+  await page.getByTestId("open-vote-btn").click()
+  const targetDialog = page.getByTestId("flb-target-vote")
+  await expect(targetDialog).toBeVisible()
+  await expect(targetDialog).toBeFocused()
+  await page.keyboard.press("Escape")
+  await expect(targetDialog).toHaveCount(0)
+  await expect(page.locator('[data-audience="player"]')).toBeFocused()
+
+  // PyramidItemTargetPicker
+  await page.evaluate(() => window.__mountFixture("pyramid"))
+  const pushDownBtn = page.getByTestId("pyramid-item-btn-push-down")
+  await pushDownBtn.focus()
+  await page.keyboard.press("Enter")
+  const picker = page.getByTestId("pyramid-item-target-picker")
+  await expect(picker).toBeVisible()
+  const cancelPickerBtn = picker.getByRole("button", { name: /Abbrechen/i })
+  await expect(cancelPickerBtn).toBeFocused()
+  await cancelPickerBtn.click()
+  await expect(picker).toHaveCount(0)
+  await expect(pushDownBtn).toBeFocused()
+
+  await page.keyboard.press("Enter")
+  await expect(picker).toBeVisible()
+  await page.keyboard.press("Escape")
+  await expect(picker).toHaveCount(0)
+  await expect(pushDownBtn).toBeFocused()
+
+  await page.keyboard.press("Enter")
+  await expect(picker).toBeVisible()
+  await page.getByTestId("flb-target-option-red").click()
+  await expect(picker).toHaveCount(0)
+  await expect(pushDownBtn).toBeDisabled()
+  await expect(page.locator('[data-audience="player"]')).toBeFocused()
+})
+
+test("Join overlays (EmojiPinInput, PlayerNameSelect, LanguageSwitcher)", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+
+  // EmojiPinInput
+  await page.evaluate(() => window.__mountFixture("emoji"))
+  const slot1 = page.locator("#emoji-pin-1")
+  const slot4 = page.locator("#emoji-pin-4")
+  await slot1.focus()
+  await page.keyboard.press("Enter")
+  const combo = page.getByRole("combobox")
+  await expect(combo).toBeFocused()
+  await page.keyboard.press("Escape")
+  await expect(combo).toHaveCount(0)
+  await expect(slot1).toBeFocused()
+
+  await page.keyboard.press("Enter")
+  await expect(combo).toBeFocused()
+  await page.keyboard.press("Shift+Tab")
+  await expect(slot4).toBeFocused()
+  await page.keyboard.press("Escape")
+  await expect(combo).toHaveCount(0)
+  await expect(slot1).toBeFocused()
+
+  // PlayerNameSelect
+  await page.evaluate(() => window.__mountFixture("name-select"))
+  const search = page.locator("#student-search")
+  await search.focus()
+  await page.keyboard.press("ArrowDown")
+  await expect(page.getByRole("listbox")).toBeFocused()
+  await page.keyboard.press("Escape")
+  await expect(search).toBeFocused()
+
+  // ArrowDown into listbox and clicking row collapses roster and restores focus to #student-search.
+  await page.keyboard.press("ArrowDown")
+  await page.getByRole("option", { name: /Anna/i }).click()
+  await expect(page.getByRole("listbox")).toHaveCount(0)
+  await expect(search).toBeFocused()
+
+  // Re-opening via click when value !== null then pressing Escape collapses back to search input.
+  await search.click()
+  await expect(page.getByRole("listbox")).toBeVisible()
+  await page.keyboard.press("Escape")
+  await expect(page.getByRole("listbox")).toHaveCount(0)
+  await expect(search).toBeFocused()
+
+  // Escape directly in search input after typing temporary query closes roster AND discards text.
+  await search.click()
+  await expect(page.getByRole("listbox")).toBeVisible()
+  await search.fill("Bert")
+  await expect(page.getByRole("listbox")).toHaveCount(0)
+  await page.keyboard.press("Escape")
+  await expect(search).toHaveValue("")
+  await expect(search).toHaveAttribute("placeholder", "Anna")
+  await expect(search).toBeFocused()
+  await expect(page.getByRole("status")).toHaveCount(0)
+
+  // Re-open after selection, ArrowDown into listbox, then Escape: closes list, clears search, returns focus.
+  await search.click()
+  await search.fill("Br")
+  await page.keyboard.press("ArrowDown")
+  await expect(page.getByRole("listbox")).toBeFocused()
+  await page.keyboard.press("Escape")
+  await expect(page.getByRole("listbox")).toHaveCount(0)
+  await expect(search).toHaveValue("")
+  await expect(search).toHaveAttribute("placeholder", "Anna")
+  await expect(search).toBeFocused()
+
+  // LanguageSwitcher
+  await page.evaluate(() => window.__mountFixture("lang"))
+  const langTrigger = page.getByRole("combobox")
+  await langTrigger.focus()
+  await page.keyboard.press("Enter")
+  await expect(page.getByRole("listbox")).toBeVisible()
+  await page.keyboard.press("Escape")
+  await expect(page.getByRole("listbox")).toHaveCount(0)
+  await expect(langTrigger).toBeFocused()
+})
+
+test("Room dialogs (QR enlarge + Kick confirm)", async ({ page }) => {
+  await page.setViewportSize({ width: 1024, height: 800 })
+  await page.evaluate(() => window.__mountFixture("room"))
+
+  const qrTrigger = page.getByRole("button", { name: /QR-Code vergrössern|enlargeQr/i })
+  await qrTrigger.focus()
+  await page.keyboard.press("Enter")
+  const qrDialog = page.getByRole("alertdialog")
+  await expect(qrDialog).toBeVisible()
+  await page.keyboard.press("Escape")
+  await expect(qrDialog).toHaveCount(0)
+  await expect(qrTrigger).toBeFocused()
+
+  const kickBtn = page.getByTestId("kick-btn-p1")
+  await kickBtn.focus()
+  await page.keyboard.press("Enter")
+  const kickDialog = page.getByRole("alertdialog")
+  await expect(kickDialog).toBeVisible()
+  const kickCancelBtn = kickDialog.getByRole("button", { name: /Abbrechen/i })
+  await expect(kickCancelBtn).toBeFocused()
+  await page.keyboard.press("Escape")
+  await expect(kickDialog).toHaveCount(0)
+  await expect(kickBtn).toBeFocused()
+
+  await page.keyboard.press("Enter")
+  await expect(kickDialog).toBeVisible()
+  await kickCancelBtn.click()
+  await expect(kickDialog).toHaveCount(0)
+  await expect(kickBtn).toBeFocused()
+})
+
+test("ManagerGamePage exit confirm AlertDialog: focuses Cancel on open and returns focus to Exit button on Escape", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1024, height: 800 })
+  await page.evaluate(() => window.__mountFixture("manager-exit"))
+
+  const exitBtn = page.getByRole("button", { name: /Beenden/i })
+  await exitBtn.focus()
+  await page.keyboard.press("Enter")
+  const exitDialog = page.getByRole("alertdialog")
+  await expect(exitDialog).toBeVisible()
+  await expect(exitDialog.getByRole("button", { name: /Abbrechen/i })).toBeFocused()
+  await page.keyboard.press("Escape")
+  await expect(exitDialog).toHaveCount(0)
+  await expect(exitBtn).toBeFocused()
+})
+
+test("ManagerGamePage exit confirm AlertDialog: tapping Exit without pre-focus restores focus to Exit on Cancel and Escape", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1024, height: 800 })
+  await page.evaluate(() => window.__mountFixture("manager-exit"))
+
+  const autoBtn = page.getByRole("button", { name: /Auto-Modus/i })
+  const exitBtn = page.getByRole("button", { name: /Beenden/i })
+  await autoBtn.focus()
+  await expect(exitBtn).not.toBeFocused()
+
+  // Simulate touch/Safari tap where click fires without focusing the button beforehand.
+  await exitBtn.evaluate((el) => (el as HTMLButtonElement).click())
+  const exitDialog = page.getByRole("alertdialog")
+  await expect(exitDialog).toBeVisible()
+  await exitDialog.getByRole("button", { name: /Abbrechen/i }).click()
+  await expect(exitDialog).toHaveCount(0)
+  await expect(exitBtn).toBeFocused()
+
+  // Repeat with focus on document.body (no control focused) and close via Escape.
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
+  await exitBtn.evaluate((el) => (el as HTMLButtonElement).click())
+  await expect(exitDialog).toBeVisible()
+  await page.keyboard.press("Escape")
+  await expect(exitDialog).toHaveCount(0)
+  await expect(exitBtn).toBeFocused()
+})
+
+test("Toolbar popovers (DisplayStatusCard + LowLatencyHealth): keyboard switch leaves only active popover open and Escape returns focus to active trigger", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1024, height: 800 })
+  await page.evaluate(() => window.__mountFixture("toolbar"))
+  await page.waitForTimeout(50)
+  await page.evaluate(() => window.__fireHealth())
+
+  const statusTrigger = page.locator('button[aria-controls="display-status-popover"]')
+  const healthTrigger = page.locator('button[aria-controls="low-latency-health-popover"]')
+  const statusPopover = page.locator("#display-status-popover")
+  const healthPopover = page.locator("#low-latency-health-popover")
+
+  // Open DisplayStatusCard, Tab to LowLatencyHealth, open it -> only LowLatencyHealth stays open.
+  await statusTrigger.focus()
+  await page.keyboard.press("Enter")
+  await expect(statusPopover).toBeVisible()
+  await page.keyboard.press("Tab")
+  await expect(healthTrigger).toBeFocused()
+  await page.keyboard.press("Enter")
+  await expect(healthPopover).toBeVisible()
+  await expect(statusPopover).toHaveCount(0)
+  await expect(statusTrigger).toHaveAttribute("aria-expanded", "false")
+  await page.keyboard.press("Escape")
+  await expect(healthPopover).toHaveCount(0)
+  await expect(healthTrigger).toBeFocused()
+
+  // Reverse order: open LowLatencyHealth, Shift+Tab to DisplayStatusCard, open it -> only DisplayStatusCard stays open.
+  await page.keyboard.press("Enter")
+  await expect(healthPopover).toBeVisible()
+  await page.keyboard.press("Shift+Tab")
+  await expect(statusTrigger).toBeFocused()
+  await page.keyboard.press("Enter")
+  await expect(statusPopover).toBeVisible()
+  await expect(healthPopover).toHaveCount(0)
+  await expect(healthTrigger).toHaveAttribute("aria-expanded", "false")
+  await page.keyboard.press("Escape")
+  await expect(statusPopover).toHaveCount(0)
+  await expect(statusTrigger).toBeFocused()
+})
+
+test("PlayerGamePage leave AlertDialog: Browser Back restores focus on Escape/Cancel and falls back to game view if opener disappears", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.evaluate(() => {
+    window.__mountFixture("player-leave")
+    history.pushState({ step: 1 }, "", "#q1")
+  })
+
+  const answer0 = page.getByTestId("answer-btn-0")
+  await answer0.focus()
+  await expect(answer0).toBeFocused()
+
+  // Browser Back opens controlled leave dialog; Escape restores focus to answer button.
+  await page.goBack()
+  const leaveDialog = page.getByRole("alertdialog")
+  await expect(leaveDialog).toBeVisible()
+  await expect(leaveDialog.getByRole("button", { name: /Abbrechen/i })).toBeFocused()
+  await page.keyboard.press("Escape")
+  await expect(leaveDialog).toHaveCount(0)
+  await expect(answer0).toBeFocused()
+
+  // Browser Back again; Cancel button restores focus to answer button.
+  await page.evaluate(() => history.pushState({ step: 2 }, "", "#q2"))
+  await page.goBack()
+  await expect(leaveDialog).toBeVisible()
+  await leaveDialog.getByRole("button", { name: /Abbrechen/i }).click()
+  await expect(leaveDialog).toHaveCount(0)
+  await expect(answer0).toBeFocused()
+
+  // If the question ends while leave dialog is open (opener unmounts), focus falls back to the player game area.
+  await page.evaluate(() => history.pushState({ step: 3 }, "", "#q3"))
+  await page.goBack()
+  await expect(leaveDialog).toBeVisible()
+  await page.evaluate(() =>
+    window.__fireGameStatus("WAIT", { text: "game:waitingForAnswers" }),
+  )
+  await expect(answer0).toHaveCount(0)
+  await page.keyboard.press("Escape")
+  await expect(leaveDialog).toHaveCount(0)
+  await expect(page.locator('[data-audience="player"]')).toBeFocused()
+})

@@ -265,7 +265,8 @@ client-reported and for diagnostics only — never an input to scoring.
 
 ## 12. New socket events (appendix)
 
-All additive; in normal mode no side subscribes/emits, so the wire is unchanged.
+All events below are additive. Normal mode still exchanges `clock:ping` and
+`clock:pong` for clock sync. The other events are specific to low-latency mode.
 
 | Event (`EVENTS.…`)            | Constant value          | Direction        | Payload (all guarded)                                              |
 |-------------------------------|-------------------------|------------------|-------------------------------------------------------------------|

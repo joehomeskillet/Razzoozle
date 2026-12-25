@@ -175,15 +175,35 @@ describe("a catalog that cannot be read", () => {
     expect(isOpen()).toBe(false)
   })
 
-  it("does not leave a deletion waiting for the list that confirms it", () => {
+  it("still confirms the deletion it was requested for", () => {
     fire(CATALOG.DATA, [entry])
     perform(() => manager.setPendingDelete({ id: "igel", question: "Igel?" }))
     perform(() => manager.handleDelete())
     expect(manager.deleting).toBe(true)
 
-    fire(CATALOG.ERROR, "errors:catalog.loadFailed")
+    fire(CATALOG.ERROR, "errors:catalog.loadFailed", "igel")
     expect(manager.deleting).toBe(false)
+    expect(manager.entries).toEqual([])
+    expect(toast.success).toHaveBeenCalledExactlyOnceWith("manager:catalog.deleted")
+    expect(toast.error).not.toHaveBeenCalled()
+  })
+
+  it("does not count against the next deletion", () => {
+    fire(CATALOG.DATA, [entry, { ...entry, id: "fuchs" }])
+    perform(() => manager.selection.toggleAll())
+    perform(() => manager.handleBulkDelete())
+
+    // The server refuses the first entry, then fails to read the list again.
+    fire(CATALOG.ERROR, "errors:catalog.notFound", "igel")
+    fire(CATALOG.ERROR, "errors:catalog.loadFailed")
+    expect(manager.deleting).toBe(true)
     expect(toast.error).toHaveBeenCalledExactlyOnceWith("errors:catalog.loadFailed")
+
+    fire(CATALOG.DATA, [], "fuchs")
+    expect(manager.deleting).toBe(false)
+    expect(toast.error).toHaveBeenLastCalledWith(
+      "manager:bulk.resultSucceeded 1 · manager:bulk.resultFailed 1 · errors:catalog.notFound",
+    )
   })
 })
 
@@ -547,11 +567,12 @@ describe("deleting", () => {
     )
   })
 
-  it("reports only the error when the server refuses", () => {
+  // Older servers refuse without an id.
+  it.each([["igel"], []])("reports only the error when the server refuses (%s)", (...id) => {
     perform(() => manager.setPendingDelete({ id: "igel", question: "Igel?" }))
     perform(() => manager.handleDelete())
 
-    fire(CATALOG.ERROR, "errors:catalog.deleteFailed")
+    fire(CATALOG.ERROR, "errors:catalog.deleteFailed", ...id)
     fire(CATALOG.DATA, [])
 
     expect(toast.success).not.toHaveBeenCalled()
