@@ -2,12 +2,13 @@ import { EVENTS } from "@razzoozle/common/constants"
 import { STATUS } from "@razzoozle/common/types/game/status"
 import { useEvent } from "@razzoozle/web/features/game/contexts/socket-context"
 import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
-import Configurations, {
-  BUILTIN_TABS,
+import Configurations from "@razzoozle/web/features/manager/components/configurations"
+import {
+  BUILTIN_TAB_RULES,
   isTabAllowed,
   resolveDefaultManagerTab,
   oldToNewTabKeyMap,
-} from "@razzoozle/web/features/manager/components/configurations"
+} from "@razzoozle/web/features/manager/components/configurations/tabRules"
 import { createFileRoute, redirect, useNavigate } from "@tanstack/react-router"
 
 const ManagerConfigPage = () => {
@@ -53,7 +54,7 @@ const ManagerConfigPage = () => {
 export const Route = createFileRoute("/manager/config/$tab")({
   // Auth is enforced on the parent `/manager/config` layout. Here we only soft-
   // validate $tab: known-but-disallowed keys redirect to the first allowed tab.
-  // Unregistered keys (not in BUILTIN_TABS) still match — no 404 — so future
+  // Unregistered keys still match — no 404 — so future
   // plugin tabs (#217) can land without a hard route registry.
   beforeLoad: ({ params }) => {
     const { token, role, config } = useManagerStore.getState()
@@ -80,9 +81,9 @@ export const Route = createFileRoute("/manager/config/$tab")({
       return
     }
 
-    const knownKeys = BUILTIN_TABS.map((t) => t.key)
     // Unregistered → allow through (no 404).
-    if (!knownKeys.includes(params.tab)) {
+    const tab = BUILTIN_TAB_RULES.find(({ key }) => key === params.tab)
+    if (!tab) {
       return
     }
 
@@ -91,8 +92,7 @@ export const Route = createFileRoute("/manager/config/$tab")({
       klassenEnabled: Boolean(config?.klassenEnabled ?? false),
       role: role ?? "user",
     }
-    const allowed = BUILTIN_TABS.filter((tab) => isTabAllowed(tab, gateOpts))
-    if (allowed.some((tab) => tab.key === params.tab)) {
+    if (isTabAllowed(tab, gateOpts)) {
       return
     }
 

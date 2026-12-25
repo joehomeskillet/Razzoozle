@@ -275,13 +275,15 @@ impl GameRegistry {
     }
 
     /// Updates the player's avatar and returns their updated snapshot plus the
-    /// game_id/manager_socket_id (see set_player_team above). No broadcast
-    /// happens here.
+    /// game_id/manager_socket_id (see set_player_team above). An invalid avatar
+    /// is rejected and leaves the previous one in place. No broadcast happens
+    /// here.
     pub fn set_player_avatar(
         &self,
         socket_id: &str,
         avatar: String,
-    ) -> Option<(Player, String, String)> {
+    ) -> Result<Option<(Player, String, String)>, &'static str> {
+        Self::validate_avatar(&avatar)?;
         for game_ref in self.socket_lookup_candidates(socket_id) {
             let mut game = game_ref.lock().unwrap();
 
@@ -290,13 +292,13 @@ impl GameRegistry {
                 if let Some(player) = game.engine.players.iter_mut().find(|p| p.id == socket_id) {
                     player.avatar = Some(avatar);
                 }
-                return Some((
+                return Ok(Some((
                     game.players[pos].clone(),
                     game.game_id.clone(),
                     game.manager_socket_id.clone(),
-                ));
+                )));
             }
         }
-        None
+        Ok(None)
     }
 }

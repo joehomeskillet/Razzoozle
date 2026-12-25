@@ -12,10 +12,12 @@
  *   POST /api/quizz/:id/check-answer
  *   POST /api/quizz/:id/solo-score
  */
+import { trimWhiteSpace } from "@razzoozle/common/validators/auth"
 import ScoreToast from "@razzoozle/web/features/game/components/ScoreToast"
 import SoloRewardToast from "@razzoozle/web/features/game/components/SoloRewardToast"
 import SoloAnswers from "@razzoozle/web/features/game/components/states/SoloAnswers"
 import {
+  needsNameCorrection,
   type SoloPhase,
   useSoloStore,
 } from "@razzoozle/web/features/game/stores/solo"
@@ -26,7 +28,8 @@ import {
 import Question from "@razzoozle/web/features/game/components/states/Question"
 import { usePlayerStore } from "@razzoozle/web/features/game/stores/player"
 import { createFileRoute, useNavigate, useParams } from "@tanstack/react-router"
-import { useEffect, useRef } from "react"
+import { useEffect, useRef, useState } from "react"
+import AlertDialog from "@razzoozle/web/components/AlertDialog"
 import { useTranslation } from "react-i18next"
 import Button from "@razzoozle/web/components/Button"
 import Loader from "@razzoozle/web/components/Loader"
@@ -45,6 +48,29 @@ import {
 // ---------------------------------------------------------------------------
 
 export { getSoloSubmitErrorContent, type SoloSubmitErrorContent }
+
+/**
+ * The discard dialog has no Radix trigger. Cancel and Escape both emit
+ * `onCloseAutoFocus`; send that focus back to «Nochmal spielen».
+ */
+export function returnFocusToSoloReplay(event: Event) {
+  event.preventDefault()
+  document
+    .querySelector<HTMLElement>('[data-testid="solo-finished-restart"]')
+    ?.focus({ preventScroll: true })
+}
+
+/** The discard confirmation may only drop the quiz run it was opened for. */
+export function soloDiscardTargetMatches(
+  target: { quizzId: string; submissionId: string | undefined } | null,
+  current: { quizzId: string; submissionId: string | undefined },
+): boolean {
+  return (
+    target !== null &&
+    target.quizzId === current.quizzId &&
+    target.submissionId === current.submissionId
+  )
+}
 
 /**
  * Decides whether entering the finished phase should automatically POST the
@@ -88,6 +114,7 @@ const SoloPlayPage = () => {
     answers,
     error,
     submitError,
+    submissionId,
     isSubmittingScore,
     loadQuiz,
     resumePendingScore,
@@ -101,10 +128,17 @@ const SoloPlayPage = () => {
     reset,
   } = useSoloStore()
 
+  const correctName = needsNameCorrection({ phase, playerName, submitError })
+
   // Track if finishGame has been called for the current quiz run to avoid
   // double-submit. Reset whenever the route quiz id changes or on replay.
   const finishedRef = useRef(false)
   const loadAbortRef = useRef<AbortController | null>(null)
+  const [confirmDiscard, setConfirmDiscard] = useState(false)
+  const [discardTarget, setDiscardTarget] = useState<{
+    quizzId: string
+    submissionId: string | undefined
+  } | null>(null)
 
   // Load quiz on mount / when id changes.
   useEffect(() => {
@@ -124,6 +158,7 @@ const SoloPlayPage = () => {
   // When phase transitions to "finished" for the current quiz id, POST the score once.
   useEffect(() => {
     if (
+      !correctName &&
       shouldAutoSubmitSoloScore({
         phase,
         quizzId,
@@ -134,12 +169,22 @@ const SoloPlayPage = () => {
       finishedRef.current = true
       void finishGame(id)
     }
-  }, [phase, id, quizzId, finishGame])
+  }, [phase, id, quizzId, correctName, finishGame])
 
   // Keep the player store's point counter in sync for the bottom bar reference.
   useEffect(() => {
     updatePoints(totalPoints)
   }, [totalPoints, updatePoints])
+
+  // A retry clears the error while the POST is in flight. Close a discard
+  // prompt that was opened for another quiz or submission, or for a failure
+  // that is already being sent again.
+  useEffect(() => {
+    const switched =
+      confirmDiscard &&
+      !soloDiscardTargetMatches(discardTarget, { quizzId: id, submissionId })
+    if (!submitError || isSubmittingScore || switched) setConfirmDiscard(false)
+  }, [confirmDiscard, discardTarget, id, submissionId, submitError, isSubmittingScore])
 
   // ---- Error state ----
   if (error) {
@@ -168,13 +213,14 @@ const SoloPlayPage = () => {
   }
 
   // ---- Name entry ----
-  if (phase === "name") {
+  if (phase === "name" || correctName) {
     return (
       <NameScreen
         subject={subject}
+        invalidName={correctName ? playerName : undefined}
         onStart={(name) => {
-          setPlayerName(name.trim() || "Anonym")
-          startGame()
+          setPlayerName(trimWhiteSpace(name) || "Anonym")
+          if (!correctName) startGame()
         }}
       />
     )
@@ -185,6 +231,15 @@ const SoloPlayPage = () => {
     const submitErrorContent = submitError
       ? getSoloSubmitErrorContent(submitError)
       : null
+    const replay = () => {
+      loadAbortRef.current?.abort()
+      const controller = new AbortController()
+      loadAbortRef.current = controller
+      finishedRef.current = false
+      discardPendingScore()
+      reset()
+      void loadQuiz(id, controller.signal)
+    }
 
     return (
       <div className="flex min-h-dvh flex-col bg-field-cream">
@@ -224,14 +279,31 @@ const SoloPlayPage = () => {
           answers={answers}
           replayDisabled={isSubmittingScore}
           onReplay={() => {
-            loadAbortRef.current?.abort()
-            const controller = new AbortController()
-            loadAbortRef.current = controller
-            finishedRef.current = false
-            discardPendingScore()
-            reset()
-            void loadQuiz(id, controller.signal)
+            if (isSubmittingScore) return
+            // Network, 408, 429 and 5xx can still be sent. Ask before dropping them.
+            if (submitErrorContent?.canRetry) {
+              setDiscardTarget({ quizzId: id, submissionId })
+              setConfirmDiscard(true)
+              return
+            }
+            replay()
           }}
+        />
+        <AlertDialog
+          open={confirmDiscard}
+          onOpenChange={setConfirmDiscard}
+          title={t("errors:game.submitDiscardConfirmTitle")}
+          description={t("errors:game.submitDiscardConfirmMessage")}
+          confirmLabel={t("errors:game.submitDiscard")}
+          onConfirm={() => {
+            if (!soloDiscardTargetMatches(discardTarget, { quizzId: id, submissionId })) {
+              setConfirmDiscard(false)
+              return
+            }
+            replay()
+          }}
+          onCloseAutoFocus={returnFocusToSoloReplay}
+          gameTheme
         />
       </div>
     )

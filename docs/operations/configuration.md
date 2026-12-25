@@ -41,6 +41,20 @@ This pattern is particularly useful for containerized deployments (Docker, Kuber
 
 Used for all database connections, including the embedded SQLx migration runner.
 
+### REQUIRE_DATABASE
+
+**Description**: Stops the server from starting without a database. With `1`, the start fails with a configuration error if `DATABASE_URL` is missing or empty, or if `DATABASE_URL_FILE` cannot be read.
+
+**Example**: `1`
+
+**Supports**: Direct environment variable only
+
+**Required**: No (recommended for production)
+
+**Default**: Unset (without `DATABASE_URL` the server runs in file mode)
+
+**Note**: Only the value `1` activates the check.
+
 ---
 
 ## SERVER & NETWORK

@@ -401,13 +401,17 @@ mod tests {
             .find(|(event, _)| event == constants::experience::TRANSITION)
             .expect("terminal player transition")
             .1;
+        assert_eq!(status["name"], "FINISHED");
         assert_eq!(status["data"]["endScreen"], "private");
         assert_eq!(status["data"]["rank"], 2);
-        assert_eq!(status["data"]["top"].as_array().unwrap().len(), 1);
-        assert_eq!(status["data"]["top"][0]["username"], "Igel");
+        assert_eq!(
+            status["data"]["top"],
+            serde_json::json!([{ "id": "1", "username": "Igel", "points": 500 }])
+        );
+        assert_eq!(transition["resultsProjection"]["playerRank"], 2);
         assert_eq!(
             transition["resultsProjection"]["displayResults"],
-            serde_json::json!([{ "username": "Igel", "points": 500, "rank": 2 }])
+            serde_json::json!([])
         );
         server.abort();
     }

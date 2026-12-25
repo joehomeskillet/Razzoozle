@@ -168,7 +168,7 @@ Gli umani revisionano e uniscono ogni commit. L'IA aumenta la velocità e la qua
 
 ## Configurazione e documentazione
 
-I dati di runtime vivono nel volume `config`, seminati al primo avvio. Le impostazioni di gioco sono in `config/game.json`; i quiz sono creati nell'editor dell'host o come `config/quizz/*.json`. Vedi **[docs/](docs/)**: [Self-Hosting](docs/Self-Hosting.md) · [Configurazione](docs/Configuration.md) · [Temi](docs/Theming.md) · [Modalità bassa latenza](docs/LOW-LATENCY-MODE.md).
+I dati di runtime vivono nel volume `config`, seminati al primo avvio. Le impostazioni di gioco si modificano nell'interfaccia dell'host. Il server Rust le salva nella tabella `games_config` di PostgreSQL. I quiz sono creati nell'editor dell'host o come `config/quizz/*.json`. Vedi **[docs/](docs/)**: [Self-Hosting](docs/Self-Hosting.md) · [Configurazione](docs/Configuration.md) · [Temi](docs/Theming.md) · [Modalità bassa latenza](docs/LOW-LATENCY-MODE.md).
 
 ---
 

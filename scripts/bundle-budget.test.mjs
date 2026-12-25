@@ -6,8 +6,9 @@
  * Validates web bundle size against baseline measurements.
  * Reads baseline from docs/perf/web-bundle-baseline.json
  * Optionally runs pnpm build in packages/web (or skips with --no-build)
- * Measures the DiceBear chunks and the generated service worker's precache
+ * Measures the join page, DiceBear chunks and the generated service worker's precache
  * Compares against baseline + tolerance, exits 1 if over budget
+ * Checks the built assets for syntax that old phones cannot read
  *
  * Usage:
  *   node scripts/bundle-budget.test.mjs            # Build, then test
@@ -20,12 +21,16 @@ import assert from 'node:assert/strict';
 import { execSync } from 'child_process';
 import { fileURLToPath } from 'url';
 import { runInNewContext } from 'node:vm';
+import { gzipSync } from 'node:zlib';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const projectRoot = path.resolve(__dirname, '..');
 const baselineJsonPath = path.resolve(projectRoot, 'docs/perf/web-bundle-baseline.json');
 const webPackageDir = path.resolve(projectRoot, 'packages/web');
 const webDistPath = path.resolve(webPackageDir, 'dist');
+const joinRoutes = ['src/pages/(auth)/layout.tsx', 'src/pages/(auth)/index.tsx'];
+const joinBudgetKb = 640;
+const startupNamespaces = ['common', 'errors', 'experience_hud', 'game', 'submit'];
 
 const args = process.argv.slice(2);
 const noBuild = args.includes('--no-build');
@@ -85,6 +90,50 @@ function extractChunkSizes() {
   }
 }
 
+function readBuildManifest() {
+  return JSON.parse(fs.readFileSync(path.join(webDistPath, '.vite/manifest.json'), 'utf8'));
+}
+
+function routeAssets(manifest, routes) {
+  const files = new Set();
+  function visit(key) {
+    const chunk = manifest[key];
+    assert(chunk, `Missing built chunk ${key}`);
+    if (files.has(chunk.file)) return;
+    files.add(chunk.file);
+    chunk.css?.forEach((file) => files.add(file));
+    chunk.imports?.forEach(visit);
+  }
+
+  visit('index.html');
+  for (const route of routes) {
+    const keys = Object.keys(manifest).filter((key) => key.split('?')[0] === route);
+    // A route without a separate manifest entry is bundled into index.html.
+    keys.forEach(visit);
+  }
+  return files;
+}
+
+function measureJoin(manifest) {
+  const files = routeAssets(manifest, joinRoutes);
+  files.add('index.html');
+  const gzipBytes = (file) => gzipSync(fs.readFileSync(path.join(webDistPath, file))).length;
+  const staticBytes = [...files].reduce((sum, file) => sum + gzipBytes(file), 0);
+  console.log(`Join HTML, JS and CSS: ${files.size} files, ${staticBytes} gzip bytes (${(staticBytes / 1024).toFixed(2)} KiB)`);
+
+  const localeBytes = (language) => startupNamespaces.reduce((sum, ns) =>
+    sum + gzipBytes(manifest[`src/locales/${language}/${ns}.json`].file), 0);
+  const fallbackBytes = localeBytes('en');
+  const largestLocale = Math.max(...['de', 'es', 'fr', 'it', 'zh'].map(localeBytes));
+  const shellAssets = ['icon.svg', 'favicon-64.png', 'apple-touch-icon.png',
+    ...(manifest['index.html'].assets ?? []).filter((file) => /\/rubik-latin-wght-/u.test(file))];
+  const totalBytes = staticBytes + fallbackBytes + largestLocale +
+    shellAssets.reduce((sum, file) => sum + gzipBytes(file), 0);
+  console.log(`Join with startup locale, English fallback, Latin font and icons: ${totalBytes} gzip bytes (${(totalBytes / 1024).toFixed(2)} KiB)`);
+  assert(totalBytes <= joinBudgetKb * 1024, `Join route exceeds ${joinBudgetKb} KiB gzip budget`);
+  return files;
+}
+
 function measurePrecache() {
   // Execute the built worker and inspect the routes it actually registers with Workbox.
   const entries = new Set();
@@ -113,28 +162,39 @@ function measurePrecache() {
   return { precacheKb: sizeBytes / 1024, entries, routes };
 }
 
-function verifyWorker({ entries, routes }) {
+function verifyWorker({ entries, routes }, manifest) {
   assert(!entries.has('index.html'), 'HTML updates require NetworkFirst navigation');
-  const manifest = JSON.parse(fs.readFileSync(path.join(webDistPath, '.vite/manifest.json'), 'utf8'));
-  for (const key of ['index.html', 'src/pages/(auth)/index.tsx?tsr-split=component']) {
-    assert(entries.has(manifest[key].file), `Missing precache for ${key}`);
+  for (const file of routeAssets(manifest, [...joinRoutes, 'src/pages/party/$gameId.tsx'])) {
+    assert(entries.has(file), `Missing game path precache for ${file}`);
   }
-  for (const file of [...manifest['index.html'].css, ...manifest['index.html'].assets]) {
-    if (/\.(?:css|woff2?)$/u.test(file)) assert(entries.has(file), `Missing precache for ${file}`);
+  for (const file of manifest['index.html'].assets ?? []) {
+    if (/\.woff2?$/u.test(file)) {
+      assert.equal(entries.has(file), /\/rubik-latin-wght-/u.test(file), `Unexpected font precache for ${file}`);
+    }
   }
   for (const key of ['src/pages/manager/config.$tab.tsx?tsr-split=component', 'src/pages/theme-preview/index.tsx?tsr-split=component']) {
     assert(!entries.has(manifest[key].file), `${key} must load on demand`);
   }
   for (const { file } of Object.values(manifest)) {
-    if (/^assets\/(?:dicebear-|mode-)/u.test(file)) {
+    if (/^assets\/(?:dicebear-|mode-|experience-pixi-|configurations-|QuizzEditorShell-)/u.test(file)) {
       assert(!entries.has(file), `${file} must load on demand`);
+    }
+  }
+  for (const [key, { file }] of Object.entries(manifest)) {
+    const namespace = /^src\/locales\/[^/]+\/([^/]+)\.json$/u.exec(key)?.[1];
+    if (namespace) {
+      assert.equal(entries.has(file), startupNamespaces.includes(namespace) || namespace === 'quizz',
+        `Unexpected game path locale precache for ${key}`);
     }
   }
 
   const matches = (route, sameOrigin, path) =>
     route.match({ sameOrigin, url: new URL(path, 'https://quiz.example') });
 
-  for (const [name, path] of [['web-assets', '/assets/quiz.js'], ['experience-items', '/items/bow.png']]) {
+  for (const file of ['pwa-192.png', 'pwa-512.png', 'pwa-maskable-512.png']) {
+    assert(!entries.has(file), `${file} must load on demand`);
+  }
+  for (const [name, path] of [['web-assets', '/assets/quiz.js'], ['web-assets', '/pwa-192.png'], ['experience-items', '/items/bow.png']]) {
     const route = routes.get(name);
     assert(route, `Missing runtime cache ${name}`);
     assert(matches(route, true, path), `${name} must cache ${path} on demand`);
@@ -144,6 +204,29 @@ function verifyWorker({ entries, routes }) {
       `${name} must limit cached entries`);
   }
   console.log('✅ Core routes precached and on-demand caches bounded');
+}
+
+function verifyOldPhones() {
+  const assetsDir = path.join(webDistPath, 'assets');
+  const read = (extension) => fs.readdirSync(assetsDir)
+    .filter((file) => file.endsWith(extension))
+    .map((file) => [file, fs.readFileSync(path.join(assetsDir, file), 'utf8')]);
+
+  // Either one is a syntax error for the whole chunk in Safari before 16.4.
+  const scripts = read('.js');
+  for (const [name, syntax] of [
+    ['RegExp lookbehind', /\(\?<[=!]/u],
+    ['Class static block', /\bstatic\s*\{/u]
+  ]) {
+    const files = scripts.filter(([, code]) => syntax.test(code)).map(([file]) => file);
+    assert.deepEqual(files, [], `${name} breaks iOS 16.0-16.3`);
+  }
+
+  // Chrome before 108 ignores dvh. The minifier must keep the vh fallback.
+  const css = read('.css').map(([, code]) => code).join('\n');
+  assert.match(css, /@supports not \(height:\s*100dvh\)\s*\{[^@]*\.h-dvh\s*\{\s*height:\s*100vh/u,
+    'Missing 100vh fallback for h-dvh');
+  console.log('✅ No syntax beyond iOS 16.0, vh fallback present');
 }
 
 function validateBudget(baseline, actual) {
@@ -189,6 +272,11 @@ function main() {
   }
 
   // Extract chunk sizes (must succeed)
+  const manifest = readBuildManifest();
+  const join = measureJoin(manifest);
+  assert([...join].some((file) => /^assets\/vendor-socket-/u.test(file)), 'Socket.IO must have its own chunk');
+  assert(![...join].some((file) => /^assets\/(?:experience-pixi-|mode-|zod-|configurations-|QuizzEditorShell-)/u.test(file)),
+    'Join loaded stage, validation or console code');
   const worker = measurePrecache();
   const actual = { ...extractChunkSizes(), precacheKb: worker.precacheKb };
   console.log('');
@@ -203,7 +291,8 @@ function main() {
   if (budgetExceeded) {
     exitWithError(1, 'Bundle size budget exceeded!');
   } else {
-    verifyWorker(worker);
+    verifyWorker(worker, manifest);
+    verifyOldPhones();
     console.log('✅ All bundles within budget');
     process.exit(0);
   }

@@ -224,9 +224,10 @@ export const updateQuizz = (id: string, data: unknown): { id: string } => {
 }
 
 // Archive toggle: flip the `archived` flag on a quizz without deleting it.
-// Reads the on-disk file through quizzReadValidator (so legacy saved quizzes
-// remain archivable), sets the flag, and writes it back. assertSafeId guards
-// the path. Mirrors socket setQuizzArchived.
+// Checks the on-disk file with quizzReadValidator (so legacy saved quizzes
+// remain archivable) but writes the stored JSON back, because the parsed copy
+// lacks fields the validator drops. assertSafeId guards the path. Mirrors
+// socket setQuizzArchived.
 export const setQuizzArchived = (id: string, archived: boolean): void => {
   assertSafeId(id)
 
@@ -236,15 +237,14 @@ export const setQuizzArchived = (id: string, archived: boolean): void => {
     throw new Error(`Quizz "${id}" not found`)
   }
 
-  const parsed = quizzReadValidator.safeParse(
-    JSON.parse(fs.readFileSync(file, "utf-8")),
-  )
+  const stored = JSON.parse(fs.readFileSync(file, "utf-8"))
+  const parsed = quizzReadValidator.safeParse(stored)
 
   if (!parsed.success) {
     throw new Error(`Invalid quizz "${id}": ${parsed.error.issues[0].message}`)
   }
 
-  fs.writeFileSync(file, JSON.stringify({ ...parsed.data, archived }, null, 2))
+  fs.writeFileSync(file, JSON.stringify({ ...stored, archived }, null, 2))
 }
 
 export const deleteQuizz = (id: string): void => {
@@ -372,19 +372,16 @@ export const getSubmissionById = (id: string): Submission | null => {
   }
 }
 
-const saveSubmission = (data: Submission): void => {
-  assertSafeId(data.id)
+// Changes only the given fields of a record that getSubmissionById accepted.
+// The parsed copy lacks fields the validator drops, so the stored JSON is
+// written back (like setQuizzArchived).
+const patchSubmission = (id: string, changes: Partial<Submission>): void => {
+  assertSafeId(id)
 
-  const dir = getPath("submissions")
+  const file = getPath(`submissions/${id}.json`)
+  const stored = JSON.parse(fs.readFileSync(file, "utf-8"))
 
-  if (!fs.existsSync(dir)) {
-    fs.mkdirSync(dir, { recursive: true })
-  }
-
-  fs.writeFileSync(
-    getPath(`submissions/${data.id}.json`),
-    JSON.stringify(data, null, 2),
-  )
+  fs.writeFileSync(file, JSON.stringify({ ...stored, ...changes }, null, 2))
 }
 
 // Approve a pending submission by appending its question to an existing quizz
@@ -413,7 +410,7 @@ export const approveSubmission = (
     ],
   })
 
-  saveSubmission({ ...submission, status: "approved" })
+  patchSubmission(id, { status: "approved" })
 
   return { quizzId }
 }
@@ -425,17 +422,14 @@ export const rejectSubmission = (
 ): void => {
   assertSafeId(id)
 
-  const submission = getSubmissionById(id)
-
-  if (!submission) {
+  if (!getSubmissionById(id)) {
     throw new Error(`Submission "${id}" not found`)
   }
 
   // WP-17 — persist the optional moderator note + category override identically
   // to the socket REJECT_SUBMISSION path. Only set fields that are present so an
   // absent value never overwrites an existing one with undefined.
-  saveSubmission({
-    ...submission,
+  patchSubmission(id, {
     status: "rejected",
     ...(reason !== undefined ? { rejectionReason: reason } : {}),
     ...(category !== undefined ? { category } : {}),

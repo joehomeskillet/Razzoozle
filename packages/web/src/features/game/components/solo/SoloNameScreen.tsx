@@ -1,6 +1,7 @@
 import { motion, useReducedMotion } from "motion/react"
 import { useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
+import { storedNameValidator } from "@razzoozle/common/validators/auth"
 import Button from "@razzoozle/web/components/Button"
 
 // ---------------------------------------------------------------------------
@@ -9,36 +10,40 @@ import Button from "@razzoozle/web/components/Button"
 
 const USERNAME_MIN_LENGTH = 4
 
-// ponytail: same helper lives in Username. A shared module would be a new file outside this fix.
-function fieldErrorKey(value: string): string | null {
-  const trimmed = value.trim()
-  if (trimmed.length === 0) return "game:usernameRequired"
-  if (trimmed.length < USERNAME_MIN_LENGTH) return "errors:auth.usernameTooShort"
-  return null
-}
+// The server checks the name only after the quiz, so its rule applies here too.
+const nameValidator = storedNameValidator.refine(
+  (name) => name.length >= USERNAME_MIN_LENGTH,
+  "errors:auth.usernameTooShort",
+)
+
+const fieldErrorKey = (value: string): string | null =>
+  nameValidator.safeParse(value).error?.issues[0].message ?? null
 
 interface NameScreenProps {
   subject: string
+  /** Stored name the server refuses. The quiz is over, only the score waits. */
+  invalidName?: string
   onStart: (name: string) => void
 }
 
-const NameScreen = ({ subject, onStart }: NameScreenProps) => {
-  const [name, setName] = useState("")
-  const [errorKey, setErrorKey] = useState<string | null>(null)
+const NameScreen = ({ subject, invalidName, onStart }: NameScreenProps) => {
+  const correcting = invalidName !== undefined
+  const [name, setName] = useState(invalidName ?? "")
+  const [errorKey, setErrorKey] = useState(correcting ? fieldErrorKey(invalidName) : null)
   const inputRef = useRef<HTMLInputElement>(null)
   const { t } = useTranslation()
   const reduced = useReducedMotion() ?? false
 
   const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault()
-    const validationError = fieldErrorKey(name)
-    if (validationError) {
-      setErrorKey(validationError)
+    const parsed = nameValidator.safeParse(name)
+    if (!parsed.success) {
+      setErrorKey(parsed.error.issues[0].message)
       inputRef.current?.focus()
       return
     }
     setErrorKey(null)
-    onStart(name.trim() || "Anonym")
+    onStart(parsed.data)
   }
 
   const handleBlur = () => {
@@ -71,7 +76,7 @@ const NameScreen = ({ subject, onStart }: NameScreenProps) => {
           {subject}
         </h1>
         <p className="mb-6 text-center text-lg text-[color:var(--color-field-ink)]/70">
-          {t("game:solo.play")}
+          {t(correcting ? "game:solo.enterName" : "game:solo.play")}
         </p>
 
         <form
@@ -107,7 +112,7 @@ const NameScreen = ({ subject, onStart }: NameScreenProps) => {
             variant="primary"
             size="lg"
           >
-            {t("game:startGame")}
+            {t(correcting ? "common:submit" : "game:startGame")}
           </Button>
         </form>
       </motion.div>

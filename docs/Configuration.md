@@ -2,17 +2,16 @@
 
 Runtime data lives in `config/` (git-ignored, seeded on first boot).
 
-## Game settings — `config/game.json`
+## Game settings — PostgreSQL (`games_config`)
+Global game settings (`team_mode`, `low_latency_enabled`, `low_latency_config`, `join_locked`, `randomize_answers`, `scoring_mode`, `manager_password`, `klassen_enabled`, `end_screen_modes`, `experience_modes_enabled`) are stored in PostgreSQL table `games_config` (`id = 1`, `rust/server/src/db/config.rs:315-320`, `rust/server/src/socket/game.rs:90-95`) and updated via the manager UI (`manager:setGameConfig`, `rust/server/src/socket/manager/config.rs:50-180`). Editing `config/game.json` does **not** configure the Rust game path.
+
+`lowLatencyMode` JSONB shape (`games_config.low_latency_config`):
 ```jsonc
 {
-  "managerPassword": "PASSWORD", // CHANGE THIS — the default blocks manager access
-  "teamMode": false,             // enable red/blue/green/yellow teams
-  "lowLatencyMode": {            // opt-in; off = byte-identical to a normal build
-    "enabled": false,
-    "clockSync": true,
-    "answerAck": true,
-    "scoreboardBroadcastThrottleMs": 100
-  }
+  "enabled": false,
+  "clockSync": true,
+  "answerAck": true,
+  "scoreboardBroadcastThrottleMs": 100
 }
 ```
 Scoring is always **server-authoritative** (the server's receive timestamp, never client time).
@@ -46,6 +45,14 @@ Build quizzes in the manager's editor (recommended) or as JSON files.
 - **sentence-builder** — players tap shuffled word chunks to rebuild a sentence in the correct order.
 - **mathematik** — math input; the answer is evaluated numerically.
 - **wortarten** — grammar word-types (parts of speech) tagging.
+- **sequencing** — put items into the correct order.
+- **fill-blank** — fill blanks via dropdown choices in a text.
+- **matching** — pair matching left/right items.
+- **drop-pin** — place a pin on a target zone of an image.
+- **word-cloud** — unscored free-text word cloud.
+- **brainstorm** — unscored idea collection.
+- **confidence** — unscored self-assessment rating.
+- **micro-lesson** — unscored info/lesson slide.
 
 ## AI provider
-Configured in the manager **AI** tab (Off / local ComfyUI / cloud). API keys are stored server-side in `config/` and never sent to clients.
+Configured in the manager **AI** tab (Off / local ComfyUI / cloud). Instance-wide settings are stored server-side in `config/` / DB, and personal user API keys are stored encrypted in PostgreSQL (`AI_KEY_ENCRYPTION_KEY`); keys are never sent to clients.

@@ -180,7 +180,7 @@ function matchBooleanLabel(
  * Choice and true/false have exactly one correct answer. Saving drops blank
  * answers, so a marked answer with text goes before a marked blank one.
  * For true/false, match marked answer text against boolean labels first; fall
- * back to the previous index only if that answer had no text, else first.
+ * back to the previous index only if that marked answer had no text.
  */
 function singleSolution(
   current: CurrentQuestion,
@@ -188,17 +188,17 @@ function singleSolution(
   booleanLabels?: readonly [string, string],
 ): number[] {
   if (booleanLabels) {
-    if (current.type === "wortarten") return [0]
     const currentAnswers = current.answers ?? []
     for (const index of keptSolutions(current, currentAnswers.length)) {
       const matched = matchBooleanLabel(currentAnswers[index], booleanLabels)
       if (matched !== undefined) return [matched]
     }
     const fallback = keptSolutions(current, booleanLabels.length)[0]
-    return [fallback !== undefined && !currentAnswers[fallback]?.trim() ? fallback : 0]
+    return fallback !== undefined && !currentAnswers[fallback]?.trim() ? [fallback] : []
   }
   const kept = keptSolutions(current, answers.length)
-  return [kept.find((solution) => answers[solution].trim() !== "") ?? kept[0] ?? 0]
+  const best = kept.find((solution) => answers[solution].trim() !== "") ?? kept[0]
+  return best === undefined ? [] : [best]
 }
 
 function specificFields(
@@ -368,8 +368,7 @@ function isValueEmpty(value: unknown): boolean {
 
 /**
  * True when every type field is still the empty draft for this type.
- * The seed exception (for example solutions [0]) applies only then.
- * A written answer makes the draft filled, even if the solution index is still [0].
+ * The seed exception applies only then.
  */
 function isUntouchedDraft(current: CurrentQuestion, seed: Partial<Question>): boolean {
   for (const key of TYPE_FIELDS) {
@@ -392,14 +391,9 @@ export function getClearedNonEmptyFields(
   patch: Partial<Question>,
   options?: TypePatchOptions,
 ): string[] {
-  // A new question has no type yet. It is the choice default, including solutions [0].
-  // Multiple-select takes that [0] over from it.
-  const seed = projectType({ solutions: [0] }, current.type ?? "choice", options)
+  const seed = projectType({}, current.type ?? "choice", options)
   const untouched = isUntouchedDraft(current, seed) &&
     (current.type !== "mathematik" || isValueEmpty(current.question))
-  // The answers of a true/false statement are always the seed labels, so a
-  // written statement is what makes its marked solution the teacher's own.
-  const writtenStatement = current.type === "boolean" && !isValueEmpty(current.question)
   const cleared: string[] = []
 
   for (const key of Object.keys(patch)) {
@@ -410,7 +404,6 @@ export function getClearedNonEmptyFields(
     if (isValueEmpty(prev)) continue
     if (
       untouched &&
-      !(writtenStatement && key === "solutions") &&
       sameValue(prev, seed[key as keyof Question])
     ) {
       continue

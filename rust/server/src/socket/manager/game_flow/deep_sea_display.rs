@@ -35,7 +35,9 @@ fn project_players(
         .map(|(idx, p)| DeepSeaPlayerState {
             player_id: display_player_id(scope, &p.client_id),
             name: p.username.clone(),
-            avatar: p.avatar.clone(),
+            // The trench never draws this field. Omitting it keeps uploaded
+            // photos off the beamer, live and on reconnect.
+            avatar: None,
             team_id: p.team_id.clone(),
             rank: (idx as i32) + 1,
             score: p.points,
@@ -114,18 +116,49 @@ pub fn player_status_for_reconnect(
         return None;
     }
 
+    Some(own_status(
+        game_id,
+        game,
+        player,
+        &build_player_states(game),
+    ))
+}
+
+/// The same status for every connected player, live after each resolution.
+/// Empty outside DeepSeaEscape. The standings are sorted once for all of them.
+pub fn connected_player_statuses<'a>(
+    game_id: &str,
+    game: &'a Game,
+) -> Vec<(&'a Player, DeepSeaPlayerStatus)> {
+    if !is_deep_sea_escape(game) {
+        return Vec::new();
+    }
+
     let player_states = build_player_states(game);
+    game.players
+        .iter()
+        .filter(|player| player.connected)
+        .map(|player| (player, own_status(game_id, game, player, &player_states)))
+        .collect()
+}
+
+fn own_status(
+    game_id: &str,
+    game: &Game,
+    player: &Player,
+    player_states: &[DeepSeaPlayerState],
+) -> DeepSeaPlayerStatus {
     let player_id = display_player_id(&game.host_token, &player.client_id);
     let own = player_states.iter().find(|p| p.player_id == player_id);
 
-    Some(DeepSeaPlayerStatus {
+    DeepSeaPlayerStatus {
         game_id: game_id.to_string(),
         player_id,
         rank: own.map_or(0, |p| p.rank),
         score: own.map_or(0, |p| p.score),
         streak: own.map_or(0, |p| p.streak),
         progress: own.map_or(0.0, |p| p.progress),
-    })
+    }
 }
 
 #[cfg(test)]
@@ -231,6 +264,23 @@ mod tests {
             player("c-second", "ada", 100, 0),
         ];
         game
+    }
+
+    #[test]
+    fn display_projection_omits_player_avatars() {
+        let mut game = game_with_players();
+        game.engine.players[0].avatar = Some("data:image/png;base64,AAAA".into());
+        game.engine.players[1].avatar = Some("dicebear:people:ada-seed".into());
+
+        let ExperiencePayload::DeepSea(payload) = build_deep_sea_payload_from_game(&game) else {
+            panic!("DeepSea payload");
+        };
+        assert!(payload.players.iter().all(|player| player.avatar.is_none()));
+        let wire = serde_json::to_string(&payload).expect("payload serializes");
+        assert!(!wire.contains("data:image"), "{wire}");
+        assert!(!wire.contains("dicebear:"), "{wire}");
+        assert!(wire.contains("zoe"));
+        assert!(wire.contains("ada"));
     }
 
     #[test]

@@ -6,6 +6,7 @@
 // case, same pattern as features/theme/apply.test.ts.
 
 import type { SoloQuestion } from "@razzoozle/common/types/game"
+import { getSoloSubmitErrorContent } from "@razzoozle/web/features/game/components/solo/soloSubmitError"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { SOLO_SCORE_TIMEOUT_MS, useSoloStore } from "./solo"
 
@@ -76,6 +77,24 @@ describe("useSoloStore.finishGame", () => {
     expect("assignmentId" in body).toBe(false)
   })
 
+  it.each([
+    ["\u0085Anna\u0085 ", "Anna"],
+    [" \uFEFFAnna", "\uFEFFAnna"],
+  ])("sends the name %j trimmed like the server", async (playerName, expected) => {
+    const fetchMock = vi.fn().mockResolvedValue({ ok: false })
+    vi.stubGlobal("fetch", fetchMock)
+
+    useSoloStore.setState({ playerName, mode: "ranked" })
+    await useSoloStore.getState().finishGame("quizz-1")
+    useSoloStore.setState({ playerName, mode: "practice" })
+    await useSoloStore.getState().finishPractice("quizz-1")
+
+    const names = (fetchMock.mock.calls as [string, RequestInit][]).map(
+      ([, init]) => (JSON.parse(init.body as string) as { playerName: string }).playerName,
+    )
+    expect(names).toEqual([expected, expected])
+  })
+
   it("sets a rejected submitError with reason deadline when the server responds 403 with a deadline message, and does not touch the leaderboard as if it succeeded", async () => {
     const fetchMock = vi.fn().mockResolvedValue({
       ok: false,
@@ -99,6 +118,37 @@ describe("useSoloStore.finishGame", () => {
       status: 403,
     })
     expect(useSoloStore.getState().leaderboard).toEqual([])
+  })
+
+  it("keeps a 504 retryable when the body says upstream request deadline exceeded", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        new Response("upstream request deadline exceeded", { status: 504 }),
+      ),
+    )
+
+    useSoloStore.setState({
+      quizzId: "quizz-1",
+      playerName: "Alex",
+      totalPoints: 40,
+      answers: [],
+    })
+
+    await useSoloStore.getState().finishGame("quizz-1")
+
+    const submitError = useSoloStore.getState().submitError
+    expect(submitError).toEqual({
+      kind: "rejected",
+      reason: "deadline",
+      status: 504,
+    })
+    if (submitError?.kind !== "rejected") throw new Error("expected a rejected score")
+    expect(getSoloSubmitErrorContent(submitError)).toEqual({
+      titleKey: "errors:game.submitRejectedTitle",
+      messageKey: "errors:game.submitRejectedOther",
+      canRetry: true,
+    })
   })
 
   it("sets a rejected submitError with reason attemptLimit when the server responds 403 with an attempt-limit message", async () => {
@@ -288,6 +338,7 @@ describe("useSoloStore.finishGame", () => {
     expect(useSoloStore.getState().leaderboard).toHaveLength(1)
 
     useSoloStore.getState().reset()
+    useSoloStore.setState({ playerName: "Alex" })
     fetchMock.mockResolvedValueOnce({ ok: true, json: async () => ({ leaderboard: [] }) })
     await useSoloStore.getState().finishGame("quizz-1")
     expect(JSON.parse(fetchMock.mock.lastCall![1].body).submissionId).not.toBe(ids[0])
@@ -420,6 +471,42 @@ describe("useSoloStore pending score", () => {
     expect(storage.size).toBe(0)
   })
 
+  it.each(["\u0085".repeat(4), "An\0na", "🌳".repeat(101)])(
+    "sends a resumed run only after its refused name %j is corrected",
+    async (playerName) => {
+      const fetchMock = vi.fn()
+      const { storage, store: played } = await playToFinish(fetchMock, "assign-1")
+      const slot = "razzoozle_solo_progress"
+      storage.set(slot, JSON.stringify({ ...JSON.parse(storage.get(slot)!), playerName }))
+      played.getState().reset()
+
+      let store = await reload("assign-1")
+      const { needsNameCorrection } = await import("./solo")
+      expect(store.getState().resumePendingScore("quiz-a")).toBe(true)
+      expect(needsNameCorrection(store.getState())).toBe(true)
+      await store.getState().finishGame("quiz-a")
+      expect(fetchMock).not.toHaveBeenCalled()
+
+      store.getState().setPlayerName("Anna")
+      expect(needsNameCorrection(store.getState())).toBe(false)
+      fetchMock.mockRejectedValueOnce(new Error("offline"))
+      await store.getState().finishGame("quiz-a")
+
+      // The correction survives another reload.
+      store = await reload("assign-1")
+      expect(store.getState().resumePendingScore("quiz-a")).toBe(true)
+      fetchMock.mockResolvedValueOnce(Response.json({ leaderboard: [] }))
+      await store.getState().finishGame("quiz-a")
+
+      const bodies = fetchMock.mock.calls.map(scoreBody)
+      expect(bodies[0]).toMatchObject({
+        playerName: "Anna", submissionId: "run-1", answers: [{ questionIndex: 0, answerId: 1 }],
+      })
+      expect(bodies[1]).toEqual(bodies[0])
+      expect(storage.size).toBe(0)
+    },
+  )
+
   it("keeps the finished run until the server answers if storage has no room for a second copy", async () => {
     const fetchMock = vi.fn()
     const { storage, store: played } = await playToFinish(fetchMock, "assign-1")
@@ -535,6 +622,7 @@ describe("useSoloStore pending score", () => {
     let store = await reload()
     store.setState({
       quizzId: "quiz-a", questions: [makeQuestion("Q1")], phase: "result", submissionId: "run-2",
+      playerName: "Alex",
     })
     store.getState().nextQuestion()
     fetchMock.mockRejectedValueOnce(new Error("offline"))

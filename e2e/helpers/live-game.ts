@@ -6,11 +6,21 @@ import {
   type Page,
 } from "@playwright/test"
 import { io, type Socket } from "socket.io-client"
-import { ensureExperienceModesEnabled } from "./flower-battle"
+import {
+  ensureExperienceModesEnabled,
+  ensureTeamModeEnabled,
+  setTeamModeAuto,
+} from "./flower-battle"
 
 type Viewport = { width: number; height: number }
 type EndScreen = "full" | "top3" | "private"
 type ExperienceMode = "classic" | "pyramid_climb" | "deep_sea_escape" | "flower_battle"
+
+export const playerViewports = [
+  { viewport: { width: 375, height: 667 }, deviceScaleFactor: 2 },
+  { viewport: { width: 390, height: 844 }, deviceScaleFactor: 3 },
+  { viewport: { width: 440, height: 956 }, deviceScaleFactor: 3 },
+] as const
 
 export interface LiveGame {
   host: Page
@@ -111,6 +121,7 @@ export async function openLiveGame(
     questions: readonly object[]
     endScreen?: EndScreen
     experienceMode?: ExperienceMode
+    autoTeams?: boolean
   },
 ): Promise<LiveGame> {
   const { baseURL, username, password } = demoEnvironment()
@@ -221,6 +232,7 @@ export async function openLiveGame(
 
     const experienceMode = options.experienceMode ?? "classic"
     if (experienceMode !== "classic") await ensureExperienceModesEnabled(host)
+    if (options.autoTeams) await ensureTeamModeEnabled(host)
     await host.goto(new URL("/manager/config/play", baseURL).href)
     await host.getByRole("textbox", { name: "Quiz suchen" }).fill(title)
     await host.getByText(title, { exact: true }).click()
@@ -229,6 +241,7 @@ export async function openLiveGame(
     const experience = optionPanel.getByRole("combobox", {
       name: /^(Experience-Modus|Spielwelt)$/,
     })
+    if (options.autoTeams) await setTeamModeAuto(host)
     if (experienceMode !== "classic") {
       await expect(
         experience.locator(`option[value="${experienceMode}"]`),
@@ -240,6 +253,7 @@ export async function openLiveGame(
       await expect(experience).toHaveValue(experienceMode)
     }
     for (const mode of ["play-team-mode", "play-klassen-mode"]) {
+      if (mode === "play-team-mode" && options.autoTeams) continue
       const off = optionPanel
         .getByTestId(mode)
         .getByRole("radio", { name: "Aus" })
@@ -323,7 +337,7 @@ export async function joinLivePlayer(
 }
 
 /** Opens the display the host's "Satellit" link leads to, paired by the PIN. */
-export async function openBeamer(browser: Browser, game: LiveGame) {
+export async function openBeamer(browser: Browser, game: LiveGame, beforeNavigation?: (page: Page) => void) {
   const gameId = new URL(game.host.url()).pathname.split("/").pop()
   const context = await browser.newContext({
     locale: "de-CH",
@@ -331,20 +345,30 @@ export async function openBeamer(browser: Browser, game: LiveGame) {
   })
   game.playerContexts.push(context)
   const page = await context.newPage()
+  beforeNavigation?.(page)
   await page.addInitScript(() => localStorage.setItem("i18nextLng", "de"))
   await page.goto(
     new URL(`/satellite/${gameId}#pin=${game.pin}`, demoEnvironment().baseURL)
       .href,
   )
-  await expect(
-    page.getByTestId("game-pin"),
-    "The beamer shows the lobby of this game",
-  ).toBeVisible({ timeout: 20_000 })
+  const pairedDisplay = page.getByTestId("game-pin").or(
+    page.getByTestId(/^(flower-battle|deep-sea|pyramid)-display$/),
+  )
+  await expect(pairedDisplay.first(), "The beamer is connected to the game").toBeVisible({ timeout: 20_000 })
   return page
 }
 
 export async function startLiveGame(game: LiveGame) {
   await button(game.host, "Spiel starten").click()
+}
+
+export async function finishExperienceGame(game: LiveGame) {
+  const finale = game.host.getByTestId("finale-container")
+  const next = game.host.getByTestId("next-btn").and(button(game.host, "Weiter"))
+  await expect(next.or(finale).first()).toBeVisible({ timeout: 25_000 })
+  if (!(await finale.isVisible())) await next.click()
+  game.finalAdvanceSent = true
+  await expect(finale).toBeVisible({ timeout: 20_000 })
 }
 
 export async function answerLiveQuestion(page: Page, answer: string) {

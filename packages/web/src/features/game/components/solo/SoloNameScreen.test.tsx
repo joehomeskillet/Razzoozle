@@ -388,6 +388,31 @@ describe("SoloNameScreen", () => {
     expect(onStart).toHaveBeenCalledWith("Mias")
   })
 
+  it("applies the server's name rule before the quiz starts", () => {
+    mount(<NameScreen subject="Mathe" onStart={onStart} />)
+    // Rust trims NEL, String.prototype.trim does not.
+    typeName("\u0085".repeat(4))
+    submit()
+    expectFieldError(REQUIRED)
+    typeName("\u0085Mia\u0085")
+    submit()
+    expectFieldError(TOO_SHORT)
+    typeName("An\u0000na")
+    submit()
+    expectFieldError(errorsDe.auth.nameInvalidCharacter)
+    expect(onStart).not.toHaveBeenCalled()
+
+    typeName(" \u0085Anna\u0085 ")
+    submit()
+    expect(errorNode()).toBeNull()
+    expect(onStart).toHaveBeenCalledWith("Anna")
+
+    // String.prototype.trim drops a BOM, Rust keeps it.
+    typeName(" \uFEFFAnna ")
+    submit()
+    expect(onStart).toHaveBeenLastCalledWith("\uFEFFAnna")
+  })
+
   it("updates a visible error while typing, from empty to too short to valid", () => {
     mount(<NameScreen subject="Mathe" onStart={onStart} />)
     typeName("M")

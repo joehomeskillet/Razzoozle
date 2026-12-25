@@ -9,6 +9,8 @@
     "invalidInviteCode": "Código de invitación inválido",
     "usernameTooLong": "El nombre de usuario no puede superar los 20 caracteres",
     "usernameTooShort": "El nombre de usuario no puede tener menos de 4 caracteres",
+    "nameTooLong": "El nombre no puede superar los 100 caracteres",
+    "nameInvalidCharacter": "El nombre contiene un carácter no válido",
     "roleConflict": "Esta cuenta ya está conectada con otro rol."
   },
   "avatar": {
@@ -44,6 +46,8 @@
     "submitNetworkMessage": "Tu entrega no llegó. Revisa tu conexión e inténtalo de nuevo.",
     "submitRetry": "Enviar de nuevo",
     "submitDiscard": "Descartar la entrega",
+    "submitDiscardConfirmTitle": "¿Descartar esta entrega?",
+    "submitDiscardConfirmMessage": "La entrega guardada en este dispositivo se perderá.",
     "invalidPayload": "Los datos de la partida no son válidos.",
     "noScoredQuestions": "Este cuestionario no tiene preguntas puntuables."
   },
@@ -133,7 +137,7 @@
     "dropPinMinHotspots": "Se requiere al menos una zona",
     "dropPinHotspotBounds": "La zona está fuera de la imagen",
     "dropPinHotspotSize": "El ancho y el alto de la zona deben ser al menos 1 %",
-    "noSolution": "Esta pregunta no tiene solución.",
+    "noSolution": "Marca una respuesta como correcta.",
     "solutionsMin2": "Selecciona al menos dos respuestas correctas.",
     "invalidSolutionIndex": "El índice de una respuesta correcta no es válido",
     "integerOutOfRange": "El número entero está fuera del rango permitido",
@@ -160,6 +164,7 @@
     "mathematikDecimalsRange": "Los decimales deben estar entre 0 y 6",
     "sentenceEmpty": "La frase no puede estar vacía.",
     "wortartenTokensEmpty": "Divide primero la oración en palabras",
+    "wortartenTokensMismatch": "La lista de palabras no coincide con la oración.",
     "wortartenTooManyTokens": "La oración no puede tener más de 100 palabras",
     "wortartenTokenEmpty": "Una palabra no puede estar vacía",
     "wortartenPosSetEmpty": "Se requiere al menos una categoría gramatical",
@@ -188,6 +193,7 @@
     "invalidAppTitle": "El título de la aplicación debe tener como máximo 40 caracteres.",
     "imageTooLarge": "La imagen es demasiado grande (máx. 8 MB)",
     "uploadFailed": "No se pudo subir la imagen",
+    "uploadInterrupted": "La conexión se interrumpió antes de la confirmación. Vuelve a subir la imagen.",
     "saveFailed": "No se pudo guardar el diseño",
     "audioTooLarge": "El archivo de audio es demasiado grande (máx. 4 MB)",
     "audioPlaybackFailed": "No se pudo reproducir el sonido",

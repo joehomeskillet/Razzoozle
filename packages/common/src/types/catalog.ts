@@ -11,6 +11,9 @@ export interface CatalogEntry {
   addedAt: string
   // Assigned label ids (klassenEnabled only) — parity with QuizzMeta.labelIds.
   labelIds?: number[]
+  // Whether the signed-in person may change this entry. The server sends no
+  // owner id. Missing means an older server, which the console still treats as editable.
+  canEdit?: boolean
 }
 
 // Lightweight list shape for the picker/management grid (no full question body

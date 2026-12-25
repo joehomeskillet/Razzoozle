@@ -6,6 +6,7 @@ use razzoozle_engine::state::GamePhase;
 use razzoozle_protocol::player::Player;
 use socketioxide::extract::SocketRef;
 use sqlx::PgPool;
+use tracing::warn;
 
 /// Klassen login validation result.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -21,6 +22,8 @@ pub(crate) enum KlassenValidationResult {
     AlreadyJoined,
     /// Game configuration error (no class_id/owner_id).
     MissingClassConfig,
+    /// The roster could not be read. Says nothing about the PIN, so no attempt counts.
+    Unavailable,
 }
 
 pub(super) fn resume_class_slot(
@@ -28,13 +31,14 @@ pub(super) fn resume_class_slot(
     student_id: Option<i64>,
     client_id: &str,
     socket_id: &str,
+    join_open: bool,
     old_socket_ids: &mut Vec<String>,
 ) -> Option<(Player, String)> {
     let student_id = student_id?;
     if let Some(resumed) = game.resume_student_slot(student_id, client_id, socket_id) {
         return Some(resumed);
     }
-    if game.engine.phase == GamePhase::ShowRoom {
+    if join_open && game.engine.phase == GamePhase::ShowRoom {
         // A ghost for another student on this browser can block the transfer.
         old_socket_ids.push(game.take_over_ghost_slot(client_id)?);
         return game.resume_student_slot(student_id, client_id, socket_id);
@@ -93,7 +97,13 @@ pub(super) async fn validate_klassen_login(
     };
 
     // Query students with PINs from database
-    let students_with_pins = crate::db::pins::students_with_pins(db_pool, cid, oid).await;
+    let students_with_pins = match crate::db::pins::students_with_pins(db_pool, cid, oid).await {
+        Ok(students) => students,
+        Err(error) => {
+            warn!("klassen login unavailable: roster read failed: {}", error);
+            return KlassenValidationResult::Unavailable;
+        }
+    };
 
     // Per-student rate limiting
     let student_rate_key = if let Some(sid) = student_id {
@@ -158,9 +168,15 @@ mod tests {
         }
 
         let mut removed = Vec::new();
-        let (player, old_socket) =
-            resume_class_slot(&mut game, Some(7), "tablet", "new-socket", &mut removed)
-                .expect("validated student should resume the existing lobby slot");
+        let (player, old_socket) = resume_class_slot(
+            &mut game,
+            Some(7),
+            "tablet",
+            "new-socket",
+            true,
+            &mut removed,
+        )
+        .expect("validated student should resume the existing lobby slot");
 
         assert!(removed.is_empty());
         assert_eq!(old_socket, "old-socket");

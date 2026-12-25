@@ -337,12 +337,71 @@ pub struct SoloScoreResponse {
 
 // ── Solo HTTP handlers ───────────────────────────────────────────────────────
 
+/// Index rows: public quizzes, plus any quiz owned by the signed-in user.
+/// `org` and `link` are not public. Missing visibility fails closed.
+/// Direct solo play (`handle_get_quiz_solo`) is a separate path and stays open.
+pub(crate) fn quiz_listed_for_index(
+    visibility: Option<&str>,
+    owner_id: Option<i64>,
+    viewer_id: Option<i64>,
+) -> bool {
+    if let (Some(owner), Some(viewer)) = (owner_id, viewer_id) {
+        if owner == viewer {
+            return true;
+        }
+    }
+    matches!(
+        visibility.map(|value| value.to_ascii_lowercase()).as_deref(),
+        Some("public")
+    )
+}
+
+async fn quiz_index_meta(
+    pool: &Option<sqlx::PgPool>,
+) -> std::collections::HashMap<String, (Option<String>, Option<i64>)> {
+    let Some(pool) = pool else {
+        return std::collections::HashMap::new();
+    };
+    let rows: Result<Vec<(String, Option<i64>, Option<String>)>, _> = sqlx::query_as(
+        "SELECT id, owner_id, CAST(visibility AS TEXT) FROM quizzes",
+    )
+    .fetch_all(pool)
+    .await;
+    match rows {
+        Ok(rows) => rows
+            .into_iter()
+            .map(|(id, owner_id, visibility)| (id, (visibility, owner_id)))
+            .collect(),
+        Err(error) => {
+            warn!("quiz index visibility lookup failed: {}", error);
+            std::collections::HashMap::new()
+        }
+    }
+}
+
 pub async fn handle_get_quizzes(
+    headers: HeaderMap,
     axum::extract::State(state): axum::extract::State<AppState>,
 ) -> Json<Vec<String>> {
-    let registry = state.registry.read().await;
-    let ids = registry.list_quiz_ids();
-    Json(ids)
+    let ids = {
+        let registry = state.registry.read().await;
+        registry.list_quiz_ids()
+    };
+    let viewer_id = crate::auth::ensure_manager_user(&headers, &state.db_pool)
+        .await
+        .map(|user| user.user_id);
+    let meta = quiz_index_meta(&state.db_pool).await;
+    let listed = ids
+        .into_iter()
+        .filter(|id| {
+            let (visibility, owner_id) = match meta.get(id) {
+                Some((visibility, owner_id)) => (visibility.as_deref(), *owner_id),
+                None => (None, None),
+            };
+            quiz_listed_for_index(visibility, owner_id, viewer_id)
+        })
+        .collect();
+    Json(listed)
 }
 
 pub async fn handle_get_quiz_solo(
@@ -830,11 +889,19 @@ pub async fn handle_solo_score(
     // ── STRUCTURE VALIDATION (SEC-05 DoS guards) ───────────────────────────────
     // Prevent oversized payloads: player name, assignment ID, answer text lengths.
 
-    // Validate player name length
-    if payload.player_name.len() > crate::state::SOLO_SCORE_PLAYER_NAME_MAX {
+    // Validate player name (same rule as storedNameValidator in packages/common)
+    let player_name = payload.player_name.trim();
+    if player_name.is_empty() {
+        return Err((
+            StatusCode::BAD_REQUEST,
+            "Player name is required".to_string(),
+        ));
+    }
+    let player_name_length = player_name.chars().count();
+    if player_name_length > crate::state::SOLO_SCORE_PLAYER_NAME_MAX {
         warn!(
             "solo_score: playerName exceeds max ({} > {})",
-            payload.player_name.len(),
+            player_name_length,
             crate::state::SOLO_SCORE_PLAYER_NAME_MAX
         );
         return Err((
@@ -843,6 +910,14 @@ pub async fn handle_solo_score(
                 "Player name exceeds maximum length of {}",
                 crate::state::SOLO_SCORE_PLAYER_NAME_MAX
             ),
+        ));
+    }
+
+    // PostgreSQL text cannot hold U+0000.
+    if player_name.contains('\0') {
+        return Err((
+            StatusCode::BAD_REQUEST,
+            "Player name contains an invalid character".to_string(),
         ));
     }
 
@@ -958,7 +1033,7 @@ pub async fn handle_solo_score(
         pool,
         &SoloResult {
             quiz_id: &quiz_id,
-            player_name: &payload.player_name,
+            player_name,
             score: final_score,
             answered_at: now,
             assignment_id: payload.assignment_id.as_deref(),
@@ -1060,6 +1135,168 @@ async fn solo_leaderboard(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn p1_quiz_index_lists_public_or_own() {
+        assert!(quiz_listed_for_index(Some("public"), Some(9), None));
+        assert!(quiz_listed_for_index(Some("PUBLIC"), None, None));
+        assert!(!quiz_listed_for_index(Some("private"), Some(9), None));
+        assert!(!quiz_listed_for_index(Some("org"), Some(9), None));
+        assert!(!quiz_listed_for_index(Some("link"), Some(9), None));
+        assert!(!quiz_listed_for_index(None, Some(9), None));
+        assert!(quiz_listed_for_index(Some("private"), Some(7), Some(7)));
+        assert!(quiz_listed_for_index(Some("org"), Some(7), Some(7)));
+        assert!(!quiz_listed_for_index(Some("private"), Some(9), Some(7)));
+        assert!(!quiz_listed_for_index(Some("private"), None, Some(7)));
+        assert!(quiz_listed_for_index(Some("public"), Some(9), Some(7)));
+    }
+
+    #[tokio::test]
+    async fn p1_quiz_index_omits_rows_without_visibility() {
+        let quiz = Quizz {
+            subject: "P1".into(),
+            questions: vec![],
+            archived: None,
+            theme_id: None,
+        };
+        let mut registry = crate::state::GameRegistry::new(&None, quiz.clone()).await;
+        registry.reload_quizzes([("secret".to_string(), quiz)].into());
+        let (_layer, io) = socketioxide::SocketIo::builder().build_layer();
+        let state = AppState {
+            registry: std::sync::Arc::new(tokio::sync::RwLock::new(registry)),
+            db_pool: None,
+            io,
+        };
+        let Json(ids) =
+            handle_get_quizzes(HeaderMap::new(), axum::extract::State(state)).await;
+        assert!(
+            ids.is_empty(),
+            "index listed a quiz with no visibility row: {ids:?}"
+        );
+    }
+
+    /// Same throwaway rule as the state-test harness: local, non-default port,
+    /// database name testdb or rzz_*. Checked before any connection.
+    fn disposable_test_db(options: &sqlx::postgres::PgConnectOptions) -> bool {
+        matches!(options.get_host(), "127.0.0.1" | "localhost")
+            && options.get_socket().is_none()
+            && options.get_port() != 5432
+            && options
+                .get_database()
+                .is_some_and(|name| name == "testdb" || name.starts_with("rzz_"))
+    }
+
+    #[tokio::test]
+    #[ignore = "requires disposable PostgreSQL (testdb or rzz_*)"]
+    async fn p1_quiz_index_reads_visibility_rows() {
+        let url = std::env::var("DATABASE_URL").expect("DATABASE_URL must point at a test DB");
+        let options: sqlx::postgres::PgConnectOptions = url.parse().expect("valid test DB URL");
+        assert!(
+            disposable_test_db(&options),
+            "refusing to write fixture rows outside a local throwaway database"
+        );
+        let pool = sqlx::postgres::PgPoolOptions::new()
+            .max_connections(2)
+            .connect_with(options)
+            .await
+            .expect("test DB reachable");
+
+        let suffix = uuid::Uuid::new_v4().simple().to_string();
+        let owner = crate::db::users::create_user(
+            &pool,
+            &format!("p1own{suffix}"),
+            "test-only",
+            "user",
+        )
+        .await
+        .unwrap();
+        let other = crate::db::users::create_user(
+            &pool,
+            &format!("p1oth{suffix}"),
+            "test-only",
+            "user",
+        )
+        .await
+        .unwrap();
+        let public_id = format!("p1pub{suffix}");
+        let own_id = format!("p1mine{suffix}");
+        let foreign_id = format!("p1them{suffix}");
+        for (id, owner_id, visibility) in [
+            (public_id.as_str(), other, "public"),
+            (own_id.as_str(), owner, "private"),
+            (foreign_id.as_str(), other, "private"),
+        ] {
+            sqlx::query(
+                "INSERT INTO quizzes (id, subject, questions, owner_id, visibility) \
+                 VALUES ($1, 'p1', '[]'::jsonb, $2, $3::quiz_visibility)",
+            )
+            .bind(id)
+            .bind(owner_id)
+            .bind(visibility)
+            .execute(&pool)
+            .await
+            .unwrap();
+        }
+
+        let quiz = Quizz {
+            subject: "P1".into(),
+            questions: vec![],
+            archived: None,
+            theme_id: None,
+        };
+        let mut registry = crate::state::GameRegistry::new(&None, quiz.clone()).await;
+        registry.reload_quizzes(
+            [
+                (public_id.clone(), quiz.clone()),
+                (own_id.clone(), quiz.clone()),
+                (foreign_id.clone(), quiz),
+            ]
+            .into(),
+        );
+        let state = AppState {
+            registry: std::sync::Arc::new(tokio::sync::RwLock::new(registry)),
+            db_pool: Some(pool.clone()),
+            io: socketioxide::SocketIo::builder().build_layer().1,
+        };
+        let owner_token = crate::db::users::mint_session(&pool, owner, 1)
+            .await
+            .unwrap();
+        let mut owner_headers = HeaderMap::new();
+        owner_headers.insert(
+            "authorization",
+            format!("Bearer {owner_token}").parse().unwrap(),
+        );
+
+        let Json(anonymous) =
+            handle_get_quizzes(HeaderMap::new(), axum::extract::State(state.clone())).await;
+        let Json(owned) =
+            handle_get_quizzes(owner_headers, axum::extract::State(state.clone())).await;
+        let solo = handle_get_quiz_solo(
+            ConnectInfo(SocketAddr::from(([10, 91, 0, 1], 1))),
+            Path(foreign_id.clone()),
+            axum::extract::State(state),
+        )
+        .await;
+
+        sqlx::query("DELETE FROM quizzes WHERE id = ANY($1)")
+            .bind(vec![public_id.clone(), own_id.clone(), foreign_id.clone()])
+            .execute(&pool)
+            .await
+            .unwrap();
+        sqlx::query("DELETE FROM users WHERE id = ANY($1)")
+            .bind(vec![owner, other])
+            .execute(&pool)
+            .await
+            .unwrap();
+
+        assert!(anonymous.contains(&public_id), "public row missing: {anonymous:?}");
+        assert!(!anonymous.contains(&own_id), "anonymous index listed a private quiz");
+        assert!(!anonymous.contains(&foreign_id), "anonymous index listed a foreign private quiz");
+        assert!(owned.contains(&public_id));
+        assert!(owned.contains(&own_id), "owner index omitted their private quiz: {owned:?}");
+        assert!(!owned.contains(&foreign_id), "owner index listed a foreign private quiz");
+        assert!(solo.is_ok(), "anonymous direct solo link must stay open");
+    }
 
     #[test]
     fn test_solo_question_wortarten_fields() {
@@ -1322,6 +1559,36 @@ mod tests {
             .await;
             let status = score.map_or_else(|e| e.0, |_| StatusCode::OK);
             assert_eq!(status, score_status, "score {question_index}/{answer_id}");
+        }
+    }
+
+    #[tokio::test]
+    async fn names_follow_the_column_width() {
+        let state = AppState {
+            registry: std::sync::Arc::new(tokio::sync::RwLock::new(
+                crate::state::GameRegistry::new(&None, test_quiz()).await,
+            )),
+            db_pool: None,
+            io: socketioxide::SocketIo::builder().build_layer().1,
+        };
+        // A name that passes ends at the unknown quiz.
+        for (name, expected) in [
+            ("A".to_string(), 404),
+            (format!("\u{85} {} ", "🌳".repeat(100)), 404),
+            (String::new(), 400),
+            (" \t\u{85}".to_string(), 400),
+            ("🌳".repeat(101), 400),
+            ("A".repeat(101), 400),
+            ("An\0na".to_string(), 400),
+        ] {
+            let result = handle_solo_score(
+                ConnectInfo(SocketAddr::from(([10, 77, 1, 3], 1))),
+                Path("unknown".to_string()),
+                axum::extract::State(state.clone()),
+                Json(serde_json::from_value(serde_json::json!({ "playerName": name })).unwrap()),
+            )
+            .await;
+            assert_eq!(result.unwrap_err().0, expected, "{name:?}");
         }
     }
 

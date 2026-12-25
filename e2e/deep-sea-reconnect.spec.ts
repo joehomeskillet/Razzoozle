@@ -3,26 +3,20 @@
 // Server fix verified: rust/server/src/socket/manager/auth.rs Z.49-108 (WP #959)
 
 import { expect, test, type BrowserContext, type Page } from "@playwright/test"
-import quizFixture from "./fixtures/all-types-quiz.json" with { type: "json" }
+import type { DeepSeaPlayerState, ExperienceTransition } from "../packages/common/src/types/game/experience"
+import { hostClickStartGame, playerJoin } from "./helpers/flower-battle"
 import {
-  answerOneQuestion,
-  ensureExperienceModesEnabled,
-  hostClickStartGame,
-  managerLogin,
-  openOptionsPanel,
-  playerJoin,
-  selectQuizRow,
-  setTeamModeAuto,
-  startQuizAndReadPin,
-} from "./helpers/flower-battle"
-import {
-  setExperienceModDeepSea,
+  answerDeepSeaRound,
+  deepSeaQuestions,
+  waitForDeepSeaSceneReady,
+  openDeepSeaGame,
   advanceToNext,
   readDeepSeaPlayerProgress,
   assertQuestionTextAbsent,
   verifyDeepSeaDisplay,
   getDeepSeaE2EIdentity,
 } from "./helpers/deep-sea"
+import type { LiveGame } from "./helpers/live-game"
 
 const DEEP_P1 = "DeepP1"
 const DEEP_P2 = "DeepP2"
@@ -39,20 +33,27 @@ test.describe("Deep-Sea display reconnect (WP-4)", () => {
     const player1 = await player1Ctx.newPage()
     const player2 = await player2Ctx.newPage()
     const display = await displayCtx.newPage()
+    let standings: DeepSeaPlayerState[] = []
+    display.on("websocket", (socket) => {
+      standings = []
+      socket.on("framereceived", ({ payload }) => {
+        const frame = payload.toString()
+        if (!frame.startsWith('42["game:experience",')) return
+        const [, transition] = JSON.parse(frame.slice(2)) as [string, ExperienceTransition]
+        if (transition.payload?.mode === "deepSea") standings = transition.payload.data.players
+      })
+    })
+    const fish = (name: string) => standings.find((player) => player.name === name)
+    const progress = () => Math.round((fish(DEEP_P2)?.progress ?? 0) * 100)
 
     const ctxs: BrowserContext[] = [hostCtx, player1Ctx, player2Ctx, displayCtx]
 
+    let game: LiveGame | undefined
     try {
-      let pin = ""
 
       await test.step("Setup: 2 players", async () => {
-        await managerLogin(host)
-        await ensureExperienceModesEnabled(host)
-        await selectQuizRow(host)
-        await openOptionsPanel(host)
-        await setTeamModeAuto(host)
-        await setExperienceModDeepSea(host)
-        pin = await startQuizAndReadPin(host)
+        game = await openDeepSeaGame(host)
+        const { pin } = game
 
         await playerJoin(player1, pin, DEEP_P1)
         await playerJoin(player2, pin, DEEP_P2)
@@ -67,29 +68,32 @@ test.describe("Deep-Sea display reconnect (WP-4)", () => {
               window.sessionStorage.setItem("display.pin", p)
             } catch {}
           },
-          [pin] as const,
+          [game!.pin] as const,
         )
         await display.goto("/display/play?deepSeaE2EProbe=1")
         await verifyDeepSeaDisplay(display)
       })
 
       let progressAtReload = 0
+      let currentQuestion = deepSeaQuestions[0]
 
-      await test.step("Play until progress in [30,70]", async () => {
+      await test.step("Play until the beamer receives progress in [30,70]", async () => {
+        let score = 0
         let round = 0
         const maxRounds = 8
         while (round < maxRounds) {
-          const question = quizFixture.questions[Math.min(round, quizFixture.questions.length - 1)]
-          await answerOneQuestion(question, player1, player2)
-          if (round < maxRounds - 1) {
-            const nextQ = quizFixture.questions[Math.min(round + 1, quizFixture.questions.length - 1)]
-            await advanceToNext(host, player1, nextQ.type)
-          }
+          currentQuestion = deepSeaQuestions[round]
+          await answerDeepSeaRound(currentQuestion, [player1, player2], round === 0 ? [] : [player2])
 
-          const progress = await readDeepSeaPlayerProgress(player1)
-          if (progress >= 30 && progress <= 70) {
-            progressAtReload = progress
+          await expect.poll(() => fish(DEEP_P1)?.score ?? 0).toBeGreaterThan(score)
+          score = fish(DEEP_P1)!.score
+          const currentProgress = progress()
+          if (currentProgress >= 30 && currentProgress <= 70) {
+            progressAtReload = currentProgress
             break
+          }
+          if (round < maxRounds - 1) {
+            await advanceToNext(host, player1, deepSeaQuestions[round + 1].type)
           }
           round++
         }
@@ -102,14 +106,14 @@ test.describe("Deep-Sea display reconnect (WP-4)", () => {
 
       await test.step("Reload display", async () => {
         reloadStartTime = Date.now()
-        await display.reload()
+        await display.reload({ waitUntil: "domcontentloaded" })
       })
 
       await test.step("Verify post-reload recovery < 10s", async () => {
-        const startMs = Date.now()
         await expect(display.getByTestId("deep-sea-canvas-slot")).toBeVisible({ timeout: 10_000 })
-        const elapsed = Date.now() - startMs
-        expect(elapsed).toBeLessThan(10_000)
+        await waitForDeepSeaSceneReady(display)
+        await expect.poll(progress).toBe(progressAtReload)
+        expect(Date.now() - reloadStartTime).toBeLessThan(10_000)
 
         // Verify no replay: full 10-layer identity available immediately
         const identity = await getDeepSeaE2EIdentity(display)
@@ -117,12 +121,19 @@ test.describe("Deep-Sea display reconnect (WP-4)", () => {
       })
 
       await test.step("Verify confidentiality survives reconnect", async () => {
-        const lastQuestion = quizFixture.questions[Math.min(5, quizFixture.questions.length - 1)]
-        await assertQuestionTextAbsent(display, [lastQuestion.text || ""])
+        await assertQuestionTextAbsent(display, [currentQuestion.question])
+      })
+
+      await test.step("The phone shows the same live progress as the beamer", async () => {
+        await expect.poll(() => readDeepSeaPlayerProgress(player2)).toBe(progressAtReload)
       })
 
     } finally {
-      await Promise.all(ctxs.map((c) => c.close()))
+      try {
+        await game?.cleanup()
+      } finally {
+        await Promise.all(ctxs.map((context) => context.close()))
+      }
     }
   })
 })

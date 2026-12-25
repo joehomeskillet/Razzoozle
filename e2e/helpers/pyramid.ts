@@ -4,6 +4,13 @@
 
 import { expect, type Page } from "@playwright/test"
 
+export async function submitPyramidConfidence(players: readonly Page[]) {
+  await Promise.all(players.map(async (player) => {
+    await player.getByTestId("pyramid-confidence-medium").click()
+    await player.getByTestId("pyramid-confidence-submit").click()
+  }))
+}
+
 /**
  * Expected layer labels from PyramidScene (contract §3).
  * Order matches PYRAMID_LAYER_LABELS array in rendering/pyramidLayers.ts.

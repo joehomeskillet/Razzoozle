@@ -1,9 +1,11 @@
 //! Single chokepoint for manager-relevant STATUS emits.
 //! Mirrors Node `broadcastStatus` / `sendStatus`: record then emit atomically.
 //!
-//! CALLER MUST NOT HOLD the game lock — the functions themselves will lock and
-//! drop before returning. Emit and record happen under the same lock guard so
-//! recorded state always matches wire order (Node single-threaded parity).
+//! [`broadcast_status`] and [`broadcast_status_except`] take the game lock
+//! themselves — do not call them while holding it. [`broadcast_status_with_game`]
+//! is that same record-then-emit for a caller that already holds the guard.
+//! Emit and record happen under one lock guard so recorded state always matches
+//! wire order (Node single-threaded parity).
 //! socketioxide 0.15 emits are sync (no .await) and non-blocking (channel try_send),
 //! so holding std::sync::Mutex across them is safe.
 //!
@@ -30,7 +32,7 @@ use razzoozle_protocol::experience::{
     GameResultPlayerProjection, TerminalViewKind,
 };
 use razzoozle_protocol::game::{EndScreen, ExperienceMode};
-use razzoozle_protocol::status::{FinishedData, GameStatus, Status};
+use razzoozle_protocol::status::{FinishedData, GameStatus, RoundRecapAward, Status};
 use socketioxide::{extract::SocketRef, SocketIo};
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
@@ -242,12 +244,12 @@ fn cache_final_results(game: &mut Game) {
 
 /// Personalized terminal replay for one authenticated, connected human player.
 ///
-/// Both player payloads use the full standings to compute the player's rank.
+/// Compute the player's rank before narrowing the standings for the wire.
 /// Initial delivery and reconnect share the same projection and display revision.
 pub(crate) fn build_player_finale_replay(
     game: &Game,
     client_id: &str,
-) -> Option<(GameStatus, ExperienceTransition)> {
+) -> Option<(serde_json::Value, ExperienceTransition)> {
     if game.engine.phase != GamePhase::Finished || game.finale_pending() {
         return None;
     }
@@ -259,7 +261,7 @@ pub(crate) fn build_player_finale_replay(
         return None;
     }
 
-    let GameStatus::Finished(mut finished) = game.last_manager_game_status()? else {
+    let GameStatus::Finished(finished) = game.last_manager_game_status()? else {
         return None;
     };
     // The safe results projection is cached from this exact ordered `top`
@@ -277,26 +279,38 @@ pub(crate) fn build_player_finale_replay(
             points: own.points,
             rank,
         });
-    if private_result.is_some() {
-        finished.top.retain(|player| player.client_id == client_id);
-        finished.team_standings = None;
-    }
-    for player in &mut finished.top {
-        player.identifier_hash = None;
-    }
-    let player_recap = game
+    let top = match finished.end_screen {
+        Some(EndScreen::Private) => std::slice::from_ref(own),
+        Some(EndScreen::Top3) => &finished.top[..finished.top.len().min(3)],
+        _ => finished.top.as_slice(),
+    };
+    let top: Vec<_> = top
+        .iter()
+        .enumerate()
+        .map(|(index, player)| {
+            serde_json::json!({
+                "id": (index + 1).to_string(),
+                "username": player.username,
+                "points": player.points,
+            })
+        })
+        .collect();
+    let mut data = serde_json::json!({
+        "subject": finished.subject,
+        "top": top,
+        "rank": rank,
+    });
+    if let Some(recap) = game
         .engine
         .build_player_recap(client_id)
-        .and_then(|recap| serde_json::to_value(&recap).ok());
-    let personalized_status = GameStatus::Finished(FinishedData {
-        subject: finished.subject,
-        top: finished.top,
-        rank: Some(rank),
-        team_standings: finished.team_standings,
-        recap: player_recap,
-        auto_mode: None,
-        end_screen: finished.end_screen,
-    });
+        .and_then(|recap| serde_json::to_value(&recap).ok())
+    {
+        data["recap"] = recap;
+    }
+    if let Some(end_screen) = finished.end_screen {
+        data["endScreen"] = serde_json::json!(end_screen);
+    }
+    let personalized_status = serde_json::json!({ "name": Status::Finished, "data": data });
 
     let mode = game
         .selected_modes
@@ -319,6 +333,12 @@ pub(crate) fn build_player_finale_replay(
                 payload.state.powerups.clear();
             }
         }
+    }
+    if mode == ExperienceMode::Classic {
+        // The classic player screen renders the standings from FINISHED above.
+        projection.display_results.clear();
+    } else if finished.end_screen == Some(EndScreen::Top3) {
+        projection.display_results.truncate(3);
     }
     Some((personalized_status, transition))
 }
@@ -517,6 +537,21 @@ fn status_must_exclude_display_room(experience_mode: Option<ExperienceMode>) -> 
     experience_mode.is_some_and(|m| m != ExperienceMode::Classic)
 }
 
+/// Same DiceBear rule as the podium, applied to every award the projector shows.
+fn projector_round_recap(awards: Option<&[RoundRecapAward]>) -> Option<Vec<RoundRecapAward>> {
+    let awards = awards?;
+    Some(
+        awards
+            .iter()
+            .cloned()
+            .map(|mut award| {
+                award.winner_avatar = Game::projector_avatar(award.winner_avatar.as_deref());
+                award
+            })
+            .collect(),
+    )
+}
+
 fn project_classic_round_status(
     game: &Game,
     status: &GameStatus,
@@ -534,6 +569,7 @@ fn project_classic_round_status(
             ) {
                 data.text_responses = None;
             }
+            data.round_recap = projector_round_recap(data.round_recap.as_deref());
             Some((Status::ShowResponses, serde_json::json!(data)))
         }
         GameStatus::ShowLeaderboard(data) => {
@@ -554,7 +590,7 @@ fn project_classic_round_status(
                             "username": player.username,
                             "points": player.points,
                             "streak": player.streak,
-                            "avatar": player.avatar,
+                            "avatar": Game::projector_avatar(player.avatar.as_deref()),
                             "achievements": player.achievements,
                         })
                     })
@@ -565,7 +601,7 @@ fn project_classic_round_status(
                 "leaderboard": rows(&data.leaderboard),
                 "teamStandings": data.team_standings,
                 "autoAdvanceMs": data.auto_advance_ms,
-                "roundRecap": data.round_recap,
+                "roundRecap": projector_round_recap(data.round_recap.as_deref()),
             });
             Some((Status::ShowLeaderboard, projection))
         }
@@ -601,6 +637,44 @@ fn emit_classic_display_status(
     displays.emit(constants::game::STATUS, &wire).ok();
 }
 
+/// Room STATUS emit. An empty `skip_socket_ids` keeps the single room broadcast.
+/// Listed sockets (players who already answered) are left out so the caller can
+/// hand them their own state instead of a fresh question.
+fn emit_status_in_game_room(
+    io: &SocketIo,
+    game_id: &str,
+    status: &GameStatus,
+    except_display: bool,
+    skip_socket_ids: &[String],
+) {
+    if skip_socket_ids.is_empty() {
+        if except_display {
+            io.to(game_id.to_string())
+                .except(format!("display:{game_id}"))
+                .emit(constants::game::STATUS, status)
+                .ok();
+        } else {
+            io.to(game_id.to_string())
+                .emit(constants::game::STATUS, status)
+                .ok();
+        }
+        return;
+    }
+
+    let display_room = format!("display:{game_id}");
+    let sockets = io.to(game_id.to_string()).sockets().unwrap_or_default();
+    for socket in sockets {
+        let id = socket.id.to_string();
+        if skip_socket_ids.iter().any(|skip| skip == &id) {
+            continue;
+        }
+        if except_display && socket_was_in_display_room(&socket, &display_room) {
+            continue;
+        }
+        socket.emit(constants::game::STATUS, status).ok();
+    }
+}
+
 /// Room-wide STATUS: record as manager's last status, then emit to the game room.
 /// Record and emit are atomic under the game lock.
 pub fn broadcast_status(
@@ -609,7 +683,30 @@ pub fn broadcast_status(
     game_id: &str,
     status: &GameStatus,
 ) {
+    broadcast_status_except(io, game_ref, game_id, status, &[]);
+}
+
+/// [`broadcast_status`], but sockets in `skip_socket_ids` do not receive it.
+pub(crate) fn broadcast_status_except(
+    io: &SocketIo,
+    game_ref: &Arc<Mutex<Game>>,
+    game_id: &str,
+    status: &GameStatus,
+    skip_socket_ids: &[String],
+) {
     let mut game = game_ref.lock().unwrap();
+    broadcast_status_with_game(io, &mut game, game_id, status, skip_socket_ids);
+}
+
+/// Same chokepoint as [`broadcast_status_except`] for a caller that already
+/// holds the game guard. The mutex is not re-entrant; locking again deadlocks.
+pub(crate) fn broadcast_status_with_game(
+    io: &SocketIo,
+    mut game: &mut Game,
+    game_id: &str,
+    status: &GameStatus,
+    skip_socket_ids: &[String],
+) {
     game.record_last_manager_status(status);
     cache_final_results(&mut game);
     let experience_mode = game.selected_modes.experience_mode;
@@ -631,10 +728,7 @@ pub fn broadcast_status(
         // trusted, authenticated party (game owner / satellite token), not a
         // wire-leak target, and its own chrome (next-btn, presenter toolbar)
         // needs status.name regardless of which component it renders.
-        io.to(game_id.to_string())
-            .except(format!("display:{}", game_id))
-            .emit(constants::game::STATUS, status)
-            .ok();
+        emit_status_in_game_room(io, game_id, status, true, skip_socket_ids);
         let manager_socket = game
             .manager_socket_id
             .parse()
@@ -654,9 +748,7 @@ pub fn broadcast_status(
         }
     } else {
         game.last_display_status = game.last_manager_status.clone();
-        io.to(game_id.to_string())
-            .emit(constants::game::STATUS, status)
-            .ok();
+        emit_status_in_game_room(io, game_id, status, false, skip_socket_ids);
     }
 
     // WP #877 — mirror the transition to the display room when an Experience
@@ -1115,9 +1207,9 @@ pub(crate) mod tests {
     use razzoozle_protocol::experience::PowerupOffer;
     use razzoozle_protocol::player::Player;
     use razzoozle_protocol::status::{
-        FinishedData, PausedData, SelectAnswerData, ShowLeaderboardData, ShowPreparedData,
-        ShowQuestionData, ShowResponsesData, ShowResultData, ShowRoomData, ShowRoundRecapData,
-        ShowStartData, TeamStanding, WaitData,
+        FinishedData, PausedData, RoundRecapAward, RoundRecapKey, SelectAnswerData,
+        ShowLeaderboardData, ShowPreparedData, ShowQuestionData, ShowResponsesData, ShowResultData,
+        ShowRoomData, ShowRoundRecapData, ShowStartData, TeamStanding, WaitData,
     };
     use std::time::Duration;
 
@@ -1494,15 +1586,151 @@ pub(crate) mod tests {
         server.abort();
     }
 
+    fn classic_quiz_game() -> Game {
+        use razzoozle_protocol::quizz::Quizz;
+        Game::new(
+            "g-k4-avatar".into(),
+            "INV".into(),
+            "mgr".into(),
+            "quiz".into(),
+            Quizz {
+                subject: "t".into(),
+                questions: vec![],
+                archived: None,
+                theme_id: None,
+            },
+        )
+    }
+
+    fn player_with_avatar(username: &str, points: i32, avatar: Option<&str>) -> Player {
+        Player {
+            avatar: avatar.map(str::to_string),
+            ..final_result_player(username, points, None)
+        }
+    }
+
+    fn recap_award(name: &str, avatar: Option<&str>) -> RoundRecapAward {
+        RoundRecapAward {
+            key: RoundRecapKey::FastestFinger,
+            winner_name: name.into(),
+            winner_avatar: avatar.map(str::to_string),
+            value: Some(12),
+        }
+    }
+
+    /// Live projection and the snapshot a display receives when it reconnects.
+    fn project_and_replay(status: &GameStatus) -> (serde_json::Value, serde_json::Value) {
+        let (_layer, io) = SocketIo::builder().build_layer();
+        io.ns("/", |_: SocketRef| {});
+        let mut game = classic_quiz_game();
+        send_locked_status_to_manager(&io, &mut game, "g-k4-avatar", status);
+        let manager = game.last_manager_status.clone().unwrap().1;
+        let replay = classic_display_snapshot(&game);
+        (manager, replay)
+    }
+
+    fn assert_projector_avatar(row: &serde_json::Value, key: &str, expected: Option<&str>) {
+        match expected {
+            Some(avatar) => assert_eq!(row[key], avatar, "{row}"),
+            None => assert!(row.get(key).is_none() || row[key].is_null(), "{row}"),
+        }
+    }
+
+    #[test]
+    fn display_leaderboard_keeps_dicebear_avatars_and_drops_data_urls() {
+        let kept = "dicebear:people:ada-seed";
+        let at_limit = format!("dicebear:bottts:{}", "s".repeat(240));
+        let over_limit = format!("dicebear:bottts:{}", "s".repeat(241));
+        assert_eq!(at_limit.chars().count(), 256);
+        assert_eq!(over_limit.chars().count(), 257);
+        let data_url = "data:image/png;base64,AAAA";
+        let photo = "https://cdn.example/photo.png";
+        let rows = vec![
+            player_with_avatar("Ada", 40, Some(kept)),
+            player_with_avatar("Bea", 90, Some(data_url)),
+            player_with_avatar("Cal", 70, Some(photo)),
+            player_with_avatar("Dee", 20, Some(&at_limit)),
+            player_with_avatar("Eve", 10, Some(&over_limit)),
+            player_with_avatar("Fay", 30, Some("dicebear:bottts")),
+        ];
+        let awards = vec![
+            recap_award("Ada", Some(kept)),
+            recap_award("Bea", Some(data_url)),
+            recap_award("Cal", Some(photo)),
+            recap_award("Dee", Some(&at_limit)),
+            recap_award("Eve", Some(&over_limit)),
+            recap_award("Fay", Some("dicebear:bottts")),
+        ];
+        let status = GameStatus::ShowLeaderboard(ShowLeaderboardData {
+            old_leaderboard: rows.clone(),
+            leaderboard: rows,
+            team_standings: None,
+            auto_advance_ms: None,
+            round_recap: Some(awards),
+        });
+
+        let (manager, replay) = project_and_replay(&status);
+        assert_eq!(replay["name"], "SHOW_LEADERBOARD");
+        let expected = [Some(kept), None, None, Some(at_limit.as_str()), None, None];
+        for board in ["oldLeaderboard", "leaderboard"] {
+            let shown = replay["data"][board].as_array().unwrap();
+            for (row, avatar) in shown.iter().zip(expected) {
+                assert_projector_avatar(row, "avatar", avatar);
+            }
+        }
+        let recap = replay["data"]["roundRecap"].as_array().unwrap();
+        for (award, avatar) in recap.iter().zip(expected) {
+            assert_projector_avatar(award, "winnerAvatar", avatar);
+        }
+        let wire = replay.to_string();
+        assert!(!wire.contains("data:image"), "{wire}");
+        assert!(!wire.contains("https://"), "{wire}");
+        assert!(!wire.contains(&over_limit), "{wire}");
+        assert!(!wire.contains("client-Ada"), "{wire}");
+        let host = manager.to_string();
+        assert!(host.contains(data_url), "{host}");
+        assert!(host.contains("client-Ada"), "{host}");
+    }
+
+    #[test]
+    fn display_responses_round_recap_keeps_dicebear_and_drops_data_urls() {
+        let kept = "dicebear:people:ada-seed";
+        let data_url = "data:image/png;base64,BBBB";
+        let GameStatus::ShowResponses(mut responses) = sample_show_responses() else {
+            unreachable!();
+        };
+        responses.round_recap = Some(vec![
+            recap_award("Ada", Some(kept)),
+            recap_award("Bea", Some(data_url)),
+            recap_award("Cal", Some("https://cdn.example/cal.png")),
+        ]);
+        let status = GameStatus::ShowResponses(responses);
+
+        let (manager, replay) = project_and_replay(&status);
+        assert_eq!(replay["name"], "SHOW_RESPONSES");
+        assert_eq!(replay["data"]["question"], "SECRET_Q");
+        let recap = replay["data"]["roundRecap"].as_array().unwrap();
+        assert_projector_avatar(&recap[0], "winnerAvatar", Some(kept));
+        assert_projector_avatar(&recap[1], "winnerAvatar", None);
+        assert_projector_avatar(&recap[2], "winnerAvatar", None);
+        let wire = replay.to_string();
+        assert!(!wire.contains("data:image"), "{wire}");
+        assert!(!wire.contains("https://"), "{wire}");
+        assert!(manager.to_string().contains(data_url));
+    }
+
     #[tokio::test]
     async fn finished_broadcast_sends_each_real_player_personalized_safe_terminal_wire() {
-        for (mode, private) in [
-            (ExperienceMode::Classic, false),
-            (ExperienceMode::Classic, true),
-            (ExperienceMode::FlowerBattle, true),
-            (ExperienceMode::PyramidClimb, true),
-            (ExperienceMode::DeepSeaEscape, true),
+        for (mode, end_screen) in [
+            (ExperienceMode::Classic, EndScreen::Full),
+            (ExperienceMode::Classic, EndScreen::Top3),
+            (ExperienceMode::Classic, EndScreen::Private),
+            (ExperienceMode::FlowerBattle, EndScreen::Top3),
+            (ExperienceMode::FlowerBattle, EndScreen::Private),
+            (ExperienceMode::PyramidClimb, EndScreen::Private),
+            (ExperienceMode::DeepSeaEscape, EndScreen::Private),
         ] {
+            let private = end_screen == EndScreen::Private;
             let game_id = format!("g-player-finale-{mode:?}");
             let (clients, io, sockets, server) = PollingSocketClient::connect_many(4).await;
             let team_mode = matches!(
@@ -1513,7 +1741,7 @@ pub(crate) mod tests {
                 final_result_player("Bob", 200, team_mode.then_some("red")),
                 final_result_player("Alice", 100, team_mode.then_some("blue")),
                 final_result_player("Bot", 250, team_mode.then_some("red")),
-                final_result_player("Offline", 25, team_mode.then_some("blue")),
+                final_result_player("Offline", 125, team_mode.then_some("blue")),
             ];
             for (player, socket) in players.iter_mut().zip(&sockets) {
                 player.id = socket.id.to_string();
@@ -1525,9 +1753,7 @@ pub(crate) mod tests {
             let mut game = flower_game(GamePhase::Finished);
             game.game_id.clone_from(&game_id);
             game.selected_modes.experience_mode = Some(mode);
-            if private {
-                game.selected_modes.end_screen = Some(razzoozle_protocol::game::EndScreen::Private);
-            }
+            game.selected_modes.end_screen = Some(end_screen);
             game.players.clone_from(&players);
             game.engine.players = players;
             let game_ref = Arc::new(Mutex::new(game));
@@ -1537,7 +1763,7 @@ pub(crate) mod tests {
             sockets[2].emit("test:sentinel", &true).unwrap();
             sockets[3].emit("test:sentinel", &true).unwrap();
 
-            for (client_index, expected_rank) in [(0, 2), (1, 3)] {
+            for (client_index, expected_rank) in [(0, 2), (1, 4)] {
                 let events = clients[client_index].poll_events().await;
                 let status = events
                     .iter()
@@ -1565,7 +1791,16 @@ pub(crate) mod tests {
                 assert_eq!(terminal["terminalView"], "final_results");
                 assert_eq!(terminal["resultsProjection"]["playerRank"], expected_rank);
                 let top = status["data"]["top"].as_array().unwrap();
-                assert!(top.iter().all(|row| row.get("identifierHash").is_none()));
+                assert!(
+                    top.iter().all(|row| {
+                        let row = row.as_object().unwrap();
+                        row.len() == 3
+                            && ["id", "username", "points"]
+                                .iter()
+                                .all(|key| row.contains_key(*key))
+                    }),
+                    "{top:?}"
+                );
                 let display_results = terminal["resultsProjection"]["displayResults"]
                     .as_array()
                     .unwrap();
@@ -1573,16 +1808,24 @@ pub(crate) mod tests {
                     let username = ["Bob", "Alice"][client_index];
                     assert_eq!(top.len(), 1);
                     assert_eq!(top[0]["username"], username);
-                    assert_eq!(display_results.len(), 1);
-                    assert_eq!(display_results[0]["username"], username);
-                    assert_eq!(display_results[0]["rank"], expected_rank);
+                    if mode != ExperienceMode::Classic {
+                        assert_eq!(display_results.len(), 1);
+                        assert_eq!(display_results[0]["username"], username);
+                        assert_eq!(display_results[0]["rank"], expected_rank);
+                    }
                     assert!(status["data"].get("teamStandings").is_none());
                     assert!(terminal["resultsProjection"].get("teamStandings").is_none());
                     let other = ["Alice", "Bob"][client_index];
                     assert!(!terminal.to_string().contains(other));
                 } else {
-                    assert_eq!(top.len(), 4);
-                    assert_eq!(display_results.len(), 4);
+                    let expected = if end_screen == EndScreen::Top3 { 3 } else { 4 };
+                    assert_eq!(top.len(), expected);
+                    if mode != ExperienceMode::Classic {
+                        assert_eq!(display_results.len(), expected);
+                    }
+                }
+                if mode == ExperienceMode::Classic {
+                    assert!(display_results.is_empty());
                 }
                 let wire = terminal.to_string();
                 for forbidden in ["subject", "top", "recap", "autoMode", "endScreen"] {

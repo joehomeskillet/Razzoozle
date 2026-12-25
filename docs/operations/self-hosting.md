@@ -74,6 +74,8 @@ The value must match what you set in `.secrets/database_url`.
 
 ### 3. Build and Start
 
+The command below is for a fresh database. Before starting [docker-compose.yaml](../../docker-compose.yaml) with an existing database, back it up and [verify the migration ledger](migrations.md#pre-sqlx-baseline-initialization-for-existing-databases). Set `BOOTSTRAP_ADMIN_USER` in the `app` service environment before starting a fresh instance. Compose supplies `BOOTSTRAP_ADMIN_PASSWORD_FILE` to `app`.
+
 ```bash
 docker compose up --build
 ```
@@ -94,7 +96,7 @@ razzoozle-dck09-db | (healthy)
 
 ### 4. Verify Deployment
 
-Open your browser to **http://localhost:3099**. You should see the Razzoozle login page (German language).
+Open the app through a [reverse proxy](../Self-Hosting.md#reverse-proxy-tls--public-hostname) that rewrites `/_rust/socket.io/` to `/socket.io/`. The direct port `3099` can serve the page and readiness probe. Game joins and live controls require the rewrite.
 
 To verify via API, the server exposes a readiness endpoint:
 
@@ -112,12 +114,12 @@ docker compose exec app razzoozle-server healthcheck
 
 ### 5. Admin Login
 
-Navigate to `/admin` and log in with:
+Navigate to `/manager` through the proxy and log in with:
 
-- **Username:** `admin`
+- **Username:** the value of `BOOTSTRAP_ADMIN_USER` in the `app` service environment
 - **Password:** *(value from `.secrets/bootstrap_admin_password`)*
 
-The admin account is created on first startup from the bootstrap secret.
+The server creates the admin on startup only when the users table is empty and both the username and password are available.
 
 ## Configuration
 

@@ -64,7 +64,18 @@ impl HandlerCtx {
             }
         }
 
-        // Not cached or cache expired; try to resolve from token
+        // Not cached or cache expired; try to resolve from token.
+        // Test builds can name a user without a database. The token is ignored
+        // whenever a pool is configured, so a real session still has to match.
+        #[cfg(test)]
+        if self.db_pool.is_none() {
+            if let Some(token) = &self.session_token {
+                if let Some(user) = user_from_p1_test_token(token) {
+                    return Some(user);
+                }
+            }
+        }
+
         if let Some(ref token) = self.session_token {
             if let Some(ref pool) = self.db_pool {
                 if let Ok(Some(user)) = crate::db::users::session_user(pool, token).await {
@@ -149,6 +160,26 @@ pub mod reveal_helpers;
 pub mod status_emit;
 pub mod validation;
 
+/// Session token understood only by test builds with no database pool.
+/// Shape: `p1-test:<user id>:<role>`.
+#[cfg(test)]
+pub(crate) fn p1_test_session(user_id: i64, role: &str) -> String {
+    format!("p1-test:{user_id}:{role}")
+}
+
+#[cfg(test)]
+fn user_from_p1_test_token(token: &str) -> Option<crate::db::users::AuthUser> {
+    let rest = token.strip_prefix("p1-test:")?;
+    let (id, role) = rest.split_once(':')?;
+    if role.is_empty() || !role.chars().all(|c| c.is_ascii_alphanumeric()) {
+        return None;
+    }
+    Some(crate::db::users::AuthUser {
+        user_id: id.parse().ok()?,
+        role: role.to_string(),
+    })
+}
+
 /// Register every extracted handler on a freshly-connected socket.
 /// Handlers still inline in main.rs are registered there until they migrate here.
 pub fn register_all(socket: &SocketRef, ctx: &HandlerCtx) {
@@ -161,6 +192,59 @@ pub fn register_all(socket: &SocketRef, ctx: &HandlerCtx) {
     metrics::register(socket, ctx.clone());
     results::register(socket, ctx.clone());
     player::register(socket, ctx.clone());
+}
+
+#[cfg(test)]
+pub(crate) mod test_support {
+    use super::HandlerCtx;
+    use crate::socket::status_emit::tests::PollingSocketClient;
+    use crate::state::GameRegistry;
+    use razzoozle_protocol::quizz::Quizz;
+    use socketioxide::extract::SocketRef;
+    use std::sync::Arc;
+    use tokio::sync::RwLock;
+    use tokio::task::JoinHandle;
+
+    pub(crate) async fn empty_registry() -> Arc<RwLock<GameRegistry>> {
+        let quiz = Quizz {
+            subject: "p1".into(),
+            questions: vec![],
+            archived: None,
+            theme_id: None,
+        };
+        Arc::new(RwLock::new(GameRegistry::new(&None, quiz).await))
+    }
+
+    pub(crate) async fn connect_with_role(
+        user_id: i64,
+        role: &str,
+        client_id: &str,
+        registry: Arc<RwLock<GameRegistry>>,
+    ) -> (
+        PollingSocketClient,
+        SocketRef,
+        HandlerCtx,
+        JoinHandle<()>,
+    ) {
+        let (client, io, socket, server) = PollingSocketClient::connect().await;
+        let ctx = HandlerCtx {
+            registry,
+            io,
+            client_id: client_id.into(),
+            db_pool: None,
+            session_token: Some(super::p1_test_session(user_id, role)),
+            satellite_token: None,
+            user_cache: Arc::new(RwLock::new(None)),
+        };
+        (client, socket, ctx, server)
+    }
+
+    pub(crate) struct AbortOnDrop(pub JoinHandle<()>);
+    impl Drop for AbortOnDrop {
+        fn drop(&mut self) {
+            self.0.abort();
+        }
+    }
 }
 
 #[cfg(test)]

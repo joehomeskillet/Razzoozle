@@ -166,12 +166,12 @@ const QuizzEditorShell = ({ openDraft, ...props }: QuizzEditorShellProps) => {
     setIssue((current) => current?.questionId === questionId ? null : current)
   }, [])
 
-  // A field issue describes the type it was found on.
+  // Button-driven edits (for example marking an answer) do not fire onChange.
   const lastQuestion = useRef(currentQuestion)
   useEffect(() => {
-    const { id, type } = lastQuestion.current
+    const previous = lastQuestion.current
     lastQuestion.current = currentQuestion
-    if (id === currentQuestion.id && type !== currentQuestion.type) clearIssueOf(id)
+    if (previous.id === currentQuestion.id && previous !== currentQuestion) clearIssueOf(previous.id)
   }, [currentQuestion, clearIssueOf])
 
   useEffect(() => {
@@ -319,6 +319,9 @@ const QuizzEditorShell = ({ openDraft, ...props }: QuizzEditorShellProps) => {
         ?.querySelector("input") ?? undefined
     } else if (field === "acceptedAnswers") {
       control = byPlaceholder("quizz:typeAnswer.acceptedAnswerPlaceholder") ?? labelled(t("quizz:typeAnswer.addAcceptedAnswer"))
+    } else if (field === "sentence") {
+      control = Array.from(frame.querySelectorAll("textarea"))
+        .find((item) => item.getAttribute("placeholder") === t("quizz:wortarten.sentencePlaceholder"))
     } else if (field === "slots" || field === "leftItems") {
       const prefix = field === "slots" ? `fillblank-slot-${index}` : `matching-item-${index}`
       const option = activeIssue.path[3]

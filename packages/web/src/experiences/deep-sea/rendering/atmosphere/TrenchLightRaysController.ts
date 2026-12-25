@@ -30,8 +30,6 @@ import {
 
 interface LightRay {
   gfx: Graphics
-  baseX: number
-  y: number
   width: number
   driftSpeed: number
   phase: number
@@ -69,8 +67,6 @@ function createLightRays(
 
     rays.push({
       gfx,
-      baseX,
-      y: gfx.y,
       width,
       driftSpeed: rng.range(LIGHT_RAY_DRIFT_SPEED_MIN, LIGHT_RAY_DRIFT_SPEED_MAX) *
         (rng.next() < 0.5 ? -1 : 1),
@@ -91,37 +87,37 @@ export function createLightRayController(
     options.seed,
   )
 
-  let elapsedMs = 0
+  const alphaMid = (LIGHT_RAY_ALPHA_MIN + LIGHT_RAY_ALPHA_MAX) / 2
+  const alphaRange = (LIGHT_RAY_ALPHA_MAX - LIGHT_RAY_ALPHA_MIN) / 2
+  if (options.reducedMotion) {
+    for (const ray of rays) ray.gfx.alpha = alphaMid
+  }
+
+  let elapsedSeconds = 0
   let destroyed = false
 
   return {
     update(deltaMs: number) {
-      if (destroyed) return
+      if (destroyed || options.reducedMotion) return
       const dt = Math.min(DELTA_CLAMP_MS, Math.max(0, deltaMs)) / 1000
-      elapsedMs += dt
+      elapsedSeconds += dt
 
       // Update all rays
       for (const ray of rays) {
-        // Drift horizontally
-        ray.gfx.x = ray.baseX + ray.driftSpeed * elapsedMs
-
-        // Wrap around screen
-        if (ray.gfx.x < -ray.width - 20) {
-          ray.gfx.x = TRENCH_LOGICAL_WIDTH + ray.width + 20
-        } else if (ray.gfx.x > TRENCH_LOGICAL_WIDTH + ray.width + 20) {
-          ray.gfx.x = -ray.width - 20
-        }
-
-        // Pulse alpha (only if not reducedMotion)
-        if (!options.reducedMotion) {
-          const pulse = Math.sin(elapsedMs * LIGHT_RAY_PULSE_HZ * Math.PI * 2 + ray.phase)
-          const alphaMid = (LIGHT_RAY_ALPHA_MIN + LIGHT_RAY_ALPHA_MAX) / 2
-          const alphaRange = (LIGHT_RAY_ALPHA_MAX - LIGHT_RAY_ALPHA_MIN) / 2
-          ray.gfx.alpha = alphaMid + pulse * alphaRange
+        // Continue drifting from the wrapped position on the next frame.
+        const minX = -ray.width - 20
+        const maxX = TRENCH_LOGICAL_WIDTH - minX
+        const x = ray.gfx.x + ray.driftSpeed * dt
+        if (x < minX) {
+          ray.gfx.x = x + (maxX - minX)
+        } else if (x > maxX) {
+          ray.gfx.x = x - (maxX - minX)
         } else {
-          // Static visibility when reducedMotion (Prinzip 9)
-          ray.gfx.alpha = (LIGHT_RAY_ALPHA_MIN + LIGHT_RAY_ALPHA_MAX) / 2
+          ray.gfx.x = x
         }
+
+        const pulse = Math.sin(elapsedSeconds * LIGHT_RAY_PULSE_HZ * Math.PI * 2 + ray.phase)
+        ray.gfx.alpha = alphaMid + pulse * alphaRange
       }
     },
 

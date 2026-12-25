@@ -167,8 +167,30 @@ pub(super) async fn insert_catalog_entry_on(
     .map_err(|e| catalog_error("errors:catalog.saveFailed", e))
 }
 
+/// One list row. `canEdit` is the only ownership fact the client receives.
+fn catalog_entry_json(
+    me: Option<i64>,
+    id: &str,
+    question: &serde_json::Value,
+    tags: &serde_json::Value,
+    source: &Option<String>,
+    added_at: Option<chrono::DateTime<chrono::Utc>>,
+    label_ids: &[i64],
+    owner_id: Option<i64>,
+) -> serde_json::Value {
+    serde_json::json!({
+        "id": id,
+        "question": question,
+        "tags": tags,
+        "source": source,
+        "addedAt": added_at.map(|t| t.to_rfc3339_opts(chrono::SecondsFormat::Millis, true)),
+        "labelIds": label_ids,
+        "canEdit": me.is_none() || owner_id == me,
+    })
+}
+
 /// Fetch all catalog entries as an array of JSON objects (matches the
-/// Node `CatalogEntry` shape: id, question, tags, source, addedAt, labelIds).
+/// Node `CatalogEntry` shape: id, question, tags, source, addedAt, labelIds, canEdit).
 /// `me`: None = unfiltered (admin); Some(id) = own rows + is_global.
 /// `scope`: "all" (default) = ($me IS NULL OR owner_id = $me OR is_global = true)
 ///          "own" = ($me IS NULL OR owner_id = $me)
@@ -185,16 +207,17 @@ pub async fn get_catalog(
 
     let scope_filter = scope.unwrap_or("all");
 
-    let rows: Vec<(String, serde_json::Value, serde_json::Value, Option<String>, Option<chrono::DateTime<chrono::Utc>>, Vec<i64>)> =
+    let rows: Vec<(String, serde_json::Value, serde_json::Value, Option<String>, Option<chrono::DateTime<chrono::Utc>>, Vec<i64>, Option<i64>)> =
         match scope_filter {
             "own" => {
                 sqlx::query_as(
                     "SELECT ce.id, ce.question, ce.tags, ce.source, ce.added_at, \
-                     COALESCE(array_agg(cl.label_id) FILTER (WHERE cl.label_id IS NOT NULL), '{}') as label_ids \
+                     COALESCE(array_agg(cl.label_id) FILTER (WHERE cl.label_id IS NOT NULL), '{}') as label_ids, \
+                     ce.owner_id \
                      FROM catalog_entries ce \
                      LEFT JOIN catalog_labels cl ON ce.id = cl.catalog_id \
                      WHERE ($1::bigint IS NULL OR ce.owner_id = $1) \
-                     GROUP BY ce.id, ce.question, ce.tags, ce.source, ce.added_at \
+                     GROUP BY ce.id, ce.question, ce.tags, ce.source, ce.added_at, ce.owner_id \
                      ORDER BY ce.added_at DESC"
                 )
                 .bind(me)
@@ -205,11 +228,12 @@ pub async fn get_catalog(
             "global" => {
                 sqlx::query_as(
                     "SELECT ce.id, ce.question, ce.tags, ce.source, ce.added_at, \
-                     COALESCE(array_agg(cl.label_id) FILTER (WHERE cl.label_id IS NOT NULL), '{}') as label_ids \
+                     COALESCE(array_agg(cl.label_id) FILTER (WHERE cl.label_id IS NOT NULL), '{}') as label_ids, \
+                     ce.owner_id \
                      FROM catalog_entries ce \
                      LEFT JOIN catalog_labels cl ON ce.id = cl.catalog_id \
                      WHERE ce.is_global = true \
-                     GROUP BY ce.id, ce.question, ce.tags, ce.source, ce.added_at \
+                     GROUP BY ce.id, ce.question, ce.tags, ce.source, ce.added_at, ce.owner_id \
                      ORDER BY ce.added_at DESC"
                 )
                 .fetch_all(pool)
@@ -220,11 +244,12 @@ pub async fn get_catalog(
                 // "all" or unknown → default to all
                 sqlx::query_as(
                     "SELECT ce.id, ce.question, ce.tags, ce.source, ce.added_at, \
-                     COALESCE(array_agg(cl.label_id) FILTER (WHERE cl.label_id IS NOT NULL), '{}') as label_ids \
+                     COALESCE(array_agg(cl.label_id) FILTER (WHERE cl.label_id IS NOT NULL), '{}') as label_ids, \
+                     ce.owner_id \
                      FROM catalog_entries ce \
                      LEFT JOIN catalog_labels cl ON ce.id = cl.catalog_id \
                      WHERE ($1::bigint IS NULL OR ce.owner_id = $1 OR ce.is_global = true) \
-                     GROUP BY ce.id, ce.question, ce.tags, ce.source, ce.added_at \
+                     GROUP BY ce.id, ce.question, ce.tags, ce.source, ce.added_at, ce.owner_id \
                      ORDER BY ce.added_at DESC"
                 )
                 .bind(me)
@@ -235,15 +260,8 @@ pub async fn get_catalog(
         };
 
     rows.iter()
-        .map(|(id, question, tags, source, added_at, label_ids)| {
-            serde_json::json!({
-                "id": id,
-                "question": question,
-                "tags": tags,
-                "source": source,
-                "addedAt": added_at.map(|t| t.to_rfc3339_opts(chrono::SecondsFormat::Millis, true)),
-                "labelIds": label_ids,
-            })
+        .map(|(id, question, tags, source, added_at, label_ids, owner_id)| {
+            catalog_entry_json(me, id, question, tags, source, *added_at, label_ids, *owner_id)
         })
         .collect()
 }
@@ -328,6 +346,59 @@ mod tests {
     fn slug_is_capped_without_trailing_dash() {
         assert_eq!(ascii_slug("abcd efgh", 5, "question"), "abcd");
         assert_eq!(ascii_slug(&"ü".repeat(200), 80, "question").len(), 80);
+    }
+
+    #[test]
+    fn list_rows_say_who_may_edit_without_a_foreign_id() {
+        let foreign = super::catalog_entry_json(
+            Some(4),
+            "q",
+            &serde_json::json!({}),
+            &serde_json::json!([]),
+            &None,
+            None,
+            &[],
+            Some(9),
+        );
+        assert_eq!(foreign["canEdit"], false);
+        assert!(foreign.get("ownerId").is_none());
+        assert!(foreign.get("owner_id").is_none());
+
+        let own = super::catalog_entry_json(
+            Some(4),
+            "q",
+            &serde_json::json!({}),
+            &serde_json::json!([]),
+            &None,
+            None,
+            &[],
+            Some(4),
+        );
+        assert_eq!(own["canEdit"], true);
+
+        let admin = super::catalog_entry_json(
+            None,
+            "q",
+            &serde_json::json!({}),
+            &serde_json::json!([]),
+            &None,
+            None,
+            &[],
+            Some(9),
+        );
+        assert_eq!(admin["canEdit"], true);
+        assert!(!super::catalog_entry_json(
+            Some(4),
+            "q",
+            &serde_json::json!({}),
+            &serde_json::json!([]),
+            &None,
+            None,
+            &[],
+            None,
+        )["canEdit"]
+            .as_bool()
+            .unwrap());
     }
 
     #[test]

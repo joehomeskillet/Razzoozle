@@ -28,10 +28,18 @@ if (!root) {
   throw new Error("Root element not found")
 }
 
+if (!CSS.supports("height", "100dvh")) {
+  const setAppHeight = () => {
+    document.documentElement.style.setProperty("--app-height", `${window.innerHeight}px`)
+  }
+  setAppHeight()
+  window.addEventListener("resize", setAppHeight)
+}
+
 // Auto-reload the open app once when a new service worker (= new deploy) takes
-// control, guarded so it never fires during an active question. See
+// control, guarded so it never fires during a game or solo run. See
 // features/game/utils/swAutoReload.ts.
-initSwAutoReload()
+initSwAutoReload(router)
 registerSW({
   immediate: true,
   onRegisteredSW: (_, r) => {

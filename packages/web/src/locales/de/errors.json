@@ -9,6 +9,8 @@
     "invalidInviteCode": "Ungültiger Einladungscode",
     "usernameTooLong": "Der Benutzername darf nicht mehr als 20 Zeichen haben",
     "usernameTooShort": "Der Benutzername muss mindestens 4 Zeichen haben",
+    "nameTooLong": "Der Name darf höchstens 100 Zeichen haben",
+    "nameInvalidCharacter": "Der Name enthält ein ungültiges Zeichen",
     "roleConflict": "Dieses Konto ist bereits in einer anderen Rolle verbunden."
   },
   "avatar": {
@@ -49,6 +51,8 @@
     "submitNetworkMessage": "Deine Abgabe ist nicht angekommen. Prüfe deine Verbindung und versuche es noch einmal.",
     "submitRetry": "Erneut senden",
     "submitDiscard": "Abgabe verwerfen",
+    "submitDiscardConfirmTitle": "Abgabe verwerfen?",
+    "submitDiscardConfirmMessage": "Die gespeicherte Abgabe auf diesem Gerät geht verloren.",
     "invalidPayload": "Die Spieldaten sind ungültig.",
     "noScoredQuestions": "Dieses Quiz enthält keine gewerteten Fragen."
   },
@@ -138,7 +142,7 @@
     "dropPinMinHotspots": "Mindestens eine Zone",
     "dropPinHotspotBounds": "Zone liegt ausserhalb des Bildes",
     "dropPinHotspotSize": "Die Zone muss mindestens 1 % breit und hoch sein",
-    "noSolution": "Für diese Frage fehlt eine Lösung.",
+    "noSolution": "Markiere eine Antwort als richtig.",
     "solutionsMin2": "Wähle mindestens zwei richtige Antworten aus.",
     "invalidSolutionIndex": "Der Index einer richtigen Antwort ist ungültig",
     "integerOutOfRange": "Ganzzahl liegt ausserhalb des zulässigen Bereichs",
@@ -165,6 +169,7 @@
     "mathematikDecimalsRange": "Dezimalstellen müssen zwischen 0 und 6 liegen",
     "sentenceEmpty": "Der Satz darf nicht leer sein.",
     "wortartenTokensEmpty": "Bitte den Satz zuerst in Wörter zerlegen",
+    "wortartenTokensMismatch": "Die Wortliste passt nicht zum Satz.",
     "wortartenTooManyTokens": "Der Satz darf höchstens 100 Wörter enthalten",
     "wortartenTokenEmpty": "Ein Wort darf nicht leer sein",
     "wortartenPosSetEmpty": "Mindestens eine Wortart erforderlich",
@@ -193,6 +198,7 @@
     "invalidAppTitle": "Der App-Titel darf höchstens 40 Zeichen enthalten.",
     "imageTooLarge": "Das Bild ist zu gross (max. 8 MB)",
     "uploadFailed": "Bild konnte nicht hochgeladen werden",
+    "uploadInterrupted": "Die Verbindung wurde vor der Bestätigung unterbrochen. Lade das Bild erneut hoch.",
     "saveFailed": "Design konnte nicht gespeichert werden",
     "audioTooLarge": "Die Audiodatei ist zu gross (max. 4 MB)",
     "audioPlaybackFailed": "Der Sound konnte nicht abgespielt werden",

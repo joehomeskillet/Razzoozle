@@ -9,7 +9,7 @@ import { createFileRoute, useMatch, useNavigate, useRouter } from "@tanstack/rea
 import { useEffect, useRef, useState } from "react"
 import type { DraftGuard } from "@razzoozle/web/features/quizz/components/QuizzEditorHeader"
 import type { StoredDraft } from "@razzoozle/web/features/quizz/components/QuizzEditorShell"
-import { QuizEditorSession } from "./$quizzId"
+import { QuizEditorSession } from "./-QuizEditorSession"
 
 export const Route = createFileRoute("/manager/quizz")({
   component: RouteComponent,

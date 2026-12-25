@@ -80,6 +80,23 @@ beforeEach(() => {
   nameScreen.mockClear()
   answersScreen.mockClear()
   const document = createDomDocument()
+  const allowInsert = (element: DomElement) => {
+    Object.assign(element, {
+      insertBefore(node: unknown, before: unknown) {
+        const index = before == null ? -1 : element.children.indexOf(before)
+        if (node && typeof node === "object" && "parentNode" in node) {
+          ;(node as DomElement).parentNode = element
+        }
+        if (index >= 0) element.children.splice(index, 0, node)
+        else element.children.push(node)
+        return node
+      },
+    })
+    return element
+  }
+  allowInsert(document.body)
+  const createElement = document.createElement.bind(document)
+  document.createElement = (tag: string) => allowInsert(createElement(tag))
   Object.assign(document, {
     createElementNS: (_namespace: string, tag: string) => document.createElement(tag),
   })
@@ -226,6 +243,38 @@ it("offers retry for a rate limit and explicit discard for a rejected assignment
   expect(storage.size).toBe(0)
 })
 
+it("asks for a new name before resending a stored score with a refused one", async () => {
+  const playerName = "\u0085".repeat(4)
+  const storage = new Map<string, string>()
+  Object.assign(window, {
+    sessionStorage: {
+      getItem: (key: string) => storage.get(key) ?? null,
+      setItem: (key: string, value: string) => storage.set(key, value),
+      removeItem: (key: string) => storage.delete(key),
+    },
+  })
+  await finishAssignmentWithScoreStatus(503)
+  await flushAct(() => root.unmount())
+  const [[key, runs]] = [...storage]
+  storage.set(key, JSON.stringify([{ ...JSON.parse(runs)[0], playerName }]))
+  const firstBody = JSON.parse(fetchMock.mock.lastCall?.[1]?.body as string) as object
+
+  fetchMock.mockReset()
+  fetchMock
+    .mockResolvedValueOnce(Response.json({ id: "assignment-a", quizzId: "quiz-a", deadline: 1 }))
+    .mockResolvedValueOnce(Response.json({ leaderboard: [] }))
+  nameScreen.mockClear()
+  root = createRoot(container as unknown as HTMLElement)
+  await flushAct(() => root.render(<AssignmentPage />))
+  expect(fetchMock).toHaveBeenCalledTimes(1)
+  expect(nameScreen.mock.lastCall?.[0]).toMatchObject({ invalidName: playerName })
+
+  await flushAct(() => nameScreen.mock.lastCall?.[0].onStart("Anna"))
+  expect(JSON.parse(fetchMock.mock.lastCall?.[1]?.body as string)).toEqual({ ...firstBody, playerName: "Anna" })
+  expect(readText(container)).toContain(game.solo.yourScore)
+  expect(storage.size).toBe(0)
+})
+
 it("resends an unsent assignment score when the page is opened again after the deadline", async () => {
   const storage = new Map<string, string>()
   Object.assign(window, {
@@ -364,4 +413,48 @@ it("shows a sending status and blocks replay while an assignment retry is in fli
   expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
     "/api/quizz/quiz-a/solo-score",
   ])
+})
+
+async function retryFailedAssignmentScore(status: number) {
+  fetchMock.mockReset()
+  fetchMock.mockResolvedValue(new Response("still down", { status }))
+  const retry = findElement(
+    container,
+    (element) =>
+      element.tagName === "BUTTON" && readText(element).includes(errors.game.submitRetry),
+  )
+  ok(retry)
+  await flushAct(() => reactClick(retry))
+}
+
+it("offers discard after repeated retryable assignment score failures", async () => {
+  const storage = new Map<string, string>()
+  Object.assign(window, {
+    sessionStorage: {
+      getItem: (key: string) => storage.get(key) ?? null,
+      setItem: (key: string, value: string) => storage.set(key, value),
+      removeItem: (key: string) => storage.delete(key),
+    },
+  })
+  useSoloStore.getState().reset()
+  await finishAssignmentWithScoreStatus(500)
+
+  expect(buttonLabels(container)).toContain(errors.game.submitRetry)
+  expect(buttonLabels(container)).not.toContain(errors.game.submitDiscard)
+
+  await retryFailedAssignmentScore(500)
+  expect(buttonLabels(container)).not.toContain(errors.game.submitDiscard)
+
+  await retryFailedAssignmentScore(500)
+  expect(buttonLabels(container)).toContain(errors.game.submitRetry)
+  expect(buttonLabels(container)).toContain(errors.game.submitDiscard)
+  expect(storage.size).toBeGreaterThan(0)
+
+  const discard = findElement(
+    container,
+    (element) => element.tagName === "BUTTON" && readText(element).includes(errors.game.submitDiscard),
+  )
+  ok(discard)
+  await flushAct(() => reactClick(discard))
+  expect(storage.size).toBe(0)
 })

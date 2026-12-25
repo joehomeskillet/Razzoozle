@@ -5,12 +5,13 @@
  * passing assignmentId through to score submission.
  */
 import { createFileRoute, useNavigate, useParams } from "@tanstack/react-router"
-import { useEffect, useRef, useState, type CSSProperties } from "react"
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react"
 import { useTranslation } from "react-i18next"
 import { motion } from "motion/react"
+import { trimWhiteSpace } from "@razzoozle/common/validators/auth"
 import Button from "@razzoozle/web/components/Button"
 import Loader from "@razzoozle/web/components/Loader"
-import { useSoloStore } from "@razzoozle/web/features/game/stores/solo"
+import { needsNameCorrection, useSoloStore } from "@razzoozle/web/features/game/stores/solo"
 import { usePlayerStore } from "@razzoozle/web/features/game/stores/player"
 import ScoreToast from "@razzoozle/web/features/game/components/ScoreToast"
 import SoloRewardToast from "@razzoozle/web/features/game/components/SoloRewardToast"
@@ -99,6 +100,10 @@ type AssignmentLoad = { routeQuizId: string; routeAssignmentId: string } & (
 
 const isPast = (deadline?: number) => Boolean(deadline && deadline < Date.now())
 
+// A lasting 500 keeps canRetry true, so this tab would stay on the error screen.
+// After several failed sends, offer the same discard as a final rejection.
+const ASSIGNMENT_DISCARD_AFTER_FAILURES = 3
+
 const AssignmentPlayPage = () => {
   const { id, assignmentId } = useParams({
     from: "/quizz/$id/assignment/$assignmentId",
@@ -108,6 +113,7 @@ const AssignmentPlayPage = () => {
   const { updatePoints } = usePlayerStore()
 
   const [loaded, setLoaded] = useState<AssignmentLoad | null>(null)
+  const [retryableFailures, setRetryableFailures] = useState(0)
   const assignment = loaded?.routeQuizId === id && loaded.routeAssignmentId === assignmentId
     ? loaded
     : null
@@ -141,6 +147,7 @@ const AssignmentPlayPage = () => {
   } = useSoloStore()
 
   const finishedRef = useRef(false)
+  const correctName = needsNameCorrection({ phase, playerName, submitError })
 
   // 1. Load and validate assignment
   useEffect(() => {
@@ -200,13 +207,26 @@ const AssignmentPlayPage = () => {
     }
   }, [assignmentId, id, loadQuiz, resumePendingScore, reset, setAssignmentId])
 
+  const sendScore = useCallback((quizId: string) => {
+    void finishGame(quizId).then(() => {
+      const error = useSoloStore.getState().submitError
+      if (error && getSoloSubmitErrorContent(error).canRetry) {
+        setRetryableFailures((count) => count + 1)
+      }
+    })
+  }, [finishGame])
+
   // 2. When phase = "finished", submit score with assignmentId
   useEffect(() => {
-    if (quizzId !== null && phase === "finished" && !finishedRef.current) {
+    if (phase !== "finished") setRetryableFailures(0)
+  }, [phase])
+
+  useEffect(() => {
+    if (quizzId !== null && phase === "finished" && !correctName && !finishedRef.current) {
       finishedRef.current = true
-      void finishGame(quizzId)
+      sendScore(quizzId)
     }
-  }, [phase, quizzId, finishGame])
+  }, [phase, quizzId, correctName, sendScore])
 
   // 3. Keep player store points in sync
   useEffect(() => {
@@ -257,13 +277,14 @@ const AssignmentPlayPage = () => {
   }
 
   // ─ Name entry
-  if (phase === "name") {
+  if (phase === "name" || correctName) {
     return (
       <NameScreen
         subject={subject}
+        invalidName={correctName ? playerName : undefined}
         onStart={(name) => {
-          setPlayerName(name.trim() || t("game:solo.anonymousName"))
-          startGame()
+          setPlayerName(trimWhiteSpace(name) || t("game:solo.anonymousName"))
+          if (!correctName) startGame()
         }}
       />
     )
@@ -304,17 +325,18 @@ const AssignmentPlayPage = () => {
           message={t(submitErrorContent.messageKey)}
           onRetry={
             submitErrorContent.canRetry
-              ? () => void finishGame(assignment.quizzId)
+              ? () => sendScore(assignment.quizzId)
               : undefined
           }
           retryLabel={t("errors:game.submitRetry", { defaultValue: "Erneut senden" })}
           onDiscard={
-            submitErrorContent.canRetry
-              ? undefined
-              : () => {
+            !submitErrorContent.canRetry ||
+            retryableFailures >= ASSIGNMENT_DISCARD_AFTER_FAILURES
+              ? () => {
                   discardPendingScore()
                   void navigate({ to: "/" })
                 }
+              : undefined
           }
         />
       )

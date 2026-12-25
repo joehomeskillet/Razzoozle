@@ -144,6 +144,7 @@ async function openCatalogForm(page: Page, prompt: string) {
   await questionField(page).fill(prompt)
   await answerField(page, "A").fill("Igel")
   await answerField(page, "B").fill("Fuchs")
+  await button(page, "Antwort A als richtig markieren").click()
   const removeAnswer = form.getByRole("button", { name: "Antwort entfernen" })
   await removeAnswer.last().click()
   await removeAnswer.last().click()
