@@ -6,6 +6,7 @@ use razzoozle_engine::state::GamePhase;
 use razzoozle_protocol::player::Player;
 use socketioxide::extract::SocketRef;
 use sqlx::PgPool;
+use tracing::warn;
 
 /// Klassen login validation result.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -21,6 +22,8 @@ pub(crate) enum KlassenValidationResult {
     AlreadyJoined,
     /// Game configuration error (no class_id/owner_id).
     MissingClassConfig,
+    /// The roster could not be read. Says nothing about the PIN, so no attempt counts.
+    Unavailable,
 }
 
 pub(super) fn resume_class_slot(
@@ -93,7 +96,13 @@ pub(super) async fn validate_klassen_login(
     };
 
     // Query students with PINs from database
-    let students_with_pins = crate::db::pins::students_with_pins(db_pool, cid, oid).await;
+    let students_with_pins = match crate::db::pins::students_with_pins(db_pool, cid, oid).await {
+        Ok(students) => students,
+        Err(error) => {
+            warn!("klassen login unavailable: roster read failed: {}", error);
+            return KlassenValidationResult::Unavailable;
+        }
+    };
 
     // Per-student rate limiting
     let student_rate_key = if let Some(sid) = student_id {

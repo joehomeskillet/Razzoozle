@@ -219,7 +219,9 @@ mod tests {
             "the class owner still sees the roster"
         );
 
-        let pins = crate::db::pins::students_with_pins(&opt, class_id, admin).await;
+        let pins = crate::db::pins::students_with_pins(&opt, class_id, admin)
+            .await
+            .unwrap();
         assert!(
             pins.iter()
                 .any(|(id, _, pin, active)| *id == student_id && pin == "1234" && *active),
@@ -232,6 +234,7 @@ mod tests {
         assert!(
             crate::db::pins::students_with_pins(&opt, class_id, stranger)
                 .await
+                .unwrap()
                 .is_empty(),
             "a stranger must not read PINs"
         );

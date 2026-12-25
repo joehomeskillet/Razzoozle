@@ -27,6 +27,7 @@ pub(crate) use request::{free_text_name_taken, should_auto_assign_team, student_
 const INVALID_CREDENTIALS: &str = "errors:game.invalidCredentials";
 const ALREADY_JOINED: &str = "errors:game.alreadyJoined";
 const DUPLICATE_NAME: &str = "errors:game.duplicateName";
+const SERVER_BUSY: &str = "errors:game.serverBusy";
 
 fn resume_free_text_slot(
     game: &mut Game,
@@ -282,12 +283,24 @@ pub(super) fn register_login(socket: &SocketRef, ctx: HandlerCtx) {
                                                 .ok();
                                             return;
                                         }
+                                        KlassenValidationResult::Unavailable => {
+                                            socket
+                                                .emit(constants::game::ERROR_MESSAGE, SERVER_BUSY)
+                                                .ok();
+                                            return;
+                                        }
                                     }
                                 }
 
-                                let (_, _, join_locked_opt, _, _, _, _, _, _, _, _, _, _) =
-                                    crate::db::get_game_config(&db_pool).await;
-                                let join_locked = join_locked_opt.unwrap_or(false);
+                                // An unknown lock state must not open the lobby to new players.
+                                let join_rejection = match crate::db::get_join_locked(&db_pool).await {
+                                    Ok(true) => Some("errors:game.locked"),
+                                    Ok(false) => None,
+                                    Err(error) => {
+                                        warn!("join lock unknown: config read failed: {}", error);
+                                        Some(SERVER_BUSY)
+                                    }
+                                };
 
                                 let (team_mode, team_assignment_auto, is_experience_team_mode, game_already_started) =
                                 {
@@ -319,15 +332,11 @@ pub(super) fn register_login(socket: &SocketRef, ctx: HandlerCtx) {
                                             .iter()
                                             .any(|p| student_id_from_player(p) == Some(sid))
                                     });
-                                    if join_locked && !game_ended && !already_joined && !has_own_slot
+                                    if let Some(error) = join_rejection
+                                        .filter(|_| !game_ended && !already_joined && !has_own_slot)
                                     {
                                         drop(game);
-                                        socket
-                                            .emit(
-                                                constants::game::ERROR_MESSAGE,
-                                                "errors:game.locked",
-                                            )
-                                            .ok();
+                                        socket.emit(constants::game::ERROR_MESSAGE, error).ok();
                                         return;
                                     }
 
