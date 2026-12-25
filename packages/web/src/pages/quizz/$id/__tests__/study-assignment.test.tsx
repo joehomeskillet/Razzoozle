@@ -70,6 +70,8 @@ vi.mock("@razzoozle/web/features/game/components/ScoreToast", () => ({ default: 
 vi.mock("@razzoozle/web/features/game/components/SoloRewardToast", () => ({ default: () => null }))
 
 function readText(element: DomElement): string {
+  // Text beside elements is its own node.
+  if (!element.children) return (element as unknown as { nodeValue?: string }).nodeValue ?? ""
   return [
     (element as DomElement & { textContent?: string }).textContent ?? "",
     ...element.children.map((child) => readText(child as DomElement)),
@@ -183,6 +185,40 @@ it.each([
   if (labels.length === 2) expect(text.indexOf(labels[0])).toBeLessThan(text.indexOf(labels[1]))
   if (question.type === "wortarten") expect(text).not.toContain("Der")
   expect(readText(container)).not.toContain(game.study.noExplanation)
+})
+
+const visibleText = () => readText(container).replace(/\s+/g, " ")
+
+it("puts the solutions into the sentence with the blanks", async () => {
+  ok(await study({
+    type: "fill-blank",
+    segments: ["Der Himmel ist", "und die Wiese", "im Mai."],
+    slots: [{ options: ["rot", "blau"], correctIndex: 1 }, { options: ["grün", "lila"], correctIndex: 0 }],
+  }))
+  expect(visibleText()).toContain("Der Himmel ist blau und die Wiese grün im Mai.")
+})
+
+it("shows the whole sentence for word classes", async () => {
+  await study({
+    type: "wortarten", sentence: "Der Ball rollt.", tokens: ["Der", "Ball"],
+    posSet: ["Nomen", "Artikel"], disabledTokens: [0], solutions: [1, 0],
+  })
+  expect(visibleText()).toContain("Der Ball rollt.")
+})
+
+it.each(["word-cloud", "brainstorm"])("labels the teacher's words as examples for %s", async (type) => {
+  await study({ type, answers: ["Schnee"] })
+  expect(visibleText()).toContain(`${game.examples} Schnee`)
+})
+
+it("formats question, answers and solution instead of showing Markdown signs", async () => {
+  await study({ question: "Was ist **richtig**?", type: "choice", answers: ["*Bern*", "2*3", "4*5"], solutions: [0, 1, 2] })
+  expect(visibleText()).toContain("richtig")
+  expect(visibleText()).not.toContain("**")
+  expect(visibleText()).not.toContain("*Bern*")
+  // Each answer is formatted on its own, so two factors never pair up.
+  expect(visibleText().split("2*3")).toHaveLength(3)
+  expect(visibleText().split("4*5")).toHaveLength(3)
 })
 
 it.each([

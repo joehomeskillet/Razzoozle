@@ -9,7 +9,7 @@
  * Wires the shared answers/ leaf components (ChoiceGrid, MultiSelectGrid, ...)
  * with `testIdPrefix="solo-"`, keeping transport/timer/feedback logic here.
  */
-import { isUnscoredQuestionType } from "@razzoozle/common/constants"
+import { isUnscoredQuestionType, MEDIA_TYPES } from "@razzoozle/common/constants"
 import type { SoloQuestion } from "@razzoozle/common/types/game"
 import QuestionMedia from "@razzoozle/web/components/QuestionMedia"
 import { GameHud } from "@razzoozle/web/features/game/components/stage/GameHud"
@@ -273,8 +273,9 @@ const SoloAnswers = ({ quizzId, question }: Props) => {
       : [],
   )
 
-  // Start background music
+  // Background music, but never over the sound of the question itself.
   useEffect(() => {
+    if (question.media?.type === MEDIA_TYPES.AUDIO || question.media?.type === MEDIA_TYPES.VIDEO) return
     playMusic()
     return () => {
       stopMusic()
@@ -508,13 +509,8 @@ const SoloAnswers = ({ quizzId, question }: Props) => {
   const boardFeedback = resultReady && !partial ? { correct: lastResult.correct } : undefined
   // A poll verdict means the server took the word or idea.
   const ownText = resultReady && lastResult.poll ? sentPayload?.answerText : undefined
-  const contributions = [...(question.answers ?? []), ...(ownText ? [ownText] : [])]
-  const wordCounts = new Map<string, number>()
-  if (isWordCloud) {
-    // Examples are no votes, so only the player's own word counts.
-    for (const word of question.answers ?? []) wordCounts.set(word, 0)
-    if (ownText) wordCounts.set(ownText, 1)
-  }
+  // As in the live game, the result shows what was sent and no examples.
+  const contributions = ownText ? [ownText] : question.answers ?? []
   const note = ownText && isWordCloud
     ? t("game:wordCloud.thanks")
     : ownText && isBrainstorm
@@ -583,6 +579,7 @@ const SoloAnswers = ({ quizzId, question }: Props) => {
             onChange={whileOpen(setMathematikAnswer)}
             onSubmit={submitMathematikAnswer}
             disabled={locked}
+            feedback={resultReady ? { correct: lastResult.correct } : undefined}
             decimalsHint={decimalsHint}
             testIdPrefix="solo-"
           />
@@ -706,7 +703,7 @@ const SoloAnswers = ({ quizzId, question }: Props) => {
         ) : isWordCloud ? (
           <WordCloudDisplay
             className="mb-2"
-            words={Array.from(wordCounts, ([text, count]) => ({ text, count }))}
+            words={[...new Set(contributions)].map((text) => ({ text, count: ownText ? 1 : 0 }))}
             examples={!ownText}
             onSubmitWord={submitWordCloudWord}
             textField={{ value: textAnswer, onChange: whileOpen(setTextAnswer) }}
