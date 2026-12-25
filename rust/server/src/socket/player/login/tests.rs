@@ -339,6 +339,44 @@ async fn database_failure_does_not_count_as_a_wrong_class_pin() {
 }
 
 #[tokio::test]
+async fn late_joiner_goes_to_a_team_in_use() {
+    use razzoozle_protocol::game::ExperienceMode;
+
+    let (clients, io, sockets, server) = PollingSocketClient::connect_many(1).await;
+    let mut registry = registry_with_quiz().await;
+    let game_id = create_test_game(&mut registry);
+    let game_ref = registry.get_game_by_id(&game_id).unwrap();
+    {
+        let mut game = game_ref.lock().unwrap();
+        game.selected_modes.team_mode = Some(true);
+        game.selected_modes.experience_mode = Some(ExperienceMode::PyramidClimb);
+        for (name, team) in [("Mia", "red"), ("Ben", "red"), ("Noah", "blue")] {
+            game.add_player(name.into(), name.into(), name.into(), None)
+                .unwrap();
+            game.players.last_mut().unwrap().team_id = Some(team.into());
+        }
+        game.engine.start().unwrap();
+    }
+    let registry = Arc::new(RwLock::new(registry));
+    register_login(&sockets[0], handler_ctx(&registry, &io, "phone", None));
+
+    clients[0]
+        .emit(
+            constants::player::LOGIN,
+            json!({ "gameId": game_id, "data": { "username": "Zoe" } }),
+        )
+        .await;
+    poll_through(&clients[0], &[constants::game::TOTAL_PLAYERS]).await;
+
+    let game = game_ref.lock().unwrap();
+    for players in [&game.players, &game.engine.players] {
+        let zoe = players.iter().find(|p| p.username == "Zoe").unwrap();
+        assert_eq!(zoe.team_id.as_deref(), Some("blue"));
+    }
+    server.abort();
+}
+
+#[tokio::test]
 async fn unknown_join_lock_rejects_new_players_but_not_returning_ones() {
     let (clients, io, sockets, server) = PollingSocketClient::connect_many(2).await;
     let mut registry = registry_with_quiz().await;

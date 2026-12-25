@@ -1,5 +1,4 @@
 import { EVENTS, TEAMS } from "@razzoozle/common/constants"
-import type { Team } from "@razzoozle/common/constants"
 import type { LeaderboardPlayer } from "@razzoozle/common/types/game/socket"
 import type { PlayerStatusDataMap } from "@razzoozle/common/types/game/status"
 import Button from "@razzoozle/web/components/Button"
@@ -30,7 +29,9 @@ const Wait = ({ data: { text, teamMode }, waitAnswer }: Props) => {
   const reveal = useReveal()
   const [showPicker, setShowPicker] = useState(true)
   const moveAvatarFocus = useRef(false)
-  const [selectedTeam, setSelectedTeam] = useState<Team | null>(null)
+  // Kept in the store, because the server decides: the host can balance the teams,
+  // and a reload brings the team back with the reconnect state.
+  const selectedTeam = usePlayerStore((s) => s.player?.teamId)
   const [roster, setRoster] = useState<LeaderboardPlayer[]>([])
 
   // Continuous avatar reconciliation: the server-broadcast roster
@@ -45,7 +46,7 @@ const Wait = ({ data: { text, teamMode }, waitAnswer }: Props) => {
   // the existing socket event — no polling. Cheap: a single find + equality
   // check per broadcast; only writes the store on an actual drift.
   // Also keeps a local roster copy for the team-imbalance badge (WP #952).
-  const reconcileAvatar = useCallback(
+  const reconcileOwnPlayer = useCallback(
     ({ leaderboard }: { leaderboard: LeaderboardPlayer[] }) => {
       setRoster(leaderboard)
       const own = leaderboard.find((p) => p.id === socket.id)
@@ -59,11 +60,18 @@ const Wait = ({ data: { text, teamMode }, waitAnswer }: Props) => {
       if (own.avatar && own.avatar !== store.player?.avatar) {
         store.setAvatar(own.avatar)
       }
+
+      // The team follows the same roster, so "balance teams" shows on the phone.
+      const teamId = own.teamId ?? null
+
+      if (teamId !== (store.player?.teamId ?? null)) {
+        store.setPlayer({ teamId })
+      }
     },
     [socket],
   )
 
-  useEvent(EVENTS.PLAYER.UPDATE_LEADERBOARD, reconcileAvatar)
+  useEvent(EVENTS.PLAYER.UPDATE_LEADERBOARD, reconcileOwnPlayer)
 
   // Only the lobby wait (pre-game) lets the player pick an avatar; the same WAIT
   // state is reused between questions where the picker would be out of place.
@@ -88,6 +96,93 @@ const Wait = ({ data: { text, teamMode }, waitAnswer }: Props) => {
       data-testid={isLobby ? "waiting-room" : undefined}
       className="relative mx-auto flex w-full max-w-7xl flex-1 flex-col items-center justify-center"
     >
+      {/* Team picker — only rendered in the lobby of a team-mode game. The
+          server sends teamMode in the lobby WAIT payload; outside team mode the
+          picker would be a dead control (SELECT_TEAM is a no-op), so we gate it.
+          Visually compact and non-blocking so it doesn't interfere with the
+          avatar flow. It comes first: on a small phone the open avatar choice
+          fills the screen down to the sticky "done" row. */}
+      {isLobby && teamMode && (
+        <motion.div
+          variants={reveal.item()}
+          initial="hidden"
+          animate="visible"
+          transition={reveal.spring}
+          className="mt-4 w-full max-w-md rounded-xl bg-white px-4 py-3 shadow-lg"
+        >
+          <p className="mb-2 text-sm font-semibold text-gray-600 uppercase tracking-wide">
+            {t("game:teams.pick")}
+          </p>
+          <div className="flex gap-3" role="group" aria-label={t("game:teams.pick")}>
+            {TEAMS.map((team) => {
+              const swatch = teamSwatch(team)
+              const isSelected = selectedTeam === team
+              const handleSelect = () => {
+                usePlayerStore.getState().setPlayer({ teamId: team })
+                socket.emit(EVENTS.PLAYER.SELECT_TEAM, { teamId: team })
+              }
+
+              return (
+                <button
+                  key={team}
+                  type="button"
+                  onClick={handleSelect}
+                  aria-pressed={isSelected}
+                  aria-label={t(`game:teams.${team}`, {
+                    defaultValue:
+                      team.charAt(0).toUpperCase() + team.slice(1),
+                  })}
+                  className={`flex flex-1 flex-col items-center gap-1 rounded-lg p-2 transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)] ${
+                    isSelected
+                      ? `ring-2 ring-offset-1 ${swatch.ring} scale-105`
+                      : "hover:scale-105 opacity-80 hover:opacity-100"
+                  }`}
+                >
+                  <span
+                    className={`size-10 rounded-full ${swatch.bg} ${isSelected ? "shadow-md" : ""}`}
+                  />
+                  <span className={`text-xs font-bold ${swatch.label}`}>
+                    {t(`game:teams.${team}`, {
+                      defaultValue:
+                        team.charAt(0).toUpperCase() + team.slice(1),
+                    })}
+                  </span>
+                </button>
+              )
+            })}
+          </div>
+        </motion.div>
+      )}
+
+      {isLobby && teamsUnbalanced && (
+        <motion.div
+          role="status"
+          data-testid="teams-unbalanced-badge"
+          variants={reveal.item()}
+          initial="hidden"
+          animate="visible"
+          transition={reveal.spring}
+          className="mt-4 flex w-full max-w-md items-center gap-2 rounded-xl border border-[var(--border-hairline)] bg-[var(--surface)] px-4 py-2 shadow-lg"
+        >
+          <span
+            className="flex size-8 shrink-0 items-center justify-center rounded-full bg-[var(--surface-3)] text-[var(--ink-muted)]"
+            aria-hidden
+          >
+            <Scale className="size-4" strokeWidth={2.25} />
+          </span>
+          <span className="text-sm font-semibold text-[var(--ink)]">
+            {t("game:teams.unbalanced")}
+          </span>
+          {/* Mini bar chart: tallest bar hints at uneven team sizes */}
+          <span className="ml-auto flex h-5 items-end gap-0.5" aria-hidden>
+            <span className="h-full w-1.5 rounded-sm bg-[var(--team-red)]" />
+            <span className="h-2 w-1.5 rounded-sm bg-[var(--team-blue)]" />
+            <span className="h-3.5 w-1.5 rounded-sm bg-[var(--team-green)]" />
+            <span className="h-2.5 w-1.5 rounded-sm bg-[var(--team-yellow)]" />
+          </span>
+        </motion.div>
+      )}
+
       {isLobby && (
         <AnimatePresence mode="wait" initial={false}>
           {showPicker ? (
@@ -135,92 +230,6 @@ const Wait = ({ data: { text, teamMode }, waitAnswer }: Props) => {
             </motion.div>
           )}
         </AnimatePresence>
-      )}
-
-      {/* Team picker — only rendered in the lobby of a team-mode game. The
-          server sends teamMode in the lobby WAIT payload; outside team mode the
-          picker would be a dead control (SELECT_TEAM is a no-op), so we gate it.
-          Visually compact and non-blocking so it doesn't interfere with the
-          avatar flow. */}
-      {isLobby && teamsUnbalanced && (
-        <motion.div
-          role="status"
-          data-testid="teams-unbalanced-badge"
-          variants={reveal.item()}
-          initial="hidden"
-          animate="visible"
-          transition={reveal.spring}
-          className="mt-4 flex w-full max-w-md items-center gap-2 rounded-xl border border-[var(--border-hairline)] bg-[var(--surface)] px-4 py-2 shadow-lg"
-        >
-          <span
-            className="flex size-8 shrink-0 items-center justify-center rounded-full bg-[var(--surface-3)] text-[var(--ink-muted)]"
-            aria-hidden
-          >
-            <Scale className="size-4" strokeWidth={2.25} />
-          </span>
-          <span className="text-sm font-semibold text-[var(--ink)]">
-            {t("game:teams.unbalanced")}
-          </span>
-          {/* Mini bar chart: tallest bar hints at uneven team sizes */}
-          <span className="ml-auto flex h-5 items-end gap-0.5" aria-hidden>
-            <span className="h-full w-1.5 rounded-sm bg-[var(--team-red)]" />
-            <span className="h-2 w-1.5 rounded-sm bg-[var(--team-blue)]" />
-            <span className="h-3.5 w-1.5 rounded-sm bg-[var(--team-green)]" />
-            <span className="h-2.5 w-1.5 rounded-sm bg-[var(--team-yellow)]" />
-          </span>
-        </motion.div>
-      )}
-
-      {isLobby && teamMode && (
-        <motion.div
-          variants={reveal.item()}
-          initial="hidden"
-          animate="visible"
-          transition={reveal.spring}
-          className="mt-4 w-full max-w-md rounded-xl bg-white px-4 py-3 shadow-lg"
-        >
-          <p className="mb-2 text-sm font-semibold text-gray-600 uppercase tracking-wide">
-            {t("game:teams.pick")}
-          </p>
-          <div className="flex gap-3" role="group" aria-label={t("game:teams.pick")}>
-            {TEAMS.map((team) => {
-              const swatch = teamSwatch(team)
-              const isSelected = selectedTeam === team
-              const handleSelect = () => {
-                setSelectedTeam(team)
-                socket.emit(EVENTS.PLAYER.SELECT_TEAM, { teamId: team })
-              }
-
-              return (
-                <button
-                  key={team}
-                  type="button"
-                  onClick={handleSelect}
-                  aria-pressed={isSelected}
-                  aria-label={t(`game:teams.${team}`, {
-                    defaultValue:
-                      team.charAt(0).toUpperCase() + team.slice(1),
-                  })}
-                  className={`flex flex-1 flex-col items-center gap-1 rounded-lg p-2 transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)] ${
-                    isSelected
-                      ? `ring-2 ring-offset-1 ${swatch.ring} scale-105`
-                      : "hover:scale-105 opacity-80 hover:opacity-100"
-                  }`}
-                >
-                  <span
-                    className={`size-10 rounded-full ${swatch.bg} ${isSelected ? "shadow-md" : ""}`}
-                  />
-                  <span className={`text-xs font-bold ${swatch.label}`}>
-                    {t(`game:teams.${team}`, {
-                      defaultValue:
-                        team.charAt(0).toUpperCase() + team.slice(1),
-                    })}
-                  </span>
-                </button>
-              )
-            })}
-          </div>
-        </motion.div>
       )}
 
       {/* Not behind the open avatar choice: "done" leads to it. */}
