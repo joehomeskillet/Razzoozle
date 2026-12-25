@@ -16,6 +16,7 @@
  */
 
 import { Container, Sprite, Texture } from "pixi.js"
+import { TEAMS } from "@razzoozle/common/constants"
 
 import type {
   GardenAssetDiagnostics,
@@ -687,40 +688,26 @@ export function createGardenScene(
     return plantHeads[key]
   }
 
-  function ensureTeamTints(count: number): void {
-    if (teamTints.length >= count) return
+  function ensureTeamTints(): number[] {
     // Production attach passes `palette` but team petal colours MUST come from
     // --team-red/blue/green/yellow — not reused hill/leaf palette channels
     // (which washed teams 1–3 into greens). Prefer live team tokens always.
-    const resolver = options.resolveColor ?? resolveThemeTokenColor
     try {
-      const resolved = resolveTeamPlotColors(count, resolver)
-      if (resolved.length > 0) {
-        teamTints = resolved.slice()
-        while (teamTints.length < count) {
-          teamTints.push(resolved[teamTints.length % resolved.length]!)
-        }
-        return
-      }
-    } catch {
+      return resolveTeamPlotColors(TEAMS.length, resolveColor)
+    } catch (error) {
       // Theme tokens unavailable (unit tests without CSS vars).
-    }
-    if (options.palette) {
+      if (!options.palette) throw error
       // Offline fallback: distinct palette channels only (no hill greens for blue).
-      const fallback = [
+      return [
         options.palette.plantPetal,
         options.palette.sun,
         options.palette.plantLeaf,
         options.palette.sky,
       ]
-      teamTints = []
-      for (let i = 0; i < count; i += 1) {
-        teamTints.push(fallback[i % fallback.length]!)
-      }
-      return
     }
-    teamTints = resolveTeamPlotColors(count, resolveThemeTokenColor)
   }
+
+  const teamColors = ensureTeamTints()
 
   /**
    * Mount a growth-stage puff controller directly inside `plant.root`:
@@ -820,6 +807,7 @@ export function createGardenScene(
     teamCount: number,
     teamIdentities: readonly string[],
     gameSeed: string | number | undefined,
+    keepCount: number,
   ): void {
     const nextAnchors = computePlotAnchors(
       teamCount,
@@ -840,7 +828,11 @@ export function createGardenScene(
     // bird controller's frozen copy was already populated at bind time.
     safeZones.splice(0, safeZones.length, ...anchorsToSafeZones(anchors))
     lastTeamCount = teamCount
-    ensureTeamTints(teamCount)
+    const indices = anchors.map((_, i) => {
+      const canonical = TEAMS.findIndex((id) => id === teamIdentities[i])
+      return canonical < 0 ? i : canonical
+    })
+    teamTints = indices.map((index) => teamColors[index]!)
     syncPlotSoil(
       layers.plots,
       anchors,
@@ -852,7 +844,7 @@ export function createGardenScene(
     )
 
     // Grow/shrink plant views while reusing existing instances by index.
-    while (plants.length > teamCount) {
+    while (plants.length > keepCount) {
       const removed = plants.pop()
       // Tear the puff down before its host plant so it never keeps a
       // dangling pool reference into a container that's about to be
@@ -864,7 +856,7 @@ export function createGardenScene(
       powerupActive.pop()
       removed?.destroy()
     }
-    while (teamNames.length > teamCount) {
+    while (teamNames.length > keepCount) {
       teamNames.pop()
     }
     while (plants.length < teamCount) {
@@ -873,7 +865,8 @@ export function createGardenScene(
       // High-quality production path: procedural SkeletonPlantView per slot,
       // team tint only on the bloom (see below). Falls back to the legacy
       // asset-built DummyPlantView when plantVariants are unavailable.
-      const speciesKey = TEAM_PLANT_KEYS[index % TEAM_PLANT_KEYS.length]!
+      const teamIndex = indices[index]!
+      const speciesKey = TEAM_PLANT_KEYS[teamIndex % TEAM_PLANT_KEYS.length]!
       const variants = plantVariants?.[speciesKey]
       let plant: PlantView
       if (variants) {
@@ -904,7 +897,7 @@ export function createGardenScene(
             petal: tint,
           },
           label: `actor-plant-${index}`,
-          headTexture: headTextureForIndex(index),
+          headTexture: headTextureForIndex(teamIndex),
           stemTexture: plantBody?.stem,
           leafTexture: plantBody?.leaf,
           potTexture: plantBody?.pot,
@@ -1098,11 +1091,19 @@ export function createGardenScene(
       const layoutCount = Math.max(2, teams.length || 2)
       const count = Math.min(MAX_PLOT_TEAMS, layoutCount)
 
-      if (count !== lastTeamCount || anchors.length === 0) {
+      // A plant owns its seed and colours for life. Legacy unnamed plots use the slot.
+      const firstChange = plants.findIndex((plant, i) =>
+        teamNames[i] !== teams[i]?.name &&
+        (plant instanceof SkeletonPlantView ||
+          TEAMS.some((id) => id === teamNames[i] || id === teams[i]?.name)),
+      )
+      const rebuild = count !== lastTeamCount || firstChange >= 0 || anchors.length === 0
+      if (rebuild) {
         rebuildPlotsForCount(
           count,
           teams.map((t) => t.name),
           snapshot.gameSeed,
+          firstChange < 0 ? count : Math.min(firstChange, count),
         )
       }
 
@@ -1230,7 +1231,7 @@ export function createGardenScene(
           }
         }
       }
-      if (winnersChanged) {
+      if (winnersChanged || rebuild) {
         for (let i = 0; i < plants.length; i += 1) {
           const plant = plants[i]!
           const teamName = teamNames[i] ?? ""

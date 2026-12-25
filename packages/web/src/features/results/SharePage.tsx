@@ -9,7 +9,9 @@ import TrophySticker from "@razzoozle/web/features/game/components/TrophySticker
 import { useEvent, useSocket } from "@razzoozle/web/features/game/contexts/socket-context"
 import { useThemeStore } from "@razzoozle/web/features/theme/store"
 import { safeHex } from "@razzoozle/web/features/game/utils/color"
+import { competitionRanks } from "@razzoozle/web/features/game/utils/rank"
 import useStickerExport from "@razzoozle/web/features/game/utils/useStickerExport"
+import { useNavigate } from "@tanstack/react-router"
 import clsx from "clsx"
 import { Share2, Sparkles } from "lucide-react"
 import { motion, useReducedMotion } from "motion/react"
@@ -34,6 +36,8 @@ export function shouldFireAwardReveal(
 interface Props {
   id: string
 }
+
+const podiumHeights = ["90%", "75%", "60%"]
 
 const medalColor = [
   {
@@ -140,6 +144,7 @@ const WinnerStickerButton = ({
 }
 
 const SharePage = ({ id }: Props) => {
+  const navigate = useNavigate()
   const { connect, isConnected, socket } = useSocket()
   const { t, i18n } = useTranslation()
   const reducedMotion = useReducedMotion()
@@ -250,11 +255,12 @@ const SharePage = ({ id }: Props) => {
 
   if (notFound) {
     return (
-      <Background field="cream">
-        <div className="z-10 mx-auto flex w-full max-w-md flex-col items-center gap-4 rounded-2xl bg-white p-8 text-center shadow-lg">
-          <p className="text-base font-semibold leading-relaxed text-gray-700">
+      <Background field="cream" scrollable>
+        <div className="z-10 mx-auto flex w-full max-w-md flex-col items-center gap-4 rounded-[var(--radius-theme)] border border-hairline bg-surface p-8 text-center shadow-[var(--shadow-flat)]">
+          <p role="alert" className="text-base font-semibold leading-relaxed text-field-ink">
             {t("results:share.notFound")}
           </p>
+          <Button onClick={() => navigate({ to: "/" })}>{t("common:home")}</Button>
         </div>
       </Background>
     )
@@ -273,9 +279,11 @@ const SharePage = ({ id }: Props) => {
     )
   }
 
-  const top3 = result.players ? result.players.slice(0, 3) : []
-  const restPlayers = result.players ? result.players.slice(3) : []
-  const winner = result.players?.[0]
+  const players = result.players ?? []
+  const ranks = competitionRanks(players)
+  const top3 = players.slice(0, 3)
+  const restPlayers = players.slice(3)
+  const winner = players[0]
 
   return (
     <Background field="cream" align="top">
@@ -301,7 +309,7 @@ const SharePage = ({ id }: Props) => {
           <p className="text-xs font-semibold tracking-wide uppercase text-[color:var(--color-field-ink)]/70">
             {t("results:share.title")}
           </p>
-          <h2 className="mt-1 text-3xl font-extrabold tracking-tight break-words hyphens-auto md:text-4xl lg:text-5xl">
+          <h2 className="mt-1 max-w-full text-3xl font-extrabold tracking-tight wrap-anywhere hyphens-auto md:text-4xl lg:text-5xl">
             {result.subject}
           </h2>
           <p className="mt-2 text-sm text-[color:var(--color-field-ink)]/80">
@@ -320,13 +328,13 @@ const SharePage = ({ id }: Props) => {
                   : { duration: 0.5, ease: "easeOut", delay: 0.35 }
               }
               className="flex w-1/3 max-w-40 min-w-0 flex-col items-center gap-2"
-              style={{ height: "75%" }}
+              style={{ height: podiumHeights[ranks[1] - 1] }}
             >
               <p className="text-field-ink line-clamp-2 max-w-full shrink-0 text-center text-sm font-bold md:text-base px-1 break-words">
                 {top3[1].username}
               </p>
               <div className="flex w-full flex-1 flex-col items-center justify-between rounded-t-xl bg-[var(--color-accent)] pt-4 pb-3 shadow-lg">
-                <Medal rank={2} />
+                <Medal rank={ranks[1]} />
                 <p className="text-lg font-bold text-[var(--accent-contrast-text)] tabular-nums md:text-xl">
                   {top3[1].points}
                 </p>
@@ -344,13 +352,13 @@ const SharePage = ({ id }: Props) => {
                   : { duration: 0.5, ease: "easeOut", delay: 0.6 }
               }
               className="z-10 flex w-1/3 max-w-40 min-w-0 flex-col items-center gap-2"
-              style={{ height: "90%" }}
+              style={{ height: podiumHeights[ranks[0] - 1] }}
             >
               <p className="text-field-ink line-clamp-2 max-w-full shrink-0 text-center text-base font-bold md:text-lg px-1 break-words">
                 {top3[0].username}
               </p>
               <div className="flex w-full flex-1 flex-col items-center justify-between rounded-t-xl bg-[var(--color-accent)] pt-4 pb-4 shadow-xl border-t-2 border-yellow-400/20">
-                <Medal rank={1} />
+                <Medal rank={ranks[0]} />
                 <p className="text-xl font-extrabold text-[var(--accent-contrast-text)] tabular-nums md:text-2xl">
                   {top3[0].points}
                 </p>
@@ -368,13 +376,13 @@ const SharePage = ({ id }: Props) => {
                   : { duration: 0.5, ease: "easeOut", delay: 0.15 }
               }
               className="flex w-1/3 max-w-40 min-w-0 flex-col items-center gap-2"
-              style={{ height: "60%" }}
+              style={{ height: podiumHeights[ranks[2] - 1] }}
             >
               <p className="text-field-ink line-clamp-2 max-w-full shrink-0 text-center text-xs font-bold md:text-sm px-1 break-words">
                 {top3[2].username}
               </p>
               <div className="flex w-full flex-1 flex-col items-center justify-between rounded-t-xl bg-[var(--color-accent)] pt-4 pb-3 shadow-lg">
-                <Medal rank={3} />
+                <Medal rank={ranks[2]} />
                 <p className="text-base font-bold text-[var(--accent-contrast-text)] tabular-nums md:text-lg">
                   {top3[2].points}
                 </p>
@@ -386,7 +394,7 @@ const SharePage = ({ id }: Props) => {
         {restPlayers.length > 0 && (
           <div className="mt-8 flex w-full max-w-xl flex-col gap-2 px-2">
             {restPlayers.map((player, idx) => {
-              const displayRank = player.rank || (idx + 4)
+              const displayRank = ranks[top3.length + idx]
               return (
                 <motion.div
                   key={player.username + idx}

@@ -272,7 +272,7 @@ const PyramidTeamRankRow = ({
             data-hot-streak={isHotStreak ? "true" : "false"}
             data-final-stretch={isFinalStretch ? "true" : "false"}
             aria-label={cardAria}
-            className="inline-flex shrink-0 items-center gap-1 rounded-full border border-[var(--border-hairline)] bg-[var(--surface)] px-3 py-1 font-display text-lg font-semibold text-[var(--game-fg)] tabular-nums"
+            className="inline-flex shrink-0 items-center gap-1 rounded-full border border-hairline bg-surface px-2 py-1 font-display text-sm font-semibold text-field-ink tabular-nums sm:text-lg lg:px-3"
           >
             <span className="sr-only">{progressAria}</span>
             {ratioAria ? <span className="sr-only">{ratioAria}</span> : null}
@@ -398,7 +398,7 @@ export const PyramidPresenterHud = ({
             data-testid="pyramid-rank-row-slot"
             className="pointer-events-none absolute z-20"
             style={{
-              top: "var(--experience-safe-top, 4.75rem)",
+              top: "var(--experience-safe-top, 0.75rem)",
               left: "var(--experience-safe-left, 0.75rem)",
               maxWidth:
                 "calc(100% - var(--experience-safe-left, 0.75rem) - var(--experience-safe-right, 0.75rem))",
@@ -417,7 +417,7 @@ export const PyramidPresenterHud = ({
             data-testid="pyramid-event-banner"
             className="pointer-events-auto absolute left-1/2 -translate-x-1/2"
             style={{
-              top: "var(--experience-safe-top, 4.75rem)",
+              top: "var(--experience-safe-top, 0.75rem)",
               zIndex: 25,
               width: "min(36rem, 90%)",
             }}

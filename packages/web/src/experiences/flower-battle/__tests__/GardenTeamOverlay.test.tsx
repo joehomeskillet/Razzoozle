@@ -102,6 +102,26 @@ describe("GardenTeamOverlay", () => {
     expect(readStyleValue(readSlotStyle(html, 1), "top")).toBeCloseTo(80)
   })
 
+  it("uses one complete set of anchors while the scene catches up with four teams", () => {
+    const viewport = { width: 1920, height: 1080 }
+    let positions = [0.12, 0.88]
+    const scene = {
+      updateLayout: vi.fn(),
+      destroy: vi.fn(),
+      getPlotAnchors: () => positions.map((x, index) => ({ index, x: x * viewport.width, y: 820 })),
+      getLetterbox: () => ({ scale: 1, offsetX: 0, offsetY: 0, screen: viewport, logical: viewport }),
+    }
+    useGardenPixiApplication.mockReturnValue({ app: null, isReady: true, error: null, scene })
+    const lefts = () => {
+      const roster = ["blue", "green", "red", "yellow"].map((name) => ({ ...teams[0]!, name }))
+      const html = renderToStaticMarkup(<GardenTeamOverlay teams={roster} viewport={viewport} />)
+      return roster.map((_, i) => readStyleValue(readSlotStyle(html, i), "left"))
+    }
+    expect(new Set(lefts()).size).toBe(4)
+    positions = [0.15, 0.35, 0.65, 0.85]
+    expect(lefts()).toEqual([8, 28, 58, 78])
+  })
+
   it("keeps the overlay below presenter HUD chrome", () => {
     useGardenPixiApplication.mockReturnValue({
       app: null,
