@@ -200,7 +200,9 @@
     "tapHint": "Toca cada palabra para seleccionar su parte del discurso",
     "disableTokenLabel": "Desactivar palabra",
     "enableTokenLabel": "Activar palabra",
-    "allTokensDisabledError": "Debe haber al menos una palabra activa"
+    "allTokensDisabledError": "Debe haber al menos una palabra activa",
+    "tokensOutdated": "La lista de palabras ya no coincide con la oración.",
+    "rebuildTokens": "Volver a generar la lista de palabras"
   },
   "editor": {
     "testPlay": "Prueba",

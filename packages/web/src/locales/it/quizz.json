@@ -200,7 +200,9 @@
     "tapHint": "Tocca ogni parola per selezionare la sua parte del discorso",
     "disableTokenLabel": "Disabilita parola",
     "enableTokenLabel": "Abilita parola",
-    "allTokensDisabledError": "Almeno una parola deve essere attiva"
+    "allTokensDisabledError": "Almeno una parola deve essere attiva",
+    "tokensOutdated": "L’elenco di parole non corrisponde più alla frase.",
+    "rebuildTokens": "Ricrea l’elenco di parole"
   },
   "editor": {
     "testPlay": "Prova",

@@ -200,7 +200,9 @@
     "tapHint": "Appuie sur chaque mot pour sélectionner sa partie du discours",
     "disableTokenLabel": "Désactiver le mot",
     "enableTokenLabel": "Activer le mot",
-    "allTokensDisabledError": "Au moins un mot doit être actif"
+    "allTokensDisabledError": "Au moins un mot doit être actif",
+    "tokensOutdated": "La liste de mots ne correspond plus à la phrase.",
+    "rebuildTokens": "Recréer la liste de mots"
   },
   "editor": {
     "testPlay": "Test",
