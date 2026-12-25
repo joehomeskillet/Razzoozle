@@ -103,8 +103,18 @@ describe("ExperienceCanvasHost initial render quality", () => {
       expected: "high",
     },
     {
-      label: "weak CPU without deviceMemory (Safari / older mobile)",
+      label: "four cores without deviceMemory (iPad, school laptop)",
       navigator: { hardwareConcurrency: 4 },
+      expected: "medium",
+    },
+    {
+      label: "two reported cores without deviceMemory",
+      navigator: { hardwareConcurrency: 2 },
+      expected: "medium",
+    },
+    {
+      label: "two cores with plenty of memory",
+      navigator: { hardwareConcurrency: 2, deviceMemory: 8 },
       expected: "low",
     },
     {

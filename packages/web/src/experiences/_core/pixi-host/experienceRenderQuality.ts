@@ -44,18 +44,14 @@ export function readExperienceHardwareHints(): ExperienceHardwareHints {
 export function detectInitialExperienceRenderQuality(
   hints: ExperienceHardwareHints = readExperienceHardwareHints(),
 ): ExperienceRenderQuality {
-  if (hints.saveData) return "low"
-  if (typeof hints.deviceMemory === "number" && hints.deviceMemory <= 2) {
+  const { deviceMemory, hardwareConcurrency = Infinity, saveData } = hints
+  if (saveData) return "low"
+  // Browsers without `deviceMemory` may report fewer cores than there are, so
+  // two cores alone do not mark a device as weak.
+  if (deviceMemory !== undefined && (deviceMemory <= 2 || hardwareConcurrency <= 2)) {
     return "low"
   }
-  if (
-    typeof hints.hardwareConcurrency === "number" &&
-    hints.hardwareConcurrency <= 4
-  ) {
-    return "low"
-  }
-  if (typeof hints.deviceMemory === "number" && hints.deviceMemory <= 4) {
-    return "medium"
-  }
+  // Four cores is a common classroom laptop or tablet: fine, but not lavish.
+  if ((deviceMemory ?? Infinity) <= 4 || hardwareConcurrency <= 4) return "medium"
   return "high"
 }
