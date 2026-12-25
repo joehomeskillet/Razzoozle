@@ -9,6 +9,7 @@ import { buildJoinUrl } from "@razzoozle/web/features/game/utils/joinUrl"
 import { useOnClickOutside } from "@razzoozle/web/hooks/useOnClickOutside"
 import { Pause, Play, QrCode, X } from "lucide-react"
 import QRCode from "@razzoozle/web/components/QRCode"
+import type { MouseEvent } from "react"
 import { useLayoutEffect, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 
@@ -23,6 +24,8 @@ const RejoinQrDialog = ({ inviteCode, statusName }: Props) => {
   const mode = experienceTransition?.mode
   const { t } = useTranslation()
   const [qrOpen, setQrOpen] = useState(false)
+  const [pausePending, setPausePending] = useState(false)
+  const pausePendingRef = useRef(false)
   const qrContentRef = useRef<HTMLDivElement>(null)
   const closeRef = useRef<HTMLButtonElement>(null)
 
@@ -39,11 +42,20 @@ const RejoinQrDialog = ({ inviteCode, statusName }: Props) => {
       closeRef.current?.focus({ preventScroll: true })
     }
   }, [qrOpen, canChangePause])
-  const pauseGame = () => {
-    void sendCommand(EVENTS.MANAGER.PAUSE_GAME, { gameId: gameId ?? undefined })
-  }
-  const resumeGame = () => {
-    void sendCommand(EVENTS.MANAGER.RESUME_GAME, { gameId: gameId ?? undefined })
+  const changePause = async (event: MouseEvent<HTMLButtonElement>) => {
+    if (!qrOpen || pausePendingRef.current || event.detail > 1) return
+
+    pausePendingRef.current = true
+    setPausePending(true)
+    try {
+      await sendCommand(
+        isPaused ? EVENTS.MANAGER.RESUME_GAME : EVENTS.MANAGER.PAUSE_GAME,
+        { gameId: gameId ?? undefined },
+      )
+    } finally {
+      pausePendingRef.current = false
+      setPausePending(false)
+    }
   }
 
   return (
@@ -103,7 +115,8 @@ const RejoinQrDialog = ({ inviteCode, statusName }: Props) => {
                     size="sm"
                     className="min-h-11 px-5"
                     disabled={!qrOpen}
-                    onClick={resumeGame}
+                    aria-disabled={pausePending}
+                    onClick={changePause}
                   >
                     <Play className="size-5" aria-hidden />
                     {t("game:pause.resumeGame")}
@@ -114,7 +127,8 @@ const RejoinQrDialog = ({ inviteCode, statusName }: Props) => {
                     size="sm"
                     className="min-h-11 px-5"
                     disabled={!qrOpen}
-                    onClick={pauseGame}
+                    aria-disabled={pausePending}
+                    onClick={changePause}
                   >
                     <Pause className="size-5" aria-hidden />
                     {t("game:pause.pauseGame")}

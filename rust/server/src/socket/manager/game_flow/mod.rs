@@ -368,9 +368,8 @@ fn register_start_game(socket: &SocketRef, ctx: HandlerCtx) {
 /// (same ownership gate as START_GAME / PAUSE_GAME). A non-host emit is
 /// silently ignored (no state change, no emit).
 ///
-/// FIX 8 (immediacy): when setAuto(true) arrives during SHOW_RESULT, arm the
-/// same auto-advance that would have fired had auto-mode been on at reveal time
-/// (delay = AUTO_RESULT_MS). Mirrors Node auto-mode.ts applyAutoMode / scheduleAuto.
+/// The lifecycle owns the timer. A live result gets a fresh player countdown
+/// when auto is enabled.
 ///
 /// REVISION (smoke-fail): Mirrors Node's getManagerGame fallback (handlers/game.ts:310):
 /// resolve by payload.gameId when present; when absent/unknown, fall back to the game
@@ -463,82 +462,20 @@ fn register_set_auto(socket: &SocketRef, ctx: HandlerCtx) {
                     game.auto_mode = auto_flag;
                     info!("auto_mode set to {} for game {}", game.auto_mode, game_id);
 
-                    if !was_auto && game.auto_mode {
-                        let current_phase = game.engine.phase;
-
-                        match current_phase {
-                            GamePhase::ShowResult => {
-                                // Re-send cached SHOW_RESULT with autoAdvanceMs so clients
-                                // already on the result screen get a countdown (FIX 9).
-                                // Under the lock that read the phase: later, it could
-                                // cover the next question.
-                                // Per-player SHOW_RESULT stays raw (personalized — not manager status).
-                                for (socket_id, show_result_data) in &game.last_show_result_data {
-                                    let mut show_result_data = show_result_data.clone();
-                                    show_result_data.auto_advance_ms = Some(AUTO_RESULT_MS);
-                                    let status = GameStatus::ShowResult(show_result_data);
-                                    if let Ok(sid) = socket_id.parse() {
-                                        if let Some(sock) = ctx.io.get_socket(sid) {
-                                            sock.emit(constants::game::STATUS, &status).ok();
-                                        }
-                                    }
-                                }
-
-                                // FIX 8 (immediacy): arm auto-advance for THIS screen now.
-                                // Guard: only arm if no timer is pending (prevents duplicate timers).
-                                // Mirrors Node's guard at auto-mode.ts:172 (ctx.autoTimer === null).
-                                if game.auto_advance_task.is_none() {
-                                    let game_ref_clone = game_ref.clone();
-                                    let game_id_clone = game_id.clone();
-
-                                    let task = tokio::spawn(async move {
-                                        // CRITICAL: honour pause loops first (mirrors Node scheduleAuto line 86-98).
-                                        // Read paused and pause_notify under ONE lock to avoid lost wakeup.
-                                        loop {
-                                            let (paused, pause_notify) = {
-                                                let game = game_ref_clone.lock().unwrap();
-                                                (game.paused, game.pause_resume.clone())
-                                            };
-                                            if !paused {
-                                                break;
-                                            }
-                                            pause_notify.notified().await;
-                                        }
-
-                                        // Wait AUTO_RESULT_MS before firing the advance
-                                        tokio::time::sleep(Duration::from_millis(AUTO_RESULT_MS as u64)).await;
-
-                                        // Guard against races: check that auto-mode is still enabled
-                                        // and phase is still SHOW_RESULT before firing (mirrors Node line 115).
-                                        {
-                                            let game = game_ref_clone.lock().unwrap();
-                                            if !game.auto_mode || game.engine.phase != GamePhase::ShowResult {
-                                                return;
-                                            }
-                                        }
-
-                                        // Fire the advance by aborting the SHOW_RESULT dwell.
-                                        // request_abort returns false if phase doesn't match (already advanced),
-                                        // which is safe (the lifecycle loop will proceed normally).
-                                        lifecycle::request_abort(&game_ref_clone, GamePhase::ShowResult);
-                                    });
-
-                                    game.auto_advance_task = Some(task);
-                                    info!(
-                                        "auto-advance task armed for gameId={}, will fire in {}ms",
-                                        game_id_clone, AUTO_RESULT_MS
-                                    );
+                    if was_auto == game.auto_mode || game.paused {
+                        return Ok(());
+                    }
+                    game.pause_resume.notify_waiters();
+                    if game.auto_mode && game.engine.phase == GamePhase::ShowResult {
+                        for (socket_id, result) in &game.last_show_result_data {
+                            let mut result = result.clone();
+                            result.auto_advance_ms = Some(AUTO_RESULT_MS);
+                            if let Ok(sid) = socket_id.parse() {
+                                if let Some(sock) = ctx.io.get_socket(sid) {
+                                    sock.emit(constants::game::STATUS, &GameStatus::ShowResult(result)).ok();
                                 }
                             }
-                            GamePhase::ShowLeaderboard => {
-                                game.abort_phase(current_phase);
-                            }
-                            _ => {}
                         }
-                    } else if was_auto && !game.auto_mode {
-                        // setAuto(false): cancel any pending auto-advance timer (mirrors Node clearAuto)
-                        game.clear_auto_advance();
-                        info!("auto-advance task cancelled for gameId={}", game_id);
                     }
                     Ok(())
                 } else {

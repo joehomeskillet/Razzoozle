@@ -53,6 +53,7 @@ pub(crate) mod pyramid_items_emit;
 pub(crate) mod timing;
 use pyramid_items_emit::{emit_pyramid_item_grants, emit_pyramid_player_statuses};
 pub(crate) use timing::dwell_auto_or_manual;
+#[cfg(test)]
 pub use timing::request_abort;
 
 /// 3-2-1 intro before Q1 (node: `io.emit(START_COOLDOWN)` + `cooldown.start(3)`).
@@ -74,18 +75,18 @@ const PER_ROUND_RECAP_ENABLED: bool = false;
 
 /// END_GAME removes the game without waking its timers. Keep the original
 /// deadline and abort notification across checks, including a manual dwell.
-async fn wait_in_game(
+async fn wait_in_game<T>(
     registry: &RwLock<GameRegistry>,
     game_id: &str,
-    wait: impl std::future::Future<Output = ()>,
-) {
+    wait: impl std::future::Future<Output = T>,
+) -> Option<T> {
     tokio::pin!(wait);
-    while tokio::time::timeout(Duration::from_secs(1), &mut wait)
-        .await
-        .is_err()
-    {
+    loop {
+        if let Ok(result) = tokio::time::timeout(Duration::from_secs(1), &mut wait).await {
+            return Some(result);
+        }
         if registry.read().await.get_game_by_id(game_id).is_none() {
-            return;
+            return None;
         }
     }
 }
@@ -102,8 +103,10 @@ async fn active_round<'a>(
     tokio::sync::RwLockReadGuard<'a, GameRegistry>,
     std::sync::MutexGuard<'a, Game>,
 )> {
+    let resumed = game_ref.lock().unwrap().pause_resume.clone();
     loop {
-        let resume = {
+        let wake = resumed.notified();
+        {
             let registry = registry.read().await;
             if !Arc::ptr_eq(&registry.get_game_by_id(game_id)?, game_ref) {
                 return None;
@@ -115,9 +118,35 @@ async fn active_round<'a>(
             if !game.paused {
                 return Some((registry, game));
             }
-            game.pause_resume.clone()
-        };
-        wait_in_game(registry, game_id, resume.notified()).await;
+        }
+        wait_in_game(registry, game_id, wake).await?;
+    }
+}
+
+/// Keep the phase and auto mode under the same lock as the transition.
+async fn dwell_in_round<'a>(
+    registry: &'a RwLock<GameRegistry>,
+    game_ref: &'a Arc<Mutex<Game>>,
+    game_id: &str,
+    index: usize,
+    phase: GamePhase,
+    abort: Arc<Notify>,
+    auto_secs: i32,
+) -> Option<(
+    tokio::sync::RwLockReadGuard<'a, GameRegistry>,
+    std::sync::MutexGuard<'a, Game>,
+)> {
+    loop {
+        let manual = wait_in_game(
+            registry,
+            game_id,
+            dwell_auto_or_manual(game_ref, auto_secs, abort.clone()),
+        )
+        .await?;
+        let (active, game) = active_round(registry, game_ref, game_id, index, phase).await?;
+        if manual || game.auto_mode {
+            return Some((active, game));
+        }
     }
 }
 
@@ -136,6 +165,14 @@ async fn open_question(
     game_id: &str,
     index: usize,
 ) -> Option<Arc<Notify>> {
+    let reading_was_announced = {
+        let game = game_ref.lock().unwrap();
+        game.engine.phase == GamePhase::ShowQuestion
+            && (game.paused || game.deadline_instant.is_some())
+    };
+    if reading_was_announced {
+        return open_answer_window(io, registry, game_ref, game_id, index).await;
+    }
     let show_data = {
         let mut game = game_ref.lock().unwrap();
         // Fresh question → clear per-round confidence votes/outcomes (WP conf-1).
@@ -231,6 +268,16 @@ async fn open_question(
         emit_plugin_lifecycle(io, game_id, "onQuestionShown", "SHOW_QUESTION");
     }
 
+    open_answer_window(io, registry, game_ref, game_id, index).await
+}
+
+async fn open_answer_window(
+    io: &SocketIo,
+    registry: &RwLock<GameRegistry>,
+    game_ref: &Arc<Mutex<Game>>,
+    game_id: &str,
+    index: usize,
+) -> Option<Arc<Notify>> {
     // One lock from opening to sending: manager:adjustTimer moves the deadline of an
     // open question, and the one sent here must not replace its new one.
     let (question, abort) = {
@@ -244,7 +291,7 @@ async fn open_question(
                     _ => break (active, game),
                 }
             };
-            wait_in_game(registry, game_id, tokio::time::sleep_until(deadline)).await;
+            wait_in_game(registry, game_id, tokio::time::sleep_until(deadline)).await?;
         };
         let server_now_ms = timing::now_ms();
         game.engine.set_clock_ms(server_now_ms);
@@ -595,195 +642,249 @@ async fn run_lifecycle_from(
         emit_post_reveal_resolution(&io, &game_ref, &game_id);
         result_resolution_window.complete();
 
-        // RESULT dwell: host betrachtet die Result-Screens (SHOW_RESULT/SHOW_RESPONSES)
-        // before the leaderboard. The abort Notify was armed WITH the reveal
-        // above, so no showLeaderboard signal can be lost in the reveal window.
-        wait_in_game(
-            &registry,
-            &game_id,
-            dwell_auto_or_manual(&game_ref, 3600, RESULT_DWELL_SECS, abort_result),
-        )
-        .await;
-
-        // SHOW_ROUND_RECAP: per-round awards screen (manager-only), one per round except the last.
-        // Inserted between RESULT dwell and SHOW_LEADERBOARD, executed only if temp_round_recap
-        // is populated (done by reveal_helpers). After recap dwell, temp_round_recap is cleared.
-        let should_show_recap = {
-            let game = game_ref.lock().unwrap();
-            let is_last_round =
-                game.engine.current_question_index + 1 == game.engine.quiz.questions.len();
-            PER_ROUND_RECAP_ENABLED
-                && !is_last_round
-                && game.temp_round_recap.is_some()
-                && !game.temp_round_recap.as_ref().unwrap().is_empty()
-        };
-
-        if should_show_recap {
-            // Set phase to ShowRoundRecap and emit to manager (+ experience mirror).
-            // The abort for the recap dwell is armed under the same lock: a late
-            // click on the result screen would otherwise end the recap unseen.
-            let abort_recap = {
-                let Some((_active, mut game)) =
-                    active_round(&registry, &game_ref, &game_id, index, GamePhase::ShowResult)
-                        .await
-                else {
-                    return;
-                };
-                let abort = game.arm_abort();
-                game.engine.phase = GamePhase::ShowRoundRecap;
-                game.last_show_result_data.clear();
-                game.last_show_result_data.clear();
-                let recap_data = game.temp_round_recap.clone().unwrap_or_default();
-                drop(game);
-
-                send_status_to_manager(
-                    &io,
-                    &game_ref,
-                    &game_id,
-                    &GameStatus::ShowRoundRecap(ShowRoundRecapData {
-                        round_recap: recap_data,
-                    }),
-                );
-                abort
-            };
-
-            // Dwell on the recap screen (manual or auto mode)
-            dwell_auto_or_manual(&game_ref, 3600, RESULT_DWELL_SECS, abort_recap).await;
-
-            // WP-H gap 5: do NOT clear temp_round_recap here. Node's showLeaderboard()
-            // still reads ctx.tempRoundRecap on the SECOND call (after the round-recap
-            // diversion) to attach it to SHOW_LEADERBOARD (leaderboard-flow.ts:249-251),
-            // only clearing it AFTER that emit (line 256). Clearing it here made it
-            // None by the time the SHOW_LEADERBOARD block below reads it, so the
-            // manager's leaderboard screen never carried roundRecap.
-            {
-                let mut game = game_ref.lock().unwrap();
-                // Transition phase back to ShowResult so leaderboard_view() can proceed normally
-                game.engine.phase = GamePhase::ShowResult;
-            }
-        }
-
-        // Leaderboard-Notify unter demselben Lock wie den phase-flip armen (L105-Race:
-        // ein request_abort der phase==ShowLeaderboard sieht, landet garantiert auf DIESEM
-        // Notify, ein verspaeteter Klick auf den Ergebnisbildschirm nie).
-        let (abort_leaderboard, leaderboard_result, phase_after_leaderboard) = {
-            let Some((_active, mut game)) =
-                active_round(&registry, &game_ref, &game_id, index, GamePhase::ShowResult).await
-            else {
-                return;
-            };
-            let abort = game.arm_abort();
-            let result = game.engine.leaderboard_view();
-            let phase = game.engine.phase;
-            (abort, result, phase)
-        };
-        let leaderboard_data = match leaderboard_result {
-            Ok(data) => data,
-            Err(e) => {
-                // Already advanced/finished via another path (e.g. manager:abortQuiz) — stop,
-                // but LOUDLY: a silent return here is exactly what made past driver deaths
-                // invisible in the logs.
-                warn!(
-                    "Lifecycle stopping before leaderboard: gameId={}, err={}",
-                    game_id, e
-                );
-                return;
-            }
-        };
-
-        // Last round: leaderboard_view() (engine/state.rs) already transitioned
-        // straight to FINISHED (mirrors round-manager.ts showLeaderboard()
-        // skipping the intermediate SHOW_LEADERBOARD screen on the last
-        // question). Persist result and stop — no leaderboard dwell,
-        // no next_or_finish() call (which would reject: phase is no longer
-        // ShowLeaderboard).
-        if phase_after_leaderboard == GamePhase::Finished {
-            flower_battle_tick::finish_once(&io, &game_ref, &game_id, Some(&registry)).await;
-            return;
-        }
-
-        // Emit SHOW_LEADERBOARD to manager socket only
-        // Augment payload with auto_advance_ms and round_recap from Game state
         let classic = matches!(game_mode, None | Some(ExperienceMode::Classic));
-        let (auto_advance_ms, round_recap_opt, team_standings) = {
-            let game = game_ref.lock().unwrap();
-            let auto_ms = if classic && game.auto_mode {
-                Some(LEADERBOARD_DWELL_SECS * 1000)
-            } else {
-                None
-            };
-            let recap = game.temp_round_recap.clone();
-            (auto_ms, recap, payloads::team_standings(&game))
-        };
-
-        let augmented_leaderboard_data = razzoozle_protocol::status::ShowLeaderboardData {
-            old_leaderboard: leaderboard_data.old_leaderboard,
-            leaderboard: leaderboard_data.leaderboard,
-            team_standings,
-            auto_advance_ms,
-            round_recap: round_recap_opt,
-        };
-
-        send_status_to_manager(
+        let Some(abort) = show_round_leaderboard(
             &io,
+            &registry,
             &game_ref,
             &game_id,
-            &GameStatus::ShowLeaderboard(augmented_leaderboard_data),
-        );
-        emit_plugin_lifecycle(&io, &game_id, "onLeaderboard", "SHOW_LEADERBOARD");
-        // Node parity (leaderboard-flow.ts:256): tempRoundRecap is cleared only
-        // AFTER SHOW_LEADERBOARD has consumed it, so the round-recap dwell above
-        // (which runs BEFORE this point) never sees it stale.
-        game_ref.lock().unwrap().temp_round_recap = None;
+            index,
+            classic,
+            abort_result,
+        )
+        .await
+        else {
+            return;
+        };
+        let Some(next) = advance_from_leaderboard(
+            &io,
+            &registry,
+            &game_ref,
+            &game_id,
+            index,
+            classic.then_some(abort),
+        )
+        .await
+        else {
+            return;
+        };
+        index = next;
+    }
+}
 
-        // Leaderboard dwell: host may cut it short via manager:nextQuestion.
-        // Notify already armed before leaderboard_view() phase flip (L105-Race safe).
-        if classic {
-            wait_in_game(
-                &registry,
-                &game_id,
-                dwell_auto_or_manual(&game_ref, 3600, LEADERBOARD_DWELL_SECS, abort_leaderboard),
+async fn show_round_leaderboard(
+    io: &SocketIo,
+    registry: &RwLock<GameRegistry>,
+    game_ref: &Arc<Mutex<Game>>,
+    game_id: &str,
+    index: usize,
+    classic: bool,
+    abort_result: Arc<Notify>,
+) -> Option<Arc<Notify>> {
+    // SHOW_ROUND_RECAP: per-round awards screen (manager-only), one per round except the last.
+    // Inserted between RESULT dwell and SHOW_LEADERBOARD, executed only if temp_round_recap
+    // is populated (done by reveal_helpers). After recap dwell, temp_round_recap is cleared.
+    let should_show_recap = {
+        let game = game_ref.lock().unwrap();
+        let is_last_round =
+            game.engine.current_question_index + 1 == game.engine.quiz.questions.len();
+        PER_ROUND_RECAP_ENABLED
+            && !is_last_round
+            && game.temp_round_recap.is_some()
+            && !game.temp_round_recap.as_ref().unwrap().is_empty()
+    };
+
+    if should_show_recap {
+        // Set phase to ShowRoundRecap and emit to manager (+ experience mirror).
+        // The abort for the recap dwell is armed under the same lock: a late
+        // click on the result screen would otherwise end the recap unseen.
+        let abort_recap = {
+            let (_active, mut game) = dwell_in_round(
+                registry,
+                game_ref,
+                game_id,
+                index,
+                GamePhase::ShowResult,
+                abort_result.clone(),
+                RESULT_DWELL_SECS,
             )
-            .await;
-        }
+            .await?;
+            let abort = game.arm_abort();
+            game.engine.phase = GamePhase::ShowRoundRecap;
+            game.last_show_result_data.clear();
+            game.last_show_result_data.clear();
+            let recap_data = game.temp_round_recap.clone().unwrap_or_default();
+            drop(game);
 
-        let next_phase = {
-            let Some((_active, mut game)) = active_round(
-                &registry,
-                &game_ref,
-                &game_id,
+            send_status_to_manager(
+                io,
+                game_ref,
+                game_id,
+                &GameStatus::ShowRoundRecap(ShowRoundRecapData {
+                    round_recap: recap_data,
+                }),
+            );
+            abort
+        };
+
+        // WP-H gap 5: do NOT clear temp_round_recap here. Node's showLeaderboard()
+        // still reads ctx.tempRoundRecap on the SECOND call (after the round-recap
+        // diversion) to attach it to SHOW_LEADERBOARD (leaderboard-flow.ts:249-251),
+        // only clearing it AFTER that emit (line 256). Clearing it here made it
+        // None by the time the SHOW_LEADERBOARD block below reads it, so the
+        // manager's leaderboard screen never carried roundRecap.
+        {
+            let (_active, mut game) = dwell_in_round(
+                registry,
+                game_ref,
+                game_id,
+                index,
+                GamePhase::ShowRoundRecap,
+                abort_recap,
+                RESULT_DWELL_SECS,
+            )
+            .await?;
+            // Transition phase back to ShowResult so leaderboard_view() can proceed normally
+            game.engine.phase = GamePhase::ShowResult;
+        }
+    }
+
+    // Leaderboard-Notify unter demselben Lock wie den phase-flip armen (L105-Race:
+    // ein request_abort der phase==ShowLeaderboard sieht, landet garantiert auf DIESEM
+    // Notify, ein verspaeteter Klick auf den Ergebnisbildschirm nie).
+    let (abort_leaderboard, leaderboard_result, phase_after_leaderboard) = {
+        let (_active, mut game) = if should_show_recap {
+            active_round(registry, game_ref, game_id, index, GamePhase::ShowResult).await?
+        } else {
+            dwell_in_round(
+                registry,
+                game_ref,
+                game_id,
+                index,
+                GamePhase::ShowResult,
+                abort_result,
+                RESULT_DWELL_SECS,
+            )
+            .await?
+        };
+        let abort = game.arm_abort();
+        let result = game.engine.leaderboard_view();
+        let phase = game.engine.phase;
+        (abort, result, phase)
+    };
+    let leaderboard_data = match leaderboard_result {
+        Ok(data) => data,
+        Err(e) => {
+            // Already advanced/finished via another path (e.g. manager:abortQuiz) — stop,
+            // but LOUDLY: a silent return here is exactly what made past driver deaths
+            // invisible in the logs.
+            warn!(
+                "Lifecycle stopping before leaderboard: gameId={}, err={}",
+                game_id, e
+            );
+            return None;
+        }
+    };
+
+    // Last round: leaderboard_view() (engine/state.rs) already transitioned
+    // straight to FINISHED (mirrors round-manager.ts showLeaderboard()
+    // skipping the intermediate SHOW_LEADERBOARD screen on the last
+    // question). Persist result and stop — no leaderboard dwell,
+    // no next_or_finish() call (which would reject: phase is no longer
+    // ShowLeaderboard).
+    if phase_after_leaderboard == GamePhase::Finished {
+        flower_battle_tick::finish_once(io, game_ref, game_id, Some(registry)).await;
+        return None;
+    }
+
+    // Emit SHOW_LEADERBOARD to manager socket only
+    // Augment payload with auto_advance_ms and round_recap from Game state
+    let (auto_advance_ms, round_recap_opt, team_standings) = {
+        let game = game_ref.lock().unwrap();
+        let auto_ms = if classic && game.auto_mode {
+            Some(LEADERBOARD_DWELL_SECS * 1000)
+        } else {
+            None
+        };
+        let recap = game.temp_round_recap.clone();
+        (auto_ms, recap, payloads::team_standings(&game))
+    };
+
+    let augmented_leaderboard_data = razzoozle_protocol::status::ShowLeaderboardData {
+        old_leaderboard: leaderboard_data.old_leaderboard,
+        leaderboard: leaderboard_data.leaderboard,
+        team_standings,
+        auto_advance_ms,
+        round_recap: round_recap_opt,
+    };
+
+    send_status_to_manager(
+        io,
+        game_ref,
+        game_id,
+        &GameStatus::ShowLeaderboard(augmented_leaderboard_data),
+    );
+    emit_plugin_lifecycle(io, game_id, "onLeaderboard", "SHOW_LEADERBOARD");
+    // Node parity (leaderboard-flow.ts:256): tempRoundRecap is cleared only
+    // AFTER SHOW_LEADERBOARD has consumed it, so the round-recap dwell above
+    // (which runs BEFORE this point) never sees it stale.
+    game_ref.lock().unwrap().temp_round_recap = None;
+    Some(abort_leaderboard)
+}
+
+async fn advance_from_leaderboard(
+    io: &SocketIo,
+    registry: &RwLock<GameRegistry>,
+    game_ref: &Arc<Mutex<Game>>,
+    game_id: &str,
+    index: usize,
+    abort: Option<Arc<Notify>>,
+) -> Option<usize> {
+    let next_phase = {
+        let (_active, mut game) = if let Some(abort) = abort {
+            dwell_in_round(
+                registry,
+                game_ref,
+                game_id,
+                index,
+                GamePhase::ShowLeaderboard,
+                abort,
+                LEADERBOARD_DWELL_SECS,
+            )
+            .await?
+        } else {
+            active_round(
+                registry,
+                game_ref,
+                game_id,
                 index,
                 GamePhase::ShowLeaderboard,
             )
-            .await
-            else {
-                return;
-            };
-            game.engine.next_or_finish()
+            .await?
         };
-
-        match next_phase {
-            Ok(GamePhase::Finished) => {
-                flower_battle_tick::finish_once(&io, &game_ref, &game_id, Some(&registry)).await;
-                return;
-            }
-            Ok(GamePhase::ShowQuestion) => {
-                index = game_ref.lock().unwrap().engine.current_question_index;
-            }
-            Ok(other) => {
-                warn!(
-                    "Lifecycle stopping: next_or_finish returned unexpected phase {:?} for gameId={}",
-                    other, game_id
-                );
-                return;
-            }
-            Err(e) => {
-                warn!(
-                    "Lifecycle stopping: next_or_finish rejected for gameId={}: {}",
-                    game_id, e
-                );
-                return;
-            }
+        game.engine
+            .next_or_finish()
+            .map(|phase| (phase, game.engine.current_question_index))
+    };
+    match next_phase {
+        Ok((GamePhase::Finished, _)) => {
+            flower_battle_tick::finish_once(io, game_ref, game_id, Some(registry)).await;
+            None
+        }
+        Ok((GamePhase::ShowQuestion, index)) => Some(index),
+        Ok((phase, _)) => {
+            warn!(
+                "Lifecycle stopping: next_or_finish returned unexpected phase {:?} for gameId={}",
+                phase, game_id
+            );
+            None
+        }
+        Err(error) => {
+            warn!(
+                "Lifecycle stopping: next_or_finish rejected for gameId={}: {}",
+                game_id, error
+            );
+            None
         }
     }
 }
@@ -997,17 +1098,13 @@ pub async fn resume_game_lifecycle(
     registry: Arc<RwLock<GameRegistry>>,
     plan: crate::state::snapshot::ResumePlan,
 ) {
+    let Some(game_ref) = registry.read().await.get_game_by_id(&plan.game_id) else {
+        return;
+    };
     if plan.finish_now {
         // Post-reveal on the last question, or finished without a broadcast on
         // record: the game is effectively over — drive straight to FINISHED
         // instead of re-opening/double-counting it.
-        let game_ref = {
-            let reg = registry.read().await;
-            match reg.get_game_by_id(&plan.game_id) {
-                Some(g) => g,
-                None => return,
-            }
-        };
         {
             let mut game = game_ref.lock().unwrap();
             game.engine.phase = GamePhase::Finished;
@@ -1020,11 +1117,59 @@ pub async fn resume_game_lifecycle(
         return;
     }
 
+    let (phase, abort, classic) = {
+        let game = game_ref.lock().unwrap();
+        (
+            game.engine.phase,
+            game.cooldown_abort.clone(),
+            matches!(
+                game.selected_modes.experience_mode,
+                None | Some(ExperienceMode::Classic)
+            ),
+        )
+    };
+    let mut index = plan.start_index;
+    if let Some(abort) = abort {
+        let leaderboard_abort = match phase {
+            GamePhase::ShowResult => {
+                let Some(abort) = show_round_leaderboard(
+                    &io,
+                    &registry,
+                    &game_ref,
+                    &plan.game_id,
+                    index,
+                    classic,
+                    abort,
+                )
+                .await
+                else {
+                    return;
+                };
+                classic.then_some(abort)
+            }
+            GamePhase::ShowLeaderboard => Some(abort),
+            _ => return,
+        };
+        let Some(next) = advance_from_leaderboard(
+            &io,
+            &registry,
+            &game_ref,
+            &plan.game_id,
+            index,
+            leaderboard_abort,
+        )
+        .await
+        else {
+            return;
+        };
+        index = next;
+    }
+
     info!(
         "Resuming restored game lifecycle: gameId={}, startIndex={}",
-        plan.game_id, plan.start_index
+        plan.game_id, index
     );
-    run_lifecycle_from(io, registry, plan.game_id, plan.start_index, false).await;
+    run_lifecycle_from(io, registry, plan.game_id, index, false).await;
 }
 
 #[cfg(test)]

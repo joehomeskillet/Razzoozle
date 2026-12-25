@@ -2,7 +2,7 @@ use crate::socket::lifecycle::PendingGameResult;
 use crate::state::{AnswerWindow, Game, GameRegistry, PlayerItemInventory, PyramidSpawnState};
 use razzoozle_engine::state::GamePhase;
 use razzoozle_protocol::experience::FinalResultsProjection;
-use razzoozle_protocol::status::ScoringMode;
+use razzoozle_protocol::status::{GameStatus, ScoringMode, Status};
 use serde::Deserialize;
 use std::fs;
 use std::io::Write;
@@ -39,7 +39,29 @@ use tracing::{info, warn};
 // v16: Persist answer randomization (older snapshots default to false), and
 // playerIdentifierHashes keeps student IDs separate from the wire roster.
 // v17: Persist missed scored questions. Older snapshots have no missed counter.
-const SNAPSHOT_VERSION: u32 = 17;
+// v18: Persist pauses. Earlier servers would automatically advance a paused round.
+const SNAPSHOT_VERSION: u32 = 18;
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct SavedPause {
+    status: GameStatus,
+    #[serde(default)]
+    reading_left: Option<Duration>,
+}
+
+impl SavedPause {
+    fn from_snapshot(snap: &serde_json::Value) -> Option<(GamePhase, Self)> {
+        let pause = Self::deserialize(snap.get("pausedState")?).ok()?;
+        let phase = match (snap.get("phase")?.as_str()?, &pause.status) {
+            ("SHOW_QUESTION", GameStatus::ShowQuestion(_)) => GamePhase::ShowQuestion,
+            ("SHOW_RESULT", GameStatus::ShowResponses(_)) => GamePhase::ShowResult,
+            ("SHOW_LEADERBOARD", GameStatus::ShowLeaderboard(_)) => GamePhase::ShowLeaderboard,
+            _ => return None,
+        };
+        Some((phase, pause))
+    }
+}
 
 /// Get the snapshot directory path. Uses CONFIG_PATH env var or falls back to relative path.
 pub fn snapshot_dir() -> PathBuf {
@@ -254,6 +276,15 @@ pub fn game_to_snapshot(game: &Game) -> serde_json::Value {
         snapshot["consoleDetachedAtMs"] = detached_at_ms.into();
     }
     // Set these separately: the json! literal above is at the macro recursion limit.
+    if let Some((status, reading_left)) = &game.paused_state {
+        snapshot["pausedState"] = serde_json::json!({
+            "status": status,
+            "readingLeft": reading_left,
+        });
+        if game.engine.phase == GamePhase::ShowResult {
+            snapshot["pausedPlayerResults"] = serde_json::json!(game.last_show_result_data);
+        }
+    }
     snapshot["randomizeAnswers"] = serde_json::Value::Bool(game.engine.randomize_answers);
     // Additive without a version bump: older servers ignore the key, and
     // snapshots without it restore a zero balance.
@@ -969,6 +1000,13 @@ fn game_from_snapshot_with_version(
             uuid::Uuid::new_v4().to_string()
         });
 
+    let paused_state = SavedPause::from_snapshot(snap).map(|(phase, pause)| {
+        engine.phase = phase;
+        if let GameStatus::ShowQuestion(data) = &pause.status {
+            engine.current_display_order = data.display_order.clone();
+        }
+        (pause.status, pause.reading_left)
+    });
     let player_cap_value = selected_modes.participant_cap.map(|u| u as usize);
     let mut game = Game {
         game_id,
@@ -1004,8 +1042,9 @@ fn game_from_snapshot_with_version(
         server_seq: 0,
         auto_mode,
         cooldown_abort: None,
-        paused: false,
-        paused_state: None,
+        paused: paused_state.is_some(),
+        paused_state,
+        paused_at_ms: None,
         last_manager_status: None,
         last_display_status: None,
         terminal_view: snap
@@ -1026,10 +1065,12 @@ fn game_from_snapshot_with_version(
         interrupted_question: answer_window.filter(|window| window.remaining_ms > 0),
         window_participants,
         pause_resume: std::sync::Arc::new(tokio::sync::Notify::new()),
-        last_show_result_data: std::collections::HashMap::new(),
+        last_show_result_data: snap
+            .get("pausedPlayerResults")
+            .and_then(|results| serde_json::from_value(results.clone()).ok())
+            .unwrap_or_default(),
         answer_count_push_pending: false,
         bot_manager: Some(Arc::new(crate::bot::BotManager::new())),
-        auto_advance_task: None,
         temp_round_recap: None,
         shuffled_chunks: None,
         shuffled_items: None,
@@ -1105,20 +1146,36 @@ fn game_from_snapshot_with_version(
         }
     }
 
-    // Restore last manager status if present
+    // Older snapshots only saved the PAUSED screen, without a resumable pause.
     if let Some(status_obj) = snap.get("lastManagerStatus") {
         if let (Some(name_val), Some(data)) = (status_obj.get("name"), status_obj.get("data")) {
-            if let Ok(status) = serde_json::from_value(name_val.clone()) {
+            if let Some(status) = Status::deserialize(name_val)
+                .ok()
+                .filter(|status| *status != Status::Paused || game.paused)
+            {
                 game.last_manager_status = Some((status, data.clone()));
             }
         }
     }
     if let Some(status_obj) = snap.get("lastDisplayStatus") {
         if let (Some(name_val), Some(data)) = (status_obj.get("name"), status_obj.get("data")) {
-            if let Ok(status) = serde_json::from_value(name_val.clone()) {
+            if let Some(status) = Status::deserialize(name_val)
+                .ok()
+                .filter(|status| *status != Status::Paused || game.paused)
+            {
                 game.last_display_status = Some((status, data.clone()));
             }
         }
+    }
+
+    if game.paused
+        && matches!(
+            game.engine.phase,
+            GamePhase::ShowResult | GamePhase::ShowLeaderboard
+        )
+    {
+        // Accept a confirmed click even if it arrives before the restored task polls.
+        game.arm_abort();
     }
 
     Some(game)
@@ -1190,6 +1247,13 @@ pub fn resume_plan_from_snapshot(snap: &serde_json::Value) -> Option<ResumePlan>
         .map(|a| a.len())
         .unwrap_or(0);
 
+    if SavedPause::from_snapshot(snap).is_some() {
+        return Some(ResumePlan {
+            game_id,
+            start_index: index,
+            finish_now: false,
+        });
+    }
     match phase {
         "SHOW_START" | "SHOW_QUESTION" | "SELECT_ANSWER" => Some(ResumePlan {
             game_id,
@@ -2019,10 +2083,10 @@ mod tests {
         );
     }
 
-    /// v17 adds the number of missed scored questions to the player recap.
+    /// v18 persists an active pause and its pre-pause screen.
     #[test]
     fn test_snapshot_version() {
-        assert_eq!(SNAPSHOT_VERSION, 17);
+        assert_eq!(SNAPSHOT_VERSION, 18);
     }
 
     fn restore_single_game_from_envelope(envelope: &serde_json::Value) -> Game {

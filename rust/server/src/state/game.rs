@@ -17,7 +17,6 @@ use std::collections::{HashMap, HashSet};
 use std::sync::atomic::AtomicI32;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
-use tokio::task::JoinHandle;
 use tracing::warn;
 use uuid::Uuid;
 
@@ -208,6 +207,7 @@ pub struct Game {
     pub paused: bool,
     // Status to replay and remaining reading time, if paused before answers open.
     pub paused_state: Option<(GameStatus, Option<Duration>)>,
+    pub paused_at_ms: Option<i64>,
     // Last status broadcast to the manager room (mirrors Node's lastBroadcastStatus),
     // replayed on manager:reconnect so status.data is not an empty object.
     pub last_manager_status: Option<(Status, serde_json::Value)>,
@@ -252,7 +252,7 @@ pub struct Game {
     // the reveal exactly they count for FlowerBattle growth, whoever is connected
     // by then. `None`: whoever is connected at the reveal.
     pub window_participants: Option<HashSet<String>>,
-    // Wakes lifecycle dwell pause-loops on resume (separate from cooldown_abort).
+    // Wakes lifecycle waits on resume or an auto mode change.
     pub pause_resume: Arc<tokio::sync::Notify>,
     // Per-player SHOW_RESULT payloads cached at reveal time — used by setAuto to
     // re-emit with autoAdvanceMs when auto-mode is toggled mid-result-screen.
@@ -269,11 +269,6 @@ pub struct Game {
     pub answer_count_push_pending: bool,
     // Sim-mode bot answer scheduler (None until first bot is added).
     pub bot_manager: Option<Arc<BotManager>>,
-    // Pending auto-advance task spawned when setAuto(true) is called during
-    // SHOW_RESULT. The task sleeps for AUTO_RESULT_MS then calls request_abort
-    // to wake the lifecycle loop. None while no auto-advance is armed (mirrors
-    // Node's autoTimer). Cancelled on setAuto(false) or when phase changes.
-    pub auto_advance_task: Option<JoinHandle<()>>,
     // W1-M2: Snapshotted mode selections at game creation time (scoring, team, klassen, end-screen).
     pub selected_modes: SelectedModes,
     // #477: per-game participant cap, already validated/clamped by
@@ -438,6 +433,7 @@ impl Game {
             cooldown_abort: None,
             paused: false,
             paused_state: None,
+            paused_at_ms: None,
             last_manager_status: None,
             last_display_status: None,
             terminal_view: None,
@@ -452,7 +448,6 @@ impl Game {
             last_show_result_data: HashMap::new(),
             answer_count_push_pending: false,
             bot_manager: None,
-            auto_advance_task: None,
             selected_modes: SelectedModes {
                 scoring_mode: None,
                 team_mode: None,
@@ -622,6 +617,12 @@ impl Game {
     fn replay_data(&self, status: &Status, mut data: serde_json::Value) -> serde_json::Value {
         if *status == Status::SelectAnswer {
             data["answeredCount"] = serde_json::json!(self.completed_player_count());
+        }
+        if *status == Status::ShowQuestion && self.engine.phase == GamePhase::ShowQuestion {
+            if let Some(deadline) = self.deadline_instant {
+                let remaining = deadline.saturating_duration_since(tokio::time::Instant::now());
+                data["cooldown"] = serde_json::json!(remaining.as_nanos().div_ceil(1_000_000_000));
+            }
         }
         Self::on_current_clock(data)
     }
@@ -861,10 +862,13 @@ impl Game {
                 let data = self.replay_data(&Status::SelectAnswer, data.clone());
                 (Self::status_wire_name(&Status::SelectAnswer), data)
             }
+            Some((Status::ShowQuestion, data)) => (
+                Self::status_wire_name(&Status::ShowQuestion),
+                self.replay_data(&Status::ShowQuestion, data.clone()),
+            ),
             Some((
                 status @ (Status::ShowStart
                 | Status::ShowPrepared
-                | Status::ShowQuestion
                 | Status::Finished
                 | Status::Wait),
                 data,
@@ -941,7 +945,7 @@ impl Game {
 
     /// [`Self::signal_abort`], but only in `expected_phase`. Returns whether it fired.
     pub fn abort_phase(&self, expected_phase: GamePhase) -> bool {
-        if self.engine.phase != expected_phase {
+        if self.paused || self.engine.phase != expected_phase {
             return false;
         }
         self.signal_abort();
@@ -1075,13 +1079,6 @@ impl Game {
     /// Update last_activity_ms to current time — prevents C4 reaper eviction of active games
     pub fn touch(&mut self) {
         self.last_activity_ms = get_now_ms();
-    }
-
-    /// Cancel any pending auto-advance task (mirrors Node's clearAuto).
-    pub fn clear_auto_advance(&mut self) {
-        if let Some(task) = self.auto_advance_task.take() {
-            task.abort();
-        }
     }
 
     /// Lobby ghost takeover (#83/#84 follow-up): mark_player_disconnected's
