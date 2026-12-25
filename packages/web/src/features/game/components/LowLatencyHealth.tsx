@@ -5,6 +5,7 @@ import {
   useSocket,
 } from "@razzoozle/web/features/game/contexts/socket-context"
 import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
+import { useOnClickOutside } from "@razzoozle/web/hooks/useOnClickOutside"
 import clsx from "clsx"
 import { Activity } from "lucide-react"
 import { useEffect, useRef, useState } from "react"
@@ -60,6 +61,58 @@ const LowLatencyHealth = () => {
   // True once we've ever received a health snapshot => low-latency mode is on.
   const seenRef = useRef(false)
   const [visible, setVisible] = useState(false)
+  const panelRef = useRef<HTMLDivElement>(null)
+  const triggerRef = useRef<HTMLButtonElement>(null)
+
+  useOnClickOutside({ ref: panelRef, handler: () => setOpen(false) })
+  useOnClickOutside({
+    ref: panelRef,
+    handler: () => setOpen(false),
+    eventType: "focusin",
+  })
+
+  useEffect(() => {
+    const onPopoverOpen = (e: Event) => {
+      if ((e as CustomEvent<string>).detail !== "low-latency-health") {
+        setOpen(false)
+      }
+    }
+    document.addEventListener("razzoozle:toolbar-popover-open", onPopoverOpen)
+    return () =>
+      document.removeEventListener("razzoozle:toolbar-popover-open", onPopoverOpen)
+  }, [])
+
+  useEffect(() => {
+    if (!open) return
+    if (
+      typeof document.dispatchEvent === "function" &&
+      typeof CustomEvent === "function"
+    ) {
+      document.dispatchEvent(
+        new CustomEvent("razzoozle:toolbar-popover-open", {
+          detail: "low-latency-health",
+        }),
+      )
+    }
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return
+      const active = document.activeElement
+      if (
+        active &&
+        active !== document.body &&
+        active !== document.documentElement &&
+        !panelRef.current?.contains(active)
+      ) {
+        return
+      }
+      e.preventDefault()
+      e.stopPropagation()
+      setOpen(false)
+      triggerRef.current?.focus()
+    }
+    document.addEventListener("keydown", onKeyDown)
+    return () => document.removeEventListener("keydown", onKeyDown)
+  }, [open])
 
   // Opt in to health snapshots for this game whenever (re)connected and we know
   // the gameId. A no-op on the server unless low-latency mode is enabled. Safe
@@ -119,13 +172,16 @@ const LowLatencyHealth = () => {
   const degraded = rttP95 > 250 || rejectedTotal > 0
 
   return (
-    <div className="relative">
+    <div className="relative" ref={panelRef}>
       <button
+        ref={triggerRef}
         type="button"
         onClick={() => setOpen((v) => !v)}
+        aria-expanded={open}
+        aria-controls="low-latency-health-popover"
         title={t("manager:lowLatency.title")}
         aria-label={t("manager:lowLatency.title")}
-        className="flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-md bg-white px-3 py-2 text-sm font-bold text-black hover:bg-gray-200"
+        className="flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-md bg-white px-3 py-2 text-sm font-bold text-black hover:bg-gray-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
       >
         <Activity className="size-4" />
         <span
@@ -137,7 +193,12 @@ const LowLatencyHealth = () => {
       </button>
 
       {open && (
-        <div className="absolute right-0 z-30 mt-2 w-72 max-w-[calc(100vw-1.5rem)] rounded-lg bg-[var(--surface)] p-3 text-sm text-[color:var(--game-fg)] shadow-xl">
+        <div
+          id="low-latency-health-popover"
+          role="region"
+          aria-label={t("manager:lowLatency.title")}
+          className="absolute right-0 z-30 mt-2 w-72 max-w-[calc(100vw-1.5rem)] rounded-lg bg-[var(--surface)] p-3 text-sm text-[color:var(--game-fg)] shadow-xl"
+        >
           <div className="mb-2 flex items-center justify-between">
             <span className="font-bold">{t("manager:lowLatency.title")}</span>
             <span className="text-[10px] text-[color:var(--game-fg)]/40">
