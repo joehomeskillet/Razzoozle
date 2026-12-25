@@ -776,12 +776,16 @@ describe("PlayerGamePage FLOWER_BATTLE handler wiring (FLB-T5)", () => {
       })
 
     it.each([
-      [STATUS.SHOW_QUESTION, {}],
-      [STATUS.SELECT_ANSWER, {}],
-      [STATUS.WAIT, closed],
-      [STATUS.FINISHED, {}],
-    ])("drops the offer when the missed question is in %s", (name, data) => {
-      playerStore.flowerBattlePowerup = { offer, selection: null }
+      [STATUS.SHOW_PREPARED, {}, { offer, selection: null }],
+      [STATUS.SHOW_QUESTION, {}, { offer, selection: null }],
+      [STATUS.SELECT_ANSWER, {}, { offer, selection: null }],
+      [STATUS.WAIT, closed, { offer, selection: null }],
+      // Result and leaderboard: the question and its target vote were missed.
+      [STATUS.WAIT, { text: "game:waitingToContinue" }, { offer, selection: null }],
+      [STATUS.WAIT, { text: "game:waitingToContinue" }, { offer: null, selection }],
+      [STATUS.FINISHED, {}, { offer, selection: null }],
+    ])("drops the stored vote when the game is in %s %o", (name, data, stored) => {
+      playerStore.flowerBattlePowerup = stored
       reconnectInto(name, data)
 
       expect(playerStore.receiveFlowerBattlePowerupApplied).toHaveBeenCalledExactlyOnceWith(
@@ -790,14 +794,19 @@ describe("PlayerGamePage FLOWER_BATTLE handler wiring (FLB-T5)", () => {
       )
     })
 
-    it.each([
-      [STATUS.SHOW_PREPARED, {}],
-      [STATUS.WAIT, { text: "game:waitingToContinue" }],
-    ])("keeps the offer before the question, in %s", (name, data) => {
+    it("shows the offer the server repeats after the state", () => {
       playerStore.flowerBattlePowerup = { offer, selection: null }
-      reconnectInto(name, data)
+      reconnectInto(STATUS.WAIT, { text: "game:waitingToContinue" })
+      const repeated = { gameId: "game-a", teamId: "blue", offer: { ...offer, id: "offer-2" } }
+      handlerFor(EVENTS.FLOWER_BATTLE.POWERUP_OFFERED)(repeated)
 
-      expect(playerStore.receiveFlowerBattlePowerupApplied).not.toHaveBeenCalled()
+      expect(playerStore.receiveFlowerBattlePowerupOffered).toHaveBeenCalledExactlyOnceWith(
+        repeated,
+        "game-a",
+      )
+      expect(playerStore.receiveFlowerBattlePowerupApplied).toHaveBeenCalledBefore(
+        playerStore.receiveFlowerBattlePowerupOffered,
+      )
     })
 
     it("keeps the running target vote while the answers are closed", () => {
