@@ -1,3 +1,4 @@
+import { StageAction } from "@razzoozle/web/features/game/components/stage/QuestionStage"
 import type { AnswerViewProps } from "@razzoozle/web/features/game/components/answers/types"
 import { ANSWER_TILE_SURFACE } from "@razzoozle/web/features/game/utils/answers"
 import SubmitButton from "@razzoozle/web/features/game/components/answers/SubmitButton"
@@ -47,13 +48,15 @@ export default function MathematikInput({
           "w-full px-5 py-4 text-center text-2xl font-semibold tabular-nums text-[color:var(--game-fg)] placeholder-[color:var(--game-fg)]/60 outline-none focus:border-[color:var(--color-accent)] focus:ring-2 focus:ring-[color:var(--color-accent)] disabled:opacity-50 md:text-3xl lg:py-6",
         )}
       />
-      <SubmitButton
-        onClick={onSubmit}
-        disabled={disabled || value.trim().length === 0}
-        testId="mathematik-submit"
-      >
-        {t("game:submitAnswer")}
-      </SubmitButton>
+      <StageAction className="max-w-xl flex-col px-4">
+        <SubmitButton
+          onClick={onSubmit}
+          disabled={disabled || value.trim().length === 0}
+          testId="mathematik-submit"
+        >
+          {t("game:submitAnswer")}
+        </SubmitButton>
+      </StageAction>
     </div>
   )
 }

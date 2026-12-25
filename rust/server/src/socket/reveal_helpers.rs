@@ -153,6 +153,20 @@ pub fn format_correct_matches(question: &Question) -> Option<Vec<String>> {
     }
 }
 
+fn format_correct_match_pairs(
+    question: &Question,
+    correct_matches: Option<&[String]>,
+) -> Option<Vec<(String, String)>> {
+    let left_items = question.left_items.as_ref()?;
+    Some(
+        left_items
+            .iter()
+            .zip(correct_matches?)
+            .map(|(item, target)| (item.label.clone(), target.clone()))
+            .collect(),
+    )
+}
+
 /// Return the primary hotspot index when a drop-pin question has hit zones.
 pub fn format_correct_hotspot_index(question: &Question) -> Option<i32> {
     match question.r#type.as_ref() {
@@ -355,6 +369,8 @@ pub fn build_manager_show_responses(game: &Game) -> GameStatus {
         Some(round_recap_for_manager)
     };
 
+    let correct_matches = format_correct_matches(question);
+    let correct_match_pairs = format_correct_match_pairs(question, correct_matches.as_deref());
     GameStatus::ShowResponses(ShowResponsesData {
         question: question.question.clone(),
         responses,
@@ -401,7 +417,8 @@ pub fn build_manager_show_responses(game: &Game) -> GameStatus {
             None
         },
         correct_options: format_correct_options(question),
-        correct_matches: format_correct_matches(question),
+        correct_matches,
+        correct_match_pairs,
         correct_hotspot_index: format_correct_hotspot_index(question),
         correct_order: if is_sequencing {
             question.correct_order.clone()
@@ -426,18 +443,19 @@ pub fn build_manager_show_responses(game: &Game) -> GameStatus {
 ///
 /// What happens AFTER the reveal (result dwell -> leaderboard -> next
 /// question or FINISHED) is owned by `socket::lifecycle::run_game_lifecycle`
-/// — this function does not schedule anything further.
+/// — this function does not schedule anything further. It returns the abort
+/// handle for that result dwell, armed under the same lock as the phase change.
 pub async fn perform_reveal_and_broadcast(
     game_ref: Arc<Mutex<Game>>,
     game_id: String,
     io_handle: SocketIo,
     is_auto_advance: bool,
-) {
+) -> Arc<tokio::sync::Notify> {
     // Call reveal on engine
-    let reveal_result = {
+    let (reveal_result, abort_result) = {
         let mut game = game_ref.lock().unwrap();
         let scoring_mode = game.engine.scoring_mode;
-        game.engine.reveal(scoring_mode).ok()
+        (game.engine.reveal(scoring_mode).ok(), game.arm_abort())
     };
 
     if let Some(_results) = reveal_result {
@@ -456,6 +474,8 @@ pub async fn perform_reveal_and_broadcast(
             let question = game.engine.current_question().clone();
             let correct_options = format_correct_options(&question);
             let correct_matches = format_correct_matches(&question);
+            let correct_match_pairs =
+                format_correct_match_pairs(&question, correct_matches.as_deref());
             let correct_hotspot_index = format_correct_hotspot_index(&question);
             let is_unscored = question.r#type.as_ref().is_some_and(|t| t.is_unscored());
             let bonus_flag = question.bonus.unwrap_or(false);
@@ -631,6 +651,7 @@ pub async fn perform_reveal_and_broadcast(
                     show_result_data.correct_chunks = correct_chunks.clone();
                     show_result_data.correct_options = correct_options.clone();
                     show_result_data.correct_matches = correct_matches.clone();
+                    show_result_data.correct_match_pairs = correct_match_pairs.clone();
                     show_result_data.correct_hotspot_index = correct_hotspot_index;
                     show_result_data.correct_order = correct_order.clone();
                     show_result_data.items = items.clone();
@@ -699,6 +720,7 @@ pub async fn perform_reveal_and_broadcast(
         };
         send_status_to_manager(&io_handle, &game_ref, &game_id, &manager_status);
     }
+    abort_result
 }
 
 #[cfg(test)]
@@ -879,6 +901,37 @@ mod tests {
             ]),
             "sentence-builder SHOW_RESULT must reveal the authored chunk order"
         );
+    }
+
+    #[tokio::test]
+    async fn matching_reveal_preserves_separators_in_both_payloads() {
+        let mut game = game_with_quiz(
+            r#"{"subject":"S","questions":[{"question":"Match","type":"matching","leftItems":[{"label":"Genf · Schweiz","options":["Schweiz"],"correctIndex":0},{"label":"Rom","options":["Italien · Europa"],"correctIndex":0}],"time":30,"cooldown":5}]}"#,
+        );
+        game.engine.start().unwrap();
+        game.engine.show_question(0).unwrap();
+        game.engine.open_answers().unwrap();
+        let game_ref = Arc::new(Mutex::new(game));
+        let (_layer, io) = socketioxide::SocketIo::builder().build_layer();
+        io.ns("/", |_socket: socketioxide::extract::SocketRef| {});
+
+        perform_reveal_and_broadcast(game_ref.clone(), "game-rh".to_string(), io, false).await;
+
+        let game = game_ref.lock().unwrap();
+        let GameStatus::ShowResponses(responses) = build_manager_show_responses(&game) else {
+            panic!("expected ShowResponses");
+        };
+        let expected =
+            serde_json::json!([["Genf · Schweiz", "Schweiz"], ["Rom", "Italien · Europa"]]);
+        let manager = serde_json::to_value(responses).unwrap();
+        let player = serde_json::to_value(&game.last_show_result_data["player-socket"]).unwrap();
+        for payload in [manager, player] {
+            assert_eq!(payload["correctMatchPairs"], expected);
+            assert_eq!(
+                payload["correctMatches"],
+                serde_json::json!(["Schweiz", "Italien · Europa"])
+            );
+        }
     }
 
     /// WP-B1: format_correct_answer helper test

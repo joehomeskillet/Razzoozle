@@ -271,6 +271,9 @@ pub struct ShowResultData {
     pub correct_matches: Option<Vec<String>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
+    pub correct_match_pairs: Option<Vec<(String, String)>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
     pub correct_hotspot_index: Option<i32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
@@ -366,6 +369,9 @@ pub struct ShowResponsesData {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub correct_matches: Option<Vec<String>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub correct_match_pairs: Option<Vec<(String, String)>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub correct_hotspot_index: Option<i32>,
@@ -533,6 +539,7 @@ mod tests {
             correct_chunks: None,
             correct_options,
             correct_matches,
+            correct_match_pairs: None,
             correct_hotspot_index,
             correct_order: None,
             items: None,
@@ -562,6 +569,7 @@ mod tests {
 
         assert!(value.get("correctOptions").is_none());
         assert!(value.get("correctMatches").is_none());
+        assert!(value.get("correctMatchPairs").is_none());
         assert!(value.get("correctHotspotIndex").is_none());
     }
 

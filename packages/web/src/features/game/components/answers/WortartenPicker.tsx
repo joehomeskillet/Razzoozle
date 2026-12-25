@@ -15,6 +15,7 @@ import {
 import { createPortal } from "react-dom"
 import { useTranslation } from "react-i18next"
 
+import { StageAction } from "@razzoozle/web/features/game/components/stage/QuestionStage"
 import type { AnswerViewProps } from "./types"
 
 // CSS-only tap scale-down. Solo intentionally omits this — pre-existing
@@ -465,20 +466,22 @@ export default function WortartenPicker({
           />
         ))}
 
-      <button
-        type="button"
-        data-testid={`${testIdPrefix}wortarten-submit`}
-        onClick={onSubmit}
-        disabled={submitDisabled}
-        className={clsx(
-          "mx-auto rounded-[var(--radius-theme)] bg-[var(--color-primary)] px-8 py-3 text-xl font-bold text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)] disabled:opacity-50 lg:px-12 lg:py-5 lg:text-[clamp(1.25rem,3vh,2.5rem)]",
-          !isSolo && PRESS_FEEDBACK,
-        )}
-      >
-        {isSolo && disabled
-          ? t("game:slider.submitted")
-          : t("game:submitAnswer")}
-      </button>
+      <StageAction className="max-w-3xl px-4">
+        <button
+          type="button"
+          data-testid={`${testIdPrefix}wortarten-submit`}
+          onClick={onSubmit}
+          disabled={submitDisabled}
+          className={clsx(
+            "mx-auto rounded-[var(--radius-theme)] bg-[var(--color-primary)] px-8 py-3 text-xl font-bold text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)] disabled:opacity-50 lg:px-12 lg:py-5 lg:text-[clamp(1.25rem,3vh,2.5rem)]",
+            !isSolo && PRESS_FEEDBACK,
+          )}
+        >
+          {isSolo && disabled
+            ? t("game:slider.submitted")
+            : t("game:submitAnswer")}
+        </button>
+      </StageAction>
     </div>
   )
 }

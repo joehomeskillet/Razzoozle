@@ -1,8 +1,23 @@
-import type { ReactNode } from "react"
+import clsx from "clsx"
+import { createContext, useContext, useState, type ReactNode } from "react"
+import { createPortal } from "react-dom"
 import { motion } from "motion/react"
 import Markdown from "@razzoozle/web/components/Markdown"
 import { useGameAudience } from "@razzoozle/web/features/game/audience"
 import { useReveal } from "@razzoozle/web/features/game/animation/presets"
+
+const ActionRowContext = createContext<HTMLElement | null>(null)
+
+/**
+ * Submit row of an answer board. A stage with `fitContent` shows it in its fixed
+ * action row, below the scrolling content; elsewhere it stays inside the board.
+ */
+export function StageAction({ className, children }: { className?: string; children: ReactNode }): ReactNode {
+  const row = useContext(ActionRowContext)
+  return row
+    ? createPortal(<div className={clsx("mx-auto flex w-full", className)}>{children}</div>, row)
+    : children
+}
 
 export interface QuestionStageProps {
   question: string
@@ -13,7 +28,7 @@ export interface QuestionStageProps {
   /**
    * Fit the available stage height: question and answers scroll separately.
    * With media, or on low screens, the caller's container scrolls the whole stage
-   * instead, so the answers keep their full height.
+   * instead, so the answers keep their full height. The action row stays in view.
    */
   fitContent?: boolean
 }
@@ -28,6 +43,7 @@ export function QuestionStage({
 }: QuestionStageProps): ReactNode {
   const audience = useGameAudience()
   const reveal = useReveal()
+  const [actionRow, setActionRow] = useState<HTMLElement | null>(null)
 
   // Audience-aware typography: presenter/display scales larger for distance,
   // player keeps compact mobile-first scaling.
@@ -96,12 +112,21 @@ export function QuestionStage({
           <div className={fitContent && !media
             ? "w-full overflow-y-auto overscroll-contain [@media(height<40rem)]:overflow-visible"
             : "w-full"}>
-            {children}
+            <ActionRowContext value={actionRow}>{children}</ActionRowContext>
           </div>
         )}
 
         {actions && <div className="w-full">{actions}</div>}
       </div>
+
+      {/* Direct child of the stage, so it sticks to the bottom at every scroll position. */}
+      {fitContent && (
+        <div
+          ref={setActionRow}
+          data-testid="stage-action-row"
+          className="sticky bottom-0 z-10 -mt-(--game-space-4) shrink-0 bg-field-cream py-1 empty:hidden"
+        />
+      )}
     </div>
   )
 }

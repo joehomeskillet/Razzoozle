@@ -41,7 +41,7 @@ const savableForm = (s: AISettingsPublic) => ({
 const ConfigAI = () => {
   const { socket } = useSocket()
   const { t } = useTranslation()
-  // Shared with the import and the editor: quiz replies name no request.
+  // Shared with the import and the editor, whose replies use the same events.
   const { enqueue } = useAckQueue(EVENTS.QUIZZ.ERROR)
   const [settings, setSettings] = useState<AISettingsPublic | null>(null)
   const [keyInput, setKeyInput] = useState("")
@@ -115,6 +115,7 @@ const ConfigAI = () => {
     enqueue(
       [
         {
+          // Never repeated: no requestId, see saveImport.
           send: () => socket.emit(EVENTS.QUIZZ.SAVE, quizz),
           replies: { [EVENTS.QUIZZ.SAVE_SUCCESS]: () => true },
         },

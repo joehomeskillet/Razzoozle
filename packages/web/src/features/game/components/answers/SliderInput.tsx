@@ -1,3 +1,4 @@
+import { StageAction } from "@razzoozle/web/features/game/components/stage/QuestionStage"
 import type { AnswerViewProps } from "@razzoozle/web/features/game/components/answers/types"
 import SubmitButton from "@razzoozle/web/features/game/components/answers/SubmitButton"
 import {
@@ -85,13 +86,15 @@ export default function SliderInput({
       </div>
 
       {/* Submit button */}
-      <SubmitButton
-        onClick={onSubmit}
-        disabled={disabled}
-        testId={`${testIdPrefix}slider-submit`}
-      >
-        {disabled ? t("game:slider.submitted") : t("game:slider.submit")}
-      </SubmitButton>
+      <StageAction className="max-w-2xl flex-col items-center px-4">
+        <SubmitButton
+          onClick={onSubmit}
+          disabled={disabled}
+          testId={`${testIdPrefix}slider-submit`}
+        >
+          {disabled ? t("game:slider.submitted") : t("game:slider.submit")}
+        </SubmitButton>
+      </StageAction>
     </div>
   )
 }

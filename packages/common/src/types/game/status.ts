@@ -117,6 +117,7 @@ export interface CommonStatusDataMap {
     correctOptions?: string[]
     // Matching: correct option label per left item (additive).
     correctMatches?: string[]
+    correctMatchPairs?: [left: string, right: string][]
     // Drop-pin: primary correct hotspot index (additive).
     correctHotspotIndex?: number
     // Sequencing: correct order and items, revealed after the round.
@@ -196,6 +197,7 @@ interface ManagerExtraStatus {
     correctOptions?: string[]
     // Matching: correct option label per left item (additive).
     correctMatches?: string[]
+    correctMatchPairs?: [left: string, right: string][]
     // Drop-pin: primary correct hotspot index (additive).
     correctHotspotIndex?: number
     // Per-round recap awards (same as players see on SHOW_RESULT) so the

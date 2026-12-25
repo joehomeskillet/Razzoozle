@@ -205,9 +205,7 @@ async fn start_server() {
                     }));
                 }
             }
-            if let Some(task) = result_task {
-                let _ = task.await;
-            }
+            result_task
         })
     };
     info!("Snapshot task started");
@@ -378,12 +376,17 @@ async fn start_server() {
     .expect("Failed to start server");
 
     let _ = stop_snapshots.send(());
-    if let Err(error) = snapshot_task.await {
-        tracing::warn!("Snapshot task stopped unexpectedly: {}", error);
-    }
-    match state::snapshot::save_finale_snapshot(&registry).await {
-        Ok(_) => info!("Final snapshot saved"),
-        Err(error) => tracing::warn!("Failed to save final snapshot: {}", error),
+    let result_task = match snapshot_task.await {
+        Ok(task) => task,
+        Err(error) => {
+            tracing::warn!("Snapshot task stopped unexpectedly: {}", error);
+            None
+        }
+    };
+    let pending = state::snapshot::save_shutdown_snapshot(&registry, result_task).await;
+    if db_pool.is_some() && !pending.is_empty() {
+        state::snapshot::persist_pending_results(&registry, &db_pool, pending).await;
+        let _ = state::snapshot::save_shutdown_snapshot(&registry, None).await;
     }
     info!("Server shutdown complete");
 }

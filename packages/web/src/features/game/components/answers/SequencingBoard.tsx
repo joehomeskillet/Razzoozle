@@ -1,6 +1,7 @@
 import clsx from "clsx"
 import { useTranslation } from "react-i18next"
 import { ANSWERS_COLORS, ANSWER_TILE_SURFACE } from "@razzoozle/web/features/game/utils/answers"
+import { StageAction } from "@razzoozle/web/features/game/components/stage/QuestionStage"
 import type { AnswerViewProps } from "./types"
 
 export interface SequencingItem {
@@ -128,20 +129,22 @@ export function SequencingBoard({
         data-testid="answer-actions"
         // Negative margins cancel the padding; below sm it also restores the 12px
         // gap to the board that the tighter gap-2 there takes away.
-        className="sticky bottom-0 z-10 -mx-4 -mt-2 -mb-1 bg-field-cream px-4 pt-3 pb-1 sm:pt-2"
+        className="sticky bottom-0 z-10 -mx-4 -mt-2 -mb-1 bg-field-cream px-4 pt-3 pb-1 empty:hidden sm:pt-2"
       >
-        <button
-          type="button"
-          onClick={onSubmit}
-          disabled={disabled || !isComplete}
-          data-testid={isSolo ? "solo-sequencing-submit" : "sequencing-submit"}
-          className={clsx(
-            "min-h-11 w-full bg-[var(--color-primary)] rounded-[var(--radius-theme)] px-8 py-3 text-xl font-bold text-white disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)] lg:px-12 lg:py-5 lg:text-[clamp(1.25rem,3vh,2.5rem)]",
-            !disabled && PRESS_FEEDBACK,
-          )}
-        >
-          {t("game:sequencing.submit")}
-        </button>
+        <StageAction className="max-w-4xl flex-col px-4">
+          <button
+            type="button"
+            onClick={onSubmit}
+            disabled={disabled || !isComplete}
+            data-testid={isSolo ? "solo-sequencing-submit" : "sequencing-submit"}
+            className={clsx(
+              "min-h-11 w-full bg-[var(--color-primary)] rounded-[var(--radius-theme)] px-8 py-3 text-xl font-bold text-white disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)] lg:px-12 lg:py-5 lg:text-[clamp(1.25rem,3vh,2.5rem)]",
+              !disabled && PRESS_FEEDBACK,
+            )}
+          >
+            {t("game:sequencing.submit")}
+          </button>
+        </StageAction>
       </div>
     </div>
   )

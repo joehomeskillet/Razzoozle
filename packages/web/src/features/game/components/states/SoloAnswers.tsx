@@ -421,18 +421,13 @@ const SoloAnswers = ({ quizzId, question }: Props) => {
       hud={<GameHud timer={<CircularTimer seconds={countdown} total={question.time} size={72} />} />}
       fitContent
     >
-      {/* Drop-pin shrinks its 16:9 frame first, so the frame and submit stay in view together.
-          A locked submit is opaque, because answers scroll underneath it. */}
-      <div className={`[&>div>button:disabled]:bg-[color-mix(in_srgb,var(--color-primary)_50%,var(--color-field-cream))]
-        [&>div>button:disabled]:opacity-100 ${isDropPin
-        ? `h-full [&>div]:@container [&>div]:mb-0 [&>div]:h-full [&>div>*]:shrink-0
+      {/* Drop-pin shrinks its 16:9 frame first, so the frame and submit stay in view together. */}
+      <div className={isDropPin
+        ? `h-full [&>div]:@container [&>div]:mb-0 [&>div]:h-full [&>div]:pb-2 [&>div>*]:shrink-0
            [&_[role=application]]:min-h-[min(56.25cqw,12rem,45dvh)] [&_[role=application]]:w-auto
-           [&_[role=application]]:shrink [&_[role=application]]:basis-[min(56.25cqw,45dvh)] [&_[role=application]]:self-center
-           [&>div>button]:sticky [&>div>button]:bottom-0 [&>div>button]:z-10`
-        : `[&>div>button[data-testid$=-submit]]:sticky
-           [&>div>button[data-testid$=-submit]]:bottom-0 [&>div>button[data-testid$=-submit]]:z-10
-           [&>div>form]:sticky [&>div>form]:top-0 [&>div>form]:z-10 [&>div>form]:bg-surface-1
-           ${question.media ? "lg:[&_[data-testid^=solo-choice-tile-]>button]:py-1" : ""}`}`}>
+           [&_[role=application]]:shrink [&_[role=application]]:basis-[min(56.25cqw,45dvh)] [&_[role=application]]:self-center`
+        : `[&>div>form]:sticky [&>div>form]:top-0 [&>div>form]:z-10 [&>div>form]:bg-surface-1
+           ${question.media ? "lg:[&_[data-testid^=solo-choice-tile-]>button]:py-1" : ""}`}>
         {isTypeAnswer ? (
           <TypeAnswerInput
             value={textAnswer}
@@ -560,12 +555,14 @@ const SoloAnswers = ({ quizzId, question }: Props) => {
           />
         ) : isWordCloud ? (
           <WordCloudDisplay
+            className="mb-2"
             words={question.answers?.map((text) => ({ text, count: 1 })) ?? []}
             onSubmitWord={submitWordCloudWord}
             disabled={submitted}
           />
         ) : isBrainstorm ? (
           <BrainstormBoard
+            className="mb-2"
             ideas={question.answers?.map((text, i) => ({ id: String(i), text, upvotes: 1 })) ?? []}
             onAddIdea={submitBrainstormIdea}
             disabled={submitted}
@@ -581,7 +578,7 @@ const SoloAnswers = ({ quizzId, question }: Props) => {
           />
         ) : isMicroLesson ? (
           <MicroLessonViewer
-            className="[&>[data-testid^=microlesson-slide-]]:min-h-0 [&>div:has(>button[data-testid=microlesson-next])]:sticky [&>div:has(>button[data-testid=microlesson-next])]:bottom-0 [&>div:has(>button[data-testid=microlesson-next])]:bg-surface-1"
+            className="mb-2 [&>[data-testid^=microlesson-slide-]]:min-h-0"
             slides={[
               { id: "s1", title: question.question, content: question.answers?.join("\n") ?? "", type: "text" },
             ]}
