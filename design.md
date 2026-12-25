@@ -362,6 +362,8 @@ focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[va
 ```
 Legacy ring variants (`:ring`, `:ring-primary`, etc.) migrate to this outline formula. Scrims + date pickers + multi-select get the same treatment. One formula, tested on light + dark, keyboard-navigable.
 
+The shared skip link keeps the 2 px outline and offset. It uses `focus:outline-field-ink` so a light primary colour stays visible against a light page, and `text-primary-contrast-text` on `bg-primary`.
+
 **D8 — Touch-targets ≥44px on mobile.** `min-h-11 min-w-11` (44px) for all interactive elements in mobile viewports (<600px). Desktop-dense toolbars (NavBar, filter pills) may use 36px (`min-h-9`) only with documented exception (`token-ok: toolbar-density-36`). Label/FilterPill, close buttons, and select heights enforce minimum. ⚠️
 
 **D9 — Radius scale, 2 levels.** Primary surfaces (cards, dialogs, large buttons) use `rounded-[var(--radius-theme)]` (16px, pinned in console). Compact rows, chips, badges, and tightly-spaced UI use `rounded-lg` (8px). No xl/2xl. Migrate 161 existing lg/xl/2xl occurrences into this two-level system.
@@ -694,6 +696,9 @@ Player-facing game views use the same stage tokens and guardrails as the Present
 - `--game-fg: #0E1120` set by stage shell
 - Fixed viewport frame: `GameWrapper` (`GameWrapper.tsx:222-224,261-264,686-691,724-736,766`) pins the player section to `h-dvh flex-col overflow-hidden`, scrolls the content area internally (`min-h-0 flex-1 overflow-y-auto` + `my-auto`), and keeps `player-footer` (`shrink-0`) below it so answer actions stay on the name bar and reachable on short viewports (`375×667`). `SoloShell` (`SoloShell.tsx:48,76,94`) uses the same `h-dvh overflow-hidden` + internal scroller + fixed bottom bar layout. The auth layout sizes its internal scroller to the visual viewport (§1).
 - `EmojiPinInput` (`EmojiPinInput.tsx:16-24,64-77,163-167,354-361`): search folds accents (`NFD` + `\p{M}`) and typographic apostrophes (`\u2019` → `'`) in translated names and legacy labels. It lowercases the text before folding `ß` to `ss`, so `Fussball` matches `fußball` and `FUẞBALL`. The picker also matches emoji symbols. Typing a printable character on a slot opens the picker; PIN errors render in `text-field-ink` on `bg-state-wrong-soft` with `<AlertTriangle>` while `Username.tsx:310-318` suppresses the duplicate outer alert when `EmojiPinInput` is mounted.
+
+- Join form text (`Username`, `PlayerNameSelect`, `EmojiPinInput`): `text-field-ink`, hints and placeholders `text-field-ink/70`, hover and active row `bg-field-cream`. A chosen class name stands in full above the search field; the join button only says «join» and points at that line with `aria-describedby`. With two fields both labels are visible. Only errors about the name set `aria-invalid` and sit under the name; every other error sits before the button.
+- The emoji picker focuses its search on opening. When its data arrives, it scrolls into view only while focus remains inside. The keyboard-active emoji keeps an inset `outline-field-ink` even when the pointer hovers over another row.
 
 ### Critical Prohibition: No Console or Presenter Cross-Leakage
 

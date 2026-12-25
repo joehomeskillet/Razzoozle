@@ -37,8 +37,18 @@ const EmojiPinInput = ({ value, onChange, error, disabled = false }: Props) => {
   const listRef = useRef<HTMLDivElement | null>(null)
 
   useEffect(() => {
-    if (activeSlot !== null) searchInputRef.current?.focus()
+    if (activeSlot === null) return
+    searchInputRef.current?.focus({ preventScroll: true })
+    // The picker opens in the flow, so on a short phone it starts below the fold.
+    pickerRef.current?.scrollIntoView?.({ block: "nearest" })
   }, [activeSlot])
+
+  useEffect(() => {
+    const picker = pickerRef.current
+    if (!loading && picker?.contains(document.activeElement)) {
+      picker.scrollIntoView?.({ block: "nearest" })
+    }
+  }, [loading])
 
   // Fetch emoji set from server
   useEffect(() => {
@@ -287,13 +297,13 @@ const EmojiPinInput = ({ value, onChange, error, disabled = false }: Props) => {
             onKeyDown={handleSlotKeyDown(i)}
             onClick={() => handleSlotClick(i)}
             className={clsx(
-              "flex size-12 min-h-11 min-w-11 items-center justify-center rounded-lg border-2 text-4xl",
+              "flex size-12 min-h-11 min-w-11 items-center justify-center rounded-lg border-2 text-4xl transition-colors duration-150",
               {
                 "border-[var(--border-hairline)] bg-[var(--surface)]": !error,
                 "border-[var(--state-wrong)] bg-[var(--surface)]": error,
                 "ring-2 ring-[var(--color-primary)] ring-offset-2":
                   activeSlot === i,
-                "cursor-pointer hover:bg-[var(--surface-3)]": !disabled && !value[i],
+                "cursor-pointer hover:bg-field-cream": !disabled && !value[i],
                 "cursor-default opacity-60": disabled,
                 "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]":
                   true,
@@ -336,7 +346,7 @@ const EmojiPinInput = ({ value, onChange, error, disabled = false }: Props) => {
                 setActiveOption(null)
               }}
               onKeyDown={handleSearchKeyDown}
-              className="min-h-11 w-full rounded-lg border border-hairline bg-surface px-3 py-2 text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              className="min-h-11 w-full rounded-lg border border-hairline bg-surface px-3 py-2 text-sm text-field-ink placeholder:text-field-ink/70 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
               autoComplete="off"
             />
           </div>
@@ -354,17 +364,17 @@ const EmojiPinInput = ({ value, onChange, error, disabled = false }: Props) => {
                 aria-setsize={filteredEmoji.length}
                 onClick={() => handleEmojiSelect(entry.emoji)}
                 className={clsx(
-                  "flex min-h-11 cursor-pointer items-center gap-3 px-4 py-2 hover:bg-surface-3",
-                  activeOption === index && "bg-surface-3",
+                  "flex min-h-11 cursor-pointer items-center gap-3 px-4 py-2 transition-colors hover:bg-field-cream",
+                  activeOption === index && "bg-field-cream outline-2 -outline-offset-2 outline-field-ink",
                 )}
               >
                 <span aria-hidden="true" className="text-2xl">{entry.emoji}</span>
-                <span className="text-sm text-ink-muted">{entry.name}</span>
+                <span className="text-sm text-field-ink">{entry.name}</span>
               </div>
             ))}
           </div>
           {(loading || filteredEmoji.length === 0) && (
-            <div role="status" className="px-4 py-6 text-center text-sm text-ink-muted">
+            <div role="status" className="px-4 py-6 text-center text-sm text-field-ink/70">
               {t(loading ? "game:emojiPin.loading" : "game:emojiPin.noResults")}
             </div>
           )}

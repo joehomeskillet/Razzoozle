@@ -94,6 +94,7 @@ type DomNode = {
   className: string
   style: { setProperty: () => void; getPropertyValue: () => string }
   focus: () => void
+  contains?: (other: DomNode | null) => boolean
   appendChild: (child: DomNode) => DomNode
   insertBefore: (child: DomNode, before: DomNode | null) => DomNode
   removeChild: (child: DomNode) => DomNode
@@ -216,6 +217,12 @@ function createElement(tag: string, owner: DomDocument): DomNode {
     style: { setProperty() {}, getPropertyValue: () => "" },
     focus() {
       owner.activeElement = node
+    },
+    contains(other: DomNode | null) {
+      for (let ancestor = other; ancestor; ancestor = ancestor.parentNode) {
+        if (ancestor === node) return true
+      }
+      return false
     },
     appendChild(child: DomNode) {
       child.parentNode = node
@@ -470,6 +477,13 @@ function expectFieldError(message: string) {
   expect(error?.getAttribute("id")).toBe("username-error")
 }
 
+// A failure that is not about the name: announced and linked, but the name stays valid.
+function expectJoinError(message: string) {
+  expect(errorNode()?.textContent).toBe(message)
+  expect(inputNode().getAttribute("aria-invalid")).not.toBe("true")
+  expect(inputNode().getAttribute("aria-describedby")).toBe("username-error")
+}
+
 function selectClassName() {
   const option = findNode(container as DomNode, (node) => node.getAttribute("role") === "option")
   if (!option) throw new Error("roster option missing")
@@ -512,10 +526,22 @@ function mountClassJoin() {
   pasteClassPin()
 }
 
+// The chosen name stands in its own line; the button only says "join" and is described by that line.
+function expectSelectedName() {
+  const line = findNode(container!, (node) => node.getAttribute("id") === "class-selected-name")
+  expect(line?.textContent).toBe(CLASS_NAME)
+  const button = findNode(
+    container!,
+    (node) => node.getAttribute("data-testid") === "class-join-submit",
+  )
+  expect(button?.textContent).toBe(gameDe.classJoin.submit)
+  expect(button?.getAttribute("aria-describedby")).toBe("class-selected-name")
+  expect(studentSearchNode()?.getAttribute("placeholder")).toBe(gameDe.nameSelect.searchPlaceholder)
+}
+
 function expectAttemptKept() {
   expect(pinSlots().map((slot) => slot.textContent).join("")).toBe(PIN)
-  expect(studentSearchNode()?.getAttribute("placeholder")).toBe(CLASS_NAME)
-  expect(container?.textContent).toContain(`Beitreten als ${CLASS_NAME}`)
+  expectSelectedName()
 }
 
 function submitClassJoin() {
@@ -621,7 +647,7 @@ describe("Username", () => {
       typeName("Mias")
       submit()
       act(() => { vi.advanceTimersByTime(8000) })
-      expectFieldError(GENERAL)
+      expectJoinError(GENERAL)
       submit()
       expect(socketHarness.emit).toHaveBeenCalledTimes(2)
       act(() => socketHarness.fire(EVENTS.GAME.SUCCESS_JOIN, { gameId: "game-1" }))
@@ -703,8 +729,44 @@ describe("Username", () => {
     act(() => {
       socketHarness.fire(EVENTS.GAME.ERROR_MESSAGE, "plain server text")
     })
-    expectFieldError(GENERAL)
+    expectJoinError(GENERAL)
     expect(errorNode()?.textContent).not.toBe(REQUIRED)
+  })
+
+  it("marks the name invalid only for errors about the name", () => {
+    mount(<Username />)
+    typeName("Mias")
+    submit()
+    act(() => socketHarness.fire(EVENTS.GAME.ERROR_MESSAGE, "errors:game.serverBusy"))
+    expectJoinError(errorsDe.game.serverBusy)
+
+    submit()
+    act(() => socketHarness.fire(EVENTS.GAME.ERROR_MESSAGE, "errors:game.duplicateName"))
+    expectFieldError(DUPLICATE)
+  })
+
+  it("puts a general error after the identifier and a name error at the name", () => {
+    usePlayerStore.getState().join("game-1", { klassen: false, requireIdentifier: true })
+    mount(<Username />)
+    typeName("Mias")
+    const identifier = findNode(container!, (node) => node.getAttribute("id") === "identifier")!
+    act(() => reactHandler(identifier, "onChange")({ target: { value: "K-7" } }))
+    const order = () => {
+      const seen: string[] = []
+      walk(container!, (node) => {
+        const mark = node.getAttribute("id") ?? node.getAttribute("data-testid")
+        if (mark === "identifier" || mark === "username-error" || mark === "join-submit") seen.push(mark)
+      })
+      return seen
+    }
+
+    submit()
+    act(() => socketHarness.fire(EVENTS.GAME.ERROR_MESSAGE, "errors:game.serverBusy"))
+    expect(order()).toEqual(["identifier", "username-error", "join-submit"])
+
+    submit()
+    act(() => socketHarness.fire(EVENTS.GAME.ERROR_MESSAGE, "errors:game.duplicateName"))
+    expect(order()).toEqual(["username-error", "identifier", "join-submit"])
   })
 })
 
@@ -718,7 +780,7 @@ describe("PlayerAuthPage error messages", () => {
     mountClassJoin()
     const roster = findNode(container as DomNode, (node) => node.getAttribute("role") === "listbox")
     expect(roster?.tagName).toBeUndefined()
-    expect(studentSearchNode()?.getAttribute("placeholder")).toBe(CLASS_NAME)
+    expectSelectedName()
     act(() => reactHandler(studentSearchNode()!, "onKeyDown")({ key: "ArrowDown", preventDefault() {} }))
     const option = findNode(container as DomNode, (node) => node.getAttribute("role") === "option")
     expect(option?.getAttribute("aria-selected")).toBe("true")
@@ -806,7 +868,7 @@ describe("PlayerAuthPage error messages", () => {
     submit()
 
     fireError("plain server text")
-    expectFieldError(GENERAL)
+    expectJoinError(GENERAL)
     expect(toastError).not.toHaveBeenCalled()
   })
 
@@ -941,6 +1003,19 @@ describe("PlayerAuthPage error messages", () => {
     expect(toastError).not.toHaveBeenCalled()
     expect(socketHarness.emit).not.toHaveBeenCalled()
   })
+
+  it("tells a search without a hit apart from an empty class", () => {
+    usePlayerStore.getState().join("game-1", {
+      klassen: true,
+      roster: [{ studentId: 1, displayName: CLASS_NAME, alreadyJoined: false }],
+    })
+    mount(<PlayerAuthPage />)
+    act(() => reactHandler(studentSearchNode()!, "onChange")({ target: { value: "ZZZ" } }))
+    const status = findNode(container!, (node) => node.getAttribute("role") === "status")
+    expect(status?.textContent).toBe(gameDe.nameSelect.noMatch)
+    expect(status?.textContent).not.toBe(gameDe.nameSelect.empty)
+  })
+
 
   it("shows the cause once before PIN entry when the roster has names", () => {
     usePlayerStore.getState().join("game-1", {

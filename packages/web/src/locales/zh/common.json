@@ -7,6 +7,7 @@
   },
   "home": "返回首页",
   "back": "返回",
+  "skipToContent": "跳到正文",
   "networkError": "网络错误",
   "offlinePage": {
     "title": "网络连接已断开",

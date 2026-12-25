@@ -323,7 +323,6 @@
     "subheading": "在班级名单中找到自己",
     "selectName": "选择你的名字",
     "submit": "加入",
-    "submitAs": "以 {{name}} 身份加入",
     "error": "姓名或 PIN 不匹配 — 请再试一次"
   },
   "emojiPin": {
@@ -748,7 +747,8 @@
     "rosterLabel": "班级名单",
     "alreadyJoined": "已加入",
     "selectStudent": "选择 {{name}}",
-    "empty": "未找到学生。请询问你的老师。"
+    "empty": "未找到学生。请询问你的老师。",
+    "noMatch": "没有匹配的名字。请检查拼写或清除搜索内容。"
   },
   "reveal": {
     "correctAnswer": "正确答案",

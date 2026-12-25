@@ -25,6 +25,14 @@ import { useTranslation } from "react-i18next"
 
 const LOGIN_TIMEOUT_MS = 8000
 const CLASS_ROSTER_ERROR_ID = "class-roster-error"
+const CLASS_SELECTED_NAME_ID = "class-selected-name"
+// Only these say something is wrong with the name itself.
+const NAME_ERROR_KEYS = new Set([
+  "game:usernameRequired",
+  "errors:auth.usernameTooShort",
+  "errors:auth.usernameTooLong",
+  "errors:game.duplicateName",
+])
 // Non-key server payloads. Not game:usernameRequired — that copy means the field was empty.
 const GENERAL_JOIN_ERROR_KEY = "game:joinTimeout"
 const CLASS_JOIN_ERROR_KEY = "game:classJoin.error"
@@ -274,7 +282,7 @@ const Username = () => {
                 defaultValue: "Select your name to join",
               })}
             </h2>
-            <p className="mt-1 text-sm text-ink-muted">
+            <p className="mt-1 text-sm text-field-ink/70">
               {t("game:classJoin.subheading", {
                 defaultValue: "Find yourself in the class list",
               })}
@@ -294,6 +302,7 @@ const Username = () => {
               describedBy={
                 klassError && selectedStudentId === null ? CLASS_ROSTER_ERROR_ID : undefined
               }
+              selectedNameId={CLASS_SELECTED_NAME_ID}
             />
           </div>
 
@@ -328,15 +337,10 @@ const Username = () => {
             onClick={handleLoginClassMode}
             disabled={isSubmitting || selectedStudentId === null || emojiPin.some((e) => !e)}
             aria-busy={isSubmitting}
+            aria-describedby={selectedStudentId !== null ? CLASS_SELECTED_NAME_ID : undefined}
             variant="primary"
           >
-            {selectedStudentId !== null
-              ? t("game:classJoin.submitAs", {
-                  defaultValue: "Join as {{name}}",
-                  name: roster.find((s) => s.studentId === selectedStudentId)
-                    ?.displayName || "",
-                })
-              : t("game:classJoin.submit")}
+            {t("game:classJoin.submit")}
           </Button>
         </div>
       </Card>
@@ -344,16 +348,32 @@ const Username = () => {
   }
 
   // Free-text flow (original)
+  const isNameError = errorKey !== null && NAME_ERROR_KEYS.has(errorKey)
+  // Sits under the name if it is about the name, otherwise before the button.
+  const errorAlert = errorKey && (
+    <p
+      id="username-error"
+      role="alert"
+      className="mt-2 rounded-lg bg-state-wrong-soft px-3 py-2 text-sm font-semibold text-field-ink"
+    >
+      {t(errorKey)}
+    </p>
+  )
+
   return (
     <Card>
-      <label htmlFor="username" className="sr-only">
+      {/* With two fields the placeholders alone no longer tell them apart once filled. */}
+      <label
+        htmlFor="username"
+        className={requireIdentifier ? "mb-1 text-sm font-semibold text-field-ink" : "sr-only"}
+      >
         {t("game:usernameLabel")}
       </label>
       <Input
         data-testid="username-input"
         id="username"
         ref={inputRef}
-        className="text-center"
+        className="text-center placeholder:text-field-ink/70"
         value={username}
         readOnly={isSubmitting}
         onChange={(e) => {
@@ -368,26 +388,18 @@ const Username = () => {
         minLength={USERNAME_MIN_LENGTH}
         autoComplete="nickname"
         autoCapitalize="words"
-        aria-invalid={errorKey !== null}
+        aria-invalid={isNameError}
         aria-describedby={errorKey ? "username-error" : undefined}
       />
-      {errorKey && (
-        <p
-          id="username-error"
-          role="alert"
-          className="mt-2 rounded-lg bg-state-wrong-soft px-3 py-2 text-sm font-semibold text-field-ink"
-        >
-          {t(errorKey)}
-        </p>
-      )}
+      {isNameError && errorAlert}
       {requireIdentifier && (
         <>
-          <label htmlFor="identifier" className="sr-only">
+          <label htmlFor="identifier" className="mt-3 mb-1 text-sm font-semibold text-field-ink">
             {t("game:join.identifier")}
           </label>
           <Input
             id="identifier"
-            className="mt-2 text-center"
+            className="text-center placeholder:text-field-ink/70"
             value={identifier}
             readOnly={isSubmitting}
             onChange={(e) => setIdentifier(e.target.value)}
@@ -395,11 +407,12 @@ const Username = () => {
             autoComplete="off"
             aria-describedby="identifier-hint"
           />
-          <p id="identifier-hint" className="mt-1 text-xs text-gray-500">
+          <p id="identifier-hint" className="mt-1 text-xs text-field-ink/70">
             {t("game:join.identifierHint")}
           </p>
         </>
       )}
+      {!isNameError && errorAlert}
       <Button
         data-testid="join-submit"
         className="mt-4"
