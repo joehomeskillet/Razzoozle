@@ -145,7 +145,8 @@
       "question": "题目",
       "responseMs": "作答时间（毫秒）",
       "yes": "是",
-      "no": "否"
+      "no": "否",
+      "label": "玩家表"
     },
     "playerCount": "{{count}} 名玩家",
     "timeLimitSuffix": "秒时间限制",

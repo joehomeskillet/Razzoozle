@@ -145,7 +145,8 @@
       "question": "Question",
       "responseMs": "Response time (ms)",
       "yes": "Yes",
-      "no": "No"
+      "no": "No",
+      "label": "Player table"
     },
     "playerCount": "{{count}} player(s)",
     "timeLimitSuffix": "s time limit",

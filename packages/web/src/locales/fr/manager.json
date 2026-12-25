@@ -150,7 +150,8 @@
       "question": "Question",
       "responseMs": "Temps de réponse (ms)",
       "yes": "Oui",
-      "no": "Non"
+      "no": "Non",
+      "label": "Tableau des joueurs"
     },
     "playerCount": "{{count}} joueur(s)",
     "timeLimitSuffix": "s limite",
