@@ -134,7 +134,6 @@ const loginRoute = createRoute({
   component: () => (
     <main className="flex min-h-dvh items-center justify-center">
       <ManagerPassword onSubmit={noop} />
-      <Toaster />
     </main>
   ),
 })
@@ -171,5 +170,6 @@ await loadRouteTranslations(location.pathname)
 createRoot(document.getElementById("root")!).render(
   <SocketContext.Provider value={connection}>
     <RouterProvider router={router} />
+    <Toaster />
   </SocketContext.Provider>,
 )

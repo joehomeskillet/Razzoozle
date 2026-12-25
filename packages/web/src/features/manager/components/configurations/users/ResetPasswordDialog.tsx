@@ -64,6 +64,7 @@ export default function ResetPasswordDialog({
             value={newPassword}
             onChange={(e) => onPasswordChange(e.target.value)}
             placeholder={t("manager:users.enterNewPassword")}
+            className="w-full"
             required
           />
         </div>

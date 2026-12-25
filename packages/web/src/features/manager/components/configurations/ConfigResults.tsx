@@ -445,6 +445,7 @@ const ConfigResults = () => {
         title={t("manager:result.share.confirmTitle")}
         description={t("manager:result.share.confirmDescription")}
         confirmLabel={t("manager:result.share.confirmAction")}
+        confirmVariant="primary"
         onConfirm={() => confirmShare()}
       />
 

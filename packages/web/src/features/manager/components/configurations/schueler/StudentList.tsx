@@ -3,6 +3,7 @@ import Badge, {
   assignTriggerClass,
   chipBase,
 } from "@razzoozle/web/components/manager/Badge"
+import OverflowMenu from "@razzoozle/web/components/manager/OverflowMenu"
 import RowSelectionControl from "@razzoozle/web/components/manager/RowSelectionControl"
 import {
   popoverContentClass,
@@ -99,7 +100,16 @@ const StudentList = ({
 
         const actions: ListRowAction[] = [
           {
-            key: "toggle-active",
+            key: "show-pin",
+            icon: KeyRound,
+            label: t("manager:schueler.showPin"),
+            onClick: () => onShowPin(student.id),
+          },
+        ]
+        // design.md D13: the code stays in reach, the rest moves into the menu.
+        const overflowActions: ListRowAction[] = [
+          {
+            key: `toggle-active-${student.id}`,
             icon: Power,
             label:
               student.active !== false
@@ -108,13 +118,7 @@ const StudentList = ({
             onClick: () => onToggleActive(student.id, student.active === false),
           },
           {
-            key: "show-pin",
-            icon: KeyRound,
-            label: t("manager:schueler.showPin"),
-            onClick: () => onShowPin(student.id),
-          },
-          {
-            key: "delete",
+            key: `delete-${student.id}`,
             icon: Trash2,
             label: t("manager:schueler.deleteTitle"),
             onClick: () =>
@@ -231,6 +235,7 @@ const StudentList = ({
             meta={meta}
             footer={footer}
             actions={actions}
+            overflow={<OverflowMenu actions={overflowActions} />}
           />
         )
       })}
