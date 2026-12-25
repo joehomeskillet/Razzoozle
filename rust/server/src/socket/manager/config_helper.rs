@@ -136,9 +136,10 @@ mod tests {
         let (client, socket, mut ctx, server) =
             connect_with_role(user_id, "admin", "console", empty_registry().await).await;
         let _server = AbortOnDrop(server);
+        let user = ctx.require_user().await.unwrap();
         ctx.db_pool = Some(pool.clone());
 
-        build_and_emit_config(&socket, &ctx).await;
+        emit_config_for_user(&socket, &ctx, &user).await;
         let events = client.poll_events().await;
         let (_, config) = events
             .iter()

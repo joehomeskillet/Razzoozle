@@ -1141,7 +1141,7 @@ for (const viewport of STAGE_VIEWPORTS) {
 
       expect(await hiddenEdges(cards)).toEqual([])
       const counts = page.locator(
-        ':has(> [data-testid^="distribution-bar-"]) > span > span:last-child',
+        ':has(> [data-testid^="distribution-bar-"]) > span > span.tabular-nums',
       )
       await expect(counts).toHaveText(["2", "21", "1", "1"])
       expect(await hiddenEdges(counts)).toEqual([])
