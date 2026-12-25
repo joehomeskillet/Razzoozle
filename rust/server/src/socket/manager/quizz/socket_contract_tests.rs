@@ -49,6 +49,7 @@ async fn quiz_router(pool: Option<PgPool>) -> Router {
             }
         });
         super::super::catalog::register(&socket, ctx.clone());
+        super::super::labels::register(&socket, ctx.clone());
         register(&socket, ctx);
     });
     Router::new().layer(layer)
@@ -522,7 +523,7 @@ async fn r2_socket_normalizes_legacy_quiz_edits_and_catalog_adds() {
 
 #[tokio::test]
 #[ignore = "requires disposable PostgreSQL"]
-async fn q4_catalog_replays_an_add_and_confirms_a_deletion_by_id() {
+async fn q4_catalog_adds_a_request_once_and_never_reuses_an_entry_id() {
     async fn reply(router: &Router, uri: &str, event: &str, payload: Value, name: &str) -> Value {
         let packet = format!("42{}", json!([event, payload]));
         poll_request(router, Method::POST, uri, packet).await;
@@ -558,27 +559,102 @@ async fn q4_catalog_replays_an_add_and_confirms_a_deletion_by_id() {
         })
     };
     let success = "catalog:addSuccess";
+    let entries = || async {
+        sqlx::query_scalar::<_, i64>("SELECT count(*) FROM catalog_entries WHERE owner_id = $1")
+            .bind(user)
+            .fetch_one(&pool)
+            .await
+            .unwrap()
+    };
+    let label = crate::db::create_label(&Some(pool.clone()), &fixture, "blue")
+        .await
+        .unwrap();
+    let klassen_enabled: Option<bool> =
+        sqlx::query_scalar("SELECT klassen_enabled FROM games_config WHERE id = 1")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    let set_klassen = |enabled: Option<bool>| {
+        sqlx::query("UPDATE games_config SET klassen_enabled = $1 WHERE id = 1")
+            .bind(enabled)
+            .execute(&pool)
+    };
+    set_klassen(Some(true)).await.unwrap();
 
     let first = reply(&router, &tab_a, "catalog:add", add("request-a"), success).await;
     let equal = reply(&router, &tab_b, "catalog:add", add("request-b"), success).await;
     // Tab A lost the reply and asks again on a new connection.
     let tab_a = connect(&router, Some(&token)).await;
     let replayed = reply(&router, &tab_a, "catalog:add", add("request-a"), success).await;
-    let count: i64 = sqlx::query_scalar("SELECT count(*) FROM catalog_entries WHERE owner_id = $1")
-        .bind(user)
-        .fetch_one(&pool)
-        .await
-        .unwrap();
+    let after_replay = entries().await;
 
-    // An id is free again after a deletion: the old request must not claim it.
+    // A server that has since been restarted left only this row behind.
+    sqlx::query(
+        "INSERT INTO catalog_add_requests (user_id, client_ref, entry_id, created_at) \
+         VALUES ($1, 'request-old', $2, now() - interval '1 day')",
+    )
+    .bind(user)
+    .bind(equal[1]["id"].as_str())
+    .execute(&pool)
+    .await
+    .unwrap();
+    let old = reply(&router, &tab_a, "catalog:add", add("request-old"), success).await;
+    let after_old = entries().await;
+
+    // Both attempts of one request run at the same time.
+    let (left, right) = tokio::join!(
+        reply(&router, &tab_a, "catalog:add", add("request-d"), success),
+        reply(&router, &tab_b, "catalog:add", add("request-d"), success),
+    );
+    let after_parallel = entries().await;
+
+    // Tab B deletes the entry of tab A, adds an equal one and labels it.
     let id = first[1]["id"].clone();
-    let delete = json!({ "id": id });
     // A new connection has no earlier list waiting.
     let tab_b = connect(&router, Some(&token)).await;
+    let delete = json!({ "id": id });
     let deleted = reply(&router, &tab_b, "catalog:delete", delete, "catalog:data").await;
-    let reused = reply(&router, &tab_b, "catalog:add", add("request-c"), success).await;
-    let repeated = reply(&router, &tab_a, "catalog:add", add("request-a"), success).await;
+    let added = reply(&router, &tab_b, "catalog:add", add("request-c"), success).await;
+    let assign = |entry: &Value, labels: Value| json!({ "entityType": "catalog", "entityId": entry, "labelIds": labels });
+    let labelled = reply(
+        &router,
+        &tab_b,
+        "label:assign",
+        assign(&added[1]["id"], json!([label])),
+        "label:assigned",
+    )
+    .await;
 
+    // Tab A repeats its add and then uses the id from its first reply.
+    let before_repeat = entries().await;
+    let repeated = reply(
+        &router,
+        &tab_a,
+        "catalog:add",
+        add("request-a"),
+        "catalog:error",
+    )
+    .await;
+    let after_repeat = entries().await;
+    let refused = reply(
+        &router,
+        &tab_a,
+        "label:assign",
+        assign(&id, json!([])),
+        "label:error",
+    )
+    .await;
+    let labels_of_b: Vec<i64> =
+        sqlx::query_scalar("SELECT label_id FROM catalog_labels WHERE catalog_id = $1")
+            .bind(added[1]["id"].as_str())
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+
+    set_klassen(klassen_enabled).await.unwrap();
+    crate::db::delete_label(&Some(pool.clone()), label)
+        .await
+        .unwrap();
     sqlx::query("DELETE FROM catalog_entries WHERE owner_id = $1")
         .bind(user)
         .execute(&pool)
@@ -592,10 +668,21 @@ async fn q4_catalog_replays_an_add_and_confirms_a_deletion_by_id() {
 
     assert_ne!(equal[1]["id"], id);
     assert_eq!(replayed, first);
-    assert_eq!(count, 2);
+    assert_eq!(after_replay, 2);
+    assert_eq!(old[1]["id"], equal[1]["id"]);
+    assert_eq!(after_old, 2);
+    assert_eq!(left, right);
+    assert_eq!(after_parallel, 3);
     assert_eq!(deleted[2], id, "{deleted}");
-    assert_eq!(reused[1]["id"], id);
-    assert_ne!(repeated[1]["id"], id);
+    assert_ne!(added[1]["id"], id);
+    assert_eq!(labelled[1]["entityId"], added[1]["id"]);
+    assert_eq!(
+        repeated,
+        json!(["catalog:error", "errors:catalog.notFound"])
+    );
+    assert_eq!(after_repeat, before_repeat);
+    assert_eq!(refused[1]["message"], "errors:label.entityNotOwned");
+    assert_eq!(labels_of_b, vec![label]);
 }
 
 #[tokio::test]

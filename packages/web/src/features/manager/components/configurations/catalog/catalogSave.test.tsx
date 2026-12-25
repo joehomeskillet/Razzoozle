@@ -292,6 +292,22 @@ describe("saving a catalog question", () => {
         { entityType: "catalog", entityId: "winterschlaf-2", labelIds: [7] },
       ])
     })
+
+    it("keeps the question when the entry was deleted in the meantime", () => {
+      const [{ clientRef }] = emitted(CATALOG.ADD)
+      fire(CATALOG.ERROR, "errors:catalog.notFound")
+
+      expect(isOpen()).toBe(true)
+      expect(toast.error).toHaveBeenCalledExactlyOnceWith(
+        "errors:catalog.notFound",
+      )
+      expect(emitted(LABEL.ASSIGN)).toEqual([])
+
+      // Saving again is a new request, not a repetition of the refused one.
+      save()
+      expect(emitted(CATALOG.ADD)).toHaveLength(3)
+      expect(emitted(CATALOG.ADD)[2].clientRef).not.toBe(clientRef)
+    })
   })
 
   it("keeps the dialog open while the request is running", () => {

@@ -6,20 +6,14 @@
 
 use super::super::validation;
 use super::super::HandlerCtx;
-use super::quizz::{replay_or_write, valid_request_id, write_entry, WriteRequests};
+use super::quizz::valid_request_id;
 use crate::db;
 use razzoozle_protocol::constants;
 use socketioxide::extract::{Data, SocketRef, TryData};
-use std::collections::HashMap;
-use std::sync::{Arc, LazyLock};
+use std::sync::Arc;
 use tokio::sync::Mutex;
 
 const CATALOG_SOURCES: &[&str] = &["manual", "submission", "editor", "ai"];
-// The editor saves every selected question of a quiz as its own request.
-const ADD_REQUEST_USER_LIMIT: usize = 1024;
-
-/// Entry ids by user and `clientRef`, so a repeated add returns the same entry.
-static ADD_REQUESTS: WriteRequests<String> = LazyLock::new(|| Mutex::new(HashMap::new()));
 
 pub fn register(socket: &SocketRef, ctx: HandlerCtx) {
     // Serialize requests for this list through mutation and refresh.
@@ -141,7 +135,7 @@ fn register_catalog_add(socket: &SocketRef, ctx: HandlerCtx, scope: Arc<Mutex<&'
                     *scope = requested;
                 }
 
-                match add_catalog_entry_once(&ctx.db_pool, &payload, user.user_id).await {
+                match add_catalog_entry_from_payload(&ctx.db_pool, &payload, user.user_id).await {
                     Ok(id) => {
                         socket
                             .emit(
@@ -296,7 +290,6 @@ fn register_catalog_delete(socket: &SocketRef, ctx: HandlerCtx, scope: Arc<Mutex
                 // Delete from DB (owner-scoped)
                 match db::delete_catalog_entry(&ctx.db_pool, &id, me).await {
                     Ok(n) if n > 0 => {
-                        forget_added_entry(&id).await;
                         let catalog = db::get_catalog(&ctx.db_pool, me, Some(*scope)).await;
                         // The id confirms the deletion; the filtered list cannot.
                         socket.emit(constants::catalog::DATA, &(catalog, &id)).ok();
@@ -317,40 +310,21 @@ fn register_catalog_delete(socket: &SocketRef, ctx: HandlerCtx, scope: Arc<Mutex
     });
 }
 
-/// Adds the entry, or returns the id it already got under the same `clientRef`.
-async fn add_catalog_entry_once(
-    pool: &Option<sqlx::PgPool>,
-    payload: &serde_json::Value,
-    user_id: i64,
-) -> Result<String, String> {
-    let add = add_catalog_entry_from_payload(pool, payload, user_id);
-    let Some(client_ref) = payload.get("clientRef") else {
-        return add.await;
-    };
-    let client_ref = client_ref
-        .as_str()
-        .filter(|_| valid_request_id(client_ref))
-        .ok_or("errors:catalog.invalid")?;
-    let entry = write_entry(&ADD_REQUESTS, ADD_REQUEST_USER_LIMIT, user_id, client_ref)
-        .await
-        .ok_or("errors:catalog.saveFailed")?;
-    replay_or_write(&entry, add).await.map(|(id, _)| id)
-}
-
-/// A later entry can get the id of a deleted one. An old add must not claim it.
-async fn forget_added_entry(id: &str) {
-    ADD_REQUESTS.lock().await.retain(|_, entry| {
-        !entry
-            .try_lock()
-            .is_ok_and(|cached| cached.as_ref().is_some_and(|(_, added)| added == id))
-    });
-}
-
+/// Adds the entry. A payload with a `clientRef` adds at most one, however often it is sent.
 pub(super) async fn add_catalog_entry_from_payload(
     pool: &Option<sqlx::PgPool>,
     payload: &serde_json::Value,
     user_id: i64,
 ) -> Result<String, String> {
+    let client_ref = match payload.get("clientRef") {
+        Some(value) => Some(
+            value
+                .as_str()
+                .filter(|_| valid_request_id(value))
+                .ok_or("errors:catalog.invalid")?,
+        ),
+        None => None,
+    };
     let mut question = payload
         .get("question")
         .cloned()
@@ -371,13 +345,30 @@ pub(super) async fn add_catalog_entry_from_payload(
     validate_source(&source).map_err(str::to_string)?;
 
     let added_at = chrono::Utc::now();
-    db::insert_catalog_entry_with_tags(pool, &question, &source, &tags, added_at, Some(user_id))
-        .await
+    match client_ref {
+        Some(client_ref) => {
+            db::insert_catalog_entry_once(
+                pool, user_id, client_ref, &question, &source, &tags, added_at,
+            )
+            .await
+        }
+        None => {
+            db::insert_catalog_entry_with_tags(
+                pool,
+                &question,
+                &source,
+                &tags,
+                added_at,
+                Some(user_id),
+            )
+            .await
+        }
+    }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{add_catalog_entry_from_payload, add_catalog_entry_once, catalog_add_success};
+    use super::{add_catalog_entry_from_payload, catalog_add_success};
     use serde_json::json;
 
     #[tokio::test]
@@ -406,11 +397,11 @@ mod tests {
         for client_ref in [json!("short"), json!("x".repeat(65)), json!(null), json!(7)] {
             let payload = json!({ "clientRef": client_ref });
             assert_eq!(
-                add_catalog_entry_once(&None, &payload, 1).await,
+                add_catalog_entry_from_payload(&None, &payload, 1).await,
                 Err("errors:catalog.invalid".into())
             );
         }
-        // A well-formed one reaches the storage, and a failure is not replayed.
+        // A well-formed one reaches the storage.
         let payload = json!({
             "question": {
                 "question": "2+2?", "answers": ["3", "4"], "solutions": [1],
@@ -418,12 +409,10 @@ mod tests {
             },
             "clientRef": "request-1"
         });
-        for _ in 0..2 {
-            assert_eq!(
-                add_catalog_entry_once(&None, &payload, 1).await,
-                Err("errors:catalog.saveFailed".into())
-            );
-        }
+        assert_eq!(
+            add_catalog_entry_from_payload(&None, &payload, 1).await,
+            Err("errors:catalog.saveFailed".into())
+        );
     }
 
     #[test]
