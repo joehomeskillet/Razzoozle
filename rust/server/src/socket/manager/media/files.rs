@@ -86,12 +86,16 @@ pub(super) fn write_media_file(
     Ok(())
 }
 
-/// Delete media file from disk at <CONFIG_PATH>/media/<category>/<filename>.
+/// Delete media from both the configured and legacy locations.
 pub(super) fn delete_media_file(category: &str, filename: &str) -> Result<(), String> {
-    let filepath = media_dir_for(category).join(filename);
-
-    if filepath.exists() {
-        fs::remove_file(&filepath).map_err(|_| "errors:media.saveFailed".to_string())?;
+    let legacy = Path::new("config/media").join(category).join(filename);
+    let configured = media_dir_for(category).join(filename);
+    for filepath in [legacy, configured] {
+        match fs::remove_file(filepath) {
+            Ok(()) => {}
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => {}
+            Err(_) => return Err("errors:media.saveFailed".to_string()),
+        }
     }
 
     Ok(())
@@ -191,7 +195,7 @@ mod tests {
         let config_dir = PathBuf::from(std::env::var("CONFIG_PATH").unwrap());
         let filename = format!("media-path-test-{}.webp", uuid::Uuid::new_v4().simple());
         let stray = Path::new("config/media/questions").join(&filename);
-        let _cleanup = Cleanup(Some(stray), config_dir);
+        let _cleanup = Cleanup(Some(stray.clone()), config_dir);
 
         let quiz = razzoozle_protocol::quizz::Quizz {
             subject: "Test".into(),
@@ -207,19 +211,21 @@ mod tests {
             io: socketioxide::SocketIo::builder().build_layer().1,
         };
         let app = crate::http::router(state);
-
-        write_media_file(b"webp-fixture-bytes", "questions", &filename).unwrap();
-
-        let response = app
-            .clone()
-            .oneshot(
+        let get_media = || {
+            app.clone().oneshot(
                 Request::builder()
                     .uri(format!("/media/questions/{filename}"))
                     .body(Body::empty())
                     .unwrap(),
             )
-            .await
-            .unwrap();
+        };
+
+        fs::create_dir_all(stray.parent().unwrap()).unwrap();
+        fs::write(&stray, b"legacy-webp-bytes").unwrap();
+        let legacy = get_media().await.unwrap();
+
+        write_media_file(b"webp-fixture-bytes", "questions", &filename).unwrap();
+        let response = get_media().await.unwrap();
         assert_eq!(
             response.status(),
             StatusCode::OK,
@@ -232,15 +238,16 @@ mod tests {
 
         delete_media_file("questions", &filename).unwrap();
 
-        let after_delete = app
-            .oneshot(
-                Request::builder()
-                    .uri(format!("/media/questions/{filename}"))
-                    .body(Body::empty())
-                    .unwrap(),
-            )
+        assert_eq!(
+            (legacy.status(), stray.exists()),
+            (StatusCode::OK, false),
+            "legacy media must be served and deleted"
+        );
+        let legacy_body = axum::body::to_bytes(legacy.into_body(), 1024)
             .await
             .unwrap();
+        assert_eq!(&legacy_body[..], b"legacy-webp-bytes");
+        let after_delete = get_media().await.unwrap();
         assert_eq!(after_delete.status(), StatusCode::NOT_FOUND);
     }
 }

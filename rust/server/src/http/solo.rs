@@ -2102,8 +2102,7 @@ mod tests {
         assert_eq!(req_null.student_token, None);
     }
 
-    async fn solo_test_state(quiz_id: &str) -> AppState {
-        let quiz = test_quiz();
+    async fn solo_test_state(quiz_id: &str, quiz: Quizz) -> AppState {
         let mut registry = crate::state::GameRegistry::new(&None, quiz.clone()).await;
         registry.reload_quizzes([(quiz_id.to_string(), quiz)].into());
         AppState {
@@ -2149,11 +2148,15 @@ mod tests {
     async fn classroom_behind_proxy_can_play_solo_without_throttling() {
         use axum::http::Method;
 
-        let app = super::super::router(solo_test_state("classroom-solo").await);
+        let mut quiz = test_quiz();
+        let mut question = quiz.questions[0].clone();
+        question.answers = Some(vec!["Wrong".into(), "Right".into()]);
+        quiz.questions = vec![question; 30];
+        let app = super::super::router(solo_test_state("classroom-solo", quiz).await);
         let proxy: SocketAddr = "127.0.0.1:40000".parse().unwrap();
         let school_ip = Some("198.51.100.50");
 
-        // 35 students simultaneously: 1 quiz load + 18 check-answers + 1 practice submit = 700 req/min.
+        // One 60-second window: 35 students × (1 load + 30 answers + 1 submission) = 1120 calls.
         for student in 0..35 {
             let status = send_router_request(
                 &app,
@@ -2167,7 +2170,7 @@ mod tests {
             .await;
             assert_eq!(status, StatusCode::OK, "student {student} solo load");
         }
-        for round in 0..18 {
+        for round in 0..30 {
             for student in 0..35 {
                 let status = send_router_request(
                     &app,
@@ -2176,7 +2179,7 @@ mod tests {
                     proxy,
                     school_ip,
                     None,
-                    Some(serde_json::json!({ "questionIndex": 0, "answerId": 1 })),
+                    Some(serde_json::json!({ "questionIndex": round, "answerId": 1 })),
                 )
                 .await;
                 assert_eq!(
@@ -2186,6 +2189,11 @@ mod tests {
                 );
             }
         }
+        let answers: Vec<_> = (0..30)
+            .map(|round| {
+                serde_json::json!({ "questionIndex": round, "answerId": 1, "correct": true })
+            })
+            .collect();
         for student in 0..35 {
             let status = send_router_request(
                 &app,
@@ -2194,7 +2202,11 @@ mod tests {
                 proxy,
                 school_ip,
                 None,
-                Some(serde_json::json!({})),
+                Some(serde_json::json!({
+                    "playerName": format!("Student {student}"),
+                    "score": 30_000,
+                    "answers": answers,
+                })),
             )
             .await;
             assert_eq!(status, StatusCode::OK, "student {student} practice-score");
@@ -2205,7 +2217,7 @@ mod tests {
     async fn proxy_forwarded_clients_have_isolated_solo_quotas_across_all_endpoints() {
         use axum::http::Method;
 
-        let app = super::super::router(solo_test_state("proxy-solo").await);
+        let app = super::super::router(solo_test_state("proxy-solo", test_quiz()).await);
         let proxy: SocketAddr = "127.0.0.1:40001".parse().unwrap();
         let client_a = Some("198.51.100.60");
         let client_b = Some("198.51.100.61");
@@ -2274,7 +2286,7 @@ mod tests {
     async fn untrusted_peer_cannot_bypass_solo_throttle_with_forwarded_headers() {
         use axum::http::Method;
 
-        let app = super::super::router(solo_test_state("untrusted-solo").await);
+        let app = super::super::router(solo_test_state("untrusted-solo", test_quiz()).await);
         let untrusted_peer: SocketAddr = "203.0.113.70:40002".parse().unwrap();
 
         for i in 0..crate::state::SOLO_RATE_MAX_PER_CLIENT {

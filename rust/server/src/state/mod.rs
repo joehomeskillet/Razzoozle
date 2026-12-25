@@ -76,10 +76,10 @@ pub fn safe_asset_id(id: &str) -> Result<(), String> {
 }
 
 // ── Solo results rate limiting and caps ────────────────────────────────────────
-/// Max solo HTTP calls per 60s window and client key: sized for 35 students
-/// sharing one school NAT IP playing briskly (~30 answers/min + quiz load +
-/// score submit + retries, ~1,120 req/min) while keeping a 20 req/s abuse cap.
-pub const SOLO_RATE_MAX_PER_CLIENT: i32 = 1200; // max 1200 solo calls/min per client IP
+/// Budget per client key for a 60-second window. A class sharing one school IP
+/// needs 35 × (1 quiz load + 30 answers + 1 score submission) = 1120 calls,
+/// leaving 80 calls for retries or reloads.
+pub const SOLO_RATE_MAX_PER_CLIENT: i32 = 1200;
 pub const AUTH_RATE_MAX_PER_CLIENT: i32 = 10; // max 10 auth failures/min per client IP
 pub const SOLO_RATE_WINDOW_MS: u64 = 60_000; // 60 seconds
 
@@ -90,7 +90,7 @@ pub const SUBMISSION_GLOBAL_MAX: i32 = 60; // max 60 submissions/min server-wide
 pub const SUBMISSION_GLOBAL_WINDOW_MS: u64 = 60_000; // 60 seconds
 
 // ── Student PIN validation rate limiting ──────────────────────────────────────
-pub const PIN_RATE_MAX_PER_CLIENT: i32 = 3; // max 3 failed PIN attempts/60s per assignment+IP
+pub const PIN_RATE_MAX_PER_CLIENT: i32 = 3; // throttle once failures exceed 3 in 60s per key
 pub const PIN_RATE_WINDOW_MS: u64 = 60_000; // 60 seconds
 
 // ── Klassen live-join PIN throttle (A9 dual: game-scoped 5 fails / 5 min) ─────
