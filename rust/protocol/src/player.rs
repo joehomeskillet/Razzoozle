@@ -132,6 +132,9 @@ pub struct PlayerSuccessReconnect {
 pub struct PlayerReconnectInfo {
     pub username: String,
     pub points: i32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub avatar: Option<String>,
 }
 
 /// Leaderboard update payload.
@@ -448,6 +451,7 @@ mod tests {
             player: PlayerReconnectInfo {
                 username: "Bob".to_string(),
                 points: 50,
+                avatar: Some("dicebear:micah:Bob".to_string()),
             },
             current_question: GameUpdateQuestion {
                 current: 2,

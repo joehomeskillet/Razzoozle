@@ -744,6 +744,31 @@ it("updates the timer on a mounted question replay before COOLDOWN", () => {
   expect(timer()).toBe("8")
 })
 
+it("uses the extended deadline for both the seconds and the timer ring", () => {
+  const anchors = {
+    questionStartAtServerMs: startedAt,
+    serverNowMs: startedAt,
+    answerDeadlineAtServerMs: startedAt + 20_000,
+  }
+  const container = renderChoice(anchors)
+
+  act(() => activeRoot?.render(
+    <Answers data={{
+      ...choiceQuestion,
+      ...anchors,
+      serverNowMs: startedAt + 10_000,
+      answerDeadlineAtServerMs: startedAt + 40_000,
+    }} />,
+  ))
+
+  const timer = container.querySelectorAll('[role="timer"]')[0]!
+  const ring = timer.querySelectorAll("[stroke-dashoffset]")[0]!
+  expect(timer.textContent).toBe("30")
+  expect(Number(ring.getAttribute("stroke-dashoffset"))).toBeCloseTo(
+    Number(ring.getAttribute("stroke-dasharray")) / 4,
+  )
+})
+
 it.each([
   ["expects no ack in normal mode, even after a low-latency game", undefined, false],
   ["waits for the ack in low-latency mode", 1, true],
