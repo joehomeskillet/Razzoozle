@@ -10,8 +10,10 @@ import { expect, test, type Locator, type Page } from "@playwright/test"
 import tailwindcss from "@tailwindcss/vite"
 import { build } from "vite"
 import deCommon from "../../locales/de/common.json" with { type: "json" }
+import deDisplay from "../../locales/de/display.json" with { type: "json" }
 import deErrors from "../../locales/de/errors.json" with { type: "json" }
 import deGame from "../../locales/de/game.json" with { type: "json" }
+import deManager from "../../locales/de/manager.json" with { type: "json" }
 import { EVENTS } from "../../../../common/src/constants"
 
 const SRC = fileURLToPath(new URL("../../", import.meta.url))
@@ -84,12 +86,13 @@ test.beforeAll(async () => {
           import Room from "@razzoozle/web/features/game/components/states/Room"
           import SoloAnswers from "@razzoozle/web/features/game/components/states/SoloAnswers"
           import Wait from "@razzoozle/web/features/game/components/states/Wait"
+          import { Route as DisplayRoute } from "@razzoozle/web/pages/display/index"
           import { Route as PlayerRoute } from "@razzoozle/web/pages/party/$gameId"
           import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
           import { usePlayerStore } from "@razzoozle/web/features/game/stores/player"
           import { useQuestionStore } from "@razzoozle/web/features/game/stores/question"
           import { useSoloStore } from "@razzoozle/web/features/game/stores/solo"
-          import i18n from "@razzoozle/web/i18n"
+          import i18n, { loadRouteTranslations } from "@razzoozle/web/i18n"
 
           const noop = () => {}
 
@@ -102,13 +105,16 @@ test.beforeAll(async () => {
           }
           // Same props as pages/quizz/$id/solo.tsx, pages/display/play.tsx (beamer)
           // and pages/party (host, player).
-          const stage = ({ status, data, manager, beamer, practice }) => {
-            if (status === "PARTY") {
+          const stage = ({ status, data, manager, beamer, practice, presenterLayout }) => {
+            if (status === "PARTY" || status === "DISPLAY_REGISTER") {
               const rootRoute = createRootRoute()
+              const display = status === "DISPLAY_REGISTER"
+              const path = display ? "/display/" : "/party/$gameId"
+              const route = display ? DisplayRoute : PlayerRoute
               const router = createRouter({
-                history: createMemoryHistory({ initialEntries: ["/party/game-1"] }),
-                routeTree: rootRoute.addChildren([PlayerRoute.update({
-                  id: "/party/$gameId", path: "/party/$gameId", getParentRoute: () => rootRoute,
+                history: createMemoryHistory({ initialEntries: [display ? "/display/" : "/party/game-1"] }),
+                routeTree: rootRoute.addChildren([route.update({
+                  id: path, path, getParentRoute: () => rootRoute,
                 })]),
               })
               return createElement(RouterProvider, { router })
@@ -133,7 +139,7 @@ test.beforeAll(async () => {
                 createElement(SoloAnswers, { quizzId: "quiz-1", question: data }),
               )
             }
-            const content = createElement(screens[status], { data })
+            const content = createElement(screens[status], { data, controls: !beamer })
             if (beamer) {
               return createElement(
                 "div",
@@ -151,13 +157,15 @@ test.beforeAll(async () => {
             }
             return createElement(
               GameWrapper,
-              { statusName: status, manager, onNext: noop, onBack: manager ? noop : undefined },
+              { statusName: status, manager, presenterLayout, onNext: noop, onBack: manager ? noop : undefined },
               content,
             )
           }
           window.renderStage = async (options) => {
             const { status, players = [] } = options
             await i18n.changeLanguage("de")
+            if (options.manager) await loadRouteTranslations("/party/manager")
+            if (status === "DISPLAY_REGISTER") await loadRouteTranslations("/display/")
             useManagerStore.setState({ gameId: "game-1", inviteCode: "123456", players })
             usePlayerStore.setState({ gameId: "game-1", player: { username: "Lena", points: 0 } })
             if (status === "PARTY") {
@@ -190,13 +198,14 @@ test.beforeAll(async () => {
 })
 
 interface Stage {
-  status: "SELECT_ANSWER" | "SHOW_RESPONSES" | "SHOW_ROOM" | "SOLO" | "WAIT" | "PARTY"
+  status: "SELECT_ANSWER" | "SHOW_RESPONSES" | "SHOW_ROOM" | "SOLO" | "WAIT" | "PARTY" | "DISPLAY_REGISTER"
   data: unknown
   manager?: boolean
   /** Paired display: full bleed, without the presenter toolbar. */
   beamer?: boolean
   /** Practice run: the notice above the solo board takes part in the layout. */
   practice?: boolean
+  presenterLayout?: "normal" | "experience-immersive"
   players?: unknown[]
 }
 
@@ -319,6 +328,132 @@ const choiceQuestion = {
   time: 20, totalPlayer: 2,
 }
 
+const paint = (target: Locator) => target.evaluate((el) => {
+  const style = getComputedStyle(el)
+  return {
+    background: style.backgroundColor,
+    border: style.borderTopColor,
+    color: style.color,
+    opacity: style.opacity,
+  }
+})
+
+async function expectHover(target: Locator, change: "background" | "border") {
+  const before = await paint(target)
+  const bounds = await box(target)
+  await target.hover()
+  await expect.poll(async () => (await paint(target))[change], { timeout: 1000 }).not.toBe(before[change])
+  expect(await paint(target)).toEqual({ ...before, [change]: expect.any(String) })
+  expect(await box(target)).toEqual(bounds)
+}
+
+const contrast = (target: Locator) => target.evaluate((el) => {
+  const { color, backgroundColor } = getComputedStyle(el)
+  const ctx = document.createElement("canvas").getContext("2d")!
+  const luminance = (fill: string) => {
+    ctx.fillStyle = "white"
+    ctx.fillRect(0, 0, 1, 1)
+    ctx.fillStyle = fill
+    ctx.fillRect(0, 0, 1, 1)
+    const rgb = Array.from(ctx.getImageData(0, 0, 1, 1).data.subarray(0, 3), (value) => {
+      const channel = value / 255
+      return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4
+    })
+    return 0.2126 * rgb[0]! + 0.7152 * rgb[1]! + 0.0722 * rgb[2]! + 0.05
+  }
+  const text = luminance(color)
+  const background = luminance(backgroundColor)
+  return Math.max(text, background) / Math.min(text, background)
+})
+
+const lobby = { status: "SHOW_ROOM", data: { text: "game:waitingForPlayers", inviteCode: "123456" } } as const
+
+test("HV2 H16 paired satellite changes only the border on hover", async ({ page }) => {
+  await openStage(page, STAGE_VIEWPORTS[0]!, { ...lobby, manager: true })
+  const satellite = page.getByRole("button", { name: deManager.satellite.title })
+  await expect(satellite).toBeVisible()
+  const neutral = await paint(satellite)
+  await receive(page, EVENTS.DISPLAY.STATUS, { displays: [{ socketId: "fixture" }] })
+  await expect.poll(async () => (await paint(satellite)).background).not.toBe(neutral.background)
+  await expectHover(satellite, "border")
+})
+
+test("HV2 H17 display count and online badge meet AA contrast", async ({ page }) => {
+  await openStage(page, STAGE_VIEWPORTS[0]!, { ...lobby, manager: true })
+  const title = deManager.display.status.title
+  await expect(page.getByRole("button", { name: `${title} (0)`, exact: true })).toBeVisible()
+  await receive(page, EVENTS.DISPLAY.STATUS, {
+    displays: [{ socketId: "fixture", name: "Beamer", lastPingAt: Math.floor(Date.now() / 1000) }],
+  })
+  const status = page.getByRole("button", { name: `${title} (1)`, exact: true })
+  await expect(status).toBeVisible()
+  expect(await contrast(status)).toBeGreaterThanOrEqual(4.5)
+  await expectHover(status, "border")
+  expect(await contrast(status)).toBeGreaterThanOrEqual(4.5)
+  await status.click()
+  const badge = page.getByRole("region", { name: title }).getByText(deManager.display.status.online, { exact: true })
+  expect(await contrast(badge)).toBeGreaterThanOrEqual(4.5)
+})
+
+test("HV2 H19 roster and its confirmation buttons change only the background", async ({ page }) => {
+  await openStage(page, STAGE_VIEWPORTS[0]!, { ...lobby, manager: true, players: players(1) })
+  const avatar = page.getByTestId("kick-btn-player-0")
+  await expectHover(avatar, "background")
+  await avatar.click()
+  const dialog = page.getByRole("alertdialog")
+  const cancel = dialog.getByRole("button", { name: deCommon.cancel })
+  const confirm = dialog.getByRole("button", { name: deManager.kickPlayer.confirm })
+  await expect(cancel).toBeFocused()
+  await expectHover(cancel, "background")
+  await expectHover(confirm, "background")
+  expect(await contrast(confirm)).toBeGreaterThanOrEqual(4.5)
+  await cancel.click()
+  await expect(avatar).toBeFocused()
+})
+
+for (const presenterLayout of ["normal", "experience-immersive"] as const) {
+  test(`HV2 H20 active auto mode changes only its border (${presenterLayout})`, async ({ page }) => {
+    await openStage(page, STAGE_VIEWPORTS[0]!, { ...lobby, manager: true, presenterLayout })
+    const auto = page.getByRole("button", { name: deGame.controls.autoMode })
+    await expectHover(auto, "background")
+    await auto.click()
+    await expect(auto).toHaveAttribute("aria-pressed", "true")
+    await page.mouse.move(0, 0)
+    await expectHover(auto, "border")
+    await expect(auto).toHaveAttribute("aria-pressed", "true")
+  })
+}
+
+test.describe("HV2 touch lobby", () => {
+  test.use({ hasTouch: true, isMobile: true })
+
+  for (const viewport of PLAYER_VIEWPORTS) {
+    for (const beamer of [false, true]) {
+      test(`H21 ${beamer ? "display" : "host"} QR action is visible before tap at ${viewport.width}px`, async ({ page }) => {
+        await openStage(page, viewport, { ...lobby, manager: true, beamer })
+        expect(await page.evaluate(() => matchMedia("(hover: hover)").matches)).toBe(false)
+        const qr = page.getByRole("button", { name: deGame.enlargeQr })
+        const label = qr.getByText(deGame.enlargeQr, { exact: true })
+        await expect(label).toBeVisible({ timeout: 2000 })
+        await expect(qr.locator("svg:not([aria-hidden])")).toBeVisible()
+        expect(await hiddenEdges(label)).toEqual([])
+        await label.tap()
+        await expect(page.getByRole("alertdialog")).toBeVisible()
+      })
+    }
+  }
+})
+
+test("HV2 H21 QR trigger changes only the background on mouse hover", async ({ page }) => {
+  await openStage(page, STAGE_VIEWPORTS[0]!, { ...lobby, manager: true })
+  await expectHover(page.getByRole("button", { name: deGame.enlargeQr }), "background")
+})
+
+test("HV2 H22 kiosk fullscreen changes only the background", async ({ page }) => {
+  await openStage(page, STAGE_VIEWPORTS[0]!, { status: "DISPLAY_REGISTER", data: null })
+  await expectHover(page.getByRole("button", { name: deDisplay.fullscreen }), "background")
+})
+
 for (const [index, viewport] of PLAYER_VIEWPORTS.entries()) {
   const size = `${viewport.width}x${viewport.height}`
 
@@ -416,7 +551,7 @@ for (const viewport of STAGE_VIEWPORTS) {
       expect(await hiddenEdges(cards)).toEqual([])
     })
 
-    test(`${screen} reveal keeps all answer cards and vote counts visible at ${size}`, async ({ page }) => {
+    test(`HV2 H23 ${screen} reveal keeps answers static and vote counts visible at ${size}`, async ({ page }) => {
       await openStage(page, viewport, {
         status: "SHOW_RESPONSES",
         manager: screen === "host",
@@ -432,8 +567,13 @@ for (const viewport of STAGE_VIEWPORTS) {
         },
       })
       const view = page.getByTestId("responses-view")
-      const cards = view.getByRole("button")
+      const cards = view.getByText(/^(Merkur|Saturn|Mars|Venus)$/).locator("xpath=../..")
       await expect(cards).toHaveCount(4)
+      await expect(view.getByRole("button")).toHaveCount(0, { timeout: 1000 })
+      for (const card of await cards.all()) {
+        expect(await card.evaluate((el: HTMLElement) => el.tabIndex)).toBe(-1)
+        await expect(card).toHaveCSS("cursor", "auto")
+      }
       // The question really takes two lines.
       const heading = view.getByRole("heading")
       const lineHeight = await heading.evaluate((el) =>
@@ -502,7 +642,7 @@ for (const viewport of STAGE_VIEWPORTS) {
     const qr = page.getByRole("button", { name: deGame.enlargeQr })
     const counter = page.getByText(`${deGame.playersJoined}6`)
     await expect(counter).toBeVisible()
-    await expect(qr.locator("svg").first()).toBeVisible()
+    await expect(qr.locator("svg:not([aria-hidden])")).toBeVisible()
     await shoot(page, `ag02/lobby-${size}`)
 
     for (const part of [

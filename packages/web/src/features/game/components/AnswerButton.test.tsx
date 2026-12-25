@@ -3,12 +3,12 @@ import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it, vi } from "vitest"
 import AnswerButton from "./AnswerButton"
 
-const classOf = (html: string) => /<button[^>]*class="([^"]*)"/.exec(html)![1]
+const classOf = (html: string) => /^<\w+[^>]*class="([^"]*)"/.exec(html)![1]
 
 describe("AnswerButton", () => {
   it("is named by letter and Markdown answer text, not by the letter alone", () => {
     const html = renderToStaticMarkup(
-      <AnswerButton colorIndex={1}>
+      <AnswerButton colorIndex={1} onClick={vi.fn()}>
         <Markdown>{"**Bern** am Fluss"}</Markdown>
       </AnswerButton>,
     )
