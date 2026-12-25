@@ -184,7 +184,7 @@ describe("getSoloSubmitErrorContent & SoloPlayPage error banner", () => {
     expect(html).toContain('data-testid="finished-screen"')
   })
 
-  it("locks replay until the score is settled", () => {
+  it("locks replay during submission and offers replay alongside retry after a failure", () => {
     const replay = () => /data-replay="(\w+)"/.exec(renderToStaticMarkup(<SoloPlayPage />))?.[1]
 
     expect(replay()).toBe("open")
@@ -192,9 +192,10 @@ describe("getSoloSubmitErrorContent & SoloPlayPage error banner", () => {
     expect(replay()).toBe("locked")
     mockStore.isSubmittingScore = false
     mockStore.submitError = { kind: "network" }
-    expect(replay()).toBe("locked")
+    expect(replay()).toBe("open")
     mockStore.submitError = { kind: "rejected", reason: "other", status: 500 }
-    expect(replay()).toBe("locked")
+    expect(replay()).toBe("open")
+    expect(renderToStaticMarkup(<SoloPlayPage />)).toContain('data-testid="solo-score-retry"')
     mockStore.submitError = { kind: "rejected", reason: "attemptLimit", status: 403 }
     expect(replay()).toBe("open")
   })

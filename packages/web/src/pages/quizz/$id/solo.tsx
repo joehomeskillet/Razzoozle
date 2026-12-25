@@ -97,7 +97,7 @@ const SoloPlayPage = () => {
     autoAdvance,
     toggleAutoAdvance,
     finishGame,
-    discardRejectedScore,
+    discardPendingScore,
     reset,
   } = useSoloStore()
 
@@ -222,13 +222,13 @@ const SoloPlayPage = () => {
           leaderboard={leaderboard}
           playerName={playerName}
           answers={answers}
-          replayDisabled={isSubmittingScore || submitErrorContent?.canRetry === true}
+          replayDisabled={isSubmittingScore}
           onReplay={() => {
             loadAbortRef.current?.abort()
             const controller = new AbortController()
             loadAbortRef.current = controller
             finishedRef.current = false
-            discardRejectedScore()
+            discardPendingScore()
             reset()
             void loadQuiz(id, controller.signal)
           }}

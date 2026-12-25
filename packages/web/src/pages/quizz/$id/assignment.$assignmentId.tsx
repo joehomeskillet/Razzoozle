@@ -136,7 +136,7 @@ const AssignmentPlayPage = () => {
     autoAdvance,
     toggleAutoAdvance,
     finishGame,
-    discardRejectedScore,
+    discardPendingScore,
     reset,
   } = useSoloStore()
 
@@ -312,7 +312,7 @@ const AssignmentPlayPage = () => {
             submitErrorContent.canRetry
               ? undefined
               : () => {
-                  discardRejectedScore()
+                  discardPendingScore()
                   void navigate({ to: "/" })
                 }
           }

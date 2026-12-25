@@ -577,6 +577,24 @@ describe("useSoloStore pending score", () => {
     expect((await reload("assign-1")).getState().resumePendingScore("quiz-a")).toBe(false)
   })
 
+  it("keeps an in-flight score and lets replay discard it after a 500", async () => {
+    const response = createDeferred<Response>()
+    const fetchMock = vi.fn().mockReturnValueOnce(response.promise)
+    const { store } = await playToFinish(fetchMock)
+
+    const sending = store.getState().finishGame("quiz-a")
+    store.getState().discardPendingScore()
+    response.resolve(new Response("database not configured", { status: 500 }))
+    await sending
+
+    const reopened = await reload()
+    expect(reopened.getState().resumePendingScore("quiz-a")).toBe(true)
+    expect(reopened.getState()).toMatchObject({ submissionId: "run-1", answers: [{ answerId: 1 }] })
+
+    store.getState().discardPendingScore()
+    expect((await reload()).getState().resumePendingScore("quiz-a")).toBe(false)
+  })
+
   it("keeps an unsent score for its own quiz and assignment", async () => {
     await finishOffline(vi.fn(), "assign-1")
 
@@ -619,7 +637,7 @@ describe("useSoloStore pending score", () => {
     await store.getState().finishGame("quiz-a")
     expect(fetchMock).toHaveBeenCalledTimes(2)
 
-    store.getState().discardRejectedScore()
+    store.getState().discardPendingScore()
     expect(storage.size).toBe(0)
     expect((await reload()).getState().resumePendingScore("quiz-a")).toBe(false)
   })

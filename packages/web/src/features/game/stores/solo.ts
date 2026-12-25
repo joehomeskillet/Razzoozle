@@ -140,7 +140,7 @@ interface SoloState {
   toggleAutoAdvance: () => void
   finishGame: (id: string) => Promise<void>
   finishPractice: (id: string) => Promise<void>
-  discardRejectedScore: () => void
+  discardPendingScore: () => void
   reset: () => void
 }
 
@@ -821,9 +821,9 @@ export const useSoloStore = create<SoloState>((set, get) => ({
     }
   },
 
-  discardRejectedScore: () => {
-    const { quizzId, assignmentId, submissionId, submitError } = get()
-    if (quizzId && submissionId && isRejectedSubmission(submitError)) {
+  discardPendingScore: () => {
+    const { quizzId, assignmentId, submissionId, phase, isSubmittingScore } = get()
+    if (phase === "finished" && !isSubmittingScore && quizzId && submissionId) {
       clearPendingScore(pendingScoreKey(quizzId, assignmentId), submissionId)
     }
   },
