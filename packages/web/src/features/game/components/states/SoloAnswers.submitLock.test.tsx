@@ -96,6 +96,11 @@ beforeEach(() => {
     const element = createElement(tag)
     if (tag === "select") Object.assign(element, { options: [] })
     Object.assign(element, {
+      insertBefore(this: DomElement, child: DomElement, sibling: DomElement) {
+        child.parentNode?.removeChild(child)
+        child.parentNode = this
+        this.children.splice(this.children.indexOf(sibling), 0, child)
+      },
       querySelector: () => null,
       getBoundingClientRect: () => ({
         width: 0,
@@ -162,6 +167,26 @@ async function lockAnswer(prepare: () => void, submitTestId: string) {
     onClick?.()
   })
 }
+
+it.each([
+  ["wortarten", { tokens: ["Heute"], posSet: ["Adverb"], disabledTokens: [0] }, "game:submitAnswer"],
+  ["slider", { min: 0, max: 10 }, "game:slider.submit"],
+])("does not call a %s answer submitted while the request is still open", async (type, fields, submitLabel) => {
+  let fail = (_outcome: string) => {}
+  submitAnswer.mockReturnValue(new Promise((resolve) => (fail = resolve)))
+  const question = { question: "Q", type, time: 5, cooldown: 0, ...fields } as SoloQuestion
+  await flushAct(() => root.render(<SoloAnswers quizzId="quiz" question={question} />))
+  const label = () => reactProps(byTestId(`solo-${type}-submit`))?.children
+  expect(label()).toBe(submitLabel)
+
+  await lockAnswer(() => {}, `solo-${type}-submit`)
+  expect(submitAnswer).toHaveBeenCalledOnce()
+  expect(label()).toBe("game:sending")
+
+  // No network: the request fails and the child can send again.
+  await flushAct(() => fail("retryable"))
+  expect(label()).toBe(submitLabel)
+})
 
 describe("SoloAnswers locks drop-pin and slot answers", () => {
   it("stops the timer, the music and a second slot submit", async () => {

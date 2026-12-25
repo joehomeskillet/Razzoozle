@@ -13,8 +13,10 @@ interface SliderInputProps extends AnswerViewProps<number> {
   max: number
   step?: number
   unit?: string
-  // The answer was sent. `disabled` alone can also mean a lost connection.
+  // The server has the answer.
   submitted: boolean
+  // The answer is on its way. `disabled` without either means no connection.
+  sending: boolean
 }
 
 export default function SliderInput({
@@ -23,6 +25,7 @@ export default function SliderInput({
   onSubmit,
   disabled,
   submitted,
+  sending,
   min,
   max,
   step = sliderDefaultStep(min, max),
@@ -97,9 +100,11 @@ export default function SliderInput({
         >
           {submitted
             ? t("game:slider.submitted")
-            : disabled
-              ? t("common:reconnecting")
-              : t("game:slider.submit")}
+            : sending
+              ? t("game:sending")
+              : disabled
+                ? t("common:reconnecting")
+                : t("game:slider.submit")}
         </SubmitButton>
       </StageAction>
     </div>
