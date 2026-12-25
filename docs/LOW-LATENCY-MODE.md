@@ -64,10 +64,7 @@ When `lowLatencyMode.enabled = true`, the server and client additionally:
 
 **socket.io over WebSocket stays the default transport.** Reasons:
 
-- It is already the entire realtime layer of this app (`rust/server/src/socket/mod.rs`,
-  path `/ws` / `/socket.io`, with tuned `pingInterval`/`pingTimeout`, compression, and an
-  Infinity-retry reconnect client in `socket-context.tsx`). It works in every
-  browser the audience uses, behind every proxy, on flaky venue wifi.
+- It is already the entire realtime layer of this app (`rust/server/src/main.rs:219-223`, Socket.IO mounted at `/socket.io/` with `ping_interval=10000ms` and `ping_timeout=8000ms`; browser connects via `/_rust/socket.io/` in `socket-context.tsx:165-169`, while `/ws` belongs to the legacy Node path; Infinity-retry reconnect client in `socket-context.tsx`). It works in every browser the audience uses, behind every proxy, on flaky venue wifi.
 - The reconnect/resume guarantee this mode needs is built on socket.io's
   reconnection + the durable `clientId` handshake that already exists.
 
@@ -96,16 +93,17 @@ point. This doc records the design intent, not an implemented abstraction.
 
 ## 4. Config shape
 
-Extends `GameConfig` (loaded from `config/game.json` by
-`rust/server/src/config/mod.rs` / `db/config.rs`). Validated with **zod**, fully
-defaulted and back-compatible — an existing `game.json` with only
-`managerPassword` keeps working and gets `enabled = false`.
+Stored in PostgreSQL table `games_config` (`id = 1`) and read on game creation
+by `db::get_game_config` (`rust/server/src/db/config.rs:315-320`, `rust/server/src/socket/game.rs:90-95`)
+rather than `config/game.json`; updated via `manager:setGameConfig` (`rust/server/src/socket/manager/config.rs:84-94`).
+(`rust/server/src/config/mod.rs` only resolves `*_FILE` secrets.) The `lowLatencyMode` JSONB
+shape is back-compatible and defaults `enabled` to `false`:
 
 ```jsonc
 {
-  "managerPassword": "…",
-  "lowLatencyMode": {
-    "enabled": false,                      // master switch; OFF = today's behaviour
+  "lowLatencyEnabled": false,              // master switch in games_config.low_latency_enabled; OFF = today's behaviour
+  "lowLatencyMode": {                      // JSONB object in games_config.low_latency_config
+    "enabled": false,
     "clockSync": true,                     // §6 client offset estimation (UI only)
     "preloadNextQuestion": true,           // §8 prefetch next media
     "answerAck": true,                     // §7 emit answer.ack
@@ -115,9 +113,8 @@ defaulted and back-compatible — an existing `game.json` with only
 }
 ```
 
-`getGameConfig()` parses the file through a `gameConfigValidator` and applies
-defaults. Sub-flags only take effect when `enabled` is true; with `enabled`
-false the validator still fills defaults but no behaviour changes.
+Sub-flags only take effect when `low_latency_enabled` is true; with `enabled`
+false no behaviour changes.
 
 ## 5. Server-authoritative timing model
 
@@ -255,7 +252,9 @@ identity mechanism is introduced — `clientId` is reused.
 
 Metrics are aggregated **per room** in a small in-memory module
 (`rust/server/src/socket/metrics.rs`) — bounded ring buffers plus a
-`p50`/`p95` getter, no timers and no new datastore. Three additive events carry
+`p50`/`p95` getter, no new datastore, and a per-window `tokio::time::sleep`
+throttle timer (`HEALTH_PUSH_THROTTLE_MS = 1000 ms`, `metrics.rs:17,161-183`)
+that schedules delayed `metrics:health` pushes when reports arrive. Three additive events carry
 them (`EVENTS.METRICS`, inert in normal mode):
 
 - `metrics:report` (client → server) — the client measures the latency-style

@@ -96,8 +96,8 @@ Every handler MUST call one of these guards before executing privileged operatio
 
 ### Display Role (Code- and PIN-Based Pairing)
 - **Register Display**: `rust/server/src/socket/display.rs:435` — `DISPLAY.REGISTER` handler — generates pairing code and stores in `PAIRING_REGISTRY`.
-- **Pair to Game (Code)**: `rust/server/src/socket/display.rs:457` — `DISPLAY.PAIR` handler — requires `require_user()` or `hostToken` and `is_game_host()` (`:469-478`), validates code in `PAIRING_REGISTRY`, joins display to game + `display:{gameId}` rooms and hydrates snapshot (`attach_display`, `:306-337`).
-- **Join/Rejoin by Game PIN**: `rust/server/src/socket/display.rs:546` — `DISPLAY.PIN_JOIN` handler — joins a display by 6-digit game PIN (and optional expected `gameId` on reconnect, rate-limited via `RATE_LIMITER.check_pin_rate`), attaches `VerifiedRole::Display` and hydrates snapshot.
+- **Pair to Game (Code)**: `rust/server/src/socket/display.rs:457` — `DISPLAY.PAIR` handler — requires `require_user()` or `hostToken` AND `is_game_host()` (`:470-483`, so an authenticated user without host ownership for that `gameId` is rejected with `errors:display.notManager`), validates code in `PAIRING_REGISTRY`, joins display to game + `display:{gameId}` rooms and hydrates snapshot (`attach_display`, `:306-337`).
+- **Join/Rejoin by Game PIN**: `rust/server/src/socket/display.rs:546` — `DISPLAY.PIN_JOIN` handler — joins a display by 6-digit game PIN (and optional expected `gameId` on reconnect, rate-limited via `RATE_LIMITER.check_pin_rate`, while a verified PIN + matching `gameId` bypasses the PIN rate limit even after the IP limit is reached at `:552-583`), attaches `VerifiedRole::Display` and hydrates snapshot.
 - **Heartbeat**: `rust/server/src/socket/display.rs:524` — `DISPLAY.PING` handler — updates `last_ping_at` for the paired display and notifies the manager.
 - **Disconnect**: `rust/server/src/socket/display.rs:601` — `DISPLAY.DISCONNECT` handler — removes pairing code owned by that socket.
 - **Transport Disconnect**: `rust/server/src/socket/display.rs:265` — `on_disconnect()` — removes pairing codes and active display record and notifies the manager.
@@ -142,7 +142,7 @@ Every handler MUST call one of these guards before executing privileged operatio
 2. **Kiosk Display Pairing**:
    - Display pairing supports code verification via `PAIRING_REGISTRY` (`rust/server/src/socket/display.rs:457`) and 6-digit game PIN join/reconnect via `DISPLAY.PIN_JOIN` (`rust/server/src/socket/display.rs:546`), with reconnect replay bounded to the paired game (`resend_join_snapshot` at `display.rs:365-380`, `complete_manager_reconnect` at `status_emit.rs:833-864` with `authoritative_status_allowed = false` for `VerifiedRole::Display`).
    - Display sockets are assigned `VerifiedRole::Display` and joined to `game_id` + `display:{game_id}` rooms, receiving only display-safe projections (`classic_display_snapshot` / `game:experience`).
-   - `DISPLAY.PAIR` requires an authenticated user or `hostToken` verified via `is_game_host()` (`display.rs:469-478`).
+   - `DISPLAY.PAIR` requires an authenticated user or `hostToken` verified via `is_game_host()` (`display.rs:470-483`; authenticated non-hosts are rejected with `errors:display.notManager`), while `DISPLAY.PIN_JOIN` exempts verified PIN + matching `gameId` connections from `RATE_LIMITER.check_pin_rate` even after the PIN rate limit is reached (`display.rs:552-583`).
 
 ---
 

@@ -142,8 +142,8 @@ Generated Vitest files must cover:
 4. empty projection;
 5. semantic ordered list and full accessible name.
 
-Presenter-shell integration and visual stage checks are covered in
-`packages/web/src/pages/__tests__/finale.test.tsx`,
-`packages/web/src/__tests__/e2e/stageBounds.spec.ts`, and `e2e/game-end.spec.ts`.
+Presenter-shell integration is covered in
+`packages/web/src/pages/__tests__/finale.test.tsx` (SSR/DOM unit tests for Classic, FlowerBattle, PyramidClimb, and DeepSeaEscape; `it.todo` remains open for top-3 in experience modes at `:557`). Visual stage and E2E checks cover **DeepSeaEscape** in
+`packages/web/src/__tests__/e2e/stageBounds.spec.ts` (`:461,556`) and **Classic** + **DeepSeaEscape** player rows in `e2e/game-end.spec.ts` (`e2e/flower-battle.spec.ts:621-646` and `e2e/pyramid.spec.ts:181-203` only smoke-check container/canvas visibility). Visual **Beamer** acceptance for `FlowerBattleFinalResults` and `PyramidFinalResults` remains open.
 Required project gates: web tsc, full web Vitest, `tokens:validate`,
 `tokens:hex-lint`, then the complete UI governance chain before final merge.

@@ -4,16 +4,24 @@
 ```bash
 git clone https://github.com/joehomeskillet/Razzoozle.git
 cd Razzoozle
-DOCKER_BUILDKIT=1 docker build -f rust/Dockerfile -t razzoozle:custom .
-docker compose up -d
+mkdir -p .secrets
+# Copy secrets.example/*.example -> .secrets/* (strip .example) and fill values;
+# also add DATABASE_URL (matching .secrets/database_url) to .env for the migrate service.
+docker compose up -d --build
 ```
-The Rust server serves the bundled web SPA, REST API, and Socket.IO on port `3020` (mapped to `http://127.0.0.1:3099` by `docker-compose.yaml`). Runtime data lives in the `/config` volume, created and seeded on first boot. `/readyz` + Docker `HEALTHCHECK` (`razzoozle-server healthcheck`) verify readiness.
+`docker-compose.yaml` builds `razzoozle-app:dck09-hardened`, runs the one-shot `migrate` service first (`razzoozle-server migrate`), and then starts `app` on port `3020` (mapped to `http://127.0.0.1:3099`). Runtime data lives in the `/config` volume, created and seeded on first boot. `/readyz` + Docker `HEALTHCHECK` (`razzoozle-server healthcheck`) verify readiness.
 
 ## Reverse proxy (TLS + public hostname)
-Put it behind your own proxy. Example with **Caddy**:
+Put it behind your own proxy. The web client connects to Socket.IO at `/_rust/socket.io/` (`packages/web/src/features/game/contexts/socket-context.tsx`), whereas `razzoozle-server` serves Socket.IO at `/socket.io/` (`rust/server/src/main.rs`). Strip the `/_rust` prefix on proxy forwarding. Example with **Caddy**:
 ```caddy
 quiz.example.com {
     encode gzip zstd
+    handle_path /_rust/* {
+        reverse_proxy 127.0.0.1:3099 {
+            header_up X-Real-IP {remote}
+            header_up X-Forwarded-Proto {scheme}
+        }
+    }
     reverse_proxy 127.0.0.1:3099 {
         header_up X-Real-IP {remote}
         header_up X-Forwarded-Proto {scheme}
@@ -22,11 +30,13 @@ quiz.example.com {
 ```
 
 ## Without Docker
-Requires Node 22+, pnpm 11+, and a Rust toolchain (see `rust/README.md`).
+Requires Node 22+, pnpm 11+, and a Rust toolchain (see `rust/README.md`). When running from the repository root, set `WEB_DIST=./packages/web/dist` so the server finds the built frontend (`get_web_dist_path()` in `rust/server/src/http/static_files.rs` falls back to `../../packages/web/dist` relative to `cwd`, which expects `rust/server/`). On a fresh PostgreSQL database, run `migrate` before `serve`:
 ```bash
 pnpm install
 pnpm --filter @razzoozle/web run build
-cargo run --manifest-path rust/Cargo.toml --bin razzoozle-server -- serve
+export DATABASE_URL='postgresql://user:password@host:5432/razzoozle'
+cargo run --manifest-path rust/Cargo.toml --bin razzoozle-server -- migrate
+WEB_DIST=./packages/web/dist cargo run --manifest-path rust/Cargo.toml --bin razzoozle-server -- serve
 ```
 
 ## Migrations

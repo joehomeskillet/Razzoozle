@@ -60,18 +60,20 @@ Sichere Ergebnisanzeige für alle drei Modi (Classic, FlowerBattle, PyramidClimb
 
 | Feld | Typ | Erforderlich | Bedeutung |
 |------|-----|--------------|-----------|
-| `playerRank` | `Option<i32>` | Nein | Rang des aktuellen Spielers. Wird nur gesetzt, wenn der Host den Spieler verfolgt. |
-| `displayResults` | `Array<GameResultPlayerProjection>` | Ja | Geordnete Liste der Spieler im Endergebnis (vollständig oder bei `endScreen = "top3"` auf Top 3 gekürzt; bei `endScreen = "private"` auf dem Spielerpfad nur der eigene Eintrag). |
-| `teamStandings` | `Option<Array<TeamStanding>>` | Nein | Team-Ergebnisse für Team-Modi (FlowerBattle, PyramidClimb; bei `endScreen = "top3"` ebenfalls auf 3 Einträge gekürzt). |
-| `winnerTeamIds` | `Option<Array<String>>` | Nein | Siegerteams im FlowerBattle. Das Wachstum entscheidet, ein Siegerteam kann also weniger Punkte haben. |
+| `playerRank` | `Option<i32>` | Nein | Rang des aktuellen Spielers. Wird nur auf dem personalisierten Spielerpfad gesetzt (`status_emit.rs:297-305`). |
+| `displayResults` | `Array<GameResultPlayerProjection>` | Ja | Geordnete Liste der Spieler im Endergebnis. Auf Host/Display sendet der Server immer die vollständige Liste (`status_emit.rs:206-225,347-351`); nur auf dem Spielerpfad filtert der Server bei `endScreen = "private"` auf den eigenen Eintrag (`status_emit.rs:274-284,306-307`). Eine `top3`-Kürzung erfolgt erst beim Rendern im Client (`PlayerFinalResults.tsx:26-28`, `PlayerFinished.tsx:469`, `Podium.tsx:464,519`). |
+| `teamStandings` | `Option<Array<TeamStanding>>` | Nein | Team-Ergebnisse für Team-Modi (FlowerBattle, PyramidClimb). Auf Host/Display sendet der Server alle Teams unverändert (`status_emit.rs:221,347-351`); auf dem Spielerpfad wird das Feld bei `endScreen = "private"` weggelassen (`status_emit.rs:308`). |
+| `winnerTeamIds` | `Option<Array<String>>` | Nein | Siegerteams im FlowerBattle (auf dem Spielerpfad bei `endScreen = "private"` weggelassen, `status_emit.rs:309`). Das Wachstum entscheidet, ein Siegerteam kann also weniger Punkte haben. |
 
-**Serde:** `#[serde(rename_all = "camelCase")]` + `#[serde(skip_serializing_if = "Option::is_none")]` für optionale Felder.
+**Serde:** `#[serde(rename_all = "camelCase")]` + `#[serde(skip_serializing_if = "Option::is_none")]` für optionale Felder (fehlende Felder werden ausgelassen, nicht als `null` serialisiert).
 
-**Sicherheit (Zeile 1780–1798 in experience.rs):** Der Test `final_results_projection_no_sensitive_finished_data_fields` bestätigt, dass **keine** dieser verbotenen Felder vorhanden sind: `recap`, `subject`, `top`, `autoMode`, `endScreen` — kein Datenleck aus `FinishedData`.
+**Sicherheit (Zeile 1898–1916 in experience.rs):** Der Test `final_results_projection_no_sensitive_finished_data_fields` bestätigt, dass **keine** dieser verbotenen Felder vorhanden sind: `recap`, `subject`, `top`, `autoMode`, `endScreen` — kein Datenleck aus `FinishedData`.
 
 ---
 
 ## Beispiel-Envelopes pro Modus
+
+`ExperienceMode` (`rust/protocol/src/game.rs:120-127`) serialisiert im `camelCase` (`"classic"`, `"flowerBattle"`, `"pyramidClimb"`, `"deepSeaEscape"`), `ExperiencePayload` (`rust/protocol/src/experience.rs:765-775`) als getaggtes Objekt `{ "mode", "data" }` (bei `Classic` ohne `data`). Optionale `None`-Felder fehlen im JSON.
 
 ### Classic-Modus: GameComplete mit FinalResults
 
@@ -88,10 +90,11 @@ Sichere Ergebnisanzeige für alle drei Modi (Classic, FlowerBattle, PyramidClimb
       { "username": "Alice", "points": 500, "rank": 1 },
       { "username": "Bob", "points": 450, "rank": 2 },
       { "username": "Charlie", "points": 400, "rank": 3 }
-    ],
-    "teamStandings": null
+    ]
   },
-  "payload": { "data": "..." }
+  "payload": {
+    "mode": "classic"
+  }
 }
 ```
 
@@ -99,13 +102,12 @@ Sichere Ergebnisanzeige für alle drei Modi (Classic, FlowerBattle, PyramidClimb
 
 ```json
 {
-  "mode": "flower_battle",
+  "mode": "flowerBattle",
   "phase": "game_complete",
   "phaseStartedAtServerMs": 1700000000000,
   "revision": 50,
   "terminalView": "final_results",
   "resultsProjection": {
-    "playerRank": null,
     "displayResults": [
       { "username": "Team Red: Alice", "points": 1000, "rank": 1 },
       { "username": "Team Blue: Bob", "points": 900, "rank": 2 }
@@ -116,7 +118,12 @@ Sichere Ergebnisanzeige für alle drei Modi (Classic, FlowerBattle, PyramidClimb
     ],
     "winnerTeamIds": ["red"]
   },
-  "payload": { "data": "..." }
+  "payload": {
+    "mode": "flowerBattle",
+    "data": {
+      "state": { "...": "FlowerBattleState" }
+    }
+  }
 }
 ```
 
@@ -124,7 +131,7 @@ Sichere Ergebnisanzeige für alle drei Modi (Classic, FlowerBattle, PyramidClimb
 
 ```json
 {
-  "mode": "pyramid_climb",
+  "mode": "pyramidClimb",
   "phase": "game_complete",
   "phaseStartedAtServerMs": 1700000000000,
   "revision": 60,
@@ -133,10 +140,18 @@ Sichere Ergebnisanzeige für alle drei Modi (Classic, FlowerBattle, PyramidClimb
     "playerRank": 1,
     "displayResults": [
       { "username": "Alice", "points": 1500, "rank": 1 }
-    ],
-    "teamStandings": null
+    ]
   },
-  "payload": { "data": "..." }
+  "payload": {
+    "mode": "pyramid",
+    "data": {
+      "teamSteps": [],
+      "stepCount": 9,
+      "background": { "seed": "test", "recipeVersion": 1 },
+      "isFinalStretch": false,
+      "itemSpawns": []
+    }
+  }
 }
 ```
 
@@ -159,6 +174,7 @@ Wenn der Host zwischen Finale und Gesamtrangliste umschalten möchte, sendet er 
 {
   "mode": "classic",
   "phase": "game_complete",
+  "phaseStartedAtServerMs": 1700000000000,
   "revision": 42,
   "terminalView": "recap_leaderboard",
   "resultsProjection": {
@@ -166,10 +182,11 @@ Wenn der Host zwischen Finale und Gesamtrangliste umschalten möchte, sendet er 
     "displayResults": [
       { "username": "Alice", "points": 500, "rank": 1 },
       { "username": "Bob", "points": 450, "rank": 2 }
-    ],
-    "teamStandings": null
+    ]
   },
-  "payload": { "data": "..." }
+  "payload": {
+    "mode": "classic"
+  }
 }
 ```
 
@@ -180,13 +197,13 @@ Wenn der Host zwischen Finale und Gesamtrangliste umschalten möchte, sendet er 
 Die Felder `terminal_view` und `results_projection` sind server- und clientseitig vollständig verdrahtet:
 
 - **Server / Snapshot / Reconnect (`status_emit.rs`, `snapshot.rs`, `lifecycle/mod.rs`, `display.rs`):**
-  - `cache_final_results` (`status_emit.rs:229-241`) und `project_final_results` (`:206-225`) speichern Projektion und `TerminalViewKind::FinalResults`; `build_experience_transition` (`:347-351`) fügt sie bei `ExperiencePhase::GameComplete` ein (inkl. `endScreen = "top3"`-Kürzung auch für `teamStandings`).
-  - `finish_with` (`lifecycle/mod.rs:759-789`) persistiert das Ergebnis vor dem Finale-Broadcast im Snapshot und wiederholt fehlgeschlagene Schreibvorgänge; `snapshot.rs:189-190,911-914` sichert `terminalView` und `finalResultsProjection`.
+  - `cache_final_results` (`status_emit.rs:229-241`) und `project_final_results` (`:206-225`) speichern die vollständige Projektion und `TerminalViewKind::FinalResults`; `build_experience_transition` (`:347-351`) liefert sie bei `ExperiencePhase::GameComplete` unverändert aus (keine serverseitige `top3`-Kürzung; nur der Spielerpfad filtert `endScreen = "private"` in `build_player_finale_replay`).
+  - `finish_with` (`lifecycle/mod.rs:759-789`) ruft `save_finished_result` (`:718-737`) auf: fehlgeschlagene Snapshot-Speicherungen werden im Sekundentakt (`RESULT_SAVE_RETRY`) bis zu einer Frist von 5 Sekunden (`RESULT_SAVE_DEADLINE`) wiederholt; bei anhaltendem Fehler nach Ablauf der 5 Sekunden sendet der Server das Finale trotzdem (`publishing with result still pending`). `snapshot.rs:189-190,911-914` sichert `terminalView` und `finalResultsProjection`.
   - `display.rs:280-310,365-380` liefert den Terminal-Zustand auch für Classic- und spät gekoppelte Beamer.
 - **Presenter-Shell & Finale-Komponenten:**
   - `FinalePresenter.tsx` routet `"final_results"` (Classic `Podium`, `FlowerBattleFinalResults`, `PyramidFinalResults`, `DeepSeaFinalResults`) und `"recap_leaderboard"` (`FinalStandings`).
 - **Player-Ende & E2E:**
-  - `build_player_finale_replay` (`status_emit.rs:246-320`) und `PlayerFinalResults.tsx` zeigen das Finale inkl. `endScreen`-Regeln (`full` / `top3` / `private`); abgedeckt durch `packages/web/src/pages/__tests__/finale.test.tsx` und `e2e/game-end.spec.ts`.
+  - `build_player_finale_replay` (`status_emit.rs:246-320`) und `PlayerFinalResults.tsx` (`:26-28`) zeigen das Finale (serverseitige `private`-Filterung auf dem Spielerpfad, clientseitige `top3`/`private`-Darstellungsregeln in `PlayerFinalResults.tsx`, `PlayerFinished.tsx:469` und `Podium.tsx:464,519`); abgedeckt durch `packages/web/src/pages/__tests__/finale.test.tsx` und `e2e/game-end.spec.ts`.
 
 ---
 

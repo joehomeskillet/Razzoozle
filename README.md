@@ -53,9 +53,14 @@ cd Razzoozle
 # Build the Docker image (includes web SPA + Rust server)
 DOCKER_BUILDKIT=1 docker build -f rust/Dockerfile -t razzoozle:latest .
 
-# Run with Postgres (requires DATABASE_URL environment variable)
+# Run migrations first, then start the server on the same Docker network as Postgres
+# (direct `razzoozle:latest` runs `serve` only; without `migrate`, tables are missing for bootstrap admin and `/readyz` fails)
+docker run --rm --network razzoozle-net \
+  -e DATABASE_URL='postgresql://razzoozle:password@postgres:5432/razzoozle' \
+  razzoozle:latest razzoozle-server migrate
+
 # Example: set an initial bootstrap admin user + password for the manager
-docker run -d \
+docker run -d --network razzoozle-net \
   -p 3020:3020 \
   -e DATABASE_URL='postgresql://razzoozle:password@postgres:5432/razzoozle' \
   -e BOOTSTRAP_ADMIN_USER='admin' \
@@ -63,6 +68,8 @@ docker run -d \
   -v razzoozle-config:/config \
   razzoozle:latest
 ```
+
+For an integrated Compose stack (PostgreSQL + one-shot `migrate` + `app`), see `docker-compose.yaml` and **[Self-Hosting](docs/Self-Hosting.md)**.
 
 <div align="center">
 <img src="docs/screenshots/start.webp" width="680" alt="Host start screen displaying Game PIN and QR code for players to join" />

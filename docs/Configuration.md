@@ -2,17 +2,16 @@
 
 Runtime data lives in `config/` (git-ignored, seeded on first boot).
 
-## Game settings — `config/game.json`
+## Game settings — PostgreSQL (`games_config`)
+Global game settings (`team_mode`, `low_latency_enabled`, `low_latency_config`, `join_locked`, `randomize_answers`, `scoring_mode`, `manager_password`, `klassen_enabled`, `end_screen_modes`, `experience_modes_enabled`) are stored in PostgreSQL table `games_config` (`id = 1`, `rust/server/src/db/config.rs:315-320`, `rust/server/src/socket/game.rs:90-95`) and updated via the manager UI (`manager:setGameConfig`, `rust/server/src/socket/manager/config.rs:50-180`). Editing `config/game.json` does **not** configure the Rust game path.
+
+`lowLatencyMode` JSONB shape (`games_config.low_latency_config`):
 ```jsonc
 {
-  "managerPassword": "PASSWORD", // CHANGE THIS — the default blocks manager access
-  "teamMode": false,             // enable red/blue/green/yellow teams
-  "lowLatencyMode": {            // opt-in; off = byte-identical to a normal build
-    "enabled": false,
-    "clockSync": true,
-    "answerAck": true,
-    "scoreboardBroadcastThrottleMs": 100
-  }
+  "enabled": false,
+  "clockSync": true,
+  "answerAck": true,
+  "scoreboardBroadcastThrottleMs": 100
 }
 ```
 Scoring is always **server-authoritative** (the server's receive timestamp, never client time).
