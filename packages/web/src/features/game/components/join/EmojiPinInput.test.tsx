@@ -94,7 +94,7 @@ it("shows the pin error in ink on the soft wrong background with a warning icon"
   )
   const alert = /<div[^>]*id="emoji-pin-error"[^>]*>[\s\S]*?<\/div>/.exec(html)
   expect(alert).toBeTruthy()
-  expect(alert?.[0]).toContain("text-ink")
+  expect(alert?.[0]).toContain("text-field-ink")
   expect(alert?.[0]).toContain("bg-[var(--state-wrong-soft)]")
   expect(alert?.[0]).toContain("<svg")
   expect(alert?.[0]).not.toContain("text-[var(--state-wrong)]")

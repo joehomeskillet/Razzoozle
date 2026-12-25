@@ -236,8 +236,8 @@ const Username = () => {
             </div>
           )}
 
-          {/* Error message - aria live for screen readers */}
-          {klassError && (
+          {/* EmojiPinInput already alerts while it is mounted. */}
+          {klassError && selectedStudentId === null && (
             <div
               role="alert"
               aria-live="polite"

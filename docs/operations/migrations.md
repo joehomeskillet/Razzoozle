@@ -10,7 +10,7 @@ Razzoozle uses **SQLx embedded database migrations** as the standard migration s
 
 - Migration SQL files are embedded in the Rust server binary at compile time via SQLx macros
 - A migration ledger (`_sqlx_migrations` table) tracks applied migrations
-- The migrator is **idempotent** — already-applied migrations are never re-run
+- The migrator skips a version only when `_sqlx_migrations` already stores that version with the same SHA-384 checksum as the embedded SQL. A missing ledger is not that record: `razzoozle-server migrate` then applies every file
 - **Parallel-safe** — SQLx uses PostgreSQL advisory locks to prevent concurrent conflicts
 - **Deterministic** — all migrations run in order, no skipping or manual intervention needed
 
@@ -47,7 +47,7 @@ ls db/migrations/ | wc -l
 
 ### Apply path for pending migrations
 
-1. **Standard (embedded SQLx migrator):** run `razzoozle-server migrate` against the target `DATABASE_URL` before starting or rolling the server container.
+1. **Standard (embedded SQLx migrator):** run `razzoozle-server migrate` against the target `DATABASE_URL` before starting or rolling the server container. This is safe when the database is empty, or when `_sqlx_migrations` already exists. An existing database with no ledger must be baselined first (see below). `migrate` does not detect bash-applied history.
 2. **Emergency (deprecated bash):** `scripts/migrate-apply.sh` against the target `DATABASE_URL`.
 
 ---
@@ -60,27 +60,29 @@ Legacy production databases applied migrations via the **bash script** (`scripts
 
 ### Empty Database vs. Pre-Sqlx
 
-A database without `_sqlx_migrations` is ready only when its schema is already at migration **027**. `/readyz` accepts that missing ledger as `PreSqlx` only after `has_verified_legacy_baseline` in `rust/server/src/migrate.rs` confirms the current objects:
+A database without `_sqlx_migrations` is `PreSqlx` only when `has_verified_legacy_baseline` in `rust/server/src/migrate.rs` finds every required object below. `/readyz` does not audit the whole schema. HTTP 503 (`Uninitialized`) means the ledger is missing **and at least one of these objects is absent**:
 
 - tables: `games_config`, `quizzes`, `users`, `sessions`, `classes`, `students`, `class_students`, `solo_sessions`, `assignments`, `organizations`, `organization_memberships`, `class_memberships`
 - columns from migrations 023–027: `games_config.experience_modes_enabled`, `games_config.flower_battle_target_level`, `games_config.flower_battle_powerups_enabled`, `games_config.flower_battle_acid_rain_enabled`, `games_config.flower_battle_powerup_threshold`, `quizzes.organization_id`, `users.organization_id`, `classes.organization_id`, `quizzes.visibility`, `solo_sessions.id`, `solo_sessions.token_hash`, `solo_sessions.consumed_at`
 - unique constraint `solo_sessions_token_hash_key` on `solo_sessions`
 
-An empty database, a partial schema, or any older stand fails that check (`Uninitialized`). `/readyz` returns HTTP 503. Run `razzoozle-server migrate` before starting the server.
+If every listed object is present, `/readyz` returns HTTP 200 even when some other object is missing. `game_results` is not in the list, so a database without that table still passes this check.
+
+An empty database has none of the listed objects, so `/readyz` returns HTTP 503. Run `razzoozle-server migrate` on an empty database before starting the server. Do not use that command to catch up a database that already has schema or rows and has no ledger. `execute_migrate` calls `sqlx::migrate!().run()`, which creates an empty ledger and applies every file whose version is not recorded. Migration `014_class_students_junction.sql` then backfills `class_students` from `students.class_id` (`WHERE class_id IS NOT NULL`) and can restore a membership that was removed from the junction while the legacy column still holds the old class id.
 
 ### Ledger Semantics
 
 The readiness probe recognizes four database states:
 
-1. **`_sqlx_migrations` table does NOT exist AND the schema is not at 027** (`Uninitialized`)
-   - Status: ✗ Not acceptable (empty database, partial schema, or any older baseline)
+1. **`_sqlx_migrations` table does NOT exist AND any listed required object is absent** (`Uninitialized`)
+   - Status: ✗ Not acceptable
    - Readiness check (`/readyz`): ✗ RED (HTTP 503)
-   - Action: Run `razzoozle-server migrate` before starting the server
+   - Action: On an empty database, run `razzoozle-server migrate`. On a database that already has schema or rows, baseline the applied versions first (see below), then run `migrate` so only unrecorded versions apply
 
-2. **`_sqlx_migrations` table does NOT exist AND the schema is verified at 027** (`PreSqlx`)
-   - Status: ✓ Acceptable current baseline without a ledger
+2. **`_sqlx_migrations` table does NOT exist AND every listed required object is present** (`PreSqlx`)
+   - Status: ✓ Acceptable for `/readyz` only. This is not proof that every migration file has already been applied
    - Readiness check (`/readyz`): ✓ GREEN (with warning in logs)
-   - Action: Baseline or run `razzoozle-server migrate` to initialize the ledger
+   - Action: Baseline the applied versions with their SQLx checksums, then run `razzoozle-server migrate`. Do not run `migrate` while the ledger is still missing
 
 3. **`_sqlx_migrations` table EXISTS and is COMPLETE** (27 entries)
    - Status: ✓ Acceptable
@@ -330,44 +332,50 @@ docker rm razzoozle-db
 
 ---
 
-## Pre-Sqlx Baseline Initialization (For Existing Prod)
+## Pre-Sqlx Baseline Initialization (For Existing Databases)
 
-If you have a production database with all 22 bash-applied migrations but no ledger table, and you want to migrate to the SQLx system:
+`razzoozle-server migrate` does not detect a bash-applied schema and does not skip files that are already applied. SQLx 0.7 (`Migrator::run`) creates `_sqlx_migrations` when it is missing, then applies every embedded file whose version is absent. A recorded version whose checksum differs from the file aborts with `VersionMismatch` and is not applied again.
 
-### Option A: Let SQLx Auto-Create the Ledger (Recommended)
+On an existing database, verify the applied migrations and baseline the ledger **before** the first `razzoozle-server migrate`:
 
-Simply run the migrator:
+1. Decide which files in `db/migrations/` are already applied. Confirm the schema and the data effects. Do not infer the version from `/readyz`: that probe only checks the objects listed above.
+2. For each applied file, compute the SQLx checksum from the same revision as the binary you will run. SQLx 0.7 hashes the exact file bytes with SHA-384 (`Sha384::digest(sql.as_bytes())` in `sqlx-core`). The version is the numeric filename prefix (`014_class_students_junction.sql` → `14`). The description is the rest of the name without `.sql`, with underscores replaced by spaces (`class students junction`).
+3. Create the ledger if needed. SQLx uses this shape:
 
-```bash
-razzoozle-server migrate
+```sql
+CREATE TABLE IF NOT EXISTS _sqlx_migrations (
+    version BIGINT PRIMARY KEY,
+    description TEXT NOT NULL,
+    installed_on TIMESTAMPTZ NOT NULL DEFAULT now(),
+    success BOOLEAN NOT NULL,
+    checksum BYTEA NOT NULL,
+    execution_time BIGINT NOT NULL
+);
 ```
 
-The migrator will:
-1. Detect the pre-sqlx state (no ledger)
-2. Log a warning: "Pre-sqlx database detected"
-3. Create the `_sqlx_migrations` table
-4. **NOT re-run** any migrations (the database is already up-to-date)
-5. Return success
-
-The server will then start normally with a complete, tracked migration ledger.
-
-### Option B: Manual Ledger Baseline (Advanced)
-
-If you need explicit control, you can manually insert the 22 migrations into the ledger:
+4. Insert one successful row per applied version, with that checksum and `execution_time = 0`. Do not insert a version that is not actually applied, and do not insert a version the binary does not contain (`VersionMissing`).
 
 ```bash
-# This is a template; adjust version numbers and timestamps as needed
-psql $DATABASE_URL << EOF
-INSERT INTO _sqlx_migrations (version, description, installed_on, success, execution_time)
-VALUES
-  (1, 'initial schema', NOW() - INTERVAL '22 days', true, 0),
-  (2, 'node parity columns', NOW() - INTERVAL '21 days', true, 0),
-  -- ... (repeat for all 22 migrations)
-  (22, 'students active', NOW() - INTERVAL '1 day', true, 0);
-EOF
+# Hex digest of the file. Store those bytes, not the hex text.
+sha384sum db/migrations/014_class_students_junction.sql
 ```
 
-**Note**: This is rarely necessary. Option A (letting the migrator handle it) is simpler and safer.
+```sql
+INSERT INTO _sqlx_migrations (version, description, success, checksum, execution_time)
+VALUES (
+  14,
+  'class students junction',
+  true,
+  decode('<sha384 hex of that file>', 'hex'),
+  0
+);
+```
+
+5. Run `razzoozle-server migrate`. SQLx checks the stored checksums and applies only versions that are missing from the ledger.
+
+A row without the real checksum makes the next `migrate` fail with `VersionMismatch`. Running `migrate` against a missing ledger on a database that already has tables replays every file, including migration 014's backfill from `students.class_id`.
+
+An empty database has no applied migrations. Skip the baseline and run `razzoozle-server migrate` directly.
 
 ---
 
