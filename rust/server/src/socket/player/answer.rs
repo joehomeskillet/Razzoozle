@@ -343,9 +343,11 @@ mod tests {
                 && payload["data"]["text"] == "game:waitingForAnswers"
         }));
         assert_eq!(game_ref.lock().unwrap().completed_player_count(), 1);
-        assert!(tokio::time::timeout(Duration::from_millis(200), abort.notified())
-            .await
-            .is_err());
+        assert!(
+            tokio::time::timeout(Duration::from_millis(200), abort.notified())
+                .await
+                .is_err()
+        );
         server.abort();
     }
 
