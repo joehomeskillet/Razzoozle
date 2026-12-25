@@ -125,7 +125,7 @@ describe("ChoiceGrid — multiplayer shape icons during question (REQ-10/11)", (
         disabled={false}
         testIdPrefix=""
         answers={["Alpha", "Beta", "Gamma"]}
-        displayOrder={[2, 0]}
+        displayOrder={[2, 0, 1]}
       />,
     )
 
@@ -137,4 +137,22 @@ describe("ChoiceGrid — multiplayer shape icons during question (REQ-10/11)", (
     expect(html).toContain("bg-answer-3 text-answer-text")
     expect(html).toContain("bg-answer-1 text-answer-text")
   })
+
+  it.each([[[0, 1, 2, 3]], [[1]], [[1, 1]], [[0, 1.5]], [[-1, 0]]])(
+    "shows the authored order when displayOrder %j does not fit the answers",
+    (displayOrder) => {
+      const html = renderToStaticMarkup(
+        <ChoiceGrid
+          value={null}
+          onChange={() => {}}
+          onSubmit={() => {}}
+          disabled={false}
+          answers={["Wahr", "Falsch"]}
+          displayOrder={displayOrder}
+        />,
+      )
+
+      expect(html.match(/answer-btn-[^"]+/g)).toEqual(["answer-btn-0", "answer-btn-1"])
+    },
+  )
 })

@@ -148,20 +148,22 @@ fn emit_write_error(socket: &SocketRef, error: &str, request_id: Option<&Value>)
     }
 }
 
+pub(super) fn valid_request_id(value: &Value) -> bool {
+    value.as_str().is_some_and(|id| {
+        (8..=64).contains(&id.len())
+            && id
+                .bytes()
+                .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, b'-' | b'_'))
+    })
+}
+
 fn register_write(socket: &SocketRef, ctx: HandlerCtx, event: &'static str) {
     socket.on(event, move |socket: SocketRef, Data::<Value>(payload)| {
         let ctx = ctx.clone();
 
         tokio::spawn(async move {
             let request_id = payload.get("requestId");
-            if request_id.is_some_and(|value| {
-                !value.as_str().is_some_and(|id| {
-                    (8..=64).contains(&id.len())
-                        && id
-                            .bytes()
-                            .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, b'-' | b'_'))
-                })
-            }) {
+            if request_id.is_some_and(|value| !valid_request_id(value)) {
                 emit_write_error(&socket, "errors:quizz.invalidPayload", request_id);
                 return;
             }
@@ -178,11 +180,7 @@ fn register_write(socket: &SocketRef, ctx: HandlerCtx, event: &'static str) {
             };
 
             let write = write_quiz(&ctx, &payload, &user, event == constants::quizz::UPDATE);
-            let result = match request_id.and_then(Value::as_str) {
-                Some(id) => write_once(user.user_id, id, write).await,
-                None => write.await.map(|success| (success, false)),
-            };
-            match result {
+            match write_once(user.user_id, request_id.and_then(Value::as_str), write).await {
                 Ok((mut success, replayed)) => {
                     if let Some(id) = request_id {
                         success.response["requestId"] = id.clone();
@@ -198,11 +196,16 @@ fn register_write(socket: &SocketRef, ctx: HandlerCtx, event: &'static str) {
     });
 }
 
+/// Writes without an ID (imports, generated quizzes) are never repeated. They
+/// take no place in the replay cache and are not subject to its limits.
 async fn write_once(
     user_id: i64,
-    request_id: &str,
+    request_id: Option<&str>,
     write: impl Future<Output = Result<WriteSuccess, &'static str>>,
 ) -> Result<(WriteSuccess, bool), &'static str> {
+    let Some(request_id) = request_id else {
+        return write.await.map(|success| (success, false));
+    };
     let entry = {
         let mut requests = WRITE_REQUESTS.lock().await;
         let key = (user_id, request_id.to_owned());
@@ -430,8 +433,8 @@ fn register_duplicate(socket: &SocketRef, ctx: HandlerCtx) {
                     Some(user.user_id)
                 };
 
-                match db::get_quiz(&ctx.db_pool, &source_id, me).await {
-                    Ok(Some((quiz, _))) => {
+                match db::get_quiz_for_duplication(&ctx.db_pool, &source_id, me).await {
+                    Ok(Some((quiz, label_ids))) => {
                         const COPY_SUFFIX: &str = " (Kopie)";
                         let mut new_subject: String = quiz
                             .subject
@@ -447,7 +450,7 @@ fn register_duplicate(socket: &SocketRef, ctx: HandlerCtx) {
                             return;
                         }
 
-                        // The copy is written from this checked version, not from a second read
+                        // Validate the same snapshot whose labels will be copied.
                         let mut copy = serde_json::json!(quiz);
                         let theme_id = match validate_questions(&mut copy["questions"])
                             .and_then(|()| validation::validate_theme_id(&copy))
@@ -469,6 +472,7 @@ fn register_duplicate(socket: &SocketRef, ctx: HandlerCtx) {
                             theme_id,
                             quiz.archived.unwrap_or(false),
                             Some(user.user_id),
+                            &label_ids,
                         )
                         .await
                         {

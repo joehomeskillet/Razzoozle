@@ -3,17 +3,15 @@ import { create } from "zustand"
 // Client-side, UI-only low-latency state.
 //
 // We DO NOT trust a server-pushed "is low-latency mode on" boolean for the
-// answer/countdown path: the SELECT_ANSWER payload already carries optional
-// server-timing anchors (answerDeadlineAtServerMs, serverNowMs, ...) only when
-// the server has the mode enabled. Their PRESENCE is therefore the authoritative
-// signal that low-latency mode is active. We mirror that signal here so the
-// clock-sync hook knows when to start pinging, and so the answer component knows
-// whether to lock-after-first-tap / expect an ack.
+// answer/countdown path: the SELECT_ANSWER payload carries `serverSeq` only when
+// the server has the mode enabled (the time anchors are always there). Its
+// PRESENCE is therefore the authoritative signal that low-latency mode is active.
+// We mirror that signal here so the clock-sync hook knows when to start pinging.
 //
 // `offsetMs` is (serverWallClock - clientMonoClock) and is used ONLY to render
 // the countdown; it is never sent back to the server and never affects scoring.
 interface LowLatencyState {
-  // True once a SELECT_ANSWER (or other) payload carried server-timing anchors.
+  // True once a SELECT_ANSWER payload carried a `serverSeq`.
   // Sticky for the lifetime of the page/game session.
   active: boolean
   // Clock offset from the most recent successful sync, or 0 (no correction).

@@ -117,10 +117,13 @@ pub fn register_adjust_timer(socket: &SocketRef, ctx: HandlerCtx) {
                 let delta_clamped = delta_seconds.clamp(-60, 60);
 
                 let mut game = game_ref.lock().unwrap();
-                if game.paused || game.engine.phase != GamePhase::SelectAnswer {
+                if game.paused || !game.answer_window_open() {
                     info!(
-                        "manager:adjustTimer ignored: paused={}, phase={:?}, gameId={}",
-                        game.paused, game.engine.phase, game_id
+                        "manager:adjustTimer ignored: paused={}, phase={:?}, window_open={}, gameId={}",
+                        game.paused,
+                        game.engine.phase,
+                        game.answer_window_open(),
+                        game_id
                     );
                     return;
                 }
@@ -132,8 +135,7 @@ pub fn register_adjust_timer(socket: &SocketRef, ctx: HandlerCtx) {
                 // moving the real reveal moment.
                 game.shift_deadline(delta_clamped);
 
-                let new_remaining_ms = (game.deadline_ms - now_ms()).max(0);
-                let new_remaining_secs = (new_remaining_ms / 1000) as i32;
+                let new_remaining_secs = game.remaining_answer_secs();
 
                 // Re-emit the updated wall-clock deadline to clients (not just the
                 // COOLDOWN tick count) via the same SELECT_ANSWER status they
@@ -149,6 +151,7 @@ pub fn register_adjust_timer(socket: &SocketRef, ctx: HandlerCtx) {
                     game.question_start_at_server_ms,
                     game.deadline_ms,
                     if game.low_latency { Some(game.server_seq) } else { None },
+                    game.engine.current_display_order.clone(),
                     shuffled_chunks,
                     shuffled_items,
                 );
@@ -556,6 +559,7 @@ mod tests {
                 correct_chunks: None,
                 correct_options: None,
                 correct_matches: None,
+                correct_match_pairs: None,
                 correct_hotspot_index: None,
                 correct_order: None,
                 items: None,

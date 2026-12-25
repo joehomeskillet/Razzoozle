@@ -1,11 +1,10 @@
 import { EVENTS } from "@razzoozle/common/constants"
-import type { CatalogEntry } from "@razzoozle/common/types/catalog"
 import type { Question } from "@razzoozle/common/types/game"
 import {
   useEvent,
   useSocket,
 } from "@razzoozle/web/features/game/contexts/socket-context"
-import { useCallback, useEffect, useRef, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import toast from "react-hot-toast"
 import { useTranslation } from "react-i18next"
 
@@ -17,101 +16,102 @@ export interface CatalogSaveItem {
   question: Question
 }
 
-/** Compares by content: the database returns object keys in its own order. */
-const canonical = (value: unknown) =>
-  JSON.stringify(value, (_key, part) =>
-    part && typeof part === "object" && !Array.isArray(part)
-      ? Object.fromEntries(
-          Object.entries(part).sort(([a], [b]) => (a < b ? -1 : 1)),
-        )
-      : part,
-  )
+interface NewCatalogEntry {
+  question: Question
+  tags?: string[]
+  source: "manual" | "editor"
+}
 
 export interface SentCatalogSave {
-  question: Question
+  entry: NewCatalogEntry
   clientRef: string
-  knownIds: ReadonlySet<string>
+  /** Set once the request went out again: after a reconnect or for an older server. */
+  resent?: "repeated" | "flat"
 }
 
 /**
  * The server answers on the connection that asked, so the reply to an ADD is
- * lost with it although the entry may exist. After reconnecting, look the sent
- * question up in the catalog and report the entry, or undefined if it is
- * missing. Until then the save stays unconfirmed: repeating it could create a
- * duplicate.
+ * lost with it although the entry may exist. After reconnecting, send the same
+ * request again: the server recognises its clientRef and answers with the id of
+ * the entry it already saved. Until then the save stays unconfirmed. An equal
+ * question in the catalog proves nothing, it may come from another tab.
  *
- * An equal question may already exist. Exclude entries seen before sending.
+ * Older servers save every request anew. They refuse the form with `entry`, so
+ * repeating it is safe. They get the flat form instead, which is sent only once
+ * and never after a repetition: the first attempt may have been saved.
  */
-export const useCatalogRecheck = (
+export const useCatalogAdd = (
   getSent: () => SentCatalogSave | undefined,
-  onResult: (_entry: CatalogEntry | undefined) => void,
   onSuccess: (_id: string | undefined) => void,
+  onError: (_message: string, _retry?: SentCatalogSave) => void,
 ) => {
   const { socket, isConnected } = useSocket()
   const replyLostRef = useRef(false)
-  const knownIdsRef = useRef(new Set<string>())
 
   useEffect(() => {
+    const sent = getSent()
+
     if (!isConnected) {
-      replyLostRef.current = getSent() !== undefined
+      replyLostRef.current = sent !== undefined
     } else if (replyLostRef.current) {
-      socket.emit(EVENTS.CATALOG.LIST, { scope: "own" })
+      replyLostRef.current = false
+
+      if (sent?.resent === "flat") {
+        onError("errors:catalog.saveFailed")
+      } else if (sent) {
+        sent.resent = "repeated"
+        socket.emit(EVENTS.CATALOG.ADD, {
+          entry: sent.entry,
+          clientRef: sent.clientRef,
+        })
+      }
     }
     // oxlint-disable-next-line react-hooks/exhaustive-deps
   }, [isConnected])
 
   useEvent(EVENTS.CATALOG.ADD_SUCCESS, ({ id, clientRef }) => {
-    if (id === undefined) {
-      onSuccess(undefined)
-
-      return
-    }
-
-    knownIdsRef.current.add(id)
     const sent = getSent()
 
-    if (sent && (clientRef === undefined || clientRef === sent.clientRef)) {
+    if (
+      id === undefined ||
+      (sent && (clientRef === undefined || clientRef === sent.clientRef))
+    ) {
       onSuccess(id)
     }
   })
 
-  useEvent(EVENTS.CATALOG.DATA, (entries) => {
-    for (const { id } of entries) {
-      knownIdsRef.current.add(id)
-    }
-
+  useEvent(EVENTS.CATALOG.ERROR, (message) => {
     const sent = getSent()
 
-    if (!sent || !replyLostRef.current || !isConnected) {
-      return
+    if (!sent || message !== "errors:catalog.invalid") {
+      const retry =
+        message === "errors:catalog.saveFailed" && sent?.resent !== "flat"
+          ? sent
+          : undefined
+      onError(message, retry)
+    } else if (sent.resent) {
+      onError(
+        sent.resent === "repeated" ? "errors:catalog.saveFailed" : message,
+      )
+    } else {
+      sent.resent = "flat"
+      socket.emit(EVENTS.CATALOG.ADD, {
+        ...sent.entry,
+        clientRef: sent.clientRef,
+      })
     }
-
-    replyLostRef.current = false
-    const key = canonical(sent.question)
-    const saved = entries.find(
-      (entry) =>
-        !sent.knownIds.has(entry.id) &&
-        canonical(entry.question) === key,
-    )
-
-    onResult(saved)
   })
 
-  const beginAdd = (question: Question): SentCatalogSave => {
-    replyLostRef.current = false
+  return (entry: NewCatalogEntry, retry?: SentCatalogSave): SentCatalogSave => {
+    // A different payload needs a new request. A replay may return the old entry.
+    const sent: SentCatalogSave =
+      retry && JSON.stringify(retry.entry) === JSON.stringify(entry)
+        ? { ...retry, resent: "repeated" }
+        : { entry, clientRef: crypto.getRandomValues(new Uint32Array(4)).join("-") }
+    socket.emit(EVENTS.CATALOG.ADD, { entry: sent.entry, clientRef: sent.clientRef })
 
-    return {
-      question,
-      clientRef: crypto.getRandomValues(new Uint32Array(4)).join("-"),
-      knownIds: new Set(knownIdsRef.current),
-    }
+    return sent
   }
-
-  const forgetId = useCallback((id: string) => {
-    knownIdsRef.current.delete(id)
-  }, [])
-
-  return { beginAdd, forgetId }
 }
 
 /**
@@ -119,22 +119,19 @@ export const useCatalogRecheck = (
  * Errors and replies from older servers have no client reference.
  */
 export const useCatalogSave = (onSaved: (_id: string) => void) => {
-  const { socket, isConnected } = useSocket()
+  const { isConnected } = useSocket()
   const { t } = useTranslation()
   const [saving, setSaving] = useState(false)
   const queueRef = useRef<CatalogSaveItem[]>([])
   const sentRef = useRef<SentCatalogSave | undefined>(undefined)
+  const retriesRef = useRef(new Map<string, SentCatalogSave>())
   const savedCountRef = useRef(0)
 
   const send = () => {
-    const { question } = queueRef.current[0]
-    const sent = beginAdd(question)
-    sentRef.current = sent
-    socket.emit(EVENTS.CATALOG.ADD, {
-      question,
-      source: "editor",
-      clientRef: sent.clientRef,
-    })
+    const { id, question } = queueRef.current[0]
+    const retry = retriesRef.current.get(id)
+    retriesRef.current.delete(id)
+    sentRef.current = add({ question, source: "editor" }, retry)
   }
 
   const finish = () => {
@@ -174,18 +171,19 @@ export const useCatalogSave = (onSaved: (_id: string) => void) => {
     next()
   }
 
-  const reject = (message: string) => {
+  const reject = (message: string, retry?: SentCatalogSave) => {
     const item = queueRef.current.shift()
 
     if (!item) {
       return
     }
 
+    if (retry) {
+      retriesRef.current.set(item.id, retry)
+    }
     toast.error(`${item.label}: ${t(message)}`)
     next()
   }
-
-  useEvent(EVENTS.CATALOG.ERROR, reject)
 
   // The session is gone, so nothing in the queue will be saved.
   useEvent(EVENTS.MANAGER.UNAUTHORIZED, () => {
@@ -195,14 +193,14 @@ export const useCatalogSave = (onSaved: (_id: string) => void) => {
     }
   })
 
-  const { beginAdd } = useCatalogRecheck(
+  const add = useCatalogAdd(
     () => sentRef.current,
-    (entry) => (entry ? confirm() : reject("errors:catalog.saveFailed")),
     (id) => {
       if (id !== undefined) {
         confirm()
       }
     },
+    reject,
   )
 
   const save = (items: CatalogSaveItem[]) => {

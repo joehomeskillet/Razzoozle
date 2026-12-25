@@ -28,9 +28,11 @@ import type {
 } from "@razzoozle/common/types/game/experience"
 import type { Status, StatusDataMap } from "@razzoozle/common/types/game/status"
 import type { DeepSeaPlayerStatus } from "../../../../../rust/protocol/bindings/DeepSeaPlayerStatus"
+import type { LeaderboardPlayer } from "../../../../../rust/protocol/bindings/LeaderboardPlayer"
 import type { PlayerItemGranted } from "../../../../../rust/protocol/bindings/PlayerItemGranted"
 import type { PlayerItemResult } from "../../../../../rust/protocol/bindings/PlayerItemResult"
 import type { PlayerSelectConfidence } from "../../../../../rust/protocol/bindings/PlayerSelectConfidence"
+import type { PlayerUpdateLeaderboard } from "../../../../../rust/protocol/bindings/PlayerUpdateLeaderboard"
 import type { ManagerConfig } from "@razzoozle/common/types/manager"
 import type { Submission } from "@razzoozle/common/types/submission"
 import type {
@@ -42,7 +44,7 @@ import type { MediaMeta } from "@razzoozle/common/types/media"
 import type { InstalledPlugin } from "@razzoozle/common/validators/plugin"
 import type { Server as ServerIO, Socket as SocketIO } from "socket.io"
 
-export type { DeepSeaPlayerStatus, PlayerItemGranted, PlayerItemResult }
+export type { DeepSeaPlayerStatus, LeaderboardPlayer, PlayerItemGranted, PlayerItemResult }
 
 export type Server = ServerIO<ClientToServerEvents, ServerToClientEvents>
 
@@ -542,9 +544,9 @@ export interface ServerToClientEvents {
     status: { name: Status; data: StatusDataMap[Status] }
     player: { username: string; points: number }
     currentQuestion: GameUpdateQuestion
-    // Low-latency mode: true if this player already answered the current
-    // question (resume shows "answered" instead of re-enabling buttons).
-    // OPTIONAL — absent in normal mode; client must default to false.
+    // True if this player already answered or skipped the current question
+    // (resume shows "answered" instead of re-enabling buttons).
+    // OPTIONAL — client must default to false.
     alreadyAnswered?: boolean
     /** Optional personalized FlowerBattle state for reconnect-capable clients. */
     flowerBattlePlayerStatus?: FlowerBattlePlayerStatus
@@ -553,7 +555,7 @@ export interface ServerToClientEvents {
     /** Optional personalized DeepSeaEscape state for reconnect-capable clients. */
     deepSeaPlayerStatus?: DeepSeaPlayerStatus
   }) => void
-  [EVENTS.PLAYER.UPDATE_LEADERBOARD]: (_data: { leaderboard: Player[] }) => void
+  [EVENTS.PLAYER.UPDATE_LEADERBOARD]: (_data: PlayerUpdateLeaderboard) => void
   // Low-latency mode: optional ack for a submitted answer.
   [EVENTS.PLAYER.ANSWER_ACK]: (_ack: AnswerAck) => void
 
@@ -662,7 +664,11 @@ export interface ServerToClientEvents {
   [EVENTS.QUIZZ.ERROR]: (_message: string) => void
 
   // Catalog (question bank) — server → client
-  [EVENTS.CATALOG.DATA]: (_entries: CatalogEntry[]) => void
+  // `_deletedId` is set when the list answers a DELETE.
+  [EVENTS.CATALOG.DATA]: (
+    _entries: CatalogEntry[],
+    _deletedId?: string,
+  ) => void
   [EVENTS.CATALOG.ADD_SUCCESS]: (_payload: {
     id?: string
     clientRef?: string
@@ -908,6 +914,8 @@ export interface ClientToServerEvents {
   [EVENTS.CATALOG.LIST]: (
     _payload?: { scope?: "own" | "global" | "all" },
   ) => void
+  // `{ entry, clientRef }` can be repeated: a server either stores the clientRef
+  // or refuses this form. The flat form is the one older servers understand.
   [EVENTS.CATALOG.ADD]: (_payload: unknown) => void
   [EVENTS.CATALOG.UPDATE]: (_payload: unknown) => void
   [EVENTS.CATALOG.DELETE]: (_payload: { id: string }) => void
@@ -966,6 +974,9 @@ export interface ClientToServerEvents {
       // sobald der Spieler ein Token besitzt (alle regulär gejointen Spieler);
       // OPTIONAL nur für Legacy-Spieler ohne Token (Snapshot-Restores von vor SEC-04).
       playerToken?: string
+      // Zero-based question the player saw. The server drops an answer that
+      // arrives after the next question opened; without it nothing is checked.
+      questionIndex?: number
     }>,
   ) => void
 

@@ -21,6 +21,9 @@ const open = async (page: Page, query = "") => {
 const saved = async (page: Page): Promise<{ hotspots: Zone[]; hotspotSpace?: string }> =>
   JSON.parse(await page.getByTestId("saved").innerText())
 
+// The coordinate fields take percent; a zone is stored from 0 to 1.
+const percent = (fraction: number) => String(fraction * 100)
+
 const zoneBox = async (page: Page, testId = "drop-pin-zone-0") => {
   const box = await page.getByTestId(testId).boundingBox()
 
@@ -86,12 +89,14 @@ for (const [width, height, deviceScaleFactor] of [
     test("both 22px zone centres take precedence over the neighbouring grip", async ({ page }) => {
       await openNarrow(page)
       const [left] = (await saved(page)).hotspots
-      await page.getByTestId("droppin-w-0").fill(left.w.toFixed(4))
+      // The field already shows the rounded width, so only a detour stores it.
+      await page.getByTestId("droppin-w-0").fill("20")
+      await page.getByTestId("droppin-w-0").fill((left.w * 100).toFixed(2))
       await page.getByTestId("droppin-add-zone").click()
-      await page.getByTestId("droppin-w-1").fill(String(left.w))
-      await page.getByTestId("droppin-y-1").fill(String(left.y))
-      await page.getByTestId("droppin-h-1").fill(String(left.h))
-      await page.getByTestId("droppin-x-1").fill(String(left.x + (24 * left.w) / 22))
+      await page.getByTestId("droppin-w-1").fill(percent(left.w))
+      await page.getByTestId("droppin-y-1").fill(percent(left.y))
+      await page.getByTestId("droppin-h-1").fill(percent(left.h))
+      await page.getByTestId("droppin-x-1").fill(percent(left.x + (24 * left.w) / 22))
       const before = (await saved(page)).hotspots
       const leftBox = await zoneBox(page)
       const rightBox = await zoneBox(page, "drop-pin-zone-1")
@@ -168,10 +173,11 @@ for (const [grip, dx, dy] of [
 test("the selected inner zone moves and resizes above the surrounding zone", async ({ page }) => {
   await open(page, "?w=0.35&x=0.3")
   await page.getByTestId("droppin-add-zone").click()
-  for (const [field, value] of Object.entries({ x: "0.1", y: "0.1", w: "0.75", h: "0.8" })) {
+  for (const [field, value] of Object.entries({ x: "10", y: "10", w: "75", h: "80" })) {
     await page.getByTestId(`droppin-${field}-1`).fill(value)
   }
   const [inner, outer] = (await saved(page)).hotspots
+  expect(outer).toEqual({ x: 0.1, y: 0.1, w: 0.75, h: 0.8 })
   await page.getByTestId("drop-pin-zone-1").focus()
   await page.keyboard.press("Shift+Tab")
   await expect(page.getByTestId("drop-pin-zone-0")).toBeFocused()
@@ -391,21 +397,21 @@ test("a cleared coordinate stays empty and decimals can be typed", async ({ page
   await expect(x).toHaveValue("")
   expect((await saved(page)).hotspots[0].x).toBe(0.4)
 
-  await x.pressSequentially("0.15")
-  await expect(x).toHaveValue("0.15")
-  expect((await saved(page)).hotspots[0].x).toBe(0.15)
+  await x.pressSequentially("15.5")
+  await expect(x).toHaveValue("15.5")
+  expect((await saved(page)).hotspots[0].x).toBe(0.155)
 })
 
 test("a coordinate beyond the picture is refused with the allowed range", async ({ page }) => {
   await open(page, "?w=0.25")
   const x = page.getByTestId("droppin-x-0")
 
-  await x.fill("0.9")
+  await x.fill("90")
   await expect(x).toHaveAttribute("aria-invalid", "true")
-  await expect(page.getByTestId("droppin-range-error-0-x")).toContainText("0 bis 0.75")
+  await expect(page.getByTestId("droppin-range-error-0-x")).toContainText("0 bis 75")
   expect((await saved(page)).hotspots[0].x).toBe(0.4)
 
-  await x.fill("0.75")
+  await x.fill("75")
   await expect(page.getByTestId("droppin-range-error-0-x")).toHaveCount(0)
   expect((await saved(page)).hotspots[0].x).toBe(0.75)
 })

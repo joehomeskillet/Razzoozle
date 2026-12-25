@@ -17,15 +17,20 @@ describe("dropEmptyAnswers", () => {
     expect(questionValidator.safeParse(question).success).toBe(true)
   })
 
-  it("leaves other types with a single filled answer to the validator", () => {
+  it("leaves a choice with a single filled answer for the validator to reject", () => {
     const question = {
       ...base,
       type: "choice",
-      answers: ["A", ""],
+      answers: ["A", " \t\ufeff"],
       solutions: [0],
     }
 
-    expect(dropEmptyAnswers(question)).toBe(question)
+    const prepared = dropEmptyAnswers(question)
+    expect(prepared).toBe(question)
+    expect(questionValidator.safeParse(prepared).error?.issues[0]).toMatchObject({
+      message: "errors:quizz.answerEmpty",
+      path: ["answers", 1],
+    })
   })
 
   it("drops blank slots and reindexes the solutions", () => {

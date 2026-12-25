@@ -86,7 +86,23 @@ describe("MatchingDisplay", () => {
     expect(chip).toContain("wrap-anywhere")
   })
 
-  it("falls back to correctMatches when a label contains the pair separator", () => {
+  it("renders both pairs when a label contains the legacy pair separator", () => {
+    const html = renderToStaticMarkup(
+      <MatchingDisplay
+        correctMatches={["Schweiz", "Italien · Europa"]}
+        correctAnswer="Genf · Schweiz → Schweiz · Rom → Italien · Europa"
+        correctMatchPairs={[
+          ["Genf · Schweiz", "Schweiz"],
+          ["Rom", "Italien · Europa"],
+        ]}
+      />,
+    )
+
+    expect(html).toContain(">Genf · Schweiz → Schweiz<")
+    expect(html).toContain(">Rom → Italien · Europa<")
+  })
+
+  it("falls back to correctMatches for ambiguous legacy payloads", () => {
     const html = renderToStaticMarkup(
       <MatchingDisplay
         correctMatches={["Welpe · klein", "Fohlen"]}

@@ -5,6 +5,8 @@ export type { CatalogEntry }
 
 export type CatalogModalMode = "add" | "edit"
 
+export type ClickEvent = { currentTarget: EventTarget | null }
+
 export interface CatalogSaveRequest {
   /** The entry being edited; absent for a new one. */
   entryId?: string
@@ -19,7 +21,7 @@ export interface CatalogQuestionFormProps {
   editingEntry: CatalogEntry | null
   tagsValue: string
   onTagsChange: (value: string) => void
-  onClose: () => void
+  onClose: (event?: ClickEvent) => void
   onSaveStart: (request: CatalogSaveRequest) => void
   saving: boolean
   selectedLabelIds: number[]
@@ -31,6 +33,8 @@ export interface CatalogQuestionModalProps {
   open: boolean
   mode: CatalogModalMode
   editingEntry: CatalogEntry | null
+  /** Gets the focus back when the dialog closes. */
+  opener: HTMLElement | null
   onClose: () => void
   onSaveStart: (request: CatalogSaveRequest) => void
   saving: boolean

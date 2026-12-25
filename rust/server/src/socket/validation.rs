@@ -304,6 +304,16 @@ pub fn validate_and_normalize_question(q: &mut Value) -> Result<(), &'static str
     };
     // Drop fields left by older editors after a question type change.
     fields.retain(|field, _| match field.as_str() {
+        "answers" => matches!(
+            kind,
+            None | Some(
+                Choice | Boolean | MultipleSelect | Poll | WordCloud | Brainstorm | MicroLesson
+            )
+        ),
+        "solutions" => matches!(
+            kind,
+            None | Some(Choice | Boolean | MultipleSelect | Wortarten)
+        ),
         "min" | "max" | "step" => matches!(kind, Some(Slider)),
         "correct" | "unit" => matches!(kind, Some(Slider | Mathematik)),
         "tolerance" | "decimals" => matches!(kind, Some(Mathematik)),
@@ -338,7 +348,7 @@ pub fn validate_theme_id(quiz: &Value) -> Result<Option<String>, &'static str> {
 
 fn validate_parsed_question(question: &Question) -> Result<(), &'static str> {
     // Base: non-empty question text
-    if question.question.is_empty() {
+    if is_blank(&question.question) {
         return Err("errors:quizz.questionEmpty");
     }
 
@@ -357,7 +367,7 @@ fn validate_parsed_question(question: &Question) -> Result<(), &'static str> {
     // answers (when present): non-empty items, 2–4 length (a micro-lesson may have one line)
     if let Some(ref answers) = question.answers {
         for a in answers {
-            if a.is_empty() {
+            if is_blank(a) {
                 return Err("errors:quizz.answerEmpty");
             }
         }
@@ -392,7 +402,7 @@ fn validate_parsed_question(question: &Question) -> Result<(), &'static str> {
     // chunks (when present): non-empty, max 40 chars each, min 2 / max 16 items
     if let Some(ref chunks) = question.chunks {
         for c in chunks {
-            if c.is_empty() {
+            if is_blank(c) {
                 return Err("errors:quizz.chunkEmpty");
             }
             if c.chars().count() > 40 {
@@ -682,11 +692,7 @@ fn validate_parsed_question(question: &Question) -> Result<(), &'static str> {
         }
         // The lines are the slide content: a written lesson needs at least one.
         Some(QuestionType::MicroLesson) => {
-            let mut lines = question.answers.iter().flatten();
-            require(
-                lines.any(|line| !is_blank(line)),
-                "errors:quizz.answerEmpty",
-            )?;
+            require(question.answers.is_some(), "errors:quizz.answerEmpty")?;
         }
         // Unscored: no extra fields required.
         Some(QuestionType::Confidence) => {}
@@ -1120,6 +1126,8 @@ mod tests {
         valid: bool,
         expected_error: Option<String>,
         expected_unit: Option<String>,
+        #[serde(default)]
+        expected_absent: Vec<String>,
         question: Value,
     }
 
@@ -1147,6 +1155,14 @@ mod tests {
                         Some(unit),
                         "case '{}' should retain its unit",
                         case.name
+                    );
+                }
+                for field in case.expected_absent {
+                    assert!(
+                        case.question.get(&field).is_none(),
+                        "case '{}' should discard '{}'",
+                        case.name,
+                        field
                     );
                 }
             } else {

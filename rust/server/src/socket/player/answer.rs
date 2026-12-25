@@ -80,6 +80,10 @@ pub(super) fn register_selected_answer(socket: &SocketRef, ctx: HandlerCtx) {
                     .and_then(|v| v.as_str())
                     .map(|s| s.to_string());
 
+                let question_index_opt = data_obj
+                    .and_then(|v| v.get("questionIndex"))
+                    .and_then(|v| v.as_u64());
+
                 // Get current server time (wall-clock) for response_time_ms calculation
                 // This must be hoisted ABOVE the lock so it survives to the emit
                 let server_now_ms = SystemTime::now()
@@ -120,10 +124,42 @@ pub(super) fn register_selected_answer(socket: &SocketRef, ctx: HandlerCtx) {
                                 return;
                             }
 
+                            // An answer can arrive after a network gap, when the next
+                            // question is already open. No error event: the client would
+                            // take it as the verdict on the question it shows by now.
+                            let open_question = game.engine.current_question_index as u64;
+                            if question_index_opt.is_some_and(|index| index != open_question) {
+                                drop(game);
+                                tracing::warn!(
+                                    "answer dropped: question {:?} is not open, {} is (game={}, client_id={})",
+                                    question_index_opt,
+                                    open_question,
+                                    game_id,
+                                    client_id
+                                );
+                                return;
+                            }
+
                             if game.has_skipped_current_question(&client_id) {
                                 drop(game);
                                 tracing::warn!(
                                     "answer denied: current question already skipped (game={}, client_id={})",
+                                    game_id,
+                                    client_id
+                                );
+                                socket
+                                    .emit(
+                                        constants::game::ERROR_MESSAGE,
+                                        "errors:game.invalidAnswer",
+                                    )
+                                    .ok();
+                                return;
+                            }
+
+                            if !game.answer_window_open() {
+                                drop(game);
+                                tracing::warn!(
+                                    "answer denied: answer window closed (game={}, client_id={})",
                                     game_id,
                                     client_id
                                 );
@@ -232,20 +268,14 @@ pub(super) fn register_selected_answer(socket: &SocketRef, ctx: HandlerCtx) {
                                     socket.emit(constants::player::ANSWER_ACK, &ack).ok();
                                 }
 
-                                let should_auto_advance = {
-                                    let game = game_ref.lock().unwrap();
-                                    if game.selected_modes.experience_mode == Some(ExperienceMode::PyramidClimb) {
-                                        maybe_advance_pyramid(&game);
-                                        false
-                                    } else {
-                                        // Fire only if all players (including disconnected) have answered and we have at least 1 player
-                                        game.engine.phase == GamePhase::SelectAnswer
-                                            && !game.players.is_empty()
-                                            && game.completed_player_count() >= game.players.len()
-                                    }
-                                };
-
-                                if should_auto_advance {
+                                let game = game_ref.lock().unwrap();
+                                if game.selected_modes.experience_mode == Some(ExperienceMode::PyramidClimb) {
+                                    maybe_advance_pyramid(&game);
+                                } else if game.engine.phase == GamePhase::SelectAnswer
+                                    // Fire only if all players (including disconnected) have answered and we have at least 1 player
+                                    && !game.players.is_empty()
+                                    && game.completed_player_count() >= game.players.len()
+                                {
                                     // Don't reveal directly here — signal the game-lifecycle
                                     // task's per-question cooldown ticker (socket::lifecycle::
                                     // run_game_lifecycle) to wake immediately instead. It is the
@@ -253,7 +283,9 @@ pub(super) fn register_selected_answer(socket: &SocketRef, ctx: HandlerCtx) {
                                     // broadcast, so a natural timeout racing this all-answered
                                     // signal can never double-reveal (engine.reveal() is also
                                     // phase-guarded as a second line of defence).
-                                    super::lifecycle::request_abort(&game_ref, GamePhase::SelectAnswer);
+                                    // Same lock as the checks: while the phase is SelectAnswer
+                                    // the signal cannot reach the result dwell.
+                                    game.signal_abort();
                                 }
                             }
                             Err(_) => {
@@ -321,6 +353,7 @@ mod tests {
             game.engine.start().unwrap();
             game.engine.show_question(0).unwrap();
             game.engine.open_answers().unwrap();
+            game.deadline_instant = Some(tokio::time::Instant::now() + Duration::from_secs(20));
             (player.player_token.unwrap(), game.arm_abort())
         };
         super::super::register(
@@ -361,6 +394,97 @@ mod tests {
         tokio::time::timeout(Duration::from_secs(2), abort.notified())
             .await
             .expect("the last wager should reveal without waiting for a disconnected player");
+        server.abort();
+    }
+
+    /// An answer given to the previous question arrives after a network gap. It
+    /// must not count for the open one, nor block the player's real answer.
+    #[tokio::test]
+    async fn answer_to_a_closed_question_is_dropped() {
+        let (client, io, socket, server) = PollingSocketClient::connect().await;
+        let quiz = QuizFixture::load().unwrap();
+        let mut registry = GameRegistry::new(&None, quiz.clone()).await;
+        registry.quizzes.insert("test-quiz".into(), quiz);
+        let (game_id, _, _) = registry
+            .create_game(
+                "offline-manager".into(),
+                Some("test-quiz".into()),
+                "manager-client".into(),
+                None,
+                false,
+                serde_json::json!({"enabled": false}),
+                None,
+            )
+            .unwrap();
+        let game_ref = registry.get_game_by_id(&game_id).unwrap();
+        let token = {
+            let mut game = game_ref.lock().unwrap();
+            let player = game
+                .add_player(socket.id.to_string(), "client-a".into(), "Ada".into(), None)
+                .unwrap();
+            game.engine.start().unwrap();
+            game.engine.show_question(1).unwrap();
+            game.engine.open_answers().unwrap();
+            game.deadline_instant = Some(tokio::time::Instant::now() + Duration::from_secs(60));
+            player.player_token.unwrap()
+        };
+        super::super::register(
+            &socket,
+            HandlerCtx {
+                registry: Arc::new(RwLock::new(registry)),
+                io,
+                client_id: "client-a".into(),
+                db_pool: None,
+                session_token: None,
+                satellite_token: None,
+                user_cache: Arc::new(RwLock::new(None)),
+            },
+        );
+        let answer = |question_index: u32, answer_key: u32| {
+            serde_json::json!({ "gameId": game_id, "data": {
+                "answerKey": answer_key,
+                "playerToken": token,
+                "questionIndex": question_index,
+            } })
+        };
+        client
+            .emit(constants::player::SELECTED_ANSWER, answer(0, 0))
+            .await;
+        // The handler sets the engine clock and decides about the answer under one
+        // lock: once the clock runs, the late answer has been dealt with.
+        tokio::time::timeout(Duration::from_secs(5), async {
+            while game_ref.lock().unwrap().engine.clock_ms == 0 {
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+        })
+        .await
+        .expect("the late answer reaches the handler");
+        assert!(
+            game_ref.lock().unwrap().engine.current_answers.is_empty(),
+            "an answer to a closed question was recorded"
+        );
+        client
+            .emit(constants::player::SELECTED_ANSWER, answer(1, 1))
+            .await;
+        let mut events = Vec::new();
+        while !events
+            .iter()
+            .any(|(event, _)| event == constants::game::STATUS)
+        {
+            events.extend(client.poll_events().await);
+        }
+        assert!(
+            !events
+                .iter()
+                .any(|(event, _)| event == constants::game::ERROR_MESSAGE),
+            "{events:?}"
+        );
+        assert_eq!(
+            game_ref.lock().unwrap().engine.current_answers["client-a"]
+                .answer_input
+                .answer_key,
+            Some(1.0)
+        );
         server.abort();
     }
 

@@ -1,7 +1,8 @@
 import Input from "@razzoozle/web/components/Input"
 import { useConfigField } from "@razzoozle/web/features/quizz/components/QuestionEditor/QuestionEditorConfig/ConfigField"
 import clsx from "clsx"
-import { useEffect, useId, useState } from "react"
+import { useEffect, useId, useState, type KeyboardEvent } from "react"
+import { flushSync } from "react-dom"
 import { useTranslation } from "react-i18next"
 
 interface Props {
@@ -100,6 +101,14 @@ const ConfigNumberInput = ({
     setInput(String(clamped))
   }
 
+  // The editor saves on Ctrl/Cmd+S without a blur. Its window listener runs
+  // after this one and must already see the committed value.
+  const handleKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "s") {
+      flushSync(handleBlur)
+    }
+  }
+
   return (
     <div className="flex flex-col gap-1">
       <Input
@@ -115,6 +124,7 @@ const ConfigNumberInput = ({
         aria-describedby={describedBy}
         onChange={(e) => handleChange(e.target.value)}
         onBlur={handleBlur}
+        onKeyDown={handleKeyDown}
         className={clsx(
           "min-h-11 w-full",
           isInvalid && "border-[var(--danger-bg)]",

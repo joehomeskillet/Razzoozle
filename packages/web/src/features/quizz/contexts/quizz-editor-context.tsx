@@ -1,4 +1,5 @@
 import type { Question, QuizzWithId } from "@razzoozle/common/types/game"
+import type { VokabelDraft } from "@razzoozle/web/features/quizz/questionTypeTransition"
 import {
   createContext,
   useCallback,
@@ -11,6 +12,8 @@ import { v7 as uuid } from "uuid"
 
 export type QuestionWithId = Question & {
   id: string
+  /** Editor-only: stored in local drafts, dropped by projectQuestionForSave. */
+  vokabel?: VokabelDraft
 }
 
 interface QuizzEditorContextType {
@@ -51,9 +54,10 @@ interface QuizzEditorContextType {
    * Replace one question with one or more complete questions in a single state
    * update. Selects the first replacement if the replaced question was
    * selected, otherwise the selection stays on the same question. An empty list
-   * or an unknown id is a no-op.
+   * or an unknown id is a no-op. Every replacement gets a fresh id, so nothing
+   * kept for the old question reaches it. Returns the id of the first one.
    */
-  replaceQuestionWithMany: (_id: string, _questions: Question[]) => void
+  replaceQuestionWithMany: (_id: string, _questions: Question[]) => string | undefined
   /** Copy a question directly behind itself and select the copy. */
   duplicateQuestion: (_id: string) => void
   /**
@@ -233,7 +237,7 @@ const QuizzEditorState = ({
   const replaceQuestionWithMany = (id: string, replacements: Question[]) => {
     // An empty replacement could leave the quiz without any question.
     if (replacements.length === 0) {
-      return
+      return undefined
     }
 
     const inserted = replacements.map(toQuestionWithId)
@@ -257,6 +261,8 @@ const QuizzEditorState = ({
             : prev.currentIndex,
       }
     })
+
+    return inserted[0].id
   }
 
   const duplicateQuestion = (id: string) => {

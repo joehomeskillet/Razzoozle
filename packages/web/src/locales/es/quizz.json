@@ -178,7 +178,8 @@
     "translationPlaceholder": "Traducción",
     "removeRow": "Eliminar fila",
     "addRow": "Añadir fila",
-    "createQuestions": "Crear Preguntas"
+    "createQuestions": "Crear Preguntas",
+    "incompleteRow": "Completa la palabra o la traducción que falta en la fila {{row}}."
   },
   "wortarten": {
     "sentence": "Frase",

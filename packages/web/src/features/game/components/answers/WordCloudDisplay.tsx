@@ -2,9 +2,10 @@ import Button from "@razzoozle/web/components/Button"
 import Input from "@razzoozle/web/components/Input"
 import clsx from "clsx"
 import { Plus } from "lucide-react"
-import { useState } from "react"
+import { useId, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { ANSWERS_COLORS } from "@razzoozle/web/features/game/utils/answers"
+import { StageAction } from "@razzoozle/web/features/game/components/stage/QuestionStage"
 import type { TextAnswerFieldProps } from "./TypeAnswerInput"
 
 export interface WordCloudItem {
@@ -32,6 +33,7 @@ export function WordCloudDisplay({
   className,
 }: WordCloudDisplayProps) {
   const { t } = useTranslation()
+  const formId = useId()
   const [draft, setDraft] = useState("")
   const newWord = textField?.value ?? draft
 
@@ -56,6 +58,7 @@ export function WordCloudDisplay({
       {/* Word submission input form */}
       {!disabled && onSubmitWord && (
         <form
+          id={formId}
           onSubmit={handleWordSubmit}
           className="flex w-full flex-col gap-3 sm:flex-row sm:items-center"
           data-testid={`${testIdPrefix}word-cloud-form`}
@@ -75,16 +78,19 @@ export function WordCloudDisplay({
             />
             {textField?.error}
           </div>
-          <Button
-            className="w-full sm:w-auto sm:shrink-0"
-            type="submit"
-            variant="primary"
-            disabled={disabled || !newWord.trim()}
-            data-testid={`${testIdPrefix}word-cloud-submit`}
-          >
-            <Plus className="mr-1 h-4 w-4" />
-            {t("game:wordCloud.addWord", { defaultValue: "Wort hinzufügen" })}
-          </Button>
+          <StageAction className="max-w-4xl flex-col px-4">
+            <Button
+              className="w-full sm:w-auto sm:shrink-0"
+              type="submit"
+              form={formId}
+              variant="primary"
+              disabled={disabled || !newWord.trim()}
+              data-testid={`${testIdPrefix}word-cloud-submit`}
+            >
+              <Plus className="mr-1 h-4 w-4" />
+              {t("game:wordCloud.addWord", { defaultValue: "Wort hinzufügen" })}
+            </Button>
+          </StageAction>
         </form>
       )}
 

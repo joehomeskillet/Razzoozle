@@ -4,6 +4,8 @@ import {
   useEvent,
   useSocket,
 } from "@razzoozle/web/features/game/contexts/socket-context"
+import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
+import { useQuestionStore } from "@razzoozle/web/features/game/stores/question"
 import { useThemeStore } from "@razzoozle/web/features/theme/store"
 import { createFileRoute, useNavigate } from "@tanstack/react-router"
 import { Maximize } from "lucide-react"
@@ -82,6 +84,19 @@ const DisplayRegisterPage = () => {
     if (!gameId) {
       return
     }
+
+    // The stage replays the new snapshot after navigation. Discard any state
+    // left behind by the previous stage in this browser tab.
+    useManagerStore.setState({
+      gameId,
+      inviteCode: null,
+      status: null,
+      players: [],
+      totalPlayers: null,
+      experienceTransition: null,
+      terminalView: null,
+    })
+    useQuestionStore.setState({ questionStates: null })
 
     navigate({
       to: "/display/play",

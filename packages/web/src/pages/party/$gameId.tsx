@@ -2,6 +2,7 @@ import { EVENTS } from "@razzoozle/common/constants"
 import {
   STATUS,
   type CommonStatusDataMap,
+  type Status,
 } from "@razzoozle/common/types/game/status"
 import type { FlowerBattlePlayerStatus as FlowerBattlePlayerStatusData } from "@razzoozle/common/types/game/socket"
 import AlertDialog from "@razzoozle/web/components/AlertDialog"
@@ -123,7 +124,7 @@ export const PlayerGamePage = () => {
     experienceTransition,
     setExperienceTransition,
   } = usePlayerStore()
-  const { setQuestionStates, setDisplayOrder } = useQuestionStore()
+  const { questionStates, setQuestionStates } = useQuestionStore()
   const setLowLatencyActive = useLowLatencyStore((s) => s.setActive)
   const setAlreadyAnswered = useAnswerStore((s) => s.setAlreadyAnswered)
   const alreadyAnswered = useAnswerStore((s) => s.alreadyAnswered && s.gameId === gameIdParam)
@@ -187,8 +188,9 @@ export const PlayerGamePage = () => {
 
   useEvent("connect", requestReconnect)
 
-  // Coming back to the route on a live socket never re-fires `connect`. A fresh
-  // join already carries its status and must not be announced as a reconnect.
+  // Coming back to the route on a live socket never re-fires `connect`. The same
+  // request serves a fresh join: whatever the server sent before this page was
+  // mounted is lost, so a player without a status always asks for the current one.
   useEffect(() => {
     if (socket.connected && !usePlayerStore.getState().status) {
       requestReconnect()
@@ -197,6 +199,21 @@ export const PlayerGamePage = () => {
     return clearReconnectTimeout
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once per game/socket
   }, [gameIdParam, socket])
+
+  // Shared by live and replayed questions: both carry the server's clock.
+  const syncAnswerClock = (name: Status, data: unknown) => {
+    if (name !== STATUS.SELECT_ANSWER) {
+      return
+    }
+
+    const anchored = data as Partial<CommonStatusDataMap["SELECT_ANSWER"]>
+
+    // The time anchors are always there, the sequence only in low-latency mode.
+    if (typeof anchored?.serverSeq === "number") {
+      setLowLatencyActive(true)
+      lastServerSeqRef.current = anchored.serverSeq
+    }
+  }
 
   useEvent(
     EVENTS.PLAYER.SUCCESS_RECONNECT,
@@ -217,6 +234,7 @@ export const PlayerGamePage = () => {
       clearReconnectTimeout()
 
       setGameId(gameIdParam)
+      syncAnswerClock(reconnectStatus.name, reconnectStatus.data)
       setStatus(reconnectStatus.name, reconnectStatus.data)
       setPlayer(player)
       setQuestionStates(currentQuestion)
@@ -297,34 +315,20 @@ export const PlayerGamePage = () => {
   useEvent(EVENTS.GAME.STATUS, ({ name, data }) => {
     if (name in GAME_STATE_COMPONENTS) {
       if (name === STATUS.SHOW_QUESTION) {
-        const questionData = data as {
-          displayOrder?: number[]
-        }
-        setDisplayOrder(questionData?.displayOrder)
         receiveFlowerBattlePowerupApplied({ gameId: gameIdParam }, gameIdParam)
-      }
-
-      if (name === STATUS.SELECT_ANSWER) {
-        const anchored = data as {
-          serverSeq?: number
-          serverNowMs?: number
-          answerDeadlineAtServerMs?: number
-        }
-
-        if (
-          typeof anchored?.serverNowMs === "number" ||
-          typeof anchored?.answerDeadlineAtServerMs === "number"
-        ) {
-          setLowLatencyActive(true)
-        }
-
-        if (typeof anchored?.serverSeq === "number") {
-          lastServerSeqRef.current = anchored.serverSeq
-        }
-
         setAlreadyAnswered(gameIdParam, false)
       }
 
+      // The answer lock lasts until the next question: SELECT_ANSWER also comes
+      // again for the same one when the host changes the time.
+      if (
+        name === STATUS.WAIT &&
+        (data as CommonStatusDataMap["WAIT"]).text === "game:waitingForAnswers"
+      ) {
+        setAlreadyAnswered(gameIdParam, true)
+      }
+
+      syncAnswerClock(name, data)
       setStatus(name, data)
     }
   })
@@ -507,6 +511,8 @@ export const PlayerGamePage = () => {
         )}
         {CurrentComponent && (
           <CurrentComponent
+            // A reconnect can go straight from one open question to the next.
+            key={status.name === STATUS.SELECT_ANSWER ? questionStates?.current : undefined}
             {...(CurrentComponent === Result ? { audience: "player" } : {})}
             {...(status.name === STATUS.FINISHED
               ? { showStandings: !experienceFinalResults?.displayResults?.length }

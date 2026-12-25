@@ -8,6 +8,7 @@ import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
 import { useQuizzEditor } from "@razzoozle/web/features/quizz/contexts/quizz-editor-context"
 import { useQuizzManager } from "@razzoozle/web/features/manager/components/configurations/quizzes/useQuizzManager"
 import { FakeFileReader } from "@razzoozle/web/features/manager/components/configurations/testHarness"
+import { Route as ConfigLayout } from "@razzoozle/web/pages/manager/config"
 import { Route as QuizLayout } from "@razzoozle/web/pages/manager/quizz/layout"
 import {
   createMemoryHistory, createRootRoute, createRoute, createRouter, Outlet, RouterProvider,
@@ -19,9 +20,18 @@ import QuizzEditorShell from "../QuizzEditorShell"
 import QuestionEditorAnswers from "../QuestionEditor/QuestionEditorAnswers"
 import QuestionEditorConfig from "../QuestionEditor/QuestionEditorConfig"
 import QuestionEditorTitle from "../QuestionEditor/QuestionEditorTitle"
+import QuestionEditorVokabel from "../QuestionEditor/QuestionEditorVokabel"
 import { QuizzEditorProvider } from "@razzoozle/web/features/quizz/contexts/quizz-editor-context"
 
 const handlers = vi.hoisted(() => new Map<string, Set<(...args: unknown[]) => void>>())
+// React decides while it loads whether the browser sends input events.
+await vi.hoisted(async () => {
+  const document = { oninput: null, createElement: () => ({ style: {} }) }
+  vi.stubGlobal("document", document)
+  vi.stubGlobal("window", { document })
+  await import("react-dom/client")
+  vi.unstubAllGlobals()
+})
 const io = vi.hoisted(() => ({
   emit: vi.fn(),
   handlers,
@@ -61,9 +71,9 @@ vi.mock("@razzoozle/web/features/game/contexts/socket-context", () => ({
 }))
 
 vi.mock("react-i18next", () => {
-  const t = (key: string | string[], options?: { label?: string; fields?: string }) => {
+  const t = (key: string | string[], options?: { label?: string; fields?: string; row?: number }) => {
     const first = Array.isArray(key) ? key[0] : key
-    const detail = options?.label ?? options?.fields
+    const detail = options?.label ?? options?.fields ?? options?.row
     return detail ? `${first} ${detail}` : first
   }
   return { useTranslation: () => ({ t, i18n: { exists: () => true, language: "en" } }) }
@@ -108,14 +118,19 @@ vi.mock("@razzoozle/web/features/quizz/components/QuizzEditorSidebar", () => ({ 
 vi.mock("@razzoozle/web/features/quizz/components/QuestionEditorAIAssist", () => ({ default: () => null }))
 vi.mock("@razzoozle/web/features/quizz/components/QuestionTypeSelector", () => ({
   QuestionTypeSelector: ({ onTypeChange }: { onTypeChange: (type: string) => void }) =>
-    ["choice", "poll"].map((type) => (
+    ["choice", "poll", "vokabelliste"].map((type) => (
       <button key={type} data-testid={`switch-${type}`} onClick={() => onTypeChange(type)} />
     )),
 }))
 vi.mock("@razzoozle/web/features/quizz/components/QuestionEditor", () => ({
   default: function EditorProbe() {
     editor = useQuizzEditor()
-    return <><QuestionEditorTitle /><QuestionEditorAnswers /><QuestionEditorConfig /></>
+    const { id, type } = editor.currentQuestion
+    return <>
+      <QuestionEditorTitle />
+      {(type as string) === "vokabelliste" ? <QuestionEditorVokabel key={id} onReplaced={() => {}} /> : <QuestionEditorAnswers />}
+      <QuestionEditorConfig />
+    </>
   },
 }))
 
@@ -151,12 +166,13 @@ const createTestRouter = (paths: string[], initialIndex?: number) => {
   })
   const index = createRoute({ getParentRoute: () => layout, path: "/" })
   const detail = createRoute({ getParentRoute: () => layout, path: "$quizzId" })
-  const list = createRoute({
-    getParentRoute: () => rootRoute, path: "manager/config/$tab", component: QuizList,
+  const config = createRoute({
+    getParentRoute: () => rootRoute, path: "manager/config", component: ConfigLayout.options.component,
   })
+  const list = createRoute({ getParentRoute: () => config, path: "$tab", component: QuizList })
   const login = createRoute({ getParentRoute: () => rootRoute, path: "manager" })
   return createRouter({
-    routeTree: rootRoute.addChildren([layout.addChildren([index, detail]), list, login]),
+    routeTree: rootRoute.addChildren([layout.addChildren([index, detail]), config.addChildren([list]), login]),
     history: createMemoryHistory({ initialEntries: paths, initialIndex }),
     isServer: false,
   })
@@ -166,6 +182,7 @@ let editor: ReturnType<typeof useQuizzEditor>
 let container: DomElement
 let root: Root
 let keyboard: ((event: Partial<KeyboardEvent>) => void) | undefined
+let keyboardCaptures = false
 let router: ReturnType<typeof createTestRouter>
 
 const mount = async (...paths: string[]) => {
@@ -247,7 +264,41 @@ const descendants = (node: DomElement): DomElement[] => node.children
 const propsOf = (node: DomElement) =>
   Reflect.get(node, Object.keys(node).find((key) => key.startsWith("__reactProps"))!)
 
-const switchType = (type: "choice" | "poll") => act(() => {
+const inputs = (key: string, value: unknown) => descendants(container)
+  .filter((node) => node.tagName === "INPUT" && propsOf(node)?.[key] === value)
+  .map(propsOf)
+const typeInto = (placeholder: string, value: string) =>
+  act(() => inputs("placeholder", placeholder)[0].onChange({ target: { value } }))
+const press = (label: string) => act(() => descendants(container)
+  .filter((node) => node.tagName === "BUTTON").map(propsOf)
+  .find(({ children }) => children === label).onClick())
+/** The change event of any question field, once it reaches the frame around the editor. */
+const editFrame = () => act(() => descendants(container)
+  .filter((node) => node.tagName === "DIV").map(propsOf)
+  .find((props) => props?.onChange).onChange())
+const WORD = "quizz:vokabel.wordPlaceholder"
+const TRANSLATION = "quizz:vokabel.translationPlaceholder"
+
+type Listener = (event: object) => void
+const listeners = new WeakMap<object, Array<{ type: string; listener: Listener; capture: boolean }>>()
+/** Sends an event along its real path: React listens on the root element, the editor header on the window. */
+const dispatch = (target: DomElement, type: string, init: object = {}) => {
+  const path: DomElement[] = []
+  for (let node: DomElement | null = target; node; node = node.parentNode as DomElement | null) path.push(node)
+  const event = { type, target, bubbles: true, timeStamp: Date.now(), preventDefault: vi.fn(), ...init }
+  const run = (node: DomElement, capture: boolean) => {
+    for (const entry of [...(listeners.get(node) ?? [])]) {
+      if (entry.type === type && entry.capture === capture) entry.listener(event)
+    }
+  }
+  const early = keyboardCaptures
+  if (type === "keydown" && early) keyboard?.(event as unknown as KeyboardEvent)
+  for (const node of [...path].reverse()) run(node, true)
+  for (const node of path) run(node, false)
+  if (type === "keydown" && !early) keyboard?.(event as unknown as KeyboardEvent)
+}
+
+const switchType = (type: "choice" | "poll" | "vokabelliste") => act(() => {
   const option = descendants(container).find((node) => node.getAttribute("data-testid") === `switch-${type}`)!
   propsOf(option).onClick()
 })
@@ -264,7 +315,15 @@ beforeEach(() => {
     createElement: (tag: string) => {
       const element = createElement(tag)
       Object.assign(element, {
-        focus: () => { doc.activeElement = element },
+        focus: () => {
+          const previous = doc.activeElement as DomElement | null
+          doc.activeElement = element
+          if (previous && previous !== element && descendants(container).includes(previous)) dispatch(previous, "focusout")
+        },
+        addEventListener: (type: string, listener: Listener, options?: boolean | { capture?: boolean }) => {
+          const capture = typeof options === "object" ? !!options.capture : !!options
+          listeners.set(element, [...(listeners.get(element) ?? []), { type, listener, capture }])
+        },
         querySelectorAll: (selector: string) => descendants(element).filter((node) =>
           selector === "[aria-label]" ? node.hasAttribute("aria-label") : node.tagName.toLowerCase() === selector),
         querySelector: (selector: string) => descendants(element).find((node) =>
@@ -285,8 +344,10 @@ beforeEach(() => {
     cancelAnimationFrame: clearTimeout,
     location: { reload: io.reload },
     history: { state: null },
-    addEventListener: (event: string, callback: typeof keyboard) => {
-      if (event === "keydown") keyboard = callback
+    addEventListener: (event: string, callback: typeof keyboard, capture?: boolean) => {
+      if (event !== "keydown") return
+      keyboard = callback
+      keyboardCaptures = !!capture
     },
     removeEventListener: (event: string, callback: typeof keyboard) => {
       if (event === "keydown" && keyboard === callback) keyboard = undefined
@@ -374,8 +435,10 @@ it("saves a micro-lesson with a single filled line", async () => {
 
   expect(io.toast.error).not.toHaveBeenCalled()
   expect(io.emit).toHaveBeenLastCalledWith(EVENTS.QUIZZ.SAVE, expect.objectContaining({
-    questions: [expect.objectContaining({ type: "micro-lesson", answers: ["One line"], solutions: [] })],
+    questions: [expect.objectContaining({ type: "micro-lesson", answers: ["One line"] })],
   }))
+  const [payload] = sent(EVENTS.QUIZZ.SAVE)
+  expect(payload.questions[0]).not.toHaveProperty("solutions")
 })
 
 it.each(["bonus", "practice"] as const)(
@@ -427,7 +490,9 @@ it.each(["poll", "word-cloud", "brainstorm", "micro-lesson"] as const)(
     await leaveTo("/manager/config/quiz")
     await leaveTo("/manager/quizz/quiz-1")
     expect(sent(EVENTS.QUIZZ.GET)).toEqual(["quiz-1"])
-    act(() => reply(EVENTS.QUIZZ.DATA, { ...created, id: "quiz-1", updatedAt: "v1" }))
+    act(() => reply(EVENTS.QUIZZ.DATA, {
+      id: "quiz-1", subject: created.subject, questions: created.questions, updatedAt: "v1",
+    }))
 
     const line = descendants(container).find((node) =>
       node.tagName === "INPUT" && propsOf(node)?.value === "Baum")!
@@ -472,6 +537,192 @@ it("lists the translated target zone once when switching from a stored drop-pin 
   switchType("choice")
 
   expect(hasText("quizz:typechange.fieldLossWarning quizz:typechange.fieldLabels.hotspots")).toBe(true)
+})
+
+it("names the question text that switching to a word list discards", async () => {
+  await mount("/manager/quizz/quiz-1")
+  act(() => reply(EVENTS.QUIZZ.DATA, { ...quizz, questions: [{ ...question, answers: ["", ""] }] }))
+  switchType("vokabelliste")
+
+  expect(hasText("quizz:typechange.fieldLossWarning quizz:question.inputLabel")).toBe(true)
+})
+
+it("cancels a type change when Ctrl+S selects a different slide with a save error", async () => {
+  await mount("/manager/quizz/quiz-1")
+  act(() => reply(EVENTS.QUIZZ.DATA, { ...quizz, questions: [
+    question, { ...question, question: "", answers: ["C", "D"] },
+  ] }))
+  const before = editor.questions
+  switchType("vokabelliste")
+  expect(hasText("quizz:typechange.confirmTitle")).toBe(true)
+
+  act(pressSave)
+
+  expect(sent(EVENTS.QUIZZ.UPDATE)).toEqual([])
+  expect(editor.currentIndex).toBe(1)
+  expect(hasText("quizz:typechange.confirmTitle")).toBe(false)
+  expect(editor.questions).toEqual(before)
+
+  act(() => editor.setCurrentIndex(0))
+  expect(hasText("quizz:typechange.confirmTitle")).toBe(false)
+})
+
+it.each(["word", "translation"] as const)("blocks conversion when a row has only its %s", async (field) => {
+  await mount("/manager/quizz/quiz-1")
+  act(() => reply(EVENTS.QUIZZ.DATA, quizz))
+  act(() => editor.updateQuestion(0, {
+    ...buildTypePatch(question, "vokabelliste"),
+    vokabel: {
+      direction: "word-to-translation",
+      rows: [
+        { word: "Hund", translation: "chien" },
+        { word: field === "word" ? "Katze" : " ", translation: field === "translation" ? "chat" : " " },
+        { word: " ", translation: "" },
+      ],
+    },
+  }))
+  const before = editor.currentQuestion
+
+  press("quizz:vokabel.createQuestions")
+
+  expect(editor.currentQuestion).toEqual(before)
+  expect(hasText("quizz:vokabel.incompleteRow 2")).toBe(true)
+  const placeholder = field === "word" ? TRANSLATION : WORD
+  const missingValue = field === "word" ? "chat" : "Katze"
+  act(() => inputs("placeholder", placeholder)[1].onChange({ target: { value: missingValue } }))
+  expect(hasText("quizz:vokabel.incompleteRow 2")).toBe(false)
+
+  press("quizz:vokabel.createQuestions")
+  expect(editor.questions.map((item) => [item.question, item.acceptedAnswers])).toEqual([
+    ["Hund", ["chien"]], ["Katze", ["chat"]],
+  ])
+})
+
+it("keeps the word pairs across slides, a declined type change and a session end", async () => {
+  await mount("/manager/quizz/quiz-1")
+  const stored = { ...quizz, questions: [question, { ...question, question: "Second?" }], updatedAt: "v1" }
+  act(() => reply(EVENTS.QUIZZ.DATA, stored))
+  switchType("vokabelliste")
+  act(() => click("quizz:typechange.confirmButton"))
+  typeInto(WORD, "Hund")
+  typeInto(TRANSLATION, "chien")
+  press("quizz:vokabel.translationToWord")
+
+  const expectWords = () => {
+    expect(inputs("placeholder", WORD).map(({ value }) => value)).toEqual(["Hund"])
+    expect(inputs("placeholder", TRANSLATION).map(({ value }) => value)).toEqual(["chien"])
+  }
+  act(() => editor.setCurrentIndex(1))
+  act(() => editor.setCurrentIndex(0))
+  expectWords()
+
+  switchType("choice")
+  expect(hasText("quizz:typechange.fieldLossWarning quizz:vokabel.wordList")).toBe(true)
+  expectWords()
+
+  await act(async () => reply(EVENTS.MANAGER.UNAUTHORIZED, undefined))
+  await leaveTo("/manager/quizz/quiz-1")
+  act(() => reply(EVENTS.QUIZZ.DATA, stored))
+  act(() => click("quizz:editor.restoreDraft"))
+  expectWords()
+
+  press("quizz:vokabel.createQuestions")
+  expect(editor.questions.map((item) => item.question)).toEqual(["chien", "Second?"])
+  expect(editor.questions[0]).toMatchObject({ type: "type-answer", acceptedAnswers: ["Hund"] })
+})
+
+it("drops the save error of a word list once its questions are created", async () => {
+  await mount("/manager/quizz/quiz-1")
+  act(() => reply(EVENTS.QUIZZ.DATA, { ...quizz, questions: [question] }))
+  act(() => editor.updateQuestion(0, buildTypePatch(question, "vokabelliste")))
+  typeInto(WORD, "Hund")
+  typeInto(TRANSLATION, "chien")
+  act(pressSave)
+  const [message] = io.toast.error.mock.lastCall!
+  expect(hasText(message)).toBe(true)
+
+  press("quizz:vokabel.createQuestions")
+
+  expect(editor.currentQuestion).toMatchObject({ type: "type-answer", question: "Hund" })
+  expect(hasText(message)).toBe(false)
+})
+
+it("keeps the save error of a slide while another slide is changed", async () => {
+  await mount("/manager/quizz/quiz-1")
+  act(() => reply(EVENTS.QUIZZ.DATA, { ...quizz, questions: [{ ...question, question: "" }, question] }))
+  act(pressSave)
+  const [message] = io.toast.error.mock.lastCall!
+  expect(hasText(message)).toBe(true)
+
+  act(() => editor.setCurrentIndex(1))
+  expect(hasText(message)).toBe(false)
+  switchType("poll")
+  act(() => click("quizz:typechange.confirmButton"))
+  expect(editor.currentQuestion.type).toBe("poll")
+  editFrame()
+  act(() => editor.setCurrentIndex(0))
+  expect(hasText(message)).toBe(true)
+
+  editFrame()
+  expect(hasText(message)).toBe(false)
+})
+
+const timeField = () => descendants(container)
+  .find((node) => node.tagName === "INPUT" && propsOf(node)?.max === 120)!
+const pressSaveIn = (field: DomElement) => {
+  act(() => (field as unknown as HTMLElement).focus())
+  act(() => dispatch(field, "keydown", { ctrlKey: true, key: "s" }))
+}
+
+it("saves the limited answer time when Ctrl+S is pressed inside the field", async () => {
+  await mount("/manager/quizz/quiz-1")
+  act(() => reply(EVENTS.QUIZZ.DATA, { ...quizz, updatedAt: "v1" }))
+  const time = () => inputs("max", 120)[0]
+  act(() => time().onChange({ target: { value: "150" } }))
+  pressSaveIn(timeField())
+
+  expect(time().value).toBe("120")
+  expect(sent(EVENTS.QUIZZ.UPDATE)[0].questions[0].time).toBe(120)
+})
+
+it("keeps the times of both slides when Ctrl+S in the field leads to an error on the other one", async () => {
+  await mount("/manager/quizz/quiz-1")
+  act(() => reply(EVENTS.QUIZZ.DATA, { ...quizz, questions: [question, { ...question, question: "" }] }))
+  act(() => inputs("max", 120)[0].onChange({ target: { value: "150" } }))
+  const former = timeField()
+  pressSaveIn(former)
+
+  expect(sent(EVENTS.QUIZZ.UPDATE)).toEqual([])
+  expect(editor.currentIndex).toBe(1)
+  await act(async () => {
+    await vi.waitFor(() => expect(document.activeElement?.getAttribute("aria-label")).toBe("quizz:question.inputLabel"))
+  })
+  expect(timeField()).not.toBe(former)
+  expect(editor.questions.map((item) => item.time)).toEqual([120, 20])
+  expect(inputs("max", 120)[0].value).toBe("20")
+})
+
+it("does not carry an uncommitted answer time over to another slide", async () => {
+  await mount("/manager/quizz/quiz-1")
+  act(() => reply(EVENTS.QUIZZ.DATA, { ...quizz, questions: [question, question] }))
+  const time = () => inputs("max", 120)[0]
+  act(() => time().onChange({ target: { value: "150" } }))
+  act(() => editor.setCurrentIndex(1))
+  act(() => time().onBlur())
+
+  expect(editor.questions.map((item) => item.time)).toEqual([20, 20])
+})
+
+it("restores the bonus flag of an unscored question after visiting another slide", async () => {
+  await mount("/manager/quizz/quiz-1")
+  act(() => reply(EVENTS.QUIZZ.DATA, { ...quizz, questions: [{ ...question, bonus: true }, question] }))
+  switchType("poll")
+  act(() => click("quizz:typechange.confirmButton"))
+  act(() => editor.setCurrentIndex(1))
+  act(() => editor.setCurrentIndex(0))
+  switchType("choice")
+
+  expect(editor.currentQuestion).toMatchObject({ type: "choice", bonus: true })
 })
 
 it.each([
@@ -867,6 +1118,15 @@ it("ignores replies that belong to another request", async () => {
   expect(editor.updatedAt).toBe("v2")
 })
 
+const importQuiz = async (subject: string) => {
+  vi.stubGlobal("FileReader", FakeFileReader)
+  const files = [new File([JSON.stringify({ subject, questions: [question] })], "quiz.json")]
+  await act(async () => {
+    quizList.handleImport({ target: { files, value: "" } } as unknown as ChangeEvent<HTMLInputElement>)
+    await vi.waitFor(() => expect(sent(EVENTS.QUIZZ.SAVE).at(-1)).toMatchObject({ subject }))
+  })
+}
+
 it("does not apply late replies for quiz A to quiz B", async () => {
   await mount("/manager/config/quiz", "/manager/quizz/")
   fillNewQuiz("Quiz A")
@@ -876,10 +1136,10 @@ it("does not apply late replies for quiz A to quiz B", async () => {
   act(() => click("quizz:editor.startBlank"))
   fillNewQuiz("Quiz B")
   act(pressSave)
-  const [a] = sent(EVENTS.QUIZZ.SAVE)
-  expect(sent(EVENTS.QUIZZ.SAVE)).toHaveLength(1)
+  const [a, b] = sent(EVENTS.QUIZZ.SAVE)
+  expect(b).toMatchObject({ subject: "Quiz B" })
   await act(async () => reply(EVENTS.QUIZZ.SAVE_SUCCESS, { id: "quiz-a", updatedAt: "a1", requestId: a.requestId }))
-  const [, b] = sent(EVENTS.QUIZZ.SAVE)
+  expect(editor.quizzId).toBeNull()
 
   await act(async () => reply(EVENTS.MANAGER.UNAUTHORIZED, { requestId: a.requestId }))
   expect(io.toast.error).not.toHaveBeenCalled()
@@ -898,6 +1158,123 @@ it("does not apply late replies for quiz A to quiz B", async () => {
   expect(router.state.location.pathname).toBe("/manager/quizz/quiz-b")
   await act(async () => reply(EVENTS.MANAGER.UNAUTHORIZED, { requestId: a.requestId }))
   expect(router.state.location.pathname).toBe("/manager/quizz/quiz-b")
+})
+
+it.each(["create", "update"])("frees the queue when the editor closes during an unanswered %s", async (kind) => {
+  const creating = kind === "create"
+  await mount("/manager/config/quiz", creating ? "/manager/quizz/" : "/manager/quizz/quiz-1")
+  if (!creating) act(() => reply(EVENTS.QUIZZ.DATA, { ...quizz, updatedAt: "v1" }))
+  fillNewQuiz("Abandoned")
+  act(pressSave)
+  const [{ requestId }] = sent(creating ? EVENTS.QUIZZ.SAVE : EVENTS.QUIZZ.UPDATE)
+  await leaveTo("/manager/config/quiz")
+  act(() => quizList.handleBulkDelete(["other"]))
+  expect(sent(EVENTS.QUIZZ.DELETE)).toEqual(["other"])
+
+  act(() => reply(EVENTS.QUIZZ.ERROR, "errors:quizz.failedToSave", requestId))
+  expect(io.toast.error).not.toHaveBeenCalled()
+  act(() => reply(EVENTS.QUIZZ.DELETE_SUCCESS, { id: "other" }))
+  expect(io.toast.success).toHaveBeenCalledExactlyOnceWith("manager:quizz.deleted")
+})
+
+it("frees the queue without a reconnect when the editor closes after the save timed out", async () => {
+  await mount("/manager/config/quiz", "/manager/quizz/")
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] })
+  Object.assign(window, { setTimeout, clearTimeout })
+  fillNewQuiz("Abandoned")
+  act(pressSave)
+  const [{ requestId }] = sent(EVENTS.QUIZZ.SAVE)
+  act(() => { vi.advanceTimersByTime(15_000) })
+  vi.useRealTimers()
+  await leaveTo("/manager/config/quiz")
+  const disconnected = vi.fn()
+  io.on("disconnect", disconnected)
+  act(() => quizList.handleBulkDelete(["other"]))
+  expect(sent(EVENTS.QUIZZ.DELETE)).toEqual(["other"])
+  expect(disconnected).not.toHaveBeenCalled()
+
+  act(() => reply(EVENTS.QUIZZ.ERROR, "errors:quizz.failedToSave", requestId))
+  expect(io.toast.error).not.toHaveBeenCalled()
+  act(() => reply(EVENTS.QUIZZ.DELETE_SUCCESS, { id: "other" }))
+  expect(io.toast.success).toHaveBeenCalledExactlyOnceWith("manager:quizz.deleted")
+})
+
+it("keeps an import open when an abandoned save is refused for its session", async () => {
+  await mount("/manager/config/quiz", "/manager/quizz/")
+  fillNewQuiz("Abandoned")
+  act(pressSave)
+  await leaveTo("/manager/config/quiz")
+  await importQuiz("Imported")
+  const [abandoned] = sent(EVENTS.QUIZZ.SAVE)
+
+  await act(async () => reply(EVENTS.MANAGER.UNAUTHORIZED, { requestId: abandoned.requestId }))
+  expect(io.toast.error).not.toHaveBeenCalled()
+  expect(router.state.location.pathname).toBe("/manager/config/quiz")
+  act(() => reply(EVENTS.QUIZZ.SAVE_SUCCESS, { id: "imported" }))
+  expect(io.toast.success).toHaveBeenCalledExactlyOnceWith("manager:quizz.imported")
+})
+
+it("ends an import and leaves for the login when the session is refused", async () => {
+  await mount("/manager/config/quiz")
+  await importQuiz("Imported")
+  await act(async () => reply(EVENTS.MANAGER.UNAUTHORIZED, []))
+  expect(io.toast.error).toHaveBeenCalledExactlyOnceWith("errors:class.unauthorized")
+  expect(router.state.location.pathname).toBe("/manager")
+})
+
+it("does not adopt the late reply of an older server to an abandoned save", async () => {
+  await mount("/manager/config/quiz", "/manager/quizz/")
+  fillNewQuiz("Quiz A")
+  act(pressSave)
+  await leaveTo("/manager/config/quiz")
+  await leaveTo("/manager/quizz")
+  act(() => click("quizz:editor.startBlank"))
+  fillNewQuiz("Quiz B")
+  act(pressSave)
+  expect(sent(EVENTS.QUIZZ.SAVE)).toHaveLength(2)
+
+  await act(async () => reply(EVENTS.QUIZZ.SAVE_SUCCESS, { id: "quiz-a", updatedAt: "a1" }))
+  expect(editor.quizzId).toBeNull()
+  await act(async () => reply(EVENTS.QUIZZ.SAVE_SUCCESS, { id: "quiz-b", updatedAt: "b1" }))
+  expect(editor.quizzId).toBe("quiz-b")
+})
+
+it.each(["confirmation", "refusal"])("repeats an abandoned create on a new connection and takes its %s", async (outcome) => {
+  await mount("/manager/config/quiz", "/manager/quizz/")
+  fillNewQuiz("Abandoned")
+  act(pressSave)
+  await leaveTo("/manager/config/quiz")
+  await leaveTo("/manager/quizz")
+  act(() => click("quizz:editor.restoreDraft"))
+  // The new connection keeps out the reply to the first send, which has the same ID.
+  const sentBefore = vi.fn(() => sent(EVENTS.QUIZZ.SAVE).length)
+  io.on("disconnect", sentBefore)
+  await act(async () => pressSave())
+  expect(sentBefore.mock.results.map(({ value }) => value)).toEqual([1])
+  const [first, repeated, ...rest] = sent(EVENTS.QUIZZ.SAVE)
+  expect(repeated).toEqual(first)
+  expect(rest).toEqual([])
+
+  if (outcome === "refusal") {
+    await act(async () => reply(EVENTS.QUIZZ.ERROR, "errors:quizz.storageFailed", first.requestId))
+    expect(io.toast.error).toHaveBeenCalledExactlyOnceWith("errors:quizz.storageFailed")
+    expect(editor.isDirty).toBe(true)
+    return
+  }
+  await act(async () => reply(EVENTS.QUIZZ.SAVE_SUCCESS, { id: "quiz-1", updatedAt: "v1", requestId: first.requestId }))
+  expect(editor.quizzId).toBe("quiz-1")
+  expect(editor.isDirty).toBe(false)
+  expect(io.toast.success).toHaveBeenCalledOnce()
+})
+
+it("does not report the late refusal of an abandoned save in the quiz list", async () => {
+  await mount("/manager/config/quiz", "/manager/quizz/")
+  fillNewQuiz("Abandoned")
+  act(pressSave)
+  const [{ requestId }] = sent(EVENTS.QUIZZ.SAVE)
+  await leaveTo("/manager/config/quiz")
+  act(() => reply(EVENTS.QUIZZ.ERROR, "errors:quizz.failedToSave", requestId))
+  expect(io.toast.error).not.toHaveBeenCalled()
 })
 
 it.each([true, false])("stores the draft and leaves for the login when the session ends (save open: %s)", async (saving) => {

@@ -208,7 +208,7 @@ const ManagerGamePage = () => {
   return (
     // WP-958D: this route mounts no display-kiosk-style ancestor (unlike
     // /display/play.tsx, which gets a definite height from `.display-kiosk`
-    // in pages/display/layout.tsx), so GameWrapper's own `min-h-dvh` section
+    // in pages/display/layout.tsx), so GameWrapper's former `min-h-dvh` section
     // only ever had a height *floor* to work with — never a definite one.
     // With an experience scene inside, that let the whole h-full/flex-1
     // chain fall back to content-driven sizing, overflowing the viewport
@@ -218,9 +218,9 @@ const ManagerGamePage = () => {
     // is the flex default, and the section's own height is otherwise
     // `auto`), so its existing `flex-1 min-h-0 overflow-y-auto` content
     // area can finally size against real available space instead of
-    // hugging its content — no change to GameWrapper itself, so the
-    // player route (which still needs to grow/scroll naturally) is
-    // unaffected.
+    // hugging its content.
+    // GK-09: GameWrapper's section is `h-dvh` itself by now, for the manager
+    // and for the player route; both scroll inside, the page never grows.
     <div className="flex h-dvh w-full">
       <GameWrapper
         statusName={status.name}

@@ -1,4 +1,4 @@
-// Tests for AvatarPicker (AG-03: uploadHint, status replacement, sticky answer-actions).
+// Tests for AvatarPicker (AG-03: uploadHint, status replacement).
 //
 // NOTE: @testing-library/react is NOT a dependency and vitest runs in `node`
 // (see packages/web/vitest.config.ts). Static markup is verified with
@@ -133,28 +133,11 @@ const findElement = (
 
 describe("AvatarPicker (AG-03)", () => {
   it("shows uploadHint initially inside the reserved status line", () => {
-    const html = renderToStaticMarkup(<AvatarPicker onDone={vi.fn()} />)
+    const html = renderToStaticMarkup(<AvatarPicker />)
 
     expect(html).toContain(deGame.avatar.uploadHint)
     expect(html).toMatch(/<p[^>]*role="status"[^>]*>/)
     expect(html).toContain("text-center")
-  })
-
-  it("wraps the done button in a sticky opaque answer-actions bar", () => {
-    const html = renderToStaticMarkup(<AvatarPicker onDone={vi.fn()} />)
-
-    const match = /<div[^>]*data-testid="answer-actions"[^>]*>/.exec(html)
-    expect(match).toBeTruthy()
-    expect(match![0]).toContain("sticky")
-    expect(match![0]).toContain("bottom-0")
-    expect(match![0]).toContain("bg-[var(--surface)]")
-    expect(html).toContain(deGame.avatar.done)
-  })
-
-  it("omits answer-actions when onDone is not provided", () => {
-    const html = renderToStaticMarkup(<AvatarPicker />)
-
-    expect(html).not.toContain('data-testid="answer-actions"')
   })
 
   it("replaces uploadHint with the error status message when file exceeds AVATAR_MAX_BYTES", () => {
@@ -165,7 +148,7 @@ describe("AvatarPicker (AG-03)", () => {
     try {
       const render = () => {
         hookHarness.reset()
-        return AvatarPicker({ onDone: vi.fn() })
+        return AvatarPicker()
       }
 
       const initialTree = render()
