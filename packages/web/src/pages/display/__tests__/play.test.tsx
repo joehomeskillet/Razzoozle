@@ -161,6 +161,7 @@ const createFakeDocument = () => {
         return child
       },
       attrs,
+      focus: noop,
       addEventListener: noop,
       removeEventListener: noop,
       setAttribute: (name: string, value: unknown) => {
@@ -424,12 +425,28 @@ describe("display/play reconnect", () => {
     ])
   })
 
-  it("shows the PIN field when the repeat join is rejected", () => {
+  it("lets a display join a new game after its repeat join is rejected", () => {
     rememberPin()
     mount()
-    receive("connect")
+    connect()
+    receive(EVENTS.GAME.STATUS, finished)
+    receive(EVENTS.EXPERIENCE.TRANSITION, {
+      mode: "classic",
+      phase: "game_complete",
+      terminalView: "final_results",
+      resultsProjection: {
+        displayResults: finished.data.top.map(({ username, points }, index) => ({
+          username,
+          points,
+          rank: index + 1,
+        })),
+      },
+    })
     receive(EVENTS.DISPLAY.PAIR_SUCCESS, { gameId: "game-a" })
-    receive("connect")
+    expect(allText(container)).toContain("Alice")
+
+    disconnect()
+    connect()
     receive(EVENTS.DISPLAY.PAIR_ERROR, "errors:game.notFound")
 
     const html = markup(container)
@@ -438,6 +455,39 @@ describe("display/play reconnect", () => {
     expect(html).not.toContain("display:pairingLost")
     expect(session.getItem("display.pin")).toBeNull()
     expect(session.getItem("display.pinGameId")).toBeNull()
+    expect(store.status).toBeNull()
+
+    const form = container.children.find((node) => node.nodeName === "FORM")!
+    const pinInput = form.children.find(
+      (node) =>
+        (node.attrs as Record<string, string>)?.["data-testid"] === "display-pin-input",
+    )!
+    const fire = (
+      node: FakeNode,
+      event: "onPaste" | "onSubmit",
+      clipboardData?: Pick<DataTransfer, "getData">,
+    ) => {
+      const key = Object.keys(node).find((name) => name.startsWith("__reactProps$"))
+      const props = key ? (node[key] as Record<string, unknown>) : undefined
+      const handler = props?.[event]
+      if (typeof handler !== "function") throw new Error(`Missing ${event}`)
+      act(() => {
+        handler({ preventDefault: () => {}, clipboardData })
+      })
+    }
+    fire(pinInput.children[0], "onPaste", { getData: () => "654321" })
+    fire(form, "onSubmit")
+    expect(sent(EVENTS.DISPLAY.PIN_JOIN).at(-1)).toEqual([
+      EVENTS.DISPLAY.PIN_JOIN,
+      { pin: "654321" },
+    ])
+    receive(EVENTS.GAME.STATUS, {
+      name: "SHOW_QUESTION",
+      data: { question: "Question from game B", cooldown: 0 },
+    })
+    receive(EVENTS.DISPLAY.PAIR_SUCCESS, { gameId: "game-b" })
+    expect(allText(container)).toContain("Question from game B")
+    expect(allText(container)).not.toContain("Alice")
   })
 
   it("tells a code-paired display to pair again when the session is gone", () => {

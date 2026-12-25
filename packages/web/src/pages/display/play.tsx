@@ -102,6 +102,8 @@ const DisplayPlayPage = () => {
   const { t } = useTranslation()
   const { socket, isConnected } = useSocket()
   const sessionToken = useManagerStore((s) => s.token)
+  const resetStatus = useManagerStore((s) => s.resetStatus)
+  const setExperienceTransition = useManagerStore((s) => s.setExperienceTransition)
   const appTitle = useThemeStore((s) => s.theme.appTitle)
   // A game ID in the URL comes from code pairing and takes precedence.
   const [pin, setPin] = useState<string | null>(() =>
@@ -197,6 +199,8 @@ const DisplayPlayPage = () => {
     joinedThisConnection.current = false
     pinRejected.current = true
     heldStatus.current = null
+    resetStatus()
+    setExperienceTransition(null)
     window.sessionStorage.removeItem(PIN_STORAGE_KEY)
     window.sessionStorage.removeItem(PIN_GAME_STORAGE_KEY)
     setPairingLost(false)
