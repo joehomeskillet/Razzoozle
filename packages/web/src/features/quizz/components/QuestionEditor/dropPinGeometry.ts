@@ -108,15 +108,6 @@ export function zonesAfterAdd(persisted: Hotspot[]): Hotspot[] {
   return [...persisted, added]
 }
 
-export function isDefaultZone(zone: Hotspot): boolean {
-  return (
-    zone.x === DISPLAY_ZONE.x &&
-    zone.y === DISPLAY_ZONE.y &&
-    zone.w === DISPLAY_ZONE.w &&
-    zone.h === DISPLAY_ZONE.h
-  )
-}
-
 /** Visible resize grip. Never larger than a third of the zone, so the centre stays a move target. */
 export function resizeHandlePx(zoneWidthPx: number, zoneHeightPx: number): number {
   if (!(zoneWidthPx > 0 && zoneHeightPx > 0)) return 0

@@ -8,6 +8,7 @@ import {
   type ContentRect,
   type PinSpace,
 } from "@razzoozle/web/features/game/components/answers/imageContain"
+import clsx from "clsx"
 import { Minus, Plus } from "lucide-react"
 import { useRef, useState, type KeyboardEvent, type PointerEvent } from "react"
 import { useTranslation } from "react-i18next"
@@ -128,6 +129,8 @@ const QuestionEditorDropPin = () => {
   const [selected, setSelected] = useState(0)
   const [announce, setAnnounce] = useState("")
   const zones = live ?? keyDraft ?? (persisted.length > 0 ? persisted : [DISPLAY_ZONE])
+  // Dashed: this zone is not stored (placeholder or keyboard draft).
+  const unsaved = !live && (keyDraft !== null || persisted.length === 0)
 
   const setDraft = (draft: Hotspot[] | null) => {
     keyDraftRef.current = draft
@@ -333,11 +336,13 @@ const QuestionEditorDropPin = () => {
                     defaultValue:
                       "Zone {{index}}, x {{x}}, y {{y}}, width {{w}}, height {{h}}",
                   })}
-                  className={
+                  className={clsx(
+                    "absolute cursor-move border-2 border-primary",
                     active
-                      ? "absolute z-10 cursor-move border-2 border-primary bg-primary/30 ring-2 ring-primary ring-offset-2"
-                      : "absolute cursor-move border-2 border-primary bg-primary/15"
-                  }
+                      ? "z-10 bg-primary/30 ring-2 ring-primary ring-offset-2"
+                      : "bg-primary/15",
+                    unsaved && "border-dashed",
+                  )}
                   style={{
                     left: box.left,
                     top: box.top,
@@ -403,7 +408,11 @@ const QuestionEditorDropPin = () => {
                     copy[index] = clampZone({ ...current, [key]: parsed.value })
                     persist(copy, true)
                   }}
-                  data-testid={`drop-pin-input-${key}-${index}`}
+                  // Leaving the field shows the stored (clamped) value again.
+                  onBlur={() =>
+                    setRawFields(({ [fieldId]: _left, ...rest }) => rest)
+                  }
+                  data-testid={`droppin-${key}-${index}`}
                 />
               </label>
             )

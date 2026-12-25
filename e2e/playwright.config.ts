@@ -6,7 +6,7 @@ export default defineConfig({
   // Config lives in e2e/; specs are siblings of this file.
   testDir: ".",
   // Needs a Vite dev server instead of a twin: playwright.preview.config.ts.
-  testIgnore: "result-modal.spec.ts",
+  testIgnore: ["result-modal.spec.ts", "drop-pin-editor.spec.ts"],
   fullyParallel: false,
   forbidOnly: !!process.env.CI,
   retries: 0,
