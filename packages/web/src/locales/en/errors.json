@@ -48,6 +48,8 @@
     "submitNetworkTitle": "Submission not sent",
     "submitNetworkMessage": "Your submission didn't arrive. Check your connection and try again.",
     "submitRetry": "Send again",
+    "checkAnswerNetwork": "The answer could not be checked.",
+    "checkAnswerRetry": "Try again",
     "submitDiscard": "Discard submission",
     "submitDiscardConfirmTitle": "Discard this submission?",
     "submitDiscardConfirmMessage": "The saved submission on this device will be lost.",

@@ -43,6 +43,8 @@
     "submitNetworkTitle": "Entrega no enviada",
     "submitNetworkMessage": "Tu entrega no llegó. Revisa tu conexión e inténtalo de nuevo.",
     "submitRetry": "Enviar de nuevo",
+    "checkAnswerNetwork": "No se ha podido comprobar la respuesta.",
+    "checkAnswerRetry": "Volver a intentar",
     "submitDiscard": "Descartar la entrega",
     "submitDiscardConfirmTitle": "¿Descartar esta entrega?",
     "submitDiscardConfirmMessage": "La entrega guardada en este dispositivo se perderá.",
