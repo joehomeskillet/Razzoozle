@@ -1,9 +1,14 @@
 // Mounts the real manager console (Configurations + ConsoleShell + tabs) without
 // a server. Built on the fly by console-primitives.spec.ts; the spec plays the
-// server through window.serverEvent.
+// server through window.serverEvent. Requests that wait for an answer (settings,
+// achievements reset and AI key status) are answered here.
+import { EVENTS } from "@razzoozle/common/constants"
 import type { ManagerConfig } from "@razzoozle/common/types/manager"
 import { DEFAULT_THEME } from "@razzoozle/common/types/theme"
-import { socketClient } from "@razzoozle/web/features/game/contexts/socket-context"
+import {
+  socketClient,
+  SocketContext,
+} from "@razzoozle/web/features/game/contexts/socket-context"
 import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
 import Configurations from "@razzoozle/web/features/manager/components/configurations"
 import { applyTheme } from "@razzoozle/web/features/theme/apply"
@@ -47,26 +52,69 @@ const theme = {
 useThemeStore.setState({ theme })
 applyTheme(theme)
 
-Object.assign(window, {
-  serverEvent: (event: string, payload: unknown) => {
-    for (const listener of socketClient.listeners(event as never)) {
-      ;(listener as (data: unknown) => void)(payload)
+const serverEvent = (event: string, payload: unknown) => {
+  for (const listener of socketClient.listeners(event as never)) {
+    ;(listener as (data: unknown) => void)(payload)
+  }
+}
+
+Object.assign(window, { serverEvent })
+
+Object.assign(socketClient, {
+  connected: true,
+  emit: (event: string, ...args: unknown[]) => {
+    if (event === EVENTS.USER.GET_AI_KEY_STATUS) {
+      const acknowledge = args.at(-1) as (error: null, reply: unknown) => void
+      acknowledge(null, { status: { openai: true } })
     }
+    if (event === EVENTS.MANAGER.SET_ACHIEVEMENTS_CONFIG) {
+      // Only the reset asks for an acknowledgement, an ordinary save does not.
+      const acknowledge = args.at(-1)
+      if (typeof acknowledge === "function") {
+        setTimeout(() => acknowledge(null, true))
+      }
+    }
+    if (event === EVENTS.MANAGER.SET_GAME_CONFIG) {
+      // The server confirms a save with the whole config, after the click.
+      setTimeout(() => {
+        const config = {
+          ...useManagerStore.getState().config,
+          ...(args[0] as Partial<ManagerConfig>),
+        } as ManagerConfig
+        useManagerStore.setState({ config })
+        serverEvent(EVENTS.MANAGER.CONFIG, config)
+      })
+    }
+    return socketClient
   },
 })
+
+const noop = () => {}
+const connection = {
+  socket: socketClient,
+  isConnected: true,
+  clientId: "e2e",
+  connect: noop,
+  disconnect: noop,
+  reconnect: noop,
+}
+
+const Console = () => (
+  <main className="flex h-dvh">
+    <Configurations data={useManagerStore((state) => state.config) ?? data} />
+  </main>
+)
 
 const rootRoute = createRootRoute()
 const tabRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/manager/config/$tab",
-  component: () => (
-    <main className="flex h-dvh">
-      <Configurations data={data} />
-    </main>
-  ),
+  component: Console,
 })
 const router = createRouter({ routeTree: rootRoute.addChildren([tabRoute]) })
 
 createRoot(document.getElementById("root")!).render(
-  <RouterProvider router={router} />,
+  <SocketContext.Provider value={connection}>
+    <RouterProvider router={router} />
+  </SocketContext.Provider>,
 )
