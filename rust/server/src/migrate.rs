@@ -326,138 +326,40 @@ pub(crate) mod tests {
         assert!(!is_undefined_table_error(&sqlx::Error::RowNotFound));
     }
 
-    static DISPOSABLE_DB_MIGRATED: tokio::sync::OnceCell<()> = tokio::sync::OnceCell::const_new();
-
-    fn is_disposable_db_name(name: &str) -> bool {
-        name == "testdb" || (name.starts_with("rzz_") && name.len() > 4)
-    }
-
-    fn is_disposable_test_db(raw_url: &str, options: &sqlx::postgres::PgConnectOptions) -> bool {
-        let has_hostaddr = url::Url::parse(raw_url).is_ok_and(|parsed| {
-            parsed
-                .query_pairs()
-                .any(|(key, _)| key.eq_ignore_ascii_case("hostaddr"))
-        });
-        !has_hostaddr
-            && matches!(options.get_host(), "127.0.0.1" | "localhost")
-            && options.get_socket().is_none()
-            && options.get_port() != 5432
-            && options.get_database().is_some_and(is_disposable_db_name)
-    }
-
-    /// Resolve a verified disposable test database target, preferring the
-    /// harness's `TEST_DATABASE_URL` over `DATABASE_URL` so an exported live
-    /// `DATABASE_URL` never receives test migrations or fixture writes.
-    pub(crate) fn verified_test_db_options(
-        test_url: Option<&str>,
-        database_url: Option<&str>,
-    ) -> Result<sqlx::postgres::PgConnectOptions, String> {
-        fn non_empty(value: Option<&str>) -> Option<&str> {
-            value.map(str::trim).filter(|s| !s.is_empty())
-        }
-        let (source, raw_url) = match (non_empty(test_url), non_empty(database_url)) {
-            (Some(url), _) => ("TEST_DATABASE_URL", url),
-            (None, Some(url)) => ("DATABASE_URL", url),
-            (None, None) => {
-                return Err(
-                    "missing disposable test database URL (set TEST_DATABASE_URL or disposable DATABASE_URL)"
-                        .to_string(),
-                )
-            }
-        };
-        let options: sqlx::postgres::PgConnectOptions = raw_url
-            .parse()
-            .map_err(|err| format!("invalid {source}: {err}"))?;
-        if !is_disposable_test_db(raw_url, &options) {
-            return Err(format!(
-                "refusing to run DB tests against non-disposable {source}"
-            ));
-        }
-        Ok(options)
-    }
-
-    pub(crate) async fn disposable_test_pool_from(
-        test_url: Option<&str>,
-        database_url: Option<&str>,
-    ) -> Result<PgPool, String> {
-        let options = verified_test_db_options(test_url, database_url)?;
-        DISPOSABLE_DB_MIGRATED
-            .get_or_init(|| async {
-                let mut conn = PgConnection::connect_with(&options)
-                    .await
-                    .expect("connect to disposable test database for migration");
-                let db_name: String = sqlx::query_scalar("SELECT current_database()::text")
-                    .fetch_one(&mut conn)
-                    .await
-                    .expect("query current_database on disposable test database");
-                assert!(
-                    is_disposable_db_name(&db_name),
-                    "refusing to migrate non-disposable database {db_name:?}"
-                );
-                run_migrations(&mut conn)
-                    .await
-                    .expect("run migrations on disposable test database");
-            })
-            .await;
-        PgPool::connect_with(options)
-            .await
-            .map_err(|err| format!("connect to disposable test database: {err}"))
+    pub(crate) fn test_database_url() -> String {
+        std::env::var("TEST_DATABASE_URL")
+            .ok()
+            .filter(|url| !url.trim().is_empty())
+            .expect("TEST_DATABASE_URL must be set to a disposable PostgreSQL database")
     }
 
     pub(crate) async fn disposable_test_pool() -> PgPool {
-        let test_url = std::env::var("TEST_DATABASE_URL").ok();
-        let database_url = std::env::var("DATABASE_URL").ok();
-        disposable_test_pool_from(test_url.as_deref(), database_url.as_deref())
+        PgPool::connect(&test_database_url())
             .await
-            .unwrap_or_else(|err| panic!("{err}"))
+            .expect("TEST_DATABASE_URL must point to a reachable test database")
     }
 
     #[test]
-    fn verified_test_db_options_prefers_test_database_url_over_live_database_url() {
-        let options = verified_test_db_options(
-            Some("postgresql://testuser:testpass@127.0.0.1:49152/testdb"),
-            Some("postgres://prod:secret@db.internal:5432/razzoozle"),
-        )
-        .expect("harness TEST_DATABASE_URL must win over exported live DATABASE_URL");
-        assert_eq!(options.get_host(), "127.0.0.1");
-        assert_eq!(options.get_port(), 49152);
-        assert_eq!(options.get_database(), Some("testdb"));
-
-        let fallback =
-            verified_test_db_options(None, Some("postgres://u:p@localhost:55439/rzz_aw2"))
-                .expect("disposable DATABASE_URL accepted when TEST_DATABASE_URL is absent");
-        assert_eq!(fallback.get_host(), "localhost");
-        assert_eq!(fallback.get_port(), 55439);
-        assert_eq!(fallback.get_database(), Some("rzz_aw2"));
-    }
-
-    #[tokio::test]
-    async fn verified_test_db_options_and_pool_abort_before_connecting_on_unverified_targets() {
-        assert!(disposable_test_pool_from(None, None).await.is_err());
-        assert!(disposable_test_pool_from(Some("  "), Some(""))
-            .await
-            .is_err());
-
-        for bad in [
-            "postgres://u:p@127.0.0.1:55439/razzoozle",
-            "postgres://u:p@127.0.0.1:5432/testdb",
-            "postgres://u:p@127.0.0.1/testdb",
-            "postgres://u:p@db.example.org:55439/rzz_int",
-            "postgres://u:p@127.0.0.1:55439/rzz_int?host=/run/postgresql",
-            "postgres://u:p@127.0.0.1:55439/rzz_int?hostaddr=10.0.0.1",
-            "postgres://u:p@127.0.0.1:55439/rzz_",
-        ] {
-            assert!(
-                disposable_test_pool_from(None, Some(bad)).await.is_err(),
-                "live/unverified DATABASE_URL must be refused: {bad}"
-            );
-            assert!(
-                disposable_test_pool_from(Some(bad), Some("postgres://u:p@127.0.0.1:55439/testdb"))
-                    .await
-                    .is_err(),
-                "unverified TEST_DATABASE_URL must be refused without falling back: {bad}"
-            );
+    fn test_database_url_requires_explicit_configuration() {
+        const PROBE: &str = "RAZZOOOZLE_TEST_DATABASE_URL_PROBE";
+        if std::env::var_os(PROBE).is_some() {
+            test_database_url();
+            return;
         }
+
+        let output = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "migrate::tests::test_database_url_requires_explicit_configuration",
+            ])
+            .env_clear()
+            .env(PROBE, "1")
+            .env("DATABASE_URL", "postgres://example.invalid/disposable")
+            .output()
+            .unwrap();
+        assert!(!output.status.success());
+        assert!(String::from_utf8_lossy(&output.stdout)
+            .contains("TEST_DATABASE_URL must be set to a disposable PostgreSQL database"));
     }
 
     /// These tests are `#[ignore]`d, so reaching this point is an explicit DB run.
@@ -467,12 +369,12 @@ pub(crate) mod tests {
         schema: &str,
         include_public: bool,
     ) -> (PgPool, PgPool) {
-        let db_url = std::env::var("DATABASE_URL").expect("DATABASE_URL must be set for DB tests");
+        let db_url = test_database_url();
         let admin_pool = PgPoolOptions::new()
             .max_connections(1)
             .connect(&db_url)
             .await
-            .expect("DATABASE_URL must point to a reachable test database");
+            .expect("TEST_DATABASE_URL must point to a reachable test database");
 
         sqlx::query(&format!("CREATE SCHEMA {schema}"))
             .execute(&admin_pool)

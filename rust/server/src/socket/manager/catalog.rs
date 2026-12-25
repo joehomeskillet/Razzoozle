@@ -460,8 +460,16 @@ mod tests {
                 ])],
             ),
         ] {
-            super::reply_to_delete(&socket, &closed_pool().await, None, 1, None, "igel", deleted)
-                .await;
+            super::reply_to_delete(
+                &socket,
+                &closed_pool().await,
+                None,
+                1,
+                None,
+                "igel",
+                deleted,
+            )
+            .await;
             let mut replies: Vec<Value> = Vec::new();
             while replies.len() < expected.len() {
                 replies.extend(

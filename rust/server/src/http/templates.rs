@@ -807,9 +807,7 @@ mod tests {
     async fn r1_template_route_persists_for_authenticated_owner() {
         use crate::db::{self, users};
 
-        let pool = sqlx::PgPool::connect(&std::env::var("DATABASE_URL").unwrap())
-            .await
-            .unwrap();
+        let pool = crate::migrate::tests::disposable_test_pool().await;
         let user_id = users::create_user(
             &pool,
             &format!("r1-{}", uuid::Uuid::new_v4()),

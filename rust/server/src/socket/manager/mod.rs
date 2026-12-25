@@ -74,7 +74,7 @@ mod r5a_socket {
     use uuid::Uuid;
 
     async fn pool() -> PgPool {
-        let url = std::env::var("DATABASE_URL").expect("test DATABASE_URL is required");
+        let url = crate::migrate::tests::test_database_url();
         PgPool::connect(&url)
             .await
             .expect("connect to test database")

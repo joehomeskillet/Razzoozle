@@ -384,9 +384,7 @@ mod tests {
     #[tokio::test]
     #[ignore = "requires disposable PostgreSQL"]
     async fn each_scope_reads_its_own_rows() {
-        let connection = sqlx::PgPool::connect(&std::env::var("DATABASE_URL").unwrap())
-            .await
-            .unwrap();
+        let connection = crate::migrate::tests::disposable_test_pool().await;
         let pool = Some(connection.clone());
         let run = uuid::Uuid::new_v4().simple().to_string();
         let mut users = Vec::new();
@@ -436,7 +434,9 @@ mod tests {
             (Some(users[0]), Some("global")),
             (None, Some("all")),
         ] {
-            let rows = super::get_catalog(&pool, me, users[0], scope).await.unwrap();
+            let rows = super::get_catalog(&pool, me, users[0], scope)
+                .await
+                .unwrap();
             // Other tests may leave rows in the same database.
             let found: Vec<bool> = ids
                 .iter()

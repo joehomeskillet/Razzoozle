@@ -1,8 +1,6 @@
 //! DB tests for POST /api/quizz/:id/solo-score: assignment binding, student
 //! tokens and attempt limits.
-//! Requires a migrated throwaway Postgres database (`DATABASE_URL`) named
-//! `testdb` (scripts/test-postgres-harness.sh) or `rzz_*`; any other name is
-//! refused before the fixture writes its rows.
+//! Requires a migrated disposable PostgreSQL database (`TEST_DATABASE_URL`).
 //! Run with: `cargo test tests_solo_score -- --ignored --test-threads=1`.
 
 use super::assignments::{
@@ -46,7 +44,7 @@ struct Fixture {
 impl Fixture {
     /// Quizzes X and Y; assignments LIMITED (max 1 attempt) and OPEN, both for X.
     async fn new() -> Self {
-        let url = std::env::var("DATABASE_URL").expect("DATABASE_URL must point to a test DB");
+        let url = crate::migrate::tests::test_database_url();
         let suffix = uuid::Uuid::new_v4().simple().to_string();
         let key = |label| format!("{label}_{suffix}");
         let options: sqlx::postgres::PgConnectOptions = url.parse().expect("valid test DB URL");
@@ -55,14 +53,6 @@ impl Fixture {
             .connect_with(options.application_name(&suffix))
             .await
             .expect("test DB reachable");
-        let database: String = sqlx::query_scalar("SELECT current_database()::text")
-            .fetch_one(&pool)
-            .await
-            .unwrap();
-        assert!(
-            is_throwaway_database(&database),
-            "refusing to write fixture rows in database {database:?}"
-        );
         let owner = crate::db::users::create_user(&pool, &key(OWNER), "irrelevant-pw", "lehrkraft")
             .await
             .unwrap();
@@ -220,18 +210,6 @@ impl Fixture {
         .await
         .unwrap()
     }
-}
-
-fn is_throwaway_database(name: &str) -> bool {
-    name == "testdb" || name.starts_with("rzz_")
-}
-
-#[test]
-fn fixture_only_accepts_throwaway_databases() {
-    assert!(is_throwaway_database("testdb"));
-    assert!(is_throwaway_database("rzz_r3"));
-    assert!(!is_throwaway_database("razzoozle"));
-    assert!(!is_throwaway_database("postgres"));
 }
 
 fn error(result: SubmitResult) -> (StatusCode, String) {

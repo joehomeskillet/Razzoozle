@@ -204,9 +204,7 @@ mod tests {
             ),
         ];
 
-        let pool = PgPool::connect(&std::env::var("DATABASE_URL").unwrap())
-            .await
-            .unwrap();
+        let pool = crate::migrate::tests::disposable_test_pool().await;
         let name = format!("r2-submit-{}", Uuid::new_v4());
         let user_id = db::users::create_user(&pool, &name, "test-only", "user")
             .await
@@ -245,14 +243,7 @@ mod tests {
     }
 
     async fn disposable_pool() -> PgPool {
-        let url = std::env::var("DATABASE_URL")
-            .or_else(|_| std::env::var("TEST_DATABASE_URL"))
-            .expect("set disposable test DATABASE_URL");
-        std::env::set_var("DATABASE_URL", &url);
-        assert_eq!(crate::migrate::execute_migrate().await, 0);
-        PgPool::connect(&url)
-            .await
-            .expect("connect disposable test database")
+        crate::migrate::tests::disposable_test_pool().await
     }
 
     #[tokio::test]

@@ -585,14 +585,7 @@ mod tests {
     }
 
     async fn disposable_pool() -> sqlx::PgPool {
-        let url = std::env::var("DATABASE_URL")
-            .or_else(|_| std::env::var("TEST_DATABASE_URL"))
-            .expect("set disposable test DATABASE_URL");
-        std::env::set_var("DATABASE_URL", &url);
-        assert_eq!(crate::migrate::execute_migrate().await, 0);
-        sqlx::PgPool::connect(&url)
-            .await
-            .expect("connect disposable test database")
+        crate::migrate::tests::disposable_test_pool().await
     }
 
     #[tokio::test]

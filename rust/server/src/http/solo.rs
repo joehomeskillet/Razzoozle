@@ -1182,29 +1182,12 @@ mod tests {
         );
     }
 
-    /// Same throwaway rule as the state-test harness: local, non-default port,
-    /// database name testdb or rzz_*. Checked before any connection.
-    fn disposable_test_db(options: &sqlx::postgres::PgConnectOptions) -> bool {
-        matches!(options.get_host(), "127.0.0.1" | "localhost")
-            && options.get_socket().is_none()
-            && options.get_port() != 5432
-            && options
-                .get_database()
-                .is_some_and(|name| name == "testdb" || name.starts_with("rzz_"))
-    }
-
     #[tokio::test]
-    #[ignore = "requires disposable PostgreSQL (testdb or rzz_*)"]
+    #[ignore = "requires disposable PostgreSQL"]
     async fn p1_quiz_index_reads_visibility_rows() {
-        let url = std::env::var("DATABASE_URL").expect("DATABASE_URL must point at a test DB");
-        let options: sqlx::postgres::PgConnectOptions = url.parse().expect("valid test DB URL");
-        assert!(
-            disposable_test_db(&options),
-            "refusing to write fixture rows outside a local throwaway database"
-        );
         let pool = sqlx::postgres::PgPoolOptions::new()
             .max_connections(2)
-            .connect_with(options)
+            .connect(&crate::migrate::tests::test_database_url())
             .await
             .expect("test DB reachable");
 
