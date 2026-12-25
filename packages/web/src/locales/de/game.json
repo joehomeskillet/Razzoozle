@@ -221,6 +221,7 @@
       "accuracy": "Trefferquote",
       "correct": "Richtig",
       "wrong": "Falsch",
+      "missed": "Nicht beantwortet",
       "fastest": "Schnellste Antwort",
       "peakStreak": "Längste Serie",
       "noFastest": "—",
@@ -1015,6 +1016,7 @@
         "label": "Zurückwerfen",
         "description": "Wirf ein anderes Team eine Stufe zurück."
       },
+      "collected": "{{item}} gesammelt! ({{amount}})",
       "denied": "{{item}} hat nicht geklappt.",
       "applied": "{{item}} eingesetzt!"
     },

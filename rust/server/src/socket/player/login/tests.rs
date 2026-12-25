@@ -132,6 +132,9 @@ async fn free_text_login_rebinds_disconnected_slot_at_capacity() {
             assert_eq!(player.avatar.as_deref(), Some("dicebear:old"));
         }
         game.player_cap = Some(2);
+        // Model a name restored from a snapshot made before login trimmed it.
+        game.players[0].username.push(' ');
+        game.engine.players[0].username.push(' ');
     }
 
     for disconnected in [false, true] {

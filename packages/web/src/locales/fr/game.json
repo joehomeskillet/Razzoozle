@@ -216,6 +216,7 @@
       "accuracy": "Précision",
       "correct": "Bonnes",
       "wrong": "Mauvaises",
+      "missed": "Sans réponse",
       "fastest": "Réponse la plus rapide",
       "peakStreak": "Meilleure série",
       "noFastest": "—",
@@ -1016,6 +1017,7 @@
         "label": "Faire descendre",
         "description": "Fais descendre une autre équipe d'une marche."
       },
+      "collected": "Objet récupéré : {{item}} ({{amount}})",
       "denied": "{{item}} : ça n'a pas marché.",
       "applied": "{{item}} : utilisé !"
     },

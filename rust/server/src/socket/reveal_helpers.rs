@@ -7,6 +7,7 @@ use crate::state::Game;
 use crate::{match_mode_from_str, question_type_wire};
 use razzoozle_engine::eval::normalize_text;
 use razzoozle_engine::round_recap::{compute_round_recap, RoundRecapRow};
+use razzoozle_engine::scoring::competition_ranks;
 use razzoozle_protocol::constants;
 use razzoozle_protocol::quizz::{Question, QuestionType, SequencingItem};
 use razzoozle_protocol::status::{
@@ -19,6 +20,50 @@ use tracing::info;
 
 /// Result-screen auto-advance countdown (mirrors Node AUTO_RESULT_MS).
 const AUTO_RESULT_MS: i32 = 6000;
+
+/// Count normalized contributions while keeping the most frequent spelling.
+fn public_text_responses(engine: &razzoozle_engine::state::GameState) -> HashMap<String, i32> {
+    #[derive(Default)]
+    struct Bucket<'a> {
+        total: i32,
+        spellings: HashMap<&'a str, (i32, std::cmp::Reverse<usize>)>,
+    }
+
+    let mut buckets: HashMap<String, Bucket<'_>> = HashMap::new();
+    for (index, client_id) in engine.answer_order.iter().enumerate() {
+        let Some(text) = engine
+            .current_answers
+            .get(client_id)
+            .and_then(|answer| answer.answer_input.answer_text.as_deref())
+        else {
+            continue;
+        };
+        let shown = text.trim();
+        let key = normalize_text(shown);
+        if key.is_empty() {
+            continue;
+        }
+        let bucket = buckets.entry(key).or_default();
+        bucket.total += 1;
+        // For equal counts, maximize the reverse of the first submission index.
+        bucket
+            .spellings
+            .entry(shown)
+            .or_insert((0, std::cmp::Reverse(index)))
+            .0 += 1;
+    }
+
+    buckets
+        .into_values()
+        .filter_map(|bucket| {
+            let (label, _) = bucket
+                .spellings
+                .into_iter()
+                .max_by_key(|(_, preference)| *preference)?;
+            Some((label.to_string(), bucket.total))
+        })
+        .collect()
+}
 
 /// Format the correct answer for a question, handling type-specific formatting
 /// (decimals for mathematik, unit concatenation for slider/mathematik, etc.).
@@ -267,7 +312,7 @@ pub fn build_manager_show_responses(game: &Game) -> GameStatus {
             }
         }
 
-        if collects_text {
+        if is_type_answer || is_sentence_builder {
             if let Some(answer_text) = &answer.answer_input.answer_text {
                 let normalized_text = normalize_text(answer_text);
 
@@ -276,6 +321,10 @@ pub fn build_manager_show_responses(game: &Game) -> GameStatus {
                 }
             }
         }
+    }
+
+    if is_word_cloud || is_brainstorm {
+        text_responses = public_text_responses(&game.engine);
     }
 
     let average_guess = if is_slider && !slider_values.is_empty() {
@@ -320,18 +369,7 @@ pub fn build_manager_show_responses(game: &Game) -> GameStatus {
         .iter()
         .map(|r| (r.client_id.clone(), r))
         .collect();
-    let mut rank_map_for_manager = HashMap::new();
-    let sorted_players_for_manager: Vec<_> = game
-        .engine
-        .players
-        .iter()
-        .map(|p| (p.client_id.clone(), p.points))
-        .collect();
-    let mut sorted_by_points_for_manager = sorted_players_for_manager.clone();
-    sorted_by_points_for_manager.sort_by(|a, b| b.1.cmp(&a.1));
-    for (idx, (client_id, _)) in sorted_by_points_for_manager.iter().enumerate() {
-        rank_map_for_manager.insert(client_id.clone(), (idx + 1) as i32);
-    }
+    let rank_map_for_manager = game.engine.ranks_by_client();
 
     let recap_rows_for_manager: Vec<RoundRecapRow> = game
         .engine
@@ -554,15 +592,7 @@ pub async fn perform_reveal_and_broadcast(
             let is_brainstorm = matches!(question.r#type.as_ref(), Some(QuestionType::Brainstorm));
             let text_responses: Option<HashMap<String, i32>> =
                 if is_unscored && (is_word_cloud || is_brainstorm) {
-                    let mut responses = HashMap::new();
-                    for answer in game.engine.current_answers.values() {
-                        if let Some(answer_text) = &answer.answer_input.answer_text {
-                            let normalized_text = normalize_text(answer_text);
-                            if !normalized_text.is_empty() {
-                                *responses.entry(normalized_text).or_insert(0) += 1;
-                            }
-                        }
-                    }
+                    let responses = public_text_responses(&game.engine);
                     if responses.is_empty() {
                         None
                     } else {
@@ -584,11 +614,12 @@ pub async fn perform_reveal_and_broadcast(
             let mut sorted_by_points = sorted_players.clone();
             sorted_by_points.sort_by(|a, b| b.1.cmp(&a.1));
 
-            // Create rank map: client_id -> rank (1-based)
-            let mut rank_map = HashMap::new();
-            for (idx, (client_id, _)) in sorted_by_points.iter().enumerate() {
-                rank_map.insert(client_id.clone(), (idx + 1) as i32);
-            }
+            let ranks = competition_ranks(sorted_by_points.iter().map(|(_, points)| *points));
+            let rank_map = sorted_by_points
+                .iter()
+                .zip(ranks)
+                .map(|((client_id, _), rank)| (client_id.clone(), rank))
+                .collect::<HashMap<_, _>>();
 
             // Build results map for O(1) lookup instead of O(n) result_for call per player
             let results_map: HashMap<String, razzoozle_engine::state::RoundResult> = game
@@ -700,7 +731,7 @@ pub async fn perform_reveal_and_broadcast(
                         show_result_data.auto_advance_ms = Some(AUTO_RESULT_MS);
                     }
 
-                    // ahead_of_me: rank-1 player from sorted_by_points
+                    // The row before this shared place has strictly more points.
                     show_result_data.ahead_of_me = if rank > 1 {
                         sorted_by_points
                             .get((rank as usize) - 2)
@@ -1182,7 +1213,7 @@ mod tests {
     }
 
     /// Word-cloud SHOW_RESPONSES aggregates free-text answers with normalize_text
-    /// (case-fold so "happy"/"HAPPY" collapse into one bucket).
+    /// and displays the most common spelling.
     #[test]
     fn word_cloud_aggregates_text_responses_with_normalization() {
         let mut game = game_with_quiz(
@@ -1206,13 +1237,13 @@ mod tests {
         game.engine.show_question(0).unwrap();
         game.engine.open_answers().unwrap();
         game.engine
-            .record_answer("client-1", None, None, Some("happy".to_string()))
+            .record_answer("client-1", None, None, Some("apfel".to_string()))
             .unwrap();
         game.engine
-            .record_answer("client-2", None, None, Some("HAPPY".to_string()))
+            .record_answer("client-2", None, None, Some("Äpfel".to_string()))
             .unwrap();
         game.engine
-            .record_answer("client-3", None, None, Some("sad".to_string()))
+            .record_answer("client-3", None, None, Some("Äpfel".to_string()))
             .unwrap();
         game.engine.reveal(ScoringMode::Speed).unwrap();
 
@@ -1224,12 +1255,11 @@ mod tests {
             .text_responses
             .expect("word-cloud must collect text_responses");
         assert_eq!(
-            text_responses.get("happy"),
-            Some(&2),
-            "happy + HAPPY normalize to one bucket of 2"
+            text_responses.get("Äpfel"),
+            Some(&3),
+            "the most common spelling wins"
         );
-        assert_eq!(text_responses.get("sad"), Some(&1));
-        assert_eq!(text_responses.len(), 2);
+        assert_eq!(text_responses.len(), 1);
     }
 
     /// Brainstorm SHOW_RESPONSES aggregates free-text answers with normalize_text.
@@ -1249,10 +1279,10 @@ mod tests {
         game.engine.show_question(0).unwrap();
         game.engine.open_answers().unwrap();
         game.engine
-            .record_answer("client-1", None, None, Some("idea".to_string()))
+            .record_answer("client-1", None, None, Some("Kürbissuppe".to_string()))
             .unwrap();
         game.engine
-            .record_answer("client-2", None, None, Some("IDEA".to_string()))
+            .record_answer("client-2", None, None, Some("kurbissuppe".to_string()))
             .unwrap();
         game.engine.reveal(ScoringMode::Speed).unwrap();
 
@@ -1264,11 +1294,99 @@ mod tests {
             .text_responses
             .expect("brainstorm must collect text_responses");
         assert_eq!(
-            text_responses.get("idea"),
+            text_responses.get("Kürbissuppe"),
             Some(&2),
-            "idea + IDEA normalize to one bucket of 2"
+            "first spelling wins on equal counts"
         );
         assert_eq!(text_responses.len(), 1);
+    }
+
+    #[tokio::test]
+    async fn word_cloud_player_result_keeps_the_first_spelling_on_a_tie() {
+        let mut game = game_with_quiz(
+            r#"{"subject":"S","questions":[{"question":"Obst?","type":"word-cloud","cooldown":5,"time":20}]}"#,
+        );
+        game.add_player(
+            "player-socket-2".to_string(),
+            "client-2".to_string(),
+            "Bob".to_string(),
+            None,
+        )
+        .unwrap();
+        game.engine.start().unwrap();
+        game.engine.show_question(0).unwrap();
+        game.engine.open_answers().unwrap();
+        game.engine
+            .record_answer("client-1", None, None, Some("Öl".to_string()))
+            .unwrap();
+        game.engine
+            .record_answer("client-2", None, None, Some("ol".to_string()))
+            .unwrap();
+
+        let game_ref = std::sync::Arc::new(std::sync::Mutex::new(game));
+        let (_layer, io) = socketioxide::SocketIo::builder().build_layer();
+        io.ns("/", |_socket: socketioxide::extract::SocketRef| {});
+        perform_reveal_and_broadcast(game_ref.clone(), "game-rh".to_string(), io, false).await;
+
+        let game = game_ref.lock().unwrap();
+        let show_result = game
+            .last_show_result_data
+            .get("player-socket")
+            .expect("SHOW_RESULT cached for player");
+        let text_responses = show_result
+            .text_responses
+            .as_ref()
+            .expect("player word cloud");
+        assert_eq!(text_responses.get("Öl"), Some(&2));
+        assert_eq!(text_responses.len(), 1);
+    }
+
+    /// Tied points share a place. The next child keeps the skipped number.
+    #[tokio::test]
+    async fn show_result_rank_ties_share_one_place() {
+        let mut game = game_with_quiz(
+            r#"{"subject":"S","questions":[{"question":"2+2","type":"choice","answers":["3","4"],"solutions":[1],"time":20,"cooldown":5}]}"#,
+        );
+        game.add_player(
+            "player-socket-2".to_string(),
+            "client-2".to_string(),
+            "Bea".to_string(),
+            None,
+        )
+        .unwrap();
+        game.add_player(
+            "player-socket-3".to_string(),
+            "client-3".to_string(),
+            "Cal".to_string(),
+            None,
+        )
+        .unwrap();
+        // Nobody answers, so reveal leaves these totals in place.
+        for player in [&mut game.engine.players[0], &mut game.players[0]] {
+            player.points = 10;
+        }
+        for player in [&mut game.engine.players[1], &mut game.players[1]] {
+            player.points = 10;
+        }
+        game.engine.start().unwrap();
+        game.engine.show_question(0).unwrap();
+        game.engine.open_answers().unwrap();
+
+        let game_ref = std::sync::Arc::new(std::sync::Mutex::new(game));
+        let (_layer, io) = socketioxide::SocketIo::builder().build_layer();
+        io.ns("/", |_socket: socketioxide::extract::SocketRef| {});
+        perform_reveal_and_broadcast(game_ref.clone(), "game-rh".to_string(), io, false).await;
+
+        let game = game_ref.lock().unwrap();
+        let rank_of = |socket: &str| {
+            game.last_show_result_data
+                .get(socket)
+                .expect("SHOW_RESULT cached")
+                .rank
+        };
+        assert_eq!(rank_of("player-socket"), 1);
+        assert_eq!(rank_of("player-socket-2"), 1);
+        assert_eq!(rank_of("player-socket-3"), 3);
     }
 
     /// WP #1357: Round recap awards must be non-empty for a scored round with answered players.

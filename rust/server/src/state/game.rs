@@ -622,14 +622,13 @@ impl Game {
         }
     }
 
-    /// Rank follows the finale standings (`points` desc, `username` asc), which
-    /// is the order `display_results` was numbered in. A mismatch yields no
-    /// avatar rather than another child's picture.
+    /// Match the finale standings order to the engine players. A mismatch yields
+    /// no avatar rather than another child's picture.
     fn ranked_projector_avatar(
         ranked: &[&Player],
         result: &GameResultPlayerProjection,
+        index: usize,
     ) -> Option<String> {
-        let index = usize::try_from(result.rank).ok()?.checked_sub(1)?;
         let player = ranked.get(index)?;
         if player.username != result.username || player.points != result.points {
             return None;
@@ -654,7 +653,8 @@ impl Game {
             top: results
                 .display_results
                 .iter()
-                .map(|result| Player {
+                .enumerate()
+                .map(|(index, result)| Player {
                     id: String::new(),
                     client_id: String::new(),
                     connected: true,
@@ -663,7 +663,7 @@ impl Game {
                     streak: 0,
                     player_token: None,
                     is_bot: None,
-                    avatar: Self::ranked_projector_avatar(&ranked, result),
+                    avatar: Self::ranked_projector_avatar(&ranked, result, index),
                     achievements: None,
                     team_id: None,
                     identifier_hash: None,

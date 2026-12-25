@@ -671,16 +671,17 @@ pub(crate) struct PendingGameResult {
 
 impl PendingGameResult {
     pub(crate) fn from_game(game: &Game) -> Self {
-        let players: Vec<_> = game
-            .engine
-            .sorted_leaderboard()
-            .into_iter()
-            .enumerate()
+        let standings = game.engine.sorted_leaderboard();
+        let ranks =
+            razzoozle_engine::scoring::competition_ranks(standings.iter().map(|p| p.points));
+        let players: Vec<_> = standings
+            .iter()
+            .zip(ranks)
             .map(
-                |(index, player)| razzoozle_protocol::results_display::GameResultPlayer {
-                    username: player.username,
+                |(player, rank)| razzoozle_protocol::results_display::GameResultPlayer {
+                    username: player.username.clone(),
                     points: player.points,
-                    rank: (index + 1) as i32,
+                    rank,
                 },
             )
             .collect();

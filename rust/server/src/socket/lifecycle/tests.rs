@@ -1198,6 +1198,19 @@ async fn pyramid_item_grant_sends_each_member_their_own_count_on_wire() {
         };
     }
 
+    for mode in [
+        None,
+        Some(ExperienceMode::FlowerBattle),
+        Some(ExperienceMode::DeepSeaEscape),
+    ] {
+        game.selected_modes.experience_mode = mode;
+        assert!(
+            evaluate_pyramid_item_grants(&mut game).is_empty(),
+            "{mode:?}"
+        );
+        assert_eq!(game.player_item_inventories["client-0"].skip, 0);
+    }
+    game.selected_modes.experience_mode = Some(ExperienceMode::PyramidClimb);
     let events = evaluate_pyramid_item_grants(&mut game);
     emit_pyramid_item_grants(&io, "game-grant", &game, &events);
 

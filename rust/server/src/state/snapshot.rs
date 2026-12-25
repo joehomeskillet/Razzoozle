@@ -38,7 +38,8 @@ use tracing::{info, warn};
 // v15: Independent result IDs. v14 pending writes receive a fresh ID on restore.
 // v16: Persist answer randomization (older snapshots default to false), and
 // playerIdentifierHashes keeps student IDs separate from the wire roster.
-const SNAPSHOT_VERSION: u32 = 16;
+// v17: Persist missed scored questions. Older snapshots have no missed counter.
+const SNAPSHOT_VERSION: u32 = 17;
 
 /// Get the snapshot directory path. Uses CONFIG_PATH env var or falls back to relative path.
 pub fn snapshot_dir() -> PathBuf {
@@ -113,6 +114,7 @@ pub fn game_to_snapshot(game: &Game) -> serde_json::Value {
                 "correct": stat.correct,
                 "wrong": stat.wrong,
                 "answered": stat.answered,
+                "missed": stat.missed,
                 "bestClimb": stat.best_climb,
                 "worstRankEver": stat.worst_rank_ever,
                 "achievementIds": &stat.achievement_ids,
@@ -766,6 +768,7 @@ fn game_from_snapshot_with_version(
                         .get("answered")
                         .and_then(|v| v.as_i64())
                         .unwrap_or(0) as i32,
+                    missed: stat_obj.get("missed").and_then(|v| v.as_i64()).unwrap_or(0) as i32,
                     best_climb: stat_obj
                         .get("bestClimb")
                         .and_then(|v| v.as_i64())
@@ -985,6 +988,13 @@ fn game_from_snapshot_with_version(
 
     // Results saved before they named the winners: the game still knows them.
     if let Some(results) = game.final_results_projection.as_mut() {
+        let ranks: Vec<_> = razzoozle_engine::scoring::competition_ranks(
+            results.display_results.iter().map(|player| player.points),
+        )
+        .collect();
+        for (player, rank) in results.display_results.iter_mut().zip(ranks) {
+            player.rank = rank;
+        }
         if results.winner_team_ids.is_none() {
             results.winner_team_ids = game.flower_battle_winner_team_ids.clone();
         }
@@ -1904,10 +1914,10 @@ mod tests {
         );
     }
 
-    /// v16 adds answer randomization and stores player identifiers outside the wire roster.
+    /// v17 adds the number of missed scored questions to the player recap.
     #[test]
     fn test_snapshot_version() {
-        assert_eq!(SNAPSHOT_VERSION, 16);
+        assert_eq!(SNAPSHOT_VERSION, 17);
     }
 
     fn restore_single_game_from_envelope(envelope: &serde_json::Value) -> Game {
@@ -2402,11 +2412,14 @@ mod tests {
             game.terminal_view = Some(TerminalViewKind::RecapLeaderboard);
             game.final_results_projection = Some(FinalResultsProjection {
                 player_rank: None,
-                display_results: vec![GameResultPlayerProjection {
-                    username: "Alice".into(),
-                    points: 500,
-                    rank: 1,
-                }],
+                display_results: ["Alice", "Bob"]
+                    .into_iter()
+                    .map(|username| GameResultPlayerProjection {
+                        username: username.into(),
+                        points: 500,
+                        rank: 1,
+                    })
+                    .collect(),
                 team_standings: None,
                 winner_team_ids: Some(vec!["blue".into()]),
             });
@@ -2434,6 +2447,17 @@ mod tests {
         }
 
         let mut old_snapshot = last_snapshot.expect("snapshot fixture");
+        old_snapshot["finalResultsProjection"]["displayResults"][1]["rank"] = 2.into();
+        let restored_ordinal = game_from_snapshot(&old_snapshot).expect("legacy ordinal ranks");
+        assert_eq!(
+            restored_ordinal
+                .final_results_projection
+                .unwrap()
+                .display_results[1]
+                .rank,
+            1
+        );
+
         let old_object = old_snapshot.as_object_mut().expect("snapshot object");
         old_object.remove("terminalView");
         old_object.remove("finalResultsProjection");

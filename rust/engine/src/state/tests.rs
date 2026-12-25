@@ -380,6 +380,7 @@ mod tests {
                 correct: 10,
                 wrong: 5,
                 answered: 15,
+                missed: 0,
                 best_climb: 3,
                 worst_rank_ever: 5,
                 achievement_ids: vec!["ach1".into()],
@@ -482,6 +483,34 @@ mod tests {
         let q0_stat = state.question_stats.get(&0).unwrap();
         assert_eq!(q0_stat.total, 2);
         assert_eq!(q0_stat.correct, 1);
+    }
+
+    #[test]
+    fn player_recap_counts_missed_scored_questions_in_accuracy() {
+        let mut quiz = fixture_quizz();
+        let mut practice = quiz.questions[0].clone();
+        practice.practice = Some(true);
+        quiz.questions.push(practice);
+        let mut state = GameState::new(quiz, vec![make_player("player1", "Alice")]);
+        state.start().unwrap();
+        state.show_question(0).unwrap();
+        for index in 0..3 {
+            state.open_answers().unwrap();
+            if index == 0 {
+                state.record_answer("player1", Some(1), None, None).unwrap();
+            }
+            state.reveal(ScoringMode::Speed).unwrap();
+            state.leaderboard_view().unwrap();
+            if index < 2 {
+                state.next_or_finish().unwrap();
+            }
+        }
+
+        let recap = state.build_player_recap("player1").unwrap().my_recap;
+        assert_eq!(recap.accuracy_pct, 50);
+        assert_eq!(recap.missed, 1);
+        assert_eq!(recap.correct, 1);
+        assert_eq!(recap.wrong, 0);
     }
 
     #[test]

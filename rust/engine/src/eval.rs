@@ -52,15 +52,9 @@ fn levenshtein(a: &str, b: &str) -> usize {
     if a == b {
         return 0;
     }
-    if a.is_empty() {
-        return b.len();
-    }
-    if b.is_empty() {
-        return a.len();
-    }
-
-    let mut prev: Vec<usize> = (0..=b.len()).collect();
-    let mut curr = vec![0; b.len() + 1];
+    let b_len = b.chars().count();
+    let mut prev: Vec<usize> = (0..=b_len).collect();
+    let mut curr = vec![0; b_len + 1];
 
     for (i, a_char) in a.chars().enumerate() {
         curr[0] = i + 1;
@@ -71,12 +65,12 @@ fn levenshtein(a: &str, b: &str) -> usize {
         std::mem::swap(&mut prev, &mut curr);
     }
 
-    prev[b.len()]
+    prev[b_len]
 }
 
 /// Fuzzy threshold: one allowed edit per 10 chars, floor of 1
 fn fuzzy_threshold(s: &str) -> usize {
-    std::cmp::max(1, s.len() / 10)
+    std::cmp::max(1, s.chars().count() / 10)
 }
 
 /// Match submitted text against accepted answers
@@ -991,6 +985,46 @@ mod tests {
         };
         let result = evaluate_answer(&q, &ans);
         assert!(result.correct, "cafe should match Café in normalized mode");
+    }
+
+    fn fuzzy_type_answer(accepted: &str, submitted: &str) -> EvalResult {
+        let mut q = test_question(QuestionType::TypeAnswer);
+        q.accepted_answers = Some(vec![accepted.to_string()]);
+        q.match_mode = Some("fuzzy".to_string());
+        evaluate_answer(
+            &q,
+            &AnswerInput {
+                answer_key: None,
+                answer_keys: None,
+                answer_text: Some(submitted.to_string()),
+            },
+        )
+    }
+
+    #[test]
+    fn fuzzy_rejects_unrelated_answers_when_solution_has_multibyte_letters() {
+        // ß, œ and Cyrillic stay multi-byte after NFD. A byte-sized distance
+        // matrix reports 0 and would mark these unrelated answers correct.
+        assert!(!fuzzy_type_answer("Straße", "Hund!").correct);
+        assert!(!fuzzy_type_answer("cœur", "nö?").correct);
+        assert!(!fuzzy_type_answer("Москва", "keine Ahnung!").correct);
+        // One substitution on a 6-character solution stays inside the threshold.
+        assert!(fuzzy_type_answer("Straße", "Strase").correct);
+        // Ten characters, threshold 1: two substitutions are not a typo.
+        assert!(!fuzzy_type_answer("абвгдежзий", "ябвгдежзиа").correct);
+        // Exact mode never fuzzy-matches.
+        let mut exact = test_question(QuestionType::TypeAnswer);
+        exact.accepted_answers = Some(vec!["Straße".to_string()]);
+        exact.match_mode = Some("exact".to_string());
+        let exact_result = evaluate_answer(
+            &exact,
+            &AnswerInput {
+                answer_key: None,
+                answer_keys: None,
+                answer_text: Some("Strase".to_string()),
+            },
+        );
+        assert!(!exact_result.correct);
     }
 
     #[test]
