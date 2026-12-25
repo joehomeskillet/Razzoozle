@@ -157,7 +157,7 @@ test.beforeAll(async () => {
           }
           window.renderStage = async (options) => {
             const { status, players = [] } = options
-            await i18n.changeLanguage("de")
+            await i18n.changeLanguage(options.lang ?? "de")
             useManagerStore.setState({ gameId: "game-1", inviteCode: "123456", players })
             usePlayerStore.setState({ gameId: "game-1", player: { username: "Lena", points: 0 } })
             if (status === "PARTY") {
@@ -198,6 +198,8 @@ interface Stage {
   /** Practice run: the notice above the solo board takes part in the layout. */
   practice?: boolean
   players?: unknown[]
+  /** Interface language, German by default. */
+  lang?: string
 }
 
 interface Viewport {
@@ -335,12 +337,16 @@ for (const [index, viewport] of PLAYER_VIEWPORTS.entries()) {
     ])
     await expect(selector).toHaveCount(0)
     await receive(page, EVENTS.GAME.STATUS, { name: "WAIT", data: { text: "game:waitingForAnswers" } })
-    await expect(page.getByText(deGame.waitingForAnswers)).toBeVisible()
+    const waiting = page.getByRole("heading", { name: deGame.waitingForAnswers })
+    await expect(waiting).toBeVisible()
     await expect(selector).toBeVisible()
+    await shoot(page, `vote-wait-${size}`)
+    expect((await box(selector)).bottom).toBeLessThan((await box(waiting)).y)
     // The host changes the time: the same question comes again, still answered.
     await receive(page, EVENTS.GAME.STATUS, { name: "SELECT_ANSWER", data: choiceQuestion })
     await expect(page.getByRole("button", { name: /Basel/ })).toBeDisabled()
     await expect(selector).toBeVisible()
+    await shoot(page, `vote-answered-${size}`)
     await selector.getByRole("radio", { name: deGame.pyramid.confidence.levels.high }).click()
     await page.getByRole("button", { name: deGame.pyramid.confidence.submit }).click()
     await expect.poll(() => sent(page, EVENTS.PLAYER.SELECT_CONFIDENCE)).toEqual([
@@ -357,6 +363,7 @@ for (const [index, viewport] of PLAYER_VIEWPORTS.entries()) {
       gameId: "game-1",
       status: { name: "SELECT_ANSWER", data: choiceQuestion },
       player: { username: "Lena", points: 0 },
+      currentQuestion: { current: 2, total: 2 },
       alreadyAnswered: true,
       pyramidPlayerStatus,
     })
@@ -394,6 +401,40 @@ for (const [index, viewport] of PLAYER_VIEWPORTS.entries()) {
     await expect.poll(() => sent(page, EVENTS.PLAYER.SELECTED_ANSWER)).toHaveLength(2)
   })
 }
+
+for (const delta of [0, 50]) {
+  test(`Pyramid status keeps points and answer count on one line at 375x667 in French (delta ${delta})`, async ({ page }) => {
+    await openStage(page, PHONE, { status: "PARTY", data: null, lang: "fr" })
+    await receive(page, EVENTS.PLAYER.PYRAMID_STATUS, { ...pyramidPlayerStatus, rank: 2, score: 50, delta })
+    const answered = page.getByTestId("pyramid-player-status-answered-count")
+    await expect(answered).toHaveText("0/1 ont répondu")
+    await shoot(page, `status-fr-delta${delta}-375x667`)
+    const middle = async (locator: Locator) => {
+      const { y, height } = await box(locator)
+      return y + height / 2
+    }
+    const score = await middle(page.getByTestId("pyramid-player-status-score-pill"))
+    expect(Math.abs((await middle(answered)) - score)).toBeLessThanOrEqual(2)
+  })
+}
+
+test("an experience finale names the own rank once and leads on to the recap at 375x667", async ({ page }) => {
+  await openStage(page, PHONE, { status: "PARTY", data: null })
+  await receive(page, EVENTS.EXPERIENCE.TRANSITION, {
+    mode: "pyramidClimb", phase: "game_complete", phaseStartedAtServerMs: 0, revision: 1, answered: 2, total: 2,
+    terminalView: "final_results",
+    resultsProjection: { playerRank: 2, displayResults: ranking(3) },
+  })
+  await receive(page, EVENTS.GAME.STATUS, { name: "FINISHED", data: {
+    subject: "Wintertiere", rank: 2, endScreen: "full",
+    recap: { myRecap: { accuracyPct: 50, achievements: ["first_correct"], correct: 1, fastestMs: 1300, peakStreak: 1, rank: 2, wrong: 1 } },
+  } })
+  await expect(page.getByTestId("finale-container")).toBeVisible()
+  await expect(page.getByText("2. Platz", { exact: true })).toHaveCount(1)
+  await shoot(page, "finale-375x667")
+  await page.getByRole("link", { name: "Neues Spiel" }).scrollIntoViewIfNeeded()
+  await shoot(page, "finale-end-375x667")
+})
 
 for (const viewport of STAGE_VIEWPORTS) {
   const size = `${viewport.width}x${viewport.height}`

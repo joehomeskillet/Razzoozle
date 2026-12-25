@@ -77,6 +77,8 @@ describe("PlayerFinalResults", () => {
       ],
     })
     expect(html).toContain("Endergebnisse")
+    expect(html).toContain(">6.<")
+    expect(html).not.toContain(">#")
     for (const name of ["Alice", "Bob", "Charlie", "David", "Eve", "Frank"]) {
       expect(html).toContain(name)
     }

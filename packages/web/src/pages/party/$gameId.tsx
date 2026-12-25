@@ -595,18 +595,25 @@ const PlayerGamePage = () => {
             }
           />
         )}
+        {/* The open decision comes before the waiting screen. */}
+        {showPyramidConfidence && <PyramidConfidenceSelector gameId={gameIdParam} />}
         {CurrentComponent && (
           <CurrentComponent
             // A reconnect can go straight from one open question to the next.
             key={status.name === STATUS.SELECT_ANSWER ? questionStates?.current : undefined}
             {...(CurrentComponent === Result ? { audience: "player" } : {})}
             {...(status.name === STATUS.FINISHED
-              ? { showStandings: !experienceFinalResults?.displayResults?.length }
+              ? {
+                  showStandings: !experienceFinalResults?.displayResults?.length,
+                  showResultCard: !(
+                    experienceFinalResults?.playerRank &&
+                    experienceFinalResults.displayResults?.length
+                  ),
+                }
               : {})}
             data={status.data as never}
           />
         )}
-        {showPyramidConfidence && <PyramidConfidenceSelector gameId={gameIdParam} />}
         {CurrentComponent && (
           <PluginRenderSlot status={status.name} data={status.data} />
         )}

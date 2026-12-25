@@ -1024,6 +1024,7 @@
         "label": "Push down",
         "description": "Push another team down one step."
       },
+      "collected": "Collected {{item}}! ({{amount}})",
       "denied": "{{item}} did not work.",
       "applied": "{{item}} used!"
     },

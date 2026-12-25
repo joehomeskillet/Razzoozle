@@ -288,6 +288,7 @@ vi.mock("@razzoozle/web/features/game/utils/constants", async () => {
   return {
     ...actual,
     GAME_STATE_COMPONENTS: {
+      [STATUS.WAIT]: () => <Stub label="WAIT" />,
       [STATUS.SELECT_ANSWER]: () => <Stub label="SELECT_ANSWER" />,
       [STATUS.SHOW_QUESTION]: () => <Stub label="SHOW_QUESTION" />,
       [STATUS.SHOW_START]: () => <Stub label="SHOW_START" />,
@@ -1027,6 +1028,20 @@ describe("PlayerGamePage PyramidItemButtons mount gating (B4-B5)", () => {
       )
     }
   })
+})
+
+it("puts the open pyramid vote before the waiting screen", () => {
+  const previous = { ...playerStore }
+  playerStore.pyramidPlayerStatus = { gameId: "game-a", currentStep: 1, maxStep: 9 }
+  setGameStatus(STATUS.WAIT, { text: "game:waitingForAnswers" })
+  try {
+    const html = renderToStaticMarkup(<PlayerGamePage />)
+    const vote = html.indexOf('data-testid="pyramid-confidence-selector"')
+    expect(vote).toBeGreaterThan(-1)
+    expect(html.indexOf('data-testid="state-WAIT"')).toBeGreaterThan(vote)
+  } finally {
+    Object.assign(playerStore, previous)
+  }
 })
 
 describe("PlayerGamePage end screen", () => {

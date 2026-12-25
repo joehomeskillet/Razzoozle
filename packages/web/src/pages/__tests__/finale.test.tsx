@@ -635,6 +635,9 @@ describe("player end screen in classic games", () => {
       const newGameTag = html.slice(html.lastIndexOf("<", markerAt), html.indexOf(">", markerAt))
       expect(newGameTag).toContain("hover:bg-field-cream")
       expect(newGameTag).not.toContain("surface-2")
+      const submitTag = html.match(/<a[^>]*href="\/submit"[^>]*>/)?.[0]
+      expect(submitTag).toMatch(/[" ]underline[" ]/)
+      expect(submitTag).toContain("text-primary")
       expect(html.includes("Fuchs")).toBe(endScreen === "full")
       // The experience block would push PlayerFinished off the screen.
       expect(html).not.toContain('data-testid="finale-container"')
@@ -670,8 +673,16 @@ describe.each(["classic", "flowerBattle", "pyramidClimb", "deepSeaEscape"])(
       for (const [index, { username }] of top.entries()) {
         expect(html.split(`>${username}<`)).toHaveLength(index < visible ? 2 : 1)
       }
-      expect(html).toContain("6. Platz")
-      expect(html).toContain("0 Pkt.")
+      expect(html.split("6. Platz")).toHaveLength(2)
+      // Experience modes: points are in the own row and in the name bar.
+      expect(html.includes("0 Pkt.")).toBe(mode === "classic")
+      expect(html).not.toContain(">#")
+
+      // Without an own rank in the projection the result card stays.
+      delete transition.resultsProjection.playerRank
+      const fallback = renderPage("player")
+      expect(fallback.split("6. Platz")).toHaveLength(2)
+      expect(fallback).toContain("0 Pkt.")
     })
   },
 )

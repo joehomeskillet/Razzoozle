@@ -1024,6 +1024,7 @@
         "label": "Fai scendere",
         "description": "Fai scendere un'altra squadra di un gradino."
       },
+      "collected": "Hai raccolto {{item}}! ({{amount}})",
       "denied": "{{item}}: non ha funzionato.",
       "applied": "{{item}}: usato!"
     },

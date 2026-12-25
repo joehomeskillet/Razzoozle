@@ -1023,6 +1023,7 @@
         "label": "击退",
         "description": "让另一支队伍后退一级。"
       },
+      "collected": "已收集{{item}}！（{{amount}}）",
       "denied": "{{item}}未成功。",
       "applied": "已使用{{item}}！"
     },

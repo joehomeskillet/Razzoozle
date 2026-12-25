@@ -1023,6 +1023,7 @@
         "label": "Zurückwerfen",
         "description": "Wirf ein anderes Team eine Stufe zurück."
       },
+      "collected": "{{item}} gesammelt! ({{amount}})",
       "denied": "{{item}} hat nicht geklappt.",
       "applied": "{{item}} eingesetzt!"
     },
