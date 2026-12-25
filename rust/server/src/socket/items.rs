@@ -15,7 +15,7 @@ use crate::state::Game;
 use razzoozle_engine::state::GamePhase;
 use razzoozle_protocol::constants;
 use razzoozle_protocol::game::ExperienceMode;
-use razzoozle_protocol::player::{ItemTypeId, PlayerItemApply, PlayerItemResult};
+use razzoozle_protocol::player::{ItemTypeId, Player, PlayerItemApply, PlayerItemResult};
 use razzoozle_protocol::status::{GameStatus, WaitData};
 use socketioxide::extract::{Data, SocketRef};
 
@@ -37,6 +37,41 @@ enum ItemApplyError {
 struct ItemApplyOutcome {
     item_id: ItemTypeId,
     completed_players: usize,
+}
+
+pub(crate) fn can_cast_pyramid_wager(player: &Player) -> bool {
+    player.connected
+        && player.is_bot != Some(true)
+        && player
+            .team_id
+            .as_deref()
+            .is_some_and(|id| !id.trim().is_empty())
+}
+
+/// Wake the round lifecycle once everyone connected has completed their turn
+/// and every eligible team member has wagered. Skipping counts as completion
+/// and preserves the player's vote in their team's wager.
+pub(crate) fn maybe_advance_pyramid(game: &Game) {
+    if game.engine.phase != GamePhase::SelectAnswer {
+        return;
+    }
+
+    let mut connected = game
+        .players
+        .iter()
+        .filter(|player| player.connected)
+        .peekable();
+    if connected.peek().is_some()
+        && connected.all(|player| {
+            let client_id = &player.client_id;
+            (game.engine.current_answers.contains_key(client_id)
+                || game.has_skipped_current_question(client_id))
+                && (!can_cast_pyramid_wager(player)
+                    || game.pyramid_confidence_votes.contains_key(client_id))
+        })
+    {
+        game.signal_abort();
+    }
 }
 
 fn apply_item_to_game(
@@ -235,7 +270,7 @@ pub fn register(socket: &SocketRef, ctx: HandlerCtx) {
                                 &(outcome.completed_players as i32),
                             )
                             .ok();
-                        // Keep the Pyramid countdown running for other players' wagers.
+                        maybe_advance_pyramid(&game_ref.lock().unwrap());
                     }
                     ItemTypeId::PushDown => {
                         super::status_emit::emit_pyramid_item_update(&io, &game_ref, &game_id);

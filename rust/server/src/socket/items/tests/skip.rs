@@ -2,47 +2,96 @@ use super::*;
 
 #[tokio::test]
 async fn pyramid_last_skip_keeps_confidence_window_open() {
-    let (client, io, socket, server) = PollingSocketClient::connect().await;
-    let (registry, game_ref, game_id, token) = setup_game("client-a").await;
-    let abort = {
+    let (ada, ada_io, ada_socket, ada_server) = PollingSocketClient::connect().await;
+    let (ben, ben_io, ben_socket, ben_server) = PollingSocketClient::connect().await;
+    let (registry, game_ref, game_id, ada_token) = setup_game("client-a").await;
+    let (ben_token, abort) = {
         let mut game = game_ref.lock().unwrap();
-        game.add_player("other-socket".into(), "client-b".into(), "Bob".into(), None)
+        let ben = game
+            .add_player(
+                ben_socket.id.to_string(),
+                "client-b".into(),
+                "Ben".into(),
+                None,
+            )
             .unwrap();
-        game.engine
-            .record_answer("client-b", Some(0), None, None)
-            .unwrap();
-        assert_eq!(game.completed_player_count(), 1);
-        game.arm_abort()
+        game.players[1].team_id = Some("red".into());
+        game.engine.players[1].team_id = Some("red".into());
+        (ben.player_token.unwrap(), game.arm_abort())
     };
-    register(
-        &socket,
-        HandlerCtx {
-            registry,
-            io,
-            client_id: "client-a".into(),
-            db_pool: None,
-            session_token: None,
-            satellite_token: None,
-            user_cache: Arc::new(RwLock::new(None)),
-        },
-    );
-    client
-        .send_event(
-            constants::player::ITEM_APPLY,
-            serde_json::json!({"gameId": game_id, "questionIndex": 0, "itemId": "skip", "playerToken": token}),
-        )
-        .await;
-    assert!(client.poll_events().await.iter().any(|(event, payload)| {
+    let ada_ctx = HandlerCtx {
+        registry,
+        io: ada_io,
+        client_id: "client-a".into(),
+        db_pool: None,
+        session_token: None,
+        satellite_token: None,
+        user_cache: Arc::new(RwLock::new(None)),
+    };
+    let ben_ctx = HandlerCtx {
+        io: ben_io,
+        client_id: "client-b".into(),
+        ..ada_ctx.clone()
+    };
+    crate::socket::player::register(&ada_socket, ada_ctx);
+    crate::socket::player::register(&ben_socket, ben_ctx.clone());
+    register(&ben_socket, ben_ctx);
+
+    ada.emit(
+        constants::player::SELECTED_ANSWER,
+        serde_json::json!({"gameId": game_id, "data": {"answerKey": 0, "playerToken": ada_token}}),
+    )
+    .await;
+    assert!(ada
+        .poll_events()
+        .await
+        .iter()
+        .any(|(event, payload)| { event == constants::game::STATUS && payload["name"] == "WAIT" }));
+    ben.emit(
+        constants::player::ITEM_APPLY,
+        serde_json::json!({"gameId": game_id, "questionIndex": 0, "itemId": "skip", "playerToken": ben_token}),
+    )
+    .await;
+    assert!(ben.poll_events().await.iter().any(|(event, payload)| {
         event == constants::player::ITEM_RESULT && payload["accepted"] == true
     }));
     assert_eq!(game_ref.lock().unwrap().completed_player_count(), 2);
     assert!(
-        tokio::time::timeout(Duration::from_millis(200), abort.notified())
+        tokio::time::timeout(Duration::from_millis(150), abort.notified())
             .await
-            .is_err(),
-        "the last skip must leave time for the other player's wager"
+            .is_err()
     );
-    server.abort();
+
+    ada.emit(
+        constants::player::SELECT_CONFIDENCE,
+        serde_json::json!({"gameId": game_id, "confidence": "high", "playerToken": ada_token}),
+    )
+    .await;
+    assert!(
+        tokio::time::timeout(Duration::from_millis(150), abort.notified())
+            .await
+            .is_err()
+    );
+    assert!(game_ref
+        .lock()
+        .unwrap()
+        .pyramid_confidence_votes
+        .contains_key("client-a"));
+    ben.emit(
+        constants::player::SELECT_CONFIDENCE,
+        serde_json::json!({"gameId": game_id, "confidence": "low", "playerToken": ben_token}),
+    )
+    .await;
+    tokio::time::timeout(Duration::from_secs(2), abort.notified())
+        .await
+        .expect("the final wager from the player who skipped should reveal");
+    assert!(game_ref
+        .lock()
+        .unwrap()
+        .pyramid_confidence_votes
+        .contains_key("client-b"));
+    ada_server.abort();
+    ben_server.abort();
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
