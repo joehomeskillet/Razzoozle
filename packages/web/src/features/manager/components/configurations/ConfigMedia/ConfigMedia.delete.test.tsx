@@ -4,6 +4,7 @@ import { act, type ReactNode } from "react"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 
 import {
+  acknowledge,
   mount,
   reply,
   resetHarness,
@@ -90,16 +91,16 @@ beforeEach(async () => {
       mediaRoot.children.splice(mediaRoot.children.indexOf(sibling), 0, child)
     },
   })
-  await reply(EVENTS.MEDIA.DATA, [own, shared])
+  await acknowledge(EVENTS.MEDIA.LIST, [own, shared])
 })
 afterEach(resetHarness)
 
-it("confirms a delete only with the unfiltered list that lacks the item", async () => {
+it("confirms a delete from its acknowledgement", async () => {
   await remove("own")
-  expect(sent(EVENTS.MEDIA.DELETE)).toEqual([{ id: "own", scope: "all" }])
-  await reply(EVENTS.MEDIA.DATA, [own, shared])
-  expect(toast.success).not.toHaveBeenCalled()
+  expect(sent(EVENTS.MEDIA.DELETE)).toEqual([{ id: "own" }])
   await reply(EVENTS.MEDIA.DATA, [shared])
+  expect(toast.success).not.toHaveBeenCalled()
+  await acknowledge(EVENTS.MEDIA.DELETE, true)
   expect(toast.success).toHaveBeenCalledExactlyOnceWith("manager:bulk.resultSucceeded=1")
 })
 
@@ -120,10 +121,10 @@ it("shows loading while the selected list waits, and retries the same filter aft
   expect(loadingText()).toBe("common:loading")
   expect(listPlaceholder("data-headline")).toBeUndefined()
 
-  await reply(EVENTS.MEDIA.DATA, [shared])
-  await reply(EVENTS.MEDIA.ERROR, "errors:media.saveFailed")
+  await acknowledge(EVENTS.MEDIA.DELETE, true)
+  await acknowledge(EVENTS.MEDIA.LIST, "errors:media.loadFailed")
   expect(listPlaceholder("data-headline")?.getAttribute("data-headline")).toBe(
-    "errors:media.saveFailed",
+    "errors:media.loadFailed",
   )
 
   await showGlobal()
@@ -134,22 +135,26 @@ it("shows loading while the selected list waits, and retries the same filter aft
   ])
   expect(loadingText()).toBe("common:loading")
 
-  await reply(EVENTS.MEDIA.DATA, [])
+  await acknowledge(EVENTS.MEDIA.LIST, [])
   expect(loadingText()).toBeUndefined()
   expect(listPlaceholder("data-headline")?.getAttribute("data-headline")).toBe(
     "manager:media.emptyHeadline",
   )
 })
 
-it("does not take a filtered list for the confirmation of a refused delete", async () => {
+it("ignores a picker reply during a refused delete", async () => {
   await remove("own")
   await showGlobal()
   // The filtered list lacks the item anyway, so it waits for the delete.
   expect(sent(EVENTS.MEDIA.LIST)).toEqual([{ scope: "all" }])
 
-  await reply(EVENTS.MEDIA.ERROR, "errors:media.saveFailed")
-  expect(sent(EVENTS.MEDIA.LIST)).toContainEqual({ scope: "global" })
   await reply(EVENTS.MEDIA.DATA, [shared])
+  await reply(EVENTS.MEDIA.ERROR, "errors:media.loadFailed")
+  expect(toast.success).not.toHaveBeenCalled()
+  expect(sent(EVENTS.MEDIA.LIST)).toHaveLength(1)
+  await acknowledge(EVENTS.MEDIA.DELETE, "errors:media.saveFailed")
+  expect(sent(EVENTS.MEDIA.LIST)).toContainEqual({ scope: "global" })
+  await acknowledge(EVENTS.MEDIA.LIST, [shared])
 
   expect(toast.success).not.toHaveBeenCalled()
   expect(toast.error).toHaveBeenCalledExactlyOnceWith("errors:media.saveFailed")
@@ -159,10 +164,10 @@ it("discards stale media actions while a filter change is pending", async () => 
   await showGlobal()
   await remove("own")
   expect(sent(EVENTS.MEDIA.DELETE)).toEqual([])
-  await reply(EVENTS.MEDIA.DATA, [shared])
+  await acknowledge(EVENTS.MEDIA.LIST, [shared])
   expect(sent(EVENTS.MEDIA.DELETE)).toEqual([])
   await remove("shared")
-  expect(sent(EVENTS.MEDIA.DELETE)).toEqual([{ id: "shared", scope: "all" }])
+  expect(sent(EVENTS.MEDIA.DELETE)).toEqual([{ id: "shared" }])
   expect(toast.success).not.toHaveBeenCalled()
 })
 
@@ -176,30 +181,61 @@ it("shows only the list of the filter that is still selected", async () => {
   expect(sent(EVENTS.MEDIA.LIST)).toEqual([{ scope: "all" }, { scope: "own" }])
 
   ui.cards = {}
-  await reply(EVENTS.MEDIA.DATA, [own])
+  await acknowledge(EVENTS.MEDIA.LIST, [own])
   expect(Object.keys(ui.cards)).not.toEqual(["own"])
   expect(sent(EVENTS.MEDIA.LIST).slice(2)).toEqual([{ scope: "global" }])
   ui.cards = {}
-  await reply(EVENTS.MEDIA.DATA, [foreign])
+  await acknowledge(EVENTS.MEDIA.LIST, [foreign])
   expect(Object.keys(ui.cards)).toEqual(["foreign"])
   expect(sent(EVENTS.MEDIA.LIST)).toHaveLength(3)
 })
 
-it("fails a missing item once its list has arrived", async () => {
+it("reports a missing item before the list reloads", async () => {
   await remove("own")
-  await reply(EVENTS.MEDIA.ERROR, "errors:media.notFound")
-  expect(sent(EVENTS.MEDIA.LIST)).toHaveLength(1)
-  await reply(EVENTS.MEDIA.DATA, [shared])
+  await acknowledge(EVENTS.MEDIA.DELETE, "errors:media.notFound")
 
   expect(sent(EVENTS.MEDIA.LIST)).toHaveLength(2)
   expect(toast.success).not.toHaveBeenCalled()
   expect(toast.error).toHaveBeenCalledExactlyOnceWith("errors:media.notFound")
 })
 
+it("confirms a delete only after its acknowledgement when a picker list fails", async () => {
+  await remove("own")
+  ui.cards = {}
+  await reply(EVENTS.MEDIA.ERROR, "errors:media.loadFailed")
+
+  expect(toast.success).not.toHaveBeenCalled()
+  expect(sent(EVENTS.MEDIA.LIST)).toHaveLength(1)
+
+  await acknowledge(EVENTS.MEDIA.DELETE, true)
+  expect(toast.success).toHaveBeenCalledExactlyOnceWith("manager:bulk.resultSucceeded=1")
+  expect(toast.error).not.toHaveBeenCalled()
+  expect(Object.keys(ui.cards)).toEqual(["shared"])
+
+  // The list is read again and reports its own error.
+  expect(sent(EVENTS.MEDIA.LIST)).toHaveLength(2)
+  ui.cards = {}
+  await acknowledge(EVENTS.MEDIA.LIST, "errors:media.loadFailed")
+  expect(toast.error).toHaveBeenCalledExactlyOnceWith("errors:media.loadFailed")
+  expect(listPlaceholder("data-headline")?.getAttribute("data-headline")).toBe(
+    "errors:media.loadFailed",
+  )
+  expect(Object.keys(ui.cards)).toEqual([])
+})
+
+it("keeps a delete refused when the list after the refusal cannot be read", async () => {
+  await remove("own")
+  await acknowledge(EVENTS.MEDIA.DELETE, "errors:media.notFound")
+  await acknowledge(EVENTS.MEDIA.LIST, "errors:media.loadFailed")
+
+  expect(toast.success).not.toHaveBeenCalled()
+  expect(toast.error.mock.calls).toEqual([["errors:media.notFound"], ["errors:media.loadFailed"]])
+})
+
 it("reports a refused delete after the tab is left", async () => {
   await remove("own")
   await unmount()
-  await reply(EVENTS.MEDIA.ERROR, "errors:media.saveFailed")
+  await acknowledge(EVENTS.MEDIA.DELETE, "errors:media.saveFailed")
   expect(toast.error).toHaveBeenCalledExactlyOnceWith("errors:media.saveFailed")
 })
 

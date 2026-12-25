@@ -229,6 +229,7 @@
     "notFound": "Média introuvable.",
     "invalidCategory": "Catégorie de média non valide.",
     "invalidId": "L’identifiant du média est invalide.",
+    "loadFailed": "Impossible de charger la bibliothèque de médias. Réessaie plus tard.",
     "saveFailed": "Impossible d’enregistrer le fichier multimédia."
   },
   "plugin": {

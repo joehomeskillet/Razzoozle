@@ -80,6 +80,14 @@ export const setConnected = async (connected: boolean) => {
 export const sent = (event: string): unknown[] =>
   io.emit.mock.calls.filter(([name]) => name === event).map(([, data]) => data)
 
+export const acknowledge = (event: string, data: unknown) =>
+  act(async () => {
+    const last = io.emit.mock.calls.filter(([name]) => name === event).at(-1)
+    const callback = last?.[2]
+    if (typeof callback !== "function") throw new Error(`Missing acknowledgement for ${event}`)
+    callback(null, data)
+  })
+
 let root: Root | undefined
 
 export const mount = async (node: ReactNode) => {

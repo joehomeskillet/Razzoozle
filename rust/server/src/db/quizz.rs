@@ -463,8 +463,11 @@ pub async fn append_question_to_quiz(
     submission_id: &str,
     me: Option<i64>,
 ) -> Result<(), String> {
-    let pool = pool.as_ref().ok_or("no database configured")?;
-    let mut tx = pool.begin().await.map_err(|e| e.to_string())?;
+    let pool = pool.as_ref().ok_or("errors:submission.saveFailed")?;
+    let mut tx = pool
+        .begin()
+        .await
+        .map_err(super::submissions::save_failed)?;
     // Lock the quiz first, as deletion can also update its linked submissions.
     let quiz_locked: Option<(String,)> = sqlx::query_as(
         "SELECT id FROM quizzes \
@@ -476,7 +479,7 @@ pub async fn append_question_to_quiz(
     .bind(me)
     .fetch_optional(&mut *tx)
     .await
-    .map_err(|e| e.to_string())?;
+    .map_err(super::submissions::save_failed)?;
     if quiz_locked.is_none() {
         return Err("errors:submission.quizzNotFound".into());
     }
@@ -490,7 +493,7 @@ pub async fn append_question_to_quiz(
     .bind(me)
     .fetch_optional(&mut *tx)
     .await
-    .map_err(|e| e.to_string())?;
+    .map_err(super::submissions::save_failed)?;
     let Some((mut question, submitted_by)) = locked else {
         return Err("errors:submission.notFound".into());
     };
@@ -510,7 +513,7 @@ pub async fn append_question_to_quiz(
     .bind(me)
     .execute(&mut *tx)
     .await
-    .map_err(|e| e.to_string())?;
+    .map_err(super::submissions::save_failed)?;
 
     if result.rows_affected() == 0 {
         return Err("errors:submission.quizzNotFound".into());
@@ -524,12 +527,12 @@ pub async fn append_question_to_quiz(
     .bind(me)
     .execute(&mut *tx)
     .await
-    .map_err(|e| e.to_string())?;
+    .map_err(super::submissions::save_failed)?;
 
     if approval.rows_affected() == 0 {
         return Err("errors:submission.notFound".into());
     }
-    tx.commit().await.map_err(|e| e.to_string())
+    tx.commit().await.map_err(super::submissions::save_failed)
 }
 
 #[cfg(test)]

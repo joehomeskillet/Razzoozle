@@ -4,6 +4,7 @@ import {
   useEvent,
   useSocket,
 } from "@razzoozle/web/features/game/contexts/socket-context"
+import { MEDIA_LOAD_FAILED } from "@razzoozle/web/features/manager/components/configurations/ConfigMedia/useMediaUpload"
 import { UPLOAD_TIMEOUT_MS } from "@razzoozle/web/features/manager/components/configurations/useAckQueue"
 import { useQuizzEditor } from "@razzoozle/web/features/quizz/contexts/quizz-editor-context"
 import { useEffect, useRef, useState, type ChangeEvent } from "react"
@@ -160,10 +161,18 @@ export const useMediaGeneration = () => {
     if (!pendingRef.current?.uploadId) applyImage(["upload"], url)
   })
 
-  useEvent(EVENTS.MEDIA.UPLOAD_SUCCESS, () => {
-    // The automatic refresh can be filtered to global assets. A list request
-    // without a scope includes the new private image and preserves the filter.
-    if (pendingRef.current?.uploadId) socket.emit(EVENTS.MEDIA.LIST)
+  useEvent(EVENTS.MEDIA.UPLOAD_SUCCESS, (data) => {
+    const uploadId = pendingRef.current?.uploadId
+    if (!uploadId) return
+
+    if (!data?.url) {
+      // Older servers send no URL. The automatic refresh can be filtered to
+      // global assets. A list request without a scope includes the new private
+      // image and preserves the filter.
+      socket.emit(EVENTS.MEDIA.LIST)
+    } else if (data.url.startsWith(`/media/questions/${uploadId}-`)) {
+      applyImage(["upload"], data.url)
+    }
   })
 
   useEvent(EVENTS.MEDIA.DATA, (assets) => {
@@ -180,7 +189,8 @@ export const useMediaGeneration = () => {
   })
 
   useEvent(EVENTS.MEDIA.ERROR, (message) => {
-    if (pendingRef.current?.uploadId) {
+    // An unreadable list is no failed upload. Uploading again would store a copy.
+    if (pendingRef.current?.uploadId && message !== MEDIA_LOAD_FAILED) {
       finish()
       toast.error(t(message))
     }

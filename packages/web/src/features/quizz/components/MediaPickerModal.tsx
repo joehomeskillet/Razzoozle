@@ -4,6 +4,7 @@ import Button from "@razzoozle/web/components/Button"
 import Input from "@razzoozle/web/components/Input"
 import Loader from "@razzoozle/web/components/Loader"
 import EmptyState from "@razzoozle/web/features/manager/components/console/EmptyState"
+import { MEDIA_LOAD_FAILED } from "@razzoozle/web/features/manager/components/configurations/ConfigMedia/useMediaUpload"
 import DialogPanel from "@razzoozle/web/components/manager/DialogPanel"
 import {
   useEvent,
@@ -83,6 +84,7 @@ const MediaPickerModal = ({
   // null until the first reply: "empty" must not be claimed before that.
   const [items, setItems] = useState<MediaMeta[] | null>(null)
   const searchRef = useRef<HTMLInputElement>(null)
+  const [loadFailed, setLoadFailed] = useState(false)
   const [search, setSearch] = useState("")
 
   const requestMedia = useCallback(() => {
@@ -99,6 +101,16 @@ const MediaPickerModal = ({
     EVENTS.MEDIA.DATA,
     useCallback((next: MediaMeta[]) => {
       setItems(next)
+      setLoadFailed(false)
+    }, []),
+  )
+
+  useEvent(
+    EVENTS.MEDIA.ERROR,
+    useCallback((message: string) => {
+      if (message === MEDIA_LOAD_FAILED) {
+        setLoadFailed(true)
+      }
     }, []),
   )
 
@@ -169,7 +181,12 @@ const MediaPickerModal = ({
           </Button>
         )}
 
-        {items === null ? (
+        {loadFailed && (
+          <p role="alert" className="rounded-xl bg-status-offline-bg p-4 text-sm text-status-offline-text">
+            {t(MEDIA_LOAD_FAILED)}
+          </p>
+        )}
+        {loadFailed && images.length === 0 ? null : items === null ? (
           <Loader className="mx-auto my-8 size-10 text-ink-subtle" />
         ) : images.length === 0 ? (
           <EmptyState

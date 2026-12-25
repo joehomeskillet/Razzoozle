@@ -629,7 +629,10 @@ export interface ServerToClientEvents {
   [EVENTS.MANAGER.PLUGIN_CONFIG]: (_plugins: InstalledPlugin[]) => void
   // Media-manager events (server -> client)
   [EVENTS.MEDIA.DATA]: (_media: MediaMeta[]) => void
-  [EVENTS.MEDIA.UPLOAD_SUCCESS]: () => void
+  // Older servers send no URL.
+  [EVENTS.MEDIA.UPLOAD_SUCCESS]: (_data?: { url: string }) => void
+  // loadFailed is only about the list that follows a write. After UPLOAD_SUCCESS, or
+  // as the only answer to a DELETE, the write itself has succeeded.
   [EVENTS.MEDIA.ERROR]: (_message: string) => void
 
   // Theme events
@@ -1063,14 +1066,19 @@ export interface ClientToServerEvents {
   // Media-manager actions (client -> server, all auth-gated server-side)
   // `scope` — see EVENTS.CATALOG.LIST above (same own | global | all filter).
   [EVENTS.MEDIA.LIST]: (
-    _payload?: { scope?: "own" | "global" | "all" },
+    ...args:
+      | [_payload?: { scope?: "own" | "global" | "all" }]
+      | [_payload: { scope: "own" | "global" | "all" }, _ack: (reply: MediaMeta[] | string) => void]
   ) => void
-  [EVENTS.MEDIA.UPLOAD]: (_payload: unknown) => void
-  // The scope applies to the refreshed list the server answers with.
-  [EVENTS.MEDIA.DELETE]: (_payload: {
-    id: string
-    scope?: "own" | "global" | "all"
-  }) => void
+  [EVENTS.MEDIA.UPLOAD]: (
+    ...args: [_payload: unknown] | [_payload: unknown, _ack: (reply: true | string) => void]
+  ) => void
+  // The scope applies to the refreshed list for clients without an ack.
+  [EVENTS.MEDIA.DELETE]: (
+    ...args:
+      | [_payload: { id: string; scope?: "own" | "global" | "all" }]
+      | [_payload: { id: string }, _ack: (reply: true | string) => void]
+  ) => void
 
   // Per-user external AI credentials (client -> server, require_user — every
   // user manages only their own keys, never admin-only).

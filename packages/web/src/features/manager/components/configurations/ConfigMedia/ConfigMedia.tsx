@@ -32,7 +32,7 @@ import { useEffect, useMemo, useRef, useState } from "react"
 import toast from "react-hot-toast"
 import { useTranslation } from "react-i18next"
 
-import { describeBatch, useAckQueue } from "../useAckQueue"
+import { ACK_TIMEOUT_MS, describeBatch, useAckQueue } from "../useAckQueue"
 import { MANAGER_MEDIA_ACCEPT } from "./acceptedMedia"
 import MediaCard from "./MediaCard"
 import { useMediaDragDrop } from "./useMediaDragDrop"
@@ -59,11 +59,7 @@ const ConfigMedia = () => {
   const [listError, setListError] = useState<string | null>(null)
   const [labelFilter, setLabelFilter] = useState<number | null>(null)
 
-  // Lists, uploads and deletes share one queue. They are all answered with
-  // MEDIA.DATA, so a filtered list must never arrive while a delete waits.
-  const queue = useAckQueue(EVENTS.MEDIA.ERROR, (message) =>
-    toast.error(t(message)),
-  )
+  const queue = useAckQueue(EVENTS.MEDIA.ERROR)
 
   // The filter shown right now, for lists that are sent or answered later.
   const latestScope = useRef(scope)
@@ -80,17 +76,22 @@ const ConfigMedia = () => {
     queue.enqueue(
       [
         {
-          send: () => {
+          send: ({ complete }) => {
             sent = true
             listWaiting.current = false
             requested = latestScope.current
-            socket.emit(EVENTS.MEDIA.LIST, { scope: requested })
-          },
-          replies: {
-            [EVENTS.MEDIA.DATA]: (data) => {
-              list = data
-              return true
-            },
+            socket.timeout(ACK_TIMEOUT_MS).emit(
+              EVENTS.MEDIA.LIST,
+              { scope: requested },
+              (error, reply) => {
+                if (error) return complete("errors:connection.timeout")
+                if (!Array.isArray(reply)) {
+                  return complete(typeof reply === "string" ? reply : "errors:media.loadFailed")
+                }
+                list = reply
+                complete(null)
+              },
+            )
           },
         },
       ],
@@ -99,6 +100,7 @@ const ConfigMedia = () => {
         if (!sent) listWaiting.current = false
         if (requested !== latestScope.current) return
         if (error) {
+          setLoadedScope(null)
           setListError(error)
           // A lost connection has its own notice, and the list reloads after it.
           if (socket.connected) toast.error(t(error))
@@ -136,25 +138,23 @@ const ConfigMedia = () => {
   const deleteMedia = (ids: string[]) => {
     if (loadedScope !== latestScope.current) return
     queue.enqueue(
-      ids.map((id) => {
-        let refusal: string | null = null
-
-        return {
-          // The scope makes the server answer with the unfiltered list. Only
-          // there does a missing id mean that the item is gone.
-          send: () => socket.emit(EVENTS.MEDIA.DELETE, { id, scope: "all" }),
-          replies: {
-            [EVENTS.MEDIA.ERROR]: (message) => {
-              if (message !== "errors:media.notFound") return message
-              // This refusal is followed by a list, which confirms nothing.
-              refusal = message
-              return false
+      ids.map((id) => ({
+        send: ({ complete, signal }) => {
+          socket.timeout(ACK_TIMEOUT_MS).emit(
+            EVENTS.MEDIA.DELETE,
+            { id },
+            (error, reply) => {
+              if (signal.aborted) return
+              if (error) return complete("errors:connection.timeout")
+              if (reply !== true) {
+                return complete(typeof reply === "string" ? reply : "errors:media.saveFailed")
+              }
+              setItems((current) => current.filter((item) => item.id !== id))
+              complete(null)
             },
-            [EVENTS.MEDIA.DATA]: (list) =>
-              refusal ?? !list.some((item) => item.id === id),
-          },
-        }
-      }),
+          )
+        },
+      })),
       (summary) => {
         requestMedia()
         if (summary.error) toast.error(describeBatch(t, summary))
@@ -409,7 +409,7 @@ const ConfigMedia = () => {
           </BulkNamePreview>
         }
         confirmLabel={t("manager:bulk.deleteSelected")}
-        confirmDisabled={queue.busy || !selectionActive}
+        confirmDisabled={queue.busy || listUnavailable || !selectionActive}
         onConfirm={handleBulkDelete}
       />
 

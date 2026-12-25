@@ -229,6 +229,7 @@
     "notFound": "Medio no encontrado.",
     "invalidCategory": "Categoría de medio no válida.",
     "invalidId": "El ID del archivo multimedia no es válido.",
+    "loadFailed": "No se pudo cargar la biblioteca multimedia. Inténtalo de nuevo más tarde.",
     "saveFailed": "No se ha podido guardar el archivo multimedia."
   },
   "plugin": {

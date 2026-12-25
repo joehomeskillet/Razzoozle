@@ -205,6 +205,15 @@ pub(crate) mod test_support {
     use tokio::sync::RwLock;
     use tokio::task::JoinHandle;
 
+    /// A database that refuses every query.
+    pub(crate) async fn closed_pool() -> Option<sqlx::PgPool> {
+        let pool = sqlx::postgres::PgPoolOptions::new()
+            .connect_lazy("postgres://localhost/unavailable")
+            .unwrap();
+        pool.close().await;
+        Some(pool)
+    }
+
     pub(crate) async fn empty_registry() -> Arc<RwLock<GameRegistry>> {
         let quiz = Quizz {
             subject: "p1".into(),
