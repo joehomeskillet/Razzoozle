@@ -219,7 +219,9 @@ echo "[verify] graceful shutdown"
 if [[ ${2:-} != --quick ]]; then
   "${compose[@]}" start app
   wait_ready
-  "${compose[@]}" exec -T app test -s /config/state/registry-rust.json
+  rm -f "$TEST_DIR/registry-rust.json"
+  docker cp "$APP_CONTAINER:/config/state/registry-rust.json" "$TEST_DIR/registry-rust.json"
+  [[ -s "$TEST_DIR/registry-rust.json" ]] || die "snapshot missing or empty after restart"
   echo "[verify] snapshot available after restart"
 fi
 

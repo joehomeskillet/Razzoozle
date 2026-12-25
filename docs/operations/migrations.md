@@ -154,7 +154,7 @@ pg_dump -Fc --dbname="${DATABASE_URL:?DATABASE_URL is not set}" --file="$dump" \
 
 ### Docker Deployment
 
-The Docker image (`rust/Dockerfile`) defaults to serving HTTP/WebSocket traffic (`CMD ["razzoozle-server"]`); `main.rs` separates `serve` and `migrate`, so starting the container without running `migrate` first leaves pending migrations unapplied and causes `/readyz` to fail with HTTP 503. The container `HEALTHCHECK` probes `/livez` and stays green.
+The Docker image (`rust/Dockerfile`) defaults to serving HTTP/WebSocket traffic (`CMD ["/usr/local/bin/razzoozle-server"]`); `main.rs` separates `serve` and `migrate`, so starting the container without running `migrate` first leaves pending migrations unapplied and causes `/readyz` to fail with HTTP 503. The container `HEALTHCHECK` probes `/livez` and stays green.
 
 Gate release and traffic on `/readyz` returning HTTP 200 with `"db":"connected"`. Without a database pool the endpoint also returns HTTP 200; [`REQUIRE_DATABASE=1`](configuration.md#require_database) on the `app` service stops the server instead.
 
