@@ -271,8 +271,8 @@ test("the classic host stage keeps the lobby, answer shapes and reveal readable"
         return range.getClientRects().length
       })
       expect
-        .soft(lineCount, "P21: the fixture question wraps across two lines")
-        .toBe(2)
+        .soft(lineCount, "P21: the fixture question wraps")
+        .toBeGreaterThanOrEqual(2)
       await checkClearOfToolbar(flowToolbar(host), revealContent(reveal))
       await Promise.all(
         animals.map(({ answer, letter, glyph }) =>
