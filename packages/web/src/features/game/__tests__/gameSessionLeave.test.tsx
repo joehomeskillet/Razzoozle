@@ -45,6 +45,7 @@ const h = vi.hoisted(() => {
       timeout: () => unknown
     },
     navigate: vi.fn(),
+    gameId: "game-a",
     replaceLocation: vi.fn(),
     toastError: vi.fn(),
     blockerOptions: null as unknown,
@@ -69,7 +70,7 @@ const h = vi.hoisted(() => {
 vi.mock("@tanstack/react-router", () => ({
   createFileRoute: () => (options: object) => options,
   useNavigate: () => h.navigate,
-  useParams: () => ({ gameId: "game-a" }),
+  useParams: () => ({ gameId: h.gameId }),
   useSearch: () => ({}),
   useBlocker: (options: unknown) => {
     h.blockerOptions = options
@@ -330,6 +331,7 @@ beforeEach(() => {
   h.handlers.clear()
   h.socket.connected = true
   h.socket.id = "socket-1"
+  h.gameId = "game-a"
   h.blocker = { status: "idle" }
   h.playerDialog = null
   h.hostDialog = null
@@ -640,6 +642,34 @@ describe("host route", () => {
     receive(EVENTS.MANAGER.UNAUTHORIZED, [])
     expect(sent(EVENTS.MANAGER.GET_CONFIG)).toHaveLength(2)
     expect(h.navigate).not.toHaveBeenCalled()
+  })
+
+  it.each([false, true])("returns to the controlled game after a refusal (store primed: %s)", (primed) => {
+    openRunningGame()
+    h.gameId = "game-b"
+    if (primed) act(() => useManagerStore.getState().setGameId("game-b"))
+    mount(hostRoute)
+    receive("connect")
+    expect(useManagerStore.getState().awaitingSync).toBe(true)
+
+    receive(EVENTS.GAME.RESET, "errors:game.managerAlreadyConnected", "game-b", "game-a")
+    receive(EVENTS.GAME.STATUS, {
+      name: STATUS.SHOW_ROOM,
+      data: { text: "Still in A", inviteCode: "123456" },
+    })
+
+    expect(h.toastError).toHaveBeenCalledExactlyOnceWith("errors:game.managerAlreadyConnected")
+    expect(h.navigate).toHaveBeenCalledExactlyOnceWith({
+      to: "/party/manager/$gameId",
+      params: { gameId: "game-a" },
+      replace: true,
+    })
+    expect(useManagerStore.getState().gameId).toBe("game-a")
+    expect(useManagerStore.getState().status?.data).toMatchObject({ text: "Still in A" })
+    expect(useManagerStore.getState().awaitingSync).toBe(false)
+    h.socket.emit.mockClear()
+    act(() => vi.advanceTimersByTime(5_000))
+    expect(sent(EVENTS.MANAGER.RECONNECT)).toEqual([])
   })
 
   it("leaves once, after the server's answer, and ignores the reset it caused", async () => {

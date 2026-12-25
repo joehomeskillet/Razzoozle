@@ -206,7 +206,9 @@ pub async fn get_quizzes_meta(pool: &Option<PgPool>, me: Option<i64>) -> Vec<ser
 
     let rows: Vec<(String, String, Option<bool>, i32, Vec<i64>)> =
         match sqlx::query_as(
-            "SELECT q.id, q.subject, q.archived, jsonb_array_length(COALESCE(q.questions, '[]')) as question_count, \
+            "SELECT q.id, q.subject, q.archived, \
+             CASE WHEN jsonb_typeof(q.questions) = 'array' \
+                  THEN jsonb_array_length(q.questions) ELSE 0 END as question_count, \
              COALESCE(array_agg(ql.label_id) FILTER (WHERE ql.label_id IS NOT NULL), ARRAY[]::bigint[]) as label_ids \
              FROM quizzes q \
              LEFT JOIN quiz_labels ql ON q.id = ql.quiz_id \
@@ -589,6 +591,46 @@ mod tests {
 
     async fn disposable_pool() -> sqlx::PgPool {
         crate::migrate::tests::disposable_test_pool().await
+    }
+
+    #[tokio::test]
+    #[ignore = "requires disposable PostgreSQL"]
+    async fn quiz_metadata_counts_arrays_alongside_legacy_non_arrays() {
+        let pool = disposable_pool().await;
+        let prefix = format!("quiz-meta-{}", uuid::Uuid::new_v4());
+        let owner = crate::db::users::create_user(&pool, &prefix, "test-only", "user")
+            .await
+            .unwrap();
+        let scoped = Some(pool.clone());
+        let quizzes = [
+            ("array", serde_json::json!([{}, {}]), 2),
+            ("null", serde_json::json!(null), 0),
+            ("object", serde_json::json!({"legacy": true}), 0),
+            ("scalar", serde_json::json!(42), 0),
+        ];
+        let mut expected = Vec::new();
+        for (name, questions, count) in quizzes {
+            let id = format!("{prefix}-{name}");
+            create_quiz(&scoped, &id, name, questions, None, Some(owner))
+                .await
+                .unwrap();
+            expected.push(serde_json::json!({
+                "id": id, "subject": name, "archived": false, "questionCount": count, "labelIds": [],
+            }));
+        }
+
+        let actual = get_quizzes_meta(&scoped, Some(owner)).await;
+        for row in &expected {
+            delete_quiz(&scoped, row["id"].as_str().unwrap(), Some(owner))
+                .await
+                .unwrap();
+        }
+        sqlx::query("DELETE FROM users WHERE id = $1")
+            .bind(owner)
+            .execute(&pool)
+            .await
+            .unwrap();
+        assert_eq!(actual, expected);
     }
 
     #[tokio::test]

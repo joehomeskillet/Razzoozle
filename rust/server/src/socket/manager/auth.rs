@@ -204,10 +204,30 @@ pub(in crate::socket) async fn reconnect_session(
 
     let claim_manager = reconnect_claims_manager(display_only, same_socket, previous_manager_alive);
 
+    if claim_manager {
+        // Old-room broadcasts must finish before the new snapshot goes out.
+        super::games_list::detach_from_other_games(socket, &registry, game_id);
+    } else if let Some(other) = registry.get_game_by_socket_id(&socket_id) {
+        let other = other.lock().unwrap();
+        if other.game_id != game_id && other.manager_socket_id == socket_id {
+            socket
+                .emit(
+                    constants::game::RESET,
+                    &(
+                        "errors:game.managerAlreadyConnected",
+                        game_id,
+                        other.game_id.as_str(),
+                    ),
+                )
+                .ok();
+            return;
+        }
+    }
+
     // Pre-#959 host dual-tab got hard RESET managerAlreadyConnected and
     // never joined display:{gameId} — so no live experience + no 939B
-    // resend. Satellite and non-claiming host now fall through to the
-    // display-room join + envelope resend below.
+    // resend. A satellite or a non-claiming host without another game
+    // falls through to the display-room join + envelope resend below.
     if !claim_manager && !display_only && previous_manager_alive {
         // Host second view: do not steal the manager slot; still join
         // display rooms so the garden envelope reaches this socket.
@@ -238,7 +258,6 @@ pub(in crate::socket) async fn reconnect_session(
         game.console_detached_at_ms = None;
         drop(game);
         registry.reactivate_game(game_id.to_owned());
-        super::games_list::detach_from_other_games(socket, &registry, game_id);
     }
 }
 
@@ -251,6 +270,7 @@ mod tests {
         use crate::socket::status_emit::tests::PollingSocketClient;
         use crate::socket::test_support::{empty_registry, AbortOnDrop};
         use razzoozle_protocol::quizz::Quizz;
+        use razzoozle_protocol::status::{GameStatus, ShowRoomData};
         use std::sync::Arc;
         use tokio::sync::RwLock;
 
@@ -292,7 +312,7 @@ mod tests {
             satellite_token: None,
             user_cache: Arc::new(RwLock::new(None)),
         };
-        let reconnect = |id| serde_json::json!({"gameId": id});
+        let reconnect = |id: &str| serde_json::json!({"gameId": id});
         reconnect_session(&sockets[0], &ctx, &reconnect(&game_a)).await;
         clients[0].poll_events().await;
         let (a, b) = {
@@ -302,33 +322,77 @@ mod tests {
                 reg.get_game_by_id(&game_b).unwrap(),
             )
         };
-        for has_control in [false, true] {
-            if has_control {
-                sockets[1].clone().disconnect().unwrap();
-            }
-            reconnect_session(&sockets[0], &ctx, &reconnect(&game_b)).await;
-            let events = clients[0].poll_events().await;
-            let (_, reply) = events
-                .iter()
-                .find(|(event, _)| event == constants::manager::SUCCESS_RECONNECT)
-                .unwrap();
-            assert_eq!(reply["hasControl"], has_control);
+        let socket_id = sockets[0].id.to_string();
+        reconnect_session(&sockets[0], &ctx, &reconnect(&game_b)).await;
+        status_emit::broadcast_status(
+            &ctx.io,
+            &a,
+            &game_a,
+            &GameStatus::ShowRoom(ShowRoomData {
+                text: "Still in A".into(),
+                invite_code: None,
+                team_mode: None,
+            }),
+        );
+        let packets = clients[0].poll_packets().await;
+        let events: Vec<serde_json::Value> = packets
+            .split('\u{1e}')
+            .filter_map(|packet| packet.strip_prefix("42"))
+            .map(|packet| serde_json::from_str(packet).unwrap())
+            .collect();
+        assert_eq!(events.len(), 2, "{packets}");
+        assert_eq!(
+            events[0],
+            serde_json::json!([
+                constants::game::RESET,
+                "errors:game.managerAlreadyConnected",
+                game_b,
+                game_a,
+            ])
+        );
+        assert_eq!(events[1][0], constants::game::STATUS);
+        assert_eq!(events[1][1]["data"]["text"], "Still in A");
+        assert_eq!(
+            b.lock().unwrap().manager_socket_id,
+            sockets[1].id.to_string()
+        );
+        {
             let a = a.lock().unwrap();
-            let b = b.lock().unwrap();
-            let socket_id = sockets[0].id.to_string();
-            assert_eq!(a.manager_socket_id == socket_id, !has_control);
-            assert_eq!(a.manager_session.is_some(), !has_control);
-            assert_eq!(
-                sockets[0]
-                    .rooms()
-                    .unwrap()
-                    .iter()
-                    .any(|room| room == game_a.as_str()),
-                !has_control
-            );
-            assert_eq!(b.manager_socket_id == socket_id, has_control);
+            assert_eq!(a.manager_socket_id, socket_id);
+            assert!(a.manager_session.is_some());
         }
-        socket_role::release(&sockets[0].id.to_string());
+        let display_a = format!("display:{game_a}");
+        let display_b = format!("display:{game_b}");
+        let rooms = sockets[0].rooms().unwrap();
+        assert!(rooms.iter().any(|room| room == game_a.as_str()));
+        assert!(rooms.iter().any(|room| room == display_a.as_str()));
+        assert!(!rooms.iter().any(|room| room == game_b.as_str()));
+        assert!(!rooms.iter().any(|room| room == display_b.as_str()));
+
+        sockets[1].clone().disconnect().unwrap();
+        let socket = sockets[0].clone();
+        status_emit::set_reconnect_join_hook(
+            &game_b,
+            Arc::new(move || {
+                let rooms = socket.rooms().unwrap();
+                assert!(!rooms.iter().any(|room| room == game_a.as_str()));
+                assert!(!rooms.iter().any(|room| room == display_a.as_str()));
+                let a = a.lock().unwrap();
+                assert!(a.manager_socket_id.is_empty());
+                assert!(a.manager_session.is_none());
+            }),
+        );
+        reconnect_session(&sockets[0], &ctx, &reconnect(&game_b)).await;
+        status_emit::clear_reconnect_join_hook(&game_b);
+        let events = clients[0].poll_events().await;
+        let (_, reply) = events
+            .iter()
+            .find(|(event, _)| event == constants::manager::SUCCESS_RECONNECT)
+            .unwrap();
+        assert_eq!(reply["gameId"], game_b);
+        assert_eq!(reply["hasControl"], true);
+        assert_eq!(b.lock().unwrap().manager_socket_id, socket_id);
+        socket_role::release(&socket_id);
     }
 
     /// After a network drop the server can still hold the host's old connection.

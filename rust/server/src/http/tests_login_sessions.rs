@@ -110,6 +110,52 @@ async fn concurrent_logins_keep_the_account_session_cap() {
 }
 
 #[tokio::test]
+#[ignore = "requires disposable PostgreSQL"]
+async fn concurrent_database_sessions_keep_the_account_session_cap() {
+    use std::time::Duration;
+
+    let (pool, _, user_id, _) = setup().await;
+    for _ in 0..30 {
+        users::mint_session(&pool, user_id, 7).await.unwrap();
+    }
+    age_all_sessions(&pool, user_id).await;
+
+    let mut hold = pool.begin().await.unwrap();
+    sqlx::query("SELECT id FROM users WHERE id = $1 FOR NO KEY UPDATE")
+        .bind(user_id)
+        .execute(&mut *hold)
+        .await
+        .unwrap();
+    // This lock is compatible with the INSERT's foreign key check. Only
+    // open_session's account lock should keep these calls waiting.
+    let openings = async {
+        tokio::join!(
+            users::open_session(&pool, user_id, 7, &[], &[]),
+            users::open_session(&pool, user_id, 7, &[], &[]),
+            users::open_session(&pool, user_id, 7, &[], &[]),
+        )
+    };
+    tokio::pin!(openings);
+    let early = tokio::time::timeout(Duration::from_secs(1), &mut openings).await;
+    hold.rollback().await.unwrap();
+    let waited = early.is_err();
+    let (first, second, third) = match early {
+        Ok(results) => results,
+        Err(_) => openings.await,
+    };
+    let kept = count_sessions(&pool, user_id).await;
+    delete_user(&pool, user_id).await;
+    assert!(
+        waited,
+        "session openings bypassed the database account lock"
+    );
+    assert_eq!(kept, 30);
+    assert!([first, second, third]
+        .into_iter()
+        .all(|result| result.unwrap().is_some()));
+}
+
+#[tokio::test]
 #[ignore] // Runs only when TEST_DATABASE_URL is set
 async fn logins_elsewhere_keep_the_session_that_hosts_a_game() {
     let (pool, mut state, user_id, username) = setup().await;

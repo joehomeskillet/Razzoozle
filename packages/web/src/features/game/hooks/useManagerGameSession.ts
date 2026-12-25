@@ -20,7 +20,7 @@ interface ManagerGameSessionOptions {
   // What to do when the server pushes a full GAME.RESET. Defaults to clearing
   // the in-memory status + question state (the pure-display behaviour). The
   // host route overrides this to navigate back to its dashboard.
-  onReset?: (_message: string, _endedGameId?: string) => void
+  onReset?: (_message: string, _endedGameId?: string, _retainedGameId?: string) => void
   // When true, also fire MANAGER.RECONNECT immediately on mount if the socket
   // is already connected (in-app navigation that skips a fresh `connect`).
   reconnectIfConnected?: boolean
@@ -147,9 +147,9 @@ export const useManagerGameSession = (
   // the lobby is mounted.
   useEvent(EVENTS.GAME.TOTAL_PLAYERS, setTotalPlayers)
 
-  useEvent(EVENTS.GAME.RESET, (message, endedGameId) => {
+  useEvent(EVENTS.GAME.RESET, (message, endedGameId, retainedGameId) => {
     if (onReset) {
-      onReset(message, endedGameId)
+      onReset(message, endedGameId, retainedGameId)
 
       return
     }
