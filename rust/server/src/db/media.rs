@@ -4,8 +4,10 @@ use std::collections::HashMap;
 
 /// Get media usage mapping from all quizzes.
 /// Returns HashMap<media_url, Vec<MediaUsageEntry>> for all questions with media.
-/// Includes archived quizzes. Returns empty map if pool is None or query fails.
-async fn get_media_usage_batch(pool: &PgPool) -> HashMap<String, Vec<MediaUsageEntry>> {
+/// Includes archived quizzes. A failed query leaves the usage unknown.
+async fn get_media_usage_batch(
+    pool: &PgPool,
+) -> Result<HashMap<String, Vec<MediaUsageEntry>>, String> {
     let usage_with_urls: Vec<(String, String, String, i32, String)> = match sqlx::query_as(
         "SELECT q.id, COALESCE(q.subject,''), COALESCE(obj->>'question',''), \
                 (ord - 1)::int4 AS question_index, \
@@ -21,7 +23,7 @@ async fn get_media_usage_batch(pool: &PgPool) -> HashMap<String, Vec<MediaUsageE
         Ok(rows) => rows,
         Err(e) => {
             tracing::warn!("Failed to fetch media usage from quizzes: {}", e);
-            return HashMap::new();
+            return Err("errors:media.loadFailed".to_string());
         }
     };
 
@@ -41,7 +43,7 @@ async fn get_media_usage_batch(pool: &PgPool) -> HashMap<String, Vec<MediaUsageE
         usage_map.entry(media_url).or_default().push(entry);
     }
 
-    usage_map
+    Ok(usage_map)
 }
 
 /// Load media assets from the database.
@@ -141,7 +143,7 @@ pub async fn get_media_list(
     let label_map = super::labels::get_media_label_ids_batch(pool, &media_ids).await;
 
     // Batch-fetch media usage for all media items in one query
-    let usage_map = get_media_usage_batch(pool_ref).await;
+    let usage_map = get_media_usage_batch(pool_ref).await?;
 
     let mut result = Vec::new();
 
@@ -418,6 +420,15 @@ pub async fn hydrate_media_from_pg(pool: &Option<sqlx::PgPool>, config_base: &st
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn unreadable_quiz_usage_does_not_look_like_no_references() {
+        let pool = crate::socket::test_support::closed_pool().await.unwrap();
+        assert_eq!(
+            get_media_usage_batch(&pool).await.unwrap_err(),
+            "errors:media.loadFailed"
+        );
+    }
 
     #[tokio::test]
     async fn delete_without_pool_returns_false_or_zero() {

@@ -1065,14 +1065,19 @@ export interface ClientToServerEvents {
   // Media-manager actions (client -> server, all auth-gated server-side)
   // `scope` — see EVENTS.CATALOG.LIST above (same own | global | all filter).
   [EVENTS.MEDIA.LIST]: (
-    _payload?: { scope?: "own" | "global" | "all" },
+    ...args:
+      | [_payload?: { scope?: "own" | "global" | "all" }]
+      | [_payload: { scope: "own" | "global" | "all" }, _ack: (reply: MediaMeta[] | string) => void]
   ) => void
-  [EVENTS.MEDIA.UPLOAD]: (_payload: unknown) => void
-  // The scope applies to the refreshed list the server answers with.
-  [EVENTS.MEDIA.DELETE]: (_payload: {
-    id: string
-    scope?: "own" | "global" | "all"
-  }) => void
+  [EVENTS.MEDIA.UPLOAD]: (
+    ...args: [_payload: unknown] | [_payload: unknown, _ack: (reply: true | string) => void]
+  ) => void
+  // The scope applies to the refreshed list for clients without an ack.
+  [EVENTS.MEDIA.DELETE]: (
+    ...args:
+      | [_payload: { id: string; scope?: "own" | "global" | "all" }]
+      | [_payload: { id: string }, _ack: (reply: true | string) => void]
+  ) => void
 
   // Per-user external AI credentials (client -> server, require_user — every
   // user manages only their own keys, never admin-only).

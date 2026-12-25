@@ -33,27 +33,35 @@ impl RateState {
     }
 }
 
-/// Makes room for one more key in a PIN table. If too few entries have expired, the
-/// oldest go as well: refusing new keys would let one flood lock out every student.
-/// At least a tenth is free afterwards, so a flood does not scan the table every time.
-fn make_room(map: &mut HashMap<String, RateState>, now: u64) {
+/// Reclaims expired entries and then the oldest non-blocked entries. Reserving
+/// up to a tenth of capacity avoids scanning again for each new key.
+fn make_room(map: &mut HashMap<String, RateState>, now: u64, blocked_at: i32) -> bool {
     if map.len() < PIN_RATE_MAX_KEYS {
-        return;
+        return true;
     }
     map.retain(|_, state| now.saturating_sub(state.window_start_ms) <= PIN_RATE_WINDOW_MS);
     let mut excess = map
         .len()
         .saturating_sub(PIN_RATE_MAX_KEYS - PIN_RATE_MAX_KEYS / 10);
     if excess == 0 {
-        return;
+        return true;
     }
-    let mut starts: Vec<u64> = map.values().map(|state| state.window_start_ms).collect();
+    let mut starts: Vec<u64> = map
+        .values()
+        .filter(|state| state.count < blocked_at)
+        .map(|state| state.window_start_ms)
+        .collect();
+    excess = excess.min(starts.len());
+    if excess == 0 {
+        return map.len() < PIN_RATE_MAX_KEYS;
+    }
     let cutoff = *starts.select_nth_unstable(excess - 1).1;
     map.retain(|_, state| {
-        let evict = excess > 0 && state.window_start_ms <= cutoff;
+        let evict = excess > 0 && state.count < blocked_at && state.window_start_ms <= cutoff;
         excess -= usize::from(evict);
         !evict
     });
+    true
 }
 
 /// Rate limiter for solo API, auth attempts, and public question submissions
@@ -220,8 +228,8 @@ impl RateLimiter {
     pub fn check_pin_client_rate(&self, key: &str) -> bool {
         let now = get_now_ms();
         if let Ok(mut map) = self.pin_check_by_client.lock() {
-            if !map.contains_key(key) {
-                make_room(&mut map, now);
+            if !map.contains_key(key) && !make_room(&mut map, now, PIN_CHECK_RATE_MAX_PER_CLIENT) {
+                return false;
             }
             let entry = map.entry(key.to_string()).or_insert_with(RateState::new);
             if now.saturating_sub(entry.window_start_ms) > PIN_RATE_WINDOW_MS {
@@ -245,14 +253,20 @@ impl RateLimiter {
     pub fn check_pin_rate(&self, key: &str, failed: bool) -> bool {
         let now = get_now_ms();
         if let Ok(mut map) = self.pin_by_key.lock() {
+            let entry = map.get(key);
             if !failed {
-                return map.get(key).is_none_or(|entry| {
-                    now.saturating_sub(entry.window_start_ms) > PIN_RATE_WINDOW_MS
-                        || entry.count <= PIN_RATE_MAX_PER_CLIENT
-                });
+                if let Some(entry) = entry {
+                    return now.saturating_sub(entry.window_start_ms) > PIN_RATE_WINDOW_MS
+                        || entry.count <= PIN_RATE_MAX_PER_CLIENT;
+                }
+                return map.len() < PIN_RATE_MAX_KEYS
+                    || map.values().any(|entry| {
+                        now.saturating_sub(entry.window_start_ms) > PIN_RATE_WINDOW_MS
+                            || entry.count <= PIN_RATE_MAX_PER_CLIENT
+                    });
             }
-            if !map.contains_key(key) {
-                make_room(&mut map, now);
+            if entry.is_none() && !make_room(&mut map, now, PIN_RATE_MAX_PER_CLIENT + 1) {
+                return false;
             }
             let entry = map.entry(key.to_string()).or_insert_with(RateState::new);
 
@@ -481,6 +495,56 @@ mod tests {
             assert!(stored() <= PIN_RATE_MAX_KEYS);
         }
         assert!(!limiter.check_pin_rate("student", false));
+    }
+
+    #[test]
+    fn a_full_pin_table_preserves_its_oldest_active_block() {
+        let limiter = RateLimiter::new();
+        for _ in 0..=PIN_RATE_MAX_PER_CLIENT {
+            limiter.check_pin_rate("blocked", true);
+        }
+        limiter
+            .pin_by_key
+            .lock()
+            .unwrap()
+            .get_mut("blocked")
+            .unwrap()
+            .window_start_ms -= PIN_RATE_WINDOW_MS / 2;
+        for i in 1..PIN_RATE_MAX_KEYS {
+            assert!(limiter.check_pin_rate(&format!("pin-{i}"), true));
+        }
+
+        assert!(limiter.check_pin_rate("new", true));
+        assert!(!limiter.check_pin_rate("blocked", false));
+    }
+
+    #[test]
+    fn pin_tables_refuse_new_keys_when_every_entry_is_actively_blocked() {
+        let limiter = RateLimiter::new();
+        for (table, blocked_count) in [
+            (&limiter.pin_by_key, PIN_RATE_MAX_PER_CLIENT + 1),
+            (&limiter.pin_check_by_client, PIN_CHECK_RATE_MAX_PER_CLIENT),
+        ] {
+            let now = get_now_ms();
+            table.lock().unwrap().extend((0..PIN_RATE_MAX_KEYS).map(|i| {
+                (
+                    i.to_string(),
+                    RateState { count: blocked_count, window_start_ms: now },
+                )
+            }));
+        }
+
+        assert!(!limiter.check_pin_rate("new", false));
+        assert!(!limiter.check_pin_rate("new", true));
+        assert!(!limiter.check_pin_client_rate("new"));
+        for table in [&limiter.pin_by_key, &limiter.pin_check_by_client] {
+            let mut entries = table.lock().unwrap();
+            assert_eq!(entries.len(), PIN_RATE_MAX_KEYS);
+            entries.get_mut("0").unwrap().window_start_ms -= PIN_RATE_WINDOW_MS + 1;
+        }
+        assert!(limiter.check_pin_rate("new", false));
+        assert!(limiter.check_pin_rate("new", true));
+        assert!(limiter.check_pin_client_rate("new"));
     }
 
     #[test]

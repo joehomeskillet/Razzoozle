@@ -606,38 +606,50 @@ mod tests {
     }
 
     async fn test_app() -> axum::Router {
-        let quiz = razzoozle_protocol::quizz::Quizz {
-            subject: "Test".into(),
-            questions: vec![],
-            archived: None,
-            theme_id: None,
-        };
+        solo_test_app("pin-solo", None).await
+    }
+
+    async fn solo_test_app(quiz_id: &str, db_pool: Option<sqlx::PgPool>) -> axum::Router {
+        let quiz: razzoozle_protocol::quizz::Quizz = serde_json::from_value(serde_json::json!({
+            "subject": "Test",
+            "questions": [{
+                "question": "Which answer is correct?", "type": "choice",
+                "answers": ["This one", "The other one"], "solutions": [0], "cooldown": 5, "time": 20
+            }]
+        }))
+        .unwrap();
         let mut registry = GameRegistry::new(&None, quiz.clone()).await;
-        registry.reload_quizzes([("pin-solo".to_string(), quiz)].into());
+        registry.reload_quizzes([(quiz_id.to_string(), quiz)].into());
         super::super::router(AppState {
             registry: Arc::new(RwLock::new(registry)),
-            db_pool: None,
+            db_pool,
             io: socketioxide::SocketIo::builder().build_layer().1,
         })
+    }
+
+    async fn exhaust_pin_budget(app: &axum::Router, assignment: &str, ip: &str) -> i64 {
+        let limit = i64::from(crate::state::PIN_CHECK_RATE_MAX_PER_CLIENT);
+        for student_id in 1..=limit {
+            assert_eq!(
+                send_validate_pin(app, assignment, student_id, ip).await,
+                StatusCode::BAD_REQUEST
+            );
+        }
+        assert_eq!(
+            send_validate_pin(app, assignment, limit + 1, ip).await,
+            StatusCode::TOO_MANY_REQUESTS
+        );
+        limit + 1
     }
 
     /// The student ID comes from the request, so on its own it bounds nothing.
     #[tokio::test]
     async fn validate_pin_bounds_a_client_that_changes_the_student() {
         let app = test_app().await;
-        let limit = i64::from(crate::state::PIN_CHECK_RATE_MAX_PER_CLIENT);
-        for student_id in 1..=limit {
-            assert_eq!(
-                send_validate_pin(&app, "assign-spray", student_id, "198.51.100.90").await,
-                StatusCode::BAD_REQUEST
-            );
-        }
+        let next_student = exhaust_pin_budget(&app, "assign-spray", "198.51.100.90").await;
         assert_eq!(
-            [
-                send_validate_pin(&app, "assign-spray", limit + 1, "198.51.100.90").await,
-                send_validate_pin(&app, "assign-spray", limit + 1, "198.51.100.91").await,
-            ],
-            [StatusCode::TOO_MANY_REQUESTS, StatusCode::BAD_REQUEST]
+            send_validate_pin(&app, "assign-spray", next_student, "198.51.100.91").await,
+            StatusCode::BAD_REQUEST
         );
 
         // The class behind the exhausted address can still play.
@@ -650,17 +662,60 @@ mod tests {
             ),
             (
                 "POST",
-                "solo-score",
-                serde_json::json!({ "playerName": "Alice" }),
+                "practice-score",
+                serde_json::json!({
+                    "playerName": "Alice", "answers": [{ "questionIndex": 0, "answerId": 0 }]
+                }),
             ),
         ] {
             let uri = format!("/api/quizz/pin-solo/{path}");
-            assert_ne!(
+            assert_eq!(
                 send(&app, method, uri, body, "198.51.100.90").await,
-                StatusCode::TOO_MANY_REQUESTS,
+                StatusCode::OK,
                 "{path}"
             );
         }
+    }
+
+    #[tokio::test]
+    #[ignore = "requires a migrated disposable PostgreSQL database in TEST_DATABASE_URL"]
+    async fn ranked_solo_score_succeeds_after_the_pin_budget_is_exhausted() {
+        let pool = sqlx::PgPool::connect(&crate::migrate::tests::test_database_url())
+            .await
+            .unwrap();
+        let quiz_id = format!("pin-solo-{}", uuid::Uuid::new_v4().simple());
+        sqlx::query(
+            "INSERT INTO quizzes (id, subject, questions) VALUES ($1, 'PIN quota test', '[]')",
+        )
+        .bind(&quiz_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+        let app = solo_test_app(&quiz_id, Some(pool.clone())).await;
+        let ip = "198.51.100.93";
+        exhaust_pin_budget(&app, &quiz_id, ip).await;
+
+        let status = send(
+            &app,
+            "POST",
+            format!("/api/quizz/{quiz_id}/solo-score"),
+            serde_json::json!({
+                "playerName": "Alice", "answers": [{ "questionIndex": 0, "answerId": 0 }]
+            }),
+            ip,
+        )
+        .await;
+        sqlx::query("DELETE FROM solo_results WHERE quiz_id = $1")
+            .bind(&quiz_id)
+            .execute(&pool)
+            .await
+            .unwrap();
+        sqlx::query("DELETE FROM quizzes WHERE id = $1")
+            .bind(&quiz_id)
+            .execute(&pool)
+            .await
+            .unwrap();
+        assert_eq!(status, StatusCode::OK, "solo-score");
     }
 
     /// More attempts than the failure budget allows: nothing was counted, so nothing stored.

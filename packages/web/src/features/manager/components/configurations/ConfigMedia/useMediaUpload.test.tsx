@@ -3,6 +3,7 @@ import { act } from "react"
 import { afterEach, expect, it, vi } from "vitest"
 
 import {
+  acknowledge,
   FakeFileReader,
   mountHook,
   reply,
@@ -36,21 +37,21 @@ it("sends only formats the server accepts", async () => {
 
   expect(toast.error).toHaveBeenCalledExactlyOnceWith("manager:media.unsupported")
   expect(sent(EVENTS.MEDIA.UPLOAD)).toEqual([expect.objectContaining({ filename: "a.png" })])
-  await reply(EVENTS.MEDIA.UPLOAD_SUCCESS)
-  await reply(EVENTS.MEDIA.DATA, [])
+  await acknowledge(EVENTS.MEDIA.UPLOAD, true)
   expect(toast.success).toHaveBeenCalledExactlyOnceWith("manager:media.uploaded")
   expect(media().uploading).toBe(false)
 })
 
-it("counts a stored file as uploaded although its list could not be read", async () => {
+it("counts only upload acknowledgements and reports a partial batch", async () => {
   const media = await mountHook(useUpload)
   await upload(media, png("a.png"), png("b.png"))
   await reply(EVENTS.MEDIA.UPLOAD_SUCCESS, { url: "/media/generated/a-1.webp" })
   await reply(EVENTS.MEDIA.ERROR, "errors:media.loadFailed")
+  expect(sent(EVENTS.MEDIA.UPLOAD)).toHaveLength(1)
+  await acknowledge(EVENTS.MEDIA.UPLOAD, true)
   await vi.waitFor(() => expect(sent(EVENTS.MEDIA.UPLOAD)).toHaveLength(2))
 
-  // Without a confirmation the same kind of reply is a refusal.
-  await reply(EVENTS.MEDIA.ERROR, "errors:media.saveFailed")
+  await acknowledge(EVENTS.MEDIA.UPLOAD, "errors:media.saveFailed")
   expect(media().uploading).toBe(false)
   expect(toast.success).not.toHaveBeenCalled()
   expect(toast.error).toHaveBeenCalledExactlyOnceWith(
