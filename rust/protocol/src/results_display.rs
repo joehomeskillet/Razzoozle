@@ -152,6 +152,10 @@ pub struct PlayerAnswerRecord {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub response_ms: Option<i32>,
+    // The round's verdict for a submitted answer. Absent in legacy results.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub correct: Option<bool>,
 }
 
 /// A question with all player answers for that question.

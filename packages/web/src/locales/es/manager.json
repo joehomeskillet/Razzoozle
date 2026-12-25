@@ -158,7 +158,7 @@
       "points": "Puntos",
       "totalPoints": "Puntos totales",
       "rank": "Puesto",
-      "questionNo": "Pregunta",
+      "questionNo": "N.º",
       "question": "Pregunta",
       "responseMs": "Tiempo de respuesta (ms)",
       "yes": "Sí",
@@ -177,7 +177,7 @@
     },
     "export": {
       "csv": "Exportar como CSV",
-      "done": "CSV descargado",
+      "done": "Archivo descargado",
       "json": "Exportar como JSON"
     },
     "intro": "Consulta partidas anteriores y comparte resultados.",

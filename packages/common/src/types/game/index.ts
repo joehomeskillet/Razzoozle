@@ -99,12 +99,14 @@ export interface PlayerAnswerRecord {
   answerId: number | null
   // Multiple-select selected set; null/absent when not applicable.
   answerIds?: number[] | null
-  // Type-answer submitted text; null/absent when not applicable.
+  // Submitted text or structured answer encoded as JSON; null/absent when not applicable.
   answerText?: string | null
   // Sequencing: ordered item ids; null/absent when not applicable.
   answerOrder?: string[] | null
   // ms from question start to this player's answer; null/absent for no-answer or legacy results.
   responseMs?: number | null
+  // Verdict for a submitted answer; absent in legacy results.
+  correct?: boolean
 }
 
 export type QuestionResult = Question & {

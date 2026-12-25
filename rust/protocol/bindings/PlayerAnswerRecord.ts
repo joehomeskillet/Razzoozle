@@ -21,4 +21,4 @@ answerText?: string,
 /**
  * Milliseconds from question start to answer, or null for legacy results.
  */
-responseMs?: number, };
+responseMs?: number, correct?: boolean, };

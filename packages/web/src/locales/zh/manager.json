@@ -148,7 +148,7 @@
       "points": "分数",
       "totalPoints": "总分",
       "rank": "排名",
-      "questionNo": "题目",
+      "questionNo": "序号",
       "question": "题目",
       "responseMs": "作答时间（毫秒）",
       "yes": "是",
@@ -177,7 +177,7 @@
     },
     "export": {
       "csv": "导出为 CSV",
-      "done": "CSV 已下载",
+      "done": "文件已下载",
       "json": "导出为 JSON"
     },
     "intro": "查看过往游戏并分享结果。",
