@@ -147,17 +147,17 @@
     },
     {
       "type": "drop-pin",
-      "question": "Drop a pin on the capital of France.",
+      "question": "Drop a pin on the letter R in the logo.",
       "media": {
         "type": "image",
         "url": "http://localhost:3000/og-image.webp"
       },
       "hotspots": [
         {
-          "x": 0.2,
-          "y": 0.2,
-          "w": 0.3,
-          "h": 0.3
+          "x": 0.1,
+          "y": 0.42,
+          "w": 0.18,
+          "h": 0.19
         }
       ],
       "hotspotSpace": "image",
