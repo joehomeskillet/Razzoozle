@@ -55,5 +55,49 @@ describe("MatchingDisplay", () => {
     expect(html).toContain("text-center")
     expect(html).toContain("shadow-[var(--shadow-flat)]")
     expect(html).toContain("rounded-[var(--radius-theme)]")
+    expect(html).toContain("min-h-11")
+  })
+
+  it("renders left → right pairs from correctAnswer when the count matches", () => {
+    const html = renderToStaticMarkup(
+      <MatchingDisplay
+        correctMatches={["Welpe", "Fohlen", "Küken"]}
+        correctAnswer="Hund → Welpe · Pferd → Fohlen · Huhn → Küken"
+      />,
+    )
+
+    expect(html).toContain("Correct Matches")
+    expect(html).toContain("Hund → Welpe")
+    expect(html).toContain("Pferd → Fohlen")
+    expect(html).toContain("Huhn → Küken")
+    expect(html).not.toContain(">Welpe<")
+    expect(html).not.toContain(">Fohlen<")
+    expect(html).not.toContain(">Küken<")
+  })
+
+  it("keeps a long unbreakable label inside the chip", () => {
+    const pair = `${"Donaudampfschifffahrt".repeat(6)} → Schiff`
+    const html = renderToStaticMarkup(
+      <MatchingDisplay correctMatches={["Schiff"]} correctAnswer={pair} />,
+    )
+    const chip = html.slice(html.lastIndexOf("<span"), html.indexOf(pair))
+
+    expect(chip).toContain("max-w-full")
+    expect(chip).toContain("wrap-anywhere")
+  })
+
+  it("falls back to correctMatches when a label contains the pair separator", () => {
+    const html = renderToStaticMarkup(
+      <MatchingDisplay
+        correctMatches={["Welpe · klein", "Fohlen"]}
+        correctAnswer="Hund → Welpe · klein · Pferd → Fohlen"
+      />,
+    )
+
+    expect(html).toContain("Welpe · klein")
+    expect(html).toContain(">Fohlen<")
+    expect(html).not.toContain("Hund → Welpe")
+    expect(html).not.toContain("Pferd → Fohlen")
+    expect(html).not.toContain(">klein<")
   })
 })

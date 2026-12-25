@@ -23,6 +23,7 @@ import {
   SoloAutoAdvance,
   SoloResultAutoAdvance,
 } from "@razzoozle/web/features/game/components/solo/SoloAutoAdvance"
+import { getSoloSubmitErrorContent } from "@razzoozle/web/features/game/components/solo/soloSubmitError"
 
 // ─────────────────────────────────────────────────────────────────────────
 // Error screen for closed/invalid assignments
@@ -115,6 +116,7 @@ const AssignmentPlayPage = () => {
     answers,
     error,
     submitError,
+    isSubmittingScore,
     loadQuiz,
     setPlayerName,
     setAssignmentId,
@@ -253,36 +255,36 @@ const AssignmentPlayPage = () => {
 
   // ─ Finished
   if (phase === "finished") {
-    // #471: the score POST came back rejected (deadline/attempt limit) or
-    // never reached the server — don't show the local result as if the submit
-    // had landed; tell the player what happened. A network failure offers a
-    // retry, a definitive rejection does not.
+    // finishGame clears submitError as soon as a retry starts. Until the
+    // response arrives, keep the result screen (and its replay) hidden so a
+    // second run cannot drop the in-flight submission.
+    if (isSubmittingScore) {
+      return (
+        <section
+          role="status"
+          className="flex min-h-dvh flex-col items-center justify-center gap-4 bg-field-cream"
+        >
+          <Loader className="h-20" />
+          <p className="text-xl font-bold text-field-ink">{t("game:sending")}</p>
+        </section>
+      )
+    }
+
+    // #471: the score POST was rejected or never reached the server. Same
+    // mapping as free solo: retry on network, 429 and 503; a definitive
+    // rejection (including 403) does not offer a retry.
     if (submitError) {
-      const title =
-        submitError.kind === "network"
-          ? t("errors:game.submitNetworkTitle", { defaultValue: "Abgabe nicht gesendet" })
-          : t("errors:game.submitRejectedTitle", { defaultValue: "Abgabe nicht angenommen" })
-      const message =
-        submitError.kind === "network"
-          ? t("errors:game.submitNetworkMessage", {
-              defaultValue:
-                "Deine Abgabe ist nicht angekommen. Prüfe deine Verbindung und versuche es noch einmal.",
-            })
-          : submitError.reason === "deadline"
-            ? t("errors:game.submitDeadlinePassed", { defaultValue: "Die Abgabefrist ist abgelaufen." })
-            : submitError.reason === "attemptLimit"
-              ? t("errors:game.submitAttemptLimitReached", {
-                  defaultValue: "Du hast schon so oft abgegeben, wie erlaubt ist.",
-                })
-              : t("errors:game.submitRejectedOther", {
-                  defaultValue: "Deine Abgabe wurde nicht angenommen.",
-                })
+      const submitErrorContent = getSoloSubmitErrorContent(submitError)
 
       return (
         <AssignmentErrorScreen
-          title={title}
-          message={message}
-          onRetry={submitError.kind === "network" ? () => void finishGame(assignment.quizzId) : undefined}
+          title={t(submitErrorContent.titleKey)}
+          message={t(submitErrorContent.messageKey)}
+          onRetry={
+            submitErrorContent.canRetry
+              ? () => void finishGame(assignment.quizzId)
+              : undefined
+          }
           retryLabel={t("errors:game.submitRetry", { defaultValue: "Erneut senden" })}
         />
       )
