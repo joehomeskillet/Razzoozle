@@ -55,6 +55,7 @@
     "duplicate": "Duplicar «{{name}}»",
     "duplicated": "Cuestionario duplicado",
     "export": "Exportar «{{name}}» como JSON",
+    "exportMenu": "Exportar",
     "exported": "Cuestionario exportado como JSON",
     "edit": "Editar «{{name}}»",
     "import": "Importar cuestionario desde JSON o CSV",
@@ -154,7 +155,8 @@
       "question": "Pregunta",
       "responseMs": "Tiempo de respuesta (ms)",
       "yes": "Sí",
-      "no": "No"
+      "no": "No",
+      "label": "Tabla de jugadores"
     },
     "playerCount": "{{count}} jugador(es)",
     "timeLimitSuffix": "s de tiempo límite",

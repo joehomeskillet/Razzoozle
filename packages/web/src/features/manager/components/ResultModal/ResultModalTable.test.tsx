@@ -1,14 +1,21 @@
 // Renders the real ResultModalTable through ResultModalProvider.
-// Vitest runs in node, so markup comes from the server renderer.
+// Vitest runs in node, so markup comes from the server renderer. Only the
+// scroll test mounts the table, on the repository's DOM shim.
 
 import type { GameResult } from "@razzoozle/common/types/game"
+import {
+  createDomDocument,
+  type DomElement,
+} from "@razzoozle/web/experiences/shared/test-utils/dom-shim"
 import { ResultModalProvider } from "@razzoozle/web/features/manager/contexts/result-modal-context"
 import ResultModalTable from "@razzoozle/web/features/manager/components/ResultModal/ResultModalTable"
 import managerDe from "@razzoozle/web/locales/de/manager.json"
 import { createInstance } from "i18next"
+import { act } from "react"
+import { createRoot } from "react-dom/client"
 import { renderToStaticMarkup } from "react-dom/server"
 import { I18nextProvider } from "react-i18next"
-import { describe, expect, it } from "vitest"
+import { afterEach, describe, expect, it, vi } from "vitest"
 
 type ScoreRow = {
   name: string
@@ -40,7 +47,7 @@ const makeResult = (rows: readonly ScoreRow[]): GameResult => ({
   ],
 })
 
-const renderTable = async (result: GameResult) => {
+const tableElement = async (result: GameResult) => {
   const i18n = createInstance()
 
   await i18n.init({
@@ -50,13 +57,66 @@ const renderTable = async (result: GameResult) => {
     resources: { de: { manager: managerDe } },
   })
 
-  return renderToStaticMarkup(
+  return (
     <I18nextProvider i18n={i18n}>
       <ResultModalProvider result={result} onClose={() => {}}>
         <ResultModalTable />
       </ResultModalProvider>
-    </I18nextProvider>,
+    </I18nextProvider>
   )
+}
+
+const renderTable = async (result: GameResult) =>
+  renderToStaticMarkup(await tableElement(result))
+
+const mountTable = async (result: GameResult) => {
+  const doc = createDomDocument()
+
+  Object.assign(doc, {
+    createElementNS: (_namespace: string, tag: string) =>
+      doc.createElement(tag),
+    createTextNode: (text: string) => ({ nodeType: 3, nodeValue: text }),
+  })
+  vi.stubGlobal("window", doc.defaultView)
+  vi.stubGlobal("document", doc)
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true)
+
+  const container = doc.createElement("div")
+  const root = createRoot(container as unknown as HTMLElement)
+  const element = await tableElement(result)
+
+  await act(async () => root.render(element))
+
+  return { container, unmount: () => act(async () => root.unmount()) }
+}
+
+type ScrollBox = DomElement & { scrollLeft: number }
+
+const rowGroups = (node: DomElement): ScrollBox[] =>
+  (node.children as DomElement[]).flatMap((child) => {
+    if (child.nodeType !== 1) {
+      return []
+    }
+
+    return child.getAttribute("role") === "rowgroup"
+      ? [child as ScrollBox]
+      : rowGroups(child)
+  })
+
+// Scrolls as the browser does: new position first, then the scroll event.
+const scrollSideways = (target: ScrollBox, scrollLeft: number) => {
+  target.scrollLeft = scrollLeft
+
+  for (const [name, listener] of vi.mocked(target.addEventListener).mock
+    .calls) {
+    if (name === "scroll") {
+      ;(listener as (event: unknown) => void)({
+        type: "scroll",
+        target,
+        timeStamp: 0,
+      })
+    }
+  }
 }
 
 const bodyRows = (markup: string): string[] => {
@@ -95,6 +155,10 @@ const playerLabel = (row: string): string => {
 }
 
 describe("ResultModalTable", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
   it("labels the column Gesamtpunkte and sorts totals descending", async () => {
     // Engine order, not score order. 898 stands before 1796.
     const rows: ScoreRow[] = [
@@ -150,5 +214,94 @@ describe("ResultModalTable", () => {
       "Spieler 1",
     ])
     expect(rendered.map(trailingPoints)).toEqual(["900", "500", "500", "100"])
+  })
+
+  it("scrolls the rows in a named, focusable box below one shared head", async () => {
+    const markup = await renderTable(makeResult([{ name: "Ada", points: 10 }]))
+    const scroller =
+      /<div[^>]*tabindex="0"[^>]*>/.exec(markup)?.[0] ?? "no scroller"
+    const scrollerAt = markup.indexOf(scroller)
+
+    expect(scroller).toContain('role="rowgroup"')
+    expect(scroller).toContain('aria-label="Spielertabelle"')
+    expect(scroller).toContain("overflow-x-auto")
+    expect(scroller).toContain("console-scroll")
+    // The head stays outside the scroller, otherwise it stops being sticky.
+    expect(markup.lastIndexOf('role="columnheader"')).toBeLessThan(scrollerAt)
+    expect(markup.indexOf('role="cell"')).toBeGreaterThan(scrollerAt)
+    // Two boxes, but one table for assistive technology.
+    expect(markup.match(/role="table"/g)).toHaveLength(1)
+    expect(markup.match(/<table[^>]*>/g)).toHaveLength(2)
+    expect(markup.match(/<table[^>]*role="presentation"/g)).toHaveLength(2)
+  })
+
+  it("moves the column titles along when the rows scroll sideways", async () => {
+    const { container, unmount } = await mountTable(
+      makeResult([{ name: "Ada", points: 10 }]),
+    )
+    const [head, scroller] = rowGroups(container)
+
+    if (!head || !scroller) {
+      throw new Error("table needs a head and a body box")
+    }
+
+    scrollSideways(scroller, 84)
+    expect(head.scrollLeft).toBe(84)
+
+    scrollSideways(scroller, 0)
+    expect(head.scrollLeft).toBe(0)
+
+    await unmount()
+  })
+
+  it("keeps a long slider unit inside its column", async () => {
+    const unit = "MikrogrammproKubikmeterLuft"
+    const result = makeResult([{ name: "Ada", points: 10 }])
+    const question = result.questions[0]
+
+    if (!question) {
+      throw new Error("fixture missing question")
+    }
+
+    question.type = "slider"
+    question.unit = unit
+    question.playerAnswers = [{ playerName: "Ada", answerId: 42 }]
+
+    const markup = await renderTable(result)
+    const badge = new RegExp(`<span class="([^"]*)">42 ${unit}</span>`).exec(
+      markup,
+    )
+    const classes = badge?.[1]?.split(" ") ?? []
+
+    // An inline-flex badge grows past the cell, a limited block wraps in it.
+    expect(classes).toContain("max-w-full")
+    expect(classes).toContain("wrap-anywhere")
+  })
+
+  it.each([
+    ["single answers", { answerId: 0 }],
+    ["multiple answers", { answerId: null, answerIds: [0, 1] }],
+  ])("uses no game-stage colors for %s", async (_name, answer) => {
+    const result = makeResult([
+      { name: "Ada", points: 10 },
+      { name: "Bea", points: 0 },
+    ])
+    const question = result.questions[0]
+
+    if (!question) {
+      throw new Error("fixture missing question")
+    }
+
+    question.playerAnswers = [
+      { playerName: "Ada", ...answer },
+      { playerName: "Bea", answerId: 1 },
+    ]
+
+    const markup = await renderTable(result)
+
+    expect(markup).toContain("Falsch")
+    expect(markup).not.toMatch(
+      /answer-[1-4]|answer-text|text-white|state-(correct|wrong)/,
+    )
   })
 })

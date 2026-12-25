@@ -200,7 +200,9 @@
     "tapHint": "Tippe jedes Wort, um seine Wortart zu wählen",
     "disableTokenLabel": "Wort deaktivieren",
     "enableTokenLabel": "Wort aktivieren",
-    "allTokensDisabledError": "Mindestens ein Wort muss aktiv sein"
+    "allTokensDisabledError": "Mindestens ein Wort muss aktiv sein",
+    "tokensOutdated": "Die Wortliste passt nicht mehr zum Satz.",
+    "rebuildTokens": "Wortliste neu bilden"
   },
   "editor": {
     "testPlay": "Probe spielen",
@@ -276,7 +278,12 @@
     "dropZonesTitle": "Trefferzonen löschen?",
     "dropZonesDescription": "Diese Zonen liegen im Seitenrand neben dem Bild und werden gelöscht:",
     "dropZonesConfirm": "Umstellen und löschen",
-    "outOfRange": "{{field}} wurde nicht übernommen. Erlaubt: {{min}} bis {{max}}."
+    "outOfRange": "{{field}} wurde nicht übernommen. Erlaubt: {{min}} bis {{max}}.",
+    "left": "Links",
+    "top": "Oben",
+    "width": "Breite",
+    "height": "Höhe",
+    "percent": "{{value}} %"
   },
   "typeCategory": {
     "basic": "Auswahl",
@@ -337,5 +344,9 @@
     "toleranceRequired": "Eine Toleranz ist nötig.",
     "toleranceNonNegative": "Die Toleranz muss 0 oder grösser sein.",
     "decimalsRange": "Dezimalstellen von 0 bis 6."
+  },
+  "preview": {
+    "zoneCount_one": "{{count}} Zone",
+    "zoneCount_other": "{{count}} Zonen"
   }
 }
