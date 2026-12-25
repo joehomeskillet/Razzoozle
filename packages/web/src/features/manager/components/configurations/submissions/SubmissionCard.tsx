@@ -16,7 +16,7 @@ import {
   rowShellDensity,
 } from "@razzoozle/web/features/manager/components/console"
 import clsx from "clsx"
-import { Check, ChevronDown } from "lucide-react"
+import { ChevronDown } from "lucide-react"
 import type { Dispatch, SetStateAction } from "react"
 import { useTranslation } from "react-i18next"
 import { formatDate } from "./formatDate"
@@ -88,6 +88,8 @@ const SubmissionCard = ({
   const previewOpen = previewId === s.id
   const fullQuestion = fullById(s.id)
   const isPending = s.status === "pending"
+  // While a draft is open, only preview, save and cancel act on this card.
+  const isEditing = isPending && editingId === s.id
 
   return (
     <div
@@ -114,8 +116,9 @@ const SubmissionCard = ({
           )
         })()}
 
-      {isPending && editingId === s.id ? (
+      {isEditing ? (
         <Input
+          autoFocus
           value={editValue}
           onChange={(e) => setEditValue(e.target.value)}
           variant="sm"
@@ -137,7 +140,7 @@ const SubmissionCard = ({
       </p>
 
       <div className="mt-3 flex flex-wrap gap-2">
-        {isPending && (
+        {isPending && !isEditing && (
           <>
             <Button
               variant="primary"
@@ -154,7 +157,8 @@ const SubmissionCard = ({
               size="sm"
               className="min-h-11"
               onClick={handleOpenEdit(s.id, s.question)}
-              aria-expanded={editingId === s.id}
+              // One draft at a time: another card's Edit would replace it.
+              disabled={editingId !== null}
             >
               {t("manager:submissions.edit")}
             </Button>
@@ -181,7 +185,7 @@ const SubmissionCard = ({
           />
         </Button>
 
-        {isPending && editingId === s.id && (
+        {isEditing && (
           <>
             <Button
               variant="primary"
@@ -203,13 +207,13 @@ const SubmissionCard = ({
           </>
         )}
 
-        {isPending && (
+        {isPending && !isEditing && rejectingId !== s.id && (
           <Button
             variant="danger"
             size="sm"
             className="min-h-11"
             onClick={handleOpenReject(s.id)}
-            aria-expanded={rejectingId === s.id}
+            aria-expanded={false}
           >
             {t("manager:submissions.reject")}
           </Button>
@@ -251,7 +255,7 @@ const SubmissionCard = ({
               disabled={busy}
               onClick={handleApproveToCatalog(s.id)}
             >
-              {t("manager:catalog.approveToCatalog")}
+              {t("manager:catalog.saveToCatalog")}
             </Button>
           ) : quizzList.length === 0 ? (
             <p className="text-sm text-[var(--ink-subtle)]">
@@ -264,18 +268,14 @@ const SubmissionCard = ({
                 variant="secondary"
                 size="sm"
                 type="button"
-                className="min-h-11 w-full p-3 font-medium"
-                classNameContent="w-full justify-between gap-2"
+                className="h-auto min-h-11 w-full p-3 font-medium"
+                classNameContent="w-full justify-start"
                 disabled={busy}
                 onClick={handleApprove(s.id, quizz.id)}
               >
-                <span className="min-w-0 truncate text-[var(--ink)]">
+                <span className="min-w-0 text-left break-words text-[var(--ink)]">
                   {quizz.subject}
                 </span>
-                <Check
-                  className="size-5 shrink-0 text-accent-contrast"
-                  aria-hidden
-                />
               </Button>
             ))
           )}
@@ -294,6 +294,7 @@ const SubmissionCard = ({
               {t("manager:submissions.rejectReason.label")}
             </label>
             <textarea
+              autoFocus
               id={`reject-reason-${s.id}`}
               value={rejectReason}
               onChange={(event) => setRejectReason(event.target.value)}
@@ -344,7 +345,7 @@ const SubmissionCard = ({
               }
               title={t("manager:submissions.reject")}
               description={t("manager:submissions.confirmReject")}
-              confirmLabel={t("common:delete")}
+              confirmLabel={t("manager:submissions.reject")}
               onConfirm={handleReject(s.id)}
             />
             <Button
