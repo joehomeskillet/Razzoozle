@@ -936,7 +936,9 @@ pub fn complete_manager_reconnect(
     let status = if authoritative_status_allowed {
         let (name, data) = game.manager_reconnect_status();
         serde_json::json!({ "name": name, "data": data })
-    } else if !status_must_exclude_display_room(game.selected_modes.experience_mode) {
+    } else if game.engine.phase == GamePhase::ShowRoom
+        || !status_must_exclude_display_room(game.selected_modes.experience_mode)
+    {
         classic_display_snapshot(&game)
     } else {
         // Experience displays get their content-free game:experience replay.
@@ -2851,33 +2853,43 @@ pub(crate) mod tests {
     }
 
     #[tokio::test]
-    async fn satellite_classic_lobby_reconnect_sends_pin_and_count_without_roster() {
-        let (client, _io, socket, server) = PollingSocketClient::connect().await;
-        let mut game = flower_game(GamePhase::ShowRoom);
-        game.selected_modes.experience_mode = Some(ExperienceMode::Classic);
-        let mut player = final_result_player("Alice", 0, None);
-        player.client_id = "private-client-id".into();
-        player.identifier_hash = Some("private-identifier-hash".into());
-        game.players.push(player);
-        let game_ref = Arc::new(Mutex::new(game));
+    async fn satellite_lobby_reconnect_sends_pin_and_count_without_roster() {
+        for mode in [
+            ExperienceMode::Classic,
+            ExperienceMode::PyramidClimb,
+            ExperienceMode::FlowerBattle,
+            ExperienceMode::DeepSeaEscape,
+        ] {
+            let (client, _io, socket, server) = PollingSocketClient::connect().await;
+            let mut game = flower_game(GamePhase::ShowRoom);
+            game.selected_modes.experience_mode = Some(mode);
+            let mut player = final_result_player("Alice", 0, None);
+            player.client_id = "private-client-id".into();
+            player.identifier_hash = Some("private-identifier-hash".into());
+            game.players.push(player);
+            let game_ref = Arc::new(Mutex::new(game));
 
-        complete_manager_reconnect(&socket, &game_ref, false, false);
+            complete_manager_reconnect(&socket, &game_ref, false, false);
 
-        let events = client.poll_events().await;
-        let success = events
-            .iter()
-            .find(|(event, _)| event == constants::manager::SUCCESS_RECONNECT)
-            .map(|(_, payload)| payload)
-            .expect("successReconnect event");
-        assert_eq!(
-            success["status"],
-            serde_json::json!({
-                "name": "SHOW_ROOM",
-                "data": { "text": "game:waitingForPlayers", "inviteCode": "INV", "teamMode": null, "totalPlayers": 1 }
-            })
-        );
-        assert_eq!(success["players"], serde_json::json!([]));
-        server.abort();
+            let events = client.poll_events().await;
+            let success = events
+                .iter()
+                .find(|(event, _)| event == constants::manager::SUCCESS_RECONNECT)
+                .map(|(_, payload)| payload)
+                .expect("successReconnect event");
+            assert_eq!(
+                success["status"],
+                serde_json::json!({
+                    "name": "SHOW_ROOM",
+                    "data": { "text": "game:waitingForPlayers", "inviteCode": "INV", "teamMode": null, "totalPlayers": 1 }
+                })
+            );
+            assert_eq!(success["players"], serde_json::json!([]));
+            assert!(!events
+                .iter()
+                .any(|(event, _)| event == constants::experience::TRANSITION));
+            server.abort();
+        }
     }
 
     #[tokio::test]

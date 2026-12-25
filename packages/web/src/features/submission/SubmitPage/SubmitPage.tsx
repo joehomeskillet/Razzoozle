@@ -1,7 +1,6 @@
 import { EVENTS, SUBMISSION_CATEGORIES } from "@razzoozle/common/constants"
 import type { SubmissionCategory } from "@razzoozle/common/constants"
 import { dropEmptyAnswers } from "@razzoozle/common/utils/dropEmptyAnswers"
-import { submissionFormValidator } from "@razzoozle/common/validators/submission"
 import Button from "@razzoozle/web/components/Button"
 import Input from "@razzoozle/web/components/Input"
 import LanguageSwitcher from "@razzoozle/web/components/LanguageSwitcher"
@@ -25,10 +24,15 @@ import QuestionMarksField from "@razzoozle/web/features/submission/QuestionMarks
 import { useThemeStore } from "@razzoozle/web/features/theme/store"
 import logoMark from "@razzoozle/web/assets/logo-mark.svg"
 import { motion, useReducedMotion } from "motion/react"
-import { useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import toast from "react-hot-toast"
 import { useTranslation } from "react-i18next"
 
+import {
+  prepareSubmission,
+  SUBMISSION_ACK_MS,
+  type SubmissionAttempt,
+} from "./submitAttempt"
 import RevealSection from "./RevealSection"
 import SubmitSuccessCard from "./SubmitSuccessCard"
 import {
@@ -95,42 +99,59 @@ const SubmitInner = ({ onReset }: SubmitInnerProps) => {
   // WP-17 — optional public topic category; sibling of the question (not nested
   // in it). "" means "no category" and is simply omitted from the payload.
   const [category, setCategory] = useState<SubmissionCategory | "">("")
-  const [status, setStatus] = useState<"idle" | "success">("idle")
+  const [status, setStatus] = useState<"idle" | "awaiting" | "retry" | "success">("idle")
   const [fieldError, setFieldError] = useState<string | null>(null)
   const [invalidTarget, setInvalidTarget] = useState<InvalidTarget | null>(null)
-  const [awaiting, setAwaiting] = useState(false)
+  const attemptRef = useRef<SubmissionAttempt | null>(null)
+  const awaiting = status === "awaiting"
 
   const isSlider = currentQuestion.type === "slider"
   const isTypeAnswer = currentQuestion.type === "type-answer"
   const isSentenceBuilder = currentQuestion.type === "sentence-builder"
 
-  useEvent(EVENTS.MANAGER.SUBMIT_SUCCESS, () => {
-    setAwaiting(false)
+  useEvent(EVENTS.MANAGER.SUBMIT_SUCCESS, (reply) => {
+    if (!attemptRef.current || reply?.id !== attemptRef.current.id) return
+    attemptRef.current = null
     setStatus("success")
   })
 
-  useEvent(EVENTS.MANAGER.SUBMISSION_ERROR, (message) => {
-    setAwaiting(false)
+  useEvent(EVENTS.MANAGER.SUBMISSION_ERROR, (message: string, id?: string) => {
+    if (!attemptRef.current || id !== attemptRef.current.id) return
+    setStatus("retry")
     toast.error(t(message))
   })
+
+  // A dropped socket reply must not leave the form disabled.
+  useEffect(() => {
+    if (!awaiting) return
+    const timer = window.setTimeout(() => {
+      setStatus((current) => current === "awaiting" ? "retry" : current)
+    }, SUBMISSION_ACK_MS)
+    return () => window.clearTimeout(timer)
+  }, [awaiting])
+
+  const send = (attempt: SubmissionAttempt) => {
+    attemptRef.current = attempt
+    setStatus("awaiting")
+    socket.emit(EVENTS.MANAGER.SUBMIT_QUESTION, attempt)
+  }
 
   const handleSubmit = () => {
     const { id: _id, ...rest } = currentQuestion
     // Trim unfilled answer slots (the editor defaults to four) so a 2–3 answer
     // question doesn't fail validation on the empty trailing slots.
     const question = dropEmptyAnswers(rest)
-    const parsed = submissionFormValidator.safeParse({
+    const prepared = prepareSubmission({
       submittedBy,
       question,
       // WP-17 — include the optional category only when chosen.
       ...(category ? { category } : {}),
     })
 
-    if (!parsed.success) {
-      const firstIssue = parsed.error.issues[0]
-      const target = resolveInvalidTarget(firstIssue.path, firstIssue.message)
+    if (!prepared.ok) {
+      const target = resolveInvalidTarget(prepared.path, prepared.message)
 
-      setFieldError(firstIssue.message)
+      setFieldError(prepared.message)
       setInvalidTarget(target)
 
       // Scroll+focus the first invalid field so the user lands on it. The name
@@ -155,15 +176,14 @@ const SubmitInner = ({ onReset }: SubmitInnerProps) => {
           ?.focus()
       }
 
-      toast.error(t(firstIssue.message))
+      toast.error(t(prepared.message))
 
       return
     }
 
     setFieldError(null)
     setInvalidTarget(null)
-    setAwaiting(true)
-    socket.emit(EVENTS.MANAGER.SUBMIT_QUESTION, parsed.data)
+    send(prepared.body)
   }
 
   const handleReset = () => {
@@ -172,7 +192,7 @@ const SubmitInner = ({ onReset }: SubmitInnerProps) => {
     setStatus("idle")
     setFieldError(null)
     setInvalidTarget(null)
-    setAwaiting(false)
+    attemptRef.current = null
     onReset()
   }
 
@@ -188,6 +208,7 @@ const SubmitInner = ({ onReset }: SubmitInnerProps) => {
   }
 
   const nameInvalid = invalidTarget === "name"
+  const retry = status === "retry" ? attemptRef.current : null
 
   if (status === "success") {
     return (
@@ -388,6 +409,16 @@ const SubmitInner = ({ onReset }: SubmitInnerProps) => {
           {awaiting && <Loader className="size-5 text-white" />}
           <span>{t("submit:form.submitButton")}</span>
         </Button>
+        {retry && (
+          <Button
+            onClick={() => send(retry)}
+            variant="secondary"
+            className="mt-2 min-h-11 w-full rounded-xl xl:mx-auto xl:block xl:max-w-lg"
+            size="md"
+          >
+            {t("submit:form.retryButton")}
+          </Button>
+        )}
       </div>
     </motion.section>
   )

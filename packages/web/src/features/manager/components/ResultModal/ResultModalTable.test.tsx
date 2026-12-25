@@ -159,7 +159,7 @@ describe("ResultModalTable", () => {
     vi.unstubAllGlobals()
   })
 
-  it("labels the column Gesamtpunkte and sorts totals descending", async () => {
+  it("renders both responsive points labels and sorts totals descending", async () => {
     // Engine order, not score order. 898 stands before 1796.
     const rows: ScoreRow[] = [
       { name: "Ada", points: 898 },
@@ -182,7 +182,7 @@ describe("ResultModalTable", () => {
     const rendered = bodyRows(markup)
 
     expect(markup).toContain("Gesamtpunkte")
-    expect(markup).not.toContain(">Punkte<")
+    expect(markup).toContain(">Punkte<")
     expect(rendered.map(trailingPoints)).toEqual([
       "3213",
       "2858",

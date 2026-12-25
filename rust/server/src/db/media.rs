@@ -49,11 +49,12 @@ async fn get_media_usage_batch(pool: &PgPool) -> HashMap<String, Vec<MediaUsageE
 /// Returns empty vec if pool is None or DB query fails.
 /// `me`: None = unfiltered (admin); Some(id) = own rows + is_global.
 /// `scope`: "all" (default) = ($me IS NULL OR owner_id = $me OR is_global = true)
-///          "own" = ($me IS NULL OR owner_id = $me)
+///          "own" = owner_id = $owner_id
 ///          "global" = is_global = true
 pub async fn get_media_list(
     pool: &Option<PgPool>,
     me: Option<i64>,
+    owner_id: i64,
     scope: Option<&str>,
 ) -> Vec<serde_json::Value> {
     let pool_ref = match pool {
@@ -79,10 +80,10 @@ pub async fn get_media_list(
             match sqlx::query_as(
                     "SELECT id, filename, url, size, type, category, source, width, height, uploaded_at \
                      FROM media_assets \
-                     WHERE ($1::bigint IS NULL OR owner_id = $1) \
+                     WHERE owner_id = $1 \
                      ORDER BY uploaded_at DESC"
                 )
-                .bind(me)
+                .bind(owner_id)
                 .fetch_all(pool_ref)
                 .await
                 {

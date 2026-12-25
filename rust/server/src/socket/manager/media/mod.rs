@@ -90,7 +90,8 @@ fn register_list(socket: &SocketRef, ctx: HandlerCtx, scope: Arc<Mutex<&'static 
                     *scope = requested;
                 }
 
-                let media_list = db::get_media_list(&ctx.db_pool, me, requested_scope).await;
+                let media_list =
+                    db::get_media_list(&ctx.db_pool, me, user.user_id, requested_scope).await;
                 socket.emit(constants::media::DATA, &media_list).ok();
             });
         }
@@ -242,7 +243,8 @@ fn register_upload(socket: &SocketRef, ctx: HandlerCtx, scope: Arc<Mutex<&'stati
                 {
                     Ok(_) => {
                         socket.emit(constants::media::UPLOAD_SUCCESS, &()).ok();
-                        let media_list = db::get_media_list(&ctx.db_pool, me, Some(*scope)).await;
+                        let media_list =
+                            db::get_media_list(&ctx.db_pool, me, user.user_id, Some(*scope)).await;
                         socket.emit(constants::media::DATA, &media_list).ok();
                     }
                     Err(e) => {
@@ -303,7 +305,8 @@ fn register_delete(socket: &SocketRef, ctx: HandlerCtx, scope: Arc<Mutex<&'stati
                         socket
                             .emit(constants::media::ERROR, "errors:media.notFound")
                             .ok();
-                        let media_list = db::get_media_list(&ctx.db_pool, me, Some(*scope)).await;
+                        let media_list =
+                            db::get_media_list(&ctx.db_pool, me, user.user_id, Some(*scope)).await;
                         socket.emit(constants::media::DATA, &media_list).ok();
                         return;
                     }
@@ -354,12 +357,14 @@ fn register_delete(socket: &SocketRef, ctx: HandlerCtx, scope: Arc<Mutex<&'stati
                     socket
                         .emit(constants::media::ERROR, "errors:media.notFound")
                         .ok();
-                    let media_list = db::get_media_list(&ctx.db_pool, me, Some(*scope)).await;
+                    let media_list =
+                        db::get_media_list(&ctx.db_pool, me, user.user_id, Some(*scope)).await;
                     socket.emit(constants::media::DATA, &media_list).ok();
                     return;
                 }
 
-                let media_list = db::get_media_list(&ctx.db_pool, me, Some(*scope)).await;
+                let media_list =
+                    db::get_media_list(&ctx.db_pool, me, user.user_id, Some(*scope)).await;
                 socket.emit(constants::media::DATA, &media_list).ok();
             });
         }

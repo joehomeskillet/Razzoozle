@@ -4,6 +4,7 @@ import Button from "@razzoozle/web/components/Button"
 import DateInput from "@razzoozle/web/components/DateInput"
 import Input from "@razzoozle/web/components/Input"
 import DialogPanel from "@razzoozle/web/components/manager/DialogPanel"
+import { ActionFooterCompact } from "@razzoozle/web/components/ui"
 import FilterPill from "@razzoozle/web/components/manager/FilterPill"
 import { EmptyState, SearchField } from "@razzoozle/web/features/manager/components/console"
 import ListRow from "@razzoozle/web/features/manager/components/console/ListRow"
@@ -156,6 +157,12 @@ function mountClasses() {
   return render
 }
 
+function submitDialog(dialog: ComponentProps<typeof DialogPanel>, action: string) {
+  const form = propsOf(dialog.children, "form")
+  expect(propsOf(form.children, Button, (p) => p.children === action).type).toBe("submit")
+  form.onSubmit?.({ preventDefault() {} } as never)
+}
+
 function openStudent(render: ReturnType<typeof mountClasses>, data: Student) {
   const state = createState()
   const renderList = (page = render()) =>
@@ -184,6 +191,24 @@ describe("class management", () => {
   })
 
   afterEach(() => { vi.useRealTimers() })
+
+  it("submits creating and renaming a class from the input form", () => {
+    const render = mountClasses()
+    propsOf(render(), ActionFooterCompact).actions.find((action) => action.key === "classes-create")?.onClick?.()
+    const createDialog = () => propsOf(render(), DialogPanel, (p) => p.titleId === "create-class-dialog-title")
+    expect(createDialog().open).toBe(true)
+    propsOf(createDialog().children, Input).onChange?.({ target: { value: "6a" } } as never)
+    submitDialog(createDialog(), "common:create")
+    expect(mocks.socket.emit).toHaveBeenCalledWith(EVENTS.CLASS.CREATE, { name: "6a" })
+
+    const page = render()
+    propsOf(page, ClassList).onEditClass(class5a)
+    const editDialog = () => propsOf(render(), DialogPanel, (p) => p.titleId === "edit-class-dialog-title")
+    expect(editDialog().open).toBe(true)
+    propsOf(editDialog().children, Input).onChange?.({ target: { value: "5b" } } as never)
+    submitDialog(editDialog(), "common:save")
+    expect(mocks.socket.emit).toHaveBeenCalledWith(EVENTS.CLASS.UPDATE, { id: 1, name: "5b" })
+  })
 
   it("requests an updated list after a rename succeeds", () => {
     const render = mountClasses()
@@ -235,6 +260,7 @@ describe("class management", () => {
 
     const dialog = () => propsOf(render(), AlertDialog, (p) => p.title === "manager:classes.deleteStudentTitle")
     expect(dialog().open).toBe(true)
+    expect(dialog().confirmLabel).toBe("manager:classes.removeStudent")
     mocks.socket.emit.mockClear()
     dialog().onConfirm()
     expect(mocks.socket.emit).toHaveBeenCalledWith(EVENTS.CLASS.REMOVE_FROM_CLASS, {
@@ -262,7 +288,7 @@ describe("class management", () => {
     expect(propsOf(dialog.children, Input, (p) => p.placeholder === "manager:schueler.firstNamePlaceholder").value).toBe("Anna Maria")
     expect(propsOf(dialog.children, Input, (p) => p.placeholder === "manager:schueler.lastNamePlaceholder").value).toBe("Müller")
     expect(propsOf(dialog.children, DateInput).value).toBe(student.birthdate)
-    propsOf(dialog.children, Button, (p) => p.children === "common:save").onClick?.({} as never)
+    submitDialog(dialog, "common:save")
     expect(mocks.socket.emit).not.toHaveBeenCalledWith(EVENTS.CLASS.UPDATE_STUDENT, expect.anything())
     receive(EVENTS.CLASS.STUDENT_UPDATED, {
       id: 7, displayName: student.displayName, firstName: "Anna Maria", lastName: "Müller",
@@ -276,7 +302,7 @@ describe("class management", () => {
     receive(EVENTS.CLASS.STUDENT_UPDATED, { ...student, lastName: "Meier", birthdate: "2014-06-07" })
     propsOf(dialog().children, Input, (p) => p.placeholder === "manager:schueler.firstNamePlaceholder")
       .onChange?.({ target: { value: " Anna " } } as never)
-    propsOf(dialog().children, Button, (p) => p.children === "common:save").onClick?.({} as never)
+    submitDialog(dialog(), "common:save")
     expect(mocks.socket.emit).toHaveBeenCalledWith(EVENTS.CLASS.UPDATE_STUDENT, {
       id: 7, firstName: "Anna",
     })
@@ -287,7 +313,7 @@ describe("class management", () => {
     const dialog = openStudent(render, { id: 7, displayName: "Anna Müller" })
     propsOf(dialog().children, Input, (p) => p.placeholder === "manager:schueler.lastNamePlaceholder")
       .onChange?.({ target: { value: "Meier" } } as never)
-    propsOf(dialog().children, Button, (p) => p.children === "common:save").onClick?.({} as never)
+    submitDialog(dialog(), "common:save")
     expect(mocks.socket.emit).toHaveBeenCalledWith(EVENTS.CLASS.UPDATE_STUDENT, { id: 7, lastName: "Meier" })
   })
 
@@ -298,7 +324,7 @@ describe("class management", () => {
     propsOf(dialog().children, Input, (p) => p.placeholder === "manager:schueler.lastNamePlaceholder")
       .onChange?.({ target: { value: "" } } as never)
     propsOf(dialog().children, DateInput).onChange?.({ target: { value: "" } } as never)
-    propsOf(dialog().children, Button, (p) => p.children === "common:save").onClick?.({} as never)
+    submitDialog(dialog(), "common:save")
     expect(mocks.socket.emit).toHaveBeenCalledWith(EVENTS.CLASS.UPDATE_STUDENT, {
       id: 7, lastName: "", birthdate: null,
     })
@@ -312,7 +338,7 @@ describe("class management", () => {
     const render = mountClasses()
     const dialog = openStudent(render, { ...student, birthdate: null })
     propsOf(dialog().children, DateInput).onChange?.({ target: { value: student.birthdate } } as never)
-    propsOf(dialog().children, Button, (p) => p.children === "common:save").onClick?.({} as never)
+    submitDialog(dialog(), "common:save")
     expect(mocks.socket.emit).toHaveBeenCalledWith(EVENTS.CLASS.UPDATE_STUDENT, { id: 7, birthdate: student.birthdate })
   })
 

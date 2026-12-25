@@ -170,6 +170,9 @@ const createFakeDocument = () => {
         node.children = node.children.filter((other) => other !== child)
         return child
       },
+      replaceChildren: (...children: FakeNode[]) => {
+        node.children = children
+      },
       attrs,
       focus: noop,
       addEventListener: noop,
@@ -337,6 +340,7 @@ describe("display/play reconnect", () => {
     handlers.clear()
     socket.connected = false
     socket.emit.mockClear()
+    navigate.mockClear()
     search.gameId = "game-a"
     location.search = ""
     location.pathname = "/display/play"
@@ -690,18 +694,24 @@ describe("display/play reconnect", () => {
     expect(allText(container)).toContain("Quiz Night")
   })
 
-  it("clears the podium on game:reset even if an incomplete status follows", () => {
+  it("returns to pairing and registers for a new code after the host ends the game", () => {
+    socket.connected = true
+    session.setItem("display.pin", "123456")
+    session.setItem("display.pinGameId", "game-a")
     mount()
     receive(EVENTS.GAME.STATUS, finished)
     paint()
     expect(allText(container)).toContain("Alice")
 
     receive(EVENTS.GAME.RESET, "errors:game.expired")
-    paint()
-    expect(allText(container)).toContain("Waiting for the game")
-    receive(EVENTS.GAME.STATUS, { name: "FINISHED" })
-    paint()
-    expect(allText(container)).toContain("Waiting for the game")
+    expect(navigate).toHaveBeenCalledExactlyOnceWith({ to: "/display", replace: true })
+    expect(session.getItem("display.pin")).toBeNull()
+    expect(session.getItem("display.pinGameId")).toBeNull()
+
+    act(() => root.render(createElement(RegisterPage)))
+    expect(sent(EVENTS.DISPLAY.REGISTER)).toHaveLength(1)
+    receive(EVENTS.DISPLAY.REGISTERED, { code: "ABC123" })
+    expect(allText(container)).toContain("ABC123")
     expect(allText(container)).not.toContain("Alice")
   })
 

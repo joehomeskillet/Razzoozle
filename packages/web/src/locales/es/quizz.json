@@ -7,6 +7,7 @@
   "markAnswerCorrectLabel": "Marcar la respuesta {{label}} como correcta",
   "noQuestionYet": "Aún no hay preguntas",
   "question": {
+    "removeOption": "Quitar opción",
     "addMediaHint": "Añade una imagen, video o audio a tu pregunta",
     "config": {
       "answerTime": "Tiempo de respuesta",
@@ -24,6 +25,7 @@
     "deleteQuestionConfirm": "¿Estás seguro de que quieres eliminar esta pregunta?",
     "inputLabel": "Pregunta",
     "media": {
+      "alt": "Imagen de la pregunta",
       "audio": "Audio",
       "image": "Imagen",
       "video": "Video",
@@ -224,6 +226,11 @@
     "saveFailed": "No se pudo guardar el cuestionario.",
     "invalidField": "Comprueba el valor de este campo.",
     "draftFound": "Borrador local del {{date}}",
+    "draftLocked": "Elige qué hacer con el borrador antes de editar.",
+    "discardDraftTitle": "¿Descartar el borrador?",
+    "discardDraftDescription": "Se eliminará el borrador guardado en este dispositivo.",
+    "discardDraftConfirm": "Descartar borrador",
+    "slideError": "Diapositiva {{index}}: {{message}}",
     "restoreDraft": "Restaurar",
     "conflictTitle": "El cuestionario se modificó en otro lugar",
     "conflictDescription": "Vuelve a cargar la versión actual o sobrescríbela con tus cambios.",

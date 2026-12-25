@@ -40,7 +40,7 @@
       "type": "slider",
       "min": 0,
       "max": 3,
-      "correct": 2.236,
+      "correct": 2.24,
       "step": 0.01,
       "unit": "",
       "cooldown": 5,

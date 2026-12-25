@@ -7,6 +7,7 @@
     "answerPlaceholder": "答案 {{index}}",
     "correctAnswerLabel": "正确答案",
     "submitButton": "提交题目",
+    "retryButton": "重试",
     "section": {
       "name": "你的名字",
       "question": "你的题目",

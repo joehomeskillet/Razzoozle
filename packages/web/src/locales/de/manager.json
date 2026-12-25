@@ -192,7 +192,7 @@
     "submissions": "Vorschläge",
     "media": "Medien",
     "gamemode": "Modus",
-    "achievements": "Achievements",
+    "achievements": "Erfolge",
     "running": "Laufende Spiele",
     "dev": "Dev",
     "klassen": "Klassen",
@@ -475,7 +475,7 @@
   "satellite": {
     "title": "Satelliten-Anzeige",
     "description": "Schliess einen Raspberry Pi oder einen Beamer-PC als grosse Anzeige an. Der Satellit zeigt die Host-Ansicht (Lobby, Fragen, Resultate) auf dem grossen Bildschirm – gesteuert wird das Spiel komplett von deinem Handy. Du brauchst keinen Laptop am Fest.",
-    "howto": "Öffne auf dem Beamer die Adresse dieser Seite, ersetze darin aber /party und alles danach durch /display. Gib den Code, der dort erscheint, hier ein.",
+    "howto": "Öffne diese Adresse auf dem Beamer oder scanne den QR-Code. Gib den angezeigten Kopplungscode unten ein.",
     "codePlaceholder": "ABC123",
     "codeLabel": "Kopplungscode",
     "pair": "Koppeln",
@@ -914,6 +914,7 @@
     "studentUpdated": "Schüler aktualisiert",
     "deleteStudent": "Schüler entfernen",
     "deleteStudentTitle": "Schüler entfernen",
+    "removeStudent": "Entfernen",
     "deleteStudentConfirm": "Möchtest du «{{name}}» wirklich aus der Klasse entfernen?",
     "studentRemoved": "Schüler entfernt",
     "noStudents": "Keine Schüler in dieser Klasse",
@@ -1099,7 +1100,7 @@
   "labels": {
     "title": "Fächerverwaltung",
     "description": "Definiere globale Fächer zur Kategorisierung von Quizzen, Medien und Katalogeinträgen.",
-    "emptyState": "Noch keine Fächer definiert. Erstelle dein erstes Fach mit dem Button unten.",
+    "emptyState": "Erstelle dein erstes Fach über die Schaltfläche oben rechts.",
     "create": "Fach erstellen",
     "namePlaceholder": "Name des Fachs",
     "colorLabel": "Farbe",
@@ -1206,6 +1207,7 @@
     "dialogTitle": "Vorlage wählen",
     "searchPlaceholder": "Vorlage suchen",
     "allCategories": "Alle",
+    "categoryCustom": "Benutzerdefiniert",
     "questionCount_one": "{{count}} Frage",
     "questionCount_other": "{{count}} Fragen",
     "empty": {

@@ -414,7 +414,7 @@ const ConsoleShell = ({
           className="flex flex-col gap-1"
         >
           {section.labelKey && (
-            <p className="px-1 pb-1 text-xs font-semibold tracking-wide text-[var(--ink-faint)] uppercase">
+            <p className="px-1 pb-1 text-xs font-semibold tracking-wide text-ink-medium uppercase">
               {t(section.labelKey)}
             </p>
           )}
@@ -469,7 +469,7 @@ const ConsoleShell = ({
         {/* ── Branded header band (spec §2 differentiation move) ───────────── */}
         <header
           className={clsx(
-            "flex shrink-0 flex-wrap items-center gap-x-4 gap-y-2 border-b border-[var(--line)] px-4 py-3 sm:px-6",
+            "flex shrink-0 items-center gap-x-2 gap-y-2 border-b border-[var(--line)] px-3 py-3 sm:flex-wrap sm:gap-x-4 sm:px-6",
             // Subtle accent-tinted gradient → warm, but legible under any theme.
             ACTION_FOOTER_GRADIENT_CLASS,
           )}
@@ -489,7 +489,7 @@ const ConsoleShell = ({
               </Button>
             </Dialog.Trigger>
           )}
-          <div className="flex min-w-0 items-center gap-3">
+          <div className="flex min-w-0 items-center gap-3 max-sm:flex-1">
             <div className="flex min-w-0 items-center gap-2 font-bold text-[var(--ink)]">
               {brand}
             </div>
@@ -542,7 +542,7 @@ const ConsoleShell = ({
           )}
 
           {(headerActions || isDesktop) && (
-            <div className="ml-auto flex items-center gap-2">
+            <div className="ml-auto flex shrink-0 items-center gap-2">
               {headerActions}
               {/* Verwaltung gear: desktop only — mobile already reaches every
                   tab via the Drawer (no second mobile nav surface). */}
@@ -586,7 +586,7 @@ const ConsoleShell = ({
                           className={clsx(index > 0 && "mt-1 border-t border-[var(--line)] pt-1")}
                         >
                           {section.labelKey && (
-                            <DropdownMenu.Label className="px-2 py-1.5 text-xs font-semibold tracking-wide text-[var(--ink-faint)] uppercase">
+                            <DropdownMenu.Label className="px-2 py-1.5 text-xs font-semibold tracking-wide text-ink-medium uppercase">
                               {t(section.labelKey)}
                             </DropdownMenu.Label>
                           )}
@@ -600,7 +600,7 @@ const ConsoleShell = ({
                                 // manage open state manually.
                                 onSelect={() => onSelect(item.key)}
                                 className={clsx(
-                                  "flex min-h-11 cursor-pointer items-center gap-2 rounded-sm px-2 py-1.5 text-sm font-semibold outline-none",
+                                  "flex min-h-11 cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-primary",
                                   "focus:bg-[var(--surface-3)] data-[highlighted]:bg-[var(--surface-3)]",
                                   itemActive
                                     ? "bg-accent-tint text-accent-contrast"
@@ -626,10 +626,6 @@ const ConsoleShell = ({
               )}
             </div>
           )}
-          {/* Mobile: title sits on its own line under the brand. */}
-          <p className="w-full truncate text-lg font-bold text-[var(--ink-muted)] sm:hidden">
-            {title}
-          </p>
         </header>
 
         {/* AF03/AF04: host mounts early (DOM before tabpanel) so the portal

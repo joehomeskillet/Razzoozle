@@ -72,9 +72,10 @@ async fn send_catalog(
     socket: &SocketRef,
     pool: &Option<sqlx::PgPool>,
     me: Option<i64>,
+    owner_id: i64,
     scope: Option<&str>,
 ) {
-    match db::get_catalog(pool, me, scope).await {
+    match db::get_catalog(pool, me, owner_id, scope).await {
         Ok(catalog) => socket.emit(constants::catalog::DATA, &catalog).ok(),
         Err(error) => socket.emit(constants::catalog::ERROR, &error).ok(),
     };
@@ -86,6 +87,7 @@ async fn reply_to_delete(
     socket: &SocketRef,
     pool: &Option<sqlx::PgPool>,
     me: Option<i64>,
+    owner_id: i64,
     scope: Option<&str>,
     id: &str,
     deleted: Result<u64, String>,
@@ -93,14 +95,14 @@ async fn reply_to_delete(
     let send_error = |error: &str| socket.emit(constants::catalog::ERROR, &(error, id)).ok();
     match deleted {
         Ok(n) if n > 0 => {
-            match db::get_catalog(pool, me, scope).await {
+            match db::get_catalog(pool, me, owner_id, scope).await {
                 Ok(catalog) => socket.emit(constants::catalog::DATA, &(catalog, id)).ok(),
                 Err(error) => send_error(&error),
             };
         }
         Ok(_) => {
             send_error("errors:catalog.notFound");
-            send_catalog(socket, pool, me, scope).await;
+            send_catalog(socket, pool, me, owner_id, scope).await;
         }
         Err(error) => {
             send_error(&error);
@@ -141,7 +143,7 @@ fn register_catalog_list(socket: &SocketRef, ctx: HandlerCtx, scope: Arc<Mutex<&
                     *scope = requested;
                 }
 
-                send_catalog(&socket, &ctx.db_pool, me, requested_scope).await;
+                send_catalog(&socket, &ctx.db_pool, me, user.user_id, requested_scope).await;
             });
         }
     });
@@ -184,7 +186,7 @@ fn register_catalog_add(socket: &SocketRef, ctx: HandlerCtx, scope: Arc<Mutex<&'
                                 &catalog_add_success(id, &payload),
                             )
                             .ok();
-                        send_catalog(&socket, &ctx.db_pool, me, Some(*scope)).await;
+                        send_catalog(&socket, &ctx.db_pool, me, user.user_id, Some(*scope)).await;
                     }
                     Err(e) => {
                         socket.emit(constants::catalog::ERROR, &e).ok();
@@ -268,13 +270,13 @@ fn register_catalog_update(socket: &SocketRef, ctx: HandlerCtx, scope: Arc<Mutex
                         socket
                             .emit(constants::catalog::ADD_SUCCESS, &serde_json::json!({}))
                             .ok();
-                        send_catalog(&socket, &ctx.db_pool, me, Some(*scope)).await;
+                        send_catalog(&socket, &ctx.db_pool, me, user.user_id, Some(*scope)).await;
                     }
                     Ok(_) => {
                         socket
                             .emit(constants::catalog::ERROR, "errors:catalog.notFound")
                             .ok();
-                        send_catalog(&socket, &ctx.db_pool, me, Some(*scope)).await;
+                        send_catalog(&socket, &ctx.db_pool, me, user.user_id, Some(*scope)).await;
                     }
                     Err(e) => {
                         socket.emit(constants::catalog::ERROR, &e).ok();
@@ -327,7 +329,16 @@ fn register_catalog_delete(socket: &SocketRef, ctx: HandlerCtx, scope: Arc<Mutex
 
                 // Delete from DB (owner-scoped)
                 let deleted = db::delete_catalog_entry(&ctx.db_pool, &id, me).await;
-                reply_to_delete(&socket, &ctx.db_pool, me, Some(*scope), &id, deleted).await;
+                reply_to_delete(
+                    &socket,
+                    &ctx.db_pool,
+                    me,
+                    user.user_id,
+                    Some(*scope),
+                    &id,
+                    deleted,
+                )
+                .await;
             });
         }
     });
@@ -414,7 +425,7 @@ mod tests {
         let pool = closed_pool().await;
 
         for scope in ["all", "own", "global"] {
-            super::send_catalog(&socket, &pool, Some(1), Some(scope)).await;
+            super::send_catalog(&socket, &pool, Some(1), 1, Some(scope)).await;
             assert_eq!(
                 client.poll_events().await,
                 [(ERROR.to_string(), json!("errors:catalog.loadFailed"))],
@@ -449,8 +460,16 @@ mod tests {
                 ])],
             ),
         ] {
-            super::reply_to_delete(&socket, &closed_pool().await, None, None, "igel", deleted)
-                .await;
+            super::reply_to_delete(
+                &socket,
+                &closed_pool().await,
+                None,
+                1,
+                None,
+                "igel",
+                deleted,
+            )
+            .await;
             let mut replies: Vec<Value> = Vec::new();
             while replies.len() < expected.len() {
                 replies.extend(
