@@ -35,14 +35,9 @@ import {
   wrapDisposeWithProbeClear,
 } from "./experienceE2EProbe"
 import {
-  canApplyExperienceQualityDowngrade,
-  createSlowFrameMonitor,
   detectInitialExperienceRenderQuality,
-  experienceRenderQualitySession,
   readExperienceHardwareHints,
-  readTickerFrameMs,
   type ExperienceHardwareHints,
-  type ExperienceTickerLike,
 } from "./experienceRenderQuality"
 import type {
   ExperienceCanvasHostProps,
@@ -175,20 +170,12 @@ export function ExperienceCanvasHost<
     return () => media?.removeEventListener?.("change", sync)
   }, [])
   const [initialHardwareHints] = useState(readExperienceHardwareHints)
-  const [downgradePending, setDowngradePending] = useState(false)
-  const [runtimeDowngraded, setRuntimeDowngraded] = useState(
-    () => experienceRenderQualitySession.slowFramesDetected,
-  )
-  const phaseRef = useRef(phase)
-  phaseRef.current = phase
 
-  const baseQuality = resolveExperienceRenderQuality(
+  const effectiveQuality = resolveExperienceRenderQuality(
     quality,
     prefersReducedMotion,
     initialHardwareHints,
   )
-  const effectiveQuality =
-    runtimeDowngraded && baseQuality !== "static" ? "low" : baseQuality
   const useStatic = effectiveQuality === "static" || error !== null
   const e2eProbeEnabled = isExperienceE2EProbeEnabled(e2eProbeQueryParam)
 
@@ -337,77 +324,6 @@ export function ExperienceCanvasHost<
     return () => document.body.removeAttribute("data-scene-running")
   }, [isReady, useStatic])
 
-  // Apply a deferred runtime downgrade only once outside a running question.
-  useEffect(() => {
-    if (effectiveQuality === "low" || effectiveQuality === "static") {
-      if (downgradePending) setDowngradePending(false)
-      return
-    }
-    if (!downgradePending || runtimeDowngraded) return
-    if (!canApplyExperienceQualityDowngrade(phase)) return
-    setDowngradePending(false)
-    setRuntimeDowngraded(true)
-  }, [downgradePending, runtimeDowngraded, effectiveQuality, phase])
-
-  // Measure real ticker frame intervals; downgrade once if 2s mean stays clearly > 30 ms.
-  useEffect(() => {
-    if (
-      !isReady ||
-      useStatic ||
-      prefersReducedMotion ||
-      runtimeDowngraded ||
-      downgradePending ||
-      (effectiveQuality !== "high" && effectiveQuality !== "medium")
-    ) {
-      return
-    }
-    const ticker = (app as { ticker?: ExperienceTickerLike } | null)?.ticker
-    if (!ticker || typeof ticker.add !== "function") return
-
-    const monitor = createSlowFrameMonitor()
-    let triggered = false
-    const detachFrameListener = (): void => {
-      triggered = true
-      try {
-        ticker.remove?.(onFrame)
-      } catch {
-        // Pixi Ticker.destroy() clears _head when attach disposes before later effect cleanups.
-      }
-    }
-    const onFrame = (tick: ExperienceTickerLike): void => {
-      if (triggered || document.visibilityState === "hidden") return
-      const frameMs = readTickerFrameMs(tick)
-      if (frameMs === null || !monitor.record(frameMs)) return
-      detachFrameListener()
-      experienceRenderQualitySession.slowFramesDetected = true
-      if (canApplyExperienceQualityDowngrade(phaseRef.current)) {
-        setRuntimeDowngraded(true)
-      } else {
-        setDowngradePending(true)
-      }
-    }
-    const onVisibilityChange = (): void => {
-      if (document.visibilityState === "hidden") {
-        monitor.reset()
-      }
-    }
-
-    ticker.add(onFrame)
-    document.addEventListener?.("visibilitychange", onVisibilityChange)
-    return () => {
-      detachFrameListener()
-      document.removeEventListener?.("visibilitychange", onVisibilityChange)
-    }
-  }, [
-    app,
-    isReady,
-    useStatic,
-    prefersReducedMotion,
-    runtimeDowngraded,
-    downgradePending,
-    effectiveQuality,
-  ])
-
   useEffect(() => {
     if (!onFinaleShown || (!useStatic && scene !== liveScene.current)) return
     if (useStatic || (isReady && prefersReducedMotion)) {
@@ -514,7 +430,7 @@ export function ExperienceCanvasHost<
               */}
               {/* Pixi loses the WebGL context when the previous renderer is destroyed. */}
               <canvas
-                key={`${prefersReducedMotion}-${runtimeDowngraded}`}
+                key={String(prefersReducedMotion)}
                 ref={canvasRef}
                 data-testid={canvasTestId}
                 role="region"
