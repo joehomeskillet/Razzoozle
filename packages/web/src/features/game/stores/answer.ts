@@ -1,12 +1,13 @@
 import { create } from "zustand"
 
-// Bridges the "this player already answered the current question" signal from
-// the reconnect/resume path (SUCCESS_RECONNECT.alreadyAnswered) into the answer
-// component, which mounts fresh on each SELECT_ANSWER and otherwise has no way
-// to know the player already committed an answer before the reload/reconnect.
-//
-// Keyed loosely by gameId so a stale value from a previous game can't leak into
-// a new one.
+interface SubmissionScope {
+  gameId: string | null
+  username?: string
+  playerToken?: string
+  questionNumber?: number
+  questionStartAtServerMs?: number
+}
+
 interface AnswerState {
   // GameId the flag belongs to (guards against cross-game leakage).
   gameId: string | null
@@ -26,6 +27,8 @@ interface AnswerState {
   submittedSlotIndices?: number[]
 
   setAlreadyAnswered: (_gameId: string | null, _value: boolean) => void
+  submissionScope?: SubmissionScope
+  setSubmissionScope: (_scope: SubmissionScope, _keepSubmission: boolean) => void
   setSubmittedChunks: (_chunks: string[] | undefined) => void
   setSubmittedText: (_text: string | undefined) => void
   setSubmittedNumber: (_value: number | undefined) => void
@@ -34,17 +37,41 @@ interface AnswerState {
   reset: () => void
 }
 
-export const useAnswerStore = create<AnswerState>((set) => ({
-  gameId: null,
-  alreadyAnswered: false,
+const emptySubmission = {
+  submissionScope: undefined,
   submittedChunks: undefined,
   submittedText: undefined,
   submittedNumber: undefined,
   submittedPin: undefined,
   submittedSlotIndices: undefined,
+}
+
+export const useAnswerStore = create<AnswerState>((set) => ({
+  gameId: null,
+  alreadyAnswered: false,
+  ...emptySubmission,
 
   setAlreadyAnswered: (gameId, value) =>
     set({ gameId: gameId ?? null, alreadyAnswered: Boolean(value) }),
+
+  setSubmissionScope: (scope, keepSubmission) =>
+    set((state) => {
+      const previous = state.submissionScope
+      // WAIT and SHOW_RESULT replays carry the question number but no start time.
+      if (
+        keepSubmission &&
+        previous &&
+        previous.gameId === scope.gameId &&
+        previous.username === scope.username &&
+        previous.playerToken === scope.playerToken &&
+        previous.questionNumber === scope.questionNumber &&
+        (scope.questionStartAtServerMs === undefined ||
+          previous.questionStartAtServerMs === scope.questionStartAtServerMs)
+      ) {
+        return state
+      }
+      return { ...emptySubmission, submissionScope: scope }
+    }),
 
   setSubmittedChunks: (chunks) => set({ submittedChunks: chunks }),
 
@@ -60,10 +87,6 @@ export const useAnswerStore = create<AnswerState>((set) => ({
     set({
       gameId: null,
       alreadyAnswered: false,
-      submittedChunks: undefined,
-      submittedText: undefined,
-      submittedNumber: undefined,
-      submittedPin: undefined,
-      submittedSlotIndices: undefined,
+      ...emptySubmission,
     }),
 }))

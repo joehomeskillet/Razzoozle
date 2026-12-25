@@ -43,6 +43,7 @@
     "submitNetworkTitle": "Envoi non transmis",
     "submitNetworkMessage": "Ton envoi n'est pas arrivé. Vérifie ta connexion et réessaie.",
     "submitRetry": "Renvoyer",
+    "submitDiscard": "Abandonner l’envoi",
     "invalidPayload": "Les données de la partie sont invalides.",
     "noScoredQuestions": "Ce quiz ne contient aucune question comptant pour le score."
   },

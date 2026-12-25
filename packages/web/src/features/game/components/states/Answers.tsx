@@ -51,7 +51,28 @@ const ACK_PENDING_HINT_MS = 800
 // Matches the UTF-8 byte limit in rust/server/src/socket/player/answer.rs.
 const MAX_ANSWER_TEXT_BYTES = 400
 
-const Answers = ({
+function initialCooldown(time: number, serverNowMs?: number, deadline?: number) {
+  if (typeof serverNowMs === "number" && typeof deadline === "number") {
+    return Math.max(0, Math.ceil((deadline - serverNowMs) / 1000))
+  }
+
+  return time > 100000
+    ? Math.max(0, Math.ceil((time * 1000 - Date.now()) / 1000))
+    : time
+}
+
+const Answers = ({ data }: Props) => {
+  const { player, gameId } = usePlayerStore()
+  const questionNumber = useQuestionStore((state) => state.questionStates?.current)
+  // Replays refresh timing and arrays while keeping this question's inputs mounted.
+  const questionKey = JSON.stringify([
+    gameId, player?.username, questionNumber, data.questionStartAtServerMs,
+  ])
+  return <AnswerQuestion key={questionKey} data={data} questionNumber={questionNumber} />
+}
+
+const AnswerQuestion = ({
+  questionNumber,
   data: {
     question,
     answers,
@@ -82,9 +103,10 @@ const Answers = ({
     displayOrder,
     serverSeq,
     serverNowMs,
+    questionStartAtServerMs,
     answerDeadlineAtServerMs,
   },
-}: Props) => {
+}: Props & { questionNumber?: number }) => {
   const { socket, isConnected } = useSocket()
   const { player, gameId } = usePlayerStore()
   const audience = useGameAudience()
@@ -92,7 +114,6 @@ const Answers = ({
   const clockOffsetMs = useLowLatencyStore((s) => s.offsetMs)
   const clockSynced = useLowLatencyStore((s) => s.synced)
   const playerToken = localStorage.getItem(`player_token:${gameId}`) ?? undefined
-  const questionNumber = useQuestionStore((s) => s.questionStates?.current)
   // Sent with every answer: who answers, and which question. The server drops an
   // answer to a question that is no longer open.
   const answerContext = {
@@ -103,6 +124,7 @@ const Answers = ({
   const resumeAnswered = useAnswerStore(
     (s) => s.alreadyAnswered && s.gameId === gameId,
   )
+  const setSubmissionScope = useAnswerStore((s) => s.setSubmissionScope)
   const setSubmittedChunks = useAnswerStore((s) => s.setSubmittedChunks)
   const setSubmittedText = useAnswerStore((s) => s.setSubmittedText)
   const setSubmittedNumber = useAnswerStore((s) => s.setSubmittedNumber)
@@ -138,17 +160,9 @@ const Answers = ({
   // correct-answer reveal (server never marks a right option).
   const isChoiceLike =
     type === "choice" || type === "boolean" || type === "poll"
-  const [cooldown, setCooldown] = useState(() => {
-    // Both on the server clock: the full time for a new question, the rest of
-    // it for one that is replayed after a reconnect.
-    if (typeof serverNowMs === "number" && hasServerDeadline) {
-      return Math.max(0, Math.ceil((answerDeadlineAtServerMs - serverNowMs) / 1000))
-    }
-
-    return time > 100000
-      ? Math.max(0, Math.ceil(((time * 1000) - Date.now()) / 1000))
-      : time
-  })
+  const [cooldown, setCooldown] = useState(() =>
+    initialCooldown(time, serverNowMs, answerDeadlineAtServerMs),
+  )
   const [confidenceLevel, setConfidenceLevel] = useState<ConfidenceLevel | undefined>()
   const [totalAnswer, setTotalAnswer] = useState(0)
   const [sliderValue, setSliderValue] = useState(
@@ -179,17 +193,36 @@ const Answers = ({
   // Mathematik: the numeric answer the player is entering. Reset per question.
   const [mathematikAnswer, setMathematikAnswer] = useState("")
   // Wortarten: the POS label string the player picked for each token (null =
-  // not yet chosen), index-aligned with `tokens`. Reset per question below.
-  const [wortartenChoices, setWortartenChoices] = useState<
-    Array<string | null>
-  >([])
+  // not yet chosen), index-aligned with `tokens`.
+  const [wortartenChoices, setWortartenChoices] = useState<Array<string | null>>(
+    () => Array<string | null>(isWortarten ? tokens?.length ?? 0 : 0).fill(null),
+  )
   // Wortarten: which token's POS picker is currently open (one at a time).
   const [openTokenIndex, setOpenTokenIndex] = useState<number | null>(null)
-  const [slotSelections, setSlotSelections] = useState<SlotSelections>([])
+  const [slotSelections, setSlotSelections] = useState<SlotSelections>(() => {
+    const slotCount = isFillBlank ? slotOptions.length : isMatching ? matchItems.length : 0
+    return Array<number | null>(slotCount).fill(null)
+  })
   const [pinPoint, setPinPoint] = useState<PinPoint | null>(null)
   const [bankChips, setBankChips] = useState<
     Array<{ text: string; originalIndex: number; id: string }>
-  >([])
+  >(() => {
+    if (isSentenceBuilder) {
+      return (shuffledChunks ?? []).map((text, idx) => ({
+        text,
+        originalIndex: idx,
+        id: String(idx),
+      }))
+    }
+    if (isSequencing) {
+      return (shuffledItems ?? []).map((item) => ({
+        text: item.label,
+        originalIndex: 0,
+        id: item.id,
+      }))
+    }
+    return []
+  })
   const [placedChunks, setPlacedChunks] = useState<
     Array<{ text: string; originalIndex: number; id: string }>
   >([])
@@ -250,77 +283,15 @@ const Answers = ({
     return disabledTokens?.includes(i) ?? false
   }
 
+  const username = player?.username
   useEffect(() => {
-    if (!isSentenceBuilder || !shuffledChunks) {
-      return
-    }
-
-    const chips = shuffledChunks.map((text, idx) => ({
-      text,
-      originalIndex: idx,
-      id: String(idx),
-    }))
-
-    setBankChips(chips)
-    setPlacedChunks([])
-  }, [isSentenceBuilder, shuffledChunks])
-
-  useEffect(() => {
-    if (!isSequencing || !shuffledItems) {
-      return
-    }
-
-    const chips = shuffledItems.map((item) => ({
-      text: item.label,
-      originalIndex: 0,
-      id: item.id,
-    }))
-
-    setBankChips(chips)
-    setPlacedChunks([])
-  }, [isSequencing, shuffledItems])
-
-  // Wortarten: reset the per-token POS picks (and close any open picker) each
-  // time a fresh Wortarten question mounts.
-  useEffect(() => {
-    if (!isWortarten || !tokens) {
-      return
-    }
-
-    setWortartenChoices(new Array(tokens.length).fill(null))
-    setOpenTokenIndex(null)
-  }, [isWortarten, tokens])
-
-  useEffect(() => {
-    if (isFillBlank && slotOptions) {
-      setSlotSelections(new Array(slotOptions.length).fill(null))
-      return
-    }
-    if (isMatching && matchItems) {
-      setSlotSelections(new Array(matchItems.length).fill(null))
-    }
-  }, [isFillBlank, isMatching, slotOptions, matchItems])
-
-  // Fresh question mount (Answers remounts per SELECT_ANSWER): clear every
-  // reveal field so a previous question's submission can't leak into this
-  // question's SHOW_RESULT. `alreadyAnswered`/`gameId` stay untouched — they
-  // carry the reconnect/resume signal, not a reveal value. A question that is
-  // already answered mounts again too, and its reveal still needs the values.
-  useEffect(() => {
-    if (resumeAnswered) return
-
-    setSubmittedChunks(undefined)
-    setSubmittedText(undefined)
-    setSubmittedNumber(undefined)
-    setSubmittedPin(undefined)
-    setSubmittedSlotIndices(undefined)
+    setSubmissionScope(
+      { gameId, username, playerToken, questionNumber, questionStartAtServerMs },
+      resumeAnswered,
+    )
   }, [
-    resumeAnswered,
-    setSubmittedChunks,
-    setSubmittedText,
-    setSubmittedNumber,
-    setSubmittedPin,
-    setSubmittedSlotIndices,
+    gameId, username, playerToken, questionNumber, questionStartAtServerMs,
+    resumeAnswered, setSubmissionScope,
   ])
 
   // Clear any pending ack timer on unmount so it can't fire after teardown.
@@ -672,6 +643,13 @@ const Answers = ({
     // serverNowMs restarts the timer on a re-anchored question.
     // oxlint-disable-next-line react-hooks/exhaustive-deps
   }, [serverCountdown, answerDeadlineAtServerMs, serverNowMs, clockOffsetMs])
+
+  // A replay can update the remaining time while the question stays mounted.
+  useEffect(() => {
+    if (!serverCountdown) {
+      setCooldown(initialCooldown(time, serverNowMs, answerDeadlineAtServerMs))
+    }
+  }, [serverCountdown, time, serverNowMs, answerDeadlineAtServerMs])
 
   // Normal-mode countdown: keep listening to the server COOLDOWN broadcast, also
   // until the first clock sync. After it, in low-latency mode, the server still
