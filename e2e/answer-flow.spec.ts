@@ -970,10 +970,12 @@ test.describe("Answer flow — E2E All Types", () => {
         await player1AnswerPlan(quizFixture.questions[0]).run(p1, {
           doubleSubmit: true,
         })
+        await expect(answerConfirmed(p1)).toBeVisible()
+        // The last answer ends the question at once, so P1 goes on to the result.
         await player2AnswerPlan(quizFixture.questions[0]).run(p2)
-        await expect(p1.getByTestId("answer-submitted")).toBeVisible()
-        // No error toast/dialog assumed — page stays usable.
-        await expect(p1.getByTestId("question-text")).toBeVisible()
+        await expect(p1.getByTestId("answer-result")).toBeVisible({
+          timeout: 10_000,
+        })
       } finally {
         await hostCtx.close()
         await p1Ctx.close()
