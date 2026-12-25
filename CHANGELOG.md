@@ -18,6 +18,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 - Migrations `023`–`029` add experience-mode configuration, organizations, quiz visibility, hashed solo session tokens, legacy organization repair, and persistent catalog add requests. See the [migration runbook](docs/operations/migrations.md) for the embedded `razzoozle-server migrate` command and the backup and ledger checks for existing databases.
 
+## [Release 7] — 2026-12-25
+
+### Changed
+
+- Ranking and podium on the projector show whole rows and say how many players follow. Teams move beside the players when space is short.
+- Awards explain their numbers. A tie no longer singles out one player.
+- The theme preview uses the same parts as the game. The host view background setting now applies to the host stage.
+
+### Fixed
+
+- Solo, practice and assignment pages no longer shift after an answer, and muted answers stay readable in every theme.
+
 ## [Release 6] — 2026-12-25
 
 ### Fixed
