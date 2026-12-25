@@ -29,7 +29,9 @@ import toast from "react-hot-toast"
 import { useTranslation } from "react-i18next"
 
 import {
+  newSubmissionId,
   prepareSubmission,
+  sameSubmission,
   SUBMISSION_ACK_MS,
   type SubmissionAttempt,
 } from "./submitAttempt"
@@ -104,9 +106,7 @@ const SubmitInner = ({ onReset }: SubmitInnerProps) => {
     message: string
     target: InvalidTarget
   } | null>(null)
-  const attemptRef = useRef<SubmissionAttempt | null>(null)
-  // The form as it was sent: a changed form must not resend the old version.
-  const sentFormRef = useRef({ submittedBy, category, currentQuestion })
+  const attemptRef = useRef<{ body: SubmissionAttempt; confirmed: boolean } | null>(null)
   const awaiting = status === "awaiting"
 
   const isSlider = currentQuestion.type === "slider"
@@ -118,13 +118,21 @@ const SubmitInner = ({ onReset }: SubmitInnerProps) => {
   }, [currentQuestion])
 
   useEvent(EVENTS.MANAGER.SUBMIT_SUCCESS, (reply) => {
-    if (!attemptRef.current || reply?.id !== attemptRef.current.id) return
-    attemptRef.current = null
-    setStatus("success")
+    const attempt = attemptRef.current
+    if (!attempt || attempt.confirmed || reply?.id !== attempt.body.id) return
+
+    attempt.confirmed = true
+    if (sameSubmission(attempt.body, prepareForm())) {
+      setStatus("success")
+    } else {
+      setStatus("idle")
+      toast.success(t("submit:success.body"))
+    }
   })
 
   useEvent(EVENTS.MANAGER.SUBMISSION_ERROR, (message: string, id?: string) => {
-    if (!attemptRef.current || id !== attemptRef.current.id) return
+    const attempt = attemptRef.current
+    if (!attempt || attempt.confirmed || id !== attempt.body.id) return
     setStatus("retry")
     toast.error(t(message))
   })
@@ -139,22 +147,25 @@ const SubmitInner = ({ onReset }: SubmitInnerProps) => {
   }, [awaiting])
 
   const send = (attempt: SubmissionAttempt) => {
-    attemptRef.current = attempt
+    attemptRef.current = { body: attempt, confirmed: false }
     setStatus("awaiting")
     socket.emit(EVENTS.MANAGER.SUBMIT_QUESTION, attempt)
   }
 
-  const handleSubmit = () => {
+  function prepareForm() {
     const { id: _id, ...rest } = currentQuestion
     // Trim unfilled answer slots (the editor defaults to four) so a 2–3 answer
     // question doesn't fail validation on the empty trailing slots.
     const question = dropEmptyAnswers(rest)
-    const prepared = prepareSubmission({
+    return prepareSubmission({
       submittedBy,
       question,
-      // WP-17 — include the optional category only when chosen.
-      ...(category ? { category } : {}),
+      category,
     })
+  }
+
+  const handleSubmit = () => {
+    const prepared = prepareForm()
 
     if (!prepared.ok) {
       const target = resolveInvalidTarget(prepared.path, prepared.message)
@@ -191,8 +202,13 @@ const SubmitInner = ({ onReset }: SubmitInnerProps) => {
     }
 
     setFieldError(null)
-    sentFormRef.current = { submittedBy, category, currentQuestion }
-    send(prepared.body)
+    const attempt = attemptRef.current
+    if (attempt && sameSubmission(attempt.body, prepared)) {
+      if (attempt.confirmed) setStatus("success")
+      else send(attempt.body)
+    } else {
+      send({ ...prepared.body, id: newSubmissionId() })
+    }
   }
 
   const handleReset = () => {
@@ -223,12 +239,10 @@ const SubmitInner = ({ onReset }: SubmitInnerProps) => {
       {t(fieldError.message)}
     </p>
   )
-  const sentForm = sentFormRef.current
-  const unchanged =
-    sentForm.submittedBy === submittedBy &&
-    sentForm.category === category &&
-    sentForm.currentQuestion === currentQuestion
-  const retry = status === "retry" && unchanged ? attemptRef.current : null
+  const attempt = attemptRef.current
+  const retry = status === "retry" && attempt && sameSubmission(attempt.body, prepareForm())
+    ? attempt.body
+    : null
 
   if (status === "success") {
     return (

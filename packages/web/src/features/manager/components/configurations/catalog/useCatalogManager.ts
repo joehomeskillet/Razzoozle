@@ -333,7 +333,7 @@ export const useCatalogManager = () => {
       retryAddRef.current = undefined
 
       settleSave()
-      // The entry itself is stored, whether or not the dialog saves again.
+      // Recover the saved entry even if the server's list read failed.
       requestCatalog()
     }, [requestCatalog, settleSave]),
   )

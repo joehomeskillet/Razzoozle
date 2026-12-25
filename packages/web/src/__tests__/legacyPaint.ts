@@ -32,7 +32,7 @@ export async function paint(className: string) {
     const start = css.indexOf(`  ${selector}`)
     if (start < 0) continue
     const body = css.slice(start + selector.length + 2).split(/[{}]/)[0]
-    for (const [, property, value] of body.matchAll(/^\s*(color|background-color): ([^;]+);/gm)) {
+    for (const [, property, value] of body.matchAll(/^\s*(color|background-color|border-color): ([^;]+);/gm)) {
       colors[property] = value
     }
   }

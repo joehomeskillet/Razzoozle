@@ -9,6 +9,7 @@
 // the established pattern in satellite/__tests__/$gameId.test.tsx. No jsdom.
 
 import { act } from "react"
+import { createInstance, type TFunction } from "i18next"
 import { createRoot } from "react-dom/client"
 import { renderToStaticMarkup } from "react-dom/server"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
@@ -20,6 +21,8 @@ import type { Status } from "@razzoozle/common/types/game/status"
 import { STATUS } from "@razzoozle/common/types/game/status"
 import { useAnswerStore } from "@razzoozle/web/features/game/stores/answer"
 import { useItemRegistryStore } from "@razzoozle/web/features/game/items/itemRegistryStore"
+import enGame from "@razzoozle/web/locales/en/game.json"
+import enQuizz from "@razzoozle/web/locales/en/quizz.json"
 import {
   createDomDocument,
   type DomElement,
@@ -101,15 +104,17 @@ vi.mock("@razzoozle/web/features/game/stores/player", () => ({
 
 // --- Other mocks -----------------------------------------------------------
 
+let routeTranslation: TFunction | undefined
+
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({
-    t: (
+    t: routeTranslation ?? ((
       _key: string,
       options?: { defaultValue?: string; [param: string]: unknown },
     ) => {
       if (!options?.defaultValue) return _key
       return options.defaultValue
-    },
+    }),
   }),
 }))
 
@@ -357,6 +362,25 @@ it("renders a polite status outside the game wrapper for waiting and results", (
     expectAnnouncement("game:pollThanks")
   } finally {
     playerStore.status = previousStatus
+  }
+})
+
+it("announces the parts of speech in English in the player live region", async () => {
+  const i18n = createInstance()
+  await i18n.init({ lng: "en", resources: { en: { game: enGame, quizz: enQuizz } } })
+  const previousStatus = playerStore.status
+  routeTranslation = i18n.t
+
+  try {
+    setGameStatus(STATUS.SHOW_RESULT, {
+      message: "game:wrong",
+      correctTokenPos: [{ token: "house", pos: "Nomen" }],
+    })
+    const html = renderToStaticMarkup(<PlayerGamePage />)
+    expect(html).toContain('aria-live="polite" aria-atomic="true">Too bad — Correct answer: house: Noun</div>')
+  } finally {
+    playerStore.status = previousStatus
+    routeTranslation = undefined
   }
 })
 

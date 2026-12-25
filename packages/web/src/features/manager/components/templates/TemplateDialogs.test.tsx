@@ -104,10 +104,11 @@ it("shows a readable server error on phones without color-mix()", async () => {
   )
 
   const error = propsOf(find((node) => node.tagName === "DIV" && propsOf(node).children === "templates.saveError"))
-  const { color, "background-color": background } = await paint(error.className)
+  const { color, "background-color": background, "border-color": border } = await paint(error.className)
   expect(color).toBeTruthy()
   expect(background).toBeTruthy()
   expect(background).not.toBe(color)
+  expect(border).toBe(color)
 })
 
 it("offers Edit for drafts and Use only for templates the server can turn into quizzes", async () => {

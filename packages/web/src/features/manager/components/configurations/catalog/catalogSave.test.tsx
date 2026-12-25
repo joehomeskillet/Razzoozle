@@ -24,6 +24,7 @@ import type { ReactNode } from "react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { CatalogQuestionModal } from "./CatalogQuestionModal"
+import ConfigCatalog from "./ConfigCatalog"
 import { useCatalogManager } from "./useCatalogManager"
 
 const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }))
@@ -58,6 +59,16 @@ vi.mock(
 )
 vi.mock("@razzoozle/web/components/labels/LabelChip", () => ({
   default: ({ label }: { label: { name: string } }) => label.name,
+}))
+vi.mock("@razzoozle/web/components/ui/ActionFooter.compact", () => ({
+  ActionFooterCompact: ({ actions }: import("@razzoozle/web/components/ui").CompactIconBarProps) =>
+    actions.map(({ key, onClick, testId }) => (
+      <button key={key} onClick={onClick} data-testid={testId} />
+    )),
+}))
+vi.mock("@radix-ui/react-select", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@radix-ui/react-select")>()),
+  Root: () => null,
 }))
 vi.mock("@radix-ui/react-dialog", () => ({
   Root: ({
@@ -174,7 +185,9 @@ const toggleLabel = () =>
   click(
     find(
       (p) =>
-        p.onClick && p.type === "button" && /rounded-full/.test(p.className),
+        p.onClick &&
+        p.type === "button" &&
+        p.className?.includes("rounded-full px-3 py-1.5 text-xs"),
     ),
   )
 
@@ -704,8 +717,8 @@ describe("labels", () => {
     ).toContain("ring-2")
   })
 
-  const addWithLabel = () => {
-    perform(() => manager.openAddModal())
+  const addWithLabel = (open = () => perform(() => manager.openAddModal())) => {
+    open()
     perform(() => modalEditor.updateQuestion(0, choice("Winterschlaf?")))
     toggleLabel()
     save()
@@ -735,14 +748,37 @@ describe("labels", () => {
     ])
   })
 
-  it("lists the stored entry although its label assignment was refused", () => {
-    const clientRef = addWithLabel()
-    expect(clientRef).toBeTruthy()
-    const before = emitted(CATALOG.LIST).length
-    fire(LABEL.ERROR, { message: "errors:label.assignFailed" })
-    cancel()
-    expect(emitted(CATALOG.LIST).length).toBeGreaterThan(before)
-  })
+  it.each([false, true])(
+    "lists the stored entry after a refused label assignment (initial list read failed: %s)",
+    (readFailed) => {
+      render(<ConfigCatalog />)
+      fire(CATALOG.DATA, [])
+      addWithLabel(() => click(find((props) => props["data-testid"] === "catalog-create-btn")))
+      expect(emitted(LABEL.ASSIGN)).toEqual([
+        { entityType: "catalog", entityId: "winterschlaf", labelIds: [7] },
+      ])
+      const stored = { ...entry, id: "winterschlaf", question: choice("Winterschlaf?") }
+      const isStoredRow = (props: Record<string, unknown>) =>
+        props["data-testid"] === "catalog-row-winterschlaf"
+      const listRequests = emitted(CATALOG.LIST).length
+
+      if (readFailed) {
+        fire(CATALOG.ERROR, "errors:catalog.loadFailed")
+        expect(findAll(isStoredRow)).toHaveLength(0)
+      } else {
+        fire(CATALOG.DATA, [stored])
+      }
+      fire(LABEL.ERROR, { message: "errors:label.assignFailed" })
+      cancel()
+      click(find((props) => "data-discard" in props))
+
+      if (readFailed && emitted(CATALOG.LIST).length > listRequests) {
+        fire(CATALOG.DATA, [stored])
+      }
+      expect(isOpen()).toBe(false)
+      expect(findAll(isStoredRow)).toHaveLength(1)
+    },
+  )
 
   it("updates the stored entry when the connection drops during label assignment", () => {
     const clientRef = addWithLabel()
