@@ -118,7 +118,7 @@ const DisplayRegisterPage = () => {
         <Maximize className="h-[3vh] w-[3vh]" />
       </button>
 
-      <h1 className="text-[6vh] leading-tight font-extrabold tracking-tight max-sm:px-14 max-sm:text-[min(6vh,9vw)]">
+      <h1 className="max-w-full text-[6vh] leading-tight font-extrabold wrap-anywhere tracking-tight max-sm:px-14 max-sm:text-[min(6vh,9vw)]">
         {appTitle?.trim() ?? "Razzoozle"}
       </h1>
 

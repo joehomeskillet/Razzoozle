@@ -635,12 +635,13 @@ Host/Display facing screens (Lobby, Question Display, Leaderboard, Podium/Recap)
 
 ### Lobby
 
-- From `lg` the players float around PIN and QR code (`LOBBY_SLOTS`), below that they follow the QR code as a grid. No avatar covers PIN, counter or QR code.
+- From `lg` the players float around PIN and QR code in the lobby below the toolbar (`LOBBY_SLOTS`). Check toolbar clearance at the highest point of the animation. Below `lg` the grid follows the QR code and scrolls inside the lobby on both the host and the paired display. No avatar covers PIN, counter or QR code.
 - From `lg` the QR code, the join text and the PIN grow with the window height. At 1366×768 the whole lobby fits without scrolling.
 
 ### Dialogs of the Host
 
 - All of them use the surface card and scrim from §3·B, `text-field-ink`, and the shared `Button`: `stage` to cancel, `danger` to remove or end.
+- The display status panel uses the same viewport height limit as the pairing panel and scrolls internally. On the pairing screen, the configured app title wraps within its space beside the fullscreen control.
 
 ### Token Set (Stage Only)
 

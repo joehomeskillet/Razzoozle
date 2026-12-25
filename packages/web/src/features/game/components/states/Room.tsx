@@ -17,6 +17,7 @@ import { isTeamsUnbalanced } from "@razzoozle/web/features/game/utils/teamBalanc
 import { teamDot } from "@razzoozle/web/features/game/utils/teams"
 import { useReveal } from "@razzoozle/web/features/game/animation/presets"
 import { useOnClickOutside } from "@razzoozle/web/hooks/useOnClickOutside"
+import clsx from "clsx"
 import { Maximize2, Scale, X } from "lucide-react"
 import { AnimatePresence, motion } from "motion/react"
 import QRCode from "@razzoozle/web/components/QRCode"
@@ -25,11 +26,11 @@ import { useTranslation } from "react-i18next"
 
 // Used from lg. Smaller screens list the players below the QR code.
 const LOBBY_SLOTS = [
-  { top: "24%", left: "8%" }, { top: "38%", left: "12%" }, { top: "54%", left: "7%" }, { top: "70%", left: "13%" }, { top: "86%", left: "9%" },
-  { top: "24%", left: "92%" }, { top: "38%", left: "88%" }, { top: "54%", left: "93%" }, { top: "70%", left: "87%" }, { top: "86%", left: "91%" },
+  { top: "22%", left: "8%" }, { top: "39%", left: "12%" }, { top: "54%", left: "7%" }, { top: "70%", left: "13%" }, { top: "86%", left: "9%" },
+  { top: "22%", left: "92%" }, { top: "39%", left: "88%" }, { top: "54%", left: "93%" }, { top: "70%", left: "87%" }, { top: "86%", left: "91%" },
   // Bottom row leaves the centre free: an avatar over the QR code breaks scanning.
   { top: "88%", left: "20%" }, { top: "92%", left: "31%" }, { top: "90%", left: "69%" }, { top: "92%", left: "80%" },
-  { top: "18%", left: "30%" }, { top: "18%", left: "70%" }, { top: "18%", left: "19%" }, { top: "18%", left: "81%" }, { top: "70%", left: "22%" }, { top: "70%", left: "78%" },
+  { top: "12%", left: "30%" }, { top: "12%", left: "70%" }, { top: "12%", left: "19%" }, { top: "12%", left: "81%" }, { top: "70%", left: "22%" }, { top: "70%", left: "78%" },
 ] as const
 
 /**
@@ -164,7 +165,10 @@ const Room = ({ data, controls = true }: Props) => {
 
   return (
     // min-h-0 and safe: a lobby taller than the screen starts at its top and scrolls.
-    <section className="relative mx-auto flex min-h-0 w-full max-w-7xl flex-1 flex-col items-center justify-center-safe px-2">
+    <section className={clsx(
+      "relative mx-auto flex min-h-0 w-full max-w-7xl flex-1 flex-col items-center justify-center-safe px-2",
+      !controls && "max-lg:overflow-y-auto",
+    )}>
       {/* Stage brand mark — no halo ring (owner directive): the starburst
           wordmark alone, ~3x the previous render size, marks the stage while
           PIN + QR below stay the dominant content. The floating backdrop
@@ -315,9 +319,8 @@ const Room = ({ data, controls = true }: Props) => {
         </h2>
       )}
 
-      {/* Joined players: round avatars, name below. A grid under the QR code, from
-          lg floating around the screen. */}
-      <div className="pointer-events-none grid w-full grid-cols-3 gap-3 pb-4 sm:grid-cols-5 lg:fixed lg:inset-0 lg:z-0 lg:block lg:pb-0">
+      {/* From lg the places are relative to the lobby below the toolbar. */}
+      <div className="pointer-events-none grid w-full grid-cols-3 gap-3 pb-4 sm:grid-cols-5 lg:absolute lg:inset-y-0 lg:left-1/2 lg:z-0 lg:block lg:w-screen lg:-translate-x-1/2 lg:pb-0">
         <AnimatePresence initial={false}>
           {playerList.map((player) => {
             const place = placesRef.current.get(player.id) ?? 0
@@ -339,7 +342,8 @@ const Room = ({ data, controls = true }: Props) => {
               <motion.div
                 key={player.id}
                 className="min-w-0 max-lg:transform-none! lg:absolute"
-                style={{ top: pos.top, left: pos.left, x: "-50%", y: "-50%" }}
+                // The top inset clears half a card plus the 9px upward bob.
+                style={{ top: `max(4rem, ${pos.top})`, left: pos.left, x: "-50%", y: "-50%" }}
                 initial={{ opacity: 0, scale: 0.6 }}
                 animate={{ opacity: 1, scale: 1 }}
                 exit={{ opacity: 0, scale: 0.6 }}

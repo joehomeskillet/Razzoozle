@@ -11,6 +11,7 @@ import { expect, test, type Locator, type Page } from "@playwright/test"
 import tailwindcss from "@tailwindcss/vite"
 import { build } from "vite"
 import { EVENTS } from "../../../../common/src/constants"
+import { contrastRatio } from "../../features/manager/components/console/contrast"
 import deCommon from "../../locales/de/common.json" with { type: "json" }
 import deDisplay from "../../locales/de/display.json" with { type: "json" }
 import deGame from "../../locales/de/game.json" with { type: "json" }
@@ -80,6 +81,8 @@ test.beforeAll(async () => {
             import Wait from "@razzoozle/web/features/game/components/states/Wait"
             import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
             import { usePlayerStore } from "@razzoozle/web/features/game/stores/player"
+            import { applyTheme } from "@razzoozle/web/features/theme/apply"
+            import { useThemeStore } from "@razzoozle/web/features/theme/store"
             import i18n, { loadRouteTranslations } from "@razzoozle/web/i18n"
             import { Route as DisplayLayout } from "@razzoozle/web/pages/display/layout"
             import { Route as DisplayIndex } from "@razzoozle/web/pages/display/index"
@@ -105,10 +108,15 @@ test.beforeAll(async () => {
                 onConfirm: () => {},
               }),
             }
-            window.renderPage = async ({ path, component, players = [], avatar }) => {
+            window.renderPage = async ({ path, component, players = [], avatar, appTitle, colorPrimary }) => {
               await i18n.changeLanguage("de")
               await loadRouteTranslations("/party/manager")
               await loadRouteTranslations("/display/")
+              if (appTitle || colorPrimary) {
+                const theme = { ...useThemeStore.getState().theme, ...(appTitle && { appTitle }), ...(colorPrimary && { colorPrimary }) }
+                useThemeStore.getState().setTheme(theme)
+                applyTheme(theme)
+              }
               useManagerStore.setState({
                 gameId: "game-1", inviteCode: "123456", players,
                 status: { name: "SHOW_ROOM", data: { text: "game:waitingForPlayers", inviteCode: "123456" } },
@@ -155,7 +163,14 @@ const sizeOf = ({ width, height }: Viewport) => `${width}x${height}`
 async function openPage(
   page: Page,
   viewport: Viewport,
-  options: { path?: string; component?: "wait" | "leave"; players?: unknown[]; avatar?: string },
+  options: {
+    path?: string
+    component?: "wait" | "leave"
+    players?: unknown[]
+    avatar?: string
+    appTitle?: string
+    colorPrimary?: string
+  },
 ) {
   await page.setViewportSize(viewport)
   await page.route(`${FIXTURE_URL}**`, (route) =>
@@ -213,6 +228,22 @@ const lobbyParts = (page: Page, count: number) => ({
 })
 
 for (const viewport of [...PHONES, { width: 820, height: 1180 }]) {
+  test(`paired display roster is reachable at ${sizeOf(viewport)}`, async ({ page }) => {
+    await openPage(page, viewport, { path: BEAMER, players: players(10) })
+    const { avatars, qr } = lobbyParts(page, 10)
+    const last = page.getByTestId("roster-card-player-9")
+    await expect(avatars).toHaveCount(10)
+    await expect(qr.locator("svg:not([aria-hidden])")).toBeInViewport({ ratio: 1 })
+    await shoot(page, `lobby-beamer-${sizeOf(viewport)}`)
+    if (viewport === PHONE) await expect(last).not.toBeInViewport()
+    await qr.hover()
+    await page.mouse.wheel(0, viewport.height)
+    await expect(last).toBeInViewport({ ratio: 1 })
+    await shoot(page, `lobby-beamer-ende-${sizeOf(viewport)}`)
+  })
+}
+
+for (const viewport of [...PHONES, { width: 820, height: 1180 }]) {
   test(`lobby players follow PIN and QR at ${sizeOf(viewport)}`, async ({ page }) => {
     await openPage(page, viewport, { path: HOST, players: players(10) })
     const { avatars, ...parts } = lobbyParts(page, 10)
@@ -247,21 +278,39 @@ for (const viewport of [...PHONES, { width: 820, height: 1180 }]) {
 for (const viewport of [{ width: 1280, height: 720 }, LAPTOP, FULL_HD]) {
   for (const [screen, path] of [["host", HOST], ["beamer", BEAMER]] as const) {
     test(`${screen} lobby fills ${sizeOf(viewport)} without scrolling`, async ({ page }) => {
+      if (screen === "host") await page.emulateMedia({ reducedMotion: "no-preference" })
       await openPage(page, viewport, { path, players: players(20) })
       const { avatars, ...parts } = lobbyParts(page, 20)
       await expect(avatars).toHaveCount(20)
       const code = parts.qr.locator("svg:not([aria-hidden])")
       await expect(code).toBeVisible()
-      await shoot(page, `lobby-${screen}-${sizeOf(viewport)}`)
-
+      const toolbar = screen === "host" ? await box(page.getByTestId("presenter-toolbar")) : null
       const content = [await box(parts.pin), await box(parts.counter), await box(parts.qr)]
       expect(content[2]!.bottom).toBeLessThanOrEqual(viewport.height)
       const scroller = page.locator("[aria-disabled=false]")
       expect(await scroller.evaluate((el) => el.scrollHeight - el.clientHeight)).toBe(0)
-      for (const avatar of await avatars.all()) {
-        const rect = await box(avatar)
-        expect(content.filter((part) => overlaps(rect, part)), (await avatar.textContent()) ?? "").toEqual([])
+      for (const progress of toolbar ? [0, 0.5] : [0]) {
+        if (toolbar) {
+          await avatars.evaluateAll((cards, progress) => {
+            for (const card of cards) {
+              const bob = card.getAnimations().find((animation) =>
+                animation instanceof CSSAnimation && animation.animationName === "lobby-bob")
+              if (!bob?.effect) throw new Error("Lobby bob animation is missing")
+              const { delay = 0, duration } = bob.effect.getTiming()
+              bob.pause()
+              bob.currentTime = delay + Number(duration) * progress
+            }
+          }, progress)
+        }
+        for (const avatar of await avatars.all()) {
+          const rect = await box(avatar)
+          const name = (await avatar.textContent()) ?? ""
+          if (toolbar) expect(rect.y, name).toBeGreaterThanOrEqual(toolbar.bottom)
+          expect(rect.bottom, name).toBeLessThanOrEqual(viewport.height)
+          expect(content.filter((part) => overlaps(rect, part)), name).toEqual([])
+        }
       }
+      await shoot(page, `lobby-${screen}-${sizeOf(viewport)}`)
       if (viewport === FULL_HD) {
         expect((await box(code)).width).toBeGreaterThanOrEqual(340)
         const size = await page.getByText(deGame.joinInstruction).evaluate((el) => parseFloat(getComputedStyle(el).fontSize))
@@ -294,20 +343,48 @@ for (const viewport of [PHONE, PHONES[1]!, LAPTOP]) {
     expect(button.right).toBeLessThanOrEqual(outer.right)
 
     await page.keyboard.press("Escape")
+    if (viewport === PHONE) {
+      const displays = Array.from({ length: 15 }, (_, i) => ({
+        socketId: `display-${i}`,
+        name: `Anzeige ${i + 1}`,
+        lastPingAt: Math.floor(Date.now() / 1000),
+      }))
+      await page.evaluate(
+        ([event, data]) =>
+          (window as unknown as { receive: (_: string, __: unknown) => number }).receive(event, data),
+        [EVENTS.DISPLAY.STATUS, { displays }] as const,
+      )
+    }
     await page.getByRole("button", { name: deManager.display.status.title }).click()
-    const status = await box(page.locator("#display-status-popover"))
+    const statusPanel = page.locator("#display-status-popover")
+    const status = await box(statusPanel)
     await shoot(page, `anzeigen-${sizeOf(viewport)}`)
     for (const rect of [outer, status]) {
       expect(rect.x).toBeGreaterThanOrEqual(0)
       expect(rect.right).toBeLessThanOrEqual(viewport.width)
       expect(rect.bottom).toBeLessThanOrEqual(viewport.height)
     }
+    if (viewport === PHONE) {
+      const rows = statusPanel.getByRole("listitem")
+      await expect(rows).toHaveCount(15)
+      await expect(rows.last()).toContainText("Anzeige 15")
+      await expect(rows.last()).not.toBeInViewport()
+      await statusPanel.focus()
+      await page.keyboard.press("End")
+      await expect(rows.last()).toBeInViewport({ ratio: 1 })
+      await shoot(page, "anzeigen-liste-ende-375x667")
+    }
   })
 }
 
+const LONG_APP_TITLE = "MathematikmeisterschaftZentralschweiz"
+
 for (const viewport of [...PHONES, { width: 1280, height: 720 }, LAPTOP, FULL_HD]) {
   test(`pairing code fits the display at ${sizeOf(viewport)}`, async ({ page }) => {
-    await openPage(page, viewport, { path: "/display/" })
+    await openPage(page, viewport, {
+      path: "/display/",
+      appTitle: viewport === PHONE ? LONG_APP_TITLE : undefined,
+    })
     const fullscreen = page.getByRole("button", { name: deDisplay.fullscreen })
     await expect(fullscreen).toBeVisible()
     await page.evaluate(
@@ -328,6 +405,7 @@ for (const viewport of [...PHONES, { width: 1280, height: 720 }, LAPTOP, FULL_HD
     expect(text.right).toBeLessThanOrEqual(card.right)
 
     const title = page.getByRole("heading", { level: 1 })
+    if (viewport === PHONE) await expect(title).toHaveText(LONG_APP_TITLE)
     const button = await box(fullscreen)
     expect((await box(title)).y).toBeGreaterThanOrEqual(0)
     expect(button.width).toBeGreaterThanOrEqual(44)
@@ -335,10 +413,15 @@ for (const viewport of [...PHONES, { width: 1280, height: 720 }, LAPTOP, FULL_HD
     const words = await title.evaluate((el) => {
       const range = document.createRange()
       range.selectNodeContents(el)
-      const { x, y, width, height, right, bottom } = range.getBoundingClientRect()
-      return { x, y, width, height, right, bottom }
+      return [...range.getClientRects()].map(({ x, y, width, height, right, bottom }) =>
+        ({ x, y, width, height, right, bottom }))
     })
-    expect(overlaps(words, button)).toBe(false)
+    if (viewport === PHONE) expect(words.length).toBeGreaterThan(1)
+    for (const line of words) {
+      expect(line.x).toBeGreaterThanOrEqual(0)
+      expect(line.right).toBeLessThanOrEqual(viewport.width)
+      expect(overlaps(line, button)).toBe(false)
+    }
     expect((await box(page.getByText(deDisplay.waitingForManager))).bottom).toBeLessThanOrEqual(viewport.height)
 
     const paint = await code.evaluate((el) => {
@@ -358,7 +441,7 @@ for (const viewport of [...PHONES, { width: 1280, height: 720 }, LAPTOP, FULL_HD
 
 for (const viewport of [PHONES[1]!, LAPTOP]) {
   test(`a lost pairing offers a button to pair again at ${sizeOf(viewport)}`, async ({ page }) => {
-    await openPage(page, viewport, { path: BEAMER })
+    await openPage(page, viewport, { path: BEAMER, colorPrimary: viewport === LAPTOP ? "#767676" : undefined })
     await expect(page.getByTestId("game-pin")).toBeVisible()
     await page.evaluate(
       (event) => (window as unknown as { receive: (_: string) => number }).receive(event),
@@ -369,6 +452,28 @@ for (const viewport of [PHONES[1]!, LAPTOP]) {
     await expect(again).toHaveAttribute("href", "/display")
     await shoot(page, `anzeige-getrennt-${sizeOf(viewport)}`)
     expect((await box(again)).height).toBeGreaterThanOrEqual(44)
+    if (viewport === LAPTOP) {
+      const colors = () => again.evaluate((el) => {
+        const canvas = document.createElement("canvas")
+        const context = canvas.getContext("2d")!
+        const toHex = (color: string) => {
+          context.fillStyle = color
+          context.fillRect(0, 0, 1, 1)
+          const pixel = context.getImageData(0, 0, 1, 1).data
+          return Array.from(pixel.slice(0, 3), (channel) => channel.toString(16).padStart(2, "0")).join("")
+        }
+        const { color, backgroundColor } = getComputedStyle(el)
+        return { text: toHex(color), background: toHex(backgroundColor) }
+      })
+      const rest = await colors()
+      expect(contrastRatio(rest.text, rest.background)).toBeGreaterThanOrEqual(4.5)
+      await again.hover()
+      const hover = await colors()
+      expect(hover.text).toBe(rest.text)
+      expect(hover.background).not.toBe(rest.background)
+      expect(contrastRatio(hover.text, hover.background)).toBeGreaterThanOrEqual(4.5)
+      await shoot(page, "anzeige-getrennt-hover-1366x768")
+    }
   })
 }
 

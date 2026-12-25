@@ -148,7 +148,8 @@ const DisplayStatusCard = () => {
           id="display-status-popover"
           role="region"
           aria-label={t("manager:display.status.title")}
-          className="absolute right-0 z-30 mt-2 w-72 max-w-[calc(100vw-1.5rem)] max-sm:fixed max-sm:inset-x-3 max-sm:w-auto rounded-lg bg-[var(--surface)] p-3 text-left text-[var(--ink-muted)] shadow-xl"
+          tabIndex={0}
+          className="absolute right-0 z-30 mt-2 w-72 max-w-[calc(100vw-1.5rem)] max-sm:fixed max-sm:inset-x-3 max-sm:w-auto max-h-[calc(100vh-8rem)] overflow-y-auto rounded-lg bg-[var(--surface)] p-3 text-left text-[var(--ink-muted)] shadow-xl supports-[height:100dvh]:max-h-[calc(100dvh-8rem)]"
         >
           <p className="text-sm font-bold">
             {t("manager:display.status.title")}

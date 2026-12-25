@@ -316,7 +316,7 @@ const DisplayPlayPage = () => {
         </p>
         <a
           href="/display"
-          className="bg-brand-primary text-primary-contrast-text inline-flex min-h-11 items-center justify-center rounded-[var(--radius-theme)] px-5 py-3 text-[2.6vh] font-bold shadow-[var(--shadow-flat)] transition-colors duration-150 hover:bg-primary-hover not-supports-[color:color-mix(in_srgb,black,white)]:hover:text-surface focus-visible:outline-brand-primary focus-visible:outline-2 focus-visible:outline-offset-2"
+          className="bg-brand-primary text-primary-contrast-text inline-flex min-h-11 items-center justify-center rounded-[var(--radius-theme)] px-5 py-3 text-[2.6vh] font-bold shadow-[var(--shadow-flat)] transition-colors duration-150 hover:bg-primary-hover focus-visible:outline-brand-primary focus-visible:outline-2 focus-visible:outline-offset-2"
         >
           {t("display:pairAgain")}
         </a>
