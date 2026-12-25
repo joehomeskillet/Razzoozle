@@ -10,6 +10,8 @@ import ListRow from "@razzoozle/web/features/manager/components/console/ListRow"
 import { Children, isValidElement, type ComponentProps, type ElementType, type ReactNode } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import ConfigSchueler from "../schueler/ConfigSchueler"
+import StudentList from "../schueler/StudentList"
 import ClassList from "./ClassList"
 import ConfigKlassen from "./ConfigKlassen"
 import type { Student } from "./useClassManager"
@@ -39,6 +41,13 @@ vi.mock("react", async (importOriginal) => {
   const react = await importOriginal<typeof import("react")>()
   return {
     ...react,
+    useRef<T>(initial: T) {
+      const state = mocks.state
+      if (!state) return react.useRef(initial)
+      const index = state.index++
+      state.values[index] ??= { current: initial }
+      return state.values[index]
+    },
     useEffect(effect: () => void | (() => void), deps: readonly unknown[] = []) {
       const state = mocks.state
       if (!state) return react.useEffect(effect, deps)
@@ -330,5 +339,72 @@ describe("class management", () => {
     expect(propsOf(render(), ClassList).selectedIds).toEqual(new Set([1]))
     confirmation().onConfirm()
     expect(mocks.socket.emit).toHaveBeenCalledWith(EVENTS.CLASS.BULK_DELETE, { ids: [1] })
+  })
+
+  it.each(["disconnect", "timeout", "class:error"])("recovers a student bulk deletion after %s", (failure) => {
+    const state = createState()
+    const render = () => renderComponent(state, ConfigSchueler)
+    const data = { students: [{ ...student, classes: [] }] }
+    render()
+    receive(EVENTS.CLASS.ALL_STUDENTS_DATA, data)
+    propsOf(render(), StudentList).onToggleSelect?.(student.id)
+    const deleteButton = () => propsOf(render(), Button, (p) => p.children === "manager:bulk.deleteSelected")
+    const confirmation = () => propsOf(render(), AlertDialog, (p) => p.title === "manager:schueler.bulkConfirmTitleDelete")
+    deleteButton().onClick?.({} as never)
+    expect(confirmation().open).toBe(true)
+    confirmation().onConfirm()
+    expect(deleteButton().disabled).toBe(true)
+    mocks.socket.emit.mockClear()
+
+    if (failure === "class:error") {
+      receive(EVENTS.CLASS.ERROR, "errors:class.updateStudentFailed")
+      expect(deleteButton().disabled).toBe(true)
+      receive(EVENTS.CLASS.ERROR, "errors:class.removeStudentFailed")
+    } else {
+      if (failure === "timeout") {
+        vi.advanceTimersByTime(8_000)
+        expect(mocks.reconnect).toHaveBeenCalledTimes(1)
+      }
+      mocks.socket.connected = false
+      mocks.listeners.get("disconnect")?.("transport close")
+      expect(deleteButton().disabled).toBe(true)
+      confirmation().onConfirm()
+      expect(mocks.socket.emit).not.toHaveBeenCalled()
+      mocks.socket.connected = true
+    }
+
+    expect(deleteButton().disabled).toBe(false)
+    expect(mocks.socket.emit).toHaveBeenCalledWith(EVENTS.CLASS.LIST_ALL_STUDENTS)
+    receive(EVENTS.CLASS.ALL_STUDENTS_DATA, data)
+    expect(propsOf(render(), StudentList).selectedIds).toEqual(new Set([student.id]))
+    deleteButton().onClick?.({} as never)
+    confirmation().onConfirm()
+    expect(mocks.socket.emit).toHaveBeenCalledWith(EVENTS.CLASS.BULK_DELETE_STUDENT, { studentIds: [student.id] })
+    receive(EVENTS.CLASS.BULK_STUDENT_DELETED, { succeeded: [student.id], failed: [] })
+    expect(propsOf(render(), StudentList).selectedIds).toEqual(new Set())
+  })
+
+  it("keeps selected students when one of several class assignments is rejected", () => {
+    const state = createState()
+    const render = () => renderComponent(state, ConfigSchueler)
+    const class6a = { ...class5a, id: 2, name: "6a" }
+    render()
+    receive(EVENTS.CLASS.DATA, [class5a, class6a])
+    receive(EVENTS.CLASS.ALL_STUDENTS_DATA, {
+      students: [{ ...student, classes: [class5a, class6a] }],
+    })
+    propsOf(render(), StudentList).onToggleSelect?.(student.id)
+    propsOf(render(), Button, (p) => p.children === "manager:schueler.addToClass").onClick?.({} as never)
+    const assign = () => propsOf(render(), Button, (p) => p.children === "common:add")
+    expect(assign().disabled).toBe(false)
+    assign().onClick?.({} as never)
+    expect(mocks.socket.emit.mock.calls.filter(([event]) => event === EVENTS.CLASS.BULK_ASSIGN_STUDENT))
+      .toEqual([class5a, class6a].map(({ id }) => [EVENTS.CLASS.BULK_ASSIGN_STUDENT, { studentIds: [student.id], classId: id }]))
+
+    receive(EVENTS.CLASS.ERROR, "errors:class.moveStudentFailed")
+    expect(assign().disabled).toBe(true)
+    receive(EVENTS.CLASS.BULK_STUDENT_ASSIGNED, { succeeded: [], skipped: [], failed: [] })
+    expect(assign().disabled).toBe(false)
+    expect(propsOf(render(), StudentList).selectedIds).toEqual(new Set([student.id]))
   })
 })

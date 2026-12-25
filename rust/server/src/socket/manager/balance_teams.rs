@@ -246,15 +246,7 @@ pub fn register(socket: &SocketRef, ctx: HandlerCtx) {
                     }
                 }
 
-                ctx.io
-                    .to(game_id.clone())
-                    .emit(
-                        constants::player::UPDATE_LEADERBOARD,
-                        &razzoozle_protocol::player::PlayerUpdateLeaderboard {
-                            leaderboard: leaderboard.clone(),
-                        },
-                    )
-                    .ok();
+                crate::socket::player::emit_leaderboard(&ctx.io, &game_id, &leaderboard);
             });
         }
     });

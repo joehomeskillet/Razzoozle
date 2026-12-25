@@ -5,7 +5,7 @@ import type { Player } from "@razzoozle/common/types/game"
  * Lobby team imbalance (WP #952):
  * among non-empty teams, (max − min) ≥ 2 when ≥ 6 connected players have a team.
  */
-export function isTeamsUnbalanced(players: Player[]): boolean {
+export function isTeamsUnbalanced(players: Pick<Player, "connected" | "teamId">[]): boolean {
   const active = players.filter((p) => p.connected)
   if (active.length < 6) {
     return false

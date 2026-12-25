@@ -137,7 +137,7 @@ const previewLines = (question: Question): string[] => {
 }
 
 const QuestionEditorAIAssist = () => {
-  const { currentQuestion, updateQuestionById } = useQuizzEditor()
+  const { currentQuestion, isManager, updateQuestionById } = useQuizzEditor()
   const { socket, isConnected } = useSocket()
   const { t, i18n } = useTranslation()
   const reduceMotion = useReducedMotion()
@@ -230,16 +230,24 @@ const QuestionEditorAIAssist = () => {
     ),
   )
 
+  useEvent(EVENTS.MANAGER.UNAUTHORIZED, finishRequest)
+
   const applyPending = () => {
     if (!pendingResult || typeChanged) {
       return
     }
 
     if (pendingResult.kind === "question") {
-      updateQuestionById(
-        pendingResult.questionId,
-        projectQuestionForMerge(pendingResult.question),
-      )
+      const patch = projectQuestionForMerge(pendingResult.question)
+
+      if (currentType === "drop-pin") {
+        // The author supplies the image. Keep the coordinate space of the new
+        // hotspots, falling back to the editor's space for older replies.
+        delete patch.media
+        patch.hotspotSpace ??= currentQuestion.hotspotSpace
+      }
+
+      updateQuestionById(pendingResult.questionId, patch)
     } else {
       // Recompute the merge against the LIVE answers/solutions so any edits made
       // between Generate and "Übernehmen" survive.
@@ -315,7 +323,7 @@ const QuestionEditorAIAssist = () => {
 
   const title = t("manager:ai.generate.title")
 
-  if (!AI_QUESTION_TYPES.includes(currentType)) {
+  if (!isManager || !AI_QUESTION_TYPES.includes(currentType)) {
     return null
   }
 

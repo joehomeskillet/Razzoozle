@@ -294,6 +294,7 @@ fn register_disconnect(socket: &SocketRef, ctx: HandlerCtx) {
         let socket_id = socket_id.clone();
 
         ops.spawn(async move {
+            super::display::on_disconnect(&socket_id, &io_handle, &registry);
             socket_role::release(&socket_id);
             let removed_player = {
                 let mut registry = registry.write().await;
@@ -333,9 +334,6 @@ fn register_disconnect(socket: &SocketRef, ctx: HandlerCtx) {
             } else {
                 info!("Client disconnected: socketId={}", socket_id);
             }
-
-            // WP #877: Display-room cleanup würde hier gehören (display:<gameId>),
-            // aber ohne Game-ID-Mapping. Wird in Reconnect-WP (Folge-Ticket) ergänzt.
         });
     });
 }

@@ -1918,6 +1918,55 @@ async fn restart_repairs_a_finale_marked_done_without_its_result() {
 }
 
 #[tokio::test]
+async fn shutdown_saves_snapshot_before_waiting_for_results() {
+    let _guard = ConfigPathGuard::acquire().unwrap();
+    let (registry, game_id) = registry_with_finished_game().await;
+    let registry = Arc::new(registry);
+    let saved = Arc::clone(&registry.read().await.finale_snapshot_saved);
+    let (release, blocked) = tokio::sync::oneshot::channel();
+    let result_task = tokio::spawn({
+        let (registry, game_id) = (registry.clone(), game_id.clone());
+        async move {
+            blocked.await.unwrap();
+            registry.write().await.acknowledge_result(&game_id);
+        }
+    });
+    let shutdown = tokio::spawn(async move {
+        snapshot::save_shutdown_snapshot(&registry, Some(result_task)).await;
+    });
+
+    let early_save =
+        tokio::time::timeout(std::time::Duration::from_secs(5), saved.notified()).await;
+    let before_ack = snapshot::load_snapshot().await;
+    release.send(()).unwrap();
+    shutdown.await.unwrap();
+
+    early_save.expect("the snapshot must be saved while the result task is still blocked");
+    assert_eq!(before_ack.games[0].0.game_id, game_id);
+    assert_eq!(before_ack.games[0].0.engine.players[0].points, 700);
+    assert_eq!(before_ack.pending_results[0].game_id, game_id);
+    assert!(snapshot::load_snapshot().await.pending_results.is_empty());
+}
+
+#[tokio::test]
+async fn shutdown_returns_durable_results_when_no_writer_was_active() {
+    let (game_id, pending, saved) = {
+        let _guard = ConfigPathGuard::acquire().unwrap();
+        let (registry, game_id) = registry_with_finished_game().await;
+        let pending = snapshot::save_shutdown_snapshot(&registry, None).await;
+        (game_id, pending, snapshot::load_snapshot().await)
+    };
+
+    assert_eq!(saved.pending_results.len(), 1);
+    assert_eq!(pending.len(), 1);
+    assert_eq!(pending[0].game_id, game_id);
+    assert_eq!(
+        serde_json::to_value(pending[0].as_ref()).unwrap(),
+        serde_json::to_value(&saved.pending_results[0]).unwrap()
+    );
+}
+
+#[tokio::test]
 async fn concurrent_snapshots_do_not_break_each_other() {
     let _guard = ConfigPathGuard::acquire().unwrap();
     let registry = tokio::sync::RwLock::new(GameRegistry::new(&None, test_quiz()).await);
