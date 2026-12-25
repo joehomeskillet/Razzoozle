@@ -1,7 +1,7 @@
 // e2e/deep-sea-viewport-matrix.spec.ts — WP-5: Viewport matrix + overflow handling
 // Tests: HUD responsiveness across 4 viewport sizes, overflow UI fallback (1024x768).
 
-import { expect, test, type BrowserContext, type Page } from "@playwright/test"
+import { expect, test } from "@playwright/test"
 import quizFixture from "./fixtures/all-types-quiz.json" with { type: "json" }
 import { answerOneQuestion, hostClickStartGame, playerJoin } from "./helpers/flower-battle"
 import {
@@ -23,15 +23,11 @@ test.describe("Deep-Sea viewport matrix (WP-5)", () => {
     const hostCtx = await browser.newContext()
     const player1Ctx = await browser.newContext()
     const player2Ctx = await browser.newContext()
-    const displayCtx = await browser.newContext()
 
     const host = await hostCtx.newPage()
     const player1 = await player1Ctx.newPage()
     const player2 = await player2Ctx.newPage()
-    const display = await displayCtx.newPage()
-
-    const ctxs: BrowserContext[] = [hostCtx, player1Ctx, player2Ctx, displayCtx]
-
+    const contexts = [hostCtx, player1Ctx, player2Ctx]
     let game: LiveGame | undefined
     try {
 
@@ -45,25 +41,34 @@ test.describe("Deep-Sea viewport matrix (WP-5)", () => {
 
       await test.step("Start game", async () => {
         await hostClickStartGame(host)
-
-        await displayCtx.addInitScript(
-          ([p]) => {
-            try {
-              window.sessionStorage.setItem("display.pin", p)
-            } catch {}
-          },
-          [game!.pin] as const,
-        )
-        await display.goto("/display/play?deepSeaE2EProbe=1")
       })
+
+      // The display requests fullscreen on mount. Set the viewport before navigation.
+      const openDisplay = async (viewport: { width: number; height: number }) => {
+        const context = await browser.newContext({ viewport })
+        contexts.push(context)
+        await context.addInitScript(
+          (pin) => window.sessionStorage.setItem("display.pin", pin),
+          game!.pin,
+        )
+        const display = await context.newPage()
+        await display.goto("/display/play?deepSeaE2EProbe=1")
+        await verifyDeepSeaDisplay(display)
+        await expect(display.getByTestId("deep-sea-presenter-hud")).toBeVisible()
+        expect(await display.evaluate(() => ({
+          width: window.innerWidth,
+          height: window.innerHeight,
+        }))).toEqual(viewport)
+        return display
+      }
 
       // Test normal viewport sizes
       for (const viewportSize of DEEP_SEA_VIEWPORT_MATRIX) {
         await test.step(`Viewport ${viewportSize.width}x${viewportSize.height}`, async () => {
-          await display.setViewportSize(viewportSize)
-          await verifyDeepSeaDisplay(display)
+          const display = await openDisplay(viewportSize)
           const question = quizFixture.questions[0]
           await assertQuestionTextAbsent(display, [question.question || ""])
+          await display.context().close()
         })
       }
 
@@ -81,7 +86,7 @@ test.describe("Deep-Sea viewport matrix (WP-5)", () => {
 
       // Test overflow viewport (1024x768)
       await test.step(`Overflow viewport ${DEEP_SEA_OVERFLOW_VIEWPORT.width}x${DEEP_SEA_OVERFLOW_VIEWPORT.height}`, async () => {
-        await display.setViewportSize(DEEP_SEA_OVERFLOW_VIEWPORT)
+        const display = await openDisplay(DEEP_SEA_OVERFLOW_VIEWPORT)
 
         const overflowIndicator = display.getByTestId("deep-sea-rank-overflow")
         const overflowExists = await overflowIndicator.isVisible().catch(() => false)
@@ -105,7 +110,7 @@ test.describe("Deep-Sea viewport matrix (WP-5)", () => {
       try {
         await game?.cleanup()
       } finally {
-        await Promise.all(ctxs.map((context) => context.close()))
+        await Promise.all(contexts.map((context) => context.close()))
       }
     }
   })
