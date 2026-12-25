@@ -2,6 +2,11 @@
   "home": "Torna alla pagina iniziale",
   "back": "Indietro",
   "networkError": "Errore di rete",
+  "offlinePage": {
+    "title": "Connessione interrotta",
+    "description": "La pagina si ricaricherà quando sarai di nuovo online.",
+    "retry": "Riprova"
+  },
   "cancel": "Annulla",
   "confirm": "Conferma",
   "connecting": "Connessione...",

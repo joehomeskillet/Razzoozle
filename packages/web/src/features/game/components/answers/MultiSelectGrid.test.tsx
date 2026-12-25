@@ -12,8 +12,8 @@ vi.mock("react-i18next", () => ({
 vi.mock("motion/react", () => ({
   useReducedMotion: () => false,
   motion: {
-    div: ({ children, className, "data-testid": testId }: any) => (
-      <div className={className} data-testid={testId}>
+    div: ({ children, className, transition, "data-testid": testId }: any) => (
+      <div className={className} data-testid={testId} data-delay={transition.delay}>
         {children}
       </div>
     ),
@@ -22,6 +22,24 @@ vi.mock("motion/react", () => ({
 
 describe("MultiSelectGrid — Parity RED Characterization (Issue #319 / WP #435)", () => {
   const defaultAnswers = ["Option A", "Option B", "Option C", "Option D"]
+
+  test("lets the solo tiles rise one after the other, 40 ms apart", () => {
+    const html = renderToStaticMarkup(
+      <MultiSelectGrid
+        value={[]}
+        onChange={() => {}}
+        onSubmit={() => {}}
+        disabled={false}
+        testIdPrefix="solo-"
+        answers={defaultAnswers.slice(0, 3)}
+      />,
+    )
+    expect(html.match(/data-delay="[^"]*"/g)).toEqual([
+      'data-delay="0"',
+      'data-delay="0.04"',
+      'data-delay="0.08"',
+    ])
+  })
 
   describe("Passing baseline characterization", () => {
     test("renders all answer choices and submit button", () => {

@@ -85,17 +85,17 @@ test("shows the translated field error when Enter submits a short solo name", as
 }) => {
   const name = page.getByRole("textbox")
   await name.click()
-  await page.keyboard.type("Mia")
+  await page.keyboard.type("M")
   await page.keyboard.press("Enter")
   await expect(name).toBeFocused()
   await expect(name).toHaveAccessibleDescription(
-    "Der Benutzername muss mindestens 4 Zeichen haben",
+    "Der Benutzername muss mindestens 2 Zeichen haben",
   )
   await expect(page).toHaveTitle("")
 
-  await page.keyboard.type("s")
+  await page.keyboard.type("i")
   await page.keyboard.press("Enter")
-  await expect(page).toHaveTitle("Mias")
+  await expect(page).toHaveTitle("Mi")
 })
 
 test("keeps the hint of a focused button when the mouse leaves it", async ({

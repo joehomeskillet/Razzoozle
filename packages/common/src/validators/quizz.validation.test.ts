@@ -149,7 +149,9 @@ describe("quiz and submission write validation", () => {
 
   // Same rules as the name tests in http/submit.rs and http/solo.rs.
   it.each([
-    ["A", null],
+    ["A", "errors:auth.usernameTooShort"],
+    [" \u0085😀 ", "errors:auth.usernameTooShort"],
+    ["😀a", null],
     [`\u0085 ${"🌳".repeat(100)} `, null],
     ["", "game:usernameRequired"],
     [" \t\u0085", "game:usernameRequired"],

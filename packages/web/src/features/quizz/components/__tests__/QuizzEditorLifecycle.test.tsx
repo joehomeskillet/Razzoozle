@@ -17,7 +17,7 @@ import { act, useEffect, useSyncExternalStore, type ChangeEvent, type PropsWithC
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import wortartenTemplate from "../../../../../../../config/templates/tpl-deutsch-wortarten.json"
-import QuizzEditorShell from "../QuizzEditorShell"
+import QuizzEditorShell, { stageGeneratedQuizDraft } from "../QuizzEditorShell"
 import QuestionEditorAnswers from "../QuestionEditor/QuestionEditorAnswers"
 import QuestionEditorConfig from "../QuestionEditor/QuestionEditorConfig"
 import QuestionEditorTitle from "../QuestionEditor/QuestionEditorTitle"
@@ -49,6 +49,7 @@ const io = vi.hoisted(() => ({
   createTemplate: vi.fn(),
   reload: vi.fn(),
   pressEscape: () => {},
+  fadeOut: false,
 }))
 
 vi.mock("@razzoozle/web/features/game/contexts/socket-context", () => ({
@@ -94,7 +95,7 @@ vi.mock("@razzoozle/web/lib/templatesApi", async (importOriginal) => ({
 vi.mock("@radix-ui/react-alert-dialog", () => ({
   Root: ({ open, onOpenChange, children }: PropsWithChildren<{ open: boolean; onOpenChange: (open: boolean) => void }>) => {
     io.pressEscape = () => onOpenChange(false)
-    return open ? <div>{children}</div> : null
+    return open || io.fadeOut ? <div>{children}</div> : null
   },
   Portal: ({ children }: PropsWithChildren) => <div>{children}</div>,
   Overlay: () => null,
@@ -1138,6 +1139,25 @@ it.each(["common:save", "common:exit"])("returns the focus to %s when Escape clo
   expect(document.activeElement === (opener as unknown)).toBe(true)
 })
 
+it("does not save from the exit dialog once Escape has cancelled it", async () => {
+  await mount("/manager/config/quiz", "/manager/quizz/quiz-1")
+  act(() => reply(EVENTS.QUIZZ.DATA, { ...quizz, updatedAt: "v1" }))
+  act(() => editor.setSubject("Edited"))
+  await act(async () => click("common:exit"))
+  const dialogSave = () => {
+    const dialog = descendants(container).find((node) => node.getAttribute("role") === "alertdialog")!
+    return button(dialog, "common:save") as unknown as DomElement
+  }
+  expect(propsOf(dialogSave()).disabled).toBe(false)
+  io.fadeOut = true
+  try {
+    await act(async () => io.pressEscape())
+    expect(propsOf(dialogSave()).disabled).toBe(true)
+  } finally {
+    io.fadeOut = false
+  }
+})
+
 it.each([true, false])("shows a conflict on a repeated update (correlated error: %s)", async (correlated) => {
   await mount("/manager/quizz/quiz-1")
   act(() => reply(EVENTS.QUIZZ.DATA, { ...quizz, updatedAt: "v0" }))
@@ -1571,6 +1591,19 @@ it("keeps the former draft of the tab when starting with a blank quiz", async ()
   fillNewQuiz("Blank start")
   act(pressSave)
   expect(storedDrafts()).toMatchObject([{ subject: "Former" }, { subject: "Blank start" }])
+})
+
+it("takes over the title of a generated quiz without questions", async () => {
+  await mount("/manager/config/quiz")
+  const subject = "AI-generated quiz title"
+  const aiQuizDraftKey = stageGeneratedQuizDraft({ subject, questions: [] })
+
+  await act(async () => {
+    await router.navigate({ to: "/manager/quizz", state: { aiQuizDraftKey } })
+  })
+
+  expect(editor.subject).toBe(subject)
+  expect(editor.questions).toHaveLength(1)
 })
 
 it("still finds a new quiz draft stored under the former key", async () => {

@@ -211,8 +211,8 @@
   },
   "ended": {
     "byHost": {
-      "title": "The host ended the game",
-      "hint": "Thanks for playing."
+      "title": "Your teacher ended the game.",
+      "hint": "You can put your device away."
     }
   },
   "recap": {
@@ -839,6 +839,7 @@
     "upvoteAria": "Support idea '{{text}}' ({{count}} votes)"
   },
   "flowerBattlePlayerStatus": {
+    "ended": " (ended)",
     "effect": {
       "umbrellaShield": "☂ Shield active",
       "acidRain": "☁ Next growth −1",

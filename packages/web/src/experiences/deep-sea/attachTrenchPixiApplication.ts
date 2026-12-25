@@ -255,7 +255,7 @@ export async function attachTrenchPixiApplication(
 
   const resolution = Math.min(
     environment.devicePixelRatio || 1,
-    options.maxDpr ?? 3,
+    options.maxDpr ?? (options.quality === "low" ? 2 : 3),
   )
   const { width, height } = readCanvasSize(canvas)
 
@@ -282,7 +282,9 @@ export async function attachTrenchPixiApplication(
     if (environment.document.visibilityState === "hidden") {
       app.ticker.stop()
     } else {
-      app.ticker.start()
+      if (prefersReducedMotion) {
+        (app as { render?: () => void }).render?.()
+      } else app.ticker.start()
     }
   }
 
@@ -345,6 +347,9 @@ export async function attachTrenchPixiApplication(
       const size = readCanvasSize(canvas)
       app.renderer.resize(size.width, size.height)
       scene.updateLayout(size.width, size.height)
+      if (prefersReducedMotion && environment.document.visibilityState !== "hidden") {
+        (app as { render?: () => void }).render?.()
+      }
     }
 
     resizeObserver = new environment.ResizeObserver(() => resize())
@@ -358,7 +363,8 @@ export async function attachTrenchPixiApplication(
     visibilityListenerRegistered = true
 
     // Honour current hidden state (e.g. attach while backgrounded).
-    if (environment.document.visibilityState === "hidden") {
+    if (options.quality === "low") (app.ticker as { maxFPS?: number }).maxFPS = 30
+    if (prefersReducedMotion || environment.document.visibilityState === "hidden") {
       app.ticker.stop()
     }
 

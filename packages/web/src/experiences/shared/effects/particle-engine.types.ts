@@ -5,6 +5,7 @@ export interface Particle {
   vy: number
   ageMs: number
   lifetimeMs: number
+  size?: number
 }
 
 export type ParticleRandom = () => number

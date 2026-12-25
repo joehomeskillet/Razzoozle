@@ -35,6 +35,18 @@ describe("trenchCamera — Lerp-Glättung und Deadzone", () => {
     camera = createTrenchCamera(DEFAULT_CONFIG)
   })
 
+  it.each([30, 60])("tracks a moving leader in 300 ms at %i Hz", (hz) => {
+    camera.updateTarget(0)
+    camera.updateTarget(1000)
+    camera.tick(100)
+    expect(camera.getCameraX()).toBeCloseTo(703.7, 1)
+    camera.updateTarget(1000)
+    for (let i = 0; i < hz / 5; i++) camera.tick(1000 / hz)
+    expect(camera.getCameraX()).toBeCloseTo(1000)
+    camera.updateTarget(16480)
+    expect(camera.getCameraX()).toBe(16480)
+  })
+
   describe("Lerp-Konvergenz", () => {
     it("konvergiert nach ~60 Ticks auf ≥95% des Targets (exponential decay mit LERP=0.06)", () => {
       const target = 1000
@@ -241,8 +253,8 @@ describe("trenchCamera — Reduced Motion", () => {
     expect(cameraReduced.getCameraX()).toBe(target)
   })
 
-  it("nutzt normalerweise Lerp (nicht snap)", () => {
-    const target = 5000
+  it("gleitet innerhalb einer Bildbreite", () => {
+    const target = 1500
     cameraNormal.updateTarget(0, 0) // Priming: erster Aufruf snappt (Rennstart)
     cameraNormal.updateTarget(target, 0)
     cameraNormal.updatePhase("Resolution")

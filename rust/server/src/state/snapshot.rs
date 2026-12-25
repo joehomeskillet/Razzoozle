@@ -900,7 +900,7 @@ fn game_from_snapshot_with_version(
         low_latency_config: snap
             .get("lowLatencyConfig")
             .cloned()
-            .unwrap_or_else(|| serde_json::json!({"enabled": false, "clockSync": true})),
+            .unwrap_or_else(|| serde_json::json!({"enabled": false})),
         server_seq: 0,
         auto_mode,
         cooldown_abort: None,

@@ -11,7 +11,7 @@
 
 import { useEffect, useId, useRef } from "react"
 import { useTranslation } from "react-i18next"
-import { motion, useReducedMotion } from "motion/react"
+import { AnimatePresence, motion, useReducedMotion } from "motion/react"
 
 import {
   POWERUP_TYPES,
@@ -114,7 +114,7 @@ export function FlowerEventBubble({ event, onDismiss }: FlowerEventBubbleProps) 
     return cancel
   }, [event, onDismiss])
 
-  if (!event) return null
+  if (!event) return <AnimatePresence />
 
   const powerup = resolvePowerupType(event.powerupType)
   const teamName = t(`flowerBattle.teams.${event.teamId}`, {
@@ -130,7 +130,9 @@ export function FlowerEventBubble({ event, onDismiss }: FlowerEventBubbleProps) 
   })
 
   return (
+    <AnimatePresence>
     <motion.div
+      key={event.issuedAtServerMs}
       data-testid="flower-event-bubble"
       data-team-id={event.teamId}
       data-powerup-type={powerup}
@@ -139,10 +141,10 @@ export function FlowerEventBubble({ event, onDismiss }: FlowerEventBubbleProps) 
       role="status"
       aria-live="polite"
       aria-labelledby={labelId}
-      initial={reduced ? { opacity: 0 } : { opacity: 0, scale: 0.85, rotate: -2 }}
-      animate={reduced ? { opacity: 1 } : { opacity: 1, scale: 1, rotate: -2 }}
-      exit={reduced ? { opacity: 0 } : { opacity: 0, scale: 0.9 }}
-      transition={{ type: "spring", stiffness: 260, damping: 22 }}
+      initial={reduced ? false : { opacity: 0, scale: 0.85 }}
+      animate={{ opacity: 1, scale: 1 }}
+      exit={{ opacity: 0, transition: { duration: reduced ? 0 : 0.12, ease: "linear" } }}
+      transition={{ duration: reduced ? 0 : 0.2, ease: [0.16, 1, 0.3, 1] }}
       className="pointer-events-none absolute left-1/2 top-[18%] z-10 -translate-x-1/2"
     >
       <div
@@ -165,6 +167,7 @@ export function FlowerEventBubble({ event, onDismiss }: FlowerEventBubbleProps) 
         </span>
       </div>
     </motion.div>
+    </AnimatePresence>
   )
 }
 

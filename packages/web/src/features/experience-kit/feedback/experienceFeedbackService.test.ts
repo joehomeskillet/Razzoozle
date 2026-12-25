@@ -3,7 +3,7 @@
  */
 
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest"
-import { fireFeedback, __clearCache__ } from "./experienceFeedbackService"
+import { fireFeedback, unlockAudio, __clearCache__ } from "./experienceFeedbackService"
 
 // Mock the stores and haptics before any other imports.
 vi.mock("@razzoozle/web/features/game/stores/sound", () => ({
@@ -43,6 +43,7 @@ function MockAudio(this: any, url: string) {
   this.volume = 1
   this.currentTime = 0
   this.preload = ""
+  this.pause = vi.fn()
   this.play = vi.fn().mockResolvedValue(undefined)
   this.load = vi.fn()
   this.addEventListener = vi.fn()
@@ -71,6 +72,29 @@ describe("experienceFeedbackService", () => {
   })
 
   afterEach(() => vi.restoreAllMocks())
+
+  it("loads silent slots once and plays only the requested cue", () => {
+    unlockAudio()
+    unlockAudio()
+    const slots = vi.mocked(Audio).mock.instances
+    expect(slots).toHaveLength(6)
+    for (const audio of slots) {
+      expect(audio.load).toHaveBeenCalledOnce()
+      expect(audio.play).not.toHaveBeenCalled()
+    }
+    fireFeedback("game-win")
+    expect(slots.filter(audio => vi.mocked(audio.play).mock.calls.length)).toHaveLength(1)
+  })
+
+  it("only the latest event can stop a shared sound slot", () => {
+    const first = fireFeedback("negative-small")
+    const last = fireFeedback("shield-block")
+    const audio = vi.mocked(Audio).mock.instances[0]!
+    first?.()
+    expect(audio.pause).not.toHaveBeenCalled()
+    last?.()
+    expect(audio.pause).toHaveBeenCalledOnce()
+  })
 
   it("fires all 11 cues without crashing", () => {
     const cues = [

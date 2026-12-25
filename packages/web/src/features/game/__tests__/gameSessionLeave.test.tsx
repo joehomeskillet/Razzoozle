@@ -371,6 +371,16 @@ describe("host route", () => {
     expect(sent(EVENTS.MANAGER.LEAVE)).toEqual([])
   })
 
+  it("keeps the game when the exit question was already cancelled", () => {
+    openRunningGame()
+    expect(h.hostDialog?.open).toBe(false)
+    // Enter still reaches the focused button while the dialog fades out.
+    act(() => h.hostConfirm?.())
+
+    expect(sent(EVENTS.MANAGER.LEAVE)).toEqual([])
+    expect(h.navigate).not.toHaveBeenCalled()
+  })
+
   it("leaves once on confirmation and ignores the reset it caused", () => {
     h.blocker = { status: "blocked", proceed: vi.fn(), reset: vi.fn() }
     openRunningGame()

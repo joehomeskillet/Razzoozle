@@ -117,11 +117,12 @@ impl GameRegistry {
         }
     }
 
-    /// Validate username (parity with Node)
+    /// Validate a player name after trim. Maximum stays `USERNAME_MAX_LEN`.
     pub fn validate_username(username: &str) -> Result<(), &'static str> {
-        if username.chars().count() < USERNAME_MIN_LEN {
+        let len = username.trim().chars().count();
+        if len < USERNAME_MIN_LEN {
             Err("errors:auth.usernameTooShort")
-        } else if username.chars().count() > USERNAME_MAX_LEN {
+        } else if len > USERNAME_MAX_LEN {
             Err("errors:auth.usernameTooLong")
         } else {
             Ok(())
@@ -422,7 +423,7 @@ impl GameRegistry {
                 let replacement =
                     self.generate_invite_code(|| rand::thread_rng().gen_range(100_000..1_000_000));
                 warn!(
-                    "snapshot invite code {colliding} already used by game {kept_by}; game {game_id} receives {replacement}"
+                    "snapshot invite code already used by game {kept_by}; game {game_id} receives a new one"
                 );
                 game.invite_code = replacement;
             }

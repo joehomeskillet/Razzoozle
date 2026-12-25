@@ -104,9 +104,7 @@ const TierSection = ({ tier, metas, counts, mergedList }: TierSectionProps) => {
               <AchievementMedal
                 id={meta.id}
                 tier={tier}
-                size="lg"
-                pulse={unlocked && (tier === "gold" || tier === "diamant")}
-              />
+                size="lg"              />
 
               {/* Badge name */}
               <p

@@ -187,7 +187,7 @@ impl Fixture {
         static CLIENT: AtomicU8 = AtomicU8::new(0);
         let client = CLIENT.fetch_add(1, Ordering::Relaxed);
         let payload: SoloScoreRequest = serde_json::from_value(json!({
-            "playerName": "P",
+            "playerName": "Pi",
             "assignmentId": assignment_id.map(|label| self.key(label)),
             "studentToken": token.map(|label| self.key(label)),
             "submissionId": submission_id,
@@ -195,6 +195,7 @@ impl Fixture {
         }))
         .unwrap();
         handle_solo_score(
+            HeaderMap::new(),
             ConnectInfo(SocketAddr::from(([10, 78, 0, client], 1))),
             Path(self.key(quiz_id)),
             State(self.state.clone()),
@@ -672,7 +673,7 @@ async fn only_the_teacher_sees_the_student_behind_a_token() {
     fx.mint("tok-name", OPEN, fx.student_a).await;
     for token in [Some("tok-name"), None] {
         let Json(response) = fx.submit(QUIZ_X, Some(OPEN), token).await.unwrap();
-        assert!(response.leaderboard.iter().all(|e| e.player_name == "P"));
+        assert!(response.leaderboard.iter().all(|e| e.player_name == "Pi"));
         let body = serde_json::to_string(&response).unwrap();
         assert!(!body.contains(STUDENT_A), "roster name leaked: {body}");
     }
@@ -687,7 +688,7 @@ async fn only_the_teacher_sees_the_student_behind_a_token() {
             .await
             .unwrap();
     assert_eq!(results.len(), 2);
-    assert!(results.iter().all(|r| r["playerName"] == "P"));
+    assert!(results.iter().all(|r| r["playerName"] == "Pi"));
     let (verified, anonymous): (Vec<_>, Vec<_>) =
         results.iter().partition(|r| r.get("studentId").is_some());
     assert_eq!((verified.len(), anonymous.len()), (1, 1));
@@ -723,7 +724,6 @@ async fn foreign_teacher_cannot_mint_or_see_the_student_identity() {
         .unwrap();
     let validate = |assignment: &str| {
         handle_validate_pin(
-            ConnectInfo(SocketAddr::from(([10, 79, 0, 1], 1))),
             Path(fx.key(assignment)),
             State(fx.state.clone()),
             Json(ValidatePinRequest {

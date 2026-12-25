@@ -155,9 +155,9 @@ pub struct Game {
     // future per-ping gate check this synchronously instead of an async DB
     // round-trip on every clock:ping.
     pub low_latency: bool,
-    // Full low-latency config JSON object (enabled, clockSync, preloadNextQuestion, etc.).
+    // Full low-latency config JSON object (enabled, preloadNextQuestion, etc.).
     // Read ONCE at game creation (Node parity: Game.lowLatency is a read-once snapshot;
-    // config changes only affect games created afterwards). Used by clock_ping — no DB query on the hot path.
+    // config changes only affect games created afterwards).
     pub low_latency_config: serde_json::Value,
     // Monotonic per-game server sequence counter for SELECT_ANSWER emissions.
     // Incremented once per opened question when low_latency is true.
@@ -381,7 +381,6 @@ impl Game {
             low_latency: false,
             low_latency_config: serde_json::json!({
                 "enabled": false,
-                "clockSync": true,
                 "preloadNextQuestion": true,
                 "answerAck": true,
                 "scoreboardBroadcastThrottleMs": 100,
@@ -920,6 +919,48 @@ impl Game {
         Some(old_socket_id)
     }
 
+    /// Moves everything stored under a client id to another one.
+    fn rename_client(&mut self, old: &str, new: &str) {
+        self.engine.rename_client(old, new);
+        rekey(&mut self.player_item_inventories, old, new);
+        rekey(&mut self.pyramid_skipped_question_by_player, old, new);
+        rekey(&mut self.pyramid_confidence_votes, old, new);
+        for vote in self.flower_battle_votes.values_mut() {
+            rekey(&mut vote.votes, old, new);
+        }
+        for player in self.players.iter_mut().filter(|p| p.client_id == old) {
+            player.client_id = new.to_string();
+        }
+    }
+
+    /// Frees this browser for another student without giving up the
+    /// disconnected slot it holds. The slot keeps score, team and items under a
+    /// placeholder id until its student signs in again. Returns whether there
+    /// was such a slot.
+    pub fn park_ghost_slot(&mut self, client_id: &str) -> bool {
+        if !self
+            .players
+            .iter()
+            .any(|p| p.client_id == client_id && !p.connected)
+        {
+            return false;
+        }
+        let parked_id = format!("parked-{}", uuid::Uuid::new_v4());
+        self.rename_client(client_id, &parked_id);
+        // The reconnect finds a slot by its token alone. Only a new sign-in may
+        // take this one back, because it also replaces the placeholder.
+        let token = new_player_token();
+        for player in self
+            .players
+            .iter_mut()
+            .chain(&mut self.engine.players)
+            .filter(|p| p.client_id == parked_id)
+        {
+            player.player_token = Some(token.clone());
+        }
+        true
+    }
+
     /// Hand a student's disconnected slot to the browser they just signed in
     /// from, keeping score, team and answers. The caller has checked the PIN.
     /// The old browser's token stops working, so only one of them can play.
@@ -949,25 +990,10 @@ impl Game {
             return None;
         }
 
-        self.engine.rename_client(&old_client_id, client_id);
-        rekey(&mut self.player_item_inventories, &old_client_id, client_id);
-        rekey(
-            &mut self.pyramid_skipped_question_by_player,
-            &old_client_id,
-            client_id,
-        );
-        rekey(
-            &mut self.pyramid_confidence_votes,
-            &old_client_id,
-            client_id,
-        );
-        for vote in self.flower_battle_votes.values_mut() {
-            rekey(&mut vote.votes, &old_client_id, client_id);
-        }
+        self.rename_client(&old_client_id, client_id);
         rekey(&mut self.last_show_result_data, &old_socket_id, socket_id);
 
         let token = new_player_token();
-        self.players[idx].client_id = client_id.to_string();
         let mut resumed = None;
         // The engine copy comes last: it holds the authoritative points.
         for player in self

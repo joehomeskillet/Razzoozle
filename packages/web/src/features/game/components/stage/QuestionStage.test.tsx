@@ -19,6 +19,17 @@ describe("QuestionStage", () => {
     expect(twoLineQuestion).toContain("min-h-16 md:min-h-24")
   })
 
+  it("lets the question rise in only where it is shown first", () => {
+    const answers = renderToStaticMarkup(<QuestionStage question="Welche Stadt?" />)
+    const first = renderToStaticMarkup(
+      <QuestionStage animateQuestion question="Welche Stadt?" />,
+    )
+
+    const heading = (html: string) => /<h2[^>]*>/.exec(html)?.[0]
+    expect(heading(first)).toContain("opacity:0")
+    expect(heading(answers)).not.toContain("opacity:0")
+  })
+
   it("uses named phone grid utilities instead of arbitrary templates when media is shown", () => {
     const html = renderToStaticMarkup(
       <QuestionStage

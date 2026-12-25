@@ -206,8 +206,8 @@
   },
   "ended": {
     "byHost": {
-      "title": "主持人已结束游戏",
-      "hint": "感谢你的参与。"
+      "title": "老师已经结束了游戏。",
+      "hint": "你可以把设备收起来了。"
     }
   },
   "recap": {
@@ -838,6 +838,7 @@
     "upvoteAria": "支持想法'{{text}}'（{{count}} 票）"
   },
   "flowerBattlePlayerStatus": {
+    "ended": " (已结束)",
     "effect": {
       "umbrellaShield": "☂ 保护已启动",
       "acidRain": "☁ 下次成长 −1",

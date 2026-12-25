@@ -12,7 +12,7 @@
  *   POST /api/quizz/:id/check-answer
  *   POST /api/quizz/:id/solo-score
  */
-import { trimWhiteSpace } from "@razzoozle/common/validators/auth"
+import { trimWhiteSpace } from "@razzoozle/common/validators/storedName"
 import ScoreToast from "@razzoozle/web/features/game/components/ScoreToast"
 import SoloRewardToast from "@razzoozle/web/features/game/components/SoloRewardToast"
 import SoloAnswers from "@razzoozle/web/features/game/components/states/SoloAnswers"
@@ -335,7 +335,7 @@ const SoloPlayPage = () => {
         questionTotal={questions.length}
         playerName={playerName}
         totalPoints={totalPoints}
-        phaseKey={currentIndex}
+        phaseKey={`${currentIndex}-${phase === "question" ? "question" : "answers"}`}
         variant="solo"
         footerAction={
           phase === "result" ? (

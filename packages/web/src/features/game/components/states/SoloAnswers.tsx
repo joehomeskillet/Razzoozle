@@ -34,7 +34,7 @@ import { BrainstormBoard } from "@razzoozle/web/features/game/components/answers
 import { ConfidenceSelector, type ConfidenceLevel } from "@razzoozle/web/features/game/components/answers/ConfidenceSelector"
 import { MicroLessonViewer } from "@razzoozle/web/features/game/components/answers/MicroLessonViewer"
 import CircularTimer from "@razzoozle/web/features/game/components/CircularTimer"
-import { useSoloStore } from "@razzoozle/web/features/game/stores/solo"
+import { type SoloAnswerPayload, useSoloStore } from "@razzoozle/web/features/game/stores/solo"
 import { useSoundStore } from "@razzoozle/web/features/game/stores/sound"
 import { useSoundUrl } from "@razzoozle/web/features/game/utils/sfx"
 import { fireCenterSalvo } from "@razzoozle/web/features/game/utils/confetti"
@@ -70,15 +70,16 @@ function remainingSeconds(endsAt: number): number {
  * locked screen does not freeze the clock. Becoming visible catches up at once.
  */
 function SoloQuestionClock({
+  endsAt,
   totalSeconds,
   paused,
   onExpire,
 }: {
+  endsAt: number
   totalSeconds: number
   paused: boolean
   onExpire: () => void
 }) {
-  const endsAtRef = useRef(Date.now() + totalSeconds * 1000)
   const onExpireRef = useRef(onExpire)
   onExpireRef.current = onExpire
   const expiredRef = useRef(false)
@@ -87,7 +88,7 @@ function SoloQuestionClock({
   useEffect(() => {
     if (paused) return
     const tick = () => {
-      const left = remainingSeconds(endsAtRef.current)
+      const left = remainingSeconds(endsAt)
       setSeconds(left)
       if (left <= 0 && !expiredRef.current) {
         expiredRef.current = true
@@ -104,13 +105,21 @@ function SoloQuestionClock({
       clearInterval(id)
       document.removeEventListener("visibilitychange", onVisibility)
     }
-  }, [paused])
+  }, [paused, endsAt])
 
-  return <CircularTimer seconds={seconds} total={totalSeconds} size={72} />
+  return (
+    <CircularTimer
+      seconds={seconds}
+      total={totalSeconds}
+      paused={paused}
+      endsAt={endsAt}
+      size={72}
+    />
+  )
 }
 
 const SoloAnswers = ({ quizzId, question }: Props) => {
-  const { submitAnswer, lastResult, phase } = useSoloStore()
+  const { submitAnswer, lastResult, phase, submissionId, currentIndex } = useSoloStore()
   const muted = useSoundStore((s) => s.muted)
   const { t } = useTranslation()
   const reveal = useReveal()
@@ -135,6 +144,23 @@ const SoloAnswers = ({ quizzId, question }: Props) => {
   const [openTokenIndex, setOpenTokenIndex] = useState<number | null>(null)
   const [submitted, setSubmitted] = useState(false)
   const [checkRetry, setCheckRetry] = useState(false)
+  // What the last check carried. A retry sends this again.
+  const [sentPayload, setSentPayload] = useState<SoloAnswerPayload | null>(null)
+  const [expired, setExpired] = useState(false)
+  // One deadline for the clock and for every input. The clock only looks once a
+  // second, so an input can arrive after the end but before the next tick.
+  const [endsAt] = useState(() => Date.now() + question.time * 1000)
+  // The question this view was mounted for. It stays on screen while it
+  // animates out, when the store is already at the next one.
+  const [target] = useState({ submissionId, questionIndex: currentIndex })
+  // Practice answers in "question"; it has no separate reveal phase.
+  const sendLocked =
+    submitted ||
+    (phase !== "question" && phase !== "answering") ||
+    submissionId !== target.submissionId ||
+    currentIndex !== target.questionIndex
+  // After the deadline only the frozen entry may be sent again.
+  const locked = sendLocked || expired
 
   const popUrl = useSoundUrl("answersSound")
   const resultsUrl = useSoundUrl("results")
@@ -179,6 +205,10 @@ const SoloAnswers = ({ quizzId, question }: Props) => {
   // Haptik und die Feedback-Faerbung der Antwortkacheln unten.
   const isUnscored = isUnscoredQuestionType(question.type)
   const [confidenceLevel, setConfidenceLevel] = useState<ConfidenceLevel | undefined>()
+
+  useEffect(() => {
+    if (locked && openTokenIndex !== null) setOpenTokenIndex(null)
+  }, [locked, openTokenIndex])
 
   useEffect(() => {
     if (isFillBlank && question.slots) {
@@ -241,6 +271,7 @@ const SoloAnswers = ({ quizzId, question }: Props) => {
       return
     }
     resultFiredRef.current = true
+    const confetti = new AbortController()
 
     // Ensure the answer music is silenced before the chime plays.
     stopMusic()
@@ -248,21 +279,23 @@ const SoloAnswers = ({ quizzId, question }: Props) => {
     if (lastResult.correct) {
       sfxCorrect()
       hapticSuccess()
-      fireCenterSalvo(reduced)
+      void fireCenterSalvo(reduced, undefined, confetti.signal)
     } else if (!isUnscored) {
       sfxWrong()
       hapticError()
     }
+
+    // The burst must not fall over the next question.
+    return () => confetti.abort()
     // oxlint-disable-next-line react-hooks/exhaustive-deps
   }, [phase, lastResult])
 
-  const sendAnswer = (
-    payload: { answerId?: number; answerIds?: number[]; answerText?: string },
-  ) => {
-    if (submitted) return
+  const sendAnswer = (payload: SoloAnswerPayload) => {
+    if (sendLocked) return
     setSubmitted(true)
     setCheckRetry(false)
-    void Promise.resolve(submitAnswer(quizzId, payload)).then((outcome) => {
+    setSentPayload(payload)
+    void Promise.resolve(submitAnswer(quizzId, payload, target)).then((outcome) => {
       if (outcome === "retryable") {
         setSubmitted(false)
         setCheckRetry(true)
@@ -270,41 +303,55 @@ const SoloAnswers = ({ quizzId, question }: Props) => {
     })
   }
 
-  const handleAutoSubmit = () => {
-    if (submitted) return
-    if (isSlider) {
-      sendAnswer({ answerId: sliderValue })
-    } else if (isMultiSelect) {
-      sendAnswer({ answerIds: multiSelectedKeys })
-    } else if (isTypeAnswer) {
-      sendAnswer({ answerText: textAnswer.trim() || "" })
-    } else if (isSentenceBuilder) {
-      sendAnswer({ answerText: placedChips.map(c => c.text).join(" ") })
-    } else if (isSequencing) {
-      sendAnswer({ answerText: JSON.stringify(placedSequencingItems.map(item => item.id)) })
-    } else if (isFillBlank || isMatching) {
-      sendAnswer({ answerText: JSON.stringify(slotSelections) })
-    } else if (isDropPin) {
-      sendAnswer({ answerText: JSON.stringify(pinPoint) })
-    } else if (isMathematik) {
-      sendAnswer({ answerText: mathematikAnswer.trim() || "" })
-    } else if (isWortarten) {
-      const answerArray = buildWortartenAnswer(wortartenChoices, question.disabledTokens)
-      sendAnswer({
-        answerText: JSON.stringify(answerArray),
-      })
-    } else if (selectedKey !== null) {
-      sendAnswer({ answerId: selectedKey })
-    } else if (isWordCloud || isBrainstorm || isConfidence || isMicroLesson) {
-      // Unscored opinion types submit empty on timeout (no response expected)
-      sendAnswer({})
-    } else {
-      sendAnswer({})
+  const currentEntry = (): SoloAnswerPayload => {
+    if (isSlider) return { answerId: sliderValue }
+    if (isMultiSelect) return { answerIds: multiSelectedKeys }
+    if (isTypeAnswer || isWordCloud || isBrainstorm) return { answerText: textAnswer.trim() }
+    if (isSentenceBuilder) return { answerText: placedChips.map(c => c.text).join(" ") }
+    if (isSequencing) {
+      return { answerText: JSON.stringify(placedSequencingItems.map(item => item.id)) }
     }
+    if (isFillBlank || isMatching) return { answerText: JSON.stringify(slotSelections) }
+    if (isDropPin) return { answerText: JSON.stringify(pinPoint) }
+    if (isMathematik) return { answerText: mathematikAnswer.trim() }
+    if (isWortarten) {
+      return {
+        answerText: JSON.stringify(buildWortartenAnswer(wortartenChoices, question.disabledTokens)),
+      }
+    }
+    return selectedKey !== null ? { answerId: selectedKey } : {}
+  }
+
+  const handleExpire = () => {
+    if (locked) return
+    setExpired(true)
+    // What was submitted stays the answer; a later draft does not replace it.
+    // A word or idea counts only once it was submitted, so its draft never goes out.
+    sendAnswer(sentPayload ?? (isWordCloud || isBrainstorm ? {} : currentEntry()))
+  }
+
+  // Every edit and submit asks this first. Past the deadline it closes the
+  // question right away instead of waiting for the next clock tick.
+  const entryClosed = () => {
+    if (locked) return true
+    if (remainingSeconds(endsAt) > 0) return false
+    handleExpire()
+    return true
+  }
+
+  const whileOpen =
+    <Args extends unknown[]>(apply: (...args: Args) => void) =>
+    (...args: Args) => {
+      if (!entryClosed()) apply(...args)
+    }
+
+  // Retry sends the previously submitted payload.
+  const handleRetry = () => {
+    if (sentPayload) sendAnswer(sentPayload)
   }
 
   const handleAnswer = (key: number) => () => {
-    if (submitted) return
+    if (entryClosed()) return
     setSelectedKey(key)
     sfxPop()
     hapticTap()
@@ -312,42 +359,42 @@ const SoloAnswers = ({ quizzId, question }: Props) => {
   }
 
   const submitSentenceBuilder = () => {
-    if (submitted || placedChips.length === 0) return
+    if (entryClosed() || placedChips.length === 0) return
     sfxPop()
     hapticTap()
     sendAnswer({ answerText: placedChips.map(c => c.text).join(" ") })
   }
 
   const submitDropPin = () => {
-    if (submitted || !pinPoint) return
+    if (entryClosed() || !pinPoint) return
     sfxPop()
     hapticTap()
     sendAnswer({ answerText: JSON.stringify(pinPoint) })
   }
 
   const submitSlotAnswer = () => {
-    if (submitted || slotSelections.some((v) => v === null || v === undefined)) return
+    if (entryClosed() || slotSelections.some((v) => v === null || v === undefined)) return
     sfxPop()
     hapticTap()
     sendAnswer({ answerText: JSON.stringify(slotSelections) })
   }
 
   const submitSequencing = () => {
-    if (submitted || placedSequencingItems.length === 0) return
+    if (entryClosed() || placedSequencingItems.length === 0) return
     sfxPop()
     hapticTap()
     sendAnswer({ answerText: JSON.stringify(placedSequencingItems.map(item => item.id)) })
   }
 
   const submitMultiSelect = () => {
-    if (submitted) return
+    if (entryClosed()) return
     sfxPop()
     hapticTap()
     sendAnswer({ answerIds: multiSelectedKeys })
   }
 
   const submitTextAnswer = () => {
-    if (submitted) return
+    if (entryClosed() || sentPayload) return
     const trimmed = textAnswer.trim()
     if (!trimmed) return
     sfxPop()
@@ -360,7 +407,7 @@ const SoloAnswers = ({ quizzId, question }: Props) => {
   // requirement for "brainstorm". Locks the board after the first idea
   // (same as type-answer); multi-idea submission would need engine support.
   const submitBrainstormIdea = (text: string) => {
-    if (submitted) return
+    if (entryClosed()) return
     const trimmed = text.trim()
     if (!trimmed) return
     sfxPop()
@@ -374,7 +421,7 @@ const SoloAnswers = ({ quizzId, question }: Props) => {
   // "brainstorm"). Locks the cloud after the first word (same as type-answer);
   // multi-word submission would need engine support.
   const submitWordCloudWord = (text: string) => {
-    if (submitted) return
+    if (entryClosed()) return
     const trimmed = text.trim()
     if (!trimmed) return
     sfxPop()
@@ -384,7 +431,7 @@ const SoloAnswers = ({ quizzId, question }: Props) => {
 
 
   const submitMathematikAnswer = () => {
-    if (submitted || !mathematikAnswer.trim()) return
+    if (entryClosed() || !mathematikAnswer.trim()) return
     sfxPop()
     hapticTap()
     sendAnswer({ answerText: mathematikAnswer.trim() })
@@ -395,7 +442,7 @@ const SoloAnswers = ({ quizzId, question }: Props) => {
   // multiplayer path — rust/engine/src/eval.rs Wortarten arm). Disabled tokens
   // submit as "" (W2-10 shared builder).
   const submitWortarten = () => {
-    if (submitted || wortartenChoices.length === 0) return
+    if (entryClosed() || wortartenChoices.length === 0) return
 
     const hasIncompleteActiveTokens = wortartenChoices.some(
       (choice, idx) => !isTokenDisabled(idx) && choice === null,
@@ -414,7 +461,7 @@ const SoloAnswers = ({ quizzId, question }: Props) => {
   }
 
   const submitSlider = () => {
-    if (submitted) return
+    if (entryClosed()) return
     sfxPop()
     hapticTap()
     sendAnswer({ answerId: sliderValue })
@@ -438,9 +485,10 @@ const SoloAnswers = ({ quizzId, question }: Props) => {
       }
       hud={<GameHud timer={
         <SoloQuestionClock
+          endsAt={endsAt}
           totalSeconds={question.time}
-          paused={submitted}
-          onExpire={handleAutoSubmit}
+          paused={sendLocked}
+          onExpire={handleExpire}
         />
       } />}
       fitContent
@@ -458,8 +506,8 @@ const SoloAnswers = ({ quizzId, question }: Props) => {
               {t("errors:game.checkAnswerNetwork")}
             </p>
             <SubmitButton
-              onClick={handleAutoSubmit}
-              disabled={submitted}
+              onClick={handleRetry}
+              disabled={sendLocked}
               testId="solo-check-retry"
             >
               {t("errors:game.checkAnswerRetry")}
@@ -468,19 +516,21 @@ const SoloAnswers = ({ quizzId, question }: Props) => {
         )}
         {isTypeAnswer ? (
           <TypeAnswerInput
-            value={textAnswer}
-            onChange={setTextAnswer}
+            value={sentPayload?.answerText ?? textAnswer}
+            onChange={whileOpen((value) => {
+              if (!sentPayload) setTextAnswer(value)
+            })}
             onSubmit={submitTextAnswer}
-            disabled={submitted}
+            disabled={locked || sentPayload !== null}
             feedback={resultReady ? { correct: lastResult.correct } : undefined}
             testIdPrefix="solo-"
           />
         ) : isMathematik ? (
           <MathematikInput
             value={mathematikAnswer}
-            onChange={setMathematikAnswer}
+            onChange={whileOpen(setMathematikAnswer)}
             onSubmit={submitMathematikAnswer}
-            disabled={submitted}
+            disabled={locked}
             decimalsHint={decimalsHint}
             testIdPrefix="solo-"
           />
@@ -492,15 +542,20 @@ const SoloAnswers = ({ quizzId, question }: Props) => {
               // trick as the MP wiring (see Answers.tsx) — the leaf passes the
               // SAME `choices` array back on open/close, a NEW one on a pick.
               const picked = next.choices !== wortartenChoices
-              setWortartenChoices(next.choices)
+              if (!picked && next.openTokenIndex === null) {
+                setOpenTokenIndex(null)
+                return
+              }
+              if (entryClosed()) return
               setOpenTokenIndex(next.openTokenIndex)
               if (picked) {
+                setWortartenChoices(next.choices)
                 sfxPop()
                 hapticTap()
               }
             }}
             onSubmit={submitWortarten}
-            disabled={submitted}
+            disabled={locked}
             feedback={resultReady ? { correct: lastResult.correct } : undefined}
             testIdPrefix="solo-"
             sentence={question.sentence}
@@ -511,23 +566,23 @@ const SoloAnswers = ({ quizzId, question }: Props) => {
         ) : isSentenceBuilder ? (
           <SentenceBuilderBoard
             value={{ bank: bankChips, placed: placedChips }}
-            onChange={(next) => {
+            onChange={whileOpen((next) => {
               setBankChips(next.bank)
               setPlacedChips(next.placed)
               sfxPop()
               hapticTap()
-            }}
+            })}
             onSubmit={submitSentenceBuilder}
-            disabled={submitted}
+            disabled={locked}
             feedback={resultReady ? { correct: lastResult.correct } : undefined}
             testIdPrefix="solo-"
           />
         ) : isDropPin ? (
         <HotspotImage
           value={pinPoint}
-          onChange={setPinPoint}
+          onChange={whileOpen(setPinPoint)}
           onSubmit={submitDropPin}
-          disabled={submitted}
+          disabled={locked}
           testIdPrefix="solo-"
           imageUrl={question.media!.url}
           coordSpace={question.hotspotSpace === "image" ? "image" : "frame"}
@@ -536,9 +591,9 @@ const SoloAnswers = ({ quizzId, question }: Props) => {
       ) : isFillBlank || isMatching ? (
         <SlotDropdownBoard
           value={slotSelections}
-          onChange={setSlotSelections}
+          onChange={whileOpen(setSlotSelections)}
           onSubmit={submitSlotAnswer}
-          disabled={submitted}
+          disabled={locked}
           testIdPrefix="solo-"
           slotOptions={
             isFillBlank
@@ -553,27 +608,27 @@ const SoloAnswers = ({ quizzId, question }: Props) => {
       ) : isSequencing ? (
           <SequencingBoard
             value={{ bank: bankSequencingItems, placed: placedSequencingItems }}
-            onChange={(next) => {
+            onChange={whileOpen((next) => {
               setBankSequencingItems(next.bank)
               setPlacedSequencingItems(next.placed)
               sfxPop()
               hapticTap()
-            }}
+            })}
             onSubmit={submitSequencing}
-            disabled={submitted}
+            disabled={locked}
             feedback={resultReady ? { correct: lastResult.correct } : undefined}
             testIdPrefix="solo-"
           />
         ) : isMultiSelect ? (
           <MultiSelectGrid
             value={multiSelectedKeys}
-            onChange={(next) => {
+            onChange={whileOpen((next) => {
               setMultiSelectedKeys(next)
               sfxPop()
               hapticTap()
-            }}
+            })}
             onSubmit={submitMultiSelect}
-            disabled={submitted}
+            disabled={locked}
             feedback={resultReady ? { correct: lastResult.correct } : undefined}
             testIdPrefix="solo-"
             answers={question.answers ?? []}
@@ -581,9 +636,9 @@ const SoloAnswers = ({ quizzId, question }: Props) => {
         ) : isSlider ? (
           <SliderInput
             value={sliderValue}
-            onChange={setSliderValue}
+            onChange={whileOpen(setSliderValue)}
             onSubmit={submitSlider}
-            disabled={submitted}
+            disabled={locked}
             min={question.min ?? 0}
             max={question.max ?? 100}
             step={question.step}
@@ -596,23 +651,25 @@ const SoloAnswers = ({ quizzId, question }: Props) => {
             className="mb-2"
             words={question.answers?.map((text) => ({ text, count: 1 })) ?? []}
             onSubmitWord={submitWordCloudWord}
-            disabled={submitted}
+            textField={{ value: textAnswer, onChange: whileOpen(setTextAnswer) }}
+            disabled={locked}
           />
         ) : isBrainstorm ? (
           <BrainstormBoard
             className="mb-2"
             ideas={question.answers?.map((text, i) => ({ id: String(i), text, upvotes: 1 })) ?? []}
             onAddIdea={submitBrainstormIdea}
-            disabled={submitted}
+            textField={{ value: textAnswer, onChange: whileOpen(setTextAnswer) }}
+            disabled={locked}
           />
         ) : isConfidence ? (
           <ConfidenceSelector
             value={confidenceLevel}
-            onChange={(level) => {
+            onChange={whileOpen((level) => {
               setConfidenceLevel(level)
               handleAnswer(level === "high" ? 0 : level === "medium" ? 1 : 2)()
-            }}
-            disabled={submitted}
+            })}
+            disabled={locked}
           />
         ) : isMicroLesson ? (
           <MicroLessonViewer
@@ -623,7 +680,7 @@ const SoloAnswers = ({ quizzId, question }: Props) => {
             onComplete={() => {
               handleAnswer(0)()
             }}
-            disabled={submitted}
+            disabled={locked}
           />
         ) : (
           <ChoiceGrid
@@ -632,7 +689,7 @@ const SoloAnswers = ({ quizzId, question }: Props) => {
               if (key !== null) handleAnswer(key)()
             }}
             onSubmit={() => {}}
-            disabled={submitted}
+            disabled={locked}
             feedback={resultReady && !isUnscored ? { correct: lastResult.correct } : undefined}
             testIdPrefix="solo-"
             answers={question.answers}

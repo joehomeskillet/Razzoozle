@@ -11,6 +11,8 @@
 # - AF1: Using old ActionFooter (non-compact) in config tabs → must use ActionFooterCompact
 # - AF2: Sticky/bottom-0 footer patterns in config tab content (hacks forbidden)
 # - AF3: Multiple ActionFooter instances in same tab (only one per tab allowed)
+# - AF4: Empty shell footer must collapse (empty:hidden, AF-14)
+# - AF5: Compact primary action keeps a visible label at 390px; secondary stays w-11
 #
 # Allowed exceptions (NOT violations):
 # - pb-20 class on inner columns (documented scroll-clearance, see ConfigTheme.tsx:362)
@@ -81,6 +83,94 @@ for file in $(find "$SCAN_ROOT" -name 'Config*.tsx' -type f 2>/dev/null); do
 done
 
 done
+
+# AF4/AF5 read the real attributes. Comments are stripped first, and a class on
+# the next line of the same tag still counts. A comment that only mentions
+# empty:hidden or data-footer-label is not a pass.
+HOST_SLOT="packages/web/src/features/manager/contexts/action-footer-host-context.tsx"
+PRIMITIVES="packages/web/src/components/ui/ActionFooter.primitives.tsx"
+HOST_SLOT="$HOST_SLOT" PRIMITIVES="$PRIMITIVES" node --input-type=module - >>"$TMPFILE" <<'EOF' || echo "scripts/check-manager-action-footer.sh:1:AF footer attribute check failed" >>"$TMPFILE"
+import { readFileSync } from "node:fs"
+
+function stripComments(src) {
+  let out = ""
+  let i = 0
+  let mode = "code"
+  while (i < src.length) {
+    const c = src[i]
+    const n = src[i + 1]
+    if (mode === "code") {
+      if (c === "/" && n === "/") { mode = "line"; i += 2; continue }
+      if (c === "/" && n === "*") { mode = "block"; i += 2; continue }
+      if (c === "'") mode = "sq"
+      else if (c === '"') mode = "dq"
+      else if (c === "`") mode = "tmpl"
+      out += c
+      i += 1
+      continue
+    }
+    if (mode === "line") {
+      if (c === "\n") { mode = "code"; out += c }
+      i += 1
+      continue
+    }
+    if (mode === "block") {
+      if (c === "*" && n === "/") { mode = "code"; i += 2; continue }
+      if (c === "\n") out += "\n"
+      i += 1
+      continue
+    }
+    out += c
+    if (c === "\\" && i + 1 < src.length) { out += src[i + 1]; i += 2; continue }
+    if ((mode === "sq" && c === "'") || (mode === "dq" && c === '"') || (mode === "tmpl" && c === "`")) {
+      mode = "code"
+    }
+    i += 1
+  }
+  return out
+}
+
+function lineOf(src, needle) {
+  const at = src.indexOf(needle)
+  if (at < 0) return 1
+  return src.slice(0, at).split("\n").length
+}
+
+const hostPath = process.env.HOST_SLOT
+const primitivesPath = process.env.PRIMITIVES
+const hostRaw = readFileSync(hostPath, "utf8")
+const host = stripComments(hostRaw)
+const hostTag = host.match(/<footer\b[\s\S]*?\/>/)
+const hostClasses = hostTag ? [...hostTag[0].matchAll(/"([^"]*)"/g)].map((m) => m[1]).join(" ") : ""
+const hostHasEmptyHidden = hostTag
+  && hostTag[0].includes('data-testid="console-action-footer-host"')
+  && hostClasses.split(/\s+/).includes("empty:hidden")
+if (!hostHasEmptyHidden) {
+  const line = lineOf(hostRaw, 'data-testid="console-action-footer-host"')
+  console.log(`${hostPath}:${line}:AF4 empty ActionFooter host must set empty:hidden on the host element, not only in a comment`)
+}
+
+const primRaw = readFileSync(primitivesPath, "utf8")
+const prim = stripComments(primRaw)
+const labelTag = [...prim.matchAll(/<span\b[\s\S]*?>/g)].find((m) =>
+  /data-footer-label\s*=\s*"true"/.test(m[0]),
+)
+const hide = /\bsr-only\b|\bsm:hidden\b|\bmax-sm:hidden\b|max-\[390px\]/
+const labelClass = labelTag
+  ? (labelTag[0].match(/className="([^"]*)"/)?.[1]
+    ?? labelTag[0].match(/className=\{([\s\S]*?)\}/)?.[1]
+    ?? "")
+  : ""
+if (!labelTag || hide.test(labelClass)) {
+  const line = lineOf(primRaw, "data-footer-label")
+  console.log(`${primitivesPath}:${line}:AF5 primary ActionFooter label must stay visible at 390px (className on the label element, not a comment or the attribute line only)`)
+}
+const width = prim.match(/intent === "primary" \? "([^"]*)" : "([^"]*)"/)
+const secondary = width?.[2]?.split(/\s+/) ?? []
+if (!width || width[1] !== "w-auto min-w-11 gap-2 px-3" || !secondary.includes("w-11") || secondary.includes("w-auto")) {
+  console.log(`${primitivesPath}:1:AF5 primary action must use w-auto with a visible label; secondary actions must stay w-11`)
+}
+EOF
 
 # Output findings. Each line is one match (matches counted, not lines).
 # Lines with token-ok: comments in source are excluded via pre-filter list.

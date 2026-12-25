@@ -105,11 +105,11 @@ curl http://localhost:3099/readyz
 # {"status":"ready","timestamp":"2026-07-29T16:28:29.527Z","db":"connected"}
 ```
 
-Or use the built-in healthcheck subcommand (useful when testing without curl):
+The built-in healthcheck subcommand only confirms that the server process answers (`/livez`). It does not check the database:
 
 ```bash
 docker compose exec app razzoozle-server healthcheck
-# healthcheck: server is ready
+# healthcheck: server is alive
 ```
 
 ### 5. Admin Login
