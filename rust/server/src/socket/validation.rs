@@ -295,8 +295,8 @@ pub fn validate_and_normalize_question(q: &mut Value) -> Result<(), &'static str
     };
     // Drop fields left by older editors after a question type change.
     fields.retain(|field, _| match field.as_str() {
-        "min" | "max" | "step" | "unit" => matches!(kind, Some(Slider)),
-        "correct" => matches!(kind, Some(Slider | Mathematik)),
+        "min" | "max" | "step" => matches!(kind, Some(Slider)),
+        "correct" | "unit" => matches!(kind, Some(Slider | Mathematik)),
         "tolerance" | "decimals" => matches!(kind, Some(Mathematik)),
         "acceptedAnswers" | "matchMode" => matches!(kind, Some(TypeAnswer)),
         "chunks" => matches!(kind, Some(SentenceBuilder)),
@@ -1069,6 +1069,7 @@ mod tests {
         name: String,
         valid: bool,
         expected_error: Option<String>,
+        expected_unit: Option<String>,
         question: Value,
     }
 
@@ -1081,8 +1082,8 @@ mod tests {
             serde_json::from_str(raw).expect("valid question-cases.json");
         assert!(!cases.is_empty());
 
-        for case in cases {
-            let res = validate_question(&case.question);
+        for mut case in cases {
+            let res = validate_and_normalize_question(&mut case.question);
             if case.valid {
                 assert!(
                     res.is_ok(),
@@ -1090,6 +1091,14 @@ mod tests {
                     case.name,
                     res
                 );
+                if let Some(unit) = case.expected_unit.as_deref() {
+                    assert_eq!(
+                        case.question.get("unit").and_then(Value::as_str),
+                        Some(unit),
+                        "case '{}' should retain its unit",
+                        case.name
+                    );
+                }
             } else {
                 let expected = case
                     .expected_error
