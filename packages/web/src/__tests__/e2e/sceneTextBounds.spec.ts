@@ -177,7 +177,7 @@ type SceneText = {
 }
 
 /** Every text and fish on screen in CSS px; a number of the standings counts as one text. */
-function readScene(page: Page): Promise<{ texts: SceneText[], fish: SceneText[] }> {
+function readScene(page: Page): Promise<{ texts: SceneText[], fish: SceneText[], hud: SceneText[] }> {
   return page.evaluate(() => {
     type Node = {
       label: string, text?: string, visible: boolean, children: Node[], resolution: number
@@ -187,6 +187,7 @@ function readScene(page: Page): Promise<{ texts: SceneText[], fish: SceneText[] 
     const { stage } = (window as unknown as { pixiApp: { stage: Node } }).pixiApp
     const texts: SceneText[] = []
     const fish: SceneText[] = []
+    const hud: SceneText[] = []
     const add = (found: SceneText[], node: Node, first: Node, text: string) => {
       const { minX, maxX, minY, maxY } = node.getBounds()
       if (maxX < 0 || minX > innerWidth) return
@@ -203,10 +204,11 @@ function readScene(page: Page): Promise<{ texts: SceneText[], fish: SceneText[] 
         const digits = node.children.filter(({ label }) => label !== "hud-zero-slash")
         add(texts, node, digits[0], digits.map(({ text }) => text).join(""))
       } else if (node.label === "fishSprite") add(fish, node, node, "")
+      else if (node.label === "presenter-hud-graphics") add(hud, node, node, "")
       else node.children.forEach(visit)
     }
     visit(stage)
-    return { texts, fish }
+    return { texts, fish, hud }
   })
 }
 
@@ -218,16 +220,19 @@ async function shoot(page: Page, name: string) {
 const crossing = (a: SceneText, b: SceneText) =>
   Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1
 
+/** The names in the standings. */
+const hudNames = (texts: SceneText[]) => texts.filter(t => t.label.startsWith("hud-name-"))
+
 async function expectReadable(page: Page) {
   const { width, height } = page.viewportSize()!
-  const { texts, fish } = await readScene(page)
+  const { texts, fish, hud } = await readScene(page)
   expect(texts.length).toBeGreaterThan(3)
   expect(texts.filter(t => t.fontSize < 0.022 * height)).toEqual([])
   expect(texts.filter(t => t.left < 0 || t.top < 0 || t.right > width || t.bottom > height)).toEqual([])
   // Drawn at the size shown, not stretched.
   expect(texts.filter(t => t.resolution < 1)).toEqual([])
   expect(texts.flatMap((a, i) => texts.slice(i + 1).filter(b => crossing(a, b)).map(b => [a, b]))).toEqual([])
-  expect(texts.flatMap(a => fish.filter(b => crossing(a, b)).map(b => [a, b]))).toEqual([])
+  expect([...texts, ...hud].flatMap(a => fish.filter(b => crossing(a, b)).map(b => [a, b]))).toEqual([])
   return texts
 }
 
@@ -244,7 +249,7 @@ const scenes = {
   "garden-long": garden([LONG, LONG + "1", "Mia", "blue"]),
 }
 
-for (const size of [...sizes, { width: 1600, height: 1200 }]) {
+for (const size of [...sizes, { width: 1600, height: 1200 }, { width: 1024, height: 768 }]) {
   test(`a display shows large, separate names at ${size.width}x${size.height}`, async ({ page }) => {
     test.setTimeout(240_000)
     await page.setViewportSize(size)
@@ -258,10 +263,12 @@ for (const size of [...sizes, { width: 1600, height: 1200 }]) {
       if (name.startsWith("sea")) {
         expect(texts.filter(t => t.label === "fishNameLabel").map(t => t.text)).toEqual(
           expect.arrayContaining(names))
-        // The longest name the server accepts has 20 letters.
-        if (size.width / size.height > 1.7) {
-          expect(texts.find(t => t.label.startsWith("hud-name-DZ-Harald"))!.text).toBe("DZ-Harald Zimmermann")
-        }
+      }
+      if (!name.startsWith("pyramid")) {
+        expect(hudNames(texts)).toHaveLength(4)
+        // The server accepts 20 letters; only the smallest beamer cuts a name of 31.
+        const cut = hudNames(texts).filter(t => t.text.includes("…"))
+        expect(size.width > 1024 ? cut : cut.filter(t => !t.label.includes(LONG))).toEqual([])
       }
     }
   })

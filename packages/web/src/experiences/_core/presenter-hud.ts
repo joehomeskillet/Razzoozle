@@ -77,6 +77,8 @@ const CHIP_HEIGHT = 56
 const CHIP_GAP = 12
 const CHIP_PADDING = 10
 const CHIP_LINE_INSET = 5
+/** On a display a name that is too long takes a second line instead of an ellipsis. */
+const NAME_LINE_HEIGHT = 20
 /** Smallest size that stays legible from the back of a classroom. */
 const FONT_SIZE = 18
 export const FALLBACK_FONT = "sans-serif"
@@ -102,10 +104,21 @@ const TOP_OVERLAYS = [
   '[data-testid="deep-sea-event-banner"]',
 ].join(", ")
 
-/** Shorten a label with an ellipsis until it fits the free chip width. */
-function fitText(text: Text, maxWidth: number): void {
+/** Shorten a label with an ellipsis until it fits the free chip width, or two lines of it. */
+function fitText(text: Text, maxWidth: number, wrap = false): void {
+  if (wrap && text.width > maxWidth) {
+    Object.assign(text.style, {
+      wordWrap: true,
+      breakWords: true,
+      wordWrapWidth: maxWidth,
+      lineHeight: NAME_LINE_HEIGHT,
+    })
+  }
+  const tooLong = () => text.style.wordWrap
+    ? text.height > 2.5 * NAME_LINE_HEIGHT
+    : text.width > maxWidth
   const chars = Array.from(text.text)
-  while (text.width > maxWidth && chars.length > 1) {
+  while (tooLong() && chars.length > 1) {
     chars.pop()
     text.text = `${chars.join("").trimEnd()}…`
   }
@@ -335,30 +348,36 @@ export class PresenterHud {
     )
     // Skip text when no real canvas 2d (node / vitest DOM shim) — pills still draw.
     const withText = canRenderHudText()
-    const digitWidth = withText ? this.measureDigitWidth() : 0
+    // Rubik's tabular digits all share the advance of its zero.
+    const digitWidth = withText ? this.measureWidth("0") : 0
+    const extraLine = withText && this.display && entries.some((entry) =>
+      entry.score !== undefined &&
+      entry.progress !== undefined &&
+      this.measureWidth(entry.label, "600") > chipWidth - 2 * CHIP_PADDING)
+    const chipHeight = CHIP_HEIGHT + (extraLine ? NAME_LINE_HEIGHT : 0)
     entries.forEach((entry, index) => {
       const x = (index % columns) * (chipWidth + CHIP_GAP)
-      const y = Math.floor(index / columns) * (CHIP_HEIGHT + CHIP_GAP)
-      this.drawChipBackground(x, y, chipWidth)
-      if (withText) this.drawChipText(entry, x, y, chipWidth, digitWidth)
+      const y = Math.floor(index / columns) * (chipHeight + CHIP_GAP)
+      this.drawChipBackground(x, y, chipWidth, chipHeight)
+      if (withText) this.drawChipText(entry, x, y, chipWidth, chipHeight, digitWidth)
     })
     if (extra > 0) {
       const x = columns * (chipWidth + CHIP_GAP)
-      this.drawChipBackground(x, 0, overflowWidth)
+      this.drawChipBackground(x, 0, overflowWidth, chipHeight)
       if (withText) {
         const more = this.addNumber("hud-overflow", `…+${extra}`, this.textColor, digitWidth)
-        more.node.position.set(x + (overflowWidth - more.width) / 2, (CHIP_HEIGHT - more.height) / 2)
+        more.node.position.set(x + (overflowWidth - more.width) / 2, (chipHeight - more.height) / 2)
       }
     }
   }
 
-  private drawChipBackground(x: number, y: number, w: number): void {
+  private drawChipBackground(x: number, y: number, w: number, h: number): void {
     // Opaque, so the text contrast does not depend on the scene behind it.
-    this.graphics.roundRect(x, y, w, CHIP_HEIGHT, 6)
+    this.graphics.roundRect(x, y, w, h, 6)
     this.graphics.fill({ color: this.config.bgColor })
 
     // Border — accent color, subtle contrast.
-    this.graphics.roundRect(x, y, w, CHIP_HEIGHT, 6)
+    this.graphics.roundRect(x, y, w, h, 6)
     this.graphics.stroke({
       color: this.config.accentColor,
       width: 1,
@@ -369,12 +388,14 @@ export class PresenterHud {
   /**
    * Left: team/player name, shortened to the free width.
    * Right: value (rank/stage), plus "score · percent" below it when provided.
+   * On a display the name has the full width and the rank moves down to the score.
    */
   private drawChipText(
     entry: HudEntry,
     x: number,
     y: number,
     w: number,
+    h: number,
     digitWidth: number,
   ): void {
     const right = x + w - CHIP_PADDING
@@ -385,8 +406,8 @@ export class PresenterHud {
       digitWidth,
     )
     value.node.x = right - value.width
-    value.node.y = y + (CHIP_HEIGHT - value.height) / 2
-    let rightColumnWidth = value.width
+    value.node.y = y + (h - value.height) / 2
+    let nameWidth = w - 3 * CHIP_PADDING - value.width
     let nameLine: number | undefined
 
     // Secondary line (Deep-Sea only), one step behind the primary (#1380).
@@ -399,25 +420,28 @@ export class PresenterHud {
       )
       value.node.y = y + CHIP_LINE_INSET
       detail.node.x = right - detail.width
-      detail.node.y = y + CHIP_HEIGHT - CHIP_LINE_INSET - detail.height
-      // On a display the name has the first line to itself: 20 letters fit.
-      if (this.display) nameLine = y + CHIP_LINE_INSET
-      else rightColumnWidth = Math.max(rightColumnWidth, detail.width)
+      detail.node.y = y + h - CHIP_LINE_INSET - detail.height
+      if (this.display) {
+        value.node.position.set(x + CHIP_PADDING, detail.node.y)
+        nameLine = y + CHIP_LINE_INSET
+        nameWidth = w - 2 * CHIP_PADDING
+      } else {
+        nameWidth = Math.min(nameWidth, w - 3 * CHIP_PADDING - detail.width)
+      }
     }
 
     const name = this.createText(entry.label, this.textColor, "600")
     name.label = `hud-name-${entry.label}`
     this.textContainer.addChild(name)
-    fitText(name, w - 3 * CHIP_PADDING - rightColumnWidth)
+    fitText(name, nameWidth, this.display)
     name.x = x + CHIP_PADDING
-    name.y = nameLine ?? y + (CHIP_HEIGHT - name.height) / 2
+    name.y = nameLine ?? y + (h - name.height) / 2
   }
 
-  /** Rubik's tabular digits all share the advance of its zero. */
-  private measureDigitWidth(): number {
-    const zero = this.createText("0", this.textColor)
-    const { width } = zero
-    zero.destroy()
+  private measureWidth(content: string, fontWeight?: "400" | "600"): number {
+    const text = this.createText(content, this.textColor, fontWeight)
+    const { width } = text
+    text.destroy()
     return width
   }
 

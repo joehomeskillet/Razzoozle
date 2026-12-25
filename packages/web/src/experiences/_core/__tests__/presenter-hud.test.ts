@@ -490,7 +490,8 @@ describe("PresenterHud on screen", () => {
     [1600, 1200],
   ])("fills 2.2% of a display at %ix%i and gives a long name the first line", (width, height) => {
     const { root, items, hud } = mountDeepSeaHud(width, height)
-    hud.update(raceEntries(["DZ-Harald Zimmermann"], () => 12_345, 1))
+    // More than four players, so the chips are at their narrowest.
+    hud.update(raceEntries(["DZ-Harald Zimmermann", ...NAMES], () => 12_345, 1))
     renderFor("display", root)
     const name = items.getChildByLabel("hud-name-DZ-Harald Zimmermann")!
     const detail = items.getChildByLabel("hud-score-progress-DZ-Harald Zimmermann")!
