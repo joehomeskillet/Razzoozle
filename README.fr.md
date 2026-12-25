@@ -168,7 +168,7 @@ Les humains examinent et fusionnent chaque commit. L'IA augmente la vitesse et l
 
 ## Configuration et documentation
 
-Les données d'exécution vivent dans le volume `config`, ensemencé au premier démarrage. Les paramètres de jeu sont dans `config/game.json` ; les quiz sont créés dans l'éditeur animateur ou sous `config/quizz/*.json`. Consulter **[docs/](docs/)** : [Auto-hébergement](docs/Self-Hosting.md) · [Configuration](docs/Configuration.md) · [Thématisation](docs/Theming.md) · [Mode faible latence](docs/LOW-LATENCY-MODE.md).
+Les données d'exécution vivent dans le volume `config`, ensemencé au premier démarrage. Les paramètres de jeu se modifient dans l'interface de l'animateur. Le serveur Rust les enregistre dans la table `games_config` de PostgreSQL. Les quiz sont créés dans l'éditeur animateur ou sous `config/quizz/*.json`. Consulter **[docs/](docs/)** : [Auto-hébergement](docs/Self-Hosting.md) · [Configuration](docs/Configuration.md) · [Thématisation](docs/Theming.md) · [Mode faible latence](docs/LOW-LATENCY-MODE.md).
 
 ---
 

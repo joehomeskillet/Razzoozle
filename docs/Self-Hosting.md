@@ -1,20 +1,28 @@
 # Self-Hosting
 
 ## Docker (recommended)
+
+Use [docker-compose.yaml](../docker-compose.yaml) and follow the [Compose setup](operations/self-hosting.md#quick-start). Before starting with an existing database, back it up and [verify the migration ledger](operations/migrations.md#pre-sqlx-baseline-initialization-for-existing-databases). The command below is for a fresh database.
+
+Set `BOOTSTRAP_ADMIN_USER` in the `app` service environment before startup. Compose passes `BOOTSTRAP_ADMIN_PASSWORD_FILE` to `app`. The server creates the admin only when the users table is empty and both the username and password are available.
+
 ```bash
-git clone https://github.com/joehomeskillet/Razzoozle.git
-cd Razzoozle
-docker build -t razzoozle:custom .
-docker compose up -d
+docker compose up -d --build
 ```
-The app serves on `http://127.0.0.1:3010` (nginx + the socket server in one container, via supervisord). Runtime data lives in the `./config` volume, created + seeded on first boot. A `/healthz` endpoint + Docker `HEALTHCHECK` allow auto-heal.
+`docker-compose.yaml` builds `razzoozle-app:dck09-hardened`, runs the one-shot `migrate` service first (`razzoozle-server migrate`), and then starts `app` on port `3020` (mapped to `http://127.0.0.1:3099`). Runtime data lives in the `/config` volume, created and seeded on first boot. `/readyz` + Docker `HEALTHCHECK` (`razzoozle-server healthcheck`) verify readiness.
 
 ## Reverse proxy (TLS + public hostname)
-Put it behind your own proxy. Example with **Caddy**:
+For both Docker and standalone installs, open the app through a reverse proxy that rewrites `/_rust/socket.io/` to `/socket.io/`. The web client uses the prefixed path and `razzoozle-server` serves the unprefixed path. Opening either server port directly can load the page, but game joins and live controls require the rewrite. This Caddy example uses the host port in [docker-compose.yaml](../docker-compose.yaml):
 ```caddy
 quiz.example.com {
     encode gzip zstd
-    reverse_proxy 127.0.0.1:3010 {
+    handle_path /_rust/* {
+        reverse_proxy 127.0.0.1:3099 {
+            header_up X-Real-IP {remote}
+            header_up X-Forwarded-Proto {scheme}
+        }
+    }
+    reverse_proxy 127.0.0.1:3099 {
         header_up X-Real-IP {remote}
         header_up X-Forwarded-Proto {scheme}
     }
@@ -22,32 +30,15 @@ quiz.example.com {
 ```
 
 ## Without Docker
-```bash
-pnpm install
-pnpm build && pnpm start   # or: pnpm dev (web + socket, hot reload)
-```
-Requires Node 22+ and pnpm 11+.
+When running from the repository root with the built frontend, set `WEB_DIST` to `./packages/web/dist`. Set `DATABASE_URL` for the standalone process. Complete the migration checks below before running `migrate`, then start `serve`. Point the [reverse proxy](#reverse-proxy-tls--public-hostname) at the standalone bind port (`3020` by default) and apply the same Socket.IO rewrite. For a copyable deployment, use [docker-compose.yaml](../docker-compose.yaml).
 
 ## Migrations
-Back up PostgreSQL before migrating. Run migrations before the first
-Postgres-backed deployment and after updating to a release that includes
-migrations.
-
-```bash
-export DATABASE_URL='postgresql://user:password@host:5432/razzoozle'
-./scripts/migrate-apply.sh --dry-run  # preview only; makes no database changes
-./scripts/migrate-apply.sh
-```
-
-Always run `--dry-run` before the actual apply. Numbered migrations execute in
-order. In the initial migration, table and index creation uses `IF NOT EXISTS`,
-so existing table and index objects are not recreated.
+Before running `razzoozle-server migrate` against an existing database, back it up and [verify the applied versions against `_sqlx_migrations`](operations/migrations.md#pre-sqlx-baseline-initialization-for-existing-databases) even if the ledger already exists. A missing entry for migration 014 can restore a removed class membership. [docker-compose.yaml](../docker-compose.yaml) runs the embedded migrator before starting `app`.
 
 ## Beamer / kiosk
-- `/display` renders the host presentation fullscreen for a projector/TV (vh-scaled type), pairable from a phone.
-- `/satellite/<gameId>?satellite=true&token=<token>` is a control-free kiosk view (token auth, no manager password). An optional Raspberry-Pi satellite image is included.
+- `/display` renders the host presentation fullscreen for a projector/TV (vh-scaled type), pairable from a manager phone via pairing code or via 6-digit game PIN on `/display/play`.
+- `/satellite/<gameId>#pin=<game PIN>` pairs a control-free kiosk view via `display:pinJoin`; `/satellite/<gameId>?satellite=true&token=<token>` (or `VITE_SATELLITE_TOKEN`) authenticates via configured satellite token.
 
 ## Useful environment variables
-- `COMFYUI_URL` — ComfyUI endpoint for local AI image generation (default `http://host.docker.internal:8188`).
-- `BRANDING_PATH` — where the seed brand assets live in the image (default `/app/branding`).
-- `CONFIG_PATH` — config volume root (default `/app/config`).
+- `COMFYUI_URL` — ComfyUI endpoint for local AI image generation (default `http://127.0.0.1:8188`).
+- `CONFIG_PATH` — config volume root (default `{cwd}/../../config`, `/config` in Docker).

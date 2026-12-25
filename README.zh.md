@@ -168,7 +168,7 @@ Razzoozle 几乎完全由 AI 编码代理开发，由人工监督进行编排。
 
 ## 配置和文档
 
-运行时数据存储在 `config` 卷中，在首次启动时初始化。游戏设置在 `config/game.json`；测验在主持人编辑器中创作或作为 `config/quizz/*.json`。详见 **[docs/](docs/)**：[自托管](docs/Self-Hosting.md) · [配置](docs/Configuration.md) · [主题](docs/Theming.md) · [低延迟模式](docs/LOW-LATENCY-MODE.md)。
+运行时数据存储在 `config` 卷中，在首次启动时初始化。请在主持人界面修改游戏设置。Rust 服务器将这些设置保存到 PostgreSQL 的 `games_config` 表中。测验在主持人编辑器中创作或作为 `config/quizz/*.json`。详见 **[docs/](docs/)**：[自托管](docs/Self-Hosting.md) · [配置](docs/Configuration.md) · [主题](docs/Theming.md) · [低延迟模式](docs/LOW-LATENCY-MODE.md)。
 
 ---
 
