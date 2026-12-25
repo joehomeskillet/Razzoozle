@@ -14,6 +14,11 @@ import {
   type LocalState,
   type RowState,
 } from "@razzoozle/web/features/manager/components/configurations/ConfigAchievements/types"
+import AlertDialog from "@razzoozle/web/components/AlertDialog"
+import {
+  resetTriggerFromClick,
+  restoreResetFocus,
+} from "@razzoozle/web/features/manager/components/configurations/ConfigSkeleton"
 import PageHeader from "@razzoozle/web/components/manager/PageHeader"
 import { ActionFooterCompact } from "@razzoozle/web/components/ui"
 import { AnimatePresence, useReducedMotion } from "motion/react"
@@ -31,8 +36,8 @@ const ACHIEVEMENTS_SAVE_TOAST_ID = "achievements-config-save"
  * ConfigAchievements — manager tab to enable/disable badges and edit their
  * names, descriptions, and numeric thresholds. Initial values come from
  * useConfig().achievements (server-merged). Emits SET_ACHIEVEMENTS_CONFIG
- * with the full current state on save. "Auf Standard zurücksetzen" resets
- * all rows to registry defaults and emits that as well.
+ * with the full current state on save. "Auf Standard zurücksetzen" asks for
+ * confirmation, then resets activation and thresholds to registry defaults.
  */
 const ConfigAchievements = () => {
   const { socket } = useSocket()
@@ -60,24 +65,10 @@ const ConfigAchievements = () => {
     return result
   }, [config.achievements])
 
-  /** Registry defaults — used by "Auf Standard zurücksetzen" */
-  const buildDefaults = (): LocalState => {
-    const result = {} as LocalState
-    for (const entry of ACHIEVEMENTS_REGISTRY) {
-      const thresholdDef = "threshold" in entry ? entry.threshold : undefined
-      result[entry.id as AchievementId] = {
-        enabled: true,
-        name: "",
-        description: "",
-        threshold: thresholdDef !== undefined ? thresholdDef.default : null,
-        bonus: TIER_BONUS_DEFAULT[entry.tier],
-      }
-    }
-    return result
-  }
-
   const [local, setLocal] = useState<LocalState>(buildInitial)
   const [saved, setSaved] = useState(false)
+  const [confirmingReset, setConfirmingReset] = useState(false)
+  const resetTriggerRef = useRef<HTMLElement | null>(null)
   const resetDraft = useRef<{ defaults: LocalState; draft: LocalState } | null>(null)
 
   // Re-sync when server emits fresh config (emitConfig round-trip after save)
@@ -145,13 +136,16 @@ const ConfigAchievements = () => {
   }
 
   const handleReset = () => {
-    const defaults = buildDefaults()
+    const defaults = { ...local }
+    const config = Object.fromEntries(ACHIEVEMENTS_REGISTRY.map((entry) => {
+      const threshold = "threshold" in entry ? entry.threshold.default : null
+      defaults[entry.id] = { ...local[entry.id], enabled: true, threshold }
+      return [entry.id, { enabled: true, threshold: threshold ?? undefined }]
+    }))
     resetDraft.current = { defaults, draft: resetDraft.current?.draft ?? local }
     setLocal(defaults)
     setSaved(false)
-    socket.emit(EVENTS.MANAGER.SET_ACHIEVEMENTS_CONFIG, {
-      config: buildConfigPatch(defaults),
-    })
+    socket.emit(EVENTS.MANAGER.SET_ACHIEVEMENTS_CONFIG, { config })
     toast.success(
       t("manager:achievementsConfig.resetDone"),
       { id: ACHIEVEMENTS_SAVE_TOAST_ID },
@@ -251,7 +245,10 @@ const ConfigAchievements = () => {
             intent: "secondary",
             testId: "achievements-reset-btn",
             label: t("manager:achievementsConfig.reset"),
-            onClick: handleReset,
+            onClick: (event?: { currentTarget: EventTarget | null }) => {
+              resetTriggerRef.current = resetTriggerFromClick(event)
+              setConfirmingReset(true)
+            },
           },
           {
             key: "achievements-save",
@@ -268,6 +265,22 @@ const ConfigAchievements = () => {
               : undefined,
           },
         ]}
+      />
+
+      <AlertDialog
+        open={confirmingReset}
+        onOpenChange={(open) => {
+          if (open) return
+          setConfirmingReset(false)
+          restoreResetFocus(resetTriggerRef.current)
+        }}
+        title={t("manager:achievementsConfig.resetTitle")}
+        description={t("manager:achievementsConfig.resetDescription")}
+        confirmLabel={t("manager:achievementsConfig.reset")}
+        onConfirm={() => {
+          setConfirmingReset(false)
+          handleReset()
+        }}
       />
     </>
   )

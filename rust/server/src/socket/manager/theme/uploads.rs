@@ -18,6 +18,10 @@ lazy_static! {
 
 const BACKGROUND_SIZE_CAP: usize = 8 * 1024 * 1024; // 8 MB
 const SOUND_SIZE_CAP: usize = 4 * 1024 * 1024; // 4 MB
+const SOUND_MEDIA_DIR: &str = "config/media/sounds";
+static SOUND_UPLOAD_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+/// Write failures on the audio path must not reuse the image upload key.
+const AUDIO_UPLOAD_FAILED: &str = "errors:theme.audioUploadFailed";
 
 /// Decode a data URL with required ;base64, marker and return MIME type + buffer
 fn decode_data_url(
@@ -151,13 +155,12 @@ async fn save_background_image(
 }
 
 /// Save sound file with 4 MB cap (blocking I/O wrapped in spawn_blocking) and DB tracking.
-/// `me` scopes slot cleanup deletes (None = admin can clear any owner's slot assets).
 async fn save_sound_file(
     slot: &str,
     data_url: &str,
     db_pool: &Option<PgPool>,
     owner_id: Option<i64>,
-    me: Option<i64>,
+    sounds_dir: &Path,
 ) -> Result<String, String> {
     let valid_slots = [
         "answersMusic",
@@ -188,58 +191,43 @@ async fn save_sound_file(
         return Err("errors:theme.audioTooLarge".to_string());
     }
 
-    // Delete old slot-* entries from media_assets table (owner-scoped)
-    let _ = db::delete_media_assets_by_slot(db_pool, slot, "theme", me).await;
-
     let slot_owned = slot.to_string();
     let buffer_clone = buffer.clone();
-    let mime_clone = mime.clone();
-    let (filename, size) = tokio::task::spawn_blocking(move || {
-        let sounds_dir = Path::new("config/media/sounds");
-        if !sounds_dir.exists() {
-            fs::create_dir_all(sounds_dir).map_err(|_| "errors:theme.uploadFailed".to_string())?;
-        }
-
-        if let Ok(entries) = fs::read_dir(sounds_dir) {
-            for entry in entries.flatten() {
-                if let Ok(name) = entry.file_name().into_string() {
-                    if name.starts_with(&format!("{}-", slot_owned)) {
-                        let _ = fs::remove_file(entry.path());
-                    }
-                }
-            }
-        }
-
-        let ext = match mime_clone.as_str() {
+    let output_dir = sounds_dir.to_path_buf();
+    let filename = tokio::task::spawn_blocking(move || {
+        fs::create_dir_all(&output_dir).map_err(|_| AUDIO_UPLOAD_FAILED.to_string())?;
+        let ext = match mime.as_str() {
             "audio/mpeg" | "audio/mp3" => ".mp3",
             "audio/wav" => ".wav",
             "audio/ogg" => ".ogg",
             _ => ".mp3",
         };
 
-        let timestamp = Utc::now().timestamp_millis();
-        let filename = format!("{}-{}{}", slot_owned, timestamp, ext);
-        let filepath = sounds_dir.join(&filename);
-
-        fs::write(&filepath, &buffer_clone).map_err(|_| "errors:theme.uploadFailed".to_string())?;
-
-        Ok::<(String, i32), String>((filename, buffer_clone.len() as i32))
+        let filename = format!("{}-{}{}", slot_owned, uuid::Uuid::new_v4(), ext);
+        let filepath = output_dir.join(&filename);
+        if fs::write(&filepath, &buffer_clone).is_err() {
+            let _ = fs::remove_file(filepath);
+            return Err(AUDIO_UPLOAD_FAILED.to_string());
+        }
+        Ok(filename)
     })
     .await
-    .map_err(|_| "errors:theme.uploadFailed".to_string())??;
+    .map_err(|_| AUDIO_UPLOAD_FAILED.to_string())??;
+
+    let url = format!("/media/sounds/{}", filename);
+    if db_pool.is_none() {
+        return Ok(url);
+    }
 
     // Insert into DB with source="theme" and category="audio"
-    let url = format!("/media/sounds/{}", filename);
     let asset_id = format!("audio-{}", filename.replace(".", "-"));
     let uploaded_at = Utc::now();
-    // Dual-write is non-blocking (disk already written above), but a failed PG
-    // write must NOT be silent — pg_dump would otherwise be an incomplete SSOT.
     if let Err(e) = db::insert_media_asset(
         db_pool,
         &asset_id,
         &filename,
         &url,
-        size,
+        buffer.len() as i32,
         "audio",
         "audio",
         "theme",
@@ -255,9 +243,56 @@ async fn save_sound_file(
             "Failed to persist sound media asset {} to DB: {}",
             asset_id, e
         );
+        let _ = fs::remove_file(sounds_dir.join(&filename));
+        return Err(AUDIO_UPLOAD_FAILED.to_string());
     }
 
-    Ok(format!("/media/sounds/{}", filename))
+    Ok(url)
+}
+
+async fn remove_replaced_sounds(
+    db_pool: &Option<PgPool>,
+    sounds_dir: &Path,
+    slot: &str,
+    asset_ref: &str,
+    me: Option<i64>,
+) {
+    let prefix = format!("{slot}-");
+    let filename = asset_ref.rsplit('/').next().unwrap_or(asset_ref);
+    let removed = if let Some(pool) = db_pool {
+        match sqlx::query_scalar::<_, String>(
+            "DELETE FROM media_assets WHERE filename LIKE $1 AND source = 'theme' \
+             AND ($2::bigint IS NULL OR owner_id = $2) AND filename <> $3 RETURNING filename",
+        )
+        .bind(format!("{prefix}%"))
+        .bind(me)
+        .bind(filename)
+        .fetch_all(pool)
+        .await
+        {
+            Ok(removed) => Some(removed),
+            Err(error) => {
+                eprintln!("Failed to remove replaced sound assets: {error}");
+                return;
+            }
+        }
+    } else {
+        None
+    };
+
+    if let Ok(entries) = fs::read_dir(sounds_dir) {
+        for entry in entries.flatten() {
+            let Ok(name) = entry.file_name().into_string() else {
+                continue;
+            };
+            if name != filename
+                && name.starts_with(&prefix)
+                && removed.as_ref().is_none_or(|files| files.contains(&name))
+            {
+                let _ = fs::remove_file(entry.path());
+            }
+        }
+    }
 }
 
 pub(super) fn register_upload_background(socket: &SocketRef, ctx: HandlerCtx) {
@@ -362,16 +397,24 @@ pub(super) fn register_upload_sound(socket: &SocketRef, ctx: HandlerCtx) {
                     }
                 };
 
-                let asset_ref =
-                    match save_sound_file(&slot, &data_url, &ctx.db_pool, Some(user.user_id), me)
-                        .await
-                    {
-                        Ok(ref_path) => ref_path,
-                        Err(error) => {
-                            socket.emit(constants::manager::THEME_ERROR, &error).ok();
-                            return;
-                        }
-                    };
+                // Serialize sound replacement through publishing the updated theme.
+                let _upload = SOUND_UPLOAD_LOCK.lock().await;
+                let sounds_dir = Path::new(SOUND_MEDIA_DIR);
+                let asset_ref = match save_sound_file(
+                    &slot,
+                    &data_url,
+                    &ctx.db_pool,
+                    Some(user.user_id),
+                    sounds_dir,
+                )
+                .await
+                {
+                    Ok(ref_path) => ref_path,
+                    Err(error) => {
+                        socket.emit(constants::manager::THEME_ERROR, &error).ok();
+                        return;
+                    }
+                };
 
                 let current_theme = match load_current_theme() {
                     Some(theme) => theme,
@@ -448,8 +491,15 @@ pub(super) fn register_upload_sound(socket: &SocketRef, ctx: HandlerCtx) {
                     return;
                 }
 
-                if let Err(e) = db::upsert_theme(&ctx.db_pool, &new_theme).await {
+                let mirrored = if ctx.db_pool.is_some() {
+                    db::upsert_theme(&ctx.db_pool, &new_theme).await
+                } else {
+                    Ok(())
+                };
+                if let Err(e) = mirrored {
                     eprintln!("upload_sound — DB mirror failed: {}", e);
+                } else {
+                    remove_replaced_sounds(&ctx.db_pool, sounds_dir, &slot, &asset_ref, me).await;
                 }
 
                 socket
@@ -466,4 +516,110 @@ pub(super) fn register_upload_sound(socket: &SocketRef, ctx: HandlerCtx) {
             });
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn unwritable_audio_file_reports_audio_upload_failure() {
+        let dir = tempfile::tempdir().unwrap();
+        let blocker = dir.path().join("not-a-directory");
+        fs::write(&blocker, b"file").unwrap();
+
+        let error = save_sound_file(
+            "answersMusic",
+            "data:audio/mpeg;base64,QQ==",
+            &None,
+            None,
+            &blocker,
+        )
+        .await
+        .expect_err("writing under a file path must fail");
+
+        assert_eq!(error, "errors:theme.audioUploadFailed");
+    }
+
+    #[tokio::test]
+    async fn replacing_sound_keeps_old_file_until_cleanup() {
+        let dir = tempfile::tempdir().unwrap();
+        let old = dir.path().join("answersMusic-old.mp3");
+        fs::write(&old, b"old").unwrap();
+        let asset = save_sound_file(
+            "answersMusic",
+            "data:audio/mpeg;base64,QQ==",
+            &None,
+            None,
+            dir.path(),
+        )
+        .await
+        .unwrap();
+        let new = dir.path().join(asset.trim_start_matches("/media/sounds/"));
+        assert_eq!(fs::read(&old).unwrap(), b"old");
+        assert_eq!(fs::read(&new).unwrap(), b"A");
+
+        remove_replaced_sounds(&None, dir.path(), "answersMusic", &asset, None).await;
+        assert!(!old.exists());
+        assert_eq!(fs::read(new).unwrap(), b"A");
+    }
+
+    #[tokio::test]
+    #[ignore = "requires a PostgreSQL test database in DATABASE_URL"]
+    async fn sound_replacement_preserves_old_asset_on_postgres_insert_failure() {
+        let pool = db::test_config_pg_pool().await;
+        sqlx::query(
+            "CREATE TEMP TABLE media_assets (
+                id text PRIMARY KEY, filename text, url text, size integer CHECK (size > 1),
+                type text, category text, source text, width integer, height integer,
+                uploaded_at timestamptz, data bytea, owner_id bigint
+            )",
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let pool = Some(pool);
+        let slot = "answersMusic";
+        let keep = "data:audio/mpeg;base64,b2xk";
+        let old = save_sound_file(slot, keep, &pool, Some(1), dir.path())
+            .await
+            .unwrap();
+        let old_path = dir.path().join(old.trim_start_matches("/media/sounds/"));
+
+        let result = save_sound_file(
+            slot,
+            "data:audio/mpeg;base64,QQ==",
+            &pool,
+            Some(1),
+            dir.path(),
+        )
+        .await;
+        assert_eq!(result.unwrap_err(), AUDIO_UPLOAD_FAILED);
+        assert_eq!(fs::read(&old_path).unwrap(), b"old");
+        assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1);
+        let saved_urls = || {
+            sqlx::query_scalar::<_, String>("SELECT url FROM media_assets ORDER BY url")
+                .fetch_all(pool.as_ref().unwrap())
+        };
+        assert_eq!(saved_urls().await.unwrap(), vec![old]);
+
+        let foreign = save_sound_file(slot, keep, &pool, Some(2), dir.path())
+            .await
+            .unwrap();
+        let new = save_sound_file(slot, keep, &pool, Some(1), dir.path())
+            .await
+            .unwrap();
+        remove_replaced_sounds(&pool, dir.path(), slot, &new, Some(1)).await;
+        assert!(!old_path.exists());
+        let mut expected = vec![foreign, new];
+        expected.sort();
+        assert_eq!(saved_urls().await.unwrap(), expected);
+        for url in expected {
+            assert!(dir
+                .path()
+                .join(url.trim_start_matches("/media/sounds/"))
+                .exists());
+        }
+    }
 }
