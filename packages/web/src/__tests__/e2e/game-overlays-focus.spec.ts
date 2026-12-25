@@ -981,7 +981,7 @@ test("Join overlays (EmojiPinInput, PlayerNameSelect, LanguageSwitcher)", async 
   await expect(page.getByRole("listbox")).toHaveCount(0)
   await page.keyboard.press("Escape")
   await expect(search).toHaveValue("")
-  await expect(search).toHaveAttribute("placeholder", "Anna")
+  await expect(page.getByText("Anna", { exact: true })).toBeVisible()
   await expect(search).toBeFocused()
   await expect(page.getByRole("status")).toHaveCount(0)
 
@@ -993,7 +993,7 @@ test("Join overlays (EmojiPinInput, PlayerNameSelect, LanguageSwitcher)", async 
   await page.keyboard.press("Escape")
   await expect(page.getByRole("listbox")).toHaveCount(0)
   await expect(search).toHaveValue("")
-  await expect(search).toHaveAttribute("placeholder", "Anna")
+  await expect(page.getByText("Anna", { exact: true })).toBeVisible()
   await expect(search).toBeFocused()
 
   // LanguageSwitcher

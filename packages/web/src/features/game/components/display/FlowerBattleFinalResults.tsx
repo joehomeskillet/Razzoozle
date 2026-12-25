@@ -97,7 +97,7 @@ export function FlowerBattleFinalResults({
               key={row.key}
               className="border-primary/40 bg-primary/20 relative flex shrink-0 items-center gap-2 overflow-hidden rounded-theme border px-3 py-3 text-start sm:gap-4 sm:px-5 lg:py-5"
             >
-              <span className="bg-primary text-text flex size-9 shrink-0 items-center justify-center rounded-full text-lg font-extrabold tabular-nums sm:size-12 sm:text-2xl lg:size-16 lg:text-4xl">
+              <span className="bg-brand-primary text-primary-contrast-text flex size-9 shrink-0 items-center justify-center rounded-full text-lg font-extrabold tabular-nums sm:size-12 sm:text-2xl lg:size-16 lg:text-4xl">
                 <span className="sr-only">
                   {t("game:leaderboard.place", { rank: row.rank })}
                 </span>

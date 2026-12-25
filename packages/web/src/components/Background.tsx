@@ -73,7 +73,7 @@ const Background = ({
           href="https://github.com/joehomeskillet/Razzoozle"
           target="_blank"
           rel="noopener noreferrer"
-          className={`z-10 flex min-h-11 items-center gap-1.5 text-sm font-semibold text-primary transition hover:brightness-125 ${
+          className={`text-primary-readable z-10 flex min-h-11 items-center gap-1.5 text-sm font-semibold underline-offset-4 hover:underline ${
             scrollable
               ? "mt-4"
               : align === "top"

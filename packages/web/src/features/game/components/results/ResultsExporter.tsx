@@ -66,7 +66,7 @@ export function ResultsExporter({
               <span className="text-sm font-bold text-[var(--ink)]">
                 #{entry.rank} {entry.username}
               </span>
-              <span className="text-xs font-semibold text-[var(--color-primary)]">
+              <span className="text-primary-readable text-xs font-semibold">
                 {entry.score} Pkt.
               </span>
             </div>

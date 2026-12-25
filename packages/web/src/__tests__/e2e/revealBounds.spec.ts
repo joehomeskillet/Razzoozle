@@ -56,6 +56,7 @@ test.beforeAll(async () => {
             import Answers from "@razzoozle/web/features/game/components/states/Answers"
             import SoloFinishedScreen from "@razzoozle/web/features/game/components/solo/SoloFinishedScreen"
             import SubmitPage from "@razzoozle/web/features/submission/SubmitPage/SubmitPage"
+            import QuestionPreview from "@razzoozle/web/features/quizz/components/QuestionPreview"
             import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
             import { usePlayerStore } from "@razzoozle/web/features/game/stores/player"
             import { useQuestionStore } from "@razzoozle/web/features/game/stores/question"
@@ -68,6 +69,7 @@ test.beforeAll(async () => {
             window.showReveal = async ({ status, data, beamer, lang }) => {
               await i18n.changeLanguage(lang)
               await i18n.loadNamespaces(["quizz", "manager", "display"])
+              if (status === "preview") return root.render(h(QuestionPreview, { question: data }))
               if (status === "submit") return root.render(h(SubmitPage))
               if (status === "solo") return root.render(h(SoloFinishedScreen, {
                 subject: "Hauptstädte", leaderboard: [], playerName: "Lena", totalPoints: 100, onReplay: () => {},
@@ -169,6 +171,20 @@ for (const [width, height, dpr] of [...phones, [820, 1180, 1], [1366, 768, 1], [
   test.describe(`${width}x${height}`, () => {
     test.use({ viewport: { width, height }, deviceScaleFactor: dpr })
 
+    if (width === 375) {
+      for (const hotspotSpace of ["image", "frame"]) {
+        test(`drop-pin preview recovers from a broken ${hotspotSpace}-space image`, async ({ page }) => {
+          const question = { type: "drop-pin", hotspotSpace }
+          const image = page.locator("[data-pin-space] img")
+          await show(page, "preview", { ...question, media: { url: "data:image/png;base64,AA==" } })
+          await expect(image).toHaveCSS("display", "none")
+          await show(page, "preview", { ...question, media: { url: dropPin.imageUrl } })
+          await expect(image).toBeVisible()
+          await expect(image).toHaveJSProperty("naturalWidth", 200)
+        })
+      }
+    }
+
     test("presenter reveals zones, word pairs and confidence", async ({ page }) => {
       const beamer = width >= 1366 || width === 375
       await show(page, "SHOW_RESPONSES", { ...responses, question: "Wo ist A oder B?", type: "drop-pin", dropPin }, beamer)
@@ -235,19 +251,25 @@ for (const [width, height, dpr] of [...phones, [820, 1180, 1], [1366, 768, 1], [
         { token: "alten", pos: "Adjektiv" },
         { token: "Tor", pos: "Nomen" },
       ]
+      const mediumPairs = [
+        "Verkehrsteilnehmer", "Fussgängerstreifen", "Lastwagenchauffeur",
+        "Geschwindigkeitslimite", "Verkehrskontrolle", "Blinkersignal", "Spurwechsel",
+      ].map(token => ({ token, pos: "Substantiv" }))
       const mixedPairs = [...shortPairs, ...shortPairs.slice(0, 19), { token: "Geschwindigkeitsbegrenzung", pos: "Nomen" }]
 
-      for (const { pairs, name, minFont, columns, lang = "de" } of [
-        { pairs: longPairs.slice(0, 7), name: "7 long", minFont: 24, columns: 2 },
-        { pairs: longPairs.slice(0, 16), name: "16 long", minFont: 24, columns: 2 },
-        { pairs: longPairs, name: "20 long", minFont: 20, columns: 2 },
-        { pairs: longPairs.slice(0, 19).map(({ token }) => ({ token, pos: "Nomen" })), name: "19 translated", minFont: 20, columns: 2, lang: "es" },
+      for (const { pairs, name, minFont, columns, grid, lang = "de" } of [
+        { pairs: longPairs.slice(0, 7), name: "7 long", minFont: 24, columns: 2, grid: true },
+        { pairs: longPairs.slice(0, 16), name: "16 long", minFont: 24, columns: 2, grid: true },
+        { pairs: longPairs, name: "20 long", minFont: 20, columns: 2, grid: true },
+        { pairs: longPairs.slice(0, 19).map(({ token }) => ({ token, pos: "Nomen" })), name: "19 translated", minFont: 20, columns: 2, grid: true, lang: "es" },
+        { pairs: shortPairs.slice(0, 13), name: "13 short", minFont: 36, columns: 3 },
+        { pairs: mediumPairs, name: "7 medium", minFont: 36, columns: 2 },
         { pairs: shortPairs, name: "20 short", minFont: 30, columns: 3 },
         { pairs: mixedPairs, name: "40 mixed", minFont: 30, columns: 3 },
       ]) {
         for (const beamer of [true, false]) {
           test(`wortarten fits ${name} pairs on ${beamer ? "beamer" : "host"}`, async ({ page }) => {
-            const question = columns === 2
+            const question = grid
               ? "Welche Wortarten gehören zu diesen langen zusammengesetzten Wörtern?"
               : "Welche Wortarten gehören zu diesem langen Satz?"
             await show(page, "SHOW_RESPONSES", {
@@ -266,6 +288,7 @@ for (const [width, height, dpr] of [...phones, [820, 1180, 1], [1366, 768, 1], [
             }
 
             const layout = title.locator("xpath=following-sibling::div")
+            await expect(layout).toHaveCSS("display", grid ? "grid" : "flex")
             const rendered = await layout.locator(":scope > div").evaluateAll(items => items.map(item => {
               const { y } = item.getBoundingClientRect()
               const [word, , pos] = Array.from(item.children)
@@ -278,7 +301,7 @@ for (const [width, height, dpr] of [...phones, [820, 1180, 1], [1366, 768, 1], [
             const rows = new Map<number, number>()
             for (const { y } of rendered) rows.set(y, (rows.get(y) ?? 0) + 1)
             const widestRow = Math.max(...rows.values())
-            if (columns === 2) expect(widestRow).toBe(2)
+            if (grid) expect(widestRow).toBe(columns)
             else expect(widestRow).toBeGreaterThanOrEqual(columns)
             expect(await card.evaluate(el => el.scrollHeight === el.clientHeight && el.scrollWidth === el.clientWidth)).toBe(true)
           })

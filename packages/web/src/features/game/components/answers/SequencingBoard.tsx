@@ -149,7 +149,7 @@ export function SequencingBoard({
             disabled={disabled || !isComplete}
             data-testid={isSolo ? "solo-sequencing-submit" : "sequencing-submit"}
             className={clsx(
-              "min-h-11 w-full bg-[var(--color-primary)] rounded-[var(--radius-theme)] px-8 py-3 text-xl font-bold text-primary-contrast-text transition duration-150 enabled:hover:bg-primary-hover not-supports-[color:color-mix(in_srgb,black,white)]:enabled:hover:text-surface motion-safe:enabled:active:scale-[0.97] motion-reduce:transition-none disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)] lg:px-12 lg:py-5 lg:text-[clamp(1.25rem,3vh,2.5rem)]",
+              "button-primary bg-brand-primary min-h-11 w-full rounded-[var(--radius-theme)] px-8 py-3 text-xl font-bold text-primary-contrast-text transition duration-150 motion-safe:enabled:active:scale-[0.97] motion-reduce:transition-none disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary lg:px-12 lg:py-5 lg:text-[clamp(1.25rem,3vh,2.5rem)]",
             )}
           >
             {t("game:sequencing.submit")}

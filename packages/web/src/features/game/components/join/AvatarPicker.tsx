@@ -199,7 +199,7 @@ const AvatarPicker = () => {
                   "flex min-h-11 flex-col items-center justify-center gap-0.5 rounded-lg border px-1 py-1.5 text-[0.65rem] font-semibold leading-tight transition-colors",
                   "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]",
                   active
-                    ? "border-[var(--color-primary)] bg-[var(--color-primary)] text-white"
+                    ? "button-primary border-primary bg-brand-primary text-primary-contrast-text"
                     : "border-[var(--border-hairline)] bg-[var(--surface-2)] text-[var(--ink-muted)] hover:bg-[var(--surface-3)]",
                 )}
               >

@@ -332,7 +332,6 @@
     "subheading": "Finde dich in der Klassenliste",
     "selectName": "Wähle deinen Namen",
     "submit": "Beitreten",
-    "submitAs": "Beitreten als {{name}}",
     "error": "Name oder PIN stimmen nicht — versuch es nochmal"
   },
   "emojiPin": {
@@ -757,7 +756,8 @@
     "rosterLabel": "Klassenliste",
     "alreadyJoined": "Beigetreten",
     "selectStudent": "{{name}} auswählen",
-    "empty": "Keine Schülerin oder Schüler gefunden. Frag deine Lehrkraft."
+    "empty": "Keine Schülerin oder Schüler gefunden. Frag deine Lehrkraft.",
+    "noMatch": "Kein Name passt. Prüfe die Schreibweise oder lösche die Suche."
   },
   "reveal": {
     "correctAnswer": "Richtige Antwort",
@@ -831,7 +831,7 @@
     "empty": "Keine Fragen"
   },
   "practice": {
-    "banner": "Übungsrunde — Score zählt nicht",
+    "banner": "Übungsrunde — Punkte zählen nicht",
     "finished": "Übung beendet",
     "notRanked": "Nicht gewertet — nur Übung"
   },

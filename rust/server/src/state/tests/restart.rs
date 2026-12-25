@@ -20,6 +20,55 @@ async fn boot() -> (SharedRegistry, ResumePlan) {
     (Arc::new(tokio::sync::RwLock::new(restarted)), plan)
 }
 
+#[tokio::test]
+async fn restored_console_detached_lobby_keeps_its_own_deadline() {
+    let _guard = ConfigPathGuard::acquire().unwrap();
+    let quiz = test_quiz();
+    let mut registry = GameRegistry::new(&None, quiz.clone()).await;
+    seed_quiz(&mut registry, "test-quiz", quiz);
+    let now = get_now_ms();
+    let ids = [None, Some(now - 10 * 60_000)].map(|detached_at| {
+        let (id, _, _) = registry
+            .create_game(
+                "offline-host".into(),
+                Some("test-quiz".into()),
+                "host".into(),
+                None,
+                false,
+                serde_json::Value::Null,
+                None,
+            )
+            .unwrap();
+        let game = registry.get_game_by_id(&id).unwrap();
+        let mut game = game.lock().unwrap();
+        game.add_player("player".into(), "client".into(), "Ada".into(), None)
+            .unwrap();
+        game.console_detached_at_ms = detached_at;
+        id
+    });
+    snapshot::save_snapshot(&tokio::sync::RwLock::new(registry))
+        .await
+        .unwrap();
+
+    let [ordinary, detached] = ids;
+    let mut restarted = GameRegistry::new(&None, test_quiz()).await;
+    restarted.load_snapshot().await;
+    for entry in &mut restarted.empty_games {
+        entry.marked_at_ms = now - 6 * 60_000;
+    }
+    let io = make_socket_io();
+    restarted.cleanup_empty_games(&io);
+    assert!(restarted.get_game_by_id(&ordinary).is_none());
+
+    restarted.evict_stale_games(&io);
+    let game = restarted
+        .get_game_by_id(&detached)
+        .expect("detached lobby has an hour");
+    game.lock().unwrap().console_detached_at_ms = Some(now - 60 * 60_000);
+    restarted.evict_stale_games(&io);
+    assert!(restarted.get_game_by_id(&detached).is_none());
+}
+
 /// Ada (red) and Ben (blue) in the first question. Ada answered correctly after
 /// `answered_secs`, Ben did not. Then the server restarts, with the answer
 /// window still `open` or already closed.

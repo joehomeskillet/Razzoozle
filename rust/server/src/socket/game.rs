@@ -60,12 +60,17 @@ fn register_create(socket: &SocketRef, ctx: HandlerCtx) {
                 let _claim = crate::db::users::SESSION_CAP.read().await;
                 let user = match ctx.recheck_user().await {
                     Ok(Some(u)) => u,
-                    Ok(None) | Err(_) => {
+                    Ok(None) => {
                         tracing::warn!(
                             "game:create denied: unauthenticated (client_id={})",
                             crate::http::logs::log_device_ref(&ctx.client_id)
                         );
                         socket.emit(constants::manager::UNAUTHORIZED, &serde_json::json!([])).ok();
+                        return;
+                    }
+                    Err(_) => {
+                        tracing::warn!("game:create could not verify the session");
+                        socket.emit(constants::game::ERROR_MESSAGE, "errors:game.serverBusy").ok();
                         return;
                     }
                 };
@@ -358,6 +363,37 @@ mod tests {
     use razzoozle_protocol::game::TeamAssignment;
     use razzoozle_protocol::quizz::Quizz;
     use std::sync::{Arc, Mutex};
+
+    #[tokio::test]
+    async fn create_distinguishes_a_database_failure_from_a_missing_session() {
+        use crate::socket::test_support::{
+            closed_pool, connect_with_role, empty_registry, AbortOnDrop,
+        };
+
+        for database_unavailable in [true, false] {
+            let registry = empty_registry().await;
+            let (client, socket, mut ctx, server) =
+                connect_with_role(7, "user", "host-client", registry.clone()).await;
+            let _server = AbortOnDrop(server);
+            if database_unavailable {
+                ctx.db_pool = closed_pool().await;
+            } else {
+                ctx.session_token = None;
+            }
+            register_create(&socket, ctx);
+            client
+                .emit(constants::game::CREATE, serde_json::json!("quiz"))
+                .await;
+
+            let expected = if database_unavailable {
+                r#"42["game:errorMessage","errors:game.serverBusy"]"#
+            } else {
+                r#"42["manager:unauthorized",[]]"#
+            };
+            assert_eq!(client.poll_packets().await, expected);
+            assert!(registry.read().await.get_all_games().is_empty());
+        }
+    }
 
     #[tokio::test]
     async fn create_limit_names_the_wait_instead_of_a_busy_server() {

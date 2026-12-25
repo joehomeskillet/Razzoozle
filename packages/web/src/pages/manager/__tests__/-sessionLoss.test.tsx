@@ -104,6 +104,28 @@ beforeEach(() => {
 })
 afterEach(cleanup)
 
+it("loads the console after an unanswered config request", async () => {
+  vi.stubGlobal("__APP_VERSION__", "test")
+  useManagerStore.setState({ config: null })
+  emit.mockImplementation(() => {})
+  const config = {} as ManagerConfig
+  const path = await open("/manager/config/classes")
+
+  expect(emitted(EVENTS.MANAGER.GET_CONFIG)).toHaveLength(1)
+  expect(hasText("manager:classes.create")).toBe(false)
+  const timeOut = emitted(EVENTS.MANAGER.GET_CONFIG)[0]
+  expect(timeOut).toBeTypeOf("function")
+  perform(() => timeOut(new Error("operation has timed out")))
+  expect(emitted(EVENTS.MANAGER.GET_CONFIG)).toHaveLength(2)
+  const acknowledge = emitted(EVENTS.MANAGER.GET_CONFIG)[1]
+  perform(() => acknowledge(null, true, "7"))
+  fire(EVENTS.MANAGER.CONFIG, config)
+
+  expect(useManagerStore.getState().config).toBe(config)
+  expect(hasText("manager:classes.create")).toBe(true)
+  expect(path()).toBe("/manager/config/classes")
+})
+
 it("explains the lost session and returns to the running game after the login", async () => {
   const path = await open("/manager?redirect=/party/manager/game-a")
   expect(hasText("manager:auth.signedOut")).toBe(false)

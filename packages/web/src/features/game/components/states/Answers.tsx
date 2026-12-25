@@ -570,11 +570,9 @@ const AnswerQuestion = ({
   return (
     <QuestionStage
       question={question}
-      media={isDropPin ? (!interactive && (
-        <div className="flex h-60 justify-center lg:h-80">
-          <img src={media!.url} alt={question} className="h-full max-w-full rounded-md object-contain" />
-        </div>
-      )) : media && <QuestionMedia media={media} alt={question} />}
+      // Players tap the drop-pin picture itself, in the answer area below.
+      media={media && !(isDropPin && interactive) && <QuestionMedia media={media} alt={question} />}
+      mediaType={media?.type}
       hud={
         <AnswersHud
           data={data}
@@ -582,7 +580,8 @@ const AnswerQuestion = ({
           sending={!!pendingAnswer}
         />
       }
-      fitContent={isDropPin || (interactive && (isMultiSelect || isMicroLesson))}
+      wideHud
+      fitContent
     >
       {submittedBy && (
         <p className="text-sm text-[color:var(--game-fg)]/60 text-center">
@@ -734,8 +733,10 @@ const AnswerQuestion = ({
         />
       ) : isMicroLesson ? (
         <MicroLessonViewer
+          className="mb-2"
           slides={[
-            { id: "s1", title: question, content: answers?.join("\n") ?? "", type: "text" },
+            // The stage already shows the question.
+            { id: "s1", title: "", content: answers?.join("\n") ?? "", type: "text" },
           ]}
           onComplete={() => {
             handleAnswer(0)()

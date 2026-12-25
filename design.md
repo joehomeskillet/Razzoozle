@@ -39,7 +39,7 @@ Check these on every change. The three load-bearing ones first.
 Then the rest:
 
 - [ ] **4. In-game foreground text uses `var(--game-fg)`.** `--game-fg` is **STATIC (no theme field)** and is set by the **shell**. The shipped game shells — `GameWrapper` (player **and** manager) and `solo.tsx` — force `--game-fg: #0E1120` (dark ink) because manager/display/podium/recap are now cream-converted. The bare `:root` default is WHITE (`#ffffff`), so any NEW shell that shows text on cream and forgets to set `--game-fg` renders invisible white text. (This exact bug hit solo mode.) **Always set `--game-fg: #0E1120` on a new cream game shell.** A Radix portal renders outside the shell: a dialog whose content reads `--game-fg` (e.g. `CircularTimer`) sets it on its own `Content`.
-- [ ] **5. Never white text on these cream-side fills** (all fail contrast): state-correct green, state-wrong red, tier gold/silver/diamant, amber accent. Use ink text (`--answer-text: #0B0B12`). White is allowed ONLY on **bronze**, on the **violet primary**, and on the **podium/stage** (accepted STAGE convention).
+- [ ] **5. Pair the themeable primary fill with the contrast token.** Use `bg-brand-primary text-primary-contrast-text` for text and icons on the primary fill. Use `Button` or the shared `button-primary` styles for hover and press. `applyTheme` keeps the same foreground at **4.5:1 or higher** across those states, including browsers without `color-mix()`. On cream and white, use `text-primary-readable` for themed links, labels and icons. It uses the darker accent when the primary fails 4.5:1 against the darkest cream gradient stop, falling back to field ink if needed. On cream-side state-correct, state-wrong, tier gold/silver/diamant and amber accent fills, use ink (`--answer-text`) for labels.
 - [ ] **6. No dark surfaces on the cream field.** On cream use `bg-white` + `--shadow-flat`; on ink use the stage surface. Never `bg-black/X` on an **in-flow cream surface/card**. **Carve-out:** `bg-black/X` is allowed on `position: fixed` full-screen **modal/dialog overlay scrims**.
 - [ ] **7. Scrim must be 0 in flat** (`--bg-scrim`). The legacy black scrim over a gradient murks the cream.
 
@@ -61,6 +61,7 @@ Components must read the CSS var — **never the literal**.
 |---|---|---|
 | `--color-primary` | `#7c3aed` | Themeable primary CTA fill. Pair with `--primary-contrast-text`. |
 | `--primary-contrast-text` | `white` by default | Text on the primary fill, derived from the active primary colour by `applyTheme`. Use `text-primary-contrast-text`. |
+| `--primary-readable` | Field ink until theme apply | Primary foreground for light surfaces. Use `text-primary-readable`. |
 | `--color-secondary` | `#2e1065` | Dark ink, headings. |
 | `--color-accent` (amber) | runtime `#ff9900` | **RUNTIME-themeable.** Canonical accent default `#ff9900` (set in `packages/common` + `applyTheme`). The `#FF2D6E` in `index.css @theme` is an unused static seed, overwritten on apply. Use ink/contrast text on accent fills (`--accent-contrast-text`); **NEVER white-on-accent on cream surfaces** (podium/stage white-on-accent is an accepted STAGE convention — see §7). ⚠️ |
 | `--color-field-cream` | `#F4F1EA` | **STATIC (`:root`-only).** Front-of-house background. |
@@ -361,6 +362,8 @@ Bestätigungsknöpfe folgen derselben Absicht: `AlertDialog` ist standardmässig
 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]
 ```
 Legacy ring variants (`:ring`, `:ring-primary`, etc.) migrate to this outline formula. Scrims + date pickers + multi-select get the same treatment. One formula, tested on light + dark, keyboard-navigable.
+
+The shared skip link keeps the 2 px outline and offset. It uses `focus:outline-field-ink` so a light primary colour stays visible against a light page, and `text-primary-contrast-text` on `bg-primary`.
 
 **D8 — Touch-targets ≥44px on mobile.** `min-h-11 min-w-11` (44px) for all interactive elements in mobile viewports (<600px). Desktop-dense toolbars (NavBar, filter pills) may use 36px (`min-h-9`) only with documented exception (`token-ok: toolbar-density-36`). Label/FilterPill, close buttons, and select heights enforce minimum. ⚠️
 
@@ -671,6 +674,15 @@ Host/Display facing screens (Lobby, Question Display, Leaderboard, Podium/Recap)
 - Console components: ListRow, SectionCard, BulkActionToolbar, LabelRow, ToggleField, FilterPill (console version), NavItem (console nav)
 - Console palette / pinned tokens: `--color-primary` (console `#7c3aed` pin) is conceptually different from stage primary (runtime-themed)
 
+### Answer Phase and Toolbar
+
+- **Nothing overlaps.** `Answers` always renders `QuestionStage` with `fitContent`: question, media, HUD, tiles. The picture gives way first (at least 160px on the stage, 96px on phones). Content that is still too tall starts at the top (`justify-center-safe`), so the question is never cut off.
+- **Live player screens below 40rem high:** portrait shares a row between media and the HUD. Landscape puts the question beside the HUD and the media beside the answers. Media reserves its space before loading.
+- **Tile padding follows the window height** (`lg:py-[clamp(0.75rem,2vh,2.5rem)]`), for tappable and revealed tiles alike.
+- **Toolbar below `xl`:** progress, auto mode and phase actions (rejoin, advance, exit) share the first row. Media, diagnostics and display controls sit on the second row. Below `sm`, the fullscreen button is hidden and toolbar padding is `p-2`. The classic toolbar uses `p-4` from `sm`.
+- **Host lobby on short phones:** the QR preview shrinks to keep its enlarge action in view. The dialog retains the full-size code.
+- **Toolbar over a scene (`fullBleedCanvas`):** floats transparently from `xl`. Below `xl` it is opaque and stays in the flow, because its second row would cover season, weather and team values.
+
 The shell (`GameWrapper.tsx`) forces `--game-fg: #0E1120` + cream background; the stage guardrails (§2 Guardrail #5, ink labels on colored tiles) apply in full.
 
 ---
@@ -693,7 +705,13 @@ Player-facing game views use the same stage tokens and guardrails as the Present
 - Inherits all stage tokens from §3 (answer tiles, state, brand, fields)
 - `--game-fg: #0E1120` set by stage shell
 - Fixed viewport frame: `GameWrapper` (`GameWrapper.tsx:222-224,261-264,686-691,724-736,766`) pins the player section to `h-dvh flex-col overflow-hidden`, scrolls the content area internally (`min-h-0 flex-1 overflow-y-auto` + `my-auto`), and keeps `player-footer` (`shrink-0`) below it so answer actions stay on the name bar and reachable on short viewports (`375×667`). `SoloShell` (`SoloShell.tsx:48,76,94`) uses the same `h-dvh overflow-hidden` + internal scroller + fixed bottom bar layout. The auth layout sizes its internal scroller to the visual viewport (§1).
+- **Top bar in every mode.** Question number, sound and vibration stay visible for players, also in Flower Battle. A mode's own player status follows below it, inside the scroller.
+- **Answer stage** (`SELECT_ANSWER`): fills the scroller instead of centering in it. Submit buttons go through `StageAction` into `stage-action-row`, an opaque bar with a hairline top edge that sticks to the name bar. The live HUD has an answer counter and gets its own row below the picture (`wideHud`), the solo clock shares the row with the picture.
+- **No `:has()` for layout that must hold on Chrome 100.** The rule is dropped there. Pass a prop instead (`mediaType`).
 - `EmojiPinInput` (`EmojiPinInput.tsx:16-24,64-77,163-167,354-361`): search folds accents (`NFD` + `\p{M}`) and typographic apostrophes (`\u2019` → `'`) in translated names and legacy labels. It lowercases the text before folding `ß` to `ss`, so `Fussball` matches `fußball` and `FUẞBALL`. The picker also matches emoji symbols. Typing a printable character on a slot opens the picker; PIN errors render in `text-field-ink` on `bg-state-wrong-soft` with `<AlertTriangle>` while `Username.tsx:310-318` suppresses the duplicate outer alert when `EmojiPinInput` is mounted.
+
+- Join form text (`Username`, `PlayerNameSelect`, `EmojiPinInput`): `text-field-ink`, hints and placeholders `text-field-ink/70`, hover and active row `bg-field-cream`. A chosen class name stands in full above the search field; the join button only says «join» and points at that line with `aria-describedby`. With two fields both labels are visible. Only errors about the name set `aria-invalid` and sit under the name; every other error sits before the button.
+- The emoji picker focuses its search on opening. When its data arrives, it scrolls into view only while focus remains inside. The keyboard-active emoji keeps an inset `outline-field-ink` even when the pointer hovers over another row.
 
 ### Critical Prohibition: No Console or Presenter Cross-Leakage
 

@@ -1,16 +1,28 @@
 import { DEFAULT_THEME, getCustomAppTitle, type Theme } from "@razzoozle/common/types/theme"
 import { THEME_TOKENS } from "@razzoozle/common/theme-tokens"
-import { hexToRgb, relativeLuminance } from "@razzoozle/web/features/manager/components/console/contrast"
+import { contrastingText, hexToRgb, relativeLuminance, type Rgb } from "@razzoozle/web/features/manager/components/console/contrast"
 import type { RazzoozleGlobal } from "@razzoozle/web/features/manager/plugins/host"
+import { fields } from "../../../../../design.tokens.json"
 
-// Background luminance where black and white have equal WCAG contrast.
-const BLACK_WHITE_CROSSOVER = Math.sqrt(0.05 * 1.05) - 0.05
+const MIN_CONTRAST = 4.5
+const PRIMARY_PRESS_MIX = 0.2
+const DEFAULT_PRIMARY = hexToRgb(DEFAULT_THEME.colorPrimary)!
+const DEFAULT_CREAM = hexToRgb(fields.cream.$value)!
+
+const mixRgb = ({ r, g, b }: Rgb, target: number, amount: number): Rgb => {
+  const mix = (channel: number) => Math.round(channel + (target - channel) * amount)
+  return { r: mix(r), g: mix(g), b: mix(b) }
+}
+
+const rgbColor = ({ r, g, b }: Rgb) => {
+  return `rgb(${r}, ${g}, ${b})`
+}
 
 export function primaryContrast(color: string) {
-  const primary = hexToRgb(color)
-  const luminance = primary ? relativeLuminance(primary) : 0
+  const primary = hexToRgb(color) ?? DEFAULT_PRIMARY
+  const luminance = relativeLuminance(primary)
   return {
-    "--primary-contrast-text": luminance > BLACK_WHITE_CROSSOVER ? "black" : "white",
+    "--primary-contrast-text": contrastingText(primary),
     // Preserve 4.5:1 against the entry field as well as white inputs.
     "--entry-focus": luminance > 0.15 ? "var(--entry-ink)" : "var(--color-primary)",
     "--entry-edge": luminance > 0.25 ? "var(--entry-ink)" : "transparent",
@@ -40,10 +52,33 @@ export const applyTheme = (theme: Theme) => {
     animation: { ...DEFAULT_THEME.animation, ...theme.animation },
   }
   const { style } = document.documentElement
-  style.setProperty("--color-primary", t.colorPrimary)
-  for (const [token, value] of Object.entries(primaryContrast(t.colorPrimary))) {
+  const opt = t as unknown as Record<string, unknown>
+  const themedPrimary = hexToRgb(t.colorPrimary)
+  const primary = themedPrimary ?? DEFAULT_PRIMARY
+  const primaryTokens = primaryContrast(t.colorPrimary)
+  const themedCream = typeof opt.colorFieldCream === "string" ? hexToRgb(opt.colorFieldCream) : null
+  const cream = themedCream ?? DEFAULT_CREAM
+  // Match the darkest stop of the body gradient, and cover white cards too.
+  const lightSurface = relativeLuminance(mixRgb(cream, 0, 0.06))
+  const readableOnLight = (color: Rgb) => (lightSurface + 0.05) / (relativeLuminance(color) + 0.05) >= MIN_CONTRAST
+  // Use the accent's first mix directly for browsers without color-mix().
+  const darkened = mixRgb(primary, 0, 0.34)
+  const accentFallback = readableOnLight(darkened) ? undefined : "var(--color-field-ink)"
+  // Both states lighten if the darker pressed fill would fail with black text.
+  const shade = mixRgb(primary, 0, PRIMARY_PRESS_MIX)
+  const tint = primaryTokens["--primary-contrast-text"] === "black" && (relativeLuminance(shade) + 0.05) / 0.05 < MIN_CONTRAST ? 255 : 0
+
+  style.setProperty("--color-primary", themedPrimary ? t.colorPrimary : DEFAULT_THEME.colorPrimary)
+  for (const [token, value] of Object.entries(primaryTokens)) {
     style.setProperty(token, value)
   }
+  style.setProperty("--primary-hover", rgbColor(mixRgb(primary, tint, 0.1)))
+  style.setProperty("--primary-pressed", rgbColor(mixRgb(primary, tint, PRIMARY_PRESS_MIX)))
+  style.setProperty(
+    "--primary-readable",
+    readableOnLight(primary) ? "var(--color-primary)" : accentFallback ?? rgbColor(darkened),
+  )
+  style.setProperty("--accent-contrast-fallback", accentFallback ?? "initial")
   style.setProperty("--color-secondary", t.colorSecondary)
   style.setProperty("--color-text", t.colorText)
   style.setProperty("--color-accent", t.accentColor)
@@ -59,7 +94,6 @@ export const applyTheme = (theme: Theme) => {
   // index.css :root defaults (cream #F4F1EA / ink #0E1120) stand. Read via an
   // indexed view so this stays tsc-clean whether or not the Theme type declares
   // the fields yet, and never crashes if a partial/old theme.json omits them.
-  const opt = t as unknown as Record<string, unknown>
   const setOptional = (cssVar: string, value: unknown) => {
     if (typeof value === "string") style.setProperty(cssVar, value)
   }

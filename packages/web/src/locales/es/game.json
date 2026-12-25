@@ -323,7 +323,6 @@
     "subheading": "Encuéntrate en la lista de la clase",
     "selectName": "Elige tu nombre",
     "submit": "Unirse",
-    "submitAs": "Unirse como {{name}}",
     "error": "El nombre o el PIN no coinciden — inténtalo de nuevo"
   },
   "emojiPin": {
@@ -748,7 +747,8 @@
     "rosterLabel": "Lista de la clase",
     "alreadyJoined": "Unido",
     "selectStudent": "Seleccionar a {{name}}",
-    "empty": "No se ha encontrado ningún estudiante. Pregunta a tu profesor o profesora."
+    "empty": "No se ha encontrado ningún estudiante. Pregunta a tu profesor o profesora.",
+    "noMatch": "Ningún nombre coincide. Revisa cómo está escrito o borra la búsqueda."
   },
   "reveal": {
     "correctAnswer": "Respuesta correcta",

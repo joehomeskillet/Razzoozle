@@ -126,7 +126,7 @@ describe("questionTypeDisplays", () => {
     expect(html).not.toContain(">klein<")
   })
 
-  it("wortarten display widens the stage shell and scales down long sentences from 8+ pairs", () => {
+  it("wortarten display widens the stage shell and scales text for wider sets of pairs", () => {
     const display = QUESTION_TYPE_DISPLAYS.wortarten
     if (!display) {
       throw new Error("wortarten display is not registered")
@@ -142,8 +142,8 @@ describe("questionTypeDisplays", () => {
       )
 
     const shortHtml = renderPresenter(4)
-    const midHtml = renderPresenter(8)
-    const longHtml = renderPresenter(14)
+    const midHtml = renderPresenter(14)
+    const longHtml = renderPresenter(17)
 
     expect(shortHtml).toContain("lg:max-w-[85vw]")
     expect(shortHtml).toContain("md:text-5xl")
