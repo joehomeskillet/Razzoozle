@@ -1,9 +1,9 @@
 import type { CommonStatusDataMap } from "@razzoozle/common/types/game/status"
 import { useReveal } from "@razzoozle/web/features/game/animation/presets"
+import { ShapeIcon } from "@razzoozle/web/features/game/components/AnswerButton"
 import {
   ANSWER_TILE_SURFACE,
   answerColor,
-  answerLabel,
 } from "@razzoozle/web/features/game/utils/answers"
 import { TYPE_META_BY_ID } from "@razzoozle/web/lib/questionTypeMeta"
 import clsx from "clsx"
@@ -37,9 +37,7 @@ const Prepared = ({ data: { totalAnswers, questionNumber, type } }: Props) => {
             answerColor(key),
           )}
         >
-          <span className="text-2xl font-bold text-answer-text md:text-3xl">
-            {answerLabel(key)}
-          </span>
+          <ShapeIcon colorIndex={key} className="size-8" />
         </div>
       ))}
     </motion.div>

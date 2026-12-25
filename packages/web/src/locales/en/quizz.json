@@ -63,7 +63,8 @@
     "step": "Step",
     "unit": "Unit",
     "unitPlaceholder": "e.g. kWh",
-    "offGridHint": "No selectable answer matches the target exactly. {{value}} is as close as you can get."
+    "offGridHint": "No selectable answer matches the target exactly. {{value}} is as close as you can get.",
+    "acceptedRange": "Counts as correct: {{min}} to {{max}}"
   },
   "subjectInputLabel": "Quiz title",
   "titleQuizzPlaceholder": "Quiz title...",

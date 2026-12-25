@@ -585,6 +585,7 @@ mod tests {
                 streak: None,
                 streak_bonus: None,
                 bonus: None,
+                practice: None,
                 first_correct: None,
                 poll: None,
                 achievements: None,
@@ -725,6 +726,15 @@ mod tests {
     /// keeps the open question.
     #[tokio::test]
     async fn adjust_timer_keeps_answered_players_locked() {
+        check_adjust_timer(None).await;
+    }
+
+    #[tokio::test]
+    async fn adjust_timer_updates_experience_host_and_display() {
+        check_adjust_timer(Some(razzoozle_protocol::game::ExperienceMode::FlowerBattle)).await;
+    }
+
+    async fn check_adjust_timer(mode: Option<razzoozle_protocol::game::ExperienceMode>) {
         let (clients, io, sockets, server) = PollingSocketClient::connect_many(4).await;
         let quiz = QuizFixture::load().expect("fixture quiz loads");
         let mut registry = GameRegistry::new(&None, quiz.clone()).await;
@@ -743,6 +753,8 @@ mod tests {
         let game_ref = registry.get_game_by_id(&game_id).unwrap();
         let before_deadline = {
             let mut game = game_ref.lock().unwrap();
+            game.selected_modes.experience_mode = mode;
+            game.engine.quiz.questions[0].time = 10;
             game.add_player(sockets[1].id.to_string(), "ada".into(), "Ada".into(), None)
                 .unwrap();
             game.add_player(sockets[2].id.to_string(), "ben".into(), "Ben".into(), None)
@@ -763,6 +775,9 @@ mod tests {
             socket.join(game_id.clone()).unwrap();
         }
         sockets[3].join(format!("display:{game_id}")).unwrap();
+        if mode.is_some() {
+            sockets[0].join(format!("display:{game_id}")).unwrap();
+        }
         register_adjust_timer(&sockets[0], host_ctx(Arc::new(RwLock::new(registry)), io));
         clients[0]
             .emit(
@@ -798,6 +813,24 @@ mod tests {
             "open player was locked: {ben:?}"
         );
 
+        if mode.is_some() {
+            for client in [&clients[0], &clients[3]] {
+                let events = gather(client, |events| {
+                    events
+                        .iter()
+                        .any(|(name, _)| name == constants::experience::TRANSITION)
+                })
+                .await;
+                let (_, data) = events
+                    .iter()
+                    .find(|(name, _)| name == constants::experience::TRANSITION)
+                    .unwrap();
+                assert_eq!(data["phaseStartedAtServerMs"], before_deadline - 10_000);
+                assert_eq!(data["phaseDurationMs"], 20_000);
+            }
+            server.abort();
+            return;
+        }
         let host = gather(&clients[0], |events| {
             status_named(events, constants::game::STATUS, "SELECT_ANSWER").is_some()
         })

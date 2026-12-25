@@ -1,3 +1,4 @@
+import { PASSWORD_MIN_LENGTH } from "@razzoozle/common/validators/auth"
 import Button from "@razzoozle/web/components/Button"
 import Input from "@razzoozle/web/components/Input"
 import DialogPanel from "@razzoozle/web/components/manager/DialogPanel"
@@ -64,8 +65,9 @@ export default function ResetPasswordDialog({
             autoComplete="new-password"
             value={newPassword}
             onChange={(e) => onPasswordChange(e.target.value)}
-            placeholder={t("manager:users.enterNewPassword")}
+            placeholder={t("manager:users.passwordPlaceholder")}
             className="w-full"
+            minLength={PASSWORD_MIN_LENGTH}
             required
           />
         </div>

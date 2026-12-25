@@ -16,6 +16,7 @@ interface FinishedScreenProps {
   playerName: string
   // Without a handler (e.g. closed assignment) there is no replay button.
   onReplay?: () => void
+  studyAction?: React.ReactNode
   // True while the score of this run is unsent: it has to be settled first.
   replayDisabled?: boolean
   // Optional answer trail from the solo store — powers the personal recap
@@ -108,6 +109,7 @@ const FinishedScreen = ({
   leaderboard,
   playerName,
   onReplay,
+  studyAction,
   replayDisabled = false,
   answers,
 }: FinishedScreenProps) => {
@@ -154,7 +156,7 @@ const FinishedScreen = ({
 
         {answers && answers.length > 0 && <SoloRecapCard answers={answers} />}
 
-        <div className="flex flex-col gap-3 pb-10 sm:flex-row">
+        <div className="flex max-w-full flex-col justify-center gap-3 pb-10 sm:flex-row sm:flex-wrap">
           {onReplay && (
             <Button
               data-testid="solo-finished-restart"
@@ -168,6 +170,7 @@ const FinishedScreen = ({
               {t("game:solo.replay")}
             </Button>
           )}
+          {studyAction}
           <a
             href="/trophies"
             className="flex items-center justify-center rounded-[var(--radius-theme)] border border-hairline bg-surface px-10 py-3 text-xl font-bold text-field-ink transition-colors duration-150 hover:bg-field-cream"

@@ -110,6 +110,30 @@ describe("shouldFireAwardReveal (Confetti-Trigger-Bedingung)", () => {
   })
 })
 
+it("anchors the recap to the result area below the wordmark", async () => {
+  const result: SharedResult = {
+    id: "share-1",
+    subject: "Quiz",
+    date: "2026-12-25",
+    players: [],
+    recap: { superlatives: [{ key: "most_correct", winnerName: "Ada", value: 3 }] },
+  }
+  setupDom()
+  try {
+    await renderDom(<SharePage id={result.id} />)
+    await fire(EVENTS.RESULTS.SHARED_DATA, result)
+
+    expect(hasText("Auszeichnungen")).toBe(true)
+    const page = findAll(({ className }) => className?.startsWith?.("relative flex h-dvh"))[0]
+    const [logo, content] = page.children.flat()
+    expect(logo.type).toBe("h1")
+    expect(content.props?.className?.split(" ")).toContain("relative")
+    expect(content.props.children).toHaveLength(2)
+  } finally {
+    cleanup()
+  }
+})
+
 it("renders the same rank and podium height for a four-way tie in a legacy shared result", async () => {
   const result: SharedResult = {
     id: "share-1",

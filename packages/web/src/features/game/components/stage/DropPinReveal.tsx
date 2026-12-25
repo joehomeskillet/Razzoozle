@@ -51,7 +51,7 @@ export function DropPinReveal({
       data-testid="drop-pin-reveal"
     >
       <p className="flex items-center justify-center gap-2 text-center text-sm font-semibold text-field-ink md:text-xl">
-        <Check aria-hidden className="size-5 shrink-0 rounded-full bg-state-correct text-answer-text" />
+        <Check aria-hidden className="size-5 shrink-0 rounded-full bg-state-correct text-state-correct-text" />
         {t("game:dropPin.correctLocation")}
         {" · "}
         {t("quizz:preview.zoneCount", { count: hotspots.length })}

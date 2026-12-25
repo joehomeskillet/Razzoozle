@@ -10,7 +10,8 @@ vi.mock("react-i18next", () => ({
   }),
 }))
 
-vi.mock("react-hot-toast", () => ({
+vi.mock("react-hot-toast", async (original) => ({
+  ...(await original<typeof import("react-hot-toast")>()),
   default: { success: vi.fn(), error: vi.fn() },
 }))
 

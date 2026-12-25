@@ -10,8 +10,7 @@ import type { ButtonHTMLAttributes, PropsWithChildren } from "react"
  * Kahoot-style filled shape, mapped by answer color index (modulo-safe):
  * 0 = triangle, 1 = diamond (square rotated 45deg), 2 = circle, 3 = square.
  * Rendered as an inline SVG filled with `currentColor`, so it inherits the
- * tile's `var(--answer-text)` and stays legible on every answer color in the
- * flat cream theme.
+ * tile's foreground, including locked and revealed states.
  */
 export const ShapeIcon = ({
   colorIndex,
@@ -87,16 +86,14 @@ const AnswerButton = ({
       ? "gap-1.5 px-2 py-1.5"
       : "gap-3 px-3 py-3 sm:py-5 lg:gap-6 lg:px-8 [@media(height<40rem)]:sm:max-lg:py-3 lg:py-[clamp(0.75rem,2vh,2.5rem)]",
     interactive && "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-primary",
-    // Reveal (correct defined) overrides the answer-tile color with the
-    // design state tokens: correct -> green, wrong -> red. Ink label
-    // (--answer-text) per design.md guardrail #5 (white fails on green/red).
+    // Reveal fills carry their own foreground for every theme.
     correct === undefined
       ? muted
         ? "bg-surface-3 text-ink-muted"
-        : colorIndex !== undefined && answerColor(colorIndex)
+        : colorIndex !== undefined ? answerColor(colorIndex) : "text-answer-text"
       : correct
-        ? "bg-[var(--state-correct)] text-answer-text"
-        : "bg-[var(--state-wrong)] text-answer-text",
+        ? "bg-state-correct text-state-correct-text"
+        : "bg-state-wrong text-state-wrong-text",
     className,
   )
 
@@ -121,8 +118,6 @@ const AnswerButton = ({
       )}
       <p className={clsx(
         "min-w-0 flex-1 wrap-anywhere hyphens-auto",
-        // The theme picks --answer-text for the tile colours, not for the grey one.
-        muted && correct === undefined ? "text-ink-muted" : "text-answer-text",
         compact ? "text-xs" : "text-sm md:text-lg lg:text-[clamp(1.25rem,2.8vh,2.5rem)]",
       )}>
         {children}

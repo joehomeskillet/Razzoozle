@@ -565,7 +565,7 @@ for (const [width, height, deviceScaleFactor] of [[375, 667, 2], [390, 844, 3], 
         }), { answer, message })
 
         const result = page.getByTestId("answer-result")
-        const own = result.getByText(`Deine Antwort ${answer}`, { exact: true })
+        const own = result.getByText(`Deine Antwort: ${answer}`, { exact: true })
         const cloud = result.getByTestId(`word-cloud-item-${answer}`)
         for (const [label, text] of [["own answer", own], ["cloud", cloud]] as const) {
           await expect(text).toBeVisible()

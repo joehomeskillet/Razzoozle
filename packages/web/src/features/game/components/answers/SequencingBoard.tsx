@@ -68,15 +68,15 @@ export function SequencingBoard({
         className={clsx(
           "flex min-h-[52px] flex-wrap content-start items-center gap-2 rounded-[var(--radius-theme)] border border-dashed border-[var(--border-hairline)] p-2.5 shadow-[var(--shadow-flat)] sm:min-h-[64px] sm:p-4",
           feedback == null
-            ? "bg-[var(--surface)]"
+            ? disabled ? "bg-surface-3 text-ink-muted" : "bg-surface text-ink-subtle"
             : feedback.correct
-              ? "bg-[var(--state-correct)]"
-              : "bg-[var(--state-wrong)]",
+              ? "bg-state-correct text-state-correct-text"
+              : "bg-state-wrong text-state-wrong-text",
         )}
         {...(isSolo && { "data-testid": "solo-sequencing-answer-bar" })}
       >
         {value.placed.length === 0 ? (
-          <p className={clsx("text-sm", feedback ? "text-answer-text" : "text-[color:var(--game-fg)]/60")}>
+          <p className="text-sm">
             {feedback ? t("game:reveal.noAnswer") : t("game:sequencing.tapHint")}
           </p>
         ) : (
@@ -89,9 +89,9 @@ export function SequencingBoard({
               {...(isSolo && { "data-testid": `solo-sequencing-placed-${chip.id}` })}
               className={clsx(
                 "inline-flex min-h-11 min-w-11 items-center justify-center rounded-[var(--radius-theme)] border border-[var(--border-hairline)] px-3 py-2 text-base font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)] sm:px-4 sm:py-3 md:text-lg",
-                ANSWERS_COLORS[idx % ANSWERS_COLORS.length],
-                !disabled && PRESS_FEEDBACK,
-                disabled && "cursor-not-allowed",
+                disabled
+                  ? "cursor-not-allowed bg-surface-3 text-ink-muted"
+                  : [ANSWERS_COLORS[idx % ANSWERS_COLORS.length], PRESS_FEEDBACK],
               )}
               aria-label={t("game:sequencing.removeItem", {
                 label: chip.label,

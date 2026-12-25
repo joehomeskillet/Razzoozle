@@ -357,12 +357,14 @@ fn build_experience_transition(
     bump_revision: bool,
 ) -> ExperienceTransition {
     let (answered, total, phase_duration_ms) = experience_progress(game, phase);
-    let phase_started_at_server_ms =
-        if matches!(phase, ExperiencePhase::Question) && game.question_start_at_server_ms > 0 {
-            game.question_start_at_server_ms
-        } else {
-            get_now_ms() as i64
-        };
+    let phase_started_at_server_ms = if matches!(phase, ExperiencePhase::Question)
+        && game.engine.phase == GamePhase::SelectAnswer
+        && game.question_start_at_server_ms > 0
+    {
+        game.question_start_at_server_ms
+    } else {
+        get_now_ms() as i64
+    };
     let revision = if bump_revision {
         game.experience_revision
             .fetch_add(1, Ordering::Relaxed)
@@ -512,6 +514,14 @@ fn experience_progress(
     };
     let phase_duration_ms: Option<i64> = match phase {
         ExperiencePhase::Intro => Some(3_000),
+        // Use the live window, including host adjustments and reconnect grace.
+        ExperiencePhase::Question
+            if game.engine.phase == GamePhase::SelectAnswer
+                && game.question_start_at_server_ms > 0
+                && game.deadline_ms > 0 =>
+        {
+            Some((game.deadline_ms - game.question_start_at_server_ms).max(0))
+        }
         ExperiencePhase::Question => game
             .engine
             .quiz
@@ -2137,6 +2147,8 @@ pub(crate) mod tests {
         assert_eq!(
             status_to_experience_phase(&GameStatus::SelectAnswer(SelectAnswerData {
                 question: "x".into(),
+                bonus: None,
+                practice: None,
                 answers: None,
                 display_order: None,
                 media: None,
@@ -2210,6 +2222,7 @@ pub(crate) mod tests {
                 streak: None,
                 streak_bonus: None,
                 bonus: None,
+                practice: None,
                 first_correct: None,
                 poll: None,
                 achievements: None,
@@ -2460,6 +2473,7 @@ pub(crate) mod tests {
                 streak: None,
                 streak_bonus: None,
                 bonus: None,
+                practice: None,
                 first_correct: None,
                 poll: None,
                 achievements: None,

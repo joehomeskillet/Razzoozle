@@ -1,5 +1,6 @@
 {
   "correct": "¡Bien!",
+  "partlyCorrect": "En parte correcto",
   "enlargeQr": "Ampliar el código QR",
   "gamePinLabel": "PIN del juego:",
   "hud": {
@@ -29,6 +30,10 @@
   "rejoin": "Volver a entrar",
   "resultBehind": ", detrás de ",
   "resultTop": "Estás en ",
+  "scoring": {
+    "doublePoints": "Puntos dobles",
+    "practice": "Práctica sin puntos"
+  },
   "startGame": "Iniciar juego",
   "streak": {
     "bonus": "Bonus ×2",
@@ -37,7 +42,7 @@
     "streakValue": "+{{percent}}%"
   },
   "usernameLabel": "Apodo",
-  "usernamePlaceholder": "Nombre de usuario aquí",
+  "usernamePlaceholder": "Tu nombre",
   "usernameRequired": "Introduce un nombre",
   "waitingForAnswers": "Esperando que los jugadores respondan",
   "waitingForPlayers": "Esperando jugadores",
@@ -168,7 +173,7 @@
     },
     "perfect_round": {
       "name": "Ronda perfecta",
-      "desc": "Desempeño perfecto en la ronda."
+      "desc": "Acertaste cinco preguntas seguidas."
     },
     "streak_10": {
       "name": "Racha de diez",
@@ -756,10 +761,11 @@
   },
   "reveal": {
     "correctAnswer": "Respuesta correcta",
-    "yourAnswer": "Tu respuesta",
-    "yourValue": "Tu valor",
+    "yourAnswer": "Tu respuesta: {{answer}}",
+    "yourValue": "Tu valor: {{value}}",
     "correctValue": "Valor correcto",
-    "noAnswer": "No has enviado ninguna respuesta"
+    "noAnswer": "No has enviado ninguna respuesta",
+    "noAnswers": "No hay respuestas"
   },
   "podium": {
     "firstPlace": "1.er puesto",
@@ -824,10 +830,13 @@
     "reveal": "Zona correcta",
     "correct": "¡Acierto!",
     "incorrect": "Fallo",
-    "correctLocation": "Ubicación correcta",
+    "correctLocation": "Aquí está el lugar correcto",
     "markedOnScreen": "Los objetivos también están marcados en la pantalla principal."
   },
   "study": {
+    "assignmentOpen": "Este cuestionario forma parte de una tarea. Cuando termine la tarea, podrás estudiar aquí.",
+    "gameLive": "Un grupo está jugando ahora con este cuestionario. Cuando acabe la partida, podrás estudiar aquí.",
+    "denied": "Ahora no puedes ver las respuestas. Puedes jugar por tu cuenta.",
     "badge": "Estudiar",
     "progress": "Pregunta {{n}} de {{total}}",
     "correctAnswer": "Respuesta correcta",
@@ -841,6 +850,7 @@
     "finished": "Práctica terminada",
     "notRanked": "Sin ranking — solo práctica"
   },
+  "examples": "Ejemplos",
   "wordCloud": {
     "thanks": "¡Gracias por tu palabra!",
     "noAnswer": "No has enviado ninguna palabra",
@@ -853,7 +863,7 @@
     "thanks": "¡Gracias por tu idea!",
     "noIdea": "No has enviado ninguna idea",
     "inputPlaceholder": "Comparte tu idea...",
-    "addIdea": "Agregar idea",
+    "addIdea": "Enviar idea",
     "emptyState": "Sin ideas aún. ¡Sé el primero!",
     "upvoteAria": "Apoya la idea '{{text}}' ({{count}} votos)"
   },
@@ -1069,6 +1079,8 @@
     }
   },
   "finalResults": {
+    "pyramidRanking": "El puesto depende de los puntos de todo el equipo. El escalón depende de la media por niño. Las apuestas y los objetos pueden cambiarlo.",
+    "flowerRanking": "Si varios equipos llegan al nivel 10, gana el que tenga más puntos en el concurso.",
     "yourRank": "Tu rango",
     "standings": "Resultados finales",
     "overall": "Clasificación general",

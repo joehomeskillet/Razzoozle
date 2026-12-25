@@ -102,6 +102,7 @@ const SoloPlayPage = () => {
 
   const {
     quizzId,
+    studyAllowed,
     phase,
     questions,
     currentIndex,
@@ -206,11 +207,23 @@ const SoloPlayPage = () => {
     )
   }
 
+  const studyAction = studyAllowed && quizzId === id && !correctName ? (
+    <Button
+      type="button"
+      variant="stage"
+      disabled={isSubmittingScore}
+      onClick={() => void navigate({ to: "/quizz/$id/study", params: { id } })}
+    >
+      {t("game:study.badge")}
+    </Button>
+  ) : null
+
   // ---- Name entry ----
   if (phase === "name" || correctName) {
     return (
       <NameScreen
         subject={subject}
+        studyAction={studyAction}
         invalidName={correctName ? playerName : undefined}
         onStart={(name) => {
           setPlayerName(trimWhiteSpace(name) || "Anonym")
@@ -238,7 +251,8 @@ const SoloPlayPage = () => {
     return (
       <div className="flex h-dvh flex-col bg-field-cream">
         {submitErrorContent && (
-          <div className="w-full px-4 pt-6">
+          // Starts below the two-line connection notice at the top of the screen.
+          <div className="w-full px-4 pt-24">
             <div
               role="alert"
               data-testid="solo-score-submit-error"
@@ -267,6 +281,7 @@ const SoloPlayPage = () => {
         )}
         <FinishedScreen
           subject={subject}
+          studyAction={studyAction}
           totalPoints={totalPoints}
           leaderboard={leaderboard}
           playerName={playerName}

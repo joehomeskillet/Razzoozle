@@ -1,6 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server"
 import { createRoot } from "react-dom/client"
 import { act, type ReactNode } from "react"
+import toast, { type Toast } from "react-hot-toast"
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest"
 
 // --- Render-contract mocks (route height chain, WP-958D) -------------------
@@ -9,6 +10,8 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest"
 
 const socketState = vi.hoisted(() => ({ isConnected: true }))
 const question = vi.hoisted(() => ({ current: 1, total: 2 }))
+const playerState = vi.hoisted(() => ({ player: { username: "Ada", points: 100 } as { username: string; points: number } | null }))
+const toastState = vi.hoisted(() => ({ toasts: [] as Pick<Toast, "id" | "type">[] }))
 
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({
@@ -18,7 +21,8 @@ vi.mock("react-i18next", () => ({
 }))
 
 vi.mock("react-hot-toast", () => ({
-  default: { success: vi.fn(), error: vi.fn() },
+  default: { success: vi.fn(), error: vi.fn(), remove: vi.fn() },
+  useToasterStore: () => toastState,
 }))
 
 vi.mock("motion/react", () => ({
@@ -53,7 +57,7 @@ vi.mock("@razzoozle/web/features/game/contexts/socket-context", () => ({
 }))
 
 vi.mock("@razzoozle/web/features/game/stores/player", () => ({
-  usePlayerStore: () => ({ player: null }),
+  usePlayerStore: () => playerState,
 }))
 
 vi.mock("@razzoozle/web/features/game/stores/manager", () => ({
@@ -136,6 +140,51 @@ import { cleanup, find, render, setupDom } from "@razzoozle/web/features/quizz/c
 
 beforeEach(() => {
   socketState.isConnected = true
+  playerState.player = { username: "Ada", points: 100 }
+  toastState.toasts = []
+  vi.mocked(toast.remove).mockClear()
+})
+
+it("hides the points footer after the player is cleared", () => {
+  playerState.player = null
+  const html = renderToStaticMarkup(<GameWrapper statusName={undefined}>Game ended</GameWrapper>)
+  expect(html).not.toContain('data-testid="player-footer"')
+})
+
+it("shows one reconnect notice on the player's game screen", () => {
+  setupDom()
+  try {
+    socketState.isConnected = false
+    toastState.toasts = [
+      { id: "connection-status", type: "loading" },
+      { id: "unrelated", type: "loading" },
+    ]
+    render(<GameWrapper statusName={STATUS.SELECT_ANSWER} />)
+
+    expect(find((props) => props.role === "status" && Array.isArray(props.children) &&
+      props.children.includes("common:reconnecting"))).toBeDefined()
+    expect(toast.remove).toHaveBeenCalledExactlyOnceWith("connection-status")
+  } finally {
+    cleanup()
+  }
+})
+
+it("leaves the player's final screen free of the reconnect notice", () => {
+  setupDom()
+  try {
+    const notice = () => find((props) => props.role === "status" && Array.isArray(props.children) &&
+      props.children.includes("common:reconnecting"))
+    // The connection drops and returns, but a closed game never sends its state again.
+    for (const connected of [true, false, true]) {
+      socketState.isConnected = connected
+      render(<GameWrapper statusName={STATUS.FINISHED} />)
+      expect(notice).toThrow("No rendered element matches")
+    }
+    render(<GameWrapper statusName={STATUS.SELECT_ANSWER} />)
+    expect(notice()).toBeDefined()
+  } finally {
+    cleanup()
+  }
 })
 
 it.each([

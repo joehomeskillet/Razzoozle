@@ -9,6 +9,7 @@ import tailwindcss from "@tailwindcss/vite"
 import { build } from "vite"
 import game from "../../locales/de/game.json" with { type: "json" }
 import common from "../../locales/de/common.json" with { type: "json" }
+import errors from "../../locales/de/errors.json" with { type: "json" }
 import results from "../../locales/de/results.json" with { type: "json" }
 import { DEFAULT_THEME } from "../../../../common/src/types/theme"
 import { contrastRatio } from "../../features/manager/components/console/contrast"
@@ -76,7 +77,7 @@ test.beforeAll(async () => {
           return `
             import "@fontsource-variable/rubik/wght.css"
             import "@razzoozle/web/index.css"
-            import { createElement as h } from "react"
+            import { createElement as h, Fragment } from "react"
             import { createRoot } from "react-dom/client"
             import { createMemoryHistory, createRootRoute, createRoute, createRouter, RouterProvider } from "@tanstack/react-router"
             import { Route as Study } from "@razzoozle/web/pages/quizz/$id/study"
@@ -86,6 +87,8 @@ test.beforeAll(async () => {
             import { Route as Shared } from "@razzoozle/web/pages/r/$id"
             import { Route as Trophies } from "@razzoozle/web/pages/trophies/index"
             import Background from "@razzoozle/web/components/Background"
+            import Toaster from "@razzoozle/web/components/Toaster"
+            import toast from "react-hot-toast"
             import AnimatedErrorPage from "@razzoozle/web/components/AnimatedErrorPage"
             import { GameAudienceContext } from "@razzoozle/web/features/game/audience"
             import Start from "@razzoozle/web/features/game/components/states/Start"
@@ -99,6 +102,12 @@ test.beforeAll(async () => {
             import { useThemeStore } from "@razzoozle/web/features/theme/store"
             import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
             import i18n, { loadRouteTranslations } from "@razzoozle/web/i18n"
+
+            window.applyLightAnswerTheme = () => {
+              const theme = { ...DEFAULT_THEME, answerTextColor: "#ffffff", answerColors: Array(4).fill("#142432") }
+              useThemeStore.getState().setTheme(theme)
+              applyTheme(theme)
+            }
 
             window.renderPage = async ({ path, subject, colorPrimary }) => {
               await i18n.changeLanguage("de")
@@ -144,8 +153,10 @@ test.beforeAll(async () => {
                 route(Assignment, "/quizz/$id/assignment/$assignmentId"),
               ])
               const router = createRouter({ routeTree, history: createMemoryHistory({ initialEntries: [screens[path] ? "/" : path] }) })
-              createRoot(document.getElementById("root")).render(h(RouterProvider, { router }))
+              createRoot(document.getElementById("root")).render(h(Fragment, null, h(RouterProvider, { router }), h(Toaster)))
             }
+            // Same notice as socket-context.tsx.
+            window.loseConnection = () => toast.loading(i18n.t("errors:connection.lost"))
           `
         },
       },
@@ -175,6 +186,14 @@ async function open(page: Page, path: string, colorPrimary?: string) {
       body: '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200"><circle cx="100" cy="100" r="50"/></svg>',
     })
     if (url.pathname === "/api/quizz/demo/study") return route.fulfill({ json: { subject, questions: study } })
+    if (url.pathname === "/api/quizz/learn/solo") return route.fulfill({ json: { subject, questions: [choice], studyAllowed: true } })
+    if (url.pathname === "/api/quizz/learn/study") return route.fulfill({ json: { subject, questions: study } })
+    if (url.pathname === "/api/quizz/learn/check-answer") return route.fulfill({ json: { correct: false, points: 0, correctAnswer: "Paris" } })
+    if (url.pathname === "/api/quizz/learn/solo-score") return route.fulfill({ json: { leaderboard: [], studyAllowed: true } })
+    if (url.pathname === "/api/quizz/locked/solo") return route.fulfill({ json: { subject, questions: [choice], studyAllowed: false } })
+    if (url.pathname === "/api/quizz/locked/study") return route.fulfill({ status: 403, body: "assignment_open" })
+    if (url.pathname === "/api/quizz/live/study") return route.fulfill({ status: 403, body: "game_live" })
+    if (url.pathname === "/api/quizz/live/solo") return route.fulfill({ json: { subject, questions: [choice], studyAllowed: false } })
     if (url.pathname === "/api/assignment/example") return route.fulfill({ json: { id: "example", quizzId: "missing" } })
     if (url.pathname === "/api/assignment/long") return route.fulfill({ json: { id: "long", quizzId: "long" } })
     if (url.pathname === "/api/quizz/long/solo") return route.fulfill({ json: { subject, questions: [{ ...choice, question: longQuestion }] } })
@@ -183,6 +202,10 @@ async function open(page: Page, path: string, colorPrimary?: string) {
     return route.fulfill({ status: 404, json: {} })
   })
   await page.goto("https://solo-fixture.invalid/")
+  await renderPage(page, path, colorPrimary)
+}
+
+async function renderPage(page: Page, path: string, colorPrimary?: string) {
   await page.addStyleTag({ content: fixture.css })
   await page.addScriptTag({ type: "module", content: fixture.js })
   await page.waitForFunction(() => "renderPage" in window)
@@ -369,8 +392,8 @@ for (const [width, height, deviceScaleFactor] of [[375, 667, 2], [390, 844, 3], 
     test("study answers, navigation and card outline", async ({ page }) => {
       await open(page, "/quizz/demo/study")
       await checkTitle(page)
-      const home = page.getByRole("button", { name: common.home })
-      const rect = await home.boundingBox()
+      const solo = page.getByRole("button", { name: game.solo.play })
+      const rect = await solo.boundingBox()
       expect(rect!.x + rect!.width).toBeLessThanOrEqual(width - 16)
       const card = page.getByTestId("study-question").locator("..")
       expect(await card.evaluate(el => {
@@ -467,6 +490,27 @@ for (const [width, height, deviceScaleFactor] of [[375, 667, 2], [390, 844, 3], 
       await shoot(page, "404")
     })
 
+    if (width === 375) {
+      test("the lost connection notice leaves the unsent score message readable", async ({ page }) => {
+        await open(page, "/quizz/long/solo")
+        await page.getByRole("textbox").fill("Lena")
+        await page.getByRole("button", { name: game.startGame }).click()
+        await page.getByTestId("solo-choice-tile-0").click()
+        await page.evaluate(() => (window as unknown as { loseConnection: () => void }).loseConnection())
+        // The fixture answers the score with 404; offline, the request never arrives.
+        await page.route("**/solo-score", route => route.abort())
+        await page.getByRole("button", { name: game.solo.finish, exact: true }).click()
+        const message = page.getByTestId("solo-score-submit-error")
+        await expect(message).toBeVisible()
+        const notice = page.getByText(errors.connection.lost).locator("..")
+        await expect(notice).toBeVisible()
+        await shoot(page, "score-unsent-offline")
+        const noticeBounds = (await notice.boundingBox())!
+        expect((await message.boundingBox())!.y).toBeGreaterThanOrEqual(noticeBounds.y + noticeBounds.height)
+        await checkVisible(page.getByTestId("solo-score-retry"))
+      })
+    }
+
     for (const mode of ["solo", "practice"]) {
       test(`${mode} keeps answer geometry and dims unpicked tiles without transparency`, async ({ page }) => {
         await open(page, `/quizz/demo/${mode}`)
@@ -494,6 +538,60 @@ for (const [width, height, deviceScaleFactor] of [[375, 667, 2], [390, 844, 3], 
     }
 
     if (width === 375 || width === 390 || width === 440) {
+      test("study opens from solo start and finish and returns to the same quiz", async ({ page }) => {
+        await open(page, "/quizz/learn/solo")
+        const learn = page.getByRole("button", { name: game.study.badge, exact: true })
+        await checkVisible(learn)
+        await page.reload()
+        await renderPage(page, "/quizz/learn/solo")
+        await checkVisible(learn)
+        for (const screen of ["start", "finish"]) {
+          if (screen === "finish") {
+            await page.getByRole("textbox").fill("Lena")
+            await page.getByRole("button", { name: game.startGame }).click()
+            await page.getByTestId("solo-choice-tile-1").click()
+            await expect(page.getByTestId("solo-solution")).toContainText("Paris")
+            await page.getByRole("button", { name: game.solo.finish }).click()
+            await expect(page.getByTestId("solo-finished-restart")).toBeEnabled()
+            await learn.scrollIntoViewIfNeeded()
+            await checkVisible(learn)
+          }
+          expect((await learn.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+          await learn.click()
+          await expect(page.getByTestId("study-correct")).toContainText("Paris")
+          await page.getByRole("button", { name: game.solo.play }).click()
+          await expect(learn).toBeVisible()
+        }
+      })
+
+      for (const [id, studyAllowed] of [["learn", false], ["live", true]] as const) {
+        test(`solo finish ${studyAllowed ? "shows" : "hides"} study when access changes during play`, async ({ page }) => {
+          await open(page, `/quizz/${id}/solo`)
+          const learn = page.getByRole("button", { name: game.study.badge, exact: true })
+          await page.getByRole("textbox").fill("Lena")
+          await expect(learn).toHaveCount(studyAllowed ? 0 : 1)
+          await page.getByRole("button", { name: game.startGame }).click()
+          await page.getByTestId("solo-choice-tile-1").click()
+          const leaderboard = [{ playerName: "Lena", score: 100, answeredAt: "2026-12-25" }]
+          await page.route("**/solo-score", route => route.fulfill({ json: { leaderboard, studyAllowed } }))
+          await page.getByRole("button", { name: game.solo.finish }).click()
+          await expect(page.getByTestId("solo-finished-leaderboard")).toContainText("Lena")
+          await expect(learn).toHaveCount(studyAllowed ? 1 : 0)
+        })
+      }
+
+      for (const [id, message] of [["locked", game.study.assignmentOpen], ["live", game.study.gameLive]]) {
+        test(`study explains the ${id} restriction and hides the solo action`, async ({ page }) => {
+          await open(page, `/quizz/${id}/study`)
+          await expect(page.getByRole("alert")).toHaveText(message)
+          const back = page.getByRole("button", { name: game.solo.play })
+          await checkVisible(back)
+          await back.click()
+          await expect(page.getByRole("textbox")).toBeVisible()
+          await expect(page.getByRole("button", { name: game.study.badge })).toHaveCount(0)
+        })
+      }
+
       for (const [badge, path] of [[game.badge.solo, "/quizz/long/solo"], [game.badge.assignment, "/quizz/long/assignment/long"]] as const) {
         test(`the points on ${path} clear the header and a long question`, async ({ page }) => {
           await page.emulateMedia({ reducedMotion: "no-preference" })
@@ -534,6 +632,34 @@ for (const [width, height, deviceScaleFactor] of [[375, 667, 2], [390, 844, 3], 
           await shoot(page, "points-" + path.split("/")[3])
           const card = (await toast.boundingBox())!
           expect((await page.getByTestId("question-text").boundingBox())!.y).toBeGreaterThanOrEqual(card.y + card.height)
+        })
+      }
+      for (const [mode, path] of [["solo", "/quizz/demo/solo"], ["practice", "/quizz/demo/practice"], ["assignment", "/quizz/long/assignment/long"]]) {
+        test(`NB23 ${mode} wrong answers retain readable marks and stable tiles with white answer ink`, async ({ page }) => {
+          await open(page, path)
+          await page.evaluate(() => (window as unknown as { applyLightAnswerTheme: () => void }).applyLightAnswerTheme())
+          await page.route("**/check-answer", route => route.fulfill({ json: { correct: false, points: 0, correctAnswer: "Paris" } }))
+          await page.getByRole("textbox").fill("Lena")
+          await page.getByRole("button", { name: game.startGame }).click()
+          const cells = page.getByTestId(/^solo-choice-tile-/).getByRole("button")
+          const picked = cells.nth(1)
+          await expect(picked).toBeEnabled()
+          await page.evaluate(() => document.fonts.ready)
+          const before = await picked.boundingBox()
+          await picked.click()
+          await expect(picked.locator(":scope > svg.lucide-x")).toBeVisible()
+          await expect(picked).toHaveAttribute("aria-pressed", "true")
+          expect((await picked.boundingBox())!.height).toBe(before!.height)
+          for (const tile of await cells.all()) {
+            await expect(tile).toBeDisabled()
+            await expect(tile).toHaveCSS("opacity", "1")
+            await checkControlContrast(tile, "locked")
+          }
+          if (mode !== "assignment") {
+            const solution = page.getByTestId("solo-solution")
+            await expect(solution).toContainText("Paris")
+            await checkControlContrast(solution, "solution")
+          }
         })
       }
     }

@@ -677,6 +677,44 @@ const openNextQuestion = () => {
 }
 const lostAnswer = { answerKey: 1, questionIndex: 2 }
 
+it("counts a replayed result once across page mounts and counts the next round", () => {
+  installAnswerDom()
+  const stored = new Map<string, string>()
+  vi.stubGlobal("localStorage", {
+    getItem: (key: string) => stored.get(key) ?? null,
+    setItem: (key: string, value: string) => stored.set(key, value),
+  })
+  const result = {
+    correct: true, message: "game:correct", points: 100, myPoints: 100,
+    rank: 1, aheadOfMe: null, achievements: ["speed_demon"],
+  }
+  const count = () => JSON.parse(stored.get("rahoot_achievements") ?? "{}").speed_demon
+  const replay = (current: number) => receive(EVENTS.PLAYER.SUCCESS_RECONNECT, {
+    gameId: "game-1",
+    alreadyAnswered: true,
+    status: { name: "SHOW_RESULT", data: result },
+    player: { username: "Ada", points: 100 },
+    currentQuestion: { current, total: 5 },
+  })
+
+  act(() => activeRoot?.render(<PlayerPage />))
+  replay(3)
+  expect(count()).toBe(1)
+
+  act(() => activeRoot?.render(null))
+  usePlayerStore.getState().reset()
+  useQuestionStore.getState().setQuestionStates(null)
+  useAnswerStore.getState().reset()
+  act(() => activeRoot?.render(<PlayerPage />))
+  replay(3)
+  expect(count()).toBe(1)
+
+  act(() => useQuestionStore.getState().setQuestionStates({ current: 4, total: 5 }))
+  expect(count()).toBe(1)
+  replay(4)
+  expect(count()).toBe(2)
+})
+
 it("shows an answer as sending until the server confirms it, never as saved", () => {
   const container = renderPage()
   expect(answerStatus(container)).toBe("")
@@ -1104,6 +1142,23 @@ const startedAt = 1_700_000_000_000
 const byTestId = (container: DomNode, id: string) =>
   container.querySelectorAll(`[data-testid="${id}"]`)[0]!
 
+it("keeps the submitted sentence chunks intact for the reveal", () => {
+  const container = renderChoice({
+    ...choiceQuestion,
+    type: "sentence-builder",
+    shuffledChunks: ["Der Hund", "spielt"],
+  })
+
+  act(() => byTestId(container, "sentence-chunk-0").click())
+  act(() => byTestId(container, "sentence-chunk-1").click())
+  act(() => byTestId(container, "sentence-submit").click())
+
+  expect(useAnswerStore.getState().submittedChunks).toEqual(["Der Hund", "spielt"])
+  expect(socketEmit).toHaveBeenCalledWith(EVENTS.PLAYER.SELECTED_ANSWER, expect.objectContaining({
+    data: expect.objectContaining({ answerText: "Der Hund spielt" }),
+  }))
+})
+
 it.each([
   {
     type: "sentence-builder",
@@ -1230,6 +1285,34 @@ it("updates the timer on a mounted question replay before COOLDOWN", () => {
   expect(timer()).toBe("8")
 })
 
+it("keeps the normal-mode timer moving offline using the ring deadline", () => {
+  vi.useFakeTimers()
+  try {
+    const question = {
+      ...choiceQuestion,
+      questionStartAtServerMs: startedAt,
+      serverNowMs: startedAt,
+      answerDeadlineAtServerMs: startedAt + 19_050,
+    }
+    const container = renderChoice(question)
+    const timer = () => container.querySelectorAll('[role="timer"]')[0]!.textContent
+
+    setConnected(false, <Answers data={question} />)
+    act(() => vi.advanceTimersByTime(50))
+    expect(timer()).toBe("19")
+    act(() => vi.advanceTimersByTime(2000))
+    expect(timer()).toBe("17")
+    act(() => vi.advanceTimersByTime(25_000))
+    expect(timer()).toBe("0")
+
+    setConnected(true, <Answers data={question} />)
+    receive(EVENTS.GAME.COOLDOWN, 12)
+    expect(timer()).toBe("12")
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
 it("uses the extended deadline for both the seconds and the timer ring", () => {
   const anchors = {
     questionStartAtServerMs: startedAt,
@@ -1311,7 +1394,7 @@ it("keeps the HUD live region mounted and announces only the saved answer", () =
 
 it.each([
   {
-    title: "marks every sequencing card correct when the submitted order matches",
+    title: "shows a single solution when the submitted sequencing order matches",
     placed: ["Aufstehen", "Mittagessen", "Schlafen"],
     states: ["correct", "correct", "correct"],
   },
@@ -1334,11 +1417,12 @@ it.each([
   const sent = socketEmit.mock.calls.at(-1)?.[1] as { data?: { answerText?: string } } | undefined
   expect(sent?.data?.answerText).toBe(JSON.stringify(ids))
 
+  const correct = states.every((state) => state === "correct")
   act(() => activeRoot?.render(
     <Result
       audience="player"
       data={{
-        correct: states.every((state) => state === "correct"),
+        correct,
         message: "game:result",
         points: 100,
         myPoints: 100,
@@ -1351,12 +1435,18 @@ it.each([
     />,
   ))
   const [order] = container.querySelectorAll('[aria-label="game:sequencing.yourOrder"]')
+  if (correct) {
+    expect(order).toBeUndefined()
+    const chips = container.querySelectorAll("[class]").filter((card) => card.className.split(" ").includes("bg-state-correct-soft"))
+    expect(chips.map((card) => card.textContent)).toEqual(placed)
+    return
+  }
   const cards = order.children[0].children
   expect(cards.map((card) => card.textContent)).toEqual(placed.map((label, i) => `${i + 1}.${label}`))
   for (const [index, card] of cards.entries()) {
     const opposite = states[index] === "correct" ? "wrong" : "correct"
-    expect(card.className.split(" ")).toContain(`bg-[var(--state-${states[index]})]`)
-    expect(card.className.split(" ")).not.toContain(`bg-[var(--state-${opposite})]`)
+    expect(card.className.split(" ")).toContain(`bg-state-${states[index]}`)
+    expect(card.className.split(" ")).not.toContain(`bg-state-${opposite}`)
   }
 })
 

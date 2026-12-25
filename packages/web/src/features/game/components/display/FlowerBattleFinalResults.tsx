@@ -84,6 +84,11 @@ export function FlowerBattleFinalResults({
         >
           {heading}
         </h2>
+        {Boolean(projection.winnerTeamIds?.length) && (
+          <p className="mt-2 text-lg font-semibold sm:text-xl">
+            {t("game:finalResults.flowerRanking")}
+          </p>
+        )}
       </header>
 
       <ol

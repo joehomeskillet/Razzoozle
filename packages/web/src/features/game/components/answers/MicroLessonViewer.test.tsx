@@ -46,13 +46,14 @@ describe("MicroLessonViewer Component (Issue #470 / SDD #470)", () => {
     for (const dot of dots) expect(dot.includes('disabled=""')).toBe(disabled)
   })
 
-  it("drops the counter and the dots for a single slide", () => {
+  it("drops the counter, dots and back button for a single slide", () => {
     const html = renderToStaticMarkup(
       <MicroLessonViewer slides={sampleSlides.slice(0, 1)} />
     )
 
     expect(html).toContain("Einführung in Antigravity")
     expect(html).not.toContain('data-testid="microlesson-dots"')
+    expect(html).not.toContain('data-testid="microlesson-prev"')
     expect(html).not.toContain("Folie 1 von 1")
   })
 

@@ -642,17 +642,47 @@ async fn parallel_submissions_cannot_exceed_the_limit() {
     fx.cleanup().await;
 }
 
-/// check-answer has no session: a public quiz names its solutions only while no
-/// assignment for it is open, whatever the caller says about the run.
+/// An anonymous caller cannot bypass the assignment by leaving its ID out.
 #[tokio::test]
 #[ignore]
 async fn check_answer_keeps_the_solution_back_while_an_assignment_is_open() {
+    use super::solo::{handle_get_quiz_solo, handle_get_quiz_study, handle_get_quizzes};
     let fx = Fixture::new().await;
-    sqlx::query("UPDATE quizzes SET visibility = 'public' WHERE id = ANY($1)")
+    sqlx::query("UPDATE quizzes SET visibility = 'org' WHERE id = ANY($1)")
         .bind([fx.key(QUIZ_X), fx.key(QUIZ_Y)])
         .execute(&fx.pool)
         .await
         .unwrap();
+    let state = State(fx.state.clone());
+    let Json(ids) = handle_get_quizzes(HeaderMap::new(), state.clone()).await;
+    assert!(!ids.contains(&fx.key(QUIZ_X)) && !ids.contains(&fx.key(QUIZ_Y)));
+    let Json(assignment) =
+        super::assignments::handle_get_assignment(Path(fx.key(OPEN)), state.clone())
+            .await
+            .unwrap();
+    let assignment = serde_json::to_value(assignment).unwrap();
+    assert_eq!(assignment["quizzId"], fx.key(QUIZ_X));
+    assert!(assignment.get("questions").is_none());
+    assert!(assignment.get("correctAnswer").is_none());
+    let peer = ConnectInfo(SocketAddr::from(([10, 78, 1, 2], 1)));
+    for (label, allowed) in [(QUIZ_X, false), (QUIZ_Y, true)] {
+        let id = || Path(fx.key(label));
+        let Json(solo) = handle_get_quiz_solo(HeaderMap::new(), peer, id(), state.clone())
+            .await
+            .unwrap();
+        let wire = serde_json::to_value(solo).unwrap();
+        assert_eq!(wire["studyAllowed"], allowed);
+        assert!(wire["questions"][0].get("solutions").is_none());
+        let study = handle_get_quiz_study(HeaderMap::new(), peer, id(), state.clone()).await;
+        if allowed {
+            assert_eq!(study.unwrap().0["questions"][0]["solutions"], json!([1]));
+        } else {
+            assert_eq!(
+                study.unwrap_err(),
+                (StatusCode::FORBIDDEN, "assignment_open".into())
+            );
+        }
+    }
     let solution = |quiz_id: &str| {
         let answer = handle_check_answer(
             HeaderMap::new(),

@@ -164,7 +164,7 @@ it.each(["unavailable", "empty", "assignment"])("offers a way home for %s quizze
 async function study(question: object) {
   fetchMock.mockResolvedValue(Response.json({ subject: "Demo", questions: [{ question: "Test", ...question }] }))
   await flushAct(() => root.render(<StudyPage />))
-  expect(fetchMock).toHaveBeenCalledWith("/api/quizz/quiz-a/study")
+  expect(fetchMock).toHaveBeenCalledWith("/api/quizz/quiz-a/study", expect.objectContaining({ headers: expect.any(Headers) }))
   return findElement(container, (el) => el.getAttribute("data-testid") === "study-correct")
 }
 

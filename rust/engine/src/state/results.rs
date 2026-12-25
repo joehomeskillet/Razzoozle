@@ -26,6 +26,7 @@ impl RoundResult {
             streak: Some(self.streak),
             streak_bonus: Some(self.correct && self.streak > 1),
             bonus: None,
+            practice: None,
             first_correct: Some(self.first_correct),
             poll: None,
             achievements: (!self.achievements.is_empty()).then(|| self.achievements.clone()),

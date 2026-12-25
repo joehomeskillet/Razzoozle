@@ -39,6 +39,21 @@ afterEach(() => {
 })
 
 describe("useSoloStore.finishGame", () => {
+  it.each([true, false])("refreshes study access at the end of the run (%s)", async (studyAllowed) => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({ leaderboard: [], studyAllowed })))
+    useSoloStore.setState({
+      quizzId: "quiz",
+      questions: [makeQuestion("Q1")],
+      phase: "result",
+      playerName: "Alex",
+      studyAllowed: true,
+    })
+    useSoloStore.getState().nextQuestion()
+    expect(useSoloStore.getState().studyAllowed).toBe(false)
+    await useSoloStore.getState().finishGame("quiz")
+    expect(useSoloStore.getState().studyAllowed).toBe(studyAllowed)
+  })
+
   it("saves a two-scalar name and rejects one emoji before that name can start", async () => {
     // "😀" is two UTF-16 units and one Unicode scalar. The score rule matches Rust.
     expect(playerNameScalarLength("😀")).toBe(1)
@@ -910,6 +925,31 @@ describe("useSoloStore.submitAnswer late-response and duplicate guards", () => {
 
     expect(useSoloStore.getState().answers).toHaveLength(1)
     expect(useSoloStore.getState().totalPoints).toBe(500)
+  })
+})
+
+describe("useSoloStore.submitAnswer trophies", () => {
+  it.each([
+    ["ranked", { sharpshooter: 1, streak_3: 1 }],
+    ["practice", undefined],
+  ] as const)("collects the badges of a %s answer once", async (mode, expected) => {
+    const saved = new Map<string, string>()
+    vi.stubGlobal("localStorage", {
+      getItem: (key: string) => saved.get(key) ?? null,
+      setItem: (key: string, value: string) => saved.set(key, value),
+    })
+    vi.stubGlobal("fetch", vi.fn(async () =>
+      Response.json({ correct: true, points: 1000, achievements: ["sharpshooter"] })))
+    useSoloStore.setState({
+      quizzId: "quiz-a", mode, phase: "answering", currentIndex: 0,
+      questions: [makeQuestion("Q1")], answers: [], streak: 2,
+    })
+
+    expect(await useSoloStore.getState().submitAnswer("quiz-a", { answerId: 0 })).toBe("scored")
+    expect(await useSoloStore.getState().submitAnswer("quiz-a", { answerId: 0 })).toBe("ignored")
+
+    const stored = saved.get("rahoot_achievements")
+    expect(stored && JSON.parse(stored)).toEqual(expected)
   })
 })
 

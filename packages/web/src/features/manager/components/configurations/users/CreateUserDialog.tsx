@@ -1,3 +1,4 @@
+import { PASSWORD_MIN_LENGTH } from "@razzoozle/common/validators/auth"
 import Button from "@razzoozle/web/components/Button"
 import Input from "@razzoozle/web/components/Input"
 import Select from "@razzoozle/web/components/Select"
@@ -109,6 +110,7 @@ export default function CreateUserDialog({
             onChange={(e) => onPasswordChange(e.target.value)}
             placeholder={t("manager:users.passwordPlaceholder")}
             className="w-full"
+            minLength={PASSWORD_MIN_LENGTH}
             required
           />
         </div>

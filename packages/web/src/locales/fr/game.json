@@ -1,5 +1,6 @@
 {
   "correct": "Bravo !",
+  "partlyCorrect": "En partie juste",
   "enlargeQr": "Agrandir le QR code",
   "gamePinLabel": "PIN de la partie :",
   "hud": {
@@ -29,8 +30,12 @@
   "rankSuffix": "e place",
   "resultBehind": ", derrière ",
   "resultTop": "Tu es à la ",
+  "scoring": {
+    "doublePoints": "Points doublés",
+    "practice": "Exercice sans points"
+  },
   "startGame": "Démarrer la partie",
-  "usernamePlaceholder": "Pseudo",
+  "usernamePlaceholder": "Ton nom",
   "waitingForAnswers": "En attente des réponses des joueurs",
   "waitingForPlayers": "En attente des joueurs",
   "waitingToContinue": "La suite arrive bientôt",
@@ -163,7 +168,7 @@
     },
     "perfect_round": {
       "name": "Tour parfait",
-      "desc": "Tour impeccable."
+      "desc": "Tu as bien répondu à cinq questions de suite."
     },
     "streak_10": {
       "name": "Série de dix",
@@ -756,10 +761,11 @@
   },
   "reveal": {
     "correctAnswer": "Bonne réponse",
-    "yourAnswer": "Ta réponse",
-    "yourValue": "Ta valeur",
+    "yourAnswer": "Ta réponse : {{answer}}",
+    "yourValue": "Ta valeur : {{value}}",
     "correctValue": "Bonne valeur",
-    "noAnswer": "Aucune réponse envoyée"
+    "noAnswer": "Aucune réponse envoyée",
+    "noAnswers": "Aucune réponse"
   },
   "podium": {
     "firstPlace": "1re place",
@@ -824,10 +830,13 @@
     "reveal": "Zone correcte",
     "correct": "Touché !",
     "incorrect": "Raté",
-    "correctLocation": "Bonne position",
+    "correctLocation": "Voici le bon endroit",
     "markedOnScreen": "Les cibles sont aussi indiquées sur le grand écran."
   },
   "study": {
+    "assignmentOpen": "Ce quiz fait partie d’un devoir. Tu pourras réviser ici quand le devoir sera terminé.",
+    "gameLive": "Un groupe joue à ce quiz en ce moment. Tu pourras réviser ici après la partie.",
+    "denied": "Tu ne peux pas voir les réponses pour le moment. Tu peux jouer en solo.",
     "badge": "Étude",
     "progress": "Question {{n}} sur {{total}}",
     "correctAnswer": "Bonne réponse",
@@ -841,6 +850,7 @@
     "finished": "Entraînement terminé",
     "notRanked": "Non classé — entraînement seul"
   },
+  "examples": "Exemples",
   "wordCloud": {
     "thanks": "Merci pour ton mot !",
     "noAnswer": "Aucun mot envoyé",
@@ -853,7 +863,7 @@
     "thanks": "Merci pour ton idée !",
     "noIdea": "Aucune idée envoyée",
     "inputPlaceholder": "Partage ton idée...",
-    "addIdea": "Ajouter une idée",
+    "addIdea": "Envoyer l’idée",
     "emptyState": "Aucune idée soumise pour le moment. Sois le premier!",
     "upvoteAria": "Soutenir l'idée '{{text}}' ({{count}} votes)"
   },
@@ -1069,6 +1079,8 @@
     }
   },
   "finalResults": {
+    "pyramidRanking": "Le rang dépend du total des points de l’équipe. La marche dépend de la moyenne par enfant. Les paris et les objets peuvent la changer.",
+    "flowerRanking": "Si plusieurs équipes atteignent le niveau 10, celle qui a le plus de points au quiz gagne.",
     "yourRank": "Ton rang",
     "standings": "Résultats finaux",
     "overall": "Classement général",

@@ -20,6 +20,8 @@ export function useHasActionRowPortal(): boolean {
  */
 export function StageAction({ className, children }: { className?: string; children: ReactNode }): ReactNode {
   const row = useContext(ActionRowContext)
+  const audience = useGameAudience()
+  if (audience !== "player") return null
   return row
     ? createPortal(<div className={clsx("mx-auto flex w-full", className)}>{children}</div>, row)
     : children
@@ -165,8 +167,11 @@ export function QuestionStage({
                     video && "[@media(height>=36rem)]:max-sm:min-h-32",
                     // The stage keeps the answers in view, so the picture gives way first.
                     audience === "player"
-                      ? `[@media(height>=34rem)]:sm:min-h-[clamp(6rem,calc(140vh-45.5rem),15rem)]
-                         supports-[height:100dvh]:[@media(height>=34rem)]:sm:min-h-[clamp(6rem,calc(140dvh-45.5rem),15rem)]`
+                      ? wideHud
+                        ? `[@media(height>=34rem)]:sm:min-h-[clamp(6rem,calc(140vh-52rem),15rem)]
+                           supports-[height:100dvh]:[@media(height>=34rem)]:sm:min-h-[clamp(6rem,calc(140dvh-52rem),15rem)]`
+                        : `[@media(height>=34rem)]:sm:min-h-[clamp(6rem,calc(140vh-45.5rem),15rem)]
+                           supports-[height:100dvh]:[@media(height>=34rem)]:sm:min-h-[clamp(6rem,calc(140dvh-45.5rem),15rem)]`
                       : "sm:min-h-40",
                     sharedRow && "max-sm:h-full",
                   ]

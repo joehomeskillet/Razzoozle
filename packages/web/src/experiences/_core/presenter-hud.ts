@@ -299,16 +299,21 @@ export class PresenterHud {
     const entries = this.lastEntries.slice(0, this.config.maxEntries ?? 4)
     if (entries.length === 0) return
 
+    const extra = this.config.sceneName === "deepSea" ? this.lastEntries.length - entries.length : 0
+    const overflowWidth = 84
+    const available = this.rowWidth - (extra > 0 ? overflowWidth + CHIP_GAP : 0)
+    // Keep four names and the count on one line even on a 1024px projector.
+    const minWidth = extra > 0 ? 210 : MIN_CHIP_WIDTH[this.config.sceneName]
     const columns = Math.min(
       entries.length,
       Math.max(
         1,
-        Math.floor((this.rowWidth + CHIP_GAP) / (MIN_CHIP_WIDTH[this.config.sceneName] + CHIP_GAP)),
+        Math.floor((available + CHIP_GAP) / (minWidth + CHIP_GAP)),
       ),
     )
     const chipWidth = Math.min(
       CHIP_WIDTH,
-      (this.rowWidth - CHIP_GAP * (columns - 1)) / columns,
+      (available - CHIP_GAP * (columns - 1)) / columns,
     )
     // Skip text when no real canvas 2d (node / vitest DOM shim) — pills still draw.
     const withText = canRenderHudText()
@@ -319,6 +324,14 @@ export class PresenterHud {
       this.drawChipBackground(x, y, chipWidth)
       if (withText) this.drawChipText(entry, x, y, chipWidth, digitWidth)
     })
+    if (extra > 0) {
+      const x = columns * (chipWidth + CHIP_GAP)
+      this.drawChipBackground(x, 0, overflowWidth)
+      if (withText) {
+        const more = this.addNumber("hud-overflow", `…+${extra}`, this.textColor, digitWidth)
+        more.node.position.set(x + (overflowWidth - more.width) / 2, (CHIP_HEIGHT - more.height) / 2)
+      }
+    }
   }
 
   private drawChipBackground(x: number, y: number, w: number): void {

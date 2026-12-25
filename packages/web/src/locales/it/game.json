@@ -1,5 +1,6 @@
 {
   "correct": "Bravo!",
+  "partlyCorrect": "In parte corretto",
   "enlargeQr": "Ingrandisci il codice QR",
   "gamePinLabel": "PIN del gioco:",
   "hud": {
@@ -28,8 +29,12 @@
   "rankSuffix": "° posto",
   "resultBehind": ", dietro ",
   "resultTop": "Sei al ",
+  "scoring": {
+    "doublePoints": "Punti doppi",
+    "practice": "Esercizio senza punti"
+  },
   "startGame": "Inizia il gioco",
-  "usernamePlaceholder": "Nome utente qui",
+  "usernamePlaceholder": "Il tuo nome",
   "waitingForAnswers": "In attesa delle risposte dei giocatori",
   "waitingForPlayers": "In attesa di giocatori",
   "waitingToContinue": "Si continua tra poco",
@@ -163,7 +168,7 @@
     },
     "perfect_round": {
       "name": "Turno perfetto",
-      "desc": "Turno impeccabile."
+      "desc": "Hai risposto bene a cinque domande di fila."
     },
     "streak_10": {
       "name": "Serie di dieci",
@@ -756,10 +761,11 @@
   },
   "reveal": {
     "correctAnswer": "Risposta corretta",
-    "yourAnswer": "La tua risposta",
-    "yourValue": "Il tuo valore",
+    "yourAnswer": "La tua risposta: {{answer}}",
+    "yourValue": "Il tuo valore: {{value}}",
     "correctValue": "Valore corretto",
-    "noAnswer": "Nessuna risposta inviata"
+    "noAnswer": "Nessuna risposta inviata",
+    "noAnswers": "Nessuna risposta"
   },
   "podium": {
     "firstPlace": "1º posto",
@@ -824,10 +830,13 @@
     "reveal": "Zona corretta",
     "correct": "Colpito!",
     "incorrect": "Mancato",
-    "correctLocation": "Posizione corretta",
+    "correctLocation": "Ecco il punto giusto",
     "markedOnScreen": "I bersagli sono indicati anche sullo schermo principale."
   },
   "study": {
+    "assignmentOpen": "Questo quiz fa parte di un compito. Quando il compito sarà finito, potrai studiare qui.",
+    "gameLive": "Un gruppo sta giocando a questo quiz. Potrai studiare qui dopo la partita.",
+    "denied": "Ora non puoi vedere le risposte. Puoi comunque giocare da solo.",
     "badge": "Studio",
     "progress": "Domanda {{n}} di {{total}}",
     "correctAnswer": "Risposta corretta",
@@ -841,6 +850,7 @@
     "finished": "Esercitazione completata",
     "notRanked": "Non classificato — solo esercitazione"
   },
+  "examples": "Esempi",
   "wordCloud": {
     "thanks": "Grazie per la tua parola!",
     "noAnswer": "Nessuna parola inviata",
@@ -853,7 +863,7 @@
     "thanks": "Grazie per la tua idea!",
     "noIdea": "Nessuna idea inviata",
     "inputPlaceholder": "Condividi la tua idea...",
-    "addIdea": "Aggiungi idea",
+    "addIdea": "Invia idea",
     "emptyState": "Nessuna idea inviata ancora. Sii il primo!",
     "upvoteAria": "Sostieni l'idea '{{text}}' ({{count}} voti)"
   },
@@ -1069,6 +1079,8 @@
     }
   },
   "finalResults": {
+    "pyramidRanking": "Il posto dipende dai punti di tutta la squadra. Il gradino dipende dalla media per bambino. Le scommesse e gli oggetti possono cambiarlo.",
+    "flowerRanking": "Se più squadre raggiungono il livello 10, vince quella con più punti nel quiz.",
     "yourRank": "La tua posizione",
     "standings": "Risultati finali",
     "overall": "Classifica generale",

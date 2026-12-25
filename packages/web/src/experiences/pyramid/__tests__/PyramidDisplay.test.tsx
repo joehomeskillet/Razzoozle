@@ -23,6 +23,24 @@ import deGame from "../../../locales/de/game.json"
 import { PyramidDisplay } from "../PyramidDisplay"
 
 describe("PyramidDisplay — Content-Free Display (static fallback, SSR)", () => {
+  it("shows remaining seconds and sums the teams' answers and members", () => {
+    const html = renderToStaticMarkup(
+      <PyramidDisplay quality="static" data={{
+        mode: "pyramidClimb", phase: "question", phaseDurationMs: 17_000,
+        answered: 0, total: 3,
+        payload: { mode: "pyramid", data: {
+          background: { seed: "1", recipeVersion: 1 }, stepCount: 9,
+          teamSteps: [
+            { teamId: "red", name: "Red", rank: 1, score: 0, step: 0, delta: 0, answeredCount: 2, memberCount: 5 },
+            { teamId: "blue", name: "Blue", rank: 2, score: 0, step: 0, delta: 0, answeredCount: 1, memberCount: 4 },
+          ],
+        } },
+      }} />,
+    )
+    expect(html).toContain(">17<")
+    expect(html).toContain(">3/9<")
+  })
+
   it("renders teams sorted by rank with data-step in the static fallback", () => {
     const markup = renderToStaticMarkup(
       <PyramidDisplay
@@ -116,6 +134,8 @@ describe("PyramidDisplay — Content-Free Display (static fallback, SSR)", () =>
     expect(markup.match(/>Rot</g)).toHaveLength(2) // HUD pill + standings
     expect(markup).not.toContain(">red<")
     expect(markup).toContain('data-testid="pyramid-team-dot-red"')
+    expect(markup).toContain("Für den Rang zählen alle Punkte des Teams.")
+    expect(markup).toContain("Für die Stufe zählt der Durchschnitt pro Kind.")
     expect(markup).toContain('data-team-id="red"')
   })
 

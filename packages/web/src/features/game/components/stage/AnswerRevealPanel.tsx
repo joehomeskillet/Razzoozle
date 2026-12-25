@@ -81,7 +81,7 @@ export function AnswerRevealPanel({
           {chips.map((chip, idx) => (
             <div
               key={idx}
-              className="inline-flex min-h-11 max-w-full items-center wrap-anywhere px-3 py-2 bg-state-correct-soft text-answer-text border border-hairline rounded-[var(--radius-theme)] text-sm font-medium"
+              className="inline-flex min-h-11 max-w-full items-center wrap-anywhere px-3 py-2 bg-state-correct-soft text-field-ink border border-hairline rounded-[var(--radius-theme)] text-sm font-medium"
             >
               {chip}
             </div>

@@ -5,7 +5,6 @@ Razzoozle ships a manager-driven theming engine. Open `/manager` → the **Desig
 ## What you can change
 
 - **Colors** — primary, secondary, accent, text, and the four answer-tile colors (kept color-blind-safe). Plus game-specific tokens for teams, tiers, state (correct/wrong), rank (up/down), timer, streak, and footer.
-- **Backgrounds** — a separate image per view (auth / manager game / player game), each with a scrim overlay.
 - **Logo and app title.**
 - **Animated backgrounds** — backdrop type (cream, none), animation speed, intensity, and floating icon count.
 - **Animation timing** — spring stiffness, damping, duration scale, and stagger scale.

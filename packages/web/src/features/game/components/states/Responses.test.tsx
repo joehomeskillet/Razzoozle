@@ -207,7 +207,7 @@ describe("Responses (registry wiring, MUI-02d)", () => {
     expect(html).toContain("Regen")
   })
 
-  it.each(["choice", "boolean", "poll", "multiple-select"] as const)(
+  it.each([undefined, "choice", "boolean", "poll", "multiple-select"] as const)(
     "%s: renders the answer-distribution bar chart",
     (type) => {
       const html = render({ type })
@@ -215,6 +215,15 @@ describe("Responses (registry wiring, MUI-02d)", () => {
       // Response counts from `responses` are rendered per bar.
       expect(html).toContain(">3<")
       expect(html).toContain(">1<")
+    },
+  )
+
+  it.each(["word-cloud", "brainstorm"] as const)(
+    "%s: says there were no responses when nobody answered",
+    (type) => {
+      const html = render({ type, textResponses: {}, answers: ["Beispiel"] })
+      expect(html).toContain("game:reveal.noAnswers")
+      expect(html).not.toContain("Beispiel")
     },
   )
 

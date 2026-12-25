@@ -1,9 +1,12 @@
 import * as RadixDialog from "@radix-ui/react-dialog"
 import type { GameResult } from "@razzoozle/common/types/game"
+import Button from "@razzoozle/web/components/Button"
 import ResultModalAnswers from "@razzoozle/web/features/manager/components/ResultModal/ResultModalAnswers"
 import ResultModalHeader from "@razzoozle/web/features/manager/components/ResultModal/ResultModalHeader"
 import ResultModalStats from "@razzoozle/web/features/manager/components/ResultModal/ResultModalStats"
-import { ResultModalProvider } from "@razzoozle/web/features/manager/contexts/result-modal-context"
+import ResultModalTable from "@razzoozle/web/features/manager/components/ResultModal/ResultModalTable"
+import { ResultModalProvider, useResultModal } from "@razzoozle/web/features/manager/contexts/result-modal-context"
+import { byLabel, cleanup, click, render as renderDom, setupDom } from "@razzoozle/web/features/quizz/components/__tests__/editorHarness"
 import type { ReactNode } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it, vi } from "vitest"
@@ -71,6 +74,83 @@ const render = (result: GameResult, children: ReactNode) =>
 
 const barOffsets = (html: string) =>
   [...html.matchAll(/style="transform:translateX\(([^)]+)\)"/g)].map((match) => match[1])
+
+it("shows the sequence solution, selected labels and full credit for a correct answer", () => {
+  const result = makeResult(1, 1)
+  result.questions[0] = {
+    ...result.questions[0],
+    type: "sequencing",
+    items: [{ id: "id-a", label: "Die Wurzel" }, { id: "id-b", label: "Der Stamm" }],
+    correctOrder: ["id-a", "id-b"],
+    playerAnswers: [{ playerName: "P0", answerId: -1, answerText: '["id-a","id-b"]' }],
+  }
+  expect(render(result, <ResultModalAnswers />)).toContain("Die Wurzel → Der Stamm")
+  const table = render(result, <ResultModalTable />)
+  expect(table).toContain("Die Wurzel → Der Stamm")
+  expect(table).toContain("manager:result.table.correct")
+  expect(render(result, <ResultModalStats />)).toContain("100%")
+})
+
+const ToggleNames = () => {
+  const { toggleShowNames } = useResultModal()
+
+  return <Button aria-label="Toggle names" onClick={toggleShowNames} />
+}
+
+it("masks JSON downloads by default and restores the full result when names are shown", async () => {
+  const result = makeResult(1, 1)
+  const avatars = { avatar: "avatar-for-Ada", clientId: "ada-id" }
+  Object.assign(result.players[0], avatars, { username: "Ada Beispiel" })
+  const [question] = result.questions
+  Object.assign(question.playerAnswers[0], avatars, { playerName: "Ada Beispiel", answerId: -1, answerText: "[1]" })
+  Object.assign(question, { type: "fill-blank", slots: [{ options: ["rot", "blau"], correctIndex: 1 }] })
+  result.questions.push({
+    ...question,
+    type: "confidence",
+    playerAnswers: [{ playerName: "Ada Beispiel", answerId: 1 }],
+  })
+  result.recap = { superlatives: [
+    { key: "fastest_finger", winnerName: "Ada Beispiel", winnerAvatar: "avatar-for-Ada", value: 100 },
+    { key: "hardest_question", winnerName: "#1", value: 50 },
+  ] }
+  const createUrl = vi.spyOn(URL, "createObjectURL")
+  setupDom()
+  const createElement = document.createElement.bind(document)
+  vi.spyOn(document, "createElement").mockImplementation(((tag: string) => {
+    const node = createElement(tag)
+    if (tag === "a") node.click = vi.fn()
+    return node
+  }) as typeof document.createElement)
+  try {
+    await renderDom(<RadixDialog.Root open>
+      <ResultModalProvider result={result} onClose={() => {}}>
+        <ResultModalHeader />
+        <ToggleNames />
+      </ResultModalProvider>
+    </RadixDialog.Root>)
+    await click(byLabel("manager:result.export.json"))
+    const masked = await (createUrl.mock.calls[0][0] as Blob).text()
+    expect(masked).not.toContain("Ada Beispiel")
+    expect(masked).not.toContain("avatar-for-Ada")
+    expect(masked).not.toContain("ada-id")
+    const exported = JSON.parse(masked) as GameResult
+    const alias = exported.players[0].username
+    expect(exported.questions[0].playerAnswers[0].playerName).toBe(alias)
+    expect(exported.recap?.superlatives.map((award) => award.winnerName)).toEqual([alias, "#1"])
+
+    await click(byLabel("manager:aria.exportQuestionsCsv"))
+    const csv = await (createUrl.mock.calls[1][0] as Blob).text()
+    expect(csv).toContain('"blau","manager:result.table.yes"')
+    expect(csv).toContain('"game:confidence.medium",""')
+
+    await click(byLabel("Toggle names"))
+    await click(byLabel("manager:result.export.json"))
+    expect(JSON.parse(await (createUrl.mock.calls[2][0] as Blob).text())).toEqual(result)
+  } finally {
+    vi.restoreAllMocks()
+    cleanup()
+  }
+})
 
 describe("ResultModalAnswers distribution", () => {
   it("scales every bar against the no-answer row when that is the longest", () => {

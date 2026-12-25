@@ -20,7 +20,7 @@ vi.mock("@razzoozle/web/features/game/stores/player", () => ({
   usePlayerStore: () => playerStore,
 }))
 
-const answerStore: { submittedChunks?: string[] } = {}
+const answerStore: { submittedChunks?: string[]; submittedNumber?: number; submittedText?: string } = {}
 
 vi.mock("@razzoozle/web/features/game/stores/answer", () => ({
   useAnswerStore: (
@@ -128,6 +128,39 @@ describe("Result localized messages", () => {
     playerStore.flowerBattlePlayerStatus = null
     playerStore.updatePoints.mockClear()
     answerStore.submittedChunks = undefined
+    answerStore.submittedNumber = undefined
+    answerStore.submittedText = undefined
+  })
+
+  it("shows the exact slider target next to a correct but approximate answer", async () => {
+    answerStore.submittedNumber = 28
+    const data = {
+      correct: true, message: "game:correct", points: 100, myPoints: 100,
+      rank: 1, aheadOfMe: null, correctAnswer: "31",
+    }
+    const html = await renderResult("de", data)
+    expect(html).toContain("Dein Wert: 28")
+    expect(html).toContain(">31<")
+
+    answerStore.submittedNumber = 31
+    expect(await renderResult("de", data)).not.toContain(">31<")
+  })
+
+  it("labels the submitted text with punctuation", async () => {
+    answerStore.submittedText = "Pariss"
+    expect(await renderResult("de", {
+      correct: false, message: "game:wrong", points: 0, myPoints: 0,
+      rank: 1, aheadOfMe: null, correctAnswer: "Paris",
+    })).toContain("Deine Antwort: Pariss")
+  })
+
+  it("shows the correctly assembled sentence only once", async () => {
+    answerStore.submittedChunks = ["Der Hund", "spielt"]
+    const html = await renderResult("de", {
+      correct: true, message: "game:correct", points: 100, myPoints: 100,
+      rank: 1, aheadOfMe: null, correctChunks: ["Der Hund", "spielt"],
+    })
+    expect(html.match(/>Der Hund</g)).toHaveLength(1)
   })
 
   it("names the parts of speech in the player's language, as the picker did", async () => {

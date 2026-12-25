@@ -108,7 +108,7 @@ vi.mock("@razzoozle/web/features/game/utils/constants", async (original) => ({
   ...(await original<object>()),
   GAME_STATE_COMPONENTS: {
     WAIT: () => null,
-    FINISHED: () => null,
+    FINISHED: () => "finished",
     SHOW_QUESTION: () => null,
     SELECT_ANSWER: () => {
       useEffect(() => {
@@ -914,6 +914,25 @@ describe("player route", () => {
 
     expect(allText(container)).toContain("ended")
     expect(h.resumeHere).toBeUndefined()
+  })
+
+  it("keeps the finish screen after the host ends the game and reconnect reports it missing", () => {
+    joinLobby()
+    const result = { endScreen: [], playerRank: 1 }
+    receive(EVENTS.GAME.STATUS, { name: STATUS.FINISHED, data: result })
+    receive(EVENTS.GAME.RESET, "errors:game.managerDisconnected")
+    receive("connect")
+    receive(EVENTS.GAME.RESET, "errors:game.notFound")
+    act(() => vi.advanceTimersByTime(8000))
+
+    expect(usePlayerStore.getState().status).toEqual({ name: STATUS.FINISHED, data: result })
+    expect(allText(container)).toContain("finished")
+    expect(allText(container)).not.toContain("ended")
+    expect(h.navigate).not.toHaveBeenCalled()
+    expect(h.toastError).not.toHaveBeenCalled()
+
+    receive(EVENTS.GAME.RESET, "errors:game.openedInOtherTab")
+    expect(allText(container)).toContain("ended")
   })
 
   it("shows a loading state until the server answers", () => {

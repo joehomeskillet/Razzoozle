@@ -1,5 +1,6 @@
 use super::HandlerCtx;
 use crate::socket::items::maybe_advance_pyramid;
+use crate::socket::lifecycle::pyramid_items_emit::emit_pyramid_player_statuses;
 use razzoozle_engine::eval::AnswerInput;
 use razzoozle_engine::state::GamePhase;
 use razzoozle_protocol::constants;
@@ -401,7 +402,8 @@ pub(super) fn register_selected_answer(socket: &SocketRef, ctx: HandlerCtx) {
                                             // Sample the open round, even if the window began in the previous one.
                                             let count = game.completed_player_count() as i32;
                                             if count > 0 {
-                                                io_handle.to(game_id).emit(constants::game::PLAYER_ANSWER, &count).ok();
+                                                io_handle.to(game_id.clone()).emit(constants::game::PLAYER_ANSWER, &count).ok();
+                                                emit_pyramid_player_statuses(&io_handle, &game_id, &game);
                                             }
                                         }
                                     });
@@ -488,6 +490,15 @@ mod tests {
 
     #[tokio::test]
     async fn normal_mode_coalesces_answer_counts_without_delaying_player_wait() {
+        check_coalesced_counts(ExperienceMode::Classic).await;
+    }
+
+    #[tokio::test]
+    async fn pyramid_coalesces_live_team_counts_for_each_player() {
+        check_coalesced_counts(ExperienceMode::PyramidClimb).await;
+    }
+
+    async fn check_coalesced_counts(mode: ExperienceMode) {
         let (clients, io, sockets, server) = PollingSocketClient::connect_many(2).await;
         let quiz = QuizFixture::load().unwrap();
         let mut registry = GameRegistry::new(&None, quiz.clone()).await;
@@ -536,6 +547,14 @@ mod tests {
         {
             let mut game = game_ref.lock().unwrap();
             assert!(!game.low_latency);
+            if mode == ExperienceMode::PyramidClimb {
+                game.selected_modes.experience_mode = Some(mode);
+                for i in 0..2 {
+                    let team = Some(format!("team-{i}"));
+                    game.players[i].team_id = team.clone();
+                    game.engine.players[i].team_id = team;
+                }
+            }
             game.engine.start().unwrap();
             game.engine.show_question(0).unwrap();
             game.engine.open_answers().unwrap();
@@ -586,11 +605,19 @@ mod tests {
 
         // A window may straddle a round boundary, but its count comes from the open round.
         tokio::time::advance(Duration::from_millis(SCOREBOARD_THROTTLE_MS)).await;
-        for client in &clients {
+        for (index, client) in clients.iter().enumerate() {
+            let mut events = client.poll_events().await;
             assert_eq!(
-                client.poll_events().await,
-                [(constants::game::PLAYER_ANSWER.to_owned(), json!(1))]
+                events.remove(0),
+                (constants::game::PLAYER_ANSWER.to_owned(), json!(1))
             );
+            if mode == ExperienceMode::PyramidClimb {
+                let (name, status) = events.remove(0);
+                assert_eq!(name, constants::player::PYRAMID_STATUS);
+                assert_eq!(status["memberCount"], 1);
+                assert_eq!(status["answeredCount"], if index == 0 { 1 } else { 0 });
+            }
+            assert!(events.is_empty());
         }
 
         clients[1]

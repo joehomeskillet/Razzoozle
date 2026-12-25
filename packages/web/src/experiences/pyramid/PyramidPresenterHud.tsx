@@ -407,6 +407,11 @@ export const PyramidPresenterHud = ({
               stepCount={stepCount}
               isFinalStretch={isFinalStretch}
             />
+            {teams.some((team) => team.step > 0) && (
+              <p className="mt-1 w-fit rounded-theme bg-surface px-3 py-1 text-sm font-semibold text-field-ink">
+                {t("game:finalResults.pyramidRanking")}
+              </p>
+            )}
           </div>
         ) : null}
 

@@ -732,6 +732,7 @@ pub async fn perform_reveal_and_broadcast(
                     show_result_data.correct_token_pos = correct_token_pos.clone();
                     show_result_data.poll = Some(is_unscored);
                     show_result_data.bonus = Some(bonus_flag && result.correct && !is_practice);
+                    show_result_data.practice = question.practice;
                     show_result_data.scoring_mode = None; // parity: Node omits it
                     show_result_data.message = (if is_unscored {
                         match (question.r#type.as_ref(), result.answered) {
@@ -1012,6 +1013,54 @@ mod tests {
                 panic!("expected ShowResponses");
             };
             assert_eq!(data.average_guess, Some(expected), "range {min}..{max}");
+        }
+    }
+
+    #[tokio::test]
+    async fn live_question_payloads_report_bonus_and_practice() {
+        for (bonus, practice) in [(None, None), (Some(true), None), (Some(true), Some(true))] {
+            let mut game = game_with_quiz(
+                r#"{"subject":"S","questions":[{"question":"2+2?","answers":["4","5"],"solutions":[0],"cooldown":5,"time":20}]}"#,
+            );
+            game.engine.quiz.questions[0].bonus = bonus;
+            game.engine.quiz.questions[0].practice = practice;
+            game.engine.start().unwrap();
+            game.engine.show_question(0).unwrap();
+            game.engine.open_answers().unwrap();
+            let open = serde_json::to_value(crate::socket::lifecycle::build_select_answer_data(
+                game.engine.current_question(),
+                1,
+                0,
+                0,
+                20_000,
+                None,
+                None,
+                None,
+                None,
+            ))
+            .unwrap();
+            assert_eq!(open.get("bonus").and_then(|value| value.as_bool()), bonus);
+            assert_eq!(
+                open.get("practice").and_then(|value| value.as_bool()),
+                practice
+            );
+            game.engine
+                .record_answer("client-1", Some(0), None, None)
+                .unwrap();
+
+            let game_ref = Arc::new(Mutex::new(game));
+            let (_layer, io) = SocketIo::builder().build_layer();
+            io.ns("/", |_socket: socketioxide::extract::SocketRef| {});
+            perform_reveal_and_broadcast(game_ref.clone(), "game-rh".into(), io, false).await;
+
+            let game = game_ref.lock().unwrap();
+            let result = serde_json::to_value(&game.last_show_result_data["player-socket"]).unwrap();
+            assert_eq!(result["correct"], true);
+            assert_eq!(
+                result.get("practice").and_then(|value| value.as_bool()),
+                practice
+            );
+            assert_eq!(result["points"] == 0, practice == Some(true));
         }
     }
 

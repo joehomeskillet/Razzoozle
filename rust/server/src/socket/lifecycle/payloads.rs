@@ -47,6 +47,8 @@ pub(crate) fn build_select_answer_data(
 ) -> SelectAnswerData {
     SelectAnswerData {
         question: question.question.clone(),
+        bonus: question.bonus,
+        practice: question.practice,
         answers: question.answers.clone(),
         display_order,
         media: question.media.clone(),

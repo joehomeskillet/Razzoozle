@@ -1,8 +1,6 @@
 /**
- * Hybrid position model (design §3, Groq-checked): stable lane Y per player
- * (seeded from playerId — reconnect-stable), X = normalized progress.
+ * Stable lane Y per player (sorted by playerId), X = normalized progress.
  */
-import { createSeededRandom } from "../../_core/random"
 
 /** FNV-1a 32-bit over the playerId — stable numeric seed. */
 export function laneSeed(playerId: string): number {
@@ -14,17 +12,19 @@ export function laneSeed(playerId: string): number {
   return hash >>> 0
 }
 
-/** Lane band: fraction of the playfield height [0.18, 0.82] to keep clear of HUD safe zones. */
-export const LANE_BAND_MIN = 0.18
+/** Allow room above the first fish for its label, the standings and the host toolbar. */
+export const LANE_BAND_MIN = 0.26
 export const LANE_BAND_MAX = 0.82
 
-/**
- * Deterministic lane Y (fraction of logical height) for a player.
- * Same playerId -> same lane, independent of joining order.
- */
-export function laneYForPlayer(playerId: string): number {
-  const rng = createSeededRandom(laneSeed(playerId))
-  return LANE_BAND_MIN + rng.next() * (LANE_BAND_MAX - LANE_BAND_MIN)
+/** Stable lanes until the roster changes. Stagger the crowded starting line only. */
+export function fishLanes(ids: Set<string>) {
+  const columns = Math.min(3, Math.ceil(ids.size / 8))
+  return new Map([...ids].sort().map((id, index) => {
+    const y = ids.size === 1
+      ? 0.5
+      : LANE_BAND_MIN + (index / (ids.size - 1)) * (LANE_BAND_MAX - LANE_BAND_MIN)
+    return [id, { y, startOffset: (index % columns) * 240 }]
+  }))
 }
 
 /** X position (logical px) for a progress value on a 1920-wide field with margins. */

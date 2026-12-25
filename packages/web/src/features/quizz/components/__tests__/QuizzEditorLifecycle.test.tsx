@@ -537,6 +537,9 @@ it("requires an explicit answer on a new question and after removing its marked 
   const first = descendants(container).find((node) => node.getAttribute("aria-label") === "quizz:markAnswerCorrectLabel A")!
   expect(first.getAttribute("aria-invalid")).toBe("true")
   expect(first.getAttribute("aria-describedby")).toBe(messages[0].getAttribute("id"))
+  expect(messages[0].getAttribute("role")).toBe("alert")
+  expect(propsOf(messages[0]).className).toContain("bg-status-offline-bg")
+  await vi.waitFor(() => expect(io.scrollSlide).toHaveBeenCalledWith(messages[0].getAttribute("id"), { block: "center" }))
   expect(io.toast.error).not.toHaveBeenCalled()
   expect(sent(EVENTS.QUIZZ.SAVE)).toEqual([])
 
@@ -649,7 +652,7 @@ it("keeps an error that the slider field gets while the save error is shown", as
 
   changeSlider("correct", "6")
   expect(correct.getAttribute("aria-invalid")).toBeNull()
-  expect(correct.getAttribute("aria-describedby")).toBeNull()
+  expect(describedTexts(correct)).toEqual(["quizz:slider.acceptedRange"])
 })
 
 it("saves a true/false question with an explicitly marked answer after a type switch", async () => {
@@ -985,23 +988,37 @@ it("restores the bonus flag of an unscored question after visiting another slide
 })
 
 it.each([
-  ["word-cloud", "quizz:wordCloud.termInputLabel B", "Content"],
-  ["brainstorm", "quizz:brainstorm.ideaInputLabel B", "Content"],
-  // One filled line is a valid micro-lesson, so only a fully blank one fails.
-  ["micro-lesson", "quizz:microLesson.lineInputLabel 1", ""],
-] as const)("focuses and describes the blank %s field after saving", async (type, name, first) => {
+  ["word-cloud", "", []],
+  ["word-cloud", "Sonne", ["Sonne"]],
+  ["brainstorm", "", []],
+  ["brainstorm", "Übung", ["Übung"]],
+] as const)("saves %s with optional examples (%#)", async (type, first, examples) => {
   await mount("/manager/quizz/")
   act(() => {
     editor.setSubject(quizz.subject)
     editor.updateQuestion(0, { ...question, type, answers: [first, ""], solutions: [] })
   })
+  act(pressSave)
+
+  expect(sent(EVENTS.QUIZZ.SAVE)).toEqual([expect.objectContaining({
+    questions: [expect.objectContaining({ type, answers: examples })],
+  })])
+})
+
+it("focuses and describes the blank micro-lesson field after saving", async () => {
+  await mount("/manager/quizz/")
+  act(() => {
+    editor.setSubject(quizz.subject)
+    editor.updateQuestion(0, { ...question, type: "micro-lesson", answers: ["", ""], solutions: [] })
+  })
 
   const nodes = descendants(container)
   const title = nodes.find((node) => node.getAttribute("aria-label") === "quizz:question.inputLabel")
-  const label = nodes.find((node) => node.tagName === "LABEL" && Reflect.get(node, "textContent") === name)
+  const label = nodes.find((node) =>
+    node.tagName === "LABEL" && Reflect.get(node, "textContent") === "quizz:microLesson.lineInputLabel 1")
   const answerId = label?.getAttribute("for")
   const answer = answerId && document.getElementById(answerId)
-  if (!title || !label || !answer) throw new Error(`Missing editor fields for ${type}`)
+  if (!title || !label || !answer) throw new Error("Missing micro-lesson editor fields")
 
   act(pressSave)
 
@@ -2096,4 +2113,100 @@ it("opens an empty template draft with an editable first question", async () => 
   expect(io.updateTemplate).toHaveBeenCalledWith("draft", expect.objectContaining({
     questions: [question],
   }))
+})
+
+it("focuses the duplicate answer input even around an empty slot", async () => {
+  await mount("/manager/quizz/")
+  act(() => {
+    editor.setSubject(quizz.subject)
+    editor.updateQuestion(0, {
+      ...question,
+      type: "multiple-select",
+      answers: ["Igel", "", " Igel ", ""],
+      solutions: [0],
+    })
+  })
+
+  act(pressSave)
+
+  expect(sent(EVENTS.QUIZZ.SAVE)).toEqual([])
+  const duplicateInput = descendants(container).find(
+    (node) => node.getAttribute("data-testid") === "answer-input-2",
+  )!
+  expect(duplicateInput.getAttribute("aria-invalid")).toBe("true")
+  const desc = document.getElementById(duplicateInput.getAttribute("aria-describedby")!)
+  expect(desc?.textContent).toBe("Slide 1: errors:quizz.duplicateAnswer")
+  await vi.waitFor(() => expect(document.activeElement).toBe(duplicateInput))
+})
+
+it("focuses the duplicate sequencing item even after reordering", async () => {
+  await mount("/manager/quizz/")
+  act(() => {
+    editor.setSubject(quizz.subject)
+    editor.updateQuestion(0, {
+      ...question,
+      type: "sequencing",
+      items: [
+        { id: "a", label: "Mai" },
+        { id: "b", label: "Januar" },
+        { id: "c", label: " Mai " },
+      ],
+      correctOrder: ["b", "a", "c"],
+    })
+  })
+
+  act(pressSave)
+
+  expect(sent(EVENTS.QUIZZ.SAVE)).toEqual([])
+  const duplicateInput = descendants(container).find(
+    (node) => node.getAttribute("data-testid") === "sequencing-item-2",
+  )!
+  expect(duplicateInput.getAttribute("aria-invalid")).toBe("true")
+  const desc = document.getElementById(duplicateInput.getAttribute("aria-describedby")!)
+  expect(desc?.textContent).toBe("Slide 1: errors:quizz.sequencingDuplicateLabel")
+  await vi.waitFor(() => expect(document.activeElement).toBe(duplicateInput))
+})
+
+it("focuses an untagged active Wortarten word on save and normalizes disabled words to 0", async () => {
+  await mount("/manager/quizz/")
+  act(() => {
+    editor.setSubject(quizz.subject)
+    editor.updateQuestion(0, {
+      type: "wortarten",
+      question: "Bestimme",
+      sentence: "Die kleine Katze",
+      tokens: ["Die", "kleine", "Katze"],
+      posSet: ["Nomen", "Verb", "Adjektiv", "Artikel"],
+      solutions: [-1, -1, 0],
+      disabledTokens: [0],
+      cooldown: 5,
+      time: 30,
+    })
+  })
+
+  act(pressSave)
+
+  expect(sent(EVENTS.QUIZZ.SAVE)).toEqual([])
+  const missingSelect = descendants(container).find(
+    (node) => node.getAttribute("data-testid") === "wortarten-editor-pos-1",
+  )!
+  expect(missingSelect.getAttribute("aria-invalid")).toBe("true")
+  const desc = document.getElementById(missingSelect.getAttribute("aria-describedby")!)
+  expect(desc?.textContent).toBe("Slide 1: errors:quizz.wortartenMissingPos")
+  await vi.waitFor(() => expect(document.activeElement).toBe(missingSelect))
+
+  act(() => propsOf(missingSelect).onChange({ target: { value: "2" } }))
+  act(pressSave)
+
+  expect(sent(EVENTS.QUIZZ.SAVE)).toEqual([
+    expect.objectContaining({
+      questions: [
+        expect.objectContaining({
+          type: "wortarten",
+          solutions: [0, 2, 0],
+          disabledTokens: [0],
+        }),
+      ],
+    }),
+  ])
 })

@@ -1,4 +1,4 @@
-import { EVENTS, MEDIA_TYPES } from "@razzoozle/common/constants"
+import { EVENTS, isUnscoredQuestionType, MEDIA_TYPES } from "@razzoozle/common/constants"
 import type { CommonStatusDataMap } from "@razzoozle/common/types/game/status"
 import QuestionMedia from "@razzoozle/web/components/QuestionMedia"
 import { useGameAudience } from "@razzoozle/web/features/game/audience"
@@ -155,6 +155,7 @@ const AnswerQuestion = ({
   const isMatching = type === "matching" && !!matchItems?.length
   const isDropPin = type === "drop-pin" && !!media?.url
   const interactive = audience === "player"
+  const doublePoints = data.bonus && !isUnscoredQuestionType(type)
   const isWordCloud = type === "word-cloud"
   const isBrainstorm = type === "brainstorm"
   const isFreeText = isTypeAnswer || isWordCloud || isBrainstorm
@@ -421,18 +422,18 @@ const AnswerQuestion = ({
     setSubmitted(true)
     sfxPop()
     hapticTap()
-    const answerText = placedChunks.map((chunk) => chunk.text).join(" ")
+    const chunks = placedChunks.map((chunk) => chunk.text)
 
     sendAnswer({
       gameId,
       data: {
         answerKey: -1,
-        answerText,
+        answerText: chunks.join(" "),
         ...answerContext,
       },
     })
 
-    setSubmittedChunks(answerText.split(" "))
+    setSubmittedChunks(chunks)
   }
 
 
@@ -583,6 +584,11 @@ const AnswerQuestion = ({
       wideHud
       fitContent
     >
+      {interactive && (data.practice || doublePoints) && (
+        <p className="text-center text-sm font-semibold text-field-ink">
+          {data.practice ? t("game:scoring.practice") : t("game:scoring.doublePoints")}
+        </p>
+      )}
       {submittedBy && (
         <p className="text-sm text-[color:var(--game-fg)]/60 text-center">
           {t("game:submittedBy", { name: submittedBy })}
@@ -594,13 +600,15 @@ const AnswerQuestion = ({
           <TypeAnswerInput {...textField} onSubmit={submitTextAnswer} disabled={locked} testIdPrefix="" />
         )
       ) : isMathematik ? (
-        <MathematikInput
-          value={mathematikAnswer}
-          onChange={setMathematikAnswer}
-          onSubmit={submitMathematikAnswer}
-          disabled={locked}
-          testIdPrefix=""
-        />
+        interactive && (
+          <MathematikInput
+            value={mathematikAnswer}
+            onChange={setMathematikAnswer}
+            onSubmit={submitMathematikAnswer}
+            disabled={locked}
+            testIdPrefix=""
+          />
+        )
       ) : isWortarten ? (
         <WortartenPicker
           value={{ choices: wortartenChoices, openTokenIndex }}
@@ -710,15 +718,17 @@ const AnswerQuestion = ({
         />
       ) : isWordCloud ? (
         <WordCloudDisplay
-          words={answers?.map((text) => ({ text, count: 1 })) ?? []}
-          onSubmitWord={submitTextAnswer}
+          words={answers?.map((text) => ({ text, count: 0 })) ?? []}
+          examples
+          onSubmitWord={interactive ? submitTextAnswer : undefined}
           textField={textField}
           disabled={locked}
         />
       ) : isBrainstorm ? (
         <BrainstormBoard
-          ideas={answers?.map((text, i) => ({ id: String(i), text, upvotes: 1 })) ?? []}
-          onAddIdea={submitTextAnswer}
+          ideas={answers?.map((text, i) => ({ id: String(i), text, upvotes: 0 })) ?? []}
+          examples
+          onAddIdea={interactive ? submitTextAnswer : undefined}
           textField={textField}
           disabled={locked}
         />
@@ -734,10 +744,10 @@ const AnswerQuestion = ({
       ) : isMicroLesson ? (
         <MicroLessonViewer
           className="mb-2"
-          slides={[
-            // The stage already shows the question.
-            { id: "s1", title: "", content: answers?.join("\n") ?? "", type: "text" },
-          ]}
+          // The stage already shows the question.
+          slides={(interactive ? answers ?? [] : [answers?.join("\n") ?? ""]).map((content, index) => ({
+            id: `s${index + 1}`, title: "", content, type: "text",
+          }))}
           onComplete={() => {
             handleAnswer(0)()
           }}

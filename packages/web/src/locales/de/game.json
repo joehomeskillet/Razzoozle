@@ -1,5 +1,6 @@
 {
   "correct": "Richtig",
+  "partlyCorrect": "Teilweise richtig",
   "enlargeQr": "QR-Code vergrössern",
   "gamePinLabel": "Spiel-PIN:",
   "hud": {
@@ -30,9 +31,13 @@
   "rankSuffix": ". Platz",
   "resultBehind": ", hinter ",
   "resultTop": "Du bist auf dem ",
+  "scoring": {
+    "doublePoints": "Doppelte Punkte",
+    "practice": "Übung, keine Punkte"
+  },
   "startGame": "Spiel starten",
   "usernameLabel": "Spitzname",
-  "usernamePlaceholder": "Benutzername hier",
+  "usernamePlaceholder": "Dein Name",
   "usernameRequired": "Bitte gib einen Namen ein",
   "waitingForAnswers": "Warten auf die Antworten der Spieler",
   "waitingForPlayers": "Warten auf Spieler",
@@ -168,7 +173,7 @@
     },
     "perfect_round": {
       "name": "Perfekte Runde",
-      "desc": "Die Runde makellos abgeschlossen."
+      "desc": "Fünf Fragen in Folge ohne Fehler beantwortet."
     },
     "streak_10": {
       "name": "Zehnfach-Streak",
@@ -765,10 +770,11 @@
   },
   "reveal": {
     "correctAnswer": "Richtige Antwort",
-    "yourAnswer": "Deine Antwort",
-    "yourValue": "Dein Wert",
+    "yourAnswer": "Deine Antwort: {{answer}}",
+    "yourValue": "Dein Wert: {{value}}",
     "correctValue": "Richtiger Wert",
-    "noAnswer": "Keine Antwort abgegeben"
+    "noAnswer": "Keine Antwort abgegeben",
+    "noAnswers": "Keine Antworten"
   },
   "podium": {
     "firstPlace": "1. Platz",
@@ -823,10 +829,13 @@
     "reveal": "Richtige Zone",
     "correct": "Treffer!",
     "incorrect": "Daneben",
-    "correctLocation": "Richtige Stelle",
+    "correctLocation": "Hier ist die richtige Stelle",
     "markedOnScreen": "Die Ziele sind auch vorne markiert."
   },
   "study": {
+    "assignmentOpen": "Dieses Quiz gehört noch zu einem Auftrag. Wenn der Auftrag vorbei ist, kannst du hier lernen.",
+    "gameLive": "Mit diesem Quiz spielt gerade eine Gruppe. Nach dem Spiel kannst du hier lernen.",
+    "denied": "Du kannst hier gerade keine Lösungen sehen. Du kannst aber alleine spielen.",
     "badge": "Lernen",
     "progress": "Frage {{n}} von {{total}}",
     "correctAnswer": "Richtige Antwort",
@@ -840,6 +849,7 @@
     "finished": "Übung beendet",
     "notRanked": "Nicht gewertet — nur Übung"
   },
+  "examples": "Beispiele",
   "wordCloud": {
     "thanks": "Danke für dein Wort!",
     "noAnswer": "Kein Wort abgegeben",
@@ -852,7 +862,7 @@
     "thanks": "Danke für deine Idee!",
     "noIdea": "Keine Idee abgegeben",
     "inputPlaceholder": "Deine Idee eingeben...",
-    "addIdea": "Idee hinzufügen",
+    "addIdea": "Idee abschicken",
     "emptyState": "Noch keine Ideen eingereicht. Sei der Erste!",
     "upvoteAria": "Idee '{{text}}' unterstützen ({{count}} Stimmen)"
   },
@@ -1068,6 +1078,8 @@
     }
   },
   "finalResults": {
+    "pyramidRanking": "Für den Rang zählen alle Punkte des Teams. Für die Stufe zählt der Durchschnitt pro Kind. Wetten und Gegenstände können die Stufe ändern.",
+    "flowerRanking": "Erreichen mehrere Teams Stufe 10, gewinnt das Team mit den meisten Quizpunkten.",
     "yourRank": "Deine Platzierung",
     "standings": "Endergebnisse",
     "overall": "Gesamtrangliste",
@@ -1079,7 +1091,7 @@
     "thanks": "Danke für deine Einschätzung!",
     "noAnswer": "Keine Einschätzung abgegeben",
     "prompt": "Wie sicher bist du?",
-    "high": "100% Sicher",
+    "high": "100% sicher",
     "medium": "Unsicher",
     "low": "Geraten"
   },

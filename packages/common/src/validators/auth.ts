@@ -34,3 +34,8 @@ export const storedNameValidator = z
 export const inviteCodeValidator = z
   .string()
   .length(6, "errors:auth.invalidInviteCode")
+
+export const PASSWORD_MIN_LENGTH = 6
+
+export const hasMinPasswordLength = (password: string): boolean =>
+  playerNameScalarLength(password) >= PASSWORD_MIN_LENGTH

@@ -261,10 +261,12 @@ async function answerConfidence(page: Page, level: "high" | "medium" | "low") {
   await page.getByTestId(`confidence-option-${level}`).click()
 }
 
-/** Micro-lesson: the fixture has a single slide, so "Lektion abschließen" is
-    the first and only nav tap (MicroLessonViewer marks isLast from mount). */
-async function answerMicroLesson(page: Page) {
-  await page.getByTestId("microlesson-next").click()
+/** Each fixture line is a slide. The last tap submits the answer. */
+async function answerMicroLesson(page: Page, slideCount: number) {
+  const next = page.getByTestId("microlesson-next")
+  for (let slide = 0; slide < slideCount; slide++) {
+    await next.click()
+  }
 }
 
 function escapeRegExp(s: string) {
@@ -330,7 +332,7 @@ function player1AnswerPlan(q: Question): {
       }
     case "micro-lesson":
       return {
-        run: (page) => answerMicroLesson(page),
+        run: (page) => answerMicroLesson(page, q.answers!.length),
       }
     case "fill-blank":
       return {
@@ -406,7 +408,7 @@ function player2AnswerPlan(q: Question): {
       // Different from P1's "high" — still no right/wrong for self-assessment.
       return { run: (page) => answerConfidence(page, "low") }
     case "micro-lesson":
-      return { run: (page) => answerMicroLesson(page) }
+      return { run: (page) => answerMicroLesson(page, q.answers!.length) }
     case "fill-blank":
       // Wrong: shift each slot's pick by one option (wraps within bounds).
       return {

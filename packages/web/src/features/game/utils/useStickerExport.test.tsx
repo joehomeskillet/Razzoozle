@@ -41,6 +41,11 @@ it("exports the default mark or school logo and honours the attribution switch",
   expect(school).not.toContain("game:recap.sticker.attribution")
 })
 
+it("prints the same ungrouped score as the player screen", () => {
+  const sticker = renderToStaticMarkup(<TrophySticker rank={1} name="Leo" points={9081} subject="Quiz" />)
+  expect(sticker).toContain(">9081 ")
+})
+
 it("loads the exporter on the first tap and starts sharing synchronously on the second", async () => {
   const get = await mountHook(useStickerExport)
   const share = vi.fn(async (_data: ShareData) => undefined)
