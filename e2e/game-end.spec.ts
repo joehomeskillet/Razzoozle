@@ -188,7 +188,7 @@ test("classic finale shows the podium, readable results and exit confirmation", 
       })
       await host.getByRole("button", { name: "Beenden", exact: true }).click()
       const dialog = host.locator('[role="alertdialog"]')
-      const confirm = dialog.getByText("Beenden", { exact: true })
+      const confirm = dialog.getByRole("button", { name: "Beenden", exact: true })
       await confirm.focus()
       await expect(confirm).toBeFocused()
       await host.keyboard.press("Escape")
