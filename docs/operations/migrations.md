@@ -127,17 +127,20 @@ ls -lh razzoozle_*.dump
 
 The Docker image (`rust/Dockerfile`) defaults to serving HTTP/WebSocket traffic (`CMD ["razzoozle-server"]`); `main.rs` separates `serve` and `migrate`, so starting the container without running `migrate` first leaves pending migrations unapplied and causes `/readyz` (and the container `HEALTHCHECK`) to fail with HTTP 503.
 
-Always run the dedicated `migrate` job **before** starting or releasing the application container, and gate release/traffic on `/readyz` returning HTTP 200:
+Gate release and traffic on `/readyz` returning HTTP 200.
+
+Both Docker examples below start the migrate job. For an existing database with no `_sqlx_migrations` ledger, finish **Pre-Sqlx Baseline Initialization** first. That includes a database already at migration 026. Do not start either example until the ledger records the applied versions. Without that baseline, `razzoozle-server migrate` creates an empty ledger and replays every unrecorded file. Migration `014_class_students_junction.sql` inserts `class_students` from `students.class_id` (`WHERE class_id IS NOT NULL`) and can restore a membership that was removed from the junction while the legacy column still points at the old class. An empty database, or a database that already has the ledger, does not need that baseline.
 
 **Docker Compose (reference stack in `docker-compose.yaml`)**:
-The `app` service enforces `depends_on: migrate: condition: service_completed_successfully` and uses `razzoozle-server healthcheck` (which probes `/readyz`):
+Existing database without a ledger: baseline first, then run this command. `docker compose up -d` starts the `migrate` service (`depends_on: migrate: condition: service_completed_successfully`). The `app` service uses `razzoozle-server healthcheck` (which probes `/readyz`):
 ```bash
 docker compose up -d
 ```
 
 **Standalone `docker run` deployment**:
+Existing database without a ledger: baseline first. Step 1 runs `razzoozle-server migrate` on `DATABASE_URL`.
 ```bash
-# 1. Run mandatory one-shot migration job before starting the server
+# 1. One-shot migration job. Existing database without a ledger: baseline first.
 docker run --rm \
   -e DATABASE_URL=postgresql://user:password@host:5432/razzoozle \
   razzoozle-rust:latest \
