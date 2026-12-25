@@ -6,8 +6,8 @@ use std::time::Duration;
 
 const QUESTION_SECS: i64 = 30;
 
-/// The server stops `elapsed_secs` into the first question and comes back from
-/// the snapshot. Ada had answered and seen the confirmation, Ben had not.
+/// The server crashes `elapsed_secs` into the first question, right after Ada has
+/// seen her answer confirmed and before the next snapshot. Ben had not answered.
 struct InterruptedQuestion {
     _guard: ConfigPathGuard,
     game_id: String,
@@ -64,6 +64,7 @@ impl InterruptedQuestion {
             tokens
         };
         let registry = Arc::new(tokio::sync::RwLock::new(registry));
+        snapshot::save_snapshot(&registry).await.unwrap();
         crate::socket::player::register(&sockets[0], finale_test_context(&registry, &io, "ada"));
         answer(&clients[0], &game_id, &tokens[0]).await;
         let confirmed = socket_events_until(&clients[0], constants::game::STATUS).await;
@@ -75,7 +76,7 @@ impl InterruptedQuestion {
             game_ref.lock().unwrap().engine.current_answers["ada"].response_time_ms;
         assert!(ada_response_ms >= elapsed_secs * 1000);
 
-        let (registry, plan) = restart(&registry).await;
+        let (registry, plan) = boot().await;
         server.abort();
         Self {
             _guard: guard,
@@ -141,6 +142,11 @@ async fn restart(
     registry: &tokio::sync::RwLock<GameRegistry>,
 ) -> (Arc<tokio::sync::RwLock<GameRegistry>>, ResumePlan) {
     snapshot::save_snapshot(registry).await.unwrap();
+    boot().await
+}
+
+/// Boot from what the last process left on disk.
+async fn boot() -> (Arc<tokio::sync::RwLock<GameRegistry>>, ResumePlan) {
     let mut restarted = GameRegistry::new(&None, test_quiz()).await;
     let plan = restarted.load_snapshot().await.pop().expect("resume plan");
     (Arc::new(tokio::sync::RwLock::new(restarted)), plan)
@@ -183,6 +189,84 @@ async fn opening_of(client: &PollingSocketClient) -> Vec<(String, serde_json::Va
     socket_events_until(client, constants::game::COOLDOWN).await
 }
 
+async fn wait_for_answer(game: &Arc<Mutex<Game>>, client_id: &str) {
+    tokio::time::timeout(Duration::from_secs(5), async {
+        while !game
+            .lock()
+            .unwrap()
+            .engine
+            .current_answers
+            .contains_key(client_id)
+        {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .unwrap_or_else(|_| panic!("the answer of {client_id} never arrived"));
+}
+
+/// Nothing here writes a snapshot by hand: the real round has to leave enough on
+/// disk for the answers it confirmed.
+#[tokio::test]
+async fn a_crash_right_after_the_confirmation_loses_no_answer() {
+    let _guard = ConfigPathGuard::acquire().unwrap();
+    let quiz = test_quiz();
+    let mut registry = GameRegistry::new(&None, quiz.clone()).await;
+    seed_quiz(&mut registry, "test-quiz", quiz);
+    let (game_id, _, _) = registry
+        .create_game(
+            "offline-host".into(),
+            Some("test-quiz".into()),
+            "host".into(),
+            None,
+            false,
+            serde_json::json!({"enabled": true}),
+            None,
+        )
+        .unwrap();
+    let game_ref = registry.get_game_by_id(&game_id).unwrap();
+    let (clients, io, sockets, server) = PollingSocketClient::connect_many(2).await;
+    let registry = Arc::new(tokio::sync::RwLock::new(registry));
+    let mut tokens = Vec::new();
+    for (socket, name) in sockets.iter().zip(["ben", "ada"]) {
+        let mut game = game_ref.lock().unwrap();
+        game.low_latency = true;
+        let player = game
+            .add_player(socket.id.to_string(), name.into(), name.into(), None)
+            .unwrap();
+        tokens.push(player.player_token.unwrap());
+        crate::socket::player::register(socket, finale_test_context(&registry, &io, name));
+    }
+    game_ref.lock().unwrap().engine.start().unwrap();
+    let lifecycle = tokio::spawn(resume_game_lifecycle(
+        io,
+        Arc::clone(&registry),
+        ResumePlan {
+            game_id: game_id.clone(),
+            start_index: 0,
+            finish_now: false,
+        },
+    ));
+    wait_for_phase(&game_ref, GamePhase::SelectAnswer).await;
+    for (client, token) in clients.iter().zip(&tokens) {
+        answer(client, &game_id, token).await;
+        let confirmed = socket_events_until(client, constants::player::ANSWER_ACK).await;
+        assert!(status(&confirmed, "WAIT").is_some(), "{confirmed:?}");
+    }
+    // Aborted in the same breath: the round must not get to save anything more.
+    lifecycle.abort();
+    server.abort();
+    let before = game_ref.lock().unwrap().engine.clone();
+    assert_eq!(before.answer_order, ["ben", "ada"]);
+
+    let (restarted, plan) = boot().await;
+    assert_eq!((plan.start_index, plan.finish_now), (0, false));
+    let restarted = restarted.read().await.get_game_by_id(&game_id).unwrap();
+    let restarted = restarted.lock().unwrap();
+    assert_eq!(restarted.engine.current_answers, before.current_answers);
+    assert_eq!(restarted.engine.answer_order, before.answer_order);
+}
+
 #[tokio::test]
 async fn a_confirmed_answer_counts_exactly_once_after_a_restart() {
     let question = InterruptedQuestion::at(12).await;
@@ -190,19 +274,7 @@ async fn a_confirmed_answer_counts_exactly_once_after_a_restart() {
     let game_ref = question.game().await;
 
     answer(&reopened.clients[1], &question.game_id, &question.tokens[1]).await;
-    tokio::time::timeout(Duration::from_secs(5), async {
-        while !game_ref
-            .lock()
-            .unwrap()
-            .engine
-            .current_answers
-            .contains_key("ben")
-        {
-            tokio::time::sleep(Duration::from_millis(10)).await;
-        }
-    })
-    .await
-    .expect("Ben can still answer");
+    wait_for_answer(&game_ref, "ben").await;
     request_abort(&game_ref, GamePhase::SelectAnswer);
     wait_for_phase(&game_ref, GamePhase::ShowResult).await;
 
@@ -252,7 +324,8 @@ async fn a_reopened_question_keeps_the_time_left_and_the_answered_player_waits()
 }
 
 /// A device needs several seconds to come back. Whoever had one second left
-/// gets time to answer, and the answer still scores.
+/// gets time to answer, and the answer still scores, but the extra time does not
+/// make it worth more than the one Ada gave before the crash.
 #[tokio::test]
 async fn a_question_interrupted_at_the_last_second_leaves_time_to_answer() {
     let question = InterruptedQuestion::at(QUESTION_SECS - 1).await;
@@ -269,8 +342,52 @@ async fn a_question_interrupted_at_the_last_second_leaves_time_to_answer() {
     answer(&reopened.clients[1], &question.game_id, &question.tokens[1]).await;
     wait_for_phase(&game_ref, GamePhase::ShowResult).await;
     let game = game_ref.lock().unwrap();
-    assert!(game.engine.result_for("ada").unwrap().correct);
-    assert!(game.engine.result_for("ben").unwrap().points > 0);
+    let ada = game.engine.result_for("ada").unwrap();
+    let ben = game.engine.result_for("ben").unwrap();
+    assert!(ada.correct && ben.correct);
+    assert!(ben.response_time_ms >= ada.response_time_ms, "{ben:?}");
+    assert!(ada.points > ben.points && ben.points > 0, "{ada:?} {ben:?}");
+}
+
+/// Snapshots from before `answerWindow` have the deadline and the time they were
+/// saved. Without those, the last recorded answer tells how far the question was.
+#[tokio::test]
+async fn an_older_snapshot_does_not_restart_the_scoring_clock() {
+    for has_deadline in [true, false] {
+        let mut question = InterruptedQuestion::at(12).await;
+        snapshot::save_snapshot(&question.registry).await.unwrap();
+        let file = snapshot::snapshot_file();
+        let mut stored: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
+        let saved_at = stored["savedAt"].as_i64().unwrap();
+        let game = stored["games"][0].as_object_mut().unwrap();
+        game.remove("answerWindow").expect("the current format");
+        if has_deadline {
+            // Saved three seconds after Ada's answer.
+            game["answerDeadlineAtServerMs"] = serde_json::json!(saved_at + 15_000);
+        } else {
+            game.remove("answerDeadlineAtServerMs");
+        }
+        std::fs::write(&file, stored.to_string()).unwrap();
+        (question.registry, question.plan) = boot().await;
+
+        let reopened = question.reopen().await;
+        let game_ref = question.game().await;
+        answer(&reopened.clients[1], &question.game_id, &question.tokens[1]).await;
+        wait_for_answer(&game_ref, "ben").await;
+        request_abort(&game_ref, GamePhase::SelectAnswer);
+        wait_for_phase(&game_ref, GamePhase::ShowResult).await;
+
+        let game = game_ref.lock().unwrap();
+        let ada = game.engine.result_for("ada").unwrap();
+        let ben = game.engine.result_for("ben").unwrap();
+        let expected = if has_deadline { 15_000 } else { 12_000 };
+        assert!(
+            (expected..expected + 3_000).contains(&ben.response_time_ms),
+            "{ben:?}"
+        );
+        assert!(ada.points > ben.points && ben.points > 0, "{ada:?} {ben:?}");
+    }
 }
 
 /// The first snapshot after a boot is written at once, the next question opens

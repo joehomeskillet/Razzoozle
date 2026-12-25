@@ -1,5 +1,6 @@
 use super::HandlerCtx;
 use crate::socket::items::maybe_advance_pyramid;
+use crate::state::answer_journal::JournaledAnswer;
 use razzoozle_engine::eval::AnswerInput;
 use razzoozle_engine::state::GamePhase;
 use razzoozle_protocol::constants;
@@ -274,16 +275,22 @@ pub(super) fn register_selected_answer(socket: &SocketRef, ctx: HandlerCtx) {
                             );
 
                             // Touch activity on successful answer
-                            if result.is_ok() {
+                            let stored = result.map(|()| {
                                 game.touch();
-                            }
+                                JournaledAnswer::of(&game, &client_id)
+                            });
 
-                            (result, game.low_latency, open_question)
+                            (stored, game.low_latency, open_question)
                         };
 
                         // #6: Handle InvalidAnswerShape error from engine
                         match record_result {
-                            Ok(_) => {
+                            Ok(stored) => {
+                                // Before the confirmation: the next snapshot can be
+                                // seconds away, and a crash must not lose the answer.
+                                if let Some(stored) = stored {
+                                    stored.save().await;
+                                }
                                 let mut game = game_ref.lock().unwrap();
 
                                 // Coalesce the room-wide answer count without delaying WAIT or the ACK.

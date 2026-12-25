@@ -1079,6 +1079,11 @@ mod tests {
             let (_, saved) = game.paused_state.as_mut().unwrap();
             saved["padding"] = serde_json::json!(vec![0; 2_000_000]);
         }
+        // Read off what the host has so far, the standings before the pause included.
+        let mut before = Vec::new();
+        while status_named(&before, constants::game::STATUS, "PAUSED").is_none() {
+            before.extend(clients[0].poll_events().await);
+        }
         let dwell = game_ref.clone();
         let dwell_ends = std::thread::spawn(move || {
             while dwell.lock().unwrap().paused {
@@ -1109,6 +1114,7 @@ mod tests {
                 && payload["name"] == "SHOW_PREPARED"
                 && payload["data"]["questionNumber"] == 2
         };
+        // Only what came after the resume.
         let mut host = Vec::new();
         while !host.iter().any(is_second_question) {
             host.extend(clients[0].poll_events().await);
@@ -1116,11 +1122,54 @@ mod tests {
         let question_at = host.iter().position(is_second_question).unwrap();
         let standings_at = host
             .iter()
-            .rposition(|(event, payload)| {
+            .position(|(event, payload)| {
                 event == constants::game::STATUS && payload["name"] == "SHOW_LEADERBOARD"
             })
-            .unwrap();
+            .expect("resume shows the standings again");
         assert!(standings_at < question_at, "{host:?}");
+        server.abort();
+    }
+
+    /// The host can pause as soon as the game is on the leaderboard. Whoever gets
+    /// the lock then must find the standings already sent, or they would follow
+    /// PAUSED and cover it.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn standings_are_out_before_the_leaderboard_can_be_paused() {
+        let (clients, io, registry, game_ref, game_id, server) = running_game().await;
+        let _lifecycle = start_lifecycle(io, registry, &game_id);
+        wait_until(&game_ref, "first result", |game| {
+            game.engine.phase == GamePhase::ShowResult
+        })
+        .await;
+        let watchers: Vec<_> = (0..4)
+            .map(|_| {
+                let game_ref = game_ref.clone();
+                // Spins instead of queueing, to get in between two locks.
+                std::thread::spawn(move || loop {
+                    let Ok(game) = game_ref.try_lock() else {
+                        std::hint::spin_loop();
+                        continue;
+                    };
+                    if game.engine.phase == GamePhase::ShowLeaderboard {
+                        return shows(&game, Status::ShowLeaderboard);
+                    }
+                })
+            })
+            .collect();
+        crate::socket::lifecycle::request_abort(&game_ref, GamePhase::ShowResult);
+        for watcher in watchers {
+            assert!(watcher.join().unwrap(), "the leaderboard was still unsent");
+        }
+
+        clients[0]
+            .emit(
+                constants::manager::PAUSE_GAME,
+                serde_json::json!({"gameId": game_id}),
+            )
+            .await;
+        wait_until(&game_ref, "pause", |game| game.paused).await;
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        assert!(shows(&game_ref.lock().unwrap(), Status::Paused));
         server.abort();
     }
 
@@ -1139,11 +1188,14 @@ mod tests {
             shows(game, Status::SelectAnswer)
         })
         .await;
+        assert!(
+            !game_ref.lock().unwrap().paused,
+            "the pause would hold the leaderboard, where the host sees no pause"
+        );
 
         clients[0]
             .emit(constants::manager::RESUME_GAME, command)
             .await;
-        wait_until(&game_ref, "resume", |game| !game.paused).await;
         tokio::time::sleep(Duration::from_millis(100)).await;
         assert!(
             shows(&game_ref.lock().unwrap(), Status::SelectAnswer),

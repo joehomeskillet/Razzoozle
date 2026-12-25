@@ -299,7 +299,7 @@ mod tests {
         state.phase = GamePhase::ShowLeaderboard;
         state.reshow_question(0).unwrap();
         state.set_clock_ms(60_000);
-        state.reopen_answers(3_000).unwrap();
+        state.reopen_answers(3_000, 0).unwrap();
         assert!(matches!(
             state.record_answer("player1", Some(0), None, None),
             Err(GameError::DuplicateAnswer { .. })
@@ -314,6 +314,29 @@ mod tests {
         state.leaderboard_view().unwrap();
         state.show_question(1).unwrap();
         assert!(state.current_answers.is_empty() && state.answer_order.is_empty());
+    }
+
+    /// Extra time after a restart is time to answer, not a better score.
+    #[test]
+    fn extra_time_neither_improves_nor_voids_the_response_time() {
+        let mut state = GameState::new(
+            fixture_quizz(),
+            ["a", "b", "c"].map(|id| make_player(id, id)).to_vec(),
+        );
+        state.start().unwrap();
+        state.show_question(0).unwrap();
+        state.set_clock_ms(100_000);
+        // One second was left, the reopened question runs for ten.
+        state.reopen_answers(9_000, 9_000).unwrap();
+        for (client_id, after_ms, expected) in [
+            ("a", 2_000, 9_000),
+            ("b", 9_000, 9_000),
+            ("c", 10_000, 10_000),
+        ] {
+            state.set_clock_ms(100_000 + after_ms);
+            state.record_answer(client_id, Some(1), None, None).unwrap();
+            assert_eq!(state.current_answers[client_id].response_time_ms, expected);
+        }
     }
 
     // Race-safety net for R3/R4 (rust/server socket::lifecycle): the server's

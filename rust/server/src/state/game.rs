@@ -117,7 +117,8 @@ impl PyramidSpawnState {
 }
 
 /// Progress of one answer window. Relative, because the clock keeps running
-/// while the server is down and the players cannot answer.
+/// while the server is down and the players cannot answer. `elapsed_ms` is the
+/// response time an answer would get, `remaining_ms` the time left to give one.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AnswerWindow {
@@ -836,7 +837,7 @@ impl Game {
             deadline.saturating_duration_since(tokio::time::Instant::now())
         });
         Some(AnswerWindow {
-            elapsed_ms: (get_now_ms() as i64 - self.question_start_at_server_ms).max(0),
+            elapsed_ms: self.engine.response_time_at(get_now_ms() as i64),
             remaining_ms: remaining.as_millis() as i64,
         })
     }

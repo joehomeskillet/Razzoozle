@@ -114,6 +114,8 @@ pub struct GameState {
     pub scoring_mode: ScoringMode,
     pub clock_ms: i64,
     question_opened_at_ms: i64,
+    /// Least response time of a new answer, see [`Self::reopen_answers`].
+    response_floor_ms: i64,
     pub last_round_rank_before: HashMap<String, i32>,
     pub game_counters: HashMap<String, GameCounter>,
     pub recap_stats: HashMap<String, RecapStat>,
@@ -138,6 +140,7 @@ impl GameState {
             scoring_mode: ScoringMode::Speed,
             clock_ms: 0,
             question_opened_at_ms: 0,
+            response_floor_ms: 0,
             last_round_rank_before: HashMap::new(),
             game_counters: HashMap::new(),
             recap_stats: HashMap::new(),
@@ -259,12 +262,15 @@ impl GameState {
     }
 
     pub fn open_answers(&mut self) -> Result<(), GameError> {
-        self.reopen_answers(0)
+        self.reopen_answers(0, 0)
     }
 
     /// Continue an answer window of which `elapsed_ms` had already passed, so
     /// new answers are timed on the same scale as the ones recorded before.
-    pub fn reopen_answers(&mut self, elapsed_ms: i64) -> Result<(), GameError> {
+    /// `extra_ms` is time on top of what was left. The response time stands
+    /// still for that long: it neither runs past the question time, where a
+    /// right answer scores nothing, nor falls below an earlier answer.
+    pub fn reopen_answers(&mut self, elapsed_ms: i64, extra_ms: i64) -> Result<(), GameError> {
         if self.phase != GamePhase::ShowQuestion {
             return Err(GameError::InvalidTransition {
                 from: self.phase,
@@ -272,9 +278,15 @@ impl GameState {
             });
         }
 
-        self.question_opened_at_ms = self.clock_ms - elapsed_ms;
+        self.question_opened_at_ms = self.clock_ms - elapsed_ms + extra_ms;
+        self.response_floor_ms = elapsed_ms;
         self.phase = GamePhase::SelectAnswer;
         Ok(())
+    }
+
+    /// Response time of an answer to the open question that arrives at `now_ms`.
+    pub fn response_time_at(&self, now_ms: i64) -> i64 {
+        (now_ms - self.question_opened_at_ms).max(self.response_floor_ms)
     }
 
     pub fn record_answer(
@@ -356,7 +368,7 @@ impl GameState {
             answer_input.answer_key = answer_input.answer_index().map(f64::from);
         }
 
-        let response_time_ms = self.clock_ms - self.question_opened_at_ms;
+        let response_time_ms = self.response_time_at(self.clock_ms);
         self.current_answers.insert(
             client_id.to_string(),
             Answer {

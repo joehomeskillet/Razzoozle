@@ -901,7 +901,7 @@ async fn pyramid_players_get_their_own_status_before_answers_open_on_wire() {
     game.engine.start().unwrap();
     let game_ref = Arc::new(Mutex::new(game));
 
-    assert!(open_question(&io, &game_ref, game_id, 0).await);
+    assert!(open_question(&io, &game_ref, game_id, 0, None).await);
 
     for (index, own, targets, skip) in [
         (0, "red", serde_json::json!(["blue"]), 0),
@@ -1146,7 +1146,7 @@ async fn open_question_replay_keeps_the_randomized_tile_order() {
     game.engine.start().unwrap();
     let game_ref = Arc::new(Mutex::new(game));
 
-    assert!(open_question(&io, &game_ref, "game-tile-order", 0).await);
+    assert!(open_question(&io, &game_ref, "game-tile-order", 0, None).await);
 
     let game = game_ref.lock().unwrap();
     let order = game.engine.current_display_order.clone();
