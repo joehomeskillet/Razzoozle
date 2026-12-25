@@ -77,7 +77,7 @@ const AlertDialog = ({
 
           <div className="mt-6 flex justify-end gap-2">
             <RadixAlertDialog.Cancel asChild>
-              <Button variant="secondary">{t("common:cancel")}</Button>
+              <Button variant={gameTheme ? "stage" : "secondary"}>{t("common:cancel")}</Button>
             </RadixAlertDialog.Cancel>
 
             <RadixAlertDialog.Action asChild>
