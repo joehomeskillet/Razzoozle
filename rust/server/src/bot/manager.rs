@@ -338,7 +338,7 @@ async fn submit_bot_answer(
 
     let record_result = {
         let mut game = game_ref.lock().unwrap();
-        if game.engine.phase != GamePhase::SelectAnswer {
+        if !game.answer_window_open() {
             return;
         }
         game.engine.set_clock_ms(server_now_ms);
@@ -425,6 +425,7 @@ mod tests {
                 game.pyramid_confidence_votes
                     .insert("ada".into(), (PyramidConfidenceLevel::High, 0));
             }
+            game.deadline_instant = Some(tokio::time::Instant::now() + Duration::from_secs(10));
             let abort = game.arm_abort();
             let game_ref = Arc::new(Mutex::new(game));
             let (_, io) = SocketIo::builder().build_layer();
@@ -445,6 +446,49 @@ mod tests {
                     .await
                     .is_ok(),
                 human_voted
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn bot_answer_after_the_window_closed_is_dropped() {
+        for (closed, answers) in [(false, 1), (true, 0)] {
+            let mut game = Game::new(
+                "game".into(),
+                "ABCD".into(),
+                "manager".into(),
+                "quiz".into(),
+                razzoozle_protocol::quizz::Quizz {
+                    subject: "Simulation".into(),
+                    questions: vec![test_question(QuestionType::Choice)],
+                    archived: None,
+                    theme_id: None,
+                },
+            );
+            game.add_player("bot-socket".into(), "bot".into(), "Bot".into(), None)
+                .unwrap();
+            game.engine.start().unwrap();
+            game.engine.show_question(0).unwrap();
+            game.engine.open_answers().unwrap();
+            // The lifecycle clears the deadline; the phase stays SelectAnswer.
+            game.deadline_instant =
+                (!closed).then(|| tokio::time::Instant::now() + Duration::from_secs(10));
+            let game_ref = Arc::new(Mutex::new(game));
+            let (_, io) = SocketIo::builder().build_layer();
+            io.ns("/", |_: socketioxide::extract::SocketRef| {});
+            submit_bot_answer(
+                game_ref.clone(),
+                io,
+                "game".into(),
+                "bot".into(),
+                Some(0),
+                None,
+                None,
+            )
+            .await;
+            assert_eq!(
+                game_ref.lock().unwrap().engine.current_answers.len(),
+                answers
             );
         }
     }

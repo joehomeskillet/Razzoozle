@@ -179,6 +179,7 @@ async fn setup_game(
         let mut game = game_ref.lock().unwrap();
         game.selected_modes.experience_mode = Some(ExperienceMode::PyramidClimb);
         game.engine.phase = GamePhase::SelectAnswer;
+        game.deadline_instant = Some(tokio::time::Instant::now() + Duration::from_secs(20));
         let player = game
             .add_player(
                 "player-socket".into(),
