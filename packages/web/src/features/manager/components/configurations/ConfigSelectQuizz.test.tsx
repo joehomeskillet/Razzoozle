@@ -458,12 +458,16 @@ it("copies separate solo and study links and tells teachers when study is blocke
     const hint = findElement(container, (node) => Reflect.get(node, "textContent") === "manager:selectQuizz.studyLinkHint")
     expect(hint).toBeUndefined()
     await clickOn(container, "play-copy-btn")
+    expect(toast.success).toHaveBeenLastCalledWith("common:copied")
     await clickOn(container, "play-copy-study-btn")
     expect(writeText.mock.calls).toEqual([
       ["https://quiz.test/quizz/q-1/solo"],
       ["https://quiz.test/quizz/q-1/study"],
     ])
-    expect(toast.success).toHaveBeenLastCalledWith(expect.stringContaining("manager:selectQuizz.studyLinkHint"))
+    // Two lines, not one run-on sentence.
+    const lines = renderToStaticMarkup(vi.mocked(toast.success).mock.lastCall![0] as React.ReactElement)
+      .split(/<[^>]+>/).filter(Boolean)
+    expect(lines).toEqual(["common:copied", "manager:selectQuizz.studyLinkHint"])
   } finally {
     await resetHarness()
   }

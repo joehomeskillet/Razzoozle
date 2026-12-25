@@ -731,7 +731,7 @@
   "selectQuizz": {
     "copySoloLink": "Copia link solo",
     "copyStudyLink": "Copia il link per studiare",
-    "studyLinkHint": "I bambini non vedono le soluzioni se il quiz è privato, se è aperto un compito con voto o se è in corso una partita dal vivo.",
+    "studyLinkHint": "Link per studiare: i bambini non vedono le soluzioni finché è aperto un compito con voto o è in corso una partita dal vivo.",
     "meta": {
       "questions": "Domande",
       "questions_one": "{{count}} domanda",

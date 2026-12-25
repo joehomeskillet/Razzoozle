@@ -664,9 +664,18 @@ const ConfigSelectQuizz = () => {
       await navigator.clipboard.writeText(
         `${window.location.origin}/quizz/${encodeURIComponent(selected)}/${mode}`,
       )
-      toast.success(mode === "study"
-        ? `${t("common:copied")} ${t("manager:selectQuizz.studyLinkHint")}`
-        : t("common:copied"))
+      if (mode === "solo") {
+        toast.success(t("common:copied"))
+        return
+      }
+      // Two sentences to read, so they get their own lines and more time.
+      toast.success(
+        <span>
+          <span className="block">{t("common:copied")}</span>
+          <span className="block font-normal">{t("manager:selectQuizz.studyLinkHint")}</span>
+        </span>,
+        { duration: 8000 },
+      )
     } catch {
       toast.error(t("manager:result.share.copyFailed"))
     }
