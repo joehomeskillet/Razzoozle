@@ -360,7 +360,7 @@ const QuestionEditorConfig = ({ excludeTypes, section, issue }: QuestionEditorCo
                 type="checkbox"
                 checked={currentQuestion.bonus ?? false}
                 onChange={toggleBonus}
-                className="size-4 rounded border-line accent-ink-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                className="size-4 cursor-pointer rounded border-line accent-ink-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
               />
               <span className="text-sm font-semibold text-[var(--ink)]">
                 {t("quizz:type.bonusQuestion")}
@@ -371,7 +371,7 @@ const QuestionEditorConfig = ({ excludeTypes, section, issue }: QuestionEditorCo
                 type="checkbox"
                 checked={currentQuestion.practice ?? false}
                 onChange={togglePractice}
-                className="size-4 rounded border-line accent-ink-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                className="size-4 cursor-pointer rounded border-line accent-ink-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
               />
               <span className="text-sm font-semibold text-[var(--ink)]">
                 {t("quizz:type.practiceQuestion")}
