@@ -10,6 +10,7 @@ import { describe, expect, it, vi } from "vitest"
 
 import type { FinalResultsProjection } from "../../../../../../../rust/protocol/bindings/FinalResultsProjection"
 import gameDe from "../../../../locales/de/game.json"
+import gameEn from "../../../../locales/en/game.json"
 import PlayerFinalResults from "./PlayerFinalResults"
 
 vi.mock("motion/react", () => ({
@@ -33,13 +34,14 @@ const renderPlayer = async (
   projection: FinalResultsProjection,
   endScreen?: "full" | "top3" | "private",
   playerName?: string,
+  locale: "de" | "en" = "de",
 ) => {
   const i18n = createInstance()
   await i18n.init({
-    lng: "de",
+    lng: locale,
     fallbackLng: false,
     ns: ["game"],
-    resources: { de: { game: gameDe } },
+    resources: { de: { game: gameDe }, en: { game: gameEn } },
   })
   return renderToStaticMarkup(
     <I18nextProvider i18n={i18n}>
@@ -65,6 +67,15 @@ describe("PlayerFinalResults", () => {
     expect(html).toContain("Deine Platzierung")
   })
 
+  it("shows Place 21 in English", async () => {
+    const html = await renderPlayer({
+      playerRank: 21,
+      displayResults: [{ username: "Bob", points: 450, rank: 21 }],
+    }, "private", "Bob", "en")
+
+    expect(html).toContain("Place 21")
+  })
+
   it("zeigt alle sechs Plätze im vollständigen Endbild", async () => {
     const html = await renderPlayer({
       playerRank: 3,
@@ -78,6 +89,8 @@ describe("PlayerFinalResults", () => {
       ],
     })
     expect(html).toContain("Endergebnisse")
+    expect(html).toContain(">6.<")
+    expect(html).not.toContain(">#")
     for (const name of ["Alice", "Bob", "Charlie", "David", "Eve", "Frank"]) {
       expect(html).toContain(name)
     }

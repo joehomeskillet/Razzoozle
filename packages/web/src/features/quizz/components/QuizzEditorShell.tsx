@@ -394,17 +394,23 @@ const QuizzEditorShell = ({ openDraft, ...props }: QuizzEditorShellProps) => {
     }
     control ??= frame.querySelector<HTMLElement>("input") ?? undefined
     if (!control) return
-    const previousInvalid = control.getAttribute("aria-invalid")
-    const previousDescription = control.getAttribute("aria-describedby")
+    let ownInvalid = control.getAttribute("aria-invalid")
     control.setAttribute("aria-invalid", "true")
-    control.setAttribute("aria-describedby", [previousDescription, issueId].filter(Boolean).join(" "))
+    control.setAttribute("aria-describedby", [control.getAttribute("aria-describedby"), issueId].filter(Boolean).join(" "))
+    // React updates the field's own error on the same attributes in the meantime.
+    const readOwnInvalid = () => { ownInvalid = control.getAttribute("aria-invalid") }
+    const observer = new MutationObserver(readOwnInvalid)
+    observer.observe(control, { attributeFilter: ["aria-invalid"] })
     const focus = window.requestAnimationFrame(() => control.focus())
     return () => {
       window.cancelAnimationFrame(focus)
-      if (previousInvalid === null) control.removeAttribute("aria-invalid")
-      else control.setAttribute("aria-invalid", previousInvalid)
-      if (previousDescription === null) control.removeAttribute("aria-describedby")
-      else control.setAttribute("aria-describedby", previousDescription)
+      if (observer.takeRecords().length > 0) readOwnInvalid()
+      observer.disconnect()
+      if (ownInvalid === null) control.removeAttribute("aria-invalid")
+      else control.setAttribute("aria-invalid", ownInvalid)
+      const description = control.getAttribute("aria-describedby")?.split(" ").filter((id) => id !== issueId).join(" ")
+      if (description) control.setAttribute("aria-describedby", description)
+      else control.removeAttribute("aria-describedby")
     }
   }, [activeIssue, issueId, t])
 

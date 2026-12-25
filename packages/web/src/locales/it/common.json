@@ -1,4 +1,10 @@
 {
+  "entry": {
+    "teachers": "Per docenti",
+    "back": "Torna al PIN",
+    "about": "Informazioni su Razzoozle",
+    "source": "Codice sorgente"
+  },
   "home": "Torna alla pagina iniziale",
   "back": "Indietro",
   "networkError": "Errore di rete",

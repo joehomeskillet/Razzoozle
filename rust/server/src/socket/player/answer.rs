@@ -4,6 +4,7 @@ use razzoozle_engine::eval::AnswerInput;
 use razzoozle_engine::state::GamePhase;
 use razzoozle_protocol::constants;
 use razzoozle_protocol::game::ExperienceMode;
+use razzoozle_protocol::player::{AnswerAck, AnswerAckReason};
 use razzoozle_protocol::quizz::{Question, QuestionType};
 use razzoozle_protocol::status::{GameStatus, WaitData};
 use serde_json;
@@ -90,6 +91,23 @@ fn answer_text_limit(question: &Question) -> usize {
     }
 }
 
+/// The verdict on one tap. The echoed id ties it to that tap, also when the
+/// client shows the next question by now.
+fn send_answer_ack(
+    socket: &SocketRef,
+    reason: AnswerAckReason,
+    server_received_at_ms: i64,
+    client_message_id: Option<String>,
+) {
+    let ack = AnswerAck {
+        accepted: reason == AnswerAckReason::Ok,
+        reason,
+        server_received_at_ms,
+        client_message_id,
+    };
+    socket.emit(constants::player::ANSWER_ACK, &ack).ok();
+}
+
 fn send_answer_wait(socket: &SocketRef, game: &crate::state::Game, question_index: usize) {
     // The caller holds the game lock through the phase check and the send.
     if game.engine.phase == GamePhase::SelectAnswer
@@ -101,6 +119,23 @@ fn send_answer_wait(socket: &SocketRef, game: &crate::state::Game, question_inde
         });
         socket.emit(constants::game::STATUS, &wait_status).ok();
     }
+}
+
+// Reveal keeps one row per player, including those who did not answer.
+// The history identifies players by name, so never guess between namesakes.
+fn revealed_answer<'a>(
+    game: &'a crate::state::Game,
+    index: usize,
+    client_id: &str,
+) -> Option<&'a razzoozle_protocol::results_display::PlayerAnswerRecord> {
+    let round = game.engine.questions_history.get(index)?;
+    let player = game.players.iter().find(|p| p.client_id == client_id)?;
+    let mut rows = round
+        .player_answers
+        .iter()
+        .filter(|row| row.player_name == player.username);
+    let row = rows.next()?;
+    (row.response_ms.is_some() && rows.next().is_none()).then_some(row)
 }
 
 pub(super) fn register_selected_answer(socket: &SocketRef, ctx: HandlerCtx) {
@@ -151,7 +186,7 @@ pub(super) fn register_selected_answer(socket: &SocketRef, ctx: HandlerCtx) {
                     .and_then(|v| v.get("answerText"))
                     .and_then(|v| v.as_str());
 
-                // Parse clientMessageId for low-latency ack
+                // Echoed in the ack, so the client knows which tap it is about
                 let client_message_id = data_obj
                     .and_then(|v| v.get("clientMessageId"))
                     .and_then(|v| v.as_str())
@@ -182,7 +217,7 @@ pub(super) fn register_selected_answer(socket: &SocketRef, ctx: HandlerCtx) {
 
                     if let Some(game_ref) = game_opt {
                         let device = crate::http::logs::log_device_ref(&client_id);
-                        let (record_result, low_latency, open_question) = {
+                        let (record_result, repeated, low_latency, open_question) = {
                             let mut game = game_ref.lock().unwrap();
                             // Use the durable clientId from the socket handshake (captured at
                             // connect). The old code matched `p.id == socket.id`, but p.id is a
@@ -208,11 +243,39 @@ pub(super) fn register_selected_answer(socket: &SocketRef, ctx: HandlerCtx) {
                                 return;
                             }
 
+                            // The player went on in another tab, and that one answers now.
+                            // Same lock as the handover, so no late answer slips past it.
+                            // This tab has got its RESET and no longer shows the question.
+                            let sender = socket.id.to_string();
+                            if game
+                                .players
+                                .iter()
+                                .any(|p| p.client_id == client_id && p.id != sender)
+                            {
+                                drop(game);
+                                tracing::warn!(
+                                    "answer dropped: socket no longer plays (game={})",
+                                    game_id
+                                );
+                                return;
+                            }
+
                             // An answer can arrive after a network gap, when the next
                             // question is already open. No error event: the client would
                             // take it as the verdict on the question it shows by now.
                             let open_question = game.engine.current_question_index;
-                            if question_index_opt.is_some_and(|index| index != open_question as u64) {
+                            if let Some(index) = question_index_opt.filter(|&index| index != open_question as u64) {
+                                // Recover only the ACK. WAIT would close the new question.
+                                if client_message_id.is_some() && index < open_question as u64
+                                    && revealed_answer(&game, index as usize, &client_id).is_some_and(|row| {
+                                        row.answer_id == answer_key_opt
+                                            && row.answer_ids == answer_keys_opt
+                                            && row.answer_text.as_deref() == answer_text_opt
+                                    })
+                                {
+                                    send_answer_ack(&socket, AnswerAckReason::Ok, server_now_ms, client_message_id);
+                                    return;
+                                }
                                 drop(game);
                                 tracing::warn!(
                                     "answer dropped: question {:?} is not open, {} is (game={}, client_id={})",
@@ -221,6 +284,14 @@ pub(super) fn register_selected_answer(socket: &SocketRef, ctx: HandlerCtx) {
                                     game_id,
                                     device
                                 );
+                                if client_message_id.is_some() {
+                                    send_answer_ack(
+                                        &socket,
+                                        AnswerAckReason::TooLate,
+                                        server_now_ms,
+                                        client_message_id,
+                                    );
+                                }
                                 return;
                             }
 
@@ -240,19 +311,37 @@ pub(super) fn register_selected_answer(socket: &SocketRef, ctx: HandlerCtx) {
                                 return;
                             }
 
-                            if !game.answer_window_open() {
+                            let answer = AnswerInput {
+                                answer_key: answer_key_opt,
+                                answer_keys: answer_keys_opt,
+                                answer_text: answer_text_opt.map(str::to_owned),
+                            };
+                            // The same answer again, after a repeated POST or a reconnect:
+                            // it counts already, also if the question has closed since.
+                            let repeated = game.engine.is_recorded_answer(&client_id, &answer);
+
+                            if !repeated && !game.answer_window_open() {
                                 drop(game);
                                 tracing::warn!(
                                     "answer denied: answer window closed (game={}, client_id={})",
                                     game_id,
                                     device
                                 );
-                                socket
-                                    .emit(
-                                        constants::game::ERROR_MESSAGE,
-                                        "errors:game.invalidAnswer",
-                                    )
-                                    .ok();
+                                if client_message_id.is_some() {
+                                    send_answer_ack(
+                                        &socket,
+                                        AnswerAckReason::TooLate,
+                                        server_now_ms,
+                                        client_message_id,
+                                    );
+                                } else {
+                                    socket
+                                        .emit(
+                                            constants::game::ERROR_MESSAGE,
+                                            "errors:game.answerTooLate",
+                                        )
+                                        .ok();
+                                }
                                 return;
                             }
 
@@ -265,21 +354,18 @@ pub(super) fn register_selected_answer(socket: &SocketRef, ctx: HandlerCtx) {
                                 return;
                             }
 
-                            let result = game.engine.record_answer_input(
-                                &client_id,
-                                AnswerInput {
-                                    answer_key: answer_key_opt,
-                                    answer_keys: answer_keys_opt,
-                                    answer_text: answer_text_opt.map(str::to_owned),
-                                },
-                            );
+                            let result = if repeated {
+                                Ok(())
+                            } else {
+                                game.engine.record_answer_input(&client_id, answer)
+                            };
 
                             // Touch activity on successful answer
                             if result.is_ok() {
                                 game.touch();
                             }
 
-                            (result, game.low_latency, open_question)
+                            (result, repeated, game.low_latency, open_question)
                         };
 
                         // #6: Handle InvalidAnswerShape error from engine
@@ -288,7 +374,8 @@ pub(super) fn register_selected_answer(socket: &SocketRef, ctx: HandlerCtx) {
                                 let mut game = game_ref.lock().unwrap();
 
                                 // Coalesce the room-wide answer count without delaying WAIT or the ACK.
-                                if game.engine.phase == GamePhase::SelectAnswer
+                                if !repeated
+                                    && game.engine.phase == GamePhase::SelectAnswer
                                     && game.engine.current_question_index == open_question
                                     && !game.answer_count_push_pending
                                 {
@@ -331,15 +418,20 @@ pub(super) fn register_selected_answer(socket: &SocketRef, ctx: HandlerCtx) {
                                 // stuck on "0/1" and "all answered" never fired.
                                 send_answer_wait(&socket, &game, open_question);
 
-                                // Emit player:answerAck for low-latency mode
-                                if low_latency {
-                                    let ack = razzoozle_protocol::player::AnswerAck {
-                                        accepted: true,
-                                        reason: razzoozle_protocol::player::AnswerAckReason::Ok,
-                                        server_received_at_ms: server_now_ms,
-                                        client_message_id: client_message_id.clone(),
-                                    };
-                                    socket.emit(constants::player::ANSWER_ACK, &ack).ok();
+                                // The WAIT above is missing once the phase has changed,
+                                // and it says nothing about which tap counted.
+                                if low_latency || client_message_id.is_some() {
+                                    send_answer_ack(
+                                        &socket,
+                                        AnswerAckReason::Ok,
+                                        server_now_ms,
+                                        client_message_id,
+                                    );
+                                }
+
+                                // The original has already moved the game on.
+                                if repeated {
+                                    return;
                                 }
 
                                 if game.selected_modes.experience_mode == Some(ExperienceMode::PyramidClimb) {
@@ -766,9 +858,10 @@ mod tests {
     }
 
     /// An answer given to the previous question arrives after a network gap. It
-    /// must not count for the open one, nor block the player's real answer.
+    /// must not count for the open one, nor block the player's real answer. The
+    /// player learns that this very answer was too late.
     #[tokio::test]
-    async fn answer_to_a_closed_question_is_dropped() {
+    async fn answer_to_a_closed_question_is_rejected_by_its_own_id() {
         let (client, io, socket, server) = PollingSocketClient::connect().await;
         let quiz = QuizFixture::load().unwrap();
         let mut registry = GameRegistry::new(&None, quiz.clone()).await;
@@ -811,6 +904,7 @@ mod tests {
         let answer = |question_index: u32, answer_key: u32| {
             serde_json::json!({ "gameId": game_id, "data": {
                 "answerKey": answer_key,
+                "clientMessageId": format!("tap-{question_index}"),
                 "playerToken": token,
                 "questionIndex": question_index,
             } })
@@ -818,15 +912,21 @@ mod tests {
         client
             .emit(constants::player::SELECTED_ANSWER, answer(0, 0))
             .await;
-        // The handler sets the engine clock and decides about the answer under one
-        // lock: once the clock runs, the late answer has been dealt with.
-        tokio::time::timeout(Duration::from_secs(5), async {
-            while game_ref.lock().unwrap().engine.clock_ms == 0 {
-                tokio::time::sleep(Duration::from_millis(5)).await;
+        let late = tokio::time::timeout(Duration::from_secs(5), async {
+            loop {
+                let events = client.poll_events().await;
+                if !events.is_empty() {
+                    break events;
+                }
             }
         })
         .await
-        .expect("the late answer reaches the handler");
+        .expect("the late answer gets a verdict");
+        assert_eq!(late.len(), 1, "{late:?}");
+        assert_eq!(late[0].0, constants::player::ANSWER_ACK);
+        assert_eq!(late[0].1["accepted"], false);
+        assert_eq!(late[0].1["reason"], "too_late");
+        assert_eq!(late[0].1["clientMessageId"], "tap-0");
         assert!(
             game_ref.lock().unwrap().engine.current_answers.is_empty(),
             "an answer to a closed question was recorded"
@@ -853,6 +953,159 @@ mod tests {
                 .answer_key,
             Some(1.0)
         );
+        server.abort();
+    }
+
+    /// A browser repeats an interrupted POST, and the client sends an answer again
+    /// after a reconnect. The copy gets the confirmation of the original, even
+    /// when the question has closed in between.
+    #[tokio::test]
+    async fn repeated_answer_gets_the_same_confirmation() {
+        let (client, io, socket, server) = PollingSocketClient::connect().await;
+        let quiz = QuizFixture::load().unwrap();
+        let mut registry = GameRegistry::new(&None, quiz.clone()).await;
+        registry.quizzes.insert("test-quiz".into(), quiz);
+        let (game_id, _, _) = registry
+            .create_game(
+                "offline-manager".into(),
+                Some("test-quiz".into()),
+                "manager-client".into(),
+                None,
+                false,
+                json!({"enabled": false}),
+                None,
+            )
+            .unwrap();
+        let game_ref = registry.get_game_by_id(&game_id).unwrap();
+        let token = {
+            let mut game = game_ref.lock().unwrap();
+            let player = game
+                .add_player(socket.id.to_string(), "client-a".into(), "Ada".into(), None)
+                .unwrap();
+            game.add_player("socket-b".into(), "client-b".into(), "Ben".into(), None)
+                .unwrap();
+            game.engine.start().unwrap();
+            game.engine.show_question(0).unwrap();
+            game.engine.open_answers().unwrap();
+            game.deadline_instant = Some(tokio::time::Instant::now() + Duration::from_secs(60));
+            player.player_token.unwrap()
+        };
+        register_selected_answer(
+            &socket,
+            HandlerCtx {
+                registry: Arc::new(RwLock::new(registry)),
+                io: io.clone(),
+                client_id: "client-a".into(),
+                db_pool: None,
+                session_token: None,
+                satellite_token: None,
+                user_cache: Arc::new(RwLock::new(None)),
+            },
+        );
+        let send = |answer_key: i32| {
+            let answer = json!({"gameId": game_id, "data": {
+                "answerKey": answer_key,
+                "clientMessageId": "tap-1",
+                "playerToken": token,
+                "questionIndex": 0,
+            }});
+            let client = &client;
+            async move {
+                client
+                    .emit(constants::player::SELECTED_ANSWER, answer)
+                    .await;
+                let mut events = Vec::new();
+                while !events.iter().any(|(event, _): &(String, _)| {
+                    event == constants::player::ANSWER_ACK
+                        || event == constants::game::ERROR_MESSAGE
+                }) {
+                    events.extend(client.poll_events().await);
+                }
+                events
+            }
+        };
+        let is_confirmed = |events: &[(String, serde_json::Value)]| {
+            events.iter().any(|(event, ack)| {
+                event == constants::player::ANSWER_ACK
+                    && ack["accepted"] == true
+                    && ack["clientMessageId"] == "tap-1"
+            }) && !events
+                .iter()
+                .any(|(event, _)| event == constants::game::ERROR_MESSAGE)
+        };
+        let is_waiting = |events: &[(String, serde_json::Value)]| {
+            events
+                .iter()
+                .any(|(event, status)| event == constants::game::STATUS && status["name"] == "WAIT")
+        };
+        let has_error = |events: &[(String, serde_json::Value)], message: &str| {
+            events
+                .iter()
+                .any(|(event, text)| event == constants::game::ERROR_MESSAGE && text == message)
+        };
+
+        for delivery in 0..2 {
+            let events = send(1).await;
+            assert!(is_confirmed(&events), "delivery {delivery}: {events:?}");
+            assert!(is_waiting(&events), "delivery {delivery}: {events:?}");
+        }
+        let events = send(2).await;
+        assert!(
+            has_error(&events, "errors:game.invalidAnswer"),
+            "{events:?}"
+        );
+
+        game_ref.lock().unwrap().deadline_instant = None;
+        let events = send(1).await;
+        assert!(is_confirmed(&events), "closed question: {events:?}");
+
+        crate::socket::reveal_helpers::perform_reveal_and_broadcast(
+            game_ref.clone(),
+            game_id.clone(),
+            io.clone(),
+            true,
+        )
+        .await;
+        assert_eq!(game_ref.lock().unwrap().engine.phase, GamePhase::ShowResult);
+        let events = send(1).await;
+        assert!(is_confirmed(&events), "revealed question: {events:?}");
+
+        {
+            let mut game = game_ref.lock().unwrap();
+            assert_eq!(game.completed_player_count(), 1);
+            assert_eq!(game.engine.answer_order, ["client-a"]);
+            let recorded = &game.engine.current_answers["client-a"].answer_input;
+            assert_eq!(recorded.answer_key, Some(1.0));
+            game.engine.current_answers.clear();
+        }
+
+        // Never counted before the question closed: the player learns why.
+        let events = send(1).await;
+        assert!(
+            events.iter().any(|(event, ack)| {
+                event == constants::player::ANSWER_ACK
+                    && ack["accepted"] == false
+                    && ack["reason"] == "too_late"
+                    && ack["clientMessageId"] == "tap-1"
+            }),
+            "{events:?}"
+        );
+        assert!(game_ref.lock().unwrap().engine.current_answers.is_empty());
+
+        // The receipt was lost and the next question is already open.
+        {
+            let mut game = game_ref.lock().unwrap();
+            game.engine.leaderboard_view().unwrap();
+            game.engine.next_or_finish().unwrap();
+            game.engine.open_answers().unwrap();
+            game.deadline_instant = Some(tokio::time::Instant::now() + Duration::from_secs(60));
+        }
+        let events = send(1).await;
+        assert!(is_confirmed(&events), "next question: {events:?}");
+        assert!(!is_waiting(&events));
+        let events = send(2).await;
+        assert!(!is_confirmed(&events), "different answer: {events:?}");
+        assert!(game_ref.lock().unwrap().engine.current_answers.is_empty());
         server.abort();
     }
 

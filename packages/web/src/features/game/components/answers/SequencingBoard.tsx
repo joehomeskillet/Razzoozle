@@ -1,7 +1,11 @@
 import clsx from "clsx"
 import { useTranslation } from "react-i18next"
+import { useStickyActions } from "@razzoozle/web/features/game/audience"
 import { ANSWERS_COLORS, ANSWER_TILE_SURFACE } from "@razzoozle/web/features/game/utils/answers"
-import { StageAction } from "@razzoozle/web/features/game/components/stage/QuestionStage"
+import {
+  StageAction,
+  useHasActionRowPortal,
+} from "@razzoozle/web/features/game/components/stage/QuestionStage"
 import type { AnswerViewProps } from "./types"
 
 export interface SequencingItem {
@@ -28,6 +32,8 @@ export function SequencingBoard({
 }: Props) {
   const { t } = useTranslation()
   const isSolo = testIdPrefix === "solo-"
+  const hasPortal = useHasActionRowPortal()
+  useStickyActions(!hasPortal)
 
   const handleBankChipClick = (chip: SequencingItem) => {
     if (disabled) return
@@ -51,7 +57,12 @@ export function SequencingBoard({
   const isComplete = value.bank.length === 0
 
   return (
-    <div className="mx-auto mb-2 flex w-full max-w-4xl flex-col gap-2 px-4 sm:mb-4 sm:gap-[var(--game-space-3)]">
+    <div
+      className={clsx(
+        "mx-auto flex w-full max-w-4xl flex-col gap-2 px-4 sm:gap-[var(--game-space-3)]",
+        hasPortal && "mb-2 sm:mb-4",
+      )}
+    >
       {/* Placed/answer area */}
       <div
         className={clsx(

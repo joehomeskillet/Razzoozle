@@ -214,7 +214,7 @@ export const PlantTeamCard = ({
         percent: safePercent,
         defaultValue: `Team ${displayName} — ${safeStage} von ${safeStageTarget} Fortschritt, ${safePercent} Prozent Sonnenpunkte`,
       })}
-      className="plant-team-card relative isolate w-full min-w-0 rounded-[14px] bg-[var(--surface-cream)] px-3 py-2.5 text-ink"
+      className="plant-team-card relative isolate w-full min-w-0 rounded-theme bg-[var(--surface-cream)] px-3 py-2.5 text-ink"
     >
       <div className="flex min-w-0 items-center gap-2">
         <span

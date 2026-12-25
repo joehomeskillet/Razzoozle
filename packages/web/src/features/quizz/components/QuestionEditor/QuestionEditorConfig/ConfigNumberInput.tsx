@@ -11,7 +11,9 @@ interface Props {
   max?: number
   onChange: (_value: number) => void
   id?: string
+  name?: string
   "aria-label"?: string
+  "aria-invalid"?: boolean
   "aria-describedby"?: string
 }
 
@@ -21,7 +23,9 @@ const ConfigNumberInput = ({
   max,
   onChange,
   id,
+  name,
   "aria-label": ariaLabel,
+  "aria-invalid": externalInvalid,
   "aria-describedby": externalDescribedBy,
 }: Props) => {
   const { t } = useTranslation("quizz")
@@ -113,6 +117,7 @@ const ConfigNumberInput = ({
     <div className="flex flex-col gap-1">
       <Input
         id={id ?? field?.inputId}
+        name={name}
         variant="sm"
         type="number"
         min={min}
@@ -120,7 +125,7 @@ const ConfigNumberInput = ({
         step={1}
         value={input}
         aria-label={ariaLabel}
-        aria-invalid={isInvalid || undefined}
+        aria-invalid={isInvalid || externalInvalid || undefined}
         aria-describedby={describedBy}
         onChange={(e) => handleChange(e.target.value)}
         onBlur={handleBlur}

@@ -1,3 +1,4 @@
+import { teamDot } from "@razzoozle/web/features/game/utils/teams"
 import { useId } from "react"
 import { useTranslation } from "react-i18next"
 
@@ -64,7 +65,7 @@ export function PyramidFinalResults({
     <section
       data-testid="finale-container"
       aria-labelledby={headingId}
-      className={`display-stage bg-secondary text-text flex h-full w-full flex-col p-8 ${className ?? ""}`}
+      className={`display-stage bg-secondary text-text flex h-full w-full flex-col p-4 sm:p-8 ${className ?? ""}`}
     >
       <header className="shrink-0 text-center">
         <h2
@@ -77,29 +78,31 @@ export function PyramidFinalResults({
 
       <ol
         aria-live="polite"
-        className="mx-auto mt-8 flex min-h-0 w-full max-w-5xl flex-1 flex-col items-start gap-3 overflow-y-auto"
+        className="mx-auto mt-8 flex min-h-0 w-full max-w-5xl flex-1 flex-col items-start justify-start supports-[justify-content:safe_center]:justify-center-safe gap-3 overflow-y-auto"
       >
         {rows.map((row, index) => {
           const stepWidth =
             STEP_WIDTHS[Math.min(index, STEP_WIDTHS.length - 1)] ?? "w-9/12"
+          const dot = teams.length > 0 && teamDot(row.key)
           return (
             <li
               key={row.key}
-              className={`${stepWidth} border-primary/40 bg-primary/20 relative ms-auto flex items-center gap-4 rounded-lg border px-5 py-3 text-start`}
+              className={`${stepWidth} border-primary/40 bg-primary/20 relative ms-auto flex shrink-0 items-center gap-2 overflow-hidden rounded-theme border px-3 py-3 text-start sm:gap-4 sm:px-5 lg:py-5`}
             >
-              <span className="bg-primary text-text flex h-12 w-12 shrink-0 items-center justify-center rounded-lg text-2xl font-extrabold tabular-nums">
+              <span className="bg-primary text-text flex size-9 shrink-0 items-center justify-center rounded-lg text-lg font-extrabold tabular-nums sm:size-12 sm:text-2xl lg:size-16 lg:text-4xl">
                 <span className="sr-only">
                   {t("game:leaderboard.place", { rank: row.rank })}
                 </span>
                 <span aria-hidden="true">{row.rank}</span>
               </span>
+              {dot && <span aria-hidden="true" className={`size-3 shrink-0 rounded-full lg:size-5 ${dot}`} />}
               <span
                 title={row.name}
-                className="min-w-0 flex-1 truncate text-2xl font-semibold"
+                className="min-w-0 flex-1 truncate text-lg font-semibold sm:text-2xl lg:text-4xl"
               >
                 {row.name}
               </span>
-              <span className="text-accent shrink-0 text-xl font-bold tabular-nums">
+              <span className="text-accent shrink-0 text-lg font-bold tabular-nums sm:text-xl lg:text-4xl">
                 <span className="sr-only">
                   {t("game:podium.points")}: {row.points}
                 </span>

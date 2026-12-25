@@ -2,7 +2,8 @@
 import type { AnswerAckReason } from "./AnswerAckReason";
 
 /**
- * Answer ack payload (low-latency mode).
+ * Verdict on one answer. Sent for every answer with a `client_message_id`, and
+ * for every accepted one in low-latency mode.
  * Emitted on `player:answerAck`.
  */
 export type AnswerAck = { accepted: boolean, reason: AnswerAckReason, serverReceivedAtMs: bigint, clientMessageId?: string, };
