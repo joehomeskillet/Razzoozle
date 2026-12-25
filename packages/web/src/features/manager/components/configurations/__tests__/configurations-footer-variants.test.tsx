@@ -12,6 +12,11 @@ import type { ManagerConfig } from "@razzoozle/common/types/manager"
 const hostProbe = vi.hoisted(() => ({
   registerId: "",
   useRealHost: false,
+  // Real ConsoleShell plus one real tab. The stand-in shell copies
+  // footerPolicy itself, so it cannot catch a dropped forward or a footer
+  // the production tab registers.
+  useRealShell: false,
+  useRealRunning: false,
 }))
 
 let activeTab = "users"
@@ -30,10 +35,88 @@ vi.mock("@tanstack/react-router", () => ({
   useNavigate: () => vi.fn(),
 }))
 
+// Real ConsoleShell pulls motion and Radix. Same node-env stand-ins as
+// ConsoleShell.drawer.test.tsx — they do not forward footerPolicy.
+vi.mock("motion/react", () => ({
+  useReducedMotion: () => true,
+  motion: {
+    section: ({
+      children,
+      className,
+    }: {
+      children?: ReactNode
+      className?: string
+    }) => <section className={className}>{children}</section>,
+  },
+}))
+
+vi.mock("@radix-ui/react-dialog", () => {
+  const Pass = ({ children }: { children?: ReactNode }) => <>{children}</>
+  return {
+    Root: Pass,
+    Trigger: Pass,
+    Portal: Pass,
+    Overlay: () => null,
+    Title: Pass,
+    Close: Pass,
+    Content: ({
+      children,
+      className,
+    }: {
+      children?: ReactNode
+      className?: string
+    }) => (
+      <div data-testid="drawer" className={className}>
+        {children}
+      </div>
+    ),
+  }
+})
+
+vi.mock("@radix-ui/react-dropdown-menu", () => {
+  const Pass = ({ children }: { children?: ReactNode }) => <>{children}</>
+  return {
+    Root: Pass,
+    Trigger: Pass,
+    Portal: Pass,
+    Label: Pass,
+    Item: Pass,
+    Content: ({
+      children,
+      className,
+    }: {
+      children?: ReactNode
+      className?: string
+    }) => (
+      <div data-testid="admin-menu" className={className}>
+        {children}
+      </div>
+    ),
+  }
+})
+
+vi.mock("@radix-ui/react-alert-dialog", () => {
+  const Pass = ({ children }: { children?: ReactNode }) => <>{children}</>
+  return {
+    Root: Pass,
+    Trigger: Pass,
+    Portal: Pass,
+    Overlay: () => null,
+    Title: Pass,
+    Description: Pass,
+    Cancel: Pass,
+    Action: Pass,
+    Content: Pass,
+  }
+})
+
 vi.mock(
   "@razzoozle/web/features/manager/components/console/ConsoleShell",
   async () => {
     const React = await import("react")
+    const actual = await vi.importActual<
+      typeof import("@razzoozle/web/features/manager/components/console/ConsoleShell")
+    >("@razzoozle/web/features/manager/components/console/ConsoleShell")
     const { ActionFooterHostProvider, useActionFooterHost } = await import(
       "@razzoozle/web/features/manager/contexts/action-footer-host-context"
     )
@@ -50,9 +133,14 @@ vi.mock(
       return null
     }
 
+    const RealShell = actual.default as (
+      props: CapturedShellProps,
+    ) => ReturnType<typeof React.createElement>
+
     return {
       default: (props: CapturedShellProps) => {
         shellProps = props
+        if (hostProbe.useRealShell) return <RealShell {...props} />
         const body = (
           <div data-testid="console-shell-mock">
             <div data-testid="console-shell-children">{props.children}</div>
@@ -155,9 +243,18 @@ vi.mock("@razzoozle/web/components/LanguageSwitcher", () => ({
 
 vi.mock(
   "@razzoozle/web/features/manager/components/console/RunningGamesSection",
-  () => ({
-    default: () => <div />,
-  }),
+  async () => {
+    const React = await import("react")
+    const actual = await vi.importActual<
+      typeof import("@razzoozle/web/features/manager/components/console/RunningGamesSection")
+    >("@razzoozle/web/features/manager/components/console/RunningGamesSection")
+    return {
+      default: () =>
+        hostProbe.useRealRunning
+          ? React.createElement(actual.default)
+          : React.createElement("div"),
+    }
+  },
 )
 vi.mock("@razzoozle/web/features/game/stores/manager", async () => {
   const actual = await vi.importActual<
@@ -174,7 +271,11 @@ vi.mock("@razzoozle/web/features/game/stores/manager", async () => {
 })
 
 vi.mock("@razzoozle/web/features/game/contexts/socket-context", () => ({
-  useSocket: () => ({ socket: { emit: vi.fn() } }),
+  useSocket: () => ({
+    socket: { emit: vi.fn(), on: vi.fn(), off: vi.fn() },
+    isConnected: false,
+  }),
+  useEvent: () => {},
 }))
 
 vi.mock("@razzoozle/web/features/manager/contexts/config-context", () => ({
@@ -230,6 +331,8 @@ const renderConfigs = (tab: string) => {
   shellProps = {}
   activeTab = tab
   hostProbe.useRealHost = false
+  hostProbe.useRealShell = false
+  hostProbe.useRealRunning = false
   hostProbe.registerId = ""
   const markup = renderToStaticMarkup(<Configurations data={data} />)
   return markup
@@ -244,12 +347,14 @@ type HostDomElement = {
   children: unknown[]
   className: string
   textContent: string
+  nodeValue: string
   style: { setProperty: () => void; getPropertyValue: () => string }
   appendChild: (child: unknown) => unknown
   insertBefore: (child: unknown, before: unknown) => unknown
   removeChild: (child: unknown) => unknown
   addEventListener: () => void
   removeEventListener: () => void
+  scrollTo: () => void
   setAttribute: (name: string, value: string) => void
   getAttribute: (name: string) => string | null
   removeAttribute: (name: string) => void
@@ -264,6 +369,7 @@ type HostDomDocument = {
   documentElement: HostDomElement
   defaultView: HostDomWindow
   createElement: (tag: string) => HostDomElement
+  createElementNS: (namespace: string, tag: string) => HostDomElement
   createTextNode: (text: string) => HostDomElement
   addEventListener: () => void
   removeEventListener: () => void
@@ -274,6 +380,12 @@ type HostDomWindow = {
   HTMLIFrameElement: new () => object
   setTimeout: typeof setTimeout
   clearTimeout: typeof clearTimeout
+  matchMedia: (query: string) => {
+    matches: boolean
+    media: string
+    addEventListener: () => void
+    removeEventListener: () => void
+  }
   localStorage: {
     getItem: (key: string) => string | null
     setItem: (key: string, value: string) => void
@@ -298,6 +410,7 @@ function installHostDom(): HostDomElement {
       children,
       className: "",
       textContent: "",
+      nodeValue: "",
       style: { setProperty: () => {}, getPropertyValue: () => "" },
       appendChild(child) {
         if (isHostElement(child)) child.parentNode = element
@@ -318,6 +431,7 @@ function installHostDom(): HostDomElement {
       },
       addEventListener() {},
       removeEventListener() {},
+      scrollTo() {},
       setAttribute(name, value) {
         attributes.set(name, value)
       },
@@ -340,6 +454,12 @@ function installHostDom(): HostDomElement {
   }
   win.setTimeout = globalThis.setTimeout.bind(globalThis)
   win.clearTimeout = globalThis.clearTimeout.bind(globalThis)
+  win.matchMedia = () => ({
+    matches: false,
+    media: "",
+    addEventListener() {},
+    removeEventListener() {},
+  })
   win.localStorage = {
     getItem: () => null,
     setItem: () => {},
@@ -352,9 +472,13 @@ function installHostDom(): HostDomElement {
   doc.activeElement = null
   doc.defaultView = win
   doc.createElement = create
+  doc.createElementNS = (_namespace: string, tag: string) => create(tag)
   doc.createTextNode = (text) => {
     const node = create("#text")
+    node.nodeType = 3
+    node.nodeName = "#text"
     node.textContent = text
+    node.nodeValue = text
     return node
   }
   doc.addEventListener = () => {}
@@ -370,6 +494,21 @@ function installHostDom(): HostDomElement {
   const container = create("div")
   doc.body.appendChild(container)
   return container
+}
+
+function collectText(node: unknown): string {
+  if (!isHostElement(node)) return ""
+  if (node.nodeType === 3) return node.textContent || node.nodeValue
+  let nested = ""
+  for (const child of node.children) nested += collectText(child)
+  // React sets textContent on a host node when it does not append a text child.
+  return nested || node.textContent
+}
+
+function hasTestId(node: unknown, id: string): boolean {
+  if (!isHostElement(node)) return false
+  if (node.getAttribute("data-testid") === id) return true
+  return node.children.some((child) => hasTestId(child, id))
 }
 
 function isHostElement(value: unknown): value is HostDomElement {
@@ -445,12 +584,15 @@ describe("tabs without footer actions", () => {
 
   describe("real host on tab switch", () => {
     let root: Root | null = null
+    let hostContainer: HostDomElement | null = null
 
     beforeEach(() => {
       hostProbe.useRealHost = true
+      hostProbe.useRealShell = false
+      hostProbe.useRealRunning = false
       hostProbe.registerId = ""
-      const container = installHostDom()
-      root = createRoot(container as unknown as HTMLElement)
+      hostContainer = installHostDom()
+      root = createRoot(hostContainer as unknown as HTMLElement)
     })
 
     afterEach(() => {
@@ -460,7 +602,10 @@ describe("tabs without footer actions", () => {
         })
         root = null
       }
+      hostContainer = null
       hostProbe.useRealHost = false
+      hostProbe.useRealShell = false
+      hostProbe.useRealRunning = false
       hostProbe.registerId = ""
       vi.unstubAllGlobals()
     })
@@ -527,6 +672,58 @@ describe("tabs without footer actions", () => {
         expect(hits.length).toBeGreaterThan(0)
       } finally {
         spy.mockRestore()
+      }
+    })
+
+    it("switches the real running tab through the real shell", async () => {
+      const container = hostContainer
+      if (!container) throw new Error("host dom missing")
+      hostProbe.useRealShell = true
+      hostProbe.useRealRunning = true
+      const warn = vi.spyOn(console, "warn").mockImplementation(() => {})
+      const noneHits: string[] = []
+      const realError = globalThis.Error
+      function trapPolicyError(message?: string) {
+        if (typeof message === "string" && message.includes('policy "none"')) {
+          noneHits.push(message)
+        }
+        return new realError(message)
+      }
+      const spy = vi.spyOn(globalThis, "Error").mockImplementation(
+        trapPolicyError,
+      )
+      try {
+        activeTab = "running"
+        await act(async () => {
+          root?.render(<Configurations data={data} />)
+        })
+        await flushHostTurn()
+
+        // Real tab mounted inside the real shell's footer host.
+        expect(collectText(container)).toContain(
+          "manager:runningGames.emptyHeadline",
+        )
+        expect(hasTestId(container, "console-action-footer-host")).toBe(true)
+        expect(noneHits).toEqual([])
+        const af03 = () =>
+          warn.mock.calls.filter((call) => String(call[0]).includes("[AF03]"))
+        expect(af03()).toEqual([])
+
+        // Shell still forwards the next tab's policy. Dropping footerPolicy
+        // would keep this required tab silent.
+        activeTab = "play"
+        await act(async () => {
+          root?.render(<Configurations data={data} />)
+        })
+        await flushHostTurn()
+        expect(noneHits).toEqual([])
+        expect(af03().length).toBeGreaterThan(0)
+        expect(collectText(container)).not.toContain(
+          "manager:runningGames.emptyHeadline",
+        )
+      } finally {
+        spy.mockRestore()
+        warn.mockRestore()
       }
     })
   })
