@@ -144,13 +144,14 @@ describe("quiz and submission write validation", () => {
     expect(submissionRecordValidator.safeParse(longRecord).success).toBe(true)
   })
 
-  // Same cases as names_follow_the_column_width in http/submit.rs and http/solo.rs.
+  // Same rules as the name tests in http/submit.rs and http/solo.rs.
   it.each([
     ["A", null],
     [`\u0085 ${"🌳".repeat(100)} `, null],
     ["", "game:usernameRequired"],
     [" \t\u0085", "game:usernameRequired"],
     ["🌳".repeat(101), "errors:auth.nameTooLong"],
+    ["An\u0000na", "errors:auth.nameInvalidCharacter"],
   ])("checks the stored name %j like the server", (name, message) => {
     const submission = submissionValidator.safeParse({ submittedBy: name, question: choice })
     const solo = soloScoreSubmitValidator.safeParse({ playerName: name, score: 0 })
@@ -162,19 +163,32 @@ describe("quiz and submission write validation", () => {
     }
   })
 
+  const storedRecord = {
+    submittedBy: "Anna",
+    question: choice,
+    id: "stored",
+    submittedAt: "2026-01-01T00:00:00.000Z",
+    status: "pending",
+  }
+
+  it.each(["    ", "  Anna  ", "🌳".repeat(101)])("reads the stored name %j unchanged", (submittedBy) => {
+    expect(submissionRecordValidator.parse({ ...storedRecord, submittedBy }).submittedBy).toBe(submittedBy)
+  })
+
+  it("treats a null category like a missing one", () => {
+    const submission = { submittedBy: "Anna", question: choice }
+
+    expect(submissionValidator.parse({ ...submission, category: null }).category).toBeUndefined()
+    expect(submissionValidator.parse(submission).category).toBeUndefined()
+  })
+
   it("accepts known categories on write and any category that fits the column on read", () => {
     const submission = { submittedBy: "Anna", question: choice }
-    const record = {
-      ...submission,
-      id: "stored",
-      submittedAt: "2026-01-01T00:00:00.000Z",
-      status: "pending",
-    }
 
     expect(submissionValidator.safeParse({ ...submission, category: "science" }).success).toBe(true)
     expect(submissionValidator.safeParse({ ...submission, category: "x".repeat(51) }).success).toBe(false)
-    expect(submissionRecordValidator.safeParse({ ...record, category: "x".repeat(50) }).success).toBe(true)
-    expect(submissionRecordValidator.safeParse({ ...record, category: "x".repeat(51) }).success).toBe(false)
+    expect(submissionRecordValidator.safeParse({ ...storedRecord, category: "🌳".repeat(50) }).success).toBe(true)
+    expect(submissionRecordValidator.safeParse({ ...storedRecord, category: "🌳".repeat(51) }).success).toBe(false)
   })
 })
 

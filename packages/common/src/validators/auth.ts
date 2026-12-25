@@ -10,6 +10,8 @@ export const storedNameValidator = z
   .overwrite(trimWhiteSpace)
   .min(1, "game:usernameRequired")
   .refine((name) => [...name].length <= 100, "errors:auth.nameTooLong")
+  // PostgreSQL text cannot hold U+0000.
+  .refine((name) => !name.includes("\0"), "errors:auth.nameInvalidCharacter")
 
 export const inviteCodeValidator = z
   .string()

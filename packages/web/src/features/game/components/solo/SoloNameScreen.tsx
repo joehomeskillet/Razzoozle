@@ -1,6 +1,7 @@
 import { motion, useReducedMotion } from "motion/react"
 import { useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
+import { storedNameValidator } from "@razzoozle/common/validators/auth"
 import Button from "@razzoozle/web/components/Button"
 
 // ---------------------------------------------------------------------------
@@ -9,13 +10,17 @@ import Button from "@razzoozle/web/components/Button"
 
 const USERNAME_MIN_LENGTH = 4
 
-// ponytail: same helper lives in Username. A shared module would be a new file outside this fix.
-function fieldErrorKey(value: string): string | null {
-  const trimmed = value.trim()
-  if (trimmed.length === 0) return "game:usernameRequired"
-  if (trimmed.length < USERNAME_MIN_LENGTH) return "errors:auth.usernameTooShort"
-  return null
-}
+// The server checks the name only after the quiz, so its rule applies here too.
+const nameValidator = storedNameValidator.refine(
+  (name) => name.length >= USERNAME_MIN_LENGTH,
+  "errors:auth.usernameTooShort",
+)
+
+// trim() also drops a BOM, which the server would keep as an invisible name.
+const parseName = (value: string) => nameValidator.safeParse(value.trim())
+
+const fieldErrorKey = (value: string): string | null =>
+  parseName(value).error?.issues[0].message ?? null
 
 interface NameScreenProps {
   subject: string
@@ -31,14 +36,14 @@ const NameScreen = ({ subject, onStart }: NameScreenProps) => {
 
   const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault()
-    const validationError = fieldErrorKey(name)
-    if (validationError) {
-      setErrorKey(validationError)
+    const parsed = parseName(name)
+    if (!parsed.success) {
+      setErrorKey(parsed.error.issues[0].message)
       inputRef.current?.focus()
       return
     }
     setErrorKey(null)
-    onStart(name.trim() || "Anonym")
+    onStart(parsed.data)
   }
 
   const handleBlur = () => {

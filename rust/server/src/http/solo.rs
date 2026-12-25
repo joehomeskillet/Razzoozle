@@ -854,6 +854,14 @@ pub async fn handle_solo_score(
         ));
     }
 
+    // PostgreSQL text cannot hold U+0000.
+    if player_name.contains('\0') {
+        return Err((
+            StatusCode::BAD_REQUEST,
+            "Player name contains an invalid character".to_string(),
+        ));
+    }
+
     // Validate assignment ID length if present
     if let Some(ref assignment_id) = payload.assignment_id {
         if assignment_id.len() > crate::state::SOLO_SCORE_ASSIGNMENT_ID_MAX {
@@ -1350,6 +1358,7 @@ mod tests {
             (" \t\u{85}".to_string(), 400),
             ("🌳".repeat(101), 400),
             ("A".repeat(101), 400),
+            ("An\0na".to_string(), 400),
         ] {
             let result = handle_solo_score(
                 ConnectInfo(SocketAddr::from(([10, 77, 1, 3], 1))),

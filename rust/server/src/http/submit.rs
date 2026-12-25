@@ -26,10 +26,12 @@ pub struct SubmitRequest {
 }
 
 /// Name and category rules of `submissionValidator` in packages/common. The
-/// columns are `submitted_by VARCHAR(100)` and `category VARCHAR(50)`.
+/// columns are `submitted_by VARCHAR(100)` and `category VARCHAR(50)`, and
+/// PostgreSQL text cannot hold U+0000.
 fn sender_is_valid(submitted_by: &str, category: Option<&str>) -> bool {
     !submitted_by.is_empty()
         && submitted_by.chars().count() <= 100
+        && !submitted_by.contains('\0')
         && category.is_none_or(|c| SubmissionCategory::deserialize(serde_json::json!(c)).is_ok())
 }
 
@@ -145,6 +147,7 @@ mod tests {
             ("🌳".repeat(100), Some("science".to_string()), true),
             (String::new(), None, false),
             ("🌳".repeat(101), None, false),
+            ("An\0na".to_string(), None, false),
             ("Anna".to_string(), Some("unknown".to_string()), false),
             ("Anna".to_string(), Some("x".repeat(51)), false),
         ] {
@@ -153,6 +156,21 @@ mod tests {
                 expected,
                 "{name:?} {category:?}"
             );
+        }
+    }
+
+    #[test]
+    fn a_null_category_counts_as_missing() {
+        for body in [
+            json!({ "submittedBy": "Anna", "question": {}, "category": null }),
+            json!({ "submittedBy": "Anna", "question": {} }),
+        ] {
+            let request: SubmitRequest = serde_json::from_value(body).unwrap();
+            assert!(sender_is_valid(
+                &request.submitted_by,
+                request.category.as_deref()
+            ));
+            assert_eq!(request.category, None);
         }
     }
 
