@@ -162,7 +162,6 @@ const AURA_CORE_WIDTH = 2.6
 const AURA_CORE_ALPHA = 0.24
 const AURA_GLINT_RADIUS = 2.4
 const AURA_PULSE_MIN = 0.55
-const AURA_HALO_ROTATION_PERIOD_MS = 3000
 
 /** Ground shadow ellipse — anchors the figure to the step instead of floating. */
 const SHADOW_RX = 16
@@ -200,17 +199,15 @@ const SYMBOL_GLYPH_SHAPE: Record<string, number> = {
 
 const POSE_TWEEN_DURATION_MS = 300
 const CHEER_TWEEN_DURATION_MS = 500
-const SHADOW_PULSE_PERIOD_MS = 800
-const REST_BREATH_PERIOD_MS = 1600
 
 /** Climb jump squash/stretch phases (WP-34). Times in ms, scales as decimals. */
 const JUMP_STRETCH_DURATION_MS = 60
 const JUMP_STRETCH_SCALE_Y = 1.08
 const JUMP_STRETCH_SCALE_X = 0.94
-const JUMP_SQUASH_START_MS = 180
+const JUMP_SQUASH_START_MS = 300
 const JUMP_SQUASH_SCALE_Y = 0.9
 const JUMP_SQUASH_SCALE_X = 1.06
-const SQUASH_RETURN_DURATION_MS = 120
+const SQUASH_RETURN_DURATION_MS = 60
 /** Peak scaleY during elastic return (~110% of neutral). */
 const JUMP_RETURN_OVERSHOOT_Y = 1.1
 
@@ -317,7 +314,6 @@ export class ClimberView {
   private reducedMotion = false
   private cheerMode = false
   private cheerStartMs: number | undefined
-  private restStartMs: number | undefined
   private animationNowMs = 0
   private climb: { from: PoseConfig; startMs: number } | undefined
   private motionQuery: MediaQueryList | undefined
@@ -438,7 +434,6 @@ export class ClimberView {
     // Leaving a moment pose: clean up its transient FX before starting new ones.
     this.climb = undefined
     this.cheerStartMs = undefined
-    this.restStartMs = undefined
     this.resetTransientFx()
 
     if (this.reducedMotion || pose === "final") {
@@ -520,7 +515,6 @@ export class ClimberView {
     this.tweenController.update(nowMs)
     this.updateClimb(nowMs)
     this.updateCheer(nowMs)
-    this.updateRestBreathing(nowMs)
   }
 
   destroy(): void {
@@ -540,7 +534,7 @@ export class ClimberView {
   private getMayaSpriteTexture(): Texture | null {
     if (!this.sheets || this.teamIndex === undefined) return null
 
-    const alias = getMayaSpriteAlias(this.pose, this.teamIndex)
+    const alias = getMayaSpriteAlias(this.pose === "rest" ? "idle" : this.pose, this.teamIndex)
     if (!alias) return null
 
     const texture = this.sheets[alias]
@@ -554,7 +548,7 @@ export class ClimberView {
   private getMayaMaskedSpriteTexture(): Texture | null {
     if (!this.sheets || this.teamIndex === undefined) return null
 
-    const alias = getMayaMaskedSpriteAlias(this.pose, this.teamIndex)
+    const alias = getMayaMaskedSpriteAlias(this.pose === "rest" ? "idle" : this.pose, this.teamIndex)
     if (!alias) return null
 
     const texture = this.sheets[alias]
@@ -844,7 +838,6 @@ export class ClimberView {
     this.tweenController.destroy()
     this.climb = undefined
     this.cheerStartMs = undefined
-    this.restStartMs = undefined
     this.resetTransientFx()
     this.syncPoseVisual()
   }
@@ -891,8 +884,8 @@ export class ClimberView {
     if (elapsed < JUMP_STRETCH_DURATION_MS) {
       // Phase 1: stretch up / squeeze horizontal, ease-out.
       const p = EASING.easeOutQuad(elapsed / JUMP_STRETCH_DURATION_MS)
-      scaleX = 1 + (JUMP_STRETCH_SCALE_X - 1) * p
-      scaleY = 1 + (JUMP_STRETCH_SCALE_Y - 1) * p
+      scaleX = fromCfg.scaleX + (JUMP_STRETCH_SCALE_X - fromCfg.scaleX) * p
+      scaleY = fromCfg.scaleY + (JUMP_STRETCH_SCALE_Y - fromCfg.scaleY) * p
     } else if (elapsed < JUMP_SQUASH_START_MS) {
       // Phase 2: ease back to neutral before landing.
       const settleMs = JUMP_SQUASH_START_MS - JUMP_STRETCH_DURATION_MS
@@ -944,32 +937,16 @@ export class ClimberView {
     const elapsed = nowMs - this.cheerStartMs
 
     // Pulsating shadow.
-    const pulse = Math.sin((2 * Math.PI * elapsed) / SHADOW_PULSE_PERIOD_MS)
-    this.shadow.alpha = 0.6 + 0.3 * pulse
-
-    // Aura pulse: between 0.55 and 1.0 (0.5 Hz, matching Terrace-Marker idiom).
-    this.aura.alpha = AURA_PULSE_MIN + (1 - AURA_PULSE_MIN) * (0.5 + 0.5 * pulse)
-
-    // Slow rotating halo.
+    const pulse = Math.sin(Math.PI * Math.min(1, elapsed / CHEER_TWEEN_DURATION_MS)) ** 2
+    this.shadow.alpha = 1 - 0.4 * pulse
+    this.aura.alpha = 1 - (1 - AURA_PULSE_MIN) * pulse
     this.aura.visible = true
-    this.aura.rotation = (2 * Math.PI * elapsed) / AURA_HALO_ROTATION_PERIOD_MS
+    this.aura.rotation = 2 * Math.PI * Math.min(1, elapsed / CHEER_TWEEN_DURATION_MS)
     const haloScale = 1 + 0.08 * pulse
     this.aura.scale.set(haloScale, haloScale)
   }
 
-  private updateRestBreathing(nowMs: number): void {
-    if (this.pose !== "rest" || this.reducedMotion) return
-    if (!this.tweenController.isIdle()) return
-    if (this.restStartMs === undefined) this.restStartMs = nowMs
 
-    // Smooth local 1.0 → 1.02 → 1.0 cosine cycle over 1.6s.
-    const phase =
-      ((nowMs - this.restStartMs) % REST_BREATH_PERIOD_MS) /
-      REST_BREATH_PERIOD_MS
-    const breath = 1 + 0.01 * (1 - Math.cos(2 * Math.PI * phase))
-    const cfg = POSE_CONFIG.rest
-    this.figure.scale.set(cfg.scaleX * breath, cfg.scaleY * breath)
-  }
 
   /**
    * Aura ring — three concentric strokes with gold idiom (torch → gold → sun),
@@ -995,6 +972,8 @@ export class ClimberView {
 
     // Three concentric strokes at the same radius (AURA_RADIUS).
     const y = -FIGURE_DISPLAY_HEIGHT / 2
+    this.aura.pivot.y = y
+    this.aura.y = y
     const torchColor = this.palette?.torch ?? this.ink
     const goldColor = this.palette?.gold ?? this.ink
     const sunColor = this.palette?.sun ?? this.ink

@@ -19,17 +19,13 @@ const wake = (ctx: AudioContext): Promise<void> => {
   return ctx.state === "running" ? Promise.resolve() : ctx.resume()
 }
 
-const getContext = (): AudioContext => {
-  if (!context) {
-    const ctx = new AudioContext()
-    context = ctx
-    // Browsers start a context suspended until a tap; iOS also stops it for calls.
-    const onGesture = () => void wake(ctx).catch(() => {})
-    for (const event of ["touchend", "click", "keydown"]) {
-      document.addEventListener(event, onGesture, true)
-    }
+const getContext = (): AudioContext => (context ??= new AudioContext())
+
+// Browsers start a context suspended until a tap; iOS also stops it for calls.
+export async function unlockSfx() {
+  if (!useSoundStore.getState().muted && typeof AudioContext !== "undefined") {
+    await wake(getContext())
   }
-  return context
 }
 
 const fetchClip = async (url: string): Promise<AudioBuffer> => {
@@ -39,7 +35,7 @@ const fetchClip = async (url: string): Promise<AudioBuffer> => {
   return ctx.decodeAudioData(await response.arrayBuffer())
 }
 
-const loadClip = (url: string): Promise<AudioBuffer> => {
+export const loadClip = (url: string): Promise<AudioBuffer> => {
   let clip = clips.get(url)
   if (!clip) {
     clip = fetchClip(url)
@@ -50,26 +46,30 @@ const loadClip = (url: string): Promise<AudioBuffer> => {
   return clip
 }
 
-const start = (ctx: AudioContext, clip: AudioBuffer, volume: number) => {
+const start = (ctx: AudioContext, clip: AudioBuffer, volume: number, signal: AbortSignal) => {
+  if (signal.aborted || document.visibilityState === "hidden" || useSoundStore.getState().muted) return
   const source = ctx.createBufferSource()
   const gain = ctx.createGain()
   source.buffer = clip
   gain.gain.value = volume
   source.connect(gain).connect(ctx.destination)
+  const stop = () => source.stop()
+  signal.addEventListener("abort", stop, { once: true })
+  source.onended = () => signal.removeEventListener("abort", stop)
   source.start()
 }
 
-const playClip = (clip: AudioBuffer, volume: number) => {
+const playClip = (clip: AudioBuffer, volume: number, signal: AbortSignal) => {
   const ctx = getContext()
   const awake = wake(ctx)
   if (ctx.state === "running") {
-    start(ctx, clip, volume)
+    start(ctx, clip, volume, signal)
     return
   }
   const requestedAt = performance.now()
   awake.then(
     () => {
-      if (performance.now() - requestedAt < MAX_DELAY_MS) start(ctx, clip, volume)
+      if (performance.now() - requestedAt < MAX_DELAY_MS) start(ctx, clip, volume, signal)
     },
     () => {},
   )
@@ -78,21 +78,29 @@ const playClip = (clip: AudioBuffer, volume: number) => {
 /**
  * Returns a stable function that plays the clip at `url`. Called before the clip
  * has loaded, it plays once as soon as it has, unless the screen is gone by then.
+ * The returned cleanup cancels queued and playing sounds for this hook.
  */
-export function useSfx(url: string, volume: number): () => void {
+export function useSfx(url: string | undefined, volume: number) {
   const muted = useSoundStore((s) => s.muted)
   const clipRef = useRef<AudioBuffer | null>(null)
-  const waitingRef = useRef(false)
+  const playback = useRef<AbortController | null>(null)
+  const stop = useCallback(() => {
+    playback.current?.abort()
+    playback.current = null
+  }, [])
 
   useEffect(() => {
-    if (muted) return
+    if (muted || !url) return
     let active = true
+    const onVisibility = () => {
+      if (document.visibilityState === "hidden") stop()
+    }
+    document.addEventListener("visibilitychange", onVisibility)
     loadClip(url).then(
       (clip) => {
         if (!active) return
         clipRef.current = clip
-        if (waitingRef.current) playClip(clip, volume)
-        waitingRef.current = false
+        if (playback.current) playClip(clip, volume, playback.current.signal)
       },
       () => {},
     )
@@ -100,13 +108,15 @@ export function useSfx(url: string, volume: number): () => void {
     return () => {
       active = false
       clipRef.current = null
-      waitingRef.current = false
+      document.removeEventListener("visibilitychange", onVisibility)
+      stop()
     }
-  }, [url, volume, muted])
+  }, [url, volume, muted, stop])
 
   return useCallback(() => {
-    if (useSoundStore.getState().muted) return
-    if (clipRef.current) playClip(clipRef.current, volume)
-    else waitingRef.current = true
-  }, [volume])
+    if (!url || document.visibilityState === "hidden" || useSoundStore.getState().muted) return
+    playback.current ??= new AbortController()
+    if (clipRef.current) playClip(clipRef.current, volume, playback.current.signal)
+    return stop
+  }, [url, volume, stop])
 }

@@ -131,17 +131,14 @@ export function useSceneAmbient(src: string): void {
     const audio = audioRef.current
     if (!audio) return
 
-    if (muted) {
-      // Tear down any pending autoplay retry listener: an unmute-then-
-      // remute flow shouldn't keep the listener armed.
-      if (detachRef.current) {
-        detachRef.current()
-        detachRef.current = null
-      }
-      audio.pause()
-      return
+    const sync = () => {
+      detachRef.current?.()
+      detachRef.current = null
+      if (muted || document.visibilityState === "hidden") audio.pause()
+      else detachRef.current = attemptPlay(audio)
     }
-
-    detachRef.current = attemptPlay(audio)
-  }, [muted])
+    sync()
+    document.addEventListener("visibilitychange", sync)
+    return () => document.removeEventListener("visibilitychange", sync)
+  }, [muted, src])
 }

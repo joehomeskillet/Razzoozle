@@ -47,7 +47,7 @@ interface StreakMote {
 
 export interface RoundStartEffectPool {
   readonly motes: readonly StreakMote[]
-  burst(x: number, y: number): void
+  burst(x: number, y: number, index?: number, total?: number): void
   update(deltaMs: number): void
   destroy(): void
 }
@@ -85,8 +85,9 @@ export function createRoundStartEffectPool(
      * Relaunches every mote in the pool from (x, y) — one launch streak
      * per round start, not a looping tunnel (Design §5 restraint).
      */
-    burst(x: number, y: number): void {
-      for (const mote of motes) {
+    burst(x: number, y: number, index = 0, total = 1): void {
+      for (let i = index; i < motes.length; i += total) {
+        const mote = motes[i]!
         mote.vx = STREAK_VX_MIN + random.range(0, STREAK_VX_SPREAD)
         mote.vy = (random.next() - 0.5) * STREAK_VY_SPREAD
         mote.ageMs = 0

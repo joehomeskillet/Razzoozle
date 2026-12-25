@@ -19,8 +19,6 @@
 import {
   GUST_PEAK_MS,
   GUST_PERIOD_RANGE,
-  GUST_RAMP_RANGE,
-  GUST_DECAY_RANGE,
 } from "./garden-atmosphere.constants"
 import { createSeededRandom, type SeededRandom } from "./seededRandom"
 import {
@@ -122,12 +120,9 @@ export class GardenWindController {
     if (this.activeGust === null && this.elapsedMs >= this.nextGustAtMs) {
       this.activeGust = {
         startedAtMs: this.elapsedMs,
-        rampMs: this.rng.rangeInt(GUST_RAMP_RANGE[0], GUST_RAMP_RANGE[1]),
+        rampMs: 600,
         peakMs: GUST_PEAK_MS,
-        decayMs: this.rng.rangeInt(
-          GUST_DECAY_RANGE[0],
-          GUST_DECAY_RANGE[1],
-        ),
+        decayMs: 1500,
       }
     }
 
@@ -138,7 +133,7 @@ export class GardenWindController {
         this.activeGust.peakMs,
         this.activeGust.decayMs,
       )
-      if (env <= 0) {
+      if (this.elapsedMs - this.activeGust.startedAtMs >= this.activeGust.rampMs + this.activeGust.peakMs + this.activeGust.decayMs) {
         this.activeGust = null
         this.nextGustAtMs =
           this.elapsedMs +

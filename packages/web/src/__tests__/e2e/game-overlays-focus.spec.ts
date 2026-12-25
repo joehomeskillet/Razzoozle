@@ -8,6 +8,7 @@ declare global {
     __mountFixture: (name: string) => void
     __fireHealth: () => void
     __fireGameStatus: (name: string, data: unknown) => void
+    __firePlayerKicked: (playerId: string) => void
   }
 }
 
@@ -255,6 +256,10 @@ test.beforeAll(async () => {
               fireSocketEvent(EVENTS.GAME.STATUS, { name, data })
             }
 
+            window.__firePlayerKicked = (playerId) => {
+              fireSocketEvent(EVENTS.MANAGER.PLAYER_KICKED, playerId)
+            }
+
             let root = null
             window.__mountFixture = (name) => {
               if (root) root.unmount()
@@ -303,7 +308,7 @@ test.beforeAll(async () => {
                 root.render(createElement(Room, {
                   data: { text: "game:waitingForPlayers", inviteCode: "123456" },
                 }))
-              } else if (name === "player-leave") {
+              } else if (name === "player-leave" || name === "player-leave-wortarten") {
                 usePlayerStore.getState().setPlayer({ username: "Ada", points: 0 })
                 usePlayerStore.getState().setStatus(STATUS.SELECT_ANSWER, {
                   question: "Was ist richtig?",
@@ -311,6 +316,12 @@ test.beforeAll(async () => {
                   time: 30,
                   totalPlayer: 1,
                   type: "choice",
+                  ...(name === "player-leave-wortarten" && {
+                    answers: [],
+                    type: "wortarten",
+                    tokens: ["Heute", "regnet"],
+                    posSet: ["Adverb", "Verb"],
+                  }),
                 })
                 root.render(createElement(PlayerGameRoute.component))
               } else if (name === "manager-exit") {
@@ -475,6 +486,40 @@ test("DisplayControl popover: focuses input on open, handles Escape from trigger
   await outsideBtn.click()
   await expect(displayDialog).toHaveCount(0)
   await expect(outsideBtn).toBeFocused()
+})
+
+test("DisplayControl and SimControl close when the focus moves on to another control", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1024, height: 800 })
+  await page.evaluate(() => window.__mountFixture("toolbar"))
+
+  for (const id of ["display-control-popover", "sim-control-popover"]) {
+    const trigger = page.locator(`button[aria-controls="${id}"]`)
+    const popover = page.locator(`#${id}`)
+    await trigger.focus()
+    await page.keyboard.press("Enter")
+    await expect(popover.locator("input")).toBeFocused()
+
+    // Forward out of the popover, whatever number of controls it holds.
+    for (let i = 0; i < 6 && (await popover.count()) > 0; i += 1) {
+      await page.keyboard.press("Tab")
+    }
+    await expect(popover).toHaveCount(0)
+    await expect(trigger).not.toBeFocused()
+    await expect(page.locator("button:focus")).toHaveCount(1)
+
+    // Backward past the trigger, except for the first control of the page.
+    if (id === "display-control-popover") continue
+    await trigger.focus()
+    await page.keyboard.press("Enter")
+    await expect(popover.locator("input")).toBeFocused()
+    await page.keyboard.press("Shift+Tab")
+    await expect(popover).toBeVisible()
+    await page.keyboard.press("Shift+Tab")
+    await expect(popover).toHaveCount(0)
+    await expect(trigger).not.toBeFocused()
+  }
 })
 
 test("DisplayStatusCard and RejoinQrDialog", async ({ page }) => {
@@ -689,6 +734,15 @@ test("Room dialogs (QR enlarge + Kick confirm)", async ({ page }) => {
   await kickCancelBtn.click()
   await expect(kickDialog).toHaveCount(0)
   await expect(kickBtn).toBeFocused()
+
+  // The card of a removed player disappears: the focus goes to a control that stays.
+  await page.keyboard.press("Enter")
+  await expect(kickDialog).toBeVisible()
+  await page.getByTestId("kick-confirm-btn").click()
+  await expect(kickDialog).toHaveCount(0)
+  await page.evaluate(() => window.__firePlayerKicked("p1"))
+  await expect(kickBtn).toHaveCount(0)
+  await expect(qrTrigger).toBeFocused()
 })
 
 test("ManagerGamePage exit confirm AlertDialog: focuses Cancel on open and returns focus to Exit button on Escape", async ({
@@ -818,4 +872,31 @@ test("PlayerGamePage leave AlertDialog: Browser Back restores focus on Escape/Ca
   await page.keyboard.press("Escape")
   await expect(leaveDialog).toHaveCount(0)
   await expect(page.locator('[data-audience="player"]')).toBeFocused()
+})
+
+test("Escape closes only the topmost overlay: the leave dialog, not the picker below it", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1024, height: 800 })
+  await page.evaluate(() => {
+    window.__mountFixture("player-leave-wortarten")
+    history.pushState({ step: 1 }, "", "#q1")
+  })
+
+  await page.getByTestId("wortarten-token-0").click()
+  const popover = page.getByTestId("wortarten-popover")
+  const option = page.getByTestId("wortarten-pos-0-Adverb")
+  await expect(option).toBeFocused()
+
+  await page.goBack()
+  const leaveDialog = page.getByRole("alertdialog")
+  await expect(leaveDialog).toBeVisible()
+  await page.keyboard.press("Escape")
+  await expect(leaveDialog).toHaveCount(0)
+  await expect(popover).toBeVisible()
+  await expect(option).toBeFocused()
+
+  await page.keyboard.press("Escape")
+  await expect(popover).toHaveCount(0)
+  await expect(page.getByTestId("wortarten-token-0")).toBeFocused()
 })

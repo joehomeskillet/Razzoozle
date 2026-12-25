@@ -133,9 +133,9 @@ export class GardenWindLineController {
     )
     for (const line of this.lines) {
       line.graphics.alpha = alpha
+      line.vx = Math.abs(line.vx) * this.windField.getState().direction
       line.x += line.vx * dt
-      const state = this.windField.getState()
-      const sign = state.direction
+      const sign = Math.sign(line.vx)
       const rightEdge = ATMOSPHERE_WIDTH + WIND_LINE_OFFSCREEN_MARGIN
       const leftEdge = -WIND_LINE_OFFSCREEN_MARGIN
       if (sign === 1 && line.x > rightEdge) {
