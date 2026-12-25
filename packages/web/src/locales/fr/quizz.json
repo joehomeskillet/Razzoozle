@@ -207,6 +207,7 @@
     "enableTokenLabel": "Activer le mot",
     "allTokensDisabledError": "Au moins un mot doit être actif",
     "tokensOutdated": "La liste de mots ne correspond plus à la phrase.",
+    "tokensMismatch": "La liste de mots ne correspond pas à la phrase. Recrée la liste à partir de la phrase.",
     "rebuildTokens": "Recréer la liste de mots"
   },
   "editor": {

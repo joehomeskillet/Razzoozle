@@ -75,14 +75,13 @@ const fixtures = {
 }
 
 describe("buildTypePatch", () => {
-  it("should transition choice → boolean and default to [0] when non-empty text does not match", () => {
+  it("leaves true/false unmarked when the old answer text does not match", () => {
     const current = fixtures.choice
     const patch = buildTypePatch(current, "boolean")
 
     expect(patch.type).toBe("boolean")
     expect(patch.answers).toEqual(["Wahr", "Falsch"])
-    // Marked answer "4" is non-empty and not a boolean label → defaults to first answer
-    expect(patch.solutions).toEqual([0])
+    expect(patch.solutions).toEqual([])
     // Slider fields cleared
     expect(patch.min).toBeUndefined()
     expect(patch.max).toBeUndefined()
@@ -91,24 +90,22 @@ describe("buildTypePatch", () => {
     expect(patch.unit).toBeUndefined()
   })
 
-  it("should transition choice → boolean and default to [0] when filter is empty", () => {
+  it("leaves true/false unmarked when there is no valid solution index", () => {
     const current = { type: "choice" as const, solutions: [5, 10] }
     const patch = buildTypePatch(current, "boolean")
 
     expect(patch.type).toBe("boolean")
     expect(patch.answers).toEqual(["Wahr", "Falsch"])
-    // All solutions >= 2, so filter is empty; must default to [0]
-    expect(patch.solutions).toEqual([0])
+    expect(patch.solutions).toEqual([])
   })
 
-  it("should transition choice → boolean and default to [0] when solutions undefined", () => {
+  it("leaves true/false unmarked when the old question had no solutions", () => {
     const current = { type: "choice" as const, question: "test" }
     const patch = buildTypePatch(current, "boolean")
 
     expect(patch.type).toBe("boolean")
     expect(patch.answers).toEqual(["Wahr", "Falsch"])
-    // No solutions to filter; must default to [0]
-    expect(patch.solutions).toEqual([0])
+    expect(patch.solutions).toEqual([])
   })
 
   it("should transition choice → slider with defaults", () => {
@@ -181,10 +178,12 @@ describe("buildTypePatch", () => {
   })
 
   it.each([
-    ["boolean", ["a", "b", "c"], [1, 0], [0]],
+    ["boolean", ["a", "b", "c"], [1, 0], []],
     ["choice", ["a", "b", "c"], [2, 0], [2]],
     ["choice", ["a", "b"], [5, 1], [1]],
-    ["choice", ["a", "b"], [5], [0]],
+    ["choice", ["a", "b"], [5], []],
+    ["choice", ["a", "b"], [], []],
+    ["choice", ["a", "b"], [1], [1]],
     ["multiple-select", ["a", "b", "c"], [0, 0, 2, 7], [0, 2]],
     ["multiple-select", ["a", "b"], [1, 1], [1]],
     ["multiple-select", ["a", "b", "c"], [2, 2], [2]],
@@ -197,8 +196,8 @@ describe("buildTypePatch", () => {
   })
 
   it.each([
-    ["boolean", [0]],
-    ["choice", [0]],
+    ["boolean", []],
+    ["choice", []],
     ["multiple-select", []],
   ] as const)("does not read word classes as answers when switching to %s", (next, solutions) => {
     const current = { type: "wortarten" as const, tokens: ["Hund", "rennt"], solutions: [1, 0, 1, 5] }
@@ -384,13 +383,14 @@ describe("buildTypePatch", () => {
   })
 
   it.each(QUESTION_TYPES)(
-    "leaves nothing from an untouched %s draft that blocks a valid boolean question",
+    "switches from an untouched %s draft to a boolean question that only needs a marked answer",
     (from) => {
       const draft = { question: "Is Bern the capital?", cooldown: 5, time: 20 }
       const previous = { ...draft, ...buildTypePatch(draft, from) }
       const next = { ...previous, ...buildTypePatch(previous, "boolean") }
 
-      expect(questionValidator.safeParse(next).error?.issues).toBeUndefined()
+      expect(questionValidator.safeParse(next).error?.issues[0]?.message).toBe("errors:quizz.noSolution")
+      expect(questionValidator.safeParse({ ...next, solutions: [1] }).success).toBe(true)
       expect(Object.keys(JSON.parse(JSON.stringify(next))).sort()).toEqual(
         ["answers", "cooldown", "question", "solutions", "time", "type"],
       )
@@ -706,20 +706,20 @@ describe("getClearedNonEmptyFields", () => {
   })
 
   it("does not warn when an empty choice becomes multiple-select and then a slider", () => {
-    const current = { type: "choice" as const, answers: ["", ""], solutions: [0] }
+    const current = { type: "choice" as const, answers: ["", ""], solutions: [] }
     const patch = buildTypePatch(current, "multiple-select")
     expect(getClearedNonEmptyFields(current, patch)).toEqual([])
     const next = { ...current, ...patch, type: "multiple-select" as const }
     expect(getClearedNonEmptyFields(next, buildTypePatch(next, "slider"))).toEqual([])
   })
 
-  it("warns when the solution of a written true/false statement changes", () => {
+  it("warns when an explicitly marked true/false answer would be lost", () => {
     const draft = { type: "boolean" as const, answers: ["Wahr", "Falsch"], solutions: [0] }
     const written = { ...draft, question: "Die Erde ist rund." }
     const lost = (current: typeof draft) =>
       getClearedNonEmptyFields(current, buildTypePatch(current, "poll"))
     expect(lost(written)).toEqual(["solutions"])
-    expect(lost(draft)).toEqual([])
+    expect(lost(draft)).toEqual(["solutions"])
   })
 
   it("warns when a moved hotspot would be removed", () => {
@@ -756,7 +756,7 @@ describe("save projection and fresh questions", () => {
     const current = {
       question: "",
       answers: ["", "", "", ""],
-      solutions: [0],
+      solutions: [],
       cooldown: 5,
       time: 20,
     }
@@ -865,12 +865,12 @@ describe("boolean solution mapping in singleSolution", () => {
     expect(patch.solutions).toEqual([1])
   })
 
-  it("defaults to first answer when non-empty text does not match any boolean label", () => {
+  it("does not mark the first answer when the old text is not a boolean label", () => {
     const patch = buildTypePatch(
       { type: "choice", answers: ["Ja", "Nein"], solutions: [1] },
       "boolean",
     )
-    expect(patch.solutions).toEqual([0])
+    expect(patch.solutions).toEqual([])
   })
 
   it("keeps the solution index only when the marked answer text was empty", () => {

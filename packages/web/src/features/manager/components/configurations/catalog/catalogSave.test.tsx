@@ -167,6 +167,7 @@ describe("saving a catalog question", () => {
       modalEditor.updateQuestion(0, {
         question: "Winterschlaf?",
         answers: ["Igel", "Fuchs", "", ""],
+        solutions: [0],
       }),
     )
     const saveButton = button("common:save")

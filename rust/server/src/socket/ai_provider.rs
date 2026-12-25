@@ -197,12 +197,9 @@ pub(crate) fn map_llm_to_question(q_type: &str, parsed: &Value, language: &str) 
     match q_type {
         "choice" => {
             let answers = str_list(parsed, "answers", 4);
-            let idx = parsed
-                .get("correctIndex")
-                .and_then(|v| v.as_u64())
-                .unwrap_or(0);
+            let idx = parsed.get("correctIndex").and_then(|v| v.as_u64());
             built["answers"] = Value::Array(answers.into_iter().map(Value::String).collect());
-            built["solutions"] = json!([idx]);
+            built["solutions"] = json!(idx.as_slice());
         }
         "boolean" => {
             built["answers"] = if language.starts_with("de") {
@@ -210,11 +207,11 @@ pub(crate) fn map_llm_to_question(q_type: &str, parsed: &Value, language: &str) 
             } else {
                 json!(["True", "False"])
             };
-            let is_correct = parsed
+            let idx = parsed
                 .get("answer")
                 .and_then(|v| v.as_bool())
-                .unwrap_or(false);
-            built["solutions"] = json!([if is_correct { 0 } else { 1 }]);
+                .map(|is_correct| if is_correct { 0 } else { 1 });
+            built["solutions"] = json!(idx.as_slice());
         }
         "multiple-select" => {
             let answers = str_list(parsed, "answers", 4);
@@ -371,7 +368,7 @@ pub(crate) fn map_llm_to_question(q_type: &str, parsed: &Value, language: &str) 
             // Unknown → safe choice-like default
             built["type"] = json!("choice");
             built["answers"] = json!(["A", "B", "C", "D"]);
-            built["solutions"] = json!([0]);
+            built["solutions"] = json!([]);
         }
     }
 
@@ -507,12 +504,12 @@ pub async fn generate_quiz(
                         .collect()
                 })
                 .unwrap_or_default();
-            let idx = q.get("correctIndex").and_then(|v| v.as_u64()).unwrap_or(0) as usize;
+            let idx = q.get("correctIndex").and_then(|v| v.as_u64());
 
             json!({
                 "question": q.get("question").and_then(|v| v.as_str()).unwrap_or(""),
                 "answers": answers,
-                "solutions": [idx],
+                "solutions": idx.as_slice(),
                 "time": 20,
                 "cooldown": 5,
             })
@@ -537,6 +534,28 @@ pub async fn generate_quiz(
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn does_not_guess_missing_ai_answers() {
+        let choice = json!({"question": "Q", "answers": ["A", "B"]});
+        assert_eq!(
+            map_llm_to_question("choice", &choice, "en")["solutions"],
+            json!([])
+        );
+        assert_eq!(
+            map_llm_to_question("boolean", &choice, "en")["solutions"],
+            json!([])
+        );
+        let marked = json!({"question": "Q", "answers": ["A", "B"], "correctIndex": 1});
+        assert_eq!(
+            map_llm_to_question("choice", &marked, "en")["solutions"],
+            json!([1])
+        );
+        assert_eq!(
+            map_llm_to_question("boolean", &json!({"answer": false}), "en")["solutions"],
+            json!([1])
+        );
+    }
 
     #[test]
     fn maps_all_thirteen_types() {

@@ -158,7 +158,7 @@ const QuestionEditorAIAssist = () => {
     result?.questionId === currentQuestion.id ? result : null
   const typeChanged = pendingResult !== null && pendingResult.type !== currentType
   const correctAnswer =
-    currentQuestion.answers?.[currentQuestion.solutions?.[0] ?? 0]?.trim() ?? ""
+    currentQuestion.answers?.[currentQuestion.solutions?.[0] ?? -1]?.trim() ?? ""
 
   const startRequest = (kind: PendingResult["kind"]): boolean => {
     if (requestRef.current) {

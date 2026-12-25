@@ -207,6 +207,7 @@
     "enableTokenLabel": "启用单词",
     "allTokensDisabledError": "至少有一个单词必须处于活跃状态",
     "tokensOutdated": "词语列表与句子不再匹配。",
+    "tokensMismatch": "词语列表与句子不匹配。请根据句子重新生成词语列表。",
     "rebuildTokens": "重新生成词语列表"
   },
   "editor": {
