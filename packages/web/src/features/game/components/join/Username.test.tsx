@@ -45,13 +45,11 @@ const socketHarness = vi.hoisted(() => {
   }
 })
 
-const preloadRoute = vi.hoisted(() => vi.fn(async (_options: unknown) => undefined))
-const router = { preloadRoute }
+const fetchFile = vi.fn(async (_url: string, _options?: RequestInit) => new Response("file"))
 
 vi.mock("@tanstack/react-router", () => ({
   createFileRoute: () => (options: unknown) => ({ options }),
   useNavigate: () => () => undefined,
-  useRouter: () => router,
   useSearch: () => ({}),
 }))
 
@@ -367,7 +365,6 @@ beforeAll(async () => {
 beforeEach(() => {
   socketHarness.reset()
   toastError.mockReset()
-  preloadRoute.mockClear()
   usePlayerStore.getState().reset()
   usePlayerStore.getState().setGameId("game-1")
   const doc = createDocument()
@@ -939,5 +936,48 @@ describe("PlayerAuthPage error messages", () => {
     expect(alertNode()?.textContent).toBe(errorsDe.game.notFound)
     expect(studentSearchNode()?.getAttribute("aria-describedby")).toBe("class-roster-error")
     expect(toastError).not.toHaveBeenCalled()
+  })
+})
+
+describe("PlayerAuthPage game prefetch", () => {
+  const files = ["/assets/game.js", "/assets/answers.js"]
+  beforeEach(() => {
+    fetchFile.mockClear()
+    vi.stubGlobal("fetch", fetchFile)
+    Object.assign(document, {
+      getElementById: (id: string) => id === "game-files" ? { textContent: JSON.stringify(files) } : null,
+    })
+  })
+
+  it("fetches the game files at idle after the room accepts the code", async () => {
+    const requestIdleCallback = vi.fn((_callback: () => void) => 1)
+    Object.assign(window, { requestIdleCallback, cancelIdleCallback: vi.fn() })
+    mount(<PlayerAuthPage />)
+    expect(requestIdleCallback).not.toHaveBeenCalled()
+
+    act(() => socketHarness.fire(EVENTS.GAME.SUCCESS_ROOM, { gameId: "accepted-room" }))
+    expect(requestIdleCallback).toHaveBeenCalledTimes(1)
+    expect(fetchFile).not.toHaveBeenCalled()
+
+    // A failed request must not surface anywhere: vitest reports unhandled rejections.
+    fetchFile.mockRejectedValueOnce(new TypeError("offline"))
+    requestIdleCallback.mock.calls[0]![0]()
+    expect(fetchFile.mock.calls.map(([url]) => url)).toEqual(files)
+    await new Promise((resolve) => setTimeout(resolve))
+    expect(inputNode()).not.toBeNull()
+  })
+
+  it("fetches the game files with a timer on browsers without requestIdleCallback", () => {
+    vi.useFakeTimers()
+    try {
+      mount(<PlayerAuthPage />)
+      act(() => socketHarness.fire(EVENTS.GAME.SUCCESS_ROOM, "accepted-room"))
+      expect(fetchFile).not.toHaveBeenCalled()
+
+      act(() => vi.runOnlyPendingTimers())
+      expect(fetchFile.mock.calls.map(([url]) => url)).toEqual(files)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

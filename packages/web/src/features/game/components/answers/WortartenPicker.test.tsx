@@ -334,6 +334,28 @@ afterEach(async () => {
 })
 
 describe("WortartenPicker", () => {
+  it.each([
+    [undefined, "game:sending"],
+    [{ correct: false }, "game:slider.submitted"],
+  ])("names the state of a locked solo answer with feedback %o", async (feedback, label) => {
+    installDom(1024, 800)
+    await flushAct(() => {
+      root.render(
+        <WortartenPicker
+          value={{ choices: ["Adverb"], openTokenIndex: null }}
+          onChange={() => {}}
+          onSubmit={() => {}}
+          disabled
+          feedback={feedback}
+          testIdPrefix="solo-"
+          tokens={["Heute"]}
+          posSet={["Adverb"]}
+        />,
+      )
+    })
+    expect(query(doc.body, "solo-wortarten-submit")?.textContent).toBe(label)
+  })
+
   it("focuses the first option and returns focus to the trigger on Escape", async () => {
     const onChange = await renderOpen(1024, 800)
     expect(query(doc.body, "wortarten-popover")).toBeDefined()
