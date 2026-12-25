@@ -187,6 +187,9 @@ export default defineConfig({
     host: "0.0.0.0",
   },
   build: {
+    // Oldest supported phones. Vite's default starts at Safari 16.4 and lets
+    // class static blocks through, a syntax error on iOS 16.0-16.3.
+    target: ["chrome100", "ios16.0"],
     manifest: true,
     chunkSizeWarningLimit: 700,
     rollupOptions: {

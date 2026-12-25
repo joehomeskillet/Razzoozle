@@ -153,15 +153,21 @@ function verifyOldPhones() {
     .filter((file) => file.endsWith(extension))
     .map((file) => [file, fs.readFileSync(path.join(assetsDir, file), 'utf8')]);
 
-  // One lookbehind is a syntax error for the whole chunk in Safari before 16.4.
-  const lookbehinds = read('.js').filter(([, code]) => /\(\?<[=!]/u.test(code)).map(([file]) => file);
-  assert.deepEqual(lookbehinds, [], 'RegExp lookbehind breaks iOS 16.0-16.3');
+  // Either one is a syntax error for the whole chunk in Safari before 16.4.
+  const scripts = read('.js');
+  for (const [name, syntax] of [
+    ['RegExp lookbehind', /\(\?<[=!]/u],
+    ['Class static block', /\bstatic\s*\{/u]
+  ]) {
+    const files = scripts.filter(([, code]) => syntax.test(code)).map(([file]) => file);
+    assert.deepEqual(files, [], `${name} breaks iOS 16.0-16.3`);
+  }
 
   // Chrome before 108 ignores dvh. The minifier must keep the vh fallback.
   const css = read('.css').map(([, code]) => code).join('\n');
   assert.match(css, /@supports not \(height:\s*100dvh\)\s*\{[^@]*\.h-dvh\s*\{\s*height:\s*100vh/u,
     'Missing 100vh fallback for h-dvh');
-  console.log('✅ No RegExp lookbehind, vh fallback present');
+  console.log('✅ No syntax beyond iOS 16.0, vh fallback present');
 }
 
 function validateBudget(baseline, actual) {
