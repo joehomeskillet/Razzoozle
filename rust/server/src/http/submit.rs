@@ -56,6 +56,26 @@ pub async fn handle_submit(
         }
     };
 
+    let id = db::resolve_submission_id(req.id.as_deref())
+        .map_err(|key| (StatusCode::BAD_REQUEST, key.to_string()))?;
+    match db::accept_public_submission(&db_pool, &id, Some(owner_id), || validate_submission(req))
+        .await
+    {
+        Ok(()) => Ok(StatusCode::CREATED),
+        Err(db::AcceptSubmissionError::QueueFull) => {
+            Err((StatusCode::TOO_MANY_REQUESTS, "Queue full".to_string()))
+        }
+        Err(db::AcceptSubmissionError::Invalid(key)) => {
+            Err((StatusCode::BAD_REQUEST, key.to_string()))
+        }
+        Err(db::AcceptSubmissionError::Store(_)) => Err((
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "Failed to save submission".to_string(),
+        )),
+    }
+}
+
+fn validate_submission(req: SubmitRequest) -> Result<db::PublicSubmission, &'static str> {
     let submitted_by = req.submitted_by.trim().to_string();
     let mut question = req.question;
     let q_text = question
@@ -72,50 +92,20 @@ pub async fn handle_submit(
         || q_text.chars().count() > 1000
         || question_bytes > 16_384
     {
-        return Err((StatusCode::BAD_REQUEST, "Invalid submission".to_string()));
+        return Err("Invalid submission");
     }
 
-    validation::validate_and_normalize_question(&mut question)
-        .map_err(|key| (StatusCode::BAD_REQUEST, key.to_string()))?;
+    validation::validate_and_normalize_question(&mut question)?;
     // The shared validator accepts a whitespace-only text; the public form does not.
     if q_text.is_empty() {
-        return Err((
-            StatusCode::BAD_REQUEST,
-            "errors:quizz.questionEmpty".to_string(),
-        ));
+        return Err("errors:quizz.questionEmpty");
     }
 
-    // One id per form submission. A retry repeats it. Old clients omit it and
-    // still get a new row. The stored key includes the recipient, so the same
-    // client id can be used for another manager.
-    let id = match db::resolve_submission_id(req.id.as_deref()) {
-        Ok(id) => id,
-        Err(key) => return Err((StatusCode::BAD_REQUEST, key.to_string())),
-    };
-
-    match db::accept_public_submission(
-        &db_pool,
-        &id,
-        &submitted_by,
-        &question,
-        req.category.as_deref(),
-        Some(owner_id),
-    )
-    .await
-    {
-        Ok(()) => Ok(StatusCode::CREATED),
-        Err(db::AcceptSubmissionError::QueueFull) => {
-            Err((StatusCode::TOO_MANY_REQUESTS, "Queue full".to_string()))
-        }
-        Err(db::AcceptSubmissionError::Conflict) => Err((
-            StatusCode::CONFLICT,
-            "errors:submission.conflict".to_string(),
-        )),
-        Err(db::AcceptSubmissionError::Store(_)) => Err((
-            StatusCode::INTERNAL_SERVER_ERROR,
-            "Failed to save submission".to_string(),
-        )),
-    }
+    Ok(db::PublicSubmission {
+        submitted_by,
+        question,
+        category: req.category,
+    })
 }
 
 /// Player-name minimum after trim. The 100-character cap stays.
@@ -213,9 +203,7 @@ mod tests {
             ),
         ];
 
-        let pool = PgPool::connect(&std::env::var("DATABASE_URL").unwrap())
-            .await
-            .unwrap();
+        let pool = disposable_pool().await;
         let name = format!("r2-submit-{}", Uuid::new_v4());
         let user_id = db::users::create_user(&pool, &name, "test-only", "user")
             .await
@@ -255,11 +243,7 @@ mod tests {
     }
 
     async fn disposable_pool() -> PgPool {
-        let url = std::env::var("DATABASE_URL")
-            .or_else(|_| std::env::var("TEST_DATABASE_URL"))
-            .expect("set disposable test DATABASE_URL");
-        std::env::set_var("DATABASE_URL", &url);
-        assert_eq!(crate::migrate::execute_migrate().await, 0);
+        let url = std::env::var("TEST_DATABASE_URL").expect("set harness TEST_DATABASE_URL");
         PgPool::connect(&url)
             .await
             .expect("connect disposable test database")
@@ -424,7 +408,7 @@ mod tests {
 
     #[tokio::test]
     #[ignore = "requires disposable PostgreSQL"]
-    async fn rr2_parallel_handlers_scope_one_id_per_recipient_and_confirm_a_match() {
+    async fn rr2_parallel_first_requests_store_one_row_per_recipient_and_client_id() {
         let pool = disposable_pool().await;
         let db_pool = Some(pool.clone());
         let name_a = format!("rr2a-{}", Uuid::new_v4());
@@ -443,26 +427,30 @@ mod tests {
             .unwrap();
         let shared = "shared-client-id";
 
-        let (left, right) = tokio::join!(
-            submit_for(&token_a, &db_pool, "Question for A", Some(shared.into()), None),
-            submit_for(&token_b, &db_pool, "Question for B", Some(shared.into()), None),
-        );
-        let (again, twin) = tokio::join!(
+        let barrier = tokio::sync::Barrier::new(2);
+        let first_request = || async {
+            barrier.wait().await;
             submit_for(
                 &token_a,
                 &db_pool,
                 "Question for A",
                 Some(shared.into()),
-                None,
-            ),
-            submit_for(
-                &token_a,
-                &db_pool,
-                "Question for A",
-                Some(shared.into()),
-                None,
-            ),
-        );
+                Some("history".into()),
+            )
+            .await
+        };
+        let (left, twin) = tokio::join!(first_request(), first_request());
+        let first_count = db::get_submissions_full(&db_pool, Some(owner_a))
+            .await
+            .len();
+        let right = submit_for(
+            &token_b,
+            &db_pool,
+            "Question for B",
+            Some(shared.into()),
+            None,
+        )
+        .await;
         let mismatch = submit_for(
             &token_a,
             &db_pool,
@@ -527,26 +515,23 @@ mod tests {
 
         assert_eq!(left.unwrap(), StatusCode::CREATED);
         assert_eq!(right.unwrap(), StatusCode::CREATED);
-        assert_eq!(again.unwrap(), StatusCode::CREATED);
         assert_eq!(twin.unwrap(), StatusCode::CREATED);
+        assert_eq!(first_count, 1);
         assert_eq!(shared_rows, 2);
         assert!(texts_a.iter().any(|text| text == "Question for A"));
         assert!(!texts_a.iter().any(|text| text == "Question for B"));
         assert!(texts_b.iter().any(|text| text == "Question for B"));
-        assert_eq!(
-            mismatch.unwrap_err(),
-            (
-                StatusCode::CONFLICT,
-                "errors:submission.conflict".to_string()
-            )
-        );
+        assert_eq!(mismatch.unwrap(), StatusCode::CREATED);
         assert!(!texts_a.iter().any(|text| text == "A different question"));
         assert_eq!(old_one.unwrap(), StatusCode::CREATED);
         assert_eq!(old_two.unwrap(), StatusCode::CREATED);
         assert_eq!(old_rows, 2);
         assert_eq!(corrected.unwrap(), StatusCode::CREATED);
-        assert!(texts_a.iter().any(|text| text == "Question for A"));
-        assert!(list_a.iter().any(|row| row.get("category") == Some(&json!("science"))));
+        for category in ["history", "science"] {
+            assert!(list_a.iter().any(|row| {
+                row["question"]["question"] == "Question for A" && row["category"] == category
+            }));
+        }
     }
 
     #[tokio::test]
@@ -577,8 +562,7 @@ mod tests {
             .await
             .unwrap();
         }
-        let retry = submit_for(&token, &db_pool, "Last free slot", Some("slot-id".into()), None)
-            .await;
+        let retry = submit_for(&token, &db_pool, "", Some("slot-id".into()), None).await;
         let fresh = submit_for(&token, &db_pool, "One more", Some("fresh-id".into()), None).await;
 
         sqlx::query("DELETE FROM submissions WHERE owner_id = $1")

@@ -172,17 +172,21 @@ fn register_submit_question(socket: &SocketRef, ctx: HandlerCtx) {
             let ctx = ctx.clone();
 
             tokio::spawn(async move {
+                let provided_id = payload.get("id").and_then(|id| id.as_str());
+                let send_error = |message: &str| {
+                    if let Some(id) = provided_id {
+                        socket.emit(constants::manager::SUBMISSION_ERROR, &(message, id))
+                    } else {
+                        socket.emit(constants::manager::SUBMISSION_ERROR, message)
+                    }
+                    .ok();
+                };
                 // Coarse server-wide ceiling FIRST: it has no per-user side effect, whereas
                 // the per-client check below increments the user's counter. Checking the
                 // global ceiling first means tripping it never burns a legit user's personal
                 // 3/60s budget (defense-in-depth against many distinct clients flooding).
                 if !RATE_LIMITER.check_global_submission_rate() {
-                    socket
-                        .emit(
-                            constants::manager::SUBMISSION_ERROR,
-                            "errors:submission.rateLimited",
-                        )
-                        .ok();
+                    send_error("errors:submission.rateLimited");
                     return;
                 }
 
@@ -191,146 +195,78 @@ fn register_submit_question(socket: &SocketRef, ctx: HandlerCtx) {
                 // Uses dedicated submission rate limit (3/60s per client), NOT the shared
                 // solo-quiz limiter (120/min).
                 if !RATE_LIMITER.check_submission_rate(&ctx.client_id) {
-                    socket
-                        .emit(
-                            constants::manager::SUBMISSION_ERROR,
-                            "errors:submission.rateLimited",
-                        )
-                        .ok();
+                    send_error("errors:submission.rateLimited");
                     return;
                 }
 
-                // Trust-boundary validation: the submit UI validates the full shape,
-                // but this endpoint is public, so cap sizes so an oversized/garbage
-                // payload cannot abuse the DB — submittedBy fits VARCHAR(100), the
-                // question text and the whole serialized object are bounded.
-                let submitted_by = payload
-                    .get("submittedBy")
-                    .and_then(|v| v.as_str())
-                    .unwrap_or("")
-                    .trim()
-                    .to_string();
-                let mut question = payload
-                    .get("question")
-                    .cloned()
-                    .unwrap_or(serde_json::Value::Null);
-                let q_text = question
-                    .get("question")
-                    .and_then(|v| v.as_str())
-                    .unwrap_or("")
-                    .trim()
-                    .to_string();
-                let question_bytes = serde_json::to_string(&question)
-                    .map(|s| s.len())
-                    .unwrap_or(usize::MAX);
-
-                if submit_question_input_rejected(
-                    &submitted_by,
-                    &q_text,
-                    &question,
-                    question_bytes,
-                ) {
-                    socket
-                        .emit(
-                            constants::manager::SUBMISSION_ERROR,
-                            "errors:submission.invalid",
-                        )
-                        .ok();
+                if payload
+                    .get("id")
+                    .is_some_and(|id| !id.is_null() && !id.is_string())
+                {
+                    send_error("errors:submission.invalid");
                     return;
                 }
-
-                // Full questionValidator (Node submissionValidator includes questionValidator)
-                if let Err(key) = validation::validate_and_normalize_question(&mut question) {
-                    socket.emit(constants::manager::SUBMISSION_ERROR, key).ok();
-                    return;
-                }
-
-                // Optional category — must be a known SubmissionCategory enum value
-                let category: Option<String> = match payload.get("category") {
-                    None | Some(serde_json::Value::Null) => None,
-                    Some(v) => {
-                        if serde_json::from_value::<SubmissionCategory>(v.clone()).is_err() {
-                            socket
-                                .emit(
-                                    constants::manager::SUBMISSION_ERROR,
-                                    "errors:submission.invalid",
-                                )
-                                .ok();
-                            return;
-                        }
-                        // Persist the wire string (lowercase enum rename)
-                        v.as_str().map(|s| s.to_string())
-                    }
-                };
-
-                // One id per form submission. A retry repeats it. Old clients omit it
-                // and still get a row; a bad id is refused instead of minted, so the
-                // retry stays on the same key. The queue cap is applied inside
-                // accept_public_submission, after a stored matching retry is confirmed.
-                let provided_id = match payload.get("id") {
-                    None | Some(serde_json::Value::Null) => None,
-                    Some(serde_json::Value::String(id)) => Some(id.as_str()),
-                    Some(_) => {
-                        socket
-                            .emit(
-                                constants::manager::SUBMISSION_ERROR,
-                                "errors:submission.invalid",
-                            )
-                            .ok();
-                        return;
-                    }
-                };
                 let id = match db::resolve_submission_id(provided_id) {
                     Ok(id) => id,
                     Err(key) => {
-                        socket.emit(constants::manager::SUBMISSION_ERROR, key).ok();
+                        send_error(key);
                         return;
                     }
                 };
 
-                match db::accept_public_submission(
-                    &ctx.db_pool,
-                    &id,
-                    &submitted_by,
-                    &question,
-                    category.as_deref(),
-                    None,
-                )
+                match db::accept_public_submission(&ctx.db_pool, &id, None, || {
+                    validate_submission(&payload)
+                })
                 .await
                 {
                     Ok(()) => {
                         socket
-                            .emit(constants::manager::SUBMIT_SUCCESS, &serde_json::json!({}))
+                            .emit(
+                                constants::manager::SUBMIT_SUCCESS,
+                                &serde_json::json!({"id": provided_id}),
+                            )
                             .ok();
                     }
                     Err(db::AcceptSubmissionError::QueueFull) => {
-                        socket
-                            .emit(
-                                constants::manager::SUBMISSION_ERROR,
-                                "errors:submission.queueFull",
-                            )
-                            .ok();
+                        send_error("errors:submission.queueFull");
                     }
-                    Err(db::AcceptSubmissionError::Conflict) => {
-                        socket
-                            .emit(
-                                constants::manager::SUBMISSION_ERROR,
-                                "errors:submission.conflict",
-                            )
-                            .ok();
+                    Err(db::AcceptSubmissionError::Invalid(key)) => {
+                        send_error(key);
                     }
                     Err(db::AcceptSubmissionError::Store(_)) => {
-                        socket
-                            .emit(
-                                constants::manager::SUBMISSION_ERROR,
-                                "errors:submission.saveFailed",
-                            )
-                            .ok();
+                        send_error("errors:submission.saveFailed");
                     }
                 }
             });
         }
     });
+}
+
+fn validate_submission(payload: &serde_json::Value) -> Result<db::PublicSubmission, &'static str> {
+    // The sender fits VARCHAR(100), and the question text and full object are bounded.
+    let submitted_by = payload["submittedBy"].as_str().unwrap_or("").trim();
+    let mut question = payload["question"].clone();
+    let q_text = question["question"].as_str().unwrap_or("").trim();
+    let question_bytes = serde_json::to_string(&question)
+        .map(|s| s.len())
+        .unwrap_or(usize::MAX);
+    if submit_question_input_rejected(submitted_by, q_text, &question, question_bytes) {
+        return Err("errors:submission.invalid");
+    }
+    validation::validate_and_normalize_question(&mut question)?;
+
+    // Guest submissions accept only the known public categories.
+    let category = &payload["category"];
+    if !category.is_null()
+        && serde_json::from_value::<SubmissionCategory>(category.clone()).is_err()
+    {
+        return Err("errors:submission.invalid");
+    }
+    Ok(db::PublicSubmission {
+        submitted_by: submitted_by.to_owned(),
+        question,
+        category: category.as_str().map(str::to_owned),
+    })
 }
 
 #[cfg(test)]

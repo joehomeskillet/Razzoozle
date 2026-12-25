@@ -1,11 +1,7 @@
 import { submissionFormValidator } from "@razzoozle/common/validators/submission"
 import { describe, expect, it } from "vitest"
 
-import {
-  prepareSubmission,
-  SUBMISSION_ACK_MS,
-  submitStillAwaiting,
-} from "./submitAttempt"
+import { prepareSubmission } from "./submitAttempt"
 
 const question = {
   question: "What is 2+2?",
@@ -16,37 +12,34 @@ const question = {
   time: 20,
 }
 
-const safeId = /^[A-Za-z0-9_-]{1,100}$/
+const safeId = /^[A-Za-z0-9_-]{1,74}$/
 
 describe("prepareSubmission", () => {
-  it("reuses the id when the same form is sent again and mints a new one when the category changes", () => {
+  it("mints a new id for each fresh submission and keeps the chosen category", () => {
     const first = prepareSubmission({
       submittedBy: "Anna",
       question,
       category: "science",
-      previous: null,
     })
     expect(first.ok).toBe(true)
     if (!first.ok) return
 
-    const retry = prepareSubmission({
+    const second = prepareSubmission({
       submittedBy: "Anna",
       question,
       category: "science",
-      previous: first.attempt,
     })
-    expect(retry.ok).toBe(true)
-    if (!retry.ok) return
+    expect(second.ok).toBe(true)
+    if (!second.ok) return
 
-    expect(retry.body.id).toBe(first.body.id)
-    expect(retry.body.id).toMatch(safeId)
-    expect(retry.body.category).toBe("science")
+    expect(second.body.id).not.toBe(first.body.id)
+    expect(second.body.id).toMatch(safeId)
+    expect(second.body.category).toBe("science")
 
     const corrected = prepareSubmission({
       submittedBy: "Anna",
       question,
       category: "history",
-      previous: first.attempt,
     })
     expect(corrected.ok).toBe(true)
     if (!corrected.ok) return
@@ -61,37 +54,16 @@ describe("prepareSubmission", () => {
       submissionFormValidator.safeParse({ ...corrected.body, id: "bad id" })
         .success,
     ).toBe(false)
-  })
-
-  it("frees the send button when the socket answer never arrives and retries the same id", () => {
-    const first = prepareSubmission({
-      submittedBy: "Anna",
-      question,
-      category: "science",
-      previous: null,
-    })
-    expect(first.ok).toBe(true)
-    if (!first.ok) return
-
-    expect(submitStillAwaiting(SUBMISSION_ACK_MS - 1)).toBe(true)
-    expect(submitStillAwaiting(SUBMISSION_ACK_MS)).toBe(false)
-
-    const retry = prepareSubmission({
-      submittedBy: "Anna",
-      question,
-      category: "science",
-      previous: first.attempt,
-    })
-    expect(retry.ok).toBe(true)
-    if (!retry.ok) return
-    expect(retry.body.id).toBe(first.body.id)
+    expect(
+      submissionFormValidator.safeParse({ ...corrected.body, id: "a".repeat(75) })
+        .success,
+    ).toBe(false)
   })
 
   it("does not mint an id for a form the validator rejects", () => {
     const rejected = prepareSubmission({
       submittedBy: "",
       question,
-      previous: null,
     })
 
     expect(rejected.ok).toBe(false)

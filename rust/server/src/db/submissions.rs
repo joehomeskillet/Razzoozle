@@ -145,7 +145,8 @@ pub fn resolve_submission_id(client_id: Option<&str>) -> Result<String, &'static
 }
 
 fn is_safe_submission_id(id: &str) -> bool {
-    (1..=100).contains(&id.len())
+    // safe_id has 100 characters. Reserve 26 for rest_, an i64 and its delimiter.
+    (1..=74).contains(&id.len())
         && id
             .bytes()
             .all(|c| c.is_ascii_alphanumeric() || c == b'_' || c == b'-')
@@ -153,71 +154,25 @@ fn is_safe_submission_id(id: &str) -> bool {
 
 pub const PENDING_SUBMISSION_CAP: i64 = 200;
 
-/// How an existing row relates to this attempt. `Match` is the same submission
-/// sent again. `Mismatch` reused the id for a different payload.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum StoredRetry {
-    Match,
-    Mismatch,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum SubmissionAdmission {
-    ConfirmRetry,
-    RejectConflict,
-    RejectQueueFull,
-    Insert,
-}
-
-/// Primary key for one recipient and one client submission id.
-///
-/// ponytail: a client id longer than `safe_id` once the recipient is prefixed
-/// is folded with FNV-1a. Upgrade path: a composite primary key, which needs
-/// a migration this package is not allowed to add.
+/// Primary key for one recipient and client submission id, scoped to its submit route.
 pub fn storage_submission_id(owner_id: Option<i64>, client_id: &str) -> String {
-    let Some(owner_id) = owner_id else {
-        return client_id.to_string();
-    };
-    let scoped = format!("{owner_id}_{client_id}");
-    if is_safe_submission_id(&scoped) {
-        return scoped;
-    }
-    let material = format!("{owner_id}\0{client_id}");
-    let left = fnv1a64(material.as_bytes());
-    let mut seeded = Vec::with_capacity(material.len() + 1);
-    seeded.push(0xff);
-    seeded.extend_from_slice(material.as_bytes());
-    format!("s{left:016x}{:016x}", fnv1a64(&seeded))
-}
-
-fn fnv1a64(bytes: &[u8]) -> u64 {
-    let mut hash = 0xcbf29ce484222325u64;
-    for byte in bytes {
-        hash ^= u64::from(*byte);
-        hash = hash.wrapping_mul(0x100000001b3);
-    }
-    hash
-}
-
-/// A stored matching retry is confirmed before the cap. The cap still rejects
-/// a submission that is not already stored.
-pub fn submission_admission(
-    existing: Option<StoredRetry>,
-    pending_count: i64,
-) -> SubmissionAdmission {
-    match existing {
-        Some(StoredRetry::Match) => SubmissionAdmission::ConfirmRetry,
-        Some(StoredRetry::Mismatch) => SubmissionAdmission::RejectConflict,
-        None if pending_count >= PENDING_SUBMISSION_CAP => SubmissionAdmission::RejectQueueFull,
-        None => SubmissionAdmission::Insert,
+    match owner_id {
+        Some(owner_id) => format!("rest_{owner_id}_{client_id}"),
+        None => format!("guest_{client_id}"),
     }
 }
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum AcceptSubmissionError {
     QueueFull,
-    Conflict,
+    Invalid(&'static str),
     Store(String),
+}
+
+pub struct PublicSubmission {
+    pub submitted_by: String,
+    pub question: serde_json::Value,
+    pub category: Option<String>,
 }
 
 /// Persist a public question submission (status 'pending') into the shared DB.
@@ -259,19 +214,12 @@ pub async fn insert_submission(
     Ok(result.rows_affected())
 }
 
-/// Store one public submission, or confirm the same payload already stored
-/// for this recipient and client id.
-///
-/// Callers pass the client id. The row key is `storage_submission_id`, so two
-/// recipients can reuse one client id. A second payload on the same key is not
-/// confirmed. A matching retry is confirmed even when the pending cap is full.
+/// Confirm an existing id before validating a new submission or checking the queue.
 pub async fn accept_public_submission(
     pool: &Option<PgPool>,
     client_id: &str,
-    submitted_by: &str,
-    question: &serde_json::Value,
-    category: Option<&str>,
     owner_id: Option<i64>,
+    prepare: impl FnOnce() -> Result<PublicSubmission, &'static str>,
 ) -> Result<(), AcceptSubmissionError> {
     let Some(connection) = pool.as_ref() else {
         return Err(AcceptSubmissionError::Store(
@@ -279,79 +227,39 @@ pub async fn accept_public_submission(
         ));
     };
     let id = storage_submission_id(owner_id, client_id);
-    let existing = stored_retry(
-        connection,
-        &id,
-        submitted_by,
-        question,
-        category,
-        owner_id,
-    )
-    .await
-    .map_err(AcceptSubmissionError::Store)?;
-    let pending = count_pending_submissions(pool).await;
-    match submission_admission(existing, pending) {
-        SubmissionAdmission::ConfirmRetry => return Ok(()),
-        SubmissionAdmission::RejectConflict => return Err(AcceptSubmissionError::Conflict),
-        SubmissionAdmission::RejectQueueFull => return Err(AcceptSubmissionError::QueueFull),
-        SubmissionAdmission::Insert => {}
-    }
-
-    let rows = insert_submission(pool, &id, submitted_by, question, category, owner_id)
-        .await
-        .map_err(AcceptSubmissionError::Store)?;
-    if rows > 0 {
+    if submission_exists(connection, &id).await? {
         return Ok(());
     }
-    match stored_retry(
-        connection,
+
+    let submission = prepare().map_err(AcceptSubmissionError::Invalid)?;
+    if count_pending_submissions(pool).await >= PENDING_SUBMISSION_CAP {
+        // A concurrent insert of this id may have taken the last free slot.
+        return if submission_exists(connection, &id).await? {
+            Ok(())
+        } else {
+            Err(AcceptSubmissionError::QueueFull)
+        };
+    }
+
+    insert_submission(
+        pool,
         &id,
-        submitted_by,
-        question,
-        category,
+        &submission.submitted_by,
+        &submission.question,
+        submission.category.as_deref(),
         owner_id,
     )
     .await
-    .map_err(AcceptSubmissionError::Store)?
-    {
-        Some(StoredRetry::Match) => Ok(()),
-        Some(StoredRetry::Mismatch) => Err(AcceptSubmissionError::Conflict),
-        None => Err(AcceptSubmissionError::Store(
-            "submission conflict left no row".to_string(),
-        )),
-    }
+    .map(|_| ())
+    .map_err(AcceptSubmissionError::Store)
 }
 
-async fn stored_retry(
-    pool: &PgPool,
-    id: &str,
-    submitted_by: &str,
-    question: &serde_json::Value,
-    category: Option<&str>,
-    owner_id: Option<i64>,
-) -> Result<Option<StoredRetry>, String> {
-    let row: Option<(bool,)> = sqlx::query_as(
-        "SELECT submitted_by = $2 \
-            AND question = $3::jsonb \
-            AND category IS NOT DISTINCT FROM $4 \
-            AND owner_id IS NOT DISTINCT FROM $5::bigint \
-         FROM submissions WHERE id = $1",
-    )
-    .bind(id)
-    .bind(submitted_by)
-    .bind(question)
-    .bind(category)
-    .bind(owner_id)
-    .fetch_optional(pool)
-    .await
-    .map_err(|error| error.to_string())?;
-    Ok(row.map(|(matches,)| {
-        if matches {
-            StoredRetry::Match
-        } else {
-            StoredRetry::Mismatch
-        }
-    }))
+async fn submission_exists(pool: &PgPool, id: &str) -> Result<bool, AcceptSubmissionError> {
+    sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM submissions WHERE id = $1)")
+        .bind(id)
+        .fetch_one(pool)
+        .await
+        .map_err(|error| AcceptSubmissionError::Store(error.to_string()))
 }
 
 /// Approve a pending submission and insert its catalog entry in one transaction.
@@ -611,44 +519,22 @@ mod tests {
             Err("errors:submission.invalid")
         );
         assert_eq!(
-            resolve_submission_id(Some(&"a".repeat(101))),
+            resolve_submission_id(Some(&"a".repeat(75))),
             Err("errors:submission.invalid")
         );
     }
 
     #[test]
-    fn recipient_scopes_the_submission_key_and_a_full_queue_confirms_a_match() {
+    fn submission_keys_fit_the_primary_key_and_keep_guest_and_rest_separate() {
         let shared = "same-client-id";
         let first = storage_submission_id(Some(11), shared);
-        let second = storage_submission_id(Some(22), shared);
-        assert_ne!(first, second);
-        assert_eq!(first, storage_submission_id(Some(11), shared));
-        assert!(is_safe_submission_id(&first));
-        assert!(is_safe_submission_id(&second));
-        assert_eq!(storage_submission_id(None, shared), shared);
+        assert_eq!(first, "rest_11_same-client-id");
+        assert_ne!(first, storage_submission_id(Some(22), shared));
+        assert_eq!(storage_submission_id(None, shared), "guest_same-client-id");
+        assert_ne!(first, storage_submission_id(None, &first));
 
-        let long = "a".repeat(100);
-        let folded = storage_submission_id(Some(7), &long);
-        assert!(is_safe_submission_id(&folded));
-        assert_ne!(folded, storage_submission_id(Some(8), &long));
-        assert_eq!(folded, storage_submission_id(Some(7), &long));
-
-        assert_eq!(
-            submission_admission(Some(StoredRetry::Match), PENDING_SUBMISSION_CAP),
-            SubmissionAdmission::ConfirmRetry
-        );
-        assert_eq!(
-            submission_admission(None, PENDING_SUBMISSION_CAP),
-            SubmissionAdmission::RejectQueueFull
-        );
-        assert_eq!(
-            submission_admission(None, PENDING_SUBMISSION_CAP - 1),
-            SubmissionAdmission::Insert
-        );
-        assert_eq!(
-            submission_admission(Some(StoredRetry::Mismatch), PENDING_SUBMISSION_CAP),
-            SubmissionAdmission::RejectConflict
-        );
+        let longest = resolve_submission_id(Some(&"a".repeat(74))).unwrap();
+        assert_eq!(storage_submission_id(Some(i64::MIN), &longest).len(), 100);
     }
 
     #[tokio::test]
@@ -729,9 +615,7 @@ mod tests {
     #[tokio::test]
     #[ignore = "requires disposable PostgreSQL"]
     async fn catalog_approval_stores_the_question_locked_in_the_transaction() {
-        let pool = PgPool::connect(&std::env::var("DATABASE_URL").unwrap())
-            .await
-            .unwrap();
+        let pool = disposable_pool().await;
         let id = format!("k2-lock-{}", uuid::Uuid::new_v4());
         let owner = crate::db::users::create_user(&pool, &id, "test-only", "user")
             .await
@@ -851,11 +735,7 @@ mod tests {
     }
 
     async fn disposable_pool() -> PgPool {
-        let url = std::env::var("DATABASE_URL")
-            .or_else(|_| std::env::var("TEST_DATABASE_URL"))
-            .expect("set disposable test DATABASE_URL");
-        std::env::set_var("DATABASE_URL", &url);
-        assert_eq!(crate::migrate::execute_migrate().await, 0);
+        let url = std::env::var("TEST_DATABASE_URL").expect("set harness TEST_DATABASE_URL");
         PgPool::connect(&url)
             .await
             .expect("connect disposable test database")
@@ -934,5 +814,4 @@ mod tests {
         assert_eq!(pending_row["status"], "rejected");
         assert_eq!(pending_row["rejectionReason"], "duplicate");
     }
-
 }

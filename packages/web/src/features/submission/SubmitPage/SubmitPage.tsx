@@ -31,7 +31,6 @@ import { useTranslation } from "react-i18next"
 import {
   prepareSubmission,
   SUBMISSION_ACK_MS,
-  submitStillAwaiting,
   type SubmissionAttempt,
 } from "./submitAttempt"
 import RevealSection from "./RevealSection"
@@ -100,36 +99,42 @@ const SubmitInner = ({ onReset }: SubmitInnerProps) => {
   // WP-17 — optional public topic category; sibling of the question (not nested
   // in it). "" means "no category" and is simply omitted from the payload.
   const [category, setCategory] = useState<SubmissionCategory | "">("")
-  const [status, setStatus] = useState<"idle" | "success">("idle")
+  const [status, setStatus] = useState<"idle" | "awaiting" | "retry" | "success">("idle")
   const [fieldError, setFieldError] = useState<string | null>(null)
   const [invalidTarget, setInvalidTarget] = useState<InvalidTarget | null>(null)
-  const [awaiting, setAwaiting] = useState(false)
   const attemptRef = useRef<SubmissionAttempt | null>(null)
+  const awaiting = status === "awaiting"
 
   const isSlider = currentQuestion.type === "slider"
   const isTypeAnswer = currentQuestion.type === "type-answer"
   const isSentenceBuilder = currentQuestion.type === "sentence-builder"
 
-  useEvent(EVENTS.MANAGER.SUBMIT_SUCCESS, () => {
-    setAwaiting(false)
+  useEvent(EVENTS.MANAGER.SUBMIT_SUCCESS, (reply) => {
+    if (!attemptRef.current || reply?.id !== attemptRef.current.id) return
+    attemptRef.current = null
     setStatus("success")
   })
 
-  useEvent(EVENTS.MANAGER.SUBMISSION_ERROR, (message) => {
-    setAwaiting(false)
+  useEvent(EVENTS.MANAGER.SUBMISSION_ERROR, (message: string, id?: string) => {
+    if (!attemptRef.current || id !== attemptRef.current.id) return
+    setStatus("retry")
     toast.error(t(message))
   })
 
-  // A dropped socket answer (network change) must not leave the button dead.
-  // The stored attempt keeps its id, so the next click of unchanged fields retries it.
+  // A dropped socket reply must not leave the form disabled.
   useEffect(() => {
     if (!awaiting) return
-    const started = Date.now()
     const timer = window.setTimeout(() => {
-      setAwaiting(submitStillAwaiting(Date.now() - started))
+      setStatus((current) => current === "awaiting" ? "retry" : current)
     }, SUBMISSION_ACK_MS)
     return () => window.clearTimeout(timer)
   }, [awaiting])
+
+  const send = (attempt: SubmissionAttempt) => {
+    attemptRef.current = attempt
+    setStatus("awaiting")
+    socket.emit(EVENTS.MANAGER.SUBMIT_QUESTION, attempt)
+  }
 
   const handleSubmit = () => {
     const { id: _id, ...rest } = currentQuestion
@@ -141,7 +146,6 @@ const SubmitInner = ({ onReset }: SubmitInnerProps) => {
       question,
       // WP-17 — include the optional category only when chosen.
       ...(category ? { category } : {}),
-      previous: attemptRef.current,
     })
 
     if (!prepared.ok) {
@@ -177,11 +181,9 @@ const SubmitInner = ({ onReset }: SubmitInnerProps) => {
       return
     }
 
-    attemptRef.current = prepared.attempt
     setFieldError(null)
     setInvalidTarget(null)
-    setAwaiting(true)
-    socket.emit(EVENTS.MANAGER.SUBMIT_QUESTION, prepared.body)
+    send(prepared.body)
   }
 
   const handleReset = () => {
@@ -190,7 +192,6 @@ const SubmitInner = ({ onReset }: SubmitInnerProps) => {
     setStatus("idle")
     setFieldError(null)
     setInvalidTarget(null)
-    setAwaiting(false)
     attemptRef.current = null
     onReset()
   }
@@ -207,6 +208,7 @@ const SubmitInner = ({ onReset }: SubmitInnerProps) => {
   }
 
   const nameInvalid = invalidTarget === "name"
+  const retry = status === "retry" ? attemptRef.current : null
 
   if (status === "success") {
     return (
@@ -407,6 +409,16 @@ const SubmitInner = ({ onReset }: SubmitInnerProps) => {
           {awaiting && <Loader className="size-5 text-white" />}
           <span>{t("submit:form.submitButton")}</span>
         </Button>
+        {retry && (
+          <Button
+            onClick={() => send(retry)}
+            variant="secondary"
+            className="mt-2 min-h-11 w-full rounded-xl xl:mx-auto xl:block xl:max-w-lg"
+            size="md"
+          >
+            {t("submit:form.retryButton")}
+          </Button>
+        )}
       </div>
     </motion.section>
   )

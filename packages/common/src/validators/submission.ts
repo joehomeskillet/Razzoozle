@@ -8,11 +8,11 @@ const storedCategoryValidator = z
   .string()
   .refine((category) => [...category].length <= 50, "errors:submission.invalid")
 
-// submissions.id is the safe_id primary key (VARCHAR(100), [A-Za-z0-9_-]).
+// Leave room for the REST prefix and the recipient's i64 in safe_id (VARCHAR(100)).
 const clientSubmissionId = z
   .string()
   .regex(/^[A-Za-z0-9_-]+$/, "errors:submission.invalid")
-  .refine((id) => id.length <= 100, "errors:submission.invalid")
+  .refine((id) => id.length <= 74, "errors:submission.invalid")
 
 // Matches POST /api/submit/:token (sender_is_valid in rust/server/src/http/submit.rs).
 export const submissionValidator = z.object({
