@@ -172,7 +172,7 @@ async function run() {
       throw new Error(`Could not find Users nav entry: ${usersNavClicked}`);
     }
 
-    await waitForTestId(page, 'users-search', { timeout: 15_000 });
+    await page.waitForSelector('#users-search', { timeout: 15_000 });
 
     // Prefer exact self-row selection control; fall back to any row showing username.
     const selectId = `user-select-${self.me.id}`;

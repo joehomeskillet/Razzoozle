@@ -633,7 +633,7 @@ test("LowLatencyHealth popover: exposes aria-expanded, closes on Escape and outs
   await page.waitForTimeout(50)
   await page.evaluate(() => window.__fireHealth())
 
-  const healthTrigger = page.getByRole("button", { name: /Low-Latency/i })
+  const healthTrigger = page.getByRole("button", { name: /Schnellmodus/i })
   await expect(healthTrigger).toBeVisible()
   await healthTrigger.focus()
   await page.keyboard.press("Enter")
