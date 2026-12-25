@@ -138,10 +138,10 @@ export function HotspotImage({
         })}
         data-testid={isSolo ? "solo-hotspot-image" : "hotspot-image"}
         className={clsx(
-          `min-h-[min(56.25vw,5rem,45vh)] basis-[min(56.25vw,45vh,max(5rem,100vh-31rem))] sm:basis-[min(56.25vw,45vh,max(5rem,100vh-35rem))]
-           supports-[width:1cqw]:supports-[height:1dvh]:min-h-[min(56.25cqw,5rem,45dvh)]
-           supports-[width:1cqw]:supports-[height:1dvh]:basis-[min(56.25cqw,45dvh,max(5rem,100dvh-31rem))]
-           supports-[width:1cqw]:supports-[height:1dvh]:sm:basis-[min(56.25cqw,45dvh,max(5rem,100dvh-35rem))]
+          `min-h-[min(56.25vw,9rem,45vh)] basis-[min(56.25vw,45vh,max(9rem,100vh-31rem))] sm:basis-[min(56.25vw,45vh,max(9rem,100vh-35rem))]
+           supports-[width:1cqw]:supports-[height:1dvh]:min-h-[min(56.25cqw,9rem,45dvh)]
+           supports-[width:1cqw]:supports-[height:1dvh]:basis-[min(56.25cqw,45dvh,max(9rem,100dvh-31rem))]
+           supports-[width:1cqw]:supports-[height:1dvh]:sm:basis-[min(56.25cqw,45dvh,max(9rem,100dvh-35rem))]
            shrink self-center supports-[height:1dvh]:w-auto`,
           "peer relative aspect-video w-full overflow-hidden rounded-[var(--radius-theme)] border border-[var(--border-hairline)] shadow-[var(--shadow-flat)]",
           "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]",

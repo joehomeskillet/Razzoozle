@@ -3323,6 +3323,9 @@ test.describe("FX5 phone solo layout & focus ring checks", () => {
           await expect.poll(() =>
             page.getByTestId("solo-hotspot-image").locator("img").evaluate((el: HTMLImageElement) => el.naturalWidth),
           ).toBe(1600)
+          // A picture has to stay big enough to aim at. Below 600px height the arrows need a scroll.
+          expect((await box(page.getByTestId("solo-hotspot-image"))).height).toBeGreaterThanOrEqual(143)
+          if (viewport.height < 600) continue
         }
         const actionRow = page.getByTestId("stage-action-row")
         const rowBox = await box(actionRow)
