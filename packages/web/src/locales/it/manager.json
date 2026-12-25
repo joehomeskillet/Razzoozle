@@ -798,7 +798,7 @@
     "reset": "Ripristina valori predefiniti",
     "resetDone": "Valori predefiniti ripristinati",
     "resetTitle": "Ripristinare gli obiettivi?",
-    "resetDescription": "Soglie, nomi, descrizioni e punti bonus tornano ai valori predefiniti. Gli obiettivi disattivati vengono riattivati e la modifica viene salvata.",
+    "resetDescription": "Le soglie tornano ai valori predefiniti e gli obiettivi disattivati vengono riattivati. I nomi, le descrizioni e i punti bonus personalizzati vengono mantenuti. La modifica viene salvata.",
     "thresholdHint": {
       "lastPercent": "Ultimi % del tempo",
       "maxMs": "Tempo di risposta max (ms)",

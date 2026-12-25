@@ -715,7 +715,7 @@
     "reset": "Auf Standard zurücksetzen",
     "resetDone": "Auf Standard zurückgesetzt",
     "resetTitle": "Achievements zurücksetzen?",
-    "resetDescription": "Schwellenwerte, Namen, Beschreibungen und Bonuspunkte werden auf die Standardwerte gesetzt. Deaktivierte Achievements werden wieder aktiviert und die Änderung wird gespeichert.",
+    "resetDescription": "Die Schwellenwerte werden auf die Standardwerte gesetzt und deaktivierte Achievements wieder aktiviert. Eigene Namen, Beschreibungen und Bonuspunkte bleiben erhalten. Die Änderung wird gespeichert.",
     "thresholdHint": {
       "lastPercent": "Letzte % des Zeitfensters",
       "maxMs": "Maximale Antwortzeit (ms)",

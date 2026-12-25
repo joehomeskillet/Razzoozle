@@ -1,9 +1,6 @@
 import { readFileSync } from "node:fs"
 import { fileURLToPath } from "node:url"
-import {
-  ACHIEVEMENTS_REGISTRY,
-  TIER_BONUS_DEFAULT,
-} from "@razzoozle/common/achievements"
+import { ACHIEVEMENTS_REGISTRY } from "@razzoozle/common/achievements"
 import { EVENTS } from "@razzoozle/common/constants"
 import AlertDialog from "@razzoozle/web/components/AlertDialog"
 import Button from "@razzoozle/web/components/Button"
@@ -227,14 +224,14 @@ describe("destructive resets wait for AlertDialog", () => {
     )
   })
 
-  it("sends empty names and descriptions so stored achievement text is cleared", () => {
+  it("resets thresholds and activation while preserving achievement copy and bonuses", () => {
     mocks.achievements = [
       {
-        id: "first_correct",
+        id: "streak_3",
         enabled: false,
         name: "Pokal",
         description: "Alt",
-        threshold: null,
+        threshold: 12,
         bonus: 999,
       },
     ]
@@ -258,16 +255,15 @@ describe("destructive resets wait for AlertDialog", () => {
         { name?: string; description?: string; enabled?: boolean; bonus?: number }
       >
     }
-    expect(JSON.stringify(wire.config.first_correct)).toContain('"name":""')
-    expect(JSON.stringify(wire.config.first_correct)).toContain('"description":""')
-    expect(JSON.stringify(wire)).not.toContain("Pokal")
+    expect(wire.config.streak_3).toEqual({ enabled: true, threshold: 3 })
 
     for (const entry of ACHIEVEMENTS_REGISTRY) {
       const row = wire.config[entry.id]
-      expect(row?.name, entry.id).toBe("")
-      expect(row?.description, entry.id).toBe("")
-      expect(row?.enabled, entry.id).toBe(true)
-      expect(row?.bonus, entry.id).toBe(TIER_BONUS_DEFAULT[entry.tier])
+      expect(row).toEqual(
+        "threshold" in entry
+          ? { enabled: true, threshold: entry.threshold.default }
+          : { enabled: true },
+      )
     }
   })
 
@@ -304,12 +300,12 @@ describe("destructive resets wait for AlertDialog", () => {
 })
 
 const RESET_COPY: Record<string, string[]> = {
-  de: ["Schwellenwerte", "Namen", "Beschreibungen", "Bonuspunkte", "Deaktivierte"],
-  en: ["Thresholds", "names", "descriptions", "bonus", "Disabled"],
-  es: ["umbrales", "nombres", "descripciones", "bonificación", "desactivados"],
-  fr: ["seuils", "noms", "descriptions", "bonus", "désactivés"],
-  it: ["Soglie", "nomi", "descrizioni", "bonus", "disattivati"],
-  zh: ["阈值", "名称", "描述", "奖励", "停用"],
+  de: ["Schwellenwerte", "Namen", "Beschreibungen", "Bonuspunkte", "deaktivierte", "bleiben erhalten"],
+  en: ["Thresholds", "names", "descriptions", "bonus", "disabled", "are preserved"],
+  es: ["umbrales", "nombres", "descripciones", "bonificación", "desactivados", "Se conservan"],
+  fr: ["seuils", "noms", "descriptions", "bonus", "désactivés", "sont conservés"],
+  it: ["soglie", "nomi", "descrizioni", "bonus", "disattivati", "vengono mantenuti"],
+  zh: ["阈值", "名称", "描述", "奖励", "停用", "将保留"],
 }
 
 function managerCopy(locale: string): { achievementsConfig: { resetDescription: string } } {
@@ -323,203 +319,8 @@ function managerCopy(locale: string): { achievementsConfig: { resetDescription: 
   ) as { achievementsConfig: { resetDescription: string } }
 }
 
-type FocusDoc = { activeElement: FocusNode | null }
-
-class FocusNode {
-  isConnected = true
-  disabled = false
-  tabIndex = 0
-  parentElement: FocusNode | null = null
-  children: FocusNode[] = []
-  ownerDocument: FocusDoc
-  focusCount = 0
-
-  constructor(doc: FocusDoc) {
-    this.ownerDocument = doc
-  }
-
-  getAttribute(): string | null {
-    return null
-  }
-
-  focus(): void {
-    // A disabled control refuses focus, same as a browser button.
-    if (this.disabled || this.tabIndex < 0) return
-    this.focusCount += 1
-    this.ownerDocument.activeElement = this
-  }
-
-  addEventListener(): void {}
-
-  removeEventListener(): void {}
-
-  dispatchEvent(): boolean {
-    return false
-  }
-
-  querySelectorAll(): FocusNode[] {
-    return this.children.flatMap((child) => [child, ...child.querySelectorAll()])
-  }
-}
-
-function installFocusDom() {
-  const doc: FocusDoc = { activeElement: null }
-  const previousDocument = globalThis.document
-  const previousElement = globalThis.HTMLElement
-  globalThis.HTMLElement = FocusNode as unknown as typeof HTMLElement
-  globalThis.document = doc as unknown as Document
-
-  const node = () => new FocusNode(doc)
-  return {
-    doc,
-    node,
-    field(): FocusNode {
-      const input = node()
-      doc.activeElement = input
-      return input
-    },
-    group(children: FocusNode[]): FocusNode {
-      const parent = node()
-      parent.children = children
-      for (const child of children) child.parentElement = parent
-      return parent
-    },
-    restore() {
-      globalThis.document = previousDocument
-      globalThis.HTMLElement = previousElement
-    },
-  }
-}
-
-function clickTarget(onClick: unknown, currentTarget: FocusNode): void {
-  if (typeof onClick !== "function") throw new Error("Expected a click handler")
-  ;(onClick as (event: { currentTarget: EventTarget | null }) => void)({
-    currentTarget,
-  })
-}
-
-async function flushFocusRestore(): Promise<void> {
-  await new Promise((resolve) => setTimeout(resolve, 0))
-}
-
-describe("reset dialogs return focus and name every consequence", () => {
-  beforeEach(() => {
-    mocks.emit.mockClear()
-    mocks.setTheme.mockClear()
-    mocks.achievements = []
-    i18n.t = (key: string, options?: { defaultValue?: string }) =>
-      options?.defaultValue ?? key
-  })
-
-  async function openWithMouse(
-    render: () => ReactNode,
-    open: (tree: ReactNode, resetButton: FocusNode) => void,
-    title: string,
-  ) {
-    const dom = installFocusDom()
-    const field = dom.field()
-    const resetButton = dom.node()
-    dom.group([dom.node(), resetButton])
-    try {
-      const closed = render()
-      open(closed, resetButton)
-      const dialog = propsOf(render(), AlertDialog, (item) => item.title === title)
-      expect(dialog.open).toBe(true)
-      if (!dialog.onOpenChange) throw new Error("missing onOpenChange")
-      dialog.onOpenChange(false)
-      await flushFocusRestore()
-      expect(dom.doc.activeElement).toBe(resetButton)
-      expect(field.focusCount).toBe(0)
-      expect(mocks.emit).not.toHaveBeenCalled()
-      expect(mocks.setTheme).not.toHaveBeenCalled()
-    } finally {
-      dom.restore()
-    }
-  }
-
-  it("returns focus to the clicked skeleton control, not the field the pointer left focused", async () => {
-    const render = mount(() => ConfigSkeleton())
-    await openWithMouse(
-      render,
-      (tree, resetButton) => {
-        clickTarget(
-          findAll(tree, Button).find((button) => button.variant === "danger")?.onClick,
-          resetButton,
-        )
-      },
-      "manager:skeleton.reset.title",
-    )
-  })
-
-  it("focuses the nearest enabled control when the skeleton reset button is waiting on the server", async () => {
-    const dom = installFocusDom()
-    const render = mount(() => ConfigSkeleton())
-    const field = dom.field()
-    const exportButton = dom.node()
-    const importButton = dom.node()
-    const resetButton = dom.node()
-    dom.group([exportButton, importButton, resetButton])
-    try {
-      let tree = render()
-      clickTarget(
-        findAll(tree, Button).find((button) => button.variant === "danger")?.onClick,
-        resetButton,
-      )
-      tree = render()
-      const dialog = propsOf(
-        tree,
-        AlertDialog,
-        (item) => item.title === "manager:skeleton.reset.title",
-      )
-      dialog.onConfirm()
-      tree = render()
-      resetButton.disabled = Boolean(
-        findAll(tree, Button).find((button) => button.variant === "danger")?.disabled,
-      )
-      expect(resetButton.disabled).toBe(true)
-      dialog.onOpenChange?.(false)
-      await flushFocusRestore()
-      expect(dom.doc.activeElement).toBe(importButton)
-      expect(resetButton.focusCount).toBe(0)
-      expect(field.focusCount).toBe(0)
-    } finally {
-      dom.restore()
-    }
-  })
-
-  it("returns focus to the clicked achievement control, not the field the pointer left focused", async () => {
-    const render = mount(() => ConfigAchievements())
-    await openWithMouse(
-      render,
-      (tree, resetButton) => {
-        clickTarget(
-          propsOf(tree, ActionFooterCompact).actions.find(
-            (action) => action.key === "achievements-reset",
-          )?.onClick,
-          resetButton,
-        )
-      },
-      "manager:achievementsConfig.resetTitle",
-    )
-  })
-
-  it("returns focus to the clicked animated-css control, not the field the pointer left focused", async () => {
-    const render = mount(() => ConfigDev())
-    await openWithMouse(
-      render,
-      (tree, resetButton) => {
-        clickTarget(
-          propsOf(tree, ActionFooterCompact).actions.find(
-            (action) => action.key === "dev-reset",
-          )?.onClick,
-          resetButton,
-        )
-      },
-      "dev.animatedCss.resetTitle",
-    )
-  })
-
-  it("shows that reset re-enables achievements and overwrites bonuses", () => {
+describe("achievement reset dialog copy", () => {
+  it("describes which achievement settings are preserved", () => {
     for (const [locale, markers] of Object.entries(RESET_COPY)) {
       const description = managerCopy(locale).achievementsConfig.resetDescription
       for (const marker of markers) {

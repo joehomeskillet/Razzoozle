@@ -37,7 +37,7 @@ const ACHIEVEMENTS_SAVE_TOAST_ID = "achievements-config-save"
  * names, descriptions, and numeric thresholds. Initial values come from
  * useConfig().achievements (server-merged). Emits SET_ACHIEVEMENTS_CONFIG
  * with the full current state on save. "Auf Standard zurücksetzen" asks for
- * confirmation, then resets all rows to registry defaults and emits that.
+ * confirmation, then resets activation and thresholds to registry defaults.
  */
 const ConfigAchievements = () => {
   const { socket } = useSocket()
@@ -64,22 +64,6 @@ const ConfigAchievements = () => {
     }
     return result
   }, [config.achievements])
-
-  /** Registry defaults — used by "Auf Standard zurücksetzen" */
-  const buildDefaults = (): LocalState => {
-    const result = {} as LocalState
-    for (const entry of ACHIEVEMENTS_REGISTRY) {
-      const thresholdDef = "threshold" in entry ? entry.threshold : undefined
-      result[entry.id as AchievementId] = {
-        enabled: true,
-        name: "",
-        description: "",
-        threshold: thresholdDef !== undefined ? thresholdDef.default : null,
-        bonus: TIER_BONUS_DEFAULT[entry.tier],
-      }
-    }
-    return result
-  }
 
   const [local, setLocal] = useState<LocalState>(buildInitial)
   const [saved, setSaved] = useState(false)
@@ -152,19 +136,15 @@ const ConfigAchievements = () => {
   }
 
   const handleReset = () => {
-    const defaults = buildDefaults()
+    const defaults = { ...local }
+    const config = Object.fromEntries(ACHIEVEMENTS_REGISTRY.map((entry) => {
+      const threshold = "threshold" in entry ? entry.threshold.default : null
+      defaults[entry.id] = { ...local[entry.id], enabled: true, threshold }
+      return [entry.id, { enabled: true, threshold: threshold ?? undefined }]
+    }))
     resetDraft.current = { defaults, draft: resetDraft.current?.draft ?? local }
     setLocal(defaults)
     setSaved(false)
-    const config = buildConfigPatch(defaults)
-    // Empty text must be sent. `buildConfigPatch` drops "" (partial saves keep
-    // stored copy via SQL COALESCE); a reset has to clear names and descriptions.
-    for (const entry of ACHIEVEMENTS_REGISTRY) {
-      const row = config[entry.id]
-      if (!row) continue
-      row.name = ""
-      row.description = ""
-    }
     socket.emit(EVENTS.MANAGER.SET_ACHIEVEMENTS_CONFIG, { config })
     toast.success(
       t("manager:achievementsConfig.resetDone"),

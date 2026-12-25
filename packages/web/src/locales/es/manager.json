@@ -798,7 +798,7 @@
     "reset": "Restablecer valores predeterminados",
     "resetDone": "Valores predeterminados restablecidos",
     "resetTitle": "¿Restablecer logros?",
-    "resetDescription": "Los umbrales, nombres, descripciones y puntos de bonificación vuelven a los valores predeterminados. Los logros desactivados se vuelven a activar y el cambio se guarda.",
+    "resetDescription": "Los umbrales vuelven a sus valores predeterminados y se reactivan los logros desactivados. Se conservan los nombres, las descripciones y los puntos de bonificación personalizados. El cambio se guarda.",
     "thresholdHint": {
       "lastPercent": "Último % del tiempo",
       "maxMs": "Tiempo máx. de respuesta (ms)",

@@ -253,6 +253,51 @@ test.describe("keyboard", () => {
       await expectFocusRing(editor)
     }
   })
+
+  for (const [tab, triggerId] of [
+    ["dev", "dev-reset-btn"],
+    ["achievements", "achievements-reset-btn"],
+    ["dev", null],
+  ] as const) {
+    test(`returns focus to the ${triggerId ?? "skeleton reset"} button after a pointer click`, async ({ page }) => {
+      await openTab(page, tab)
+      const trigger = triggerId
+        ? page.getByTestId(triggerId)
+        : page.getByRole("button", { name: "Alle Skripte zurücksetzen" })
+      const previous = tab === "dev"
+        ? page.getByPlaceholder(/Custom CSS/)
+        : page.getByRole("spinbutton").first()
+
+      await previous.focus()
+      // Reproduce browsers that leave the previously focused field active on mouse clicks.
+      await trigger.evaluate((button) => {
+        button.addEventListener("mousedown", (event) => event.preventDefault(), { once: true })
+      })
+      await trigger.click()
+      await expect(page.getByRole("alertdialog")).toBeVisible()
+      await page.keyboard.press("Escape")
+      await expect(page.getByRole("alertdialog")).toBeHidden()
+      await expect(trigger).toBeFocused()
+    })
+  }
+
+  test("focuses the import button while a confirmed skeleton reset is pending", async ({ page }) => {
+    await openTab(page, "dev")
+    const editor = page.getByPlaceholder(/Custom CSS/)
+    await editor.fill("body {}")
+    await page.getByRole("button", { name: "Alle Skripte zurücksetzen" }).click()
+    const dialog = page.getByRole("alertdialog")
+    await dialog.getByRole("button", { name: "Reset", exact: true }).click()
+
+    await expect(dialog).toBeHidden()
+    await expect(page.getByRole("button", { name: "Zurücksetzen...", exact: true })).toBeDisabled()
+    await expect(page.getByRole("button", { name: "Import (ZIP)" })).toBeFocused()
+    await expect(editor).toHaveValue("body {}")
+
+    await serverEvent(page, "manager:resetSkeletonSuccess", "")
+    await expect(editor).toHaveValue("")
+    await expect(page.getByRole("button", { name: "Alle Skripte zurücksetzen" })).toBeEnabled()
+  })
 })
 
 test.describe("game theme stays out of the console", () => {

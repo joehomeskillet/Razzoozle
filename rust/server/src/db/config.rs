@@ -510,30 +510,22 @@ pub async fn update_game_config(
         .map_err(|e| e.to_string())
 }
 
-/// Text bound into `achievements_config.name` / `description`.
-///
-/// `Some("")` is an explicit clear (reset). `None` means the key was absent,
-/// and the UPSERT `COALESCE` keeps the stored value. JSON null is not a clear.
-pub(crate) fn achievement_text_bind(value: Option<&serde_json::Value>) -> Option<&str> {
-    match value {
-        Some(serde_json::Value::String(text)) => Some(text.as_str()),
-        _ => None,
-    }
-}
-
-/// Column value after `COALESCE(EXCLUDED.text, achievements_config.text)`.
-/// A reset patch that binds `""` replaces stored custom text; a partial save
-/// that omits the key keeps it. The UPSERT uses that COALESCE; this is the
-/// same rule, checked without a database.
 #[cfg(test)]
-pub(crate) fn achievement_text_after_upsert(
-    stored: Option<&str>,
-    patch_value: Option<&serde_json::Value>,
-) -> Option<String> {
-    match achievement_text_bind(patch_value) {
-        Some(next) => Some(next.to_string()),
-        None => stored.map(str::to_string),
-    }
+pub(crate) async fn test_config_pg_pool() -> PgPool {
+    use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
+
+    let socket = std::env::var_os("RZZ_TEST_PG_SOCKET").expect("set the isolated test socket");
+    assert!(std::path::Path::new(&socket).is_absolute());
+    let options = PgConnectOptions::new_without_pgpass()
+        .socket(socket)
+        .port(55432)
+        .username("d3_test")
+        .database("postgres");
+    PgPoolOptions::new()
+        .max_connections(1)
+        .connect_with(options)
+        .await
+        .expect("connect to isolated PostgreSQL")
 }
 
 /// Update achievements config with a partial patch. Deep-merges by id.
@@ -556,10 +548,8 @@ pub async fn update_achievements_config(
     // Iterate over each achievement id in the patch
     for (id, override_val) in patch_obj {
         let enabled = override_val.get("enabled").and_then(|v| v.as_bool());
-        // "" must stay a bound string. COALESCE only keeps the stored text when
-        // the parameter is NULL (key omitted), which is what a reset must not do.
-        let name = achievement_text_bind(override_val.get("name"));
-        let description = achievement_text_bind(override_val.get("description"));
+        let name = override_val.get("name").and_then(|v| v.as_str());
+        let description = override_val.get("description").and_then(|v| v.as_str());
         let threshold = override_val
             .get("threshold")
             .and_then(|v| v.as_i64())
@@ -708,38 +698,47 @@ mod tests {
         assert!(update_game_config(&None, &patch).await.is_err());
     }
 
-    #[test]
-    fn reset_empty_text_clears_stored_achievement_copy() {
-        let stored_name = "Pokal";
-        let stored_description = "Drei Siege in Folge";
-        let reset = serde_json::json!({
-            "enabled": true,
-            "name": "",
-            "description": "",
-            "bonus": 50
-        });
+    #[tokio::test]
+    #[ignore = "requires an isolated PostgreSQL socket in RZZ_TEST_PG_SOCKET"]
+    async fn achievement_reset_preserves_copy_and_bonus_in_postgres() {
+        let pool = test_config_pg_pool().await;
+        sqlx::query(
+            "CREATE TEMP TABLE achievements_config (
+                id text PRIMARY KEY, enabled boolean, name varchar(100),
+                description text, threshold integer, bonus integer
+            )",
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+        let pool = Some(pool);
+        update_achievements_config(
+            &pool,
+            &serde_json::json!({
+                "streak_3": {
+                    "enabled": false, "name": "Pokal", "description": "Drei Siege in Folge",
+                    "threshold": 12, "bonus": 999
+                }
+            }),
+        )
+        .await
+        .unwrap();
+        update_achievements_config(
+            &pool,
+            &serde_json::json!({
+                "streak_3": {"enabled": true, "threshold": 3}
+            }),
+        )
+        .await
+        .unwrap();
 
-        assert_eq!(
-            achievement_text_after_upsert(Some(stored_name), reset.get("name")).as_deref(),
-            Some("")
-        );
-        assert_eq!(
-            achievement_text_after_upsert(Some(stored_description), reset.get("description"))
-                .as_deref(),
-            Some("")
-        );
-
-        // A partial save that does not mention the text columns must not wipe them.
-        let partial = serde_json::json!({ "enabled": false, "bonus": 10 });
-        assert_eq!(
-            achievement_text_after_upsert(Some(stored_name), partial.get("name")).as_deref(),
-            Some(stored_name)
-        );
-        assert_eq!(
-            achievement_text_after_upsert(Some(stored_description), partial.get("description"))
-                .as_deref(),
-            Some(stored_description)
-        );
+        let rows = get_achievements(&pool).await;
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0]["enabled"], true);
+        assert_eq!(rows[0]["threshold"], 3);
+        assert_eq!(rows[0]["name"], "Pokal");
+        assert_eq!(rows[0]["description"], "Drei Siege in Folge");
+        assert_eq!(rows[0]["bonus"], 999);
     }
 
     #[tokio::test]
