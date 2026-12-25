@@ -107,7 +107,8 @@
     "step": "Schritt",
     "unit": "Einheit",
     "unitPlaceholder": "z.B. kWh",
-    "offGridHint": "Keine wählbare Antwort trifft den Zielwert genau. {{value}} liegt so nah wie möglich am Zielwert."
+    "offGridHint": "Keine wählbare Antwort trifft den Zielwert genau. {{value}} liegt so nah wie möglich am Zielwert.",
+    "acceptedRange": "Gilt als richtig: {{min}} bis {{max}}"
   },
   "multipleSelect": {
     "submitButton": "Antworten abschicken",

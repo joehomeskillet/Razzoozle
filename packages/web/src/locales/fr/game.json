@@ -30,7 +30,7 @@
   "resultBehind": ", derrière ",
   "resultTop": "Tu es à la ",
   "startGame": "Démarrer la partie",
-  "usernamePlaceholder": "Pseudo",
+  "usernamePlaceholder": "Ton nom",
   "waitingForAnswers": "En attente des réponses des joueurs",
   "waitingForPlayers": "En attente des joueurs",
   "waitingToContinue": "La suite arrive bientôt",
@@ -163,7 +163,7 @@
     },
     "perfect_round": {
       "name": "Tour parfait",
-      "desc": "Tour impeccable."
+      "desc": "Tu as bien répondu à cinq questions de suite."
     },
     "streak_10": {
       "name": "Série de dix",
@@ -756,8 +756,8 @@
   },
   "reveal": {
     "correctAnswer": "Bonne réponse",
-    "yourAnswer": "Ta réponse",
-    "yourValue": "Ta valeur",
+    "yourAnswer": "Ta réponse : {{answer}}",
+    "yourValue": "Ta valeur : {{value}}",
     "correctValue": "Bonne valeur",
     "noAnswer": "Aucune réponse envoyée"
   },
@@ -824,7 +824,7 @@
     "reveal": "Zone correcte",
     "correct": "Touché !",
     "incorrect": "Raté",
-    "correctLocation": "Bonne position",
+    "correctLocation": "Voici le bon endroit",
     "markedOnScreen": "Les cibles sont aussi indiquées sur le grand écran."
   },
   "study": {

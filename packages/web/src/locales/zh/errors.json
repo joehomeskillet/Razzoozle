@@ -35,7 +35,7 @@
     "managerDisconnected": "主持人已断开连接",
     "noPlayersConnected": "没有玩家连接",
     "notFound": "未找到游戏",
-    "playerAlreadyConnected": "玩家已连接",
+    "playerAlreadyConnected": "这台设备已加入游戏。请输入之前用过的名字。",
     "serverBusy": "服务器繁忙，请稍后再试",
     "commandOutdated": "未执行：游戏已经进入其他环节。",
     "createLimit": "你在短时间内创建了很多游戏。{{minutes}} 分钟后可以创建下一个。",

@@ -30,7 +30,7 @@
     "managerDisconnected": "Le manager s'est déconnecté",
     "noPlayersConnected": "Aucun joueur connecté",
     "notFound": "Partie introuvable",
-    "playerAlreadyConnected": "Ce joueur est déjà connecté",
+    "playerAlreadyConnected": "Cet appareil est déjà dans la partie. Saisis le même nom qu’avant.",
     "serverBusy": "Le serveur est occupé. Réessaie plus tard.",
     "commandOutdated": "Action non exécutée : le jeu est déjà passé à autre chose.",
     "createLimit": "Tu as ouvert beaucoup de parties en peu de temps. Tu pourras ouvrir la prochaine dans {{minutes}} min.",

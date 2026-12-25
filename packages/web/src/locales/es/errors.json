@@ -30,7 +30,7 @@
     "managerDisconnected": "El administrador se ha desconectado",
     "noPlayersConnected": "No hay jugadores conectados",
     "notFound": "Partida no encontrada",
-    "playerAlreadyConnected": "El jugador ya está conectado",
+    "playerAlreadyConnected": "Este dispositivo ya está en la partida. Escribe el mismo nombre que antes.",
     "serverBusy": "Servidor ocupado, inténtalo más tarde",
     "commandOutdated": "No se ha ejecutado: la partida ya está en otro punto.",
     "createLimit": "Has abierto muchas partidas en poco tiempo. Podrás abrir la siguiente en {{minutes}} min.",

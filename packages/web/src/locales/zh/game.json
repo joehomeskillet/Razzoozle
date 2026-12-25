@@ -37,7 +37,7 @@
     "streakValue": "+{{percent}}%"
   },
   "usernameLabel": "昵称",
-  "usernamePlaceholder": "在此输入用户名",
+  "usernamePlaceholder": "你的名字",
   "usernameRequired": "请输入名字",
   "waitingForAnswers": "等待玩家作答",
   "waitingForPlayers": "等待玩家",
@@ -162,7 +162,7 @@
     },
     "perfect_round": {
       "name": "完美一轮",
-      "desc": "本轮表现完美无瑕。"
+      "desc": "连续答对五道题。"
     },
     "streak_10": {
       "name": "十连击",
@@ -755,8 +755,8 @@
   },
   "reveal": {
     "correctAnswer": "正确答案",
-    "yourAnswer": "你的答案",
-    "yourValue": "你的值",
+    "yourAnswer": "你的答案：{{answer}}",
+    "yourValue": "你选的数值：{{value}}",
     "correctValue": "正确值",
     "noAnswer": "没有提交答案"
   },
@@ -822,7 +822,7 @@
     "reveal": "正确区域",
     "correct": "命中！",
     "incorrect": "未中",
-    "correctLocation": "正确位置",
+    "correctLocation": "正确位置在这里",
     "markedOnScreen": "大屏幕上也标出了目标位置。"
   },
   "study": {

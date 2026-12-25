@@ -29,7 +29,7 @@
   "resultBehind": ", dietro ",
   "resultTop": "Sei al ",
   "startGame": "Inizia il gioco",
-  "usernamePlaceholder": "Nome utente qui",
+  "usernamePlaceholder": "Il tuo nome",
   "waitingForAnswers": "In attesa delle risposte dei giocatori",
   "waitingForPlayers": "In attesa di giocatori",
   "waitingToContinue": "Si continua tra poco",
@@ -163,7 +163,7 @@
     },
     "perfect_round": {
       "name": "Turno perfetto",
-      "desc": "Turno impeccabile."
+      "desc": "Hai risposto bene a cinque domande di fila."
     },
     "streak_10": {
       "name": "Serie di dieci",
@@ -756,8 +756,8 @@
   },
   "reveal": {
     "correctAnswer": "Risposta corretta",
-    "yourAnswer": "La tua risposta",
-    "yourValue": "Il tuo valore",
+    "yourAnswer": "La tua risposta: {{answer}}",
+    "yourValue": "Il tuo valore: {{value}}",
     "correctValue": "Valore corretto",
     "noAnswer": "Nessuna risposta inviata"
   },
@@ -824,7 +824,7 @@
     "reveal": "Zona corretta",
     "correct": "Colpito!",
     "incorrect": "Mancato",
-    "correctLocation": "Posizione corretta",
+    "correctLocation": "Ecco il punto giusto",
     "markedOnScreen": "I bersagli sono indicati anche sullo schermo principale."
   },
   "study": {

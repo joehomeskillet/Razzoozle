@@ -38,7 +38,7 @@
     "streakValue": "+{{percent}}%"
   },
   "usernameLabel": "Nickname",
-  "usernamePlaceholder": "Username here",
+  "usernamePlaceholder": "Your name",
   "usernameRequired": "Please enter a name",
   "waitingForAnswers": "Waiting for the players to answer",
   "waitingForPlayers": "Waiting for players",
@@ -168,7 +168,7 @@
     },
     "perfect_round": {
       "name": "Perfect Round",
-      "desc": "Flawless round performance."
+      "desc": "Answered five questions in a row correctly."
     },
     "streak_10": {
       "name": "Ten-Streak",
@@ -756,8 +756,8 @@
   },
   "reveal": {
     "correctAnswer": "Correct answer",
-    "yourAnswer": "Your answer",
-    "yourValue": "Your value",
+    "yourAnswer": "Your answer: {{answer}}",
+    "yourValue": "Your value: {{value}}",
     "correctValue": "Correct value",
     "noAnswer": "No answer submitted"
   },
@@ -824,7 +824,7 @@
     "reveal": "Correct zone",
     "correct": "Hit!",
     "incorrect": "Miss",
-    "correctLocation": "Correct location",
+    "correctLocation": "Here is the correct spot",
     "markedOnScreen": "The targets are also marked on the main screen."
   },
   "study": {

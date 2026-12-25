@@ -118,7 +118,6 @@ const FONT_STACK =
   'system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif'
 
 // German thousands grouping for the points number.
-const POINTS_FMT = new Intl.NumberFormat("de-DE")
 
 // ─── Static mini-medallion (achievements row) ─────────────────────────────────
 // Renders AchievementBadge fully static (animated={false}) with literal-hex
@@ -432,7 +431,7 @@ const TrophySticker = ({
             fontVariantNumeric: "tabular-nums",
           }}
         >
-          {POINTS_FMT.format(points)}{" "}
+          {points}{" "}
           <span
             style={{
               fontSize: `${Math.round(pointsSize * 0.45)}px`,

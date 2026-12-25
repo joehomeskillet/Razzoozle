@@ -37,7 +37,7 @@
     "streakValue": "+{{percent}}%"
   },
   "usernameLabel": "Apodo",
-  "usernamePlaceholder": "Nombre de usuario aquí",
+  "usernamePlaceholder": "Tu nombre",
   "usernameRequired": "Introduce un nombre",
   "waitingForAnswers": "Esperando que los jugadores respondan",
   "waitingForPlayers": "Esperando jugadores",
@@ -168,7 +168,7 @@
     },
     "perfect_round": {
       "name": "Ronda perfecta",
-      "desc": "Desempeño perfecto en la ronda."
+      "desc": "Acertaste cinco preguntas seguidas."
     },
     "streak_10": {
       "name": "Racha de diez",
@@ -756,8 +756,8 @@
   },
   "reveal": {
     "correctAnswer": "Respuesta correcta",
-    "yourAnswer": "Tu respuesta",
-    "yourValue": "Tu valor",
+    "yourAnswer": "Tu respuesta: {{answer}}",
+    "yourValue": "Tu valor: {{value}}",
     "correctValue": "Valor correcto",
     "noAnswer": "No has enviado ninguna respuesta"
   },
@@ -824,7 +824,7 @@
     "reveal": "Zona correcta",
     "correct": "¡Acierto!",
     "incorrect": "Fallo",
-    "correctLocation": "Ubicación correcta",
+    "correctLocation": "Aquí está el lugar correcto",
     "markedOnScreen": "Los objetivos también están marcados en la pantalla principal."
   },
   "study": {

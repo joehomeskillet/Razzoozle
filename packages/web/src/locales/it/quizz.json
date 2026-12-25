@@ -107,7 +107,8 @@
     "step": "Passo",
     "unit": "Unità",
     "unitPlaceholder": "es. kWh",
-    "offGridHint": "Nessuna risposta selezionabile corrisponde esattamente al valore obiettivo. Con {{value}} ci si avvicina il più possibile."
+    "offGridHint": "Nessuna risposta selezionabile corrisponde esattamente al valore obiettivo. Con {{value}} ci si avvicina il più possibile.",
+    "acceptedRange": "Risposte accettate: da {{min}} a {{max}}"
   },
   "multipleSelect": {
     "submitButton": "Invia le risposte",

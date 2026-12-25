@@ -15,6 +15,13 @@ const TrophiesPage = () => {
         <div className="mx-auto w-full max-w-3xl px-4">
           <a
             href="/"
+            onClick={(event) => {
+              if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+              if (window.history.length <= 1 || !document.referrer.startsWith(`${window.location.origin}/`)) return
+
+              event.preventDefault()
+              window.history.back()
+            }}
             className="text-primary-readable focus-visible:ring-primary/40 mt-6 mb-2 inline-flex min-h-11 items-center gap-1 rounded text-sm font-semibold hover:underline focus-visible:ring-2 focus-visible:outline-none"
             aria-label={t("common:back", "Zurück")}
           >

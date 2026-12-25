@@ -161,16 +161,17 @@ describe("Result matching reveal", () => {
     expect(html).not.toContain('bg-[var(--state-wrong)]">Hund → Welpe')
   })
 
-  it("keeps a fully correct target list green while the reveal shows pairs", () => {
+  it("shows just the green solution pairs after a fully correct match", () => {
     answerState.submittedChunks = ["Welpe", "Fohlen", "Küken"]
 
     const html = renderResult({ correct: true, message: "game:correct" })
 
-    expect(html).toContain('bg-[var(--state-correct)]">Welpe')
-    expect(html).toContain('bg-[var(--state-correct)]">Fohlen')
-    expect(html).toContain('bg-[var(--state-correct)]">Küken')
+    expect(html).not.toContain("bg-[var(--state-correct)]")
     expect(html).not.toContain("bg-[var(--state-wrong)]")
-    expect(html).toContain("Hund → Welpe")
+    for (const pair of ["Hund → Welpe", "Pferd → Fohlen", "Huhn → Küken"]) {
+      expect(html).toContain(`>${pair}<`)
+    }
+    expect(html.match(/bg-state-correct-soft/g)).toHaveLength(3)
   })
 
   it("falls back to correctMatches when the pair count does not match", () => {

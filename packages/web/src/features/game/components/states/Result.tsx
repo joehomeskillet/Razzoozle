@@ -33,6 +33,7 @@ import clsx from "clsx"
 interface Props {
   audience?: "player" | "manager"
   data: CommonStatusDataMap["SHOW_RESULT"]
+  questionNumber?: number
 }
 
 // Stable empty fallback. Selecting `s.submittedChunks ?? []` INSIDE the Zustand
@@ -45,6 +46,7 @@ const tierSlots = { bronze: "tierBronze", silver: "tierSilver", gold: "tierGold"
 
 const Result = ({
   audience,
+  questionNumber,
   data: {
     correct,
     message,
@@ -105,6 +107,10 @@ const Result = ({
 
   // Hide points display for players only; managers/presenters always see them
   const showPoints = audience !== "player"
+  const showSubmittedComparison = audience !== "player" || !correct
+  // The server can append a unit to the numeric target.
+  const target = Number(correctAnswer?.split(" ", 1)[0])
+  const showNumericTarget = submittedNumber != null && Number.isFinite(target) && submittedNumber !== target
   const VerdictIcon = correct ? CricleCheck : CricleXmark
 
   // W1-D FIX 2: only show the place/rank label when the player actually scored
@@ -132,11 +138,16 @@ const Result = ({
   const playTier = useSfx(top ? tierUrl : undefined, 0.4)
 
   useEffect(() => {
+    if (achievements?.length && player.gameId && questionNumber && questionNumber > 0) {
+      persistAchievements(achievements, `${player.gameId}:${questionNumber}`)
+    }
+  }, [achievements, player.gameId, questionNumber])
+
+  useEffect(() => {
     const ids = achievements ?? []
     if (!resultStored.current) {
       resultStored.current = true
       player.updatePoints(myPoints)
-      if (ids.length) persistAchievements(ids)
     }
     if (document.hidden) return
 
@@ -189,7 +200,11 @@ const Result = ({
           animate="visible"
           transition={reveal.snap}
         >
-          <VerdictIcon className={clsx("aspect-square w-full", dropPin ? "max-h-36 sm:max-h-60" : "max-h-60")} />
+          <VerdictIcon className={clsx(
+            "aspect-square w-full",
+            audience === "player" ? "max-h-16 sm:max-h-36 md:max-h-60" :
+              dropPin ? "max-h-36 sm:max-h-60" : "max-h-60",
+          )} />
         </motion.div>
       )}
       <h2 className="mt-1 text-center text-4xl font-bold text-[color:var(--game-fg)] md:text-5xl lg:text-[clamp(2.5rem,6vh,6rem)]">
@@ -197,20 +212,22 @@ const Result = ({
       </h2>
 
       {/* client reveal: type-answer slider mathematik fill-blank matching */}
-      <div className="mx-auto mb-4 flex w-full max-w-3xl flex-col items-center justify-center gap-2 px-4 text-center">
-        {submittedNumber != null && (
-          <div className="text-[color:var(--game-fg)] tabular-nums">
-            {t("game:reveal.yourValue")} {submittedNumber}
-          </div>
-        )}
-        {submittedText && (
-          <div className="max-w-full text-lg text-[color:var(--game-fg)] wrap-anywhere">
-            {t("game:reveal.yourAnswer")} {submittedText}
-          </div>
-        )}
-      </div>
+      {(submittedNumber != null || submittedText) && (
+        <div className="mx-auto mb-4 flex w-full max-w-3xl flex-col items-center justify-center gap-2 px-4 text-center">
+          {submittedNumber != null && (
+            <div className="text-[color:var(--game-fg)] tabular-nums">
+              {t("game:reveal.yourValue", { value: submittedNumber })}
+            </div>
+          )}
+          {submittedText && (
+            <div className="max-w-full text-lg text-[color:var(--game-fg)] wrap-anywhere">
+              {t("game:reveal.yourAnswer", { answer: submittedText })}
+            </div>
+          )}
+        </div>
+      )}
 
-      {!poll && submittedChunks.length > 0 && slotCorrectAnswers && (
+      {!poll && showSubmittedComparison && submittedChunks.length > 0 && slotCorrectAnswers && (
         <motion.div
           className="w-full"
           variants={reveal.pop()}
@@ -250,6 +267,7 @@ const Result = ({
           wrong-answer fallback (slider/mathematik/… and old servers without
           correctTokenPos). Poll never carries reveal data (`!poll` gate). */}
       {!poll &&
+        showSubmittedComparison &&
         !slotCorrectAnswers &&
         correctChunks &&
         submittedChunks.length > 0 && (
@@ -286,6 +304,7 @@ const Result = ({
         )}
       {/* Sequencing: position-by-position ID compare; green/red via design tokens. */}
       {!poll &&
+        showSubmittedComparison &&
         correctOrder &&
         correctOrder.length > 0 &&
         submittedChunks.length > 0 && (
@@ -410,11 +429,9 @@ const Result = ({
           />
         </motion.div>
       ) : (
-        // W1-D FIX 1: the question is over, so reveal the correct answer on the
-        // wrong-answer (Too bad) screen. Never shown for poll or correct.
-        // Covers choice, boolean, multiple-select (no per-type reveal branch).
+        // Show the solution after a miss or when an approximate number scored.
         !poll &&
-        !correct &&
+        (!correct || showNumericTarget) &&
         correctAnswer && (
           <motion.div
             className="mx-auto mt-[var(--game-space-4)] w-full max-w-3xl px-4"
@@ -429,7 +446,10 @@ const Result = ({
       )}
 
       {showRank && (
-        <p className="mt-1 text-center text-xl font-bold text-[color:var(--game-fg)]">
+        <p className={clsx(
+          "mt-1 text-center font-bold text-[color:var(--game-fg)]",
+          audience === "player" ? "text-lg sm:text-xl" : "text-xl",
+        )}>
           {t("game:resultTop")}
           {t(rankKey, { rank })}
           {aheadOfMe ? `${t("game:resultBehind")}${aheadOfMe}` : ""}

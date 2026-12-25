@@ -35,7 +35,7 @@
     "managerDisconnected": "Manager disconnected",
     "noPlayersConnected": "No players connected",
     "notFound": "Game not found",
-    "playerAlreadyConnected": "Player already connected",
+    "playerAlreadyConnected": "This device is already in the game. Enter the same name as before.",
     "serverBusy": "Server busy, please try again later",
     "commandOutdated": "Not carried out: the game has already moved on.",
     "createLimit": "You have opened a lot of games in a short time. You can open the next one in {{minutes}} min.",

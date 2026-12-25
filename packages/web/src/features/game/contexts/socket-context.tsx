@@ -441,6 +441,8 @@ export const SocketProvider = ({ children }: { children: React.ReactNode }) => {
     // A suspended browser can still report the old transport as connected.
     const probeConnection = () => {
       if (!socketClient.connected) {
+        // Stop the manager's backoff so connect opens a transport immediately.
+        socketClient.disconnect()
         socketClient.connect()
         return
       }
@@ -466,7 +468,7 @@ export const SocketProvider = ({ children }: { children: React.ReactNode }) => {
         socketClient.disconnect()
         socketClient.connect()
       } else if (!socketClient.connected) {
-        socketClient.connect()
+        probeConnection()
       }
     }
     document.addEventListener("visibilitychange", onVisibility)
