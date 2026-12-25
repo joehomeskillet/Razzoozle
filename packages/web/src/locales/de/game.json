@@ -21,7 +21,7 @@
   "playersJoined": "Verbundene Spieler: ",
   "questionPrefix": "Frage",
   "rejoin": "Wieder rein",
-  "sending": "wird gesendet…",
+  "sending": "Wird gesendet …",
   "rank": {
     "1": "1. Platz",
     "2": "2. Platz",
@@ -39,8 +39,12 @@
   "usernameLabel": "Spitzname",
   "usernamePlaceholder": "Dein Name",
   "usernameRequired": "Bitte gib einen Namen ein",
-  "waitingForAnswers": "Warten auf die Antworten der Spieler",
+  "waitingForAnswers": "Warten auf die anderen",
   "waitingForPlayers": "Warten auf Spieler",
+  "waitingRoom": {
+    "joined": "Du bist dabei!",
+    "soon": "Gleich geht es los."
+  },
   "waitingToContinue": "Gleich geht es weiter",
   "wrong": "Schade",
   "slider": {
@@ -168,7 +172,7 @@
       "desc": "Fünf Fragen hintereinander richtig."
     },
     "underdog": {
-      "name": "Underdog",
+      "name": "Aufholjagd",
       "desc": "Jemanden mit über 2000 Punkten Vorsprung überholt."
     },
     "perfect_round": {
@@ -176,11 +180,11 @@
       "desc": "Fünf Fragen in Folge ohne Fehler beantwortet."
     },
     "streak_10": {
-      "name": "Zehnfach-Streak",
+      "name": "Zehner-Serie",
       "desc": "Zehn Fragen hintereinander richtig – beeindruckend."
     },
     "speedy_gonzales": {
-      "name": "Speedy Gonzales",
+      "name": "Turboblitz",
       "desc": "Richtig geantwortet in unter 0,4 Sekunden."
     },
     "perfect_game": {
@@ -253,6 +257,7 @@
     "trophies": {
       "title": "Deine Trophäen",
       "empty": "In dieser Runde keine Trophäen — aber spiel weiter.",
+      "hideAll": "Trophäen ausblenden",
       "viewAll": "Alle Trophäen ansehen",
       "badgeAria": "{{name}}, {{count}}×",
       "badgeAriaNew": "{{name}}, neu, {{count}}×"

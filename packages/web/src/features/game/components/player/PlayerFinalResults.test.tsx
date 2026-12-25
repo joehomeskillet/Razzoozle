@@ -11,7 +11,7 @@ import { describe, expect, it, vi } from "vitest"
 import type { FinalResultsProjection } from "../../../../../../../rust/protocol/bindings/FinalResultsProjection"
 import gameDe from "../../../../locales/de/game.json"
 import gameEn from "../../../../locales/en/game.json"
-import PlayerFinalResults from "./PlayerFinalResults"
+import PlayerFinalResults, { ownFinalResult } from "./PlayerFinalResults"
 
 vi.mock("motion/react", () => ({
   motion: {
@@ -26,6 +26,7 @@ vi.mock("@razzoozle/web/features/game/animation/presets", () => ({
   useReveal: () => ({
     container: () => ({}),
     item: () => ({}),
+    pop: () => ({}),
     spring: {},
   }),
 }))
@@ -45,7 +46,7 @@ const renderPlayer = async (
   })
   return renderToStaticMarkup(
     <I18nextProvider i18n={i18n}>
-      <PlayerFinalResults projection={projection} endScreen={endScreen} playerName={playerName} />
+      <PlayerFinalResults projection={projection} endScreen={endScreen} ownRow={ownFinalResult(projection, playerName)} />
     </I18nextProvider>,
   )
 }
@@ -76,6 +77,21 @@ describe("PlayerFinalResults", () => {
     expect(html).toContain("Place 21")
   })
 
+  it("shows only unambiguous personal points on a private screen", async () => {
+    const projection = { playerRank: 2, displayResults: [
+      { username: "Lena", points: 450, rank: 2 }, { username: "Ben", points: 450, rank: 2 },
+    ] }
+    const html = await renderPlayer(projection, "private", "Lena")
+    expect(html).toContain("450 Punkte")
+    expect(html).not.toContain("Ben")
+    expect(await renderPlayer(projection, "private", "Ada")).not.toContain("450 Punkte")
+    projection.displayResults.pop()
+    expect(await renderPlayer(projection, "private")).not.toContain("450 Punkte")
+    expect(await renderPlayer(projection)).not.toContain("aria-current")
+    projection.displayResults.push({ username: "Lena", rank: 2, points: 450 })
+    expect(await renderPlayer(projection, "private", "Lena")).not.toContain("450 Punkte")
+  })
+
   it("zeigt alle sechs Plätze im vollständigen Endbild", async () => {
     const html = await renderPlayer({
       playerRank: 3,
@@ -103,7 +119,7 @@ describe("PlayerFinalResults", () => {
         { username: "Alice", points: 500, rank: 1 },
         { username: "Bob", points: 450, rank: 2 },
       ],
-    })
+    }, "full", "Bob")
     const own = html.split('aria-current="true"')
     expect(own).toHaveLength(2)
     expect(own[0]).toContain("Alice")

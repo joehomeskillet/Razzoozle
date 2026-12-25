@@ -3,7 +3,7 @@ import type { CommonStatusDataMap } from "@razzoozle/common/types/game/status"
 import { useReveal } from "@razzoozle/web/features/game/animation/presets"
 import { rankKeyFor } from "@razzoozle/web/features/game/utils/rank"
 import clsx from "clsx"
-import { Trophy, Award } from "lucide-react"
+import { Trophy } from "lucide-react"
 import { motion } from "motion/react"
 import { useTranslation } from "react-i18next"
 
@@ -11,13 +11,27 @@ interface Props {
   projection: NonNullable<ExperienceTransition["resultsProjection"]>
   /** "private" keeps the public ranking off the player's screen, "top3" caps it. */
   endScreen?: CommonStatusDataMap["FINISHED"]["endScreen"]
-  playerName?: string
+  ownRow?: Props["projection"]["displayResults"][number]
+}
+
+const trophyColors: Record<number, string> = {
+  1: "text-tier-gold",
+  2: "text-tier-silver",
+  3: "text-tier-bronze",
+}
+
+export function ownFinalResult(projection: Props["projection"], playerName?: string) {
+  if (!playerName || !projection.playerRank) return
+  const matches = projection.displayResults?.filter(
+    (row) => row.rank === projection.playerRank && row.username === playerName,
+  )
+  return matches?.length === 1 ? matches[0] : undefined
 }
 
 export default function PlayerFinalResults({
   projection,
   endScreen = "full",
-  playerName,
+  ownRow,
 }: Props) {
   const { t } = useTranslation("game")
   const reveal = useReveal()
@@ -30,12 +44,6 @@ export default function PlayerFinalResults({
     ? projection.displayResults
     : projection.displayResults.slice(0, endScreen === "top3" ? 3 : 0)
 
-  const ownRows = projection.displayResults.filter(
-    (player) => player.rank === projection.playerRank &&
-      (playerName === undefined || player.username === playerName),
-  )
-  const ownRow = ownRows.length === 1 ? ownRows[0] : undefined
-
   return (
     <motion.section
       data-testid="finale-container"
@@ -47,16 +55,24 @@ export default function PlayerFinalResults({
       {/* Personal rank display */}
       {projection.playerRank && (
         <motion.div
-          className="border-primary text-field-ink mb-6 rounded-xl border-2 bg-[var(--surface)] px-4 py-4"
-          variants={reveal.item()}
+          className="mb-6 flex flex-col items-center gap-1 rounded-theme border-2 border-field-ink bg-surface px-4 py-5 text-center text-field-ink"
+          variants={reveal.pop()}
           transition={reveal.spring}
         >
+          {trophyColors[projection.playerRank] && (
+            <Trophy className={clsx("size-10", trophyColors[projection.playerRank])} aria-hidden />
+          )}
           <p className="text-sm font-medium opacity-90">
             {t("finalResults.yourRank")}
           </p>
-          <p className="text-2xl font-bold">
+          <p className="text-5xl font-extrabold tabular-nums">
             {t(rankKeyFor(projection.playerRank), { rank: projection.playerRank })}
           </p>
+          {ownRow && (
+            <p className="text-lg font-bold tabular-nums">
+              {t("finalResults.points", { count: ownRow.points })}
+            </p>
+          )}
         </motion.div>
       )}
 
@@ -83,18 +99,18 @@ export default function PlayerFinalResults({
               // The primary fill is themeable and may be light, so the own row
               // stands out by an ink border instead of white text on a fill.
               className={clsx(
-                "text-field-ink flex min-h-11 items-center gap-3 rounded-lg bg-[var(--surface)] px-3 py-2",
+                "text-field-ink flex min-h-11 items-center gap-3 rounded-lg bg-surface px-3 py-2",
                 ownRow === player
                   ? "border-field-ink border-2"
-                  : "border border-[var(--border-hairline)]",
+                  : "border border-hairline",
               )}
               variants={reveal.item()}
               transition={reveal.spring}
             >
-              {player.rank === 1 ? (
-                <Trophy className="text-tier-gold size-5 shrink-0" />
+              {trophyColors[player.rank] ? (
+                <Trophy className={clsx("size-5 shrink-0", trophyColors[player.rank])} aria-hidden />
               ) : (
-                <Award className="size-5 shrink-0 opacity-70" />
+                <span className="size-5 shrink-0" aria-hidden />
               )}
 
               <div className="min-w-0 flex-1">

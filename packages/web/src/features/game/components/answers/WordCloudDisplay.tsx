@@ -122,6 +122,7 @@ export function WordCloudDisplay({
           const baseRem = 1 + weightRatio * 1.5
           const lengthScale = item.text.length > 18 ? 18 / item.text.length : 1
           const fontSizeRem = Math.max(0.875, baseRem * lengthScale).toFixed(2)
+          const longest = Math.max(1, ...item.text.split(/\s+/).map((word) => word.length))
           const colorClass = examples
             ? "border border-hairline bg-field-cream text-field-ink"
             : ANSWERS_COLORS[idx % ANSWERS_COLORS.length]
@@ -129,7 +130,7 @@ export function WordCloudDisplay({
           return (
             <span
               key={item.text}
-              style={{ fontSize: `${fontSizeRem}rem` }}
+              style={{ fontSize: `clamp(0.875rem, calc((100vw - 10rem) / ${0.63 * longest}), ${fontSizeRem}rem)` }}
               className={clsx(
                 "inline-flex max-w-full min-w-0 items-center gap-1.5 rounded-2xl px-4 py-2 text-center leading-snug font-bold shadow-sm",
                 colorClass,

@@ -697,7 +697,7 @@ export const SOUND_DEFAULTS = {
 // ---- Scoring / timing tuning (server imports these in a later phase) -------
 export const FIRST_CORRECT_BONUS = 100
 
-export const STREAK_STEP = 0.1
+export const STREAK_STEP = 0.04
 
 export const STREAK_CAP = 5
 

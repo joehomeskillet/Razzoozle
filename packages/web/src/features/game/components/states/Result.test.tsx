@@ -77,7 +77,7 @@ vi.mock("@razzoozle/web/features/game/components/icons/CricleCheck", () => ({
 }))
 
 vi.mock("@razzoozle/web/features/game/components/icons/CricleXmark", () => ({
-  default: () => null,
+  default: () => <span>wrong-icon</span>,
 }))
 
 vi.mock("@razzoozle/web/features/game/components/RewardStack", () => ({
@@ -132,6 +132,26 @@ describe("Result localized messages", () => {
     answerStore.submittedText = undefined
   })
 
+  it("gives partial credit on older live payloads and keeps missed answers neutral", async () => {
+    const data = {
+      correct: false, message: "game:wrong", points: 536, myPoints: 536, rank: 1, aheadOfMe: null,
+    }
+    const html = await renderResult("de", data)
+    expect(html).toContain(deGame.partlyCorrect)
+    expect(html).toContain("+536")
+    expect(html).not.toContain("wrong-icon")
+    expect(await renderResult("de", { ...data, points: 0, message: "game:reveal.noAnswer" })).not.toContain("wrong-icon")
+    expect(await renderResult("de", { ...data, points: 0, practice: true })).toContain("wrong-icon")
+  })
+
+  it("includes the full unit with the submitted value", async () => {
+    answerStore.submittedNumber = 24
+    expect(await renderResult("de", {
+      correct: false, message: "game:wrong", points: 0, myPoints: 0,
+      rank: 1, aheadOfMe: null, correctAnswer: "30 km pro Stunde",
+    })).toContain("Dein Wert: 24 km pro Stunde")
+  })
+
   it("shows the exact slider target next to a correct but approximate answer", async () => {
     answerStore.submittedNumber = 28
     const data = {
@@ -171,6 +191,7 @@ describe("Result localized messages", () => {
       correctTokenPos: [{ token: "run", pos: "Verb" }, { token: "fast", pos: "Adjektiv" }, { token: "x", pos: "Eigenes" }],
     })
     expect(html).toContain("Noun")
+    expect(html).not.toContain("bg-surface-3")
     expect(html.match(/>Adjective</g)).toHaveLength(2)
     expect(html).not.toMatch(/Nomen|Adjektiv|wortarten/)
     // A label of the author's own set has no translation.

@@ -48,8 +48,9 @@ describe("WordCloudDisplay Component (Issue #467 / SDD #467)", () => {
 
   it("applies dynamic font sizes scaling with count ratio", () => {
     const html = renderToStaticMarkup(<WordCloudDisplay words={sampleWords} />)
-    // Max count is 12 (ratio 1.0) -> font-size: 2.50rem
-    expect(html).toContain("font-size:2.50rem")
+    // Max count is 12 (ratio 1.0), capped at 2.50rem on large screens.
+    expect(html).toContain(", 2.50rem)")
+    expect(html).toContain(", 2.00rem)")
   })
 
   it("supports testIdPrefix prop for solo/display contexts", () => {
@@ -86,7 +87,7 @@ describe("WordCloudDisplay Component (Issue #467 / SDD #467)", () => {
       `<span[^>]*data-testid="word-cloud-item-${longWord}"[^>]*>`,
     ).exec(html)?.[0]
     expect(longWordItem).toBeDefined()
-    const sizeMatch = /font-size:([\d.]+)rem/.exec(longWordItem!)
+    const sizeMatch = /font-size:clamp\([^;]+, ([\d.]+)rem\)/.exec(longWordItem!)
     expect(sizeMatch).toBeTruthy()
     expect(Number(sizeMatch![1])).toBeLessThanOrEqual(1.25)
     expect(longWordItem).toContain("max-w-full")

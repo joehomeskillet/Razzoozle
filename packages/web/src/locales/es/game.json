@@ -44,8 +44,12 @@
   "usernameLabel": "Apodo",
   "usernamePlaceholder": "Tu nombre",
   "usernameRequired": "Introduce un nombre",
-  "waitingForAnswers": "Esperando que los jugadores respondan",
+  "waitingForAnswers": "Esperando a los demás",
   "waitingForPlayers": "Esperando jugadores",
+  "waitingRoom": {
+    "joined": "¡Ya estás dentro!",
+    "soon": "La partida empieza pronto."
+  },
   "waitingToContinue": "Continuamos enseguida",
   "wrong": "Mala suerte",
   "slider": {
@@ -71,7 +75,7 @@
   "achievementBanner": {
     "wins": "captura"
   },
-  "sending": "enviando…",
+  "sending": "Enviando…",
   "submittedBy": "enviada por {{name}}",
   "typeAnswerPlaceholder": "Escribe tu respuesta...",
   "submitAnswer": "Enviar",
@@ -168,7 +172,7 @@
       "desc": "Cinco respuestas correctas seguidas."
     },
     "underdog": {
-      "name": "El tapado",
+      "name": "Gran remontada",
       "desc": "Superaste a alguien con una ventaja de 2000 puntos."
     },
     "perfect_round": {
@@ -180,7 +184,7 @@
       "desc": "Diez respuestas correctas seguidas — impresionante."
     },
     "speedy_gonzales": {
-      "name": "Speedy Gonzales",
+      "name": "Rayo veloz",
       "desc": "Respondiste correctamente en menos de 0,4 segundos."
     },
     "perfect_game": {
@@ -253,6 +257,7 @@
     "trophies": {
       "title": "Tus trofeos",
       "empty": "Sin trofeos esta ronda — pero sigue jugando.",
+      "hideAll": "Ocultar trofeos",
       "viewAll": "Ver todos los trofeos",
       "badgeAria": "{{name}}, {{count}}×",
       "badgeAriaNew": "{{name}}, nuevo, {{count}}×"

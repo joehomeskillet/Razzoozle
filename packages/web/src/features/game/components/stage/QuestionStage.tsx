@@ -7,6 +7,7 @@ import { motion } from "motion/react"
 import Markdown from "@razzoozle/web/components/Markdown"
 import { useGameAudience } from "@razzoozle/web/features/game/audience"
 import { useReveal } from "@razzoozle/web/features/game/animation/presets"
+import { CompactTimerContext } from "./GameHud"
 
 const ActionRowContext = createContext<HTMLElement | null>(null)
 
@@ -187,8 +188,8 @@ export function QuestionStage({
                   audience === "player" &&
                     `[&>h2]:max-h-[calc(4em+0.25rem)] supports-[height:1lh]:[&>h2]:max-h-[calc(3lh+0.25rem)]
                      [&>h2]:overflow-y-auto [&>h2]:pb-1
-                     [@media(height>=40rem)]:max-sm:[&>h2]:max-h-[calc(6.67em+0.25rem)]
-                     supports-[height:1lh]:[@media(height>=40rem)]:max-sm:[&>h2]:max-h-[calc(5lh+0.25rem)]`,
+                     max-sm:portrait:[&>h2]:leading-tight max-sm:portrait:[&>h2]:max-h-[calc(6.875em+0.25rem)]
+                     supports-[height:1lh]:max-sm:portrait:[&>h2]:max-h-[calc(5.5lh+0.25rem)]`,
                   sharedRow && "max-sm:contents max-sm:[&>h2]:col-span-2 max-sm:[@media(height<42rem)]:[&>h2]:text-xl",
                 )
               : clsx(
@@ -255,18 +256,19 @@ export function QuestionStage({
         fitContent ? "flex flex-col gap-(--game-space-3)" : "space-y-(--game-space-5)",
         fitContent && (media ? "shrink-0" : "min-h-0"),
         sharedRow && "max-sm:contents",
-        lowSharedRow && "[@media(height<40rem)]:contents [@media(height<40rem)]:space-y-0 [@media(height<40rem)]:[&>:first-child]:flex-wrap",
+        lowSharedRow && "[@media(height<40rem)]:contents [@media(height<40rem)]:space-y-0",
         compactNoMedia && "max-sm:[@media(height<42rem)]:contents",
-        compactWideHud && `max-sm:[@media(height<42rem)]:gap-(--game-space-2)
-                           max-sm:[@media(height<42rem)]:[&>:first-child>div:first-child>span]:hidden
-                           max-sm:[@media(height<42rem)]:[&>:first-child_[role=timer]]:max-w-12
-                           max-sm:[@media(height<42rem)]:[&>:first-child_[role=timer]]:max-h-12`,
+        compactWideHud && "max-sm:[@media(height<42rem)]:gap-(--game-space-2)",
       )}>
-        {hud && (compactNoMedia ? (
-          <div className="contents max-sm:[@media(height<42rem)]:block max-sm:[@media(height<42rem)]:shrink-0 max-sm:[@media(height<42rem)]:self-center max-sm:[@media(height<42rem)]:[&>div]:px-0 max-sm:[@media(height<42rem)]:[&>div>div:first-child>span]:hidden max-sm:[@media(height<42rem)]:[&_[role=timer]]:max-h-12 max-sm:[@media(height<42rem)]:[&_[role=timer]]:max-w-12">
-            {hud}
-          </div>
-        ) : hud)}
+        {hud && (
+          <CompactTimerContext value={fitContent && audience === "player" && !sharedRow}>
+            {compactNoMedia ? (
+              <div className="contents max-sm:[@media(height<42rem)]:block max-sm:[@media(height<42rem)]:shrink-0 max-sm:[@media(height<42rem)]:self-center">
+                {hud}
+              </div>
+            ) : hud}
+          </CompactTimerContext>
+        )}
 
         {/* No overscroll-contain: a swipe on answers that fit has to scroll the whole stage. */}
         {children && (
@@ -290,7 +292,7 @@ export function QuestionStage({
 
       {/* Direct child of the stage, so it sticks to the bottom at every scroll position. */}
       {fitContent && (
-        <div className="sticky bottom-0 z-10 -mt-(--game-space-4) shrink-0">
+        <div className={clsx("sticky bottom-0 z-10 -mt-(--game-space-4) shrink-0", audience === "player" && "-mx-4")}>
           {moreBelow && (
             <div
               aria-hidden="true"
@@ -302,7 +304,7 @@ export function QuestionStage({
           <div
             ref={setActionRow}
             data-testid="stage-action-row"
-            className="border-t border-[var(--border-hairline)] bg-field-cream pt-[calc(--spacing(1)-1px)] pb-1 empty:hidden"
+            className="bg-field-cream px-4 py-1 empty:hidden"
           />
         </div>
       )}

@@ -36,8 +36,12 @@
   },
   "startGame": "Démarrer la partie",
   "usernamePlaceholder": "Ton nom",
-  "waitingForAnswers": "En attente des réponses des joueurs",
+  "waitingForAnswers": "On attend les autres",
   "waitingForPlayers": "En attente des joueurs",
+  "waitingRoom": {
+    "joined": "C’est bon, tu joues !",
+    "soon": "La partie commence bientôt."
+  },
   "waitingToContinue": "La suite arrive bientôt",
   "wrong": "Dommage",
   "slider": {
@@ -75,7 +79,7 @@
     "addTime": "Ajouter 10 secondes",
     "subtractTime": "Retirer 10 secondes"
   },
-  "sending": "envoi…",
+  "sending": "Envoi en cours…",
   "avatar": {
     "title": "Ton avatar",
     "choose": "Choisir un avatar",
@@ -163,7 +167,7 @@
       "desc": "Cinq bonnes réponses consécutives."
     },
     "underdog": {
-      "name": "L'outsider",
+      "name": "Belle remontée",
       "desc": "Dépassé quelqu'un avec 2000 points d'avance."
     },
     "perfect_round": {
@@ -175,7 +179,7 @@
       "desc": "Dix bonnes réponses d'affilée — impressionnant."
     },
     "speedy_gonzales": {
-      "name": "Speedy Gonzales",
+      "name": "Éclair fulgurant",
       "desc": "Réponse correcte en moins de 0,4 secondes."
     },
     "perfect_game": {
@@ -248,6 +252,7 @@
     "trophies": {
       "title": "Tes trophées",
       "empty": "Aucun trophée cette manche — mais continue à jouer.",
+      "hideAll": "Masquer les trophées",
       "viewAll": "Voir tous les trophées",
       "badgeAria": "{{name}}, {{count}}×",
       "badgeAriaNew": "{{name}}, nouveau, {{count}}×"

@@ -2,6 +2,7 @@ import { EVENTS, TEAMS } from "@razzoozle/common/constants"
 import type { LeaderboardPlayer } from "@razzoozle/common/types/game/socket"
 import type { PlayerStatusDataMap } from "@razzoozle/common/types/game/status"
 import Button from "@razzoozle/web/components/Button"
+import Avatar from "@razzoozle/web/components/Avatar"
 import Loader from "@razzoozle/web/components/Loader"
 import AvatarPicker from "@razzoozle/web/features/game/components/join/AvatarPicker"
 import {
@@ -31,7 +32,8 @@ const Wait = ({ data: { text, teamMode }, waitAnswer }: Props) => {
   const moveAvatarFocus = useRef(false)
   // Kept in the store, because the server decides: the host can balance the teams,
   // and a reload brings the team back with the reconnect state.
-  const selectedTeam = usePlayerStore((s) => s.player?.teamId)
+  const player = usePlayerStore((s) => s.player)
+  const selectedTeam = player?.teamId
   const [roster, setRoster] = useState<LeaderboardPlayer[]>([])
 
   // Continuous avatar reconciliation: the server-broadcast roster
@@ -206,7 +208,7 @@ const Wait = ({ data: { text, teamMode }, waitAnswer }: Props) => {
               animate="visible"
               exit="hidden"
               transition={reveal.spring}
-              className="mt-8 w-full max-w-md rounded-[var(--radius-theme)] border border-[var(--border-hairline)] bg-[var(--surface)] p-4 shadow-[var(--shadow-flat)]"
+              className="mt-3 w-full max-w-md rounded-theme border border-hairline bg-surface p-4 shadow-flat sm:mt-8"
             >
               <AvatarPicker />
             </motion.div>
@@ -218,8 +220,11 @@ const Wait = ({ data: { text, teamMode }, waitAnswer }: Props) => {
               animate="visible"
               exit="hidden"
               transition={reveal.spring}
-              className="mt-8 flex w-full justify-center"
+              className="mt-6 flex w-full flex-col items-center gap-4 text-center text-field-ink"
             >
+              <Avatar src={player?.avatar} name={player?.username ?? ""} size={80} />
+              <h2 className="text-3xl font-bold">{t("game:waitingRoom.joined")}</h2>
+              <p className="text-lg">{t("game:waitingRoom.soon")}</p>
               <Button
                 ref={focusAvatarControl}
                 variant="secondary"
@@ -233,22 +238,20 @@ const Wait = ({ data: { text, teamMode }, waitAnswer }: Props) => {
       )}
 
       {/* Not behind the open avatar choice: "done" leads to it. */}
-      {!(isLobby && showPicker) && (
-        <div className={`flex flex-col items-center ${isLobby ? "gap-4 mt-6" : "gap-2 mt-8"}`}>
-          {/* The turning ring is the only motion: phones stay on this screen longest. */}
-          <Loader className="h-30" />
-          <h2 className="text-center text-3xl font-bold text-[color:var(--game-fg)] md:text-4xl lg:text-[clamp(3rem,6vh,6rem)]">
-            {t(text)}
-          </h2>
+      {!isLobby && (
+        <div className="flex flex-col items-center gap-2 text-center text-field-ink">
           {/* Announced by the live region of the page. */}
-          {waitAnswer && (
+          {waitAnswer ? (
             <p
               data-testid={waitAnswer === "game:hud.answerSaved" ? "answer-submitted" : undefined}
-              className="rounded-full border border-hairline bg-white px-4 py-2 text-sm font-bold text-field-ink shadow-sm"
+              className="text-2xl font-bold"
             >
               {t(waitAnswer)}
             </p>
-          )}
+          ) : <Loader className="h-30" />}
+          <h2 className={waitAnswer ? "text-base" : "text-3xl font-bold md:text-4xl"}>
+            {t(text)}
+          </h2>
         </div>
       )}
 

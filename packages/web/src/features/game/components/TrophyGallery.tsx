@@ -28,7 +28,7 @@ import { useTranslation } from "react-i18next"
 
 const LS_KEY = "rahoot_achievements"
 
-function readStoredAchievements(): Record<string, number> {
+export function readStoredAchievements(): Record<string, number> {
   try {
     const raw = localStorage.getItem(LS_KEY)
     return raw ? JSON.parse(raw) : {}
@@ -66,7 +66,7 @@ const TierSection = ({ tier, metas, counts, mergedList }: TierSectionProps) => {
       <div className="flex items-center gap-2">
         <h3
           className={clsx(
-            "inline-block rounded-full bg-gradient-to-r px-3 py-0.5 text-xs font-bold uppercase tracking-widest",
+            "inline-block rounded-full px-3 py-0.5 text-xs font-bold uppercase tracking-widest",
             TIER_GRADIENT[tier],
             TIER_TEXT[tier],
           )}
@@ -93,9 +93,9 @@ const TierSection = ({ tier, metas, counts, mergedList }: TierSectionProps) => {
             <div
               key={meta.id}
               className={clsx(
-                "relative flex flex-col items-center gap-2 rounded-2xl px-3 py-4",
+                "relative flex flex-col items-center gap-2 rounded-2xl px-2 py-4",
                 unlocked
-                  ? `bg-gradient-to-br ring-2 shadow-lg ${TIER_GRADIENT[tier]} ${TIER_RING[tier]}`
+                  ? `ring-2 shadow-lg ${TIER_GRADIENT[tier]} ${TIER_RING[tier]}`
                   : "border border-[var(--border-hairline)] bg-[var(--surface)]",
               )}
               aria-label={`${display.name}${unlocked ? `, ${count}×` : `, ${t("game:locked")}`}`}
@@ -108,7 +108,7 @@ const TierSection = ({ tier, metas, counts, mergedList }: TierSectionProps) => {
               {/* Badge name */}
               <p
                 className={clsx(
-                  "text-center text-xs font-bold leading-tight",
+                  "max-w-full text-center text-xs font-bold leading-tight wrap-anywhere",
                   unlocked ? TIER_TEXT[tier] : "text-field-ink",
                 )}
               >
@@ -186,7 +186,7 @@ const TrophyGallery = () => {
       aria-label={t("game:achievements.gallery.title", "Trophäen")}
       className="mx-auto w-full max-w-3xl space-y-8 py-6"
     >
-      <header className="flex items-baseline gap-3">
+      <header className="flex flex-wrap items-baseline gap-3">
         <h2 className="text-2xl font-extrabold text-[color:var(--color-field-ink)]">
           {t("game:achievements.gallery.title", "Trophäen")}
         </h2>

@@ -209,7 +209,7 @@ describe("AvatarPicker (AG-03)", () => {
     expect(html).toContain("text-center")
   })
 
-  it("replaces uploadHint with the error status message when file exceeds AVATAR_MAX_BYTES", () => {
+  it("keeps the visibility hint alongside an error for files over AVATAR_MAX_BYTES", () => {
     hookHarness.clear()
     hookHarness.active = true
 
@@ -220,11 +220,11 @@ describe("AvatarPicker (AG-03)", () => {
       }
 
       const initialTree = render()
-      const initialStatus = findElement(
+      const hint = findElement(
         initialTree,
-        (el) => el.type === "p" && el.props.role === "status",
+        (el) => el.type === "p" && el.props.id === "avatar-upload-hint",
       )
-      expect(initialStatus?.props.children).toBe(deGame.avatar.uploadHint)
+      expect(hint?.props.children).toBe(deGame.avatar.uploadHint)
 
       const fileInput = findElement(
         initialTree,
@@ -248,7 +248,8 @@ describe("AvatarPicker (AG-03)", () => {
         (el) => el.type === "p" && el.props.role === "alert",
       )
       expect(errorStatus?.props.children).toBe(deGame.avatar.tooLarge)
-      expect(errorStatus?.props.children).not.toBe(deGame.avatar.uploadHint)
+      expect(findElement(updatedTree, (el) => el.props.id === "avatar-upload-hint")?.props.children)
+        .toBe(deGame.avatar.uploadHint)
     } finally {
       hookHarness.active = false
       hookHarness.clear()

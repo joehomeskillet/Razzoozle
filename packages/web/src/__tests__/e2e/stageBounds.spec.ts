@@ -834,15 +834,22 @@ for (const [index, viewport] of PLAYER_VIEWPORTS.entries()) {
     await expect(selector).toHaveCount(0)
     await receive(page, EVENTS.GAME.STATUS, { name: "WAIT", data: { text: "game:waitingForAnswers" } })
     const waiting = page.getByRole("heading", { name: deGame.waitingForAnswers })
-    await expect(waiting).toBeVisible()
+    await expect(waiting).toHaveCount(0)
     await expect(selector).toBeVisible()
+    await expect(page.locator("p").filter({ hasText: deGame.sending })).toBeVisible()
     await shoot(page, `vote-wait-${size}`)
-    expect((await box(selector)).bottom).toBeLessThan((await box(waiting)).y)
+    expect(await hiddenEdges(selector)).toEqual([])
+    const [answer] = await sent(page, EVENTS.PLAYER.SELECTED_ANSWER) as { data: { clientMessageId: string } }[]
+    await receive(page, EVENTS.PLAYER.ANSWER_ACK, {
+      accepted: true, reason: "ok", serverReceivedAtMs: 1, clientMessageId: answer!.data.clientMessageId,
+    })
+    await expect(page.getByTestId("answer-submitted")).toHaveText(deGame.hud.answerSaved)
     // The host changes the time: the same question comes again, still answered.
     await receive(page, EVENTS.GAME.STATUS, { name: "SELECT_ANSWER", data: choiceQuestion })
     await expect(page.getByRole("button", { name: /Basel/ })).toBeDisabled()
     await expect(selector).toBeVisible()
     await shoot(page, `vote-answered-${size}`)
+    expect(await hiddenEdges(page.getByTestId("answer-submitted"))).toEqual([])
     await selector.getByRole("radio", { name: deGame.pyramid.confidence.levels.high }).click()
     await page.getByRole("button", { name: deGame.pyramid.confidence.submit }).click()
     await expect.poll(() => sent(page, EVENTS.PLAYER.SELECT_CONFIDENCE)).toEqual([
@@ -952,12 +959,33 @@ async function openFinale(page: Page, viewport: Viewport, theme?: Partial<Theme>
   })
   await receive(page, EVENTS.GAME.STATUS, { name: "FINISHED", data: {
     subject: "Wintertiere", rank: 2, endScreen: "full",
-    recap: { myRecap: { accuracyPct: 50, achievements: ["first_correct"], correct: 1, fastestMs: 1300, peakStreak: 1, rank: 2, wrong: 1 } },
+    recap: { myRecap: { accuracyPct: 50, achievements: ["first_correct", "sharpshooter"], correct: 1, fastestMs: 1300, peakStreak: 1, rank: 2, wrong: 1 } },
   } })
   await expect(page.getByTestId("finale-container")).toBeVisible()
 }
 
-for (const viewport of [...PLAYER_VIEWPORTS, { width: 820, height: 1180 }]) {
+test("finishing restores missed unlocks and opens the gallery without losing the sticker", async ({ page }) => {
+  await openStage(page, PHONE, { status: "PARTY", data: null })
+  await expect(page.getByTestId("waiting-room")).toBeVisible()
+  await page.evaluate(() => localStorage.setItem("rahoot_achievements", '{"first_correct":3}'))
+  const finish = { name: "FINISHED", data: {
+    subject: "Wintertiere", rank: 2,
+    recap: { myRecap: { accuracyPct: 100, achievements: ["first_correct", "perfect_game", "participation"],
+      correct: 1, fastestMs: 1300, peakStreak: 1, rank: 2, wrong: 0 } },
+  } }
+  await receive(page, EVENTS.GAME.STATUS, finish)
+  await expect(page.getByTestId("player-finished-new-game")).toBeVisible()
+  await receive(page, EVENTS.GAME.STATUS, finish)
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem("rahoot_achievements")!)))
+    .toEqual({ first_correct: 3, perfect_game: 1, participation: 1 })
+  const gallery = page.getByRole("button", { name: deGame.recap.trophies.viewAll })
+  await gallery.click()
+  await expect(page.getByRole("heading", { name: deGame.achievements.gallery.title, exact: true })).toBeVisible()
+  await page.getByRole("button", { name: deGame.recap.trophies.hideAll }).click()
+  await expect(page.getByRole("button", { name: deGame.recap.sticker.create })).toBeVisible()
+})
+
+for (const viewport of [{ width: 320, height: 568 }, { width: 360, height: 640 }, ...PLAYER_VIEWPORTS, { width: 820, height: 1180 }]) {
   const size = `${viewport.width}x${viewport.height}`
 
   test(`an experience finale names the own rank once and leads on to the recap at ${size}`, async ({ page }) => {
@@ -969,9 +997,18 @@ for (const viewport of [...PLAYER_VIEWPORTS, { width: 820, height: 1180 }]) {
     await expect(ownRow).toHaveCount(1)
     await expect(ownRow.getByText("Lena", { exact: true })).toBeVisible()
     await expect(ownRow.getByText("2.", { exact: true })).toBeVisible()
+    await expect(page.getByTestId("player-footer")).toHaveText("Lena")
+    await expect(page.getByTestId("game-topbar")).not.toContainText("1 / 6")
+    await expect(finale.getByText("2. Platz").locator("..")).toContainText("23690 Punkte")
     await shoot(page, `finale-${size}`)
     await page.locator('a[href="/submit"]').scrollIntoViewIfNeeded()
     await shoot(page, `finale-end-${size}`)
+    await page.getByRole("button", { name: deGame.recap.trophies.viewAll }).click()
+    const labels = page.getByText(deGame.achievements.sharpshooter.name, { exact: true })
+    await expect(labels).toHaveCount(2)
+    for (const label of await labels.all()) {
+      expect(await label.evaluate((el) => el.clientHeight / parseFloat(getComputedStyle(el).lineHeight))).toBeCloseTo(1, 1)
+    }
   })
 }
 
@@ -1030,6 +1067,8 @@ for (const viewport of [{ width: 320, height: 568 }, { width: 360, height: 640 }
     await expect(page.getByRole("heading", { name: deGame.waitingForAnswers })).toBeVisible()
     await expect(saved).toHaveText(deGame.hud.answerSaved)
     await shoot(page, `te1/answer-saved-wait-${size}`)
+    await expect(saved).toHaveCSS("font-size", "24px")
+    await expect(page.locator(".animate-loader")).toHaveCount(0)
     expect(await hiddenEdges(saved)).toEqual([])
 
     // After a reload the open question comes back with the answer locked.
@@ -1040,6 +1079,8 @@ for (const viewport of [{ width: 320, height: 568 }, { width: 360, height: 640 }
     await expect(page.getByRole("button", { name: /Basel/ })).toBeDisabled()
     await expect(saved).toHaveText(deGame.hud.answerSaved)
     await shoot(page, `te1/answer-saved-${size}`)
+    expect((await box(saved)).y).toBeLessThan((await box(page.getByRole("timer"))).bottom)
+    expect((await box(saved)).bottom).toBeLessThanOrEqual((await box(page.getByText("0/30"))).y)
     for (const part of [saved, page.getByRole("timer"), page.getByText("0/30")]) {
       expect(await hiddenEdges(part)).toEqual([])
     }
@@ -2411,7 +2452,7 @@ for (const mode of MODES) {
         shuffledItems: ["3", "1", "4", "2"].map((label) => ({ id: label, label })),
       })
       const submit = page.getByTestId(`${prefix}sequencing-submit`)
-      const bank = page.getByText(deGame.sequencing.itemBank, { exact: true }).locator("..")
+      const bank = page.getByText(`${deGame.sequencing.itemBank} (`).locator("..")
       const chips = page.getByRole("button", { name: /hinzufügen$|entfernen$/ })
       const expectTouchTargets = async () => {
         await expect(chips).toHaveCount(4)
@@ -2430,8 +2471,12 @@ for (const mode of MODES) {
       await expectReachableSubmit(page, submit, bank, 52)
 
       for (const label of ["1", "2", "3", "4"]) {
-        await page.getByRole("button", { name: `${label} hinzufügen` }).click()
+        const chip = page.getByRole("button", { name: `${label} hinzufügen` })
+        const color = await chip.evaluate((el) => getComputedStyle(el).backgroundColor)
+        await chip.click()
+        await expect(page.getByRole("button", { name: `${label} entfernen` })).toHaveCSS("background-color", color)
       }
+      await expect(bank).toContainText(`${deGame.sequencing.itemBank} (0)`)
       await expect(submit).toBeEnabled()
       expect(await scrollOffset(submit)).toBe(0)
       await shoot(page, `ag03/reihenfolge-gelegt-${mode}-${size}`)
@@ -2485,6 +2530,46 @@ const pictureQuestion = {
   media: fixtureImage(1600, 1600),
 }
 const phoneSize = `${PHONE.width}x${PHONE.height}`
+
+test("short portrait shows Holzbrücke and hints at longer questions", async ({ page }) => {
+  const viewport = { width: 320, height: 568 }
+  const question = { ...choiceQuestion, question: threeLines, media: fixtureImage(600, 400) }
+  await openBoard(page, viewport, "live", question)
+  const heading = page.getByTestId("question-text")
+  await expect(heading).toBeVisible()
+  expect(await heading.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1)
+  expect(await hiddenEdges(page.locator('[data-testid^="answer-btn-"]'))).toEqual([])
+  await openBoard(page, viewport, "live", { ...question, question: threeLines.repeat(3) })
+  const lines = await heading.evaluate((el) => {
+    const style = getComputedStyle(el)
+    return (el.clientHeight - parseFloat(style.paddingBottom)) / parseFloat(style.lineHeight)
+  })
+  expect(lines).toBeCloseTo(5.5, 1)
+  await openBoard(page, { width: 360, height: 640 }, "live", question)
+  expect(await hiddenEdges(page.locator('[data-testid^="answer-btn-"]'))).toEqual([])
+})
+
+test("phone keeps the final stop beside the blank and covers the width below submit", async ({ page }) => {
+  await openBoard(page, PHONE, "live", {
+    type: "fill-blank", question: "Ergänze", segments: ["Die Hauptstadt ist", "."], slotOptions: [["Bern", "Rom"]],
+  })
+  const field = await box(page.getByRole("combobox"))
+  const stop = await box(page.getByText(".", { exact: true }))
+  expect(stop.x).toBeGreaterThanOrEqual(field.right)
+  expect(stop.bottom).toBeLessThanOrEqual(field.bottom)
+  expect((await box(page.getByTestId("stage-action-row"))).width).toBe(PHONE.width)
+})
+
+test("phone word cloud keeps common words on one line", async ({ page }) => {
+  await openStage(page, { width: 360, height: 640 }, { status: "SHOW_RESULT", data: {
+    poll: true, message: "game:wordCloud.thanks", points: 0, myPoints: 0, rank: 1,
+    textResponses: { Geschenke: 6, Wollsocken: 6 },
+  } })
+  for (const word of ["Geschenke", "Wollsocken"]) {
+    const text = page.getByText(word, { exact: true })
+    expect(await text.evaluate((el) => el.clientHeight / parseFloat(getComputedStyle(el).lineHeight))).toBeCloseTo(1, 1)
+  }
+})
 
 for (const status of ["SELECT_ANSWER", "SHOW_ROOM"] as const) {
   test(`the presenter popovers fit on a ${phoneSize} phone in ${status}`, async ({ page }) => {
@@ -2600,6 +2685,11 @@ test.describe("answer phase without overlaps", () => {
     await shoot(page, `satzbau-player-${phoneSize}`)
     expect(await scrollOffset(submit)).toBe(0)
     expect(await hiddenEdges(submit)).toEqual([])
+    const word = page.getByRole("button", { name: "Hauptstadt hinzufügen" })
+    const color = await word.evaluate((el) => getComputedStyle(el).backgroundColor)
+    await word.click()
+    await expect(page.getByRole("button", { name: "Hauptstadt entfernen" })).toHaveCSS("background-color", color)
+    await expect(page.getByText(`${deGame.sentenceBuilder.wordBank} (5)`)).toBeVisible()
   })
 
   for (const viewport of [...PLAYER_VIEWPORTS, { width: 1280, height: 720 }, { width: 1366, height: 768 }, { width: 1280, height: 800 }]) {
@@ -2658,7 +2748,7 @@ test.describe("answer phase without overlaps", () => {
     }
   }
 
-  test(`the live action row reads as a bar at ${phoneSize}`, async ({ page }) => {
+  test(`the live action row is opaque and edge to edge at ${phoneSize}`, async ({ page }) => {
     await openBoard(page, PHONE, "live", {
       question: "Ordne die Zahlen der Grösse nach.",
       type: "sequencing",
@@ -2667,9 +2757,9 @@ test.describe("answer phase without overlaps", () => {
     const row = page.getByTestId("stage-action-row")
     await expect(row.getByTestId("sequencing-submit")).toBeVisible()
     await shoot(page, `aktionszeile-player-${phoneSize}`)
-    await expect(row).toHaveCSS("border-top-width", "1px")
-    // The scroll area pads 16px left and right.
-    expect((await box(row)).width).toBe(PHONE.width - 32)
+    await expect(row).toHaveCSS("border-top-width", "0px")
+    expect(await row.evaluate((el) => getComputedStyle(el).backgroundColor)).not.toBe("rgba(0, 0, 0, 0)")
+    expect((await box(row)).width).toBe(PHONE.width)
     await expect(page.getByTestId("answer-actions")).toBeHidden()
   })
 
@@ -2873,10 +2963,15 @@ test("avatar picker shows the upload hint on a 375x667 phone", async ({ page }) 
   const done = page.getByTestId("answer-actions").getByRole("button")
   await expect(done).toBeVisible()
   await shoot(page, "ag03/avatarwahl-375x667")
-  // The picker is taller than the phone; the button must be free once scrolled to.
-  await page.getByText(deGame.avatar.uploadHint).scrollIntoViewIfNeeded()
+  const hint = page.getByText(deGame.avatar.uploadHint)
+  const upload = page.getByRole("button", { name: deGame.avatar.upload })
+  await expect(upload).toHaveAccessibleDescription(deGame.avatar.uploadHint)
+  expect((await box(hint)).bottom).toBeLessThanOrEqual((await box(upload)).y)
+  expect((await box(upload)).bottom).toBeLessThanOrEqual((await box(done)).y)
   await done.click()
   await expect(done).toBeHidden()
+  await expect(page.getByRole("heading", { name: deGame.waitingRoom.joined })).toBeVisible()
+  await expect(page.getByText(deGame.waitingRoom.soon)).toBeVisible()
 })
 
 for (const viewport of PLAYER_VIEWPORTS) {
@@ -3019,6 +3114,15 @@ test.describe("DP8 answer boards and tiles", () => {
     ...choiceQuestion, type: "micro-lesson", question: "Wasser",
     answers: ["Wasser kocht bei 100 Grad.", "Wasser gefriert bei 0 Grad."],
   }
+
+  test("double tapping next never submits the newly opened last slide", async ({ page }) => {
+    await openBoard(page, PHONE, "live", lesson)
+    const next = page.getByTestId("microlesson-next")
+    await next.click()
+    await next.evaluate((el: HTMLButtonElement) => el.click())
+    await expect(page.getByTestId("microlesson-container")).toContainText(lesson.answers[1]!)
+    expect(await sent(page, EVENTS.PLAYER.SELECTED_ANSWER)).toEqual([])
+  })
 
   test("G18 beamer shows the complete lesson in large type without player controls", async ({ page }) => {
     await openStage(page, STAGE_VIEWPORTS[0]!, { status: "SELECT_ANSWER", beamer: true, data: lesson })
@@ -3390,6 +3494,9 @@ test.describe("FX5 phone solo layout & focus ring checks", () => {
           const fineSteps = page.getByTestId("solo-hotspot-fineSteps")
           await fineSteps.click()
           await expect(fineSteps).toHaveAttribute("aria-pressed", "true")
+        }
+        if (viewport.width < 640) {
+          expect((await box(page.getByTestId("stage-action-row"))).width).toBe(viewport.width)
         }
       }
     })

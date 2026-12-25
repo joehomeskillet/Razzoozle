@@ -19,7 +19,7 @@
   "pinLabel": "Codice PIN",
   "playersJoined": "Giocatori connessi: ",
   "questionPrefix": "Domanda",
-  "sending": "invio in corso…",
+  "sending": "Invio in corso…",
   "rank": {
     "1": "1° posto",
     "2": "2° posto",
@@ -35,8 +35,12 @@
   },
   "startGame": "Inizia il gioco",
   "usernamePlaceholder": "Il tuo nome",
-  "waitingForAnswers": "In attesa delle risposte dei giocatori",
+  "waitingForAnswers": "Aspettiamo gli altri",
   "waitingForPlayers": "In attesa di giocatori",
+  "waitingRoom": {
+    "joined": "Ci sei anche tu!",
+    "soon": "La partita inizia tra poco."
+  },
   "waitingToContinue": "Si continua tra poco",
   "wrong": "Peccato",
   "slider": {
@@ -163,7 +167,7 @@
       "desc": "Cinque risposte corrette consecutive."
     },
     "underdog": {
-      "name": "Underdog",
+      "name": "Grande rimonta",
       "desc": "Superato qualcuno con 2000 punti di vantaggio."
     },
     "perfect_round": {
@@ -171,11 +175,11 @@
       "desc": "Hai risposto bene a cinque domande di fila."
     },
     "streak_10": {
-      "name": "Serie di dieci",
+      "name": "Serie da dieci",
       "desc": "Dieci risposte corrette di fila — impressionante."
     },
     "speedy_gonzales": {
-      "name": "Speedy Gonzales",
+      "name": "Fulmine",
       "desc": "Risposta corretta in meno di 0,4 secondi."
     },
     "perfect_game": {
@@ -248,6 +252,7 @@
     "trophies": {
       "title": "I tuoi trofei",
       "empty": "Nessun trofeo in questo turno — ma continua a giocare.",
+      "hideAll": "Nascondi i trofei",
       "viewAll": "Vedi tutti i trofei",
       "badgeAria": "{{name}}, {{count}}×",
       "badgeAriaNew": "{{name}}, nuovo, {{count}}×"

@@ -799,8 +799,11 @@ for (const viewport of PHONES) {
   test(`avatar choice is one card without the waiting status at ${sizeOf(viewport)}`, async ({ page }) => {
     await openPage(page, viewport, { component: "wait", avatar: "dicebear:fun:x" })
     const preview = page.getByRole("button", { name: deGame.avatar.previewSelected })
-    const waiting = page.getByRole("heading", { name: deGame.waitingForPlayers })
+    const waiting = page.getByRole("heading", { name: deGame.waitingRoom.joined })
     await expect(preview).toBeVisible()
+    const selected = preview.getByRole("img", { name: "Lena" })
+    await expect(selected).toBeVisible()
+    const avatar = await selected.getAttribute("src")
     await shoot(page, `avatar-${sizeOf(viewport)}`)
     await expect(waiting).toBeHidden()
 
@@ -825,6 +828,9 @@ for (const viewport of PHONES) {
 
     await page.getByRole("button", { name: deGame.avatar.done }).click()
     await expect(waiting).toBeVisible()
+    const chosen = page.getByTestId("waiting-room").getByRole("img", { name: "Lena" })
+    await expect(chosen).toHaveAttribute("src", avatar!)
+    expect((await box(chosen)).width).toBe(80)
     await expect(page.getByRole("button", { name: deGame.avatar.change })).toBeVisible()
     await shoot(page, `warten-${sizeOf(viewport)}`)
   })

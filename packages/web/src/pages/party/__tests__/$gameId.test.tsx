@@ -342,6 +342,9 @@ it("renders a polite status outside the game wrapper for waiting and results", (
     setGameStatus(STATUS.SELECT_ANSWER)
     expectAnnouncement("")
 
+    setGameStatus(STATUS.WAIT, { text: "game:waitingForPlayers" })
+    expectAnnouncement("game:waitingRoom.joined game:waitingRoom.soon")
+
     setGameStatus(STATUS.WAIT, { text: "game:waitingForAnswers" })
     expectAnnouncement("game:waitingForAnswers")
 
@@ -1042,7 +1045,7 @@ describe("PlayerGamePage PyramidItemButtons mount gating (B4-B5)", () => {
   })
 })
 
-it("puts the open pyramid vote before the waiting screen", () => {
+it("keeps the pyramid vote free of the waiting screen and announcement", () => {
   const previous = { ...playerStore }
   playerStore.pyramidPlayerStatus = { gameId: "game-a", currentStep: 1, maxStep: 9 }
   setGameStatus(STATUS.WAIT, { text: "game:waitingForAnswers" })
@@ -1050,7 +1053,8 @@ it("puts the open pyramid vote before the waiting screen", () => {
     const html = renderToStaticMarkup(<PlayerGamePage />)
     const vote = html.indexOf('data-testid="pyramid-confidence-selector"')
     expect(vote).toBeGreaterThan(-1)
-    expect(html.indexOf('data-testid="state-WAIT"')).toBeGreaterThan(vote)
+    expect(html).not.toContain('data-testid="state-WAIT"')
+    expect(html).not.toContain("game:waitingForAnswers")
   } finally {
     Object.assign(playerStore, previous)
   }

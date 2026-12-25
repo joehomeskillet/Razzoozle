@@ -1,7 +1,7 @@
 import Button from "@razzoozle/web/components/Button"
 import clsx from "clsx"
 import { ChevronLeft, ChevronRight, CheckCircle } from "lucide-react"
-import { useState } from "react"
+import { useRef, useState, type MouseEvent } from "react"
 import { useTranslation } from "react-i18next"
 import { useGameAudience } from "@razzoozle/web/features/game/audience"
 import { StageAction } from "@razzoozle/web/features/game/components/stage/QuestionStage"
@@ -37,7 +37,10 @@ export function MicroLessonViewer({
   const isFirst = currentIndex === 0
   const isLast = currentIndex === slides.length - 1
 
-  const handleNext = () => {
+  const lastNext = useRef(-Infinity)
+  const handleNext = (event: MouseEvent<HTMLButtonElement>) => {
+    if (event.timeStamp - lastNext.current < 400) return
+    lastNext.current = event.timeStamp
     if (isLast) {
       onComplete?.()
     } else {

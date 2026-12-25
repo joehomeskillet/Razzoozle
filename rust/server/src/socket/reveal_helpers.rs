@@ -100,6 +100,12 @@ pub fn format_correct_answer(question: &Question) -> Option<String> {
             if formatted.parse().is_ok_and(rejected) {
                 formatted = c.to_string();
             }
+            if formatted.contains('.') {
+                formatted = formatted
+                    .trim_end_matches('0')
+                    .trim_end_matches('.')
+                    .to_string();
+            }
             match &question.unit {
                 Some(u) => format!("{} {}", formatted, u),
                 None => formatted,
@@ -747,6 +753,8 @@ pub async fn perform_reveal_and_broadcast(
                     show_result_data.correct_token_pos = correct_token_pos.clone();
                     show_result_data.poll = Some(is_unscored);
                     show_result_data.bonus = Some(bonus_flag && result.correct && !is_practice);
+                    show_result_data.streak_bonus =
+                        Some(result.correct && result.streak > 1 && !is_practice);
                     show_result_data.practice = question.practice;
                     show_result_data.scoring_mode = None; // parity: Node omits it
                     show_result_data.message = (if is_unscored {
@@ -769,6 +777,8 @@ pub async fn perform_reveal_and_broadcast(
                         "game:reveal.noAnswer"
                     } else if result.correct {
                         "game:correct"
+                    } else if result.points > 0 {
+                        "game:partlyCorrect"
                     } else {
                         "game:wrong"
                     })
@@ -1042,6 +1052,7 @@ mod tests {
             game.engine.quiz.questions[0].bonus = bonus;
             game.engine.quiz.questions[0].practice = practice;
             game.engine.start().unwrap();
+            game.engine.players[0].streak = 2;
             game.engine.show_question(0).unwrap();
             game.engine.open_answers().unwrap();
             let open = serde_json::to_value(crate::socket::lifecycle::build_select_answer_data(
@@ -1071,13 +1082,15 @@ mod tests {
             perform_reveal_and_broadcast(game_ref.clone(), "game-rh".into(), io, false).await;
 
             let game = game_ref.lock().unwrap();
-            let result = serde_json::to_value(&game.last_show_result_data["player-socket"]).unwrap();
+            let result =
+                serde_json::to_value(&game.last_show_result_data["player-socket"]).unwrap();
             assert_eq!(result["correct"], true);
             assert_eq!(
                 result.get("practice").and_then(|value| value.as_bool()),
                 practice
             );
             assert_eq!(result["points"] == 0, practice == Some(true));
+            assert_eq!(result["streakBonus"], practice != Some(true));
         }
     }
 
@@ -1114,6 +1127,28 @@ mod tests {
             ]),
             "sentence-builder SHOW_RESULT must reveal the authored chunk order"
         );
+    }
+
+    #[tokio::test]
+    async fn partial_matching_reveals_earned_points_without_a_full_hit() {
+        let mut game = game_with_quiz(
+            r#"{"subject":"S","questions":[{"question":"Match","type":"matching","leftItems":[{"label":"Genf","options":["CH","IT"],"correctIndex":0},{"label":"Rom","options":["CH","IT"],"correctIndex":1}],"time":30,"cooldown":5}]}"#,
+        );
+        game.engine.start().unwrap();
+        game.engine.show_question(0).unwrap();
+        game.engine.open_answers().unwrap();
+        game.engine
+            .record_answer("client-1", None, None, Some("[0,0]".into()))
+            .unwrap();
+        let game_ref = Arc::new(Mutex::new(game));
+        let (_layer, io) = SocketIo::builder().build_layer();
+        io.ns("/", |_socket: socketioxide::extract::SocketRef| {});
+        perform_reveal_and_broadcast(game_ref.clone(), "game-rh".into(), io, false).await;
+
+        let game = game_ref.lock().unwrap();
+        let result = &game.last_show_result_data["player-socket"];
+        assert!(!result.correct && result.points > 0);
+        assert_eq!(result.message, "game:partlyCorrect");
     }
 
     #[tokio::test]
@@ -1183,7 +1218,9 @@ mod tests {
             (1.24, 0.0, Some(1), "1.24"),
             (1.234, 0.0, None, "1.234"),
             (1.24, 0.05, Some(1), "1.2"),
-            (1.5, 0.0, Some(2), "1.50"),
+            (1.5, 0.0, Some(2), "1.5"),
+            (144.0, 0.0, None, "144"),
+            (120.0, 0.0, Some(0), "120"),
             (4.0, 0.0, Some(-1), "4"),
         ] {
             let question: razzoozle_protocol::quizz::Question =
