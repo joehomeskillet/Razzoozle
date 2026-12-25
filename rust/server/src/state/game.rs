@@ -22,6 +22,7 @@ use tracing::warn;
 use uuid::Uuid;
 
 use super::{get_now_ms, GAME_EVICTION_TTL_MS};
+use crate::db::users::hash_token;
 use crate::socket::lifecycle::flower_battle_emit::migrate_socket_keyed_cache as rekey;
 
 fn new_player_token() -> String {
@@ -30,6 +31,17 @@ fn new_player_token() -> String {
     (0..43)
         .map(|_| URLSAFE[rng.gen_range(0..URLSAFE.len())] as char)
         .collect()
+}
+
+/// A display paired by code. Its token lets the same browser come back after a
+/// dropped connection. The server keeps the hash only, and it goes with the game.
+#[derive(Clone, Debug)]
+pub struct DisplayPairing {
+    token_hash: String,
+    client_id: String,
+    pub name: String,
+    /// The connection that last used the token: one display at a time.
+    pub socket_id: String,
 }
 
 /// Server-authoritative PyramidClimb inventory for one real player.
@@ -338,6 +350,10 @@ pub struct Game {
     /// Cached shuffled question indices (if seed is Some).
     /// Permutation of 0..questions.len(); None = natural order.
     pub shuffled_question_indices: Option<Vec<usize>>,
+    /// Displays paired by code. Process-local, never in a snapshot.
+    pub display_pairings: Vec<DisplayPairing>,
+    /// Sound switch of the host, repeated to the displays. `None`: never sent.
+    pub display_muted: Option<bool>,
 }
 
 impl Game {
@@ -471,7 +487,40 @@ impl Game {
             ],
             question_order_seed: None,
             shuffled_question_indices: None,
+            display_pairings: Vec::new(),
+            display_muted: None,
         }
+    }
+
+    /// Remember a display paired by code and return its reconnect token.
+    pub fn add_display_pairing(
+        &mut self,
+        client_id: String,
+        socket_id: String,
+        name: String,
+    ) -> String {
+        let token = new_player_token();
+        self.display_pairings
+            .retain(|pairing| pairing.socket_id != socket_id);
+        self.display_pairings.push(DisplayPairing {
+            token_hash: hash_token(&token),
+            client_id,
+            name,
+            socket_id,
+        });
+        token
+    }
+
+    /// The pairing this token was issued for, in the same browser only.
+    pub fn display_pairing_mut(
+        &mut self,
+        token: &str,
+        client_id: &str,
+    ) -> Option<&mut DisplayPairing> {
+        let token_hash = hash_token(token);
+        self.display_pairings
+            .iter_mut()
+            .find(|pairing| pairing.token_hash == token_hash && pairing.client_id == client_id)
     }
 
     /// Record the last status payload broadcast to the manager room.

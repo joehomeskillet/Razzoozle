@@ -239,6 +239,9 @@ pub mod display {
     pub const PAIR_SUCCESS: &str = "display:pairSuccess";
     pub const PAIR_ERROR: &str = "display:pairError";
     pub const PIN_JOIN: &str = "display:pinJoin";
+    pub const RECONNECT: &str = "display:reconnect";
+    pub const SET_MUTED: &str = "display:setMuted";
+    pub const MUTED: &str = "display:muted";
     pub const DISCONNECT: &str = "display:disconnect";
     pub const PING: &str = "display:ping";
     pub const STATUS: &str = "display:status";
