@@ -30,12 +30,45 @@ vi.mock("@tanstack/react-router", () => ({
   useParams: () => ({ id: "quiz" }),
 }))
 
+// The DOM shim cannot host Radix's focus and scroll guards. Keep the mobile
+// picker and its handlers real, and mount its dialog content inline.
+vi.mock("@radix-ui/react-dialog", async () => {
+  const { createContext, cloneElement, useContext } = await import("react")
+  const CloseContext = createContext<() => void>(() => {})
+  return {
+    Root: ({ open, onOpenChange, children }: {
+      open: boolean
+      onOpenChange: (open: boolean) => void
+      children: React.ReactNode
+    }) => open && (
+      <CloseContext.Provider value={() => onOpenChange(false)}>{children}</CloseContext.Provider>
+    ),
+    Portal: ({ children }: { children: React.ReactNode }) => children,
+    Overlay: () => null,
+    Content: ({ children, "data-testid": testId }: {
+      children: React.ReactNode
+      "data-testid": string
+    }) => <div role="dialog" data-testid={testId}>{children}</div>,
+    Title: ({ children }: { children: React.ReactNode }) => <h2>{children}</h2>,
+    Close: ({ children }: { children: React.ReactElement<{ onClick?: () => void }> }) =>
+      cloneElement(children, { onClick: useContext(CloseContext) }),
+  }
+})
+
 const SoloPlayPage = (Route as unknown as { component: ComponentType }).component
 
 const choice = (question: string) =>
   ({ question, type: "choice", time: 20, cooldown: 0, answers: ["Bern", "Basel"] }) as SoloQuestion
 
 const typed = { question: "Hauptstadt", type: "type-answer", time: 5, cooldown: 0 } as SoloQuestion
+const wortarten = {
+  question: "Wortart bestimmen",
+  type: "wortarten",
+  time: 5,
+  cooldown: 0,
+  tokens: ["Baum"],
+  posSet: ["noun"],
+} as SoloQuestion
 
 let container: DomElement
 let root: Root
@@ -110,6 +143,19 @@ async function showQuestion(question: SoloQuestion) {
   })
   await flushAct(() => {
     root.render(<SoloAnswers quizzId="quiz" question={question} />)
+  })
+}
+
+function useMobileViewport(width: number, height: number) {
+  Object.assign(window, {
+    innerWidth: width,
+    innerHeight: height,
+    matchMedia: (query: string) => ({
+      matches: query === "(max-width: 767px), (max-height: 667px)" &&
+        (width <= 767 || height <= 667),
+      addEventListener() {},
+      removeEventListener() {},
+    }),
   })
 }
 
@@ -271,18 +317,25 @@ describe("Solo retry resends what was submitted", () => {
     expect(sentBodies().map(({ answerText }) => answerText)).toEqual(["Bern", "Bern", "Bern"])
   })
 
-  it("sends a changed answer through its own submit button before the deadline", async () => {
+  it("keeps the graded text visible when retry succeeds before the deadline", async () => {
     fetchMock
       .mockResolvedValueOnce(new Response("unavailable", { status: 503 }))
       .mockResolvedValueOnce(Response.json({ correct: true, points: 500 }))
     await showQuestion(typed)
 
-    await type("solo-type-answer-input", "Basel")
-    await click("solo-type-answer-submit")
     await type("solo-type-answer-input", "Bern")
     await click("solo-type-answer-submit")
+    await type("solo-type-answer-input", "Basel")
+    const inputAfterFailure = props("solo-type-answer-input")
+    await click("solo-check-retry")
 
-    expect(sentBodies().map(({ answerText }) => answerText)).toEqual(["Basel", "Bern"])
+    expect(sentBodies().map(({ answerText }) => answerText)).toEqual(["Bern", "Bern"])
+    expect(useSoloStore.getState()).toMatchObject({
+      phase: "result",
+      answers: [{ answerText: "Bern", correct: true }],
+    })
+    expect(props("solo-type-answer-input").value).toBe("Bern")
+    expect(inputAfterFailure).toMatchObject({ value: "Bern", disabled: true })
   })
 
   // A failed check at 2.4 s restarts the clock interval, so its ticks fall on
@@ -331,6 +384,70 @@ describe("Solo retry resends what was submitted", () => {
     expect(sentBodies().map(({ answerId }) => answerId)).toEqual([1, 1])
   })
 })
+
+describe.each([[375, 667], [390, 844], [440, 956]])(
+  "Solo Wortarten sheet at %i × %i",
+  (width, height) => {
+    beforeEach(() => useMobileViewport(width, height))
+
+    it.each([200, 503])("closes at the deadline and leaves the action reachable after HTTP %i", async (status) => {
+      fetchMock.mockResolvedValueOnce(status === 200
+        ? Response.json({ correct: false, points: 0 })
+        : new Response("unavailable", { status }))
+      storage.set("razzoozle_solo_progress", JSON.stringify({
+        quizzId: "quiz",
+        mode: "ranked",
+        submissionId: "run-1",
+        subject: "Deutsch",
+        questions: [wortarten, choice("Hauptstadt")],
+        currentIndex: 0,
+        phase: "answering",
+        playerName: "Anna",
+        totalPoints: 0,
+        streak: 0,
+        answers: [],
+      }))
+      await flushAct(() => root.render(<SoloPlayPage />))
+      await click("solo-wortarten-token-0")
+      expect(queryTestId("solo-wortarten-sheet")).toBeDefined()
+
+      await flushAct(async () => {
+        await vi.advanceTimersByTimeAsync(5_000)
+      })
+
+      expect(Boolean(queryTestId("solo-wortarten-sheet"))).toBe(false)
+      expect(props("solo-wortarten-token-0").disabled).toBe(true)
+      if (status === 503) {
+        fetchMock.mockResolvedValueOnce(Response.json({ correct: false, points: 0 }))
+        await click("solo-check-retry")
+        expect(sentBodies()).toHaveLength(2)
+      }
+      const next = findElement(
+        container,
+        (node) => reactProps(node)?.onClick === useSoloStore.getState().nextQuestion,
+      )
+      expect(next).toBeDefined()
+      await flushAct(() => (reactProps(next!)!.onClick as () => void)())
+      expect(useSoloStore.getState().currentIndex).toBe(1)
+    })
+
+    it("allows closing after the deadline even before the clock tick", async () => {
+      fetchMock.mockResolvedValueOnce(new Response("unavailable", { status: 503 }))
+      await showQuestion(wortarten)
+      const started = Date.now()
+      await click("solo-wortarten-token-0")
+      const sheet = queryTestId("solo-wortarten-sheet")
+      expect(sheet).toBeDefined()
+      const close = findElement(sheet!, (node) => node.getAttribute("aria-label") === "common:close")
+      expect(close).toBeDefined()
+      vi.setSystemTime(started + 5_001)
+      await flushAct(() => (reactProps(close!)!.onClick as () => void)())
+
+      expect(Boolean(queryTestId("solo-wortarten-sheet"))).toBe(false)
+      expect(fetchMock).not.toHaveBeenCalled()
+    })
+  },
+)
 
 describe("Solo answers stay with their question", () => {
   async function resumeInResult() {

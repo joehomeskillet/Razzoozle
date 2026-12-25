@@ -254,7 +254,7 @@ describe("SoloAnswers check-answer retry", () => {
 
     expect(submitAnswer).toHaveBeenCalledWith("quiz", { answerText: "Bern" }, target)
     expect(reactProps(byTestId("solo-type-answer-input"))?.value).toBe("Bern")
-    expect(reactProps(byTestId("solo-type-answer-input"))?.disabled).toBe(false)
+    expect(reactProps(byTestId("solo-type-answer-input"))?.disabled).toBe(true)
     expect(textOf(byTestId("solo-check-retry"))).toContain("errors:game.checkAnswerRetry")
 
     await flushAct(() => {

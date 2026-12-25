@@ -199,6 +199,10 @@ const SoloAnswers = ({ quizzId, question }: Props) => {
   const [confidenceLevel, setConfidenceLevel] = useState<ConfidenceLevel | undefined>()
 
   useEffect(() => {
+    if (locked && openTokenIndex !== null) setOpenTokenIndex(null)
+  }, [locked, openTokenIndex])
+
+  useEffect(() => {
     if (isFillBlank && question.slots) {
       setSlotSelections(new Array(question.slots.length).fill(null))
     } else if (isMatching && question.leftItems) {
@@ -329,8 +333,7 @@ const SoloAnswers = ({ quizzId, question }: Props) => {
       if (!entryClosed()) apply(...args)
     }
 
-  // Resends the submitted answer, whatever the draft says by now. A changed
-  // draft goes out through its own submit button.
+  // Retry sends the previously submitted payload.
   const handleRetry = () => {
     if (sentPayload) sendAnswer(sentPayload)
   }
@@ -379,7 +382,7 @@ const SoloAnswers = ({ quizzId, question }: Props) => {
   }
 
   const submitTextAnswer = () => {
-    if (entryClosed()) return
+    if (entryClosed() || sentPayload) return
     const trimmed = textAnswer.trim()
     if (!trimmed) return
     sfxPop()
@@ -501,10 +504,12 @@ const SoloAnswers = ({ quizzId, question }: Props) => {
         )}
         {isTypeAnswer ? (
           <TypeAnswerInput
-            value={textAnswer}
-            onChange={whileOpen(setTextAnswer)}
+            value={sentPayload?.answerText ?? textAnswer}
+            onChange={whileOpen((value) => {
+              if (!sentPayload) setTextAnswer(value)
+            })}
             onSubmit={submitTextAnswer}
-            disabled={locked}
+            disabled={locked || sentPayload !== null}
             feedback={resultReady ? { correct: lastResult.correct } : undefined}
             testIdPrefix="solo-"
           />
@@ -520,18 +525,23 @@ const SoloAnswers = ({ quizzId, question }: Props) => {
         ) : isWortarten ? (
           <WortartenPicker
             value={{ choices: wortartenChoices, openTokenIndex }}
-            onChange={whileOpen((next) => {
+            onChange={(next) => {
               // Same "picked vs. just opened/closed a picker" reference-equality
               // trick as the MP wiring (see Answers.tsx) — the leaf passes the
               // SAME `choices` array back on open/close, a NEW one on a pick.
               const picked = next.choices !== wortartenChoices
-              setWortartenChoices(next.choices)
+              if (!picked && next.openTokenIndex === null) {
+                setOpenTokenIndex(null)
+                return
+              }
+              if (entryClosed()) return
               setOpenTokenIndex(next.openTokenIndex)
               if (picked) {
+                setWortartenChoices(next.choices)
                 sfxPop()
                 hapticTap()
               }
-            })}
+            }}
             onSubmit={submitWortarten}
             disabled={locked}
             feedback={resultReady ? { correct: lastResult.correct } : undefined}
