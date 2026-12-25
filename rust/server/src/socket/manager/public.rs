@@ -263,8 +263,29 @@ fn register_submit_question(socket: &SocketRef, ctx: HandlerCtx) {
                     return;
                 }
 
-                // Guests have no owner identity to authorize updates to an existing id.
-                let id = uuid::Uuid::new_v4().to_string();
+                // One id per form submission. A retry repeats it. Old clients omit it
+                // and still get a row; a bad id is refused instead of minted, so the
+                // retry stays on the same key.
+                let provided_id = match payload.get("id") {
+                    None | Some(serde_json::Value::Null) => None,
+                    Some(serde_json::Value::String(id)) => Some(id.as_str()),
+                    Some(_) => {
+                        socket
+                            .emit(
+                                constants::manager::SUBMISSION_ERROR,
+                                "errors:submission.invalid",
+                            )
+                            .ok();
+                        return;
+                    }
+                };
+                let id = match db::resolve_submission_id(provided_id) {
+                    Ok(id) => id,
+                    Err(key) => {
+                        socket.emit(constants::manager::SUBMISSION_ERROR, key).ok();
+                        return;
+                    }
+                };
 
                 match db::insert_submission(
                     &ctx.db_pool,

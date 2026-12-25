@@ -10,7 +10,6 @@ use axum::{
 };
 use serde::Deserialize;
 use sqlx::PgPool;
-use uuid::Uuid;
 
 use crate::db;
 use crate::socket::validation;
@@ -22,6 +21,9 @@ pub struct SubmitRequest {
     pub question: serde_json::Value,
     #[serde(default)]
     pub category: Option<String>,
+    /// One id per form submission. A retry repeats it. Old clients omit it.
+    #[serde(default)]
+    pub id: Option<String>,
 }
 
 /// The columns are `submitted_by VARCHAR(100)` and `category VARCHAR(50)`, and
@@ -89,9 +91,12 @@ pub async fn handle_submit(
         return Err((StatusCode::TOO_MANY_REQUESTS, "Queue full".to_string()));
     }
 
-    // A new id for every accepted submit. The same question text must not reuse
-    // a row and set a reviewed status back to pending.
-    let id = Uuid::new_v4().to_string();
+    // One id per form submission. A retry repeats it, and the primary key
+    // inserts at most one row. Old clients omit it and still get a new row.
+    let id = match db::resolve_submission_id(req.id.as_deref()) {
+        Ok(id) => id,
+        Err(key) => return Err((StatusCode::BAD_REQUEST, key.to_string())),
+    };
 
     db::insert_submission(
         &db_pool,
@@ -116,6 +121,7 @@ pub async fn handle_submit(
 mod tests {
     use super::*;
     use serde_json::json;
+    use uuid::Uuid;
 
     #[test]
     fn sender_follows_the_column_widths() {
@@ -203,6 +209,7 @@ mod tests {
                     submitted_by: "Anna".into(),
                     question,
                     category: None,
+                    id: None,
                 }),
             )
             .await;
@@ -261,22 +268,27 @@ mod tests {
             "cooldown": 5,
             "time": 20
         });
-        let submit = |submitted_by: &str, question: serde_json::Value| {
+        let retry_id = format!("g2-retry-{}", Uuid::new_v4());
+        let corrected_id = format!("g2-cat-{}", Uuid::new_v4());
+        let submit = |submitted_by: &str, question: serde_json::Value, id: Option<String>, category: Option<String>| {
             handle_submit(
                 Path(token.clone()),
                 State(db_pool.clone()),
                 Json(SubmitRequest {
                     submitted_by: submitted_by.into(),
                     question,
-                    category: None,
+                    category,
+                    id,
                 }),
             )
         };
 
-        submit("Anna", question.clone()).await.unwrap();
+        submit("Anna", question.clone(), Some(retry_id.clone()), None)
+            .await
+            .unwrap();
         let listed = || async {
-            sqlx::query_as::<_, (String, String, String)>(
-                "SELECT id, status, submitted_by FROM submissions \
+            sqlx::query_as::<_, (String, String, String, Option<String>)>(
+                "SELECT id, status, submitted_by, category FROM submissions \
                  WHERE owner_id = $1 AND question->>'question' = 'What is 2+2?' \
                  ORDER BY submitted_at ASC, id ASC",
             )
@@ -293,24 +305,23 @@ mod tests {
             .await
             .unwrap();
 
-        submit("Anna", question.clone()).await.unwrap();
-        let after_double_click = listed().await.unwrap();
+        submit("Anna", question.clone(), Some(retry_id.clone()), None)
+            .await
+            .unwrap();
+        let after_retry = listed().await.unwrap();
 
-        submit("Ben", question.clone()).await.unwrap();
-        let after_other_person = listed().await.unwrap();
-
-        submit("Anna", other_answers).await.unwrap();
-        let after_other_answers = listed().await.unwrap();
-
-        sqlx::query(
-            "UPDATE submissions SET submitted_at = now() - interval '61 seconds' WHERE id = $1",
+        submit(
+            "Anna",
+            question.clone(),
+            Some(corrected_id.clone()),
+            Some("science".into()),
         )
-        .bind(&first_id)
-        .execute(&pool)
         .await
         .unwrap();
-        submit("Anna", question).await.unwrap();
-        let after_window = listed().await.unwrap();
+        let after_category = listed().await.unwrap();
+
+        submit("Anna", other_answers, None, None).await.unwrap();
+        let after_old_client = listed().await.unwrap();
 
         sqlx::query("DELETE FROM submissions WHERE owner_id = $1")
             .bind(user_id)
@@ -323,20 +334,23 @@ mod tests {
             .await
             .unwrap();
 
+        assert_eq!(first_id, retry_id);
         assert_eq!(
-            after_double_click,
-            vec![(first_id.clone(), "approved".to_string(), "Anna".to_string())]
+            after_retry,
+            vec![(
+                retry_id.clone(),
+                "approved".to_string(),
+                "Anna".to_string(),
+                None,
+            )]
         );
-        assert_eq!(after_other_person.len(), 2, "{after_other_person:?}");
-        assert_eq!(after_other_person[0].0, first_id);
-        assert_eq!(after_other_person[0].1, "approved");
-        assert_eq!(after_other_person[1].2, "Ben");
-        assert_eq!(after_other_answers.len(), 3, "{after_other_answers:?}");
-        assert_eq!(after_other_answers[0].1, "approved");
-        assert_eq!(after_window.len(), 4, "{after_window:?}");
-        assert_eq!(after_window[0].0, first_id);
-        assert_eq!(after_window[0].1, "approved");
-        assert_eq!(after_window[3].1, "pending");
-        assert_eq!(after_window[3].2, "Anna");
+        assert_eq!(after_category.len(), 2, "{after_category:?}");
+        assert_eq!(after_category[0].1, "approved");
+        assert_eq!(after_category[1].0, corrected_id);
+        assert_eq!(after_category[1].3.as_deref(), Some("science"));
+        assert_eq!(after_old_client.len(), 3, "{after_old_client:?}");
+        assert_eq!(after_old_client[0].1, "approved");
+        assert_ne!(after_old_client[2].0, retry_id);
+        assert_eq!(after_old_client[2].1, "pending");
     }
 }

@@ -8,8 +8,16 @@ const storedCategoryValidator = z
   .string()
   .refine((category) => [...category].length <= 50, "errors:submission.invalid")
 
+// submissions.id is the safe_id primary key (VARCHAR(100), [A-Za-z0-9_-]).
+const clientSubmissionId = z
+  .string()
+  .regex(/^[A-Za-z0-9_-]+$/, "errors:submission.invalid")
+  .refine((id) => id.length <= 100, "errors:submission.invalid")
+
 // Matches POST /api/submit/:token (sender_is_valid in rust/server/src/http/submit.rs).
 export const submissionValidator = z.object({
+  // Omitted by old clients. A retry of one form submission repeats the same id.
+  id: clientSubmissionId.optional(),
   submittedBy: storedNameValidator,
   question: questionValidator.superRefine(({ question }, ctx) => {
     const trimmed = trimWhiteSpace(question)

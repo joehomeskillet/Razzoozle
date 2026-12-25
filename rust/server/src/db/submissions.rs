@@ -130,11 +130,32 @@ pub async fn count_pending_submissions(pool: &Option<PgPool>) -> i64 {
     row.map(|(c,)| c).unwrap_or(0)
 }
 
+/// Client id for one form submission. Blank means an old client: the server
+/// mints an id and the insert still succeeds. A present id must fit `safe_id`
+/// so the primary key can collapse a repeated retry.
+pub fn resolve_submission_id(client_id: Option<&str>) -> Result<String, &'static str> {
+    let Some(id) = client_id.map(str::trim).filter(|id| !id.is_empty()) else {
+        return Ok(uuid::Uuid::new_v4().to_string());
+    };
+    if is_safe_submission_id(id) {
+        Ok(id.to_string())
+    } else {
+        Err("errors:submission.invalid")
+    }
+}
+
+fn is_safe_submission_id(id: &str) -> bool {
+    (1..=100).contains(&id.len())
+        && id
+            .bytes()
+            .all(|c| c.is_ascii_alphanumeric() || c == b'_' || c == b'-')
+}
+
 /// Persist a public question submission (status 'pending') into the shared DB.
 ///
-/// Inserts a new row. The same person and an identical question for the same
-/// owner inside 60 seconds stay one row: nothing is written, so a reviewed
-/// status is not set back to pending. A conflicting id is an error.
+/// The primary key is the submission id. A retry of the same id writes nothing
+/// and leaves a reviewed row unchanged. Content and the time window are not a
+/// duplicate key: a corrected category is a different id and a new row.
 ///
 /// `category` is optional (WP-17 public topic); when `None` the column stays NULL.
 /// `owner_id` stamps the receiving manager (from submit_token) when known.
@@ -151,19 +172,11 @@ pub async fn insert_submission(
         None => return Err("no database configured".to_string()),
     };
 
-    // ponytail: one statement, so a single transaction cannot insert twice.
-    // Two transactions that both pass the 60s check can still both insert;
-    // a partial unique index cannot express that window.
+    // The primary key serializes two overlapping retries of the same id.
     let result = sqlx::query(
         "INSERT INTO submissions (id, status, submitted_by, submitted_at, question, source, category, owner_id) \
-         SELECT $1, 'pending', $2, now(), $3::jsonb, 'submission', $4, $5::bigint \
-         WHERE NOT EXISTS ( \
-             SELECT 1 FROM submissions \
-             WHERE submitted_by = $2 \
-               AND question = $3::jsonb \
-               AND owner_id IS NOT DISTINCT FROM $5::bigint \
-               AND submitted_at >= now() - interval '60 seconds' \
-         )",
+         VALUES ($1, 'pending', $2, now(), $3::jsonb, 'submission', $4, $5::bigint) \
+         ON CONFLICT (id) DO NOTHING",
     )
     .bind(id)
     .bind(submitted_by)
@@ -259,7 +272,8 @@ pub async fn update_submission(
         return Ok(0); // Nothing to update
     }
 
-    let owner_clause = " AND ($3::bigint IS NULL OR owner_id = $3)";
+    // Edits stay on a still-pending row. An approval that landed first matches nothing.
+    let owner_clause = " AND ($3::bigint IS NULL OR owner_id = $3) AND status = 'pending'";
     let mut max_affected: u64 = 0;
 
     // A status change, including rejection, may only move a still-pending row.
@@ -300,6 +314,9 @@ pub async fn update_submission(
         .execute(pool)
         .await
         .map_err(|e| e.to_string())?;
+        if result.rows_affected() == 0 {
+            return Err(submission_not_updated(pool, id, me).await);
+        }
         max_affected = max_affected.max(result.rows_affected());
     }
 
@@ -313,6 +330,9 @@ pub async fn update_submission(
         .execute(pool)
         .await
         .map_err(|e| e.to_string())?;
+        if result.rows_affected() == 0 {
+            return Err(submission_not_updated(pool, id, me).await);
+        }
         max_affected = max_affected.max(result.rows_affected());
     }
 
@@ -326,10 +346,28 @@ pub async fn update_submission(
         .execute(pool)
         .await
         .map_err(|e| e.to_string())?;
+        if result.rows_affected() == 0 {
+            return Err(submission_not_updated(pool, id, me).await);
+        }
         max_affected = max_affected.max(result.rows_affected());
     }
 
     Ok(max_affected)
+}
+
+async fn submission_not_updated(pool: &sqlx::PgPool, id: &str, me: Option<i64>) -> String {
+    let status: Result<Option<(String,)>, sqlx::Error> = sqlx::query_as(
+        "SELECT status FROM submissions WHERE id = $1 AND ($2::bigint IS NULL OR owner_id = $2)",
+    )
+    .bind(id)
+    .bind(me)
+    .fetch_optional(pool)
+    .await;
+    match status {
+        Err(_) => "errors:submission.saveFailed".to_string(),
+        Ok(Some((status,))) if status != "pending" => "errors:submission.notPending".to_string(),
+        _ => "errors:submission.notFound".to_string(),
+    }
 }
 
 /// Fetch a submission by id. Returns the full submission including question, rejectionReason, and category.
@@ -388,6 +426,35 @@ mod tests {
     use super::*;
     use serde_json::json;
 
+    #[test]
+    fn client_submission_id_is_kept_and_a_missing_id_still_submits() {
+        assert_eq!(
+            resolve_submission_id(Some("retry_1-A")).as_deref(),
+            Ok("retry_1-A")
+        );
+        assert_eq!(
+            resolve_submission_id(Some("  retry_1-A  ")).as_deref(),
+            Ok("retry_1-A")
+        );
+        let minted = resolve_submission_id(None).unwrap();
+        let blank = resolve_submission_id(Some("   ")).unwrap();
+        assert_ne!(minted, blank);
+        assert!(is_safe_submission_id(&minted));
+        assert!(is_safe_submission_id(&blank));
+        assert_eq!(
+            resolve_submission_id(Some("bad id")),
+            Err("errors:submission.invalid")
+        );
+        assert_eq!(
+            resolve_submission_id(Some("bad/id")),
+            Err("errors:submission.invalid")
+        );
+        assert_eq!(
+            resolve_submission_id(Some(&"a".repeat(101))),
+            Err("errors:submission.invalid")
+        );
+    }
+
     #[tokio::test]
     async fn update_without_pool_returns_err() {
         let patch = serde_json::json!({ "status": "approved" });
@@ -419,7 +486,7 @@ mod tests {
         assert!(
             insert_submission(&pool, &id, "Guest", &revision, None, None)
                 .await
-                .is_err()
+                .is_ok()
         );
         assert_eq!(
             get_submission_by_id(&pool, &id, Some(owner)).await,
@@ -429,7 +496,7 @@ mod tests {
         assert!(
             insert_submission(&pool, &id, "Author", &revision, None, Some(owner))
                 .await
-                .is_err()
+                .is_ok()
         );
         assert_eq!(
             get_submission_by_id(&pool, &id, Some(owner)).await,
@@ -443,7 +510,7 @@ mod tests {
         assert!(
             insert_submission(&pool, &guest_id, "Guest", &revision, None, None)
                 .await
-                .is_err()
+                .is_ok()
         );
         assert_eq!(
             get_submission_by_id(&pool, &guest_id, None).await.unwrap()["question"],
@@ -670,5 +737,198 @@ mod tests {
         let pending_row = pending_row.unwrap();
         assert_eq!(pending_row["status"], "rejected");
         assert_eq!(pending_row["rejectionReason"], "duplicate");
+    }
+
+    #[tokio::test]
+    #[ignore = "requires disposable PostgreSQL"]
+    async fn rr2_same_id_inserts_once_and_a_new_id_keeps_a_corrected_category() {
+        let connection = disposable_pool().await;
+        let owner_name = format!("rr2-dedupe-{}", uuid::Uuid::new_v4());
+        let owner = crate::db::users::create_user(&connection, &owner_name, "test-only", "user")
+            .await
+            .unwrap();
+        let pool = Some(connection.clone());
+        let question = json!({ "question": "Same text" });
+        let id = format!("rr2-same-{}", uuid::Uuid::new_v4());
+
+        let (first, second) = tokio::join!(
+            insert_submission(&pool, &id, "Anna", &question, Some("science"), Some(owner)),
+            insert_submission(&pool, &id, "Anna", &question, Some("history"), Some(owner)),
+        );
+        let same_id_count: i64 =
+            sqlx::query_scalar("SELECT COUNT(*) FROM submissions WHERE id = $1")
+                .bind(&id)
+                .fetch_one(&connection)
+                .await
+                .unwrap();
+        let stored = get_submission_by_id(&pool, &id, Some(owner)).await.unwrap();
+
+        let corrected_id = format!("rr2-cat-{}", uuid::Uuid::new_v4());
+        insert_submission(
+            &pool,
+            &corrected_id,
+            "Anna",
+            &question,
+            Some("history"),
+            Some(owner),
+        )
+        .await
+        .unwrap();
+        let corrected = get_submission_by_id(&pool, &corrected_id, Some(owner))
+            .await
+            .unwrap();
+
+        let old_client_a = resolve_submission_id(None).unwrap();
+        let old_client_b = resolve_submission_id(None).unwrap();
+        insert_submission(
+            &pool,
+            &old_client_a,
+            "Anna",
+            &question,
+            Some("science"),
+            Some(owner),
+        )
+        .await
+        .unwrap();
+        insert_submission(
+            &pool,
+            &old_client_b,
+            "Anna",
+            &question,
+            Some("science"),
+            Some(owner),
+        )
+        .await
+        .unwrap();
+        let old_client_rows: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM submissions WHERE id IN ($1, $2)",
+        )
+        .bind(&old_client_a)
+        .bind(&old_client_b)
+        .fetch_one(&connection)
+        .await
+        .unwrap();
+
+        sqlx::query("DELETE FROM submissions WHERE owner_id = $1")
+            .bind(owner)
+            .execute(&connection)
+            .await
+            .unwrap();
+        sqlx::query("DELETE FROM users WHERE id = $1")
+            .bind(owner)
+            .execute(&connection)
+            .await
+            .unwrap();
+
+        assert!(first.is_ok());
+        assert!(second.is_ok());
+        assert_eq!(same_id_count, 1);
+        assert_eq!(stored["question"], question);
+        assert!(stored["category"] == json!("science") || stored["category"] == json!("history"));
+        assert_eq!(corrected["category"], json!("history"));
+        assert_eq!(corrected["question"], question);
+        assert_eq!(old_client_rows, 2);
+    }
+
+    #[tokio::test]
+    #[ignore = "requires disposable PostgreSQL"]
+    async fn rr2_edit_after_approval_keeps_the_approved_question() {
+        let connection = disposable_pool().await;
+        let owner_name = format!("rr2-edit-{}", uuid::Uuid::new_v4());
+        let owner = crate::db::users::create_user(&connection, &owner_name, "test-only", "user")
+            .await
+            .unwrap();
+        let pool = Some(connection.clone());
+        let original = json!({ "question": "Approved text" });
+        let revised = json!({ "question": "Later edit" });
+        let approved_id = format!("rr2-approved-{}", uuid::Uuid::new_v4());
+        let pending_id = format!("rr2-pending-{}", uuid::Uuid::new_v4());
+
+        insert_submission(
+            &pool,
+            &approved_id,
+            "Anna",
+            &original,
+            None,
+            Some(owner),
+        )
+        .await
+        .unwrap();
+        update_submission(
+            &pool,
+            &approved_id,
+            &json!({ "status": "approved" }),
+            Some(owner),
+        )
+        .await
+        .unwrap();
+        let before = get_submission_by_id(&pool, &approved_id, Some(owner))
+            .await
+            .unwrap();
+        let late_edit = update_submission(
+            &pool,
+            &approved_id,
+            &json!({ "question": revised }),
+            Some(owner),
+        )
+        .await;
+        let late_category = update_submission(
+            &pool,
+            &approved_id,
+            &json!({ "category": "science" }),
+            Some(owner),
+        )
+        .await;
+        let after_late = get_submission_by_id(&pool, &approved_id, Some(owner))
+            .await
+            .unwrap();
+
+        insert_submission(
+            &pool,
+            &pending_id,
+            "Anna",
+            &original,
+            None,
+            Some(owner),
+        )
+        .await
+        .unwrap();
+        let early_edit = update_submission(
+            &pool,
+            &pending_id,
+            &json!({ "question": revised }),
+            Some(owner),
+        )
+        .await;
+        let early_approve = update_submission(
+            &pool,
+            &pending_id,
+            &json!({ "status": "approved" }),
+            Some(owner),
+        )
+        .await;
+        let after_early = get_submission_by_id(&pool, &pending_id, Some(owner))
+            .await
+            .unwrap();
+
+        sqlx::query("DELETE FROM submissions WHERE id IN ($1, $2)")
+            .bind(&approved_id)
+            .bind(&pending_id)
+            .execute(&connection)
+            .await
+            .unwrap();
+        sqlx::query("DELETE FROM users WHERE id = $1")
+            .bind(owner)
+            .execute(&connection)
+            .await
+            .unwrap();
+
+        assert_eq!(late_edit, Err("errors:submission.notPending".into()));
+        assert_eq!(late_category, Err("errors:submission.notPending".into()));
+        assert_eq!(after_late, before);
+        assert_eq!(early_edit, Ok(1));
+        assert_eq!(early_approve, Ok(1));
+        assert_eq!(after_early["status"], "approved");
+        assert_eq!(after_early["question"], revised);
     }
 }

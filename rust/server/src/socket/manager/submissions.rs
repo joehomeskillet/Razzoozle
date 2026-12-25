@@ -134,7 +134,10 @@ fn register_edit_submission(socket: &SocketRef, ctx: HandlerCtx) {
                     }
                     Ok(_) => {
                         socket
-                            .emit(constants::manager::UNAUTHORIZED, &serde_json::json!([]))
+                            .emit(
+                                constants::manager::SUBMISSION_ERROR,
+                                "errors:submission.notPending",
+                            )
                             .ok();
                     }
                     Err(e) => {

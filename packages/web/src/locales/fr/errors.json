@@ -254,6 +254,7 @@
   "submission": {
     "rateLimited": "Tu as envoyé trop de questions. Attends un instant.",
     "notFound": "Proposition non trouvée.",
+    "notPending": "Cette proposition a déjà été tranchée et ne peut plus être modifiée.",
     "quizzNotFound": "Quiz non trouvé.",
     "queueFull": "Il y a actuellement trop de propositions en modération. Réessaie plus tard.",
     "imageLimitReached": "Tu as atteint la limite horaire d’images IA. Réessaie plus tard.",

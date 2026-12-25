@@ -1,7 +1,6 @@
 import { EVENTS, SUBMISSION_CATEGORIES } from "@razzoozle/common/constants"
 import type { SubmissionCategory } from "@razzoozle/common/constants"
 import { dropEmptyAnswers } from "@razzoozle/common/utils/dropEmptyAnswers"
-import { submissionFormValidator } from "@razzoozle/common/validators/submission"
 import Button from "@razzoozle/web/components/Button"
 import Input from "@razzoozle/web/components/Input"
 import LanguageSwitcher from "@razzoozle/web/components/LanguageSwitcher"
@@ -25,10 +24,14 @@ import QuestionMarksField from "@razzoozle/web/features/submission/QuestionMarks
 import { useThemeStore } from "@razzoozle/web/features/theme/store"
 import logoMark from "@razzoozle/web/assets/logo-mark.svg"
 import { motion, useReducedMotion } from "motion/react"
-import { useState } from "react"
+import { useRef, useState } from "react"
 import toast from "react-hot-toast"
 import { useTranslation } from "react-i18next"
 
+import {
+  prepareSubmission,
+  type SubmissionAttempt,
+} from "./submitAttempt"
 import RevealSection from "./RevealSection"
 import SubmitSuccessCard from "./SubmitSuccessCard"
 import {
@@ -99,6 +102,7 @@ const SubmitInner = ({ onReset }: SubmitInnerProps) => {
   const [fieldError, setFieldError] = useState<string | null>(null)
   const [invalidTarget, setInvalidTarget] = useState<InvalidTarget | null>(null)
   const [awaiting, setAwaiting] = useState(false)
+  const attemptRef = useRef<SubmissionAttempt | null>(null)
 
   const isSlider = currentQuestion.type === "slider"
   const isTypeAnswer = currentQuestion.type === "type-answer"
@@ -119,18 +123,18 @@ const SubmitInner = ({ onReset }: SubmitInnerProps) => {
     // Trim unfilled answer slots (the editor defaults to four) so a 2–3 answer
     // question doesn't fail validation on the empty trailing slots.
     const question = dropEmptyAnswers(rest)
-    const parsed = submissionFormValidator.safeParse({
+    const prepared = prepareSubmission({
       submittedBy,
       question,
       // WP-17 — include the optional category only when chosen.
       ...(category ? { category } : {}),
+      previous: attemptRef.current,
     })
 
-    if (!parsed.success) {
-      const firstIssue = parsed.error.issues[0]
-      const target = resolveInvalidTarget(firstIssue.path, firstIssue.message)
+    if (!prepared.ok) {
+      const target = resolveInvalidTarget(prepared.path, prepared.message)
 
-      setFieldError(firstIssue.message)
+      setFieldError(prepared.message)
       setInvalidTarget(target)
 
       // Scroll+focus the first invalid field so the user lands on it. The name
@@ -155,15 +159,16 @@ const SubmitInner = ({ onReset }: SubmitInnerProps) => {
           ?.focus()
       }
 
-      toast.error(t(firstIssue.message))
+      toast.error(t(prepared.message))
 
       return
     }
 
+    attemptRef.current = prepared.attempt
     setFieldError(null)
     setInvalidTarget(null)
     setAwaiting(true)
-    socket.emit(EVENTS.MANAGER.SUBMIT_QUESTION, parsed.data)
+    socket.emit(EVENTS.MANAGER.SUBMIT_QUESTION, prepared.body)
   }
 
   const handleReset = () => {
@@ -173,6 +178,7 @@ const SubmitInner = ({ onReset }: SubmitInnerProps) => {
     setFieldError(null)
     setInvalidTarget(null)
     setAwaiting(false)
+    attemptRef.current = null
     onReset()
   }
 
