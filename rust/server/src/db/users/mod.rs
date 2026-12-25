@@ -11,8 +11,14 @@ use tracing::info;
 
 /// Maximum concurrent sessions retained per user (X2a). Enforced at login by
 /// deleting the least recently used rows beyond this count — no cron, no
-/// background job. Sessions that host a game are kept on top of it.
+/// background job. Sessions that host a game count first and are never deleted.
 const MAX_SESSIONS_PER_USER: i64 = 30;
+
+/// Keeps the session cap and the takeover of a game apart. A host holds `read`
+/// from the check of its session until the game names that session; the login
+/// holds `write` from reading the hosting sessions until the excess is deleted.
+/// Lock it before the registry.
+pub static SESSION_CAP: tokio::sync::RwLock<()> = tokio::sync::RwLock::const_new(());
 
 /// Hash a bearer session token for storage/lookup. sessions.token_hash only
 /// ever holds this digest — the raw token itself is never persisted (X2a).
@@ -179,9 +185,10 @@ pub async fn mint_session(pool: &PgPool, user_id: i64, ttl_days: i64) -> Result<
     Ok(token)
 }
 
-/// Session cap at login: keep only the MAX_SESSIONS_PER_USER most recently used
-/// sessions of this user, plus those in `hosting` (token hashes of the sessions
-/// that host a game, see `GameRegistry::hosting_sessions`).
+/// Session cap at login: keep MAX_SESSIONS_PER_USER sessions of this user, first
+/// those in `hosting` (token hashes of the sessions that host a game, see
+/// `GameRegistry::hosting_sessions`), then the valid ones by last use.
+/// Call it under `SESSION_CAP.write()`.
 pub async fn drop_excess_sessions(
     pool: &PgPool,
     user_id: i64,
@@ -189,7 +196,9 @@ pub async fn drop_excess_sessions(
 ) -> Result<(), String> {
     sqlx::query(
         "DELETE FROM sessions WHERE user_id = $1 AND token_hash <> ALL($3) AND id NOT IN ( \
-           SELECT id FROM sessions WHERE user_id = $1 ORDER BY last_seen DESC, id DESC LIMIT $2 \
+           SELECT id FROM sessions WHERE user_id = $1 \
+           ORDER BY token_hash = ANY($3) DESC, expires_at > now() DESC, last_seen DESC, id DESC \
+           LIMIT $2 \
          )",
     )
     .bind(user_id)
@@ -212,7 +221,8 @@ pub async fn session_user(pool: &PgPool, token: &str) -> Result<Option<AuthUser>
     let result = sqlx::query_as::<_, (i64, String)>(
         "WITH used AS ( \
            UPDATE sessions SET last_seen = now() \
-           WHERE token_hash = $1 AND last_seen < now() - interval '1 minute' \
+           WHERE token_hash = $1 AND expires_at > now() \
+             AND last_seen < now() - interval '1 minute' \
          ) \
          SELECT u.id, u.role FROM sessions s \
          JOIN users u ON s.user_id = u.id \

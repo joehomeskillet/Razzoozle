@@ -56,7 +56,9 @@ fn register_create(socket: &SocketRef, ctx: HandlerCtx) {
             tokio::spawn(async move {
                 // W0-A3: Require authentication to create a game; get owner_user_id from session
                 // SEC-03 (User-Policy): only authenticated hosts, fail-closed.
-                let user = match ctx.require_user().await {
+                // Held until the new game names this session as its host.
+                let _claim = crate::db::users::SESSION_CAP.read().await;
+                let user = match ctx.recheck_user().await {
                     Some(u) => u,
                     None => {
                         tracing::warn!(

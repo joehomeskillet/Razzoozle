@@ -113,9 +113,42 @@ async fn logins_elsewhere_keep_the_session_that_hosts_a_game() {
 
     let host_signed_in = is_signed_in(&pool, &host).await;
     let idle_signed_in = is_signed_in(&pool, &idle).await;
+    let kept: i64 = sqlx::query_scalar("SELECT count(*) FROM sessions WHERE user_id = $1")
+        .bind(user_id)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
     delete_user(&pool, user_id).await;
     assert!(host_signed_in, "the hosting session was signed out");
     assert!(!idle_signed_in, "the cap no longer drops idle sessions");
+    assert_eq!(kept, 30, "the hosting session counts towards the cap");
+}
+
+#[tokio::test]
+#[ignore] // Runs only when DATABASE_URL is set
+async fn an_expired_session_does_not_displace_a_valid_one() {
+    let (pool, state, user_id, username) = setup().await;
+    let valid = login(&state, &username).await;
+    age_all_sessions(&pool, user_id).await;
+    let expired = login(&state, &username).await;
+    sqlx::query(
+        "UPDATE sessions SET expires_at = now() - interval '1 minute', \
+         last_seen = now() - interval '2 minutes' WHERE user_id = $1 AND token_hash = $2",
+    )
+    .bind(user_id)
+    .bind(users::hash_token(&expired))
+    .execute(&pool)
+    .await
+    .unwrap();
+    assert!(!is_signed_in(&pool, &expired).await);
+
+    for _ in 0..29 {
+        login(&state, &username).await;
+    }
+
+    let valid_signed_in = is_signed_in(&pool, &valid).await;
+    delete_user(&pool, user_id).await;
+    assert!(valid_signed_in, "an expired session took the place");
 }
 
 #[tokio::test]

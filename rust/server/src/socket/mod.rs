@@ -95,6 +95,13 @@ impl HandlerCtx {
         None
     }
 
+    /// Like `require_user`, but always asks the database. A session that is about
+    /// to host a game must still exist; see `SESSION_CAP`.
+    pub async fn recheck_user(&self) -> Option<AuthUser> {
+        *self.user_cache.write().await = None;
+        self.require_user().await
+    }
+
     /// Hash of this connection's session token, as stored in `sessions`.
     pub fn session_hash(&self) -> Option<String> {
         self.session_token

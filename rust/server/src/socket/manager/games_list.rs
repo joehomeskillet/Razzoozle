@@ -492,4 +492,84 @@ mod tests {
         assert!(admin_pins.contains(&pin_other));
         assert!(admin_pins.contains(&pin_legacy));
     }
+
+    async fn wait_for(
+        client: &crate::socket::status_emit::tests::PollingSocketClient,
+        event: &str,
+    ) -> serde_json::Value {
+        loop {
+            let events = client.poll_events().await;
+            if let Some((_, payload)) = events.into_iter().find(|(name, _)| name == event) {
+                return payload;
+            }
+        }
+    }
+
+    /// The host ends a game mid-question: it is gone, and the host and the
+    /// child that joined both get the reset that shows them the end.
+    #[tokio::test]
+    async fn end_game_removes_a_running_game_and_tells_the_player() {
+        use crate::socket::status_emit::tests::PollingSocketClient;
+        use crate::socket::test_support::{empty_registry, AbortOnDrop};
+        use razzoozle_protocol::constants::{game, manager, player};
+
+        let registry = empty_registry().await;
+        let quiz = crate::state::QuizFixture::load().unwrap();
+        let game_id = {
+            let mut reg = registry.write().await;
+            reg.reload_quizzes(std::collections::HashMap::from([("q".into(), quiz)]));
+            let low = json!({ "enabled": false });
+            reg.create_game(
+                "closed-socket".into(),
+                Some("q".into()),
+                "host-browser".into(),
+                Some(7),
+                false,
+                low,
+                None,
+            )
+            .unwrap()
+            .0
+        };
+        let (clients, io, sockets, server) = PollingSocketClient::connect_many(2).await;
+        let _server = AbortOnDrop(server);
+        let ctx = |client_id: &str, session_token| HandlerCtx {
+            registry: registry.clone(),
+            io: io.clone(),
+            client_id: client_id.into(),
+            db_pool: None,
+            session_token,
+            satellite_token: None,
+            user_cache: std::sync::Arc::new(RwLock::new(None)),
+        };
+        let session = crate::socket::p1_test_session(7, "lehrkraft");
+        crate::socket::manager::register(&sockets[0], ctx("host-browser", Some(session)));
+        crate::socket::player::register(&sockets[1], ctx("tablet", None));
+
+        clients[0]
+            .emit(manager::RECONNECT, json!({ "gameId": game_id }))
+            .await;
+        wait_for(&clients[0], manager::SUCCESS_RECONNECT).await;
+        let login = json!({ "gameId": game_id, "data": { "username": "Ada" } });
+        clients[1].emit(player::LOGIN, login).await;
+        wait_for(&clients[1], game::SUCCESS_JOIN).await;
+        {
+            let reg = registry.read().await;
+            let game_ref = reg.get_game_by_id(&game_id).unwrap();
+            let mut running = game_ref.lock().unwrap();
+            running.engine.start().unwrap();
+            running.engine.show_question(0).unwrap();
+            assert_eq!(leave_action(running.engine.phase), LeaveAction::Park);
+        }
+
+        clients[0]
+            .emit(manager::END_GAME, json!({ "gameId": game_id }))
+            .await;
+
+        for client in &clients {
+            let reason = wait_for(client, game::RESET).await;
+            assert_eq!(reason, "errors:game.managerDisconnected");
+        }
+        assert!(registry.read().await.get_game_by_id(&game_id).is_none());
+    }
 }

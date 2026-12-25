@@ -85,7 +85,8 @@ fn register_reconnect(socket: &SocketRef, ctx: HandlerCtx) {
                 // WP #959 — session host OR satellite token (handshake).
                 // Previously require_user-only silently blocked pure kiosks
                 // before they could join display:{gameId} / get the envelope.
-                let user = ctx.require_user().await;
+                let _claim = crate::db::users::SESSION_CAP.read().await;
+                let user = ctx.recheck_user().await;
                 reconnect_session(&socket, &ctx, &payload, user.as_ref()).await;
             });
         }
@@ -199,9 +200,6 @@ pub(in crate::socket) async fn reconnect_session(
     };
 
     let claim_manager = reconnect_claims_manager(display_only, same_socket, previous_manager_alive);
-    if claim_manager {
-        game_ref.lock().unwrap().manager_session = ctx.session_hash();
-    }
 
     // Pre-#959 host dual-tab got hard RESET managerAlreadyConnected and
     // never joined display:{gameId} — so no live experience + no 939B
@@ -224,6 +222,12 @@ pub(in crate::socket) async fn reconnect_session(
     // host tab may be display-only but still owns authoritative STATUS,
     // while a display gets only the projected state.
     status_emit::complete_manager_reconnect(socket, &game_ref, claim_manager, !display_only);
+
+    // Of two hosts that take over at once, the one that holds the controls counts.
+    let mut game = game_ref.lock().unwrap();
+    if game.manager_socket_id == socket_id {
+        game.manager_session = ctx.session_hash();
+    }
 }
 
 #[cfg(test)]
@@ -312,13 +316,55 @@ mod tests {
 
         // The host's socket belongs to another server instance here, so the
         // second login finds the controls free and takes them over.
-        let (_next, next_socket, next_ctx, next_server) =
+        let (next, next_socket, next_ctx, next_server) =
             connect_with_role(7, "user", "browser-2", registry.clone()).await;
         let _next_server = AbortOnDrop(next_server);
-        let user = next_ctx.require_user().await;
-        reconnect_session(&next_socket, &next_ctx, &payload, user.as_ref()).await;
+        let next_session = next_ctx.session_hash().unwrap();
+        register(&next_socket, next_ctx);
+
+        // While a login drops excess sessions, nobody takes over a game.
+        let cap = crate::db::users::SESSION_CAP.write().await;
+        next.emit(constants::manager::RECONNECT, payload).await;
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
         let hosting = registry.read().await.hosting_sessions();
-        assert_eq!(hosting, vec![next_ctx.session_hash().unwrap()]);
-        assert_ne!(host_ctx.session_hash(), next_ctx.session_hash());
+        assert_eq!(hosting, vec![host_ctx.session_hash().unwrap()]);
+        drop(cap);
+
+        while !next
+            .poll_events()
+            .await
+            .iter()
+            .any(|(event, _)| event == constants::manager::SUCCESS_RECONNECT)
+        {}
+        let hosting = registry.read().await.hosting_sessions();
+        assert_eq!(hosting, vec![next_session.clone()]);
+        assert_ne!(host_ctx.session_hash(), Some(next_session));
+    }
+
+    /// A client tells a lost session from other refusals by this answer alone.
+    #[tokio::test]
+    async fn get_config_acknowledges_whether_the_session_is_signed_in() {
+        use crate::socket::test_support::{connect_with_role, empty_registry, AbortOnDrop};
+
+        for signed_in in [true, false] {
+            let (client, socket, mut ctx, server) =
+                connect_with_role(7, "lehrkraft", "browser", empty_registry().await).await;
+            let _server = AbortOnDrop(server);
+            if !signed_in {
+                ctx.session_token = None;
+            }
+            crate::socket::manager::register(&socket, ctx);
+
+            client
+                .emit_with_ack(constants::manager::GET_CONFIG, None)
+                .await;
+
+            let ack = format!("431[{signed_in}]");
+            let mut packets = String::new();
+            while !packets.contains("431[") {
+                packets = client.poll_packets().await;
+            }
+            assert!(packets.split('\u{1e}').any(|p| p == ack), "{packets}");
+        }
     }
 }
