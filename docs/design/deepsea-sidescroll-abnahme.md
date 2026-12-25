@@ -82,6 +82,14 @@ Screenshots unter `docs/assets/deep-sea-race-baseline/`:
 - `race-crop-early.png` (Early-Motiv, Zoom 2x)
 - `race-crop-late.png` (Late-Motiv, Zoom 2x)
 
+Diese sechs Dateien sind historische Belege für die oben protokollierten Messwerte.
+`node scripts/readme-screenshots.mjs` erzeugt aktuelle Vergleichsbilder mit denselben
+Dateinamen unter `docs/screenshots/deep-sea-race/`. Es verwendet die Vite-Vorschau
+`/deep-sea-preview.html?players=4&race=1` der Testinstanz mit reduzierter Bewegung.
+Die vier Vollbilder haben 1600 × 900 Pixel. Beide Ausschnitte haben 800 × 600 Pixel
+und entstehen bei 900 ms beziehungsweise 7900 ms an den oben genannten Positionen.
+`--help` zeigt alle Ziele und die erforderlichen Umgebungsvariablen.
+
 ---
 
 ## 5. GO / NO-GO Kriterium-Bewertung

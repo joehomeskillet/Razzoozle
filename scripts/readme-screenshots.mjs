@@ -7,17 +7,37 @@
 //   node scripts/readme-screenshots.mjs --help
 //   E2E_BASE_URL=https://... E2E_USER=... E2E_PW=... node scripts/readme-screenshots.mjs --dry-run
 
-import { expect } from "@playwright/test"
+import { chromium, expect } from "@playwright/test"
 import { spawn, spawnSync } from "node:child_process"
-import { existsSync, realpathSync } from "node:fs"
-import { mkdir, rename, rm, writeFile } from "node:fs/promises"
-import { registerHooks } from "node:module"
+import { realpathSync } from "node:fs"
+import { lstat, mkdir, mkdtemp, readFile, rename, rm, writeFile } from "node:fs/promises"
+import { register } from "node:module"
 import path from "node:path"
 import { fileURLToPath, pathToFileURL } from "node:url"
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 export const REPO_ROOT = path.resolve(__dirname, "..")
 export const DEFAULT_OUT_DIR = path.join(REPO_ROOT, "docs/screenshots")
+const DEEP_SEA_RACE_ROUTE = "/deep-sea-preview.html?players=4&race=1"
+const DEEP_SEA_RACE_VIEWPORT = { width: 1600, height: 900 }
+
+const DEEP_SEA_RACE_TARGETS = [
+  { filename: "race-900ms.png", at: 900, description: "Tiefsee-Rennen am Anfang (6%)" },
+  { filename: "race-crop-early.png", at: 900, description: "Tiefsee, früher Ausschnitt (2×)",
+    clip: { x: 50, y: 200, width: 400, height: 300 } },
+  { filename: "race-5000ms.png", at: 5000, description: "Tiefsee-Rennen bei einem Drittel (33%)" },
+  { filename: "race-crop-late.png", at: 7900, description: "Tiefsee, später Ausschnitt (2×)",
+    clip: { x: 700, y: 200, width: 400, height: 300 } },
+  { filename: "race-10000ms.png", at: 10000, description: "Tiefsee-Rennen bei zwei Dritteln (67%)" },
+  { filename: "race-15000ms.png", at: 15000, description: "Tiefsee-Rennen abgeschlossen (100%)" },
+].map((target) => ({
+  ...target,
+  filename: `deep-sea-race/${target.filename}`,
+  route: DEEP_SEA_RACE_ROUTE,
+  width: target.clip?.width ?? DEEP_SEA_RACE_VIEWPORT.width,
+  height: target.clip?.height ?? DEEP_SEA_RACE_VIEWPORT.height,
+  deviceScaleFactor: target.clip ? 2 : 1,
+}))
 
 export const SCREENSHOT_TARGETS = [
   {
@@ -90,6 +110,7 @@ export const SCREENSHOT_TARGETS = [
     route: "/manager/config/design",
     description: "Manager-Design-Cockpit mit Live-Vorschau",
   },
+  ...DEEP_SEA_RACE_TARGETS,
 ]
 
 export const FICTIONAL_KIDS = [
@@ -144,33 +165,38 @@ export const SWISS_QUIZ_QUESTIONS = [
 
 let e2eHooksRegistered = false
 
-// e2e/helpers/*.ts uses extensionless relative TS imports for Playwright's loader.
-// Register an idempotent Node ESM resolve hook so plain `node` imports them directly.
-export function registerE2eHelperHooks() {
-  if (e2eHooksRegistered) return
-  e2eHooksRegistered = true
-  registerHooks({
-    resolve(specifier, ctx, next) {
-      if (
-        ctx.parentURL?.includes("/e2e/") &&
-        (specifier.startsWith("./") || specifier.startsWith("../")) &&
-        !specifier.endsWith(".ts") &&
-        !specifier.endsWith(".js") &&
-        !specifier.endsWith(".mjs") &&
-        !specifier.endsWith(".json")
-      ) {
-        const candidate = new URL(`${specifier}.ts`, ctx.parentURL)
-        if (existsSync(fileURLToPath(candidate))) {
-          return { url: candidate.href, shortCircuit: true }
-        }
-      }
-      return next(specifier, ctx)
-    },
-  })
-}
-
 export async function loadE2eHelpers() {
-  registerE2eHelperHooks()
+  if (!e2eHooksRegistered) {
+    // Node 22 supports module.register even when native TypeScript stripping is unavailable.
+    const helpers = new URL("../e2e/helpers/", import.meta.url).href
+    const hook = `
+      import { readFile } from "node:fs/promises"
+      import path from "node:path"
+      import ts from ${JSON.stringify(import.meta.resolve("typescript"))}
+
+      const helpers = ${JSON.stringify(helpers)}
+
+      export function resolve(specifier, context, next) {
+        if (context.parentURL?.startsWith(helpers) &&
+            (specifier.startsWith("./") || specifier.startsWith("../")) &&
+            !path.extname(specifier)) {
+          return next(specifier + ".ts", context)
+        }
+        return next(specifier, context)
+      }
+
+      export async function load(url, context, next) {
+        if (!url.startsWith(helpers) || !url.endsWith(".ts")) return next(url, context)
+        const source = await readFile(new URL(url), "utf8")
+        const { outputText } = ts.transpileModule(source, {
+          compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
+        })
+        return { format: "module", source: outputText, shortCircuit: true }
+      }
+    `
+    register(`data:text/javascript,${encodeURIComponent(hook)}`, import.meta.url)
+    e2eHooksRegistered = true
+  }
   const [liveGame, editor] = await Promise.all([
     import(new URL("../e2e/helpers/live-game.ts", import.meta.url).href),
     import(new URL("../e2e/helpers/editor.ts", import.meta.url).href),
@@ -196,8 +222,11 @@ export function formatUsage() {
     "",
     "Optionen:",
     "  --dry-run      Prüft Konfiguration, Quiz-Daten, Helfer und WebP-Werkzeug ohne Server",
-    "  --out-dir      Zielverzeichnis für die WebP-Dateien (Standard: docs/screenshots)",
+    "  --out-dir      Zielverzeichnis für die Bilder (Standard: docs/screenshots)",
     "  -h, --help     Diese Hilfe anzeigen",
+    "",
+    "Die Testinstanz muss auch die Vite-Vorschau /deep-sea-preview.html bereitstellen.",
+    "Historische Belegbilder, insbesondere docs/assets/deep-sea-race-baseline/, bleiben erhalten.",
     "",
     "Erzeugte Bilder:",
     targetLines,
@@ -470,30 +499,114 @@ async function waitForAvatarImageLoaded(locator) {
     .toBe(true)
 }
 
-async function captureWebpTarget(page, target, outDir, browser) {
-  await waitForScreenReady(page)
-  const pngBuffer = await page.screenshot({ type: "png", fullPage: false })
-  const webpBuffer = await encodePngToWebp(pngBuffer, { browser })
+function readPngDimensions(buffer) {
+  if (buffer.length < 33 || buffer.readBigUInt64BE(0) !== 0x89504e470d0a1a0an ||
+      buffer.toString("ascii", 12, 16) !== "IHDR") {
+    throw new Error("Ungültiger PNG-Header")
+  }
+  return { width: buffer.readUInt32BE(16), height: buffer.readUInt32BE(20) }
+}
+
+function verifyDimensions(buffer, target) {
   const expectedWidth = target.width * target.deviceScaleFactor
   const expectedHeight = target.height * target.deviceScaleFactor
-  const actual = readWebpDimensions(webpBuffer)
+  const actual = target.filename.endsWith(".png") ? readPngDimensions(buffer) : readWebpDimensions(buffer)
 
   if (actual.width !== expectedWidth || actual.height !== expectedHeight) {
     throw new Error(
       `Unerwartete Bildmasse für ${target.filename}: erwartet ${expectedWidth}x${expectedHeight}, erhalten ${actual.width}x${actual.height}`,
     )
   }
+}
 
-  const targetPath = path.join(outDir, target.filename)
-  const tmpPath = path.join(outDir, `.${target.filename}.${process.pid}.tmp`)
-  await writeFile(tmpPath, webpBuffer)
-  try {
-    await rename(tmpPath, targetPath)
-  } catch (error) {
-    await rm(tmpPath, { force: true })
-    throw error
+async function captureScreenshot(page, target, stagingDir, browser, ready) {
+  if (ready) {
+    await waitForScreenReady(page)
+    await ready()
   }
-  console.log(`✔ ${path.relative(REPO_ROOT, targetPath)} (${actual.width}x${actual.height})`)
+  const png = await page.screenshot({
+    type: "png",
+    animations: "disabled",
+    scale: target.deviceScaleFactor === 1 ? "css" : "device",
+    clip: target.clip,
+  })
+  const image = target.filename.endsWith(".png") ? png : await encodePngToWebp(png, { browser })
+  const filename = path.join(stagingDir, target.filename)
+  await mkdir(path.dirname(filename), { recursive: true })
+  await writeFile(filename, image)
+}
+
+export async function publishScreenshotSet(outDir, capture) {
+  await mkdir(outDir, { recursive: true })
+  const stagingDir = await mkdtemp(path.join(outDir, ".capture-"))
+  try {
+    await capture(stagingDir)
+    for (const target of SCREENSHOT_TARGETS) {
+      verifyDimensions(await readFile(path.join(stagingDir, target.filename)), target)
+    }
+    for (const { filename } of SCREENSHOT_TARGETS) {
+      const destination = path.join(outDir, filename)
+      const directory = path.dirname(destination)
+      await mkdir(directory, { recursive: true })
+      if (!(await lstat(directory)).isDirectory()) {
+        throw new Error(`Kein echtes Zielverzeichnis: ${directory}`)
+      }
+      const previous = await lstat(destination).catch((error) => {
+        if (error.code !== "ENOENT") throw error
+      })
+      if (previous && !previous.isFile()) throw new Error(`Keine reguläre Zieldatei: ${destination}`)
+    }
+    for (const { filename } of SCREENSHOT_TARGETS) {
+      const destination = path.join(outDir, filename)
+      await rename(path.join(stagingDir, filename), destination)
+      console.log(`✔ ${path.relative(REPO_ROOT, destination)}`)
+    }
+  } finally {
+    await rm(stagingDir, { recursive: true, force: true })
+  }
+}
+
+function captureContext(browser, config, target) {
+  return browser.newContext({
+    baseURL: config.baseURL,
+    locale: "de-CH",
+    reducedMotion: "reduce",
+    viewport: { width: target.width, height: target.height },
+    deviceScaleFactor: target.deviceScaleFactor,
+    isMobile: target.isMobile,
+    hasTouch: target.isMobile,
+  })
+}
+
+export async function captureDeepSeaRace(browser, config, stagingDir) {
+  const context = await captureContext(browser, config, { ...DEEP_SEA_RACE_VIEWPORT, deviceScaleFactor: 2 })
+  try {
+    const page = await context.newPage()
+    await page.addInitScript(() => localStorage.setItem("i18nextLng", "de"))
+    await page.clock.install({ time: 0 })
+    await page.clock.pauseAt(60_000)
+    const response = await page.goto(DEEP_SEA_RACE_ROUTE, { waitUntil: "domcontentloaded" })
+    if (!response?.ok()) throw new Error("Die Vite-Vorschau für das Tiefsee-Rennen ist nicht verfügbar")
+    const canvas = page.getByTestId("deep-sea-preview-canvas")
+    await expect(canvas).toBeVisible({ timeout: 10_000 })
+    const status = page.locator("#status")
+    await expect.poll(async () => {
+      await page.clock.runFor(16)
+      return status.textContent()
+    }, { timeout: 20_000, message: "Die Tiefsee-Vorschau ist nicht bereit" }).toMatch(/^✔ scene ready \(4 players,/)
+    await page.evaluate(async () => { await document.fonts.ready })
+
+    // The status is observed within one virtual frame of the race starting.
+    // Render one frame beyond each timestamp so the interval's update is painted.
+    let elapsed = 0
+    for (const target of DEEP_SEA_RACE_TARGETS) {
+      if (target.at !== elapsed) await page.clock.runFor(target.at - elapsed + (elapsed === 0 ? 16 : 0))
+      elapsed = target.at
+      await captureScreenshot(page, target, stagingDir, browser)
+    }
+  } finally {
+    await context.close()
+  }
 }
 
 export async function runDryRun(config, outDir) {
@@ -517,29 +630,35 @@ export async function runDryRun(config, outDir) {
   }
 
   const cwebpVersion = detectCwebpBinary()
+  const browser = cwebpVersion ? null : await chromium.launch({ headless: true })
+  try {
+    const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAACAAAAASCAIAAAC1qksFAAAAH0lEQVR4nGP48vEVTRHDqAWjFoxaMGrBqAWjFtDDAgAoZFIbK3HKLAAAAABJRU5ErkJggg==", "base64")
+    const webp = await encodePngToWebp(png, { browser })
+    verifyDimensions(webp, { filename: "Testbild.webp", width: 32, height: 18, deviceScaleFactor: 1 })
+  } finally {
+    await browser?.close()
+  }
   console.log("Trockenlauf (keine Serververbindung):")
   console.log(`  Ziel-URL: ${config.baseURL}`)
   console.log(`  Benutzer: ${config.username}`)
   console.log("  Passwort: [gesetzt]")
   console.log(`  Ausgabeordner: ${outDir}`)
   console.log(
-    `  WebP-Encoder: ${cwebpVersion ? `cwebp (${cwebpVersion})` : "Playwright Chromium Canvas (Fallback)"}`,
+    `  WebP-Encoder: ${cwebpVersion ? `cwebp (${cwebpVersion})` : "Playwright Chromium Canvas (Fallback)"}, WebP 32x18 geprüft`,
   )
   console.log(`  Beispielquiz: ${SWISS_QUIZ_QUESTIONS.length} Schweizer Allgemeinwissen-Fragen (de)`)
   console.log(`  Erfundene Kinder (${FICTIONAL_KIDS.length}): ${FICTIONAL_KIDS.join(", ")}`)
-  console.log("  Ablauf: Anmelden -> Beispielquiz anlegen -> Spiel starten -> Kinder beitreten -> 7 Screenshots -> Spiel & Quiz löschen")
+  console.log(`  Ablauf: ${SCREENSHOT_TARGETS.length} Bilder aufnehmen, Spiel und Quiz löschen, vollständigen Bildsatz veröffentlichen`)
   for (const target of SCREENSHOT_TARGETS) {
     const pxW = target.width * target.deviceScaleFactor
     const pxH = target.height * target.deviceScaleFactor
-    console.log(`    - ${target.filename}: ${pxW}x${pxH} (${target.route})`)
+    console.log(`    - ${target.filename}: ${pxW}x${pxH} (${target.route}${target.at ? `, ${target.at} ms` : ""})`)
   }
 }
 
-async function runLiveCapture(config, outDir) {
+async function runLiveCapture(config, stagingDir) {
   validateSwissQuizAndKids()
-  await mkdir(outDir, { recursive: true })
 
-  const { chromium } = await import("@playwright/test")
   const { liveGame, editor } = await loadE2eHelpers()
   const byName = new Map(SCREENSHOT_TARGETS.map((t) => [t.name, t]))
 
@@ -553,46 +672,29 @@ async function runLiveCapture(config, outDir) {
     try {
       // 1. Anmelden, Beispielquiz anlegen und Spiel-Lobby öffnen
       const startTarget = byName.get("start")
-      hostContext = await browser.newContext({
-        baseURL: config.baseURL,
-        locale: "de-CH",
-        viewport: { width: startTarget.width, height: startTarget.height },
-        deviceScaleFactor: startTarget.deviceScaleFactor,
-      })
+      hostContext = await captureContext(browser, config, startTarget)
       const hostPage = await hostContext.newPage()
       game = await liveGame.openLiveGame(hostPage, {
         questions: SWISS_QUIZ_QUESTIONS,
-        endScreen: "full",
         experienceMode: "classic",
       })
 
       // 2. Hero-Screenshot (Startseite auf Deutsch)
       const heroTarget = byName.get("hero")
-      heroContext = await browser.newContext({
-        baseURL: config.baseURL,
-        locale: "de-CH",
-        viewport: { width: heroTarget.width, height: heroTarget.height },
-        deviceScaleFactor: heroTarget.deviceScaleFactor,
-      })
+      heroContext = await captureContext(browser, config, heroTarget)
       const heroPage = await heroContext.newPage()
       await heroPage.addInitScript(() => localStorage.setItem("i18nextLng", "de"))
       await heroPage.goto("/")
       await expect(heroPage.getByTestId("pin-input-digit-0")).toBeVisible({ timeout: 20_000 })
-      await expect(editor.button(heroPage, "Absenden")).toBeVisible({ timeout: 10_000 })
-      await captureWebpTarget(heroPage, heroTarget, outDir, browser)
+      await captureScreenshot(heroPage, heroTarget, stagingDir, browser, () =>
+        expect(heroPage.getByTestId("join-submit")).toBeVisible({ timeout: 10_000 }),
+      )
       await heroContext.close()
       heroContext = null
 
       // 3. Vier erfundene Kinder beitreten lassen (erst Avatar-Auswahl aufnehmen)
       const avatarTarget = byName.get("avatar")
-      const avatarContext = await browser.newContext({
-        baseURL: config.baseURL,
-        locale: "de-CH",
-        viewport: { width: avatarTarget.width, height: avatarTarget.height },
-        deviceScaleFactor: avatarTarget.deviceScaleFactor,
-        isMobile: true,
-        hasTouch: true,
-      })
+      const avatarContext = await captureContext(browser, config, avatarTarget)
       game.playerContexts.push(avatarContext)
       const avatarPage = await avatarContext.newPage()
       await liveGame.openPlayerJoin(avatarPage, game.pin)
@@ -602,7 +704,9 @@ async function runLiveCapture(config, outDir) {
       await expect(avatarPage.getByText("Dein Avatar", { exact: true })).toBeVisible()
       await editor.button(avatarPage, "Roboter").click()
       await waitForAvatarImageLoaded(waitingRoom.locator(`img[alt="${FICTIONAL_KIDS[0]}"]`))
-      await captureWebpTarget(avatarPage, avatarTarget, outDir, browser)
+      await captureScreenshot(avatarPage, avatarTarget, stagingDir, browser, () =>
+        expect(editor.button(avatarPage, "Fertig")).toBeVisible(),
+      )
       await editor.button(avatarPage, "Fertig").click()
       await expect(game.host.getByText(FICTIONAL_KIDS[0], { exact: true })).toBeVisible({
         timeout: 15_000,
@@ -610,14 +714,7 @@ async function runLiveCapture(config, outDir) {
 
       // Kind 2: Handy-Spieleransicht
       const phoneTarget = byName.get("phone")
-      const phoneContext = await browser.newContext({
-        baseURL: config.baseURL,
-        locale: "de-CH",
-        viewport: { width: phoneTarget.width, height: phoneTarget.height },
-        deviceScaleFactor: phoneTarget.deviceScaleFactor,
-        isMobile: true,
-        hasTouch: true,
-      })
+      const phoneContext = await captureContext(browser, config, phoneTarget)
       game.playerContexts.push(phoneContext)
       const phonePage = await phoneContext.newPage()
       await liveGame.openPlayerJoin(phonePage, game.pin)
@@ -631,14 +728,7 @@ async function runLiveCapture(config, outDir) {
 
       // Kind 3: Desktop-Spieleransicht
       const desktopTarget = byName.get("desktop")
-      const desktopContext = await browser.newContext({
-        baseURL: config.baseURL,
-        locale: "de-CH",
-        viewport: { width: desktopTarget.width, height: desktopTarget.height },
-        deviceScaleFactor: desktopTarget.deviceScaleFactor,
-        isMobile: false,
-        hasTouch: false,
-      })
+      const desktopContext = await captureContext(browser, config, desktopTarget)
       game.playerContexts.push(desktopContext)
       const desktopPage = await desktopContext.newPage()
       await liveGame.openPlayerJoin(desktopPage, game.pin)
@@ -658,15 +748,14 @@ async function runLiveCapture(config, outDir) {
       })
 
       // 4. Host-Startbildschirm mit allen 4 Kindern aufnehmen
-      await expect(
-        game.host.getByText(`Verbundene Spieler: ${FICTIONAL_KIDS.length}`),
-      ).toBeVisible({
-        timeout: 15_000,
-      })
+      const joinedPlayers = game.host.getByText(`Verbundene Spieler: ${FICTIONAL_KIDS.length}`)
+      await expect(joinedPlayers).toBeVisible({ timeout: 15_000 })
       for (const kid of FICTIONAL_KIDS) {
         await waitForAvatarImageLoaded(game.host.locator(`img[alt="${kid}"]`))
       }
-      await captureWebpTarget(game.host, startTarget, outDir, browser)
+      await captureScreenshot(game.host, startTarget, stagingDir, browser, () =>
+        expect(joinedPlayers).toBeVisible(),
+      )
 
       // 5. Spiel starten -> Frage 1 aktiv -> Präsentator, Handy & Desktop aufnehmen
       const presenterTarget = byName.get("presenter")
@@ -681,9 +770,8 @@ async function runLiveCapture(config, outDir) {
         await expect(choice).toBeVisible({ timeout: 30_000 })
         await expect(choice).toBeEnabled({ timeout: 20_000 })
       }
-      await expect(
-        game.host.getByTestId("next-btn").filter({ hasText: "Auflösen" }),
-      ).toBeVisible({ timeout: 30_000 })
+      const resolveQuestion = game.host.getByTestId("next-btn").filter({ hasText: "Auflösen" })
+      await expect(resolveQuestion).toBeVisible({ timeout: 30_000 })
 
       await liveGame.answerLiveQuestion(extraPlayerPage, SWISS_QUIZ_QUESTIONS[0].answers[1])
       await expect(game.host.getByText(`1/${FICTIONAL_KIDS.length}`)).toBeVisible({
@@ -696,9 +784,14 @@ async function runLiveCapture(config, outDir) {
         timeout: 10_000,
       })
 
-      await captureWebpTarget(game.host, presenterTarget, outDir, browser)
-      await captureWebpTarget(phonePage, phoneTarget, outDir, browser)
-      await captureWebpTarget(desktopPage, desktopTarget, outDir, browser)
+      await captureScreenshot(game.host, presenterTarget, stagingDir, browser, () =>
+        expect(resolveQuestion).toBeVisible(),
+      )
+      for (const [page, target] of [[phonePage, phoneTarget], [desktopPage, desktopTarget]]) {
+        await captureScreenshot(page, target, stagingDir, browser, () =>
+          expect(page.getByTestId("answer-btn-0")).toBeEnabled(),
+        )
+      }
     } finally {
       // 6. Spiel, Ergebnisse und Beispielquiz wieder löschen
       if (game) {
@@ -710,22 +803,18 @@ async function runLiveCapture(config, outDir) {
 
     // 7. Admin-Design-Cockpit aufnehmen
     const adminTarget = byName.get("admin")
-    adminContext = await browser.newContext({
-      baseURL: config.baseURL,
-      locale: "de-CH",
-      viewport: { width: adminTarget.width, height: adminTarget.height },
-      deviceScaleFactor: adminTarget.deviceScaleFactor,
-    })
+    adminContext = await captureContext(browser, config, adminTarget)
     const adminPage = await adminContext.newPage()
     await editor.login(adminPage)
     await adminPage.goto("/manager/config/design")
     await expect(adminPage.getByRole("heading", { name: "Design", exact: true })).toBeVisible({
       timeout: 20_000,
     })
-    await expect(adminPage.getByRole("heading", { name: "Vorschau", exact: true })).toBeVisible({
-      timeout: 20_000,
-    })
-    await captureWebpTarget(adminPage, adminTarget, outDir, browser)
+    await captureScreenshot(adminPage, adminTarget, stagingDir, browser, () =>
+      expect(adminPage.getByRole("heading", { name: "Vorschau", exact: true })).toBeVisible({ timeout: 20_000 }),
+    )
+
+    await captureDeepSeaRace(browser, config, stagingDir)
   } finally {
     if (adminContext) await adminContext.close()
     await browser.close()
@@ -745,7 +834,7 @@ export async function main(argv = process.argv.slice(2), env = process.env) {
     return 0
   }
 
-  await runLiveCapture(config, outDir)
+  await publishScreenshotSet(outDir, (stagingDir) => runLiveCapture(config, stagingDir))
   return 0
 }
 
