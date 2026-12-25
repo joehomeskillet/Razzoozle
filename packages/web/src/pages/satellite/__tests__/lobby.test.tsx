@@ -96,6 +96,8 @@ type FakeNode = {
 
 const textOf = (node: FakeNode): string =>
   [node.textContent ?? "", ...(node.children ?? []).map(textOf)].join(" ")
+const rawTextOf = (node: FakeNode): string =>
+  (node.textContent ?? "") + (node.children ?? []).map(rawTextOf).join("")
 const countHostButtons = (node: FakeNode): number =>
   (node.children ?? []).reduce(
     (sum, child) => sum + countHostButtons(child),
@@ -172,7 +174,7 @@ describe("satellite lobby", () => {
       await receive(EVENTS.MANAGER.NEW_PLAYER, player)
     }
 
-    expect(textOf(container)).toContain("123456")
+    expect(rawTextOf(container)).toContain("123456")
     expect(textOf(container)).toContain("Ada")
     expect(countHostButtons(container)).toBe(0)
   })
@@ -192,7 +194,7 @@ describe("satellite lobby", () => {
       await receive(EVENTS.MANAGER.NEW_PLAYER, player)
     }
 
-    expect(textOf(container)).toContain("123456")
+    expect(rawTextOf(container)).toContain("123456")
     expect(textOf(container)).toContain("Ada")
     expect(countHostButtons(container)).toBe(0)
   })
@@ -204,7 +206,7 @@ describe("satellite lobby", () => {
     await render(<Page />)
     await receive(EVENTS.GAME.STATUS, { name: "SHOW_ROOM", data: { ...LOBBY, totalPlayers: 3 } })
 
-    expect(textOf(container)).toContain("123456")
+    expect(rawTextOf(container)).toContain("123456")
     expect(textOf(container)).toMatch(/game:playersJoined\s*3/)
     expect(h.qr).toHaveBeenCalledWith(expect.stringContaining("123456"))
 
@@ -212,7 +214,7 @@ describe("satellite lobby", () => {
     await receive(EVENTS.EXPERIENCE.TRANSITION, { mode: "pyramidClimb", phase: "intro" })
 
     expect(textOf(container)).toContain("pyramidClimb")
-    expect(textOf(container)).not.toContain("123456")
+    expect(rawTextOf(container)).not.toContain("123456")
   })
 
   it("shows the snapshot count on PIN join and reconnect, then follows live totals", async () => {

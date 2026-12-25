@@ -125,7 +125,8 @@ describe("DisplayControl", () => {
 
   it("shows, encodes and copies the complete pairing address", async () => {
     const url = "https://quiz.example/display"
-    expect(textOf(container)).toContain(url)
+    expect(textOf(container)).toContain("quiz.example/display")
+    expect(textOf(container)).toContain("manager:satellite.codeLabel")
     expect(h.qr).toHaveBeenCalledWith(url)
 
     await press("common:copy")

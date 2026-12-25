@@ -60,3 +60,23 @@ it("pushes the team bars in instead of animating their width", () => {
   const targets = animated.filter((props) => !props.exit).map((props) => props.animate)
   expect(targets).toEqual([{ x: "0%" }, { x: "-50%" }])
 })
+
+it("uses dark ink on green/yellow rank circles and formats points without locale commas", () => {
+  const html = renderToStaticMarkup(
+    <TeamLeaderboard
+      standings={[
+        { teamId: "red", points: 25000, playerCount: 3 },
+        { teamId: "blue", points: 24500, playerCount: 3 },
+        { teamId: "green", points: 24000, playerCount: 3 },
+        { teamId: "yellow", points: 23500, playerCount: 3 },
+      ]}
+    />,
+  )
+
+  expect(html).toContain(">25000<")
+  expect(html).not.toContain("25,000")
+  expect(html).toContain("bg-[var(--team-red)] text-white")
+  expect(html).toContain("bg-[var(--team-blue)] text-white")
+  expect(html).toContain("bg-[var(--team-green)] text-[color:var(--color-field-ink)]")
+  expect(html).toContain("bg-[var(--team-yellow)] text-[color:var(--color-field-ink)]")
+})

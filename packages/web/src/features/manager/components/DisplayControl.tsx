@@ -207,7 +207,7 @@ const DisplayControl = () => {
             }
           }}
           aria-label={t("manager:satellite.title")}
-          className="absolute right-0 z-30 mt-2 animate-menu-in w-72 max-w-[calc(100vw-1.5rem)] max-h-[calc(100vh-8rem)] overflow-y-auto rounded-lg bg-surface p-3 text-left text-field-ink shadow-sm max-sm:inset-x-0 max-sm:top-full max-sm:mx-auto supports-[height:100dvh]:max-h-[calc(100dvh-8rem)]"
+          className="absolute right-0 z-30 mt-2 animate-menu-in w-80 max-w-[calc(100vw-1.5rem)] max-h-[calc(100vh-8rem)] overflow-y-auto rounded-[var(--radius-theme)] border border-hairline bg-surface p-4 text-left text-field-ink shadow-[var(--shadow-flat)] max-sm:inset-x-0 max-sm:top-full max-sm:mx-auto supports-[height:100dvh]:max-h-[calc(100dvh-8rem)]"
         >
           <p className="text-sm font-bold">{t("manager:satellite.title")}</p>
           <p className="mt-1 text-xs leading-snug">
@@ -220,9 +220,10 @@ const DisplayControl = () => {
                 href={displayUrl}
                 target="_blank"
                 rel="noopener"
-                className="min-w-0 flex-1 text-sm break-all underline"
+                title={displayUrl}
+                className="min-w-0 flex-1 truncate text-sm underline"
               >
-                {displayUrl}
+                {displayUrl.replace(/^https?:\/\//, "")}
               </a>
               <Button
                 type="button"
@@ -234,14 +235,20 @@ const DisplayControl = () => {
               </Button>
             </div>
           </div>
-          <div className="mt-2 flex gap-2">
+          <label
+            htmlFor="display-pair-code"
+            className="mt-3 mb-1 block text-xs font-semibold text-field-ink"
+          >
+            {t("manager:satellite.codeLabel")}
+          </label>
+          <div className="flex gap-2">
             <Input
+              id="display-pair-code"
               ref={inputRef}
               value={code}
               onChange={(e) => setCode(e.target.value)}
               onKeyDown={(e) => e.key === "Enter" && pair()}
               placeholder={t("manager:satellite.codePlaceholder")}
-              aria-label={t("manager:satellite.codeLabel")}
               maxLength={6}
               variant="md"
               className="min-w-0 flex-1"

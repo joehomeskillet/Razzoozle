@@ -19,6 +19,15 @@ const compareText = (left: string, right: string): number => {
 // empty cells.
 const MIN_GRID_PLAYERS = 4
 
+const rankBorder = (rank: number) =>
+  rank === 1
+    ? "border-l-8 border-l-tier-gold"
+    : rank === 2
+      ? "border-l-8 border-l-tier-silver"
+      : rank === 3
+        ? "border-l-8 border-l-tier-bronze"
+        : ""
+
 /**
  * DeepSeaFinalResults — player finish order, first place at the top left.
  * Scaffolded via `pnpm g:display DeepSeaFinalResults`.
@@ -52,15 +61,20 @@ export function DeepSeaFinalResults({
 
       <ol
         aria-live="polite"
-        className={`mx-auto mt-8 grid min-h-0 w-full flex-1 content-start gap-3 overflow-y-auto supports-[align-content:safe_center]:content-center-safe ${rows.length < MIN_GRID_PLAYERS ? "max-w-2xl" : "max-w-384 sm:grid-cols-2 lg:mt-4 lg:grid-cols-3 lg:gap-y-1"}`}
+        style={
+          rows.length >= MIN_GRID_PLAYERS
+            ? { gridTemplateRows: `repeat(${Math.ceil(rows.length / 3)}, auto)` }
+            : undefined
+        }
+        className={`mx-auto mt-8 grid min-h-0 w-full flex-1 content-start gap-3 overflow-y-auto supports-[align-content:safe_center]:content-center-safe ${rows.length < MIN_GRID_PLAYERS ? "max-w-2xl" : "max-w-384 sm:grid-cols-2 lg:mt-4 lg:grid-flow-col lg:grid-cols-3 lg:gap-x-3 lg:gap-y-1.5"}`}
       >
         {rows.map((row) => (
           <li
             key={`${row.rank}:${row.username}:${row.points}`}
-            className="flex min-w-0 items-center justify-between gap-3 rounded-[var(--radius-theme)] border border-[var(--border-hairline)] bg-[var(--surface)] px-4 py-2 text-start text-xl font-semibold text-[var(--game-fg)] lg:gap-2 lg:px-2 lg:py-0 lg:text-4xl lg:leading-12"
+            className={`flex min-w-0 items-center justify-between gap-3 rounded-[var(--radius-theme)] border border-[var(--border-hairline)] bg-[var(--surface)] px-4 py-2 text-start text-xl font-semibold text-[var(--game-fg)] lg:gap-2 lg:px-2 lg:py-0 lg:text-[2rem] lg:leading-12 ${rankBorder(row.rank)}`}
           >
             <span className="flex min-w-0 items-center gap-3 lg:gap-2">
-              <span className="shrink-0 font-extrabold tabular-nums slashed-zero">
+              <span className="min-w-[2.2ch] shrink-0 text-end font-extrabold tabular-nums slashed-zero">
                 <span className="sr-only">
                   {t("game:leaderboard.place", { rank: row.rank })}
                 </span>

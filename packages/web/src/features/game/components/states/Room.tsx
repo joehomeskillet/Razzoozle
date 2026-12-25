@@ -1,5 +1,5 @@
 import * as AlertDialog from "@radix-ui/react-alert-dialog"
-import { EVENTS } from "@razzoozle/common/constants"
+import { EVENTS, TEAMS } from "@razzoozle/common/constants"
 import type { Player } from "@razzoozle/common/types/game"
 import type { ManagerStatusDataMap } from "@razzoozle/common/types/game/status"
 import { Brand } from "@razzoozle/web/components/Background"
@@ -11,7 +11,7 @@ import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
 import { useThemeStore } from "@razzoozle/web/features/theme/store"
 import { buildJoinUrl, resolveJoinBase } from "@razzoozle/web/features/game/utils/joinUrl"
 import { isTeamsUnbalanced } from "@razzoozle/web/features/game/utils/teamBalance"
-import { teamDot } from "@razzoozle/web/features/game/utils/teams"
+import { teamColor, teamDot } from "@razzoozle/web/features/game/utils/teams"
 import { useReveal } from "@razzoozle/web/features/game/animation/presets"
 import { useOnClickOutside } from "@razzoozle/web/hooks/useOnClickOutside"
 import clsx from "clsx"
@@ -171,11 +171,20 @@ const Room = ({ data, controls = true }: Props) => {
   }
 
   const teamsUnbalanced = isTeamsUnbalanced(playerList)
+  const hasTeams = playerList.some((p) => Boolean(p.teamId))
   const showTeamControls =
-    controls &&
-    (playerList.some((p) => Boolean(p.teamId)) || teamsUnbalanced)
-  const useRosterGrid = shortStage || teamsUnbalanced || showTeamControls
+    controls && (hasTeams || teamsUnbalanced)
+  const useRosterGrid = shortStage || hasTeams || teamsUnbalanced || showTeamControls
   const displayedTotalPlayers = totalPlayers ?? snapshotTotal ?? playerList.length
+  const formattedPin =
+    inviteCode?.length === 6 ? (
+      <>
+        <span>{inviteCode.slice(0, 3)}</span>
+        <span className="ml-[0.22em]">{inviteCode.slice(3)}</span>
+      </>
+    ) : (
+      inviteCode
+    )
 
   return (
     // Auto margins centre a short lobby and keep the top reachable on overflow.
@@ -208,7 +217,7 @@ const Room = ({ data, controls = true }: Props) => {
                 data-join-url={buildJoinUrl(inviteCode, webUrl)}
                 className="text-5xl font-extrabold tabular-nums slashed-zero lg:text-[clamp(3rem,9vh,7rem)]"
               >
-                {inviteCode}
+                {formattedPin}
               </p>
             </div>
           </div>
@@ -221,6 +230,36 @@ const Room = ({ data, controls = true }: Props) => {
               {displayedTotalPlayers}
             </span>
           </div>
+
+          {hasTeams && (
+            <div
+              data-testid="team-roster-counts"
+              className="flex flex-wrap items-center justify-center gap-2"
+            >
+              {TEAMS.map((teamId) => {
+                const colors = teamColor(teamId)
+                const count = playerList.filter((p) => p.teamId === teamId).length
+                return (
+                  <span
+                    key={teamId}
+                    className={clsx(
+                      "inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-sm font-bold tabular-nums",
+                      colors.bg,
+                      colors.text,
+                    )}
+                  >
+                    <span
+                      className={clsx("size-2.5 shrink-0 rounded-full", colors.bar)}
+                      aria-hidden
+                    />
+                    <span>
+                      {t(`game:teams.${teamId}`)}: {count}
+                    </span>
+                  </span>
+                )
+              })}
+            </div>
+          )}
 
           {teamsUnbalanced && (
             <div
@@ -264,7 +303,12 @@ const Room = ({ data, controls = true }: Props) => {
               ref={qrTriggerRef}
               type="button"
               aria-label={t("game:enlargeQr")}
-              className="flex w-50 shrink-0 cursor-pointer flex-col items-center gap-1 rounded-xl bg-surface p-3 text-field-ink shadow-sm transition-colors max-sm:p-2 duration-150 hover:bg-field-cream focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-primary lg:w-[clamp(12.5rem,46vh_-_8rem,28rem)]"
+              className={clsx(
+                "flex w-50 shrink-0 cursor-pointer flex-col items-center gap-1 rounded-xl bg-surface p-3 text-field-ink shadow-sm transition-colors max-sm:p-2 duration-150 hover:bg-field-cream focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-primary",
+                useRosterGrid
+                  ? "lg:w-[clamp(10.5rem,40vh_-_8rem,26rem)]"
+                  : "lg:w-[clamp(12.5rem,46vh_-_8rem,28rem)]",
+              )}
             >
               {/* The button sets the width, `size` is only its upper bound. On phones
                   the label below must fit on the first screen. */}
@@ -284,7 +328,7 @@ const Room = ({ data, controls = true }: Props) => {
             <AlertDialog.Overlay className="data-[state=open]:animate-overlay-in data-[state=closed]:animate-overlay-out data-[state=closed]:pointer-events-none! fixed inset-0 z-50 bg-black/40" />
             <AlertDialog.Content
               ref={qrContentRef}
-              className="data-[state=open]:animate-dialog-in data-[state=closed]:animate-dialog-out data-[state=closed]:pointer-events-none! dialog-center fixed z-50 flex w-[min(92vw,44rem,calc(100vh-5rem))] flex-col items-center gap-2 rounded-[var(--radius-theme)] border border-hairline bg-surface p-6 text-field-ink shadow-[var(--shadow-flat)] supports-[height:100dvh]:w-[min(92vw,44rem,calc(100dvh-5rem))]"
+              className="data-[state=open]:animate-dialog-in data-[state=closed]:animate-dialog-out data-[state=closed]:pointer-events-none! dialog-center fixed z-50 flex w-[min(92vw,44rem)] flex-col items-center gap-2 rounded-[var(--radius-theme)] border border-hairline bg-surface p-6 text-field-ink shadow-[var(--shadow-flat)]"
             >
               <AlertDialog.Title className="sr-only">
                 {t("game:joinInstruction")}
@@ -300,7 +344,18 @@ const Room = ({ data, controls = true }: Props) => {
                 </button>
               </AlertDialog.Cancel>
               {/* Larger than the lobby code, which grows to 28rem on big screens. */}
-              <QRCode size={656} value={buildJoinUrl(inviteCode, webUrl)} />
+              <div className="w-[min(100%,41rem,calc(100vh-12rem))] supports-[height:100dvh]:w-[min(100%,41rem,calc(100dvh-12rem))]">
+                <QRCode size={656} value={buildJoinUrl(inviteCode, webUrl)} />
+              </div>
+              <div className="mt-1 flex flex-wrap items-baseline justify-center gap-x-4 gap-y-1 text-center">
+                <span className="text-lg font-bold text-field-ink/80">
+                  {webUrl.replace(/^https?:\/\//, "")}
+                </span>
+                <span className="text-2xl font-extrabold tabular-nums slashed-zero text-field-ink sm:text-3xl">
+                  {t("game:gamePinLabel")}{" "}
+                  {formattedPin}
+                </span>
+              </div>
             </AlertDialog.Content>
           </AlertDialog.Portal>
         </AlertDialog.Root>
@@ -332,10 +387,7 @@ const Room = ({ data, controls = true }: Props) => {
                     <span className={`absolute -right-0.5 -bottom-0.5 size-4 rounded-full ${teamDot(player.teamId)} ring-2 ring-white`} aria-hidden />
                   )}
                 </span>
-                <span className={clsx(
-                  "max-w-full text-center text-lg font-bold text-field-ink drop-shadow-sm lg:max-w-28",
-                  useRosterGrid ? "line-clamp-2 wrap-anywhere" : "max-lg:line-clamp-2 max-lg:wrap-anywhere lg:truncate",
-                )}>
+                <span className="max-w-full text-center text-lg leading-tight font-bold text-field-ink line-clamp-2 wrap-anywhere lg:max-w-36">
                   {player.username}
                 </span>
               </>
