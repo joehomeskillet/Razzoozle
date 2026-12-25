@@ -292,7 +292,7 @@ The admin console is the **backstage manifestation** of the same flat design lan
 | `--primary-contrast-text` (pinned) | white | Label on the console's pinned primary fill. |
 | `--color-secondary` (pinned) | `#2e1065` (fixed in `.console-shell`) | Dark ink, headings. **NOT themed.** |
 | `--color-accent` (pinned) | `#ff9900` (fixed in `.console-shell`) | Amber accent default. **NOT themed.** Use ink/contrast text on fills; white-on-amber violates §2 Guardrail #5. ⚠️ |
-| `--accent-tint` | `color-mix(in srgb, var(--color-primary), white 88%)` | Soft wash for active nav rows + header band. Re-derived from pinned primary. |
+| `--accent-tint` | `color-mix(in srgb, var(--color-primary), white 88%)` | Soft wash for active nav rows. Header and footer stay flat on `--surface`. Re-derived from pinned primary. |
 | `--accent-contrast` | `color-mix(in srgb, color-mix(in srgb, var(--color-primary), black 34%), #1f2937 12%)` | Darkened primary for white text + icon legibility on nav fills. Re-derived from pinned primary. |
 
 #### Surfaces / Line (Console Palette)
@@ -349,7 +349,7 @@ Pattern: always pair `-bg` with `-text`; never white text. `--status-*` replaces
 | Listenzeile, Tab und auswählbarer Knopf | Unausgewählt neutraler `hover:bg-surface-2`. Ausgewählt bleibt `bg-accent-tint` mit persistentem Indikator. |
 | Spielantwort | `hover:shadow-flat` bei unveränderten Antwortfarben und Antwortindikatoren. |
 | Statusknopf | Statusfarben beibehalten, im Hover nur den Rahmen hervorheben, zum Beispiel mit `hover:border-status-online-text`. |
-| Gesperrter Knopf | Feste Darstellung und `cursor-not-allowed`. Grund bei Bedarf per Fokus oder Tap zeigen. |
+| Gesperrter Knopf | Feste Darstellung und `cursor-not-allowed`. In der Konsole sind gesperrte Primär- und Fussleistenknöpfe ruhig grau (`bg-surface-3 text-ink-medium`), ohne gestrichelten Rahmen. Grund bei Bedarf per Fokus oder Tap zeigen. |
 
 Wenn eine Zeile und ihr Aktionsknopf getrennte Klickziele sind, reagiert das jeweils getroffene Ziel. Statische Metadaten und Deko bleiben visuell stabil.
 
@@ -377,7 +377,7 @@ The shared skip link keeps the 2 px outline and offset. It uses `focus:outline-f
 
 **D11 — Primitives mandatory.** Compose from existing inventory: ListRow (table rows), SectionCard (section containers), EmptyState (zero-state screens), FilterPill (filter/tag UI), Badge/StatusBadge (labels), PageHeader (page titles), NavItem (navigation), SubGroup (nav grouping). No handmade row lookalikes or card re-implementations. Adopt vs. refactor; migrate ClassList + StudentList to ListRow (D13, W5).
 
-Console search uses `SearchField` with a linked label and a leading search icon. Localised search placeholders end in a space followed by `…`.
+Console search uses `SearchField` with a linked label and a leading search icon. It uses `text-base`, which also keeps iOS from zooming in. Localised search placeholders end in a space followed by `…`.
 
 **D12 — Mobile-nav grouping (IA structure).** Below 600px breakpoint: Drawer/Sheet navigation with 4 grouped sections + SubGroup primitive. **Groups + Items (exact ordering for W0-1 documentation):**
 1. **Spielbetrieb/Operations** — Play, Running Games, Results, Achievements
@@ -389,7 +389,7 @@ The **Schule/School** group renders **only when Klassen-Modus (System → Mode) 
 
 18 flat nav items collapse into this 4-group hierarchy. Desktop rail preserves grouping via SubGroup primitive.
 
-**D13 — List-action pattern (<600px).** Rows in lists show max. 1–2 primary actions inline; overflow goes to ⋮ menu. **Title stays always visible** (`min-w-0 flex-1` + guaranteed minimum row width): below `sm` it wraps to max. two lines and breaks long words, from `sm` it truncates on one line (`rowTitleClass`). Below `sm` every row reserves both title lines (stable row height), and actions that do not fit beside the title move to their own line. Mobile screenshot in `manager-uiux-review/03-quiz--mobile.png` shows the problem (title vanished, width:0). Fixes W3-1 + W1-4.
+**D13 — List-action pattern (<600px).** Rows in lists show max. 1–2 primary actions inline; overflow goes to ⋮ menu. **Title stays always visible** (`min-w-0 flex-1` + guaranteed minimum row width): below `sm` it wraps to max. two lines and breaks long words, from `sm` it truncates on one line (`rowTitleClass`). Below `sm` the block around title and meta line reserves both title lines (stable row height for one meta line, rows with chips grow with them). Title and meta always stand together. `showLabel` turns the one action a row exists for into a labelled primary button, for example «Übernehmen» in the running games. And below `sm` actions that do not fit beside the title move to their own line. Mobile screenshot in `manager-uiux-review/03-quiz--mobile.png` shows the problem (title vanished, width:0). Fixes W3-1 + W1-4.
 
 **D14 — Primary-action placement = shell-owned ActionFooter (full-width band).** Every tab-level primary action (Create, Import, Start, Save, bulk) docks into the shared `ActionFooter` (`components/ui/ActionFooter.tsx`). The footer is **owned by `ConsoleShell`**, not by the tab panel: it is a `shrink-0` sibling of the scrollable body (Nav rail + Tabpanel), spanning the **full ConsoleShell width** like the header — from left shell edge to right shell edge, under both navigation and content. Tabs **register** footer content via a shell-local portal host (`ActionFooterHost` + context `register()` with mandatory cleanup); they do not mount their own sticky/fixed footer surface.
 
@@ -429,7 +429,7 @@ The footer is a `shrink-0` sibling of the scrollable body. It must never cover c
 - No inner card, no own radius, no glass, no blur
 - Shell clips both bottom corners
 - Same horizontal shell padding logic as the header
-- Footer is functionally calmer than the header; no strong extra gradient
+- Header and footer share the same flat surface; no gradient. The page title stands only in `PageHeader`, not in the header band
 
 ##### AF-05 – Four semantic zones
 
@@ -570,7 +570,7 @@ New manager tabs are created via a manager-tab generator (`pnpm g:manager-tab`).
 **Implementation track (not design text):** AF02 policy types → AF03 host → AF04 portal ActionFooter → AF05 zone API → AF06/07 Play → AF08.x migrations → AF09 cleanup → AF10 CI gate → AF11 generator. Parent issue #983.
 
 
-**D15 — Form standard.** All inputs, selects, date pickers follow D7-focus + hairline borders (`border border-[var(--line)]`) idle state. Native `<input type=date>` (no date-picker library). Error states use adjacent error message + `aria-invalid=true` on control + focus first invalid field. The field message is the only one: a note already standing at the field becomes that message instead of being repeated elsewhere; a toast reports a mistake only when no field can show it. Never color-only signals. Replaces custom focus-rings + divergent input heights.
+**D15 — Form standard.** All inputs, selects, date pickers follow D7-focus + hairline borders (`border border-[var(--line)]`) idle state. `Input`, `Select` and `NumberInput` share `rounded-[var(--radius-theme)]` and a 1 px border. Placeholders have normal weight, entered text is semibold. Native `<input type=date>` (no date-picker library). Error states use adjacent error message + `aria-invalid=true` on control + focus first invalid field. The field message is the only one: a note already standing at the field becomes that message instead of being repeated elsewhere; a toast reports a mistake only when no field can show it. Never color-only signals. Replaces custom focus-rings + divergent input heights.
 
 **D16 — States (empty/loading/error).** Use EmptyState primitive (icon + headline + explanation + CTA) for zero-state, no results, and error screens. Loading screens carry `aria-live=polite` messaging (no dead-ends). Never leave a screen without state coverage.
 
@@ -623,7 +623,7 @@ Documented exceptions (D8 toolbar-density, D4 destructive-intent, etc.) require 
 
 8. **W7-D27 wurde NICHT übernommen.** Checkbox bleibt im selection-Slot, ⋮ bleibt letzter Action-Slot — Bestand über Perfektionismus.
 
-9. **SettingRow-Grid-Kanon.** Alle Einstellungszeilen (LabelRow/ToggleField) nutzen `sm:grid-cols-[15rem_minmax(0,1fr)]` — Label-Spalte FIX 15rem (== pl-60-Beschreibungslinie), Controls beginnen exakt dort. Mobile: flex-col-Stacking. Verbot: `sm:max-w-60`-Label-Breiten verursachen Switch-Drift.
+9. **SettingRow-Grid-Kanon.** Alle Einstellungszeilen (LabelRow/ToggleField) nutzen `sm:grid-cols-[15rem_minmax(0,1fr)]` — Label-Spalte FIX 15rem (== pl-60-Beschreibungslinie), Controls beginnen exakt dort. Mobile: Schalter stehen rechts neben dem Namen (`grid-cols-[minmax(0,1fr)_auto]`), Sperrgrund, Beschreibung und Status darunter über die ganze Breite. Andere Felder stapeln weiterhin unter ihrer Beschriftung. Verbot: `sm:max-w-60`-Label-Breiten verursachen Switch-Drift.
 
 10. **Bulk-Toolbar-Kanon.** Genau EINE Komponente (BulkActionToolbar), rendert sich selbst mit `mb-3 w-full`. Slot IMMER direkt nach Filter-/Suchzeile, vor Select-all/Liste. Button-Reihenfolge: [Aktivieren][Deaktivieren][…][Löschen], Löschen letzte Aktion, variant="danger", Label immer manager:bulk.deleteSelected. Kein View-eigener Wrapper.
 

@@ -14,7 +14,7 @@ import {
 import { EmptyState } from "@razzoozle/web/features/manager/components/console"
 import { listMotion } from "@razzoozle/web/features/manager/components/console/listMotion"
 import { useConfig } from "@razzoozle/web/features/manager/contexts/config-context"
-import { CheckCircle2, Filter, Inbox, XCircle } from "lucide-react"
+import { CheckCircle2, Inbox, XCircle } from "lucide-react"
 import { useCallback, useEffect, useRef, useState } from "react"
 import toast from "react-hot-toast"
 import { useTranslation } from "react-i18next"
@@ -291,7 +291,6 @@ const ConfigSubmissions = () => {
           Offen / Angenommen / Abgelehnt. */}
       <div className="mb-3">
         <FilterGroup label={t("manager:submissions.statusFilter.label")}>
-          <Filter className="size-4 text-[var(--ink-faint)]" aria-hidden />
           {statusFilters.map((entry) => (
             <FilterPill
               key={entry.key}

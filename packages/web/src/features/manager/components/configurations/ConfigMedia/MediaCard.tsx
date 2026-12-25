@@ -61,10 +61,10 @@ const MediaCard = ({
     <article
       aria-label={item.filename}
       className={clsx(
-        "relative flex flex-col overflow-hidden rounded-[var(--radius-theme)] bg-surface outline-2 -outline-offset-2 transition-colors",
+        "relative flex flex-col overflow-hidden rounded-[var(--radius-theme)] border-2 bg-surface transition-colors",
         isSelected
-          ? "outline-[var(--color-primary)]"
-          : "outline-[var(--border-hairline)]",
+          ? "border-[var(--color-primary)]"
+          : "border-[var(--border-hairline)]",
       )}
     >
       {/* Checkbox overlay — always visible, top-left, enhanced hit area */}
@@ -116,7 +116,7 @@ const MediaCard = ({
                 alt={item.filename}
                 loading="lazy"
                 onError={() => setImgError(true)}
-                className="size-full object-cover"
+                className="size-full object-contain"
               />
             )}
           </span>

@@ -21,7 +21,6 @@ import { useConfig } from "@razzoozle/web/features/manager/contexts/config-conte
 import { useLabelManager } from "../labels/useLabelManager"
 import clsx from "clsx"
 import {
-  Filter,
   Images,
   SearchX,
   Trash2,
@@ -279,7 +278,6 @@ const ConfigMedia = () => {
         />
 
         <FilterGroup label={t("manager:media.filters.label")}>
-          <Filter className="size-4 text-[var(--ink-faint)]" aria-hidden />
           {sourceFilters.map((entry) => (
             <FilterPill
               key={entry.key}

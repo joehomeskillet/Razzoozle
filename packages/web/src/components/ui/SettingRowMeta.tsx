@@ -59,7 +59,7 @@ export function SettingRowStatusMessage({
   return (
     <p
       id={statusId}
-      className={toneToStatusClassName(statusMessage.tone)}
+      className={clsx(toneToStatusClassName(statusMessage.tone), "max-sm:col-span-2")}
       role="status"
       aria-live="polite"
     >
@@ -85,7 +85,7 @@ export function SettingRowDescription({
   return (
     <p
       id={descId}
-      className={clsx("text-xs text-[var(--ink-subtle)]")}
+      className="text-xs text-[var(--ink-subtle)] max-sm:col-span-2"
     >
       {description}
     </p>

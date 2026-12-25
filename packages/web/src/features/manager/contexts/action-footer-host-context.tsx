@@ -17,9 +17,6 @@ import type { ActionFooterVariant } from "@razzoozle/web/components/ui/ActionFoo
 // so they only need to import from this context module.
 export type { ActionFooterVariant }
 
-export const ACTION_FOOTER_GRADIENT_CLASS =
-  "bg-gradient-to-r from-[var(--accent-tint)] to-[var(--surface)]"
-
 /**
  * Reserved height of a populated footer row (border-box). An empty slot
  * does not use it: `empty:hidden` removes the band from the layout.

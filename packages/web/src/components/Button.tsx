@@ -26,8 +26,11 @@ const baseClasses =
 
 const variantClasses: Record<ButtonVariant, string> = {
   // Use the game primary directly so scoped console overrides also apply.
+  // In the console a disabled primary is quiet grey, like the footer actions.
   primary:
-    "button-primary bg-brand-primary text-primary-contrast-text shadow-[var(--shadow-flat)] focus-visible:outline-[var(--color-primary)]",
+    "button-primary bg-brand-primary text-primary-contrast-text shadow-[var(--shadow-flat)] focus-visible:outline-[var(--color-primary)] " +
+    "in-[.console-shell]:disabled:bg-surface-3 in-[.console-shell]:disabled:text-ink-medium " +
+    "in-[.console-shell]:disabled:shadow-none in-[.console-shell]:disabled:opacity-100",
   // Neutral actions — paper-white surface, gray border, gray-700 text (AA).
   // Ring uses the runtime accent so it reads against the light surface.
   secondary:

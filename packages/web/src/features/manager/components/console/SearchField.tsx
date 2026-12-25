@@ -49,7 +49,7 @@ export function SearchField({
         value={value}
         onChange={(event) => onChange(event.target.value)}
         placeholder={placeholder}
-        className="min-h-11 w-full rounded-[var(--radius-theme)] pl-10"
+        className="min-h-11 w-full pl-10 text-base"
       />
     </div>
   )
