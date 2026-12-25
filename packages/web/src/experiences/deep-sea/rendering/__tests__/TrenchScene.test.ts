@@ -3,7 +3,7 @@
  * Node env + real Pixi Containers/Graphics (no WebGL Application required).
  * Pattern: flower-battle/rendering/__tests__/GardenScene.test.ts.
  */
-import { Container } from "pixi.js"
+import { Container, Text } from "pixi.js"
 import { describe, expect, it, vi } from "vitest"
 
 import type {
@@ -126,6 +126,48 @@ function mittelGroup(scene: { root: Container }): Container {
 }
 
 describe("createTrenchScene", () => {
+  it("draws standings above all moving layers and keeps them fixed as the camera pans", () => {
+    const { app, tick } = fakeApp()
+    const scene = createTrenchScene(app, { palette: TEST_PALETTE })
+    const order: string[] = []
+    function visit(node: Container) {
+      order.push(node.label)
+      node.children.forEach(visit)
+    }
+    visit(scene.root)
+    const hud = scene.root.getChildByLabel("layer-presenter-hud", true)!
+    for (const layer of ["layer-player-fish", "layer-bubbles", "layer-particles"]) {
+      expect(order).toContain(layer)
+      expect(order.indexOf(hud.label)).toBeGreaterThan(order.indexOf(layer))
+    }
+    const x = hud.getGlobalTransform().tx
+    for (const progress of [0, 0.8]) {
+      scene.updateSnapshot({ players: [player({ progress })], background: BACKGROUND })
+      tick(10)
+    }
+    expect(scene.getE2EIdentity().cameraX).toBeGreaterThan(0)
+    expect(hud.getGlobalTransform().tx).toBe(x)
+    scene.destroy()
+  })
+
+  it.each([true, false])("uses Rubik for fish names only after the font loads (success %s)", async (success) => {
+    const { app } = fakeApp()
+    const scene = createTrenchScene(app, { palette: TEST_PALETTE })
+    const load = vi.fn(() => success ? Promise.resolve([]) : Promise.reject(new Error("offline")))
+    vi.stubGlobal("document", { fonts: { load } })
+    try {
+      scene.updateSnapshot({ players: [player()], background: BACKGROUND })
+      const name = fishLayer(scene).getChildByLabel("fishNameLabel", true) as Text
+      expect(name.style.fontFamily).toBe("sans-serif")
+      expect(load).toHaveBeenCalledWith('600 18px "Rubik Variable"', "Player 1")
+      await Promise.resolve()
+      expect(name.style.fontFamily).toContain(success ? "Rubik Variable" : "sans-serif")
+    } finally {
+      vi.unstubAllGlobals()
+      scene.destroy()
+    }
+  })
+
   it("draws the fish over its streak glow", () => {
     const { app } = fakeApp()
     const scene = createTrenchScene(app, { palette: TEST_PALETTE })

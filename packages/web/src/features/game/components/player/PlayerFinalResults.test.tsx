@@ -32,6 +32,7 @@ vi.mock("@razzoozle/web/features/game/animation/presets", () => ({
 const renderPlayer = async (
   projection: FinalResultsProjection,
   endScreen?: "full" | "top3" | "private",
+  playerName?: string,
 ) => {
   const i18n = createInstance()
   await i18n.init({
@@ -42,7 +43,7 @@ const renderPlayer = async (
   })
   return renderToStaticMarkup(
     <I18nextProvider i18n={i18n}>
-      <PlayerFinalResults projection={projection} endScreen={endScreen} />
+      <PlayerFinalResults projection={projection} endScreen={endScreen} playerName={playerName} />
     </I18nextProvider>,
   )
 }
@@ -97,6 +98,21 @@ describe("PlayerFinalResults", () => {
     // White text needs the default violet; the primary color is themeable.
     expect(html).not.toContain("text-white")
     expect(html).not.toContain("bg-primary")
+  })
+
+  it("hebt bei Gleichstand nur den eigenen Namen hervor", async () => {
+    const html = await renderPlayer({
+      playerRank: 1,
+      displayResults: [
+        { username: "Alice", points: 500, rank: 1 },
+        { username: "Bob", points: 500, rank: 1 },
+        { username: "Charlie", points: 400, rank: 3 },
+      ],
+    }, "full", "Bob")
+    const own = html.split('aria-current="true"')
+    expect(own).toHaveLength(2)
+    expect(own[0]).toContain("Alice")
+    expect(own[1]).toContain("Bob")
   })
 
   it("begrenzt die Liste nach endScreen und verbirgt sie bei private", async () => {

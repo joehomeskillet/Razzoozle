@@ -3,14 +3,17 @@ import type { CatalogEntry } from "@razzoozle/common/types/catalog"
 import type { Question } from "@razzoozle/common/types/game"
 import Button from "@razzoozle/web/components/Button"
 import Input from "@razzoozle/web/components/Input"
+import Loader from "@razzoozle/web/components/Loader"
 import DialogPanel from "@razzoozle/web/components/manager/DialogPanel"
 import {
   useEvent,
   useSocket,
 } from "@razzoozle/web/features/game/contexts/socket-context"
+import EmptyState from "@razzoozle/web/features/manager/components/console/EmptyState"
 import { CATALOG_LOAD_FAILED } from "@razzoozle/web/features/manager/components/configurations/catalog/useCatalogSave"
 import { TYPE_META_BY_ID } from "@razzoozle/web/lib/questionTypeMeta"
-import { useCallback, useEffect, useMemo, useState } from "react"
+import { Library, SearchX } from "lucide-react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 
 interface CatalogPickerModalProps {
@@ -26,7 +29,9 @@ const CatalogPickerModal = ({
 }: CatalogPickerModalProps) => {
   const { socket } = useSocket()
   const { t } = useTranslation("quizz")
-  const [entries, setEntries] = useState<CatalogEntry[]>([])
+  // null until the first reply: "empty" must not be claimed before that.
+  const [entries, setEntries] = useState<CatalogEntry[] | null>(null)
+  const searchRef = useRef<HTMLInputElement>(null)
   const [loadFailed, setLoadFailed] = useState(false)
   const [search, setSearch] = useState("")
 
@@ -61,10 +66,10 @@ const CatalogPickerModal = ({
     const q = search.trim().toLowerCase()
 
     if (!q) {
-      return entries
+      return entries ?? []
     }
 
-    return entries.filter((entry) => {
+    return (entries ?? []).filter((entry) => {
       const question = entry.question.question.toLowerCase()
       const tags = entry.tags ?? []
 
@@ -98,6 +103,7 @@ const CatalogPickerModal = ({
           {t("manager:catalog.search")}
         </label>
         <Input
+          ref={searchRef}
           id="catalog-picker-search"
           value={search}
           onChange={(event) => setSearch(event.target.value)}
@@ -110,11 +116,29 @@ const CatalogPickerModal = ({
             {t(CATALOG_LOAD_FAILED)}
           </p>
         )}
-        {filteredEntries.length === 0 ? (!loadFailed && (
-          <p className="rounded-xl bg-white p-4 text-sm text-gray-500 outline-2 -outline-offset-2 outline-gray-200">
-            {t(entries.length === 0 ? "manager:catalog.empty" : "manager:catalog.noResults")}
-          </p>
-        )) : (
+        {filteredEntries.length === 0 ? (
+          loadFailed ? null : entries === null ? (
+            <Loader className="mx-auto my-8 size-10 text-ink-subtle" />
+          ) : entries.length === 0 ? (
+            <EmptyState
+              icon={Library}
+              headline={t("manager:catalog.emptyHeadline")}
+              hint={t("manager:catalog.empty")}
+            />
+          ) : (
+            <EmptyState
+              icon={SearchX}
+              headline={t("manager:catalog.noResults")}
+              action={{
+                label: t("quizz:picker.clearSearch"),
+                onClick: () => {
+                  setSearch("")
+                  searchRef.current?.focus()
+                },
+              }}
+            />
+          )
+        ) : (
           <div className="space-y-3">
             {filteredEntries.map((entry) => {
               const { icon: TypeIcon, labelKey } =

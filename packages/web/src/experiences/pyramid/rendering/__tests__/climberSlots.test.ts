@@ -55,6 +55,19 @@ describe("climberSlots", () => {
     expect(manager.get("team-1")).toBeUndefined()
   })
 
+  it("keeps each team's tint, symbol and sprite index when ranks change", () => {
+    const manager = createClimberSlots(parent, mockPalette, fakeResolver)
+    for (const order of [["blue", "green", "red", "yellow"], ["red", "blue", "green", "yellow"]]) {
+      manager.reconcile(order.map((teamId) => ({ teamId, name: teamId })))
+      for (const id of order) {
+        const base = manager.get(id)!.container.getChildByLabel("climber-team-base") as Graphics
+        expect(base.fillStyle.color).toBe(mockTeamTints[`--team-${id}`])
+      }
+      expect(manager.get("blue")!.view).toMatchObject({ teamIndex: 1, symbolGlyph: "◆" })
+    }
+    manager.destroy()
+  })
+
   it("reconcile creates slots for teams", () => {
     const manager = createClimberSlots(parent, mockPalette, fakeResolver)
 

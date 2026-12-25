@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next"
 import { toast } from "react-hot-toast"
 
 import { EVENTS } from "@razzoozle/common/constants"
@@ -20,6 +21,7 @@ import { usePlayerStore } from "@razzoozle/web/features/game/stores/player"
  * for server-authoritative inventory updates and toast notifications (R-6).
  */
 export const usePyramidPlayerStatusSync = (): void => {
+  const { t } = useTranslation("game")
   const receivePyramidExperienceTransition = usePlayerStore(
     (s) => s.receivePyramidExperienceTransition,
   )
@@ -52,8 +54,8 @@ export const usePyramidPlayerStatusSync = (): void => {
     setCountItem(payload.gameId, clientId, payload.itemId, payload.newCount)
 
     // Toast notification (pattern: react-hot-toast, Masterplan §3 D4)
-    const itemName = payload.itemId === "skip" ? "Skip" : "Push Down"
-    toast.success(`Collected ${itemName}! (${payload.newCount})`, {
+    const item = t(`pyramid.item.${payload.itemId}.label`)
+    toast.success(t("pyramid.item.collected", { item, amount: payload.newCount }), {
       duration: 3000,
     })
   })

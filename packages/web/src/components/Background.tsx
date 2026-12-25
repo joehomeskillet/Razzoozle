@@ -55,7 +55,7 @@ const Background = ({
         </>
       ) : appTitle ? (
         <h1
-          className={`z-10 mb-10 text-center text-4xl font-extrabold tracking-tight md:text-5xl ${
+          className={`z-10 mb-10 max-w-full text-center text-3xl font-extrabold tracking-tight wrap-anywhere hyphens-auto sm:text-4xl md:text-5xl ${
             isCream ? "text-[color:var(--color-field-ink)]" : "text-white drop-shadow-lg"
           }`}
         >

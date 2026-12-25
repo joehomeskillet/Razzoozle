@@ -1,5 +1,7 @@
 use super::*;
 
+mod restart;
+
 use crate::bot::BotManager;
 use crate::socket::status_emit::tests::PollingSocketClient;
 use crate::socket::HandlerCtx;
@@ -1049,6 +1051,11 @@ fn student_slot_moves_to_the_new_browser_with_all_its_state() {
     }
     assert!(!game.players[1].connected);
     assert!(game.engine.current_answers.contains_key("tablet"));
+    assert!(game
+        .window_participants
+        .as_ref()
+        .unwrap()
+        .contains("tablet"));
     assert_eq!(game.engine.answer_order, vec!["tablet"]);
     assert!(game.engine.recap_stats.contains_key("tablet"));
     assert_eq!(game.player_item_inventories["tablet"].skip, 0);
@@ -1303,6 +1310,43 @@ fn player_reconnect_replays_the_open_question_on_the_current_server_clock() {
     assert_eq!(data["question"], "Q");
     assert_eq!(data["answerDeadlineAtServerMs"], 21_000);
     assert!(data["serverNowMs"].as_i64().unwrap() > 1_000, "{data}");
+}
+
+#[test]
+fn host_and_display_replay_the_open_question_on_the_current_server_clock() {
+    use razzoozle_protocol::status::Status;
+
+    let mut game = Game::new(
+        "game-host-open-question".into(),
+        "INVITE".into(),
+        "manager-socket".into(),
+        "test-quiz".into(),
+        test_quiz(),
+    );
+    game.engine.phase = GamePhase::SelectAnswer;
+    let stored = Some((
+        Status::SelectAnswer,
+        serde_json::json!({
+            "question": "Q",
+            "time": 20,
+            "totalPlayer": 1,
+            "serverNowMs": 1_000,
+            "answerDeadlineAtServerMs": 21_000
+        }),
+    ));
+    game.last_manager_status = stored.clone();
+    game.last_display_status = stored;
+
+    let resent = serde_json::to_value(game.last_manager_game_status().unwrap()).unwrap();
+    for (name, data) in [
+        game.manager_reconnect_status(),
+        game.display_join_status(),
+        ("SELECT_ANSWER".to_string(), resent["data"].clone()),
+    ] {
+        assert_eq!(name, "SELECT_ANSWER");
+        assert_eq!(data["answerDeadlineAtServerMs"], 21_000);
+        assert!(data["serverNowMs"].as_i64().unwrap() > 1_000, "{data}");
+    }
 }
 
 #[test]
@@ -1965,6 +2009,7 @@ fn t4_snapshot_restores_scoring_and_answer_randomization() {
     game.engine.start().unwrap();
     game.engine.show_question(0).unwrap();
     game.engine.open_answers().unwrap();
+    game.deadline_instant = Some(tokio::time::Instant::now() + std::time::Duration::from_secs(20));
 
     let mut saved = snapshot::game_to_snapshot(&game);
     let mut restored = snapshot::game_from_snapshot(&saved).unwrap();

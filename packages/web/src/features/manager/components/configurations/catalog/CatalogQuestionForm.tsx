@@ -85,75 +85,91 @@ export const CatalogQuestionForm = ({
             locked ? (event) => event.stopPropagation() : undefined
           }
         >
-          <QuestionEditor excludeTypes={["vokabelliste"]} />
-        </fieldset>
-
-        <div className="flex shrink-0 flex-col gap-4 border-t border-[var(--line)] bg-[var(--surface-2)] p-4 sm:p-6">
-          <section className="flex flex-col gap-2">
-            <label
-              htmlFor="catalog-tags"
-              className="w-fit text-xs font-semibold tracking-wide text-[var(--ink-subtle)] uppercase"
-            >
-              {t("manager:catalog.tags")}
-            </label>
-            <div className="rounded-[var(--radius-theme)] bg-[var(--surface)] p-4 shadow-sm">
-              <Input
-                id="catalog-tags"
-                value={tagsValue}
-                onChange={(e) => {
-                  if (locked) {
-                    return
-                  }
-
-                  onTagsChange(e.target.value)
-                }}
-                readOnly={locked}
-                disabled={saving}
-                placeholder={t("manager:catalog.tagsPlaceholder")}
-                className="min-h-11 w-full rounded-[var(--radius-theme)]"
-              />
-            </div>
-          </section>
-
-          {klassenEnabled && labels.length > 0 && (
+          <QuestionEditor excludeTypes={["vokabelliste"]}>
             <section className="flex flex-col gap-2">
-              <label className="w-fit text-xs font-semibold tracking-wide text-[var(--ink-subtle)] uppercase">
-                {t("manager:labels.assignLabel")}
+              <label
+                id="catalog-tags-label"
+                htmlFor="catalog-tags"
+                className="w-fit text-xs font-semibold tracking-wide text-[var(--ink-subtle)] uppercase"
+              >
+                {t("manager:catalog.tags")}
               </label>
-              <div className="rounded-[var(--radius-theme)] bg-[var(--surface)] p-4 shadow-sm">
-                <div className="flex flex-wrap gap-2">
-                  {labels.length === 0 ? (
-                    <p className="text-sm text-[var(--ink-subtle)]">
-                      {t("manager:labels.noLabels")}
-                    </p>
-                  ) : (
-                    labels.map((label) => {
-                      const isSelected = selectedLabelIds.includes(label.id)
-                      return (
-                        <Button
-                          key={label.id}
-                          type="button"
-                          variant="ghost"
-                          size="md"
-                          disabled={locked}
-                          onClick={() => handleLabelToggle(label.id)}
-                          className={`rounded-full px-3 py-1.5 text-xs ${
-                            isSelected
-                              ? "ring-2 ring-offset-2 ring-[var(--color-primary)]"
-                              : "border border-[var(--line)] hover:border-[var(--ink-medium)]"
-                          }`}
-                          classNameContent="gap-1.5"
-                        >
-                          <LabelChip label={label} />
-                        </Button>
-                      )
-                    })
-                  )}
+              {readOnly ? (
+                // Not a form control: the disabled fieldset would take away its
+                // focus. Focusing selects the text, ready to be copied.
+                <div
+                  id="catalog-tags"
+                  role="textbox"
+                  aria-readonly
+                  aria-multiline
+                  aria-labelledby="catalog-tags-label"
+                  tabIndex={0}
+                  onFocus={(e) =>
+                    window.getSelection()?.selectAllChildren(e.currentTarget)
+                  }
+                  className="min-h-11 w-full rounded-[var(--radius-theme)] border-2 border-[var(--border-hairline)] bg-[var(--surface)] p-2 text-lg font-semibold break-words text-[var(--ink)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
+                >
+                  {tagsValue}
                 </div>
-              </div>
+              ) : (
+                <Input
+                  id="catalog-tags"
+                  value={tagsValue}
+                  onChange={(e) => {
+                    if (locked) {
+                      return
+                    }
+
+                    onTagsChange(e.target.value)
+                  }}
+                  readOnly={locked}
+                  disabled={saving}
+                  placeholder={t("manager:catalog.tagsPlaceholder")}
+                  className="min-h-11 w-full rounded-[var(--radius-theme)] bg-[var(--surface)]"
+                />
+              )}
             </section>
-          )}
-        </div>
+
+            {klassenEnabled && labels.length > 0 && (
+              <section className="flex flex-col gap-2">
+                <label className="w-fit text-xs font-semibold tracking-wide text-[var(--ink-subtle)] uppercase">
+                  {t("manager:labels.assignLabel")}
+                </label>
+                <div className="rounded-[var(--radius-theme)] bg-[var(--surface)] p-4 shadow-sm">
+                  <div className="flex flex-wrap gap-2">
+                    {labels.length === 0 ? (
+                      <p className="text-sm text-[var(--ink-subtle)]">
+                        {t("manager:labels.noLabels")}
+                      </p>
+                    ) : (
+                      labels.map((label) => {
+                        const isSelected = selectedLabelIds.includes(label.id)
+                        return (
+                          <Button
+                            key={label.id}
+                            type="button"
+                            variant="ghost"
+                            size="md"
+                            disabled={locked}
+                            onClick={() => handleLabelToggle(label.id)}
+                            className={`rounded-full px-3 py-1.5 text-xs ${
+                              isSelected
+                                ? "ring-2 ring-offset-2 ring-[var(--color-primary)]"
+                                : "border border-[var(--line)] hover:border-[var(--ink-medium)]"
+                            }`}
+                            classNameContent="gap-1.5"
+                          >
+                            <LabelChip label={label} />
+                          </Button>
+                        )
+                      })
+                    )}
+                  </div>
+                </div>
+              </section>
+            )}
+          </QuestionEditor>
+        </fieldset>
       </div>
 
       <footer className="flex shrink-0 justify-end gap-2 border-t border-[var(--line)] bg-[var(--surface)] px-4 py-3 sm:px-6">

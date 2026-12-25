@@ -95,14 +95,15 @@ pub(crate) fn join_emoji_pin(symbols: &[String]) -> Option<String> {
 }
 
 /// Free-text join: true if a connected player already uses `username`
-/// (case-insensitive). Pure helper for the in-lock check + unit tests.
+/// Ignore case and surrounding whitespace, including in names from old snapshots.
 pub(crate) fn free_text_name_taken<'a, I>(connected_usernames: I, username: &str) -> bool
 where
     I: IntoIterator<Item = &'a str>,
 {
+    let wanted = username.trim().to_lowercase();
     connected_usernames
         .into_iter()
-        .any(|n| n.to_lowercase() == username.to_lowercase())
+        .any(|n| n.trim().to_lowercase() == wanted)
 }
 
 /// Parse student_id stored on a player for klassen dedup (identifier_hash).

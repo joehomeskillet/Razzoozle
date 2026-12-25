@@ -7,7 +7,47 @@ use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine as _};
 use rand::Rng;
 use sha2::{Digest, Sha256};
 use sqlx::PgPool;
+use tokio::sync::{Semaphore, SemaphorePermit};
+use tokio::time::{timeout, Duration};
 use tracing::info;
+
+// Argon2 defaults to 19 MiB per operation. Bound hashes and checks together.
+pub(crate) static PASSWORD_SLOTS: Semaphore = Semaphore::const_new(6);
+
+#[derive(Debug)]
+pub enum PasswordError {
+    Unavailable,
+    Failed(String),
+}
+
+impl From<String> for PasswordError {
+    fn from(error: String) -> Self {
+        Self::Failed(error)
+    }
+}
+
+pub async fn password_permit() -> Result<SemaphorePermit<'static>, PasswordError> {
+    timeout(Duration::from_millis(100), PASSWORD_SLOTS.acquire())
+        .await
+        .map_err(|_| PasswordError::Unavailable)?
+        .map_err(|_| PasswordError::Unavailable)
+}
+
+async fn hash_password(plain: &str) -> Result<String, PasswordError> {
+    let permit = password_permit().await?;
+    let plain = plain.to_owned();
+    tokio::task::spawn_blocking(move || {
+        // Hold the slot until the work finishes even if the request is cancelled.
+        let _permit = permit;
+        let salt = SaltString::generate(rand::thread_rng());
+        Argon2::default()
+            .hash_password(plain.as_bytes(), &salt)
+            .map(|hash| hash.to_string())
+            .map_err(|e| PasswordError::Failed(format!("Failed to hash password: {}", e)))
+    })
+    .await
+    .map_err(|_| PasswordError::Unavailable)?
+}
 
 /// Maximum concurrent sessions retained per user (X2a). Enforced at login by
 /// deleting the oldest rows beyond this count — no cron, no background job.
@@ -39,14 +79,9 @@ pub async fn create_user(
     username: &str,
     password_plain: &str,
     role: &str,
-) -> Result<i64, String> {
+) -> Result<i64, PasswordError> {
     // Hash password using argon2
-    let salt = SaltString::generate(rand::thread_rng());
-    let argon2 = Argon2::default();
-    let password_hash = argon2
-        .hash_password(password_plain.as_bytes(), &salt)
-        .map_err(|e| format!("Failed to hash password: {}", e))?
-        .to_string();
+    let password_hash = hash_password(password_plain).await?;
 
     // Opaque URL-safe submit token (~16 random bytes → base64url), same pattern as mint_session.
     let submit_token = {
@@ -133,16 +168,23 @@ pub async fn find_user_for_login(
 
 /// Verify a plaintext password against an argon2 hash.
 /// Returns false if verification fails or any error occurs (never panics).
-pub fn verify_password(hash: &str, plain: &str) -> bool {
-    let parsed_hash = match PasswordHash::new(hash) {
-        Ok(h) => h,
-        Err(_) => return false,
-    };
-
-    let argon2 = Argon2::default();
-    argon2
-        .verify_password(plain.as_bytes(), &parsed_hash)
-        .is_ok()
+/// A worker failure is reported separately from a failed credential check.
+pub async fn verify_password(
+    permit: SemaphorePermit<'static>,
+    hash: String,
+    plain: &str,
+) -> Result<bool, PasswordError> {
+    let plain = plain.to_owned();
+    tokio::task::spawn_blocking(move || {
+        let _permit = permit;
+        PasswordHash::new(&hash).is_ok_and(|parsed| {
+            Argon2::default()
+                .verify_password(plain.as_bytes(), &parsed)
+                .is_ok()
+        })
+    })
+    .await
+    .map_err(|_| PasswordError::Unavailable)
 }
 
 /// Mint a session token for a user. Returns a URL-safe base64-encoded 256-bit random token.
@@ -791,14 +833,9 @@ pub async fn set_password_and_revoke(
     user_id: i64,
     new_password: &str,
     keep_token: Option<&str>,
-) -> Result<(), String> {
+) -> Result<(), PasswordError> {
     // Hash password using argon2 (same pattern as set_password and create_user).
-    let salt = SaltString::generate(rand::thread_rng());
-    let argon2 = Argon2::default();
-    let password_hash = argon2
-        .hash_password(new_password.as_bytes(), &salt)
-        .map_err(|e| format!("Failed to hash password: {}", e))?
-        .to_string();
+    let password_hash = hash_password(new_password).await?;
 
     // Begin transaction
     let mut tx = pool
@@ -861,7 +898,7 @@ pub async fn bootstrap_admin(pool: &PgPool) {
                                 );
                             }
                             Err(e) => {
-                                eprintln!("Failed to create bootstrap admin user: {}", e);
+                                eprintln!("Failed to create bootstrap admin user: {:?}", e);
                             }
                         }
                     }
@@ -889,6 +926,31 @@ pub async fn bootstrap_admin(pool: &PgPool) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn password_workers_hash_and_verify_without_a_database() {
+        let hash = hash_password("test-only").await.unwrap();
+        for (encoded, plain, expected) in [
+            (hash.clone(), "test-only", true),
+            (hash, "wrong", false),
+            (String::new(), "test-only", false),
+        ] {
+            let permit = password_permit().await.unwrap();
+            assert_eq!(
+                verify_password(permit, encoded, plain).await.unwrap(),
+                expected
+            );
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn saturated_password_workers_also_reject_hashing() {
+        let _held = PASSWORD_SLOTS.acquire_many(6).await.unwrap();
+        assert!(matches!(
+            hash_password("test-only").await,
+            Err(PasswordError::Unavailable)
+        ));
+    }
 
     #[test]
     fn hash_token_is_deterministic_and_never_the_raw_token() {

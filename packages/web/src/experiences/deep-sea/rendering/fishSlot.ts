@@ -32,6 +32,7 @@ import type { DeepSeaPalette } from "./deepSeaPalette"
 import { laneSeed, laneYForPlayer } from "./fishLane"
 import { TRENCH_LOGICAL_HEIGHT } from "./trenchLayers"
 import { createSeededRandom } from "../../_core/random"
+import { FALLBACK_FONT, FONT_FAMILY } from "../../_core/presenter-hud"
 
 /* ─────────────────────────────────────────────────────────────────────────
  * Reaction FX — boost glide/hop, shake/sink, label bump.
@@ -525,7 +526,7 @@ function buildFishSpriteFromTexture(texture: Texture, palette: DeepSeaPalette): 
   const nameLabel = new Text({
     text: "",
     style: {
-      fontFamily: "inherit",
+      fontFamily: FALLBACK_FONT,
       fontSize: 18,
       fontWeight: "600",
       fill: palette.accentCyan,
@@ -598,7 +599,7 @@ function buildFishEnsemble(palette: DeepSeaPalette): FishEnsemble {
   const nameLabel = new Text({
     text: "",
     style: {
-      fontFamily: "inherit",
+      fontFamily: FALLBACK_FONT,
       fontSize: 18,
       fontWeight: "600",
       fill: palette.accentCyan,
@@ -611,6 +612,20 @@ function buildFishEnsemble(palette: DeepSeaPalette): FishEnsemble {
   root.addChild(nameLabel)
 
   return { root, aura, nameLabel, flankStripe, tail, namePill, answeredCheckmark }
+}
+
+export function setFishName(label: Text, name: string): void {
+  if (label.text === name) return
+  label.text = name
+  // Pixi caches metrics by font name, including those measured before Rubik loads.
+  label.style.fontFamily = FALLBACK_FONT
+  if (typeof document === "undefined" || !document.fonts) return
+  document.fonts.load('600 18px "Rubik Variable"', name).then(
+    () => {
+      if (!label.destroyed && label.text === name) label.style.fontFamily = FONT_FAMILY
+    },
+    () => { /* Keep the fallback when offline. */ },
+  )
 }
 
 export interface FishSlot {

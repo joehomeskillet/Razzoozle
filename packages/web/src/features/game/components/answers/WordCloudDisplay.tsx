@@ -117,7 +117,7 @@ export function WordCloudDisplay({
               key={item.text}
               style={{ fontSize: `${fontSizeRem}rem` }}
               className={clsx(
-                "inline-flex max-w-full min-w-0 items-center gap-1.5 rounded-2xl px-4 py-2 text-center leading-snug font-bold shadow-sm transition-transform duration-200 hover:scale-105",
+                "inline-flex max-w-full min-w-0 items-center gap-1.5 rounded-2xl px-4 py-2 text-center leading-snug font-bold shadow-sm",
                 colorClass,
               )}
               data-testid={`${testIdPrefix}word-cloud-item-${item.text}`}
