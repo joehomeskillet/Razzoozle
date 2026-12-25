@@ -1,6 +1,7 @@
 {
   "home": "Zur Startseite",
   "back": "Zurück",
+  "skipToContent": "Zum Inhalt springen",
   "networkError": "Netzwerkfehler",
   "offlinePage": {
     "title": "Verbindung unterbrochen",

@@ -1,6 +1,7 @@
 {
   "home": "Ir al inicio",
   "back": "Atrás",
+  "skipToContent": "Saltar al contenido",
   "networkError": "Error de red",
   "offlinePage": {
     "title": "Conexión interrumpida",

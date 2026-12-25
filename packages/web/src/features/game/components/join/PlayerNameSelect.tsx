@@ -19,6 +19,8 @@ interface Props {
   onChange: (studentId: number) => void
   disabled?: boolean
   describedBy?: string
+  /** Id of the line with the chosen name, so the join button can point at it. */
+  selectedNameId?: string
 }
 
 /**
@@ -47,6 +49,7 @@ const PlayerNameSelect = ({
   onChange,
   disabled = false,
   describedBy,
+  selectedNameId,
 }: Props) => {
   const { t } = useTranslation()
   const listId = useId()
@@ -236,6 +239,13 @@ const PlayerNameSelect = ({
 
   return (
     <div className="flex flex-col gap-3">
+      {/* The chosen name in full; a placeholder would cut it off. */}
+      {selectedName !== undefined && (
+        <p id={selectedNameId} className="text-sm font-semibold text-field-ink wrap-anywhere">
+          {selectedName}
+        </p>
+      )}
+
       {/* Search input */}
       <div>
         <label htmlFor="student-search" className="sr-only">
@@ -251,18 +261,15 @@ const PlayerNameSelect = ({
           onChange={handleSearchChange}
           onClick={() => setCollapsed(false)}
           onKeyDown={handleSearchKeyDown}
-          placeholder={
-            (collapsed ? selectedName : undefined) ??
-            t("game:nameSelect.searchPlaceholder", {
-              defaultValue: "Type to find yourself",
-            })
-          }
+          placeholder={t("game:nameSelect.searchPlaceholder", {
+            defaultValue: "Type to find yourself",
+          })}
           maxLength={40}
           disabled={disabled}
           aria-invalid={describedBy ? true : undefined}
           aria-describedby={describedBy}
           className={clsx(
-            "w-full rounded-lg border border-[var(--border-hairline)] bg-[var(--surface)] px-4 py-3 text-ink placeholder:text-ink-subtle",
+            "w-full rounded-lg border border-[var(--border-hairline)] bg-[var(--surface)] px-4 py-3 text-field-ink placeholder:text-field-ink/70",
             "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]",
             disabled && "cursor-not-allowed opacity-50",
           )}
@@ -325,10 +332,7 @@ const PlayerNameSelect = ({
 
                 {/* Name */}
                 <div className="flex-1 min-w-0">
-                  <p
-                    className="truncate text-sm font-medium text-ink"
-                    title={entry.displayName}
-                  >
+                  <p className="text-sm font-medium text-field-ink wrap-anywhere">
                     {entry.displayName}
                   </p>
                 </div>
@@ -361,11 +365,16 @@ const PlayerNameSelect = ({
         <div
           role="status"
           aria-live="polite"
-          className="rounded-lg border border-[var(--border-hairline)] bg-[var(--surface)] py-8 text-center text-sm text-gray-500"
+          className="rounded-lg border border-[var(--border-hairline)] bg-[var(--surface)] px-4 py-8 text-center text-sm text-field-ink/70"
         >
-          {t("game:nameSelect.empty", {
-            defaultValue: "No students found. Contact your teacher.",
-          })}
+          {/* A typo is not a reason to send a pupil to the teacher. */}
+          {roster.length === 0
+            ? t("game:nameSelect.empty", {
+                defaultValue: "No students found. Contact your teacher.",
+              })
+            : t("game:nameSelect.noMatch", {
+                defaultValue: "No name matches. Check the spelling or clear the search.",
+              })}
         </div>
       )}
     </div>

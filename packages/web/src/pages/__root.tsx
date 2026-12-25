@@ -19,6 +19,7 @@ import {
 } from "@tanstack/react-router"
 import { MotionConfig } from "motion/react"
 import { useEffect } from "react"
+import { useTranslation } from "react-i18next"
 
 type BackdropSlot = "auth" | "managerGame" | "playerGame"
 
@@ -88,6 +89,7 @@ export const ThemedBackdrop = () => {
 const GameLayout = () => {
   const { isConnected, connect } = useSocket()
   const { setTheme } = useThemeStore()
+  const { t } = useTranslation()
 
   useEffect(() => {
     if (!isConnected) {
@@ -117,9 +119,9 @@ const GameLayout = () => {
           the persistent chrome straight to the page content (#main below). */}
       <a
         href="#main"
-        className="sr-only z-50 rounded-md bg-[var(--color-primary)] px-4 py-2 font-semibold text-white focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:outline-2 focus:outline-offset-2 focus:outline-white"
+        className="sr-only z-50 rounded-md bg-[var(--color-primary)] px-4 py-2 font-semibold text-white focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:inline-flex focus:min-h-11 focus:items-center focus:px-4 focus:outline-2 focus:outline-offset-2 focus:outline-[var(--color-primary)]"
       >
-        Zum Inhalt springen
+        {t("common:skipToContent")}
       </a>
       <main id="main" className="antialiased">
         <ThemedBackdrop />

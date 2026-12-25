@@ -321,7 +321,6 @@
     "subheading": "Trouve-toi dans la liste de la classe",
     "selectName": "Choisis ton nom",
     "submit": "Rejoindre",
-    "submitAs": "Rejoindre en tant que {{name}}",
     "error": "Le nom ou le PIN ne correspond pas — réessaie"
   },
   "emojiPin": {
@@ -746,7 +745,8 @@
     "rosterLabel": "Liste de la classe",
     "alreadyJoined": "Rejoint",
     "selectStudent": "Sélectionner {{name}}",
-    "empty": "Aucun élève trouvé. Demande à ton enseignant."
+    "empty": "Aucun élève trouvé. Demande à ton enseignant.",
+    "noMatch": "Aucun nom ne correspond. Vérifie l’orthographe ou efface la recherche."
   },
   "reveal": {
     "correctAnswer": "Bonne réponse",

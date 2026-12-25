@@ -1,6 +1,7 @@
 {
   "home": "Go to home",
   "back": "Back",
+  "skipToContent": "Skip to content",
   "networkError": "Network error",
   "offlinePage": {
     "title": "Connection lost",

@@ -321,7 +321,6 @@
     "subheading": "Trovati nella lista della classe",
     "selectName": "Scegli il tuo nome",
     "submit": "Unisciti",
-    "submitAs": "Unisciti come {{name}}",
     "error": "Il nome o il PIN non corrispondono — riprova"
   },
   "emojiPin": {
@@ -746,7 +745,8 @@
     "rosterLabel": "Lista della classe",
     "alreadyJoined": "Unito",
     "selectStudent": "Seleziona {{name}}",
-    "empty": "Nessuno studente trovato. Chiedi al tuo insegnante."
+    "empty": "Nessuno studente trovato. Chiedi al tuo insegnante.",
+    "noMatch": "Nessun nome corrisponde. Controlla come è scritto o cancella la ricerca."
   },
   "reveal": {
     "correctAnswer": "Risposta corretta",

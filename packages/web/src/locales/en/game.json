@@ -321,7 +321,6 @@
     "subheading": "Find yourself on the class list",
     "selectName": "Choose your name",
     "submit": "Join",
-    "submitAs": "Join as {{name}}",
     "error": "Name or PIN doesn't match — try again"
   },
   "emojiPin": {
@@ -746,7 +745,8 @@
     "rosterLabel": "Class list",
     "alreadyJoined": "Joined",
     "selectStudent": "Select {{name}}",
-    "empty": "No students found. Ask your teacher."
+    "empty": "No students found. Ask your teacher.",
+    "noMatch": "No name matches. Check the spelling or clear the search."
   },
   "reveal": {
     "correctAnswer": "Correct answer",
