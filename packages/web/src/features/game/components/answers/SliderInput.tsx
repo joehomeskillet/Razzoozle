@@ -40,7 +40,7 @@ export default function SliderInput({
   const midpoint = sliderMidpoint(min, max)
 
   return (
-    <div className="mx-auto mb-4 flex w-full max-w-2xl flex-col items-center gap-4 px-4">
+    <div className="mx-auto mb-4 flex w-full max-w-2xl flex-col items-center gap-4 px-4 pt-1">
       {/* Slider value display */}
       {!readOnly && <div
         data-testid="slider-value-display"

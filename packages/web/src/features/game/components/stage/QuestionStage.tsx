@@ -1,7 +1,7 @@
 import { MEDIA_TYPES } from "@razzoozle/common/constants"
 import type { QuestionMedia } from "@razzoozle/common/types/game"
 import clsx from "clsx"
-import { createContext, isValidElement, useContext, useState, type ReactNode } from "react"
+import { createContext, isValidElement, useContext, useEffect, useState, type ReactNode } from "react"
 import { createPortal } from "react-dom"
 import { motion } from "motion/react"
 import Markdown from "@razzoozle/web/components/Markdown"
@@ -83,6 +83,56 @@ export function QuestionStage({
   const sharedRow = fitContent && media && !wideHud
   // The live player layout shares rows on low screens to leave room for answers.
   const lowSharedRow = media && audience === "player" && (!fitContent || wideHud)
+  // On low phones without media, question and timer share the top row so answers keep room.
+  const compactNoMedia = fitContent && !media && audience === "player" && !wideHud
+  const compactWideHud = fitContent && !media && audience === "player" && wideHud
+  const [scrollBody, setScrollBody] = useState<HTMLDivElement | null>(null)
+  const [moreBelow, setMoreBelow] = useState(false)
+
+  useEffect(() => {
+    if (!fitContent || !scrollBody || typeof window === "undefined" || typeof window.getComputedStyle !== "function") {
+      setMoreBelow(false)
+      return
+    }
+    const findScroller = (): HTMLElement | null => {
+      const bodyOverflow = window.getComputedStyle(scrollBody).overflowY
+      if (bodyOverflow && bodyOverflow !== "visible" && scrollBody.scrollHeight > scrollBody.clientHeight + 2) {
+        return scrollBody
+      }
+      for (let node = scrollBody.parentElement; node; node = node.parentElement) {
+        const oy = window.getComputedStyle(node).overflowY
+        if (oy === "auto" || oy === "scroll") return node
+      }
+      return null
+    }
+    let currentScroller: HTMLElement | null = null
+    const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(() => update()) : null
+    const update = () => {
+      const nextScroller = findScroller()
+      if (nextScroller !== currentScroller) {
+        currentScroller?.removeEventListener("scroll", update)
+        currentScroller = nextScroller
+        currentScroller?.addEventListener("scroll", update, { passive: true })
+        if (currentScroller && currentScroller !== scrollBody) ro?.observe(currentScroller)
+      }
+      if (!currentScroller) {
+        setMoreBelow(false)
+        return
+      }
+      setMoreBelow(
+        currentScroller.scrollTop + currentScroller.clientHeight < currentScroller.scrollHeight - 2,
+      )
+    }
+    update()
+    ro?.observe(scrollBody)
+    if (scrollBody.firstElementChild) ro?.observe(scrollBody.firstElementChild)
+    window.addEventListener("resize", update)
+    return () => {
+      currentScroller?.removeEventListener("scroll", update)
+      ro?.disconnect()
+      window.removeEventListener("resize", update)
+    }
+  }, [fitContent, scrollBody])
   // A class per kind instead of :has(), which Chrome 100 does not know.
   const resolvedMediaType = mediaType ?? (isValidElement<{ media?: QuestionMedia }>(media)
     ? media.props.media?.type ?? media.type
@@ -105,11 +155,18 @@ export function QuestionStage({
           Low landscape screens have no height for three rows: question | HUD, media | answers. */}
       <div className={sharedRow
         ? `contents max-sm:grid max-sm:min-h-min max-sm:flex-1 max-sm:grid-cols-stage-media
-           max-sm:grid-rows-stage-media max-sm:items-start max-sm:gap-(--game-space-2)`
+           max-sm:grid-rows-stage-media max-sm:items-start max-sm:gap-(--game-space-2)
+           max-sm:[@media(height<42rem)]:gap-(--game-space-1)`
         : lowSharedRow
           ? `contents [@media(height<40rem)]:grid [@media(height<40rem)]:items-start [@media(height<40rem)]:gap-(--game-space-2)
              [@media(height<40rem)]:max-sm:grid-cols-stage-media-low [@media(height<40rem)]:sm:grid-cols-stage-media-landscape`
-          : "contents"}>
+          : compactNoMedia
+            ? `contents max-sm:[@media(height<42rem)]:grid max-sm:[@media(height<42rem)]:min-h-0
+               max-sm:[@media(height<42rem)]:flex-1 max-sm:[@media(height<42rem)]:grid-cols-stage-media
+               max-sm:[@media(height<42rem)]:grid-rows-[auto_minmax(0,1fr)]
+               max-sm:[@media(height<42rem)]:[@media(height<40rem)]:grid-rows-stage-media
+               max-sm:[@media(height<42rem)]:items-start max-sm:[@media(height<42rem)]:gap-(--game-space-2)`
+            : "contents"}>
       {/* Question + optional media. The player has already read the question when the
           answers open, so it only animates where `animateQuestion` is set. */}
       <motion.div
@@ -132,7 +189,7 @@ export function QuestionStage({
                      [&>h2]:overflow-y-auto [&>h2]:pb-1
                      [@media(height>=40rem)]:max-sm:[&>h2]:max-h-[calc(6.67em+0.25rem)]
                      supports-[height:1lh]:[@media(height>=40rem)]:max-sm:[&>h2]:max-h-[calc(5lh+0.25rem)]`,
-                  sharedRow && "max-sm:contents max-sm:[&>h2]:col-span-2",
+                  sharedRow && "max-sm:contents max-sm:[&>h2]:col-span-2 max-sm:[@media(height<42rem)]:[&>h2]:text-xl",
                 )
               : `${reservedLines} overflow-y-auto [&>*]:shrink-0 [&>h2]:my-auto
                  [@media(height<40rem)]:min-h-min [@media(height<40rem)]:overflow-visible
@@ -140,6 +197,11 @@ export function QuestionStage({
                  [@media(height<40rem)]:[&>h2]:overflow-y-auto`,
           lowSharedRow && `[@media(height<40rem)]:contents [@media(height<40rem)]:[&>h2]:text-xl
                              [@media(height<40rem)]:[&>h2]:col-span-2 [@media(height<40rem)]:[&>h2]:self-center`,
+          compactNoMedia && `max-sm:[@media(height<42rem)]:min-h-0 max-sm:[@media(height<42rem)]:flex-none
+                             max-sm:[@media(height<42rem)]:max-h-24 max-sm:[@media(height<42rem)]:self-center
+                             max-sm:[@media(height<42rem)]:[&>h2]:my-0 max-sm:[@media(height<42rem)]:[&>h2]:text-left
+                             max-sm:[@media(height<42rem)]:[&>h2]:text-xl`,
+          compactWideHud && `max-sm:[@media(height<42rem)]:min-h-0 max-sm:[@media(height<42rem)]:[&>h2]:text-xl`,
         )}
       >
         <motion.h2
@@ -189,31 +251,55 @@ export function QuestionStage({
         fitContent && (media ? "shrink-0" : "min-h-0"),
         sharedRow && "max-sm:contents",
         lowSharedRow && "[@media(height<40rem)]:contents [@media(height<40rem)]:space-y-0 [@media(height<40rem)]:[&>:first-child]:flex-wrap",
+        compactNoMedia && "max-sm:[@media(height<42rem)]:contents",
+        compactWideHud && `max-sm:[@media(height<42rem)]:gap-(--game-space-2)
+                           max-sm:[@media(height<42rem)]:[&>:first-child>div:first-child>span]:hidden
+                           max-sm:[@media(height<42rem)]:[&>:first-child_[role=timer]]:max-w-12
+                           max-sm:[@media(height<42rem)]:[&>:first-child_[role=timer]]:max-h-12`,
       )}>
-        {hud}
+        {hud && (compactNoMedia ? (
+          <div className="contents max-sm:[@media(height<42rem)]:block max-sm:[@media(height<42rem)]:shrink-0 max-sm:[@media(height<42rem)]:self-center max-sm:[@media(height<42rem)]:[&>div]:px-0 max-sm:[@media(height<42rem)]:[&>div>div:first-child>span]:hidden max-sm:[@media(height<42rem)]:[&_[role=timer]]:max-h-12 max-sm:[@media(height<42rem)]:[&_[role=timer]]:max-w-12">
+            {hud}
+          </div>
+        ) : hud)}
 
         {/* No overscroll-contain: a swipe on answers that fit has to scroll the whole stage. */}
         {children && (
-          <div className={fitContent && !media
-            ? "w-full overflow-y-auto [@media(height<40rem)]:overflow-visible"
-            : `w-full ${sharedRow ? "max-sm:col-span-2" : ""} ${lowSharedRow
-                ? "[@media(height<40rem)]:col-span-2 [@media(height<40rem)]:[&>*]:mb-0"
-                : ""}`}>
+          <div
+            ref={setScrollBody}
+            className={fitContent && !media
+              ? clsx(
+                  "-mt-1 w-full overflow-y-auto pt-1 [@media(height<40rem)]:mt-0 [@media(height<40rem)]:overflow-visible [@media(height<40rem)]:pt-0",
+                  compactNoMedia && "max-sm:[@media(height<42rem)]:col-span-2 max-sm:[@media(height<42rem)]:max-h-full max-sm:[@media(height<42rem)]:self-end max-sm:[@media(height<42rem)]:[@media(height<40rem)]:max-h-none",
+                )
+              : `w-full ${sharedRow ? "max-sm:col-span-2" : ""} ${lowSharedRow
+                  ? "[@media(height<40rem)]:col-span-2 [@media(height<40rem)]:[&>*]:mb-0"
+                  : ""}`}>
             <ActionRowContext value={actionRow}>{children}</ActionRowContext>
           </div>
         )}
 
-        {actions && <div className={`w-full ${sharedRow ? "max-sm:col-span-2" : ""} ${lowSharedRow ? "[@media(height<40rem)]:col-span-full" : ""}`}>{actions}</div>}
+        {actions && <div className={`w-full ${sharedRow ? "max-sm:col-span-2" : ""} ${lowSharedRow ? "[@media(height<40rem)]:col-span-full" : ""} ${compactNoMedia ? "max-sm:[@media(height<42rem)]:col-span-2" : ""}`}>{actions}</div>}
       </div>
       </div>
 
       {/* Direct child of the stage, so it sticks to the bottom at every scroll position. */}
       {fitContent && (
-        <div
-          ref={setActionRow}
-          data-testid="stage-action-row"
-          className="sticky bottom-0 z-10 -mt-(--game-space-4) shrink-0 border-t border-[var(--border-hairline)] bg-field-cream pt-[calc(--spacing(1)-1px)] pb-1 empty:hidden"
-        />
+        <div className="sticky bottom-0 z-10 -mt-(--game-space-4) shrink-0">
+          {moreBelow && (
+            <div
+              aria-hidden="true"
+              data-testid="stage-scroll-hint"
+              className="pointer-events-none absolute inset-x-0 bottom-full h-6"
+              style={{ background: "linear-gradient(to bottom, transparent, var(--color-field-cream))" }}
+            />
+          )}
+          <div
+            ref={setActionRow}
+            data-testid="stage-action-row"
+            className="border-t border-[var(--border-hairline)] bg-field-cream pt-[calc(--spacing(1)-1px)] pb-1 empty:hidden"
+          />
+        </div>
       )}
     </div>
   )

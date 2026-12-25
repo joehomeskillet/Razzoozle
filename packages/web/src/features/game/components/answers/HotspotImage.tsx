@@ -122,7 +122,7 @@ export function HotspotImage({
 
   return (
     // The 16:9 frame shrinks first, so frame and submit stay in view together.
-    <div className="@container mx-auto flex h-full w-full max-w-4xl flex-col gap-3 px-4 pb-2">
+    <div className="@container mx-auto flex h-full w-full max-w-4xl flex-col gap-2 px-2 pb-0 sm:gap-3 sm:px-4 sm:pb-2">
       <p className="shrink-0 text-center text-sm text-[color:var(--game-fg)]/70">
         {t("game:dropPin.clickImage", { defaultValue: "Place the pin" })}
       </p>
@@ -138,9 +138,10 @@ export function HotspotImage({
         })}
         data-testid={isSolo ? "solo-hotspot-image" : "hotspot-image"}
         className={clsx(
-          `min-h-[min(56.25vw,12rem,45vh)] basis-[min(56.25vw,45vh,max(12rem,100vh-28rem))]
-           supports-[width:1cqw]:supports-[height:1dvh]:min-h-[min(56.25cqw,12rem,45dvh)]
-           supports-[width:1cqw]:supports-[height:1dvh]:basis-[min(56.25cqw,45dvh,max(12rem,100dvh-28rem))]
+          `min-h-[min(56.25vw,5rem,45vh)] basis-[min(56.25vw,45vh,max(5rem,100vh-31rem))] sm:basis-[min(56.25vw,45vh,max(5rem,100vh-35rem))]
+           supports-[width:1cqw]:supports-[height:1dvh]:min-h-[min(56.25cqw,5rem,45dvh)]
+           supports-[width:1cqw]:supports-[height:1dvh]:basis-[min(56.25cqw,45dvh,max(5rem,100dvh-31rem))]
+           supports-[width:1cqw]:supports-[height:1dvh]:sm:basis-[min(56.25cqw,45dvh,max(5rem,100dvh-35rem))]
            shrink self-center supports-[height:1dvh]:w-auto`,
           "peer relative aspect-video w-full overflow-hidden rounded-[var(--radius-theme)] border border-[var(--border-hairline)] shadow-[var(--shadow-flat)]",
           "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]",
@@ -234,16 +235,16 @@ export function HotspotImage({
           </div>
         )}
       </div>
-      {/* Keeps its room while hidden, so submit does not move on blur. */}
+      {/* Hidden from visual flow until keyboard-focused so touch screens keep room for controls. */}
       <p
         id={hintId}
-        className="shrink-0 text-center text-sm text-[color:var(--game-fg)]/70 opacity-0 peer-focus-visible:opacity-100"
+        className="sr-only shrink-0 text-center text-sm text-[color:var(--game-fg)]/70 peer-focus-visible:not-sr-only"
       >
         {t("game:dropPin.keyboardHint", {
           defaultValue: "Arrow keys move the pin, with Shift in larger steps.",
         })}
       </p>
-      <div className="flex shrink-0 flex-wrap justify-center gap-2">
+      <div className="flex shrink-0 flex-wrap justify-center gap-1.5 sm:gap-2">
         {DIRECTIONS.map(({ Icon, label, fallback, ...direction }) => (
           <button
             key={direction.key}
@@ -265,7 +266,7 @@ export function HotspotImage({
           data-testid={`${testIdPrefix}hotspot-fineSteps`}
           className={clsx(
             CONTROL,
-            "gap-2 px-4 text-sm font-semibold",
+            "gap-1.5 px-2.5 text-xs font-semibold sm:gap-2 sm:px-4 sm:text-sm",
           )}
         >
           <StepIcon className="size-5" aria-hidden />

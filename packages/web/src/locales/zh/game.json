@@ -855,7 +855,7 @@
     "inputPlaceholder": "输入一个词...",
     "addWord": "添加词汇",
     "emptyHint": "等待玩家的回答...",
-    "wordAria": "{{text}}（{{count}} 次提及）"
+    "wordAria_other": "{{text}}（{{count}} 次提及）"
   },
   "brainstorm": {
     "thanks": "谢谢你分享的想法！",

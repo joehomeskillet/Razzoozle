@@ -857,7 +857,8 @@
     "inputPlaceholder": "Saisis un terme...",
     "addWord": "Ajouter un mot",
     "emptyHint": "En attente des réponses des joueurs...",
-    "wordAria": "{{text}} ({{count}} mentions)"
+    "wordAria_one": "{{text}} ({{count}} mention)",
+    "wordAria_other": "{{text}} ({{count}} mentions)"
   },
   "brainstorm": {
     "thanks": "Merci pour ton idée !",
