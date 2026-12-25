@@ -529,6 +529,23 @@ for (const mode of ["flowerBattle", "pyramidClimb"]) {
   })
 }
 
+for (const viewport of [phone, { width: 1280, height: 720 }, projector]) {
+  for (const beamer of [false, true]) {
+    for (const lang of ["de", "en", "es", "fr", "it", "zh"]) {
+      test(`pyramid ranking rule leaves room for four teams on ${beamer ? "beamer" : "host"} at ${viewport.width} in ${lang}`, async ({ page }) => {
+        await openStage(page, viewport, finale("pyramidClimb", 4), { beamer, lang })
+        const stage = page.getByTestId("finale-container")
+        await shoot(page, `pyramid-rule-${beamer ? "beamer" : "host"}-${lang}`)
+        await expectVisible(stage.locator("header p"))
+        const rows = stage.getByRole("listitem")
+        await expect(rows).toHaveCount(4)
+        await expectVisible(rows)
+        expect(await stage.getByRole("list").evaluate(el => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(0)
+      })
+    }
+  }
+}
+
 async function expectLargePoints(page: Page, text: string) {
   const points = page.getByTestId("finale-container").getByText(text, { exact: true })
   expect(await points.evaluate(el => parseFloat(getComputedStyle(el).fontSize))).toBeGreaterThanOrEqual(32)
