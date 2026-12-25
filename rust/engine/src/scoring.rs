@@ -7,7 +7,6 @@ pub const MAX_POINTS: i32 = 1000;
 pub const FIRST_CORRECT_BONUS: i32 = 100;
 pub const STREAK_STEP: f64 = 0.04;
 pub const STREAK_CAP: i32 = 5;
-pub const FINAL_STRETCH_MULTIPLIER: f64 = 2.0;
 
 /// Final-stretch flag for Pyramid and Deep-Sea modes.
 /// Returns `true` if the current question is in the last 1-2 questions of the quiz.
