@@ -14,15 +14,36 @@ import EmojiPinInput from "./EmojiPinInput"
 import PlayerNameSelect from "./PlayerNameSelect"
 
 import { useNavigate } from "@tanstack/react-router"
+import { AlertTriangle } from "lucide-react"
 import { type KeyboardEvent, useEffect, useRef, useState } from "react"
-import toast from "react-hot-toast"
 import { useTranslation } from "react-i18next"
 
 const USERNAME_MIN_LENGTH = 4
 const USERNAME_MAX_LENGTH = 20
+const CLASS_ROSTER_ERROR_ID = "class-roster-error"
 // Non-key server payloads. Not game:usernameRequired — that copy means the field was empty.
 const GENERAL_JOIN_ERROR_KEY = "game:joinTimeout"
+const CLASS_JOIN_ERROR_KEY = "game:classJoin.error"
 const ERRORS_KEY = /^errors:[A-Za-z][A-Za-z0-9]*\.[A-Za-z][A-Za-z0-9]*$/
+// Keep credential failures generic in class mode.
+const CLASS_CREDENTIAL_KEYS = new Set([
+  "errors:game.invalidCredentials",
+  "errors:game.duplicateName",
+])
+const CLASS_JOIN_REASON_KEYS = new Set([
+  // No oracle: the roster already marks joined names for everyone.
+  "errors:game.alreadyJoined",
+  "errors:game.locked",
+  "errors:game.gameFull",
+  "errors:game.gameEnded",
+  "errors:game.notFound",
+  "errors:game.expired",
+  "errors:game.invalidPayload",
+  "errors:game.playerAlreadyConnected",
+  "errors:auth.usernameTooShort",
+  "errors:auth.usernameTooLong",
+  "errors:avatar.tooLarge",
+])
 
 // ponytail: SoloNameScreen has its own fieldErrorKey. A shared module would be a new file outside this fix.
 function fieldErrorKey(value: string): string | null {
@@ -34,6 +55,12 @@ function fieldErrorKey(value: string): string | null {
 
 function serverErrorKey(message: string): string {
   return ERRORS_KEY.test(message) ? message : GENERAL_JOIN_ERROR_KEY
+}
+
+function classServerErrorKey(message: string): string {
+  if (CLASS_CREDENTIAL_KEYS.has(message)) return CLASS_JOIN_ERROR_KEY
+  if (CLASS_JOIN_REASON_KEYS.has(message)) return message
+  return GENERAL_JOIN_ERROR_KEY
 }
 
 const Username = () => {
@@ -54,9 +81,11 @@ const Username = () => {
   const [roster, setRoster] = useState<RosterEntry[]>([])
   const [selectedStudentId, setSelectedStudentId] = useState<number | null>(null)
   const [emojiPin, setEmojiPin] = useState<string[]>(["", "", "", ""])
-  const [klassError, setKlassError] = useState("")
+  const [klassErrorKey, setKlassErrorKey] = useState<string | null>(null)
 
   const { t } = useTranslation()
+  // Translate on render so a language change updates an alert that is already open.
+  const klassError = klassErrorKey ? t(klassErrorKey) : ""
 
   // Apply SUCCESS_ROOM stash from Room → Username swap (event is not replayed).
   useEffect(() => {
@@ -66,7 +95,7 @@ const Username = () => {
     setKlassen(pendingRoom.klassen)
     if (pendingRoom.klassen) {
       setRoster(pendingRoom.roster)
-      setKlassError("")
+      setKlassErrorKey(null)
     } else {
       setRequireIdentifier(pendingRoom.requireIdentifier)
     }
@@ -116,6 +145,9 @@ const Username = () => {
     if (!selectedStudent) {
       return
     }
+
+    // Drop the previous alert so the same rejection mounts a new one and is read again.
+    setKlassErrorKey(null)
 
     const style =
       AVATAR_STYLES[Math.floor(Math.random() * AVATAR_STYLES.length)]!
@@ -168,7 +200,7 @@ const Username = () => {
     if (isKlassen) {
       setRoster(rosterData)
       // Clear any previous errors when reconnecting
-      setKlassError("")
+      setKlassErrorKey(null)
     }
 
     // For free-text flow, extract requireIdentifier (backward compat)
@@ -185,19 +217,12 @@ const Username = () => {
 
   useEvent(EVENTS.GAME.ERROR_MESSAGE, (message: string) => {
     if (klassen) {
-      // For class mode, show the non-specific error message
-      // A7: Keep name and PIN prefilled on retry
-      setKlassError(
-        t("game:classJoin.error", {
-          defaultValue: "Name oder PIN stimmen nicht — versuch es nochmal",
-        })
-      )
-      // The general text above hides the cause, so the toast still names it.
-      toast.error(t(message))
-    } else {
-      setErrorKey(serverErrorKey(message))
-      inputRef.current?.focus()
+      // Name and PIN stay filled for the next attempt.
+      setKlassErrorKey(classServerErrorKey(message))
+      return
     }
+    setErrorKey(serverErrorKey(message))
+    inputRef.current?.focus()
   })
 
   useEvent(EVENTS.GAME.SUCCESS_JOIN, (payload) => {
@@ -210,8 +235,8 @@ const Username = () => {
     navigate({ to: "/party/$gameId", params: { gameId: payload.gameId } })
   })
 
-  // Class-mode flow
-  if (klassen && roster.length > 0) {
+  // Class mode, including an empty roster. The free-text form would hide klassError.
+  if (klassen) {
     return (
       <Card>
         <div className="space-y-4">
@@ -239,6 +264,9 @@ const Username = () => {
               value={selectedStudentId}
               onChange={setSelectedStudentId}
               disabled={false}
+              describedBy={
+                klassError && selectedStudentId === null ? CLASS_ROSTER_ERROR_ID : undefined
+              }
             />
           </div>
 
@@ -254,15 +282,16 @@ const Username = () => {
             </div>
           )}
 
-          {/* Error message - aria live for screen readers */}
-          {klassError && (
-            <div
+          {/* Before a name is chosen there is no PIN field to describe. */}
+          {klassError && selectedStudentId === null && (
+            <p
+              id={CLASS_ROSTER_ERROR_ID}
               role="alert"
-              aria-live="polite"
-              className="mt-2 rounded-lg bg-red-50 p-3 text-sm font-medium text-[var(--state-wrong)]"
+              className="mt-2 flex items-center gap-2 rounded-lg bg-state-wrong-soft p-3 text-sm font-medium text-field-ink"
             >
+              <AlertTriangle aria-hidden="true" className="size-4 shrink-0" />
               {klassError}
-            </div>
+            </p>
           )}
 
           {/* Submit button */}

@@ -22,12 +22,28 @@ type Props = Record<string, any>
 
 // ---- fake socket ----------------------------------------------------------
 const handlers = new Map<string, Set<Handler>>()
+const anyHandlers = new Set<Handler>()
 export const emit = vi.fn()
 export const connection = { isConnected: true }
-const socket = { emit }
+const socket = {
+  emit,
+  get connected() { return connection.isConnected },
+  on: (event: string, handler: Handler) => {
+    handlers.set(event, (handlers.get(event) ?? new Set()).add(handler))
+  },
+  onAny: (handler: Handler) => anyHandlers.add(handler),
+}
+const deliver = (event: string, ...args: unknown[]) => {
+  for (const handler of anyHandlers) handler(event, ...args)
+  for (const handler of [...(handlers.get(event) ?? [])]) handler(...args)
+}
+const reconnect = () => {
+  deliver("disconnect")
+  queueMicrotask(() => deliver("connect"))
+}
 
 export const socketContextMock = {
-  useSocket: () => ({ socket, isConnected: connection.isConnected }),
+  useSocket: () => ({ socket, isConnected: connection.isConnected, reconnect }),
   useEvent: (event: string, handler: Handler) => {
     useEffect(() => {
       const set = handlers.get(event) ?? new Set()
@@ -43,12 +59,14 @@ export const socketContextMock = {
 /** Drop or restore the connection; the re-render makes hooks notice. */
 export const setConnected = (isConnected: boolean, rerender: () => void) => {
   connection.isConnected = isConnected
-  act(rerender)
+  act(() => {
+    deliver(isConnected ? "connect" : "disconnect")
+    rerender()
+  })
 }
 
 /** Deliver a server event. */
-export const fire = (event: string, ...args: unknown[]) =>
-  act(() => [...(handlers.get(event) ?? [])].forEach((h) => h(...args)))
+export const fire = (event: string, ...args: unknown[]) => act(() => deliver(event, ...args))
 
 export const emitted = (event: string) =>
   emit.mock.calls.filter(([name]) => name === event).map(([, data]) => data)
@@ -148,6 +166,11 @@ export const setupDom = () => {
 
       return append(child)
     }
+    // React reads the options of a select while it mounts.
+    if (tag === "select") {
+      Object.defineProperty(el, "options", { get: () => el.children })
+    }
+
     // Only the [role="..."] part of a selector is needed.
     el.closest = (selector: string) => {
       const role = /\[role="(.+?)"\]/.exec(selector)?.[1]
@@ -159,6 +182,7 @@ export const setupDom = () => {
 
       return node
     }
+    el.setPointerCapture = () => {}
     el.getBoundingClientRect = () => ({
       top: 0, left: 0, right: 0, bottom: 0, width: 0, height: 0,
     })
@@ -209,7 +233,7 @@ export const mountEditor = (ui: ReactNode, questions?: Question[]) =>
 
 export const cleanup = () => {
   act(() => root?.unmount())
-  handlers.clear()
+  deliver("disconnect")
   focused.length = 0
   connection.isConnected = true
   vi.clearAllMocks()

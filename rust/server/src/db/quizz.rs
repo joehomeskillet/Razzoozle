@@ -333,12 +333,16 @@ pub async fn delete_quiz(pool: &Option<PgPool>, id: &str, me: Option<i64>) -> Re
     Ok(result.rows_affected())
 }
 
-/// Insert a quiz copy from the source version the caller has read, checked and normalized.
+/// Insert a checked quiz copy and its source labels in one transaction.
 /// new_subject should be the original subject with " (Kopie)" appended (handled by caller).
 /// `archived` is preserved from the source; `owner_id` is stamped on the new row.
+/// `me`: None = admin; Some(id) = source must belong to that owner.
 /// Returns Ok(new_id) on success.
+#[allow(clippy::too_many_arguments)]
 pub async fn duplicate_quiz(
     pool: &Option<PgPool>,
+    source_id: &str,
+    me: Option<i64>,
     new_id: &str,
     new_subject: &str,
     questions: Value,
@@ -350,10 +354,12 @@ pub async fn duplicate_quiz(
         Some(p) => p,
         None => return Err("errors:quizz.failedToSave".to_string()),
     };
+    let mut tx = pool.begin().await.map_err(|e| e.to_string())?;
 
-    sqlx::query(
+    let inserted = sqlx::query(
         "INSERT INTO quizzes (id, subject, questions, archived, theme_id, owner_id) \
-         VALUES ($1, $2, $3, $4, $5, $6)",
+         SELECT $1, $2, $3, $4, $5, $6 FROM quizzes \
+         WHERE id = $7 AND ($8::bigint IS NULL OR owner_id = $8) FOR SHARE",
     )
     .bind(new_id)
     .bind(new_subject)
@@ -361,10 +367,27 @@ pub async fn duplicate_quiz(
     .bind(archived)
     .bind(theme_id)
     .bind(owner_id)
-    .execute(pool)
+    .bind(source_id)
+    .bind(me)
+    .execute(&mut *tx)
     .await
-    .map(|_| new_id.to_string())
-    .map_err(|e| e.to_string())
+    .map_err(|e| e.to_string())?;
+    if inserted.rows_affected() == 0 {
+        return Err("errors:quizz.notFound".into());
+    }
+
+    sqlx::query(
+        "INSERT INTO quiz_labels (quiz_id, label_id) \
+         SELECT $1, label_id FROM quiz_labels WHERE quiz_id = $2",
+    )
+    .bind(new_id)
+    .bind(source_id)
+    .execute(&mut *tx)
+    .await
+    .map_err(|e| e.to_string())?;
+
+    tx.commit().await.map_err(|e| e.to_string())?;
+    Ok(new_id.to_string())
 }
 
 /// Update the archived flag on a quiz by id. Returns Ok(rows_affected): 0 = not found / not owned.

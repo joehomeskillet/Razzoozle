@@ -55,6 +55,7 @@
     "duplicate": "复制“{{name}}”",
     "duplicated": "测验已复制",
     "export": "将“{{name}}”导出为 JSON",
+    "exportMenu": "导出",
     "exported": "测验已导出为 JSON",
     "import": "从 JSON 或 CSV 导入测验",
     "none": "尚未创建测验",
@@ -144,7 +145,8 @@
       "question": "题目",
       "responseMs": "作答时间（毫秒）",
       "yes": "是",
-      "no": "否"
+      "no": "否",
+      "label": "玩家表"
     },
     "playerCount": "{{count}} 名玩家",
     "timeLimitSuffix": "秒时间限制",
@@ -161,7 +163,10 @@
     "share": {
       "action": "分享链接",
       "copied": "链接已复制",
-      "copyFailed": "无法复制链接"
+      "copyFailed": "无法复制链接",
+      "confirmTitle": "分享这个结果？",
+      "confirmDescription": "拥有此链接的人无需登录即可看到姓名和分数。",
+      "confirmAction": "复制链接"
     },
     "export": {
       "csv": "导出为 CSV",
@@ -808,7 +813,8 @@
         "description": "触发道具提供所需的阳光点数。"
       },
       "powerupThresholdSavedLocally": "阈值 {{threshold}} 已本地保存——服务器同步即将推出"
-    }
+    },
+    "intro": "设定对局如何进行以及如何计分。"
   },
   "achievementsConfig": {
     "title": "配置成就",

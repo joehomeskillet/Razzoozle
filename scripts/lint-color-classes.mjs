@@ -59,10 +59,6 @@ const NOT_CLASSES = new Set([
 // entry once its file is fixed; never add one for new code.
 const KNOWN_DEAD = new Set([
   'packages/web/src/pages/quizz/$id/solo.tsx bg-color-field-cream',
-  'packages/web/src/experiences/pyramid/PyramidPlayerStatus.tsx text-status-online',
-  'packages/web/src/experiences/pyramid/PyramidPlayerStatus.tsx text-status-offline',
-  'packages/web/src/experiences/pyramid/PyramidPresenterHud.tsx text-surface-accent',
-  'packages/web/src/experiences/deep-sea/DeepSeaPresenterHud.tsx text-surface-accent',
 ])
 
 function listFiles(dir, pattern) {

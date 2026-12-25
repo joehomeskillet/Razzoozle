@@ -390,7 +390,7 @@ mod tests {
             game.engine.players.last_mut().unwrap().points = 600 - index as i32 * 100;
         }
         let game_ref = Arc::new(Mutex::new(game));
-        finish_and_broadcast(&io, &game_ref, game_id, &None).await;
+        finish_and_broadcast(&io, &game_ref, game_id, None).await;
 
         let events = clients[1].poll_events().await;
         let status = &events

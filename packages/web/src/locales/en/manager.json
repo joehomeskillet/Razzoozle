@@ -55,6 +55,7 @@
     "duplicate": "Duplicate “{{name}}”",
     "duplicated": "Quiz duplicated",
     "export": "Export “{{name}}” as JSON",
+    "exportMenu": "Export",
     "exported": "Quiz exported as JSON",
     "import": "Import quiz from JSON or CSV",
     "none": "No quiz created yet",
@@ -144,7 +145,8 @@
       "question": "Question",
       "responseMs": "Response time (ms)",
       "yes": "Yes",
-      "no": "No"
+      "no": "No",
+      "label": "Player table"
     },
     "playerCount": "{{count}} player(s)",
     "timeLimitSuffix": "s time limit",
@@ -161,7 +163,10 @@
     "share": {
       "action": "Share link",
       "copied": "Link copied",
-      "copyFailed": "Could not copy the link"
+      "copyFailed": "Could not copy the link",
+      "confirmTitle": "Share this result?",
+      "confirmDescription": "Anyone with this link can see names and scores, without signing in.",
+      "confirmAction": "Copy link"
     },
     "export": {
       "csv": "Export as CSV",
@@ -808,7 +813,8 @@
         "description": "Sun points required before a power-up is offered."
       },
       "powerupThresholdSavedLocally": "Threshold {{threshold}} saved locally — server sync coming soon"
-    }
+    },
+    "intro": "Set how games run and how they are scored."
   },
   "achievementsConfig": {
     "title": "Configure Achievements",

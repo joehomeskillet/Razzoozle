@@ -7,8 +7,14 @@
 #   - the server crate or its tests do not compile
 #   - any shipped-batch FEATURE MARKER disappeared (= a worker reverted prior work)
 #   - main.rs shrank below the known-good floor (= wholesale rewrite / mass deletion)
+#   - the DB integration tests fail or cannot run (Docker with postgres:16.4-alpine,
+#     or a provided test database, see below)
 #
 # Usage: bash rust/gate.sh   (from repo root or rust/)
+#        RUST_GATE_DATABASE_URL=postgres://... bash rust/gate.sh
+#          runs the DB tests against testdb or rzz_* on 127.0.0.1 or localhost.
+#          Use a PostgreSQL URL without query options.
+#          DATABASE_URL is deliberately ignored: it may point to a real database.
 # NOTE: -e is deliberately OMITTED — this gate must run ALL checks and accumulate
 # `fail`, not abort on the first non-matching grep. -uo pipefail stay on.
 set -uo pipefail
@@ -46,7 +52,9 @@ fi
 # --- 1b. DB integration tests (#[ignore]) via test-postgres-harness.sh --------
 # Runs all DB-backed #[ignore] tests against an ephemeral Postgres container
 # with migrations applied, keeping deliberately red REL-023 tests separate.
-# If Docker is unavailable, emit a visible warning rather than failing silently.
+# These tests are mandatory: without RUST_GATE_DATABASE_URL, Docker or the Postgres
+# image the gate fails and repeats the reason in the final verdict.
+db_missing=""
 HARNESS="$REPO_ROOT/scripts/test-postgres-harness.sh"
 run_db_ignored_tests() {
   export DATABASE_URL="$TEST_DATABASE_URL"
@@ -59,7 +67,17 @@ run_db_ignored_tests() {
   say "info: deliberately red tests (REL-023: health_readiness) kept separate and non-blocking"
 }
 
-if [[ -f "$HARNESS" ]] && command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; then
+if [[ -n "${RUST_GATE_DATABASE_URL:-}" ]]; then
+  # URL options can override the host or database that appears in the path.
+  local_test_db_url='^postgres(ql)?://([[:alnum:]_.~%+-]+(:[[:alnum:]_.~%+-]*)?@)?(127\.0\.0\.1|localhost)(:[0-9]+)?/(testdb|rzz_[a-zA-Z0-9_]+)$'
+  if [[ ! "$RUST_GATE_DATABASE_URL" =~ $local_test_db_url ]]; then
+    say "NO-GO: RUST_GATE_DATABASE_URL must target a local testdb or rzz_* database without URL options"; fail=1
+  elif ( TEST_DATABASE_URL="$RUST_GATE_DATABASE_URL" run_db_ignored_tests ); then
+    say "ok: DB ignored-test suite green (provided test database)"
+  else
+    say "NO-GO: DB ignored-test suite failed (provided test database)"; fail=1
+  fi
+elif [[ -f "$HARNESS" ]] && command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; then
   if docker image inspect postgres:16.4-alpine >/dev/null 2>&1 || docker pull -q postgres:16.4-alpine >/dev/null 2>&1; then
     if ( source "$HARNESS" && with_test_db run_db_ignored_tests ); then
       say "ok: DB ignored-test suite green (ephemeral Postgres)"
@@ -67,11 +85,14 @@ if [[ -f "$HARNESS" ]] && command -v docker >/dev/null 2>&1 && docker info >/dev
       say "NO-GO: DB ignored-test suite failed"; fail=1
     fi
   else
-    say "warning: postgres:16.4-alpine image unavailable (offline/no pull) — skipping DB ignored-test run"
+    db_missing="postgres:16.4-alpine image unavailable (offline/no pull)"
   fi
 else
-  say "warning: docker or test-postgres-harness.sh unavailable — skipping DB ignored-test run"
+  db_missing="docker or test-postgres-harness.sh unavailable"
 fi
+
+if bash "$REPO_ROOT/scripts/__tests__/test-postgres-harness.test.sh"; then say "ok: parallel Postgres harness runs (Docker stub)"
+else say "NO-GO: parallel Postgres harness runs failed"; fail=1; fi
 
 # --- 2. anti-regression feature markers (each shipped batch leaves a fingerprint)
 # min counts are floors; a drop means a batch was reverted/deleted.
@@ -172,5 +193,6 @@ if [[ -f "$GATE_SCRIPT" ]]; then
 fi
 
 # --- verdict ------------------------------------------------------------------
+[[ -n "$db_missing" ]] && { say "NO-GO: DB ignored-test suite did NOT run — $db_missing"; fail=1; }
 if [[ "$fail" -eq 0 ]]; then say "GO ✅ (build+tests run, all batch markers intact)"; exit 0
 else say "GATE FAILED ❌ — DISCARD worker output (drop the worktree, or git checkout HEAD -- rust/server/src)"; exit 1; fi

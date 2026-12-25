@@ -126,7 +126,7 @@
     "notFound": "Quiz not found",
     "questionEmpty": "Question cannot be empty",
     "invalidQuestionType": "The question type is invalid.",
-    "subjectEmpty": "Subject cannot be empty",
+    "subjectEmpty": "The quiz title cannot be empty",
     "tooFewAnswers": "A question must have at least 2 answers",
     "tooManyAnswers": "A question cannot have more than 4 answers",
     "fillBlankMinSlots": "At least one blank is required",
@@ -147,6 +147,7 @@
     "sliderMissing": "Provide the minimum, maximum and correct answer.",
     "sliderRange": "The minimum must be lower than the maximum.",
     "sliderCorrect": "The correct answer must be within the slider range.",
+    "sliderBounds": "Values must be between -9007199254740991 and 9007199254740991.",
     "sliderStepPositive": "Step size must be greater than 0",
     "acceptedAnswersMin": "Provide at least one accepted answer.",
     "acceptedAnswersMax": "At most 20 accepted answers are allowed",
@@ -178,7 +179,9 @@
     "slotTooManyOptions": "At most 12 options are allowed",
     "slotOptionEmpty": "An option cannot be empty",
     "matchingLabelEmpty": "A matching label cannot be empty",
-    "themeIdTooLong": "Theme ID cannot exceed 80 characters"
+    "themeIdTooLong": "Theme ID cannot exceed 80 characters",
+    "storageFailed": "The quiz could not be saved. Try again later.",
+    "subjectTooLong": "The quiz title cannot exceed 255 characters."
   },
   "route": {
     "back": "Go back home",
