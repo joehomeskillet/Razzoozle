@@ -22,6 +22,7 @@ import { slideElementId } from "../QuizzEditorCard"
 import QuestionEditorAnswers from "../QuestionEditor/QuestionEditorAnswers"
 import QuestionEditorConfig from "../QuestionEditor/QuestionEditorConfig"
 import QuestionEditorDropPin from "../QuestionEditor/QuestionEditorDropPin"
+import QuestionEditorMathe from "../QuestionEditor/QuestionEditorMathe"
 import QuestionEditorSequencing from "../QuestionEditor/QuestionEditorSequencing"
 import QuestionEditorTitle from "../QuestionEditor/QuestionEditorTitle"
 import QuestionEditorVokabel from "../QuestionEditor/QuestionEditorVokabel"
@@ -155,6 +156,7 @@ vi.mock("@razzoozle/web/features/quizz/components/QuestionEditor", () => ({
         : type === "wortarten" ? <QuestionEditorWortarten />
         : type === "sequencing" ? <QuestionEditorSequencing key={id} />
         : type === "drop-pin" ? <QuestionEditorDropPin />
+        : type === "mathematik" ? <QuestionEditorMathe />
         : <QuestionEditorAnswers />}
       <QuestionEditorConfig />
     </>
@@ -893,20 +895,51 @@ it("keeps the word pairs across slides, a declined type change and a session end
   expect(editor.questions[0]).toMatchObject({ type: "type-answer", acceptedAnswers: ["Hund"] })
 })
 
-it("drops the save error of a word list once its questions are created", async () => {
+it.each(["", "Tiernamen"])("asks for the questions of a word list titled %j before saving and drops the error once they exist", async (title) => {
   await mount("/manager/quizz/quiz-1")
   act(() => reply(EVENTS.QUIZZ.DATA, { ...quizz, questions: [question] }))
   act(() => editor.updateQuestion(0, buildTypePatch(question, "vokabelliste")))
+  const message = "quizz:vokabel.createFirst"
+  const expectFocus = (find: (node: DomElement) => boolean) => vi.waitFor(() => {
+    const node = descendants(container).find(find)!
+    expect(document.activeElement).toBe(node)
+    expect(node.getAttribute("aria-invalid")).toBe("true")
+  })
+  act(pressSave)
+  expect(hasText(message)).toBe(true)
+  // Without a word the create button is disabled.
+  await expectFocus((node) => node.getAttribute("aria-label") === WORD)
+
   typeInto(WORD, "Hund")
   typeInto(TRANSLATION, "chien")
+  act(() => editor.updateQuestion(0, { question: title }))
   act(pressSave)
-  const message = "errors:quizz.questionEmpty"
   expect(hasText(message)).toBe(true)
+  await expectFocus((node) => propsOf(node)?.children === "quizz:vokabel.createQuestions")
+  act(() => editor.updateQuestion(0, { question: "" }))
+  act(pressSave)
 
   press("quizz:vokabel.createQuestions")
 
   expect(editor.currentQuestion).toMatchObject({ type: "type-answer", question: "Hund" })
   expect(hasText(message)).toBe(false)
+})
+
+it.each([
+  ["correct", undefined], ["tolerance", undefined], ["tolerance", -1], ["decimals", 7],
+])("focuses the maths field %s when saving finds %s in it", async (field, value) => {
+  await mount("/manager/quizz/quiz-1")
+  act(() => reply(EVENTS.QUIZZ.DATA, { ...quizz, questions: [{
+    question: "2 + 2?", type: "mathematik", correct: 4, tolerance: 0, decimals: 0, time: 20, cooldown: 5,
+    [field]: value,
+  }] }))
+  act(pressSave)
+
+  const input = descendants(container).find((node) => node.getAttribute("data-testid") === `mathe-${field}`)!
+  expect(input.getAttribute("aria-invalid")).toBe("true")
+  await vi.waitFor(() => expect(document.activeElement).toBe(input))
+  const title = descendants(container).find((node) => node.getAttribute("aria-label") === "quizz:question.inputLabel")!
+  expect(title.getAttribute("aria-invalid")).not.toBe("true")
 })
 
 it("keeps the save error of a slide while another slide is changed", async () => {

@@ -185,6 +185,7 @@
     "removeRow": "Remove row",
     "addRow": "Add row",
     "createQuestions": "Create Questions",
+    "createFirst": "Turn the word list into questions first: enter word pairs and choose “Create Questions”.",
     "incompleteRow": "Fill in the missing word or translation in row {{row}}.",
     "replaceConfirmTitle": "Discard question text?",
     "replaceConfirmDescription": "Creating individual questions will replace this slide. Your typed question text will be lost.",

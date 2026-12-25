@@ -286,23 +286,27 @@ describe("quiz actions wait for the server", () => {
     expect(toast.error).toHaveBeenLastCalledWith("errors:connection.offline")
   })
 
-  it("shows the question-type error when a JSON import has an unknown type", async () => {
+  it("names the slide when a JSON import has an unknown question type", async () => {
     const manager = await mountHook(useQuizzManager)
-    const quiz = {
-      subject: "Geografie",
-      questions: [{
-        question: "Is Bern the capital?",
-        type: "unknown",
-        answers: ["Yes", "No"],
-        solutions: [0],
-        cooldown: 5,
-        time: 20,
-      }],
+    const question = {
+      question: "Is Bern the capital?",
+      answers: ["Yes", "No"],
+      solutions: [0],
+      cooldown: 5,
+      time: 20,
     }
+    const quiz = { subject: "Geografie", questions: [question, { ...question, type: "unknown" }] }
     await importFile(manager, new File([JSON.stringify(quiz)], "quiz.json", { type: "application/json" }))
 
-    expect(toast.error).toHaveBeenCalledExactlyOnceWith("errors:quizz.invalidQuestionType")
+    expect(toast.error).toHaveBeenCalledExactlyOnceWith("Slide 2: errors:quizz.invalidQuestionType")
     expect(sent(EVENTS.QUIZZ.SAVE)).toEqual([])
+  })
+
+  it("reports a missing title of a JSON import without a slide", async () => {
+    const manager = await mountHook(useQuizzManager)
+    await importFile(manager, new File(['{"subject":"","questions":[]}'], "quiz.json", { type: "application/json" }))
+
+    expect(toast.error).toHaveBeenCalledExactlyOnceWith("errors:quizz.subjectEmpty")
   })
 
   it.each([

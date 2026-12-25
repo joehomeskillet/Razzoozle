@@ -230,10 +230,11 @@ const QuestionEditorVokabel = ({ onReplaced }: Props) => {
       )}
       <button
         id={createButtonId}
+        data-testid="vokabel-create"
         type="button"
         onClick={createQuestions}
         disabled={!hasInput}
-        className="min-h-11 rounded-lg bg-surface-3 px-4 py-2 text-sm font-semibold text-ink transition-colors enabled:hover:bg-surface-2 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
+        className="min-h-11 rounded-lg bg-surface-3 px-4 py-2 text-sm font-semibold text-ink transition-colors enabled:hover:bg-surface-2 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)] aria-invalid:outline-2 aria-invalid:outline-offset-2 aria-invalid:outline-status-offline-text"
       >
         {t("quizz:vokabel.createQuestions", "Create Questions")}
       </button>

@@ -8,6 +8,7 @@ import type { MouseEvent } from "react"
 import { useMemo, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 
+import { mediaDisplayName } from "./acceptedMedia"
 import MediaInfoDialog, { formatSize } from "./MediaInfoDialog"
 
 /**
@@ -38,6 +39,7 @@ const MediaCard = ({
   item: MediaMeta
 }) => {
   const { t } = useTranslation()
+  const name = mediaDisplayName(item.filename)
   const [dialogOpen, setDialogOpen] = useState(false)
   const [deleteOpen, setDeleteOpen] = useState(false)
   const [imgError, setImgError] = useState(false)
@@ -59,7 +61,7 @@ const MediaCard = ({
 
   return (
     <article
-      aria-label={item.filename}
+      aria-label={name}
       className={clsx(
         "relative flex flex-col overflow-hidden rounded-[var(--radius-theme)] border-2 bg-surface transition-colors",
         isSelected
@@ -72,7 +74,7 @@ const MediaCard = ({
         type="button"
         role="checkbox"
         aria-checked={isSelected}
-        aria-label={t("manager:media.bulk.toggle", { name: item.filename })}
+        aria-label={t("manager:media.bulk.toggle", { name })}
         onClick={handleCardSelect(item.id)}
         variant="ghost"
         size="icon"
@@ -113,7 +115,7 @@ const MediaCard = ({
             ) : (
               <img
                 src={item.url}
-                alt={item.filename}
+                alt={name}
                 loading="lazy"
                 onError={() => setImgError(true)}
                 className="size-full object-contain"
@@ -148,8 +150,8 @@ const MediaCard = ({
 
       {/* Only the filename may truncate. */}
       <div className="flex min-w-0 flex-1 flex-col gap-1 p-2">
-        <p className="truncate text-xs font-semibold text-[var(--ink)]" title={item.filename}>
-          {item.filename}
+        <p className="truncate text-xs font-semibold text-[var(--ink)]" title={name}>
+          {name}
         </p>
         <p className="text-xs text-ink-medium">
           {formatSize(item.size)}
@@ -176,7 +178,7 @@ const MediaCard = ({
         title={t("manager:media.delete")}
         description={
           <span className="break-words">
-            {t("manager:media.deleteConfirm", { name: item.filename })}
+            {t("manager:media.deleteConfirm", { name })}
             {deleteWarningText && <span className="mt-2 block">{deleteWarningText}</span>}
           </span>
         }

@@ -248,7 +248,13 @@ export const useQuizzManager = () => {
       const result = quizzValidator.safeParse(data)
 
       if (!result.success) {
-        toast.error(t([result.error.issues[0].message, "manager:quizz.invalidJson"]))
+        const [{ message: key, path }] = result.error.issues
+        const message = t([key, "manager:quizz.invalidJson"])
+        toast.error(
+          path[0] === "questions" && typeof path[1] === "number"
+            ? t("quizz:editor.slideError", { index: path[1] + 1, message })
+            : message,
+        )
 
         return
       }

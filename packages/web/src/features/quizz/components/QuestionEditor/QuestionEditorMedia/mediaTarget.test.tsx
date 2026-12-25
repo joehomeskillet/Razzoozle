@@ -267,6 +267,23 @@ describe("generated and uploaded images", () => {
   })
 })
 
+it.each([
+  [GENERATE, "quizz:question.media.aiGenerate"],
+  ["quizz:question.media.enhanceButton", "quizz:question.media.enhancing"],
+])("shows a running AI request (%s) again after a look at another slide", (start, running) => {
+  mountEditor(<QuestionEditorMedia />, [choice("A"), choice("B")])
+  const details = () => findAll((p) => "open" in p && p.className?.includes("group"))
+  typePrompt("Igel")
+  click(button(start))
+
+  perform(() => editor.setCurrentIndex(1))
+  expect(details().map((p) => p.open)).toEqual([false])
+  perform(() => editor.setCurrentIndex(0))
+
+  expect(details().map((p) => p.open)).toEqual([true])
+  expect(button(running).disabled).toBe(true)
+})
+
 describe("media URL", () => {
   it("is not part of the question before a type is chosen", () => {
     mountEditor(<QuestionEditorMedia />, [choice("A")])

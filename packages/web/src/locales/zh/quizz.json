@@ -185,6 +185,7 @@
     "removeRow": "删除行",
     "addRow": "添加行",
     "createQuestions": "创建问题",
+    "createFirst": "请先把单词列表变成题目：填写单词和翻译，然后选择“创建问题”。",
     "incompleteRow": "请补全第 {{row}} 行缺少的单词或译文。",
     "replaceConfirmTitle": "放弃题目文本吗？",
     "replaceConfirmDescription": "创建单个题目将替换此幻灯片，你输入的题目文本将会丢失。",

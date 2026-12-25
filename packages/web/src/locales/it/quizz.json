@@ -185,6 +185,7 @@
     "removeRow": "Rimuovi riga",
     "addRow": "Aggiungi riga",
     "createQuestions": "Crea Domande",
+    "createFirst": "Trasforma prima l’elenco di parole in domande: inserisci le coppie di parole e scegli «Crea Domande».",
     "incompleteRow": "Inserisci la parola o la traduzione mancante nella riga {{row}}.",
     "replaceConfirmTitle": "Scartare il testo della domanda?",
     "replaceConfirmDescription": "La creazione di domande singole sostituirà questa diapositiva e il testo inserito per la domanda andrà perso.",

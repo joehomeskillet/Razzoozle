@@ -436,7 +436,7 @@
     "save": "保存",
     "saved": "AI 设置已保存",
     "generate": {
-      "title": "使用 AI 生成",
+      "title": "用 AI 创建题目",
       "topic": "主题",
       "topicPlaceholder": "例如：瑞士地理",
       "fromTopic": "根据主题生成题目",

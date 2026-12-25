@@ -55,6 +55,20 @@ describe("media card keyboard structure", () => {
   })
 })
 
+it("names a card without the ID that the editor puts in front of an upload", () => {
+  const html = renderToStaticMarkup(
+    <MediaCard
+      item={media("igel", "01a2aef4-d3ad-7634-8f0e-1b2c3d4e5f60-igel-9ce1f56a.webp")}
+      isSelected={false}
+      handleCardSelect={() => () => {}}
+      handleDelete={() => {}}
+    />,
+  )
+
+  expect(html).toContain('<article aria-label="igel-9ce1f56a.webp"')
+  expect(html).not.toContain("01a2aef4")
+})
+
 describe("restoreMediaDialogFocus", () => {
   const trigger = (connected: boolean) => ({
     isConnected: connected,

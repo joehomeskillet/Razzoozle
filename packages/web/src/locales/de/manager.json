@@ -436,7 +436,7 @@
     "save": "Speichern",
     "saved": "KI-Einstellungen gespeichert",
     "generate": {
-      "title": "Mit KI generieren",
+      "title": "Frage mit KI erstellen",
       "topic": "Thema",
       "topicPlaceholder": "z. B. Schweizer Geografie",
       "fromTopic": "Frage aus Thema",

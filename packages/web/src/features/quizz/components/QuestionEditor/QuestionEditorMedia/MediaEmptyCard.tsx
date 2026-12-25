@@ -72,7 +72,9 @@ const MediaEmptyCard = ({
   const urlErrorId = useId()
   const requiredId = useId()
   // Clearing the last character must not collapse the focused field.
-  const [initiallyOpen] = useState(Boolean(urlError || imageRequired || mediaUrl || aiPrompt || enhancedPrompt))
+  const [initiallyOpen] = useState(Boolean(
+    urlError || imageRequired || mediaUrl || aiPrompt || enhancedPrompt || generating || enhancing,
+  ))
   const description = [urlError && urlErrorId, imageRequired && requiredId].filter(Boolean).join(" ")
 
   return (
