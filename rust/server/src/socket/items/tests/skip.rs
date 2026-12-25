@@ -1,17 +1,16 @@
 use super::*;
 
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[tokio::test]
 async fn reveal_beside_a_skip_cannot_overtake_its_wait() {
     use crate::socket::reveal_helpers::perform_reveal_and_broadcast;
 
     let (client, io, socket, server) = PollingSocketClient::connect().await;
     let (registry, game_ref, game_id, token) = setup_game("client-a").await;
-    let stocked = {
+    {
         let mut game = game_ref.lock().unwrap();
         game.players[0].id = socket.id.to_string();
         game.engine.players[0].id = socket.id.to_string();
-        game.player_item_inventories.clone()
-    };
+    }
     register(
         &socket,
         HandlerCtx {
@@ -25,63 +24,65 @@ async fn reveal_beside_a_skip_cannot_overtake_its_wait() {
         },
     );
 
-    // The game loop reveals on its own task, not in the socket's queue. Here it takes the
-    // game lock the moment the skip is visible. The threads really race, hence the rounds.
-    for _ in 0..200 {
-        {
-            let mut game = game_ref.lock().unwrap();
-            game.engine.phase = GamePhase::SelectAnswer;
-            game.pyramid_skipped_question_by_player.clear();
-            game.player_item_inventories = stocked.clone();
-        }
-        let reveal = tokio::task::spawn_blocking({
-            let (game_ref, game_id, io) = (game_ref.clone(), game_id.clone(), io.clone());
-            let socket = socket.clone();
+    // The game loop reveals on its own task, not in the socket's queue. Start that reveal on
+    // another thread at the critical moment: the skip counts, its WAIT is not sent yet.
+    let (hook_tx, hook_rx) = tokio::sync::oneshot::channel();
+    BEFORE_WAIT.set(Some(Box::new({
+        let (game_ref, game_id) = (game_ref.clone(), game_id.clone());
+        move || {
+            let skip_holds_lock = matches!(
+                game_ref.try_lock(),
+                Err(std::sync::TryLockError::WouldBlock)
+            );
             let runtime = tokio::runtime::Handle::current();
-            move || {
-                let deadline = std::time::Instant::now() + Duration::from_secs(5);
-                loop {
-                    assert!(
-                        std::time::Instant::now() < deadline,
-                        "the skip never counted"
-                    );
-                    let game = game_ref.lock().unwrap();
-                    if game.has_skipped_current_question("client-a") {
-                        socket.emit("test:revealLocked", &()).unwrap();
-                        break;
-                    }
-                    drop(game);
-                    std::thread::yield_now();
-                }
+            let (step_tx, step_rx) = std::sync::mpsc::channel();
+            let reveal = tokio::task::spawn_blocking(move || {
+                step_tx.send("started").ok();
                 runtime.block_on(perform_reveal_and_broadcast(game_ref, game_id, io, true));
+                step_tx.send("revealed").ok();
+            });
+            let timeout = Duration::from_secs(5);
+            assert_eq!(step_rx.recv_timeout(timeout), Ok("started"));
+            // Nothing holds back a reveal that finds the lock free: let it win the race.
+            if !skip_holds_lock {
+                assert_eq!(step_rx.recv_timeout(timeout), Ok("revealed"));
             }
-        });
-        client
-            .send_event(
-                constants::player::ITEM_APPLY,
-                serde_json::json!({"gameId": game_id, "questionIndex": 0, "itemId": "skip", "playerToken": token}),
-            )
-            .await;
+            hook_tx.send((skip_holds_lock, reveal)).ok();
+        }
+    })));
+    client
+        .send_event(
+            constants::player::ITEM_APPLY,
+            serde_json::json!({"gameId": game_id, "questionIndex": 0, "itemId": "skip", "playerToken": token}),
+        )
+        .await;
 
-        let order = tokio::time::timeout(Duration::from_secs(5), async {
-            let mut order = Vec::new();
-            while order.len() < 3 {
-                order.extend(client.poll_events().await.into_iter().filter_map(
-                    |(event, payload)| match event.as_str() {
-                        constants::game::STATUS => payload["name"].as_str().map(str::to_owned),
-                        "test:revealLocked" => Some(event),
-                        _ => None,
-                    },
-                ));
-            }
-            order
-        })
+    let (skip_holds_lock, reveal) = tokio::time::timeout(Duration::from_secs(15), hook_rx)
         .await
-        .expect("expected WAIT, the locked reveal and SHOW_RESULT");
-        reveal.await.unwrap();
-        assert_eq!(order, ["WAIT", "test:revealLocked", "SHOW_RESULT"]);
-    }
+        .expect("the skip never reached its WAIT")
+        .unwrap();
+    reveal.await.unwrap();
+    let order = tokio::time::timeout(Duration::from_secs(5), async {
+        let mut order = Vec::new();
+        while order.len() < 2 {
+            order.extend(
+                client
+                    .poll_events()
+                    .await
+                    .into_iter()
+                    .filter(|(event, _)| event == constants::game::STATUS)
+                    .map(|(_, payload)| payload["name"].as_str().unwrap().to_owned()),
+            );
+        }
+        order
+    })
+    .await
+    .expect("expected WAIT and SHOW_RESULT");
     server.abort();
+    assert_eq!(
+        (order, skip_holds_lock),
+        (vec!["WAIT".to_owned(), "SHOW_RESULT".to_owned()], true)
+    );
 }
 
 #[tokio::test]
