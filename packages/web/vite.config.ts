@@ -207,20 +207,42 @@ export default defineConfig({
         // The file name alone cannot tell whether Rolldown absorbed a vendor
         // module into a shared chunk. Record packages from the rendered modules.
         const packagePattern = /\/node_modules\/(pixi\.js|zod|@hello-pangea\/dnd)\//u
-        const packagesByChunk: Record<string, string[]> = {}
+        const packages: Record<string, string[]> = {}
+        const chunkOf = new Map<string, string>()
         for (const chunk of Object.values(bundle)) {
           if (chunk.type !== "chunk") continue
-          const packages = new Set<string>()
+          const names = new Set<string>()
           for (const [id, { renderedLength }] of Object.entries(chunk.modules)) {
+            chunkOf.set(id, chunk.fileName)
             const name = packagePattern.exec(id)?.[1]
-            if (renderedLength > 0 && name) packages.add(name)
+            if (renderedLength > 0 && name) names.add(name)
           }
-          if (packages.size) packagesByChunk[chunk.fileName] = [...packages].sort()
+          if (names.size) packages[chunk.fileName] = [...names].sort()
+        }
+
+        // The modules of one chunk that statically import from another chunk, so
+        // that the bundle budget can name the import to change.
+        const importers: Record<string, Record<string, string[]>> = {}
+        const importedChunks = (id: string, seen = new Set<string>()): string[] =>
+          (this.getModuleInfo(id)?.importedIds ?? []).flatMap((imported) => {
+            if (seen.has(imported)) return []
+            seen.add(imported)
+            const file = chunkOf.get(imported)
+            // A barrel file without code of its own is in no chunk.
+            return file ? [file] : importedChunks(imported, seen)
+          })
+        const root = fileURLToPath(new URL("../../", import.meta.url))
+        for (const [id, file] of chunkOf) {
+          for (const target of new Set(importedChunks(id))) {
+            if (target === file) continue
+            const modules = ((importers[file] ??= {})[target] ??= [])
+            modules.push(id.replace(root, "").replace(/^.*\/node_modules\//u, "node_modules/"))
+          }
         }
         this.emitFile({
           type: "asset",
           fileName: ".vite/join-vendors.json",
-          source: JSON.stringify(packagesByChunk),
+          source: JSON.stringify({ packages, importers }),
         })
       },
     },

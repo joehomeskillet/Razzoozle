@@ -126,12 +126,19 @@ function routeAssets(manifest, routes, inspect) {
 }
 
 function measureJoin(manifest) {
-  const vendors = JSON.parse(fs.readFileSync(path.join(webDistPath, '.vite/join-vendors.json'), 'utf8'));
+  const { packages, importers } = JSON.parse(fs.readFileSync(path.join(webDistPath, '.vite/join-vendors.json'), 'utf8'));
   const forbidden = [];
   const files = routeAssets(manifest, joinRoutes, (file, chain) => {
-    for (const name of vendors[file] ?? []) {
-      forbidden.push(`${name}: ${chain.join(' -> ')}`);
-    }
+    const names = [...(packages[file] ?? [])];
+    if (/^assets\/(?:experience-pixi-|mode-|zod-|configurations-|QuizzEditorShell-|vendor-markdown-)/u.test(file)) names.push(file);
+    if (names.length === 0) return;
+    // Name the source modules behind each step, so that the import to change is known.
+    const trail = chain.map((step, index) => {
+      const modules = importers[step]?.[chain[index + 1]] ?? [];
+      const sources = modules.filter((id) => !id.startsWith('node_modules/'));
+      return [step, ...(sources.length ? sources : modules).map((id) => `    imported by ${id}`)].join('\n');
+    }).join('\n  -> ');
+    forbidden.push(`${names.join(', ')}:\n  ${trail}`);
   });
   files.add('index.html');
   const gzipBytes = (file) => gzipSync(fs.readFileSync(path.join(webDistPath, file))).length;
@@ -147,8 +154,7 @@ function measureJoin(manifest) {
   const totalBytes = staticBytes + fallbackBytes + largestLocale +
     shellAssets.reduce((sum, file) => sum + gzipBytes(file), 0);
   console.log(`Join with startup locale, English fallback, Latin font and icons: ${totalBytes} gzip bytes (${(totalBytes / 1024).toFixed(2)} KiB)`);
-  assert.equal(forbidden.length, 0, `Forbidden packages in the static join path:\n${forbidden.join('\n')}`);
-  assert(![...files].some((file) => /^assets\/vendor-markdown-/u.test(file)), 'Join must defer Markdown until play');
+  assert.equal(forbidden.length, 0, `Forbidden code in the static join path (stage, validation, console or Markdown):\n${forbidden.join('\n')}`);
   assert(totalBytes <= joinBudgetKb * 1024, `Join route exceeds ${joinBudgetKb} KiB gzip budget`);
   return files;
 }
@@ -335,8 +341,6 @@ function main() {
   verifyOfflineNavigation(worker);
   const join = measureJoin(manifest);
   assert([...join].some((file) => /^assets\/vendor-socket-/u.test(file)), 'Socket.IO must have its own chunk');
-  assert(![...join].some((file) => /^assets\/(?:experience-pixi-|mode-|zod-|configurations-|QuizzEditorShell-)/u.test(file)),
-    'Join loaded stage, validation or console code');
   const actual = { ...extractChunkSizes(), precacheKb: worker.precacheKb };
   console.log('');
 
