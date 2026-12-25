@@ -15,7 +15,7 @@
 ![PWA](https://img.shields.io/badge/PWA-5A0FC8?logo=pwa&logoColor=white)
 ![6471 项测试通过](https://img.shields.io/badge/tests-6471%20passed-3DBFA0)
 
-**[🌐 展示](https://joehomeskillet.github.io/Razzoozle/)** · **[📚 文档](docs/)** · **[报告问题](https://github.com/joehomeskillet/Razzoozle/issues)** · *衍生自 [Ralex91/Razzia](https://github.com/Ralex91/Razzia)*
+**[▶ 在线演示](https://rust.razzoozle.xyz)** · **[🌐 展示](https://joehomeskillet.github.io/Razzoozle/)** · **[📚 文档](docs/)** · **[报告问题](https://github.com/joehomeskillet/Razzoozle/issues)** · *衍生自 [Ralex91/Razzia](https://github.com/Ralex91/Razzia)*
 
 </div>
 

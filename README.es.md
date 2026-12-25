@@ -15,7 +15,7 @@
 ![PWA](https://img.shields.io/badge/PWA-5A0FC8?logo=pwa&logoColor=white)
 ![6471 pruebas superadas](https://img.shields.io/badge/tests-6471%20passed-3DBFA0)
 
-**[🌐 Galería](https://joehomeskillet.github.io/Razzoozle/)** · **[📚 Documentación](docs/)** · **[Reportar un problema](https://github.com/joehomeskillet/Razzoozle/issues)** · *derivado de [Ralex91/Razzia](https://github.com/Ralex91/Razzia)*
+**[▶ Demo en vivo](https://rust.razzoozle.xyz)** · **[🌐 Galería](https://joehomeskillet.github.io/Razzoozle/)** · **[📚 Documentación](docs/)** · **[Reportar un problema](https://github.com/joehomeskillet/Razzoozle/issues)** · *derivado de [Ralex91/Razzia](https://github.com/Ralex91/Razzia)*
 
 </div>
 
