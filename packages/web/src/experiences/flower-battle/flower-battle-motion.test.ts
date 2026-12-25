@@ -95,19 +95,10 @@ describe('flower-battle-motion', () => {
     })
 
     describe('rayStartMs', () => {
-      it('returns correct offsets for ray indices 0-4', () => {
-        // hardcoded literal values from source: [600, 630, 660, 690, 720]
-        expect(SunbeamTiming.rayStartMs(0)).toBe(600)
-        expect(SunbeamTiming.rayStartMs(1)).toBe(630)
-        expect(SunbeamTiming.rayStartMs(2)).toBe(660)
-        expect(SunbeamTiming.rayStartMs(3)).toBe(690)
-        expect(SunbeamTiming.rayStartMs(4)).toBe(720)
-      })
-
-      it('falls back to first offset (600) for out-of-range indices', () => {
-        expect(SunbeamTiming.rayStartMs(5)).toBe(600)
-        expect(SunbeamTiming.rayStartMs(99)).toBe(600)
-        expect(SunbeamTiming.rayStartMs(-1)).toBe(600)
+      it('starts with the cue and finishes all rays within the effect', () => {
+        expect(SunbeamTiming.rayStartMs(0)).toBe(0)
+        expect(SunbeamTiming.rayStartMs(4) + SunbeamTiming.rayDurationMs).toBe(SunbeamTiming.duration)
+        expect(SunbeamTiming.rayStartMs(-1)).toBe(0)
       })
     })
 

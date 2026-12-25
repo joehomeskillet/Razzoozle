@@ -5,7 +5,9 @@ import Avatar from "@razzoozle/web/components/Avatar"
 import { resolveThemeTokenColor } from "@razzoozle/web/experiences/_core/color/resolveThemeColor"
 import { pixiContrastRatio } from "@razzoozle/web/experiences/_core/color/contrast"
 import { dispatchCelebration } from "@razzoozle/web/experiences/shared/celebration/ConfettiAdapter"
-import { fireFeedback } from "@razzoozle/web/features/experience-kit/feedback/experienceFeedbackService"
+import { hapticWin } from "@razzoozle/web/features/game/utils/haptics"
+import { useSoundUrl } from "@razzoozle/web/features/game/utils/sfx"
+import { useSfx } from "@razzoozle/web/features/game/utils/useSfx"
 import { useExperienceTimeline } from "@razzoozle/web/features/experience/timeline/useExperienceTimeline"
 import { EASE, useReveal } from "@razzoozle/web/features/game/animation/presets"
 import AchievementMedal from "@razzoozle/web/features/game/components/AchievementMedal"
@@ -15,19 +17,16 @@ import TeamLeaderboard from "@razzoozle/web/features/game/components/TeamLeaderb
 import TrophySticker from "@razzoozle/web/features/game/components/TrophySticker"
 import { useLowLatencyStore } from "@razzoozle/web/features/game/stores/lowLatency"
 import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
-import { useSoundStore } from "@razzoozle/web/features/game/stores/sound"
 import { ACHIEVEMENT_META } from "@razzoozle/web/features/game/utils/achievements"
 import { monoNow } from "@razzoozle/web/features/game/utils/monoNow"
-import { useSoundUrl } from "@razzoozle/web/features/game/utils/sfx"
 import useStickerExport from "@razzoozle/web/features/game/utils/useStickerExport"
 import { useThemeStore } from "@razzoozle/web/features/theme/store"
 import clsx from "clsx"
 import { Sparkles } from "lucide-react"
 import { motion } from "motion/react"
-import { useEffect, useMemo, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import toast from "react-hot-toast"
 import { useTranslation } from "react-i18next"
-import useSound from "use-sound"
 
 /**
  * Game-win celebration condition — kept as a named export so the SSR
@@ -64,6 +63,7 @@ function isManagerRecap(
 // used (Three → Second → SnearRoll → First, one step per PODIUM_REVEAL_STEP_MS).
 const PODIUM_REVEAL_STEP_MS = 2000
 const PODIUM_REVEAL_STEPS = 4
+const podiumSlots = ["podiumThree", "podiumSecond", "podiumSnearRoll", "podiumFirst"] as const
 
 /**
  * Maps elapsed phase time into the podium's 4 discrete reveal steps. Pure and
@@ -86,39 +86,10 @@ const usePodiumAnimation = (
   topLength: number,
   enabled: boolean,
   reduced: boolean,
+  showStandings: boolean,
 ) => {
-  const muted = useSoundStore((s) => s.muted)
   const clockOffsetMs = useLowLatencyStore((s) => s.offsetMs)
 
-  const threeUrl = useSoundUrl("podiumThree")
-  const secondUrl = useSoundUrl("podiumSecond")
-  const snearRollUrl = useSoundUrl("podiumSnearRoll")
-  const firstUrl = useSoundUrl("podiumFirst")
-  const [sfxtThree] = useSound(threeUrl, {
-    volume: 0.1,
-    soundEnabled: !muted,
-  })
-  const [sfxSecond] = useSound(secondUrl, {
-    volume: 0.1,
-    soundEnabled: !muted,
-  })
-  const [sfxRool, { stop: sfxRoolStop }] = useSound(snearRollUrl, {
-    volume: 0.1,
-    soundEnabled: !muted,
-  })
-  const [sfxFirst] = useSound(firstUrl, {
-    volume: 0.1,
-    soundEnabled: !muted,
-  })
-
-  // Kit-Timeline (issue 910) replaces the old raw setInterval counter — same
-  // 4x2000ms cadence, now measured as elapsed time instead of a manually-
-  // ticked step count. `phaseStartedAt` is captured once, the moment the
-  // reveal is armed, in the SAME monoNow()+clockOffset domain
-  // useExperienceTimeline reads back internally on its own 250ms tick — NOT a
-  // wall-clock Date(), which would desync whenever low-latency clock-sync is
-  // inactive (clockOffsetMs === 0, the common case: offsetMs only becomes
-  // nonzero once a real clock-sync handshake has completed).
   const [phaseStartedAt, setPhaseStartedAt] = useState<string | null>(null)
   useEffect(() => {
     if (enabled && phaseStartedAt === null) {
@@ -150,24 +121,24 @@ const usePodiumAnimation = (
       ? PODIUM_REVEAL_STEPS
       : deriveApparitionFromElapsed(timeline?.elapsedMs ?? 0)
 
+  const lastCue = useRef(0)
+  const play = useSfx(useSoundUrl(podiumSlots[apparition - 1] ?? "podiumThree"), 0.1)
   useEffect(() => {
-    const actions: Partial<Record<number, () => void>> = {
-      4: () => {
-        sfxRoolStop()
-        sfxFirst()
-        // issue 916 feedback cue — haptic-only addition (podiumFirst is
-        // already the "game-win" cue's sound slot, so this doesn't double up
-        // audio, only adds the haptic that Podium never had before).
-        fireFeedback("game-win")
-      },
-      3: sfxRool,
-      2: sfxSecond,
-      1: sfxtThree,
+    if (apparition <= lastCue.current) return
+    let cancelled = false
+    let stop: (() => void) | undefined
+    queueMicrotask(() => {
+      if (cancelled) return
+      lastCue.current = apparition
+      if (document.hidden || showStandings) return
+      if (apparition === PODIUM_REVEAL_STEPS) hapticWin()
+      stop = play()
+    })
+    return () => {
+      cancelled = true
+      stop?.()
     }
-
-    actions[apparition]?.()
-  }, [apparition, sfxFirst, sfxSecond, sfxtThree, sfxRool, sfxRoolStop])
-
+  }, [apparition, showStandings, play])
   return apparition
 }
 
@@ -242,20 +213,30 @@ const PodiumMedals = ({
     [achievements],
   )
 
-  if (shown.length === 0) return null
-
   // Set up carousel auto-advance when autoMode is on and podium is revealed
   useEffect(() => {
-    if (!autoMode || reduced || shown.length <= 3 || !isRevealed) {
+    if (!autoMode || shown.length <= 3 || !isRevealed) {
       return
     }
 
-    const interval = setInterval(() => {
-      setCarouselIndex((prev) => (prev + 1) % shown.length)
-    }, 3000) // Rotate every 3 seconds
-
-    return () => clearInterval(interval)
-  }, [autoMode, reduced, shown.length, isRevealed])
+    const media = globalThis.matchMedia?.("(prefers-reduced-motion: reduce)")
+    let interval: ReturnType<typeof setInterval> | undefined
+    const sync = () => {
+      clearInterval(interval)
+      if (document.hidden || media?.matches) return
+      interval = setInterval(() => {
+        setCarouselIndex((prev) => (prev + 1) % shown.length)
+      }, 3000)
+    }
+    sync()
+    document.addEventListener("visibilitychange", sync)
+    media?.addEventListener?.("change", sync)
+    return () => {
+      clearInterval(interval)
+      document.removeEventListener("visibilitychange", sync)
+      media?.removeEventListener?.("change", sync)
+    }
+  }, [autoMode, shown.length, isRevealed])
 
   // Reset carousel when auto mode turns off
   useEffect(() => {
@@ -265,6 +246,7 @@ const PodiumMedals = ({
   }, [autoMode, shown.length])
 
   // Determine which achievements to show (carousel or static)
+  if (shown.length === 0) return null
   const displayed =
     autoMode && !reduced && shown.length > 3
       ? [
@@ -509,18 +491,18 @@ const Podium = ({
   // Reduced motion skips the timed recap: the podium must be visible at once.
   const recapPending = hasRecap && !recapDone && !reveal.reduced
 
-  const apparition = usePodiumAnimation(
-    top.length,
-    !recapPending,
-    reveal.reduced,
-  )
-  const showSticker = stickers && apparition >= 4
-
   // Host toggle Podium <-> Gesamtrangliste. Handled here rather than in the
   // routes so the podium stays mounted and does not replay on the way back.
   const showStandings = useManagerStore(
     (s) => s.terminalView === "recap_leaderboard",
   )
+  const apparition = usePodiumAnimation(
+    top.length,
+    !recapPending,
+    reveal.reduced,
+    showStandings,
+  )
+  const showSticker = stickers && apparition >= 4
   const [revisited, setRevisited] = useState(false)
   useEffect(() => {
     if (showStandings) setRevisited(true)
@@ -534,10 +516,12 @@ const Podium = ({
   // there, so this effect runs exactly once.
   useEffect(() => {
     if (shouldFireGameWinCelebration(apparition, reveal.reduced)) {
+      const controller = new AbortController()
       void dispatchCelebration(
-        { id: "podium-game-win", kind: "game-win" },
+        { id: "podium-game-win", kind: "game-win", signal: controller.signal },
         reveal.reduced,
       )
+      return () => controller.abort()
     }
   }, [apparition, reveal.reduced])
 
@@ -558,7 +542,7 @@ const Podium = ({
   return (
     <>
       {!showStandings &&
-        apparition >= 3 &&
+        apparition === 3 &&
         top.length >= 3 &&
         !reveal.reduced &&
         !revisited && (

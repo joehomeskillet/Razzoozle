@@ -114,7 +114,7 @@ export const sandTrail: PresetGenerator = ({
     strong: 70,
   }
   const count = intensityMap[intensity]
-  const lifetime = intensity === "subtle" ? 800 : 1200
+  const lifetime = (intensity === "subtle" ? 800 : 1200) / 1.2
 
   return {
     count,
@@ -122,12 +122,13 @@ export const sandTrail: PresetGenerator = ({
     initialize: (particle) => {
       particle.vx = (random() - 0.5) * 40
       particle.vy = 80 + random() * 60
+      particle.size = 1 + random() * 0.5
       particle.lifetimeMs = lifetime
     },
     render: (particle, context) => {
       const progress = particle.ageMs / particle.lifetimeMs
-      const alpha = Math.max(0, 1 - progress * 1.2)
-      const size = 1 + random() * 0.5
+      const alpha = Math.max(0, 1 - progress)
+      const size = particle.size ?? 1
 
       context.fillStyle = `rgba(210, 190, 140, ${alpha})`
       context.beginPath()
@@ -159,12 +160,13 @@ export const bubbleTrail: PresetGenerator = ({
     initialize: (particle) => {
       particle.vx = (random() - 0.5) * 60
       particle.vy = -100 - random() * 80
+      particle.size = 3 + random() * 2
       particle.lifetimeMs = lifetime
     },
     render: (particle, context) => {
       const progress = particle.ageMs / particle.lifetimeMs
       const alpha = (1 - progress) * 0.5
-      const size = 3 + random() * 2
+      const size = particle.size ?? 1
 
       context.strokeStyle = `rgba(100, 180, 220, ${alpha})`
       context.lineWidth = 1
@@ -193,11 +195,14 @@ export const bubbleBurst: PresetGenerator = ({
   return {
     count,
     random,
-    initialize: (particle) => initBurstParticle(particle, random, 250, 700),
+    initialize: (particle) => {
+      initBurstParticle(particle, random, 250, 700)
+      particle.size = 2 + random() * 1.5
+    },
     render: (particle, context) => {
       const progress = particle.ageMs / particle.lifetimeMs
       const alpha = (1 - progress) * 0.6
-      const size = 2 + random() * 1.5
+      const size = particle.size ?? 1
 
       context.strokeStyle = `rgba(100, 180, 220, ${alpha})`
       context.lineWidth = 1.5
@@ -229,12 +234,13 @@ export const speedLines: PresetGenerator = ({
     initialize: (particle) => {
       particle.vx = 200 + random() * 300
       particle.vy = (random() - 0.5) * 50
+      particle.size = 10 + random() * 20
       particle.lifetimeMs = 300
     },
     render: (particle, context) => {
       const progress = particle.ageMs / particle.lifetimeMs
       const alpha = (1 - progress) * 0.8
-      const length = 10 + random() * 20
+      const length = particle.size ?? 1
 
       context.strokeStyle = `rgba(220, 150, 80, ${alpha})`
       context.lineWidth = 1
@@ -366,12 +372,13 @@ export const granuleDrop: PresetGenerator = ({
     initialize: (particle) => {
       particle.vx = (random() - 0.5) * 60
       particle.vy = 120 + random() * 100
+      particle.size = 0.8 + random() * 0.6
       particle.lifetimeMs = intensity === "subtle" ? 600 : 1000
     },
     render: (particle, context) => {
       const progress = particle.ageMs / particle.lifetimeMs
       const alpha = (1 - progress) * 0.8
-      const size = 0.8 + random() * 0.6
+      const size = particle.size ?? 1
 
       context.fillStyle = `rgba(180, 160, 140, ${alpha})`
       context.beginPath()
@@ -399,11 +406,14 @@ export const shieldDeflect: PresetGenerator = ({
   return {
     count,
     random,
-    initialize: (particle) => initBurstParticle(particle, random, 220, 600),
+    initialize: (particle) => {
+      initBurstParticle(particle, random, 220, 600)
+      particle.size = 1.5 + random() * 1
+    },
     render: (particle, context) => {
       const progress = particle.ageMs / particle.lifetimeMs
       const alpha = (1 - progress) * 0.8
-      const size = 1.5 + random() * 1
+      const size = particle.size ?? 1
 
       context.fillStyle = `rgba(120, 180, 255, ${alpha})`
       context.beginPath()

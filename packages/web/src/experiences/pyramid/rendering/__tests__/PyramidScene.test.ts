@@ -21,9 +21,24 @@ import {
   backdropLaneXForStep,
   terraceYForStep,
 } from "../stepMath"
+import { ClimberReactionController } from "../climberReaction"
 import { POSE_CONFIG } from "../ClimberView"
 
 // Lightweight fake app handle for tests
+it("preserves a repeated climb and defers cheering until landing", () => {
+  const reaction = new ClimberReactionController(false, 0, 0)
+  reaction.climbTo(0, 100)
+  reaction.update(100)
+  reaction.climbTo(0, 100)
+  reaction.cheer()
+  expect(reaction.currentPose()).toBe("climb")
+  reaction.update(300)
+  expect(reaction.consumeLanded()).toBe(true)
+  expect(reaction.currentPose()).toBe("cheer")
+  reaction.update(500)
+  expect(reaction.currentPose()).toBe("idle")
+})
+
 class FakePixiApp implements PyramidPixiApplicationHandle {
   readonly renderer = { width: 1920, height: 1080 }
   readonly stage = new Container()

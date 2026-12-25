@@ -523,13 +523,16 @@ export function layoutSkyForVisibleRect(
  * move `sun-holder` (layoutSkyForVisibleRect owns position). Pure visibility
  * toggle on pre-built children — no rebuild, no crossfade.
  */
-export function setSkyFinaleNight(skyLayer: Container, active: boolean): void {
+export function setSkyFinaleNight(skyLayer: Container, active: boolean | number): void {
+  const night = Number(active)
   for (const child of skyLayer.children) {
     const label = typeof child.label === "string" ? child.label : ""
     if (label === "night-sky") {
-      child.visible = active
+      child.visible = night > 0
+      child.alpha = night
     } else if (label === "sky-sprite" || label === "sky-sprite-underlay") {
-      child.visible = !active
+      child.visible = night < 1
+      child.alpha = 1 - night
     }
   }
   const sunHolder = skyLayer.children.find((c) => c.label === "sun-holder")
@@ -537,13 +540,15 @@ export function setSkyFinaleNight(skyLayer: Container, active: boolean): void {
   for (const child of sunHolder.children) {
     const label = typeof child.label === "string" ? child.label : ""
     if (label === "moon-group" || label === "moon-disc") {
-      child.visible = active
+      child.visible = night > 0
+      child.alpha = night
     } else if (
       label === "sun-glow" ||
       label === "sun-sprite" ||
       label === "sun-disc"
     ) {
-      child.visible = !active
+      child.visible = night < 1
+      child.alpha = 1 - night
     }
   }
 }

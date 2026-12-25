@@ -34,7 +34,7 @@ describe("Wait", () => {
       <Wait data={{ text: "game:waitingForAnswers" }} />,
     )
 
-    expect(html).toContain("animate-spin")
+    expect(html).toContain("animate-loader")
     // SMIL repaints every frame and ignores prefers-reduced-motion.
     expect(html).not.toContain("<animate")
     expect(html).not.toContain("will-change")

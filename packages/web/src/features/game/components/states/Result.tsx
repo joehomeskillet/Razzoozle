@@ -10,7 +10,6 @@ import { useAnswerStore } from "@razzoozle/web/features/game/stores/answer"
 import { usePlayerStore } from "@razzoozle/web/features/game/stores/player"
 import { useSoundUrl } from "@razzoozle/web/features/game/utils/sfx"
 import { useSfx } from "@razzoozle/web/features/game/utils/useSfx"
-import { playFirstCorrectSound } from "@razzoozle/web/features/game/utils/firstCorrectSound"
 import {
   hapticAchievement,
   hapticError,
@@ -41,6 +40,7 @@ interface Props {
 // always sees "changed" → re-render → re-select → infinite loop (React #185).
 // Default OUTSIDE the selector against a stable reference instead.
 const EMPTY_CHUNKS: string[] = []
+const tierSlots = { bronze: "tierBronze", silver: "tierSilver", gold: "tierGold", diamant: "tierDiamant" } as const
 
 const Result = ({
   audience,
@@ -84,7 +84,7 @@ const Result = ({
   const rankKey = rankKeyFor(rank)
   const reveal = useReveal()
   const reduced = reveal.reduced
-  const achievementsFired = useRef(false)
+  const resultStored = useRef(false)
   const slotCorrectAnswers =
     correctOptions?.length === submittedChunks.length
       ? correctOptions
@@ -119,66 +119,50 @@ const Result = ({
   // Hide round recap for players; only managers/presenters see the highlights
   const showRoundRecap = audience !== "player"
 
-  const sfxResults = useSfx(useSoundUrl("results"), 0.2)
-  // Wrong-answer chime — reuse the existing boump asset (mirrors SoloAnswers).
-  const sfxWrong = useSfx(useSoundUrl("boump"), 0.3)
-  const sfxBronze = useSfx(useSoundUrl("tierBronze"), 0.4)
-  const sfxSilver = useSfx(useSoundUrl("tierSilver"), 0.4)
-  const sfxGold = useSfx(useSoundUrl("tierGold"), 0.4)
-  const sfxDiamant = useSfx(useSoundUrl("tierDiamant"), 0.4)
-
-  useEffect(() => {
-    player.updatePoints(myPoints)
-
-    // Correct/wrong answer chime — mirrors the SoloAnswers sound pattern:
-    // correct → champions sting (first) or results chime, wrong → boump.
-    // playFirstCorrectSound() is itself gated on the mute store.
-    if (firstCorrect) {
-      playFirstCorrectSound()
-      hapticWin()
-    } else if (correct) {
-      sfxResults()
-      hapticSuccess()
-    } else if (!poll) {
-      sfxWrong()
-      hapticError()
-    }
-    // oxlint-disable-next-line
-  }, [sfxResults])
+  const answerUrl = useSoundUrl(firstCorrect ? "podiumFirst" : correct ? "results" : "boump")
+  const playAnswer = useSfx(answerUrl, firstCorrect ? 0.6 : correct ? 0.2 : 0.3)
+  const tiers = (achievements ?? [])
+    .map((id) => ACHIEVEMENT_META[id]?.tier)
+    .filter((t): t is NonNullable<typeof t> => t !== undefined)
+  const top = highestTier(tiers)
+  const tierUrl = useSoundUrl(tierSlots[top ?? "bronze"])
+  const playTier = useSfx(top ? tierUrl : undefined, 0.4)
 
   useEffect(() => {
     const ids = achievements ?? []
-    if (ids.length === 0 || achievementsFired.current) return
-    achievementsFired.current = true
-
-    persistAchievements(ids)
-
-    // Play the highest tier chime once
-    const tiers = ids
-      .map((id) => ACHIEVEMENT_META[id]?.tier)
-      .filter((t): t is NonNullable<typeof t> => t !== undefined)
-    const top = highestTier(tiers)
-
-    if (top === "diamant") {
-      sfxDiamant()
-      hapticAchievement("diamant")
-    } else if (top === "gold") {
-      sfxGold()
-      hapticAchievement("gold")
-    } else if (top === "silver") {
-      sfxSilver()
-      hapticAchievement("silver")
-    } else if (top === "bronze") {
-      sfxBronze()
-      hapticAchievement("bronze")
+    if (!resultStored.current) {
+      resultStored.current = true
+      player.updatePoints(myPoints)
+      if (ids.length) persistAchievements(ids)
     }
+    if (document.hidden) return
 
-    // Small delay so the popup animation starts first
-    const timer = setTimeout(() => {
-      fireTierConfetti(ids, reduced)
-    }, 300)
-
-    return () => clearTimeout(timer)
+    const controller = new AbortController()
+    let stopAnswer: (() => void) | undefined
+    let stopTier: (() => void) | undefined
+    // StrictMode discards its first effect before this microtask runs.
+    queueMicrotask(() => {
+      if (controller.signal.aborted || document.hidden) return
+      // Correct/wrong answer chime — mirrors the SoloAnswers sound pattern:
+      // correct → champions sting (first) or results chime, wrong → boump.
+      // useSfx is itself gated on the mute store.
+      if (firstCorrect || correct || !poll) {
+        stopAnswer = playAnswer()
+        if (firstCorrect) hapticWin()
+        else if (correct) hapticSuccess()
+        else hapticError()
+      }
+      // Play the highest tier chime once
+      if (!top) return
+      hapticAchievement(top)
+      stopTier = playTier()
+      void fireTierConfetti(ids, reduced, controller.signal)
+    })
+    return () => {
+      controller.abort()
+      stopAnswer?.()
+      stopTier?.()
+    }
     // oxlint-disable-next-line
   }, [])
 

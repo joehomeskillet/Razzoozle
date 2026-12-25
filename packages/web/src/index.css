@@ -492,7 +492,7 @@ button:not(:disabled),
   transition:
     transform 0.5s,
     opacity 0.5s;
-  animation: spotlightAnim 2.5s ease-in;
+  animation: spotlightAnim 2s ease-in;
 }
 
 /*
@@ -522,8 +522,9 @@ button:not(:disabled),
     opacity: 1;
     transform: translate(0%, 0%);
   }
-  98% {
+  94% {
     opacity: 1;
+    animation-timing-function: linear;
     transform: translate(0%, 0%);
   }
   100% {
