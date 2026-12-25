@@ -463,6 +463,17 @@ describe("useSchuelerManager PIN dialog & listener hygiene", () => {
     expect(reconnect).not.toHaveBeenCalled()
   })
 
+  it("settles a create when the response omits the assigned classes", async () => {
+    const onCreateSucceeded = vi.fn()
+    const manager = await mountHook(() => useSchuelerManager({ onCreateSucceeded }))
+    await act(async () => manager().handleCreateStudent("Ada", "Alt", [4]))
+
+    await reply(EVENTS.CLASS.STUDENT_CREATED, created(3, "Ada", "Alt", "🦊🐻🐼🐨"))
+    expect(manager().pinView?.studentId).toBe(3)
+    expect(manager().createPending).toBe(false)
+    expect(onCreateSucceeded).toHaveBeenCalledOnce()
+  })
+
   it("reconnects after 10 seconds before allowing another create", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] })
     const manager = await mountHook(() => useSchuelerManager())

@@ -455,7 +455,7 @@
       "intensity": "Intensité",
       "speed": "Vitesse",
       "slot": {
-        "auth": "Accueil / rejoindre une partie",
+        "auth": "Trophées, jeu solo et résultats",
         "managerGame": "Écran de l’hôte",
         "playerGame": "Téléphone du joueur"
       }

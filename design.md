@@ -98,7 +98,7 @@ One shared card recipe: `bg-white` + `rounded-[var(--radius-theme)]` + 1px `--bo
 
 ### Teams
 
-Derived: `-ring` = `color-mix` black 32%, `-text` = `color-mix` black 55%.
+Derived from each team base in sRGB: `-ring` mixes in 32% black, `-text` mixes in 55% black, and `-soft` mixes in 85% white. Use `bg-team-{red,blue,green,yellow}-soft` for tinted backgrounds.
 
 | Team | Base | Use / Rule |
 |---|---|---|
@@ -117,6 +117,13 @@ Derived: `-ring` = `color-mix` black 32%, `-text` = `color-mix` black 55%.
 | silver | `#9ca3af` | **INK** label | 7.39:1 ✅ ⚠️ |
 | gold | `#eab308` | **INK** label | 9.78:1 ✅ ⚠️ |
 | diamant | `#38bdf8` | **INK** label | 8.75:1 ✅ ⚠️ |
+
+| Gold token | Derivation from `--tier-gold` in sRGB | Use |
+|---|---|---|
+| `--tier-gold-light` | 18% white | Highlight gradient start. |
+| `--tier-gold-dark` | 22% black | Highlight gradient end. |
+| `--tier-gold-border` | 35% white | Highlight border. |
+| `--tier-gold-ink` | 55% black | Highlight text, mapped as `text-tier-gold-ink`. |
 
 ### State — ink text only
 

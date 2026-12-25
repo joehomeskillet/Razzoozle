@@ -4,7 +4,7 @@ import Input from "@razzoozle/web/components/Input"
 import { useEvent } from "@razzoozle/web/features/game/contexts/socket-context"
 import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
 import { ArrowRight, CircleAlert, Eye, EyeOff } from "lucide-react"
-import { type SyntheticEvent, useRef, useState } from "react"
+import { type SyntheticEvent, useEffect, useRef, useState } from "react"
 import toast from "react-hot-toast"
 import { useTranslation } from "react-i18next"
 
@@ -25,6 +25,10 @@ const ManagerPassword = ({ onSubmit }: Props) => {
   const passwordRef = useRef<HTMLInputElement>(null)
   const { t } = useTranslation()
   const { setToken, setRole, setUsername: setStoreUsername } = useManagerStore()
+
+  useEffect(() => {
+    if (window.matchMedia?.("(pointer: fine)").matches) usernameRef.current?.focus()
+  }, [])
 
   const handleSubmit = async (event: SyntheticEvent) => {
     event.preventDefault()

@@ -10,7 +10,7 @@ import BulkActionToolbar from "@razzoozle/web/components/manager/BulkActionToolb
 import SelectAllControl from "@razzoozle/web/components/manager/SelectAllControl"
 import { SearchField } from "@razzoozle/web/features/manager/components/console"
 import { useTranslation } from "react-i18next"
-import { useEffect, useMemo, useRef, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import toast from "react-hot-toast"
 import { EVENTS } from "@razzoozle/common/constants"
 import { useSocket } from "@razzoozle/web/features/game/contexts/socket-context"
@@ -23,6 +23,7 @@ import { useClassManager, type Student } from "./useClassManager"
 // Matches the server's UTC "not in the future" check (see class:updateStudent).
 const todayIso = new Date().toISOString().slice(0, 10)
 const BULK_TIMEOUT_MS = 8_000
+const FORM_TIMEOUT_MS = 10_000
 
 type ClassForm = "create" | "edit"
 
@@ -90,12 +91,16 @@ const ConfigKlassen = () => {
   const bulkConfirmDisabled = bulkOperationLoading || !isConnected
   // The create or rename request that waits for the server. Replies carry no
   // request id, so only one is in flight. `stale`: a dialog was opened since.
-  const [pendingForm, setPendingForm] = useState<{
+  const pendingForm = useRef<{
     form: ClassForm
     stale?: boolean
   } | null>(null)
-  const pendingFormName = pendingForm?.form
-  const formBlocked = pendingForm !== null || !isConnected
+  const [pendingFormName, setPendingFormName] = useState<ClassForm | null>(null)
+  const formBlocked = pendingFormName !== null || !isConnected
+  const setPendingForm = useCallback((form: ClassForm | null) => {
+    pendingForm.current = form ? { form } : null
+    setPendingFormName(form)
+  }, [])
 
   useEffect(() => {
     const unlockBulkActions = () => {
@@ -103,8 +108,12 @@ const ConfigKlassen = () => {
       setPendingForm(null)
     }
     socket.on("disconnect", unlockBulkActions)
-    return () => { socket.off("disconnect", unlockBulkActions) }
-  }, [socket])
+    return () => {
+      socket.off("disconnect", unlockBulkActions)
+      // An abandoned request may reply after the next tab mount.
+      if (pendingForm.current && socket.connected) reconnect()
+    }
+  }, [socket, reconnect, setPendingForm])
 
   useEffect(() => {
     if (!bulkOperationLoading) return
@@ -120,13 +129,14 @@ const ConfigKlassen = () => {
   useEffect(() => {
     if (!pendingFormName) return
     const timeout = setTimeout(() => {
+      if (!pendingForm.current) return
       setPendingForm(null)
       toast.error(t("errors:connection.timeout"))
       // As for bulk replies: reconnect before allowing a retry.
       reconnect()
-    }, BULK_TIMEOUT_MS)
+    }, FORM_TIMEOUT_MS)
     return () => clearTimeout(timeout)
-  }, [pendingFormName, reconnect, t])
+  }, [pendingFormName, reconnect, setPendingForm, t])
 
   // Keep the selection on error so the action can be retried. Clear it and
   // close the confirm dialog on success (#288).
@@ -161,20 +171,22 @@ const ConfigKlassen = () => {
 
   // The dialog closes on the confirmation only: an error keeps the typed name.
   formSettleRef.current = (saved, error = "") => {
-    if (!pendingForm) return
+    const pending = pendingForm.current
+    if (!pending) return
     const answered = saved
-      ? saved === pendingForm.form
-      : FORM_ERRORS[pendingForm.form].includes(error)
+      ? saved === pending.form
+      : FORM_ERRORS[pending.form].includes(error)
     if (!answered) return
-    if (saved && !pendingForm.stale) {
+    if (saved && !pending.stale) {
       if (saved === "create") setIsCreateDialogOpen(false)
       else setIsEditDialogOpen(false)
     }
     setPendingForm(null)
   }
 
-  const markPendingFormStale = () =>
-    setPendingForm((pending) => pending && { ...pending, stale: true })
+  const markPendingFormStale = () => {
+    if (pendingForm.current) pendingForm.current.stale = true
+  }
 
   // Form states
   const [createName, setCreateName] = useState("")
@@ -392,8 +404,8 @@ const ConfigKlassen = () => {
         </p>
         <form onSubmit={(event) => {
           event.preventDefault()
-          if (!createName.trim() || formBlocked) return
-          setPendingForm({ form: "create" })
+          if (!createName.trim() || pendingForm.current || !isConnected || !socket.connected) return
+          setPendingForm("create")
           handleCreateClass(createName)
         }}>
           <label htmlFor="create-class-name" className="mt-4 block text-sm font-medium text-[var(--ink-muted)]">
@@ -402,7 +414,7 @@ const ConfigKlassen = () => {
           <Input
             id="create-class-name"
             value={createName}
-            disabled={pendingForm !== null}
+            disabled={pendingFormName !== null}
             onChange={(e) => setCreateName(e.target.value)}
             placeholder={t("manager:classes.classNamePlaceholder")}
             className="mt-1 min-h-11 w-full rounded-[var(--radius-theme)]"
@@ -431,8 +443,8 @@ const ConfigKlassen = () => {
         </p>
         <form onSubmit={(event) => {
           event.preventDefault()
-          if (!editingClass || !editName.trim() || formBlocked) return
-          setPendingForm({ form: "edit" })
+          if (!editingClass || !editName.trim() || pendingForm.current || !isConnected || !socket.connected) return
+          setPendingForm("edit")
           handleUpdateClass(editingClass.id, editName)
         }}>
           <label htmlFor="edit-class-name" className="mt-4 block text-sm font-medium text-[var(--ink-muted)]">
@@ -441,7 +453,7 @@ const ConfigKlassen = () => {
           <Input
             id="edit-class-name"
             value={editName}
-            disabled={pendingForm !== null}
+            disabled={pendingFormName !== null}
             onChange={(e) => setEditName(e.target.value)}
             placeholder={t("manager:classes.classNamePlaceholder")}
             className="mt-1 min-h-11 w-full rounded-[var(--radius-theme)]"

@@ -1,4 +1,4 @@
-import type { Theme } from "@razzoozle/common/types/theme"
+import { getCustomAppTitle, getCustomLogo, type Theme } from "@razzoozle/common/types/theme"
 import logoMark from "@razzoozle/web/assets/logo-mark.svg"
 import wordmark from "@razzoozle/web/assets/logo.svg?raw"
 import GithubIcon from "@razzoozle/web/components/GithubIcon"
@@ -11,8 +11,8 @@ export const Brand = ({ theme, compact = false }: {
   theme: Pick<Theme, "logo" | "appTitle">
   compact?: boolean
 }) => {
-  const { logo } = theme
-  const title = theme.appTitle?.trim()
+  const logo = getCustomLogo(theme.logo)
+  const title = getCustomAppTitle(theme.appTitle)
   const [failed, setFailed] = useState<string>()
   if (logo && failed !== logo) {
     return (

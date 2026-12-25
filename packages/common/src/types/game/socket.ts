@@ -982,6 +982,7 @@ export interface ClientToServerEvents {
     playerToken?: string
     automatic?: boolean
     previousSocketId?: string
+    reconnectSocketIds?: string[]
     // Low-latency mode: last server sequence the client saw, so resume can
     // detect a stale view. OPTIONAL — omitted by old/normal-mode clients.
     lastServerSeq?: number
