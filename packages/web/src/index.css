@@ -39,6 +39,8 @@
   --color-answer-text: var(--answer-text);
   --color-accent-tint: var(--accent-tint);
   --color-accent-contrast: var(--accent-contrast);
+  --color-podium-light: var(--color-white);
+  --color-podium-dark: var(--color-black);
 
   /* Team Base Colors */
   --color-team-red: var(--team-red);
@@ -139,6 +141,7 @@
 @theme inline {
   --color-brand-primary: var(--color-primary);
   --color-brand-accent: var(--color-accent);
+  --color-accent-contrast-text: var(--accent-contrast-text);
   --color-ink: var(--ink);
   --color-ink-muted: var(--ink-muted);
   --color-ink-medium: var(--ink-medium);

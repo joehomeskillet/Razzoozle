@@ -559,6 +559,33 @@ describe("flowerBattle winners", () => {
       "Platz 3 3 Rot ",
     ])
   })
+
+  // The host can remove the last member of a team that has already grown to the
+  // top. The team still wins, but only teams with members have standings.
+  it.each(["host", "beamer", "satellite"] as const)(
+    "shows a winner without members on the %s",
+    (route) => {
+      useManagerStore.getState().reset()
+      renderPage(route)
+      receive(EVENTS.MANAGER.SUCCESS_RECONNECT, {
+        gameId: "game-1",
+        currentQuestion: { current: 2, total: 2 },
+        status: { name: STATUS.FINISHED },
+        players: [],
+      })
+      const data = transition(["red"])
+      const results = data.resultsProjection!
+      results.teamStandings = results.teamStandings!.filter(
+        ({ teamId }) => teamId !== "red",
+      )
+      receive(EVENTS.EXPERIENCE.TRANSITION, data)
+      expect(teamsOn(route)).toEqual([
+        "Platz 1 1 Rot Punkte: 0 0",
+        "Platz 2 2 Grün Punkte: 800 800",
+        "Platz 3 3 Blau Punkte: 700 700",
+      ])
+    },
+  )
 })
 
 // Pending the server projection and shared finale-top3-teams.json contract fixture.

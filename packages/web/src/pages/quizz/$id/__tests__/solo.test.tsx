@@ -26,6 +26,7 @@ interface MockSoloStoreState {
   isSubmittingScore: boolean
   autoAdvance: boolean
   loadQuiz: ReturnType<typeof vi.fn>
+  resumePendingScore: ReturnType<typeof vi.fn>
   setPlayerName: ReturnType<typeof vi.fn>
   startGame: ReturnType<typeof vi.fn>
   nextQuestion: ReturnType<typeof vi.fn>
@@ -51,6 +52,7 @@ const mockStore: MockSoloStoreState = {
   isSubmittingScore: false,
   autoAdvance: false,
   loadQuiz: vi.fn(),
+  resumePendingScore: vi.fn(),
   setPlayerName: vi.fn(),
   startGame: vi.fn(),
   nextQuestion: vi.fn(),
@@ -59,7 +61,8 @@ const mockStore: MockSoloStoreState = {
   reset: vi.fn(),
 }
 
-vi.mock("@razzoozle/web/features/game/stores/solo", () => ({
+vi.mock("@razzoozle/web/features/game/stores/solo", async (importOriginal) => ({
+  ...await importOriginal<typeof import("@razzoozle/web/features/game/stores/solo")>(),
   useSoloStore: () => mockStore,
 }))
 
@@ -80,8 +83,17 @@ vi.mock("react-i18next", () => ({
 }))
 
 vi.mock("@razzoozle/web/features/game/components/solo/SoloFinishedScreen", () => ({
-  default: ({ subject, totalPoints }: { subject: string; totalPoints: number }) => (
-    <div data-testid="finished-screen" data-subject={subject} data-points={totalPoints} />
+  default: ({ subject, totalPoints, replayDisabled }: {
+    subject: string
+    totalPoints: number
+    replayDisabled?: boolean
+  }) => (
+    <div
+      data-testid="finished-screen"
+      data-subject={subject}
+      data-points={totalPoints}
+      data-replay={replayDisabled ? "locked" : "open"}
+    />
   ),
 }))
 
@@ -101,6 +113,7 @@ beforeEach(() => {
   mockStore.submitError = null
   mockStore.isSubmittingScore = false
   mockStore.loadQuiz.mockReset()
+  mockStore.resumePendingScore.mockReset()
   mockStore.finishGame.mockReset()
   mockStore.reset.mockReset()
 })
@@ -171,24 +184,34 @@ describe("getSoloSubmitErrorContent & SoloPlayPage error banner", () => {
     expect(html).toContain('data-testid="finished-screen"')
   })
 
-  it("allows retry on 429/503 rejections and blocks retry on 500, 4xx, deadline, or missing status", () => {
-    expect(
-      getSoloSubmitErrorContent({ kind: "rejected", reason: "other", status: 429 }),
-    ).toEqual({
-      titleKey: "errors:game.submitRejectedTitle",
-      messageKey: "errors:game.submitRejectedOther",
-      canRetry: true,
-    })
+  it("locks replay during submission and offers replay alongside retry after a failure", () => {
+    const replay = () => /data-replay="(\w+)"/.exec(renderToStaticMarkup(<SoloPlayPage />))?.[1]
 
-    expect(
-      getSoloSubmitErrorContent({ kind: "rejected", reason: "other", status: 503 }),
-    ).toEqual({
-      titleKey: "errors:game.submitRejectedTitle",
-      messageKey: "errors:game.submitRejectedOther",
-      canRetry: true,
-    })
+    expect(replay()).toBe("open")
+    mockStore.isSubmittingScore = true
+    expect(replay()).toBe("locked")
+    mockStore.isSubmittingScore = false
+    mockStore.submitError = { kind: "network" }
+    expect(replay()).toBe("open")
+    mockStore.submitError = { kind: "rejected", reason: "other", status: 500 }
+    expect(replay()).toBe("open")
+    expect(renderToStaticMarkup(<SoloPlayPage />)).toContain('data-testid="solo-score-retry"')
+    mockStore.submitError = { kind: "rejected", reason: "attemptLimit", status: 403 }
+    expect(replay()).toBe("open")
+  })
 
-    for (const status of [400, 403, 404, 500, 502, 504]) {
+  it("allows retry on 408, 429 and 5xx rejections and blocks it on other 4xx, deadline, or missing status", () => {
+    for (const status of [408, 429, 500, 502, 503, 504]) {
+      expect(
+        getSoloSubmitErrorContent({ kind: "rejected", reason: "other", status }),
+      ).toEqual({
+        titleKey: "errors:game.submitRejectedTitle",
+        messageKey: "errors:game.submitRejectedOther",
+        canRetry: true,
+      })
+    }
+
+    for (const status of [400, 403, 404]) {
       expect(
         getSoloSubmitErrorContent({ kind: "rejected", reason: "other", status }),
       ).toEqual({
@@ -208,11 +231,11 @@ describe("getSoloSubmitErrorContent & SoloPlayPage error banner", () => {
     const html429 = renderToStaticMarkup(<SoloPlayPage />)
     expect(html429).toContain('data-testid="solo-score-retry"')
 
-    mockStore.submitError = { kind: "rejected", reason: "other", status: 500 }
-    const html500 = renderToStaticMarkup(<SoloPlayPage />)
-    expect(html500).toContain("errors:game.submitRejectedTitle")
-    expect(html500).toContain("errors:game.submitRejectedOther")
-    expect(html500).not.toContain('data-testid="solo-score-retry"')
+    mockStore.submitError = { kind: "rejected", reason: "other", status: 404 }
+    const html404 = renderToStaticMarkup(<SoloPlayPage />)
+    expect(html404).toContain("errors:game.submitRejectedTitle")
+    expect(html404).toContain("errors:game.submitRejectedOther")
+    expect(html404).not.toContain('data-testid="solo-score-retry"')
 
     mockStore.submitError = { kind: "rejected", reason: "deadline", status: 403 }
     const htmlDeadline = renderToStaticMarkup(<SoloPlayPage />)
@@ -258,6 +281,25 @@ describe("SoloPlayPage route switch score submission (mounted)", () => {
 
   afterEach(() => {
     vi.unstubAllGlobals()
+  })
+
+  it("sends a pending score instead of loading the quiz again", async () => {
+    const domDocument = (globalThis as unknown as { document: ReturnType<typeof createDomDocument> })
+      .document
+    const container = domDocument.createElement("div")
+    const root = createRoot(container as unknown as HTMLElement)
+    mockStore.resumePendingScore.mockReturnValue(true)
+
+    await flushAct(() => {
+      root.render(<SoloPlayPage />)
+    })
+
+    expect(mockStore.resumePendingScore).toHaveBeenCalledWith("quiz-a")
+    expect(mockStore.loadQuiz).not.toHaveBeenCalled()
+    expect(mockStore.finishGame).toHaveBeenCalledExactlyOnceWith("quiz-a")
+    await flushAct(() => {
+      root.unmount()
+    })
   })
 
   it("resets finishedRef on route id change so finishGame runs once per quiz with the matching id", async () => {
