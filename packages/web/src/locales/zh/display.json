@@ -4,5 +4,6 @@
   "registering": "正在准备显示…",
   "waitingForManager": "等待主持人配对…",
   "waitingForGame": "等待游戏开始…",
-  "defaultName": "显示屏"
+  "defaultName": "显示屏",
+  "pairingLost": "与游戏的连接已断开。请重新配对显示屏。"
 }

@@ -1202,6 +1202,115 @@ mod tests {
         }
     }
 
+    #[tokio::test]
+    async fn classic_pin_display_with_satellite_token_keeps_snapshot_on_wire() {
+        use crate::socket::status_emit::tests::PollingSocketClient;
+        use crate::state::{GameRegistry, QuizFixture};
+        use razzoozle_engine::state::GamePhase;
+        use razzoozle_protocol::status::{FinishedData, GameStatus};
+        use std::sync::Arc;
+        use tokio::sync::RwLock;
+
+        const TOKEN: &str = "fixture-classic-satellite";
+        const CHILD: &str = "RAZZOOZLE_CLASSIC_SATELLITE_WIRE_TEST";
+        // Keep the synthetic auth configuration local to this test process.
+        if std::env::var_os(CHILD).is_none() {
+            let (_, module) = module_path!().split_once("::").unwrap();
+            let test = format!(
+                "{module}::classic_pin_display_with_satellite_token_keeps_snapshot_on_wire"
+            );
+            let result = std::process::Command::new(std::env::current_exe().unwrap())
+                .args(["--exact", &test])
+                .env(CHILD, "1")
+                .env("SATELLITE_TOKEN", TOKEN)
+                .status()
+                .unwrap();
+            assert!(result.success());
+            return;
+        }
+
+        let (client, io, socket, server) = PollingSocketClient::connect().await;
+        let quiz = QuizFixture::load().expect("fixture quiz");
+        let mut registry = GameRegistry::new(&None, quiz.clone()).await;
+        registry.reload_quizzes(HashMap::from([("test-quiz".to_string(), quiz)]));
+        let (game_id, pin, _) = registry
+            .create_game(
+                "host-fixture".into(),
+                Some("test-quiz".into()),
+                "host-client".into(),
+                None,
+                false,
+                serde_json::json!({"enabled": false, "clockSync": true}),
+                None,
+            )
+            .unwrap();
+        let game_ref = registry.get_game_by_id(&game_id).unwrap();
+        let winner = {
+            let mut game = game_ref.lock().unwrap();
+            game.engine.phase = GamePhase::Finished;
+            game.finish_broadcast_done = true;
+            let mut winner = game
+                .add_player(
+                    "winner-socket".into(),
+                    "winner-client".into(),
+                    "Alice".into(),
+                    None,
+                )
+                .unwrap();
+            winner.points = 300;
+            winner
+        };
+        status_emit::send_status_to_manager(
+            &io,
+            &game_ref,
+            &game_id,
+            &GameStatus::Finished(FinishedData {
+                subject: "Quiz Night".into(),
+                top: vec![winner],
+                rank: None,
+                team_standings: None,
+                recap: Some(serde_json::json!({ "hostOnly": true })),
+                auto_mode: None,
+                end_screen: None,
+            }),
+        );
+        let ctx = HandlerCtx {
+            registry: Arc::new(RwLock::new(registry)),
+            io,
+            client_id: "beamer-client".into(),
+            db_pool: None,
+            session_token: None,
+            satellite_token: Some(TOKEN.into()),
+            user_cache: Arc::new(RwLock::new(None)),
+        };
+        register(&socket, ctx.clone());
+        crate::socket::manager::auth::register(&socket, ctx);
+
+        client
+            .emit(
+                constants::display::PIN_JOIN,
+                serde_json::json!({ "pin": pin }),
+            )
+            .await;
+        let joined = wait_for(&client, constants::display::PAIR_SUCCESS).await;
+        let snapshot = payload(&joined, constants::game::STATUS).expect("PIN join snapshot");
+        assert_eq!(snapshot["name"], "FINISHED");
+        assert_eq!(snapshot["data"]["top"][0]["username"], "Alice");
+        assert!(!snapshot.to_string().contains("hostOnly"));
+
+        client
+            .emit(
+                constants::manager::RECONNECT,
+                serde_json::json!({ "gameId": game_id }),
+            )
+            .await;
+        let replay = wait_for(&client, constants::manager::SUCCESS_RECONNECT).await;
+        let success = payload(&replay, constants::manager::SUCCESS_RECONNECT).unwrap();
+        assert_eq!(&success["status"], snapshot);
+        assert_eq!(game_ref.lock().unwrap().manager_socket_id, "host-fixture");
+        server.abort();
+    }
+
     /// A socket that already holds another role is refused by PIN and by code
     /// before it joins a room or receives any game state.
     #[tokio::test]
