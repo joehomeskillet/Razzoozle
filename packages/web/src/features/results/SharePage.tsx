@@ -290,7 +290,7 @@ const SharePage = ({ id }: Props) => {
       <div className="relative z-10 flex min-h-0 w-full flex-1 flex-col items-center">
         {/* Older browsers can centre an overflowing recap despite `safe center`. */}
         {hasRecap && recap && !recapDone && (
-          <div className="*:justify-start!" style={{ "--game-fg": "var(--color-field-ink)" } as React.CSSProperties}>
+          <div className="max-md:*:justify-start!" style={{ "--game-fg": "var(--color-field-ink)" } as React.CSSProperties}>
             <RecapSequence
               superlatives={recap.superlatives}
               onComplete={() => setRecapDone(true)}
