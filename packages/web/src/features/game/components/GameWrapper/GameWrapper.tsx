@@ -42,6 +42,9 @@ import { useTranslation } from "react-i18next"
 
 type PresenterLayout = "normal" | "experience-immersive"
 
+/** A new screen is fully visible this long after its status, animated or not. */
+const SCREEN_DEADLINE_MS = 400
+
 type Props = PropsWithChildren & {
   statusName: Status | undefined
   // WP-958F-W: when set, pins the animated content subtree key so experience
@@ -117,6 +120,34 @@ const GameWrapper = ({
 
   // Unlock audio on first user gesture (bypass browser autoplay policy)
   useAudioUnlock()
+
+  // mode="wait" shows a new screen only after the old one reports its exit. That
+  // report can get lost (frozen frames, a status change in the same render as
+  // the end of an exit), and the old screen then stays for good.
+  const screenKey = contentTransitionKey ?? statusName ?? "none"
+  const screenRef = useRef<HTMLDivElement>(null)
+  const [presenceRun, setPresenceRun] = useState(0)
+
+  useEffect(() => {
+    const deadline = setTimeout(() => {
+      const screen = screenRef.current
+      if (!screen) {
+        return
+      }
+
+      if (screen.getAttribute("data-content-transition-key") !== screenKey) {
+        // A fresh AnimatePresence mounts the new screen without an entrance.
+        setPresenceRun((run) => run + 1)
+        return
+      }
+
+      // Already mounted: end the entrance, a remount would drop its state.
+      screen.getAnimations().forEach((animation) => animation.finish())
+      screen.style.opacity = "1"
+    }, SCREEN_DEADLINE_MS)
+
+    return () => clearTimeout(deadline)
+  }, [screenKey])
 
   const toggleAuto = () => {
     const nextAuto = !autoOn
@@ -720,12 +751,11 @@ const GameWrapper = ({
                     contentTransitionKey so the React/Pixi scene is not torn down
                     on Question → Result → next Question (WP-958F-W plant jump).
                     Reduced motion -> instant opacity. */}
-                <AnimatePresence mode="wait" initial={false}>
+                <AnimatePresence key={presenceRun} mode="wait" initial={false}>
                   <motion.div
-                    key={contentTransitionKey ?? statusName ?? "none"}
-                    data-content-transition-key={
-                      contentTransitionKey ?? statusName ?? "none"
-                    }
+                    ref={screenRef}
+                    key={screenKey}
+                    data-content-transition-key={screenKey}
                     className={clsx(
                       "flex w-full flex-col",
                       // my-auto centers a short player screen and collapses
