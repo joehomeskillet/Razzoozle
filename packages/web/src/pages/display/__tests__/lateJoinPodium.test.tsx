@@ -13,6 +13,7 @@ vi.mock("@razzoozle/web/features/game/contexts/socket-context", async () => {
 vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key }) }))
 vi.mock("@tanstack/react-router", () => ({
   createFileRoute: () => (options: unknown) => options,
+  useNavigate: () => vi.fn(),
   useSearch: () => ({}),
 }))
 vi.mock("@razzoozle/web/experiences/shared/celebration/ConfettiAdapter", () => ({
