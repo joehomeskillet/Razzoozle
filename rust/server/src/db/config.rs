@@ -1,24 +1,59 @@
-use crate::config::resolve_secret;
+use crate::config::{resolve_secret, SecretError};
 use crate::socket::manager::plugins::is_generic_safe_id;
 use crate::socket::manager::theme::decode_base64;
+use sqlx::postgres::PgPoolOptions;
 use sqlx::PgPool;
 use std::fs;
 use std::path::Path;
+use std::time::{Duration, Instant};
+
+/// How long a request waits for a connection. A login needs two reads and the
+/// client gives up after 8 s.
+const ACQUIRE_TIMEOUT: Duration = Duration::from_secs(3);
+/// How long a start waits for a database that is still coming up.
+const STARTUP_TIMEOUT: Duration = Duration::from_secs(30);
 
 pub async fn create_pool() -> Option<PgPool> {
-    match resolve_secret("DATABASE_URL") {
-        Ok(Some(url)) => Some(
-            sqlx::PgPool::connect(&url)
-                .await
-                .expect("Failed to connect to DATABASE_URL"),
-        ),
-        Ok(None) => None,
-        Err(crate::config::SecretError::Conflict(v)) => {
+    let required = std::env::var("REQUIRE_DATABASE").as_deref() == Ok("1");
+    let url = match resolve_secret("DATABASE_URL") {
+        Err(SecretError::Conflict(v)) => {
             panic!("Configuration error: {} and {}_FILE both set", v, v);
         }
+        Ok(url) if required && url.as_deref().unwrap_or("").trim().is_empty() => {
+            panic!("Configuration error: REQUIRE_DATABASE=1 but DATABASE_URL is missing or empty");
+        }
+        Err(e) if required => {
+            panic!(
+                "Configuration error: REQUIRE_DATABASE=1 but DATABASE_URL cannot be resolved: {}",
+                e
+            );
+        }
+        Ok(url) => url?,
         Err(e) => {
             eprintln!("Warning resolving DATABASE_URL: {}", e);
-            None
+            return None;
+        }
+    };
+    Some(
+        connect_pool(&url)
+            .await
+            .expect("Failed to connect to DATABASE_URL"),
+    )
+}
+
+/// The pool gives up after `ACQUIRE_TIMEOUT` on its first connection too, so a
+/// start repeats that until `STARTUP_TIMEOUT`. Other errors end it at once.
+async fn connect_pool(url: &str) -> Result<PgPool, sqlx::Error> {
+    let deadline = Instant::now() + STARTUP_TIMEOUT;
+    loop {
+        let pool = PgPoolOptions::new()
+            .max_connections(10)
+            .acquire_timeout(ACQUIRE_TIMEOUT)
+            .connect(url)
+            .await;
+        match pool {
+            Err(sqlx::Error::PoolTimedOut) if Instant::now() < deadline => {}
+            result => return result,
         }
     }
 }
@@ -326,6 +361,19 @@ pub async fn get_game_config(
     row.unwrap_or((
         None, None, None, None, None, None, None, None, None, None, None, None, None,
     ))
+}
+
+/// Whether the lobby is closed for new players. Unlike `get_game_config` this
+/// reports a failed read, so a database error cannot pass as an open lobby.
+pub async fn get_join_locked(pool: &Option<PgPool>) -> Result<bool, sqlx::Error> {
+    let Some(pool) = pool else {
+        return Ok(false);
+    };
+    let row: Option<Option<bool>> =
+        sqlx::query_scalar("SELECT join_locked FROM games_config WHERE id = 1")
+            .fetch_optional(pool)
+            .await?;
+    Ok(row.flatten().unwrap_or(false))
 }
 
 /// Update game config with a partial patch. Deep-merges into existing row.
@@ -645,6 +693,27 @@ pub async fn delete_installed_plugin(pool: &Option<PgPool>, id: &str) -> Result<
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A host restart may bring PostgreSQL up after the app. The short acquire
+    /// timeout must not shorten that wait.
+    #[tokio::test]
+    async fn connect_pool_keeps_waiting_for_a_database_that_starts_late() {
+        let free = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = free.local_addr().unwrap();
+        drop(free);
+        let url = format!("postgres://u:p@{address}/db");
+        let database = async {
+            tokio::time::sleep(ACQUIRE_TIMEOUT + Duration::from_secs(1)).await;
+            let listener = tokio::net::TcpListener::bind(address).await.unwrap();
+            listener.accept().await.unwrap();
+        };
+        tokio::select! {
+            result = connect_pool(&url) => panic!("gave up early: {:?}", result.err()),
+            reached = tokio::time::timeout(Duration::from_secs(12), database) => {
+                reached.expect("the start must reach the late database");
+            }
+        }
+    }
 
     // Pattern mirrors rust/server/src/db/classes.rs (`mutations_without_pool_return_err`
     // / `get_queries_without_pool_return_empty`): exercise the REAL functions'

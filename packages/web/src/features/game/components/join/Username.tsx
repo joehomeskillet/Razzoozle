@@ -40,6 +40,7 @@ const CLASS_JOIN_REASON_KEYS = new Set([
   "errors:game.expired",
   "errors:game.invalidPayload",
   "errors:game.playerAlreadyConnected",
+  "errors:game.serverBusy",
   "errors:auth.usernameTooShort",
   "errors:auth.usernameTooLong",
   "errors:avatar.tooLarge",

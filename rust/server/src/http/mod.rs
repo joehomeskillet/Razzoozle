@@ -197,6 +197,8 @@ pub(crate) async fn handle_livez() -> Json<LivenessResponse> {
     })
 }
 
+const READYZ_DB_TIMEOUT: std::time::Duration = std::time::Duration::from_millis(1500);
+
 /// Readiness probe: process is alive AND ready to handle requests.
 /// Checks DB connectivity if configured.
 /// Returns 200 if ready, 503 Service Unavailable if not ready (e.g., DB unreachable).
@@ -205,31 +207,30 @@ pub(crate) async fn handle_readyz(
 ) -> Result<Json<ReadinessResponse>, StatusCode> {
     let timestamp = chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true);
 
-    // If DB pool exists, perform a simple connectivity check.
+    // If DB pool exists, check connectivity and that all migrations have been applied (DCK-05).
+    // Both share one budget below the 2 s limit of `cli::execute_healthcheck`.
     let db_status = if let Some(ref pool) = state.db_pool {
-        match sqlx::query_scalar::<_, i64>("SELECT 1::bigint")
-            .fetch_one(pool)
+        let check = async {
+            sqlx::query_scalar::<_, i64>("SELECT 1::bigint")
+                .fetch_one(pool)
+                .await
+                .map_err(|e| format!("database not reachable: {}", e))?;
+            crate::migrate::check_migrations_applied(pool)
+                .await
+                .map_err(|e| format!("migrations not fully applied: {}", e))
+        };
+        let result = tokio::time::timeout(READYZ_DB_TIMEOUT, check)
             .await
-        {
-            Ok(_) => Some("connected".to_string()),
-            Err(_) => {
-                // DB not reachable: return 503 Service Unavailable
-                return Err(StatusCode::SERVICE_UNAVAILABLE);
-            }
+            .unwrap_or_else(|_| Err("database check timed out".to_string()));
+        if let Err(e) = result {
+            tracing::warn!("readyz: {}", e);
+            return Err(StatusCode::SERVICE_UNAVAILABLE);
         }
+        Some("connected".to_string())
     } else {
         // No DB configured; readiness is OK (file-mode or standalone).
         None
     };
-
-    // DCK-05: Check if all migrations have been applied (if DB is configured).
-    if let Some(ref pool) = state.db_pool {
-        if let Err(e) = crate::migrate::check_migrations_applied(pool).await {
-            tracing::warn!("readyz: migrations not fully applied: {}", e);
-            // Migrations incomplete: return 503 Service Unavailable
-            return Err(StatusCode::SERVICE_UNAVAILABLE);
-        }
-    }
 
     Ok(Json(ReadinessResponse {
         status: "ready".to_string(),
@@ -458,6 +459,30 @@ mod tests_health {
             !response.build_sha.is_empty(),
             "build_sha must never be empty"
         );
+    }
+
+    /// The container probe gives up after 2 s, so a silent database must not hold
+    /// /readyz for the whole pool timeout.
+    #[tokio::test]
+    async fn test_handle_readyz_reports_a_silent_database_in_time() {
+        // Bound but never accepted: the connection opens and stays silent.
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("postgres://u:p@{}/db", listener.local_addr().unwrap());
+        let state = AppState {
+            registry: Arc::new(RwLock::new(
+                GameRegistry::new(&None, empty_test_quiz()).await,
+            )),
+            db_pool: Some(sqlx::PgPool::connect_lazy(&url).unwrap()),
+            io: socketioxide::SocketIo::builder().build_layer().1,
+        };
+
+        let result = tokio::time::timeout(
+            std::time::Duration::from_secs(2),
+            handle_readyz(axum::extract::State(state)),
+        )
+        .await
+        .expect("readyz must answer before the container probe gives up");
+        assert_eq!(result.unwrap_err(), StatusCode::SERVICE_UNAVAILABLE);
     }
 
     fn empty_test_quiz() -> razzoozle_protocol::quizz::Quizz {
