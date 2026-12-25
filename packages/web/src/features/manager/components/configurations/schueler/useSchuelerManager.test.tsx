@@ -194,6 +194,99 @@ describe("useSchuelerManager PIN dialog & listener hygiene", () => {
     expect(manager().pinView?.studentName).toBe("Mia Neu")
   })
 
+  it("applies an older STUDENT_CREATED only to the list and keeps the requested pin name", async () => {
+    const manager = await mountHook(() => useSchuelerManager())
+    await reply(EVENTS.CLASS.ALL_STUDENTS_DATA, {
+      students: [
+        {
+          id: 1,
+          displayName: "Ada Example",
+          firstName: "Ada",
+          lastName: "Example",
+          classes: [],
+        },
+        {
+          id: 2,
+          displayName: "Lin Example",
+          firstName: "Lin",
+          lastName: "Example",
+          classes: [],
+        },
+      ],
+    })
+
+    await act(async () => manager().handleCreateStudent("Mia", "Alt"))
+    await act(async () => manager().handleShowPin(2))
+    await reply(EVENTS.CLASS.ALL_STUDENTS_DATA, {
+      students: [
+        {
+          id: 2,
+          displayName: "Renamed",
+          firstName: "Renamed",
+          lastName: "Person",
+          classes: [],
+        },
+      ],
+    })
+    await reply(EVENTS.CLASS.STUDENT_CREATED, {
+      id: 3,
+      displayName: "Mia Alt",
+      firstName: "Mia",
+      lastName: "Alt",
+      pin: "🐸🐵🐔🐧",
+      labels: ["Frog", "Monkey", "Chicken", "Penguin"],
+      classes: [],
+    })
+
+    expect(manager().allStudents.some((student) => student.id === 3)).toBe(true)
+    expect(manager().pinView).toBeNull()
+
+    await reply(EVENTS.CLASS.STUDENT_PIN_DATA, {
+      studentId: 2,
+      pin: "🐶🐱🐭🐹",
+      labels: ["Dog", "Cat", "Mouse", "Hamster"],
+    })
+    expect(manager().pinView?.studentId).toBe(2)
+    expect(manager().pinView?.pin).toBe("🐶🐱🐭🐹")
+    expect(manager().pinView?.studentName).toBe("Lin Example")
+  })
+
+  it("keeps the created student's name after a later list update replaces them", async () => {
+    const manager = await mountHook(() => useSchuelerManager())
+    await reply(EVENTS.CLASS.ALL_STUDENTS_DATA, {
+      students: [
+        {
+          id: 2,
+          displayName: "Lin Example",
+          firstName: "Lin",
+          lastName: "Example",
+          classes: [],
+        },
+      ],
+    })
+    await act(async () => manager().handleShowPin(2))
+    await act(async () => manager().handleCreateStudent("Mia", "Neu"))
+    await reply(EVENTS.CLASS.STUDENT_CREATED, {
+      id: 3,
+      displayName: "Mia Neu",
+      firstName: "Mia",
+      lastName: "Neu",
+      pin: "🐸🐵🐔🐧",
+      labels: ["Frog", "Monkey", "Chicken", "Penguin"],
+      classes: [],
+    })
+    await reply(EVENTS.CLASS.ALL_STUDENTS_DATA, { students: [] })
+    await reply(EVENTS.CLASS.STUDENT_PIN_DATA, {
+      studentId: 2,
+      pin: "🐶🐱🐭🐹",
+      labels: ["Dog", "Cat", "Mouse", "Hamster"],
+    })
+
+    expect(manager().pinView?.studentId).toBe(3)
+    expect(manager().pinView?.pin).toBe("🐸🐵🐔🐧")
+    expect(manager().pinView?.studentName).toBe("Mia Neu")
+  })
+
   it("shows the regenerated PIN even if the PIN dialog was closed meanwhile", async () => {
     const manager = await mountHook(() => useSchuelerManager())
     await act(async () => manager().setPendingRegenPin({ studentId: 4 }))

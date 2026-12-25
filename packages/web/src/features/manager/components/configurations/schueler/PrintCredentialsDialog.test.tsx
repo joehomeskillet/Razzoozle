@@ -1,9 +1,11 @@
 import { EVENTS } from "@razzoozle/common/constants"
 import type { DomElement } from "@razzoozle/web/experiences/shared/test-utils/dom-shim"
 import common from "@razzoozle/web/locales/en/common.json"
+import errors from "@razzoozle/web/locales/en/errors.json"
 import manager from "@razzoozle/web/locales/en/manager.json"
 import { createInstance } from "i18next"
-import type { ReactNode } from "react"
+import { act, type ReactNode } from "react"
+import toast from "react-hot-toast"
 import { renderToStaticMarkup } from "react-dom/server"
 import { I18nextProvider } from "react-i18next"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
@@ -54,6 +56,9 @@ vi.mock("@radix-ui/react-dialog", () => ({
     <h2 {...props}>{children}</h2>
   ),
   Close: ({ children }: { children: ReactNode }) => <>{children}</>,
+}))
+vi.mock("react-hot-toast", () => ({
+  default: { error: vi.fn(), success: vi.fn() },
 }))
 vi.mock("@radix-ui/react-select", () => ({
   Root: ({ children }: { children: ReactNode }) => <>{children}</>,
@@ -120,7 +125,7 @@ vi.mock(
 const i18n = createInstance()
 await i18n.init({
   lng: "en",
-  resources: { en: { manager, common } },
+  resources: { en: { manager, common, errors } },
   interpolation: { escapeValue: false },
 })
 const render = (node: ReactNode) =>
@@ -206,7 +211,8 @@ describe("printed credentials", () => {
   describe("loading lifecycle on error and disconnect/reconnect", () => {
     afterEach(resetHarness)
 
-    it("resets the loading state on CLASS.ERROR", async () => {
+    it("keeps loading on a foreign CLASS.ERROR and stops with an error after 15 seconds", async () => {
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] })
       const container = await mount(
         <I18nextProvider i18n={i18n}>
           <PrintCredentialsDialog
@@ -220,12 +226,51 @@ describe("printed credentials", () => {
 
       expect(sent(EVENTS.CLASS.GET_PINS)).toEqual([{ classId: 1 }])
       expect(collectText(container)).toContain("Loading...")
-      expect(isButtonDisabled(findButtonByText(container, "Print credentials"))).toBe(true)
 
       await reply(EVENTS.CLASS.ERROR, "errors:class.studentPinFailed")
+      await act(async () => {
+        vi.advanceTimersByTime(14_999)
+      })
+
+      expect(collectText(container)).toContain("Loading...")
+      expect(toast.error).not.toHaveBeenCalled()
+      expect(isButtonDisabled(findButtonByText(container, "Print credentials"))).toBe(true)
+
+      await act(async () => {
+        vi.advanceTimersByTime(1)
+      })
 
       expect(collectText(container)).not.toContain("Loading...")
+      expect(toast.error).toHaveBeenCalledExactlyOnceWith(
+        "The server did not respond. Check the current state.",
+      )
       expect(isButtonDisabled(findButtonByText(container, "Print credentials"))).toBe(true)
+    })
+
+    it("stops loading when pins arrive and does not time out afterwards", async () => {
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] })
+      const container = await mount(
+        <I18nextProvider i18n={i18n}>
+          <PrintCredentialsDialog
+            open
+            onOpenChange={vi.fn()}
+            students={students}
+            classes={[classroom]}
+          />
+        </I18nextProvider>,
+      )
+
+      await reply(EVENTS.CLASS.PINS_DATA, {
+        classId: 1,
+        pins: [{ studentId: 1, pin: "🐱🕷️✈️🐶", active: true }],
+      })
+      expect(collectText(container)).not.toContain("Loading...")
+
+      await act(async () => {
+        vi.advanceTimersByTime(15_000)
+      })
+      expect(toast.error).not.toHaveBeenCalled()
+      expect(isButtonDisabled(findButtonByText(container, "Print credentials"))).toBe(false)
     })
 
     it("resets the loading state on disconnect and reloads pins on reconnect", async () => {

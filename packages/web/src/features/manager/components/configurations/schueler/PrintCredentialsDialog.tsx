@@ -3,13 +3,14 @@ import { popoverContentClass, popoverItemClass } from "@razzoozle/web/components
 import Button from "@razzoozle/web/components/Button"
 import Radio from "@razzoozle/web/components/Radio"
 import { useTranslation } from "react-i18next"
-import { useCallback, useEffect, useId, useMemo, useState } from "react"
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react"
 import { createPortal } from "react-dom"
 import type { SchuelerStudent, StudentClassRef } from "./useSchuelerManager"
 import * as Select from "@radix-ui/react-select"
 import { Check, ChevronDown } from "lucide-react"
 import { useEvent, useSocket } from "@razzoozle/web/features/game/contexts/socket-context"
 import { EVENTS } from "@razzoozle/common/constants"
+import toast from "react-hot-toast"
 import PrintSheets from "./PrintSheets"
 import PrintSummary from "./PrintSummary"
 
@@ -20,6 +21,8 @@ type PrintPinEntry = {
 }
 
 type PrintPinsData = { classId: number; pins: PrintPinEntry[] }
+
+const PRINT_PINS_TIMEOUT_MS = 15_000
 
 interface PrintCredentialsDialogProps {
   open: boolean
@@ -45,6 +48,13 @@ const PrintCredentialsDialog = ({
   // Local pin store for print dialog only — unicast PINS_DATA, not global STUDENT_PIN_DATA
   const [printPinData, setPrintPinData] = useState<PrintPinsData | null>(null)
   const [isLoadingPins, setIsLoadingPins] = useState(false)
+  const pinsTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const clearPinsTimeout = useCallback(() => {
+    if (pinsTimeoutRef.current !== null) {
+      clearTimeout(pinsTimeoutRef.current)
+      pinsTimeoutRef.current = null
+    }
+  }, [])
 
   // Classes with students
   const classesWithStudents = useMemo(() => {
@@ -62,30 +72,31 @@ const PrintCredentialsDialog = ({
     EVENTS.CLASS.PINS_DATA,
     useCallback((data: PrintPinsData) => {
       if (open && data.classId === classId) {
+        clearPinsTimeout()
         setPrintPinData(data)
         setIsLoadingPins(false)
       }
-    }, [open, classId]),
+    }, [open, classId, clearPinsTimeout]),
   )
 
-  useEvent(
-    EVENTS.CLASS.ERROR,
-    useCallback(() => {
-      setIsLoadingPins(false)
-    }, []),
-  )
-
-  // Single batch request on class selection (no per-student STUDENT_PIN loop).
-  // isConnected drops on disconnect (resets loading) and re-requests on reconnect.
+  // Loading ends on the matching reply, on disconnect, or after 15s.
+  // A CLASS.ERROR from another action is not a reply to this request.
   useEffect(() => {
     setPrintPinData(null)
+    clearPinsTimeout()
     if (!open || classId === undefined || !isConnected) {
       setIsLoadingPins(false)
       return
     }
     setIsLoadingPins(true)
     socket.emit(EVENTS.CLASS.GET_PINS, { classId })
-  }, [open, classId, isConnected, socket])
+    pinsTimeoutRef.current = setTimeout(() => {
+      pinsTimeoutRef.current = null
+      setIsLoadingPins(false)
+      toast.error(t("errors:connection.timeout"))
+    }, PRINT_PINS_TIMEOUT_MS)
+    return () => clearPinsTimeout()
+  }, [open, classId, isConnected, socket, t, clearPinsTimeout])
 
   const pinMap = useMemo(() => {
     const pins = printPinData?.classId === classId ? printPinData?.pins : undefined
