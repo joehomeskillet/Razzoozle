@@ -52,7 +52,8 @@
     "passwordNotConfigured": "Mot de passe manager non configuré",
     "simModeDisabled": "Le mode simulation n'est pas activé sur le serveur",
     "simWindowOpen": "Tu ne peux ajouter des bots que dans le salon ou entre les questions, pas pendant qu'une question est ouverte",
-    "saveFailed": "Impossible d’enregistrer les paramètres."
+    "saveFailed": "Impossible d’enregistrer les paramètres.",
+    "logoutUnconfirmed": "Vous avez été déconnecté sur cet appareil. Le serveur n’a pas confirmé la révocation de votre session."
   },
   "notFound": {
     "back": "Retour à l'accueil",
@@ -266,7 +267,11 @@
     "testFailed": "Impossible de se connecter au fournisseur d'IA.",
     "saveFailed": "Impossible d'enregistrer les paramètres IA.",
     "unsupported": "Cette fonction n'est pas prise en charge par le fournisseur sélectionné.",
-    "unsupportedType": "L'IA ne peut pas générer de questions de ce type."
+    "unsupportedType": "L'IA ne peut pas générer de questions de ce type.",
+    "userKeysUnavailable": "Les clés IA personnelles ne sont pas configurées sur cette instance.",
+    "userKeyOperationFailed": "Le traitement de tes clés IA a échoué. Réessaie.",
+    "invalidUserKeyProvider": "Choisis un fournisseur d’IA valide.",
+    "invalidUserKey": "Saisis une clé API de 1 à 400 caractères."
   },
   "back": "Retour à l'accueil",
   "detail": {
@@ -274,7 +279,10 @@
   },
   "connection": {
     "lost": "Connexion perdue — tentative de reconnexion",
-    "restored": "Connexion rétablie"
+    "restored": "Connexion rétablie",
+    "timeout": "Le serveur n’a pas répondu. Vérifie l’état actuel.",
+    "interrupted": "Connexion interrompue. Vérifie l’état actuel après la reconnexion.",
+    "offline": "Pas de connexion. Réessaie après la reconnexion."
   },
   "label": {
     "nameExists": "Une étiquette avec ce nom existe déjà.",

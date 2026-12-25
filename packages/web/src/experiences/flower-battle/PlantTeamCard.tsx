@@ -95,7 +95,10 @@ const safeActiveEffects = (
 }
 
 export interface PlantTeamCardProps {
-  /** Teamname (zugleich stabiler Team-Identifier, kein eigener id-Feld). */
+  /**
+   * Teamname (zugleich stabiler Team-Identifier, kein eigener id-Feld). Der
+   * Server sendet hier die Team-ID (`red`, …); sichtbar wird sie uebersetzt.
+   */
   teamName: string
   /** Team-Key fuer die Farbe (`red` / `blue` / `green` / `yellow`). */
   teamKey: string
@@ -165,7 +168,10 @@ export const PlantTeamCard = ({
 
   const safeKey = resolveTeamKey(teamKey)
   const dotClass = teamDot(safeKey) ?? "bg-team-red"
-  const displayName = trimDisplayName(teamName)
+  const rawName = trimDisplayName(teamName)
+  const displayName = (TEAMS as readonly string[]).includes(rawName)
+    ? t(`game:teams.${rawName}`, { defaultValue: rawName })
+    : rawName
   const safeStage = safeGrowth(growthStage)
   const safeStageTarget = growthTargetOf(PLANT_TEAM_CARD_MAX_GROWTH)
   const safeSunPoints = safeSun(sunPoints)
@@ -199,7 +205,7 @@ export const PlantTeamCard = ({
     <div
       data-testid="plant-team-card"
       data-team-key={safeKey}
-      data-team-name={displayName}
+      data-team-name={rawName}
       role="group"
       aria-label={t("flowerBattlePresenter.plantCard.ariaLabel", {
         name: displayName,

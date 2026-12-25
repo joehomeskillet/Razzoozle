@@ -44,7 +44,8 @@ for (const group of order) {
     const token = tokensObj[key]
     if (typeof token !== 'object' || !token.$value) continue
 
-    const cssVar = `--${toKebab(group)}-${toKebab(key)}`
+    const prefix = group === 'fields' ? 'color-field' : toKebab(group) // as in build-tokens.mjs
+    const cssVar = `--${prefix}-${toKebab(key)}`
     const val = String(token.$value).replace(/\|/g, '\\|')
     const type = token.$type || 'string'
     const desc = (token.$description || '-').replace(/\|/g, '\\|')

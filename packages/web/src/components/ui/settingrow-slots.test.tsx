@@ -543,51 +543,77 @@ describe("ToggleField — Settings Grid Layout", () => {
   })
 })
 
-describe("ToggleField — accessible name and touch target", () => {
-  const base = { label: "Dark Mode", checked: false, onChange: () => {} }
-  const tagOf = (markup: string, tag: string) =>
-    markup.match(new RegExp(`<${tag}[^>]*>`))?.[0] ?? ""
-  const attr = (tag: string, name: string) =>
-    tag.match(new RegExp(` ${name}="([^"]*)"`))?.[1]
+// The 44px hit area needs real layout: see e2e/console-primitives.spec.ts.
+describe("ToggleField — Accessible name and label", () => {
+  const attr = (tag: string | undefined, name: string) =>
+    new RegExp(` ${name}="([^"]*)"`).exec(tag ?? "")?.[1]
 
-  it("names the switch through its label even without an id prop", async () => {
-    const markup = await renderToggleField(base)
-    const label = tagOf(markup, "label")
-    const button = tagOf(markup, "button")
+  const parse = (markup: string) => ({
+    label: /<label[^>]*>/.exec(markup)?.[0],
+    button: /<button[^>]*>/.exec(markup)?.[0],
+  })
+
+  it("names the switch through its label without an id prop", async () => {
+    const markup = await renderToggleField({
+      label: "Dark Mode",
+      description: "Enable dark theme",
+      checked: false,
+      onChange: () => {},
+    })
+    const { label, button } = parse(markup)
 
     expect(attr(label, "id")).toBeTruthy()
     expect(attr(button, "aria-labelledby")).toBe(attr(label, "id"))
-    // A label click reaches the switch.
+    // Clicking the label toggles the switch.
     expect(attr(button, "id")).toBeTruthy()
     expect(attr(label, "for")).toBe(attr(button, "id"))
+    expect(markup).toContain(`<p id="${attr(button, "aria-describedby")}"`)
   })
 
-  it("keeps the ids derived from the id prop", async () => {
-    const markup = await renderToggleField({ ...base, id: "dark", description: "Help" })
-    const button = tagOf(markup, "button")
+  it("keeps ids derived from the id prop", async () => {
+    const { label, button } = parse(
+      await renderToggleField({
+        label: "Dark Mode",
+        description: "Help",
+        checked: false,
+        onChange: () => {},
+        id: "dark-mode",
+      }),
+    )
 
-    expect(attr(button, "aria-labelledby")).toBe("dark-title")
-    expect(attr(button, "aria-describedby")).toBe("dark-desc")
+    expect(attr(label, "id")).toBe("dark-mode-title")
+    expect(attr(button, "aria-labelledby")).toBe("dark-mode-title")
+    expect(attr(button, "aria-describedby")).toBe("dark-mode-desc")
   })
 
-  it("shows the disabled reason and describes the switch with it only while disabled", async () => {
-    const reason = { disabledReason: "Admin access required" }
-    const locked = await renderToggleField({ ...base, ...reason, disabled: true })
-    const reasonId = attr(tagOf(locked, "button"), "aria-describedby")
+  it("shows the reason next to a disabled switch and describes it", async () => {
+    const markup = await renderToggleField({
+      label: "Protected Setting",
+      checked: false,
+      onChange: () => {},
+      disabled: true,
+      disabledReason: "Admin access required",
+    })
+    const reasonId = attr(parse(markup).button, "aria-describedby")
 
     expect(reasonId).toBeTruthy()
-    // Visible text: touch devices have neither a tooltip nor hover.
-    const reasonTag = locked.match(new RegExp(`<p id="${reasonId}"[^>]*>(?=Admin access required</p>)`))?.[0]
-    expect(reasonTag).toBeTruthy()
-    expect(attr(reasonTag ?? "", "class")).not.toContain("sr-only")
-    expect(await renderToggleField({ ...base, ...reason })).not.toContain("Admin access required")
+    const reason = new RegExp(
+      `<span id="${reasonId}" class="([^"]*)">Admin access required</span>`,
+    ).exec(markup)
+    expect(reason).not.toBeNull()
+    // Visible, and not dimmed along with the switch.
+    expect(reason?.[1]).not.toContain("sr-only")
+    expect(markup.match(/opacity-50/g)).toHaveLength(2)
   })
 
-  it("extends the 28px track to a 44px touch target", async () => {
-    const classes = attr(tagOf(await renderToggleField(base), "button"), "class")
-
-    expect(classes).toContain("before:absolute")
-    expect(classes).toContain("before:-inset-y-2")
+  it("omits the disabled reason for an enabled switch", async () => {
+    const markup = await renderToggleField({
+      label: "Protected Setting",
+      checked: false,
+      onChange: () => {},
+      disabledReason: "Admin access required",
+    })
+    expect(markup).not.toContain("Admin access required")
   })
 })
 

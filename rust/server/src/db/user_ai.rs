@@ -4,34 +4,41 @@
 //! encrypted at rest with pgp_sym_encrypt and stored in user_ai_keys. The encryption
 //! passphrase comes from env AI_KEY_ENCRYPTION_KEY — if unset, all operations fail loudly.
 
-use sqlx::PgPool;
+use sqlx::{PgExecutor, PgPool};
+use std::{collections::BTreeMap, env::VarError};
+
+pub type UserKeyStatus = BTreeMap<String, bool>;
+pub const USER_KEY_OPERATION_FAILED: &str = "errors:ai.userKeyOperationFailed";
 
 /// Get the encryption passphrase from env AI_KEY_ENCRYPTION_KEY.
 /// Returns Err if unset or empty — fail loud, never store unencrypted.
-fn get_encryption_key() -> Result<String, String> {
-    std::env::var("AI_KEY_ENCRYPTION_KEY")
-        .map_err(|_| {
-            "AI_KEY_ENCRYPTION_KEY not set; cannot encrypt/decrypt user AI keys".to_string()
-        })
-        .and_then(|key| {
-            if key.trim().is_empty() {
-                Err("AI_KEY_ENCRYPTION_KEY is empty".to_string())
-            } else {
-                Ok(key)
-            }
-        })
+pub(crate) fn get_encryption_key() -> Result<String, &'static str> {
+    validate_encryption_key(std::env::var("AI_KEY_ENCRYPTION_KEY"))
+}
+
+fn validate_encryption_key(value: Result<String, VarError>) -> Result<String, &'static str> {
+    match value {
+        Ok(key) if !key.trim().is_empty() => Ok(key),
+        _ => Err("errors:ai.userKeysUnavailable"),
+    }
+}
+
+fn database_error(error: sqlx::Error) -> &'static str {
+    tracing::error!(%error, "User AI key database operation failed");
+    USER_KEY_OPERATION_FAILED
 }
 
 /// Set or update a user's API key for a provider.
-/// Encrypts the plaintext key using pgp_sym_encrypt with passphrase from env.
-/// Returns Err if passphrase is unset or if any DB operation fails.
+/// Encrypts the plaintext key using pgp_sym_encrypt with the instance passphrase.
+/// Returns the key status from the same transaction.
 pub async fn set_user_ai_key(
     pool: &PgPool,
     user_id: i64,
     provider_id: &str,
     key_plain: &str,
-) -> Result<(), String> {
-    let passphrase = get_encryption_key()?;
+    passphrase: &str,
+) -> Result<UserKeyStatus, &'static str> {
+    let mut transaction = pool.begin().await.map_err(database_error)?;
 
     sqlx::query(
         "INSERT INTO user_ai_keys (user_id, provider_id, key_encrypted, updated_at) \
@@ -42,12 +49,14 @@ pub async fn set_user_ai_key(
     .bind(user_id)
     .bind(provider_id)
     .bind(key_plain)
-    .bind(&passphrase)
-    .execute(pool)
+    .bind(passphrase)
+    .execute(&mut *transaction)
     .await
-    .map_err(|e| e.to_string())?;
+    .map_err(database_error)?;
 
-    Ok(())
+    let status = list_user_ai_key_status(&mut *transaction, user_id).await?;
+    transaction.commit().await.map_err(database_error)?;
+    Ok(status)
 }
 
 /// Get a user's decrypted API key for a provider.
@@ -76,20 +85,16 @@ pub async fn get_user_ai_key(
 }
 
 /// List all providers for which a user has configured a key.
-/// Returns Vec<(provider_id, configured)> where configured is always true (or keys are filtered out).
-/// Returns Err if passphrase is unset.
-pub async fn list_user_ai_key_status(
-    pool: &PgPool,
+pub async fn list_user_ai_key_status<'e>(
+    executor: impl PgExecutor<'e>,
     user_id: i64,
-) -> Result<Vec<(String, bool)>, String> {
-    let _passphrase = get_encryption_key()?;
-
+) -> Result<UserKeyStatus, &'static str> {
     let result =
         sqlx::query_as::<_, (String,)>("SELECT provider_id FROM user_ai_keys WHERE user_id = $1")
             .bind(user_id)
-            .fetch_all(pool)
+            .fetch_all(executor)
             .await
-            .map_err(|e| e.to_string())?;
+            .map_err(database_error)?;
 
     Ok(result
         .into_iter()
@@ -97,18 +102,41 @@ pub async fn list_user_ai_key_status(
         .collect())
 }
 
-/// Delete a user's API key for a provider.
+/// Delete a user's API key for a provider and return the status from that transaction.
 pub async fn delete_user_ai_key(
     pool: &PgPool,
     user_id: i64,
     provider_id: &str,
-) -> Result<(), String> {
+) -> Result<UserKeyStatus, &'static str> {
+    let mut transaction = pool.begin().await.map_err(database_error)?;
+
     sqlx::query("DELETE FROM user_ai_keys WHERE user_id = $1 AND provider_id = $2")
         .bind(user_id)
         .bind(provider_id)
-        .execute(pool)
+        .execute(&mut *transaction)
         .await
-        .map_err(|e| e.to_string())?;
+        .map_err(database_error)?;
 
-    Ok(())
+    let status = list_user_ai_key_status(&mut *transaction, user_id).await?;
+    transaction.commit().await.map_err(database_error)?;
+    Ok(status)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn missing_or_empty_encryption_key_returns_localization_key() {
+        for value in [
+            Err(VarError::NotPresent),
+            Ok(String::new()),
+            Ok("  ".into()),
+        ] {
+            assert_eq!(
+                validate_encryption_key(value),
+                Err("errors:ai.userKeysUnavailable")
+            );
+        }
+    }
 }

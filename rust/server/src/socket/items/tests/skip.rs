@@ -28,6 +28,7 @@ async fn wire_skip_consumes_inventory_and_marks_only_current_question() {
             constants::player::ITEM_APPLY,
             serde_json::json!({
                 "gameId": game_id,
+                "questionIndex": 0,
                 "itemId": "skip",
                 "playerToken": token,
             }),
@@ -79,7 +80,7 @@ async fn skip_blocks_answer_and_reconnect_reports_already_answered() {
     client
         .emit(
             constants::player::ITEM_APPLY,
-            serde_json::json!({"gameId": game_id, "itemId": "skip", "playerToken": token}),
+            serde_json::json!({"gameId": game_id, "questionIndex": 0, "itemId": "skip", "playerToken": token}),
         )
         .await;
     client
@@ -130,6 +131,7 @@ async fn second_skip_rejects_out_of_stock_without_extra_state_change() {
     );
     let payload = serde_json::json!({
         "gameId": game_id,
+        "questionIndex": 0,
         "itemId": "skip",
         "playerToken": token,
     });
@@ -153,5 +155,69 @@ async fn second_skip_rejects_out_of_stock_without_extra_state_change() {
             .len(),
         1
     );
+    server.abort();
+}
+
+/// An item tapped for an earlier question must not hit the one that is open now.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn late_items_do_not_touch_the_next_question() {
+    let (client, io, socket, server) = PollingSocketClient::connect().await;
+    let (registry, game_ref, game_id, token) = setup_game("client-a").await;
+    {
+        let mut game = game_ref.lock().unwrap();
+        game.add_player("other-socket".into(), "client-b".into(), "Bob".into(), None)
+            .unwrap();
+        game.players[1].team_id = Some("blue".into());
+        game.engine.players[1].team_id = Some("blue".into());
+        game.players[1].points = MAX_POINTS;
+        game.engine.players[1].points = MAX_POINTS;
+        game.engine.current_question_index = 1;
+    }
+    register(
+        &socket,
+        HandlerCtx {
+            registry,
+            io,
+            client_id: "client-a".into(),
+            db_pool: None,
+            session_token: None,
+            satellite_token: None,
+            user_cache: Arc::new(RwLock::new(None)),
+        },
+    );
+
+    for (item_id, target) in [("skip", None), ("push-down", Some("blue"))] {
+        client
+            .emit(
+                constants::player::ITEM_APPLY,
+                serde_json::json!({
+                    "gameId": game_id,
+                    "questionIndex": 0,
+                    "itemId": item_id,
+                    "targetTeamId": target,
+                    "playerToken": token,
+                }),
+            )
+            .await;
+        let events = client.poll_events().await;
+        assert!(
+            events.iter().any(|(event, payload)| {
+                event == constants::player::ITEM_RESULT
+                    && payload["itemId"] == item_id
+                    && payload["accepted"] == false
+            }),
+            "late {item_id} must be denied; events={events:?}"
+        );
+    }
+
+    let snapshot = game_to_snapshot(&game_ref.lock().unwrap());
+    let inventory = &snapshot["playerItemInventories"]["client-a"];
+    assert_eq!(inventory["skip"], 1);
+    assert_eq!(inventory["pushDown"], 1);
+    assert_eq!(
+        snapshot["pyramidSkippedQuestionByPlayer"],
+        serde_json::json!({})
+    );
+    assert_eq!(snapshot["pyramidPushDownSteps"], serde_json::json!({}));
     server.abort();
 }

@@ -864,7 +864,13 @@
       "submit": "投票",
       "status": {
         "selected": "已选择{{name}}",
-        "submitted": "投票已提交"
+        "sending": "发送中…",
+        "submitted": "投票已提交",
+        "rejected": "投票未被接受，请重试",
+        "expired": "时间到",
+        "awaiting": "等待确认…",
+        "unconfirmed": "未收到确认",
+        "error": "连接错误，请重新加载页面"
       },
       "options": {
         "fertilizer": {
@@ -895,7 +901,13 @@
       "submit": "确认",
       "status": {
         "selected": "已选择{{name}}",
-        "submitted": "目标已确认"
+        "sending": "发送中…",
+        "submitted": "目标已确认",
+        "rejected": "目标未被接受，请重试",
+        "expired": "时间到",
+        "awaiting": "等待确认…",
+        "unconfirmed": "未收到确认",
+        "error": "连接错误，请重新加载页面"
       },
       "shieldBadge": "已保护",
       "disabledReason": {
@@ -981,6 +993,10 @@
     "stufenLabel": "层数"
   },
   "pyramid": {
+    "targetPicker": {
+      "selectingTarget": "选择目标队伍",
+      "description": "选择要后退一级的队伍。"
+    },
     "confidence": {
       "title": "你们队有多大把握？",
       "description": "在攀登结算前选择低、中或高赌注。",

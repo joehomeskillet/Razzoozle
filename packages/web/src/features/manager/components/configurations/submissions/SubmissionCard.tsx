@@ -30,6 +30,8 @@ interface SubmissionCardProps {
   s: SubmissionMeta
   index: number
   reducedMotion: boolean | null
+  /** A moderation request is waiting for the server. */
+  busy: boolean
   previewId: string | null
   editingId: string | null
   editValue: string
@@ -61,6 +63,7 @@ const SubmissionCard = ({
   s,
   index,
   reducedMotion,
+  busy,
   previewId,
   editingId,
   editValue,
@@ -193,6 +196,7 @@ const SubmissionCard = ({
               variant="primary"
               size="sm"
               className="min-h-11"
+              disabled={busy}
               onClick={handleSaveEdit(s.id)}
             >
               {t("common:save")}
@@ -253,6 +257,7 @@ const SubmissionCard = ({
               size="sm"
               type="button"
               className="min-h-11 w-full p-3 font-medium"
+              disabled={busy}
               onClick={handleApproveToCatalog(s.id)}
             >
               {t("manager:catalog.approveToCatalog")}
@@ -270,6 +275,7 @@ const SubmissionCard = ({
                 type="button"
                 className="min-h-11 w-full p-3 font-medium"
                 classNameContent="w-full justify-between gap-2"
+                disabled={busy}
                 onClick={handleApprove(s.id, quizz.id)}
               >
                 <span className="min-w-0 truncate text-[var(--ink)]">
@@ -336,7 +342,12 @@ const SubmissionCard = ({
           <div className="flex flex-wrap gap-2">
             <AlertDialog
               trigger={
-                <Button variant="danger" size="sm" className="min-h-11">
+                <Button
+                  variant="danger"
+                  size="sm"
+                  className="min-h-11"
+                  disabled={busy}
+                >
                   {t("manager:submissions.reject")}
                 </Button>
               }

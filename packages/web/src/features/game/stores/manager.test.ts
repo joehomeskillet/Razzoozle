@@ -48,6 +48,37 @@ describe("useManagerStore", () => {
     vi.unstubAllGlobals()
   })
 
+  it("removes the token older builds left in localStorage", async () => {
+    const removeItem = vi.fn()
+    vi.stubGlobal("window", {
+      sessionStorage: {
+        getItem: () => JSON.stringify({ token: "tab-token", role: "admin" }),
+      },
+      localStorage: { removeItem },
+    })
+    vi.resetModules()
+    const fresh = await import("./manager")
+
+    expect(removeItem.mock.calls).toEqual([["razzoozle_auth_state"]])
+    expect(fresh.useManagerStore.getState().token).toBe("tab-token")
+  })
+
+  describe("lobby total", () => {
+    it("follows lobby snapshots and does not outlive a change of game", () => {
+      const store = useManagerStore.getState()
+      store.setGameId("game-1")
+      store.setTotalPlayers(6)
+      store.setStatus("SHOW_ROOM", { text: "waiting", totalPlayers: 4 })
+      expect(useManagerStore.getState().totalPlayers).toBe(4)
+
+      store.setStatus("SHOW_ROOM", { text: "waiting" })
+      expect(useManagerStore.getState().totalPlayers).toBe(4)
+
+      store.setGameId("game-2")
+      expect(useManagerStore.getState().totalPlayers).toBeNull()
+    })
+  })
+
   describe("reset()", () => {
     it("resets game state while preserving auth", () => {
       const store = useManagerStore.getState()
@@ -61,6 +92,7 @@ describe("useManagerStore", () => {
       store.setGameId("game-123")
       store.setInviteCode("invite-456")
       store.setPlayers([{ id: "p1", name: "Player 1" } as any])
+      store.setTotalPlayers(3)
       store.setPassword("game-password")
 
       // Verify initial state is set
@@ -83,6 +115,7 @@ describe("useManagerStore", () => {
       expect(stateAfterReset.inviteCode).toBeNull()
       expect(stateAfterReset.status).toBeNull()
       expect(stateAfterReset.players).toEqual([])
+      expect(stateAfterReset.totalPlayers).toBeNull()
       expect(stateAfterReset.password).toBeNull()
 
       // Verify auth state is preserved
