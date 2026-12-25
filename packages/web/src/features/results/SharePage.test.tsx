@@ -8,7 +8,8 @@ import {
   render as renderDom,
   setupDom,
 } from "@razzoozle/web/features/quizz/components/__tests__/editorHarness"
-import { describe, expect, it, vi } from "vitest"
+import { beforeEach, describe, expect, it, vi } from "vitest"
+import { act } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import SharePage, { shouldFireAwardReveal } from "./SharePage"
 
@@ -37,6 +38,7 @@ vi.mock("react-i18next", () => ({
   }),
 }))
 
+vi.mock("@tanstack/react-router", () => ({ useNavigate: () => vi.fn() }))
 vi.mock("@razzoozle/web/features/game/contexts/socket-context", async () => {
   const { socketContextMock } = await import(
     "@razzoozle/web/features/quizz/components/__tests__/editorHarness"
@@ -56,9 +58,23 @@ vi.mock("@razzoozle/web/features/game/components/TrophySticker", () => ({
 // __APP_VERSION__ is a vite `define` build-time global (see vite.config.ts) —
 // vitest.config.ts (the plain-node test runner) doesn't provide it. Stubbed
 // here only because Background.tsx (unrelated to this migration) reads it.
-vi.stubGlobal("__APP_VERSION__", "0.0.0-test")
+beforeEach(() => { vi.stubGlobal("__APP_VERSION__", "0.0.0-test") })
 
 const render = () => renderToStaticMarkup(<SharePage id="share-1" />)
+
+it("offers a way home after six seconds without a shared result", async () => {
+  vi.useFakeTimers()
+  setupDom()
+  try {
+    await renderDom(<SharePage id="share-1" />)
+    expect(hasText("common:home")).toBe(false)
+    await act(() => { vi.advanceTimersByTime(6000) })
+    expect(hasText("common:home")).toBe(true)
+  } finally {
+    cleanup()
+    vi.useRealTimers()
+  }
+})
 
 describe("SharePage (SSR regression, WP-KIT-14)", () => {
   it("renders the loading state without throwing (react-confetti's lazy+Suspense pattern is gone)", () => {

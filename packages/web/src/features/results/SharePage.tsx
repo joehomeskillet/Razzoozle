@@ -11,6 +11,7 @@ import { useThemeStore } from "@razzoozle/web/features/theme/store"
 import { safeHex } from "@razzoozle/web/features/game/utils/color"
 import { competitionRanks } from "@razzoozle/web/features/game/utils/rank"
 import useStickerExport from "@razzoozle/web/features/game/utils/useStickerExport"
+import { useNavigate } from "@tanstack/react-router"
 import clsx from "clsx"
 import { Share2, Sparkles } from "lucide-react"
 import { motion, useReducedMotion } from "motion/react"
@@ -143,6 +144,7 @@ const WinnerStickerButton = ({
 }
 
 const SharePage = ({ id }: Props) => {
+  const navigate = useNavigate()
   const { connect, isConnected, socket } = useSocket()
   const { t, i18n } = useTranslation()
   const reducedMotion = useReducedMotion()
@@ -253,11 +255,12 @@ const SharePage = ({ id }: Props) => {
 
   if (notFound) {
     return (
-      <Background field="cream">
-        <div className="z-10 mx-auto flex w-full max-w-md flex-col items-center gap-4 rounded-2xl bg-white p-8 text-center shadow-lg">
-          <p className="text-base font-semibold leading-relaxed text-gray-700">
+      <Background field="cream" scrollable>
+        <div className="z-10 mx-auto flex w-full max-w-md flex-col items-center gap-4 rounded-[var(--radius-theme)] border border-hairline bg-surface p-8 text-center shadow-[var(--shadow-flat)]">
+          <p role="alert" className="text-base font-semibold leading-relaxed text-field-ink">
             {t("results:share.notFound")}
           </p>
+          <Button onClick={() => navigate({ to: "/" })}>{t("common:home")}</Button>
         </div>
       </Background>
     )
@@ -306,7 +309,7 @@ const SharePage = ({ id }: Props) => {
           <p className="text-xs font-semibold tracking-wide uppercase text-[color:var(--color-field-ink)]/70">
             {t("results:share.title")}
           </p>
-          <h2 className="mt-1 text-3xl font-extrabold tracking-tight break-words hyphens-auto md:text-4xl lg:text-5xl">
+          <h2 className="mt-1 max-w-full text-3xl font-extrabold tracking-tight wrap-anywhere hyphens-auto md:text-4xl lg:text-5xl">
             {result.subject}
           </h2>
           <p className="mt-2 text-sm text-[color:var(--color-field-ink)]/80">
