@@ -532,6 +532,22 @@ it("keeps the word pairs across slides, a declined type change and a session end
   expect(editor.questions[0]).toMatchObject({ type: "type-answer", acceptedAnswers: ["Hund"] })
 })
 
+it("drops the save error of a word list once its questions are created", async () => {
+  await mount("/manager/quizz/quiz-1")
+  act(() => reply(EVENTS.QUIZZ.DATA, { ...quizz, questions: [question] }))
+  act(() => editor.updateQuestion(0, buildTypePatch(question, "vokabelliste")))
+  typeInto(WORD, "Hund")
+  typeInto(TRANSLATION, "chien")
+  act(pressSave)
+  const [message] = io.toast.error.mock.lastCall!
+  expect(hasText(message)).toBe(true)
+
+  press("quizz:vokabel.createQuestions")
+
+  expect(editor.currentQuestion).toMatchObject({ type: "type-answer", question: "Hund" })
+  expect(hasText(message)).toBe(false)
+})
+
 it("saves the limited answer time when Ctrl+S is pressed inside the field", async () => {
   await mount("/manager/quizz/quiz-1")
   act(() => reply(EVENTS.QUIZZ.DATA, { ...quizz, updatedAt: "v1" }))

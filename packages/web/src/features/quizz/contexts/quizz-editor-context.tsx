@@ -53,8 +53,9 @@ interface QuizzEditorContextType {
   /**
    * Replace one question with one or more complete questions in a single state
    * update. Selects the first replacement if the replaced question was
-   * selected, otherwise the selection stays on the same question. An empty list
-   * or an unknown id is a no-op.
+   * selected, otherwise the selection stays on the same question. The first
+   * replacement keeps the id, so a running media request still finds its
+   * target. An empty list or an unknown id is a no-op.
    */
   replaceQuestionWithMany: (_id: string, _questions: Question[]) => void
   /** Copy a question directly behind itself and select the copy. */
@@ -239,7 +240,10 @@ const QuizzEditorState = ({
       return
     }
 
-    const inserted = replacements.map(toQuestionWithId)
+    const inserted = replacements.map((question, index) => ({
+      ...question,
+      id: index === 0 ? id : uuid(),
+    }))
 
     setDeck((prev) => {
       const at = prev.questions.findIndex((q) => q.id === id)

@@ -138,9 +138,13 @@ function keptSolutions(current: CurrentQuestion, answerCount: number): number[] 
   return [...new Set(current.solutions)].filter((solution) => solution >= 0 && solution < answerCount)
 }
 
-/** Choice and true/false have exactly one correct answer. */
-function singleSolution(current: CurrentQuestion, answerCount: number): number[] {
-  return [keptSolutions(current, answerCount)[0] ?? 0]
+/**
+ * Choice and true/false have exactly one correct answer. Saving drops blank
+ * answers, so a marked answer with text goes before a marked blank one.
+ */
+function singleSolution(current: CurrentQuestion, answers: string[]): number[] {
+  const kept = keptSolutions(current, answers.length)
+  return [kept.find((solution) => answers[solution].trim() !== "") ?? kept[0] ?? 0]
 }
 
 function specificFields(
@@ -155,7 +159,7 @@ function specificFields(
       return {
         type: "boolean",
         answers: [...labels],
-        solutions: singleSolution(current, labels.length),
+        solutions: singleSolution(current, labels),
       }
     case "slider": {
       const min = numberOr(current.min, 0)
@@ -245,7 +249,7 @@ function specificFields(
       return {
         type: "choice",
         answers,
-        solutions: singleSolution(current, answers.length),
+        solutions: singleSolution(current, answers),
       }
     }
   }

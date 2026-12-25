@@ -13,12 +13,13 @@ const EMPTY_DRAFT: VokabelDraft = {
 /**
  * Build the type-answer questions that replace one vocabulary list.
  * Neighbours stay untouched because the caller swaps this id in one update.
+ * The list has one medium at most; it goes to the first question.
  */
 export function planVokabelReplacement(
   id: string,
   rows: VokabelDraft["rows"],
   direction: VokabelDraft["direction"],
-  settings: Pick<Question, "cooldown" | "time" | "bonus" | "practice">,
+  settings: Pick<Question, "cooldown" | "time" | "bonus" | "practice" | "media">,
 ): { id: string; questions: Question[] } | null {
   const questions: Question[] = []
 
@@ -37,6 +38,7 @@ export function planVokabelReplacement(
       time: settings.time,
       bonus: settings.bonus,
       practice: settings.practice,
+      media: questions.length === 0 ? settings.media : undefined,
     })
   }
 

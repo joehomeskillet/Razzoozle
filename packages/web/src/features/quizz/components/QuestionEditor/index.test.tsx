@@ -15,7 +15,7 @@ import {
 } from "@razzoozle/web/features/quizz/components/__tests__/editorHarness"
 import { buildTypePatch } from "@razzoozle/web/features/quizz/questionTypeTransition"
 import type { ReactNode } from "react"
-import { afterEach, beforeEach, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import QuestionEditor from "."
 
@@ -68,5 +68,81 @@ it("keeps a running image generation while the question is a word list", () => {
   expect(editor.currentQuestion.media).toEqual({
     type: "image",
     url: "/media/igel.webp",
+  })
+})
+
+describe("media requested before the word list becomes questions", () => {
+  const typeInto = (placeholder: string, value: string) =>
+    perform(() =>
+      find((p) => p.placeholder === placeholder).onChange({ target: { value } }),
+    )
+
+  const requests = {
+    "generated image": {
+      start: () => {
+        typeInto(PROMPT, "Igel")
+        click(button("quizz:question.media.aiGenerate"))
+      },
+      reply: EVENTS.MANAGER.IMAGE_GENERATED,
+    },
+    upload: {
+      start: () => {
+        vi.stubGlobal(
+          "FileReader",
+          class {
+            result = "data:image/png;base64,AA=="
+            onload = () => {}
+            readAsDataURL() {
+              this.onload()
+            }
+          },
+        )
+        perform(() =>
+          find((p) => p.type === "file").onChange({
+            target: { files: [{ name: "igel.png", size: 10 }], value: "igel.png" },
+          }),
+        )
+      },
+      reply: EVENTS.MANAGER.UPLOAD_IMAGE_SUCCESS,
+    },
+  }
+
+  it.each([
+    { kind: "generated image", arrives: "before" },
+    { kind: "generated image", arrives: "after" },
+    { kind: "upload", arrives: "before" },
+    { kind: "upload", arrives: "after" },
+  ] as const)("keeps the $kind that arrives $arrives the replacement", ({ kind, arrives }) => {
+    const { start, reply } = requests[kind]
+    const answer = () => fire(reply, { url: "/media/igel.webp" })
+    mountEditor(<QuestionEditor />, [choice("A"), choice("B")])
+    start()
+    perform(() =>
+      editor.updateQuestion(0, buildTypePatch(editor.currentQuestion, "vokabelliste")),
+    )
+    typeInto("quizz:vokabel.wordPlaceholder", "Igel")
+    typeInto("quizz:vokabel.translationPlaceholder", "hérisson")
+    click(button("quizz:vokabel.addRow"))
+    perform(() =>
+      findAll((p) => p.placeholder === "quizz:vokabel.wordPlaceholder")[1].onChange({
+        target: { value: "Hund" },
+      }),
+    )
+    perform(() =>
+      findAll((p) => p.placeholder === "quizz:vokabel.translationPlaceholder")[1].onChange({
+        target: { value: "chien" },
+      }),
+    )
+
+    if (arrives === "before") answer()
+    click(button("quizz:vokabel.createQuestions"))
+    if (arrives === "after") answer()
+
+    expect(editor.questions.map((q) => [q.question, q.media?.url])).toEqual([
+      ["Igel", "/media/igel.webp"],
+      ["Hund", undefined],
+      ["B", undefined],
+    ])
+    expect(new Set(editor.questions.map((q) => q.id)).size).toBe(3)
   })
 })

@@ -8,6 +8,7 @@ import {
 } from "./questionTypeTransition"
 import { QUESTION_TYPES } from "@razzoozle/common/constants"
 import type { Question } from "@razzoozle/common/types/game"
+import { dropEmptyAnswers } from "@razzoozle/common/utils/dropEmptyAnswers"
 import { questionValidator } from "@razzoozle/common/validators/quizz"
 
 /**
@@ -716,6 +717,26 @@ describe("getClearedNonEmptyFields", () => {
   })
 
 describe("save projection and fresh questions", () => {
+  it.each([
+    { solutions: [1, 0], saved: [0] },
+    { solutions: [1, 2], saved: [1] },
+    { solutions: [2, 0], saved: [1] },
+  ])("saves a choice made from marked answers $solutions around a blank one", ({ solutions, saved }) => {
+    const current = {
+      type: "multiple-select" as const,
+      question: "Welcher Planet?",
+      answers: ["Mars", "", "Venus"],
+      solutions,
+      cooldown: 5,
+      time: 20,
+    }
+    const question = { ...current, ...buildTypePatch(current, "choice") }
+    const result = questionValidator.safeParse(dropEmptyAnswers(projectQuestionForSave(question)))
+
+    expect(result.error?.issues).toBeUndefined()
+    expect(result.data).toMatchObject({ answers: ["Mars", "Venus"], solutions: saved })
+  })
+
   it("does not warn when the real default question becomes a slider", () => {
     const current = {
       question: "",

@@ -161,6 +161,15 @@ const QuizzEditorShell = ({ openDraft, ...props }: QuizzEditorShellProps) => {
   const activeIssue = issue?.questionId === currentQuestion.id ? issue : null
   const snapshot = createSnapshot()
 
+  // A field issue describes the type it was found on. Questions made from a
+  // word list keep its id, so the id alone does not tell them apart.
+  const lastQuestion = useRef(currentQuestion)
+  useEffect(() => {
+    const { id, type } = lastQuestion.current
+    lastQuestion.current = currentQuestion
+    if (id === currentQuestion.id && type !== currentQuestion.type) setIssue(null)
+  }, [currentQuestion])
+
   useEffect(() => {
     if (!navigator.locks) return
     let closed = false
