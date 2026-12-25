@@ -233,7 +233,7 @@
     "templateDirty": "The template uses the saved version. Save first to include your changes.",
     "useSaved": "Use saved version",
     "saveReconciling": "Connection lost. The saved version will be checked after reconnecting.",
-    "sessionExpired": "Your session has expired. Your draft stays saved on this device. Sign in again.",
+    "sessionExpired": "You are no longer signed in. Your draft stays saved on this device. Sign in again.",
     "deletedTitle": "This quiz was deleted",
     "deletedDescription": "You can save your version as a new quiz.",
     "saveAsNew": "Save as new quiz",

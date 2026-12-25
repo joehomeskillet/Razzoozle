@@ -5,7 +5,10 @@ import Button from "@razzoozle/web/components/Button"
 import Loader from "@razzoozle/web/components/Loader"
 import { ExperienceDisplay } from "@razzoozle/web/features/game/components/display/ExperienceDisplay"
 import GameWrapper from "@razzoozle/web/features/game/components/GameWrapper"
-import { useSocket } from "@razzoozle/web/features/game/contexts/socket-context"
+import {
+  useEvent,
+  useSocket,
+} from "@razzoozle/web/features/game/contexts/socket-context"
 import { useBackConfirmation } from "@razzoozle/web/features/game/hooks/useBackConfirmation"
 import Podium from "@razzoozle/web/features/game/components/states/Podium"
 import { useManagerGameSession } from "@razzoozle/web/features/game/hooks/useManagerGameSession"
@@ -94,9 +97,10 @@ const ManagerGamePage = () => {
   const { setQuestionStates } = useQuestionStore()
   const { t } = useTranslation()
   const [confirmExit, setConfirmExit] = useState(false)
-  // Set once the host ends the game, so the server's GAME.RESET echo of our own
-  // MANAGER.LEAVE is not reported as an error while the route is still leaving.
+  // Set once the host leaves, so the server's GAME.RESET echo of our own
+  // MANAGER.END_GAME is not reported as an error while the route is still leaving.
   const hasLeftRef = useRef(false)
+  const checkingSessionRef = useRef(false)
 
   const { status, CurrentComponent, experienceTransition } =
     useManagerGameSession(gameIdParam, {
@@ -115,13 +119,41 @@ const ManagerGamePage = () => {
     },
   })
 
+  // The server refuses a lost session, but also a second window of a host who is
+  // still signed in. GET_CONFIG tells the two apart.
+  useEvent(EVENTS.MANAGER.UNAUTHORIZED, () => {
+    if (hasLeftRef.current) {
+      return
+    }
+
+    if (!checkingSessionRef.current) {
+      checkingSessionRef.current = true
+      socket.emit(EVENTS.MANAGER.GET_CONFIG)
+
+      return
+    }
+
+    // The login page explains itself and leads back to this game.
+    navigate({
+      to: "/manager",
+      search: { redirect: `/party/manager/${gameIdParam}` },
+      replace: true,
+    })
+  })
+
+  useEvent(EVENTS.MANAGER.CONFIG, () => {
+    if (checkingSessionRef.current) {
+      checkingSessionRef.current = false
+      toast.error(t("errors:game.managerAlreadyConnected"))
+    }
+  })
+
   const backConfirmation = useBackConfirmation(Boolean(status))
 
-  // The only place that tells the server the host is gone for good. Merely
-  // leaving the route must not park or end the running game.
-  const performExit = () => {
+  // Leaving alone neither parks nor ends the game: it stays in the console's
+  // list of running games.
+  const leaveToConsole = () => {
     hasLeftRef.current = true
-    socket.emit(EVENTS.MANAGER.LEAVE, { gameId: gameIdParam })
 
     if (backConfirmation.status === "blocked") {
       backConfirmation.proceed()
@@ -131,6 +163,11 @@ const ManagerGamePage = () => {
 
     reset()
     setQuestionStates(null)
+  }
+
+  const performExit = () => {
+    socket.emit(EVENTS.MANAGER.END_GAME, { gameId: gameIdParam })
+    leaveToConsole()
   }
 
   const handleExitDialogChange = (open: boolean) => {
@@ -305,7 +342,14 @@ const ManagerGamePage = () => {
                     "Alle Spieler werden benachrichtigt und das Spiel wird beendet.",
                 })}
               </AlertDialog.Description>
-              <div className="mt-6 flex justify-end gap-3">
+              <div className="mt-6 flex flex-wrap justify-end gap-3">
+                <button
+                  type="button"
+                  onClick={leaveToConsole}
+                  className="focus-visible:ring-primary/60 min-h-11 rounded-[var(--radius-theme)] px-4 py-2 text-base font-semibold text-gray-700 hover:bg-gray-100 focus-visible:ring-2 focus-visible:outline-none"
+                >
+                  {t("manager:exit.keepRunning")}
+                </button>
                 <AlertDialog.Cancel className="focus-visible:ring-primary/60 min-h-11 rounded-[var(--radius-theme)] px-4 py-2 text-base font-semibold text-gray-700 hover:bg-gray-100 focus-visible:ring-2 focus-visible:outline-none">
                   {t("common:cancel", { defaultValue: "Abbrechen" })}
                 </AlertDialog.Cancel>

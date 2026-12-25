@@ -2,6 +2,7 @@
   "auth": {
     "title": "Manager",
     "subtitle": "Accedi per gestire la tua partita.",
+    "signedOut": "La tua sessione non è più attiva. Accedi di nuovo.",
     "usernameLabel": "Nome utente",
     "usernamePlaceholder": "Nome utente",
     "invalidInput": "Nome utente e password sono obbligatori",
@@ -882,7 +883,8 @@
   "exit": {
     "title": "Terminare davvero la partita?",
     "description": "Tutti i giocatori verranno avvisati e la partita terminerà.",
-    "confirm": "Termina"
+    "confirm": "Termina",
+    "keepRunning": "Alla console, la partita continua"
   },
   "classes": {
     "create": "Crea classe",

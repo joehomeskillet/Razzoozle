@@ -2,6 +2,7 @@
   "auth": {
     "title": "管理员",
     "subtitle": "登录以管理你的游戏。",
+    "signedOut": "你已退出登录。请重新登录。",
     "usernameLabel": "用户名",
     "usernamePlaceholder": "用户名",
     "invalidInput": "需要用户名和密码",
@@ -882,7 +883,8 @@
   "exit": {
     "title": "确定要结束游戏吗？",
     "description": "所有玩家都会收到通知，游戏将结束。",
-    "confirm": "结束游戏"
+    "confirm": "结束游戏",
+    "keepRunning": "返回控制台，游戏继续"
   },
   "classes": {
     "create": "创建班级",

@@ -31,6 +31,9 @@ const socket = {
   on: (event: string, handler: Handler) => {
     handlers.set(event, (handlers.get(event) ?? new Set()).add(handler))
   },
+  off: (event: string, handler: Handler) => {
+    handlers.get(event)?.delete(handler)
+  },
   onAny: (handler: Handler) => anyHandlers.add(handler),
 }
 const deliver = (event: string, ...args: unknown[]) => {
@@ -183,6 +186,7 @@ export const setupDom = () => {
       return node
     }
     el.setPointerCapture = () => {}
+    el.focus = () => {}
     el.getBoundingClientRect = () => ({
       top: 0, left: 0, right: 0, bottom: 0, width: 0, height: 0,
     })

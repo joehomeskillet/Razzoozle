@@ -11,9 +11,11 @@ import { useTranslation } from "react-i18next"
 
 interface Props {
   onSubmit: (_username: string, _password: string) => void
+  /** The stored session is gone: say so instead of the usual greeting. */
+  signedOut?: boolean
 }
 
-const ManagerPassword = ({ onSubmit }: Props) => {
+const ManagerPassword = ({ onSubmit, signedOut = false }: Props) => {
   const [username, setUsername] = useState("")
   const [password, setPassword] = useState("")
   const [isLoading, setIsLoading] = useState(false)
@@ -84,9 +86,15 @@ const ManagerPassword = ({ onSubmit }: Props) => {
             <h1 className="text-lg font-bold text-[color:var(--color-field-ink)]">
               {t("manager:auth.title")}
             </h1>
-            <p className="text-sm text-[color:var(--color-field-ink)]/60">
-              {t("manager:auth.subtitle")}
-            </p>
+            {signedOut ? (
+              <p role="alert" className="text-sm font-semibold text-[color:var(--color-field-ink)]">
+                {t("manager:auth.signedOut")}
+              </p>
+            ) : (
+              <p className="text-sm text-[color:var(--color-field-ink)]/60">
+                {t("manager:auth.subtitle")}
+              </p>
+            )}
           </div>
         </div>
 

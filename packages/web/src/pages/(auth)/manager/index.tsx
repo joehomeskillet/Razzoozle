@@ -6,13 +6,14 @@ import {
 import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
 import ManagerPassword from "@razzoozle/web/features/manager/components/ManagerPassword"
 import { createFileRoute, useNavigate } from "@tanstack/react-router"
-import { useEffect } from "react"
+import { useEffect, useState } from "react"
 
 const ManagerAuthPage = () => {
   const { setConfig } = useManagerStore()
   const navigate = useNavigate()
   const { redirect } = Route.useSearch()
   const { socket, isConnected, reconnect } = useSocket()
+  const [signedOut, setSignedOut] = useState(false)
 
   useEffect(() => {
     if (!isConnected) {
@@ -24,14 +25,28 @@ const ManagerAuthPage = () => {
     // the provider, so re-emitting only on `isConnected` change is correct.
   }, [isConnected, socket])
 
+  // Without a stored token this is a first visit, not a lost session.
+  useEvent(EVENTS.MANAGER.UNAUTHORIZED, () => {
+    if (useManagerStore.getState().token) {
+      setSignedOut(true)
+    }
+  })
+
   useEvent(EVENTS.MANAGER.CONFIG, (data) => {
     setConfig(data)
-    // Return to the deep-link the manager hit while logged out, if any (the
-    // `/manager/config` auth guard forwards it as `?redirect=`). Only honor a
-    // same-area config tab path; anything else falls back to the bare dashboard,
-    // which resolves the default tab.
+    // Return to the page the manager was on when the session was missing, if any
+    // (forwarded as `?redirect=`). Only honor a config tab or a running game;
+    // anything else falls back to the bare dashboard, which resolves the default
+    // tab.
     const tab = redirect?.match(/^\/manager\/config\/([^/?#]+)/)?.[1]
-    if (tab) {
+    const gameId = redirect?.match(/^\/party\/manager\/([^/?#]+)/)?.[1]
+    if (gameId) {
+      navigate({
+        to: "/party/manager/$gameId",
+        params: { gameId: decodeURIComponent(gameId) },
+        replace: true,
+      })
+    } else if (tab) {
       navigate({
         to: "/manager/config/$tab",
         params: { tab: decodeURIComponent(tab) },
@@ -50,7 +65,7 @@ const ManagerAuthPage = () => {
     reconnect()
   }
 
-  return <ManagerPassword onSubmit={handleAuth} />
+  return <ManagerPassword onSubmit={handleAuth} signedOut={signedOut} />
 }
 
 export const Route = createFileRoute("/(auth)/manager/")({

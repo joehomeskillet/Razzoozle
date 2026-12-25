@@ -371,17 +371,61 @@ describe("host route", () => {
     expect(sent(EVENTS.MANAGER.LEAVE)).toEqual([])
   })
 
-  it("leaves once on confirmation and ignores the reset it caused", () => {
+  it("ends the game once on confirmation and ignores the reset it caused", () => {
     h.blocker = { status: "blocked", proceed: vi.fn(), reset: vi.fn() }
     openRunningGame()
     act(() => h.hostConfirm?.())
     receive(EVENTS.GAME.RESET, "errors:game.managerDisconnected")
 
-    expect(sent(EVENTS.MANAGER.LEAVE)).toEqual([
-      [EVENTS.MANAGER.LEAVE, { gameId: "game-a" }],
+    expect(sent(EVENTS.MANAGER.END_GAME)).toEqual([
+      [EVENTS.MANAGER.END_GAME, { gameId: "game-a" }],
     ])
     expect(h.blocker.proceed).toHaveBeenCalledOnce()
     expect(h.toastError).not.toHaveBeenCalled()
+  })
+
+  it("returns to the console without ending the game", () => {
+    openRunningGame()
+    const button = findNode(container, "BUTTON") ?? {}
+    const props = Object.entries(button).find(([key]) =>
+      key.startsWith("__reactProps$"),
+    )?.[1] as { children: string; onClick: () => void }
+    expect(props.children).toBe("manager:exit.keepRunning")
+    act(() => props.onClick())
+
+    expect(h.navigate).toHaveBeenCalledExactlyOnceWith({ to: "/manager/config" })
+    expect(sent(EVENTS.MANAGER.END_GAME)).toEqual([])
+    expect(sent(EVENTS.MANAGER.LEAVE)).toEqual([])
+  })
+
+  it("opens the login for this game once the session is confirmed lost", () => {
+    openRunningGame()
+    receive(EVENTS.MANAGER.UNAUTHORIZED, [])
+    expect(sent(EVENTS.MANAGER.GET_CONFIG)).toHaveLength(1)
+    expect(h.navigate).not.toHaveBeenCalled()
+
+    receive(EVENTS.MANAGER.UNAUTHORIZED, [])
+    expect(h.navigate).toHaveBeenCalledExactlyOnceWith({
+      to: "/manager",
+      search: { redirect: "/party/manager/game-a" },
+      replace: true,
+    })
+  })
+
+  it("stays in the game when only another window holds the controls", () => {
+    openRunningGame()
+    receive(EVENTS.MANAGER.UNAUTHORIZED, [])
+    receive(EVENTS.MANAGER.CONFIG, {})
+
+    expect(h.toastError).toHaveBeenCalledExactlyOnceWith(
+      "errors:game.managerAlreadyConnected",
+    )
+    expect(h.navigate).not.toHaveBeenCalled()
+
+    // The next refusal is checked again.
+    receive(EVENTS.MANAGER.UNAUTHORIZED, [])
+    expect(sent(EVENTS.MANAGER.GET_CONFIG)).toHaveLength(2)
+    expect(h.navigate).not.toHaveBeenCalled()
   })
 })
 

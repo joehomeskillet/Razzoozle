@@ -233,7 +233,7 @@
     "templateDirty": "La plantilla usa la versión guardada. Guarda primero para incluir tus cambios.",
     "useSaved": "Usar la versión guardada",
     "saveReconciling": "Conexión interrumpida. El estado guardado se comprobará al reconectar.",
-    "sessionExpired": "Tu sesión ha caducado. Tu borrador sigue guardado en este dispositivo. Vuelve a iniciar sesión.",
+    "sessionExpired": "Tu sesión ya no está activa. Tu borrador sigue guardado en este dispositivo. Vuelve a iniciar sesión.",
     "deletedTitle": "Este cuestionario se ha eliminado",
     "deletedDescription": "Puedes guardar tu versión como un cuestionario nuevo.",
     "saveAsNew": "Guardar como cuestionario nuevo",

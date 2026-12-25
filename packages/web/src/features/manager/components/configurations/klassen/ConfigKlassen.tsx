@@ -13,7 +13,11 @@ import { useTranslation } from "react-i18next"
 import { useEffect, useMemo, useRef, useState } from "react"
 import toast from "react-hot-toast"
 import { EVENTS } from "@razzoozle/common/constants"
-import { useSocket } from "@razzoozle/web/features/game/contexts/socket-context"
+import {
+  useEvent,
+  useSocket,
+} from "@razzoozle/web/features/game/contexts/socket-context"
+import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
 import { useEntitySelection } from "@razzoozle/web/features/manager/hooks/useEntitySelection"
 
 import ClassList from "./ClassList"
@@ -23,6 +27,34 @@ import { useClassManager, type Student } from "./useClassManager"
 // Matches the server's UTC "not in the future" check (see class:updateStudent).
 const todayIso = new Date().toISOString().slice(0, 10)
 const BULK_TIMEOUT_MS = 8_000
+
+// A lost session leads to the login and back here. The name of a class that was
+// not created yet waits in this tab, for the same account only.
+const CLASS_DRAFT_KEY = "razzoozle_class_draft"
+
+const readClassDraft = () => {
+  try {
+    const draft = JSON.parse(window.sessionStorage.getItem(CLASS_DRAFT_KEY) ?? "null")
+    return draft?.username === useManagerStore.getState().username
+      ? String(draft.name)
+      : ""
+  } catch {
+    return ""
+  }
+}
+
+const storeClassDraft = (name: string) => {
+  try {
+    if (name) {
+      const { username } = useManagerStore.getState()
+      window.sessionStorage.setItem(CLASS_DRAFT_KEY, JSON.stringify({ username, name }))
+    } else {
+      window.sessionStorage.removeItem(CLASS_DRAFT_KEY)
+    }
+  } catch {
+    // Storage blocked: the name is only lost together with the session.
+  }
+}
 
 const ConfigKlassen = () => {
   const {
@@ -98,8 +130,9 @@ const ConfigKlassen = () => {
     }
   }
 
-  // Dialog states
-  const [isCreateDialogOpen, setIsCreateDialogOpen] = useState(false)
+  // Dialog states. createName is kept until the server confirms the class.
+  const [createName, setCreateName] = useState(readClassDraft)
+  const [isCreateDialogOpen, setIsCreateDialogOpen] = useState(createName !== "")
   const [isEditDialogOpen, setIsEditDialogOpen] = useState(false)
   const [editingClass, setEditingClass] = useState<{
     id: number
@@ -120,15 +153,22 @@ const ConfigKlassen = () => {
   } | null>(null)
 
   // Form states
-  const [createName, setCreateName] = useState("")
   const [editName, setEditName] = useState("")
   const [editStudentFirstName, setEditStudentFirstName] = useState("")
   const [editStudentLastName, setEditStudentLastName] = useState("")
   const [editStudentBirthdate, setEditStudentBirthdate] = useState("")
 
-  const handleOpenCreateDialog = () => {
-    setCreateName("")
-    setIsCreateDialogOpen(true)
+  useEffect(() => storeClassDraft(""), [])
+
+  useEvent(EVENTS.MANAGER.UNAUTHORIZED, () => storeClassDraft(createName))
+
+  useEvent(EVENTS.CLASS.CREATE_SUCCESS, ({ name }) => {
+    setCreateName((current) => (current === name ? "" : current))
+  })
+
+  const handleCreateDialogChange = (open: boolean) => {
+    if (!open) setCreateName("")
+    setIsCreateDialogOpen(open)
   }
 
   const handleOpenEditDialog = (classObj: { id: number; name: string }) => {
@@ -300,7 +340,7 @@ const ConfigKlassen = () => {
             active: action === 'activate'
           })
         }}
-        onCreateClass={handleOpenCreateDialog}
+        onCreateClass={() => handleCreateDialogChange(true)}
         onResetFilters={hasClasses ? () => {
           setSearch("")
           setStatusFilter("all")
@@ -323,7 +363,7 @@ const ConfigKlassen = () => {
       {/* Create Class Dialog */}
       <DialogPanel
         open={isCreateDialogOpen}
-        onOpenChange={setIsCreateDialogOpen}
+        onOpenChange={handleCreateDialogChange}
         titleId="create-class-dialog-title"
         contentId="create-class-dialog"
         contentTestId="create-class-dialog"
@@ -340,7 +380,7 @@ const ConfigKlassen = () => {
           autoFocus
         />
         <div className="mt-6 flex justify-end gap-2">
-          <Button variant="secondary" onClick={() => setIsCreateDialogOpen(false)}>
+          <Button variant="secondary" onClick={() => handleCreateDialogChange(false)}>
             {t("common:cancel")}
           </Button>
           <Button
@@ -546,7 +586,7 @@ const ConfigKlassen = () => {
           intent: "primary",
           testId: "klassen-create-btn",
           label: t("manager:classes.create"),
-          onClick: handleOpenCreateDialog,
+          onClick: () => handleCreateDialogChange(true),
           popup: {
             hasPopup: "dialog",
             controls: "create-class-dialog",

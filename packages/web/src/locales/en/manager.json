@@ -2,6 +2,7 @@
   "auth": {
     "title": "Manager",
     "subtitle": "Sign in to manage your game.",
+    "signedOut": "You are no longer signed in. Sign in again.",
     "usernameLabel": "Username",
     "usernamePlaceholder": "Username",
     "invalidInput": "Username and password required",
@@ -882,7 +883,8 @@
   "exit": {
     "title": "Really end the game?",
     "description": "All players will be notified and the game will end.",
-    "confirm": "End game"
+    "confirm": "End game",
+    "keepRunning": "To the console, keep game running"
   },
   "profile": {
     "welcome": "Welcome",
