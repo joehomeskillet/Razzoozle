@@ -427,10 +427,7 @@ pub(super) fn register_login(socket: &SocketRef, ctx: HandlerCtx) {
                                         );
                                         if name_taken {
                                             drop(game);
-                                            warn!(
-                                                "login denied: check=duplicate_name username={}",
-                                                admit_username
-                                            );
+                                            warn!("login denied: check=duplicate_name");
                                             socket
                                                 .emit(constants::game::ERROR_MESSAGE, DUPLICATE_NAME)
                                                 .ok();
@@ -521,10 +518,7 @@ pub(super) fn register_login(socket: &SocketRef, ctx: HandlerCtx) {
                                 )
                                 .await;
 
-                                info!(
-                                    "Player joined game: gameId={}, username={}",
-                                    game_id_ret, admit_username
-                                );
+                                info!("Player joined game: gameId={}", game_id_ret);
 
                                 socket.join(game_id_ret.clone()).ok();
 

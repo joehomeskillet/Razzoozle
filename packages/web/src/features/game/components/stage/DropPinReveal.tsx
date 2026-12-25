@@ -1,18 +1,13 @@
+import type { DropPinRevealData } from "@razzoozle/common/types/game/status"
 import clsx from "clsx"
-import type { ReactNode } from "react"
+import { useRef, type ReactNode } from "react"
+import { useTranslation } from "react-i18next"
+import { pinBoxToFrame, useObjectContainBox } from "../answers/imageContain"
 
-export type DropPinZone = { x: number; y: number; w: number; h: number }
-export type DropPinPoint = { x: number; y: number }
+type DropPinZone = DropPinRevealData["hotspots"][number]
+type DropPinPoint = NonNullable<DropPinRevealData["playerPin"]>
 
-export type DropPinRevealProps = {
-  imageUrl: string
-  /** relative 0–1 rects; if empty, only image + label */
-  hotspots?: DropPinZone[]
-  /** highlight index; default show all zones when provided */
-  correctHotspotIndex?: number | null
-  /** player pin 0–1; omit for presenter-only */
-  playerPin?: DropPinPoint | null
-  title?: string
+type DropPinRevealProps = DropPinRevealData & {
   className?: string
 }
 
@@ -28,80 +23,59 @@ function isInside(pin: DropPinPoint, zone: DropPinZone): boolean {
 /**
  * Reusable drop-pin reveal visual (presenter + player): theme-framed image with
  * the correct hotspot zone(s) highlighted and an optional player pin overlay.
- * Purely presentational — wiring into Result/Responses happens separately.
  */
 export function DropPinReveal({
   imageUrl,
   hotspots,
-  correctHotspotIndex = null,
-  playerPin = null,
-  title,
+  hotspotSpace = "frame",
+  playerPin,
   className,
 }: DropPinRevealProps): ReactNode {
-  // A valid correctHotspotIndex highlights that single zone; otherwise every
-  // provided zone is shown.
-  const zones: Array<DropPinZone & { index: number }> =
-    typeof correctHotspotIndex === "number" && hotspots?.[correctHotspotIndex]
-      ? [{ ...hotspots[correctHotspotIndex], index: correctHotspotIndex }]
-      : (hotspots ?? []).map((zone, index) => ({ ...zone, index }))
-
-  // Pin tone: with zones, correct (green) when the pin landed inside a shown
-  // zone, wrong (red) otherwise; without any zone concept the pin is neutral
-  // green — there is nothing to be wrong against.
-  const pinCorrect =
-    playerPin != null && zones.length > 0
-      ? zones.some((zone) => isInside(playerPin, zone))
-      : null
+  const { t } = useTranslation()
+  const frameRef = useRef<HTMLDivElement>(null)
+  const { content, frame, ready, measure } = useObjectContainBox(frameRef, imageUrl)
+  const pin = ready && playerPin ? pinBoxToFrame(hotspotSpace, content, frame, playerPin) : null
+  const pinCorrect = playerPin && hotspots.some((zone) => isInside(playerPin, zone))
 
   return (
     <div
-      className={clsx(
-        "mx-auto flex w-full max-w-4xl flex-col gap-3",
-        className,
-      )}
+      className={clsx("mx-auto flex w-full max-w-2xl flex-col gap-3", className)}
       data-testid="drop-pin-reveal"
     >
-      {title && (
-        <p className="text-center text-sm font-medium text-[color:var(--game-fg)]">
-          {title}
+      <p className="text-center text-sm font-semibold text-field-ink">
+        {t("game:dropPin.correctLocation")}
+      </p>
+      <div className="overflow-hidden rounded-xl border border-hairline bg-surface">
+        <div ref={frameRef} className="relative aspect-video w-full">
+          <img src={imageUrl} alt="" className="h-full w-full object-contain" draggable={false} onLoad={measure} />
+          {ready && hotspots.map((zone, index) => (
+            <div
+              key={index}
+              className="pointer-events-none absolute border-2 border-state-correct bg-state-correct/25"
+              style={pinBoxToFrame(hotspotSpace, content, frame, zone)}
+              data-testid={`drop-pin-reveal-zone-${index}`}
+            />
+          ))}
+          {pin && (
+            <div
+              className={clsx(
+                "pointer-events-none absolute size-4 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-answer-text shadow",
+                pinCorrect ? "bg-state-correct" : "bg-state-wrong",
+              )}
+              style={{ left: pin.left, top: pin.top }}
+              data-testid="drop-pin-reveal-pin"
+            />
+          )}
+        </div>
+      </div>
+      {playerPin && (
+        <p className="sr-only">
+          {t(hotspotSpace === "image" ? "game:dropPin.pinPosition" : "game:dropPin.pinPositionFrame", {
+            x: Math.round(playerPin.x * 100),
+            y: Math.round(playerPin.y * 100),
+          })}
         </p>
       )}
-      <div className="relative aspect-video w-full overflow-hidden rounded-[var(--radius-theme)] border border-[var(--border-hairline)] bg-[var(--surface)] shadow-[var(--shadow-flat)]">
-        <img
-          src={imageUrl}
-          alt=""
-          className="pointer-events-none h-full w-full object-contain"
-          draggable={false}
-        />
-        {zones.map((zone) => (
-          <div
-            key={zone.index}
-            className="pointer-events-none absolute border-2 border-[var(--state-correct)] bg-[var(--state-correct)]/25"
-            style={{
-              left: `${zone.x * 100}%`,
-              top: `${zone.y * 100}%`,
-              width: `${zone.w * 100}%`,
-              height: `${zone.h * 100}%`,
-            }}
-            data-testid={`drop-pin-reveal-zone-${zone.index}`}
-          />
-        ))}
-        {playerPin && (
-          <div
-            className={clsx(
-              "pointer-events-none absolute h-4 w-4 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-[var(--answer-text)] shadow",
-              pinCorrect === false
-                ? "bg-[var(--state-wrong)]"
-                : "bg-[var(--state-correct)]",
-            )}
-            style={{
-              left: `${playerPin.x * 100}%`,
-              top: `${playerPin.y * 100}%`,
-            }}
-            data-testid="drop-pin-reveal-pin"
-          />
-        )}
-      </div>
     </div>
   )
 }

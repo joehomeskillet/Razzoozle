@@ -1,6 +1,7 @@
 import type { CommonStatusDataMap } from "@razzoozle/common/types/game/status"
 import { matchingRevealChips } from "@razzoozle/web/features/game/components/displays/MatchingDisplay"
 import { AnswerRevealPanel } from "@razzoozle/web/features/game/components/stage/AnswerRevealPanel"
+import { DropPinReveal } from "@razzoozle/web/features/game/components/stage/DropPinReveal"
 import CricleCheck from "@razzoozle/web/features/game/components/icons/CricleCheck"
 import CricleXmark from "@razzoozle/web/features/game/components/icons/CricleXmark"
 import RewardStack from "@razzoozle/web/features/game/components/RewardStack"
@@ -64,6 +65,7 @@ const Result = ({
     correctMatches,
     correctMatchPairs,
     correctHotspotIndex,
+    dropPin,
     correctOrder,
     items,
     correctTokenPos,
@@ -388,11 +390,10 @@ const Result = ({
             chips={correctOrder.map(sequencingLabel)}
           />
         </motion.div>
+      ) : !poll && dropPin ? (
+        <DropPinReveal {...dropPin} className="mt-4 px-4" />
       ) : !poll && correctHotspotIndex != null ? (
-        // W1a drop-pin: text reveal of the correct zone whenever the index is
-        // present (even on a correct answer) so presenter + player both see the
-        // solution. correctAnswer carries the server's zone label; the index is
-        // only a fallback. No media/hotspot overlay here — separate WP.
+        // Index-only result from an older server.
         <motion.div
           className="mx-auto mt-[var(--game-space-4)] w-full max-w-3xl px-4"
           variants={reveal.pop()}
