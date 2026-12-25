@@ -16,11 +16,8 @@ const nameValidator = storedNameValidator.refine(
   "errors:auth.usernameTooShort",
 )
 
-// trim() also drops a BOM, which the server would keep as an invisible name.
-const parseName = (value: string) => nameValidator.safeParse(value.trim())
-
 const fieldErrorKey = (value: string): string | null =>
-  parseName(value).error?.issues[0].message ?? null
+  nameValidator.safeParse(value).error?.issues[0].message ?? null
 
 interface NameScreenProps {
   subject: string
@@ -36,7 +33,7 @@ const NameScreen = ({ subject, onStart }: NameScreenProps) => {
 
   const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault()
-    const parsed = parseName(name)
+    const parsed = nameValidator.safeParse(name)
     if (!parsed.success) {
       setErrorKey(parsed.error.issues[0].message)
       inputRef.current?.focus()

@@ -224,9 +224,10 @@ export const updateQuizz = (id: string, data: unknown): { id: string } => {
 }
 
 // Archive toggle: flip the `archived` flag on a quizz without deleting it.
-// Reads the on-disk file through quizzReadValidator (so legacy saved quizzes
-// remain archivable), sets the flag, and writes it back. assertSafeId guards
-// the path. Mirrors socket setQuizzArchived.
+// Checks the on-disk file with quizzReadValidator (so legacy saved quizzes
+// remain archivable) but writes the stored JSON back, because the parsed copy
+// lacks fields the validator drops. assertSafeId guards the path. Mirrors
+// socket setQuizzArchived.
 export const setQuizzArchived = (id: string, archived: boolean): void => {
   assertSafeId(id)
 
@@ -236,15 +237,14 @@ export const setQuizzArchived = (id: string, archived: boolean): void => {
     throw new Error(`Quizz "${id}" not found`)
   }
 
-  const parsed = quizzReadValidator.safeParse(
-    JSON.parse(fs.readFileSync(file, "utf-8")),
-  )
+  const stored = JSON.parse(fs.readFileSync(file, "utf-8"))
+  const parsed = quizzReadValidator.safeParse(stored)
 
   if (!parsed.success) {
     throw new Error(`Invalid quizz "${id}": ${parsed.error.issues[0].message}`)
   }
 
-  fs.writeFileSync(file, JSON.stringify({ ...parsed.data, archived }, null, 2))
+  fs.writeFileSync(file, JSON.stringify({ ...stored, archived }, null, 2))
 }
 
 export const deleteQuizz = (id: string): void => {

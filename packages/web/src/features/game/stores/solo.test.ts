@@ -76,6 +76,25 @@ describe("useSoloStore.finishGame", () => {
     expect("assignmentId" in body).toBe(false)
   })
 
+  it.each([
+    ["\u0085Anna\u0085 ", "Anna"],
+    [" \uFEFFAnna", "\uFEFFAnna"],
+    ["\u0085", "Anonym"],
+  ])("sends the name %j trimmed like the server", async (playerName, expected) => {
+    const fetchMock = vi.fn().mockResolvedValue({ ok: false })
+    vi.stubGlobal("fetch", fetchMock)
+
+    useSoloStore.setState({ playerName, mode: "ranked" })
+    await useSoloStore.getState().finishGame("quizz-1")
+    useSoloStore.setState({ playerName, mode: "practice" })
+    await useSoloStore.getState().finishPractice("quizz-1")
+
+    const names = (fetchMock.mock.calls as [string, RequestInit][]).map(
+      ([, init]) => (JSON.parse(init.body as string) as { playerName: string }).playerName,
+    )
+    expect(names).toEqual([expected, expected])
+  })
+
   it("sets a rejected submitError with reason deadline when the server responds 403 with a deadline message, and does not touch the leaderboard as if it succeeded", async () => {
     const fetchMock = vi.fn().mockResolvedValue({
       ok: false,

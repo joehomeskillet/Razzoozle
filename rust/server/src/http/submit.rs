@@ -8,7 +8,6 @@ use axum::{
     http::StatusCode,
     Json,
 };
-use razzoozle_protocol::manager::SubmissionCategory;
 use serde::Deserialize;
 use sqlx::PgPool;
 use uuid::Uuid;
@@ -25,14 +24,14 @@ pub struct SubmitRequest {
     pub category: Option<String>,
 }
 
-/// Name and category rules of `submissionValidator` in packages/common. The
-/// columns are `submitted_by VARCHAR(100)` and `category VARCHAR(50)`, and
-/// PostgreSQL text cannot hold U+0000.
+/// The columns are `submitted_by VARCHAR(100)` and `category VARCHAR(50)`, and
+/// PostgreSQL text cannot hold U+0000. Same name rule as `storedNameValidator`
+/// in packages/common; the category is free text here.
 fn sender_is_valid(submitted_by: &str, category: Option<&str>) -> bool {
     !submitted_by.is_empty()
         && submitted_by.chars().count() <= 100
         && !submitted_by.contains('\0')
-        && category.is_none_or(|c| SubmissionCategory::deserialize(serde_json::json!(c)).is_ok())
+        && category.is_none_or(|c| c.chars().count() <= 50 && !c.contains('\0'))
 }
 
 /// POST /api/submit/:token
@@ -141,15 +140,17 @@ mod tests {
     use serde_json::json;
 
     #[test]
-    fn sender_follows_the_column_widths_and_known_categories() {
+    fn sender_follows_the_column_widths() {
         for (name, category, expected) in [
             ("A".to_string(), None, true),
             ("🌳".repeat(100), Some("science".to_string()), true),
             (String::new(), None, false),
             ("🌳".repeat(101), None, false),
             ("An\0na".to_string(), None, false),
-            ("Anna".to_string(), Some("unknown".to_string()), false),
-            ("Anna".to_string(), Some("x".repeat(51)), false),
+            ("Anna".to_string(), Some("Weihnachten".to_string()), true),
+            ("Anna".to_string(), Some("🌳".repeat(50)), true),
+            ("Anna".to_string(), Some("🌳".repeat(51)), false),
+            ("Anna".to_string(), Some("a\0b".to_string()), false),
         ] {
             assert_eq!(
                 sender_is_valid(&name, category.as_deref()),

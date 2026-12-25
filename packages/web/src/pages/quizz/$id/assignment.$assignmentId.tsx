@@ -8,6 +8,7 @@ import { createFileRoute, useNavigate, useParams } from "@tanstack/react-router"
 import { useEffect, useRef, useState, type CSSProperties } from "react"
 import { useTranslation } from "react-i18next"
 import { motion } from "motion/react"
+import { trimWhiteSpace } from "@razzoozle/common/validators/auth"
 import Button from "@razzoozle/web/components/Button"
 import Loader from "@razzoozle/web/components/Loader"
 import { useSoloStore } from "@razzoozle/web/features/game/stores/solo"
@@ -262,7 +263,7 @@ const AssignmentPlayPage = () => {
       <NameScreen
         subject={subject}
         onStart={(name) => {
-          setPlayerName(name.trim() || t("game:solo.anonymousName"))
+          setPlayerName(trimWhiteSpace(name) || t("game:solo.anonymousName"))
           startGame()
         }}
       />

@@ -9,6 +9,7 @@
  */
 import type { SequencingItem, SoloCheckAnswerResponse, SoloQuestion, SoloScoreEntry } from "@razzoozle/common/types/game"
 import { mergeAchievementsConfig } from "@razzoozle/common/achievements"
+import { trimWhiteSpace } from "@razzoozle/common/validators/auth"
 import { v4 as uuid } from "uuid"
 import { create } from "zustand"
 
@@ -722,7 +723,7 @@ export const useSoloStore = create<SoloState>((set, get) => ({
         headers: { "Content-Type": "application/json" },
         signal: timeout.signal,
         body: JSON.stringify({
-          playerName: playerName.trim() || "Anonym",
+          playerName: trimWhiteSpace(playerName) || "Anonym",
           score: totalPoints,
           submissionId,
           // #471: the server reads assignmentId from the JSON body (see
@@ -803,7 +804,7 @@ export const useSoloStore = create<SoloState>((set, get) => ({
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          playerName: playerName.trim() || "Anonym",
+          playerName: trimWhiteSpace(playerName) || "Anonym",
           score: totalPoints,
           answers: answers.map((a) => ({
             questionIndex: a.questionIndex,

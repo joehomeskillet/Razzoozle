@@ -545,6 +545,53 @@ describe("questionValidator & quizzValidator - field paths", () => {
     }
   })
 
+  it("changes only the archived flag when MCP config-store archives and restores a quiz", async () => {
+    const stored = {
+      subject: "Stored",
+      customNote: "keep",
+      questions: [
+        {
+          question: "Guess?",
+          type: "slider",
+          // Left over from an earlier question type; reads drop it.
+          answers: ["A", ""],
+          min: 0,
+          max: 10,
+          correct: 5,
+          step: 1,
+          cooldown: 5,
+          time: 20,
+        },
+      ],
+    }
+    const tempConfig = mkdtempSync(join(tmpdir(), "rzz-mcp-archive-"))
+    const file = join(tempConfig, "quizz", "stored.json")
+    const prevEnv = process.env.RAHOOT_CONFIG
+    try {
+      mkdirSync(join(tempConfig, "quizz"))
+      writeFileSync(file, JSON.stringify(stored))
+
+      process.env.RAHOOT_CONFIG = tempConfig
+      vi.resetModules()
+      const configStore = (await import(
+        /* @vite-ignore */ join(repoRoot, "packages/mcp/src/config-store.ts")
+      )) as { setQuizzArchived: (id: string, archived: boolean) => void }
+
+      for (const archived of [true, false]) {
+        configStore.setQuizzArchived("stored", archived)
+        expect(JSON.parse(readFileSync(file, "utf8"))).toEqual({ ...stored, archived })
+      }
+    } finally {
+      if (prevEnv === undefined) {
+        delete process.env.RAHOOT_CONFIG
+      } else {
+        process.env.RAHOOT_CONFIG = prevEnv
+      }
+      vi.resetModules()
+      rmSync(tempConfig, { recursive: true, force: true })
+    }
+  })
+
   it("lists legacy submissions and catalog entries via MCP config-store while writes stay strict", async () => {
     const question = {
       question: "Legacy gap",

@@ -12,6 +12,7 @@
  *   POST /api/quizz/:id/check-answer
  *   POST /api/quizz/:id/solo-score
  */
+import { trimWhiteSpace } from "@razzoozle/common/validators/auth"
 import ScoreToast from "@razzoozle/web/features/game/components/ScoreToast"
 import SoloRewardToast from "@razzoozle/web/features/game/components/SoloRewardToast"
 import SoloAnswers from "@razzoozle/web/features/game/components/states/SoloAnswers"
@@ -173,7 +174,7 @@ const SoloPlayPage = () => {
       <NameScreen
         subject={subject}
         onStart={(name) => {
-          setPlayerName(name.trim() || "Anonym")
+          setPlayerName(trimWhiteSpace(name) || "Anonym")
           startGame()
         }}
       />

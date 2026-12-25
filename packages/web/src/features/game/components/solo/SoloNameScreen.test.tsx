@@ -406,6 +406,11 @@ describe("SoloNameScreen", () => {
     submit()
     expect(errorNode()).toBeNull()
     expect(onStart).toHaveBeenCalledWith("Anna")
+
+    // String.prototype.trim drops a BOM, Rust keeps it.
+    typeName(" \uFEFFAnna ")
+    submit()
+    expect(onStart).toHaveBeenLastCalledWith("\uFEFFAnna")
   })
 
   it("updates a visible error while typing, from empty to too short to valid", () => {
