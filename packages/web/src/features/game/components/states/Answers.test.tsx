@@ -730,6 +730,15 @@ it.each([
   expect(submitButton().disabled).toBe(true)
 })
 
+it.each([
+  ["sentence-builder", { shuffledChunks: ["Heute"] }, "sentence-submit"],
+  ["sequencing", { shuffledItems: SEQUENCING_ITEMS.slice(0, 1) }, "sequencing-submit"],
+  ["wortarten", { tokens: ["Heute"], posSet: ["Adverb"] }, "wortarten-submit"],
+] satisfies Array<[Parameters<typeof Answers>[0]["data"]["type"], Partial<Parameters<typeof Answers>[0]["data"]>, string]>)("uses the themed text color for the %s submit button", (type, fields, submit) => {
+  const container = renderChoice({ ...choiceQuestion, ...fields, type })
+  expect(byTestId(container, submit).className.split(" ")).toContain("text-primary-contrast-text")
+})
+
 it("hides the previous child's text after a locked rejoin on the same device", () => {
   useQuestionStore.getState().setQuestionStates({ current: 1, total: 2 })
   const data = { ...choiceQuestion, type: "type-answer" as const, questionStartAtServerMs: startedAt }

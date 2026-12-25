@@ -75,6 +75,7 @@ const Gallery = () => {
             })
           }}
           handleDelete={(id) => {
+            if (id === "beta") return // Simulate a rejected delete.
             setItems((current) => current.filter((entry) => entry.id !== id))
           }}
         />
