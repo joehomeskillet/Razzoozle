@@ -15,6 +15,7 @@ const SOCKET = "solo-pages-socket"
 const subject = "Winterlandschaften und Berufsbildungszusammenarbeit"
 const fixture = { js: "", css: "" }
 const choice = { type: "choice", question: "Wie heisst die Hauptstadt von Frankreich?", answers: ["Paris", "Rom", "Bern", "Wien"], time: 60, cooldown: 1 }
+const longQuestion = "Welche dieser Städte ist seit dem Mittelalter fast ohne Unterbruch die Hauptstadt von Frankreich und liegt an der Seine? ".repeat(2).trim()
 const study = [
   { ...choice, solutions: [0] },
   { type: "matching", question: "Ordne die Hauptstädte zu.", leftItems: [{ label: "Frankreich", options: ["Rom", "Paris"], correctIndex: 1 }] },
@@ -145,6 +146,8 @@ async function open(page: Page, path: string) {
     })
     if (url.pathname === "/api/quizz/demo/study") return route.fulfill({ json: { subject, questions: study } })
     if (url.pathname === "/api/assignment/example") return route.fulfill({ json: { id: "example", quizzId: "missing" } })
+    if (url.pathname === "/api/assignment/long") return route.fulfill({ json: { id: "long", quizzId: "long" } })
+    if (url.pathname === "/api/quizz/long/solo") return route.fulfill({ json: { subject, questions: [{ ...choice, question: longQuestion }] } })
     if (url.pathname === "/api/quizz/demo/solo") return route.fulfill({ json: { subject, questions: [choice, choice] } })
     if (url.pathname.endsWith("/check-answer")) return route.fulfill({ json: { correct: true, points: 100 } })
     return route.fulfill({ status: 404, json: {} })
@@ -301,6 +304,23 @@ for (const [width, height, deviceScaleFactor] of [[375, 667, 2], [390, 844, 3], 
     })
 
     if (width === 375 || width === 390) {
+      for (const [badge, path] of [[game.badge.solo, "/quizz/long/solo"], [game.badge.assignment, "/quizz/long/assignment/long"]] as const) {
+        test(`the points on ${path} clear the header and a long question`, async ({ page }) => {
+          await open(page, path)
+          await page.getByRole("textbox").fill("Lena")
+          await page.getByRole("button", { name: game.startGame }).click()
+          await page.getByTestId("solo-choice-tile-0").click()
+          const toast = page.getByRole("status").filter({ hasText: game.correct }).locator(":scope > div")
+          await expect(toast).toContainText("+100")
+          await shoot(page, "points-" + path.split("/")[3])
+          const card = (await toast.boundingBox())!
+          for (const label of ["1 / 1", badge]) {
+            const rect = (await page.getByText(label, { exact: true }).boundingBox())!
+            expect(rect.y + rect.height, label).toBeLessThanOrEqual(card.y)
+          }
+          expect((await page.getByTestId("question-text").boundingBox())!.y).toBeGreaterThanOrEqual(card.y + card.height)
+        })
+      }
       for (const [key, path] of Object.entries({
         solo: "/quizz/missing/solo", study: "/quizz/missing/study", practice: "/quizz/missing/practice",
         assignment: "/quizz/missing/assignment/example", shared: "/r/missing",

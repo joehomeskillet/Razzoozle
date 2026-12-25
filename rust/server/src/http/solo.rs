@@ -17,6 +17,9 @@ use crate::question_type_wire;
 use crate::socket::reveal_helpers::format_correct_answer;
 use crate::state::safe_asset_id;
 
+/// Well below the 5 s after which the browser gives up on check-answer.
+const SOLUTION_LOOKUP_TIMEOUT: std::time::Duration = std::time::Duration::from_millis(500);
+
 // ── Solo play types ─────────────────────────────────────────────────────────
 
 /// Shuffles chunks using Fisher-Yates, retrying up to 10 times
@@ -582,14 +585,15 @@ pub async fn handle_check_answer(
         correct_answer: None,
     };
 
-    // This route has no session, so a wrong guess must not reveal more than study
-    // mode already does. A failed lookup only drops the solution, not the verdict.
+    // The verdict never waits long for the solution: a slow or failed lookup drops it.
     if !eval_result.correct {
         if let Some(solution) = format_correct_answer(question) {
-            if may_see_solutions(&headers, &state.db_pool, &quiz_id)
-                .await
-                .unwrap_or(false)
-            {
+            let released = tokio::time::timeout(
+                SOLUTION_LOOKUP_TIMEOUT,
+                may_name_solution(&headers, &state.db_pool, &quiz_id),
+            )
+            .await;
+            if matches!(released, Ok(Ok(true))) {
                 response.correct_answer = Some(solution);
             }
         }
@@ -662,6 +666,38 @@ pub fn count_scored_questions(quiz: &Quizz) -> i32 {
         .iter()
         .filter(|q| !q.r#type.as_ref().is_some_and(|t| t.is_unscored()))
         .count() as i32
+}
+
+/// Whether check-answer may name the solution after a miss. The route has no
+/// session, so a wrong guess must not reveal more than study mode, and a quiz
+/// with an open graded assignment keeps its solutions back for every caller:
+/// the client could otherwise simply leave the assignment out of the request.
+async fn may_name_solution(
+    headers: &HeaderMap,
+    db_pool: &Option<sqlx::PgPool>,
+    quiz_id: &str,
+) -> Result<bool, (StatusCode, String)> {
+    if let Some(pool) = db_pool {
+        let assignments: Vec<serde_json::Value> =
+            sqlx::query_scalar("SELECT metadata FROM assignments WHERE quiz_id = $1")
+                .bind(quiz_id)
+                .fetch_all(pool)
+                .await
+                .map_err(|e| {
+                    (
+                        StatusCode::INTERNAL_SERVER_ERROR,
+                        format!("DB error: {}", e),
+                    )
+                })?;
+        let now_ms = chrono::Utc::now().timestamp_millis();
+        if assignments
+            .iter()
+            .any(|metadata| !assignment_closed(metadata, now_ms))
+        {
+            return Ok(false);
+        }
+    }
+    may_see_solutions(headers, db_pool, quiz_id).await
 }
 
 /// Whether this viewer may see the quiz's solutions (ADR §4.1 quiz.study action).
@@ -815,6 +851,14 @@ pub async fn handle_practice_score(
 /// were still allowed.
 fn deadline_passed(deadline_ms: i64, now_ms: i64) -> bool {
     now_ms > deadline_ms
+}
+
+/// An assignment without a deadline stays open.
+fn assignment_closed(metadata: &serde_json::Value, now_ms: i64) -> bool {
+    metadata
+        .get("deadline")
+        .and_then(|v| v.as_i64())
+        .is_some_and(|deadline| deadline_passed(deadline, now_ms))
 }
 
 /// Checks the answers against the current quiz (SEC-05 DoS guards).
@@ -1062,10 +1106,7 @@ pub async fn handle_solo_score(
             return Err((StatusCode::NOT_FOUND, "Assignment not found".to_string()));
         };
 
-        past_deadline = metadata
-            .get("deadline")
-            .and_then(|v| v.as_i64())
-            .is_some_and(|deadline| deadline_passed(deadline, now.timestamp_millis()));
+        past_deadline = assignment_closed(&metadata, now.timestamp_millis());
 
         max_attempts = metadata.get("maxAttempts").and_then(|v| v.as_i64());
     }
@@ -1653,8 +1694,16 @@ mod tests {
         choice.solutions = Some(vec![1]);
         let mut poll = choice.clone();
         poll.r#type = Some(QuestionType::Poll);
+        let mut sentence = test_question(QuestionType::SentenceBuilder);
+        sentence.chunks = Some(["Der", "Hund", "bellt."].map(String::from).to_vec());
+        let mut sequence = test_question(QuestionType::Sequencing);
+        sequence.items = serde_json::from_value(serde_json::json!([
+            { "id": "b", "label": "Ende" }, { "id": "a", "label": "Anfang" }
+        ]))
+        .unwrap();
+        sequence.correct_order = Some(["a", "b"].map(String::from).to_vec());
         let mut quiz = test_quiz();
-        quiz.questions = vec![choice, poll];
+        quiz.questions = vec![choice, poll, sentence, sequence];
         let open = solo_test_state("solution", quiz).await;
         // The visibility lookup fails here, so nothing may be revealed.
         let mut unknown = open.clone();
@@ -1670,6 +1719,8 @@ mod tests {
             (&open, 0, None, Some("Bern")),
             (&open, 0, Some(1), None),
             (&open, 1, Some(0), None),
+            (&open, 2, None, Some("Der Hund bellt.")),
+            (&open, 3, None, Some("Anfang → Ende")),
             (&unknown, 0, Some(0), None),
         ] {
             let Json(response) = handle_check_answer(
@@ -1693,6 +1744,57 @@ mod tests {
                 solution,
                 "question {question_index}, answer {answer_id:?}"
             );
+        }
+    }
+
+    #[tokio::test]
+    async fn a_silent_database_does_not_hold_up_the_verdict() {
+        // Accepts connections and never answers, like an overloaded PostgreSQL.
+        let silent = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = silent.local_addr().unwrap().port();
+        let mut choice = test_question(QuestionType::Choice);
+        choice.answers = Some(vec!["Basel".to_string(), "Bern".to_string()]);
+        choice.solutions = Some(vec![1]);
+        let mut quiz = test_quiz();
+        quiz.questions = vec![choice];
+        let mut state = solo_test_state("slow", quiz).await;
+        state.db_pool = Some(
+            sqlx::postgres::PgPoolOptions::new()
+                .connect_lazy(&format!("postgres://127.0.0.1:{port}/none"))
+                .unwrap(),
+        );
+
+        // The browser gives up after 5 s and offers a retry.
+        let Json(response) = tokio::time::timeout(
+            std::time::Duration::from_secs(4),
+            handle_check_answer(
+                HeaderMap::new(),
+                ConnectInfo(SocketAddr::from(([10, 77, 3, 2], 1))),
+                Path("slow".to_string()),
+                axum::extract::State(state),
+                Json(
+                    serde_json::from_value(serde_json::json!({
+                        "questionIndex": 0, "answerId": 0
+                    }))
+                    .unwrap(),
+                ),
+            ),
+        )
+        .await
+        .expect("the verdict must not wait for the database")
+        .unwrap();
+        assert!(!response.correct);
+        assert_eq!(response.correct_answer, None);
+    }
+
+    #[test]
+    fn only_a_past_deadline_closes_an_assignment() {
+        for (metadata, closed) in [
+            (serde_json::json!({}), false),
+            (serde_json::json!({ "deadline": 10_000 }), false),
+            (serde_json::json!({ "deadline": 9_999 }), true),
+        ] {
+            assert_eq!(assignment_closed(&metadata, 10_000), closed, "{metadata}");
         }
     }
 

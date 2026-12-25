@@ -1,7 +1,8 @@
 /**
  * ScoreToast — a Steam/Valve "achievement unlocked"-style result toast for solo
- * play. Slides in over the header row and reveals the points for
- * the answer as a count-up.
+ * play. Slides in at the top and reveals the points for the answer as a
+ * count-up. On phones it sits below the header row, in the strip that SoloShell
+ * keeps free through `resultToast`.
  *
  * Flat-light card surface matching the cream field: white background, soft
  * shadow + hairline border, accent-driven left border + leading wash, ink text.
@@ -52,9 +53,8 @@ const ScoreToast = ({ correct, points, visible }: Props) => {
           animate={reduced ? { opacity: 1 } : { opacity: 1, y: 0, scale: 1 }}
           exit={reduced ? { opacity: 0 } : { opacity: 0, y: -32 }}
           transition={reveal.spring}
-          // In the header row, on phones at its right edge: counter and question stay free.
-          className="pointer-events-none fixed inset-x-4 z-[60] flex justify-end sm:justify-center"
-          style={{ top: "max(0.5rem, env(safe-area-inset-top))" }}
+          // On phones below the header row (4.75rem), so counter and mode badge stay readable.
+          className="pointer-events-none fixed inset-x-4 top-19 z-[60] flex justify-center sm:top-[max(0.5rem,env(safe-area-inset-top))]"
         >
           {/* Single static announcement for the live region: read once with the
               final value. The ticking count-up below is aria-hidden so screen
@@ -64,7 +64,7 @@ const ScoreToast = ({ correct, points, visible }: Props) => {
           </span>
 
           <div
-            className={rewardCardClass("toast")}
+            className={`${rewardCardClass("toast")} max-sm:h-11`}
             style={{ borderLeft: `4px solid ${accent}` }}
           >
             {/* Leading accent wash */}
@@ -76,7 +76,7 @@ const ScoreToast = ({ correct, points, visible }: Props) => {
 
             {/* Icon circle */}
             <span
-              className="relative z-10 flex size-11 shrink-0 items-center justify-center rounded-full"
+              className="relative z-10 flex size-8 shrink-0 items-center justify-center rounded-full sm:size-11"
               style={{ background: `color-mix(in srgb, ${accent} 13%, transparent)` }}
             >
               {correct ? (
@@ -100,14 +100,14 @@ const ScoreToast = ({ correct, points, visible }: Props) => {
             </span>
 
             {/* Text column */}
-            <span className="relative z-10 flex min-w-0 flex-col">
+            <span className="relative z-10 flex min-w-0 items-baseline gap-2 sm:flex-col sm:items-stretch sm:gap-0">
               <span className="text-[10px] font-bold uppercase tracking-widest text-[color:var(--color-field-ink)]/60">
                 {correct ? t("game:correct") : t("game:wrong")}
               </span>
               {correct && (
                 <span
                   aria-hidden
-                  className="text-3xl font-black tabular-nums text-[var(--color-accent)]"
+                  className="text-xl font-black tabular-nums text-[var(--color-accent)] sm:text-3xl"
                 >
                   +<AnimatedPoints to={points} className="tabular-nums" />
                 </span>

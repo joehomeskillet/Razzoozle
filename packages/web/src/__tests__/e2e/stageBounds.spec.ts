@@ -184,6 +184,7 @@ test.beforeAll(async () => {
                   totalPoints: 0,
                   phaseKey: 0,
                   variant: "solo",
+                  resultToast: Boolean(result),
                   footerAction: result && createElement(SoloFooterControls, {
                     autoAdvance: false, toggleAutoAdvance: noop, nextQuestion: noop, currentIndex: 0, questions: [1, 2],
                   }),
@@ -2171,14 +2172,16 @@ test.describe("DP8 answer boards and tiles", () => {
   for (const result of [{ correct: true, points: 1000 }, { correct: false, points: 0 }]) {
     const verdict = result.correct ? deGame.correct : deGame.wrong
 
-    test(`the solo toast "${verdict}" covers neither the counter nor the question`, async ({ page }) => {
+    test(`the solo toast "${verdict}" covers neither the header nor the question`, async ({ page }) => {
       await openStage(page, PHONE, { status: "SOLO", data: soloQuestion, result })
       const toast = page.getByRole("status").filter({ hasText: verdict })
       await expect(toast.getByText(verdict, { exact: true }).last()).toBeVisible()
       if (result.correct) await expect(toast.getByText("+1000").last()).toBeVisible()
       await shoot(page, `solo-meldung-${result.correct ? "richtig" : "falsch"}-375x667`)
       const card = await box(toast.locator(":scope > div"))
-      expect(card.x).toBeGreaterThanOrEqual((await box(page.getByText("10 / 12", { exact: true }))).right)
+      for (const label of ["10 / 12", deGame.badge.solo]) {
+        expect(card.y, label).toBeGreaterThanOrEqual((await box(page.getByText(label, { exact: true }))).bottom)
+      }
       expect(card.bottom).toBeLessThanOrEqual((await box(page.getByTestId("question-text"))).y)
     })
   }
