@@ -76,14 +76,15 @@ const PER_ROUND_RECAP_ENABLED: bool = false;
 /// SHOW_QUESTION and SELECT_ANSWER in that order (node `newQuestion()`).
 /// A question that a restart interrupted keeps its confirmed answers and
 /// continues with the time that was left.
-/// Returns `false` if the engine rejected the transition (index out of range,
-/// or the game already moved on via a different path) — the caller should stop.
+/// Returns the countdown's abort signal, or `None` if the engine rejected the
+/// transition (index out of range, or the game already moved on via a different
+/// path) — the caller should stop.
 async fn open_question(
     io: &SocketIo,
     game_ref: &Arc<Mutex<Game>>,
     game_id: &str,
     index: usize,
-) -> bool {
+) -> Option<Arc<Notify>> {
     let show_data = {
         let mut game = game_ref.lock().unwrap();
         // Fresh question → clear per-round confidence votes/outcomes (WP conf-1).
@@ -123,7 +124,7 @@ async fn open_question(
                         "Lifecycle stopping: show_question({}) rejected for gameId={}: {}",
                         index, game_id, e
                     );
-                    return false;
+                    return None;
                 }
             }
         }
@@ -164,7 +165,7 @@ async fn open_question(
 
     // One lock from opening to sending: manager:adjustTimer moves the deadline of an
     // open question, and the one sent here must not replace its new one.
-    let question = {
+    let (question, abort) = {
         let mut game = game_ref.lock().unwrap();
         let server_now_ms = timing::now_ms();
         game.engine.set_clock_ms(server_now_ms);
@@ -177,9 +178,11 @@ async fn open_question(
                 (window.elapsed_ms, window.remaining_ms, window.extra_ms)
             });
         let remaining_ms = left_ms.max(question_ms.min(RECONNECT_GRACE.as_millis() as i64));
-        let _ = game
-            .engine
-            .reopen_answers(elapsed_ms, extra_ms + remaining_ms - left_ms);
+        game.engine
+            .reopen_answers(elapsed_ms, extra_ms + remaining_ms - left_ms)
+            .ok()?;
+        // A host can skip as soon as this lock is released, before the first tick.
+        let abort = game.arm_abort();
         let total_players = game.players.len() as i32;
         let question_start_ms = server_now_ms - elapsed_ms;
         let deadline_ms = server_now_ms + remaining_ms;
@@ -258,7 +261,9 @@ async fn open_question(
         #[cfg(test)]
         tests::before_open_status(deadline_ms);
         broadcast_open_question(io, &mut game, game_id, select_data);
-        question
+        #[cfg(test)]
+        let _hold = crate::socket::manager::game_flow::HoldAfterRelease::new(game);
+        (question, abort)
     };
 
     let (bot_manager, bots) = {
@@ -286,7 +291,7 @@ async fn open_question(
         }
     }
 
-    true
+    Some(abort)
 }
 
 /// Entry point, spawned once by `manager:startGame` after SHOW_START. Runs the
@@ -363,19 +368,20 @@ async fn run_lifecycle_from(
             }
             (time_was_up, restored)
         };
-        if time_was_up {
+        let abort = if time_was_up {
             let abort = game_ref.lock().unwrap().arm_abort();
             let _ = tokio::time::timeout(RECONNECT_GRACE, abort.notified()).await;
-        } else if !open_question(&io, &game_ref, &game_id, index).await {
+            abort
+        } else if let Some(abort) = open_question(&io, &game_ref, &game_id, index).await {
+            abort
+        } else {
             return;
-        }
+        };
 
         // Per-question SELECT_ANSWER cooldown — the server clock driving the
         // countdown UI. Resolves at 0 (timeout) OR early via signal_abort
         // (manager:skipQuestion / manager:revealAnswer / all-answered).
-        // FIX L105 (abort race): arm BEFORE cooldown to ensure signals after
-        // open_answers() land on the correct Notify.
-        let abort = { game_ref.lock().unwrap().arm_abort() };
+        // FIX L105: use the signal armed with the answer window, including any pending click.
         let seconds = { game_ref.lock().unwrap().engine.current_question().time };
         let game_ref_cooldown = game_ref.clone();
         let reconnect_until = tokio::time::Instant::now() + RECONNECT_GRACE;
@@ -535,12 +541,12 @@ async fn run_lifecycle_from(
         };
 
         if should_show_recap {
-            // Arm abort for the recap dwell
-            let abort_recap = { game_ref.lock().unwrap().arm_abort() };
-
-            // Set phase to ShowRoundRecap and emit to manager (+ experience mirror)
-            {
+            // Set phase to ShowRoundRecap and emit to manager (+ experience mirror).
+            // The abort for the recap dwell is armed under the same lock: a late
+            // click on the result screen would otherwise end the recap unseen.
+            let abort_recap = {
                 let mut game = game_ref.lock().unwrap();
+                let abort = game.arm_abort();
                 game.engine.phase = GamePhase::ShowRoundRecap;
                 game.last_show_result_data.clear();
                 game.last_show_result_data.clear();
@@ -555,7 +561,8 @@ async fn run_lifecycle_from(
                         round_recap: recap_data,
                     }),
                 );
-            }
+                abort
+            };
 
             // Dwell on the recap screen (manual or auto mode)
             dwell_auto_or_manual(&game_ref, 3600, RESULT_DWELL_SECS, abort_recap).await;
@@ -573,15 +580,15 @@ async fn run_lifecycle_from(
             }
         }
 
-        // Leaderboard-Notify VOR dem phase-flip armen (L105-Race:
-        // ein request_abort der phase==ShowLeaderboard sieht, landet garantiert auf DIESEM Notify).
-        let abort_leaderboard = { game_ref.lock().unwrap().arm_abort() };
-
-        let (leaderboard_result, phase_after_leaderboard) = {
+        // Leaderboard-Notify unter demselben Lock wie den phase-flip armen (L105-Race:
+        // ein request_abort der phase==ShowLeaderboard sieht, landet garantiert auf DIESEM
+        // Notify, ein verspaeteter Klick auf den Ergebnisbildschirm nie).
+        let (abort_leaderboard, leaderboard_result, phase_after_leaderboard) = {
             let mut game = game_ref.lock().unwrap();
+            let abort = game.arm_abort();
             let result = game.engine.leaderboard_view();
             let phase = game.engine.phase;
-            (result, phase)
+            (abort, result, phase)
         };
         let leaderboard_data = match leaderboard_result {
             Ok(data) => data,
