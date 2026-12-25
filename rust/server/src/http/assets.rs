@@ -3,10 +3,12 @@ use axum::{
     http::StatusCode,
     response::Response,
 };
-use std::path::PathBuf;
+use tokio::fs::File;
 
 use super::get_config_path;
-use super::static_files::{canonical_static_path, get_web_dist_path, serve_file};
+use super::static_files::{
+    canonical_static_path, get_web_dist_path, hide_symlink_escape, serve_file, serve_open_file,
+};
 use crate::socket::manager::plugins_zip::PLUGIN_ASSET_EXT;
 use crate::state::safe_asset_id;
 
@@ -55,27 +57,26 @@ pub async fn handle_sounds_asset(
     Path(rel_path): Path<String>,
     request: Request,
 ) -> Result<Response, (StatusCode, String)> {
-    let path = find_sound(&rel_path).await?;
-    serve_file(&path, request, "public, max-age=86400").await
-}
-
-async fn find_sound(rel_path: &str) -> Result<PathBuf, (StatusCode, String)> {
     // Try multiple sound directories in order:
     // 1. {CONFIG_PATH}/sounds (theme overrides)
     // 2. {CONFIG_PATH}/media/sounds (real config location)
     // 3. {WEB_DIST}/sounds (bundled sounds)
     // 4. cwd.parent().parent()/packages/web/public/sounds (dev fallback)
 
-    let bases = vec![
+    let cache_control = "public, max-age=86400";
+    let bases = [
         format!("{}/sounds", get_config_path()),
         format!("{}/media/sounds", get_config_path()),
         format!("{}/sounds", get_web_dist_path()),
     ];
 
     for base_dir in bases {
-        match canonical_static_path(&base_dir, rel_path).await {
+        let path = match canonical_static_path(&base_dir, &rel_path).await {
             Err((StatusCode::NOT_FOUND, _)) => continue,
-            result => return result,
+            result => result.map_err(hide_symlink_escape)?,
+        };
+        if let Ok(file) = File::open(&path).await {
+            return serve_open_file(&path, file, request, cache_control).await;
         }
     }
 
@@ -96,7 +97,10 @@ async fn find_sound(rel_path: &str) -> Result<PathBuf, (StatusCode, String)> {
         })
         .unwrap_or_else(|| "packages/web/public/sounds".to_string());
 
-    canonical_static_path(&web_base, rel_path).await
+    let path = canonical_static_path(&web_base, &rel_path)
+        .await
+        .map_err(hide_symlink_escape)?;
+    serve_file(&path, request, cache_control).await
 }
 
 #[cfg(test)]
@@ -221,6 +225,59 @@ mod tests {
         }
     }
 
+    #[tokio::test]
+    async fn equal_size_plugin_replacement_with_same_mtime_gets_a_new_etag() {
+        let guard = ConfigPathGuard::acquire().unwrap();
+        let uri = "/plugins/demo/ui.js";
+        write_config_file("plugins/demo/ui.js", b"old");
+        write_config_file("plugins/demo/next.js", b"new");
+        let plugin = std::path::Path::new(&get_config_path()).join("plugins/demo");
+        let current = plugin.join("ui.js");
+        let replacement = plugin.join("next.js");
+        let modified = fs::metadata(&current).unwrap().modified().unwrap();
+        fs::File::open(&replacement)
+            .unwrap()
+            .set_times(fs::FileTimes::new().set_modified(modified))
+            .unwrap();
+        assert_eq!(
+            fs::metadata(&replacement).unwrap().modified().unwrap(),
+            modified
+        );
+
+        let original = send("GET", uri, &[]).await;
+        let etag = original.headers()[header::ETAG].to_str().unwrap();
+        fs::rename(replacement, current).unwrap();
+        let updated = send("GET", uri, &[(header::IF_NONE_MATCH, etag)]).await;
+        drop(guard);
+
+        assert_eq!(updated.status(), StatusCode::OK);
+        assert_ne!(updated.headers()[header::ETAG], etag);
+        assert_eq!(body_of(updated).await, b"new");
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn fallback_sound_is_served_when_override_cannot_be_opened() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let guard = ConfigPathGuard::acquire().unwrap();
+        write_config_file("sounds/theme.mp3", b"override");
+        write_config_file("media/sounds/theme.mp3", b"fallback");
+        let override_path = std::path::Path::new(&get_config_path()).join("sounds/theme.mp3");
+        fs::set_permissions(&override_path, fs::Permissions::from_mode(0o000)).unwrap();
+        // Privileged runners can bypass mode bits and still serve the override.
+        let expected = if fs::File::open(override_path).is_ok() {
+            b"override"
+        } else {
+            b"fallback"
+        };
+        let response = send("GET", "/sounds/theme.mp3", &[]).await;
+        drop(guard);
+
+        assert_eq!(response.status(), StatusCode::OK);
+        assert_eq!(body_of(response).await, expected);
+    }
+
     /// The ETag ends with the file length, so it must match the body even while the file is
     /// being replaced.
     #[tokio::test(flavor = "multi_thread")]
@@ -233,7 +290,7 @@ mod tests {
 
         std::thread::scope(|scope| {
             scope.spawn(|| {
-                for length in (1..=200).cycle() {
+                for length in (1..=200).cycle().take(2000) {
                     if done.load(std::sync::atomic::Ordering::Relaxed) {
                         break;
                     }
@@ -296,6 +353,7 @@ mod tests {
         write_config_file("secret.mp3", b"secret");
         write_config_file("media/directory.mp3/file.txt", b"file");
         write_config_file("sounds/file.txt", b"file");
+        write_config_file("media/sounds/link.mp3", b"fallback");
         let config = get_config_path();
         for dir in ["media", "sounds"] {
             std::os::unix::fs::symlink(
@@ -309,10 +367,10 @@ mod tests {
             ("/media/missing.mp3", StatusCode::NOT_FOUND),
             ("/media/directory.mp3", StatusCode::NOT_FOUND),
             ("/media/%2e%2e/secret.mp3", StatusCode::BAD_REQUEST),
-            ("/media/link.mp3", StatusCode::FORBIDDEN),
+            ("/media/link.mp3", StatusCode::NOT_FOUND),
             ("/sounds/missing.mp3", StatusCode::NOT_FOUND),
             ("/sounds/%2e%2e/secret.mp3", StatusCode::BAD_REQUEST),
-            ("/sounds/link.mp3", StatusCode::FORBIDDEN),
+            ("/sounds/link.mp3", StatusCode::NOT_FOUND),
         ] {
             let response = send("GET", uri, &[(header::RANGE, "bytes=0-1")]).await;
             assert_eq!(response.status(), status, "{uri}");

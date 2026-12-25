@@ -5,8 +5,9 @@ use axum::{
 };
 use std::fs;
 use std::os::fd::AsRawFd;
+use std::os::unix::fs::MetadataExt;
 use std::path::{Path as StdPath, PathBuf};
-use std::time::UNIX_EPOCH;
+use tokio::fs::File;
 use tower_http::services::ServeFile;
 
 use super::get_config_path;
@@ -106,16 +107,37 @@ pub(super) async fn canonical_static_path(
     Ok(canonical)
 }
 
+pub(super) fn hide_symlink_escape(error: (StatusCode, String)) -> (StatusCode, String) {
+    if error.0 == StatusCode::FORBIDDEN {
+        (StatusCode::NOT_FOUND, "File not found".to_string())
+    } else {
+        error
+    }
+}
+
 /// Stream a file with byte ranges and an ETag.
 /// `path` must come from `canonical_static_path`.
 pub(super) async fn serve_file(
     path: &StdPath,
+    request: Request,
+    cache_control: &'static str,
+) -> Result<Response, (StatusCode, String)> {
+    let file = File::open(path)
+        .await
+        .map_err(|_| (StatusCode::NOT_FOUND, "File not found".to_string()))?;
+    serve_open_file(path, file, request, cache_control).await
+}
+
+/// Stream a file already opened from a canonical path.
+pub(super) async fn serve_open_file(
+    path: &StdPath,
+    file: File,
     mut request: Request,
     cache_control: &'static str,
 ) -> Result<Response, (StatusCode, String)> {
-    let not_found = |_| (StatusCode::NOT_FOUND, "File not found".to_string());
-    let file = tokio::fs::File::open(path).await.map_err(not_found)?;
-    let etag = file_etag(&file).await.map_err(not_found)?;
+    let etag = file_etag(&file)
+        .await
+        .map_err(|_| (StatusCode::NOT_FOUND, "File not found".to_string()))?;
 
     // ServeFile only compares dates, so the ETag headers are handled here.
     let headers = request.headers_mut();
@@ -153,15 +175,16 @@ pub(super) async fn serve_file(
     Ok(response)
 }
 
-async fn file_etag(file: &tokio::fs::File) -> std::io::Result<HeaderValue> {
+async fn file_etag(file: &File) -> std::io::Result<HeaderValue> {
     let metadata = file.metadata().await?;
-    let modified = metadata
-        .modified()?
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_nanos();
-    HeaderValue::from_str(&format!("\"{modified:x}-{:x}\"", metadata.len()))
-        .map_err(std::io::Error::other)
+    HeaderValue::from_str(&format!(
+        "\"{:x}-{:x}-{:x}-{:x}\"",
+        metadata.ino(),
+        metadata.mtime(),
+        metadata.mtime_nsec(),
+        metadata.len(),
+    ))
+    .map_err(std::io::Error::other)
 }
 
 async fn call_serve_file(
@@ -379,7 +402,8 @@ pub async fn handle_media_asset(
             canonical_static_path("config/media", &rel_path).await
         }
         result => result,
-    }?;
+    }
+    .map_err(hide_symlink_escape)?;
     serve_file(&path, request, "public, max-age=86400").await
 }
 
