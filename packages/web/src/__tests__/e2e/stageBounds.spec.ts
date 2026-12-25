@@ -2176,7 +2176,7 @@ test.describe("solo review regressions", () => {
     expect(await hiddenEdges(submit)).toEqual([])
   })
 
-  for (const viewport of [PHONE, { width: 667, height: 375 }]) {
+  for (const viewport of [PHONE, { width: 667, height: 375 }, { width: 375, height: 548 }]) {
     test(`drop-pin takes a pin and submits above its extra controls at ${viewport.width}x${viewport.height}`, async ({ page }) => {
       await openBoard(page, viewport, "solo", { question: threeLines, type: "drop-pin", media: fixtureImage(1600, 900) })
       const frame = page.getByTestId("solo-hotspot-image")
@@ -2187,6 +2187,7 @@ test.describe("solo review regressions", () => {
       await shoot(page, `z1/drop-pin-${viewport.width}x${viewport.height}`)
       const image = await box(frame)
       console.log(`${viewport.width}x${viewport.height} drop-pin: image ${Math.round(image.width)}x${Math.round(image.height)}, submit y=${Math.round((await box(submit)).y)}`)
+      expect(image.height).toBeGreaterThanOrEqual(144)
       expect(image.width / image.height).toBeCloseTo(16 / 9, 1)
       expect(await hiddenEdges(frame)).toEqual([])
       expect(await hiddenEdges(submit)).toEqual([])
@@ -2212,6 +2213,7 @@ test.describe("solo review regressions", () => {
     const button = await box(submit)
     expect(await hiddenEdges(submit)).toEqual([])
     console.log(`1280x720 drop-pin: image y=${Math.round(image.y)} h=${Math.round(image.height)}, submit y=${Math.round(button.y)} h=${Math.round(button.height)}`)
+    expect(image.height).toBeGreaterThanOrEqual(192)
     expect(image.bottom).toBeLessThanOrEqual(button.y)
     expect(image.width / image.height).toBeCloseTo(16 / 9, 1)
     expect(await hiddenEdges(frame)).toEqual([])
@@ -2352,7 +2354,7 @@ for (const mode of MODES) {
         }
       }
 
-      test(`only long solo question and answer content scrolls on ${size}`, async ({ page }) => {
+      test(`long solo content scrolls with submit and footer in view on ${size}`, async ({ page }) => {
         await openBoard(page, viewport, mode, {
           question: "Welche Aussage passt zur Hauptstadt? ".repeat(30),
           type: "multiple-select",
@@ -2364,6 +2366,7 @@ for (const mode of MODES) {
         const nameBar = page.getByText("Lena", { exact: true }).locator("..")
         await expect(submit).toBeVisible()
         const footerTop = (await box(nameBar)).y
+        const submitTop = (await box(submit)).y
         const timerTop = (await box(timer)).y
         expect(await scrollOffset(heading)).toBe(0)
         expect(await scrollOffset(submit)).toBe(0)
@@ -2372,6 +2375,20 @@ for (const mode of MODES) {
         await heading.locator("..").hover()
         await page.mouse.wheel(0, 160)
         await expect.poll(() => scrollOffset(heading)).toBeGreaterThan(0)
+        if (viewport === PHONE) {
+          const hint = page.getByTestId("stage-scroll-hint")
+          await expect(hint).toBeVisible()
+          expect((await box(submit)).y).toBe(submitTop)
+          const last = page.getByTestId("solo-multiple-select-tile-3").getByRole("button")
+          await last.evaluate((el) => el.scrollIntoView({ block: "end" }))
+          await expect(hint).toBeHidden()
+          expect(await hiddenEdges(submit)).toEqual([])
+          expect((await box(submit)).y).toBe(submitTop)
+          expect((await box(nameBar)).y).toBe(footerTop)
+          await last.click()
+          await expect(submit).toBeEnabled()
+          return
+        }
         expect(await scrollOffset(submit)).toBe(0)
         expect(await hiddenEdges(submit)).toEqual([])
 
@@ -3255,6 +3272,34 @@ test.describe("FX5 phone solo layout & focus ring checks", () => {
     { width: 1280, height: 720 },
   ]
 
+  for (const viewport of [...CHECK_VIEWPORTS, { width: 375, height: 548 }]) {
+    const size = `${viewport.width}x${viewport.height}`
+    for (const board of [
+      { type: "choice", answers: ["Bern", "Basel", "Genf", "Zürich"] },
+      { type: "sentence-builder", shuffledChunks: ["Die", "kleine", "Katze", "schläft", "auf", "dem", "Sofa"] },
+    ]) {
+      test(`FX5 long ${board.type} question is fully readable at ${size}`, async ({ page }) => {
+        const question = "Welche Wörter passen in die Lücken, damit der Satz über die kleine Katze auf dem Sofa vollständig und verständlich ist?"
+        await openBoard(page, viewport, "solo", { ...board, question })
+        const heading = page.getByTestId("question-text")
+        await expect(heading).toHaveText(question)
+        expect(await hiddenEdges(heading)).toEqual([])
+        // Inline Markdown wraps. The bounding box of the whole span includes gaps between lines.
+        const clippedLines = await heading.evaluate((el) => {
+          const text = document.createRange()
+          text.selectNodeContents(el)
+          return [...text.getClientRects()]
+            .filter(({ left, top, right, bottom }) =>
+              !el.contains(document.elementFromPoint(left + 1, top + 1)) ||
+              !el.contains(document.elementFromPoint(right - 1, bottom - 1)),
+            )
+            .map(({ top }) => Math.round(top))
+        })
+        expect(clippedLines).toEqual([])
+      })
+    }
+  }
+
   for (const viewport of CHECK_VIEWPORTS) {
     const size = `${viewport.width}x${viewport.height}`
 
@@ -3322,18 +3367,32 @@ test.describe("FX5 phone solo layout & focus ring checks", () => {
 
       for (const item of cases) {
         await openBoard(page, viewport, "solo", { question: item.question, ...item.data })
+        const scrollPinControls = item.name === "drop-pin" && (viewport.height <= 640 || viewport.width === 1280)
         if (item.name === "drop-pin") {
+          const frame = page.getByTestId("solo-hotspot-image")
           await expect.poll(() =>
-            page.getByTestId("solo-hotspot-image").locator("img").evaluate((el: HTMLImageElement) => el.naturalWidth),
+            frame.locator("img").evaluate((el: HTMLImageElement) => el.naturalWidth),
           ).toBe(1600)
+          expect.soft((await box(frame)).height, `${size} drop-pin image height`).toBeGreaterThanOrEqual(144)
         }
+        const hint = page.getByTestId("stage-scroll-hint")
+        if (scrollPinControls) await expect(hint).toBeVisible()
         const actionRow = page.getByTestId("stage-action-row")
         const rowBox = await box(actionRow)
         for (const id of item.targets) {
           const el = page.getByTestId(id)
           await expect(el).toBeVisible()
+          if (scrollPinControls && id !== "solo-hotspot-submit" && (await hiddenEdges(el)).length) {
+            await el.evaluate((element) => element.scrollIntoView({ block: "center" }))
+          }
           const edges = await hiddenEdges(el)
           expect.soft(edges, `${size} ${item.name} ${id} hiddenEdges`).toEqual([])
+        }
+        if (scrollPinControls) {
+          await expect(hint).toBeHidden()
+          const fineSteps = page.getByTestId("solo-hotspot-fineSteps")
+          await fineSteps.click()
+          await expect(fineSteps).toHaveAttribute("aria-pressed", "true")
         }
         console.log(`${size} ${item.name}: actionRow.y=${Math.round(rowBox.y)}, lastTarget.bottom=${Math.round((await box(page.getByTestId(item.targets.at(-2)!))).bottom)}`)
       }

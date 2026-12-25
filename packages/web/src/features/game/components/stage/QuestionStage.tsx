@@ -148,6 +148,7 @@ export function QuestionStage({
     <div className={clsx(
       "flex flex-1 flex-col justify-between gap-(--game-space-4)",
       !fitContent ? "min-h-full" : media ? "min-h-min" : "min-h-0 [@media(height<40rem)]:min-h-min",
+      compactNoMedia && "max-sm:[@media(height<42rem)]:min-h-min",
       // The beamer has no toolbar or padding above the stage.
       audience === "display" && fitContent && "pt-(--game-space-2)",
     )}>
@@ -161,10 +162,9 @@ export function QuestionStage({
           ? `contents [@media(height<40rem)]:grid [@media(height<40rem)]:items-start [@media(height<40rem)]:gap-(--game-space-2)
              [@media(height<40rem)]:max-sm:grid-cols-stage-media-low [@media(height<40rem)]:sm:grid-cols-stage-media-landscape`
           : compactNoMedia
-            ? `contents max-sm:[@media(height<42rem)]:grid max-sm:[@media(height<42rem)]:min-h-0
+            ? `contents max-sm:[@media(height<42rem)]:grid
                max-sm:[@media(height<42rem)]:flex-1 max-sm:[@media(height<42rem)]:grid-cols-stage-media
-               max-sm:[@media(height<42rem)]:grid-rows-[auto_minmax(0,1fr)]
-               max-sm:[@media(height<42rem)]:[@media(height<40rem)]:grid-rows-stage-media
+               max-sm:[@media(height<42rem)]:grid-rows-stage-media
                max-sm:[@media(height<42rem)]:items-start max-sm:[@media(height<42rem)]:gap-(--game-space-2)`
             : "contents"}>
       {/* Question + optional media. The player has already read the question when the
@@ -191,14 +191,16 @@ export function QuestionStage({
                      supports-[height:1lh]:[@media(height>=40rem)]:max-sm:[&>h2]:max-h-[calc(5lh+0.25rem)]`,
                   sharedRow && "max-sm:contents max-sm:[&>h2]:col-span-2 max-sm:[@media(height<42rem)]:[&>h2]:text-xl",
                 )
-              : `${reservedLines} overflow-y-auto [&>*]:shrink-0 [&>h2]:my-auto
-                 [@media(height<40rem)]:min-h-min [@media(height<40rem)]:overflow-visible
-                 [@media(height<40rem)]:[&>h2]:max-h-[7em] supports-[height:1lh]:[@media(height<40rem)]:[&>h2]:max-h-[5lh]
-                 [@media(height<40rem)]:[&>h2]:overflow-y-auto`,
+              : clsx(
+                  `${reservedLines} overflow-y-auto [&>*]:shrink-0 [&>h2]:my-auto
+                   [@media(height<40rem)]:min-h-min [@media(height<40rem)]:overflow-visible`,
+                  !compactNoMedia && `[@media(height<40rem)]:[&>h2]:max-h-[7em]
+                   supports-[height:1lh]:[@media(height<40rem)]:[&>h2]:max-h-[5lh] [@media(height<40rem)]:[&>h2]:overflow-y-auto`,
+                ),
           lowSharedRow && `[@media(height<40rem)]:contents [@media(height<40rem)]:[&>h2]:text-xl
                              [@media(height<40rem)]:[&>h2]:col-span-2 [@media(height<40rem)]:[&>h2]:self-center`,
-          compactNoMedia && `max-sm:[@media(height<42rem)]:min-h-0 max-sm:[@media(height<42rem)]:flex-none
-                             max-sm:[@media(height<42rem)]:max-h-24 max-sm:[@media(height<42rem)]:self-center
+          compactNoMedia && `max-sm:[@media(height<42rem)]:overflow-visible max-sm:[@media(height<42rem)]:flex-none
+                             max-sm:[@media(height<42rem)]:min-h-0 max-sm:[@media(height<42rem)]:self-center
                              max-sm:[@media(height<42rem)]:[&>h2]:my-0 max-sm:[@media(height<42rem)]:[&>h2]:text-left
                              max-sm:[@media(height<42rem)]:[&>h2]:text-xl`,
           compactWideHud && `max-sm:[@media(height<42rem)]:min-h-0 max-sm:[@media(height<42rem)]:[&>h2]:text-xl`,
@@ -270,7 +272,7 @@ export function QuestionStage({
             className={fitContent && !media
               ? clsx(
                   "-mt-1 w-full overflow-y-auto pt-1 [@media(height<40rem)]:mt-0 [@media(height<40rem)]:overflow-visible [@media(height<40rem)]:pt-0",
-                  compactNoMedia && "max-sm:[@media(height<42rem)]:col-span-2 max-sm:[@media(height<42rem)]:max-h-full max-sm:[@media(height<42rem)]:self-end max-sm:[@media(height<42rem)]:[@media(height<40rem)]:max-h-none",
+                  compactNoMedia && "max-sm:[@media(height<42rem)]:col-span-2 max-sm:[@media(height<42rem)]:overflow-visible max-sm:[@media(height<42rem)]:self-end",
                 )
               : `w-full ${sharedRow ? "max-sm:col-span-2" : ""} ${lowSharedRow
                   ? "[@media(height<40rem)]:col-span-2 [@media(height<40rem)]:[&>*]:mb-0"
