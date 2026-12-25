@@ -259,8 +259,6 @@ const Username = () => {
     }
     login(klassen ? roster.find((s) => s.studentId === selectedStudentId)?.displayName || "" : username)
 
-    // If the route itself failed to preload, it reloads the page when it renders.
-    // The player token stored above brings the player back in.
     navigate({ to: "/party/$gameId", params: { gameId: payload.gameId } })
   })
 

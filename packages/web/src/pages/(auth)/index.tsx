@@ -2,14 +2,28 @@ import Room from "@razzoozle/web/features/game/components/join/Room"
 import Username from "@razzoozle/web/features/game/components/join/Username"
 import { useSocket } from "@razzoozle/web/features/game/contexts/socket-context"
 import { usePlayerStore } from "@razzoozle/web/features/game/stores/player"
-import { createFileRoute, useRouter } from "@tanstack/react-router"
+import { createFileRoute } from "@tanstack/react-router"
 import { useEffect } from "react"
 import { useTranslation } from "react-i18next"
+
+/**
+ * Puts the files of the play route, which the build lists in index.html, into
+ * the browser's cache. Unlike a failed import, a failed request has no effect on
+ * the import that opens the game. iOS does not support <link rel="prefetch">.
+ */
+const prefetchGame = () => {
+  const files = document.getElementById("game-files")?.textContent
+  if (!files) return
+  for (const file of JSON.parse(files) as string[]) {
+    void fetch(file, { priority: "low" })
+      .then((response) => response.blob())
+      .catch(() => {})
+  }
+}
 
 const PlayerAuthPage = () => {
   const { isConnected, connect } = useSocket()
   const { player, gameId } = usePlayerStore()
-  const router = useRouter()
   const { t } = useTranslation()
 
   useEffect(() => {
@@ -21,21 +35,15 @@ const PlayerAuthPage = () => {
   useEffect(() => {
     if (!player || !gameId) return
 
-    // The room accepted the PIN. Use the name step to warm the play route,
-    // which loads all question renderers before any timed round can render.
-    const preload = () => {
-      // A speculative preload must never block the name form. If it fails, the
-      // route reloads the page once the player opens it (see ErrorBoundary).
-      void router.preloadRoute({ to: "/party/$gameId", params: { gameId } }).catch(() => {})
-    }
+    // The room accepted the PIN. Use the name step to fetch the play route.
     if (typeof window.requestIdleCallback === "function") {
-      const id = window.requestIdleCallback(preload, { timeout: 1000 })
+      const id = window.requestIdleCallback(prefetchGame, { timeout: 1000 })
       return () => window.cancelIdleCallback(id)
     }
     // iOS 16.0 has no requestIdleCallback.
-    const timer = setTimeout(preload, 150)
+    const timer = setTimeout(prefetchGame, 150)
     return () => clearTimeout(timer)
-  }, [gameId, player, router])
+  }, [gameId, player])
 
   if (player) {
     return <Username />

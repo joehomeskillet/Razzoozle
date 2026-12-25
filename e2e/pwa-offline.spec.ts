@@ -150,64 +150,68 @@ test.describe("a short outage while a chunk loads", () => {
   test.use({ serviceWorkers: "block" })
 
   /** Drops the built file and the reachability probe until `restore` is called. */
-  async function dropAsset(page: Page, source: RegExp, { routerReloaded = true } = {}) {
+  async function dropAsset(page: Page, source: RegExp) {
     const manifest = JSON.parse(await readFile(new URL(".vite/manifest.json", dist), "utf8")) as Record<string, { file: string }>
     const key = Object.keys(manifest).find((candidate) => source.test(candidate))
     if (!key) throw new Error(`No built file for ${source}`)
     const url = `${origin()}/${manifest[key].file}`
+    const file = ({ pathname }: URL) => pathname === `/${manifest[key].file}`
     const probe = `${origin()}/`
     let dropped = 0
     await page.route(probe, (route) => route.abort())
-    await page.route(url, (route) => {
+    await page.route(file, (route) => {
       dropped += 1
       return route.abort()
     })
-    // The router itself reloads the page once per tab and chunk. By default start after that.
-    if (routerReloaded) {
-      await page.addInitScript((message) => sessionStorage.setItem(message, "1"),
-        `tanstack_router_reload:Failed to fetch dynamically imported module: ${url}`)
-    }
-    return { requests: () => dropped, restore: () => Promise.all([page.unroute(url), page.unroute(probe)]) }
+    // The router itself reloads the page once per tab and chunk. Start after that.
+    await page.addInitScript((message) => sessionStorage.setItem(message, "1"),
+      `tanstack_router_reload:Failed to fetch dynamically imported module: ${url}`)
+    return { requests: () => dropped, restore: () => Promise.all([page.unroute(file), page.unroute(probe)]) }
   }
-  const playRoute = /^src\/pages\/party\/\$gameId\.tsx\?/u
-
-  for (const routerReloaded of [false, true]) {
-    test(`does not cost the game when the preload fails (router reload used: ${routerReloaded})`, async ({ page }) => {
-      await serveGame(page, "preload-regression")
-      const outage = await dropAsset(page, playRoute, { routerReloaded })
-      await page.goto(`${origin()}/?pin=123456`)
-      const name = page.getByTestId("username-input")
-      await expect(name).toBeVisible()
-      await expect.poll(outage.requests).toBeGreaterThan(0)
-      await expect(name).toBeVisible()
-
-      await outage.restore()
-      await name.fill("Player")
-      await name.press("Enter")
-      await expect(page.getByText(questionText, { exact: true })).toBeVisible()
-      await expect(page).toHaveURL(`${origin()}/party/preload-regression`)
-    })
-  }
-
-  test("opens the preloaded game directly when only a language file is missing", async ({ page }) => {
-    await serveGame(page, "language-regression")
-    const outage = await dropAsset(page, /^src\/locales\/fr\/quizz\.json$/u)
-    await page.goto(`${origin()}/?pin=123456`)
-    const name = page.getByTestId("username-input")
-    await expect.poll(outage.requests).toBeGreaterThan(0)
+  /** Counts how often the page is loaded again from now on. */
+  function countDocuments(page: Page) {
     let documents = 0
     page.on("request", (request) => {
       if (request.isNavigationRequest()) documents += 1
     })
+    return () => documents
+  }
+  const playRoute = /^src\/pages\/party\/\$gameId\.tsx\?/u
+
+  test("joins in the same document after the prefetch of the game failed", async ({ page }) => {
+    await serveGame(page, "prefetch-regression")
+    const outage = await dropAsset(page, playRoute)
+    await page.goto(`${origin()}/?pin=123456`)
+    const name = page.getByTestId("username-input")
+    await expect.poll(outage.requests).toBeGreaterThan(0)
+    const documents = countDocuments(page)
+
+    await outage.restore()
     await name.fill("Player")
     await name.press("Enter")
     await expect(page.getByText(questionText, { exact: true })).toBeVisible()
-    expect(documents).toBe(0)
+    await expect(page).toHaveURL(`${origin()}/party/prefetch-regression`)
+    expect(documents()).toBe(0)
+  })
+
+  test("opens the game directly when only a language file is missing", async ({ page }) => {
+    await serveGame(page, "language-regression")
+    const outage = await dropAsset(page, /^src\/locales\/fr\/quizz\.json$/u)
+    await page.goto(`${origin()}/?pin=123456`)
+    const name = page.getByTestId("username-input")
+    await expect(name).toBeVisible()
+    const documents = countDocuments(page)
+    await name.fill("Player")
+    await name.press("Enter")
+    await expect(page.getByText(questionText, { exact: true })).toBeVisible()
+    expect(outage.requests()).toBeGreaterThan(0)
+    expect(documents()).toBe(0)
   })
 
   for (const [part, source, substitute] of [
     ["renderer", /\/pixi\.js\/lib\/index\.mjs$/u, "[data-testid='deep-sea-static-fallback']"],
     ["stage", /^src\/experiences\/deep-sea\/DeepSeaDisplay\.tsx$/u, ".display-stage .display-stage"],
+    ["route", /^src\/pages\/display\/play\.tsx\?/u, "text=Une erreur est survenue"],
   ] as const) {
     test(`keeps a display paired by code when its ${part} fails to load`, async ({ page }) => {
       const game = await serveGame(page, "display-regression")
@@ -220,15 +224,12 @@ test.describe("a short outage while a chunk loads", () => {
       await expect(page).toHaveURL(`${origin()}/display/play?gameId=display-regression`)
       expect(outage.requests()).toBeGreaterThan(0)
 
-      let documents = 0
-      page.on("request", (request) => {
-        if (request.isNavigationRequest()) documents += 1
-      })
+      const documents = countDocuments(page)
       await outage.restore()
       await page.evaluate(() => window.dispatchEvent(new Event("online")))
       // Longer than the wait between two attempts to reach the server.
       await page.waitForTimeout(4_000)
-      expect(documents).toBe(0)
+      expect(documents()).toBe(0)
 
       game.answer(3)
       if (part === "stage") await expect(stage).toContainText("60%")
@@ -254,5 +255,17 @@ test.describe("a short outage while a chunk loads", () => {
     await outage.restore()
     await expect(page.locator("svg[width='320']")).toBeVisible({ timeout: 15_000 })
     await expect(address).toHaveCount(1)
+  })
+
+  test("renews a request for the QR code that hangs", async ({ page }) => {
+    await serveGame(page, "qr-regression")
+    let hanging = 0
+    await page.route(/\/assets\/qr-code-styling[^/]*\.js$/u, () => {
+      hanging += 1
+    })
+    await page.goto(`${origin()}/display`)
+    await expect.poll(() => hanging).toBe(1)
+    await expect(page.getByText(`${origin()}/manager`, { exact: true })).toHaveCount(2)
+    await expect(page.locator("svg[width='320']")).toBeVisible({ timeout: 15_000 })
   })
 })

@@ -40,7 +40,7 @@ import { isReconnectForActiveRoute } from "@razzoozle/web/features/game/utils/re
 import Result from "@razzoozle/web/features/game/components/states/Result"
 import {
   isChunkFailure,
-  reloadForOptionalPart,
+  reloadWhenReachable,
 } from "@razzoozle/web/utils/chunkRecovery"
 import { createFileRoute, useNavigate, useParams } from "@tanstack/react-router"
 import {
@@ -442,7 +442,7 @@ const PlayerGamePage = () => {
   const reportMissingHud = () => setHudMissing(true)
   const showsResult = status?.name === STATUS.SHOW_RESULT
   useEffect(() => {
-    if (showsResult && hudMissing) return reloadForOptionalPart()
+    if (showsResult && hudMissing) return reloadWhenReachable()
   }, [showsResult, hudMissing])
 
   if (!gameIdParam) {

@@ -24,7 +24,7 @@ import type { Ticker } from "pixi.js"
 
 import {
   isChunkFailure,
-  reloadForOptionalPart,
+  reloadWhenReachable,
 } from "@razzoozle/web/utils/chunkRecovery"
 
 import { ExperienceCanvasErrorBoundary } from "./ExperienceCanvasErrorBoundary"
@@ -274,7 +274,7 @@ export function ExperienceCanvasHost<
         onErrorRef.current?.(nextError)
         // The fallback carries the game until the renderer can load.
         if (isChunkFailure(caught)) {
-          stopReload = reloadForOptionalPart()
+          stopReload = reloadWhenReachable()
         }
       }
     })()

@@ -1088,15 +1088,11 @@ it.each([STATUS.SELECT_ANSWER, STATUS.SHOW_RESULT])(
     vi.doMock(hud, async () => {
       await connectionLost
       return {
-        // Fails like a built import: Vite reports the error, then the import rejects with it.
         get FlowerBattlePlayerStatus() {
-          const error = new TypeError("offline")
-          window.dispatchEvent(Object.assign(new Event("vite:preloadError"), { payload: error }))
-          throw error
+          throw new TypeError("Failed to fetch dynamically imported module: /assets/hud.js")
         },
       }
     })
-    const { trackChunkFailures } = await import("@razzoozle/web/utils/chunkRecovery")
     const { Route: freshRoute } = await import("../$gameId")
     const Page = freshRoute.options.component!
 
@@ -1113,7 +1109,6 @@ it.each([STATUS.SELECT_ANSWER, STATUS.SHOW_RESULT])(
     vi.stubGlobal("sessionStorage", { getItem: () => null, setItem: vi.fn() })
     vi.stubGlobal("fetch", async () => ({ status: 200 }))
     vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true)
-    trackChunkFailures()
     const root = createRoot(document.createElement("div") as unknown as HTMLElement, {
       onCaughtError: () => {},
     })

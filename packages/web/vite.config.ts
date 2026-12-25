@@ -98,6 +98,46 @@ export default defineConfig({
         this.emitFile({ type: "asset", fileName: "offline.html", source: offlineHtml })
       },
     },
+    {
+      name: "list-game-files",
+      apply: "build",
+      transformIndexHtml: {
+        order: "post",
+        handler(_html, { bundle = {} }) {
+          const staticFiles = (...modules: string[]) => {
+            const files = new Set<string>()
+            const add = (file: string) => {
+              const chunk = bundle[file]
+              if (files.has(file) || chunk?.type !== "chunk") return
+              files.add(file)
+              chunk.viteMetadata?.importedCss.forEach((css) => files.add(css))
+              chunk.imports.forEach(add)
+            }
+            for (const chunk of Object.values(bundle)) {
+              if (chunk.type !== "chunk") continue
+              const module = chunk.facadeModuleId?.split("?")[0]
+              if (modules.some((name) => module?.endsWith(name))) add(chunk.fileName)
+            }
+            return files
+          }
+          const loaded = staticFiles(
+            "/index.html",
+            "/src/pages/(auth)/layout.tsx",
+            "/src/pages/(auth)/index.tsx",
+          )
+          const files = [...staticFiles("/src/pages/party/$gameId.tsx")]
+            .filter((file) => !loaded.has(file))
+            .map((file) => `/${file}`)
+          // The name step fetches these files, see src/pages/(auth)/index.tsx.
+          return [{
+            tag: "script",
+            attrs: { type: "application/json", id: "game-files" },
+            children: JSON.stringify(files),
+            injectTo: "body",
+          }]
+        },
+      },
+    },
     VitePWA({
       registerType: "autoUpdate",
       injectRegister: false, // manual register via virtual:pwa-register in main.tsx
@@ -220,21 +260,25 @@ export default defineConfig({
           if (names.size) packages[chunk.fileName] = [...names].sort()
         }
 
-        // The modules of one chunk that statically import from another chunk, so
-        // that the bundle budget can name the import to change.
+        // The modules of one chunk that statically import from another chunk, or a
+        // recorded package from the same chunk, so that the bundle budget can name
+        // the import to change.
         const importers: Record<string, Record<string, string[]>> = {}
-        const importedChunks = (id: string, seen = new Set<string>()): string[] =>
+        const importedModules = (id: string, seen = new Set<string>()): string[] =>
           (this.getModuleInfo(id)?.importedIds ?? []).flatMap((imported) => {
             if (seen.has(imported)) return []
             seen.add(imported)
-            const file = chunkOf.get(imported)
             // A barrel file without code of its own is in no chunk.
-            return file ? [file] : importedChunks(imported, seen)
+            return chunkOf.has(imported) ? [imported] : importedModules(imported, seen)
           })
         const root = fileURLToPath(new URL("../../", import.meta.url))
         for (const [id, file] of chunkOf) {
-          for (const target of new Set(importedChunks(id))) {
-            if (target === file) continue
+          const targets = new Set(importedModules(id).map((imported) => {
+            const target = chunkOf.get(imported)
+            return target === file ? packagePattern.exec(imported)?.[1] : target
+          }))
+          for (const target of targets) {
+            if (!target || target === packagePattern.exec(id)?.[1]) continue
             const modules = ((importers[file] ??= {})[target] ??= [])
             modules.push(id.replace(root, "").replace(/^.*\/node_modules\//u, "node_modules/"))
           }

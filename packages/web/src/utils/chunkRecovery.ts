@@ -2,20 +2,17 @@
 // every module that depends on it. React.lazy and TanStack's lazyRouteComponent
 // keep the error too. Importing again therefore cannot help: only a new document
 // can load the chunk.
-const RELOAD_KEY = "chunk-recovery:reloaded-at"
+const RELOADS_KEY = "chunk-recovery:"
+const MAX_RELOADS = 3
 const RETRY_MS = 3_000
 const ATTEMPT_TIMEOUT_MS = 20_000
-const REQUIRED_GAP_MS = 30_000
-const OPTIONAL_GAP_MS = 10 * 60_000
 
-const failures = new WeakSet<Error>()
+/** Chrome, Firefox, WebKit, and Vite for a style sheet. An error that a loaded module throws keeps its own text. */
+const LOAD_FAILURE =
+  /^(?:Failed to fetch dynamically imported module|error loading dynamically imported module|Importing a module script failed|Unable to preload CSS)/u
 
-/** Vite reports every failed import here, whatever the browser calls the error. */
-export const trackChunkFailures = (): void => {
-  window.addEventListener("vite:preloadError", ({ payload }) => {
-    failures.add(payload)
-  })
-}
+export const isChunkFailure = (error: unknown): boolean =>
+  error instanceof Error && LOAD_FAILURE.test(error.message)
 
 /**
  * Requests the page and the chunks Vite has asked for so far; rejects while one
@@ -31,14 +28,26 @@ const refetchChunks = async (signal: AbortSignal): Promise<void> => {
   if (responses.some(({ status }) => status >= 500)) throw new Error("Server unavailable")
 }
 
-export const isChunkFailure = (error: unknown): boolean =>
-  error instanceof Error && failures.has(error)
+/**
+ * The server binds a display that was paired by code, or by a token that has
+ * already left the address, to its current connection. Only a PIN pairs again.
+ */
+const reloadEndsPairing = (): boolean => {
+  const { pathname, search, hash } = window.location
+  if (pathname === "/display/play") return new URLSearchParams(search).has("gameId")
+  return pathname.startsWith("/satellite/") && !new URLSearchParams(hash.slice(1)).has("pin")
+}
 
 /**
- * Reloads the page as soon as the server answers, at most once per gap.
+ * Reloads the page as soon as the server answers, at most three times per page,
+ * so that a chunk that stays broken cannot cause a reload loop. A display that
+ * would lose its pairing keeps its fallback instead.
  * Returns a function that stops waiting.
  */
-export const reloadWhenReachable = (gapMs = REQUIRED_GAP_MS): (() => void) => {
+export const reloadWhenReachable = (): (() => void) | undefined => {
+  if (reloadEndsPairing()) return undefined
+
+  const key = RELOADS_KEY + window.location.pathname
   let request: AbortController | undefined
   let timer: ReturnType<typeof setTimeout> | undefined
   const attempt = async () => {
@@ -48,15 +57,13 @@ export const reloadWhenReachable = (gapMs = REQUIRED_GAP_MS): (() => void) => {
     request = current
     const { signal } = current
     try {
-      const wait = Number(sessionStorage.getItem(RELOAD_KEY)) + gapMs - Date.now()
-      if (wait > 0) {
-        timer = setTimeout(attempt, wait)
-        return
-      }
+      const reloads = Number(sessionStorage.getItem(key))
+      if (reloads >= MAX_RELOADS) return
       timer = setTimeout(attempt, ATTEMPT_TIMEOUT_MS)
       await refetchChunks(signal)
       if (signal.aborted) return
-      sessionStorage.setItem(RELOAD_KEY, String(Date.now()))
+      clearTimeout(timer)
+      sessionStorage.setItem(key, String(reloads + 1))
       window.location.reload()
     } catch {
       // Still unavailable. Without session storage nothing would stop a reload loop.
@@ -73,20 +80,3 @@ export const reloadWhenReachable = (gapMs = REQUIRED_GAP_MS): (() => void) => {
     window.removeEventListener("online", attempt)
   }
 }
-
-/**
- * The server binds a display that was paired by code, or by a token that has
- * already left the address, to its current connection. Only a PIN pairs again.
- */
-const reloadEndsPairing = (): boolean => {
-  const { pathname, search, hash } = window.location
-  if (pathname === "/display/play") return new URLSearchParams(search).has("gameId")
-  return pathname.startsWith("/satellite/") && !new URLSearchParams(hash.slice(1)).has("pin")
-}
-
-/**
- * Reloads for a part the game can do without. A chunk that stays broken must not
- * keep interrupting the game, and a display must not lose its pairing over it.
- */
-export const reloadForOptionalPart = (): (() => void) | undefined =>
-  reloadEndsPairing() ? undefined : reloadWhenReachable(OPTIONAL_GAP_MS)

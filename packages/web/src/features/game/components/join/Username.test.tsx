@@ -13,7 +13,6 @@ import gameIt from "../../../../locales/it/game.json"
 import commonDe from "../../../../locales/de/common.json"
 import { usePlayerStore } from "@razzoozle/web/features/game/stores/player"
 import { fetchWithAuth } from "@razzoozle/web/lib/api"
-import { trackChunkFailures } from "@razzoozle/web/utils/chunkRecovery"
 
 const REQUIRED = gameDe.usernameRequired
 const TOO_SHORT = errorsDe.auth.usernameTooShort
@@ -46,15 +45,11 @@ const socketHarness = vi.hoisted(() => {
   }
 })
 
-const preloadRoute = vi.hoisted(() => vi.fn(async (_options: unknown) => undefined))
-const router = { preloadRoute }
-
-const navigate = vi.hoisted(() => vi.fn())
+const fetchFile = vi.fn(async (_url: string, _options?: RequestInit) => new Response("file"))
 
 vi.mock("@tanstack/react-router", () => ({
   createFileRoute: () => (options: unknown) => ({ options }),
-  useNavigate: () => navigate,
-  useRouter: () => router,
+  useNavigate: () => () => undefined,
   useSearch: () => ({}),
 }))
 
@@ -370,7 +365,6 @@ beforeAll(async () => {
 beforeEach(() => {
   socketHarness.reset()
   toastError.mockReset()
-  preloadRoute.mockClear()
   usePlayerStore.getState().reset()
   usePlayerStore.getState().setGameId("game-1")
   const doc = createDocument()
@@ -945,8 +939,17 @@ describe("PlayerAuthPage error messages", () => {
   })
 })
 
-describe("PlayerAuthPage game preload", () => {
-  it("preloads the game at idle after the room accepts the code", () => {
+describe("PlayerAuthPage game prefetch", () => {
+  const files = ["/assets/game.js", "/assets/answers.js"]
+  beforeEach(() => {
+    fetchFile.mockClear()
+    vi.stubGlobal("fetch", fetchFile)
+    Object.assign(document, {
+      getElementById: (id: string) => id === "game-files" ? { textContent: JSON.stringify(files) } : null,
+    })
+  })
+
+  it("fetches the game files at idle after the room accepts the code", async () => {
     const requestIdleCallback = vi.fn((_callback: () => void) => 1)
     Object.assign(window, { requestIdleCallback, cancelIdleCallback: vi.fn() })
     mount(<PlayerAuthPage />)
@@ -954,45 +957,25 @@ describe("PlayerAuthPage game preload", () => {
 
     act(() => socketHarness.fire(EVENTS.GAME.SUCCESS_ROOM, { gameId: "accepted-room" }))
     expect(requestIdleCallback).toHaveBeenCalledTimes(1)
-    expect(preloadRoute).not.toHaveBeenCalled()
+    expect(fetchFile).not.toHaveBeenCalled()
 
+    // A failed request must not surface anywhere: vitest reports unhandled rejections.
+    fetchFile.mockRejectedValueOnce(new TypeError("offline"))
     requestIdleCallback.mock.calls[0]![0]()
-    expect(preloadRoute).toHaveBeenCalledWith({
-      to: "/party/$gameId",
-      params: { gameId: "accepted-room" },
-    })
+    expect(fetchFile.mock.calls.map(([url]) => url)).toEqual(files)
+    await new Promise((resolve) => setTimeout(resolve))
+    expect(inputNode()).not.toBeNull()
   })
 
-  it("opens the preloaded game at once although a language file failed to load", () => {
-    const page = new EventTarget()
-    Object.assign(window, {
-      addEventListener: page.addEventListener.bind(page),
-      removeEventListener: page.removeEventListener.bind(page),
-    })
-    trackChunkFailures()
-    page.dispatchEvent(Object.assign(new Event("vite:preloadError"), { payload: new TypeError("offline") }))
-    vi.stubGlobal("localStorage", { setItem: vi.fn() })
-    navigate.mockClear()
-    usePlayerStore.getState().join("game-1")
-    mount(<PlayerAuthPage />)
-
-    act(() => socketHarness.fire(EVENTS.GAME.SUCCESS_JOIN, { gameId: "game-1", playerToken: "token" }))
-
-    expect(navigate).toHaveBeenCalledExactlyOnceWith({ to: "/party/$gameId", params: { gameId: "game-1" } })
-  })
-
-  it("warms the game with a timer on browsers without requestIdleCallback", () => {
+  it("fetches the game files with a timer on browsers without requestIdleCallback", () => {
     vi.useFakeTimers()
     try {
       mount(<PlayerAuthPage />)
       act(() => socketHarness.fire(EVENTS.GAME.SUCCESS_ROOM, "accepted-room"))
-      expect(preloadRoute).not.toHaveBeenCalled()
+      expect(fetchFile).not.toHaveBeenCalled()
 
       act(() => vi.runOnlyPendingTimers())
-      expect(preloadRoute).toHaveBeenCalledExactlyOnceWith({
-        to: "/party/$gameId",
-        params: { gameId: "accepted-room" },
-      })
+      expect(fetchFile.mock.calls.map(([url]) => url)).toEqual(files)
     } finally {
       vi.useRealTimers()
     }

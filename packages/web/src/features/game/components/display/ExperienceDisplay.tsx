@@ -27,7 +27,7 @@ import type { ExperienceFinaleCallbacks } from "@razzoozle/web/experiences/_core
 import { ExperienceCanvasErrorBoundary } from "@razzoozle/web/experiences/_core/pixi-host/ExperienceCanvasErrorBoundary"
 import {
   isChunkFailure,
-  reloadForOptionalPart,
+  reloadWhenReachable,
 } from "@razzoozle/web/utils/chunkRecovery"
 import {
   type ComponentType,
@@ -161,7 +161,7 @@ export function ExperienceDisplay({ data }: ExperienceDisplayProps) {
   }, [data.mode, terminalView, showFinalResults, hasResults])
 
   useEffect(() => {
-    if (stageMissing) return reloadForOptionalPart()
+    if (stageMissing) return reloadWhenReachable()
   }, [stageMissing])
 
   // WP-FIN-SHELL: Terminal-view presenter switch. If terminalView is set,

@@ -134,7 +134,9 @@ function measureJoin(manifest) {
     if (names.length === 0) return;
     // Name the source modules behind each step, so that the import to change is known.
     const trail = chain.map((step, index) => {
-      const modules = importers[step]?.[chain[index + 1]] ?? [];
+      // A package can also share the last chunk with the module that imports it.
+      const targets = index + 1 < chain.length ? [chain[index + 1]] : names;
+      const modules = targets.flatMap((target) => importers[step]?.[target] ?? []);
       const sources = modules.filter((id) => !id.startsWith('node_modules/'));
       return [step, ...(sources.length ? sources : modules).map((id) => `    imported by ${id}`)].join('\n');
     }).join('\n  -> ');
@@ -250,6 +252,15 @@ function verifyWorker({ entries, routes }, manifest) {
   console.log('✅ Core routes precached and on-demand caches bounded');
 }
 
+function verifyGamePrefetch(manifest) {
+  const html = fs.readFileSync(path.join(webDistPath, 'index.html'), 'utf8');
+  const listed = JSON.parse(/<script type="application\/json" id="game-files">([^<]*)<\/script>/u.exec(html)?.[1] ?? '[]');
+  const join = routeAssets(manifest, joinRoutes);
+  const game = [...routeAssets(manifest, [...joinRoutes, 'src/pages/party/$gameId.tsx'])].filter((file) => !join.has(file));
+  assert.deepEqual(listed.sort(), game.map((file) => `/${file}`).sort(), 'The name step must fetch the files of the play route');
+  console.log(`✅ Name step fetches ${listed.length} files of the play route`);
+}
+
 function verifyPlayAssets({ entries }, manifest) {
   for (const route of playRoutes) {
     const key = `${route}?tsr-split=component`;
@@ -355,6 +366,7 @@ function main() {
     exitWithError(1, 'Bundle size budget exceeded!');
   } else {
     verifyWorker(worker, manifest);
+    verifyGamePrefetch(manifest);
     verifyPlayAssets(worker, manifest);
     verifyOldPhones();
     console.log('✅ All bundles within budget');
