@@ -132,7 +132,8 @@ const CircularTimer = ({ seconds, total, paused = false, endsAt, size = 88, clas
     [],
   )
 
-  const timerSize = typeof size === "number" ? `${size}px` : size
+  // In rem, so that it grows with the type on a 4K beamer.
+  const timerSize = typeof size === "number" ? `${size / 16}rem` : size
 
   return (
     <div
@@ -140,7 +141,7 @@ const CircularTimer = ({ seconds, total, paused = false, endsAt, size = 88, clas
         "relative inline-flex shrink-0 items-center justify-center",
         className,
       )}
-      style={{ width: size, height: size, containerType: "inline-size", "--timer-size": timerSize } as CSSProperties}
+      style={{ width: timerSize, height: timerSize, containerType: "inline-size", "--timer-size": timerSize } as CSSProperties}
       role="timer"
       aria-live="off"
       aria-label={t("game:timer.remaining", { count: displaySeconds })}

@@ -52,6 +52,15 @@ it("releases an image for picking only once it has loaded", () => {
   expect(onSelect).toHaveBeenCalledExactlyOnceWith(image.url)
 })
 
+it("shows the file name without the ID that the editor puts in front", () => {
+  render(picker)
+  fire(EVENTS.MEDIA.DATA, [{ ...image, filename: "01a2aef4-d3ad-7634-8f0e-1b2c3d4e5f60-igel-9ce1f56a.webp" }])
+
+  expect(findAll((p) => p.title === "igel-9ce1f56a.webp")).toHaveLength(2)
+  expect(hasText("igel-9ce1f56a.webp")).toBe(true)
+  expect(hasText("01a2aef4")).toBe(false)
+})
+
 it("shows a loading state until the first reply, not an empty library", () => {
   render(picker)
 

@@ -143,6 +143,7 @@ export const QuestionEditorMediaView = ({
 
       {!questionMedia?.type && (
         <MediaEmptyCard
+          key={`${currentQuestion.id}:${currentQuestion.type}`}
           mediaUrl={mediaUrl}
           urlError={draft?.error}
           imageRequired={currentQuestion.type === "drop-pin"}

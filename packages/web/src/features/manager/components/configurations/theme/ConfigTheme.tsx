@@ -10,7 +10,6 @@ import { ActionFooterCompact } from "@razzoozle/web/components/ui"
 import LabelRow from "@razzoozle/web/components/ui/LabelRow"
 import {
   AssetPreview,
-  AssetPreviewCard,
   SectionCard,
 } from "@razzoozle/web/features/manager/components/console"
 import AnimationControls from "@razzoozle/web/features/manager/components/configurations/AnimationControls"
@@ -18,7 +17,7 @@ import AnimatedBackgroundControls from "@razzoozle/web/features/manager/componen
 import SoundControls from "@razzoozle/web/features/manager/components/configurations/SoundControls"
 import PageHeader from "@razzoozle/web/components/manager/PageHeader"
 import ThemePreviewPanel from "@razzoozle/web/features/manager/components/configurations/theme-preview/ThemePreviewPanel"
-import { Image as ImageIcon, Palette, Sparkles } from "lucide-react"
+import { Palette, Sparkles } from "lucide-react"
 import { useTranslation } from "react-i18next"
 import ThemeTemplatesCard from "./ThemeTemplatesCard"
 import { getTokenColor, TOKEN_CARDS } from "./constants"
@@ -44,7 +43,6 @@ const ConfigTheme = () => {
     setAnswerValue,
     setTokenValue,
     handleUpload,
-    clearBackground,
     openPreviewWindow,
     handleSave,
     handleReset,
@@ -229,7 +227,7 @@ const ConfigTheme = () => {
                 Edits draft.backgrounds.animated; the live preview reflects the
                 auth-slot config. Saving rides the unchanged MANAGER.SET_THEME flow.
                 The CSS editor sub-block is hidden here (hideCssEditor) — it lives
-                under the Dev tab; only the color/slider/wallpaper controls stay. */}
+                under the Dev tab. */}
               <AnimatedBackgroundControls
                 hideCssEditor
                 value={
@@ -249,28 +247,6 @@ const ConfigTheme = () => {
                     backgrounds: { ...draft.backgrounds, animatedCss },
                   })
                 }
-                renderWallpaperUpload={(key) => (
-                  <div className="max-w-[200px]">
-                    <AssetPreviewCard
-                      label={t("manager:theme.default")}
-                      value={draft.backgrounds[key] ?? null}
-                      fit="cover"
-                      aspect="aspect-video"
-                      compact
-                      scrim={draft.scrim}
-                      accept="image/png,image/jpeg,image/webp"
-                      uploading={pendingSlot === key}
-                      error={
-                        slotErrors[key]
-                          ? t(slotErrors[key] as string)
-                          : undefined
-                      }
-                      onUpload={handleUpload(key)}
-                      onReset={clearBackground(key)}
-                      defaultLabel={t("manager:theme.default")}
-                    />
-                  </div>
-                )}
               />
 
               {/* ── Logo ─────────────────────────────────────────────── */}
@@ -293,29 +269,6 @@ const ConfigTheme = () => {
                   defaultLabel={t("manager:theme.default")}
                 />
               </FormSection>
-
-              {/* ── Hintergründe ─────────────────────────────────────── */}
-              <SectionCard
-                icon={<ImageIcon className="size-5" />}
-                title={t("manager:theme.backgrounds")}
-              >
-                <LabelRow
-                  label={t("manager:theme.scrim", { value: draft.scrim })}
-                  htmlFor="theme-scrim"
-                >
-                  <input
-                    id="theme-scrim"
-                    type="range"
-                    min={0}
-                    max={100}
-                    value={draft.scrim}
-                    onChange={(e) =>
-                      preview({ ...draft, scrim: Number(e.target.value) })
-                    }
-                    className="h-11 w-full cursor-pointer accent-[var(--color-primary)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
-                  />
-                </LabelRow>
-              </SectionCard>
 
               {/* ── Sounds (per-slot upload / test / reset) ────────────
                 Bound to draft.sounds; uploads emit MANAGER.UPLOAD_SOUND and the

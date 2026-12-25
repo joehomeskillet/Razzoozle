@@ -1,4 +1,5 @@
 import { isUnscoredQuestionType } from "@razzoozle/common/constants"
+import { formatResultAnswer } from "@razzoozle/web/features/manager/utils/answerCorrectness"
 import { answerLabel } from "@razzoozle/web/features/game/utils/answers"
 import { useResultModal } from "@razzoozle/web/features/manager/contexts/result-modal-context"
 import Button from "@razzoozle/web/components/Button"
@@ -131,7 +132,7 @@ const ResultModalTable = () => {
                   {t("manager:result.table.player")}
                 </th>
                 <th role="columnheader" className={headCell}>
-                  {t("manager:result.table.answered")}
+                  {t("manager:result.table.answer")}
                 </th>
                 <th role="columnheader" className={headCell}>
                   {t("manager:result.table.correctIncorrect")}
@@ -169,8 +170,13 @@ const ResultModalTable = () => {
                 const isSlider = questionResult.type === "slider"
                 const isUnscored = isUnscoredQuestionType(questionResult.type)
                 const isCorrect = isAnswerCorrect(pa)
+                const textAnswer =
+                  pa.answerText != null || pa.answerOrder?.length || isSlider ||
+                  questionResult.type === "confidence" || questionResult.type === "micro-lesson"
+                    ? formatResultAnswer(questionResult, pa, t, isCorrect)
+                    : null
                 const label =
-                  !isSlider && pa.answerId !== null
+                  pa.answerId !== null
                     ? answerLabel(pa.answerId)
                     : null
 
@@ -191,10 +197,11 @@ const ResultModalTable = () => {
                       {displayName(pa.playerName)}
                     </td>
                     <td role="cell" className={bodyCell}>
-                      {pa.answerText != null ? (
-                        // Type-answer: render the submitted free-text
-                        <span className="inline-block max-w-full truncate rounded-lg bg-[var(--surface-3)] px-2 py-1 align-middle text-xs font-medium text-[var(--ink-muted)]">
-                          {pa.answerText}
+                      {textAnswer !== null ? (
+                        <span className={textAnswer
+                          ? clsx("inline-block max-w-full break-words wrap-anywhere rounded-lg bg-surface-3 px-2 py-1 align-middle text-xs font-medium text-ink-muted", isSlider && "font-semibold tabular-nums")
+                          : "text-xs text-ink-subtle"}>
+                          {textAnswer || "—"}
                         </span>
                       ) : pa.answerIds != null ? (
                         // Multiple-select: one badge per selected option
@@ -219,11 +226,6 @@ const ResultModalTable = () => {
                       ) : pa.answerId === null ? (
                         <span className="text-xs text-[var(--ink-subtle)]">
                           —
-                        </span>
-                      ) : isSlider ? (
-                        <span className="inline-block max-w-full rounded-lg bg-[var(--surface-3)] px-2 py-1 text-xs font-semibold wrap-anywhere text-[var(--ink-muted)] tabular-nums">
-                          {pa.answerId}
-                          {questionResult.unit ? ` ${questionResult.unit}` : ""}
                         </span>
                       ) : label ? (
                         <span className={answerBadge}>

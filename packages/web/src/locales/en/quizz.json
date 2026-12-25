@@ -36,7 +36,8 @@
       "tabUpload": "Upload",
       "tabAi": "AI",
       "tabEdit": "Edit",
-      "enhanceButton": "Improve preview",
+      "linkOrAi": "Link or AI image",
+      "enhanceButton": "Improve description",
       "enhancing": "Optimizing",
       "enhancedLabel": "How it will be generated",
       "rawLabel": "Your input",
@@ -63,7 +64,8 @@
     "step": "Step",
     "unit": "Unit",
     "unitPlaceholder": "e.g. kWh",
-    "offGridHint": "No selectable answer matches the target exactly. {{value}} is as close as you can get."
+    "offGridHint": "No selectable answer matches the target exactly. {{value}} is as close as you can get.",
+    "acceptedRange": "Counts as correct: {{min}} to {{max}}"
   },
   "subjectInputLabel": "Quiz title",
   "titleQuizzPlaceholder": "Quiz title...",
@@ -183,6 +185,7 @@
     "removeRow": "Remove row",
     "addRow": "Add row",
     "createQuestions": "Create Questions",
+    "createFirst": "Turn the word list into questions first: enter word pairs and choose “Create Questions”.",
     "incompleteRow": "Fill in the missing word or translation in row {{row}}.",
     "replaceConfirmTitle": "Discard question text?",
     "replaceConfirmDescription": "Creating individual questions will replace this slide. Your typed question text will be lost.",

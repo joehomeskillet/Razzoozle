@@ -5,9 +5,10 @@ import {
   ANSWERS_LABELS,
 } from "@razzoozle/web/features/game/utils/constants"
 import { useQuizzEditor } from "@razzoozle/web/features/quizz/contexts/quizz-editor-context"
+import { EditorFeedbackContext } from "@razzoozle/web/features/quizz/components/QuizzEditorHeader"
 import clsx from "clsx"
 import { Check, Minus, Plus } from "lucide-react"
-import { useId } from "react"
+import { useContext, useId } from "react"
 import { useTranslation } from "react-i18next"
 import { syncMarkdownPreview } from "./QuestionEditorTitle"
 
@@ -40,9 +41,11 @@ export function applyAnswerDraft(answers: string[], index: number, value: string
 
 const QuestionEditorAnswers = () => {
   const { currentQuestion, currentIndex, updateQuestion } = useQuizzEditor()
+  const { issue } = useContext(EditorFeedbackContext)
   const { t } = useTranslation(["quizz", "errors"])
   const baseId = useId()
   const solutionHintId = `${baseId}-solution-hint`
+  const isSolutionError = issue?.questionId === currentQuestion.id && issue.path[0] === "solutions"
 
   const questionType = currentQuestion.type
   const isConfidence = questionType === "confidence"
@@ -50,7 +53,10 @@ const QuestionEditorAnswers = () => {
   const isBoolean = questionType === "boolean"
   const storedAnswers = currentQuestion.answers ?? []
 
-  if (isConfidence || (!isMicroLesson && !isBoolean && !currentQuestion.answers)) {
+  // These types start with an empty list when the stored question has no answers field.
+  const answersOptional = isMicroLesson || isBoolean || questionType === "word-cloud" || questionType === "brainstorm"
+
+  if (isConfidence || (!answersOptional && !currentQuestion.answers)) {
     return null
   }
 
@@ -178,7 +184,7 @@ const QuestionEditorAnswers = () => {
             onClick={removeAnswer}
             disabled={answers.length <= minAnswers}
             aria-label={removeCountAriaLabel}
-            className="flex size-11 items-center justify-center rounded-lg bg-button-danger text-surface in-[.console-shell]:text-status-offline-text transition-colors enabled:hover:bg-danger-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)] disabled:cursor-not-allowed disabled:opacity-40"
+            className="flex size-11 items-center justify-center rounded-lg bg-status-offline-bg text-status-offline-text transition-colors enabled:hover:bg-surface-2 in-[.console-shell]:enabled:hover:bg-danger-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-40"
           >
             <Minus className="size-4" />
           </button>
@@ -252,7 +258,7 @@ const QuestionEditorAnswers = () => {
                     aria-label={t("quizz:markAnswerCorrectLabel", { label })}
                     aria-describedby={solutionHint ? solutionHintId : undefined}
                     data-field-message={solutionHint && i === solutionHintIndex ? solutionHintId : undefined}
-                    className="group flex size-11 shrink-0 items-center justify-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)] disabled:cursor-not-allowed disabled:opacity-40"
+                    className="group flex size-11 shrink-0 items-center justify-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)] aria-invalid:outline-2 aria-invalid:outline-offset-2 aria-invalid:outline-answer-text disabled:cursor-not-allowed disabled:opacity-40"
                   >
                     <span
                       aria-hidden="true"
@@ -260,7 +266,7 @@ const QuestionEditorAnswers = () => {
                         "flex size-7 items-center justify-center rounded-full border-2 transition group-enabled:group-hover:shadow-[var(--shadow-flat)]",
                         isSelected
                           ? "border-answer-text bg-[var(--surface)] text-status-online-text"
-                          : "border-answer-text supports-[color:color-mix(in_oklab,black,white)]:border-answer-text/70 bg-transparent supports-[color:color-mix(in_oklab,black,white)]:bg-[var(--surface)]/30",
+                          : "border-answer-text supports-[color:color-mix(in_oklab,black,white)]:border-answer-text/70 bg-transparent supports-[color:color-mix(in_oklab,black,white)]:bg-[var(--surface)]/30 group-aria-invalid:border-status-offline-text group-aria-invalid:bg-status-offline-bg",
                       )}
                     >
                       {isSelected && <Check className="size-4 stroke-5" />}
@@ -271,8 +277,13 @@ const QuestionEditorAnswers = () => {
               {solutionHint && i === solutionHintIndex && (
                 <p
                   id={solutionHintId}
-                  role="status"
-                  className="w-full rounded-lg bg-status-pending-bg px-3 py-1.5 text-sm font-medium text-status-pending-text"
+                  role={isSolutionError ? "alert" : "status"}
+                  className={clsx(
+                    "w-full rounded-lg px-3 py-1.5 text-sm font-medium",
+                    isSolutionError
+                      ? "bg-status-offline-bg text-status-offline-text"
+                      : "bg-status-pending-bg text-status-pending-text",
+                  )}
                 >
                   {t(solutionHint)}
                 </p>

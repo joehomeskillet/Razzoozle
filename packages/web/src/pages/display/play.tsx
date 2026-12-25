@@ -1,5 +1,6 @@
 import {
   DISPLAY_HEARTBEAT_INTERVAL_MS,
+  DISPLAY_TOKEN_STORAGE_KEY,
   EVENTS,
 } from "@razzoozle/common/constants"
 import { STATUS } from "@razzoozle/common/types/game/status"
@@ -8,6 +9,7 @@ import Button from "@razzoozle/web/components/Button"
 import Loader from "@razzoozle/web/components/Loader"
 import PinInput from "@razzoozle/web/components/PinInput"
 import { ExperienceDisplay } from "@razzoozle/web/features/game/components/display/ExperienceDisplay"
+import { ExperiencePauseNotice } from "@razzoozle/web/features/game/components/display/ExperiencePauseNotice"
 import GameWrapper from "@razzoozle/web/features/game/components/GameWrapper"
 import {
   useSocket,
@@ -15,13 +17,12 @@ import {
 } from "@razzoozle/web/features/game/contexts/socket-context"
 import { useManagerGameSession } from "@razzoozle/web/features/game/hooks/useManagerGameSession"
 import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
-import {
-  GAME_STATE_COMPONENTS_MANAGER,
-  isKeyOf,
-} from "@razzoozle/web/features/game/utils/constants"
+import { useSoundStore } from "@razzoozle/web/features/game/stores/sound"
+import { isKeyOf } from "@razzoozle/web/features/game/utils/constants"
+import { GAME_STATE_COMPONENTS_MANAGER } from "@razzoozle/web/features/game/utils/presenterStates"
 import { useThemeStore } from "@razzoozle/web/features/theme/store"
 import { createFileRoute, useNavigate, useSearch } from "@tanstack/react-router"
-import { type FormEvent, useCallback, useEffect, useRef, useState } from "react"
+import { type FormEvent, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 
 // Fullscreen display "play" view.
@@ -120,8 +121,19 @@ const DisplayPlayPage = () => {
   // One PIN join per socket connection.
   const joinedThisConnection = useRef(false)
   const awaitingPin = useRef(false)
+  const awaitingToken = useRef(false)
   const pinRejected = useRef(false)
   const heldStatus = useRef<{ gameId: string; status: ShownStatus } | null>(null)
+  const setDisplayMuted = useSoundStore((s) => s.setDisplayMuted)
+
+  // The first PIN join hydrates the display before PAIR_SUCCESS names the game.
+  useEvent(EVENTS.DISPLAY.MUTED, ({ gameId: sourceGameId, muted }) => {
+    const expectedGameId = gameIdParam ?? gameId
+    if (sourceGameId === expectedGameId || (!expectedGameId && awaitingPin.current)) {
+      setDisplayMuted(muted)
+    }
+  })
+  useLayoutEffect(() => () => setDisplayMuted(null), [gameIdParam, setDisplayMuted])
 
   const sendPinJoin = useCallback(() => {
     if (!pin || joinedThisConnection.current) {
@@ -167,9 +179,29 @@ const DisplayPlayPage = () => {
     })
   }, [])
 
-  // WP-6c: Listen for PAIR_SUCCESS (both from PAIR and PIN_JOIN handlers)
+  // PIN_JOIN already replays the snapshot, and so does the token of a code pairing.
+  // Without either the reconnect must stay read-only even if the socket has a
+  // manager session.
+  const reconnectDisplay = useCallback(() => {
+    if (pin || !gameId) {
+      return
+    }
+
+    const token = window.sessionStorage.getItem(DISPLAY_TOKEN_STORAGE_KEY)
+    awaitingToken.current = Boolean(token)
+
+    if (token) {
+      socket.emit(EVENTS.DISPLAY.RECONNECT, { gameId, token })
+    } else {
+      const request = { gameId, displayOnly: true }
+      socket.emit(EVENTS.MANAGER.RECONNECT, request)
+    }
+  }, [pin, gameId, socket])
+
+  // WP-6c: Listen for PAIR_SUCCESS (from PAIR, PIN_JOIN and RECONNECT handlers)
   useEvent(EVENTS.DISPLAY.PAIR_SUCCESS, ({ gameId: successGameId }) => {
     awaitingPin.current = false
+    awaitingToken.current = false
     pinRejected.current = false
     setPairingLost(false)
 
@@ -189,6 +221,15 @@ const DisplayPlayPage = () => {
   // operator can enter another PIN. A stray error during a code-paired game
   // is not that reply and leaves the running game alone.
   useEvent(EVENTS.DISPLAY.PAIR_ERROR, (message) => {
+    // The token is void, e.g. when an older snapshot was restored. A signed-in browser may
+    // still get in; for anyone else UNAUTHORIZED ends the pairing.
+    if (awaitingToken.current) {
+      window.sessionStorage.removeItem(DISPLAY_TOKEN_STORAGE_KEY)
+      reconnectDisplay()
+
+      return
+    }
+
     if (gameId && !awaitingPin.current) {
       return
     }
@@ -197,6 +238,7 @@ const DisplayPlayPage = () => {
     joinedThisConnection.current = false
     pinRejected.current = true
     heldStatus.current = null
+    setDisplayMuted(null)
     resetStatus()
     setExperienceTransition(null)
     useManagerStore.setState({ gameId: null })
@@ -210,7 +252,7 @@ const DisplayPlayPage = () => {
   })
 
   // Code-paired displays have no PIN and no session. Unauthorized after a
-  // reconnect is the end of that pairing. PIN joins use PAIR_ERROR instead.
+  // reconnect without a valid token is the end of that pairing. PIN joins use PAIR_ERROR instead.
   useEvent(EVENTS.MANAGER.UNAUTHORIZED, () => {
     if (
       awaitingPin.current ||
@@ -222,6 +264,7 @@ const DisplayPlayPage = () => {
     }
 
     setPairingLost(true)
+    setDisplayMuted(null)
   })
 
   // WP-15 — once paired, the display heartbeats so the manager's live status
@@ -251,23 +294,15 @@ const DisplayPlayPage = () => {
 
   useEvent(EVENTS.GAME.RESET, () => {
     heldStatus.current = null
+    setDisplayMuted(null)
     window.sessionStorage.removeItem(PIN_STORAGE_KEY)
     window.sessionStorage.removeItem(PIN_GAME_STORAGE_KEY)
+    window.sessionStorage.removeItem(DISPLAY_TOKEN_STORAGE_KEY)
     void navigate({ to: "/display", replace: true })
   })
 
-  const { status, experienceTransition } = useManagerGameSession(undefined, {
-    shownGameId: gameId,
-  })
-
-  // PIN_JOIN already replays the snapshot. A code-paired or token kiosk
-  // reconnect must stay read-only even if the socket has a manager session.
-  const reconnectDisplay = useCallback(() => {
-    if (!pin && gameId) {
-      const request = { gameId, displayOnly: true }
-      socket.emit(EVENTS.MANAGER.RECONNECT, request)
-    }
-  }, [pin, gameId, socket])
+  const { status, experienceTransition, isPaused, recapProgress } =
+    useManagerGameSession(undefined, { shownGameId: gameId })
 
   useEvent("connect", reconnectDisplay)
   useEffect(() => {
@@ -395,7 +430,10 @@ const DisplayPlayPage = () => {
         controls={false}
       >
         {showExperience && experienceTransition ? (
-          <ExperienceDisplay data={experienceTransition} />
+          <>
+            <ExperienceDisplay data={experienceTransition} />
+            {isPaused && <ExperiencePauseNotice />}
+          </>
         ) : (
           visibleStatus &&
           VisibleState && (
@@ -405,6 +443,7 @@ const DisplayPlayPage = () => {
                 visibleStatus.name === STATUS.SHOW_ROUND_RECAP) && {
                 controls: false,
               })}
+              {...(visibleStatus.name === STATUS.FINISHED && { recapProgress })}
             />
           )
         )}

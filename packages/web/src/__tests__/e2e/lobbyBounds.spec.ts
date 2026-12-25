@@ -10,12 +10,13 @@ import { fileURLToPath } from "node:url"
 import { expect, test, type Locator, type Page } from "@playwright/test"
 import tailwindcss from "@tailwindcss/vite"
 import { build } from "vite"
-import { EVENTS } from "../../../../common/src/constants"
+import { EVENTS, TEAMS } from "../../../../common/src/constants"
 import { contrastRatio } from "../../features/manager/components/console/contrast"
 import deCommon from "../../locales/de/common.json" with { type: "json" }
 import deDisplay from "../../locales/de/display.json" with { type: "json" }
 import deGame from "../../locales/de/game.json" with { type: "json" }
 import deManager from "../../locales/de/manager.json" with { type: "json" }
+import frGame from "../../locales/fr/game.json" with { type: "json" }
 
 const SRC = fileURLToPath(new URL("../../", import.meta.url))
 const FIXTURE_URL = "https://lobby-fixture.invalid/"
@@ -77,8 +78,10 @@ test.beforeAll(async () => {
             import { createRoot } from "react-dom/client"
             import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from "@tanstack/react-router"
             import AlertDialog from "@razzoozle/web/components/AlertDialog"
+            import { FlowerGardenScene } from "@razzoozle/web/experiences/flower-battle/FlowerGardenScene"
             import GameWrapper from "@razzoozle/web/features/game/components/GameWrapper"
             import Wait from "@razzoozle/web/features/game/components/states/Wait"
+            import { useDisplayTypeScale } from "@razzoozle/web/features/game/hooks/useDisplayTypeScale"
             import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
             import { usePlayerStore } from "@razzoozle/web/features/game/stores/player"
             import { applyTheme } from "@razzoozle/web/features/theme/apply"
@@ -100,16 +103,31 @@ test.beforeAll(async () => {
                 id: "/party/manager/$gameId", path: "/party/manager/$gameId", getParentRoute: () => root,
               }),
             ])
+            // The garden a display shows when its canvas cannot start.
+            const StaticGarden = ({ teams }) => {
+              useDisplayTypeScale()
+              return createElement("div", { className: "h-dvh" },
+                createElement(FlowerGardenScene, { staticMode: true, seed: "1", recipeVersion: 1, teams }))
+            }
             const components = {
+              garden: (teams) => createElement(StaticGarden, { teams }),
               wait: () => createElement(GameWrapper, { statusName: "WAIT" },
                 createElement(Wait, { data: { text: "game:waitingForPlayers" } })),
+              teams: () => createElement(GameWrapper, { statusName: "WAIT" },
+                createElement(Wait, { data: { text: "game:waitingForPlayers", teamMode: true } })),
               leave: () => createElement(AlertDialog, {
                 open: true, gameTheme: true, title: "Spiel verlassen?", description: "Du bist mitten im Spiel.",
                 onConfirm: () => {},
               }),
             }
-            window.renderPage = async ({ path, component, players = [], avatar, appTitle, colorPrimary }) => {
-              await i18n.changeLanguage("de")
+            let activeRoot = null
+            window.renderPage = async ({ path, component, players = [], avatar, appTitle, colorPrimary, lang = "de", teams }) => {
+              if (activeRoot) {
+                activeRoot.unmount()
+                activeRoot = null
+                useManagerStore.getState().reset()
+              }
+              await i18n.changeLanguage(lang)
               await loadRouteTranslations("/party/manager")
               await loadRouteTranslations("/display/")
               if (appTitle || colorPrimary) {
@@ -122,8 +140,9 @@ test.beforeAll(async () => {
                 status: { name: "SHOW_ROOM", data: { text: "game:waitingForPlayers", inviteCode: "123450" } },
               })
               usePlayerStore.setState({ gameId: "game-1", player: { username: "Lena", points: 0, avatar } })
-              createRoot(document.getElementById("root")).render(component
-                ? components[component]()
+              activeRoot = createRoot(document.getElementById("root"))
+              activeRoot.render(component
+                ? components[component](teams)
                 : createElement(RouterProvider, {
                     router: createRouter({ history: createMemoryHistory({ initialEntries: [path] }), routeTree }),
                   }))
@@ -160,19 +179,30 @@ const TABLET = { width: 820, height: 1180 }
 const SHORT_DISPLAY = { width: 1024, height: 500 }
 const LAPTOP = { width: 1366, height: 768 }
 const FULL_HD = { width: 1920, height: 1080 }
+const UHD = { width: 3840, height: 2160 }
+const CLASS_VIEWPORTS: Viewport[] = [
+  { width: 1280, height: 720 },
+  LAPTOP,
+  { width: 1280, height: 800 },
+  FULL_HD,
+]
 const sizeOf = ({ width, height }: Viewport) => `${width}x${height}`
+
+type PageOptions = {
+  path?: string
+  component?: "wait" | "teams" | "leave" | "garden"
+  players?: unknown[]
+  avatar?: string
+  appTitle?: string
+  colorPrimary?: string
+  lang?: string
+  teams?: unknown[]
+}
 
 async function openPage(
   page: Page,
   viewport: Viewport,
-  options: {
-    path?: string
-    component?: "wait" | "leave"
-    players?: unknown[]
-    avatar?: string
-    appTitle?: string
-    colorPrimary?: string
-  },
+  options: PageOptions,
 ) {
   await page.setViewportSize(viewport)
   await page.route(`${FIXTURE_URL}**`, (route) =>
@@ -187,6 +217,13 @@ async function openPage(
   await page.addStyleTag({ content: fixture.css })
   await page.addScriptTag({ type: "module", content: fixture.js })
   await page.waitForFunction(() => "renderPage" in window)
+  await page.evaluate(
+    (target) => (window as unknown as { renderPage: (_: unknown) => Promise<void> }).renderPage(target),
+    options,
+  )
+}
+
+async function remountPage(page: Page, options: PageOptions) {
   await page.evaluate(
     (target) => (window as unknown as { renderPage: (_: unknown) => Promise<void> }).renderPage(target),
     options,
@@ -407,6 +444,63 @@ test("the empty host lobby fits a laptop without scrolling", async ({ page }) =>
   expect(await scroller.evaluate((el) => el.scrollHeight - el.clientHeight)).toBe(0)
 })
 
+for (const viewport of [{ width: 1280, height: 720 }, LAPTOP]) {
+  test(`host lobby shows two unobstructed name lines in every floating slot at ${sizeOf(viewport)}`, async ({ page }) => {
+    const roster = players(20).map((player, i) => ({ ...player, username: `Spielerin ${i + 1} Maximiliane` }))
+    await openPage(page, viewport, { path: HOST, players: roster })
+    const { avatars } = lobbyParts(page, roster.length)
+    await expect(avatars).toHaveCount(roster.length)
+    await page.evaluate(() => document.fonts.ready.then(() => undefined))
+    await shoot(page, `lobby-long-names-${sizeOf(viewport)}`)
+
+    const pictures = await Promise.all(
+      roster.map(({ id }) => box(page.getByTestId(`kick-btn-${id}`).locator(":scope > :first-child"))),
+    )
+    for (const [i, { id, username }] of roster.entries()) {
+      const label = page.getByTestId(`kick-btn-${id}`).getByText(username, { exact: true })
+      const { lines, bounds } = await label.evaluate((el) => {
+        const range = document.createRange()
+        range.selectNodeContents(el)
+        return {
+          lines: Array.from(range.getClientRects(), (rect) => rect.toJSON() as Box),
+          bounds: el.getBoundingClientRect().toJSON() as Box,
+        }
+      })
+      expect.soft(lines, username).toHaveLength(2)
+      for (const line of lines) {
+        expect.soft(line.x, username).toBeGreaterThanOrEqual(Math.max(0, bounds.x) - 1)
+        expect.soft(line.right, username).toBeLessThanOrEqual(Math.min(viewport.width, bounds.right) + 1)
+        expect.soft(line.bottom, username).toBeLessThanOrEqual(bounds.bottom + 1)
+        // Another card may bob up by up to 9px while this name stays in place.
+        const covering = pictures.flatMap((picture, j) =>
+          i !== j && overlaps(line, { ...picture, y: picture.y - 9 }) ? [roster[j]!.username] : [],
+        )
+        expect.soft(covering, username).toEqual([])
+      }
+    }
+  })
+
+  test(`beamer lobby fits 20 players and the balanced team counts at ${sizeOf(viewport)}`, async ({ page }) => {
+    const roster = players(20).map((player, i) => ({ ...player, teamId: TEAMS[i % TEAMS.length] }))
+    await openPage(page, viewport, { path: BEAMER, players: roster })
+    const { avatars, pin, counter, qr } = lobbyParts(page, roster.length)
+    const counts = page.getByTestId("team-roster-counts")
+    await expect(avatars).toHaveCount(roster.length)
+    await expect(counts.locator(":scope > span")).toHaveText(TEAMS.map((team) => `${deGame.teams[team]}: 5`))
+    await shoot(page, `lobby-balanced-teams-${sizeOf(viewport)}`)
+    await expect(page.getByTestId("teams-unbalanced-badge")).toHaveCount(0)
+    await expect(counts).toBeInViewport({ ratio: 1 })
+    await expect(qr).toBeInViewport({ ratio: 1 })
+
+    const content = await Promise.all([pin, counter, counts, qr].map(box))
+    for (const avatar of await avatars.all()) {
+      await expect(avatar).toBeInViewport({ ratio: 1, timeout: 1_000 })
+      const rect = await box(avatar)
+      expect(content.filter((part) => overlaps(rect, part)), await avatar.getAttribute("data-username") ?? "").toEqual([])
+    }
+  })
+}
+
 for (const [screen, path] of [["host", HOST], ["beamer", BEAMER]] as const) {
   test(`${screen} lobby keeps the PIN clear with uneven teams at 1366x768`, async ({ page }) => {
     const roster = players(20).map((player, i) => ({ ...player, teamId: i < 12 ? "red" : "blue" }))
@@ -480,9 +574,113 @@ for (const viewport of [PHONE, PHONES[1]!, LAPTOP]) {
   })
 }
 
+for (const viewport of PHONES) {
+  test(`all four teams are in view before scrolling at ${sizeOf(viewport)}`, async ({ page }) => {
+    await openPage(page, viewport, { component: "teams" })
+    const done = page.getByTestId("answer-actions")
+    await expect(done).toBeInViewport({ ratio: 1 })
+    await shoot(page, `teamwahl-${sizeOf(viewport)}`)
+    const teams = page.getByRole("group", { name: deGame.teams.pick }).getByRole("button")
+    await expect(teams).toHaveCount(4)
+    for (const team of await teams.all()) {
+      await expect(team).toBeInViewport({ ratio: 1 })
+      expect(overlaps(await box(team), await box(done))).toBe(false)
+    }
+  })
+}
+
+test("the paired display looks the same in 4K as in Full HD, only larger", async ({ page }) => {
+  await openPage(page, FULL_HD, { path: BEAMER, players: players(6) })
+  const { avatars, pin, qr } = lobbyParts(page, 6)
+  await expect(avatars).toHaveCount(6)
+  const measure = async () => {
+    const sizes = []
+    for (const part of [avatars.first(), pin, qr]) {
+      const { width, height } = await box(part)
+      const font = await part.evaluate((el) => parseFloat(getComputedStyle(el).fontSize))
+      sizes.push(width, height, font)
+    }
+    return sizes
+  }
+  const small = await measure()
+  await shoot(page, "lobby-beamer-1920x1080")
+  await page.evaluate(async () => {
+    if (document.fullscreenElement) await document.exitFullscreen()
+  })
+  await page.setViewportSize(UHD)
+  await expect.poll(async () =>
+    (await measure()).map((size, i) => Math.round((size / small[i]!) * 10) / 10),
+  ).toEqual(small.map(() => 2))
+  await shoot(page, "lobby-beamer-3840x2160")
+})
+
+const gardenTeams = ["red", "blue", "green", "yellow"].map((name) => ({
+  name, members: [], hp: 0, shield: 0, effects: ["sunbeam"], growthStage: 10, sunPoints: 3,
+}))
+
+async function expectWholeCards(cards: Locator) {
+  await expect(cards).toHaveCount(4)
+  for (const card of await cards.all()) {
+    await expect(card).toBeInViewport({ ratio: 1 })
+    const texts = await card.locator("span:not(.sr-only)").filter({ hasText: /./ }).evaluateAll((spans) =>
+      spans.map((el) => ({
+        text: el.textContent,
+        cut: el.scrollWidth > el.clientWidth,
+        share: (parseFloat(getComputedStyle(el).fontSize) / innerHeight) * 100,
+      })))
+    expect(texts).toHaveLength(4)
+    expect(texts.filter(({ cut }) => cut)).toEqual([])
+    // Share of the screen height: every projector shows the cards equally large.
+    expect(Math.min(...texts.map(({ share }) => share))).toBeGreaterThan(1.6)
+  }
+}
+
+for (const viewport of [{ width: 1280, height: 720 }, FULL_HD, UHD]) {
+  for (const lang of ["de", "fr", "es"]) {
+    test(`garden team cards are large and whole at ${sizeOf(viewport)} (${lang})`, async ({ page }) => {
+      await openPage(page, viewport, { path: BEAMER, lang })
+      await expect(page.getByTestId("game-pin")).toBeVisible()
+      await page.evaluate(
+        ([event, data]) =>
+          (window as unknown as { receive: (_: string, __: unknown) => number }).receive(event, data),
+        [EVENTS.EXPERIENCE.TRANSITION, {
+          mode: "flowerBattle", phase: "question",
+          payload: { mode: "flowerBattle", data: { state: {
+            phase: "round1", teams: gardenTeams, background: { seed: "1", recipeVersion: 1 }, powerups: [],
+          } } },
+        }] as const,
+      )
+      const overlay = page.getByTestId("garden-team-overlay")
+      const cards = overlay.getByTestId("plant-team-card")
+      await expectWholeCards(cards)
+      await page.locator("[data-scene-running]").waitFor()
+      await shoot(page, `garten-${lang}-${sizeOf(viewport)}`)
+
+      // Timer and answer count stand on this line, the cards stay below it.
+      const hudLine = await page.getByTestId("flower-battle-presenter-hud").evaluate((el) => {
+        const probe = document.createElement("i")
+        probe.style.cssText = "position:absolute;bottom:var(--experience-safe-bottom-pad)"
+        el.append(probe)
+        const { bottom } = probe.getBoundingClientRect()
+        probe.remove()
+        return bottom
+      })
+      for (const card of await cards.all()) expect((await box(card)).y).toBeGreaterThanOrEqual(hudLine)
+    })
+  }
+
+  test(`static garden team cards show large, uncut text at ${sizeOf(viewport)}`, async ({ page }) => {
+    await openPage(page, viewport, { component: "garden", lang: "fr", teams: gardenTeams })
+    const cards = page.getByTestId("plant-team-card")
+    await expect(cards).toHaveCount(4)
+    await shoot(page, `garten-statisch-${sizeOf(viewport)}`)
+    await expectWholeCards(cards)
+  })
+}
+
 const LONG_APP_TITLE = "Ａ".repeat(40)
 
-for (const viewport of [...PHONES, TABLET, { width: 1280, height: 720 }, LAPTOP, FULL_HD]) {
+for (const viewport of [...PHONES, TABLET, { width: 1280, height: 720 }, LAPTOP, FULL_HD, UHD]) {
   test(`pairing code fits the display at ${sizeOf(viewport)}`, async ({ page }) => {
     await openPage(page, viewport, {
       path: "/display/",
@@ -499,6 +697,10 @@ for (const viewport of [...PHONES, TABLET, { width: 1280, height: 720 }, LAPTOP,
     await expect(code).toBeInViewport({ ratio: 1 })
     const qr = page.locator("svg[viewBox^='0 0 320']")
     await expect(qr).toBeVisible()
+    const frame = await box(qr.locator("xpath=ancestor::div[contains(@class, 'bg-white')][1]"))
+    const drawn = await box(qr)
+    // The same white margin on both sides, on every screen.
+    expect(Math.abs(drawn.x - frame.x - (frame.right - drawn.right))).toBeLessThan(2)
     await shoot(page, `anzeige-code-${sizeOf(viewport)}`)
 
     const card = await box(code.locator(".."))
@@ -636,6 +838,23 @@ for (const viewport of [PHONE, LAPTOP]) {
           await surface(dialog.getByRole("heading")),
         ])
       }
+      if (name === "beenden") {
+        const boxes = await dialog.getByRole("button").evaluateAll((els) =>
+          els.map((el) => el.getBoundingClientRect()),
+        )
+        expect(boxes).toHaveLength(3)
+        if (viewport === PHONE) {
+          expect(boxes[0]!.width).toBeCloseTo(boxes[1]!.width, 1)
+          expect(boxes[1]!.width).toBeCloseTo(boxes[2]!.width, 1)
+          expect(boxes[1]!.top).toBeGreaterThanOrEqual(boxes[0]!.bottom)
+          expect(boxes[2]!.top).toBeGreaterThanOrEqual(boxes[1]!.bottom)
+        } else {
+          expect(boxes[1]!.top).toBeCloseTo(boxes[0]!.top, 1)
+          expect(boxes[2]!.top).toBeCloseTo(boxes[0]!.top, 1)
+          expect(boxes[0]!.right).toBeLessThanOrEqual(boxes[1]!.left)
+          expect(boxes[1]!.right).toBeLessThanOrEqual(boxes[2]!.left)
+        }
+      }
       await page.keyboard.press("Escape")
       await expect(dialog).toBeHidden()
     }
@@ -660,8 +879,11 @@ for (const viewport of PHONES) {
   test(`avatar choice is one card without the waiting status at ${sizeOf(viewport)}`, async ({ page }) => {
     await openPage(page, viewport, { component: "wait", avatar: "dicebear:fun:x" })
     const preview = page.getByRole("button", { name: deGame.avatar.previewSelected })
-    const waiting = page.getByRole("heading", { name: deGame.waitingForPlayers })
+    const waiting = page.getByRole("heading", { name: deGame.waitingRoom.joined })
     await expect(preview).toBeVisible()
+    const selected = preview.getByRole("img", { name: "Lena" })
+    await expect(selected).toBeVisible()
+    const avatar = await selected.getAttribute("src")
     await shoot(page, `avatar-${sizeOf(viewport)}`)
     await expect(waiting).toBeHidden()
 
@@ -686,7 +908,358 @@ for (const viewport of PHONES) {
 
     await page.getByRole("button", { name: deGame.avatar.done }).click()
     await expect(waiting).toBeVisible()
+    const chosen = page.getByTestId("waiting-room").getByRole("img", { name: "Lena" })
+    await expect(chosen).toHaveAttribute("src", avatar!)
+    expect((await box(chosen)).width).toBe(80)
     await expect(page.getByRole("button", { name: deGame.avatar.change })).toBeVisible()
     await shoot(page, `warten-${sizeOf(viewport)}`)
   })
 }
+
+const classPlayers = (count: number, withTeams = false, prefix = "Spielerin") =>
+  Array.from({ length: count }, (_, i) => ({
+    id: `player-${i}`,
+    clientId: `client-${i}`,
+    username: `${prefix} ${i + 1} Maximiliane`,
+    points: 0,
+    streak: 0,
+    connected: true,
+    ...(withTeams ? { teamId: TEAMS[i % TEAMS.length] } : {}),
+  }))
+
+async function assertClassSideColumns(
+  page: Page,
+  viewport: Viewport,
+  screen: "host" | "beamer",
+  count: number,
+  withTeams: boolean,
+  lang = "de",
+) {
+  const game = lang === "fr" ? frGame : deGame
+  const visibleCount = count > 36 ? 35 : count
+  const avatars = page.locator('[data-testid^="roster-card-"]')
+  await expect(avatars).toHaveCount(visibleCount)
+
+  const qr = page.getByRole("button", { name: game.enlargeQr })
+  const counter = page.getByText(`${game.playersJoined}${count}`).locator("..")
+  const pin = page.getByTestId("game-pin").locator("xpath=../..")
+  const logo = page.getByRole("img", { name: "Razzoozle", exact: true })
+  await expect(qr.locator("svg:not([aria-hidden])")).toBeVisible()
+
+  const scroller = page.locator("[aria-disabled=false]")
+  expect(await scroller.evaluate((el) => el.scrollHeight - el.clientHeight)).toBe(0)
+  const sectionScroll = await qr.locator("xpath=ancestor::section[1]").evaluate(
+    (el) => el.scrollHeight - el.clientHeight,
+  )
+  expect(sectionScroll).toBe(0)
+
+  const toolbar = screen === "host" ? await box(page.getByTestId("presenter-toolbar")) : null
+  const topFloor = toolbar ? toolbar.bottom : 0
+
+  const centerLocators = [logo, pin, counter, qr]
+  if (withTeams) {
+    const counts = page.getByTestId("team-roster-counts")
+    await expect(counts).toBeVisible()
+    centerLocators.push(counts)
+    if (screen === "host") {
+      const balanceBtn = page.getByTestId("balance-teams-btn")
+      await expect(balanceBtn).toBeVisible()
+      centerLocators.push(balanceBtn)
+    }
+  }
+  const centerBoxes = await Promise.all(centerLocators.map(box))
+  for (const part of centerBoxes) {
+    expect(part.x).toBeGreaterThanOrEqual(0)
+    expect(part.right).toBeLessThanOrEqual(viewport.width)
+    expect(part.y).toBeGreaterThanOrEqual(topFloor)
+    expect(part.bottom).toBeLessThanOrEqual(viewport.height)
+  }
+
+  const tileLocators = await avatars.all()
+  const overflowTile = page.getByTestId("roster-overflow-tile")
+  if (count > 36) {
+    await expect(overflowTile).toBeVisible()
+    await expect(overflowTile).toContainText(`+ ${count - 35}`)
+    tileLocators.push(overflowTile)
+    if (screen === "host") {
+      const btn = page.getByTestId("roster-overflow-btn")
+      const btnBox = await box(btn)
+      expect(btnBox.width).toBeGreaterThanOrEqual(44)
+      expect(btnBox.height).toBeGreaterThanOrEqual(44)
+    }
+  } else {
+    await expect(overflowTile).toHaveCount(0)
+  }
+
+  const tileBoxes: Box[] = []
+  for (const tile of tileLocators) {
+    const rect = await box(tile)
+    const label = (await tile.getAttribute("data-username")) ?? (await tile.textContent()) ?? ""
+    expect(rect.x, label).toBeGreaterThanOrEqual(0)
+    expect(rect.right, label).toBeLessThanOrEqual(viewport.width)
+    expect(rect.y, label).toBeGreaterThanOrEqual(topFloor)
+    expect(rect.bottom, label).toBeLessThanOrEqual(viewport.height)
+    expect(centerBoxes.filter((part) => overlaps(rect, part)), `${label} vs center`).toEqual([])
+    expect(tileBoxes.filter((other) => overlaps(rect, other)), `${label} vs card`).toEqual([])
+    tileBoxes.push(rect)
+  }
+
+  const metrics = await avatars.evaluateAll((cards) =>
+    cards.map((card) => {
+      const hasBob = card.getAnimations().some(
+        (animation) => animation instanceof CSSAnimation && animation.animationName === "lobby-bob",
+      )
+      const avatar = card.querySelector("span > div")
+      const avatarRect = avatar?.getBoundingClientRect()
+      const name = card.querySelector("span:last-child") as HTMLElement | null
+      const nameStyle = name ? getComputedStyle(name) : null
+      const range = document.createRange()
+      if (name) range.selectNodeContents(name)
+      const rects = name ? Array.from(range.getClientRects()) : []
+      // Group text rects into visual lines by vertical midpoint.
+      const lines: number[] = []
+      for (const r of rects) {
+        const mid = (r.top + r.bottom) / 2
+        if (!lines.some((y) => Math.abs(y - mid) < 4)) lines.push(mid)
+      }
+      return {
+        name: card.getAttribute("data-username") ?? "",
+        hasBob,
+        avatarW: avatarRect?.width ?? 0,
+        avatarH: avatarRect?.height ?? 0,
+        fontSize: nameStyle ? parseFloat(nameStyle.fontSize) : 0,
+        lineCount: lines.length,
+        horizOverflow: name ? name.scrollWidth - name.clientWidth : 0,
+      }
+    }),
+  )
+  const scale = viewport.width >= 3840 ? 2 : 1
+  for (const m of metrics) {
+    expect(m.hasBob, m.name).toBe(false)
+    expect(m.avatarW, m.name).toBeGreaterThanOrEqual(40 * scale - 0.5)
+    expect(m.avatarW, m.name).toBeLessThanOrEqual(48 * scale + 0.5)
+    expect(m.avatarH, m.name).toBeCloseTo(m.avatarW, 0)
+    expect(m.fontSize, m.name).toBeGreaterThanOrEqual(14 * scale - 0.1)
+    expect(m.lineCount, m.name).toBeLessThanOrEqual(2)
+    expect(m.horizOverflow, m.name).toBeLessThanOrEqual(1)
+  }
+
+  if (screen === "host") {
+    const kickButtons = await page.locator('[data-testid^="kick-btn-"]').all()
+    expect(kickButtons).toHaveLength(visibleCount)
+    for (const btn of kickButtons) {
+      const rect = await box(btn)
+      expect(rect.width).toBeGreaterThanOrEqual(44)
+      expect(rect.height).toBeGreaterThanOrEqual(44)
+    }
+  }
+}
+
+for (const viewport of CLASS_VIEWPORTS) {
+  for (const [screen, path] of [["host", HOST], ["beamer", BEAMER]] as const) {
+    test(`class lobby (24, 30, 36, 45) with and without teams fits ${sizeOf(viewport)} on ${screen}`, async ({ page }) => {
+      if (screen === "host") await page.emulateMedia({ reducedMotion: "no-preference" })
+      let first = true
+      for (const withTeams of [false, true]) {
+        for (const count of [24, 30, 36, 45]) {
+          const opts: PageOptions = { path, players: classPlayers(count, withTeams) }
+          if (first) {
+            await openPage(page, viewport, opts)
+            first = false
+          } else {
+            await remountPage(page, opts)
+          }
+          await assertClassSideColumns(page, viewport, screen, count, withTeams)
+          if (count === 24 || count === 36 || (count === 45 && !withTeams)) {
+            await shoot(page, `class-lobby-${count}-${withTeams ? "teams-" : ""}${screen}-${sizeOf(viewport)}`)
+          }
+        }
+      }
+    })
+  }
+}
+
+// Below 1280 px the centre is narrower, so that ordinary first names stay whole.
+const firstNames = [
+  "Maximilian", "Charlotte", "Mohammed", "Jonathan", "Alexander", "Lena", "Benjamin", "Katharina", "Leon", "Elisabeth",
+  "Sebastian", "Valentina", "Noah", "Emma", "Christian", "Franziska", "Gabriel", "Annalena", "Matteo", "Seraina",
+  "Frederik", "Johanna", "Dominic", "Magdalena", "Konstantin", "Mia", "Nathanael", "Theodora",
+]
+for (const viewport of [
+  { width: 1024, height: 768 }, { width: 1024, height: 720 }, { width: 1080, height: 810 },
+  { width: 1180, height: 820 }, { width: 1024, height: 1366 }, { width: 1279, height: 720 },
+]) {
+  for (const [screen, path] of [["host", HOST], ["beamer", BEAMER]] as const) {
+    test(`class lobby keeps first names whole at ${sizeOf(viewport)} on ${screen}`, async ({ page }) => {
+      let first = true
+      for (const lang of ["de", "fr"]) {
+        for (const [count, withTeams] of [[28, false], [36, true]] as const) {
+          const roster = classPlayers(count, withTeams)
+            .map((p, i) => ({ ...p, username: firstNames[i % firstNames.length]! }))
+          const opts: PageOptions = { path, lang, players: roster }
+          if (first) await openPage(page, viewport, opts)
+          else await remountPage(page, opts)
+          first = false
+          await assertClassSideColumns(page, viewport, screen, count, withTeams, lang)
+          await shoot(page, `class-lobby-vornamen-${count}-${lang}-${screen}-${sizeOf(viewport)}`)
+          const broken = await page.locator('[data-testid^="roster-card-"] span:last-child').evaluateAll((labels) =>
+            labels.filter((label) => {
+              const range = document.createRange()
+              range.selectNodeContents(label)
+              return new Set(Array.from(range.getClientRects(), (line) => Math.round(line.top))).size > 1
+            }).map((label) => label.textContent),
+          )
+          expect(broken).toEqual([])
+        }
+      }
+    })
+  }
+}
+
+test("class lobby 45 players: host can reach and remove any player, then collapse", async ({ page }) => {
+  await openPage(page, { width: 1280, height: 720 }, { path: HOST, players: classPlayers(45) })
+  await expect(page.locator('[data-testid^="roster-card-"]')).toHaveCount(35)
+  await page.getByTestId("roster-overflow-btn").click()
+  await expect(page.getByTestId("roster-collapse-btn")).toBeFocused()
+  await expect(page.getByTestId("roster-collapse-btn")).toBeInViewport({ ratio: 1 })
+  await shoot(page, "class-lobby-45-alle-host-1280x720")
+
+  const allButtons = page.locator('[data-testid^="kick-btn-"]')
+  await expect(allButtons).toHaveCount(45)
+  const lastKick = page.getByTestId("kick-btn-player-44")
+  await lastKick.scrollIntoViewIfNeeded()
+  await expect(lastKick).toBeInViewport({ ratio: 1 })
+  await lastKick.click()
+  const dialog = page.getByRole("alertdialog")
+  await expect(dialog).toContainText("Spielerin 45 Maximiliane")
+  await page.keyboard.press("Escape")
+  await expect(dialog).toBeHidden()
+
+  await page.getByTestId("roster-collapse-btn").click()
+  await expect(allButtons).toHaveCount(35)
+  await expect(page.getByTestId("roster-overflow-btn")).toBeFocused()
+  await expect(page.getByTestId("roster-overflow-tile")).toContainText("+ 10")
+})
+
+test("class lobby keeps both sides level with an odd row and short names", async ({ page }) => {
+  const roster = classPlayers(25).map((p, i) => ({ ...p, username: i % 3 ? p.username : "Jo" }))
+  await openPage(page, LAPTOP, { path: BEAMER, players: roster })
+  await assertClassSideColumns(page, LAPTOP, "beamer", 25, false)
+  for (let i = 0; i < 24; i += 2) {
+    const [left, right] = await Promise.all(
+      [i, i + 1].map((n) => box(page.getByTestId(`roster-card-player-${n}`))),
+    )
+    expect(left!.y, `row of player ${i}`).toBeCloseTo(right!.y, 0)
+  }
+})
+
+test("class lobby unbalanced teams keeps host roster grid and fits beamer side columns", async ({ page }) => {
+  const unbalanced = classPlayers(24).map((p, i) => ({ ...p, teamId: i < 16 ? "red" : "blue" }))
+  await openPage(page, LAPTOP, { path: HOST, players: unbalanced })
+  await expect(page.getByTestId("teams-unbalanced-badge")).toBeInViewport({ ratio: 1 })
+  await expect(page.getByTestId("balance-teams-btn")).toBeInViewport({ ratio: 1 })
+  const avatars = page.locator('[data-testid^="roster-card-"]')
+  await expect(avatars).toHaveCount(24)
+  await avatars.last().scrollIntoViewIfNeeded()
+  await expect(avatars.last()).toBeInViewport({ ratio: 1 })
+
+  await remountPage(page, { path: BEAMER, players: unbalanced })
+  await expect(page.getByTestId("teams-unbalanced-badge")).toBeInViewport({ ratio: 1 })
+  await assertClassSideColumns(page, LAPTOP, "beamer", 24, true)
+})
+
+test("class lobby latches side columns at 21 and preserves places when players leave", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" })
+  await openPage(page, LAPTOP, { path: HOST, players: classPlayers(20) })
+  const avatars = page.locator('[data-testid^="roster-card-"]')
+  await expect(avatars).toHaveCount(20)
+  expect(await avatars.first().evaluate((el) =>
+    el.getAnimations().some((a) => a instanceof CSSAnimation && a.animationName === "lobby-bob"),
+  )).toBe(true)
+
+  // The enlarged QR code stays open while the 21st player joins.
+  await page.getByRole("button", { name: deGame.enlargeQr }).click()
+  const dialog = await page.getByRole("alertdialog").elementHandle()
+  const extra = classPlayers(21)[20]!
+  await page.evaluate(
+    ([event, payload]) => (window as unknown as { receive: (_: string, __: unknown) => number }).receive(event, payload),
+    [EVENTS.MANAGER.NEW_PLAYER, extra] as const,
+  )
+  await expect(avatars).toHaveCount(21)
+  expect(await dialog?.evaluate((el) => el.isConnected)).toBe(true)
+  await page.keyboard.press("Escape")
+  await expect(page.getByRole("alertdialog")).toHaveCount(0)
+  await assertClassSideColumns(page, LAPTOP, "host", 21, false)
+
+  // Drop back to 20: stays in side columns (no flicker back to floating slots).
+  await page.evaluate(
+    ([event, id]) => (window as unknown as { receive: (_: string, __: unknown) => number }).receive(event, id),
+    [EVENTS.MANAGER.REMOVE_PLAYER, extra.id] as const,
+  )
+  await expect(avatars).toHaveCount(20)
+  await assertClassSideColumns(page, LAPTOP, "host", 20, false)
+
+  // Fresh 24-player lobby: removing player-4 leaves everyone else in their exact spot.
+  await remountPage(page, { path: HOST, players: classPlayers(24) })
+  const beforeBoxes = await Promise.all(
+    Array.from({ length: 24 }, (_, i) => box(page.getByTestId(`roster-card-player-${i}`))),
+  )
+  await page.evaluate(
+    ([event, id]) => (window as unknown as { receive: (_: string, __: unknown) => number }).receive(event, id),
+    [EVENTS.MANAGER.REMOVE_PLAYER, "player-4"] as const,
+  )
+  await expect(avatars).toHaveCount(23)
+  for (let i = 0; i < 24; i += 1) {
+    if (i === 4) continue
+    const after = await box(page.getByTestId(`roster-card-player-${i}`))
+    expect(after.x, `player-${i} x`).toBeCloseTo(beforeBoxes[i]!.x, 1)
+    expect(after.y, `player-${i} y`).toBeCloseTo(beforeBoxes[i]!.y, 1)
+  }
+  const replacement = { ...classPlayers(1)[0]!, id: "player-99", username: "Neu 99 Maximiliane" }
+  await page.evaluate(
+    ([event, payload]) => (window as unknown as { receive: (_: string, __: unknown) => number }).receive(event, payload),
+    [EVENTS.MANAGER.NEW_PLAYER, replacement] as const,
+  )
+  await expect.poll(async () => (await box(page.getByTestId("roster-card-player-99"))).x).toBeCloseTo(
+    beforeBoxes[4]!.x,
+    1,
+  )
+  await expect.poll(async () => (await box(page.getByTestId("roster-card-player-99"))).y).toBeCloseTo(
+    beforeBoxes[4]!.y,
+    1,
+  )
+})
+
+test("class lobby keeps its share of the picture on a 4K beamer", async ({ page }) => {
+  const card = page.getByTestId("roster-card-player-0")
+  const widths: number[] = []
+  for (const viewport of [FULL_HD, UHD]) {
+    await page.evaluate(async () => {
+      if (document.fullscreenElement) await document.exitFullscreen()
+    })
+    await openPage(page, viewport, { path: BEAMER, players: classPlayers(36) })
+    await assertClassSideColumns(page, viewport, "beamer", 36, false)
+    widths.push((await box(card)).width)
+    await shoot(page, `class-lobby-36-beamer-${sizeOf(viewport)}`)
+  }
+  expect(widths[1]! / widths[0]!).toBeCloseTo(2, 1)
+})
+
+for (const viewport of [CLASS_VIEWPORTS[0]!, LAPTOP, FULL_HD]) {
+  for (const [screen, path] of [["host", HOST], ["beamer", BEAMER]] as const) {
+    test(`French class lobby fits ${sizeOf(viewport)} on ${screen}`, async ({ page }) => {
+      await openPage(page, viewport, { path, lang: "fr", players: classPlayers(36, true, "Joueuse") })
+      await assertClassSideColumns(page, viewport, screen, 36, true, "fr")
+      await shoot(page, `class-lobby-36-fr-${screen}-${sizeOf(viewport)}`)
+    })
+  }
+}
+
+test("class lobby on a phone keeps the roster grid below the QR code", async ({ page }) => {
+  const phone = PHONES[1]!
+  await openPage(page, phone, { path: HOST, players: classPlayers(24) })
+  await expect(page.locator('[data-testid^="roster-card-"]')).toHaveCount(24)
+  await expect(page.locator("[data-side]")).toHaveCount(0)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+  await shoot(page, `class-lobby-24-host-${sizeOf(phone)}`)
+})

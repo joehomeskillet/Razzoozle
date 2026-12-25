@@ -303,7 +303,7 @@ export async function openPlayerJoin(page: Page, pin: string) {
 
 export async function submitPlayerName(page: Page, name: string) {
   await page.getByRole("textbox", { name: "Spitzname" }).fill(name)
-  await button(page, "Absenden").click()
+  await button(page, "Beitreten").click()
 }
 
 export async function joinLivePlayer(

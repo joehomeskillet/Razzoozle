@@ -1,20 +1,22 @@
 //! Helper functions for the reveal/auto-advance flow — factored to eliminate duplication
 //! between manager:REVEAL_ANSWER handler and player auto-advance on all-answered
 
-use crate::socket::status_emit::emit_plugin_lifecycle;
-use crate::socket::status_emit::send_status_to_manager;
+use crate::socket::lifecycle::{flower_battle_tick, pyramid_items_emit::emit_pyramid_item_grants};
+use crate::socket::manager::game_flow::{pyramid_confidence, pyramid_items};
+use crate::socket::status_emit::{emit_plugin_lifecycle, send_locked_status_to_manager};
 use crate::state::Game;
 use crate::{match_mode_from_str, question_type_wire};
 use razzoozle_engine::eval::normalize_text;
 use razzoozle_engine::round_recap::{compute_round_recap, RoundRecapRow};
 use razzoozle_engine::scoring::competition_ranks;
 use razzoozle_protocol::constants;
+use razzoozle_protocol::game::ExperienceMode;
 use razzoozle_protocol::quizz::{Question, QuestionType, SequencingItem};
 use razzoozle_protocol::status::{
     DropPinPoint, DropPinRevealData, GameStatus, ShowResponsesData, TokenPos,
 };
 use socketioxide::SocketIo;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};
 use tracing::info;
 
@@ -30,7 +32,15 @@ fn public_text_responses(engine: &razzoozle_engine::state::GameState) -> HashMap
     }
 
     let mut buckets: HashMap<String, Bucket<'_>> = HashMap::new();
-    for (index, client_id) in engine.answer_order.iter().enumerate() {
+    // Older snapshots may contain answers without their submission order.
+    let ordered: HashSet<_> = engine.answer_order.iter().collect();
+    let mut unordered: Vec<_> = engine
+        .current_answers
+        .keys()
+        .filter(|id| !ordered.contains(id))
+        .collect();
+    unordered.sort_unstable();
+    for (index, client_id) in engine.answer_order.iter().chain(unordered).enumerate() {
         let Some(text) = engine
             .current_answers
             .get(client_id)
@@ -85,8 +95,19 @@ pub fn format_correct_answer(question: &Question) -> Option<String> {
             .as_ref()
             .and_then(|a| a.first().cloned()),
         Some(QuestionType::Mathematik) => question.correct.map(|c| {
-            let decimals = question.decimals.unwrap_or(2) as usize;
-            let formatted = format!("{:.prec$}", c, prec = decimals);
+            let decimals = question.decimals.unwrap_or(2).clamp(0, 6) as usize;
+            let mut formatted = format!("{:.prec$}", c, prec = decimals);
+            // Never show a rounded value that the server itself would reject.
+            let rejected = |shown: f64| question.tolerance.is_some_and(|t| (shown - c).abs() > t);
+            if formatted.parse().is_ok_and(rejected) {
+                formatted = c.to_string();
+            }
+            if formatted.contains('.') {
+                formatted = formatted
+                    .trim_end_matches('0')
+                    .trim_end_matches('.')
+                    .to_string();
+            }
             match &question.unit {
                 Some(u) => format!("{} {}", formatted, u),
                 None => formatted,
@@ -239,7 +260,7 @@ pub fn format_correct_hotspot_index(question: &Question) -> Option<i32> {
     }
 }
 
-fn drop_pin_reveal(question: &Question) -> Option<DropPinRevealData> {
+pub(crate) fn drop_pin_reveal(question: &Question) -> Option<DropPinRevealData> {
     if !matches!(question.r#type, Some(QuestionType::DropPin)) {
         return None;
     }
@@ -312,7 +333,6 @@ pub fn build_manager_show_responses(game: &Game) -> GameStatus {
     let collects_text = is_type_answer || is_sentence_builder || is_word_cloud || is_brainstorm;
     let mut responses = HashMap::new();
     let mut slider_values = Vec::new();
-    let mut text_responses = HashMap::new();
 
     for answer in game.engine.current_answers.values() {
         if let Some(answer_keys) = &answer.answer_input.answer_keys {
@@ -328,21 +348,24 @@ pub fn build_manager_show_responses(game: &Game) -> GameStatus {
                 slider_values.push(answer_key);
             }
         }
+    }
 
-        if is_type_answer || is_sentence_builder {
-            if let Some(answer_text) = &answer.answer_input.answer_text {
-                let normalized_text = normalize_text(answer_text);
-
-                if !normalized_text.is_empty() {
-                    *text_responses.entry(normalized_text).or_insert(0) += 1;
+    let text_responses = if is_type_answer && question.match_mode.as_deref() == Some("exact") {
+        let mut counts = HashMap::new();
+        for answer in game.engine.current_answers.values() {
+            if let Some(text) = answer.answer_input.answer_text.as_ref() {
+                // Exact scoring compares the original strings byte for byte.
+                if !text.trim().is_empty() {
+                    *counts.entry(text.clone()).or_insert(0) += 1;
                 }
             }
         }
-    }
-
-    if is_word_cloud || is_brainstorm {
-        text_responses = public_text_responses(&game.engine);
-    }
+        counts
+    } else if collects_text {
+        public_text_responses(&game.engine)
+    } else {
+        HashMap::new()
+    };
 
     let average_guess = if is_slider && !slider_values.is_empty() {
         // Round to the precision of the step: 1 → whole numbers, 0.25 → two decimals.
@@ -505,8 +528,8 @@ pub fn build_manager_show_responses(game: &Game) -> GameStatus {
     })
 }
 
-/// Perform the reveal-only flow: call engine.reveal, broadcast SHOW_RESULT to
-/// each player, and SHOW_RESPONSES to the manager. Phase-guarded via
+/// Resolve the round, including mode scoring, and broadcast SHOW_RESULT to
+/// each player and SHOW_RESPONSES to the manager. Phase-guarded via
 /// `engine.reveal()` — safe to call from multiple racing triggers (cooldown
 /// timeout, manager:skipQuestion/revealAnswer, all-answered): only the first
 /// caller whose reveal succeeds actually broadcasts anything.
@@ -521,14 +544,13 @@ pub async fn perform_reveal_and_broadcast(
     io_handle: SocketIo,
     is_auto_advance: bool,
 ) -> Arc<tokio::sync::Notify> {
-    // Call reveal on engine
-    let (reveal_result, abort_result) = {
-        let mut game = game_ref.lock().unwrap();
-        let scoring_mode = game.engine.scoring_mode;
-        (game.engine.reveal(scoring_mode).ok(), game.arm_abort())
-    };
+    // Snapshots must see either the open round or both sets of scores.
+    let mut game = game_ref.lock().unwrap();
+    let scoring_mode = game.engine.scoring_mode;
+    let revealed = game.engine.reveal(scoring_mode).is_ok();
+    let abort_result = game.arm_abort();
 
-    if let Some(_results) = reveal_result {
+    if revealed {
         if is_auto_advance {
             info!("Answer revealed (auto-advance): gameId={}", game_id);
         } else {
@@ -537,7 +559,6 @@ pub async fn perform_reveal_and_broadcast(
 
         // Send SHOW_RESULT to each player with their personalized data
         {
-            let mut game = game_ref.lock().unwrap();
             let total_players = game.engine.players.len() as i32;
 
             // STEP 1: One-time extraction of constant fields (same across all players)
@@ -603,6 +624,25 @@ pub async fn perform_reveal_and_broadcast(
                 } else {
                     None
                 };
+            let wire_id = |id: &str| {
+                crate::http::solo::sequencing_wire_id(
+                    &game_id,
+                    game.engine.current_question_index,
+                    id,
+                )
+            };
+            let opaque_order = correct_order
+                .as_ref()
+                .map(|order| order.iter().map(|id| wire_id(id)).collect());
+            let opaque_items = items.as_ref().map(|items| {
+                items
+                    .iter()
+                    .map(|item| SequencingItem {
+                        id: wire_id(&item.id),
+                        label: item.label.clone(),
+                    })
+                    .collect()
+            });
 
             // Aggregate text responses for word-cloud and brainstorm questions
             let is_word_cloud = matches!(question.r#type.as_ref(), Some(QuestionType::WordCloud));
@@ -727,11 +767,28 @@ pub async fn perform_reveal_and_broadcast(
                             });
                         reveal
                     });
-                    show_result_data.correct_order = correct_order.clone();
-                    show_result_data.items = items.clone();
+                    // Only an old phone that answered with stored IDs still knows them.
+                    let opaque = game
+                        .engine
+                        .current_answers
+                        .get(&player.client_id)
+                        .is_none_or(|answer| answer.opaque_item_ids);
+                    show_result_data.correct_order = if opaque {
+                        opaque_order.clone()
+                    } else {
+                        correct_order.clone()
+                    };
+                    show_result_data.items = if opaque {
+                        opaque_items.clone()
+                    } else {
+                        items.clone()
+                    };
                     show_result_data.correct_token_pos = correct_token_pos.clone();
                     show_result_data.poll = Some(is_unscored);
                     show_result_data.bonus = Some(bonus_flag && result.correct && !is_practice);
+                    show_result_data.streak_bonus =
+                        Some(result.correct && result.streak > 1 && !is_practice);
+                    show_result_data.practice = question.practice;
                     show_result_data.scoring_mode = None; // parity: Node omits it
                     show_result_data.message = (if is_unscored {
                         match (question.r#type.as_ref(), result.answered) {
@@ -749,6 +806,8 @@ pub async fn perform_reveal_and_broadcast(
                             (Some(QuestionType::Confidence), false) => "game:confidence.noAnswer",
                             _ => "game:waitingToContinue",
                         }
+                    } else if !result.answered {
+                        "game:reveal.noAnswer"
                     } else if result.correct {
                         "game:correct"
                     } else {
@@ -799,12 +858,24 @@ pub async fn perform_reveal_and_broadcast(
 
         // Manager SHOW_RESPONSES + content-free answers_locked display.
         // Works without a connected manager socket (display room still gets
-        // game:experience). Resolution is owned by lifecycle post after_reveal_tick.
-        let manager_status = {
-            let game = game_ref.lock().unwrap();
-            build_manager_show_responses(&game)
-        };
-        send_status_to_manager(&io_handle, &game_ref, &game_id, &manager_status);
+        // game:experience). Resolution is owned by the lifecycle after this lock.
+        let manager_status = build_manager_show_responses(&game);
+        send_locked_status_to_manager(&io_handle, &mut game, &game_id, &manager_status);
+
+        match game.selected_modes.experience_mode {
+            Some(ExperienceMode::FlowerBattle) => {
+                flower_battle_tick::apply_reveal_tick(&io_handle, &mut game, &game_id);
+            }
+            Some(ExperienceMode::PyramidClimb) => {
+                pyramid_confidence::resolve_pyramid_confidence(&mut game);
+                let grants = pyramid_items::evaluate_pyramid_item_grants(&mut game);
+                if !grants.is_empty() {
+                    emit_pyramid_item_grants(&io_handle, &game_id, &game, &grants);
+                }
+            }
+            _ => {}
+        }
+        game.touch();
     }
     abort_result
 }
@@ -1015,6 +1086,57 @@ mod tests {
         }
     }
 
+    #[tokio::test]
+    async fn live_question_payloads_report_bonus_and_practice() {
+        for (bonus, practice) in [(None, None), (Some(true), None), (Some(true), Some(true))] {
+            let mut game = game_with_quiz(
+                r#"{"subject":"S","questions":[{"question":"2+2?","answers":["4","5"],"solutions":[0],"cooldown":5,"time":20}]}"#,
+            );
+            game.engine.quiz.questions[0].bonus = bonus;
+            game.engine.quiz.questions[0].practice = practice;
+            game.engine.start().unwrap();
+            game.engine.players[0].streak = 2;
+            game.engine.show_question(0).unwrap();
+            game.engine.open_answers().unwrap();
+            let open = serde_json::to_value(crate::socket::lifecycle::build_select_answer_data(
+                game.engine.current_question(),
+                1,
+                0,
+                0,
+                20_000,
+                None,
+                None,
+                None,
+                None,
+            ))
+            .unwrap();
+            assert_eq!(open.get("bonus").and_then(|value| value.as_bool()), bonus);
+            assert_eq!(
+                open.get("practice").and_then(|value| value.as_bool()),
+                practice
+            );
+            game.engine
+                .record_answer("client-1", Some(0), None, None)
+                .unwrap();
+
+            let game_ref = Arc::new(Mutex::new(game));
+            let (_layer, io) = SocketIo::builder().build_layer();
+            io.ns("/", |_socket: socketioxide::extract::SocketRef| {});
+            perform_reveal_and_broadcast(game_ref.clone(), "game-rh".into(), io, false).await;
+
+            let game = game_ref.lock().unwrap();
+            let result =
+                serde_json::to_value(&game.last_show_result_data["player-socket"]).unwrap();
+            assert_eq!(result["correct"], true);
+            assert_eq!(
+                result.get("practice").and_then(|value| value.as_bool()),
+                practice
+            );
+            assert_eq!(result["points"] == 0, practice == Some(true));
+            assert_eq!(result["streakBonus"], practice != Some(true));
+        }
+    }
+
     /// WP-H gap 2 regression: sentence-builder SHOW_RESULT must reveal the
     /// AUTHORED chunk order to the player (Node parity:
     /// results-broadcast.ts:172-174) — `RoundResult::to_show_result_data`
@@ -1048,6 +1170,46 @@ mod tests {
             ]),
             "sentence-builder SHOW_RESULT must reveal the authored chunk order"
         );
+    }
+
+    /// Older tabs show `message` as it is and do not know "partly correct": they
+    /// keep "wrong", the flag tells the current client. Practice earns no points.
+    #[tokio::test]
+    async fn partial_matching_is_flagged_with_and_without_points() {
+        for (practice, answer, partial) in [
+            (false, "[0,0]", true),
+            (true, "[0,0]", true),
+            (true, "[1,0]", false),
+            (true, "[0,1]", false),
+        ] {
+            let mut quiz = serde_json::json!({"subject":"S","questions":[{"question":"Match","type":"matching","leftItems":[{"label":"Genf","options":["CH","IT"],"correctIndex":0},{"label":"Rom","options":["CH","IT"],"correctIndex":1}],"time":30,"cooldown":5}]});
+            quiz["questions"][0]["practice"] = practice.into();
+            let mut game = game_with_quiz(&quiz.to_string());
+            game.engine.start().unwrap();
+            game.engine.show_question(0).unwrap();
+            game.engine.open_answers().unwrap();
+            game.engine
+                .record_answer("client-1", None, None, Some(answer.into()))
+                .unwrap();
+            let game_ref = Arc::new(Mutex::new(game));
+            let (_layer, io) = SocketIo::builder().build_layer();
+            io.ns("/", |_socket: socketioxide::extract::SocketRef| {});
+            perform_reveal_and_broadcast(game_ref.clone(), "game-rh".into(), io, false).await;
+
+            let game = game_ref.lock().unwrap();
+            let result =
+                serde_json::to_value(&game.last_show_result_data["player-socket"]).unwrap();
+            let correct = answer == "[0,1]";
+            let message = if correct {
+                "game:correct"
+            } else {
+                "game:wrong"
+            };
+            assert_eq!(result["correct"], correct);
+            assert_eq!(result["points"] == 0, practice);
+            assert_eq!(result["message"], message);
+            assert_eq!(result.get("partial"), partial.then_some(&true.into()));
+        }
     }
 
     #[tokio::test]
@@ -1109,6 +1271,34 @@ mod tests {
         q.r#type = Some(QuestionType::Poll);
         let result = format_correct_answer(&q);
         assert_eq!(result, None, "poll returns None");
+    }
+
+    #[test]
+    fn shown_mathematik_solution_is_one_the_server_accepts() {
+        for (correct, tolerance, decimals, shown) in [
+            (1.24, 0.0, Some(1), "1.24"),
+            (1.234, 0.0, None, "1.234"),
+            (1.24, 0.05, Some(1), "1.2"),
+            (1.5, 0.0, Some(2), "1.5"),
+            (144.0, 0.0, None, "144"),
+            (120.0, 0.0, Some(0), "120"),
+            (4.0, 0.0, Some(-1), "4"),
+        ] {
+            let question: razzoozle_protocol::quizz::Question =
+                serde_json::from_value(serde_json::json!({
+                    "question": "?", "type": "mathematik", "correct": correct,
+                    "tolerance": tolerance, "decimals": decimals, "time": 30, "cooldown": 5
+                }))
+                .unwrap();
+            let solution = format_correct_answer(&question).unwrap();
+            assert_eq!(solution, shown);
+            let answer = razzoozle_engine::eval::AnswerInput {
+                answer_key: None,
+                answer_keys: None,
+                answer_text: Some(solution),
+            };
+            assert!(razzoozle_engine::eval::evaluate_answer(&question, &answer).correct);
+        }
     }
 
     #[test]
@@ -1238,6 +1428,55 @@ mod tests {
         assert_eq!(
             show_result.correct_answer, None,
             "word-cloud is unscored and must not display correct_answer"
+        );
+    }
+
+    #[test]
+    fn exact_type_answer_keeps_case_and_accent_variants_separate_on_stage() {
+        let mut game = game_with_quiz(
+            r#"{"subject":"S","questions":[{"question":"Welche Stadt?","type":"type-answer","acceptedAnswers":["Zürich"],"matchMode":"exact","cooldown":5,"time":20}]}"#,
+        );
+        game.add_player("other-socket".into(), "client-2".into(), "Bob".into(), None)
+            .unwrap();
+        game.engine.start().unwrap();
+        game.engine.show_question(0).unwrap();
+        game.engine.open_answers().unwrap();
+        for (client_id, answer) in [("client-1", "Zürich"), ("client-2", "zurich")] {
+            game.engine
+                .record_answer(client_id, None, None, Some(answer.into()))
+                .unwrap();
+        }
+        game.engine.reveal(ScoringMode::Speed).unwrap();
+
+        let GameStatus::ShowResponses(data) = build_manager_show_responses(&game) else {
+            panic!("expected ShowResponses");
+        };
+        assert_eq!(
+            data.text_responses.unwrap(),
+            HashMap::from([("Zürich".into(), 1), ("zurich".into(), 1)])
+        );
+    }
+
+    #[test]
+    fn text_reveal_keeps_answers_from_snapshots_without_submission_order() {
+        let mut game = game_with_quiz(
+            r#"{"subject":"S","questions":[{"question":"Welche Stadt?","type":"type-answer","acceptedAnswers":["Zürich"],"cooldown":5,"time":20}]}"#,
+        );
+        game.engine.start().unwrap();
+        game.engine.show_question(0).unwrap();
+        game.engine.open_answers().unwrap();
+        game.engine
+            .record_answer("client-1", None, None, Some("Zürich".into()))
+            .unwrap();
+        game.engine.reveal(ScoringMode::Speed).unwrap();
+        game.engine.answer_order.clear();
+
+        let GameStatus::ShowResponses(data) = build_manager_show_responses(&game) else {
+            panic!("expected ShowResponses");
+        };
+        assert_eq!(
+            data.text_responses.unwrap(),
+            HashMap::from([("Zürich".into(), 1)])
         );
     }
 
@@ -1416,6 +1655,10 @@ mod tests {
         assert_eq!(rank_of("player-socket"), 1);
         assert_eq!(rank_of("player-socket-2"), 1);
         assert_eq!(rank_of("player-socket-3"), 3);
+        assert_eq!(
+            game.last_show_result_data["player-socket"].message,
+            "game:reveal.noAnswer"
+        );
     }
 
     /// WP #1357: Round recap awards must be non-empty for a scored round with answered players.

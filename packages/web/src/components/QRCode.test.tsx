@@ -1,7 +1,9 @@
+import { DEFAULT_THEME } from "@razzoozle/common/types/theme"
 import {
   createDomDocument,
   type DomElement,
 } from "@razzoozle/web/experiences/shared/test-utils/dom-shim"
+import { useThemeStore } from "@razzoozle/web/features/theme/store"
 import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { renderToStaticMarkup } from "react-dom/server"
@@ -81,6 +83,7 @@ beforeEach(() => {
 })
 afterEach(async () => {
   await close()
+  useThemeStore.setState(useThemeStore.getInitialState(), true)
   vi.useRealTimers()
   vi.unstubAllGlobals()
   vi.clearAllMocks()
@@ -88,7 +91,7 @@ afterEach(async () => {
 
 it("reserves the QR space and loads the renderer only on mount", async () => {
   const html = renderToStaticMarkup(<QRCode value={VALUE} size={240} />)
-  expect(html).toContain("width:240px")
+  expect(html).toContain("width:15rem")
   expect(html).toContain("aspect-ratio:1")
   expect(html).toContain(VALUE)
   expect(downloads).toHaveLength(0)
@@ -125,6 +128,32 @@ it("gives the renderer a fixed white background for scanning", async () => {
   expect(rendererOptions).toHaveBeenCalledWith(expect.objectContaining({
     backgroundOptions: { color: "white" },
   }))
+})
+
+it("keeps dark-purple dots and corners even when the theme sets light colors", async () => {
+  useThemeStore.setState({
+    theme: {
+      ...DEFAULT_THEME,
+      colorPrimary: "#fef08a",
+      colorSecondary: "#ffff99",
+    },
+  })
+  await show()
+  await load()
+  expect(rendererOptions).toHaveBeenCalledWith(
+    expect.objectContaining({
+      backgroundOptions: { color: "white" },
+      dotsOptions: expect.objectContaining({
+        color: DEFAULT_THEME.colorSecondary,
+      }),
+      cornersSquareOptions: expect.objectContaining({
+        color: DEFAULT_THEME.colorSecondary,
+      }),
+      cornersDotOptions: expect.objectContaining({
+        color: DEFAULT_THEME.colorSecondary,
+      }),
+    }),
+  )
 })
 
 it("aborts each hanging download before retrying or closing the QR", async () => {

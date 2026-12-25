@@ -1,6 +1,7 @@
 import { isUnscoredQuestionType } from "@razzoozle/common/constants"
 import type { GameResult } from "@razzoozle/common/types/game"
-import { isAnswerCorrect } from "@razzoozle/web/features/manager/utils/answerCorrectness"
+import { formatDropPinCoordinates, formatResultAnswer, isAnswerCorrect } from "@razzoozle/web/features/manager/utils/answerCorrectness"
+import type { TFunction } from "i18next"
 
 // Quote a single CSV field per RFC 4180: wrap in double quotes and double any
 // embedded quote, so commas/quotes/newlines in a username can't break the grid.
@@ -14,6 +15,12 @@ const csvField = (value: string | number) => {
   return `"${s.replace(/"/g, '""')}"`
 }
 
+// An invalid/missing date would make `toISOString()` throw a RangeError.
+const resultDay = (date: string) => {
+  const parsed = new Date(date)
+  return Number.isNaN(parsed.getTime()) ? "" : parsed.toISOString().slice(0, 10)
+}
+
 // Build a deterministic, spreadsheet-friendly filename from the game subject +
 // date. Strips anything that isn't a safe path char so the download never
 // produces a slash/colon that confuses the OS.
@@ -24,13 +31,7 @@ const csvFilename = (subject: string, date: string) => {
       .replace(/[^\w-]+/g, "-")
       .replace(/^-+|-+$/g, "")
       .toLowerCase()
-  // An invalid/missing date would make `toISOString()` throw a RangeError, so
-  // guard it and just drop the datestamp from the filename in that case.
-  const parsed = new Date(date)
-  const day = Number.isNaN(parsed.getTime())
-    ? ""
-    : parsed.toISOString().slice(0, 10)
-  const base = [slug(subject), day].filter(Boolean).join("-") || "ergebnis"
+  const base = [slug(subject), resultDay(date)].filter(Boolean).join("-") || "ergebnis"
 
   return `${base}.csv`
 }
@@ -92,14 +93,38 @@ export const downloadResultJson = (json: string, subject: string, date: string) 
   URL.revokeObjectURL(url)
 }
 
-// Export the full GameResult as JSON for complete data ownership.
 export const exportResultJson = (
   result: GameResult,
-  subject: string = result.subject,
-  date: string = result.date,
+  displayName: (_name: string) => string,
+  showNames: boolean,
 ) => {
-  const json = JSON.stringify(result, null, 2)
-  downloadResultJson(json, subject, date)
+  // The result ID opens the public ranking and is not needed in a download.
+  const { id: _shareId, ...named } = result
+  // Use only the result fields needed for analysis in the masked download.
+  // Legacy player/award records can carry extra identifiers and avatars.
+  const exported: Omit<GameResult, "id"> = showNames ? named : {
+    subject: result.subject,
+    date: resultDay(result.date),
+    players: result.players.map(({ username, rank, points }) => ({
+      username: displayName(username), rank, points,
+    })),
+    questions: result.questions.map(({ submittedBy: _, ...question }) => ({
+      ...question,
+      playerAnswers: question.playerAnswers.map(({
+        playerName, answerId, answerIds, answerText, answerOrder, responseMs, correct,
+      }) => ({
+        playerName: displayName(playerName), answerId, answerIds, answerText, answerOrder, responseMs, correct,
+      })),
+    })),
+    recap: result.recap && {
+      hardestQuestion: result.recap.hardestQuestion,
+      superlatives: result.recap.superlatives.map(({ key, winnerName, value }) => ({
+        key, value, winnerName: key === "hardest_question" ? winnerName : displayName(winnerName),
+      })),
+    },
+  }
+
+  downloadResultJson(JSON.stringify(exported, null, 2), result.subject, result.date)
 }
 
 export interface QuestionsCsvLabels {
@@ -122,6 +147,7 @@ export const buildQuestionsCsv = (
   result: GameResult,
   labels: QuestionsCsvLabels,
   displayName: (_name: string) => string,
+  t: TFunction,
 ): string => {
   const header = [
     labels.questionNo,
@@ -138,41 +164,17 @@ export const buildQuestionsCsv = (
     const question = result.questions[qi]
 
     for (const pa of question.playerAnswers) {
-      // Format answer as plain text, mirroring ResultModalTable logic:
-      // - type-answer → pa.answerText
-      // - multiple-select → join selected option labels with "; "
-      // - slider → number + unit
-      // - choice/boolean → option label (or id if no label)
-      // - no-answer → ""
-      let answerText = ""
-
-      if (pa.answerText != null) {
-        answerText = pa.answerText
-      } else if (pa.answerIds != null && pa.answerIds.length > 0) {
-        answerText = pa.answerIds
-          .map((id) => question.answers?.[id] ?? id)
-          .join("; ")
-      } else if (pa.answerId !== null && question.type === "slider") {
-        answerText =
-          String(pa.answerId) + (question.unit ? ` ${question.unit}` : "")
-      } else if (pa.answerId !== null) {
-        answerText = String(question.answers?.[pa.answerId] ?? pa.answerId)
-      }
-
-      // Correctness: unscored types (poll, word-cloud, brainstorm, confidence,
-      // micro-lesson) show empty, others show yes/no via the single source of truth
-      const correct =
-        isUnscoredQuestionType(question.type)
-          ? ""
-          : isAnswerCorrect(question, pa)
-            ? labels.yes
-            : labels.no
+      const isCorrect = isAnswerCorrect(question, pa)
+      const correct = isUnscoredQuestionType(question.type) ? "" : isCorrect ? labels.yes : labels.no
+      const answer = question.type === "drop-pin"
+        ? formatDropPinCoordinates(pa.answerText)
+        : formatResultAnswer(question, pa, t, isCorrect)
 
       rows.push([
         qi + 1,
         question.question,
         displayName(pa.playerName),
-        answerText,
+        answer,
         correct,
         pa.responseMs ?? "",
       ])
@@ -189,8 +191,9 @@ export const exportQuestionsCsv = (
   result: GameResult,
   labels: QuestionsCsvLabels,
   displayName: (_name: string) => string,
+  t: TFunction,
 ) => {
-  const csv = buildQuestionsCsv(result, labels, displayName)
+  const csv = buildQuestionsCsv(result, labels, displayName, t)
   const filename = csvFilename(result.subject, result.date).replace(
     ".csv",
     "-fragen.csv",

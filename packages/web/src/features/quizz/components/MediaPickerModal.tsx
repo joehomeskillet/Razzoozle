@@ -4,6 +4,7 @@ import Button from "@razzoozle/web/components/Button"
 import Input from "@razzoozle/web/components/Input"
 import Loader from "@razzoozle/web/components/Loader"
 import EmptyState from "@razzoozle/web/features/manager/components/console/EmptyState"
+import { mediaDisplayName } from "@razzoozle/web/features/manager/components/configurations/ConfigMedia/acceptedMedia"
 import { MEDIA_LOAD_FAILED } from "@razzoozle/web/features/manager/components/configurations/ConfigMedia/useMediaUpload"
 import { ACK_TIMEOUT_MS } from "@razzoozle/web/features/manager/components/configurations/useAckQueue"
 import DialogPanel from "@razzoozle/web/components/manager/DialogPanel"
@@ -30,6 +31,7 @@ const MediaTile = ({
   onPick: () => void
 }) => {
   const { t } = useTranslation()
+  const name = mediaDisplayName(item.filename)
   const [status, setStatus] = useState<"loading" | "loaded" | "failed">(
     "loading",
   )
@@ -44,7 +46,7 @@ const MediaTile = ({
       onClick={status === "loaded" ? onPick : undefined}
       disabled={failed}
       aria-disabled={loading || undefined}
-      title={item.filename}
+      title={name}
       className="flex min-h-11 flex-col overflow-hidden rounded-lg bg-surface text-left outline-2 -outline-offset-2 outline-hairline transition-colors duration-150 enabled:not-aria-disabled:hover:outline-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed aria-disabled:cursor-wait"
     >
       <div className="flex aspect-video w-full items-center justify-center bg-surface-2">
@@ -67,9 +69,9 @@ const MediaTile = ({
       </div>
       <p
         className="w-full truncate px-3 py-2 text-xs font-semibold text-ink-muted"
-        title={item.filename}
+        title={name}
       >
-        {item.filename}
+        {name}
       </p>
     </button>
   )
@@ -144,7 +146,7 @@ const MediaPickerModal = ({
 
     return images.filter(
       (item) =>
-        item.filename.toLowerCase().includes(q) ||
+        mediaDisplayName(item.filename).toLowerCase().includes(q) ||
         item.category.toLowerCase().includes(q),
     )
   }, [images, search])

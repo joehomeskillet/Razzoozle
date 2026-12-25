@@ -1146,13 +1146,13 @@ test.describe("DP17 console settings", () => {
     await openTab(page, "design", tablet)
     const question = page.getByText(/Welche Farbe hat der Himmel|Welches Symbol siehst du/)
     const teams = page.getByRole("heading", { name: /Teams & Tiers|Teams und Stufen/ })
-    const scrim = page.locator('label[for="theme-scrim"]')
+    const logo = page.getByRole("heading", { name: "Logo", exact: true })
     await capture(page, "design", [tablet], () => scrollTo(question))
     await capture(page, "design-tokens", [tablet], () => scrollTo(teams))
-    await capture(page, "brand", [tablet, desktop, wide], () => scrollTo(scrim))
+    await capture(page, "brand", [tablet, desktop, wide], () => scrollTo(logo))
     await expect(teams).toHaveText("Teams und Stufen")
     await expect(page.getByText("Trophäen, Solo und Ergebnisse", { exact: true })).toBeVisible()
-    await expect(scrim).toHaveText(/Hintergrund abdunkeln \(\d+ %\)/)
+    await expect(page.locator("#theme-scrim")).toHaveCount(0)
     await expect(page.getByText("Team Rot", { exact: true })).toBeVisible()
   })
 
@@ -1263,10 +1263,16 @@ for (const viewport of PHONE_VIEWPORTS) {
       )
       await reason.scrollIntoViewIfNeeded()
       const box = (await reason.boundingBox())!
-      // Readable text beside the switch, not a clipped screen-reader-only box.
+      // Readable text below the switch row, not a clipped screen-reader-only box.
       expect(box.width).toBeGreaterThan(100)
       expect(box.x + box.width).toBeLessThanOrEqual(viewport.width)
-      expect(box.x).toBeGreaterThan((await control.boundingBox())!.x)
+      const toggle = (await control.boundingBox())!
+      expect(box.y).toBeGreaterThanOrEqual(toggle.y + toggle.height)
+      // The switch stands to the right of its name on the same line.
+      const label = (await page.locator('label[for="setting-end-screen-full-switch"]').boundingBox())!
+      expect(toggle.x).toBeGreaterThanOrEqual(label.x + label.width)
+      expect(label.y + label.height / 2).toBeCloseTo(toggle.y + toggle.height / 2, 0)
+      expect(box.x).toBeCloseTo(label.x, 0)
     })
 
     test("settings toggle", async ({ page }) => {

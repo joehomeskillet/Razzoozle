@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest"
-import { prepareCatalogQuestion } from "./utils"
+import { parseTags, prepareCatalogQuestion } from "./utils"
+
+it("keeps the first occurrence of each trimmed, case-sensitive tag", () => {
+  expect(parseTags(" Winter, Schnee, Winter ,, winter, Schnee ")).toEqual([
+    "Winter", "Schnee", "winter",
+  ])
+})
 
 describe("prepareCatalogQuestion", () => {
   it("drops a blank micro-lesson line and fields of other types", () => {

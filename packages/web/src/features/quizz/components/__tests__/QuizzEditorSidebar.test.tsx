@@ -156,6 +156,17 @@ describe("selection", () => {
     expect(titles()).toEqual(["B", "C", "A"])
     expect(selectedTitles()).toEqual(["A"])
   })
+
+  it("layers the sticky bulk toolbar above slide handles and checkboxes", () => {
+    mountEditor(
+      <QuizzEditorSidebar />,
+      ["A", "B"].map((q) => choice(q)),
+    )
+    selectSlide(1)
+
+    const toolbar = find((p) => p.role === "toolbar")
+    expect(toolbar.className.split(" ")).toContain("md:z-30")
+  })
 })
 
 describe("card actions", () => {

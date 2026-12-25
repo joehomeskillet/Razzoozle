@@ -100,6 +100,19 @@ pub(crate) fn json_error_response(
     (status, Json(json!({"error": msg.into()})))
 }
 
+fn internal_error(message: &str, error: impl std::fmt::Display) -> (StatusCode, String) {
+    tracing::warn!(%error, "{message}");
+    (StatusCode::INTERNAL_SERVER_ERROR, message.to_string())
+}
+
+fn json_internal_error(
+    message: &str,
+    error: impl std::fmt::Display,
+) -> (StatusCode, Json<serde_json::Value>) {
+    let (status, message) = internal_error(message, error);
+    json_error_response(status, message)
+}
+
 pub(crate) fn is_dev_mode() -> bool {
     std::env::var("RAZZOOLE_DEV").ok() == Some("1".to_string())
 }

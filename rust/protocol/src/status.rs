@@ -216,6 +216,12 @@ pub struct SelectAnswerData {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub hotspot_space: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub bonus: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub practice: Option<bool>,
 }
 
 /// Matching play-time row (no correctIndex — anti-cheat).
@@ -248,10 +254,17 @@ pub struct ShowResultData {
     pub bonus: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
+    pub practice: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
     pub first_correct: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub poll: Option<bool>,
+    /// A part of the answer was right. Also in practice questions, which earn no points.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub partial: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub achievements: Option<Vec<String>>,
@@ -563,8 +576,10 @@ mod tests {
             streak: None,
             streak_bonus: None,
             bonus: None,
+            practice: None,
             first_correct: None,
             poll: None,
+            partial: None,
             achievements: None,
             bonus_points: None,
             player_count: None,

@@ -53,12 +53,7 @@ pub async fn handle_plugin_import(
     let buf = bytes.to_vec();
     let plugin = tokio::task::spawn_blocking(move || import_plugin_zip(&buf))
         .await
-        .map_err(|e| {
-            json_error_response(
-                StatusCode::INTERNAL_SERVER_ERROR,
-                format!("Task join error: {}", e),
-            )
-        })?
+        .map_err(|e| super::json_internal_error("Task join error", e))?
         .map_err(|e| json_error_response(StatusCode::BAD_REQUEST, e))?;
 
     // Mirror to Postgres (additive, non-fatal — Node upsertInstalledPluginPg).
@@ -111,17 +106,12 @@ pub async fn handle_plugin_export(
     let id_for_zip = id.clone();
     let bytes = tokio::task::spawn_blocking(move || build_plugin_zip(&id_for_zip))
         .await
-        .map_err(|e| {
-            json_error_response(
-                StatusCode::INTERNAL_SERVER_ERROR,
-                format!("Task join error: {}", e),
-            )
-        })?
+        .map_err(|e| super::json_internal_error("Task join error", e))?
         .map_err(|e| {
             if e == "errors:plugin.notFound" {
                 json_error_response(StatusCode::NOT_FOUND, e)
             } else {
-                json_error_response(StatusCode::BAD_REQUEST, e)
+                super::json_internal_error("Failed to export plugin", e)
             }
         })?;
 

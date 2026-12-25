@@ -13,4 +13,9 @@ export type FlowerBattleState = { phase: FlowerBattlePhase, teams: Array<FlowerB
  * Season/Weather forecast (WP-SEASON-0..7). Always present; `mode: off`
  * means the season system is inactive for this game.
  */
-season: FlowerBattleSeasonState, };
+season: FlowerBattleSeasonState, 
+/**
+ * Players done with the current question, as in `game:playerAnswer`.
+ * Seeds the counter of a display that joins mid-question.
+ */
+answeredCount?: number, };

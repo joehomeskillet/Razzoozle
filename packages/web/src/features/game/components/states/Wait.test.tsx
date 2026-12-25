@@ -39,6 +39,14 @@ describe("Wait", () => {
     expect(html).not.toContain("animate-loader")
   })
 
+  it("leaves the saved answer in place without a spinner", () => {
+    const html = renderToStaticMarkup(
+      <Wait data={{ text: "game:waitingForAnswers" }} waitAnswer="game:hud.answerSaved" />,
+    )
+    expect(html).toContain("game:hud.answerSaved")
+    expect(html).not.toContain("animate-loader")
+  })
+
   it("moves nothing but the CSS spinner", () => {
     const html = renderToStaticMarkup(
       <Wait data={{ text: "game:waitingForAnswers" }} />,

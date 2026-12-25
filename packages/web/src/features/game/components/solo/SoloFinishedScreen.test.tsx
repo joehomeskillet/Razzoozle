@@ -40,12 +40,61 @@ it.each([true, false])("disables the replay button while the score is unsent (%s
   expect(button?.includes("disabled=\"\"")).toBe(locked)
 })
 
+it.each([
+  ["loading", [], "common:loading"],
+  ["failed", [], undefined],
+  // Without translations the empty text falls back to a dash.
+  [undefined, [], "—"],
+  ["failed", [{ playerName: "Mia", score: 10, answeredAt: "2026-12-25" }], "Mia"],
+] as const)("shows the leaderboard only for what is known (%s)", (leaderboardStatus, leaderboard, text) => {
+  const html = renderToStaticMarkup(
+    <FinishedScreen
+      subject="Quiz"
+      totalPoints={35}
+      leaderboard={[...leaderboard]}
+      playerName="Alex"
+      leaderboardStatus={leaderboardStatus}
+    />,
+  )
+  const list = html.split('data-testid="solo-finished-leaderboard"')[1]
+  if (text) expect(list).toContain(text)
+  else expect(list).toBeUndefined()
+  for (const other of ["common:loading", "—"]) {
+    if (other !== text) expect(html).not.toContain(other)
+  }
+  expect(html).toContain('data-testid="solo-finished-score"')
+})
+
+it("leads home from the result", () => {
+  const html = renderToStaticMarkup(
+    <FinishedScreen subject="Quiz" totalPoints={0} leaderboard={[]} playerName="Alex" />,
+  )
+  expect(/<a href="\/"[^>]*>([^<]*)</.exec(html)?.[1]).toBe("common:home")
+})
+
 it("offers no replay without a handler", () => {
   const html = renderToStaticMarkup(
     <FinishedScreen subject="Quiz" totalPoints={0} leaderboard={[]} playerName="Alex" />,
   )
   expect(html).toContain('data-testid="solo-finished-score"')
   expect(html).not.toContain('data-testid="solo-finished-restart"')
+})
+
+it("counts unanswered questions apart from wrong ones", () => {
+  const answers: SoloQuestionResult[] = [
+    { questionIndex: 0, correct: true, points: 1000, achievements: [] },
+    { questionIndex: 1, correct: false, points: 667, achievements: [] },
+    { questionIndex: 2, correct: false, points: 0, achievements: [], missed: true },
+    { questionIndex: 3, correct: false, points: 0, achievements: [], missed: true, poll: true },
+  ]
+  expect(calculateSoloRecapStats(answers)).toEqual({
+    correct: 1, wrong: 1, missed: 1, accuracyPct: 33, peakStreak: 1,
+  })
+  const card = (shown: SoloQuestionResult[]) => renderToStaticMarkup(
+    <FinishedScreen subject="Quiz" totalPoints={0} leaderboard={[]} playerName="Alex" answers={shown} />,
+  )
+  expect(card(answers)).toContain("game:recap.myCard.missed")
+  expect(card(answers.slice(0, 2))).not.toContain("game:recap.myCard.missed")
 })
 
 describe("calculateSoloRecapStats – unscored (poll) handling", () => {

@@ -16,6 +16,8 @@ export type QuestionWithId = Question & {
   vokabel?: VokabelDraft
   /** Pending text for the sequencing editor, excluded from the saved quiz. */
   sequencingDraft?: string
+  /** Typed sentence whose chunks are not updated yet, excluded from the saved quiz. */
+  sentenceDraft?: string
 }
 
 interface QuizzEditorContextType {
@@ -78,8 +80,9 @@ interface QuizzEditorContextType {
   /**
    * Opaque snapshot of the state this render sees. Take it together with the
    * data being sent and hand it to markSaved() once the server confirms.
+   * Pass `questions` if the save itself changes them in the same step.
    */
-  createSnapshot: () => string
+  createSnapshot: (_questions?: QuestionWithId[]) => string
   /**
    * Re-baseline the dirty snapshot after a successful save. Pass the `snapshot`
    * taken when the request was sent: edits made while it was in flight then stay
@@ -108,8 +111,24 @@ const defaultQuestion = (): QuestionWithId => ({
   time: 20,
 })
 
+/**
+ * Saving stores 0 for the unused words of a Wortarten question. Here that is no
+ * choice (-1): switched on again, such a word must not pass as the first class.
+ */
+const withoutPlaceholders = (q: Question): Question => {
+  if (q.type !== "wortarten" || !q.solutions || !q.disabledTokens?.length) return q
+  const unused = new Set(q.disabledTokens)
+
+  return {
+    ...q,
+    solutions: q.solutions.map((solution, i) =>
+      solution === 0 && unused.has(i) ? -1 : solution,
+    ),
+  }
+}
+
 const toQuestionWithId = (q: Question): QuestionWithId => ({
-  ...q,
+  ...withoutPlaceholders(q),
   id: uuid(),
 })
 
@@ -184,7 +203,7 @@ const QuizzEditorState = ({
   )
 
   const createSnapshot = useCallback(
-    () => snapshotOf(subject, themeId, questions),
+    (list = questions) => snapshotOf(subject, themeId, list),
     [subject, themeId, questions],
   )
 

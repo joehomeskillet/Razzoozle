@@ -118,6 +118,7 @@ const QuestionEditorMathe = () => {
         <NumberInput
           step="any"
           inputMode="decimal"
+          data-testid="mathe-correct"
           value={correctText}
           aria-invalid={correct.error != null}
           aria-describedby="mathe-correct-hint"
@@ -138,6 +139,7 @@ const QuestionEditorMathe = () => {
           step="any"
           min={0}
           inputMode="decimal"
+          data-testid="mathe-tolerance"
           value={toleranceText}
           aria-invalid={tolerance.error != null}
           aria-describedby="mathe-tolerance-hint"
@@ -159,6 +161,7 @@ const QuestionEditorMathe = () => {
           max={6}
           step={1}
           inputMode="numeric"
+          data-testid="mathe-decimals"
           value={decimalsText}
           aria-invalid={decimals.error != null}
           aria-describedby="mathe-decimals-hint"

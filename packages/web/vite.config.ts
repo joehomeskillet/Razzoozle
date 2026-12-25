@@ -266,15 +266,19 @@ export default defineConfig({
         // The file name alone cannot tell whether Rolldown absorbed a vendor
         // module into a shared chunk. Record packages from the rendered modules.
         const packagePattern = /\/node_modules\/(pixi\.js|zod|@hello-pangea\/dnd)\//u
+        const presenterPattern = /\/components\/states\/(?:Leaderboard|Podium|Responses|Room|RoundRecap)\.tsx$/u
         const packages: Record<string, string[]> = {}
+        const presenterFiles = new Set<string>()
         const chunkOf = new Map<string, string>()
         for (const chunk of Object.values(bundle)) {
           if (chunk.type !== "chunk") continue
           const names = new Set<string>()
           for (const [id, { renderedLength }] of Object.entries(chunk.modules)) {
             chunkOf.set(id, chunk.fileName)
+            if (renderedLength === 0) continue
             const name = packagePattern.exec(id)?.[1]
-            if (renderedLength > 0 && name) names.add(name)
+            if (name) names.add(name)
+            if (presenterPattern.test(id)) presenterFiles.add(chunk.fileName)
           }
           if (names.size) packages[chunk.fileName] = [...names].sort()
         }
@@ -305,7 +309,7 @@ export default defineConfig({
         this.emitFile({
           type: "asset",
           fileName: ".vite/join-vendors.json",
-          source: JSON.stringify({ packages, importers }),
+          source: JSON.stringify({ packages, importers, presenterFiles: [...presenterFiles].sort() }),
         })
       },
     },
@@ -376,7 +380,7 @@ export default defineConfig({
             },
             {
               name: "experience-pixi",
-              test: /\/(?:pixi\.js\/|experiences\/_core\/presenter-hud\.ts$)/u,
+              test: /\/(?:pixi\.js\/|experiences\/_core\/(?:presenter-hud|display-text)\.ts$)/u,
               priority: 1,
               includeDependenciesRecursively: false,
             },
@@ -509,9 +513,6 @@ export default defineConfig({
                 ) {
                   return "vendor-react"
                 }
-                if (id.includes("/@radix-ui/")) {
-                  return "vendor-radix"
-                }
                 if (
                   id.includes("framer-motion") ||
                   id.includes("motion-dom") ||
@@ -532,6 +533,11 @@ export default defineConfig({
                 }
                 if (id.includes("/@tanstack/")) {
                   return "vendor-router"
+                }
+                // Keep the ordered-map toSorted implementation identifiable for
+                // the old-phone check. Let the other Radix packages follow usage.
+                if (id.includes("/@radix-ui/react-collection/")) {
+                  return "vendor-radix-collection"
                 }
                 if (id.includes("/i18next/") || id.includes("/react-i18next/")) {
                   return "vendor-i18n"

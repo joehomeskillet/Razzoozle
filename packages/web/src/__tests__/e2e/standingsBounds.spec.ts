@@ -54,7 +54,7 @@ test.beforeAll(async () => {
             import { PlantTeamCard } from "@razzoozle/web/experiences/flower-battle/PlantTeamCard"
             import GameWrapper from "@razzoozle/web/features/game/components/GameWrapper"
             import { FinalePresenter } from "@razzoozle/web/features/game/components/display/FinalePresenter"
-            import { GAME_STATE_COMPONENTS_MANAGER } from "@razzoozle/web/features/game/utils/constants"
+            import { GAME_STATE_COMPONENTS_MANAGER } from "@razzoozle/web/features/game/utils/presenterStates"
             import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
             import { useQuestionStore } from "@razzoozle/web/features/game/stores/question"
             import i18n, { loadRouteTranslations } from "@razzoozle/web/i18n"
@@ -203,6 +203,20 @@ for (const viewport of [phone, laptop, projector]) {
     })
   }
 }
+
+test("NB22 the projector heading clears the top edge without losing a ranking row", async ({ page }) => {
+  const leaderboard = players(25)
+  await openStage(page, projector, { leaderboard, oldLeaderboard: leaderboard }, {
+    beamer: true, status: "SHOW_LEADERBOARD",
+  })
+  const table = page.getByTestId("leaderboard-table")
+  const heading = table.locator("../h2")
+  const rows = table.locator("[data-ranking-row]:visible")
+  await expect(page.getByTestId("ranking-more")).toContainText(/und \d+ weitere/)
+  expect((await heading.boundingBox())!.y).toBeGreaterThanOrEqual(12)
+  await expect(rows).toHaveCount(12)
+  await expect(rows.last()).toBeInViewport({ ratio: 1 })
+})
 
 test("a departing player cannot leave a clipped row on the projector", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "no-preference" })
@@ -513,6 +527,23 @@ for (const mode of ["flowerBattle", "pyramidClimb"]) {
     await list.evaluate(el => el.scrollTo(0, el.scrollHeight))
     await expectVisible(list.getByRole("listitem").last())
   })
+}
+
+for (const viewport of [phone, { width: 1280, height: 720 }, projector]) {
+  for (const beamer of [false, true]) {
+    for (const lang of ["de", "en", "es", "fr", "it", "zh"]) {
+      test(`pyramid ranking rule leaves room for four teams on ${beamer ? "beamer" : "host"} at ${viewport.width} in ${lang}`, async ({ page }) => {
+        await openStage(page, viewport, finale("pyramidClimb", 4), { beamer, lang })
+        const stage = page.getByTestId("finale-container")
+        await shoot(page, `pyramid-rule-${beamer ? "beamer" : "host"}-${lang}`)
+        await expectVisible(stage.locator("header p"))
+        const rows = stage.getByRole("listitem")
+        await expect(rows).toHaveCount(4)
+        await expectVisible(rows)
+        expect(await stage.getByRole("list").evaluate(el => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(0)
+      })
+    }
+  }
 }
 
 async function expectLargePoints(page: Page, text: string) {

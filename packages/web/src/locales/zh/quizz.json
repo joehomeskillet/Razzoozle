@@ -36,7 +36,8 @@
       "tabUpload": "上传",
       "tabAi": "AI",
       "tabEdit": "编辑",
-      "enhanceButton": "改进预览",
+      "linkOrAi": "链接或 AI 图片",
+      "enhanceButton": "改进描述",
       "enhancing": "优化中",
       "enhancedLabel": "将如何生成",
       "rawLabel": "你的输入",
@@ -63,7 +64,8 @@
     "step": "步长",
     "unit": "单位",
     "unitPlaceholder": "例如：kWh",
-    "offGridHint": "没有任何可选答案能与目标值完全一致。选择 {{value}} 可以尽可能接近目标值。"
+    "offGridHint": "没有任何可选答案能与目标值完全一致。选择 {{value}} 可以尽可能接近目标值。",
+    "acceptedRange": "算作正确：{{min}} 到 {{max}}"
   },
   "subjectInputLabel": "测验标题",
   "titleQuizzPlaceholder": "测验标题…",
@@ -183,6 +185,7 @@
     "removeRow": "删除行",
     "addRow": "添加行",
     "createQuestions": "创建问题",
+    "createFirst": "请先把单词列表变成题目：填写单词和翻译，然后选择“创建问题”。",
     "incompleteRow": "请补全第 {{row}} 行缺少的单词或译文。",
     "replaceConfirmTitle": "放弃题目文本吗？",
     "replaceConfirmDescription": "创建单个题目将替换此幻灯片，你输入的题目文本将会丢失。",

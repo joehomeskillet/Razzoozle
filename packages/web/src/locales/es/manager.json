@@ -129,7 +129,7 @@
     "deleteConfirm": "¿Eliminar el resultado de \"{{name}}\"? Esta acción no se puede deshacer.",
     "deleted": "Resultado eliminado",
     "noAnswer": "Sin respuesta",
-    "none": "Aún no hay resultados, termina una partida para ver los informes aquí",
+    "none": "Después de tu primera partida, aquí encontrarás la clasificación y todas las respuestas.",
     "emptyHeadline": "Aún no hay resultados",
     "open": "Abrir el resultado de \"{{name}}\"",
     "paginationOf": " de ",
@@ -147,10 +147,12 @@
     "stats": {
       "correctAnswers": "Respuestas correctas",
       "playersAnswered": "Jugadores que respondieron",
-      "avgResponseTime": "Tiempo medio"
+      "avgResponseTime": "Tiempo medio",
+      "median": "Mediana {{value}}"
     },
     "table": {
       "answered": "Respondido",
+      "answer": "Respuesta",
       "correct": " Correcta",
       "correctIncorrect": "Correcta / Incorrecta",
       "incorrect": " Incorrecta",
@@ -158,7 +160,7 @@
       "points": "Puntos",
       "totalPoints": "Puntos totales",
       "rank": "Puesto",
-      "questionNo": "Pregunta",
+      "questionNo": "N.º",
       "question": "Pregunta",
       "responseMs": "Tiempo de respuesta (ms)",
       "yes": "Sí",
@@ -177,7 +179,7 @@
     },
     "export": {
       "csv": "Exportar como CSV",
-      "done": "CSV descargado",
+      "done": "Archivo descargado",
       "json": "Exportar como JSON"
     },
     "intro": "Consulta partidas anteriores y comparte resultados.",
@@ -193,13 +195,13 @@
     "quizz": "Cuestionario",
     "results": "Resultados",
     "design": "Diseño",
-    "satellite": "Satélite",
+    "satellite": "Pantalla",
     "submissions": "Sugerencias",
     "catalog": "Catálogo",
     "ki": "IA",
     "media": "Medios",
     "gamemode": "Modo",
-    "achievements": "Logros",
+    "achievements": "Trofeos",
     "running": "Partidas en curso",
     "dev": "Dev",
     "klassen": "Clases",
@@ -284,7 +286,7 @@
   },
   "satellite": {
     "title": "Pantalla satélite",
-    "description": "Conecta una Raspberry Pi o un PC con proyector como pantalla grande. El satélite muestra la vista del anfitrión (sala, preguntas, resultados) en la pantalla grande, mientras tú controlas todo el juego desde tu teléfono. No necesitas portátil.",
+    "description": "Conecta una Raspberry Pi o un PC con proyector como pantalla grande. El satélite muestra la vista del anfitrión (sala de espera, preguntas, resultados) en la pantalla grande, mientras tú controlas todo el juego desde tu teléfono. No necesitas portátil.",
     "howto": "Abre esta dirección en el proyector o escanea el código QR. Introduce abajo el código de emparejamiento que aparezca en la pantalla.",
     "codeLabel": "Código de vinculación",
     "codePlaceholder": "ABC123",
@@ -368,7 +370,6 @@
     "branding": "Marca",
     "appTitle": "Título de la aplicación",
     "logo": "Logotipo",
-    "backgrounds": "Fondos",
     "uiColors": "Colores de la interfaz",
     "colors": {
       "primary": "Primario",
@@ -379,7 +380,6 @@
     "answerColors": "Colores de respuesta",
     "contrastNote": "El contraste se ajusta automáticamente para facilitar la lectura.",
     "showFooter": "Mostrar pie de página",
-    "scrim": "Oscurecer el fondo ({{value}} %)",
     "tokens": {
       "teamsTiers": {
         "title": "Equipos y niveles"
@@ -446,7 +446,7 @@
       "color": "Color de fondo",
       "mode": {
         "animated": "Animado",
-        "wallpaper": "Imagen de fondo"
+        "none": "Sin fondo"
       },
       "title": "Fondo animado",
       "toggle": "Activar o desactivar la animación",
@@ -523,7 +523,7 @@
       "technology": "Tecnología",
       "other": "Otros"
     },
-    "submitLinkUnavailable": "No disponible aún — tu enlace personal se activará pronto.",
+    "submitLinkUnavailable": "Tu enlace personal de envío no está disponible.",
     "intro": "Revisa las preguntas enviadas y apruébalas.",
     "approved": "Propuesta aprobada",
     "rejected": "Propuesta rechazada",
@@ -543,7 +543,7 @@
     "searchPlaceholder": "Buscar medios …",
     "noResults": "No hay medios que coincidan",
     "noResultsHint": "Ajusta la búsqueda o los filtros.",
-    "tooLarge": "El archivo es demasiado grande",
+    "tooLarge": "{{name}}: El archivo es demasiado grande",
     "uploadFailed": "Error al subir",
     "filters": {
       "all": "Todos",
@@ -594,7 +594,7 @@
   "catalog": {
     "title": "Catálogo de preguntas",
     "intro": "Reúne preguntas reutilizables e insértalas en cualquier cuestionario.",
-    "empty": "Aún no hay preguntas en el catálogo.",
+    "empty": "Guarda aquí buenas preguntas e insértalas en cualquier cuestionario.",
     "emptyHeadline": "El catálogo está vacío",
     "addManual": "Crear pregunta nueva",
     "saveToCatalog": "Guardar en el catálogo",
@@ -683,7 +683,7 @@
     "save": "Guardar",
     "saved": "Ajustes de IA guardados",
     "generate": {
-      "title": "Generar con IA",
+      "title": "Crear pregunta con IA",
       "topic": "Tema",
       "topicPlaceholder": "p. ej. geografía de Suiza",
       "fromTopic": "Pregunta a partir del tema",
@@ -732,6 +732,8 @@
   },
   "selectQuizz": {
     "copySoloLink": "Copiar enlace solo",
+    "copyStudyLink": "Copiar enlace de estudio",
+    "studyLinkHint": "Enlace de estudio: los niños no ven las respuestas mientras haya una tarea con nota abierta o una partida en directo.",
     "meta": {
       "questions": "Preguntas",
       "questions_one": "{{count}} pregunta",
@@ -788,7 +790,7 @@
       "previewPlaceholder": "La vista previa llegará pronto",
       "teamsRequiredHint": "Este modo funciona mejor con al menos dos equipos.",
       "skippedQuestions": "{{count}} preguntas no se pueden usar en este modo y se omitirán",
-      "lockedHint": "Bloqueado — actívalo en la pestaña Modo, en Modos de experiencia."
+      "lockedHint": "Bloqueado. Un admin puede activar los modos de experiencia en la pestaña Modo."
     }
   },
   "gameMode": {
@@ -798,23 +800,23 @@
     "teamModeEnabled": "Modo por equipos activado",
     "teamModeDisabled": "Modo por equipos desactivado",
     "lowLatency": "Modo de baja latencia",
-    "lowLatencyDescription": "Optimiza la sincronización para un juego rápido: sincronización del reloj, confirmación de respuestas y actualizaciones limitadas de la clasificación. También muestra el panel de latencia para el anfitrión.",
+    "lowLatencyDescription": "Mantiene la cuenta atrás sincronizada si el Wi-Fi va lento. Además ves qué tan rápida es la conexión.",
     "lowLatencyEnabled": "Modo de baja latencia activado",
     "lowLatencyDisabled": "Modo de baja latencia desactivado",
     "klassenTitle": "Modo de Clase",
-    "klassenDescription": "Habilita el modo de clase, donde los estudiantes se unen desde un directorio de estudiantes administrado por el profesor.",
+    "klassenDescription": "Los niños entran con su nombre de tu lista de clase.",
     "klassenMode": "Modo de clase disponible",
     "klassenEnabled": "Modo de clase habilitado",
     "klassenDisabled": "Modo de clase deshabilitado",
     "endScreenTitle": "Opciones de Pantalla Final",
     "endScreenDescription": "Selecciona qué opciones de pantalla final deben estar disponibles para el docente.",
     "endScreenModesUpdated": "Opciones de pantalla final actualizadas",
-    "lobbyTitle": "Bloqueo de Vestíbulo",
-    "lobbyDescription": "Cuando está habilitado, los nuevos jugadores no pueden unirse al vestíbulo. Los jugadores existentes y sus reconexiones no se ven afectados.",
-    "lobbyLocked": "Bloquear vestíbulo",
-    "lobbyUnlocked": "Vestíbulo desbloqueado",
-    "randomizeAnswersTitle": "Orden de Respuestas",
-    "randomizeAnswersDescription": "Mezcla aleatoriamente el orden de las opciones de respuesta por pregunta mientras mantiene índices canónicos para calificación.",
+    "lobbyTitle": "Bloquear sala de espera",
+    "lobbyDescription": "No pueden entrar nuevos niños. Quienes ya están dentro siguen en la partida.",
+    "lobbyLocked": "Sala de espera bloqueada",
+    "lobbyUnlocked": "Sala de espera abierta",
+    "randomizeAnswersTitle": "Mezclar respuestas",
+    "randomizeAnswersDescription": "Las respuestas aparecen en orden aleatorio. La puntuación no cambia.",
     "randomizeAnswersEnabled": "Las respuestas serán mezcladas",
     "randomizeAnswersDisabled": "Orden de respuestas fijo",
     "scoringTitle": "Puntuación",
@@ -832,8 +834,7 @@
       "scoring": "Puntuación",
       "school": "Escuela",
       "endScreen": "Pantalla final",
-      "experience": "Modos de experiencia",
-      "flowerBattle": "Batalla de Flores"
+      "experience": "Modos de experiencia"
     },
     "endScreenModeDescription": {
       "full": "Muestra la clasificación completa al final del juego.",
@@ -842,14 +843,13 @@
     },
     "endScreenMinOneActive": "Debe permanecer activa al menos una opción de pantalla final.",
     "experienceModesTitle": "Modos de experiencia",
-    "experienceModesDescription": "Habilita modos de presentación alternativos que se pueden elegir en la pestaña de modo de juego. Las preguntas solo aparecen en los dispositivos de los jugadores.",
+    "experienceModesDescription": "Desbloquea otros modos de juego. Las preguntas solo aparecen entonces en los dispositivos de los niños.",
     "experienceModesEnabled": "Modos de experiencia activados",
     "experienceModesDisabled": "Modos de experiencia desactivados",
     "flowerBattle": {
       "name": "Batalla de Flores",
       "description": "Los equipos hacen crecer sus plantas respondiendo correctamente — el primer equipo en alcanzar el nivel objetivo gana la ronda.",
       "recommendedParticipants": "Recomendado: al menos dos equipos (igual que Ascenso a la pirámide).",
-      "backgroundHint": "El fondo del jardín se genera automática y deterministamente en cada partida — no requiere selección manual.",
       "targetLevel": {
         "label": "Nivel objetivo",
         "description": "Nivel de crecimiento que un equipo debe alcanzar para ganar."
@@ -876,8 +876,8 @@
     "intro": "Define cómo se desarrollan las partidas y cómo se puntúan."
   },
   "achievementsConfig": {
-    "title": "Configurar logros",
-    "hint": "Activa o desactiva insignias, personaliza sus nombres y descripciones, y ajusta los umbrales numéricos.",
+    "title": "Trofeos",
+    "hint": "Activa o desactiva los trofeos y ajusta nombres, textos y puntos.",
     "enabled": "Activado",
     "name": "Nombre",
     "description": "Descripción",
@@ -888,8 +888,8 @@
     "saved": "Guardado",
     "reset": "Restablecer valores predeterminados",
     "resetDone": "Valores predeterminados restablecidos",
-    "resetTitle": "¿Restablecer logros?",
-    "resetDescription": "Los umbrales vuelven a sus valores predeterminados y se reactivan los logros desactivados. Se conservan los nombres, las descripciones y los puntos de bonificación personalizados que ya se hayan guardado. Se descartan los cambios sin guardar. El cambio se guarda.",
+    "resetTitle": "¿Restablecer trofeos?",
+    "resetDescription": "Los umbrales vuelven a sus valores predeterminados y se reactivan los trofeos desactivados. Se conservan los nombres, las descripciones y los puntos de bonificación personalizados que ya se hayan guardado. Se descartan los cambios sin guardar. El cambio se guarda.",
     "thresholdHint": {
       "lastPercent": "Último % del tiempo",
       "maxMs": "Tiempo máx. de respuesta (ms)",
@@ -1006,6 +1006,7 @@
     "loadFailed": "Error al cargar usuarios",
     "invalidInput": "Usuario y contraseña requeridos",
     "createFailed": "Creación fallida",
+    "usernameTaken": "Este nombre de usuario ya está en uso.",
     "networkError": "Error de red",
     "usernameLabel": "Usuario",
     "passwordLabel": "Contraseña",
@@ -1056,7 +1057,8 @@
     "bulkFailed": "Acción masiva fallida",
     "searchPlaceholder": "Buscar por nombre de usuario …",
     "usernamePlaceholder": "p. ej. max.mustermann",
-    "passwordPlaceholder": "Al menos 6 caracteres"
+    "passwordPlaceholder": "Al menos 6 caracteres",
+    "passwordTooShort": "La contraseña debe tener al menos 6 caracteres"
   },
   "profile": {
     "clearInputs": "Borrar lo introducido",
@@ -1088,18 +1090,35 @@
       "emptyHeadline": "Sin proveedores externos",
       "empty": "El administrador aún no ha configurado ningún proveedor de IA externo.",
       "remove": "Eliminar",
-      "unavailable": "Las claves personales no están habilitadas en esta instancia. No tienes que hacer nada."
+      "unavailable": "Las claves personales no están habilitadas en esta instancia. No tienes que hacer nada.",
+      "removeConfirmTitle": "¿Eliminar la clave de «{{label}}»?",
+      "removeConfirmDescription": "Se eliminará tu clave API guardada para «{{label}}». No se puede recuperar."
     },
     "welcome": "Bienvenido"
   },
   "schueler": {
     "title": "Gestión de Estudiantes",
-    "description": "Gestiona estudiantes de todas las clases y consulta sus resultados de juego de un vistazo.",
+    "description": "Gestiona estudiantes de todas las clases e imprime sus datos de acceso.",
     "empty": "Aún no hay estudiantes",
     "emptyHint": "Añade el primero con «Crear estudiante».",
     "create": "Crear estudiante",
     "createTitle": "Crear estudiante",
     "createDescription": "Crea un nuevo estudiante y asígnalo opcionalmente a una o más clases de inmediato.",
+    "createMany": "Añadir varios estudiantes",
+    "createManyNames": "Un nombre por línea",
+    "createManyHint": "Por ejemplo, «Mia Modelo». La primera palabra es el nombre. Como máximo {{max}} nombres.",
+    "createManyTooMany": "Son {{count}} nombres. Se pueden añadir como máximo {{max}} a la vez.",
+    "createManyPreview": "Vista previa ({{count}})",
+    "createManyDuplicates": "Nombres repetidos: {{count}}. Revísalos antes de añadir a los estudiantes.",
+    "createManyRepeated": "repetido en la lista",
+    "createManyExisting": "ya está en la clase",
+    "createManySaving": "Añadiendo estudiantes …",
+    "createManyDone": "Estudiantes añadidos: {{count}}.",
+    "createManyRest": "Los demás nombres siguen en el campo.",
+    "createManyClassGone": "La clase «{{name}}» ya no está disponible. Actívala de nuevo o descarta los nombres restantes.",
+    "createManyDiscard": "Descartar los nombres restantes",
+    "createManyDiscardTitle": "¿Descartar los nombres restantes?",
+    "createManyDiscardDescription": "Nombres aún sin añadir: {{count}}. Se borrarán del campo. Los estudiantes ya añadidos se conservan.",
     "firstNamePlaceholder": "Nombre",
     "firstNameInvalid": "Introduce un nombre de pila de entre 1 y 255 bytes en UTF-8.",
     "lastNamePlaceholder": "Apellido",
@@ -1147,6 +1166,7 @@
     "printScopeActiveOnly": "Solo alumnos activos",
     "printScopeAll": "Todos los alumnos",
     "printScopeSelected": "Selección actual",
+    "printSelectionEmpty": "Nadie de tu selección está en esta clase. No se imprimirá nada.",
     "printNoClass": "Primero asigna los estudiantes a una clase",
     "printFormatSheets": "Hojas individuales",
     "printFormatSummary": "Hoja resumen para el docente",

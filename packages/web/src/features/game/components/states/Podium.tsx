@@ -1,4 +1,5 @@
 import type { ManagerRecap } from "@razzoozle/common/types/game"
+import type { RecapProgress } from "@razzoozle/common/types/game/socket"
 import type { ManagerStatusDataMap } from "@razzoozle/common/types/game/status"
 import type { CssTokenName } from "@razzoozle/common/theme-tokens"
 import Avatar from "@razzoozle/web/components/Avatar"
@@ -31,7 +32,7 @@ import { useThemeStore } from "@razzoozle/web/features/theme/store"
 import clsx from "clsx"
 import { Sparkles } from "lucide-react"
 import { motion } from "motion/react"
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 import toast from "react-hot-toast"
 import { useTranslation } from "react-i18next"
 
@@ -53,6 +54,10 @@ interface Props {
   data: ManagerStatusDataMap["FINISHED"]
   /** Host only: beamer and satellite are pure displays without controls. */
   stickers?: boolean
+  /** Card of the awards on the host's device, null before its first report. */
+  recapProgress?: RecapProgress | null
+  /** Host only: reports the card to the displays. */
+  onRecapProgress?: (_progress: RecapProgress) => void
 }
 
 /** ManagerRecap is discriminated from PlayerRecap by the `superlatives` array. */
@@ -184,6 +189,7 @@ const medalColor = [
 
 const Medal = ({ rank }: { rank: number }) => {
   const color = medalColor[rank - 1]
+  const shine = rank === 3 ? "bg-white/25" : "bg-white/60"
 
   return (
     <div
@@ -195,8 +201,8 @@ const Medal = ({ rank }: { rank: number }) => {
       )}
     >
       <div className="pointer-events-none absolute inset-0 overflow-hidden rounded-full">
-        <div className="absolute top-[30%] left-1/2 h-6 w-[160%] -translate-x-1/2 -rotate-40 bg-white/60" />
-        <div className="absolute top-[70%] left-1/2 h-3 w-[160%] -translate-x-1/2 -rotate-40 bg-white/60" />
+        <div className={`absolute top-[30%] left-1/2 h-6 w-[160%] -translate-x-1/2 -rotate-40 ${shine}`} />
+        <div className={`absolute top-[70%] left-1/2 h-3 w-[160%] -translate-x-1/2 -rotate-40 ${shine}`} />
       </div>
       <p className="relative z-10">{rank}</p>
     </div>
@@ -494,6 +500,8 @@ const SingleWinner = ({
 const Podium = ({
   data: { subject, top: allPlayers, teamStandings, recap, autoMode, endScreen },
   stickers = false,
+  recapProgress = null,
+  onRecapProgress,
 }: Props) => {
   // W1-M3b: "top3" mode caps the podium at the top 3 players. "full" and
   // "private" are unchanged here — the manager always sees the full result
@@ -503,7 +511,11 @@ const Podium = ({
   // Manager view: play the superlative recap BEFORE the podium when present.
   const managerRecap = isManagerRecap(recap) ? recap : null
   const hasRecap = !!managerRecap && managerRecap.superlatives.length > 0
-  const [recapDone, setRecapDone] = useState(false)
+  // Opened after the awards: straight to the podium.
+  const [recapDone, setRecapDone] = useState(
+    () => (recapProgress?.step ?? 0) > (managerRecap?.superlatives.length ?? 0),
+  )
+  const finishRecap = useCallback(() => setRecapDone(true), [])
 
   const reveal = useReveal()
 
@@ -600,15 +612,17 @@ const Podium = ({
               },
             )}
             autoMode={!showStandings}
-            controls={!showStandings}
-            onComplete={() => setRecapDone(true)}
+            controls={!showStandings && !isDisplay}
+            progress={recapProgress}
+            onProgress={onRecapProgress}
+            onComplete={finishRecap}
           />
         )}
 
         <section
           data-testid="podium"
           className={clsx(
-            "relative mx-auto w-full max-w-7xl flex-1 flex-col items-center justify-between lg:min-h-0",
+            "relative mx-auto w-full max-w-7xl xl:max-w-[88vw] flex-1 flex-col items-center justify-between lg:min-h-0",
             recapPending ? "hidden" : "flex",
           )}
         >
@@ -648,7 +662,7 @@ const Podium = ({
                 style={{
                   gridTemplateColumns: `repeat(${topThree.length}, minmax(0, 1fr))`,
                 }}
-                className="grid min-h-100 w-full max-w-200 flex-1 items-end justify-center justify-self-end sm:min-h-112"
+                className="grid min-h-100 w-full max-w-200 xl:max-w-5xl flex-1 items-end justify-center justify-self-end sm:min-h-112"
               >
                 {topThree[1] && (
                   <motion.div
@@ -666,7 +680,7 @@ const Podium = ({
                     />
                     <p
                       className={clsx(
-                        "line-clamp-2 min-h-12 max-w-full text-center text-base font-bold wrap-anywhere text-[color:var(--game-fg)] sm:min-h-0 sm:text-2xl lg:text-[clamp(2rem,4vh,5rem)]",
+                        "line-clamp-2 min-h-12 max-w-full text-center text-base font-bold wrap-anywhere text-[color:var(--game-fg)] sm:min-h-0 sm:text-2xl lg:text-[clamp(1.75rem,3.4vh,3.5rem)]",
                         {
                           "anim-balanced": apparition >= 4 && !revisited,
                         },
@@ -736,7 +750,7 @@ const Podium = ({
                   {/* The climax: same step as fanfare, haptics and confetti. */}
                   <motion.p
                     data-testid="podium-winner-name"
-                    className="min-h-12 max-w-full text-center text-base font-bold wrap-anywhere text-[color:var(--game-fg)] sm:min-h-0 sm:text-2xl lg:text-[clamp(2rem,4vh,5rem)]"
+                    className="min-h-12 max-w-full text-center text-base font-bold wrap-anywhere text-[color:var(--game-fg)] sm:min-h-0 sm:text-2xl lg:text-[clamp(1.75rem,3.4vh,3.5rem)]"
                     initial={{ opacity: 0 }}
                     animate={
                       apparition < 4
@@ -823,7 +837,7 @@ const Podium = ({
                     />
                     <p
                       className={clsx(
-                        "line-clamp-2 min-h-12 max-w-full text-center text-base font-bold wrap-anywhere text-[color:var(--game-fg)] sm:min-h-0 sm:text-2xl lg:text-[clamp(2rem,4vh,5rem)]",
+                        "line-clamp-2 min-h-12 max-w-full text-center text-base font-bold wrap-anywhere text-[color:var(--game-fg)] sm:min-h-0 sm:text-2xl lg:text-[clamp(1.75rem,3.4vh,3.5rem)]",
                         {
                           "anim-balanced": apparition >= 4 && !revisited,
                         },
@@ -880,7 +894,7 @@ const Podium = ({
                   transition={
                     reveal.reduced ? reveal.spring : { delay: 1, duration: 0.5 }
                   }
-                  className="mt-6 flex w-full flex-col px-4 lg:mt-0 lg:min-h-0 lg:max-w-sm"
+                  className="mt-6 flex w-full flex-col px-4 lg:mt-0 lg:min-h-0 lg:max-w-md min-[1536px]:max-w-lg"
                 >
                   <h3 className="mb-4 shrink-0 text-center text-lg font-semibold text-[color:var(--game-fg)]">
                     {t("game:podium.ranking")}
@@ -888,7 +902,7 @@ const Podium = ({
                   <div
                     ref={viewport}
                     className={clsx(
-                      "mx-auto w-full max-w-md lg:min-h-0 lg:flex-1",
+                      "mx-auto w-full max-w-md lg:max-w-none lg:min-h-0 lg:flex-1",
                       isDisplay ? "lg:overflow-hidden" : "nav-scroll lg:overflow-y-auto",
                     )}
                   >
@@ -898,22 +912,22 @@ const Podium = ({
                           key={player.username}
                           data-ranking-row
                           className={clsx(
-                            "flex items-center gap-3 rounded-lg border border-[color:var(--color-accent)]/30 bg-[color:var(--color-accent)]/10 px-4 py-2",
+                            "leaderboard-row flex items-center gap-3 px-4 py-2.5 text-base lg:text-[clamp(1.125rem,2.2vh,1.75rem)]",
                             isDisplay && idx >= visibleRows && "lg:invisible",
                           )}
                         >
-                          <span className="min-w-8 font-semibold text-[color:var(--color-accent)]">
-                            #{ranks[idx + 3]}
+                          <span className="min-w-7 shrink-0 font-bold tabular-nums text-field-ink">
+                            {ranks[idx + 3]}
                           </span>
                           <Avatar
                             src={player.avatar}
                             name={player.username}
                             size={32}
                           />
-                          <span className="min-w-0 flex-1 font-medium text-[color:var(--game-fg)] lg:truncate" title={player.username}>
+                          <span className="min-w-0 flex-1 font-bold text-[color:var(--game-fg)] lg:truncate" title={player.username}>
                             {player.username}
                           </span>
-                          <span className="text-sm font-semibold text-[color:var(--game-fg)]">
+                          <span className="shrink-0 font-bold tabular-nums text-[color:var(--game-fg)]">
                             {player.points}
                           </span>
                         </div>

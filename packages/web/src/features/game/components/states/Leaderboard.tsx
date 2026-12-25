@@ -145,6 +145,7 @@ const AchievementChips = ({
 interface BannerProps {
   tier: AchievementTier
   playerName: string
+  achievementId: string
   achievementName: string
   icon: string
   show: boolean
@@ -168,6 +169,7 @@ const BANNER_TEXT_COLOR: Record<AchievementTier, string> = {
 const CelebratoryBanner = ({
   tier,
   playerName,
+  achievementId,
   achievementName,
   icon,
   show,
@@ -204,7 +206,7 @@ const CelebratoryBanner = ({
             .join(" ")}
         >
           {/* Medallion icon */}
-          <AchievementMedal id={achievementName} tier={tier} size="md" />
+          <AchievementMedal id={achievementId} tier={tier} size="md" />
 
           {/* Text */}
           <span className="flex flex-col leading-tight">
@@ -372,7 +374,10 @@ const Leaderboard = ({
 
   return (
     <section className="relative mx-auto flex min-h-0 w-full max-w-7xl lg:max-w-[85vw] flex-1 flex-col items-center justify-start px-2">
-      <h2 className="mb-6 shrink-0 text-3xl md:text-5xl lg:text-[clamp(2.5rem,6vh,6rem)] font-bold text-[color:var(--game-fg)] drop-shadow-md">
+      <h2 className={clsx(
+        "shrink-0 text-3xl md:text-5xl lg:text-[clamp(2.5rem,6vh,6rem)] font-bold text-[color:var(--game-fg)] drop-shadow-md",
+        isDisplay ? "mt-3 mb-3" : "mb-6",
+      )}>
         {t("game:leaderboard.title")}
       </h2>
 
@@ -386,6 +391,7 @@ const Leaderboard = ({
           <CelebratoryBanner
             tier={bannerInfo.tier}
             playerName={bannerInfo.playerName}
+            achievementId={bannerInfo.achievementId}
             achievementName={bannerInfo.achievementName}
             icon={bannerInfo.icon}
             show={chipsVisible}
@@ -446,20 +452,34 @@ const Leaderboard = ({
                     >
                       {/* Main row: rank + avatar + name + streak + points */}
                       <div className="flex w-full items-center justify-between gap-2 sm:gap-3">
-                        <span className="flex min-w-0 items-center gap-1 sm:gap-2">
-                          <span className="shrink-0 tabular-nums">
-                            <span className="sr-only">
-                              {t("game:leaderboard.place", { rank: displayedRanks[index] })}
+                        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-1 gap-y-1 sm:flex-nowrap sm:gap-x-2">
+                          <span className="flex min-w-0 max-w-full items-center gap-1 sm:gap-2">
+                            <span className="shrink-0 tabular-nums">
+                              <span className="sr-only">
+                                {t("game:leaderboard.place", { rank: displayedRanks[index] })}
+                              </span>
+                              <span aria-hidden="true">{displayedRanks[index]}</span>
                             </span>
-                            <span aria-hidden="true">{displayedRanks[index]}</span>
+                            <Avatar src={avatar} name={username} size={36} />
+                            <span className="min-w-0 max-sm:line-clamp-2 max-sm:wrap-anywhere sm:truncate" title={username}>{username}</span>
+                            <StreakBadge streak={streak} />
+                            {emphasize && (
+                              <RankDeltaChip move={rank.move} delta={rank.delta} />
+                            )}
                           </span>
-                          <Avatar src={avatar} name={username} size={36} />
-                          <span className="min-w-0 max-sm:line-clamp-2 max-sm:wrap-anywhere sm:truncate" title={username}>{username}</span>
-                          <StreakBadge streak={streak} />
-                          {emphasize && (
-                            <RankDeltaChip move={rank.move} delta={rank.delta} />
+                          {achievements && (
+                            <span
+                              data-testid="leaderboard-row-achievements"
+                              className="flex shrink-0 items-center gap-1 max-sm:min-h-7 max-sm:basis-full max-sm:pl-1"
+                            >
+                              <AchievementChips
+                                achievementIds={achievements.slice(0, 3)}
+                                show={chipsVisible}
+                                mergedList={mergedList}
+                              />
+                            </span>
                           )}
-                        </span>
+                        </div>
                         {isAnimating ? (
                           <AnimatedPoints
                             from={oldPoints.get(id) ?? 0}
@@ -472,17 +492,6 @@ const Leaderboard = ({
                           </span>
                         )}
                       </div>
-
-                      {/* Achievement chips — staggered spring after rank animation */}
-                      {achievements && (
-                        <div className="flex min-h-7 flex-wrap items-center gap-1 pl-1">
-                          <AchievementChips
-                            achievementIds={achievements}
-                            show={chipsVisible}
-                            mergedList={mergedList}
-                          />
-                        </div>
-                      )}
 
                       {/* Climber flash: a scale would be cut off by the list's edge.
                           The tint comes from the opacity, as Chrome 100 has no

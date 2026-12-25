@@ -6,6 +6,23 @@ import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it, vi } from "vitest"
 import { MANAGER_MEDIA_ACCEPT } from "./acceptedMedia"
 import ConfigMedia from "./ConfigMedia"
+import MediaInfoDialog from "./MediaInfoDialog"
+
+vi.mock("@radix-ui/react-dialog", async (importOriginal) => {
+  const dialog = await importOriginal<typeof import("@radix-ui/react-dialog")>()
+  const inline = ({ children }: React.PropsWithChildren) => children
+  return { ...dialog, Portal: inline, Content: inline, Overlay: () => null }
+})
+
+it("labels an uploaded image by source without calling its storage bucket generated", () => {
+  const html = renderToStaticMarkup(<MediaInfoDialog open item={{
+    id: "photo", filename: "photo.webp", url: "/media/generated/photo.webp",
+    category: "generated", source: "upload", type: "image", size: 2048,
+    uploadedAt: "2026-01-01T00:00:00Z",
+  }} />)
+  expect(html).toContain("manager:media.source.upload")
+  expect(html).not.toContain("manager:media.category.generated")
+})
 
 // Mock react-dom createPortal to render children inline for SSR.
 vi.mock("react-dom", async () => {

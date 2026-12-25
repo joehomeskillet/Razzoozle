@@ -33,7 +33,7 @@
   --color-primary: #7c3aed;
   --color-secondary: #2e1065;
   --color-text: #ffffff;
-  --color-accent: #FF2D6E;
+  --color-accent: #ff9900;
   --font-display: "Rubik Variable", sans-serif;
 
   /* One-shot UI motion. Keyframes, because Chrome 100 and iOS 16 have no @starting-style. */
@@ -158,6 +158,8 @@
   /* Game State Colors */
   --color-state-correct: var(--state-correct);
   --color-state-wrong: var(--state-wrong);
+  --color-state-correct-text: var(--state-correct-text);
+  --color-state-wrong-text: var(--state-wrong-text);
   --color-state-correct-soft: var(--state-correct-soft);
   --color-state-wrong-soft: var(--state-wrong-soft);
 
@@ -275,6 +277,8 @@
 
   /* State + soft tints (the /20–/30 chip backgrounds). */
   --state-correct: #22c55e;  --state-wrong: #ef4444;
+  --state-correct-text: var(--color-field-ink);
+  --state-wrong-text: var(--color-field-ink);
   --state-correct-soft: color-mix(in srgb, var(--state-correct), transparent 78%);
   --state-wrong-soft:   color-mix(in srgb, var(--state-wrong),   transparent 78%);
   --danger-bg: color-mix(in srgb, var(--state-wrong), black 10%);
@@ -832,7 +836,7 @@ button:not(:disabled, [aria-disabled="true"]),
   height: 2rem;
   width: 2rem;
   border-radius: 9999px;
-  background: var(--color-primary, #7c3aed);
+  background: var(--quiz-range-thumb, var(--color-primary, #7c3aed));
   border: 2px solid var(--color-secondary, #2e1065);
   box-shadow: 0 2px 4px rgba(0, 0, 0, 0.25);
   /* Vertically centre 2rem thumb on 0.75rem track: (0.75rem - 2rem) / 2 */
@@ -849,7 +853,7 @@ button:not(:disabled, [aria-disabled="true"]),
   width: 2rem;
   border: 2px solid var(--color-secondary, #2e1065);
   border-radius: 9999px;
-  background: var(--color-primary, #7c3aed);
+  background: var(--quiz-range-thumb, var(--color-primary, #7c3aed));
   box-shadow: 0 2px 4px rgba(0, 0, 0, 0.25);
 }
 .quiz-range:focus-visible {
@@ -858,7 +862,9 @@ button:not(:disabled, [aria-disabled="true"]),
 }
 .quiz-range:disabled {
   cursor: not-allowed;
-  opacity: 0.5;
+  opacity: 1;
+  --quiz-range-track: var(--surface-5);
+  --quiz-range-thumb: currentColor;
 }
 
 /*

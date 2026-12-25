@@ -3,6 +3,7 @@ import type { ReactNode } from "react"
 import { useTranslation } from "react-i18next"
 import { useGameAudience } from "@razzoozle/web/features/game/audience"
 import { ANSWER_TILE_SURFACE } from "@razzoozle/web/features/game/utils/answers"
+import { Check } from "lucide-react"
 
 export interface AnswerRevealPanelProps {
   title?: string;
@@ -48,8 +49,8 @@ export function AnswerRevealPanel({
   const estimatedWidth = presenterPairs?.reduce((sum, { token, pos }) => sum + token.length + pos.length + 5, 0) ?? 0
   const compactPairs = presenterPairs && presenterPairs.length >= 5 && estimatedWidth >= presenterPairs.length * 33
   const gridFont = estimatedWidth >= 850 ? "text-lg md:text-xl" : "text-xl md:text-2xl"
-  const baseClasses = `${ANSWER_TILE_SURFACE} p-[var(--game-space-4)] rounded-[var(--radius-theme)] ${compactPairs ? "w-full " : ""}${className || ""}`.trim()
-  const titleClasses = isPresenter ? "text-base" : "text-sm"
+  const baseClasses = `${ANSWER_TILE_SURFACE} p-(--game-space-4) rounded-theme ${compactPairs ? "w-full " : ""}${className || ""}`.trim()
+  const titleClasses = isPresenter ? "text-xl md:text-2xl" : "text-sm"
   const contentClasses = isPresenter
     ? "text-4xl md:text-5xl"
     : "text-2xl md:text-3xl"
@@ -60,28 +61,29 @@ export function AnswerRevealPanel({
     <div className={baseClasses}>
       {displayTitle && (
         <div
-          className={`${titleClasses} opacity-70 font-medium mb-[var(--game-space-2)]`}
+          className={`${titleClasses} mb-(--game-space-2) flex items-center justify-center gap-2 text-center font-semibold text-field-ink`}
         >
-          {displayTitle}
+          <Check aria-hidden className="size-5 shrink-0 rounded-full bg-state-correct p-0.5 text-state-correct-text" />
+          <span className="min-w-0">{displayTitle}</span>
         </div>
       )}
 
       {variant === "text" && text && (
-        <div className={`${contentClasses} font-semibold`}>{text}</div>
+        <div className={`${contentClasses} text-center font-semibold wrap-anywhere`}>{text}</div>
       )}
 
       {variant === "number" && text && (
-        <div className={`${contentClasses} font-semibold tabular-nums`}>
+        <div className={`${contentClasses} text-center font-semibold wrap-anywhere tabular-nums`}>
           {text}
         </div>
       )}
 
       {variant === "chips" && chips && (
-        <div className="flex flex-wrap gap-[var(--game-space-2)]">
+        <div className="flex flex-wrap justify-center gap-2">
           {chips.map((chip, idx) => (
             <div
               key={idx}
-              className="inline-flex min-h-11 max-w-full items-center wrap-anywhere px-3 py-2 bg-state-correct-soft text-answer-text border border-hairline rounded-[var(--radius-theme)] text-sm font-medium"
+              className={`inline-flex min-h-11 max-w-full items-center wrap-anywhere rounded-theme border border-hairline bg-state-correct px-4 py-2 font-bold text-state-correct-text ${isPresenter ? "text-2xl md:text-3xl" : "text-base"}`}
             >
               {chip}
             </div>
@@ -100,7 +102,7 @@ export function AnswerRevealPanel({
           }
         >
           {pairs.map((pair, idx) => (
-            <div key={idx} className={compactPairs ? "min-w-0 wrap-anywhere" : "flex flex-wrap items-center gap-2 wrap-anywhere"}>
+            <div key={idx} className={compactPairs ? "min-w-0 wrap-anywhere" : "flex flex-wrap items-center justify-center gap-2 wrap-anywhere"}>
               <span className="font-semibold">{pair.token}</span>
               <span className="opacity-50"> · </span>
               <span className={isPresenter ? "opacity-70" : "text-sm opacity-70"}>{pair.pos}</span>

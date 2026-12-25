@@ -84,6 +84,11 @@ export function FlowerBattleFinalResults({
         >
           {heading}
         </h2>
+        {Boolean(projection.winnerTeamIds?.length) && (
+          <p className="mt-2 text-lg font-semibold sm:text-xl">
+            {t("game:finalResults.flowerRanking")}
+          </p>
+        )}
       </header>
 
       <ol
@@ -118,7 +123,7 @@ export function FlowerBattleFinalResults({
               </span>
               <span
                 aria-hidden="true"
-                className="bg-accent absolute inset-x-5 bottom-0 h-1 rounded-t-full"
+                className={`${dot || "bg-brand-accent"} absolute inset-x-5 bottom-0 h-1 rounded-t-full`}
               />
             </li>
           )

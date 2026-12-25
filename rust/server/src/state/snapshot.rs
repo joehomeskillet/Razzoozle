@@ -1,8 +1,8 @@
 use crate::socket::lifecycle::PendingGameResult;
-use crate::state::{AnswerWindow, Game, GameRegistry, PlayerItemInventory, PyramidSpawnState};
+use crate::state::{AnswerWindow, Game, GameRegistry, PlayerItemInventory, PyramidSpawnState, TEAMS};
 use razzoozle_engine::state::GamePhase;
 use razzoozle_protocol::experience::FinalResultsProjection;
-use razzoozle_protocol::status::ScoringMode;
+use razzoozle_protocol::status::{GameStatus, ScoringMode, Status};
 use serde::Deserialize;
 use std::fs;
 use std::io::Write;
@@ -39,7 +39,30 @@ use tracing::{info, warn};
 // v16: Persist answer randomization (older snapshots default to false), and
 // playerIdentifierHashes keeps student IDs separate from the wire roster.
 // v17: Persist missed scored questions. Older snapshots have no missed counter.
-const SNAPSHOT_VERSION: u32 = 17;
+// v18: Persist pauses, starting teams, display pairings and the host's display mute setting.
+// Earlier servers would automatically advance a paused round.
+const SNAPSHOT_VERSION: u32 = 18;
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct SavedPause {
+    status: GameStatus,
+    #[serde(default)]
+    reading_left: Option<Duration>,
+}
+
+impl SavedPause {
+    fn from_snapshot(snap: &serde_json::Value) -> Option<(GamePhase, Self)> {
+        let pause = Self::deserialize(snap.get("pausedState")?).ok()?;
+        let phase = match (snap.get("phase")?.as_str()?, &pause.status) {
+            ("SHOW_QUESTION", GameStatus::ShowQuestion(_)) => GamePhase::ShowQuestion,
+            ("SHOW_RESULT", GameStatus::ShowResponses(_)) => GamePhase::ShowResult,
+            ("SHOW_LEADERBOARD", GameStatus::ShowLeaderboard(_)) => GamePhase::ShowLeaderboard,
+            _ => return None,
+        };
+        Some((phase, pause))
+    }
+}
 
 /// Get the snapshot directory path. Uses CONFIG_PATH env var or falls back to relative path.
 pub fn snapshot_dir() -> PathBuf {
@@ -96,6 +119,7 @@ pub fn game_to_snapshot(game: &Game) -> serde_json::Value {
                     "answerText": &answer.answer_input.answer_text,
                 },
                 "responseTimeMs": answer.response_time_ms,
+                "opaqueItemIds": answer.opaque_item_ids,
             })
         })
         .collect::<Vec<_>>();
@@ -254,7 +278,25 @@ pub fn game_to_snapshot(game: &Game) -> serde_json::Value {
         snapshot["consoleDetachedAtMs"] = detached_at_ms.into();
     }
     // Set these separately: the json! literal above is at the macro recursion limit.
+    if let Some((status, reading_left)) = &game.paused_state {
+        snapshot["pausedState"] = serde_json::json!({
+            "status": status,
+            "readingLeft": reading_left,
+        });
+        if game.engine.phase == GamePhase::ShowResult {
+            snapshot["pausedPlayerResults"] = serde_json::json!(game.last_show_result_data);
+        }
+    }
     snapshot["randomizeAnswers"] = serde_json::Value::Bool(game.engine.randomize_answers);
+    // Additive without a version bump: older servers ignore the key, and
+    // snapshots without it restore a zero balance.
+    snapshot["pyramidConfidencePoints"] = serde_json::json!(game.pyramid_confidence_points);
+    if snapshot["phase"] == "SELECT_ANSWER" && !game.pyramid_confidence_votes.is_empty() {
+        snapshot["pyramidConfidenceVotes"] = serde_json::json!(game.pyramid_confidence_votes);
+    }
+    snapshot["startingTeams"] = serde_json::json!(game.starting_teams);
+    snapshot["displayPairings"] = serde_json::json!(game.display_pairings);
+    snapshot["displayMuted"] = serde_json::json!(game.display_muted);
     let identifier_hashes: std::collections::HashMap<_, _> = players
         .iter()
         .filter_map(|player| {
@@ -658,6 +700,13 @@ fn game_from_snapshot_with_version(
     let auto_mode = snap.get("autoMode")?.as_bool()?;
     let mut players: Vec<razzoozle_protocol::player::Player> =
         serde_json::from_value(snap.get("players")?.clone()).ok()?;
+    let starting_teams = snap
+        .get("startingTeams")
+        .and_then(|value| serde_json::from_value(value.clone()).ok())
+        // Older snapshots have only the saved roster to identify their teams.
+        .unwrap_or_else(|| {
+            TEAMS.map(|team| players.iter().any(|p| p.team_id.as_deref() == Some(team)))
+        });
     let quiz: razzoozle_protocol::quizz::Quizz =
         serde_json::from_value(snap.get("quizz")?.clone()).ok()?;
 
@@ -813,6 +862,10 @@ fn game_from_snapshot_with_version(
                             answer_text,
                         },
                         response_time_ms,
+                        opaque_item_ids: answer_obj
+                            .get("opaqueItemIds")
+                            .and_then(|v| v.as_bool())
+                            .unwrap_or(false),
                     },
                 );
             }
@@ -966,6 +1019,13 @@ fn game_from_snapshot_with_version(
             uuid::Uuid::new_v4().to_string()
         });
 
+    let paused_state = SavedPause::from_snapshot(snap).map(|(phase, pause)| {
+        engine.phase = phase;
+        if let GameStatus::ShowQuestion(data) = &pause.status {
+            engine.current_display_order = data.display_order.clone();
+        }
+        (pause.status, pause.reading_left)
+    });
     let player_cap_value = selected_modes.participant_cap.map(|u| u as usize);
     let mut game = Game {
         game_id,
@@ -1001,8 +1061,9 @@ fn game_from_snapshot_with_version(
         server_seq: 0,
         auto_mode,
         cooldown_abort: None,
-        paused: false,
-        paused_state: None,
+        paused: paused_state.is_some(),
+        paused_state,
+        paused_at_ms: None,
         last_manager_status: None,
         last_display_status: None,
         terminal_view: snap
@@ -1023,10 +1084,12 @@ fn game_from_snapshot_with_version(
         interrupted_question: answer_window.filter(|window| window.remaining_ms > 0),
         window_participants,
         pause_resume: std::sync::Arc::new(tokio::sync::Notify::new()),
-        last_show_result_data: std::collections::HashMap::new(),
+        last_show_result_data: snap
+            .get("pausedPlayerResults")
+            .and_then(|results| serde_json::from_value(results.clone()).ok())
+            .unwrap_or_default(),
         answer_count_push_pending: false,
         bot_manager: Some(Arc::new(crate::bot::BotManager::new())),
-        auto_advance_task: None,
         temp_round_recap: None,
         shuffled_chunks: None,
         shuffled_items: None,
@@ -1065,10 +1128,16 @@ fn game_from_snapshot_with_version(
             .get("seasonState")
             .and_then(|v| serde_json::from_value(v.clone()).ok())
             .unwrap_or_default(),
-        // WP conf-1: confidence wager maps are process-local only — never
-        // restored from snapshot (same policy as flower_battle_votes).
-        pyramid_confidence_votes: std::collections::HashMap::new(),
-        pyramid_confidence_points: std::collections::HashMap::new(),
+        // WP conf-1: open wagers return with the question, so the reveal after a
+        // restart scores the whole round. A resolved round keeps only its balance.
+        pyramid_confidence_votes: snap
+            .get("pyramidConfidenceVotes")
+            .and_then(|v| serde_json::from_value(v.clone()).ok())
+            .unwrap_or_default(),
+        pyramid_confidence_points: snap
+            .get("pyramidConfidencePoints")
+            .and_then(|value| serde_json::from_value(value.clone()).ok())
+            .unwrap_or_default(),
         pyramid_confidence_results: std::collections::HashMap::new(),
         pyramid_confidence_resolved: false,
         player_item_inventories,
@@ -1080,6 +1149,13 @@ fn game_from_snapshot_with_version(
             .get("shuffledQuestionIndices")
             .and_then(|v| serde_json::from_value(v.clone()).ok()),
         pyramid_item_spawns: pyramid_item_spawns_from_json(snap.get("pyramidItemSpawns")),
+        starting_teams,
+        display_pairings: snap
+            .get("displayPairings")
+            .and_then(|value| serde_json::from_value(value.clone()).ok())
+            .unwrap_or_default(),
+        display_muted: snap.get("displayMuted").and_then(|value| value.as_bool()),
+        display_recap: None,
     };
 
     // Results saved before they named the winners: the game still knows them.
@@ -1096,20 +1172,63 @@ fn game_from_snapshot_with_version(
         }
     }
 
-    // Restore last manager status if present
+    // Older snapshots only saved the PAUSED screen, without a resumable pause.
     if let Some(status_obj) = snap.get("lastManagerStatus") {
         if let (Some(name_val), Some(data)) = (status_obj.get("name"), status_obj.get("data")) {
-            if let Ok(status) = serde_json::from_value(name_val.clone()) {
+            if let Some(status) = Status::deserialize(name_val)
+                .ok()
+                .filter(|status| *status != Status::Paused || game.paused)
+            {
                 game.last_manager_status = Some((status, data.clone()));
             }
         }
     }
     if let Some(status_obj) = snap.get("lastDisplayStatus") {
         if let (Some(name_val), Some(data)) = (status_obj.get("name"), status_obj.get("data")) {
-            if let Ok(status) = serde_json::from_value(name_val.clone()) {
+            if let Some(status) = Status::deserialize(name_val)
+                .ok()
+                .filter(|status| *status != Status::Paused || game.paused)
+            {
                 game.last_display_status = Some((status, data.clone()));
             }
         }
+    }
+
+    // Before RF8 the recorded answering status contained the authored IDs.
+    // Restore the playable version before any socket can replay that status.
+    if let Some((Status::SelectAnswer, data)) = &mut game.last_manager_status {
+        let index = game.engine.current_question_index;
+        let items = game
+            .engine
+            .quiz
+            .questions
+            .get(index)
+            .filter(|question| {
+                question.r#type == Some(razzoozle_protocol::quizz::QuestionType::Sequencing)
+            })
+            .and_then(|question| question.items.as_deref());
+        if let Some(items) = items {
+            let wire = crate::http::solo::shuffled_sequencing_items(&game.game_id, index, items);
+            if data.is_object() {
+                data["shuffledItems"] = serde_json::json!(wire);
+            }
+            if let Some((Status::SelectAnswer, data)) = &mut game.last_display_status {
+                if data["shuffledItems"].is_array() {
+                    data["shuffledItems"] = serde_json::json!(wire);
+                }
+            }
+            game.shuffled_items = Some(wire);
+        }
+    }
+
+    if game.paused
+        && matches!(
+            game.engine.phase,
+            GamePhase::ShowResult | GamePhase::ShowLeaderboard
+        )
+    {
+        // Accept a confirmed click even if it arrives before the restored task polls.
+        game.arm_abort();
     }
 
     Some(game)
@@ -1181,6 +1300,13 @@ pub fn resume_plan_from_snapshot(snap: &serde_json::Value) -> Option<ResumePlan>
         .map(|a| a.len())
         .unwrap_or(0);
 
+    if SavedPause::from_snapshot(snap).is_some() {
+        return Some(ResumePlan {
+            game_id,
+            start_index: index,
+            finish_now: false,
+        });
+    }
     match phase {
         "SHOW_START" | "SHOW_QUESTION" | "SELECT_ANSWER" => Some(ResumePlan {
             game_id,
@@ -1474,6 +1600,36 @@ pub(super) async fn load_snapshot() -> RestoredSnapshot {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn display_pairing_survives_a_snapshot_without_its_plaintext_token() {
+        let mut game = Game::new(
+            "game-1".into(),
+            "123456".into(),
+            "mgr".into(),
+            "quiz".into(),
+            crate::state::QuizFixture::load().unwrap(),
+        );
+        let token = game.add_display_pairing("browser".into(), "old-socket".into(), "Hall".into());
+        game.display_muted = Some(true);
+        game.starting_teams = [true, false, true, false];
+        let snapshot = game_to_snapshot(&game);
+        assert!(!snapshot.to_string().contains(&token));
+        assert_eq!(
+            snapshot["displayPairings"][0]["tokenHash"],
+            crate::db::users::hash_token(&token)
+        );
+        assert!(snapshot["displayPairings"][0].get("socketId").is_none());
+        let mut restored = game_from_snapshot(&snapshot).unwrap();
+        assert_eq!(restored.display_muted, Some(true));
+        assert_eq!(restored.starting_teams, game.starting_teams);
+        assert!(restored
+            .display_pairing_mut(&token, "other-browser")
+            .is_none());
+        let pairing = restored.display_pairing_mut(&token, "browser").unwrap();
+        assert_eq!(pairing.name, "Hall");
+        assert!(pairing.socket_id.is_empty());
+    }
 
     /// Test that player tokens are preserved through snapshot round-trip.
     /// WP-M Fix 1 validation: Tokens must survive serialization/deserialization.
@@ -1981,6 +2137,8 @@ mod tests {
         // Verify basic restoration
         assert_eq!(restored.game_id, "old-game");
         assert_eq!(restored.players.len(), 1);
+        assert!(restored.display_pairings.is_empty());
+        assert_eq!(restored.display_muted, None);
 
         // Verify new fields have sensible defaults
         assert_eq!(
@@ -2010,10 +2168,10 @@ mod tests {
         );
     }
 
-    /// v17 adds the number of missed scored questions to the player recap.
+    /// v18 persists an active pause and its pre-pause screen.
     #[test]
     fn test_snapshot_version() {
-        assert_eq!(SNAPSHOT_VERSION, 17);
+        assert_eq!(SNAPSHOT_VERSION, 18);
     }
 
     fn restore_single_game_from_envelope(envelope: &serde_json::Value) -> Game {
@@ -2098,6 +2256,49 @@ mod tests {
         assert_eq!(roundtrip["playerItemInventories"]["client-a"]["skip"], 0);
         assert_eq!(roundtrip["pyramidSkippedQuestionByPlayer"]["client-a"], 3);
         assert_eq!(roundtrip["pyramidPushDownSteps"]["blue"], 2);
+    }
+
+    #[test]
+    fn resolved_pyramid_wagers_keep_the_team_step_across_a_restart() {
+        use crate::socket::manager::game_flow::pyramid_display::current_team_step;
+
+        let mut game = Game::new(
+            "game-wager-rt".into(),
+            "INVWAGER".into(),
+            "mgr".into(),
+            "quiz".into(),
+            serde_json::from_value(serde_json::json!({
+                "subject": "Wager",
+                "questions": [{
+                    "question": "?", "type": "choice", "answers": ["a", "b"],
+                    "solutions": [0], "time": 20, "cooldown": 5
+                }]
+            }))
+            .unwrap(),
+        );
+        game.selected_modes.experience_mode =
+            Some(razzoozle_protocol::game::ExperienceMode::PyramidClimb);
+        game.add_player("socket-a".into(), "client-a".into(), "Alice".into(), None)
+            .unwrap();
+        for player in game.players.iter_mut().chain(&mut game.engine.players) {
+            player.team_id = Some("red".into());
+            player.points = 500;
+        }
+        game.engine.phase = GamePhase::ShowLeaderboard;
+        game.pyramid_confidence_points.insert("red".into(), 300);
+        assert_eq!(current_team_step(&game, "red"), Some(7));
+
+        let mut snapshot = game_to_snapshot(&game);
+        let restored = game_from_snapshot(&snapshot).expect("restore wager balance");
+        assert_eq!(current_team_step(&restored, "red"), Some(7));
+
+        // Snapshots of older versions carry no balance.
+        snapshot
+            .as_object_mut()
+            .unwrap()
+            .remove("pyramidConfidencePoints");
+        let old = game_from_snapshot(&snapshot).expect("restore older snapshot");
+        assert_eq!(current_team_step(&old, "red"), Some(5));
     }
 
     #[test]

@@ -108,7 +108,7 @@ vi.mock("@razzoozle/web/features/game/utils/constants", async (original) => ({
   ...(await original<object>()),
   GAME_STATE_COMPONENTS: {
     WAIT: () => null,
-    FINISHED: () => null,
+    FINISHED: () => "finished",
     SHOW_QUESTION: () => null,
     SELECT_ANSWER: () => {
       useEffect(() => {
@@ -118,6 +118,10 @@ vi.mock("@razzoozle/web/features/game/utils/constants", async (original) => ({
       return null
     },
   },
+}))
+
+vi.mock("@razzoozle/web/features/game/utils/presenterStates", async (original) => ({
+  ...(await original<object>()),
   GAME_STATE_COMPONENTS_MANAGER: {
     SHOW_ROOM: () => null,
     // Keyed: the DOM shim does not see in-place text updates.
@@ -908,12 +912,56 @@ describe("player route", () => {
     expect(sent(EVENTS.PLAYER.RECONNECT)).toHaveLength(before + 2)
   })
 
+  it("shows the end screen when a previously joined game disappeared while offline", () => {
+    joinLobby()
+    receive(EVENTS.GAME.RESET, "errors:game.notFound")
+    expect(allText(container)).toContain("ended")
+    expect(h.navigate).not.toHaveBeenCalled()
+    expect(h.toastError).not.toHaveBeenCalled()
+  })
+
+  it.each(["errors:game.notFound", "errors:game.managerDisconnected"])(
+    "keeps the end screen through later connections (%s)",
+    (message) => {
+      joinLobby()
+      receive(EVENTS.GAME.RESET, message)
+      const before = sent(EVENTS.PLAYER.RECONNECT).length
+
+      receive("connect")
+      expect(sent(EVENTS.PLAYER.RECONNECT)).toHaveLength(before)
+      // The answer to a request that was still on its way.
+      receive(EVENTS.GAME.RESET, "errors:game.notFound")
+      expect(allText(container)).toContain("ended")
+      expect(h.navigate).not.toHaveBeenCalled()
+      expect(h.toastError).not.toHaveBeenCalled()
+    },
+  )
+
   it("offers no way back into a game the host has ended", () => {
     joinLobby()
     receive(EVENTS.GAME.RESET, "errors:game.managerDisconnected")
 
     expect(allText(container)).toContain("ended")
     expect(h.resumeHere).toBeUndefined()
+  })
+
+  it("keeps the finish screen after the host ends the game and reconnect reports it missing", () => {
+    joinLobby()
+    const result = { endScreen: [], playerRank: 1 }
+    receive(EVENTS.GAME.STATUS, { name: STATUS.FINISHED, data: result })
+    receive(EVENTS.GAME.RESET, "errors:game.managerDisconnected")
+    receive("connect")
+    receive(EVENTS.GAME.RESET, "errors:game.notFound")
+    act(() => vi.advanceTimersByTime(8000))
+
+    expect(usePlayerStore.getState().status).toEqual({ name: STATUS.FINISHED, data: result })
+    expect(allText(container)).toContain("finished")
+    expect(allText(container)).not.toContain("ended")
+    expect(h.navigate).not.toHaveBeenCalled()
+    expect(h.toastError).not.toHaveBeenCalled()
+
+    receive(EVENTS.GAME.RESET, "errors:game.openedInOtherTab")
+    expect(allText(container)).toContain("ended")
   })
 
   it("shows a loading state until the server answers", () => {

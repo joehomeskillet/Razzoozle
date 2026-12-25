@@ -1,5 +1,6 @@
 {
   "correct": "Bravo!",
+  "partlyCorrect": "In parte corretto",
   "enlargeQr": "Ingrandisci il codice QR",
   "gamePinLabel": "PIN del gioco:",
   "hud": {
@@ -18,7 +19,7 @@
   "pinLabel": "Codice PIN",
   "playersJoined": "Giocatori connessi: ",
   "questionPrefix": "Domanda",
-  "sending": "invio in corso…",
+  "sending": "Invio in corso…",
   "rank": {
     "1": "1° posto",
     "2": "2° posto",
@@ -28,10 +29,18 @@
   "rankSuffix": "° posto",
   "resultBehind": ", dietro ",
   "resultTop": "Sei al ",
+  "scoring": {
+    "doublePoints": "Punti doppi",
+    "practice": "Esercizio senza punti"
+  },
   "startGame": "Inizia il gioco",
-  "usernamePlaceholder": "Nome utente qui",
-  "waitingForAnswers": "In attesa delle risposte dei giocatori",
+  "usernamePlaceholder": "Il tuo nome",
+  "waitingForAnswers": "Aspettiamo gli altri",
   "waitingForPlayers": "In attesa di giocatori",
+  "waitingRoom": {
+    "joined": "Ci sei anche tu!",
+    "soon": "La partita inizia tra poco."
+  },
   "waitingToContinue": "Si continua tra poco",
   "wrong": "Peccato",
   "slider": {
@@ -101,7 +110,7 @@
   "pause": {
     "title": "Pausa",
     "paused": "La partita è in pausa",
-    "resumeHint": "Riprendi non appena l'host riavvia",
+    "resumeHint": "Si continua appena l’insegnante riprende",
     "pauseGame": "Metti in pausa",
     "resumeGame": "Riprendi la partita"
   },
@@ -119,7 +128,7 @@
   "achievements": {
     "gallery": {
       "title": "Trofei",
-      "empty": "Ancora nessun trofeo — gioca una partita per guadagnare il primo."
+      "empty": "Ancora nessun trofeo. La maggior parte si vince nelle partite dal vivo. In Solo puoi vincerne alcuni, per esempio con serie di risposte corrette."
     },
     "first_correct": {
       "name": "Primo successo",
@@ -158,19 +167,19 @@
       "desc": "Cinque risposte corrette consecutive."
     },
     "underdog": {
-      "name": "Underdog",
+      "name": "Grande rimonta",
       "desc": "Superato qualcuno con 2000 punti di vantaggio."
     },
     "perfect_round": {
       "name": "Turno perfetto",
-      "desc": "Turno impeccabile."
+      "desc": "Hai risposto bene a cinque domande di fila."
     },
     "streak_10": {
-      "name": "Serie di dieci",
+      "name": "Serie da dieci",
       "desc": "Dieci risposte corrette di fila — impressionante."
     },
     "speedy_gonzales": {
-      "name": "Speedy Gonzales",
+      "name": "Fulmine",
       "desc": "Risposta corretta in meno di 0,4 secondi."
     },
     "perfect_game": {
@@ -197,7 +206,8 @@
     "next": "Avanti",
     "autoNext": "Avanzamento auto",
     "autoNextTitle": "Passa automaticamente alla domanda successiva",
-    "finish": "Fine",
+    "finish": "Vedi il risultato",
+    "finishAssignment": "Concludi il compito",
     "rank": "Posto {{rank}}",
     "replay": "Gioca di nuovo",
     "trophies": "I miei trofei",
@@ -242,6 +252,7 @@
     "trophies": {
       "title": "I tuoi trofei",
       "empty": "Nessun trofeo in questo turno — ma continua a giocare.",
+      "hideAll": "Nascondi i trofei",
       "viewAll": "Vedi tutti i trofei",
       "badgeAria": "{{name}}, {{count}}×",
       "badgeAriaNew": "{{name}}, nuovo, {{count}}×"
@@ -301,7 +312,8 @@
   "mathematik": {
     "decimalHint": "Cifre decimali: {{count}}",
     "correctAnswer": "Risposta corretta",
-    "inputAria": "Risposta numerica"
+    "inputAria": "Risposta numerica",
+    "toggleSign": "Cambia il segno"
   },
   "sentenceBuilder": {
     "answerBar": "La tua risposta",
@@ -319,7 +331,7 @@
   "correctAnswer": "Corretto!",
   "leave": {
     "title": "Uscire davvero dalla partita?",
-    "description": "Lascerai la partita in corso. Nella lobby verrai rimosso dall'elenco.",
+    "description": "Lascerai la partita in corso. Nella sala d’attesa verrai rimosso dall'elenco.",
     "confirm": "Esci"
   },
   "classJoin": {
@@ -741,7 +753,7 @@
     "wrapperAria": "Inserimento PIN emoji",
     "slotAria": "Campo PIN {{slot}} di 4: {{emoji}}",
     "pickerLabel": "Selettore emoji",
-    "searchPlaceholder": "Cerca per nome …",
+    "searchPlaceholder": "Cerca un emoji…",
     "loading": "Caricamento …",
     "noResults": "Nessun emoji trovato"
   },
@@ -751,15 +763,18 @@
     "rosterLabel": "Lista della classe",
     "alreadyJoined": "Unito",
     "selectStudent": "Seleziona {{name}}",
-    "empty": "Nessuno studente trovato. Chiedi al tuo insegnante.",
+    "empty": "La lista della classe è vuota. Chiedi all’insegnante.",
     "noMatch": "Nessun nome corrisponde. Controlla come è scritto o cancella la ricerca."
   },
   "reveal": {
     "correctAnswer": "Risposta corretta",
-    "yourAnswer": "La tua risposta",
-    "yourValue": "Il tuo valore",
+    "yourAnswer": "La tua risposta: {{answer}}",
+    "yourValue": "Il tuo valore: {{value}}",
     "correctValue": "Valore corretto",
-    "noAnswer": "Nessuna risposta inviata"
+    "noAnswer": "Nessuna risposta inviata",
+    "noAnswers": "Nessuna risposta",
+    "partCorrect": "giusto",
+    "partWrong": "sbagliato"
   },
   "podium": {
     "firstPlace": "1º posto",
@@ -781,7 +796,7 @@
     "incomplete": "Inserisci tutte e sei le cifre sullo schermo.",
     "unknown": "PIN non trovato. Controlla le 6 cifre.",
     "identifier": "Identificatore (facoltativo)",
-    "identifierHint": "Facoltativo per il tracciamento delle assegnazioni"
+    "identifierHint": "Compila solo se hai ricevuto un codice."
   },
   "sequencing": {
     "correctOrder": "Ordine corretto",
@@ -824,10 +839,14 @@
     "reveal": "Zona corretta",
     "correct": "Colpito!",
     "incorrect": "Mancato",
-    "correctLocation": "Posizione corretta",
+    "correctLocation": "Ecco il punto giusto",
     "markedOnScreen": "I bersagli sono indicati anche sullo schermo principale."
   },
   "study": {
+    "assignmentOpen": "Questo quiz fa parte di un compito. Quando il compito sarà finito, potrai studiare qui.",
+    "gameLive": "Un gruppo sta giocando a questo quiz. Potrai studiare qui dopo la partita.",
+    "denied": "Ora non puoi vedere le risposte. Puoi comunque giocare da solo.",
+    "checkAgain": "Controlla di nuovo",
     "badge": "Studio",
     "progress": "Domanda {{n}} di {{total}}",
     "correctAnswer": "Risposta corretta",
@@ -837,23 +856,25 @@
     "empty": "Nessuna domanda"
   },
   "practice": {
-    "banner": "Esercitazione — punteggio non classificato",
+    "banner": "Esercizio senza classifica",
     "finished": "Esercitazione completata",
     "notRanked": "Non classificato — solo esercitazione"
   },
+  "examples": "Esempi",
   "wordCloud": {
     "thanks": "Grazie per la tua parola!",
     "noAnswer": "Nessuna parola inviata",
     "inputPlaceholder": "Inserisci un termine...",
     "addWord": "Aggiungi parola",
     "emptyHint": "In attesa delle risposte dei giocatori...",
-    "wordAria": "{{text}} ({{count}} menzioni)"
+    "wordAria_one": "{{text}} ({{count}} menzione)",
+    "wordAria_other": "{{text}} ({{count}} menzioni)"
   },
   "brainstorm": {
     "thanks": "Grazie per la tua idea!",
     "noIdea": "Nessuna idea inviata",
     "inputPlaceholder": "Condividi la tua idea...",
-    "addIdea": "Aggiungi idea",
+    "addIdea": "Invia idea",
     "emptyState": "Nessuna idea inviata ancora. Sii il primo!",
     "upvoteAria": "Sostieni l'idea '{{text}}' ({{count}} voti)"
   },
@@ -1023,6 +1044,8 @@
     "srSummary": "Team {{teamName}}. Scalino {{step}} di {{maxStep}}, rango {{rank}}.",
     "srSummaryNeutral": "Scalino {{step}} di {{maxStep}}, rango {{rank}}.",
     "stufenLabel": "Scalino",
+    "stepDelta_one": "{{delta}} scalino",
+    "stepDelta_other": "{{delta}} scalini",
     "scoreLabel": "{{score}} pt",
     "answeredLabel": "{{answered}}/{{member}} hanno risposto",
     "answeredAria": "{{answered}} su {{member}} della squadra hanno risposto"
@@ -1069,8 +1092,12 @@
     }
   },
   "finalResults": {
+    "pyramidRanking": "Il posto dipende dai punti di tutta la squadra. Il gradino dipende dalla media per bambino. Le scommesse e gli oggetti possono cambiarlo.",
+    "flowerRanking": "Se più squadre raggiungono il livello 10, vince quella con più punti nel quiz.",
     "yourRank": "La tua posizione",
     "standings": "Risultati finali",
+    "showStandings": "Mostra la classifica",
+    "hideStandings": "Nascondi la classifica",
     "overall": "Classifica generale",
     "newGame": "Nuova partita",
     "points_one": "{{count}} punto",
@@ -1092,5 +1119,9 @@
     "complete": "Concludi la lezione",
     "done": "Lezione completata!",
     "notCompleted": "Lezione non completata"
+  },
+  "lobby": {
+    "showAll": "Mostra tutti",
+    "showCompact": "Vista compatta"
   }
 }

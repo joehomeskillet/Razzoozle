@@ -565,7 +565,7 @@ for (const [width, height, deviceScaleFactor] of [[375, 667, 2], [390, 844, 3], 
         }), { answer, message })
 
         const result = page.getByTestId("answer-result")
-        const own = result.getByText(`Deine Antwort ${answer}`, { exact: true })
+        const own = result.getByText(`Deine Antwort: ${answer}`, { exact: true })
         const cloud = result.getByTestId(`word-cloud-item-${answer}`)
         for (const [label, text] of [["own answer", own], ["cloud", cloud]] as const) {
           await expect(text).toBeVisible()
@@ -999,11 +999,11 @@ test("Join overlays (EmojiPinInput, PlayerNameSelect, LanguageSwitcher)", async 
   await page.keyboard.press("Escape")
   await expect(search).toBeFocused()
 
-  // ArrowDown into listbox and clicking row collapses roster and restores focus to #student-search.
+  // ArrowDown into listbox and clicking row collapses roster; focus does not return to #student-search (it moves on to the PIN).
   await page.keyboard.press("ArrowDown")
   await page.getByRole("option", { name: /Anna/i }).click()
   await expect(page.getByRole("listbox")).toHaveCount(0)
-  await expect(search).toBeFocused()
+  await expect(search).not.toBeFocused()
 
   // Re-opening via click when value !== null then pressing Escape collapses back to search input.
   await search.click()
@@ -1515,7 +1515,9 @@ test.describe("Emoji PIN join button below the open picker", () => {
       await page.evaluate(() => window.__mountFixture("emoji"))
       await page.locator("#emoji-pin-1").click()
       const picker = page.getByRole("combobox")
-      await expect(picker).toBeFocused()
+      await expect(picker).toBeVisible()
+      // A focused search would open the keyboard over the symbols.
+      await expect(picker).not.toBeFocused()
 
       const join = page.locator("#after-emoji")
       await join[action]()
@@ -1526,10 +1528,10 @@ test.describe("Emoji PIN join button below the open picker", () => {
   }
 })
 
-test("Pyramid player status announces the signed points change", async ({ page }) => {
+test("Pyramid player status announces the steps won", async ({ page }) => {
   await page.evaluate(() => window.__mountFixture("live-regions"))
   const hud = page.getByTestId("pyramid-player-status")
-  await expect(hud.getByRole("status")).toContainText("+25 Punkte")
+  await expect(hud.getByRole("status")).toContainText("+25 Stufen")
 })
 
 for (const [hudId, summary, statusCount] of [

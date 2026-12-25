@@ -56,24 +56,19 @@ const QuizGenSection = ({
           label={t("manager:ai.generate.countValue", { count })}
           htmlFor="ai-quiz-count"
         >
-          <div className="flex items-center gap-3">
-            <input
-              id="ai-quiz-count"
-              type="range"
-              min={AI.QUIZ_MIN_QUESTIONS}
-              max={AI.QUIZ_MAX_QUESTIONS}
-              step={1}
-              value={count}
-              aria-valuetext={t("manager:ai.generate.countValue", { count })}
-              onChange={(event) =>
-                setCount(clampQuizCount(Number(event.target.value)))
-              }
-              className="h-11 w-full cursor-pointer accent-[var(--color-primary)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
-            />
-            <span className="w-8 shrink-0 text-right text-lg font-bold tabular-nums text-[var(--ink)]">
-              {count}
-            </span>
-          </div>
+          <input
+            id="ai-quiz-count"
+            type="range"
+            min={AI.QUIZ_MIN_QUESTIONS}
+            max={AI.QUIZ_MAX_QUESTIONS}
+            step={1}
+            value={count}
+            aria-valuetext={t("manager:ai.generate.countValue", { count })}
+            onChange={(event) =>
+              setCount(clampQuizCount(Number(event.target.value)))
+            }
+            className="h-11 w-full cursor-pointer accent-[var(--color-primary)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
+          />
         </LabelRow>
       </div>
 

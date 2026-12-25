@@ -5,6 +5,8 @@ use razzoozle_protocol::status::ShowResultData;
 pub struct RoundResult {
     pub client_id: String,
     pub correct: bool,
+    /// Some, but not all parts were right.
+    pub partial: bool,
     pub points: i32,
     pub streak: i32,
     pub first_correct: bool,
@@ -26,8 +28,10 @@ impl RoundResult {
             streak: Some(self.streak),
             streak_bonus: Some(self.correct && self.streak > 1),
             bonus: None,
+            practice: None,
             first_correct: Some(self.first_correct),
             poll: None,
+            partial: self.partial.then_some(true),
             achievements: (!self.achievements.is_empty()).then(|| self.achievements.clone()),
             bonus_points: (self.bonus_points > 0).then_some(self.bonus_points),
             player_count: Some(total_players),
@@ -76,6 +80,7 @@ mod tests {
         let result = RoundResult {
             client_id: "player1".to_string(),
             correct: true,
+            partial: false,
             points: 50,
             streak: 1,
             first_correct: true,

@@ -21,7 +21,6 @@ import { useConfig } from "@razzoozle/web/features/manager/contexts/config-conte
 import { useLabelManager } from "../labels/useLabelManager"
 import clsx from "clsx"
 import {
-  Filter,
   Images,
   SearchX,
   Trash2,
@@ -33,7 +32,7 @@ import toast from "react-hot-toast"
 import { useTranslation } from "react-i18next"
 
 import { ACK_TIMEOUT_MS, describeBatch, useAckQueue } from "../useAckQueue"
-import { MANAGER_MEDIA_ACCEPT } from "./acceptedMedia"
+import { MANAGER_MEDIA_ACCEPT, mediaDisplayName } from "./acceptedMedia"
 import MediaCard from "./MediaCard"
 import { useMediaDragDrop } from "./useMediaDragDrop"
 import { useMediaSelection } from "./useMediaSelection"
@@ -178,7 +177,7 @@ const ConfigMedia = () => {
         sourceFilter === "all" || item.source === sourceFilter
       const matchesSearch =
         !q ||
-        item.filename.toLowerCase().includes(q) ||
+        mediaDisplayName(item.filename).toLowerCase().includes(q) ||
         item.category.toLowerCase().includes(q)
       const matchesLabel =
         labelFilter === null || (item.labelIds?.includes(labelFilter) ?? false)
@@ -195,7 +194,7 @@ const ConfigMedia = () => {
     selected,
     selectionActive,
     setBulkDeleteOpen,
-  } = useMediaSelection({ filtered, items, deleteMedia })
+  } = useMediaSelection({ filtered, deleteMedia })
 
   const changeScope = (next: MediaScope) => {
     if (next === latestScope.current) {
@@ -211,8 +210,8 @@ const ConfigMedia = () => {
     setScope(next)
   }
 
-  // Include selected items hidden by the local filters in both preview and warning.
-  const selectedItems = bulkDeleteOpen ? items.filter((item) => selected.has(item.id)) : []
+  // Preview and warn about the same visible selection used for deletion.
+  const selectedItems = bulkDeleteOpen ? filtered.filter((item) => selected.has(item.id)) : []
   const totalUsageCount = selectedItems.reduce((sum, item) => sum + (item.usage?.length ?? 0), 0)
 
   const clearFilters = () => {
@@ -279,7 +278,6 @@ const ConfigMedia = () => {
         />
 
         <FilterGroup label={t("manager:media.filters.label")}>
-          <Filter className="size-4 text-[var(--ink-faint)]" aria-hidden />
           {sourceFilters.map((entry) => (
             <FilterPill
               key={entry.key}
@@ -399,7 +397,7 @@ const ConfigMedia = () => {
         onOpenChange={setBulkDeleteOpen}
         title={t("manager:media.bulk.delete")}
         description={
-          <BulkNamePreview items={selectedItems} getName={(item) => item.filename}>
+          <BulkNamePreview items={selectedItems} getName={(item) => mediaDisplayName(item.filename)}>
             {t("manager:media.bulk.deleteConfirm", { count: selected.size })}
             {totalUsageCount > 0 && (
               <span className="mt-2 block">

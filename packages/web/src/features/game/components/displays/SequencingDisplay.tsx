@@ -40,7 +40,7 @@ export const SequencingDisplay = ({
         {orderedLabels.map((label, i) => (
           <span
             key={`${label}-${i}`}
-            className="text-answer-text inline-flex items-center rounded-[var(--radius-theme)] border border-[var(--border-hairline)] bg-[var(--state-correct)] px-3 py-2 text-lg font-bold md:text-xl lg:text-[clamp(1.25rem,3vh,2.5rem)]"
+            className="text-state-correct-text inline-flex items-center rounded-[var(--radius-theme)] border border-[var(--border-hairline)] bg-[var(--state-correct)] px-3 py-2 text-lg font-bold md:text-xl lg:text-[clamp(1.25rem,3vh,2.5rem)]"
           >
             {label}
           </span>

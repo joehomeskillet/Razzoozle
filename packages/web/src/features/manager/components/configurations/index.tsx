@@ -218,7 +218,7 @@ const TAB_VIEWS: Record<(typeof BUILTIN_TAB_RULES)[number]["key"], TabView> = {
     actionFooter: "required",
     // WP wp-b-6 — design tab joined the AF-compact rollout (PR #1045
     // landed play/users/catalog). Reset + Save collapse into the icon bar;
-    // the host stays the gradient band so the wave-1 chrome is unchanged.
+    // the host band is unchanged.
     actionFooterVariant: "compact",
   },
   labels: {
@@ -363,8 +363,8 @@ const ConsoleBody = ({ activeKey, onSelect }: ConsoleBodyProps) => {
               isProfileActive
                 ? // Match NavItem active treatment: accent-tint fill + accent-
                   // contrast ink. Keep tint on hover/active so ghost defaults
-                  // don't erase the selected state. Ring separates the chip
-                  // from the header's own accent-tint gradient wash.
+                  // don't erase the selected state. Ring marks the chip
+                  // on the plain header surface.
                   "bg-accent-tint text-accent-contrast " +
                     "hover:bg-accent-tint active:bg-accent-tint " +
                     "ring-2 ring-[var(--accent-contrast)]/35"

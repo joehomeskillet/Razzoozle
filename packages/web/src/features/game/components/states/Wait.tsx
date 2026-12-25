@@ -1,8 +1,8 @@
 import { EVENTS, TEAMS } from "@razzoozle/common/constants"
-import type { Team } from "@razzoozle/common/constants"
 import type { LeaderboardPlayer } from "@razzoozle/common/types/game/socket"
 import type { PlayerStatusDataMap } from "@razzoozle/common/types/game/status"
 import Button from "@razzoozle/web/components/Button"
+import Avatar from "@razzoozle/web/components/Avatar"
 import Loader from "@razzoozle/web/components/Loader"
 import AvatarPicker from "@razzoozle/web/features/game/components/join/AvatarPicker"
 import {
@@ -14,7 +14,7 @@ import { useReveal } from "@razzoozle/web/features/game/animation/presets"
 import { useStickyActions } from "@razzoozle/web/features/game/audience"
 import { isTeamsUnbalanced } from "@razzoozle/web/features/game/utils/teamBalance"
 import { teamSwatch } from "@razzoozle/web/features/game/utils/teams"
-import { Scale } from "lucide-react"
+import { Check, Scale } from "lucide-react"
 import { AnimatePresence, motion } from "motion/react"
 import { useCallback, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
@@ -28,9 +28,13 @@ const Wait = ({ data: { text, teamMode }, waitAnswer }: Props) => {
   const { t } = useTranslation()
   const { socket } = useSocket()
   const reveal = useReveal()
+  const saved = waitAnswer === "game:hud.answerSaved"
   const [showPicker, setShowPicker] = useState(true)
   const moveAvatarFocus = useRef(false)
-  const [selectedTeam, setSelectedTeam] = useState<Team | null>(null)
+  // Kept in the store, because the server decides: the host can balance the teams,
+  // and a reload brings the team back with the reconnect state.
+  const player = usePlayerStore((s) => s.player)
+  const selectedTeam = player?.teamId
   const [roster, setRoster] = useState<LeaderboardPlayer[]>([])
 
   // Continuous avatar reconciliation: the server-broadcast roster
@@ -45,7 +49,7 @@ const Wait = ({ data: { text, teamMode }, waitAnswer }: Props) => {
   // the existing socket event — no polling. Cheap: a single find + equality
   // check per broadcast; only writes the store on an actual drift.
   // Also keeps a local roster copy for the team-imbalance badge (WP #952).
-  const reconcileAvatar = useCallback(
+  const reconcileOwnPlayer = useCallback(
     ({ leaderboard }: { leaderboard: LeaderboardPlayer[] }) => {
       setRoster(leaderboard)
       const own = leaderboard.find((p) => p.id === socket.id)
@@ -59,11 +63,18 @@ const Wait = ({ data: { text, teamMode }, waitAnswer }: Props) => {
       if (own.avatar && own.avatar !== store.player?.avatar) {
         store.setAvatar(own.avatar)
       }
+
+      // The team follows the same roster, so "balance teams" shows on the phone.
+      const teamId = own.teamId ?? null
+
+      if (teamId !== (store.player?.teamId ?? null)) {
+        store.setPlayer({ teamId })
+      }
     },
     [socket],
   )
 
-  useEvent(EVENTS.PLAYER.UPDATE_LEADERBOARD, reconcileAvatar)
+  useEvent(EVENTS.PLAYER.UPDATE_LEADERBOARD, reconcileOwnPlayer)
 
   // Only the lobby wait (pre-game) lets the player pick an avatar; the same WAIT
   // state is reused between questions where the picker would be out of place.
@@ -88,89 +99,12 @@ const Wait = ({ data: { text, teamMode }, waitAnswer }: Props) => {
       data-testid={isLobby ? "waiting-room" : undefined}
       className="relative mx-auto flex w-full max-w-7xl flex-1 flex-col items-center justify-center"
     >
-      {isLobby && (
-        <AnimatePresence mode="wait" initial={false}>
-          {showPicker ? (
-            <motion.div
-              key="avatar-picker"
-              ref={(card) => {
-                // After a photo upload no style is pressed: start at the first one.
-                const style =
-                  card?.querySelector<HTMLButtonElement>('[role="group"] button[aria-pressed="true"]') ??
-                  card?.querySelector<HTMLButtonElement>('[role="group"] button')
-                focusAvatarControl(style)
-              }}
-              onKeyDown={(event) => {
-                if (event.key === "Escape" && !event.defaultPrevented) {
-                  event.preventDefault()
-                  toggleAvatarPicker(false)
-                }
-              }}
-              variants={reveal.item()}
-              initial="hidden"
-              animate="visible"
-              exit="hidden"
-              transition={reveal.spring}
-              className="mt-8 w-full max-w-md rounded-[var(--radius-theme)] border border-[var(--border-hairline)] bg-[var(--surface)] p-4 shadow-[var(--shadow-flat)]"
-            >
-              <AvatarPicker />
-            </motion.div>
-          ) : (
-            <motion.div
-              key="avatar-change"
-              variants={reveal.item()}
-              initial="hidden"
-              animate="visible"
-              exit="hidden"
-              transition={reveal.spring}
-              className="mt-8 flex w-full justify-center"
-            >
-              <Button
-                ref={focusAvatarControl}
-                variant="secondary"
-                onClick={() => toggleAvatarPicker(true)}
-              >
-                {t("game:avatar.change")}
-              </Button>
-            </motion.div>
-          )}
-        </AnimatePresence>
-      )}
-
       {/* Team picker — only rendered in the lobby of a team-mode game. The
           server sends teamMode in the lobby WAIT payload; outside team mode the
           picker would be a dead control (SELECT_TEAM is a no-op), so we gate it.
           Visually compact and non-blocking so it doesn't interfere with the
-          avatar flow. */}
-      {isLobby && teamsUnbalanced && (
-        <motion.div
-          role="status"
-          data-testid="teams-unbalanced-badge"
-          variants={reveal.item()}
-          initial="hidden"
-          animate="visible"
-          transition={reveal.spring}
-          className="mt-4 flex w-full max-w-md items-center gap-2 rounded-xl border border-[var(--border-hairline)] bg-[var(--surface)] px-4 py-2 shadow-lg"
-        >
-          <span
-            className="flex size-8 shrink-0 items-center justify-center rounded-full bg-[var(--surface-3)] text-[var(--ink-muted)]"
-            aria-hidden
-          >
-            <Scale className="size-4" strokeWidth={2.25} />
-          </span>
-          <span className="text-sm font-semibold text-[var(--ink)]">
-            {t("game:teams.unbalanced")}
-          </span>
-          {/* Mini bar chart: tallest bar hints at uneven team sizes */}
-          <span className="ml-auto flex h-5 items-end gap-0.5" aria-hidden>
-            <span className="h-full w-1.5 rounded-sm bg-[var(--team-red)]" />
-            <span className="h-2 w-1.5 rounded-sm bg-[var(--team-blue)]" />
-            <span className="h-3.5 w-1.5 rounded-sm bg-[var(--team-green)]" />
-            <span className="h-2.5 w-1.5 rounded-sm bg-[var(--team-yellow)]" />
-          </span>
-        </motion.div>
-      )}
-
+          avatar flow. It comes first: on a small phone the open avatar choice
+          fills the screen down to the sticky "done" row. */}
       {isLobby && teamMode && (
         <motion.div
           variants={reveal.item()}
@@ -187,7 +121,7 @@ const Wait = ({ data: { text, teamMode }, waitAnswer }: Props) => {
               const swatch = teamSwatch(team)
               const isSelected = selectedTeam === team
               const handleSelect = () => {
-                setSelectedTeam(team)
+                usePlayerStore.getState().setPlayer({ teamId: team })
                 socket.emit(EVENTS.PLAYER.SELECT_TEAM, { teamId: team })
               }
 
@@ -223,23 +157,113 @@ const Wait = ({ data: { text, teamMode }, waitAnswer }: Props) => {
         </motion.div>
       )}
 
+      {isLobby && teamsUnbalanced && (
+        <motion.div
+          role="status"
+          data-testid="teams-unbalanced-badge"
+          variants={reveal.item()}
+          initial="hidden"
+          animate="visible"
+          transition={reveal.spring}
+          className="mt-4 flex w-full max-w-md items-center gap-2 rounded-xl border border-[var(--border-hairline)] bg-[var(--surface)] px-4 py-2 shadow-lg"
+        >
+          <span
+            className="flex size-8 shrink-0 items-center justify-center rounded-full bg-[var(--surface-3)] text-[var(--ink-muted)]"
+            aria-hidden
+          >
+            <Scale className="size-4" strokeWidth={2.25} />
+          </span>
+          <span className="text-sm font-semibold text-[var(--ink)]">
+            {t("game:teams.unbalanced")}
+          </span>
+          {/* Mini bar chart: tallest bar hints at uneven team sizes */}
+          <span className="ml-auto flex h-5 items-end gap-0.5" aria-hidden>
+            <span className="h-full w-1.5 rounded-sm bg-[var(--team-red)]" />
+            <span className="h-2 w-1.5 rounded-sm bg-[var(--team-blue)]" />
+            <span className="h-3.5 w-1.5 rounded-sm bg-[var(--team-green)]" />
+            <span className="h-2.5 w-1.5 rounded-sm bg-[var(--team-yellow)]" />
+          </span>
+        </motion.div>
+      )}
+
+      {isLobby && (
+        <AnimatePresence mode="wait" initial={false}>
+          {showPicker ? (
+            <motion.div
+              key="avatar-picker"
+              ref={(card) => {
+                // After a photo upload no style is pressed: start at the first one.
+                const style =
+                  card?.querySelector<HTMLButtonElement>('[role="group"] button[aria-pressed="true"]') ??
+                  card?.querySelector<HTMLButtonElement>('[role="group"] button')
+                focusAvatarControl(style)
+              }}
+              onKeyDown={(event) => {
+                if (event.key === "Escape" && !event.defaultPrevented) {
+                  event.preventDefault()
+                  toggleAvatarPicker(false)
+                }
+              }}
+              variants={reveal.item()}
+              initial="hidden"
+              animate="visible"
+              exit="hidden"
+              transition={reveal.spring}
+              className="mt-3 w-full max-w-md rounded-theme border border-hairline bg-surface p-4 sm:mt-8"
+            >
+              <AvatarPicker />
+            </motion.div>
+          ) : (
+            <motion.div
+              key="avatar-change"
+              variants={reveal.item()}
+              initial="hidden"
+              animate="visible"
+              exit="hidden"
+              transition={reveal.spring}
+              className="mt-6 flex w-full flex-col items-center gap-4 text-center text-field-ink"
+            >
+              <Avatar src={player?.avatar} name={player?.username ?? ""} size={80} />
+              <h2 className="text-3xl font-bold">{t("game:waitingRoom.joined")}</h2>
+              <p className="text-lg">{t("game:waitingRoom.soon")}</p>
+              <Button
+                ref={focusAvatarControl}
+                variant="secondary"
+                onClick={() => toggleAvatarPicker(true)}
+              >
+                {t("game:avatar.change")}
+              </Button>
+            </motion.div>
+          )}
+        </AnimatePresence>
+      )}
+
       {/* Not behind the open avatar choice: "done" leads to it. */}
-      {!(isLobby && showPicker) && (
-        <div className={`flex flex-col items-center ${isLobby ? "gap-4 mt-6" : "gap-2 mt-8"}`}>
-          {/* The turning ring is the only motion: phones stay on this screen longest. */}
-          <Loader className="h-30" />
-          <h2 className="text-center text-3xl font-bold text-[color:var(--game-fg)] md:text-4xl lg:text-[clamp(3rem,6vh,6rem)]">
-            {t(text)}
-          </h2>
+      {!isLobby && (
+        <div className="flex flex-col items-center gap-2 text-center text-field-ink">
+          {saved && (
+            <motion.span
+              className="mb-2 flex size-16 items-center justify-center rounded-full bg-brand-primary text-primary-contrast-text"
+              variants={reveal.pop()}
+              initial="hidden"
+              animate="visible"
+              transition={reveal.spring}
+            >
+              <Check className="size-10" strokeWidth={3} aria-hidden />
+            </motion.span>
+          )}
           {/* Announced by the live region of the page. */}
-          {waitAnswer && (
+          {waitAnswer ? (
             <p
-              data-testid={waitAnswer === "game:hud.answerSaved" ? "answer-submitted" : undefined}
-              className="rounded-full border border-hairline bg-white px-4 py-2 text-sm font-bold text-field-ink shadow-sm"
+              data-testid={saved ? "answer-submitted" : undefined}
+              className="text-2xl font-bold"
             >
               {t(waitAnswer)}
             </p>
-          )}
+          ) : <Loader className="h-30" />}
+          <h2 className={waitAnswer ? "text-base" : "text-3xl font-bold md:text-4xl"}>
+            {t(text)}
+          </h2>
         </div>
       )}
 

@@ -11,6 +11,17 @@ interface Props {
   onChange: (next: string[]) => void
   error?: string
   disabled?: boolean
+  /** Counts up when the caller hands over the focus, e.g. after a name was chosen. */
+  focusRequest?: number
+}
+
+// Five columns keep every symbol at least 44 px wide on a 320 px screen.
+const GRID_COLUMNS = 5
+const GRID_STEPS: Record<string, number | undefined> = {
+  ArrowDown: GRID_COLUMNS,
+  ArrowUp: -GRID_COLUMNS,
+  ArrowRight: 1,
+  ArrowLeft: -1,
 }
 
 // Same fold for the query and the visible name: accents, ’ and ß must not hide a hit.
@@ -23,7 +34,7 @@ function normalizeEmojiSearch(value: string): string {
     .replace(/ß/g, "ss")
 }
 
-const EmojiPinInput = ({ value, onChange, error, disabled = false }: Props) => {
+const EmojiPinInput = ({ value, onChange, error, disabled = false, focusRequest = 0 }: Props) => {
   const { t } = useTranslation()
   const [emojiSet, setEmojiSet] = useState<EmojiPinSetEntry[]>([])
   const [loading, setLoading] = useState(true)
@@ -33,20 +44,32 @@ const EmojiPinInput = ({ value, onChange, error, disabled = false }: Props) => {
   const listId = useId()
   const slotRefs = useRef<Array<HTMLDivElement | null>>([])
   const searchInputRef = useRef<HTMLInputElement | null>(null)
+  const focusSearch = useRef(true)
   const pickerRef = useRef<HTMLDivElement | null>(null)
   const listRef = useRef<HTMLDivElement | null>(null)
 
+  // The slot only gets the focus. The picker opens when the player activates it.
+  useEffect(() => {
+    if (focusRequest === 0) return
+    slotRefs.current[Math.max(0, value.findIndex((symbol) => !symbol))]?.focus()
+    // oxlint-disable-next-line react-hooks/exhaustive-deps
+  }, [focusRequest])
+
   useEffect(() => {
     if (activeSlot === null) return
-    searchInputRef.current?.focus({ preventScroll: true })
+    if (focusSearch.current) searchInputRef.current?.focus({ preventScroll: true })
     // The picker opens in the flow, so on a short phone it starts below the fold.
     pickerRef.current?.scrollIntoView?.({ block: "nearest" })
   }, [activeSlot])
 
   useEffect(() => {
-    const picker = pickerRef.current
-    if (!loading && picker?.contains(document.activeElement)) {
-      picker.scrollIntoView?.({ block: "nearest" })
+    const focused = document.activeElement
+    // On a touch screen the focus stays on the slot.
+    if (
+      !loading &&
+      (pickerRef.current?.contains(focused) || slotRefs.current.some((slot) => slot?.contains(focused)))
+    ) {
+      pickerRef.current?.scrollIntoView?.({ block: "nearest" })
     }
   }, [loading])
 
@@ -86,13 +109,18 @@ const EmojiPinInput = ({ value, onChange, error, disabled = false }: Props) => {
       emoji.includes(trimmedQuery.toLowerCase()),
     )
 
-  const handleSlotClick = (index: number, query = "") => {
+  const openSlot = (index: number, query = "", withSearch = true) => {
     if (disabled) return
+    focusSearch.current = withSearch
     setActiveSlot(index)
     setSearchQuery(query)
     setActiveOption(null)
-    searchInputRef.current?.focus()
+    if (withSearch) searchInputRef.current?.focus()
   }
+
+  // On a touch screen the focused search would open the keyboard over the symbols.
+  const handleSlotClick = (index: number) =>
+    openSlot(index, "", !window.matchMedia("(pointer: coarse)").matches)
 
   const handleEmojiSelect = (emoji: string) => {
     if (disabled || activeSlot === null) return
@@ -125,7 +153,7 @@ const EmojiPinInput = ({ value, onChange, error, disabled = false }: Props) => {
       // Enter opens picker
       if (e.key === "Enter") {
         e.preventDefault()
-        handleSlotClick(index)
+        openSlot(index)
         return
       }
 
@@ -173,14 +201,14 @@ const EmojiPinInput = ({ value, onChange, error, disabled = false }: Props) => {
       // Arrow up/down or any character opens picker
       if (e.key === "ArrowUp" || e.key === "ArrowDown") {
         e.preventDefault()
-        handleSlotClick(index)
+        openSlot(index)
         return
       }
 
       // Any printable character opens picker and starts search
       if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
         e.preventDefault()
-        handleSlotClick(index, e.key)
+        openSlot(index, e.key)
       }
     }
 
@@ -194,12 +222,15 @@ const EmojiPinInput = ({ value, onChange, error, disabled = false }: Props) => {
       return
     }
 
-    if ((e.key === "ArrowDown" || e.key === "ArrowUp") && filteredEmoji.length) {
+    // Left and right move the text cursor until a symbol is active.
+    const step = GRID_STEPS[e.key]
+    if (step && filteredEmoji.length && (activeOption !== null || Math.abs(step) > 1)) {
       e.preventDefault()
       const last = filteredEmoji.length - 1
-      const next = e.key === "ArrowDown"
-        ? Math.min((activeOption ?? -1) + 1, last)
-        : Math.max((activeOption ?? last + 1) - 1, 0)
+      const start = step > 0 ? 0 : last
+      const next = activeOption === null
+        ? start
+        : Math.max(0, Math.min(activeOption + step, last))
       setActiveOption(next)
       listRef.current?.children[next]?.scrollIntoView?.({ block: "nearest" })
       return
@@ -352,24 +383,24 @@ const EmojiPinInput = ({ value, onChange, error, disabled = false }: Props) => {
           </div>
 
           {/* Emoji list */}
-          <div ref={listRef} id={listId} role="listbox" aria-label={t("game:emojiPin.pickerLabel")} className="max-h-64 overflow-y-auto">
+          <div ref={listRef} id={listId} role="listbox" aria-label={t("game:emojiPin.pickerLabel")} className="grid max-h-64 grid-cols-5 overflow-y-auto">
             {filteredEmoji.map((entry, index) => (
               <div
                 key={entry.emoji}
                 id={`${listId}-${index}`}
                 role="option"
+                aria-label={entry.name}
                 tabIndex={-1}
                 aria-selected={activeOption === index}
                 aria-posinset={index + 1}
                 aria-setsize={filteredEmoji.length}
                 onClick={() => handleEmojiSelect(entry.emoji)}
                 className={clsx(
-                  "flex min-h-11 cursor-pointer items-center gap-3 px-4 py-2 transition-colors hover:bg-field-cream",
+                  "flex min-h-11 cursor-pointer items-center justify-center rounded-lg text-3xl transition-colors hover:bg-field-cream",
                   activeOption === index && "bg-field-cream outline-2 -outline-offset-2 outline-field-ink",
                 )}
               >
-                <span aria-hidden="true" className="text-2xl">{entry.emoji}</span>
-                <span className="text-sm text-field-ink">{entry.name}</span>
+                <span aria-hidden="true">{entry.emoji}</span>
               </div>
             ))}
           </div>

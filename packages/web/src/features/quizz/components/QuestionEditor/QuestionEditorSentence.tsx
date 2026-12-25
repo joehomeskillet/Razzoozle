@@ -9,11 +9,18 @@ const QuestionEditorSentence = () => {
   const { t } = useTranslation("quizz")
 
   const chunks = currentQuestion.chunks ?? []
-  const [localSentence, setLocalSentence] = useState(chunks.join(" "))
+  const [localSentence, setLocalSentence] = useState(currentQuestion.sentenceDraft ?? chunks.join(" "))
+
+  const changeSentence = (sentence: string) => {
+    setLocalSentence(sentence)
+    // Until its chunks are generated, the sentence is an open entry of this question.
+    const open = sentence.trim() !== "" && sentence !== chunks.join(" ")
+    updateQuestion(currentIndex, { sentenceDraft: open ? sentence : undefined })
+  }
 
   const updateChunk = (index: number, value: string) => {
     const next = chunks.map((c, i) => (i === index ? value : c))
-    updateQuestion(currentIndex, { chunks: next })
+    updateQuestion(currentIndex, { chunks: next, sentenceDraft: undefined })
   }
 
   const addChunk = () => {
@@ -28,7 +35,7 @@ const QuestionEditorSentence = () => {
       return
     }
     const next = chunks.filter((_, i) => i !== index)
-    updateQuestion(currentIndex, { chunks: next })
+    updateQuestion(currentIndex, { chunks: next, sentenceDraft: undefined })
   }
 
   const moveChunkUp = (index: number) => {
@@ -39,7 +46,7 @@ const QuestionEditorSentence = () => {
     const temp = next[index]!
     next[index] = next[index - 1]!
     next[index - 1] = temp
-    updateQuestion(currentIndex, { chunks: next })
+    updateQuestion(currentIndex, { chunks: next, sentenceDraft: undefined })
   }
 
   const moveChunkDown = (index: number) => {
@@ -50,13 +57,13 @@ const QuestionEditorSentence = () => {
     const temp = next[index]!
     next[index] = next[index + 1]!
     next[index + 1] = temp
-    updateQuestion(currentIndex, { chunks: next })
+    updateQuestion(currentIndex, { chunks: next, sentenceDraft: undefined })
   }
 
   const handleAutoGenerate = () => {
     if (localSentence.trim()) {
       const generated = autoGenerateChunks(localSentence)
-      updateQuestion(currentIndex, { chunks: generated })
+      updateQuestion(currentIndex, { chunks: generated, sentenceDraft: undefined })
     }
   }
 
@@ -71,8 +78,9 @@ const QuestionEditorSentence = () => {
         <div className="flex flex-wrap gap-2">
           <input
             type="text"
+            data-testid="sentence-builder-sentence"
             value={localSentence}
-            onChange={(e) => setLocalSentence(e.target.value)}
+            onChange={(e) => changeSentence(e.target.value)}
             className="min-h-11 min-w-0 flex-1 basis-48 rounded-lg border border-[var(--border-hairline)] bg-surface px-3 py-2 text-ink placeholder:text-ink-subtle focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
             placeholder={t("quizz:sentenceBuilder.sentencePlaceholder", {
               defaultValue: "Type the correct sentence...",
@@ -152,7 +160,7 @@ const QuestionEditorSentence = () => {
                   index: i + 1,
                   defaultValue: "Remove chunk",
                 })}
-                className="flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-lg bg-button-danger text-surface in-[.console-shell]:text-status-offline-text transition-colors enabled:hover:bg-danger-hover disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
+                className="flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-lg bg-status-offline-bg text-status-offline-text transition-colors enabled:hover:bg-surface-2 in-[.console-shell]:enabled:hover:bg-danger-hover disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
               >
                 <Minus className="size-5" />
               </button>

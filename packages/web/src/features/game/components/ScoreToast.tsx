@@ -5,7 +5,7 @@
  * `resultToast`. On wider screens it slides in at the top.
  *
  * Flat-light card surface matching the cream field: white background, soft
- * shadow + hairline border, accent-driven left border + leading wash, ink text.
+ * shadow + hairline border, accent-driven left border, ink text.
  * Reduced motion uses an opacity-only fade. The count-up reuses AnimatedPoints,
  * which already self-handles reduced motion.
  *
@@ -15,13 +15,10 @@
  * and clip the slide-in / re-scope z-[60]).
  */
 import AnimatedPoints from "@razzoozle/web/features/game/components/AnimatedPoints"
-import {
-  accentWashStyle,
-  rewardCardClass,
-} from "@razzoozle/web/features/game/components/RewardRow"
+import { rewardCardClass } from "@razzoozle/web/features/game/components/RewardRow"
 import { DURATION, useReveal } from "@razzoozle/web/features/game/animation/presets"
 import { AnimatePresence, motion, useReducedMotion } from "motion/react"
-import { Trophy, X } from "lucide-react"
+import { Check, Trophy, X } from "lucide-react"
 import { createPortal } from "react-dom"
 import { useTranslation } from "react-i18next"
 
@@ -38,7 +35,10 @@ const ScoreToast = ({ correct, points, visible }: Props) => {
   const reduced = useReducedMotion() ?? false
   const reveal = useReveal()
 
-  const accent = correct ? "var(--color-accent)" : "var(--state-wrong)"
+  // Matching, blanks and word classes give points for each correct part.
+  const partial = !correct && points > 0
+  const accent = correct || partial ? "var(--color-accent)" : "var(--state-wrong)"
+  const label = t(correct ? "game:correct" : partial ? "game:partlyCorrect" : "game:wrong")
 
   if (typeof document === "undefined") return null
 
@@ -49,7 +49,7 @@ const ScoreToast = ({ correct, points, visible }: Props) => {
       {/* Keep the live region mounted so each result updates its text once.
           The animated card is hidden from AT, including the point count-up. */}
       <span key="announcement" className="sr-only" role="status" aria-live="polite">
-        {visible && (correct ? `${t("game:correct")} +${points}` : t("game:wrong"))}
+        {visible && (correct || partial ? `${label} +${points}` : label)}
       </span>
       {visible && (
         <motion.div
@@ -67,13 +67,6 @@ const ScoreToast = ({ correct, points, visible }: Props) => {
             className={`${rewardCardClass("toast")} max-sm:h-11`}
             style={{ borderLeft: `4px solid ${accent}` }}
           >
-            {/* Leading accent wash */}
-            <span
-              aria-hidden
-              className="pointer-events-none absolute inset-y-0 left-0 w-16"
-              style={accentWashStyle(accent)}
-            />
-
             {/* Icon circle */}
             <span
               className="relative z-10 flex size-8 shrink-0 items-center justify-center rounded-full sm:size-11"
@@ -98,22 +91,24 @@ const ScoreToast = ({ correct, points, visible }: Props) => {
                   className="flex items-center justify-center"
                   style={{ color: accent }}
                 >
-                  <X className="size-6" aria-hidden="true" />
+                  {partial
+                    ? <Check className="size-6" aria-hidden="true" />
+                    : <X className="size-6" aria-hidden="true" />}
                 </span>
               )}
             </span>
 
             {/* Text column */}
             <span className="relative z-10 flex min-w-0 items-baseline gap-2 sm:flex-col sm:items-stretch sm:gap-0">
-              <span className="text-[10px] font-bold uppercase tracking-widest text-[color:var(--color-field-ink)]/60">
-                {correct ? t("game:correct") : t("game:wrong")}
+              <span className="text-sm font-bold whitespace-nowrap text-field-ink">
+                {label}
               </span>
-              {correct && (
+              {(correct || partial) && (
                 <span
                   aria-hidden
-                  className="text-xl font-black tabular-nums text-[var(--color-accent)] sm:text-3xl"
+                  className="text-xl font-black tabular-nums slashed-zero text-field-ink sm:text-3xl"
                 >
-                  +<AnimatedPoints to={points} className="tabular-nums" />
+                  +<AnimatedPoints to={points} className="tabular-nums slashed-zero" />
                 </span>
               )}
             </span>

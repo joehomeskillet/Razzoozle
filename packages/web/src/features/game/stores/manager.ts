@@ -1,5 +1,6 @@
 import type { Player } from "@razzoozle/common/types/game"
 import type { ExperienceTransition } from "@razzoozle/common/types/game/experience"
+import type { RecapProgress } from "@razzoozle/common/types/game/socket"
 import type { StatusDataMap } from "@razzoozle/common/types/game/status"
 import type { ManagerConfig } from "@razzoozle/common/types/manager"
 import {
@@ -32,6 +33,11 @@ interface ManagerStore<T> {
   // them right after the envelope that mounts the lazy garden display.
   flowerBattleWinnerTeamIds: readonly string[] | null
 
+  // What the server tells the displays apart from the status. Both name their
+  // game: a display hears them before it knows which game it is paired to.
+  pausedGameId: string | null
+  recapProgress: (RecapProgress & { gameId: string }) | null
+
   // Auth token, role, and username from login
   token: string | null
   role: "admin" | "user" | null
@@ -50,6 +56,8 @@ interface ManagerStore<T> {
   setExperienceTransition: (_transition: ExperienceTransition | null) => void
   setTerminalView: (_view: "final_results" | "recap_leaderboard" | null) => void
   setFlowerBattleWinnerTeamIds: (_teamIds: readonly string[]) => void
+  setGamePaused: (_gameId: string, _paused: boolean) => void
+  setRecapProgress: (_progress: RecapProgress & { gameId: string }) => void
 
   setToken: (_token: string) => void
   setRole: (_role: "admin" | "user") => void
@@ -71,6 +79,8 @@ const initialState = {
   experienceTransition: null,
   terminalView: null,
   flowerBattleWinnerTeamIds: null,
+  pausedGameId: null,
+  recapProgress: null,
   token: null,
   role: null,
   username: null,
@@ -181,6 +191,16 @@ export const useManagerStore = create<ManagerStore<StatusDataMap>>((set) => {
 
     setInviteCode: (inviteCode) => set({ inviteCode }),
 
+    setGamePaused: (gameId, paused) =>
+      set((state) =>
+        paused
+          ? { pausedGameId: gameId }
+          : state.pausedGameId === gameId
+            ? { pausedGameId: null }
+            : state,
+      ),
+    setRecapProgress: (recapProgress) => set({ recapProgress }),
+
     // A lobby snapshot carries the total for displays that get no roster.
     setStatus: (name, data) => {
       const lobbyTotal =
@@ -256,6 +276,8 @@ export const useManagerStore = create<ManagerStore<StatusDataMap>>((set) => {
         experienceTransition: initialState.experienceTransition,
         terminalView: initialState.terminalView,
         flowerBattleWinnerTeamIds: initialState.flowerBattleWinnerTeamIds,
+        pausedGameId: initialState.pausedGameId,
+        recapProgress: initialState.recapProgress,
       })
       persistAuthState(current)
     },

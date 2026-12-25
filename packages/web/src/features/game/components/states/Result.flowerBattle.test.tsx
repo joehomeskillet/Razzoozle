@@ -5,9 +5,11 @@ import { renderToStaticMarkup } from "react-dom/server"
 import { mount, resetHarness, unmount } from "@razzoozle/web/features/manager/components/configurations/testHarness"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { fireTierConfetti } from "@razzoozle/web/features/game/utils/confetti"
+import { hapticError, hapticSuccess } from "@razzoozle/web/features/game/utils/haptics"
 import Result from "./Result"
 
 const playerStore: {
+  gameId?: string
   flowerBattlePlayerStatus: FlowerBattlePlayerStatus | null
   updatePoints: ReturnType<typeof vi.fn>
 } = {
@@ -76,6 +78,8 @@ vi.mock("@razzoozle/web/features/game/utils/confetti", () => ({
   fireTierConfetti: vi.fn(),
 }))
 
+vi.mock("lucide-react", () => ({ CirclePlus: () => null, CircleMinus: () => null }))
+
 vi.mock("@razzoozle/web/features/game/components/icons/CricleCheck", () => ({
   default: () => null,
 }))
@@ -134,15 +138,18 @@ function render(audience: Audience): string {
 
 it.each([
   { correct: true, firstCorrect: false, poll: false, sounds: ["results", "tierDiamant"], bursts: 1 },
-  { correct: false, firstCorrect: false, poll: false, sounds: ["boump", "tierDiamant"], bursts: 0 },
+  { correct: false, firstCorrect: false, poll: false, points: 0, sounds: ["boump", "tierDiamant"], bursts: 0 },
+  { correct: false, firstCorrect: false, poll: false, points: 50, sounds: ["tierDiamant"], bursts: 0 },
+  { correct: false, firstCorrect: false, poll: false, points: 0, message: "game:reveal.noAnswer", sounds: ["tierDiamant"], bursts: 0 },
   { correct: true, firstCorrect: true, poll: false, sounds: ["podiumFirst", "tierDiamant"], bursts: 1 },
   { correct: false, firstCorrect: false, poll: true, sounds: ["tierDiamant"], bursts: 1 },
-])("plays $sounds and fires $bursts confetti bursts", async ({ correct, firstCorrect, poll, sounds, bursts }) => {
+])("plays $sounds and fires $bursts confetti bursts", async ({ correct, firstCorrect, poll, points = 100, message = "game:wrong", sounds, bursts }) => {
   try {
     vi.clearAllMocks()
-    const data = { ...baseResult, correct, firstCorrect, poll, achievements: ["first_correct", "perfect_game"] }
+    const data = { ...baseResult, correct, firstCorrect, poll, points, message, achievements: ["first_correct", "perfect_game"] }
     await mount(<StrictMode><Result audience="player" data={data} /></StrictMode>)
     expect(audio.play.mock.calls.flat()).toEqual(sounds)
+    expect(hapticError).toHaveBeenCalledTimes(sounds.includes("boump") ? 1 : 0)
     expect(audio.stop).not.toHaveBeenCalled()
     expect(fireTierConfetti).toHaveBeenCalledTimes(bursts)
     const confetti = vi.mocked(fireTierConfetti).mock.lastCall?.[2]
@@ -151,6 +158,32 @@ it.each([
     expect(audio.stop).toHaveBeenCalledTimes(sounds.length)
     if (bursts) expect(confetti?.aborted).toBe(true)
   } finally {
+    await resetHarness()
+  }
+})
+
+it("celebrates a round once, also when a pause or a reconnect mounts its result again", async () => {
+  vi.clearAllMocks()
+  playerStore.gameId = "game-a"
+  const show = async (questionNumber: number) => {
+    await mount(
+      <Result audience="player" questionNumber={questionNumber} data={{ ...baseResult, achievements: ["perfect_game"] }} />,
+    )
+    await unmount()
+  }
+  try {
+    await show(1)
+    await show(1)
+    expect(audio.play.mock.calls.flat()).toEqual(["results", "tierDiamant"])
+    expect(hapticSuccess).toHaveBeenCalledOnce()
+    expect(fireTierConfetti).toHaveBeenCalledOnce()
+
+    await show(2)
+    playerStore.gameId = "game-b"
+    await show(2)
+    expect(hapticSuccess).toHaveBeenCalledTimes(3)
+  } finally {
+    playerStore.gameId = undefined
     await resetHarness()
   }
 })

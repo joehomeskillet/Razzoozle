@@ -65,7 +65,8 @@ vi.mock("lucide-react", () => {
   }
 })
 vi.mock("@razzoozle/web/components/ui", () => ({
-  ActionFooterCompact: () => null,
+  ActionFooterCompact: ({ actions }: { actions: { key: string; testId?: string; onClick: () => void }[] }) =>
+    actions.map(({ key, testId, onClick }) => <button key={key} data-testid={testId} onClick={onClick} />),
 }))
 vi.mock(
   "@razzoozle/web/experiences/shared/test-utils/dom-shim",
@@ -91,6 +92,7 @@ vi.mock(
           el.children.length = 0
           for (const node of nodes) origAppend(node)
         },
+        focus() {},
       })
       return el
     }
@@ -100,7 +102,9 @@ vi.mock(
         const doc = actual.createDomDocument()
         patchElement(doc.body)
         const origCreate = doc.createElement
-        doc.createElement = (tag: string) => patchElement(origCreate(tag))
+        doc.createElement = (tag: string) =>
+          // React reads the options of a select. The shim has none.
+          Object.assign(patchElement(origCreate(tag)), tag === "select" ? { options: [] } : {})
         Object.assign(doc.defaultView, {
           location: { origin: "https://example.test" },
         })
@@ -133,6 +137,14 @@ vi.mock("@radix-ui/react-dialog", () => ({
   ),
   Close: ({ children }: { children: ReactNode }) => <>{children}</>,
 }))
+vi.mock("@radix-ui/react-alert-dialog", () => {
+  const Pass = ({ children }: { children: ReactNode }) => <>{children}</>
+  return {
+    Root: ({ open, children }: { open?: boolean; children: ReactNode }) => open ? <>{children}</> : null,
+    Portal: Pass, Content: Pass, Title: Pass, Description: Pass, Cancel: Pass, Action: Pass,
+    Overlay: () => null,
+  }
+})
 vi.mock("@radix-ui/react-select", () => ({
   Root: ({ children }: { children: ReactNode }) => <>{children}</>,
   Trigger: ({ children }: { children: ReactNode }) => <button>{children}</button>,
@@ -440,7 +452,7 @@ describe("useSchuelerManager PIN dialog & listener hygiene", () => {
     await act(async () => manager().handleCreateStudent("Ada", "Alt"))
     await act(async () => manager().handleCreateStudent("Cora", "Neu"))
     expect(sent(EVENTS.CLASS.CREATE_STUDENT)).toEqual([
-      { displayName: "Ada Alt", firstName: "Ada", lastName: "Alt" },
+      { displayName: "Ada Alt", firstName: "Ada", lastName: "Alt", requestId: expect.any(String) },
     ])
 
     if (earlier === "success") {
@@ -645,5 +657,362 @@ describe("useSchuelerManager PIN dialog & listener hygiene", () => {
 
     await clickTestId(container, "print-credentials-button")
     expect(sent(EVENTS.CLASS.GET_PINS)).toEqual([{ classId: 9 }])
+  })
+})
+
+interface ElementProps {
+  id?: string
+  className?: string
+  type?: string
+  value?: string
+  checked?: boolean
+  disabled?: boolean
+  onChange: (event?: unknown) => void
+  onSubmit: (event: unknown) => void
+  onClick: () => void
+}
+
+const propsOf = (node: Record<string, unknown>) => {
+  const key = Object.keys(node).find((name) => name.startsWith("__reactProps"))
+  return (key ? node[key] : {}) as ElementProps
+}
+
+const allNodes = (node: unknown): Record<string, unknown>[] => {
+  if (!node || typeof node !== "object") return []
+  const el = node as Record<string, unknown> & { children?: unknown[] }
+  return [el, ...(el.children ?? []).flatMap(allNodes)]
+}
+
+const textOf = (node: unknown) =>
+  allNodes(node)
+    .flatMap((el) => [el.nodeValue, el.textContent])
+    .filter((text) => typeof text === "string")
+    .join(" ")
+
+describe("creating several students", () => {
+  const classA = { id: 4, name: "4a" }
+  const mia = { id: 1, displayName: "Mia Muster", firstName: "Mia", lastName: "Muster", classes: [classA] }
+
+  const openList = async () => {
+    const container = await mount(<ConfigSchueler />)
+    await reply(EVENTS.CLASS.DATA, [classA, { id: 5, name: "5b" }, { id: 6, name: "Old", active: false }])
+    await reply(EVENTS.CLASS.ALL_STUDENTS_DATA, { students: [mia] })
+    await clickTestId(container, "schueler-create-many-btn")
+    const field = (id: string) => propsOf(findTestId(container, `schueler-create-many-${id}`)!)
+    const type = (id: string, value: string) => act(async () => field(id).onChange({ target: { value } }))
+    const submit = () =>
+      act(async () => {
+        const form = allNodes(container).find((el) => el.tagName === "FORM")!
+        void propsOf(form).onSubmit({ preventDefault() {} })
+      })
+    return { container, field, type, submit }
+  }
+  const confirm = (id: number, firstName: string, lastName: string) =>
+    reply(EVENTS.CLASS.STUDENT_CREATED, {
+      ...created(id, firstName, lastName, "🐸🐵🐔🐧"),
+      classes: [classA],
+    })
+
+  it("creates one name after the other, marks duplicates and prints all sheets together", async () => {
+    const { container, field, type, submit } = await openList()
+    expect(field("submit").disabled).toBe(true)
+    await type("names", "Ada Alt\n\n  Mia   Muster \nada alt\nLea von Arx")
+    expect(field("submit").disabled).toBe(true)
+    await type("class", "4")
+    expect(field("submit").disabled).toBe(false)
+    expect(textOf(container)).toContain("manager:schueler.createManyDuplicates=2")
+    expect(textOf(container)).toContain("manager:schueler.createManyExisting")
+    expect(textOf(container)).toContain("manager:schueler.createManyRepeated")
+
+    await type("names", "Ada Alt\nLea von Arx")
+    expect(textOf(container)).not.toContain("manager:schueler.createManyDuplicates")
+    await submit()
+    const requestId = expect.any(String)
+    expect(sent(EVENTS.CLASS.CREATE_STUDENT)).toEqual([
+      { displayName: "Ada Alt", firstName: "Ada", lastName: "Alt", classIds: [4], requestId },
+    ])
+    await confirm(11, "Ada", "Alt")
+    expect(sent(EVENTS.CLASS.CREATE_STUDENT)[1]).toEqual(
+      { displayName: "Lea von Arx", firstName: "Lea", lastName: "von Arx", classIds: [4], requestId },
+    )
+    await confirm(12, "Lea", "von Arx")
+    expect(toast.success).not.toHaveBeenCalled()
+    expect(textOf(container)).not.toContain("manager:schueler.pinTitle")
+    expect(textOf(container)).toContain("manager:schueler.createManyDone=2")
+    // The sorted list comes from the server.
+    expect(sent(EVENTS.CLASS.LIST_ALL_STUDENTS)).toHaveLength(2)
+
+    await clickTestId(container, "schueler-create-many-print")
+    expect(sent(EVENTS.CLASS.GET_PINS)).toEqual([{ classId: 4 }])
+    expect(propsOf(findTestId(container, "print-scope-selected")!).checked).toBe(true)
+    const sheets = allNodes(container).filter((el) =>
+      propsOf(el).className?.startsWith("print-sheet"))
+    expect(sheets.map((sheet) => textOf(sheet))).toEqual([
+      expect.stringContaining("Lea von Arx"),
+      expect.stringContaining("Ada Alt"),
+    ])
+  })
+
+  it("prints the PIN of every created student in one job", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] })
+    const { container, type, submit } = await openList()
+    await type("class", "4")
+    await type("names", "Ada Alt\nLea von Arx")
+    await submit()
+    await confirm(11, "Ada", "Alt")
+    await confirm(12, "Lea", "von Arx")
+    await clickTestId(container, "schueler-create-many-print")
+
+    const sheets = () =>
+      allNodes(container)
+        .filter((el) => propsOf(el).className?.startsWith("print-sheet"))
+        .map((sheet) => textOf(sheet))
+    const printed: string[][] = []
+    Object.assign(window, {
+      print: () => printed.push(sheets()),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    })
+    const printButton = () =>
+      allNodes(container)
+        .filter((el) => el.tagName === "BUTTON" && textOf(el).includes("manager:schueler.printCredentials"))
+        .map(propsOf)
+        .at(-1)!
+    expect(printButton().disabled).toBe(true)
+    await reply(EVENTS.CLASS.PINS_DATA, {
+      classId: 4,
+      pins: [
+        { studentId: 1, pin: "🐶🐭🐹🐰", active: true },
+        { studentId: 11, pin: "🐸🐵🐔🐧", active: true },
+        { studentId: 12, pin: "🦊🐻🐼🐨", active: true },
+      ],
+    })
+    expect(printButton().disabled).toBe(false)
+    await act(async () => printButton().onClick())
+    await act(async () => vi.advanceTimersByTime(100))
+
+    expect(printed).toHaveLength(1)
+    const [lea, ada] = printed[0]!
+    expect(printed[0]).toHaveLength(2)
+    for (const text of ["Lea von Arx", "🦊", "🐻", "🐼", "🐨"]) expect(lea).toContain(text)
+    for (const text of ["Ada Alt", "🐸", "🐵", "🐔", "🐧"]) expect(ada).toContain(text)
+  })
+
+  it("prints nobody instead of the class when the created student left it meanwhile", async () => {
+    const { container, type, submit } = await openList()
+    await type("class", "4")
+    await type("names", "Ada Alt")
+    await submit()
+    await confirm(11, "Ada", "Alt")
+    await clickTestId(container, "schueler-create-many-print")
+
+    // Another tab took the student out of the class. The reconnect loads the new list.
+    await setConnected(false)
+    await setConnected(true)
+    await reply(EVENTS.CLASS.ALL_STUDENTS_DATA, {
+      students: [mia, { ...created(11, "Ada", "Alt", ""), classes: [] }],
+    })
+    await reply(EVENTS.CLASS.PINS_DATA, {
+      classId: 4, pins: [{ studentId: 1, pin: "🐶🐭🐹🐰", active: true }],
+    })
+
+    expect(propsOf(findTestId(container, "print-scope-selected")!).checked).toBe(true)
+    expect(allNodes(container).filter((el) => propsOf(el).className?.startsWith("print-sheet"))).toEqual([])
+    const print = allNodes(container)
+      .filter((el) => el.tagName === "BUTTON" && textOf(el).includes("manager:schueler.printCredentials"))
+      .map(propsOf)
+      .at(-1)!
+    expect(print.disabled).toBe(true)
+    expect(textOf(container)).toContain("manager:schueler.printSelectionEmpty")
+
+    // Only the teacher widens the scope.
+    await act(async () => propsOf(findTestId(container, "print-scope-active")!).onChange({ target: { value: "active" } }))
+    expect(allNodes(container).filter((el) => propsOf(el).className?.startsWith("print-sheet"))).toHaveLength(1)
+  })
+
+  const closeDialog = (container: unknown) =>
+    act(async () => allNodes(container)
+      .filter((el) => el.tagName === "BUTTON" && /common:(cancel|close)/.test(textOf(el)))
+      .map(propsOf)
+      .at(-1)!
+      .onClick())
+
+  it.each([1, 0])("keeps the rest of a list after printing or closing (%i created)", async (count) => {
+    const { container, field, type, submit } = await openList()
+    await type("class", "4")
+    await type("names", "Ada Alt\nBea Neu\nCem Gut")
+    await submit()
+    if (count) await confirm(11, "Ada", "Alt")
+    await reply(EVENTS.CLASS.ERROR, "errors:class.createStudentFailed")
+    const rest = count ? "Bea Neu\nCem Gut" : "Ada Alt\nBea Neu\nCem Gut"
+    expect(field("names").value).toBe(rest)
+
+    if (count) await clickTestId(container, "schueler-create-many-print")
+    await closeDialog(container)
+    expect(findTestId(container, "schueler-create-many-names")).toBeUndefined()
+
+    await clickTestId(container, "schueler-create-many-btn")
+    expect(field("names").value).toBe(rest)
+    expect(field("class").value).toBe("4")
+    await submit()
+    const names = rest.split("\n").map((name) => name.split(" ") as [string, string])
+    for (const [index, name] of names.entries()) await confirm(20 + index, ...name)
+    expect(textOf(container)).toContain("manager:schueler.createManyDone=3")
+
+    // The finished list makes room for the next one.
+    await closeDialog(container)
+    await clickTestId(container, "schueler-create-many-btn")
+    expect(field("names").value).toBe("")
+    expect(textOf(container)).not.toContain("manager:schueler.createManyDone")
+  })
+
+  it("drops the rest of a list only after a confirmation", async () => {
+    const { container, field, type, submit } = await openList()
+    await type("names", "Ada Alt\nBea Neu")
+    expect(findTestId(container, "schueler-create-many-discard")).toBeUndefined()
+    await type("class", "4")
+    await submit()
+    await confirm(11, "Ada", "Alt")
+    await reply(EVENTS.CLASS.ERROR, "errors:class.createStudentFailed")
+
+    await clickTestId(container, "schueler-create-many-discard")
+    expect(field("names").value).toBe("Bea Neu")
+    const confirmButton = allNodes(container)
+      .filter((el) => el.tagName === "BUTTON" && textOf(el).includes("manager:editor.discard"))
+      .map(propsOf)
+      .at(-1)!
+    await act(async () => confirmButton.onClick())
+    expect(field("names").value).toBe("")
+    expect(field("class").disabled).toBe(false)
+    expect(textOf(container)).not.toContain("manager:schueler.createManyDone")
+  })
+
+  it("repeats a student with the same request id when the reply was lost", async () => {
+    const { container, field, type, submit } = await openList()
+    await type("class", "4")
+    await type("names", "Ada Alt\nAda Alt")
+    await submit()
+    // The server stored the first student, but the connection broke before its reply.
+    await setConnected(false)
+    await setConnected(true)
+    await reply(EVENTS.CLASS.ALL_STUDENTS_DATA, {
+      students: [mia, { ...created(11, "Ada", "Alt", ""), classes: [classA] }],
+    })
+    expect(field("names").value).toBe("Ada Alt\nAda Alt")
+    // That is the student being repeated, not a double name to take out.
+    expect(textOf(container)).not.toContain("manager:schueler.createManyExisting")
+
+    await submit()
+    await confirm(11, "Ada", "Alt")
+    await confirm(12, "Ada", "Alt")
+    const ids = sent(EVENTS.CLASS.CREATE_STUDENT).map((payload) => (payload as { requestId: string }).requestId)
+    expect(ids).toHaveLength(3)
+    expect(ids[1]).toBe(ids[0])
+    expect(ids[2]).not.toBe(ids[0])
+    expect(textOf(container)).toContain("manager:schueler.createManyDone=2")
+    await clickTestId(container, "schueler-create-many-print")
+    const sheets = allNodes(container).filter((el) => propsOf(el).className?.startsWith("print-sheet"))
+    expect(sheets).toHaveLength(2)
+  })
+
+  it.each([1, 0])("never moves the rest of a list to another class (%i confirmed)", async (confirmed) => {
+    const { container, field, type, submit } = await openList()
+    await type("class", "4")
+    await type("names", "Ada Alt\nBea Neu")
+    await submit()
+    if (confirmed) await confirm(11, "Ada", "Alt")
+    await setConnected(false)
+    await setConnected(true)
+    const before = sent(EVENTS.CLASS.CREATE_STUDENT).length
+    // Only one other class is still active. It must not become the target.
+    await reply(EVENTS.CLASS.DATA, [{ ...classA, active: false }, { id: 5, name: "5b" }])
+    expect(field("class").value).toBe("4")
+    expect(field("submit").disabled).toBe(true)
+    expect(textOf(container)).toContain("manager:schueler.createManyClassGone")
+    await submit()
+    expect(sent(EVENTS.CLASS.CREATE_STUDENT)).toHaveLength(before)
+
+    await reply(EVENTS.CLASS.DATA, [classA, { id: 5, name: "5b" }])
+    expect(textOf(container)).not.toContain("manager:schueler.createManyClassGone")
+    await submit()
+    expect(sent(EVENTS.CLASS.CREATE_STUDENT).at(-1)).toMatchObject({
+      firstName: confirmed ? "Bea" : "Ada",
+      classIds: [4],
+    })
+  })
+
+  it("prints the created students of a class that is no longer active", async () => {
+    const { container, type, submit } = await openList()
+    await type("class", "4")
+    await type("names", "Ada Alt\nBea Neu")
+    await submit()
+    await confirm(11, "Ada", "Alt")
+    await reply(EVENTS.CLASS.ERROR, "errors:class.createStudentFailed")
+    await reply(EVENTS.CLASS.DATA, [{ ...classA, active: false }, { id: 5, name: "5b" }])
+    await clickTestId(container, "schueler-create-many-print")
+    expect(sent(EVENTS.CLASS.GET_PINS)).toEqual([{ classId: 4 }])
+  })
+
+  it.each(["error", "disconnect"])("keeps the names that were not created after an %s", async (reason) => {
+    const { container, field, type, submit } = await openList()
+    await type("class", "4")
+    await type("names", "Ada Alt\nBea Neu\nCem Gut")
+    await submit()
+    await confirm(11, "Ada", "Alt")
+    if (reason === "error") await reply(EVENTS.CLASS.ERROR, "errors:class.createStudentFailed")
+    else await setConnected(false)
+
+    expect(field("names").value).toBe("Bea Neu\nCem Gut")
+    expect(textOf(container)).toContain("manager:schueler.createManyDone=1")
+    expect(sent(EVENTS.CLASS.CREATE_STUDENT)).toHaveLength(2)
+    await setConnected(true)
+    await submit()
+    await confirm(12, "Bea", "Neu")
+    await confirm(13, "Cem", "Gut")
+    expect(textOf(container)).toContain("manager:schueler.createManyDone=3")
+  })
+
+  it("takes 40 names at once and refuses 41", async () => {
+    const { container, field, type } = await openList()
+    await type("class", "4")
+    const names = Array.from({ length: 41 }, (_, i) => `Kind ${i}`)
+    await type("names", names.slice(1).join("\n"))
+    expect(field("submit").disabled).toBe(false)
+    await type("names", names.join("\n"))
+    expect(field("submit").disabled).toBe(true)
+    expect(textOf(container)).toContain("manager:schueler.createManyTooMany=41")
+  })
+
+  it("offers the classes of the last student again and drops a deleted one", async () => {
+    const container = await mount(<ConfigSchueler />)
+    await reply(EVENTS.CLASS.DATA, [classA, { id: 5, name: "5b" }])
+    const boxes = () =>
+      allNodes(container)
+        .filter((el) => el.tagName === "INPUT" && propsOf(el).type === "checkbox")
+        .map((el) => propsOf(el))
+    const createOne = async (id: number, firstName: string) => {
+      const input = allNodes(container).find((el) => propsOf(el).id === "schueler-create-first-name")!
+      await act(async () => propsOf(input).onChange({ target: { value: firstName } }))
+      await act(async () =>
+        propsOf(allNodes(container).find((el) => el.tagName === "FORM")!).onSubmit({ preventDefault() {} }))
+      await reply(EVENTS.CLASS.STUDENT_CREATED, {
+        ...created(id, firstName, "", "🐸🐵🐔🐧"),
+        lastName: null,
+      })
+    }
+    await clickTestId(container, "schueler-create-btn")
+    await act(async () => boxes()[0].onChange())
+    await act(async () => boxes()[1].onChange())
+    await createOne(11, "Ada")
+    await reply(EVENTS.CLASS.DATA, [{ id: 5, name: "5b" }])
+    await clickTestId(container, "schueler-create-btn")
+    // The list below the dialog has its own boxes.
+    const inDialog = boxes().slice(-1)
+    expect(inDialog.map((box) => box.checked)).toEqual([true])
+    await createOne(12, "Bea")
+    expect(sent(EVENTS.CLASS.CREATE_STUDENT)).toEqual([
+      expect.objectContaining({ firstName: "Ada", classIds: [4, 5] }),
+      expect.objectContaining({ firstName: "Bea", classIds: [5] }),
+    ])
   })
 })

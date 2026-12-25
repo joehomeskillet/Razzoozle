@@ -15,6 +15,7 @@ import { ConfidenceSelector } from "./answers/ConfidenceSelector"
 import MathematikInput from "./answers/MathematikInput"
 import { MicroLessonViewer } from "./answers/MicroLessonViewer"
 import SentenceBuilderBoard from "./answers/SentenceBuilderBoard"
+import { WordCloudDisplay } from "./answers/WordCloudDisplay"
 import { PyramidPlayerStatus } from "@razzoozle/web/experiences/pyramid/PyramidPlayerStatus"
 
 const catalogs = {
@@ -190,5 +191,51 @@ describe("Spieltexte aus den Locale-Dateien", () => {
     expect(`${deGame.resultTop}${deGame.rank["1"]}`).toBe("Du bist auf dem 1. Platz")
     expect(deGame.pyramid.confidence.submit).not.toContain("sperren")
     expect(deGame.pyramid.confidence.submitted).not.toContain("gesperrt")
+  })
+
+  it("nennt gewonnene und verlorene Pyramidenstufen Stufen, nicht Punkte", async () => {
+    for (const lng of ["de", "en", "es", "fr", "it", "zh"] as const) {
+      const catalog = catalogs[lng].pyramidPlayerStatus
+      const one = "stepDelta_one" in catalog ? catalog.stepDelta_one : catalog.stepDelta_other
+      for (const [delta, signed, template] of [[-1, "-1", one], [2, "+2", catalog.stepDelta_other]] as const) {
+        const html = await renderGame(
+          lng,
+          <PyramidPlayerStatus
+            teamState={{
+              teamId: "red", name: "Rot", rank: 1, score: 1400, step: 4, delta,
+              answeredCount: 0, memberCount: 1,
+            }}
+          />,
+        )
+        const text = fill(template, { delta: signed })
+        expect(/role="status"[^>]*>([^<]*)</.exec(html)?.[1]).toContain(text)
+        expect(html).not.toContain(fill(catalog.scoreLabel, { score: signed }))
+        // Beside the step, before rank and points.
+        const pill = html.indexOf(`>${text}</span>`)
+        expect(pill).toBeGreaterThan(html.indexOf("pyramid-player-status-step-pill"))
+        expect(pill).toBeLessThan(html.indexOf("pyramid-player-status-rank-pill"))
+      }
+    }
+  })
+
+  it("beugt wordCloud.wordAria nach Anzahl in allen sechs Sprachen", async () => {
+    const words = [
+      { text: "Schnee", count: 1 },
+      { text: "Eis", count: 3 },
+    ]
+    for (const lng of ["de", "en", "es", "fr", "it", "zh"] as const) {
+      const html = await renderGame(lng, <WordCloudDisplay words={words} />)
+      const catalog = catalogs[lng].wordCloud
+      const oneTemplate = "wordAria_one" in catalog ? catalog.wordAria_one : catalog.wordAria_other
+      expect(html).toContain(
+        `aria-label="${fill(oneTemplate, { text: "Schnee", count: "1" })}"`,
+      )
+      expect(html).toContain(
+        `aria-label="${fill(catalog.wordAria_other, { text: "Eis", count: "3" })}"`,
+      )
+    }
+    const deHtml = await renderGame("de", <WordCloudDisplay words={words} />)
+    expect(deHtml).toContain('aria-label="Schnee (1 Nennung)"')
+    expect(deHtml).not.toContain("1 Nennungen")
   })
 })

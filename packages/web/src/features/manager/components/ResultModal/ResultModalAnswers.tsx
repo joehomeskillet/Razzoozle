@@ -1,13 +1,12 @@
 import { isUnscoredQuestionType, MEDIA_TYPES } from "@razzoozle/common/constants"
-import type { QuestionMedia } from "@razzoozle/common/types/game"
+import type { QuestionResult } from "@razzoozle/common/types/game"
+import { decimalPlaces, sliderDefaultStep } from "@razzoozle/common/utils/slider"
 import Markdown from "@razzoozle/web/components/Markdown"
 import Badge from "@razzoozle/web/components/manager/Badge"
 import { answerLabel } from "@razzoozle/web/features/game/utils/answers"
-import {
-  matchAnswer,
-  normalizeText,
-} from "@razzoozle/web/features/game/utils/text-match"
+import { normalizeText } from "@razzoozle/web/features/game/utils/text-match"
 import { useResultModal } from "@razzoozle/web/features/manager/contexts/result-modal-context"
+import { formatResultSolution, resultAnswerOptions } from "@razzoozle/web/features/manager/utils/answerCorrectness"
 import clsx from "clsx"
 import { Check, Clock, Music, Video, X } from "lucide-react"
 import { useTranslation } from "react-i18next"
@@ -19,7 +18,7 @@ interface AnswerRow {
   answerLabel: string | null
 }
 
-const MediaPreview = ({ media }: { media?: QuestionMedia }) => {
+const MediaPreview = ({ media }: { media?: QuestionResult["media"] }) => {
   if (media?.type === MEDIA_TYPES.IMAGE) {
     return (
       <img
@@ -50,21 +49,24 @@ const MediaPreview = ({ media }: { media?: QuestionMedia }) => {
 }
 
 const ResultModalAnswers = () => {
-  const { questionIndex, questionResult, totalPlayers, answeredCount, maxAnswerCount } = useResultModal()
+  const { questionIndex, questionResult, totalPlayers, answeredCount, isAnswerCorrect } = useResultModal()
   const { t } = useTranslation()
 
   // Clamped: a player who left the roster can still have an answer on record.
   const noAnswerCount = Math.max(0, totalPlayers - answeredCount)
-  // Bars are relative to the longest row, which can be the "no answer" one.
-  const maxRowCount = Math.max(maxAnswerCount, noAnswerCount)
   const isUnscored = isUnscoredQuestionType(questionResult.type)
   const isSlider = questionResult.type === "slider"
   const isTypeAnswer = questionResult.type === "type-answer"
+  const isFreeText =
+    isTypeAnswer || questionResult.type === "word-cloud" || questionResult.type === "brainstorm"
+  const isLesson = questionResult.type === "micro-lesson"
+  const zones = questionResult.type === "drop-pin" ? questionResult.hotspots : undefined
+  const showZones = Boolean(zones?.length && questionResult.media?.url)
+  const solution = formatResultSolution(questionResult)
 
-  // Type-answer: bucket the submitted free-text by its normalized form so
-  // case/diacritic variants collapse into one row, ranked by frequency. Match
-  // status is computed once per bucket via the same util the server scores with.
-  const textBuckets = isTypeAnswer
+  // Bucket the submitted free-text by its normalized form so
+  // case/diacritic variants with the same verdict collapse into one row.
+  const textBuckets = isFreeText
     ? (() => {
         const buckets: Record<
           string,
@@ -76,17 +78,14 @@ const ResultModalAnswers = () => {
             continue
           }
 
-          const key = normalizeText(pa.answerText)
+          const isMatch = !isUnscored && isAnswerCorrect(pa)
+          const key = `${isMatch}:${normalizeText(pa.answerText)}`
 
           if (!buckets[key]) {
             buckets[key] = {
               display: pa.answerText,
               count: 0,
-              isMatch: matchAnswer(
-                pa.answerText,
-                questionResult.acceptedAnswers ?? [],
-                questionResult.matchMode ?? "normalized",
-              ),
+              isMatch,
             }
           }
 
@@ -96,18 +95,21 @@ const ResultModalAnswers = () => {
         return Object.values(buckets).sort((a, b) => b.count - a.count)
       })()
     : []
-  const sliderGuesses = questionResult.playerAnswers
-    .map((pa) => pa.answerId)
-    .filter((v): v is number => v !== null)
-  const sliderAvg = sliderGuesses.length
-    ? Math.round(
-        sliderGuesses.reduce((s, v) => s + v, 0) / sliderGuesses.length,
-      )
-    : null
+  const sliderGuesses = isSlider
+    ? questionResult.playerAnswers.map((pa) => pa.answerId).filter((v): v is number => v !== null)
+    : []
+  let sliderAvg: number | null = null
+  if (sliderGuesses.length) {
+    const { min = 0, max = 0, step = sliderDefaultStep(min, max) } = questionResult
+    // Keep two more places than the grid to show means between selectable values.
+    const places = Math.max(decimalPlaces(min), decimalPlaces(step)) + 2
+    const mean = sliderGuesses.reduce((sum, value) => sum + value, 0) / sliderGuesses.length
+    sliderAvg = places > 100 ? mean : Number(mean.toFixed(places))
+  }
   const unit = questionResult.unit ? ` ${questionResult.unit}` : ""
 
   const rows: AnswerRow[] = [
-    ...(questionResult.answers ?? []).map((label, ai) => ({
+    ...(solution || showZones || isFreeText || isLesson ? [] : resultAnswerOptions(questionResult, t) ?? []).map((label, ai) => ({
       label,
       count: questionResult.playerAnswers.filter(
         // Multiple-select stores the selected set in answerIds; choice/boolean/
@@ -124,6 +126,7 @@ const ResultModalAnswers = () => {
       answerLabel: null,
     },
   ]
+  const maxRowCount = Math.max(...rows.map((row) => row.count))
 
   return (
     <div className={clsx("flex flex-col border-b border-[var(--line)]", questionResult.media && "md:flex-row")}>
@@ -133,7 +136,7 @@ const ResultModalAnswers = () => {
           questionResult.media && "md:w-66 md:flex-col md:justify-center md:border-r md:border-b-0 md:py-4",
         )}
       >
-        <MediaPreview media={questionResult.media} />
+        {!showZones && <MediaPreview media={questionResult.media} />}
         <div className="flex items-center gap-1.5 text-xs text-ink-medium">
           <Clock className="size-3.5" />
           <span>
@@ -148,31 +151,33 @@ const ResultModalAnswers = () => {
           <Markdown>{questionResult.question}</Markdown>
         </p>
 
-        {isTypeAnswer ? (
+        {isFreeText ? (
           <div className="flex flex-col gap-2">
             {/* Accepted answers legend */}
-            <div className="mb-2 flex flex-wrap gap-2">
-              {(questionResult.acceptedAnswers ?? []).map((a) => (
-                <Badge
-                  key={a}
-                  className="bg-status-online-bg text-status-online-text"
-                >
-                  {a}
-                </Badge>
-              ))}
-            </div>
+            {isTypeAnswer && (
+              <div className="mb-2 flex flex-wrap gap-2">
+                {(questionResult.acceptedAnswers ?? []).map((a) => (
+                  <Badge
+                    key={a}
+                    className="bg-status-online-bg text-status-online-text"
+                  >
+                    {a}
+                  </Badge>
+                ))}
+              </div>
+            )}
 
             {/* Submitted answers, ranked by frequency */}
             {textBuckets.map(({ display, count, isMatch }) => (
               <div
-                key={display}
+                key={`${isMatch}:${display}`}
                 className="flex items-center gap-3 rounded-lg border border-[var(--line)] px-3 py-2"
               >
-                {isMatch ? (
+                {!isUnscored && (isMatch ? (
                   <Check className="size-5 shrink-0 rounded-full bg-status-online-bg p-0.5 text-status-online-text" />
                 ) : (
                   <X className="size-5 shrink-0 rounded-full bg-status-offline-bg p-0.5 text-status-offline-text" />
-                )}
+                ))}
                 <span className="min-w-0 flex-1 truncate text-sm font-medium text-[var(--ink)]">
                   {display}
                 </span>
@@ -188,6 +193,11 @@ const ResultModalAnswers = () => {
                 <span className="text-sm font-semibold">{noAnswerCount}</span>
               </div>
             )}
+          </div>
+        ) : isLesson ? (
+          <div className="flex flex-col gap-1 text-sm text-ink-medium">
+            <p>{t("game:microLesson.done")} ({answeredCount})</p>
+            <p>{t("manager:result.noAnswer")} ({noAnswerCount})</p>
           </div>
         ) : isSlider ? (
           <div className="flex flex-col gap-1 text-sm">
@@ -208,6 +218,36 @@ const ResultModalAnswers = () => {
                 noAnswer: noAnswerCount,
               })}
             </div>
+          </div>
+        ) : solution || showZones ? (
+          <div className="flex flex-col gap-1 text-sm">
+            {solution && (
+              <p className="break-words font-semibold text-ink">
+                {t("manager:result.slider.correctAnswer")} {solution}
+              </p>
+            )}
+            {showZones && (
+              <figure>
+                <figcaption className="mb-1 font-semibold text-ink">{t("game:dropPin.reveal")}</figcaption>
+                <div className={clsx("relative overflow-hidden rounded-lg", questionResult.hotspotSpace === "image"
+                  ? "w-fit max-w-full"
+                  : "aspect-video w-full max-w-sm bg-surface-2")}>
+                  <img
+                    src={questionResult.media?.url}
+                    alt={t("game:dropPin.correctLocation")}
+                    className={questionResult.hotspotSpace === "image" ? "block max-h-56 w-auto max-w-full" : "h-full w-full object-contain"}
+                  />
+                  {zones?.map(({ x, y, w, h }, i) => (
+                    <div key={i} className="absolute border-3 border-status-online-text" style={{
+                      left: `${x * 100}%`, top: `${y * 100}%`, width: `${w * 100}%`, height: `${h * 100}%`,
+                    }} />
+                  ))}
+                </div>
+              </figure>
+            )}
+            {noAnswerCount > 0 && (
+              <p className="text-ink-medium">{t("manager:result.noAnswer")} ({noAnswerCount})</p>
+            )}
           </div>
         ) : (
           rows.map((row, i) => {

@@ -17,7 +17,7 @@ mod achievement_awards;
 mod recap;
 pub use achievement_awards::*;
 
-fn is_scored_question(question: &Question) -> bool {
+pub fn is_scored_question(question: &Question) -> bool {
     question.practice != Some(true)
         && !question
             .r#type
@@ -99,6 +99,7 @@ impl std::error::Error for GameError {}
 pub struct Answer {
     pub answer_input: AnswerInput,
     pub response_time_ms: i64,
+    pub opaque_item_ids: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -368,6 +369,7 @@ impl GameState {
             Answer {
                 answer_input,
                 response_time_ms,
+                opaque_item_ids: false,
             },
         );
         self.answer_order.push(client_id.to_string());
@@ -459,6 +461,7 @@ impl GameState {
             results.push(RoundResult {
                 client_id: player.client_id.clone(),
                 correct,
+                partial: !correct && base_factor > 0.0,
                 points,
                 streak: player.streak,
                 first_correct,
@@ -476,8 +479,9 @@ impl GameState {
         let player_answers: Vec<razzoozle_protocol::results_display::PlayerAnswerRecord> = self
             .players
             .iter()
-            .filter(|p| p.is_bot != Some(true))
-            .map(|p| {
+            .zip(&results)
+            .filter(|(p, _)| p.is_bot != Some(true))
+            .map(|(p, result)| {
                 let a = self.current_answers.get(&p.client_id);
                 razzoozle_protocol::results_display::PlayerAnswerRecord {
                     player_name: p.username.clone(),
@@ -485,6 +489,7 @@ impl GameState {
                     answer_ids: a.and_then(|ans| ans.answer_input.answer_keys.clone()),
                     answer_text: a.and_then(|ans| ans.answer_input.answer_text.clone()),
                     response_ms: a.map(|ans| ans.response_time_ms as i32),
+                    correct: result.answered.then_some(result.correct),
                 }
             })
             .collect();
@@ -865,7 +870,7 @@ impl GameState {
             display_order: self.current_display_order.clone(),
             media: question.media.clone(),
             cooldown: question.cooldown,
-            submitted_by: question.submitted_by.clone(),
+            submitted_by: None,
         }
     }
 }

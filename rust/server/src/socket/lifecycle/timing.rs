@@ -11,47 +11,53 @@ pub(crate) fn now_ms() -> i64 {
 /// currently in, but ONLY when the game is actually in `expected_phase` — e.g.
 /// skip/revealAnswer only act during a live SELECT_ANSWER window, matching
 /// node's `if (!this.answerWindowOpen) return`. Returns whether it fired.
+#[cfg(test)]
 pub fn request_abort(game_ref: &Arc<Mutex<Game>>, expected_phase: GamePhase) -> bool {
     game_ref.lock().unwrap().abort_phase(expected_phase)
 }
 
-async fn wait_abortable(seconds: i32, abort: Arc<Notify>) {
-    tokio::select! {
-        _ = abort.notified() => {}
-        _ = tokio::time::sleep(Duration::from_secs(seconds.max(0) as u64)) => {}
-    }
-}
-
-/// Suspend until the game is no longer paused (mirrors Node waitWhilePaused).
-/// CRITICAL: read paused and clone Notify under ONE lock scope to avoid lost wakeup.
-pub(crate) async fn wait_while_paused(game_ref: &Arc<Mutex<Game>>) {
-    loop {
-        let (paused, pause_notify) = {
-            let game = game_ref.lock().unwrap();
-            (game.paused, game.pause_resume.clone())
-        };
-        if !paused {
-            break;
-        }
-        pause_notify.notified().await;
-    }
-}
-
-/// Auto or manual dwell: ALWAYS honour pause loops first, then wait for dwell timeout.
+/// Return true for a manual advance. A pause stops the auto deadline, so the
+/// class sees the rest of the screen time after it.
 pub(crate) async fn dwell_auto_or_manual(
     game_ref: &Arc<Mutex<Game>>,
-    manual_secs: i32,
     auto_secs: i32,
     abort: Arc<Notify>,
-) {
-    // BOTH paths wait for pause to clear first
-    wait_while_paused(game_ref).await;
+) -> bool {
+    use tokio::time::Instant;
 
-    // Then dwell (manual or auto timeout)
-    let seconds = if game_ref.lock().unwrap().auto_mode {
-        auto_secs
-    } else {
-        manual_secs
-    };
-    wait_abortable(seconds, abort).await;
+    let changed = game_ref.lock().unwrap().pause_resume.clone();
+    let mut deadline: Option<Instant> = None;
+    let mut paused_since = None;
+    loop {
+        let wake = changed.notified();
+        let (paused, auto) = {
+            let game = game_ref.lock().unwrap();
+            (game.paused, game.auto_mode)
+        };
+        if !auto {
+            deadline = None;
+        }
+        let now = Instant::now();
+        if paused {
+            paused_since.get_or_insert(now);
+        } else if let Some(since) = paused_since.take() {
+            deadline = deadline.map(|deadline| deadline + (now - since));
+        }
+        if !paused && auto {
+            deadline.get_or_insert(now + Duration::from_secs(auto_secs.max(0) as u64));
+            if deadline.is_some_and(|deadline| deadline <= now) {
+                return false;
+            }
+        }
+        tokio::select! {
+            _ = abort.notified() => return true,
+            _ = wake => {}
+            _ = async {
+                match deadline.filter(|_| !paused) {
+                    Some(deadline) => tokio::time::sleep_until(deadline).await,
+                    None => std::future::pending().await,
+                }
+            } => {}
+        }
+    }
 }

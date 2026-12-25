@@ -97,7 +97,7 @@ const cards = () =>
 
 beforeEach(() => {
   setupDom()
-  Object.assign(document, { documentElement: {} })
+  Object.assign(document, { documentElement: { style: {} } })
   vi.stubGlobal("location", { hash: "" })
   Object.assign(window, { location })
   useManagerStore.getState().reset()
@@ -118,6 +118,22 @@ const places = (): Record<string, { at: string; bobs: boolean }> =>
         card["data-username"],
         { at: `${p.style.top} ${p.style.left}`, bobs: card.className === "lobby-bob" },
       ]
+    }),
+  )
+
+/** Side-column grid cell per player name, plus whether the avatar bobs. */
+const sidePlaces = (): Record<string, { cell: string; bobs: boolean }> =>
+  Object.fromEntries(
+    findAll((p) => Boolean(p.style?.gridColumnStart && p.style?.gridRowStart)).flatMap((p) => {
+      const card = p.children?.props
+      if (!card?.["data-username"]) return []
+      return [[
+        card["data-username"],
+        {
+          cell: `${card["data-side"]}:${p.style.gridRowStart}:${p.style.gridColumnStart}`,
+          bobs: card.className === "lobby-bob",
+        },
+      ]]
     }),
   )
 
@@ -144,20 +160,52 @@ describe("lobby places", () => {
     expect(places()["Kid 3"]).toEqual(before["Kid 3"])
   })
 
-  it("moves a stacked player into the first place that becomes free", () => {
-    snapshot(...Array.from({ length: 22 }, (_, i) => player(i + 1)))
-    const before = places()
+  it("bobs all 20 floating avatars up to the 20-player threshold", () => {
+    snapshot(...Array.from({ length: 20 }, (_, i) => player(i + 1)))
+    const entries = Object.values(places())
+    expect(entries).toHaveLength(20)
+    expect(entries.map((p) => p.bobs)).not.toContain(false)
+  })
+
+  it("switches to quiet side columns at 21 players and stays latched when dropping back to 20", () => {
+    snapshot(...Array.from({ length: 20 }, (_, i) => player(i + 1)))
+    expect(Object.keys(places())).toHaveLength(20)
+    expect(Object.keys(sidePlaces())).toHaveLength(0)
+
+    fire(EVENTS.MANAGER.NEW_PLAYER, player(21))
+    expect(Object.keys(places())).toHaveLength(0)
+    const at21 = sidePlaces()
+    expect(Object.keys(at21)).toHaveLength(21)
+    expect(Object.values(at21).every((p) => !p.bobs)).toBe(true)
+
+    fire(EVENTS.MANAGER.REMOVE_PLAYER, "player-21")
+    expect(Object.keys(places())).toHaveLength(0)
+    expect(Object.keys(sidePlaces())).toHaveLength(20)
+  })
+
+  it("keeps side-column players in their cells when someone leaves and reuses the freed cell", () => {
+    snapshot(...Array.from({ length: 24 }, (_, i) => player(i + 1)))
+    const before = sidePlaces()
+    expect(Object.keys(before)).toHaveLength(24)
 
     fire(EVENTS.MANAGER.REMOVE_PLAYER, "player-5")
     const { "Kid 5": free, ...others } = before
-    expect(places()).toEqual({ ...others, "Kid 21": free })
+    expect(sidePlaces()).toEqual(others)
+
+    fire(EVENTS.MANAGER.NEW_PLAYER, player(25))
+    expect(sidePlaces()["Kid 25"]).toEqual(free)
   })
 
-  it("bobs only the avatars that have a place of their own", () => {
-    snapshot(...Array.from({ length: 22 }, (_, i) => player(i + 1)))
-    const bobbing = Object.values(places()).map((p) => p.bobs)
-    expect(bobbing.slice(0, 20)).not.toContain(false)
-    expect(bobbing.slice(20)).toEqual([false, false])
+  it("shows + n from 37 players and moves an overflow player into a freed visible slot", () => {
+    snapshot(...Array.from({ length: 38 }, (_, i) => player(i + 1)))
+    const before = sidePlaces()
+    expect(Object.keys(before)).toHaveLength(35)
+    expect(hasText("+ 3")).toBe(true)
+
+    fire(EVENTS.MANAGER.REMOVE_PLAYER, "player-5")
+    const { "Kid 5": free, ...rest } = before
+    expect(sidePlaces()).toEqual({ ...rest, "Kid 36": free })
+    expect(hasText("+ 2")).toBe(true)
   })
 })
 

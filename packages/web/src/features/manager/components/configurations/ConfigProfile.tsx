@@ -1,5 +1,10 @@
 import { EVENTS } from "@razzoozle/common/constants"
 import type { AIProviderConfig } from "@razzoozle/common/types/ai"
+import {
+  hasMinPasswordLength,
+  PASSWORD_MIN_LENGTH,
+} from "@razzoozle/common/validators/auth"
+import AlertDialog from "@razzoozle/web/components/AlertDialog"
 import Button from "@razzoozle/web/components/Button"
 import Input from "@razzoozle/web/components/Input"
 import Loader from "@razzoozle/web/components/Loader"
@@ -159,6 +164,13 @@ const ConfigProfile = () => {
       return
     }
 
+    if (!hasMinPasswordLength(newPassword)) {
+      toast.error(
+        t("manager:users.passwordTooShort"),
+      )
+      return
+    }
+
     if (newPassword !== confirmPassword) {
       toast.error(
         t("manager:profile.changePassword.mismatch"),
@@ -181,6 +193,10 @@ const ConfigProfile = () => {
         if (response.status === 403) {
           toast.error(
             t("manager:profile.changePassword.wrongCurrent"),
+          )
+        } else if (response.status === 400) {
+          toast.error(
+            t("manager:users.passwordTooShort"),
           )
         } else {
           toast.error(
@@ -257,8 +273,9 @@ const ConfigProfile = () => {
               type="password"
               autoComplete="new-password"
               variant="sm"
+              minLength={PASSWORD_MIN_LENGTH}
               value={newPassword}
-              placeholder={t("manager:passwordPlaceholder")}
+              placeholder={t("manager:users.passwordPlaceholder")}
               onChange={(e) => setNewPassword(e.target.value)}
               className="mt-1 min-h-11 w-full sm:min-h-0 sm:w-72"
             />
@@ -276,6 +293,7 @@ const ConfigProfile = () => {
               type="password"
               autoComplete="new-password"
               variant="sm"
+              minLength={PASSWORD_MIN_LENGTH}
               value={confirmPassword}
               placeholder={t("manager:passwordPlaceholder")}
               onChange={(e) => setConfirmPassword(e.target.value)}
@@ -393,18 +411,26 @@ const ConfigProfile = () => {
                       {t("manager:ai.saveKey")}
                     </Button>
                     {configured && (
-                      <Button
-                        type="button"
-                        variant="secondary"
-                        size="sm"
-                        className="min-h-11 sm:min-h-0"
-                        onClick={() => void changeKey(provider.id)}
-                        disabled={keyControlsDisabled}
-                        aria-describedby={keyControlsDescription}
-                      >
-                        <Trash2 className="size-4" aria-hidden />
-                        {t("manager:profile.aiKeys.remove")}
-                      </Button>
+                      <AlertDialog
+                        trigger={
+                          <Button
+                            type="button"
+                            variant="secondary"
+                            size="sm"
+                            className="min-h-11 sm:min-h-0"
+                            disabled={keyControlsDisabled}
+                            aria-describedby={keyControlsDescription}
+                          >
+                            <Trash2 className="size-4" aria-hidden />
+                            {t("manager:profile.aiKeys.remove")}
+                          </Button>
+                        }
+                        title={t("manager:profile.aiKeys.removeConfirmTitle", { label: provider.label })}
+                        description={t("manager:profile.aiKeys.removeConfirmDescription", { label: provider.label })}
+                        confirmLabel={t("manager:profile.aiKeys.remove")}
+                        confirmDisabled={keyControlsDisabled}
+                        onConfirm={() => void changeKey(provider.id)}
+                      />
                     )}
                   </div>
                 </SubGroup>

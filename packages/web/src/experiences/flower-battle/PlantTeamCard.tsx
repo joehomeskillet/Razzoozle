@@ -15,6 +15,7 @@ import { Bug, CloudRain, Sun, Umbrella, type LucideIcon } from "lucide-react"
 import { useTranslation } from "react-i18next"
 
 import { TEAMS, type Team } from "@razzoozle/common/constants"
+import { getThemeTokenCssVar } from "@razzoozle/common/theme-tokens"
 import { teamDot, teamKeyFromName } from "@razzoozle/web/features/game/utils/teams"
 
 import type {
@@ -50,9 +51,8 @@ interface EffectIconMeta {
 /**
  * Icon + zugaenglicher Name je Effekt — je Effekt konstant. Bewusst ohne
  * Farbcodierung: spiegelt die neutrale Statusdarstellung, die
- * FlowerPowerupStatusIcons und die Presenter-`powerupLegend` fuer dieselben
- * Effekte bereits verwenden (Unterscheidung per Icon + Name, nicht per
- * Farbe).
+ * FlowerPowerupStatusIcons fuer dieselben Effekte bereits verwendet
+ * (Unterscheidung per Icon + Name, nicht per Farbe).
  */
 const EFFECT_ICON_META: Record<FlowerBattleActiveEffect, EffectIconMeta> = {
   umbrella_shield: {
@@ -214,7 +214,7 @@ export const PlantTeamCard = ({
         percent: safePercent,
         defaultValue: `Team ${displayName} — ${safeStage} von ${safeStageTarget} Fortschritt, ${safePercent} Prozent Sonnenpunkte`,
       })}
-      className="plant-team-card relative isolate w-full min-w-0 rounded-theme bg-[var(--surface-cream)] px-3 py-2.5 text-ink"
+      className="plant-team-card relative isolate w-full min-w-0 rounded-theme bg-surface-cream px-3 py-2.5 text-ink"
     >
       <div className="flex min-w-0 items-center gap-2">
         <span
@@ -223,14 +223,38 @@ export const PlantTeamCard = ({
           className={`h-2.5 w-2.5 shrink-0 rounded-full ${dotClass}`}
         />
         <span
-          className="min-w-0 flex-1 truncate text-sm font-semibold"
+          className="min-w-0 flex-1 truncate text-sm font-semibold 2xl:text-xl"
           title={displayName}
         >
           {displayName}
         </span>
-        <span className="shrink-0 text-sm font-bold [font-variant-numeric:tabular-nums_slashed-zero]">
+        <span className="shrink-0 text-sm font-bold 2xl:text-xl [font-variant-numeric:tabular-nums_slashed-zero]">
           {`${safeStage}/${safeStageTarget}`}
         </span>
+      </div>
+
+      <div
+        role="progressbar"
+        aria-valuemin={0}
+        aria-valuemax={safeStageTarget}
+        aria-valuenow={safeStage}
+        aria-valuetext={t("flowerBattlePresenter.plantCard.progressAria", {
+          stage: safeStage,
+          target: safeStageTarget,
+          percent: safePercent,
+          defaultValue: `Wachstum ${safeStage} von ${safeStageTarget}, Sonnenpunkte ${safePercent} Prozent`,
+        })}
+        data-testid="plant-team-card-progress"
+        data-progress-percent={growthPercent}
+        data-sun-percent={safePercent}
+        className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full 2xl:h-2.5"
+        style={{ backgroundColor: getThemeTokenCssVar("--surface-muted") }}
+      >
+        <div
+          aria-hidden="true"
+          className={`h-full rounded-full ${dotClass}`}
+          style={{ width: `${growthPercent}%` }}
+        />
       </div>
 
       {/*
@@ -260,14 +284,14 @@ export const PlantTeamCard = ({
               data-effect-kind={effect}
               className="inline-flex shrink-0 items-center justify-center text-ink-subtle"
             >
-              <Icon aria-hidden="true" className="size-3.5" />
+              <Icon aria-hidden="true" className="size-3.5 2xl:size-5" />
             </span>
           )
         })}
       </div>
 
-      <div className="mt-1.5 flex min-w-0 items-center justify-between gap-2 text-xs">
-        <span className="min-w-0 truncate text-[var(--ink-muted)]">
+      <div className="mt-1.5 flex min-w-0 items-center justify-between gap-2 text-xs 2xl:text-lg">
+        <span className="min-w-0 truncate text-ink-muted">
           {t("flowerBattlePresenter.sunPoints.label", {
             defaultValue: "Sonnenpunkte",
           })}
@@ -278,29 +302,6 @@ export const PlantTeamCard = ({
         >
           {`${safePercent} %`}
         </span>
-      </div>
-
-      <div
-        role="progressbar"
-        aria-valuemin={0}
-        aria-valuemax={safeStageTarget}
-        aria-valuenow={safeStage}
-        aria-valuetext={t("flowerBattlePresenter.plantCard.progressAria", {
-          stage: safeStage,
-          target: safeStageTarget,
-          percent: safePercent,
-          defaultValue: `Wachstum ${safeStage} von ${safeStageTarget}, Sonnenpunkte ${safePercent} Prozent`,
-        })}
-        data-testid="plant-team-card-progress"
-        data-progress-percent={growthPercent}
-        data-sun-percent={safePercent}
-        className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-[var(--surface-muted)]"
-      >
-        <div
-          aria-hidden="true"
-          className={`h-full rounded-full ${dotClass}`}
-          style={{ width: `${growthPercent}%` }}
-        />
       </div>
     </div>
   )

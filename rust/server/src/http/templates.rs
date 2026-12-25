@@ -172,16 +172,24 @@ fn list_templates_in_dir(dir: &std::path::Path) -> Vec<TemplateMeta> {
 pub async fn handle_get_template(
     Path(id): Path<String>,
 ) -> Result<Json<TemplateFull>, (StatusCode, String)> {
-    safe_asset_id(&id).map_err(|e| (StatusCode::BAD_REQUEST, e))?;
-    let path = templates_dir().join(format!("{}.json", id));
+    get_template_in_dir(&templates_dir(), &id).map(Json)
+}
+
+fn get_template_in_dir(
+    dir: &std::path::Path,
+    id: &str,
+) -> Result<TemplateFull, (StatusCode, String)> {
+    safe_asset_id(id).map_err(|e| (StatusCode::BAD_REQUEST, e))?;
+    let path = dir.join(format!("{}.json", id));
     let v = load_template_file(&path)
         .ok_or_else(|| (StatusCode::NOT_FOUND, "Template not found".to_string()))?;
 
-    let questions = v
+    let mut questions = v
         .get("questions")
         .and_then(|q| q.as_array())
         .cloned()
         .unwrap_or_default();
+    strip_submitters(&mut questions);
 
     let full = TemplateFull {
         id: v
@@ -216,7 +224,7 @@ pub async fn handle_get_template(
         question_count: questions.len(),
         questions,
     };
-    Ok(Json(full))
+    Ok(full)
 }
 
 pub async fn handle_create_template(
@@ -271,6 +279,12 @@ fn validate_template_questions(
     Ok(())
 }
 
+fn strip_submitters(questions: &mut [Value]) {
+    for question in questions.iter_mut().filter_map(Value::as_object_mut) {
+        question.remove("submittedBy");
+    }
+}
+
 /// Validated, normalized questions of a stored template, ready to persist as a quiz.
 fn quiz_questions_from_template(template: &Value) -> Result<Value, (StatusCode, String)> {
     let mut questions = template
@@ -288,6 +302,7 @@ fn quiz_questions_from_template(template: &Value) -> Result<Value, (StatusCode, 
         &mut questions,
         crate::socket::validation::normalize_question_for_read,
     )?;
+    strip_submitters(&mut questions);
     Ok(Value::Array(questions))
 }
 
@@ -299,6 +314,7 @@ fn create_template_in_dir(
         &mut body.questions,
         crate::socket::validation::validate_and_normalize_question,
     )?;
+    strip_submitters(&mut body.questions);
 
     // Generate ID from name
     if body.name.trim().is_empty() {
@@ -321,36 +337,20 @@ fn create_template_in_dir(
     });
 
     // Atomic write: tmp + rename
-    fs::create_dir_all(dir).map_err(|e| {
-        (
-            StatusCode::INTERNAL_SERVER_ERROR,
-            format!("Failed to create templates directory: {e}"),
-        )
-    })?;
+    fs::create_dir_all(dir)
+        .map_err(|e| super::internal_error("Failed to create templates directory", e))?;
 
     let tmp_path = dir.join(format!("{}.json.tmp", id));
     let final_path = dir.join(format!("{}.json", id));
 
-    let json_str = serde_json::to_string_pretty(&template).map_err(|e| {
-        (
-            StatusCode::INTERNAL_SERVER_ERROR,
-            format!("Failed to serialize template: {e}"),
-        )
-    })?;
+    let json_str = serde_json::to_string_pretty(&template)
+        .map_err(|e| super::internal_error("Failed to serialize template", e))?;
 
-    fs::write(&tmp_path, json_str).map_err(|e| {
-        (
-            StatusCode::INTERNAL_SERVER_ERROR,
-            format!("Failed to write template: {e}"),
-        )
-    })?;
+    fs::write(&tmp_path, json_str)
+        .map_err(|e| super::internal_error("Failed to write template", e))?;
 
-    fs::rename(&tmp_path, &final_path).map_err(|e| {
-        (
-            StatusCode::INTERNAL_SERVER_ERROR,
-            format!("Failed to rename template file: {e}"),
-        )
-    })?;
+    fs::rename(&tmp_path, &final_path)
+        .map_err(|e| super::internal_error("Failed to rename template file", e))?;
 
     let full = TemplateFull {
         id,
@@ -397,6 +397,7 @@ fn update_template_in_dir(
         &mut body.questions,
         crate::socket::validation::validate_and_normalize_question,
     )?;
+    strip_submitters(&mut body.questions);
 
     // Build updated template object
     let template = serde_json::json!({
@@ -411,26 +412,14 @@ fn update_template_in_dir(
     // Atomic write: tmp + rename
     let tmp_path = path.with_file_name(format!("{}.json.tmp", id));
 
-    let json_str = serde_json::to_string_pretty(&template).map_err(|e| {
-        (
-            StatusCode::INTERNAL_SERVER_ERROR,
-            format!("Failed to serialize template: {e}"),
-        )
-    })?;
+    let json_str = serde_json::to_string_pretty(&template)
+        .map_err(|e| super::internal_error("Failed to serialize template", e))?;
 
-    fs::write(&tmp_path, json_str).map_err(|e| {
-        (
-            StatusCode::INTERNAL_SERVER_ERROR,
-            format!("Failed to write template: {e}"),
-        )
-    })?;
+    fs::write(&tmp_path, json_str)
+        .map_err(|e| super::internal_error("Failed to write template", e))?;
 
-    fs::rename(&tmp_path, &path).map_err(|e| {
-        (
-            StatusCode::INTERNAL_SERVER_ERROR,
-            format!("Failed to rename template file: {e}"),
-        )
-    })?;
+    fs::rename(&tmp_path, &path)
+        .map_err(|e| super::internal_error("Failed to rename template file", e))?;
 
     let full = TemplateFull {
         id,
@@ -459,9 +448,10 @@ pub async fn handle_delete_template(
     let path = templates_dir().join(format!("{}.json", id));
 
     fs::remove_file(&path).map_err(|e| {
+        tracing::warn!(%e, "Template not found or could not be deleted");
         (
             StatusCode::NOT_FOUND,
-            format!("Template not found or could not be deleted: {e}"),
+            "Template not found or could not be deleted".to_string(),
         )
     })?;
 
@@ -560,6 +550,62 @@ mod tests {
     use socketioxide::SocketIo;
     use std::sync::Arc;
     use tokio::sync::RwLock;
+
+    #[test]
+    fn publicly_read_templates_omit_submitter_names() {
+        let dir = tempfile::tempdir().unwrap();
+        let question = serde_json::json!({
+            "question": "Which city?", "submittedBy": "Private submitter"
+        });
+        let path = dir.path().join("sample.json");
+        let template = serde_json::json!({"id":"sample", "questions":[question]});
+        std::fs::write(&path, template.to_string()).unwrap();
+
+        let response = super::get_template_in_dir(dir.path(), "sample").unwrap();
+        assert_eq!(
+            response.questions,
+            vec![serde_json::json!({"question": "Which city?"})],
+        );
+        assert_eq!(load_template_file(&path).unwrap(), template);
+    }
+
+    #[test]
+    fn template_writes_and_quiz_creation_strip_submitter_names() {
+        let dir = tempfile::tempdir().unwrap();
+        let question = serde_json::json!({
+            "question": "Which city?", "type": "choice",
+            "answers": ["Paris", "Bern"], "solutions": [0], "time": 20, "cooldown": 5,
+            "submittedBy": "Private submitter"
+        });
+        let body = || TemplateWriteBody {
+            name: "Cities".into(),
+            category: "custom".into(),
+            description: String::new(),
+            tags: vec![],
+            questions: vec![question.clone()],
+        };
+        let created = super::create_template_in_dir(dir.path(), body()).unwrap().1;
+        let path = dir.path().join(format!("{}.json", created.id));
+        let stored_on_create = load_template_file(&path).unwrap();
+        let updated =
+            super::update_template_in_dir(dir.path(), created.id.clone(), body()).unwrap();
+        let stored_on_update = load_template_file(&path).unwrap();
+        let quiz = super::quiz_questions_from_template(&serde_json::json!({
+            "questions": [question],
+        }))
+        .unwrap();
+
+        for question in [
+            &created.questions[0],
+            &stored_on_create["questions"][0],
+            &updated.questions[0],
+            &stored_on_update["questions"][0],
+            &quiz[0],
+        ] {
+            assert_eq!(question["question"], "Which city?");
+            assert!(question.get("submittedBy").is_none());
+        }
+    }
 
     // ── Helper: create a HeaderMap with no authorization ─────────────────────
     fn empty_headers() -> HeaderMap {

@@ -15,7 +15,9 @@ import { useMemo, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 
 import CreateStudentDialog from "./CreateStudentDialog"
+import CreateStudentsDialog from "./CreateStudentsDialog"
 import PinDialog from "./PinDialog"
+import PrintCredentialsDialog from "./PrintCredentialsDialog"
 import PrintCredentialsTrigger from "./PrintCredentialsTrigger"
 import StudentList from "./StudentList"
 import {
@@ -29,6 +31,11 @@ type ClassMembership = "all" | "partial" | "none"
 const ConfigSchueler = () => {
   const bulkSettleRef = useRef<() => void>(() => {})
   const [isCreateDialogOpen, setIsCreateDialogOpen] = useState(false)
+  const [isCreateManyOpen, setIsCreateManyOpen] = useState(false)
+  const [printBatch, setPrintBatch] = useState<{
+    classId: number
+    studentIds: Set<number>
+  } | null>(null)
   const {
     allStudents,
     filteredStudents,
@@ -52,6 +59,7 @@ const ConfigSchueler = () => {
     clearFirstNameError,
     dismissCreateForm,
     handleCreateStudent,
+    handleCreateStudents,
     handleShowPin,
     handleRegenPin,
     handleDeleteStudent,
@@ -370,6 +378,30 @@ const ConfigSchueler = () => {
         onCreate={handleCreateStudent}
       />
 
+      <CreateStudentsDialog
+        open={isCreateManyOpen}
+        classes={filteredActiveClasses}
+        students={allStudents}
+        disabled={createPending || !isConnected}
+        onClose={() => setIsCreateManyOpen(false)}
+        onCreate={handleCreateStudents}
+        onPrint={(classId, studentIds) => {
+          setIsCreateManyOpen(false)
+          setPrintBatch({ classId, studentIds: new Set(studentIds) })
+        }}
+      />
+
+      {printBatch && (
+        <PrintCredentialsDialog
+          open
+          onOpenChange={() => setPrintBatch(null)}
+          students={allStudents}
+          classes={classes.filter((c) => c.id === printBatch.classId)}
+          selectedIds={printBatch.studentIds}
+          initialScope="selected"
+        />
+      )}
+
       <PinDialog
         data={pinView}
         onClose={clearPinView}
@@ -546,6 +578,19 @@ const ConfigSchueler = () => {
     <ActionFooterCompact
       instanceId="schueler"
       actions={[
+        {
+          key: "schueler-create-many",
+          iconName: "Import",
+          intent: "secondary",
+          testId: "schueler-create-many-btn",
+          label: t("manager:schueler.createMany"),
+          onClick: () => setIsCreateManyOpen(true),
+          popup: {
+            hasPopup: "dialog",
+            controls: "create-students-dialog",
+            expanded: isCreateManyOpen,
+          },
+        },
         {
           key: "schueler-create",
           iconName: "Create",

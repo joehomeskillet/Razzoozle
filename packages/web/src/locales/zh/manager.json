@@ -124,7 +124,7 @@
     "deleteConfirm": "删除“{{name}}”的结果？此操作无法撤销。",
     "deleted": "结果已删除",
     "noAnswer": "无答案",
-    "none": "暂无结果，完成一局游戏即可在此查看报告",
+    "none": "完成第一局游戏后，你可以在这里看到排行榜和所有答案。",
     "emptyHeadline": "暂无结果",
     "open": "打开“{{name}}”的结果",
     "paginationOf": " / ",
@@ -137,10 +137,12 @@
     "stats": {
       "correctAnswers": "正确答案",
       "playersAnswered": "已作答玩家",
-      "avgResponseTime": "平均作答"
+      "avgResponseTime": "平均作答",
+      "median": "中位数 {{value}}"
     },
     "table": {
       "answered": "已作答",
+      "answer": "答案",
       "correct": " 正确",
       "correctIncorrect": "正确 / 错误",
       "incorrect": " 错误",
@@ -148,7 +150,7 @@
       "points": "分数",
       "totalPoints": "总分",
       "rank": "排名",
-      "questionNo": "题目",
+      "questionNo": "序号",
       "question": "题目",
       "responseMs": "作答时间（毫秒）",
       "yes": "是",
@@ -177,7 +179,7 @@
     },
     "export": {
       "csv": "导出为 CSV",
-      "done": "CSV 已下载",
+      "done": "文件已下载",
       "json": "导出为 JSON"
     },
     "intro": "查看过往游戏并分享结果。",
@@ -195,11 +197,11 @@
     "ki": "AI",
     "results": "结果",
     "design": "设计",
-    "satellite": "卫星屏",
+    "satellite": "显示屏",
     "submissions": "建议",
     "media": "媒体",
     "gamemode": "模式",
-    "achievements": "成就",
+    "achievements": "奖杯",
     "running": "进行中的游戏",
     "dev": "开发",
     "klassen": "班级",
@@ -296,7 +298,7 @@
     "searchPlaceholder": "搜索媒体 …",
     "noResults": "无匹配媒体",
     "noResultsHint": "请调整搜索条件或筛选条件。",
-    "tooLarge": "文件太大",
+    "tooLarge": "{{name}}：文件太大",
     "uploadFailed": "上传失败",
     "filters": {
       "all": "全部",
@@ -347,7 +349,7 @@
   "catalog": {
     "title": "题目题库",
     "intro": "收集可复用的题目，并将它们插入任意测验。",
-    "empty": "题库中还没有题目。",
+    "empty": "把好题目保存在这里，方便随时插入任何测验。",
     "emptyHeadline": "题库为空",
     "addManual": "创建新题目",
     "saveToCatalog": "保存到题库",
@@ -436,7 +438,7 @@
     "save": "保存",
     "saved": "AI 设置已保存",
     "generate": {
-      "title": "使用 AI 生成",
+      "title": "用 AI 创建题目",
       "topic": "主题",
       "topicPlaceholder": "例如：瑞士地理",
       "fromTopic": "根据主题生成题目",
@@ -485,7 +487,7 @@
   },
   "satellite": {
     "title": "卫星显示屏",
-    "description": "将树莓派或投影仪电脑作为大屏幕接入。卫星屏会在大屏幕上显示主持人视图（大厅、题目、结果），而你只需用手机操控整局游戏。聚会时无需笔记本电脑。",
+    "description": "将树莓派或投影仪电脑作为大屏幕接入。卫星屏会在大屏幕上显示主持人视图（等候室、题目、结果），而你只需用手机操控整局游戏。聚会时无需笔记本电脑。",
     "howto": "在投影仪上打开此网址，或扫描二维码。然后在下方输入屏幕上显示的配对码。",
     "codePlaceholder": "ABC123",
     "codeLabel": "配对码",
@@ -507,7 +509,7 @@
     "button": "机器人（模拟）",
     "count": "数量",
     "add": "添加",
-    "windowHint": "在大厅或题目之间添加机器人"
+    "windowHint": "在等候室或题目之间添加机器人"
   },
   "lowLatency": {
     "title": "低延迟健康状况",
@@ -569,7 +571,6 @@
     "branding": "品牌",
     "appTitle": "应用标题",
     "logo": "徽标",
-    "backgrounds": "背景",
     "uiColors": "界面颜色",
     "colors": {
       "primary": "主色",
@@ -580,7 +581,6 @@
     "answerColors": "答案颜色",
     "contrastNote": "对比度会自动调整，以保证清晰易读。",
     "showFooter": "显示页脚",
-    "scrim": "调暗背景（{{value}}%）",
     "tokens": {
       "teamsTiers": {
         "title": "队伍和等级"
@@ -647,7 +647,7 @@
       "color": "背景颜色",
       "mode": {
         "animated": "动画",
-        "wallpaper": "壁纸"
+        "none": "无背景"
       },
       "title": "动画背景",
       "toggle": "切换动画",
@@ -724,7 +724,7 @@
       "technology": "科技",
       "other": "其他"
     },
-    "submitLinkUnavailable": "暂不可用 — 你的个人链接即将激活。",
+    "submitLinkUnavailable": "你的个人提交链接不可用。",
     "intro": "审核提交的题目并予以通过。",
     "approved": "建议已批准",
     "rejected": "建议已拒绝",
@@ -732,6 +732,8 @@
   },
   "selectQuizz": {
     "copySoloLink": "复制单人链接",
+    "copyStudyLink": "复制学习链接",
+    "studyLinkHint": "学习链接：计分作业未结束或现场游戏进行时，孩子们看不到答案。",
     "meta": {
       "questions": "题目",
       "questions_one": "{{count}} 道题目",
@@ -750,7 +752,7 @@
     "intro": "选择一个测验并开始游戏。",
     "optionsTitle": "游戏选项",
     "applyOptions": "应用选项",
-    "optionsActivateHint": "打开等候厅后，设置即会生效。",
+    "optionsActivateHint": "打开等候室后，设置即会生效。",
     "discardChangesDialog": {
       "title": "放弃更改？",
       "description": "你修改了尚未应用的选项。要保存它们吗？",
@@ -788,7 +790,7 @@
       "previewPlaceholder": "预览即将推出",
       "teamsRequiredHint": "此模式在至少两个队伍时效果最佳。",
       "skippedQuestions": "此模式无法使用 {{count}} 个问题，将被跳过",
-      "lockedHint": "已锁定 — 请在“模式”标签页的“体验模式”中启用。"
+      "lockedHint": "已锁定。管理员可在“模式”标签页中启用体验模式。"
     }
   },
   "gameMode": {
@@ -798,23 +800,23 @@
     "teamModeEnabled": "团队模式已启用",
     "teamModeDisabled": "团队模式已禁用",
     "lowLatency": "低延迟模式",
-    "lowLatencyDescription": "为快速游戏优化时序：时钟同步、答题确认和受限的排行榜更新。同时为主持人显示延迟状态面板。",
+    "lowLatencyDescription": "在 Wi-Fi 较慢时让倒计时保持同步。你还能看到当前的连接速度。",
     "lowLatencyEnabled": "低延迟模式已启用",
     "lowLatencyDisabled": "低延迟模式已禁用",
     "klassenTitle": "班级模式",
-    "klassenDescription": "启用班级模式，学生可以从教师管理的学生目录加入。",
+    "klassenDescription": "学生用你班级名单里的名字加入。",
     "klassenMode": "班级模式可用",
     "klassenEnabled": "班级模式已启用",
     "klassenDisabled": "班级模式已禁用",
     "endScreenTitle": "结束画面选项",
     "endScreenDescription": "选择教师可用的结束画面选项。",
     "endScreenModesUpdated": "结束画面选项已更新",
-    "lobbyTitle": "大厅锁定",
-    "lobbyDescription": "启用后，新玩家无法再加入大厅。现有玩家及其重新连接不受影响。",
-    "lobbyLocked": "锁定大厅",
-    "lobbyUnlocked": "大厅已解锁",
-    "randomizeAnswersTitle": "答案顺序",
-    "randomizeAnswersDescription": "随机打乱每个问题的答案选项顺序，同时保持规范索引以供评分。",
+    "lobbyTitle": "锁定等候室",
+    "lobbyDescription": "新的孩子无法再加入。已经加入的会留在里面。",
+    "lobbyLocked": "等候室已锁定",
+    "lobbyUnlocked": "等候室已开放",
+    "randomizeAnswersTitle": "打乱答案顺序",
+    "randomizeAnswersDescription": "答案会按随机顺序显示。计分方式保持不变。",
     "randomizeAnswersEnabled": "答案将被打乱",
     "randomizeAnswersDisabled": "答案顺序固定",
     "scoringTitle": "评分",
@@ -832,8 +834,7 @@
       "scoring": "评分",
       "school": "学校",
       "endScreen": "结束画面",
-      "experience": "体验模式",
-      "flowerBattle": "花朵大战"
+      "experience": "体验模式"
     },
     "endScreenModeDescription": {
       "full": "在游戏结束时显示完整排行榜。",
@@ -842,14 +843,13 @@
     },
     "endScreenMinOneActive": "至少一个结束画面选项必须保持激活。",
     "experienceModesTitle": "体验模式",
-    "experienceModesDescription": "解锁可在「游戏模式」标签页中选择的其他呈现模式。问题仅显示在玩家设备上。",
+    "experienceModesDescription": "解锁更多游戏世界。之后题目只会显示在孩子们的设备上。",
     "experienceModesEnabled": "体验模式已启用",
     "experienceModesDisabled": "体验模式已禁用",
     "flowerBattle": {
       "name": "花朵大战",
       "description": "各队通过答对问题让植物成长——率先达到目标等级的队伍赢得本轮。",
       "recommendedParticipants": "建议：至少两个队伍（与金字塔攀登相同）。",
-      "backgroundHint": "花园背景会为每局游戏自动、确定性地生成——无需手动选择。",
       "targetLevel": {
         "label": "目标等级",
         "description": "队伍获胜需要达到的成长等级。"
@@ -876,8 +876,8 @@
     "intro": "设定对局如何进行以及如何计分。"
   },
   "achievementsConfig": {
-    "title": "配置成就",
-    "hint": "启用或禁用徽章，自定义其名称和描述，并调整数值阈值。",
+    "title": "奖杯",
+    "hint": "开启或关闭奖杯，并调整名称、说明和分数。",
     "enabled": "已启用",
     "name": "名称",
     "description": "描述",
@@ -888,8 +888,8 @@
     "saved": "已保存",
     "reset": "重置为默认值",
     "resetDone": "已重置为默认值",
-    "resetTitle": "重置成就？",
-    "resetDescription": "阈值将恢复为默认值，已停用的成就将重新启用。已保存的自定义名称、描述和奖励分数将保留。未保存的编辑将被丢弃。更改将保存。",
+    "resetTitle": "重置奖杯？",
+    "resetDescription": "阈值将恢复为默认值，已停用的奖杯将重新启用。已保存的自定义名称、描述和奖励分数将保留。未保存的编辑将被丢弃。更改将保存。",
     "thresholdHint": {
       "lastPercent": "时间窗口的最后百分比",
       "maxMs": "最长答题时间（毫秒）",
@@ -919,7 +919,7 @@
     "pin": "PIN {{pin}}",
     "playerCount": "{{count}} 名玩家",
     "phase": {
-      "lobby": "等候厅",
+      "lobby": "等候室",
       "running": "进行中"
     },
     "hostOffline": "主持人离线",
@@ -1006,6 +1006,7 @@
     "loadFailed": "无法加载用户",
     "invalidInput": "需要用户名和密码",
     "createFailed": "创建失败",
+    "usernameTaken": "此用户名已被使用。",
     "networkError": "网络错误",
     "usernameLabel": "用户名",
     "passwordLabel": "密码",
@@ -1056,7 +1057,8 @@
     "bulkFailed": "批量操作失败",
     "searchPlaceholder": "按用户名搜索 …",
     "usernamePlaceholder": "例如 max.mustermann",
-    "passwordPlaceholder": "至少 6 个字符"
+    "passwordPlaceholder": "至少 6 个字符",
+    "passwordTooShort": "密码至少需要 6 个字符"
   },
   "profile": {
     "clearInputs": "清空输入",
@@ -1088,18 +1090,35 @@
       "emptyHeadline": "无外部提供商",
       "empty": "管理员尚未设置任何外部 AI 提供商。",
       "remove": "移除",
-      "unavailable": "此实例尚未配置个人密钥。你无需进行任何操作。"
+      "unavailable": "此实例尚未配置个人密钥。你无需进行任何操作。",
+      "removeConfirmTitle": "要移除“{{label}}”的密钥吗？",
+      "removeConfirmDescription": "你为“{{label}}”保存的 API 密钥将被删除，且无法恢复。"
     },
     "welcome": "欢迎"
   },
   "schueler": {
     "title": "学生管理",
-    "description": "跨班级管理学生，一览他们的游戏成绩。",
+    "description": "跨班级管理学生，并打印他们的登录信息。",
     "empty": "还没有学生",
     "emptyHint": "使用“创建学生”添加第一名学生。",
     "create": "创建学生",
     "createTitle": "创建学生",
     "createDescription": "创建一名新学生，并可选择立即将其分配到一个或多个班级。",
+    "createMany": "添加多名学生",
+    "createManyNames": "每行一个姓名",
+    "createManyHint": "例如“Mia Muster”。第一个词是名字。最多 {{max}} 个姓名。",
+    "createManyTooMany": "共有 {{count}} 个姓名。一次最多 {{max}} 个。",
+    "createManyPreview": "预览（{{count}}）",
+    "createManyDuplicates": "重复的姓名：{{count}}。添加学生前请检查。",
+    "createManyRepeated": "列表中重复",
+    "createManyExisting": "已在班级中",
+    "createManySaving": "正在添加学生…",
+    "createManyDone": "已添加学生：{{count}}。",
+    "createManyRest": "其余姓名仍在输入框中。",
+    "createManyClassGone": "班级“{{name}}”已不可用。请重新启用，或放弃其余姓名。",
+    "createManyDiscard": "放弃其余姓名",
+    "createManyDiscardTitle": "要放弃其余姓名吗？",
+    "createManyDiscardDescription": "尚未添加的姓名：{{count}}。它们将从输入框中删除。已添加的学生会保留。",
     "firstNamePlaceholder": "名",
     "firstNameInvalid": "请输入 UTF-8 编码下长度为 1 至 255 字节的名字。",
     "lastNamePlaceholder": "姓",
@@ -1147,6 +1166,7 @@
     "printScopeActiveOnly": "仅启用中的学生",
     "printScopeAll": "全部学生",
     "printScopeSelected": "当前所选",
+    "printSelectionEmpty": "你选择的学生都不在这个班级中。不会打印任何内容。",
     "printNoClass": "请先将学生分配到班级",
     "printFormatSheets": "单人纸张",
     "printFormatSummary": "教师汇总单",

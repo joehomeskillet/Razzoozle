@@ -1,6 +1,6 @@
 /**
  * TrophyGallery — shows all achievements grouped by tier.
- * Unlocked badges are shown as full-colour <AchievementMedal size="lg"> medallions
+ * Unlocked badges are shown as full-colour <AchievementBadge size="lg"> medallions
  * with a count badge. Locked badges are greyed/desaturated. Disabled achievements
  * (manager config) are hidden entirely.
  * Reads the {id: count} map persisted by Result.tsx in localStorage.
@@ -8,15 +8,15 @@
  */
 
 import type { MergedAchievement } from "@razzoozle/common/achievements"
-import AchievementMedal from "@razzoozle/web/features/game/components/AchievementMedal"
+import AchievementBadge from "@razzoozle/web/features/game/achievements/AchievementBadge"
 import {
   ACHIEVEMENT_META,
   TIER_GRADIENT,
-  TIER_RING,
   TIER_TEXT,
   TIER_ORDER,
   getAchievementDisplay,
   loadAchievementMeta,
+  trophyCardClass,
   type AchievementMeta,
   type AchievementTier,
 } from "@razzoozle/web/features/game/utils/achievements"
@@ -28,7 +28,7 @@ import { useTranslation } from "react-i18next"
 
 const LS_KEY = "rahoot_achievements"
 
-function readStoredAchievements(): Record<string, number> {
+export function readStoredAchievements(): Record<string, number> {
   try {
     const raw = localStorage.getItem(LS_KEY)
     return raw ? JSON.parse(raw) : {}
@@ -66,7 +66,7 @@ const TierSection = ({ tier, metas, counts, mergedList }: TierSectionProps) => {
       <div className="flex items-center gap-2">
         <h3
           className={clsx(
-            "inline-block rounded-full bg-gradient-to-r px-3 py-0.5 text-xs font-bold uppercase tracking-widest",
+            "inline-block rounded-full px-3 py-0.5 text-xs font-bold uppercase tracking-widest",
             TIER_GRADIENT[tier],
             TIER_TEXT[tier],
           )}
@@ -92,36 +92,20 @@ const TierSection = ({ tier, metas, counts, mergedList }: TierSectionProps) => {
           return (
             <div
               key={meta.id}
-              className={clsx(
-                "relative flex flex-col items-center gap-2 rounded-2xl px-3 py-4",
-                unlocked
-                  ? `bg-gradient-to-br ring-2 shadow-lg ${TIER_GRADIENT[tier]} ${TIER_RING[tier]}`
-                  : "border border-[var(--border-hairline)] bg-[var(--surface)]",
-              )}
+              className={clsx(trophyCardClass(unlocked ? tier : undefined), "gap-2 px-2 py-4 text-xs")}
               aria-label={`${display.name}${unlocked ? `, ${count}×` : `, ${t("game:locked")}`}`}
             >
               {/* Medallion — only the medal fades when locked, so the text stays readable */}
-              <div className={clsx(!unlocked && "opacity-50 grayscale")}>
-                <AchievementMedal id={meta.id} tier={tier} size="lg" />
-              </div>
-
-              {/* Badge name */}
-              <p
-                className={clsx(
-                  "text-center text-xs font-bold leading-tight",
-                  unlocked ? TIER_TEXT[tier] : "text-field-ink",
-                )}
-              >
-                {display.name}
-              </p>
+              <AchievementBadge
+                id={meta.id}
+                tier={tier}
+                size="lg"
+                label={display.name}
+                locked={!unlocked}
+              />
 
               {/* Description — says how to earn it, so it is never cut off */}
-              <p
-                className={clsx(
-                  "text-center text-xs leading-snug break-words",
-                  unlocked ? TIER_TEXT[tier] : "text-field-ink/70",
-                )}
-              >
+              <p className="text-center leading-snug text-field-ink/70 wrap-anywhere">
                 {display.description}
               </p>
 
@@ -186,7 +170,7 @@ const TrophyGallery = () => {
       aria-label={t("game:achievements.gallery.title", "Trophäen")}
       className="mx-auto w-full max-w-3xl space-y-8 py-6"
     >
-      <header className="flex items-baseline gap-3">
+      <header className="flex flex-wrap items-baseline gap-3">
         <h2 className="text-2xl font-extrabold text-[color:var(--color-field-ink)]">
           {t("game:achievements.gallery.title", "Trophäen")}
         </h2>

@@ -101,7 +101,7 @@ test.beforeAll(async () => {
                   index: 0, canDelete: true, onClick: noop, onDuplicate: noop, onDelete: noop, onMove: noop,
                 }),
               ),
-              stage: h(LanguageSwitcher),
+              stage: h(Fragment, null, h(LanguageSwitcher), h(Button, { disabled: true }, "Bühne gesperrt")),
             }
             window.renderConsoleHover = async (panel) => {
               await i18n.changeLanguage("de")
@@ -252,6 +252,21 @@ test("H04/H05/H06/H07/H09/H30: control states and hover channels stay distinct",
   await expect(active).toHaveCSS("background-color", await token(active, "--accent-tint"))
 })
 
+test("disabled primary actions are quiet grey in the console and unchanged on the stage", async ({ page }) => {
+  await open(page, "controls")
+  for (const name of ["primary", "Fieldset-gesperrt", "Dock gesperrt"]) {
+    const button = page.getByRole("button", { name, exact: true })
+    await expect(button).toHaveCSS("background-color", await token(button, "--surface-3"))
+    await expect(button).toHaveCSS("color", await token(button, "--ink-medium"))
+    await expect(button).toHaveCSS("opacity", "1")
+    await expect(button).toHaveCSS("border-top-width", "0px")
+  }
+  await open(page, "stage")
+  const stage = page.getByRole("button", { name: "Bühne gesperrt" })
+  await expect(stage).toHaveCSS("background-color", await token(stage, "--color-primary"))
+  await expect(stage).toHaveCSS("opacity", "0.6")
+})
+
 test("H06: the stage language switch uses its own hover surface", async ({ page }) => {
   await open(page, "stage")
   await hoverSurface(page.getByRole("combobox"), "--color-field-cream")
@@ -273,6 +288,11 @@ test("H08: passive media metadata leaves the card and its actions stable", async
   const details = card.getByRole("button", { name: deManager.media.details })
   const bounds = await card.boundingBox()
   const imageBounds = await image.boundingBox()
+  // The border surrounds the whole tile, and the picture is never cropped.
+  await expect(card).toHaveCSS("border-top-width", "2px")
+  expect(imageBounds!.x).toBeGreaterThanOrEqual(bounds!.x + 2)
+  expect(imageBounds!.y).toBeGreaterThanOrEqual(bounds!.y + 2)
+  await expect(image).toHaveCSS("object-fit", "contain")
   const detailsFill = await background(details)
   await card.getByText("Beispiel.png", { exact: false }).hover()
   await image.evaluate((el) => Promise.all(el.getAnimations().map((animation) => animation.finished)))

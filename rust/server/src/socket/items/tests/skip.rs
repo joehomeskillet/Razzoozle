@@ -294,6 +294,49 @@ async fn wire_skip_consumes_inventory_and_marks_only_current_question() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn skip_counts_as_answered_for_the_team() {
+    let (client, io, socket, server) = PollingSocketClient::connect().await;
+    let (registry, game_ref, game_id, token) = setup_game("client-a").await;
+    {
+        let mut game = game_ref.lock().unwrap();
+        game.players[0].id = socket.id.to_string();
+        game.add_player("other-socket".into(), "client-b".into(), "Bob".into(), None)
+            .unwrap();
+        game.players[1].team_id = Some("red".into());
+        game.engine.players[1].team_id = Some("red".into());
+    }
+    register(
+        &socket,
+        HandlerCtx {
+            registry,
+            io,
+            client_id: "client-a".into(),
+            db_pool: None,
+            session_token: None,
+            satellite_token: None,
+            user_cache: Arc::new(RwLock::new(None)),
+        },
+    );
+    client
+        .emit(
+            constants::player::ITEM_APPLY,
+            serde_json::json!({"gameId": game_id, "questionIndex": 0, "itemId": "skip", "playerToken": token}),
+        )
+        .await;
+
+    let events = client.poll_events().await;
+    let status = events
+        .iter()
+        .find(|(event, _)| event == constants::player::PYRAMID_STATUS)
+        .map(|(_, status)| status)
+        .unwrap_or_else(|| panic!("a skip must refresh the team counter; events={events:?}"));
+    assert_eq!(status["answeredCount"], 1);
+    assert_eq!(status["memberCount"], 2);
+    assert_eq!(status["itemCounts"]["skip"], 0);
+    server.abort();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn skip_blocks_answer_and_reconnect_reports_already_answered() {
     let (client, io, socket, server) = PollingSocketClient::connect().await;
     let (registry, game_ref, game_id, token) = setup_game("client-a").await;

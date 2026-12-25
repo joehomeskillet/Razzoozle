@@ -13,8 +13,8 @@ Wo Code und SDD auseinanderlaufen, steht das hier explizit dabei
 > `flower-battle-v3-engine-gameplay.md` (Z.81-84) behauptet, `layer-event-banner`
 > sei "nie befüllt … das Event-Banner läuft komplett über DOM". Das Modul
 > `packages/web/src/experiences/flower-battle/rendering/eventBanner.ts`
-> existiert im Code aber längst, mit eigenem Test
-> (`rendering/__tests__/eventBanner.test.ts`). **Regel für diese Doku und jede
+> existierte im Code aber längst, mit eigenem Test (es wurde als ungenutzt am
+> 25.12.2026 entfernt). **Regel für diese Doku und jede
 > Folge-Session: Code ist die Wahrheit, SDDs sind nur Vergleichsfolie.**
 
 Zielgruppe: eine **neue Session**, die den Auftrag hat, Flower-Battle so zu

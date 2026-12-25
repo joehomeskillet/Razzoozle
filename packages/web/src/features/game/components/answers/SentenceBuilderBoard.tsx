@@ -52,21 +52,21 @@ export default function SentenceBuilderBoard({
   const isComplete = value.bank.length === 0
 
   return (
-    <div className="mx-auto mb-4 flex w-full max-w-4xl flex-col gap-[var(--game-space-3)] px-4">
+    <div className="mx-auto mb-2 flex w-full max-w-4xl flex-col gap-2 px-4 sm:mb-4 sm:gap-[var(--game-space-3)]">
       {/* Placed/answer area */}
       <div
         className={clsx(
-          "flex min-h-[64px] flex-wrap content-start items-center gap-2 rounded-[var(--radius-theme)] border border-dashed border-[var(--border-hairline)] p-4 shadow-[var(--shadow-flat)]",
+          "flex min-h-[52px] flex-wrap content-start items-center gap-2 rounded-[var(--radius-theme)] border border-dashed border-[var(--border-hairline)] p-2.5 shadow-[var(--shadow-flat)] sm:min-h-[64px] sm:p-4",
           feedback == null
-            ? "bg-[var(--surface)]"
+            ? disabled ? "bg-surface-3 text-ink-muted" : "bg-surface text-ink-subtle"
             : feedback.correct
-              ? "bg-[var(--state-correct)]"
-              : "bg-[var(--state-wrong)]",
+              ? "bg-state-correct text-state-correct-text"
+              : "bg-state-wrong text-state-wrong-text",
         )}
         {...(isSolo && { "data-testid": "solo-sentence-builder-answer-bar" })}
       >
         {value.placed.length === 0 ? (
-          <p className={clsx("text-sm", feedback ? "text-answer-text" : "text-[color:var(--game-fg)]/60")}>
+          <p className="text-sm">
             {feedback
               ? t("game:reveal.noAnswer")
               : t("game:sentenceBuilder.tapHint", {
@@ -74,7 +74,7 @@ export default function SentenceBuilderBoard({
                 })}
           </p>
         ) : (
-          value.placed.map((chip, idx) => (
+          value.placed.map((chip) => (
             <button
               key={chip.id}
               type="button"
@@ -82,10 +82,10 @@ export default function SentenceBuilderBoard({
               disabled={disabled}
               {...(isSolo && { "data-testid": `solo-sentence-builder-placed-${chip.id}` })}
               className={clsx(
-                "inline-flex min-h-11 items-center rounded-[var(--radius-theme)] border border-[var(--border-hairline)] px-4 py-3 text-base font-medium md:text-lg",
-                ANSWERS_COLORS[idx % ANSWERS_COLORS.length],
-                !disabled && PRESS_FEEDBACK,
-                disabled && "cursor-not-allowed",
+                "inline-flex min-h-11 min-w-11 items-center justify-center rounded-theme border border-hairline px-3 py-2 text-base font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-primary sm:px-4 sm:py-3 md:text-lg",
+                disabled
+                  ? "cursor-not-allowed bg-surface-3 text-ink-muted"
+                  : [ANSWERS_COLORS[chip.originalIndex % ANSWERS_COLORS.length], PRESS_FEEDBACK],
               )}
               aria-label={t("game:sentenceBuilder.removeChunk", {
                 defaultValue: "Remove {{chunk}}",
@@ -100,13 +100,13 @@ export default function SentenceBuilderBoard({
 
       {/* Word bank */}
       <div
-        className={clsx(ANSWER_TILE_SURFACE, "p-4")}
+        className={clsx(ANSWER_TILE_SURFACE, "p-2.5 sm:p-4")}
         {...(isSolo && { "data-testid": "solo-sentence-builder-bank" })}
       >
-        <p className="mb-2 text-sm font-semibold text-[color:var(--game-fg)]">
+        <p className="mb-1.5 text-sm font-semibold text-[color:var(--game-fg)] sm:mb-2">
           {t("game:sentenceBuilder.wordBank", {
             defaultValue: "Word bank",
-          })}
+          })} ({value.bank.length})
         </p>
         <div className="flex flex-wrap gap-2">
           {value.bank.map((chip) => (
@@ -117,10 +117,10 @@ export default function SentenceBuilderBoard({
               disabled={disabled}
               data-testid={isSolo ? `solo-sentence-builder-bank-${chip.id}` : `sentence-chunk-${chip.originalIndex}`}
               className={clsx(
-                "inline-flex min-h-11 items-center rounded-[var(--radius-theme)] border border-[var(--border-hairline)] px-4 py-3 text-base font-medium md:text-lg",
-                ANSWERS_COLORS[chip.originalIndex % ANSWERS_COLORS.length],
-                !disabled && PRESS_FEEDBACK,
-                disabled && "cursor-not-allowed opacity-40 grayscale",
+                "inline-flex min-h-11 min-w-11 items-center justify-center rounded-theme border border-hairline px-3 py-2 text-base font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-primary sm:px-4 sm:py-3 md:text-lg",
+                disabled
+                  ? "cursor-not-allowed bg-surface-3 text-ink-muted"
+                  : [ANSWERS_COLORS[chip.originalIndex % ANSWERS_COLORS.length], PRESS_FEEDBACK],
               )}
               aria-label={t("game:sentenceBuilder.addChunk", {
                 defaultValue: "Add {{chunk}}",

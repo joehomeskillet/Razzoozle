@@ -181,20 +181,12 @@ fn register_submit_question(socket: &SocketRef, ctx: HandlerCtx) {
                     }
                     .ok();
                 };
-                // Coarse server-wide ceiling FIRST: it has no per-user side effect, whereas
-                // the per-client check below increments the user's counter. Checking the
-                // global ceiling first means tripping it never burns a legit user's personal
-                // 3/60s budget (defense-in-depth against many distinct clients flooding).
-                if !RATE_LIMITER.check_global_submission_rate() {
-                    send_error("errors:submission.rateLimited");
-                    return;
-                }
-
-                // Per-client throttle keyed by the DURABLE clientId so a reconnect does NOT
-                // reset the quota (socket.id changed on every reconnect → trivial bypass).
-                // Uses dedicated submission rate limit (3/60s per client), NOT the shared
-                // solo-quiz limiter (120/min).
-                if !RATE_LIMITER.check_submission_rate(&ctx.client_id) {
+                // Keyed by the DURABLE clientId so a reconnect does NOT reset the quota
+                // (socket.id changed on every reconnect → trivial bypass). REST uses the
+                // same budget, see http::submit.
+                // The prefix keeps a self-chosen clientId out of the "ip:" budgets of REST.
+                let client = format!("client:{}", ctx.client_id);
+                if !RATE_LIMITER.check_public_submission_rate(&client) {
                     send_error("errors:submission.rateLimited");
                     return;
                 }
@@ -214,7 +206,28 @@ fn register_submit_question(socket: &SocketRef, ctx: HandlerCtx) {
                     }
                 };
 
-                match db::accept_public_submission(&ctx.db_pool, &id, None, || {
+                // The link of a teacher names the owner. An unknown link must not fall
+                // back to a submission without an owner, which only admins see. Only a
+                // missing field is a guest: the form leaves it out without a link.
+                let owner_id = match payload.get("token") {
+                    None => None,
+                    Some(token) => {
+                        let token = token.as_str().unwrap_or_default();
+                        match db::users::owner_by_submit_token(&ctx.db_pool, token).await {
+                            Ok(Some(owner_id)) => Some(owner_id),
+                            Ok(None) => {
+                                send_error("errors:submission.unknownLink");
+                                return;
+                            }
+                            Err(_) => {
+                                send_error("errors:submission.saveFailed");
+                                return;
+                            }
+                        }
+                    }
+                };
+
+                match db::accept_public_submission(&ctx.db_pool, &id, owner_id, || {
                     validate_submission(&payload)
                 })
                 .await
@@ -271,7 +284,139 @@ fn validate_submission(payload: &serde_json::Value) -> Result<db::PublicSubmissi
 
 #[cfg(test)]
 mod tests {
-    use super::submit_question_input_rejected;
+    use super::{register_submit_question, submit_question_input_rejected};
+    use crate::db;
+    use crate::socket::test_support::{connect_with_role, empty_registry, AbortOnDrop};
+    use razzoozle_protocol::constants::manager as events;
+    use serde_json::json;
+
+    fn submission(id: &str, token: Option<serde_json::Value>) -> serde_json::Value {
+        let mut payload = json!({
+            "id": id,
+            "submittedBy": "Anna",
+            "question": {
+                "question": "Was ist zwei plus zwei?",
+                "type": "choice",
+                "answers": ["3", "4"],
+                "solutions": [1],
+                "cooldown": 5,
+                "time": 20
+            }
+        });
+        if let Some(token) = token {
+            payload["token"] = token;
+        }
+        payload
+    }
+
+    /// A link that names no teacher must never fall back to a submission without an owner.
+    #[tokio::test]
+    async fn a_submission_with_an_unknown_link_is_refused() {
+        // No token reaches the store, which has no database here.
+        for (case, token, expected) in [
+            (
+                "unknown",
+                Some(json!("nobody")),
+                "errors:submission.unknownLink",
+            ),
+            ("empty", Some(json!("")), "errors:submission.unknownLink"),
+            ("number", Some(json!(42)), "errors:submission.unknownLink"),
+            ("null", Some(json!(null)), "errors:submission.unknownLink"),
+            ("none", None, "errors:submission.saveFailed"),
+        ] {
+            let (client, socket, ctx, server) = connect_with_role(
+                91_010,
+                "user",
+                &format!("submit-link-{case}"),
+                empty_registry().await,
+            )
+            .await;
+            let _server = AbortOnDrop(server);
+            register_submit_question(&socket, ctx);
+            client
+                .emit(events::SUBMIT_QUESTION, submission("link", token))
+                .await;
+            assert_eq!(
+                client.poll_events().await,
+                vec![(events::SUBMISSION_ERROR.to_string(), json!(expected))],
+                "{case}"
+            );
+        }
+    }
+
+    #[tokio::test]
+    #[ignore = "requires disposable PostgreSQL"]
+    async fn a_submission_over_the_link_reaches_only_that_teacher() {
+        let pool = crate::migrate::tests::disposable_test_pool().await;
+        let db_pool = Some(pool.clone());
+        let run = uuid::Uuid::new_v4().simple().to_string();
+        let mut teachers = Vec::new();
+        for name in ["a", "b"] {
+            let username = format!("link-{name}-{run}");
+            teachers.push(
+                db::users::create_user(&pool, &username, "test-only", "lehrkraft")
+                    .await
+                    .unwrap(),
+            );
+        }
+        let token = db::users::get_submit_token(&db_pool, teachers[0])
+            .await
+            .unwrap();
+
+        let (client, socket, mut ctx, server) =
+            connect_with_role(91_011, "user", &run, empty_registry().await).await;
+        let _server = AbortOnDrop(server);
+        ctx.db_pool = db_pool.clone();
+        register_submit_question(&socket, ctx);
+        let mut replies = Vec::new();
+        for (id, token) in [
+            ("known", json!(token)),
+            ("unknown", json!("nobody")),
+            ("null", json!(null)),
+        ] {
+            client
+                .emit(
+                    events::SUBMIT_QUESTION,
+                    submission(&format!("{id}-{run}"), Some(token)),
+                )
+                .await;
+            replies.extend(
+                client
+                    .poll_events()
+                    .await
+                    .into_iter()
+                    .map(|(event, _)| event),
+            );
+        }
+        let first = db::get_submissions_full(&db_pool, Some(teachers[0])).await;
+        let second = db::get_submissions_full(&db_pool, Some(teachers[1])).await;
+        let stored: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM submissions WHERE id LIKE $1")
+            .bind(format!("%{run}"))
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+
+        sqlx::query("DELETE FROM submissions WHERE owner_id = ANY($1)")
+            .bind(&teachers)
+            .execute(&pool)
+            .await
+            .unwrap();
+        sqlx::query("DELETE FROM users WHERE id = ANY($1)")
+            .bind(&teachers)
+            .execute(&pool)
+            .await
+            .unwrap();
+
+        assert_eq!(
+            replies,
+            [
+                events::SUBMIT_SUCCESS,
+                events::SUBMISSION_ERROR,
+                events::SUBMISSION_ERROR
+            ]
+        );
+        assert_eq!((first.len(), second.len(), stored), (1, 0, 1));
+    }
 
     fn question() -> (serde_json::Value, usize) {
         let question = serde_json::json!({ "question": "Was ist zwei plus zwei?" });

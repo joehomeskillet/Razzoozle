@@ -26,6 +26,7 @@ import type {
   Superlative,
   SuperlativeKey,
 } from "@razzoozle/common/types/game"
+import type { RecapProgress } from "@razzoozle/common/types/game/socket"
 import Avatar from "@razzoozle/web/components/Avatar"
 import Button from "@razzoozle/web/components/Button"
 import {
@@ -67,6 +68,10 @@ interface Props {
   /** Opt OUT of auto-advance (defaults to true → cards advance on their own). */
   autoMode?: boolean
   controls?: boolean
+  /** The host's card. Starting point, and followed unless `onProgress` is set. */
+  progress?: RecapProgress | null
+  /** Host only: reports every change of card or pause, and the end. */
+  onProgress?: (_progress: RecapProgress) => void
 }
 
 // Playful emoji per superlative key — labels themselves live in i18n (du-form).
@@ -86,6 +91,9 @@ const SUPERLATIVE_EMOJI: Record<SuperlativeKey, string> = {
 const DEFAULT_AUTO_MS = 4000
 // Flip out and in takes 0.5 s of this, which leaves 1.5 s to read the final cue.
 const FINAL_CUE_MS = 2000
+// A display that follows the host waits this much longer before it goes on by
+// itself, in case the host's device has dropped out.
+const FOLLOW_GRACE_MS = 3000
 
 /**
  * Formats a superlative's numeric `value` for display.
@@ -139,6 +147,8 @@ const RecapSequence = ({
   autoAdvanceMs = DEFAULT_AUTO_MS,
   autoMode = true,
   controls = true,
+  progress = null,
+  onProgress,
 }: Props) => {
   const { t } = useTranslation()
   const reveal = useReveal()
@@ -175,9 +185,9 @@ const RecapSequence = ({
   // Step state machine: 0..n-1 are the cards, `n` is the final "Podium" cue.
   // Held in one index so click + timer share a single source.
   const total = cards.length
-  const [step, setStep] = useState(0)
+  const [step, setStep] = useState(() => Math.min(progress?.step ?? 0, total))
   // User-controlled pause via the explicit Pause button (WCAG 2.2.2).
-  const [paused, setPaused] = useState(false)
+  const [paused, setPaused] = useState(progress?.paused ?? false)
 
   const isFinalCue = step >= total
   const autoStopped = paused
@@ -196,8 +206,27 @@ const RecapSequence = ({
     if (completedRef.current) return
     completedRef.current = true
     fireFeedback("phase-complete")
+    onProgress?.({ step: total + 1, paused: false })
     onComplete?.()
-  }, [onComplete])
+  }, [onComplete, onProgress, total])
+
+  useEffect(() => {
+    onProgress?.({ step, paused })
+  }, [onProgress, step, paused])
+
+  const followed = onProgress ? null : progress
+  useEffect(() => {
+    if (!followed) return
+    setPaused(followed.paused)
+    if (followed.step > total) {
+      fireComplete()
+    } else if (followed.step !== step) {
+      setStep(followed.step)
+      fireFeedback("progress-small")
+    }
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- only a new report moves the cards, not the own timer.
+  }, [followed])
+  const cardMs = autoAdvanceMs + (followed ? FOLLOW_GRACE_MS : 0)
 
   // Auto-advance through the cards; the final cue holds briefly then completes.
   // Halted while paused; manual advance via the Weiter button / click layer always still works.
@@ -211,7 +240,8 @@ const RecapSequence = ({
     // onComplete so the sequence never dead-ends. A visible "Weiter" button
     // (below) lets the host skip the hold instead of waiting it out.
     if (isFinalCue) {
-      if (!controls) return
+      // Displays have no controls but still hand over to the podium.
+      if (!controls && !(autoMode && onComplete)) return
       const done = setTimeout(fireComplete, FINAL_CUE_MS)
       return () => clearTimeout(done)
     }
@@ -220,7 +250,7 @@ const RecapSequence = ({
     // (Weiter button / click layer) with no timer.
     if (!autoMode) return
     if (autoStopped) return
-    const timer = setTimeout(advance, autoAdvanceMs)
+    const timer = setTimeout(advance, cardMs)
     return () => clearTimeout(timer)
   }, [
     step,
@@ -229,8 +259,9 @@ const RecapSequence = ({
     autoStopped,
     advance,
     autoMode,
-    autoAdvanceMs,
+    cardMs,
     controls,
+    onComplete,
     fireComplete,
   ])
 
@@ -272,7 +303,7 @@ const RecapSequence = ({
       role="region"
       aria-label={awardsTitle}
       aria-live="polite"
-      className="absolute inset-0 z-40 flex w-full flex-col items-center justify-start supports-[justify-content:safe_center]:justify-center-safe gap-6 overflow-y-auto px-6 text-center"
+      className="absolute inset-0 z-40 flex w-full flex-col items-center justify-start gap-2 overflow-hidden text-center [@media(height<34rem)]:overflow-y-auto md:gap-6 md:overflow-y-auto md:px-6 md:supports-[justify-content:safe_center]:justify-center-safe"
     >
       {/* Click-anywhere-to-advance — non-essential enhancement, hidden from AT
           (the Weiter button below is the accessible control). */}
@@ -289,7 +320,7 @@ const RecapSequence = ({
 
       {/* Title + progress */}
       <motion.h2
-        className="relative z-10 text-2xl font-bold text-[color:var(--game-fg)]/90 md:text-3xl"
+        className="relative z-10 mt-auto shrink-0 text-2xl font-bold text-[color:var(--game-fg)]/90 md:mt-0 md:text-3xl [@media(height>=54rem)]:lg:text-5xl"
         variants={reveal.item()}
         initial="hidden"
         animate="visible"
@@ -301,7 +332,7 @@ const RecapSequence = ({
       {/* Perspective container — gives the flipping card depth so the rotateY
           reads as a real 3D turn rather than a flat squash. */}
       <div
-        className="relative z-10 flex w-full items-center justify-center"
+        className="relative z-10 flex min-h-0 w-full touch-pan-y flex-col items-center overflow-y-auto px-6 py-1 last:mb-auto [@media(height<34rem)]:flex-none [@media(height<34rem)]:overflow-visible md:flex-none md:flex-row md:justify-center md:overflow-visible md:p-0 md:last:mb-0"
         style={{ perspective: 1200 }}
       >
         <AnimatePresence mode="wait">
@@ -310,7 +341,7 @@ const RecapSequence = ({
             // on the cream field, not bare floating text.
             <motion.div
               key={`card-${step}`}
-              className="relative flex w-[min(94vw,56rem)] flex-col items-stretch justify-between gap-6 rounded-[var(--radius-theme)] border border-[var(--border-hairline)] bg-white px-8 py-6 text-center shadow-[var(--shadow-flat)] md:flex-row md:gap-8 md:px-12 md:py-8"
+              className="relative my-auto flex w-full max-w-4xl [@media(height>=54rem)]:lg:max-w-7xl [@media(height>=54rem)]:lg:py-14 shrink-0 flex-col items-stretch justify-between gap-2 rounded-theme border border-hairline bg-surface px-4 py-3 text-center shadow-[var(--shadow-flat)] md:flex-row md:gap-8 md:px-12 md:py-8"
               style={{ transformStyle: "preserve-3d", backfaceVisibility: "hidden" }}
               initial={flip.initial}
               animate={flip.animate}
@@ -318,9 +349,9 @@ const RecapSequence = ({
               transition={flipTransition}
             >
               {/* Award side — glyph pulses once, sparkles twinkle in CSS (reduced-motion safe) */}
-              <div className="flex flex-1 flex-col items-center justify-center gap-5 text-center">
+              <div className="flex min-w-0 flex-1 flex-col items-center justify-center gap-2 text-center md:gap-5">
                 <span
-                  className="relative flex size-24 items-center justify-center rounded-full border-4 border-[var(--border-hairline)] bg-white md:size-32"
+                  className="relative flex size-16 items-center justify-center rounded-full border-4 border-hairline bg-surface md:size-32 [@media(height>=54rem)]:lg:size-52"
                   aria-hidden
                 >
                   {!reveal.reduced &&
@@ -345,7 +376,7 @@ const RecapSequence = ({
                     ))}
                   <motion.svg
                     viewBox={ICON_VIEWBOX}
-                    className="text-primary-readable relative size-14 md:size-20"
+                    className="text-primary-readable relative size-9 md:size-20 [@media(height>=54rem)]:lg:size-32"
                     aria-hidden
                     animate={reveal.reduced ? undefined : { scale: [1, 1.08, 1] }}
                     transition={{ duration: 0.6, ease: "easeInOut" }}
@@ -353,7 +384,7 @@ const RecapSequence = ({
                     <path d={ICON_PATHS[current.glyph]} fill="currentColor" />
                   </motion.svg>
                 </span>
-                <p className="text-2xl font-extrabold text-[color:var(--color-field-ink)] md:text-3xl lg:text-4xl">
+                <p className="text-xl font-extrabold text-field-ink wrap-anywhere md:text-3xl lg:text-4xl [@media(height>=54rem)]:lg:text-6xl">
                   {t(current.label, { defaultValue: current.labelFallback })}
                 </p>
               </div>
@@ -361,24 +392,24 @@ const RecapSequence = ({
               {/* Vertical divider — subtle separator with breathing room */}
               <div
                 aria-hidden
-                className="h-px w-full bg-[var(--border-hairline)] md:h-2/3 md:w-px md:shrink-0 md:self-center"
+                className="h-px w-full bg-hairline md:h-2/3 md:w-px md:shrink-0 md:self-center"
               />
 
               {/* Winner side — avatar + name + value, centered to mirror the award side */}
-              <div className="flex flex-1 flex-col items-center justify-center gap-4 text-center md:gap-5">
+              <div className="flex min-w-0 flex-1 flex-col items-center justify-center gap-2 text-center md:gap-5">
                 {current.key !== "hardest_question" && (
                   <Avatar
                     src={current.winnerAvatar}
                     name={current.winnerName}
-                    size={128}
-                    className="mx-auto"
+                    size={64}
+                    className="mx-auto md:min-h-32 md:min-w-32 md:text-5xl! [@media(height>=54rem)]:lg:min-h-52 [@media(height>=54rem)]:lg:min-w-52 [@media(height>=54rem)]:lg:text-7xl!"
                   />
                 )}
-                <p className="text-2xl font-black text-[color:var(--color-field-ink)] md:text-3xl lg:text-4xl">
+                <p className="text-xl font-black text-field-ink wrap-anywhere md:text-3xl lg:text-4xl [@media(height>=54rem)]:lg:text-6xl">
                   {current.winnerName}
                 </p>
                 {current.value ? (
-                  <p className="rounded-full border border-[var(--border-hairline)] bg-white px-5 py-2 text-lg font-bold text-[color:var(--color-field-ink)] tabular-nums md:text-xl">
+                  <p className="rounded-full border border-hairline bg-surface px-5 py-1 text-base font-bold text-field-ink tabular-nums md:py-2 md:text-xl [@media(height>=54rem)]:lg:px-8 [@media(height>=54rem)]:lg:text-4xl">
                     {current.value}
                   </p>
                 ) : null}
@@ -387,7 +418,7 @@ const RecapSequence = ({
           ) : (
             <motion.div
               key="final-cue"
-              className="relative flex flex-col items-center gap-3"
+              className="relative my-auto flex shrink-0 flex-col items-center gap-3"
               style={{ transformStyle: "preserve-3d", backfaceVisibility: "hidden" }}
               initial={flip.initial}
               animate={flip.animate}
@@ -413,7 +444,7 @@ const RecapSequence = ({
 
       {/* Controls: progress dots + buttons (per-card), or the final-cue advance */}
       {!isFinalCue ? (
-        <div className="relative z-10 flex flex-col items-center gap-4 md:gap-5">
+        <div className="relative z-10 mx-6 mb-auto flex shrink-0 flex-col items-center gap-2 self-stretch rounded-theme bg-surface px-3 py-2 md:m-0 md:gap-5 md:self-auto md:bg-transparent md:p-0">
           <div className="flex items-center gap-3">
             {/* Progress dots — one per card, filling step-by-step as the index advances
                 (a dot lights only once its card has been reached). */}
@@ -425,7 +456,7 @@ const RecapSequence = ({
                 />
               ))}
             </div>
-            <p className="text-lg font-bold tabular-nums text-[color:var(--game-fg)] md:text-2xl">
+            <p className="text-lg font-bold tabular-nums text-[color:var(--game-fg)] md:text-2xl [@media(height>=54rem)]:lg:text-4xl">
               <span className="sr-only">
                 {t("game:recap.awardProgress", { current: step + 1, total })}
               </span>
@@ -463,7 +494,7 @@ const RecapSequence = ({
         // hand off immediately. Guarded above, so this can't double-fire even
         // if it lands right as the timer resolves.
         controls && (
-          <div className="relative z-10 flex items-center">
+          <div className="relative z-10 mx-6 mb-auto flex shrink-0 items-center justify-center self-stretch rounded-theme bg-surface px-3 py-2 md:m-0 md:self-auto md:bg-transparent md:p-0">
             <Button
               variant="primary"
               size="md"

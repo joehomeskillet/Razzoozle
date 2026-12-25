@@ -241,32 +241,25 @@ const AvatarPicker = () => {
         onChange={handleFile}
       />
 
-      <button
-        type="button"
-        disabled={uploading}
-        onClick={() => fileInputRef.current?.click()}
-        className={clsx(
-          "min-h-11 text-sm font-semibold text-[var(--ink-medium)] underline-offset-2 transition-colors",
-          "hover:text-[var(--ink)] hover:underline",
-          "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]",
-          "disabled:cursor-not-allowed disabled:opacity-60",
-        )}
-      >
-        {uploading ? t("game:avatar.uploading") : t("game:avatar.upload")}
-      </button>
-
-      {/* The role drives politeness, so no explicit aria-live is needed. */}
-      <p
-        role={status?.tone === "error" ? "alert" : "status"}
-        className={clsx(
-          "min-h-5 text-center text-sm font-semibold",
-          status?.tone === "error"
-            ? "text-[var(--state-wrong)]"
-            : "text-[var(--ink-medium)]",
-        )}
-      >
-        {status?.message ?? t("game:avatar.uploadHint")}
-      </p>
+      <div className="flex flex-col items-center gap-1 text-center text-sm font-semibold text-ink-medium">
+        <p id="avatar-upload-hint">{t("game:avatar.uploadHint")}</p>
+        <button
+          type="button"
+          disabled={uploading}
+          aria-describedby="avatar-upload-hint"
+          onClick={() => fileInputRef.current?.click()}
+          className="min-h-11 underline-offset-2 hover:text-ink hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-60"
+        >
+          {uploading ? t("game:avatar.uploading") : t("game:avatar.upload")}
+        </button>
+        {/* The role drives politeness, so no explicit aria-live is needed. */}
+        <p
+          role={status?.tone === "error" ? "alert" : "status"}
+          className={clsx("empty:hidden", status?.tone === "error" && "text-state-wrong")}
+        >
+          {status?.message}
+        </p>
+      </div>
     </div>
   )
 }

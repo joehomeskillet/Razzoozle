@@ -44,6 +44,8 @@ export function SlotDropdownBoard({
 }: SlotDropdownBoardProps) {
   const { t } = useTranslation()
   const isSolo = testIdPrefix === "solo-"
+  const suffix = segments?.[slotOptions.length] ?? ""
+  const punctuation = /^\p{P}+$/u.test(suffix.trim())
   const hasPortal = useHasActionRowPortal()
   useStickyActions(!hasPortal)
   const allFilled =
@@ -77,7 +79,7 @@ export function SlotDropdownBoard({
       className={clsx(
         "min-h-11 rounded-[var(--radius-theme)] border border-[var(--border-hairline)] bg-[var(--surface)] py-2 pr-10 pl-3 text-base font-medium text-[color:var(--game-fg)] shadow-[var(--shadow-flat)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]",
         fillRow ? "min-w-0 flex-1" : "min-w-[10rem]",
-        disabled && "cursor-not-allowed opacity-70",
+        "disabled:cursor-not-allowed disabled:bg-surface-3 disabled:text-ink-muted disabled:opacity-100",
         feedback?.correct && "border-[var(--state-correct)]",
         feedback && !feedback.correct && "border-[var(--state-wrong)]",
       )}
@@ -117,10 +119,15 @@ export function SlotDropdownBoard({
             {slotOptions.map((options, i) => (
               <span key={i} className="inline-flex flex-wrap items-center gap-1">
                 <span>{segments[i] ?? ""}</span>
-                {renderSelect(i, options)}
+                {punctuation && i === slotOptions.length - 1 ? (
+                  <span className="inline-flex max-w-full items-center gap-1">
+                    {renderSelect(i, options)}
+                    <span>{suffix}</span>
+                  </span>
+                ) : renderSelect(i, options)}
               </span>
             ))}
-            <span>{segments[slotOptions.length] ?? ""}</span>
+            {!punctuation && suffix && <span>{suffix}</span>}
           </p>
         ) : (
           slotOptions.map((options, i) => (

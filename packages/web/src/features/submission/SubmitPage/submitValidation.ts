@@ -48,13 +48,14 @@ export const resolveInvalidTarget = (
   }
 
   // path[0] === "question": answer-shape paths ("answers"/"acceptedAnswers"/
-  // "solutions"/"chunks") AND the message-keyed superRefine answer errors → answers
+  // "solutions"/"chunks"/"sentenceDraft") AND the message-keyed superRefine answer errors → answers
   // section. Slider numbers, unit and timings → settings. Everything else → question.
   if (
     path[1] === "answers" ||
     path[1] === "acceptedAnswers" ||
     path[1] === "solutions" ||
     path[1] === "chunks" ||
+    path[1] === "sentenceDraft" ||
     ANSWER_ERROR_MESSAGES.has(message)
   ) {
     return "answers"

@@ -806,6 +806,19 @@ describe("save projection and fresh questions", () => {
     })
     expect(wortarten.solutions).toEqual([0, 1])
     expect(wortarten.answers).toBeUndefined()
+
+    const wortartenDisabled = projectQuestionForSave({
+      type: "wortarten" as const,
+      question: "Q",
+      sentence: "Die kleine Katze",
+      tokens: ["Die", "kleine", "Katze"],
+      posSet: ["Nomen", "Verb", "Adjektiv", "Artikel"],
+      solutions: [-1, 2, -1],
+      disabledTokens: [0],
+      cooldown: 5,
+      time: 20,
+    })
+    expect(wortartenDisabled.solutions).toEqual([0, 2, -1])
   })
 
   it("clears disallowed fields on an AI merge without replacing the editor id", () => {

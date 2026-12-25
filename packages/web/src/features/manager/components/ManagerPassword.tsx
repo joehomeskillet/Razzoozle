@@ -3,7 +3,7 @@ import Button from "@razzoozle/web/components/Button"
 import Input from "@razzoozle/web/components/Input"
 import { useEvent } from "@razzoozle/web/features/game/contexts/socket-context"
 import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
-import { ArrowRight, CircleAlert, Eye, EyeOff } from "lucide-react"
+import { CircleAlert, Eye, EyeOff } from "lucide-react"
 import { type SyntheticEvent, useEffect, useRef, useState } from "react"
 import toast from "react-hot-toast"
 import { useTranslation } from "react-i18next"
@@ -155,7 +155,7 @@ const ManagerPassword = ({ onSubmit, signedOut = false }: Props) => {
         disabled={isLoading}
         aria-busy={isLoading}
       >
-        {isLoading ? t("common:loading") : <>{t("manager:auth.signIn")}<ArrowRight aria-hidden /></>}
+        {isLoading ? t("common:loading") : t("manager:auth.signIn")}
       </Button>
     </form>
   )

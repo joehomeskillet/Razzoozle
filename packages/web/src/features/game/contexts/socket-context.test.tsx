@@ -288,6 +288,13 @@ it.each([
     socketClient.connected = false
     network.dispatchEvent(new Event("online"))
     expect(connect).toHaveBeenCalledTimes(reconnects + 1)
+    expect(disconnect).toHaveBeenCalledTimes(reconnects + 1)
+    expect(disconnect.mock.invocationCallOrder.at(-1)!).toBeLessThan(connect.mock.invocationCallOrder.at(-1)!)
+
+    network.dispatchEvent(new Event("pageshow"))
+    expect(disconnect).toHaveBeenCalledTimes(reconnects + 2)
+    expect(connect).toHaveBeenCalledTimes(reconnects + 2)
+    expect(disconnect.mock.invocationCallOrder.at(-1)!).toBeLessThan(connect.mock.invocationCallOrder.at(-1)!)
   } finally {
     act(() => root.unmount())
     socketClient.connected = false

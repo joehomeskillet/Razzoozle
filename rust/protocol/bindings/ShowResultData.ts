@@ -5,4 +5,8 @@ import type { ScoringMode } from "./ScoringMode";
 import type { SequencingItem } from "./SequencingItem";
 import type { TokenPos } from "./TokenPos";
 
-export type ShowResultData = { correct: boolean, message: string, points: number, myPoints: number, rank: number, aheadOfMe: string | null, streak?: number, streakBonus?: boolean, bonus?: boolean, firstCorrect?: boolean, poll?: boolean, achievements?: Array<string>, bonusPoints?: number, playerCount?: number, correctAnswer?: string, correctChunks?: Array<string>, correctOptions?: Array<string>, correctMatches?: Array<string>, correctMatchPairs?: Array<[string, string]>, correctHotspotIndex?: number, dropPin?: DropPinRevealData, correctOrder?: Array<string>, items?: Array<SequencingItem>, correctTokenPos?: Array<TokenPos>, autoAdvanceMs?: number, roundRecap?: Array<RoundRecapAward>, scoringMode?: ScoringMode, textResponses?: { [key in string]?: number }, };
+export type ShowResultData = { correct: boolean, message: string, points: number, myPoints: number, rank: number, aheadOfMe: string | null, streak?: number, streakBonus?: boolean, bonus?: boolean, practice?: boolean, firstCorrect?: boolean, poll?: boolean, 
+/**
+ * A part of the answer was right. Also in practice questions, which earn no points.
+ */
+partial?: boolean, achievements?: Array<string>, bonusPoints?: number, playerCount?: number, correctAnswer?: string, correctChunks?: Array<string>, correctOptions?: Array<string>, correctMatches?: Array<string>, correctMatchPairs?: Array<[string, string]>, correctHotspotIndex?: number, dropPin?: DropPinRevealData, correctOrder?: Array<string>, items?: Array<SequencingItem>, correctTokenPos?: Array<TokenPos>, autoAdvanceMs?: number, roundRecap?: Array<RoundRecapAward>, scoringMode?: ScoringMode, textResponses?: { [key in string]?: number }, };

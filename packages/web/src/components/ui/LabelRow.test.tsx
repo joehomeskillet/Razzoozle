@@ -32,4 +32,15 @@ describe("LabelRow — optional icon (star-brand.md Dialog-Muster)", () => {
 
     expect(html).not.toContain("lucide-gauge")
   })
+
+  it("top-aligns labels on multi-line controls so wrapped options stay anchored", () => {
+    const html = renderToStaticMarkup(
+      <LabelRow label="Endbildschirm">
+        <div>Optionen</div>
+      </LabelRow>,
+    )
+
+    expect(html).toContain("sm:items-start")
+    expect(html).not.toContain("sm:items-center")
+  })
 })

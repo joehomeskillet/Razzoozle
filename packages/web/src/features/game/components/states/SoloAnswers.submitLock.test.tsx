@@ -25,7 +25,7 @@ const solo = vi.hoisted(() => ({
 const fireCenterSalvo = vi.hoisted(() => vi.fn())
 
 vi.mock("@razzoozle/web/features/game/stores/solo", () => ({
-  useSoloStore: () => ({ submitAnswer, ...solo }),
+  useSoloStore: () => ({ submitAnswer, answers: [], ...solo }),
 }))
 vi.mock("@razzoozle/web/features/game/utils/confetti", () => ({ fireCenterSalvo }))
 
@@ -237,6 +237,40 @@ it("shows the solution after a wrong solo answer, but not in an assignment", asy
   expect(await solution({ lastResult: wrong, assignmentId: "a1" })).toBeUndefined()
   expect(await solution({ lastResult: { correct: false } })).toBeUndefined()
   expect(await solution({ lastResult: { correct: true } })).toBeUndefined()
+})
+
+it("marks the right zones after a missed pin, but not in an assignment", async () => {
+  const zones = async (state: object) => {
+    Object.assign(solo, { phase: "result", assignmentId: undefined }, state)
+    await flushAct(() => root.render(<SoloAnswers quizzId="quiz" question={dropPin} />))
+    return findElement(container, (node) => node.getAttribute("data-testid") === "hotspot-zone-0")
+  }
+  const missed = { correct: false, dropPin: { imageUrl: "/map.png", hotspots: [{ x: 0.1, y: 0.2, w: 0.3, h: 0.4 }] } }
+
+  expect(await zones({ lastResult: { correct: false } })).toBeUndefined()
+  expect(await zones({ lastResult: missed })).toBeDefined()
+  expect(await zones({ lastResult: missed, assignmentId: "a1" })).toBeUndefined()
+})
+
+it.each([
+  ["fill-blank", fillBlank, { answerText: "[null]", missed: true }],
+  ["drop-pin", dropPin, { answerText: "null", missed: true }],
+  ["slider", { question: "Q", type: "slider", min: 0, max: 10, time: 5, cooldown: 0 }, { missed: true }],
+  ["choice", { question: "Q", type: "choice", answers: ["A", "B"], time: 5, cooldown: 0 }, { missed: true }],
+  ["type-answer", { question: "Q", type: "type-answer", time: 5, cooldown: 0 }, { answerText: "", missed: true }],
+])("marks a %s question without an entry as missed when the time is up", async (_type, question, payload) => {
+  const start = Date.now()
+  const clock = vi.spyOn(Date, "now").mockReturnValue(start)
+  try {
+    await flushAct(() => root.render(<SoloAnswers quizzId="quiz" question={question as SoloQuestion} />))
+    clock.mockReturnValue(start + 5_001)
+    await flushAct(async () => {
+      await vi.advanceTimersByTimeAsync(1_000)
+    })
+    expect(submitAnswer).toHaveBeenCalledExactlyOnceWith("quiz", payload, expect.anything())
+  } finally {
+    clock.mockRestore()
+  }
 })
 
 it("translates the revealed word classes and keeps a custom label", async () => {

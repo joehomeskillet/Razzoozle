@@ -37,17 +37,24 @@ const hashName = (value: string): number => {
 }
 
 const getInitials = (value: string): string => {
-  const words = value.trim().split(/\s+/u).filter(Boolean)
+  const words = value.trim().split(/[\s\-_]+/u).filter(Boolean)
 
   if (words.length === 0) {
     return "?"
   }
 
   if (words.length === 1) {
-    return words[0].charAt(0).toUpperCase()
+    return Array.from(words[0]).slice(0, 2).join("").toUpperCase()
   }
 
-  return (words[0].charAt(0) + words[1].charAt(0)).toUpperCase()
+  const last = words.at(-1)!
+  if (/^\d{1,2}$/u.test(last)) {
+    return last
+  }
+
+  return (
+    (Array.from(words[0])[0] ?? "") + (Array.from(last)[0] ?? "")
+  ).toUpperCase()
 }
 
 // Round avatar: shows the chosen image (generic-set URL or uploaded data-URL)
@@ -98,7 +105,9 @@ const Avatar = ({ src, name, size = 40, className }: Props) => {
 
   return (
     <div
-      style={{ width: size, height: size, fontSize: size * 0.4 }}
+      // In rem, so that it grows with the type on a 4K beamer. `size` is in px at
+      // the usual root size.
+      style={{ width: `${size / 16}rem`, height: `${size / 16}rem`, fontSize: `${size / 40}rem` }}
       className={twMerge(
         clsx(
           "flex shrink-0 items-center justify-center overflow-hidden rounded-full font-bold text-black select-none",

@@ -14,9 +14,10 @@ import errors from "@razzoozle/web/locales/en/errors.json"
 import game from "@razzoozle/web/locales/en/game.json"
 import quizz from "@razzoozle/web/locales/en/quizz.json"
 import { Route as AssignmentRoute } from "../assignment.$assignmentId"
-import StudyPage from "../study"
+import { Route as StudyRoute } from "../study"
 
 const AssignmentPage = AssignmentRoute.options.component!
+const StudyPage = StudyRoute.options.component!
 const i18n = i18next.createInstance()
 const fetchMock = vi.fn<typeof fetch>()
 const navigate = vi.fn()
@@ -69,11 +70,13 @@ vi.mock("@razzoozle/web/features/game/components/solo/SoloFinishedScreen", () =>
 vi.mock("@razzoozle/web/features/game/components/ScoreToast", () => ({ default: () => null }))
 vi.mock("@razzoozle/web/features/game/components/SoloRewardToast", () => ({ default: () => null }))
 
-function readText(element: DomElement): string {
+function readText(element: DomElement, separator = " "): string {
+  // Text beside elements is its own node.
+  if (!element.children) return (element as unknown as { nodeValue?: string }).nodeValue ?? ""
   return [
     (element as DomElement & { textContent?: string }).textContent ?? "",
-    ...element.children.map((child) => readText(child as DomElement)),
-  ].join(" ")
+    ...element.children.map((child) => readText(child as DomElement, separator)),
+  ].join(separator)
 }
 
 beforeAll(async () => {
@@ -145,6 +148,9 @@ it("sets the game foreground to the ink token on the study page", async () => {
   await flushAct(() => root.render(<StudyPage />))
 
   expect(setProperty).toHaveBeenCalledWith("--game-fg", "var(--color-field-ink)")
+  const badge = findElement(container, (el) => el.tagName === "P" && readText(el).includes(game.study.badge))
+  ok(badge)
+  expect(badge.getAttribute("class")).toBe("text-sm font-medium opacity-70")
 })
 
 it.each(["unavailable", "empty", "assignment"])("offers a way home for %s quizzes", async (state) => {
@@ -161,10 +167,61 @@ it.each(["unavailable", "empty", "assignment"])("offers a way home for %s quizze
   expect(navigate).toHaveBeenCalledWith({ to: "/" })
 })
 
+const button = (label: string) => findElement(container, (el) => el.tagName === "BUTTON" && readText(el).includes(label))
+
+it("loads the study page again after an error", async () => {
+  fetchMock.mockRejectedValueOnce(new Error("offline"))
+  await flushAct(() => root.render(<StudyPage />))
+  const retry = button(common.offlinePage.retry)
+  ok(retry)
+  fetchMock.mockResolvedValueOnce(Response.json({ subject: "Demo", questions: [{ question: "Why?" }] }))
+  await flushAct(() => reactClick(retry))
+  expect(readText(container)).toContain("Why?")
+})
+
+it("hides the answers when a live game starts and returns to the same question", async () => {
+  const quiz = { subject: "Demo", questions: ["First?", "Second?", "Third?"].map((question) => ({ question })) }
+  const listeners = new Map<string, () => void>()
+  const document = container.ownerDocument
+  document.addEventListener = (type, listener) => void listeners.set(type, listener)
+  fetchMock.mockImplementation(async () => Response.json(quiz))
+  await flushAct(() => root.render(<StudyPage />))
+  const next = button(game.study.next)
+  ok(next)
+  await flushAct(() => reactClick(next))
+  expect(readText(container)).toContain("Second?")
+  expect(fetchMock).toHaveBeenCalledTimes(2)
+
+  // No connection is not a refusal.
+  fetchMock.mockRejectedValueOnce(new Error("offline"))
+  await flushAct(() => listeners.get("visibilitychange")!())
+  expect(fetchMock).toHaveBeenCalledTimes(3)
+  expect(readText(container)).toContain("Second?")
+
+  // The server also answers so when its database is slow.
+  fetchMock.mockResolvedValueOnce(new Response("study_denied", { status: 403 }))
+  await flushAct(() => listeners.get("visibilitychange")!())
+  expect(readText(container)).toContain("Second?")
+
+  fetchMock.mockImplementation(async () => new Response("game_live", { status: 403 }))
+  await flushAct(() => listeners.get("visibilitychange")!())
+  expect(readText(container)).toContain(game.study.gameLive)
+  expect(readText(container)).not.toContain("Second?")
+
+  const check = button(game.study.checkAgain)
+  ok(check)
+  await flushAct(() => reactClick(check))
+  expect(readText(container)).toContain(game.study.gameLive)
+
+  fetchMock.mockImplementation(async () => Response.json(quiz))
+  await flushAct(() => reactClick(button(game.study.checkAgain)!))
+  expect(readText(container)).toContain("Second?")
+})
+
 async function study(question: object) {
   fetchMock.mockResolvedValue(Response.json({ subject: "Demo", questions: [{ question: "Test", ...question }] }))
   await flushAct(() => root.render(<StudyPage />))
-  expect(fetchMock).toHaveBeenCalledWith("/api/quizz/quiz-a/study")
+  expect(fetchMock).toHaveBeenCalledWith("/api/quizz/quiz-a/study", expect.objectContaining({ headers: expect.any(Headers) }))
   return findElement(container, (el) => el.getAttribute("data-testid") === "study-correct")
 }
 
@@ -183,6 +240,49 @@ it.each([
   if (labels.length === 2) expect(text.indexOf(labels[0])).toBeLessThan(text.indexOf(labels[1]))
   if (question.type === "wortarten") expect(text).not.toContain("Der")
   expect(readText(container)).not.toContain(game.study.noExplanation)
+})
+
+const visibleText = () => readText(container).replace(/\s+/g, " ")
+
+it.each([
+  [["Der Himmel ist", "und die Wiese", "im Mai."], "Der Himmel ist blau und die Wiese grün im Mai."],
+  [["Der Himmel ist ", " und die Wiese ", " im Mai."], "Der Himmel ist blau und die Wiese grün im Mai."],
+  [["Der Himmel (", ") und die Wiese", "."], "Der Himmel (blau) und die Wiese grün."],
+  [["", "", "!"], "blau grün!"],
+  [["Das Wort „", "“ und l'", '"Gras"'], "Das Wort „blau“ und l'grün \"Gras\""],
+])("puts the solutions into the sentence with the blanks %j", async (segments, sentence) => {
+  const solution = await study({
+    type: "fill-blank",
+    segments,
+    slots: [{ options: ["rot", "blau"], correctIndex: 1 }, { options: ["grün", "lila"], correctIndex: 0 }],
+  })
+  ok(solution)
+  // Joined without a separator: missing spaces between the text nodes must show.
+  const text = readText(solution, "").replace(/\s+/g, " ").replace(game.study.correctAnswer, "").trim()
+  expect(text).toBe(sentence)
+})
+
+it("shows the whole sentence for word classes", async () => {
+  await study({
+    type: "wortarten", sentence: "Der Ball rollt.", tokens: ["Der", "Ball"],
+    posSet: ["Nomen", "Artikel"], disabledTokens: [0], solutions: [1, 0],
+  })
+  expect(visibleText()).toContain("Der Ball rollt.")
+})
+
+it.each(["word-cloud", "brainstorm"])("labels the teacher's words as examples for %s", async (type) => {
+  await study({ type, answers: ["Schnee"] })
+  expect(visibleText()).toContain(`${game.examples} Schnee`)
+})
+
+it("formats question, answers and solution instead of showing Markdown signs", async () => {
+  await study({ question: "Was ist **richtig**?", type: "choice", answers: ["*Bern*", "2*3", "4*5"], solutions: [0, 1, 2] })
+  expect(visibleText()).toContain("richtig")
+  expect(visibleText()).not.toContain("**")
+  expect(visibleText()).not.toContain("*Bern*")
+  // Each answer is formatted on its own, so two factors never pair up.
+  expect(visibleText().split("2*3")).toHaveLength(3)
+  expect(visibleText().split("4*5")).toHaveLength(3)
 })
 
 it.each([
@@ -345,7 +445,7 @@ it("asks for a new name before resending a stored score with a refused one", asy
   await flushAct(() => nameScreen.mock.lastCall?.[0].onStart("Anna"))
   expect(JSON.parse(fetchMock.mock.lastCall?.[1]?.body as string)).toEqual({ ...firstBody, playerName: "Anna" })
   expect(readText(container)).toContain(game.solo.yourScore)
-  expect(storage.size).toBe(0)
+  expect([...storage.keys()]).toEqual(["razzoozle_solo_sent_result:quiz-a:assignment-a"])
 })
 
 it("resends an unsent assignment score when the page is opened again after the deadline", async () => {
@@ -377,9 +477,19 @@ it("resends an unsent assignment score when the page is opened again after the d
   expect(fetchMock.mock.lastCall?.[1]?.body).toBe(firstBody)
   expect(readText(container)).toContain(game.solo.yourScore)
   expect(buttonLabels(container)).not.toContain(game.solo.replay)
-  expect(storage.size).toBe(0)
 
-  // With nothing left to send, the closed assignment stays closed.
+  // The result stays on show in this tab. It is not sent again.
+  await flushAct(() => root.unmount())
+  fetchMock.mockReset()
+  fetchMock.mockResolvedValueOnce(Response.json(closed))
+  root = createRoot(container as unknown as HTMLElement)
+  await flushAct(() => root.render(<AssignmentPage />))
+  expect(readText(container)).toContain(game.solo.yourScore)
+  expect(buttonLabels(container)).not.toContain(game.solo.replay)
+  expect(fetchMock).toHaveBeenCalledTimes(1)
+
+  // Without it, the closed assignment stays closed.
+  storage.clear()
   await flushAct(() => root.unmount())
   fetchMock.mockReset()
   fetchMock.mockResolvedValueOnce(Response.json(closed))

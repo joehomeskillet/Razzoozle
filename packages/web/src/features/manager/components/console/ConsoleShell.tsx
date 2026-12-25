@@ -21,7 +21,6 @@ import NavItem from "@razzoozle/web/features/manager/components/console/NavItem"
 import SubGroup from "@razzoozle/web/features/manager/components/console/SubGroup"
 import "@razzoozle/web/features/manager/components/console/tokens.css"
 import {
-  ACTION_FOOTER_GRADIENT_CLASS,
   ActionFooterHostProvider,
   ActionFooterHostSlot,
   type ActionFooterPolicyMode,
@@ -468,11 +467,7 @@ const ConsoleShell = ({
       >
         {/* ── Branded header band (spec §2 differentiation move) ───────────── */}
         <header
-          className={clsx(
-            "flex shrink-0 items-center gap-x-2 gap-y-2 border-b border-[var(--line)] px-3 py-3 sm:flex-wrap sm:gap-x-4 sm:px-6",
-            // Subtle accent-tinted gradient → warm, but legible under any theme.
-            ACTION_FOOTER_GRADIENT_CLASS,
-          )}
+          className="flex shrink-0 items-center gap-x-2 gap-y-2 border-b border-[var(--line)] bg-surface px-3 py-3 sm:flex-wrap sm:gap-x-4 sm:px-6"
         >
           {!isDesktop && (
             <Dialog.Trigger asChild>
@@ -493,23 +488,6 @@ const ConsoleShell = ({
             <div className="flex min-w-0 items-center gap-2 font-bold text-[var(--ink)]">
               {brand}
             </div>
-            {/* Title + divider: tablet only (sm–919px). Rendered conditionally
-                on the same isDesktop flag that mounts the top-tab strip — the
-                arbitrary 920px min-width variant proved unreliable in the
-                cascade (title stayed visible at 1280px and pushed the 7 tabs
-                into overflow), and JS already knows the breakpoint. */}
-            {!isDesktop && (
-              <>
-                <span
-                  aria-hidden
-                  className="hidden h-5 w-px bg-[var(--line)] sm:block"
-                />
-                {/* Not a heading: PageHeader renders the page's h1 (D18). */}
-                <span className="hidden truncate text-lg font-bold text-[var(--ink-muted)] sm:block">
-                  {title}
-                </span>
-              </>
-            )}
           </div>
 
           {/* Desktop (≥920px): horizontal day-to-day top tabs */}

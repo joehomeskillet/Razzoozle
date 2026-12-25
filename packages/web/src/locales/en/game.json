@@ -1,5 +1,6 @@
 {
   "correct": "Nice!",
+  "partlyCorrect": "Partly right",
   "enlargeQr": "Enlarge QR code",
   "gamePinLabel": "Game PIN:",
   "hud": {
@@ -20,7 +21,7 @@
   "playersJoined": "Players Joined: ",
   "questionPrefix": "Question",
   "rejoin": "Rejoin",
-  "sending": "sending…",
+  "sending": "Sending…",
   "rank": {
     "1": "1st place",
     "2": "2nd place",
@@ -30,6 +31,10 @@
   "rankSuffix": " place",
   "resultBehind": ", behind ",
   "resultTop": "You're in ",
+  "scoring": {
+    "doublePoints": "Double points",
+    "practice": "Practice, no points"
+  },
   "startGame": "Start Game",
   "streak": {
     "bonus": "Bonus ×2",
@@ -38,10 +43,14 @@
     "streakValue": "+{{percent}}%"
   },
   "usernameLabel": "Nickname",
-  "usernamePlaceholder": "Username here",
+  "usernamePlaceholder": "Your name",
   "usernameRequired": "Please enter a name",
-  "waitingForAnswers": "Waiting for the players to answer",
+  "waitingForAnswers": "Waiting for everyone else",
   "waitingForPlayers": "Waiting for players",
+  "waitingRoom": {
+    "joined": "You’re in!",
+    "soon": "The game starts soon."
+  },
   "waitingToContinue": "Continuing shortly",
   "wrong": "Too bad",
   "slider": {
@@ -53,7 +62,8 @@
   "mathematik": {
     "decimalHint": "Decimal places: {{count}}",
     "correctAnswer": "Correct answer",
-    "inputAria": "Numeric answer"
+    "inputAria": "Numeric answer",
+    "toggleSign": "Switch plus and minus"
   },
   "pollThanks": "Thanks for your vote",
   "pollNoVote": "No vote submitted",
@@ -116,7 +126,7 @@
   "pause": {
     "title": "Pause",
     "paused": "The game is paused",
-    "resumeHint": "You continue as soon as the host resumes",
+    "resumeHint": "The game continues as soon as the teacher resumes",
     "pauseGame": "Pause game",
     "resumeGame": "Resume game"
   },
@@ -124,7 +134,7 @@
   "achievements": {
     "gallery": {
       "title": "Trophies",
-      "empty": "No trophies yet — play a round to earn your first one."
+      "empty": "No trophies yet. Most of them are won in live games. In solo you can earn some, for example for streaks of correct answers."
     },
     "first_correct": {
       "name": "First Hit",
@@ -163,19 +173,19 @@
       "desc": "Five correct answers in a row."
     },
     "underdog": {
-      "name": "Underdog",
+      "name": "Comeback Kid",
       "desc": "Overtook someone with a 2000-point lead."
     },
     "perfect_round": {
       "name": "Perfect Round",
-      "desc": "Flawless round performance."
+      "desc": "Answered five questions in a row correctly."
     },
     "streak_10": {
-      "name": "Ten-Streak",
+      "name": "Ten in a Row",
       "desc": "Ten correct answers in a row — impressive."
     },
     "speedy_gonzales": {
-      "name": "Speedy Gonzales",
+      "name": "Lightning Fast",
       "desc": "Answered correctly in under 0.4 seconds."
     },
     "perfect_game": {
@@ -202,7 +212,8 @@
     "next": "Next",
     "autoNext": "Auto-advance",
     "autoNextTitle": "Automatically advance to the next question",
-    "finish": "Finish",
+    "finish": "See results",
+    "finishAssignment": "Finish assignment",
     "rank": "Rank {{rank}}",
     "replay": "Play again",
     "trophies": "My trophies",
@@ -247,6 +258,7 @@
     "trophies": {
       "title": "Your trophies",
       "empty": "No trophies this round — but keep playing.",
+      "hideAll": "Hide trophies",
       "viewAll": "View all trophies",
       "badgeAria": "{{name}}, {{count}}×",
       "badgeAriaNew": "{{name}}, new, {{count}}×"
@@ -319,7 +331,7 @@
   "correctAnswer": "Correct!",
   "leave": {
     "title": "Really leave the game?",
-    "description": "You will leave the current round. In the lobby this removes you from the list.",
+    "description": "You will leave the current round. In the waiting room this removes you from the list.",
     "confirm": "Leave"
   },
   "classJoin": {
@@ -741,7 +753,7 @@
     "wrapperAria": "Emoji PIN entry",
     "slotAria": "PIN field {{slot}} of 4: {{emoji}}",
     "pickerLabel": "Emoji picker",
-    "searchPlaceholder": "Search by name …",
+    "searchPlaceholder": "Search emoji…",
     "loading": "Loading …",
     "noResults": "No emoji found"
   },
@@ -751,15 +763,18 @@
     "rosterLabel": "Class list",
     "alreadyJoined": "Joined",
     "selectStudent": "Select {{name}}",
-    "empty": "No students found. Ask your teacher.",
+    "empty": "The class list is empty. Ask your teacher.",
     "noMatch": "No name matches. Check the spelling or clear the search."
   },
   "reveal": {
     "correctAnswer": "Correct answer",
-    "yourAnswer": "Your answer",
-    "yourValue": "Your value",
+    "yourAnswer": "Your answer: {{answer}}",
+    "yourValue": "Your value: {{value}}",
     "correctValue": "Correct value",
-    "noAnswer": "No answer submitted"
+    "noAnswer": "No answer submitted",
+    "noAnswers": "No responses",
+    "partCorrect": "right",
+    "partWrong": "wrong"
   },
   "podium": {
     "firstPlace": "1st place",
@@ -781,7 +796,7 @@
     "incomplete": "Enter all six digits from the screen.",
     "unknown": "PIN not found. Check all 6 digits.",
     "identifier": "Identifier (optional)",
-    "identifierHint": "Optional for assignment tracking"
+    "identifierHint": "Only fill this in if you were given an ID."
   },
   "sequencing": {
     "correctOrder": "Correct order",
@@ -824,10 +839,14 @@
     "reveal": "Correct zone",
     "correct": "Hit!",
     "incorrect": "Miss",
-    "correctLocation": "Correct location",
+    "correctLocation": "Here is the correct spot",
     "markedOnScreen": "The targets are also marked on the main screen."
   },
   "study": {
+    "assignmentOpen": "This quiz is part of an assignment. You can study here when the assignment ends.",
+    "gameLive": "A group is playing this quiz right now. You can study here when the game ends.",
+    "denied": "You can’t see the answers here right now. You can still play on your own.",
+    "checkAgain": "Check again",
     "badge": "Study",
     "progress": "Question {{n}} of {{total}}",
     "correctAnswer": "Correct answer",
@@ -837,23 +856,25 @@
     "empty": "No questions"
   },
   "practice": {
-    "banner": "Practice run — score will not be ranked",
+    "banner": "Practice without rankings",
     "finished": "Practice complete",
     "notRanked": "Not ranked — practice only"
   },
+  "examples": "Examples",
   "wordCloud": {
     "thanks": "Thanks for your word!",
     "noAnswer": "No word submitted",
     "inputPlaceholder": "Enter a term...",
     "addWord": "Add word",
     "emptyHint": "Waiting for player responses...",
-    "wordAria": "{{text}} ({{count}} mentions)"
+    "wordAria_one": "{{text}} ({{count}} mention)",
+    "wordAria_other": "{{text}} ({{count}} mentions)"
   },
   "brainstorm": {
     "thanks": "Thanks for your idea!",
     "noIdea": "No idea submitted",
     "inputPlaceholder": "Share your idea...",
-    "addIdea": "Add idea",
+    "addIdea": "Send idea",
     "emptyState": "No ideas submitted yet. Be the first!",
     "upvoteAria": "Support idea '{{text}}' ({{count}} votes)"
   },
@@ -1023,6 +1044,8 @@
     "srSummary": "Team {{teamName}}. Step {{step}} out of {{maxStep}}, rank {{rank}}.",
     "srSummaryNeutral": "Step {{step}} out of {{maxStep}}, rank {{rank}}.",
     "stufenLabel": "Step",
+    "stepDelta_one": "{{delta}} step",
+    "stepDelta_other": "{{delta}} steps",
     "scoreLabel": "{{score}} pts",
     "answeredLabel": "{{answered}}/{{member}} answered",
     "answeredAria": "{{answered}} of {{member}} team members answered"
@@ -1069,8 +1092,12 @@
     }
   },
   "finalResults": {
+    "pyramidRanking": "Rank uses the team’s total points. The step depends on the average per child. Bets and items can change the step.",
+    "flowerRanking": "If several teams reach stage 10, the team with the most quiz points wins.",
     "yourRank": "Your rank",
     "standings": "Final standings",
+    "showStandings": "Show standings",
+    "hideStandings": "Hide standings",
     "overall": "Overall standings",
     "newGame": "New game",
     "points_one": "{{count}} point",
@@ -1092,5 +1119,9 @@
     "complete": "Finish lesson",
     "done": "Lesson complete!",
     "notCompleted": "Lesson not finished"
+  },
+  "lobby": {
+    "showAll": "Show all",
+    "showCompact": "Compact view"
   }
 }

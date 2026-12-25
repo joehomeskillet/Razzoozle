@@ -356,12 +356,18 @@ const QuizzEditorShell = ({ openDraft, ...props }: QuizzEditorShellProps) => {
     if (field === "answers") {
       control = byTestId(`answer-input-${index}`)
     } else if (field === "solutions") {
-      if (position === undefined) control = frame.querySelector<HTMLElement>("button[data-field-message]") ?? undefined
+      control = byTestId(`wortarten-editor-pos-${index}`)
+      if (!control && position === undefined) control = frame.querySelector<HTMLElement>("button[data-field-message]") ?? undefined
       control ??= labelled(t("quizz:markAnswerCorrectLabel", { label: ANSWERS_LABELS[index] }))
     } else if (field === "cooldown" || field === "time") {
       control = frame.querySelectorAll<HTMLInputElement>("aside input[type=number]")[field === "time" ? 1 : 0]
+    } else if (field === "vokabel") {
+      const create = byTestId("vokabel-create")
+      control = create?.hasAttribute("disabled") ? labelled(t("quizz:vokabel.wordPlaceholder")) : create
+    } else if (field === "tolerance" || field === "decimals") {
+      control = byTestId(`mathe-${field}`)
     } else if (field === "min" || field === "max" || field === "correct" || field === "step" || field === "unit") {
-      control = Array.from(frame.querySelectorAll<HTMLLabelElement>("aside label"))
+      control = (field === "correct" ? byTestId("mathe-correct") : undefined) ?? Array.from(frame.querySelectorAll<HTMLLabelElement>("aside label"))
         .find((item) => item.querySelector("span")?.textContent === t(`quizz:slider.${field}`))
         ?.querySelector("input") ?? undefined
     } else if (field === "acceptedAnswers") {
@@ -381,20 +387,27 @@ const QuizzEditorShell = ({ openDraft, ...props }: QuizzEditorShellProps) => {
       control = field === "segments"
         ? byTestId(`fillblank-segment-${index}`) ?? byTestId("fillblank-segment-trailing")
         : byTestId(`droppin-${String(activeIssue.path[2] ?? "x")}-${index}`) ?? byTestId("droppin-add-zone")
+    } else if (field === "sequencingDraft" || field === "sentenceDraft") {
+      control = byTestId(field === "sequencingDraft" ? "sequencing-new-item" : "sentence-builder-sentence")
     } else if (field === "chunks" || field === "items" || field === "correctOrder") {
       const placeholder = {
         chunks: "quizz:sentenceBuilder.chunkPlaceholder", items: "quizz:sequencing.itemPlaceholder",
         correctOrder: "quizz:sequencing.itemPlaceholder",
       }[field]
-      control = byPlaceholder(placeholder) ?? (field === "chunks"
-        ? labelled(t("quizz:sentenceBuilder.addChunk"))
-        : byPlaceholder("quizz:sequencing.newItemPlaceholder"))
+      control = (field === "items" ? byTestId(`sequencing-item-${index}`) : undefined) ??
+        byPlaceholder(placeholder) ??
+        (field === "chunks"
+          ? labelled(t("quizz:sentenceBuilder.addChunk"))
+          : byPlaceholder("quizz:sequencing.newItemPlaceholder"))
     } else if (field === "media") {
       control = byTestId("media-url-input") ?? byTestId("media-upload")
+      const details = control?.closest("details")
+      if (details) details.open = true
     } else {
       control = labelled(t("quizz:question.inputLabel"))
     }
-    control ??= frame.querySelector<HTMLElement>("input") ?? undefined
+    // The upload input is hidden and cannot take the focus.
+    control ??= Array.from(frame.querySelectorAll<HTMLInputElement>("input")).find((item) => item.type !== "file")
     if (!control) return
     const descriptions = control.getAttribute("aria-describedby")?.split(/\s+/) ?? []
     // Reuse the field message only when it describes this save error.
@@ -405,7 +418,7 @@ const QuizzEditorShell = ({ openDraft, ...props }: QuizzEditorShellProps) => {
     const summary = document.getElementById(issueId)
     if (summary) summary.hidden = !!fieldMessageId
     const focus = window.requestAnimationFrame(() => {
-      if (fieldMessageId) document.getElementById(fieldMessageId)?.scrollIntoView?.({ block: "nearest" })
+      if (fieldMessageId) document.getElementById(fieldMessageId)?.scrollIntoView?.({ block: "center" })
       control.focus()
     })
     let ownInvalid = control.getAttribute("aria-invalid")
@@ -437,9 +450,10 @@ const QuizzEditorShell = ({ openDraft, ...props }: QuizzEditorShellProps) => {
     <div className="relative flex h-svh flex-col overflow-hidden">
       {/* Solid app surface — content sits here, never on the page background.
           .console-shell pins --accent-tint and related tokens for the Quiz
-          Editor's derived theme colors (active type selector, header band). */}
-      <div className="console-shell relative z-10 m-2 flex min-h-0 flex-1 flex-col overflow-hidden rounded-[var(--radius-theme)] bg-[var(--surface-2)] shadow-lg sm:m-3 2xl:mx-auto 2xl:w-full 2xl:max-w-[110rem]">
-        <EditorFeedbackContext.Provider value={{ setIssue, clearDraft, persistDraft, draftVersion, draftOffered, unconfirmedCreate }}>
+          Editor's derived theme colors (active type selector, header band).
+          overflow-clip, not hidden: focusing a mistake must not scroll the header away. */}
+      <div className="console-shell relative z-10 m-2 flex min-h-0 flex-1 flex-col overflow-clip rounded-[var(--radius-theme)] bg-[var(--surface-2)] shadow-lg sm:m-3 2xl:mx-auto 2xl:w-full 2xl:max-w-[110rem]">
+        <EditorFeedbackContext.Provider value={{ issue: activeIssue, setIssue, clearDraft, persistDraft, draftVersion, draftOffered, unconfirmedCreate }}>
           <fieldset
             className={clsx("relative z-20 m-0 min-w-0 shrink-0 border-0 p-0", lockedStyle)}
             disabled={draftOffered}
@@ -449,7 +463,6 @@ const QuizzEditorShell = ({ openDraft, ...props }: QuizzEditorShellProps) => {
           >
             <QuizzEditorHeader {...props} />
           </fieldset>
-        </EditorFeedbackContext.Provider>
         {!isConnected && (
           <p role="status" className="shrink-0 bg-status-pending-bg px-3 py-1 text-sm text-status-pending-text">
             {t("quizz:editor.offline")}
@@ -519,6 +532,7 @@ const QuizzEditorShell = ({ openDraft, ...props }: QuizzEditorShellProps) => {
             <QuestionEditor />
           </div>
         </fieldset>
+        </EditorFeedbackContext.Provider>
       </div>
     </div>
   )

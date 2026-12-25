@@ -374,7 +374,7 @@ test("removing stays readable on the public form", async ({ page }) => {
     await open(page, [more], { colorPrimary: "#ffffff" })
     const active = await minus(page).all()
     expect(active.length).toBeGreaterThan(0)
-    for (const button of active) await expectRemoves(page, button, { color: "rgb(255, 255, 255)" })
+    for (const button of active) await expectRemoves(page, button)
     await shoot(page.locator("main"), `public-${type}-remove`)
   }
 })

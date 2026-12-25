@@ -17,6 +17,18 @@ fn password_unavailable() -> (StatusCode, Json<serde_json::Value>) {
     json_error_response(StatusCode::SERVICE_UNAVAILABLE, "Service unavailable")
 }
 
+const MIN_PASSWORD_CHARS: usize = 6;
+
+fn validate_new_password(password: &str) -> Result<(), (StatusCode, Json<serde_json::Value>)> {
+    if password.chars().count() < MIN_PASSWORD_CHARS {
+        return Err(json_error_response(
+            StatusCode::BAD_REQUEST,
+            format!("Password must be at least {MIN_PASSWORD_CHARS} characters"),
+        ));
+    }
+    Ok(())
+}
+
 // ── HTTP request/response types ─────────────────────────────────────────────
 
 #[derive(Debug, Deserialize)]
@@ -70,12 +82,9 @@ pub async fn list(
         }
     };
 
-    let users = db::users::list_users(pool).await.map_err(|e| {
-        json_error_response(
-            StatusCode::INTERNAL_SERVER_ERROR,
-            format!("Failed to list users: {}", e),
-        )
-    })?;
+    let users = db::users::list_users(pool)
+        .await
+        .map_err(|e| super::json_internal_error("Failed to list users", e))?;
 
     Ok(Json(users))
 }
@@ -99,6 +108,13 @@ pub async fn create(
         ));
     }
 
+    create_after_auth(&state.db_pool, req).await
+}
+
+async fn create_after_auth(
+    db_pool: &Option<sqlx::PgPool>,
+    req: CreateUserRequest,
+) -> Result<Json<UserResponse>, (StatusCode, Json<serde_json::Value>)> {
     // Validate role
     let role = req.role.as_deref().unwrap_or("user");
     if !matches!(role, "admin" | "user" | "lehrkraft") {
@@ -108,7 +124,9 @@ pub async fn create(
         ));
     }
 
-    let pool = match &state.db_pool {
+    validate_new_password(&req.password)?;
+
+    let pool = match db_pool {
         Some(p) => p,
         None => {
             return Err(json_error_response(
@@ -122,13 +140,14 @@ pub async fn create(
     let user_id = match db::users::create_user(pool, &req.username, &req.password, role).await {
         Ok(id) => id,
         Err(PasswordError::Unavailable) => return Err(password_unavailable()),
-        Err(PasswordError::Failed(e)) => {
-            let msg = if e.contains("unique violation") || e.contains("duplicate") {
-                "Username already taken".to_string()
-            } else {
-                format!("Failed to create user: {}", e)
-            };
-            return Err(json_error_response(StatusCode::BAD_REQUEST, msg));
+        Err(PasswordError::Failed(e)) if e == db::users::USERNAME_TAKEN => {
+            return Err(json_error_response(
+                StatusCode::CONFLICT,
+                db::users::USERNAME_TAKEN,
+            ));
+        }
+        Err(PasswordError::Failed(error)) => {
+            return Err(super::json_internal_error("Failed to create user", error));
         }
     };
 
@@ -197,10 +216,7 @@ pub async fn disable(
                 "Cannot deactivate the last active admin",
             ))
         }
-        Err(e) => Err(json_error_response(
-            StatusCode::INTERNAL_SERVER_ERROR,
-            format!("Failed to disable user: {}", e),
-        )),
+        Err(e) => Err(super::json_internal_error("Failed to disable user", e)),
     }
 }
 
@@ -233,12 +249,7 @@ pub async fn enable(
 
     db::users::set_user_active(pool, id, true)
         .await
-        .map_err(|e| {
-            json_error_response(
-                StatusCode::INTERNAL_SERVER_ERROR,
-                format!("Failed to enable user: {}", e),
-            )
-        })?;
+        .map_err(|e| super::json_internal_error("Failed to enable user", e))?;
 
     Ok(StatusCode::OK)
 }
@@ -303,10 +314,7 @@ pub async fn delete_user_handler(
                 "Cannot delete the last active admin",
             ))
         }
-        Err(e) => Err(json_error_response(
-            StatusCode::INTERNAL_SERVER_ERROR,
-            format!("Failed to delete user: {}", e),
-        )),
+        Err(e) => Err(super::json_internal_error("Failed to delete user", e)),
     }
 }
 
@@ -367,12 +375,9 @@ pub async fn bulk_activate(
         }
     };
 
-    let result = db::users::bulk_activate(pool, req.ids).await.map_err(|e| {
-        json_error_response(
-            StatusCode::INTERNAL_SERVER_ERROR,
-            format!("Failed to bulk-activate users: {}", e),
-        )
-    })?;
+    let result = db::users::bulk_activate(pool, req.ids)
+        .await
+        .map_err(|e| super::json_internal_error("Failed to bulk-activate users", e))?;
 
     info!(
         "bulk-activate: succeeded={}, failed={}",
@@ -413,12 +418,7 @@ pub async fn bulk_deactivate(
 
     let result = db::users::bulk_deactivate(pool, admin.user_id, req.ids)
         .await
-        .map_err(|e| {
-            json_error_response(
-                StatusCode::INTERNAL_SERVER_ERROR,
-                format!("Failed to bulk-deactivate users: {}", e),
-            )
-        })?;
+        .map_err(|e| super::json_internal_error("Failed to bulk-deactivate users", e))?;
 
     if !result.skipped.is_empty() {
         warn!(
@@ -467,12 +467,7 @@ pub async fn bulk_delete(
 
     let result = db::users::bulk_delete(pool, admin.user_id, req.ids)
         .await
-        .map_err(|e| {
-            json_error_response(
-                StatusCode::INTERNAL_SERVER_ERROR,
-                format!("Failed to bulk-delete users: {}", e),
-            )
-        })?;
+        .map_err(|e| super::json_internal_error("Failed to bulk-delete users", e))?;
 
     if !result.skipped.is_empty() {
         warn!(
@@ -513,15 +508,17 @@ pub async fn reset_password(
         ));
     }
 
-    // Same validation as create path: reject empty passwords (create has no min-length either).
-    if req.newPassword.is_empty() {
-        return Err(json_error_response(
-            StatusCode::BAD_REQUEST,
-            "Password cannot be empty",
-        ));
-    }
+    reset_password_after_auth(&state.db_pool, id, &req.newPassword).await
+}
 
-    let pool = match &state.db_pool {
+async fn reset_password_after_auth(
+    db_pool: &Option<sqlx::PgPool>,
+    id: i64,
+    new_password: &str,
+) -> Result<StatusCode, (StatusCode, Json<serde_json::Value>)> {
+    validate_new_password(new_password)?;
+
+    let pool = match db_pool {
         Some(p) => p,
         None => {
             return Err(json_error_response(
@@ -533,14 +530,13 @@ pub async fn reset_password(
 
     // SEC-M1: atomically update password and revoke all sessions (admin reset).
     // Both operations commit together — there's no window for old tokens to work.
-    db::users::set_password_and_revoke(pool, id, &req.newPassword, None)
+    db::users::set_password_and_revoke(pool, id, new_password, None, None)
         .await
         .map_err(|e| match e {
             PasswordError::Unavailable => password_unavailable(),
-            PasswordError::Failed(e) => json_error_response(
-                StatusCode::INTERNAL_SERVER_ERROR,
-                format!("Failed to reset password and revoke sessions: {}", e),
-            ),
+            PasswordError::Failed(e) => {
+                super::json_internal_error("Failed to reset password and revoke sessions", e)
+            }
         })?;
 
     Ok(StatusCode::OK)
@@ -555,7 +551,7 @@ pub struct ChangePasswordRequest {
 /// POST /api/profile/change-password — self-service password change.
 /// Authenticated user changes their own password.
 /// Request body: {currentPassword, newPassword}.
-/// Returns 200 on success, 401/403 if current password is wrong, 400 if new password is empty.
+/// Returns 200 on success, 401/403 if current password is wrong, 400 if new password is too short.
 pub async fn change_password(
     State(state): State<AppState>,
     headers: HeaderMap,
@@ -581,15 +577,18 @@ pub async fn change_password(
         .and_then(|auth| auth.strip_prefix("Bearer "))
         .unwrap_or("");
 
-    // Reject empty new password
-    if req.newPassword.is_empty() {
-        return Err(json_error_response(
-            StatusCode::BAD_REQUEST,
-            "New password cannot be empty",
-        ));
-    }
+    change_password_after_auth(&state.db_pool, session_user.user_id, current_token, req).await
+}
 
-    let pool = match &state.db_pool {
+async fn change_password_after_auth(
+    db_pool: &Option<sqlx::PgPool>,
+    user_id: i64,
+    current_token: &str,
+    req: ChangePasswordRequest,
+) -> Result<StatusCode, (StatusCode, Json<serde_json::Value>)> {
+    validate_new_password(&req.newPassword)?;
+
+    let pool = match db_pool {
         Some(p) => p,
         None => {
             return Err(json_error_response(
@@ -600,25 +599,20 @@ pub async fn change_password(
     };
 
     // Fetch current password hash for this user
-    let hash = sqlx::query_as::<_, (String,)>(
+    let (hash,) = sqlx::query_as::<_, (String,)>(
         "SELECT password_hash FROM users WHERE id = $1 AND active = true",
     )
-    .bind(session_user.user_id)
+    .bind(user_id)
     .fetch_optional(pool)
     .await
-    .map_err(|e| {
-        json_error_response(
-            StatusCode::INTERNAL_SERVER_ERROR,
-            format!("Database error: {}", e),
-        )
-    })?
+    .map_err(|e| super::json_internal_error("Database error", e))?
     .ok_or_else(|| json_error_response(StatusCode::UNAUTHORIZED, "User not found or inactive"))?;
 
     // Verify current password
     let permit = db::users::password_permit()
         .await
         .map_err(|_| password_unavailable())?;
-    if !db::users::verify_password(permit, hash.0, &req.currentPassword)
+    if !db::users::verify_password(permit, hash.clone(), &req.currentPassword)
         .await
         .map_err(|_| password_unavailable())?
     {
@@ -631,27 +625,38 @@ pub async fn change_password(
     // SEC-M1: atomically update password and revoke other sessions (self-service change).
     // Both operations commit together — there's no window for old tokens to work.
     // The current session is preserved via keep_token.
-    db::users::set_password_and_revoke(
+    let changed = db::users::set_password_and_revoke(
         pool,
-        session_user.user_id,
+        user_id,
         &req.newPassword,
         Some(current_token),
+        Some(&hash),
     )
     .await
     .map_err(|e| match e {
         PasswordError::Unavailable => password_unavailable(),
-        PasswordError::Failed(e) => json_error_response(
-            StatusCode::INTERNAL_SERVER_ERROR,
-            format!("Failed to change password and revoke sessions: {}", e),
-        ),
+        PasswordError::Failed(e) => {
+            super::json_internal_error("Failed to change password and revoke sessions", e)
+        }
     })?;
+    if !changed {
+        // Another change or an admin reset came first.
+        return Err(json_error_response(
+            StatusCode::FORBIDDEN,
+            "Current password is incorrect",
+        ));
+    }
 
     Ok(StatusCode::OK)
 }
 
 #[cfg(test)]
 mod tests {
-    use super::is_self_target;
+    use super::{
+        change_password_after_auth, create_after_auth, is_self_target, reset_password_after_auth,
+        ChangePasswordRequest, CreateUserRequest,
+    };
+    use axum::http::StatusCode;
 
     #[test]
     fn test_user_cannot_delete_self() {
@@ -674,5 +679,195 @@ mod tests {
         // disable reuses the same predicate as delete
         assert!(is_self_target(1, 1));
         assert!(!is_self_target(1, 2));
+    }
+
+    #[tokio::test]
+    async fn create_rejects_passwords_shorter_than_6_chars() {
+        for short in ["", "x", "ab", "abc", "12345", "äöüäö"] {
+            let err = create_after_auth(
+                &None,
+                CreateUserRequest {
+                    username: "alice".to_string(),
+                    password: short.to_string(),
+                    role: Some("user".to_string()),
+                },
+            )
+            .await
+            .unwrap_err();
+            assert_eq!(
+                err.0,
+                StatusCode::BAD_REQUEST,
+                "short password {short:?} must return 400"
+            );
+        }
+        let err = create_after_auth(
+            &None,
+            CreateUserRequest {
+                username: "alice".to_string(),
+                password: "äöüäöü".to_string(),
+                role: Some("user".to_string()),
+            },
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(err.0, StatusCode::INTERNAL_SERVER_ERROR);
+    }
+
+    #[tokio::test]
+    #[ignore = "requires disposable PostgreSQL"]
+    async fn pk6_duplicate_username_returns_conflict() {
+        let pool = crate::migrate::tests::disposable_test_pool().await;
+        let username = format!("pk6-{}", uuid::Uuid::new_v4());
+        let body = || CreateUserRequest {
+            username: username.clone(),
+            password: "test-only".into(),
+            role: None,
+        };
+        let db_pool = Some(pool.clone());
+        let user = create_after_auth(&db_pool, body()).await.unwrap().0;
+        let duplicate = create_after_auth(&db_pool, body()).await.unwrap_err();
+        sqlx::query("DELETE FROM users WHERE id = $1")
+            .bind(user.id)
+            .execute(&pool)
+            .await
+            .unwrap();
+        assert_eq!(duplicate.0, StatusCode::CONFLICT);
+    }
+
+    #[tokio::test]
+    async fn reset_password_rejects_passwords_shorter_than_6_chars() {
+        for short in ["", "x", "ab", "abc", "12345", "äöüäö"] {
+            let err = reset_password_after_auth(&None, 7, short)
+                .await
+                .unwrap_err();
+            assert_eq!(
+                err.0,
+                StatusCode::BAD_REQUEST,
+                "short password {short:?} must return 400"
+            );
+        }
+        let err = reset_password_after_auth(&None, 7, "äöüäöü")
+            .await
+            .unwrap_err();
+        assert_eq!(err.0, StatusCode::INTERNAL_SERVER_ERROR);
+    }
+
+    #[tokio::test]
+    #[ignore = "requires disposable PostgreSQL"]
+    async fn a_password_change_never_overwrites_a_concurrent_admin_reset() {
+        use std::time::Duration;
+
+        let request = |current: &str, new: &str| ChangePasswordRequest {
+            currentPassword: current.to_string(),
+            newPassword: new.to_string(),
+        };
+        let pool = crate::migrate::tests::disposable_test_pool().await;
+        let db_pool = Some(pool.clone());
+        let username = format!("test_change_race_{}", uuid::Uuid::new_v4());
+        let user_id =
+            crate::db::users::create_user(&pool, &username, "first-password", "lehrkraft")
+                .await
+                .unwrap();
+        let token = crate::db::users::mint_session(&pool, user_id, 7)
+            .await
+            .unwrap();
+        let undisturbed = change_password_after_auth(
+            &db_pool,
+            user_id,
+            &token,
+            request("first-password", "second-password"),
+        )
+        .await;
+
+        // The admin reset is written but not committed: the change still reads
+        // and accepts the old password, then waits for the locked row.
+        let mut reset = pool.begin().await.unwrap();
+        sqlx::query("UPDATE users SET password_hash = 'admin-reset' WHERE id = $1")
+            .bind(user_id)
+            .execute(&mut *reset)
+            .await
+            .unwrap();
+        sqlx::query("DELETE FROM sessions WHERE user_id = $1")
+            .bind(user_id)
+            .execute(&mut *reset)
+            .await
+            .unwrap();
+        let commit_reset = async {
+            let mut waiting = false;
+            while !waiting {
+                tokio::time::sleep(Duration::from_millis(20)).await;
+                waiting = sqlx::query_scalar(
+                    "SELECT EXISTS (SELECT 1 FROM pg_stat_activity \
+                     WHERE datname = current_database() AND wait_event_type = 'Lock' \
+                     AND query LIKE 'UPDATE users SET password_hash%')",
+                )
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+            }
+            reset.commit().await.unwrap();
+        };
+        let raced = tokio::time::timeout(Duration::from_secs(30), async {
+            tokio::join!(
+                change_password_after_auth(
+                    &db_pool,
+                    user_id,
+                    &token,
+                    request("second-password", "third-password"),
+                ),
+                commit_reset,
+            )
+            .0
+        })
+        .await;
+
+        let stored: String = sqlx::query_scalar("SELECT password_hash FROM users WHERE id = $1")
+            .bind(user_id)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        sqlx::query("DELETE FROM users WHERE id = $1")
+            .bind(user_id)
+            .execute(&pool)
+            .await
+            .unwrap();
+        assert_eq!(undisturbed.unwrap(), StatusCode::OK);
+        assert_eq!(stored, "admin-reset", "the change overwrote the reset");
+        let rejected = raced.expect("the change never reached the locked row");
+        assert_eq!(rejected.unwrap_err().0, StatusCode::FORBIDDEN);
+    }
+
+    #[tokio::test]
+    async fn change_password_rejects_new_passwords_shorter_than_6_chars() {
+        for short in ["", "x", "ab", "abc", "12345", "äöüäö"] {
+            let err = change_password_after_auth(
+                &None,
+                7,
+                "token",
+                ChangePasswordRequest {
+                    currentPassword: "x".to_string(),
+                    newPassword: short.to_string(),
+                },
+            )
+            .await
+            .unwrap_err();
+            assert_eq!(
+                err.0,
+                StatusCode::BAD_REQUEST,
+                "short password {short:?} must return 400"
+            );
+        }
+        let err = change_password_after_auth(
+            &None,
+            7,
+            "token",
+            ChangePasswordRequest {
+                currentPassword: "x".to_string(),
+                newPassword: "äöüäöü".to_string(),
+            },
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(err.0, StatusCode::INTERNAL_SERVER_ERROR);
     }
 }

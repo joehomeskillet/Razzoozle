@@ -1,4 +1,4 @@
-import { EVENTS, MEDIA_TYPES } from "@razzoozle/common/constants"
+import { EVENTS, isUnscoredQuestionType, MEDIA_TYPES } from "@razzoozle/common/constants"
 import type { CommonStatusDataMap } from "@razzoozle/common/types/game/status"
 import QuestionMedia from "@razzoozle/web/components/QuestionMedia"
 import { useGameAudience } from "@razzoozle/web/features/game/audience"
@@ -37,6 +37,7 @@ import { useSoundUrl } from "@razzoozle/web/features/game/utils/sfx"
 import { hapticTap } from "@razzoozle/web/features/game/utils/haptics"
 import { monoNow } from "@razzoozle/web/features/game/utils/monoNow"
 import { useSfx } from "@razzoozle/web/features/game/utils/useSfx"
+import clsx from "clsx"
 import { useEffect, useId, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { v7 as uuid } from "uuid"
@@ -155,6 +156,7 @@ const AnswerQuestion = ({
   const isMatching = type === "matching" && !!matchItems?.length
   const isDropPin = type === "drop-pin" && !!media?.url
   const interactive = audience === "player"
+  const doublePoints = data.bonus && !isUnscoredQuestionType(type)
   const isWordCloud = type === "word-cloud"
   const isBrainstorm = type === "brainstorm"
   const isFreeText = isTypeAnswer || isWordCloud || isBrainstorm
@@ -178,7 +180,7 @@ const AnswerQuestion = ({
   // the host may have opened another question in the meantime.
   const [synced, setSynced] = useState(true)
   const offline = audience === "player" && (!isConnected || !synced)
-  const locked = submitted || offline
+  const locked = interactive && (submitted || offline)
   // Which answer key the player tapped (for instant local highlight). -1 = none.
   const [selectedKey, setSelectedKey] = useState<number | null>(null)
   // Multiple-select: the set of option keys the player has toggled on. Reset to
@@ -421,18 +423,18 @@ const AnswerQuestion = ({
     setSubmitted(true)
     sfxPop()
     hapticTap()
-    const answerText = placedChunks.map((chunk) => chunk.text).join(" ")
+    const chunks = placedChunks.map((chunk) => chunk.text)
 
     sendAnswer({
       gameId,
       data: {
         answerKey: -1,
-        answerText,
+        answerText: chunks.join(" "),
         ...answerContext,
       },
     })
 
-    setSubmittedChunks(answerText.split(" "))
+    setSubmittedChunks(chunks)
   }
 
 
@@ -562,45 +564,22 @@ const AnswerQuestion = ({
     ),
   }
 
-  // Flower Battle player HUD (FlowerBattlePlayerStatus) is mounted on
-  // /party/$gameId (see isFlowerBattleGameplay gating there), not here from
-  // SELECT_ANSWER payloads — so Answers stays mode-agnostic and never
-  // double-renders the status.
-
-  return (
-    <QuestionStage
-      question={question}
-      // Players tap the drop-pin picture itself, in the answer area below.
-      media={media && !(isDropPin && interactive) && <QuestionMedia media={media} alt={question} />}
-      mediaType={media?.type}
-      hud={
-        <AnswersHud
-          data={data}
-          submitted={answerSaved}
-          sending={!!pendingAnswer}
-        />
-      }
-      wideHud
-      fitContent
-    >
-      {submittedBy && (
-        <p className="text-sm text-[color:var(--game-fg)]/60 text-center">
-          {t("game:submittedBy", { name: submittedBy })}
-        </p>
-      )}
-
+  const answerArea = (
+    <>
       {isTypeAnswer ? (
         interactive && (
           <TypeAnswerInput {...textField} onSubmit={submitTextAnswer} disabled={locked} testIdPrefix="" />
         )
       ) : isMathematik ? (
-        <MathematikInput
-          value={mathematikAnswer}
-          onChange={setMathematikAnswer}
-          onSubmit={submitMathematikAnswer}
-          disabled={locked}
-          testIdPrefix=""
-        />
+        interactive && (
+          <MathematikInput
+            value={mathematikAnswer}
+            onChange={setMathematikAnswer}
+            onSubmit={submitMathematikAnswer}
+            disabled={locked}
+            testIdPrefix=""
+          />
+        )
       ) : isWortarten ? (
         <WortartenPicker
           value={{ choices: wortartenChoices, openTokenIndex }}
@@ -710,15 +689,17 @@ const AnswerQuestion = ({
         />
       ) : isWordCloud ? (
         <WordCloudDisplay
-          words={answers?.map((text) => ({ text, count: 1 })) ?? []}
-          onSubmitWord={submitTextAnswer}
+          words={answers?.map((text) => ({ text, count: 0 })) ?? []}
+          examples
+          onSubmitWord={interactive ? submitTextAnswer : undefined}
           textField={textField}
           disabled={locked}
         />
       ) : isBrainstorm ? (
         <BrainstormBoard
-          ideas={answers?.map((text, i) => ({ id: String(i), text, upvotes: 1 })) ?? []}
-          onAddIdea={submitTextAnswer}
+          ideas={answers?.map((text, i) => ({ id: String(i), text, upvotes: 0 })) ?? []}
+          examples
+          onAddIdea={interactive ? submitTextAnswer : undefined}
           textField={textField}
           disabled={locked}
         />
@@ -734,10 +715,10 @@ const AnswerQuestion = ({
       ) : isMicroLesson ? (
         <MicroLessonViewer
           className="mb-2"
-          slides={[
-            // The stage already shows the question.
-            { id: "s1", title: "", content: answers?.join("\n") ?? "", type: "text" },
-          ]}
+          // The stage already shows the question.
+          slides={(interactive ? (answers?.length ? answers : [""]) : [answers?.join("\n") ?? ""]).map((content, index) => ({
+            id: `s${index + 1}`, title: "", content, type: "text",
+          }))}
           onComplete={() => {
             handleAnswer(0)()
           }}
@@ -756,7 +737,57 @@ const AnswerQuestion = ({
           displayOrder={tileOrder}
         />
       ) : null}
+    </>
+  )
 
+  // Flower Battle player HUD (FlowerBattlePlayerStatus) is mounted on
+  // /party/$gameId (see isFlowerBattleGameplay gating there), not here from
+  // SELECT_ANSWER payloads — so Answers stays mode-agnostic and never
+  // double-renders the status.
+  return (
+    <QuestionStage
+      question={question}
+      // Players tap the drop-pin picture itself, in the answer area below.
+      media={media && !(isDropPin && interactive) && <QuestionMedia media={media} alt={question} />}
+      mediaType={media?.type}
+      hud={
+        <AnswersHud
+          data={data}
+          submitted={answerSaved}
+          sending={!!pendingAnswer}
+        />
+      }
+      wideHud
+      fitContent
+    >
+      {interactive && (data.practice || doublePoints) && (
+        <p className="text-center text-sm font-semibold text-field-ink">
+          {data.practice ? t("game:scoring.practice") : t("game:scoring.doublePoints")}
+        </p>
+      )}
+      {submittedBy && (
+        <p className="text-sm text-[color:var(--game-fg)]/60 text-center">
+          {t("game:submittedBy", { name: submittedBy })}
+        </p>
+      )}
+      {interactive ? answerArea : (
+        // Native disabled controls also work in Chrome 100, which lacks inert.
+        <fieldset
+          disabled
+          className={clsx(
+            "contents [&_button:disabled]:cursor-default [&_select:disabled]:cursor-default [&_select:disabled]:bg-surface [&_select:disabled]:text-field-ink",
+            isWortarten && "[&_button:not([disabled])]:bg-white [&_button:not([disabled])]:text-field-ink",
+          )}
+          ref={stage => {
+            // Markdown links are not form controls and would still take focus.
+            stage?.querySelectorAll("a[href]").forEach(link => link.removeAttribute("href"))
+          }}
+          onClickCapture={event => event.stopPropagation()}
+          onChangeCapture={event => event.stopPropagation()}
+        >
+          {answerArea}
+        </fieldset>
+      )}
     </QuestionStage>
   )
 }

@@ -445,6 +445,34 @@ it("clears a selected quiz when search only shows a different quiz", async () =>
   }
 })
 
+it("copies separate solo and study links and tells teachers when study is blocked", async () => {
+  currentUseConfig.mockReturnValue(fullConfig)
+  const container = await mount(<ConfigSelectQuizz />)
+  const writeText = vi.fn().mockResolvedValue(undefined)
+  vi.stubGlobal("navigator", { clipboard: { writeText } })
+  Object.assign(window, { location: { origin: "https://quiz.test" } })
+  try {
+    await clickOn(container, "quizz-row-q-1")
+    const study = findElement(container, (node) => node.getAttribute("data-testid") === "play-copy-study-btn")
+    expect(study?.getAttribute("aria-label")).toBe("manager:selectQuizz.copyStudyLink")
+    const hint = findElement(container, (node) => Reflect.get(node, "textContent") === "manager:selectQuizz.studyLinkHint")
+    expect(hint).toBeUndefined()
+    await clickOn(container, "play-copy-btn")
+    expect(toast.success).toHaveBeenLastCalledWith("common:copied")
+    await clickOn(container, "play-copy-study-btn")
+    expect(writeText.mock.calls).toEqual([
+      ["https://quiz.test/quizz/q-1/solo"],
+      ["https://quiz.test/quizz/q-1/study"],
+    ])
+    // Two lines, not one run-on sentence.
+    const lines = renderToStaticMarkup(vi.mocked(toast.success).mock.lastCall![0] as React.ReactElement)
+      .split(/<[^>]+>/).filter(Boolean)
+    expect(lines).toEqual(["common:copied", "manager:selectQuizz.studyLinkHint"])
+  } finally {
+    await resetHarness()
+  }
+})
+
 it("sends the only allowed end screen when opening the lobby", async () => {
   currentUseConfig.mockReturnValue({
     quizz: [QUIZZ],
@@ -462,6 +490,31 @@ it("sends the only allowed end screen when opening the lobby", async () => {
       quizzId: QUIZZ.id,
       selectedModes: { endScreen: "private" },
     })
+  } finally {
+    await resetHarness()
+  }
+})
+
+it("drops a previous team choice when switching to Deep Sea", async () => {
+  currentUseConfig.mockReturnValue(fullConfig)
+  mockedEmit.mockClear()
+  const container = await mount(<ConfigSelectQuizz />)
+  const byId = (id: string) =>
+    findElement(container, (node) => node.getAttribute("data-testid") === id)
+  try {
+    await clickOn(container, "quizz-row-q-1")
+    await clickOn(container, "play-options-btn")
+    const self = findElement(byId("play-team-mode")!, (node) => reactProps(node)?.value === "self")
+    await React.act(async () => reactProps(self!).onChange())
+    await React.act(async () =>
+      reactProps(byId("experience-mode-select")!).onChange({ target: { value: "deep_sea_escape" } }),
+    )
+    expect(byId("play-team-mode")).toBeUndefined()
+    await clickOn(container, "play-options-apply-btn")
+    await clickOn(container, "quizz-start-btn")
+    const modes = mockedEmit.mock.calls.find(([event]) => event === EVENTS.GAME.CREATE)?.[1].selectedModes
+    expect(modes).toMatchObject({ experienceMode: "deepSeaEscape", teamMode: false })
+    expect(modes).not.toHaveProperty("teamAssignment")
   } finally {
     await resetHarness()
   }
@@ -570,7 +623,7 @@ describe("ConfigSelectQuizz — compact footer migration (WP wp-ea1a389d5d03)", 
     expect(html).toContain('data-testid="play-options-panel"')
   })
 
-  it("registers a compact ActionFooterCompact bar with instanceId=play and three icon actions", () => {
+  it("registers the solo and study links alongside options and start", () => {
     const html = renderPlay()
 
     expect(html).toContain('data-testid="action-footer-compact"')
@@ -578,6 +631,8 @@ describe("ConfigSelectQuizz — compact footer migration (WP wp-ea1a389d5d03)", 
     expect(html).toMatch(/<div[^>]*role="group"[^>]*aria-label="Page actions"/)
 
     expect(html).toContain('data-testid="play-copy-btn"')
+    expect(html).toContain('data-testid="play-copy-study-btn"')
+    expect(html).toContain("manager:selectQuizz.copyStudyLink")
     expect(html).toContain('data-testid="play-options-btn"')
     expect(html).toContain('data-testid="quizz-start-btn"')
     expect(html).toContain('data-action-key="play-copy"')
@@ -1013,5 +1068,18 @@ describe("ConfigSelectQuizz — start option explanations (GK-06)", () => {
     expect(start).toContain("w-11")
     expect(start).not.toContain("manager:quizz.startGame")
     expect(html).toContain('data-action-key="play-start"')
+  })
+
+  it("keeps experienceMode.lockedHint role-safe across all six locales without Eszett", async () => {
+    const locales = ["de", "en", "es", "fr", "it", "zh"] as const
+    for (const locale of locales) {
+      const mod = await import(`@razzoozle/web/locales/${locale}/manager.json`)
+      const hint: string = mod.default.selectQuizz.experienceMode.lockedHint
+      expect(hint.length).toBeGreaterThan(10)
+      expect(hint).toMatch(/admin|管理员/i)
+    }
+    const deMod = await import("@razzoozle/web/locales/de/manager.json")
+    expect(deMod.default.selectQuizz.experienceMode.lockedHint).not.toContain("ß")
+    expect(deMod.default.selectQuizz.experienceMode.lockedHint).not.toContain("Gesperrt —")
   })
 })

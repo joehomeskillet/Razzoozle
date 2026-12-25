@@ -1,5 +1,6 @@
 import * as RadixAlertDialog from "@radix-ui/react-alert-dialog"
 import { EVENTS } from "@razzoozle/common/constants"
+import { STATUS } from "@razzoozle/common/types/game/status"
 import Button from "@razzoozle/web/components/Button"
 import CircularTimer from "@razzoozle/web/features/game/components/CircularTimer"
 import { useSocket } from "@razzoozle/web/features/game/contexts/socket-context"
@@ -236,7 +237,10 @@ export function FlowerPowerupVoteCards({
 export function FlowerPowerupVote({ mode, offer }: FlowerPowerupVoteProps) {
   const { t } = useTranslation()
   const { socket } = useSocket()
-  const { gameId } = usePlayerStore()
+  const { gameId, status } = usePlayerStore()
+  // The server stops the vote with the game and repeats the offer with a later end.
+  const paused = status?.name === STATUS.PAUSED
+  const offerWindow = offer ? `${offer.id}:${offer.expiresAt}` : null
   const clockOffsetMs = useLowLatencyStore((s) => s.offsetMs)
   const clockOffsetRef = useRef(clockOffsetMs)
 
@@ -245,9 +249,11 @@ export function FlowerPowerupVote({ mode, offer }: FlowerPowerupVoteProps) {
   }, [clockOffsetMs])
 
   const [selected, setSelected] = useState<PowerupType | null>(null)
-  // Keyed by offer id, so a new offer never inherits the previous outcome.
-  const [expiredOfferId, setExpiredOfferId] = useState<string | null>(null)
-  const [closedOfferId, setClosedOfferId] = useState<string | null>(null)
+  // Keyed, so a new offer never inherits the previous outcome. Time runs out per
+  // window: after a pause the same offer is open again.
+  const [expiredWindow, setExpiredWindow] = useState<string | null>(null)
+  // The offer id once the player is done with it, or the window that ran out.
+  const [closedOffer, setClosedOffer] = useState<string | null>(null)
   const [statusMessage, setStatusMessage] = useState("")
   const [errorMessage, setErrorMessage] = useState("")
   const [cooldownSec, setCooldownSec] = useState(() =>
@@ -259,7 +265,7 @@ export function FlowerPowerupVote({ mode, offer }: FlowerPowerupVoteProps) {
       : 0,
   )
   const [totalSec, setTotalSec] = useState(cooldownSec)
-  const timeUp = !!offer && expiredOfferId === offer.id
+  const timeUp = !!offer && expiredWindow === offerWindow
   const {
     pending,
     awaiting,
@@ -268,7 +274,7 @@ export function FlowerPowerupVote({ mode, offer }: FlowerPowerupVoteProps) {
     begin,
   } = useVoteAck(offer?.id, timeUp, (reason) => {
     if (reason === VOTE_CLOSED_REASON) {
-      setExpiredOfferId(offer?.id ?? null)
+      setExpiredWindow(offerWindow)
       return
     }
     setErrorMessage(t("game:flowerBattle.powerupVote.status.rejected"))
@@ -278,7 +284,8 @@ export function FlowerPowerupVote({ mode, offer }: FlowerPowerupVoteProps) {
 
   const isFlowerBattle = mode === "flowerBattle"
   const hasOffer = !!offer && options.length === 3
-  const isOpen = isFlowerBattle && hasOffer && closedOfferId !== offer.id
+  const isOpen =
+    isFlowerBattle && hasOffer && !paused && closedOffer !== offer.id && closedOffer !== offerWindow
   const expired = timeUp && !locked && !pending && !unconfirmed
   const isOver = locked || expired || unconfirmed
   // A closed dialog keeps the focus while it fades out: no vote after Escape.
@@ -305,7 +312,7 @@ export function FlowerPowerupVote({ mode, offer }: FlowerPowerupVoteProps) {
   // the vote window since arrival. Locks the cards once time runs out — no late
   // emit is possible after this.
   useEffect(() => {
-    if (!offer) return
+    if (!offer || paused) return
 
     const windowEnd = monoNow() + POWERUP_VOTE_WINDOW_MS
     const tick = () => {
@@ -315,7 +322,7 @@ export function FlowerPowerupVote({ mode, offer }: FlowerPowerupVoteProps) {
       )
       setCooldownSec(remaining)
       if (remaining <= 0) {
-        setExpiredOfferId(offer.id)
+        setExpiredWindow(offerWindow)
       }
     }
 
@@ -323,16 +330,19 @@ export function FlowerPowerupVote({ mode, offer }: FlowerPowerupVoteProps) {
     const id = setInterval(tick, 250)
     return () => clearInterval(id)
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- offer's own id+expiresAt are the only fields read; the full object churns every render.
-  }, [offer?.id, offer?.expiresAt])
+  }, [offer?.id, offer?.expiresAt, paused])
 
   // Confirmed, unconfirmed or expired: show the outcome briefly, then uncover the game.
   useEffect(() => {
     if (!offer || !isOver) return
 
-    const id = setTimeout(() => setClosedOfferId(offer.id), VOTE_CLOSE_DELAY_MS)
+    const id = setTimeout(
+      () => setClosedOffer(expired ? offerWindow : offer.id),
+      VOTE_CLOSE_DELAY_MS,
+    )
     return () => clearTimeout(id)
-    // oxlint-disable-next-line react-hooks/exhaustive-deps -- only offer.id is read; the full object churns every render.
-  }, [offer?.id, isOver])
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- only offer.id and expiresAt are read; the full object churns every render.
+  }, [offerWindow, isOver, expired])
 
   // A closed offer stays mounted so that the dialog can fade out.
   if (!isFlowerBattle || !hasOffer) {
@@ -410,7 +420,7 @@ export function FlowerPowerupVote({ mode, offer }: FlowerPowerupVoteProps) {
     <RadixAlertDialog.Root
       open={isOpen}
       onOpenChange={(open) => {
-        if (!open) setClosedOfferId(offer.id)
+        if (!open) setClosedOffer(offer.id)
       }}
     >
       <RadixAlertDialog.Portal>

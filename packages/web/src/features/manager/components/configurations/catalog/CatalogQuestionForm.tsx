@@ -3,6 +3,7 @@ import Input from "@razzoozle/web/components/Input"
 import LabelChip from "@razzoozle/web/components/labels/LabelChip"
 import QuestionEditor from "@razzoozle/web/features/quizz/components/QuestionEditor"
 import { useQuizzEditor } from "@razzoozle/web/features/quizz/contexts/quizz-editor-context"
+import { adoptPendingEntry } from "@razzoozle/web/features/quizz/pendingEntry"
 import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
 import { useLabelManager } from "@razzoozle/web/features/manager/components/configurations/labels/useLabelManager"
 import toast from "react-hot-toast"
@@ -22,7 +23,7 @@ export const CatalogQuestionForm = ({
   labelsChanged,
   onLabelIdsChange,
 }: CatalogQuestionFormProps) => {
-  const { currentQuestion } = useQuizzEditor()
+  const { currentQuestion, updateQuestionById } = useQuizzEditor()
   const { t } = useTranslation()
   const { labels } = useLabelManager()
   const klassenEnabled = useManagerStore((s) => s.config?.klassenEnabled ?? false)
@@ -48,13 +49,18 @@ export const CatalogQuestionForm = ({
       return
     }
 
-    const { question, error } = prepareCatalogQuestion(currentQuestion)
+    const entry = adoptPendingEntry(currentQuestion)
+    const { question, error } = entry.issue
+      ? { error: entry.issue.message }
+      : prepareCatalogQuestion(entry.question)
 
     if (error !== undefined) {
       toast.error(t(error))
 
       return
     }
+
+    if (entry.question !== currentQuestion) updateQuestionById(currentQuestion.id, entry.question)
 
     const entryId = mode === "edit" ? editingEntry?.id : undefined
     const tags = parseTags(tagsValue)
@@ -90,7 +96,7 @@ export const CatalogQuestionForm = ({
               <label
                 id="catalog-tags-label"
                 htmlFor="catalog-tags"
-                className="w-fit text-xs font-semibold tracking-wide text-[var(--ink-subtle)] uppercase"
+                className="w-fit text-sm font-semibold text-[var(--ink)]"
               >
                 {t("manager:catalog.tags")}
               </label>
@@ -132,7 +138,7 @@ export const CatalogQuestionForm = ({
 
             {klassenEnabled && labels.length > 0 && (
               <section className="flex flex-col gap-2">
-                <label className="w-fit text-xs font-semibold tracking-wide text-[var(--ink-subtle)] uppercase">
+                <label className="w-fit text-sm font-semibold text-[var(--ink)]">
                   {t("manager:labels.assignLabel")}
                 </label>
                 <div className="rounded-[var(--radius-theme)] bg-[var(--surface)] p-4 shadow-sm">

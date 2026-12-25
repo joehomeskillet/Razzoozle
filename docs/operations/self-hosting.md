@@ -120,9 +120,11 @@ curl "http://${HOST_PORT}/readyz"
 The built-in healthcheck subcommand only confirms that the server process answers (`/livez`). It does not check the database:
 
 ```bash
-docker compose exec app razzoozle-server healthcheck
+docker compose exec app /usr/local/bin/razzoozle-server healthcheck
 # healthcheck: server is alive
 ```
+
+The `app` runtime image (`gcr.io/distroless/cc-debian13`) contains no shell or coreutils (`sh`, `test`, `ls`, `curl`). Use `docker compose logs app` for logs and `docker cp` to inspect files inside `/config`.
 
 ### 5. Admin Login
 
@@ -248,12 +250,33 @@ The database is **never** exposed to the host network.
 
 ## Security Notes
 
-- Containers run as non-root user (`uid 10001`)
+- Containers run as non-root user (`uid 10001`, `gid 999`)
+- Runtime stage uses `gcr.io/distroless/cc-debian13` pinned by immutable OCI digest (no shell, no package manager, includes `glibc`, `libgcc_s`, `ca-certificates`, `tzdata`)
 - Root filesystem is read-only; only `/tmp` and writable volumes are writable
 - All capabilities are dropped; postgres retains only `CHOWN`, `DAC_OVERRIDE`, `SETUID`, `SETGID`
 - Database listens only on internal network (`no ports:` directive)
 - Secrets are passed via Docker Compose secrets (not environment variables)
 - Each deployment uses isolated network and volume names
+
+### Updating the Distroless Base Image Digest
+
+`rust/Dockerfile` pins `gcr.io/distroless/cc-debian13@sha256:...` to a multi-arch OCI index digest for reproducible builds and security patching. Refresh the digest periodically (for example when Debian 13 `trixie` security updates ship):
+
+1. Query the current multi-arch OCI index digest from `gcr.io`:
+
+   ```bash
+   docker buildx imagetools inspect gcr.io/distroless/cc-debian13
+   # or with crane:
+   crane digest gcr.io/distroless/cc-debian13
+   ```
+
+2. Replace the `@sha256:...` digest on the `FROM gcr.io/distroless/cc-debian13@sha256:... AS runtime` line in `rust/Dockerfile` with the returned `Digest: sha256:...` value (the index digest covers `linux/amd64`, `linux/arm64`, etc.; do not pin an architecture-specific manifest digest).
+3. Rebuild and run the container gate + vulnerability scan before merging:
+
+   ```bash
+   bash scripts/container-gate.sh
+   trivy image razzoozle-app:<run-tag>
+   ```
 
 ## Development vs. Production
 

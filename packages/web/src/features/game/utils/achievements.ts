@@ -134,28 +134,33 @@ export function highestTier(
 
 // ─── Flat tier token exports (canonical, spec-aligned) ────────────────────────
 
-/** Tailwind gradient background classes keyed by tier. */
+/** Flat tier fills shared by the medallions and gallery. */
 export const TIER_GRADIENT: Record<AchievementTier, string> = {
-  bronze: "from-amber-600 to-orange-700",
-  silver: "from-slate-300 to-slate-500",
-  gold: "from-yellow-400 to-amber-500",
-  diamant: "from-cyan-400 via-fuchsia-500 to-violet-500",
+  bronze: "bg-tier-bronze",
+  silver: "bg-tier-silver",
+  gold: "bg-tier-gold",
+  diamant: "bg-tier-diamant",
 }
 
 /** Tailwind ring color class keyed by tier. */
 export const TIER_RING: Record<AchievementTier, string> = {
-  bronze: "ring-amber-400",
-  silver: "ring-slate-200",
-  gold: "ring-yellow-300",
-  diamant: "ring-cyan-200",
+  bronze: "ring-tier-bronze",
+  silver: "ring-tier-silver",
+  gold: "ring-tier-gold",
+  diamant: "ring-tier-diamant",
 }
 
-/** Readable text color class on that tier's gradient background. */
+export const trophyCardClass = (tier?: AchievementTier) =>
+  `relative flex flex-col items-center rounded-2xl bg-surface text-field-ink ${
+    tier ? `ring-2 ${TIER_RING[tier]}` : "border border-hairline"
+  }`
+
+/** Keep ink on the light tiers even when a theme uses white answer text. */
 export const TIER_TEXT: Record<AchievementTier, string> = {
   bronze: "text-white",
-  silver: "text-slate-900",
-  gold: "text-answer-text",
-  diamant: "text-answer-text",
+  silver: "text-field-ink",
+  gold: "text-field-ink",
+  diamant: "text-field-ink",
 }
 
 /** Human-readable tier label (German fallback; UI uses i18n `game:tier.*`). */

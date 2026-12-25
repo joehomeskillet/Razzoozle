@@ -7,10 +7,8 @@ import {
 } from "@razzoozle/web/features/game/contexts/socket-context"
 import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
 import { useQuestionStore } from "@razzoozle/web/features/game/stores/question"
-import {
-  GAME_STATE_COMPONENTS_MANAGER,
-  isKeyOf,
-} from "@razzoozle/web/features/game/utils/constants"
+import { isKeyOf } from "@razzoozle/web/features/game/utils/constants"
+import { GAME_STATE_COMPONENTS_MANAGER } from "@razzoozle/web/features/game/utils/presenterStates"
 import { useCallback, useEffect, useRef } from "react"
 
 interface ManagerGameSessionOptions {
@@ -57,7 +55,8 @@ export const useManagerGameSession = (
   const {
     status, experienceTransition, awaitingSync, setGameId, setStatus, setPlayers,
     setTotalPlayers, resetStatus, setAwaitingSync, setExperienceTransition,
-    setFlowerBattleWinnerTeamIds,
+    setFlowerBattleWinnerTeamIds, pausedGameId, setGamePaused, recapProgress,
+    setRecapProgress,
   } = useManagerStore()
   const { setQuestionStates } = useQuestionStore()
   // The last connection the server confirmed to this tab. After a network drop it
@@ -73,6 +72,13 @@ export const useManagerGameSession = (
     if ("winnerTeamIds" in payload && payload.gameId === shownGameId) {
       setFlowerBattleWinnerTeamIds(payload.winnerTeamIds)
     }
+  })
+
+  useEvent(EVENTS.DISPLAY.PAUSED, (data) => {
+    setGamePaused(data.gameId, data.paused)
+  })
+  useEvent(EVENTS.DISPLAY.RECAP, (data) => {
+    setRecapProgress(data)
   })
 
   useEvent(EVENTS.GAME.STATUS, ({ name, data }) => {
@@ -178,5 +184,8 @@ export const useManagerGameSession = (
     status,
     CurrentComponent,
     experienceTransition: hasOwnPodium ? null : experienceTransition,
+    // Displays only: they get no PAUSED status in an experience mode.
+    isPaused: Boolean(pausedGameId) && pausedGameId === shownGameId,
+    recapProgress: recapProgress?.gameId === shownGameId ? recapProgress : null,
   }
 }

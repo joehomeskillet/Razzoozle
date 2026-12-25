@@ -405,6 +405,45 @@ mod tests {
     }
 
     #[test]
+    fn result_history_stores_practice_verdicts_for_the_right_players() {
+        let mut quiz = fixture_quizz();
+        let question = &mut quiz.questions[0];
+        question.r#type = Some(razzoozle_protocol::quizz::QuestionType::Mathematik);
+        question.correct = Some(2.5);
+        question.tolerance = Some(0.1);
+        question.practice = Some(true);
+        let mut bot = make_player("bot", "Bot");
+        bot.is_bot = Some(true);
+        let mut state = GameState::new(
+            quiz,
+            vec![
+                bot,
+                make_player("ada", "Ada"),
+                make_player("bob", "Bob"),
+                make_player("cy", "Cy"),
+            ],
+        );
+        state.start().unwrap();
+        state.show_question(0).unwrap();
+        state.open_answers().unwrap();
+        state
+            .record_answer("ada", Some(-1), None, Some("2,5".into()))
+            .unwrap();
+        state
+            .record_answer("bob", Some(-1), None, Some("3".into()))
+            .unwrap();
+        let round = state.reveal(ScoringMode::Speed).unwrap();
+        assert!(round[1].correct);
+        assert_eq!(round[1].points, 0);
+        let saved = serde_json::to_value(&state.questions_history[0].player_answers).unwrap();
+        assert_eq!(saved.as_array().unwrap().len(), 3);
+        assert_eq!(saved[0]["playerName"], "Ada");
+        assert_eq!(saved[0]["correct"], true);
+        assert_eq!(saved[1]["correct"], false);
+        assert!(saved[2].get("correct").is_none());
+    }
+
+    #[test]
     fn wp_s_whole_game_fields_persist_and_questions_history_accumulates() {
         let quiz = fixture_quizz();
         let mut state = GameState::new(

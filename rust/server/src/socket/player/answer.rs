@@ -1,5 +1,7 @@
 use super::HandlerCtx;
+use crate::http::solo::{decode_sequencing_wire_ids, SEQUENCING_WIRE_ID_LEN};
 use crate::socket::items::maybe_advance_pyramid;
+use crate::socket::lifecycle::pyramid_items_emit::emit_pyramid_player_statuses;
 use razzoozle_engine::eval::AnswerInput;
 use razzoozle_engine::state::GamePhase;
 use razzoozle_protocol::constants;
@@ -89,6 +91,23 @@ fn answer_text_limit(question: &Question) -> usize {
         Some(DropPin) => 64,
         _ => 400,
     }
+}
+
+/// Keep stored IDs in the engine and history. Old phones can still send the
+/// stored IDs they received before the upgrade.
+fn live_sequence_answer(
+    game: &crate::state::Game,
+    index: usize,
+    text: Option<&str>,
+) -> Option<String> {
+    let text = text.filter(|text| text.len() <= MAX_STRUCTURED_ANSWER_BYTES)?;
+    let question = game.engine.quiz.questions.get(index)?;
+    if question.r#type != Some(QuestionType::Sequencing) {
+        return None;
+    }
+    let items = question.items.as_deref()?;
+    let ids: Vec<String> = serde_json::from_str(text).ok()?;
+    decode_sequencing_wire_ids(&game.game_id, index, items, &ids)
 }
 
 /// The verdict on one tap. The echoed id ties it to that tap, also when the
@@ -270,7 +289,7 @@ pub(super) fn register_selected_answer(socket: &SocketRef, ctx: HandlerCtx) {
                                     && revealed_answer(&game, index as usize, &client_id).is_some_and(|row| {
                                         row.answer_id == answer_key_opt
                                             && row.answer_ids == answer_keys_opt
-                                            && row.answer_text.as_deref() == answer_text_opt
+                                            && row.answer_text.as_deref() == live_sequence_answer(&game, index as usize, answer_text_opt).as_deref().or(answer_text_opt)
                                     })
                                 {
                                     send_answer_ack(&socket, AnswerAckReason::Ok, server_now_ms, client_message_id);
@@ -311,10 +330,12 @@ pub(super) fn register_selected_answer(socket: &SocketRef, ctx: HandlerCtx) {
                                 return;
                             }
 
+                            let decoded = live_sequence_answer(&game, open_question, answer_text_opt);
+                            let opaque_item_ids = decoded.is_some();
                             let answer = AnswerInput {
                                 answer_key: answer_key_opt,
                                 answer_keys: answer_keys_opt,
-                                answer_text: answer_text_opt.map(str::to_owned),
+                                answer_text: decoded.or_else(|| answer_text_opt.map(str::to_owned)),
                             };
                             // The same answer again, after a repeated POST or a reconnect:
                             // it counts already, also if the question has closed since.
@@ -346,8 +367,13 @@ pub(super) fn register_selected_answer(socket: &SocketRef, ctx: HandlerCtx) {
                             }
 
                             if answer_text_opt.is_some_and(|text| {
-                                text.len() > MAX_STRUCTURED_ANSWER_BYTES
-                                    || text.len() > answer_text_limit(game.engine.current_question())
+                                let question = game.engine.current_question();
+                                let limit = if opaque_item_ids {
+                                    1 + question.items.as_ref().map_or(0, Vec::len) * (SEQUENCING_WIRE_ID_LEN + 3)
+                                } else {
+                                    answer_text_limit(question)
+                                };
+                                text.len() > MAX_STRUCTURED_ANSWER_BYTES || text.len() > limit
                             }) {
                                 drop(game);
                                 socket.emit(constants::game::ERROR_MESSAGE, "errors:game.invalidAnswer").ok();
@@ -362,6 +388,11 @@ pub(super) fn register_selected_answer(socket: &SocketRef, ctx: HandlerCtx) {
 
                             // Touch activity on successful answer
                             if result.is_ok() {
+                                if !repeated && opaque_item_ids {
+                                    if let Some(answer) = game.engine.current_answers.get_mut(&client_id) {
+                                        answer.opaque_item_ids = true;
+                                    }
+                                }
                                 game.touch();
                             }
 
@@ -401,7 +432,8 @@ pub(super) fn register_selected_answer(socket: &SocketRef, ctx: HandlerCtx) {
                                             // Sample the open round, even if the window began in the previous one.
                                             let count = game.completed_player_count() as i32;
                                             if count > 0 {
-                                                io_handle.to(game_id).emit(constants::game::PLAYER_ANSWER, &count).ok();
+                                                io_handle.to(game_id.clone()).emit(constants::game::PLAYER_ANSWER, &count).ok();
+                                                emit_pyramid_player_statuses(&io_handle, &game_id, &game);
                                             }
                                         }
                                     });
@@ -488,6 +520,15 @@ mod tests {
 
     #[tokio::test]
     async fn normal_mode_coalesces_answer_counts_without_delaying_player_wait() {
+        check_coalesced_counts(ExperienceMode::Classic).await;
+    }
+
+    #[tokio::test]
+    async fn pyramid_coalesces_live_team_counts_for_each_player() {
+        check_coalesced_counts(ExperienceMode::PyramidClimb).await;
+    }
+
+    async fn check_coalesced_counts(mode: ExperienceMode) {
         let (clients, io, sockets, server) = PollingSocketClient::connect_many(2).await;
         let quiz = QuizFixture::load().unwrap();
         let mut registry = GameRegistry::new(&None, quiz.clone()).await;
@@ -536,6 +577,14 @@ mod tests {
         {
             let mut game = game_ref.lock().unwrap();
             assert!(!game.low_latency);
+            if mode == ExperienceMode::PyramidClimb {
+                game.selected_modes.experience_mode = Some(mode);
+                for i in 0..2 {
+                    let team = Some(format!("team-{i}"));
+                    game.players[i].team_id = team.clone();
+                    game.engine.players[i].team_id = team;
+                }
+            }
             game.engine.start().unwrap();
             game.engine.show_question(0).unwrap();
             game.engine.open_answers().unwrap();
@@ -586,11 +635,19 @@ mod tests {
 
         // A window may straddle a round boundary, but its count comes from the open round.
         tokio::time::advance(Duration::from_millis(SCOREBOARD_THROTTLE_MS)).await;
-        for client in &clients {
+        for (index, client) in clients.iter().enumerate() {
+            let mut events = client.poll_events().await;
             assert_eq!(
-                client.poll_events().await,
-                [(constants::game::PLAYER_ANSWER.to_owned(), json!(1))]
+                events.remove(0),
+                (constants::game::PLAYER_ANSWER.to_owned(), json!(1))
             );
+            if mode == ExperienceMode::PyramidClimb {
+                let (name, status) = events.remove(0);
+                assert_eq!(name, constants::player::PYRAMID_STATUS);
+                assert_eq!(status["memberCount"], 1);
+                assert_eq!(status["answeredCount"], if index == 0 { 1 } else { 0 });
+            }
+            assert!(events.is_empty());
         }
 
         clients[1]

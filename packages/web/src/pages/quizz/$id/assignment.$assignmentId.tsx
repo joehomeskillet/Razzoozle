@@ -197,7 +197,8 @@ const AssignmentPlayPage = () => {
     return () => {
       cancelled = true
       finishedRef.current = false
-      reset()
+      // Back and forth inside the app continues the run, like a reload.
+      reset({ keepProgress: true })
     }
   }, [assignmentId, id, loadQuiz, resumePendingScore, reset, setAssignmentId])
 
@@ -382,6 +383,7 @@ const AssignmentPlayPage = () => {
             nextQuestion={nextQuestion}
             currentIndex={currentIndex}
             questions={questions}
+            assignment
           />
         }
       >

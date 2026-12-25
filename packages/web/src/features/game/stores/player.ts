@@ -24,6 +24,8 @@ interface PlayerState {
   username?: string
   points?: number
   avatar?: string
+  /** Own team as the server knows it. */
+  teamId?: string | null
 }
 
 /** Snapshot of SUCCESS_ROOM so Username can apply klassen/roster after Room unmounts. */
@@ -426,7 +428,7 @@ export const usePlayerStore = create<PlayerStore<StatusDataMap>>((set) => ({
       : null
     set((state) => ({
       gameId,
-      player: { ...state.player, points: 0 },
+      player: { ...state.player, points: 0, teamId: undefined },
       pendingRoom,
       // New game must not inherit Flower, Pyramid, or DeepSea status from a prior session.
       flowerBattlePlayerStatus: null,
@@ -494,6 +496,11 @@ export const usePlayerStore = create<PlayerStore<StatusDataMap>>((set) => ({
         status.gameId !== state.gameId
       ) {
         return { pyramidPlayerStatus: null }
+      }
+
+      // Every answer of any team sends a status. Most leave the own one unchanged.
+      if (JSON.stringify(status) === JSON.stringify(state.pyramidPlayerStatus)) {
+        return state
       }
 
       return { pyramidPlayerStatus: status }

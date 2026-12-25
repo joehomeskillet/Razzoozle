@@ -19,7 +19,8 @@ vi.mock("react-i18next", () => ({
   }),
 }))
 
-vi.mock("react-hot-toast", () => ({
+vi.mock("react-hot-toast", async (original) => ({
+  ...(await original<typeof import("react-hot-toast")>()),
   default: { success: vi.fn(), error: vi.fn() },
 }))
 
@@ -118,7 +119,7 @@ describe("PIN satellite wake lock", () => {
     const doc = createDomDocument()
     const request = vi.fn(() => Promise.resolve({ release: () => Promise.resolve() }))
     Object.assign(doc, {
-      documentElement: { requestFullscreen: () => Promise.resolve() },
+      documentElement: { requestFullscreen: () => Promise.resolve(), style: {} },
     })
     Object.assign(doc.defaultView, {
       location: {

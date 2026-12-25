@@ -57,8 +57,9 @@ export const socketContext = {
   },
 }
 
-const t = (key: string | string[], options?: { count?: number }) => {
+const t = (key: string | string[], options?: { count?: number; index?: number; message?: string }) => {
   const name = Array.isArray(key) ? key[0] : key
+  if (name === "quizz:editor.slideError") return `Slide ${options?.index}: ${options?.message}`
   return options?.count === undefined ? name : `${name}=${options.count}`
 }
 export const i18n = { useTranslation: () => ({ t }) }

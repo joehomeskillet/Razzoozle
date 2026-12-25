@@ -25,14 +25,16 @@ import {
 import { persistAchievements } from "@razzoozle/web/features/game/utils/achievementsStore"
 import { fireTierConfetti } from "@razzoozle/web/features/game/utils/confetti"
 import { useReveal } from "@razzoozle/web/features/game/animation/presets"
-import { useEffect, useRef } from "react"
+import { type ReactNode, useEffect, useRef } from "react"
 import { useTranslation } from "react-i18next"
 import { motion } from "motion/react"
+import { Check, CircleMinus, CirclePlus, X } from "lucide-react"
 import clsx from "clsx"
 
 interface Props {
   audience?: "player" | "manager"
   data: CommonStatusDataMap["SHOW_RESULT"]
+  questionNumber?: number
 }
 
 // Stable empty fallback. Selecting `s.submittedChunks ?? []` INSIDE the Zustand
@@ -43,8 +45,38 @@ interface Props {
 const EMPTY_CHUNKS: string[] = []
 const tierSlots = { bronze: "tierBronze", silver: "tierSilver", gold: "tierGold", diamant: "tierDiamant" } as const
 
+// `gameId:questionNumber` of the last round with sound, haptics and confetti. A pause
+// or a reconnect mounts the same result again, that must not repeat them.
+let celebratedRound: string | undefined
+
+/** One part of the player's own answer. `right` is undefined for a part nobody rates. */
+const SubmittedPart = ({ right, children }: { right?: boolean; children: ReactNode }) => {
+  const { t } = useTranslation()
+  const Icon = right ? Check : X
+
+  return (
+    <span
+      className={clsx(
+        "relative inline-flex max-w-full items-center gap-1 rounded-[var(--radius-theme)] border border-[var(--border-hairline)] px-2 py-2 font-medium",
+        right === undefined
+          ? "bg-surface-3 text-ink-muted"
+          : right
+            ? "bg-state-correct text-state-correct-text"
+            : "bg-state-wrong text-state-wrong-text",
+      )}
+    >
+      {right !== undefined && <Icon aria-hidden="true" className="size-4 shrink-0" strokeWidth={3} />}
+      <span className="min-w-0 wrap-anywhere">{children}</span>
+      {right !== undefined && (
+        <span className="sr-only">{t(right ? "game:reveal.partCorrect" : "game:reveal.partWrong")}</span>
+      )}
+    </span>
+  )
+}
+
 const Result = ({
   audience,
+  questionNumber,
   data: {
     correct,
     message,
@@ -55,8 +87,10 @@ const Result = ({
     streak,
     streakBonus,
     bonus,
+    practice,
     firstCorrect,
     poll,
+    partial: partlyCorrect,
     achievements,
     bonusPoints,
     correctAnswer,
@@ -103,9 +137,18 @@ const Result = ({
   // The reveal shows full pairs. Slot grading still uses the target labels.
   const matchingChips = matchingRevealChips(correctAnswer, correctMatches, correctMatchPairs)
 
-  // Hide points display for players only; managers/presenters always see them
+  // Servers before the flag only show it in the points.
+  const partial = !poll && !correct && (partlyCorrect || points > 0)
+  const missed = message === "game:reveal.noAnswer"
+  const neutral = partial || missed
+  // Partial credit also needs an explicit points badge on the phone.
   const showPoints = audience !== "player"
-  const VerdictIcon = correct ? CricleCheck : CricleXmark
+  const showSubmittedComparison = audience !== "player" || !correct
+  // The server can append a unit to the numeric target.
+  const [number, ...unit] = correctAnswer?.split(" ") ?? []
+  const target = Number(number)
+  const showNumericTarget = submittedNumber != null && Number.isFinite(target) && submittedNumber !== target
+  const VerdictIcon = partial ? CirclePlus : missed ? CircleMinus : correct ? CricleCheck : CricleXmark
 
   // W1-D FIX 2: only show the place/rank label when the player actually scored
   // (score > 0) AND it is a real multiplayer game (more than one player).
@@ -123,7 +166,7 @@ const Result = ({
   const showRoundRecap = audience !== "player"
 
   const answerUrl = useSoundUrl(firstCorrect ? "podiumFirst" : correct ? "results" : "boump")
-  const playAnswer = useSfx(answerUrl, firstCorrect ? 0.6 : correct ? 0.2 : 0.3)
+  const playAnswer = useSfx(neutral ? undefined : answerUrl, firstCorrect ? 0.6 : correct ? 0.2 : 0.3)
   const tiers = (achievements ?? [])
     .map((id) => ACHIEVEMENT_META[id]?.tier)
     .filter((t): t is NonNullable<typeof t> => t !== undefined)
@@ -132,11 +175,16 @@ const Result = ({
   const playTier = useSfx(top ? tierUrl : undefined, 0.4)
 
   useEffect(() => {
+    if (achievements?.length && player.gameId && questionNumber && questionNumber > 0) {
+      persistAchievements(achievements, `${player.gameId}:${questionNumber}`)
+    }
+  }, [achievements, player.gameId, questionNumber])
+
+  useEffect(() => {
     const ids = achievements ?? []
     if (!resultStored.current) {
       resultStored.current = true
       player.updatePoints(myPoints)
-      if (ids.length) persistAchievements(ids)
     }
     if (document.hidden) return
 
@@ -146,10 +194,15 @@ const Result = ({
     // StrictMode discards its first effect before this microtask runs.
     queueMicrotask(() => {
       if (controller.signal.aborted || document.hidden) return
+      if (player.gameId && questionNumber) {
+        const round = `${player.gameId}:${questionNumber}`
+        if (round === celebratedRound) return
+        celebratedRound = round
+      }
       // Correct/wrong answer chime — mirrors the SoloAnswers sound pattern:
       // correct → champions sting (first) or results chime, wrong → boump.
       // useSfx is itself gated on the mute store.
-      if (firstCorrect || correct || !poll) {
+      if (!neutral && (firstCorrect || correct || !poll)) {
         stopAnswer = playAnswer()
         if (firstCorrect) hapticWin()
         else if (correct) hapticSuccess()
@@ -182,35 +235,49 @@ const Result = ({
         // correct/wrong reveal lands as a beat. Opacity-only when reduced.
         <motion.div
           data-testid={correct ? "correct-answer-highlight" : undefined}
-          key={correct ? "correct" : "wrong"}
-          className="w-full"
+          key={message}
+          className="w-full text-field-ink"
           variants={reveal.pop()}
           initial="hidden"
           animate="visible"
           transition={reveal.snap}
         >
-          <VerdictIcon className={clsx("aspect-square w-full", dropPin ? "max-h-36 sm:max-h-60" : "max-h-60")} />
+          <VerdictIcon className={clsx(
+            "mx-auto aspect-square h-auto w-full",
+            audience === "player" ? "max-h-16 sm:max-h-36" : dropPin && "max-h-36",
+            // The drop-pin picture needs the height below 54rem.
+            dropPin
+              ? "[@media(height>=54rem)]:md:max-h-60"
+              : audience === "player" ? "md:max-h-60" : "max-h-60",
+          )} />
         </motion.div>
       )}
       <h2 className="mt-1 text-center text-4xl font-bold text-[color:var(--game-fg)] md:text-5xl lg:text-[clamp(2.5rem,6vh,6rem)]">
-        {t(message)}
+        {t(partial ? "game:partlyCorrect" : message)}
       </h2>
+      {audience === "player" && practice && (
+        <p className="mt-1 text-center text-sm font-semibold text-field-ink">
+          {t("game:scoring.practice")}
+        </p>
+      )}
 
       {/* client reveal: type-answer slider mathematik fill-blank matching */}
-      <div className="mx-auto mb-4 flex w-full max-w-3xl flex-col items-center justify-center gap-2 px-4 text-center">
-        {submittedNumber != null && (
-          <div className="text-[color:var(--game-fg)] tabular-nums">
-            {t("game:reveal.yourValue")} {submittedNumber}
-          </div>
-        )}
-        {submittedText && (
-          <div className="max-w-full text-lg text-[color:var(--game-fg)] wrap-anywhere">
-            {t("game:reveal.yourAnswer")} {submittedText}
-          </div>
-        )}
-      </div>
+      {(submittedNumber != null || submittedText) && (
+        <div className="mx-auto mb-4 flex w-full max-w-3xl flex-col items-center justify-center gap-2 px-4 text-center">
+          {submittedNumber != null && (
+            <div className="text-[color:var(--game-fg)] tabular-nums">
+              {t("game:reveal.yourValue", { value: [submittedNumber, ...unit].join(" ") })}
+            </div>
+          )}
+          {submittedText && (
+            <div className="max-w-full text-lg text-[color:var(--game-fg)] wrap-anywhere">
+              {t("game:reveal.yourAnswer", { answer: submittedText })}
+            </div>
+          )}
+        </div>
+      )}
 
-      {!poll && submittedChunks.length > 0 && slotCorrectAnswers && (
+      {!poll && showSubmittedComparison && submittedChunks.length > 0 && slotCorrectAnswers && (
         <motion.div
           className="w-full"
           variants={reveal.pop()}
@@ -220,20 +287,13 @@ const Result = ({
         >
           <div className="mx-auto mb-4 flex max-w-3xl flex-wrap justify-center gap-2 px-4">
             {submittedChunks.map((chunk, idx) => {
-              const isCorrect = chunk === slotCorrectAnswers[idx]
-
               return (
-                <span
+                <SubmittedPart
                   key={`${submittedSlotIndices?.[idx] ?? chunk}-${idx}`}
-                  className={clsx(
-                    "text-answer-text inline-flex items-center rounded-[var(--radius-theme)] border border-[var(--border-hairline)] px-3 py-2 font-medium",
-                    isCorrect
-                      ? "bg-[var(--state-correct)]"
-                      : "bg-[var(--state-wrong)]",
-                  )}
+                  right={chunk === slotCorrectAnswers[idx]}
                 >
                   {chunk}
-                </span>
+                </SubmittedPart>
               )
             })}
           </div>
@@ -250,6 +310,7 @@ const Result = ({
           wrong-answer fallback (slider/mathematik/… and old servers without
           correctTokenPos). Poll never carries reveal data (`!poll` gate). */}
       {!poll &&
+        showSubmittedComparison &&
         !slotCorrectAnswers &&
         correctChunks &&
         submittedChunks.length > 0 && (
@@ -263,29 +324,23 @@ const Result = ({
             <div className="mx-auto mb-4 flex max-w-3xl flex-wrap justify-center gap-2 px-4">
               {submittedChunks.map((chunk, idx) => {
                 const isDisabled = correctChunks[idx] === ""
-                const isCorrect = !isDisabled && chunk === correctChunks[idx]
+                if (isDisabled && !chunk) return null
 
                 return (
-                  <span
+                  <SubmittedPart
                     key={`${chunk}-${idx}`}
-                    className={clsx(
-                      "text-answer-text inline-flex items-center rounded-[var(--radius-theme)] border border-[var(--border-hairline)] px-3 py-2 font-medium",
-                      isDisabled
-                        ? "bg-[var(--tier-silver)]"
-                        : isCorrect
-                          ? "bg-[var(--state-correct)]"
-                          : "bg-[var(--state-wrong)]",
-                    )}
+                    right={isDisabled ? undefined : chunk === correctChunks[idx]}
                   >
                     {chunk && correctTokenPos ? posLabel(chunk, t) : chunk}
-                  </span>
+                  </SubmittedPart>
                 )
               })}
             </div>
           </motion.div>
         )}
-      {/* Sequencing: position-by-position ID compare; green/red via design tokens. */}
+      {/* Sequencing: position-by-position ID compare. */}
       {!poll &&
+        showSubmittedComparison &&
         correctOrder &&
         correctOrder.length > 0 &&
         submittedChunks.length > 0 && (
@@ -299,21 +354,10 @@ const Result = ({
           >
             <div className="mx-auto mb-4 flex max-w-3xl flex-wrap justify-center gap-2 px-4">
               {submittedChunks.map((id, idx) => {
-                const isCorrect = id === correctOrder[idx]
-
                 return (
-                  <span
-                    key={`${id}-${idx}`}
-                    className={clsx(
-                      "text-answer-text inline-flex items-center gap-2 rounded-[var(--radius-theme)] border border-[var(--border-hairline)] px-3 py-2 font-medium",
-                      isCorrect
-                        ? "bg-[var(--state-correct)]"
-                        : "bg-[var(--state-wrong)]",
-                    )}
-                  >
-                    <span className="tabular-nums opacity-70">{idx + 1}.</span>
-                    {sequencingLabel(id)}
-                  </span>
+                  <SubmittedPart key={`${id}-${idx}`} right={id === correctOrder[idx]}>
+                    <span className="tabular-nums">{idx + 1}.</span> {sequencingLabel(id)}
+                  </SubmittedPart>
                 )
               })}
             </div>
@@ -389,7 +433,7 @@ const Result = ({
         </motion.div>
       ) : !poll && dropPin ? (
         <>
-          <DropPinReveal {...dropPin} className="mt-4 px-4" />
+          <DropPinReveal {...dropPin} className="mt-4 px-4 [@media(height<54rem)]:max-w-lg" />
           {audience === "player" && (
             <p className="mt-1 text-center text-sm text-field-ink">{t("game:dropPin.markedOnScreen")}</p>
           )}
@@ -410,11 +454,9 @@ const Result = ({
           />
         </motion.div>
       ) : (
-        // W1-D FIX 1: the question is over, so reveal the correct answer on the
-        // wrong-answer (Too bad) screen. Never shown for poll or correct.
-        // Covers choice, boolean, multiple-select (no per-type reveal branch).
+        // Show the solution after a miss or when an approximate number scored.
         !poll &&
-        !correct &&
+        (!correct || showNumericTarget) &&
         correctAnswer && (
           <motion.div
             className="mx-auto mt-[var(--game-space-4)] w-full max-w-3xl px-4"
@@ -429,17 +471,20 @@ const Result = ({
       )}
 
       {showRank && (
-        <p className="mt-1 text-center text-xl font-bold text-[color:var(--game-fg)]">
+        <p className={clsx(
+          "mt-1 text-center font-bold text-[color:var(--game-fg)]",
+          audience === "player" ? "text-lg sm:text-xl" : "text-xl",
+        )}>
           {t("game:resultTop")}
           {t(rankKey, { rank })}
           {aheadOfMe ? `${t("game:resultBehind")}${aheadOfMe}` : ""}
         </p>
       )}
-      {showPoints && !poll && correct && (
+      {((partial && points > 0) || (showPoints && !poll && correct)) && (
         // Points payoff: emphasised pop, delayed a touch behind the verdict so
         // the score reads as the reward beat. Opacity-only when reduced.
         <motion.span
-          className="text-answer-text mt-2 rounded-[var(--radius-theme)] border border-[var(--border-hairline)] bg-white px-4 py-2 text-2xl font-bold tabular-nums md:text-4xl lg:text-[clamp(1.75rem,4vh,3.5rem)]"
+          className="text-field-ink mt-2 rounded-[var(--radius-theme)] border border-[var(--border-hairline)] bg-white px-4 py-2 text-2xl font-bold tabular-nums md:text-4xl lg:text-[clamp(1.75rem,4vh,3.5rem)]"
           variants={reveal.pop(0.7, 0.18)}
           initial="hidden"
           animate="visible"
@@ -451,7 +496,7 @@ const Result = ({
 
       <RewardStack
         streak={streak}
-        streakBonus={streakBonus}
+        streakBonus={streakBonus && !practice}
         bonus={bonus}
         firstCorrect={firstCorrect}
         achievementIds={unlockedIds}

@@ -1,5 +1,4 @@
-import { EVENTS } from "@razzoozle/common/constants"
-import type { MediaCategory } from "@razzoozle/common/constants"
+import { EVENTS, MEDIA_UPLOAD_MAX_BYTES, type MediaCategory } from "@razzoozle/common/constants"
 import { useSocket } from "@razzoozle/web/features/game/contexts/socket-context"
 import { type ChangeEvent, useRef, useState } from "react"
 import toast from "react-hot-toast"
@@ -12,9 +11,6 @@ import {
   type useAckQueue,
 } from "../useAckQueue"
 import { isAcceptedManagerMedia } from "./acceptedMedia"
-
-// 8 MiB cap mirrors the theme-background upload ceiling (ConfigTheme.tsx).
-const MAX_UPLOAD_BYTES = 8 * 1024 * 1024
 
 // Categories the manager may upload into. AI-generated and theme-managed
 // buckets are populated by other flows, so a manual upload defaults to the
@@ -43,8 +39,8 @@ export const useMediaUpload = (
         return false
       }
 
-      if (file.size > MAX_UPLOAD_BYTES) {
-        toast.error(t("manager:media.tooLarge"))
+      if (file.size > MEDIA_UPLOAD_MAX_BYTES) {
+        toast.error(t("manager:media.tooLarge", { name: file.name }))
 
         return false
       }
@@ -57,15 +53,19 @@ export const useMediaUpload = (
     }
 
     setBatches((count) => count + 1)
+    const succeeded = new Set<number>()
     enqueue(
-      accepted.map((file) => ({
+      accepted.map((file, index) => ({
         send: sendFile(file, "manager:media.uploadFailed", (dataUrl, { complete }) =>
           socket.timeout(UPLOAD_TIMEOUT_MS).emit(
             EVENTS.MEDIA.UPLOAD,
             { filename: file.name, dataUrl, category: UPLOAD_CATEGORY },
             (error, reply) => {
               if (error) return complete("errors:connection.timeout")
-              if (reply === true) return complete(null)
+              if (reply === true) {
+                succeeded.add(index)
+                return complete(null)
+              }
               complete(typeof reply === "string" ? reply : "errors:media.saveFailed")
             },
           ),
@@ -75,8 +75,19 @@ export const useMediaUpload = (
       (summary) => {
         setBatches((count) => count - 1)
         requestMedia()
-        if (summary.error) toast.error(describeBatch(t, summary))
-        else toast.success(t("manager:media.uploaded"))
+        if (summary.error) {
+          const failedNames = accepted
+            .filter((_, index) => !succeeded.has(index))
+            .map((file) => file.name)
+          const message = describeBatch(t, summary)
+          toast.error(
+            failedNames.length > 0
+              ? `${message} · ${failedNames.join(", ")}`
+              : message,
+          )
+        } else {
+          toast.success(t("manager:media.uploaded"))
+        }
       },
     )
   }

@@ -124,7 +124,7 @@
     "deleteConfirm": "Ergebnis für «{{name}}» löschen? Dies kann nicht rückgängig gemacht werden.",
     "deleted": "Ergebnis gelöscht",
     "noAnswer": "Keine Antwort",
-    "none": "Noch keine Ergebnisse, beende ein Spiel, um Berichte hier zu sehen",
+    "none": "Nach deinem ersten Spiel findest du hier die Rangliste und alle Antworten.",
     "emptyHeadline": "Noch keine Ergebnisse",
     "open": "Ergebnis für «{{name}}» öffnen",
     "paginationOf": " von ",
@@ -137,10 +137,12 @@
     "stats": {
       "correctAnswers": "Richtige Antworten",
       "playersAnswered": "Spieler haben geantwortet",
-      "avgResponseTime": "Ø Antwortzeit"
+      "avgResponseTime": "Ø Antwortzeit",
+      "median": "Median {{value}}"
     },
     "table": {
       "answered": "Beantwortet",
+      "answer": "Antwort",
       "correct": " Richtig",
       "correctIncorrect": "Richtig / Falsch",
       "incorrect": " Falsch",
@@ -148,7 +150,7 @@
       "points": "Punkte",
       "totalPoints": "Gesamtpunkte",
       "rank": "Rang",
-      "questionNo": "Frage",
+      "questionNo": "Nr.",
       "question": "Frage",
       "responseMs": "Antwortzeit (ms)",
       "yes": "Ja",
@@ -177,7 +179,7 @@
     },
     "export": {
       "csv": "Als CSV exportieren",
-      "done": "CSV heruntergeladen",
+      "done": "Datei heruntergeladen",
       "json": "Als JSON exportieren"
     },
     "intro": "Vergangene Spiele ansehen und teilen.",
@@ -199,7 +201,7 @@
     "submissions": "Vorschläge",
     "media": "Medien",
     "gamemode": "Modus",
-    "achievements": "Erfolge",
+    "achievements": "Trophäen",
     "running": "Laufende Spiele",
     "dev": "Dev",
     "klassen": "Klassen",
@@ -296,7 +298,7 @@
     "searchPlaceholder": "Medien durchsuchen …",
     "noResults": "Keine passenden Medien",
     "noResultsHint": "Suche oder Filter anpassen.",
-    "tooLarge": "Datei ist zu gross",
+    "tooLarge": "{{name}}: Datei ist zu gross",
     "uploadFailed": "Hochladen fehlgeschlagen",
     "filters": {
       "all": "Alle",
@@ -347,7 +349,7 @@
   "catalog": {
     "title": "Fragenkatalog",
     "intro": "Wiederverwendbare Fragen sammeln und in jedes Quiz einfügen.",
-    "empty": "Noch keine Fragen im Katalog.",
+    "empty": "Speichere gute Fragen hier und füge sie in jedes Quiz ein.",
     "emptyHeadline": "Katalog ist leer",
     "addManual": "Neue Frage anlegen",
     "saveToCatalog": "In Katalog speichern",
@@ -436,7 +438,7 @@
     "save": "Speichern",
     "saved": "KI-Einstellungen gespeichert",
     "generate": {
-      "title": "Mit KI generieren",
+      "title": "Frage mit KI erstellen",
       "topic": "Thema",
       "topicPlaceholder": "z. B. Schweizer Geografie",
       "fromTopic": "Frage aus Thema",
@@ -485,7 +487,7 @@
   },
   "satellite": {
     "title": "Anzeige",
-    "description": "Schliess einen Raspberry Pi oder einen Beamer-PC als grosse Anzeige an. Die Anzeige zeigt die Host-Ansicht (Lobby, Fragen, Resultate) auf dem grossen Bildschirm – gesteuert wird das Spiel komplett von deinem Handy. Du brauchst keinen Laptop am Fest.",
+    "description": "Schliess einen Raspberry Pi oder einen Beamer-PC als grosse Anzeige an. Die Anzeige zeigt die Host-Ansicht (Warteraum, Fragen, Resultate) auf dem grossen Bildschirm – gesteuert wird das Spiel komplett von deinem Handy. Du brauchst keinen Laptop am Fest.",
     "howto": "Öffne diese Adresse auf dem Beamer oder scanne den QR-Code. Gib den angezeigten Kopplungscode unten ein.",
     "codePlaceholder": "ABC123",
     "codeLabel": "Kopplungscode",
@@ -507,7 +509,7 @@
     "button": "Bots (Sim)",
     "count": "Anzahl",
     "add": "Hinzufügen",
-    "windowHint": "Bots in der Lobby oder zwischen Fragen hinzufügen"
+    "windowHint": "Bots im Warteraum oder zwischen Fragen hinzufügen"
   },
   "lowLatency": {
     "title": "Schnellmodus-Status",
@@ -569,7 +571,6 @@
     "branding": "Branding",
     "appTitle": "App-Titel",
     "logo": "Logo",
-    "backgrounds": "Hintergründe",
     "uiColors": "UI-Farben",
     "colors": {
       "primary": "Primärfarbe",
@@ -580,7 +581,6 @@
     "answerColors": "Antwortfarben",
     "contrastNote": "Der Kontrast wird automatisch für gute Lesbarkeit angepasst.",
     "showFooter": "Fusszeile anzeigen",
-    "scrim": "Hintergrund abdunkeln ({{value}} %)",
     "tokens": {
       "teamsTiers": {
         "title": "Teams und Stufen"
@@ -647,7 +647,7 @@
       "color": "Hintergrundfarbe",
       "mode": {
         "animated": "Animiert",
-        "wallpaper": "Hintergrundbild"
+        "none": "Kein Hintergrund"
       },
       "title": "Animierter Hintergrund",
       "toggle": "Animation umschalten",
@@ -724,7 +724,7 @@
       "technology": "Technik",
       "other": "Sonstiges"
     },
-    "submitLinkUnavailable": "Noch nicht verfügbar — dein persönlicher Link wird demnächst aktiviert.",
+    "submitLinkUnavailable": "Dein persönlicher Einreichungslink ist nicht verfügbar.",
     "intro": "Eingereichte Fragen prüfen und freigeben.",
     "approved": "Vorschlag genehmigt",
     "rejected": "Vorschlag abgelehnt",
@@ -732,6 +732,8 @@
   },
   "selectQuizz": {
     "copySoloLink": "Solo-Link kopieren",
+    "copyStudyLink": "Lern-Link kopieren",
+    "studyLinkHint": "Lern-Link: Kinder sehen keine Lösungen, solange ein bewerteter Auftrag offen ist oder ein Live-Spiel läuft.",
     "meta": {
       "questions_one": "{{count}} Frage",
       "questions_other": "{{count}} Fragen",
@@ -788,12 +790,12 @@
       "previewPlaceholder": "Vorschau folgt",
       "teamsRequiredHint": "Dieser Modus funktioniert am besten mit mindestens zwei Teams.",
       "skippedQuestions": "{{count}} Fragen können in diesem Modus nicht verwendet werden und werden übersprungen",
-      "lockedHint": "Gesperrt — im Tab «Modus» unter «Spielwelten» freischalten."
+      "lockedHint": "Gesperrt. Ein Admin kann Spielwelten im Tab «Modus» freischalten."
     }
   },
   "achievementsConfig": {
-    "title": "Achievements konfigurieren",
-    "hint": "Hier kannst du Trophäen aktivieren oder deaktivieren, ihre Namen und Beschreibungen anpassen und die Schwellenwerte für numerische Bedingungen festlegen.",
+    "title": "Trophäen",
+    "hint": "Schalte Trophäen ein oder aus und passe Namen, Texte und Punkte an.",
     "enabled": "Aktiviert",
     "name": "Name",
     "description": "Beschreibung",
@@ -804,8 +806,8 @@
     "saved": "Gespeichert",
     "reset": "Auf Standard zurücksetzen",
     "resetDone": "Auf Standard zurückgesetzt",
-    "resetTitle": "Achievements zurücksetzen?",
-    "resetDescription": "Die Schwellenwerte werden auf die Standardwerte gesetzt und deaktivierte Achievements wieder aktiviert. Gespeicherte eigene Namen, Beschreibungen und Bonuspunkte bleiben erhalten. Ungespeicherte Änderungen werden verworfen. Die Änderung wird gespeichert.",
+    "resetTitle": "Trophäen zurücksetzen?",
+    "resetDescription": "Die Schwellenwerte werden auf die Standardwerte gesetzt und ausgeschaltete Trophäen wieder aktiviert. Gespeicherte eigene Namen, Beschreibungen und Bonuspunkte bleiben erhalten. Ungespeicherte Änderungen werden verworfen. Die Änderung wird gespeichert.",
     "thresholdHint": {
       "lastPercent": "Letzte % des Zeitfensters",
       "maxMs": "Maximale Antwortzeit (ms)",
@@ -824,23 +826,23 @@
     "teamModeEnabled": "Team-Modus aktiviert",
     "teamModeDisabled": "Team-Modus deaktiviert",
     "lowLatency": "Schnellmodus",
-    "lowLatencyDescription": "Optimiert das Timing fürs schnelle Spielen: Uhr-Synchronisierung, Antwort-Bestätigung und gedrosselte Ranglisten-Updates. Blendet zudem die Latenz-Anzeige für den Host ein.",
+    "lowLatencyDescription": "Hält den Countdown bei langsamem WLAN im Takt. Du siehst zusätzlich, wie schnell die Verbindung ist.",
     "lowLatencyEnabled": "Schnellmodus aktiviert",
     "lowLatencyDisabled": "Schnellmodus deaktiviert",
     "klassenTitle": "Klassen-Modus",
-    "klassenDescription": "Aktiviert den Klassen-Modus, in dem Spieler aus einem von der Lehrperson verwalteten Schülerverzeichnis beitreten können.",
+    "klassenDescription": "Kinder treten mit ihrem Namen aus deiner Klassenliste bei.",
     "klassenMode": "Klassen-Modus verfügbar",
     "klassenEnabled": "Klassen-Modus verfügbar",
     "klassenDisabled": "Klassen-Modus deaktiviert",
     "endScreenTitle": "Endbildschirm-Optionen",
     "endScreenDescription": "Wähle aus, welche Endbildschirm-Optionen für die Lehrperson verfügbar sein sollen.",
     "endScreenModesUpdated": "Endbildschirm-Optionen aktualisiert",
-    "lobbyTitle": "Lobby-Sperre",
-    "lobbyDescription": "Wenn aktiviert, können neue Spieler nicht mehr der Lobby beitreten. Bestehende Spieler und deren Wiederverbindungen sind nicht betroffen.",
-    "lobbyLocked": "Lobby sperren",
-    "lobbyUnlocked": "Lobby entsperrt",
-    "randomizeAnswersTitle": "Antwortreihenfolge",
-    "randomizeAnswersDescription": "Mischt die Reihenfolge der Antwortoptionen pro Frage zufällig, während die kanonischen Indizes für die Bewertung erhalten bleiben.",
+    "lobbyTitle": "Warteraum sperren",
+    "lobbyDescription": "Neue Kinder können nicht mehr beitreten. Wer schon dabei ist, bleibt dabei.",
+    "lobbyLocked": "Warteraum gesperrt",
+    "lobbyUnlocked": "Warteraum offen",
+    "randomizeAnswersTitle": "Antworten mischen",
+    "randomizeAnswersDescription": "Die Antworten erscheinen in zufälliger Reihenfolge. Die Wertung bleibt gleich.",
     "randomizeAnswersEnabled": "Antworten werden gemischt",
     "randomizeAnswersDisabled": "Antwortreihenfolge fest",
     "scoringTitle": "Wertung",
@@ -858,8 +860,7 @@
       "scoring": "Wertung",
       "school": "Schule",
       "endScreen": "Endbildschirm",
-      "experience": "Spielwelten",
-      "flowerBattle": "Blüten-Battle"
+      "experience": "Spielwelten"
     },
     "endScreenModeDescription": {
       "full": "Zeigt am Spielende die komplette Rangliste.",
@@ -868,14 +869,13 @@
     },
     "endScreenMinOneActive": "Mindestens eine Endbildschirm-Option muss aktiv bleiben.",
     "experienceModesTitle": "Spielwelten",
-    "experienceModesDescription": "Schaltet alternative Spielwelten frei, die im Spielmodus-Tab ausgewählt werden können. Fragen erscheinen dabei nur auf den Spieler-Geräten.",
+    "experienceModesDescription": "Schaltet weitere Spielwelten frei. Die Fragen erscheinen dann nur auf den Geräten der Kinder.",
     "experienceModesEnabled": "Spielwelten aktiviert",
     "experienceModesDisabled": "Spielwelten deaktiviert",
     "flowerBattle": {
       "name": "Blüten-Battle",
       "description": "Teams lassen ihre Pflanzen wachsen, indem sie Fragen richtig beantworten — wer zuerst die Zielstufe erreicht, gewinnt die Runde.",
       "recommendedParticipants": "Empfohlen: mindestens zwei Teams (wie bei Pyramiden-Aufstieg).",
-      "backgroundHint": "Der Gartenhintergrund wird pro Spiel automatisch und deterministisch erzeugt — keine manuelle Auswahl nötig.",
       "targetLevel": {
         "label": "Zielstufe",
         "description": "Wachstumsstufe, die ein Team zum Sieg erreichen muss."
@@ -919,7 +919,7 @@
     "pin": "PIN {{pin}}",
     "playerCount": "{{count}} Spieler",
     "phase": {
-      "lobby": "Lobby",
+      "lobby": "Warteraum",
       "running": "Läuft"
     },
     "hostOffline": "Host offline",
@@ -1006,6 +1006,7 @@
     "loadFailed": "Nutzer konnten nicht geladen werden",
     "invalidInput": "Benutzername und Passwort erforderlich",
     "createFailed": "Anlegen fehlgeschlagen",
+    "usernameTaken": "Dieser Benutzername ist schon vergeben.",
     "networkError": "Verbindungsfehler",
     "usernameLabel": "Benutzername",
     "passwordLabel": "Passwort",
@@ -1056,7 +1057,8 @@
     "roleAll": "Alle Rollen",
     "statusAll": "Alle Status",
     "usernamePlaceholder": "z.B. max.mustermann",
-    "passwordPlaceholder": "Mindestens 6 Zeichen"
+    "passwordPlaceholder": "Mindestens 6 Zeichen",
+    "passwordTooShort": "Passwort muss mindestens 6 Zeichen lang sein"
   },
   "profile": {
     "clearInputs": "Eingaben leeren",
@@ -1088,18 +1090,35 @@
       "emptyHeadline": "Keine externen Anbieter",
       "empty": "Der Administrator hat noch keine externen KI-Anbieter eingerichtet.",
       "remove": "Entfernen",
-      "unavailable": "Eigene Schlüssel sind auf dieser Instanz nicht eingerichtet. Du musst nichts tun."
+      "unavailable": "Eigene Schlüssel sind auf dieser Instanz nicht eingerichtet. Du musst nichts tun.",
+      "removeConfirmTitle": "Schlüssel für «{{label}}» entfernen?",
+      "removeConfirmDescription": "Dein gespeicherter API-Schlüssel für «{{label}}» wird gelöscht. Er lässt sich nicht wiederherstellen."
     },
     "welcome": "Willkommen"
   },
   "schueler": {
     "title": "Schülerverwaltung",
-    "description": "Verwalte Schüler klassenübergreifend und sieh ihre Spielergebnisse im Überblick.",
+    "description": "Verwalte Schüler klassenübergreifend und drucke ihre Zugangsdaten.",
     "empty": "Noch keine Schüler erfasst",
     "emptyHint": "Lege den ersten Schüler mit «Schüler anlegen» an.",
     "create": "Schüler anlegen",
     "createTitle": "Schüler anlegen",
     "createDescription": "Lege einen neuen Schüler an und weise ihn optional direkt einer oder mehreren Klassen zu.",
+    "createMany": "Mehrere Schüler anlegen",
+    "createManyNames": "Ein Name pro Zeile",
+    "createManyHint": "Zum Beispiel «Mia Muster». Das erste Wort ist der Vorname. Höchstens {{max}} Namen.",
+    "createManyTooMany": "Das sind {{count}} Namen. Höchstens {{max}} sind auf einmal möglich.",
+    "createManyPreview": "Vorschau ({{count}})",
+    "createManyDuplicates": "Doppelte Namen: {{count}}. Prüfe sie, bevor du die Schüler anlegst.",
+    "createManyRepeated": "doppelt in der Liste",
+    "createManyExisting": "schon in der Klasse",
+    "createManySaving": "Schüler werden angelegt …",
+    "createManyDone": "Angelegte Schüler: {{count}}.",
+    "createManyRest": "Die übrigen Namen stehen noch im Feld.",
+    "createManyClassGone": "Die Klasse «{{name}}» ist nicht mehr verfügbar. Aktiviere sie wieder oder verwirf die übrigen Namen.",
+    "createManyDiscard": "Übrige Namen verwerfen",
+    "createManyDiscardTitle": "Übrige Namen verwerfen?",
+    "createManyDiscardDescription": "Noch nicht angelegte Namen: {{count}}. Sie werden aus dem Feld gelöscht. Angelegte Schüler bleiben erhalten.",
     "firstNamePlaceholder": "Vorname",
     "firstNameInvalid": "Gib einen Vornamen mit 1 bis 255 UTF-8-Bytes ein.",
     "lastNamePlaceholder": "Nachname",
@@ -1147,6 +1166,7 @@
     "printScopeActiveOnly": "Nur aktive Schüler",
     "printScopeAll": "Alle Schüler",
     "printScopeSelected": "Aktuell ausgewählte",
+    "printSelectionEmpty": "Von deiner Auswahl ist niemand in dieser Klasse. Es wird nichts gedruckt.",
     "printNoClass": "Ordne die Schüler zuerst einer Klasse zu",
     "printFormatSheets": "Einzelblätter",
     "printFormatSummary": "Gesamtblatt für Lehrperson",

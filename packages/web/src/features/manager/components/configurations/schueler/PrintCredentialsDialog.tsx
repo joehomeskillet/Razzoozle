@@ -32,6 +32,7 @@ interface PrintCredentialsDialogProps {
   classes: StudentClassRef[]
   /** Rows ticked in the student list. */
   selectedIds?: Set<number>
+  initialScope?: "active" | "selected"
 }
 
 const NONE = new Set<number>()
@@ -42,13 +43,14 @@ const PrintCredentialsDialog = ({
   students,
   classes,
   selectedIds = NONE,
+  initialScope = "active",
 }: PrintCredentialsDialogProps) => {
   const { t } = useTranslation()
   const { socket, isConnected } = useSocket()
   const classSelectId = useId()
 
   const [selectedClassId, setSelectedClassId] = useState<string>("")
-  const [scope, setScope] = useState<"active" | "all" | "selected">("active")
+  const [scope, setScope] = useState<"active" | "all" | "selected">(initialScope)
   const [format, setFormat] = useState<"sheets" | "summary">("sheets")
   // What the print click asked for. A later reply (a finished bulk action clears
   // the selection) must not change the print-out.
@@ -123,9 +125,14 @@ const PrintCredentialsDialog = ({
   const selectedCount = students.filter(
     student => selectedIds.has(student.id) && student.classes.some(cls => cls.id === classId),
   ).length
-  // Without a ticked student in this class, "selected" would print nothing. Reset
-  // it, so that switching back to another class does not turn it on again.
-  if (scope === "selected" && selectedCount === 0) setScope("active")
+  // The selected students may leave the class while the dialog is open. The scope
+  // then stays and prints nobody: only the teacher may widen it to other PINs.
+  const selectionEmpty = scope === "selected" && selectedCount === 0
+  const [wasOpen, setWasOpen] = useState(open)
+  if (open !== wasOpen) {
+    setWasOpen(open)
+    if (open && selectionEmpty) setScope(initialScope)
+  }
 
   const filteredStudents = useMemo(() => {
     return students
@@ -260,10 +267,15 @@ const PrintCredentialsDialog = ({
                 checked={scope === "selected"}
                 onChange={(e) => setScope(e.target.value as "selected")}
                 data-testid="print-scope-selected"
-                disabled={selectedCount === 0}
+                disabled={selectedCount === 0 && !selectionEmpty}
                 label={`${t("manager:schueler.printScopeSelected")} (${selectedCount})`}
               />
             </div>
+            {selectionEmpty && (
+              <p role="status" className="mt-1 text-sm text-ink">
+                {t("manager:schueler.printSelectionEmpty")}
+              </p>
+            )}
           </fieldset>
 
           {/* Format */}
@@ -317,8 +329,9 @@ const PrintCredentialsDialog = ({
       </DialogPanel>
 
       {/* Hidden print container — portaled to <body> so the console-shell's
-          @media-print display:none cannot swallow it (structural, not CSS). */}
-      {createPortal(
+          @media-print display:none cannot swallow it (structural, not CSS).
+          Only while needed: a second closed dialog would print its sheets too. */}
+      {(open || isPrinting) && createPortal(
         <div className="print-only credential-print" style={{ display: "none" }}>
           {sheet.format === "sheets" ? (
             <PrintSheets students={sheet.students} pins={sheet.pins} className={sheet.className} loginUrl={window.location.origin} />

@@ -24,7 +24,7 @@ vi.mock("@razzoozle/web/features/game/components/GameWrapper", () => ({
 }))
 vi.mock("@razzoozle/web/features/manager/components/configurations/ExperienceStartWarning",
   () => ({ default: () => null }))
-vi.mock("@razzoozle/web/features/game/utils/constants", async (original) => ({
+vi.mock("@razzoozle/web/features/game/utils/presenterStates", async (original) => ({
   ...(await original<object>()),
   GAME_STATE_COMPONENTS_MANAGER: { SHOW_ROOM: () => null },
 }))

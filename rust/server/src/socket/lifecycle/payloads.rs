@@ -47,6 +47,8 @@ pub(crate) fn build_select_answer_data(
 ) -> SelectAnswerData {
     SelectAnswerData {
         question: question.question.clone(),
+        bonus: question.bonus,
+        practice: question.practice,
         answers: question.answers.clone(),
         display_order,
         media: question.media.clone(),
@@ -66,7 +68,7 @@ pub(crate) fn build_select_answer_data(
         server_now_ms: Some(server_now_ms),
         question_start_at_server_ms: Some(question_start_at_server_ms),
         answer_deadline_at_server_ms: Some(deadline_ms),
-        submitted_by: question.submitted_by.clone(),
+        submitted_by: None,
         sentence: question.sentence.clone(),
         tokens: question.tokens.clone(),
         pos_set: question.pos_set.clone(),
@@ -133,18 +135,13 @@ pub(crate) fn broadcast_open_question(
     }
 }
 
-pub(crate) fn build_finished_data(
-    game: &Game,
-    recap_json: Option<serde_json::Value>,
-) -> FinishedData {
-    let team_standings = matches!(
-        game.selected_modes.experience_mode,
-        Some(
-            razzoozle_protocol::game::ExperienceMode::FlowerBattle
-                | razzoozle_protocol::game::ExperienceMode::PyramidClimb
-        )
-    )
-    .then(|| {
+pub(super) fn team_standings(game: &Game) -> Option<Vec<razzoozle_protocol::status::TeamStanding>> {
+    let enabled = match game.selected_modes.experience_mode {
+        Some(ExperienceMode::FlowerBattle | ExperienceMode::PyramidClimb) => true,
+        Some(ExperienceMode::DeepSeaEscape) => false,
+        None | Some(ExperienceMode::Classic) => game.selected_modes.team_mode == Some(true),
+    };
+    enabled.then(|| {
         let mut standings =
             razzoozle_engine::team_vote::compute_team_standings(&game.engine.players);
         standings.sort_by(|a, b| {
@@ -153,8 +150,13 @@ pub(crate) fn build_finished_data(
                 .then_with(|| a.team_id.cmp(&b.team_id))
         });
         standings
-    });
+    })
+}
 
+pub(crate) fn build_finished_data(
+    game: &Game,
+    recap_json: Option<serde_json::Value>,
+) -> FinishedData {
     FinishedData {
         subject: game.engine.quiz.subject.clone(),
         top: {
@@ -167,7 +169,7 @@ pub(crate) fn build_finished_data(
             sorted
         },
         rank: None,
-        team_standings,
+        team_standings: team_standings(game),
         recap: recap_json,
         auto_mode: Some(game.auto_mode),
         // W1-M3b: deliver the host-selected end-screen mode to clients.
@@ -298,6 +300,24 @@ mod tests {
                 },
             ])
         );
+    }
+
+    #[test]
+    fn fa1_classic_team_mode_uses_engine_standings_only_when_enabled() {
+        let mut game = game_with_mode(ExperienceMode::Classic);
+        add_scored_player(&mut game, "Ada", "red", 400);
+        add_scored_player(&mut game, "Ben", "blue", 500);
+        for mode in [None, Some(ExperienceMode::Classic)] {
+            game.selected_modes.experience_mode = mode;
+            game.selected_modes.team_mode = Some(false);
+            assert!(build_finished_data(&game, None).team_standings.is_none());
+            game.selected_modes.team_mode = Some(true);
+            let teams = build_finished_data(&game, None).team_standings.unwrap();
+            assert_eq!(teams[0].team_id, "blue");
+            assert_eq!(teams[1].points, 400);
+        }
+        game.selected_modes.experience_mode = Some(ExperienceMode::DeepSeaEscape);
+        assert!(build_finished_data(&game, None).team_standings.is_none());
     }
 
     #[test]

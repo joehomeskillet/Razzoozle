@@ -19,7 +19,6 @@ import {
   LAYER_LABELS,
 } from "../GardenScene"
 import { GardenPowerupEffectController } from "../PowerupEffectController"
-import { EventBannerQueue } from "../eventBanner"
 import type { GardenPalette } from "../gardenPalette"
 import {
   computeVisibleLogicalRect,
@@ -733,7 +732,6 @@ describe("WP-3: power-up effect edge-trigger wiring", () => {
   })
 
   it("keeps the power-up effects without a second announcement on the canvas", () => {
-    const pushSpy = vi.spyOn(EventBannerQueue.prototype, "push")
     const spawnSpy = vi.spyOn(GardenPowerupEffectController.prototype, "spawn")
     const scene = createGardenScene(fakeApp(), { palette: TEST_PALETTE })
     scene.updateSnapshot({ teams: [team("A", 0), team("B", 0)] })
@@ -742,7 +740,7 @@ describe("WP-3: power-up effect edge-trigger wiring", () => {
     })
 
     expect(spawnSpy).toHaveBeenCalledTimes(3)
-    expect(pushSpy).not.toHaveBeenCalled()
+    expect(scene.root.getChildByLabel("layer-event-banner", true)!.children).toHaveLength(0)
     scene.destroy()
   })
 

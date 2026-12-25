@@ -8,6 +8,7 @@ import {
 } from "@razzoozle/web/experiences/shared/test-utils/dom-shim"
 import Room from "@razzoozle/web/features/game/components/states/Room"
 import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
+import { useSoundStore } from "@razzoozle/web/features/game/stores/sound"
 import type { ReactElement, ReactNode } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
@@ -95,6 +96,8 @@ type FakeNode = {
 
 const textOf = (node: FakeNode): string =>
   [node.textContent ?? "", ...(node.children ?? []).map(textOf)].join(" ")
+const rawTextOf = (node: FakeNode): string =>
+  (node.textContent ?? "") + (node.children ?? []).map(rawTextOf).join("")
 const countHostButtons = (node: FakeNode): number =>
   (node.children ?? []).reduce(
     (sum, child) => sum + countHostButtons(child),
@@ -145,6 +148,7 @@ describe("satellite lobby", () => {
       "window",
       Object.assign(doc.defaultView, {
         location: { hash: "", origin: "https://quiz.test", replace: vi.fn() },
+        sessionStorage: { getItem: () => null },
       }),
     )
     vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true)
@@ -170,9 +174,17 @@ describe("satellite lobby", () => {
       await receive(EVENTS.MANAGER.NEW_PLAYER, player)
     }
 
-    expect(textOf(container)).toContain("123456")
+    expect(rawTextOf(container)).toContain("123456")
     expect(textOf(container)).toContain("Ada")
     expect(countHostButtons(container)).toBe(0)
+  })
+
+  it("follows the host's sound switch", async () => {
+    await render(<SatelliteManagerPage />)
+    await receive(EVENTS.DISPLAY.MUTED, { gameId: "game-a", muted: true })
+    expect(useSoundStore.getState().muted).toBe(true)
+    await receive(EVENTS.DISPLAY.MUTED, { gameId: "game-a", muted: false })
+    expect(useSoundStore.getState().muted).toBe(false)
   })
 
   it("shows the paired beamer lobby without team or roster actions", async () => {
@@ -182,7 +194,7 @@ describe("satellite lobby", () => {
       await receive(EVENTS.MANAGER.NEW_PLAYER, player)
     }
 
-    expect(textOf(container)).toContain("123456")
+    expect(rawTextOf(container)).toContain("123456")
     expect(textOf(container)).toContain("Ada")
     expect(countHostButtons(container)).toBe(0)
   })
@@ -194,7 +206,7 @@ describe("satellite lobby", () => {
     await render(<Page />)
     await receive(EVENTS.GAME.STATUS, { name: "SHOW_ROOM", data: { ...LOBBY, totalPlayers: 3 } })
 
-    expect(textOf(container)).toContain("123456")
+    expect(rawTextOf(container)).toContain("123456")
     expect(textOf(container)).toMatch(/game:playersJoined\s*3/)
     expect(h.qr).toHaveBeenCalledWith(expect.stringContaining("123456"))
 
@@ -202,7 +214,7 @@ describe("satellite lobby", () => {
     await receive(EVENTS.EXPERIENCE.TRANSITION, { mode: "pyramidClimb", phase: "intro" })
 
     expect(textOf(container)).toContain("pyramidClimb")
-    expect(textOf(container)).not.toContain("123456")
+    expect(rawTextOf(container)).not.toContain("123456")
   })
 
   it("shows the snapshot count on PIN join and reconnect, then follows live totals", async () => {

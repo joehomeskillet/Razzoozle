@@ -143,20 +143,29 @@ describe("FlowerBattleDisplay", () => {
     expect(html).toContain('data-recipe-version="1"')
   })
 
-  it("threads answered/total into the presenter HUD answer counter", () => {
+  it("counts the three team members independently of quiz progress", () => {
     const html = renderToStaticMarkup(
       <FlowerBattleDisplay
         data={flowerBattleEnvelope({ answered: 4, total: 8 })}
       />,
     )
 
-    expect(html).not.toContain("hud-answer-counter")
+    expect(html).toContain(">0/3<")
+  })
+
+  it("starts the answer counter at the count from the snapshot after a reload", () => {
+    const envelope = flowerBattleEnvelope()
+    envelope.payload.data.state.answeredCount = 2
+
+    const html = renderToStaticMarkup(<FlowerBattleDisplay data={envelope} />)
+
+    expect(html).toContain(">2/3<")
   })
 
   it("threads phaseDurationMs into the presenter HUD countdown timer", () => {
     const html = renderToStaticMarkup(<FlowerBattleDisplay data={flowerBattleEnvelope()} />)
 
-    expect(html).not.toContain("hud-countdown-display")
+    expect(html).toContain(">20<")
   })
 
   it("hides the presenter countdown during flower-battle start/greeting phases", () => {
@@ -175,7 +184,7 @@ describe("FlowerBattleDisplay", () => {
   // WP-B (fb-hud5): keep the central timer visible through transient invalid
   // wire payloads. The audience must see the clock tick from 20 down to 0
   // even if the server briefly sends a 10s-boundary glitch.
-  it("keeps the presenter countdown visible when phaseDurationMs is undefined during question play", () => {
+  it("omits the presenter countdown when phaseDurationMs is undefined during question play", () => {
     const html = renderToStaticMarkup(
       <FlowerBattleDisplay
         data={flowerBattleEnvelope({ phaseDurationMs: undefined })}
@@ -185,7 +194,7 @@ describe("FlowerBattleDisplay", () => {
     expect(html).not.toContain("hud-countdown-display")
   })
 
-  it("keeps the presenter countdown visible when phaseDurationMs is 0", () => {
+  it("omits the presenter countdown when phaseDurationMs is 0", () => {
     const html = renderToStaticMarkup(
       <FlowerBattleDisplay
         data={flowerBattleEnvelope({ phaseDurationMs: 0 })}
@@ -195,7 +204,7 @@ describe("FlowerBattleDisplay", () => {
     expect(html).not.toContain("hud-countdown-display")
   })
 
-  it("keeps the presenter countdown visible when phaseDurationMs is NaN", () => {
+  it("omits the presenter countdown when phaseDurationMs is NaN", () => {
     const html = renderToStaticMarkup(
       <FlowerBattleDisplay
         data={flowerBattleEnvelope({ phaseDurationMs: Number.NaN })}
@@ -205,7 +214,7 @@ describe("FlowerBattleDisplay", () => {
     expect(html).not.toContain("hud-countdown-display")
   })
 
-  it("keeps the presenter countdown visible when phaseDurationMs is negative", () => {
+  it("omits the presenter countdown when phaseDurationMs is negative", () => {
     const html = renderToStaticMarkup(
       <FlowerBattleDisplay
         data={flowerBattleEnvelope({ phaseDurationMs: -5_000 })}
@@ -222,7 +231,7 @@ describe("FlowerBattleDisplay", () => {
       />,
     )
 
-    expect(html).not.toContain("hud-answer-counter")
+    expect(html).toContain(">0/3<")
   })
 
   it("keeps the answer counter visible when total is undefined", () => {
@@ -232,7 +241,7 @@ describe("FlowerBattleDisplay", () => {
       />,
     )
 
-    expect(html).not.toContain("hud-answer-counter")
+    expect(html).toContain(">0/3<")
   })
 
   it("keeps the answer counter visible when answered and total are both 0", () => {
@@ -242,7 +251,7 @@ describe("FlowerBattleDisplay", () => {
       />,
     )
 
-    expect(html).not.toContain("hud-answer-counter")
+    expect(html).toContain(">0/3<")
   })
 
   it("keeps the answer counter visible when answered and total are both undefined", () => {
@@ -252,7 +261,7 @@ describe("FlowerBattleDisplay", () => {
       />,
     )
 
-    expect(html).not.toContain("hud-answer-counter")
+    expect(html).toContain(">0/3<")
   })
 
   it("keeps both timer and answer counter visible for a near-end-of-round payload (phaseDurationMs=500)", () => {
@@ -262,8 +271,8 @@ describe("FlowerBattleDisplay", () => {
       />,
     )
 
-    expect(html).not.toContain("hud-countdown-display")
-    expect(html).not.toContain("hud-answer-counter")
+    expect(html).toContain(">1<")
+    expect(html).toContain(">0/3<")
   })
 
   it("exposes phase + phaseDurationMs as data attributes, never question text", () => {

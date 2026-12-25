@@ -22,6 +22,8 @@ import { slideElementId } from "../QuizzEditorCard"
 import QuestionEditorAnswers from "../QuestionEditor/QuestionEditorAnswers"
 import QuestionEditorConfig from "../QuestionEditor/QuestionEditorConfig"
 import QuestionEditorDropPin from "../QuestionEditor/QuestionEditorDropPin"
+import QuestionEditorMathe from "../QuestionEditor/QuestionEditorMathe"
+import QuestionEditorSentence from "../QuestionEditor/QuestionEditorSentence"
 import QuestionEditorSequencing from "../QuestionEditor/QuestionEditorSequencing"
 import QuestionEditorTitle from "../QuestionEditor/QuestionEditorTitle"
 import QuestionEditorVokabel from "../QuestionEditor/QuestionEditorVokabel"
@@ -154,7 +156,9 @@ vi.mock("@razzoozle/web/features/quizz/components/QuestionEditor", () => ({
       {(type as string) === "vokabelliste" ? <QuestionEditorVokabel key={id} onReplaced={() => {}} />
         : type === "wortarten" ? <QuestionEditorWortarten />
         : type === "sequencing" ? <QuestionEditorSequencing key={id} />
+        : type === "sentence-builder" ? <QuestionEditorSentence key={id} />
         : type === "drop-pin" ? <QuestionEditorDropPin />
+        : type === "mathematik" ? <QuestionEditorMathe />
         : <QuestionEditorAnswers />}
       <QuestionEditorConfig />
     </>
@@ -537,6 +541,9 @@ it("requires an explicit answer on a new question and after removing its marked 
   const first = descendants(container).find((node) => node.getAttribute("aria-label") === "quizz:markAnswerCorrectLabel A")!
   expect(first.getAttribute("aria-invalid")).toBe("true")
   expect(first.getAttribute("aria-describedby")).toBe(messages[0].getAttribute("id"))
+  expect(messages[0].getAttribute("role")).toBe("alert")
+  expect(propsOf(messages[0]).className).toContain("bg-status-offline-bg")
+  await vi.waitFor(() => expect(io.scrollSlide).toHaveBeenCalledWith(messages[0].getAttribute("id"), { block: "center" }))
   expect(io.toast.error).not.toHaveBeenCalled()
   expect(sent(EVENTS.QUIZZ.SAVE)).toEqual([])
 
@@ -649,7 +656,7 @@ it("keeps an error that the slider field gets while the save error is shown", as
 
   changeSlider("correct", "6")
   expect(correct.getAttribute("aria-invalid")).toBeNull()
-  expect(correct.getAttribute("aria-describedby")).toBeNull()
+  expect(describedTexts(correct)).toEqual(["quizz:slider.acceptedRange"])
 })
 
 it("saves a true/false question with an explicitly marked answer after a type switch", async () => {
@@ -890,20 +897,51 @@ it("keeps the word pairs across slides, a declined type change and a session end
   expect(editor.questions[0]).toMatchObject({ type: "type-answer", acceptedAnswers: ["Hund"] })
 })
 
-it("drops the save error of a word list once its questions are created", async () => {
+it.each(["", "Tiernamen"])("asks for the questions of a word list titled %j before saving and drops the error once they exist", async (title) => {
   await mount("/manager/quizz/quiz-1")
   act(() => reply(EVENTS.QUIZZ.DATA, { ...quizz, questions: [question] }))
   act(() => editor.updateQuestion(0, buildTypePatch(question, "vokabelliste")))
+  const message = "quizz:vokabel.createFirst"
+  const expectFocus = (find: (node: DomElement) => boolean) => vi.waitFor(() => {
+    const node = descendants(container).find(find)!
+    expect(document.activeElement).toBe(node)
+    expect(node.getAttribute("aria-invalid")).toBe("true")
+  })
+  act(pressSave)
+  expect(hasText(message)).toBe(true)
+  // Without a word the create button is disabled.
+  await expectFocus((node) => node.getAttribute("aria-label") === WORD)
+
   typeInto(WORD, "Hund")
   typeInto(TRANSLATION, "chien")
+  act(() => editor.updateQuestion(0, { question: title }))
   act(pressSave)
-  const message = "errors:quizz.questionEmpty"
   expect(hasText(message)).toBe(true)
+  await expectFocus((node) => propsOf(node)?.children === "quizz:vokabel.createQuestions")
+  act(() => editor.updateQuestion(0, { question: "" }))
+  act(pressSave)
 
   press("quizz:vokabel.createQuestions")
 
   expect(editor.currentQuestion).toMatchObject({ type: "type-answer", question: "Hund" })
   expect(hasText(message)).toBe(false)
+})
+
+it.each([
+  ["correct", undefined], ["tolerance", undefined], ["tolerance", -1], ["decimals", 7],
+])("focuses the maths field %s when saving finds %s in it", async (field, value) => {
+  await mount("/manager/quizz/quiz-1")
+  act(() => reply(EVENTS.QUIZZ.DATA, { ...quizz, questions: [{
+    question: "2 + 2?", type: "mathematik", correct: 4, tolerance: 0, decimals: 0, time: 20, cooldown: 5,
+    [field]: value,
+  }] }))
+  act(pressSave)
+
+  const input = descendants(container).find((node) => node.getAttribute("data-testid") === `mathe-${field}`)!
+  expect(input.getAttribute("aria-invalid")).toBe("true")
+  await vi.waitFor(() => expect(document.activeElement).toBe(input))
+  const title = descendants(container).find((node) => node.getAttribute("aria-label") === "quizz:question.inputLabel")!
+  expect(title.getAttribute("aria-invalid")).not.toBe("true")
 })
 
 it("keeps the save error of a slide while another slide is changed", async () => {
@@ -985,23 +1023,37 @@ it("restores the bonus flag of an unscored question after visiting another slide
 })
 
 it.each([
-  ["word-cloud", "quizz:wordCloud.termInputLabel B", "Content"],
-  ["brainstorm", "quizz:brainstorm.ideaInputLabel B", "Content"],
-  // One filled line is a valid micro-lesson, so only a fully blank one fails.
-  ["micro-lesson", "quizz:microLesson.lineInputLabel 1", ""],
-] as const)("focuses and describes the blank %s field after saving", async (type, name, first) => {
+  ["word-cloud", "", []],
+  ["word-cloud", "Sonne", ["Sonne"]],
+  ["brainstorm", "", []],
+  ["brainstorm", "Übung", ["Übung"]],
+] as const)("saves %s with optional examples (%#)", async (type, first, examples) => {
   await mount("/manager/quizz/")
   act(() => {
     editor.setSubject(quizz.subject)
     editor.updateQuestion(0, { ...question, type, answers: [first, ""], solutions: [] })
   })
+  act(pressSave)
+
+  expect(sent(EVENTS.QUIZZ.SAVE)).toEqual([expect.objectContaining({
+    questions: [expect.objectContaining({ type, answers: examples })],
+  })])
+})
+
+it("focuses and describes the blank micro-lesson field after saving", async () => {
+  await mount("/manager/quizz/")
+  act(() => {
+    editor.setSubject(quizz.subject)
+    editor.updateQuestion(0, { ...question, type: "micro-lesson", answers: ["", ""], solutions: [] })
+  })
 
   const nodes = descendants(container)
   const title = nodes.find((node) => node.getAttribute("aria-label") === "quizz:question.inputLabel")
-  const label = nodes.find((node) => node.tagName === "LABEL" && Reflect.get(node, "textContent") === name)
+  const label = nodes.find((node) =>
+    node.tagName === "LABEL" && Reflect.get(node, "textContent") === "quizz:microLesson.lineInputLabel 1")
   const answerId = label?.getAttribute("for")
   const answer = answerId && document.getElementById(answerId)
-  if (!title || !label || !answer) throw new Error(`Missing editor fields for ${type}`)
+  if (!title || !label || !answer) throw new Error("Missing micro-lesson editor fields")
 
   act(pressSave)
 
@@ -1657,7 +1709,7 @@ it.each(["quiz-2", "quiz-1"])("saves a deleted quiz as a new one with the ID %s"
   act(() => reply(EVENTS.QUIZZ.ERROR, "errors:quizz.notFound", update.requestId))
   expect(hasText("quizz:editor.deletedTitle")).toBe(true)
   const dialog = descendants(container).find((node) => node.getAttribute("role") === "alertdialog")
-  expect(dialog?.getAttribute("class")?.split(" ")).toContain("bg-surface-4")
+  expect(dialog?.getAttribute("class")?.split(" ")).toContain("bg-surface")
   act(() => click("common:save"))
   expect(sent(EVENTS.QUIZZ.UPDATE)).toHaveLength(1)
 
@@ -1832,6 +1884,96 @@ it("keeps a pending sequencing item with its slide and adds it on Enter", async 
   act(() => dispatch(input, "keydown", { key: "Enter", keyCode: 13 }))
   expect(editor.currentQuestion.items?.map(({ label }) => label)).toEqual(["First"])
   expect(inputs("placeholder", placeholder)[0].value).toBe("")
+})
+
+const openStored = async (stored: Partial<Question>) => {
+  await mount("/manager/quizz/quiz-1")
+  act(() => reply(EVENTS.QUIZZ.DATA, {
+    ...quizz, questions: [{ question: "Q", cooldown: 5, time: 20, ...stored }],
+  }))
+}
+const expectHint = async (testId: string, message: string) => {
+  expect(sent(EVENTS.QUIZZ.UPDATE)).toEqual([])
+  const field = descendants(container).find((node) => node.getAttribute("data-testid") === testId)!
+  expect(field.getAttribute("aria-invalid")).toBe("true")
+  expect(document.getElementById(field.getAttribute("aria-describedby")!)?.textContent).toBe(`Slide 1: ${message}`)
+  await vi.waitFor(() => expect(document.activeElement).toBe(field))
+}
+const NEW_ITEM = "quizz:sequencing.newItemPlaceholder"
+const SENTENCE = "quizz:sentenceBuilder.sentencePlaceholder"
+const sequence = (...labels: string[]): Partial<Question> => ({
+  type: "sequencing",
+  items: labels.map((label) => ({ id: `id-${label}`, label })),
+  correctOrder: labels.map((label) => `id-${label}`),
+})
+
+it("saves a typed sequencing item that was not added yet and shows it as an item", async () => {
+  await openStored(sequence("First", "Second"))
+  typeInto(NEW_ITEM, " Third ")
+  act(pressSave)
+
+  const [update] = sent(EVENTS.QUIZZ.UPDATE)
+  const { items, correctOrder } = update.questions[0]
+  expect(items.map(({ label }: { label: string }) => label)).toEqual(["First", "Second", "Third"])
+  expect(correctOrder).toEqual(items.map(({ id }: { id: string }) => id))
+  await act(async () => reply(EVENTS.QUIZZ.UPDATE_SUCCESS, { id: "quiz-1", updatedAt: "v1", requestId: update.requestId }))
+  expect(editor.currentQuestion.items).toEqual(items)
+  expect(inputs("placeholder", NEW_ITEM)[0].value).toBe("")
+  expect(editor.isDirty).toBe(false)
+})
+
+it.each([
+  ["a repeated", sequence("First", "Second"), "First ", "errors:quizz.sequencingDuplicateLabel"],
+  ["a 17th", sequence(...Array.from({ length: 16 }, (_, i) => `Item ${i}`)), "One more", "errors:quizz.sequencingMaxItems"],
+])("points at %s sequencing item instead of saving without it", async (_name, stored, typed, message) => {
+  await openStored(stored)
+  typeInto(NEW_ITEM, typed)
+  act(pressSave)
+  await expectHint("sequencing-new-item", message)
+  expect(inputs("placeholder", NEW_ITEM)[0].value).toBe(typed)
+})
+
+it.each([
+  ["empty chunks", ["", ""]],
+  ["chunks made from the former sentence", ["Der", "Hund", "belt"]],
+])("splits a typed sentence on save over %s", async (_name, chunks) => {
+  await openStored({ type: "sentence-builder", chunks })
+  typeInto(SENTENCE, "Der Hund bellt")
+  act(pressSave)
+
+  const [update] = sent(EVENTS.QUIZZ.UPDATE)
+  expect(update.questions[0].chunks).toEqual(["Der", "Hund", "bellt"])
+  expect(update.questions[0]).not.toHaveProperty("sentenceDraft")
+  await act(async () => reply(EVENTS.QUIZZ.UPDATE_SUCCESS, { id: "quiz-1", updatedAt: "v1", requestId: update.requestId }))
+  expect(editor.currentQuestion.chunks).toEqual(["Der", "Hund", "bellt"])
+  expect(editor.isDirty).toBe(false)
+})
+
+it.each([
+  ["would replace chunks cut by hand", ["Der Hund", "bellt"], "Der Hund bellt laut", "errors:quizz.sentenceDraftPending"],
+  ["has a single word", ["", ""], "Hund", "errors:quizz.tooFewChunks"],
+])("points at a typed sentence that %s", async (_name, chunks, typed, message) => {
+  await openStored({ type: "sentence-builder", chunks })
+  typeInto(SENTENCE, typed)
+  act(pressSave)
+  await expectHint("sentence-builder-sentence", message)
+  expect(editor.currentQuestion.chunks).toEqual(chunks)
+})
+
+it("saves chunks cut by hand when their sentence is typed as well", async () => {
+  await openStored({ type: "sentence-builder", chunks: ["", ""] })
+  typeInto(SENTENCE, "Der Hund bellt")
+  act(() => editor.updateQuestion(0, { chunks: ["Der Hund", "bellt"] }))
+  act(pressSave)
+  expect(sent(EVENTS.QUIZZ.UPDATE)[0].questions[0].chunks).toEqual(["Der Hund", "bellt"])
+})
+
+it("keeps single-word chunks corrected after typing the sentence", async () => {
+  await openStored({ type: "sentence-builder", chunks: ["Der", "Hund", "bellt"] })
+  typeInto(SENTENCE, "Der Hund bellt laut")
+  typeInto("quizz:sentenceBuilder.chunkPlaceholder", "Katze")
+  act(pressSave)
+  expect(sent(EVENTS.QUIZZ.UPDATE)[0].questions[0].chunks).toEqual(["Katze", "Hund", "bellt"])
 })
 
 it("still finds a new quiz draft stored under the former key", async () => {
@@ -2096,4 +2238,100 @@ it("opens an empty template draft with an editable first question", async () => 
   expect(io.updateTemplate).toHaveBeenCalledWith("draft", expect.objectContaining({
     questions: [question],
   }))
+})
+
+it("focuses the duplicate answer input even around an empty slot", async () => {
+  await mount("/manager/quizz/")
+  act(() => {
+    editor.setSubject(quizz.subject)
+    editor.updateQuestion(0, {
+      ...question,
+      type: "multiple-select",
+      answers: ["Igel", "", " Igel ", ""],
+      solutions: [0],
+    })
+  })
+
+  act(pressSave)
+
+  expect(sent(EVENTS.QUIZZ.SAVE)).toEqual([])
+  const duplicateInput = descendants(container).find(
+    (node) => node.getAttribute("data-testid") === "answer-input-2",
+  )!
+  expect(duplicateInput.getAttribute("aria-invalid")).toBe("true")
+  const desc = document.getElementById(duplicateInput.getAttribute("aria-describedby")!)
+  expect(desc?.textContent).toBe("Slide 1: errors:quizz.duplicateAnswer")
+  await vi.waitFor(() => expect(document.activeElement).toBe(duplicateInput))
+})
+
+it("focuses the duplicate sequencing item even after reordering", async () => {
+  await mount("/manager/quizz/")
+  act(() => {
+    editor.setSubject(quizz.subject)
+    editor.updateQuestion(0, {
+      ...question,
+      type: "sequencing",
+      items: [
+        { id: "a", label: "Mai" },
+        { id: "b", label: "Januar" },
+        { id: "c", label: " Mai " },
+      ],
+      correctOrder: ["b", "a", "c"],
+    })
+  })
+
+  act(pressSave)
+
+  expect(sent(EVENTS.QUIZZ.SAVE)).toEqual([])
+  const duplicateInput = descendants(container).find(
+    (node) => node.getAttribute("data-testid") === "sequencing-item-2",
+  )!
+  expect(duplicateInput.getAttribute("aria-invalid")).toBe("true")
+  const desc = document.getElementById(duplicateInput.getAttribute("aria-describedby")!)
+  expect(desc?.textContent).toBe("Slide 1: errors:quizz.sequencingDuplicateLabel")
+  await vi.waitFor(() => expect(document.activeElement).toBe(duplicateInput))
+})
+
+it("focuses an untagged active Wortarten word on save and normalizes disabled words to 0", async () => {
+  await mount("/manager/quizz/")
+  act(() => {
+    editor.setSubject(quizz.subject)
+    editor.updateQuestion(0, {
+      type: "wortarten",
+      question: "Bestimme",
+      sentence: "Die kleine Katze",
+      tokens: ["Die", "kleine", "Katze"],
+      posSet: ["Nomen", "Verb", "Adjektiv", "Artikel"],
+      solutions: [-1, -1, 0],
+      disabledTokens: [0],
+      cooldown: 5,
+      time: 30,
+    })
+  })
+
+  act(pressSave)
+
+  expect(sent(EVENTS.QUIZZ.SAVE)).toEqual([])
+  const missingSelect = descendants(container).find(
+    (node) => node.getAttribute("data-testid") === "wortarten-editor-pos-1",
+  )!
+  expect(missingSelect.getAttribute("aria-invalid")).toBe("true")
+  const desc = document.getElementById(missingSelect.getAttribute("aria-describedby")!)
+  expect(desc?.textContent).toBe("Slide 1: errors:quizz.wortartenMissingPos")
+  await vi.waitFor(() => expect(document.activeElement).toBe(missingSelect))
+
+  act(() => propsOf(missingSelect).onChange({ target: { value: "2" } }))
+  act(pressSave)
+
+  expect(sent(EVENTS.QUIZZ.SAVE)).toEqual([
+    expect.objectContaining({
+      questions: [
+        expect.objectContaining({
+          type: "wortarten",
+          solutions: [0, 2, 0],
+          disabledTokens: [0],
+        }),
+      ],
+    }),
+  ])
 })

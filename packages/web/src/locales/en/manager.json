@@ -124,7 +124,7 @@
     "deleteConfirm": "Delete result for \"{{name}}\"? This cannot be undone.",
     "deleted": "Result deleted",
     "noAnswer": "No answer",
-    "none": "No results yet, finish a game to see reports here",
+    "none": "After your first game, you’ll find the leaderboard and all answers here.",
     "emptyHeadline": "No results yet",
     "open": "Open result for \"{{name}}\"",
     "paginationOf": " of ",
@@ -137,10 +137,12 @@
     "stats": {
       "correctAnswers": "Correct answers",
       "playersAnswered": "Players answered",
-      "avgResponseTime": "Avg. response"
+      "avgResponseTime": "Avg. response",
+      "median": "Median {{value}}"
     },
     "table": {
       "answered": "Answered",
+      "answer": "Answer",
       "correct": " Correct",
       "correctIncorrect": "Correct / Incorrect",
       "incorrect": " Incorrect",
@@ -148,7 +150,7 @@
       "points": "Points",
       "totalPoints": "Total points",
       "rank": "Rank",
-      "questionNo": "Question",
+      "questionNo": "No.",
       "question": "Question",
       "responseMs": "Response time (ms)",
       "yes": "Yes",
@@ -177,7 +179,7 @@
     },
     "export": {
       "csv": "Export as CSV",
-      "done": "CSV downloaded",
+      "done": "File downloaded",
       "json": "Export as JSON"
     },
     "intro": "Review past games and share results.",
@@ -195,11 +197,11 @@
     "ki": "AI",
     "results": "Results",
     "design": "Design",
-    "satellite": "Satellite",
+    "satellite": "Display",
     "submissions": "Suggestions",
     "media": "Media",
     "gamemode": "Mode",
-    "achievements": "Achievements",
+    "achievements": "Trophies",
     "running": "Running Games",
     "dev": "Dev",
     "profile": "My Profile",
@@ -296,7 +298,7 @@
     "searchPlaceholder": "Search media …",
     "noResults": "No matching media",
     "noResultsHint": "Adjust your search or filters.",
-    "tooLarge": "File is too large",
+    "tooLarge": "{{name}}: File is too large",
     "uploadFailed": "Upload failed",
     "filters": {
       "all": "All",
@@ -347,7 +349,7 @@
   "catalog": {
     "title": "Question catalog",
     "intro": "Collect reusable questions and insert them into any quiz.",
-    "empty": "No questions in the catalog yet.",
+    "empty": "Save good questions here and insert them into any quiz.",
     "emptyHeadline": "Catalog is empty",
     "addManual": "Create new question",
     "saveToCatalog": "Save to catalog",
@@ -436,7 +438,7 @@
     "save": "Save",
     "saved": "AI settings saved",
     "generate": {
-      "title": "Generate with AI",
+      "title": "Create question with AI",
       "topic": "Topic",
       "topicPlaceholder": "e.g. Swiss geography",
       "fromTopic": "Question from topic",
@@ -485,7 +487,7 @@
   },
   "satellite": {
     "title": "Satellite Display",
-    "description": "Attach a Raspberry Pi or a beamer PC as a big screen. The satellite shows the host view (lobby, questions, results) on the big screen, while you drive the whole game from your phone. No laptop needed at the party.",
+    "description": "Attach a Raspberry Pi or a beamer PC as a big screen. The satellite shows the host view (waiting room, questions, results) on the big screen, while you drive the whole game from your phone. No laptop needed at the party.",
     "howto": "Open this address on the projector or scan the QR code. Enter the pairing code from the projector in the field below.",
     "codePlaceholder": "ABC123",
     "codeLabel": "Pairing code",
@@ -507,7 +509,7 @@
     "button": "Bots (Sim)",
     "count": "Count",
     "add": "Add",
-    "windowHint": "Add bots in the lobby or between questions"
+    "windowHint": "Add bots in the waiting room or between questions"
   },
   "lowLatency": {
     "title": "Low Latency Health",
@@ -569,7 +571,6 @@
     "branding": "Branding",
     "appTitle": "App title",
     "logo": "Logo",
-    "backgrounds": "Backgrounds",
     "uiColors": "UI colors",
     "colors": {
       "primary": "Primary",
@@ -580,7 +581,6 @@
     "answerColors": "Answer colors",
     "contrastNote": "Contrast automatically adjusts for readability.",
     "showFooter": "Show footer",
-    "scrim": "Dim background ({{value}}%)",
     "tokens": {
       "teamsTiers": {
         "title": "Teams and tiers"
@@ -647,7 +647,7 @@
       "color": "Background color",
       "mode": {
         "animated": "Animated",
-        "wallpaper": "Wallpaper"
+        "none": "No background"
       },
       "title": "Animated background",
       "toggle": "Toggle animation",
@@ -724,7 +724,7 @@
       "technology": "Technology",
       "other": "Other"
     },
-    "submitLinkUnavailable": "Not yet available — your personal link will be activated soon.",
+    "submitLinkUnavailable": "Your personal submission link is unavailable.",
     "intro": "Review submitted questions and approve them.",
     "approved": "Submission approved",
     "rejected": "Submission rejected",
@@ -732,6 +732,8 @@
   },
   "selectQuizz": {
     "copySoloLink": "Copy solo link",
+    "copyStudyLink": "Copy study link",
+    "studyLinkHint": "Study link: Children can’t see answers while a graded assignment is open or a live game is in progress.",
     "meta": {
       "questions_one": "{{count}} question",
       "questions_other": "{{count}} questions",
@@ -750,7 +752,7 @@
     "intro": "Pick a quiz and start a game.",
     "optionsTitle": "Game options",
     "applyOptions": "Apply options",
-    "optionsActivateHint": "The settings apply as soon as you open the lobby.",
+    "optionsActivateHint": "The settings apply as soon as you open the waiting room.",
     "discardChangesDialog": {
       "title": "Discard changes?",
       "description": "You changed options that have not been applied yet. Do you want to save them?",
@@ -788,7 +790,7 @@
       "previewPlaceholder": "Preview coming soon",
       "teamsRequiredHint": "This mode works best with at least two teams.",
       "skippedQuestions": "{{count}} questions can't be used in this mode and will be skipped",
-      "lockedHint": "Locked — enable it in the Mode tab under Experience modes."
+      "lockedHint": "Locked. An admin can enable experience modes in the Mode tab."
     }
   },
   "gameMode": {
@@ -798,23 +800,23 @@
     "teamModeEnabled": "Team mode enabled",
     "teamModeDisabled": "Team mode disabled",
     "lowLatency": "Low-latency mode",
-    "lowLatencyDescription": "Tunes timing for fast play: clock sync, answer acknowledgement and throttled leaderboard updates. Also shows the latency health panel for the host.",
+    "lowLatencyDescription": "Keeps the countdown in sync on slow Wi-Fi. You also see how fast the connection is.",
     "lowLatencyEnabled": "Low-latency mode enabled",
     "lowLatencyDisabled": "Low-latency mode disabled",
     "klassenTitle": "Class Mode",
-    "klassenDescription": "Enables class mode, where students join from a teacher-managed student directory.",
+    "klassenDescription": "Children join with their name from your class list.",
     "klassenMode": "Class mode available",
     "klassenEnabled": "Class mode enabled",
     "klassenDisabled": "Class mode disabled",
     "endScreenTitle": "End Screen Options",
     "endScreenDescription": "Select which end screen display options should be available to the teacher.",
     "endScreenModesUpdated": "End screen options updated",
-    "lobbyTitle": "Lobby Lock",
-    "lobbyDescription": "When enabled, new players can no longer join the lobby. Existing players and their reconnections are unaffected.",
-    "lobbyLocked": "Lock lobby",
-    "lobbyUnlocked": "Lobby unlocked",
-    "randomizeAnswersTitle": "Answer Order",
-    "randomizeAnswersDescription": "Randomly shuffles the order of answer options per question while keeping canonical indices for scoring.",
+    "lobbyTitle": "Lock waiting room",
+    "lobbyDescription": "New children can no longer join. Anyone already in stays in.",
+    "lobbyLocked": "Waiting room locked",
+    "lobbyUnlocked": "Waiting room open",
+    "randomizeAnswersTitle": "Shuffle answers",
+    "randomizeAnswersDescription": "Answers appear in random order. Scoring stays the same.",
     "randomizeAnswersEnabled": "Answers will be shuffled",
     "randomizeAnswersDisabled": "Answer order fixed",
     "scoringTitle": "Scoring",
@@ -832,8 +834,7 @@
       "scoring": "Scoring",
       "school": "School",
       "endScreen": "End screen",
-      "experience": "Experience modes",
-      "flowerBattle": "Flower Battle"
+      "experience": "Experience modes"
     },
     "endScreenModeDescription": {
       "full": "Shows the full leaderboard at the end of the game.",
@@ -842,14 +843,13 @@
     },
     "endScreenMinOneActive": "At least one end screen option must remain active.",
     "experienceModesTitle": "Experience modes",
-    "experienceModesDescription": "Unlocks alternative presentation modes selectable in the Game mode tab. Questions appear on player devices only.",
+    "experienceModesDescription": "Unlocks extra game worlds. Questions then appear only on the children’s devices.",
     "experienceModesEnabled": "Experience modes enabled",
     "experienceModesDisabled": "Experience modes disabled",
     "flowerBattle": {
       "name": "Flower Battle",
       "description": "Teams grow their plants by answering correctly — first team to reach the target level wins the round.",
       "recommendedParticipants": "Recommended: at least two teams (same as Pyramid Climb).",
-      "backgroundHint": "The garden background is generated automatically and deterministically per game — no manual selection needed.",
       "targetLevel": {
         "label": "Target level",
         "description": "Growth level a team must reach to win."
@@ -876,8 +876,8 @@
     "intro": "Set how games run and how they are scored."
   },
   "achievementsConfig": {
-    "title": "Configure Achievements",
-    "hint": "Enable or disable badges, customize their names and descriptions, and adjust numeric thresholds.",
+    "title": "Trophies",
+    "hint": "Turn trophies on or off and edit names, descriptions and points.",
     "enabled": "Enabled",
     "name": "Name",
     "description": "Description",
@@ -888,8 +888,8 @@
     "saved": "Saved",
     "reset": "Reset to defaults",
     "resetDone": "Reset to defaults",
-    "resetTitle": "Reset achievements?",
-    "resetDescription": "Thresholds return to their defaults and disabled achievements are re-enabled. Saved custom names, descriptions and bonus points are preserved. Unsaved edits will be discarded. The change is saved.",
+    "resetTitle": "Reset trophies?",
+    "resetDescription": "Thresholds return to their defaults and disabled trophies are turned back on. Saved custom names, descriptions and bonus points are preserved. Unsaved edits will be discarded. The change is saved.",
     "thresholdHint": {
       "lastPercent": "Last % of the time window",
       "maxMs": "Max answer time (ms)",
@@ -919,7 +919,7 @@
     "pin": "PIN {{pin}}",
     "playerCount": "{{count}} players",
     "phase": {
-      "lobby": "Lobby",
+      "lobby": "Waiting room",
       "running": "Running"
     },
     "hostOffline": "Host offline",
@@ -970,7 +970,9 @@
       "emptyHeadline": "No external providers",
       "empty": "The administrator has not set up any external AI providers yet.",
       "remove": "Remove",
-      "unavailable": "Personal keys are not set up on this instance. You don’t need to do anything."
+      "unavailable": "Personal keys are not set up on this instance. You don’t need to do anything.",
+      "removeConfirmTitle": "Remove the key for “{{label}}”?",
+      "removeConfirmDescription": "Your stored API key for “{{label}}” will be deleted. It cannot be restored."
     }
   },
   "classes": {
@@ -1040,6 +1042,7 @@
     "loadFailed": "Failed to load users",
     "invalidInput": "Username and password required",
     "createFailed": "Creation failed",
+    "usernameTaken": "This username is already taken.",
     "networkError": "Network error",
     "usernameLabel": "Username",
     "passwordLabel": "Password",
@@ -1090,16 +1093,32 @@
     "bulkFailed": "Bulk action failed",
     "searchPlaceholder": "Search by username …",
     "usernamePlaceholder": "e.g. max.mustermann",
-    "passwordPlaceholder": "At least 6 characters"
+    "passwordPlaceholder": "At least 6 characters",
+    "passwordTooShort": "Password must be at least 6 characters"
   },
   "schueler": {
     "title": "Student Management",
-    "description": "Manage students across classes and see their game results at a glance.",
+    "description": "Manage students across classes and print their login details.",
     "empty": "No students yet",
     "emptyHint": "Add the first student with “Create student”.",
     "create": "Create student",
     "createTitle": "Create student",
     "createDescription": "Create a new student and optionally assign them to one or more classes right away.",
+    "createMany": "Add several students",
+    "createManyNames": "One name per line",
+    "createManyHint": "For example “Mia Sample”. The first word is the first name. {{max}} names at most.",
+    "createManyTooMany": "These are {{count}} names. At most {{max}} are possible at once.",
+    "createManyPreview": "Preview ({{count}})",
+    "createManyDuplicates": "Duplicate names: {{count}}. Check them before you add the students.",
+    "createManyRepeated": "twice in the list",
+    "createManyExisting": "already in the class",
+    "createManySaving": "Adding students …",
+    "createManyDone": "Students added: {{count}}.",
+    "createManyRest": "The remaining names are still in the field.",
+    "createManyClassGone": "The class “{{name}}” is no longer available. Activate it again, or discard the remaining names.",
+    "createManyDiscard": "Discard remaining names",
+    "createManyDiscardTitle": "Discard the remaining names?",
+    "createManyDiscardDescription": "Names not added yet: {{count}}. They will be removed from the field. Students already added are kept.",
     "firstNamePlaceholder": "First name",
     "firstNameInvalid": "Enter a first name of 1 to 255 UTF-8 bytes.",
     "lastNamePlaceholder": "Last name",
@@ -1147,6 +1166,7 @@
     "printScopeActiveOnly": "Active students only",
     "printScopeAll": "All students",
     "printScopeSelected": "Currently selected",
+    "printSelectionEmpty": "Nobody from your selection is in this class. Nothing will be printed.",
     "printNoClass": "Assign the students to a class first",
     "printFormatSheets": "Individual sheets",
     "printFormatSummary": "Teacher summary sheet",

@@ -9,7 +9,9 @@ import tailwindcss from "@tailwindcss/vite"
 import { build } from "vite"
 import game from "../../locales/de/game.json" with { type: "json" }
 import common from "../../locales/de/common.json" with { type: "json" }
+import errors from "../../locales/de/errors.json" with { type: "json" }
 import results from "../../locales/de/results.json" with { type: "json" }
+import frenchGame from "../../locales/fr/game.json" with { type: "json" }
 import { DEFAULT_THEME } from "../../../../common/src/types/theme"
 import { contrastRatio } from "../../features/manager/components/console/contrast"
 
@@ -23,8 +25,8 @@ const longQuestion = "Welche dieser Städte ist seit dem Mittelalter fast ohne U
 const study = [
   { ...choice, solutions: [0] },
   { type: "matching", question: "Ordne die Hauptstädte zu.", leftItems: [{ label: "Frankreich", options: ["Rom", "Paris"], correctIndex: 1 }] },
-  { type: "fill-blank", question: "Der Himmel ist …", slots: [{ options: ["grün", "blau"], correctIndex: 1 }] },
-  { type: "wortarten", question: "Bestimme die Wortarten.", tokens: ["Der", "Ball", "rollt"], disabledTokens: [0], solutions: [0, 1, 2], posSet: ["Artikel", "Nomen", "Verb"] },
+  { type: "fill-blank", question: "Ergänze den Satz.", segments: ["Der Himmel ist", "und klar."], slots: [{ options: ["grün", "blau"], correctIndex: 1 }] },
+  { type: "wortarten", question: "Bestimme die Wortarten.", sentence: "Der Ball rollt.", tokens: ["Der", "Ball", "rollt"], disabledTokens: [0], solutions: [0, 1, 2], posSet: ["Artikel", "Nomen", "Verb"] },
   { type: "sequencing", question: "Was kommt zuerst?", items: [{ id: "b", label: "Ende" }, { id: "a", label: "Anfang" }], correctOrder: ["a", "b"] },
   { type: "drop-pin", question: "Wo ist der Kreis?", media: { type: "image", url: "/circle.svg" }, hotspots: [{ x: 0.25, y: 0.25, w: 0.5, h: 0.5 }], hotspotSpace: "image" },
   { type: "poll", question: "Welche Stadt gefällt dir besser?", answers: ["Paris", "Rom"] },
@@ -76,7 +78,7 @@ test.beforeAll(async () => {
           return `
             import "@fontsource-variable/rubik/wght.css"
             import "@razzoozle/web/index.css"
-            import { createElement as h } from "react"
+            import { createElement as h, Fragment } from "react"
             import { createRoot } from "react-dom/client"
             import { createMemoryHistory, createRootRoute, createRoute, createRouter, RouterProvider } from "@tanstack/react-router"
             import { Route as Study } from "@razzoozle/web/pages/quizz/$id/study"
@@ -86,11 +88,18 @@ test.beforeAll(async () => {
             import { Route as Shared } from "@razzoozle/web/pages/r/$id"
             import { Route as Trophies } from "@razzoozle/web/pages/trophies/index"
             import Background from "@razzoozle/web/components/Background"
+            import Toaster from "@razzoozle/web/components/Toaster"
+            import toast from "react-hot-toast"
             import AnimatedErrorPage from "@razzoozle/web/components/AnimatedErrorPage"
             import { GameAudienceContext } from "@razzoozle/web/features/game/audience"
             import Start from "@razzoozle/web/features/game/components/states/Start"
             import Leaderboard from "@razzoozle/web/features/game/components/states/Leaderboard"
             import Podium from "@razzoozle/web/features/game/components/states/Podium"
+            import RoundRecap from "@razzoozle/web/features/game/components/states/RoundRecap"
+            import { MicroLessonViewer } from "@razzoozle/web/features/game/components/answers/MicroLessonViewer"
+            import MediaInfoDialog from "@razzoozle/web/features/manager/components/configurations/ConfigMedia/MediaInfoDialog"
+            import ResultModalStats from "@razzoozle/web/features/manager/components/ResultModal/ResultModalStats"
+            import { ResultModalProvider } from "@razzoozle/web/features/manager/contexts/result-modal-context"
             import Room from "@razzoozle/web/features/game/components/states/Room"
             import Wait from "@razzoozle/web/features/game/components/states/Wait"
             import FinishedScreen from "@razzoozle/web/features/game/components/solo/SoloFinishedScreen"
@@ -100,17 +109,29 @@ test.beforeAll(async () => {
             import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
             import i18n, { loadRouteTranslations } from "@razzoozle/web/i18n"
 
-            window.renderPage = async ({ path, subject, colorPrimary }) => {
-              await i18n.changeLanguage("de")
-              await loadRouteTranslations(path === "/host-wait" ? "/party/manager/fixture" : path)
+            window.applyLightAnswerTheme = () => {
+              const theme = { ...DEFAULT_THEME, answerTextColor: "#ffffff", answerColors: Array(4).fill("#142432") }
+              useThemeStore.getState().setTheme(theme)
+              applyTheme(theme)
+            }
+
+            window.renderPage = async ({ path, subject, colorPrimary, language }) => {
+              document.documentElement.lang = language
+              await i18n.changeLanguage(language)
+              const host = ["/host-wait", "/podium-recap", "/round-recap"].includes(path)
+              await loadRouteTranslations(host ? "/party/manager/fixture" : path)
               if (colorPrimary) {
                 const theme = { ...DEFAULT_THEME, appTitle: "Schule West", colorPrimary }
                 useThemeStore.getState().setTheme(theme)
                 applyTheme(theme)
               }
               const players = ["Lena", "Anna", "Lukas"].map((username, i) => ({ username, points: 900 - i * 100, rank: i + 1 }))
+              const superlatives = [{ key: "fastest_finger", winnerName: "Lena", value: 604 }]
               if (path === "/host-wait") useManagerStore.setState({ players: [{ id: "lena", username: "Lena", teamId: "red" }] })
-              if (path === "/r/shared") window.shared = { id: "shared", subject, players, date: "2026-12-25" }
+              if (path === "/r/shared" || path === "/r/recap") window.shared = {
+                id: path.slice(3), subject, players, date: "2026-12-25",
+                recap: path === "/r/recap" ? { superlatives } : undefined,
+              }
               if (path === "/brand") useThemeStore.setState(({ theme }) => ({ theme: { ...theme, appTitle: subject } }))
               const stage = (component, data, props) => h("div", {
                 className: "flex min-h-dvh flex-col px-4", style: { "--game-fg": "var(--color-field-ink)" },
@@ -118,9 +139,9 @@ test.beforeAll(async () => {
               const fullRanking = Array.from({ length: 16 }, (_, index) => ({
                 id: String(index), username: "Rang " + (index + 1), points: 1600 - index * 100, streak: 0,
               }))
-              const rankingStage = (component, data) => h("div", { className: "h-dvh overflow-hidden" },
+              const rankingStage = (component, data, audience = "display") => h("div", { className: "h-dvh overflow-hidden" },
                 h("div", { className: "flex h-full flex-col px-4 pt-20 pb-4", style: { "--game-fg": "var(--color-field-ink)" } },
-                  h(GameAudienceContext.Provider, { value: "display" }, h(component, { data }))))
+                  h(GameAudienceContext.Provider, { value: audience }, h(component, { data }))))
               const screens = {
                 "/brand": h(Background, { field: "cream", scrollable: true }),
                 "/404": h(AnimatedErrorPage, { variant: "notFound" }),
@@ -128,6 +149,21 @@ test.beforeAll(async () => {
                 "/podium": stage(Podium, { subject, top: players }, { stickers: Boolean(colorPrimary) }),
                 "/leaderboard": rankingStage(Leaderboard, { oldLeaderboard: fullRanking, leaderboard: fullRanking }),
                 "/podium-ranking": rankingStage(Podium, { subject, top: fullRanking, endScreen: "full" }),
+                "/podium-recap": rankingStage(Podium, { subject, top: players, recap: { superlatives } }, "presenter"),
+                "/round-recap": rankingStage(RoundRecap, { roundRecap: superlatives }, "presenter"),
+                "/lesson": stage(MicroLessonViewer, undefined, { slides: [{
+                  id: "one", title: language === "fr" ? "Compter jusqu’à six" : "Bis sechs zählen", type: "text",
+                  content: language === "fr" ? "Compte jusqu’à **six**.\\n1. **Un**\\n- **Deux**" : "Zähle bis **sechs**.\\n1. **Eins**\\n- **Zwei**",
+                }] }),
+                "/manager/config/media": h(MediaInfoDialog, { open: true, item: {
+                  id: "photo", filename: "illustration.svg", url: "/circle.svg",
+                  category: "generated", source: "upload", type: "image", size: 2048, uploadedAt: "2026-01-01T00:00:00Z",
+                } }),
+                "/manager/config/results": h("div", { className: "console-shell mx-auto mt-10 max-w-3xl" },
+                  h(ResultModalProvider, { onClose: () => {}, result: { players, questions: [{
+                    type: "choice", answers: ["Paris", "Bern"], solutions: [0],
+                    playerAnswers: [{ playerName: "Lena", answerId: 0, responseMs: 604 }],
+                  }] } }, h(ResultModalStats))),
                 "/wait": stage(Wait, { text: "game:waitingForPlayers" }),
                 "/host-wait": stage(Room, { text: "game:waitingForPlayers", inviteCode: "123456" }),
                 "/finished": h(FinishedScreen, {
@@ -144,8 +180,10 @@ test.beforeAll(async () => {
                 route(Assignment, "/quizz/$id/assignment/$assignmentId"),
               ])
               const router = createRouter({ routeTree, history: createMemoryHistory({ initialEntries: [screens[path] ? "/" : path] }) })
-              createRoot(document.getElementById("root")).render(h(RouterProvider, { router }))
+              createRoot(document.getElementById("root")).render(h(Fragment, null, h(RouterProvider, { router }), h(Toaster)))
             }
+            // Same notice as socket-context.tsx.
+            window.loseConnection = () => toast.loading(i18n.t("errors:connection.lost"))
           `
         },
       },
@@ -162,7 +200,7 @@ test.beforeAll(async () => {
   }
 })
 
-async function open(page: Page, path: string, colorPrimary?: string) {
+async function open(page: Page, path: string, colorPrimary?: string, language = "de") {
   await page.unrouteAll({ behavior: "wait" })
   await page.route("**/*", route => {
     const url = new URL(route.request().url())
@@ -175,6 +213,14 @@ async function open(page: Page, path: string, colorPrimary?: string) {
       body: '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200"><circle cx="100" cy="100" r="50"/></svg>',
     })
     if (url.pathname === "/api/quizz/demo/study") return route.fulfill({ json: { subject, questions: study } })
+    if (url.pathname === "/api/quizz/learn/solo") return route.fulfill({ json: { subject, questions: [choice], studyAllowed: true } })
+    if (url.pathname === "/api/quizz/learn/study") return route.fulfill({ json: { subject, questions: study } })
+    if (url.pathname === "/api/quizz/learn/check-answer") return route.fulfill({ json: { correct: false, points: 0, correctAnswer: "Paris" } })
+    if (url.pathname === "/api/quizz/learn/solo-score") return route.fulfill({ json: { leaderboard: [], studyAllowed: true } })
+    if (url.pathname === "/api/quizz/locked/solo") return route.fulfill({ json: { subject, questions: [choice], studyAllowed: false } })
+    if (url.pathname === "/api/quizz/locked/study") return route.fulfill({ status: 403, body: "assignment_open" })
+    if (url.pathname === "/api/quizz/live/study") return route.fulfill({ status: 403, body: "game_live" })
+    if (url.pathname === "/api/quizz/live/solo") return route.fulfill({ json: { subject, questions: [choice], studyAllowed: false } })
     if (url.pathname === "/api/assignment/example") return route.fulfill({ json: { id: "example", quizzId: "missing" } })
     if (url.pathname === "/api/assignment/long") return route.fulfill({ json: { id: "long", quizzId: "long" } })
     if (url.pathname === "/api/quizz/long/solo") return route.fulfill({ json: { subject, questions: [{ ...choice, question: longQuestion }] } })
@@ -183,11 +229,129 @@ async function open(page: Page, path: string, colorPrimary?: string) {
     return route.fulfill({ status: 404, json: {} })
   })
   await page.goto("https://solo-fixture.invalid/")
+  await renderPage(page, path, colorPrimary, language)
+}
+
+async function renderPage(page: Page, path: string, colorPrimary?: string, language = "de") {
   await page.addStyleTag({ content: fixture.css })
   await page.addScriptTag({ type: "module", content: fixture.js })
   await page.waitForFunction(() => "renderPage" in window)
-  await page.evaluate(args => (window as unknown as { renderPage: (args: unknown) => Promise<void> }).renderPage(args), { path, subject, colorPrimary })
+  await page.evaluate(args => (window as unknown as { renderPage: (args: unknown) => Promise<void> }).renderPage(args), { path, subject, colorPrimary, language })
 }
+
+test.describe("recap layout", () => {
+  for (const [width, height] of [[667, 375], [667, 331], [640, 300]]) {
+    test(`shared awards stay reachable by scrolling at ${width}x${height}`, async ({ page }) => {
+      await page.setViewportSize({ width, height })
+      await open(page, "/r/recap")
+      const recap = page.getByTestId("recap-sequence")
+      await recap.getByRole("button", { name: game.recap.pause }).evaluate((el: HTMLElement) => el.click())
+      for (const target of [recap.getByText("Lena", { exact: true }), recap.getByRole("button", { name: game.recap.advance })]) {
+        await target.evaluate((el) => el.scrollIntoView({ block: "center" }))
+        await expect(target).toBeInViewport({ ratio: 1 })
+        expect(await target.evaluate((el) => {
+          const rect = el.getBoundingClientRect()
+          const frame = el.closest("section")!.getBoundingClientRect()
+          return rect.top >= frame.top && rect.bottom <= frame.bottom
+        })).toBe(true)
+      }
+    })
+  }
+
+  for (const [width, height] of [[390, 844], [820, 1180], [1366, 768], [390, 664], [360, 640], [375, 667], [440, 956]]) {
+    const size = `${width}x${height}`
+    test(`shared awards and controls fit at ${size}`, async ({ page }) => {
+      await page.setViewportSize({ width, height })
+      for (const [language, copy] of [["de", game], ["fr", frenchGame]] as const) {
+        await open(page, "/r/recap", undefined, language)
+        const recap = page.getByTestId("recap-sequence")
+        const pause = recap.getByRole("button", { name: copy.recap.pause })
+        const next = recap.getByRole("button", { name: copy.recap.advance })
+        const winner = recap.getByText("Lena", { exact: true })
+        await expect(winner).toBeVisible()
+        await page.evaluate(() => document.fonts.ready)
+        await shoot(page, `pk6-share-recap-${language}-${size}`)
+        await expect.soft(winner).toBeInViewport({ ratio: 1 })
+        const area = (await recap.boundingBox())!
+        const winnerBox = (await winner.boundingBox())!
+        const progress = (await recap.getByText("1 / 1", { exact: true }).boundingBox())!
+        expect.soft(winnerBox.y + winnerBox.height).toBeLessThanOrEqual(progress.y)
+        for (const control of [pause, next]) {
+          const box = (await control.boundingBox())!
+          expect.soft(box.height).toBeGreaterThanOrEqual(44)
+          expect.soft(box.width).toBeGreaterThanOrEqual(44)
+          expect.soft(box.y + box.height).toBeLessThanOrEqual(area.y + area.height)
+          expect.soft(await control.evaluate(el => {
+            const rect = el.getBoundingClientRect()
+            return el.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2))
+          })).toBe(true)
+        }
+        await pause.click()
+        await expect(recap.getByRole("button", { name: copy.recap.resume })).toHaveAttribute("aria-pressed", "true")
+        await next.click()
+        await expect(recap).toBeHidden()
+        await expect(page.getByRole("heading", { name: subject })).toBeVisible()
+        if (height >= 768) await shoot(page, `pk6-share-podium-${language}-${size}`)
+        const podium = page.getByRole("heading", { name: subject }).locator("xpath=../following-sibling::div[1]")
+        for (const [rank, tier, foreground] of [[1, "gold", "field-ink"], [2, "silver", "field-ink"], [3, "bronze", "white"]] as const) {
+          const medal = podium.getByText(String(rank), { exact: true })
+          expect.soft(await medal.evaluate((label, { tier, foreground }) => {
+            const fill = getComputedStyle(label.parentElement!).backgroundColor
+            const text = getComputedStyle(label).color
+            const probe = document.createElement("span")
+            label.parentElement!.append(probe)
+            probe.style.color = foreground === "white" ? "white" : "var(--color-field-ink)"
+            probe.style.backgroundColor = `var(--tier-${tier})`
+            const expected = getComputedStyle(probe)
+            const matches = fill === expected.backgroundColor && text === expected.color
+            probe.remove()
+            return matches
+          }, { tier, foreground }), `tier colours for rank ${rank}`).toBe(true)
+        }
+      }
+    })
+  }
+
+  test("host podium and round recaps keep the controls in view", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 664 })
+    for (const path of ["/podium-recap", "/round-recap"]) {
+      await page.emulateMedia({ reducedMotion: path === "/podium-recap" ? "no-preference" : "reduce" })
+      await open(page, path)
+      const recap = page.getByTestId("recap-sequence")
+      const next = recap.getByRole("button", { name: game.recap.advance })
+      await expect(next).toBeInViewport({ ratio: 1 })
+      await shoot(page, `pk6-${path.slice(1)}-390x664`)
+    }
+  })
+
+  test("the trophy gallery remains reachable at 360x640", async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 640 })
+    await open(page, "/trophies")
+    await expect(page.getByRole("heading", { name: game.achievements.gallery.title })).toBeInViewport()
+    await expect(page.getByRole("link", { name: common.back })).toBeInViewport()
+    await shoot(page, "pk6-trophies-360x640")
+  })
+
+  if (process.env.SOLO_SHOTS_DIR) {
+    for (const [width, height] of [[390, 844], [820, 1180], [1366, 768]]) {
+      test(`captures lesson, media and result details at ${width}x${height}`, async ({ page }) => {
+        await page.setViewportSize({ width, height })
+        for (const language of ["de", "fr"]) {
+          for (const [path, content] of [
+            ["/lesson", page.getByTestId("microlesson-container")],
+            ["/manager/config/media", page.getByRole("dialog")],
+            ["/manager/config/results", page.getByTestId("result-response-time-stats")],
+          ] as const) {
+            await open(page, path, undefined, language)
+            await expect(content).toBeVisible()
+            await page.evaluate(() => document.fonts.ready)
+            await shoot(page, `pk6-${path.split("/").at(-1)}-${language}-${width}x${height}`)
+          }
+        }
+      })
+    }
+  }
+})
 
 async function shoot(page: Page, name: string) {
   const dir = process.env.SOLO_SHOTS_DIR
@@ -369,8 +533,8 @@ for (const [width, height, deviceScaleFactor] of [[375, 667, 2], [390, 844, 3], 
     test("study answers, navigation and card outline", async ({ page }) => {
       await open(page, "/quizz/demo/study")
       await checkTitle(page)
-      const home = page.getByRole("button", { name: common.home })
-      const rect = await home.boundingBox()
+      const solo = page.getByRole("button", { name: game.solo.play })
+      const rect = await solo.boundingBox()
       expect(rect!.x + rect!.width).toBeLessThanOrEqual(width - 16)
       const card = page.getByTestId("study-question").locator("..")
       expect(await card.evaluate(el => {
@@ -387,6 +551,8 @@ for (const [width, height, deviceScaleFactor] of [[375, 667, 2], [390, 844, 3], 
           await expect(page.getByTestId("drop-pin-reveal-zone-0")).toBeVisible()
           await expect(card.locator("img")).toHaveCount(1)
         }
+        if (q.type === "fill-blank") await expect(page.getByTestId("study-correct")).toContainText(/Der Himmel ist\s+blau\s+und klar\./)
+        if (q.type === "wortarten") await expect(card).toContainText("Der Ball rollt.")
         if (q.type === "poll") await expect(page.getByTestId("study-correct")).toHaveCount(0)
         else await expect(page.getByTestId("study-correct")).toBeVisible()
         await shoot(page, "study-" + q.type)
@@ -400,8 +566,20 @@ for (const [width, height, deviceScaleFactor] of [[375, 667, 2], [390, 844, 3], 
         await open(page, path)
         await checkTitle(page)
         if (path === "/podium") await expect(page.getByText("Lena", { exact: true }).locator("..")).toHaveCSS("opacity", "1")
+        if (path === "/r/shared" && width === 1366) {
+          for (const score of ["900", "800", "700"]) {
+            const field = page.getByText(score, { exact: true })
+            await expect(field).toBeInViewport({ ratio: 1 })
+            await checkVisible(field)
+          }
+        }
         if (path.endsWith("/solo")) await checkMargins(page.locator("h1").locator(".."))
         if (path === "/finished") {
+          // A long title wraps, so its lines need their own height at every size.
+          expect(await page.getByRole("heading", { name: subject }).evaluate(el => {
+            const { fontSize, lineHeight } = getComputedStyle(el)
+            return parseFloat(lineHeight) / parseFloat(fontSize)
+          })).toBeGreaterThanOrEqual(1.1)
           const actions = page.getByTestId("solo-finished-restart").locator("..").locator("button, a")
           await expect(actions).toHaveCount(3)
           const radii = await actions.evaluateAll(els => els.map(el => getComputedStyle(el).borderRadius))
@@ -426,7 +604,7 @@ for (const [width, height, deviceScaleFactor] of [[375, 667, 2], [390, 844, 3], 
         if (path === "/finished") {
           const scroller = page.getByTestId("solo-finished-leaderboard").locator("..")
           await scroller.evaluate(el => el.scrollTo(0, el.scrollHeight))
-          await checkVisible(page.getByRole("link", { name: common.exit }))
+          await checkVisible(page.getByRole("link", { name: common.home }))
           await shoot(page, "finished-actions")
         }
         if (path === "/start") {
@@ -467,6 +645,29 @@ for (const [width, height, deviceScaleFactor] of [[375, 667, 2], [390, 844, 3], 
       await shoot(page, "404")
     })
 
+    if (width === 375) {
+      test("the lost connection notice leaves the unsent score message readable", async ({ page }) => {
+        await open(page, "/quizz/long/solo")
+        await page.getByRole("textbox").fill("Lena")
+        await page.getByRole("button", { name: game.startGame }).click()
+        await page.getByTestId("solo-choice-tile-0").click()
+        await page.evaluate(() => (window as unknown as { loseConnection: () => void }).loseConnection())
+        // The fixture answers the score with 404; offline, the request never arrives.
+        await page.route("**/solo-score", route => route.abort())
+        await page.getByRole("button", { name: game.solo.finish, exact: true }).click()
+        const message = page.getByTestId("solo-score-submit-error")
+        await expect(message).toBeVisible()
+        const notice = page.getByText(errors.connection.lost).locator("..")
+        await expect(notice).toBeVisible()
+        await expect(page.getByTestId("solo-finished-score")).toContainText("100")
+        await expect(page.getByTestId("solo-finished-leaderboard")).toHaveCount(0)
+        await shoot(page, "score-unsent-offline")
+        const noticeBounds = (await notice.boundingBox())!
+        expect((await message.boundingBox())!.y).toBeGreaterThanOrEqual(noticeBounds.y + noticeBounds.height)
+        await checkVisible(page.getByTestId("solo-score-retry"))
+      })
+    }
+
     for (const mode of ["solo", "practice"]) {
       test(`${mode} keeps answer geometry and dims unpicked tiles without transparency`, async ({ page }) => {
         await open(page, `/quizz/demo/${mode}`)
@@ -494,7 +695,91 @@ for (const [width, height, deviceScaleFactor] of [[375, 667, 2], [390, 844, 3], 
     }
 
     if (width === 375 || width === 390 || width === 440) {
-      for (const [badge, path] of [[game.badge.solo, "/quizz/long/solo"], [game.badge.assignment, "/quizz/long/assignment/long"]] as const) {
+      test("study opens from solo start and finish and returns to the same quiz", async ({ page }) => {
+        await open(page, "/quizz/learn/solo")
+        const learn = page.getByRole("button", { name: game.study.badge, exact: true })
+        await checkVisible(learn)
+        await page.reload()
+        await renderPage(page, "/quizz/learn/solo")
+        await checkVisible(learn)
+        for (const screen of ["start", "finish"]) {
+          if (screen === "finish") {
+            await page.getByRole("textbox").fill("Lena")
+            await page.getByRole("button", { name: game.startGame }).click()
+            await page.getByTestId("solo-choice-tile-1").click()
+            await expect(page.getByTestId("solo-solution")).toContainText("Paris")
+            await page.getByRole("button", { name: game.solo.finish }).click()
+            await expect(page.getByTestId("solo-finished-restart")).toBeEnabled()
+            await learn.scrollIntoViewIfNeeded()
+            await checkVisible(learn)
+          }
+          expect((await learn.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+          await learn.click()
+          await expect(page.getByTestId("study-correct")).toContainText("Paris")
+          await page.getByRole("button", { name: game.solo.play }).click()
+          await expect(learn).toBeVisible()
+        }
+      })
+
+      test("a sent result survives a reload and a visit to the study page", async ({ page }) => {
+        const scores: string[] = []
+        page.on("request", request => {
+          if (request.url().endsWith("/solo-score")) scores.push(request.url())
+        })
+        await open(page, "/quizz/learn/solo")
+        await page.getByRole("textbox").fill("Lena")
+        await page.getByRole("button", { name: game.startGame }).click()
+        await page.getByTestId("solo-choice-tile-1").click()
+        await page.getByRole("button", { name: game.solo.finish }).click()
+        const score = page.getByTestId("solo-finished-score")
+        const learn = page.getByRole("button", { name: game.study.badge, exact: true })
+        await expect(learn).toBeVisible()
+
+        await page.reload()
+        await renderPage(page, "/quizz/learn/solo")
+        await expect(score).toBeVisible()
+        await expect(page.getByText(common.loading)).toHaveCount(0)
+        await learn.click()
+        await page.getByRole("button", { name: game.solo.play }).click()
+        await expect(score).toBeVisible()
+        expect(scores).toHaveLength(1)
+
+        await page.getByTestId("solo-finished-restart").click()
+        await expect(page.getByRole("textbox")).toBeVisible()
+      })
+
+      for (const [id, studyAllowed] of [["learn", false], ["live", true]] as const) {
+        test(`solo finish ${studyAllowed ? "shows" : "hides"} study when access changes during play`, async ({ page }) => {
+          await open(page, `/quizz/${id}/solo`)
+          const learn = page.getByRole("button", { name: game.study.badge, exact: true })
+          await page.getByRole("textbox").fill("Lena")
+          await expect(learn).toHaveCount(studyAllowed ? 0 : 1)
+          await page.getByRole("button", { name: game.startGame }).click()
+          await page.getByTestId("solo-choice-tile-1").click()
+          const leaderboard = [{ playerName: "Lena", score: 100, answeredAt: "2026-12-25" }]
+          await page.route("**/solo-score", route => route.fulfill({ json: { leaderboard, studyAllowed } }))
+          await page.getByRole("button", { name: game.solo.finish }).click()
+          await expect(page.getByTestId("solo-finished-leaderboard")).toContainText("Lena")
+          await expect(learn).toHaveCount(studyAllowed ? 1 : 0)
+        })
+      }
+
+      for (const [id, message] of [["locked", game.study.assignmentOpen], ["live", game.study.gameLive]]) {
+        test(`study explains the ${id} restriction and hides the solo action`, async ({ page }) => {
+          await open(page, `/quizz/${id}/study`)
+          await expect(page.getByRole("alert")).toHaveText(message)
+          const back = page.getByRole("button", { name: game.solo.play })
+          await checkVisible(back)
+          await back.click()
+          await expect(page.getByRole("textbox")).toBeVisible()
+          await expect(page.getByRole("button", { name: game.study.badge })).toHaveCount(0)
+        })
+      }
+
+      for (const [badge, path, finish] of [
+        [game.badge.solo, "/quizz/long/solo", game.solo.finish],
+        [game.badge.assignment, "/quizz/long/assignment/long", game.solo.finishAssignment],
+      ] as const) {
         test(`the points on ${path} clear the header and a long question`, async ({ page }) => {
           await page.emulateMedia({ reducedMotion: "no-preference" })
           await open(page, path)
@@ -531,9 +816,38 @@ for (const [width, height, deviceScaleFactor] of [[375, 667, 2], [390, 844, 3], 
           ))
           const toast = page.getByTestId("solo-score-toast")
           await expect(toast).toContainText("+100")
+          await checkVisible(page.getByRole("button", { name: finish, exact: true }))
           await shoot(page, "points-" + path.split("/")[3])
           const card = (await toast.boundingBox())!
           expect((await page.getByTestId("question-text").boundingBox())!.y).toBeGreaterThanOrEqual(card.y + card.height)
+        })
+      }
+      for (const [mode, path] of [["solo", "/quizz/demo/solo"], ["practice", "/quizz/demo/practice"], ["assignment", "/quizz/long/assignment/long"]]) {
+        test(`NB23 ${mode} wrong answers retain readable marks and stable tiles with white answer ink`, async ({ page }) => {
+          await open(page, path)
+          await page.evaluate(() => (window as unknown as { applyLightAnswerTheme: () => void }).applyLightAnswerTheme())
+          await page.route("**/check-answer", route => route.fulfill({ json: { correct: false, points: 0, correctAnswer: "Paris" } }))
+          await page.getByRole("textbox").fill("Lena")
+          await page.getByRole("button", { name: game.startGame }).click()
+          const cells = page.getByTestId(/^solo-choice-tile-/).getByRole("button")
+          const picked = cells.nth(1)
+          await expect(picked).toBeEnabled()
+          await page.evaluate(() => document.fonts.ready)
+          const before = await picked.boundingBox()
+          await picked.click()
+          await expect(picked.locator(":scope > svg.lucide-x")).toBeVisible()
+          await expect(picked).toHaveAttribute("aria-pressed", "true")
+          expect((await picked.boundingBox())!.height).toBe(before!.height)
+          for (const tile of await cells.all()) {
+            await expect(tile).toBeDisabled()
+            await expect(tile).toHaveCSS("opacity", "1")
+            await checkControlContrast(tile, "locked")
+          }
+          if (mode !== "assignment") {
+            const solution = page.getByTestId("solo-solution")
+            await expect(solution).toContainText("Paris")
+            await checkControlContrast(solution, "solution")
+          }
         })
       }
     }
@@ -550,6 +864,10 @@ for (const [width, height, deviceScaleFactor] of [[375, 667, 2], [390, 844, 3], 
           await expect(alert).toHaveCSS("opacity", "1")
           const home = page.getByRole("button", { name: common.home })
           await checkVisible(home)
+          if (key === "solo" || key === "study" || key === "practice") {
+            await checkMargins(alert.locator(".."))
+            await checkVisible(page.getByRole("button", { name: common.offlinePage.retry }))
+          }
           await shoot(page, "error-" + key)
           await home.click()
           await expect(alert).toHaveCount(0)
@@ -557,4 +875,52 @@ for (const [width, height, deviceScaleFactor] of [[375, 667, 2], [390, 844, 3], 
       }
     }
   })
+}
+
+// The submit row stays at the bottom, so the verdict must not end up below it.
+const outcomes = [
+  {
+    question: { type: "wortarten", question: "Bestimme die Wortarten.", sentence: "Der kleine Hund bellt laut.", tokens: ["Der", "kleine", "Hund", "bellt", "laut"], posSet: ["Artikel", "Adjektiv", "Nomen", "Verb"] },
+    solution: "Artikel, Adjektiv, Nomen, Verb, Adjektiv",
+    answer: async (page: Page) => {
+      for (let i = 0; i < 5; i += 1) {
+        await page.getByTestId(`solo-wortarten-token-${i}`).click()
+        await page.getByTestId(`solo-wortarten-pos-${i}-Verb`).click()
+      }
+      await page.getByTestId("solo-wortarten-submit").click()
+    },
+  },
+  {
+    question: { type: "multiple-select", question: "Welche Zahlen sind gerade?", answers: ["1", "2", "3", "4"] },
+    solution: "2, 4",
+    answer: async (page: Page) => {
+      await page.getByTestId("solo-multiple-select-tile-0").click()
+      await page.getByTestId("solo-multiple-select-submit").click()
+    },
+  },
+]
+for (const [width, height] of [[360, 640], [360, 740], [1366, 768]]) {
+  for (const mode of ["solo", "practice"]) {
+    for (const { question, solution, answer } of outcomes) {
+      test(`${mode} shows the solution of ${question.type} above the submit row at ${width}x${height}`, async ({ page }) => {
+        await page.setViewportSize({ width, height })
+        await open(page, "/404")
+        await page.route("**/api/quizz/outcome/solo", route => route.fulfill({ json: { subject: "Schule", questions: [{ ...question, time: 60, cooldown: 0 }] } }))
+        await page.route("**/api/quizz/outcome/check-answer", route => route.fulfill({ json: { correct: false, points: 0, correctAnswer: solution } }))
+        await page.reload()
+        await renderPage(page, `/quizz/outcome/${mode}`)
+        await page.getByRole("textbox").fill("Lena")
+        await page.getByRole("button", { name: game.startGame }).click()
+        await answer(page)
+        const card = page.getByTestId("solo-solution")
+        await expect(card).toContainText(solution)
+        await checkVisible(card.locator(":scope > div"))
+        const note = page.getByTestId("solo-note")
+        if (mode === "practice") {
+          await expect(note).toHaveText(game.wrong)
+          await checkVisible(note)
+        }
+      })
+    }
+  }
 }

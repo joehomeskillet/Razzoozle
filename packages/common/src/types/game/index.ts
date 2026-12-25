@@ -99,12 +99,14 @@ export interface PlayerAnswerRecord {
   answerId: number | null
   // Multiple-select selected set; null/absent when not applicable.
   answerIds?: number[] | null
-  // Type-answer submitted text; null/absent when not applicable.
+  // Submitted text or structured answer encoded as JSON; null/absent when not applicable.
   answerText?: string | null
   // Sequencing: ordered item ids; null/absent when not applicable.
   answerOrder?: string[] | null
   // ms from question start to this player's answer; null/absent for no-answer or legacy results.
   responseMs?: number | null
+  // Verdict for a submitted answer; absent in legacy results.
+  correct?: boolean
 }
 
 export type QuestionResult = Question & {
@@ -166,10 +168,13 @@ export interface SoloCheckAnswerResponse {
   // Poll response: true if this is a poll question (neutral feedback, no sfx/haptic,
   // no streak impact). Absent or false for regular questions.
   poll?: boolean
-  // Solution text after a wrong answer to a scored question. Absent when the
+  // Solution text after a wrong answer to a scored question, or the exact value
+  // beside a slider answer that was only close. Absent when the
   // quiz's solutions are not open to this viewer (same rule as study mode), while
   // an assignment for the quiz is open, or when the lookup takes too long.
   correctAnswer?: string
+  // The right zones after a missed pin. Same access rule as correctAnswer.
+  dropPin?: { imageUrl: string; hotspots: Hotspot[]; hotspotSpace?: "image" | "frame" }
 }
 
 export interface SoloScoreEntry {

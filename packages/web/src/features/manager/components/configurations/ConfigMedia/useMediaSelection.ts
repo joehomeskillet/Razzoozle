@@ -3,11 +3,9 @@ import { type MouseEvent, useEffect, useState } from "react"
 
 export const useMediaSelection = ({
   filtered,
-  items,
   deleteMedia,
 }: {
   filtered: MediaMeta[]
-  items: MediaMeta[]
   deleteMedia: (ids: string[]) => void
 }) => {
   // Multi-select state keyed by media id. `anchor` is the pivot for Shift+click
@@ -17,20 +15,19 @@ export const useMediaSelection = ({
   const [anchor, setAnchor] = useState<string | null>(null)
   const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false)
 
-  // Drop any ids that no longer exist (e.g. after a delete / list refresh) so
-  // the selection set can't accumulate stale entries.
+  // Keep the selection within the visible list across filters and refreshes.
   useEffect(() => {
     setSelected((prev) => {
       if (prev.size === 0) {
         return prev
       }
 
-      const live = new Set(items.map((item) => item.id))
+      const live = new Set(filtered.map((item) => item.id))
       const next = new Set([...prev].filter((id) => live.has(id)))
 
       return next.size === prev.size ? prev : next
     })
-  }, [items])
+  }, [filtered])
 
   const clearSelection = () => {
     setSelected(new Set())
@@ -53,7 +50,8 @@ export const useMediaSelection = ({
   }
 
   const handleBulkDelete = () => {
-    deleteMedia([...selected])
+    const ids = filtered.filter((item) => selected.has(item.id)).map((item) => item.id)
+    if (ids.length > 0) deleteMedia(ids)
     clearSelection()
     setBulkDeleteOpen(false)
   }

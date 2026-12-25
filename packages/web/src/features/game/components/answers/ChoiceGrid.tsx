@@ -53,7 +53,7 @@ export default function ChoiceGrid({
   }
 
   return (
-    <div className="mx-auto mb-4 grid w-full max-w-7xl grid-cols-2 gap-[var(--game-space-2)] px-2 text-lg font-bold md:gap-[var(--game-space-3)] md:text-xl lg:max-w-[85vw] lg:text-[clamp(1.25rem,3vh,2.5rem)]">
+    <div className="mx-auto mb-3 grid w-full max-w-7xl grid-cols-2 gap-[var(--game-space-2)] px-2 pt-1 text-lg font-bold md:gap-[var(--game-space-3)] md:text-xl lg:max-w-[85vw] lg:text-[clamp(1.25rem,3vh,2.5rem)]">
       {renderOrder.map((key, index) => {
         const answer = answers?.[key]
         const isPicked = value === key
@@ -79,13 +79,14 @@ export default function ChoiceGrid({
               <AnswerButton
                 colorIndex={key}
                 correct={feedback && isPicked ? feedback.correct : undefined}
-                muted={disabled && value !== null && !isPicked}
+                muted={disabled}
+                aria-pressed={isPicked}
                 reserveFeedback
                 className={clsx(
                   "w-full break-words hyphens-auto",
                   !disabled && PRESS_FEEDBACK,
                   "enabled:hover:shadow-[var(--shadow-flat)] disabled:cursor-not-allowed",
-                  disabled && isPicked && "ring-4 ring-[var(--ring-selected)]",
+                  disabled && isPicked && "ring-4 ring-ink",
                 )}
                 label={ANSWERS_LABELS[key]}
                 disabled={disabled}
@@ -102,13 +103,14 @@ export default function ChoiceGrid({
             data-testid={`answer-btn-${key}`}
             key={key}
             colorIndex={key}
+            muted={disabled}
+            aria-pressed={isPicked}
             className={clsx(
               tileLayout,
               "break-words hyphens-auto",
               "enabled:hover:shadow-[var(--shadow-flat)] disabled:cursor-not-allowed",
               !disabled && PRESS_FEEDBACK,
-              disabled && value !== null && value !== key && "opacity-40",
-              disabled && isPicked && "ring-4 ring-[var(--ring-selected)]",
+              disabled && isPicked && "ring-4 ring-ink",
             )}
             label={ANSWERS_LABELS[key]}
             disabled={disabled}

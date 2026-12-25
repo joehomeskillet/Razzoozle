@@ -3,14 +3,14 @@
  * achievement, rendered with vendored Material Symbols SVG path data instead
  * of emoji.
  *
- * Anatomy (outer → inner): circular shell with the tier gradient + tier ring,
+ * Anatomy (outer → inner): circular shell with the tier fill + ink ring,
  * an optional one-shot gloss sweep + small sparkle, and a centered Material
- * Symbol glyph (white via `currentColor`, or `colorOverride.icon`). The glyph
+ * Symbol glyph (via `currentColor` or `colorOverride.icon`). The glyph
  * id always resolves through `getAchievementVisual`, whose fallback guarantees a
  * non-empty badge.
  *
  * Color resolution:
- *   - Live UI → the existing tier Tailwind tokens (`TIER_GRADIENT`, `TIER_RING`,
+ *   - Live UI → the existing tier Tailwind tokens (`TIER_GRADIENT`,
  *     `TIER_TEXT`) — exactly how AchievementMedal applied them.
  *   - `colorOverride` given → literal inline hex via `style` (no Tailwind class /
  *     no CSS var / no oklch) so the PNG-export capture subtree stays correct.
@@ -30,7 +30,6 @@ import {
 } from "@razzoozle/web/features/game/animation/presets"
 import {
   TIER_GRADIENT,
-  TIER_RING,
   TIER_TEXT,
   type AchievementTier,
 } from "@razzoozle/web/features/game/utils/achievements"
@@ -53,15 +52,6 @@ const SVG_SIZE: Record<"sm" | "md" | "lg", string> = {
   lg: "w-8 h-8", // ~32px inner SVG
 }
 
-// Live-mode glyph color per tier (inline, so it never inherits dark ink).
-// Contrast-picked against each tier gradient's mid-tone.
-const LIVE_GLYPH_HEX: Record<"bronze" | "silver" | "gold" | "diamant", string> = {
-  bronze: "#ffffff",
-  silver: "#0E1120",
-  gold: "#0E1120",
-  diamant: "#0B0B12",
-}
-
 // ─── Optional color override (literal hex for the PNG-capture subtree) ────────
 
 export interface AchievementBadgeColorOverride {
@@ -81,6 +71,8 @@ export interface AchievementBadgeProps {
   size?: "sm" | "md" | "lg"
   /** Default true. `false` = static resting badge (export-safe; no motion). */
   animated?: boolean
+  /** Locked gallery entries keep a muted, static disc. */
+  locked?: boolean
   /**
    * Literal hex color override for the PNG-export capture path. When provided the
    * shell/ring/icon use inline `style` hex instead of Tailwind tier classes — no
@@ -99,6 +91,7 @@ const AchievementBadge = ({
   tier: tierProp,
   size = "md",
   animated = true,
+  locked = false,
   colorOverride,
   label,
   className = "",
@@ -111,10 +104,10 @@ const AchievementBadge = ({
   const tier: AchievementTier = tierProp ?? visual.tier
   const path = ICON_PATHS[glyph]
 
-  const displayName = `${t(`game:tier.${tier}`)} — ${id.replace(/_/g, " ")}`
+  const displayName = `${t(`game:tier.${tier}`)} — ${label ?? id.replace(/_/g, " ")}`
 
   // Motion only when explicitly animated AND the user has not opted out.
-  const motionOn = animated && !reveal.reduced
+  const motionOn = animated && !locked && !reveal.reduced
   const usingOverride = colorOverride !== undefined
 
   // Inline literal-hex styles for the capture path (no Tailwind/CSS var/oklch).
@@ -133,13 +126,14 @@ const AchievementBadge = ({
     : undefined
   const iconStyle = usingOverride
     ? { color: colorOverride?.icon ?? "#ffffff" }
-    : { color: LIVE_GLYPH_HEX[tier] }
+    : undefined
 
   // Tier Tailwind classes only when NOT overriding (override drives inline hex).
   const discTierClasses = usingOverride
     ? ""
-    : `bg-gradient-to-br ring-2 ${TIER_GRADIENT[tier]} ${TIER_RING[tier]}`
+    : `${TIER_GRADIENT[tier]} ${locked ? "opacity-50 grayscale" : "ring-2 ring-field-ink"}`
   const iconTierClasses = usingOverride ? "" : TIER_TEXT[tier]
+  const iconSize = size === "lg" && !usingOverride && !locked ? "size-10" : SVG_SIZE[size]
 
   // The disc element: animated pop when motionOn, otherwise a plain static span.
   const discInner = (
@@ -177,7 +171,7 @@ const AchievementBadge = ({
       {/* Centered Material Symbol glyph. Always rendered (fallback guarantees it). */}
       <svg
         viewBox={ICON_VIEWBOX}
-        className={`relative z-10 select-none leading-none ${SVG_SIZE[size]} ${iconTierClasses}`}
+        className={`relative z-10 select-none leading-none ${iconSize} ${iconTierClasses}`}
         style={iconStyle}
         aria-hidden
       >
@@ -189,7 +183,7 @@ const AchievementBadge = ({
   const discClassName = `relative inline-flex items-center justify-center overflow-hidden rounded-full ${SIZE_CLASS[size]} ${discTierClasses}`
 
   return (
-    <span className={`inline-flex flex-col items-center gap-1 ${className}`}>
+    <span className={`inline-flex max-w-full flex-col items-center gap-2 ${className}`}>
       {motionOn ? (
         <motion.span
           role="img"
@@ -216,7 +210,7 @@ const AchievementBadge = ({
 
       {/* Optional label — inherits text color from parent; tabular-nums for counts. */}
       {label !== undefined && (
-        <span className="tabular-nums text-[10px] font-semibold leading-none tracking-wide opacity-80">
+        <span className="w-full text-center font-bold leading-tight text-field-ink tabular-nums wrap-anywhere">
           {label}
         </span>
       )}

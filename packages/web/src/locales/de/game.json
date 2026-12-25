@@ -1,5 +1,6 @@
 {
   "correct": "Richtig",
+  "partlyCorrect": "Teilweise richtig",
   "enlargeQr": "QR-Code vergrössern",
   "gamePinLabel": "Spiel-PIN:",
   "hud": {
@@ -20,7 +21,7 @@
   "playersJoined": "Verbundene Spieler: ",
   "questionPrefix": "Frage",
   "rejoin": "Wieder rein",
-  "sending": "wird gesendet…",
+  "sending": "Wird gesendet …",
   "rank": {
     "1": "1. Platz",
     "2": "2. Platz",
@@ -30,12 +31,20 @@
   "rankSuffix": ". Platz",
   "resultBehind": ", hinter ",
   "resultTop": "Du bist auf dem ",
+  "scoring": {
+    "doublePoints": "Doppelte Punkte",
+    "practice": "Übung, keine Punkte"
+  },
   "startGame": "Spiel starten",
   "usernameLabel": "Spitzname",
-  "usernamePlaceholder": "Benutzername hier",
+  "usernamePlaceholder": "Dein Name",
   "usernameRequired": "Bitte gib einen Namen ein",
-  "waitingForAnswers": "Warten auf die Antworten der Spieler",
+  "waitingForAnswers": "Warten auf die anderen",
   "waitingForPlayers": "Warten auf Spieler",
+  "waitingRoom": {
+    "joined": "Du bist dabei!",
+    "soon": "Gleich geht es los."
+  },
   "waitingToContinue": "Gleich geht es weiter",
   "wrong": "Schade",
   "slider": {
@@ -47,7 +56,8 @@
   "mathematik": {
     "decimalHint": "Nachkommastellen: {{count}}",
     "correctAnswer": "Richtige Antwort",
-    "inputAria": "Numerische Antwort"
+    "inputAria": "Numerische Antwort",
+    "toggleSign": "Vorzeichen wechseln"
   },
   "pollThanks": "Danke für deine Stimme",
   "pollNoVote": "Keine Stimme abgegeben",
@@ -116,7 +126,7 @@
   "pause": {
     "title": "Pause",
     "paused": "Das Spiel ist pausiert",
-    "resumeHint": "Du machst weiter, sobald der Host fortsetzt",
+    "resumeHint": "Es geht weiter, sobald die Lehrperson fortsetzt",
     "pauseGame": "Spiel pausieren",
     "resumeGame": "Spiel fortsetzen"
   },
@@ -124,7 +134,7 @@
   "achievements": {
     "gallery": {
       "title": "Trophäen",
-      "empty": "Noch keine Trophäen – spiel eine Runde, um deine erste zu verdienen."
+      "empty": "Noch keine Trophäen. Die meisten holst du im Live-Spiel. Im Solo gibt es sie zum Beispiel für Serien richtiger Antworten."
     },
     "first_correct": {
       "name": "Erster Treffer",
@@ -163,19 +173,19 @@
       "desc": "Fünf Fragen hintereinander richtig."
     },
     "underdog": {
-      "name": "Underdog",
+      "name": "Aufholjagd",
       "desc": "Jemanden mit über 2000 Punkten Vorsprung überholt."
     },
     "perfect_round": {
       "name": "Perfekte Runde",
-      "desc": "Die Runde makellos abgeschlossen."
+      "desc": "Fünf Fragen in Folge ohne Fehler beantwortet."
     },
     "streak_10": {
-      "name": "Zehnfach-Streak",
+      "name": "Zehner-Serie",
       "desc": "Zehn Fragen hintereinander richtig – beeindruckend."
     },
     "speedy_gonzales": {
-      "name": "Speedy Gonzales",
+      "name": "Turboblitz",
       "desc": "Richtig geantwortet in unter 0,4 Sekunden."
     },
     "perfect_game": {
@@ -202,7 +212,8 @@
     "next": "Weiter",
     "autoNext": "Auto-Weiter",
     "autoNextTitle": "Automatisch zur nächsten Frage",
-    "finish": "Beenden",
+    "finish": "Zum Ergebnis",
+    "finishAssignment": "Auftrag abschliessen",
     "rank": "Platz {{rank}}",
     "replay": "Nochmal spielen",
     "trophies": "Meine Trophäen",
@@ -247,6 +258,7 @@
     "trophies": {
       "title": "Deine Trophäen",
       "empty": "In dieser Runde keine Trophäen — aber spiel weiter.",
+      "hideAll": "Trophäen ausblenden",
       "viewAll": "Alle Trophäen ansehen",
       "badgeAria": "{{name}}, {{count}}×",
       "badgeAriaNew": "{{name}}, neu, {{count}}×"
@@ -328,7 +340,7 @@
   "correctAnswer": "Richtig!",
   "leave": {
     "title": "Spiel wirklich verlassen?",
-    "description": "Du verlässt die laufende Runde. In der Lobby wirst du dabei aus der Liste entfernt.",
+    "description": "Du verlässt die laufende Runde. Im Warteraum wirst du dabei aus der Liste entfernt.",
     "confirm": "Verlassen"
   },
   "classJoin": {
@@ -750,7 +762,7 @@
     "wrapperAria": "Emoji-PIN-Eingabe",
     "slotAria": "PIN-Feld {{slot}} von 4: {{emoji}}",
     "pickerLabel": "Emoji-Auswahl",
-    "searchPlaceholder": "Nach Namen suchen …",
+    "searchPlaceholder": "Emoji suchen …",
     "loading": "Lädt …",
     "noResults": "Kein Emoji gefunden"
   },
@@ -760,15 +772,18 @@
     "rosterLabel": "Klassenliste",
     "alreadyJoined": "Beigetreten",
     "selectStudent": "{{name}} auswählen",
-    "empty": "Keine Schülerin oder Schüler gefunden. Frag deine Lehrkraft.",
+    "empty": "Die Klassenliste ist leer. Frag deine Lehrperson.",
     "noMatch": "Kein Name passt. Prüfe die Schreibweise oder lösche die Suche."
   },
   "reveal": {
     "correctAnswer": "Richtige Antwort",
-    "yourAnswer": "Deine Antwort",
-    "yourValue": "Dein Wert",
+    "yourAnswer": "Deine Antwort: {{answer}}",
+    "yourValue": "Dein Wert: {{value}}",
     "correctValue": "Richtiger Wert",
-    "noAnswer": "Keine Antwort abgegeben"
+    "noAnswer": "Keine Antwort abgegeben",
+    "noAnswers": "Keine Antworten",
+    "partCorrect": "richtig",
+    "partWrong": "falsch"
   },
   "podium": {
     "firstPlace": "1. Platz",
@@ -789,7 +804,7 @@
     "incomplete": "Gib alle sechs Ziffern vom Beamer ein.",
     "unknown": "PIN nicht gefunden. Prüfe alle 6 Ziffern.",
     "identifier": "Kennung (optional)",
-    "identifierHint": "Optional zur Verfolgung der Zuordnung"
+    "identifierHint": "Nur ausfüllen, wenn du eine Kennung bekommen hast."
   },
   "fillBlank": {
     "slotCorrect": "Korrekt",
@@ -823,10 +838,14 @@
     "reveal": "Richtige Zone",
     "correct": "Treffer!",
     "incorrect": "Daneben",
-    "correctLocation": "Richtige Stelle",
+    "correctLocation": "Hier ist die richtige Stelle",
     "markedOnScreen": "Die Ziele sind auch vorne markiert."
   },
   "study": {
+    "assignmentOpen": "Dieses Quiz gehört noch zu einem Auftrag. Wenn der Auftrag vorbei ist, kannst du hier lernen.",
+    "gameLive": "Mit diesem Quiz spielt gerade eine Gruppe. Nach dem Spiel kannst du hier lernen.",
+    "denied": "Du kannst hier gerade keine Lösungen sehen. Du kannst aber alleine spielen.",
+    "checkAgain": "Nochmals prüfen",
     "badge": "Lernen",
     "progress": "Frage {{n}} von {{total}}",
     "correctAnswer": "Richtige Antwort",
@@ -836,23 +855,25 @@
     "empty": "Keine Fragen"
   },
   "practice": {
-    "banner": "Übungsrunde — Punkte zählen nicht",
+    "banner": "Üben ohne Rangliste",
     "finished": "Übung beendet",
     "notRanked": "Nicht gewertet — nur Übung"
   },
+  "examples": "Beispiele",
   "wordCloud": {
     "thanks": "Danke für dein Wort!",
     "noAnswer": "Kein Wort abgegeben",
     "inputPlaceholder": "Deinen Begriff eingeben...",
     "addWord": "Wort hinzufügen",
     "emptyHint": "Warten auf Antworten der Spieler...",
-    "wordAria": "{{text}} ({{count}} Nennungen)"
+    "wordAria_one": "{{text}} ({{count}} Nennung)",
+    "wordAria_other": "{{text}} ({{count}} Nennungen)"
   },
   "brainstorm": {
     "thanks": "Danke für deine Idee!",
     "noIdea": "Keine Idee abgegeben",
     "inputPlaceholder": "Deine Idee eingeben...",
-    "addIdea": "Idee hinzufügen",
+    "addIdea": "Idee abschicken",
     "emptyState": "Noch keine Ideen eingereicht. Sei der Erste!",
     "upvoteAria": "Idee '{{text}}' unterstützen ({{count}} Stimmen)"
   },
@@ -1022,6 +1043,8 @@
     "srSummary": "Team {{teamName}}. Stufe {{step}} von {{maxStep}}, Rang {{rank}}.",
     "srSummaryNeutral": "Stufe {{step}} von {{maxStep}}, Rang {{rank}}.",
     "stufenLabel": "Stufe",
+    "stepDelta_one": "{{delta}} Stufe",
+    "stepDelta_other": "{{delta}} Stufen",
     "scoreLabel": "{{score}} Punkte",
     "answeredLabel": "{{answered}}/{{member}} geantwortet",
     "answeredAria": "{{answered}} von {{member}} im Team haben geantwortet"
@@ -1068,8 +1091,12 @@
     }
   },
   "finalResults": {
+    "pyramidRanking": "Für den Rang zählen alle Punkte des Teams. Für die Stufe zählt der Durchschnitt pro Kind. Wetten und Gegenstände können die Stufe ändern.",
+    "flowerRanking": "Erreichen mehrere Teams Stufe 10, gewinnt das Team mit den meisten Quizpunkten.",
     "yourRank": "Deine Platzierung",
     "standings": "Endergebnisse",
+    "showStandings": "Rangliste anzeigen",
+    "hideStandings": "Rangliste ausblenden",
     "overall": "Gesamtrangliste",
     "newGame": "Neues Spiel",
     "points_one": "{{count}} Punkt",
@@ -1079,7 +1106,7 @@
     "thanks": "Danke für deine Einschätzung!",
     "noAnswer": "Keine Einschätzung abgegeben",
     "prompt": "Wie sicher bist du?",
-    "high": "100% Sicher",
+    "high": "100% sicher",
     "medium": "Unsicher",
     "low": "Geraten"
   },
@@ -1091,5 +1118,9 @@
     "complete": "Lektion abschliessen",
     "done": "Lektion geschafft!",
     "notCompleted": "Lektion nicht abgeschlossen"
+  },
+  "lobby": {
+    "showAll": "Alle zeigen",
+    "showCompact": "Kompakte Ansicht"
   }
 }

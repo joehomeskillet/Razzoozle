@@ -66,7 +66,7 @@ const Question = ({
             seconds={remaining}
             total={cooldown}
             size={140}
-            className="lg:size-[clamp(140px,18vh,220px)]!"
+            className="lg:size-[clamp(8.75rem,18vh,13.75rem)]!"
           />
         </div>
       }

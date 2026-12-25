@@ -1,5 +1,6 @@
 import { EVENTS } from "@razzoozle/common/constants"
 import { STATUS } from "@razzoozle/common/types/game/status"
+import Button from "@razzoozle/web/components/Button"
 import { act, createElement, type ReactNode } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
@@ -17,7 +18,6 @@ const labels: Record<string, string> = {
   "game:rejoin": "Wieder rein",
   "game:pause.pauseGame": "Spiel pausieren",
   "game:pause.resumeGame": "Spiel fortsetzen",
-  "game:pause.resumeHint": "Du machst weiter, sobald der Host fortsetzt",
 }
 
 vi.mock("react-i18next", () => ({
@@ -37,7 +37,12 @@ vi.mock("@razzoozle/web/components/QRCode", () => ({
 }))
 
 vi.mock("@radix-ui/react-alert-dialog", () => ({
-  Root: ({ children }: { children?: ReactNode }) => <div>{children}</div>,
+  Root: ({ children, onOpenChange }: { children?: ReactNode; onOpenChange: (_open: boolean) => void }) => (
+    <div>
+      <Button onClick={() => onOpenChange(true)}>Open dialog</Button>
+      {children}
+    </div>
+  ),
   Trigger: ({ children }: { children?: ReactNode }) => <>{children}</>,
   Cancel: ({ children }: { children?: ReactNode }) => <>{children}</>,
   Portal: ({ children }: { children?: ReactNode }) => <>{children}</>,
@@ -51,6 +56,7 @@ import RejoinQrDialog from "./RejoinQrDialog"
 
 type DomElement = {
   nodeType: number
+  nodeValue?: string
   nodeName: string
   tagName: string
   parentNode: DomElement | null
@@ -102,6 +108,12 @@ function createDomElement(
     parentNode: null,
     ownerDocument,
     children,
+    get nodeValue() {
+      return textValue
+    },
+    set nodeValue(value: string) {
+      textValue = value
+    },
     get textContent() {
       if (this.nodeType === 3) return textValue
       if (children.length === 0) return textValue
@@ -189,7 +201,7 @@ function readText(node: DomElement): string {
   return node.textContent
 }
 
-function click(el: DomElement) {
+function click(el: DomElement, detail = 1, timeStamp = 0) {
   const propsKey = Object.keys(el).find(
     (key) => key.startsWith("__reactProps$") || key === "__reactProps",
   )
@@ -202,7 +214,7 @@ function click(el: DomElement) {
     throw new Error(`no onClick on ${el.tagName}`)
   }
   act(() => {
-    props.onClick?.({ type: "click", target: el })
+    props.onClick?.({ type: "click", target: el, detail, timeStamp })
   })
 }
 
@@ -217,6 +229,10 @@ function mount(node: ReactNode) {
     root?.render(createElement("div", null, node))
   })
   return container
+}
+
+function dialogButton(host: DomElement, label: string) {
+  return walk(host).find((element) => element.tagName === "BUTTON" && readText(element) === label)!
 }
 
 describe("RejoinQrDialog", () => {
@@ -238,7 +254,6 @@ describe("RejoinQrDialog", () => {
   it.each([
     STATUS.SHOW_START,
     STATUS.SHOW_PREPARED,
-    STATUS.SHOW_QUESTION,
     STATUS.SELECT_ANSWER,
     STATUS.SHOW_RESPONSES,
     STATUS.FINISHED,
@@ -251,18 +266,30 @@ describe("RejoinQrDialog", () => {
     expect(labelsText).not.toContain("Spiel pausieren")
     expect(labelsText).not.toContain("Spiel fortsetzen")
     expect(readText(host)).toContain("123456")
-    expect(readText(host)).not.toContain(
-      "Du machst weiter, sobald der Host fortsetzt",
-    )
   })
 
-  it("renders Pause on SHOW_LEADERBOARD and emits manager:pauseGame", () => {
+  it.each([
+    [STATUS.SHOW_LEADERBOARD, undefined],
+    [STATUS.SHOW_QUESTION, undefined],
+    [STATUS.SHOW_RESPONSES, "flowerBattle"],
+    [STATUS.SHOW_RESPONSES, "deepSeaEscape"],
+    [STATUS.SHOW_RESPONSES, "pyramidClimb"],
+  ] as const)("renders Pause on %s in %s and emits manager:pauseGame", (statusName, mode) => {
+    const { setStatus } = useManagerStore.getState()
+    if (mode) {
+      useManagerStore.setState({
+        experienceTransition: { mode, phase: "resolution", phaseStartedAtServerMs: 0 },
+      })
+      setStatus(statusName, { question: "Q", responses: {}, solutions: [], answers: [] })
+    } else if (statusName === STATUS.SHOW_QUESTION) {
+      setStatus(statusName, { question: "Q", cooldown: 15 })
+    } else {
+      setStatus(statusName, { oldLeaderboard: [], leaderboard: [] })
+    }
     const host = mount(
-      <RejoinQrDialog
-        inviteCode="123456"
-        statusName={STATUS.SHOW_LEADERBOARD}
-      />,
+      <RejoinQrDialog inviteCode="123456" statusName={statusName} />,
     )
+    click(dialogButton(host, "Open dialog"))
     const pauseButton = walk(host).find(
       (node) =>
         node.tagName === "BUTTON" && readText(node).includes("Spiel pausieren"),
@@ -273,15 +300,17 @@ describe("RejoinQrDialog", () => {
     expect(emit).toHaveBeenCalledTimes(1)
     expect(emit).toHaveBeenCalledWith(
       EVENTS.MANAGER.PAUSE_GAME,
-      expect.objectContaining({ gameId: "gp1-game" }),
+      expect.objectContaining({ gameId: "gp1-game", screen: statusName }),
       expect.any(Function),
     )
   })
 
   it("renders Resume on PAUSED and emits manager:resumeGame", () => {
+    useManagerStore.getState().setStatus(STATUS.PAUSED, {})
     const host = mount(
       <RejoinQrDialog inviteCode="123456" statusName={STATUS.PAUSED} />,
     )
+    click(dialogButton(host, "Open dialog"))
     const buttons = walk(host).filter((node) => node.tagName === "BUTTON")
     expect(buttons.map(readText)).not.toContain("Spiel pausieren")
 
@@ -294,8 +323,39 @@ describe("RejoinQrDialog", () => {
     expect(emit).toHaveBeenCalledTimes(1)
     expect(emit).toHaveBeenCalledWith(
       EVENTS.MANAGER.RESUME_GAME,
-      expect.objectContaining({ gameId: "gp1-game" }),
+      expect.objectContaining({ gameId: "gp1-game", screen: STATUS.PAUSED }),
       expect.any(Function),
     )
+  })
+
+  it.each([
+    [STATUS.SHOW_QUESTION, STATUS.PAUSED, "Spiel pausieren", "Spiel fortsetzen"],
+    [STATUS.PAUSED, STATUS.SHOW_QUESTION, "Spiel fortsetzen", "Spiel pausieren"],
+  ] as const)("only sends one command for a double click from %s", async (screen, next, first, second) => {
+    const render = (statusName: typeof screen | typeof next) => {
+      useManagerStore.getState().setStatus(statusName, { question: "Q", cooldown: 15 })
+      root?.render(<div><RejoinQrDialog inviteCode="123456" statusName={statusName} /></div>)
+    }
+    const host = mount(<RejoinQrDialog inviteCode="123456" statusName={screen} />)
+    const button = (label: string) => dialogButton(host, label)
+    click(button("Open dialog"))
+    click(button(first))
+    click(button(first), 0)
+    const callsWhilePending = emit.mock.calls.length
+
+    await act(async () => {
+      render(next)
+      emit.mock.calls[0][2](null, true)
+    })
+    click(button(second), 2, 300)
+    // Double Enter, and a tap in a browser that always reports 1.
+    click(button(second), 0, 300)
+    click(button(second), 1, 300)
+    expect(emit).toHaveBeenCalledTimes(1)
+    expect(callsWhilePending).toBe(1)
+
+    click(button(second), 0, 700)
+    expect(emit).toHaveBeenCalledTimes(2)
+    await act(async () => emit.mock.calls[1][2](null, true))
   })
 })

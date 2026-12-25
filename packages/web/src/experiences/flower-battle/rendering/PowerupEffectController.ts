@@ -64,7 +64,7 @@ export interface PowerupEffectPalette {
   umbrella_shield: number
 }
 
-/** Semantic token map (same resolve pattern as gardenPalette / powerupLegend). */
+/** Semantic token map (same resolve pattern as gardenPalette). */
 export const POWERUP_EFFECT_PALETTE_TOKENS = {
   acid_rain: "--flower-battle-ink",
   sunbeam: "--flower-battle-sun",

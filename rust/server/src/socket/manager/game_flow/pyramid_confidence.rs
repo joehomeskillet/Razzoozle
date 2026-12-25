@@ -159,6 +159,7 @@ mod tests {
             correct,
             points: if correct { 500 } else { 0 },
             streak: 0,
+            partial: false,
             first_correct: false,
             response_time_ms: 100,
             answered: true,

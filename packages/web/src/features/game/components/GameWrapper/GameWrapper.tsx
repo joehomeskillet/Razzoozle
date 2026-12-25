@@ -23,6 +23,7 @@ import {
 import { usePlayerStore } from "@razzoozle/web/features/game/stores/player"
 import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
 import { useQuestionStore } from "@razzoozle/web/features/game/stores/question"
+import { useSoundStore } from "@razzoozle/web/features/game/stores/sound"
 import { MANAGER_SKIP_BTN } from "@razzoozle/web/features/game/utils/constants"
 import {
   GameAudienceContext,
@@ -38,16 +39,18 @@ import {
   type RefObject,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useState,
   useRef,
 } from "react"
-import toast from "react-hot-toast"
+import toast, { useToasterStore } from "react-hot-toast"
 import { useTranslation } from "react-i18next"
 
 type PresenterLayout = "normal" | "experience-immersive"
 
 type Props = PropsWithChildren & {
   statusName: Status | undefined
+  hidePlayerPoints?: boolean
   // WP-958F-W: when set, pins the animated content subtree key so experience
   // scenes (Flower/Pixi) survive Question → Result → next Question. When omitted,
   // falls back to statusName (classic remount / re-animation behavior).
@@ -85,6 +88,7 @@ type Props = PropsWithChildren & {
 const GameWrapper = ({
   children,
   statusName,
+  hidePlayerPoints,
   contentTransitionKey,
   onNext,
   onBack,
@@ -96,10 +100,10 @@ const GameWrapper = ({
   presenterLayout = "normal",
   fullBleedCanvas = false,
 }: Props) => {
-  const { isConnected } = useSocket()
+  const { socket, isConnected } = useSocket()
   const { ready, sendCommand } = useHostCommand()
   const { player, gameId: playerGameId, status: playerStatus } = usePlayerStore()
-  const { gameId, inviteCode } = useManagerStore()
+  const { gameId, inviteCode, status } = useManagerStore()
   const { questionStates, setQuestionStates } = useQuestionStore()
   // Host opt-in for the LowLatencyHealth diagnostic widget. Mirrors the
   // manager's persisted low-latency toggle (server config) via localStorage,
@@ -108,9 +112,26 @@ const GameWrapper = ({
   const { t } = useTranslation()
   // Players cannot answer again before the server has sent the current state.
   const [playerSynced, setPlayerSynced] = useState(true)
-  const reconnecting = !isConnected || (!manager && !playerSynced)
+  // After the finale there is nothing left to answer, and the server may have closed the game.
+  const reconnecting = statusName === STATUS.FINISHED && !manager
+    ? false
+    : !isConnected || (!manager && !playerSynced)
+  const { toasts } = useToasterStore()
+  const duplicateNotice = !manager && reconnecting && statusName &&
+    toasts.some(({ id, type }) => id === "connection-status" && type === "loading")
+  useLayoutEffect(() => {
+    if (duplicateNotice) toast.remove("connection-status")
+  }, [duplicateNotice])
   const [isDisabled, setIsDisabled] = useState(false)
-  const [autoOn, setAutoOn] = useState(false)
+  // The first reconnect status can mount this wrapper after the event has fired.
+  const [autoOn, setAutoOn] = useState(
+    () => manager === true && (status?.data as { autoMode?: boolean } | undefined)?.autoMode === true,
+  )
+  useEvent(EVENTS.MANAGER.SUCCESS_RECONNECT, (state) => {
+    if (manager && state.gameId === gameId && typeof state.autoMode === "boolean") {
+      setAutoOn(state.autoMode)
+    }
+  })
   const [stickyActionCount, setStickyActionCount] = useState(0)
   const registerStickyAction = useCallback((active: boolean) => {
     setStickyActionCount((count) => Math.max(0, count + (active ? 1 : -1)))
@@ -130,6 +151,46 @@ const GameWrapper = ({
   const keepScreenAwake =
     presenting && (manager === true || statusName !== STATUS.FINISHED)
   useWakeLock(keepScreenAwake)
+
+  // Only the first answer counts, and only until the host presses the switch.
+  const awaitingDisplayMute = useRef(false)
+  useEvent(EVENTS.DISPLAY.MUTED, (data) => {
+    if (!awaitingDisplayMute.current || data.gameId !== gameId) return
+    awaitingDisplayMute.current = false
+    useSoundStore.getState().setLocalMuted(data.muted)
+  })
+  useEffect(() => {
+    if (!manager || !controls || !gameId) return
+    return () => useSoundStore.getState().restoreLocalMuted()
+  }, [manager, controls, gameId])
+  const pendingDisplayMute = useRef<{ gameId: string; muted: boolean } | null>(null)
+  useEffect(() => {
+    if (!manager || !controls || pendingDisplayMute.current?.gameId !== gameId) {
+      pendingDisplayMute.current = null
+    }
+    if (!manager || !controls || !ready || !gameId || !socket.connected) return
+
+    // Only the server knows if a previous host has already set the volume. It
+    // answers with the value that counts.
+    awaitingDisplayMute.current = pendingDisplayMute.current === null
+    socket.emit(EVENTS.DISPLAY.SET_MUTED, pendingDisplayMute.current ?? {
+      gameId,
+      muted: useSoundStore.getState().localMuted,
+      initialize: true,
+    })
+    pendingDisplayMute.current = null
+  }, [manager, controls, ready, gameId, socket])
+
+  const changeDisplayMute = (muted: boolean) => {
+    if (!gameId) return
+    awaitingDisplayMute.current = false
+    const change = { gameId, muted }
+    if (ready && socket.connected) {
+      socket.emit(EVENTS.DISPLAY.SET_MUTED, change)
+    } else {
+      pendingDisplayMute.current = change
+    }
+  }
 
   const toggleAuto = async () => {
     const nextAuto = !autoOn
@@ -245,6 +306,7 @@ const GameWrapper = ({
     statusName &&
     statusName !== STATUS.SHOW_ROOM &&
     statusName !== STATUS.SHOW_START &&
+    statusName !== STATUS.FINISHED &&
     (statusName !== STATUS.WAIT || inGameWait)
       ? `${questionStates.current} / ${questionStates.total}`
       : null
@@ -338,7 +400,10 @@ const GameWrapper = ({
                 <div
                   role="status"
                   aria-live="polite"
-                  className="fixed top-0 right-0 left-0 z-50 flex items-center justify-center gap-3 bg-[color:var(--color-field-ink)] px-4 py-2 text-center text-sm font-bold text-white"
+                  className={clsx(
+                    "flex shrink-0 items-center justify-center gap-3 bg-field-ink px-4 py-2 text-center text-sm font-bold text-white",
+                    manager && "fixed inset-x-0 top-0 z-50",
+                  )}
                 >
                   <Loader className="h-5" />
                   {t("common:reconnecting")}
@@ -457,7 +522,7 @@ const GameWrapper = ({
                       "flex flex-1 flex-wrap items-center justify-center gap-2 p-0 max-xl:order-last max-xl:flex-none max-xl:basis-full max-sm:relative max-sm:gap-0.5",
                     )}
                   >
-                    <AvToggles />
+                    <AvToggles onMuteChange={changeDisplayMute} />
                     {statusName !== STATUS.FINISHED && lowLatencyEnabled && (
                       <LowLatencyHealth />
                     )}
@@ -670,7 +735,7 @@ const GameWrapper = ({
                       "pointer-events-auto flex max-w-full flex-1 flex-wrap items-center justify-center gap-2 p-0 max-xl:order-last max-xl:flex-none max-xl:basis-full max-sm:relative max-sm:gap-0.5",
                     )}
                   >
-                    <AvToggles />
+                    <AvToggles onMuteChange={changeDisplayMute} />
                     {statusName !== STATUS.FINISHED && lowLatencyEnabled && (
                       <LowLatencyHealth />
                     )}
@@ -818,17 +883,19 @@ const GameWrapper = ({
                 </div>
               </div>
 
-              {!manager && (
+              {!manager && player && (
                 <div
                   data-testid="player-footer"
                   className="sticky bottom-0 z-50 flex shrink-0 items-center justify-between bg-[var(--footer-bg)] px-4 py-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] text-lg font-bold text-[var(--footer-text)]"
                 >
                   <p className="text-[var(--footer-text)]">
-                    {player?.username}
+                    {player.username}
                   </p>
-                  <div className="rounded-lg border border-[var(--border-hairline)] bg-white px-3 py-1 text-lg text-[color:var(--game-fg)] tabular-nums">
-                    {player?.points}
-                  </div>
+                  {!hidePlayerPoints && (
+                    <div className="rounded-lg border border-hairline bg-surface px-3 py-1 text-lg text-field-ink tabular-nums">
+                      {player.points}
+                    </div>
+                  )}
                 </div>
               )}
             </>

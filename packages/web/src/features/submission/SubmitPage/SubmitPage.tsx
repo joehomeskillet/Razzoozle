@@ -19,6 +19,7 @@ import {
   QuizzEditorProvider,
   useQuizzEditor,
 } from "@razzoozle/web/features/quizz/contexts/quizz-editor-context"
+import { adoptPendingEntry } from "@razzoozle/web/features/quizz/pendingEntry"
 import { TYPE_META, type QuestionTypeKey } from "@razzoozle/web/lib/questionTypeMeta"
 import QuestionMarksField from "@razzoozle/web/features/submission/QuestionMarksField"
 import { useThemeStore } from "@razzoozle/web/features/theme/store"
@@ -67,9 +68,11 @@ const EXCLUDED_TYPES = TYPE_META.map((meta) => meta.id).filter(
 
 interface SubmitInnerProps {
   onReset: () => void
+  /** Names the teacher who receives the question. Without it only admins see it. */
+  token?: string
 }
 
-const SubmitInner = ({ onReset }: SubmitInnerProps) => {
+const SubmitInner = ({ onReset, token }: SubmitInnerProps) => {
   const { currentQuestion } = useQuizzEditor()
   const { theme } = useThemeStore()
   const { socket, isConnected } = useSocket()
@@ -89,7 +92,9 @@ const SubmitInner = ({ onReset }: SubmitInnerProps) => {
   const awaiting = status === "awaiting" || status === "acknowledged"
 
   const prepareDraft = useCallback(() => {
-    const { id: _id, ...rest } = currentQuestion
+    const { id: _id, ...edited } = currentQuestion
+    const { question: rest, issue } = adoptPendingEntry(edited)
+    if (issue) return { ok: false as const, message: issue.message, path: ["question", ...issue.path] }
     // Trim unfilled answer slots (the editor defaults to four) so a 2–3 answer
     // question doesn't fail validation on the empty trailing slots.
     const question = dropEmptyAnswers(rest)
@@ -195,7 +200,11 @@ const SubmitInner = ({ onReset }: SubmitInnerProps) => {
       attempt.current = { id: newSubmissionId(), content }
     }
     setStatus("awaiting")
-    socket.emit(EVENTS.MANAGER.SUBMIT_QUESTION, { ...prepared.body, id: attempt.current.id })
+    socket.emit(EVENTS.MANAGER.SUBMIT_QUESTION, {
+      ...prepared.body,
+      id: attempt.current.id,
+      ...(token === undefined ? {} : { token }),
+    })
   }
 
   const handleReset = () => {
@@ -247,7 +256,7 @@ const SubmitInner = ({ onReset }: SubmitInnerProps) => {
       className="relative z-10 flex max-h-[92vh] min-h-0 w-full max-w-6xl flex-col overflow-hidden rounded-3xl bg-gray-50 shadow-2xl supports-[height:100svh]:max-h-[92svh]"
     >
       {/* Branded header band — same treatment as the /manager/config console. */}
-      <header className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-2 bg-gradient-to-r from-[var(--accent-tint)] to-white px-4 py-3 sm:px-6">
+      <header className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-2 border-b border-line bg-surface px-4 py-3 sm:px-6">
         <div className="flex min-w-0 items-center gap-3">
           <div className="flex min-w-0 items-center gap-2 font-bold text-gray-900">
             <Brand theme={theme} compact />
@@ -294,7 +303,7 @@ const SubmitInner = ({ onReset }: SubmitInnerProps) => {
           {/* Primary column — the question itself. */}
           <div className="flex min-w-0 flex-1 flex-col gap-4">
             <RevealSection index={0} label={t("submit:form.section.name")}>
-              <div className="rounded-2xl bg-white p-4 shadow-sm">
+              <div className="rounded-2xl bg-white p-2 shadow-sm">
                 <label htmlFor={NAME_INPUT_ID} className="sr-only">
                   {t("submit:form.namePlaceholder")}
                 </label>
@@ -320,10 +329,7 @@ const SubmitInner = ({ onReset }: SubmitInnerProps) => {
               </div>
             </RevealSection>
 
-            <RevealSection
-              index={1}
-              label={t("quizz:question.config.questionType")}
-            >
+            <RevealSection index={1} label={t("quizz:question.config.questionType")}>
               <div className="rounded-2xl bg-surface p-4 shadow-sm">
                 <QuestionEditorConfig section="type" excludeTypes={EXCLUDED_TYPES} />
               </div>
@@ -345,7 +351,7 @@ const SubmitInner = ({ onReset }: SubmitInnerProps) => {
                 label={t("submit:form.section.answers")}
               >
                 {fieldError?.target === "answers" && editorError}
-                <div className="w-full overflow-hidden [&>div>div:nth-child(2)]:grid-cols-1 sm:[&>div>div:nth-child(2)]:grid-cols-2">
+                <div className="w-full overflow-hidden [&>div>div:nth-child(2)]:grid-cols-1 sm:max-xl:[&>div>div:nth-child(2)]:grid-cols-2">
                   <QuestionEditorAnswers />
                 </div>
               </RevealSection>
@@ -458,7 +464,7 @@ const SubmitInner = ({ onReset }: SubmitInnerProps) => {
   )
 }
 
-const SubmitPage = () => {
+const SubmitPage = ({ token }: { token?: string }) => {
   const [formKey, setFormKey] = useState(0)
 
   return (
@@ -473,7 +479,7 @@ const SubmitPage = () => {
       <QuestionMarksField />
 
       <QuizzEditorProvider key={formKey} isManager={false}>
-        <SubmitInner onReset={() => setFormKey((k) => k + 1)} />
+        <SubmitInner token={token} onReset={() => setFormKey((k) => k + 1)} />
       </QuizzEditorProvider>
     </div>
   )

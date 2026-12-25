@@ -12,6 +12,7 @@ import {
 } from "@razzoozle/web/features/game/contexts/socket-context"
 import { useConfig } from "@razzoozle/web/features/manager/contexts/config-context"
 import { useLabelManager } from "../labels/useLabelManager"
+import { mediaDisplayName } from "./acceptedMedia"
 import * as Dialog from "@radix-ui/react-dialog"
 import * as Select from "@radix-ui/react-select"
 import { ImageOff, Info, Plus, X } from "lucide-react"
@@ -141,7 +142,7 @@ const MediaInfoDialog = ({
         >
           <div className="flex items-start justify-between gap-3">
             <Dialog.Title className="truncate text-lg font-semibold text-[var(--ink)]">
-              {item.filename}
+              {mediaDisplayName(item.filename)}
             </Dialog.Title>
             <Dialog.Close asChild>
               <button
@@ -170,7 +171,7 @@ const MediaInfoDialog = ({
           ) : (
             <img
               src={item.url}
-              alt={item.filename}
+              alt={mediaDisplayName(item.filename)}
               onError={() => setImgError(true)}
               className="mt-4 max-h-96 max-w-full rounded-lg bg-[var(--surface-2)] object-contain"
             />
@@ -178,9 +179,9 @@ const MediaInfoDialog = ({
 
           {/* Metadata Badges */}
           <div className="mt-4 flex flex-wrap gap-1.5">
-            <Badge>
-              {t(`manager:media.category.${item.category}`)}
-            </Badge>
+            {item.category !== "generated" && (
+              <Badge>{t(`manager:media.category.${item.category}`)}</Badge>
+            )}
             <Badge className="bg-[var(--surface-3)] text-[var(--ink-medium)]">
               {t(`manager:media.source.${item.source}`)}
             </Badge>

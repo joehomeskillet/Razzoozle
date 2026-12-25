@@ -233,14 +233,13 @@ describe("DeepSeaDisplay canvas host (mounted)", () => {
     const root = createRoot(container as unknown as HTMLElement)
 
     try {
-      await act(() => root.render(
-        <DeepSeaDisplay quality="static" data={{
-          mode: "deepSeaEscape",
-          phase: "question",
-          phaseStartedAtServerMs: serverNow - 14_750,
-          phaseDurationMs: 20_000,
-        }} />,
-      ))
+      const data: ExperienceTransition = {
+        mode: "deepSeaEscape",
+        phase: "question",
+        phaseStartedAtServerMs: serverNow - 14_750,
+        phaseDurationMs: 20_000,
+      }
+      await act(() => root.render(<DeepSeaDisplay quality="static" data={data} />))
       const timer = findByTestId(container, "hud-countdown-display")
       const number = timer?.children[0] as (DomElement & { textContent: string }) | undefined
       expect(number?.textContent).toBe("6")
@@ -259,7 +258,13 @@ describe("DeepSeaDisplay canvas host (mounted)", () => {
       expect(number?.textContent).toBe("5")
       expect(number?.getAttribute("class")).toContain("text-[var(--timer-urgent)]")
 
-      await act(() => { vi.advanceTimersByTime(6000) })
+      await act(() => root.render(
+        <DeepSeaDisplay quality="static" data={{ ...data, phaseDurationMs: 30_000 }} />,
+      ))
+      expect(number?.textContent).toBe("15")
+      expect(number?.getAttribute("class")).not.toContain("text-[var(--timer-urgent)]")
+
+      await act(() => { vi.advanceTimersByTime(16_000) })
       expect(number?.textContent).toBe("0")
     } finally {
       await act(() => root.unmount())
@@ -303,10 +308,74 @@ describe("DeepSeaDisplay canvas host (mounted)", () => {
       expect(counter?.children[1]).toHaveProperty("textContent", "2/2")
 
       await flushAct(() => root.render(
+        <DeepSeaDisplay quality="static" data={{ ...data, phaseDurationMs: 30_000 }} />,
+      ))
+      expect(findByTestId(container, "hud-answer-counter")?.children[1]).toHaveProperty("textContent", "2/2")
+
+      await flushAct(() => root.render(
         <DeepSeaDisplay quality="static" data={{ ...data, answered: 1, phaseStartedAtServerMs: 2000 }} />,
       ))
       expect(phase?.children[1]).toHaveProperty("textContent", "2 phaseIndicator.of 6")
       expect(counter?.children[1]).toHaveProperty("textContent", "1/2")
+    } finally {
+      await flushAct(() => root.unmount())
+    }
+  })
+
+  it("takes a newer answer count from the snapshot after a reconnect", async () => {
+    const doc = document as unknown as DomDocument
+    const container = doc.createElement("div")
+    const root = createRoot(container as unknown as HTMLElement)
+    const envelope = (answered: number): ExperienceTransition => ({
+      mode: "deepSeaEscape",
+      phase: "question",
+      phaseStartedAtServerMs: 1000,
+      answered: 0,
+      total: 6,
+      payload: {
+        mode: "deepSea",
+        data: {
+          background: { seed: "0", recipeVersion: 1 },
+          players: ["Nemo", "Dory", "Marlin", "Coral"].map((name, i) => ({
+            playerId: name, name, rank: i + 1, score: 0, streak: 0, answered: i < answered, progress: 0,
+          })),
+        },
+      },
+    })
+    const counter = () => findByTestId(container, "hud-answer-counter")?.children[1]
+
+    try {
+      await flushAct(() => root.render(<DeepSeaDisplay quality="static" data={envelope(0)} />))
+      await flushAct(() => {
+        for (const listener of socketClient.listeners(EVENTS.GAME.PLAYER_ANSWER)) listener(1)
+      })
+      expect(counter()).toHaveProperty("textContent", "1/4")
+
+      // Two answers arrived while the beamer was offline. The question is still the same.
+      await flushAct(() => root.render(<DeepSeaDisplay quality="static" data={envelope(3)} />))
+      expect(counter()).toHaveProperty("textContent", "3/4")
+    } finally {
+      await flushAct(() => root.unmount())
+    }
+  })
+
+  it("shows no countdown while the result is up", async () => {
+    const doc = document as unknown as DomDocument
+    const container = doc.createElement("div")
+    const root = createRoot(container as unknown as HTMLElement)
+    const show = (phase: string, phaseDurationMs: number) => flushAct(() => root.render(
+      <DeepSeaDisplay
+        quality="static"
+        data={{ mode: "deepSeaEscape", phase, phaseStartedAtServerMs: Date.now(), phaseDurationMs }}
+      />,
+    ))
+
+    try {
+      await show("question", 20_000)
+      expect(Boolean(findByTestId(container, "hud-countdown-display"))).toBe(true)
+      // The server sends a duration of 0 with the result.
+      await show("resolution", 0)
+      expect(Boolean(findByTestId(container, "hud-countdown-display"))).toBe(false)
     } finally {
       await flushAct(() => root.unmount())
     }

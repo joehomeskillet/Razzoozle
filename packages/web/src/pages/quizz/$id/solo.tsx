@@ -34,6 +34,7 @@ import { useTranslation } from "react-i18next"
 import Button from "@razzoozle/web/components/Button"
 import Loader from "@razzoozle/web/components/Loader"
 import SoloShell from "@razzoozle/web/features/game/components/solo/SoloShell"
+import SoloMessageCard from "@razzoozle/web/features/game/components/solo/SoloMessageCard"
 import NameScreen from "@razzoozle/web/features/game/components/solo/SoloNameScreen"
 import FinishedScreen from "@razzoozle/web/features/game/components/solo/SoloFinishedScreen"
 import SoloFooterControls from "@razzoozle/web/features/game/components/solo/SoloFooterControls"
@@ -102,6 +103,7 @@ const SoloPlayPage = () => {
 
   const {
     quizzId,
+    studyAllowed,
     phase,
     questions,
     currentIndex,
@@ -116,6 +118,7 @@ const SoloPlayPage = () => {
     submitError,
     submissionId,
     isSubmittingScore,
+    scoreSent,
     loadQuiz,
     resumePendingScore,
     setPlayerName,
@@ -140,17 +143,23 @@ const SoloPlayPage = () => {
     submissionId: string | undefined
   } | null>(null)
 
-  // Load quiz on mount / when id changes.
-  useEffect(() => {
+  const load = () => {
     loadAbortRef.current?.abort()
     const controller = new AbortController()
     loadAbortRef.current = controller
     finishedRef.current = false
-    if (!resumePendingScore(id)) void loadQuiz(id, controller.signal)
+    void loadQuiz(id, controller.signal)
+  }
+
+  // Load quiz on mount / when id changes.
+  useEffect(() => {
+    finishedRef.current = false
+    if (!resumePendingScore(id)) load()
     return () => {
       loadAbortRef.current?.abort()
       loadAbortRef.current = null
-      reset()
+      // Back and forth inside the app continues the run, like a reload.
+      reset({ keepProgress: true })
     }
     // oxlint-disable-next-line
   }, [id])
@@ -189,10 +198,10 @@ const SoloPlayPage = () => {
   // ---- Error state ----
   if (error) {
     return (
-      <section className="flex min-h-dvh flex-col items-center justify-center gap-4 bg-field-cream px-6 text-center">
-        <p role="alert" className="text-2xl font-bold text-field-ink">{t(error)}</p>
-        <Button onClick={() => navigate({ to: "/" })}>{t("common:home")}</Button>
-      </section>
+      <SoloMessageCard message={t(error)}>
+        <Button size="lg" onClick={load}>{t("common:offlinePage.retry")}</Button>
+        <Button size="lg" variant="stage" onClick={() => navigate({ to: "/" })}>{t("common:home")}</Button>
+      </SoloMessageCard>
     )
   }
 
@@ -206,11 +215,23 @@ const SoloPlayPage = () => {
     )
   }
 
+  const studyAction = studyAllowed && quizzId === id && !correctName ? (
+    <Button
+      type="button"
+      variant="stage"
+      disabled={isSubmittingScore}
+      onClick={() => void navigate({ to: "/quizz/$id/study", params: { id } })}
+    >
+      {t("game:study.badge")}
+    </Button>
+  ) : null
+
   // ---- Name entry ----
   if (phase === "name" || correctName) {
     return (
       <NameScreen
         subject={subject}
+        studyAction={studyAction}
         invalidName={correctName ? playerName : undefined}
         onStart={(name) => {
           setPlayerName(trimWhiteSpace(name) || "Anonym")
@@ -226,19 +247,16 @@ const SoloPlayPage = () => {
       ? getSoloSubmitErrorContent(submitError)
       : null
     const replay = () => {
-      loadAbortRef.current?.abort()
-      const controller = new AbortController()
-      loadAbortRef.current = controller
-      finishedRef.current = false
       discardPendingScore()
       reset()
-      void loadQuiz(id, controller.signal)
+      load()
     }
 
     return (
       <div className="flex h-dvh flex-col bg-field-cream">
         {submitErrorContent && (
-          <div className="w-full px-4 pt-6">
+          // Starts below the two-line connection notice at the top of the screen.
+          <div className="w-full px-4 pt-24">
             <div
               role="alert"
               data-testid="solo-score-submit-error"
@@ -267,11 +285,19 @@ const SoloPlayPage = () => {
         )}
         <FinishedScreen
           subject={subject}
+          studyAction={studyAction}
           totalPoints={totalPoints}
           leaderboard={leaderboard}
           playerName={playerName}
           answers={answers}
           replayDisabled={isSubmittingScore}
+          leaderboardStatus={
+            submitError ? "failed"
+              : scoreSent ? undefined
+              // The first paint comes before the effect above sends the score.
+              : isSubmittingScore || !finishedRef.current ? "loading"
+              : undefined
+          }
           onReplay={() => {
             if (isSubmittingScore) return
             // Network, 408, 429 and 5xx can still be sent. Ask before dropping them.

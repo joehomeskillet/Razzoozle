@@ -33,7 +33,8 @@
       "tabUpload": "Carica",
       "tabAi": "IA",
       "tabEdit": "Modifica",
-      "enhanceButton": "Migliora anteprima",
+      "linkOrAi": "Link o immagine IA",
+      "enhanceButton": "Migliora la descrizione",
       "enhancing": "Ottimizzazione in corso",
       "enhancedLabel": "Come verrà generata",
       "rawLabel": "Il tuo testo",
@@ -107,7 +108,8 @@
     "step": "Passo",
     "unit": "Unità",
     "unitPlaceholder": "es. kWh",
-    "offGridHint": "Nessuna risposta selezionabile corrisponde esattamente al valore obiettivo. Con {{value}} ci si avvicina il più possibile."
+    "offGridHint": "Nessuna risposta selezionabile corrisponde esattamente al valore obiettivo. Con {{value}} ci si avvicina il più possibile.",
+    "acceptedRange": "Risposte accettate: da {{min}} a {{max}}"
   },
   "multipleSelect": {
     "submitButton": "Invia le risposte",
@@ -183,6 +185,7 @@
     "removeRow": "Rimuovi riga",
     "addRow": "Aggiungi riga",
     "createQuestions": "Crea Domande",
+    "createFirst": "Trasforma prima l’elenco di parole in domande: inserisci le coppie di parole e scegli «Crea Domande».",
     "incompleteRow": "Inserisci la parola o la traduzione mancante nella riga {{row}}.",
     "replaceConfirmTitle": "Scartare il testo della domanda?",
     "replaceConfirmDescription": "La creazione di domande singole sostituirà questa diapositiva e il testo inserito per la domanda andrà perso.",

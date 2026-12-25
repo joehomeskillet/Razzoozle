@@ -59,7 +59,7 @@ const TeamLeaderboard = ({ standings }: Props) => {
               >
                 {/* Rank badge */}
                 <span
-                  className={`flex size-8 shrink-0 items-center justify-center rounded-full text-base font-bold ${colors.bar} text-white`}
+                  className={`flex size-8 shrink-0 items-center justify-center rounded-full text-base font-bold ${colors.bar} ${colors.badgeText}`}
                 >
                   {rank + 1}
                 </span>
@@ -91,7 +91,7 @@ const TeamLeaderboard = ({ standings }: Props) => {
                   <span
                     className={`block text-lg font-bold tabular-nums ${colors.text}`}
                   >
-                    {standing.points.toLocaleString()}
+                    {standing.points}
                   </span>
                   <span className={`block text-xs font-medium ${colors.text} opacity-70`}>
                     {t("game:teamLeaderboard.players", {

@@ -26,7 +26,7 @@ export interface ToggleFieldProps {
     text: string
     tone: "success" | "error" | "pending"
   }
-  /** Reason shown next to the switch (and announced with it) when disabled. */
+  /** Reason shown next to the switch, below the row on phones (and announced with it) when disabled. */
   disabledReason?: string
   /** Row container ID for aria-describedby chaining. */
   id?: string
@@ -39,7 +39,7 @@ export interface ToggleFieldProps {
  *
  * `role="switch"`, `aria-checked`, `≥44px` hit area, `focus-visible` ring.
  * Label sits left, toggle right. Optional description, restartBadge, statusMessage below.
- * Stacks below `sm`.
+ * Below `sm` the toggle stays beside the label and the texts span the full row.
  *
  * ARIA chaining (aria-labelledby/aria-describedby) derives from `id`, or from a
  * generated id when the prop is omitted.
@@ -81,7 +81,7 @@ const ToggleField = forwardRef<HTMLDivElement, ToggleFieldProps>(
       <div
         ref={ref}
         className={clsx(
-          "flex flex-col gap-2 sm:grid sm:grid-cols-[15rem_minmax(0,1fr)] sm:items-center sm:gap-x-4 sm:gap-y-1",
+          "grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 sm:grid-cols-[15rem_minmax(0,1fr)]",
           className
         )}
         id={id}
@@ -107,7 +107,7 @@ const ToggleField = forwardRef<HTMLDivElement, ToggleFieldProps>(
           )}
         </label>
 
-        <div className="flex min-h-11 flex-1 items-center gap-3">
+        <div className="contents sm:flex sm:min-h-11 sm:items-center sm:gap-3">
           <button
             id={switchId}
             type="button"
@@ -121,7 +121,7 @@ const ToggleField = forwardRef<HTMLDivElement, ToggleFieldProps>(
             className={clsx(
               "relative inline-flex h-7 w-12 shrink-0 items-center rounded-full",
               // Extends the 28px track to a 44px touch target (D8).
-              "before:absolute before:inset-x-0 before:-inset-y-2 before:content-['']",
+              "before:absolute before:inset-x-0 before:-inset-y-2 before:content-[''] max-sm:my-2",
               "transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]",
               cursorClass,
               isInteractionDisabled && "opacity-50",
@@ -136,7 +136,7 @@ const ToggleField = forwardRef<HTMLDivElement, ToggleFieldProps>(
             />
           </button>
           {reasonId && (
-            <span id={reasonId} className="text-xs text-[var(--ink-subtle)]">
+            <span id={reasonId} className="text-xs text-[var(--ink-subtle)] max-sm:col-span-2">
               {activeReason}
             </span>
           )}

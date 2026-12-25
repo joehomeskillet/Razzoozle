@@ -40,7 +40,7 @@ export default function SliderInput({
   const midpoint = sliderMidpoint(min, max)
 
   return (
-    <div className="mx-auto mb-4 flex w-full max-w-2xl flex-col items-center gap-4 px-4">
+    <div className="mx-auto mb-4 flex w-full max-w-2xl flex-col items-center gap-4 px-4 pt-1">
       {/* Slider value display */}
       {!readOnly && <div
         data-testid="slider-value-display"
@@ -76,7 +76,7 @@ export default function SliderInput({
           defaultValue: "Answer value",
         })}
         aria-valuetext={`${value}${unit ? ` ${unit}` : ""}`}
-        className="quiz-range accent-primary h-11 w-full cursor-pointer appearance-none rounded-full bg-transparent disabled:cursor-not-allowed"
+        className="quiz-range accent-primary h-11 w-full cursor-pointer appearance-none rounded-full bg-transparent disabled:cursor-not-allowed disabled:bg-surface-3 disabled:text-ink-muted"
       />}
 
       {/* Min/Mid/Max labels */}
@@ -104,7 +104,7 @@ export default function SliderInput({
             : sending
               ? t("game:sending")
               : disabled
-                ? t("common:reconnecting")
+                ? <span className="max-lg:-mx-4 max-lg:block max-lg:text-sm max-lg:leading-7">{t("common:reconnecting")}</span>
                 : t("game:slider.submit")}
         </SubmitButton>
       </StageAction>}

@@ -1,11 +1,13 @@
 import { EVENTS } from "@razzoozle/common/constants"
+import AlertDialog from "@razzoozle/web/components/AlertDialog"
 import Button from "@razzoozle/web/components/Button"
 import Input from "@razzoozle/web/components/Input"
+import { ActionFooterCompact } from "@razzoozle/web/components/ui"
 import type { ChangeEvent, ComponentProps, EffectCallback, ElementType, ReactNode } from "react"
 import { Children, isValidElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import toast from "react-hot-toast"
-import { beforeEach, describe, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import ConfigProfile from "./ConfigProfile"
 
 const mocks = vi.hoisted(() => ({
@@ -70,11 +72,15 @@ vi.mock("@razzoozle/web/features/game/contexts/socket-context", () => ({
   },
 }))
 vi.mock("@razzoozle/web/features/game/stores/manager", () => ({
-  useManagerStore: () => ({ username: "test-user" }),
+  useManagerStore: Object.assign(
+    () => ({ username: "test-user" }),
+    { getState: () => ({ token: "test-token" }) },
+  ),
 }))
 vi.mock("react-i18next", () => {
-  const t = (key: string, options?: { defaultValue?: string }) =>
-    key.includes(":") ? key : (options?.defaultValue ?? key)
+  const t = (key: string, options?: { defaultValue?: string; label?: string }) =>
+    key === "manager:profile.aiKeys.removeConfirmTitle" ? `${key} ${options?.label}`
+      : key.includes(":") ? key : (options?.defaultValue ?? key)
   const translation = { t, i18n: { t } }
   return { useTranslation: () => translation }
 })
@@ -150,10 +156,12 @@ const saveButton = () =>
     Button,
     (props) => props.children === "manager:ai.saveKey",
   )
-const removeButton = () =>
-  findProps(profile(), Button, (props) =>
-    Children.toArray(props.children).includes("manager:profile.aiKeys.remove"),
-  )
+const removeDialog = () => findProps(profile(), AlertDialog, () => true)
+const removeButton = () => {
+  const trigger = removeDialog()?.trigger
+  return isValidElement<ComponentProps<typeof Button>>(trigger) ? trigger.props : undefined
+}
+const confirmRemoval = () => removeDialog()?.onConfirm()
 const configuredStatus = () =>
   findProps(
     profile(),
@@ -176,7 +184,7 @@ describe("ConfigProfile personal AI keys", () => {
   it("shows why the fields are disabled and avoids an error toast when keys are unavailable", async () => {
     mountProfile()
     await ack(EVENTS.USER.GET_AI_KEY_STATUS, { status: { external: true } })
-    removeButton()?.onClick?.({} as never)
+    confirmRemoval()
     receive(EVENTS.AI.ERROR, "errors:ai.userKeysUnavailable")
     await ack(EVENTS.USER.DELETE_AI_KEY, {
       error: "errors:ai.userKeysUnavailable",
@@ -284,7 +292,7 @@ describe("ConfigProfile personal AI keys", () => {
   it("waits for the key status and the acknowledgement before confirming removal", async () => {
     mountProfile()
     await ack(EVENTS.USER.GET_AI_KEY_STATUS, { status: { external: true } })
-    removeButton()?.onClick?.({} as never)
+    confirmRemoval()
 
     expect(request(EVENTS.USER.DELETE_AI_KEY).payload).toEqual({
       providerId: "external",
@@ -301,6 +309,21 @@ describe("ConfigProfile personal AI keys", () => {
       "manager:profile.aiKeys.removed",
     )
     expect(removeButton()).toBeUndefined()
+  })
+
+  it("asks with the provider's name before it removes a stored key", async () => {
+    mountProfile()
+    await ack(EVENTS.USER.GET_AI_KEY_STATUS, { status: { external: true } })
+    const button = removeButton() ?? findProps(profile(), Button, (props) =>
+      Children.toArray(props.children).includes("manager:profile.aiKeys.remove"))
+    button?.onClick?.({} as never)
+
+    expect(mocks.requests.filter(({ event }) => event === EVENTS.USER.DELETE_AI_KEY)).toEqual([])
+    expect(removeDialog()?.title).toBe("manager:profile.aiKeys.removeConfirmTitle Test provider")
+    expect(removeDialog()?.confirmDisabled).toBe(false)
+    confirmRemoval()
+    expect(request(EVENTS.USER.DELETE_AI_KEY).payload).toEqual({ providerId: "external" })
+    expect(removeDialog()?.confirmDisabled).toBe(true)
   })
 
   it("does not display raw errors from an older server", async () => {
@@ -367,6 +390,79 @@ describe("ConfigProfile personal AI keys", () => {
     expect(toast.success).not.toHaveBeenCalled()
     expect(toast.error).toHaveBeenCalledExactlyOnceWith(
       "errors:ai.userKeyOperationFailed",
+    )
+  })
+})
+
+describe("ConfigProfile password change", () => {
+  const passwordInput = (id: string) =>
+    findProps(profile(), Input, (props) => props.id === id)
+  const saveAction = () =>
+    findProps(profile(), ActionFooterCompact, () => true)?.actions.find(
+      (action) => action.key === "profile-save",
+    )
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mocks.requests = []
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it("enforces minLength=6 on new and confirm password fields without restricting currentPassword", () => {
+    mountProfile()
+
+    expect(passwordInput("current-password")?.minLength).toBeUndefined()
+    expect(passwordInput("new-password")?.minLength).toBe(6)
+    expect(passwordInput("confirm-password")?.minLength).toBe(6)
+  })
+
+  it("rejects a new password shorter than 6 characters before sending a request", async () => {
+    const fetchMock = vi.fn()
+    vi.stubGlobal("fetch", fetchMock)
+    mountProfile()
+
+    passwordInput("current-password")?.onChange?.({
+      target: { value: "x" },
+    } as ChangeEvent<HTMLInputElement>)
+    passwordInput("new-password")?.onChange?.({
+      target: { value: "ab" },
+    } as ChangeEvent<HTMLInputElement>)
+    passwordInput("confirm-password")?.onChange?.({
+      target: { value: "ab" },
+    } as ChangeEvent<HTMLInputElement>)
+
+    await saveAction()?.onClick?.()
+
+    expect(fetchMock).not.toHaveBeenCalled()
+    expect(toast.error).toHaveBeenCalledTimes(1)
+  })
+
+  it("allows changing from an existing short current password to a 6-character password", async () => {
+    const fetchMock = vi.fn(async () => new Response(null, { status: 200 }))
+    vi.stubGlobal("fetch", fetchMock)
+    mountProfile()
+
+    passwordInput("current-password")?.onChange?.({
+      target: { value: "x" },
+    } as ChangeEvent<HTMLInputElement>)
+    passwordInput("new-password")?.onChange?.({
+      target: { value: "abcdef" },
+    } as ChangeEvent<HTMLInputElement>)
+    passwordInput("confirm-password")?.onChange?.({
+      target: { value: "abcdef" },
+    } as ChangeEvent<HTMLInputElement>)
+
+    await saveAction()?.onClick?.()
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/profile/change-password",
+      expect.objectContaining({ method: "POST" }),
+    )
+    expect(toast.success).toHaveBeenCalledExactlyOnceWith(
+      "manager:profile.changePassword.success",
     )
   })
 })

@@ -28,7 +28,6 @@ import {
   rowFocusState,
   rowBodyFocusState,
   rowTitleClass,
-  rowTitleSlotClass,
   rowMetaClass,
   rowLeadingClass,
   rowActionGroupClass,
@@ -257,15 +256,22 @@ describe("Rows below sm — readable title, stable height (design.md D13)", () =
     )
 
   it("reserves two title lines in both rows, whatever the title length", () => {
-    expect(rowTitleSlotClass.split(" ")).toContain("max-sm:min-h-10")
-    for (const markup of [
-      renderToStaticMarkup(<ListRow title="Kurz" meta="1 Frage" />),
-      renderToStaticMarkup(<SelectableRow title="Kurz" meta="1 Frage" />),
-    ]) {
-      expect(markup).toContain(
-        `<span class="${rowTitleSlotClass}"><span class="${rowTitleClass}">Kurz</span></span>`,
-      )
+    // The block around title and meta reserves the height, not the title itself.
+    for (const Row of [ListRow, SelectableRow]) {
+      const block = (markup: string) => classesBefore(markup, "Kurz").at(-2)
+      expect(block(renderToStaticMarkup(<Row title="Kurz" meta="1 Frage" />))).toContain("max-sm:min-h-14")
+      expect(block(renderToStaticMarkup(<Row title="Kurz" />))).toContain("max-sm:min-h-10")
     }
+  })
+
+  it("shows the label of the row's primary action, other actions stay icons", () => {
+    const markup = renderToStaticMarkup(
+      <ListRow title="Quiz" actions={[{ ...action, label: "Join", showLabel: true }, action]} />,
+    )
+    expect(markup).toContain("<span>Join</span>")
+    expect(markup).toContain('aria-label="Join"')
+    expect(markup.match(/button-primary/g)).toHaveLength(1)
+    expect(markup).not.toContain("<span>Edit</span>")
   })
 
   it("keeps a minimum body width and lets the actions wrap", () => {

@@ -96,6 +96,7 @@ const Username = () => {
   const [roster, setRoster] = useState<RosterEntry[]>([])
   const [selectedStudentId, setSelectedStudentId] = useState<number | null>(null)
   const [emojiPin, setEmojiPin] = useState<string[]>(["", "", "", ""])
+  const [pinFocusRequest, setPinFocusRequest] = useState(0)
   const [klassErrorKey, setKlassErrorKey] = useState<string | null>(null)
 
   const { t } = useTranslation()
@@ -272,32 +273,41 @@ const Username = () => {
 
   // Class mode, including an empty roster. The free-text form would hide klassError.
   if (klassen) {
+    const hasNames = roster.length > 0
     return (
       <Card>
         <div className="space-y-4">
           {/* Heading */}
-          <div>
-            <h2 className="text-lg font-bold text-field-ink">
-              {t("game:classJoin.heading", {
-                defaultValue: "Select your name to join",
-              })}
-            </h2>
-            <p className="mt-1 text-sm text-field-ink/70">
-              {t("game:classJoin.subheading", {
-                defaultValue: "Find yourself in the class list",
-              })}
-            </p>
-          </div>
+          {hasNames && (
+            <div>
+              <h2 className="text-lg font-bold text-field-ink">
+                {t("game:classJoin.heading", {
+                  defaultValue: "Select your name to join",
+                })}
+              </h2>
+              <p className="mt-1 text-sm text-field-ink/70">
+                {t("game:classJoin.subheading", {
+                  defaultValue: "Find yourself in the class list",
+                })}
+              </p>
+            </div>
+          )}
 
           {/* Player name select */}
           <div>
-            <label htmlFor="student-search" className="sr-only">
-              {t("game:classJoin.selectName")}
-            </label>
+            {hasNames && (
+              <label htmlFor="student-search" className="sr-only">
+                {t("game:classJoin.selectName")}
+              </label>
+            )}
             <PlayerNameSelect
               roster={roster}
               value={selectedStudentId}
-              onChange={setSelectedStudentId}
+              onChange={(studentId) => {
+                setSelectedStudentId(studentId)
+                setKlassErrorKey(null)
+                setPinFocusRequest((count) => count + 1)
+              }}
               disabled={isSubmitting}
               describedBy={
                 klassError && selectedStudentId === null ? CLASS_ROSTER_ERROR_ID : undefined
@@ -307,11 +317,15 @@ const Username = () => {
           </div>
 
           {/* Emoji PIN input */}
-          {selectedStudentId !== null && (
+          {hasNames && selectedStudentId !== null && (
             <div>
               <EmojiPinInput
+                focusRequest={pinFocusRequest}
                 value={emojiPin}
-                onChange={setEmojiPin}
+                onChange={(next) => {
+                  setEmojiPin(next)
+                  setKlassErrorKey(null)
+                }}
                 error={klassError || undefined}
                 disabled={isSubmitting}
               />
@@ -319,7 +333,7 @@ const Username = () => {
           )}
 
           {/* Before a name is chosen there is no PIN field to describe. */}
-          {klassError && selectedStudentId === null && (
+          {klassError && !(hasNames && selectedStudentId !== null) && (
             <p
               id={CLASS_ROSTER_ERROR_ID}
               role="alert"
@@ -331,17 +345,19 @@ const Username = () => {
           )}
 
           {/* Submit button */}
-          <Button
-            data-testid="class-join-submit"
-            className="mt-6 w-full"
-            onClick={handleLoginClassMode}
-            disabled={isSubmitting || selectedStudentId === null || emojiPin.some((e) => !e)}
-            aria-busy={isSubmitting}
-            aria-describedby={selectedStudentId !== null ? CLASS_SELECTED_NAME_ID : undefined}
-            variant="primary"
-          >
-            {t("game:classJoin.submit")}
-          </Button>
+          {hasNames && (
+            <Button
+              data-testid="class-join-submit"
+              className="mt-6 w-full"
+              onClick={handleLoginClassMode}
+              disabled={isSubmitting || selectedStudentId === null || emojiPin.some((e) => !e)}
+              aria-busy={isSubmitting}
+              aria-describedby={selectedStudentId !== null ? CLASS_SELECTED_NAME_ID : undefined}
+              variant="primary"
+            >
+              {t("game:classJoin.submit")}
+            </Button>
+          )}
         </div>
       </Card>
     )
@@ -407,7 +423,7 @@ const Username = () => {
             autoComplete="off"
             aria-describedby="identifier-hint"
           />
-          <p id="identifier-hint" className="mt-1 text-xs text-field-ink/70">
+          <p id="identifier-hint" className="mt-1 text-sm text-field-ink/70">
             {t("game:join.identifierHint")}
           </p>
         </>
@@ -420,7 +436,7 @@ const Username = () => {
         disabled={isSubmitting}
         aria-busy={isSubmitting}
       >
-        {t("common:submit")}
+        {t("game:classJoin.submit")}
       </Button>
     </Card>
   )

@@ -583,7 +583,8 @@ const ConfigSelectQuizz = () => {
     if (config.teamMode === true) {
       // E-13: pyramid_climb / flower_battle imply team play — force team
       // mode + assignment even when the standalone team toggle is off.
-      const effectiveTeamMode = teamMode || selectedRequiresTeams
+      const effectiveTeamMode =
+        selectedModes.experienceMode !== "deepSeaEscape" && (teamMode || selectedRequiresTeams)
       selectedModes.teamMode = effectiveTeamMode
       if (effectiveTeamMode) {
         selectedModes.teamAssignment = teamAssignment
@@ -654,16 +655,27 @@ const ConfigSelectQuizz = () => {
     }
   }, [isConnected])
 
-  const handleCopySoloLink = async () => {
+  const handleCopyLink = async (mode: "solo" | "study") => {
     if (!selected) {
       return
     }
 
     try {
       await navigator.clipboard.writeText(
-        `${window.location.origin}/quizz/${selected}/solo`,
+        `${window.location.origin}/quizz/${encodeURIComponent(selected)}/${mode}`,
       )
-      toast.success(t("common:copied"))
+      if (mode === "solo") {
+        toast.success(t("common:copied"))
+        return
+      }
+      // Two sentences to read, so they get their own lines and more time.
+      toast.success(
+        <span>
+          <span className="block">{t("common:copied")}</span>
+          <span className="block font-normal">{t("manager:selectQuizz.studyLinkHint")}</span>
+        </span>,
+        { duration: 8000 },
+      )
     } catch {
       toast.error(t("manager:result.share.copyFailed"))
     }
@@ -766,7 +778,7 @@ const ConfigSelectQuizz = () => {
         }
       />
 
-      {config.teamMode === true && (
+      {config.teamMode === true && draft.experienceMode !== "deep_sea_escape" && (
         <LabelRow
           id="play-team-mode-label"
           label={t("manager:gameMode.teamMode")}
@@ -923,7 +935,7 @@ const ConfigSelectQuizz = () => {
           <div
             role="radiogroup"
             aria-label={t("manager:quizz.startGame")}
-            className="min-h-0 flex-1 space-y-3 p-0.5"
+            className="min-h-0 flex-1 space-y-3 -mx-0.5 p-0.5"
             ref={listMotion("play", filteredList.length)}
           >
             {filteredList.map((quizz) => (
@@ -1029,9 +1041,17 @@ const ConfigSelectQuizz = () => {
             intent: "secondary",
             testId: "play-copy-btn",
             label: t("manager:selectQuizz.copySoloLink"),
-            onClick: () => {
-              void handleCopySoloLink()
-            },
+            onClick: () => void handleCopyLink("solo"),
+            disabled: actionDisabledReasons.copy !== undefined,
+            disabledReason: actionDisabledReasons.copy,
+          },
+          {
+            key: "play-copy-study",
+            iconName: "Eye",
+            intent: "secondary",
+            testId: "play-copy-study-btn",
+            label: t("manager:selectQuizz.copyStudyLink"),
+            onClick: () => void handleCopyLink("study"),
             disabled: actionDisabledReasons.copy !== undefined,
             disabledReason: actionDisabledReasons.copy,
           },

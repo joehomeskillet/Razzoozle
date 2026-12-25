@@ -42,7 +42,7 @@ const playRoutes = [
   'src/pages/quizz/$id/practice.tsx',
   'src/pages/quizz/$id/assignment.$assignmentId.tsx'
 ];
-const joinBudgetKb = 454.90; // 433.23 KiB measured + 5%, rounded up
+const joinBudgetKb = 427.80; // 425.80 KiB measured + 2 KiB, rounded up
 const startupNamespaces = ['common', 'errors', 'experience_hud', 'game', 'submit'];
 
 const args = process.argv.slice(2);
@@ -266,6 +266,14 @@ function verifyGamePrefetch(manifest) {
 }
 
 function verifyPlayAssets({ entries }, manifest) {
+  const { presenterFiles } = JSON.parse(fs.readFileSync(path.join(webDistPath, '.vite/join-vendors.json'), 'utf8'));
+  const playerAssets = routeAssets(manifest, [...joinRoutes, 'src/pages/party/$gameId.tsx']);
+  assert(presenterFiles.length > 0, 'Missing built presenter views');
+  for (const file of presenterFiles) {
+    assert(!playerAssets.has(file), `Presenter views must stay off the player path: ${file}`);
+  }
+  console.log('✅ Presenter views are outside the player route');
+
   for (const route of playRoutes) {
     const key = `${route}?tsr-split=component`;
     assert(manifest[key], `${route} must load separately from join`);

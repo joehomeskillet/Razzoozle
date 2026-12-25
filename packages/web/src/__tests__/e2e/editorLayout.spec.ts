@@ -282,7 +282,8 @@ const openFixture = async (page: Page, viewport: { width: number; height: number
       return route.fulfill({ contentType: "audio/wav", body: silence() })
     }
     if (url.endsWith(".svg")) {
-      return route.fulfill({ contentType: "image/svg+xml", body: PICTURE })
+      const body = url.endsWith("/tall.svg") ? PICTURE.replaceAll('height="180"', 'height="640"') : PICTURE
+      return route.fulfill({ contentType: "image/svg+xml", body })
     }
     return route.fulfill({ status: 404 })
   })
@@ -399,9 +400,32 @@ for (const viewport of [...phones, { width: 820, height: 1180 }, { width: 1366, 
     await type.waitFor()
     await shoot(page, `submit-${size}`)
     await expect(type).toHaveCount(1)
+    await expect(type).toHaveAccessibleName(/^Fragetyp wählen:/)
+    await expect(page.getByText("Fragetyp wählen", { exact: true })).toHaveCount(0)
     expect((await box(type)).y).toBeLessThan((await box(question)).y)
+    // Beside the second column the answers need the full width of their own.
+    expect(await page.getByTestId("answer-input-0").evaluate((el: HTMLInputElement | HTMLTextAreaElement) => {
+      const style = getComputedStyle(el)
+      const context = document.createElement("canvas").getContext("2d")!
+      context.font = style.font
+      return el.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight)
+        - context.measureText(el.placeholder).width
+    })).toBeGreaterThanOrEqual(0)
   })
 }
+
+test("the public form offers upload and optional links without the manager library", async ({ page }) => {
+  await openFixture(page, { width: 390, height: 844 }, "renderSubmit")
+  await expect(page.getByRole("button", { name: "Bild hochladen" })).toBeVisible()
+  await expect(page.locator("#media-picker-trigger")).toHaveCount(0)
+  const minus = page.getByRole("button", { name: "Antwort entfernen", exact: true })
+  await minus.hover()
+  expect(await contrast(minus)).toBeGreaterThanOrEqual(4.5)
+  const address = page.getByTestId("media-url-input")
+  await expect(address).toBeHidden()
+  await page.getByText("Link oder KI-Bild").click()
+  await expect(address).toBeVisible()
+})
 
 test("a missing name is one message at 375", async ({ page }) => {
   await openFixture(page, { width: 375, height: 667 }, "renderSubmit")
@@ -579,6 +603,7 @@ test("a broken medium and a rejected address are explained at 375", async ({ pag
   await shoot(page, "broken-medium-375x667")
   await page.getByRole("button", { name: "Löschen", exact: true }).click()
 
+  await page.getByText("Link oder KI-Bild").click()
   const address = page.getByRole("textbox", { name: "URL eingeben..." })
   await address.fill("abc")
   await page.getByRole("button", { name: "Bild", exact: true }).click()
@@ -769,7 +794,37 @@ const quizTitle = (page: Page) => page.locator("#quizz-subject-input")
 const slides = (page: Page) => page.locator('[id^="slide-"][role=button]')
 const saveButton = (page: Page) => page.getByRole("button", { name: "Speichern", exact: true })
 
-for (const viewport of tablets) {
+test("optional media keeps four answers in view and reopens a link draft on return", async ({ page }) => {
+  await openFixture(page, { width: 1366, height: 768 }, "renderShell", {
+    subject: TITLE, questions: [{ ...choice, answers: ["Leise", "Laut", "Dumpf", "Hell"] }, choice],
+  })
+  const card = page.getByTestId("question-media-card")
+  const address = page.getByTestId("media-url-input")
+  await expect(card.getByRole("button", { name: "Aus Bibliothek" })).toBeVisible()
+  await expect(card.getByRole("button", { name: "Bild hochladen" })).toBeVisible()
+  expect((await box(card)).height).toBeLessThanOrEqual(165)
+  await expect(page.getByTestId("answer-input-3")).toBeInViewport({ ratio: 1 })
+  await expect(address).toBeHidden()
+  await expectTouchSize(card.locator("summary"))
+  await card.getByText("Link oder KI-Bild").click()
+  await expect(card.getByRole("button", { name: "Beschreibung verbessern" })).toBeVisible()
+  await card.getByPlaceholder("Beschreibe das Bild...").fill("Igel")
+  await slides(page).nth(1).click()
+  await expect(address).toBeHidden()
+  await slides(page).first().click()
+  await card.getByText("Link oder KI-Bild").click()
+  await address.fill("abc")
+  await address.clear()
+  await expect(address).toBeFocused()
+  await address.fill("https://example.org/")
+  await slides(page).nth(1).click()
+  await expect(address).toBeHidden()
+  await slides(page).first().click()
+  await expect(address).toBeVisible()
+  await expect(address).toHaveValue("https://example.org/")
+})
+
+for (const viewport of [...tablets, { width: 1280, height: 768 }]) {
   const size = `${viewport.width}x${viewport.height}`
   test(`the editor header shows the whole title at ${size}`, async ({ page }) => {
     await openFixture(page, viewport, "renderShell", { subject: "Igel", questions: [choice] })
@@ -779,6 +834,10 @@ for (const viewport of tablets) {
     await title.blur()
     await expect(page.getByText("Ungespeicherte Änderungen")).toBeVisible()
     await shoot(page, `header-${size}`)
+    if (viewport.width >= 1280) {
+      expect((await box(page.locator("header"))).height).toBeLessThanOrEqual(64)
+      expect((await box(slides(page).first())).height).toBe(112)
+    }
     expect(await title.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0)
     if (viewport.width < 1024) {
       const inner = await page.locator("header").evaluate((el) =>
@@ -976,7 +1035,7 @@ const fieldCases = [
   },
   {
     name: "blank line",
-    question: { ...choice, type: "brainstorm", answers: ["Leise", ""], solutions: [] },
+    question: { ...choice, type: "poll", answers: ["Leise", ""], solutions: [] },
     message: "Eine Antwort darf nicht leer sein",
     field: (page: Page) => page.getByTestId("answer-input-1"),
     fix: (page: Page) => page.getByTestId("answer-input-1").fill("Laut"),
@@ -998,6 +1057,23 @@ const fieldCases = [
     message: "Die Schrittweite muss grösser als 0 sein",
     field: (page: Page) => configAside(page).getByLabel("Schritt", { exact: true }),
     fix: (page: Page) => configAside(page).getByLabel("Schritt", { exact: true }).fill("5"),
+  },
+  {
+    name: "repeated blank option",
+    question: { ...base, type: "fill-blank", segments: ["Der", "schläft."], slots: [{ options: ["Igel", "Fuchs", " Igel "], correctIndex: 0 }] },
+    message: "Folie 1: Antworten dürfen nicht doppelt vorkommen.",
+    field: (page: Page) => page.getByTestId("fillblank-slot-0-opt-2"),
+    fix: (page: Page) => page.getByTestId("fillblank-slot-0-opt-2").fill("Dachs"),
+  },
+  {
+    name: "repeated pair option",
+    question: { ...base, type: "matching", leftItems: [
+      { label: "Hund", options: ["Welpe", "Kätzchen"], correctIndex: 0 },
+      { label: "Katze", options: ["Kätzchen", "Kätzchen"], correctIndex: 1 },
+    ] },
+    message: "Folie 1: Antworten dürfen nicht doppelt vorkommen.",
+    field: (page: Page) => page.getByTestId("matching-item-1-opt-1"),
+    fix: (page: Page) => page.getByTestId("matching-item-1-opt-1").fill("Welpe"),
   },
 ]
 
@@ -1024,6 +1100,57 @@ for (const { name, question, message, field, fix } of fieldCases) {
   }
 }
 
+// Hidden labels made the whole editor scrollable, and moving to the mistake took the header along.
+for (const viewport of [{ width: 1366, height: 768 }, { width: 1280, height: 720 }, { width: 1024, height: 768 }]) {
+  const size = `${viewport.width}x${viewport.height}`
+  test(`the editor header stays in place after a failed save at ${size}`, async ({ page }) => {
+    await openFixture(page, viewport, "renderShell", {
+      subject: TITLE,
+      // The picture pushes the answers below the fold.
+      questions: [{
+        ...choice, answers: ["Leise", "Laut", "Dumpf", "Hell"], solutions: [],
+        media: { type: "image", url: `${FIXTURE_URL}tall.svg` },
+      }],
+    })
+    await expect.poll(() => page.getByTestId("question-media-card").locator("img").evaluate((el) => el.clientHeight)).toBeGreaterThan(0)
+    await saveButton(page).click()
+    await expect(page.getByRole("button", { name: /Antwort A .*richtig/ })).toBeFocused()
+    await expect(page.getByText("Markiere eine Antwort als richtig.", { exact: true })).toBeInViewport({ ratio: 1 })
+    await shoot(page, `failed-save-${size}`)
+    const expectHeader = async () => {
+      expect(await page.locator(".console-shell").evaluate((el) => el.scrollTop)).toBe(0)
+      await expect(page.locator("header")).toBeInViewport({ ratio: 1 })
+    }
+    await expectHeader()
+
+    await page.getByRole("button", { name: /Antwort D .*richtig/ }).click()
+    await expectHeader()
+    await saveButton(page).click()
+    await expect(page.getByRole("alertdialog")).toBeVisible()
+  })
+}
+
+test("saving with an open word list leads to its create button and an empty one to the first word", async ({ page }) => {
+  const list = forms.vokabelliste
+  await openFixture(page, { width: 390, height: 844 }, "renderShell", {
+    subject: TITLE,
+    questions: [{ ...list, question: "" }, { ...list, vokabel: { ...list.vokabel, rows: [{ word: "", translation: "" }] } }],
+  })
+  const message = /Mach aus der Wortliste zuerst Fragen/
+  await saveButton(page).click()
+  const create = page.getByRole("button", { name: "Fragen erstellen" })
+  await expect(create).toBeFocused()
+  await expect(create).toHaveAccessibleDescription(message)
+  await expect(create).toBeInViewport({ ratio: 1 })
+  await expect(page.getByText(message)).toBeInViewport({ ratio: 1 })
+
+  await create.click()
+  await expect(slides(page)).toHaveCount(3)
+  await saveButton(page).click()
+  await expect(page.getByRole("textbox", { name: "Wort", exact: true })).toBeFocused()
+  await expect(page.getByText(/^Folie 3:/)).toHaveText(message)
+})
+
 test("a rejected drop-pin URL keeps the image requirement at the field until attachment", async ({ page }) => {
   await openFixture(page, { width: 390, height: 844 }, "renderShell", {
     subject: TITLE, questions: [{ ...dropPin, media: undefined }],
@@ -1034,6 +1161,8 @@ test("a rejected drop-pin URL keeps the image requirement at the field until att
   const invalidUrl = "Die Medien-URL muss eine gültige URL sein"
   await address.fill("not a URL")
   await image.click()
+  await page.getByText("Link oder KI-Bild").click()
+  await expect(address).toBeHidden()
   await saveButton(page).click()
   await expect(address).toBeFocused()
   await expect(address).toHaveAccessibleDescription(new RegExp(`${invalidUrl}.*Bild erforderlich`))
@@ -1094,6 +1223,15 @@ for (const viewport of tablets) {
     const dialog = page.getByRole("alertdialog")
     await expect(dialog.getByRole("button", { name: "Abbrechen" })).toBeFocused()
     await shoot(page, `conflict-${size}`)
+    const buttons = dialog.getByRole("button")
+    await expectTouchSize(buttons)
+    const frames = await Promise.all((await buttons.all()).map(box))
+    if (viewport.width < 640) {
+      expect(new Set(frames.map((frame) => frame.width)).size).toBe(1)
+      expect(new Set(frames.map((frame) => frame.y)).size).toBe(3)
+    } else {
+      expect(new Set(frames.map((frame) => frame.y)).size).toBe(1)
+    }
     await expect(dialog).toContainText("«Neu laden» verwirft deine ungespeicherten Änderungen")
     await expect(dialog).toContainText("«Trotzdem überschreiben» ersetzt den gespeicherten Stand")
 

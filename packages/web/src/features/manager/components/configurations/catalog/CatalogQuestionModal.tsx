@@ -94,7 +94,7 @@ const CatalogQuestionDialog = ({
         }}
         className="fixed inset-0 z-40 flex flex-col overflow-hidden bg-[var(--surface)]"
       >
-        <header className="flex shrink-0 items-center gap-3 border-b border-[var(--line)] bg-gradient-to-r from-[var(--accent-tint)] to-[var(--surface)] px-4 py-3 sm:px-6">
+        <header className="flex shrink-0 items-center gap-3 border-b border-[var(--line)] bg-surface px-4 py-3 sm:px-6">
           <div className="min-w-0 flex-1">
             <Dialog.Title className="truncate text-lg font-semibold text-[var(--ink)]">
               {mode === "edit"

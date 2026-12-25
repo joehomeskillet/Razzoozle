@@ -17,7 +17,7 @@ import {
   type TrenchPixiApplicationHandle,
 } from "../TrenchScene"
 import type { DeepSeaPalette } from "../deepSeaPalette"
-import { laneYForPlayer, worldXForProgress } from "../fishLane"
+import { worldXForProgress } from "../fishLane"
 import { TRENCH_LAYER_LABELS } from "../trenchLayers"
 import { visibleSectionIndices } from "../trenchWorld"
 
@@ -123,6 +123,19 @@ function mittelGroup(scene: { root: Container }): Container {
   return worldRoot.children.find(
     (c) => c.label === "parallax-mittel",
   ) as Container
+}
+
+/** One rendered frame on a beamer: the standings find their place, then the fish. */
+function renderDisplay(scene: { root: Container }): void {
+  const Canvas = class {
+    closest() {
+      return { querySelectorAll: () => [] }
+    }
+  }
+  vi.stubGlobal("HTMLCanvasElement", Canvas)
+  scene.root.getChildByLabel("presenter-hud", true)!.onRender!({ canvas: new Canvas(), resolution: 1 } as never)
+  vi.unstubAllGlobals()
+  fishLayer(scene).onRender!({} as never)
 }
 
 describe("createTrenchScene", () => {
@@ -409,6 +422,140 @@ describe("createTrenchScene", () => {
     scene.destroy()
   })
 
+  it.each([20, 30])("separates %i starting fish and keeps lanes stable across rank changes", (count) => {
+    const { app } = fakeApp()
+    const scene = createTrenchScene(app, { palette: TEST_PALETTE, reducedMotion: true })
+    const players = Array.from({ length: count }, (_, i) =>
+      player({ playerId: String(i), rank: i + 1, name: `Child ${i}` }),
+    )
+    scene.updateSnapshot({ players, background: BACKGROUND })
+    const fish = fishLayer(scene).children
+    const lanes = new Map(fish.map((f) => [f.label, f.y]))
+    expect(new Set(fish.map((f) => f.x)).size).toBeGreaterThan(1)
+    for (const [i, f] of fish.entries()) {
+      expect(f.getChildByLabel("fishNameLabel")?.visible).toBe(true)
+      expect(f.y).toBeGreaterThanOrEqual(0.26 * 1080)
+      expect(f.y).toBeLessThanOrEqual(0.82 * 1080)
+      for (const other of fish.slice(i + 1)) {
+        if (Math.abs(f.x - other.x) < 120) expect(Math.abs(f.y - other.y)).toBeGreaterThan(80)
+      }
+    }
+    scene.updateSnapshot({
+      players: players.reverse().map((p, i) => ({ ...p, rank: i + 1, progress: 0.3 })),
+      background: BACKGROUND,
+    })
+    for (const f of fish) {
+      expect(f.y).toBe(lanes.get(f.label))
+      expect(f.x).toBeCloseTo(worldXForProgress(0.3, 12))
+    }
+    scene.updateSnapshot({ players: players.slice(0, 1), background: BACKGROUND })
+    expect(fish[0]!.y).toBe(540)
+    scene.destroy()
+  })
+
+  it("gives each of 25 names its own line on a display", () => {
+    const { app } = fakeApp()
+    const scene = createTrenchScene(app, { palette: TEST_PALETTE, display: true })
+    const names = () => fishLayer(scene).children
+      .map((fish) => ({ fish, name: fish.getChildByLabel("fishNameLabel") as Text }))
+      .filter(({ name }) => name.visible)
+      .map(({ fish, name }) => ({ y: fish.y + name.y, x: name.x, fontSize: name.style.fontSize }))
+    const players = Array.from({ length: 25 }, (_, i) =>
+      player({ playerId: String(i), rank: i + 1, name: "Alexandrine Wüthrich" }),
+    )
+    scene.updateSnapshot({ players, background: BACKGROUND })
+    renderDisplay(scene)
+    const shown = names()
+    expect(shown).toHaveLength(25)
+    const ys = shown.map(({ y }) => y).sort((a, b) => a - b)
+    for (const [i, y] of ys.slice(1).entries()) expect(y - ys[i]!).toBeGreaterThanOrEqual(30)
+    for (const { x, fontSize } of shown) {
+      expect(fontSize).toBeGreaterThanOrEqual(0.022 * 1080)
+      expect(x).toBeGreaterThan(50)
+    }
+
+    // Twice as many fish: the better ranks keep their names.
+    scene.updateSnapshot({
+      players: Array.from({ length: 50 }, (_, i) =>
+        player({ playerId: String(i), rank: i + 1, progress: 0.3, name: "Alexandrine Wüthrich" })),
+      background: BACKGROUND,
+    })
+    renderDisplay(scene)
+    expect(names().length).toBeLessThanOrEqual(12)
+    // At equal progress all names on one side of the fish start at the same x.
+    for (const ahead of [true, false]) {
+      const side = names().filter(({ x }) => x > 0 === ahead).map(({ y }) => y).sort((a, b) => a - b)
+      expect(side.length).toBeGreaterThan(1)
+      for (const [i, y] of side.slice(1).entries()) expect(y - side[i]!).toBeGreaterThanOrEqual(29.9)
+    }
+    scene.destroy()
+  })
+
+  it("starts the lanes below the standings when the display cuts off the top", () => {
+    const { app } = fakeApp()
+    const scene = createTrenchScene(app, { palette: TEST_PALETTE, display: true })
+    const players = Array.from({ length: 20 }, (_, i) => player({ playerId: String(i), rank: i + 1 }))
+    scene.updateSnapshot({ players, background: BACKGROUND })
+    const topFish = () => Math.min(...fishLayer(scene).children.map(({ y }) => y))
+    renderDisplay(scene)
+    expect(topFish()).toBeCloseTo(148)
+    // 1920x950: the stage keeps its size and loses 65px at the top.
+    scene.root.y = -65
+    renderDisplay(scene)
+    // Below the cut, the standings and half a name.
+    expect(topFish()).toBeGreaterThan(65 + 113 + 15)
+    // A new snapshot keeps the lanes.
+    const top = topFish()
+    scene.updateSnapshot({ players, background: BACKGROUND })
+    expect(topFish()).toBe(top)
+    scene.destroy()
+  })
+
+  it("puts a name behind its fish where the display ends", () => {
+    const { app } = fakeApp(1440, 1080)
+    const scene = createTrenchScene(app, { palette: TEST_PALETTE, display: true, reducedMotion: true })
+    const nameX = (progress: number) => {
+      scene.updateSnapshot({
+        players: [player({ progress, name: "Alexandrine Wüthrich-Montgomery" })],
+        background: BACKGROUND,
+      })
+      renderDisplay(scene)
+      return fishLayer(scene).getChildByLabel("fishNameLabel", true)!.x
+    }
+    expect(nameX(0.5)).toBeGreaterThan(0)
+    expect(nameX(1)).toBeLessThan(0)
+    scene.destroy()
+  })
+
+  it("puts a top name behind its fish when a neighbour swims in front of it", () => {
+    const { app } = fakeApp()
+    const scene = createTrenchScene(app, { palette: TEST_PALETTE, display: true, reducedMotion: true })
+    const show = (leader = "", second = "") => {
+      scene.updateSnapshot({
+        players: Array.from({ length: 34 }, (_, i) => {
+          const playerId = String(i)
+          const rank = playerId === leader ? 1 : playerId === second ? 2 : i + 3
+          return player({ playerId, rank, name: `Alexandrine Wüthrich ${i}`, progress: rank === 1 ? 0.5214 : rank === 2 ? 0.5 : 0 })
+        }),
+        background: BACKGROUND,
+      })
+      renderDisplay(scene)
+    }
+    show()
+    // Two fish whose lanes are closer than a name is high.
+    const lanes = [...fishLayer(scene).children].sort((a, b) => a.y - b.y)
+    const [leader, second] = [lanes[16]!, lanes[17]!]
+    expect(second.y - leader.y).toBeLessThan(30)
+    const idOf = (fish: Container) => (fish.getChildByLabel("fishNameLabel") as Text).text.split(" ").pop()!
+    show(idOf(leader), idOf(second))
+    // The leader itself is in the way, its name is not.
+    expect(leader.x - second.x).toBeGreaterThan(320)
+    expect(leader.x - second.x).toBeLessThan(430)
+    expect(second.getChildByLabel("fishNameLabel")!.visible).toBe(true)
+    expect(second.getChildByLabel("fishNameLabel")!.x).toBeLessThan(0)
+    scene.destroy()
+  })
+
   it("snaps position to the target immediately under reducedMotion (no eased glide)", () => {
     const { app } = fakeApp()
     const scene = createTrenchScene(app, {
@@ -441,7 +588,7 @@ describe("createTrenchScene", () => {
       background: BACKGROUND,
     })
     const fishRoot = fishLayer(scene).children[0] as Container
-    expect(fishRoot.position.y).toBe(laneYForPlayer("solo") * 1080)
+    expect(fishRoot.position.y).toBe(540)
 
     scene.destroy()
   })

@@ -6,7 +6,7 @@
 //! question/answer/solution data.
 
 use crate::state::Game;
-use razzoozle_engine::scoring::{is_final_stretch, FINAL_STRETCH_MULTIPLIER, MAX_POINTS};
+use razzoozle_engine::scoring::{is_final_stretch, MAX_POINTS};
 use razzoozle_engine::team_vote::compute_team_standings;
 use razzoozle_protocol::experience::{
     ExperiencePayload, PyramidBackground, PyramidItemSpawn, PyramidPayload, PyramidPlayerStatus,
@@ -78,7 +78,6 @@ fn project_teams(
     aggregates: &[TeamAggregate],
     scored_questions_total: i32,
     post_reveal: bool,
-    is_final_stretch: bool,
 ) -> Vec<PyramidTeamState> {
     aggregates
         .iter()
@@ -99,14 +98,7 @@ fn project_teams(
                 // just-resolved confidence delta (so delta can go negative
                 // when a high-stakes wager fails — WP conf-1).
                 let confidence_delta = agg.confidence_result.map(|o| o.delta).unwrap_or(0);
-                // Apply final-stretch multiplier to round_points for delta calculation
-                // to show larger progress in the last questions (R1/R6 compliance)
-                let round_points_adjusted = if is_final_stretch {
-                    (agg.round_points as f64 * FINAL_STRETCH_MULTIPLIER).round() as i32
-                } else {
-                    agg.round_points
-                };
-                let old_score = agg.score - round_points_adjusted;
+                let old_score = agg.score - agg.round_points;
                 let old_confidence = agg.confidence_points - confidence_delta;
                 let old_step = (calculate_step(
                     old_score,
@@ -172,7 +164,10 @@ fn aggregate_teams(game: &Game, post_reveal: bool) -> Vec<TeamAggregate> {
                 .collect();
             let answered_count = members
                 .iter()
-                .filter(|p| answered.contains_key(&p.client_id))
+                .filter(|p| {
+                    answered.contains_key(&p.client_id)
+                        || game.has_skipped_current_question(&p.client_id)
+                })
                 .count() as i32;
 
             let (round_points, correct_members, eligible_members) = if post_reveal {
@@ -235,7 +230,7 @@ fn aggregate_teams(game: &Game, post_reveal: bool) -> Vec<TeamAggregate> {
 /// the room broadcast (`build_pyramid_payload_from_game`) and the
 /// personalized reconnect status (`player_status_for_reconnect`). One
 /// projection, so both callers can never disagree.
-fn build_team_steps(game: &Game) -> Vec<PyramidTeamState> {
+pub(crate) fn build_team_steps(game: &Game) -> Vec<PyramidTeamState> {
     let post_reveal = in_post_reveal_window(&game.engine.phase);
     let scored_questions_total = game
         .engine
@@ -244,12 +239,8 @@ fn build_team_steps(game: &Game) -> Vec<PyramidTeamState> {
         .iter()
         .filter(|q| is_experience_scored_question(q))
         .count() as i32;
-    let is_final = is_final_stretch(
-        game.engine.current_question_index as u32,
-        scored_questions_total as u32,
-    );
     let aggregates = aggregate_teams(game, post_reveal);
-    project_teams(&aggregates, scored_questions_total, post_reveal, is_final)
+    project_teams(&aggregates, scored_questions_total, post_reveal)
 }
 
 /// Current rendered step from the same projection used by Display/reconnect.
@@ -302,7 +293,7 @@ pub fn build_pyramid_payload_from_game(game: &Game) -> ExperiencePayload {
 
 /// True when this game is PyramidClimb experience mode.
 #[inline]
-fn is_pyramid_climb(game: &Game) -> bool {
+pub(crate) fn is_pyramid_climb(game: &Game) -> bool {
     game.selected_modes.experience_mode == Some(ExperienceMode::PyramidClimb)
 }
 
@@ -325,6 +316,20 @@ pub fn player_status_for_reconnect(
         return None;
     }
 
+    Some(player_status_for_steps(
+        game_id,
+        game,
+        player,
+        &build_team_steps(game),
+    ))
+}
+
+pub(crate) fn player_status_for_steps(
+    game_id: &str,
+    game: &Game,
+    player: &Player,
+    team_steps: &[PyramidTeamState],
+) -> PyramidPlayerStatus {
     let team_id = player
         .team_id
         .as_deref()
@@ -332,7 +337,6 @@ pub fn player_status_for_reconnect(
         .filter(|team| !team.is_empty())
         .map(str::to_owned);
 
-    let team_steps = build_team_steps(game);
     let own_team = team_id
         .as_deref()
         .and_then(|tid| team_steps.iter().find(|t| t.team_id == tid));
@@ -364,7 +368,7 @@ pub fn player_status_for_reconnect(
         }
     };
 
-    Some(PyramidPlayerStatus {
+    PyramidPlayerStatus {
         game_id: game_id.to_string(),
         team_id,
         step_count: PYRAMID_STEP_COUNT,
@@ -376,7 +380,7 @@ pub fn player_status_for_reconnect(
         member_count: own_team.map_or(0, |t| t.member_count),
         item_counts,
         target_team_ids,
-    })
+    }
 }
 
 #[cfg(test)]
@@ -410,10 +414,18 @@ mod tests {
     #[test]
     fn pre_reveal_forces_delta_zero_and_omits_last_ratio() {
         let teams = vec![agg("rot", 300, 2, 1, 50, 1, 2)];
-        let out = project_teams(&teams, 10, false, false);
+        let out = project_teams(&teams, 10, false);
         assert_eq!(out[0].delta, 0);
         assert_eq!(out[0].last_ratio, None);
         assert_eq!(out[0].rank, 1);
+    }
+
+    #[test]
+    fn final_stretch_delta_matches_steps_actually_climbed() {
+        let previous = project_teams(&[agg("red", 1300, 1, 1, 0, 1, 1)], 3, false);
+        let current = project_teams(&[agg("red", 2000, 1, 1, 700, 1, 1)], 3, true);
+        assert_eq!((previous[0].step, current[0].step), (4, 6));
+        assert_eq!(current[0].delta, current[0].step - previous[0].step);
     }
 
     #[test]
@@ -421,7 +433,7 @@ mod tests {
         // score 1000 / 1 member / 1 scored Q / MAX_POINTS 1000 → raw=1 → step=9
         // round_points 1000 → old_score 0 → old_step 0 → delta 9
         let teams = vec![agg("rot", 1000, 1, 1, 1000, 1, 1)];
-        let out = project_teams(&teams, 1, true, false);
+        let out = project_teams(&teams, 1, true);
         assert_eq!(out[0].step, PYRAMID_STEP_COUNT);
         assert_eq!(out[0].delta, PYRAMID_STEP_COUNT);
         assert_eq!(out[0].last_ratio, Some(1.0));
@@ -431,28 +443,28 @@ mod tests {
     fn fairness_equal_per_member_average_same_step() {
         // A: 600/2=300, B: 900/3=300 — same avg ⇒ same step
         let teams = vec![agg("a", 600, 2, 0, 0, 0, 0), agg("b", 900, 3, 0, 0, 0, 0)];
-        let out = project_teams(&teams, 10, false, false);
+        let out = project_teams(&teams, 10, false);
         assert_eq!(out[0].step, out[1].step);
     }
 
     #[test]
     fn zero_scored_questions_yields_step_zero() {
         let teams = vec![agg("rot", 9999, 2, 0, 0, 0, 0)];
-        let out = project_teams(&teams, 0, false, false);
+        let out = project_teams(&teams, 0, false);
         assert_eq!(out[0].step, 0);
     }
 
     #[test]
     fn step_clamps_to_step_count() {
         let teams = vec![agg("rot", 1_000_000, 1, 0, 0, 0, 0)];
-        let out = project_teams(&teams, 1, false, false);
+        let out = project_teams(&teams, 1, false);
         assert_eq!(out[0].step, PYRAMID_STEP_COUNT);
     }
 
     #[test]
     fn eligible_zero_last_ratio_is_zero() {
         let teams = vec![agg("rot", 0, 2, 0, 0, 0, 0)];
-        let out = project_teams(&teams, 5, true, false);
+        let out = project_teams(&teams, 5, true);
         assert_eq!(out[0].last_ratio, Some(0.0));
     }
 
@@ -477,7 +489,7 @@ mod tests {
             correct: false,
             delta: -250,
         });
-        let out = project_teams(&[team], 1, true, false);
+        let out = project_teams(&[team], 1, true);
         assert!(
             out[0].delta < 0,
             "expected negative step delta from failed stake, got {}",
@@ -498,7 +510,7 @@ mod tests {
             correct: false,
             delta: -250,
         });
-        let pre_out = project_teams(&[pre], 1, false, false);
+        let pre_out = project_teams(&[pre], 1, false);
         assert_eq!(pre_out[0].confidence_result, None);
         assert_eq!(pre_out[0].delta, 0);
     }
@@ -571,7 +583,7 @@ mod tests {
     fn proportional_step_in_project_teams() {
         // Verify proportional_step is set in project_teams output
         let teams = vec![agg("rot", 7000, 1, 1, 7000, 7, 7)];
-        let out = project_teams(&teams, 7, true, false);
+        let out = project_teams(&teams, 7, true);
         // 7 correct / 7 total * 9 = 9
         assert_eq!(out[0].proportional_step, 9);
     }
@@ -580,7 +592,7 @@ mod tests {
     fn proportional_step_with_partial_correct() {
         // 3 correct in 7 question quiz
         let teams = vec![agg("rot", 3000, 1, 1, 3000, 3, 3)];
-        let out = project_teams(&teams, 7, true, false);
+        let out = project_teams(&teams, 7, true);
         // 3 * 9 / 7 ≈ 3.857, rounds to 4
         assert_eq!(out[0].proportional_step, 4);
     }

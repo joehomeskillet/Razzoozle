@@ -1,9 +1,11 @@
 import * as AlertDialog from "@radix-ui/react-alert-dialog"
 import { EVENTS } from "@razzoozle/common/constants"
+import type { RecapProgress } from "@razzoozle/common/types/game/socket"
 import { STATUS } from "@razzoozle/common/types/game/status"
 import Button from "@razzoozle/web/components/Button"
 import Loader from "@razzoozle/web/components/Loader"
 import { ExperienceDisplay } from "@razzoozle/web/features/game/components/display/ExperienceDisplay"
+import { ExperiencePauseNotice } from "@razzoozle/web/features/game/components/display/ExperiencePauseNotice"
 import GameWrapper from "@razzoozle/web/features/game/components/GameWrapper"
 import {
   useEvent,
@@ -16,12 +18,10 @@ import { useManagerGameSession } from "@razzoozle/web/features/game/hooks/useMan
 import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
 import ExperienceStartWarning from "@razzoozle/web/features/manager/components/configurations/ExperienceStartWarning"
 import { useQuestionStore } from "@razzoozle/web/features/game/stores/question"
-import {
-  MANAGER_SKIP_EVENTS,
-  isKeyOf,
-} from "@razzoozle/web/features/game/utils/constants"
+import { isKeyOf } from "@razzoozle/web/features/game/utils/constants"
+import { MANAGER_SKIP_EVENTS } from "@razzoozle/web/features/game/utils/presenterStates"
 import { createFileRoute, useNavigate, useParams } from "@tanstack/react-router"
-import { useEffect, useRef, useState, type MouseEvent } from "react"
+import { useCallback, useEffect, useRef, useState, type MouseEvent } from "react"
 import toast from "react-hot-toast"
 import { useTranslation } from "react-i18next"
 
@@ -101,7 +101,7 @@ const ManagerGamePage = () => {
   const navigate = useNavigate()
   const { gameId: gameIdParam } = useParams({ from: "/party/manager/$gameId" })
   const { socket } = useSocket()
-  const { sendCommand, sendNow } = useHostCommand()
+  const { ready, sendCommand, sendNow } = useHostCommand()
   const { gameId, reset, setGameId, setAwaitingSync, terminalView } = useManagerStore()
   const { setQuestionStates } = useQuestionStore()
   const { t } = useTranslation()
@@ -122,7 +122,7 @@ const ManagerGamePage = () => {
     return () => { activeGameRef.current = null }
   }, [gameIdParam])
 
-  const { status, CurrentComponent, experienceTransition } =
+  const { status, CurrentComponent, experienceTransition, recapProgress } =
     useManagerGameSession(gameIdParam, {
     requestControl: true,
     // Returning to a running game (browser Forward, "take over") never re-fires
@@ -160,6 +160,19 @@ const ManagerGamePage = () => {
       afterHeldBack(leaveToConsole)
     },
   })
+
+  // Displays follow the card of the final awards. `ready` sends it again on a
+  // new connection.
+  const [shownRecap, setShownRecap] = useState<(RecapProgress & { gameId: string }) | null>(null)
+  const handleRecapProgress = useCallback(
+    (progress: RecapProgress) => setShownRecap({ gameId: gameIdParam, ...progress }),
+    [gameIdParam],
+  )
+  useEffect(() => {
+    if (ready && socket.connected && shownRecap?.gameId === gameIdParam) {
+      socket.emit(EVENTS.DISPLAY.SET_RECAP, shownRecap)
+    }
+  }, [ready, socket, shownRecap, gameIdParam])
 
   // The server refuses a lost session, but also a second window of a host who is
   // still signed in. Only the acknowledgement of GET_CONFIG tells the two apart:
@@ -404,11 +417,20 @@ const ManagerGamePage = () => {
         {status?.name === STATUS.SHOW_ROUND_RECAP ? (
           CurrentComponent && <CurrentComponent data={status.data as never} />
         ) : experienceTransition ? (
-          <ExperienceDisplay data={experienceTransition} />
+          <>
+            <ExperienceDisplay data={experienceTransition} />
+            {status.name === STATUS.PAUSED && (
+              <ExperiencePauseNotice
+                onResume={() => sendCommand(EVENTS.MANAGER.RESUME_GAME, { gameId: gameIdParam })}
+              />
+            )}
+          </>
         ) : (
           CurrentComponent && (
             <CurrentComponent
-              {...(CurrentComponent === Podium ? { stickers: true } : {})}
+              {...(CurrentComponent === Podium
+                ? { stickers: true, recapProgress, onRecapProgress: handleRecapProgress }
+                : {})}
               data={status.data as never}
             />
           )
@@ -445,7 +467,7 @@ const ManagerGamePage = () => {
               restoreManagerFocus(exitOpenerRef.current)
               exitOpenerRef.current = null
             }}
-            className="data-[state=open]:animate-dialog-in data-[state=closed]:animate-dialog-out data-[state=closed]:pointer-events-none! dialog-center fixed z-50 w-[min(90vw,28rem)] rounded-[var(--radius-theme)] border border-hairline bg-surface p-6 text-field-ink shadow-[var(--shadow-flat)]"
+            className="data-[state=open]:animate-dialog-in data-[state=closed]:animate-dialog-out data-[state=closed]:pointer-events-none! dialog-center fixed z-50 w-[min(90vw,37rem)] rounded-[var(--radius-theme)] border border-hairline bg-surface p-6 text-field-ink shadow-[var(--shadow-flat)]"
           >
             <AlertDialog.Title className="text-xl font-bold">
               {t("manager:exit.title", {
@@ -458,7 +480,7 @@ const ManagerGamePage = () => {
                   "Alle Spieler werden benachrichtigt und das Spiel wird beendet.",
               })}
             </AlertDialog.Description>
-            <div className="mt-6 flex flex-wrap justify-end gap-3">
+            <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:justify-end">
               <Button
                 type="button"
                 variant="stage"

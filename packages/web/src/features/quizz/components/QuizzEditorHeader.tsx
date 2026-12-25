@@ -2,6 +2,7 @@ import * as RadixAlertDialog from "@radix-ui/react-alert-dialog"
 import { EVENTS } from "@razzoozle/common/constants"
 import type { Question } from "@razzoozle/common/types/game"
 import { dropEmptyAnswers } from "@razzoozle/common/utils/dropEmptyAnswers"
+import { adoptPendingEntry } from "@razzoozle/web/features/quizz/pendingEntry"
 import { projectQuestionForSave } from "@razzoozle/web/features/quizz/questionTypeTransition"
 import { quizzValidator } from "@razzoozle/common/validators/quizz"
 import Button from "@razzoozle/web/components/Button"
@@ -86,6 +87,7 @@ export interface UnconfirmedCreate {
 }
 
 export const EditorFeedbackContext = createContext<{
+  issue: EditorFieldIssue | null
   setIssue: (issue: EditorFieldIssue | null) => void
   clearDraft: (saved?: boolean) => void
   persistDraft: () => boolean
@@ -93,7 +95,7 @@ export const EditorFeedbackContext = createContext<{
   draftOffered: boolean
   unconfirmedCreate: RefObject<UnconfirmedCreate | null>
 }>({
-  setIssue: () => {}, clearDraft: () => {}, persistDraft: () => false,
+  issue: null, setIssue: () => {}, clearDraft: () => {}, persistDraft: () => false,
   draftVersion: undefined, draftOffered: false, unconfirmedCreate: { current: null },
 })
 
@@ -127,7 +129,7 @@ const answers = (request: SaveRequest, requestId?: string) =>
 const QuizzEditorHeader = ({ templateMode, onCreated, onReload, draftGuard }: QuizzEditorHeaderProps) => {
   const {
     quizzId, updatedAt, subject, setSubject, themeId, setThemeId,
-    questions, setCurrentIndex, isDirty, createSnapshot, markSaved,
+    questions, setCurrentIndex, updateQuestionById, isDirty, createSnapshot, markSaved,
   } = useQuizzEditor()
   const {
     setIssue, clearDraft, persistDraft, draftVersion, draftOffered, unconfirmedCreate,
@@ -292,9 +294,20 @@ const QuizzEditorHeader = ({ templateMode, onCreated, onReload, draftGuard }: Qu
 
     const updating = !!quizzId && mode !== "asNew"
     const resumed = templateMode || updating ? null : unconfirmedCreate.current
-    const snapshot = resumed?.snapshot ?? createSnapshot()
+    // A resumed create repeats exactly what was sent.
+    const entries = resumed ? [] : questions.map(adoptPendingEntry)
+    const refusedIndex = entries.findIndex(({ issue }) => issue)
+    const refused = entries[refusedIndex]?.issue
+    if (refused) {
+      blocker.reset?.()
+      setCurrentIndex(refusedIndex)
+      setIssue({ questionId: questions[refusedIndex].id, path: refused.path, message: t(refused.message) })
+      return
+    }
+    const completed = entries.map(({ question }) => question)
+    const snapshot = resumed?.snapshot ?? createSnapshot(completed)
     const clicked: { subject: string; themeId: string; questions: Question[] } =
-      resumed ? JSON.parse(resumed.snapshot) : { subject, themeId, questions }
+      resumed ? JSON.parse(resumed.snapshot) : { subject, themeId, questions: completed }
     const staleWordsIndex = clicked.questions.findIndex((question) =>
       question.type === "wortarten" &&
       !tokensMatchSentence(question.sentence ?? "", question.tokens ?? []),
@@ -323,6 +336,11 @@ const QuizzEditorHeader = ({ templateMode, onCreated, onReload, draftGuard }: Qu
       } else if (!resumed && path[0] === "questions" && typeof path[1] === "number") {
         const index = path[1]
         const question = questions[index]
+        if ((question.type as string) === "vokabelliste") {
+          setCurrentIndex(index)
+          setIssue({ questionId: question.id, path: ["vokabel"], message: t("quizz:vokabel.createFirst") })
+          return
+        }
         const fieldPath = path.slice(2)
         if (!fieldPath.length) {
           const field = ({
@@ -337,6 +355,17 @@ const QuizzEditorHeader = ({ templateMode, onCreated, onReload, draftGuard }: Qu
         if (fieldPath[0] === "answers" && fieldPath.length === 1) {
           const empty = question.answers?.findIndex((answer) => !answer.trim()) ?? -1
           if (empty >= 0) fieldPath.push(empty)
+        } else if (fieldPath[0] === "answers" && typeof fieldPath[1] === "number") {
+          const rawAnswers = question.answers ?? []
+          const trimmedAnswers = trimmedQuestions[index].answers ?? []
+          if (trimmedAnswers.length !== rawAnswers.length) {
+            let nonEmptySeen = 0
+            const mapped = rawAnswers.findIndex((answer) => {
+              if (answer.trim() === "") return false
+              return nonEmptySeen++ === fieldPath[1]
+            })
+            if (mapped >= 0) fieldPath[1] = mapped
+          }
         }
         setCurrentIndex(index)
         setIssue({ questionId: question.id, path: fieldPath, message: translated })
@@ -386,6 +415,10 @@ const QuizzEditorHeader = ({ templateMode, onCreated, onReload, draftGuard }: Qu
         }
       },
     }
+    // The editor shows what is being saved.
+    completed.forEach((question, index) => {
+      if (question !== questions[index]) updateQuestionById(question.id, question)
+    })
     pending.current = request
     transmit(request)
   }
@@ -475,29 +508,31 @@ const QuizzEditorHeader = ({ templateMode, onCreated, onReload, draftGuard }: Qu
   return (
     <header className="z-20 flex shrink-0 flex-wrap items-start gap-2 border-b border-[var(--line)] bg-[var(--surface-2)] px-2 py-2 sm:gap-4 sm:px-4">
       <h1 className="sr-only">{subject || t("quizz:subjectInputLabel")}</h1>
-      <div className="flex min-w-0 basis-full flex-col lg:flex-1">
-        <Input
-          id={SUBJECT_INPUT_ID}
-          variant="sm"
-          className="min-h-11 w-full lg:max-w-xs"
-          value={subject}
-          onChange={(event) => {
-            setSubject(event.target.value)
-            setSubjectError(null)
-          }}
-          placeholder={t("quizz:titleQuizzPlaceholder")}
-          aria-label={t("quizz:subjectInputLabel")}
-          aria-invalid={subjectError ? true : undefined}
-          aria-describedby={subjectError ? SUBJECT_ERROR_ID : undefined}
-        />
-        {subjectError && (
-          <span id={SUBJECT_ERROR_ID} className="mt-1 text-xs font-semibold text-status-offline-text">
-            {subjectError.message}
-          </span>
-        )}
+      <div className="flex min-w-0 basis-full flex-col lg:flex-1 xl:flex-row xl:items-start xl:gap-4">
+        <div className="min-w-0 xl:w-80">
+          <Input
+            id={SUBJECT_INPUT_ID}
+            variant="sm"
+            className="min-h-11 w-full lg:max-w-xs"
+            value={subject}
+            onChange={(event) => {
+              setSubject(event.target.value)
+              setSubjectError(null)
+            }}
+            placeholder={t("quizz:titleQuizzPlaceholder")}
+            aria-label={t("quizz:subjectInputLabel")}
+            aria-invalid={subjectError ? true : undefined}
+            aria-describedby={subjectError ? SUBJECT_ERROR_ID : undefined}
+          />
+          {subjectError && (
+            <span id={SUBJECT_ERROR_ID} className="mt-1 text-xs font-semibold text-status-offline-text">
+              {subjectError.message}
+            </span>
+          )}
+        </div>
 
         {!templateMode && (
-          <label className="mt-1 flex min-w-0 flex-col gap-1 text-xs font-medium text-[var(--ink-muted)] sm:flex-row sm:items-center">
+          <label className="mt-1 flex min-w-0 flex-col gap-1 text-xs font-medium text-ink-muted sm:flex-row sm:items-center xl:mt-0 xl:shrink-0">
             {t("quizz:themePicker.label")}
             <span className="w-full min-w-0 sm:w-auto sm:max-w-xs">
               <Select
@@ -602,16 +637,16 @@ const QuizzEditorHeader = ({ templateMode, onCreated, onReload, draftGuard }: Qu
                 : saveButton.current
               target?.focus()
             }}
-            className="console-shell fixed dialog-center data-[state=open]:animate-dialog-in data-[state=closed]:animate-dialog-out z-50 w-11/12 max-w-lg rounded-[var(--radius-theme)] bg-surface-4 p-5 shadow-xl"
+            className="console-shell fixed dialog-center data-[state=open]:animate-dialog-in data-[state=closed]:animate-dialog-out z-50 max-h-dvh w-11/12 max-w-xl overflow-y-auto rounded-theme border border-hairline bg-surface p-6 shadow-[var(--shadow-flat)]"
           >
             <RadixAlertDialog.Title className="text-lg font-semibold text-[var(--ink)]">
               {t(dialogTitle)}
             </RadixAlertDialog.Title>
-            <RadixAlertDialog.Description className="mt-2 text-[var(--ink-muted)]">
+            <RadixAlertDialog.Description className="mt-2 max-w-lg text-ink-muted">
               {t(dialogDescription)}
             </RadixAlertDialog.Description>
 
-            <div className="mt-6 flex flex-wrap justify-end gap-2">
+            <div className="mt-6 flex flex-col gap-2 sm:flex-row sm:justify-end">
               <RadixAlertDialog.Cancel asChild>
                 <Button variant="secondary">{t("common:cancel")}</Button>
               </RadixAlertDialog.Cancel>

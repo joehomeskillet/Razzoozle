@@ -1,3 +1,4 @@
+import { hasMinPasswordLength } from "@razzoozle/common/validators/auth"
 import AlertDialog from "@razzoozle/web/components/AlertDialog"
 import Button from "@razzoozle/web/components/Button"
 import BulkActionToolbar from "@razzoozle/web/components/manager/BulkActionToolbar"
@@ -16,7 +17,6 @@ import {
   createUserApi,
   deleteUserApi,
   fetchUsers,
-  parseErrorMessage,
   resetUserPasswordApi,
   toggleUserActiveApi,
 } from "./users/userManagementApi"
@@ -119,13 +119,17 @@ const ConfigUsers = () => {
       toast.error(t("manager:users.invalidInput"))
       return
     }
+    if (!hasMinPasswordLength(password)) {
+      toast.error(t("manager:users.passwordTooShort"))
+      return
+    }
 
     setCreating(true)
     try {
       const response = await createUserApi({ username, password, role })
 
       if (!response.ok) {
-        toast.error((await parseErrorMessage(response)) ?? t("manager:users.createFailed"))
+        toast.error(t(response.status === 409 ? "manager:users.usernameTaken" : "manager:users.createFailed"))
         return
       }
 
@@ -165,12 +169,17 @@ const ConfigUsers = () => {
       toast.error(t("manager:users.passwordRequired"))
       return
     }
+    if (!hasMinPasswordLength(resetNewPassword)) {
+      toast.error(t("manager:users.passwordTooShort"))
+      return
+    }
 
     setResettingPassword(true)
     try {
       const response = await resetUserPasswordApi(targetUser.id, resetNewPassword)
       if (!response.ok) {
-        throw new Error(`status ${response.status}`)
+        toast.error(t(response.status === 400 ? "manager:users.passwordTooShort" : "manager:users.resetFailed"))
+        return
       }
 
       toast.success(t("manager:users.passwordReset"))
@@ -191,7 +200,7 @@ const ConfigUsers = () => {
     try {
       const response = await deleteUserApi(pendingDelete.id)
       if (!response.ok) {
-        toast.error((await parseErrorMessage(response)) ?? t("manager:users.deleteFailed"))
+        toast.error(t("manager:users.deleteFailed"))
         return
       }
 
@@ -199,7 +208,7 @@ const ConfigUsers = () => {
       setPendingDelete(null)
       await loadUsersData()
     } catch {
-      toast.error(t("manager:users.toggleFailed"))
+      toast.error(t("manager:users.deleteFailed"))
     } finally {
       setDeleting(false)
     }

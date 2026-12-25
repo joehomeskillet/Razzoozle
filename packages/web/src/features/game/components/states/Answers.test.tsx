@@ -590,13 +590,27 @@ it.each([undefined, "choice", "confidence", "micro-lesson"] as const)(
     const container = renderChoice({ type })
     const buttons = () => container.querySelectorAll("button")
 
-    for (let tap = 0; tap < 4; tap += 1) {
-      act(() => buttons().at(-1)?.click())
+    const clock = vi.spyOn(Date, "now")
+    const start = Date.now()
+    try {
+      for (let tap = 0; tap < 4; tap += 1) {
+        // Leave time to read the next slide before tapping again.
+        if (type === "micro-lesson") clock.mockReturnValue(start + tap * 500)
+        act(() => buttons().at(-1)?.click())
+      }
+    } finally {
+      clock.mockRestore()
     }
 
     expect(socketEmit.mock.calls.filter(([event]) => event === EVENTS.PLAYER.SELECTED_ANSWER)).toHaveLength(1)
   },
 )
+
+it.each([undefined, []])("lets players complete an old lesson without lines (%s)", (answers) => {
+  const container = renderChoice({ type: "micro-lesson", answers })
+  act(() => byTestId(container, "microlesson-next").click())
+  expect(socketEmit.mock.calls.filter(([event]) => event === EVENTS.PLAYER.SELECTED_ANSWER)).toHaveLength(1)
+})
 
 const setConnected = (isConnected: boolean, page = <Answers data={choiceQuestion} />) => {
   connection.isConnected = isConnected
@@ -676,6 +690,44 @@ const openNextQuestion = () => {
   receive(...status("SELECT_ANSWER"))
 }
 const lostAnswer = { answerKey: 1, questionIndex: 2 }
+
+it("counts a replayed result once across page mounts and counts the next round", () => {
+  installAnswerDom()
+  const stored = new Map<string, string>()
+  vi.stubGlobal("localStorage", {
+    getItem: (key: string) => stored.get(key) ?? null,
+    setItem: (key: string, value: string) => stored.set(key, value),
+  })
+  const result = {
+    correct: true, message: "game:correct", points: 100, myPoints: 100,
+    rank: 1, aheadOfMe: null, achievements: ["speed_demon"],
+  }
+  const count = () => JSON.parse(stored.get("rahoot_achievements") ?? "{}").speed_demon
+  const replay = (current: number) => receive(EVENTS.PLAYER.SUCCESS_RECONNECT, {
+    gameId: "game-1",
+    alreadyAnswered: true,
+    status: { name: "SHOW_RESULT", data: result },
+    player: { username: "Ada", points: 100 },
+    currentQuestion: { current, total: 5 },
+  })
+
+  act(() => activeRoot?.render(<PlayerPage />))
+  replay(3)
+  expect(count()).toBe(1)
+
+  act(() => activeRoot?.render(null))
+  usePlayerStore.getState().reset()
+  useQuestionStore.getState().setQuestionStates(null)
+  useAnswerStore.getState().reset()
+  act(() => activeRoot?.render(<PlayerPage />))
+  replay(3)
+  expect(count()).toBe(1)
+
+  act(() => useQuestionStore.getState().setQuestionStates({ current: 4, total: 5 }))
+  expect(count()).toBe(1)
+  replay(4)
+  expect(count()).toBe(2)
+})
 
 it("shows an answer as sending until the server confirms it, never as saved", () => {
   const container = renderPage()
@@ -1075,7 +1127,7 @@ it("starts a replayed question with the time that is left, before any clock sync
 })
 
 it("renders neither question nor tiles again for ten ticks and ten answers", () => {
-  const container = renderChoice({ totalPlayer: 30 })
+  const container = renderChoice({ totalPlayer: 30, question: "**Welche Stadt?**" })
   const renders = [QuestionStage, ChoiceGrid, ReactMarkdown].map((component) => vi.mocked(component))
   expect(renders.map(({ mock }) => mock.calls.length > 0)).toEqual([true, true, true])
   renders.forEach((spy) => spy.mockClear())
@@ -1091,7 +1143,8 @@ it("renders neither question nor tiles again for ten ticks and ten answers", () 
 })
 
 it("does not parse the question and tile texts again when a tile is tapped", () => {
-  const container = renderChoice()
+  const container = renderChoice({ question: "**Welche Stadt?**", answers: ["Basel", "*Bern*", "Genf"] })
+  expect(ReactMarkdown).toHaveBeenCalled()
   vi.mocked(ReactMarkdown).mockClear()
   act(() => byTestId(container, "answer-btn-1").click())
 
@@ -1103,6 +1156,23 @@ const startedAt = 1_700_000_000_000
 
 const byTestId = (container: DomNode, id: string) =>
   container.querySelectorAll(`[data-testid="${id}"]`)[0]!
+
+it("keeps the submitted sentence chunks intact for the reveal", () => {
+  const container = renderChoice({
+    ...choiceQuestion,
+    type: "sentence-builder",
+    shuffledChunks: ["Der Hund", "spielt"],
+  })
+
+  act(() => byTestId(container, "sentence-chunk-0").click())
+  act(() => byTestId(container, "sentence-chunk-1").click())
+  act(() => byTestId(container, "sentence-submit").click())
+
+  expect(useAnswerStore.getState().submittedChunks).toEqual(["Der Hund", "spielt"])
+  expect(socketEmit).toHaveBeenCalledWith(EVENTS.PLAYER.SELECTED_ANSWER, expect.objectContaining({
+    data: expect.objectContaining({ answerText: "Der Hund spielt" }),
+  }))
+})
 
 it.each([
   {
@@ -1230,6 +1300,34 @@ it("updates the timer on a mounted question replay before COOLDOWN", () => {
   expect(timer()).toBe("8")
 })
 
+it("keeps the normal-mode timer moving offline using the ring deadline", () => {
+  vi.useFakeTimers()
+  try {
+    const question = {
+      ...choiceQuestion,
+      questionStartAtServerMs: startedAt,
+      serverNowMs: startedAt,
+      answerDeadlineAtServerMs: startedAt + 19_050,
+    }
+    const container = renderChoice(question)
+    const timer = () => container.querySelectorAll('[role="timer"]')[0]!.textContent
+
+    setConnected(false, <Answers data={question} />)
+    act(() => vi.advanceTimersByTime(50))
+    expect(timer()).toBe("19")
+    act(() => vi.advanceTimersByTime(2000))
+    expect(timer()).toBe("17")
+    act(() => vi.advanceTimersByTime(25_000))
+    expect(timer()).toBe("0")
+
+    setConnected(true, <Answers data={question} />)
+    receive(EVENTS.GAME.COOLDOWN, 12)
+    expect(timer()).toBe("12")
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
 it("uses the extended deadline for both the seconds and the timer ring", () => {
   const anchors = {
     questionStartAtServerMs: startedAt,
@@ -1311,7 +1409,7 @@ it("keeps the HUD live region mounted and announces only the saved answer", () =
 
 it.each([
   {
-    title: "marks every sequencing card correct when the submitted order matches",
+    title: "shows a single solution when the submitted sequencing order matches",
     placed: ["Aufstehen", "Mittagessen", "Schlafen"],
     states: ["correct", "correct", "correct"],
   },
@@ -1334,11 +1432,12 @@ it.each([
   const sent = socketEmit.mock.calls.at(-1)?.[1] as { data?: { answerText?: string } } | undefined
   expect(sent?.data?.answerText).toBe(JSON.stringify(ids))
 
+  const correct = states.every((state) => state === "correct")
   act(() => activeRoot?.render(
     <Result
       audience="player"
       data={{
-        correct: states.every((state) => state === "correct"),
+        correct,
         message: "game:result",
         points: 100,
         myPoints: 100,
@@ -1351,12 +1450,22 @@ it.each([
     />,
   ))
   const [order] = container.querySelectorAll('[aria-label="game:sequencing.yourOrder"]')
+  if (correct) {
+    expect(order).toBeUndefined()
+    const chips = container.querySelectorAll("[class]").filter((card) =>
+      card.tagName === "DIV" && card.className.split(" ").includes("bg-state-correct"),
+    )
+    expect(chips.map((card) => card.textContent)).toEqual(placed)
+    return
+  }
   const cards = order.children[0].children
-  expect(cards.map((card) => card.textContent)).toEqual(placed.map((label, i) => `${i + 1}.${label}`))
+  expect(cards.map((card) => card.textContent)).toEqual(placed.map(
+    (label, i) => `${i + 1}. ${label}game:reveal.${states[i] === "correct" ? "partCorrect" : "partWrong"}`,
+  ))
   for (const [index, card] of cards.entries()) {
     const opposite = states[index] === "correct" ? "wrong" : "correct"
-    expect(card.className.split(" ")).toContain(`bg-[var(--state-${states[index]})]`)
-    expect(card.className.split(" ")).not.toContain(`bg-[var(--state-${opposite})]`)
+    expect(card.className.split(" ")).toContain(`bg-state-${states[index]}`)
+    expect(card.className.split(" ")).not.toContain(`bg-state-${opposite}`)
   }
 })
 

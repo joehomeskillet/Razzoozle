@@ -76,7 +76,7 @@ export function QuestionEditorSlotOptions({
             placeholder={t(`quizz:${i18nPrefix}.optionPlaceholder`, {
               defaultValue: "Option",
             })}
-            className="min-h-11 min-w-0 flex-1 rounded-lg border border-line bg-surface px-3 text-sm text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
+            className="min-h-11 min-w-0 flex-1 rounded-lg border border-line bg-surface px-3 text-sm text-ink aria-invalid:outline-2 aria-invalid:outline-offset-2 aria-invalid:outline-status-offline-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
             data-testid={`${testIdPrefix}-opt-${idx}`}
           />
           <button

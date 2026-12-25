@@ -8,6 +8,7 @@ use lazy_static::lazy_static;
 use razzoozle_engine::state::GamePhase;
 use razzoozle_protocol::constants;
 use razzoozle_protocol::game::{ExperienceMode, GameUpdateQuestion};
+use razzoozle_protocol::results_display::DisplayPairSuccessPayload;
 use socketioxide::extract::{Data, SocketRef, TryData};
 use socketioxide::SocketIo;
 use std::collections::HashMap;
@@ -64,6 +65,7 @@ fn clamp_name(name: Option<&str>) -> String {
 #[derive(Clone, Debug)]
 struct PairingCode {
     socket_id: String,
+    client_id: String,
     registered_at: u64,
     name: Option<String>,
 }
@@ -94,7 +96,13 @@ impl PairingRegistry {
         }
     }
 
-    fn register_code(&mut self, code: String, socket_id: String, name: Option<String>) {
+    fn register_code(
+        &mut self,
+        code: String,
+        socket_id: String,
+        client_id: String,
+        name: Option<String>,
+    ) {
         let now = get_now_ms();
         self.prune_stale_codes(now);
         self.remove_socket_codes(&socket_id);
@@ -102,6 +110,7 @@ impl PairingRegistry {
             code,
             PairingCode {
                 socket_id,
+                client_id,
                 registered_at: now,
                 name,
             },
@@ -284,20 +293,87 @@ pub(super) fn on_disconnect(socket_id: &str, io: &SocketIo, registry: &Arc<RwLoc
     }
 }
 
+/// Repeat the host's sound switch to a display that has just joined.
+pub(super) fn emit_muted(socket: &SocketRef, game: &Game) {
+    if let Some(muted) = game.display_muted {
+        socket
+            .emit(
+                constants::display::MUTED,
+                &serde_json::json!({ "gameId": game.game_id, "muted": muted }),
+            )
+            .ok();
+    }
+}
+
+/// Displays get no raw status in an experience mode, so a pause would just look
+/// like a scene that stands still. Classic shows its PAUSED status instead.
+fn paused_payload(game: &Game) -> Option<serde_json::Value> {
+    let mode = game.selected_modes.experience_mode?;
+    (mode != ExperienceMode::Classic)
+        .then(|| serde_json::json!({ "gameId": game.game_id, "paused": game.paused }))
+}
+
+/// Tell every display of the game that the host has paused or resumed it.
+pub(super) fn broadcast_paused(io: &SocketIo, game: &Game) {
+    if let Some(payload) = paused_payload(game) {
+        io.to(format!("display:{}", game.game_id))
+            .emit(constants::display::PAUSED, &payload)
+            .ok();
+    }
+}
+
+/// Always the current value: a display may have missed the end of a pause.
+pub(super) fn emit_paused(socket: &SocketRef, game: &Game) {
+    if let Some(payload) = paused_payload(game) {
+        socket.emit(constants::display::PAUSED, &payload).ok();
+    }
+}
+
+fn recap_payload(game: &Game) -> Option<serde_json::Value> {
+    game.display_recap.map(|(step, paused)| {
+        serde_json::json!({ "gameId": game.game_id, "step": step, "paused": paused })
+    })
+}
+
+/// Repeat the current card of the final awards. Send it before the FINISHED
+/// status: the awards start at the card known when they mount.
+pub(super) fn emit_recap(socket: &SocketRef, game: &Game) {
+    if let Some(payload) = recap_payload(game) {
+        socket.emit(constants::display::RECAP, &payload).ok();
+    }
+}
+
+/// Number of award cards in the finale the host has received, 0 before it.
+fn recap_card_count(game: &Game) -> usize {
+    match &game.last_manager_status {
+        Some((razzoozle_protocol::status::Status::Finished, data)) => data
+            .pointer("/recap/superlatives")
+            .and_then(|awards| awards.as_array())
+            .map_or(0, Vec::len),
+        _ => 0,
+    }
+}
+
 /// Late-join hydration (WP-6): send the current game state to a display that has
 /// just joined, by code or by PIN. The display's mount gate waits for a status or
 /// an experience transition; without one it stays on the idle spinner until the
 /// next phase. All modes share the lobby. Once started, experience modes get
 /// the content-free transition.
-fn emit_join_snapshot(socket: &SocketRef, game: &Game) {
+fn emit_join_snapshot(socket: &SocketRef, game: &Game, was_display_member: bool) {
+    emit_muted(socket, game);
+    emit_recap(socket, game);
     match game.selected_modes.experience_mode {
         Some(mode)
             if game.engine.phase != GamePhase::ShowRoom && mode != ExperienceMode::Classic =>
         {
-            let transition = status_emit::build_current_experience_transition(game, mode);
-            socket
-                .emit(constants::experience::TRANSITION, &transition)
-                .ok();
+            for transition in
+                status_emit::reconnect_experience_transitions(game, was_display_member)
+            {
+                socket
+                    .emit(constants::experience::TRANSITION, &transition)
+                    .ok();
+            }
+            emit_paused(socket, game);
             if let Some(completed) =
                 crate::socket::lifecycle::flower_battle_emit::completed_payload(game)
             {
@@ -345,11 +421,40 @@ fn emit_join_snapshot(socket: &SocketRef, game: &Game) {
     }
 }
 
+/// Host rights over the displays of a game. A bare client ID is not enough, not
+/// even for a legacy game.
+fn is_verified_host(
+    game: &Game,
+    payload: &serde_json::Value,
+    client_id: &str,
+    user: Option<&crate::db::users::AuthUser>,
+) -> bool {
+    let has_host_token = payload.get("hostToken").and_then(|v| v.as_str()).is_some();
+    (user.is_some() || has_host_token) && crate::is_game_host(game, payload, client_id, user)
+}
+
+/// The one socket that controls the game, with proof of its host rights.
+fn is_controlling_host(
+    game: &Game,
+    payload: &serde_json::Value,
+    socket: &SocketRef,
+    user: Option<&crate::db::users::AuthUser>,
+) -> bool {
+    let verified = match payload.get("hostToken") {
+        None | Some(serde_json::Value::Null) => user
+            .is_some_and(|user| user.role == "admin" || Some(user.user_id) == game.owner_user_id),
+        Some(token) => token.as_str() == Some(game.host_token.as_str()),
+    };
+    verified && socket.connected() && game.manager_socket_id == socket.id.to_string()
+}
+
+/// `token` lets a display paired by code return on its own (display:reconnect).
 fn attach_display(
     pairing: &mut PairingRegistry,
     socket: &SocketRef,
     game: &Game,
     name: String,
+    token: Option<&str>,
     io: &SocketIo,
     registry: &Arc<RwLock<GameRegistry>>,
 ) -> Result<(), &'static str> {
@@ -363,7 +468,10 @@ fn attach_display(
     }
 
     let game_id = &game.game_id;
-    for room in socket.rooms().unwrap_or_default() {
+    let display_room = format!("display:{game_id}");
+    let rooms = socket.rooms().unwrap_or_default();
+    let was_display_member = rooms.iter().any(|room| room.as_ref() == display_room);
+    for room in rooms {
         if let Some(previous_game) = room
             .strip_prefix("display:")
             .filter(|id| *id != game_id.as_str())
@@ -374,16 +482,17 @@ fn attach_display(
             broadcast_status(io.clone(), registry.clone(), previous_game.to_owned());
         }
     }
-    socket
-        .join([game_id.clone(), format!("display:{game_id}")])
-        .ok();
+    socket.join([game_id.clone(), display_room]).ok();
     pairing.remove_socket_codes(&socket_id);
     pairing.register_display(socket_id, game_id.clone(), name, io, registry);
-    emit_join_snapshot(socket, game);
+    emit_join_snapshot(socket, game, was_display_member);
     socket
         .emit(
             constants::display::PAIR_SUCCESS,
-            &serde_json::json!({ "gameId": game_id }),
+            &DisplayPairSuccessPayload {
+                game_id: game_id.clone(),
+                display_token: token.map(str::to_owned),
+            },
         )
         .ok();
     Ok(())
@@ -419,14 +528,15 @@ pub(crate) async fn resend_join_snapshot(
     registry: &tokio::sync::RwLock<crate::state::GameRegistry>,
     game_id: &str,
 ) -> bool {
-    let Some(game_ref) = registry.read().await.get_game_by_id(game_id) else {
+    let registry = registry.read().await;
+    let Some(game_ref) = registry.get_game_by_id(game_id) else {
         return false;
     };
     let game = game_ref.lock().unwrap();
     let Some(_pairing) = lock_display_pairing(socket, game_id, false) else {
         return false;
     };
-    emit_join_snapshot(socket, &game);
+    emit_join_snapshot(socket, &game, true);
     true
 }
 
@@ -459,6 +569,8 @@ fn emit_pair_error(socket: &SocketRef, error: &str) {
 
 pub fn register(socket: &SocketRef, ctx: HandlerCtx) {
     socket.on(constants::display::REGISTER, {
+        let client_id = ctx.client_id.clone();
+
         move |socket: SocketRef, TryData(data): TryData<serde_json::Value>| {
             let name = data
                 .as_ref()
@@ -472,7 +584,7 @@ pub fn register(socket: &SocketRef, ctx: HandlerCtx) {
                 while pairing.get_code(&code).is_some() {
                     code = generate_code();
                 }
-                pairing.register_code(code.clone(), socket.id.to_string(), name);
+                pairing.register_code(code.clone(), socket.id.to_string(), client_id.clone(), name);
                 socket
                     .emit(
                         constants::display::REGISTERED,
@@ -497,16 +609,15 @@ pub fn register(socket: &SocketRef, ctx: HandlerCtx) {
                 };
 
                 let user = ctx.require_user().await;
-                let Some(game_ref) = ctx.registry.read().await.get_game_by_id(game_id) else {
+                // Held until the display has joined, so the end of the game cannot slip in between.
+                let registry = ctx.registry.read().await;
+                let Some(game_ref) = registry.get_game_by_id(game_id) else {
                     emit_pair_error(&socket, "errors:game.notFound");
                     return;
                 };
-                let game = game_ref.lock().unwrap();
-                // A bare client ID cannot authorize a legacy game's pairing.
-                let has_host_token = payload.get("hostToken").and_then(|v| v.as_str()).is_some();
+                let mut game = game_ref.lock().unwrap();
                 if !socket.connected()
-                    || (user.is_none() && !has_host_token)
-                    || !crate::is_game_host(&game, &payload, &ctx.client_id, user.as_ref())
+                    || !is_verified_host(&game, &payload, &ctx.client_id, user.as_ref())
                 {
                     emit_pair_error(&socket, "errors:display.notManager");
                     return;
@@ -527,11 +638,17 @@ pub fn register(socket: &SocketRef, ctx: HandlerCtx) {
                     return;
                 };
                 let display_name = record.name.unwrap_or_else(|| clamp_name(None));
+                let token = game.add_display_pairing(
+                    record.client_id,
+                    record.socket_id,
+                    display_name.clone(),
+                );
                 if let Err(error) = attach_display(
                     &mut pairing,
                     &display_socket,
                     &game,
                     display_name,
+                    Some(&token),
                     &ctx.io,
                     &ctx.registry,
                 ) {
@@ -572,6 +689,7 @@ pub fn register(socket: &SocketRef, ctx: HandlerCtx) {
     });
 
     socket.on(constants::display::PIN_JOIN, {
+        let ctx = ctx.clone();
         let rate_key = pin_rate_key(socket, &ctx.client_id);
         let ops = SocketOps::of(socket);
 
@@ -586,9 +704,11 @@ pub fn register(socket: &SocketRef, ctx: HandlerCtx) {
                     emit_pair_error(&socket, "errors:game.serverBusy");
                     return;
                 }
+                // Held until the display has joined, as in display:reconnect.
+                let registry = ctx.registry.read().await;
                 let game_ref = match payload.get("pin").and_then(|v| v.as_str()) {
                     Some(pin) if pin.len() == 6 && pin.bytes().all(|b| b.is_ascii_digit()) => {
-                        ctx.registry.read().await.get_game_by_code(pin)
+                        registry.get_game_by_code(pin)
                     }
                     _ => None,
                 };
@@ -615,6 +735,7 @@ pub fn register(socket: &SocketRef, ctx: HandlerCtx) {
                     &socket,
                     game,
                     clamp_name(None),
+                    None,
                     &ctx.io,
                     &ctx.registry,
                 ) {
@@ -622,6 +743,151 @@ pub fn register(socket: &SocketRef, ctx: HandlerCtx) {
                     return;
                 }
                 broadcast_status(ctx.io.clone(), ctx.registry.clone(), game.game_id.clone());
+            });
+        }
+    });
+
+    // A display paired by code returns after a dropped connection or a reload. Its
+    // token opens this one game as a display and never counts as host proof.
+    socket.on(constants::display::RECONNECT, {
+        let ctx = ctx.clone();
+        let ops = SocketOps::of(socket);
+
+        move |socket: SocketRef, Data::<serde_json::Value>(payload)| {
+            let ctx = ctx.clone();
+            ops.spawn(async move {
+                let text = |key| payload.get(key).and_then(|v| v.as_str()).unwrap_or("");
+                let game_id = text("gameId");
+                let registry = ctx.registry.read().await;
+                let Some(game_ref) = registry.get_game_by_id(game_id) else {
+                    emit_pair_error(&socket, "errors:game.notFound");
+                    return;
+                };
+                let mut game = game_ref.lock().unwrap();
+                let Some(known) = game
+                    .display_pairing_mut(text("token"), &ctx.client_id)
+                    .map(|known| known.clone())
+                else {
+                    emit_pair_error(&socket, "errors:display.invalidCode");
+                    return;
+                };
+
+                let mut pairing = PAIRING_REGISTRY.lock().unwrap();
+                if let Err(error) = attach_display(
+                    &mut pairing,
+                    &socket,
+                    &game,
+                    known.name,
+                    None,
+                    &ctx.io,
+                    &ctx.registry,
+                ) {
+                    emit_pair_error(&socket, error);
+                    return;
+                }
+                let socket_id = socket.id.to_string();
+                if known.socket_id != socket_id {
+                    // The server may not have noticed yet that the old one is gone.
+                    if pairing
+                        .displays
+                        .get(&known.socket_id)
+                        .is_some_and(|display| display.game_id == game_id)
+                    {
+                        pairing.remove_display(&known.socket_id);
+                    }
+                    let previous = known.socket_id.parse().ok();
+                    if let Some(previous) = previous.and_then(|sid| ctx.io.get_socket(sid)) {
+                        previous
+                            .leave([game_id.to_owned(), format!("display:{game_id}")])
+                            .ok();
+                    }
+                }
+                if let Some(known) = game.display_pairing_mut(text("token"), &ctx.client_id) {
+                    known.socket_id = socket_id;
+                }
+                broadcast_status(ctx.io.clone(), ctx.registry.clone(), game_id.to_owned());
+            });
+        }
+    });
+
+    socket.on(constants::display::SET_MUTED, {
+        let ctx = ctx.clone();
+        let ops = SocketOps::of(socket);
+
+        move |socket: SocketRef, Data::<serde_json::Value>(payload)| {
+            let ctx = ctx.clone();
+            ops.spawn(async move {
+                let (Some(game_id), Some(muted)) = (
+                    payload.get("gameId").and_then(|v| v.as_str()),
+                    payload.get("muted").and_then(|v| v.as_bool()),
+                ) else {
+                    return;
+                };
+                let user = ctx.require_user().await;
+                let registry = ctx.registry.read().await;
+                let Some(game_ref) = registry.get_game_by_id(game_id) else {
+                    return;
+                };
+                let mut game = game_ref.lock().unwrap();
+                if !is_controlling_host(&game, &payload, &socket, user.as_ref()) {
+                    warn!("display:setMuted denied: gameId={game_id} check=host_socket_or_proof");
+                    return;
+                }
+                if game.display_muted.is_some()
+                    && payload.get("initialize").and_then(|v| v.as_bool()) == Some(true)
+                {
+                    // A second host device takes over the switch as it stands.
+                    emit_muted(&socket, &game);
+                    return;
+                }
+                game.display_muted = Some(muted);
+                ctx.io
+                    .to(format!("display:{game_id}"))
+                    .emit(
+                        constants::display::MUTED,
+                        &serde_json::json!({ "gameId": game_id, "muted": muted }),
+                    )
+                    .ok();
+            });
+        }
+    });
+
+    // The host's card of the final awards. Displays follow it.
+    socket.on(constants::display::SET_RECAP, {
+        let ops = SocketOps::of(socket);
+
+        move |socket: SocketRef, Data::<serde_json::Value>(payload)| {
+            let ctx = ctx.clone();
+            ops.spawn(async move {
+                let (Some(game_id), Some(step), Some(paused)) = (
+                    payload.get("gameId").and_then(|v| v.as_str()),
+                    payload.get("step").and_then(|v| v.as_u64()),
+                    payload.get("paused").and_then(|v| v.as_bool()),
+                ) else {
+                    return;
+                };
+                let user = ctx.require_user().await;
+                let registry = ctx.registry.read().await;
+                let Some(game_ref) = registry.get_game_by_id(game_id) else {
+                    return;
+                };
+                let mut game = game_ref.lock().unwrap();
+                if !is_controlling_host(&game, &payload, &socket, user.as_ref()) {
+                    warn!("display:setRecap denied: gameId={game_id} check=host_socket_or_proof");
+                    return;
+                }
+                let cards = recap_card_count(&game) as u64;
+                if cards == 0 {
+                    return;
+                }
+                // After the cards come the final cue and then the podium.
+                game.display_recap = Some((step.min(cards + 1), paused));
+                if let Some(payload) = recap_payload(&game) {
+                    ctx.io
+                        .to(format!("display:{game_id}"))
+                        .emit(constants::display::RECAP, &payload)
+                        .ok();
+                }
             });
         }
     });
@@ -780,6 +1046,45 @@ mod tests {
             }
         }
 
+        /// Register one socket's display handlers as the browser `client_id`.
+        fn register_as(&self, index: usize, client_id: &str) {
+            register(
+                &self.sockets[index],
+                HandlerCtx {
+                    registry: self.registry.clone(),
+                    io: self.io.clone(),
+                    client_id: client_id.into(),
+                    db_pool: None,
+                    session_token: None,
+                    satellite_token: None,
+                    user_cache: Arc::new(RwLock::new(None)),
+                },
+            );
+        }
+
+        async fn reconnect_display(
+            &self,
+            index: usize,
+            game_id: &str,
+            token: &str,
+        ) -> Vec<(String, serde_json::Value)> {
+            self.clients[index]
+                .emit(
+                    constants::display::RECONNECT,
+                    json!({ "gameId": game_id, "token": token }),
+                )
+                .await;
+            self.events_so_far(index).await
+        }
+
+        /// Everything the socket was sent up to now. The handlers answer from a
+        /// task, so give them a moment first.
+        async fn events_so_far(&self, index: usize) -> Vec<(String, serde_json::Value)> {
+            tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+            self.sockets[index].emit("test:sentinel", &true).unwrap();
+            wait_for(&self.clients[index], "test:sentinel").await
+        }
+
         async fn join_by_pin(&self, index: usize) {
             self.clients[index]
                 .emit(
@@ -805,9 +1110,13 @@ mod tests {
     #[test]
     fn registering_a_new_code_retires_the_previous_one_for_that_socket() {
         let mut pairing = PairingRegistry::new();
-        pairing.register_code("AAAAAA".into(), "first-display".into(), None);
-        pairing.register_code("BBBBBB".into(), "other-display".into(), None);
-        pairing.register_code("CCCCCC".into(), "first-display".into(), None);
+        for (code, socket_id) in [
+            ("AAAAAA", "first-display"),
+            ("BBBBBB", "other-display"),
+            ("CCCCCC", "first-display"),
+        ] {
+            pairing.register_code(code.into(), socket_id.into(), "client".into(), None);
+        }
 
         assert!(pairing.get_code("AAAAAA").is_none());
         assert!(pairing.get_code("BBBBBB").is_some());
@@ -827,6 +1136,493 @@ mod tests {
         fixture.join_by_pin(1).await;
 
         assert!(PAIRING_REGISTRY.lock().unwrap().get_code(code).is_none());
+    }
+
+    #[tokio::test]
+    async fn rf8_code_pairing_and_reconnect_replay_resolution() {
+        for (auto, paused) in [(false, false), (false, true), (true, false), (true, true)] {
+            let fixture = DisplayFixture::new(3, false).await;
+            fixture.register_as(1, "rf8-beamer");
+            fixture.register_as(2, "rf8-beamer");
+            let game_ref = fixture
+                .registry
+                .read()
+                .await
+                .get_game_by_id(&fixture.game_id)
+                .unwrap();
+            {
+                let mut game = game_ref.lock().unwrap();
+                game.selected_modes.experience_mode = Some(ExperienceMode::PyramidClimb);
+                game.engine.phase = GamePhase::ShowResult;
+                game.auto_mode = auto;
+                game.paused = paused;
+                let status = crate::socket::reveal_helpers::build_manager_show_responses(&game);
+                game.record_last_manager_status(&status);
+            }
+            crate::socket::status_emit::emit_post_reveal_resolution(
+                &fixture.io,
+                &game_ref,
+                &fixture.game_id,
+            );
+            let display = &fixture.clients[1];
+            display.emit(constants::display::REGISTER, json!({})).await;
+            let registered = wait_for(display, constants::display::REGISTERED).await;
+            let code = &payload(&registered, constants::display::REGISTERED).unwrap()["code"];
+            fixture.clients[0]
+                .emit(
+                    constants::display::PAIR,
+                    json!({
+                        "code": code, "gameId": fixture.game_id, "hostToken": fixture.host_token
+                    }),
+                )
+                .await;
+            let paired = wait_for(display, constants::display::PAIR_SUCCESS).await;
+            let token = payload(&paired, constants::display::PAIR_SUCCESS).unwrap()["displayToken"]
+                .as_str()
+                .unwrap();
+            let rejoined = fixture.reconnect_display(2, &fixture.game_id, token).await;
+            for events in [&paired, &rejoined] {
+                let phases: Vec<_> = events
+                    .iter()
+                    .filter(|(event, _)| event == constants::experience::TRANSITION)
+                    .map(|(_, data)| data["phase"].as_str().unwrap())
+                    .collect();
+                assert_eq!(
+                    phases,
+                    ["answers_locked", "resolution"],
+                    "auto={auto} paused={paused}"
+                );
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn code_paired_display_returns_with_its_token_and_gains_no_host_rights() {
+        let fixture = DisplayFixture::new(5, false).await;
+        for (index, client_id) in [(1, "beamer"), (2, "beamer"), (3, "stranger"), (4, "beamer")] {
+            fixture.register_as(index, client_id);
+        }
+        let (other_game, ..) = fixture
+            .registry
+            .write()
+            .await
+            .create_game(
+                "other-host".into(),
+                Some("quiz".into()),
+                "other-client".into(),
+                Some(2),
+                false,
+                json!({ "enabled": false }),
+                None,
+            )
+            .unwrap();
+
+        fixture.clients[1]
+            .emit(constants::display::REGISTER, json!({ "name": "Aula" }))
+            .await;
+        let registered = wait_for(&fixture.clients[1], constants::display::REGISTERED).await;
+        let code = &payload(&registered, constants::display::REGISTERED).unwrap()["code"];
+        fixture.clients[0]
+            .emit(
+                constants::display::PAIR,
+                json!({ "code": code, "gameId": fixture.game_id, "hostToken": fixture.host_token }),
+            )
+            .await;
+        let paired = wait_for(&fixture.clients[1], constants::display::PAIR_SUCCESS).await;
+        let token = payload(&paired, constants::display::PAIR_SUCCESS).unwrap()["displayToken"]
+            .as_str()
+            .expect("the display gets a token")
+            .to_owned();
+        assert!(token.len() >= 32);
+        assert_ne!(token, fixture.host_token);
+        // Only the display learns it. The server keeps a hash.
+        let host = wait_for(&fixture.clients[0], constants::display::PAIR_SUCCESS).await;
+        assert_eq!(
+            payload(&host, constants::display::PAIR_SUCCESS),
+            Some(&json!({ "gameId": fixture.game_id }))
+        );
+        let game_ref = fixture
+            .registry
+            .read()
+            .await
+            .get_game_by_id(&fixture.game_id)
+            .unwrap();
+        assert!(!format!("{:?}", game_ref.lock().unwrap().display_pairings).contains(&token));
+
+        for (index, game_id, token) in [
+            (3, &fixture.game_id, token.as_str()),
+            (2, &other_game, token.as_str()),
+            (2, &fixture.game_id, fixture.game_id.as_str()),
+            (2, &fixture.game_id, ""),
+        ] {
+            let refused = fixture.reconnect_display(index, game_id, token).await;
+            assert_eq!(refused.len(), 2, "{refused:?}");
+            assert_eq!(refused[0].0, constants::display::PAIR_ERROR);
+            assert!(fixture.sockets[index].rooms().unwrap().is_empty());
+        }
+
+        let displays = || {
+            PAIRING_REGISTRY
+                .lock()
+                .unwrap()
+                .get_displays_by_game(&fixture.game_id)
+                .map(|display| (display.socket_id.clone(), display.name.clone()))
+                .collect::<Vec<_>>()
+        };
+        // The dropped connection may still be open on the server; the second
+        // outage uses the same token again.
+        for index in [2, 4] {
+            let back = fixture
+                .reconnect_display(index, &fixture.game_id, &token)
+                .await;
+            assert_eq!(
+                payload(&back, constants::game::STATUS).unwrap()["name"],
+                "SHOW_ROOM"
+            );
+            assert_eq!(
+                payload(&back, constants::display::PAIR_SUCCESS),
+                Some(&json!({ "gameId": fixture.game_id }))
+            );
+            let socket_id = fixture.sockets[index].id.to_string();
+            assert_eq!(displays(), vec![(socket_id.clone(), "Aula".to_string())]);
+            assert!(fixture.sockets[1].rooms().unwrap().is_empty());
+            assert_eq!(
+                socket_role::role_of(&socket_id),
+                Some(socket_role::VerifiedRole::Display)
+            );
+            if index == 2 {
+                on_disconnect(&socket_id, &fixture.io, &fixture.registry);
+                assert!(displays().is_empty());
+            }
+        }
+
+        // The token opens the display, never the controls.
+        fixture.clients[4]
+            .emit(
+                constants::display::PAIR,
+                json!({ "code": "AAAAAA", "gameId": fixture.game_id, "hostToken": token }),
+            )
+            .await;
+        let denied = wait_for(&fixture.clients[4], constants::display::PAIR_ERROR).await;
+        assert_eq!(
+            payload(&denied, constants::display::PAIR_ERROR),
+            Some(&json!("errors:display.notManager"))
+        );
+
+        assert!(fixture.registry.write().await.remove_game(&fixture.game_id));
+        let ended = fixture.reconnect_display(4, &fixture.game_id, &token).await;
+        assert_eq!(
+            payload(&ended, constants::display::PAIR_ERROR),
+            Some(&json!("errors:game.notFound"))
+        );
+    }
+
+    #[tokio::test]
+    async fn host_sound_switch_reaches_present_and_later_displays() {
+        let fixture = DisplayFixture::new(4, false).await;
+        register(
+            &fixture.sockets[1],
+            HandlerCtx {
+                registry: fixture.registry.clone(),
+                io: fixture.io.clone(),
+                client_id: "beamer".into(),
+                db_pool: None,
+                session_token: Some(crate::socket::p1_test_session(1, "user")),
+                satellite_token: None,
+                user_cache: Arc::new(RwLock::new(None)),
+            },
+        );
+        fixture.join_by_pin(1).await;
+        let muted = |events: &[(String, serde_json::Value)]| {
+            payload(events, constants::display::MUTED).and_then(|data| data["muted"].as_bool())
+        };
+
+        // Neither a stranger nor the display itself may switch it.
+        for index in [1, 3] {
+            fixture.clients[index]
+                .emit(
+                    constants::display::SET_MUTED,
+                    json!({ "gameId": fixture.game_id, "muted": true }),
+                )
+                .await;
+        }
+        assert_eq!(muted(&fixture.events_so_far(1).await), None);
+
+        let switch = |muted: bool| {
+            fixture.clients[0].emit(
+                constants::display::SET_MUTED,
+                json!({
+                    "gameId": fixture.game_id, "muted": muted, "hostToken": fixture.host_token
+                }),
+            )
+        };
+        switch(true).await;
+        assert_eq!(muted(&fixture.events_so_far(1).await), Some(true));
+
+        fixture.clients[2]
+            .emit(
+                constants::display::PIN_JOIN,
+                json!({ "pin": fixture.pin, "gameId": fixture.game_id }),
+            )
+            .await;
+        assert_eq!(muted(&fixture.events_so_far(2).await), Some(true));
+
+        switch(false).await;
+        for index in [1, 2] {
+            assert_eq!(muted(&fixture.events_so_far(index).await), Some(false));
+        }
+
+        // A legacy game's matching browser ID does not establish ownership.
+        fixture
+            .registry
+            .read()
+            .await
+            .get_game_by_id(&fixture.game_id)
+            .unwrap()
+            .lock()
+            .unwrap()
+            .owner_user_id = None;
+        register(
+            &fixture.sockets[0],
+            HandlerCtx {
+                registry: fixture.registry.clone(),
+                io: fixture.io.clone(),
+                client_id: "host-client".into(),
+                db_pool: None,
+                session_token: Some(crate::socket::p1_test_session(1, "user")),
+                satellite_token: None,
+                user_cache: Arc::new(RwLock::new(None)),
+            },
+        );
+        fixture.clients[0]
+            .emit(constants::display::SET_MUTED, json!({ "gameId": fixture.game_id, "muted": true }))
+            .await;
+        assert_eq!(muted(&fixture.events_so_far(1).await), None);
+        switch(true).await;
+        assert_eq!(muted(&fixture.events_so_far(1).await), Some(true));
+    }
+
+    #[tokio::test]
+    async fn host_sound_initializer_only_sets_an_unset_value() {
+        let fixture = DisplayFixture::new(2, false).await;
+        fixture.join_by_pin(1).await;
+        let initialize = |muted| {
+            fixture.clients[0].emit(
+                constants::display::SET_MUTED,
+                json!({
+                    "gameId": fixture.game_id, "muted": muted, "hostToken": fixture.host_token,
+                    "initialize": true,
+                }),
+            )
+        };
+
+        initialize(true).await;
+        let events = fixture.events_so_far(1).await;
+        assert_eq!(
+            payload(&events, constants::display::MUTED).unwrap()["muted"],
+            true
+        );
+
+        initialize(false).await;
+        let events = fixture.events_so_far(1).await;
+        assert!(payload(&events, constants::display::MUTED).is_none());
+        // The host's switch follows the stored value.
+        let events = fixture.events_so_far(0).await;
+        assert_eq!(
+            payload(&events, constants::display::MUTED),
+            Some(&json!({ "gameId": fixture.game_id, "muted": true }))
+        );
+        let game = fixture
+            .registry
+            .read()
+            .await
+            .get_game_by_id(&fixture.game_id)
+            .unwrap();
+        assert_eq!(game.lock().unwrap().display_muted, Some(true));
+    }
+
+    #[tokio::test]
+    async fn pause_of_an_experience_mode_reaches_joining_displays_without_content() {
+        let fixture = DisplayFixture::new(4, false).await;
+        fixture.register_as(3, "beamer");
+        let game_ref = fixture
+            .registry
+            .read()
+            .await
+            .get_game_by_id(&fixture.game_id)
+            .unwrap();
+        let token = {
+            let mut game = game_ref.lock().unwrap();
+            game.engine.phase = GamePhase::ShowQuestion;
+            game.selected_modes.experience_mode = Some(ExperienceMode::PyramidClimb);
+            game.paused = true;
+            game.add_display_pairing("beamer".into(), "old-socket".into(), "Hall".into())
+        };
+        let expected = |paused: bool| json!({ "gameId": fixture.game_id, "paused": paused });
+        let paused = |events: &[(String, serde_json::Value)]| {
+            assert!(payload(events, constants::game::STATUS).is_none());
+            payload(events, constants::display::PAUSED).cloned()
+        };
+
+        let join = json!({ "pin": fixture.pin, "gameId": fixture.game_id });
+        fixture.clients[1]
+            .emit(constants::display::PIN_JOIN, join.clone())
+            .await;
+        assert_eq!(
+            paused(&fixture.events_so_far(1).await),
+            Some(expected(true))
+        );
+        let back = fixture.reconnect_display(3, &fixture.game_id, &token).await;
+        assert_eq!(paused(&back), Some(expected(true)));
+
+        // The kiosk with a satellite token comes back through manager:reconnect.
+        status_emit::complete_manager_reconnect(&fixture.sockets[2], &game_ref, false, false);
+        let kiosk = fixture.events_so_far(2).await;
+        assert_eq!(
+            payload(&kiosk, constants::display::PAUSED),
+            Some(&expected(true))
+        );
+
+        // A display that missed the end of the pause learns about it.
+        game_ref.lock().unwrap().paused = false;
+        fixture.clients[1]
+            .emit(constants::display::PIN_JOIN, join)
+            .await;
+        assert_eq!(
+            paused(&fixture.events_so_far(1).await),
+            Some(expected(false))
+        );
+    }
+
+    #[tokio::test]
+    async fn displays_and_a_returning_host_get_the_card_of_the_final_awards() {
+        use razzoozle_protocol::status::Status;
+
+        let fixture = DisplayFixture::new(4, false).await;
+        fixture.join_by_pin(1).await;
+        let game_ref = fixture
+            .registry
+            .read()
+            .await
+            .get_game_by_id(&fixture.game_id)
+            .unwrap();
+        let recap = |events: &[(String, serde_json::Value)]| {
+            payload(events, constants::display::RECAP).map(|data| {
+                assert_eq!(data["gameId"], fixture.game_id);
+                (data["step"].as_u64().unwrap(), data["paused"] == true)
+            })
+        };
+        let report = |index: usize, step: serde_json::Value, token: &str| {
+            fixture.clients[index].emit(
+                constants::display::SET_RECAP,
+                json!({
+                    "gameId": fixture.game_id, "step": step, "paused": true, "hostToken": token
+                }),
+            )
+        };
+
+        // There is nothing to follow before the finale.
+        report(0, json!(1), &fixture.host_token).await;
+        assert_eq!(recap(&fixture.events_so_far(1).await), None);
+        {
+            let mut game = game_ref.lock().unwrap();
+            game.engine.phase = GamePhase::Finished;
+            game.finish_broadcast_done = true;
+            game.last_manager_status = Some((
+                Status::Finished,
+                json!({ "subject": "Quiz", "top": [], "recap": { "superlatives": [
+                    { "key": "fastest_finger", "winnerName": "Ada", "value": 1200 },
+                    { "key": "most_correct", "winnerName": "Bo", "value": 2 }
+                ] } }),
+            ));
+        }
+
+        // Neither another device with the token nor the host's without it.
+        report(3, json!(1), &fixture.host_token).await;
+        report(0, json!(1), "wrong").await;
+        report(0, json!(-1), &fixture.host_token).await;
+        assert_eq!(recap(&fixture.events_so_far(1).await), None);
+
+        report(0, json!(1), &fixture.host_token).await;
+        assert_eq!(recap(&fixture.events_so_far(1).await), Some((1, true)));
+        report(0, json!(4_000_000_000_u64), &fixture.host_token).await;
+        assert_eq!(recap(&fixture.events_so_far(1).await), Some((3, true)));
+
+        // The card comes before the status that mounts the awards.
+        let before = |events: &[(String, serde_json::Value)], status: &str| {
+            let at = |event: &str| events.iter().position(|(name, _)| name == event).unwrap();
+            at(constants::display::RECAP) < at(status)
+        };
+        fixture.clients[2]
+            .emit(
+                constants::display::PIN_JOIN,
+                json!({ "pin": fixture.pin, "gameId": fixture.game_id }),
+            )
+            .await;
+        let joined = fixture.events_so_far(2).await;
+        assert_eq!(recap(&joined), Some((3, true)));
+        assert!(before(&joined, constants::game::STATUS));
+
+        status_emit::complete_manager_reconnect(&fixture.sockets[3], &game_ref, true, true);
+        let host = fixture.events_so_far(3).await;
+        assert_eq!(recap(&host), Some((3, true)));
+        assert!(before(&host, constants::manager::SUCCESS_RECONNECT));
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn reconnect_attaches_before_an_overlapping_game_removal() {
+        let fixture = DisplayFixture::new(2, false).await;
+        fixture.register_as(1, "beamer");
+        let game_ref = fixture
+            .registry
+            .read()
+            .await
+            .get_game_by_id(&fixture.game_id)
+            .unwrap();
+        let token = game_ref.lock().unwrap().add_display_pairing(
+            "beamer".into(),
+            "old-socket".into(),
+            "Hall".into(),
+        );
+
+        // Pause reconnect after token validation but before its room join.
+        let (ready, locked) = tokio::sync::oneshot::channel();
+        let (release, released) = tokio::sync::oneshot::channel();
+        let hold_pairing = tokio::task::spawn_blocking(move || {
+            let _pairing = PAIRING_REGISTRY.lock().unwrap();
+            ready.send(()).unwrap();
+            let _ = released.blocking_recv();
+        });
+        locked.await.unwrap();
+        fixture.clients[1]
+            .emit(
+                constants::display::RECONNECT,
+                json!({ "gameId": fixture.game_id, "token": token }),
+            )
+            .await;
+        let reached_pairing = tokio::time::timeout(std::time::Duration::from_secs(2), async {
+            while game_ref.try_lock().is_ok() {
+                tokio::task::yield_now().await;
+            }
+        })
+        .await;
+        let can_remove_during_attach = fixture.registry.try_write().is_ok();
+        release.send(()).unwrap();
+        hold_pairing.await.unwrap();
+        reached_pairing.expect("reconnect never reached the room join");
+        assert!(
+            !can_remove_during_attach,
+            "registry can remove the game during reconnect"
+        );
+
+        crate::socket::manager::games_list::remove_game_and_reset(
+            &fixture.registry,
+            &fixture.io,
+            &fixture.game_id,
+        )
+        .await;
+        let events = wait_for(&fixture.clients[1], constants::game::RESET).await;
+        assert!(payload(&events, constants::display::PAIR_SUCCESS).is_some());
     }
 
     #[tokio::test]

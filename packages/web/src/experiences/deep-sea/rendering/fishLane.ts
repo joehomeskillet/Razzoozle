@@ -1,8 +1,6 @@
 /**
- * Hybrid position model (design §3, Groq-checked): stable lane Y per player
- * (seeded from playerId — reconnect-stable), X = normalized progress.
+ * Stable lane Y per player (sorted by playerId), X = normalized progress.
  */
-import { createSeededRandom } from "../../_core/random"
 
 /** FNV-1a 32-bit over the playerId — stable numeric seed. */
 export function laneSeed(playerId: string): number {
@@ -14,17 +12,36 @@ export function laneSeed(playerId: string): number {
   return hash >>> 0
 }
 
-/** Lane band: fraction of the playfield height [0.18, 0.82] to keep clear of HUD safe zones. */
-export const LANE_BAND_MIN = 0.18
+/** Allow room above the first fish for its label, the standings and the host toolbar. */
+export const LANE_BAND_MIN = 0.26
 export const LANE_BAND_MAX = 0.82
+/**
+ * A display has no toolbar and puts the name beside the fish. Its lanes keep
+ * this distance (logical px) to the standings and the timer, for half a fish
+ * and its sway. At 16:9 that leaves 25 lanes the height of a name.
+ */
+export const DISPLAY_LANE_CLEARANCE = 22
+/** Timer and counters at the bottom of a display, in CSS px at a 16px root font. */
+export const DISPLAY_BOTTOM_HUD = 70
 
 /**
- * Deterministic lane Y (fraction of logical height) for a player.
- * Same playerId -> same lane, independent of joining order.
+ * Stable lanes until the roster changes. Stagger the crowded starting line only.
+ * Four columns keep a class of 30 clear of each other's names. A display has the
+ * name beside the fish, where a fourth column would take the place of names.
  */
-export function laneYForPlayer(playerId: string): number {
-  const rng = createSeededRandom(laneSeed(playerId))
-  return LANE_BAND_MIN + rng.next() * (LANE_BAND_MAX - LANE_BAND_MIN)
+export function fishLanes(
+  ids: Set<string>,
+  bandMin = LANE_BAND_MIN,
+  bandMax = LANE_BAND_MAX,
+  maxColumns = 4,
+) {
+  const columns = Math.min(maxColumns, Math.ceil(ids.size / 8))
+  return new Map([...ids].sort().map((id, index) => {
+    const y = ids.size === 1
+      ? 0.5
+      : bandMin + (index / (ids.size - 1)) * (bandMax - bandMin)
+    return [id, { y, startOffset: (index % columns) * 240 }]
+  }))
 }
 
 /** X position (logical px) for a progress value on a 1920-wide field with margins. */

@@ -22,6 +22,8 @@ pub enum PasswordError {
     Failed(String),
 }
 
+pub const USERNAME_TAKEN: &str = "Username already taken";
+
 impl From<String> for PasswordError {
     fn from(error: String) -> Self {
         Self::Failed(error)
@@ -113,17 +115,20 @@ pub async fn create_user(
     let result = sqlx::query_as::<_, (i64,)>(
         "INSERT INTO users (username, password_hash, role, active, created_at, submit_token) \
          VALUES ($1, $2, $3, true, now(), $4) \
+         ON CONFLICT (username) DO NOTHING \
          RETURNING id",
     )
     .bind(username)
     .bind(&password_hash)
     .bind(role)
     .bind(&submit_token)
-    .fetch_one(pool)
+    .fetch_optional(pool)
     .await
     .map_err(|e| e.to_string())?;
 
-    Ok(result.0)
+    result
+        .map(|(id,)| id)
+        .ok_or_else(|| PasswordError::Failed(USERNAME_TAKEN.to_string()))
 }
 
 /// Resolve the owner user id for a public submit token.
@@ -242,25 +247,38 @@ pub async fn mint_session(
     Ok(token)
 }
 
+pub(crate) enum OpenSession {
+    Created { token: String, role: String },
+    CredentialsChanged,
+    AtCapacity,
+}
+
 /// Login: mint a session and apply the session cap, both or neither. Of the valid
 /// sessions, those in `leading` stay first, then the new one, then by last use.
 /// A disconnected host (`away`) wins only a tie in last use.
-/// `None`: sessions that lead a game hold every place, so nothing was changed.
+/// `AtCapacity`: sessions that lead a game hold every place, so nothing was changed.
 /// Call it with the account's write guard to protect the hosting sessions.
-pub async fn open_session(
+pub(crate) async fn open_session(
     pool: &PgPool,
     user_id: i64,
+    verified_hash: &str,
     ttl_days: i64,
     leading: &[String],
     away: &[String],
-) -> Result<Option<String>, String> {
+) -> Result<OpenSession, String> {
     let mut tx = pool.begin().await.map_err(|e| e.to_string())?;
     // Serialize mint and eviction at the database too, including across processes.
-    sqlx::query_scalar::<_, i64>("SELECT id FROM users WHERE id = $1 FOR NO KEY UPDATE")
-        .bind(user_id)
-        .fetch_one(&mut *tx)
-        .await
-        .map_err(|e| e.to_string())?;
+    let role = sqlx::query_scalar::<_, String>(
+        "SELECT role FROM users WHERE id = $1 AND active AND password_hash = $2 FOR NO KEY UPDATE",
+    )
+    .bind(user_id)
+    .bind(verified_hash)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(|e| e.to_string())?;
+    let Some(role) = role else {
+        return Ok(OpenSession::CredentialsChanged);
+    };
     let token = mint_session(&mut *tx, user_id, ttl_days).await?;
     let token_hash = hash_token(&token);
     let dropped: Vec<String> = sqlx::query_scalar(
@@ -283,10 +301,10 @@ pub async fn open_session(
     if dropped.contains(&token_hash) {
         // Dropping the transaction would roll back too, but only later.
         tx.rollback().await.map_err(|e| e.to_string())?;
-        return Ok(None);
+        return Ok(OpenSession::AtCapacity);
     }
     tx.commit().await.map_err(|e| e.to_string())?;
-    Ok(Some(token))
+    Ok(OpenSession::Created { token, role })
 }
 
 /// Retrieve a user by session token. Returns AuthUser if token is valid and not expired.
@@ -889,13 +907,19 @@ pub async fn delete_user_guarded(
 /// making the request is preserved so the caller isn't logged out by their own
 /// password change. When None (admin reset), all existing sessions are revoked.
 ///
-/// Returns Ok(()) on success (transaction committed), Err on failure (rolled back).
+/// `verified_hash` is the hash the caller checked the current password against.
+/// The password only changes while that hash is still stored, so a self-service
+/// change cannot overwrite an admin reset that was committed in between.
+///
+/// Returns Ok(true) on success (transaction committed), Ok(false) when
+/// `verified_hash` is outdated (nothing changed), Err on failure (rolled back).
 pub async fn set_password_and_revoke(
     pool: &PgPool,
     user_id: i64,
     new_password: &str,
     keep_token: Option<&str>,
-) -> Result<(), PasswordError> {
+    verified_hash: Option<&str>,
+) -> Result<bool, PasswordError> {
     // Hash password using argon2 (same pattern as set_password and create_user).
     let password_hash = hash_password(new_password).await?;
 
@@ -906,12 +930,20 @@ pub async fn set_password_and_revoke(
         .map_err(|e| format!("Failed to begin transaction: {}", e))?;
 
     // Update password_hash for the user
-    sqlx::query("UPDATE users SET password_hash = $1 WHERE id = $2")
-        .bind(&password_hash)
-        .bind(user_id)
-        .execute(&mut *tx)
-        .await
-        .map_err(|e| format!("Failed to update password: {}", e))?;
+    let updated = sqlx::query(
+        "UPDATE users SET password_hash = $1 \
+         WHERE id = $2 AND ($3::text IS NULL OR password_hash = $3)",
+    )
+    .bind(&password_hash)
+    .bind(user_id)
+    .bind(verified_hash)
+    .execute(&mut *tx)
+    .await
+    .map_err(|e| format!("Failed to update password: {}", e))?;
+    if verified_hash.is_some() && updated.rows_affected() == 0 {
+        // Dropping the transaction rolls it back.
+        return Ok(false);
+    }
 
     // Revoke sessions (keeping one if specified)
     match keep_token {
@@ -938,7 +970,7 @@ pub async fn set_password_and_revoke(
         .await
         .map_err(|e| format!("Failed to commit transaction: {}", e))?;
 
-    Ok(())
+    Ok(true)
 }
 /// Bootstrap the admin user if the database is empty and env vars are set.
 /// Checks count_users() == 0; if true and BOOTSTRAP_ADMIN_USER and BOOTSTRAP_ADMIN_PASSWORD

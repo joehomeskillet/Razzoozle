@@ -15,7 +15,7 @@ describe("ConfidenceSelector Component (Issue #469 / SDD #469)", () => {
     )
 
     expect(html).toContain("Wie sicher bist du?")
-    expect(html).toContain("100% Sicher")
+    expect(html).toContain("100% sicher")
     expect(html).toContain("Unsicher")
     expect(html).toContain("Geraten")
   })

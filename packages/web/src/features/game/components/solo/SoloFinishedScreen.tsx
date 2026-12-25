@@ -1,3 +1,4 @@
+import clsx from "clsx"
 import { motion, useReducedMotion } from "motion/react"
 import { useTranslation } from "react-i18next"
 import Button from "@razzoozle/web/components/Button"
@@ -16,8 +17,11 @@ interface FinishedScreenProps {
   playerName: string
   // Without a handler (e.g. closed assignment) there is no replay button.
   onReplay?: () => void
+  studyAction?: React.ReactNode
   // True while the score of this run is unsent: it has to be settled first.
   replayDisabled?: boolean
+  // State of the score POST that brings the leaderboard. Absent once it landed.
+  leaderboardStatus?: "loading" | "failed"
   // Optional answer trail from the solo store — powers the personal recap
   // card below. Undefined/empty just skips the card (no data, no crash).
   answers?: SoloQuestionResult[]
@@ -31,6 +35,7 @@ interface FinishedScreenProps {
 export interface RecapStats {
   correct: number
   wrong: number
+  missed: number
   accuracyPct: number
   peakStreak: number
 }
@@ -42,7 +47,9 @@ export function calculateSoloRecapStats(
   const scoredAnswers = answers.filter((a) => !a.poll)
 
   const correct = scoredAnswers.filter((a) => a.correct).length
-  const wrong = scoredAnswers.filter((a) => !a.correct).length
+  // Counted apart, as in the live game.
+  const missed = scoredAnswers.filter((a) => a.missed).length
+  const wrong = scoredAnswers.length - correct - missed
   const accuracyPct =
     scoredAnswers.length > 0
       ? Math.round((correct / scoredAnswers.length) * 100)
@@ -57,7 +64,7 @@ export function calculateSoloRecapStats(
     peakStreak = Math.max(peakStreak, streak)
   }
 
-  return { correct, wrong, accuracyPct, peakStreak }
+  return { correct, wrong, missed, accuracyPct, peakStreak }
 }
 
 // Personal recap for a solo round, parity with PlayerFinished's MyRecapCard
@@ -65,13 +72,14 @@ export function calculateSoloRecapStats(
 // nothing to report there (not a gap, just no such measurement in solo).
 const SoloRecapCard = ({ answers }: { answers: SoloQuestionResult[] }) => {
   const { t } = useTranslation()
-  const { correct, wrong, accuracyPct, peakStreak } =
+  const { correct, wrong, missed, accuracyPct, peakStreak } =
     calculateSoloRecapStats(answers)
 
   const stats: { label: string; value: string }[] = [
     { label: t("game:recap.myCard.accuracy"), value: `${accuracyPct}%` },
     { label: t("game:recap.myCard.correct"), value: `${correct}` },
     { label: t("game:recap.myCard.wrong"), value: `${wrong}` },
+    ...(missed > 0 ? [{ label: t("game:recap.myCard.missed"), value: `${missed}` }] : []),
     {
       label: t("game:recap.myCard.peakStreak"),
       value: t("game:recap.myCard.streakValue", { count: peakStreak }),
@@ -84,10 +92,14 @@ const SoloRecapCard = ({ answers }: { answers: SoloQuestionResult[] }) => {
         {t("game:recap.title")}
       </h2>
       <div className="grid w-full grid-cols-2 gap-2 sm:grid-cols-4">
-        {stats.map((s) => (
+        {stats.map((s, i) => (
           <div
             key={s.label}
-            className="flex flex-col items-center gap-0.5 rounded-2xl border border-[var(--border-hairline)] bg-white px-3 py-3 text-center shadow-sm"
+            className={clsx(
+              "flex flex-col items-center gap-0.5 rounded-2xl border border-[var(--border-hairline)] bg-white px-2 py-3 text-center shadow-sm",
+              // With five tiles the rate leads, so no tile stands alone in the last row.
+              i === 0 && stats.length % 2 === 1 && "col-span-full",
+            )}
           >
             <span className="text-2xl font-extrabold text-[color:var(--color-field-ink)] tabular-nums">
               {s.value}
@@ -108,7 +120,9 @@ const FinishedScreen = ({
   leaderboard,
   playerName,
   onReplay,
+  studyAction,
   replayDisabled = false,
+  leaderboardStatus,
   answers,
 }: FinishedScreenProps) => {
   const { t } = useTranslation()
@@ -116,7 +130,7 @@ const FinishedScreen = ({
 
   return (
     <section className="relative flex h-dvh min-h-0 flex-col" style={{ "--game-fg": "var(--color-field-ink)" } as React.CSSProperties}>
-      <div className="relative z-10 flex flex-1 touch-pan-y touch-pinch-zoom flex-col items-center gap-6 overflow-y-auto px-4 py-10 *:shrink-0">
+      <div className="relative z-10 flex flex-1 touch-pan-y touch-pinch-zoom flex-col items-center gap-4 overflow-y-auto px-4 py-5 *:shrink-0 sm:gap-6 sm:py-10">
         <motion.div
           initial={reduced ? { opacity: 0 } : { opacity: 0, scale: 0.9 }}
           animate={reduced ? { opacity: 1 } : { opacity: 1, scale: 1 }}
@@ -127,7 +141,7 @@ const FinishedScreen = ({
           }
           className="max-w-full text-center"
         >
-          <h1 className="max-w-full text-4xl font-bold wrap-anywhere hyphens-auto text-field-ink">
+          <h1 className="max-w-full text-xl leading-7 font-bold wrap-anywhere hyphens-auto text-field-ink sm:text-4xl sm:leading-10">
             {subject}
           </h1>
           <p className="mt-2 text-2xl font-bold text-[color:var(--color-field-ink)]/80">
@@ -144,17 +158,20 @@ const FinishedScreen = ({
           </div>
         </motion.div>
 
-        <div data-testid="solo-finished-leaderboard">
-          <SoloLeaderboard
-            leaderboard={leaderboard}
-            playerName={playerName}
-            totalPoints={totalPoints}
-          />
-        </div>
+        {(leaderboard.length > 0 || leaderboardStatus !== "failed") && (
+          <div data-testid="solo-finished-leaderboard">
+            <SoloLeaderboard
+              leaderboard={leaderboard}
+              playerName={playerName}
+              totalPoints={totalPoints}
+              loading={leaderboardStatus === "loading"}
+            />
+          </div>
+        )}
 
         {answers && answers.length > 0 && <SoloRecapCard answers={answers} />}
 
-        <div className="flex flex-col gap-3 pb-10 sm:flex-row">
+        <div className="flex max-w-full flex-col justify-center gap-3 pb-10 sm:flex-row sm:flex-wrap">
           {onReplay && (
             <Button
               data-testid="solo-finished-restart"
@@ -168,6 +185,7 @@ const FinishedScreen = ({
               {t("game:solo.replay")}
             </Button>
           )}
+          {studyAction}
           <a
             href="/trophies"
             className="flex items-center justify-center rounded-[var(--radius-theme)] border border-hairline bg-surface px-10 py-3 text-xl font-bold text-field-ink transition-colors duration-150 hover:bg-field-cream"
@@ -178,7 +196,7 @@ const FinishedScreen = ({
             href="/"
             className="flex items-center justify-center rounded-[var(--radius-theme)] border border-hairline bg-surface px-10 py-3 text-xl font-bold text-field-ink transition-colors duration-150 hover:bg-field-cream"
           >
-            {t("common:exit")}
+            {t("common:home")}
           </a>
         </div>
       </div>

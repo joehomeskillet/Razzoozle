@@ -1,15 +1,29 @@
 import * as RadixDialog from "@radix-ui/react-dialog"
 import type { GameResult } from "@razzoozle/common/types/game"
+import Button from "@razzoozle/web/components/Button"
 import ResultModalAnswers from "@razzoozle/web/features/manager/components/ResultModal/ResultModalAnswers"
 import ResultModalHeader from "@razzoozle/web/features/manager/components/ResultModal/ResultModalHeader"
 import ResultModalStats from "@razzoozle/web/features/manager/components/ResultModal/ResultModalStats"
-import { ResultModalProvider } from "@razzoozle/web/features/manager/contexts/result-modal-context"
+import ResultModalTable from "@razzoozle/web/features/manager/components/ResultModal/ResultModalTable"
+import { ResultModalProvider, useResultModal } from "@razzoozle/web/features/manager/contexts/result-modal-context"
+import { buildQuestionsCsv } from "@razzoozle/web/features/manager/utils/resultExport"
+import { byLabel, cleanup, click, render as renderDom, setupDom } from "@razzoozle/web/features/quizz/components/__tests__/editorHarness"
+import type { TFunction } from "i18next"
+import german from "@razzoozle/web/locales/de/manager.json"
 import type { ReactNode } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it, vi } from "vitest"
 
 vi.mock("react-i18next", () => ({
-  useTranslation: () => ({ t: (key: string) => key }),
+  useTranslation: () => ({
+    t: (key: string, options?: { value: string }) => {
+      if (key === "manager:result.stats.median") return german.result.stats.median.replace("{{value}}", options!.value)
+      if (key === "manager:result.table.answer") {
+        return (german.result.table as Record<string, string>)[key.split(".").at(-1)!]
+      }
+      return key
+    },
+  }),
 }))
 
 // `answered` of `players` picked option A, everyone else stayed silent.
@@ -71,6 +85,232 @@ const render = (result: GameResult, children: ReactNode) =>
 
 const barOffsets = (html: string) =>
   [...html.matchAll(/style="transform:translateX\(([^)]+)\)"/g)].map((match) => match[1])
+
+it("shows the sequence solution, selected labels and full credit for a correct answer", () => {
+  const result = makeResult(1, 1)
+  result.questions[0] = {
+    ...result.questions[0],
+    type: "sequencing",
+    items: [{ id: "id-a", label: "Die Wurzel" }, { id: "id-b", label: "Der Stamm" }],
+    correctOrder: ["id-a", "id-b"],
+    playerAnswers: [{ playerName: "P0", answerId: -1, answerText: '["id-a","id-b"]' }],
+  }
+  expect(render(result, <ResultModalAnswers />)).toContain("Die Wurzel → Der Stamm")
+  const table = render(result, <ResultModalTable />)
+  expect(table).toContain("Die Wurzel → Der Stamm")
+  expect(table).toContain("manager:result.table.correct")
+  expect(render(result, <ResultModalStats />)).toContain("100%")
+})
+
+it("counts legacy sequence answers stored only as answerOrder", () => {
+  const result = makeResult(2, 1)
+  Object.assign(result.questions[0], {
+    type: "sequencing",
+    items: [{ id: "a", label: "First" }],
+    correctOrder: ["a"],
+    playerAnswers: [
+      { playerName: "P0", answerId: null, answerOrder: ["a"] },
+      { playerName: "P1", answerId: null, answerOrder: [] },
+    ],
+  })
+  expect(render(result, <ResultModalStats />)).toContain("1/2")
+  expect(render(result, <ResultModalAnswers />)).toContain("manager:result.noAnswer (1)")
+})
+
+it.each(["word-cloud", "brainstorm"] as const)("shows player contributions for %s", (type) => {
+  const result = makeFreeTextResult()
+  Object.assign(result.questions[0], { type, answers: ["Teacher example"] })
+  result.questions[0].playerAnswers.forEach((answer) => { answer.answerId = -1 })
+
+  const html = render(result, <ResultModalAnswers />)
+  expect(html).toContain("Bern")
+  expect(html).toContain("Basel")
+  expect(html).not.toContain("Teacher example")
+  expect(html).not.toContain("bg-status-offline-bg")
+  expect(html).not.toContain("bg-status-online-bg")
+})
+
+const makeLessonResult = () => {
+  const result = makeResult(2, 1)
+  Object.assign(result.questions[0], { type: "micro-lesson", answers: ["Lesson paragraph"] })
+  return result
+}
+
+it("shows lesson completions and missing answers in the results", () => {
+  const result = makeLessonResult()
+  const overview = render(result, <ResultModalAnswers />)
+  expect(overview).toContain("game:microLesson.done (1)")
+  expect(overview).toContain("manager:result.noAnswer (1)")
+  expect(overview).not.toContain("Lesson paragraph")
+  const table = render(result, <ResultModalTable />)
+  expect(table).toContain("game:microLesson.done")
+  expect(table).not.toContain("Lesson paragraph")
+})
+
+const questionsCsv = (result: GameResult) => buildQuestionsCsv(result, {
+  questionNo: "No.", question: "Question", player: "Player", answer: "Answer",
+  correct: "Correct", responseMs: "Time", yes: "Yes", no: "No",
+}, (name) => name, ((key: string) => key) as TFunction)
+
+it("exports lesson completions as a localized label and leaves missing answers empty", () => {
+  const csv = questionsCsv(makeLessonResult())
+  expect(csv).toContain('"P0","game:microLesson.done","",""')
+  expect(csv).toContain('"P1","","",""')
+  expect(csv).not.toContain("Lesson paragraph")
+})
+
+it("exports distinct drop-pin misses as coordinates and keeps the verdict in its own column", () => {
+  const result = makeResult(3, 3)
+  Object.assign(result.questions[0], {
+    type: "drop-pin",
+    hotspots: [{ x: 0, y: 0, w: 0.1, h: 0.1 }],
+    playerAnswers: [
+      { playerName: "P0", answerId: null, answerText: '{"x":0.424,"y":0.629}', correct: false },
+      { playerName: "P1", answerId: null, answerText: '{"x":0.574,"y":0.21}', correct: false },
+      { playerName: "P2", answerId: null, answerText: '{"x":2,"y":null}', correct: false },
+    ],
+  })
+
+  expect(questionsCsv(result)).toContain(
+    '"1","Q","P0","42 % / 63 %","No",""\r\n' +
+    '"1","Q","P1","57 % / 21 %","No",""\r\n' +
+    '"1","Q","P2","","No",""\r\n',
+  )
+})
+
+it.each([
+  [[0.3, 0.3], 0.3],
+  [[0.3, 0.4], 0.35],
+])("shows the mean of slider answers %j with decimal precision", (guesses, mean) => {
+  const result = makeResult(2, 2)
+  Object.assign(result.questions[0], { type: "slider", min: 0, max: 1, step: 0.1, correct: 0.3 })
+  result.questions[0].playerAnswers.forEach((answer, i) => { answer.answerId = guesses[i] })
+
+  expect(render(result, <ResultModalAnswers />)).toContain(`manager:result.slider.average ${mean}<`)
+})
+
+it.each([
+  [["Die Katze", "auf dem Sofa."], "Die Katze sitzt auf dem Sofa."],
+  [["Die Katze ", " auf dem Sofa."], "Die Katze sitzt auf dem Sofa."],
+  [["Die Katze (", ")."], "Die Katze (sitzt)."],
+  [["Die Katze", "!"], "Die Katze sitzt!"],
+])("uses word and punctuation spacing around the blank in %j", (segments, sentence) => {
+  const result = makeResult(1, 1)
+  Object.assign(result.questions[0], {
+    type: "fill-blank", segments, slots: [{ options: ["sitzt", "liegt"], correctIndex: 0 }],
+    playerAnswers: [{ playerName: "P0", answerId: null, answerText: "[0]" }],
+  })
+
+  expect(render(result, <ResultModalAnswers />)).toContain(sentence)
+  expect(render(result, <ResultModalTable />)).toContain(sentence)
+  expect(questionsCsv(result)).toContain(`"P0","${sentence}","Yes",""`)
+})
+
+const ToggleNames = () => {
+  const { toggleShowNames } = useResultModal()
+
+  return <Button aria-label="Toggle names" onClick={toggleShowNames} />
+}
+
+it("removes result lookup data and masks names from downloads by default", async () => {
+  const result = makeResult(1, 1)
+  Object.assign(result, {
+    id: "public-share-id", gameId: "live-game-id", quizId: "source-quiz-id", date: "2026-12-24T15:32:47.123Z",
+  })
+  const avatars = { avatar: "avatar-for-Ada", clientId: "ada-id", studentId: "school-id", playerId: "player-id" }
+  Object.assign(result.players[0], avatars, { username: "Ada Beispiel" })
+  const [question] = result.questions
+  question.submittedBy = "Private submitter"
+  Object.assign(question.playerAnswers[0], avatars, { playerName: "Ada Beispiel", answerId: -1, answerText: "[1]" })
+  Object.assign(question, { type: "fill-blank", slots: [{ options: ["rot", "blau"], correctIndex: 1 }] })
+  result.questions.push({
+    ...question,
+    type: "confidence",
+    playerAnswers: [{ playerName: "Ada Beispiel", answerId: 1 }],
+  })
+  result.recap = { superlatives: [
+    { key: "fastest_finger", winnerName: "Ada Beispiel", winnerAvatar: "avatar-for-Ada", value: 100 },
+    { key: "hardest_question", winnerName: "#1", value: 50 },
+  ] }
+  const createUrl = vi.spyOn(URL, "createObjectURL")
+  setupDom()
+  const filenames: string[] = []
+  const createElement = document.createElement.bind(document)
+  vi.spyOn(document, "createElement").mockImplementation(((tag: string) => {
+    const node = createElement(tag)
+    if (tag === "a") {
+      node.click = () => { filenames.push((node as HTMLAnchorElement).download) }
+    }
+    return node
+  }) as typeof document.createElement)
+  try {
+    await renderDom(<RadixDialog.Root open>
+      <ResultModalProvider result={result} onClose={() => {}}>
+        <ResultModalHeader />
+        <ToggleNames />
+      </ResultModalProvider>
+    </RadixDialog.Root>)
+    await click(byLabel("manager:result.export.json"))
+    const masked = await (createUrl.mock.calls[0][0] as Blob).text()
+    expect(masked).not.toContain("Ada Beispiel")
+    expect(masked).not.toContain("avatar-for-Ada")
+    expect(masked).not.toContain("ada-id")
+    expect(masked).not.toContain("Private submitter")
+    expect(masked).not.toContain("public-share-id")
+    expect(masked).not.toContain("live-game-id")
+    expect(masked).not.toContain("source-quiz-id")
+    expect(masked).not.toContain("school-id")
+    expect(masked).not.toContain("player-id")
+    const exported = JSON.parse(masked) as GameResult
+    expect(exported.date).toBe("2026-12-24")
+    const alias = exported.players[0].username
+    expect(exported.questions[0].playerAnswers[0].playerName).toBe(alias)
+    expect(exported.recap?.superlatives.map((award) => award.winnerName)).toEqual([alias, "#1"])
+
+    await click(byLabel("manager:aria.exportQuestionsCsv"))
+    const csv = await (createUrl.mock.calls[1][0] as Blob).text()
+    expect(csv).not.toContain("Private submitter")
+    expect(csv).toContain('"blau","manager:result.table.yes"')
+    expect(csv).toContain('"game:confidence.medium",""')
+
+    await click(byLabel("manager:result.export.csv"))
+    expect(await (createUrl.mock.calls[2][0] as Blob).text()).not.toContain("Private submitter")
+    expect(filenames).toEqual(["quiz-2026-12-24.json", "quiz-2026-12-24-fragen.csv", "quiz-2026-12-24.csv"])
+
+    await click(byLabel("Toggle names"))
+    await click(byLabel("manager:result.export.json"))
+    const { id: _shareId, ...namedResult } = result
+    expect(JSON.parse(await (createUrl.mock.calls[3][0] as Blob).text())).toEqual(namedResult)
+  } finally {
+    vi.restoreAllMocks()
+    cleanup()
+  }
+})
+
+it("uses the translated Answer label in the question CSV header", async () => {
+  const createUrl = vi.spyOn(URL, "createObjectURL")
+  setupDom()
+  const createElement = document.createElement.bind(document)
+  vi.spyOn(document, "createElement").mockImplementation(((tag: string) => {
+    const node = createElement(tag)
+    if (tag === "a") node.click = vi.fn()
+    return node
+  }) as typeof document.createElement)
+  try {
+    await renderDom(<RadixDialog.Root open>
+      <ResultModalProvider result={makeResult(1, 1)} onClose={() => {}}>
+        <ResultModalHeader />
+      </ResultModalProvider>
+    </RadixDialog.Root>)
+    await click(byLabel("manager:aria.exportQuestionsCsv"))
+
+    const csv = await (createUrl.mock.calls[0][0] as Blob).text()
+    expect(csv.split("\r\n")[0]).toContain('"Antwort"')
+  } finally {
+    vi.restoreAllMocks()
+    cleanup()
+  }
+})
 
 describe("ResultModalAnswers distribution", () => {
   it("scales every bar against the no-answer row when that is the longest", () => {
@@ -138,6 +378,14 @@ describe("ResultModalHeader", () => {
 })
 
 describe("ResultModalStats", () => {
+  it("labels the median in German and renders subsecond answers in seconds", () => {
+    const result = makeResult(1, 1)
+    result.questions[0].playerAnswers[0].responseMs = 604
+    const html = render(result, <ResultModalStats />)
+    expect(html).toContain("Median 0.6 s")
+    expect(html).toContain("min 0.6 s · max 0.6 s")
+  })
+
   it("shows correct answers percentage for scored questions", () => {
     const html = render(makeResult(2, 1), <ResultModalStats />)
     expect(html).toContain("manager:result.stats.correctAnswers")

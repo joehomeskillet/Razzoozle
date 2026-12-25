@@ -4,4 +4,8 @@
  * Payload for DISPLAY.PAIR_SUCCESS (S2C): pairing confirmed.
  * Both display and manager sockets receive this confirmation.
  */
-export type DisplayPairSuccessPayload = { gameId: string, };
+export type DisplayPairSuccessPayload = { gameId: string, 
+/**
+ * Only for a display paired by code: lets it come back on its own.
+ */
+displayToken?: string, };

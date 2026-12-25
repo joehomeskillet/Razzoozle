@@ -9,6 +9,7 @@ import { buildJoinUrl } from "@razzoozle/web/features/game/utils/joinUrl"
 import { useOnClickOutside } from "@razzoozle/web/hooks/useOnClickOutside"
 import { Pause, Play, QrCode, X } from "lucide-react"
 import QRCode from "@razzoozle/web/components/QRCode"
+import type { MouseEvent } from "react"
 import { useLayoutEffect, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 
@@ -19,30 +20,46 @@ type Props = {
 
 const RejoinQrDialog = ({ inviteCode, statusName }: Props) => {
   const { sendCommand } = useHostCommand()
-  const { gameId } = useManagerStore()
+  const { gameId, experienceTransition } = useManagerStore()
+  const mode = experienceTransition?.mode
   const { t } = useTranslation()
   const [qrOpen, setQrOpen] = useState(false)
+  const [pausePending, setPausePending] = useState(false)
+  const pausePendingRef = useRef(false)
+  const lastChange = useRef(-Infinity)
   const qrContentRef = useRef<HTMLDivElement>(null)
   const closeRef = useRef<HTMLButtonElement>(null)
 
   useOnClickOutside({ ref: qrContentRef, handler: () => setQrOpen(false) })
 
-  // Pause is only meaningful on the leaderboard between questions; the server
-  // rejects it in every other phase. The button flips to Resume while the
-  // game is held in STATUS.PAUSED.
   const isPaused = statusName === STATUS.PAUSED
-  const canPause = statusName === STATUS.SHOW_LEADERBOARD
+  const canPause =
+    statusName === STATUS.SHOW_QUESTION ||
+    statusName === STATUS.SHOW_LEADERBOARD ||
+    (statusName === STATUS.SHOW_RESPONSES && !!mode && mode !== "classic")
   const canChangePause = isPaused || canPause
   useLayoutEffect(() => {
     if (qrOpen && !canChangePause && document.activeElement === document.body) {
       closeRef.current?.focus({ preventScroll: true })
     }
   }, [qrOpen, canChangePause])
-  const pauseGame = () => {
-    void sendCommand(EVENTS.MANAGER.PAUSE_GAME, { gameId: gameId ?? undefined })
-  }
-  const resumeGame = () => {
-    void sendCommand(EVENTS.MANAGER.RESUME_GAME, { gameId: gameId ?? undefined })
+  const changePause = async (event: MouseEvent<HTMLButtonElement>) => {
+    // The answer can swap the label within one double click or double Enter.
+    // detail alone misses keys, and touch browsers may always report 1.
+    if (!qrOpen || pausePendingRef.current || event.detail > 1 || event.timeStamp - lastChange.current < 600) return
+
+    lastChange.current = event.timeStamp
+    pausePendingRef.current = true
+    setPausePending(true)
+    try {
+      await sendCommand(
+        isPaused ? EVENTS.MANAGER.RESUME_GAME : EVENTS.MANAGER.PAUSE_GAME,
+        { gameId: gameId ?? undefined },
+      )
+    } finally {
+      pausePendingRef.current = false
+      setPausePending(false)
+    }
   }
 
   return (
@@ -86,41 +103,47 @@ const RejoinQrDialog = ({ inviteCode, statusName }: Props) => {
             size={300}
             value={buildJoinUrl(inviteCode)}
           />
-          <div className="font-mono text-3xl font-bold tracking-widest">
-            {inviteCode}
+          <div className="text-4xl font-extrabold tabular-nums slashed-zero">
+            {inviteCode.length === 6 ? (
+              <>
+                {inviteCode.slice(0, 3)}
+                <span className="ml-[0.22em]">{inviteCode.slice(3)}</span>
+              </>
+            ) : (
+              inviteCode
+            )}
           </div>
           {canChangePause && (
-            <>
-              <p className="text-center text-sm text-[color:var(--color-field-ink)] opacity-70">
-                {t("game:pause.resumeHint")}
-              </p>
-              <div className="flex w-full justify-center gap-3">
-                {isPaused ? (
-                  // Locked once closed: Enter still reaches it during the fade-out.
-                  <Button
-                    variant="primary"
-                    size="sm"
-                    className="min-h-11 px-5"
-                    disabled={!qrOpen}
-                    onClick={resumeGame}
-                  >
-                    <Play className="size-5" aria-hidden />
-                    {t("game:pause.resumeGame")}
-                  </Button>
-                ) : (
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    className="min-h-11 px-5"
-                    disabled={!qrOpen}
-                    onClick={pauseGame}
-                  >
-                    <Pause className="size-5" aria-hidden />
-                    {t("game:pause.pauseGame")}
-                  </Button>
-                )}
-              </div>
-            </>
+            <div className="flex w-full justify-center gap-3">
+              {isPaused ? (
+                // Locked once closed: Enter still reaches it during the fade-out.
+                <Button
+                  variant="primary"
+                  size="sm"
+                  className="min-h-11 px-5"
+                  disabled={!qrOpen}
+                  aria-disabled={pausePending}
+                  onClick={changePause}
+                  onKeyDown={(event) => event.repeat && event.preventDefault()}
+                >
+                  <Play className="size-5" aria-hidden />
+                  {t("game:pause.resumeGame")}
+                </Button>
+              ) : (
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  className="min-h-11 px-5"
+                  disabled={!qrOpen}
+                  aria-disabled={pausePending}
+                  onClick={changePause}
+                  onKeyDown={(event) => event.repeat && event.preventDefault()}
+                >
+                  <Pause className="size-5" aria-hidden />
+                  {t("game:pause.pauseGame")}
+                </Button>
+              )}
+            </div>
           )}
         </AlertDialog.Content>
       </AlertDialog.Portal>

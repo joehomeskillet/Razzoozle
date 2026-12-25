@@ -33,7 +33,8 @@ vi.mock("motion/react", async () => {
 })
 
 vi.mock("react-i18next", () => ({
-  useTranslation: () => ({ t: (key: string) => key }),
+  useTranslation: () => ({ t: (key: string, options?: { percent?: number }) =>
+    key === "game:streak.streakValue" ? `+${options?.percent}%` : key }),
 }))
 
 import RewardStack from "./RewardStack"
@@ -50,6 +51,13 @@ afterEach(() => {
   cleanup()
   vi.useRealTimers()
 })
+
+it.each([[2, "+4%"], [3, "+8%"], [6, "+20%"], [10, "+20%"]] as const)(
+  "shows the awarded bonus for a streak of %i", (streak, expected) => {
+    render(<RewardStack streak={streak} streakBonus achievementIds={[]} visible />)
+    expect(hasText(expected)).toBe(true)
+  },
+)
 
 // A row that leaves on its own moves the answer the player is reading.
 it("keeps the rewards on the result screen", () => {

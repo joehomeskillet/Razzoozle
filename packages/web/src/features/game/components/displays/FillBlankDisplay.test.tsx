@@ -78,10 +78,10 @@ describe("FillBlankDisplay — Value Display Component", () => {
       <FillBlankDisplay correctOptions={["test"]} />,
     )
 
-    expect(markup).toContain("text-answer-text")
+    expect(markup).toContain("text-state-correct-text")
     expect(markup).toContain("inline-flex")
     expect(markup).toContain("items-center")
-    expect(markup).toContain("bg-[var(--state-correct)]")
+    expect(markup).toContain("bg-state-correct")
   })
 
   it("applies correct styling to container", async () => {

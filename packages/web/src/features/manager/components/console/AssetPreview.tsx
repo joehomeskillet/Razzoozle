@@ -1,13 +1,9 @@
+import { MEDIA_UPLOAD_MAX_BYTES } from "@razzoozle/common/constants"
 import clsx from "clsx"
 import { Image as ImageIcon, LoaderCircle, Upload } from "lucide-react"
 import { type ChangeEvent, type ReactNode, useEffect, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 import Button from "@razzoozle/web/components/Button"
-
-// Match the server's hard cap in saveBackgroundImage so we reject oversized
-// files client-side before pushing megabytes over the socket (mirrors
-// ConfigTheme's MAX_UPLOAD_BYTES guard).
-const MAX_UPLOAD_BYTES = 8 * 1024 * 1024
 
 export interface AssetPreviewProps {
   /** Visible label, also used as the `<img alt>`. */
@@ -48,7 +44,7 @@ export interface AssetPreviewProps {
  * headline deliverable). Renders `value` verbatim as `<img src>`; a missing
  * value (or an `onError` from a deleted file → nginx 404) degrades to a
  * neutral placeholder tile (icon + `defaultLabel`), never `<img src={null}>`.
- * 8 MiB client size guard mirrors ConfigTheme's check. Presentational bar the
+ * The 8 MB guard mirrors ConfigTheme's check. Presentational bar the
  * size-guard message; all strings/handlers are passed in.
  */
 const AssetPreview = ({
@@ -93,7 +89,7 @@ const AssetPreview = ({
       return
     }
 
-    if (file.size > MAX_UPLOAD_BYTES) {
+    if (file.size > MEDIA_UPLOAD_MAX_BYTES) {
       setSizeError(t("errors:theme.imageTooLarge"))
 
       return

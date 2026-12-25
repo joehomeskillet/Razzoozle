@@ -130,6 +130,15 @@ pub async fn handle_create_assignment(
     // SEC-860: Authorize and extract user from a single lookup (Bearer or X-Manager-Token).
     let user = authorize_manager_request(&headers, &state.registry, &state.db_pool).await?;
 
+    // The student page has no login yet, so its results carry no student. The limit
+    // would then count the attempts of the whole class and refuse the next student.
+    if payload.max_attempts.is_some() {
+        return Err(json_error_response(
+            StatusCode::BAD_REQUEST,
+            "maxAttempts is not supported without a student login",
+        ));
+    }
+
     if payload.quizz_id.is_empty() {
         return Err(json_error_response(
             StatusCode::BAD_REQUEST,
@@ -140,14 +149,21 @@ pub async fn handle_create_assignment(
     safe_asset_id(&payload.quizz_id)
         .map_err(|e| json_error_response(StatusCode::BAD_REQUEST, e))?;
 
-    let registry_read = state.registry.read().await;
-    if registry_read.get_quiz_by_id(&payload.quizz_id).is_none() {
-        return Err(json_error_response(
+    let quiz_not_found = || {
+        json_error_response(
             StatusCode::NOT_FOUND,
             format!("Quizz \"{}\" not found", payload.quizz_id),
-        ));
+        )
+    };
+    if !state
+        .registry
+        .read()
+        .await
+        .quizzes
+        .contains_key(&payload.quizz_id)
+    {
+        return Err(quiz_not_found());
     }
-    drop(registry_read);
 
     let pool = match &state.db_pool {
         Some(p) => p,
@@ -178,12 +194,6 @@ pub async fn handle_create_assignment(
             serde_json::Value::Number(deadline.into()),
         );
     }
-    if let Some(max_attempts) = payload.max_attempts {
-        metadata.insert(
-            "maxAttempts".to_string(),
-            serde_json::Value::Number(max_attempts.into()),
-        );
-    }
     if let Some(require_identifier) = payload.require_identifier {
         metadata.insert(
             "requireIdentifier".to_string(),
@@ -198,6 +208,15 @@ pub async fn handle_create_assignment(
     }
     let metadata_value = serde_json::Value::Object(metadata);
 
+    let store_error = |e| super::json_internal_error("Failed to insert assignment", e);
+    let mut tx = pool.begin().await.map_err(store_error)?;
+    if crate::db::quiz_usable_by(&mut *tx, &payload.quizz_id, &user)
+        .await
+        .map_err(store_error)?
+        != Some(true)
+    {
+        return Err(quiz_not_found());
+    }
     sqlx::query(
         "INSERT INTO assignments (id, quiz_id, assigned_to, assigned_at, metadata, owner_id, version) \
          VALUES ($1, $2, NULL, $3, $4, $5, 0)"
@@ -207,9 +226,10 @@ pub async fn handle_create_assignment(
     .bind(assigned_at)
     .bind(metadata_value)
     .bind(owner_id)
-    .execute(pool)
+    .execute(&mut *tx)
     .await
-    .map_err(|e| json_error_response(StatusCode::INTERNAL_SERVER_ERROR, format!("Failed to insert assignment: {}", e)))?;
+    .map_err(store_error)?;
+    tx.commit().await.map_err(store_error)?;
 
     Ok(Json(CreateAssignmentResponse { id }))
 }
@@ -352,12 +372,7 @@ pub async fn handle_get_assignment(
         .bind(&id)
         .fetch_optional(pool)
         .await
-        .map_err(|e| {
-            json_error_response(
-                StatusCode::INTERNAL_SERVER_ERROR,
-                format!("Database error: {}", e),
-            )
-        })?
+        .map_err(|e| super::json_internal_error("Database error", e))?
         .ok_or_else(|| json_error_response(StatusCode::NOT_FOUND, "Assignment not found"))?;
 
     let created_at_ms = assigned_at.timestamp_millis();
@@ -409,12 +424,7 @@ pub async fn handle_get_assignment_results(
             .bind(&id)
             .fetch_optional(pool)
             .await
-            .map_err(|e| {
-                json_error_response(
-                    StatusCode::INTERNAL_SERVER_ERROR,
-                    format!("Database error: {}", e),
-                )
-            })?
+            .map_err(|e| super::json_internal_error("Database error", e))?
             .ok_or_else(|| json_error_response(StatusCode::NOT_FOUND, "Assignment not found"))?;
 
     // Scoping: verify authorization via can_view_assignment_results
@@ -449,12 +459,7 @@ pub async fn handle_get_assignment_results(
         .bind(owner_id)
         .fetch_all(pool)
         .await
-        .map_err(|e| {
-            json_error_response(
-                StatusCode::INTERNAL_SERVER_ERROR,
-                format!("Database error: {}", e),
-            )
-        })?
+        .map_err(|e| super::json_internal_error("Database error", e))?
     };
 
     // Convert to entry JSON format
@@ -588,6 +593,18 @@ mod tests {
         body: serde_json::Value,
         forwarded_ip: &str,
     ) -> StatusCode {
+        send_as("", app, method, uri, body, forwarded_ip).await
+    }
+
+    /// An empty session token stands for a request without a login.
+    async fn send_as(
+        session_token: &str,
+        app: &axum::Router,
+        method: &str,
+        uri: String,
+        body: serde_json::Value,
+        forwarded_ip: &str,
+    ) -> StatusCode {
         use axum::body::Body;
         use axum::http::Request;
         use tower::ServiceExt;
@@ -598,6 +615,7 @@ mod tests {
             .header("content-type", "application/json")
             .header("x-forwarded-for", forwarded_ip)
             .header("x-real-ip", forwarded_ip)
+            .header("x-manager-token", session_token)
             .body(Body::from(body.to_string()))
             .unwrap();
         let peer: SocketAddr = "127.0.0.1:40003".parse().unwrap();
@@ -625,6 +643,234 @@ mod tests {
             db_pool,
             io: socketioxide::SocketIo::builder().build_layer().1,
         })
+    }
+
+    /// The body of each case and the answer to a teacher who is signed in.
+    fn attempt_limit_cases(quiz_id: &str) -> [(serde_json::Value, StatusCode); 3] {
+        [
+            (
+                serde_json::json!({ "quizzId": quiz_id, "maxAttempts": 1 }),
+                StatusCode::BAD_REQUEST,
+            ),
+            (
+                serde_json::json!({ "quizzId": quiz_id, "maxAttempts": null }),
+                StatusCode::OK,
+            ),
+            (serde_json::json!({ "quizzId": quiz_id }), StatusCode::OK),
+        ]
+    }
+
+    #[tokio::test]
+    async fn create_assignment_asks_for_the_login_before_it_reads_the_limit() {
+        let app = test_app().await;
+        for (body, _) in attempt_limit_cases("pin-solo") {
+            let status = send(
+                &app,
+                "POST",
+                "/api/assignment".into(),
+                body.clone(),
+                "198.51.100.94",
+            )
+            .await;
+            assert_eq!(status, StatusCode::UNAUTHORIZED, "{body}");
+        }
+    }
+
+    #[tokio::test]
+    #[ignore = "requires disposable PostgreSQL"]
+    async fn rf8_game_and_assignment_share_quiz_access() {
+        use crate::db::users;
+        use crate::socket::status_emit::tests::PollingSocketClient;
+        use crate::socket::test_support::AbortOnDrop;
+        use razzoozle_protocol::constants;
+        use serde_json::json;
+
+        let pool = crate::migrate::tests::disposable_test_pool().await;
+        let run = uuid::Uuid::new_v4().simple();
+        let quiz_id = format!("rf8-{run}");
+        let owner = users::create_user(&pool, &format!("{run}-owner"), "test-only", "lehrkraft")
+            .await
+            .unwrap();
+        let peer = users::create_user(&pool, &format!("{run}-peer"), "test-only", "lehrkraft")
+            .await
+            .unwrap();
+        let admin = users::create_user(&pool, &format!("{run}-admin"), "test-only", "admin")
+            .await
+            .unwrap();
+        let quiz = razzoozle_protocol::quizz::Quizz {
+            subject: "RF8".into(),
+            questions: Vec::new(),
+            archived: None,
+            theme_id: None,
+        };
+        sqlx::query("INSERT INTO quizzes (id, subject, questions, owner_id, visibility) VALUES ($1, 'RF8', '[]', $2, 'private')")
+            .bind(&quiz_id).bind(owner).execute(&pool).await.unwrap();
+        let mut registry = GameRegistry::new(&None, quiz.clone()).await;
+        registry.reload_quizzes([(quiz_id.clone(), quiz)].into());
+        let registry = Arc::new(RwLock::new(registry));
+        let mut actual = Vec::new();
+        for (user_id, owner_id, visibility, allowed) in [
+            (peer, Some(owner), "private", false),
+            (owner, Some(owner), "private", true),
+            (admin, Some(owner), "private", true),
+            (peer, Some(owner), "org", true),
+            (peer, Some(owner), "link", true),
+            (peer, Some(owner), "public", true),
+            (peer, None, "private", true),
+        ] {
+            sqlx::query(
+                "UPDATE quizzes SET owner_id = $2, visibility = $3::quiz_visibility WHERE id = $1",
+            )
+            .bind(&quiz_id)
+            .bind(owner_id)
+            .bind(visibility)
+            .execute(&pool)
+            .await
+            .unwrap();
+            let token = users::mint_session(&pool, user_id, 7).await.unwrap();
+            let (client, io, socket, server) = PollingSocketClient::connect().await;
+            let _server = AbortOnDrop(server);
+            crate::socket::game::register(
+                &socket,
+                crate::socket::HandlerCtx {
+                    io: io.clone(),
+                    registry: registry.clone(),
+                    client_id: socket.id.to_string(),
+                    db_pool: Some(pool.clone()),
+                    session_token: Some(token.clone()),
+                    satellite_token: None,
+                    user_cache: Arc::new(RwLock::new(None)),
+                },
+            );
+            let app = super::super::router(AppState {
+                registry: registry.clone(),
+                db_pool: Some(pool.clone()),
+                io,
+            });
+            let status = send_as(
+                &token,
+                &app,
+                "POST",
+                "/api/assignment".into(),
+                json!({"quizzId": quiz_id}),
+                "192.0.2.88",
+            )
+            .await;
+            let solo = send_as(
+                &token,
+                &app,
+                "GET",
+                format!("/api/quizz/{quiz_id}/solo"),
+                json!(null),
+                "192.0.2.88",
+            )
+            .await;
+            client.emit(constants::game::CREATE, json!(quiz_id)).await;
+            let events = client.poll_events().await;
+            crate::state::socket_role::release(&socket.id.to_string());
+            actual.push((allowed, status, solo, events));
+        }
+        let stored: i64 = sqlx::query_scalar("SELECT count(*) FROM assignments WHERE quiz_id = $1")
+            .bind(&quiz_id)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        for delete in [
+            "DELETE FROM assignments WHERE quiz_id = $1",
+            "DELETE FROM quizzes WHERE id = $1",
+        ] {
+            sqlx::query(delete)
+                .bind(&quiz_id)
+                .execute(&pool)
+                .await
+                .unwrap();
+        }
+        sqlx::query("DELETE FROM users WHERE id = ANY($1)")
+            .bind(&[owner, peer, admin][..])
+            .execute(&pool)
+            .await
+            .unwrap();
+        for (allowed, status, solo, events) in actual {
+            // The solo link of a private quiz works for everybody who has it.
+            assert_eq!(solo, StatusCode::OK);
+            if allowed {
+                assert_eq!(status, StatusCode::OK);
+                assert!(
+                    events
+                        .iter()
+                        .any(|(event, _)| event == constants::manager::GAME_CREATED),
+                    "{events:?}"
+                );
+            } else {
+                assert_eq!(status, StatusCode::NOT_FOUND);
+                assert!(
+                    events
+                        .iter()
+                        .any(|(event, data)| event == constants::game::ERROR_MESSAGE
+                            && data == "errors:quizz.notFound"),
+                    "{events:?}"
+                );
+            }
+        }
+        assert_eq!(stored, 6);
+    }
+
+    /// Without a student login the limit would count the whole class as one player.
+    #[tokio::test]
+    #[ignore = "requires disposable PostgreSQL"]
+    async fn create_assignment_refuses_an_attempt_limit_from_a_teacher() {
+        let pool = crate::migrate::tests::disposable_test_pool().await;
+        let run = uuid::Uuid::new_v4().simple().to_string();
+        let quiz_id = format!("limit-{run}");
+        sqlx::query(
+            "INSERT INTO quizzes (id, subject, questions) VALUES ($1, 'Attempt limit test', '[]')",
+        )
+        .bind(&quiz_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+        let teacher = crate::db::users::create_user(&pool, &quiz_id, "test-only", "lehrkraft")
+            .await
+            .unwrap();
+        let session = crate::db::users::mint_session(&pool, teacher, 7)
+            .await
+            .unwrap();
+        let app = solo_test_app(&quiz_id, Some(pool.clone())).await;
+
+        let mut answers = Vec::new();
+        for (body, expected) in attempt_limit_cases(&quiz_id) {
+            let status = send_as(
+                &session,
+                &app,
+                "POST",
+                "/api/assignment".into(),
+                body.clone(),
+                "198.51.100.95",
+            )
+            .await;
+            answers.push((body, status, expected));
+        }
+        let stored: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM assignments WHERE quiz_id = $1")
+            .bind(&quiz_id)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+
+        for cleanup in [
+            "DELETE FROM assignments WHERE quiz_id = $1",
+            "DELETE FROM quizzes WHERE id = $1",
+            "DELETE FROM users WHERE username = $1",
+        ] {
+            sqlx::query(cleanup)
+                .bind(&quiz_id)
+                .execute(&pool)
+                .await
+                .unwrap();
+        }
+        for (body, status, expected) in answers {
+            assert_eq!(status, expected, "{body}");
+        }
+        assert_eq!(stored, 2);
     }
 
     async fn exhaust_pin_budget(app: &axum::Router, assignment: &str, ip: &str) -> i64 {

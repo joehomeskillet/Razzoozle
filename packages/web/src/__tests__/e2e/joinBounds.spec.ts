@@ -84,6 +84,7 @@ test.beforeAll(async () => {
             import { Route as DisplayPlay } from "@razzoozle/web/pages/display/play"
             import { Route as Trophies } from "@razzoozle/web/pages/trophies/index"
             import { Route as Shared } from "@razzoozle/web/pages/r/$id"
+            import { Route as ManagerLogin } from "@razzoozle/web/pages/(auth)/manager/index"
             import { applyTheme } from "@razzoozle/web/features/theme/apply"
             import { DEFAULT_THEME } from "@razzoozle/common/types/theme"
             import QuizzEditorShell from "@razzoozle/web/features/quizz/components/QuizzEditorShell"
@@ -95,7 +96,10 @@ test.beforeAll(async () => {
             const page = (route, path) => route.update({ id: path, path, getParentRoute: () => root })
             const auth = AuthLayout.update({ id: "/(auth)", getParentRoute: () => root })
             const routeTree = root.addChildren([
-              auth.addChildren([AuthIndex.update({ id: "/", path: "/", getParentRoute: () => auth })]),
+              auth.addChildren([
+                AuthIndex.update({ id: "/", path: "/", getParentRoute: () => auth }),
+                ManagerLogin.update({ id: "/manager", path: "/manager", getParentRoute: () => auth }),
+              ]),
               page(DisplayPlay, "/display/play"),
               page(Trophies, "/trophies/"),
               page(Shared, "/r/$id"),
@@ -200,6 +204,30 @@ const shoot = async (page: Page, name: string) => {
   if (dir) await page.screenshot({ path: join(dir, `${name}.png`) })
 }
 
+for (const viewport of [PHONES[1], VIEWPORTS[3], VIEWPORTS[4]]) {
+  const size = `${viewport.width}x${viewport.height}`
+  test(`entry action labels are centred at ${size}`, async ({ page }) => {
+    for (const language of ["de", "fr"]) {
+      for (const [path, id] of [["/", "join-submit"], ["/manager", "login-submit"]]) {
+        await openPage(page, viewport, path, {}, undefined, language)
+        const action = page.getByTestId(id)
+        await expect(action).toBeVisible()
+        await page.evaluate(() => document.fonts.ready)
+        await shoot(page, `pk6-${id}-${language}-${size}`)
+        const { offset, height } = await action.evaluate(el => {
+          const range = document.createRange()
+          range.selectNode(document.createTreeWalker(el, NodeFilter.SHOW_TEXT).nextNode()!)
+          const text = range.getBoundingClientRect()
+          const button = el.getBoundingClientRect()
+          return { offset: text.x + text.width / 2 - button.x - button.width / 2, height: button.height }
+        })
+        expect.soft(Math.abs(offset)).toBeLessThanOrEqual(1)
+        expect.soft(height).toBeGreaterThanOrEqual(TOUCH)
+      }
+    }
+  })
+}
+
 const box = async (locator: Locator) => {
   const rect = await locator.boundingBox()
   if (!rect) throw new Error(`Not rendered: ${locator}`)
@@ -255,7 +283,9 @@ const versionLink = (page: Page) => page.getByRole("link", { name: /Razzoozle - 
 /** The version link stays below the scroll area, at the top and at the end. */
 async function expectFreeVersionLink(page: Page) {
   const link = versionLink(page)
-  const scroller = link.locator("xpath=preceding-sibling::*[1]")
+  const scroller = link.locator(
+    'xpath=preceding-sibling::*[1]/descendant-or-self::*[contains(concat(" ", @class, " "), " overflow-y-auto ")][1]',
+  )
   await expect(scroller).toHaveCSS("overflow-y", "auto")
   for (const place of ["top", "end"]) {
     await scroller.evaluate((el, end) => el.scrollTo(0, end ? el.scrollHeight : 0), place === "end")
@@ -304,7 +334,7 @@ for (const viewport of VIEWPORTS) {
     await expect(cards).toHaveCount(14)
     await expect(cards.first()).toContainText(name)
     await expect(cards.first()).toContainText(desc)
-    for (const text of await cards.locator("p").all()) {
+    for (const text of await cards.locator('p, [role="img"] + span').all()) {
       expect(await contrast(text), (await text.textContent()) ?? "").toBeGreaterThanOrEqual(4.5)
       expect(await text.evaluate((el) => parseFloat(getComputedStyle(el).fontSize))).toBeGreaterThanOrEqual(12)
       expect(await text.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1)
@@ -353,6 +383,11 @@ test("the unlock count is readable on every tier with white answer text", async 
   for (const count of ["×1", "×2", "×3", "×10"]) {
     const badge = page.getByText(count, { exact: true })
     expect(await contrast(badge), count).toBeGreaterThanOrEqual(4.5)
+    const card = badge.locator("..")
+    const disc = card.getByRole("img")
+    const surface = await card.evaluate((el) => getComputedStyle(el).backgroundColor)
+    await expect(disc).not.toHaveCSS("background-color", surface)
+    expect((await box(disc.locator("svg"))).width).toBeGreaterThanOrEqual(40)
   }
   await shoot(page, "trophaeen-erreicht-390x844")
 })
@@ -469,6 +504,8 @@ for (const viewport of PHONES) {
     await option.click()
     const name = page.getByText(LONG_NAME, { exact: true })
     await expect(name).toBeVisible()
+    await expect(page.locator("#emoji-pin-1")).toBeFocused()
+    await expect(page.getByRole("combobox", { name: frGame.emojiPin.pickerLabel })).toHaveCount(0)
     expect(await overflow(name)).toBeLessThanOrEqual(0)
     const submit = page.getByTestId("class-join-submit")
     await expect(submit).toHaveText(frGame.classJoin.submit)
@@ -595,7 +632,6 @@ test("class join and emoji PIN use stage colours, not console tokens", async ({ 
   await expectStagePaint(page, {
     emojiSearch: combo,
     emojiRow: emoji,
-    emojiName: emoji.getByText(deGame.emojiPin.names["🐱"], { exact: true }),
   })
   await combo.fill("ZZZ")
   await expectStagePaint(page, { emojiEmpty: page.getByText(deGame.emojiPin.noResults) })
@@ -604,6 +640,8 @@ test("class join and emoji PIN use stage colours, not console tokens", async ({ 
 test("an empty class keeps its own message", async ({ page }) => {
   await openJoin(page, { klassen: true, roster: [] })
   await expect(page.getByRole("status")).toHaveText(deGame.nameSelect.empty)
+  await expect(page.locator("#student-search")).toHaveCount(0)
+  await expect(page.getByTestId("class-join-submit")).toHaveCount(0)
   await shoot(page, "klasse-leer-375x667")
 })
 

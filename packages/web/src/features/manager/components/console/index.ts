@@ -22,8 +22,6 @@ export { default as SubGroup } from "@razzoozle/web/features/manager/components/
 export type { SubGroupProps } from "@razzoozle/web/features/manager/components/console/SubGroup"
 export { default as AssetPreview } from "@razzoozle/web/features/manager/components/console/AssetPreview"
 export type { AssetPreviewProps } from "@razzoozle/web/features/manager/components/console/AssetPreview"
-export { default as AssetPreviewCard } from "@razzoozle/web/features/manager/components/console/AssetPreviewCard"
-export type { AssetPreviewCardProps } from "@razzoozle/web/features/manager/components/console/AssetPreviewCard"
 export * from "@razzoozle/web/features/manager/components/console/rowStyles"
 export * from "@razzoozle/web/features/manager/components/console/listMotion"
 

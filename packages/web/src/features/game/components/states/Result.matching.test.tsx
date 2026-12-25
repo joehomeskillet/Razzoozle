@@ -114,6 +114,10 @@ function renderResult(overrides: Partial<ShowResult> = {}): string {
   )
 }
 
+/** How the player's own chip with this text is marked. */
+const gradeOf = (html: string, text: string) =>
+  html.split("bg-state-").slice(1).find((chip) => chip.includes("sr-only") && chip.includes(`>${text}</span>`))?.match(/^\w+/)?.[0]
+
 describe("Result matching reveal", () => {
   beforeEach(() => {
     answerState.submittedText = undefined
@@ -153,24 +157,24 @@ describe("Result matching reveal", () => {
 
     const html = renderResult()
 
-    expect(html).toContain('bg-[var(--state-wrong)]">Fohlen')
-    expect(html).toContain('bg-[var(--state-wrong)]">Welpe')
-    expect(html).toContain('bg-[var(--state-correct)]">Küken')
+    expect(gradeOf(html, "Fohlen")).toBe("wrong")
+    expect(gradeOf(html, "Welpe")).toBe("wrong")
+    expect(gradeOf(html, "Küken")).toBe("correct")
     expect(html).toContain("Hund → Welpe")
     expect(html).toContain("Pferd → Fohlen")
-    expect(html).not.toContain('bg-[var(--state-wrong)]">Hund → Welpe')
+    expect(gradeOf(html, "Hund → Welpe")).toBeUndefined()
   })
 
-  it("keeps a fully correct target list green while the reveal shows pairs", () => {
+  it("shows just the green solution pairs after a fully correct match", () => {
     answerState.submittedChunks = ["Welpe", "Fohlen", "Küken"]
 
     const html = renderResult({ correct: true, message: "game:correct" })
 
-    expect(html).toContain('bg-[var(--state-correct)]">Welpe')
-    expect(html).toContain('bg-[var(--state-correct)]">Fohlen')
-    expect(html).toContain('bg-[var(--state-correct)]">Küken')
-    expect(html).not.toContain("bg-[var(--state-wrong)]")
-    expect(html).toContain("Hund → Welpe")
+    expect(html).not.toContain("bg-state-correct text-state-correct-text")
+    expect(html).not.toContain("bg-state-wrong")
+    for (const pair of ["Hund → Welpe", "Pferd → Fohlen", "Huhn → Küken"]) {
+      expect(html).toContain(`text-state-correct-text text-base">${pair}<`)
+    }
   })
 
   it("falls back to correctMatches when the pair count does not match", () => {
@@ -186,8 +190,8 @@ describe("Result matching reveal", () => {
     expect(html).toContain(">Fohlen<")
     expect(html).not.toContain("Hund → Welpe")
     expect(html).not.toContain("Pferd → Fohlen")
-    expect(html).toContain('bg-[var(--state-correct)]">Welpe · klein')
-    expect(html).toContain('bg-[var(--state-correct)]">Fohlen')
+    expect(gradeOf(html, "Welpe · klein")).toBe("correct")
+    expect(gradeOf(html, "Fohlen")).toBe("correct")
   })
 
   it("shows structured matches with middle dots and grades the target labels", () => {
@@ -203,7 +207,7 @@ describe("Result matching reveal", () => {
 
     expect(html).toContain("Genf · Schweiz → Schweiz")
     expect(html).toContain("Rom → Italien · Europa")
-    expect(html).toContain('bg-[var(--state-correct)]">Schweiz')
-    expect(html).toContain('bg-[var(--state-correct)]">Italien · Europa')
+    expect(gradeOf(html, "Schweiz")).toBe("correct")
+    expect(gradeOf(html, "Italien · Europa")).toBe("correct")
   })
 })

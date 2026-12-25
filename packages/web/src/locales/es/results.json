@@ -1,6 +1,7 @@
 {
   "share": {
     "title": "Clasificación final",
+    "datedTitle": "Clasificación final del {{date}}",
     "subtitle": "Así terminó el cuestionario",
     "copyLink": "Copiar enlace",
     "copied": "Enlace copiado",

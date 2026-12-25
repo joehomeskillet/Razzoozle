@@ -11,27 +11,46 @@ use razzoozle_protocol::constants;
 use razzoozle_protocol::player::{Player, PlayerItemGranted};
 use socketioxide::SocketIo;
 
-use super::super::manager::game_flow::pyramid_display::player_status_for_reconnect;
+use super::super::manager::game_flow::pyramid_display::{
+    build_team_steps, is_pyramid_climb, player_status_for_steps,
+};
 use super::super::manager::game_flow::pyramid_items::PyramidItemGrantEvent;
 
 /// Push `player:pyramidStatus` to every connected player's own socket.
 /// No-op outside PyramidClimb. Players never get the display's
 /// `game:experience`, so this is what tells their client about its team.
 pub fn emit_pyramid_player_statuses(io: &SocketIo, game_id: &str, game: &Game) {
-    for player in game.players.iter().filter(|player| player.connected) {
-        emit_pyramid_player_status(io, game_id, game, player);
+    emit_statuses(
+        io,
+        game_id,
+        game,
+        game.players.iter().filter(|player| player.connected),
+    );
+}
+
+fn emit_statuses<'a>(
+    io: &SocketIo,
+    game_id: &str,
+    game: &Game,
+    players: impl Iterator<Item = &'a Player>,
+) {
+    if !is_pyramid_climb(game) {
+        return;
+    }
+    // The answer counter can refresh ten times a second. Project the roster once per batch.
+    let steps = build_team_steps(game);
+    for player in players {
+        if let Some(socket) = player.id.parse().ok().and_then(|sid| io.get_socket(sid)) {
+            let status = player_status_for_steps(game_id, game, player, &steps);
+            socket.emit(constants::player::PYRAMID_STATUS, &status).ok();
+        }
     }
 }
 
 /// Push `player:pyramidStatus` to one player's own socket. Callers hold the
 /// Game guard, so statuses reach the socket in the order of the state changes.
 pub fn emit_pyramid_player_status(io: &SocketIo, game_id: &str, game: &Game, player: &Player) {
-    let Some(status) = player_status_for_reconnect(game_id, game, player) else {
-        return;
-    };
-    if let Some(socket) = player.id.parse().ok().and_then(|sid| io.get_socket(sid)) {
-        socket.emit(constants::player::PYRAMID_STATUS, &status).ok();
-    }
+    emit_statuses(io, game_id, game, std::iter::once(player));
 }
 
 /// Emit `player:item:granted` events to connected players on the winning teams.

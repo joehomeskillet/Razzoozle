@@ -17,7 +17,7 @@ const ResultModalStats = () => {
   )
 
   const formatMs = (ms: number | null) =>
-    ms == null ? "—" : ms >= 1000 ? `${(ms / 1000).toFixed(1)}s` : `${ms}ms`
+    ms == null ? "—" : `${(ms / 1000).toFixed(1)} s`
 
   return (
     <div className="flex shrink-0 divide-x divide-[var(--line)] border-b border-[var(--line)] bg-[var(--surface-2)]">
@@ -86,12 +86,12 @@ const ResultModalStats = () => {
           })}
         </p>
         <div className="flex items-center gap-2">
-          <Timer className="size-4 text-[var(--ink-medium)]" />
+          <Timer className="size-4 shrink-0 text-ink-medium" />
           <span className="text-sm font-semibold tabular-nums">
             {formatMs(timeSummary.avgMs)}
             {timeSummary.medianMs != null && (
-              <span className="block text-xs font-normal sm:ml-1 sm:inline text-[var(--ink-subtle)]">
-                (mdn {formatMs(timeSummary.medianMs)})
+              <span className="block text-xs font-normal text-ink-subtle">
+                {t("manager:result.stats.median", { value: formatMs(timeSummary.medianMs) })}
               </span>
             )}
           </span>

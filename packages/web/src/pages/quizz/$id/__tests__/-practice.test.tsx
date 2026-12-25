@@ -92,10 +92,52 @@ it.each([
     expect(alert).toBeDefined()
     expect(alert).toHaveProperty("textContent", key)
     expect(findElement(container, el => el.getAttribute("role") === "status")).toBeUndefined()
-    const home = findElement(container, el => el.tagName === "BUTTON")
-    expect(home && findElement(home, el => buttonProps(el)?.children === "common:home")).toBeDefined()
+    for (const label of ["common:offlinePage.retry", "common:home"]) {
+      expect(findElement(container, el => el.tagName === "BUTTON" && !!findElement(el, node => buttonProps(node)?.children === label))).toBeDefined()
+    }
   } finally {
     await flushAct(() => root.unmount())
+    vi.unstubAllGlobals()
+  }
+})
+
+it("loads practice again after an error", async () => {
+  const { root, container } = setup()
+  vi.stubGlobal("fetch", vi.fn()
+    .mockRejectedValueOnce(new Error("offline"))
+    .mockResolvedValueOnce(Response.json({ subject: "Quiz", questions: [{ question: "Q", type: "choice", answers: ["A", "B"], time: 20, cooldown: 3 }] })))
+  try {
+    await flushAct(() => root.render(<PracticePage />))
+    const retry = findElement(container, el => el.tagName === "BUTTON" && !!findElement(el, node => buttonProps(node)?.children === "common:offlinePage.retry"))
+    expect(retry).toBeDefined()
+    await flushAct(() => buttonProps(retry!)!.onClick())
+    expect(useSoloStore.getState()).toMatchObject({ phase: "name", mode: "practice", error: null })
+  } finally {
+    await flushAct(() => root.unmount())
+    vi.unstubAllGlobals()
+  }
+})
+
+it("continues the run after leaving the practice page", async () => {
+  const { root, container } = setup()
+  vi.stubGlobal("fetch", vi.fn(async (url: string) => url.endsWith("/solo")
+    ? Response.json({ subject: "Quiz", questions: ["Q1", "Q2"].map(question => ({ question, type: "choice", answers: ["A", "B"], time: 20, cooldown: 3 })) })
+    : Response.json({ correct: true, points: 40 })))
+  let second: ReturnType<typeof createRoot> | undefined
+  try {
+    await flushAct(() => root.render(<PracticePage />))
+    await flushAct(() => {
+      useSoloStore.getState().setPlayerName("Alex")
+      useSoloStore.getState().startGame()
+    })
+    await flushAct(async () => void await useSoloStore.getState().submitAnswer(quizId, { answerId: 0 }))
+    await flushAct(() => root.unmount())
+    expect(useSoloStore.getState().phase).toBe("idle")
+    second = createRoot(container as unknown as HTMLElement)
+    await flushAct(() => second!.render(<PracticePage />))
+    expect(useSoloStore.getState()).toMatchObject({ phase: "result", currentIndex: 0, totalPoints: 40, playerName: "Alex" })
+  } finally {
+    await flushAct(() => second?.unmount())
     vi.unstubAllGlobals()
   }
 })

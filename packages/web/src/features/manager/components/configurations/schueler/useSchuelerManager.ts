@@ -6,6 +6,7 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import toast from "react-hot-toast"
 import { useTranslation } from "react-i18next"
+import { v7 as uuid } from "uuid"
 
 export interface StudentClassRef {
   id: number
@@ -30,6 +31,11 @@ export interface SchuelerStudent {
   // 022). Optional exactly like `birthdate` — the field lands on the wire
   // with the parallel backend WP; `active !== false` counts as active.
   active?: boolean
+}
+
+export interface StudentName {
+  firstName: string
+  lastName: string
 }
 
 export interface PinView {
@@ -95,10 +101,14 @@ const CREATE_STUDENT_FAILURES = new Set([
 
 type PendingCreate = {
   key: string
+  /** The content that was sent. Key of its entry in `unconfirmedCreates`. */
+  content: string
   generation: number
   order: number
   timeout: ReturnType<typeof setTimeout>
   dismissed?: boolean
+  /** Set for a name from a list: gets the new id, or null when it was not confirmed. */
+  onSettled?: (id: number | null) => void
 }
 
 // Class membership is loaded separately on the server and can be missing from a reply.
@@ -112,6 +122,11 @@ const studentIdentityKey = (
     lastName?.trim() ?? "",
     birthdate ?? "",
   ].join("\0")
+
+// Request id by content, until the server confirms the student. A repeat after a
+// lost reply sends the same id and gets the same student instead of a second one.
+// Module scope, so it survives a change of tab. The server separates ids by account.
+const unconfirmedCreates = new Map<string, string>()
 
 export const useSchuelerManager = (
   options: UseSchuelerManagerOptions = {},
@@ -203,12 +218,14 @@ export const useSchuelerManager = (
     if (!pending.rejected) onBulkSettled?.()
   }
 
-  const resetCreate = useCallback(() => {
+  const resetCreate = useCallback((createdId: number | null = null) => {
     const pending = pendingCreate.current
     if (!pending) return null
     clearTimeout(pending.timeout)
     pendingCreate.current = null
     setCreatePending(false)
+    if (createdId !== null) unconfirmedCreates.delete(pending.content)
+    pending.onSettled?.(createdId)
     return pending
   }, [])
 
@@ -224,6 +241,7 @@ export const useSchuelerManager = (
       if (!abandoned) return
       clearTimeout(abandoned.timeout)
       pendingCreate.current = null
+      abandoned.onSettled?.(null)
       // The next tab mount must not receive the old request's reply.
       if (socket.connected) reconnect()
     }
@@ -305,14 +323,17 @@ export const useSchuelerManager = (
           birthdate: data.birthdate,
           active: data.active,
         },
-        ...prev,
+        // A repeated create returns a student that the reloaded list has already.
+        ...prev.filter((s) => s.id !== data.id),
       ])
       const key = studentIdentityKey(
         data.firstName,
         data.lastName,
         data.birthdate,
       )
-      const matched = pendingCreate.current?.key === key ? resetCreate() : null
+      const matched = pendingCreate.current?.key === key ? resetCreate(data.id) : null
+      // A list of names gets one summary and the printed codes at the end.
+      if (matched?.onSettled) return
       // A create sent before the latest pin query, or before a create that is
       // already on screen, only updates the list.
       if (
@@ -525,7 +546,8 @@ export const useSchuelerManager = (
       ? resetCreate()
       : null
     if (failed && message === "errors:class.invalidName") {
-      if (!failed.dismissed) setFirstNameInvalid(true)
+      if (failed.onSettled) toast.error(t("manager:schueler.firstNameInvalid"))
+      else if (!failed.dismissed) setFirstNameInvalid(true)
     } else {
       toast.error(t(message))
     }
@@ -558,12 +580,26 @@ export const useSchuelerManager = (
   }
 
   const handleCreateStudent = useCallback(
-    (firstName: string, lastName?: string | null, classIds?: number[], birthdate?: string): void => {
-      if (pendingCreate.current || !isConnected || !socket.connected) return
+    (
+      firstName: string,
+      lastName?: string | null,
+      classIds?: number[],
+      birthdate?: string,
+      onSettled?: PendingCreate["onSettled"],
+    ): void => {
+      if (pendingCreate.current || !isConnected || !socket.connected) {
+        onSettled?.(null)
+        return
+      }
       const givenName = firstName.trim()
       // The Rust handler limits the trimmed name in bytes.
       if (!givenName || new TextEncoder().encode(givenName).length > 255) {
-        setFirstNameInvalid(true)
+        if (onSettled) {
+          toast.error(t("manager:schueler.firstNameInvalid"))
+          onSettled(null)
+        } else {
+          setFirstNameInvalid(true)
+        }
         return
       }
       // Dual-payload pattern: send computed displayName alongside firstName/lastName
@@ -578,7 +614,11 @@ export const useSchuelerManager = (
         ...(classIds && classIds.length > 0 ? { classIds } : {}),
         ...(birthdate ? { birthdate } : {}),
       }
+      const content = JSON.stringify(payload)
+      const requestId = unconfirmedCreates.get(content) ?? uuid()
+      unconfirmedCreates.set(content, requestId)
       pendingCreate.current = {
+        content,
         key: studentIdentityKey(
           payload.firstName,
           payload.lastName,
@@ -592,11 +632,32 @@ export const useSchuelerManager = (
           // Reconnect before a retry can receive the old request's reply.
           reconnect()
         }, CREATE_TIMEOUT_MS),
+        onSettled,
       }
       setCreatePending(true)
-      socket.emit(EVENTS.CLASS.CREATE_STUDENT, payload)
+      socket.emit(EVENTS.CLASS.CREATE_STUDENT, { ...payload, requestId })
     },
     [isConnected, socket, t, reconnect, resetCreate],
+  )
+
+  // One name after the other, because a reply carries no request id.
+  const handleCreateStudents = useCallback(
+    async (names: StudentName[], classId: number): Promise<number[]> => {
+      const ids: number[] = []
+      for (const { firstName, lastName } of names) {
+        const id = await new Promise<number | null>((resolve) =>
+          handleCreateStudent(firstName, lastName, [classId], undefined, resolve),
+        )
+        if (id === null) break
+        ids.push(id)
+      }
+      // The server sorts the list and names every class.
+      if (ids.length > 0 && socket.connected) {
+        socket.emit(EVENTS.CLASS.LIST_ALL_STUDENTS)
+      }
+      return ids
+    },
+    [handleCreateStudent, socket],
   )
 
   const handleShowPin = useCallback(
@@ -739,6 +800,7 @@ export const useSchuelerManager = (
     clearFirstNameError: () => setFirstNameInvalid(false),
     dismissCreateForm,
     handleCreateStudent,
+    handleCreateStudents,
     handleShowPin,
     handleRegenPin,
     handleDeleteStudent,

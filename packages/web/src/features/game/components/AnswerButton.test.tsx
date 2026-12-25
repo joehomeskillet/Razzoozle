@@ -55,11 +55,9 @@ describe("AnswerButton", () => {
     const html = renderToStaticMarkup(
       <AnswerButton colorIndex={0}>Antwort</AnswerButton>,
     )
-    const paragraph = /<p[^>]*class="([^"]*)"/.exec(html)?.[1] ?? ""
-
     // Label and shape icon alike.
     expect(html).toContain("<svg")
     expect(html).not.toContain("drop-shadow")
-    expect(paragraph).toContain("text-answer-text")
+    expect(classOf(html)).toContain("text-answer-text")
   })
 })

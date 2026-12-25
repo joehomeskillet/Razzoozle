@@ -8,15 +8,6 @@ use std::sync::OnceLock;
 use super::AppState;
 use crate::db::get_result_by_id;
 
-// Path to index.html in prod Docker image (Dockerfile: COPY web/dist -> /app/web)
-const OG_INDEX_HTML_PROD: &str = "/app/web/index.html";
-// Fallback paths for development
-const OG_INDEX_HTML_DEV: &[&str] = &[
-    "packages/web/dist/index.html",
-    "packages/web/index.html",
-    "web/dist/index.html",
-];
-
 /// HTML-escape for safe injection into HTML attributes
 fn esc_html(s: &str) -> String {
     s.replace('&', "&amp;")
@@ -59,28 +50,10 @@ fn inject_og(html: &str, title: &str, desc: &str) -> String {
     result
 }
 
-/// Read index.html from prod/dev paths
+/// Read the same SPA shell as the other web routes.
 async fn read_index_html() -> std::io::Result<String> {
-    // Try prod path first
-    static PROD: tokio::sync::OnceCell<String> = tokio::sync::OnceCell::const_new();
-    match PROD
-        .get_or_try_init(|| tokio::fs::read_to_string(OG_INDEX_HTML_PROD))
-        .await
-    {
-        Ok(html) => return Ok(html.clone()),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-        Err(e) => return Err(e),
-    }
-
-    // Try dev paths
-    for dev_path in OG_INDEX_HTML_DEV {
-        match tokio::fs::read_to_string(dev_path).await {
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
-            result => return result,
-        }
-    }
-
-    Err(std::io::ErrorKind::NotFound.into())
+    let dist = super::static_files::get_web_dist_path();
+    tokio::fs::read_to_string(std::path::Path::new(&dist).join("index.html")).await
 }
 
 /// GET /r/:id — Open Graph unfurl for social media share previews

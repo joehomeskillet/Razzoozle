@@ -26,22 +26,15 @@ export function levenshtein(a: string, b: string): number {
     return 0
   }
 
-  if (a.length === 0) {
-    return b.length
-  }
+  const bChars = [...b]
+  let prev = Array.from({ length: bChars.length + 1 }, (_, i) => i)
+  let curr = new Array<number>(bChars.length + 1)
 
-  if (b.length === 0) {
-    return a.length
-  }
+  for (const aChar of a) {
+    curr[0] = prev[0] + 1
 
-  let prev = Array.from({ length: b.length + 1 }, (_, i) => i)
-  const curr = new Array<number>(b.length + 1)
-
-  for (let i = 1; i <= a.length; i += 1) {
-    curr[0] = i
-
-    for (let j = 1; j <= b.length; j += 1) {
-      const cost = a[i - 1] === b[j - 1] ? 0 : 1
+    for (let j = 1; j <= bChars.length; j += 1) {
+      const cost = aChar === bChars[j - 1] ? 0 : 1
       curr[j] = Math.min(
         prev[j] + 1, // deletion
         curr[j - 1] + 1, // insertion
@@ -49,17 +42,19 @@ export function levenshtein(a: string, b: string): number {
       )
     }
 
-    // Swap rows (copy, since `curr` is reused next iteration).
-    prev = curr.slice()
+    // Swap rows so the next iteration can reuse the previous row's storage.
+    const previousRow = prev
+    prev = curr
+    curr = previousRow
   }
 
-  return prev[b.length]
+  return prev[bChars.length]
 }
 
 // Fuzzy tolerance: one allowed edit per 10 chars of the (normalized) accepted
 // answer, with a floor of 1 so even very short answers tolerate a single typo.
 const fuzzyThreshold = (s: string): number =>
-  Math.max(1, Math.floor(s.length / 10))
+  Math.max(1, Math.floor([...s].length / 10))
 
 // Decide whether a submitted free-text answer matches ANY of the authored
 // accepted answers under the given match mode. Defaults to "normalized" (the

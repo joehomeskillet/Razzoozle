@@ -39,7 +39,7 @@ export interface LabelRowProps {
 }
 
 /**
- * A label + control row with a `min-h-11` (44px) hit area.
+ * A label + control row. The control keeps a `min-h-11` (44px) hit area.
  *
  * Layout: label text left, control (children) right, `gap-4` (16px).
  * Optional `description`, `restartBadge`, and `statusMessage` below the control.
@@ -77,7 +77,7 @@ const LabelRow = forwardRef<HTMLDivElement, LabelRowProps>(
       <div
         ref={ref}
         className={clsx(
-          "flex flex-col gap-2 sm:grid sm:grid-cols-[15rem_minmax(0,1fr)] sm:items-center sm:gap-x-4 sm:gap-y-1",
+          "flex flex-col gap-2 sm:grid sm:grid-cols-[15rem_minmax(0,1fr)] sm:items-start sm:gap-x-4 sm:gap-y-1",
           className
         )}
         id={id}
@@ -87,7 +87,7 @@ const LabelRow = forwardRef<HTMLDivElement, LabelRowProps>(
           {...(htmlFor ? { htmlFor } : {})}
           id={titleId}
           className={clsx(
-            "min-h-11 shrink-0 text-sm font-medium text-[var(--ink-muted)] sm:py-2.5",
+            "shrink-0 text-sm font-medium text-[var(--ink-muted)] sm:min-h-11 sm:py-2.5",
             "flex flex-wrap items-start gap-2",
             htmlFor && "cursor-pointer",
             disabled && "opacity-50"

@@ -1,12 +1,13 @@
 import { MEDIA_TYPES } from "@razzoozle/common/constants"
 import type { QuestionMedia } from "@razzoozle/common/types/game"
 import clsx from "clsx"
-import { createContext, isValidElement, useContext, useState, type ReactNode } from "react"
+import { createContext, isValidElement, useContext, useEffect, useState, type ReactNode } from "react"
 import { createPortal } from "react-dom"
 import { motion } from "motion/react"
 import Markdown from "@razzoozle/web/components/Markdown"
 import { useGameAudience } from "@razzoozle/web/features/game/audience"
 import { useReveal } from "@razzoozle/web/features/game/animation/presets"
+import { CompactTimerContext } from "./GameHud"
 
 const ActionRowContext = createContext<HTMLElement | null>(null)
 
@@ -20,6 +21,8 @@ export function useHasActionRowPortal(): boolean {
  */
 export function StageAction({ className, children }: { className?: string; children: ReactNode }): ReactNode {
   const row = useContext(ActionRowContext)
+  const audience = useGameAudience()
+  if (audience !== "player") return null
   return row
     ? createPortal(<div className={clsx("mx-auto flex w-full", className)}>{children}</div>, row)
     : children
@@ -81,6 +84,58 @@ export function QuestionStage({
   const sharedRow = fitContent && media && !wideHud
   // The live player layout shares rows on low screens to leave room for answers.
   const lowSharedRow = media && audience === "player" && (!fitContent || wideHud)
+  // On low phones without media, question and timer share the top row so answers keep room.
+  const compactNoMedia = fitContent && !media && audience === "player" && !wideHud
+  const compactWideHud = fitContent && !media && audience === "player" && wideHud
+  // Only the live scroller has horizontal padding inside its scrollport.
+  const paddedScroller = audience === "player" && wideHud
+  const [scrollBody, setScrollBody] = useState<HTMLDivElement | null>(null)
+  const [moreBelow, setMoreBelow] = useState(false)
+
+  useEffect(() => {
+    if (!fitContent || !scrollBody || typeof window === "undefined" || typeof window.getComputedStyle !== "function") {
+      setMoreBelow(false)
+      return
+    }
+    const findScroller = (): HTMLElement | null => {
+      const bodyOverflow = window.getComputedStyle(scrollBody).overflowY
+      if (bodyOverflow && bodyOverflow !== "visible" && scrollBody.scrollHeight > scrollBody.clientHeight + 2) {
+        return scrollBody
+      }
+      for (let node = scrollBody.parentElement; node; node = node.parentElement) {
+        const oy = window.getComputedStyle(node).overflowY
+        if (oy === "auto" || oy === "scroll") return node
+      }
+      return null
+    }
+    let currentScroller: HTMLElement | null = null
+    const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(() => update()) : null
+    const update = () => {
+      const nextScroller = findScroller()
+      if (nextScroller !== currentScroller) {
+        currentScroller?.removeEventListener("scroll", update)
+        currentScroller = nextScroller
+        currentScroller?.addEventListener("scroll", update, { passive: true })
+        if (currentScroller && currentScroller !== scrollBody) ro?.observe(currentScroller)
+      }
+      if (!currentScroller) {
+        setMoreBelow(false)
+        return
+      }
+      setMoreBelow(
+        currentScroller.scrollTop + currentScroller.clientHeight < currentScroller.scrollHeight - 2,
+      )
+    }
+    update()
+    ro?.observe(scrollBody)
+    if (scrollBody.firstElementChild) ro?.observe(scrollBody.firstElementChild)
+    window.addEventListener("resize", update)
+    return () => {
+      currentScroller?.removeEventListener("scroll", update)
+      ro?.disconnect()
+      window.removeEventListener("resize", update)
+    }
+  }, [fitContent, scrollBody])
   // A class per kind instead of :has(), which Chrome 100 does not know.
   const resolvedMediaType = mediaType ?? (isValidElement<{ media?: QuestionMedia }>(media)
     ? media.props.media?.type ?? media.type
@@ -96,6 +151,7 @@ export function QuestionStage({
     <div className={clsx(
       "flex flex-1 flex-col justify-between gap-(--game-space-4)",
       !fitContent ? "min-h-full" : media ? "min-h-min" : "min-h-0 [@media(height<40rem)]:min-h-min",
+      compactNoMedia && "max-sm:[@media(height<42rem)]:min-h-min",
       // The beamer has no toolbar or padding above the stage.
       audience === "display" && fitContent && "pt-(--game-space-2)",
     )}>
@@ -103,11 +159,17 @@ export function QuestionStage({
           Low landscape screens have no height for three rows: question | HUD, media | answers. */}
       <div className={sharedRow
         ? `contents max-sm:grid max-sm:min-h-min max-sm:flex-1 max-sm:grid-cols-stage-media
-           max-sm:grid-rows-stage-media max-sm:items-start max-sm:gap-(--game-space-2)`
+           max-sm:grid-rows-stage-media max-sm:items-start max-sm:gap-(--game-space-2)
+           max-sm:[@media(height<42rem)]:gap-(--game-space-1)`
         : lowSharedRow
           ? `contents [@media(height<40rem)]:grid [@media(height<40rem)]:items-start [@media(height<40rem)]:gap-(--game-space-2)
              [@media(height<40rem)]:max-sm:grid-cols-stage-media-low [@media(height<40rem)]:sm:grid-cols-stage-media-landscape`
-          : "contents"}>
+          : compactNoMedia
+            ? `contents max-sm:[@media(height<42rem)]:grid
+               max-sm:[@media(height<42rem)]:flex-1 max-sm:[@media(height<42rem)]:grid-cols-stage-media
+               max-sm:[@media(height<42rem)]:grid-rows-stage-media
+               max-sm:[@media(height<42rem)]:items-start max-sm:[@media(height<42rem)]:gap-(--game-space-2)`
+            : "contents"}>
       {/* Question + optional media. The player has already read the question when the
           answers open, so it only animates where `animateQuestion` is set. */}
       <motion.div
@@ -128,16 +190,26 @@ export function QuestionStage({
                   audience === "player" &&
                     `[&>h2]:max-h-[calc(4em+0.25rem)] supports-[height:1lh]:[&>h2]:max-h-[calc(3lh+0.25rem)]
                      [&>h2]:overflow-y-auto [&>h2]:pb-1
-                     [@media(height>=40rem)]:max-sm:[&>h2]:max-h-[calc(6.67em+0.25rem)]
-                     supports-[height:1lh]:[@media(height>=40rem)]:max-sm:[&>h2]:max-h-[calc(5lh+0.25rem)]`,
-                  sharedRow && "max-sm:contents max-sm:[&>h2]:col-span-2",
+                     max-sm:portrait:[&>h2]:leading-tight max-sm:portrait:[&>h2]:max-h-[calc(6.875em+0.25rem)]
+                     supports-[height:1lh]:max-sm:portrait:[&>h2]:max-h-[calc(5.5lh+0.25rem)]`,
+                  sharedRow && "max-sm:contents max-sm:[&>h2]:col-span-2 max-sm:[@media(height<42rem)]:[&>h2]:text-xl",
                 )
-              : `${reservedLines} overflow-y-auto [&>*]:shrink-0 [&>h2]:my-auto
-                 [@media(height<40rem)]:min-h-min [@media(height<40rem)]:overflow-visible
-                 [@media(height<40rem)]:[&>h2]:max-h-[7em] supports-[height:1lh]:[@media(height<40rem)]:[&>h2]:max-h-[5lh]
-                 [@media(height<40rem)]:[&>h2]:overflow-y-auto`,
+              : clsx(
+                  `${reservedLines} overflow-y-auto [&>*]:shrink-0 [&>h2]:my-auto
+                   [@media(height<40rem)]:min-h-min [@media(height<40rem)]:overflow-visible`,
+                  compactNoMedia
+                    ? `sm:[@media(height<40rem)]:[&>h2]:max-h-[7em]
+                       supports-[height:1lh]:sm:[@media(height<40rem)]:[&>h2]:max-h-[5lh] sm:[@media(height<40rem)]:[&>h2]:overflow-y-auto`
+                    : `[@media(height<40rem)]:[&>h2]:max-h-[7em]
+                       supports-[height:1lh]:[@media(height<40rem)]:[&>h2]:max-h-[5lh] [@media(height<40rem)]:[&>h2]:overflow-y-auto`,
+                ),
           lowSharedRow && `[@media(height<40rem)]:contents [@media(height<40rem)]:[&>h2]:text-xl
                              [@media(height<40rem)]:[&>h2]:col-span-2 [@media(height<40rem)]:[&>h2]:self-center`,
+          compactNoMedia && `max-sm:[@media(height<42rem)]:overflow-visible max-sm:[@media(height<42rem)]:flex-none
+                             max-sm:[@media(height<42rem)]:min-h-0 max-sm:[@media(height<42rem)]:self-center
+                             max-sm:[@media(height<42rem)]:[&>h2]:my-0 max-sm:[@media(height<42rem)]:[&>h2]:text-left
+                             max-sm:[@media(height<42rem)]:[&>h2]:text-xl`,
+          compactWideHud && `max-sm:[@media(height<42rem)]:min-h-0 max-sm:[@media(height<42rem)]:[&>h2]:text-xl`,
         )}
       >
         <motion.h2
@@ -165,8 +237,11 @@ export function QuestionStage({
                     video && "[@media(height>=36rem)]:max-sm:min-h-32",
                     // The stage keeps the answers in view, so the picture gives way first.
                     audience === "player"
-                      ? `[@media(height>=34rem)]:sm:min-h-[clamp(6rem,calc(140vh-45.5rem),15rem)]
-                         supports-[height:100dvh]:[@media(height>=34rem)]:sm:min-h-[clamp(6rem,calc(140dvh-45.5rem),15rem)]`
+                      ? wideHud
+                        ? `[@media(height>=34rem)]:sm:min-h-[clamp(6rem,calc(140vh-52rem),15rem)]
+                           supports-[height:100dvh]:[@media(height>=34rem)]:sm:min-h-[clamp(6rem,calc(140dvh-52rem),15rem)]`
+                        : `[@media(height>=34rem)]:sm:min-h-[clamp(6rem,calc(140vh-45.5rem),15rem)]
+                           supports-[height:100dvh]:[@media(height>=34rem)]:sm:min-h-[clamp(6rem,calc(140dvh-45.5rem),15rem)]`
                       : "sm:min-h-40",
                     sharedRow && "max-sm:h-full",
                   ]
@@ -183,32 +258,60 @@ export function QuestionStage({
         fitContent ? "flex flex-col gap-(--game-space-3)" : "space-y-(--game-space-5)",
         fitContent && (media ? "shrink-0" : "min-h-0"),
         sharedRow && "max-sm:contents",
-        lowSharedRow && "[@media(height<40rem)]:contents [@media(height<40rem)]:space-y-0 [@media(height<40rem)]:[&>:first-child]:flex-wrap",
+        lowSharedRow && "[@media(height<40rem)]:contents [@media(height<40rem)]:space-y-0",
+        compactNoMedia && "max-sm:[@media(height<42rem)]:contents",
+        compactWideHud && "max-sm:[@media(height<42rem)]:gap-(--game-space-2)",
       )}>
-        {hud}
+        {hud && (
+          <CompactTimerContext value={fitContent && audience === "player" && !sharedRow}>
+            {compactNoMedia ? (
+              <div className="contents max-sm:[@media(height<42rem)]:block max-sm:[@media(height<42rem)]:shrink-0 max-sm:[@media(height<42rem)]:self-center">
+                {hud}
+              </div>
+            ) : hud}
+          </CompactTimerContext>
+        )}
 
         {/* No overscroll-contain: a swipe on answers that fit has to scroll the whole stage. */}
         {children && (
-          <div className={fitContent && !media
-            ? "w-full overflow-y-auto [@media(height<40rem)]:overflow-visible"
-            : `w-full ${sharedRow ? "max-sm:col-span-2" : ""} ${lowSharedRow
-                ? "[@media(height<40rem)]:col-span-2 [@media(height<40rem)]:[&>*]:mb-0"
-                : ""}`}>
+          <div
+            ref={setScrollBody}
+            className={fitContent && !media
+              ? clsx(
+                  "-mt-1 w-full overflow-y-auto pt-1 [@media(height<40rem)]:mt-0 [@media(height<40rem)]:overflow-visible [@media(height<40rem)]:pt-0",
+                  compactNoMedia && "max-sm:[@media(height<42rem)]:col-span-2 max-sm:[@media(height<42rem)]:overflow-visible max-sm:[@media(height<42rem)]:self-end",
+                )
+              : `w-full ${sharedRow ? "max-sm:col-span-2" : ""} ${lowSharedRow
+                  ? "[@media(height<40rem)]:col-span-2 [@media(height<40rem)]:[&>*]:mb-0"
+                  : ""}`}>
             <ActionRowContext value={actionRow}>{children}</ActionRowContext>
           </div>
         )}
 
-        {actions && <div className={`w-full ${sharedRow ? "max-sm:col-span-2" : ""} ${lowSharedRow ? "[@media(height<40rem)]:col-span-full" : ""}`}>{actions}</div>}
+        {actions && <div className={`w-full ${sharedRow ? "max-sm:col-span-2" : ""} ${lowSharedRow ? "[@media(height<40rem)]:col-span-full" : ""} ${compactNoMedia ? "max-sm:[@media(height<42rem)]:col-span-2" : ""}`}>{actions}</div>}
       </div>
       </div>
 
       {/* Direct child of the stage, so it sticks to the bottom at every scroll position. */}
       {fitContent && (
-        <div
-          ref={setActionRow}
-          data-testid="stage-action-row"
-          className="sticky bottom-0 z-10 -mt-(--game-space-4) shrink-0 border-t border-[var(--border-hairline)] bg-field-cream pt-[calc(--spacing(1)-1px)] pb-1 empty:hidden"
-        />
+        <div className={clsx(
+          "sticky bottom-0 z-10 -mt-(--game-space-4) shrink-0",
+          paddedScroller && "-mx-4",
+        )}>
+          {moreBelow && (
+            <div
+              aria-hidden="true"
+              data-testid="stage-scroll-hint"
+              className="pointer-events-none absolute inset-x-0 bottom-full h-6"
+              style={{ background: "linear-gradient(to bottom, transparent, var(--color-field-cream))" }}
+            />
+          )}
+          <div
+            ref={setActionRow}
+            data-testid="stage-action-row"
+            className={clsx("bg-field-cream py-1 empty:hidden", paddedScroller && "px-4")}
+          />
+        </div>
       )}
     </div>
   )

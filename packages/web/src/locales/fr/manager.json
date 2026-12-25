@@ -129,7 +129,7 @@
     "deleteConfirm": "Supprimer le résultat \"{{name}}\" ? Cette action est irréversible.",
     "deleted": "Résultat supprimé",
     "noAnswer": "Sans réponse",
-    "none": "Aucun résultat pour l’instant, termine une partie pour voir les rapports",
+    "none": "Après ta première partie, tu trouveras ici le classement et toutes les réponses.",
     "emptyHeadline": "Aucun résultat pour l'instant",
     "open": "Ouvrir le résultat de \"{{name}}\"",
     "paginationOf": " sur ",
@@ -142,10 +142,12 @@
     "stats": {
       "correctAnswers": "Bonnes réponses",
       "playersAnswered": "Joueurs ayant répondu",
-      "avgResponseTime": "Temps moyen"
+      "avgResponseTime": "Temps moyen",
+      "median": "Médiane {{value}}"
     },
     "table": {
       "answered": "A répondu",
+      "answer": "Réponse",
       "correct": " Correct",
       "correctIncorrect": "Correct / Incorrect",
       "incorrect": " Incorrect",
@@ -153,7 +155,7 @@
       "points": "Points",
       "totalPoints": "Points totaux",
       "rank": "Rang",
-      "questionNo": "Question",
+      "questionNo": "N°",
       "question": "Question",
       "responseMs": "Temps de réponse (ms)",
       "yes": "Oui",
@@ -177,7 +179,7 @@
     },
     "export": {
       "csv": "Exporter en CSV",
-      "done": "CSV téléchargé",
+      "done": "Fichier téléchargé",
       "json": "Exporter en JSON"
     },
     "intro": "Consulte les parties passées et partage les résultats.",
@@ -193,13 +195,13 @@
     "quizz": "Quizz",
     "results": "Résultats",
     "design": "Apparence",
-    "satellite": "Satellite",
+    "satellite": "Affichage",
     "submissions": "Propositions",
     "catalog": "Catalogue",
     "ki": "IA",
     "media": "Médias",
     "gamemode": "Mode",
-    "achievements": "Succès",
+    "achievements": "Trophées",
     "running": "Parties en cours",
     "dev": "Dev",
     "klassen": "Classes",
@@ -285,7 +287,7 @@
   "satellite": {
     "title": "Écran satellite",
     "codeLabel": "Code d'association",
-    "description": "Branche un Raspberry Pi ou un PC-vidéoprojecteur comme grand écran. Le satellite affiche la vue hôte (salon, questions, résultats) sur le grand écran, pendant que tu pilotes toute la partie depuis ton téléphone. Pas besoin d'ordinateur portable.",
+    "description": "Branche un Raspberry Pi ou un PC-vidéoprojecteur comme grand écran. Le satellite affiche la vue hôte (salle d’attente, questions, résultats) sur le grand écran, pendant que tu pilotes toute la partie depuis ton téléphone. Pas besoin d'ordinateur portable.",
     "howto": "Ouvre cette adresse sur le vidéoprojecteur ou scanne le code QR. Saisis ci-dessous le code de jumelage affiché à l’écran.",
     "codePlaceholder": "ABC123",
     "pair": "Associer",
@@ -306,7 +308,7 @@
     "button": "Bots (Sim)",
     "count": "Nombre",
     "add": "Ajouter",
-    "windowHint": "Ajoute des bots dans le salon ou entre les questions"
+    "windowHint": "Ajoute des bots dans la salle d’attente ou entre les questions"
   },
   "lowLatency": {
     "title": "État faible latence",
@@ -368,7 +370,6 @@
     "branding": "Identité visuelle",
     "appTitle": "Titre de l’application",
     "logo": "Logo",
-    "backgrounds": "Arrière-plans",
     "uiColors": "Couleurs de l’interface",
     "colors": {
       "primary": "Couleur principale",
@@ -379,7 +380,6 @@
     "answerColors": "Couleurs des réponses",
     "contrastNote": "Le contraste s’adapte automatiquement pour une bonne lisibilité.",
     "showFooter": "Afficher le pied de page",
-    "scrim": "Assombrir l’arrière-plan ({{value}} %)",
     "tokens": {
       "teamsTiers": {
         "title": "Équipes et niveaux"
@@ -446,7 +446,7 @@
       "color": "Couleur d’arrière-plan",
       "mode": {
         "animated": "Animé",
-        "wallpaper": "Image de fond"
+        "none": "Aucun arrière-plan"
       },
       "title": "Arrière-plan animé",
       "toggle": "Activer ou désactiver l’animation",
@@ -523,7 +523,7 @@
       "technology": "Technologie",
       "other": "Autre"
     },
-    "submitLinkUnavailable": "Pas encore disponible — ton lien personnel sera activé bientôt.",
+    "submitLinkUnavailable": "Ton lien personnel de soumission est indisponible.",
     "intro": "Vérifie les questions proposées et valide-les.",
     "approved": "Proposition approuvée",
     "rejected": "Proposition refusée",
@@ -543,7 +543,7 @@
     "searchPlaceholder": "Rechercher des médias …",
     "noResults": "Aucun média correspondant",
     "noResultsHint": "Ajuste ta recherche ou les filtres.",
-    "tooLarge": "Le fichier est trop volumineux",
+    "tooLarge": "{{name}} : Le fichier est trop volumineux",
     "uploadFailed": "Échec de l'envoi",
     "filters": {
       "all": "Tous",
@@ -594,7 +594,7 @@
   "catalog": {
     "title": "Catalogue de questions",
     "intro": "Rassemble des questions réutilisables et insère-les dans n'importe quel quizz.",
-    "empty": "Aucune question dans le catalogue pour l'instant.",
+    "empty": "Enregistre ici tes meilleures questions et ajoute-les à n’importe quel quiz.",
     "emptyHeadline": "Le catalogue est vide",
     "addManual": "Créer une question",
     "saveToCatalog": "Enregistrer dans le catalogue",
@@ -683,7 +683,7 @@
     "save": "Enregistrer",
     "saved": "Paramètres IA enregistrés",
     "generate": {
-      "title": "Générer avec l'IA",
+      "title": "Créer une question avec l’IA",
       "topic": "Thème",
       "topicPlaceholder": "p. ex. géographie suisse",
       "fromTopic": "Question à partir du thème",
@@ -732,6 +732,8 @@
   },
   "selectQuizz": {
     "copySoloLink": "Copier le lien solo",
+    "copyStudyLink": "Copier le lien de révision",
+    "studyLinkHint": "Lien de révision : les enfants ne voient pas les réponses tant qu’un devoir noté est ouvert ou qu’une partie est en cours.",
     "meta": {
       "questions": "Questions",
       "questions_one": "{{count}} question",
@@ -750,7 +752,7 @@
     "intro": "Choisis un quiz et lance une partie.",
     "optionsTitle": "Options du jeu",
     "applyOptions": "Appliquer les options",
-    "optionsActivateHint": "Les réglages s’appliquent dès que tu ouvres le salon.",
+    "optionsActivateHint": "Les réglages s’appliquent dès que tu ouvres la salle d’attente.",
     "discardChangesDialog": {
       "title": "Ignorer les modifications ?",
       "description": "Tu as modifié des options qui n'ont pas encore été appliquées. Veux-tu les enregistrer ?",
@@ -788,7 +790,7 @@
       "previewPlaceholder": "Aperçu à venir",
       "teamsRequiredHint": "Ce mode fonctionne mieux avec au moins deux équipes.",
       "skippedQuestions": "{{count}} questions ne peuvent pas être utilisées dans ce mode et seront ignorées",
-      "lockedHint": "Verrouillé — active-le dans l'onglet Mode, sous Modes d'expérience."
+      "lockedHint": "Verrouillé. Un admin peut activer les modes d'expérience dans l'onglet Mode."
     }
   },
   "gameMode": {
@@ -798,23 +800,23 @@
     "teamModeEnabled": "Mode équipe activé",
     "teamModeDisabled": "Mode équipe désactivé",
     "lowLatency": "Mode faible latence",
-    "lowLatencyDescription": "Optimise la synchronisation pour un jeu rapide : synchronisation de l'horloge, accusé de réception des réponses et mises à jour limitées du classement. Affiche aussi le panneau de latence pour l'hôte.",
+    "lowLatencyDescription": "Garde le compte à rebours synchronisé quand le Wi-Fi est lent. Tu vois aussi la vitesse de la connexion.",
     "lowLatencyEnabled": "Mode faible latence activé",
     "lowLatencyDisabled": "Mode faible latence désactivé",
     "klassenTitle": "Mode Classe",
-    "klassenDescription": "Active le mode classe, où les élèves se joignent à partir d'un annuaire d'élèves géré par l'enseignant.",
+    "klassenDescription": "Les enfants rejoignent la partie avec leur nom de ta liste de classe.",
     "klassenMode": "Mode classe disponible",
     "klassenEnabled": "Mode classe activé",
     "klassenDisabled": "Mode classe désactivé",
     "endScreenTitle": "Options d'Écran Final",
     "endScreenDescription": "Sélectionne les options d'écran final disponibles pour l'enseignant.",
     "endScreenModesUpdated": "Options d'écran final mises à jour",
-    "lobbyTitle": "Verrouillage du Vestibule",
-    "lobbyDescription": "Lorsque cette option est activée, les nouveaux joueurs ne peuvent plus rejoindre le vestibule. Les joueurs existants et leurs reconnexions ne sont pas affectés.",
-    "lobbyLocked": "Verrouiller le vestibule",
-    "lobbyUnlocked": "Vestibule déverrouillé",
-    "randomizeAnswersTitle": "Ordre des Réponses",
-    "randomizeAnswersDescription": "Mélange aléatoirement l'ordre des options de réponse par question tout en conservant les indices canoniques pour la notation.",
+    "lobbyTitle": "Verrouiller la salle d’attente",
+    "lobbyDescription": "De nouveaux enfants ne peuvent plus rejoindre. Ceux qui y sont déjà restent.",
+    "lobbyLocked": "Salle d’attente verrouillée",
+    "lobbyUnlocked": "Salle d’attente ouverte",
+    "randomizeAnswersTitle": "Mélanger les réponses",
+    "randomizeAnswersDescription": "Les réponses s’affichent dans un ordre aléatoire. Le score reste le même.",
     "randomizeAnswersEnabled": "Les réponses seront mélangées",
     "randomizeAnswersDisabled": "Ordre des réponses fixe",
     "scoringTitle": "Notation",
@@ -832,8 +834,7 @@
       "scoring": "Notation",
       "school": "École",
       "endScreen": "Écran de fin",
-      "experience": "Modes d'expérience",
-      "flowerBattle": "Bataille de Fleurs"
+      "experience": "Modes d'expérience"
     },
     "endScreenModeDescription": {
       "full": "Affiche le classement complet à la fin du jeu.",
@@ -842,14 +843,13 @@
     },
     "endScreenMinOneActive": "Au moins une option d'écran de fin doit rester active.",
     "experienceModesTitle": "Modes d'expérience",
-    "experienceModesDescription": "Débloque des modes de présentation alternatifs sélectionnables dans l'onglet Mode de jeu. Les questions n'apparaissent que sur les appareils des joueurs.",
+    "experienceModesDescription": "Débloque d’autres modes de jeu. Les questions n’apparaissent alors que sur les appareils des enfants.",
     "experienceModesEnabled": "Modes d'expérience activés",
     "experienceModesDisabled": "Modes d'expérience désactivés",
     "flowerBattle": {
       "name": "Bataille de Fleurs",
       "description": "Les équipes font pousser leurs plantes en répondant correctement — la première équipe à atteindre le niveau cible remporte la manche.",
       "recommendedParticipants": "Recommandé : au moins deux équipes (comme pour Ascension de la pyramide).",
-      "backgroundHint": "L'arrière-plan du jardin est généré automatiquement et de façon déterministe à chaque partie — aucune sélection manuelle nécessaire.",
       "targetLevel": {
         "label": "Niveau cible",
         "description": "Niveau de croissance qu'une équipe doit atteindre pour gagner."
@@ -876,8 +876,8 @@
     "intro": "Définis comment les parties se déroulent et comment elles sont notées."
   },
   "achievementsConfig": {
-    "title": "Configurer les succès",
-    "hint": "Active ou désactive les badges, personnalise leurs noms et descriptions, et ajuste les seuils numériques.",
+    "title": "Trophées",
+    "hint": "Active ou désactive les trophées et ajuste noms, textes et points.",
     "enabled": "Activé",
     "name": "Nom",
     "description": "Description",
@@ -888,8 +888,8 @@
     "saved": "Enregistré",
     "reset": "Réinitialiser les valeurs par défaut",
     "resetDone": "Valeurs par défaut restaurées",
-    "resetTitle": "Réinitialiser les succès ?",
-    "resetDescription": "Les seuils reviennent à leurs valeurs par défaut et les succès désactivés sont réactivés. Les noms, les descriptions et les points bonus personnalisés déjà enregistrés sont conservés. Les modifications non enregistrées sont perdues. La modification est enregistrée.",
+    "resetTitle": "Réinitialiser les trophées ?",
+    "resetDescription": "Les seuils reviennent à leurs valeurs par défaut et les trophées désactivés sont réactivés. Les noms, les descriptions et les points bonus personnalisés déjà enregistrés sont conservés. Les modifications non enregistrées sont perdues. La modification est enregistrée.",
     "thresholdHint": {
       "lastPercent": "Derniers % du temps",
       "maxMs": "Temps de réponse max (ms)",
@@ -919,7 +919,7 @@
     "pin": "PIN {{pin}}",
     "playerCount": "{{count}} joueurs",
     "phase": {
-      "lobby": "Salon",
+      "lobby": "Salle d’attente",
       "running": "En cours"
     },
     "hostOffline": "Hôte hors ligne",
@@ -1006,6 +1006,7 @@
     "loadFailed": "Impossible de charger les utilisateurs",
     "invalidInput": "Nom d'utilisateur et mot de passe requis",
     "createFailed": "Création échouée",
+    "usernameTaken": "Ce nom d’utilisateur est déjà pris.",
     "networkError": "Erreur réseau",
     "usernameLabel": "Nom d'utilisateur",
     "passwordLabel": "Mot de passe",
@@ -1056,7 +1057,8 @@
     "bulkFailed": "Action groupée échouée",
     "searchPlaceholder": "Rechercher par nom d'utilisateur …",
     "usernamePlaceholder": "p. ex. max.mustermann",
-    "passwordPlaceholder": "Au moins 6 caractères"
+    "passwordPlaceholder": "Au moins 6 caractères",
+    "passwordTooShort": "Le mot de passe doit contenir au moins 6 caractères"
   },
   "profile": {
     "clearInputs": "Vider les champs",
@@ -1088,18 +1090,35 @@
       "emptyHeadline": "Aucun fournisseur externe",
       "empty": "L'administrateur n'a pas encore configuré de fournisseur d'IA externe.",
       "remove": "Supprimer",
-      "unavailable": "Les clés personnelles ne sont pas configurées sur cette instance. Tu n’as rien à faire."
+      "unavailable": "Les clés personnelles ne sont pas configurées sur cette instance. Tu n’as rien à faire.",
+      "removeConfirmTitle": "Supprimer la clé pour « {{label}} » ?",
+      "removeConfirmDescription": "Ta clé API enregistrée pour « {{label}} » sera supprimée. Elle ne peut pas être récupérée."
     },
     "welcome": "Bienvenue"
   },
   "schueler": {
     "title": "Gestion des Élèves",
-    "description": "Gère les élèves de toutes les classes et consulte leurs résultats de jeu en un coup d’œil.",
+    "description": "Gère les élèves de toutes les classes et imprime leurs identifiants.",
     "empty": "Aucun élève pour l’instant",
     "emptyHint": "Ajoute le premier avec « Créer un élève ».",
     "create": "Créer un élève",
     "createTitle": "Créer un élève",
     "createDescription": "Crée un nouvel élève et affecte-le éventuellement à une ou plusieurs classes tout de suite.",
+    "createMany": "Ajouter plusieurs élèves",
+    "createManyNames": "Un nom par ligne",
+    "createManyHint": "Par exemple « Mia Modèle ». Le premier mot est le prénom. {{max}} noms au maximum.",
+    "createManyTooMany": "Il y a {{count}} noms. Au maximum {{max}} sont possibles à la fois.",
+    "createManyPreview": "Aperçu ({{count}})",
+    "createManyDuplicates": "Noms en double : {{count}}. Vérifie-les avant d’ajouter les élèves.",
+    "createManyRepeated": "en double dans la liste",
+    "createManyExisting": "déjà dans la classe",
+    "createManySaving": "Ajout des élèves …",
+    "createManyDone": "Élèves ajoutés : {{count}}.",
+    "createManyRest": "Les autres noms sont encore dans le champ.",
+    "createManyClassGone": "La classe «{{name}}» n’est plus disponible. Réactive-la ou abandonne les noms restants.",
+    "createManyDiscard": "Abandonner les noms restants",
+    "createManyDiscardTitle": "Abandonner les noms restants ?",
+    "createManyDiscardDescription": "Noms pas encore ajoutés : {{count}}. Ils seront effacés du champ. Les élèves déjà ajoutés sont conservés.",
     "firstNamePlaceholder": "Prénom",
     "firstNameInvalid": "Saisissez un prénom de 1 à 255 octets en UTF-8.",
     "lastNamePlaceholder": "Nom",
@@ -1147,6 +1166,7 @@
     "printScopeActiveOnly": "Élèves actifs uniquement",
     "printScopeAll": "Tous les élèves",
     "printScopeSelected": "Sélection actuelle",
+    "printSelectionEmpty": "Personne de ta sélection n’est dans cette classe. Rien ne sera imprimé.",
     "printNoClass": "Attribue d’abord les élèves à une classe",
     "printFormatSheets": "Feuilles individuelles",
     "printFormatSummary": "Feuille récapitulative pour l’enseignant",

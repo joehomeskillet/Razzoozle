@@ -1,7 +1,10 @@
 import type { Player, PlayerRecap } from "@razzoozle/common/types/game"
 import type { CommonStatusDataMap } from "@razzoozle/common/types/game/status"
+import Button from "@razzoozle/web/components/Button"
 import { useReveal } from "@razzoozle/web/features/game/animation/presets"
 import AchievementMedal from "@razzoozle/web/features/game/components/AchievementMedal"
+import TrophyGallery, { readStoredAchievements } from "@razzoozle/web/features/game/components/TrophyGallery"
+import { persistAchievements } from "@razzoozle/web/features/game/utils/achievementsStore"
 import TrophySticker from "@razzoozle/web/features/game/components/TrophySticker"
 import { usePlayerStore } from "@razzoozle/web/features/game/stores/player"
 import { useThemeStore } from "@razzoozle/web/features/theme/store"
@@ -9,17 +12,17 @@ import {
   ACHIEVEMENT_META,
   TIER_GRADIENT,
   TIER_ORDER,
-  TIER_RING,
   TIER_TEXT,
+  trophyCardClass,
   type AchievementTier,
 } from "@razzoozle/web/features/game/utils/achievements"
 import { competitionRanks, rankKeyFor } from "@razzoozle/web/features/game/utils/rank"
 import { safeHex } from "@razzoozle/web/features/game/utils/color"
 import useStickerExport from "@razzoozle/web/features/game/utils/useStickerExport"
 import clsx from "clsx"
-import { Share2, Trophy, Medal } from "lucide-react"
+import { Share2, Trophy, Award } from "lucide-react"
 import { motion } from "motion/react"
-import { useRef } from "react"
+import { useEffect, useRef, useState } from "react"
 import toast from "react-hot-toast"
 import { useTranslation } from "react-i18next"
 
@@ -28,17 +31,7 @@ interface Props {
   showStandings?: boolean
   /** Off if PlayerFinalResults above already names the own rank. */
   showResultCard?: boolean
-}
-
-const LS_KEY = "rahoot_achievements"
-
-function readStoredAchievements(): Record<string, number> {
-  try {
-    const raw = localStorage.getItem(LS_KEY)
-    return raw ? JSON.parse(raw) : {}
-  } catch {
-    return {}
-  }
+  finalPoints?: number
 }
 
 function isPlayerRecap(
@@ -174,7 +167,7 @@ const MyRecapCard = ({ myRecap }: { myRecap: PlayerRecap["myRecap"] }) => {
           <span className="text-2xl font-extrabold text-[color:var(--color-field-ink)] tabular-nums">
             {s.value}
           </span>
-          <span className="text-[11px] font-semibold tracking-wide text-[color:var(--color-field-ink)]/60 uppercase">
+          <span className="text-xs font-medium text-field-ink/70">
             {s.label}
           </span>
         </motion.div>
@@ -217,6 +210,7 @@ const TrophySummary = ({ thisGame }: { thisGame: string[] }) => {
   const { t } = useTranslation()
   const reveal = useReveal()
 
+  const [expanded, setExpanded] = useState(false)
   const stored = readStoredAchievements()
   const thisGameCounts: Record<string, number> = {}
   for (const id of thisGame) {
@@ -275,14 +269,14 @@ const TrophySummary = ({ thisGame }: { thisGame: string[] }) => {
           >
             <span
               className={clsx(
-                "inline-block w-fit rounded-full bg-gradient-to-r px-2.5 py-0.5 text-[10px] font-bold tracking-widest uppercase",
+                "inline-block w-fit rounded-full px-2.5 py-0.5 text-[10px] font-bold tracking-widest uppercase",
                 TIER_GRADIENT[tier],
                 TIER_TEXT[tier],
               )}
             >
               {t(`game:tier.${tier}`)}
             </span>
-            <div className="grid grid-cols-3 gap-2 sm:grid-cols-4 md:grid-cols-5">
+            <div className="grid grid-cols-2 gap-2 min-[22rem]:grid-cols-3 sm:grid-cols-4">
               {ids.map((id) => {
                 const count = counts[id] ?? 0
                 const isNew = thisGameSet.has(id)
@@ -297,23 +291,9 @@ const TrophySummary = ({ thisGame }: { thisGame: string[] }) => {
                     key={id}
                     title={name}
                     aria-label={aria}
-                    className={clsx(
-                      "relative flex flex-col items-center gap-1 rounded-2xl px-2 py-2",
-                      isNew
-                        ? `bg-gradient-to-br ring-2 ${TIER_GRADIENT[tier]} ${TIER_RING[tier]}`
-                        : // Not ink/5: Chrome 100 and iOS 16.0 paint it solid.
-                          "bg-field-cream ring-1 ring-hairline supports-[color:color-mix(in_oklab,black,white)]:bg-field-ink/5",
-                    )}
+                    className={clsx(trophyCardClass(tier), isNew && "ring-4", "px-1 py-3 text-xs")}
                   >
-                    <AchievementMedal id={id} tier={tier} size="sm" />
-                    <span
-                      className={clsx(
-                        "w-full text-center text-[11px] font-bold leading-tight wrap-anywhere",
-                        isNew ? TIER_TEXT[tier] : "text-[color:var(--game-fg)]",
-                      )}
-                    >
-                      {name}
-                    </span>
+                    <AchievementMedal id={id} tier={tier} size="lg" label={name} />
                     {count > 1 && (
                       <span
                         className={clsx(
@@ -332,14 +312,17 @@ const TrophySummary = ({ thisGame }: { thisGame: string[] }) => {
         )
       })}
 
-      <motion.a
-        href="/trophies"
+      <motion.button
+        type="button"
+        aria-expanded={expanded}
+        onClick={() => setExpanded((open) => !open)}
         className="text-primary-readable focus-visible:ring-primary/40 mt-1 inline-flex min-h-11 w-fit items-center gap-1 rounded text-sm font-semibold hover:underline focus-visible:ring-2 focus-visible:outline-none"
         variants={reveal.item()}
         transition={reveal.spring}
       >
-        {t("game:recap.trophies.viewAll")}
-      </motion.a>
+        {t(expanded ? "game:recap.trophies.hideAll" : "game:recap.trophies.viewAll")}
+      </motion.button>
+      {expanded && <TrophyGallery />}
     </motion.section>
   )
 }
@@ -411,15 +394,26 @@ const PlayerFinished = ({
   data,
   showStandings = true,
   showResultCard = true,
+  finalPoints,
 }: Props) => {
   const { rank, subject, top, recap, endScreen } = data
-  const { player } = usePlayerStore()
+  const { player, gameId } = usePlayerStore()
+  const points = finalPoints ?? player?.points ?? 0
   const { t } = useTranslation()
   const reveal = useReveal()
 
   const rankKey = typeof rank === "number" ? rankKeyFor(rank) : null
   const playerRecap = isPlayerRecap(recap) ? recap : null
+  const achievements = playerRecap?.myRecap.achievements
+  useEffect(() => {
+    if (!gameId || !achievements?.length) return
+    // A reconnect may skip SHOW_RESULT. Never count an existing unlock twice.
+    const stored = readStoredAchievements()
+    const missing = [...new Set(achievements)].filter((id) => !stored[id])
+    persistAchievements(missing, `${gameId}:finished`)
+  }, [gameId, achievements])
   const showPublicRanking = showStandings && endScreen !== "private"
+  const [expanded, setExpanded] = useState(false)
 
   const isTopThree =
     typeof rank === "number" && rank >= 1 && rank <= 3
@@ -461,7 +455,7 @@ const PlayerFinished = ({
               variants={reveal.item()}
               transition={reveal.spring}
             >
-              <Medal
+              <Award
                 className="size-10 drop-shadow"
                 style={{ color: tierColors[rank] }}
                 aria-hidden
@@ -474,13 +468,22 @@ const PlayerFinished = ({
             variants={reveal.item()}
             transition={reveal.spring}
           >
-            {player?.points ?? 0} {t("game:recap.sticker.points")}
+            {points} {t("game:recap.sticker.points")}
           </motion.p>
         </motion.div>
       )}
 
       {showPublicRanking && top && top.length > 0 && (
-        <TopThreeLeaderboard topPlayers={top} topThree={endScreen === "top3"} />
+        <>
+          <Button
+            variant="stage"
+            aria-expanded={expanded}
+            onClick={() => setExpanded((open) => !open)}
+          >
+            {t(expanded ? "game:finalResults.hideStandings" : "game:finalResults.showStandings")}
+          </Button>
+          {expanded && <TopThreeLeaderboard topPlayers={top} topThree={endScreen === "top3"} />}
+        </>
       )}
 
       {playerRecap && (
@@ -522,7 +525,7 @@ const PlayerFinished = ({
             <ShareStickerButton
               rank={isTopThree}
               name={player?.username ?? subject}
-              points={player?.points ?? 0}
+              points={points}
               subject={subject}
               achievements={playerRecap.myRecap.achievements}
             />

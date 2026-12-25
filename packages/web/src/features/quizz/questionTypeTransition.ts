@@ -444,8 +444,13 @@ export function projectQuestionForSave<T extends object>(question: T): T {
   const allowed = new Set<string>(ALLOWED_BY_TYPE[type] ?? ALLOWED_BY_TYPE.choice)
   const next: Record<string, unknown> = { ...record }
   delete next.sequencingDraft
+  delete next.sentenceDraft
   for (const key of TYPE_FIELDS) {
     if (!allowed.has(key)) delete next[key]
+  }
+  if (type === "wortarten" && Array.isArray(next.solutions) && Array.isArray(next.disabledTokens)) {
+    const disabled = new Set(next.disabledTokens)
+    next.solutions = next.solutions.map((sol, index) => (disabled.has(index) ? 0 : sol))
   }
   if (isUnscoredQuestionType(type as QuestionType)) {
     delete next.bonus

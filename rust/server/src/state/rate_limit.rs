@@ -167,12 +167,19 @@ impl RateLimiter {
         }
     }
 
-    /// Check if a submission is allowed for the given durable client ID (per-client throttle).
+    /// Check if a submission is allowed for the given client (per-client throttle).
+    /// The key is "client:<durable client ID>" or "ip:<address>", never the bare ID.
     /// Returns true if allowed, false if rate-limited.
     /// Mirrors Node's checkRateLimit(): MAX_COUNT=3 per WINDOW_MS=60s per durable client.
     pub fn check_submission_rate(&self, key: &str) -> bool {
         let now = get_now_ms();
         if let Ok(mut map) = self.submission_by_key.lock() {
+            // The caller chooses the socket key, so the table needs a hard bound.
+            if !map.contains_key(key)
+                && !make_room(&mut map, now, SUBMISSION_RATE_MAX_PER_CLIENT)
+            {
+                return false;
+            }
             let entry = map.entry(key.to_string()).or_insert_with(RateState::new);
 
             // Reset if window expired
@@ -184,14 +191,6 @@ impl RateLimiter {
             let is_limited = entry.count >= SUBMISSION_RATE_MAX_PER_CLIENT;
             if !is_limited {
                 entry.count += 1;
-            }
-
-            // Evict stale keys to prevent unbounded growth
-            if map.len() > 10000 {
-                let now = get_now_ms();
-                map.retain(|_, state| {
-                    now.saturating_sub(state.window_start_ms) <= SUBMISSION_RATE_WINDOW_MS
-                });
             }
 
             !is_limited
@@ -221,6 +220,13 @@ impl RateLimiter {
         } else {
             true // lock failed, allow in fail-open mode
         }
+    }
+
+    /// The one budget of the public question form, over the socket and over REST.
+    /// The client comes first: its refused requests must not use up the ceiling
+    /// that all clients share.
+    pub fn check_public_submission_rate(&self, key: &str) -> bool {
+        self.check_submission_rate(key) && self.check_global_submission_rate()
     }
 
     /// Check if another PIN check is allowed for the given client, whatever its result.
@@ -653,6 +659,30 @@ mod tests {
             limiter.check_game_create_rate(key).is_ok(),
             "Should allow after window expires"
         );
+    }
+
+    #[test]
+    fn refused_submissions_of_one_client_leave_the_shared_ceiling_to_others() {
+        let limiter = RateLimiter::new();
+        let allowed = (0..SUBMISSION_GLOBAL_MAX * 2)
+            .filter(|_| limiter.check_public_submission_rate("flood"))
+            .count();
+        assert_eq!(allowed, SUBMISSION_RATE_MAX_PER_CLIENT as usize);
+        assert!(limiter.check_public_submission_rate("someone-else"));
+
+        let total = (0..SUBMISSION_GLOBAL_MAX * 2)
+            .filter(|n| limiter.check_public_submission_rate(&format!("client-{n}")))
+            .count();
+        assert_eq!(total as i32 + allowed as i32 + 1, SUBMISSION_GLOBAL_MAX);
+    }
+
+    #[test]
+    fn changing_client_ids_cannot_grow_the_submission_table_without_bound() {
+        let limiter = RateLimiter::new();
+        for n in 0..PIN_RATE_MAX_KEYS + 50 {
+            limiter.check_submission_rate(&format!("client:{n}"));
+        }
+        assert!(limiter.submission_by_key.lock().unwrap().len() <= PIN_RATE_MAX_KEYS);
     }
 
     // ── Trusted-proxy client-key derivation (issue #705/#706) ────────────────

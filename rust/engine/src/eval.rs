@@ -395,7 +395,7 @@ pub fn evaluate_answer(question: &Question, answer: &AnswerInput) -> EvalResult 
 ///
 /// - fill-blank: correct indices from `question.slots[*].correct_index`
 /// - matching: correct indices from `question.left_items[*].correct_index`
-/// - answerText: `JSON.stringify(selectedIndices: number[])`
+/// - answerText: `JSON.stringify(selectedIndices: (number | null)[])`, null = still open
 /// - base = correct_slots / total_slots (partial credit); fully correct iff base == 1.0
 fn eval_slot_answer(question: &Question, answer: &AnswerInput) -> EvalResult {
     let correct_indices: Vec<i32> = if question.r#type == Some(QuestionType::FillBlank) {
@@ -427,7 +427,7 @@ fn eval_slot_answer(question: &Question, answer: &AnswerInput) -> EvalResult {
         };
     };
 
-    let Ok(selected) = serde_json::from_str::<Vec<i32>>(answer_text) else {
+    let Ok(selected) = serde_json::from_str::<Vec<Option<i32>>>(answer_text) else {
         return EvalResult {
             correct: false,
             base: 0.0,
@@ -445,7 +445,7 @@ fn eval_slot_answer(question: &Question, answer: &AnswerInput) -> EvalResult {
     let correct_count = selected
         .iter()
         .zip(correct_indices.iter())
-        .filter(|(s, c)| s == c)
+        .filter(|(s, c)| **s == Some(**c))
         .count();
 
     let base = correct_count as f64 / total as f64;
@@ -1179,6 +1179,51 @@ mod tests {
         let result = evaluate_answer(&q, &ans);
         assert!(!result.correct);
         assert_eq!(result.base, 0.0);
+    }
+
+    /// When solo time runs out, open slots arrive as `null`.
+    #[test]
+    fn slot_scoring_counts_filled_slots_beside_open_ones() {
+        let mut blanks = test_question(QuestionType::FillBlank);
+        blanks.slots = Some(fill_blank_slots());
+        let mut matching = test_question(QuestionType::Matching);
+        matching.left_items = Some(
+            fill_blank_slots()
+                .into_iter()
+                .map(|slot| MatchingItem {
+                    label: "Item".into(),
+                    options: slot.options,
+                    correct_index: slot.correct_index,
+                })
+                .collect(),
+        );
+        let correct: Vec<i32> = fill_blank_slots().iter().map(|s| s.correct_index).collect();
+        let total = correct.len() as f64;
+
+        for question in [&blanks, &matching] {
+            let base = |slots: serde_json::Value| {
+                evaluate_answer(
+                    question,
+                    &AnswerInput {
+                        answer_key: None,
+                        answer_keys: None,
+                        answer_text: Some(slots.to_string()),
+                    },
+                )
+                .base
+            };
+            let mut open_end: Vec<Option<i32>> = correct.iter().copied().map(Some).collect();
+            *open_end.last_mut().unwrap() = None;
+            assert_eq!(base(serde_json::json!(open_end)), (total - 1.0) / total);
+            assert_eq!(
+                base(serde_json::json!(vec![None::<i32>; correct.len()])),
+                0.0
+            );
+            // Answers without an open slot keep their score.
+            assert_eq!(base(serde_json::json!(correct)), 1.0);
+            assert_eq!(base(serde_json::json!(correct[1..])), 0.0);
+            assert_eq!(base(serde_json::json!(vec!["0"; correct.len()])), 0.0);
+        }
     }
 
     #[test]

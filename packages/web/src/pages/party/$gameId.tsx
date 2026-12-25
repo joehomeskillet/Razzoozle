@@ -13,7 +13,7 @@ import GameWrapper from "@razzoozle/web/features/game/components/GameWrapper"
 import PluginRenderSlot from "@razzoozle/web/features/game/components/PluginRenderSlot"
 import FlowerPowerupVote from "@razzoozle/web/features/game/components/player/FlowerPowerupVote"
 import TargetTeamVote from "@razzoozle/web/features/game/components/player/TargetTeamVote"
-import PlayerFinalResults from "@razzoozle/web/features/game/components/player/PlayerFinalResults"
+import PlayerFinalResults, { ownFinalResult } from "@razzoozle/web/features/game/components/player/PlayerFinalResults"
 import PyramidConfidenceSelector from "@razzoozle/web/features/game/components/player/PyramidConfidenceSelector"
 import { ExperienceCanvasErrorBoundary } from "@razzoozle/web/experiences/_core/pixi-host/ExperienceCanvasErrorBoundary"
 import type { FlowerBattleSeasonHudState } from "@razzoozle/web/experiences/flower-battle/flower-battle-scene.types"
@@ -188,6 +188,7 @@ const PlayerGamePage = () => {
   useClockSync()
 
   const lastServerSeqRef = useRef<number | undefined>(undefined)
+  const resultQuestionNumber = useRef<number | undefined>(undefined)
   const reconnectSocketsRef = useRef<{ gameId: string; ids: string[] } | undefined>(
     undefined,
   )
@@ -277,10 +278,11 @@ const PlayerGamePage = () => {
     )
   }
 
-  // Two tabs must not take the game from each other on every network change.
+  // Two tabs must not take the game from each other on every network change, and
+  // a game that is over must not replace its end screen with a "not found".
   const openedInOtherTab = endedMessage === OPENED_IN_OTHER_TAB
   useEvent("connect", () => {
-    if (!openedInOtherTab) requestReconnect()
+    if (!endedMessage) requestReconnect()
   })
 
   // Coming back to the route on a live socket never re-fires `connect`. The same
@@ -400,6 +402,10 @@ const PlayerGamePage = () => {
       )
 
       setGameId(gameIdParam)
+      setQuestionStates(currentQuestion)
+      if (reconnectStatus.name === STATUS.SHOW_RESULT) {
+        resultQuestionNumber.current = currentQuestion.current
+      }
       syncAnswerClock(reconnectStatus.name, reconnectStatus.data)
       setStatus(reconnectStatus.name, reconnectStatus.data)
 
@@ -416,7 +422,6 @@ const PlayerGamePage = () => {
       }
 
       setPlayer(player)
-      setQuestionStates(currentQuestion)
       setAlreadyAnswered(gameIdParam, alreadyAnswered ?? false)
 
       const { pendingAnswers, setAnswerSaved, takePendingAnswer } =
@@ -520,6 +525,9 @@ const PlayerGamePage = () => {
         receiveFlowerBattlePowerupApplied({ gameId: gameIdParam }, gameIdParam)
         setAlreadyAnswered(gameIdParam, false)
       }
+      if (name === STATUS.SHOW_RESULT) {
+        resultQuestionNumber.current = useQuestionStore.getState().questionStates?.current
+      }
 
       // The answer lock lasts until the next question: SELECT_ANSWER also comes
       // again for the same one when the host changes the time.
@@ -538,12 +546,20 @@ const PlayerGamePage = () => {
   useEvent(EVENTS.GAME.RESET, (message) => {
     clearReconnectTimeout()
 
+    if (endedMessage && !openedInOtherTab) return
+
+    if (message !== OPENED_IN_OTHER_TAB && usePlayerStore.getState().status?.name === STATUS.FINISHED) {
+      return
+    }
+
+    const wasPlaying = usePlayerStore.getState().status != null
     reset()
     setQuestionStates(null)
     reconcileAfterTabReset.current = message === OPENED_IN_OTHER_TAB
     if (!reconcileAfterTabReset.current) useAnswerStore.getState().clearPendingAnswers()
 
-    if (message === "errors:game.managerDisconnected" || message === OPENED_IN_OTHER_TAB) {
+    if (message === "errors:game.managerDisconnected" || message === OPENED_IN_OTHER_TAB ||
+      (wasPlaying && message === "errors:game.notFound")) {
       setEndedMessage(message)
       return
     }
@@ -576,16 +592,29 @@ const PlayerGamePage = () => {
       ? GAME_STATE_COMPONENTS[status.name]
       : null
 
+  const isPyramidClimb = pyramidPlayerStatus?.gameId === gameIdParam || Boolean(pyramidTeamSteps?.length)
+  const votingWhileWaiting = isPyramidClimb && status?.name === STATUS.WAIT &&
+    status.data.text === "game:waitingForAnswers"
+  const showPyramidConfidence = votingWhileWaiting ||
+    (isPyramidClimb && status?.name === STATUS.SELECT_ANSWER && alreadyAnswered)
+
   let announcement = ""
   if (!endedMessage && status?.name === STATUS.WAIT) {
-    announcement = waitAnswer
-      ? `${t(waitAnswer)}. ${t(status.data.text)}`
-      : t(status.data.text)
+    if (status.data.text === "game:waitingForPlayers") {
+      announcement = `${t("game:waitingRoom.joined")} ${t("game:waitingRoom.soon")}`
+    } else if (votingWhileWaiting) {
+      announcement = waitAnswer ? t(waitAnswer) : ""
+    } else {
+      announcement = waitAnswer
+        ? `${t(waitAnswer)}. ${t(status.data.text)}`
+        : t(status.data.text)
+    }
   } else if (!endedMessage && status?.name === STATUS.PAUSED) {
-    announcement = `${t("game:pause.paused")} — ${status.data.reason ?? t("game:pause.resumeHint")}`
+    announcement = `${t("game:pause.paused")} — ${t("game:pause.resumeHint")}`
   } else if (!endedMessage && status?.name === STATUS.SHOW_RESULT) {
-    const { message, poll, correctAnswer, correctChunks, correctOrder, items, correctTokenPos } = status.data
-    announcement = t(message)
+    const { message, correct, partial, points, poll, correctAnswer, correctChunks, correctOrder, items, correctTokenPos } = status.data
+    // Same rule as the headline in Result.
+    announcement = t(!poll && !correct && (partial || points > 0) ? "game:partlyCorrect" : message)
     if (!poll) {
       const solution =
         correctTokenPos?.map(({ token, pos }) => `${token}: ${posLabel(pos, t)}`).join(", ") ||
@@ -684,11 +713,6 @@ const PlayerGamePage = () => {
     status.name,
     flowerBattlePlayerStatus,
   )
-  const isPyramidClimb = pyramidPlayerStatus?.gameId === gameIdParam || Boolean(pyramidTeamSteps?.length)
-  const showPyramidConfidence = isPyramidClimb && (
-    (status.name === STATUS.WAIT && status.data?.text === "game:waitingForAnswers") ||
-    (status.name === STATUS.SELECT_ANSWER && alreadyAnswered)
-  )
 
   // Issue 1388: Server-side target window starts on POWERUP_SELECTED emit and
   // runs independently of client phase (targetVote.deadlineAtServerMs).
@@ -705,12 +729,17 @@ const PlayerGamePage = () => {
     status.name === STATUS.FINISHED && experienceTransition?.mode !== "classic"
       ? experienceTransition?.resultsProjection
       : undefined
+  const ownRow = experienceFinalResults && ownFinalResult(experienceFinalResults, player?.username)
+  const showResultCard = !(
+    experienceFinalResults?.playerRank && experienceFinalResults.displayResults?.length
+  )
 
   return (
     <>
       {gameStatusRegion}
       <GameWrapper
         statusName={status.name}
+        hidePlayerPoints={Boolean(experienceFinalResults && (ownRow || showResultCard))}
         contentTransitionKey={flowerBattleGameplay ? "flowerBattle" : undefined}
       >
         {flowerBattleGameplay && flowerBattlePlayerStatus && (
@@ -749,27 +778,34 @@ const PlayerGamePage = () => {
         {experienceFinalResults && (
           <PlayerFinalResults
             projection={experienceFinalResults}
-            playerName={player?.username}
+            ownRow={ownRow}
             endScreen={
               (status.data as CommonStatusDataMap["FINISHED"]).endScreen
             }
           />
         )}
-        {/* The open decision comes before the waiting screen. */}
+        {votingWhileWaiting && waitAnswer && (
+          <p
+            className="text-center text-lg font-bold text-field-ink"
+            data-testid={waitAnswer === "game:hud.answerSaved" ? "answer-submitted" : undefined}
+          >
+            {t(waitAnswer)}
+          </p>
+        )}
         {showPyramidConfidence && <PyramidConfidenceSelector gameId={gameIdParam} />}
-        {CurrentComponent && (
+        {CurrentComponent && !votingWhileWaiting && (
           <CurrentComponent
-            // A reconnect can go straight from one open question to the next.
-            key={status.name === STATUS.SELECT_ANSWER ? questionStates?.current : undefined}
+            // A reconnect can go straight to the question or result of a later round.
+            key={status.name === STATUS.SELECT_ANSWER
+              ? questionStates?.current
+              : status.name === STATUS.SHOW_RESULT ? resultQuestionNumber.current : undefined}
             {...(status.name === STATUS.WAIT ? { waitAnswer } : {})}
-            {...(CurrentComponent === Result ? { audience: "player" } : {})}
+            {...(CurrentComponent === Result ? { audience: "player", questionNumber: resultQuestionNumber.current } : {})}
             {...(status.name === STATUS.FINISHED
               ? {
                   showStandings: !experienceFinalResults?.displayResults?.length,
-                  showResultCard: !(
-                    experienceFinalResults?.playerRank &&
-                    experienceFinalResults.displayResults?.length
-                  ),
+                  finalPoints: ownRow?.points,
+                  showResultCard,
                 }
               : {})}
             data={status.data as never}

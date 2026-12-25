@@ -19,6 +19,29 @@ const makeQuestion = (
 })
 
 describe("isAnswerCorrect", () => {
+  it.each<[Partial<QuestionResult>, string, string]>([
+    [{ type: "mathematik", correct: 2.5, tolerance: 0.25, practice: true }, "2,5", "0x2"],
+    [{ type: "fill-blank", slots: [{ options: ["rot", "blau"], correctIndex: 1 }] }, "[1]", "[0]"],
+    [{ type: "sentence-builder", chunks: ["Ein", "Satz"] }, "ein Satz", "Satz ein"],
+    [{ type: "wortarten", solutions: [0, 1], posSet: ["Artikel", "Nomen"], disabledTokens: [0] }, '["", "Nomen"]', '["Artikel", "Verb"]'],
+    [{ type: "sequencing", correctOrder: ["a", "b"] }, '["a", "b"]', '["b", "a"]'],
+    [{ type: "matching", leftItems: [{ label: "A", options: ["1", "2"], correctIndex: 1 }] }, "[1]", "[1, 0]"],
+    [{ type: "drop-pin", hotspots: [{ x: 0.25, y: 0.25, w: 0.5, h: 0.5 }] }, '{"x":0.75,"y":0.25}', '{"x":0.9,"y":0.5}'],
+  ])("scores a legacy $type answer", (fields, right, wrong) => {
+    const question = makeQuestion(fields)
+    const answer = { playerName: "Ada", answerId: -1 }
+
+    expect(isAnswerCorrect(question, { ...answer, answerText: right })).toBe(true)
+    expect(isAnswerCorrect(question, { ...answer, answerText: wrong })).toBe(false)
+    expect(isAnswerCorrect(question, { ...answer, answerText: "[" })).toBe(false)
+  })
+
+  it("uses the recorded verdict even when the old calculation disagrees", () => {
+    const answer = { playerName: "Ada", answerId: 0, correct: false }
+
+    expect(isAnswerCorrect(makeQuestion(), answer)).toBe(false)
+  })
+
   describe("unscored types (poll, word-cloud, brainstorm, confidence, micro-lesson)", () => {
     it.each(UNSCORED_QUESTION_TYPES)(
       "always returns false for %s questions",
@@ -106,6 +129,15 @@ describe("isAnswerCorrect", () => {
   })
 
   describe("type-answer", () => {
+    it.each([
+      ["Katze🐈", "Katze", true],
+      ["abcdefghijklmnopqr🐈", "XYcdefghijklmnopqr🐈", false],
+    ])("scores a legacy fuzzy answer against %s by code point", (accepted, answerText, correct) => {
+      const question = makeQuestion({ type: "type-answer", acceptedAnswers: [accepted], matchMode: "fuzzy" })
+
+      expect(isAnswerCorrect(question, { playerName: "Ada", answerId: null, answerText })).toBe(correct)
+    })
+
     it("returns true for normalized match", () => {
       const question = makeQuestion({
         type: "type-answer",
@@ -206,6 +238,17 @@ describe("isAnswerCorrect", () => {
       }
 
       expect(isAnswerCorrect(question, pa)).toBe(true)
+    })
+
+    it.each([
+      [[0, 0, 1], [0, 1], true],
+      [[0, 1], [1, 0, 1], true],
+      [[0, 0, 1], [0, 1, 2], false],
+      [[0, 0, 1], [0, 0, 0], false],
+    ])("compares solutions %j with answers %j as sets", (solutions, answerIds, expected) => {
+      const question = makeQuestion({ type: "multiple-select", solutions })
+
+      expect(isAnswerCorrect(question, { playerName: "Player 1", answerId: null, answerIds })).toBe(expected)
     })
 
     it("returns false when not all solutions are selected", () => {

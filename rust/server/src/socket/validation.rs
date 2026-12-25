@@ -35,6 +35,10 @@ pub(crate) fn is_blank(s: &str) -> bool {
     s.chars().all(is_js_whitespace)
 }
 
+fn trim_js(s: &str) -> &str {
+    s.trim_matches(is_js_whitespace)
+}
+
 static WORD_LINK: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"\[([^\]\n]+)\]\([^()\n]*\)").unwrap());
 static WORD_EDGES: LazyLock<Regex> =
@@ -317,9 +321,13 @@ fn check_field_types(question: &Value) -> Result<(), &'static str> {
     Ok(())
 }
 
-fn validate_slot_base(options: &[String], correct_index: i32) -> Result<(), &'static str> {
+fn validate_slot_base(
+    options: &[String],
+    correct_index: i32,
+    writing: bool,
+) -> Result<(), &'static str> {
     for opt in options {
-        if is_blank(opt) {
+        if writing && is_blank(opt) {
             return Err("errors:quizz.slotOptionEmpty");
         }
     }
@@ -328,6 +336,15 @@ fn validate_slot_base(options: &[String], correct_index: i32) -> Result<(), &'st
     }
     if options.len() > 12 {
         return Err("errors:quizz.slotTooManyOptions");
+    }
+    // Answers are scored by index: of two equal options, one would count as wrong.
+    if writing {
+        let mut seen = HashSet::with_capacity(options.len());
+        for option in options {
+            if !seen.insert(trim_js(option)) {
+                return Err("errors:quizz.duplicateAnswer");
+            }
+        }
     }
     if correct_index < 0 {
         return Err("errors:quizz.slotCorrectIndex");
@@ -349,6 +366,7 @@ fn validate_answer_solutions(
     question: &Question,
     min_solutions: usize,
     min_key: &'static str,
+    writing: bool,
 ) -> Result<(), &'static str> {
     let answer_len = question.answers.as_ref().map(|a| a.len()).unwrap_or(0);
     if answer_len < 2 {
@@ -359,6 +377,9 @@ fn validate_answer_solutions(
     };
     if solutions.len() < min_solutions {
         return Err(min_key);
+    }
+    if !writing {
+        return Ok(());
     }
     validate_solution_bounds(question)?;
     if min_solutions > 1 {
@@ -374,7 +395,8 @@ fn validate_answer_solutions(
 /// carries it as f64 (JavaScript's `Number.MAX_SAFE_INTEGER`).
 const SLIDER_LIMIT: f64 = 9_007_199_254_740_991.0;
 
-/// Validate a question payload against the Node `questionValidator` contract.
+/// Validate a stored question against the Node `questionReadValidator` contract.
+/// Writes go through the stricter `validate_and_normalize_question`.
 ///
 /// On failure returns the first matching i18n key (e.g. `errors:quizz.questionEmpty`).
 pub fn validate_question(q: &Value) -> Result<(), &'static str> {
@@ -426,6 +448,14 @@ fn normalize_question(q: &mut Value, writing: bool) -> Result<(), &'static str> 
         "hotspots" | "hotspotSpace" => matches!(kind, Some(DropPin)),
         _ => true,
     });
+    // The editor can send blank slots for optional examples.
+    if matches!(kind, Some(WordCloud | Brainstorm)) {
+        if let Some(answers) = fields.get_mut("answers").and_then(Value::as_array_mut) {
+            if answers.len() <= 4 {
+                answers.retain(|answer| !answer.as_str().is_some_and(is_blank));
+            }
+        }
+    }
     db::normalize_question(q);
     check_field_types(q)?;
     let question = Question::deserialize(&*q).map_err(|_| INVALID_PAYLOAD)?;
@@ -447,6 +477,15 @@ pub fn validate_theme_id(quiz: &Value) -> Result<Option<String>, &'static str> {
 }
 
 fn validate_parsed_question(question: &Question, writing: bool) -> Result<(), &'static str> {
+    // Older editors stored texts of only whitespace; those stay readable.
+    let is_blank = |text: &str| {
+        if writing {
+            is_blank(text)
+        } else {
+            text.is_empty()
+        }
+    };
+
     // Base: non-empty question text
     if is_blank(&question.question) {
         return Err("errors:quizz.questionEmpty");
@@ -464,7 +503,7 @@ fn validate_parsed_question(question: &Question, writing: bool) -> Result<(), &'
         }
     }
 
-    // answers (when present): non-empty items, 2–4 length (a micro-lesson may have one line)
+    // Answers (when present): non-empty items, with limits depending on the format.
     if let Some(ref answers) = question.answers {
         for a in answers {
             if is_blank(a) {
@@ -472,6 +511,7 @@ fn validate_parsed_question(question: &Question, writing: bool) -> Result<(), &'
             }
         }
         let min_answers = match question.r#type {
+            Some(QuestionType::WordCloud | QuestionType::Brainstorm) => 0,
             Some(QuestionType::MicroLesson) => 1,
             _ => 2,
         };
@@ -481,13 +521,35 @@ fn validate_parsed_question(question: &Question, writing: bool) -> Result<(), &'
         if answers.len() > 4 {
             return Err("errors:quizz.tooManyAnswers");
         }
+        if writing
+            && matches!(
+                question.r#type,
+                None | Some(
+                    QuestionType::Choice
+                        | QuestionType::Boolean
+                        | QuestionType::MultipleSelect
+                        | QuestionType::Poll
+                )
+            )
+        {
+            let mut seen = HashSet::with_capacity(answers.len());
+            for answer in answers {
+                // Case counts: "das Essen" and "das essen" are different answers in a spelling question.
+                let normalized = trim_js(answer);
+                if !normalized.is_empty() && !seen.insert(normalized) {
+                    return Err("errors:quizz.duplicateAnswer");
+                }
+            }
+        }
     }
 
-    // solutions (when present): non-negative i32 indices
-    if let Some(ref solutions) = question.solutions {
-        for &s in solutions {
-            if s < 0 {
-                return Err("errors:quizz.invalidSolutionIndex");
+    // solutions (when present): non-negative i32 indices (Wortarten checks -1 separately)
+    if !matches!(question.r#type, Some(QuestionType::Wortarten)) {
+        if let Some(ref solutions) = question.solutions {
+            for &s in solutions {
+                if s < 0 {
+                    return Err("errors:quizz.invalidSolutionIndex");
+                }
             }
         }
     }
@@ -571,7 +633,7 @@ fn validate_parsed_question(question: &Question, writing: bool) -> Result<(), &'
     // slots (when present): 2..=12 non-empty trimmed options, non-negative correctIndex
     if let Some(ref slots) = question.slots {
         for slot in slots {
-            validate_slot_base(&slot.options, slot.correct_index)?;
+            validate_slot_base(&slot.options, slot.correct_index, writing)?;
         }
     }
 
@@ -581,7 +643,7 @@ fn validate_parsed_question(question: &Question, writing: bool) -> Result<(), &'
             if is_blank(&item.label) {
                 return Err("errors:quizz.matchingLabelEmpty");
             }
-            validate_slot_base(&item.options, item.correct_index)?;
+            validate_slot_base(&item.options, item.correct_index, writing)?;
         }
     }
 
@@ -614,9 +676,10 @@ fn validate_parsed_question(question: &Question, writing: bool) -> Result<(), &'
                 }
                 _ => return Err("errors:quizz.sliderMissing"),
             };
-            if [min, max, correct, question.step.unwrap_or(0.0)]
-                .iter()
-                .any(|value| value.abs() > SLIDER_LIMIT)
+            if writing
+                && [min, max, correct, question.step.unwrap_or(0.0)]
+                    .iter()
+                    .any(|value| value.abs() > SLIDER_LIMIT)
             {
                 return Err("errors:quizz.sliderBounds");
             }
@@ -634,7 +697,7 @@ fn validate_parsed_question(question: &Question, writing: bool) -> Result<(), &'
             }
         }
         Some(QuestionType::MultipleSelect) => {
-            validate_answer_solutions(&question, 2, "errors:quizz.solutionsMin2")?;
+            validate_answer_solutions(&question, 2, "errors:quizz.solutionsMin2", writing)?;
         }
         Some(QuestionType::TypeAnswer) => {
             if question
@@ -654,6 +717,8 @@ fn validate_parsed_question(question: &Question, writing: bool) -> Result<(), &'
                 return Err("errors:quizz.tooFewChunks");
             }
         }
+        // Incomplete questions of these two types stay readable, so they can be repaired.
+        Some(QuestionType::Mathematik | QuestionType::Wortarten) if !writing => {}
         Some(QuestionType::Mathematik) => {
             // Mathematik: correct and tolerance (>= 0) required; decimals 0..=6
             match question.correct {
@@ -718,7 +783,10 @@ fn validate_parsed_question(question: &Question, writing: bool) -> Result<(), &'
                 }
             }
             for &sol in solutions {
-                if sol < 0 || (sol as usize) >= pos_set.len() {
+                if sol < 0 {
+                    return Err("errors:quizz.wortartenMissingPos");
+                }
+                if (sol as usize) >= pos_set.len() {
                     return Err("errors:quizz.invalidSolutionIndex");
                 }
             }
@@ -735,8 +803,17 @@ fn validate_parsed_question(question: &Question, writing: bool) -> Result<(), &'
             };
             let mut item_ids = HashSet::with_capacity(items.len());
             for item in items {
-                if !item_ids.insert(item.id.as_str()) {
+                if !item_ids.insert(item.id.as_str()) && writing {
                     return Err("errors:quizz.sequencingDuplicateItemId");
+                }
+            }
+            if writing {
+                let mut item_labels = HashSet::with_capacity(items.len());
+                for item in items {
+                    let normalized = trim_js(&item.label);
+                    if !normalized.is_empty() && !item_labels.insert(normalized) {
+                        return Err("errors:quizz.sequencingDuplicateLabel");
+                    }
                 }
             }
             let order = match question.correct_order.as_ref() {
@@ -745,7 +822,8 @@ fn validate_parsed_question(question: &Question, writing: bool) -> Result<(), &'
             };
             let mut seen_order = HashSet::with_capacity(order.len());
             for id in order {
-                if !item_ids.contains(id.as_str()) || !seen_order.insert(id.as_str()) {
+                let known_once = item_ids.contains(id.as_str()) && seen_order.insert(id.as_str());
+                if writing && !known_once {
                     return Err("errors:quizz.sequencingOrderInvalid");
                 }
             }
@@ -781,7 +859,7 @@ fn validate_parsed_question(question: &Question, writing: bool) -> Result<(), &'
             let Some(media) = question.media.as_ref() else {
                 return Err("errors:quizz.dropPinMediaRequired");
             };
-            if media.url.is_empty() || media.r#type.as_deref() != Some("image") {
+            if media.url.is_empty() || (writing && media.r#type.as_deref() != Some("image")) {
                 return Err("errors:quizz.dropPinMediaRequired");
             }
             let spots = match question.hotspots.as_ref() {
@@ -794,26 +872,29 @@ fn validate_parsed_question(question: &Question, writing: bool) -> Result<(), &'
                 }
             }
         }
-        Some(QuestionType::Poll | QuestionType::WordCloud | QuestionType::Brainstorm) => {
-            // Unscored formats: need (seed) answers; solutions are optional.
+        Some(QuestionType::Poll) => {
+            // Polls need options even though they are unscored.
             if question.answers.is_none() {
                 return Err("errors:quizz.tooFewAnswers");
             }
         }
         // The lines are the slide content: a written lesson needs at least one.
         Some(QuestionType::MicroLesson) => {
-            require(question.answers.is_some(), "errors:quizz.answerEmpty")?;
+            require(
+                !writing || question.answers.is_some(),
+                "errors:quizz.answerEmpty",
+            )?;
         }
         // Unscored: no extra fields required.
-        Some(QuestionType::Confidence) => {}
+        Some(QuestionType::Confidence | QuestionType::WordCloud | QuestionType::Brainstorm) => {}
         // choice / boolean / None → default (allows >=1 solution for existing data compat)
         _ => {
-            validate_answer_solutions(&question, 1, "errors:quizz.noSolution")?;
+            validate_answer_solutions(&question, 1, "errors:quizz.noSolution", writing)?;
         }
     }
 
     // Wortarten solutions point into posSet and are checked in that branch.
-    if matches!(question.r#type, Some(QuestionType::Wortarten)) {
+    if !writing || matches!(question.r#type, Some(QuestionType::Wortarten)) {
         return Ok(());
     }
     validate_solution_bounds(question)
@@ -983,7 +1064,7 @@ mod tests {
 
     #[test]
     fn mathematik_missing_correct() {
-        let q = json!({
+        let mut q = json!({
             "question": "What is 2+2?",
             "type": "mathematik",
             "tolerance": 0.1,
@@ -992,14 +1073,14 @@ mod tests {
             "time": 20
         });
         assert_eq!(
-            validate_question(&q),
+            validate_and_normalize_question(&mut q),
             Err("errors:quizz.mathematikCorrectMissing")
         );
     }
 
     #[test]
     fn mathematik_negative_tolerance() {
-        let q = json!({
+        let mut q = json!({
             "question": "What is 2+2?",
             "type": "mathematik",
             "correct": 4.0,
@@ -1009,14 +1090,14 @@ mod tests {
             "time": 20
         });
         assert_eq!(
-            validate_question(&q),
+            validate_and_normalize_question(&mut q),
             Err("errors:quizz.mathematikToleranceNegative")
         );
     }
 
     #[test]
     fn mathematik_decimals_out_of_range() {
-        let q = json!({
+        let mut q = json!({
             "question": "What is 2+2?",
             "type": "mathematik",
             "correct": 4.0,
@@ -1026,7 +1107,7 @@ mod tests {
             "time": 20
         });
         assert_eq!(
-            validate_question(&q),
+            validate_and_normalize_question(&mut q),
             Err("errors:quizz.mathematikDecimalsRange")
         );
     }
@@ -1083,7 +1164,7 @@ mod tests {
 
     #[test]
     fn sequencing_order_id_not_in_items() {
-        let q = json!({
+        let mut q = json!({
             "question": "Order the steps",
             "type": "sequencing",
             "items": [
@@ -1095,7 +1176,7 @@ mod tests {
             "time": 15
         });
         assert_eq!(
-            validate_question(&q),
+            validate_and_normalize_question(&mut q),
             Err("errors:quizz.sequencingOrderInvalid")
         );
     }
@@ -1113,7 +1194,7 @@ mod tests {
     }
 
     #[test]
-    fn word_cloud_too_few_answers() {
+    fn word_cloud_one_example_is_valid() {
         let q = json!({
             "question": "Share words about nature",
             "type": "word-cloud",
@@ -1121,7 +1202,7 @@ mod tests {
             "cooldown": 5,
             "time": 30
         });
-        assert_eq!(validate_question(&q), Err("errors:quizz.tooFewAnswers"));
+        assert!(validate_question(&q).is_ok());
     }
 
     #[test]
@@ -1149,7 +1230,7 @@ mod tests {
     }
 
     #[test]
-    fn brainstorm_too_few_answers() {
+    fn brainstorm_one_example_is_valid() {
         let q = json!({
             "question": "Ideas for improvement?",
             "type": "brainstorm",
@@ -1157,7 +1238,7 @@ mod tests {
             "cooldown": 5,
             "time": 45
         });
-        assert_eq!(validate_question(&q), Err("errors:quizz.tooFewAnswers"));
+        assert!(validate_question(&q).is_ok());
     }
 
     #[test]
@@ -1218,7 +1299,7 @@ mod tests {
     #[test]
     fn slider_rejects_inexact_values_and_a_step_that_is_not_positive() {
         assert_eq!(
-            validate_question(&slider(0.0, SLIDER_LIMIT + 1.0, 1.0, 1.0)),
+            validate_and_normalize_question(&mut slider(0.0, SLIDER_LIMIT + 1.0, 1.0, 1.0)),
             Err("errors:quizz.sliderBounds")
         );
         for step in [0.0, -0.5] {
@@ -1264,8 +1345,11 @@ mod tests {
         valid: bool,
         expected_error: Option<String>,
         expected_unit: Option<String>,
+        expected_answers: Option<Vec<String>>,
         #[serde(default)]
         expected_absent: Vec<String>,
+        #[serde(default)]
+        readable: bool,
         question: Value,
     }
 
@@ -1279,6 +1363,18 @@ mod tests {
         assert!(!cases.is_empty());
 
         for mut case in cases {
+            // Both sides must be able to read the same stored questions. Only
+            // integers beyond i32 differ: `Question` cannot hold them.
+            if case.expected_error.as_deref() != Some("errors:quizz.integerOutOfRange") {
+                let read = validate_question(&case.question);
+                assert_eq!(
+                    read.is_ok(),
+                    case.valid || case.readable,
+                    "case '{}' read as {:?}",
+                    case.name,
+                    read
+                );
+            }
             let res = validate_and_normalize_question(&mut case.question);
             if case.valid {
                 assert!(
@@ -1293,6 +1389,14 @@ mod tests {
                         Some(unit),
                         "case '{}' should retain its unit",
                         case.name
+                    );
+                }
+                if let Some(answers) = case.expected_answers {
+                    assert_eq!(
+                        case.question.get("answers"),
+                        Some(&json!(answers)),
+                        "case '{}'",
+                        case.name,
                     );
                 }
                 for field in case.expected_absent {
@@ -1351,6 +1455,91 @@ mod tests {
         assert_eq!(
             validate_and_normalize_question(&mut non_int_q),
             Err("errors:quizz.mathematikDecimalsRange")
+        );
+    }
+
+    #[test]
+    fn duplicate_answers_and_sequencing_labels_rejected_on_write_only() {
+        for q_type in [
+            None,
+            Some("choice"),
+            Some("boolean"),
+            Some("multiple-select"),
+            Some("poll"),
+        ] {
+            let mut q = json!({
+                "question": "Pick",
+                "answers": ["Igel", " Igel "],
+                "solutions": if q_type == Some("multiple-select") { json!([0, 1]) } else { json!([0]) },
+                "cooldown": 5,
+                "time": 20
+            });
+            if let Some(t) = q_type {
+                q["type"] = json!(t);
+            }
+            assert!(validate_question(&q).is_ok());
+            assert_eq!(
+                validate_and_normalize_question(&mut q),
+                Err("errors:quizz.duplicateAnswer")
+            );
+        }
+
+        let mut ms_one_sol = json!({
+            "question": "Pick",
+            "type": "multiple-select",
+            "answers": ["Igel", "Igel"],
+            "solutions": [0],
+            "cooldown": 5,
+            "time": 20
+        });
+        assert_eq!(
+            validate_and_normalize_question(&mut ms_one_sol),
+            Err("errors:quizz.duplicateAnswer")
+        );
+
+        let mut seq = json!({
+            "question": "Order",
+            "type": "sequencing",
+            "items": [
+                { "id": "a", "label": "Mai" },
+                { "id": "b", "label": " Mai " }
+            ],
+            "correctOrder": ["a", "b"],
+            "cooldown": 5,
+            "time": 20
+        });
+        assert!(validate_question(&seq).is_ok());
+        assert_eq!(
+            validate_and_normalize_question(&mut seq),
+            Err("errors:quizz.sequencingDuplicateLabel")
+        );
+
+        // Spelling questions compare answers that differ only in case.
+        let mut spelling = json!({
+            "question": "Which one is right?",
+            "answers": ["das Essen", "das essen"],
+            "solutions": [0],
+            "cooldown": 5,
+            "time": 20
+        });
+        assert!(validate_and_normalize_question(&mut spelling).is_ok());
+    }
+
+    #[test]
+    fn wortarten_negative_solution_reports_missing_pos() {
+        let mut q = json!({
+            "question": "Wortarten",
+            "type": "wortarten",
+            "sentence": "Die Katze",
+            "tokens": ["Die", "Katze"],
+            "posSet": ["Artikel", "Nomen"],
+            "solutions": [0, -1],
+            "cooldown": 5,
+            "time": 20
+        });
+        assert_eq!(
+            validate_and_normalize_question(&mut q),
+            Err("errors:quizz.wortartenMissingPos")
         );
     }
 }

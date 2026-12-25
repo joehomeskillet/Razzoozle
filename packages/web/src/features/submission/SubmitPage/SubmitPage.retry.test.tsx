@@ -83,9 +83,9 @@ function props(element: DomElement) {
 
 afterEach(resetHarness)
 
-async function openForm() {
+async function openForm(token?: string) {
   vi.useFakeTimers()
-  const root = await mount(<SubmitPage />)
+  const root = await mount(<SubmitPage token={token} />)
   Object.assign(window, { setTimeout, clearTimeout })
   const buttonWith = (node: DomElement, label: string) =>
     node.tagName === "BUTTON" && [...elements(node)].some((child) => props(child).children === label)
@@ -157,6 +157,18 @@ it.each(["timeout", "disconnect"])("unlocks after %s and ignores a late success 
   await reply(EVENTS.MANAGER.SUBMIT_SUCCESS, { id: first.id })
   expect(props(sentence()).value).toBe("The dog barks.")
   expect(toast.success).not.toHaveBeenCalled()
+})
+
+it("sends the token of the teacher's link and none without a link", async () => {
+  const linked = await openForm("teacher-token")
+  await act(async () => linked.submit().onClick())
+  expect(linked.sentBodies()).toEqual([expect.objectContaining({ token: "teacher-token" })])
+  await resetHarness()
+
+  const plain = await openForm()
+  await act(async () => plain.submit().onClick())
+  expect(plain.sentBodies()).toHaveLength(1)
+  expect(plain.sentBodies()[0]).not.toHaveProperty("token")
 })
 
 it("does not queue an offline submission for automatic delivery on reconnect", async () => {

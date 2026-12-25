@@ -66,6 +66,7 @@
 
 import { Container, Graphics, Sprite, Text } from "pixi.js"
 import { ensureReadableColor } from "../../_core/color/contrast"
+import { displayFontSize, sharpenText } from "../../_core/display-text"
 import type { TextStyleOptions, Texture } from "pixi.js"
 
 import type { PyramidFigureAssetAlias } from "../assets/climber-figure-aliases"
@@ -77,6 +78,7 @@ import {
 import type { ClimberPose } from "./climberSlots"
 import { CLIMB_ANIMATION_DURATION_MS } from "./climberReaction"
 import type { PyramidPalette } from "./pyramidPalette"
+import { PYRAMID_LOGICAL } from "./stepMath"
 import {
   TweenController,
   EASING,
@@ -146,6 +148,7 @@ const ORNAMENT_HEIGHT = 10
  * without overlapping each other (pyrpol-2 follow-up).
  */
 const LABEL_Y = -(FIGURE_DISPLAY_HEIGHT + 6 + ORNAMENT_HEIGHT)
+const LABEL_FONT_SIZE = 20
 const LABEL_BLOCK_HEIGHT = 28
 const SYMBOL_GAP = 4
 const SYMBOL_Y = LABEL_Y - LABEL_BLOCK_HEIGHT - SYMBOL_GAP
@@ -286,6 +289,8 @@ export interface ClimberViewOptions {
    * browser's `prefers-reduced-motion` media query when omitted.
    */
   reducedMotion?: boolean
+  /** Beamer or TV: larger team name. */
+  display?: boolean
 }
 
 export class ClimberView {
@@ -366,6 +371,11 @@ export class ClimberView {
       this.skirt,
     )
 
+    const fontSize = options.display
+      ? displayFontSize(PYRAMID_LOGICAL.width, PYRAMID_LOGICAL.height)
+      : LABEL_FONT_SIZE
+    // A taller name pushes the symbol and marker above it up.
+    const lift = Math.ceil((fontSize - LABEL_FONT_SIZE) * 1.25)
     this.label = new Text({
       text: options.teamName,
       style: {
@@ -373,7 +383,7 @@ export class ClimberView {
         // Secondary to the figure (Design §5 follow-up) — was 18/2.5, which
         // read larger than the 68px figure itself. The light outline now
         // separates the name from dark stone at projector distance.
-        fontSize: 20,
+        fontSize,
         fontWeight: "700",
         fill: options.ink,
         stroke: { color: ensureReadableColor(this.palette?.skyHorizon ?? options.ink, options.ink), width: 4 },
@@ -383,13 +393,15 @@ export class ClimberView {
     this.label.label = "climber-label"
     this.label.anchor.set(0.5, 1)
     this.label.position.set(0, LABEL_Y)
+    if (options.display) sharpenText(this.label)
 
     this.symbol = new Graphics()
     this.symbol.label = "climber-symbol"
-    this.symbol.position.set(0, SYMBOL_Y)
+    this.symbol.position.set(0, SYMBOL_Y - lift)
 
     this.marker = new Graphics()
     this.marker.label = "climber-marker"
+    this.marker.y = -lift
     this.marker.visible = false
 
     this.aura = new Graphics()

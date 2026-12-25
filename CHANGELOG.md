@@ -18,6 +18,43 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 - Migrations `023`–`029` add experience-mode configuration, organizations, quiz visibility, hashed solo session tokens, legacy organization repair, and persistent catalog add requests. See the [migration runbook](docs/operations/migrations.md) for the embedded `razzoozle-server migrate` command and the backup and ledger checks for existing databases.
 
+## [Release 8] — 2026-12-26
+
+### Added
+
+- Classes of 21 to 36 children stand in two calm columns beside the PIN and the QR code. Nobody covers anybody any more.
+- Whole class lists can be added at once. Names that fail stay in the list for a second try.
+- Children can open the study mode of public and shared quizzes. It closes by itself while an assignment is open or a game with this quiz is running.
+- The game can be paused while a question is read out, and in all three worlds. Phones, host and projector show the pause.
+- Partly right answers are named as such, on phones, in solo and in practice.
+- A plus/minus button beside maths answers, because phone number pads have no minus key.
+
+### Changed
+
+- The projector is easier to read from the back: larger type in all worlds, larger awards, whole names and a three-step podium.
+- Projector and host show the same award card and move on together.
+- Console, question editor, solo, join and result pages were reworked: one button height, one wording, quieter lists, clearer empty states.
+- The first question starts faster on old phones. The start bundle no longer contains the editor and the worlds.
+- Won trophies have a coloured medal and a ring. Locked ones stay grey.
+- The container image contains the server and nothing else, not even a shell.
+
+### Fixed
+
+- A server restart during a pause, a team vote or a pyramid wager keeps timers, votes and stakes.
+- A display that reconnects after the reveal shows the solution again.
+- Text typed beside an "add" button in the editor is no longer lost when saving.
+- Exports without names no longer contain an ID that leads back to the names.
+- Result tables and CSV files show whole blank sentences, pin positions, decimal averages and the right verdict for every question type.
+- Sounds and confetti play once per question, also after a pause or a reconnect.
+- Practice questions no longer count towards the solo leaderboard.
+
+### Security
+
+- A private quiz can only be started or assigned by its owner or an administrator.
+- Phones no longer receive the stored order of sequencing questions before the reveal.
+- A login that is under way does not survive a password reset.
+- Error responses contain no database details. Submissions are limited per client and in total.
+
 ## [Release 7] — 2026-12-25
 
 ### Changed

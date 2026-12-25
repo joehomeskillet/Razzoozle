@@ -2,6 +2,7 @@ import { EVENTS } from "@razzoozle/common/constants"
 import type { DomElement } from "@razzoozle/web/experiences/shared/test-utils/dom-shim"
 import common from "@razzoozle/web/locales/en/common.json"
 import errors from "@razzoozle/web/locales/en/errors.json"
+import game from "@razzoozle/web/locales/en/game.json"
 import manager from "@razzoozle/web/locales/en/manager.json"
 import { createInstance } from "i18next"
 import { act, type ReactNode, useState } from "react"
@@ -130,7 +131,7 @@ vi.mock(
 const i18n = createInstance()
 await i18n.init({
   lng: "en",
-  resources: { en: { manager, common, errors } },
+  resources: { en: { manager, common, errors, game } },
   interpolation: { escapeValue: false },
 })
 const render = (node: ReactNode) =>
@@ -209,7 +210,7 @@ describe("printed credentials", () => {
       expect(collectText(container)).not.toContain("Ada Example")
     })
 
-    it("returns to active students after a class without a selection", async () => {
+    it("keeps the selected scope in a class without a selection", async () => {
       const other = { id: 2, name: "Class B" }
       const container = await mount(
         <I18nextProvider i18n={i18n}>
@@ -227,10 +228,13 @@ describe("printed credentials", () => {
       await act(async () =>
         propsOfElement(findByTestId(container, "print-scope-selected")!).onChange({ target: { value: "selected" } }))
       await act(async () => classSelect.choose("2"))
-      expect(checked("active")).toBe(true)
+      expect(checked("selected")).toBe(true)
+      expect(collectText(container)).not.toContain("Noa Example")
+      expect(collectText(container)).toContain(manager.schueler.printSelectionEmpty)
       await act(async () => classSelect.choose("1"))
-      expect(checked("selected")).toBe(false)
-      expect(checked("active")).toBe(true)
+      expect(checked("selected")).toBe(true)
+      expect(collectText(container)).toContain("Lin Example")
+      expect(collectText(container)).not.toContain(manager.schueler.printSelectionEmpty)
     })
 
     it("prints what was chosen at the click when the selection is cleared right after", async () => {
@@ -278,6 +282,29 @@ describe("printed credentials", () => {
       expect(collectText(container)).toContain("Currently selected (0)")
     })
 
+    it("starts with the active students again when it is reopened without a selection", async () => {
+      let update = (_state: { open: boolean; selected: number[] }) => {}
+      const Host = () => {
+        const [state, setState] = useState({ open: true, selected: [2] })
+        update = setState
+        return (
+          <PrintCredentialsDialog
+            open={state.open}
+            onOpenChange={vi.fn()}
+            students={students}
+            classes={[classroom]}
+            selectedIds={new Set(state.selected)}
+          />
+        )
+      }
+      const container = await mount(<I18nextProvider i18n={i18n}><Host /></I18nextProvider>)
+      await act(async () =>
+        propsOfElement(findByTestId(container, "print-scope-selected")!).onChange({ target: { value: "selected" } }))
+      await act(async () => update({ open: false, selected: [] }))
+      await act(async () => update({ open: true, selected: [] }))
+      expect(propsOfElement(findByTestId(container, "print-scope-active")!).checked).toBe(true)
+    })
+
     it("explains why nothing can be printed without a class", async () => {
       const container = await open(new Set(), [{ ...students[0]!, classes: [] }])
       expect(collectText(container)).toContain("Assign the students to a class first")
@@ -315,6 +342,7 @@ describe("printed credentials", () => {
       )
       for (const emoji of ["🐱", "🕷️", "✈️", "🐶"]) {
         expect(html).toContain(`>${emoji}</span>`)
+        expect(html).toContain(`>${Reflect.get(game.emojiPin.names, emoji)}</p>`)
       }
       expect(html).toContain("Sign in with your PIN:")
       expect(html).toContain("Confidential — do not share.")

@@ -46,13 +46,8 @@ pub async fn handle_skeleton_export(
 
     let bytes = tokio::task::spawn_blocking(bundle::build_skeleton_zip)
         .await
-        .map_err(|e| {
-            json_error_response(
-                StatusCode::INTERNAL_SERVER_ERROR,
-                format!("Task join error: {}", e),
-            )
-        })?
-        .map_err(|e| json_error_response(StatusCode::INTERNAL_SERVER_ERROR, e))?;
+        .map_err(|e| super::json_internal_error("Task join error", e))?
+        .map_err(|e| super::json_internal_error("Failed to export skeleton", e))?;
 
     let mut out = HeaderMap::new();
     out.insert(header::CONTENT_TYPE, "application/zip".parse().unwrap());
@@ -94,13 +89,15 @@ pub async fn handle_skeleton_import(
     // cap / validation error -> 400 (Node: importSkeletonZip throw -> 400).
     let (theme, revision) = tokio::task::spawn_blocking(move || bundle::import_skeleton_zip(&buf))
         .await
+        .map_err(|e| super::json_internal_error("Task join error", e))?
         .map_err(|e| {
-            json_error_response(
-                StatusCode::INTERNAL_SERVER_ERROR,
-                format!("Task join error: {}", e),
-            )
-        })?
-        .map_err(|e| json_error_response(StatusCode::BAD_REQUEST, e))?;
+            if e.starts_with("errors:skeleton.") {
+                json_error_response(StatusCode::BAD_REQUEST, e)
+            } else {
+                tracing::warn!(%e, "Failed to import skeleton");
+                json_error_response(StatusCode::BAD_REQUEST, "Failed to import skeleton")
+            }
+        })?;
 
     // Save revision to DB (if snapshot exists)
     if let Some(rev) = revision {
