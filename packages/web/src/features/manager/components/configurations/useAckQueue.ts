@@ -32,8 +32,9 @@ interface Attempt {
   /** Fails this request, and does nothing once it is over. */
   fail: (error: string) => void
   /**
-   * Lets the next request go although the reply to this one is still open.
-   * Needs a requestId, which tells the late reply from the next one's.
+   * Lets the next request go although the reply to this one is still open or
+   * overdue. Needs a requestId and a connection whose replies carry it, as only
+   * that tells the late reply from the next one's. Else the next request waits.
    */
   abandon: () => void
 }
@@ -104,6 +105,8 @@ const createAckQueue = (errorEvent: ErrorEvent) => {
   let errorClaimed = false
   // Sent on this connection and given up. Their replies may still arrive.
   const abandoned = new Set<unknown>()
+  // A reply on this connection named its request. Older servers never do.
+  let namesRequests = false
   const listening = new Set<ServerEvent>()
 
   type Listener = (data: unknown, requestId?: unknown) => void
@@ -156,9 +159,11 @@ const createAckQueue = (errorEvent: ErrorEvent) => {
         if (running === job) finish(error)
       },
       abandon: () => {
-        if (running !== job || !job.requestId) return
+        if (!job.requestId || !namesRequests) return
+        if (running !== job && overdue !== job) return
         abandoned.add(job.requestId)
-        finish("errors:connection.interrupted")
+        if (running === job) finish("errors:connection.interrupted")
+        else overdue = undefined
       },
     })
   }
@@ -181,15 +186,16 @@ const createAckQueue = (errorEvent: ErrorEvent) => {
     finish(error, others)
   }
 
-  /** Older servers name no request: then it may be the reply to an abandoned one. */
+  /** Whether the reply names another request. Older servers name none. */
   const isForeign = (job: Job, requestId: unknown) =>
-    typeof requestId === "string"
-      ? requestId !== job.requestId
-      : job.requestId !== undefined && abandoned.size > 0
+    typeof requestId === "string" && requestId !== job.requestId
 
   const handleReply = (event: ServerEvent, data: unknown) => {
     const requestId = requestIdOf(data)
-    if (abandoned.delete(requestId)) return
+    if (typeof requestId === "string") namesRequests = true
+    // A repeated request has the ID of the abandoned one, and either success
+    // confirms it. So this goes on to the running request.
+    abandoned.delete(requestId)
     const job = running ?? overdue
     // Without onLate nobody needs the reply, and the next request reconnects.
     if (!job || (job === overdue && !job.onLate)) return
@@ -199,6 +205,8 @@ const createAckQueue = (errorEvent: ErrorEvent) => {
   }
 
   const handleError = (error: unknown, requestId?: unknown) => {
+    if (typeof requestId === "string") namesRequests = true
+    // Not for a repeated request either: its own reply may still confirm it.
     if (abandoned.delete(requestId)) {
       errorClaimed = true
       return
@@ -234,13 +242,21 @@ const createAckQueue = (errorEvent: ErrorEvent) => {
       socket = connection
       reconnect = renew
       listen(errorEvent, handleError)
-      listen(EVENTS.MANAGER.UNAUTHORIZED, () => {
-        abandoned.clear()
+      listen(EVENTS.MANAGER.UNAUTHORIZED, (data) => {
+        const requestId = requestIdOf(data)
+        if (typeof requestId === "string") {
+          namesRequests = true
+          abandoned.delete(requestId)
+          const job = running ?? overdue
+          if (job?.requestId === requestId) conclude(job, "errors:class.unauthorized")
+          return
+        }
         overdue?.onLate?.("errors:class.unauthorized")
         failAll("errors:class.unauthorized")
       })
       connection.on("disconnect", () => {
         abandoned.clear()
+        namesRequests = false
         if (renewing) return
         dropOverdue()
         failAll("errors:connection.interrupted")

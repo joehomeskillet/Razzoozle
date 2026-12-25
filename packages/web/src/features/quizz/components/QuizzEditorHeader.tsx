@@ -229,13 +229,11 @@ const QuizzEditorHeader = ({ templateMode, onCreated, onReload, draftGuard }: Qu
     } else failSave(error)
   }
   const latestSettleSave = useRef(settleSave)
-  const latestTransmit = useRef<(request: SaveRequest, listenOnly?: boolean) => void>(() => {})
   useLayoutEffect(() => {
     latestSettleSave.current = settleSave
-    latestTransmit.current = transmit
   })
 
-  const transmit = (request: SaveRequest, listenOnly = false) => {
+  const transmit = (request: SaveRequest) => {
     request.interrupted = false
     setSaveStatus("saving")
     if (request.kind === "template") {
@@ -244,21 +242,13 @@ const QuizzEditorHeader = ({ templateMode, onCreated, onReload, draftGuard }: Qu
       return
     }
 
-    const attempt = { started: false, timedOut: false }
+    const attempt = {}
     request.attempt = attempt
     let saved: SavedQuiz | undefined
     const settle = (error: string | null) => {
-      const isCurrent = () => pending.current === request && request.attempt === attempt
-      if (!isCurrent()) return
-      if (error === "errors:class.unauthorized") {
-        // The queue ends all jobs on this event. The route handles matching
-        // refusals. A foreign one leaves this save waiting for its own answer.
-        queueMicrotask(() => {
-          if (isCurrent() && !attempt.timedOut) latestTransmit.current(request, attempt.started)
-        })
-        return
-      }
-      attempt.timedOut = error === "errors:connection.timeout"
+      if (pending.current !== request || request.attempt !== attempt) return
+      // The route hears the same refusal and ends this save with its session.
+      if (error === "errors:class.unauthorized") return
       latestSettleSave.current(request, error, saved)
     }
     const confirm = (data: SavedQuiz) => {
@@ -274,8 +264,7 @@ const QuizzEditorHeader = ({ templateMode, onCreated, onReload, draftGuard }: Qu
       send: ({ fail, abandon }) => {
         if (pending.current !== request) return fail("errors:connection.interrupted")
         request.abandon = abandon
-        attempt.started = true
-        if (!listenOnly) request.send()
+        request.send()
       },
       replies: {
         ...(request.kind === "create" ? { [EVENTS.QUIZZ.SAVE_SUCCESS]: confirm } : { [EVENTS.QUIZZ.UPDATE_SUCCESS]: confirm }),

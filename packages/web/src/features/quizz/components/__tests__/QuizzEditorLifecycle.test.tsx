@@ -867,8 +867,21 @@ it("ignores replies that belong to another request", async () => {
   expect(editor.updatedAt).toBe("v2")
 })
 
+/** An earlier reply on this connection has named its request. */
+const confirmRequestIds = () => act(() => reply(EVENTS.MANAGER.UNAUTHORIZED, { requestId: "earlier-request" }))
+
+const importQuiz = async (subject: string) => {
+  vi.stubGlobal("FileReader", FakeFileReader)
+  const files = [new File([JSON.stringify({ subject, questions: [question] })], "quiz.json")]
+  await act(async () => {
+    quizList.handleImport({ target: { files, value: "" } } as unknown as ChangeEvent<HTMLInputElement>)
+    await vi.waitFor(() => expect(sent(EVENTS.QUIZZ.SAVE).at(-1)).toMatchObject({ subject }))
+  })
+}
+
 it("does not apply late replies for quiz A to quiz B", async () => {
   await mount("/manager/config/quiz", "/manager/quizz/")
+  confirmRequestIds()
   fillNewQuiz("Quiz A")
   act(pressSave)
   await leaveTo("/manager/config/quiz")
@@ -878,9 +891,6 @@ it("does not apply late replies for quiz A to quiz B", async () => {
   act(pressSave)
   const [a, b] = sent(EVENTS.QUIZZ.SAVE)
   expect(b).toMatchObject({ subject: "Quiz B" })
-  // An older server names no request, so this may be the reply to quiz A.
-  await act(async () => reply(EVENTS.QUIZZ.SAVE_SUCCESS, { id: "quiz-a", updatedAt: "a1" }))
-  expect(editor.quizzId).toBeNull()
   await act(async () => reply(EVENTS.QUIZZ.SAVE_SUCCESS, { id: "quiz-a", updatedAt: "a1", requestId: a.requestId }))
   expect(editor.quizzId).toBeNull()
 
@@ -906,6 +916,7 @@ it("does not apply late replies for quiz A to quiz B", async () => {
 it.each(["create", "update"])("frees the queue when the editor closes during an unanswered %s", async (kind) => {
   const creating = kind === "create"
   await mount("/manager/config/quiz", creating ? "/manager/quizz/" : "/manager/quizz/quiz-1")
+  confirmRequestIds()
   if (!creating) act(() => reply(EVENTS.QUIZZ.DATA, { ...quizz, updatedAt: "v1" }))
   fillNewQuiz("Abandoned")
   act(pressSave)
@@ -920,8 +931,78 @@ it.each(["create", "update"])("frees the queue when the editor closes during an 
   expect(io.toast.success).toHaveBeenCalledExactlyOnceWith("manager:quizz.deleted")
 })
 
+it("frees the queue without a reconnect when the editor closes after the save timed out", async () => {
+  await mount("/manager/config/quiz", "/manager/quizz/")
+  confirmRequestIds()
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] })
+  Object.assign(window, { setTimeout, clearTimeout })
+  fillNewQuiz("Abandoned")
+  act(pressSave)
+  const [{ requestId }] = sent(EVENTS.QUIZZ.SAVE)
+  act(() => { vi.advanceTimersByTime(15_000) })
+  vi.useRealTimers()
+  await leaveTo("/manager/config/quiz")
+  const disconnected = vi.fn()
+  io.on("disconnect", disconnected)
+  act(() => quizList.handleBulkDelete(["other"]))
+  expect(sent(EVENTS.QUIZZ.DELETE)).toEqual(["other"])
+  expect(disconnected).not.toHaveBeenCalled()
+
+  act(() => reply(EVENTS.QUIZZ.ERROR, "errors:quizz.failedToSave", requestId))
+  expect(io.toast.error).not.toHaveBeenCalled()
+  act(() => reply(EVENTS.QUIZZ.DELETE_SUCCESS, { id: "other" }))
+  expect(io.toast.success).toHaveBeenCalledExactlyOnceWith("manager:quizz.deleted")
+})
+
+it("keeps an import open when an abandoned save is refused for its session", async () => {
+  await mount("/manager/config/quiz", "/manager/quizz/")
+  confirmRequestIds()
+  fillNewQuiz("Abandoned")
+  act(pressSave)
+  await leaveTo("/manager/config/quiz")
+  await importQuiz("Imported")
+  const [abandoned, imported] = sent(EVENTS.QUIZZ.SAVE)
+
+  act(() => reply(EVENTS.MANAGER.UNAUTHORIZED, { requestId: abandoned.requestId }))
+  expect(io.toast.error).not.toHaveBeenCalled()
+  act(() => reply(EVENTS.QUIZZ.SAVE_SUCCESS, { id: "imported", requestId: imported.requestId }))
+  expect(io.toast.success).toHaveBeenCalledExactlyOnceWith("manager:quizz.imported")
+})
+
+it.each([
+  ["its own ID", (requestId: string) => ({ requestId })],
+  ["no ID", () => undefined],
+])("ends an import on a session refusal with %s", async (_, refusal) => {
+  await mount("/manager/config/quiz")
+  await importQuiz("Imported")
+  const [{ requestId }] = sent(EVENTS.QUIZZ.SAVE)
+  act(() => reply(EVENTS.MANAGER.UNAUTHORIZED, refusal(requestId)))
+  expect(io.toast.error).toHaveBeenCalledExactlyOnceWith("errors:class.unauthorized")
+})
+
+it("holds the next request behind an abandoned save while the server names no requests", async () => {
+  await mount("/manager/config/quiz", "/manager/quizz/")
+  fillNewQuiz("Abandoned")
+  act(pressSave)
+  await leaveTo("/manager/config/quiz")
+  act(() => quizList.handleBulkDelete(["other"]))
+  expect(sent(EVENTS.QUIZZ.DELETE)).toEqual([])
+
+  act(() => reply(EVENTS.QUIZZ.ERROR, "errors:quizz.failedToSave"))
+  expect(io.toast.error).not.toHaveBeenCalled()
+  expect(sent(EVENTS.QUIZZ.DELETE)).toEqual(["other"])
+  act(() => reply(EVENTS.QUIZZ.DELETE_SUCCESS, { id: "other" }))
+  expect(io.toast.success).toHaveBeenLastCalledWith("manager:quizz.deleted")
+
+  await importQuiz("Imported")
+  act(() => reply(EVENTS.QUIZZ.SAVE_SUCCESS, { id: "imported" }))
+  expect(io.toast.success).toHaveBeenLastCalledWith("manager:quizz.imported")
+  expect(io.toast.error).not.toHaveBeenCalled()
+})
+
 it("confirms a create that is repeated from the draft of an abandoned one", async () => {
   await mount("/manager/config/quiz", "/manager/quizz/")
+  confirmRequestIds()
   fillNewQuiz("Abandoned")
   act(pressSave)
   await leaveTo("/manager/config/quiz")
@@ -931,9 +1012,8 @@ it("confirms a create that is repeated from the draft of an abandoned one", asyn
   const [first, repeated] = sent(EVENTS.QUIZZ.SAVE)
   expect(repeated).toEqual(first)
 
-  // The server answers each send, both times with the one quiz it created.
-  const saved = { id: "quiz-1", updatedAt: "v1", requestId: first.requestId }
-  await act(async () => { reply(EVENTS.QUIZZ.SAVE_SUCCESS, saved); reply(EVENTS.QUIZZ.SAVE_SUCCESS, saved) })
+  // Either send may be the one that is answered: both create the same quiz.
+  await act(async () => reply(EVENTS.QUIZZ.SAVE_SUCCESS, { id: "quiz-1", updatedAt: "v1", requestId: first.requestId }))
   expect(editor.quizzId).toBe("quiz-1")
   expect(editor.isDirty).toBe(false)
   expect(io.toast.success).toHaveBeenCalledOnce()
@@ -941,6 +1021,7 @@ it("confirms a create that is repeated from the draft of an abandoned one", asyn
 
 it("does not report the late refusal of an abandoned save in the quiz list", async () => {
   await mount("/manager/config/quiz", "/manager/quizz/")
+  confirmRequestIds()
   fillNewQuiz("Abandoned")
   act(pressSave)
   const [{ requestId }] = sent(EVENTS.QUIZZ.SAVE)
