@@ -1304,7 +1304,7 @@
     "teamSetupIncomplete": "Questa modalità consiglia almeno due squadre. La configurazione attuale delle squadre è incompleta.",
     "confirmAnyway": "Avvia comunque",
     "unscoredFiltered": "Alcune domande verranno saltate in questa modalità.",
-    "seasonMinEligibleNotMet": "La modalità stagioni richiede almeno 4 domande valutate — questo quiz ne ha solo {{count}}."
+    "seasonInsufficientQuestions": "Le stagioni richiedono almeno 4 domande con punteggio. Questa partita si gioca senza stagioni."
   },
   "cap": {
     "title": "Limite di partecipanti",

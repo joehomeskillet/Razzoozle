@@ -353,8 +353,19 @@ export async function openBeamer(browser: Browser, game: LiveGame, beforeNavigat
   return page
 }
 
-export async function startLiveGame(game: LiveGame) {
-  await button(game.host, "Spiel starten").click()
+export async function startLiveGame({ host }: Pick<LiveGame, "host">) {
+  const confirm = host
+    .getByRole("alertdialog", { name: "Wirklich starten?", exact: true })
+    .getByRole("button", { name: "Trotzdem starten", exact: true })
+  const lobbyPin = host.getByTestId("game-pin")
+  await button(host, "Spiel starten").click()
+  await expect
+    .poll(async () => (await confirm.isVisible()) || !(await lobbyPin.isVisible()), {
+      message: "The game starts or asks the host to confirm",
+      timeout: 15_000,
+    })
+    .toBe(true)
+  if (await confirm.isVisible()) await confirm.click()
 }
 
 export async function finishExperienceGame(game: LiveGame) {

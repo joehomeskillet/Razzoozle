@@ -1304,7 +1304,7 @@
     "teamSetupIncomplete": "Für diesen Modus werden mindestens zwei Teams empfohlen. Die aktuelle Team-Aufteilung ist unvollständig.",
     "confirmAnyway": "Trotzdem starten",
     "unscoredFiltered": "Einige Fragen werden in diesem Modus übersprungen.",
-    "seasonMinEligibleNotMet": "Der Jahreszeiten-Modus braucht mindestens 4 gewertete Fragen — dieses Quiz hat nur {{count}}."
+    "seasonInsufficientQuestions": "Jahreszeiten brauchen mindestens 4 gewertete Fragen. Dieses Spiel läuft ohne Jahreszeiten."
   },
   "cap": {
     "title": "Teilnehmer-Limit",

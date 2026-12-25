@@ -88,7 +88,7 @@ fn season_for_index_zero_schedule_defaults_to_winter() {
 fn evaluate_season_start_gate_rejects_below_minimum() {
     assert!(matches!(
         evaluate_season_start_gate(3),
-        Err("seasonInsufficientQuestions")
+        Err(StartWarningReason::SeasonInsufficientQuestions)
     ));
 }
 
@@ -102,7 +102,7 @@ fn evaluate_season_start_gate_accepts_minimum() {
 fn evaluate_season_start_gate_rejects_empty() {
     assert!(matches!(
         evaluate_season_start_gate(0),
-        Err("seasonInsufficientQuestions")
+        Err(StartWarningReason::SeasonInsufficientQuestions)
     ));
 }
 

@@ -1304,7 +1304,7 @@
     "teamSetupIncomplete": "Ce mode recommande au moins deux équipes. La répartition actuelle des équipes est incomplète.",
     "confirmAnyway": "Démarrer quand même",
     "unscoredFiltered": "Certaines questions seront ignorées dans ce mode.",
-    "seasonMinEligibleNotMet": "Le mode saisons nécessite au moins 4 questions évaluées — ce quiz n'en a que {{count}}."
+    "seasonInsufficientQuestions": "Les saisons nécessitent au moins 4 questions qui rapportent des points. Cette partie se joue sans saisons."
   },
   "cap": {
     "title": "Limite de participants",
