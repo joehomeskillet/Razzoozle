@@ -551,6 +551,11 @@ test("DisplayControl popover: focuses input on open, handles Escape from trigger
   const displayDialog = page.locator("#display-control-popover")
   await expect(displayDialog).toBeVisible()
   await expect(displayDialog.locator("input")).toBeFocused()
+  // Backwards over the display address, still inside the popover, to the trigger.
+  await page.keyboard.press("Shift+Tab")
+  await expect(displayDialog.getByRole("button", { name: "Kopieren" })).toBeFocused()
+  await page.keyboard.press("Shift+Tab")
+  await expect(displayDialog.getByRole("link")).toBeFocused()
   await page.keyboard.press("Shift+Tab")
   await expect(displayTrigger).toBeFocused()
   await page.keyboard.press("Escape")
