@@ -352,7 +352,7 @@ async fn submit_bot_answer(
     }
 
     let game = game_ref.lock().unwrap();
-    let answer_count = game.engine.current_answers.len() as i32;
+    let answer_count = game.completed_player_count() as i32;
     io.to(game_id.clone())
         .emit(
             razzoozle_protocol::constants::game::PLAYER_ANSWER,
