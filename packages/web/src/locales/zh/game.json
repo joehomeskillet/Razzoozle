@@ -217,6 +217,7 @@
       "accuracy": "正确率",
       "correct": "答对",
       "wrong": "答错",
+      "missed": "未作答",
       "fastest": "最快作答",
       "peakStreak": "最长连胜",
       "noFastest": "—",
@@ -1023,6 +1024,7 @@
         "label": "击退",
         "description": "让另一支队伍后退一级。"
       },
+      "collected": "已收集{{item}}！（{{amount}}）",
       "denied": "{{item}}未成功。",
       "applied": "已使用{{item}}！"
     },

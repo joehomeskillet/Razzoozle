@@ -105,11 +105,11 @@ function textOf(node: unknown): string {
 }
 
 it("shows the current places and both directions after the leaderboard reorders", async () => {
-  const player = (username: string): Player => ({
-    id: username, clientId: username, username, connected: true, points: 100, streak: 0,
+  const player = (username: string, points: number): Player => ({
+    id: username, clientId: username, username, connected: true, points, streak: 0,
   })
-  const oldLeaderboard = [player("Ada"), player("Bo"), player("Cy")]
-  const leaderboard = [oldLeaderboard[2], oldLeaderboard[1], oldLeaderboard[0]]
+  const oldLeaderboard = [player("Ada", 300), player("Bo", 200), player("Cy", 100)]
+  const leaderboard = [player("Cy", 500), player("Bo", 400), oldLeaderboard[0]]
   await render(<Leaderboard data={{ oldLeaderboard, leaderboard }} />)
   const row = (name: string) => find(container, "data-testid", `leaderboard-row-${name}`)!
 
@@ -130,12 +130,12 @@ it("shows the current places and both directions after the leaderboard reorders"
 
 it("reserves the banner's place from the start and flashes only the climber", async () => {
   motionPref.reduced = false
-  const player = (username: string, achievements?: string[]): Player => ({
-    id: username, clientId: username, username, connected: true, points: 100, streak: 0,
+  const player = (username: string, points: number, achievements?: string[]): Player => ({
+    id: username, clientId: username, username, connected: true, points, streak: 0,
     achievements,
   })
-  const oldLeaderboard = [player("Ada"), player("Cy")]
-  const leaderboard = [player("Cy", ["perfect_round"]), player("Ada")]
+  const oldLeaderboard = [player("Ada", 100), player("Cy", 0)]
+  const leaderboard = [player("Cy", 200, ["perfect_round"]), oldLeaderboard[0]]
   await render(<Leaderboard data={{ oldLeaderboard, leaderboard }} />)
   const slot = () => find(container, "data-testid", "leaderboard-banner-slot")!
   const flash = (name: string) =>

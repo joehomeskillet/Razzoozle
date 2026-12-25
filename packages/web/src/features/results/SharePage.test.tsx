@@ -1,3 +1,13 @@
+import { EVENTS } from "@razzoozle/common/constants"
+import type { SharedResult } from "@razzoozle/common/types/game"
+import {
+  cleanup,
+  findAll,
+  fire,
+  hasText,
+  render as renderDom,
+  setupDom,
+} from "@razzoozle/web/features/quizz/components/__tests__/editorHarness"
 import { describe, expect, it, vi } from "vitest"
 import { renderToStaticMarkup } from "react-dom/server"
 import SharePage, { shouldFireAwardReveal } from "./SharePage"
@@ -10,7 +20,7 @@ import SharePage, { shouldFireAwardReveal } from "./SharePage"
 // deliberately minimal (render-structure smoke test + the trigger predicate
 // as a pure logic test), mirroring Podium.test.tsx.
 //
-// `result` is only ever set from a socket event (mocked as a no-op below),
+// `result` is only ever set from a socket event (after mount),
 // so under renderToStaticMarkup the component only ever reaches its loading
 // branch — that's the one render-structure assertion this suite can make
 // without a DOM/effect runtime.
@@ -27,13 +37,20 @@ vi.mock("react-i18next", () => ({
   }),
 }))
 
-vi.mock("@razzoozle/web/features/game/contexts/socket-context", () => ({
-  useSocket: () => ({
-    connect: vi.fn(),
-    isConnected: false,
-    socket: { emit: vi.fn() },
-  }),
-  useEvent: () => {},
+vi.mock("@razzoozle/web/features/game/contexts/socket-context", async () => {
+  const { socketContextMock } = await import(
+    "@razzoozle/web/features/quizz/components/__tests__/editorHarness"
+  )
+  const connect = vi.fn()
+  return { ...socketContextMock, useSocket: () => ({ ...socketContextMock.useSocket(), connect }) }
+})
+
+vi.mock("@razzoozle/web/experiences/shared/celebration/ConfettiAdapter", () => ({
+  dispatchCelebration: vi.fn(),
+}))
+
+vi.mock("@razzoozle/web/features/game/components/TrophySticker", () => ({
+  default: () => null,
 }))
 
 // __APP_VERSION__ is a vite `define` build-time global (see vite.config.ts) —
@@ -75,4 +92,28 @@ describe("shouldFireAwardReveal (Confetti-Trigger-Bedingung)", () => {
   it("treats a null reducedMotion (initial framer-motion value) as not-reduced", () => {
     expect(shouldFireAwardReveal(true, null)).toBe(true)
   })
+})
+
+it("renders the same rank and podium height for a four-way tie in a legacy shared result", async () => {
+  const result: SharedResult = {
+    id: "share-1",
+    subject: "Quiz",
+    date: "2026-12-25",
+    players: ["Ada", "Bo", "Cy", "Di"].map((username, index) => ({
+      username, points: 0, rank: index + 1,
+    })),
+  }
+  setupDom()
+  try {
+    await renderDom(<SharePage id={result.id} />)
+    await fire(EVENTS.RESULTS.SHARED_DATA, result)
+
+    expect(findAll(({ children }) => children === 1)).toHaveLength(3)
+    expect(hasText("1.")).toBe(true)
+
+    const columns = findAll((props) => props.style?.height?.endsWith?.("%"))
+    expect(columns.map((props) => props.style.height)).toEqual(["90%", "90%", "90%"])
+  } finally {
+    cleanup()
+  }
 })

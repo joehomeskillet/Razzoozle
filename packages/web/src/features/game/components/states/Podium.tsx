@@ -23,6 +23,7 @@ import { useLowLatencyStore } from "@razzoozle/web/features/game/stores/lowLaten
 import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
 import { ACHIEVEMENT_META } from "@razzoozle/web/features/game/utils/achievements"
 import { monoNow } from "@razzoozle/web/features/game/utils/monoNow"
+import { competitionRanks } from "@razzoozle/web/features/game/utils/rank"
 import useStickerExport from "@razzoozle/web/features/game/utils/useStickerExport"
 import { useThemeStore } from "@razzoozle/web/features/theme/store"
 import clsx from "clsx"
@@ -528,8 +529,10 @@ const Podium = ({
   // tier reveals. Opacity-only when reduced (reveal.item handles the guard).
   const RISE = 96
 
-  // Rank → sticker tier mapping (1-based podium order).
-  const rankOf = useMemo(() => ({ 0: 1, 1: 2, 2: 3 }) as const, [])
+  const ranks = competitionRanks(top)
+  const podiumHeights = { 1: "h-5/6", 2: "h-3/4", 3: "h-2/3" } as const
+  const secondRank = ranks[1] as 1 | 2
+  const thirdRank = ranks[2] as 1 | 2 | 3
 
   const { t } = useTranslation()
   const accentText = useAccentTextClass()
@@ -622,7 +625,7 @@ const Podium = ({
                     initial="hidden"
                     animate={apparition >= 2 ? "visible" : "hidden"}
                     transition={reveal.spring}
-                    className="z-20 flex h-3/4 w-full flex-col items-center gap-3"
+                    className={clsx("z-20 flex w-full flex-col items-center gap-3", podiumHeights[secondRank])}
                   >
                     <Avatar
                       src={topThree[1].avatar}
@@ -647,7 +650,7 @@ const Podium = ({
                         animate={apparition >= 2 ? "visible" : "hidden"}
                         transition={reveal.snap}
                       >
-                        <Medal rank={2} />
+                        <Medal rank={secondRank} />
                       </motion.div>
                       <div className="flex flex-col items-center">
                         <p className={clsx("text-sm font-semibold", accentText)}>
@@ -669,7 +672,7 @@ const Podium = ({
                       />
                       {showSticker && (
                         <PodiumStickerButton
-                          rank={rankOf[1]}
+                          rank={secondRank}
                           name={topThree[1].username}
                           points={topThree[1].points}
                           subject={subject}
@@ -762,7 +765,7 @@ const Podium = ({
                     />
                     {showSticker && (
                       <PodiumStickerButton
-                        rank={rankOf[0]}
+                        rank={1}
                         name={topThree[0].username}
                         points={topThree[0].points}
                         subject={subject}
@@ -778,7 +781,7 @@ const Podium = ({
                     initial="hidden"
                     animate={apparition >= 1 ? "visible" : "hidden"}
                     transition={reveal.spring}
-                    className="z-10 flex h-2/3 w-full flex-col items-center gap-3"
+                    className={clsx("z-10 flex w-full flex-col items-center gap-3", podiumHeights[thirdRank])}
                   >
                     <Avatar
                       src={topThree[2].avatar}
@@ -803,7 +806,7 @@ const Podium = ({
                         animate={apparition >= 1 ? "visible" : "hidden"}
                         transition={reveal.snap}
                       >
-                        <Medal rank={3} />
+                        <Medal rank={thirdRank} />
                       </motion.div>
 
                       <div className="flex flex-col items-center">
@@ -826,7 +829,7 @@ const Podium = ({
                       />
                       {showSticker && (
                         <PodiumStickerButton
-                          rank={rankOf[2]}
+                          rank={thirdRank}
                           name={topThree[2].username}
                           points={topThree[2].points}
                           subject={subject}
@@ -857,7 +860,7 @@ const Podium = ({
                         className="flex items-center gap-3 rounded-lg border border-[color:var(--color-accent)]/30 bg-[color:var(--color-accent)]/10 px-4 py-2"
                       >
                         <span className="min-w-8 font-semibold text-[color:var(--color-accent)]">
-                          #{idx + 4}
+                          #{ranks[idx + 3]}
                         </span>
                         <Avatar
                           src={player.avatar}
@@ -884,7 +887,7 @@ const Podium = ({
           rows={top.map(({ username, points }, index) => ({
             username,
             points,
-            rank: index + 1,
+            rank: ranks[index],
           }))}
         />
       )}

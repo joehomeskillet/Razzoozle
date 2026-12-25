@@ -217,6 +217,7 @@
       "accuracy": "Precisione",
       "correct": "Corrette",
       "wrong": "Sbagliate",
+      "missed": "Senza risposta",
       "fastest": "Risposta più veloce",
       "peakStreak": "Serie migliore",
       "noFastest": "—",
@@ -1024,6 +1025,7 @@
         "label": "Fai scendere",
         "description": "Fai scendere un'altra squadra di un gradino."
       },
+      "collected": "Hai raccolto {{item}}! ({{amount}})",
       "denied": "{{item}}: non ha funzionato.",
       "applied": "{{item}}: usato!"
     },

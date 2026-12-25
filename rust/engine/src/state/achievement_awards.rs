@@ -65,13 +65,14 @@ pub fn compute_achievement_awards(
     }
 
     // ── Pass A: Unlock badges per player ──
-    for (index, row) in rows_sorted_desc.iter().enumerate() {
+    let ranks =
+        crate::scoring::competition_ranks(rows_sorted_desc.iter().map(|row| row.points_after));
+    for (index, (row, rank_after)) in rows_sorted_desc.iter().zip(ranks).enumerate() {
         // Bots never earn achievements; skip counter mutation
         if row.is_bot {
             continue;
         }
 
-        let rank_after = (index + 1) as i32;
         let mut unlocked: Vec<String> = Vec::new();
 
         // Only scored questions (not polls, not practice) can unlock badges

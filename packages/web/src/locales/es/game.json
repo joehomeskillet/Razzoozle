@@ -222,6 +222,7 @@
       "accuracy": "Precisión",
       "correct": "Correcto",
       "wrong": "Incorrecto",
+      "missed": "Sin responder",
       "fastest": "Respuesta más rápida",
       "peakStreak": "Racha más larga",
       "noFastest": "—",
@@ -1024,6 +1025,7 @@
         "label": "Hacer bajar",
         "description": "Haz bajar un escalón a otro equipo."
       },
+      "collected": "¡Has recogido {{item}}! ({{amount}})",
       "denied": "{{item}}: no ha funcionado.",
       "applied": "{{item}}: ¡usado!"
     },
