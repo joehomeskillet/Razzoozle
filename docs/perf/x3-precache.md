@@ -24,3 +24,23 @@ Hashed assets use a same-origin cache of up to 96 entries. Public Experience ite
 Run the web build with `--manifest` on the before revision and with the default X3 settings on the after revision. Run `rtk node scripts/bundle-budget.test.mjs --no-build` from the X3 worktree against each build. It measures the generated worker and enforces the 3,214.53 KiB raw precache limit. The before build failed that limit with 13,382.01 KiB. The X3 build passed with 3,061.90 KiB.
 
 Sum each emitted JS file once when measuring the join route. Follow `imports` in `packages/web/dist/.vite/manifest.json` from `index.html`, `src/pages/(auth)/layout.tsx?tsr-split=component` and `src/pages/(auth)/index.tsx?tsr-split=component`. Gzip each file separately for the compressed comparison. This measures build output. Transfer timing on school Wi-Fi and device performance were not measured.
+
+## S8 follow-up
+
+Measured in the S8 worktree on 2026-12-25, using Node.js 22.24.0 and Vite 8.1.3. The before build is `5998301fe`. The after build uses the S8 changes on the same base.
+
+| Metric | Before | After |
+|---|---:|---:|
+| Join HTML, JS and CSS files | 200 | 50 |
+| Join HTML, JS and CSS, per-file gzip | 849,813 B | 517,380 B |
+| Join including startup locale, English fallback, Latin font and linked icons, per-file gzip | 987,290 B | 615,836 B |
+| Workbox reported entries | 210 | 87 |
+| Workbox reported size | 2,955.81 KiB | 2,020.22 KiB |
+
+The startup budget is 640 KiB gzip. It follows static imports from the HTML entry and the PIN route, then adds the largest supported startup locale with its English fallback and the shell assets. The language cost uses the namespaces loaded before rendering. Workbox reports the service worker's install separately.
+
+Socket.IO has a dedicated chunk. The Pixi renderer and its canvas HUD load with the stage scenes. Both config guards share UI-free tab rules, and the quiz editor component lives outside the eagerly imported route definition. The persisted-theme fetch loads its validator when it receives a theme object. Manager, quiz, display and results translations load before their corresponding route renders.
+
+The service worker precaches the shell, PIN and player routes, the Latin Rubik subset, and the namespaces needed for these routes in all six languages. The quiz namespace includes live answer labels. Console, editor and scene chunks, install icons and the other Rubik subsets use the existing bounded runtime asset cache. HTML navigation remains network-first.
+
+Run the production web build through `slot.sh`, then run `rtk node scripts/bundle-budget.test.mjs --no-build` in the worktree. The budget test also inspects cache registration in the generated worker.
