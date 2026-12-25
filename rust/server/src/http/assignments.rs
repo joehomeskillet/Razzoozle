@@ -12,6 +12,9 @@ use super::{emoji_pin, json_error_response, AppState};
 use crate::db::users::AuthUser;
 use crate::state::{safe_asset_id, GameRegistry};
 
+/// Generated IDs have 12 characters.
+const MAX_ASSIGNMENT_ID_LEN: usize = 64;
+
 #[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct Assignment {
     pub id: String,
@@ -218,9 +221,14 @@ pub async fn handle_validate_pin(
     State(state): State<AppState>,
     Json(payload): Json<ValidatePinRequest>,
 ) -> Result<Json<ValidatePinResponse>, (StatusCode, Json<serde_json::Value>)> {
-    // The keys below come from the request. The budget per client, large enough for a
-    // class on one school IP, bounds how many of them one client can make up.
-    if !super::RATE_LIMITER.check_solo_rate(&super::request_throttle_key(addr, &headers)) {
+    // Both IDs become part of a rate-limit key, so only plausible ones get that far.
+    if id.len() > MAX_ASSIGNMENT_ID_LEN || safe_asset_id(&id).is_err() || payload.student_id < 1 {
+        return Err(json_error_response(StatusCode::FORBIDDEN, "invalid"));
+    }
+
+    // Bounds how many students and assignments one client can try. Separate from the
+    // solo budget: wrong PINs must not keep a class on one school IP from playing.
+    if !super::RATE_LIMITER.check_pin_client_rate(&super::request_throttle_key(addr, &headers)) {
         return Err(json_error_response(
             StatusCode::TOO_MANY_REQUESTS,
             "invalid",
@@ -241,11 +249,6 @@ pub async fn handle_validate_pin(
         super::RATE_LIMITER.check_pin_rate(&rate_key, true);
         return Err(json_error_response(StatusCode::BAD_REQUEST, "invalid"));
     }
-
-    safe_asset_id(&id).map_err(|_| {
-        super::RATE_LIMITER.check_pin_rate(&rate_key, true);
-        json_error_response(StatusCode::FORBIDDEN, "invalid")
-    })?;
 
     let pool = match &state.db_pool {
         Some(p) => p,
@@ -573,19 +576,29 @@ mod tests {
         student_id: i64,
         forwarded_ip: &str,
     ) -> StatusCode {
+        let uri = format!("/api/assignment/{assignment_id}/validate-pin");
+        let body = serde_json::json!({ "studentId": student_id, "pin": "invalid" });
+        send(app, "POST", uri, body, forwarded_ip).await
+    }
+
+    async fn send(
+        app: &axum::Router,
+        method: &str,
+        uri: String,
+        body: serde_json::Value,
+        forwarded_ip: &str,
+    ) -> StatusCode {
         use axum::body::Body;
         use axum::http::Request;
         use tower::ServiceExt;
 
         let mut req = Request::builder()
-            .method(axum::http::Method::POST)
-            .uri(format!("/api/assignment/{assignment_id}/validate-pin"))
+            .method(method)
+            .uri(uri)
             .header("content-type", "application/json")
             .header("x-forwarded-for", forwarded_ip)
             .header("x-real-ip", forwarded_ip)
-            .body(Body::from(
-                serde_json::json!({ "studentId": student_id, "pin": "invalid" }).to_string(),
-            ))
+            .body(Body::from(body.to_string()))
             .unwrap();
         let peer: SocketAddr = "127.0.0.1:40003".parse().unwrap();
         req.extensions_mut().insert(ConnectInfo(peer));
@@ -599,8 +612,10 @@ mod tests {
             archived: None,
             theme_id: None,
         };
+        let mut registry = GameRegistry::new(&None, quiz.clone()).await;
+        registry.reload_quizzes([("pin-solo".to_string(), quiz)].into());
         super::super::router(AppState {
-            registry: Arc::new(RwLock::new(GameRegistry::new(&None, quiz).await)),
+            registry: Arc::new(RwLock::new(registry)),
             db_pool: None,
             io: socketioxide::SocketIo::builder().build_layer().1,
         })
@@ -610,8 +625,8 @@ mod tests {
     #[tokio::test]
     async fn validate_pin_bounds_a_client_that_changes_the_student() {
         let app = test_app().await;
-        let limit = i64::from(crate::state::SOLO_RATE_MAX_PER_CLIENT);
-        for student_id in 0..limit {
+        let limit = i64::from(crate::state::PIN_CHECK_RATE_MAX_PER_CLIENT);
+        for student_id in 1..=limit {
             assert_eq!(
                 send_validate_pin(&app, "assign-spray", student_id, "198.51.100.90").await,
                 StatusCode::BAD_REQUEST
@@ -619,11 +634,54 @@ mod tests {
         }
         assert_eq!(
             [
-                send_validate_pin(&app, "assign-spray", limit, "198.51.100.90").await,
-                send_validate_pin(&app, "assign-spray", limit, "198.51.100.91").await,
+                send_validate_pin(&app, "assign-spray", limit + 1, "198.51.100.90").await,
+                send_validate_pin(&app, "assign-spray", limit + 1, "198.51.100.91").await,
             ],
             [StatusCode::TOO_MANY_REQUESTS, StatusCode::BAD_REQUEST]
         );
+
+        // The class behind the exhausted address can still play.
+        for (method, path, body) in [
+            ("GET", "solo", serde_json::Value::Null),
+            (
+                "POST",
+                "check-answer",
+                serde_json::json!({ "questionIndex": 0, "answerId": 0 }),
+            ),
+            (
+                "POST",
+                "solo-score",
+                serde_json::json!({ "playerName": "Alice" }),
+            ),
+        ] {
+            let uri = format!("/api/quizz/pin-solo/{path}");
+            assert_ne!(
+                send(&app, method, uri, body, "198.51.100.90").await,
+                StatusCode::TOO_MANY_REQUESTS,
+                "{path}"
+            );
+        }
+    }
+
+    /// More attempts than the failure budget allows: nothing was counted, so nothing stored.
+    #[tokio::test]
+    async fn validate_pin_refuses_implausible_ids_before_counting_them() {
+        let app = test_app().await;
+        let long_id = "a".repeat(MAX_ASSIGNMENT_ID_LEN + 1);
+        for (assignment_id, student_id) in [
+            (long_id.as_str(), 1),
+            ("constructor", 1),
+            ("assign-ids", 0),
+            ("assign-ids", -1),
+        ] {
+            for _ in 0..=crate::state::PIN_RATE_MAX_PER_CLIENT + 1 {
+                assert_eq!(
+                    send_validate_pin(&app, assignment_id, student_id, "198.51.100.92").await,
+                    StatusCode::FORBIDDEN,
+                    "{assignment_id} {student_id}"
+                );
+            }
+        }
     }
 
     #[tokio::test]
