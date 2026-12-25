@@ -5,6 +5,7 @@ import Button from "@razzoozle/web/components/Button"
 import DateInput from "@razzoozle/web/components/DateInput"
 import PageHeader from "@razzoozle/web/components/manager/PageHeader"
 import BulkActionToolbar from "@razzoozle/web/components/manager/BulkActionToolbar"
+import BulkNamePreview from "@razzoozle/web/components/manager/BulkNamePreview"
 import SelectAllControl from "@razzoozle/web/components/manager/SelectAllControl"
 import RowSelectionControl from "@razzoozle/web/components/manager/RowSelectionControl"
 import {
@@ -330,6 +331,7 @@ const ConfigResults = () => {
                 {filteredResults.map((r) => (
                   <div key={r.id}>
                     <ListRow
+                      selected={selection.isSelected(r.id)}
                       selection={
                         <RowSelectionControl
                           data-testid={`result-select-${r.id}`}
@@ -407,19 +409,22 @@ const ConfigResults = () => {
         title={t("manager:result.bulkDeleteTitle", {
           count: selection.selected.size,
         })}
-        description={
-          <>
-            <p>{t("manager:result.bulkDeleteWarning")}</p>
+        description={bulkConfirm && (
+          <BulkNamePreview
+            items={filteredResults.filter((r) => selection.isSelected(r.id))}
+            getName={(r) => `${r.subject} · ${formatDate(r.date)}`}
+          >
+            {t("manager:result.bulkDeleteWarning")}
             {hasFilter && (
-              <p className="mt-2 text-sm text-[var(--ink-muted)]">
+              <span className="mt-2 block text-sm text-ink-muted">
                 {t("manager:result.bulkDeleteFilterHint", { filter: filterText })}
-              </p>
+              </span>
             )}
             {needsTypeConfirm && (
               <>
-                <p className="mt-4 text-sm">
+                <span className="mt-4 block text-sm">
                   {t("manager:result.typeToConfirm", { phrase: confirmPhrase })}
-                </p>
+                </span>
                 <input
                   data-testid="results-bulk-confirm-input"
                   type="text"
@@ -430,8 +435,8 @@ const ConfigResults = () => {
                 />
               </>
             )}
-          </>
-        }
+          </BulkNamePreview>
+        )}
         confirmLabel={t("manager:bulk.deleteSelected")}
         onConfirm={handleBulkDelete}
         confirmDisabled={bulkProcessing || !isTypeConfirmValid}

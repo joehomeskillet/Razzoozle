@@ -439,7 +439,7 @@ The API maps these zones as named props/slots. Unstructured free `children` are 
 ##### AF-07 – What belongs in the footer
 
 - Start, Save, Apply, Create, Import, Export primary actions  
-- Bulk actions while a selection is active  
+- Bulk actions outside list views. List selections use the W6 toolbar in the content area.
 - Options that change the immediately following commit/start  
 - Dirty, saving, validation, or selection status  
 - Wizard Back / Next / Finish  
@@ -449,6 +449,7 @@ The API maps these zones as named props/slots. Unstructured free `children` are 
 - Search, filter, sort, view toggles  
 - Purely informative preview  
 - Row actions and their overflow menus  
+- List selection actions in `BulkActionToolbar` (W6, point 10). The catalog keeps Create in the footer during selection.
 - Navigation  
 - Form fields that constitute the page body  
 - Modal actions in the respective dialog footer  
@@ -602,7 +603,7 @@ Documented exceptions (D8 toolbar-density, D4 destructive-intent, etc.) require 
 
 5. **`assignTriggerClass` kompakt.** ~24px statt früherer min-h-11; Touch ≥44 via `before:-inset-2.5` Pseudo-Element (unsichtbarer Hotspot). Ersetzt die alte Fassung aus D22c.
 
-6. **FilterPill `min-h-9` mit Exception.** Marker `token-ok: toolbar-density-36` — supersedes die H44-Zeile der 20-visual-consistency-matrix (D8 Ausnahme-Regel bleibt gültig).
+6. **FilterPill und Sammelaktionen.** Unter `sm` gilt `min-h-11` (D8), auch für Fachfilter. Ab `sm` ist die kompakte Höhe von 36 px erlaubt (`token-ok: toolbar-density-36`).
 
 7. **`console/listMotion.ts` = Bewegungs-Kanon.** Der Reiterinhalt blendet zentral über 140 ms ein. Listen haben keinen eigenen Container-Fade. Nur die ersten Zeilen beim ersten Besuch je Reiter und Sitzung nutzen `console-enter` (Deckkraft und 8 px, 220 ms, `cubic-bezier(0.16,1,0.3,1)`, Verzögerung `min(index, 4) * 30 ms`). Suche, Filter, Rückkehr und reduzierte Bewegung zeigen Zeilen sofort.
 
