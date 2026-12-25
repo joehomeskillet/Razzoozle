@@ -163,6 +163,18 @@ describe("DeepSeaDisplay canvas host (SSR shell)", () => {
     expect(markup).toContain('data-testid="deep-sea-standings"')
     expect(markup).not.toContain('data-testid="deep-sea-pixi-canvas"')
   })
+
+  it("selects low render quality automatically on weak hardware", () => {
+    vi.stubGlobal("navigator", { hardwareConcurrency: 8, deviceMemory: 2 })
+    try {
+      const markup = renderToStaticMarkup(
+        <DeepSeaDisplay data={{ mode: "deepSea", phase: "racing" }} />,
+      )
+      expect(markup).toContain('data-quality="low"')
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
 })
 
 describe("DeepSeaDisplay canvas host (mounted)", () => {
