@@ -492,13 +492,11 @@ const SoloAnswers = ({ quizzId, question }: Props) => {
           onExpire={handleExpire}
         />
       } />}
+      mediaType={question.media?.type}
       fitContent
     >
-      {/* Drop-pin shrinks its 16:9 frame first, so the frame and submit stay in view together. */}
       <div className={isDropPin
-        ? `h-full [&>div]:@container [&>div]:mb-0 [&>div]:h-full [&>div]:pb-2 [&>div>*]:shrink-0
-           [&_[role=application]]:min-h-[min(56.25cqw,12rem,45dvh)] [&_[role=application]]:w-auto
-           [&_[role=application]]:shrink [&_[role=application]]:basis-[min(56.25cqw,45dvh)] [&_[role=application]]:self-center`
+        ? "h-full"
         : `[&>div>form]:sticky [&>div>form]:top-0 [&>div>form]:z-10 [&>div>form]:bg-surface-1
            ${question.media ? "lg:[&_[data-testid^=solo-choice-tile-]>button]:py-1" : ""}`}>
         {checkRetry && (
@@ -677,7 +675,7 @@ const SoloAnswers = ({ quizzId, question }: Props) => {
           />
         ) : isMicroLesson ? (
           <MicroLessonViewer
-            className="mb-2 [&>[data-testid^=microlesson-slide-]]:min-h-0"
+            className="mb-2"
             slides={[
               { id: "s1", title: question.question, content: question.answers?.join("\n") ?? "", type: "text" },
             ]}

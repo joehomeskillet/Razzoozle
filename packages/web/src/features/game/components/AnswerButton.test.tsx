@@ -33,7 +33,7 @@ describe("AnswerButton", () => {
     expect(html).not.toContain("<svg")
   })
 
-  it("limits the height-dependent padding to the stage reveal", () => {
+  it("lets the padding of tappable and revealed tiles follow the window height", () => {
     const tappable = renderToStaticMarkup(
       <AnswerButton colorIndex={0} onClick={vi.fn()}>
         A
@@ -45,9 +45,9 @@ describe("AnswerButton", () => {
       </AnswerButton>,
     )
 
-    expect(classOf(tappable)).toContain("lg:py-10")
-    expect(classOf(tappable)).not.toContain("vh")
-    expect(classOf(reveal)).toContain("lg:py-[clamp(0.75rem,2vh,2.5rem)]")
-    expect(classOf(reveal)).not.toContain("lg:py-10")
+    for (const html of [tappable, reveal]) {
+      expect(classOf(html)).toContain("lg:py-[clamp(0.75rem,2vh,2.5rem)]")
+      expect(classOf(html)).not.toContain("lg:py-10")
+    }
   })
 })

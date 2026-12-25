@@ -552,7 +552,6 @@ const PlayerGamePage = () => {
       <GameWrapper
         statusName={status.name}
         contentTransitionKey={flowerBattleGameplay ? "flowerBattle" : undefined}
-        hidePlayerTopbar={flowerBattleGameplay}
       >
         {flowerBattleGameplay && flowerBattlePlayerStatus && (
           <OptionalHud>

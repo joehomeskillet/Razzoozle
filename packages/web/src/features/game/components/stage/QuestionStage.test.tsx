@@ -34,6 +34,7 @@ describe("QuestionStage", () => {
     const html = renderToStaticMarkup(
       <QuestionStage
         fitContent
+        mediaType="image"
         question="Welche Stadt?"
         media={<img src="city.png" alt="Stadt" />}
       />,
@@ -43,5 +44,22 @@ describe("QuestionStage", () => {
     expect(html).toContain("max-sm:grid-rows-stage-media")
     expect(html).not.toContain("grid-cols-[")
     expect(html).not.toContain("grid-rows-[")
+    // Chrome 100 drops :has() rules, the picture would have no height there.
+    expect(html).not.toContain("has-[")
+  })
+
+  it("gives a HUD with an answer counter its own row on phones", () => {
+    const html = renderToStaticMarkup(
+      <QuestionStage
+        fitContent
+        wideHud
+        mediaType="image"
+        question="Welche Stadt?"
+        media={<img src="city.png" alt="Stadt" />}
+      />,
+    )
+
+    expect(html).not.toContain("max-sm:grid")
+    expect(html).not.toContain("max-sm:contents")
   })
 })

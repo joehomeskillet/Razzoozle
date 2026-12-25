@@ -121,8 +121,9 @@ export function HotspotImage({
   }
 
   return (
-    <div className="mx-auto mb-4 flex w-full max-w-4xl flex-col gap-3 px-4">
-      <p className="text-center text-sm text-[color:var(--game-fg)]/70">
+    // The 16:9 frame shrinks first, so frame and submit stay in view together.
+    <div className="@container mx-auto flex h-full w-full max-w-4xl flex-col gap-3 px-4 pb-2">
+      <p className="shrink-0 text-center text-sm text-[color:var(--game-fg)]/70">
         {t("game:dropPin.clickImage", { defaultValue: "Place the pin" })}
       </p>
       <div
@@ -137,6 +138,8 @@ export function HotspotImage({
         })}
         data-testid={isSolo ? "solo-hotspot-image" : "hotspot-image"}
         className={clsx(
+          // Without these units (Chrome 100) the frame just takes the full width.
+          "min-h-[min(56.25cqw,12rem,45dvh)] shrink basis-[min(56.25cqw,45dvh,max(12rem,100dvh-28rem))] self-center supports-[height:1dvh]:w-auto",
           "peer relative aspect-video w-full cursor-crosshair overflow-hidden rounded-[var(--radius-theme)] border border-[var(--border-hairline)] bg-[var(--surface)] shadow-[var(--shadow-flat)]",
           "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]",
           disabled && "cursor-not-allowed opacity-90",
@@ -232,13 +235,13 @@ export function HotspotImage({
       {/* Keeps its room while hidden, so submit does not move on blur. */}
       <p
         id={hintId}
-        className="text-center text-sm text-[color:var(--game-fg)]/70 opacity-0 peer-focus-visible:opacity-100"
+        className="shrink-0 text-center text-sm text-[color:var(--game-fg)]/70 opacity-0 peer-focus-visible:opacity-100"
       >
         {t("game:dropPin.keyboardHint", {
           defaultValue: "Arrow keys move the pin, with Shift in larger steps.",
         })}
       </p>
-      <div className="flex flex-wrap justify-center gap-2">
+      <div className="flex shrink-0 flex-wrap justify-center gap-2">
         {DIRECTIONS.map(({ Icon, label, fallback, ...direction }) => (
           <button
             key={direction.key}

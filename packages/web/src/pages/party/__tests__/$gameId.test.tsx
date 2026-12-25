@@ -159,18 +159,15 @@ vi.mock("@razzoozle/web/features/game/components/GameWrapper", () => ({
     children,
     statusName,
     contentTransitionKey,
-    hidePlayerTopbar,
   }: {
     children?: React.ReactNode
     statusName?: string
     contentTransitionKey?: string
-    hidePlayerTopbar?: boolean
   }) => (
     <main
       data-testid="game-wrapper"
       data-status-name={statusName ?? ""}
       data-content-transition-key={contentTransitionKey ?? ""}
-      data-hide-player-topbar={hidePlayerTopbar ? "true" : "false"}
     >
       {children}
     </main>
@@ -525,18 +522,6 @@ describe("PlayerGamePage power-up-vote mount gating (FLB-T5)", () => {
     }
     const valid = renderToStaticMarkup(<PlayerGamePage />)
     expect(valid).toContain('data-selection-option="acid_rain"')
-  })
-
-  it("leaves hidePlayerTopbar wired to flowerBattleGameplay unchanged by the vote-wiring addition", () => {
-    playerStore.flowerBattlePlayerStatus = makeFlowerStatus()
-    setGameStatus(STATUS.SELECT_ANSWER)
-
-    const gameplay = renderToStaticMarkup(<PlayerGamePage />)
-    expect(gameplay).toContain('data-hide-player-topbar="true"')
-
-    setGameStatus(STATUS.SHOW_START, { time: 5, subject: "Quiz" })
-    const preGameplay = renderToStaticMarkup(<PlayerGamePage />)
-    expect(preGameplay).toContain('data-hide-player-topbar="false"')
   })
 })
 

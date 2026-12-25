@@ -633,6 +633,13 @@ Host/Display facing screens (Lobby, Question Display, Leaderboard, Podium/Recap)
 - Console components: ListRow, SectionCard, BulkActionToolbar, LabelRow, ToggleField, FilterPill (console version), NavItem (console nav)
 - Console palette / pinned tokens: `--color-primary` (console `#7c3aed` pin) is conceptually different from stage primary (runtime-themed)
 
+### Answer Phase and Toolbar
+
+- **Nothing overlaps.** `Answers` always renders `QuestionStage` with `fitContent`: question, media, HUD, tiles. The picture gives way first (at least 160px on the stage, 96px on phones). Content that is still too tall starts at the top (`justify-center-safe`), so the question is never cut off.
+- **Tile padding follows the window height** (`lg:py-[clamp(0.75rem,2vh,2.5rem)]`), for tappable and revealed tiles alike.
+- **Toolbar below `sm`:** row 1 has progress, auto mode, main action and exit, row 2 the media and display buttons. No fullscreen button. `p-2`, from `sm` `p-4`.
+- **Toolbar over a scene (`fullBleedCanvas`):** floats transparently from `xl`. Below `xl` it is opaque and stays in the flow, because its second row would cover season, weather and team values.
+
 The shell (`GameWrapper.tsx`) forces `--game-fg: #0E1120` + cream background; the stage guardrails (§2 Guardrail #5, ink labels on colored tiles) apply in full.
 
 ---
@@ -655,6 +662,9 @@ Player-facing views (Join flow, answer submission, results) use the same stage t
 - Inherits all stage tokens from §3 (answer tiles, state, brand, fields)
 - `--game-fg: #0E1120` set by stage shell
 - Fixed viewport frame: `GameWrapper` (`GameWrapper.tsx:222-224,261-264,686-691,724-736,766`) pins the player section to `h-dvh flex-col overflow-hidden`, scrolls the content area internally (`min-h-0 flex-1 overflow-y-auto` + `my-auto`), and keeps `player-footer` (`shrink-0`) below it so answer actions stay on the name bar and reachable on short viewports (`375×667`). `SoloShell` (`SoloShell.tsx:48,76,94`) uses the same `h-dvh overflow-hidden` + internal scroller + fixed bottom bar layout; `Background` (`Background.tsx:15,27-31`) enables `scrollable` on player auth/join pages (`pages/(auth)/layout.tsx:39`).
+- **Top bar in every mode.** Question number, sound and vibration stay visible for players, also in Flower Battle. A mode's own player status follows below it, inside the scroller.
+- **Answer stage** (`SELECT_ANSWER`): fills the scroller instead of centering in it. Submit buttons go through `StageAction` into `stage-action-row`, an opaque bar with a hairline top edge that sticks to the name bar. The live HUD has an answer counter and gets its own row below the picture (`wideHud`), the solo clock shares the row with the picture.
+- **No `:has()` for layout that must hold on Chrome 100.** The rule is dropped there. Pass a prop instead (`mediaType`).
 - `EmojiPinInput` (`EmojiPinInput.tsx:16-24,64-77,163-167,354-361`): search folds accents (`NFD` + `\p{M}`) and typographic apostrophes (`\u2019` → `'`) in translated names and legacy labels. It lowercases the text before folding `ß` to `ss`, so `Fussball` matches `fußball` and `FUẞBALL`. The picker also matches emoji symbols. Typing a printable character on a slot opens the picker; PIN errors render in `text-field-ink` on `bg-state-wrong-soft` with `<AlertTriangle>` while `Username.tsx:310-318` suppresses the duplicate outer alert when `EmojiPinInput` is mounted.
 
 ### Critical Prohibition: No Console or Presenter Cross-Leakage

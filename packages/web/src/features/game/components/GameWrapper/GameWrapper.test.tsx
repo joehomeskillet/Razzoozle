@@ -148,7 +148,7 @@ describe("GameWrapper champions sting", () => {
     vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true)
     const root = createRoot(doc.createElement("div") as unknown as HTMLElement)
     const show = (statusName: (typeof STATUS)[keyof typeof STATUS]) =>
-      act(() => root.render(<GameWrapper statusName={statusName} hidePlayerTopbar />))
+      act(() => root.render(<GameWrapper statusName={statusName} />))
 
     for (const status of [STATUS.WAIT, STATUS.SHOW_START, STATUS.SHOW_QUESTION]) show(status)
     expect(preloadFirstCorrectSound).not.toHaveBeenCalled()
@@ -491,9 +491,10 @@ describe("GameWrapper manager kiosk full-bleed chrome", () => {
     }
   })
 
-  it("floats the flow toolbar over a full-bleed content shell in flower-battle (WP-G)", () => {
+  it("floats the flow toolbar over a full-bleed content shell in flower-battle from xl (WP-G)", () => {
     // WP-G: with `fullBleedCanvas=true` the flow toolbar sits at
-    // `absolute inset-x-0 top-0 z-20` above the canvas. The content shell
+    // `absolute inset-x-0 top-0 z-20` above the canvas from xl. Below, its
+    // second row would cover the season, so it stays in the flow. The content shell
     // (the wrapper around the toolbar + content area + footer) MUST NOT pad
     // down by `--toolbar-h` any more — previously this left a 4rem strip
     // behind the transparent toolbar where neither the canvas nor any
@@ -535,12 +536,13 @@ describe("GameWrapper manager kiosk full-bleed chrome", () => {
     // Pixi host (z-0) but below the bottom-hud presenter chrome (also z-20
     // — same stacking context, document order wins so the bottom-hud
     // chips never get obscured by the toolbar buttons).
-    expect(flowClass).toContain("absolute")
-    expect(flowClass).toContain("inset-x-0")
-    expect(flowClass).toContain("top-0")
-    expect(flowClass).toContain("z-20")
-    expect(flowClass).not.toContain("bg-surface")
-    expect(flowClass).toContain("p-2")
+    const flowClasses = flowClass.split(" ")
+    expect(flowClasses).toEqual(
+      expect.arrayContaining(["xl:absolute", "xl:inset-x-0", "xl:top-0", "xl:z-20", "xl:bg-transparent"]),
+    )
+    expect(flowClasses).toContain("bg-surface")
+    expect(flowClasses).not.toContain("absolute")
+    expect(flowClasses).toContain("p-2")
 
     // Classic mode keeps its normal padded, opaque flow toolbar — the
     // padding lives on the content area shell, not the toolbar.
@@ -826,53 +828,27 @@ describe("GameWrapper player Flower HUD chrome (WP-946-C3)", () => {
     return match![1]
   }
 
-  it("hides the player topbar when hidePlayerTopbar is set (Flower Battle gameplay)", () => {
+  it("keeps the player topbar during Flower Battle gameplay, above its status", () => {
     const html = renderToStaticMarkup(
       <GameWrapper
         statusName={STATUS.SELECT_ANSWER}
         contentTransitionKey="flowerBattle"
-        hidePlayerTopbar
       >
         <div data-testid="flower-battle-player-hud-slot">hud</div>
       </GameWrapper>,
     )
 
-    expect(html).not.toContain('data-testid="game-topbar"')
-    expect(html).toContain('data-testid="flower-battle-player-hud-slot"')
+    const topbar = html.indexOf('data-testid="game-topbar"')
+    expect(topbar).toBeGreaterThan(-1)
+    expect(html.slice(topbar)).toContain("1 / 2")
+    expect(html.indexOf('data-testid="av-toggles-button"')).toBeGreaterThan(topbar)
+    expect(
+      html.indexOf('data-testid="flower-battle-player-hud-slot"'),
+    ).toBeGreaterThan(html.indexOf("overflow-y-auto"))
     expect(contentKeyOf(html)).toBe("flowerBattle")
   })
 
-  it("renders a player topbar replacement before the animated content subtree", () => {
-    const html = renderToStaticMarkup(
-      <GameWrapper
-        statusName={STATUS.SELECT_ANSWER}
-        contentTransitionKey="flowerBattle"
-        hidePlayerTopbar
-        playerTopbarReplacement={
-          <div data-testid="flower-battle-player-hud-slot">hud</div>
-        }
-      >
-        <div data-testid="flower-battle-stage">stage</div>
-      </GameWrapper>,
-    )
-
-    const replacementIndex = html.indexOf(
-      'data-testid="flower-battle-player-hud-slot"',
-    )
-    const scrollShellIndex = html.indexOf("overflow-y-auto")
-    const transitionIndex = html.indexOf(
-      'data-content-transition-key="flowerBattle"',
-    )
-    const stageIndex = html.indexOf('data-testid="flower-battle-stage"')
-
-    expect(replacementIndex).toBeGreaterThan(-1)
-    expect(scrollShellIndex).toBeGreaterThan(replacementIndex)
-    expect(transitionIndex).toBeGreaterThan(scrollShellIndex)
-    expect(stageIndex).toBeGreaterThan(transitionIndex)
-    expect(html).not.toContain('data-testid="game-topbar"')
-  })
-
-  it("keeps the player topbar on classic / join screens (hidePlayerTopbar off)", () => {
+  it("keeps the player topbar on classic / join screens", () => {
     const html = renderToStaticMarkup(
       <GameWrapper statusName={STATUS.SHOW_START}>
         <div data-testid="join-screen">join</div>
@@ -904,7 +880,6 @@ describe("GameWrapper player Flower HUD chrome (WP-946-C3)", () => {
           <GameWrapper
             statusName={statusName}
             contentTransitionKey="flowerBattle"
-            hidePlayerTopbar
           >
             <div data-testid="plant-hud-answers">stable subtree</div>
           </GameWrapper>,
@@ -931,7 +906,6 @@ describe("GameWrapper player Flower HUD chrome (WP-946-C3)", () => {
       <GameWrapper
         statusName={STATUS.SELECT_ANSWER}
         contentTransitionKey="flowerBattle"
-        hidePlayerTopbar
       >
         <div data-testid="flower-battle-player-hud-slot">hud</div>
       </GameWrapper>,
@@ -948,24 +922,26 @@ describe("GameWrapper player Flower HUD chrome (WP-946-C3)", () => {
       expect(sectionClass).not.toMatch(/(^|\s)min-h-dvh(\s|$)/)
       expect(html).toContain("min-h-0")
       expect(html).toContain("overflow-y-auto")
-      // Short screens stay centered; my-auto does not clip a long grid.
-      expect(html).toContain("justify-center")
-      expect(html).toContain("my-auto")
+      expect(html).toContain('data-testid="game-topbar"')
     }
+    // Short screens stay centered; my-auto does not clip a long grid. The
+    // answer stage fills the scroller instead and centers its question itself.
+    const shellOf = (html: string) =>
+      /<div[^>]*data-content-transition-key="[^"]*"[^>]*class="([^"]*)"/.exec(html)![1].split(" ")
+    expect(shellOf(classic)).toEqual(expect.arrayContaining(["my-auto", "justify-center"]))
+    expect(shellOf(flower)).toContain("grow")
+    expect(shellOf(flower)).not.toContain("my-auto")
 
-    expect(classic).toContain('data-testid="game-topbar"')
-    expect(flower).not.toContain('data-testid="game-topbar"')
   })
 
   it("portrait geometry invariants — compact HUD slot does not force full-bleed overflow chrome", () => {
-    // Contract for 375×667 / 390×844 / 440×956: no top chrome, stable key,
+    // Contract for 375×667 / 390×844 / 440×956: stable key,
     // shrink-0 HUD slot class lives on the route child (asserted here as
     // class preservation through the content shell).
     const html = renderToStaticMarkup(
       <GameWrapper
         statusName={STATUS.SELECT_ANSWER}
         contentTransitionKey="flowerBattle"
-        hidePlayerTopbar
       >
         <div
           data-testid="flower-battle-player-hud-slot"
@@ -976,10 +952,8 @@ describe("GameWrapper player Flower HUD chrome (WP-946-C3)", () => {
       </GameWrapper>,
     )
 
-    expect(html).not.toContain('data-testid="game-topbar"')
     expect(html).toContain("max-w-md")
     expect(html).toContain("shrink-0")
-    expect(html).toContain("justify-center")
     expect(contentKeyOf(html)).toBe("flowerBattle")
     // Player footer (username/points) remains for score continuity.
     expect(html).toContain('data-testid="player-footer"')
