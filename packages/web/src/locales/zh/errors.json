@@ -177,7 +177,9 @@
     "slotTooManyOptions": "每个选项组最多允许 12 个选项",
     "slotOptionEmpty": "选项不能为空",
     "matchingLabelEmpty": "配对项左侧标签不能为空",
-    "themeIdTooLong": "主题 ID 不能超过 80 个字符"
+    "themeIdTooLong": "主题 ID 不能超过 80 个字符",
+    "storageFailed": "无法保存测验。请稍后重试。",
+    "subjectTooLong": "测验标题不能超过 255 个字符。"
   },
   "route": {
     "back": "返回首页",

@@ -177,7 +177,9 @@
     "slotTooManyOptions": "At most 12 options are allowed",
     "slotOptionEmpty": "An option cannot be empty",
     "matchingLabelEmpty": "A matching label cannot be empty",
-    "themeIdTooLong": "Theme ID cannot exceed 80 characters"
+    "themeIdTooLong": "Theme ID cannot exceed 80 characters",
+    "storageFailed": "The quiz could not be saved. Try again later.",
+    "subjectTooLong": "The quiz title cannot exceed 255 characters."
   },
   "route": {
     "back": "Go back home",

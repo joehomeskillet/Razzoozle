@@ -705,12 +705,19 @@ export const questionValidator = z.preprocess((value) => {
 /** Back-compatible read validator for already-saved quizzes on disk. */
 export const questionReadValidator = buildQuestionValidator(false)
 
-const buildQuizzValidator = (qSchema: typeof questionValidator | typeof questionReadValidator) =>
+const buildQuizzValidator = (
+  qSchema: typeof questionValidator | typeof questionReadValidator,
+  strict: boolean,
+) =>
   z.object(
     {
       subject: z
         .string({ error: "errors:quizz.invalidPayload" })
-        .min(1, "errors:quizz.subjectEmpty"),
+        .min(1, "errors:quizz.subjectEmpty")
+        .refine(
+          (value) => !strict || scalarLength(value) <= 255,
+          "errors:quizz.subjectTooLong",
+        ),
       questions: z
         .array(qSchema, { error: "errors:quizz.invalidPayload" })
         .min(1, "errors:quizz.noQuestions"),
@@ -730,7 +737,7 @@ const buildQuizzValidator = (qSchema: typeof questionValidator | typeof question
     { error: "errors:quizz.invalidPayload" },
   )
 
-export const quizzValidator = buildQuizzValidator(questionValidator)
+export const quizzValidator = buildQuizzValidator(questionValidator, true)
 
 /** Back-compatible read validator for already-saved quizzes on disk. */
-export const quizzReadValidator = buildQuizzValidator(questionReadValidator)
+export const quizzReadValidator = buildQuizzValidator(questionReadValidator, false)

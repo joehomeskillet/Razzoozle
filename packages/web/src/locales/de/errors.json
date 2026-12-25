@@ -177,7 +177,9 @@
     "slotTooManyOptions": "Höchstens 12 Optionen pro Auswahlfeld erlaubt",
     "slotOptionEmpty": "Eine Option darf nicht leer sein",
     "matchingLabelEmpty": "Eine linke Beschriftung darf nicht leer sein",
-    "themeIdTooLong": "Die Design-ID darf höchstens 80 Zeichen lang sein"
+    "themeIdTooLong": "Die Design-ID darf höchstens 80 Zeichen lang sein",
+    "storageFailed": "Das Quiz konnte nicht gespeichert werden. Versuche es später noch einmal.",
+    "subjectTooLong": "Der Quiz-Titel darf höchstens 255 Zeichen lang sein."
   },
   "route": {
     "back": "Zurück zur Startseite",
