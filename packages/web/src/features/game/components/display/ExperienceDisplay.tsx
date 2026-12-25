@@ -61,8 +61,14 @@ export function ExperienceDisplay({ data }: ExperienceDisplayProps) {
   const { terminalView } = data
   // A screen that opens after the end has no scene to finish.
   const [sceneFinished, setSceneFinished] = useState(Boolean(terminalView))
+  const [sceneReady, setSceneReady] = useState(false)
   const [finaleShown, setFinaleShown] = useState(false)
   const handleFinaleShown = useCallback(() => setFinaleShown(true), [])
+
+  const sceneFinishing =
+    data.mode === "deepSeaEscape" &&
+    terminalView === "final_results" &&
+    !sceneFinished
 
   useEffect(() => {
     if (terminalView !== "final_results") {
@@ -71,17 +77,25 @@ export function ExperienceDisplay({ data }: ExperienceDisplayProps) {
       setFinaleShown(false)
       return
     }
-    const timer = setTimeout(
-      () => setSceneFinished(true),
-      finaleShown ? DEEP_SEA_FINALE_MS : DEEP_SEA_FINALE_MAX_WAIT_MS,
-    )
-    return () => clearTimeout(timer)
-  }, [terminalView, finaleShown])
+    if (!sceneFinishing) return
 
-  const sceneFinishing =
-    data.mode === "deepSeaEscape" &&
-    terminalView === "final_results" &&
-    !sceneFinished
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const schedule = () => {
+      clearTimeout(timer)
+      // Pixi stops ticking in a hidden tab. A ready scene can finish on return.
+      if (sceneReady && document.visibilityState === "hidden") return
+      timer = setTimeout(
+        () => setSceneFinished(true),
+        finaleShown ? DEEP_SEA_FINALE_MS : DEEP_SEA_FINALE_MAX_WAIT_MS,
+      )
+    }
+    schedule()
+    if (sceneReady) document.addEventListener("visibilitychange", schedule)
+    return () => {
+      clearTimeout(timer)
+      if (sceneReady) document.removeEventListener("visibilitychange", schedule)
+    }
+  }, [terminalView, sceneFinishing, sceneReady, finaleShown])
 
   // WP-FIN-SHELL: Terminal-view presenter switch. If terminalView is set,
   // we render FinalePresenter which routes to FinalResults or RecapLeaderboard.
@@ -105,6 +119,7 @@ export function ExperienceDisplay({ data }: ExperienceDisplayProps) {
       <Suspense fallback={null}>
         <DeepSeaDisplay
           data={data}
+          onSceneReady={setSceneReady}
           onFinaleShown={sceneFinishing ? handleFinaleShown : undefined}
         />
       </Suspense>

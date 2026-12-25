@@ -1,6 +1,9 @@
 import type { ManagerRecap } from "@razzoozle/common/types/game"
 import type { ManagerStatusDataMap } from "@razzoozle/common/types/game/status"
+import type { CssTokenName } from "@razzoozle/common/theme-tokens"
 import Avatar from "@razzoozle/web/components/Avatar"
+import { resolveThemeTokenColor } from "@razzoozle/web/experiences/_core/color/resolveThemeColor"
+import { pixiContrastRatio } from "@razzoozle/web/experiences/_core/presenter-hud"
 import { dispatchCelebration } from "@razzoozle/web/experiences/shared/celebration/ConfettiAdapter"
 import { fireFeedback } from "@razzoozle/web/features/experience-kit/feedback/experienceFeedbackService"
 import { useExperienceTimeline } from "@razzoozle/web/features/experience/timeline/useExperienceTimeline"
@@ -17,10 +20,6 @@ import { ACHIEVEMENT_META } from "@razzoozle/web/features/game/utils/achievement
 import { monoNow } from "@razzoozle/web/features/game/utils/monoNow"
 import { useSoundUrl } from "@razzoozle/web/features/game/utils/sfx"
 import useStickerExport from "@razzoozle/web/features/game/utils/useStickerExport"
-import {
-  contrastRatio,
-  hexToRgb,
-} from "@razzoozle/web/features/manager/components/console/contrast"
 import { useThemeStore } from "@razzoozle/web/features/theme/store"
 import clsx from "clsx"
 import { Sparkles } from "lucide-react"
@@ -391,23 +390,27 @@ const PodiumStickerButton = ({
 }
 
 // ─── Text on the accent blocks ───────────────────────────────────────────────
-// The contrast token is static, the accent is themeable: a dark accent needs
-// light text. A token that a theme.css made readable, or that is no hex, stays.
+// Read the same tokens as the CSS so this fallback stays local to the podium.
 const useAccentTextClass = () => {
-  const accent = useThemeStore((s) => s.theme.accentColor)
-  const token =
-    typeof getComputedStyle === "function"
-      ? getComputedStyle(document.documentElement)
-          .getPropertyValue("--accent-contrast-text")
-          .trim()
-      : ""
-  const isReadable = (text: string) => contrastRatio(text, accent) >= 4.5
-
-  if (!hexToRgb(token) || isReadable(token)) {
-    return "text-[var(--accent-contrast-text)]"
+  useThemeStore((s) => s.theme)
+  const read = (token: CssTokenName) => {
+    try {
+      return resolveThemeTokenColor(token)
+    } catch {
+      return null
+    }
   }
-  // Black passes on every accent that is too light for white.
-  return isReadable("fff") ? "text-white" : "text-black"
+  const accent = read("--color-accent")
+  if (accent === null) return "text-accent-contrast-text"
+
+  const contrast = (token: CssTokenName) => {
+    const color = read(token)
+    return color === null ? 0 : pixiContrastRatio(color, accent)
+  }
+  if (contrast("--accent-contrast-text") >= 4.5) return "text-accent-contrast-text"
+  return contrast("--color-podium-light") >= contrast("--color-podium-dark")
+    ? "text-podium-light"
+    : "text-podium-dark"
 }
 
 // ─── Single Winner Layout ────────────────────────────────────────────────────
@@ -417,6 +420,7 @@ interface SingleWinnerProps {
   subject: string
   autoMode: boolean
   apparition: number
+  accentText: string
   showSticker: boolean
   reveal: ReturnType<typeof useReveal>
 }
@@ -426,11 +430,11 @@ const SingleWinner = ({
   subject,
   autoMode,
   apparition,
+  accentText,
   showSticker,
   reveal,
 }: SingleWinnerProps) => {
   const { t } = useTranslation()
-  const accentText = useAccentTextClass()
 
   return (
     <motion.div
@@ -453,7 +457,7 @@ const SingleWinner = ({
 
       <div
         className={clsx(
-          "flex flex-col items-center gap-2 rounded-lg bg-[var(--color-accent)] px-6 py-4 text-center shadow-lg",
+          "flex flex-col items-center gap-2 rounded-lg bg-brand-accent px-6 py-4 text-center shadow-lg",
           accentText,
         )}
       >
@@ -590,7 +594,12 @@ const Podium = ({
             { "opacity-0": recapPending },
           )}
         >
-          <h2 className="anim-show text-center text-3xl font-bold text-[color:var(--game-fg)] md:text-4xl lg:text-[clamp(3rem,6vh,6rem)]">
+          <h2
+            className={clsx(
+              "text-center text-3xl font-bold text-[color:var(--game-fg)] md:text-4xl lg:text-[clamp(3rem,6vh,6rem)]",
+              !revisited && "anim-show",
+            )}
+          >
             {subject}
           </h2>
 
@@ -605,6 +614,7 @@ const Podium = ({
               subject={subject}
               autoMode={autoMode ?? false}
               apparition={apparition}
+              accentText={accentText}
               showSticker={showSticker}
               reveal={reveal}
             />
@@ -637,13 +647,13 @@ const Podium = ({
                       className={clsx(
                         "overflow-visible text-center text-2xl font-bold whitespace-nowrap text-[color:var(--game-fg)] md:text-4xl lg:text-[clamp(2rem,4vh,5rem)]",
                         {
-                          "anim-balanced": apparition >= 4,
+                          "anim-balanced": apparition >= 4 && !revisited,
                         },
                       )}
                     >
                       {topThree[1].username}
                     </p>
-                    <div className="flex h-full w-full flex-col items-center gap-4 rounded-t-xl bg-[var(--color-accent)] pt-6 text-center shadow-2xl">
+                    <div className="flex h-full w-full flex-col items-center gap-4 rounded-t-xl bg-brand-accent pt-6 text-center shadow-2xl">
                       <motion.div
                         variants={reveal.pop()}
                         initial="hidden"
@@ -704,12 +714,15 @@ const Podium = ({
                   <p
                     className={clsx(
                       "overflow-visible text-center text-2xl font-bold whitespace-nowrap text-[color:var(--game-fg)] opacity-0 md:text-4xl lg:text-[clamp(2rem,4vh,5rem)]",
-                      { "anim-balanced opacity-100": apparition >= 4 },
+                      {
+                        "anim-balanced": apparition >= 4 && !revisited,
+                        "opacity-100": apparition >= 4,
+                      },
                     )}
                   >
                     {topThree[0].username}
                   </p>
-                  <div className="flex h-full w-full flex-col items-center gap-4 rounded-t-xl bg-[var(--color-accent)] pt-6 text-center shadow-2xl">
+                  <div className="flex h-full w-full flex-col items-center gap-4 rounded-t-xl bg-brand-accent pt-6 text-center shadow-2xl">
                     <motion.div
                       variants={reveal.pop()}
                       initial="hidden"
@@ -766,13 +779,13 @@ const Podium = ({
                       className={clsx(
                         "overflow-visible text-center text-2xl font-bold whitespace-nowrap text-[color:var(--game-fg)] md:text-4xl lg:text-[clamp(2rem,4vh,5rem)]",
                         {
-                          "anim-balanced": apparition >= 4,
+                          "anim-balanced": apparition >= 4 && !revisited,
                         },
                       )}
                     >
                       {topThree[2].username}
                     </p>
-                    <div className="flex h-full w-full flex-col items-center gap-4 rounded-t-xl bg-[var(--color-accent)] pt-6 text-center shadow-2xl">
+                    <div className="flex h-full w-full flex-col items-center gap-4 rounded-t-xl bg-brand-accent pt-6 text-center shadow-2xl">
                       <motion.div
                         variants={reveal.pop()}
                         initial="hidden"

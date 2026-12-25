@@ -50,6 +50,7 @@ export interface DeepSeaDisplayProps {
   data: ExperienceTransition
   /** Render quality tier — omitted defaults to "high" (see ExperienceCanvasHost). */
   quality?: ExperienceRenderQuality
+  onSceneReady?: (_ready: boolean) => void
   /**
    * Passed once the race is over. Called when the first frame of the end is on
    * screen, or at once if the static standings replace a failed scene.
@@ -110,6 +111,7 @@ const attachTrench: ExperienceAttachFn<
 export function DeepSeaDisplay({
   data,
   quality,
+  onSceneReady,
   onFinaleShown,
 }: DeepSeaDisplayProps) {
   const { t } = useTranslation(["experience_hud", "game"])
@@ -279,6 +281,12 @@ export function DeepSeaDisplay({
 
   const [app, setApp] = useState<DeepSeaPixiApplicationHandle | null>(null)
   const [sceneFailed, setSceneFailed] = useState(false)
+  useEffect(() => {
+    if (!app || sceneFailed || !onSceneReady) return
+    onSceneReady(true)
+    return () => onSceneReady(false)
+  }, [app, sceneFailed, onSceneReady])
+
   useEffect(() => {
     if (!onFinaleShown) return
     if (sceneFailed) {

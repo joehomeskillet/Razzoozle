@@ -206,6 +206,8 @@ export type CssTokenName =
   | "--deep-sea-light-ray"
   | "--deep-sea-ink"
   | "--accent-contrast-text"
+  | "--color-podium-light"
+  | "--color-podium-dark"
   | "--team-red"
   | "--team-blue"
   | "--team-green"

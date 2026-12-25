@@ -125,6 +125,15 @@ const sparkles = () =>
 
 const wait = (ms: number) => act(async () => vi.advanceTimersByTime(ms))
 
+const setVisibility = (visibility: DocumentVisibilityState) =>
+  act(async () => {
+    const doc = screen.ownerDocument
+    doc.visibilityState = visibility
+    for (const [event, listener] of vi.mocked(doc.addEventListener).mock.calls) {
+      if (event === "visibilitychange") listener()
+    }
+  })
+
 const renderFrame = () =>
   act(async () => {
     const ticker = attached.ticker as Ticker
@@ -206,6 +215,22 @@ it("counts from the first frame of the end when the scene loads slowly", async (
   expect(shows("finale-container")).toBe(true)
 })
 
+it("keeps a ready scene while the beamer is hidden until it can show the finale", async () => {
+  await open(race("resolution"))
+  await setVisibility("hidden")
+  await receive(finale("final_results"))
+  await wait(11_000)
+  expect(shows("deep-sea-display")).toBe(true)
+  expect(shows("finale-container")).toBe(false)
+
+  await setVisibility("visible")
+  await renderFrame()
+  await wait(1900)
+  expect(shows("deep-sea-display")).toBe(true)
+  await wait(200)
+  expect(shows("finale-container")).toBe(true)
+})
+
 it.each([
   ["before", 0],
   ["after", 5000],
@@ -228,6 +253,7 @@ it.each([
 it("shows the results without the scene if it never gets ready", async () => {
   attached.loaded = new Promise(() => {})
   await open(race("resolution"))
+  await setVisibility("hidden")
   await receive(finale("final_results"))
   await wait(9900)
   expect(shows("finale-container")).toBe(false)

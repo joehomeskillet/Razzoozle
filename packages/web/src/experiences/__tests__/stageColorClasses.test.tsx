@@ -19,6 +19,7 @@ import { DeepSeaPlayerStatus } from "@razzoozle/web/features/game/components/pla
 import Podium from "@razzoozle/web/features/game/components/states/Podium"
 import { applyTheme } from "@razzoozle/web/features/theme/apply"
 
+import { cssColorToPixiNumber } from "../_core/color/resolveThemeColor"
 import { pixiContrastRatio } from "../_core/presenter-hud"
 import { DeepSeaPresenterHud } from "../deep-sea/DeepSeaPresenterHud"
 import { PyramidPlayerStatus } from "../pyramid/PyramidPlayerStatus"
@@ -144,13 +145,20 @@ function effectiveColor(
     ["--game-fg", rootTokens.get("--color-field-ink")!] as const,
     ...Object.entries(overrides),
   ])
-  let value =
+  const value =
     classNames
       .split(/\s+/)
       .flatMap((name) => classRules.get(name) ?? [])
       .filter((rule) => rule.prop === prop)
       .sort((a, b) => a.order - b.order)
       .at(-1)?.value ?? "unset"
+  const resolved = resolveCssValue(value, tokens)
+  const color = cssColorToPixiNumber(resolved)
+  if (color === null) throw new Error(`${prop} of "${classNames}" is ${resolved}`)
+  return color
+}
+
+function resolveCssValue(value: string, tokens: Map<string, string>): string {
   for (
     let match = /^var\((--[\w-]+)\)$/.exec(value);
     match;
@@ -158,9 +166,7 @@ function effectiveColor(
   ) {
     value = tokens.get(match[1]!) ?? "undefined token"
   }
-  const hex = /^#([\da-f]{3}|[\da-f]{6})$/i.exec(value)?.[1]
-  if (!hex) throw new Error(`${prop} of "${classNames}" is ${value}`)
-  return parseInt(hex.length === 3 ? hex.replace(/./g, "$&$&") : hex, 16)
+  return value
 }
 
 const pyramidHud = (
@@ -364,9 +370,10 @@ function applyAccent(
   appliedTheme.current = theme
   applyTheme(theme)
   const tokens = { ...stylesheet, ...inline }
+  const computed = new Map([...rootTokens, ...Object.entries(tokens)])
   vi.stubGlobal("getComputedStyle", () => ({
     getPropertyValue: (name: string) =>
-      tokens[name] ?? rootTokens.get(name) ?? "",
+      resolveCssValue(computed.get(name) ?? "", computed),
   }))
   return tokens
 }
@@ -395,7 +402,7 @@ describe("podium points on the accent block", () => {
       />,
     )
     const blocks = html
-      .split(/(?=<div class="[^"]*bg-\[var\(--color-accent\)\][^"]*")/)
+      .split(/(?=<div class="[^"]*bg-brand-accent[^"]*")/)
       .slice(1)
     expect(blocks).toHaveLength(scores.length)
 
@@ -444,6 +451,17 @@ describe("podium points on the accent block", () => {
     expect(theme["--accent-contrast-text"]).toBe(cream)
     for (const { text } of pointsColors([2103, 1850, 1732], theme)) {
       expect(text).toBe(effectiveColor("bg-field-cream", "background-color"))
+    }
+  })
+
+  it("checks an RGB contrast token against the actual accent from the stylesheet", () => {
+    const theme = applyAccent("#0E1120", {
+      "--accent-contrast-text": "rgb(14 17 32)",
+    })
+    for (const scores of [[2103], [2103, 1850, 1732]]) {
+      for (const { text, block } of pointsColors(scores, theme)) {
+        expect(pixiContrastRatio(text, block)).toBeGreaterThanOrEqual(4.5)
+      }
     }
   })
 })
