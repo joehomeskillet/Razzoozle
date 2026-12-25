@@ -10,11 +10,13 @@ interface Props {
   projection: NonNullable<ExperienceTransition["resultsProjection"]>
   /** "private" keeps the public ranking off the player's screen, "top3" caps it. */
   endScreen?: CommonStatusDataMap["FINISHED"]["endScreen"]
+  playerName?: string
 }
 
 export default function PlayerFinalResults({
   projection,
   endScreen = "full",
+  playerName,
 }: Props) {
   const { t } = useTranslation("game")
   const reveal = useReveal()
@@ -26,6 +28,12 @@ export default function PlayerFinalResults({
   const standings = endScreen === "full"
     ? projection.displayResults
     : projection.displayResults.slice(0, endScreen === "top3" ? 3 : 0)
+
+  const ownRows = projection.displayResults.filter(
+    (player) => player.rank === projection.playerRank &&
+      (playerName === undefined || player.username === playerName),
+  )
+  const ownRow = ownRows.length === 1 ? ownRows[0] : undefined
 
   return (
     <motion.section
@@ -73,12 +81,12 @@ export default function PlayerFinalResults({
           {standings.map((player) => (
             <motion.div
               key={`${player.rank}-${player.username}`}
-              aria-current={projection.playerRank === player.rank || undefined}
+              aria-current={ownRow === player || undefined}
               // The primary fill is themeable and may be light, so the own row
               // stands out by an ink border instead of white text on a fill.
               className={clsx(
                 "text-field-ink flex min-h-11 items-center gap-3 rounded-lg bg-[var(--surface)] px-3 py-2",
-                projection.playerRank === player.rank
+                ownRow === player
                   ? "border-field-ink border-2"
                   : "border border-[var(--border-hairline)]",
               )}

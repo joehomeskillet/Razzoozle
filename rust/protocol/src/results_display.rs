@@ -82,6 +82,8 @@ pub struct MyRecap {
     pub accuracy_pct: i32,
     pub correct: i32,
     pub wrong: i32,
+    #[serde(default)]
+    pub missed: i32,
     #[ts(type = "number | null")]
     pub fastest_ms: Option<i64>,
     pub peak_streak: i32,

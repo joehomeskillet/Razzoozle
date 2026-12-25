@@ -71,15 +71,15 @@ export interface PresenterHudConfig {
 
 /** Chip metrics in CSS px — see PresenterHud.placeRoot for the scale. */
 const CHIP_WIDTH = 280
-const MIN_CHIP_WIDTH = 200
+const MIN_CHIP_WIDTH = { garden: 200, deepSea: CHIP_WIDTH } as const
 const CHIP_HEIGHT = 56
 const CHIP_GAP = 12
 const CHIP_PADDING = 10
 const CHIP_LINE_INSET = 5
 /** Smallest size that stays legible from the back of a classroom. */
 const FONT_SIZE = 18
-const FALLBACK_FONT = "sans-serif"
-const FONT_FAMILY = `Rubik Variable, ${FALLBACK_FONT}`
+export const FALLBACK_FONT = "sans-serif"
+export const FONT_FAMILY = `Rubik Variable, ${FALLBACK_FONT}`
 /**
  * Fraction slash: as tall as the digits, so centred on a zero it gives the
  * slashed zero of design.md §4. Rubik has no OpenType `zero` feature. The
@@ -141,12 +141,13 @@ export class PresenterHud {
   private parentTransform = new Matrix()
   /** Width available to the chip row, in chip units. */
   private rowWidth = 0
-  private overlayBottom = 0
+  private overlayBottom: number
   private fontFamily = FONT_FAMILY
   private fontSample = ""
 
   constructor(config: PresenterHudConfig) {
     this.config = config
+    this.overlayBottom = SAFE_TOP[config.sceneName]
     this.textColor = ensureReadableColor(config.textColor, config.bgColor)
     this.secondaryTextColor = ensureReadableColor(
       config.secondaryTextColor ?? config.textColor,
@@ -169,7 +170,8 @@ export class PresenterHud {
           canvas.closest('[data-audience][data-presenter-layout="experience-immersive"]')
           ?? canvas.closest('[data-testid="deep-sea-display"], [data-testid="flower-battle-display"]')
         const overlays = stage?.querySelectorAll(TOP_OVERLAYS)
-        this.overlayBottom = 0
+        // A measured race stage needs no toolbar reserve above the first lane.
+        this.overlayBottom = stage && config.sceneName === "deepSea" ? CHIP_GAP : SAFE_TOP[config.sceneName]
         if (overlays?.length) {
           const canvasTop = canvas.getBoundingClientRect().top
           for (const overlay of overlays) {
@@ -219,7 +221,7 @@ export class PresenterHud {
   /**
    * Mount this HUD into a Pixi Container (usually the layer-presenter-hud).
    * The HUD graphics will render above all other layer content due to
-   * z-order (presenter-hud is the second-to-last layer in all scenes).
+   * z-order (the host places this layer above the playfield).
    */
   mount(parent: Container): void {
     parent.addChild(this.root)
@@ -272,11 +274,13 @@ export class PresenterHud {
       },
       logical: { width, height },
     })
-    const hudScale = Math.max(1, 1 / scale)
+    // Grow with the projector, limited by width so a tall tablet keeps two columns.
+    const growth = Math.min(1.5, visible.height * scale / 720, visible.width * scale / 1280)
+    const hudScale = Math.max(1, growth, scale) / scale
     this.root.scale.set(hudScale)
     this.root.position.set(
       visible.x + SAFE_LEFT / scale,
-      visible.y + Math.max(SAFE_TOP[this.config.sceneName], this.overlayBottom) / scale,
+      visible.y + this.overlayBottom / scale,
     )
 
     const rowWidth = (visible.width - (2 * SAFE_LEFT) / scale) / hudScale
@@ -299,7 +303,7 @@ export class PresenterHud {
       entries.length,
       Math.max(
         1,
-        Math.floor((this.rowWidth + CHIP_GAP) / (MIN_CHIP_WIDTH + CHIP_GAP)),
+        Math.floor((this.rowWidth + CHIP_GAP) / (MIN_CHIP_WIDTH[this.config.sceneName] + CHIP_GAP)),
       ),
     )
     const chipWidth = Math.min(

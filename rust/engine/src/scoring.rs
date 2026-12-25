@@ -90,6 +90,19 @@ pub fn apply_first_correct_bonus(points: i32, base_factor: f64) -> i32 {
     points + (FIRST_CORRECT_BONUS as f64 * base_factor).round() as i32
 }
 
+/// Number point-sorted standings using shared places (1, 1, 3).
+pub fn competition_ranks(scores: impl IntoIterator<Item = i32>) -> impl Iterator<Item = i32> {
+    scores
+        .into_iter()
+        .enumerate()
+        .scan((None, 0), |state, (index, points)| {
+            if state.0 != Some(points) {
+                *state = (Some(points), (index + 1) as i32);
+            }
+            Some(state.1)
+        })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

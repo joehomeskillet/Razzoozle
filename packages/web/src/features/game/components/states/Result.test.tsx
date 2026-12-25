@@ -100,7 +100,7 @@ async function renderResult(lng: keyof typeof catalogs, data: CommonStatusDataMa
   await i18n.init({
     lng,
     fallbackLng: false,
-    ns: ["game"],
+    ns: ["game", "quizz"],
     resources: {
       de: { game: deGame },
       en: { game: enGame },
@@ -113,6 +113,7 @@ async function renderResult(lng: keyof typeof catalogs, data: CommonStatusDataMa
     react: { useSuspense: false },
   })
 
+  i18n.addResourceBundle(lng, "quizz", (await import(`../../../../locales/${lng}/quizz.json`)).default)
   return renderToStaticMarkup(
     <I18nextProvider i18n={i18n}>
       <Result audience="player" data={data} />
@@ -140,6 +141,44 @@ describe("Result localized messages", () => {
     expect(html).not.toContain("Du hast 1. Platz")
     expect(html).toContain("Du bist auf dem 1. Platz")
   })
+
+  it.each([
+    ["de", "Du bist auf dem 2. Platz, hinter Anna"],
+    ["en", "You're in 2nd place, behind Anna"],
+    ["es", "Estás en 2do puesto, detrás de Anna"],
+    ["fr", "Tu es à la 2ème place, derrière Anna"],
+    ["it", "Sei al 2° posto, dietro Anna"],
+    ["zh", "当前排名：第 2 名，落后于 Anna"],
+  ] as const)("renders the runner-up and the leader in %s", async (lng, sentence) => {
+    const html = await renderResult(lng, {
+      correct: true, message: "game:correct", points: 100, myPoints: 100,
+      rank: 2, aheadOfMe: "Anna", playerCount: 3,
+    })
+    expect(html.replaceAll("&#x27;", "'")).toContain(sentence)
+  })
+
+  it.each(["de", "en", "es", "fr", "it", "zh"] as const)(
+    "localizes the zone count with and without drop-pin geometry in %s", async (lng) => {
+      const data = {
+        correct: false, message: "game:wrong", points: 0, myPoints: 0,
+        rank: 1, aheadOfMe: null, correctHotspotIndex: 0, correctAnswer: "1 zone(s)",
+      }
+      const legacy = await renderResult(lng, data)
+      const current = await renderResult(lng, {
+        ...data,
+        dropPin: {
+          imageUrl: "/pin.png", hotspotSpace: "image",
+          hotspots: [{ x: 0.1, y: 0.2, w: 0.3, h: 0.4 }], playerPin: { x: 0.15, y: 0.3 },
+        },
+      })
+      expect(current).toContain(catalogs[lng].dropPin.markedOnScreen)
+      for (const html of [legacy, current]) {
+        expect(html).not.toContain("zone(s)")
+        expect(html).not.toContain("preview.zoneCount")
+        expect(html).toContain({ de: "1 Zone", en: "1 zone", es: "1 zona", fr: "1 zone", it: "1 zona", zh: "1 个区域" }[lng])
+      }
+    },
+  )
 
   it.each(["de", "en", "es", "fr", "it", "zh"] as const)(
     "renders pollNoVote and microLesson messages cleanly in %s",
