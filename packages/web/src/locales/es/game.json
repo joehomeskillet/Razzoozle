@@ -1040,6 +1040,8 @@
     "srSummary": "Equipo {{teamName}}. Escalón {{step}} de {{maxStep}}, rango {{rank}}.",
     "srSummaryNeutral": "Escalón {{step}} de {{maxStep}}, rango {{rank}}.",
     "stufenLabel": "Escalón",
+    "stepDelta_one": "{{delta}} escalón",
+    "stepDelta_other": "{{delta}} escalones",
     "scoreLabel": "{{score}} pts",
     "answeredLabel": "{{answered}}/{{member}} respondieron",
     "answeredAria": "{{answered}} de {{member}} del equipo han respondido"

@@ -1037,6 +1037,7 @@
     "srSummary": "队伍 {{teamName}}。第 {{step}} 层，共 {{maxStep}} 层，排名 {{rank}}。",
     "srSummaryNeutral": "第 {{step}} 层，共 {{maxStep}} 层，排名 {{rank}}。",
     "stufenLabel": "层数",
+    "stepDelta_other": "{{delta}} 层",
     "scoreLabel": "{{score}} 分",
     "answeredLabel": "{{answered}}/{{member}} 已作答",
     "answeredAria": "全队 {{member}} 人中已有 {{answered}} 人作答"

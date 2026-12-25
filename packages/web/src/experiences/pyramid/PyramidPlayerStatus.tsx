@@ -49,7 +49,7 @@ const clampScore = (score: number): number => {
   return Math.max(0, Math.floor(score))
 }
 
-/** Clamp delta (can be negative for point reductions). */
+/** Clamp delta (negative when the team lost steps). */
 const clampDelta = (delta: number): number => {
   if (!Number.isFinite(delta)) return 0
   return Math.floor(delta)
@@ -101,7 +101,7 @@ const CHIP_CLASS =
 /**
  * PyramidPlayerStatus — compact in-client HUD strip for the mobile player
  * during Pyramid tournament. Displays team dot + name, step progress (Stufe),
- * rank, score and optional delta.
+ * rank, score and the steps won or lost.
  *
  * role="status" + aria-live="polite" for accessible live updates.
  * A single sr-only sentence carries the full accessible summary.
@@ -180,9 +180,14 @@ export function PyramidPlayerStatus({
     score: view.score,
   })
   const signedDelta = view.delta > 0 ? `+${view.delta}` : String(view.delta)
-  const deltaAnnouncement = view.delta !== 0
-    ? ` ${t("pyramidPlayerStatus.scoreLabel", { score: signedDelta })}.`
-    : ""
+  // The delta counts steps, not points.
+  const deltaLabel = view.delta !== 0
+    ? t("pyramidPlayerStatus.stepDelta", {
+        defaultValue: "{{delta}} Stufen",
+        count: Math.abs(view.delta),
+        delta: signedDelta,
+      })
+    : null
 
   const answeredLabel = t("pyramidPlayerStatus.answeredLabel", {
     defaultValue: "{{answered}}/{{member}} geantwortet",
@@ -202,7 +207,8 @@ export function PyramidPlayerStatus({
       className="mb-2 flex flex-wrap items-center gap-x-1 gap-y-1 sm:gap-x-2.5"
     >
       <span className="sr-only" role="status" aria-live="polite">
-        {srSummary} {scoreLabel}.{deltaAnnouncement} {answeredAria}.
+        {/* Without the answer counter: it changes with every answer of the team. */}
+        {srSummary}{deltaLabel && ` ${deltaLabel}.`} {scoreLabel}.
       </span>
 
       {displayTeamName && (
@@ -232,6 +238,20 @@ export function PyramidPlayerStatus({
         {stufenLabel} {view.step}/{view.maxStep}
       </span>
 
+      {/* Steps won or lost in this round (only show if non-zero) */}
+      {deltaLabel && (
+        <span
+          data-testid="pyramid-player-status-delta-pill"
+          className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold tabular-nums ${
+            view.delta > 0
+              ? "bg-status-online-bg text-status-online-text"
+              : "bg-status-offline-bg text-status-offline-text"
+          }`}
+        >
+          {deltaLabel}
+        </span>
+      )}
+
       {/* Rank Pill */}
       <span
         data-testid="pyramid-player-status-rank-pill"
@@ -251,20 +271,6 @@ export function PyramidPlayerStatus({
           <Star aria-hidden="true" className="size-3.5 text-ink-subtle" />
           {scoreLabel}
         </span>
-
-        {/* Delta indicator (only show if non-zero) */}
-        {view.delta !== 0 && (
-          <span
-            data-testid="pyramid-player-status-delta-pill"
-            className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold tabular-nums ${
-              view.delta > 0
-                ? "bg-status-online-bg text-status-online-text"
-                : "bg-status-offline-bg text-status-offline-text"
-            }`}
-          >
-            {signedDelta}
-          </span>
-        )}
 
         {/* Answered count ratio (for accessibility context) */}
         <span
