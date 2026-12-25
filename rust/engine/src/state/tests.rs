@@ -104,6 +104,43 @@ mod tests {
     }
 
     #[test]
+    fn second_leaderboard_uses_points_from_before_reveal_for_old_standings() {
+        let mut quiz = fixture_quizz();
+        quiz.questions.push(quiz.questions[0].clone());
+        // Bo either keeps a shared first place or catches up with Ada from second.
+        for ada_scores in [false, true] {
+            let players = ["Ada", "Al", "Ana", "Ben", "Bo"]
+                .into_iter()
+                .map(|name| make_player(name, name))
+                .collect();
+            let mut state = GameState::new(quiz.clone(), players);
+            state.start().unwrap();
+            state.show_question(0).unwrap();
+            state.open_answers().unwrap();
+            if ada_scores {
+                state.record_answer("Ada", Some(1), None, None).unwrap();
+            }
+            state.reveal(ScoringMode::Speed).unwrap();
+            let first = state.leaderboard_view().unwrap();
+            assert_eq!(first.old_leaderboard, first.leaderboard);
+
+            state.next_or_finish().unwrap();
+            state.open_answers().unwrap();
+            state.record_answer("Bo", Some(2), None, None).unwrap();
+            state.reveal(ScoringMode::Speed).unwrap();
+            let second = state.leaderboard_view().unwrap();
+
+            assert_eq!(state.phase, GamePhase::ShowLeaderboard);
+            assert_eq!(
+                state.last_round_rank_before["Bo"],
+                if ada_scores { 2 } else { 1 }
+            );
+            assert_eq!(state.ranks_by_client()["Bo"], 1);
+            assert_eq!(second.old_leaderboard, first.leaderboard);
+        }
+    }
+
+    #[test]
     fn unscored_rounds_leave_streaks_and_statistics_intact() {
         let mut quiz = fixture_quizz();
         let scored = quiz.questions[0].clone();
@@ -404,6 +441,7 @@ mod tests {
                 correct: 10,
                 wrong: 5,
                 answered: 15,
+                missed: 0,
                 best_climb: 3,
                 worst_rank_ever: 5,
                 achievement_ids: vec!["ach1".into()],
@@ -506,6 +544,34 @@ mod tests {
         let q0_stat = state.question_stats.get(&0).unwrap();
         assert_eq!(q0_stat.total, 2);
         assert_eq!(q0_stat.correct, 1);
+    }
+
+    #[test]
+    fn player_recap_counts_missed_scored_questions_in_accuracy() {
+        let mut quiz = fixture_quizz();
+        let mut practice = quiz.questions[0].clone();
+        practice.practice = Some(true);
+        quiz.questions.push(practice);
+        let mut state = GameState::new(quiz, vec![make_player("player1", "Alice")]);
+        state.start().unwrap();
+        state.show_question(0).unwrap();
+        for index in 0..3 {
+            state.open_answers().unwrap();
+            if index == 0 {
+                state.record_answer("player1", Some(1), None, None).unwrap();
+            }
+            state.reveal(ScoringMode::Speed).unwrap();
+            state.leaderboard_view().unwrap();
+            if index < 2 {
+                state.next_or_finish().unwrap();
+            }
+        }
+
+        let recap = state.build_player_recap("player1").unwrap().my_recap;
+        assert_eq!(recap.accuracy_pct, 50);
+        assert_eq!(recap.missed, 1);
+        assert_eq!(recap.correct, 1);
+        assert_eq!(recap.wrong, 0);
     }
 
     #[test]

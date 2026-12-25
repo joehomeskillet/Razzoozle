@@ -177,8 +177,8 @@ const AnswerQuestion = ({
   // False from a connection loss until the server has sent the current state:
   // the host may have opened another question in the meantime.
   const [synced, setSynced] = useState(true)
-  const locked =
-    submitted || (audience === "player" && (!isConnected || !synced))
+  const offline = audience === "player" && (!isConnected || !synced)
+  const locked = submitted || offline
   // Which answer key the player tapped (for instant local highlight). -1 = none.
   const [selectedKey, setSelectedKey] = useState<number | null>(null)
   // Multiple-select: the set of option keys the player has toggled on. Reset to
@@ -700,6 +700,8 @@ const AnswerQuestion = ({
           onChange={setSliderValue}
           onSubmit={submitSlider}
           disabled={locked}
+          submitted={answerSaved}
+          sending={!!pendingAnswer}
           readOnly={!interactive}
           min={min ?? 0}
           max={max ?? 100}

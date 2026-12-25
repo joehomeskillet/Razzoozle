@@ -133,20 +133,23 @@ function render(audience: Audience): string {
 }
 
 it.each([
-  { correct: true, firstCorrect: false, slot: "results" },
-  { correct: false, firstCorrect: false, slot: "boump" },
-  { correct: true, firstCorrect: true, slot: "podiumFirst" },
-])("plays $slot and only the highest award via Web Audio until unmount", async ({ correct, firstCorrect, slot }) => {
+  { correct: true, firstCorrect: false, poll: false, sounds: ["results", "tierDiamant"], bursts: 1 },
+  { correct: false, firstCorrect: false, poll: false, sounds: ["boump", "tierDiamant"], bursts: 0 },
+  { correct: true, firstCorrect: true, poll: false, sounds: ["podiumFirst", "tierDiamant"], bursts: 1 },
+  { correct: false, firstCorrect: false, poll: true, sounds: ["tierDiamant"], bursts: 1 },
+])("plays $sounds and fires $bursts confetti bursts", async ({ correct, firstCorrect, poll, sounds, bursts }) => {
   try {
-    const data = { ...baseResult, correct, firstCorrect, achievements: ["first_correct", "perfect_game"] }
+    vi.clearAllMocks()
+    const data = { ...baseResult, correct, firstCorrect, poll, achievements: ["first_correct", "perfect_game"] }
     await mount(<StrictMode><Result audience="player" data={data} /></StrictMode>)
-    expect(audio.play.mock.calls).toEqual([[slot], ["tierDiamant"]])
+    expect(audio.play.mock.calls.flat()).toEqual(sounds)
     expect(audio.stop).not.toHaveBeenCalled()
+    expect(fireTierConfetti).toHaveBeenCalledTimes(bursts)
     const confetti = vi.mocked(fireTierConfetti).mock.lastCall?.[2]
-    expect(confetti?.aborted).toBe(false)
+    if (bursts) expect(confetti?.aborted).toBe(false)
     await unmount()
-    expect(audio.stop).toHaveBeenCalledTimes(2)
-    expect(confetti?.aborted).toBe(true)
+    expect(audio.stop).toHaveBeenCalledTimes(sounds.length)
+    if (bursts) expect(confetti?.aborted).toBe(true)
   } finally {
     await resetHarness()
   }

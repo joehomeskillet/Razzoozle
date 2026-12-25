@@ -36,7 +36,7 @@
   },
   "usernameLabel": "Apodo",
   "usernamePlaceholder": "Nombre de usuario aquí",
-  "usernameRequired": "Por favor, introduce un apodo",
+  "usernameRequired": "Introduce un nombre",
   "waitingForAnswers": "Esperando que los jugadores respondan",
   "waitingForPlayers": "Esperando jugadores",
   "waitingToContinue": "Continuamos enseguida",
@@ -204,7 +204,7 @@
     "rank": "Clasificación {{rank}}",
     "replay": "Jugar de nuevo",
     "trophies": "Mis trofeos",
-    "noScores": "—"
+    "noScores": "Aún no hay resultados"
   },
   "reward": {
     "bonusPoints": "Bonus",
@@ -223,6 +223,7 @@
       "accuracy": "Precisión",
       "correct": "Correcto",
       "wrong": "Incorrecto",
+      "missed": "Sin responder",
       "fastest": "Respuesta más rápida",
       "peakStreak": "Racha más larga",
       "noFastest": "—",
@@ -793,7 +794,7 @@
     "slotWrong": "Incorrecto",
     "correctAnswer": "Respuesta correcta: {{option}}",
     "selectOption": "Elegir opción",
-    "fillAllSlots": "Rellena todos los huecos",
+    "fillAllSlots": "Relaciona cada elemento con una opción",
     "correctMatches": "Coincidencias correctas"
   },
   "dropPin": {
@@ -812,7 +813,8 @@
     "reveal": "Zona correcta",
     "correct": "¡Acierto!",
     "incorrect": "Fallo",
-    "correctLocation": "Ubicación correcta"
+    "correctLocation": "Ubicación correcta",
+    "markedOnScreen": "Los objetivos también están marcados en la pantalla principal."
   },
   "study": {
     "badge": "Estudiar",
@@ -1025,6 +1027,7 @@
         "label": "Hacer bajar",
         "description": "Haz bajar un escalón a otro equipo."
       },
+      "collected": "¡Has recogido {{item}}! ({{amount}})",
       "denied": "{{item}}: no ha funcionado.",
       "applied": "{{item}}: ¡usado!"
     },

@@ -23,12 +23,13 @@ import { useLowLatencyStore } from "@razzoozle/web/features/game/stores/lowLaten
 import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
 import { ACHIEVEMENT_META } from "@razzoozle/web/features/game/utils/achievements"
 import { monoNow } from "@razzoozle/web/features/game/utils/monoNow"
+import { competitionRanks } from "@razzoozle/web/features/game/utils/rank"
 import useStickerExport from "@razzoozle/web/features/game/utils/useStickerExport"
 import { useThemeStore } from "@razzoozle/web/features/theme/store"
 import clsx from "clsx"
 import { Sparkles } from "lucide-react"
 import { motion } from "motion/react"
-import { useEffect, useMemo, useRef, useState } from "react"
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 import toast from "react-hot-toast"
 import { useTranslation } from "react-i18next"
 
@@ -380,10 +381,10 @@ const PodiumStickerButton = ({
         type="button"
         onClick={handleClick}
         disabled={isExporting}
-        className="mt-3 inline-flex min-h-11 items-center gap-1.5 rounded-full border border-[var(--border-hairline)] bg-white px-3 py-1.5 text-sm font-semibold text-[color:var(--color-field-ink)] shadow-sm transition-colors hover:bg-gray-50 focus-visible:ring-2 focus-visible:ring-[color:var(--color-accent)]/60 focus-visible:outline-none disabled:opacity-60"
+        className="inline-flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-full border border-[var(--border-hairline)] bg-white px-3 py-1.5 text-sm font-semibold text-[color:var(--color-field-ink)] shadow-sm transition-colors hover:bg-gray-50 focus-visible:ring-2 focus-visible:ring-[color:var(--color-accent)]/60 focus-visible:outline-none disabled:opacity-60"
       >
         <Sparkles className="size-4" aria-hidden />
-        {label}
+        <span className="sr-only sm:not-sr-only">{label}</span>
       </button>
     </>
   )
@@ -528,8 +529,14 @@ const Podium = ({
   // tier reveals. Opacity-only when reduced (reveal.item handles the guard).
   const RISE = 96
 
-  // Rank → sticker tier mapping (1-based podium order).
-  const rankOf = useMemo(() => ({ 0: 1, 1: 2, 2: 3 }) as const, [])
+  const ranks = competitionRanks(top)
+  const podiumHeights = {
+    1: "h-full sm:h-11/12",
+    2: "h-11/12 sm:h-3/4",
+    3: "h-5/6 sm:h-2/3",
+  } as const
+  const secondRank = ranks[1] as 1 | 2
+  const thirdRank = ranks[2] as 1 | 2 | 3
 
   const { t } = useTranslation()
   const accentText = useAccentTextClass()
@@ -537,18 +544,32 @@ const Podium = ({
   const topThree = top.slice(0, 3)
   const rankingList = top.slice(3)
   const showRankingList = endScreen === "full" && rankingList.length > 0
+  const showSpotlight =
+    !showStandings && apparition === 3 && top.length >= 3 && !reveal.reduced && !revisited
+  const spotlight = useRef<HTMLDivElement>(null)
+  const grid = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const frame = spotlight.current
+    const podium = grid.current
+    if (!frame || !podium) return
+    const align = () => {
+      const stage = frame.getBoundingClientRect()
+      const columns = podium.getBoundingClientRect()
+      const offset = columns.left + columns.width / 2 - (stage.left + stage.width / 2)
+      frame.style.setProperty("--spotlight-x", `${offset}px`)
+    }
+    align()
+    window.addEventListener("resize", align)
+    return () => window.removeEventListener("resize", align)
+  }, [showSpotlight, showRankingList])
 
   return (
     <>
-      {!showStandings &&
-        apparition === 3 &&
-        top.length >= 3 &&
-        !reveal.reduced &&
-        !revisited && (
-          <div className="pointer-events-none absolute inset-0 overflow-hidden">
-            <div className="spotlight"></div>
-          </div>
-        )}
+      {showSpotlight && (
+        <div ref={spotlight} className="pointer-events-none absolute inset-0 overflow-hidden">
+          <div className="spotlight"></div>
+        </div>
+      )}
 
       {/* Positioned box: keeps the recap's inset-0 click layer inside the content
           area, so it never covers the host toolbar (Gesamtrangliste, Beenden). */}
@@ -557,7 +578,7 @@ const Podium = ({
         className={
           showStandings
             ? "hidden"
-            : "relative flex w-full flex-1 flex-col lg:min-h-0"
+            : "relative flex min-h-0 w-full flex-1 flex-col overflow-y-auto"
         }
       >
         {/* Superlative recap reveal — overlays the podium until it completes. */}
@@ -565,7 +586,12 @@ const Podium = ({
         {/* in-game manual/auto pacing toggle (same as RoundRecap). */}
         {recapPending && (
           <RecapSequence
-            superlatives={managerRecap.superlatives}
+            superlatives={managerRecap.superlatives.map((award) =>
+              award.winnerAvatar || award.key === "hardest_question" ? award : {
+                ...award,
+                winnerAvatar: allPlayers.find((p) => p.username === award.winnerName)?.avatar,
+              },
+            )}
             autoMode={!showStandings}
             controls={!showStandings}
             onComplete={() => setRecapDone(true)}
@@ -575,15 +601,15 @@ const Podium = ({
         <section
           data-testid="podium"
           className={clsx(
-            "relative mx-auto flex w-full max-w-7xl flex-1 flex-col items-center justify-between transition-opacity lg:min-h-0",
-            { "opacity-0": recapPending },
+            "relative mx-auto w-full max-w-7xl flex-1 flex-col items-center justify-between lg:min-h-0",
+            recapPending ? "hidden" : "flex",
           )}
         >
           {/* Unhiding restarts CSS animations: drop the entrance after a visit.
               Behind the recap it would run unseen. */}
           <h2
             className={clsx(
-              "text-center text-3xl font-bold text-[color:var(--game-fg)] md:text-4xl lg:text-[clamp(3rem,6vh,6rem)]",
+              "mb-2 max-w-full text-center text-xl font-bold wrap-anywhere hyphens-auto text-[color:var(--game-fg)] sm:mb-0 sm:text-3xl md:text-4xl lg:text-[clamp(3rem,6vh,6rem)]",
               !revisited && !recapPending && "anim-show",
             )}
           >
@@ -611,10 +637,11 @@ const Podium = ({
             // blocks until medals and points were clipped.
             <div className="flex w-full flex-1 flex-col items-center lg:min-h-0 lg:flex-row lg:items-stretch lg:justify-center lg:gap-8">
               <div
+                ref={grid}
                 style={{
-                  gridTemplateColumns: `repeat(${topThree.length}, 1fr)`,
+                  gridTemplateColumns: `repeat(${topThree.length}, minmax(0, 1fr))`,
                 }}
-                className={`grid min-h-112 w-full max-w-200 flex-1 items-end justify-center justify-self-end overflow-x-visible overflow-y-hidden`}
+                className="grid min-h-100 w-full max-w-200 flex-1 items-end justify-center justify-self-end sm:min-h-112"
               >
                 {topThree[1] && (
                   <motion.div
@@ -622,7 +649,7 @@ const Podium = ({
                     initial="hidden"
                     animate={apparition >= 2 ? "visible" : "hidden"}
                     transition={reveal.spring}
-                    className="z-20 flex h-3/4 w-full flex-col items-center gap-3"
+                    className={clsx("z-20 flex w-full min-w-0 flex-col items-center gap-2 px-1 sm:gap-3", podiumHeights[secondRank])}
                   >
                     <Avatar
                       src={topThree[1].avatar}
@@ -632,7 +659,7 @@ const Podium = ({
                     />
                     <p
                       className={clsx(
-                        "overflow-visible text-center text-2xl font-bold whitespace-nowrap text-[color:var(--game-fg)] md:text-4xl lg:text-[clamp(2rem,4vh,5rem)]",
+                        "line-clamp-2 min-h-12 max-w-full text-center text-base font-bold wrap-anywhere text-[color:var(--game-fg)] sm:min-h-0 sm:text-2xl lg:text-[clamp(2rem,4vh,5rem)]",
                         {
                           "anim-balanced": apparition >= 4 && !revisited,
                         },
@@ -640,14 +667,14 @@ const Podium = ({
                     >
                       {topThree[1].username}
                     </p>
-                    <div className="flex h-full w-full flex-col items-center gap-4 rounded-t-xl bg-brand-accent pt-6 text-center shadow-2xl">
+                    <div className="flex min-h-0 w-full flex-1 flex-col items-center gap-2 rounded-t-xl bg-brand-accent pt-4 text-center shadow-2xl">
                       <motion.div
                         variants={reveal.pop()}
                         initial="hidden"
                         animate={apparition >= 2 ? "visible" : "hidden"}
                         transition={reveal.snap}
                       >
-                        <Medal rank={2} />
+                        <Medal rank={secondRank} />
                       </motion.div>
                       <div className="flex flex-col items-center">
                         <p className={clsx("text-sm font-semibold", accentText)}>
@@ -655,7 +682,7 @@ const Podium = ({
                         </p>
                         <p
                           className={clsx(
-                            "text-3xl font-bold tabular-nums md:text-4xl lg:text-[clamp(2rem,5vh,6rem)]",
+                            "text-xl font-bold tabular-nums sm:text-3xl md:text-4xl lg:text-[clamp(2rem,5vh,6rem)]",
                             accentText,
                           )}
                         >
@@ -669,7 +696,7 @@ const Podium = ({
                       />
                       {showSticker && (
                         <PodiumStickerButton
-                          rank={rankOf[1]}
+                          rank={secondRank}
                           name={topThree[1].username}
                           points={topThree[1].points}
                           subject={subject}
@@ -686,7 +713,7 @@ const Podium = ({
                   animate={apparition >= 3 ? "visible" : "hidden"}
                   transition={reveal.spring}
                   className={clsx(
-                    "z-30 flex h-5/6 w-full flex-col items-center gap-3",
+                    "z-30 flex h-full w-full min-w-0 flex-col items-center gap-2 px-1 sm:h-11/12 sm:gap-3",
                     {
                       "md:min-w-64": topThree.length < 2,
                     },
@@ -701,7 +728,7 @@ const Podium = ({
                   {/* The climax: same step as fanfare, haptics and confetti. */}
                   <motion.p
                     data-testid="podium-winner-name"
-                    className="overflow-visible text-center text-2xl font-bold whitespace-nowrap text-[color:var(--game-fg)] md:text-4xl lg:text-[clamp(2rem,4vh,5rem)]"
+                    className="line-clamp-2 min-h-12 max-w-full text-center text-base font-bold wrap-anywhere text-[color:var(--game-fg)] sm:min-h-0 sm:text-2xl lg:text-[clamp(2rem,4vh,5rem)]"
                     initial={{ opacity: 0 }}
                     animate={
                       apparition < 4
@@ -733,7 +760,7 @@ const Podium = ({
                       {topThree[0].username}
                     </span>
                   </motion.p>
-                  <div className="flex h-full w-full flex-col items-center gap-4 rounded-t-xl bg-brand-accent pt-6 text-center shadow-2xl">
+                  <div className="flex min-h-0 w-full flex-1 flex-col items-center gap-2 rounded-t-xl bg-brand-accent pt-4 text-center shadow-2xl">
                     <motion.div
                       variants={reveal.pop()}
                       initial="hidden"
@@ -748,7 +775,7 @@ const Podium = ({
                       </p>
                       <p
                         className={clsx(
-                          "text-3xl font-bold tabular-nums md:text-4xl lg:text-[clamp(2rem,5vh,6rem)]",
+                          "text-xl font-bold tabular-nums sm:text-3xl md:text-4xl lg:text-[clamp(2rem,5vh,6rem)]",
                           accentText,
                         )}
                       >
@@ -762,7 +789,7 @@ const Podium = ({
                     />
                     {showSticker && (
                       <PodiumStickerButton
-                        rank={rankOf[0]}
+                        rank={1}
                         name={topThree[0].username}
                         points={topThree[0].points}
                         subject={subject}
@@ -778,7 +805,7 @@ const Podium = ({
                     initial="hidden"
                     animate={apparition >= 1 ? "visible" : "hidden"}
                     transition={reveal.spring}
-                    className="z-10 flex h-2/3 w-full flex-col items-center gap-3"
+                    className={clsx("z-10 flex w-full min-w-0 flex-col items-center gap-2 px-1 sm:gap-3", podiumHeights[thirdRank])}
                   >
                     <Avatar
                       src={topThree[2].avatar}
@@ -788,7 +815,7 @@ const Podium = ({
                     />
                     <p
                       className={clsx(
-                        "overflow-visible text-center text-2xl font-bold whitespace-nowrap text-[color:var(--game-fg)] md:text-4xl lg:text-[clamp(2rem,4vh,5rem)]",
+                        "line-clamp-2 min-h-12 max-w-full text-center text-base font-bold wrap-anywhere text-[color:var(--game-fg)] sm:min-h-0 sm:text-2xl lg:text-[clamp(2rem,4vh,5rem)]",
                         {
                           "anim-balanced": apparition >= 4 && !revisited,
                         },
@@ -796,14 +823,14 @@ const Podium = ({
                     >
                       {topThree[2].username}
                     </p>
-                    <div className="flex h-full w-full flex-col items-center gap-4 rounded-t-xl bg-brand-accent pt-6 text-center shadow-2xl">
+                    <div className="flex min-h-0 w-full flex-1 flex-col items-center gap-2 rounded-t-xl bg-brand-accent pt-4 text-center shadow-2xl">
                       <motion.div
                         variants={reveal.pop()}
                         initial="hidden"
                         animate={apparition >= 1 ? "visible" : "hidden"}
                         transition={reveal.snap}
                       >
-                        <Medal rank={3} />
+                        <Medal rank={thirdRank} />
                       </motion.div>
 
                       <div className="flex flex-col items-center">
@@ -812,7 +839,7 @@ const Podium = ({
                         </p>
                         <p
                           className={clsx(
-                            "text-3xl font-bold tabular-nums md:text-4xl lg:text-[clamp(2rem,5vh,6rem)]",
+                            "text-xl font-bold tabular-nums sm:text-3xl md:text-4xl lg:text-[clamp(2rem,5vh,6rem)]",
                             accentText,
                           )}
                         >
@@ -826,7 +853,7 @@ const Podium = ({
                       />
                       {showSticker && (
                         <PodiumStickerButton
-                          rank={rankOf[2]}
+                          rank={thirdRank}
                           name={topThree[2].username}
                           points={topThree[2].points}
                           subject={subject}
@@ -857,7 +884,7 @@ const Podium = ({
                         className="flex items-center gap-3 rounded-lg border border-[color:var(--color-accent)]/30 bg-[color:var(--color-accent)]/10 px-4 py-2"
                       >
                         <span className="min-w-8 font-semibold text-[color:var(--color-accent)]">
-                          #{idx + 4}
+                          #{ranks[idx + 3]}
                         </span>
                         <Avatar
                           src={player.avatar}
@@ -884,7 +911,7 @@ const Podium = ({
           rows={top.map(({ username, points }, index) => ({
             username,
             points,
-            rank: index + 1,
+            rank: ranks[index],
           }))}
         />
       )}

@@ -57,15 +57,15 @@ export function FinalStandings({ rows }: FinalStandingsProps) {
           <li
             key={`${row.rank}-${row.username}`}
             data-testid={`final-standings-row-${row.rank}`}
-            className="text-field-ink flex min-h-11 items-center gap-4 rounded-[var(--radius-theme)] border border-[var(--border-hairline)] bg-[var(--surface)] px-4 py-2 text-xl font-semibold"
+            className="text-field-ink flex min-h-11 items-center gap-2 rounded-[var(--radius-theme)] border border-[var(--border-hairline)] bg-[var(--surface)] px-3 py-2 text-base font-semibold sm:gap-4 sm:px-4 sm:text-xl"
           >
-            <span className="min-w-10 shrink-0 font-bold tabular-nums">
+            <span className="min-w-7 shrink-0 font-bold tabular-nums sm:min-w-10">
               <span className="sr-only">
                 {t("game:leaderboard.place", { rank: row.rank })}
               </span>
               <span aria-hidden="true">{row.rank}.</span>
             </span>
-            <span title={row.username} className="min-w-0 flex-1 truncate">
+            <span title={row.username} className="line-clamp-2 min-w-0 flex-1 wrap-anywhere sm:line-clamp-1">
               {row.username}
             </span>
             <span className="shrink-0 font-bold tabular-nums">

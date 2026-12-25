@@ -626,10 +626,20 @@ mod tests {
             "export → import → re-export must be byte-identical"
         );
 
+        // Lifecycle reads reuse the parsed index until the next plugin mutation.
+        let after_import = super::super::plugins::read_plugins_index();
+        fs::remove_file(config.join("plugins/index.json")).unwrap();
+        let cached = super::super::plugins::read_plugins_index();
+        super::super::plugins::write_plugins_index(&[]).unwrap();
+        let after_removal = super::super::plugins::read_plugins_index();
+
         let _ = fs::remove_dir_all(&config);
         match prev {
             Some(v) => std::env::set_var("CONFIG_PATH", v),
             None => std::env::remove_var("CONFIG_PATH"),
         }
+        assert_eq!(after_import, vec![installed]);
+        assert_eq!(cached, after_import);
+        assert!(after_removal.is_empty());
     }
 }

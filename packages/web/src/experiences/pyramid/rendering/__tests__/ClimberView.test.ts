@@ -43,6 +43,9 @@ describe("ClimberView", () => {
 
     const label = findByLabel(view.root, "climber-label") as Text
     expect(label.text).toBe("Team A")
+    expect(label.style.fontSize).toBeGreaterThanOrEqual(20)
+    expect(label.style._stroke.width).toBe(4)
+    expect(label.style._stroke.color).not.toBe(label.style._fill.color)
 
     const teamBase = findByLabel(view.root, "climber-team-base") as Graphics
     expect(teamBase.fillStyle.color).toBe(TEAM_RED)

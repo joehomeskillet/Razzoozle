@@ -63,6 +63,10 @@ export interface MessageGameId {
   // E-11rev (WP #878/#879): host override after a soft START_WARNING — re-emitting
   // START_GAME with `confirmed: true` skips the soft start gate.
   confirmed?: boolean
+  // The screen (status name) and question the host clicked on. The server drops
+  // a command that arrives after the game has moved on.
+  screen?: string
+  questionIndex?: number
 }
 
 export interface SocketAuthPayload {
@@ -516,7 +520,11 @@ export interface ServerToClientEvents {
   [EVENTS.GAME.SUCCESS_ROOM]: (_data: { gameId: string; requireIdentifier?: boolean; klassen?: boolean; roster?: RosterEntry[] }) => void
   [EVENTS.GAME.SUCCESS_JOIN]: (_data: {gameId: string; playerToken?: string}) => void
   [EVENTS.GAME.TOTAL_PLAYERS]: (_count: number) => void
-  [EVENTS.GAME.ERROR_MESSAGE]: (_message: string) => void
+  // `minutes`: wait until the next attempt, only with errors:game.createLimit.
+  [EVENTS.GAME.ERROR_MESSAGE]: (
+    _message: string,
+    _params?: { minutes: number },
+  ) => void
   [EVENTS.GAME.START_COOLDOWN]: () => void
   [EVENTS.GAME.COOLDOWN]: (_count: number) => void
   [EVENTS.GAME.RESET]: (_message: string) => void
@@ -574,6 +582,7 @@ export interface ServerToClientEvents {
   // Manager events
   [EVENTS.MANAGER.SUCCESS_RECONNECT]: (_data: {
     gameId: string
+    hasControl: boolean
     status: { name: Status; data: StatusDataMap[Status] }
     players: Player[]
     currentQuestion: GameUpdateQuestion
@@ -785,7 +794,11 @@ export interface ClientToServerEvents {
   // Manager actions
   [EVENTS.GAME.CREATE]: (_payload: string | { quizzId: string; selectedModes?: SelectedModes; classId?: number }) => void
   [EVENTS.MANAGER.AUTH]: (_password: string) => void
-  [EVENTS.MANAGER.RECONNECT]: (_message: { gameId: string }) => void
+  [EVENTS.MANAGER.RECONNECT]: (_message: {
+    gameId: string
+    // This tab's last confirmed connection, replaced if it still holds the host slot.
+    previousSocketId?: string
+  }) => void
   [EVENTS.MANAGER.LEAVE]: (_message: { gameId: string }) => void
   [EVENTS.MANAGER.KICK_PLAYER]: (_message: {
     gameId: string
@@ -806,7 +819,9 @@ export interface ClientToServerEvents {
   [EVENTS.MANAGER.BALANCE_TEAMS]: (_message: { gameId: string }) => void
   [EVENTS.MANAGER.ABORT_QUIZ]: (_message: MessageGameId) => void
   [EVENTS.MANAGER.NEXT_QUESTION]: (_message: MessageGameId) => void
-  [EVENTS.MANAGER.SHOW_LEADERBOARD]: (_message: MessageGameId) => void
+  [EVENTS.MANAGER.SHOW_LEADERBOARD]: (_message: MessageGameId & {
+    terminalView?: ExperienceTransition["terminalView"]
+  }) => void
   // Host live-control (manager-auth-gated server-side). SKIP ends the question
   // early; ADJUST_TIMER shifts the remaining time by deltaSeconds (+ extend /
   // - shorten); REVEAL discloses the solution while the question is live.

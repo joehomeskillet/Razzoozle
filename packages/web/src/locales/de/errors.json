@@ -37,6 +37,8 @@
     "notFound": "Spiel nicht gefunden",
     "playerAlreadyConnected": "Spieler bereits verbunden",
     "serverBusy": "Server ausgelastet, bitte später erneut versuchen",
+    "commandOutdated": "Nicht ausgeführt: Das Spiel ist schon an einer anderen Stelle.",
+    "createLimit": "Du hast in kurzer Zeit sehr viele Spiele eröffnet. Das nächste kannst du in {{minutes}} Min. eröffnen.",
     "locked": "Die Lobby ist gesperrt — es können keine neuen Spieler beitreten.",
     "playerNotFound": "Spiel oder Spieler nicht gefunden — bitte neu beitreten",
     "invalidCredentials": "Name oder PIN stimmen nicht mit der Klasse überein.",

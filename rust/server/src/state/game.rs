@@ -488,6 +488,41 @@ impl Game {
         }
     }
 
+    /// True when a host command belongs to a screen this game has already left.
+    /// The host names the status and question it clicked on, so a click that was
+    /// delayed on the way cannot act on a later phase or round. A command that
+    /// names neither is not restricted. The engine changes its phase before the
+    /// new screen is sent, so the screen must match both. Only valid while the
+    /// caller keeps the lock it executes the command under.
+    pub fn is_outdated_host_command(&self, payload: &serde_json::Value) -> bool {
+        let screen_left = payload.get("screen").is_some_and(|screen| {
+            let Ok(screen) = Status::deserialize(screen) else {
+                return true;
+            };
+            let phase = match screen {
+                Status::ShowRoom | Status::Wait => GamePhase::ShowRoom,
+                Status::ShowStart => GamePhase::ShowStart,
+                Status::ShowPrepared | Status::ShowQuestion => GamePhase::ShowQuestion,
+                Status::SelectAnswer => GamePhase::SelectAnswer,
+                Status::ShowResult | Status::ShowResponses => GamePhase::ShowResult,
+                Status::ShowRoundRecap => GamePhase::ShowRoundRecap,
+                Status::ShowLeaderboard | Status::Paused => GamePhase::ShowLeaderboard,
+                Status::Finished => GamePhase::Finished,
+            };
+            phase != self.engine.phase
+                || self
+                    .last_manager_status
+                    .as_ref()
+                    .is_some_and(|(shown, _)| *shown != screen)
+        });
+        let question_left = payload
+            .get("questionIndex")
+            .and_then(|v| v.as_u64())
+            .is_some_and(|index| index != self.engine.current_question_index as u64);
+
+        screen_left || question_left
+    }
+
     /// Wire-format status name (e.g. `"SHOW_QUESTION"`) for reconnect payloads.
     pub fn status_wire_name(status: &Status) -> String {
         serde_json::to_value(status)
@@ -657,14 +692,13 @@ impl Game {
         }
     }
 
-    /// Rank follows the finale standings (`points` desc, `username` asc), which
-    /// is the order `display_results` was numbered in. A mismatch yields no
-    /// avatar rather than another child's picture.
+    /// Match the finale standings order to the engine players. A mismatch yields
+    /// no avatar rather than another child's picture.
     fn ranked_projector_avatar(
         ranked: &[&Player],
         result: &GameResultPlayerProjection,
+        index: usize,
     ) -> Option<String> {
-        let index = usize::try_from(result.rank).ok()?.checked_sub(1)?;
         let player = ranked.get(index)?;
         if player.username != result.username || player.points != result.points {
             return None;
@@ -689,7 +723,8 @@ impl Game {
             top: results
                 .display_results
                 .iter()
-                .map(|result| Player {
+                .enumerate()
+                .map(|(index, result)| Player {
                     id: String::new(),
                     client_id: String::new(),
                     connected: true,
@@ -698,7 +733,7 @@ impl Game {
                     streak: 0,
                     player_token: None,
                     is_bot: None,
-                    avatar: Self::ranked_projector_avatar(&ranked, result),
+                    avatar: Self::ranked_projector_avatar(&ranked, result, index),
                     achievements: None,
                     team_id: None,
                     identifier_hash: None,
@@ -826,6 +861,15 @@ impl Game {
         if let Some(notify) = &self.cooldown_abort {
             notify.notify_one();
         }
+    }
+
+    /// [`Self::signal_abort`], but only in `expected_phase`. Returns whether it fired.
+    pub fn abort_phase(&self, expected_phase: GamePhase) -> bool {
+        if self.engine.phase != expected_phase {
+            return false;
+        }
+        self.signal_abort();
+        true
     }
 
     /// Seconds remaining until `deadline_instant` on tokio's clock — 0 if no

@@ -31,7 +31,19 @@ const h = vi.hoisted(() => {
 
   return {
     handlers,
-    socket: { connected: true, emit: vi.fn() },
+    socket: {
+      connected: true,
+      id: "socket-1",
+      emit: vi.fn(),
+      sendBuffer: [],
+      timeout: () => h.socket,
+    } as {
+      connected: boolean
+      id: string
+      emit: ReturnType<typeof vi.fn>
+      sendBuffer: unknown[]
+      timeout: () => unknown
+    },
     navigate: vi.fn(),
     replaceLocation: vi.fn(),
     toastError: vi.fn(),
@@ -48,6 +60,7 @@ const h = vi.hoisted(() => {
     },
     hostConfirm: null as null | (() => void),
     resumeHere: undefined as undefined | (() => void),
+    hostNext: null as null | (() => Promise<boolean> | undefined),
     pinInput: null as null | { onChange: (value: string) => void },
     answerMounts: 0,
   }
@@ -119,7 +132,11 @@ vi.mock("@razzoozle/web/features/game/utils/constants", async (original) => ({
 }))
 
 vi.mock("@razzoozle/web/features/game/components/GameWrapper", () => ({
-  default: ({ children }: { children?: ReactNode }) => children,
+  default: (props: { children?: ReactNode; onNext?: () => Promise<boolean> | undefined }) => {
+    h.hostNext = props.onNext ?? null
+
+    return props.children
+  },
 }))
 vi.mock("@razzoozle/web/features/game/components/PluginRenderSlot", () => ({
   default: () => null,
@@ -280,6 +297,9 @@ const receive = (event: string, ...args: unknown[]) => {
 }
 const sent = (event: string) =>
   h.socket.emit.mock.calls.filter(([name]) => name === event)
+/** The server's answer to the last command, or the error if it got lost. */
+const answer = (error: Error | null, done?: boolean) =>
+  act(async () => h.socket.emit.mock.calls.at(-1)?.[2](error, done))
 const leave = (route: TestRoute) =>
   route.onLeave?.({
     params: { gameId: "game-a" },
@@ -306,6 +326,7 @@ beforeEach(() => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true)
   h.handlers.clear()
   h.socket.connected = true
+  h.socket.id = "socket-1"
   h.blocker = { status: "idle" }
   h.playerDialog = null
   h.hostDialog = null
@@ -314,6 +335,7 @@ beforeEach(() => {
   useLowLatencyStore.getState().reset()
   useManagerStore.setState({
     status: null,
+    awaitingSync: false,
     gameId: null,
     config: null,
     experienceTransition: null,
@@ -345,6 +367,88 @@ describe("host route", () => {
       [EVENTS.MANAGER.RECONNECT, { gameId: "game-a" }],
     ])
     expect(allText(container)).toContain("common:connecting")
+  })
+
+  it("sends no command between a connection loss and the server's current state", async () => {
+    openRunningGame()
+    const next = () => act(async () => h.hostNext?.())
+    const show = (name: string) =>
+      receive(EVENTS.MANAGER.SUCCESS_RECONNECT, {
+        gameId: "game-a",
+        hasControl: true,
+        status: { name, data: { question: "Q" } },
+        players: [],
+        currentQuestion: { current: 1, total: 2 },
+      })
+    show(STATUS.SHOW_LEADERBOARD)
+    h.socket.emit.mockClear()
+
+    h.socket.connected = false
+    mount(hostRoute)
+    expect(await next()).toBe(false)
+    expect(h.toastError).toHaveBeenLastCalledWith(
+      "errors:connection.offline",
+      expect.anything(),
+    )
+
+    // Back online, but still on the old screen until the server has answered.
+    h.socket.connected = true
+    h.socket.id = "socket-2"
+    receive("connect")
+    expect(await next()).toBe(false)
+    expect(h.socket.emit.mock.calls).toEqual([
+      [
+        EVENTS.MANAGER.RECONNECT,
+        { gameId: "game-a", previousSocketId: "socket-1" },
+      ],
+    ])
+
+    show(STATUS.SELECT_ANSWER)
+    const confirmed = h.hostNext?.()
+    await answer(null, true)
+    expect(await confirmed).toBe(true)
+    expect(sent(EVENTS.MANAGER.NEXT_QUESTION)).toEqual([])
+    expect(sent(EVENTS.MANAGER.ABORT_QUIZ)).toEqual([
+      [
+        EVENTS.MANAGER.ABORT_QUIZ,
+        { gameId: "game-a", screen: STATUS.SELECT_ANSWER, questionIndex: 0 },
+        expect.any(Function),
+      ],
+    ])
+  })
+
+  it("reclaims control when the first reconnect reply was lost", async () => {
+    openRunningGame()
+    const snapshot = (hasControl: boolean) =>
+      receive(EVENTS.MANAGER.SUCCESS_RECONNECT, {
+        gameId: "game-a",
+        hasControl,
+        status: { name: STATUS.SELECT_ANSWER, data: { question: "Q" } },
+        players: [],
+        currentQuestion: { current: 1, total: 2 },
+      })
+    snapshot(true)
+    h.socket.id = "socket-2"
+    receive("connect")
+    // The second connection claimed the game, then dropped before the reply.
+    h.socket.id = "socket-3"
+    receive("connect")
+    snapshot(false)
+    h.socket.emit.mockClear()
+    expect(useManagerStore.getState().awaitingSync).toBe(true)
+    expect(await h.hostNext?.()).toBe(false)
+    act(() => vi.advanceTimersByTime(5_000))
+    expect(h.socket.emit.mock.calls).toEqual([
+      [EVENTS.MANAGER.RECONNECT, { gameId: "game-a", previousSocketId: "socket-1" }],
+    ])
+
+    snapshot(true)
+    act(() => vi.advanceTimersByTime(10_000))
+    expect(sent(EVENTS.MANAGER.RECONNECT)).toHaveLength(1)
+    const confirmed = h.hostNext?.()
+    await answer(null, true)
+    expect(await confirmed).toBe(true)
+    expect(sent(EVENTS.MANAGER.ABORT_QUIZ)).toHaveLength(1)
   })
 
   it("does not tell the server to leave when the route is merely left", () => {
@@ -386,17 +490,48 @@ describe("host route", () => {
     expect(h.navigate).not.toHaveBeenCalled()
   })
 
-  it("leaves once on confirmation and ignores the reset it caused", () => {
+  it("leaves once, after the server's answer, and ignores the reset it caused", async () => {
     h.blocker = { status: "blocked", proceed: vi.fn(), reset: vi.fn() }
     openRunningGame()
-    act(() => h.hostConfirm?.())
+    const confirmExit = () =>
+      act(() => {
+        h.hostConfirm?.()
+        // Radix closes the dialog with the same click.
+        h.hostDialog?.onOpenChange(false)
+      })
+    confirmExit()
+    confirmExit()
     receive(EVENTS.GAME.RESET, "errors:game.managerDisconnected")
 
     expect(sent(EVENTS.MANAGER.LEAVE)).toEqual([
-      [EVENTS.MANAGER.LEAVE, { gameId: "game-a" }],
+      [EVENTS.MANAGER.LEAVE, { gameId: "game-a" }, expect.any(Function)],
     ])
+    expect(h.blocker.proceed).not.toHaveBeenCalled()
+
+    await answer(null, true)
     expect(h.blocker.proceed).toHaveBeenCalledOnce()
+    expect(h.blocker.reset).not.toHaveBeenCalled()
     expect(h.toastError).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ["while offline", false, "errors:connection.offline"],
+    ["when the exit is lost on the way", true, "errors:connection.interrupted"],
+  ])("stays in the game %s", async (_case, connected, message) => {
+    h.blocker = { status: "blocked", proceed: vi.fn(), reset: vi.fn() }
+    openRunningGame()
+    h.socket.connected = connected
+    await act(async () => h.hostConfirm?.())
+    if (connected) {
+      h.socket.connected = false
+      await answer(new Error("socket has been disconnected"))
+    }
+
+    expect(sent(EVENTS.MANAGER.LEAVE)).toHaveLength(connected ? 1 : 0)
+    expect(h.toastError).toHaveBeenLastCalledWith(message, expect.anything())
+    expect(h.blocker.proceed).not.toHaveBeenCalled()
+    expect(h.blocker.reset).toHaveBeenCalledOnce()
+    expect(useManagerStore.getState().gameId).toBe("game-a")
   })
 })
 
@@ -819,6 +954,14 @@ describe("satellite route", () => {
 
   it("keeps the token kiosk on MANAGER.RECONNECT", () => {
     mount(satelliteRoute)
+    receive(EVENTS.MANAGER.SUCCESS_RECONNECT, {
+      gameId: "game-a",
+      hasControl: false,
+      status: { name: STATUS.SHOW_ROOM },
+      players: [],
+      currentQuestion: { current: 1, total: 3 },
+    })
+    act(() => vi.advanceTimersByTime(10_000))
 
     expect(sent(EVENTS.MANAGER.RECONNECT)).toEqual([
       [EVENTS.MANAGER.RECONNECT, { gameId: "game-a" }],

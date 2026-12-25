@@ -1,5 +1,6 @@
 import { Container } from "pixi.js"
 import type { Texture } from "pixi.js"
+import { TEAMS } from "@razzoozle/common/constants"
 import type { CssTokenName } from "@razzoozle/common/theme-tokens"
 
 import {
@@ -122,10 +123,12 @@ export function createClimberSlots(
       if (!teamId || nextTeamIds.has(teamId)) continue
       nextTeamIds.add(teamId)
 
-      const tint = resolveTeamTint(i)
-      const symbol = resolveTeamSymbol(i)
+      const canonical = TEAMS.findIndex((id) => id === teamId)
+      const teamIndex = canonical < 0 ? i : canonical
+      const tint = resolveTeamTint(teamIndex)
+      const symbol = resolveTeamSymbol(teamIndex)
       const slot =
-        slotsByTeam.get(teamId) ?? buildSlot(teamId, name, tint, symbol, i)
+        slotsByTeam.get(teamId) ?? buildSlot(teamId, name, tint, symbol, teamIndex)
       slot.view.setLabel(name)
       slot.view.setTeamTint(tint)
       slot.view.setTeamSymbol(symbol)
