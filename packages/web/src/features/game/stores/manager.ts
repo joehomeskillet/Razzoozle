@@ -25,6 +25,9 @@ interface ManagerStore<T> {
   // (finale-wire-contract). Synced across all three display routes.
   experienceTransition: ExperienceTransition | null
   terminalView: "final_results" | "recap_leaderboard" | null
+  // Winners of the finished Flower Battle. Kept here because the server sends
+  // them right after the envelope that mounts the lazy garden display.
+  flowerBattleWinnerTeamIds: readonly string[] | null
 
   // Auth token, role, and username from login
   token: string | null
@@ -42,6 +45,7 @@ interface ManagerStore<T> {
   setPassword: (_password: string) => void
   setExperienceTransition: (_transition: ExperienceTransition | null) => void
   setTerminalView: (_view: "final_results" | "recap_leaderboard" | null) => void
+  setFlowerBattleWinnerTeamIds: (_teamIds: readonly string[]) => void
 
   setToken: (_token: string) => void
   setRole: (_role: "admin" | "user") => void
@@ -61,6 +65,7 @@ const initialState = {
   password: null,
   experienceTransition: null,
   terminalView: null,
+  flowerBattleWinnerTeamIds: null,
   token: null,
   role: null,
   username: null,
@@ -152,12 +157,17 @@ export const useManagerStore = create<ManagerStore<StatusDataMap>>((set) => {
           : {},
       ),
 
-    // PIN and live total belong to one game, so they do not outlive a change of game.
+    // PIN, live total and winners belong to one game, so they do not outlive a change of game.
     setGameId: (gameId) =>
       set((state) =>
         state.gameId === gameId
           ? {}
-          : { gameId, inviteCode: null, totalPlayers: null },
+          : {
+              gameId,
+              inviteCode: null,
+              totalPlayers: null,
+              flowerBattleWinnerTeamIds: null,
+            },
       ),
 
     setInviteCode: (inviteCode) => set({ inviteCode }),
@@ -187,9 +197,15 @@ export const useManagerStore = create<ManagerStore<StatusDataMap>>((set) => {
       set({
         experienceTransition,
         terminalView: experienceTransition?.terminalView || null,
+        // Any earlier phase means another game is running on this screen.
+        ...(experienceTransition?.phase === "game_complete"
+          ? {}
+          : { flowerBattleWinnerTeamIds: null }),
       }),
 
     setTerminalView: (terminalView) => set({ terminalView }),
+    setFlowerBattleWinnerTeamIds: (flowerBattleWinnerTeamIds) =>
+      set({ flowerBattleWinnerTeamIds }),
 
     setToken: (token) => {
       set({ token })
@@ -228,6 +244,7 @@ export const useManagerStore = create<ManagerStore<StatusDataMap>>((set) => {
         password: initialState.password,
         experienceTransition: initialState.experienceTransition,
         terminalView: initialState.terminalView,
+        flowerBattleWinnerTeamIds: initialState.flowerBattleWinnerTeamIds,
       })
       persistAuthState(current)
     },

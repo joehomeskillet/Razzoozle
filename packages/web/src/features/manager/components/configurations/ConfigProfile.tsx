@@ -46,6 +46,8 @@ const ConfigProfile = () => {
 
   const [providers, setProviders] = useState<AIProviderConfig[] | null>(null)
   const [keyStatus, setKeyStatus] = useState<Record<string, boolean> | null>(null)
+  const [keyStatusFailed, setKeyStatusFailed] = useState(false)
+  const pendingKeyStatus = useRef<symbol | null>(null)
   const [keyInputs, setKeyInputs] = useState<Record<string, string>>({})
   const [keysUnavailable, setKeysUnavailable] = useState(false)
   const keyAvailabilityHintId = useId()
@@ -85,21 +87,36 @@ const ConfigProfile = () => {
     [i18n],
   )
 
+  const loadKeyStatus = useCallback(async () => {
+    if (pendingKeyStatus.current) return
+    const request = Symbol()
+    pendingKeyStatus.current = request
+
+    setKeyStatusFailed(false)
+    socket.emit(EVENTS.USER.LIST_EXTERNAL_PROVIDERS)
+    const reply = await requestKeyStatus(socket, EVENTS.USER.GET_AI_KEY_STATUS)
+    if (pendingKeyStatus.current !== request) return
+    pendingKeyStatus.current = null
+    if ("status" in reply || reply.error === "errors:ai.userKeysUnavailable") {
+      applyKeyReply(reply)
+    } else {
+      setKeyStatusFailed(true)
+    }
+  }, [applyKeyReply, socket])
+
   useEffect(() => {
     setKeyChangePending(false)
     setKeyStatus(null)
+    setKeyStatusFailed(false)
+    setKeysUnavailable(false)
     if (!isConnected) return
 
-    let active = true
-    socket.emit(EVENTS.USER.LIST_EXTERNAL_PROVIDERS)
-    void requestKeyStatus(socket, EVENTS.USER.GET_AI_KEY_STATUS).then((reply) => {
-      if (active) applyKeyReply(reply)
-    })
+    void loadKeyStatus()
     return () => {
-      active = false
+      pendingKeyStatus.current = null
       pendingKeyChange.current = null
     }
-  }, [applyKeyReply, isConnected, socket])
+  }, [isConnected, loadKeyStatus])
 
   const keyControlsDisabled =
     !isConnected || keyStatus === null || keysUnavailable || keyChangePending
@@ -273,6 +290,22 @@ const ConfigProfile = () => {
         title={t("manager:profile.aiKeys.title")}
         description={t("manager:profile.aiKeys.description")}
       >
+        {keyStatusFailed && (
+          <div className="mb-3 flex flex-wrap items-center gap-2">
+            <p role="alert" className="text-sm text-ink">
+              {t("manager:profile.aiKeys.statusLoadFailed")}
+            </p>
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              disabled={!isConnected}
+              onClick={loadKeyStatus}
+            >
+              {t("manager:profile.aiKeys.retryStatus")}
+            </Button>
+          </div>
+        )}
         {keysUnavailable && (
           <p
             id={keyAvailabilityHintId}

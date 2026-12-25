@@ -1,19 +1,15 @@
 import {
-  EVENTS,
   SOUND_DEFAULTS,
   SOUND_SLOTS,
   type SoundSlot,
 } from "@razzoozle/common/constants"
 import type { Theme } from "@razzoozle/common/types/theme"
 import Button from "@razzoozle/web/components/Button"
-import { useSocket } from "@razzoozle/web/features/game/contexts/socket-context"
 import { SectionCard } from "@razzoozle/web/features/manager/components/console"
 import { LoaderCircle, Music, Play, RotateCcw, Upload } from "lucide-react"
 import { useRef, useState } from "react"
 import toast from "react-hot-toast"
 import { useTranslation } from "react-i18next"
-
-import { sendFile, UPLOAD_TIMEOUT_MS, useAckQueue } from "./useAckQueue"
 
 // Match the server's audio hard cap (saveSoundFile caps audio at 4 MB) so we
 // reject oversized files client-side before pushing megabytes over the socket.
@@ -25,8 +21,8 @@ const ACCEPT_AUDIO = "audio/mpeg,audio/wav,audio/ogg"
 export interface SoundControlsProps {
   /** The live theme draft; `draft.sounds[slot]` is the per-slot override. */
   draft: Theme
-  /** Immutably set a single slot's override (assetRef or null to reset). */
-  onSlotChange: (_slot: SoundSlot, _value: string | null) => void
+  /** Upload or reset an override. Returns a translation key on failure. */
+  onSlotChange: (_slot: SoundSlot, _file: File | null) => Promise<string | null>
 }
 
 /**
@@ -41,10 +37,7 @@ export interface SoundControlsProps {
  * of how the background upload result feeds back into the draft).
  */
 const SoundControls = ({ draft, onSlotChange }: SoundControlsProps) => {
-  const { socket } = useSocket()
   const { t } = useTranslation()
-  // Shared with the theme save: THEME_ERROR does not say which one it refuses.
-  const { enqueue } = useAckQueue(EVENTS.MANAGER.THEME_ERROR)
   // The single slot whose upload is currently in flight (one at a time).
   const [pendingSlot, setPendingSlot] = useState<SoundSlot | null>(null)
   // Slot-scoped upload error, surfaced inline next to the slot's controls.
@@ -68,10 +61,8 @@ const SoundControls = ({ draft, onSlotChange }: SoundControlsProps) => {
       ) as Partial<Record<SoundSlot, string>>
     })
 
-  // File → dataURL → MANAGER.UPLOAD_SOUND { slot, dataUrl } (mirror of the
-  // background handleUpload). A defensive size guard precedes the read.
   const handleUpload =
-    (slot: SoundSlot) => (e: React.ChangeEvent<HTMLInputElement>) => {
+    (slot: SoundSlot) => async (e: React.ChangeEvent<HTMLInputElement>) => {
       const file = e.target.files?.[0]
       // Allow re-selecting the same file after an error.
       e.target.value = ""
@@ -89,32 +80,10 @@ const SoundControls = ({ draft, onSlotChange }: SoundControlsProps) => {
       setSlotError(slot, null)
       setPendingSlot(slot)
 
-      let assetRef: string | null = null
-      enqueue(
-        [
-          {
-            send: sendFile(file, "errors:theme.audioUploadFailed", (dataUrl) =>
-              socket.emit(EVENTS.MANAGER.UPLOAD_SOUND, { slot, dataUrl }),
-            ),
-            replies: {
-              [EVENTS.MANAGER.SOUND_UPLOADED]: (uploaded) => {
-                if (uploaded.slot !== slot) return false
-                assetRef = uploaded.assetRef
-                return true
-              },
-            },
-            timeoutMs: UPLOAD_TIMEOUT_MS,
-          },
-        ],
-        ({ error }) => {
-          setPendingSlot((current) => (current === slot ? null : current))
-          setSlotError(slot, error && t(error))
-          if (error) return
-          // The served file replaces the slot's override in the draft.
-          onSlotChange(slot, assetRef)
-          toast.success(t("manager:theme.sounds.toast.uploaded"))
-        },
-      )
+      const error = await onSlotChange(slot, file)
+      setPendingSlot((current) => (current === slot ? null : current))
+      setSlotError(slot, error && t(error))
+      if (!error) toast.success(t("manager:theme.sounds.toast.uploaded"))
     }
 
   // Test-play the resolved url (override or bundled default). Reuses one Audio

@@ -28,12 +28,16 @@ export function FlowerBattleFinalResults({
 }: FlowerBattleFinalResultsProps) {
   const headingId = useId()
   const { t } = useTranslation()
+  // Growth decides the battle, so a winner can have fewer points than a loser.
+  const isWinner = (teamId: string) =>
+    projection.winnerTeamIds?.includes(teamId) ?? false
   const teams = projection.teamStandings ?? []
   const rows =
     teams.length > 0
       ? [...teams]
           .sort(
             (left, right) =>
+              Number(isWinner(right.teamId)) - Number(isWinner(left.teamId)) ||
               right.points - left.points ||
               compareText(left.teamId, right.teamId),
           )
@@ -44,7 +48,7 @@ export function FlowerBattleFinalResults({
                 team.teamId.charAt(0).toUpperCase() + team.teamId.slice(1),
             }),
             points: team.points,
-            rank: index + 1,
+            rank: isWinner(team.teamId) ? 1 : index + 1,
           }))
       : [...projection.displayResults]
           .sort(

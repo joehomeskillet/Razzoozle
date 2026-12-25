@@ -161,10 +161,15 @@ it("does not take a refused sound for a refused theme save", async () => {
 
   await reply(EVENTS.MANAGER.THEME_ERROR, "errors:theme.invalidAudio")
   expect(input().disabled).toBe(false)
+  expect(sent(EVENTS.MANAGER.SET_THEME)).toHaveLength(0)
+  await act(async () => theme.handleSave())
   expect(sent(EVENTS.MANAGER.SET_THEME)).toHaveLength(1)
   await reply(EVENTS.MANAGER.SET_THEME_SUCCESS, { ...DEFAULT_THEME, appTitle: "Neu" })
   expect(toast.success).toHaveBeenCalledExactlyOnceWith(manager.theme.toast.saved)
-  expect(toast.error).not.toHaveBeenCalled()
+  expect(toast.error).toHaveBeenCalledExactlyOnceWith(
+    manager.media.uploading,
+    { id: "theme-sound-upload" },
+  )
 })
 
 it("puts the served file into the draft", async () => {
@@ -175,6 +180,24 @@ it("puts the served file into the draft", async () => {
   await reply(EVENTS.MANAGER.SOUND_UPLOADED, { slot, assetRef: "/theme/a.mp3" })
   expect(theme.draft.sounds[slot]).toBe("/theme/a.mp3")
   expect(input().disabled).toBe(false)
+})
+
+it("does not save a replaced audio path while its upload is pending", async () => {
+  const { upload } = await openTab()
+  const slot = SOUND_SLOTS[0]!
+  await act(async () => theme.preview({
+    ...theme.draft,
+    sounds: { ...theme.draft.sounds, [slot]: "/theme/old.mp3" },
+  }))
+  await upload()
+  await act(async () => theme.handleSave())
+  await reply(EVENTS.MANAGER.SOUND_UPLOADED, { slot, assetRef: "/theme/new.mp3" })
+
+  expect(sent(EVENTS.MANAGER.SET_THEME)).toEqual([])
+  await act(async () => theme.handleSave())
+  expect(sent(EVENTS.MANAGER.SET_THEME)).toEqual([
+    expect.objectContaining({ sounds: expect.objectContaining({ [slot]: "/theme/new.mp3" }) }),
+  ])
 })
 
 it.each([

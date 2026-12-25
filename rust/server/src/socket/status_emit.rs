@@ -203,7 +203,10 @@ fn post_reveal_resolution_allowed(game: &Game) -> bool {
     true
 }
 
-fn project_final_results(finished: &FinishedData) -> FinalResultsProjection {
+fn project_final_results(
+    finished: &FinishedData,
+    winner_team_ids: Option<Vec<String>>,
+) -> FinalResultsProjection {
     FinalResultsProjection {
         player_rank: finished.rank,
         display_results: finished
@@ -217,6 +220,7 @@ fn project_final_results(finished: &FinishedData) -> FinalResultsProjection {
             })
             .collect(),
         team_standings: finished.team_standings.clone(),
+        winner_team_ids,
     }
 }
 
@@ -229,7 +233,10 @@ fn cache_final_results(game: &mut Game) {
     let Some(GameStatus::Finished(finished)) = game.last_manager_game_status() else {
         return;
     };
-    game.final_results_projection = Some(project_final_results(&finished));
+    game.final_results_projection = Some(project_final_results(
+        &finished,
+        game.flower_battle_winner_team_ids.clone(),
+    ));
     game.terminal_view = Some(TerminalViewKind::FinalResults);
 }
 
@@ -302,6 +309,7 @@ pub(crate) fn build_player_finale_replay(
     if let Some(result) = private_result {
         projection.display_results = vec![result];
         projection.team_standings = None;
+        projection.winner_team_ids = None;
         match &mut transition.payload {
             ExperiencePayload::Classic => {}
             ExperiencePayload::Pyramid(payload) => payload.team_steps.clear(),
@@ -801,28 +809,30 @@ pub fn complete_manager_reconnect(
     join_room(socket, game_id.clone());
     join_room(socket, display_room);
 
-    let (status_name, status_data) = game.manager_reconnect_status();
-    let success_payload = if authoritative_status_allowed {
-        serde_json::json!({
-            "gameId": game_id,
-            "currentQuestion": {
-                "current": game.engine.current_question_index + 1,
-                "total": game.engine.quiz.questions.len(),
-            },
-            "status": { "name": status_name, "data": status_data },
-            "players": game.players,
-        })
+    let status = if authoritative_status_allowed {
+        let (name, data) = game.manager_reconnect_status();
+        serde_json::json!({ "name": name, "data": data })
+    } else if !status_must_exclude_display_room(game.selected_modes.experience_mode) {
+        // Keep the Classic display projection renderable after a PIN join.
+        let (name, mut data) = game.display_join_status();
+        if name == "SHOW_ROOM" {
+            data["totalPlayers"] = serde_json::json!(game.players.len());
+        }
+        serde_json::json!({ "name": name, "data": data })
     } else {
-        serde_json::json!({
-            "gameId": game_id,
-            "currentQuestion": {
-                "current": game.engine.current_question_index + 1,
-                "total": game.engine.quiz.questions.len(),
-            },
-            "status": { "name": status_name },
-            "players": game.players,
-        })
+        // Experience displays get their content-free game:experience replay.
+        let (name, _) = game.manager_reconnect_status();
+        serde_json::json!({ "name": name })
     };
+    let success_payload = serde_json::json!({
+        "gameId": game_id,
+        "currentQuestion": {
+            "current": game.engine.current_question_index + 1,
+            "total": game.engine.quiz.questions.len(),
+        },
+        "status": status,
+        "players": game.players,
+    });
     emit_reconnect_event(
         socket,
         constants::manager::SUCCESS_RECONNECT,

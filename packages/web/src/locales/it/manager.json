@@ -1015,6 +1015,8 @@
     },
     "aiKeys": {
       "title": "Provider di IA personalizzati",
+      "statusLoadFailed": "Impossibile caricare lo stato delle tue chiavi IA.",
+      "retryStatus": "Riprova",
       "description": "Configura la tua chiave API personale per la generazione di IA. Senza la tua chiave, verrà utilizzato il valore predefinito dell'istanza se disponibile. Una chiave archiviata non verrà mai visualizzata di nuovo.",
       "configured": "Chiave personalizzata configurata",
       "notConfigured": "Nessuna chiave personalizzata",
