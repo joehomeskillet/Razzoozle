@@ -178,11 +178,7 @@ async fn handle_powerup_vote_inner(
     };
 
     let Some(game_ref) = game_opt else {
-        tracing::warn!(
-            "submitPowerupVote denied: game not found (game={}, client_id={})",
-            game_id,
-            client_id
-        );
+        tracing::warn!("submitPowerupVote denied: reason=game_not_found");
         reply.denied("game_not_found");
         return;
     };
@@ -318,11 +314,7 @@ async fn handle_powerup_target_vote_inner(
     };
 
     let Some(game_ref) = game_opt else {
-        tracing::warn!(
-            "submitPowerupTargetVote denied: game not found (game={}, client_id={})",
-            game_id,
-            client_id
-        );
+        tracing::warn!("submitPowerupTargetVote denied: reason=game_not_found");
         reply.denied("game_not_found");
         return;
     };
@@ -788,5 +780,72 @@ mod tests {
     fn token_gate_allows_legacy_player_without_stored_token() {
         // Snapshot-restore pre-token era: stored None → allow any supplied.
         assert_eq!(powerup_vote_token_check(None, "anything"), Ok(()));
+    }
+
+    #[tokio::test]
+    async fn unknown_game_id_is_logged_as_a_fixed_reason() {
+        use crate::socket::test_support::{capture_logs, captured_logs};
+
+        let (client, io, socket, server) = PollingSocketClient::connect().await;
+        let quiz = QuizFixture::load().expect("fixture quiz loads");
+        let registry = GameRegistry::new(&None, quiz).await;
+        register_powerup_vote(
+            &socket,
+            HandlerCtx {
+                registry: Arc::new(RwLock::new(registry)),
+                io,
+                client_id: "tablet".into(),
+                db_pool: None,
+                session_token: None,
+                satellite_token: None,
+                user_cache: Arc::new(RwLock::new(None)),
+            },
+        );
+
+        capture_logs();
+        client
+            .emit(
+                constants::flower_battle::SUBMIT_POWERUP_VOTE,
+                json!({
+                    "gameId": "Zebrafink 482913",
+                    "optionIndex": 0,
+                    "playerToken": "token",
+                    "clientMessageId": "unknown-powerup",
+                }),
+            )
+            .await;
+        let events = client.poll_events().await;
+        assert_eq!(events[0].1["reason"], "game_not_found");
+        let logs = captured_logs();
+        assert!(
+            logs.lines()
+                .any(|line| line.ends_with("submitPowerupVote denied: reason=game_not_found")),
+            "{logs}"
+        );
+        assert!(!logs.contains("Zebrafink"), "{logs}");
+        assert!(!logs.contains("482913"), "{logs}");
+
+        capture_logs();
+        client
+            .emit(
+                constants::flower_battle::SUBMIT_POWERUP_TARGET_VOTE,
+                json!({
+                    "gameId": "synthetic-token",
+                    "targetTeamId": "blue",
+                    "playerToken": "token",
+                    "clientMessageId": "unknown-target",
+                }),
+            )
+            .await;
+        let events = client.poll_events().await;
+        assert_eq!(events[0].1["reason"], "game_not_found");
+        let logs = captured_logs();
+        assert!(
+            logs.lines().any(|line| line
+                .ends_with("submitPowerupTargetVote denied: reason=game_not_found")),
+            "{logs}"
+        );
+        assert!(!logs.contains("synthetic-token"), "{logs}");
+        server.abort();
     }
 }

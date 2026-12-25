@@ -68,11 +68,7 @@ async fn handle_select_confidence(
     };
 
     let Some(game_ref) = game_opt else {
-        tracing::warn!(
-            "selectConfidence denied: game not found (game={}, client_id={})",
-            game_id,
-            client_id
-        );
+        tracing::warn!("selectConfidence denied: reason=game_not_found");
         emit_denied(&socket, "errors:game.invalidAnswer");
         return;
     };
@@ -156,4 +152,53 @@ async fn handle_select_confidence(
         game.pyramid_confidence_votes.len()
     );
     maybe_advance_pyramid(&game);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{register_select_confidence, HandlerCtx};
+    use crate::socket::status_emit::tests::PollingSocketClient;
+    use crate::socket::test_support::{capture_logs, captured_logs};
+    use crate::state::{GameRegistry, QuizFixture};
+    use razzoozle_protocol::constants;
+    use std::sync::Arc;
+    use tokio::sync::RwLock;
+
+    #[tokio::test]
+    async fn unknown_game_id_is_logged_as_a_fixed_reason() {
+        let (client, io, socket, server) = PollingSocketClient::connect().await;
+        let quiz = QuizFixture::load().unwrap();
+        let registry = GameRegistry::new(&None, quiz).await;
+        register_select_confidence(
+            &socket,
+            HandlerCtx {
+                registry: Arc::new(RwLock::new(registry)),
+                io,
+                client_id: "tablet".into(),
+                db_pool: None,
+                session_token: None,
+                satellite_token: None,
+                user_cache: Arc::new(RwLock::new(None)),
+            },
+        );
+        capture_logs();
+        client
+            .emit(
+                constants::player::SELECT_CONFIDENCE,
+                serde_json::json!({
+                    "gameId": "Zebrafink 482913",
+                    "confidence": "low",
+                    "playerToken": "token",
+                }),
+            )
+            .await;
+        let events = client.poll_events().await;
+        assert_eq!(events[0].0, constants::game::ERROR_MESSAGE);
+        let logs = captured_logs();
+        let expected = "selectConfidence denied: reason=game_not_found";
+        assert!(logs.lines().any(|line| line.ends_with(expected)), "{logs}");
+        assert!(!logs.contains("Zebrafink"), "{logs}");
+        assert!(!logs.contains("482913"), "{logs}");
+        server.abort();
+    }
 }

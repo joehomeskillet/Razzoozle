@@ -436,12 +436,12 @@ mod tests {
             .find(|(event, _)| event == constants::manager::GAME_CREATED)
             .unwrap_or_else(|| panic!("game should be created: {events:?}"))
             .1;
+        let game_id = created["gameId"].as_str().unwrap();
         let pin = created["inviteCode"].as_str().unwrap();
         assert_eq!(pin.len(), 6);
         let logs = captured_logs();
-        assert!(logs.contains("Game created"), "{logs}");
-        assert!(logs.contains(created["gameId"].as_str().unwrap()), "{logs}");
-        assert!(!logs.contains(pin), "{logs}");
+        let expected = format!("Game created: gameId={game_id}");
+        assert!(logs.lines().any(|line| line.ends_with(&expected)), "{logs}");
         server.abort();
     }
 }

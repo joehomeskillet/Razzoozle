@@ -45,6 +45,10 @@ const LOG_CODES: &[&str] = &[
     "TypeError",
 ];
 
+fn log_client_id<S: serde::Serializer>(client_id: &str, serializer: S) -> Result<S::Ok, S::Error> {
+    serializer.serialize_str(&super::logs::log_device_ref(client_id))
+}
+
 /// Serializes free text as its fixed code, or as "other".
 fn log_code<S: serde::Serializer>(text: &str, serializer: S) -> Result<S::Ok, S::Error> {
     let text = text.trim_start_matches("Uncaught ");
@@ -60,6 +64,7 @@ fn log_code<S: serde::Serializer>(text: &str, serializer: S) -> Result<S::Ok, S:
 pub enum ClientEvent {
     #[serde(rename = "client-error")]
     ClientError {
+        #[serde(serialize_with = "log_client_id")]
         clientId: String,
         #[serde(serialize_with = "log_code")]
         message: String,
@@ -71,6 +76,7 @@ pub enum ClientEvent {
     },
     #[serde(rename = "join-failure")]
     JoinFailure {
+        #[serde(serialize_with = "log_client_id")]
         clientId: String,
         // Accepted and size-checked, but kept out of the log line.
         #[serde(skip_serializing)]
@@ -82,6 +88,7 @@ pub enum ClientEvent {
     },
     #[serde(rename = "socket-reconnect")]
     SocketReconnect {
+        #[serde(serialize_with = "log_client_id")]
         clientId: String,
         attempts: i32,
         #[serde(skip_serializing_if = "Option::is_none")]
@@ -89,6 +96,7 @@ pub enum ClientEvent {
     },
     #[serde(rename = "answer-latency")]
     AnswerLatency {
+        #[serde(serialize_with = "log_client_id")]
         clientId: String,
         latencyMs: i32,
         #[serde(skip_serializing_if = "Option::is_none")]
@@ -488,9 +496,10 @@ mod tests {
             ts: Some(1234567890),
         };
 
-        // Verify event serializes correctly
+        // The log line keeps a short device reference, not the raw client id.
         let serialized = serde_json::to_string(&event).expect("should serialize");
-        assert!(serialized.contains("test-client"));
+        assert!(!serialized.contains("test-client"));
+        assert!(serialized.contains(&crate::http::logs::log_device_ref("test-client")));
         assert!(serialized.contains("\"type\":\"answer-latency\""));
     }
 }

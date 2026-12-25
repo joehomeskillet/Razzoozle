@@ -1658,11 +1658,10 @@ async fn g1_duplicate_invite_code_does_not_overwrite_game() {
         other_code, code,
         "the later snapshot game kept the code and replaced the earlier one"
     );
-    assert!(logs.contains("snapshot invite code"), "{logs}");
-    assert!(
-        !logs.contains(&code) && !logs.contains(&other_code),
-        "{logs}"
+    let expected = format!(
+        "snapshot invite code already used by game {kept_id}; game {other_id} receives a new one"
     );
+    assert!(logs.lines().any(|line| line.ends_with(&expected)), "{logs}");
     assert_eq!(
         fresh
             .get_game_by_code(&code)
@@ -2903,7 +2902,7 @@ async fn test_evict_running_abandoned_game_with_stale_last_activity() {
     let mut registry = GameRegistry::new(&None, quiz.clone()).await;
     seed_quiz(&mut registry, "test-quiz", quiz);
 
-    let (game_id, invite_code, _) = registry
+    let (game_id, _, _) = registry
         .create_game(
             "manager-socket-dead".to_string(),
             Some("test-quiz".to_string()),
@@ -2944,8 +2943,19 @@ async fn test_evict_running_abandoned_game_with_stale_last_activity() {
         registry.get_game_by_id(&game_id).is_none(),
         "RUNNING game with dead manager and stale activity should be evicted"
     );
-    assert!(logs.contains("Evicting abandoned RUNNING game"), "{logs}");
-    assert!(!logs.contains(&invite_code), "{logs}");
+    let expected = format!(
+        "Evicting abandoned RUNNING game: gameId={game_id}, phase=SelectAnswer, \
+         manager_socket_id=manager-socket-dead, last_activity_ms=0, now_ms="
+    );
+    let line = logs
+        .lines()
+        .find(|line| line.contains(&expected))
+        .unwrap_or_else(|| panic!("{logs}"));
+    let stamp = line.split(&expected).nth(1).unwrap();
+    assert!(
+        !stamp.is_empty() && stamp.chars().all(|c| c.is_ascii_digit()),
+        "{line}"
+    );
 }
 
 #[tokio::test]
