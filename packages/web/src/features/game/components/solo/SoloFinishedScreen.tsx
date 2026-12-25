@@ -116,7 +116,7 @@ const FinishedScreen = ({
 
   return (
     <section className="relative flex h-dvh min-h-0 flex-col" style={{ "--game-fg": "var(--color-field-ink)" } as React.CSSProperties}>
-      <div className="relative z-10 flex flex-1 touch-pan-y flex-col items-center gap-6 overflow-y-auto px-4 py-10 *:shrink-0">
+      <div className="relative z-10 flex flex-1 touch-pan-y touch-pinch-zoom flex-col items-center gap-6 overflow-y-auto px-4 py-10 *:shrink-0">
         <motion.div
           initial={reduced ? { opacity: 0 } : { opacity: 0, scale: 0.9 }}
           animate={reduced ? { opacity: 1 } : { opacity: 1, scale: 1 }}

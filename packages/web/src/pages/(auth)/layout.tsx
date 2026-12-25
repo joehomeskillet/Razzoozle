@@ -51,7 +51,7 @@ const AuthLayout = () => {
   }, [])
 
   return (
-    <section ref={entry} className="entry flex flex-col overflow-y-auto touch-pan-y" data-login={manager || undefined}>
+    <section ref={entry} className="entry flex flex-col overflow-y-auto touch-pan-y touch-pinch-zoom" data-login={manager || undefined}>
       <header className="flex items-center justify-between">
         {manager ? (
           <a href="/"><ArrowLeft aria-hidden />{t("common:entry.back")}</a>

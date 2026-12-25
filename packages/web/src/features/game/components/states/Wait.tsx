@@ -94,7 +94,10 @@ const Wait = ({ data: { text, teamMode }, waitAnswer }: Props) => {
             <motion.div
               key="avatar-picker"
               ref={(card) => {
-                const style = card?.querySelector<HTMLButtonElement>('[role="group"] button[aria-pressed="true"]')
+                // After a photo upload no style is pressed: start at the first one.
+                const style =
+                  card?.querySelector<HTMLButtonElement>('[role="group"] button[aria-pressed="true"]') ??
+                  card?.querySelector<HTMLButtonElement>('[role="group"] button')
                 focusAvatarControl(style)
               }}
               onKeyDown={(event) => {

@@ -57,7 +57,7 @@ const NameScreen = ({ subject, hint, invalidName, onStart }: NameScreenProps) =>
   }
 
   return (
-    <section className="relative flex h-dvh touch-pan-y flex-col overflow-y-auto px-4 py-6">
+    <section className="relative flex h-dvh touch-pan-y touch-pinch-zoom flex-col overflow-y-auto px-4 py-6">
       <motion.div
         initial={reduced ? { opacity: 0 } : { opacity: 0, y: 24 }}
         animate={reduced ? { opacity: 1 } : { opacity: 1, y: 0 }}
