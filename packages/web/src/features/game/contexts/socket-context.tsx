@@ -178,9 +178,6 @@ class TimedWebSocket extends NodeWebSocket {
       this.off("close", clearHandshake)
     }
     const handshake = setTimeout(() => {
-      if (this.socket.transport === this) {
-        socketClient.io.opts.transports = pollingFirstTransports
-      }
       // Fail this transport so Engine.IO can try polling within the same connection.
       this.onError("websocket handshake timeout", undefined)
       this.close()
@@ -191,8 +188,6 @@ class TimedWebSocket extends NodeWebSocket {
     return super.doOpen()
   }
 }
-
-const pollingFirstTransports = [NodeXHR, TimedWebSocket]
 
 export const socketClient: TypedSocket = io("/", {
   path: socketPath,

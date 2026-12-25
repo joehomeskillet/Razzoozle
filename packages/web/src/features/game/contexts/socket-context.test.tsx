@@ -318,12 +318,15 @@ describe("socket transport", () => {
     const http = createServer()
     const attempts: (string | null)[] = []
     let acceptPolling = upgrade !== "retry"
+    let acceptWebSocket = upgrade === "allowed"
     const server = new Server(http, {
       path: "/_rust/socket.io/",
-      transports: upgrade === "allowed" ? ["websocket", "polling"] : ["polling"],
+      allowUpgrades: false,
       allowRequest(request: IncomingMessage, callback: (message: string | null, allowed: boolean) => void) {
         const transport = new URL(request.url ?? "", "http://localhost").searchParams.get("transport")
         attempts.push(transport)
+        // After the simulated network change, polling requests never get a response.
+        if (upgrade === "silent" && transport === "polling" && !acceptPolling) return
         callback(null, acceptPolling || transport === "websocket")
       },
     })
@@ -332,7 +335,13 @@ describe("socket transport", () => {
     })
     const stalled = new Set<Socket>()
     if (upgrade !== "allowed") {
-      http.on("upgrade", (_request, socket: Socket) => {
+      const [handleUpgrade] = http.listeners("upgrade")
+      http.removeAllListeners("upgrade")
+      http.on("upgrade", (request, socket: Socket, head) => {
+        if (acceptWebSocket) {
+          handleUpgrade.call(http, request, socket, head)
+          return
+        }
         attempts.push("websocket")
         if (upgrade === "rejected") socket.end("HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n")
         else stalled.add(socket)
@@ -373,15 +382,19 @@ describe("socket transport", () => {
       if (upgrade === "silent") {
         socketClient.disconnect()
         attempts.length = 0
+        acceptWebSocket = true
+        acceptPolling = false
         socketClient.connect()
         await vi.waitFor(() => expect(socketClient.connected).toBe(true), 3_000)
-        expect(attempts).toEqual(["polling"])
+        expect(attempts).toEqual(["websocket"])
+        expect(socketClient.io.engine.transport.name).toBe("websocket")
       }
     } finally {
       client?.disconnect()
       vi.unstubAllGlobals()
       vi.resetModules()
       for (const socket of stalled) socket.destroy()
+      http.closeAllConnections()
       await server.close()
     }
   })
