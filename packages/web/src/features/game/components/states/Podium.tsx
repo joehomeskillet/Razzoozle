@@ -583,7 +583,7 @@ const Podium = ({
               Behind the recap it would run unseen. */}
           <h2
             className={clsx(
-              "text-center text-3xl font-bold text-[color:var(--game-fg)] md:text-4xl lg:text-[clamp(3rem,6vh,6rem)]",
+              "max-w-full text-center text-3xl font-bold wrap-anywhere hyphens-auto text-[color:var(--game-fg)] md:text-4xl lg:text-[clamp(3rem,6vh,6rem)]",
               !revisited && !recapPending && "anim-show",
             )}
           >
