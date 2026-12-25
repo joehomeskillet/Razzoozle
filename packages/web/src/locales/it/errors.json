@@ -44,6 +44,8 @@
     "submitNetworkMessage": "Il tuo invio non è arrivato. Controlla la connessione e riprova.",
     "submitRetry": "Invia di nuovo",
     "submitDiscard": "Scarta l'invio",
+    "submitDiscardConfirmTitle": "Scartare questo invio?",
+    "submitDiscardConfirmMessage": "L'invio salvato su questo dispositivo andrà perso.",
     "invalidPayload": "I dati della partita non sono validi.",
     "noScoredQuestions": "Questo quiz non contiene domande con punteggio."
   },
@@ -188,6 +190,7 @@
     "invalidAppTitle": "Il titolo dell’app deve contenere al massimo 40 caratteri.",
     "imageTooLarge": "L'immagine è troppo grande (max 8 MB)",
     "uploadFailed": "Impossibile caricare l'immagine",
+    "uploadInterrupted": "La connessione si è interrotta prima della conferma. Carica di nuovo l'immagine.",
     "saveFailed": "Impossibile salvare il design",
     "audioTooLarge": "Il file audio è troppo grande (max 4 MB)",
     "audioPlaybackFailed": "Impossibile riprodurre questo suono",

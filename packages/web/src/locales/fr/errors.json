@@ -44,6 +44,8 @@
     "submitNetworkMessage": "Ton envoi n'est pas arrivé. Vérifie ta connexion et réessaie.",
     "submitRetry": "Renvoyer",
     "submitDiscard": "Abandonner l’envoi",
+    "submitDiscardConfirmTitle": "Abandonner cet envoi ?",
+    "submitDiscardConfirmMessage": "L’envoi enregistré sur cet appareil sera perdu.",
     "invalidPayload": "Les données de la partie sont invalides.",
     "noScoredQuestions": "Ce quiz ne contient aucune question comptant pour le score."
   },
@@ -188,6 +190,7 @@
     "invalidAppTitle": "Le titre de l’application doit contenir au maximum 40 caractères.",
     "imageTooLarge": "L'image est trop volumineuse (max. 8 Mo)",
     "uploadFailed": "Échec de l'envoi de l'image",
+    "uploadInterrupted": "La connexion a été interrompue avant la confirmation. Envoie de nouveau l'image.",
     "saveFailed": "Impossible d’enregistrer le design",
     "audioTooLarge": "Le fichier audio est trop volumineux (max. 4 Mo)",
     "audioPlaybackFailed": "Impossible de lire ce son",

@@ -49,6 +49,8 @@
     "submitNetworkMessage": "你的提交没有送达。请检查网络连接后再试一次。",
     "submitRetry": "重新发送",
     "submitDiscard": "丢弃提交",
+    "submitDiscardConfirmTitle": "丢弃这次提交？",
+    "submitDiscardConfirmMessage": "保存在此设备上的提交会丢失。",
     "invalidPayload": "游戏数据无效。",
     "noScoredQuestions": "此测验没有计分题目。"
   },
@@ -193,6 +195,7 @@
     "invalidAppTitle": "应用标题最多可包含 40 个字符。",
     "imageTooLarge": "图片太大（最大 8 MB）",
     "uploadFailed": "图片上传失败",
+    "uploadInterrupted": "图片确认前连接已中断。请重新上传图片。",
     "saveFailed": "无法保存设计",
     "audioTooLarge": "音频文件太大（最大 4 MB）",
     "audioPlaybackFailed": "无法播放该声音",

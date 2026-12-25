@@ -1,0 +1,216 @@
+import type { SoloQuestion } from "@razzoozle/common/types/game"
+import { createRoot, type Root } from "react-dom/client"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import {
+  createDomDocument,
+  flushAct,
+  type DomElement,
+} from "@razzoozle/web/experiences/shared/test-utils/dom-shim"
+import SoloAnswers from "./SoloAnswers"
+
+const submitAnswer = vi.hoisted(() => vi.fn())
+const stopMusic = vi.hoisted(() => vi.fn())
+
+vi.mock("@razzoozle/web/features/game/stores/solo", () => ({
+  useSoloStore: () => ({
+    submitAnswer,
+    lastResult: null,
+    phase: "answering",
+  }),
+}))
+
+vi.mock("use-sound", () => ({
+  default: () => [vi.fn(), { stop: stopMusic }],
+}))
+
+vi.mock("react-i18next", () => ({
+  useTranslation: () => ({
+    t: (key: string, opts?: { defaultValue?: string }) => opts?.defaultValue ?? key,
+  }),
+}))
+
+vi.mock("../answers/imageContain", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../answers/imageContain")>()
+  return {
+    ...actual,
+    useObjectContainBox: () => ({
+      content: { x: 0, y: 0, width: 200, height: 100 },
+      frame: { width: 200, height: 100 },
+      ready: true,
+      measure: () => {},
+    }),
+  }
+})
+
+const fillBlank = {
+  question: "The sky is blue.",
+  type: "fill-blank",
+  time: 5,
+  cooldown: 0,
+  slots: [{ options: ["blue", "green"] }],
+  segments: ["The sky is ", "."],
+} as SoloQuestion
+
+const dropPin = {
+  question: "Pin the city.",
+  type: "drop-pin",
+  time: 5,
+  cooldown: 0,
+  media: { url: "/map.png" },
+} as SoloQuestion
+
+let container: DomElement
+let root: Root
+
+function reactProps(element: DomElement): Record<string, unknown> | undefined {
+  const key = Object.keys(element).find((name) => name.startsWith("__reactProps$"))
+  return key ? (Reflect.get(element, key) as Record<string, unknown>) : undefined
+}
+
+function findElement(
+  element: DomElement,
+  matches: (element: DomElement) => boolean,
+): DomElement | undefined {
+  if (matches(element)) return element
+  for (const child of element.children) {
+    if (!child || typeof child !== "object" || !("tagName" in child)) continue
+    const found = findElement(child as DomElement, matches)
+    if (found) return found
+  }
+  return undefined
+}
+
+function byTestId(testId: string): DomElement {
+  const element = findElement(container, (node) => node.getAttribute("data-testid") === testId)
+  expect(element, testId).toBeDefined()
+  return element!
+}
+
+beforeEach(() => {
+  submitAnswer.mockReset()
+  stopMusic.mockReset()
+  vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] })
+  const document = createDomDocument()
+  const createElement = document.createElement.bind(document)
+  document.createElement = (tag: string) => {
+    const element = createElement(tag)
+    if (tag === "select") Object.assign(element, { options: [] })
+    Object.assign(element, {
+      querySelector: () => null,
+      getBoundingClientRect: () => ({
+        width: 0,
+        height: 0,
+        top: 0,
+        left: 0,
+        right: 0,
+        bottom: 0,
+        x: 0,
+        y: 0,
+        toJSON() {},
+      }),
+      focus() {},
+    })
+    return element
+  }
+  Object.assign(document, {
+    createElementNS: (_namespace: string, tag: string) => document.createElement(tag),
+    createTextNode(text: string) {
+      return {
+        nodeType: 3,
+        nodeName: "#text",
+        nodeValue: text,
+        data: text,
+        parentNode: null as { removeChild?: (child: unknown) => void } | null,
+        ownerDocument: document,
+        remove() {
+          this.parentNode?.removeChild?.(this)
+        },
+      }
+    },
+    head: document.createElement("head"),
+    documentElement: document.createElement("html"),
+  })
+  Object.assign(document.defaultView, {
+    matchMedia: () => ({
+      matches: false,
+      addEventListener() {},
+      removeEventListener() {},
+      addListener() {},
+      removeListener() {},
+    }),
+    getComputedStyle: () => ({ getPropertyValue: () => "" }),
+    localStorage: { getItem: () => null, setItem: () => {} },
+  })
+  vi.stubGlobal("document", document)
+  vi.stubGlobal("window", document.defaultView)
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true)
+  vi.stubGlobal("localStorage", { getItem: () => null, setItem: () => {} })
+  container = document.createElement("div")
+  root = createRoot(container as unknown as HTMLElement)
+})
+
+afterEach(async () => {
+  await flushAct(() => root.unmount())
+  vi.useRealTimers()
+  vi.unstubAllGlobals()
+})
+
+async function lockAnswer(prepare: () => void, submitTestId: string) {
+  await flushAct(prepare)
+  await flushAct(() => {
+    const onClick = reactProps(byTestId(submitTestId))?.onClick as (() => void) | undefined
+    onClick?.()
+  })
+}
+
+describe("SoloAnswers locks drop-pin and slot answers", () => {
+  it("stops the timer, the music and a second slot submit", async () => {
+    await flushAct(() => {
+      root.render(<SoloAnswers quizzId="quiz" question={fillBlank} />)
+    })
+    await lockAnswer(() => {
+      const onChange = reactProps(byTestId("solo-slot-select-0"))?.onChange as
+        | ((event: { target: { value: string } }) => void)
+        | undefined
+      onChange?.({ target: { value: "0" } })
+    }, "solo-slot-submit")
+
+    expect(submitAnswer).toHaveBeenCalledTimes(1)
+    expect(reactProps(byTestId("solo-slot-submit"))?.disabled).toBe(true)
+    expect(stopMusic).toHaveBeenCalled()
+
+    await flushAct(() => {
+      const onClick = reactProps(byTestId("solo-slot-submit"))?.onClick as (() => void) | undefined
+      onClick?.()
+    })
+    await flushAct(async () => {
+      await vi.advanceTimersByTimeAsync(5_000)
+    })
+
+    expect(submitAnswer).toHaveBeenCalledTimes(1)
+  })
+
+  it("stops the timer, the music and a second pin submit", async () => {
+    await flushAct(() => {
+      root.render(<SoloAnswers quizzId="quiz" question={dropPin} />)
+    })
+    await lockAnswer(() => {
+      const onClick = reactProps(byTestId("solo-hotspot-moveUp"))?.onClick as (() => void) | undefined
+      onClick?.()
+    }, "solo-hotspot-submit")
+
+    expect(submitAnswer).toHaveBeenCalledTimes(1)
+    expect(reactProps(byTestId("solo-hotspot-submit"))?.disabled).toBe(true)
+    expect(stopMusic).toHaveBeenCalled()
+
+    await flushAct(() => {
+      const onClick = reactProps(byTestId("solo-hotspot-submit"))?.onClick as (() => void) | undefined
+      onClick?.()
+    })
+    await flushAct(async () => {
+      await vi.advanceTimersByTimeAsync(5_000)
+    })
+
+    expect(submitAnswer).toHaveBeenCalledTimes(1)
+  })
+})

@@ -54,13 +54,6 @@ const POWERUP_DEFAULTS: Record<PowerupType, string> = {
   locust_swarm: "Heuschrecken",
 }
 
-const TEAM_DEFAULTS: Record<string, string> = {
-  red: "Team Rot",
-  blue: "Team Blau",
-  green: "Team Grün",
-  yellow: "Team Gelb",
-}
-
 /**
  * Schedule a deterministic dismiss after EVENT_BUBBLE_VISIBLE_MS. Exported so
  * the timer contract (visible window + cancellation) is testable in isolation
@@ -124,8 +117,8 @@ export function FlowerEventBubble({ event, onDismiss }: FlowerEventBubbleProps) 
   if (!event) return null
 
   const powerup = resolvePowerupType(event.powerupType)
-  const teamName = t(`flowerBattle.powerupVote.teamNames.${event.teamId}`, {
-    defaultValue: TEAM_DEFAULTS[event.teamId] ?? event.teamId,
+  const teamName = t(`flowerBattle.teams.${event.teamId}`, {
+    defaultValue: event.teamId,
   })
   const powerupName = t(POWERUP_I18N_NAME_KEYS[powerup], {
     defaultValue: POWERUP_DEFAULTS[powerup],
