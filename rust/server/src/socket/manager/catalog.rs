@@ -10,18 +10,41 @@ use super::quizz::valid_request_id;
 use crate::db;
 use razzoozle_protocol::constants;
 use socketioxide::extract::{Data, SocketRef, TryData};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 use tokio::sync::Mutex;
 
+#[cfg(test)]
+use std::sync::atomic::AtomicBool;
+#[cfg(test)]
+use std::sync::Mutex as StdMutex;
+
 const CATALOG_SOURCES: &[&str] = &["manual", "submission", "editor", "ai"];
+
+struct CatalogFilter {
+    scope: Arc<Mutex<&'static str>>,
+    /// Latest scoped list. An older task must not emit or replace the filter.
+    list_ticket: AtomicU64,
+}
 
 pub fn register(socket: &SocketRef, ctx: HandlerCtx) {
     // Serialize requests for this list through mutation and refresh.
-    let scope = Arc::new(Mutex::new("all"));
-    register_catalog_list(socket, ctx.clone(), scope.clone());
+    let filter = Arc::new(CatalogFilter {
+        scope: Arc::new(Mutex::new("all")),
+        list_ticket: AtomicU64::new(0),
+    });
+    let scope = filter.scope.clone();
+    register_catalog_list(socket, ctx.clone(), filter);
     register_catalog_add(socket, ctx.clone(), scope.clone());
     register_catalog_update(socket, ctx.clone(), scope.clone());
-    register_catalog_delete(socket, ctx.clone(), scope);
+    register_catalog_delete(socket, ctx, scope);
+}
+
+fn ticket_is_stale(filter: &CatalogFilter, ticket: Option<u64>) -> bool {
+    match ticket {
+        Some(ticket) => filter.list_ticket.load(Ordering::Acquire) != ticket + 1,
+        None => false,
+    }
 }
 
 fn validate_tags(tags: &serde_json::Value) -> Result<(), &'static str> {
@@ -110,17 +133,29 @@ async fn reply_to_delete(
     }
 }
 
-fn register_catalog_list(socket: &SocketRef, ctx: HandlerCtx, scope: Arc<Mutex<&'static str>>) {
+fn register_catalog_list(socket: &SocketRef, ctx: HandlerCtx, filter: Arc<CatalogFilter>) {
     socket.on(constants::catalog::LIST, {
         let ctx = ctx.clone();
 
         // TryData runs when the client emits no payload. Data<Option<Value>> does not.
         move |socket: SocketRef, TryData(payload): TryData<serde_json::Value>| {
             let ctx = ctx.clone();
-            let scope = scope.clone();
+            let filter = filter.clone();
+            // Count before the task starts. The scope mutex is taken only inside it,
+            // so a later list can pass an earlier one that has not locked yet.
+            let ticket = payload
+                .as_ref()
+                .ok()
+                .and_then(super::list_scope)
+                .map(|_| filter.list_ticket.fetch_add(1, Ordering::AcqRel));
 
             tokio::spawn(async move {
-                let mut scope = scope.lock().await;
+                let _finished = ListFinished::arm(&socket);
+                hold_first_catalog_list(&socket).await;
+                let mut scope = filter.scope.lock().await;
+                if ticket_is_stale(&filter, ticket) {
+                    return;
+                }
                 // Auth-gate
                 let user = match ctx.require_user().await {
                     Some(user) => user,
@@ -131,6 +166,9 @@ fn register_catalog_list(socket: &SocketRef, ctx: HandlerCtx, scope: Arc<Mutex<&
                         return;
                     }
                 };
+                if ticket_is_stale(&filter, ticket) {
+                    return;
+                }
                 let me = if user.role == "admin" {
                     None
                 } else {
@@ -139,11 +177,19 @@ fn register_catalog_list(socket: &SocketRef, ctx: HandlerCtx, scope: Arc<Mutex<&
 
                 // Picker requests without a scope leave the manager filter intact.
                 let requested_scope = payload.as_ref().ok().and_then(super::list_scope);
+                let catalog =
+                    db::get_catalog(&ctx.db_pool, me, user.user_id, requested_scope).await;
+                if ticket_is_stale(&filter, ticket) {
+                    return;
+                }
                 if let Some(requested) = requested_scope {
                     *scope = requested;
                 }
-
-                send_catalog(&socket, &ctx.db_pool, me, user.user_id, requested_scope).await;
+                match catalog {
+                    Ok(catalog) => socket.emit(constants::catalog::DATA, &catalog).ok(),
+                    Err(error) => socket.emit(constants::catalog::ERROR, &error).ok(),
+                };
+                note_catalog_list(&socket, requested_scope);
             });
         }
     });
@@ -404,6 +450,100 @@ pub(super) async fn add_catalog_entry_from_payload(
 }
 
 #[cfg(test)]
+#[derive(Clone)]
+struct CatalogListHold {
+    arm: Arc<AtomicBool>,
+    entered: Arc<AtomicBool>,
+    release: Arc<tokio::sync::Notify>,
+    applied: Arc<StdMutex<Vec<&'static str>>>,
+    finished: Arc<AtomicU64>,
+    replies: Arc<AtomicU64>,
+}
+
+#[cfg(test)]
+impl CatalogListHold {
+    fn armed() -> Self {
+        Self {
+            arm: Arc::new(AtomicBool::new(true)),
+            entered: Arc::new(AtomicBool::new(false)),
+            release: Arc::new(tokio::sync::Notify::new()),
+            applied: Arc::new(StdMutex::new(Vec::new())),
+            finished: Arc::new(AtomicU64::new(0)),
+            replies: Arc::new(AtomicU64::new(0)),
+        }
+    }
+}
+
+#[cfg(test)]
+struct ListFinished(Option<Arc<AtomicU64>>);
+
+#[cfg(test)]
+impl ListFinished {
+    fn arm(socket: &SocketRef) -> Self {
+        Self(
+            socket
+                .extensions
+                .get::<CatalogListHold>()
+                .map(|hold| hold.finished.clone()),
+        )
+    }
+}
+
+#[cfg(test)]
+impl Drop for ListFinished {
+    fn drop(&mut self) {
+        if let Some(finished) = &self.0 {
+            finished.fetch_add(1, Ordering::Release);
+        }
+    }
+}
+
+#[cfg(not(test))]
+struct ListFinished;
+
+#[cfg(not(test))]
+impl ListFinished {
+    fn arm(_socket: &SocketRef) -> Self {
+        Self
+    }
+}
+
+async fn hold_first_catalog_list(socket: &SocketRef) {
+    #[cfg(test)]
+    {
+        let Some(hold) = socket.extensions.get::<CatalogListHold>() else {
+            return;
+        };
+        if !hold.arm.swap(false, Ordering::AcqRel) {
+            return;
+        }
+        hold.entered.store(true, Ordering::Release);
+        hold.release.notified().await;
+    }
+    #[cfg(not(test))]
+    {
+        let _ = socket;
+    }
+}
+
+fn note_catalog_list(socket: &SocketRef, requested: Option<&'static str>) {
+    #[cfg(test)]
+    if let Some(hold) = socket.extensions.get::<CatalogListHold>() {
+        hold.replies.fetch_add(1, Ordering::Release);
+        if let Some(scope) = requested {
+            hold.applied
+                .lock()
+                .unwrap_or_else(|err| err.into_inner())
+                .push(scope);
+        }
+    }
+    #[cfg(not(test))]
+    {
+        let _ = (socket, requested);
+    }
+}
+
+#[cfg(test)]
 mod tests {
     use super::{add_catalog_entry_from_payload, catalog_add_success};
     use serde_json::{json, Value};
@@ -551,6 +691,71 @@ mod tests {
             add_catalog_entry_from_payload(&None, &payload, 1).await,
             Err("errors:catalog.invalid".into())
         );
+    }
+
+    #[tokio::test]
+    async fn stale_catalog_filter_does_not_replace_the_newer_scope() {
+        use crate::socket::test_support::{connect_with_role, empty_registry, AbortOnDrop};
+        use razzoozle_protocol::constants;
+        use std::sync::atomic::Ordering;
+        use std::time::Duration;
+
+        let registry = empty_registry().await;
+        let (client, socket, ctx, server) = connect_with_role(5, "user", "rr5", registry).await;
+        let _server = AbortOnDrop(server);
+        super::register(&socket, ctx);
+        let hold = super::CatalogListHold::armed();
+        socket.extensions.insert(hold.clone());
+
+        client
+            .emit(constants::catalog::LIST, json!({"scope": "own"}))
+            .await;
+        for _ in 0..100 {
+            if hold.entered.load(Ordering::Acquire) {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        assert!(
+            hold.entered.load(Ordering::Acquire),
+            "first list did not reach the gate"
+        );
+
+        client.emit(constants::catalog::LIST, json!({})).await;
+        client
+            .emit(constants::catalog::LIST, json!({"scope": "global"}))
+            .await;
+        let mut applied = Vec::new();
+        for _ in 0..100 {
+            applied = hold
+                .applied
+                .lock()
+                .unwrap_or_else(|err| err.into_inner())
+                .clone();
+            if hold.replies.load(Ordering::Acquire) >= 2 && applied.as_slice() == ["global"] {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        assert_eq!(applied, ["global"]);
+        assert_eq!(hold.replies.load(Ordering::Acquire), 2);
+
+        hold.release.notify_one();
+        for _ in 0..100 {
+            if hold.finished.load(Ordering::Acquire) >= 3 {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        assert!(hold.finished.load(Ordering::Acquire) >= 3);
+        assert_eq!(
+            hold.applied
+                .lock()
+                .unwrap_or_else(|err| err.into_inner())
+                .as_slice(),
+            ["global"]
+        );
+        assert_eq!(hold.replies.load(Ordering::Acquire), 2);
     }
 
     #[test]
