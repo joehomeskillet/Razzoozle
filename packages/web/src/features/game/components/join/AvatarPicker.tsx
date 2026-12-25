@@ -15,10 +15,6 @@ import { useRef, useState } from "react"
 import toast from "react-hot-toast"
 import { useTranslation } from "react-i18next"
 
-interface Props {
-  onDone?: () => void
-}
-
 // Compact style-bar icons (visual emphasis; labels stay in i18n for a11y).
 const STYLE_ICONS: Record<AvatarStyle, ReactNode> = {
   bottts: <Bot className="size-5" aria-hidden="true" />,
@@ -52,7 +48,7 @@ const makeSeed = (username: string, counter: number): string => {
 // value when they drift. Deriving the preview from the store (instead of a local
 // useState seeded once at mount) means the preview self-heals with that
 // reconciliation, so preview === store === lobby roster at all times.
-const AvatarPicker = ({ onDone }: Props) => {
+const AvatarPicker = () => {
   const { socket } = useSocket()
   const { player, setAvatar } = usePlayerStore()
   const username = player?.username ?? ""
@@ -78,7 +74,7 @@ const AvatarPicker = ({ onDone }: Props) => {
   // preview reads straight from it) and broadcast to the server so the lobby
   // updates live. This deliberately does NOT close the picker — the player keeps
   // tweaking (style / re-roll / upload) until they explicitly tap "Fertig"
-  // (onDone).
+  // (the action row in Wait.tsx).
   const choose = (value: string) => {
     setAvatar(value)
     // Typed socket maps SET_AVATAR payload to `unknown`; server validates.
@@ -263,23 +259,6 @@ const AvatarPicker = ({ onDone }: Props) => {
       >
         {status?.message ?? t("game:avatar.uploadHint")}
       </p>
-
-      {onDone && (
-        <div
-          data-testid="answer-actions"
-          // Negative margins cancel the padding: the bar adds no height of its own.
-          className="sticky bottom-0 z-10 -my-2 flex w-full justify-center bg-[var(--surface)] py-2"
-        >
-          <Button
-            variant="primary"
-            size="sm"
-            onClick={() => onDone()}
-            className="h-auto min-h-11 w-full max-w-xs"
-          >
-            {t("game:avatar.done")}
-          </Button>
-        </div>
-      )}
     </div>
   )
 }

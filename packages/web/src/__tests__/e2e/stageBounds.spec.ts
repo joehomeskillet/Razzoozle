@@ -751,3 +751,43 @@ test("avatar picker shows the upload hint on a 375x667 phone", async ({ page }) 
   await done.click()
   await expect(done).toBeHidden()
 })
+
+for (const viewport of PLAYER_VIEWPORTS) {
+  const size = `${viewport.width}x${viewport.height}`
+
+  for (const teamMode of [false, true]) {
+    const mode = teamMode ? "team" : "single"
+
+    test(`avatar done row sits on the name bar at ${size} (${mode})`, async ({ page }) => {
+      await openStage(page, viewport, {
+        status: "WAIT",
+        data: { text: "game:waitingForPlayers", teamMode },
+      })
+      const row = page.getByTestId("answer-actions")
+      const done = row.getByRole("button")
+      const footer = page.getByTestId("player-footer")
+      const scroller = page.locator("[aria-disabled=false]")
+      await expect(done).toBeVisible()
+
+      const overflow = await scroller.evaluate((el) => el.scrollHeight - el.clientHeight)
+      if (viewport.height <= 844) expect(overflow).toBeGreaterThan(0)
+
+      // Before and after scrolling: no strip of content between row and name bar.
+      for (const [place, top] of [["top", 0], ["end", overflow]] as const) {
+        await scroller.evaluate((el, y) => el.scrollTo(0, y), top)
+        await shoot(page, `gk09/avatar-${mode}-${place}-${size}`)
+        const gap = (await box(footer)).y - (await box(row)).bottom
+        if (overflow > 0) expect(Math.abs(gap)).toBeLessThanOrEqual(1)
+        else expect(gap).toBeGreaterThanOrEqual(0)
+        expect(await hiddenEdges(done)).toEqual([])
+      }
+
+      // A click without auto-scroll, straight from the top position.
+      await scroller.evaluate((el) => el.scrollTo(0, 0))
+      const target = await box(done)
+      await page.mouse.click(target.x + target.width / 2, target.y + target.height / 2)
+      await expect(done).toBeHidden()
+      await expect(page.getByRole("button", { name: deGame.avatar.change })).toBeVisible()
+    })
+  }
+}

@@ -100,7 +100,7 @@ const Wait = ({ data: { text, teamMode } }: Props) => {
               transition={reveal.spring}
               className="mt-8 w-full max-w-md rounded-xl bg-white p-4 shadow-lg"
             >
-              <AvatarPicker onDone={() => setShowPicker(false)} />
+              <AvatarPicker />
             </motion.div>
           ) : (
             <motion.div
@@ -225,6 +225,26 @@ const Wait = ({ data: { text, teamMode } }: Props) => {
           {t(text)}
         </motion.h2>
       </div>
+
+      {/* Last child of the screen, not of the avatar card: a sticky row stops at
+          the end of its parent, so inside the card it left the name bar as soon
+          as the card ended. -mb-4 cancels GameWrapper's bottom pad, which keeps
+          the row on the name bar at the end of the scroll too. */}
+      {isLobby && showPicker && (
+        <div
+          data-testid="answer-actions"
+          className="sticky bottom-0 z-10 -mx-4 mt-4 -mb-4 flex justify-center self-stretch bg-field-cream px-4 py-2"
+        >
+          <Button
+            variant="primary"
+            size="sm"
+            onClick={() => setShowPicker(false)}
+            className="h-auto min-h-11 w-full max-w-xs"
+          >
+            {t("game:avatar.done")}
+          </Button>
+        </div>
+      )}
     </section>
   )
 }
