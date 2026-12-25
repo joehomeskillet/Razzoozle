@@ -3,7 +3,6 @@
   "addQuestion": "Aggiungi domanda",
   "answersCountSuffix": " risposte",
   "deleteQuestion": "Elimina domanda",
-  "noQuestionYet": "Nessuna domanda ancora",
   "question": {
     "removeOption": "Rimuovi opzione",
     "addMediaHint": "Aggiungi un'immagine, video o audio alla tua domanda",
@@ -60,6 +59,7 @@
   "slideLabel": "Diapositiva {{index}}",
   "reorderSlideLabel": "Sposta la diapositiva {{index}}",
   "type": {
+    "unknown": "Tipo di domanda sconosciuto",
     "choice": "Scelta",
     "boolean": "Vero / Falso",
     "slider": "Slider (numero)",
@@ -234,7 +234,7 @@
     "slideError": "Diapositiva {{index}}: {{message}}",
     "restoreDraft": "Ripristina",
     "conflictTitle": "Il quiz è stato modificato altrove",
-    "conflictDescription": "Ricarica l’ultima versione o sovrascrivila con le tue modifiche.",
+    "conflictDescription": "«Ricarica» elimina le tue modifiche non salvate. «Sovrascrivi comunque» sostituisce la versione salvata.",
     "reload": "Ricarica",
     "overwrite": "Sovrascrivi comunque",
     "testDirty": "La prova apre la versione salvata. Salva prima per provare le modifiche.",

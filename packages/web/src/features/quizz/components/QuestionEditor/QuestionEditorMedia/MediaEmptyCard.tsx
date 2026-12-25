@@ -27,6 +27,8 @@ interface MediaEmptyCardProps {
   mediaUrl: string
   /** Translation key; set while the typed URL is rejected. */
   urlError?: string
+  /** The question cannot be saved without an image. */
+  imageRequired: boolean
   urlInputRef: RefObject<HTMLInputElement | null>
   isManager: boolean
   /** A media request is running, possibly for another question. */
@@ -48,6 +50,7 @@ interface MediaEmptyCardProps {
 const MediaEmptyCard = ({
   mediaUrl,
   urlError,
+  imageRequired,
   urlInputRef,
   isManager,
   busy,
@@ -66,6 +69,8 @@ const MediaEmptyCard = ({
 }: MediaEmptyCardProps) => {
   const { t } = useTranslation("quizz")
   const urlErrorId = useId()
+  const requiredId = useId()
+  const description = [urlError && urlErrorId, imageRequired && requiredId].filter(Boolean).join(" ")
 
   return (
     <Card className="my-auto flex max-h-150 w-full max-w-xl flex-1 flex-col items-center justify-center gap-2 overflow-y-auto border-0 shadow-none">
@@ -75,12 +80,13 @@ const MediaEmptyCard = ({
       </p>
       <Input
         ref={urlInputRef}
+        data-testid="media-url-input"
         variant="sm"
         className="min-h-11 w-full max-w-md shrink-0"
         placeholder={t("quizz:question.mediaUrlPlaceholder")}
         aria-label={t("quizz:question.mediaUrlPlaceholder")}
-        aria-invalid={urlError ? true : undefined}
-        aria-describedby={urlError ? urlErrorId : undefined}
+        aria-invalid={urlError || imageRequired ? true : undefined}
+        aria-describedby={description || undefined}
         value={mediaUrl}
         onChange={handleChangeMedia}
       />
@@ -92,12 +98,16 @@ const MediaEmptyCard = ({
         >
           {t(urlError)}
         </p>
-      ) : (
-        mediaUrl.trim() && (
-          <p role="status" className="text-sm text-[var(--ink-medium)]">
-            {t("quizz:question.media.chooseTypeHint")}
-          </p>
-        )
+      ) : null}
+      {imageRequired && (
+        <p id={requiredId} className="text-sm text-status-offline-text">
+          {t("errors:quizz.dropPinMediaRequired")}
+        </p>
+      )}
+      {!urlError && mediaUrl.trim() && (
+        <p role="status" className="text-sm text-[var(--ink-medium)]">
+          {t("quizz:question.media.chooseTypeHint")}
+        </p>
       )}
       <div className="flex flex-wrap justify-center gap-2">
         <Button

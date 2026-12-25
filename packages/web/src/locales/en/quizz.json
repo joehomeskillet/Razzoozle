@@ -5,7 +5,6 @@
   "answersCountSuffix": " answers",
   "deleteQuestion": "Delete question",
   "markAnswerCorrectLabel": "Mark answer {{label}} correct",
-  "noQuestionYet": "No question yet",
   "question": {
     "removeOption": "Remove option",
     "addMediaHint": "Add an image, video or audio to your question",
@@ -68,6 +67,7 @@
   "subjectInputLabel": "Quiz title",
   "titleQuizzPlaceholder": "Quiz title...",
   "type": {
+    "unknown": "Unknown question type",
     "choice": "Choice",
     "boolean": "True / False",
     "slider": "Slider (number)",
@@ -234,7 +234,7 @@
     "slideError": "Slide {{index}}: {{message}}",
     "restoreDraft": "Restore",
     "conflictTitle": "This quiz was changed elsewhere",
-    "conflictDescription": "Reload the latest version or overwrite it with your changes.",
+    "conflictDescription": "“Reload” discards your unsaved changes. “Overwrite anyway” replaces the saved version.",
     "reload": "Reload",
     "overwrite": "Overwrite anyway",
     "testDirty": "Test play opens the saved version. Save first to test your changes.",

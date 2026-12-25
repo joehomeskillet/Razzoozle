@@ -17,7 +17,9 @@ import {
   setupDom,
 } from "@razzoozle/web/features/quizz/components/__tests__/editorHarness"
 import { buildTypePatch } from "@razzoozle/web/features/quizz/questionTypeTransition"
+import { QuizzEditorProvider } from "@razzoozle/web/features/quizz/contexts/quizz-editor-context"
 import type { PropsWithChildren, ReactNode } from "react"
+import { renderToStaticMarkup } from "react-dom/server"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import QuestionEditor from "."
@@ -91,6 +93,16 @@ const typeInto = (placeholder: string, value: string) =>
 
 beforeEach(setupDom)
 afterEach(cleanup)
+
+it("leaves the main landmark to the page around it", () => {
+  const html = renderToStaticMarkup(
+    <QuizzEditorProvider>
+      <QuestionEditor />
+    </QuizzEditorProvider>,
+  )
+  expect(html).toContain("quizz:question.inputLabel")
+  expect(html).not.toContain("<main")
+})
 
 it("staggers only the opening slide and fades the next answer block immediately", () => {
   mountEditor(<QuestionEditor />, [choice("A"), choice("B")])

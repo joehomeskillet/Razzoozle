@@ -346,9 +346,6 @@ const QuizzEditorShell = ({ openDraft, ...props }: QuizzEditorShellProps) => {
       ?.scrollIntoView?.({ block: "nearest", inline: "nearest" })
     const [field, position] = activeIssue.path
     const index = typeof position === "number" ? position : 0
-    const answerLabel = ANSWERS_LABELS[index]
-    const label = field === "solutions" ? t("quizz:markAnswerCorrectLabel", { label: answerLabel }) :
-      t("quizz:question.inputLabel")
     const labelled = (name: string) => Array.from(frame.querySelectorAll<HTMLElement>("[aria-label]"))
       .find((item) => item.getAttribute("aria-label") === name)
     const byPlaceholder = (key: string) => Array.from(frame.querySelectorAll<HTMLInputElement>("input[placeholder]"))
@@ -358,6 +355,9 @@ const QuizzEditorShell = ({ openDraft, ...props }: QuizzEditorShellProps) => {
     let control: HTMLElement | undefined
     if (field === "answers") {
       control = byTestId(`answer-input-${index}`)
+    } else if (field === "solutions") {
+      if (position === undefined) control = frame.querySelector<HTMLElement>("button[data-field-message]") ?? undefined
+      control ??= labelled(t("quizz:markAnswerCorrectLabel", { label: ANSWERS_LABELS[index] }))
     } else if (field === "cooldown" || field === "time") {
       control = frame.querySelectorAll<HTMLInputElement>("aside input[type=number]")[field === "time" ? 1 : 0]
     } else if (field === "min" || field === "max" || field === "correct" || field === "step" || field === "unit") {
@@ -389,26 +389,42 @@ const QuizzEditorShell = ({ openDraft, ...props }: QuizzEditorShellProps) => {
       control = byPlaceholder(placeholder) ?? (field === "chunks"
         ? labelled(t("quizz:sentenceBuilder.addChunk"))
         : byPlaceholder("quizz:sequencing.newItemPlaceholder"))
+    } else if (field === "media") {
+      control = byTestId("media-url-input") ?? byTestId("media-upload")
     } else {
-      control = labelled(label)
+      control = labelled(t("quizz:question.inputLabel"))
     }
     control ??= frame.querySelector<HTMLElement>("input") ?? undefined
     if (!control) return
+    const descriptions = control.getAttribute("aria-describedby")?.split(/\s+/) ?? []
+    // Reuse the field message only when it describes this save error.
+    const fieldMessageId = [control.getAttribute("data-field-message"), ...descriptions].find((id) =>
+      id && document.getElementById(id)?.textContent === activeIssue.message,
+    )
+    const messageId = fieldMessageId ?? issueId
+    const summary = document.getElementById(issueId)
+    if (summary) summary.hidden = !!fieldMessageId
+    const focus = window.requestAnimationFrame(() => {
+      if (fieldMessageId) document.getElementById(fieldMessageId)?.scrollIntoView?.({ block: "nearest" })
+      control.focus()
+    })
     let ownInvalid = control.getAttribute("aria-invalid")
+    const ownsDescription = !descriptions.includes(messageId)
+    if (ownInvalid === "true" && !ownsDescription) return () => window.cancelAnimationFrame(focus)
     control.setAttribute("aria-invalid", "true")
-    control.setAttribute("aria-describedby", [control.getAttribute("aria-describedby"), issueId].filter(Boolean).join(" "))
+    if (ownsDescription) control.setAttribute("aria-describedby", [...descriptions, messageId].join(" "))
     // React updates the field's own error on the same attributes in the meantime.
     const readOwnInvalid = () => { ownInvalid = control.getAttribute("aria-invalid") }
     const observer = new MutationObserver(readOwnInvalid)
     observer.observe(control, { attributeFilter: ["aria-invalid"] })
-    const focus = window.requestAnimationFrame(() => control.focus())
     return () => {
       window.cancelAnimationFrame(focus)
       if (observer.takeRecords().length > 0) readOwnInvalid()
       observer.disconnect()
       if (ownInvalid === null) control.removeAttribute("aria-invalid")
       else control.setAttribute("aria-invalid", ownInvalid)
-      const description = control.getAttribute("aria-describedby")?.split(" ").filter((id) => id !== issueId).join(" ")
+      if (!ownsDescription) return
+      const description = control.getAttribute("aria-describedby")?.split(" ").filter((id) => id !== messageId).join(" ")
       if (description) control.setAttribute("aria-describedby", description)
       else control.removeAttribute("aria-describedby")
     }
@@ -496,7 +512,7 @@ const QuizzEditorShell = ({ openDraft, ...props }: QuizzEditorShellProps) => {
           <QuizzEditorSidebar />
           <div ref={questionFrame} className="flex min-h-0 flex-1 flex-col overflow-hidden" onChange={() => clearIssueOf(currentQuestion.id)}>
             {activeIssue && (
-              <p id={issueId} className="shrink-0 px-3 py-1 text-sm text-state-wrong">
+              <p id={issueId} className="shrink-0 px-3 py-1 text-sm text-status-offline-text">
                 {t("quizz:editor.slideError", { index: currentIndex + 1, message: activeIssue.message })}
               </p>
             )}

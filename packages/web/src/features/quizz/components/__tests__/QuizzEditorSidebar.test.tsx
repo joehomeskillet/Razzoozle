@@ -15,6 +15,7 @@ import {
   findAll,
   fire,
   focused,
+  hasText,
   mountEditor,
   perform,
   setConnected,
@@ -280,6 +281,27 @@ describe("card actions", () => {
 
     expect(find((p) => p["data-drag-handle"]).type).toBe("button")
     expect(dnd.buttonsMayDrag).toBe(true)
+  })
+
+  it("shows the picture of a drop-pin slide once", () => {
+    const media = { type: "image" as const, url: "/media/star.webp" }
+    mountEditor(<QuizzEditorSidebar />, [
+      { type: "drop-pin", question: "Wo?", media, hotspots: [{ x: 0.1, y: 0.1, w: 0.2, h: 0.2 }], cooldown: 5, time: 20 },
+      choice("A", undefined, { media }),
+    ])
+
+    // One in the drop-pin preview, one above the answers of the choice slide.
+    expect(findAll((p) => p.src === media.url)).toHaveLength(2)
+  })
+
+  it("names an untitled slide by its question type", () => {
+    mountEditor(<QuizzEditorSidebar />, [
+      { type: "sequencing", question: "", items: [], cooldown: 5, time: 20 },
+      choice(""),
+    ])
+
+    expect(hasText("quizz:type.sequencing")).toBe(true)
+    expect(hasText("quizz:type.choice")).toBe(true)
   })
 
   it("replaces a missing theme background with the gradient", () => {

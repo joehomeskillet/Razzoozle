@@ -127,7 +127,7 @@ const QuestionEditorMathe = () => {
             write("correct", parseMatheCorrect(raw).value)
           }}
         />
-        <span id="mathe-correct-hint" className="text-xs font-normal text-state-wrong">
+        <span id="mathe-correct-hint" className="text-xs font-normal text-status-offline-text">
           {errorText(correct.error, "correct")}
         </span>
       </label>
@@ -147,7 +147,7 @@ const QuestionEditorMathe = () => {
             write("tolerance", parseMatheTolerance(raw).value)
           }}
         />
-        <span id="mathe-tolerance-hint" className="text-xs font-normal text-state-wrong">
+        <span id="mathe-tolerance-hint" className="text-xs font-normal text-status-offline-text">
           {errorText(tolerance.error, "tolerance")}
         </span>
       </label>
@@ -168,7 +168,7 @@ const QuestionEditorMathe = () => {
             write("decimals", parseMatheDecimals(raw).value)
           }}
         />
-        <span id="mathe-decimals-hint" className="text-xs font-normal text-state-wrong">
+        <span id="mathe-decimals-hint" className="text-xs font-normal text-status-offline-text">
           {errorText(decimals.error, "decimals")}
         </span>
       </label>

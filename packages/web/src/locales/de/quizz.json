@@ -5,7 +5,6 @@
   "answersCountSuffix": " Antworten",
   "deleteQuestion": "Frage löschen",
   "markAnswerCorrectLabel": "Antwort {{label}} als richtig markieren",
-  "noQuestionYet": "Noch keine Fragen",
   "question": {
     "removeOption": "Option entfernen",
     "addMediaHint": "Füge ein Bild, Video oder Audio zu deiner Frage hinzu",
@@ -60,6 +59,7 @@
   "subjectInputLabel": "Quiz-Titel",
   "titleQuizzPlaceholder": "Quiz-Titel...",
   "type": {
+    "unknown": "Unbekannter Fragetyp",
     "choice": "Auswahl",
     "boolean": "Wahr / Falsch",
     "slider": "Slider (Zahl)",
@@ -234,7 +234,7 @@
     "slideError": "Folie {{index}}: {{message}}",
     "restoreDraft": "Wiederherstellen",
     "conflictTitle": "Quiz wurde zwischenzeitlich geändert",
-    "conflictDescription": "Lade den aktuellen Stand oder überschreibe ihn mit deinen Änderungen.",
+    "conflictDescription": "«Neu laden» verwirft deine ungespeicherten Änderungen. «Trotzdem überschreiben» ersetzt den gespeicherten Stand.",
     "reload": "Neu laden",
     "overwrite": "Trotzdem überschreiben",
     "testDirty": "Das Probespiel öffnet den gespeicherten Stand. Speichere zuerst, um deine Änderungen zu testen.",
