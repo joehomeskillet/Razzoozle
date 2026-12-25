@@ -6,6 +6,7 @@
 //! A display paired by code or PIN gets its join snapshot again, nothing else.
 
 use super::super::HandlerCtx;
+use crate::db::users::AuthUser;
 use crate::socket::auth;
 use crate::socket::display;
 use crate::socket::status_emit;
@@ -58,16 +59,16 @@ pub(crate) fn reconnect_auth_allowed(has_user: bool, satellite_ok: bool) -> bool
 
 /// WP #959 — whether this reconnect should claim the single `manager_socket_id`.
 ///
-/// - Satellite kiosks never claim (display-only; phone stays controller).
+/// - Display-only reconnects never claim the manager slot.
 /// - Host claims when the previous manager socket is free or is this socket.
 /// - Host with another live manager socket joins display-only (no hard RESET)
 ///   so a second tab / satellite SPA can still receive `game:experience`.
 pub(crate) fn reconnect_claims_manager(
-    satellite_ok: bool,
+    display_only: bool,
     same_socket: bool,
     previous_manager_alive: bool,
 ) -> bool {
-    if satellite_ok {
+    if display_only {
         return false;
     }
     same_socket || !previous_manager_alive
@@ -85,140 +86,141 @@ fn register_reconnect(socket: &SocketRef, ctx: HandlerCtx) {
                 // Previously require_user-only silently blocked pure kiosks
                 // before they could join display:{gameId} / get the envelope.
                 let user = ctx.require_user().await;
-                let satellite_ok = auth::can_authorize_display_event(&ctx);
-                let game_id_opt = payload
-                    .get("gameId")
-                    .and_then(|v| v.as_str())
-                    .map(|s| s.to_string());
-
-                if !reconnect_auth_allowed(user.is_some(), satellite_ok) {
-                    // A beamer paired by code or PIN has neither, but its
-                    // pairing entitles it to the snapshot of that one game.
-                    if let Some(game_id) = &game_id_opt {
-                        if display::resend_join_snapshot(&socket, &ctx.registry, game_id).await {
-                            return;
-                        }
-                    }
-                    warn!(
-                        "manager:unauthorized event=reconnect check=require_user_or_satellite socketId={} satellite={}",
-                        socket.id, satellite_ok
-                    );
-                    socket
-                        .emit(constants::manager::UNAUTHORIZED, &serde_json::json!([]))
-                        .ok();
-                    return;
-                }
-
-                // Claim Manager role only for host path — observe only.
-                // Satellite stays display-side (VerifiedRole may already be unset).
-                let socket_id = socket.id.to_string();
-                if !satellite_ok {
-                    if let Err(held_role) =
-                        socket_role::try_claim(&socket_id, socket_role::VerifiedRole::Manager)
-                    {
-                        tracing::warn!(
-                            "manager role conflict: socketId={} held_role={:?} requested=Manager",
-                            socket_id, held_role
-                        );
-                    }
-                }
-
-                let Some(game_id) = game_id_opt else {
-                    return;
-                };
-
-                let game_opt = {
-                    let registry = ctx.registry.read().await;
-                    registry.get_game_by_id(&game_id)
-                };
-
-                let Some(game_ref) = game_opt else {
-                    socket
-                        .emit(constants::game::RESET, "errors:game.expired")
-                        .ok();
-
-                    return;
-                };
-
-                // Ownership: satellite token is a shared display secret (any game).
-                // Host path still needs is_game_host (user-id / admin / hostToken).
-                if !satellite_ok {
-                    let is_owner = {
-                        let game = game_ref.lock().unwrap();
-                        crate::is_game_host(&game, &payload, &ctx.client_id, user.as_ref())
-                    };
-
-                    if !is_owner {
-                        // Beamer browser signed in as somebody other than the host.
-                        if display::resend_join_snapshot(&socket, &ctx.registry, &game_id).await {
-                            return;
-                        }
-                        socket
-                            .emit(constants::game::RESET, "errors:game.expired")
-                            .ok();
-
-                        return;
-                    }
-
-                    // Ownership verified: refresh manager_client_id to this reconnecting clientId,
-                    // keeping ownership current across e.g. a cleared-localStorage reconnect.
-                    {
-                        let mut registry = ctx.registry.write().await;
-                        registry.reactivate_game(game_id.clone());
-                    }
-                    {
-                        let mut game = game_ref.lock().unwrap();
-                        game.manager_client_id = Some(ctx.client_id.clone());
-                    }
-                }
-
-                let new_socket_id = socket.id.to_string();
-
-                let previous_socket_id = {
-                    let game = game_ref.lock().unwrap();
-                    game.manager_socket_id.clone()
-                };
-
-                let same_socket = previous_socket_id == new_socket_id;
-                let previous_manager_alive = if same_socket {
-                    false
-                } else if let Ok(sid) = previous_socket_id.parse() {
-                    ctx.io.get_socket(sid).is_some()
-                } else {
-                    false
-                };
-
-                let claim_manager =
-                    reconnect_claims_manager(satellite_ok, same_socket, previous_manager_alive);
-
-                // Pre-#959 host dual-tab got hard RESET managerAlreadyConnected and
-                // never joined display:{gameId} — so no live experience + no 939B
-                // resend. Satellite and non-claiming host now fall through to the
-                // display-room join + envelope resend below.
-                if !claim_manager && !satellite_ok && previous_manager_alive {
-                    // Host second view: do not steal the manager slot; still join
-                    // display rooms so the garden envelope reaches this socket.
-                    tracing::info!(
-                        "manager:reconnect display-only join (manager slot held) gameId={} socketId={}",
-                        game_id, new_socket_id
-                    );
-                }
-
-                // No await below: manager slot update, room membership,
-                // SUCCESS_RECONNECT/player count, and current experience replay
-                // serialize with live experience emits under one Game guard.
-                // Keep auth role separate from manager-slot ownership: a second
-                // host tab may be display-only but still owns authoritative STATUS,
-                // while a satellite token may receive only safe experience data.
-                status_emit::complete_manager_reconnect(
-                    &socket,
-                    &game_ref,
-                    claim_manager,
-                    !satellite_ok,
-                );
+                reconnect_session(&socket, &ctx, &payload, user.as_ref()).await;
             });
         }
     });
+}
+
+pub(in crate::socket) async fn reconnect_session(
+    socket: &SocketRef,
+    ctx: &HandlerCtx,
+    payload: &serde_json::Value,
+    user: Option<&AuthUser>,
+) {
+    let satellite_ok = auth::can_authorize_display_event(ctx);
+    let game_id_opt = payload.get("gameId").and_then(|v| v.as_str());
+
+    if !reconnect_auth_allowed(user.is_some(), satellite_ok) {
+        // A beamer paired by code or PIN has neither, but its
+        // pairing entitles it to the snapshot of that one game.
+        if let Some(game_id) = game_id_opt {
+            if display::resend_join_snapshot(socket, &ctx.registry, game_id).await {
+                return;
+            }
+        }
+        warn!(
+            "manager:unauthorized event=reconnect check=require_user_or_satellite socketId={} satellite={}",
+            socket.id, satellite_ok
+        );
+        socket
+            .emit(constants::manager::UNAUTHORIZED, &serde_json::json!([]))
+            .ok();
+        return;
+    }
+
+    let socket_id = socket.id.to_string();
+    let paired_display =
+        socket_role::role_of(&socket_id) == Some(socket_role::VerifiedRole::Display);
+    let display_only = satellite_ok
+        || paired_display
+        || payload.get("displayOnly").and_then(|v| v.as_bool()) == Some(true);
+
+    let Some(game_id) = game_id_opt else {
+        return;
+    };
+
+    let game_opt = {
+        let registry = ctx.registry.read().await;
+        registry.get_game_by_id(game_id)
+    };
+
+    let Some(game_ref) = game_opt else {
+        socket
+            .emit(constants::game::RESET, "errors:game.expired")
+            .ok();
+
+        return;
+    };
+
+    // The replay validates an existing pairing against the target game.
+    // Without a pairing or satellite token, require game ownership.
+    if !satellite_ok && !paired_display {
+        let is_owner = {
+            let game = game_ref.lock().unwrap();
+            crate::is_game_host(&game, payload, &ctx.client_id, user)
+        };
+
+        if !is_owner {
+            // Beamer browser signed in as somebody other than the host.
+            if display::resend_join_snapshot(socket, &ctx.registry, game_id).await {
+                return;
+            }
+            socket
+                .emit(constants::game::RESET, "errors:game.expired")
+                .ok();
+
+            return;
+        }
+
+        if !display_only {
+            let mut registry = ctx.registry.write().await;
+            if !socket.connected() {
+                return;
+            }
+            if let Err(held_role) =
+                socket_role::try_claim(&socket_id, socket_role::VerifiedRole::Manager)
+            {
+                warn!(?held_role, "manager reconnect role conflict");
+                socket
+                    .emit(constants::manager::UNAUTHORIZED, &serde_json::json!([]))
+                    .ok();
+                return;
+            }
+            registry.reactivate_game(game_id.to_owned());
+            let mut game = game_ref.lock().unwrap();
+            // Keep the verified host identity current across browser restarts.
+            game.manager_client_id = Some(ctx.client_id.clone());
+        }
+    }
+
+    let previous_socket_id = {
+        let game = game_ref.lock().unwrap();
+        game.manager_socket_id.clone()
+    };
+
+    let same_socket = previous_socket_id == socket_id;
+    let previous_manager_alive = if same_socket {
+        false
+    } else if let Ok(sid) = previous_socket_id.parse() {
+        ctx.io.get_socket(sid).is_some()
+    } else {
+        false
+    };
+
+    let claim_manager = reconnect_claims_manager(display_only, same_socket, previous_manager_alive);
+
+    // Pre-#959 host dual-tab got hard RESET managerAlreadyConnected and
+    // never joined display:{gameId} — so no live experience + no 939B
+    // resend. Satellite and non-claiming host now fall through to the
+    // display-room join + envelope resend below.
+    if !claim_manager && !display_only && previous_manager_alive {
+        // Host second view: do not steal the manager slot; still join
+        // display rooms so the garden envelope reaches this socket.
+        tracing::info!(
+            "manager:reconnect display-only join (manager slot held) gameId={} socketId={}",
+            game_id,
+            socket_id
+        );
+    }
+
+    // No await below: manager slot update, room membership,
+    // SUCCESS_RECONNECT/player count, and current experience replay
+    // serialize with live experience emits under one Game guard.
+    // Keep auth role separate from manager-slot ownership: a second
+    // host tab may be display-only but still owns authoritative STATUS,
+    // while a display gets only the projected state.
+    status_emit::complete_manager_reconnect(socket, &game_ref, claim_manager, !display_only);
 }
 
 #[cfg(test)]

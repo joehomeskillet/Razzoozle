@@ -122,6 +122,7 @@ export function SatelliteManagerPage() {
   // (WP 959): the server then joins display:{gameId} and resends the envelope.
   const session = useManagerGameSession(pin ? undefined : gameIdParam, {
     onConnect: joinByPin,
+    onReset: pairAgain,
     reconnectIfConnected: true,
     shownGameId: gameIdParam,
   })
