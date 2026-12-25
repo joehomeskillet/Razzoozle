@@ -5,7 +5,6 @@ import Input from "@razzoozle/web/components/Input"
 import NumberInput from "@razzoozle/web/components/NumberInput"
 import { type AchievementTier } from "@razzoozle/web/features/game/utils/achievements"
 import { type RowState } from "@razzoozle/web/features/manager/components/configurations/ConfigAchievements/types"
-import { motion } from "motion/react"
 import { useState } from "react"
 import { useTranslation } from "react-i18next"
 
@@ -24,7 +23,6 @@ interface BadgeRowProps {
   thresholdMax?: number
   thresholdHint?: string
   onChange: (id: AchievementId, patch: Partial<RowState>) => void
-  reduced: boolean
 }
 
 const BadgeRow = ({
@@ -38,7 +36,6 @@ const BadgeRow = ({
   thresholdMax,
   thresholdHint,
   onChange,
-  reduced,
 }: BadgeRowProps) => {
   const { t } = useTranslation()
   const hasThreshold =
@@ -64,13 +61,9 @@ const BadgeRow = ({
   }
 
   return (
-    <motion.div
-      layout={!reduced}
-      initial={{ opacity: 0, y: reduced ? 0 : 6 }}
-      animate={{ opacity: state.enabled ? 1 : 0.6, y: 0 }}
-      transition={{ duration: 0.2, ease: "easeOut" }}
-      className={`rounded-lg px-3 py-2.5 outline-2 -outline-offset-2 transition-colors ${
-        state.enabled ? "bg-[var(--surface)] outline-[var(--line)]" : "bg-[var(--surface-2)] outline-[var(--line)]"
+    <div
+      className={`rounded-lg px-3 py-2.5 outline-2 -outline-offset-2 transition-[opacity,background-color] duration-160 ease-out ${
+        state.enabled ? "bg-[var(--surface)] outline-[var(--line)]" : "bg-[var(--surface-2)] outline-[var(--line)] opacity-60"
       }`}
     >
       {/* Header: medal + name/description + enable toggle */}
@@ -201,7 +194,7 @@ const BadgeRow = ({
           {t("manager:achievementsConfig.bonusHint")}
         </p>
       </div>
-    </motion.div>
+    </div>
   )
 }
 

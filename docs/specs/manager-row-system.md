@@ -235,12 +235,13 @@ Nie `hidden` + Basis-Display-Klasse mischen — Variant-Regeln (`max-sm:`/`sm:`)
 
 **Invariante Multi-Select-Checkboxen:** ListRow-basierte Managerlisten tragen ihre Multi-Select-Checkboxen innerhalb der Karten-Shell im `selection`-Slot (Checkbox in einem `size-11`-`label`-Wrapper, Muster wie QuizzList). Externe Checkbox-Spalten neben ListRow sind nicht zulässig.
 
-**R15 listMotion (neue Datei `console/listMotion.ts`):**
-```ts
-listContainerMotion(reducedMotion)   // Opacity-Fade 0.3s easeOut
-listItemMotion(index, reducedMotion) // opacity+y10, 0.28s, delay Math.min(index,8)*0.04s
-```
-Konsumenten (≥3-Duplikate): ConfigSelectQuizz, ConfigResults, QuizzList, ConfigCatalog, ConfigSubmissions.
+**R15 listMotion (`console/listMotion.ts`)**
+
+`ref={listMotion(tab, count)}` animiert beim ersten Besuch je Sitzung die ersten `count` Listeneinträge. Die Abmeldung löscht den Merker. Für spätere Einträge, Suche, Filter und reduzierte Bewegung entfällt die Staffelung. Der Reiterinhalt blendet zentral über 140 ms ein. Der Listencontainer bleibt ohne eigene Animation.
+
+`console-enter` verwendet Deckkraft und 8 px Versatz über 220 ms mit `cubic-bezier(0.16,1,0.3,1)` und `backwards`. Die Verzögerung beträgt `min(index, 4) * 30 ms`, die Gesamtdauer höchstens 340 ms.
+
+Dies gilt für ConfigSelectQuizz, ConfigResults, QuizzList, ConfigCatalog, ConfigSubmissions, ConfigMedia und TemplatePickerDialog.
 
 ---
 

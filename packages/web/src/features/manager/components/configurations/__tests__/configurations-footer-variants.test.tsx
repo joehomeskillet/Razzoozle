@@ -262,11 +262,11 @@ vi.mock("@razzoozle/web/features/game/stores/manager", async () => {
   >("@razzoozle/web/features/game/stores/manager")
   return {
     ...actual,
-    useManagerStore: () => ({
+    useManagerStore: Object.assign(() => ({
       role: "admin",
       username: "admin",
       logout: vi.fn(),
-    }),
+    }), { subscribe: actual.useManagerStore.subscribe }),
   }
 })
 

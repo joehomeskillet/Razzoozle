@@ -26,7 +26,7 @@ import {
   UploadCloud,
   X,
 } from "lucide-react"
-import { motion, useReducedMotion } from "motion/react"
+import { listMotion } from "@razzoozle/web/features/manager/components/console/listMotion"
 import { useEffect, useMemo, useRef, useState } from "react"
 import toast from "react-hot-toast"
 import { useTranslation } from "react-i18next"
@@ -43,7 +43,6 @@ type MediaScope = "own" | "global" | "all"
 const ConfigMedia = () => {
   const { socket, isConnected } = useSocket()
   const { t } = useTranslation()
-  const reducedMotion = useReducedMotion()
   const config = useConfig()
   const { labels } = useLabelManager()
 
@@ -397,33 +396,28 @@ const ConfigMedia = () => {
           }}
         />
       ) : (
-        <motion.div
+        <div
+          ref={listMotion("media", filtered.length)}
           className={clsx(
             "grid auto-rows-min grid-cols-4 gap-2 rounded-[var(--radius-theme)] p-0.5 transition-colors sm:grid-cols-5 lg:grid-cols-6 xl:grid-cols-8",
             dragActive &&
               "outline-2 -outline-offset-2 outline-dashed outline-[var(--color-primary)]",
           )}
-          initial={reducedMotion ? false : { opacity: 0, y: 12 }}
-          animate={reducedMotion ? undefined : { opacity: 1, y: 0 }}
-          transition={
-            reducedMotion ? undefined : { duration: 0.3, ease: "easeOut" }
-          }
         >
-          {filtered.map((item, index) => {
+          {filtered.map((item) => {
             const isSelected = selected.has(item.id)
 
             return (
               <MediaCard
                 key={item.id}
                 item={item}
-                index={index}
                 isSelected={isSelected}
                 handleCardSelect={handleCardSelect}
                 handleDelete={handleDelete}
               />
             )
           })}
-        </motion.div>
+        </div>
       )}
 
       <AlertDialog

@@ -28,7 +28,7 @@ const LabelColorPicker = ({ value, onChange }: LabelColorPickerProps) => {
               aria-pressed={value === c.slug}
             >
               <span
-                className="size-8 rounded-full border-2 transition-all"
+                className="size-8 rounded-full border-2 transition-colors"
                 aria-hidden
                 style={{
                   backgroundColor: `var(--label-${c.slug})`,

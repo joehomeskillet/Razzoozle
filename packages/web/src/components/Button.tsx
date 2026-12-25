@@ -25,10 +25,9 @@ const baseClasses =
   "disabled:cursor-not-allowed disabled:opacity-60"
 
 const variantClasses: Record<ButtonVariant, string> = {
-  // Main CTA — keeps today's look. White text on the runtime-darkened accent
-  // (--accent-contrast is computed to clear AA against white). White ring.
+  // Use the game primary directly so scoped console overrides also apply.
   primary:
-    "bg-[var(--color-primary)] text-white shadow-[var(--shadow-flat)] hover:brightness-110 active:brightness-95 focus-visible:outline-[var(--color-primary)]",
+    "bg-brand-primary text-white shadow-[var(--shadow-flat)] duration-150 hover:bg-primary-hover active:bg-primary-pressed focus-visible:outline-[var(--color-primary)]",
   // Neutral actions — paper-white surface, gray border, gray-700 text (AA).
   // Ring uses the runtime accent so it reads against the light surface.
   secondary:
@@ -43,9 +42,9 @@ const variantClasses: Record<ButtonVariant, string> = {
     "focus-visible:outline-[var(--color-primary)]",
   // The console uses its pinned status pair for destructive actions (D6).
   danger:
-    "bg-[var(--danger-bg)] text-white shadow-sm " +
+    "bg-button-danger text-white shadow-sm " +
     "in-[.console-shell]:bg-status-offline-bg in-[.console-shell]:text-status-offline-text " +
-    "hover:brightness-90 active:brightness-75 " +
+    "duration-150 hover:bg-danger-hover active:bg-danger-pressed " +
     "focus-visible:outline-[var(--color-primary)]",
   // Subtle / tertiary — transparent until interaction. gray-600 text (AA on
   // light backgrounds). Ring uses the runtime accent.
