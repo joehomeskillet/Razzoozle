@@ -20,7 +20,7 @@ impl GameRegistry {
     /// #85 — the staleness touch heuristic (last_activity_ms) never moves while
     /// a connected lobby player just sits there (no join/answer/reveal event),
     /// so is_stale alone can misfire on a perfectly live game. Abandoned means
-    /// stale AND nobody connected: skip a stale game if any player is still
+    /// stale AND nobody connected: skip a stale game if any human player is still
     /// connected, or if the manager's socket is still alive (they just haven't
     /// started yet). Connectivity is only checked once is_stale is already
     /// true, keeping the common (not-stale) path cheap. Manager-less games are
@@ -72,8 +72,8 @@ impl GameRegistry {
                     now
                 );
                 abandoned_running_games.push(game.game_id.clone());
-            } else if game.has_connected_players() {
-                // Original #85 Guard: skip if players still connected
+            } else if game.has_connected_humans() {
+                // Original #85 Guard: skip if humans are still connected
                 continue;
             } else if manager_alive {
                 // Original #85 Guard: skip if manager still alive
@@ -244,7 +244,7 @@ impl GameRegistry {
         None
     }
 
-    /// Updates the player's team and returns their updated snapshot plus the
+    /// Updates the player's team in the lobby and returns their updated snapshot plus the
     /// game_id/manager_socket_id a caller needs to broadcast MANAGER.NEW_PLAYER
     /// / PLAYER.UPDATE_LEADERBOARD (the Game is locked here anyway, so reading
     /// them out costs nothing extra). No broadcast happens here.
@@ -255,11 +255,14 @@ impl GameRegistry {
     ) -> Option<(Player, String, String)> {
         for game_ref in self.socket_lookup_candidates(socket_id) {
             let mut game = game_ref.lock().unwrap();
+            if game.engine.phase != GamePhase::ShowRoom {
+                continue;
+            }
 
             if let Some(pos) = game.players.iter().position(|p| p.id == socket_id) {
                 game.players[pos].team_id = Some(team_id.clone());
-                if pos < game.engine.players.len() && game.engine.players[pos].id == socket_id {
-                    game.engine.players[pos].team_id = Some(team_id);
+                if let Some(player) = game.engine.players.iter_mut().find(|p| p.id == socket_id) {
+                    player.team_id = Some(team_id);
                 }
                 return Some((
                     game.players[pos].clone(),
@@ -284,8 +287,8 @@ impl GameRegistry {
 
             if let Some(pos) = game.players.iter().position(|p| p.id == socket_id) {
                 game.players[pos].avatar = Some(avatar.clone());
-                if pos < game.engine.players.len() && game.engine.players[pos].id == socket_id {
-                    game.engine.players[pos].avatar = Some(avatar);
+                if let Some(player) = game.engine.players.iter_mut().find(|p| p.id == socket_id) {
+                    player.avatar = Some(avatar);
                 }
                 return Some((
                     game.players[pos].clone(),
