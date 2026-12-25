@@ -48,31 +48,41 @@ const directText = (children: unknown): string => {
 }
 
 const scrolled: string[] = []
+let formRoot: HTMLDivElement | null = null
+
+const descendants = (node: Element): Element[] =>
+  Array.from(node.children)
+    .filter((child) => child.nodeType === 1)
+    .flatMap((child) => [child, ...descendants(child)])
+
+const renderForm = () => render(
+  <div ref={(node) => { formRoot = node }}>
+    <SubmitPage />
+  </div>,
+)
 
 const armDom = () => {
   setupDom()
-  const doc = document as unknown as {
-    createElement: (tag: string) => object
-    getElementById: (id: string) => {
-      focus: () => void
-      scrollIntoView: () => void
-      querySelector: (selector: string) => { focus: () => void; scrollIntoView: () => void } | null
-    } | null
-  }
+  const doc: Pick<Document, "getElementById"> & { createElement: (tag: string) => HTMLElement } = document
   const { createElement } = doc
   doc.createElement = (tag) => Object.assign(createElement(tag), { focus: () => {} })
-  doc.getElementById = (id: string) => {
-    if (findAll((props) => props.id === id).length === 0) return null
+  doc.getElementById = (id) => {
+    const section = formRoot && descendants(formRoot).find((el) => el.getAttribute("id") === id)
+    if (!section) return null
     return {
       focus: () => focused.push(id),
       scrollIntoView: () => scrolled.push(id),
-      querySelector: (selector) => {
+      querySelector: (selector: string) => {
         const name = /\[name="(.+)"\]/.exec(selector)?.[1]
-        if (name && findAll((props) => props.name === name).length === 0) return null
+        const match = descendants(section).find((el) => name
+          ? (el as HTMLInputElement).name === name
+          : el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.getAttribute("contenteditable") === "true",
+        )
+        if (!match) return null
         const field = name ?? `${id}:field`
         return { focus: () => focused.push(field), scrollIntoView: () => scrolled.push(field) }
       },
-    }
+    } as unknown as HTMLElement
   }
 }
 
@@ -86,7 +96,7 @@ beforeEach(() => {
 afterEach(cleanup)
 
 it("shows a missing name once and clears a question error after the question changes", () => {
-  render(<SubmitPage />)
+  renderForm()
   clickSubmit()
 
   expect(findAll((props) => directText(props.children) === "game:usernameRequired")).toHaveLength(1)
@@ -123,7 +133,7 @@ const clickInBody = (testId: string) => {
 }
 
 it("shows, focuses and scrolls to a slider error at its own field", () => {
-  render(<SubmitPage />)
+  renderForm()
   const type = (match: (props: Record<string, unknown>) => boolean, value: string) => {
     const field = find(match)
     perform(() => field.onChange({ target: { value } }))
@@ -141,8 +151,18 @@ it("shows, focuses and scrolls to a slider error at its own field", () => {
     expect(invalidNames()).toEqual([name])
     const messages = findAll((props) => directText(props.children) === message)
     expect(messages).toHaveLength(1)
+    expect(messages[0].id).toBeTruthy()
     expect(find((props) => props.name === name)["aria-describedby"]).toBe(messages[0].id)
+    const nodes = descendants(formRoot!)
+    const input = nodes.find((el) => (el as HTMLInputElement).name === name)!
+    const label = input.parentNode as Element
+    const siblings = Array.from(label.parentNode!.children)
+    expect(siblings[siblings.indexOf(label) + 1]?.getAttribute("id")).toBe(messages[0].id)
   }
+
+  type((props) => props.name === "max", "")
+  expectErrorAt("max", "errors:quizz.sliderMissing")
+  type((props) => props.name === "max", "100")
 
   type((props) => props.name === "correct", "")
   expectErrorAt("correct", "errors:quizz.sliderMissing")
@@ -160,7 +180,7 @@ it("shows, focuses and scrolls to a slider error at its own field", () => {
 })
 
 it("places the question type once, before the question section", () => {
-  render(<SubmitPage />)
+  renderForm()
 
   const marks = findAll(
     (props) => props["data-testid"] === "question-type-trigger" || props.id === "submit-section-question",

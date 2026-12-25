@@ -189,18 +189,6 @@ const QuestionEditorConfig = ({ excludeTypes, section, issue }: QuestionEditorCo
   const setUnit = (e: React.ChangeEvent<HTMLInputElement>) =>
     updateQuestion(currentIndex, { unit: e.target.value })
 
-  // Same limits as the validators: a number the answer protocol (f64) keeps exact.
-  const sliderOutOfRange = SLIDER_FIELDS.filter(
-    ({ field }) => Math.abs(currentQuestion[field] ?? 0) > Number.MAX_SAFE_INTEGER,
-  ).map(({ field }) => field)
-  const sliderStepInvalid = (currentQuestion.step ?? 1) <= 0
-  const stepErrorId = `${sliderErrorId}-step`
-  const boundsErrorId = `${sliderErrorId}-bounds`
-  const sliderFieldErrors = (field: string) => clsx(
-    field === "step" && sliderStepInvalid && stepErrorId,
-    sliderOutOfRange.some((item) => item === field) && boundsErrorId,
-  )
-
   const issueProps = (field: string) => ({
     name: field,
     "aria-invalid": issue?.field === field || undefined,
@@ -312,37 +300,45 @@ const QuestionEditorConfig = ({ excludeTypes, section, issue }: QuestionEditorCo
             <div className="flex flex-col gap-4 border-b border-line pb-4">
               <div className="grid grid-cols-2 gap-4">
                 {SLIDER_FIELDS.map(({ field, labelKey }) => {
-                  const ownErrors = sliderFieldErrors(field)
+                  const value = currentQuestion[field]
+                  const stepError = field === "step" && (value ?? 1) <= 0
+                  // Same limit as the validators: a number the answer protocol (f64) keeps exact.
+                  const boundsError = Math.abs(value ?? 0) > Number.MAX_SAFE_INTEGER
+                  const stepErrorId = `${sliderErrorId}-step`
+                  const boundsErrorId = `${sliderErrorId}-${field}-bounds`
+                  const ownErrors = clsx(stepError && stepErrorId, boundsError && boundsErrorId)
 
                   return (
-                    <label key={field} className="flex flex-col gap-2">
-                      <span className="text-xs font-semibold text-ink-muted">{t(labelKey)}</span>
-                      <Input
-                        type="number"
-                        step="any"
-                        variant="sm"
-                        value={currentQuestion[field] ?? ""}
-                        onChange={setNum(field)}
-                        className="min-h-11 w-full"
-                        {...issueProps(field)}
-                        {...(ownErrors && { "aria-invalid": true, "aria-describedby": ownErrors })}
-                      />
-                    </label>
+                    <div key={field} className="flex flex-col gap-2">
+                      <label className="flex flex-col gap-2">
+                        <span className="text-xs font-semibold text-ink-muted">{t(labelKey)}</span>
+                        <Input
+                          type="number"
+                          step="any"
+                          variant="sm"
+                          value={value ?? ""}
+                          onChange={setNum(field)}
+                          className="min-h-11 w-full"
+                          {...issueProps(field)}
+                          {...(ownErrors && { "aria-invalid": true, "aria-describedby": ownErrors })}
+                        />
+                      </label>
+                      {stepError && (
+                        <p id={stepErrorId} className="text-xs font-medium text-status-offline-text">
+                          {t("errors:quizz.sliderStepPositive")}
+                        </p>
+                      )}
+                      {boundsError && (
+                        <p id={boundsErrorId} className="text-xs font-medium text-status-offline-text">
+                          {t("errors:quizz.sliderBounds")}
+                        </p>
+                      )}
+                      {/* An error the field shows itself already reads the same. */}
+                      {!ownErrors && issueText(field)}
+                    </div>
                   )
                 })}
               </div>
-              {sliderStepInvalid && (
-                <p id={stepErrorId} className="text-xs font-medium text-status-offline-text">
-                  {t("errors:quizz.sliderStepPositive")}
-                </p>
-              )}
-              {sliderOutOfRange.length > 0 && (
-                <p id={boundsErrorId} className="text-xs font-medium text-status-offline-text">
-                  {t("errors:quizz.sliderBounds")}
-                </p>
-              )}
-              {/* An error the fields show themselves already reads the same. */}
-              {issueText(...SLIDER_FIELDS.map(({ field }) => field).filter((field) => !sliderFieldErrors(field)))}
               <label className="flex flex-col gap-2">
                 <span className="text-xs font-semibold text-ink-muted">{t("quizz:slider.unit")}</span>
                 <Input
