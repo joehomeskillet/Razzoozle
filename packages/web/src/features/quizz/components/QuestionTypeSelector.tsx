@@ -365,7 +365,7 @@ export function QuestionTypeSelector({
             data-testid="question-type-list"
             style={style}
             onKeyDown={handleOverlayKeyDown}
-            className="console-shell console-scroll max-h-96 overflow-y-auto rounded-lg border border-[var(--line)] bg-[var(--surface-4)] p-1 shadow-lg"
+            className="console-shell console-scroll animate-menu-in max-h-96 overflow-y-auto rounded-lg border border-[var(--line)] bg-[var(--surface-4)] p-1 shadow-lg"
           >
             <QuestionTypeDropdownList
               currentType={currentType}

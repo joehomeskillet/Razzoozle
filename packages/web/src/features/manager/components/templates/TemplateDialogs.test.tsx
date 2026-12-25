@@ -25,14 +25,9 @@ vi.mock("@razzoozle/web/components/manager/DialogPanel", () => ({
 }))
 vi.mock("@razzoozle/web/components/AlertDialog", () => ({ default: () => null }))
 vi.mock("@razzoozle/web/components/manager/OverflowMenu", () => ({ default: () => null }))
-vi.mock("@razzoozle/web/features/manager/components/console/listMotion", () => ({
-  listContainerMotion: () => ({}),
-  listItemMotion: () => ({}),
-}))
 vi.mock("@razzoozle/web/features/game/stores/manager", () => ({
   useManagerStore: (pick: (state: { role: string }) => unknown) => pick({ role: "admin" }),
 }))
-vi.mock("motion/react", () => ({ motion: { ul: "ul", li: "li" } }))
 
 const template = { id: "draft", name: "Draft", category: "math", description: "", tags: [] }
 let root: Root

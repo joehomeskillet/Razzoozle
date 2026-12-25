@@ -48,6 +48,8 @@ export const ThemedBackdrop = () => {
   const { theme, loaded } = useThemeStore()
   const pathname = useRouterState({ select: (s) => s.location.pathname })
 
+  const still = /^\/manager\/(config|quizz|template)(?:\/|$)/.test(pathname)
+
   if (!loaded && isLightPlayPath(pathname)) return null
 
   const slot = slotFromPath(pathname)
@@ -70,6 +72,7 @@ export const ThemedBackdrop = () => {
   return (
     <>
       <CreamBackdrop
+        still={still}
         motif={motif}
         brandDensity={brandDensity}
         speed={cfg?.speed}

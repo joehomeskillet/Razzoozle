@@ -4,7 +4,7 @@ import Badge from "@razzoozle/web/components/manager/Badge"
 import Button from "@razzoozle/web/components/Button"
 import clsx from "clsx"
 import { Check, FileAudio, Film, ImageOff, Info, Trash2 } from "lucide-react"
-import { motion, useReducedMotion } from "motion/react"
+import { useReducedMotion } from "motion/react"
 import type { MouseEvent } from "react"
 import { useMemo, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
@@ -14,7 +14,6 @@ import MediaInfoDialog, { formatSize } from "./MediaInfoDialog"
 const MediaCard = ({
   handleCardSelect,
   handleDelete,
-  index,
   isSelected,
   item,
 }: {
@@ -22,7 +21,6 @@ const MediaCard = ({
     id: string,
   ) => (event: MouseEvent<HTMLButtonElement>) => void
   handleDelete: (id: string) => void
-  index: number
   isSelected: boolean
   item: MediaMeta
 }) => {
@@ -47,7 +45,7 @@ const MediaCard = ({
   }, [t, usageCount])
 
   return (
-    <motion.article
+    <article
       key={item.id}
       role="option"
       aria-selected={isSelected}
@@ -57,17 +55,6 @@ const MediaCard = ({
           ? "outline-[var(--color-primary)]"
           : "outline-[var(--border-hairline)]",
       )}
-      initial={reducedMotion ? false : { opacity: 0, y: 10 }}
-      animate={reducedMotion ? undefined : { opacity: 1, y: 0 }}
-      transition={
-        reducedMotion
-          ? undefined
-          : {
-              duration: 0.28,
-              ease: "easeOut",
-              delay: Math.min(index, 8) * 0.04,
-            }
-      }
     >
       {/* Checkbox overlay — always visible, top-left, enhanced hit area */}
       <Button
@@ -195,7 +182,7 @@ const MediaCard = ({
         confirmLabel={t("common:delete")}
         onConfirm={() => handleDelete(item.id)}
       />
-    </motion.article>
+    </article>
   )
 }
 

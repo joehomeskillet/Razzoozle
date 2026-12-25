@@ -23,8 +23,11 @@ import type { AnswerViewProps } from "./types"
 const PRESS_FEEDBACK =
   "transition-transform duration-150 active:scale-[0.97] motion-reduce:transition-none motion-reduce:active:scale-100"
 
-/** Responsive breakpoint: mobile bottom-sheet below, desktop popover at/above. */
-const DESKTOP_MEDIA = "(min-width: 768px)"
+/**
+ * Bottom sheet when the viewport is narrow or as short as an iPhone 8 (375×667).
+ * A wide but short window still cannot fit the popover over the question.
+ */
+const SHEET_QUERY = "(max-width: 767px), (max-height: 667px)"
 const POPOVER_GAP = 8
 const POPOVER_VIEWPORT_PAD = 8
 
@@ -49,23 +52,43 @@ interface Props extends AnswerViewProps<WortartenValue> {
   disabledTokens?: number[]
 }
 
-function useIsDesktop(): boolean {
-  const [isDesktop, setIsDesktop] = useState(
-    () =>
-      typeof window !== "undefined" &&
-      window.matchMedia(DESKTOP_MEDIA).matches,
+function usePrefersSheet(): boolean {
+  const [sheet, setSheet] = useState(
+    () => typeof window !== "undefined" && window.matchMedia(SHEET_QUERY).matches,
   )
 
   useEffect(() => {
     if (typeof window === "undefined") return
-    const mql = window.matchMedia(DESKTOP_MEDIA)
-    const onChange = () => setIsDesktop(mql.matches)
+    const mql = window.matchMedia(SHEET_QUERY)
+    const onChange = () => setSheet(mql.matches)
     onChange()
     mql.addEventListener("change", onChange)
     return () => mql.removeEventListener("change", onChange)
   }, [])
 
-  return isDesktop
+  return sheet
+}
+
+function useFocusFirstOption(firstOptionRef: RefObject<HTMLButtonElement | null>) {
+  useEffect(() => {
+    firstOptionRef.current?.focus()
+  }, [firstOptionRef])
+}
+
+function useRestoreFocusOnEscape(
+  anchorRef: RefObject<HTMLButtonElement | null>,
+  onClose: () => void,
+) {
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return
+      event.preventDefault()
+      onClose()
+      anchorRef.current?.focus()
+    }
+    document.addEventListener("keydown", onKeyDown)
+    return () => document.removeEventListener("keydown", onKeyDown)
+  }, [anchorRef, onClose])
 }
 
 /** Fixed popover coords from token rect; flip above when short on space below. */
@@ -99,6 +122,7 @@ interface PosOptionGridProps {
   onSelect: (tokenIndex: number, pos: string) => void
   /** Extra classes for layout (sheet grid vs popover wrap). */
   className?: string
+  firstOptionRef?: RefObject<HTMLButtonElement | null>
 }
 
 function PosOptionGrid({
@@ -108,13 +132,15 @@ function PosOptionGrid({
   isSolo,
   onSelect,
   className,
+  firstOptionRef,
 }: PosOptionGridProps) {
   const { t } = useTranslation()
   return (
     <div className={className}>
-      {posSet.map((pos) => (
+      {posSet.map((pos, index) => (
         <button
           key={pos}
+          ref={index === 0 ? firstOptionRef : undefined}
           type="button"
           data-testid={`${testIdPrefix}wortarten-pos-${tokenIndex}-${pos}`}
           onClick={() => onSelect(tokenIndex, pos)}
@@ -138,6 +164,7 @@ interface MobileSheetProps {
   posSet: string[]
   testIdPrefix: string
   isSolo: boolean
+  anchorRef: RefObject<HTMLButtonElement | null>
   onClose: () => void
   onSelect: (tokenIndex: number, pos: string) => void
 }
@@ -149,11 +176,15 @@ function MobileBottomSheet({
   posSet,
   testIdPrefix,
   isSolo,
+  anchorRef,
   onClose,
   onSelect,
 }: MobileSheetProps) {
   const { t } = useTranslation()
   const titleId = `${testIdPrefix}wortarten-sheet-title`
+  const firstOptionRef = useRef<HTMLButtonElement>(null)
+  useFocusFirstOption(firstOptionRef)
+  useRestoreFocusOnEscape(anchorRef, onClose)
 
   return (
     <Dialog.Root
@@ -166,6 +197,15 @@ function MobileBottomSheet({
         <Dialog.Overlay className="fixed inset-0 z-40 bg-black/40" />
         <Dialog.Content
           aria-labelledby={titleId}
+          data-testid={`${testIdPrefix}wortarten-sheet`}
+          onOpenAutoFocus={(event) => {
+            event.preventDefault()
+            firstOptionRef.current?.focus()
+          }}
+          onCloseAutoFocus={(event) => {
+            event.preventDefault()
+            anchorRef.current?.focus()
+          }}
           style={{ "--game-fg": "#0E1120" } as CSSProperties}
           className={clsx(
             ANSWER_TILE_SURFACE,
@@ -199,6 +239,7 @@ function MobileBottomSheet({
             testIdPrefix={testIdPrefix}
             isSolo={isSolo}
             onSelect={onSelect}
+            firstOptionRef={firstOptionRef}
             className="grid grid-cols-2 gap-2 sm:grid-cols-3"
           />
         </Dialog.Content>
@@ -228,6 +269,9 @@ function DesktopPopover({
 }: DesktopPopoverProps) {
   const { t } = useTranslation()
   const popoverRef = useRef<HTMLDivElement>(null)
+  const firstOptionRef = useRef<HTMLButtonElement>(null)
+  useFocusFirstOption(firstOptionRef)
+  useRestoreFocusOnEscape(anchorRef, onClose)
   const [style, setStyle] = useState<CSSProperties>({
     position: "fixed",
     top: -9999,
@@ -270,14 +314,9 @@ function DesktopPopover({
       if (anchorRef.current?.contains(target)) return
       onClose()
     }
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose()
-    }
     document.addEventListener("pointerdown", onPointerDown)
-    document.addEventListener("keydown", onKeyDown)
     return () => {
       document.removeEventListener("pointerdown", onPointerDown)
-      document.removeEventListener("keydown", onKeyDown)
     }
   }, [anchorRef, onClose])
 
@@ -285,6 +324,7 @@ function DesktopPopover({
     <div
       ref={popoverRef}
       role="dialog"
+      data-testid={`${testIdPrefix}wortarten-popover`}
       aria-label={t("quizz:wortarten.selectLabel")}
       style={{ ...style, "--game-fg": "#0E1120" } as CSSProperties}
       className={clsx(ANSWER_TILE_SURFACE, "max-w-[16rem] p-2")}
@@ -295,6 +335,7 @@ function DesktopPopover({
         testIdPrefix={testIdPrefix}
         isSolo={isSolo}
         onSelect={onSelect}
+        firstOptionRef={firstOptionRef}
         className="flex flex-wrap justify-center gap-1"
       />
     </div>,
@@ -328,7 +369,7 @@ export default function WortartenPicker({
 }: Props) {
   const { t } = useTranslation()
   const isSolo = testIdPrefix === "solo-"
-  const isDesktop = useIsDesktop()
+  const prefersSheet = usePrefersSheet()
   const tokenRefs = useRef<Map<number, HTMLButtonElement | null>>(new Map())
   // Stable ref object for the open token (DesktopPopover needs RefObject).
   const openTokenRef = useRef<HTMLButtonElement | null>(null)
@@ -406,6 +447,9 @@ export default function WortartenPicker({
                 type="button"
                 ref={(el) => {
                   tokenRefs.current.set(i, el)
+                  // First paint can open a token before this callback runs, so the
+                  // popover's anchor must be updated here, not only during render.
+                  if (i === openTokenIndex) openTokenRef.current = el
                 }}
                 data-testid={`${testIdPrefix}wortarten-token-${i}`}
                 onClick={() =>
@@ -443,8 +487,10 @@ export default function WortartenPicker({
 
       {pickerOpen &&
         openTokenIndex != null &&
-        (isDesktop ? (
-          <DesktopPopover
+        (prefersSheet ? (
+          <MobileBottomSheet
+            open
+            tokenLabel={openToken}
             tokenIndex={openTokenIndex}
             posSet={posList}
             testIdPrefix={testIdPrefix}
@@ -454,13 +500,12 @@ export default function WortartenPicker({
             onSelect={handleSelectPos}
           />
         ) : (
-          <MobileBottomSheet
-            open
-            tokenLabel={openToken}
+          <DesktopPopover
             tokenIndex={openTokenIndex}
             posSet={posList}
             testIdPrefix={testIdPrefix}
             isSolo={isSolo}
+            anchorRef={openTokenRef}
             onClose={closePicker}
             onSelect={handleSelectPos}
           />

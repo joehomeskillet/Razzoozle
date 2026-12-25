@@ -38,7 +38,13 @@ pub(super) fn resume_class_slot(
     if let Some(resumed) = game.resume_student_slot(student_id, client_id, socket_id) {
         return Some(resumed);
     }
-    if join_open && game.engine.phase == GamePhase::ShowRoom {
+    let identifier = student_id.to_string();
+    if game.engine.phase == GamePhase::ShowRoom
+        && (join_open
+            || game.players.iter().any(|player| {
+                !player.connected && player.identifier_hash.as_deref() == Some(identifier.as_str())
+            }))
+    {
         // A ghost for another student on this browser can block the transfer.
         old_socket_ids.push(game.take_over_ghost_slot(client_id)?);
         return game.resume_student_slot(student_id, client_id, socket_id);
@@ -184,6 +190,44 @@ mod tests {
         assert_eq!(player.id, "new-socket");
         assert_eq!(player.team_id.as_deref(), Some("red"));
         assert_ne!(player.player_token, old_token);
+    }
+
+    #[test]
+    fn locked_lobby_resumes_own_slot_when_tablet_holds_another_students_ghost() {
+        let mut game = Game::new(
+            "game".into(),
+            "123456".into(),
+            "manager".into(),
+            "quiz".into(),
+            QuizFixture::load().unwrap(),
+        );
+        for (socket, client, name, student) in [
+            ("alice-old", "alice-phone", "Alice", "7"),
+            ("bob-old", "tablet", "Bob", "8"),
+        ] {
+            game.add_player(socket.into(), client.into(), name.into(), None)
+                .unwrap();
+            for player in game.players.iter_mut().chain(&mut game.engine.players) {
+                if player.id == socket {
+                    player.identifier_hash = Some(student.into());
+                    player.connected = false;
+                }
+            }
+        }
+
+        let mut removed = Vec::new();
+        assert!(
+            resume_class_slot(&mut game, Some(9), "tablet", "new", false, &mut removed).is_none()
+        );
+        assert!(removed.is_empty());
+        let (player, old_socket) =
+            resume_class_slot(&mut game, Some(7), "tablet", "new", false, &mut removed)
+                .expect("the returning student has their own slot");
+        assert_eq!(old_socket, "alice-old");
+        assert_eq!(player.username, "Alice");
+        assert_eq!(player.client_id, "tablet");
+        assert_eq!(removed, ["bob-old"]);
+        assert_eq!(game.players.len(), 1);
     }
 
     #[test]

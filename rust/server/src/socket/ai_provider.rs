@@ -484,7 +484,12 @@ pub async fn generate_quiz(
     .await?;
 
     let parsed = ai_utils::parse_json(&raw)?;
+    let quizz = map_llm_to_quiz(&parsed, topic);
+    ai_utils::assert_no_secret(&quizz.to_string())?;
+    Ok(quizz)
+}
 
+fn map_llm_to_quiz(parsed: &Value, topic: &str) -> Value {
     let raw_questions: Vec<Value> = parsed
         .get("questions")
         .and_then(|q| q.as_array())
@@ -504,10 +509,20 @@ pub async fn generate_quiz(
                         .collect()
                 })
                 .unwrap_or_default();
-            let idx = q.get("correctIndex").and_then(|v| v.as_u64());
+            let idx = q
+                .get("correctIndex")
+                .and_then(|value| match value.as_str() {
+                    Some(text) => text.trim().parse::<usize>().ok(),
+                    None => value
+                        .as_f64()
+                        .filter(|index| *index >= 0.0 && index.fract() == 0.0)
+                        .map(|index| index as usize),
+                })
+                .filter(|&index| index < answers.len());
 
             json!({
                 "question": q.get("question").and_then(|v| v.as_str()).unwrap_or(""),
+                "type": "choice",
                 "answers": answers,
                 "solutions": idx.as_slice(),
                 "time": 20,
@@ -521,19 +536,56 @@ pub async fn generate_quiz(
         .and_then(|s| s.as_str())
         .unwrap_or(topic);
 
-    let quizz = json!({
+    json!({
         "subject": subject,
         "questions": questions,
-    });
-
-    ai_utils::assert_no_secret(&quizz.to_string())?;
-    Ok(quizz)
+    })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn generated_quiz_accepts_integral_indexes_and_keeps_unmarked_questions() {
+        let question = json!({"question": "Q", "answers": ["A", "B"]});
+        let questions: Vec<_> = [
+            json!(1),
+            json!("1"),
+            json!(1.0),
+            json!(1.5),
+            json!(2),
+            Value::Null,
+        ]
+        .into_iter()
+        .map(|index| {
+            let mut question = question.clone();
+            if !index.is_null() {
+                question["correctIndex"] = index;
+            }
+            question
+        })
+        .collect();
+        let quizz = map_llm_to_quiz(&json!({ "questions": questions }), "Topic");
+        let solutions: Vec<_> = quizz["questions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|q| q["solutions"].clone())
+            .collect();
+        assert_eq!(
+            solutions,
+            [
+                json!([1]),
+                json!([1]),
+                json!([1]),
+                json!([]),
+                json!([]),
+                json!([])
+            ]
+        );
+    }
 
     #[test]
     fn does_not_guess_missing_ai_answers() {

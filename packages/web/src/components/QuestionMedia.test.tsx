@@ -39,4 +39,12 @@ describe("QuestionMedia on a weak handset", () => {
       expect(html).not.toContain('preload="metadata"')
     }
   })
+
+  it("sets playsInline so a phone does not open the video fullscreen", () => {
+    const html = renderToStaticMarkup(
+      <QuestionMedia media={{ type: "video", url: "/clip.mp4" }} alt="Frage" />,
+    )
+    expect(html).toContain("<video")
+    expect(html).toContain('playsInline=""')
+  })
 })

@@ -2,6 +2,11 @@
   "home": "Go to home",
   "back": "Back",
   "networkError": "Network error",
+  "offlinePage": {
+    "title": "Connection lost",
+    "description": "The page will reload when you’re back online.",
+    "retry": "Try again"
+  },
   "cancel": "Cancel",
   "confirm": "Confirm",
   "connecting": "Connecting...",

@@ -78,6 +78,7 @@ const QuestionMedia = ({
         autoPlay
         playsInline
         controls
+        playsInline
         muted={muted}
       />
     )

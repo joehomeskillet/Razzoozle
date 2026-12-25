@@ -926,7 +926,7 @@ fn game_from_snapshot_with_version(
         pause_resume: std::sync::Arc::new(tokio::sync::Notify::new()),
         last_show_result_data: std::collections::HashMap::new(),
         answer_count_push_pending: false,
-        bot_manager: None,
+        bot_manager: Some(Arc::new(crate::bot::BotManager::new())),
         auto_advance_task: None,
         temp_round_recap: None,
         shuffled_chunks: None,

@@ -12,11 +12,10 @@ import {
   useSocket,
 } from "@razzoozle/web/features/game/contexts/socket-context"
 import { EmptyState } from "@razzoozle/web/features/manager/components/console"
-import { listContainerMotion } from "@razzoozle/web/features/manager/components/console/listMotion"
+import { listMotion } from "@razzoozle/web/features/manager/components/console/listMotion"
 import { useConfig } from "@razzoozle/web/features/manager/contexts/config-context"
 import { useSelectConsoleTab } from "@razzoozle/web/features/manager/contexts/select-console-tab"
 import { CheckCircle2, Filter, Inbox, XCircle } from "lucide-react"
-import { motion, useReducedMotion } from "motion/react"
 import { useCallback, useEffect, useState } from "react"
 import toast from "react-hot-toast"
 import { useTranslation } from "react-i18next"
@@ -57,7 +56,6 @@ const ConfigSubmissions = () => {
     EVENTS.MANAGER.SUBMISSION_ERROR,
     (message) => toast.error(t(message)),
   )
-  const reducedMotion = useReducedMotion()
 
   // Request the full submissions on mount and after a reconnect; refresh after any moderation action
   // so a just-approved/rejected/edited question drops out of the preview cache.
@@ -327,16 +325,14 @@ const ConfigSubmissions = () => {
           {statusFilter === "pending" && <SubmitLinkCard />}
         </div>
       ) : (
-        <motion.div
+        <div
           className="min-h-0 flex-1 space-y-3 p-0.5"
-          {...listContainerMotion(reducedMotion)}
+          ref={listMotion("submissions", visible.length)}
         >
-          {visible.map((s, index) => (
+          {visible.map((s) => (
             <SubmissionCard
               key={s.id}
               s={s}
-              index={index}
-              reducedMotion={reducedMotion}
               busy={busy}
               previewId={previewId}
               editingId={editingId}
@@ -367,7 +363,7 @@ const ConfigSubmissions = () => {
           ))}
 
           {statusFilter === "pending" && <SubmitLinkCard />}
-        </motion.div>
+        </div>
       )}
     </div>
   )

@@ -192,24 +192,22 @@ fn register_approve_submission(socket: &SocketRef, ctx: HandlerCtx) {
                     .and_then(|v| v.as_str())
                     .map(|s| s.to_string());
 
-                // Fetch the submission to get the question + submittedBy
-                let submission = match db::get_submission_by_id(&ctx.db_pool, &id, me).await {
-                    Some(sub) => sub,
-                    None => {
-                        socket
-                            .emit(
-                                constants::manager::SUBMISSION_ERROR,
-                                "errors:submission.notFound",
-                            )
-                            .ok();
-                        return;
-                    }
-                };
+                if db::get_submission_by_id(&ctx.db_pool, &id, me)
+                    .await
+                    .is_none()
+                {
+                    socket
+                        .emit(
+                            constants::manager::SUBMISSION_ERROR,
+                            "errors:submission.notFound",
+                        )
+                        .ok();
+                    return;
+                }
 
                 // Approve-to-catalog path
                 if to_catalog {
-                    match approve_submission_to_catalog(&ctx.db_pool, &id, user.user_id, me).await
-                    {
+                    match approve_submission_to_catalog(&ctx.db_pool, &id, user.user_id, me).await {
                         Ok(()) => {
                             config_helper::build_and_emit_config(&socket, &ctx).await;
                         }
@@ -234,33 +232,8 @@ fn register_approve_submission(socket: &SocketRef, ctx: HandlerCtx) {
                     }
                 };
 
-                // Build the question to append (with submittedBy preserved)
-                let mut question_to_append = submission
-                    .get("question")
-                    .cloned()
-                    .unwrap_or(serde_json::json!({}));
-                if let Some(submitted_by) = submission.get("submittedBy").and_then(|v| v.as_str()) {
-                    question_to_append["submittedBy"] = serde_json::json!(submitted_by);
-                }
-
-                // Validate before append (Node updateQuizz runs quizzValidator)
-                if let Err(key) =
-                    validation::validate_and_normalize_question(&mut question_to_append)
-                {
-                    socket.emit(constants::manager::SUBMISSION_ERROR, key).ok();
-                    return;
-                }
-
-                // Approve and append atomically, scoped to the owner of both rows.
-                match db::append_question_to_quiz(
-                    &ctx.db_pool,
-                    &quiz_id,
-                    &id,
-                    &question_to_append,
-                    me,
-                )
-                .await
-                {
+                // The question is read under a row lock inside the transaction.
+                match db::append_question_to_quiz(&ctx.db_pool, &quiz_id, &id, me).await {
                     Ok(()) => {
                         db::refresh_quiz(&ctx.db_pool, &ctx.registry, &quiz_id).await;
                         config_helper::build_and_emit_config(&socket, &ctx).await;
@@ -357,14 +330,18 @@ fn register_reject_submission(socket: &SocketRef, ctx: HandlerCtx) {
                     patch["category"] = serde_json::json!(c);
                 }
 
-                // Update submission (owner-scoped)
+                // Update submission (owner-scoped). A finished row is not pending, so
+                // the update matches nothing and the client gets a clear error.
                 match db::update_submission(&ctx.db_pool, &id, &patch, me).await {
                     Ok(n) if n > 0 => {
                         config_helper::build_and_emit_config(&socket, &ctx).await;
                     }
                     Ok(_) => {
                         socket
-                            .emit(constants::manager::UNAUTHORIZED, &serde_json::json!([]))
+                            .emit(
+                                constants::manager::SUBMISSION_ERROR,
+                                "errors:submission.notFound",
+                            )
                             .ok();
                     }
                     Err(e) => {

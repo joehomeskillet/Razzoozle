@@ -167,25 +167,27 @@ pub(super) async fn insert_catalog_entry_on(
     .map_err(|e| catalog_error("errors:catalog.saveFailed", e))
 }
 
-/// One list row. `canEdit` is the only ownership fact the client receives.
-fn catalog_entry_json(
-    me: Option<i64>,
-    id: &str,
-    question: &serde_json::Value,
-    tags: &serde_json::Value,
-    source: &Option<String>,
+#[derive(sqlx::FromRow)]
+struct CatalogListRow {
+    id: String,
+    question: serde_json::Value,
+    tags: serde_json::Value,
+    source: Option<String>,
     added_at: Option<chrono::DateTime<chrono::Utc>>,
-    label_ids: &[i64],
+    label_ids: Vec<i64>,
     owner_id: Option<i64>,
-) -> serde_json::Value {
+}
+
+/// One list row. `canEdit` is the only ownership fact the client receives.
+fn catalog_entry_json(me: Option<i64>, row: &CatalogListRow) -> serde_json::Value {
     serde_json::json!({
-        "id": id,
-        "question": question,
-        "tags": tags,
-        "source": source,
-        "addedAt": added_at.map(|t| t.to_rfc3339_opts(chrono::SecondsFormat::Millis, true)),
-        "labelIds": label_ids,
-        "canEdit": me.is_none() || owner_id == me,
+        "id": row.id,
+        "question": row.question,
+        "tags": row.tags,
+        "source": row.source,
+        "addedAt": row.added_at.map(|t| t.to_rfc3339_opts(chrono::SecondsFormat::Millis, true)),
+        "labelIds": row.label_ids,
+        "canEdit": me.is_none() || row.owner_id == me,
     })
 }
 
@@ -207,7 +209,7 @@ pub async fn get_catalog(
 
     let scope_filter = scope.unwrap_or("all");
 
-    let rows: Vec<(String, serde_json::Value, serde_json::Value, Option<String>, Option<chrono::DateTime<chrono::Utc>>, Vec<i64>, Option<i64>)> =
+    let rows: Vec<CatalogListRow> =
         match scope_filter {
             "own" => {
                 sqlx::query_as(
@@ -259,11 +261,7 @@ pub async fn get_catalog(
             }
         };
 
-    rows.iter()
-        .map(|(id, question, tags, source, added_at, label_ids, owner_id)| {
-            catalog_entry_json(me, id, question, tags, source, *added_at, label_ids, *owner_id)
-        })
-        .collect()
+    rows.iter().map(|row| catalog_entry_json(me, row)).collect()
 }
 
 /// Update a catalog entry's question + tags fields.
@@ -350,55 +348,29 @@ mod tests {
 
     #[test]
     fn list_rows_say_who_may_edit_without_a_foreign_id() {
-        let foreign = super::catalog_entry_json(
-            Some(4),
-            "q",
-            &serde_json::json!({}),
-            &serde_json::json!([]),
-            &None,
-            None,
-            &[],
-            Some(9),
-        );
+        let mut row = super::CatalogListRow {
+            id: "q".into(),
+            question: serde_json::json!({}),
+            tags: serde_json::json!([]),
+            source: None,
+            added_at: None,
+            label_ids: vec![],
+            owner_id: Some(9),
+        };
+        let foreign = super::catalog_entry_json(Some(4), &row);
         assert_eq!(foreign["canEdit"], false);
         assert!(foreign.get("ownerId").is_none());
         assert!(foreign.get("owner_id").is_none());
 
-        let own = super::catalog_entry_json(
-            Some(4),
-            "q",
-            &serde_json::json!({}),
-            &serde_json::json!([]),
-            &None,
-            None,
-            &[],
-            Some(4),
-        );
+        let admin = super::catalog_entry_json(None, &row);
+        assert_eq!(admin["canEdit"], true);
+
+        row.owner_id = Some(4);
+        let own = super::catalog_entry_json(Some(4), &row);
         assert_eq!(own["canEdit"], true);
 
-        let admin = super::catalog_entry_json(
-            None,
-            "q",
-            &serde_json::json!({}),
-            &serde_json::json!([]),
-            &None,
-            None,
-            &[],
-            Some(9),
-        );
-        assert_eq!(admin["canEdit"], true);
-        assert!(!super::catalog_entry_json(
-            Some(4),
-            "q",
-            &serde_json::json!({}),
-            &serde_json::json!([]),
-            &None,
-            None,
-            &[],
-            None,
-        )["canEdit"]
-            .as_bool()
-            .unwrap());
+        row.owner_id = None;
+        assert_eq!(super::catalog_entry_json(Some(4), &row)["canEdit"], false);
     }
 
     #[test]

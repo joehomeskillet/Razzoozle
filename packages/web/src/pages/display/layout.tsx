@@ -1,3 +1,4 @@
+import { useWakeLock } from "@razzoozle/web/features/game/hooks/useWakeLock"
 import { createFileRoute, Outlet } from "@tanstack/react-router"
 import { useEffect } from "react"
 
@@ -19,6 +20,9 @@ import { useEffect } from "react"
 // controller, the big screen is a pure display "satellite".
 
 const DisplayLayout = () => {
+  // Pairing has no game status. The beamer stays awake for the whole /display tree.
+  useWakeLock(true)
+
   // Lock the document into a fixed, non-scrolling, overscroll-free viewport for
   // the whole time a display route is mounted. Restored on unmount so normal
   // app routes keep their usual scrolling behaviour.

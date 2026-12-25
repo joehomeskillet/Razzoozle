@@ -1,66 +1,78 @@
-//! CLOCK.PING — reply with the current server wall-clock time (low-latency clock sync).
-use super::HandlerCtx;
+//! CLOCK.PING — connection probe and wall-clock sample.
 use razzoozle_protocol::constants;
 use socketioxide::extract::{Data, SocketRef};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-pub fn register(socket: &SocketRef, ctx: HandlerCtx) {
-    socket.on(constants::clock::PING, {
-        let ctx = ctx.clone();
-
-        move |socket: SocketRef, Data(data): Data<serde_json::Value>| {
-            // Extract clientSendMonoMs from client; if missing or invalid, drop silently (node-parity).
-            let client_send_mono_ms = match data.get("clientSendMonoMs").and_then(|v| v.as_f64()) {
-                Some(ms) => ms,
-                None => return,
+pub fn register(socket: &SocketRef) {
+    socket.on(
+        constants::clock::PING,
+        |socket: SocketRef, Data(data): Data<serde_json::Value>| {
+            let Some(client_send_mono_ms) = data.get("clientSendMonoMs").and_then(|v| v.as_f64())
+            else {
+                return;
             };
+            let server_now_ms = SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .map(|d| d.as_millis() as i64)
+                .unwrap_or(0);
+            socket
+                .emit(
+                    constants::clock::PONG,
+                    &serde_json::json!({
+                        "clientSendMonoMs": client_send_mono_ms,
+                        "serverNowMs": server_now_ms,
+                    }),
+                )
+                .ok();
+        },
+    );
+}
 
-            // Spawn async task to resolve game and gate PONG on low_latency config.
-            tokio::spawn(async move {
-                // Gate 1: Resolve the caller's game by socket membership (player or manager).
-                let game_ref = {
-                    let registry = ctx.registry.read().await;
-                    registry.get_game_by_socket_id(socket.id.to_string().as_str())
-                };
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::socket::test_support::{connect_with_role, empty_registry, AbortOnDrop};
 
-                let game_ref = match game_ref {
-                    Some(g) => g,
-                    None => return, // Socket not in any game, no PONG
-                };
+    #[tokio::test]
+    async fn pong_is_available_without_a_game_and_in_a_normal_lobby() {
+        let registry = empty_registry().await;
+        let (client, socket, ctx, server) = connect_with_role(1, "user", "host", registry).await;
+        let _server = AbortOnDrop(server);
+        register(&socket);
 
-                // Gate 2: Check if this game has low-latency enabled.
-                let (low_latency_enabled, clock_sync_enabled) = match game_ref.lock() {
-                    Ok(game) => {
-                        let clock_sync = game
-                            .low_latency_config
-                            .get("clockSync")
-                            .and_then(|v| v.as_bool())
-                            .unwrap_or(true); // Default to true when absent (Node parity)
-                        (game.low_latency, clock_sync)
-                    }
-                    Err(_) => return, // Lock failed, drop silently
-                };
-
-                if !low_latency_enabled || !clock_sync_enabled {
-                    return; // low_latency or clockSync not enabled, no PONG
-                }
-
-                let server_now_ms = SystemTime::now()
-                    .duration_since(UNIX_EPOCH)
-                    .map(|d| d.as_millis() as i64)
-                    .unwrap_or(0);
-
-                // Echo clientSendMonoMs and send serverNowMs for low-latency clock sync.
-                socket
-                    .emit(
-                        constants::clock::PONG,
-                        &serde_json::json!({
-                            "clientSendMonoMs": client_send_mono_ms,
-                            "serverNowMs": server_now_ms,
-                        }),
+        for in_lobby in [false, true] {
+            if in_lobby {
+                let mut registry = ctx.registry.write().await;
+                registry
+                    .quizzes
+                    .insert("quiz".into(), crate::state::QuizFixture::load().unwrap());
+                registry
+                    .create_game(
+                        socket.id.to_string(),
+                        Some("quiz".into()),
+                        "host".into(),
+                        Some(1),
+                        false,
+                        serde_json::json!({"clockSync": false}),
+                        None,
                     )
-                    .ok();
-            });
+                    .unwrap();
+            }
+            client
+                .emit(
+                    constants::clock::PING,
+                    serde_json::json!({"clientSendMonoMs": 1.5}),
+                )
+                .await;
+            let events = client.poll_events().await;
+            assert!(
+                events.iter().any(|(event, payload)| {
+                    event == constants::clock::PONG
+                        && payload["clientSendMonoMs"] == 1.5
+                        && payload["serverNowMs"].as_u64().is_some_and(|now| now > 0)
+                }),
+                "{events:?}"
+            );
         }
-    });
+    }
 }

@@ -97,7 +97,7 @@ async function consoleFixtures(
     const body = (await response.text()).split("\x1e").map(rewrite).join("\x1e")
     await route.fulfill({ response, body })
   })
-  let upgraded = false
+  let connected = false
   await page.routeWebSocket(websocket, (client) => {
     const server = client.connectToServer()
     client.onMessage((message) => {
@@ -120,16 +120,19 @@ async function consoleFixtures(
         return
       }
       server.send(message)
-      if (message === "5") upgraded = true
+      if (message === "5") connected = true
     })
     server.onMessage((message) => {
+      // A direct WebSocket never upgrades. Its namespace connects on it instead.
+      if (typeof message === "string" && message.startsWith("40"))
+        connected = true
       client.send(typeof message === "string" ? rewrite(message) : message)
     })
   })
   return () =>
     expect
-      .poll(() => upgraded, {
-        message: "Manager socket upgrades to WebSocket",
+      .poll(() => connected, {
+        message: "Manager socket connects over WebSocket",
         // A routed WebSocket can miss the server's flush of the open poll. The
         // upgrade then waits for the next ping, about ten seconds later.
         timeout: 20_000,

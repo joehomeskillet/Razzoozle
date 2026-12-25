@@ -24,12 +24,8 @@ import {
 import { useLabelManager } from "@razzoozle/web/features/manager/components/configurations/labels/useLabelManager"
 import { TYPE_META_BY_ID } from "@razzoozle/web/lib/questionTypeMeta"
 import { Eye, Library, Pencil, Plus, SearchX, Trash2 } from "lucide-react"
-import { motion, useReducedMotion } from "motion/react"
 import { useTranslation } from "react-i18next"
-import {
-  listContainerMotion,
-  listItemMotion,
-} from "@razzoozle/web/features/manager/components/console/listMotion"
+import { listMotion } from "@razzoozle/web/features/manager/components/console/listMotion"
 import type { ClickEvent } from "./types"
 import { useCatalogManager } from "./useCatalogManager"
 import { formatDate } from "./utils"
@@ -37,7 +33,6 @@ import { CatalogQuestionModal } from "./CatalogQuestionModal"
 
 const ConfigCatalog = () => {
   const { t } = useTranslation()
-  const reducedMotion = useReducedMotion()
   const { labels } = useLabelManager()
 
   const {
@@ -160,11 +155,11 @@ const ConfigCatalog = () => {
               />
             )}
 
-            <motion.div
+            <div
               className="flex min-h-0 flex-1 flex-col space-y-3 p-0.5"
-              {...listContainerMotion(reducedMotion)}
+              ref={listMotion("catalog", filteredEntries.length)}
             >
-              {filteredEntries.map((entry, index) => {
+              {filteredEntries.map((entry) => {
                 const canEdit = entry.canEdit !== false
                 const canOpenEditor = canEdit && !deleting
                 const type = entry.question.type ?? "choice"
@@ -183,10 +178,9 @@ const ConfigCatalog = () => {
                 const hasFooter = entryTags.length > 0 || hasLabelFooter
 
                 return (
-                  <motion.div
+                  <div
                     key={entry.id}
                     data-testid={`catalog-row-${entry.id}`}
-                    {...listItemMotion(index, reducedMotion)}
                   >
                     <ListRow
                       selected={selection.isSelected(entry.id)}
@@ -345,10 +339,10 @@ const ConfigCatalog = () => {
                         },
                       ]}
                     />
-                  </motion.div>
+                  </div>
                 )
               })}
-            </motion.div>
+            </div>
           </>
         )}
 

@@ -194,14 +194,6 @@ vi.mock("@razzoozle/web/features/manager/components/console", () => ({
 }))
 
 vi.mock(
-  "@razzoozle/web/features/manager/components/console/listMotion",
-  () => ({
-    listContainerMotion: () => ({}),
-    listItemMotion: () => ({}),
-  }),
-)
-
-vi.mock(
   "@razzoozle/web/features/manager/components/configurations/labels/useLabelManager",
   () => ({
     useLabelManager: () => ({ labels: [] }),

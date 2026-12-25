@@ -161,7 +161,7 @@ const OverflowMenu = ({ actions }: OverflowMenuProps) => {
         }
       }}
       className={clsx(
-        "console-scroll inset-auto m-0 min-w-40 max-w-full overflow-y-auto rounded-[var(--radius-theme)] border border-[var(--border-hairline)] bg-[var(--surface)] p-1 shadow-[var(--shadow-flat)]",
+        "console-scroll animate-menu-in inset-auto m-0 min-w-40 max-w-full overflow-y-auto rounded-[var(--radius-theme)] border border-[var(--border-hairline)] bg-[var(--surface)] p-1 shadow-[var(--shadow-flat)]",
         fallback?.dialog ? "absolute" : "fixed",
         fallback && "z-50",
         fallback?.consoleTheme && "console-shell",

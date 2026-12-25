@@ -252,6 +252,90 @@ async fn pause_during_manual_dwell_does_not_advance() {
     );
 }
 
+/// Auto mode dwells 5s on the leaderboard, then opens the next question.
+/// A pause in that window has to hold the advance until resume: the 5s timer
+/// may elapse, but `next_or_finish` must not run while `paused` is set.
+#[tokio::test(start_paused = true)]
+async fn g1_paused_leaderboard_does_not_open_the_next_question() {
+    let _guard = crate::state::tests::ConfigPathGuard::acquire().unwrap();
+    let quiz = QuizFixture::load().expect("fixture quiz loads");
+    let mut registry = GameRegistry::new(&None, quiz.clone()).await;
+    let mut quizzes = std::collections::HashMap::new();
+    quizzes.insert("test-quiz".to_string(), quiz);
+    registry.reload_quizzes(quizzes);
+    let (game_id, _invite, _host) = registry
+        .create_game(
+            "manager-socket".to_string(),
+            Some("test-quiz".to_string()),
+            "manager-client-1".to_string(),
+            None,
+            false,
+            serde_json::json!({"enabled": false, "clockSync": true}),
+            None,
+        )
+        .unwrap();
+    let game_ref = registry.get_game_by_id(&game_id).unwrap();
+    {
+        let mut game = game_ref.lock().unwrap();
+        game.add_player(
+            "player-socket".to_string(),
+            "client-1".to_string(),
+            "Alice".to_string(),
+            None,
+        )
+        .unwrap();
+        game.engine.start().unwrap();
+        game.auto_mode = true;
+    }
+    let registry = Arc::new(RwLock::new(registry));
+    let (_layer, io) = SocketIo::builder().build_layer();
+    io.ns("/", |_socket: socketioxide::extract::SocketRef| {});
+    let lifecycle = tokio::spawn(run_game_lifecycle(io, registry, game_id));
+    struct Stop(tokio::task::JoinHandle<()>);
+    impl Drop for Stop {
+        fn drop(&mut self) {
+            self.0.abort();
+        }
+    }
+    let _stop = Stop(lifecycle);
+
+    let mut reached = false;
+    for _ in 0..400 {
+        if game_ref.lock().unwrap().engine.phase == GamePhase::ShowLeaderboard {
+            reached = true;
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    assert!(reached, "lifecycle never showed the first leaderboard");
+    {
+        let mut game = game_ref.lock().unwrap();
+        assert_eq!(game.engine.current_question_index, 0);
+        game.paused = true;
+    }
+    // Longer than LEADERBOARD_DWELL_SECS. The timer may finish; the phase must not.
+    tokio::time::sleep(Duration::from_secs(8)).await;
+    {
+        let game = game_ref.lock().unwrap();
+        assert_eq!(
+            game.engine.phase,
+            GamePhase::ShowLeaderboard,
+            "leaderboard auto-advance opened the next question while paused"
+        );
+        assert_eq!(game.engine.current_question_index, 0);
+    }
+
+    {
+        let mut game = game_ref.lock().unwrap();
+        game.paused = false;
+        game.pause_resume.notify_one();
+    }
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    let game = game_ref.lock().unwrap();
+    assert_eq!(game.engine.current_question_index, 1);
+    assert_eq!(game.engine.phase, GamePhase::ShowQuestion);
+}
+
 /// Proves `manager:adjustTimer` (via `Game::shift_deadline`, the exact
 /// method pacing.rs's handler calls) genuinely moves WHEN the reveal fires
 /// on the server's own tick loop (`run_cooldown_with_deadline` +
@@ -987,8 +1071,7 @@ async fn deep_sea_phones_match_the_beamer_after_each_resolution_and_reload_on_wi
         assert!(payloads(&display, constants::player::DEEP_SEA_STATUS).is_empty());
         let resolution = payloads(&display, constants::experience::TRANSITION)
             .into_iter()
-            .filter(|transition| transition["phase"] == "resolution")
-            .next_back()
+            .rfind(|transition| transition["phase"] == "resolution")
             .expect("resolution on the display socket");
         let beamer = &resolution["payload"]["data"]["players"];
         let assert_level_with_beamer = |status: &serde_json::Value| {
@@ -1131,9 +1214,11 @@ async fn pyramid_item_grant_sends_each_member_their_own_count_on_wire() {
 
 /// A manual FlowerBattle game whose first question is open for answers. Red has
 /// answered and picked acid rain, so the target vote opens once time is up.
-/// Blue's socket is real. The clock is paused; resume it around wire calls.
+/// Blue's socket is real and in the game room. The clock is paused; resume it
+/// around wire calls.
 struct TargetVoteRound {
     client: crate::socket::status_emit::tests::PollingSocketClient,
+    io: SocketIo,
     server: tokio::task::JoinHandle<()>,
     lifecycle: tokio::task::JoinHandle<()>,
     game_ref: Arc<Mutex<Game>>,
@@ -1142,9 +1227,9 @@ struct TargetVoteRound {
 }
 
 impl TargetVoteRound {
-    async fn open() -> Self {
+    /// The first question is announced (SHOW_PREPARED) but not shown yet.
+    async fn announced() -> Self {
         use crate::socket::status_emit::tests::PollingSocketClient;
-        use razzoozle_engine::flower_battle::{VoteChoice, VoteState, OPTION_ACID_RAIN};
 
         let (client, io, socket, server) = PollingSocketClient::connect().await;
         let quiz = QuizFixture::load().expect("fixture quiz loads");
@@ -1183,6 +1268,8 @@ impl TargetVoteRound {
             game.engine.start().unwrap();
             blue.player_token.unwrap()
         };
+        registry.index_player_socket(socket.id.to_string(), game_id.clone());
+        socket.join(game_id.clone()).unwrap();
         let registry = Arc::new(RwLock::new(registry));
         let ctx = crate::socket::HandlerCtx {
             registry: registry.clone(),
@@ -1197,28 +1284,71 @@ impl TargetVoteRound {
         crate::socket::manager::game_flow::register_adjust_timer(&socket, ctx);
 
         tokio::time::pause();
-        let lifecycle = tokio::spawn(run_lifecycle_from(io, registry, game_id.clone(), 0, false));
-        // 2 s "get ready", then the 10 s answer window of the fixture question.
-        tokio::time::sleep(Duration::from_secs(4)).await;
-        {
-            let mut game = game_ref.lock().unwrap();
-            assert_eq!(game.engine.phase, GamePhase::SelectAnswer);
-            game.engine
-                .record_answer("client-red", Some(1), None, None)
-                .unwrap();
-            let mut vote = VoteState::new_powerup(1_000, 1, vec![OPTION_ACID_RAIN.into()], "red");
-            vote.vote("client-red", VoteChoice::PowerupOption(0), 500)
-                .unwrap();
-            game.flower_battle_votes.insert("red".into(), vote);
-        }
+        let lifecycle = tokio::spawn(run_lifecycle_from(
+            io.clone(),
+            registry,
+            game_id.clone(),
+            0,
+            false,
+        ));
+        tokio::time::sleep(Duration::from_secs(1)).await;
         Self {
             client,
+            io,
             server,
             lifecycle,
             game_ref,
             game_id,
             blue_token,
         }
+    }
+
+    async fn open() -> Self {
+        let round = Self::announced().await;
+        // 2 s "get ready", then the 10 s answer window of the fixture question.
+        tokio::time::sleep(Duration::from_secs(3)).await;
+        round
+            .game_ref
+            .lock()
+            .unwrap()
+            .engine
+            .record_answer("client-red", Some(1), None, None)
+            .unwrap();
+        round.pick_acid_rain("red");
+        round
+    }
+
+    /// The team's only player picks acid rain from an offer; its window is over.
+    fn pick_acid_rain(&self, team: &str) {
+        use razzoozle_engine::flower_battle::{VoteChoice, OPTION_ACID_RAIN, OPTION_SUNBEAM};
+
+        self.offer_powerups(team, &[OPTION_SUNBEAM, OPTION_ACID_RAIN], 1_000);
+        let mut game = self.game_ref.lock().unwrap();
+        assert_eq!(game.engine.phase, GamePhase::SelectAnswer);
+        game.flower_battle_votes
+            .get_mut(team)
+            .unwrap()
+            .vote(format!("client-{team}"), VoteChoice::PowerupOption(1), 500)
+            .unwrap();
+    }
+
+    fn offer_powerups(&self, team: &str, options: &[&str], expires_at: i64) {
+        use razzoozle_engine::flower_battle::VoteState;
+
+        let mut game = self.game_ref.lock().unwrap();
+        game.flower_battle_offers.insert(
+            (self.game_id.clone(), team.into(), 0),
+            razzoozle_protocol::experience::PowerupOffer {
+                id: format!("offer-{team}"),
+                offer_type: options.join(","),
+                expires_at,
+            },
+        );
+        let options = options.iter().map(|option| option.to_string()).collect();
+        game.flower_battle_votes.insert(
+            team.into(),
+            VoteState::new_powerup(expires_at, 1, options, team),
+        );
     }
 
     fn phase(&self) -> GamePhase {
@@ -1235,6 +1365,44 @@ impl TargetVoteRound {
         );
     }
 
+    /// Reads Blue's wire events in real time up to the first match; returns all read.
+    async fn events_until(
+        &self,
+        last: impl Fn(&str, &serde_json::Value) -> bool,
+    ) -> Vec<(String, serde_json::Value)> {
+        tokio::time::resume();
+        let mut events: Vec<(String, serde_json::Value)> = vec![];
+        while !events.iter().any(|(event, data)| last(event, data)) {
+            events.extend(self.client.poll_events().await);
+        }
+        tokio::time::pause();
+        events
+    }
+
+    async fn blue_emits(&self, event: &str, payload: serde_json::Value) {
+        tokio::time::resume();
+        self.client.emit(event, payload).await;
+        tokio::time::pause();
+    }
+
+    /// Blue comes back into the game over the wire; returns the handler's events.
+    async fn blue_reconnects(&self) -> Vec<(String, serde_json::Value)> {
+        self.blue_emits(
+            constants::player::RECONNECT,
+            serde_json::json!({"gameId": self.game_id, "playerToken": self.blue_token}),
+        )
+        .await;
+        // The player count is the last event of the handler.
+        let mut events = self
+            .events_until(|event, _| event == constants::game::TOTAL_PLAYERS)
+            .await;
+        let state_at = events
+            .iter()
+            .position(|(event, _)| event == constants::player::SUCCESS_RECONNECT)
+            .expect("state of the running game");
+        events.split_off(state_at)
+    }
+
     /// Blue answers over the wire. True if the server took the answer.
     async fn blue_answers(&self) -> bool {
         tokio::time::resume();
@@ -1249,9 +1417,19 @@ impl TargetVoteRound {
             .await;
         let accepted = loop {
             let events = self.client.poll_events().await;
-            if events.iter().any(|(event, payload)| {
-                event == constants::game::STATUS && payload["name"] == "WAIT"
-            }) {
+            // The closed question sends the same WAIT as an accepted answer.
+            let recorded = self
+                .game_ref
+                .lock()
+                .unwrap()
+                .engine
+                .current_answers
+                .contains_key("client-blue");
+            if recorded
+                && events.iter().any(|(event, payload)| {
+                    event == constants::game::STATUS && payload["name"] == "WAIT"
+                })
+            {
                 break true;
             }
             if events.iter().any(|(event, payload)| {
@@ -1264,8 +1442,12 @@ impl TargetVoteRound {
         accepted
     }
 
-    /// Blue's socket asks for more time as the host. True if the timer moved.
     async fn host_adds_time(&self) -> bool {
+        self.host_adjusts_timer(5).await
+    }
+
+    /// Blue's socket moves the timer as the host. True if it moved.
+    async fn host_adjusts_timer(&self, delta_seconds: i64) -> bool {
         let (deadline_ms, host_token) = {
             let mut game = self.game_ref.lock().unwrap();
             game.manager_socket_id = game.players[1].id.clone();
@@ -1278,7 +1460,7 @@ impl TargetVoteRound {
                 serde_json::json!({
                     "gameId": self.game_id,
                     "hostToken": host_token,
-                    "deltaSeconds": 5
+                    "deltaSeconds": delta_seconds
                 }),
             )
             .await;
@@ -1334,6 +1516,197 @@ async fn late_answer_during_the_target_vote_is_rejected_and_keeps_the_result() {
         .contains_key("client-blue"));
 
     round.assert_full_result_dwell().await;
+}
+
+fn is_waiting_for_answers(status: &serde_json::Value) -> bool {
+    status["name"] == "WAIT" && status["data"]["text"] == "game:waitingForAnswers"
+}
+
+fn payload_of<'a>(
+    events: &'a [(String, serde_json::Value)],
+    name: &str,
+) -> Option<&'a serde_json::Value> {
+    events
+        .iter()
+        .find(|(event, _)| event == name)
+        .map(|(_, payload)| payload)
+}
+
+/// Blue has not answered when time is up and must not keep an open question on
+/// screen for the 12 s of the target vote.
+#[tokio::test]
+async fn target_vote_closes_the_question_on_every_player_screen() {
+    let round = TargetVoteRound::open().await;
+    round.reach_target_vote().await;
+
+    let events = round
+        .events_until(|event, data| {
+            event == constants::game::STATUS && is_waiting_for_answers(data)
+        })
+        .await;
+
+    let (_, countdown) = events
+        .iter()
+        .rfind(|(event, _)| event == constants::game::COOLDOWN)
+        .expect("countdown on the player socket");
+    assert_eq!(countdown, 0, "{events:?}");
+}
+
+/// Whoever comes back during the target vote gets the closed question, and the
+/// vote of their own team exactly as the live screens have it.
+#[tokio::test]
+async fn reconnect_during_the_target_vote_gets_the_closed_question_and_the_vote() {
+    use constants::flower_battle::{
+        POWERUP_SELECTED, POWERUP_VOTE_ACK, SUBMIT_POWERUP_TARGET_VOTE,
+    };
+
+    let round = TargetVoteRound::open().await;
+    let open = round.blue_reconnects().await;
+    assert_eq!(open[0].1["status"]["name"], "SELECT_ANSWER", "{open:?}");
+    assert_eq!(payload_of(&open, POWERUP_SELECTED), None);
+
+    round.pick_acid_rain("blue");
+    round.reach_target_vote().await;
+    let live = round
+        .events_until(|event, data| event == POWERUP_SELECTED && data["teamId"] == "blue")
+        .await;
+    let (_, live_vote) = live
+        .iter()
+        .find(|(event, data)| event == POWERUP_SELECTED && data["teamId"] == "blue")
+        .unwrap();
+    assert_eq!(live_vote["targetVote"]["candidates"][0]["teamId"], "red");
+
+    let back = round.blue_reconnects().await;
+    assert!(is_waiting_for_answers(&back[0].1["status"]), "{back:?}");
+    assert_eq!(back[0].1["alreadyAnswered"], false);
+    assert_eq!(payload_of(&back, POWERUP_SELECTED), Some(live_vote));
+
+    // The vote still counts, and is not offered again afterwards.
+    round
+        .blue_emits(
+            SUBMIT_POWERUP_TARGET_VOTE,
+            serde_json::json!({
+                "gameId": round.game_id,
+                "targetTeamId": "red",
+                "playerToken": round.blue_token,
+                "clientMessageId": "vote"
+            }),
+        )
+        .await;
+    let voted = round
+        .events_until(|event, _| event == POWERUP_VOTE_ACK)
+        .await;
+    assert_eq!(
+        payload_of(&voted, POWERUP_VOTE_ACK).unwrap()["accepted"],
+        true
+    );
+    let again = round.blue_reconnects().await;
+    assert!(is_waiting_for_answers(&again[0].1["status"]), "{again:?}");
+    assert_eq!(payload_of(&again, POWERUP_SELECTED), None);
+}
+
+/// The host may remove the last player of a team that can already be chosen. The
+/// live screens keep that team, so a device that comes back needs it too.
+#[tokio::test]
+async fn reconnect_keeps_a_target_whose_last_player_was_removed() {
+    use constants::flower_battle::POWERUP_SELECTED;
+
+    let round = TargetVoteRound::open().await;
+    round.pick_acid_rain("blue");
+    round.reach_target_vote().await;
+    let live = round
+        .events_until(|event, data| event == POWERUP_SELECTED && data["teamId"] == "blue")
+        .await;
+    let (_, live_vote) = live
+        .iter()
+        .find(|(event, data)| event == POWERUP_SELECTED && data["teamId"] == "blue")
+        .unwrap();
+    assert_eq!(
+        live_vote["targetVote"]["candidates"],
+        serde_json::json!([{"teamId": "red", "shielded": false, "selectable": true}])
+    );
+
+    crate::socket::manager::players::remove_kicked_player(
+        &mut round.game_ref.lock().unwrap(),
+        "red-socket",
+    )
+    .unwrap();
+
+    let back = round.blue_reconnects().await;
+    assert_eq!(payload_of(&back, POWERUP_SELECTED), Some(live_vote));
+}
+
+/// The host cuts the time short on the last tick. A second thread closes the
+/// question as soon as the timer handler lets go of the lock, like the lifecycle
+/// does on the server's other worker threads.
+#[tokio::test]
+async fn shortened_timer_never_reopens_the_closed_question() {
+    for _ in 0..5 {
+        let round = TargetVoteRound::open().await;
+        let (io, game_ref, game_id) = (
+            round.io.clone(),
+            round.game_ref.clone(),
+            round.game_id.clone(),
+        );
+        let deadline_ms = game_ref.lock().unwrap().deadline_ms;
+        let closing = std::thread::spawn(move || {
+            let started = std::time::Instant::now();
+            while started.elapsed() < Duration::from_secs(20) {
+                let Ok(mut game) = game_ref.try_lock() else {
+                    std::hint::spin_loop();
+                    continue;
+                };
+                if game.deadline_ms != deadline_ms {
+                    game.deadline_instant = None;
+                    flower_battle_votes_tick::show_question_closed(&io, &game, &game_id);
+                    return;
+                }
+                drop(game);
+                std::thread::yield_now();
+            }
+            panic!("the host's timer change never arrived");
+        });
+
+        assert!(round.host_adjusts_timer(-60).await);
+        closing.join().unwrap();
+
+        round
+            .io
+            .to(round.game_id.clone())
+            .emit("test:end", &())
+            .ok();
+        let events = round.events_until(|event, _| event == "test:end").await;
+        let statuses: Vec<_> = events
+            .iter()
+            .filter(|(event, _)| event == constants::game::STATUS)
+            .map(|(_, status)| status["name"].as_str().unwrap())
+            .collect();
+        assert!(statuses.contains(&"SELECT_ANSWER"), "{statuses:?}");
+        assert_eq!(statuses.last(), Some(&"WAIT"), "{statuses:?}");
+        // The next round opens its own socket in real time.
+        tokio::time::resume();
+    }
+}
+
+/// Live screens keep an open offer during "Question N of M" and drop it with the
+/// question. A device that comes back must see the same.
+#[tokio::test]
+async fn reconnect_keeps_the_open_offer_until_the_question_is_shown() {
+    use constants::flower_battle::POWERUP_OFFERED;
+
+    let round = TargetVoteRound::announced().await;
+    let expires_at = crate::state::get_now_ms() as i64 + 60_000;
+    round.offer_powerups("blue", &["sunbeam"], expires_at);
+
+    let announced = round.blue_reconnects().await;
+    assert_eq!(announced[0].1["status"]["name"], "SHOW_PREPARED");
+    let offer = payload_of(&announced, POWERUP_OFFERED).expect("offer is still open");
+    assert_eq!(offer["offer"]["id"], "offer-blue");
+
+    tokio::time::sleep(Duration::from_secs(2)).await;
+    let shown = round.blue_reconnects().await;
+    assert_eq!(shown[0].1["status"]["name"], "SELECT_ANSWER");
+    assert_eq!(payload_of(&shown, POWERUP_OFFERED), None, "{shown:?}");
 }
 
 /// The host keeps clicking until the phase changes. Several threads contend for

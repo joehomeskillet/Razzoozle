@@ -46,28 +46,13 @@ pnpm dev
 
 ### Option 2: Docker (empfohlen für Produktion)
 
-```bash
-git clone https://github.com/joehomeskillet/Razzoozle.git
-cd Razzoozle
-
-# Docker-Image bauen (beinhaltet Web-SPA + Rust-Server)
-DOCKER_BUILDKIT=1 docker build -f rust/Dockerfile -t razzoozle:latest .
-
-# Mit PostgreSQL ausführen (benötigt DATABASE_URL Umgebungsvariable)
-# Beispiel: Standard-Passwort für den Moderator setzen
-docker run -d \
-  -p 3020:3020 \
-  -e DATABASE_URL='postgresql://razzoozle:password@postgres:5432/razzoozle' \
-  -e BOOTSTRAP_ADMIN_PASSWORD='dein-sicheres-passwort' \
-  -v razzoozle-config:/config \
-  razzoozle:latest
-```
+Verwende [docker-compose.yaml](docker-compose.yaml) für PostgreSQL, den einmalig ausgeführten Dienst `migrate` und den Dienst `app`. Die Anleitung zum **[Self-Hosting](docs/Self-Hosting.md)** erklärt die Einrichtung des initialen Administratorkontos und des Reverse-Proxys. Sichere eine bestehende Datenbank vor dem Start und [prüfe den Migrationsstand](docs/operations/migrations.md#pre-sqlx-baseline-initialization-for-existing-databases).
 
 <div align="center">
 <img src="docs/screenshots/start.webp" width="680" alt="Moderator-Startbildschirm mit Spiel-PIN und QR-Code zum Beitreten" />
 </div>
 
-Der Server läuft auf Port `3020` und benötigt eine PostgreSQL-Datenbank. Öffne die App, gehe zu `/manager` und **ändere das Standard-Passwort**. Setze einen Reverse-Proxy (Caddy/Traefik/nginx) davor für TLS und einen öffentlichen Hostnamen. Siehe **[Self-Hosting](docs/Self-Hosting.md)** für detailliertes Setup.
+Öffne `/manager` über den Reverse-Proxy. Er muss `/_rust/socket.io/` auf `/socket.io/` umschreiben. Der direkte Zugriff auf den Serverport kann die Seite laden. Spielbeitritte und Live-Steuerung brauchen die Umschreibung.
 
 ---
 

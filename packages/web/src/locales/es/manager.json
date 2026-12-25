@@ -639,6 +639,7 @@
       "generated": "Generado",
       "applied": "Aplicado",
       "quizCreated": "Cuestionario creado",
+      "quizDraft": "Borrador abierto en el editor. Marca las respuestas correctas que faltan.",
       "notConfigured": "No hay proveedor de texto configurado. Configura primero la IA.",
       "openInEditor": "Abrir en el editor",
       "countValue": "Preguntas: {{count}}",

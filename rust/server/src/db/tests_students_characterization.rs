@@ -898,8 +898,8 @@ mod tests {
             Some(other),
             super::super::classes::BULK_MAX_IDS,
         )
-            .await
-            .expect("bulk delete must answer, not error");
+        .await
+        .expect("bulk delete must answer, not error");
         assert!(
             bulk.succeeded.is_empty(),
             "a class owner must not bulk-delete a student they do not own: {bulk:?}"
@@ -911,13 +911,12 @@ mod tests {
         );
         assert_eq!(bulk.failed[0].id, student_id);
         assert_eq!(bulk.failed[0].reason, "not_found");
-        let still: i64 =
-            sqlx::query_as::<_, (i64,)>("SELECT COUNT(*) FROM students WHERE id = $1")
-                .bind(student_id)
-                .fetch_one(&pool)
-                .await
-                .unwrap()
-                .0;
+        let still: i64 = sqlx::query_as::<_, (i64,)>("SELECT COUNT(*) FROM students WHERE id = $1")
+            .bind(student_id)
+            .fetch_one(&pool)
+            .await
+            .unwrap()
+            .0;
         assert_eq!(still, 1, "bulk delete must leave the student row");
         assert_eq!(count_membership(&pool, student_id, class_owner).await, 1);
         assert_eq!(count_membership(&pool, student_id, class_other).await, 1);

@@ -13,6 +13,7 @@ import LowLatencyHealth from "@razzoozle/web/features/game/components/LowLatency
 import { getLowLatencyPref } from "@razzoozle/web/features/game/utils/lowLatencyPref"
 import { preloadFirstCorrectSound } from "@razzoozle/web/features/game/utils/firstCorrectSound"
 import { useAudioUnlock } from "@razzoozle/web/features/game/hooks/useAudioUnlock"
+import { useWakeLock } from "@razzoozle/web/features/game/hooks/useWakeLock"
 import {
   useEvent,
   useSocket,
@@ -61,7 +62,7 @@ type Props = PropsWithChildren & {
   hidePlayerTopbar?: boolean
   onNext?: () => void
   onBack?: () => void
-  /** Extra phase action, rendered next to the exit button in the flow toolbar. */
+  /** Extra phase action, rendered next to the exit button. */
   toolbarAction?: ReactNode
   manager?: boolean
   controls?: boolean
@@ -119,6 +120,13 @@ const GameWrapper = ({
   useAudioUnlock()
 
   const screenKey = contentTransitionKey ?? statusName ?? "none"
+
+  // Phone players may sleep once the podium is up. Host and display keep
+  // the scoreboard lit for as long as a status is on screen.
+  const keepScreenAwake =
+    statusName != null &&
+    (manager === true || statusName !== STATUS.FINISHED)
+  useWakeLock(keepScreenAwake)
 
   const toggleAuto = () => {
     const nextAuto = !autoOn
@@ -395,10 +403,15 @@ const GameWrapper = ({
                         />
                       </span>
                       <span className="hidden sm:inline">
-                        {t("game:controls.autoMode")}{" "}
-                        {autoOn
-                          ? t("game:controls.autoOn")
-                          : t("game:controls.autoOff")}
+                        {t("game:controls.autoMode")}
+                        {/* The switch and aria-pressed carry the state. The
+                            word only fits beside a paired display from 2xl. */}
+                        <span className="hidden 2xl:inline">
+                          {" "}
+                          {autoOn
+                            ? t("game:controls.autoOn")
+                            : t("game:controls.autoOff")}
+                        </span>
                       </span>
                     </Button>
                   </div>
@@ -601,10 +614,15 @@ const GameWrapper = ({
                         />
                       </span>
                       <span className="hidden sm:inline">
-                        {t("game:controls.autoMode")}{" "}
-                        {autoOn
-                          ? t("game:controls.autoOn")
-                          : t("game:controls.autoOff")}
+                        {t("game:controls.autoMode")}
+                        {/* The switch and aria-pressed carry the state. The
+                            word only fits beside a paired display from 2xl. */}
+                        <span className="hidden 2xl:inline">
+                          {" "}
+                          {autoOn
+                            ? t("game:controls.autoOn")
+                            : t("game:controls.autoOff")}
+                        </span>
                       </span>
                     </Button>
                   </div>
@@ -666,6 +684,7 @@ const GameWrapper = ({
                           {t(next)}
                         </Button>
                       )}
+                    {toolbarAction}
                     {onBack && (
                       <Button
                         variant="secondary"

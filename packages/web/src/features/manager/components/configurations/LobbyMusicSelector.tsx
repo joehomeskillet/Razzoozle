@@ -70,7 +70,7 @@ export function LobbyMusicSelector({
               key={preset.id}
               onClick={() => !disabled && onChange(preset.id)}
               className={clsx(
-                "flex cursor-pointer items-center justify-between rounded-xl border p-4 transition-all",
+                "flex cursor-pointer items-center justify-between rounded-xl border p-4 transition-colors",
                 isSelected
                   ? "border-[var(--color-primary)] bg-accent-tint/10 ring-2 ring-[var(--color-primary)]"
                   : "border-[var(--border-hairline)] bg-[var(--surface-2)] hover:bg-[var(--surface-3)]",

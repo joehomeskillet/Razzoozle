@@ -56,7 +56,7 @@ export function QuizVersionHistoryModal({
           <div
             key={ver.version}
             className={clsx(
-              "flex flex-wrap items-center justify-between gap-4 rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-2)] p-4 transition-all",
+              "flex flex-wrap items-center justify-between gap-4 rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-2)] p-4 transition-colors",
               ver.isCurrent && "ring-2 ring-[var(--color-primary)] bg-accent-tint/10",
             )}
             data-testid={`${testIdPrefix}version-item-v${ver.version}`}

@@ -21,10 +21,7 @@ import {
   SearchField,
   SelectableRow,
 } from "@razzoozle/web/features/manager/components/console"
-import {
-  listContainerMotion,
-  listItemMotion,
-} from "@razzoozle/web/features/manager/components/console/listMotion"
+import { listMotion } from "@razzoozle/web/features/manager/components/console/listMotion"
 import { useConfig } from "@razzoozle/web/features/manager/contexts/config-context"
 import { useClassManager } from "@razzoozle/web/features/manager/components/configurations/klassen/useClassManager"
 import { ParticipantCapSetting } from "@razzoozle/web/features/manager/components/configurations/ParticipantCapSetting"
@@ -48,7 +45,6 @@ import {
   Waves,
   type LucideIcon,
 } from "lucide-react"
-import { motion, useReducedMotion } from "motion/react"
 import { useCallback, useEffect, useMemo, useState } from "react"
 import toast from "react-hot-toast"
 import { useTranslation } from "react-i18next"
@@ -350,7 +346,6 @@ const ConfigSelectQuizz = () => {
   // True from the create request until the server answers it.
   const [isOpeningLobby, setIsOpeningLobby] = useState(false)
   const { t } = useTranslation()
-  const reducedMotion = useReducedMotion()
   const list = useMemo(() => quizzList.filter((q) => !q.archived), [quizzList])
   // Same live-search matching as the Quiz tab (QuizzList/useQuizzManager):
   // case-insensitive substring match on subject. Filtered list only feeds
@@ -913,17 +908,14 @@ const ConfigSelectQuizz = () => {
           />
         </div>
 
-        <motion.div
+        <div
           role="radiogroup"
           aria-label={t("manager:quizz.startGame")}
           className="min-h-0 flex-1 space-y-3 p-0.5"
-          {...listContainerMotion(reducedMotion)}
+          ref={listMotion("play", filteredList.length)}
         >
-          {filteredList.map((quizz, index) => (
-            <motion.div
-              key={quizz.id}
-              {...listItemMotion(index, reducedMotion)}
-            >
+          {filteredList.map((quizz) => (
+            <div key={quizz.id}>
               <SelectableRow
                 data-testid={`quizz-row-${quizz.id}`}
                 title={quizz.subject}
@@ -937,9 +929,9 @@ const ConfigSelectQuizz = () => {
                 selected={selected === quizz.id}
                 onClick={handleSelect(quizz.id)}
               />
-            </motion.div>
+            </div>
           ))}
-        </motion.div>
+        </div>
       </div>
 
       <DialogPanel

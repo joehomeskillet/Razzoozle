@@ -267,6 +267,19 @@ export const PlayerGamePage = () => {
       setGameId(gameIdParam)
       syncAnswerClock(reconnectStatus.name, reconnectStatus.data)
       setStatus(reconnectStatus.name, reconnectStatus.data)
+
+      // A stored vote may be long over, this device missed the events that end
+      // it. The server repeats an open one right after this state. Only while the
+      // answers are closed can a selection belong to the running target vote: it
+      // stays, because the server does not repeat it after the player's own vote.
+      const answersClosed =
+        reconnectStatus.name === STATUS.WAIT &&
+        (reconnectStatus.data as CommonStatusDataMap["WAIT"]).text ===
+          "game:waitingForAnswers"
+      if (!answersClosed || usePlayerStore.getState().flowerBattlePowerup.offer) {
+        receiveFlowerBattlePowerupApplied({ gameId: gameIdParam }, gameIdParam)
+      }
+
       setPlayer(player)
       setQuestionStates(currentQuestion)
       setAlreadyAnswered(gameIdParam, alreadyAnswered ?? false)

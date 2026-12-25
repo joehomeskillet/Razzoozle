@@ -7,7 +7,10 @@ it.each([
 ])(
   "backs up every color-mix token in %s for older browsers",
   (path, scope) => {
-    const css = readFileSync(new URL(path, import.meta.url), "utf8").replace(/\/\*[\s\S]*?\*\//g, "")
+    const css = readFileSync(new URL(path, import.meta.url), "utf8")
+      .replace(/\/\*[\s\S]*?\*\//g, "")
+      // Tokens inside this block override a plain base value and need no backup.
+      .replace(/@supports \(color: color-mix\([\s\S]*?\n\}/g, "")
     const mixedTokens = Array.from(css.matchAll(/(--[\w-]+):\s*color-mix\(/g), ([, token]) => token)
     const fallback = css
       .split("@supports not (color: color-mix(in srgb, red, blue)) {")[1]

@@ -347,8 +347,7 @@ pub(super) fn register_login(socket: &SocketRef, ctx: HandlerCtx) {
                                     let mut game = game_ref.lock().unwrap();
 
                                     let game_ended = game.engine.phase == GamePhase::Finished;
-                                    // A closed lobby only lets players back into their own
-                                    // slot. It never replaces somebody else's.
+                                    // A closed lobby only lets players back into their own slot.
                                     let join_open = join_rejection.is_none();
                                     let mut ghost_old_socket_ids = Vec::new();
                                     let resumed = if is_klassen && game_ended {

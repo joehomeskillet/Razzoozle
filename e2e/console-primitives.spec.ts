@@ -374,6 +374,10 @@ test.describe("game theme stays out of the console", () => {
 
   test("result dialog", async ({ page }) => {
     await openTab(page, "results")
+    // Details open only for the row the user asked for.
+    await page
+      .getByRole("button", { name: 'Open result for "Result one"', exact: true })
+      .click()
     await serverEvent(page, "results:data", {
       id: "result-1",
       subject: "Result one",
