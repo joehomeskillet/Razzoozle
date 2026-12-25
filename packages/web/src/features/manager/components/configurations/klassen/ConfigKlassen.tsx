@@ -10,7 +10,8 @@ import BulkActionToolbar from "@razzoozle/web/components/manager/BulkActionToolb
 import SelectAllControl from "@razzoozle/web/components/manager/SelectAllControl"
 import { SearchField } from "@razzoozle/web/features/manager/components/console"
 import { useTranslation } from "react-i18next"
-import { useMemo, useRef, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
+import toast from "react-hot-toast"
 import { EVENTS } from "@razzoozle/common/constants"
 import { useSocket } from "@razzoozle/web/features/game/contexts/socket-context"
 import { useEntitySelection } from "@razzoozle/web/features/manager/hooks/useEntitySelection"
@@ -21,6 +22,7 @@ import { useClassManager, type Student } from "./useClassManager"
 
 // Matches the server's UTC "not in the future" check (see class:updateStudent).
 const todayIso = new Date().toISOString().slice(0, 10)
+const BULK_TIMEOUT_MS = 8_000
 
 const ConfigKlassen = () => {
   const {
@@ -44,7 +46,7 @@ const ConfigKlassen = () => {
   } = useClassManager({ onBulkSettled: (success) => bulkSettleRef.current(success) })
 
   const bulkSettleRef = useRef<(success: boolean) => void>(() => {})
-  const { socket } = useSocket()
+  const { socket, isConnected, reconnect } = useSocket()
   const { t } = useTranslation()
 
   // Status filter
@@ -67,6 +69,24 @@ const ConfigKlassen = () => {
   // Bulk operation state
   const [pendingBulkAction, setPendingBulkAction] = useState<'activate' | 'deactivate' | 'delete' | null>(null)
   const [bulkOperationLoading, setBulkOperationLoading] = useState(false)
+  const bulkConfirmDisabled = bulkOperationLoading || !isConnected
+
+  useEffect(() => {
+    const unlockBulkActions = () => setBulkOperationLoading(false)
+    socket.on("disconnect", unlockBulkActions)
+    return () => { socket.off("disconnect", unlockBulkActions) }
+  }, [socket])
+
+  useEffect(() => {
+    if (!bulkOperationLoading) return
+    const timeout = setTimeout(() => {
+      setBulkOperationLoading(false)
+      toast.error(t("errors:connection.timeout"))
+      // Bulk replies have no request ID. Reconnect before allowing a retry.
+      reconnect()
+    }, BULK_TIMEOUT_MS)
+    return () => clearTimeout(timeout)
+  }, [bulkOperationLoading, reconnect, t])
 
   // Keep the selection on error so the action can be retried. Clear it and
   // close the confirm dialog on success (#288).
@@ -92,7 +112,12 @@ const ConfigKlassen = () => {
     classes.find((c) => c.id === pickerClassId)?.name ?? ""
 
   const [isEditStudentDialogOpen, setIsEditStudentDialogOpen] = useState(false)
-  const [editingStudent, setEditingStudent] = useState<Student | null>(null)
+  const [editingStudent, setEditingStudent] = useState<{
+    id: number
+    firstName: string
+    lastName: string
+    birthdate: string
+  } | null>(null)
 
   // Form states
   const [createName, setCreateName] = useState("")
@@ -118,42 +143,26 @@ const ConfigKlassen = () => {
   }
 
   const handleOpenEditStudentDialog = (student: Student) => {
-    setEditingStudent(student)
-    if (student.firstName) {
-      setEditStudentFirstName(student.firstName)
-      setEditStudentLastName(student.lastName ?? "")
-    } else {
-      const parts = student.displayName.split(" ")
-      setEditStudentFirstName(parts[0] ?? "")
-      setEditStudentLastName(parts.slice(1).join(" ") ?? "")
-    }
-    setEditStudentBirthdate(student.birthdate ?? "")
+    const [legacyFirstName = "", ...legacyLastName] = student.displayName.split(" ")
+    const firstName = (student.firstName || legacyFirstName).trim()
+    const lastName = (student.lastName ?? (student.firstName ? "" : legacyLastName.join(" "))).trim()
+    const birthdate = student.birthdate ?? ""
+    setEditingStudent({ id: student.id, firstName, lastName, birthdate })
+    setEditStudentFirstName(firstName)
+    setEditStudentLastName(lastName)
+    setEditStudentBirthdate(birthdate)
     setIsEditStudentDialogOpen(true)
   }
 
-  const handleBulkActivate = () => {
+  const handleBulkAction = (action: NonNullable<typeof pendingBulkAction>) => {
+    if (bulkConfirmDisabled || !socket.connected) return
+    const ids = Array.from(selection.selected)
     setBulkOperationLoading(true)
-    socket.emit(EVENTS.CLASS.BULK_SET_ACTIVE, {
-      ids: Array.from(selection.selected),
-      active: true,
-    })
-    setPendingBulkAction(null)
-  }
-
-  const handleBulkDeactivate = () => {
-    setBulkOperationLoading(true)
-    socket.emit(EVENTS.CLASS.BULK_SET_ACTIVE, {
-      ids: Array.from(selection.selected),
-      active: false,
-    })
-    setPendingBulkAction(null)
-  }
-
-  const handleBulkDelete = () => {
-    setBulkOperationLoading(true)
-    socket.emit(EVENTS.CLASS.BULK_DELETE, {
-      ids: Array.from(selection.selected),
-    })
+    if (action === "delete") {
+      socket.emit(EVENTS.CLASS.BULK_DELETE, { ids })
+    } else {
+      socket.emit(EVENTS.CLASS.BULK_SET_ACTIVE, { ids, active: action === "activate" })
+    }
     setPendingBulkAction(null)
   }
 
@@ -405,8 +414,8 @@ const ConfigKlassen = () => {
         title={t("manager:classes.bulkConfirmTitleActivate", { count: selection.selected.size })}
         description={bulkDescriptionWithClassNames}
         confirmLabel={t("manager:bulk.activate")}
-        confirmDisabled={bulkOperationLoading}
-        onConfirm={handleBulkActivate}
+        confirmDisabled={bulkConfirmDisabled}
+        onConfirm={() => handleBulkAction("activate")}
       />
 
       {/* Bulk Deactivate Dialog */}
@@ -418,8 +427,8 @@ const ConfigKlassen = () => {
         title={t("manager:classes.bulkConfirmTitleDeactivate", { count: selection.selected.size })}
         description={bulkDescriptionWithClassNames}
         confirmLabel={t("manager:bulk.deactivate")}
-        confirmDisabled={bulkOperationLoading}
-        onConfirm={handleBulkDeactivate}
+        confirmDisabled={bulkConfirmDisabled}
+        onConfirm={() => handleBulkAction("deactivate")}
       />
 
       {/* Bulk Delete Dialog */}
@@ -431,8 +440,8 @@ const ConfigKlassen = () => {
         title={t("manager:classes.bulkConfirmTitleDelete", { count: selection.selected.size })}
         description={deleteBulkDescription}
         confirmLabel={t("common:delete")}
-        confirmDisabled={bulkOperationLoading}
-        onConfirm={handleBulkDelete}
+        confirmDisabled={bulkConfirmDisabled}
+        onConfirm={() => handleBulkAction("delete")}
       />
 
       {/* Add Student Picker */}
@@ -491,12 +500,16 @@ const ConfigKlassen = () => {
             variant="primary"
             onClick={() => {
               if (editingStudent) {
-                handleUpdateStudent(
-                  editingStudent.id,
-                  editStudentFirstName,
-                  editStudentLastName,
-                  editStudentBirthdate || (editingStudent.birthdate === undefined ? undefined : null),
-                )
+                const firstName = editStudentFirstName.trim()
+                const lastName = editStudentLastName.trim()
+                handleUpdateStudent({
+                  id: editingStudent.id,
+                  ...(firstName !== editingStudent.firstName ? { firstName } : {}),
+                  ...(lastName !== editingStudent.lastName ? { lastName } : {}),
+                  ...(editStudentBirthdate !== editingStudent.birthdate
+                    ? { birthdate: editStudentBirthdate || null }
+                    : {}),
+                })
                 setIsEditStudentDialogOpen(false)
               }
             }}
