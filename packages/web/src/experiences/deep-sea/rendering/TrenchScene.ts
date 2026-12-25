@@ -589,6 +589,8 @@ export function createTrenchScene(
 
         // Winner celebration (WP dsfin-1) — sparkle burst at the leading fish.
         if (isGameCompleteEdge && player.rank === 1) {
+          // The camera is there already; a glide still pending would start off-screen.
+          slot.reaction.snapTo(targetX)
           if (!reducedMotion) {
             celebrationPool.burst(targetX, slot.laneY)
           }
