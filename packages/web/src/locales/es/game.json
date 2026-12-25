@@ -26,7 +26,7 @@
   "rankSuffix": " puesto",
   "rejoin": "Volver a entrar",
   "resultBehind": ", detrás de ",
-  "resultTop": "Terminaste ",
+  "resultTop": "Estás en ",
   "startGame": "Iniciar juego",
   "streak": {
     "bonus": "Bonus ×2",
@@ -53,6 +53,7 @@
     "inputAria": "Respuesta numérica"
   },
   "pollThanks": "Gracias por tu voto",
+  "pollNoVote": "Sin voto",
   "tier": {
     "bronze": "Bronce",
     "silver": "Plata",
@@ -1002,7 +1003,10 @@
   "pyramidPlayerStatus": {
     "srSummary": "Equipo {{teamName}}. Escalón {{step}} de {{maxStep}}, rango {{rank}}.",
     "srSummaryNeutral": "Escalón {{step}} de {{maxStep}}, rango {{rank}}.",
-    "stufenLabel": "Escalón"
+    "stufenLabel": "Escalón",
+    "scoreLabel": "{{score}} pts",
+    "answeredLabel": "{{answered}}/{{member}} respondieron",
+    "answeredAria": "{{answered}} de {{member}} del equipo han respondido"
   },
   "pyramid": {
     "item": {
@@ -1025,8 +1029,8 @@
     "confidence": {
       "title": "¿Qué tan seguro está tu equipo?",
       "description": "Apuesta bajo, medio o alto antes de que se resuelva el ascenso.",
-      "submit": "Fijar apuesta",
-      "submitted": "Apuesta fijada",
+      "submit": "Confirmar elección",
+      "submitted": "Elección confirmada",
       "levels": {
         "high": "Alto",
         "medium": "Medio",
@@ -1034,7 +1038,7 @@
       },
       "status": {
         "selected": "{{level}} seleccionado",
-        "submitted": "Apuesta enviada"
+        "submitted": "Elección confirmada"
       }
     }
   },
@@ -1048,6 +1052,7 @@
     "yourRank": "Tu rango",
     "standings": "Resultados finales",
     "overall": "Clasificación general",
+    "newGame": "Nuevo juego",
     "points_one": "{{count}} punto",
     "points_other": "{{count}} puntos"
   },
@@ -1062,6 +1067,8 @@
     "goToSlide": "Ir a la diapositiva {{index}}",
     "prev": "Atrás",
     "next": "Siguiente",
-    "complete": "Terminar la lección"
+    "complete": "Terminar la lección",
+    "done": "¡Lección completada!",
+    "notCompleted": "Lección sin terminar"
   }
 }

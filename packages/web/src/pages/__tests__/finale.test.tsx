@@ -623,6 +623,12 @@ describe("player end screen in classic games", () => {
       expect(html).toContain("F1 Kurzquiz")
       expect(html).toContain("2. Platz")
       expect(html).toContain("1861 Pkt.")
+      expect(html).toContain(`>${gameDe.achievements.first_correct.name}<`)
+      if (endScreen === "full") {
+        expect(html).toContain(`>${gameDe.achievements.perfect_game.name}<`)
+      }
+      expect(html).toContain('href="/"')
+      expect(html).toContain(gameDe.finalResults.newGame)
       expect(html.includes("Fuchs")).toBe(endScreen === "full")
       // The experience block would push PlayerFinished off the screen.
       expect(html).not.toContain('data-testid="finale-container"')

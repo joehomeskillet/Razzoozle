@@ -516,3 +516,47 @@ describe("Solo answers stay with their question", () => {
     expect(tileButton().disabled).toBe(true)
   })
 })
+
+describe("Solo slider expiry", () => {
+  const sliderQuestion = {
+    question: "Wie viele?",
+    type: "slider",
+    min: 0,
+    max: 50,
+    step: 1,
+    time: 5,
+    cooldown: 0,
+  } as SoloQuestion
+
+  it("counts an untouched slider as unanswered when time expires", async () => {
+    fetchMock.mockResolvedValueOnce(Response.json({ correct: false, points: 0 }))
+    await showQuestion(sliderQuestion)
+
+    await flushAct(async () => {
+      await vi.advanceTimersByTimeAsync(5_000)
+    })
+
+    expect(sentBodies()).toEqual([{ questionIndex: 0 }])
+  })
+
+  it("submits the chosen value when the slider was moved before time expires", async () => {
+    fetchMock.mockResolvedValueOnce(Response.json({ correct: true, points: 900 }))
+    await showQuestion(sliderQuestion)
+
+    await type("solo-slider-input", "30")
+    await flushAct(async () => {
+      await vi.advanceTimersByTimeAsync(5_000)
+    })
+
+    expect(sentBodies()).toEqual([{ questionIndex: 0, answerId: 30 }])
+  })
+
+  it("still allows confirming the midpoint explicitly without moving the slider", async () => {
+    fetchMock.mockResolvedValueOnce(Response.json({ correct: true, points: 1000 }))
+    await showQuestion(sliderQuestion)
+
+    await click("solo-slider-submit")
+
+    expect(sentBodies()).toEqual([{ questionIndex: 0, answerId: 25 }])
+  })
+})

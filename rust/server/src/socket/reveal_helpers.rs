@@ -658,7 +658,23 @@ pub async fn perform_reveal_and_broadcast(
                     show_result_data.bonus = Some(bonus_flag && result.correct && !is_practice);
                     show_result_data.scoring_mode = None; // parity: Node omits it
                     show_result_data.message = (if is_unscored {
-                        "game:pollThanks"
+                        match question.r#type.as_ref() {
+                            Some(QuestionType::Poll) => {
+                                if result.answered {
+                                    "game:pollThanks"
+                                } else {
+                                    "game:pollNoVote"
+                                }
+                            }
+                            Some(QuestionType::MicroLesson) => {
+                                if result.answered {
+                                    "game:microLesson.done"
+                                } else {
+                                    "game:microLesson.notCompleted"
+                                }
+                            }
+                            _ => "game:pollThanks",
+                        }
                     } else if result.correct {
                         "game:correct"
                     } else {
@@ -1294,5 +1310,71 @@ mod tests {
             }
             server.abort();
         }
+    }
+
+    #[tokio::test]
+    async fn poll_thanks_only_when_voted_and_micro_lesson_uses_lesson_message() {
+        let mut game = game_with_quiz(
+            r#"{"subject":"S","questions":[
+                {"question":"Lieblingsfarbe?","type":"poll","answers":["Rot","Blau"],"cooldown":5,"time":20},
+                {"question":"Merksatz","type":"micro-lesson","answers":["Wasser kocht bei 100 Grad."],"cooldown":5,"time":20}
+            ]}"#,
+        );
+        game.add_player(
+            "player-socket-2".to_string(),
+            "client-2".to_string(),
+            "Bob".to_string(),
+            None,
+        )
+        .unwrap();
+
+        // Round 0: Poll — client-1 votes, client-2 does not vote
+        game.engine.start().unwrap();
+        game.engine.show_question(0).unwrap();
+        game.engine.open_answers().unwrap();
+        game.engine
+            .record_answer("client-1", Some(0), None, None)
+            .unwrap();
+
+        let game_ref = std::sync::Arc::new(std::sync::Mutex::new(game));
+        let (_layer, io) = socketioxide::SocketIo::builder().build_layer();
+        io.ns("/", |_socket: socketioxide::extract::SocketRef| {});
+
+        perform_reveal_and_broadcast(game_ref.clone(), "game-rh".to_string(), io.clone(), false)
+            .await;
+
+        {
+            let game = game_ref.lock().unwrap();
+            assert_eq!(
+                game.last_show_result_data["player-socket"].message,
+                "game:pollThanks"
+            );
+            assert_eq!(
+                game.last_show_result_data["player-socket-2"].message,
+                "game:pollNoVote"
+            );
+        }
+
+        // Round 1: Micro-lesson — client-1 completes lesson, client-2 does not
+        {
+            let mut game = game_ref.lock().unwrap();
+            game.engine.leaderboard_view().unwrap();
+            game.engine.show_question(1).unwrap();
+            game.engine.open_answers().unwrap();
+            game.engine
+                .record_answer("client-1", Some(0), None, None)
+                .unwrap();
+        }
+        perform_reveal_and_broadcast(game_ref.clone(), "game-rh".to_string(), io, false).await;
+
+        let game = game_ref.lock().unwrap();
+        assert_eq!(
+            game.last_show_result_data["player-socket"].message,
+            "game:microLesson.done"
+        );
+        assert_eq!(
+            game.last_show_result_data["player-socket-2"].message,
+            "game:microLesson.notCompleted"
+        );
     }
 }

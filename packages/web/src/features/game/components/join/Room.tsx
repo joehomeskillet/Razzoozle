@@ -24,6 +24,7 @@ const Room = () => {
   const { join } = usePlayerStore()
   const [invitation, setInvitation] = useState("")
   const [isJoining, setIsJoining] = useState(false)
+  const [selectAllSignal, setSelectAllSignal] = useState(0)
   const { pin } = useSearch({ from: "/(auth)/" })
   const hasJoinedRef = useRef(false)
   const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -93,6 +94,7 @@ const Room = () => {
   useEvent(EVENTS.GAME.ERROR_MESSAGE, (message) => {
     clearJoinTimeout()
     setIsJoining(false)
+    setSelectAllSignal((count) => count + 1)
     toast.error(t(message))
   })
 
@@ -116,6 +118,7 @@ const Room = () => {
         data-testid="pin-input"
         value={invitation}
         onChange={setInvitation}
+        selectAllSignal={selectAllSignal}
       />
       <Button
         data-testid="join-submit"

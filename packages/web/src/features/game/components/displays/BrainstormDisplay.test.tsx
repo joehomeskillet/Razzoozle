@@ -105,4 +105,14 @@ describe("BrainstormDisplay SSR Parity", () => {
     expect(html).toContain("flex-col")
     expect(html).toContain("gap-2")
   })
+
+  it("wraps long unbroken brainstorm entries inside the container", () => {
+    const html = renderToStaticMarkup(
+      <BrainstormDisplay
+        textResponses={{ Rechtsschutzversicherungsgesellschaften: 3 }}
+      />,
+    )
+    expect(html).toContain("min-w-0")
+    expect(html).toContain("wrap-anywhere")
+  })
 })

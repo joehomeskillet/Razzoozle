@@ -1,4 +1,4 @@
-import { MapPin, Star, Trophy } from "lucide-react"
+import { MapPin, Star, Trophy, Users } from "lucide-react"
 import { useTranslation } from "react-i18next"
 
 import { TEAMS } from "@razzoozle/common/constants"
@@ -175,6 +175,23 @@ export function PyramidPlayerStatus({
     rank: view.rank,
   })
 
+  const scoreLabel = t("pyramidPlayerStatus.scoreLabel", {
+    defaultValue: "{{score}} Punkte",
+    score: view.score,
+  })
+
+  const answeredLabel = t("pyramidPlayerStatus.answeredLabel", {
+    defaultValue: "{{answered}}/{{member}} geantwortet",
+    answered: view.answeredCount,
+    member: view.memberCount,
+  })
+
+  const answeredAria = t("pyramidPlayerStatus.answeredAria", {
+    defaultValue: "{{answered}} von {{member}} im Team haben geantwortet",
+    answered: view.answeredCount,
+    member: view.memberCount,
+  })
+
   return (
     <div
       data-testid="pyramid-player-status"
@@ -226,7 +243,7 @@ export function PyramidPlayerStatus({
         className={CHIP_CLASS}
       >
         <Star aria-hidden="true" className="size-3.5 text-ink-subtle" />
-        {view.score}
+        {scoreLabel}
       </span>
 
       {/* Delta indicator (only show if non-zero) */}
@@ -247,10 +264,11 @@ export function PyramidPlayerStatus({
       {/* Answered count ratio (for accessibility context) */}
       <span
         data-testid="pyramid-player-status-answered-count"
-        className="text-xs text-ink-subtle tabular-nums"
-        aria-label={`${view.answeredCount} von ${view.memberCount} Fragen beantwortet`}
+        className="inline-flex items-center gap-1 text-xs text-ink-subtle tabular-nums"
+        aria-label={answeredAria}
       >
-        {view.answeredCount}/{view.memberCount}
+        <Users aria-hidden="true" className="size-3.5" />
+        {answeredLabel}
       </span>
     </div>
   )

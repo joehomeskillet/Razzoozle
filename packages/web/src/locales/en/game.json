@@ -27,7 +27,7 @@
   },
   "rankSuffix": " place",
   "resultBehind": ", behind ",
-  "resultTop": "You finished ",
+  "resultTop": "You're in ",
   "startGame": "Start Game",
   "streak": {
     "bonus": "Bonus ×2",
@@ -54,6 +54,7 @@
     "inputAria": "Numeric answer"
   },
   "pollThanks": "Thanks for your vote",
+  "pollNoVote": "No vote submitted",
   "tier": {
     "bronze": "Bronze",
     "silver": "Silver",
@@ -1002,7 +1003,10 @@
   "pyramidPlayerStatus": {
     "srSummary": "Team {{teamName}}. Step {{step}} out of {{maxStep}}, rank {{rank}}.",
     "srSummaryNeutral": "Step {{step}} out of {{maxStep}}, rank {{rank}}.",
-    "stufenLabel": "Step"
+    "stufenLabel": "Step",
+    "scoreLabel": "{{score}} pts",
+    "answeredLabel": "{{answered}}/{{member}} answered",
+    "answeredAria": "{{answered}} of {{member}} team members answered"
   },
   "pyramid": {
     "item": {
@@ -1025,8 +1029,8 @@
     "confidence": {
       "title": "How sure is your team?",
       "description": "Stake low, medium, or high before the climb resolves.",
-      "submit": "Lock stake",
-      "submitted": "Stake locked",
+      "submit": "Confirm choice",
+      "submitted": "Choice confirmed",
       "levels": {
         "high": "High",
         "medium": "Medium",
@@ -1034,7 +1038,7 @@
       },
       "status": {
         "selected": "{{level}} selected",
-        "submitted": "Stake submitted"
+        "submitted": "Choice confirmed"
       }
     }
   },
@@ -1048,6 +1052,7 @@
     "yourRank": "Your rank",
     "standings": "Final standings",
     "overall": "Overall standings",
+    "newGame": "New game",
     "points_one": "{{count}} point",
     "points_other": "{{count}} points"
   },
@@ -1062,6 +1067,8 @@
     "goToSlide": "Go to slide {{index}}",
     "prev": "Back",
     "next": "Next",
-    "complete": "Finish lesson"
+    "complete": "Finish lesson",
+    "done": "Lesson complete!",
+    "notCompleted": "Lesson not finished"
   }
 }

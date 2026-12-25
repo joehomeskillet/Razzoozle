@@ -218,6 +218,7 @@ const SoloAnswers = ({ quizzId, question }: Props) => {
   const [sliderValue, setSliderValue] = useState(
     isSlider ? sliderMidpoint(question.min ?? 0, question.max ?? 100, question.step) : 0,
   )
+  const [sliderTouched, setSliderTouched] = useState(false)
 
   // Sentence-builder: bank (shuffled chips) and placed (in tap order)
   const [bankChips, setBankChips] = useState<Chip[]>(() => {
@@ -292,7 +293,7 @@ const SoloAnswers = ({ quizzId, question }: Props) => {
   }
 
   const currentEntry = (): SoloAnswerPayload => {
-    if (isSlider) return { answerId: sliderValue }
+    if (isSlider) return sliderTouched ? { answerId: sliderValue } : {}
     if (isMultiSelect) return { answerIds: multiSelectedKeys }
     if (isTypeAnswer || isWordCloud || isBrainstorm) return { answerText: textAnswer.trim() }
     if (isSentenceBuilder) return { answerText: placedChips.map(c => c.text).join(" ") }
@@ -624,7 +625,10 @@ const SoloAnswers = ({ quizzId, question }: Props) => {
         ) : isSlider ? (
           <SliderInput
             value={sliderValue}
-            onChange={whileOpen(setSliderValue)}
+            onChange={whileOpen((value) => {
+              setSliderTouched(true)
+              setSliderValue(value)
+            })}
             onSubmit={submitSlider}
             disabled={locked}
             min={question.min ?? 0}

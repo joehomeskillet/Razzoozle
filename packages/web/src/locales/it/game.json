@@ -25,7 +25,7 @@
   },
   "rankSuffix": "° posto",
   "resultBehind": ", dietro ",
-  "resultTop": "Hai terminato ",
+  "resultTop": "Sei al ",
   "startGame": "Inizia il gioco",
   "usernamePlaceholder": "Nome utente qui",
   "waitingForAnswers": "In attesa delle risposte dei giocatori",
@@ -39,6 +39,7 @@
     "averageGuess": "Media delle stime: {{value}}"
   },
   "pollThanks": "Grazie per il tuo voto",
+  "pollNoVote": "Nessun voto inviato",
   "usernameLabel": "Soprannome",
   "usernameRequired": "Inserisci un soprannome",
   "joinTimeout": "Impossibile entrare in tempo. Riprova",
@@ -1002,7 +1003,10 @@
   "pyramidPlayerStatus": {
     "srSummary": "Team {{teamName}}. Scalino {{step}} di {{maxStep}}, rango {{rank}}.",
     "srSummaryNeutral": "Scalino {{step}} di {{maxStep}}, rango {{rank}}.",
-    "stufenLabel": "Scalino"
+    "stufenLabel": "Scalino",
+    "scoreLabel": "{{score}} pt",
+    "answeredLabel": "{{answered}}/{{member}} hanno risposto",
+    "answeredAria": "{{answered}} su {{member}} della squadra hanno risposto"
   },
   "pyramid": {
     "item": {
@@ -1025,8 +1029,8 @@
     "confidence": {
       "title": "Quanto è sicuro il vostro team?",
       "description": "Scommettete basso, medio o alto prima della risoluzione della salita.",
-      "submit": "Blocca la puntata",
-      "submitted": "Puntata bloccata",
+      "submit": "Conferma scelta",
+      "submitted": "Scelta confermata",
       "levels": {
         "high": "Alto",
         "medium": "Medio",
@@ -1034,7 +1038,7 @@
       },
       "status": {
         "selected": "{{level}} selezionato",
-        "submitted": "Puntata inviata"
+        "submitted": "Scelta confermata"
       }
     }
   },
@@ -1048,6 +1052,7 @@
     "yourRank": "La tua posizione",
     "standings": "Risultati finali",
     "overall": "Classifica generale",
+    "newGame": "Nuova partita",
     "points_one": "{{count}} punto",
     "points_other": "{{count}} punti"
   },
@@ -1062,6 +1067,8 @@
     "goToSlide": "Vai alla diapositiva {{index}}",
     "prev": "Indietro",
     "next": "Avanti",
-    "complete": "Concludi la lezione"
+    "complete": "Concludi la lezione",
+    "done": "Lezione completata!",
+    "notCompleted": "Lezione non completata"
   }
 }

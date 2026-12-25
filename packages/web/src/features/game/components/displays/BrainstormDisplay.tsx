@@ -22,9 +22,9 @@ const BrainstormDisplay = ({ textResponses }: Props) => {
             key={text}
             variants={reveal.item()}
             transition={reveal.spring}
-            className="flex items-center justify-between rounded-xl border border-[var(--border-hairline)] bg-white px-5 py-3 text-lg md:px-6 md:py-4 md:text-2xl lg:text-[clamp(1.25rem,3vh,2.5rem)]"
+            className="flex items-center justify-between min-w-0 rounded-xl border border-[var(--border-hairline)] bg-white px-5 py-3 text-lg md:px-6 md:py-4 md:text-2xl lg:text-[clamp(1.25rem,3vh,2.5rem)]"
           >
-            <span className="font-semibold">{text}</span>
+            <span className="min-w-0 font-semibold wrap-anywhere">{text}</span>
             <span className="ml-4 flex shrink-0 items-center gap-2 font-bold">
               {count}
             </span>
