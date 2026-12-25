@@ -34,7 +34,8 @@ pub enum ClientEvent {
     #[serde(rename = "join-failure")]
     JoinFailure {
         clientId: String,
-        #[serde(skip_serializing_if = "Option::is_none")]
+        // Accepted and size-checked, but kept out of the log line.
+        #[serde(skip_serializing)]
         pin: Option<String>,
         reason: String,
         #[serde(skip_serializing_if = "Option::is_none")]

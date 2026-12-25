@@ -364,4 +364,20 @@ mod tests {
         assert!(!constant_time_eq(b"abc", b"ab"));
         assert!(!constant_time_eq(b"", b"x"));
     }
+
+    #[tokio::test]
+    async fn typed_game_pin_stays_out_of_the_client_log() {
+        let event = serde_json::from_value(json!({
+            "type": "join-failure", "clientId": "pin-log-test", "pin": "482913", "reason": "notFound"
+        }))
+        .unwrap();
+        let response = super::super::client_events::handle_client_events(Ok(Json(event))).await;
+        assert_eq!(response.status(), StatusCode::NO_CONTENT);
+        let line = lines(&CLIENT_RING)
+            .into_iter()
+            .find(|line| line.contains("pin-log-test"))
+            .expect("the join failure is still recorded");
+        assert!(line.contains("notFound"), "{line}");
+        assert!(!line.contains("482913"), "{line}");
+    }
 }
