@@ -161,12 +161,6 @@ impl PairingRegistry {
         false
     }
 
-    fn is_paired(&self, socket_id: &str, game_id: &str) -> bool {
-        self.displays
-            .get(socket_id)
-            .is_some_and(|display| display.game_id == game_id)
-    }
-
     fn remove_display(&mut self, socket_id: &str) -> Option<String> {
         self.displays.remove(socket_id).map(|d| d.game_id)
     }
@@ -372,11 +366,21 @@ fn attach_display(
 pub(super) fn lock_display_pairing(
     socket: &SocketRef,
     game_id: &str,
+    allow_retained_room: bool,
 ) -> Option<MutexGuard<'static, PairingRegistry>> {
     let pairing = PAIRING_REGISTRY.lock().unwrap();
-    pairing
-        .is_paired(&socket.id.to_string(), game_id)
-        .then_some(pairing)
+    let allowed = match pairing.displays.get(&socket.id.to_string()) {
+        Some(display) => display.game_id == game_id,
+        // The heartbeat sweep removes the record but leaves room membership.
+        None => {
+            allow_retained_room
+                && socket.rooms().is_ok_and(|rooms| {
+                    let display_room = format!("display:{game_id}");
+                    rooms.iter().any(|room| room.as_ref() == display_room)
+                })
+        }
+    };
+    allowed.then_some(pairing)
 }
 
 /// Replay the join snapshot when a paired display asks to reconnect. The code
@@ -393,7 +397,7 @@ pub(crate) async fn resend_join_snapshot(
         return false;
     };
     let game = game_ref.lock().unwrap();
-    let Some(_pairing) = lock_display_pairing(socket, game_id) else {
+    let Some(_pairing) = lock_display_pairing(socket, game_id, false) else {
         return false;
     };
     emit_join_snapshot(socket, &game);
@@ -1542,8 +1546,31 @@ mod tests {
             }
         }
         let socket_id = sockets[1].id.to_string();
+        // The heartbeat sweep removes the record but leaves both socket rooms.
+        assert_eq!(
+            PAIRING_REGISTRY.lock().unwrap().remove_display(&socket_id),
+            Some(game_a.clone())
+        );
+        status_emit::complete_manager_reconnect(&sockets[1], &game_b_ref, false, false);
+        status_emit::complete_manager_reconnect(&sockets[1], &game_a_ref, true, true);
+        sockets[1].emit("test:sentinel", &true).unwrap();
+        let reconnected = wait_for(display, "test:sentinel").await;
+        let acknowledgements: Vec<_> = reconnected
+            .iter()
+            .filter(|(event, _)| event == constants::manager::SUCCESS_RECONNECT)
+            .map(|(_, payload)| payload)
+            .collect();
+        assert_eq!(acknowledgements.len(), 1, "{reconnected:?}");
+        let success = acknowledgements[0];
+        assert_eq!(success["gameId"], game_a);
+        assert_eq!(success["status"]["data"]["inviteCode"], pin_a);
+        assert_eq!(success["players"], serde_json::json!([]));
+        assert_eq!(
+            game_a_ref.lock().unwrap().manager_socket_id,
+            sockets[0].id.to_string()
+        );
+
         socket_role::release(&socket_id);
-        PAIRING_REGISTRY.lock().unwrap().remove_display(&socket_id);
         server.abort();
     }
 
