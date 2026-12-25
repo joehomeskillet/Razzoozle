@@ -1,4 +1,5 @@
 use super::HandlerCtx;
+use crate::socket::items::maybe_advance_pyramid;
 use razzoozle_engine::eval::AnswerInput;
 use razzoozle_engine::state::GamePhase;
 use razzoozle_protocol::constants;
@@ -231,19 +232,16 @@ pub(super) fn register_selected_answer(socket: &SocketRef, ctx: HandlerCtx) {
                                     socket.emit(constants::player::ANSWER_ACK, &ack).ok();
                                 }
 
-                                // Pyramid players can wager after answering until the countdown ends.
                                 let should_auto_advance = {
                                     let game = game_ref.lock().unwrap();
-                                    if game.engine.phase != GamePhase::SelectAnswer
-                                        || game.selected_modes.experience_mode == Some(ExperienceMode::PyramidClimb)
-                                    {
+                                    if game.selected_modes.experience_mode == Some(ExperienceMode::PyramidClimb) {
+                                        maybe_advance_pyramid(&game);
                                         false
                                     } else {
-                                        let total_player_count = game.players.len();
-                                        let answered_count = game.completed_player_count();
-
                                         // Fire only if all players (including disconnected) have answered and we have at least 1 player
-                                        total_player_count > 0 && answered_count >= total_player_count
+                                        game.engine.phase == GamePhase::SelectAnswer
+                                            && !game.players.is_empty()
+                                            && game.completed_player_count() >= game.players.len()
                                     }
                                 };
 
@@ -314,12 +312,18 @@ mod tests {
             let player = game
                 .add_player(socket.id.to_string(), "client-a".into(), "Ada".into(), None)
                 .unwrap();
+            game.players[0].team_id = Some("red".into());
+            game.engine.players[0].team_id = Some("red".into());
+            game.add_player("old-socket".into(), "client-b".into(), "Ben".into(), None)
+                .unwrap();
+            game.players[1].connected = false;
+            game.engine.players[1].connected = false;
             game.engine.start().unwrap();
             game.engine.show_question(0).unwrap();
             game.engine.open_answers().unwrap();
             (player.player_token.unwrap(), game.arm_abort())
         };
-        register_selected_answer(
+        super::super::register(
             &socket,
             HandlerCtx {
                 registry: Arc::new(RwLock::new(registry)),
@@ -343,9 +347,20 @@ mod tests {
                 && payload["data"]["text"] == "game:waitingForAnswers"
         }));
         assert_eq!(game_ref.lock().unwrap().completed_player_count(), 1);
-        assert!(tokio::time::timeout(Duration::from_millis(200), abort.notified())
+        assert!(
+            tokio::time::timeout(Duration::from_millis(200), abort.notified())
+                .await
+                .is_err()
+        );
+        client
+            .emit(
+                constants::player::SELECT_CONFIDENCE,
+                serde_json::json!({"gameId": game_id, "confidence": "high", "playerToken": token}),
+            )
+            .await;
+        tokio::time::timeout(Duration::from_secs(2), abort.notified())
             .await
-            .is_err());
+            .expect("the last wager should reveal without waiting for a disconnected player");
         server.abort();
     }
 

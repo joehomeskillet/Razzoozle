@@ -1,5 +1,6 @@
 use super::answer::answer_token_gate;
 use super::HandlerCtx;
+use crate::socket::items::{can_cast_pyramid_wager, maybe_advance_pyramid};
 use razzoozle_engine::state::GamePhase;
 use razzoozle_protocol::constants;
 use razzoozle_protocol::game::ExperienceMode;
@@ -133,25 +134,9 @@ async fn handle_select_confidence(
         return;
     }
 
-    if player.is_bot == Some(true) || !player.connected {
+    if !can_cast_pyramid_wager(player) {
         tracing::warn!(
             "selectConfidence denied: ineligible voter (game={}, client_id={})",
-            game_id,
-            client_id
-        );
-        emit_denied(&socket, "errors:game.invalidAnswer");
-        return;
-    }
-
-    if player
-        .team_id
-        .as_deref()
-        .map(str::trim)
-        .filter(|t| !t.is_empty())
-        .is_none()
-    {
-        tracing::warn!(
-            "selectConfidence denied: no team (game={}, client_id={})",
             game_id,
             client_id
         );
@@ -170,4 +155,5 @@ async fn handle_select_confidence(
         confidence,
         game.pyramid_confidence_votes.len()
     );
+    maybe_advance_pyramid(&game);
 }

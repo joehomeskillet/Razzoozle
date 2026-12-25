@@ -1,11 +1,13 @@
 //! BotManager — per-question answer scheduler for sim-mode bots.
 //! Ported from packages/socket/src/services/game/bot-manager.ts.
 
+use crate::socket::items::maybe_advance_pyramid;
 use crate::state::Game;
 use rand::Rng;
 use razzoozle_engine::eval::SLIDER_TOLERANCE_FRACTION;
 use razzoozle_engine::state::GamePhase;
 use razzoozle_protocol::constants::Bot;
+use razzoozle_protocol::game::ExperienceMode;
 use razzoozle_protocol::player::Player;
 use razzoozle_protocol::quizz::{Question, QuestionType};
 use socketioxide::SocketIo;
@@ -352,29 +354,21 @@ async fn submit_bot_answer(
         let game = game_ref.lock().unwrap();
         game.engine.current_answers.len() as i32
     };
-    io.to(game_id.clone())
+    io.to(game_id)
         .emit(
             razzoozle_protocol::constants::game::PLAYER_ANSWER,
             &answer_count,
         )
         .ok();
 
-    let should_auto_advance = {
-        let game = game_ref.lock().unwrap();
-        if game.engine.phase != GamePhase::SelectAnswer {
-            false
-        } else {
-            let total_player_count = game.players.len();
-            let answered_count = game.engine.current_answers.len();
-            total_player_count > 0 && answered_count >= total_player_count
-        }
-    };
-
-    if should_auto_advance {
-        let game = game_ref.lock().unwrap();
-        if game.engine.phase == GamePhase::SelectAnswer {
-            game.signal_abort();
-        }
+    let game = game_ref.lock().unwrap();
+    if game.selected_modes.experience_mode == Some(ExperienceMode::PyramidClimb) {
+        maybe_advance_pyramid(&game);
+    } else if game.engine.phase == GamePhase::SelectAnswer
+        && !game.players.is_empty()
+        && game.engine.current_answers.len() >= game.players.len()
+    {
+        game.signal_abort();
     }
 }
 
@@ -393,7 +387,67 @@ impl std::fmt::Debug for BotManager {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use razzoozle_protocol::player::PyramidConfidenceLevel;
     use razzoozle_protocol::quizz::{Hotspot, Slot};
+
+    #[tokio::test]
+    async fn pyramid_last_bot_answer_waits_for_the_human_wager() {
+        for human_voted in [false, true] {
+            let mut game = Game::new(
+                "game".into(),
+                "ABCD".into(),
+                "manager".into(),
+                "quiz".into(),
+                razzoozle_protocol::quizz::Quizz {
+                    subject: "Simulation".into(),
+                    questions: vec![test_question(QuestionType::Choice)],
+                    archived: None,
+                    theme_id: None,
+                },
+            );
+            game.selected_modes.experience_mode = Some(ExperienceMode::PyramidClimb);
+            game.add_player("ada-socket".into(), "ada".into(), "Ada".into(), None)
+                .unwrap();
+            game.add_player("bot-socket".into(), "bot".into(), "Bot".into(), None)
+                .unwrap();
+            for players in [&mut game.players, &mut game.engine.players] {
+                players[0].team_id = Some("red".into());
+                players[1].team_id = Some("red".into());
+                players[1].is_bot = Some(true);
+            }
+            game.engine.start().unwrap();
+            game.engine.show_question(0).unwrap();
+            game.engine.open_answers().unwrap();
+            game.engine
+                .record_answer("ada", Some(0), None, None)
+                .unwrap();
+            if human_voted {
+                game.pyramid_confidence_votes
+                    .insert("ada".into(), (PyramidConfidenceLevel::High, 0));
+            }
+            let abort = game.arm_abort();
+            let game_ref = Arc::new(Mutex::new(game));
+            let (_, io) = SocketIo::builder().build_layer();
+            io.ns("/", |_: socketioxide::extract::SocketRef| {});
+            submit_bot_answer(
+                game_ref.clone(),
+                io,
+                "game".into(),
+                "bot".into(),
+                Some(0),
+                None,
+                None,
+            )
+            .await;
+            assert_eq!(game_ref.lock().unwrap().completed_player_count(), 2);
+            assert_eq!(
+                tokio::time::timeout(Duration::ZERO, abort.notified())
+                    .await
+                    .is_ok(),
+                human_voted
+            );
+        }
+    }
 
     fn test_question(q_type: QuestionType) -> Question {
         Question {
