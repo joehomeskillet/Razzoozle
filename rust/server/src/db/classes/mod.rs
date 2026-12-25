@@ -396,9 +396,17 @@ pub async fn get_students(
         .collect()
 }
 
-/// Remove all class memberships for a student and delete the student row.
-/// Returns Ok(rows_affected): 0 = not found / not owned (via class ownership check).
-/// Works correctly with or without the orphan-delete trigger (explicit delete is idempotent).
+/// Delete a student and every class membership.
+///
+/// Only the student's `owner_id`, or an admin (`me == None`, the same bypass
+/// the socket uses for `role == "admin"`), may delete the row. A teacher who
+/// merely owns a class the student sits in gets `Ok(0)` and no writes: they
+/// may only unlink that one class via [`remove_student_from_class`].
+///
+/// Returns `Ok(1)` when the student row was deleted, `Ok(0)` when it is
+/// missing or the caller is not allowed to delete it. Migration 015 dropped
+/// the orphan-delete trigger, so this explicit delete is the only way a
+/// student row disappears.
 pub async fn remove_student(
     pool: &Option<PgPool>,
     student_id: i64,
@@ -411,28 +419,22 @@ pub async fn remove_student(
 
     let mut tx = pool.begin().await.map_err(|e| e.to_string())?;
 
-    // Check permission: is_admin OR students.owner_id == me OR me in any class_students.class_id
+    // Owner or admin only. Class ownership is not enough: that teacher unlinks
+    // one class and must not erase the student from every other class.
     let has_permission = if let Some(user_id) = me {
-        let exists: Option<(i64,)> = match sqlx::query_as(
-            "SELECT 1::bigint \
-             WHERE EXISTS (SELECT 1 FROM students WHERE id = $1 AND owner_id = $2) \
-             OR EXISTS ( \
-               SELECT 1 FROM class_students cs \
-               INNER JOIN classes c ON cs.class_id = c.id \
-               WHERE cs.student_id = $1 AND c.owner_id = $2 \
-             )",
-        )
-        .bind(student_id)
-        .bind(user_id)
-        .fetch_optional(&mut *tx)
-        .await
-        {
-            Ok(res) => res,
-            Err(e) => {
-                let _ = tx.rollback().await;
-                return Err(e.to_string());
-            }
-        };
+        let exists: Option<(i64,)> =
+            match sqlx::query_as("SELECT 1::bigint FROM students WHERE id = $1 AND owner_id = $2")
+                .bind(student_id)
+                .bind(user_id)
+                .fetch_optional(&mut *tx)
+                .await
+            {
+                Ok(res) => res,
+                Err(e) => {
+                    let _ = tx.rollback().await;
+                    return Err(e.to_string());
+                }
+            };
         exists.is_some()
     } else {
         true

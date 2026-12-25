@@ -553,6 +553,15 @@ button:not(:disabled),
   box-shadow: var(--shadow-flat);
 }
 
+/* Mobile stage grid when question media and HUD share a row (QuestionStage.tsx). */
+@utility grid-cols-stage-media {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+@utility grid-rows-stage-media {
+  grid-template-rows: min-content minmax(min-content, 1fr);
+}
+
 .lobby-bob { animation: lobby-bob 4.5s ease-in-out infinite; }
 /* WP921-Audit: lobby-bob (4.5s simple Y-translate) is NOT a duplicate of actorIdleFloat. Kept as CSS; staggered via inline style. */
 @keyframes lobby-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-9px); } }

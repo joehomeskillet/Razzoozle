@@ -19,6 +19,8 @@ interface Props {
   confirmDisabled?: boolean
   /** Follow the game theme instead of the pinned console tokens (player pages). */
   gameTheme?: boolean
+  /** Where focus goes on close. Needed in controlled use, which has no trigger to return to. */
+  onCloseAutoFocus?: (event: Event) => void
 }
 
 const AlertDialog = ({
@@ -31,6 +33,7 @@ const AlertDialog = ({
   onOpenChange,
   confirmDisabled,
   gameTheme = false,
+  onCloseAutoFocus,
 }: Props) => {
   const { t } = useTranslation()
 
@@ -44,6 +47,7 @@ const AlertDialog = ({
         <RadixAlertDialog.Overlay className="data-[state=open]:animate-fade-in fixed inset-0 z-50 bg-black/40" />
 
         <RadixAlertDialog.Content
+          onCloseAutoFocus={onCloseAutoFocus}
           className={clsx(
             // Portaled out of .console-shell: re-pin the console tokens here.
             !gameTheme && "console-shell",

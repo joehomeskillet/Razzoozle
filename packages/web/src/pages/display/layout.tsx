@@ -28,20 +28,16 @@ const DisplayLayout = () => {
       htmlOverflow: html.style.overflow,
       bodyOverflow: body.style.overflow,
       overscroll: body.style.overscrollBehavior,
-      cursor: body.style.cursor,
     }
 
     html.style.overflow = "hidden"
     body.style.overflow = "hidden"
     body.style.overscrollBehavior = "none"
-    // Hide the mouse cursor on the kiosk — there is no pointer interaction.
-    body.style.cursor = "none"
 
     return () => {
       html.style.overflow = prev.htmlOverflow
       body.style.overflow = prev.bodyOverflow
       body.style.overscrollBehavior = prev.overscroll
-      body.style.cursor = prev.cursor
     }
   }, [])
 
