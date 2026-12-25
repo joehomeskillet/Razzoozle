@@ -48,6 +48,7 @@
     "submitNetworkTitle": "Abgabe nicht gesendet",
     "submitNetworkMessage": "Deine Abgabe ist nicht angekommen. Prüfe deine Verbindung und versuche es noch einmal.",
     "submitRetry": "Erneut senden",
+    "submitDiscard": "Abgabe verwerfen",
     "invalidPayload": "Die Spieldaten sind ungültig.",
     "noScoredQuestions": "Dieses Quiz enthält keine gewerteten Fragen."
   },

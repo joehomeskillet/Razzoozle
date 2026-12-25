@@ -63,6 +63,9 @@ export type SubmitError =
   | { kind: "rejected"; reason: SubmitErrorReason; status?: number }
   | { kind: "network" }
 
+type SoloMode = "ranked" | "practice"
+type RejectedSubmission = Extract<SubmitError, { kind: "rejected" }>
+
 // Cap the score POST so a hung request can be retried instead of leaving
 // "sending" up.
 export const SOLO_SCORE_TIMEOUT_MS = 15_000
@@ -88,6 +91,7 @@ export interface SoloQuestionResult {
 
 interface SoloState {
   quizzId: string | null
+  mode: SoloMode
   assignmentId?: string
   submissionId?: string
   subject: string
@@ -123,9 +127,8 @@ interface SoloState {
   // Actions
   setQuizzId: (id: string) => void
   setAssignmentId: (assignmentId: string | undefined) => void
-  loadQuiz: (id: string, signal?: AbortSignal) => Promise<void>
-  // Reopens a finished run whose score never got a final server answer. Returns
-  // false if there is none; the caller then loads the quiz as usual.
+  loadQuiz: (id: string, signal?: AbortSignal, mode?: SoloMode) => Promise<void>
+  // Reopens a finished, unconfirmed score or a retained rejection.
   resumePendingScore: (id: string) => boolean
   setPlayerName: (name: string) => void
   startGame: () => void
@@ -137,11 +140,13 @@ interface SoloState {
   toggleAutoAdvance: () => void
   finishGame: (id: string) => Promise<void>
   finishPractice: (id: string) => Promise<void>
+  discardRejectedScore: () => void
   reset: () => void
 }
 
 const initialState = {
   quizzId: null,
+  mode: "ranked" as SoloMode,
   assignmentId: undefined,
   submissionId: undefined,
   subject: "",
@@ -177,14 +182,14 @@ let inFlightSubmitKey: string | null = null
 
 const STORAGE_KEY = "razzoozle_solo_progress"
 
-// What's worth resuming: which quiz, where the player is, and what they've
-// already scored/answered. `assignmentId` only counts once the run is finished:
-// the score belongs to that assignment. Until then the calling page sets it via
-// setAssignmentId() right before loadQuiz().
+// Resume only within the same mode and assignment. Legacy free-play snapshots
+// cannot distinguish practice from ranked play.
 interface StoredSoloProgress {
   quizzId: string
+  mode?: SoloMode
   assignmentId?: string
   submissionId?: string
+  submitError?: RejectedSubmission
   subject: string
   questions: SoloQuestion[]
   currentIndex: number
@@ -195,7 +200,15 @@ interface StoredSoloProgress {
   answers: SoloQuestionResult[]
 }
 
-function loadSoloProgress(quizzId: string): StoredSoloProgress | null {
+function storedRunMode(run: Pick<StoredSoloProgress, "mode" | "assignmentId">) {
+  return run.mode ?? (run.assignmentId ? "ranked" : undefined)
+}
+
+function loadSoloProgress(
+  quizzId: string,
+  mode: SoloMode,
+  assignmentId: string | undefined,
+): StoredSoloProgress | null {
   try {
     if (typeof window === "undefined") return null
     const raw = window.sessionStorage.getItem(STORAGE_KEY)
@@ -209,6 +222,7 @@ function loadSoloProgress(quizzId: string): StoredSoloProgress | null {
     // Quiz-match guard: a saved run only ever resumes the SAME quiz that's
     // being opened right now — a stand from quiz A must never surface in B.
     if (parsed.quizzId !== quizzId) return null
+    if (storedRunMode(parsed) !== mode || parsed.assignmentId !== assignmentId) return null
     // Nothing left to play: only resumePendingScore() brings back a finished run.
     if (parsed.phase === "finished") return null
     if (!Array.isArray(parsed.questions) || parsed.questions.length === 0) return null
@@ -262,6 +276,13 @@ function clearSoloProgress() {
 
 function storeSoloProgress(run: StoredSoloProgress) {
   try {
+    const current = loadStoredRun()
+    // A pending-list write may have hit quota. Keep the only saved submission.
+    if (
+      current?.phase === "finished" &&
+      storedRunMode(current) === "ranked" &&
+      (!run.submissionId || current.submissionId !== run.submissionId)
+    ) return
     window.sessionStorage.setItem(STORAGE_KEY, JSON.stringify(run))
   } catch {
     // Ignore storage errors (private mode / quota).
@@ -301,8 +322,14 @@ function storePendingScores(key: string, runs: StoredSoloProgress[]) {
 function savePendingScore(run: StoredSoloProgress) {
   const key = pendingScoreKey(run.quizzId, run.assignmentId)
   const runs = loadPendingScores(key)
-  if (runs.some(({ submissionId }) => submissionId === run.submissionId)) return true
-  return storePendingScores(key, [...runs, run])
+  const index = runs.findIndex(({ submissionId }) => submissionId === run.submissionId)
+  if (index < 0 || run.submitError) {
+    runs[index < 0 ? runs.length : index] = run
+    if (!storePendingScores(key, runs)) return false
+  }
+  // Free the progress slot only after its own run is held in the list.
+  if (loadStoredRun()?.submissionId === run.submissionId) clearSoloProgress()
+  return true
 }
 
 function loadStoredRun(): StoredSoloProgress | null {
@@ -317,10 +344,8 @@ function loadStoredRun(): StoredSoloProgress | null {
 // assignment. Returns the run if that failed; it then stays in the slot.
 function moveFinishedRunToPending(): StoredSoloProgress | null {
   const run = loadStoredRun()
-  if (run?.phase !== "finished") return null
-  if (!savePendingScore(run)) return run
-  clearSoloProgress()
-  return null
+  if (run?.phase !== "finished" || storedRunMode(run) !== "ranked") return null
+  return savePendingScore(run) ? null : run
 }
 
 function clearPendingScore(key: string, submissionId: string) {
@@ -337,9 +362,14 @@ export function isFinalRejection(status: number) {
   return status >= 400 && status < 500 && status !== 408 && status !== 429
 }
 
+function isRejectedSubmission(error: SubmitError | null): error is RejectedSubmission {
+  return error?.kind === "rejected" && error.status !== undefined && isFinalRejection(error.status)
+}
+
 function toStoredProgress(state: SoloState, quizzId: string): StoredSoloProgress {
   return {
     quizzId,
+    mode: state.mode,
     assignmentId: state.assignmentId,
     submissionId: state.submissionId,
     subject: state.subject,
@@ -362,8 +392,7 @@ function toStoredProgress(state: SoloState, quizzId: string): StoredSoloProgress
 // snapshot (the state right before the in-flight request) intact for resume.
 function persistSoloProgress(state: SoloState, previous: SoloState) {
   if (!state.quizzId) return
-  // The step to "finished" is written too: a reload before the page hands the
-  // run to finishGame/finishPractice must not lose it. Those two drop it.
+  // Save the mode with the finished run before the page starts submitting it.
   const settled =
     state.phase === "name" ||
     state.phase === "question" ||
@@ -379,17 +408,18 @@ export const useSoloStore = create<SoloState>((set, get) => ({
 
   setAssignmentId: (assignmentId) => set({ assignmentId }),
 
-  loadQuiz: async (id: string, signal?: AbortSignal) => {
+  loadQuiz: async (id: string, signal?: AbortSignal, mode = "ranked") => {
     if (signal?.aborted) return
     const myRunSeq = ++runSeq
     inFlightSubmitKey = null
+    const assignmentId = mode === "ranked" ? get().assignmentId : undefined
 
     // Resume a reload-surviving run for THIS quiz before hitting the network
     // — skips re-fetching (and, more importantly, skips wiping progress back
     // to zero) when there's a matching in-progress snapshot.
     // An unsent run makes room first; the slot is about to be written again.
     moveFinishedRunToPending()
-    const saved = loadSoloProgress(id)
+    const saved = loadSoloProgress(id, mode, assignmentId)
     if (saved) {
       // Reconstruct lastResult/lastAchievements from the persisted answer when
       // resuming on the result screen so callers (e.g. practice.tsx, SoloAnswers)
@@ -405,6 +435,8 @@ export const useSoloStore = create<SoloState>((set, get) => ({
         saved.phase === "result" && !resumedAnswer ? "question" : saved.phase
       set({
         quizzId: id,
+        mode,
+        assignmentId,
         submissionId: saved.submissionId ?? uuid(),
         subject: saved.subject,
         questions: saved.questions,
@@ -436,6 +468,9 @@ export const useSoloStore = create<SoloState>((set, get) => ({
       phase: "loading",
       error: null,
       quizzId: id,
+      mode,
+      assignmentId,
+      playerName: "",
       submissionId: undefined,
       leaderboard: [],
       submitError: null,
@@ -488,12 +523,12 @@ export const useSoloStore = create<SoloState>((set, get) => ({
     const pending =
       unmoved && pendingScoreKey(unmoved.quizzId, unmoved.assignmentId) === key
         ? unmoved
-        : loadPendingScores(key)[0]
+        : loadPendingScores(key).find((run) => storedRunMode(run) === "ranked")
     // Answers of a newer run in progress come first; the unsent score waits.
-    if (!pending || loadSoloProgress(id)?.answers.length) return false
+    if (!pending || loadSoloProgress(id, "ranked", assignmentId)?.answers.length) return false
     runSeq += 1
     inFlightSubmitKey = null
-    set({ ...initialState, ...pending, assignmentId, phase: "finished" })
+    set({ ...initialState, ...pending, mode: "ranked", assignmentId, phase: "finished" })
     return true
   },
 
@@ -658,11 +693,13 @@ export const useSoloStore = create<SoloState>((set, get) => ({
       totalPoints,
       answers,
       assignmentId,
+      mode,
+      submitError,
       quizzId: startQuizzId,
       isSubmittingScore,
     } = get()
     if (startQuizzId !== null && startQuizzId !== id) return
-    if (isSubmittingScore) return
+    if (mode !== "ranked" || isSubmittingScore || isRejectedSubmission(submitError)) return
 
     const myRunSeq = runSeq
     const isStaleFinish = () =>
@@ -673,10 +710,8 @@ export const useSoloStore = create<SoloState>((set, get) => ({
     // the solo/assignment page after a network failure).
     set({ submissionId, submitError: null, isSubmittingScore: true })
     const pendingKey = pendingScoreKey(id, assignmentId)
-    const run = toStoredProgress(get(), id)
-    // The slot is given up only once the list holds the run.
-    if (savePendingScore(run)) clearSoloProgress()
-    else storeSoloProgress({ ...run, phase: "finished" })
+    const run = { ...toStoredProgress(get(), id), phase: "finished" as const }
+    if (!savePendingScore(run)) storeSoloProgress(run)
     const timeout = new AbortController()
     const timeoutId = setTimeout(() => timeout.abort(), SOLO_SCORE_TIMEOUT_MS)
     try {
@@ -703,10 +738,9 @@ export const useSoloStore = create<SoloState>((set, get) => ({
           })),
         }),
       })
-      // Even if the player has left this run, the server's answer settles it.
-      if (res.ok || isFinalRejection(res.status)) clearPendingScore(pendingKey, submissionId)
-      if (isStaleFinish()) return
       if (res.ok) {
+        clearPendingScore(pendingKey, submissionId)
+        if (isStaleFinish()) return
         // The server commits the solo_results row before serializing the
         // leaderboard. A malformed/truncated 200 body must still count as
         // submitted so a retry never inserts a duplicate row.
@@ -727,21 +761,21 @@ export const useSoloStore = create<SoloState>((set, get) => ({
         // showing the local result as if the submit had landed.
         const bodyText =
           typeof res.text === "function" ? await res.text().catch(() => "") : ""
-        if (isStaleFinish()) return
         const lower = bodyText.toLowerCase()
         const reason: SubmitErrorReason = lower.includes("deadline")
           ? "deadline"
           : lower.includes("attempt")
             ? "attemptLimit"
             : "other"
-        set({
-          submitError: {
-            kind: "rejected",
-            reason,
-            ...(typeof res.status === "number" ? { status: res.status } : {}),
-          },
-          isSubmittingScore: false,
-        })
+        const rejection: RejectedSubmission = { kind: "rejected", reason, status: res.status }
+        if (isFinalRejection(res.status)) {
+          // A rejected run only needs its recap and raw answers. This also
+          // leaves room for the error when the full quiz filled the slot.
+          const rejected = { ...run, questions: [], submitError: rejection }
+          if (!savePendingScore(rejected)) storeSoloProgress(rejected)
+        }
+        if (isStaleFinish()) return
+        set({ submitError: rejection, isSubmittingScore: false })
       }
     } catch {
       if (isStaleFinish()) return
@@ -758,9 +792,10 @@ export const useSoloStore = create<SoloState>((set, get) => ({
 
   // Practice: same payload shape, never ranks (practice-score sink).
   finishPractice: async (id: string) => {
-    const { playerName, totalPoints, answers, quizzId: startQuizzId } = get()
+    const { playerName, totalPoints, answers, quizzId: startQuizzId, mode, submissionId } = get()
+    if (mode !== "practice") return
     if (startQuizzId !== null && startQuizzId !== id) return
-    clearSoloProgress()
+    if (submissionId && loadStoredRun()?.submissionId === submissionId) clearSoloProgress()
     const myRunSeq = runSeq
     try {
       const url = `/api/quizz/${encodeURIComponent(id)}/practice-score`
@@ -786,11 +821,19 @@ export const useSoloStore = create<SoloState>((set, get) => ({
     }
   },
 
+  discardRejectedScore: () => {
+    const { quizzId, assignmentId, submissionId, submitError } = get()
+    if (quizzId && submissionId && isRejectedSubmission(submitError)) {
+      clearPendingScore(pendingScoreKey(quizzId, assignmentId), submissionId)
+    }
+  },
+
   reset: () => {
     runSeq += 1
     inFlightSubmitKey = null
-    // A finished run still in the slot is unsent and outlives leaving the page.
-    if (get().phase !== "finished") clearSoloProgress()
+    const stored = loadStoredRun()
+    // Leaving any quiz must preserve a ranked run still waiting in the slot.
+    if (stored?.phase !== "finished" || storedRunMode(stored) !== "ranked") clearSoloProgress()
     set(initialState)
   },
 }))

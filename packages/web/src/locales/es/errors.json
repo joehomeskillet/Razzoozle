@@ -43,6 +43,7 @@
     "submitNetworkTitle": "Entrega no enviada",
     "submitNetworkMessage": "Tu entrega no llegó. Revisa tu conexión e inténtalo de nuevo.",
     "submitRetry": "Enviar de nuevo",
+    "submitDiscard": "Descartar la entrega",
     "invalidPayload": "Los datos de la partida no son válidos.",
     "noScoredQuestions": "Este cuestionario no tiene preguntas puntuables."
   },

@@ -97,6 +97,7 @@ const SoloPlayPage = () => {
     autoAdvance,
     toggleAutoAdvance,
     finishGame,
+    discardRejectedScore,
     reset,
   } = useSoloStore()
 
@@ -227,6 +228,7 @@ const SoloPlayPage = () => {
             const controller = new AbortController()
             loadAbortRef.current = controller
             finishedRef.current = false
+            discardRejectedScore()
             reset()
             void loadQuiz(id, controller.signal)
           }}

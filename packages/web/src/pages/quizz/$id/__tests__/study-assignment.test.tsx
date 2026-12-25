@@ -196,7 +196,7 @@ async function finishAssignmentWithScoreStatus(status: number) {
   await flushAct(() => useSoloStore.getState().nextQuestion())
 }
 
-it("offers a retry when the assignment score is rate-limited and none on a 403", async () => {
+it("offers retry for a rate limit and explicit discard for a rejected assignment score", async () => {
   await finishAssignmentWithScoreStatus(429)
 
   expect(readText(container)).toContain(errors.game.submitRejectedOther)
@@ -204,10 +204,26 @@ it("offers a retry when the assignment score is rate-limited and none on a 403",
 
   await flushAct(() => root.unmount())
   root = createRoot(container as unknown as HTMLElement)
+  const storage = new Map<string, string>()
+  Object.assign(window, {
+    sessionStorage: {
+      getItem: (key: string) => storage.get(key) ?? null,
+      setItem: (key: string, value: string) => storage.set(key, value),
+      removeItem: (key: string) => storage.delete(key),
+    },
+  })
   await finishAssignmentWithScoreStatus(403)
 
   expect(readText(container)).toContain(errors.game.submitRejectedOther)
   expect(buttonLabels(container)).not.toContain(errors.game.submitRetry)
+  expect(storage.size).toBe(1)
+  const discard = findElement(
+    container,
+    (element) => element.tagName === "BUTTON" && readText(element).includes(errors.game.submitDiscard),
+  )
+  ok(discard)
+  await flushAct(() => reactClick(discard))
+  expect(storage.size).toBe(0)
 })
 
 it("resends an unsent assignment score when the page is opened again after the deadline", async () => {

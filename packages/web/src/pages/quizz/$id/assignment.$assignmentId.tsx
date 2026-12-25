@@ -8,6 +8,7 @@ import { createFileRoute, useNavigate, useParams } from "@tanstack/react-router"
 import { useEffect, useRef, useState, type CSSProperties } from "react"
 import { useTranslation } from "react-i18next"
 import { motion } from "motion/react"
+import Button from "@razzoozle/web/components/Button"
 import Loader from "@razzoozle/web/components/Loader"
 import { useSoloStore } from "@razzoozle/web/features/game/stores/solo"
 import { usePlayerStore } from "@razzoozle/web/features/game/stores/player"
@@ -34,6 +35,7 @@ interface AssignmentErrorScreenProps {
   message?: string
   onRetry?: () => void
   retryLabel?: string
+  onDiscard?: () => void
 }
 
 const AssignmentErrorScreen = ({
@@ -41,6 +43,7 @@ const AssignmentErrorScreen = ({
   message,
   onRetry,
   retryLabel,
+  onDiscard,
 }: AssignmentErrorScreenProps) => {
   const { t } = useTranslation()
   const navigate = useNavigate()
@@ -67,6 +70,11 @@ const AssignmentErrorScreen = ({
           >
             {retryLabel}
           </button>
+        )}
+        {onDiscard && (
+          <Button type="button" variant="secondary" size="md" onClick={onDiscard}>
+            {t("errors:game.submitDiscard")}
+          </Button>
         )}
         <button
           type="button"
@@ -128,6 +136,7 @@ const AssignmentPlayPage = () => {
     autoAdvance,
     toggleAutoAdvance,
     finishGame,
+    discardRejectedScore,
     reset,
   } = useSoloStore()
 
@@ -299,6 +308,14 @@ const AssignmentPlayPage = () => {
               : undefined
           }
           retryLabel={t("errors:game.submitRetry", { defaultValue: "Erneut senden" })}
+          onDiscard={
+            submitErrorContent.canRetry
+              ? undefined
+              : () => {
+                  discardRejectedScore()
+                  void navigate({ to: "/" })
+                }
+          }
         />
       )
     }

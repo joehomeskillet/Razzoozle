@@ -48,6 +48,7 @@
     "submitNetworkTitle": "Submission not sent",
     "submitNetworkMessage": "Your submission didn't arrive. Check your connection and try again.",
     "submitRetry": "Send again",
+    "submitDiscard": "Discard submission",
     "invalidPayload": "The game data is invalid.",
     "noScoredQuestions": "This quiz has no scored questions."
   },

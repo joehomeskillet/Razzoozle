@@ -71,20 +71,26 @@ fn load_or_create_wire_key(dir: &std::path::Path) -> std::io::Result<String> {
     std::fs::read_to_string(path)
 }
 
+fn load_wire_key_or_warn(dir: &std::path::Path) -> String {
+    load_or_create_wire_key(dir).unwrap_or_else(|e| {
+        warn!("solo: could not persist the sequencing item ID key. Open rounds will lose their item IDs after restart: {e}");
+        uuid::Uuid::new_v4().simple().to_string()
+    })
+}
+
+/// Called at startup so a persistence problem is visible before the first round.
+pub(crate) fn sequencing_wire_key() -> &'static str {
+    static KEY: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    KEY.get_or_init(|| load_wire_key_or_warn(&crate::state::snapshot::snapshot_dir()))
+}
+
 /// Item id on the solo wire. It depends on the stored id, never on the label, so
 /// a text edit during a round keeps its meaning. Stored ids may reveal the
 /// solution (generated quizzes number them in solution order), hence the key;
 /// quiz and question keep one solution from giving away the next.
 fn sequencing_wire_id(quiz_id: &str, question_index: usize, item_id: &str) -> String {
     use sha2::{Digest, Sha256};
-    static KEY: std::sync::OnceLock<String> = std::sync::OnceLock::new();
-
-    let key = KEY.get_or_init(|| {
-        load_or_create_wire_key(&crate::state::snapshot::snapshot_dir()).unwrap_or_else(|e| {
-            warn!("solo: item id key not persisted, open rounds end with this process: {e}");
-            uuid::Uuid::new_v4().simple().to_string()
-        })
-    });
+    let key = sequencing_wire_key();
     let hash = format!(
         "{:x}",
         Sha256::digest(format!("{key}\0{quiz_id}\0{question_index}\0{item_id}"))
@@ -124,6 +130,8 @@ fn shuffled_sequencing_items(
 /// Maps wire ids to stored ids. Rounds of the released version send the stored
 /// ids (bare or v0), those of unreleased interim builds label positions (bare or
 /// v1). Only the positions depend on the labels staying as they were.
+/// The archived deployment starts without active rounds. A v1 round carried
+/// across an upgrade can be scored incorrectly if its labels change order.
 fn sequencing_answer_from_wire(
     quiz_id: &str,
     question_index: usize,
@@ -1227,6 +1235,13 @@ mod tests {
         assert_eq!(load_or_create_wire_key(&dir).unwrap(), created);
         assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1);
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn solo_wire_key_falls_back_when_the_snapshot_path_is_a_file() {
+        let file = tempfile::NamedTempFile::new().unwrap();
+        assert!(load_or_create_wire_key(file.path()).is_err());
+        assert!(uuid::Uuid::parse_str(&load_wire_key_or_warn(file.path())).is_ok());
     }
 
     #[test]
