@@ -14,9 +14,10 @@ import errors from "@razzoozle/web/locales/en/errors.json"
 import game from "@razzoozle/web/locales/en/game.json"
 import quizz from "@razzoozle/web/locales/en/quizz.json"
 import { Route as AssignmentRoute } from "../assignment.$assignmentId"
-import StudyPage from "../study"
+import { Route as StudyRoute } from "../study"
 
 const AssignmentPage = AssignmentRoute.options.component!
+const StudyPage = StudyRoute.options.component!
 const i18n = i18next.createInstance()
 const fetchMock = vi.fn<typeof fetch>()
 const navigate = vi.fn()

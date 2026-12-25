@@ -380,7 +380,7 @@ export default defineConfig({
             },
             {
               name: "experience-pixi",
-              test: /\/(?:pixi\.js\/|experiences\/_core\/presenter-hud\.ts$)/u,
+              test: /\/(?:pixi\.js\/|experiences\/_core\/(?:presenter-hud|display-text)\.ts$)/u,
               priority: 1,
               includeDependenciesRecursively: false,
             },

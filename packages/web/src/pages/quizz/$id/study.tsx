@@ -280,5 +280,3 @@ const StudyPage = () => {
 export const Route = createFileRoute("/quizz/$id/study")({
   component: StudyPage,
 })
-
-export default StudyPage
