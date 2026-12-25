@@ -1,7 +1,7 @@
 /**
  * ExperienceDisplay — Content-free Display shell for Experience modes.
  *
- * Renders a static placeholder showing phase and progress counters {answered, total}
+ * Renders a static placeholder showing the progress counters {answered, total}
  * only. No question text, answers, media, or animations—pure display info for the
  * beamer/kiosk, divorced from player knowledge.
  *
@@ -38,6 +38,7 @@ import {
   useRef,
   useState,
 } from "react"
+import { useTranslation } from "react-i18next"
 import { fireFeedback } from "@razzoozle/web/features/experience-kit/feedback/experienceFeedbackService"
 import { playFinaleFanfareSound, preloadFinaleFanfareSound } from "../../utils/finaleFanfareSound"
 import { FinalePresenter } from "./FinalePresenter"
@@ -79,6 +80,7 @@ const SCENE_FINALE_MS = 2000
 const SCENE_FINALE_MAX_WAIT_MS = 10_000
 
 export function ExperienceDisplay({ data }: ExperienceDisplayProps) {
+  const { t } = useTranslation("experience_hud")
   const { terminalView } = data
   // A screen that opens after the end has no scene to finish.
   const [sceneFinished, setSceneFinished] = useState(Boolean(terminalView))
@@ -173,34 +175,29 @@ export function ExperienceDisplay({ data }: ExperienceDisplayProps) {
     return <FinalePresenter data={data} />
   }
 
-  const phase = data.phase?.replace(/_/g, " ").toLowerCase() || "loading"
   const answered = data.answered ?? 0
   const total = data.total ?? 0
   const progressPct = total > 0 ? Math.round((answered / total) * 100) : 0
 
   const placeholder = (
-    <div className="display-stage flex h-full flex-col items-center justify-center gap-8 p-8 text-center">
-      {/* Phase Display */}
+    <div className="display-stage flex h-full flex-col items-center justify-center gap-8 p-8 text-center text-[var(--game-fg)]">
       <div className="flex flex-col items-center gap-4">
-        <p className="text-[2vh] font-semibold uppercase tracking-widest text-ink-subtle">
-          {phase}
-        </p>
-        <div className="h-1 w-64 rounded-full bg-surface-2">
+        <p className="text-[3vh] font-semibold">{t("roundProgress.label")}</p>
+        <div className="h-3 w-64 overflow-hidden rounded-full border border-[var(--border-hairline)] bg-[var(--surface)]">
           <div
-            className="h-1 origin-left rounded-full bg-brand-primary motion-safe:transition-transform motion-safe:duration-200 motion-safe:ease-out"
+            className="bg-primary h-full origin-left rounded-full motion-safe:transition-transform motion-safe:duration-200 motion-safe:ease-out"
             style={{ transform: `scaleX(${progressPct / 100})` }}
           />
         </div>
       </div>
 
       {/* Progress Counter */}
-      <div className="flex items-baseline gap-3">
-        <span className="text-[10vh] font-extrabold text-ink">{answered}</span>
-        <span className="text-[4vh] font-semibold text-ink-subtle"> / {total}</span>
+      <div className="flex items-baseline gap-3 tabular-nums">
+        <span className="text-[10vh] font-extrabold">{answered}</span>
+        <span className="text-[4vh] font-semibold"> / {total}</span>
       </div>
 
-      {/* Percentage Display */}
-      <p className="text-[3vh] font-medium text-ink-subtle">{progressPct}% complete</p>
+      <p className="text-[3vh] font-medium tabular-nums">{`${progressPct} ${t("roundProgress.unit")}`}</p>
     </div>
   )
 
