@@ -136,9 +136,16 @@ const DisplayControl = () => {
         ) : (
           <Monitor className="size-5" aria-hidden />
         )}
-        <span className="hidden sm:inline">
-          {paired ? t("manager:satellite.paired") : t("manager:tabs.satellite")}
+        {/* The long paired label only fits beside the host controls from 2xl.
+            Below that the green fill and the check carry the state. */}
+        <span className={clsx("hidden sm:inline", paired && "2xl:hidden")}>
+          {t("manager:tabs.satellite")}
         </span>
+        {paired && (
+          <span className="hidden 2xl:inline">
+            {t("manager:satellite.paired")}
+          </span>
+        )}
       </Button>
 
       {open && (

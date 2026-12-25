@@ -7,6 +7,11 @@
  *   R8 the same main button «Auflösen» closes Q1 before the natural deadline
  * Panel duplicates «Frage überspringen» / «Auflösen» are gone; do not click them.
  *
+ * Both questions stay open for 90 s, and a reveal must show within
+ * REVEAL_WITHIN_MS. A button without effect therefore fails the run instead of
+ * passing on the natural deadline.
+ *
+ * Seed: E2E_PW=… node e2e/scripts/upsert-quiz.mjs e2e/fixtures/live-controls-quiz.json
  * Run: E2E_PW=… npx tsx e2e/stagehand/manager-live-controls.spec.ts
  * Serial only.
  */
@@ -15,7 +20,7 @@ import type { Page } from '@browserbasehq/stagehand/lib/v3/understudy/page.js';
 import { z } from 'zod';
 import { newStagehand } from './config';
 import { seededQuizIds } from './seed-quiz-id';
-import quizFixture from '../fixtures/all-types-quiz.json';
+import quizFixture from '../fixtures/live-controls-quiz.json';
 
 const BASE_URL = process.env.E2E_BASE_URL ?? 'https://rust.razzoozle.xyz';
 
@@ -72,6 +77,19 @@ async function clickMainReveal(page: Page) {
   console.log(`Clicked main reveal: "${label}"`);
 }
 
+/** Far below the 90 s answer window, generous for a loaded host. */
+const REVEAL_WITHIN_MS = 5_000;
+
+/** Reveal through the main button and require the results before the deadline. */
+async function expectMainReveal(page: Page, rule: string) {
+  if (await isTestIdVisible(page, 'responses-view')) {
+    throw new Error(`${rule}: results were already visible before the click`);
+  }
+  await clickMainReveal(page);
+  await waitForTestId(page, 'responses-view', REVEAL_WITHIN_MS);
+  console.log(`${rule} main reveal OK (results within ${REVEAL_WITHIN_MS} ms)`);
+}
+
 /** Click a control-panel button by aria-label candidates (en+de). */
 async function clickControlByAria(page: Page, ...labels: string[]) {
   await waitForTestId(page, 'game-control-panel', 20_000);
@@ -98,8 +116,7 @@ async function clickControlByAria(page: Page, ...labels: string[]) {
 async function resolveQuizId(page: Page): Promise<string> {
   if (!page.url().startsWith(BASE_URL)) await page.goto(BASE_URL);
   const ids = seededQuizIds();
-  const candidates = ids.filter((id) => id.startsWith('e2e-all-ty-'));
-  for (const candidate of candidates) {
+  for (const candidate of ids) {
     const ok = await page.evaluate(
       async ({ url, n, first }) => {
         const res = await fetch(url);
@@ -115,7 +132,7 @@ async function resolveQuizId(page: Page): Promise<string> {
     );
     if (ok) return candidate;
   }
-  throw new Error(`No fixture-matching quiz among ${candidates.join(',')}`);
+  throw new Error(`No fixture-matching quiz among ${ids.join(',')}`);
 }
 
 async function joinPlayer(page: Page, pin: string, name: string) {
@@ -190,30 +207,7 @@ async function run() {
     console.log('R7 adjustTimer +10s OK (panel still present)');
 
     // R8: the main button «Auflösen» ends the answer window (manager:abortQuiz).
-    await clickMainReveal(manager);
-
-    const revealDeadline = Date.now() + 20_000;
-    let revealed = false;
-    while (Date.now() < revealDeadline) {
-      const managerResponses = await isTestIdVisible(manager, 'responses-view');
-      const anyDisabled = await player.evaluate(() => {
-        const btns = Array.from(
-          document.querySelectorAll('[data-testid^="answer-btn-"]'),
-        ) as HTMLButtonElement[];
-        return btns.length > 0 && btns.every((b) => b.disabled);
-      });
-      // next-btn stays mounted: it IS the reveal control, then the advance
-      // control. Presence alone does not prove the answer window closed.
-      if (managerResponses || anyDisabled) {
-        revealed = true;
-        break;
-      }
-      await player.waitForTimeout(400);
-    }
-    if (!revealed) {
-      throw new Error('After reveal, neither responses-view nor disabled answers observed');
-    }
-    console.log('R8 revealAnswer OK (answer window closed / results path)');
+    await expectMainReveal(manager, 'R8');
 
     // R6: the same main button aborts the next question's answer window.
     // There is no separate «Frage überspringen» control.
@@ -237,31 +231,7 @@ async function run() {
       throw new Error(`Expected Q2 "${q2.question}" before skip test, got "${t2}"`);
     }
 
-    await clickMainReveal(manager);
-
-    const skipDeadline = Date.now() + 20_000;
-    let skipped = false;
-    while (Date.now() < skipDeadline) {
-      if (await isTestIdVisible(manager, 'responses-view')) {
-        skipped = true;
-        break;
-      }
-      const disabled = await player.evaluate(() => {
-        const btns = Array.from(
-          document.querySelectorAll('[data-testid^="answer-btn-"]'),
-        ) as HTMLButtonElement[];
-        return btns.length > 0 && btns.every((b) => b.disabled);
-      });
-      if (disabled) {
-        skipped = true;
-        break;
-      }
-      await player.waitForTimeout(400);
-    }
-    if (!skipped) {
-      throw new Error('After skip on Q2, answer window did not close');
-    }
-    console.log('R6 main reveal OK (aborted Q2 answer window → results path)');
+    await expectMainReveal(manager, 'R6');
 
     console.log('W6-3 manager-live-controls PASSED');
   } finally {

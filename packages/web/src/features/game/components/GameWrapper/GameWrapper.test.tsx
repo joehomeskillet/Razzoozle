@@ -605,6 +605,24 @@ describe("GameWrapper manager kiosk full-bleed chrome", () => {
     },
   )
 
+  it.each(["normal", "experience-immersive"] as const)(
+    "offers the phase action once in the %s toolbar",
+    (presenterLayout) => {
+      const html = renderToStaticMarkup(
+        <GameWrapper
+          statusName={STATUS.FINISHED}
+          manager
+          presenterLayout={presenterLayout}
+          toolbarAction={<span>overall standings</span>}
+        >
+          <div>finale</div>
+        </GameWrapper>,
+      )
+
+      expect(html.match(/overall standings/g)).toHaveLength(1)
+    },
+  )
+
   it.each([true, false])(
     "keeps the default manager chrome and scroll shell when controls=$controls",
     (controls) => {
