@@ -25,9 +25,9 @@ const baseClasses =
   "disabled:cursor-not-allowed disabled:opacity-60"
 
 const variantClasses: Record<ButtonVariant, string> = {
-  // Themed fills keep white labels readable even on light game palettes.
+  // Use the game primary directly so scoped console overrides also apply.
   primary:
-    "bg-button-primary text-white shadow-[var(--shadow-flat)] duration-150 hover:bg-primary-hover active:bg-primary-pressed focus-visible:outline-[var(--color-primary)]",
+    "bg-brand-primary text-white shadow-[var(--shadow-flat)] duration-150 hover:bg-primary-hover active:bg-primary-pressed focus-visible:outline-[var(--color-primary)]",
   // Neutral actions — paper-white surface, gray border, gray-700 text (AA).
   // Ring uses the runtime accent so it reads against the light surface.
   secondary:

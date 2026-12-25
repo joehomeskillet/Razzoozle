@@ -167,7 +167,6 @@
    the utility read the token itself, so scoped overrides (.console-shell) apply. */
 @theme inline {
   --color-brand-primary: var(--color-primary);
-  --color-button-primary: var(--button-primary);
   --color-button-danger: var(--button-danger);
   --color-primary-hover: var(--primary-hover);
   --color-primary-pressed: var(--primary-pressed);
@@ -305,9 +304,8 @@
   --status-pending-text: #92400e;
 }
 
-/* Keep white button labels legible on light game themes, including during transitions. */
+/* Keep the primary theme colour at rest. Older browsers use ink for hover and press. */
 :root {
-  --button-primary: var(--ink-muted);
   --button-danger: var(--status-offline-text);
   --primary-hover: var(--ink);
   --primary-pressed: var(--ink);
@@ -316,20 +314,18 @@
 }
 @supports (color: oklch(from white l c h)) {
   :root {
-    --button-primary: oklch(from var(--color-primary) min(l, .54) c h);
     --button-danger: oklch(from var(--danger-bg) min(l, .54) c h);
   }
 }
 .console-shell {
-  --button-primary: var(--color-primary);
   --button-danger: var(--status-offline-bg);
   --danger-hover: var(--surface-2);
   --danger-pressed: var(--surface-4);
 }
 @supports (color: color-mix(in srgb, black, white)) {
   :root, .console-shell {
-    --primary-hover: color-mix(in srgb, var(--button-primary), black 10%);
-    --primary-pressed: color-mix(in srgb, var(--button-primary), black 20%);
+    --primary-hover: color-mix(in srgb, var(--color-primary), black 10%);
+    --primary-pressed: color-mix(in srgb, var(--color-primary), black 20%);
     --danger-hover: color-mix(in srgb, var(--button-danger), black 15%);
     --danger-pressed: color-mix(in srgb, var(--button-danger), black 25%);
   }

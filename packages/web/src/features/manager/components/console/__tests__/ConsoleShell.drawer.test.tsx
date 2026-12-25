@@ -167,6 +167,25 @@ it("staggers only the first batch in each tab and forgets visits on logout", () 
   }
 })
 
+it("does not replay the entry animation when the same rows are sorted", () => {
+  const rows = [0, 1].map(() => Object.assign(new EventTarget(), {
+    style: { animation: "", animationDelay: "" },
+  }))
+  const list = { children: rows } as unknown as HTMLElement
+  listMotion("sort", rows.length)(list)
+  expect(rows.map((row) => row.style.animationDelay)).toEqual(["0ms", "30ms"])
+  for (const [index, row] of rows.entries()) {
+    const event = new Event(index === 0 ? "animationend" : "animationcancel")
+    row.dispatchEvent(Object.assign(event, { animationName: "console-enter" }))
+  }
+  rows.reverse()
+  listMotion("sort", rows.length)(list)
+  for (const row of rows) {
+    expect(row.style.animation).toBe("")
+    expect(row.style.animationDelay).toBe("")
+  }
+})
+
 describe("ConsoleShell mobile drawer keyboard navigation", () => {
   it("steps from the focused tab, not from the active one", () => {
     const container = doc.createElement("div")
