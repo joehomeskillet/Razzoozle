@@ -427,7 +427,7 @@ const Leaderboard = ({
                         : { ...reveal.spring, delay: index * 0.04 },
                     }}
                     className={clsx(
-                      "relative flex w-full flex-col gap-1 rounded-[var(--radius-theme)] border border-[var(--border-hairline)] bg-[var(--surface)] px-3 py-2 text-base font-bold text-[color:var(--game-fg)] sm:px-4 sm:text-3xl lg:text-[clamp(1.5rem,4vh,4rem)]",
+                      "leaderboard-row relative flex w-full flex-col gap-1 px-3 py-2 text-base sm:px-4 sm:text-3xl lg:text-[clamp(1.5rem,4vh,4rem)]",
                       index >= visibleRows && "lg:invisible",
                     )}
                   >
