@@ -50,7 +50,7 @@ pub(crate) use payloads::build_select_answer_data;
 pub(crate) mod offer_timing_test;
 pub(crate) mod pyramid_items_emit;
 pub(crate) mod timing;
-use pyramid_items_emit::emit_pyramid_item_grants;
+use pyramid_items_emit::{emit_pyramid_item_grants, emit_pyramid_player_statuses};
 pub(crate) use timing::dwell_auto_or_manual;
 pub use timing::request_abort;
 
@@ -240,6 +240,8 @@ async fn open_question(
         shuffled_chunks,
         shuffled_items,
     );
+    // Before SELECT_ANSWER, so the item buttons are there when answering opens.
+    emit_pyramid_player_statuses(io, game_id, &game_ref.lock().unwrap());
     let select_status = GameStatus::SelectAnswer(select_data);
     broadcast_status(io, game_ref, game_id, &select_status);
 

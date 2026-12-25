@@ -246,6 +246,7 @@ const TextProviderSection = ({
                     <Button
                       type="button"
                       size="sm"
+                      className="min-h-11 sm:min-h-0"
                       onClick={() => saveKey(selectedProvider.id)}
                       disabled={!keyInput.trim() || testing}
                     >
@@ -255,6 +256,7 @@ const TextProviderSection = ({
                       type="button"
                       variant="secondary"
                       size="sm"
+                      className="min-h-11 sm:min-h-0"
                       onClick={() => clearKey(selectedProvider.id)}
                       disabled={testing}
                     >
@@ -264,6 +266,7 @@ const TextProviderSection = ({
                       type="button"
                       variant="secondary"
                       size="sm"
+                      className="min-h-11 sm:min-h-0"
                       onClick={testProvider}
                       disabled={testing}
                     >

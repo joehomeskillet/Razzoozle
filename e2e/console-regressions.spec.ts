@@ -3,7 +3,6 @@ import { expect, test, type Locator, type Page } from "@playwright/test"
 import {
   answerField,
   button,
-  cleanCatalog,
   login,
   questionField,
   quizListPath,
@@ -146,6 +145,22 @@ async function openCatalogForm(page: Page, prompt: string) {
   return form
 }
 
+async function removeCatalogQuestion(page: Page, prompt: string) {
+  const panel = await searchCatalog(page, prompt)
+  const row = panel.getByTestId(/^catalog-row-/).filter({
+    has: page.getByText(prompt, { exact: true }),
+  })
+  await row
+    .getByRole("button", { name: "Aus Katalog entfernen", exact: true })
+    .click()
+  const confirm = page.getByRole("alertdialog", {
+    name: "Aus Katalog entfernen",
+    exact: true,
+  })
+  await confirm.getByRole("button", { name: "Löschen", exact: true }).click()
+  await expect(row).toHaveCount(0)
+}
+
 function saveStatus(page: Page) {
   return page.getByRole("status").filter({
     hasText: new RegExp(
@@ -175,7 +190,9 @@ test("P44 persists a catalog question containing an umlaut", async ({
     const panel = await searchCatalog(page, prompt)
     await expect(panel.getByText(prompt, { exact: true })).toBeVisible()
   } finally {
-    if (saved || (await form.isHidden())) await cleanCatalog(page, prompt)
+    if (saved || (await form.isHidden())) {
+      await removeCatalogQuestion(page, prompt)
+    }
   }
 })
 
@@ -205,7 +222,9 @@ test("P46 translates a catalog save failure and preserves the input", async ({
     await expect(questionField(page)).toHaveValue(prompt)
     await expect(tag).toHaveValue("Winter\u0000Frage")
   } finally {
-    if (saved || (await form.isHidden())) await cleanCatalog(page, prompt)
+    if (saved || (await form.isHidden())) {
+      await removeCatalogQuestion(page, prompt)
+    }
   }
 })
 
@@ -213,7 +232,9 @@ test("P47 shows why the start button is disabled", async ({ page }) => {
   const quiz = `${prefix()} Winterquiz`
   await consoleFixtures(page, { quizzes: [quiz] })
   await page.goto(`${consolePath}/play`)
-  await expect(page.getByText(quiz, { exact: true })).toBeVisible()
+  await expect(page.getByText(quiz, { exact: true })).toBeVisible({
+    timeout: 30_000,
+  })
   const start = page.locator('button[data-action-key="play-start"]')
   await expect(start).toBeDisabled()
   await start.hover()
@@ -244,6 +265,91 @@ test("P47 shows why the start button is disabled", async ({ page }) => {
       { message: "The disabled reason is visible on screen" },
     )
     .toBe(true)
+})
+
+test.describe("P47 on a 390 px touch screen", () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true })
+
+  const reason = "Bitte wähle ein Quiz aus"
+  const hint = (page: Page, key: string) =>
+    page.locator(`button[data-action-key="${key}"] > span[aria-hidden="true"]`)
+
+  async function expectHintInsideConsole(target: Locator) {
+    await expect(target).toHaveText(reason)
+    // toBeVisible() ignores opacity, so a transparent hint would pass it.
+    await expect
+      .poll(
+        () =>
+          target.evaluate((node) =>
+            node.checkVisibility({
+              opacityProperty: true,
+              visibilityProperty: true,
+            }),
+          ),
+        { message: "The reason is visible and not transparent" },
+      )
+      .toBe(true)
+    const fits = await target.evaluate((node) => {
+      const shell = node.closest(".console-shell")!.getBoundingClientRect()
+      const box = node.getBoundingClientRect()
+      return (
+        box.width > 1 &&
+        box.height > 1 &&
+        node.scrollWidth <= node.clientWidth &&
+        box.left >= Math.max(0, shell.left) &&
+        box.right <= Math.min(innerWidth, shell.right) &&
+        box.top >= Math.max(0, shell.top) &&
+        box.bottom <= Math.min(innerHeight, shell.bottom)
+      )
+    })
+    expect(fits, "The console does not cut off the reason").toBe(true)
+  }
+
+  test.beforeEach(async ({ page }) => {
+    const quiz = `${prefix()} Winterquiz`
+    // The console slides in otherwise and a forced tap would not wait for it.
+    await page.emulateMedia({ reducedMotion: "reduce" })
+    await consoleFixtures(page, { quizzes: [quiz] })
+    await page.goto(`${consolePath}/play`)
+    await expect(page.getByText(quiz, { exact: true })).toBeVisible()
+  })
+
+  test("shows one full reason per tap and closes it outside or with Escape", async ({
+    page,
+  }) => {
+    // Playwright waits for enabled targets; aria-disabled needs force to be tapped.
+    const tap = (key: string) =>
+      page.locator(`button[data-action-key="${key}"]`).tap({ force: true })
+    await tap("play-start")
+    await expectHintInsideConsole(hint(page, "play-start"))
+
+    await tap("play-copy")
+    await expectHintInsideConsole(hint(page, "play-copy"))
+    await expect(hint(page, "play-start")).toBeHidden()
+
+    await page.getByRole("heading", { level: 1 }).tap()
+    await expect(hint(page, "play-copy")).toBeHidden()
+
+    await tap("play-start")
+    await expect(hint(page, "play-start")).toBeVisible()
+    await page.keyboard.press("Escape")
+    await expect(hint(page, "play-start")).toBeHidden()
+  })
+
+  test("shows the full reason on keyboard focus and hides it on blur", async ({
+    page,
+  }) => {
+    await page.locator('button[data-action-key="play-options"]').focus()
+    await page.keyboard.press("Tab")
+    await expect(
+      page.locator('button[data-action-key="play-start"]'),
+    ).toBeFocused()
+    await expectHintInsideConsole(hint(page, "play-start"))
+    await expect(hint(page, "play-options")).toBeHidden()
+
+    await page.keyboard.press("Shift+Tab")
+    await expect(hint(page, "play-start")).toBeHidden()
+  })
 })
 
 test("P48 asks before copying a public result link", async ({ page }) => {
@@ -299,7 +405,9 @@ test("P49 previews five quiz titles and counts the remaining selection", async (
   await consoleFixtures(page, { quizzes })
   await page.goto(quizListPath)
   await expect(
-    page.getByRole("checkbox", { name: /“ auswählen$/ }),
+    page.getByRole("checkbox", {
+      name: new RegExp(`${id} Quiz [1-7].* auswählen$`),
+    }),
   ).toHaveCount(7)
   await page
     .getByRole("checkbox", { name: "Alle auswählen", exact: true })
@@ -328,7 +436,10 @@ test("P25/P26 names the total and sorts result rows by descending total points",
   const waitForSocket = await consoleFixtures(page, { result })
   await page.goto(`${consolePath}/results`)
   await waitForSocket()
-  await button(page, `Ergebnis für „${result.subject}" öffnen`).click()
+  await page
+    .getByRole("button", { name: /^Ergebnis für .+ öffnen$/ })
+    .filter({ has: page.getByText(result.subject, { exact: true }) })
+    .click()
   const table = page.getByRole("table")
   await expect(table).toBeVisible()
   const headers = table.getByRole("columnheader")

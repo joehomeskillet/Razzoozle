@@ -57,13 +57,14 @@
     "export": "Exportar «{{name}}» como JSON",
     "exported": "Cuestionario exportado como JSON",
     "edit": "Editar «{{name}}»",
-    "import": "Importar cuestionario desde JSON",
+    "import": "Importar cuestionario desde JSON o CSV",
     "invalidJson": "Archivo JSON inválido o incompleto",
     "none": "Aún no se ha creado ningún cuestionario",
     "notFound": "No se encontró ningún cuestionario",
     "pleaseCreate": "Por favor crea un cuestionario primero",
     "pleaseSelect": "Por favor selecciona un cuestionario",
     "startGame": "Iniciar juego",
+    "openLobby": "A la sala de espera",
     "archive": "Archivar",
     "unarchive": "Restaurar",
     "archived": "Archivado",
@@ -91,7 +92,23 @@
     "selectQuiz": "Seleccionar «{{name}}»",
     "moreActions": "Más opciones",
     "intro": "Crea, edita y organiza cuestionarios.",
-    "readError": "No se pudo leer el archivo"
+    "readError": "No se pudo leer el archivo",
+    "imported": "Cuestionario importado",
+    "csv": {
+      "title": "Revisar importación CSV",
+      "ready_one": "Se importará {{count}} pregunta.",
+      "ready_other": "Se importarán {{count}} preguntas.",
+      "skipped_one": "Se omitirá {{count}} línea:",
+      "skipped_other": "Se omitirán {{count}} líneas:",
+      "line": "Línea {{line}}",
+      "confirm": "Importar",
+      "emptyFile": "El archivo está vacío.",
+      "missingHeaders": "Se necesitan las columnas question, answer1, answer2 y correctIndex.",
+      "unclosedQuote": "Hay unas comillas sin cerrar. No se ha leído nada a partir de aquí.",
+      "textAfterQuote": "Hay más texto después de unas comillas de cierre.",
+      "invalidCorrectIndex": "correctIndex debe indicar una respuesta rellenada. Solo se cuentan las respuestas rellenadas, a partir de 0.",
+      "invalidField": "Valor no válido en «{{field}}»."
+    }
   },
   "result": {
     "aria": {
@@ -130,6 +147,7 @@
       "incorrect": " Incorrecta",
       "player": "Jugador",
       "points": "Puntos",
+      "totalPoints": "Puntos totales",
       "rank": "Puesto",
       "questionNo": "Pregunta",
       "question": "Pregunta",
@@ -254,6 +272,7 @@
     "codeLabel": "Código de vinculación",
     "codePlaceholder": "ABC123",
     "pair": "Vincular",
+    "openHere": "Abrir en este dispositivo",
     "paired": "Pantalla vinculada",
     "step1": "Conecta la Pi o el proyector a internet. Abre allí la dirección de esta consola, pero sustituye /manager y todo lo que sigue por /display — la pantalla grande muestra entonces un código de vinculación.",
     "step3": "Tu teléfono sigue siendo el mando: iniciar, siguiente y modo automático se controlan desde aquí.",
@@ -383,7 +402,8 @@
       "imageUploaded": "Imagen subida",
       "saved": "Diseño guardado"
     },
-    "upload": "Subir"
+    "upload": "Subir",
+    "leaveDescription": "Los cambios del diseño no están guardados y se perderán si sales."
   },
   "submissions": {
     "empty": "No hay sugerencias pendientes.",
@@ -431,7 +451,10 @@
       "other": "Otros"
     },
     "submitLinkUnavailable": "No disponible aún — tu enlace personal se activará pronto.",
-    "intro": "Revisa las preguntas enviadas y apruébalas."
+    "intro": "Revisa las preguntas enviadas y apruébalas.",
+    "approved": "Propuesta aprobada",
+    "rejected": "Propuesta rechazada",
+    "edited": "Propuesta guardada"
   },
   "media": {
     "title": "Biblioteca de medios",
@@ -490,7 +513,8 @@
       "count": "Se utiliza en 1 pregunta",
       "count_other": "Se utiliza en {{count}} preguntas"
     },
-    "usageBadge": "{{count}}×"
+    "usageBadge": "{{count}}×",
+    "unsupported": "{{name}}: formato no compatible (PNG, JPEG, WebP, MP3, WAV, OGG)"
   },
   "catalog": {
     "title": "Catálogo de preguntas",
@@ -640,6 +664,8 @@
     "selectClass": "Seleccionar clase",
     "chooseClass": "Selecciona una clase …",
     "klassenModeNeedsClass": "Por favor, elige una clase",
+    "playWithClassList": "Jugar con la lista de la clase",
+    "playWithClassListDescription": "Los niños entran con su nombre de tu lista de clase.",
     "intro": "Elige un cuestionario y empieza una partida.",
     "optionsTitle": "Opciones del juego",
     "applyOptions": "Aplicar opciones",
@@ -972,7 +998,8 @@
       "removed": "Clave eliminada",
       "emptyHeadline": "Sin proveedores externos",
       "empty": "El administrador aún no ha configurado ningún proveedor de IA externo.",
-      "remove": "Eliminar"
+      "remove": "Eliminar",
+      "unavailable": "Las claves personales no están habilitadas en esta instancia. No tienes que hacer nada."
     },
     "welcome": "Bienvenido"
   },

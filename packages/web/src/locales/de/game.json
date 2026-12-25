@@ -1,5 +1,6 @@
 {
   "correct": "Richtig",
+  "enlargeQr": "QR-Code vergrößern",
   "gamePinLabel": "Spiel-PIN:",
   "hud": {
     "answers": "Geantwortet",
@@ -100,6 +101,7 @@
     "previewUse": "Diesen Avatar verwenden",
     "previewSelected": "Ausgewählter Avatar",
     "uploadHeading": "Eigenes Bild hochladen",
+    "uploadHint": "Freiwillig. Alle in der Klasse sehen dein Bild.",
     "style": {
       "bottts": "Roboter",
       "thumbs": "Daumen",
@@ -304,6 +306,10 @@
   "sequencing": {
     "correctOrder": "Richtige Reihenfolge",
     "yourOrder": "Deine Reihenfolge",
+    "tapHint": "Tippe die Kärtchen in der richtigen Reihenfolge an.",
+    "itemBank": "Kärtchen",
+    "removeItem": "{{label}} entfernen",
+    "addItem": "{{label}} hinzufügen",
     "submit": "Absenden"
   },
   "badge": {
@@ -858,7 +864,13 @@
       "submit": "Abstimmen",
       "status": {
         "selected": "{{name}} ausgewählt",
-        "submitted": "Stimme abgegeben"
+        "sending": "Wird gesendet…",
+        "submitted": "Stimme abgegeben",
+        "rejected": "Stimme nicht angenommen — bitte versuche es nochmals",
+        "expired": "Zeit abgelaufen",
+        "awaiting": "Warte auf Bestätigung…",
+        "unconfirmed": "Keine Bestätigung erhalten",
+        "error": "Verbindungsfehler — bitte lade die Seite neu"
       },
       "options": {
         "fertilizer": {
@@ -889,7 +901,13 @@
       "submit": "Bestätigen",
       "status": {
         "selected": "{{name}} ausgewählt",
-        "submitted": "Ziel bestätigt"
+        "sending": "Wird gesendet…",
+        "submitted": "Ziel bestätigt",
+        "rejected": "Ziel nicht angenommen — bitte versuche es nochmals",
+        "expired": "Zeit abgelaufen",
+        "awaiting": "Warte auf Bestätigung…",
+        "unconfirmed": "Keine Bestätigung erhalten",
+        "error": "Verbindungsfehler — bitte lade die Seite neu"
       },
       "shieldBadge": "Geschützt",
       "disabledReason": {
@@ -975,6 +993,10 @@
     "stufenLabel": "Stufe"
   },
   "pyramid": {
+    "targetPicker": {
+      "selectingTarget": "Wähle ein Zielteam",
+      "description": "Wähle das Team, das eine Stufe zurückfällt."
+    },
     "confidence": {
       "title": "Wie sicher ist euer Team?",
       "description": "Setzt niedrig, mittel oder hoch, bevor der Aufstieg gewertet wird.",

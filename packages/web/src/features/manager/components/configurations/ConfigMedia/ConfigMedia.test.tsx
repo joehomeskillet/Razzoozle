@@ -4,6 +4,7 @@
 
 import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it, vi } from "vitest"
+import { MANAGER_MEDIA_ACCEPT } from "./acceptedMedia"
 import ConfigMedia from "./ConfigMedia"
 
 // Mock react-dom createPortal to render children inline for SSR.
@@ -211,9 +212,8 @@ describe("ConfigMedia — Footer Migration (WP-B)", () => {
   it("includes hidden file input for upload picker", () => {
     const html = renderToStaticMarkup(<ConfigMedia />)
     // Verify hidden input is present with correct attributes.
-    expect(html).toMatch(
-      /<input[^>]*type="file"[^>]*accept="image\/\*,audio\/\*,video\/\*"/,
-    )
+    expect(html).toContain(`accept="${MANAGER_MEDIA_ACCEPT}"`)
+    expect(html).not.toContain("video/*")
     expect(html).toMatch(/multiple/)
     expect(html).toMatch(/class="hidden"/)
   })

@@ -52,7 +52,8 @@
     "passwordNotConfigured": "La password del gestore non è configurata",
     "simModeDisabled": "La modalità simulazione non è attivata sul server",
     "simWindowOpen": "Puoi aggiungere bot solo nella lobby o tra una domanda e l'altra, non mentre una domanda è aperta",
-    "saveFailed": "Impossibile salvare le impostazioni."
+    "saveFailed": "Impossibile salvare le impostazioni.",
+    "logoutUnconfirmed": "Hai effettuato la disconnessione su questo dispositivo. Il server non ha confermato la revoca della sessione."
   },
   "notFound": {
     "back": "Torna alla home",
@@ -231,8 +232,8 @@
     "invalid": "La domanda è incompleta."
   },
   "class": {
-    "bulkEmpty": "Nessun elemento selezionato.",
-    "bulkTooMany": "Sono stati selezionati troppi elementi in una volta sola.",
+    "bulkEmpty": "Seleziona almeno una classe o uno studente.",
+    "bulkTooMany": "Seleziona al massimo 200 elementi alla volta.",
     "invalidName": "Nome della classe non valido",
     "createFailed": "Impossibile creare la classe. Potrebbe già esistere una classe con questo nome.",
     "invalidId": "ID classe non valido",
@@ -266,7 +267,11 @@
     "testFailed": "Impossibile connettersi al provider IA.",
     "saveFailed": "Impossibile salvare le impostazioni IA.",
     "unsupported": "Questa funzione non è supportata dal provider selezionato.",
-    "unsupportedType": "L'IA non può generare domande di questo tipo."
+    "unsupportedType": "L'IA non può generare domande di questo tipo.",
+    "userKeysUnavailable": "Le chiavi IA personali non sono configurate su questa istanza.",
+    "userKeyOperationFailed": "Non è stato possibile elaborare le tue chiavi IA. Riprova.",
+    "invalidUserKeyProvider": "Scegli un fornitore di IA valido.",
+    "invalidUserKey": "Inserisci una chiave API da 1 a 400 caratteri."
   },
   "back": "Torna alla home",
   "detail": {
@@ -274,7 +279,10 @@
   },
   "connection": {
     "lost": "Connessione persa — tentativo di riconnessione",
-    "restored": "Connessione ripristinata"
+    "restored": "Connessione ripristinata",
+    "timeout": "Il server non ha risposto. Controlla lo stato attuale.",
+    "interrupted": "Connessione interrotta. Controlla lo stato attuale dopo la riconnessione.",
+    "offline": "Nessuna connessione. Riprova dopo la riconnessione."
   },
   "label": {
     "nameExists": "Un'etichetta con questo nome esiste già.",

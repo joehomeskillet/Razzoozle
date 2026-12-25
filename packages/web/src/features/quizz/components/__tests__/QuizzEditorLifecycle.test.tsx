@@ -4,11 +4,13 @@ import type { ManagerConfig } from "@razzoozle/common/types/manager"
 import { createDomDocument, type DomElement } from "@razzoozle/web/experiences/shared/test-utils/dom-shim"
 import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
 import { useQuizzEditor } from "@razzoozle/web/features/quizz/contexts/quizz-editor-context"
+import { useQuizzManager } from "@razzoozle/web/features/manager/components/configurations/quizzes/useQuizzManager"
+import { FakeFileReader } from "@razzoozle/web/features/manager/components/configurations/testHarness"
 import { Route as QuizLayout } from "@razzoozle/web/pages/manager/quizz/layout"
 import {
   createMemoryHistory, createRootRoute, createRoute, createRouter, Outlet, RouterProvider,
 } from "@tanstack/react-router"
-import { act, useEffect, useSyncExternalStore, type PropsWithChildren } from "react"
+import { act, useEffect, useSyncExternalStore, type ChangeEvent, type PropsWithChildren } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import QuizzEditorShell from "../QuizzEditorShell"
@@ -16,9 +18,13 @@ import QuestionEditorAnswers from "../QuestionEditor/QuestionEditorAnswers"
 import QuestionEditorTitle from "../QuestionEditor/QuestionEditorTitle"
 import { QuizzEditorProvider } from "@razzoozle/web/features/quizz/contexts/quizz-editor-context"
 
+const handlers = vi.hoisted(() => new Map<string, Set<(value: unknown) => void>>())
 const io = vi.hoisted(() => ({
   emit: vi.fn(),
-  handlers: new Map<string, Set<(value: unknown) => void>>(),
+  handlers,
+  on: (event: string, callback: (value: unknown) => void) => {
+    handlers.set(event, (handlers.get(event) ?? new Set()).add(callback))
+  },
   change: new Set<() => void>(),
   connected: true,
   toast: { success: vi.fn(), error: vi.fn() },
@@ -32,7 +38,7 @@ vi.mock("@razzoozle/web/features/game/contexts/socket-context", () => ({
       io.change.add(notify)
       return () => io.change.delete(notify)
     }, () => io.connected)
-    return { isConnected, socket: io }
+    return { isConnected, socket: io, reconnect: () => connection(false) }
   },
   useEvent: (event: string, callback: (value: unknown) => void) => {
     useEffect(() => {
@@ -48,6 +54,9 @@ vi.mock("react-i18next", () => {
   const t = (key: string, options?: { label?: string }) => options?.label ? `${key} ${options.label}` : key
   return { useTranslation: () => ({ t, i18n: { exists: () => true, language: "en" } }) }
 })
+vi.mock("@razzoozle/web/features/manager/contexts/config-context", () => ({
+  useConfig: () => ({ quizz: [] }),
+}))
 vi.mock("react-hot-toast", () => ({ default: io.toast }))
 vi.mock("motion/react", () => ({ useReducedMotion: () => true }))
 vi.mock("@razzoozle/web/lib/templatesApi", () => ({
@@ -80,7 +89,14 @@ const reply = (event: string, value: unknown) => {
 }
 const connection = (connected: boolean) => {
   io.connected = connected
+  reply(connected ? "connect" : "disconnect", undefined)
   for (const notify of io.change) notify()
+}
+
+let quizList: ReturnType<typeof useQuizzManager>
+const QuizList = () => {
+  quizList = useQuizzManager()
+  return <p>Quiz list</p>
 }
 
 const createTestRouter = (paths: string[], initialIndex?: number) => {
@@ -93,7 +109,7 @@ const createTestRouter = (paths: string[], initialIndex?: number) => {
   const index = createRoute({ getParentRoute: () => layout, path: "/" })
   const detail = createRoute({ getParentRoute: () => layout, path: "$quizzId" })
   const list = createRoute({
-    getParentRoute: () => rootRoute, path: "manager/config/$tab", component: () => <p>Quiz list</p>,
+    getParentRoute: () => rootRoute, path: "manager/config/$tab", component: QuizList,
   })
   const login = createRoute({ getParentRoute: () => rootRoute, path: "manager" })
   return createRouter({
@@ -200,6 +216,8 @@ beforeEach(() => {
 
 afterEach(() => {
   act(() => root.unmount())
+  // Ends what the shared request queue still waits for.
+  connection(false)
   vi.unstubAllGlobals()
   vi.useRealTimers()
 })
@@ -302,6 +320,51 @@ it.each(["create", "update"])("keeps a timed-out %s pending until its original c
   }))
 })
 
+it("does not adopt the id of an import that is confirmed during the first save", async () => {
+  await mount("/manager/config/quiz")
+  vi.stubGlobal("FileReader", FakeFileReader)
+  const files = [new File([JSON.stringify({ subject: "Import", questions: [question] })], "a.json")]
+  await act(async () => {
+    quizList.handleImport({ target: { files, value: "" } } as unknown as ChangeEvent<HTMLInputElement>)
+    await new Promise((resolve) => setTimeout(resolve, 0))
+  })
+  await act(async () => router.navigate({ to: "/manager/quizz" }))
+  act(() => {
+    editor.setSubject("New quiz")
+    editor.updateQuestion(0, question)
+  })
+  act(pressSave)
+  const saves = () => io.emit.mock.calls.filter(([event]) => event === EVENTS.QUIZZ.SAVE).map(([, data]) => data.subject)
+  expect(saves()).toEqual(["Import"])
+
+  await act(async () => reply(EVENTS.QUIZZ.SAVE_SUCCESS, { id: "imported", updatedAt: "i1" }))
+  expect(editor.quizzId).toBeNull()
+  expect(saves()).toEqual(["Import", "New quiz"])
+  await act(async () => reply(EVENTS.QUIZZ.SAVE_SUCCESS, { id: "new-quiz", updatedAt: "n1" }))
+  expect(editor.quizzId).toBe("new-quiz")
+  expect(editor.updatedAt).toBe("n1")
+})
+
+it("ends an unconfirmed save when the connection drops", async () => {
+  await mount("/manager/quizz/quiz-1")
+  act(() => reply(EVENTS.QUIZZ.DATA, { ...quizz, updatedAt: "v1" }))
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] })
+  Object.assign(window, { setTimeout, clearTimeout })
+  act(() => editor.setSubject("Sent edit"))
+  act(pressSave)
+  act(() => { vi.advanceTimersByTime(15_000) })
+  expect(io.toast.error).not.toHaveBeenCalled()
+
+  act(() => connection(false))
+  expect(io.toast.error).toHaveBeenCalledExactlyOnceWith("quizz:editor.saveInterrupted")
+  act(() => connection(true))
+  io.emit.mockClear()
+  act(pressSave)
+  expect(io.emit).toHaveBeenCalledExactlyOnceWith(EVENTS.QUIZZ.UPDATE, expect.objectContaining({
+    subject: "Sent edit", expectedUpdatedAt: "v1",
+  }))
+})
+
 it("keeps the editor when the connection drops and retries on an older server", async () => {
   await mount("/manager/quizz/quiz-1")
   act(() => reply(EVENTS.QUIZZ.DATA, quizz))
@@ -348,16 +411,15 @@ it("keeps the latest draft before reloading after a missing save reply", async (
   act(() => { vi.advanceTimersByTime(15_000) })
   act(() => editor.setSubject("Latest edit"))
   const key = JSON.stringify(["razzoozle:editor-draft", "test", "quiz", "quiz-1"])
-  const originalSetItem = localStorage.setItem
-  act(() => {
-    localStorage.setItem = () => { throw new Error("storage unavailable") }
-    click("quizz:editor.reload")
+  const setItem = vi.spyOn(localStorage, "setItem").mockImplementation(() => {
+    throw new Error("storage unavailable")
   })
+  act(() => click("quizz:editor.reload"))
   expect(io.reload).not.toHaveBeenCalled()
   expect(io.toast.error).toHaveBeenCalledWith("quizz:editor.draftPersistFailed")
   expect(editor.subject).toBe("Latest edit")
 
-  localStorage.setItem = originalSetItem
+  setItem.mockRestore()
   io.reload.mockImplementationOnce(() => {
     expect(JSON.parse(localStorage.getItem(key) ?? "null")).toMatchObject({ subject: "Latest edit", updatedAt: "v1" })
   })
@@ -365,6 +427,9 @@ it("keeps the latest draft before reloading after a missing save reply", async (
   expect(io.reload).toHaveBeenCalledOnce()
 
   act(() => root.render(null))
+  // The reloaded page starts on a connection of its own.
+  connection(false)
+  connection(true)
   await mount("/manager/quizz/quiz-1")
   act(() => reply(EVENTS.QUIZZ.DATA, { ...quizz, updatedAt: "v2" }))
   act(() => click("quizz:editor.restoreDraft"))

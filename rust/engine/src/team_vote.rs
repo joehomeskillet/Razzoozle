@@ -72,7 +72,7 @@ pub fn tally_team_votes(
         let Some(team_id) = team_by_client.get(client_id.as_str()).copied() else {
             continue;
         };
-        let Some(answer_key) = answer.answer_input.answer_key else {
+        let Some(answer_key) = answer.answer_input.answer_index() else {
             continue;
         };
 
@@ -116,7 +116,7 @@ pub fn resolve_team_answer(
                         return None;
                     }
                     let answer = answers.get(client_id)?;
-                    answer.answer_input.answer_key
+                    answer.answer_input.answer_index()
                 })
                 .collect();
 
@@ -295,7 +295,7 @@ mod tests {
     fn answer(key: i32) -> Answer {
         Answer {
             answer_input: AnswerInput {
-                answer_key: Some(key),
+                answer_key: Some(f64::from(key)),
                 answer_keys: None,
                 answer_text: None,
             },

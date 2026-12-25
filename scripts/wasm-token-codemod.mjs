@@ -13,8 +13,8 @@ const tokenMap = new Map([
   ['#22c55e', 'bg-state-correct'],
   ['#ef4444', 'bg-state-wrong'],
   ['#ff9900', 'bg-brand-accent'],
-  ['#0e1120', 'bg-fields-ink'],
-  ['#f4f1ea', 'bg-fields-cream'],
+  ['#0e1120', 'bg-field-ink'],
+  ['#f4f1ea', 'bg-field-cream'],
 ])
 
 function walkDir(dir, callback) {

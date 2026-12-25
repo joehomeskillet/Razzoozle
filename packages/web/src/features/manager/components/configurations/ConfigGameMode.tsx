@@ -1,3 +1,4 @@
+import { EVENTS } from "@razzoozle/common/constants"
 import flowerBattleIllustration from "@razzoozle/web/assets/experiences/flower-battle/optimized/fixed/manager-illustration.svg"
 import Badge from "@razzoozle/web/components/manager/Badge"
 import PageHeader from "@razzoozle/web/components/manager/PageHeader"
@@ -15,8 +16,10 @@ import {
 } from "lucide-react"
 import { useCallback, useEffect, useMemo, useState } from "react"
 import { useTranslation } from "react-i18next"
+import toast from "react-hot-toast"
 
 import { useOptimisticConfigToggle } from "./useOptimisticConfigToggle"
+import { useAckQueue } from "./useAckQueue"
 
 const TEAM_COLOR_MAP: Record<string, string> = {
   red: "bg-[var(--team-red)]",
@@ -134,6 +137,10 @@ const ConfigGameMode = () => {
     )
   const [pendingEndScreenMode, setPendingEndScreenMode] = useState<string | null>(null)
 
+  useAckQueue(EVENTS.MANAGER.ERROR_MESSAGE, (message) => {
+    if (message === "errors:manager.saveFailed") toast.error(t(message))
+  })
+
   // Keep the toggle in sync with the persisted config: emitConfig round-trips
   // the saved value back after a save (and on reconnect), so re-sync local state
   // whenever the context value changes.
@@ -202,6 +209,7 @@ const ConfigGameMode = () => {
   }, [config.flowerBattlePowerupThreshold])
 
   const teamModeToggle = useOptimisticConfigToggle({
+    value: teamMode,
     setValue: setTeamMode,
     patchKey: "teamMode",
     toastMessage: (next) =>
@@ -215,6 +223,7 @@ const ConfigGameMode = () => {
   // (GameWrapper, outside ConfigProvider) can gate the LowLatencyHealth
   // widget without re-reading the server config.
   const lowLatencyToggle = useOptimisticConfigToggle({
+    value: lowLatency,
     setValue: setLowLatency,
     patchKey: "lowLatencyEnabled",
     sideEffect: setLowLatencyPref,
@@ -226,6 +235,7 @@ const ConfigGameMode = () => {
   const handleLowLatencyToggle = lowLatencyToggle.commit
 
   const joinLockedToggle = useOptimisticConfigToggle({
+    value: joinLocked,
     setValue: setJoinLocked,
     patchKey: "joinLocked",
     toastMessage: (next) =>
@@ -236,6 +246,7 @@ const ConfigGameMode = () => {
   const handleJoinLockedToggle = joinLockedToggle.commit
 
   const randomizeAnswersToggle = useOptimisticConfigToggle({
+    value: randomizeAnswers,
     setValue: setRandomizeAnswers,
     patchKey: "randomizeAnswers",
     toastMessage: (next) =>
@@ -246,6 +257,7 @@ const ConfigGameMode = () => {
   const handleRandomizeAnswersToggle = randomizeAnswersToggle.commit
 
   const scoringModeToggle = useOptimisticConfigToggle({
+    value: scoringMode,
     setValue: setScoringMode,
     patchKey: "scoringMode",
     toastMessage: (next) =>
@@ -256,6 +268,7 @@ const ConfigGameMode = () => {
   const handleScoringModeChange = scoringModeToggle.commit
 
   const klassenToggle = useOptimisticConfigToggle({
+    value: klassenEnabled,
     setValue: setKlassenEnabled,
     patchKey: "klassenEnabled",
     toastMessage: (next) =>
@@ -266,6 +279,7 @@ const ConfigGameMode = () => {
   const handleKlassenToggle = klassenToggle.commit
 
   const endScreenToggle = useOptimisticConfigToggle({
+    value: endScreenModes,
     setValue: setEndScreenModes,
     patchKey: "endScreenModes",
     toastMessage: () =>
@@ -276,6 +290,7 @@ const ConfigGameMode = () => {
   // allow-list (not a boolean): the boolean toggle commits the full launch set
   // or the empty string, mirroring the endScreenModes CSV handling above.
   const experienceModesToggle = useOptimisticConfigToggle({
+    value: experienceModes,
     setValue: setExperienceModes,
     patchKey: "experienceModesEnabled",
     toastMessage: (next) =>
@@ -291,6 +306,7 @@ const ConfigGameMode = () => {
   // server whitelist doesn't persist these fields yet (see ManagerConfig
   // JSDoc), so the toast says so explicitly rather than implying a real save.
   const flowerBattleTargetLevelToggle = useOptimisticConfigToggle({
+    value: flowerBattleTargetLevel,
     setValue: setFlowerBattleTargetLevel,
     patchKey: "flowerBattleTargetLevel",
     toastMessage: (next) =>
@@ -302,6 +318,7 @@ const ConfigGameMode = () => {
     flowerBattleTargetLevelToggle.commit(Number(next))
 
   const flowerBattlePowerupsToggle = useOptimisticConfigToggle({
+    value: flowerBattlePowerupsEnabled,
     setValue: setFlowerBattlePowerupsEnabled,
     patchKey: "flowerBattlePowerupsEnabled",
     toastMessage: (next) =>
@@ -311,6 +328,7 @@ const ConfigGameMode = () => {
   })
 
   const flowerBattleAcidRainToggle = useOptimisticConfigToggle({
+    value: flowerBattleAcidRainEnabled,
     setValue: setFlowerBattleAcidRainEnabled,
     patchKey: "flowerBattleAcidRainEnabled",
     toastMessage: (next) =>
@@ -320,6 +338,7 @@ const ConfigGameMode = () => {
   })
 
   const flowerBattlePowerupThresholdToggle = useOptimisticConfigToggle({
+    value: flowerBattlePowerupThreshold,
     setValue: setFlowerBattlePowerupThreshold,
     patchKey: "flowerBattlePowerupThreshold",
     toastMessage: (next) =>
@@ -471,9 +490,9 @@ const ConfigGameMode = () => {
       <div className="flex flex-1 flex-col gap-8 pb-4">
         {/* Section 1: Spielablauf (Team-Modus, Low-Latency, Lobby-Sperre, Antwortreihenfolge) */}
         <div className="flex flex-col gap-4">
-          <h3 className="text-sm font-semibold text-[var(--ink)]">
+          <h2 className="text-base font-semibold text-[var(--ink)]">
             {t("manager:gameMode.sections.flow")}
-          </h3>
+          </h2>
           <div className="flex flex-col gap-4">
             {/* 1. Team-Modus — requires restart */}
             <ToggleField
@@ -546,9 +565,9 @@ const ConfigGameMode = () => {
 
         {/* Section 2: Experience-Modi (Verfügbarkeits-Toggle, WP #879 EXP-05) */}
         <div className="flex flex-col gap-4">
-          <h3 className="text-sm font-semibold text-[var(--ink)]">
+          <h2 className="text-base font-semibold text-[var(--ink)]">
             {t("manager:gameMode.sections.experience")}
-          </h3>
+          </h2>
           <div className="flex flex-col gap-4">
             <ToggleField
               id="setting-experience-modes"
@@ -590,9 +609,9 @@ const ConfigGameMode = () => {
 
         {/* Section 3: Blüten-Battle Moduskarte (WP-FLB-18) */}
         <div className="flex flex-col gap-4">
-          <h3 className="text-sm font-semibold text-[var(--ink)]">
+          <h2 className="text-base font-semibold text-[var(--ink)]">
             {t("manager:gameMode.sections.flowerBattle")}
-          </h3>
+          </h2>
           <div className="flex flex-col gap-4 rounded-[var(--radius-theme)] border border-[var(--border-hairline)] bg-[var(--surface)] p-4">
             <div className="flex items-start gap-4">
               <img
@@ -715,9 +734,9 @@ const ConfigGameMode = () => {
 
         {/* Section 4: Wertung (Scoring Mode) */}
         <div className="flex flex-col gap-4">
-          <h3 className="text-sm font-semibold text-[var(--ink)]">
+          <h2 className="text-base font-semibold text-[var(--ink)]">
             {t("manager:gameMode.sections.scoring")}
-          </h3>
+          </h2>
           <LabelRow
             id="setting-scoring-mode"
             label={t("manager:gameMode.scoringTitle")}
@@ -740,9 +759,9 @@ const ConfigGameMode = () => {
 
         {/* Section 5: Schule (Klassen-Modus) */}
         <div className="flex flex-col gap-4">
-          <h3 className="text-sm font-semibold text-[var(--ink)]">
+          <h2 className="text-base font-semibold text-[var(--ink)]">
             {t("manager:gameMode.sections.school")}
-          </h3>
+          </h2>
           <ToggleField
             id="setting-klassen-mode"
             label={t("manager:gameMode.klassenTitle")}
@@ -757,9 +776,9 @@ const ConfigGameMode = () => {
 
         {/* Section 6: Endbildschirm (End Screen Modes as ToggleFields) */}
         <div className="flex flex-col gap-4">
-          <h3 className="text-sm font-semibold text-[var(--ink)]">
+          <h2 className="text-base font-semibold text-[var(--ink)]">
             {t("manager:gameMode.sections.endScreen")}
-          </h3>
+          </h2>
           <div className="flex flex-col gap-4">
             {VALID_END_SCREEN_MODES.map((mode) => {
               const isActive = activeModes.has(mode)
@@ -779,7 +798,7 @@ const ConfigGameMode = () => {
                       : undefined
                   }
                   pending={endScreenToggle.saving && pendingEndScreenMode === mode}
-                  statusMessage={pendingEndScreenMode === mode ? pendingStatus(true) : undefined}
+                  statusMessage={pendingEndScreenMode === mode ? pendingStatus(endScreenToggle.saving) : undefined}
                 />
               )
             })}

@@ -1,19 +1,15 @@
-import { EVENTS } from "@razzoozle/common/constants"
 import type { MediaMeta } from "@razzoozle/common/types/media"
-import { useSocket } from "@razzoozle/web/features/game/contexts/socket-context"
 import { type MouseEvent, useEffect, useState } from "react"
 
 export const useMediaSelection = ({
   filtered,
   items,
-  requestMedia,
+  deleteMedia,
 }: {
   filtered: MediaMeta[]
   items: MediaMeta[]
-  requestMedia: () => void
+  deleteMedia: (ids: string[]) => void
 }) => {
-  const { socket } = useSocket()
-
   // Multi-select state keyed by media id. `anchor` is the pivot for Shift+click
   // range selection (set on the last plain/ctrl click). Pattern mirrors
   // QuizzEditorSidebar, but indexed by stable ids since `filtered` reorders.
@@ -57,12 +53,7 @@ export const useMediaSelection = ({
   }
 
   const handleBulkDelete = () => {
-    selected.forEach((id) => {
-      socket.emit(EVENTS.MEDIA.DELETE, { id })
-    })
-    // No per-id ack, so refresh the list once after firing the batch; MEDIA.DATA
-    // resyncs the grid and MEDIA.ERROR (listened above) surfaces any failures.
-    requestMedia()
+    deleteMedia([...selected])
     clearSelection()
     setBulkDeleteOpen(false)
   }

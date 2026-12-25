@@ -46,7 +46,8 @@ const NavItem = ({
       role="tab"
       aria-selected={active}
       // Roving tabindex: only the active item is in the tab order; the parent
-      // tablist moves focus with arrow keys.
+      // tablist moves focus with arrow keys and passes its own tabIndex when no
+      // item is active.
       tabIndex={active ? 0 : -1}
       className={clsx(
         "group relative flex min-h-11 items-center gap-3 rounded-[var(--radius-theme)] text-sm font-semibold transition-colors",

@@ -6,7 +6,7 @@ use razzoozle_engine::flower_battle::AppliedEffect;
 use razzoozle_protocol::constants;
 use razzoozle_protocol::experience::{
     FlowerBattlePlayerStatus, PowerupApplied, PowerupAppliedResult, PowerupOffer, PowerupOffered,
-    PowerupSelected,
+    PowerupSelected, PowerupTargetVote,
 };
 use razzoozle_protocol::game::ExperienceMode;
 use razzoozle_protocol::player::Player;
@@ -183,6 +183,7 @@ pub fn emit_powerup_offered(io: &SocketIo, game_id: &str, team_id: &str, offer: 
         .ok();
 }
 
+#[allow(clippy::too_many_arguments)]
 pub fn emit_powerup_selected(
     io: &SocketIo,
     game_id: &str,
@@ -191,6 +192,7 @@ pub fn emit_powerup_selected(
     option_index: usize,
     option_id: &str,
     selected_at_server_ms: i64,
+    target_vote: Option<PowerupTargetVote>,
 ) {
     info!(
         "FLB emit_powerup_selected: gameId={} team={} offer_id={} option_index={} option_id={}",
@@ -203,6 +205,7 @@ pub fn emit_powerup_selected(
         option_index,
         option_id: option_id.to_string(),
         selected_at_server_ms,
+        target_vote,
     };
     io.to(game_id.to_string())
         .emit(constants::flower_battle::POWERUP_SELECTED, &payload)

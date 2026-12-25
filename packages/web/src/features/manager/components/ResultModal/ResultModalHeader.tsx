@@ -62,20 +62,34 @@ const ResultModalHeader = () => {
   }
 
   return (
-    <div className="flex shrink-0 items-center gap-3 border-b border-[var(--line)] px-5 py-3">
+    // Title and close button share the first row, the toolbar gets its own row.
+    // Same order in the DOM and on screen, so the focus never jumps back up.
+    <div className="flex shrink-0 flex-wrap items-center gap-x-3 border-b border-[var(--line)] px-5 py-1">
       <RadixDialog.Title asChild>
         <h2
           id={RESULT_MODAL_TITLE_ID}
-          className="flex-1 truncate text-base font-semibold text-[var(--ink)]"
+          className="min-w-0 flex-1 truncate text-base font-semibold text-[var(--ink)]"
         >
           {result.subject}
         </h2>
       </RadixDialog.Title>
-      <div className="flex shrink-0 items-center gap-1">
+      {/* Radix Close closes the dialog (→ onOpenChange → onClose); no manual
+          onClick needed. */}
+      <RadixDialog.Close asChild>
+        <Button
+          variant="ghost"
+          size="icon"
+          aria-label={t("manager:result.aria.close")}
+          className="shrink-0"
+        >
+          <X className="size-5" />
+        </Button>
+      </RadixDialog.Close>
+      <div className="flex w-full items-center sm:gap-1">
         {/* Whitespace-nowrap keeps the "1 von 5" counter on one line; the
             separator string already carries its own spaces, so we don't add
             extra ones. */}
-        <span className="text-sm whitespace-nowrap text-[var(--ink-faint)] tabular-nums">
+        <span className="mr-auto text-sm whitespace-nowrap text-[var(--ink-faint)] tabular-nums">
           {questionIndex + 1}
           {t("manager:result.paginationOf")}
           {total}
@@ -109,12 +123,16 @@ const ResultModalHeader = () => {
         >
           <FileJson className="size-5" />
         </Button>
+        {/* aria-disabled, not disabled: a disabled button drops the focus when
+            it is used to reach the first or last question. goPrev and goNext
+            already stop there. */}
         <Button
           variant="ghost"
           size="icon"
           aria-label={t("manager:result.aria.prevQuestion")}
-          disabled={questionIndex === 0}
+          aria-disabled={questionIndex === 0}
           onClick={goPrev}
+          className="aria-disabled:cursor-not-allowed aria-disabled:bg-transparent aria-disabled:opacity-60"
         >
           <ChevronLeft className="size-5" />
         </Button>
@@ -122,23 +140,12 @@ const ResultModalHeader = () => {
           variant="ghost"
           size="icon"
           aria-label={t("manager:result.aria.nextQuestion")}
-          disabled={questionIndex === total - 1}
+          aria-disabled={questionIndex === total - 1}
           onClick={goNext}
+          className="aria-disabled:cursor-not-allowed aria-disabled:bg-transparent aria-disabled:opacity-60"
         >
           <ChevronRight className="size-5" />
         </Button>
-        {/* Radix Close closes the dialog (→ onOpenChange → onClose); no manual
-            onClick needed. */}
-        <RadixDialog.Close asChild>
-          <Button
-            variant="ghost"
-            size="icon"
-            aria-label={t("manager:result.aria.close")}
-            className="ml-1"
-          >
-            <X className="size-5" />
-          </Button>
-        </RadixDialog.Close>
       </div>
     </div>
   )

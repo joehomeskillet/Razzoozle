@@ -88,11 +88,12 @@ const Room = () => {
     }
   })
 
-  // The auth page surfaces game:errorMessage as a toast; here we just unwind the
-  // in-flight state so the player can correct the code and retry.
-  useEvent(EVENTS.GAME.ERROR_MESSAGE, () => {
+  // Unwind the in-flight state so the player can correct the code and retry.
+  // After the swap to the name step, Username owns game:errorMessage.
+  useEvent(EVENTS.GAME.ERROR_MESSAGE, (message) => {
     clearJoinTimeout()
     setIsJoining(false)
+    toast.error(t(message))
   })
 
   useEffect(() => {

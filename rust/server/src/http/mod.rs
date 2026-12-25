@@ -16,6 +16,8 @@ pub mod solo;
 mod static_files;
 mod submit;
 mod templates;
+#[cfg(test)]
+mod tests_solo_score;
 mod users;
 
 use axum::{

@@ -32,9 +32,10 @@ import { useCallback } from "react"
 
 interface Props {
   data: ManagerStatusDataMap["SHOW_ROUND_RECAP"]
+  controls?: boolean
 }
 
-const RoundRecap = ({ data: { roundRecap } }: Props) => {
+const RoundRecap = ({ data: { roundRecap }, controls = true }: Props) => {
   const { socket } = useSocket()
   const { gameId } = useManagerStore()
 
@@ -45,7 +46,11 @@ const RoundRecap = ({ data: { roundRecap } }: Props) => {
 
   return (
     <div data-testid="round-recap" className="relative flex h-full w-full flex-1 flex-col">
-      <RecapSequence roundAwards={roundRecap} onComplete={handleComplete} />
+      <RecapSequence
+        roundAwards={roundRecap}
+        controls={controls}
+        onComplete={controls ? handleComplete : undefined}
+      />
     </div>
   )
 }

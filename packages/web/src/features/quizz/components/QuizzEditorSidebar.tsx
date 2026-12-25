@@ -3,6 +3,7 @@ import {
   Draggable,
   Droppable,
   type DropResult,
+  type ResponderProvided,
 } from "@hello-pangea/dnd"
 import { EVENTS } from "@razzoozle/common/constants"
 import type { Question } from "@razzoozle/common/types/game"
@@ -163,17 +164,36 @@ const QuizzEditorSidebar = () => {
     removeQuestion(index)
   }
 
-  const handleDragEnd = (result: DropResult) => {
+  const handleDragEnd = (
+    { source, destination, mode }: DropResult,
+    provided: ResponderProvided,
+  ) => {
     isDragging.current = false
 
-    if (
-      !result.destination ||
-      result.destination.index === result.source.index
-    ) {
+    if (!destination) {
+      provided?.announce(
+        t("quizz:reorderSlide.cancelled", { index: source.index + 1 }),
+      )
+
       return
     }
 
-    reorderQuestions(result.source.index, result.destination.index)
+    const from = source.index
+    const to = destination.index
+    provided?.announce(t("quizz:reorderSlide.dropped", { index: to + 1 }))
+
+    if (from === to) {
+      return
+    }
+
+    reorderQuestions(from, to)
+
+    // The context selects the moved question. Keep the canvas selection for
+    // keyboard reordering, where focusing a handle does not select its slide.
+    if (mode === "SNAP" && currentIndex !== from) {
+      const indexAfterRemoval = currentIndex - Number(from < currentIndex)
+      setCurrentIndex(indexAfterRemoval + Number(to <= indexAfterRemoval))
+    }
   }
 
   const handlePick = (question: Question) => {
@@ -277,8 +297,17 @@ const QuizzEditorSidebar = () => {
         )}
 
         <DragDropContext
-          onDragStart={() => {
+          dragHandleUsageInstructions={t("quizz:reorderSlide.instructions")}
+          onDragStart={({ source }, { announce }) => {
             isDragging.current = true
+            announce(t("quizz:reorderSlide.pickedUp", { index: source.index + 1 }))
+          }}
+          onDragUpdate={({ destination }, { announce }) => {
+            announce(
+              destination
+                ? t("quizz:reorderSlide.moved", { index: destination.index + 1 })
+                : t("quizz:reorderSlide.outside"),
+            )
           }}
           onDragEnd={handleDragEnd}
         >

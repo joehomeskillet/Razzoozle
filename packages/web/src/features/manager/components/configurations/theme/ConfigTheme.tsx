@@ -27,6 +27,7 @@ import { useConfigTheme } from "./useConfigTheme"
 
 const ConfigTheme = () => {
   const {
+    leaveBlocker,
     draft,
     setDraft,
     pendingSlot,
@@ -393,6 +394,19 @@ const ConfigTheme = () => {
             onClick: handleSave,
           },
         ]}
+      />
+
+      <AlertDialog
+        open={leaveBlocker.status === "blocked"}
+        onOpenChange={(open) => {
+          if (!open) {
+            leaveBlocker.reset?.()
+          }
+        }}
+        title={t("manager:editor.leaveTitle")}
+        description={t("manager:theme.leaveDescription")}
+        confirmLabel={t("manager:editor.discard")}
+        onConfirm={() => leaveBlocker.proceed?.()}
       />
 
       <AlertDialog

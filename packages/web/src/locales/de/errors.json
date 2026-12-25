@@ -57,7 +57,8 @@
     "passwordNotConfigured": "Manager-Passwort ist nicht konfiguriert",
     "simModeDisabled": "Der Simulationsmodus ist auf dem Server nicht aktiviert",
     "simWindowOpen": "Du kannst Bots nur in der Lobby oder zwischen Fragen hinzufügen, nicht während eine Frage offen ist",
-    "saveFailed": "Die Einstellungen konnten nicht gespeichert werden."
+    "saveFailed": "Die Einstellungen konnten nicht gespeichert werden.",
+    "logoutUnconfirmed": "Du wurdest lokal abgemeldet. Der Server hat den Widerruf deiner Sitzung nicht bestätigt."
   },
   "notFound": {
     "back": "Zurück zur Startseite",
@@ -231,8 +232,8 @@
     "invalid": "Die Frage ist unvollständig."
   },
   "class": {
-    "bulkEmpty": "Es wurden keine Einträge ausgewählt.",
-    "bulkTooMany": "Es wurden zu viele Einträge auf einmal ausgewählt.",
+    "bulkEmpty": "Bitte wähle mindestens eine Klasse oder einen Schüler aus.",
+    "bulkTooMany": "Wähle höchstens 200 Einträge auf einmal aus.",
     "invalidName": "Ungültiger Klassenname",
     "createFailed": "Klasse konnte nicht erstellt werden. Möglicherweise existiert bereits eine Klasse mit diesem Namen.",
     "invalidId": "Ungültige Klassen-ID",
@@ -266,7 +267,11 @@
     "testFailed": "Verbindung zum KI-Anbieter fehlgeschlagen.",
     "saveFailed": "KI-Einstellungen konnten nicht gespeichert werden.",
     "unsupported": "Diese Funktion wird vom gewählten Anbieter nicht unterstützt.",
-    "unsupportedType": "Für diesen Fragetyp kann die KI keine Fragen erzeugen."
+    "unsupportedType": "Für diesen Fragetyp kann die KI keine Fragen erzeugen.",
+    "userKeysUnavailable": "Eigene KI-Schlüssel sind auf dieser Instanz nicht eingerichtet.",
+    "userKeyOperationFailed": "Deine KI-Schlüssel konnten nicht verarbeitet werden. Bitte versuche es erneut.",
+    "invalidUserKeyProvider": "Wähle einen gültigen KI-Anbieter.",
+    "invalidUserKey": "Gib einen API-Schlüssel mit 1 bis 400 Zeichen ein."
   },
   "back": "Zurück zur Startseite",
   "detail": {
@@ -274,7 +279,10 @@
   },
   "connection": {
     "lost": "Verbindung verloren — versuche neu zu verbinden",
-    "restored": "Verbindung wiederhergestellt"
+    "restored": "Verbindung wiederhergestellt",
+    "timeout": "Der Server hat nicht geantwortet. Prüfe den aktuellen Stand.",
+    "interrupted": "Verbindung unterbrochen. Prüfe nach dem Verbinden den aktuellen Stand.",
+    "offline": "Keine Verbindung. Versuche es nach dem Verbinden erneut."
   },
   "label": {
     "nameExists": "Ein Fach mit diesem Namen existiert bereits.",

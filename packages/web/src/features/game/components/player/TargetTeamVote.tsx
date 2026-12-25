@@ -3,27 +3,40 @@ import Button from "@razzoozle/web/components/Button"
 import CircularTimer from "@razzoozle/web/features/game/components/CircularTimer"
 import { teamDot } from "@razzoozle/web/features/game/utils/teams"
 import clsx from "clsx"
-import { Check, LoaderCircle, Umbrella } from "lucide-react"
+import { Check, CircleAlert, LoaderCircle, Umbrella } from "lucide-react"
 import { useTranslation } from "react-i18next"
-import type { FlowerTeamView, TargetTeamVoteProps } from "./flower-battle.types"
+import type { PowerupTargetCandidate } from "@razzoozle/common/types/game/socket"
+import type { TargetTeamVoteProps } from "./flower-battle.types"
 import { useTargetTeamVote } from "./hooks/useTargetTeamVote"
+import { focusVoteDialog, returnFocusToGame } from "./voteDialog"
 
-const TITLE_ID = "target-team-vote-title"
-const DESCRIPTION_ID = "target-team-vote-description"
+// Rendered by TargetTeamChips, referenced by the dialog around it.
+export const TARGET_TEAM_TITLE_ID = "target-team-vote-title"
+export const TARGET_TEAM_DESCRIPTION_ID = "target-team-vote-description"
 
 export interface TargetTeamChipsProps {
-  candidates: FlowerTeamView[]
-  selectedTeam: string | null
-  /** Vote already submitted — drives the submit button's spinner (matches FlowerPowerupVoteCards). */
+  candidates: PowerupTargetCandidate[]
+  selectedTeam?: string | null
+  /** Vote sent, not answered yet — drives the submit button's spinner (matches FlowerPowerupVoteCards). */
+  pending?: boolean
+  /** Vote accepted by the server. */
   locked?: boolean
+  /** Time ran out without a submitted vote. */
+  expired?: boolean
+  /** Time ran out while the server's answer to the vote is still missing. */
+  awaiting?: boolean
+  /** The server never answered the vote — it may or may not count. */
+  unconfirmed?: boolean
   statusMessage: string
-  cooldownSec: number
-  totalSec: number
-  isTeamShielded: (_team: FlowerTeamView) => boolean
-  isTeamAntiRepeat: (_team: FlowerTeamView) => boolean
-  isTeamDisabled: (_team: FlowerTeamView) => boolean
-  onSelect: (_teamName: string) => void
-  onSubmit: () => void
+  /** Replaces the Flower Battle text below the title. */
+  description?: string
+  /** Visible error next to the submit button. */
+  errorMessage?: string
+  cooldownSec?: number
+  totalSec?: number
+  onSelect: (_teamId: string) => void
+  /** Confirms the vote. Omit it if a tap already acts: no timer, no confirm button. */
+  onSubmit?: () => void
 }
 
 /**
@@ -52,58 +65,71 @@ export interface TargetTeamChipsProps {
  */
 export function TargetTeamChips({
   candidates,
-  selectedTeam,
+  selectedTeam = null,
+  pending = false,
   locked = false,
+  expired = false,
+  awaiting = false,
+  unconfirmed = false,
   statusMessage,
-  cooldownSec,
-  totalSec,
-  isTeamShielded,
-  isTeamAntiRepeat,
-  isTeamDisabled,
+  description,
+  errorMessage = "",
+  cooldownSec = 0,
+  totalSec = 0,
   onSelect,
   onSubmit,
 }: TargetTeamChipsProps) {
   const { t } = useTranslation()
-  const selectedTeamData = candidates.find((team) => team.name === selectedTeam)
+  const chipsDisabled = pending || locked || expired || unconfirmed
+  const outcome = locked
+    ? t("game:flowerBattle.targetVote.status.submitted")
+    : unconfirmed
+      ? t("game:flowerBattle.targetVote.status.unconfirmed")
+      : expired
+        ? t("game:flowerBattle.targetVote.status.expired")
+        : awaiting
+          ? t("game:flowerBattle.targetVote.status.awaiting")
+          : pending
+            ? t("game:flowerBattle.targetVote.status.sending")
+            : null
 
   return (
     <>
       <div className="flex items-center justify-between gap-3">
-        <h2 id={TITLE_ID} className="text-lg font-bold text-ink">
+        <h2 id={TARGET_TEAM_TITLE_ID} className="text-lg font-bold text-ink">
           {t("game:flowerBattle.targetVote.title")}
         </h2>
-        <CircularTimer seconds={cooldownSec} total={totalSec || 1} size={48} />
+        {onSubmit && (
+          <CircularTimer seconds={cooldownSec} total={totalSec || 1} size={48} />
+        )}
       </div>
 
-      <p id={DESCRIPTION_ID} className="mt-1 text-sm text-ink-subtle">
-        {t("game:flowerBattle.targetVote.description")}
+      <p id={TARGET_TEAM_DESCRIPTION_ID} className="mt-1 text-sm text-ink-subtle">
+        {description ?? t("game:flowerBattle.targetVote.description")}
       </p>
 
       {/* A11y: announces selection/submit/lock transitions for screen readers. */}
       <div role="status" aria-live="polite" className="sr-only">
-        {statusMessage}
+        {outcome ?? statusMessage}
       </div>
 
       <div
-        role="radiogroup"
+        role={onSubmit ? "radiogroup" : "group"}
         aria-label={t("game:flowerBattle.targetVote.title")}
         className="mt-4 grid grid-cols-1 gap-3"
       >
         {candidates.map((team) => {
-          const isSelected = selectedTeam === team.name
-          const shielded = isTeamShielded(team)
-          const antiRepeat = isTeamAntiRepeat(team)
-          const disabled = isTeamDisabled(team)
+          const isSelected = selectedTeam === team.teamId
 
           return (
-            <div key={team.name} className="flex flex-col gap-1">
+            <div key={team.teamId} className="flex flex-col gap-1">
               <button
                 type="button"
-                role="radio"
-                aria-checked={isSelected}
-                disabled={disabled}
-                data-testid={`flb-target-option-${team.name}`}
-                onClick={() => onSelect(team.name)}
+                role={onSubmit && "radio"}
+                aria-checked={onSubmit && isSelected}
+                disabled={chipsDisabled || !team.selectable}
+                data-testid={`flb-target-option-${team.teamId}`}
+                onClick={() => onSelect(team.teamId)}
                 className={clsx(
                   "flex min-h-16 w-full items-center gap-3 rounded-[var(--radius-theme)] border border-[var(--border-hairline)] bg-[var(--surface)] p-3 text-left transition-colors",
                   "disabled:cursor-not-allowed disabled:opacity-60",
@@ -115,10 +141,10 @@ export function TargetTeamChips({
               >
                 <span
                   aria-hidden="true"
-                  className={clsx("size-2.5 shrink-0 rounded-full", teamDot(team.name))}
+                  className={clsx("size-2.5 shrink-0 rounded-full", teamDot(team.teamId))}
                 />
                 <span className="min-w-0 flex-1 font-semibold text-ink">
-                  {t(`game:teams.${team.name}`)}
+                  {t(`game:teams.${team.teamId}`)}
                 </span>
                 {isSelected && (
                   <span
@@ -128,9 +154,9 @@ export function TargetTeamChips({
                     <Check className="size-3.5" />
                   </span>
                 )}
-                {shielded && (
+                {team.shielded && (
                   <span
-                    data-testid={`target-team-${team.name}-shield`}
+                    data-testid={`target-team-${team.teamId}-shield`}
                     className="inline-flex shrink-0 items-center gap-1 rounded-full bg-accent-tint px-2 py-0.5 text-xs font-semibold text-accent-contrast"
                   >
                     <Umbrella aria-hidden="true" className="size-3.5" />
@@ -138,9 +164,9 @@ export function TargetTeamChips({
                   </span>
                 )}
               </button>
-              {antiRepeat && (
+              {!team.selectable && (
                 <p
-                  data-testid={`target-team-${team.name}-reason`}
+                  data-testid={`target-team-${team.teamId}-reason`}
                   className="px-1 text-xs text-ink-subtle"
                 >
                   {t("game:flowerBattle.targetVote.disabledReason.recentlyAttacked")}
@@ -151,27 +177,34 @@ export function TargetTeamChips({
         })}
       </div>
 
-      <Button
-        variant="primary"
-        className="mt-4 w-full"
-        data-testid="flb-target-submit"
-        disabled={
-          !selectedTeam ||
-          !selectedTeamData ||
-          isTeamDisabled(selectedTeamData)
-        }
-        onClick={onSubmit}
-      >
-        {locked && (
-          <LoaderCircle
-            className="size-4 animate-spin motion-reduce:animate-none"
-            aria-hidden="true"
-          />
-        )}
-        {locked
-          ? t("game:flowerBattle.targetVote.status.submitted")
-          : t("game:flowerBattle.targetVote.submit")}
-      </Button>
+      {errorMessage && (
+        <p
+          role="alert"
+          data-testid="flb-target-error"
+          className="mt-4 flex items-center gap-2 text-sm font-semibold text-status-offline-text"
+        >
+          <CircleAlert aria-hidden="true" className="size-4 shrink-0" />
+          {errorMessage}
+        </p>
+      )}
+
+      {onSubmit && (
+        <Button
+          variant="primary"
+          className="mt-4 w-full"
+          data-testid="flb-target-submit"
+          disabled={!selectedTeam || chipsDisabled}
+          onClick={onSubmit}
+        >
+          {pending && (
+            <LoaderCircle
+              className="size-4 animate-spin motion-reduce:animate-none"
+              aria-hidden="true"
+            />
+          )}
+          {outcome ?? t("game:flowerBattle.targetVote.submit")}
+        </Button>
+      )}
     </>
   )
 }
@@ -179,14 +212,12 @@ export function TargetTeamChips({
 /**
  * TargetTeamVote — player-facing target-team selection modal (WP-FLB-17).
  *
- * Opens only after a FLOWER_BATTLE.POWERUP_SELECTED broadcast resolves to the
- * "acid_rain" power-up (Props-getrieben, same pattern as WP-941's
- * FlowerPowerupVote: the caller builds `selection` from whatever it has,
- * since neither the broadcast's wire contract nor the
- * SUBMIT_POWERUP_TARGET_VOTE handler are live yet). Shows every active team
- * except the voter's own; an umbrella-shielded team stays selectable (marked
- * only), while the team that last attacked the voter's own team is disabled
- * with a visible reason (anti-repeat).
+ * Opens only while the server holds a target vote for this selection (Props-
+ * getrieben, same pattern as WP-941's FlowerPowerupVote). Shows the opposing
+ * teams that vote lists; an umbrella-shielded team stays selectable (marked
+ * only), while a team the anti-repeat rule blocks is disabled with a visible
+ * reason. Closes itself shortly after the server accepted the vote or the time
+ * ran out, on Escape without a vote, and never opens without a selectable team.
  *
  * All state/timing/socket logic lives in {@link useTargetTeamVote} — this
  * component is purely the Radix AlertDialog shell + wiring.
@@ -196,15 +227,18 @@ export function TargetTeamVote(props: TargetTeamVoteProps) {
     isOpen,
     candidates,
     selectedTeam,
+    pending,
     locked,
+    expired,
+    awaiting,
+    unconfirmed,
     statusMessage,
+    errorMessage,
     cooldownSec,
     totalSec,
-    isTeamShielded,
-    isTeamAntiRepeat,
-    isTeamDisabled,
     selectTeam,
     submit,
+    dismiss,
   } = useTargetTeamVote(props)
 
   if (!isOpen) {
@@ -212,26 +246,35 @@ export function TargetTeamVote(props: TargetTeamVoteProps) {
   }
 
   return (
-    <RadixAlertDialog.Root open={isOpen} onOpenChange={() => {}}>
+    <RadixAlertDialog.Root
+      open={isOpen}
+      onOpenChange={(open) => {
+        if (!open) dismiss()
+      }}
+    >
       <RadixAlertDialog.Portal>
         <RadixAlertDialog.Overlay className="data-[state=open]:animate-fade-in fixed inset-0 z-50 bg-black/40" />
 
         <RadixAlertDialog.Content
           data-testid="flb-target-vote"
-          aria-labelledby={TITLE_ID}
-          aria-describedby={DESCRIPTION_ID}
-          className="fixed top-1/2 left-1/2 z-50 w-[min(92vw,26rem)] -translate-x-1/2 -translate-y-1/2 rounded-[var(--radius-theme)] border border-[var(--border-hairline)] bg-[var(--surface)] p-5 shadow-[var(--shadow-flat)]"
+          aria-labelledby={TARGET_TEAM_TITLE_ID}
+          aria-describedby={TARGET_TEAM_DESCRIPTION_ID}
+          onOpenAutoFocus={focusVoteDialog}
+          onCloseAutoFocus={returnFocusToGame}
+          className="fixed top-1/2 left-1/2 z-50 outline-none w-[min(92vw,26rem)] -translate-x-1/2 -translate-y-1/2 rounded-[var(--radius-theme)] border border-[var(--border-hairline)] bg-[var(--surface)] p-5 shadow-[var(--shadow-flat)]"
         >
           <TargetTeamChips
             candidates={candidates}
             selectedTeam={selectedTeam}
+            pending={pending}
             locked={locked}
+            expired={expired}
+            awaiting={awaiting}
+            unconfirmed={unconfirmed}
             statusMessage={statusMessage}
+            errorMessage={errorMessage}
             cooldownSec={cooldownSec}
             totalSec={totalSec}
-            isTeamShielded={isTeamShielded}
-            isTeamAntiRepeat={isTeamAntiRepeat}
-            isTeamDisabled={isTeamDisabled}
             onSelect={selectTeam}
             onSubmit={submit}
           />
