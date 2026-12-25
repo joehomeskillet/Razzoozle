@@ -26,10 +26,11 @@ const RejoinQrDialog = ({ inviteCode, statusName }: Props) => {
 
   useOnClickOutside({ ref: qrContentRef, handler: () => setQrOpen(false) })
 
-  // Pause is only meaningful between questions; the server rejects it mid-round
-  // (and emits an ERROR_MESSAGE that the existing toast surfaces). The button
-  // flips to Resume while the game is held in STATUS.PAUSED.
+  // Pause is only meaningful on the leaderboard between questions; the server
+  // rejects it in every other phase. The button flips to Resume while the
+  // game is held in STATUS.PAUSED.
   const isPaused = statusName === STATUS.PAUSED
+  const canPause = statusName === STATUS.SHOW_LEADERBOARD
   const pauseGame = () => {
     socket.emit(EVENTS.MANAGER.PAUSE_GAME, { gameId: gameId ?? undefined })
   }
@@ -76,32 +77,36 @@ const RejoinQrDialog = ({ inviteCode, statusName }: Props) => {
           <div className="font-mono text-3xl font-bold tracking-widest">
             {inviteCode}
           </div>
-          <p className="text-center text-sm text-[color:var(--color-field-ink)] opacity-70">
-            {t("game:pause.resumeHint")}
-          </p>
-          <div className="flex w-full justify-center gap-3">
-            {isPaused ? (
-              <Button
-                variant="primary"
-                size="sm"
-                className="min-h-11 px-5"
-                onClick={resumeGame}
-              >
-                <Play className="size-5" aria-hidden />
-                {t("game:pause.resumeGame")}
-              </Button>
-            ) : (
-              <Button
-                variant="secondary"
-                size="sm"
-                className="min-h-11 px-5"
-                onClick={pauseGame}
-              >
-                <Pause className="size-5" aria-hidden />
-                {t("game:pause.pauseGame")}
-              </Button>
-            )}
-          </div>
+          {(isPaused || canPause) && (
+            <>
+              <p className="text-center text-sm text-[color:var(--color-field-ink)] opacity-70">
+                {t("game:pause.resumeHint")}
+              </p>
+              <div className="flex w-full justify-center gap-3">
+                {isPaused ? (
+                  <Button
+                    variant="primary"
+                    size="sm"
+                    className="min-h-11 px-5"
+                    onClick={resumeGame}
+                  >
+                    <Play className="size-5" aria-hidden />
+                    {t("game:pause.resumeGame")}
+                  </Button>
+                ) : (
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    className="min-h-11 px-5"
+                    onClick={pauseGame}
+                  >
+                    <Pause className="size-5" aria-hidden />
+                    {t("game:pause.pauseGame")}
+                  </Button>
+                )}
+              </div>
+            </>
+          )}
         </AlertDialog.Content>
       </AlertDialog.Portal>
     </AlertDialog.Root>
