@@ -41,7 +41,7 @@
   "pollThanks": "Grazie per il tuo voto",
   "pollNoVote": "Nessun voto inviato",
   "usernameLabel": "Soprannome",
-  "usernameRequired": "Inserisci un soprannome",
+  "usernameRequired": "Inserisci un nome",
   "joinTimeout": "Impossibile entrare in tempo. Riprova",
   "rejoin": "Rientra",
   "streak": {
@@ -199,7 +199,7 @@
     "rank": "Posto {{rank}}",
     "replay": "Gioca di nuovo",
     "trophies": "I miei trofei",
-    "noScores": "—"
+    "noScores": "Ancora nessun risultato"
   },
   "reward": {
     "bonusPoints": "Bonus",
@@ -793,7 +793,7 @@
     "slotWrong": "Sbagliato",
     "correctAnswer": "Risposta corretta: {{option}}",
     "selectOption": "Scegli opzione",
-    "fillAllSlots": "Compila tutti gli spazi",
+    "fillAllSlots": "Abbina ogni elemento a un’opzione",
     "correctMatches": "Corrispondenze corrette"
   },
   "dropPin": {
@@ -812,7 +812,8 @@
     "reveal": "Zona corretta",
     "correct": "Colpito!",
     "incorrect": "Mancato",
-    "correctLocation": "Posizione corretta"
+    "correctLocation": "Posizione corretta",
+    "markedOnScreen": "I bersagli sono indicati anche sullo schermo principale."
   },
   "study": {
     "badge": "Studio",

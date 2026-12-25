@@ -31,7 +31,7 @@
   "startGame": "Spiel starten",
   "usernameLabel": "Spitzname",
   "usernamePlaceholder": "Benutzername hier",
-  "usernameRequired": "Bitte gib einen Spitznamen ein",
+  "usernameRequired": "Bitte gib einen Namen ein",
   "waitingForAnswers": "Warten auf die Antworten der Spieler",
   "waitingForPlayers": "Warten auf Spieler",
   "waitingToContinue": "Gleich geht es weiter",
@@ -204,7 +204,7 @@
     "rank": "Platz {{rank}}",
     "replay": "Nochmal spielen",
     "trophies": "Meine Trophäen",
-    "noScores": "—"
+    "noScores": "Noch keine Ergebnisse"
   },
   "reward": {
     "bonusPoints": "Bonus",
@@ -792,7 +792,7 @@
     "slotWrong": "Falsch",
     "correctAnswer": "Richtige Antwort: {{option}}",
     "selectOption": "Option wählen",
-    "fillAllSlots": "Bitte alle Lücken ausfüllen",
+    "fillAllSlots": "Bitte jedem Eintrag etwas zuordnen",
     "correctMatches": "Richtige Zuordnungen"
   },
   "dropPin": {
@@ -811,7 +811,8 @@
     "reveal": "Richtige Zone",
     "correct": "Treffer!",
     "incorrect": "Daneben",
-    "correctLocation": "Richtige Stelle"
+    "correctLocation": "Richtige Stelle",
+    "markedOnScreen": "Die Ziele sind auch vorne markiert."
   },
   "study": {
     "badge": "Lernen",
