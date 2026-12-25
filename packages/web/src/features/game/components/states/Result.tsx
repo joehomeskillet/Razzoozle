@@ -25,10 +25,10 @@ import {
 import { persistAchievements } from "@razzoozle/web/features/game/utils/achievementsStore"
 import { fireTierConfetti } from "@razzoozle/web/features/game/utils/confetti"
 import { useReveal } from "@razzoozle/web/features/game/animation/presets"
-import { useEffect, useRef } from "react"
+import { type ReactNode, useEffect, useRef } from "react"
 import { useTranslation } from "react-i18next"
 import { motion } from "motion/react"
-import { CircleMinus, CirclePlus } from "lucide-react"
+import { Check, CircleMinus, CirclePlus, X } from "lucide-react"
 import clsx from "clsx"
 
 interface Props {
@@ -44,6 +44,35 @@ interface Props {
 // Default OUTSIDE the selector against a stable reference instead.
 const EMPTY_CHUNKS: string[] = []
 const tierSlots = { bronze: "tierBronze", silver: "tierSilver", gold: "tierGold", diamant: "tierDiamant" } as const
+
+// `gameId:questionNumber` of the last round with sound, haptics and confetti. A pause
+// or a reconnect mounts the same result again, that must not repeat them.
+let celebratedRound: string | undefined
+
+/** One part of the player's own answer. `right` is undefined for a part nobody rates. */
+const SubmittedPart = ({ right, children }: { right?: boolean; children: ReactNode }) => {
+  const { t } = useTranslation()
+  const Icon = right ? Check : X
+
+  return (
+    <span
+      className={clsx(
+        "relative inline-flex max-w-full items-center gap-1 rounded-[var(--radius-theme)] border border-[var(--border-hairline)] px-2 py-2 font-medium",
+        right === undefined
+          ? "bg-surface-3 text-ink-muted"
+          : right
+            ? "bg-state-correct text-state-correct-text"
+            : "bg-state-wrong text-state-wrong-text",
+      )}
+    >
+      {right !== undefined && <Icon aria-hidden="true" className="size-4 shrink-0" strokeWidth={3} />}
+      <span className="min-w-0 wrap-anywhere">{children}</span>
+      {right !== undefined && (
+        <span className="sr-only">{t(right ? "game:reveal.partCorrect" : "game:reveal.partWrong")}</span>
+      )}
+    </span>
+  )
+}
 
 const Result = ({
   audience,
@@ -61,6 +90,7 @@ const Result = ({
     practice,
     firstCorrect,
     poll,
+    partial: partlyCorrect,
     achievements,
     bonusPoints,
     correctAnswer,
@@ -107,7 +137,8 @@ const Result = ({
   // The reveal shows full pairs. Slot grading still uses the target labels.
   const matchingChips = matchingRevealChips(correctAnswer, correctMatches, correctMatchPairs)
 
-  const partial = !poll && !correct && points > 0
+  // Servers before the flag only show it in the points.
+  const partial = !poll && !correct && (partlyCorrect || points > 0)
   const missed = message === "game:reveal.noAnswer"
   const neutral = partial || missed
   // Partial credit also needs an explicit points badge on the phone.
@@ -163,6 +194,11 @@ const Result = ({
     // StrictMode discards its first effect before this microtask runs.
     queueMicrotask(() => {
       if (controller.signal.aborted || document.hidden) return
+      if (player.gameId && questionNumber) {
+        const round = `${player.gameId}:${questionNumber}`
+        if (round === celebratedRound) return
+        celebratedRound = round
+      }
       // Correct/wrong answer chime — mirrors the SoloAnswers sound pattern:
       // correct → champions sting (first) or results chime, wrong → boump.
       // useSfx is itself gated on the mute store.
@@ -251,20 +287,13 @@ const Result = ({
         >
           <div className="mx-auto mb-4 flex max-w-3xl flex-wrap justify-center gap-2 px-4">
             {submittedChunks.map((chunk, idx) => {
-              const isCorrect = chunk === slotCorrectAnswers[idx]
-
               return (
-                <span
+                <SubmittedPart
                   key={`${submittedSlotIndices?.[idx] ?? chunk}-${idx}`}
-                  className={clsx(
-                    "inline-flex items-center rounded-[var(--radius-theme)] border border-[var(--border-hairline)] px-3 py-2 font-medium",
-                    isCorrect
-                      ? "bg-state-correct text-state-correct-text"
-                      : "bg-state-wrong text-state-wrong-text",
-                  )}
+                  right={chunk === slotCorrectAnswers[idx]}
                 >
                   {chunk}
-                </span>
+                </SubmittedPart>
               )
             })}
           </div>
@@ -296,28 +325,20 @@ const Result = ({
               {submittedChunks.map((chunk, idx) => {
                 const isDisabled = correctChunks[idx] === ""
                 if (isDisabled && !chunk) return null
-                const isCorrect = !isDisabled && chunk === correctChunks[idx]
 
                 return (
-                  <span
+                  <SubmittedPart
                     key={`${chunk}-${idx}`}
-                    className={clsx(
-                      "inline-flex items-center rounded-[var(--radius-theme)] border border-[var(--border-hairline)] px-3 py-2 font-medium",
-                      isDisabled
-                        ? "bg-surface-3 text-ink-muted"
-                        : isCorrect
-                          ? "bg-state-correct text-state-correct-text"
-                          : "bg-state-wrong text-state-wrong-text",
-                    )}
+                    right={isDisabled ? undefined : chunk === correctChunks[idx]}
                   >
                     {chunk && correctTokenPos ? posLabel(chunk, t) : chunk}
-                  </span>
+                  </SubmittedPart>
                 )
               })}
             </div>
           </motion.div>
         )}
-      {/* Sequencing: position-by-position ID compare; green/red via design tokens. */}
+      {/* Sequencing: position-by-position ID compare. */}
       {!poll &&
         showSubmittedComparison &&
         correctOrder &&
@@ -333,21 +354,10 @@ const Result = ({
           >
             <div className="mx-auto mb-4 flex max-w-3xl flex-wrap justify-center gap-2 px-4">
               {submittedChunks.map((id, idx) => {
-                const isCorrect = id === correctOrder[idx]
-
                 return (
-                  <span
-                    key={`${id}-${idx}`}
-                    className={clsx(
-                      "inline-flex items-center gap-2 rounded-[var(--radius-theme)] border border-[var(--border-hairline)] px-3 py-2 font-medium",
-                      isCorrect
-                        ? "bg-state-correct text-state-correct-text"
-                        : "bg-state-wrong text-state-wrong-text",
-                    )}
-                  >
-                    <span className="tabular-nums">{idx + 1}.</span>
-                    {sequencingLabel(id)}
-                  </span>
+                  <SubmittedPart key={`${id}-${idx}`} right={id === correctOrder[idx]}>
+                    <span className="tabular-nums">{idx + 1}.</span> {sequencingLabel(id)}
+                  </SubmittedPart>
                 )
               })}
             </div>
@@ -470,7 +480,7 @@ const Result = ({
           {aheadOfMe ? `${t("game:resultBehind")}${aheadOfMe}` : ""}
         </p>
       )}
-      {(partial || (showPoints && !poll && correct)) && (
+      {((partial && points > 0) || (showPoints && !poll && correct)) && (
         // Points payoff: emphasised pop, delayed a touch behind the verdict so
         // the score reads as the reward beat. Opacity-only when reduced.
         <motion.span

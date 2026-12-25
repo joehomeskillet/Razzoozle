@@ -62,7 +62,8 @@
   "mathematik": {
     "decimalHint": "Decimal places: {{count}}",
     "correctAnswer": "Correct answer",
-    "inputAria": "Numeric answer"
+    "inputAria": "Numeric answer",
+    "toggleSign": "Switch plus and minus"
   },
   "pollThanks": "Thanks for your vote",
   "pollNoVote": "No vote submitted",
@@ -771,7 +772,9 @@
     "yourValue": "Your value: {{value}}",
     "correctValue": "Correct value",
     "noAnswer": "No answer submitted",
-    "noAnswers": "No responses"
+    "noAnswers": "No responses",
+    "partCorrect": "right",
+    "partWrong": "wrong"
   },
   "podium": {
     "firstPlace": "1st place",

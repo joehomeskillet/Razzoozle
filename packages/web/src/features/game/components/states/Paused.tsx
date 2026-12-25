@@ -1,4 +1,3 @@
-import type { PlayerStatusDataMap } from "@razzoozle/common/types/game/status"
 import {
   scaleIn,
   useReveal,
@@ -6,10 +5,6 @@ import {
 import { Pause } from "lucide-react"
 import { motion } from "motion/react"
 import { useTranslation } from "react-i18next"
-
-interface Props {
-  data: PlayerStatusDataMap["PAUSED"]
-}
 
 // Player-facing "paused" screen. The host can pause the game between questions
 // (the server only honours PAUSE in safe states); every player sees this hold
@@ -20,7 +15,7 @@ interface Props {
 // by the state switcher) — a lifecycle moment, so a soft spring is fine. The
 // inner messaging staggers in gently behind it. All reduced-motion-safe: the
 // scale/rise collapses to opacity-only via useReveal().
-const Paused = ({ data }: Props) => {
+const Paused = () => {
   const { t } = useTranslation()
   const reveal = useReveal()
 
@@ -54,7 +49,7 @@ const Paused = ({ data }: Props) => {
           transition={reveal.spring}
           className="mt-4 text-center text-xl font-semibold text-[color:var(--game-fg)]/80"
         >
-          {data.reason ?? t("game:pause.resumeHint")}
+          {t("game:pause.resumeHint")}
         </motion.p>
       </motion.div>
     </motion.section>

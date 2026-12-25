@@ -114,6 +114,10 @@ function renderResult(overrides: Partial<ShowResult> = {}): string {
   )
 }
 
+/** How the player's own chip with this text is marked. */
+const gradeOf = (html: string, text: string) =>
+  html.split("bg-state-").slice(1).find((chip) => chip.includes("sr-only") && chip.includes(`>${text}</span>`))?.match(/^\w+/)?.[0]
+
 describe("Result matching reveal", () => {
   beforeEach(() => {
     answerState.submittedText = undefined
@@ -153,12 +157,12 @@ describe("Result matching reveal", () => {
 
     const html = renderResult()
 
-    expect(html).toContain('bg-state-wrong text-state-wrong-text">Fohlen')
-    expect(html).toContain('bg-state-wrong text-state-wrong-text">Welpe')
-    expect(html).toContain('bg-state-correct text-state-correct-text">Küken')
+    expect(gradeOf(html, "Fohlen")).toBe("wrong")
+    expect(gradeOf(html, "Welpe")).toBe("wrong")
+    expect(gradeOf(html, "Küken")).toBe("correct")
     expect(html).toContain("Hund → Welpe")
     expect(html).toContain("Pferd → Fohlen")
-    expect(html).not.toContain('bg-state-wrong text-state-wrong-text">Hund → Welpe')
+    expect(gradeOf(html, "Hund → Welpe")).toBeUndefined()
   })
 
   it("shows just the green solution pairs after a fully correct match", () => {
@@ -186,8 +190,8 @@ describe("Result matching reveal", () => {
     expect(html).toContain(">Fohlen<")
     expect(html).not.toContain("Hund → Welpe")
     expect(html).not.toContain("Pferd → Fohlen")
-    expect(html).toContain('bg-state-correct text-state-correct-text">Welpe · klein')
-    expect(html).toContain('bg-state-correct text-state-correct-text">Fohlen')
+    expect(gradeOf(html, "Welpe · klein")).toBe("correct")
+    expect(gradeOf(html, "Fohlen")).toBe("correct")
   })
 
   it("shows structured matches with middle dots and grades the target labels", () => {
@@ -203,7 +207,7 @@ describe("Result matching reveal", () => {
 
     expect(html).toContain("Genf · Schweiz → Schweiz")
     expect(html).toContain("Rom → Italien · Europa")
-    expect(html).toContain('bg-state-correct text-state-correct-text">Schweiz')
-    expect(html).toContain('bg-state-correct text-state-correct-text">Italien · Europa')
+    expect(gradeOf(html, "Schweiz")).toBe("correct")
+    expect(gradeOf(html, "Italien · Europa")).toBe("correct")
   })
 })

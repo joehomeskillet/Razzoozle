@@ -832,6 +832,7 @@ mod tests {
                 practice: None,
                 first_correct: None,
                 poll: None,
+                partial: None,
                 achievements: None,
                 bonus_points: None,
                 player_count: None,

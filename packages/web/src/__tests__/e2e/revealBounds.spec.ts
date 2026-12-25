@@ -515,3 +515,64 @@ for (const [width, height, dpr] of [...phones, [820, 1180, 1], [1366, 768, 1], [
     })
   })
 }
+
+test.describe("360x640 phone", () => {
+  test.use({ viewport: { width: 360, height: 640 } })
+
+  test("marks each part of the answer with an icon, on one line and inside the screen", async ({ page }) => {
+    const partial = { ...result, correct: false, partial: true, message: "game:wrong", points: 500 }
+    const long = "Donaudampfschifffahrtsgesellschaftskapitänsmütze"
+    for (const { name, chunks, solution, rows } of [
+      { name: "blanks", chunks: ["Frankreich und Italien", "im Winterschlaf", "Eichhörnchen"], solution: { correctOptions: ["Frankreich und Italien", "im Sommer", "Eichhörnchen"] }, rows: 1 },
+      { name: "sentence", chunks: ["Der kleine Hund", "bellt laut", "vor dem Haus."], solution: { correctChunks: ["Der kleine Hund", "vor dem Haus.", "bellt laut"] }, rows: 1 },
+      { name: "order", chunks: ["b", "a"], solution: { correctOrder: ["a", "b"], items: [{ id: "a", label: "Der Samen keimt in der Erde" }, { id: "b", label: "Die Blume blüht" }] }, rows: 1 },
+      { name: "long", chunks: [long, "kurz"], solution: { correctOptions: [long, "lang"] }, rows: 2 },
+    ]) {
+      await show(page, "SHOW_RESULT", { ...partial, type: name, ...solution, submittedChunks: chunks })
+      const chips = page.locator("[data-testid=answer-result] span:has(> .sr-only)")
+      await expect(chips).toHaveCount(chunks.length)
+      for (const chip of await chips.all()) {
+        await expect(chip.locator(".lucide-check, .lucide-x")).toBeVisible()
+        const box = await chip.evaluate((el) => {
+          const text = el.querySelector("span:not(.sr-only)")!
+          return {
+            left: el.getBoundingClientRect().left,
+            right: el.getBoundingClientRect().right,
+            clipped: text.scrollWidth > text.clientWidth + 1,
+            lines: Math.round(text.getBoundingClientRect().height / parseFloat(getComputedStyle(text).lineHeight)),
+          }
+        })
+        expect(box.left, name).toBeGreaterThanOrEqual(0)
+        expect(box.right, name).toBeLessThanOrEqual(360)
+        expect(box.clipped, name).toBe(false)
+        expect(box.lines, name).toBeLessThanOrEqual(rows)
+      }
+      await shot(page, `rga-${name}`)
+    }
+  })
+
+  test("number field keeps room for the sign button", async ({ page }) => {
+    await show(page, "SELECT_ANSWER", { question: "3 − 7 = ?", type: "mathematik", time: 30, cooldown: 30 })
+    const field = page.getByTestId("mathematik-input")
+    const sign = page.getByRole("button", { name: de.mathematik.toggleSign })
+    const { width, height } = (await sign.boundingBox())!
+    expect(Math.min(width, height)).toBeGreaterThanOrEqual(44)
+    await field.fill("4")
+    await sign.click()
+    await expect(field).toHaveValue("-4")
+    await expect(field).toBeFocused()
+    await shot(page, "rga-sign")
+  })
+
+  test("the next lesson slide starts at its top with the focus on it", async ({ page }) => {
+    const slide = "Ein langer Satz über Tiere im Winter. ".repeat(30)
+    await show(page, "SELECT_ANSWER", { question: "Winter", type: "micro-lesson", time: 60, cooldown: 60, answers: [`Eins. ${slide}`, `Zwei. ${slide}`] })
+    await page.getByTestId("microlesson-slide-s1").evaluate((el) => el.scrollIntoView({ block: "end" }))
+    const counter = page.getByText("Folie", { exact: false }).first()
+    await expect(counter).not.toBeInViewport()
+    await page.getByTestId("microlesson-next").click()
+    await expect(page.getByTestId("microlesson-slide-s2")).toBeFocused()
+    await expect(page.getByText("Folie 2 von 2")).toBeInViewport({ ratio: 1 })
+    await shot(page, "rga-lesson")
+  })
+})

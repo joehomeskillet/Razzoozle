@@ -716,7 +716,7 @@ const AnswerQuestion = ({
         <MicroLessonViewer
           className="mb-2"
           // The stage already shows the question.
-          slides={(interactive ? answers ?? [] : [answers?.join("\n") ?? ""]).map((content, index) => ({
+          slides={(interactive ? (answers?.length ? answers : [""]) : [answers?.join("\n") ?? ""]).map((content, index) => ({
             id: `s${index + 1}`, title: "", content, type: "text",
           }))}
           onComplete={() => {

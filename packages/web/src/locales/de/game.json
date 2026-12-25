@@ -56,7 +56,8 @@
   "mathematik": {
     "decimalHint": "Nachkommastellen: {{count}}",
     "correctAnswer": "Richtige Antwort",
-    "inputAria": "Numerische Antwort"
+    "inputAria": "Numerische Antwort",
+    "toggleSign": "Vorzeichen wechseln"
   },
   "pollThanks": "Danke für deine Stimme",
   "pollNoVote": "Keine Stimme abgegeben",
@@ -780,7 +781,9 @@
     "yourValue": "Dein Wert: {{value}}",
     "correctValue": "Richtiger Wert",
     "noAnswer": "Keine Antwort abgegeben",
-    "noAnswers": "Keine Antworten"
+    "noAnswers": "Keine Antworten",
+    "partCorrect": "richtig",
+    "partWrong": "falsch"
   },
   "podium": {
     "firstPlace": "1. Platz",

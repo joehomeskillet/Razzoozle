@@ -362,7 +362,12 @@ it("renders a polite status outside the game wrapper for waiting and results", (
     setGameStatus(STATUS.SHOW_RESULT, { message: "game:pollThanks", poll: true, correctAnswer: "Bern" })
     expectAnnouncement("game:pollThanks")
 
-    setGameStatus(STATUS.PAUSED, {})
+    for (const partly of [{ points: 0, partial: true }, { points: 500 }]) {
+      setGameStatus(STATUS.SHOW_RESULT, { correct: false, message: "game:wrong", correctAnswer: "Bern", ...partly })
+      expectAnnouncement("game:partlyCorrect — game:reveal.correctAnswer: Bern")
+    }
+
+    setGameStatus(STATUS.PAUSED, { reason: "paused" })
     expectAnnouncement("game:pause.paused — game:pause.resumeHint")
   } finally {
     playerStore.status = previousStatus

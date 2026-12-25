@@ -920,6 +920,23 @@ describe("player route", () => {
     expect(h.toastError).not.toHaveBeenCalled()
   })
 
+  it.each(["errors:game.notFound", "errors:game.managerDisconnected"])(
+    "keeps the end screen through later connections (%s)",
+    (message) => {
+      joinLobby()
+      receive(EVENTS.GAME.RESET, message)
+      const before = sent(EVENTS.PLAYER.RECONNECT).length
+
+      receive("connect")
+      expect(sent(EVENTS.PLAYER.RECONNECT)).toHaveLength(before)
+      // The answer to a request that was still on its way.
+      receive(EVENTS.GAME.RESET, "errors:game.notFound")
+      expect(allText(container)).toContain("ended")
+      expect(h.navigate).not.toHaveBeenCalled()
+      expect(h.toastError).not.toHaveBeenCalled()
+    },
+  )
+
   it("offers no way back into a game the host has ended", () => {
     joinLobby()
     receive(EVENTS.GAME.RESET, "errors:game.managerDisconnected")

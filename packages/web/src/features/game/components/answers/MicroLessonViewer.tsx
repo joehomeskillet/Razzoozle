@@ -2,7 +2,7 @@ import Button from "@razzoozle/web/components/Button"
 import Markdown from "@razzoozle/web/components/Markdown"
 import clsx from "clsx"
 import { ChevronLeft, ChevronRight, CheckCircle } from "lucide-react"
-import { Fragment, useRef, useState, type MouseEvent } from "react"
+import { Fragment, useEffect, useRef, useState, type MouseEvent } from "react"
 import { useTranslation } from "react-i18next"
 import { useGameAudience } from "@razzoozle/web/features/game/audience"
 import { StageAction } from "@razzoozle/web/features/game/components/stage/QuestionStage"
@@ -38,6 +38,17 @@ export function MicroLessonViewer({
   const isFirst = currentIndex === 0
   const isLast = currentIndex === slides.length - 1
 
+  // A new slide starts at its top, and the focus makes screen readers read it.
+  const headerRef = useRef<HTMLDivElement>(null)
+  const slideRef = useRef<HTMLDivElement>(null)
+  const shownIndex = useRef(currentIndex)
+  useEffect(() => {
+    if (shownIndex.current === currentIndex) return
+    shownIndex.current = currentIndex
+    slideRef.current?.focus({ preventScroll: true })
+    headerRef.current?.scrollIntoView?.({ block: "nearest" })
+  }, [currentIndex])
+
   const lastNext = useRef(-Infinity)
   const handleNext = (event: MouseEvent<HTMLButtonElement>) => {
     if (event.timeStamp - lastNext.current < 400) return
@@ -70,7 +81,7 @@ export function MicroLessonViewer({
     >
       {/* Header & Progress Indicator */}
       {player && slides.length > 1 && (
-        <div className="flex items-center justify-between border-b border-[var(--border-hairline)] pb-4">
+        <div ref={headerRef} className="flex scroll-mt-6 items-center justify-between border-b border-[var(--border-hairline)] pb-4">
           <span className="text-sm font-semibold text-[color:var(--game-fg)]/70">
             {t("game:microLesson.slideCounter", {
               defaultValue: "Folie {{current}} von {{total}}",
@@ -106,7 +117,9 @@ export function MicroLessonViewer({
 
       {/* Slide Body */}
       <div
-        className="flex flex-col gap-4 py-2"
+        ref={slideRef}
+        tabIndex={-1}
+        className="flex flex-col gap-4 py-2 outline-none"
         data-testid={`${testIdPrefix}microlesson-slide-${currentSlide.id}`}
       >
         {currentSlide.title && (
