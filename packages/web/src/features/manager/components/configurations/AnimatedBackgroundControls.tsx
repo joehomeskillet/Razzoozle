@@ -10,7 +10,6 @@ import {
   SubGroup,
 } from "@razzoozle/web/features/manager/components/console"
 import { Sparkles } from "lucide-react"
-import type { ReactNode } from "react"
 import { useTranslation } from "react-i18next"
 
 type SlotKey = keyof ThemeBackgrounds["animated"]
@@ -29,8 +28,6 @@ export interface AnimatedBackgroundControlsProps {
   cssValue: string
   /** Persist the CSS edit back into the draft Theme. */
   onCssChange: (next: string) => void
-  /** Render the relocated static-wallpaper upload tile for a slot (wallpaper mode). */
-  renderWallpaperUpload?: (slot: SlotKey) => ReactNode
   /**
    * Hide the inline "CSS-Editor" sub-block. Used when the CSS editor has been
    * relocated to the dev console and this card should only show the per-slot
@@ -111,7 +108,7 @@ const RANGE_CLASS = [
  * AnimatedBackgroundControls — edits `draft.backgrounds.animated` per slot
  * (auth / managerGame / playerGame). Each slot is a clean ON/OFF toggle:
  * ON → type "creamBackdrop" (animated) revealing the three range sliders
- * (speed / intensity / iconCount); OFF → type "none" (wallpaper), sliders
+ * (speed / intensity / iconCount); OFF → type "none" (no background), sliders
  * hidden. Slider bounds mirror the zod themeValidator (animatedBg) so the
  * editor can never produce a rejected value — keep in sync with
  * packages/common/src/validators/theme.ts. A single global CSS editor at the
@@ -125,7 +122,6 @@ const AnimatedBackgroundControls = ({
   onChange,
   cssValue,
   onCssChange,
-  renderWallpaperUpload,
   hideCssEditor = false,
 }: AnimatedBackgroundControlsProps) => {
   const { t } = useTranslation()
@@ -155,7 +151,7 @@ const AnimatedBackgroundControls = ({
                 {t(slot.labelKey, { defaultValue: slot.fallback })}
               </p>
 
-              {/* ON/OFF toggle switch — animated ⇄ wallpaper. */}
+              {/* ON/OFF toggle switch — animated ⇄ none. */}
               <div className="flex items-center gap-3">
                 <button
                   id={switchId}
@@ -186,11 +182,11 @@ const AnimatedBackgroundControls = ({
                 >
                   {animatedOn
                     ? t("manager:theme.animatedBg.mode.animated")
-                    : t("manager:theme.animatedBg.mode.wallpaper")}
+                    : t("manager:theme.animatedBg.mode.none")}
                 </label>
               </div>
 
-              {animatedOn ? (
+              {animatedOn && (
                 <>
                   <ColorPickerField
                     label={t("manager:theme.animatedBg.color")}
@@ -226,15 +222,6 @@ const AnimatedBackgroundControls = ({
                     )
                   })}
                 </>
-              ) : (
-                renderWallpaperUpload && (
-                  <div className="flex flex-col gap-1.5">
-                    <p className="text-xs font-medium text-[var(--ink-subtle)]">
-                      {t("manager:theme.animatedBg.wallpaper")}
-                    </p>
-                    {renderWallpaperUpload(slot.key)}
-                  </div>
-                )
               )}
             </div>
           </SubGroup>

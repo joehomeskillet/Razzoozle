@@ -446,7 +446,7 @@
       "color": "Couleur d’arrière-plan",
       "mode": {
         "animated": "Animé",
-        "wallpaper": "Image de fond"
+        "none": "Aucun arrière-plan"
       },
       "title": "Arrière-plan animé",
       "toggle": "Activer ou désactiver l’animation",
@@ -1056,7 +1056,8 @@
     "bulkFailed": "Action groupée échouée",
     "searchPlaceholder": "Rechercher par nom d'utilisateur …",
     "usernamePlaceholder": "p. ex. max.mustermann",
-    "passwordPlaceholder": "Au moins 6 caractères"
+    "passwordPlaceholder": "Au moins 6 caractères",
+    "passwordTooShort": "Le mot de passe doit contenir au moins 6 caractères"
   },
   "profile": {
     "clearInputs": "Vider les champs",

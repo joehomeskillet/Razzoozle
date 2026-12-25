@@ -1,11 +1,12 @@
 import { EVENTS } from "@razzoozle/common/constants"
 import Button from "@razzoozle/web/components/Button"
 import Input from "@razzoozle/web/components/Input"
+import { ActionFooterCompact } from "@razzoozle/web/components/ui"
 import type { ChangeEvent, ComponentProps, EffectCallback, ElementType, ReactNode } from "react"
 import { Children, isValidElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import toast from "react-hot-toast"
-import { beforeEach, describe, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import ConfigProfile from "./ConfigProfile"
 
 const mocks = vi.hoisted(() => ({
@@ -70,7 +71,10 @@ vi.mock("@razzoozle/web/features/game/contexts/socket-context", () => ({
   },
 }))
 vi.mock("@razzoozle/web/features/game/stores/manager", () => ({
-  useManagerStore: () => ({ username: "test-user" }),
+  useManagerStore: Object.assign(
+    () => ({ username: "test-user" }),
+    { getState: () => ({ token: "test-token" }) },
+  ),
 }))
 vi.mock("react-i18next", () => {
   const t = (key: string, options?: { defaultValue?: string }) =>
@@ -367,6 +371,79 @@ describe("ConfigProfile personal AI keys", () => {
     expect(toast.success).not.toHaveBeenCalled()
     expect(toast.error).toHaveBeenCalledExactlyOnceWith(
       "errors:ai.userKeyOperationFailed",
+    )
+  })
+})
+
+describe("ConfigProfile password change", () => {
+  const passwordInput = (id: string) =>
+    findProps(profile(), Input, (props) => props.id === id)
+  const saveAction = () =>
+    findProps(profile(), ActionFooterCompact, () => true)?.actions.find(
+      (action) => action.key === "profile-save",
+    )
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mocks.requests = []
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it("enforces minLength=6 on new and confirm password fields without restricting currentPassword", () => {
+    mountProfile()
+
+    expect(passwordInput("current-password")?.minLength).toBeUndefined()
+    expect(passwordInput("new-password")?.minLength).toBe(6)
+    expect(passwordInput("confirm-password")?.minLength).toBe(6)
+  })
+
+  it("rejects a new password shorter than 6 characters before sending a request", async () => {
+    const fetchMock = vi.fn()
+    vi.stubGlobal("fetch", fetchMock)
+    mountProfile()
+
+    passwordInput("current-password")?.onChange?.({
+      target: { value: "x" },
+    } as ChangeEvent<HTMLInputElement>)
+    passwordInput("new-password")?.onChange?.({
+      target: { value: "ab" },
+    } as ChangeEvent<HTMLInputElement>)
+    passwordInput("confirm-password")?.onChange?.({
+      target: { value: "ab" },
+    } as ChangeEvent<HTMLInputElement>)
+
+    await saveAction()?.onClick?.()
+
+    expect(fetchMock).not.toHaveBeenCalled()
+    expect(toast.error).toHaveBeenCalledTimes(1)
+  })
+
+  it("allows changing from an existing short current password to a 6-character password", async () => {
+    const fetchMock = vi.fn(async () => new Response(null, { status: 200 }))
+    vi.stubGlobal("fetch", fetchMock)
+    mountProfile()
+
+    passwordInput("current-password")?.onChange?.({
+      target: { value: "x" },
+    } as ChangeEvent<HTMLInputElement>)
+    passwordInput("new-password")?.onChange?.({
+      target: { value: "abcdef" },
+    } as ChangeEvent<HTMLInputElement>)
+    passwordInput("confirm-password")?.onChange?.({
+      target: { value: "abcdef" },
+    } as ChangeEvent<HTMLInputElement>)
+
+    await saveAction()?.onClick?.()
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/profile/change-password",
+      expect.objectContaining({ method: "POST" }),
+    )
+    expect(toast.success).toHaveBeenCalledExactlyOnceWith(
+      "manager:profile.changePassword.success",
     )
   })
 })

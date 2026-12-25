@@ -446,7 +446,7 @@
       "color": "Colore di sfondo",
       "mode": {
         "animated": "Animato",
-        "wallpaper": "Immagine di sfondo"
+        "none": "Nessuno sfondo"
       },
       "title": "Sfondo animato",
       "toggle": "Attiva o disattiva l’animazione",
@@ -1056,7 +1056,8 @@
     "bulkFailed": "Azione collettiva non riuscita",
     "searchPlaceholder": "Cerca per nome utente …",
     "usernamePlaceholder": "es. max.mustermann",
-    "passwordPlaceholder": "Almeno 6 caratteri"
+    "passwordPlaceholder": "Almeno 6 caratteri",
+    "passwordTooShort": "La password deve contenere almeno 6 caratteri"
   },
   "profile": {
     "clearInputs": "Svuota i campi",

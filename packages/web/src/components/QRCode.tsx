@@ -1,4 +1,4 @@
-import { useThemeStore } from "@razzoozle/web/features/theme/store"
+import { DEFAULT_THEME } from "@razzoozle/common/types/theme"
 import clsx from "clsx"
 import type QRCodeStyling from "qr-code-styling"
 import type { Options } from "qr-code-styling"
@@ -53,18 +53,19 @@ const loadRenderer = async (attempt: number, signal: AbortSignal) => {
 }
 
 /**
- * Themed, on-brand QR code (qr-code-styling). Players SCAN this to join, so
- * scannability beats flair: dark-purple rounded dots on a solid white
- * background give strong contrast, error-correction level "M", no center logo.
+ * On-brand QR code (qr-code-styling). Players SCAN this to join, so
+ * scannability beats flair: fixed dark-purple rounded dots and corners
+ * (`DEFAULT_THEME.colorSecondary`) on a solid white background give strong
+ * contrast regardless of configured theme colors, error-correction level "M",
+ * no center logo.
  *
  * The QRCodeStyling instance is created once (per mount), appended to a
- * container div, then `.update()`d whenever the value, size, or theme colors
- * change — matching the imperative lifecycle the library expects.
+ * container div, then `.update()`d whenever the value or size changes —
+ * matching the imperative lifecycle the library expects.
  *
  * Until the code has been drawn, the value is shown as text.
  */
 const QRCode = ({ value, size, className }: Props) => {
-  const { theme } = useThemeStore()
   const ref = useRef<HTMLDivElement>(null)
 
   const options = useMemo<Options>(
@@ -75,15 +76,15 @@ const QRCode = ({ value, size, className }: Props) => {
       data: value,
       margin: 4,
       qrOptions: { errorCorrectionLevel: "M" },
-      dotsOptions: { type: "rounded", color: theme.colorSecondary },
+      dotsOptions: { type: "rounded", color: DEFAULT_THEME.colorSecondary },
       backgroundOptions: { color: "white" },
       cornersSquareOptions: {
         type: "extra-rounded",
-        color: theme.colorPrimary,
+        color: DEFAULT_THEME.colorSecondary,
       },
-      cornersDotOptions: { color: theme.colorSecondary },
+      cornersDotOptions: { color: DEFAULT_THEME.colorSecondary },
     }),
-    [value, size, theme.colorSecondary, theme.colorPrimary],
+    [value, size],
   )
 
   const qr = useRef<QRCodeStyling | null>(null)

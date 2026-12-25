@@ -647,7 +647,7 @@
       "color": "Background color",
       "mode": {
         "animated": "Animated",
-        "wallpaper": "Wallpaper"
+        "none": "No background"
       },
       "title": "Animated background",
       "toggle": "Toggle animation",
@@ -1090,7 +1090,8 @@
     "bulkFailed": "Bulk action failed",
     "searchPlaceholder": "Search by username …",
     "usernamePlaceholder": "e.g. max.mustermann",
-    "passwordPlaceholder": "At least 6 characters"
+    "passwordPlaceholder": "At least 6 characters",
+    "passwordTooShort": "Password must be at least 6 characters"
   },
   "schueler": {
     "title": "Student Management",

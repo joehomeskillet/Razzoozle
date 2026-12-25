@@ -1,5 +1,9 @@
 import { EVENTS } from "@razzoozle/common/constants"
 import type { AIProviderConfig } from "@razzoozle/common/types/ai"
+import {
+  hasMinPasswordLength,
+  PASSWORD_MIN_LENGTH,
+} from "@razzoozle/common/validators/auth"
 import Button from "@razzoozle/web/components/Button"
 import Input from "@razzoozle/web/components/Input"
 import Loader from "@razzoozle/web/components/Loader"
@@ -159,6 +163,13 @@ const ConfigProfile = () => {
       return
     }
 
+    if (!hasMinPasswordLength(newPassword)) {
+      toast.error(
+        t("manager:users.passwordTooShort"),
+      )
+      return
+    }
+
     if (newPassword !== confirmPassword) {
       toast.error(
         t("manager:profile.changePassword.mismatch"),
@@ -181,6 +192,10 @@ const ConfigProfile = () => {
         if (response.status === 403) {
           toast.error(
             t("manager:profile.changePassword.wrongCurrent"),
+          )
+        } else if (response.status === 400) {
+          toast.error(
+            t("manager:users.passwordTooShort"),
           )
         } else {
           toast.error(
@@ -257,8 +272,9 @@ const ConfigProfile = () => {
               type="password"
               autoComplete="new-password"
               variant="sm"
+              minLength={PASSWORD_MIN_LENGTH}
               value={newPassword}
-              placeholder={t("manager:passwordPlaceholder")}
+              placeholder={t("manager:users.passwordPlaceholder")}
               onChange={(e) => setNewPassword(e.target.value)}
               className="mt-1 min-h-11 w-full sm:min-h-0 sm:w-72"
             />
@@ -276,6 +292,7 @@ const ConfigProfile = () => {
               type="password"
               autoComplete="new-password"
               variant="sm"
+              minLength={PASSWORD_MIN_LENGTH}
               value={confirmPassword}
               placeholder={t("manager:passwordPlaceholder")}
               onChange={(e) => setConfirmPassword(e.target.value)}
