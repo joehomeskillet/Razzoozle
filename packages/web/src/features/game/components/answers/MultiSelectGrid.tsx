@@ -105,12 +105,13 @@ export default function MultiSelectGrid({
                 <AnswerButton
                   colorIndex={key}
                   correct={feedback && isPicked ? feedback.correct : undefined}
+                  muted={disabled && !isPicked}
+                  reserveFeedback
                   aria-pressed={isPicked}
                   className={clsx(
                     "w-full break-words hyphens-auto",
                     !disabled && PRESS_FEEDBACK,
                     !reveal.reduced && !disabled && "hover:scale-[1.02]",
-                    disabled && !isPicked && "opacity-40",
                     selectionRing,
                   )}
                   label={ANSWERS_LABELS[key]}

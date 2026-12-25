@@ -90,15 +90,12 @@ const FINAL_CUE_MS = 2000
 /**
  * Formats a superlative's numeric `value` for display.
  *   fastest_finger  → ms → "X.X s"
- *   hardest_question→ correct% → "XX %"
+ *   hardest_question is formatted separately as a share of correct answers.
  *   climbs → places gained, everything else → count.
  */
 function formatSuperlativeValue(key: SuperlativeKey, value: number): string {
   if (key === "fastest_finger") {
     return `${(value / 1000).toFixed(1)} s`
-  }
-  if (key === "hardest_question") {
-    return `${Math.round(value)} %`
   }
   if (key === "biggest_climber" || key === "comeback_kid") {
     return `+${value}`
@@ -166,9 +163,13 @@ const RecapSequence = ({
           glyph: SUPERLATIVE_GLYPH[s.key],
           label: `game:recap.superlative.${s.key}`,
           labelFallback: s.key.replace(/_/g, " "),
-          winnerName: s.winnerName,
+          winnerName: s.key === "hardest_question"
+            ? t("game:recap.hardestQuestionNumber", { number: s.winnerName.replace(/^#/, "") })
+            : s.winnerName,
           winnerAvatar: s.winnerAvatar,
-          value: formatSuperlativeValue(s.key, s.value),
+          value: s.key === "hardest_question"
+            ? t("game:recap.hardestQuestionCorrect", { percent: Math.round(s.value) })
+            : formatSuperlativeValue(s.key, s.value),
         }))
 
   // Step state machine: 0..n-1 are the cards, `n` is the final "Podium" cue.
@@ -365,12 +366,14 @@ const RecapSequence = ({
 
               {/* Winner side — avatar + name + value, centered to mirror the award side */}
               <div className="flex flex-1 flex-col items-center justify-center gap-4 text-center md:gap-5">
-                <Avatar
-                  src={current.winnerAvatar}
-                  name={current.winnerName}
-                  size={128}
-                  className="mx-auto"
-                />
+                {current.key !== "hardest_question" && (
+                  <Avatar
+                    src={current.winnerAvatar}
+                    name={current.winnerName}
+                    size={128}
+                    className="mx-auto"
+                  />
+                )}
                 <p className="text-2xl font-black text-[color:var(--color-field-ink)] md:text-3xl lg:text-4xl">
                   {current.winnerName}
                 </p>

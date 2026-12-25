@@ -322,7 +322,6 @@ describe("Podium (SSR regression, WP-KIT-14 / WP-KIT-15)", () => {
     ["fastest_finger", 1500, "1.5 s"],
     ["biggest_climber", 2, "+2"],
     ["comeback_kid", 4, "+4"],
-    ["hardest_question", 25, "25 %"],
   ] as const)("shows the unit of %s on the award", (key, value, label) => {
     const html = render({ recap: { superlatives: [{ key, winnerName: "Alice", value }] } })
     expect(html).toContain(`>${label}</p>`)
