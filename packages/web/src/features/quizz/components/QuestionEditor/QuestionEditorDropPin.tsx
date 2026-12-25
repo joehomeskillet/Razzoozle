@@ -330,7 +330,7 @@ const QuestionEditorDropPin = () => {
       <div className="sr-only" aria-live="polite">
         {announce}
       </div>
-      {mediaUrl ? (
+      {mediaUrl && (
         // Room for the grips of a zone at the picture edge.
         <div className="p-5">
           <div
@@ -433,10 +433,6 @@ const QuestionEditorDropPin = () => {
             {drag && <LiveReadout drag={drag} zones={zones} />}
           </div>
         </div>
-      ) : (
-        <p className="text-sm text-status-offline-text">
-          {t("errors:quizz.dropPinMediaRequired")}
-        </p>
       )}
       {space !== "image" && ready && (
         <button

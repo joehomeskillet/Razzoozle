@@ -191,6 +191,17 @@ const QuestionEditorAnswers = () => {
         </div>
       </div>
 
+      {/* Above the answers, so it shares a small screen with the first button to press. */}
+      {solutionHint && (
+        <p
+          id={solutionHintId}
+          role="status"
+          className="w-fit rounded-lg bg-status-pending-bg px-3 py-1.5 text-sm font-medium text-status-pending-text"
+        >
+          {t(solutionHint)}
+        </p>
+      )}
+
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         {answers.map((answer, i) => {
           const isSelected = solutions.includes(i)
@@ -199,6 +210,8 @@ const QuestionEditorAnswers = () => {
             : ANSWERS_LABELS[i % ANSWERS_LABELS.length]
           const inputId = `${baseId}-answer-${i}`
           const labelId = `${inputId}-label`
+          const emptyMessageId = `${inputId}-empty`
+          const isEmpty = answer.trim() === ""
           const inputLabel = getInputAriaLabel(label)
 
           return (
@@ -225,14 +238,15 @@ const QuestionEditorAnswers = () => {
                     id={inputId}
                     data-testid={`answer-input-${i}`}
                     aria-labelledby={labelId}
+                    data-field-message={isEmpty ? emptyMessageId : undefined}
                     className="peer min-h-11 min-w-11 w-full rounded-lg border-0 bg-transparent p-0 font-semibold text-answer-text placeholder:text-answer-text/80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
                     placeholder={inputPlaceholder}
                     value={answer}
                     onChange={(e) => updateAnswer(i, e.target.value)}
                   />
-                  {/* Editor feedback owns the accessible description. */}
-                  {answer.trim() === "" && (
-                    <p aria-hidden="true" className="hidden text-sm font-medium text-answer-text peer-aria-invalid:block">
+                  {/* Shown and linked once the editor marks the field as invalid. */}
+                  {isEmpty && (
+                    <p id={emptyMessageId} className="hidden text-sm font-medium text-answer-text peer-aria-invalid:block">
                       {t("errors:quizz.answerEmpty")}
                     </p>
                   )}
@@ -245,6 +259,7 @@ const QuestionEditorAnswers = () => {
                     aria-pressed={isSelected}
                     aria-label={t("quizz:markAnswerCorrectLabel", { label })}
                     aria-describedby={solutionHint ? solutionHintId : undefined}
+                    data-field-message={solutionHint ? solutionHintId : undefined}
                     className="flex size-11 shrink-0 items-center justify-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)] disabled:opacity-40"
                   >
                     <span
@@ -275,15 +290,6 @@ const QuestionEditorAnswers = () => {
         })}
       </div>
 
-      {solutionHint && (
-        <p
-          id={solutionHintId}
-          role="status"
-          className="mt-2 w-fit rounded-lg bg-status-pending-bg px-3 py-1.5 text-sm font-medium text-status-pending-text"
-        >
-          {t(solutionHint)}
-        </p>
-      )}
     </div>
   )
 }

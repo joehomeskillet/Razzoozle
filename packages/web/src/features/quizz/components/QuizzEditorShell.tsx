@@ -389,6 +389,8 @@ const QuizzEditorShell = ({ openDraft, ...props }: QuizzEditorShellProps) => {
       control = byPlaceholder(placeholder) ?? (field === "chunks"
         ? labelled(t("quizz:sentenceBuilder.addChunk"))
         : byPlaceholder("quizz:sequencing.newItemPlaceholder"))
+    } else if (field === "media") {
+      control = byTestId("media-url-input") ?? byTestId("media-upload")
     } else {
       control = labelled(label)
     }
@@ -396,9 +398,20 @@ const QuizzEditorShell = ({ openDraft, ...props }: QuizzEditorShellProps) => {
     if (!control) return
     const previousInvalid = control.getAttribute("aria-invalid")
     const previousDescription = control.getAttribute("aria-describedby")
+    // A message at the field is the only one; the line above the question is for the rest.
+    const fieldMessageId = control.getAttribute("data-field-message")
+    const alreadyReported = previousInvalid === "true"
+    const summary = document.getElementById(issueId)
+    if (summary) summary.hidden = alreadyReported || !!fieldMessageId
+    const focus = window.requestAnimationFrame(() => {
+      if (fieldMessageId) document.getElementById(fieldMessageId)?.scrollIntoView?.({ block: "nearest" })
+      control.focus()
+    })
+    if (alreadyReported) return () => window.cancelAnimationFrame(focus)
+
     control.setAttribute("aria-invalid", "true")
-    control.setAttribute("aria-describedby", [previousDescription, issueId].filter(Boolean).join(" "))
-    const focus = window.requestAnimationFrame(() => control.focus())
+    const descriptions = new Set(previousDescription?.split(" ")).add(fieldMessageId ?? issueId)
+    control.setAttribute("aria-describedby", [...descriptions].join(" "))
     return () => {
       window.cancelAnimationFrame(focus)
       if (previousInvalid === null) control.removeAttribute("aria-invalid")

@@ -511,7 +511,12 @@ it("requires an explicit answer on a new question and after removing its marked 
   expect(mark("A")["aria-pressed"]).toBe(false)
   expect(hasText("errors:quizz.noSolution")).toBe(true)
   act(pressSave)
-  expect(hasText("Slide 1: errors:quizz.noSolution")).toBe(true)
+  const messages = descendants(container).filter((node) =>
+    String(Reflect.get(node, "textContent")).endsWith("errors:quizz.noSolution") && node.tagName === "P" && !Reflect.get(node, "hidden"))
+  expect(messages.map((node) => Reflect.get(node, "textContent"))).toEqual(["errors:quizz.noSolution"])
+  const first = descendants(container).find((node) => node.getAttribute("aria-label") === "quizz:markAnswerCorrectLabel A")!
+  expect(first.getAttribute("aria-invalid")).toBe("true")
+  expect(first.getAttribute("aria-describedby")).toBe(messages[0].getAttribute("id"))
   expect(io.toast.error).not.toHaveBeenCalled()
   expect(sent(EVENTS.QUIZZ.SAVE)).toEqual([])
 
@@ -934,7 +939,7 @@ it.each([
   expect(answer.getAttribute("aria-invalid")).toBe("true")
   expect(title.getAttribute("aria-invalid")).toBeNull()
   const description = document.getElementById(answer.getAttribute("aria-describedby")!)
-  expect(description?.textContent).toBe("Slide 1: errors:quizz.answerEmpty")
+  expect(description?.textContent).toBe("errors:quizz.answerEmpty")
   await vi.waitFor(() => expect(document.activeElement).toBe(answer))
   expect(answer.getAttribute("aria-labelledby")).toBe(label.getAttribute("id"))
 })

@@ -145,6 +145,7 @@ export const QuestionEditorMediaView = ({
         <MediaEmptyCard
           mediaUrl={mediaUrl}
           urlError={draft?.error}
+          imageRequired={currentQuestion.type === "drop-pin"}
           urlInputRef={urlInputRef}
           isManager={isManager}
           busy={busy}

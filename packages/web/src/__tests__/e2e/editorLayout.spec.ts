@@ -769,6 +769,73 @@ for (const { name, questions, error } of errorCases) {
   })
 }
 
+const fieldCases = [
+  {
+    name: "missing solution",
+    question: { ...choice, answers: ["Leise", "Laut", "Dumpf", "Hell"], solutions: [] },
+    message: "Markiere eine Antwort als richtig.",
+    field: (page: Page) => page.getByRole("button", { name: /Antwort A .*richtig/ }),
+    fix: (page: Page) => page.getByRole("button", { name: /Antwort B .*richtig/ }).click(),
+  },
+  {
+    name: "blank line",
+    question: { ...choice, type: "brainstorm", answers: ["Leise", ""], solutions: [] },
+    message: "Eine Antwort darf nicht leer sein",
+    field: (page: Page) => page.getByTestId("answer-input-1"),
+    fix: (page: Page) => page.getByTestId("answer-input-1").fill("Laut"),
+  },
+  {
+    name: "missing picture",
+    question: { ...dropPin, media: undefined },
+    message: "Bild erforderlich",
+    field: (page: Page) => page.getByTestId("media-url-input"),
+    fix: async (page: Page) => {
+      await page.getByTestId("media-url-input").fill(`${FIXTURE_URL}star.svg`)
+    },
+  },
+  {
+    name: "wrong step",
+    question: slider,
+    message: "Die Schrittweite muss grösser als 0 sein",
+    field: (page: Page) => configAside(page).getByLabel("Schritt", { exact: true }),
+    fix: (page: Page) => configAside(page).getByLabel("Schritt", { exact: true }).fill("5"),
+  },
+]
+
+for (const { name, question, message, field, fix } of fieldCases) {
+  for (const viewport of tablets) {
+    const size = `${viewport.width}x${viewport.height}`
+    test(`saving with a ${name} shows one message at the focused field at ${size}`, async ({ page }) => {
+      await openFixture(page, viewport, "renderShell", { subject: TITLE, questions: [question] })
+      await saveButton(page).click()
+      const control = field(page)
+      await expect(control).toBeFocused()
+      await shoot(page, `field-${name.replaceAll(" ", "-")}-${size}`)
+      await expect(control).toHaveAttribute("aria-invalid", "true")
+      await expect(control).toHaveAccessibleDescription(message)
+      const shown = page.getByText(message).filter({ visible: true })
+      await expect(shown).toHaveCount(1)
+      await expect(shown).toBeInViewport({ ratio: 1 })
+      await expect(control).toBeInViewport({ ratio: 1 })
+
+      await fix(page)
+      await expect(shown).toHaveCount(0)
+      await expect(control).not.toHaveAttribute("aria-invalid", "true")
+    })
+  }
+}
+
+test("a drop-pin question with a video leads to the upload button", async ({ page }) => {
+  await openFixture(page, { width: 390, height: 844 }, "renderShell", {
+    subject: TITLE, questions: [{ ...dropPin, media: { type: "video", url: `${FIXTURE_URL}clip.mp4` } }],
+  })
+  await saveButton(page).click()
+  const upload = page.getByTestId("media-upload")
+  await expect(upload).toBeFocused()
+  await expect(upload).toHaveAccessibleDescription("Folie 1: Bild erforderlich")
+  await expect(page.getByText("Bild erforderlich").filter({ visible: true })).toHaveCount(1)
+})
+
 test("a mistake found while leaving is focused once the dialog is gone", async ({ page }) => {
   await openFixture(page, { width: 390, height: 844 }, "renderShell", { subject: TITLE, questions: [choice] })
   await quizTitle(page).fill("")
