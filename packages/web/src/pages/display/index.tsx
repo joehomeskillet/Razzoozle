@@ -111,7 +111,7 @@ const DisplayRegisterPage = () => {
   return (
     <div className="flex h-full w-full flex-col items-center gap-[3vh] px-[5vw] py-[2vh] text-center">
       <header className="relative min-h-11 w-full shrink-0 px-[max(3.5rem,7vh)]">
-        <h1 id="display-pairing-title" className="mx-auto flex h-20 max-h-[12vh] w-full max-w-md items-center justify-center text-[min(6vh,5vw)] leading-none font-extrabold tracking-tight *:overflow-visible *:whitespace-normal *:wrap-anywhere md:text-4xl">
+        <h1 id="display-pairing-title" className="mx-auto flex w-full max-w-md items-center justify-center text-[6vh] leading-tight font-extrabold tracking-tight max-sm:text-[min(6vh,9vw)] *:overflow-visible *:whitespace-normal *:wrap-anywhere [&>.brand-word]:h-20 [&>.brand-word]:max-h-[12vh] [&>img]:max-h-[12vh]">
           <Brand theme={theme} />
         </h1>
         <button
@@ -119,7 +119,7 @@ const DisplayRegisterPage = () => {
           onClick={toggleFullscreen}
           title={t("display:fullscreen", { defaultValue: "Vollbild" })}
           aria-label={t("display:fullscreen", { defaultValue: "Vollbild" })}
-          className="absolute top-0 right-0 flex min-h-11 min-w-11 items-center justify-center rounded-md bg-field-ink/5 p-[1.4vh] text-field-ink ring-1 ring-hairline transition-colors duration-150 hover:bg-field-ink/10 not-supports-[color:color-mix(in_oklab,black,white)]:bg-surface-2 not-supports-[color:color-mix(in_oklab,black,white)]:hover:bg-surface-3 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-field-ink"
+          className="absolute top-0 right-0 flex min-h-11 min-w-11 items-center justify-center rounded-md bg-surface-2 p-[1.4vh] text-field-ink ring-1 ring-hairline transition-colors duration-150 hover:bg-surface-3 supports-[color:color-mix(in_oklab,black,white)]:bg-field-ink/5 supports-[color:color-mix(in_oklab,black,white)]:hover:bg-field-ink/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-field-ink"
         >
           <Maximize className="h-[3vh] w-[3vh]" />
         </button>

@@ -118,8 +118,8 @@ test.beforeAll(async () => {
                 applyTheme(theme)
               }
               useManagerStore.setState({
-                gameId: "game-1", inviteCode: "123456", players,
-                status: { name: "SHOW_ROOM", data: { text: "game:waitingForPlayers", inviteCode: "123456" } },
+                gameId: "game-1", inviteCode: "123450", players,
+                status: { name: "SHOW_ROOM", data: { text: "game:waitingForPlayers", inviteCode: "123450" } },
               })
               usePlayerStore.setState({ gameId: "game-1", player: { username: "Lena", points: 0, avatar } })
               createRoot(document.getElementById("root")).render(component
@@ -157,6 +157,7 @@ const BEAMER = "/display/play?gameId=game-1"
 const PHONE = { width: 375, height: 667 }
 const PHONES = [PHONE, { width: 390, height: 844 }, { width: 440, height: 956 }]
 const TABLET = { width: 820, height: 1180 }
+const SHORT_DISPLAY = { width: 1024, height: 500 }
 const LAPTOP = { width: 1366, height: 768 }
 const FULL_HD = { width: 1920, height: 1080 }
 const sizeOf = ({ width, height }: Viewport) => `${width}x${height}`
@@ -228,20 +229,90 @@ const lobbyParts = (page: Page, count: number) => ({
   avatars: page.locator('[data-testid^="roster-card-"]'),
 })
 
-for (const viewport of [...PHONES, TABLET]) {
+for (const viewport of [...PHONES, TABLET, SHORT_DISPLAY]) {
   test(`paired display roster is reachable at ${sizeOf(viewport)}`, async ({ page }) => {
-    await openPage(page, viewport, { path: BEAMER, players: players(10) })
-    const { avatars, qr } = lobbyParts(page, 10)
-    const last = page.getByTestId("roster-card-player-9")
-    await expect(avatars).toHaveCount(10)
+    const count = viewport === SHORT_DISPLAY ? 20 : 10
+    await openPage(page, viewport, { path: BEAMER, players: players(count) })
+    const { avatars, qr } = lobbyParts(page, count)
+    const last = avatars.last()
+    await expect(avatars).toHaveCount(count)
     await expect(qr.locator("svg:not([aria-hidden])")).toBeInViewport({ ratio: 1 })
-    await expect(qr.locator("xpath=ancestor::section[1]")).toHaveCSS("scrollbar-width", "thin")
+    const scroller = qr.locator("xpath=ancestor::section[1]")
+    await expect(scroller).toHaveCSS("scrollbar-width", "thin")
     await shoot(page, `lobby-beamer-${sizeOf(viewport)}`)
     if (viewport === PHONE) await expect(last).not.toBeInViewport()
+    if (viewport === SHORT_DISPLAY) {
+      await expect(scroller).toHaveCSS("overflow-y", "auto")
+      await expect(avatars.nth(11)).not.toBeInViewport({ ratio: 1 })
+    }
     await qr.hover()
     await page.mouse.wheel(0, viewport.height)
     await expect(last).toBeInViewport({ ratio: 1 })
+    if (viewport === SHORT_DISPLAY) await expect(avatars.nth(11)).toBeInViewport({ ratio: 1 })
     await shoot(page, `lobby-beamer-ende-${sizeOf(viewport)}`)
+    if (viewport === SHORT_DISPLAY) {
+      await page.evaluate(async () => {
+        if (document.fullscreenElement) await document.exitFullscreen()
+      })
+      await page.setViewportSize({ ...viewport, height: 720 })
+      await expect(scroller).toHaveCSS("overflow-y", "visible")
+      await page.setViewportSize(viewport)
+      await expect(scroller).toHaveCSS("overflow-y", "auto")
+    }
+  })
+}
+
+test("phone lobby uses a slashed zero in its PIN", async ({ page }) => {
+  await openPage(page, PHONE, { path: HOST })
+  const pin = page.getByTestId("game-pin")
+  await expect(pin).toHaveText("123450")
+  await expect(pin).toHaveCSS("font-variant-numeric", "tabular-nums slashed-zero")
+})
+
+test("phone roster shows both parts of similar names before removal", async ({ page }) => {
+  const similarNames = ["Spielerin Nord", "Spielerin Süd"]
+  const roster = players(2).map((player, index) => ({ ...player, username: similarNames[index] }))
+  await openPage(page, PHONE, { path: HOST, players: roster })
+  for (const name of similarNames) {
+    const label = page.getByRole("button", { name: deManager.kickPlayer.aria.replace("{{name}}", name) })
+      .getByText(name, { exact: true })
+    await label.scrollIntoViewIfNeeded()
+    await expect(label).toBeInViewport({ ratio: 1 })
+    const lines = await label.evaluate((el) => {
+      const range = document.createRange()
+      range.selectNodeContents(el)
+      const label = el.getBoundingClientRect()
+      return Array.from(range.getClientRects(), (line) =>
+        line.left >= label.left && line.right <= label.right && line.top >= label.top && line.bottom <= label.bottom,
+      )
+    })
+    expect(lines).toEqual([true, true])
+  }
+  await shoot(page, "lobby-namenszeilen-375x667")
+})
+
+for (const legacy of [false, true]) {
+  test(`landscape QR dialog fits at 800x360 ${legacy ? "without" : "with"} dvh`, async ({ page }) => {
+    await openPage(page, { width: 800, height: 360 }, { path: HOST })
+    if (legacy) {
+      // Chrome 100 discards width declarations with dvh. Leave the shipped vh rules intact.
+      await page.evaluate(() => {
+        function discardDvhWidth(rules: CSSRuleList) {
+          for (const rule of rules) {
+            if (rule instanceof CSSStyleRule && rule.style.width.includes("dvh")) {
+              rule.style.removeProperty("width")
+            }
+            if (rule instanceof CSSGroupingRule) discardDvhWidth(rule.cssRules)
+          }
+        }
+        for (const sheet of document.styleSheets) discardDvhWidth(sheet.cssRules)
+      })
+    }
+    await page.getByRole("button", { name: deGame.enlargeQr }).click()
+    const dialog = page.getByRole("alertdialog")
+    await expect(dialog.locator("svg:not([aria-hidden])")).toBeInViewport({ ratio: 1 })
+    await expect(dialog).toBeInViewport({ ratio: 1 })
+    await shoot(page, `lobby-qr-800x360-${legacy ? "vh" : "dvh"}`)
   })
 }
 

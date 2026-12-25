@@ -21,7 +21,10 @@ import QRCode from "@razzoozle/web/components/QRCode"
 import { useEffect, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 
-// Used from lg when the join area has no extra team rows.
+// Low stages leave too little space below the bottom row's 92% centres.
+const SHORT_STAGE_QUERY = "(max-height: 719px)"
+
+// Used from lg when the stage and join area leave room for floating cards.
 const LOBBY_SLOTS = [
   { top: "22%", left: "8%" }, { top: "39%", left: "12%" }, { top: "54%", left: "7%" }, { top: "70%", left: "13%" }, { top: "86%", left: "9%" },
   { top: "22%", left: "92%" }, { top: "39%", left: "88%" }, { top: "54%", left: "93%" }, { top: "70%", left: "87%" }, { top: "86%", left: "91%" },
@@ -68,6 +71,9 @@ const Room = ({ data, controls = true }: Props) => {
   const { players, totalPlayers } = useManagerStore()
   const [playerList, setPlayerList] = useState<Player[]>(players)
   const [qrOpen, setQrOpen] = useState(false)
+  const [shortStage, setShortStage] = useState(
+    () => typeof window !== "undefined" && !!window.matchMedia?.(SHORT_STAGE_QUERY).matches,
+  )
   // Single shared kick dialog — the targeted player. Mounting one
   // dialog subtree instead of one per roster card keeps a ~200-player lobby light.
   const [kickTarget, setKickTarget] = useState<Player | null>(null)
@@ -79,6 +85,15 @@ const Room = ({ data, controls = true }: Props) => {
   const { t } = useTranslation()
   const { theme } = useThemeStore()
   const reveal = useReveal()
+
+  useEffect(() => {
+    const media = window.matchMedia?.(SHORT_STAGE_QUERY)
+    if (!media) return
+    const update = () => setShortStage(media.matches)
+    update()
+    media.addEventListener("change", update)
+    return () => media.removeEventListener("change", update)
+  }, [])
 
   // Re-seed the local roster from the store snapshot. NEW_PLAYER mutates
   // `playerList` directly (so single joins still animate in one-by-one), but on a
@@ -158,13 +173,13 @@ const Room = ({ data, controls = true }: Props) => {
   const showTeamControls =
     controls &&
     (playerList.some((p) => Boolean(p.teamId)) || teamsUnbalanced)
-  const useRosterGrid = teamsUnbalanced || showTeamControls
+  const useRosterGrid = shortStage || teamsUnbalanced || showTeamControls
   const displayedTotalPlayers = totalPlayers ?? snapshotTotal ?? playerList.length
 
   return (
-    // min-h-0 and safe: a lobby taller than the screen starts at its top and scrolls.
+    // Auto margins centre a short lobby and keep the top reachable on overflow.
     <section className={clsx(
-      "console-scroll relative mx-auto flex min-h-0 w-full max-w-7xl flex-1 flex-col items-center justify-center-safe px-2",
+      "console-scroll relative mx-auto flex min-h-0 w-full max-w-7xl flex-1 flex-col items-center px-2 before:mt-auto after:mb-auto",
       !controls && (useRosterGrid ? "overflow-y-auto" : "max-lg:overflow-y-auto"),
     )}>
       <h1 className="mb-3 flex h-20 w-full max-w-lg shrink-0 items-center justify-center text-3xl font-extrabold text-field-ink select-none max-sm:mb-2 max-sm:h-10 md:h-24">
@@ -190,7 +205,7 @@ const Room = ({ data, controls = true }: Props) => {
                 data-testid="game-pin"
                 data-invite-code={inviteCode}
                 data-join-url={buildJoinUrl(inviteCode, webUrl)}
-                className="text-5xl font-extrabold tabular-nums lg:text-[clamp(3rem,9vh,7rem)]"
+                className="text-5xl font-extrabold tabular-nums slashed-zero lg:text-[clamp(3rem,9vh,7rem)]"
               >
                 {inviteCode}
               </p>
@@ -298,10 +313,10 @@ const Room = ({ data, controls = true }: Props) => {
         </h2>
       )}
 
-      {/* Extra team rows need the space above the QR, so keep the roster in flow. */}
+      {/* Short stages and extra team rows need the roster in flow below the QR. */}
       <div className={clsx(
         "pointer-events-none grid w-full shrink-0 grid-cols-3 gap-3 pb-4 sm:grid-cols-5",
-        useRosterGrid ? "lg:grid-cols-10" : "lg:absolute lg:inset-y-0 lg:left-1/2 lg:z-0 lg:block lg:w-screen lg:-translate-x-1/2 lg:pb-0",
+        useRosterGrid ? "lg:grid-cols-10" : "lg:absolute lg:inset-y-0 lg:left-[calc(50%_-_50vw)] lg:z-0 lg:block lg:w-screen lg:pb-0",
       )}>
         <AnimatePresence initial={false}>
           {playerList.map((player) => {
@@ -315,7 +330,10 @@ const Room = ({ data, controls = true }: Props) => {
                     <span className={`absolute -right-0.5 -bottom-0.5 size-4 rounded-full ${teamDot(player.teamId)} ring-2 ring-white`} aria-hidden />
                   )}
                 </span>
-                <span className="max-w-full truncate text-lg font-bold text-[color:var(--color-field-ink)] drop-shadow-sm lg:max-w-28">
+                <span className={clsx(
+                  "max-w-full text-center text-lg font-bold text-field-ink drop-shadow-sm lg:max-w-28",
+                  useRosterGrid ? "line-clamp-2 wrap-anywhere" : "max-lg:line-clamp-2 max-lg:wrap-anywhere lg:truncate",
+                )}>
                   {player.username}
                 </span>
               </>

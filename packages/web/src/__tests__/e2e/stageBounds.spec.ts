@@ -1103,7 +1103,7 @@ for (const viewport of STAGE_VIEWPORTS) {
     await shoot(page, `ag02/lobby-${size}`)
 
     for (const part of [
-      page.getByAltText("Razzoozle"),
+      page.getByRole("img", { name: "Razzoozle" }),
       page.getByTestId("game-pin"),
       counter,
       qr,
