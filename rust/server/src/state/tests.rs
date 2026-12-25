@@ -718,52 +718,111 @@ async fn idle_deadlines_start_when_the_last_player_disconnects() {
     assert!(registry.get_game_by_id(&game_id).is_none());
 }
 
-#[tokio::test]
-async fn pyramid_disconnect_of_last_pending_player_reveals_question() {
-    for lobby_hard_remove in [false, true] {
-        let quiz = test_quiz();
-        let mut registry = GameRegistry::new(&None, quiz.clone()).await;
-        seed_quiz(&mut registry, "test-quiz", quiz);
-        let (game_id, _, _) = registry
-            .create_game(
-                "manager-socket".into(),
-                Some("test-quiz".into()),
-                "manager-client".into(),
-                None,
-                false,
-                serde_json::json!({"enabled": false}),
-                None,
-            )
-            .unwrap();
-        let game_ref = registry.get_game_by_id(&game_id).unwrap();
-        let abort = {
-            let mut game = game_ref.lock().unwrap();
-            game.selected_modes.experience_mode = Some(ExperienceMode::PyramidClimb);
-            for name in ["ada", "ben"] {
-                game.add_player(format!("{name}-socket"), name.into(), name.into(), None)
-                    .unwrap();
-            }
-            for player in &mut game.players {
-                player.team_id = Some("red".into());
-            }
-            game.engine.start().unwrap();
-            game.engine.show_question(0).unwrap();
-            game.engine.open_answers().unwrap();
-            game.engine
-                .record_answer("ada", Some(1), None, None)
+async fn pyramid_round_with_pending_player() -> (GameRegistry, String, Arc<tokio::sync::Notify>) {
+    let quiz = test_quiz();
+    let mut registry = GameRegistry::new(&None, quiz.clone()).await;
+    seed_quiz(&mut registry, "test-quiz", quiz);
+    let (game_id, _, _) = registry
+        .create_game(
+            "manager-socket".into(),
+            Some("test-quiz".into()),
+            "manager-client".into(),
+            None,
+            false,
+            serde_json::json!({"enabled": false}),
+            None,
+        )
+        .unwrap();
+    let game_ref = registry.get_game_by_id(&game_id).unwrap();
+    let abort = {
+        let mut game = game_ref.lock().unwrap();
+        game.selected_modes.experience_mode = Some(ExperienceMode::PyramidClimb);
+        for name in ["ada", "ben"] {
+            game.add_player(format!("{name}-socket"), name.into(), name.into(), None)
                 .unwrap();
-            game.pyramid_confidence_votes
-                .insert("ada".into(), (PyramidConfidenceLevel::High, 0));
-            game.arm_abort()
-        };
+        }
+        for player in &mut game.players {
+            player.team_id = Some("red".into());
+        }
+        game.engine.start().unwrap();
+        game.engine.show_question(0).unwrap();
+        game.engine.open_answers().unwrap();
+        game.engine
+            .record_answer("ada", Some(1), None, None)
+            .unwrap();
+        game.pyramid_confidence_votes
+            .insert("ada".into(), (PyramidConfidenceLevel::High, 0));
+        game.arm_abort()
+    };
+    registry.index_player_socket("ben-socket".into(), game_id.clone());
+    (registry, game_id, abort)
+}
 
+#[tokio::test(start_paused = true)]
+async fn pyramid_last_pending_player_leaves_or_disconnects() {
+    use std::time::Duration;
+
+    for intentional_leave in [false, true] {
+        let (mut registry, _, abort) = pyramid_round_with_pending_player().await;
         assert!(registry
-            .mark_player_disconnected("ben-socket", lobby_hard_remove)
+            .mark_player_disconnected("ben-socket", intentional_leave)
             .is_some());
-        tokio::time::timeout(std::time::Duration::ZERO, abort.notified())
+        if !intentional_leave {
+            assert!(
+                tokio::time::timeout(Duration::from_secs(2), abort.notified())
+                    .await
+                    .is_err(),
+                "transport disconnect must leave time to reconnect"
+            );
+        }
+        let remaining = if intentional_leave {
+            Duration::ZERO
+        } else {
+            Duration::from_secs(2)
+        };
+        tokio::time::timeout(remaining, abort.notified())
             .await
-            .expect("the last pending player leaving should trigger an early reveal");
+            .expect("the last pending player leaving should trigger a reveal");
     }
+}
+
+#[tokio::test(start_paused = true)]
+async fn pyramid_player_can_reconnect_during_transport_grace() {
+    use std::time::Duration;
+
+    let (mut registry, game_id, abort) = pyramid_round_with_pending_player().await;
+    registry
+        .mark_player_disconnected("ben-socket", false)
+        .unwrap();
+    {
+        let game_ref = registry.get_game_by_id(&game_id).unwrap();
+        let mut game = game_ref.lock().unwrap();
+        game.players[1].identifier_hash = Some("7".into());
+        game.resume_student_slot(7, "ben", "ben-new-socket")
+            .unwrap();
+    }
+    assert!(
+        tokio::time::timeout(Duration::from_secs(4), abort.notified())
+            .await
+            .is_err()
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn pyramid_transport_disconnect_does_not_reveal_a_later_round() {
+    use std::time::Duration;
+
+    let (mut registry, game_id, _) = pyramid_round_with_pending_player().await;
+    registry
+        .mark_player_disconnected("ben-socket", false)
+        .unwrap();
+    let game_ref = registry.get_game_by_id(&game_id).unwrap();
+    let next_abort = game_ref.lock().unwrap().arm_abort();
+    assert!(
+        tokio::time::timeout(Duration::from_secs(4), next_abort.notified())
+            .await
+            .is_err()
+    );
 }
 
 /// After a restart every slot is disconnected. A student who signs in from
@@ -2357,65 +2416,39 @@ async fn test_evict_running_abandoned_only_after_last_player_disconnects() {
 }
 
 #[tokio::test]
-async fn test_kick_player_cleans_socket_to_game_index() {
-    // W5-1: Verify that when a player is kicked, they are removed from
-    // registry.socket_to_game index (was leaking stale entries before fix #144).
-    let quiz = test_quiz();
-    let mut registry = GameRegistry::new(&None, quiz.clone()).await;
-    seed_quiz(&mut registry, "test-quiz", quiz);
+async fn test_pyramid_kick_player_reveals_and_cleans_socket_to_game_index() {
+    use crate::socket::manager::players::remove_kicked_player;
+    use std::time::Duration;
 
-    let (game_id, _, _) = registry
-        .create_game(
-            "manager-socket".to_string(),
-            Some("test-quiz".to_string()),
-            "manager-client".to_string(),
-            None,
-            false,
-            serde_json::json!({"enabled": false, "clockSync": true}),
-            None,
-        )
-        .unwrap();
-
-    // Add a player to the game
-    let player_socket_id = "player-socket-1".to_string();
-    {
-        let game_ref = registry.get_game_by_id(&game_id).unwrap();
-        let mut game = game_ref.lock().unwrap();
-        game.add_player(
-            player_socket_id.clone(),
-            "player-client-1".to_string(),
-            "Alice".to_string(),
-            None,
-        )
-        .unwrap();
-    }
-
-    // Manually index the player socket (simulating what happens in the real join flow)
-    registry.index_player_socket(player_socket_id.clone(), game_id.clone());
-
+    let (mut registry, game_id, abort) = pyramid_round_with_pending_player().await;
+    let player_socket_id = "ben-socket";
     // Verify player is indexed in socket_to_game
     assert!(
-        registry.is_socket_indexed(&player_socket_id),
+        registry.is_socket_indexed(player_socket_id),
         "Player socket should be indexed after join"
     );
 
-    // Simulate the kick-handler cleanup: remove player from game, then deindex
+    // The kick handler removes the player under the game lock, then deindexes.
     {
         let game_ref = registry.get_game_by_id(&game_id).unwrap();
         let mut game = game_ref.lock().unwrap();
-        if let Some(pos) = game.players.iter().position(|p| p.id == player_socket_id) {
-            game.players.remove(pos);
-        }
+        assert_eq!(
+            remove_kicked_player(&mut game, player_socket_id).as_deref(),
+            Some("ben")
+        );
     }
 
     // This is the fix: deindex the player socket after removal (#144)
-    registry.deindex_player_socket(&player_socket_id);
+    registry.deindex_player_socket(player_socket_id);
 
     // Verify player is NO LONGER indexed in socket_to_game
     assert!(
-        !registry.is_socket_indexed(&player_socket_id),
+        !registry.is_socket_indexed(player_socket_id),
         "Player socket should NOT be indexed after kick and deindex (fix for #144)"
     );
+    tokio::time::timeout(Duration::ZERO, abort.notified())
+        .await
+        .expect("kicking the last pending player should trigger a reveal");
 }
 
 // ── #477: configurable per-game participant cap ──────────────────────────────
