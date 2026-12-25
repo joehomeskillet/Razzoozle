@@ -20,7 +20,7 @@ const h = vi.hoisted(() => ({
 }))
 
 vi.mock("@tanstack/react-router", () => ({
-  createFileRoute: () => (options: object) => options,
+  createFileRoute: () => (options: unknown) => ({ options }),
   useNavigate: () => vi.fn(),
   useParams: () => ({ gameId: "game-a" }),
   useSearch: () => ({ gameId: "game-a" }),
@@ -72,9 +72,10 @@ vi.mock("motion/react", async (original) => ({
   },
 }))
 
-import { SatelliteManagerPage } from "../$gameId"
+import { Route as SatelliteRoute } from "../$gameId"
 import { Route as DisplayPlayRoute } from "../../display/play"
-const DisplayPlayPage = (DisplayPlayRoute as unknown as { component: typeof SatelliteManagerPage }).component
+const SatelliteManagerPage = SatelliteRoute.options.component!
+const DisplayPlayPage = DisplayPlayRoute.options.component!
 
 type FakeNode = {
   tagName?: string

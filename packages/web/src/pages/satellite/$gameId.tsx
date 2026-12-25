@@ -35,7 +35,7 @@ const readPin = (): string | null =>
     ? null
     : new URLSearchParams(window.location.hash.slice(1)).get("pin")
 
-export function SatelliteManagerPage() {
+function SatelliteManagerPage() {
   const { gameId: gameIdParam } = useParams({ from: "/satellite/$gameId" })
   const navigate = useNavigate()
   const { socket } = useSocket()
