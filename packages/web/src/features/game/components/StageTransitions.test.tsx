@@ -161,7 +161,14 @@ it("reserves the banner's place from the start and flashes only the climber", as
   expect(JSON.parse(flash("Cy")!.getAttribute("data-animate")!)).toEqual({ opacity: [0, 0.25, 0] })
 
   act(() => vi.advanceTimersByTime(600))
-  expect(find(slot(), "role", "status")).toBeDefined()
+  const banner = find(slot(), "role", "status")!
+  // The class sets the plain tier colour first; an inline color-mix() gradient
+  // would leave old browsers without any background.
+  expect(banner.getAttribute("class")?.split(" ")).toContain("tier-banner")
+  const propsKey = Object.keys(banner).find((key) => key.startsWith("__reactProps$"))!
+  const { style } = Reflect.get(banner, propsKey) as { style: Record<string, string> }
+  expect(style["--banner"]).toMatch(/^var\(--tier-\w+\)$/)
+  expect(JSON.stringify(style)).not.toContain("color-mix(")
 })
 
 it.each(["choice", "sentence-builder", "sequencing"] as const)(

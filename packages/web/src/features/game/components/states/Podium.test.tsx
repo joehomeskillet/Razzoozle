@@ -3,6 +3,7 @@ import { act, StrictMode } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import type { ManagerStatusDataMap } from "@razzoozle/common/types/game/status"
 import type { DomElement } from "@razzoozle/web/experiences/shared/test-utils/dom-shim"
+import { dispatchCelebration } from "@razzoozle/web/experiences/shared/celebration/ConfettiAdapter"
 import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
 import { ACHIEVEMENT_META } from "@razzoozle/web/features/game/utils/achievements"
 import {
@@ -84,12 +85,17 @@ vi.mock("@razzoozle/web/features/game/utils/sfx", () => ({
 }))
 
 const audio = vi.hoisted(() => ({ play: vi.fn(), stop: vi.fn() }))
-vi.mock("@razzoozle/web/features/game/utils/useSfx", () => ({
-  useSfx: (url: string) => () => {
-    audio.play(url)
-    return audio.stop
-  },
-}))
+// Like the real hook, the function only changes with the clip.
+vi.mock("@razzoozle/web/features/game/utils/useSfx", async () => {
+  const { useCallback } = await import("react")
+  return {
+    useSfx: (url: string) =>
+      useCallback(() => {
+        audio.play(url)
+        return audio.stop
+      }, [url]),
+  }
+})
 
 type Finished = ManagerStatusDataMap["FINISHED"]
 
@@ -131,6 +137,31 @@ describe("Podium standings toggle", () => {
     } finally {
       motionPref.reduced = false
     }
+  })
+
+  // Fewer than three players skip the staged reveal: the last step comes at once.
+  const pair = { ...base, top: base.top.slice(0, 2) }
+  const showView = (terminalView: "recap_leaderboard" | "final_results") =>
+    act(async () => useManagerStore.setState({ terminalView }))
+
+  it("fires no confetti over the standings, nor later on the way back", async () => {
+    useManagerStore.setState({ terminalView: "recap_leaderboard" })
+    await mount(<Podium data={pair} />)
+    await showView("final_results")
+    expect(dispatchCelebration).not.toHaveBeenCalled()
+    expect(audio.play).not.toHaveBeenCalled()
+  })
+
+  it("clears running confetti when the host opens the standings", async () => {
+    await mount(<StrictMode><Podium data={pair} /></StrictMode>)
+    expect(dispatchCelebration).toHaveBeenCalledOnce()
+    const { signal } = vi.mocked(dispatchCelebration).mock.calls[0]![0]
+    expect(signal?.aborted).toBe(false)
+
+    await showView("recap_leaderboard")
+    expect(signal?.aborted).toBe(true)
+    await showView("final_results")
+    expect(dispatchCelebration).toHaveBeenCalledOnce()
   })
 
   it("pauses automatic medals for reduced motion and a hidden tab", async () => {

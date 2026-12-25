@@ -10,6 +10,11 @@ interface Props {
   total: number
   /** The countdown stands still: hold the ring where it is. */
   paused?: boolean
+  /**
+   * End of the countdown (Date.now() clock), if the caller has a fixed one. The
+   * ring then runs on the exact time left instead of the rounded `seconds`.
+   */
+  endsAt?: number
   /** Size of the SVG square in pixels or as a CSS length. Defaults to 88 px. */
   size?: number | string
   /** Extra classes for the wrapping element (e.g. responsive sizing). */
@@ -54,7 +59,7 @@ const RESYNC_SECONDS = 0.5
  * Theme-agnostic: the foreground uses `var(--color-accent)` over a translucent
  * white track, so it reads correctly on the flat cream theme.
  */
-const CircularTimer = ({ seconds, total, paused = false, size = 88, className }: Props) => {
+const CircularTimer = ({ seconds, total, paused = false, endsAt, size = 88, className }: Props) => {
   const { t } = useTranslation()
   // Keep the countdown visible even if an updated tick arrives before the total.
   // Clamp the ring separately to keep its offset in range.
@@ -81,6 +86,10 @@ const CircularTimer = ({ seconds, total, paused = false, size = 88, className }:
 
   useEffect(() => {
     const now = performance.now()
+    const secondsLeft =
+      endsAt === undefined
+        ? safeSeconds
+        : Math.max(0, (endsAt - Date.now()) / 1000)
     const sweep = sweepRef.current
     if (paused && fraction > 0) {
       sweep?.animation.pause()
@@ -92,7 +101,7 @@ const CircularTimer = ({ seconds, total, paused = false, size = 88, className }:
       sweep &&
       !reduced &&
       sweep.total === safeTotal &&
-      Math.abs((sweep.endsAt - now) / 1000 - safeSeconds) <= RESYNC_SECONDS
+      Math.abs((sweep.endsAt - now) / 1000 - secondsLeft) <= RESYNC_SECONDS
     ) {
       return
     }
@@ -102,16 +111,17 @@ const CircularTimer = ({ seconds, total, paused = false, size = 88, className }:
     const ring = ringRef.current
     if (reduced || fraction === 0 || typeof ring?.animate !== "function") return
 
-    const duration = safeSeconds * 1000
+    const duration = secondsLeft * 1000
+    const from = CIRCUMFERENCE * (1 - Math.min(1, secondsLeft / safeTotal))
     sweepRef.current = {
       animation: ring.animate(
-        [{ strokeDashoffset: dashOffset }, { strokeDashoffset: CIRCUMFERENCE }],
+        [{ strokeDashoffset: from }, { strokeDashoffset: CIRCUMFERENCE }],
         { duration, fill: "forwards" },
       ),
       total: safeTotal,
       endsAt: now + duration,
     }
-  }, [safeSeconds, safeTotal, fraction, dashOffset, reduced, paused])
+  }, [safeSeconds, safeTotal, fraction, reduced, paused, endsAt])
 
   useEffect(
     () => () => {

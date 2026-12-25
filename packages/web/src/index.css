@@ -37,6 +37,7 @@
   --font-display: "Rubik Variable", sans-serif;
 
   /* One-shot UI motion. Keyframes, because Chrome 100 and iOS 16 have no @starting-style. */
+  --animate-screen-in: overlay-in 200ms var(--ease-console);
   --animate-sheet-in: sheet-in 240ms cubic-bezier(0.16, 1, 0.3, 1);
   --animate-timer-tick: timer-tick 200ms cubic-bezier(0.16, 1, 0.3, 1);
   /* The element sets the duration. */
@@ -345,6 +346,15 @@
   .console-shell {
     --danger-hover: color-mix(in srgb, var(--status-offline-bg), var(--status-offline-text) 6%);
     --danger-pressed: color-mix(in srgb, var(--status-offline-bg), var(--status-offline-text) 12%);
+  }
+}
+
+/* Round banner of the ranking: the plain tier colour carries the text where
+   color-mix() is missing (Chrome 100, iOS 16.0). */
+.tier-banner { background-color: var(--banner); }
+@supports (color: color-mix(in srgb, black, white)) {
+  .tier-banner {
+    background-image: linear-gradient(to right, var(--banner), color-mix(in srgb, var(--banner), black var(--banner-shade)));
   }
 }
 

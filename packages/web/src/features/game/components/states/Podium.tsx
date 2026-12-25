@@ -121,24 +121,36 @@ const usePodiumAnimation = (
       ? PODIUM_REVEAL_STEPS
       : deriveApparitionFromElapsed(timeline?.elapsedMs ?? 0)
 
+  // Sound, haptics and confetti of a step. Each plays once and only while the
+  // podium is in view: the overall ranking covers it, cancels what still runs
+  // and does not bring it back. The confetti is a one-shot burst of the shared
+  // celebration adapter ("game-win", issue 918).
   const lastCue = useRef(0)
   const play = useSfx(useSoundUrl(podiumSlots[apparition - 1] ?? "podiumThree"), 0.1)
   useEffect(() => {
     if (apparition <= lastCue.current) return
     let cancelled = false
     let stop: (() => void) | undefined
+    const confetti = new AbortController()
     queueMicrotask(() => {
       if (cancelled) return
       lastCue.current = apparition
       if (document.hidden || showStandings) return
       if (apparition === PODIUM_REVEAL_STEPS) hapticWin()
+      if (shouldFireGameWinCelebration(apparition, reduced)) {
+        void dispatchCelebration(
+          { id: "podium-game-win", kind: "game-win", signal: confetti.signal },
+          reduced,
+        )
+      }
       stop = play()
     })
     return () => {
       cancelled = true
+      confetti.abort()
       stop?.()
     }
-  }, [apparition, showStandings, play])
+  }, [apparition, showStandings, play, reduced])
   return apparition
 }
 
@@ -507,23 +519,6 @@ const Podium = ({
   useEffect(() => {
     if (showStandings) setRevisited(true)
   }, [showStandings])
-
-  // Game-win confetti (issue 918: raised from the generic "award-reveal"
-  // placeholder to the semantic "game-win" kind — see ConfettiAdapter.ts,
-  // additive mapping, same fireFullScreenBurst visual). Fires once via the
-  // shared celebration adapter instead of mounting a persistent
-  // react-confetti canvas. `apparition` only ever rises to 4 and stays
-  // there, so this effect runs exactly once.
-  useEffect(() => {
-    if (shouldFireGameWinCelebration(apparition, reveal.reduced)) {
-      const controller = new AbortController()
-      void dispatchCelebration(
-        { id: "podium-game-win", kind: "game-win", signal: controller.signal },
-        reveal.reduced,
-      )
-      return () => controller.abort()
-    }
-  }, [apparition, reveal.reduced])
 
   // Lifecycle rise distance — the podium blocks lift up from below as each
   // tier reveals. Opacity-only when reduced (reveal.item handles the guard).

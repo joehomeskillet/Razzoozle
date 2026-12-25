@@ -90,6 +90,18 @@ it("holds the ring while paused and starts again from the time left", () => {
   expect(sweep(1).options).toMatchObject({ duration: 5000 })
 })
 
+it("resumes at the exact time left when the caller knows the end", () => {
+  const endsAt = Date.now() + 5000
+  render(<CircularTimer seconds={5} total={10} endsAt={endsAt} />)
+  vi.advanceTimersByTime(400)
+  render(<CircularTimer seconds={5} total={10} endsAt={endsAt} paused />)
+  vi.advanceTimersByTime(300)
+
+  render(<CircularTimer seconds={5} total={10} endsAt={endsAt} />)
+  expect(sweep(1).from).toBeCloseTo(0.57)
+  expect(sweep(1).options).toMatchObject({ duration: 4300 })
+})
+
 it("does not start a run while paused", () => {
   render(<CircularTimer seconds={5} total={10} paused />)
   expect(animate).not.toHaveBeenCalled()

@@ -14,24 +14,20 @@ import {
 } from "@razzoozle/web/features/game/utils/achievements"
 import type { AchievementTier } from "@razzoozle/web/features/game/utils/achievements"
 import { AnimatePresence, motion, useReducedMotion } from "motion/react"
-import { useEffect, useMemo, useState } from "react"
+import { type CSSProperties, useEffect, useMemo, useState } from "react"
 import { useTranslation } from "react-i18next"
 
 interface Props {
   data: ManagerStatusDataMap["SHOW_LEADERBOARD"]
 }
 
-// Tokenized tier banner gradient — built from the frozen --tier-* CSS vars so a
-// skeleton can re-color leaderboard banners. Defaults match the prior palette.
-const TIER_GRADIENT_VAR: Record<AchievementTier, string> = {
-  bronze:
-    "linear-gradient(to right, var(--tier-bronze), color-mix(in srgb, var(--tier-bronze), black 18%))",
-  silver:
-    "linear-gradient(to right, var(--tier-silver), color-mix(in srgb, var(--tier-silver), black 18%))",
-  gold:
-    "linear-gradient(to right, var(--tier-gold), color-mix(in srgb, var(--tier-gold), black 12%))",
-  diamant:
-    "linear-gradient(to right, var(--tier-diamant), color-mix(in srgb, var(--tier-diamant), black 12%))",
+// Tier banner colours for .tier-banner (index.css) — built from the frozen
+// --tier-* CSS vars so a skeleton can re-color leaderboard banners.
+const TIER_BANNER_VARS: Record<AchievementTier, CSSProperties> = {
+  bronze: { "--banner": "var(--tier-bronze)", "--banner-shade": "18%" } as CSSProperties,
+  silver: { "--banner": "var(--tier-silver)", "--banner-shade": "18%" } as CSSProperties,
+  gold: { "--banner": "var(--tier-gold)", "--banner-shade": "12%" } as CSSProperties,
+  diamant: { "--banner": "var(--tier-diamant)", "--banner-shade": "12%" } as CSSProperties,
 }
 
 // ─── Streak badge ─────────────────────────────────────────────────────────────
@@ -192,11 +188,11 @@ const CelebratoryBanner = ({
               : { type: "spring", stiffness: 300, damping: 20 }
           }
           style={{
-            backgroundImage: TIER_GRADIENT_VAR[tier],
+            ...TIER_BANNER_VARS[tier],
             boxShadow: BANNER_GLOW[tier],
           }}
           className={[
-            "flex max-h-full items-center gap-3 overflow-hidden rounded-2xl px-5 py-2",
+            "tier-banner flex max-h-full items-center gap-3 overflow-hidden rounded-2xl px-5 py-2",
             BANNER_TEXT_COLOR[tier],
             "font-bold drop-shadow-xl",
           ]

@@ -106,7 +106,15 @@ function SoloQuestionClock({
     }
   }, [paused])
 
-  return <CircularTimer seconds={seconds} total={totalSeconds} paused={paused} size={72} />
+  return (
+    <CircularTimer
+      seconds={seconds}
+      total={totalSeconds}
+      paused={paused}
+      endsAt={endsAtRef.current}
+      size={72}
+    />
+  )
 }
 
 const SoloAnswers = ({ quizzId, question }: Props) => {
