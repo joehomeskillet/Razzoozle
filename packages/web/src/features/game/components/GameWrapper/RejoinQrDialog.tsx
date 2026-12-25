@@ -53,22 +53,26 @@ const RejoinQrDialog = ({ inviteCode, statusName }: Props) => {
       </AlertDialog.Trigger>
 
       <AlertDialog.Portal>
-        <AlertDialog.Overlay className="data-[state=open]:animate-overlay-in data-[state=closed]:animate-overlay-out data-[state=closed]:pointer-events-none! fixed inset-0 z-50 bg-black/70" />
+        <AlertDialog.Overlay className="data-[state=open]:animate-overlay-in data-[state=closed]:animate-overlay-out data-[state=closed]:pointer-events-none! fixed inset-0 z-50 bg-black/40" />
         <AlertDialog.Content
           ref={qrContentRef}
+          aria-describedby={undefined}
           className="data-[state=open]:animate-dialog-in data-[state=closed]:animate-dialog-out data-[state=closed]:pointer-events-none! dialog-center fixed z-50 flex w-[min(92vw,28rem)] flex-col items-center gap-5 rounded-2xl border border-[var(--border-hairline)] bg-[var(--surface)] p-6 text-[color:var(--color-field-ink)] shadow-[var(--shadow-flat)]"
         >
           <AlertDialog.Title className="text-2xl font-bold">
             {t("game:rejoin")}
           </AlertDialog.Title>
-          <button
-            type="button"
-            onClick={() => setQrOpen(false)}
-            className="absolute -top-3 -right-3 rounded-full border border-[var(--border-hairline)] bg-[var(--surface)] p-1.5 shadow-[var(--shadow-flat)] hover:brightness-95"
-            aria-label={t("common:cancel")}
-          >
-            <X className="size-6 text-[color:var(--color-field-ink)]" />
-          </button>
+          {/* Cancel (not a bare button) so Radix moves focus here on open. */}
+          <AlertDialog.Cancel asChild>
+            <button
+              type="button"
+              onClick={() => setQrOpen(false)}
+              className="absolute -top-3 -right-3 rounded-full border border-[var(--border-hairline)] bg-[var(--surface)] p-1.5 shadow-[var(--shadow-flat)] hover:brightness-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
+              aria-label={t("common:cancel")}
+            >
+              <X className="size-6 text-[color:var(--color-field-ink)]" aria-hidden />
+            </button>
+          </AlertDialog.Cancel>
           <QRCode
             className="size-56 md:size-64"
             size={300}

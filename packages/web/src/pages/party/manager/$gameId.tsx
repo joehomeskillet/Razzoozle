@@ -99,6 +99,7 @@ const ManagerGamePage = () => {
   const { setQuestionStates } = useQuestionStore()
   const { t } = useTranslation()
   const [confirmExit, setConfirmExit] = useState(false)
+  const exitOpenerRef = useRef<HTMLElement | null>(null)
   // Set once the host ends the game, so the server's GAME.RESET echo of our own
   // MANAGER.LEAVE is not reported as an error while the route is still leaving.
   const hasLeftRef = useRef(false)
@@ -253,7 +254,10 @@ const ManagerGamePage = () => {
         onNext={handleSkip}
         // Exit (LogOut) button opens the confirm dialog instead of leaving
         // immediately; performExit runs after the host confirms.
-        onBack={() => setConfirmExit(true)}
+        onBack={(event) => {
+          exitOpenerRef.current = event?.currentTarget ?? null
+          setConfirmExit(true)
+        }}
         // WP-FIN-SHELL: Toggle Finale <-> Gesamtrangliste on game complete.
         // Server toggelt (toggle_terminal_view), "Zurück" kommt ohne erneute
         // Animation (bump_revision: false).
@@ -299,8 +303,31 @@ const ManagerGamePage = () => {
           onOpenChange={handleExitDialogChange}
         >
           <AlertDialog.Portal>
-            <AlertDialog.Overlay className="data-[state=open]:animate-overlay-in data-[state=closed]:animate-overlay-out data-[state=closed]:pointer-events-none! fixed inset-0 z-50 bg-black/60" />
-            <AlertDialog.Content className="data-[state=open]:animate-dialog-in data-[state=closed]:animate-dialog-out data-[state=closed]:pointer-events-none! dialog-center fixed z-50 w-[min(90vw,28rem)] rounded-[var(--radius-theme)] bg-white p-6 shadow-xl">
+            <AlertDialog.Overlay className="data-[state=open]:animate-overlay-in data-[state=closed]:animate-overlay-out data-[state=closed]:pointer-events-none! fixed inset-0 z-50 bg-black/40" />
+            <AlertDialog.Content
+              onOpenAutoFocus={() => {
+                if (
+                  !exitOpenerRef.current &&
+                  document.activeElement instanceof HTMLElement
+                ) {
+                  exitOpenerRef.current = document.activeElement
+                }
+              }}
+              onCloseAutoFocus={(event) => {
+                event.preventDefault()
+                const opener = exitOpenerRef.current
+                exitOpenerRef.current = null
+                if (
+                  opener?.isConnected &&
+                  opener !== document.body &&
+                  opener !== document.documentElement &&
+                  !(opener as { disabled?: boolean }).disabled
+                ) {
+                  opener.focus({ preventScroll: true })
+                }
+              }}
+              className="data-[state=open]:animate-dialog-in data-[state=closed]:animate-dialog-out data-[state=closed]:pointer-events-none! dialog-center fixed z-50 w-[min(90vw,28rem)] rounded-[var(--radius-theme)] bg-white p-6 shadow-xl"
+            >
               <AlertDialog.Title className="text-xl font-bold text-gray-900">
                 {t("manager:exit.title", {
                   defaultValue: "Spiel wirklich beenden?",

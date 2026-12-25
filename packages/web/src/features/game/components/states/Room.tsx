@@ -73,6 +73,8 @@ const Room = ({ data, controls = true }: Props) => {
   const [kickTarget, setKickTarget] = useState<Player | null>(null)
   // Separate from the target: the dialog still names the player while it fades out.
   const [kickOpen, setKickOpen] = useState(false)
+  const kickTriggerRef = useRef<HTMLButtonElement | null>(null)
+  const qrTriggerRef = useRef<HTMLButtonElement>(null)
   const qrContentRef = useRef<HTMLDivElement>(null)
   const { t } = useTranslation()
   const { theme } = useThemeStore()
@@ -255,6 +257,7 @@ const Room = ({ data, controls = true }: Props) => {
         <AlertDialog.Root open={qrOpen} onOpenChange={setQrOpen}>
           <AlertDialog.Trigger asChild>
             <button
+              ref={qrTriggerRef}
               type="button"
               aria-label={t("game:enlargeQr")}
               className="group relative flex shrink-0 cursor-pointer rounded-xl bg-white p-3 shadow-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
@@ -273,7 +276,7 @@ const Room = ({ data, controls = true }: Props) => {
           </AlertDialog.Trigger>
 
           <AlertDialog.Portal>
-            <AlertDialog.Overlay className="data-[state=open]:animate-overlay-in data-[state=closed]:animate-overlay-out data-[state=closed]:pointer-events-none! fixed inset-0 z-50 bg-black/70" />
+            <AlertDialog.Overlay className="data-[state=open]:animate-overlay-in data-[state=closed]:animate-overlay-out data-[state=closed]:pointer-events-none! fixed inset-0 z-50 bg-black/40" />
             <AlertDialog.Content
               ref={qrContentRef}
               className="data-[state=open]:animate-dialog-in data-[state=closed]:animate-dialog-out data-[state=closed]:pointer-events-none! dialog-center fixed z-50 flex w-[min(92vw,28rem,calc(100dvh-5rem))] flex-col items-center gap-2 rounded-2xl bg-white p-6"
@@ -345,7 +348,8 @@ const Room = ({ data, controls = true }: Props) => {
                     <button
                       type="button"
                       data-testid={`kick-btn-${player.id}`}
-                      onClick={() => {
+                      onClick={(e) => {
+                        kickTriggerRef.current = e.currentTarget
                         setKickTarget(player)
                         setKickOpen(true)
                       }}
@@ -372,8 +376,19 @@ const Room = ({ data, controls = true }: Props) => {
         onOpenChange={setKickOpen}
       >
         <AlertDialog.Portal>
-          <AlertDialog.Overlay className="data-[state=open]:animate-overlay-in data-[state=closed]:animate-overlay-out data-[state=closed]:pointer-events-none! fixed inset-0 z-50 bg-black/70" />
-          <AlertDialog.Content className="data-[state=open]:animate-dialog-in data-[state=closed]:animate-dialog-out data-[state=closed]:pointer-events-none! dialog-center fixed z-50 w-[min(90vw,28rem)] rounded-2xl bg-white p-6 text-black">
+          <AlertDialog.Overlay className="data-[state=open]:animate-overlay-in data-[state=closed]:animate-overlay-out data-[state=closed]:pointer-events-none! fixed inset-0 z-50 bg-black/40" />
+          <AlertDialog.Content
+            onCloseAutoFocus={(event) => {
+              event.preventDefault()
+              // The card of a removed player is gone or about to go: the QR
+              // button is the lobby control that always stays.
+              const card = kickTriggerRef.current
+              kickTriggerRef.current = null
+              const target = card?.isConnected ? card : qrTriggerRef.current
+              target?.focus({ preventScroll: true })
+            }}
+            className="data-[state=open]:animate-dialog-in data-[state=closed]:animate-dialog-out data-[state=closed]:pointer-events-none! dialog-center fixed z-50 w-[min(90vw,28rem)] rounded-2xl bg-white p-6 text-black"
+          >
             <AlertDialog.Title className="text-xl font-bold">
               {t("manager:kickPlayer.title")}
             </AlertDialog.Title>
@@ -399,7 +414,9 @@ const Room = ({ data, controls = true }: Props) => {
                   // not kick after Escape.
                   disabled={!kickOpen}
                   onClick={() => {
-                    if (kickOpen && kickTarget) kickPlayer(kickTarget.id)
+                    if (!kickOpen || !kickTarget) return
+                    kickTriggerRef.current = null
+                    kickPlayer(kickTarget.id)
                   }}
                   className="min-h-11 rounded-md bg-[var(--state-wrong)] px-4 py-2 font-bold text-answer-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-700"
                 >
