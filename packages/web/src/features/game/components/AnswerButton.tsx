@@ -108,7 +108,7 @@ const AnswerButton = ({
           {colorIndex !== undefined && <ShapeIcon colorIndex={colorIndex} />}
         </span>
       )}
-      <p className="w-full flex-1 text-sm break-words drop-shadow-md md:text-lg lg:text-[clamp(1.25rem,2.8vh,2.5rem)]">
+      <p className="w-full flex-1 text-sm break-words text-answer-text md:text-lg lg:text-[clamp(1.25rem,2.8vh,2.5rem)]">
         {children}
       </p>
       {correct !== undefined && (

@@ -34,11 +34,29 @@ const slotFromPath = (pathname: string): BackdropSlot => {
 const isStagePath = (pathname: string) =>
   pathname.startsWith("/party/manager") || pathname.startsWith("/display")
 
+// Join (/), the player handset (/party/$id), and solo. These must not paint
+// the academy blobs while the theme file is still missing.
+const isLightPlayPath = (pathname: string) => {
+  if (pathname === "/") return true
+  if (pathname.startsWith("/party/manager")) return false
+  if (pathname.startsWith("/party/")) return true
+  return /^\/quizz\/[^/]+\/solo(?:\/|$)/.test(pathname)
+}
+
+const prefersReducedMotion = () =>
+  typeof window !== "undefined" &&
+  typeof window.matchMedia === "function" &&
+  window.matchMedia("(prefers-reduced-motion: reduce)").matches
+
 export const ThemedBackdrop = () => {
   const { theme } = useThemeStore()
   const pathname = useRouterState({ select: (s) => s.location.pathname })
 
-  // Theme not loaded yet → render the default backdrop so first paint matches.
+  // Academy blobs are blur(64px) plus will-change. Reduced motion skips that
+  // layer entirely. Join, player, and solo also skip it until a theme exists;
+  // the body cream field is the light background. The theme store already
+  // seeds a default, so the unloaded branch is the fallback only.
+  if (prefersReducedMotion() || (!theme && isLightPlayPath(pathname))) return null
   if (!theme) return <CreamBackdrop />
 
   const slot = slotFromPath(pathname)

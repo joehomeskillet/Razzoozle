@@ -50,4 +50,14 @@ describe("AnswerButton", () => {
     expect(classOf(reveal)).toContain("lg:py-[clamp(0.75rem,2vh,2.5rem)]")
     expect(classOf(reveal)).not.toContain("lg:py-10")
   })
+
+  it("keeps the tile label readable without a drop-shadow filter", () => {
+    const html = renderToStaticMarkup(
+      <AnswerButton colorIndex={0}>Antwort</AnswerButton>,
+    )
+    const paragraph = /<p[^>]*class="([^"]*)"/.exec(html)?.[1] ?? ""
+
+    expect(paragraph).not.toContain("drop-shadow")
+    expect(paragraph).toContain("text-answer-text")
+  })
 })

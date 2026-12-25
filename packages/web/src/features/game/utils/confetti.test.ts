@@ -13,9 +13,21 @@ vi.mock("canvas-confetti", () => ({
   },
 }))
 
+const setDeviceMemory = (value: number | undefined) => {
+  const nav = globalThis.navigator ?? ({} as Navigator)
+  Object.defineProperty(nav, "deviceMemory", {
+    configurable: true,
+    value,
+  })
+  if (typeof globalThis.navigator === "undefined") {
+    vi.stubGlobal("navigator", nav)
+  }
+}
+
 describe("fireFullScreenBurst physics variance", () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    setDeviceMemory(8)
   })
 
   it("creates worker-backed confetti instance", async () => {
@@ -88,6 +100,14 @@ describe("fireFullScreenBurst physics variance", () => {
     await fireFullScreenBurst(true)
 
     // Should not create confetti or fire any bursts
+    expect(mockCreate).not.toHaveBeenCalled()
+    expect(mockFireFn).not.toHaveBeenCalled()
+  })
+
+  it("takes the reduced-motion path when the device reports 2 GB or less", async () => {
+    setDeviceMemory(2)
+    await fireFullScreenBurst(false)
+
     expect(mockCreate).not.toHaveBeenCalled()
     expect(mockFireFn).not.toHaveBeenCalled()
   })

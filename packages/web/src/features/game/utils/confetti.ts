@@ -3,9 +3,9 @@
  *
  * Lifted out of Result.tsx so both the host result screen (tier-based) and the
  * solo play mode (generic center salvo on a correct answer) can reuse them.
- * Both helpers early-return when the user prefers reduced motion — callers
- * (Result / Podium) pass their `useReducedMotion()` value (or `reveal.reduced`)
- * straight through, so a reduced-motion user always gets a silent no-op burst.
+ * Both helpers early-return when the user prefers reduced motion, and on
+ * handsets that report 2 GB of memory or less. Callers (Result / Podium) pass
+ * their `useReducedMotion()` value (or `reveal.reduced`) straight through.
  */
 import {
   ACHIEVEMENT_META,
@@ -34,12 +34,16 @@ const TIER_COLORS: Record<string, string[]> = {
 }
 
 /**
- * Reduced-motion / no-op guard. Returns `true` when no confetti should fire so
- * callers and helpers share one early-return path. Accepting a plain boolean
- * keeps this a framework-free `.ts` util (no React hooks here).
+ * Reduced-motion / low-memory guard. Returns `true` when no confetti should
+ * fire so callers and helpers share one early-return path. `deviceMemory` is
+ * absent on Safari and on desktops that do not expose the hint; only an
+ * explicit value of 2 GB or less takes the reduced-motion path.
  */
 function shouldSkipBurst(reduced: boolean): boolean {
-  return reduced
+  if (reduced) return true
+  if (typeof navigator === "undefined") return false
+  const memory = (navigator as Navigator & { deviceMemory?: number }).deviceMemory
+  return typeof memory === "number" && memory <= 2
 }
 
 /**

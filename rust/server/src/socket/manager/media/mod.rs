@@ -39,10 +39,20 @@ pub fn to_webp(bytes: &[u8]) -> Result<(Vec<u8>, u32, u32), String> {
         .decode()
         .map_err(|_| "errors:media.invalidDataUrl".to_string())?;
 
-    let width = img.width();
-    let height = img.height();
+    // New uploads only. Files already stored on disk are not rewritten.
+    // Lossy WebP (quality ~80) needs image's `webp-encoder` feature, which
+    // pulls the `webp` crate. That dependency is not enabled, so the bytes
+    // stay lossless VP8L and keep their alpha channel.
+    const MAX_EDGE: u32 = 1600;
+    let fitted = if img.width() > MAX_EDGE || img.height() > MAX_EDGE {
+        img.thumbnail(MAX_EDGE, MAX_EDGE)
+    } else {
+        img
+    };
+    let width = fitted.width();
+    let height = fitted.height();
 
-    let rgba = img.to_rgba8();
+    let rgba = fitted.to_rgba8();
     let mut output = Vec::new();
     WebPEncoder::new_lossless(&mut output)
         .encode(rgba.as_raw(), width, height, ColorType::Rgba8)
@@ -369,6 +379,22 @@ fn register_delete(socket: &SocketRef, ctx: HandlerCtx, scope: Arc<Mutex<&'stati
 #[cfg(test)]
 mod tests {
     use super::to_webp;
+    use image::ImageEncoder;
+
+    fn rgba_png(width: u32, height: u32, alpha: u8) -> Vec<u8> {
+        let mut raw = vec![0u8; (width * height * 4) as usize];
+        for px in raw.chunks_exact_mut(4) {
+            px[0] = 12;
+            px[1] = 34;
+            px[2] = 56;
+            px[3] = alpha;
+        }
+        let mut png = Vec::new();
+        image::codecs::png::PngEncoder::new(&mut png)
+            .write_image(&raw, width, height, image::ColorType::Rgba8)
+            .expect("png");
+        png
+    }
 
     #[test]
     fn to_webp_rejects_malformed_input_without_panic() {
@@ -396,5 +422,22 @@ mod tests {
         ];
         let result = to_webp(&fake_png);
         assert!(result.is_err(), "Invalid PNG should error");
+    }
+
+    #[test]
+    fn to_webp_limits_long_edge_and_keeps_alpha() {
+        let (webp, width, height) = to_webp(&rgba_png(1700, 8, 0)).expect("webp");
+        assert!(width <= 1600 && height <= 1600, "{width}x{height}");
+        assert_eq!(width.max(height), 1600, "the long edge should hit the cap");
+        let decoded = image::load_from_memory(&webp)
+            .expect("decode webp")
+            .to_rgba8();
+        assert_eq!(decoded.get_pixel(0, 0)[3], 0, "transparency must survive");
+    }
+
+    #[test]
+    fn to_webp_does_not_upscale_small_images() {
+        let (_webp, width, height) = to_webp(&rgba_png(32, 16, 255)).expect("webp");
+        assert_eq!((width, height), (32, 16));
     }
 }
