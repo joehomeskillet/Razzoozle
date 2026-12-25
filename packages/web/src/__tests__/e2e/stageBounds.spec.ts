@@ -1122,6 +1122,45 @@ for (const mode of MODES) {
   }
 }
 
+const longLabel = (n: number) => `Schritt ${n}: ${"ein langer Text auf dem Kärtchen ".repeat(5)}`
+
+for (const viewport of [...PLAYER_VIEWPORTS, { width: 667, height: 375 }]) {
+  const size = `${viewport.width}x${viewport.height}`
+
+  for (const board of [
+    {
+      type: "sequencing",
+      submit: "sequencing-submit",
+      shuffledItems: [3, 1, 5, 4, 2].map((n) => ({ id: `${n}`, label: longLabel(n) })),
+    },
+    {
+      type: "matching",
+      submit: "slot-submit",
+      matchItems: Array.from({ length: 12 }, (_, i) => ({ label: longLabel(i + 1), options: ["Bern", "Rom"] })),
+    },
+  ]) {
+    test(`long ${board.type} keeps submit on the name bar at ${size}`, async ({ page }) => {
+      const { submit: submitId, ...question } = board
+      await openBoard(page, viewport, "live", { question: "Was gehört wohin?", ...question })
+      const row = page.getByTestId("answer-actions")
+      const submit = page.getByTestId(submitId)
+      const footer = page.getByTestId("player-footer")
+      const scroller = page.locator("[aria-disabled=false]")
+      await expect(submit).toBeVisible()
+      const overflow = await scroller.evaluate((el) => el.scrollHeight - el.clientHeight)
+      expect(overflow).toBeGreaterThan(0)
+
+      for (const [place, top] of [["top", 0], ["end", overflow]] as const) {
+        await scroller.evaluate((el, y) => el.scrollTo(0, y), top)
+        await shoot(page, `gk09/${board.type}-${place}-${size}`)
+        const gap = (await box(footer)).y - (await box(row)).bottom
+        expect(Math.abs(gap), `gap at the ${place}`).toBeLessThanOrEqual(1)
+        expect(await hiddenEdges(submit)).toEqual([])
+      }
+    })
+  }
+}
+
 test("avatar picker shows the upload hint on a 375x667 phone", async ({ page }) => {
   await openStage(page, PHONE, {
     status: "WAIT",

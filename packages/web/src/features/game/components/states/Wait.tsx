@@ -228,12 +228,11 @@ const Wait = ({ data: { text, teamMode } }: Props) => {
 
       {/* Last child of the screen, not of the avatar card: a sticky row stops at
           the end of its parent, so inside the card it left the name bar as soon
-          as the card ended. -mb-4 cancels GameWrapper's bottom pad, which keeps
-          the row on the name bar at the end of the scroll too. */}
+          as the card ended. */}
       {isLobby && showPicker && (
         <div
           data-testid="answer-actions"
-          className="sticky bottom-0 z-10 -mx-4 mt-4 -mb-4 flex justify-center self-stretch bg-field-cream px-4 py-2"
+          className="sticky bottom-0 z-10 -mx-4 mt-4 flex justify-center self-stretch bg-field-cream px-4 py-2"
         >
           <Button
             variant="primary"

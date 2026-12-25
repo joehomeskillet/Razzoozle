@@ -733,9 +733,12 @@ const GameWrapper = ({
                       // at the top. pb-4 is the player bottom pad (see the
                       // scrollport comment): it must not live on the scroller
                       // or sticky answer-actions float above the name bar.
+                      // A screen with an action row drops that pad and the
+                      // margin of the row's parent, so the row also sits on
+                      // the name bar at the end of the scroll.
                       // Manager keeps the flex-1 height chain and its own pad.
                       !manager && !isContentFullBleed
-                        ? "my-auto justify-center pb-4"
+                        ? "my-auto justify-center pb-4 has-[[data-testid=answer-actions]]:pb-0 [&_div:has(>[data-testid=answer-actions])]:mb-0"
                         : "min-h-0 flex-1",
                       isContentFullBleed && "h-full",
                       manager && !isContentFullBleed && "justify-center",
