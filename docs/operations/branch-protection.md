@@ -44,7 +44,7 @@ Dieses Projekt arbeitet mit drei Akteuren, die direkt auf `main` schreiben oder 
 
 ### 2.1 Orchestrator (Merges Branch → main)
 
-**Akteur:** Automatisierter oder menschlicher Orchestrator  
+**Akteur:** Automatisierter oder menschlicher Orchestrator\
 **Aktion:** Mergt Feature/Fix-Branches direkt auf `main` und pusht
 
 ```bash

@@ -4,7 +4,7 @@
 
 ### Description
 ```
-Self-hosted, open-source live quiz platform with a warm flat cream design — a fork of Razzia. 
+Self-hosted, open-source live quiz platform with a warm flat cream design — a fork of Razzia.
 Theming cockpit, gamification, 17 question types, team, class & solo play, local AI images, 6 languages, PWA, Rust backend.
 ```
 
