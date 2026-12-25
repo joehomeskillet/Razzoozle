@@ -913,6 +913,7 @@
     "studentUpdated": "Studente aggiornato",
     "deleteStudent": "Rimuovi studente",
     "deleteStudentTitle": "Rimuovi studente",
+    "removeStudent": "Rimuovi",
     "deleteStudentConfirm": "Vuoi davvero rimuovere \"{{name}}\" dalla classe?",
     "studentRemoved": "Studente rimosso",
     "noStudents": "Nessuno studente in questa classe",
@@ -1099,7 +1100,7 @@
   "labels": {
     "title": "Etichette",
     "description": "Definisci etichette globali (materie) per organizzare quiz, media e voci di catalogo.",
-    "emptyState": "Nessuna etichetta definita ancora. Crea la tua prima etichetta con il pulsante qui sotto.",
+    "emptyState": "Crea la tua prima etichetta con il pulsante in alto a destra.",
     "create": "Crea etichetta",
     "namePlaceholder": "Nome etichetta",
     "colorLabel": "Colore",
@@ -1206,6 +1207,7 @@
     "dialogTitle": "Scegli modello",
     "searchPlaceholder": "Cerca modelli",
     "allCategories": "Tutti",
+    "categoryCustom": "Personalizzata",
     "questionCount_one": "{{count}} domanda",
     "questionCount_other": "{{count}} domande",
     "empty": {

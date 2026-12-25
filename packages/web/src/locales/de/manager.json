@@ -192,7 +192,7 @@
     "submissions": "Vorschläge",
     "media": "Medien",
     "gamemode": "Modus",
-    "achievements": "Achievements",
+    "achievements": "Erfolge",
     "running": "Laufende Spiele",
     "dev": "Dev",
     "klassen": "Klassen",
@@ -914,6 +914,7 @@
     "studentUpdated": "Schüler aktualisiert",
     "deleteStudent": "Schüler entfernen",
     "deleteStudentTitle": "Schüler entfernen",
+    "removeStudent": "Entfernen",
     "deleteStudentConfirm": "Möchtest du «{{name}}» wirklich aus der Klasse entfernen?",
     "studentRemoved": "Schüler entfernt",
     "noStudents": "Keine Schüler in dieser Klasse",
@@ -1099,7 +1100,7 @@
   "labels": {
     "title": "Fächerverwaltung",
     "description": "Definiere globale Fächer zur Kategorisierung von Quizzen, Medien und Katalogeinträgen.",
-    "emptyState": "Noch keine Fächer definiert. Erstelle dein erstes Fach mit dem Button unten.",
+    "emptyState": "Erstelle dein erstes Fach über die Schaltfläche oben rechts.",
     "create": "Fach erstellen",
     "namePlaceholder": "Name des Fachs",
     "colorLabel": "Farbe",
@@ -1206,6 +1207,7 @@
     "dialogTitle": "Vorlage wählen",
     "searchPlaceholder": "Vorlage suchen",
     "allCategories": "Alle",
+    "categoryCustom": "Benutzerdefiniert",
     "questionCount_one": "{{count}} Frage",
     "questionCount_other": "{{count}} Fragen",
     "empty": {

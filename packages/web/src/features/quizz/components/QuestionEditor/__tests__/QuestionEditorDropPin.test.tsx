@@ -100,14 +100,17 @@ describe("drop-pin number fields", () => {
     expect(editor.currentQuestion.hotspots?.[0]?.x).toBe(0.8)
   })
 
-  it("stores the placeholder only after an explicit entry", () => {
+  it("shows the first zone only when it is part of the question", () => {
     mountEditor(<QuestionEditorDropPin />, [question({})])
     expect(editor.currentQuestion.hotspots).toBeUndefined()
+    expect(findAll((p) => p["data-testid"] === "drop-pin-zone-0")).toHaveLength(0)
+    expect(findAll((p) => p["data-testid"] === "droppin-x-0")).toHaveLength(0)
 
-    type("x", "10")
+    perform(() => find((p) => p["data-testid"] === "droppin-add-zone").onClick())
     expect(editor.currentQuestion.hotspots).toEqual([
-      { x: 0.1, y: 0.25, w: 0.25, h: 0.25 },
+      { x: 0.25, y: 0.25, w: 0.25, h: 0.25 },
     ])
+    expect(field("x").value).toBe("25")
   })
 })
 
@@ -182,8 +185,9 @@ describe("drop-pin pointer drag", () => {
     expect(editor.currentQuestion.hotspots).toEqual([{ ...zone, h: 0.3 }])
   })
 
-  it("does not store a draft of the placeholder with a drag", () => {
+  it("does not store a keyboard draft with a drag of the first added zone", () => {
     mountEditor(<QuestionEditorDropPin />, [question({})])
+    perform(() => find((p) => p["data-testid"] === "droppin-add-zone").onClick())
 
     press("ArrowRight")
     down("zone-0-resize-s", 475, 250)

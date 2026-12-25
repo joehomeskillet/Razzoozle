@@ -14,10 +14,6 @@ const PrintSummary = ({ students, pins, className }: PrintSummaryProps) => {
       className="print-summary print-only text-(--ink)"
       style={{
         display: "none",
-        width: "210mm",
-        height: "297mm",
-        padding: "20mm",
-        boxSizing: "border-box",
         fontFamily: "sans-serif",
       }}
     >

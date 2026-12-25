@@ -156,6 +156,8 @@
     "sliderCorrect": "正确答案必须在滑块范围内。",
     "sliderBounds": "数值必须介于 -9007199254740991 和 9007199254740991 之间。",
     "sliderStepPositive": "步长必须大于 0",
+    "sliderStepRange": "步长不得超过取值范围。",
+    "sliderOffGrid": "正确答案必须能用此步长选中。",
     "acceptedAnswersMin": "请至少填写一个可接受的答案。",
     "acceptedAnswersMax": "最多允许 20 个可接受的答案",
     "acceptedAnswerEmpty": "可接受的答案不能为空",

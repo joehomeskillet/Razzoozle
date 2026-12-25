@@ -133,6 +133,11 @@ describe("QuestionEditorMedia — media type switch without a URL", () => {
     mockCurrentQuestion = currentQuestion()
   })
 
+  it("renders German alternative text for an attached image", async () => {
+    mockCurrentQuestion = currentQuestion({ type: "image", url: "/media/map.png" })
+    expect(await renderComponent()).toContain('alt="Bild zur Frage"')
+  })
+
   it("shows the translated invalidMediaUrl message, not raw zod text, and does not apply the type", async () => {
     mockCurrentQuestion = currentQuestion(undefined)
     await renderComponent()
