@@ -1,6 +1,5 @@
 import { EVENTS, MEDIA_TYPES } from "@razzoozle/common/constants"
-import type { ClientToServerEvents } from "@razzoozle/common/types/game/socket"
-import { STATUS, type CommonStatusDataMap } from "@razzoozle/common/types/game/status"
+import type { CommonStatusDataMap } from "@razzoozle/common/types/game/status"
 import QuestionMedia from "@razzoozle/web/components/QuestionMedia"
 import { useGameAudience } from "@razzoozle/web/features/game/audience"
 import { QuestionStage } from "@razzoozle/web/features/game/components/stage/QuestionStage"
@@ -27,7 +26,10 @@ import {
   useSocket,
 } from "@razzoozle/web/features/game/contexts/socket-context"
 import { useAnswersMusic } from "@razzoozle/web/features/game/hooks/useAnswersMusic"
-import { useAnswerStore } from "@razzoozle/web/features/game/stores/answer"
+import {
+  type PendingAnswer,
+  useAnswerStore,
+} from "@razzoozle/web/features/game/stores/answer"
 import { usePlayerStore } from "@razzoozle/web/features/game/stores/player"
 import { useQuestionStore } from "@razzoozle/web/features/game/stores/question"
 import { useSoundUrl } from "@razzoozle/web/features/game/utils/sfx"
@@ -35,15 +37,12 @@ import { hapticTap } from "@razzoozle/web/features/game/utils/haptics"
 import { monoNow } from "@razzoozle/web/features/game/utils/monoNow"
 import { useSfx } from "@razzoozle/web/features/game/utils/useSfx"
 import { useEffect, useId, useRef, useState } from "react"
-import toast from "react-hot-toast"
 import { useTranslation } from "react-i18next"
 import { v7 as uuid } from "uuid"
 
 interface Props {
   data: CommonStatusDataMap["SELECT_ANSWER"]
 }
-
-type AnswerMessage = Parameters<ClientToServerEvents[typeof EVENTS.PLAYER.SELECTED_ANSWER]>[0]
 
 // Matches the UTF-8 byte limit in rust/server/src/socket/player/answer.rs.
 const MAX_ANSWER_TEXT_BYTES = 400
@@ -108,6 +107,18 @@ const AnswerQuestion = ({
   const resumeAnswered = useAnswerStore(
     (s) => s.alreadyAnswered && s.gameId === gameId,
   )
+  const answerSaved = useAnswerStore((s) => s.answerSaved && s.gameId === gameId)
+  // The answer to this question on its way. The page (pages/party/$gameId.tsx)
+  // handles the server's verdict and sends the answer again if it was lost.
+  const pendingAnswer = useAnswerStore((s) =>
+    s.pendingAnswers.find(
+      ({ message }) =>
+        message.gameId === gameId &&
+        message.data.questionIndex === answerContext.questionIndex,
+    ),
+  )
+  const setPendingAnswer = useAnswerStore((s) => s.setPendingAnswer)
+  const takePendingAnswer = useAnswerStore((s) => s.takePendingAnswer)
   const setSubmissionScope = useAnswerStore((s) => s.setSubmissionScope)
   const setSubmittedChunks = useAnswerStore((s) => s.setSubmittedChunks)
   const setSubmittedText = useAnswerStore((s) => s.setSubmittedText)
@@ -117,7 +128,7 @@ const AnswerQuestion = ({
     (s) => s.setSubmittedSlotIndices,
   )
   // Every question carries a server deadline; only low-latency mode adds a
-  // sequence, and only then does the server ack answers.
+  // sequence.
   const lowLatency =
     typeof serverSeq === "number" && typeof answerDeadlineAtServerMs === "number"
   // The big screen keeps the authored order it already showed with the question.
@@ -151,11 +162,7 @@ const AnswerQuestion = ({
   // Locks every answer type after the first submission: the server accepts one
   // answer per question. Seeded from the resume signal so a reconnected player
   // who already answered sees the locked/answered state immediately.
-  const [submitted, setSubmitted] = useState(resumeAnswered)
-  // The answer on its way: kept until the server confirms or rejects it, so it
-  // can be sent again when it was lost with the connection.
-  const [pendingAnswer, setPendingAnswer] = useState<AnswerMessage | null>(null)
-  const [answerConfirmed, setAnswerConfirmed] = useState(false)
+  const [submitted, setSubmitted] = useState(resumeAnswered || !!pendingAnswer)
   // False from a connection loss until the server has sent the current state:
   // the host may have opened another question in the meantime.
   const [synced, setSynced] = useState(true)
@@ -207,14 +214,16 @@ const AnswerQuestion = ({
   const [placedChunks, setPlacedChunks] = useState<
     Array<{ text: string; originalIndex: number; id: string }>
   >([])
-  // Monotonic send timestamp of the in-flight answer, to measure ack latency
-  // (send → ack) for the host health widget. Null when no answer is pending.
-  const pendingSentAtRef = useRef<number | null>(null)
   const { t } = useTranslation()
 
-  const sendAnswer = (message: AnswerMessage) => {
-    setPendingAnswer(message)
-    pendingSentAtRef.current = lowLatency ? monoNow() : null
+  // The id ties the server's verdict to this answer.
+  const sendAnswer = ({ gameId, data }: PendingAnswer["message"]) => {
+    const message = { gameId, data: { ...data, clientMessageId: uuid() } }
+    setPendingAnswer({
+      message,
+      socketId: socket.id,
+      sentAt: lowLatency ? monoNow() : undefined,
+    })
     socket.emit(EVENTS.PLAYER.SELECTED_ANSWER, message)
   }
 
@@ -239,8 +248,7 @@ const AnswerQuestion = ({
   ])
 
   // Send a multiple-choice answer: instant local feedback (highlight + sfx) and
-  // a lock against further taps. Low-latency mode also attaches a per-tap
-  // clientMessageId, so the server's ack can be matched.
+  // a lock against further taps.
   const handleAnswer = (answerKey: number) => () => {
     if (!player || !gameId || locked) {
       return
@@ -251,15 +259,10 @@ const AnswerQuestion = ({
     sfxPop()
     hapticTap()
 
-    const clientMessageId = lowLatency ? uuid() : undefined
-
     sendAnswer({
       gameId,
       data: {
         answerKey,
-        // OPTIONAL — omitted in normal mode so the server dedups by
-        // player+question only (today's behaviour).
-        ...(clientMessageId ? { clientMessageId } : {}),
         ...answerContext,
       },
     })
@@ -272,13 +275,10 @@ const AnswerQuestion = ({
       return
     }
 
-    const clientMessageId = lowLatency ? uuid() : undefined
-
     sendAnswer({
       gameId,
       data: {
         answerKey: sliderValue,
-        ...(clientMessageId ? { clientMessageId } : {}),
         ...answerContext,
       },
     })
@@ -325,8 +325,6 @@ const AnswerQuestion = ({
       return
     }
 
-    const clientMessageId = lowLatency ? uuid() : undefined
-
     setTextError(undefined)
     setSubmitted(true)
     sfxPop()
@@ -336,7 +334,6 @@ const AnswerQuestion = ({
       data: {
         answerKey: -1,
         answerText: trimmed,
-        ...(clientMessageId ? { clientMessageId } : {}),
         ...answerContext,
       },
     })
@@ -349,8 +346,6 @@ const AnswerQuestion = ({
       return
     }
 
-    const clientMessageId = lowLatency ? uuid() : undefined
-
     setSubmitted(true)
     sfxPop()
     hapticTap()
@@ -359,7 +354,6 @@ const AnswerQuestion = ({
       data: {
         answerKey: -1,
         answerText: mathematikAnswer.trim(),
-        ...(clientMessageId ? { clientMessageId } : {}),
         ...answerContext,
       },
     })
@@ -390,8 +384,6 @@ const AnswerQuestion = ({
       return
     }
 
-    const clientMessageId = lowLatency ? uuid() : undefined
-
     // Build the full answer array: active tokens get their chosen label,
     // disabled tokens get "" as placeholder (W2-10 shared builder).
     const answerArray = buildWortartenAnswer(wortartenChoices, disabledTokens)
@@ -405,7 +397,6 @@ const AnswerQuestion = ({
       data: {
         answerKey: -1,
         answerText: JSON.stringify(answerArray),
-        ...(clientMessageId ? { clientMessageId } : {}),
         ...answerContext,
       },
     })
@@ -418,8 +409,6 @@ const AnswerQuestion = ({
       return
     }
 
-    const clientMessageId = lowLatency ? uuid() : undefined
-
     setSubmitted(true)
     sfxPop()
     hapticTap()
@@ -430,7 +419,6 @@ const AnswerQuestion = ({
       data: {
         answerKey: -1,
         answerText,
-        ...(clientMessageId ? { clientMessageId } : {}),
         ...answerContext,
       },
     })
@@ -441,7 +429,6 @@ const AnswerQuestion = ({
 
   const submitDropPin = () => {
     if (!player || !gameId || locked || !pinPoint) return
-    const clientMessageId = lowLatency ? uuid() : undefined
     setSubmitted(true)
     sfxPop()
     hapticTap()
@@ -450,7 +437,6 @@ const AnswerQuestion = ({
       data: {
         answerKey: -1,
         answerText: JSON.stringify(pinPoint),
-        ...(clientMessageId ? { clientMessageId } : {}),
         ...answerContext,
       },
     })
@@ -464,7 +450,6 @@ const AnswerQuestion = ({
     if (slotSelections.some((v) => v === null || v === undefined)) {
       return
     }
-    const clientMessageId = lowLatency ? uuid() : undefined
     setSubmitted(true)
     sfxPop()
     hapticTap()
@@ -479,7 +464,6 @@ const AnswerQuestion = ({
       data: {
         answerKey: -1,
         answerText: JSON.stringify(slotSelections),
-        ...(clientMessageId ? { clientMessageId } : {}),
         ...answerContext,
       },
     })
@@ -496,8 +480,6 @@ const AnswerQuestion = ({
       return
     }
 
-    const clientMessageId = lowLatency ? uuid() : undefined
-
     setSubmitted(true)
     sfxPop()
     hapticTap()
@@ -508,7 +490,6 @@ const AnswerQuestion = ({
       data: {
         answerKey: -1,
         answerText,
-        ...(clientMessageId ? { clientMessageId } : {}),
         ...answerContext,
       },
     })
@@ -520,11 +501,9 @@ const AnswerQuestion = ({
 
   useEvent(EVENTS.GAME.ERROR_MESSAGE, (message) => {
     if (!pendingAnswer || resumeAnswered) return
-    // GameWrapper shows the message. The question is over: the tiles stay locked.
-    if (message === "errors:game.answerTooLate") setPendingAnswer(null)
     if (message !== "errors:game.invalidAnswer") return
 
-    setPendingAnswer(null)
+    takePendingAnswer(pendingAnswer.message.data.clientMessageId)
     setSubmitted(false)
     if (isFreeText) {
       setSubmittedText(undefined)
@@ -536,64 +515,18 @@ const AnswerQuestion = ({
     if (!isConnected) setSynced(false)
   }, [isConnected])
 
-  // After a reconnect the server knows whether the answer arrived. If it was
-  // lost with the old connection, it is sent again while the question is open.
   // Without a lost connection "not answered" only means the reply is older than
-  // the answer.
+  // the answer. An answer still on its way keeps the tiles locked.
   useEvent(EVENTS.PLAYER.SUCCESS_RECONNECT, (state) => {
     if (state.gameId !== gameId || (synced && !state.alreadyAnswered)) return
 
     setSynced(true)
-    const sameQuestion = state.currentQuestion.current === questionNumber
-    if (pendingAnswer && !(sameQuestion && state.alreadyAnswered)) {
-      if (sameQuestion && state.status.name === STATUS.SELECT_ANSWER) {
-        sendAnswer(pendingAnswer)
-      } else {
-        setPendingAnswer(null)
-        toast.error(t("errors:game.answerTooLate"))
-      }
-      return
-    }
-
-    setPendingAnswer(null)
-    setSubmitted(state.alreadyAnswered ?? false)
-    setAnswerConfirmed(state.alreadyAnswered ?? false)
+    setSubmitted(!!pendingAnswer || (state.alreadyAnswered ?? false))
   })
 
   useEffect(() => {
     if (textError) textInputRef.current?.focus()
   }, [textError])
-
-  // Low-latency answer ack. Crash-guard every field — a malformed ack must
-  // never throw.
-  useEvent(EVENTS.PLAYER.ANSWER_ACK, (ack) => {
-    const ackId = ack?.clientMessageId
-    const pendingId = pendingAnswer?.data.clientMessageId
-
-    // Match by id when present; otherwise accept any ack while one is pending.
-    if (!pendingAnswer || !ack?.accepted || (pendingId && ackId && ackId !== pendingId)) {
-      return
-    }
-
-    setPendingAnswer(null)
-    setAnswerConfirmed(true)
-
-    // Observability: report send→ack latency for the host health widget.
-    // UI-derived metric, never a scoring input.
-    const sentAt = pendingSentAtRef.current
-    pendingSentAtRef.current = null
-
-    if (sentAt !== null) {
-      const latency = monoNow() - sentAt
-
-      if (Number.isFinite(latency) && latency >= 0) {
-        socket.emit(EVENTS.METRICS.REPORT, {
-          kind: "answerAck",
-          value: latency,
-        })
-      }
-    }
-  })
 
   // Resume: if the server reports we already answered, lock the UI immediately.
   useEffect(() => {
@@ -602,9 +535,6 @@ const AnswerQuestion = ({
     }
   }, [resumeAnswered])
 
-  // Saved means confirmed by the server. Outside low-latency mode the WAIT state
-  // confirms, which replaces this screen.
-  const showAnswerSaved = submitted && (resumeAnswered || answerConfirmed)
   const textField: TextAnswerFieldProps = {
     value: textAnswer,
     onChange: (value) => {
@@ -637,8 +567,8 @@ const AnswerQuestion = ({
       hud={
         <AnswersHud
           data={data}
-          submitted={showAnswerSaved}
-          sending={!!pendingAnswer && !showAnswerSaved}
+          submitted={answerSaved}
+          sending={!!pendingAnswer}
         />
       }
     >

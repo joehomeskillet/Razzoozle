@@ -299,8 +299,8 @@ fn build_reconnect_payload(
     );
 
     // The engine takes one answer per question, so the lock applies in every mode.
-    let already_answered = game.has_skipped_current_question(client_id)
-        || game.engine.current_answers.contains_key(client_id);
+    let skipped = game.has_skipped_current_question(client_id);
+    let already_answered = skipped || game.engine.current_answers.contains_key(client_id);
 
     let payload = PlayerSuccessReconnect {
         game_id: game_id.to_string(),
@@ -312,6 +312,7 @@ fn build_reconnect_payload(
             total: game.engine.quiz.questions.len() as i32,
         },
         already_answered: Some(already_answered),
+        skipped: skipped.then_some(true),
         // Authoritative status for this player only (team from player record —
         // never first map key / guess).
         flower_battle_player_status: flower_battle_status_for_reconnect(game_id, game, &player),
@@ -386,16 +387,13 @@ pub(super) fn register_reconnect(socket: &SocketRef, ctx: HandlerCtx) {
                 if let Some(game_id) = game_id_opt {
                     let game_id = game_id.to_string();
 
-                    let game_opt = {
-                        let registry = registry.read().await;
-                        registry.get_game_by_id(&game_id)
-                    };
+                    // Held to the end: two tabs can take the game from each other at
+                    // the same time. The player's socket, the index and the rooms
+                    // change together, or the slower tab evicts the one that plays.
+                    let mut registry = registry.write().await;
 
-                    if let Some(game_ref) = game_opt {
-                        // The whole game-lock-holding computation lives in this
-                        // block so the MutexGuard (!Send) is fully dropped
-                        // before the .await below — otherwise the enclosing
-                        // future can't be spawned (tokio::spawn requires Send).
+                    if let Some(game_ref) = registry.get_game_by_id(&game_id) {
+                        // send_player_state below takes the game lock again.
                         let update_result = {
                             let mut game = game_ref.lock().unwrap();
 
@@ -477,11 +475,8 @@ pub(super) fn register_reconnect(socket: &SocketRef, ctx: HandlerCtx) {
                         {
                             // Keep the O(1) socket_id -> game_id index (state.rs)
                             // current: this player's socket_id just changed.
-                            {
-                                let mut registry = registry.write().await;
-                                registry.deindex_player_socket(&old_socket_id);
-                                registry.index_player_socket(socket_id.clone(), game_id.clone());
-                            }
+                            registry.deindex_player_socket(&old_socket_id);
+                            registry.index_player_socket(socket_id.clone(), game_id.clone());
 
                             // Join the room
                             socket.join(game_id.clone());
@@ -504,12 +499,12 @@ pub(super) fn register_reconnect(socket: &SocketRef, ctx: HandlerCtx) {
                                 }
                             }
 
-                            // The game may have moved on while this task waited for the
-                            // registry, so the state is read only now.
+                            // The game may have moved on since the lock above, so the
+                            // state is read only now.
                             let Some((username, total_players)) =
                                 send_player_state(&socket, &game_ref, &game_id, &player_client_id)
                             else {
-                                // Removed from the game while waiting.
+                                // Removed from the game in between.
                                 socket
                                     .emit(constants::game::RESET, "errors:game.playerNotFound")
                                     .ok();
@@ -596,9 +591,9 @@ mod tests {
         assert_eq!(wire["player"]["avatar"], avatar);
     }
 
-    /// Everything that changes between the state migration and the reconnect
-    /// payload must be in that payload: an older one would overwrite newer live
-    /// events on the client (inventory, open question, answer lock).
+    /// Everything that changes while a reconnect waits for its turn must be in the
+    /// payload: an older one would overwrite newer live events on the client
+    /// (inventory, open question, answer lock).
     #[tokio::test]
     async fn reconnect_payload_carries_the_state_at_send_time() {
         use crate::socket::lifecycle::pyramid_items_emit::emit_pyramid_player_statuses;
@@ -645,8 +640,8 @@ mod tests {
             },
         );
 
-        // The held read guard stops the handler at its registry write, after it
-        // moved the player to the new socket and before it sends the payload.
+        // The held read guard stops the handler at its registry write. From then
+        // on the registry gives out no further read guards.
         let blocked = registry.read().await;
         client
             .emit(
@@ -655,12 +650,12 @@ mod tests {
             )
             .await;
         tokio::time::timeout(std::time::Duration::from_secs(5), async {
-            while game_ref.lock().unwrap().players[0].id != socket.id.to_string() {
+            while registry.try_read().is_ok() {
                 tokio::task::yield_now().await;
             }
         })
         .await
-        .expect("handler migrates the socket id");
+        .expect("handler waits for the registry");
         {
             let mut game = game_ref.lock().unwrap();
             game.player_item_inventories
@@ -682,28 +677,30 @@ mod tests {
         status_emit::broadcast_status(&io, &game_ref, &game_id, &opened);
         drop(blocked);
 
-        let mut skips = Vec::new();
-        while skips.len() < 2 {
-            for (event, payload) in client.poll_events().await {
-                if event == constants::player::PYRAMID_STATUS {
-                    skips.push(("live", payload["itemCounts"]["skip"].clone()));
-                } else if event == constants::player::SUCCESS_RECONNECT {
-                    assert_eq!(payload["status"]["name"], "SELECT_ANSWER");
-                    assert_eq!(payload["status"]["data"]["question"], "Two?");
-                    assert_eq!(payload["currentQuestion"]["current"], 2);
-                    assert_eq!(payload["alreadyAnswered"], false, "{payload}");
-                    let counts = &payload["pyramidPlayerStatus"]["itemCounts"];
-                    skips.push(("reconnect", counts["skip"].clone()));
-                }
+        let payload = loop {
+            let events = client.poll_events().await;
+            if let Some((_, payload)) = events
+                .into_iter()
+                .find(|(event, _)| event == constants::player::SUCCESS_RECONNECT)
+            {
+                break payload;
             }
-        }
-        assert_eq!(skips, [("live", 3.into()), ("reconnect", 3.into())]);
+        };
+        assert_eq!(payload["status"]["name"], "SELECT_ANSWER");
+        assert_eq!(payload["status"]["data"]["question"], "Two?");
+        assert_eq!(payload["currentQuestion"]["current"], 2);
+        assert_eq!(payload["alreadyAnswered"], false, "{payload}");
+        assert_eq!(
+            payload["pyramidPlayerStatus"]["itemCounts"]["skip"], 3,
+            "{payload}"
+        );
 
         server.abort();
     }
 
     /// The same game opened in a second tab: the results go to that tab only, so
     /// the first one must learn that it no longer plays. It can take the game back.
+    /// An answer it sent before must not count against the tab that plays now.
     #[tokio::test]
     async fn the_tab_that_loses_the_player_is_told_and_leaves_the_room() {
         let (clients, io, sockets, server) = PollingSocketClient::connect_many(2).await;
@@ -723,30 +720,42 @@ mod tests {
             .unwrap();
         let game_ref = registry.get_game_by_id(&game_id).unwrap();
         let first_socket = sockets[0].id.to_string();
-        let token = game_ref
-            .lock()
-            .unwrap()
-            .add_player(first_socket.clone(), "client-a".into(), "Ada".into(), None)
-            .unwrap()
-            .player_token
-            .unwrap();
+        let token = {
+            let mut game = game_ref.lock().unwrap();
+            let player = game
+                .add_player(first_socket.clone(), "client-a".into(), "Ada".into(), None)
+                .unwrap();
+            game.engine.start().unwrap();
+            game.engine.show_question(0).unwrap();
+            game.engine.open_answers().unwrap();
+            game.deadline_instant =
+                Some(tokio::time::Instant::now() + std::time::Duration::from_secs(60));
+            player.player_token.unwrap()
+        };
         registry.index_player_socket(first_socket, game_id.clone());
         sockets[0].join(game_id.clone()).unwrap();
         let registry = Arc::new(RwLock::new(registry));
         for socket in &sockets {
-            register_reconnect(
-                socket,
-                HandlerCtx {
-                    registry: registry.clone(),
-                    io: io.clone(),
-                    client_id: "client-a".into(),
-                    db_pool: None,
-                    session_token: None,
-                    satellite_token: None,
-                    user_cache: Arc::new(RwLock::new(None)),
-                },
-            );
+            let ctx = HandlerCtx {
+                registry: registry.clone(),
+                io: io.clone(),
+                client_id: "client-a".into(),
+                db_pool: None,
+                session_token: None,
+                satellite_token: None,
+                user_cache: Arc::new(RwLock::new(None)),
+            };
+            register_reconnect(socket, ctx.clone());
+            crate::socket::player::answer::register_selected_answer(socket, ctx);
         }
+        let answer = |answer_key: i32| {
+            serde_json::json!({ "gameId": game_id, "data": {
+                "answerKey": answer_key,
+                "clientMessageId": format!("tap-{answer_key}"),
+                "playerToken": token,
+                "questionIndex": 0,
+            } })
+        };
 
         for (playing, idle) in [(1, 0), (0, 1)] {
             clients[playing]
@@ -776,6 +785,24 @@ mod tests {
                 "{events:?}"
             );
 
+            // The handler sets the engine clock and decides under one lock: once
+            // the clock runs, the answer of the old tab has been dealt with.
+            game_ref.lock().unwrap().engine.set_clock_ms(0);
+            clients[idle]
+                .emit(constants::player::SELECTED_ANSWER, answer(0))
+                .await;
+            tokio::time::timeout(std::time::Duration::from_secs(5), async {
+                while game_ref.lock().unwrap().engine.clock_ms == 0 {
+                    tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+                }
+            })
+            .await
+            .expect("the late answer reaches the handler");
+            assert!(
+                game_ref.lock().unwrap().engine.current_answers.is_empty(),
+                "the replaced tab still answered"
+            );
+
             io.to(game_id.clone()).emit("test:room", &true).unwrap();
             sockets[idle].emit("test:done", &true).unwrap();
             let mut events = Vec::new();
@@ -793,6 +820,123 @@ mod tests {
                 ]
             );
             clients[playing].poll_events().await;
+        }
+
+        // The first tab has the game back.
+        clients[0]
+            .emit(constants::player::SELECTED_ANSWER, answer(1))
+            .await;
+        let mut events = Vec::new();
+        while !events
+            .iter()
+            .any(|(event, _)| event == constants::player::ANSWER_ACK)
+        {
+            events.extend(clients[0].poll_events().await);
+        }
+        assert_eq!(
+            game_ref.lock().unwrap().engine.current_answers["client-a"]
+                .answer_input
+                .answer_key,
+            Some(1.0),
+            "{events:?}"
+        );
+        server.abort();
+    }
+
+    /// Both tabs ask for the game at the same moment, again and again. Whoever has
+    /// it in the end was told so last, and only that tab is in the room.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn tabs_that_take_the_game_at_the_same_time_leave_one_player_socket() {
+        let (clients, io, sockets, server) = PollingSocketClient::connect_many(2).await;
+        let quiz = QuizFixture::load().expect("fixture quiz loads");
+        let mut registry = GameRegistry::new(&None, quiz.clone()).await;
+        registry.quizzes.insert("test-quiz".into(), quiz);
+        let (game_id, _, _) = registry
+            .create_game(
+                "offline-manager".into(),
+                Some("test-quiz".into()),
+                "manager-client".into(),
+                None,
+                false,
+                serde_json::json!({"enabled": false}),
+                None,
+            )
+            .unwrap();
+        let game_ref = registry.get_game_by_id(&game_id).unwrap();
+        let token = game_ref
+            .lock()
+            .unwrap()
+            .add_player("old-socket".into(), "client-a".into(), "Ada".into(), None)
+            .unwrap()
+            .player_token
+            .unwrap();
+        let registry = Arc::new(RwLock::new(registry));
+        for socket in &sockets {
+            register_reconnect(
+                socket,
+                HandlerCtx {
+                    registry: registry.clone(),
+                    io: io.clone(),
+                    client_id: "client-a".into(),
+                    db_pool: None,
+                    session_token: None,
+                    satellite_token: None,
+                    user_cache: Arc::new(RwLock::new(None)),
+                },
+            );
+        }
+
+        for round in 0..100 {
+            let request = serde_json::json!({ "gameId": game_id, "playerToken": token });
+            tokio::join!(
+                clients[0].emit(constants::player::RECONNECT, request.clone()),
+                clients[1].emit(constants::player::RECONNECT, request.clone()),
+            );
+            // The player count is the last event of the handler.
+            let mut events = [Vec::new(), Vec::new()];
+            for (client, events) in clients.iter().zip(&mut events) {
+                while !events
+                    .iter()
+                    .any(|(event, _)| event == constants::game::TOTAL_PLAYERS)
+                {
+                    events.extend(client.poll_events().await);
+                }
+            }
+            io.to(game_id.clone()).emit("test:room", &true).unwrap();
+            for ((client, socket), events) in clients.iter().zip(&sockets).zip(&mut events) {
+                socket.emit("test:done", &true).unwrap();
+                while !events.iter().any(|(event, _)| event == "test:done") {
+                    events.extend(client.poll_events().await);
+                }
+            }
+
+            let playing = game_ref.lock().unwrap().players[0].id.clone();
+            for (socket, events) in sockets.iter().zip(&events) {
+                let socket_id = socket.id.to_string();
+                let plays = socket_id == playing;
+                let verdict = events.iter().rev().find(|(event, _)| {
+                    event == constants::player::SUCCESS_RECONNECT || event == constants::game::RESET
+                });
+                assert_eq!(
+                    verdict.map(|(event, _)| event.as_str()),
+                    Some(if plays {
+                        constants::player::SUCCESS_RECONNECT
+                    } else {
+                        constants::game::RESET
+                    }),
+                    "round {round}: {events:?}"
+                );
+                assert_eq!(
+                    events.iter().any(|(event, _)| event == "test:room"),
+                    plays,
+                    "round {round}: {events:?}"
+                );
+                assert_eq!(
+                    registry.read().await.is_socket_indexed(&socket_id),
+                    plays,
+                    "round {round}"
+                );
+            }
         }
         server.abort();
     }
@@ -977,6 +1121,7 @@ mod tests {
                 .expect("reconnecting player receives their status");
             assert_eq!(payload["status"]["name"], "SELECT_ANSWER");
             assert_eq!(payload["alreadyAnswered"], true, "mode={mode:?}");
+            assert_eq!(payload.get("skipped"), None, "mode={mode:?}");
 
             server.abort();
         }

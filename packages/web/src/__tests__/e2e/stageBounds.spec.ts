@@ -331,11 +331,11 @@ for (const [index, viewport] of PLAYER_VIEWPORTS.entries()) {
     await receive(page, EVENTS.GAME.STATUS, { name: "SELECT_ANSWER", data: choiceQuestion })
     await page.getByRole("button", { name: /Basel/ }).click()
     await expect.poll(() => sent(page, EVENTS.PLAYER.SELECTED_ANSWER)).toEqual([
-      { gameId: "game-1", data: { answerKey: 0, playerToken: "fixture-token", questionIndex: 0 } },
+      { gameId: "game-1", data: { answerKey: 0, playerToken: "fixture-token", questionIndex: 0, clientMessageId: expect.any(String) } },
     ])
     await expect(selector).toHaveCount(0)
     await receive(page, EVENTS.GAME.STATUS, { name: "WAIT", data: { text: "game:waitingForAnswers" } })
-    await expect(page.getByText(deGame.waitingForAnswers)).toBeVisible()
+    await expect(page.getByRole("heading", { name: deGame.waitingForAnswers })).toBeVisible()
     await expect(selector).toBeVisible()
     // The host changes the time: the same question comes again, still answered.
     await receive(page, EVENTS.GAME.STATUS, { name: "SELECT_ANSWER", data: choiceQuestion })
@@ -357,6 +357,7 @@ for (const [index, viewport] of PLAYER_VIEWPORTS.entries()) {
       gameId: "game-1",
       status: { name: "SELECT_ANSWER", data: choiceQuestion },
       player: { username: "Lena", points: 0 },
+      currentQuestion: { current: 2, total: 2 },
       alreadyAnswered: true,
       pyramidPlayerStatus,
     })
@@ -371,7 +372,7 @@ for (const [index, viewport] of PLAYER_VIEWPORTS.entries()) {
     const oversized = "答".repeat(134)
     await input.fill(oversized)
     await submit.click()
-    await expect(input).toHaveAccessibleDescription(/400/)
+    await expect(input).toHaveAccessibleDescription(deErrors.game.answerTextTooLong)
     await expect(input).toHaveValue(oversized)
     expect(await sent(page, EVENTS.PLAYER.SELECTED_ANSWER)).toEqual([])
 
@@ -379,7 +380,7 @@ for (const [index, viewport] of PLAYER_VIEWPORTS.entries()) {
     await input.fill(draft)
     await submit.click()
     await expect.poll(() => sent(page, EVENTS.PLAYER.SELECTED_ANSWER)).toEqual([
-      { gameId: "game-1", data: { answerKey: -1, answerText: draft, questionIndex: 0 } },
+      { gameId: "game-1", data: { answerKey: -1, answerText: draft, questionIndex: 0, clientMessageId: expect.any(String) } },
     ])
     await expect(page.getByTestId("answer-submitted")).toHaveCount(0)
     await receive(page, EVENTS.GAME.ERROR_MESSAGE, "errors:game.invalidAnswer")
@@ -399,15 +400,34 @@ for (const viewport of [{ width: 320, height: 568 }, { width: 360, height: 640 }
   const size = `${viewport.width}x${viewport.height}`
 
   test(`player answer status is fully on screen at ${size}`, async ({ page }) => {
-    await openStage(page, viewport, { status: "SELECT_ANSWER", data: { ...choiceQuestion, totalPlayer: 30 } })
+    const question = { name: "SELECT_ANSWER", data: { ...choiceQuestion, totalPlayer: 30 } }
+    await openStage(page, viewport, { status: "PARTY", data: null })
+    await expect(page.getByTestId("waiting-room")).toBeVisible()
+    await receive(page, EVENTS.GAME.STATUS, question)
     await page.getByRole("button", { name: /Basel/ }).click()
 
     const sending = page.getByRole("status").filter({ hasText: deGame.sending })
     await expect(sending).toBeVisible()
     expect(await hiddenEdges(sending)).toEqual([])
 
-    await receive(page, EVENTS.PLAYER.ANSWER_ACK, { accepted: true, reason: "ok", serverReceivedAtMs: 1 })
+    // What the server sends for a counted answer, in this order.
+    const [answer] = await sent(page, EVENTS.PLAYER.SELECTED_ANSWER) as { data: { clientMessageId: string } }[]
+    await receive(page, EVENTS.GAME.STATUS, { name: "WAIT", data: { text: "game:waitingForAnswers" } })
+    await receive(page, EVENTS.PLAYER.ANSWER_ACK, {
+      accepted: true, reason: "ok", serverReceivedAtMs: 1, clientMessageId: answer!.data.clientMessageId,
+    })
     const saved = page.getByTestId("answer-submitted")
+    await expect(page.getByRole("heading", { name: deGame.waitingForAnswers })).toBeVisible()
+    await expect(saved).toHaveText(deGame.hud.answerSaved)
+    await shoot(page, `te1/answer-saved-wait-${size}`)
+    expect(await hiddenEdges(saved)).toEqual([])
+
+    // After a reload the open question comes back with the answer locked.
+    await receive(page, EVENTS.PLAYER.SUCCESS_RECONNECT, {
+      gameId: "game-1", status: question, player: { username: "Lena", points: 0 },
+      currentQuestion: { current: 1, total: 6 }, alreadyAnswered: true,
+    })
+    await expect(page.getByRole("button", { name: /Basel/ })).toBeDisabled()
     await expect(saved).toHaveText(deGame.hud.answerSaved)
     await shoot(page, `te1/answer-saved-${size}`)
     for (const part of [saved, page.getByRole("timer"), page.getByText("0/30")]) {

@@ -238,7 +238,8 @@ export type AnswerAckReason =
   | "invalid_question"
   | "invalid_answer"
 
-// Optional ack the server emits after receiving an answer (low-latency mode).
+// The server's verdict on one tapped answer, for every answer with a
+// clientMessageId.
 export interface AnswerAck {
   accepted: boolean
   reason: AnswerAckReason
@@ -552,6 +553,8 @@ export interface ServerToClientEvents {
     // (resume shows "answered" instead of re-enabling buttons).
     // OPTIONAL — client must default to false.
     alreadyAnswered?: boolean
+    // With alreadyAnswered: the question was skipped, there is no answer.
+    skipped?: boolean
     /** Optional personalized FlowerBattle state for reconnect-capable clients. */
     flowerBattlePlayerStatus?: FlowerBattlePlayerStatus
     /** Optional personalized PyramidClimb state for reconnect-capable clients. */
@@ -560,7 +563,7 @@ export interface ServerToClientEvents {
     deepSeaPlayerStatus?: DeepSeaPlayerStatus
   }) => void
   [EVENTS.PLAYER.UPDATE_LEADERBOARD]: (_data: PlayerUpdateLeaderboard) => void
-  // Low-latency mode: optional ack for a submitted answer.
+  // Verdict on a submitted answer, matched by its clientMessageId.
   [EVENTS.PLAYER.ANSWER_ACK]: (_ack: AnswerAck) => void
 
   [EVENTS.PLAYER.ITEM_GRANTED]: (_data: PlayerItemGranted) => void
@@ -971,8 +974,8 @@ export interface ClientToServerEvents {
       answerKeys?: number[]
       // Type-answer: the submitted free-text (answerKey is a sentinel).
       answerText?: string
-      // Low-latency mode: per-tap dedup id. OPTIONAL — server treats a missing
-      // id as today (dedup by player+question only).
+      // Per-tap id, echoed in the ack. OPTIONAL — without it the server sends an
+      // ack in low-latency mode only.
       clientMessageId?: string
       // SEC-04 — Server-minted per-player secret (aus SUCCESS_JOIN, localStorage
       // `player_token:${gameId}`). Server verlangt exakten Match für JEDE Antwort,

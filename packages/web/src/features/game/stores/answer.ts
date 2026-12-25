@@ -1,3 +1,5 @@
+import type { EVENTS } from "@razzoozle/common/constants"
+import type { ClientToServerEvents } from "@razzoozle/common/types/game/socket"
 import { create } from "zustand"
 
 interface SubmissionScope {
@@ -8,11 +10,25 @@ interface SubmissionScope {
   questionStartAtServerMs?: number
 }
 
+export interface PendingAnswer {
+  message: Parameters<ClientToServerEvents[typeof EVENTS.PLAYER.SELECTED_ANSWER]>[0]
+  // The connection it was sent on. The server's verdict comes on the same one.
+  socketId?: string
+  // Send time for the ack latency, in low-latency mode only.
+  sentAt?: number
+}
+
 interface AnswerState {
   // GameId the flag belongs to (guards against cross-game leakage).
   gameId: string | null
   // True if the server told us this player already answered the live question.
   alreadyAnswered: boolean
+  // True once the server has confirmed this player's answer. A skipped or closed
+  // question is locked as well, but nothing was saved.
+  answerSaved: boolean
+  // Answers without a verdict yet. They outlive the answer screen: the next
+  // question can open before the server rejects a late answer.
+  pendingAnswers: PendingAnswer[]
   // Sentence-builder: player's submitted chip order, revealed on SHOW_RESULT.
   submittedChunks?: string[]
   // Type-answer: player's submitted free text, kept for the client reveal
@@ -27,6 +43,11 @@ interface AnswerState {
   submittedSlotIndices?: number[]
 
   setAlreadyAnswered: (_gameId: string | null, _value: boolean) => void
+  setAnswerSaved: (_gameId: string) => void
+  setPendingAnswer: (_pending: PendingAnswer) => void
+  // Removes the answer the verdict is about; undefined for a repeated verdict.
+  takePendingAnswer: (_clientMessageId: string | undefined) => PendingAnswer | undefined
+  clearPendingAnswers: () => void
   submissionScope?: SubmissionScope
   setSubmissionScope: (_scope: SubmissionScope, _keepSubmission: boolean) => void
   setSubmittedChunks: (_chunks: string[] | undefined) => void
@@ -46,13 +67,47 @@ const emptySubmission = {
   submittedSlotIndices: undefined,
 }
 
-export const useAnswerStore = create<AnswerState>((set) => ({
+export const useAnswerStore = create<AnswerState>((set, get) => ({
   gameId: null,
   alreadyAnswered: false,
+  answerSaved: false,
+  pendingAnswers: [],
   ...emptySubmission,
 
   setAlreadyAnswered: (gameId, value) =>
-    set({ gameId: gameId ?? null, alreadyAnswered: Boolean(value) }),
+    set((state) => ({
+      gameId: gameId ?? null,
+      alreadyAnswered: Boolean(value),
+      answerSaved: Boolean(value) && state.answerSaved && state.gameId === gameId,
+    })),
+
+  setAnswerSaved: (gameId) =>
+    set({ gameId, alreadyAnswered: true, answerSaved: true }),
+
+  setPendingAnswer: (pending) =>
+    set((state) => ({
+      pendingAnswers: [
+        ...state.pendingAnswers.filter(
+          ({ message }) =>
+            message.data.clientMessageId !== pending.message.data.clientMessageId,
+        ),
+        pending,
+      ],
+    })),
+
+  takePendingAnswer: (clientMessageId) => {
+    const pending = get().pendingAnswers.find(
+      ({ message }) => message.data.clientMessageId === clientMessageId,
+    )
+    if (pending) {
+      set((state) => ({
+        pendingAnswers: state.pendingAnswers.filter((other) => other !== pending),
+      }))
+    }
+    return pending
+  },
+
+  clearPendingAnswers: () => set({ pendingAnswers: [] }),
 
   setSubmissionScope: (scope, keepSubmission) =>
     set((state) => {
@@ -87,6 +142,8 @@ export const useAnswerStore = create<AnswerState>((set) => ({
     set({
       gameId: null,
       alreadyAnswered: false,
+      answerSaved: false,
+      pendingAnswers: [],
       ...emptySubmission,
     }),
 }))

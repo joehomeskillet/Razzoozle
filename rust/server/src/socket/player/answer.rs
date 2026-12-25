@@ -4,6 +4,7 @@ use razzoozle_engine::eval::AnswerInput;
 use razzoozle_engine::state::GamePhase;
 use razzoozle_protocol::constants;
 use razzoozle_protocol::game::ExperienceMode;
+use razzoozle_protocol::player::{AnswerAck, AnswerAckReason};
 use razzoozle_protocol::quizz::{Question, QuestionType};
 use razzoozle_protocol::status::{GameStatus, WaitData};
 use serde_json;
@@ -90,6 +91,23 @@ fn answer_text_limit(question: &Question) -> usize {
     }
 }
 
+/// The verdict on one tap. The echoed id ties it to that tap, also when the
+/// client shows the next question by now.
+fn send_answer_ack(
+    socket: &SocketRef,
+    reason: AnswerAckReason,
+    server_received_at_ms: i64,
+    client_message_id: Option<String>,
+) {
+    let ack = AnswerAck {
+        accepted: reason == AnswerAckReason::Ok,
+        reason,
+        server_received_at_ms,
+        client_message_id,
+    };
+    socket.emit(constants::player::ANSWER_ACK, &ack).ok();
+}
+
 fn send_answer_wait(socket: &SocketRef, game: &crate::state::Game, question_index: usize) {
     // The caller holds the game lock through the phase check and the send.
     if game.engine.phase == GamePhase::SelectAnswer
@@ -151,7 +169,7 @@ pub(super) fn register_selected_answer(socket: &SocketRef, ctx: HandlerCtx) {
                     .and_then(|v| v.get("answerText"))
                     .and_then(|v| v.as_str());
 
-                // Parse clientMessageId for low-latency ack
+                // Echoed in the ack, so the client knows which tap it is about
                 let client_message_id = data_obj
                     .and_then(|v| v.get("clientMessageId"))
                     .and_then(|v| v.as_str())
@@ -207,6 +225,23 @@ pub(super) fn register_selected_answer(socket: &SocketRef, ctx: HandlerCtx) {
                                 return;
                             }
 
+                            // The player went on in another tab, and that one answers now.
+                            // Same lock as the handover, so no late answer slips past it.
+                            // This tab has got its RESET and no longer shows the question.
+                            let sender = socket.id.to_string();
+                            if game
+                                .players
+                                .iter()
+                                .any(|p| p.client_id == client_id && p.id != sender)
+                            {
+                                drop(game);
+                                tracing::warn!(
+                                    "answer dropped: socket no longer plays (game={})",
+                                    game_id
+                                );
+                                return;
+                            }
+
                             // An answer can arrive after a network gap, when the next
                             // question is already open. No error event: the client would
                             // take it as the verdict on the question it shows by now.
@@ -220,6 +255,14 @@ pub(super) fn register_selected_answer(socket: &SocketRef, ctx: HandlerCtx) {
                                     game_id,
                                     client_id
                                 );
+                                if client_message_id.is_some() {
+                                    send_answer_ack(
+                                        &socket,
+                                        AnswerAckReason::TooLate,
+                                        server_now_ms,
+                                        client_message_id,
+                                    );
+                                }
                                 return;
                             }
 
@@ -255,12 +298,21 @@ pub(super) fn register_selected_answer(socket: &SocketRef, ctx: HandlerCtx) {
                                     game_id,
                                     client_id
                                 );
-                                socket
-                                    .emit(
-                                        constants::game::ERROR_MESSAGE,
-                                        "errors:game.answerTooLate",
-                                    )
-                                    .ok();
+                                if client_message_id.is_some() {
+                                    send_answer_ack(
+                                        &socket,
+                                        AnswerAckReason::TooLate,
+                                        server_now_ms,
+                                        client_message_id,
+                                    );
+                                } else {
+                                    socket
+                                        .emit(
+                                            constants::game::ERROR_MESSAGE,
+                                            "errors:game.answerTooLate",
+                                        )
+                                        .ok();
+                                }
                                 return;
                             }
 
@@ -337,15 +389,15 @@ pub(super) fn register_selected_answer(socket: &SocketRef, ctx: HandlerCtx) {
                                 // stuck on "0/1" and "all answered" never fired.
                                 send_answer_wait(&socket, &game, open_question);
 
-                                // Emit player:answerAck for low-latency mode
-                                if low_latency {
-                                    let ack = razzoozle_protocol::player::AnswerAck {
-                                        accepted: true,
-                                        reason: razzoozle_protocol::player::AnswerAckReason::Ok,
-                                        server_received_at_ms: server_now_ms,
-                                        client_message_id: client_message_id.clone(),
-                                    };
-                                    socket.emit(constants::player::ANSWER_ACK, &ack).ok();
+                                // The WAIT above is missing once the phase has changed,
+                                // and it says nothing about which tap counted.
+                                if low_latency || client_message_id.is_some() {
+                                    send_answer_ack(
+                                        &socket,
+                                        AnswerAckReason::Ok,
+                                        server_now_ms,
+                                        client_message_id,
+                                    );
                                 }
 
                                 // The original has already moved the game on.
@@ -777,9 +829,10 @@ mod tests {
     }
 
     /// An answer given to the previous question arrives after a network gap. It
-    /// must not count for the open one, nor block the player's real answer.
+    /// must not count for the open one, nor block the player's real answer. The
+    /// player learns that this very answer was too late.
     #[tokio::test]
-    async fn answer_to_a_closed_question_is_dropped() {
+    async fn answer_to_a_closed_question_is_rejected_by_its_own_id() {
         let (client, io, socket, server) = PollingSocketClient::connect().await;
         let quiz = QuizFixture::load().unwrap();
         let mut registry = GameRegistry::new(&None, quiz.clone()).await;
@@ -822,6 +875,7 @@ mod tests {
         let answer = |question_index: u32, answer_key: u32| {
             serde_json::json!({ "gameId": game_id, "data": {
                 "answerKey": answer_key,
+                "clientMessageId": format!("tap-{question_index}"),
                 "playerToken": token,
                 "questionIndex": question_index,
             } })
@@ -829,15 +883,21 @@ mod tests {
         client
             .emit(constants::player::SELECTED_ANSWER, answer(0, 0))
             .await;
-        // The handler sets the engine clock and decides about the answer under one
-        // lock: once the clock runs, the late answer has been dealt with.
-        tokio::time::timeout(Duration::from_secs(5), async {
-            while game_ref.lock().unwrap().engine.clock_ms == 0 {
-                tokio::time::sleep(Duration::from_millis(5)).await;
+        let late = tokio::time::timeout(Duration::from_secs(5), async {
+            loop {
+                let events = client.poll_events().await;
+                if !events.is_empty() {
+                    break events;
+                }
             }
         })
         .await
-        .expect("the late answer reaches the handler");
+        .expect("the late answer gets a verdict");
+        assert_eq!(late.len(), 1, "{late:?}");
+        assert_eq!(late[0].0, constants::player::ANSWER_ACK);
+        assert_eq!(late[0].1["accepted"], false);
+        assert_eq!(late[0].1["reason"], "too_late");
+        assert_eq!(late[0].1["clientMessageId"], "tap-0");
         assert!(
             game_ref.lock().unwrap().engine.current_answers.is_empty(),
             "an answer to a closed question was recorded"
@@ -895,7 +955,6 @@ mod tests {
                 .unwrap();
             game.add_player("socket-b".into(), "client-b".into(), "Ben".into(), None)
                 .unwrap();
-            game.low_latency = true;
             game.engine.start().unwrap();
             game.engine.show_question(0).unwrap();
             game.engine.open_answers().unwrap();
@@ -906,7 +965,7 @@ mod tests {
             &socket,
             HandlerCtx {
                 registry: Arc::new(RwLock::new(registry)),
-                io,
+                io: io.clone(),
                 client_id: "client-a".into(),
                 db_pool: None,
                 session_token: None,
@@ -971,6 +1030,17 @@ mod tests {
         let events = send(1).await;
         assert!(is_confirmed(&events), "closed question: {events:?}");
 
+        crate::socket::reveal_helpers::perform_reveal_and_broadcast(
+            game_ref.clone(),
+            game_id.clone(),
+            io.clone(),
+            true,
+        )
+        .await;
+        assert_eq!(game_ref.lock().unwrap().engine.phase, GamePhase::ShowResult);
+        let events = send(1).await;
+        assert!(is_confirmed(&events), "revealed question: {events:?}");
+
         {
             let mut game = game_ref.lock().unwrap();
             assert_eq!(game.completed_player_count(), 1);
@@ -983,7 +1053,12 @@ mod tests {
         // Never counted before the question closed: the player learns why.
         let events = send(1).await;
         assert!(
-            has_error(&events, "errors:game.answerTooLate"),
+            events.iter().any(|(event, ack)| {
+                event == constants::player::ANSWER_ACK
+                    && ack["accepted"] == false
+                    && ack["reason"] == "too_late"
+                    && ack["clientMessageId"] == "tap-1"
+            }),
             "{events:?}"
         );
         assert!(game_ref.lock().unwrap().engine.current_answers.is_empty());

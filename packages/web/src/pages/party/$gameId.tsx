@@ -145,6 +145,7 @@ const PlayerGamePage = () => {
   const setSubmissionScope = useAnswerStore((s) => s.setSubmissionScope)
   const setAlreadyAnswered = useAnswerStore((s) => s.setAlreadyAnswered)
   const alreadyAnswered = useAnswerStore((s) => s.alreadyAnswered && s.gameId === gameIdParam)
+  const answerSaved = useAnswerStore((s) => s.answerSaved && s.gameId === gameIdParam)
   const { t } = useTranslation()
   // PyramidClimb teamSteps LWW (WP-pyr-p6-b2 / conf-1 confidence follow-up).
   usePyramidPlayerStatusSync()
@@ -236,6 +237,56 @@ const PlayerGamePage = () => {
     }
   }
 
+  // The server's verdict comes on the connection the answer was sent on. After a
+  // reconnect the answer may be lost: it is sent again while its question is open.
+  const settleLostAnswers = (openQuestion: number | null) => {
+    const { pendingAnswers, setPendingAnswer, takePendingAnswer } =
+      useAnswerStore.getState()
+
+    for (const { message, socketId } of pendingAnswers) {
+      if (message.gameId !== gameIdParam || socketId === socket.id) {
+        continue
+      }
+
+      if (message.data.questionIndex === openQuestion) {
+        // Marked before the emit: a second state reply must not send it again.
+        setPendingAnswer({ message, socketId: socket.id })
+        socket.emit(EVENTS.PLAYER.SELECTED_ANSWER, message)
+      } else {
+        takePendingAnswer(message.data.clientMessageId)
+        toast.error(t("errors:game.answerTooLate"))
+      }
+    }
+  }
+
+  // Handled here and not on the answer screen: by the time the verdict arrives,
+  // WAIT or the next question can have replaced that screen. Every field is
+  // guarded, a malformed ack must never throw.
+  useEvent(EVENTS.PLAYER.ANSWER_ACK, (ack) => {
+    const pending = useAnswerStore.getState().takePendingAnswer(ack?.clientMessageId)
+
+    if (!pending || pending.message.gameId !== gameIdParam) {
+      return
+    }
+
+    if (!ack.accepted) {
+      toast.error(t("errors:game.answerTooLate"))
+      return
+    }
+
+    useAnswerStore.getState().setAnswerSaved(gameIdParam)
+
+    // Observability: report send→ack latency for the host health widget.
+    // UI-derived metric, never a scoring input.
+    if (pending.sentAt !== undefined) {
+      const latency = monoNow() - pending.sentAt
+
+      if (Number.isFinite(latency) && latency >= 0) {
+        socket.emit(EVENTS.METRICS.REPORT, { kind: "answerAck", value: latency })
+      }
+    }
+  })
+
   useEvent(
     EVENTS.PLAYER.SUCCESS_RECONNECT,
     ({
@@ -244,6 +295,7 @@ const PlayerGamePage = () => {
       player,
       currentQuestion,
       alreadyAnswered,
+      skipped,
       flowerBattlePlayerStatus,
       pyramidPlayerStatus,
       deepSeaPlayerStatus,
@@ -287,6 +339,24 @@ const PlayerGamePage = () => {
       setPlayer(player)
       setQuestionStates(currentQuestion)
       setAlreadyAnswered(gameIdParam, alreadyAnswered ?? false)
+
+      const { pendingAnswers, setAnswerSaved, takePendingAnswer } =
+        useAnswerStore.getState()
+      if (alreadyAnswered && !skipped) {
+        setAnswerSaved(gameIdParam)
+        // The state says it as well: this answer has arrived.
+        const arrived = pendingAnswers.find(
+          ({ message }) =>
+            message.gameId === gameIdParam &&
+            message.data.questionIndex === currentQuestion.current - 1,
+        )
+        takePendingAnswer(arrived?.message.data.clientMessageId)
+      }
+      settleLostAnswers(
+        reconnectStatus.name === STATUS.SELECT_ANSWER
+          ? currentQuestion.current - 1
+          : null,
+      )
 
       const itemCounts = pyramidPlayerStatus?.itemCounts
       if (pyramidPlayerStatus?.gameId === gameIdParam && itemCounts) {
@@ -394,6 +464,7 @@ const PlayerGamePage = () => {
 
     reset()
     setQuestionStates(null)
+    useAnswerStore.getState().clearPendingAnswers()
 
     if (message === "errors:game.managerDisconnected" || message === OPENED_IN_OTHER_TAB) {
       setEndedMessage(message)
@@ -421,7 +492,10 @@ const PlayerGamePage = () => {
 
   let announcement = ""
   if (!endedMessage && status?.name === STATUS.WAIT) {
-    announcement = t(status.data.text)
+    announcement =
+      answerSaved && status.data.text === "game:waitingForAnswers"
+        ? `${t("game:hud.answerSaved")}. ${t(status.data.text)}`
+        : t(status.data.text)
   } else if (!endedMessage && status?.name === STATUS.SHOW_RESULT) {
     const { message, poll, correctAnswer, correctChunks, correctOrder, items, correctTokenPos } = status.data
     announcement = t(message)
@@ -622,5 +696,6 @@ export const Route = createFileRoute("/party/$gameId")({
     // The server may have dropped the player: a stale status would show a
     // waiting room they are no longer in when they navigate forward again.
     usePlayerStore.getState().reset()
+    useAnswerStore.getState().clearPendingAnswers()
   },
 })

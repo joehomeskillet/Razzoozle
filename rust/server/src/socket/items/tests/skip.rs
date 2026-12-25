@@ -7,6 +7,7 @@ async fn pyramid_last_skip_keeps_confidence_window_open() {
     let (registry, game_ref, game_id, ada_token) = setup_game("client-a").await;
     let (ben_token, abort) = {
         let mut game = game_ref.lock().unwrap();
+        game.players[0].id = ada_socket.id.to_string();
         let ben = game
             .add_player(
                 ben_socket.id.to_string(),
@@ -159,6 +160,7 @@ async fn wire_skip_consumes_inventory_and_marks_only_current_question() {
 async fn skip_blocks_answer_and_reconnect_reports_already_answered() {
     let (client, io, socket, server) = PollingSocketClient::connect().await;
     let (registry, game_ref, game_id, token) = setup_game("client-a").await;
+    game_ref.lock().unwrap().players[0].id = socket.id.to_string();
     let ctx = HandlerCtx {
         registry,
         io,
@@ -200,7 +202,9 @@ async fn skip_blocks_answer_and_reconnect_reports_already_answered() {
     let events = client.poll_events().await;
     assert!(
         events.iter().any(|(event, payload)| {
-            event == constants::player::SUCCESS_RECONNECT && payload["alreadyAnswered"] == true
+            event == constants::player::SUCCESS_RECONNECT
+                && payload["alreadyAnswered"] == true
+                && payload["skipped"] == true
         }),
         "reconnect must preserve player-only skip lock; events={events:?}"
     );
