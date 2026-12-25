@@ -33,6 +33,21 @@ const retryUrls = import.meta.glob<string>(
   { query: "?url&no-inline", import: "default", eager: true },
 )
 const RETRY_DELAY_MS = 300
+const LOCALE_FETCH_TIMEOUT_MS = 1_500
+
+const fetchLocale = async (url: string): Promise<ResourceKey> => {
+  const controller = new AbortController()
+  const timeout = setTimeout(() => controller.abort(), LOCALE_FETCH_TIMEOUT_MS)
+  try {
+    const response = await fetch(url, { signal: controller.signal })
+    if (!response.ok) {
+      throw new Error(`Locale request failed (${response.status})`)
+    }
+    return await response.json()
+  } finally {
+    clearTimeout(timeout)
+  }
+}
 
 const readChunk = async (
   lang: string,
@@ -47,11 +62,7 @@ const readChunk = async (
       throw err
     }
     await new Promise((resolve) => setTimeout(resolve, RETRY_DELAY_MS))
-    const response = await fetch(url)
-    if (!response.ok) {
-      throw err
-    }
-    return response.json()
+    return fetchLocale(url)
   }
 }
 
@@ -139,12 +150,40 @@ await i18n
       caches: ["localStorage"],
     },
     interpolation: { escapeValue: false },
+    react: { bindI18nStore: "added" },
   })
 
 syncHtmlLang(i18n.resolvedLanguage ?? i18n.language)
 i18n.on("languageChanged", (lng) => {
   syncHtmlLang(lng)
 })
+
+if (typeof window !== "undefined") {
+  const missing = i18n.languages.flatMap((lang) =>
+    INITIAL_NAMESPACES.filter((ns) => !i18n.hasResourceBundle(lang, ns))
+      .map((ns) => ({ lang, ns })),
+  )
+  if (missing.length) {
+    // i18next skips previously failed reads even on reloadResources().
+    let recovery = Promise.resolve()
+    const recover = () => {
+      recovery = recovery.then(async () => {
+        await Promise.allSettled(missing.map(async ({ lang, ns }) => {
+          if (i18n.hasResourceBundle(lang, ns)) return
+          const data = await fetchLocale(retryUrls[`./locales/${lang}/${ns}.json`])
+          i18n.addResourceBundle(lang, ns, data)
+        }))
+        if (missing.every(({ lang, ns }) => i18n.hasResourceBundle(lang, ns))) {
+          window.removeEventListener("online", recover)
+          window.removeEventListener("focus", recover)
+        }
+      })
+    }
+    window.addEventListener("online", recover)
+    window.addEventListener("focus", recover)
+    recover()
+  }
+}
 
 export function loadRouteTranslations(pathname: string): Promise<void> | undefined {
   const [, section, child, tab] = pathname.split("/")
