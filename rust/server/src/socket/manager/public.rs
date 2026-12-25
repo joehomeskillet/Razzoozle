@@ -224,12 +224,8 @@ fn register_submit_question(socket: &SocketRef, ctx: HandlerCtx) {
                     .map(|s| s.len())
                     .unwrap_or(usize::MAX);
 
-                if submit_question_input_rejected(
-                    &submitted_by,
-                    &q_text,
-                    &question,
-                    question_bytes,
-                ) {
+                if submit_question_input_rejected(&submitted_by, &q_text, &question, question_bytes)
+                {
                     socket
                         .emit(
                             constants::manager::SUBMISSION_ERROR,
@@ -322,9 +318,13 @@ mod tests {
     fn submit_question_rejects_a_name_shorter_than_two_after_trim() {
         let (question, bytes) = question();
         let text = "Was ist zwei plus zwei?";
-        assert!(submit_question_input_rejected(" A ", text, &question, bytes));
+        assert!(submit_question_input_rejected(
+            " A ", text, &question, bytes
+        ));
         assert!(submit_question_input_rejected("😀", text, &question, bytes));
-        assert!(!submit_question_input_rejected("Li", text, &question, bytes));
+        assert!(!submit_question_input_rejected(
+            "Li", text, &question, bytes
+        ));
         assert!(!submit_question_input_rejected(
             &"a".repeat(100),
             text,
