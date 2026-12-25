@@ -347,6 +347,8 @@ const ConfigSelectQuizz = () => {
     useState<ExperienceModeKey>("classic")
   const [isOptionsPanelOpen, setIsOptionsPanelOpen] = useState(false)
   const [search, setSearch] = useState("")
+  // True from the create request until the server answers it.
+  const [isOpeningLobby, setIsOpeningLobby] = useState(false)
   const { t } = useTranslation()
   const reducedMotion = useReducedMotion()
   const list = useMemo(() => quizzList.filter((q) => !q.archived), [quizzList])
@@ -550,7 +552,7 @@ const ConfigSelectQuizz = () => {
   // creation time, from whatever was last committed via "Optionen
   // übernehmen" (or the field defaults if the dialog was never opened).
   const handleSubmit = useCallback(() => {
-    if (!selected) {
+    if (!selected || isOpeningLobby) {
       return
     }
 
@@ -610,6 +612,8 @@ const ConfigSelectQuizz = () => {
       hasCustomModes = true
     }
 
+    setIsOpeningLobby(true)
+
     if (hasCustomModes) {
       socket.emit(EVENTS.GAME.CREATE, {
         quizzId: selected,
@@ -634,13 +638,18 @@ const ConfigSelectQuizz = () => {
     experienceMode,
     unlockedExperienceModes,
     selectedRequiresTeams,
+    isOpeningLobby,
     t,
   ])
 
   // The server refuses a create (hourly limit, inactive class) with this event.
   useEvent(EVENTS.GAME.ERROR_MESSAGE, (message) => {
+    setIsOpeningLobby(false)
     toast.error(t(message))
   })
+
+  // The answer to a request sent before the connection dropped never arrives.
+  useEvent("disconnect", () => setIsOpeningLobby(false))
 
   const handleCopySoloLink = async () => {
     if (!selected) {
@@ -1037,7 +1046,8 @@ const ConfigSelectQuizz = () => {
             testId: "quizz-start-btn",
             label: t("manager:quizz.openLobby"),
             onClick: handleSubmit,
-            disabled: actionDisabledReasons.start !== undefined,
+            disabled:
+              isOpeningLobby || actionDisabledReasons.start !== undefined,
             disabledReason: actionDisabledReasons.start,
           },
         ]}

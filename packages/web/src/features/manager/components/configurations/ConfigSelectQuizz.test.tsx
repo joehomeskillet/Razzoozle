@@ -403,6 +403,8 @@ it("reports why the server refused to open the game and allows another try", asy
   try {
     await clickOn(container, "quizz-row-q-1")
     await clickOn(container, "quizz-start-btn")
+    // A second click before the answer would open a second lobby.
+    await expect(clickOn(container, "quizz-start-btn")).rejects.toThrow("is disabled")
     expect(creates()).toHaveLength(1)
     expect(toast.error).not.toHaveBeenCalled()
 
@@ -414,6 +416,11 @@ it("reports why the server refused to open the game and allows another try", asy
     await clickOn(container, "quizz-start-btn")
     expect(creates()).toHaveLength(2)
     expect(creates()[1]).toEqual(creates()[0])
+
+    // The answer to a request is lost together with the connection.
+    await React.act(async () => socketListeners.get("disconnect")?.(undefined))
+    await clickOn(container, "quizz-start-btn")
+    expect(creates()).toHaveLength(3)
   } finally {
     await resetHarness()
   }
