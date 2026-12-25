@@ -99,6 +99,7 @@ const renderDialog = async (selectedSubjects: readonly string[]) => {
     setPendingDuplicate: () => undefined,
     handleDuplicate: () => undefined,
     importPreview: null,
+    importPreviewId: "quizz-csv-preview",
     confirmImport: () => undefined,
     dismissImportPreview: () => undefined,
   }
@@ -290,6 +291,14 @@ const enrich = (element: DomElement): HostNode => {
       host.className = [...current].join(" ")
     },
   }
+  // OverflowMenu opens in the browser's top layer.
+  Object.assign(host, {
+    showPopover: () => undefined,
+    hidePopover: () => undefined,
+    getBoundingClientRect: () => ({
+      top: 0, bottom: 0, left: 0, right: 0, width: 0, height: 0,
+    }),
+  })
   return host
 }
 
@@ -335,6 +344,7 @@ const installDom = () => {
   vi.stubGlobal("document", doc)
   vi.stubGlobal("window", doc.defaultView)
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true)
+  vi.stubGlobal("getComputedStyle", () => ({ overflowY: "visible" }))
   vi.stubGlobal("matchMedia", () => ({
     get matches() {
       return narrow
@@ -475,6 +485,7 @@ const dialogProps = (
   setPendingDuplicate: () => undefined,
   handleDuplicate: () => undefined,
   importPreview: null,
+  importPreviewId: "quizz-csv-preview",
   confirmImport: () => undefined,
   dismissImportPreview: () => undefined,
 })
@@ -545,7 +556,7 @@ describe("QuizzList narrow actions", () => {
       })
       expect(view.doc.activeElement?.getAttribute("data-testid")).toBe("export")
       await flushAct(() => {
-        onKeyDown({ key: "Escape", preventDefault() {} })
+        onKeyDown({ key: "Escape", preventDefault() {}, stopPropagation() {} })
       })
       expect(menuItems(view.doc)).toHaveLength(0)
       expect(view.doc.activeElement?.getAttribute("aria-haspopup")).toBe("menu")
