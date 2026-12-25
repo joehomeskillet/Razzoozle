@@ -994,6 +994,19 @@
     "stufenLabel": "Scalino"
   },
   "pyramid": {
+    "item": {
+      "groupLabel": "Oggetti",
+      "skip": {
+        "label": "Salta",
+        "description": "Salta questa domanda per te."
+      },
+      "push-down": {
+        "label": "Fai scendere",
+        "description": "Fai scendere un'altra squadra di un gradino."
+      },
+      "denied": "{{item}}: non ha funzionato.",
+      "applied": "{{item}}: usato!"
+    },
     "targetPicker": {
       "selectingTarget": "Scegli una squadra bersaglio",
       "description": "Scegli la squadra che scende di un gradino."

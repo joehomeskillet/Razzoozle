@@ -28,11 +28,10 @@ export type InventoryMap = Map<string, ItemInventory>
 
 export type ItemDescriptor = {
   readonly id: ItemTypeId
-  /** Localised, accessibility-friendly short name (English fallback only;
-   *  UI sites should pass the `t(...)` translation through their own layer). */
-  readonly label: string
-  /** Optional helper text — what the item does in one short sentence. */
-  readonly description: string
+  /** i18n key of the short name shown on the item button. */
+  readonly labelKey: string
+  /** i18n key of the helper text — what the item does in one short sentence. */
+  readonly descriptionKey: string
   /** Initial per-player grant at game start. `1` for both skeleton items. */
   readonly initialCount: number
   /** When TRUE, the item requires a target team (e.g. Push-Down). The
@@ -49,16 +48,16 @@ export type ItemDescriptor = {
 export const ITEM_DESCRIPTORS: ReadonlyArray<ItemDescriptor> = [
   {
     id: "skip",
-    label: "Skip",
-    description: "Skip the current question for yourself.",
+    labelKey: "game:pyramid.item.skip.label",
+    descriptionKey: "game:pyramid.item.skip.description",
     initialCount: 1,
     requiresTarget: false,
     assetUrl: "/items/bow.png",
   },
   {
     id: "push-down",
-    label: "Push Down",
-    description: "Pick another team and push them down one step.",
+    labelKey: "game:pyramid.item.push-down.label",
+    descriptionKey: "game:pyramid.item.push-down.description",
     initialCount: 1,
     requiresTarget: true,
     assetUrl: "/items/slingshot.png",

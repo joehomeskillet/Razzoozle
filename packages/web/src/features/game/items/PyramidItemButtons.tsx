@@ -72,7 +72,9 @@ const ItemButton = ({
   disabled: boolean
   onApply: (_id: ItemTypeId) => void
 }) => {
+  const { t } = useTranslation()
   const [iconError, setIconError] = useState(false)
+  const label = t(descriptor.labelKey)
   const hasItem = count > 0
   const isDisabled = disabled || !hasItem
   const buttonClass = clsx(
@@ -93,14 +95,14 @@ const ItemButton = ({
       data-enabled={!isDisabled ? "true" : "false"}
       disabled={isDisabled}
       onClick={() => onApply(descriptor.id)}
-      aria-label={descriptor.label}
-      title={descriptor.description}
+      aria-label={label}
+      title={t(descriptor.descriptionKey)}
       className={buttonClass}
     >
       {!iconError && (
         <img
           src={descriptor.assetUrl}
-          alt={`${descriptor.label} icon`}
+          alt=""
           width={32}
           height={32}
           onError={() => setIconError(true)}
@@ -108,7 +110,7 @@ const ItemButton = ({
         />
       )}
       <span aria-hidden="true" className="font-bold tabular-nums">
-        {`${descriptor.label} ${count}`}
+        {`${label} ${count}`}
       </span>
     </button>
   )
@@ -124,6 +126,7 @@ export function PyramidItemButtons({
   phase,
   className,
 }: PyramidItemButtonsProps) {
+  const { t } = useTranslation()
   const { socket, clientId: playerId } = useSocket()
   const gameId = usePlayerStore((s) => s.gameId)
   const pyramidPlayerStatus = usePlayerStore((s) => s.pyramidPlayerStatus)
@@ -217,7 +220,8 @@ export function PyramidItemButtons({
       data-testid="pyramid-item-buttons"
       data-phase={phase}
       data-phase-open={phaseOpen ? "true" : "false"}
-      aria-label="Pyramid items"
+      role="group"
+      aria-label={t("game:pyramid.item.groupLabel")}
       className={clsx("flex items-center gap-2", className)}
     >
       {ITEM_DESCRIPTORS.map((descriptor) => (
@@ -280,8 +284,7 @@ function useItemResultListener(
         if (descriptor) {
           toast.error(
             t("game:pyramid.item.denied", {
-              defaultValue: `${descriptor.label} denied`,
-              item: descriptor.label,
+              item: t(descriptor.labelKey),
             }),
           )
         }
@@ -290,8 +293,7 @@ function useItemResultListener(
         // silent, its confirmation is the switch to the waiting screen.
         toast.success(
           t("game:pyramid.item.applied", {
-            defaultValue: `${descriptor.label} applied!`,
-            item: descriptor.label,
+            item: t(descriptor.labelKey),
           }),
         )
       }
