@@ -138,6 +138,18 @@ beforeEach(() => {
   socketState.isConnected = true
 })
 
+it.each([
+  { audience: "player", lobby: STATUS.WAIT, props: {} },
+  { audience: "host", lobby: STATUS.SHOW_ROOM, props: { manager: true } },
+  { audience: "display", lobby: STATUS.SHOW_ROOM, props: { manager: true, controls: false } },
+  { audience: "overlay", lobby: STATUS.SHOW_ROOM, props: { manager: true, presenterLayout: "experience-immersive" } },
+] as const)("shows $audience progress only from the first question", ({ lobby, props }) => {
+  for (const statusName of [lobby, STATUS.SHOW_START]) {
+    expect(renderToStaticMarkup(<GameWrapper statusName={statusName} {...props} />)).not.toContain("1 / 2")
+  }
+  expect(renderToStaticMarkup(<GameWrapper statusName={STATUS.SHOW_PREPARED} {...props} />)).toContain("1 / 2")
+})
+
 describe("GameWrapper champions sting", () => {
   afterEach(() => {
     vi.unstubAllGlobals()

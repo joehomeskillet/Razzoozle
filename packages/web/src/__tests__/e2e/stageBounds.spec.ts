@@ -761,6 +761,31 @@ test("HV2 H22 kiosk fullscreen changes only the background", async ({ page }) =>
 for (const [index, viewport] of PLAYER_VIEWPORTS.entries()) {
   const size = `${viewport.width}x${viewport.height}`
 
+  test.describe(`player top bar at ${size}`, () => {
+    test.use({ hasTouch: true, isMobile: true, deviceScaleFactor: index === 0 ? 2 : 3 })
+
+    test("player counter starts at the first question without moving the controls", async ({ page }) => {
+      // PARTY already has the first question index, as on a lobby reconnect.
+      await openStage(page, viewport, { status: "PARTY", data: null })
+      await expect(page.getByTestId("waiting-room")).toBeVisible()
+      const bar = page.getByTestId("game-topbar")
+      const layout = () => Promise.all([box(bar), box(bar.getByRole("button").first())])
+      await expect(bar).toHaveText("")
+      const before = await layout()
+
+      await receive(page, EVENTS.GAME.STATUS, { name: "SHOW_START", data: { subject: "Quiz", time: 3 } })
+      await expect(page.getByRole("heading", { name: "Quiz" })).toBeVisible()
+      await expect(bar).toHaveText("")
+      await receive(page, EVENTS.GAME.STATUS, { name: "SHOW_PREPARED", data: { questionNumber: 1, totalAnswers: 4 } })
+      await expect(bar).toContainText("1 / 6")
+      expect(await layout()).toEqual(before)
+
+      await receive(page, EVENTS.GAME.STATUS, { name: "WAIT", data: { text: "game:waitingForAnswers" } })
+      await expect(page.getByRole("heading", { name: deGame.waitingForAnswers })).toBeVisible()
+      await expect(bar).toContainText("1 / 6")
+    })
+  })
+
   test(`Pyramid confidence stays actionable after answering at ${size}`, async ({ page }) => {
     await openStage(page, viewport, { status: "PARTY", data: null })
     await expect(page.getByTestId("waiting-room")).toBeVisible()
