@@ -156,6 +156,8 @@ export interface CreateStudentPayload {
   lastName?: string;
   classIds?: number[];
   birthdate?: string;
+  /** Stable for one student. A repeat with the same id returns the same student. */
+  requestId?: string;
 }
 
 export interface StudentCreatedData {

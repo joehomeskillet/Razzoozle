@@ -143,6 +143,8 @@ fn register_namespace(
             let client_id = auth
                 .get("clientId")
                 .and_then(|v| v.as_str())
+                // Ours are UUIDs. The id is a key in several tables, so its size is bounded.
+                .filter(|id| id.len() <= 128)
                 .unwrap_or("unknown")
                 .to_string();
 

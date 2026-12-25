@@ -161,6 +161,10 @@ describe("ConfigSchueler compact footer (WP wp-b-3)", () => {
     expect(buttonMatch).toBeTruthy()
     expect(buttonMatch).toContain('aria-label="manager:schueler.create"')
     // AF-06: exactly one primary intent visible.
-    expect(html.match(/data-action-key=/g)).toHaveLength(1)
+    expect([...html.matchAll(/data-action-key="([^"]+)"/g)].map(([, key]) => key)).toEqual([
+      "schueler-create-many",
+      "schueler-create",
+    ])
+    expect(html.match(/ bg-\[var\(--color-primary\)\]/g)).toHaveLength(1)
   })
 })

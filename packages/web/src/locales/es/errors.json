@@ -261,6 +261,7 @@
     "deleteFailed": "No se pudo eliminar la plantilla de diseño"
   },
   "submission": {
+    "unknownLink": "Este enlace no es válido. Pide el enlace correcto a tu docente.",
     "rateLimited": "Has enviado demasiadas preguntas. Espera un momento.",
     "notFound": "Sugerencia no encontrada.",
     "notPending": "Esta sugerencia ya se decidió y ya no se puede editar.",

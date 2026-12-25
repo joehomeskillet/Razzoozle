@@ -861,6 +861,67 @@ describe("PlayerAuthPage error messages", () => {
     expect(document.activeElement).toBe(pinSlots()[0])
   })
 
+  it("moves through the emoji grid by row and by symbol", async () => {
+    const symbols = ["🐱", "🐶", "🐭", "🐹", "🐰", "🦊", "🐻"]
+    vi.mocked(fetchWithAuth).mockResolvedValueOnce(
+      new Response(JSON.stringify(symbols.map((emoji) => ({ emoji, label: emoji })))),
+    )
+    mountClassJoin()
+    await act(async () => reactHandler(pinSlots()[0]!, "onClick")({}))
+    const search = findNode(container!, (node) => node.getAttribute("role") === "combobox")!
+    const list = findNode(container!, (node) => node.getAttribute("id") === search.getAttribute("aria-controls"))!
+    expect(list.children[0]?.getAttribute("aria-label")).toBe(gameDe.emojiPin.names["🐱"])
+    const press = (key: string) => {
+      const preventDefault = vi.fn()
+      act(() => reactHandler(search, "onKeyDown")({ key, preventDefault }))
+      return preventDefault
+    }
+    const active = () => list.children.findIndex((option) => option.getAttribute("aria-selected") === "true")
+    // Without a chosen symbol the key moves the text cursor of the search.
+    expect(press("ArrowRight")).not.toHaveBeenCalled()
+    const path = ["ArrowDown", "ArrowRight", "ArrowDown", "ArrowLeft", "ArrowUp"].map((key) => {
+      press(key)
+      return active()
+    })
+    expect(path).toEqual([0, 1, 6, 5, 0])
+  })
+
+  it("does not open the keyboard when a slot is tapped on a touch screen", async () => {
+    vi.stubGlobal("window", Object.assign(window, {
+      matchMedia: (query: string) => ({ matches: query === "(pointer: coarse)" }),
+    }))
+    mountClassJoin()
+    const slot = pinSlots()[0]!
+    const search = () => findNode(container!, (node) => node.getAttribute("role") === "combobox")
+    slot.focus()
+    act(() => reactHandler(slot, "onClick")({}))
+    expect(search()).not.toBeNull()
+    expect(document.activeElement).toBe(slot)
+
+    act(() => reactHandler(slot, "onKeyDown")({ key: "Enter", preventDefault() {} }))
+    expect(document.activeElement).toBe(search())
+  })
+
+  it("brings the loaded symbols into view while the focus is on the tapped slot", async () => {
+    vi.stubGlobal("window", Object.assign(window, {
+      matchMedia: (query: string) => ({ matches: query === "(pointer: coarse)" }),
+    }))
+    let load = (_response: Response) => {}
+    vi.mocked(fetchWithAuth).mockReturnValueOnce(new Promise((resolve) => { load = resolve }))
+    mountClassJoin()
+    const slot = pinSlots()[0]!
+    slot.focus()
+    act(() => reactHandler(slot, "onClick")({}))
+    const search = findNode(container!, (node) => node.getAttribute("role") === "combobox")!
+    const picker = findNode(container!, (node) =>
+      node !== container && (node.children as unknown[]).some((child) =>
+        (child as { children?: unknown[] }).children?.includes(search)))!
+    const scrollIntoView = vi.fn()
+    Object.assign(picker, { scrollIntoView })
+    await act(async () => load(new Response(JSON.stringify([{ emoji: "🐱", label: "cat" }]))))
+    expect(scrollIntoView).toHaveBeenCalledExactlyOnceWith({ block: "nearest" })
+  })
+
   it("shows an unstructured join error only as the general field message", () => {
     usePlayerStore.getState().join("game-1", { klassen: false })
     mount(<PlayerAuthPage />)
@@ -941,6 +1002,21 @@ describe("PlayerAuthPage error messages", () => {
     fireError("errors:game.locked")
     expectLinkedClassError(errorsDe.game.locked)
     expect(classErrorNode()).not.toBe(firstAlert)
+  })
+
+  it("clears the class alert when the PIN or the name changes", () => {
+    beginClassAttempt()
+    fireError("errors:game.invalidCredentials")
+    expectLinkedClassError(CLASS_GENERIC)
+    pasteClassPin("🐸🐶🐭🐹")
+    expect(alertNode()).toBeNull()
+    expect(pinSlots()[0]?.getAttribute("aria-invalid")).toBe("false")
+
+    fireError("errors:game.invalidCredentials")
+    expect(alertNode()?.textContent).toBe(CLASS_GENERIC)
+    act(() => reactHandler(studentSearchNode()!, "onKeyDown")({ key: "ArrowDown", preventDefault() {} }))
+    selectClassName()
+    expect(alertNode()).toBeNull()
   })
 
   it("sends the edited class PIN and announces the generic rejection again", () => {

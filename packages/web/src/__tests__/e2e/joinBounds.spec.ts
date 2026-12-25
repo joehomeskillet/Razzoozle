@@ -597,7 +597,6 @@ test("class join and emoji PIN use stage colours, not console tokens", async ({ 
   await expectStagePaint(page, {
     emojiSearch: combo,
     emojiRow: emoji,
-    emojiName: emoji.getByText(deGame.emojiPin.names["🐱"], { exact: true }),
   })
   await combo.fill("ZZZ")
   await expectStagePaint(page, { emojiEmpty: page.getByText(deGame.emojiPin.noResults) })

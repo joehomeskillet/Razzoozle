@@ -68,6 +68,23 @@ pub async fn class_get_student_pin(
     }
 }
 
+/// The PIN of a student that `owner_id` created. `None` when the student is gone.
+pub async fn class_created_student_pin(
+    pool: &Option<PgPool>,
+    student_id: i64,
+    owner_id: i64,
+) -> Result<Option<String>, String> {
+    let pool = pool.as_ref().ok_or("no database configured")?;
+    let pin: Option<Option<String>> =
+        sqlx::query_scalar("SELECT pin FROM students WHERE id = $1 AND owner_id = $2")
+            .bind(student_id)
+            .bind(owner_id)
+            .fetch_optional(pool)
+            .await
+            .map_err(|e| e.to_string())?;
+    Ok(pin.map(Option::unwrap_or_default))
+}
+
 pub async fn class_set_student_pin(
     pool: &Option<PgPool>,
     student_id: i64,

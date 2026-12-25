@@ -48,20 +48,15 @@ const PrintSheets = ({ students, pins, className, loginUrl }: PrintSheetsProps) 
                   <p className="text-(--ink-medium)" style={{ fontSize: "12px", fontWeight: 600, margin: "0 0 8px 0" }}>
                     {t("manager:schueler.printLoginHint")}
                   </p>
-                  <div
-                    style={{
-                      fontSize: "32px",
-                      fontFamily: "monospace",
-                      fontWeight: 700,
-                      letterSpacing: "8px",
-                      display: "flex",
-                      gap: "4px",
-                    }}
-                  >
+                  {/* The name is what a child types to find the symbol. */}
+                  <div style={{ display: "flex", gap: "8px", textAlign: "center" }}>
                     {symbols.map((emoji, i) => (
-                      <span key={i} style={{ width: "48px", textAlign: "center" }}>
-                        {emoji}
-                      </span>
+                      <div key={i} style={{ width: "112px" }}>
+                        <span style={{ fontSize: "32px" }}>{emoji}</span>
+                        <p className="text-(--ink-medium)" style={{ fontSize: "12px", margin: 0, overflowWrap: "break-word" }}>
+                          {t(`game:emojiPin.names.${emoji}`, { defaultValue: "" })}
+                        </p>
+                      </div>
                     ))}
                   </div>
                 </div>
