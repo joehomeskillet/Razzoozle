@@ -1085,6 +1085,48 @@ test.describe("DP17 console settings", () => {
     })
   }
 
+  test("design preview uses the phone and stage backdrops and game colours", async ({ page }) => {
+    await useLanguage(page, "de")
+    const viewport = { width: 1600, height: 900 }
+    await openTab(page, "design", viewport)
+    const cards = page.locator(".backdrop-preview")
+    const question = cards.nth(1)
+    const ranking = cards.nth(2)
+    await expect(ranking).toBeVisible()
+    await capture(page, "design", [viewport], () => scrollTo(question))
+    expect(await cards.locator(".cream-backdrop").evaluateAll(nodes =>
+      nodes.map(node => node.getAttribute("data-density")))).toEqual(["phone", "stage"])
+    const pick = async (field: string, source: string) => {
+      const value = await page.getByLabel(source, { exact: true }).inputValue()
+      await page.getByLabel(field, { exact: true }).fill(value)
+      return page.evaluate(hex => {
+        const style = document.createElement("span").style
+        style.color = hex
+        return style.color
+      }, value)
+    }
+    const text = await pick("Text", "Fussleistentext")
+    const primary = await pick("Primärfarbe", "Team Blau")
+    const answer = await pick("Antwortfarben A", "Team Gelb")
+    const accent = await pick("Akzent", "Abstieg")
+    // The preview must resolve the draft even if the document still uses the saved theme.
+    await page.evaluate(() => document.documentElement.style.removeProperty("--answer-1"))
+    await capture(page, "design-farben", [...PHONE_VIEWPORTS, viewport], () => scrollTo(question))
+    const first = question.getByText("Antwort A", { exact: true }).locator("..")
+    await expect(cards.first().getByText("Mitspielen")).toHaveCSS("background-color", primary)
+    await expect(first).toHaveCSS("background-color", answer)
+    await expect(first.getByText("Antwort A")).toHaveCSS("color", text)
+    await expect(question.getByRole("timer").locator("circle").last()).toHaveCSS("stroke", accent)
+    for (const rank of [1, 2, 3]) {
+      const row = ranking.getByText(`Spieler ${rank}`, { exact: true }).locator("..")
+      await expect(row).toHaveCSS("background-color", "rgb(255, 255, 255)")
+      await expect(row).toHaveCSS("border-top-width", "1px")
+    }
+    await page.locator("#anim-bg-playerGame-toggle").click()
+    await expect(question.locator(".cream-backdrop")).toHaveCount(0)
+    await expect(ranking.locator(".cream-backdrop")).toHaveCount(1)
+  })
+
   test("renders a French preview with four game shapes and tile borders", async ({ page }) => {
     await useLanguage(page, "fr")
     await openTab(page, "design", desktop)
@@ -1093,7 +1135,7 @@ test.describe("DP17 console settings", () => {
     await capture(page, "fr-design", [phone, desktop], () => scrollTo(question))
     await expect(page.getByText("Quel signe vois-tu ?", { exact: true })).toBeVisible()
     for (const letter of ["A", "B", "C", "D"]) {
-      const tile = page.getByText(`Réponse ${letter}`, { exact: true })
+      const tile = page.getByText(`Réponse ${letter}`, { exact: true }).locator("..")
       await expect(tile.locator("svg")).toBeVisible()
       await expect(tile).toHaveCSS("border-top-width", "1px")
     }
