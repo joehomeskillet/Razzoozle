@@ -21,24 +21,30 @@ pub fn register(socket: &SocketRef, ctx: HandlerCtx) {
 // manager:getConfig — the client emits this (no payload) on the manager pages
 // to (re)load the full manager config. Rust silently dropped it before, so the
 // editor/manager tabs saw stale/empty config on navigation. No-payload handler
-// signature must be |socket| (Data::<Value> silently blocks the callback).
+// signature must have no Data::<Value> (it silently blocks the callback).
+// Keep the signed-in flag first. The second argument identifies the account
+// for tab-local drafts, even if a username has since been reassigned.
 fn register_get_config(socket: &SocketRef, ctx: HandlerCtx) {
     socket.on(constants::manager::GET_CONFIG, {
         let ctx = ctx.clone();
 
-        move |socket: SocketRef| {
+        move |socket: SocketRef, ack: AckSender| {
             let ctx = ctx.clone();
 
             tokio::spawn(async move {
-                let _user = match ctx.require_user().await {
-                    Some(user) => user,
-                    None => {
-                        socket
-                            .emit(constants::manager::UNAUTHORIZED, &serde_json::json!([]))
-                            .ok();
-                        return;
-                    }
+                let Ok(user) = ctx.recheck_user().await else {
+                    // Let the client retry instead of treating a database failure as a logout.
+                    warn!("manager:getConfig could not verify the session");
+                    return;
                 };
+                let Some(user) = user else {
+                    socket
+                        .emit(constants::manager::UNAUTHORIZED, &serde_json::json!([]))
+                        .ok();
+                    ack.send(&false).ok();
+                    return;
+                };
+                ack.send(&(true, user.user_id.to_string())).ok();
 
                 config_helper::build_and_emit_config(&socket, &ctx).await;
             });

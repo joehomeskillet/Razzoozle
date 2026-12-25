@@ -64,7 +64,6 @@ function menuOf(row: ReactElement<RowProps>) {
 
 const handlers = () => ({
   onToggleSingleAction: vi.fn(),
-  onCreateClass: vi.fn(),
   onEditClass: vi.fn(),
   onDeleteClass: vi.fn(),
   onAddStudent: vi.fn(),

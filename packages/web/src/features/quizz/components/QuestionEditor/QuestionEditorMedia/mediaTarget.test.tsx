@@ -163,6 +163,24 @@ describe("generated and uploaded images", () => {
     expect(media()).toEqual([url, undefined])
   })
 
+  it("applies a stored upload although the library cannot be read", () => {
+    mountEditor(<QuestionEditorMedia />, [choice("A")])
+    chooseImage()
+    const [{ filename }] = emitted(EVENTS.MEDIA.UPLOAD) as { filename: string }[]
+    const url = `/media/questions/${filename.slice(0, -4)}-9ce1f56a.webp`
+
+    // The confirmation of another upload and a failed list change nothing.
+    fire(EVENTS.MEDIA.UPLOAD_SUCCESS, { url: "/media/generated/b-1.webp" })
+    fire(EVENTS.MEDIA.ERROR, "errors:media.loadFailed")
+    expect(media()).toEqual([undefined])
+
+    fire(EVENTS.MEDIA.UPLOAD_SUCCESS, { url })
+    fire(EVENTS.MEDIA.ERROR, "errors:media.loadFailed")
+    expect(media()).toEqual([url])
+    expect(emitted(EVENTS.MEDIA.LIST)).toEqual([])
+    expect(toast.error).not.toHaveBeenCalled()
+  })
+
   it("releases a manager upload when its asset does not arrive", () => {
     vi.useFakeTimers()
     mountEditor(<QuestionEditorMedia />, [choice("A")])

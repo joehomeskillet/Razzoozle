@@ -1,7 +1,11 @@
 import clsx from "clsx"
 import { useTranslation } from "react-i18next"
+import { useStickyActions } from "@razzoozle/web/features/game/audience"
 import { ANSWER_TILE_SURFACE } from "@razzoozle/web/features/game/utils/answers"
-import { StageAction } from "@razzoozle/web/features/game/components/stage/QuestionStage"
+import {
+  StageAction,
+  useHasActionRowPortal,
+} from "@razzoozle/web/features/game/components/stage/QuestionStage"
 import SubmitButton from "./SubmitButton"
 import type { AnswerViewProps } from "./types"
 
@@ -40,6 +44,8 @@ export function SlotDropdownBoard({
 }: SlotDropdownBoardProps) {
   const { t } = useTranslation()
   const isSolo = testIdPrefix === "solo-"
+  const hasPortal = useHasActionRowPortal()
+  useStickyActions(!hasPortal)
   const allFilled =
     slotOptions.length > 0 &&
     value.length === slotOptions.length &&
@@ -98,7 +104,8 @@ export function SlotDropdownBoard({
   return (
     <div
       className={clsx(
-        "mx-auto mb-2 flex w-full max-w-4xl flex-col gap-2 px-4 sm:mb-4 sm:gap-[var(--game-space-3)]",
+        "mx-auto flex w-full max-w-4xl flex-col gap-2 px-4 sm:gap-[var(--game-space-3)]",
+        hasPortal && "mb-2 sm:mb-4",
       )}
     >
       <div

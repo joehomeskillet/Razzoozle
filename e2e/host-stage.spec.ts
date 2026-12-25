@@ -75,10 +75,10 @@ const flowToolbar = (host: Page) =>
 
 /** What the lobby must always show; the QR code is a button without a name. */
 function lobbyContent(host: Page) {
-  const logo = host.getByRole("img", { name: "Razzoozle", exact: true })
+  const heading = host.getByRole("heading", { level: 1, name: "Razzoozle" })
   return {
     pin: host.getByTestId("game-pin"),
-    qr: logo
+    qr: heading
       .locator("..")
       .locator('[aria-haspopup="dialog"] svg')
       .first(),

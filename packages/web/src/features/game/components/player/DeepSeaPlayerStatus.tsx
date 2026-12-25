@@ -124,11 +124,12 @@ export function DeepSeaPlayerStatus({ playerState, playerStatus }: DeepSeaPlayer
   return (
     <div
       data-testid="deep-sea-player-status"
-      role="status"
-      aria-live="polite"
       className="mb-2 w-full space-y-2"
     >
-      <span className="sr-only">{srSummary}</span>
+      <span className="sr-only" role="status" aria-live="polite">
+        {srSummary}
+        {view.streak > 0 ? ` ${t("streak.streakTitle")}: ${view.streak}.` : ""}
+      </span>
 
       {/* Player name header (broadcast only) */}
       {view.name && (

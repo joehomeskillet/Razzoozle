@@ -4,10 +4,11 @@ import { MicroLessonViewer } from "./MicroLessonViewer"
 
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({
-    t: (key: string, options?: { defaultValue?: string; current?: number; total?: number }) => {
+    t: (key: string, options?: { defaultValue?: string; current?: number; total?: number; index?: number }) => {
       let str = options?.defaultValue ?? key
       if (options?.current) str = str.replace("{{current}}", String(options.current))
       if (options?.total) str = str.replace("{{total}}", String(options.total))
+      if (options?.index) str = str.replace("{{index}}", String(options.index))
       return str
     },
   }),
@@ -36,6 +37,13 @@ describe("MicroLessonViewer Component (Issue #470 / SDD #470)", () => {
 
     expect(html).toContain('data-testid="microlesson-dots"')
     expect(html).toContain('data-testid="microlesson-slide-slide-1"')
+  })
+
+  it.each([false, true])("sets disabled=%s on every slide button", (disabled) => {
+    const html = renderToStaticMarkup(<MicroLessonViewer slides={sampleSlides} disabled={disabled} />)
+    const dots = html.match(/<button[^>]*aria-label="Zu Folie [12] wechseln"[^>]*>/g) ?? []
+    expect(dots).toHaveLength(sampleSlides.length)
+    for (const dot of dots) expect(dot.includes('disabled=""')).toBe(disabled)
   })
 
   it("drops the counter and the dots for a single slide", () => {

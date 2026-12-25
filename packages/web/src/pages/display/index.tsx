@@ -1,5 +1,7 @@
 import { EVENTS } from "@razzoozle/common/constants"
+import { getCustomAppTitle } from "@razzoozle/common/types/theme"
 import Loader from "@razzoozle/web/components/Loader"
+import { Brand } from "@razzoozle/web/components/Background"
 import {
   useEvent,
   useSocket,
@@ -26,7 +28,8 @@ const DisplayRegisterPage = () => {
   const navigate = useNavigate()
   const { socket, isConnected } = useSocket()
   const { t } = useTranslation()
-  const appTitle = useThemeStore((s) => s.theme.appTitle)
+  const { theme } = useThemeStore()
+  const { appTitle } = theme
   const [pairingCode, setPairingCode] = useState<string | null>(null)
 
   // Manual fullscreen for the beamer: the auto-request below is blocked without
@@ -49,10 +52,9 @@ const DisplayRegisterPage = () => {
     })
   }, [])
 
-  // WP-15 — label this display for the manager status card. The app title is a
-  // friendly default ("Razzoozle"); the server clamps/sanitises it anyway.
+  // Label this display for the manager status card.
   const displayName =
-    appTitle?.trim() ||
+    getCustomAppTitle(appTitle) ??
     t("display:defaultName", { defaultValue: "Beamer" })
 
   // Register as a display as soon as the socket is connected. The server replies
@@ -113,13 +115,13 @@ const DisplayRegisterPage = () => {
         onClick={toggleFullscreen}
         title={t("display:fullscreen", { defaultValue: "Vollbild" })}
         aria-label={t("display:fullscreen", { defaultValue: "Vollbild" })}
-        className="fixed top-[2vh] right-[2vh] z-50 rounded-md bg-field-ink/5 p-[1.4vh] text-field-ink ring-1 ring-hairline transition-colors duration-150 hover:bg-field-ink/10 not-supports-[color:color-mix(in_oklab,black,white)]:bg-surface-2 not-supports-[color:color-mix(in_oklab,black,white)]:hover:bg-surface-3 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-field-ink"
+        className="fixed top-[2vh] right-[2vh] z-50 rounded-md bg-surface-2 p-[1.4vh] text-field-ink ring-1 ring-hairline transition-colors duration-150 hover:bg-surface-3 supports-[color:color-mix(in_oklab,black,white)]:bg-field-ink/5 supports-[color:color-mix(in_oklab,black,white)]:hover:bg-field-ink/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-field-ink"
       >
         <Maximize className="h-[3vh] w-[3vh]" />
       </button>
 
-      <h1 className="text-[6vh] leading-tight font-extrabold tracking-tight">
-        {appTitle?.trim() ?? "Razzoozle"}
+      <h1 className="flex h-20 w-full max-w-md items-center justify-center text-4xl font-extrabold tracking-tight">
+        <Brand theme={theme} />
       </h1>
 
       {pairingCode ? (
@@ -160,8 +162,8 @@ const DisplayRegisterPage = () => {
 
       <p className="mt-[2vh] flex items-center gap-[1.2vh] text-[2vh] font-semibold text-[color:var(--color-field-ink)]/60">
         <span className="relative flex h-[1.6vh] w-[1.6vh]">
-          <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[color:var(--color-field-ink)]/40" />
-          <span className="relative inline-flex h-[1.6vh] w-[1.6vh] rounded-full bg-[color:var(--color-field-ink)]/40" />
+          <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-ink-faint supports-[color:color-mix(in_oklab,black,white)]:bg-[color:var(--color-field-ink)]/40" />
+          <span className="relative inline-flex h-[1.6vh] w-[1.6vh] rounded-full bg-ink-faint supports-[color:color-mix(in_oklab,black,white)]:bg-[color:var(--color-field-ink)]/40" />
         </span>
         {t("display:waitingForManager", {
           defaultValue: "Waiting for manager to pair…",

@@ -45,14 +45,13 @@ const socketHarness = vi.hoisted(() => {
   }
 })
 
-const preloadRoute = vi.hoisted(() => vi.fn(async (_options: unknown) => undefined))
-const router = { preloadRoute }
+const fetchFile = vi.fn(async (_url: string, _options?: RequestInit) => new Response("file"))
+const search: { pin?: string } = {}
 
 vi.mock("@tanstack/react-router", () => ({
   createFileRoute: () => (options: unknown) => ({ options }),
   useNavigate: () => () => undefined,
-  useRouter: () => router,
-  useSearch: () => ({}),
+  useSearch: () => search,
 }))
 
 const toastError = vi.hoisted(() => vi.fn())
@@ -95,6 +94,7 @@ type DomNode = {
   className: string
   style: { setProperty: () => void; getPropertyValue: () => string }
   focus: () => void
+  contains?: (other: DomNode | null) => boolean
   appendChild: (child: DomNode) => DomNode
   insertBefore: (child: DomNode, before: DomNode | null) => DomNode
   removeChild: (child: DomNode) => DomNode
@@ -217,6 +217,12 @@ function createElement(tag: string, owner: DomDocument): DomNode {
     style: { setProperty() {}, getPropertyValue: () => "" },
     focus() {
       owner.activeElement = node
+    },
+    contains(other: DomNode | null) {
+      for (let ancestor = other; ancestor; ancestor = ancestor.parentNode) {
+        if (ancestor === node) return true
+      }
+      return false
     },
     appendChild(child: DomNode) {
       child.parentNode = node
@@ -365,9 +371,9 @@ beforeAll(async () => {
 })
 
 beforeEach(() => {
+  delete search.pin
   socketHarness.reset()
   toastError.mockReset()
-  preloadRoute.mockClear()
   usePlayerStore.getState().reset()
   usePlayerStore.getState().setGameId("game-1")
   const doc = createDocument()
@@ -405,6 +411,31 @@ function mount(node: ReactNode) {
     root?.render(<I18nextProvider i18n={i18n}>{node}</I18nextProvider>)
   })
 }
+
+it("keeps a linked PIN editable after a rejection and locks repeated submissions", () => {
+  search.pin = "012345"
+  mount(<PlayerAuthPage />)
+  expect(socketHarness.emit).toHaveBeenCalledWith(EVENTS.PLAYER.JOIN, "012345")
+  expect(container!.textContent).toContain(gameDe.join.checking)
+  act(() => socketHarness.fire(EVENTS.GAME.ERROR_MESSAGE, "errors:game.notFound"))
+  const digit = findNode(container!, (node) => node.getAttribute("data-testid") === "pin-input-digit-0")!
+  expect(digit.value).toBe("0")
+  expect(digit.getAttribute("aria-invalid")).toBe("true")
+  expect(container!.textContent).toContain(gameDe.join.unknown)
+  act(() => {
+    reactHandler(digit, "onPaste")({ preventDefault: vi.fn(), clipboardData: { getData: () => "987 654" } })
+  })
+  expect(container!.textContent).not.toContain(gameDe.join.unknown)
+  const form = findNode(container!, (node) => node.tagName === "FORM")!
+  const send = () => reactHandler(form, "onSubmit")({ preventDefault: vi.fn() })
+  act(send)
+  act(send)
+  expect(socketHarness.emit).toHaveBeenCalledTimes(2)
+  expect(socketHarness.emit).toHaveBeenLastCalledWith(EVENTS.PLAYER.JOIN, "987654")
+  act(() => socketHarness.fire(EVENTS.GAME.ERROR_MESSAGE, "errors:game.locked"))
+  expect(container!.textContent).toContain(errorsDe.game.locked)
+  expect(digit.getAttribute("aria-invalid")).toBeNull()
+})
 
 function inputNode(): DomNode {
   const found = findNode(container as DomNode, (node) => node.getAttribute("data-testid") === "username-input")
@@ -444,6 +475,13 @@ function expectFieldError(message: string) {
   expect(input.getAttribute("aria-invalid")).toBe("true")
   expect(input.getAttribute("aria-describedby")).toBe("username-error")
   expect(error?.getAttribute("id")).toBe("username-error")
+}
+
+// A failure that is not about the name: announced and linked, but the name stays valid.
+function expectJoinError(message: string) {
+  expect(errorNode()?.textContent).toBe(message)
+  expect(inputNode().getAttribute("aria-invalid")).not.toBe("true")
+  expect(inputNode().getAttribute("aria-describedby")).toBe("username-error")
 }
 
 function selectClassName() {
@@ -488,10 +526,22 @@ function mountClassJoin() {
   pasteClassPin()
 }
 
+// The chosen name stands in its own line; the button only says "join" and is described by that line.
+function expectSelectedName() {
+  const line = findNode(container!, (node) => node.getAttribute("id") === "class-selected-name")
+  expect(line?.textContent).toBe(CLASS_NAME)
+  const button = findNode(
+    container!,
+    (node) => node.getAttribute("data-testid") === "class-join-submit",
+  )
+  expect(button?.textContent).toBe(gameDe.classJoin.submit)
+  expect(button?.getAttribute("aria-describedby")).toBe("class-selected-name")
+  expect(studentSearchNode()?.getAttribute("placeholder")).toBe(gameDe.nameSelect.searchPlaceholder)
+}
+
 function expectAttemptKept() {
   expect(pinSlots().map((slot) => slot.textContent).join("")).toBe(PIN)
-  expect(studentSearchNode()?.getAttribute("placeholder")).toBe(CLASS_NAME)
-  expect(container?.textContent).toContain(`Beitreten als ${CLASS_NAME}`)
+  expectSelectedName()
 }
 
 function submitClassJoin() {
@@ -597,7 +647,7 @@ describe("Username", () => {
       typeName("Mias")
       submit()
       act(() => { vi.advanceTimersByTime(8000) })
-      expectFieldError(GENERAL)
+      expectJoinError(GENERAL)
       submit()
       expect(socketHarness.emit).toHaveBeenCalledTimes(2)
       act(() => socketHarness.fire(EVENTS.GAME.SUCCESS_JOIN, { gameId: "game-1" }))
@@ -679,8 +729,44 @@ describe("Username", () => {
     act(() => {
       socketHarness.fire(EVENTS.GAME.ERROR_MESSAGE, "plain server text")
     })
-    expectFieldError(GENERAL)
+    expectJoinError(GENERAL)
     expect(errorNode()?.textContent).not.toBe(REQUIRED)
+  })
+
+  it("marks the name invalid only for errors about the name", () => {
+    mount(<Username />)
+    typeName("Mias")
+    submit()
+    act(() => socketHarness.fire(EVENTS.GAME.ERROR_MESSAGE, "errors:game.serverBusy"))
+    expectJoinError(errorsDe.game.serverBusy)
+
+    submit()
+    act(() => socketHarness.fire(EVENTS.GAME.ERROR_MESSAGE, "errors:game.duplicateName"))
+    expectFieldError(DUPLICATE)
+  })
+
+  it("puts a general error after the identifier and a name error at the name", () => {
+    usePlayerStore.getState().join("game-1", { klassen: false, requireIdentifier: true })
+    mount(<Username />)
+    typeName("Mias")
+    const identifier = findNode(container!, (node) => node.getAttribute("id") === "identifier")!
+    act(() => reactHandler(identifier, "onChange")({ target: { value: "K-7" } }))
+    const order = () => {
+      const seen: string[] = []
+      walk(container!, (node) => {
+        const mark = node.getAttribute("id") ?? node.getAttribute("data-testid")
+        if (mark === "identifier" || mark === "username-error" || mark === "join-submit") seen.push(mark)
+      })
+      return seen
+    }
+
+    submit()
+    act(() => socketHarness.fire(EVENTS.GAME.ERROR_MESSAGE, "errors:game.serverBusy"))
+    expect(order()).toEqual(["identifier", "username-error", "join-submit"])
+
+    submit()
+    act(() => socketHarness.fire(EVENTS.GAME.ERROR_MESSAGE, "errors:game.duplicateName"))
+    expect(order()).toEqual(["username-error", "identifier", "join-submit"])
   })
 })
 
@@ -694,7 +780,7 @@ describe("PlayerAuthPage error messages", () => {
     mountClassJoin()
     const roster = findNode(container as DomNode, (node) => node.getAttribute("role") === "listbox")
     expect(roster?.tagName).toBeUndefined()
-    expect(studentSearchNode()?.getAttribute("placeholder")).toBe(CLASS_NAME)
+    expectSelectedName()
     act(() => reactHandler(studentSearchNode()!, "onKeyDown")({ key: "ArrowDown", preventDefault() {} }))
     const option = findNode(container as DomNode, (node) => node.getAttribute("role") === "option")
     expect(option?.getAttribute("aria-selected")).toBe("true")
@@ -782,7 +868,7 @@ describe("PlayerAuthPage error messages", () => {
     submit()
 
     fireError("plain server text")
-    expectFieldError(GENERAL)
+    expectJoinError(GENERAL)
     expect(toastError).not.toHaveBeenCalled()
   })
 
@@ -918,15 +1004,18 @@ describe("PlayerAuthPage error messages", () => {
     expect(socketHarness.emit).not.toHaveBeenCalled()
   })
 
-  it("keeps the question suggestion link large and visibly focusable", () => {
+  it("tells a search without a hit apart from an empty class", () => {
+    usePlayerStore.getState().join("game-1", {
+      klassen: true,
+      roster: [{ studentId: 1, displayName: CLASS_NAME, alreadyJoined: false }],
+    })
     mount(<PlayerAuthPage />)
-    const link = findNode(container as DomNode, (node) => node.getAttribute("href") === "/submit")
-    expect(link?.tagName).toBe("A")
-    expect(link?.getAttribute("class")?.split(" ")).toEqual(expect.arrayContaining([
-      "flex", "min-h-11", "items-center", "justify-center",
-      "focus-visible:outline-2", "focus-visible:outline-offset-2", "focus-visible:outline-primary",
-    ]))
+    act(() => reactHandler(studentSearchNode()!, "onChange")({ target: { value: "ZZZ" } }))
+    const status = findNode(container!, (node) => node.getAttribute("role") === "status")
+    expect(status?.textContent).toBe(gameDe.nameSelect.noMatch)
+    expect(status?.textContent).not.toBe(gameDe.nameSelect.empty)
   })
+
 
   it("shows the cause once before PIN entry when the roster has names", () => {
     usePlayerStore.getState().join("game-1", {
@@ -939,5 +1028,48 @@ describe("PlayerAuthPage error messages", () => {
     expect(alertNode()?.textContent).toBe(errorsDe.game.notFound)
     expect(studentSearchNode()?.getAttribute("aria-describedby")).toBe("class-roster-error")
     expect(toastError).not.toHaveBeenCalled()
+  })
+})
+
+describe("PlayerAuthPage game prefetch", () => {
+  const files = ["/assets/game.js", "/assets/answers.js"]
+  beforeEach(() => {
+    fetchFile.mockClear()
+    vi.stubGlobal("fetch", fetchFile)
+    Object.assign(document, {
+      getElementById: (id: string) => id === "game-files" ? { textContent: JSON.stringify(files) } : null,
+    })
+  })
+
+  it("fetches the game files at idle after the room accepts the code", async () => {
+    const requestIdleCallback = vi.fn((_callback: () => void) => 1)
+    Object.assign(window, { requestIdleCallback, cancelIdleCallback: vi.fn() })
+    mount(<PlayerAuthPage />)
+    expect(requestIdleCallback).not.toHaveBeenCalled()
+
+    act(() => socketHarness.fire(EVENTS.GAME.SUCCESS_ROOM, { gameId: "accepted-room" }))
+    expect(requestIdleCallback).toHaveBeenCalledTimes(1)
+    expect(fetchFile).not.toHaveBeenCalled()
+
+    // A failed request must not surface anywhere: vitest reports unhandled rejections.
+    fetchFile.mockRejectedValueOnce(new TypeError("offline"))
+    requestIdleCallback.mock.calls[0]![0]()
+    expect(fetchFile.mock.calls.map(([url]) => url)).toEqual(files)
+    await new Promise((resolve) => setTimeout(resolve))
+    expect(inputNode()).not.toBeNull()
+  })
+
+  it("fetches the game files with a timer on browsers without requestIdleCallback", () => {
+    vi.useFakeTimers()
+    try {
+      mount(<PlayerAuthPage />)
+      act(() => socketHarness.fire(EVENTS.GAME.SUCCESS_ROOM, "accepted-room"))
+      expect(fetchFile).not.toHaveBeenCalled()
+
+      act(() => vi.runOnlyPendingTimers())
+      expect(fetchFile.mock.calls.map(([url]) => url)).toEqual(files)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

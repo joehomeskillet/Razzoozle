@@ -77,8 +77,9 @@ export function MicroLessonViewer({
               <button
                 key={slide.id}
                 type="button"
-                onClick={() => !disabled && setCurrentIndex(idx)}
-                className="flex min-h-11 min-w-11 items-center justify-center rounded-lg transition-colors duration-150 hover:bg-field-cream focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                disabled={disabled}
+                onClick={() => setCurrentIndex(idx)}
+                className="flex min-h-11 min-w-11 items-center justify-center rounded-lg transition-colors duration-150 enabled:hover:bg-field-cream focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                 aria-label={t("game:microLesson.goToSlide", {
                   defaultValue: "Zu Folie {{index}} wechseln",
                   index: idx + 1,
@@ -87,7 +88,7 @@ export function MicroLessonViewer({
                 <span
                   className={clsx(
                     "h-2 rounded-full",
-                    idx === currentIndex ? "w-6 bg-[var(--color-primary)]" : "w-2 bg-field-ink/40",
+                    idx === currentIndex ? "w-6 bg-brand-primary" : "w-2 bg-field-ink opacity-40",
                   )}
                 />
               </button>
@@ -98,12 +99,14 @@ export function MicroLessonViewer({
 
       {/* Slide Body */}
       <div
-        className="flex min-h-[220px] flex-col gap-4 py-2"
+        className="flex flex-col gap-4 py-2"
         data-testid={`${testIdPrefix}microlesson-slide-${currentSlide.id}`}
       >
-        <h3 className="text-xl font-bold text-[color:var(--game-fg)]">
-          {currentSlide.title}
-        </h3>
+        {currentSlide.title && (
+          <h3 className="text-xl font-bold text-field-ink">
+            {currentSlide.title}
+          </h3>
+        )}
 
         {currentSlide.mediaUrl && (
           <div className="overflow-hidden rounded-lg">
@@ -123,8 +126,8 @@ export function MicroLessonViewer({
       </div>
 
       {/* Controls Footer */}
-      <StageAction className="max-w-4xl flex-col px-6">
-        <div className="flex items-center justify-between border-t border-[var(--border-hairline)] pt-4">
+      <StageAction className="max-w-4xl flex-col px-4">
+        <div className="flex items-center justify-between gap-2">
           <Button
             type="button"
             variant="secondary"

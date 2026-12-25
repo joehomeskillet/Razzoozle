@@ -23,6 +23,8 @@
     "gameFull": "Questa partita è piena",
     "invalidAnswer": "Risposta non valida",
     "answerTextTooLong": "La tua risposta è troppo lunga. Accorciala un po'.",
+    "answerTooLate": "La domanda era già finita. La tua risposta non è stata confermata.",
+    "openedInOtherTab": "Aperto in un'altra scheda",
     "kickedByManager": "Sei stato espulso dal gestore",
     "managerAlreadyConnected": "Gestore già connesso",
     "managerDisconnected": "Gestore disconnesso",
@@ -30,6 +32,8 @@
     "notFound": "Partita non trovata",
     "playerAlreadyConnected": "Giocatore già connesso",
     "serverBusy": "Server occupato, riprova più tardi",
+    "commandOutdated": "Non eseguito: il gioco è già andato avanti.",
+    "createLimit": "Hai aperto molte partite in poco tempo. Potrai aprire la prossima tra {{minutes}} min.",
     "locked": "Questa partita è bloccata — non possono unirsi nuovi giocatori.",
     "playerNotFound": "Partita o giocatore non trovato — per favore, riprova a entrare",
     "invalidCredentials": "Il nome o il PIN non corrispondono alla classe.",
@@ -225,6 +229,7 @@
     "notFound": "Media non trovato.",
     "invalidCategory": "Categoria di media non valida.",
     "invalidId": "L’ID del contenuto multimediale non è valido.",
+    "loadFailed": "Impossibile caricare la libreria multimediale. Riprova più tardi.",
     "saveFailed": "Impossibile salvare il file multimediale."
   },
   "plugin": {

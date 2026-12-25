@@ -146,7 +146,7 @@ const DisplayControl = () => {
 
   return (
     <div
-      className="relative"
+      className="sm:relative"
       ref={panelRef}
       onKeyDown={(e) => {
         if (e.key === "Escape" && open) {
@@ -200,8 +200,14 @@ const DisplayControl = () => {
         <div
           id="display-control-popover"
           role="dialog"
+          tabIndex={-1}
+          onClick={(event) => {
+            if (document.activeElement === document.body) {
+              event.currentTarget.focus({ preventScroll: true })
+            }
+          }}
           aria-label={t("manager:satellite.title")}
-          className="absolute right-0 z-30 mt-2 animate-menu-in w-72 max-w-[calc(100vw-1.5rem)] max-h-[calc(100vh-8rem)] overflow-y-auto rounded-lg bg-surface p-3 text-left text-field-ink shadow-sm supports-[height:100dvh]:max-h-[calc(100dvh-8rem)]"
+          className="absolute right-0 z-30 mt-2 animate-menu-in w-72 max-w-[calc(100vw-1.5rem)] max-h-[calc(100vh-8rem)] overflow-y-auto rounded-lg bg-surface p-3 text-left text-field-ink shadow-sm max-sm:inset-x-0 max-sm:top-full max-sm:mx-auto supports-[height:100dvh]:max-h-[calc(100dvh-8rem)]"
         >
           <p className="text-sm font-bold">{t("manager:satellite.title")}</p>
           <p className="mt-1 text-xs leading-snug">

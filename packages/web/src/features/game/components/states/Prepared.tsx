@@ -53,7 +53,7 @@ const Prepared = ({ data: { totalAnswers, questionNumber, type } }: Props) => {
       transition={reveal.spring}
       className={`flex aspect-[5/2] w-60 items-center px-6 ${ANSWER_TILE_SURFACE}`}
     >
-      <div className="relative h-2 w-full rounded-full bg-[color:var(--surface-muted)]/25">
+      <div className="relative h-2 w-full rounded-full bg-surface-4 supports-[color:color-mix(in_oklab,black,white)]:bg-[color:var(--surface-muted)]/25">
         <span className="absolute top-1/2 left-1/2 size-7 -translate-x-1/2 -translate-y-1/2 rounded-full border border-[var(--border-hairline)] bg-[var(--color-accent)] shadow-[var(--shadow-flat)]" />
       </div>
     </motion.div>
@@ -66,7 +66,7 @@ const Prepared = ({ data: { totalAnswers, questionNumber, type } }: Props) => {
       transition={reveal.spring}
       className={`flex aspect-[5/2] w-60 items-center gap-2 px-6 ${ANSWER_TILE_SURFACE}`}
     >
-      <span className="h-3 w-2/3 rounded-full bg-[color:var(--surface-muted)]/30" />
+      <span className="h-3 w-2/3 rounded-full bg-surface-5 supports-[color:color-mix(in_oklab,black,white)]:bg-[color:var(--surface-muted)]/30" />
       <motion.span
         className="h-7 w-0.5 rounded bg-[var(--color-accent)]"
         animate={reveal.reduced ? undefined : { opacity: [1, 0.2, 1] }}

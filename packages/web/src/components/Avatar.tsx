@@ -101,7 +101,7 @@ const Avatar = ({ src, name, size = 40, className }: Props) => {
       style={{ width: size, height: size, fontSize: size * 0.4 }}
       className={twMerge(
         clsx(
-          "flex shrink-0 items-center justify-center overflow-hidden rounded-full font-bold text-white select-none",
+          "flex shrink-0 items-center justify-center overflow-hidden rounded-full font-bold text-black select-none",
           showImage ? "bg-gray-200" : PALETTE[hashName(name) % PALETTE.length],
           className,
         ),

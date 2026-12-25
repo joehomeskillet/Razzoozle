@@ -23,7 +23,13 @@ const listen = (event: string, callback: Handler) => {
   }
 }
 
-export const io = { emit: vi.fn(), on: listen, connected: true }
+export const io = {
+  emit: vi.fn(),
+  on: listen,
+  connected: true,
+  sendBuffer: [],
+  timeout: (): unknown => io,
+}
 /** Drops the connection. The test brings it back with setConnected(true). */
 export const reconnect = vi.fn(() => {
   io.connected = false
@@ -73,6 +79,14 @@ export const setConnected = async (connected: boolean) => {
 /** Payloads emitted for one event, in order. */
 export const sent = (event: string): unknown[] =>
   io.emit.mock.calls.filter(([name]) => name === event).map(([, data]) => data)
+
+export const acknowledge = (event: string, data: unknown) =>
+  act(async () => {
+    const last = io.emit.mock.calls.filter(([name]) => name === event).at(-1)
+    const callback = last?.[2]
+    if (typeof callback !== "function") throw new Error(`Missing acknowledgement for ${event}`)
+    callback(null, data)
+  })
 
 let root: Root | undefined
 

@@ -2,11 +2,21 @@
 
 This is **Razzoozle**, a fork of [Razzia](https://github.com/Ralex91/Razzia) (a
 Kahoot-style live quiz). It documents the changes this fork carries **beyond
-upstream** — it is not the upstream changelog. Razzoozle ships two interchangeable
-backends (Rust and Node) as Docker Compose stacks behind a reverse proxy; the
-reference deployment is `razzoozle.joelduss.xyz`.
+upstream** — it is not the upstream changelog. Razzoozle runs a single Rust
+backend (`razzoozle-server` built on `axum` + `socketioxide`) serving the React
+SPA behind a reverse proxy.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
+
+## [Unreleased]
+
+### Added
+
+- Three visual live modes (`pyramidClimb`, `deepSeaEscape`, `flowerBattle`) alongside classic play. The all-types fixture now covers 17 question types, and all six locales include the `experience_hud` namespace.
+
+### Migration
+
+- Migrations `023`–`029` add experience-mode configuration, organizations, quiz visibility, hashed solo session tokens, legacy organization repair, and persistent catalog add requests. See the [migration runbook](docs/operations/migrations.md) for the embedded `razzoozle-server migrate` command and the backup and ledger checks for existing databases.
 
 ## [3.0.0] — 2026-07-23
 
@@ -14,17 +24,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 compose files have been removed; the Rust server with `axum` + `socketioxide` is
 now the sole backend. Deployment is simplified to a single Rust-based `docker
 build` workflow. 🔥 Manager console redesigned with unified row-system layout
-across all 9 tabs. Consistent game UI (presenter, player, display). Class-mode
+across 9 tabs. Consistent game UI (presenter, player, display). Class mode
 with server-enforced join and emoji PINs. Full i18n parity (6 languages, 8
-namespaces). Comprehensive e2e suite (9 question types, host + 2 players).
+namespaces). The e2e fixture covers 9 question types.
 
 ### Added
 
 - **Manager console redesign** — unified row-system (`ListRow` component) across
   all 9 config tabs (users, quizzes, classes, students, results, themes,
-  settings, achievements, plugins). Multi-select checkboxes now live *inside* the
-  row (not in a separate header), with compact checkmark/selection state. Shared
-  `SelectAllControl` component replaces duplicated select-all logic on 6 tabs.
+  settings, achievements, plugins). Multi-select checkboxes now live *inside*
+  the row, with compact checkmark/selection state. Shared `SelectAllControl`
+  component replaces duplicated select-all logic.
 - **Bulk actions & management** — unified toolbar for bulk delete, activate,
   deactivate, and assign operations across tabs (users, classes, students,
   results). Confirmation dialogs prevent accidental data loss. Localized bulk
@@ -41,9 +51,9 @@ namespaces). Comprehensive e2e suite (9 question types, host + 2 players).
 - **Achievement visibility contracts** — achievements and award badges now
   respect gameplay-context conditions (e.g., hidden until player meets reveal
   thresholds, only shown post-game recap).
-- **i18n completeness** — all 8 namespaces (common, display, errors, game,
-  manager, quizz, results, submit) present across de/en/es/fr/it/zh with CI
-  gate ensuring locale parity on every commit.
+- **i18n completeness** — all 8 namespaces (`common`, `display`, `errors`,
+  `game`, `manager`, `quizz`, `results`, `submit`) present across
+  `de/en/es/fr/it/zh`.
 - **Design tokens manifest** — centralized `design.tokens.json` for Figma sync
   and design system governance.
 
@@ -89,10 +99,9 @@ namespaces). Comprehensive e2e suite (9 question types, host + 2 players).
 
 ### Tests
 
-- **e2e answer-flow revival** — comprehensive 9-type all-types flow (choice,
-  boolean, slider, poll, multiple-select, type-answer, sentence-builder,
-  mathematik, wortarten) with host + 2 player actors, covering multiplayer and
-  solo runs. Published as mandatory gate before main-branch merges.
+- **e2e all-types fixture & flow** — `e2e/fixtures/all-types-quiz.json` covers
+  `choice`, `boolean`, `slider`, `poll`, `multiple-select`, `type-answer`,
+  `sentence-builder`, `mathematik`, and `wortarten`.
 - **Manager checkbox regression suite** — checkbox-in-ListRow selection and
   SelectAllControl unit tests added to prevent future multi-select breakage.
 - **Podium and recap fixtures** — score-cap margin verification, single-winner
@@ -103,31 +112,24 @@ namespaces). Comprehensive e2e suite (9 question types, host + 2 players).
 - Full locale key coverage: 6 languages × 8 namespaces. Added bulk-action
   vocabulary (bulk.selectedOfTotal, bulk actions toast messages), game-UI keys
   (countdown, recap, podium, achievement reveal), and manager-console keys
-  (class assignment, student status, results deletion). All keys synchronized
-  via `scripts/check-locales.sh` CI gate.
+  (class assignment, student status, results deletion).
 
 ### Migration
 
-- **Database schema updates (24 migrations)** — 3.0.0 includes 24 cumulative
-  schema migrations establishing the production database contract:
-  - `001_initial_schema.sql` — core tables (users, roles, quizzes, questions)
-  - `002–009` — Node.js parity, ownership scoping, themes, sessions
-  - `010–024` — class-mode tables (class_students, student_pins), active flags,
-    experience modes, flower-battle configuration
-
-  All migrations are idempotent and designed for zero-downtime deployment. Run
-  `sqlx migrate run` before deploying the Rust server to a production database.
-  Existing 2.0.0 deployments must apply all pending migrations in sequence.
+- **Database schema updates (22 migrations)** — the `v3.0.0` tag includes
+  `001`–`022` under `db/migrations/`, covering core tables (`001`), Node parity,
+  recap, solo results, blobs and users (`002–009`), and modes, classes, roles,
+  student PINs, labels, sessions and active flags (`010–022`).
 
 ### Rollback
 
-- **Database rollback to 2.0.0 state** — If 3.0.0 deployment encounters data
-  integrity issues, manually revert the most recent schema migration(s) using
-  the `_sqlx_migrations` audit table and your database backup. No automatic
-  rollback script is provided; each migration must be undone in reverse order
-  by restoring from backup or running explicit DDL reversals (documented inline
-  in `db/migrations/*.sql`). Recommendation: always test migrations in a staging
-  environment before production deployment. Contact ops for migration support.
+- **Database rollback to 2.0.0 state** — The embedded migrator only applies
+  migrations forward and ships no down migrations. Do not reverse the schema by
+  hand: that leaves the schema and the `_sqlx_migrations` ledger out of step.
+  Restore the backup taken before the upgrade into a new, empty database, which
+  brings schema and ledger back together, and point the previous release at it.
+  Data written after that backup is not in it. See
+  [Restore from Backup](docs/operations/migrations.md#2-restore-from-backup).
 
 ## [2.0.0] — 2026-07-09
 

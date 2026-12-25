@@ -27,9 +27,7 @@ const baseClasses =
 const variantClasses: Record<ButtonVariant, string> = {
   // Use the game primary directly so scoped console overrides also apply.
   primary:
-    "button-primary bg-brand-primary text-primary-contrast-text shadow-[var(--shadow-flat)] active:bg-primary-pressed focus-visible:outline-[var(--color-primary)] " +
-    // The interaction backgrounds fall back to dark ink without color-mix.
-    "not-supports-[color:color-mix(in_srgb,black,white)]:active:text-surface",
+    "button-primary bg-brand-primary text-primary-contrast-text shadow-[var(--shadow-flat)] focus-visible:outline-[var(--color-primary)]",
   // Neutral actions — paper-white surface, gray border, gray-700 text (AA).
   // Ring uses the runtime accent so it reads against the light surface.
   secondary:

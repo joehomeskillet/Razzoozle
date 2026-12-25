@@ -13,6 +13,10 @@ interface SliderInputProps extends AnswerViewProps<number> {
   max: number
   step?: number
   unit?: string
+  // The server has the answer.
+  submitted: boolean
+  // The answer is on its way. `disabled` without either means no connection.
+  sending: boolean
   readOnly?: boolean
 }
 
@@ -21,6 +25,8 @@ export default function SliderInput({
   onChange,
   onSubmit,
   disabled,
+  submitted,
+  sending,
   min,
   max,
   step = sliderDefaultStep(min, max),
@@ -38,7 +44,6 @@ export default function SliderInput({
       {/* Slider value display */}
       {!readOnly && <div
         data-testid="slider-value-display"
-        aria-live="polite"
         className={clsx(
           "text-5xl font-bold text-[color:var(--game-fg)] [font-variant-numeric:tabular-nums_slashed-zero]",
           testIdPrefix === "solo-" && "drop-shadow-lg",
@@ -55,7 +60,7 @@ export default function SliderInput({
       </div>}
 
       {/* Slider input */}
-      {readOnly ? <div className="h-1 w-full rounded-full bg-field-ink/20" /> : <input
+      {readOnly ? <div className="h-1 w-full rounded-full bg-surface-5 supports-[color:color-mix(in_oklab,black,white)]:bg-field-ink/20" /> : <input
         data-testid={`${testIdPrefix}slider-input`}
         type="range"
         min={min}
@@ -94,7 +99,13 @@ export default function SliderInput({
           disabled={disabled}
           testId={`${testIdPrefix}slider-submit`}
         >
-          {disabled ? t("game:slider.submitted") : t("game:slider.submit")}
+          {submitted
+            ? t("game:slider.submitted")
+            : sending
+              ? t("game:sending")
+              : disabled
+                ? t("common:reconnecting")
+                : t("game:slider.submit")}
         </SubmitButton>
       </StageAction>}
     </div>

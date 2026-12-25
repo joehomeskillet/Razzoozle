@@ -56,9 +56,11 @@ fn register_create(socket: &SocketRef, ctx: HandlerCtx) {
             tokio::spawn(async move {
                 // W0-A3: Require authentication to create a game; get owner_user_id from session
                 // SEC-03 (User-Policy): only authenticated hosts, fail-closed.
-                let user = match ctx.require_user().await {
-                    Some(u) => u,
-                    None => {
+                // Held until the new game names this session as its host.
+                let _claim = crate::db::users::SESSION_CAP.read().await;
+                let user = match ctx.recheck_user().await {
+                    Ok(Some(u)) => u,
+                    Ok(None) | Err(_) => {
                         tracing::warn!(
                             "game:create denied: unauthenticated (client_id={})",
                             crate::http::logs::log_device_ref(&ctx.client_id)
@@ -82,10 +84,15 @@ fn register_create(socket: &SocketRef, ctx: HandlerCtx) {
                     return;
                 }
 
-                // SEC-03: per-user create limit (10/h) — Cap not exhaustible from one source.
-                if !crate::http::RATE_LIMITER.check_game_create_rate(&format!("user:{}", user.user_id)) {
+                // SEC-03: per-user create limit (60/h) — Cap not exhaustible from one source.
+                if let Err(wait_ms) = crate::http::RATE_LIMITER
+                    .check_game_create_rate(&format!("user:{}", user.user_id))
+                {
                     tracing::warn!("game:create denied: rate limit (user_id={})", user.user_id);
-                    socket.emit(constants::game::ERROR_MESSAGE, "errors:game.serverBusy").ok();
+                    let wait = serde_json::json!({ "minutes": wait_ms.div_ceil(60_000).max(1) });
+                    socket
+                        .emit(constants::game::ERROR_MESSAGE, &("errors:game.createLimit", wait))
+                        .ok();
                     return;
                 }
 
@@ -207,6 +214,9 @@ fn register_create(socket: &SocketRef, ctx: HandlerCtx) {
                 match create_result {
                     Ok((game_id, invite_code, host_token)) => {
                         info!("Game created: gameId={}", game_id);
+                        super::manager::games_list::detach_from_other_games(
+                            &socket, &registry, &game_id,
+                        );
 
                         // Join socket to the game room
                         socket.join(game_id.clone()).ok();
@@ -226,6 +236,7 @@ fn register_create(socket: &SocketRef, ctx: HandlerCtx) {
                         let cfg = razzoozle_engine::achievements::merge_config(&overrides);
                         if let Some(game_arc) = registry.get_game_by_id(&game_id) {
                             let mut g = game_arc.lock().unwrap();
+                            g.manager_session = ctx.session_hash();
                             g.engine.set_achievements_config(cfg);
                             g.engine.set_randomize_answers(randomize_answers.unwrap_or(false));
                             g.engine.set_scoring_mode(validated_scoring_mode);
@@ -347,6 +358,30 @@ mod tests {
     use razzoozle_protocol::game::TeamAssignment;
     use razzoozle_protocol::quizz::Quizz;
     use std::sync::{Arc, Mutex};
+
+    #[tokio::test]
+    async fn create_limit_names_the_wait_instead_of_a_busy_server() {
+        use crate::socket::test_support::{connect_with_role, empty_registry, AbortOnDrop};
+        let user_id = 987_654_321;
+        let key = format!("user:{user_id}");
+        while crate::http::RATE_LIMITER
+            .check_game_create_rate(&key)
+            .is_ok()
+        {}
+        let (client, socket, ctx, server) =
+            connect_with_role(user_id, "user", "host-client", empty_registry().await).await;
+        let _server = AbortOnDrop(server);
+        register_create(&socket, ctx);
+        client
+            .emit(constants::game::CREATE, serde_json::json!("quiz"))
+            .await;
+
+        assert_eq!(
+            client.poll_packets().await,
+            r#"42["game:errorMessage","errors:game.createLimit",{"minutes":60}]"#
+        );
+        socket_role::release(&socket.id.to_string());
+    }
 
     #[tokio::test]
     async fn omitted_end_screen_defaults_to_private_at_game_creation() {

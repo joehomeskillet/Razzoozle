@@ -209,7 +209,8 @@
     "byHost": {
       "title": "Ton enseignant a mis fin à la partie.",
       "hint": "Tu peux ranger ton appareil."
-    }
+    },
+    "resumeHere": "Continuer ici"
   },
   "recap": {
     "title": "Ton bilan",
@@ -244,6 +245,7 @@
       "badgeAriaNew": "{{name}}, nouveau, {{count}}×"
     },
     "sticker": {
+      "attribution": "Joué avec Razzoozle",
       "create": "Créer un sticker",
       "creating": "Création du sticker …",
       "shared": "Sticker partagé.",
@@ -321,7 +323,6 @@
     "subheading": "Trouve-toi dans la liste de la classe",
     "selectName": "Choisis ton nom",
     "submit": "Rejoindre",
-    "submitAs": "Rejoindre en tant que {{name}}",
     "error": "Le nom ou le PIN ne correspond pas — réessaie"
   },
   "emojiPin": {
@@ -746,7 +747,8 @@
     "rosterLabel": "Liste de la classe",
     "alreadyJoined": "Rejoint",
     "selectStudent": "Sélectionner {{name}}",
-    "empty": "Aucun élève trouvé. Demande à ton enseignant."
+    "empty": "Aucun élève trouvé. Demande à ton enseignant.",
+    "noMatch": "Aucun nom ne correspond. Vérifie l’orthographe ou efface la recherche."
   },
   "reveal": {
     "correctAnswer": "Bonne réponse",
@@ -769,6 +771,11 @@
   },
   "sliderAnswerLabel": "Réponse",
   "join": {
+    "prompt": "Saisis le PIN du jeu",
+    "play": "Jouer",
+    "checking": "Vérification du PIN …",
+    "incomplete": "Saisis les six chiffres affichés à l’écran.",
+    "unknown": "PIN introuvable. Vérifie les 6 chiffres.",
     "identifier": "Identifiant (facultatif)",
     "identifierHint": "Facultatif pour le suivi des affectations"
   },

@@ -25,12 +25,13 @@ interface QuestionEditorProps {
 }
 
 /**
- * The editor body: the question canvas (`<main>`) plus the per-question config.
+ * The editor body: the question canvas plus the per-question config. The
+ * `<main>` landmark belongs to the page (`__root.tsx`).
  *
  * Layout is driven by the parent page shell. On desktop the parent lays
- * sidebar | this | (nothing else) out in a row and `main` + `config` sit
+ * sidebar | this | (nothing else) out in a row and canvas + `config` sit
  * side-by-side here (`xl:flex-row`); on mobile (< 768px / < xl when the rail is
- * already cramped) `main` and the config rail STACK — the config flows
+ * already cramped) the canvas and the config rail STACK — the config flows
  * full-width below the canvas instead of squeezing into a tiny side column.
  *
  * The shared sub-components (Title/Type/Media/Answers/Config) are reused as-is —
@@ -62,14 +63,14 @@ const QuestionEditor = ({ excludeTypes, children }: QuestionEditorProps) => {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain console-scroll xl:flex-row xl:overflow-hidden">
-      <main className="flex min-w-0 flex-1 flex-col gap-4 p-4 sm:p-6 xl:overflow-y-auto console-scroll">
+      <div className="flex min-w-0 flex-1 flex-col gap-4 p-4 sm:p-6 xl:overflow-y-auto console-scroll">
         <div className={opening ? "animate-console-enter" : undefined}>
           <QuestionEditorTitle />
         </div>
 
         {!isVokabelliste && (
           <div className={opening ? "animate-console-enter" : undefined} style={{ animationDelay: "30ms" }}>
-            <div className="overflow-hidden rounded-2xl bg-white shadow-sm [&_audio]:max-w-full [&_img]:max-w-full [&_video]:max-w-full">
+            <div data-testid="question-media-card" className="overflow-hidden rounded-[var(--radius-theme)] border border-[var(--border-hairline)] bg-[var(--surface)] shadow-[var(--shadow-flat)] [&_audio]:max-w-full [&_img]:max-w-full [&_video]:max-w-full">
               <QuestionEditorMediaView generation={mediaGeneration} />
             </div>
           </div>
@@ -126,7 +127,7 @@ const QuestionEditor = ({ excludeTypes, children }: QuestionEditorProps) => {
         )}
 
         {children}
-      </main>
+      </div>
 
       <QuestionEditorConfig excludeTypes={excludeTypes} />
     </div>

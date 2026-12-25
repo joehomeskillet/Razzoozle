@@ -6,6 +6,7 @@ async fn wire_decimal_slider_answer_is_recorded_and_scored() {
     let (client, io, socket, server) = PollingSocketClient::connect().await;
     let (registry, game_ref, game_id, token) = setup_game("client-a").await;
     game_ref.lock().unwrap().low_latency = true;
+    game_ref.lock().unwrap().players[0].id = socket.id.to_string();
     game_ref.lock().unwrap().engine.quiz.questions[0] = serde_json::from_value(serde_json::json!({
         "question": "How much?",
         "type": "slider",

@@ -77,15 +77,17 @@ pub(crate) fn reconnect_claims_manager(
 fn register_reconnect(socket: &SocketRef, ctx: HandlerCtx) {
     socket.on(constants::manager::RECONNECT, {
         let ctx = ctx.clone();
+        let ops = crate::socket::SocketOps::of(socket);
 
         move |socket: SocketRef, Data::<serde_json::Value>(payload)| {
             let ctx = ctx.clone();
 
-            tokio::spawn(async move {
+            ops.spawn(async move {
                 // WP #959 — session host OR satellite token (handshake).
                 // Previously require_user-only silently blocked pure kiosks
                 // before they could join display:{gameId} / get the envelope.
-                let user = ctx.require_user().await;
+                let _claim = crate::db::users::SESSION_CAP.read().await;
+                let user = ctx.recheck_user().await.ok().flatten();
                 reconnect_session(&socket, &ctx, &payload, user.as_ref()).await;
             });
         }
@@ -130,14 +132,12 @@ pub(in crate::socket) async fn reconnect_session(
         return;
     };
 
-    let game_opt = {
-        let registry = ctx.registry.read().await;
-        registry.get_game_by_id(game_id)
-    };
-
-    let Some(game_ref) = game_opt else {
+    // Serialize lookup through room join and session assignment with game
+    // removal, creation and other takeovers on the same socket.
+    let mut registry = ctx.registry.write().await;
+    let Some(game_ref) = registry.get_game_by_id(game_id) else {
         socket
-            .emit(constants::game::RESET, "errors:game.expired")
+            .emit(constants::game::RESET, &("errors:game.expired", game_id))
             .ok();
 
         return;
@@ -153,18 +153,18 @@ pub(in crate::socket) async fn reconnect_session(
 
         if !is_owner {
             // Beamer browser signed in as somebody other than the host.
+            drop(registry);
             if display::resend_join_snapshot(socket, &ctx.registry, game_id).await {
                 return;
             }
             socket
-                .emit(constants::game::RESET, "errors:game.expired")
+                .emit(constants::game::RESET, &("errors:game.expired", game_id))
                 .ok();
 
             return;
         }
 
         if !display_only {
-            let mut registry = ctx.registry.write().await;
             if !socket.connected() {
                 return;
             }
@@ -178,6 +178,7 @@ pub(in crate::socket) async fn reconnect_session(
                 return;
             }
             registry.reactivate_game(game_id.to_owned());
+            super::games_list::detach_from_other_games(socket, &registry, game_id);
             let mut game = game_ref.lock().unwrap();
             // Keep the verified host identity current across browser restarts.
             game.manager_client_id = Some(ctx.client_id.clone());
@@ -189,7 +190,12 @@ pub(in crate::socket) async fn reconnect_session(
         game.manager_socket_id.clone()
     };
 
-    let same_socket = previous_socket_id == socket_id;
+    // `previousSocketId` is the last connection the server confirmed to this very
+    // tab. After a network drop the server may keep it alive until the ping
+    // timeout; the returning host must replace it, or its commands stay denied.
+    let same_socket = previous_socket_id == socket_id
+        || payload.get("previousSocketId").and_then(|v| v.as_str())
+            == Some(previous_socket_id.as_str());
     let previous_manager_alive = if same_socket {
         false
     } else if let Ok(sid) = previous_socket_id.parse() {
@@ -221,11 +227,105 @@ pub(in crate::socket) async fn reconnect_session(
     // host tab may be display-only but still owns authoritative STATUS,
     // while a display gets only the projected state.
     status_emit::complete_manager_reconnect(socket, &game_ref, claim_manager, !display_only);
+
+    // Of two hosts that take over at once, the one that holds the controls counts.
+    let mut game = game_ref.lock().unwrap();
+    if game.manager_socket_id == socket_id {
+        game.manager_session = ctx.session_hash();
+        game.console_detached_at_ms = None;
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// After a network drop the server can still hold the host's old connection.
+    /// The returning tab replaces it; another tab of the same host does not.
+    #[tokio::test]
+    async fn returning_host_replaces_its_own_half_open_connection() {
+        use crate::socket::manager::game_flow;
+        use crate::socket::status_emit::tests::PollingSocketClient;
+        use crate::state::{GameRegistry, QuizFixture};
+        use std::sync::Arc;
+        use tokio::sync::RwLock;
+
+        let (clients, io, sockets, server) = PollingSocketClient::connect_many(3).await;
+        let _server = crate::socket::test_support::AbortOnDrop(server);
+        let quiz = QuizFixture::load().unwrap();
+        let mut registry = GameRegistry::new(&None, quiz.clone()).await;
+        registry.quizzes.insert("quiz".into(), quiz);
+        let old_socket_id = sockets[0].id.to_string();
+        let (game_id, _, _) = registry
+            .create_game(
+                old_socket_id.clone(),
+                Some("quiz".into()),
+                "host-client".into(),
+                Some(7),
+                false,
+                serde_json::json!({ "enabled": false }),
+                None,
+            )
+            .unwrap();
+        let game_ref = registry.get_game_by_id(&game_id).unwrap();
+        let ctx = HandlerCtx {
+            registry: Arc::new(RwLock::new(registry)),
+            io,
+            client_id: "host-client".into(),
+            db_pool: None,
+            session_token: Some(crate::socket::p1_test_session(7, "user")),
+            satellite_token: None,
+            user_cache: Arc::new(RwLock::new(None)),
+        };
+        let user = ctx.require_user().await;
+        let manager_socket = || game_ref.lock().unwrap().manager_socket_id.clone();
+
+        let second_tab = serde_json::json!({ "gameId": game_id });
+        reconnect_session(&sockets[1], &ctx, &second_tab, user.as_ref()).await;
+        assert_eq!(manager_socket(), old_socket_id);
+
+        let returning = serde_json::json!({
+            "gameId": game_id,
+            "previousSocketId": old_socket_id,
+        });
+        reconnect_session(&sockets[2], &ctx, &returning, user.as_ref()).await;
+        assert_eq!(manager_socket(), sockets[2].id.to_string());
+
+        // B took over from A but its reply never reached the tab. C still names A.
+        clients[1].poll_events().await;
+        for has_control in [false, true] {
+            if has_control {
+                sockets[2].clone().disconnect().unwrap();
+            }
+            reconnect_session(&sockets[1], &ctx, &returning, user.as_ref()).await;
+            let events = clients[1].poll_events().await;
+            let (_, reply) = events
+                .iter()
+                .find(|(event, _)| event == constants::manager::SUCCESS_RECONNECT)
+                .unwrap();
+            assert_eq!(reply["hasControl"], has_control);
+            assert_eq!(manager_socket() == sockets[1].id.to_string(), has_control);
+        }
+
+        // The host's commands work again.
+        game_flow::register(&sockets[1], ctx.clone());
+        clients[1]
+            .emit(
+                constants::manager::SET_AUTO,
+                serde_json::json!({ "gameId": game_id, "auto": true }),
+            )
+            .await;
+        tokio::time::timeout(std::time::Duration::from_secs(2), async {
+            while !game_ref.lock().unwrap().auto_mode {
+                tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+            }
+        })
+        .await
+        .expect("command of the returned host was denied");
+        for socket in &sockets {
+            socket_role::release(&socket.id.to_string());
+        }
+    }
 
     #[test]
     fn reconnect_auth_requires_user_or_satellite() {
@@ -263,5 +363,138 @@ mod tests {
         // Auth still required before that path is reachable.
         assert!(reconnect_auth_allowed(false, true));
         assert!(reconnect_auth_allowed(true, false));
+    }
+
+    /// The session cap at login spares the session that controls a game, so a
+    /// host who returns with a new login must replace the old one.
+    #[tokio::test]
+    async fn reconnect_marks_the_session_that_controls_the_game() {
+        use crate::socket::test_support::{connect_with_role, empty_registry, AbortOnDrop};
+        use razzoozle_protocol::quizz::Quizz;
+        use std::collections::HashMap;
+
+        let registry = empty_registry().await;
+        let game_id = {
+            let mut reg = registry.write().await;
+            let quiz = Quizz {
+                subject: "Sessions".into(),
+                questions: vec![],
+                archived: None,
+                theme_id: None,
+            };
+            reg.reload_quizzes(HashMap::from([("q".into(), quiz)]));
+            let low = serde_json::json!({ "enabled": false });
+            reg.create_game(
+                "closed-socket".into(),
+                Some("q".into()),
+                "old-browser".into(),
+                Some(7),
+                false,
+                low,
+                None,
+            )
+            .unwrap()
+            .0
+        };
+        let payload = serde_json::json!({ "gameId": game_id });
+
+        // Two logins of one account: the test session token differs by role.
+        let (_host, host_socket, host_ctx, host_server) =
+            connect_with_role(7, "lehrkraft", "browser-1", registry.clone()).await;
+        let _host_server = AbortOnDrop(host_server);
+        let user = host_ctx.require_user().await;
+        reconnect_session(&host_socket, &host_ctx, &payload, user.as_ref()).await;
+        let (leading, _) = registry.read().await.hosting_sessions(&host_ctx.io);
+        assert_eq!(leading, vec![host_ctx.session_hash().unwrap()]);
+
+        // The host's socket belongs to another server instance here, so the
+        // second login finds the controls free and takes them over.
+        let (next, next_socket, next_ctx, next_server) =
+            connect_with_role(7, "user", "browser-2", registry.clone()).await;
+        let _next_server = AbortOnDrop(next_server);
+        let next_session = next_ctx.session_hash().unwrap();
+        let next_io = next_ctx.io.clone();
+        register(&next_socket, next_ctx);
+
+        // While a login drops excess sessions, nobody takes over a game.
+        let cap = crate::db::users::SESSION_CAP.write().await;
+        next.emit(constants::manager::RECONNECT, payload).await;
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+        let (leading, _) = registry.read().await.hosting_sessions(&host_ctx.io);
+        assert_eq!(leading, vec![host_ctx.session_hash().unwrap()]);
+        drop(cap);
+
+        while !next
+            .poll_events()
+            .await
+            .iter()
+            .any(|(event, _)| event == constants::manager::SUCCESS_RECONNECT)
+        {}
+        let (leading, _) = registry.read().await.hosting_sessions(&next_io);
+        assert_eq!(leading, vec![next_session.clone()]);
+        assert_ne!(host_ctx.session_hash(), Some(next_session));
+    }
+
+    /// A client tells a lost session from other refusals by this answer alone.
+    #[tokio::test]
+    async fn get_config_acknowledges_whether_the_session_is_signed_in() {
+        use crate::socket::test_support::{connect_with_role, empty_registry, AbortOnDrop};
+
+        for signed_in in [true, false] {
+            let (client, socket, mut ctx, server) =
+                connect_with_role(7, "lehrkraft", "browser", empty_registry().await).await;
+            let _server = AbortOnDrop(server);
+            let cache = ctx.user_cache.clone();
+            let _parallel_request = if signed_in {
+                Some(cache.write().await)
+            } else {
+                ctx.require_user().await.unwrap();
+                ctx.session_token = None;
+                None
+            };
+            crate::socket::manager::register(&socket, ctx);
+
+            client
+                .emit_with_ack(constants::manager::GET_CONFIG, None)
+                .await;
+
+            let ack = if signed_in {
+                r#"431[true,"7"]"#
+            } else {
+                "431[false]"
+            };
+            let mut packets = String::new();
+            while !packets.contains("431[") {
+                packets = client.poll_packets().await;
+            }
+            assert!(packets.split('\u{1e}').any(|p| p == ack), "{packets}");
+            if !signed_in {
+                assert!(cache.read().await.is_none());
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn get_config_leaves_an_unavailable_session_check_unanswered() {
+        use crate::socket::test_support::{connect_with_role, empty_registry, AbortOnDrop};
+        use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
+        use std::time::Duration;
+
+        let (client, socket, mut ctx, server) =
+            connect_with_role(7, "lehrkraft", "browser", empty_registry().await).await;
+        let _server = AbortOnDrop(server);
+        let pool = PgPoolOptions::new().connect_lazy_with(PgConnectOptions::new());
+        pool.close().await;
+        ctx.db_pool = Some(pool);
+        crate::socket::manager::register(&socket, ctx);
+
+        client
+            .emit_with_ack(constants::manager::GET_CONFIG, None)
+            .await;
+        let response = tokio::time::timeout(Duration::from_millis(250), client.poll_packets()).await;
+        assert!(
+            response.is_err(),
+            "unexpected session response: {response:?}"
+        );
     }
 }

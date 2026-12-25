@@ -697,6 +697,8 @@ async fn may_name_solution(
             return Ok(false);
         }
     }
+    // A shared solo link can start play for an org quiz, but answer feedback
+    // names the solution only for players who are also allowed to study it.
     may_see_solutions(headers, db_pool, quiz_id).await
 }
 
@@ -808,6 +810,8 @@ pub async fn handle_get_quiz_study(
     drop(registry);
 
     // WP-2b: Check authorization before returning study mode (solutions/answers).
+    // Study still serves public quizzes with open assignments. Ask the owner
+    // whether public quizzes should be eligible for graded assignments.
     if !may_see_solutions(&headers, &state.db_pool, &quiz_id).await? {
         return Err((StatusCode::FORBIDDEN, "Access denied".to_string()));
     }

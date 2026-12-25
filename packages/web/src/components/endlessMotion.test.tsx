@@ -71,6 +71,7 @@ it.each([
 })
 
 it("moves only the score toast and its trophy", () => {
+  Object.assign(window, { matchMedia: () => ({ matches: false }) })
   render(<ScoreToast correct points={100} visible />)
   expect(moving).toHaveLength(2)
 })

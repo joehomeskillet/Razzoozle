@@ -32,7 +32,7 @@ export interface LiveGame {
 }
 
 interface ManagerConfig {
-  quizz: Array<{ id: string }>
+  quizz: Array<{ id: string; subject: string }>
   results: Array<{ id: string; subject: string }>
 }
 
@@ -135,6 +135,7 @@ export async function openLiveGame(
     transports: ["websocket"],
   })
   let quizId: string | undefined
+  let saveRequested = false
   let openingGame = false
   const game: LiveGame = {
     host,
@@ -144,6 +145,13 @@ export async function openLiveGame(
     finalAdvanceSent: false,
     cleanup,
   }
+
+  const connect = () => socketReply(socket, "connect", () => socket.connect(), "connect_error")
+  const getConfig = () => socketReply<ManagerConfig>(
+    socket,
+    "manager:config",
+    () => socket.emit("manager:getConfig"),
+  )
 
   const ownGames = async () => {
     const games = await socketReply<Array<{ gameId: string; subject: string }>>(
@@ -163,14 +171,7 @@ export async function openLiveGame(
         await expect
           .poll(ownGames, { message: "Remove the owned live game" })
           .toEqual([])
-        const ownResults = async () => {
-          const config = await socketReply<ManagerConfig>(
-            socket,
-            "manager:config",
-            () => socket.emit("manager:getConfig"),
-          )
-          return config.results.filter((result) => result.subject === title)
-        }
+        const ownResults = async () => (await getConfig()).results.filter((result) => result.subject === title)
         if (game.finalAdvanceSent) {
           await expect
             .poll(async () => (await ownResults()).length, {
@@ -192,17 +193,20 @@ export async function openLiveGame(
       }
     } finally {
       try {
+        if (saveRequested && !quizId) {
+          // The save may have committed even though its reply was lost.
+          socket.disconnect()
+          await connect()
+          quizId = (await getConfig()).quizz.find((quiz) => quiz.subject === title)?.id
+        }
         if (quizId) {
-          const config = await socketReply<ManagerConfig>(
+          const deleted = await socketReply<{ id: string }>(
             socket,
-            "manager:config",
+            "quizz:deleteSuccess",
             () => socket.emit("quizz:delete", quizId),
             "quizz:error",
           )
-          expect(
-            config.quizz.map(({ id }) => id),
-            "Remove the owned test quiz",
-          ).not.toContain(quizId)
+          expect(deleted.id, "Remove the owned test quiz").toBe(quizId)
         }
       } finally {
         socket.disconnect()
@@ -212,12 +216,8 @@ export async function openLiveGame(
   }
 
   try {
-    await socketReply(
-      socket,
-      "connect",
-      () => socket.connect(),
-      "connect_error",
-    )
+    await connect()
+    saveRequested = true
     const saved = await socketReply<{ id: string }>(
       socket,
       "quizz:saveSuccess",
@@ -259,17 +259,12 @@ export async function openLiveGame(
         .getByRole("radio", { name: "Aus" })
       if (await off.isVisible()) await off.check()
     }
-    const endScreenLabels = {
-      full: "Vollständig",
-      top3: "Top 3",
-      private: "Privat",
+    if (options.endScreen) {
+      const endScreenLabels = { full: "Vollständig", top3: "Top 3", private: "Privat" }
+      await optionPanel
+        .getByRole("radio", { name: endScreenLabels[options.endScreen], exact: true })
+        .check()
     }
-    await optionPanel
-      .getByRole("radio", {
-        name: endScreenLabels[options.endScreen ?? "full"],
-        exact: true,
-      })
-      .check()
     await button(host, "Optionen übernehmen").click()
     openingGame = true
     await host
@@ -302,7 +297,7 @@ export async function openPlayerJoin(page: Page, pin: string) {
   await page.goto(new URL("/", baseURL).href)
   await page.getByTestId("pin-input-digit-0").click()
   await page.keyboard.type(pin)
-  await button(page, "Absenden").click()
+  await page.getByTestId("join-submit").click()
   await expect(page.getByRole("textbox", { name: "Spitzname" })).toBeVisible()
 }
 

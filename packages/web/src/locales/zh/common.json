@@ -1,6 +1,13 @@
 {
+  "entry": {
+    "teachers": "教师入口",
+    "back": "返回游戏 PIN 码",
+    "about": "关于 Razzoozle",
+    "source": "源代码"
+  },
   "home": "返回首页",
   "back": "返回",
+  "skipToContent": "跳到正文",
   "networkError": "网络错误",
   "offlinePage": {
     "title": "网络连接已断开",

@@ -8,7 +8,7 @@ import {
 import type { TFunction } from "i18next"
 import { useEffect, useState } from "react"
 
-const ACK_TIMEOUT_MS = 8000
+export const ACK_TIMEOUT_MS = 8000
 /** Reading, sending and storing up to 8 MB outlasts a normal reply. */
 export const UPLOAD_TIMEOUT_MS = 60_000
 
@@ -31,6 +31,8 @@ interface Attempt {
   signal: AbortSignal
   /** Fails this request, and does nothing once it is over. */
   fail: (error: string) => void
+  /** Completes this request from its Socket.IO acknowledgement. */
+  complete: (error: string | null) => void
   /**
    * Lets the next request go although the reply to this one is still open or
    * overdue. Needs a requestId: the server names it in the late reply.
@@ -41,10 +43,10 @@ interface Attempt {
 export interface AckRequest {
   send: (attempt: Attempt) => void
   /**
-   * Judges the server events that may answer this request. The error event
-   * fails it unless it is listed here.
+   * Judges the server events that may answer this request. Omit for Socket.IO
+   * acknowledgements. Otherwise the error event fails it unless listed here.
    */
-  replies: {
+  replies?: {
     [E in ServerEvent]?: (data: Parameters<ServerToClientEvents[E]>[0]) => Verdict
   }
   /**
@@ -82,7 +84,7 @@ interface Job extends AckRequest {
 }
 
 const judge = (job: Job, event: ServerEvent, data: unknown) => {
-  const reply = job.replies[event] as ((data: unknown) => Verdict) | undefined
+  const reply = job.replies?.[event] as ((data: unknown) => Verdict) | undefined
   return reply ? reply(data) : null
 }
 
@@ -92,10 +94,9 @@ const requestIdOf = (data: unknown) =>
     : undefined
 
 /**
- * Sends one request at a time and waits for its reply. Except for quiz writes
- * with a requestId, replies and errors name no request, so only one is open per connection. After a
- * timeout the next request therefore goes out on a new connection, where the
- * late reply to the old one can no longer arrive.
+ * Sends one request at a time and waits for its reply. After a timeout the
+ * next request goes out on a new connection so a late event reply cannot
+ * be mistaken for its answer.
  */
 const createAckQueue = (errorEvent: ErrorEvent) => {
   let socket: SocketContextValue["socket"] | undefined
@@ -148,7 +149,7 @@ const createAckQueue = (errorEvent: ErrorEvent) => {
     const job = waiting.shift()
     if (!job) return
     running = job
-    for (const event of Object.keys(job.replies) as ServerEvent[]) {
+    for (const event of Object.keys(job.replies ?? {}) as ServerEvent[]) {
       listen(event, (data) => handleReply(event, data))
     }
     timer = setTimeout(() => {
@@ -157,11 +158,13 @@ const createAckQueue = (errorEvent: ErrorEvent) => {
       waiting = waiting.filter(({ batch }) => batch !== job.batch)
       finish("errors:connection.timeout", rest)
     }, job.timeoutMs ?? ACK_TIMEOUT_MS)
+    const complete = (error: string | null) => {
+      if (running === job) finish(error)
+    }
     job.send({
       signal: job.over.signal,
-      fail: (error) => {
-        if (running === job) finish(error)
-      },
+      fail: complete,
+      complete,
       abandon: () => {
         if (!job.requestId) return
         if (running !== job && overdue !== job) return
@@ -203,7 +206,7 @@ const createAckQueue = (errorEvent: ErrorEvent) => {
     if (abandoned.delete(requestId)) return true
     // Older servers name no request and answer the abandoned one first.
     if (requestId !== undefined || !job?.requestId || abandoned.size === 0) return false
-    if (event !== errorEvent && !job.replies[event]) return false
+    if (event !== errorEvent && !job.replies?.[event]) return false
     const [oldest] = abandoned
     return abandoned.delete(oldest)
   }
@@ -225,7 +228,7 @@ const createAckQueue = (errorEvent: ErrorEvent) => {
       errorClaimed = true
       return
     }
-    const verdict = !job
+    const verdict = !job?.replies
       ? null
       : isForeign(job, requestId)
         ? false
@@ -256,10 +259,11 @@ const createAckQueue = (errorEvent: ErrorEvent) => {
       reconnect = renew
       listen(errorEvent, handleError)
       listen(EVENTS.MANAGER.UNAUTHORIZED, (data) => {
+        const job = running ?? overdue
+        if (job && !job.replies) return
         const requestId = requestIdOf(data)
         if (typeof requestId === "string") {
           abandoned.delete(requestId)
-          const job = running ?? overdue
           if (job?.requestId === requestId) conclude(job, "errors:class.unauthorized")
           return
         }
@@ -371,12 +375,13 @@ export const sendFile =
   (
     file: File,
     readError: string,
-    upload: (dataUrl: string) => void,
+    upload: (dataUrl: string, attempt: Attempt) => void,
   ): AckRequest["send"] =>
-  ({ signal, fail }) => {
+  (attempt) => {
+    const { signal, fail } = attempt
     const reader = new FileReader()
     reader.onload = () => {
-      if (!signal.aborted) upload(reader.result as string)
+      if (!signal.aborted) upload(reader.result as string, attempt)
     }
     reader.onerror = () => fail(readError)
     signal.addEventListener("abort", () => reader.abort())

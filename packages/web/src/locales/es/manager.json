@@ -1,11 +1,16 @@
 {
   "auth": {
+    "showPassword": "Mostrar contraseña",
+    "hidePassword": "Ocultar contraseña",
+    "signIn": "Iniciar sesión",
     "title": "Manager",
     "subtitle": "Inicia sesión para gestionar tu partida.",
+    "signedOut": "Tu sesión ya no está activa. Vuelve a iniciar sesión.",
     "usernameLabel": "Nombre de usuario",
     "usernamePlaceholder": "Nombre de usuario",
     "invalidInput": "Se requiere nombre de usuario y contraseña",
     "invalidCredentials": "Nombre de usuario o contraseña inválido",
+    "sessionsFull": "Todas las sesiones de esta cuenta están dirigiendo un juego. Termina primero uno de esos juegos.",
     "passwordLabel": "Contraseña",
     "error": "Autenticación fallida",
     "networkError": "Error de conexión"
@@ -89,7 +94,8 @@
     "bulkSelected": "{{count}} seleccionados",
     "bulkDelete": "Eliminar",
     "bulkDeleteTitle": "Eliminar cuestionarios",
-    "bulkDeleteConfirm": "Se eliminarán permanentemente {{count}} cuestionarios seleccionados.",
+    "bulkDeleteConfirm_one": "Se eliminará permanentemente {{count}} cuestionario seleccionado.",
+    "bulkDeleteConfirm_other": "Se eliminarán permanentemente {{count}} cuestionarios seleccionados.",
     "selectQuiz": "Seleccionar «{{name}}»",
     "moreActions": "Más opciones",
     "intro": "Crea, edita y organiza cuestionarios.",
@@ -175,7 +181,8 @@
       "json": "Exportar como JSON"
     },
     "intro": "Consulta partidas anteriores y comparte resultados.",
-    "bulkDeleteTitle": "¿Eliminar {{count}} resultados?",
+    "bulkDeleteTitle_one": "¿Eliminar {{count}} resultado?",
+    "bulkDeleteTitle_other": "¿Eliminar {{count}} resultados?",
     "bulkDeleteWarning": "Esta acción no se puede deshacer.",
     "bulkDeleteFilterHint": "Filtro activo: {{filter}}",
     "confirmAllPhrase": "ELIMINAR TODO",
@@ -450,7 +457,7 @@
       "intensity": "Intensidad",
       "speed": "Velocidad",
       "slot": {
-        "auth": "Inicio / unirse a una partida",
+        "auth": "Trofeos, partidas en solitario y resultados",
         "managerGame": "Pantalla del anfitrión",
         "playerGame": "Móvil del jugador"
       }
@@ -528,10 +535,11 @@
     "uploading": "Subiendo…",
     "uploaded": "Medio subido",
     "delete": "Eliminar",
-    "deleteConfirm": "¿Seguro que quieres eliminar este medio?",
+    "deleteConfirm": "¿Eliminar el archivo «{{name}}»?",
     "search": "Buscar medios",
     "searchPlaceholder": "Buscar medios …",
     "noResults": "No hay medios que coincidan",
+    "noResultsHint": "Ajusta la búsqueda o los filtros.",
     "tooLarge": "El archivo es demasiado grande",
     "uploadFailed": "Error al subir",
     "filters": {
@@ -556,7 +564,8 @@
     "bulk": {
       "selected": "{{count}} seleccionados",
       "delete": "Eliminar",
-      "deleteConfirm": "¿Eliminar realmente {{count}} archivos?",
+      "deleteConfirm_one": "¿Eliminar realmente {{count}} archivo?",
+      "deleteConfirm_other": "¿Eliminar realmente {{count}} archivos?",
       "toggle": "Seleccionar {{name}}"
     },
     "dropHint": "Suelta los archivos aquí para subirlos",
@@ -591,7 +600,7 @@
     "insertTitle": "Elige una pregunta del catálogo",
     "insertSuccess": "Pregunta insertada",
     "delete": "Quitar del catálogo",
-    "deleteConfirm": "¿Seguro que quieres quitar esta pregunta del catálogo?",
+    "deleteConfirm": "¿Quitar la pregunta «{{name}}» del catálogo?",
     "deleted": "Pregunta eliminada",
     "edit": "Editar",
     "view": "Ver",
@@ -601,6 +610,7 @@
     "search": "Buscar",
     "searchPlaceholder": "Buscar en el catálogo …",
     "noResults": "No hay preguntas que coincidan",
+    "noResultsHint": "Ajusta la búsqueda o los filtros.",
     "count": "{{count}} pregunta",
     "count_other": "{{count}} preguntas",
     "source": {
@@ -624,7 +634,8 @@
     "bulkSelected": "{{count}} seleccionados",
     "bulkDelete": "Eliminar",
     "bulkDeleteTitle": "Eliminar preguntas",
-    "bulkDeleteConfirm": "Se eliminarán permanentemente del catálogo {{count}} preguntas seleccionadas.",
+    "bulkDeleteConfirm_one": "Se eliminará permanentemente del catálogo {{count}} pregunta seleccionada.",
+    "bulkDeleteConfirm_other": "Se eliminarán permanentemente del catálogo {{count}} preguntas seleccionadas.",
     "savedCount": "{{count}} preguntas guardadas en el catálogo",
     "discardDescription": "Se perderán tus cambios en esta pregunta."
   },
@@ -922,7 +933,8 @@
   "exit": {
     "title": "¿Seguro que quieres finalizar la partida?",
     "description": "Se notificará a todos los jugadores y la partida finalizará.",
-    "confirm": "Finalizar"
+    "confirm": "Finalizar",
+    "keepRunning": "Ir a la consola, la partida sigue"
   },
   "classes": {
     "create": "Crear clase",
@@ -1080,11 +1092,13 @@
   "schueler": {
     "title": "Gestión de Estudiantes",
     "description": "Gestiona estudiantes de todas las clases y consulta sus resultados de juego de un vistazo.",
-    "empty": "Aún no hay estudiantes. Crea el primero con el botón más, abajo a la derecha.",
+    "empty": "Aún no hay estudiantes",
+    "emptyHint": "Añade el primero con «Crear estudiante».",
     "create": "Crear estudiante",
     "createTitle": "Crear estudiante",
     "createDescription": "Crea un nuevo estudiante y asígnalo opcionalmente a una o más clases de inmediato.",
     "firstNamePlaceholder": "Nombre",
+    "firstNameInvalid": "Introduce un nombre de pila de entre 1 y 255 bytes en UTF-8.",
     "lastNamePlaceholder": "Apellido",
     "birthdateLabel": "Fecha de nacimiento (opcional)",
     "selectClasses": "Clases (opcional)",
@@ -1130,6 +1144,7 @@
     "printScopeActiveOnly": "Solo alumnos activos",
     "printScopeAll": "Todos los alumnos",
     "printScopeSelected": "Selección actual",
+    "printNoClass": "Primero asigna los estudiantes a una clase",
     "printFormatSheets": "Hojas individuales",
     "printFormatSummary": "Hoja resumen para el docente",
     "printConfidentialNote": "Confidencial — no compartir.",
@@ -1141,7 +1156,7 @@
   "labels": {
     "title": "Etiquetas",
     "description": "Define etiquetas globales (materias) para organizar cuestionarios, medios y entradas de catálogo.",
-    "emptyState": "Crea tu primera etiqueta con el botón de la parte superior derecha.",
+    "emptyState": "Escribe un nombre arriba y elige ‹Crear etiqueta›.",
     "create": "Crear etiqueta",
     "namePlaceholder": "Nombre de la etiqueta",
     "colorLabel": "Color",

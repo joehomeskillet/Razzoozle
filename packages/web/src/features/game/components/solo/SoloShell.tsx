@@ -82,7 +82,7 @@ const SoloShell = ({
           <AnimatePresence mode="wait">
             <motion.div
               key={phaseKey}
-              className="flex min-h-0 flex-1 flex-col justify-center-safe overflow-y-auto scroll-pb-20"
+              className="flex min-h-0 flex-1 flex-col overflow-y-auto scroll-pb-20 [&>:first-child]:mt-auto [&>:last-child]:mb-auto"
               // Same screen change as GameWrapper.
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}

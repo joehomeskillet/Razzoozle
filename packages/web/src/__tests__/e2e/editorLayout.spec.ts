@@ -3,7 +3,7 @@
 // Builds the pages with Vite and opens them without a server.
 // Run from packages/web:
 // playwright test --config src/__tests__/e2e/playwright.config.ts editorLayout
-// Set DP6_SHOTS_DIR or DP18_SHOTS_DIR to keep the screenshots.
+// Set DP6_SHOTS_DIR, DP11_SHOTS_DIR, DP15_SHOTS_DIR or DP18_SHOTS_DIR to keep the screenshots.
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
 
@@ -15,7 +15,7 @@ const SRC = fileURLToPath(new URL("../../", import.meta.url))
 const FIXTURE_URL = "https://editor-layout-fixture.invalid/"
 const ENTRY = "editor-layout-fixture"
 const SOCKET = "editor-layout-socket"
-const SHOTS = process.env.DP18_SHOTS_DIR ?? process.env.DP6_SHOTS_DIR
+const SHOTS = process.env.DP15_SHOTS_DIR ?? process.env.DP18_SHOTS_DIR ?? process.env.DP11_SHOTS_DIR ?? process.env.DP6_SHOTS_DIR
 
 const fixture = { js: "", css: "" }
 
@@ -99,6 +99,7 @@ test.beforeAll(async () => {
                   listeners.get(event).add(callback)
                 },
                 off(event, callback) { listeners.get(event)?.delete(callback) },
+                onAny() {},
                 emit(event) {
                   const reply = replies[event]
                   if (reply) setTimeout(() => {
@@ -125,7 +126,10 @@ test.beforeAll(async () => {
             import "@razzoozle/web/index.css"
             import { createElement } from "react"
             import { createRoot } from "react-dom/client"
+            import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from "@tanstack/react-router"
             import QuestionEditor from "@razzoozle/web/features/quizz/components/QuestionEditor"
+            import QuizzEditorShell from "@razzoozle/web/features/quizz/components/QuizzEditorShell"
+            import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
             import { QuizzEditorProvider } from "@razzoozle/web/features/quizz/contexts/quizz-editor-context"
             import SubmitPage from "@razzoozle/web/features/submission/SubmitPage/SubmitPage"
             import QuestionMedia from "@razzoozle/web/components/QuestionMedia"
@@ -137,7 +141,7 @@ test.beforeAll(async () => {
             import i18n from "@razzoozle/web/i18n"
 
             const prepare = async () => {
-              await i18n.changeLanguage("de")
+              await i18n.changeLanguage(window.editorLanguage ?? "de")
               await i18n.loadNamespaces(["quizz", "errors", "game", "submit", "manager"])
             }
 
@@ -153,13 +157,37 @@ test.beforeAll(async () => {
                     createElement("div", { className: "flex h-24 shrink-0 items-center border-b border-line px-4 text-lg font-semibold text-ink" }, "Winter"),
                     createElement("div", { className: "flex min-h-0 flex-1 flex-col overflow-hidden md:flex-row" },
                       createElement("div", { className: "hidden shrink-0 md:block md:w-72" }),
-                      createElement("div", { className: "flex min-h-0 flex-1 flex-col overflow-hidden" },
+                      createElement("main", { className: "flex min-h-0 flex-1 flex-col overflow-hidden" },
                         createElement(QuestionEditor),
                       ),
                     ),
                   ),
                 )),
               )
+              await document.fonts.ready
+            }
+
+            // The whole editor of a stored quiz. Every save ends in a conflict.
+            window.renderShell = async ({ subject, questions, draftQuestions }) => {
+              await prepare()
+              replies[EVENTS.QUIZZ.UPDATE] = [EVENTS.QUIZZ.ERROR, "errors:quizz.conflict"]
+              useManagerStore.setState({ username: "test", role: "admin", config: { themeTemplates: [] } })
+              if (draftQuestions) {
+                const key = JSON.stringify(["razzoozle:editor-draft", "test", "quiz", "quiz-1"])
+                localStorage.setItem(key, JSON.stringify({
+                  subject, questions: draftQuestions, themeId: "", savedAt: Date.now(), updatedAt: null,
+                }))
+              }
+              const router = createRouter({
+                history: createMemoryHistory(),
+                routeTree: createRootRoute({
+                  component: () => createElement(QuizzEditorProvider, {
+                    initialData: { id: "quiz-1", subject, questions },
+                  }, createElement(QuizzEditorShell)),
+                  notFoundComponent: () => null,
+                }),
+              })
+              createRoot(document.getElementById("root")).render(createElement(RouterProvider, { router }))
               await document.fonts.ready
             }
 
@@ -216,6 +244,7 @@ test.beforeAll(async () => {
 
 type Render =
   | "renderEditor"
+  | "renderShell"
   | "renderSubmit"
   | "renderMedia"
   | "renderLibrary"
@@ -316,7 +345,7 @@ test("config card shares the main card edges at 820", async ({ page }) => {
   const aside = configAside(page)
   await aside.waitFor()
   await shoot(page, "editor-820x1180")
-  const card = page.locator("main .rounded-2xl").first()
+  const card = page.getByTestId("question-media-card")
   const asideBox = await box(aside)
   const cardBox = await box(card)
   expect(Math.abs(asideBox.x - cardBox.x)).toBeLessThanOrEqual(1)
@@ -371,11 +400,11 @@ test("a missing name is one message at 375", async ({ page }) => {
   await openFixture(page, { width: 375, height: 667 }, "renderSubmit")
   await page.getByRole("button", { name: "Frage einreichen" }).click()
   await shoot(page, "submit-375x667-name-error")
-  const message = page.getByText("Bitte gib einen Spitznamen ein")
+  const message = page.getByText("Bitte gib einen Namen ein")
   await expect(message).toHaveCount(1)
   const name = page.locator("#submit-submitted-by")
   await expect(name).toBeFocused()
-  await expect(name).toHaveAccessibleDescription("Bitte gib einen Spitznamen ein")
+  await expect(name).toHaveAccessibleDescription("Bitte gib einen Namen ein")
 })
 
 const choice = {
@@ -396,11 +425,11 @@ for (const viewport of tablets) {
   const size = `${viewport.width}x${viewport.height}`
   test(`audio controls are visible in the editor at ${size}`, async ({ page }) => {
     await openFixture(page, viewport, "renderEditor", { ...choice, media: audio })
-    const player = page.locator("main audio")
+    const player = page.locator("audio")
     await player.scrollIntoViewIfNeeded()
     await shoot(page, `audio-${size}`)
     const inner = await box(player)
-    const card = await box(page.locator("main .rounded-2xl").first())
+    const card = await box(page.getByTestId("question-media-card"))
     expect(inner.width).toBeGreaterThanOrEqual(240)
     expect(inner.x).toBeGreaterThanOrEqual(card.x)
     expect(inner.x + inner.width).toBeLessThanOrEqual(card.x + card.width)
@@ -451,7 +480,7 @@ test("a library file cannot be picked while its answer is still out", async ({ p
 
   answer()
   await expect(hill).toBeEnabled()
-  await expect(gone.getByRole("img", { name: "Dieses Medium lässt sich nicht laden." })).toBeVisible()
+  await expect(gone.getByText("Dieses Medium lässt sich nicht laden.", { exact: true })).toBeVisible()
   await expect(gone).toBeDisabled()
   await hill.click()
   expect(await picked()).toBe(`${FIXTURE_URL}late-hill.svg`)
@@ -534,7 +563,7 @@ for (const viewport of [{ width: 1366, height: 768 }, { width: 375, height: 667 
   test(`the new catalog question fills the dialog at ${size}`, async ({ page }) => {
     await openFixture(page, viewport, "renderCatalog")
     const dialog = page.getByRole("dialog")
-    const scroller = page.locator("main").locator("..")
+    const scroller = configAside(page).locator("..")
     await scroller.waitFor()
     await shoot(page, `catalog-${size}`)
     const header = await box(dialog.locator("header").first())
@@ -550,3 +579,618 @@ for (const viewport of [{ width: 1366, height: 768 }, { width: 375, height: 667 
     await shoot(page, `catalog-${size}-tags`)
   })
 }
+
+// ── Forms of the question types (dp15) ─────────────────────────────────────
+
+const base = { question: "Wie klingt Stille?", cooldown: 5, time: 20 }
+const LONG = "Gemeindeversammlung und Gesamtschulkommission."
+const hill = { type: "image", url: `${FIXTURE_URL}hill.svg` }
+
+const forms = {
+  "type-answer": { ...base, type: "type-answer", acceptedAnswers: [LONG, "Leise"] },
+  "sentence-builder": { ...base, type: "sentence-builder", chunks: [LONG, "tagt heute", "im Schulhaus"] },
+  sequencing: {
+    ...base,
+    type: "sequencing",
+    items: [{ id: "a", label: LONG }, { id: "b", label: "Zweitens" }, { id: "c", label: "Drittens" }],
+    correctOrder: ["a", "b", "c"],
+  },
+  vokabelliste: {
+    ...base,
+    type: "vokabelliste",
+    vokabel: {
+      rows: [{ word: LONG, translation: LONG }, { word: "tree", translation: "Baum" }],
+      direction: "word-to-translation",
+    },
+  },
+  wortarten: {
+    ...base,
+    type: "wortarten",
+    sentence: LONG,
+    tokens: ["Gemeindeversammlung", "und", "Gesamtschulkommission."],
+    solutions: [0, 7, 0],
+    posSet: ["Nomen", "Verb", "Adjektiv", "Artikel", "Pronomen", "Adverb", "Präposition", "Konjunktion"],
+  },
+  "fill-blank": {
+    ...base,
+    type: "fill-blank",
+    slots: [{ options: [LONG, "Zwei", "Drei"], correctIndex: 0 }],
+    segments: ["Die", "tagt."],
+  },
+  matching: {
+    ...base,
+    type: "matching",
+    leftItems: [{ label: LONG, options: [LONG, "Zwei", "Drei"], correctIndex: 0 }],
+  },
+  "drop-pin": {
+    ...base,
+    type: "drop-pin",
+    media: hill,
+    hotspots: [{ x: 0.125, y: 0.25, w: 0.375, h: 0.5 }],
+    hotspotSpace: "image",
+  },
+  mathematik: { ...base, type: "mathematik", correct: 42, tolerance: 0, decimals: 0 },
+}
+
+/** The card of the open question type: the last block of the canvas. */
+const lastCanvasBlock = (page: Page) => page.locator("main > div > div").first().locator("> div").last()
+const typeCard = (page: Page) => lastCanvasBlock(page).locator("> div")
+
+/** Nothing scrolls sideways and every control ends inside the card. */
+const expectInside = async (card: Locator) => {
+  expect(await card.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0)
+  const frame = await box(card)
+  for (const control of await card.locator("input, textarea, select, button").all()) {
+    const rect = await box(control)
+    expect(rect.x).toBeGreaterThanOrEqual(frame.x)
+    expect(rect.x + rect.width).toBeLessThanOrEqual(frame.x + frame.width + 0.5)
+  }
+}
+
+const expectTouchSize = async (targets: Locator) => {
+  expect(await targets.count()).toBeGreaterThan(0)
+  for (const target of await targets.all()) {
+    const rect = await box(target)
+    expect(Math.round(rect.width)).toBeGreaterThanOrEqual(44)
+    expect(Math.round(rect.height)).toBeGreaterThanOrEqual(44)
+  }
+}
+
+const formSizes = [
+  { width: 375, height: 667 },
+  { width: 390, height: 844 },
+  { width: 820, height: 1180 },
+]
+
+for (const viewport of formSizes) {
+  const size = `${viewport.width}x${viewport.height}`
+  for (const type of ["vokabelliste", "sentence-builder", "sequencing", "fill-blank", "matching"] as const) {
+    test(`${type} keeps every control inside its card at ${size}`, async ({ page }) => {
+      await openFixture(page, viewport, "renderEditor", forms[type])
+      const card = typeCard(page)
+      await card.scrollIntoViewIfNeeded()
+      await shoot(page, `${type}-${size}`)
+      await expectInside(card)
+      await expectTouchSize(card.locator("button"))
+      const radios = card.locator('label:has(input[type="radio"])')
+      if (type === "fill-blank" || type === "matching") await expectTouchSize(radios)
+    })
+  }
+
+  test(`the whole word stays readable at ${size}`, async ({ page }) => {
+    await openFixture(page, viewport, "renderEditor", forms.wortarten)
+    const word = typeCard(page).getByText("Gemeindeversammlung", { exact: true })
+    await word.scrollIntoViewIfNeeded()
+    await shoot(page, `wortarten-${size}`)
+    expect(await word.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0)
+    await expectInside(typeCard(page))
+  })
+}
+
+for (const viewport of [{ width: 820, height: 1180 }, { width: 1366, height: 768 }]) {
+  const size = `${viewport.width}x${viewport.height}`
+  test(`answer fields are wide enough to read at ${size}`, async ({ page }) => {
+    await openFixture(page, viewport, "renderEditor", {
+      ...choice,
+      answers: ["Winterschlaf", "Gemeinde", "Stille", "Lärm"],
+    })
+    const first = page.getByTestId("answer-input-0")
+    await first.scrollIntoViewIfNeeded()
+    await shoot(page, `choice-${size}`)
+    expect((await box(first)).width).toBeGreaterThanOrEqual(180)
+    const second = await box(page.getByTestId("answer-input-1"))
+    // Side by side only where the window leaves room next to the rail.
+    expect(Math.abs(second.y - (await box(first)).y) < 1).toBe(viewport.width >= 1024)
+  })
+}
+
+for (const language of ["de", "fr"]) {
+  for (const viewport of [{ width: 820, height: 1180 }, { width: 1366, height: 768 }]) {
+    const size = `${viewport.width}x${viewport.height}`
+    test(`drop-pin coordinates line up at ${size} in ${language}`, async ({ page }) => {
+      await page.addInitScript((value) => {
+        ;(window as unknown as { editorLanguage: string }).editorLanguage = value
+      }, language)
+      await openFixture(page, viewport, "renderEditor", forms["drop-pin"])
+      const fields = ["x", "y", "w", "h"].map((key) => page.getByTestId(`droppin-${key}-0`))
+      await fields[0].scrollIntoViewIfNeeded()
+      await shoot(page, `drop-pin-${language}-${size}`)
+      const boxes = await Promise.all(fields.map(box))
+      // Two columns below lg, one row from there on.
+      const rows = viewport.width >= 1024 ? [boxes] : [boxes.slice(0, 2), boxes.slice(2)]
+      for (const row of rows) {
+        for (const rect of row) expect(Math.abs(rect.y - row[0].y)).toBeLessThanOrEqual(1)
+      }
+      for (const key of ["x", "y", "w", "h"]) {
+        const percent = page.getByTestId(`droppin-percent-${key}-0`)
+        const lines = await percent.evaluate((el) => el.getClientRects().length && el.getBoundingClientRect().height / parseFloat(getComputedStyle(el).lineHeight))
+        expect(lines).toBeLessThan(1.5)
+      }
+      const minus = typeCard(page).locator("button").filter({ has: page.locator(".lucide-minus") })
+      expect((await box(minus)).height).toBeLessThanOrEqual(48)
+      await expectInside(typeCard(page))
+    })
+  }
+}
+
+const TITLE = "Der Igel im Laubhaufen"
+const quizTitle = (page: Page) => page.locator("#quizz-subject-input")
+const slides = (page: Page) => page.locator('[id^="slide-"][role=button]')
+const saveButton = (page: Page) => page.getByRole("button", { name: "Speichern", exact: true })
+
+for (const viewport of tablets) {
+  const size = `${viewport.width}x${viewport.height}`
+  test(`the editor header shows the whole title at ${size}`, async ({ page }) => {
+    await openFixture(page, viewport, "renderShell", { subject: "Igel", questions: [choice] })
+    const title = quizTitle(page)
+    // The note about unsaved changes shares the header with the title.
+    await title.fill(TITLE)
+    await title.blur()
+    await expect(page.getByText("Ungespeicherte Änderungen")).toBeVisible()
+    await shoot(page, `header-${size}`)
+    expect(await title.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0)
+    if (viewport.width < 1024) {
+      const inner = await page.locator("header").evaluate((el) =>
+        el.getBoundingClientRect().right - parseFloat(getComputedStyle(el).paddingRight))
+      const field = await box(title)
+      expect(inner - (field.x + field.width)).toBeLessThanOrEqual(8)
+    }
+
+    const levels = await page.locator("h1, h2, h3, h4").evaluateAll((all) => all.map((el) => el.tagName))
+    expect(levels).toEqual(["H1", "H2", "H2", "H2"])
+    // The page around the editor owns the main landmark.
+    await expect(page.locator("main")).toHaveCount(0)
+  })
+}
+
+const dropPin = {
+  type: "drop-pin",
+  question: "Wo?",
+  media: { type: "image", url: `${FIXTURE_URL}star.svg` },
+  hotspots: [{ x: 0.1, y: 0.1, w: 0.2, h: 0.2 }, { x: 0.6, y: 0.5, w: 0.2, h: 0.2 }],
+  cooldown: 5,
+  time: 20,
+}
+
+for (const viewport of tablets) {
+  const size = `${viewport.width}x${viewport.height}`
+  for (const hotspotSpace of ["frame", "image"]) {
+    test(`a drop-pin slide (${hotspotSpace}) keeps its title and zone count at ${size}`, async ({ page }) => {
+      const space = hotspotSpace === "image" ? { hotspotSpace } : {}
+      await openFixture(page, viewport, "renderShell", {
+        subject: TITLE,
+        questions: [
+          { ...dropPin, ...space },
+          { ...dropPin, ...space, question: "Wo auf dem Bild versteckt sich der Igel im Winter?" },
+        ],
+      })
+      await expect(slides(page)).toHaveCount(2)
+      await expect.poll(() => slides(page).locator("img").evaluateAll((all) =>
+        all.every((el) => (el as HTMLImageElement).complete))).toBe(true)
+      await shoot(page, `slide-drop-pin-${hotspotSpace}-${size}`)
+
+      const starts: number[] = []
+      for (const slide of await slides(page).all()) {
+        const card = await box(slide)
+        const title = slide.locator("p")
+        expect((await box(title)).height).toBeGreaterThanOrEqual(14)
+        const count = await box(slide.getByText("2 Zonen"))
+        expect(count.y).toBeGreaterThanOrEqual(card.y)
+        expect(count.y + count.height).toBeLessThanOrEqual(card.y + card.height)
+        const picture = await box(slide.locator("[data-pin-space]"))
+        expect(picture.y).toBeGreaterThanOrEqual((await box(title)).y + (await box(title)).height)
+        const text = await textRect(title)
+        starts.push(text.left - card.x)
+      }
+      expect(Math.abs(starts[0]! - starts[1]!)).toBeLessThanOrEqual(1)
+    })
+  }
+
+  test(`a long slider unit stays on one line in its slide at ${size}`, async ({ page }) => {
+    await openFixture(page, viewport, "renderShell", {
+      subject: TITLE,
+      questions: [{ ...slider, step: 1, unit: "kilomètres par heure" }],
+    })
+    const range = slides(page).getByText("0–100 kilomètres par heure")
+    await range.waitFor()
+    await shoot(page, `slide-unit-${size}`)
+    const frame = await box(range)
+    const text = await textRect(range)
+    expect(text.lines).toBe(1)
+    // The box of a fallback font may be a pixel taller than its glyphs.
+    expect(text.top).toBeGreaterThanOrEqual(frame.y - 1)
+    expect(text.bottom).toBeLessThanOrEqual(frame.y + frame.height + 1)
+  })
+}
+
+/** The rendered text itself, not the element around it. */
+const textRect = (locator: Locator) =>
+  locator.evaluate((el) => {
+    const range = document.createRange()
+    range.selectNodeContents(el)
+    const { top, bottom, left } = range.getBoundingClientRect()
+    return { top, bottom, left, lines: new Set(Array.from(range.getClientRects(), (rect) => rect.top)).size }
+  })
+
+/** Text colour against everything painted behind it. */
+const contrast = (locator: Locator) =>
+  locator.evaluate((element) => {
+    const context = document.createElement("canvas").getContext("2d", { willReadFrequently: true })!
+    const layers: string[] = []
+    for (let el: Element | null = element; el; el = el.parentElement) {
+      layers.unshift(getComputedStyle(el).backgroundColor)
+    }
+    const paint = (color: string) => {
+      context.fillStyle = color
+      context.fillRect(0, 0, 1, 1)
+      const [red, green, blue] = Array.from(context.getImageData(0, 0, 1, 1).data, (channel) => {
+        const value = channel / 255
+        return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4
+      })
+      return 0.2126 * red! + 0.7152 * green! + 0.0722 * blue!
+    }
+    const [back] = ["white", ...layers].map(paint).slice(-1)
+    const front = paint(getComputedStyle(element).color)
+    return (Math.max(front, back!) + 0.05) / (Math.min(front, back!) + 0.05)
+  })
+
+const words = {
+  type: "wortarten",
+  question: "Welche Wortarten?",
+  sentence: "Igel",
+  tokens: ["Igel"],
+  posSet: ["Nomen", "Verb"],
+  solutions: [0],
+  cooldown: 5,
+  time: 20,
+}
+const maths = { type: "mathematik", question: "Wie viel?", correct: 1, tolerance: 0, decimals: 0, cooldown: 5, time: 20 }
+const errorCases: { name: string; questions: unknown[]; error: (page: Page) => Promise<Locator> }[] = [
+  {
+    name: "missing title",
+    questions: [choice],
+    error: async (page) => {
+      await quizTitle(page).fill("")
+      await saveButton(page).click()
+      await expect(quizTitle(page)).toBeFocused()
+      return page.locator("#quizz-subject-error")
+    },
+  },
+  {
+    name: "missing question",
+    questions: [{ ...choice, question: "" }],
+    error: async (page) => {
+      await saveButton(page).click()
+      return page.getByText(/^Folie 1:/)
+    },
+  },
+  {
+    name: "missing picture",
+    questions: [{ ...dropPin, media: undefined, hotspots: [] }],
+    error: async (page) => page.getByText("Bild erforderlich", { exact: true }),
+  },
+  {
+    name: "zone out of range",
+    questions: [dropPin],
+    error: async (page) => {
+      await page.getByTestId("droppin-x-0").fill("200")
+      return page.getByTestId("droppin-range-error-0-x")
+    },
+  },
+  ...(["correct", "tolerance", "decimals"] as const).map((field, index) => ({
+    name: `maths ${field}`,
+    questions: [maths],
+    error: async (page: Page) => {
+      const hint = page.locator(`#mathe-${field}-hint`)
+      await hint.locator("..").locator("input").fill(["", "-1", "9"][index]!)
+      return hint
+    },
+  })),
+  {
+    name: "last word",
+    questions: [words],
+    error: async (page) => {
+      await page.getByTestId("wortarten-editor-disable-0").click()
+      return page.getByRole("alert")
+    },
+  },
+]
+
+for (const { name, questions, error } of errorCases) {
+  test(`the ${name} error is readable`, async ({ page }) => {
+    await openFixture(page, { width: 390, height: 844 }, "renderShell", { subject: TITLE, questions })
+    await quizTitle(page).waitFor()
+    const message = await error(page)
+    await expect(message).not.toBeEmpty()
+    await message.scrollIntoViewIfNeeded()
+    await shoot(page, `error-${name.replaceAll(" ", "-")}-390x844`)
+    expect(await contrast(message)).toBeGreaterThanOrEqual(4.5)
+  })
+}
+
+const fieldCases = [
+  {
+    name: "missing solution",
+    question: { ...choice, answers: ["Leise", "Laut", "Dumpf", "Hell"], solutions: [] },
+    message: "Markiere eine Antwort als richtig.",
+    field: (page: Page) => page.getByRole("button", { name: /Antwort A .*richtig/ }),
+    fix: (page: Page) => page.getByRole("button", { name: /Antwort B .*richtig/ }).click(),
+  },
+  {
+    name: "missing second solution",
+    question: { ...choice, type: "multiple-select", answers: ["Leise", "Laut", "", " "], solutions: [0, 3] },
+    message: "Wähle mindestens zwei richtige Antworten aus.",
+    field: (page: Page) => page.getByRole("button", { name: /Antwort B .*richtig/ }),
+    fix: (page: Page) => page.getByRole("button", { name: /Antwort B .*richtig/ }).click(),
+  },
+  {
+    name: "blank line",
+    question: { ...choice, type: "brainstorm", answers: ["Leise", ""], solutions: [] },
+    message: "Eine Antwort darf nicht leer sein",
+    field: (page: Page) => page.getByTestId("answer-input-1"),
+    fix: (page: Page) => page.getByTestId("answer-input-1").fill("Laut"),
+  },
+  {
+    name: "missing picture",
+    question: { ...dropPin, media: undefined },
+    message: "Bild erforderlich",
+    field: (page: Page) => page.getByTestId("media-url-input"),
+    fix: async (page: Page) => {
+      await page.getByTestId("media-url-input").fill(`${FIXTURE_URL}star.svg`)
+      await expect(page.getByText("Bild erforderlich", { exact: true })).toBeVisible()
+      await page.getByRole("button", { name: "Bild", exact: true }).click()
+    },
+  },
+  {
+    name: "wrong step",
+    question: slider,
+    message: "Die Schrittweite muss grösser als 0 sein",
+    field: (page: Page) => configAside(page).getByLabel("Schritt", { exact: true }),
+    fix: (page: Page) => configAside(page).getByLabel("Schritt", { exact: true }).fill("5"),
+  },
+]
+
+for (const { name, question, message, field, fix } of fieldCases) {
+  for (const viewport of tablets) {
+    const size = `${viewport.width}x${viewport.height}`
+    test(`saving with a ${name} shows one message at the focused field at ${size}`, async ({ page }) => {
+      await openFixture(page, viewport, "renderShell", { subject: TITLE, questions: [question] })
+      await saveButton(page).click()
+      const control = field(page)
+      await expect(control).toBeFocused()
+      await shoot(page, `field-${name.replaceAll(" ", "-")}-${size}`)
+      await expect(control).toHaveAttribute("aria-invalid", "true")
+      await expect(control).toHaveAccessibleDescription(message)
+      const shown = page.getByText(message).filter({ visible: true })
+      await expect(shown).toHaveCount(1)
+      await expect(shown).toBeInViewport({ ratio: 1 })
+      await expect(control).toBeInViewport({ ratio: 1 })
+
+      await fix(page)
+      await expect(shown).toHaveCount(0)
+      await expect(control.and(page.locator('[aria-invalid="true"]'))).toHaveCount(0)
+    })
+  }
+}
+
+test("a rejected drop-pin URL keeps the image requirement at the field until attachment", async ({ page }) => {
+  await openFixture(page, { width: 390, height: 844 }, "renderShell", {
+    subject: TITLE, questions: [{ ...dropPin, media: undefined }],
+  })
+  const address = page.getByTestId("media-url-input")
+  const image = page.getByRole("button", { name: "Bild", exact: true })
+  const required = page.getByText("Bild erforderlich", { exact: true })
+  const invalidUrl = "Die Medien-URL muss eine gültige URL sein"
+  await address.fill("not a URL")
+  await image.click()
+  await saveButton(page).click()
+  await expect(address).toBeFocused()
+  await expect(address).toHaveAccessibleDescription(new RegExp(`${invalidUrl}.*Bild erforderlich`))
+  await expect(required).toBeVisible()
+  await expect(page.getByText("Bild erforderlich").filter({ visible: true })).toHaveCount(1)
+
+  await address.fill(dropPin.media.url)
+  await expect(address).toHaveAccessibleDescription("Bild erforderlich")
+  await expect(address).toHaveAttribute("aria-invalid", "true")
+  await expect(required).toBeVisible()
+  await image.click()
+  await expect(required).toHaveCount(0)
+  await expect(slides(page).locator("img")).toHaveAttribute("src", dropPin.media.url)
+})
+
+test("a restored draft with an unknown type and empty title remains editable", async ({ page }) => {
+  await openFixture(page, { width: 390, height: 844 }, "renderShell", {
+    subject: TITLE, questions: [choice], draftQuestions: [{ ...choice, type: "retired-type", question: "" }],
+  })
+  await page.getByRole("button", { name: "Wiederherstellen", exact: true }).click()
+  await expect(slides(page)).toContainText("Unbekannter Fragetyp")
+  const title = page.getByRole("textbox", { name: "Frage", exact: true })
+  await title.fill("Wiederhergestellte Frage")
+  await page.getByTestId("question-type-trigger").click()
+  await page.getByTestId("question-type-option-choice").click()
+  await expect(slides(page)).toContainText("Wiederhergestellte Frage")
+  await saveButton(page).click()
+  await expect(page.getByRole("alertdialog")).toContainText("Quiz wurde zwischenzeitlich geändert")
+})
+
+test("a drop-pin question with a video leads to the upload button", async ({ page }) => {
+  await openFixture(page, { width: 390, height: 844 }, "renderShell", {
+    subject: TITLE, questions: [{ ...dropPin, media: { type: "video", url: `${FIXTURE_URL}clip.mp4` } }],
+  })
+  await saveButton(page).click()
+  const upload = page.getByTestId("media-upload")
+  await expect(upload).toBeFocused()
+  await expect(upload).toHaveAccessibleDescription("Folie 1: Bild erforderlich")
+  await expect(page.getByText("Bild erforderlich").filter({ visible: true })).toHaveCount(1)
+})
+
+test("a mistake found while leaving is focused once the dialog is gone", async ({ page }) => {
+  await openFixture(page, { width: 390, height: 844 }, "renderShell", { subject: TITLE, questions: [choice] })
+  await quizTitle(page).fill("")
+  await page.getByTestId("editor-exit").click()
+  const dialog = page.getByRole("alertdialog")
+  await dialog.getByRole("button", { name: "Speichern" }).click()
+  await expect(dialog).toHaveCount(0)
+  await expect(quizTitle(page)).toBeFocused()
+})
+
+for (const viewport of tablets) {
+  const size = `${viewport.width}x${viewport.height}`
+  test(`the conflict dialog names both losses and marks overwriting as dangerous at ${size}`, async ({ page }) => {
+    await openFixture(page, viewport, "renderShell", { subject: TITLE, questions: [choice] })
+    const saveColor = await saveButton(page).evaluate((el) => getComputedStyle(el).backgroundColor)
+    await saveButton(page).click()
+    const dialog = page.getByRole("alertdialog")
+    await expect(dialog.getByRole("button", { name: "Abbrechen" })).toBeFocused()
+    await shoot(page, `conflict-${size}`)
+    await expect(dialog).toContainText("«Neu laden» verwirft deine ungespeicherten Änderungen")
+    await expect(dialog).toContainText("«Trotzdem überschreiben» ersetzt den gespeicherten Stand")
+
+    const overwrite = dialog.getByRole("button", { name: "Trotzdem überschreiben" })
+    const [color, danger] = await overwrite.evaluate((el) => {
+      const probe = document.createElement("div")
+      probe.style.backgroundColor = "var(--status-offline-bg)"
+      el.append(probe)
+      const expected = getComputedStyle(probe).backgroundColor
+      probe.remove()
+      return [getComputedStyle(el).backgroundColor, expected]
+    })
+    expect(color).toBe(danger)
+    expect(color).not.toBe(saveColor)
+  })
+}
+
+for (const [type, question] of Object.entries({ ...forms, slider })) {
+  test(`every control shows the same focus outline in the ${type} form`, async ({ page }) => {
+    await openFixture(page, { width: 1366, height: 768 }, "renderEditor", question)
+    const primary = await page.evaluate(() => {
+      const probe = document.createElement("div")
+      probe.style.color = "var(--color-primary)"
+      document.querySelector(".console-shell")?.appendChild(probe)
+      const color = getComputedStyle(probe).color
+      probe.remove()
+      return color
+    })
+    const inForm = await lastCanvasBlock(page).locator("input, textarea, select, button, [tabindex]").count()
+    const seen = new Set<string>()
+    const wrong: string[] = []
+    for (let step = 0; step < 90; step += 1) {
+      await page.keyboard.press("Tab")
+      const focused = await page.evaluate(async () => {
+        // Reduced motion leaves a 0.001ms transition on every property.
+        await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))
+        const el = document.activeElement as HTMLElement | null
+        // The media card and the type picker belong to other components.
+        if (!el || el === document.body || el.closest('[data-testid="question-media-card"], [data-testid="question-type-trigger"]')) return null
+        const style = getComputedStyle(el)
+        const id = `${el.tagName}|${el.getAttribute("data-testid") ?? el.getAttribute("aria-label") ?? el.textContent}|${[...document.querySelectorAll("*")].indexOf(el)}`
+        return { id, outline: `${style.outlineStyle} ${style.outlineWidth} ${style.outlineOffset} ${style.outlineColor}` }
+      })
+      if (!focused) continue
+      seen.add(focused.id)
+      if (focused.outline !== `solid 2px 2px ${primary}`) wrong.push(`${focused.id}: ${focused.outline}`)
+    }
+    // The walk must have gone through the whole form, not just the header.
+    expect(seen.size).toBeGreaterThan(inForm)
+    expect([...new Set(wrong)]).toEqual([])
+  })
+}
+
+for (const [type, question] of Object.entries(forms)) {
+  test(`cards of the ${type} form match the question card`, async ({ page }) => {
+    await openFixture(page, { width: 1366, height: 768 }, "renderEditor", question)
+    const surface = (locator: Locator) =>
+      locator.evaluate((el) => {
+        const style = getComputedStyle(el)
+        return { radius: style.borderTopLeftRadius, shadow: style.boxShadow }
+      })
+    const title = await surface(page.locator("main textarea").first().locator(".."))
+    await shoot(page, `cards-${type}-1366x768`)
+    expect(await surface(typeCard(page))).toEqual(title)
+    if (type === "vokabelliste") return
+    const media = page.getByTestId("question-media-card")
+    expect(await surface(media)).toEqual(title)
+    // The empty media card sits flat inside it.
+    const inner = media.locator(".rounded-2xl")
+    if (await inner.count()) {
+      // shadow-none computes to a list of transparent layers.
+      const { shadow } = await surface(inner.first())
+      expect(shadow.replaceAll("rgba(0, 0, 0, 0)", "")).not.toContain("rgb")
+      await expect(inner.first()).toHaveCSS("border-top-width", "0px")
+    }
+  })
+}
+
+/** Tabs through the card and expects every stop right of or below the one before. */
+const expectTabOrder = async (page: Page, card: Locator) => {
+  await card.locator("input").first().focus()
+  const stops: { x: number; y: number; width: number; height: number }[] = []
+  while (await card.evaluate((el) => el.contains(document.activeElement))) {
+    // Relative to the card: focusing scrolls the page under the measurement.
+    const frame = await box(card)
+    const stop = await box(card.locator(":focus"))
+    stops.push({ ...stop, x: stop.x - frame.x, y: stop.y - frame.y })
+    await page.keyboard.press("Tab")
+  }
+  // Three rows of at least an input and two buttons.
+  expect(stops.length).toBeGreaterThanOrEqual(9)
+  for (const [index, next] of stops.slice(1).entries()) {
+    const last = stops[index]
+    const below = next.y >= last.y + last.height - 1
+    const beside = next.y < last.y + last.height && next.x >= last.x + last.width
+    expect(below || beside, `stop ${index + 2} jumps back`).toBe(true)
+  }
+}
+
+for (const viewport of [{ width: 375, height: 667 }, { width: 820, height: 1180 }]) {
+  const size = `${viewport.width}x${viewport.height}`
+  for (const type of ["sentence-builder", "sequencing"] as const) {
+    test(`${type} tabs in the order shown at ${size}`, async ({ page }) => {
+      await openFixture(page, viewport, "renderEditor", forms[type])
+      await expectTabOrder(page, typeCard(page))
+    })
+  }
+}
+
+test("the public sentence builder tabs in the order shown at 375", async ({ page }) => {
+  await openFixture(page, { width: 375, height: 667 }, "renderSubmit")
+  await page.getByTestId("question-type-trigger").click()
+  await page.getByRole("option", { name: /Satzbau/ }).click()
+  const card = page.locator("#submit-section-answers div.z-10").filter({ has: page.locator("input") })
+  await card.locator("input").first().fill(LONG)
+  await card.getByRole("button", { name: "Automatisch erzeugen" }).click()
+  await expectTabOrder(page, card)
+})
+
+test("the public sentence builder keeps every control inside its card at 375", async ({ page }) => {
+  await openFixture(page, { width: 375, height: 667 }, "renderSubmit")
+  await page.getByTestId("question-type-trigger").click()
+  await page.getByRole("option", { name: /Satzbau/ }).click()
+  const card = page.locator("#submit-section-answers div.z-10").filter({ has: page.locator("input") })
+  await card.scrollIntoViewIfNeeded()
+  await card.locator("input").first().fill(LONG)
+  await card.getByRole("button", { name: "Automatisch erzeugen" }).click()
+  await shoot(page, "submit-sentence-375x667")
+  await expectInside(card)
+  await expectTouchSize(card.locator("button"))
+})

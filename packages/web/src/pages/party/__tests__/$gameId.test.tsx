@@ -159,18 +159,15 @@ vi.mock("@razzoozle/web/features/game/components/GameWrapper", () => ({
     children,
     statusName,
     contentTransitionKey,
-    hidePlayerTopbar,
   }: {
     children?: React.ReactNode
     statusName?: string
     contentTransitionKey?: string
-    hidePlayerTopbar?: boolean
   }) => (
     <main
       data-testid="game-wrapper"
       data-status-name={statusName ?? ""}
       data-content-transition-key={contentTransitionKey ?? ""}
-      data-hide-player-topbar={hidePlayerTopbar ? "true" : "false"}
     >
       {children}
     </main>
@@ -288,6 +285,7 @@ vi.mock("@razzoozle/web/features/game/utils/constants", async () => {
   return {
     ...actual,
     GAME_STATE_COMPONENTS: {
+      [STATUS.WAIT]: () => <Stub label="WAIT" />,
       [STATUS.SELECT_ANSWER]: () => <Stub label="SELECT_ANSWER" />,
       [STATUS.SHOW_QUESTION]: () => <Stub label="SHOW_QUESTION" />,
       [STATUS.SHOW_START]: () => <Stub label="SHOW_START" />,
@@ -355,6 +353,9 @@ it("renders a polite status outside the game wrapper for waiting and results", (
 
     setGameStatus(STATUS.SHOW_RESULT, { message: "game:pollThanks", poll: true, correctAnswer: "Bern" })
     expectAnnouncement("game:pollThanks")
+
+    setGameStatus(STATUS.PAUSED, {})
+    expectAnnouncement("game:pause.paused — game:pause.resumeHint")
   } finally {
     playerStore.status = previousStatus
   }
@@ -525,18 +526,6 @@ describe("PlayerGamePage power-up-vote mount gating (FLB-T5)", () => {
     }
     const valid = renderToStaticMarkup(<PlayerGamePage />)
     expect(valid).toContain('data-selection-option="acid_rain"')
-  })
-
-  it("leaves hidePlayerTopbar wired to flowerBattleGameplay unchanged by the vote-wiring addition", () => {
-    playerStore.flowerBattlePlayerStatus = makeFlowerStatus()
-    setGameStatus(STATUS.SELECT_ANSWER)
-
-    const gameplay = renderToStaticMarkup(<PlayerGamePage />)
-    expect(gameplay).toContain('data-hide-player-topbar="true"')
-
-    setGameStatus(STATUS.SHOW_START, { time: 5, subject: "Quiz" })
-    const preGameplay = renderToStaticMarkup(<PlayerGamePage />)
-    expect(preGameplay).toContain('data-hide-player-topbar="false"')
   })
 })
 
@@ -1029,6 +1018,20 @@ describe("PlayerGamePage PyramidItemButtons mount gating (B4-B5)", () => {
   })
 })
 
+it("puts the open pyramid vote before the waiting screen", () => {
+  const previous = { ...playerStore }
+  playerStore.pyramidPlayerStatus = { gameId: "game-a", currentStep: 1, maxStep: 9 }
+  setGameStatus(STATUS.WAIT, { text: "game:waitingForAnswers" })
+  try {
+    const html = renderToStaticMarkup(<PlayerGamePage />)
+    const vote = html.indexOf('data-testid="pyramid-confidence-selector"')
+    expect(vote).toBeGreaterThan(-1)
+    expect(html.indexOf('data-testid="state-WAIT"')).toBeGreaterThan(vote)
+  } finally {
+    Object.assign(playerStore, previous)
+  }
+})
+
 describe("PlayerGamePage end screen", () => {
   const finale = (mode: string) => ({
     mode,
@@ -1075,6 +1078,68 @@ describe("PlayerGamePage end screen", () => {
     )
   })
 })
+
+it.each([STATUS.SELECT_ANSWER, STATUS.SHOW_RESULT])(
+  "reloads during the result for a HUD that failed to load in %s",
+  async (failsIn) => {
+    const hud = "@razzoozle/web/experiences/flower-battle/FlowerBattlePlayerStatus"
+    let failImport = () => {}
+    const connectionLost = new Promise<void>((resolve) => {
+      failImport = resolve
+    })
+    vi.resetModules()
+    vi.doMock(hud, async () => {
+      await connectionLost
+      return {
+        get FlowerBattlePlayerStatus() {
+          throw new TypeError("Failed to fetch dynamically imported module: /assets/hud.js")
+        },
+      }
+    })
+    const { Route: freshRoute } = await import("../$gameId")
+    const Page = freshRoute.options.component!
+
+    const document = createDomDocument()
+    const reload = vi.fn()
+    const page = Object.assign(new EventTarget(), {
+      document,
+      HTMLIFrameElement: EventTarget,
+      location: { pathname: "/party/game-a", search: "", hash: "", reload },
+    })
+    vi.stubGlobal("document", Object.assign(document, { defaultView: page, querySelectorAll: () => [] }))
+    vi.stubGlobal("window", page)
+    vi.stubGlobal("localStorage", { getItem: () => null })
+    vi.stubGlobal("sessionStorage", { getItem: () => null, setItem: vi.fn() })
+    vi.stubGlobal("fetch", async () => new Response(null, { status: 200 }))
+    vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true)
+    const root = createRoot(document.createElement("div") as unknown as HTMLElement, {
+      onCaughtError: () => {},
+    })
+    const previous = { ...playerStore }
+    const show = async (status: Status) => {
+      setGameStatus(status, { message: "game:correct" })
+      await act(async () => root.render(<Page />))
+      if (status !== failsIn) return
+      failImport()
+      await act(async () => vi.dynamicImportSettled())
+    }
+
+    try {
+      playerStore.flowerBattlePlayerStatus = makeFlowerStatus()
+      await show(STATUS.SELECT_ANSWER)
+      expect(reload).not.toHaveBeenCalled()
+
+      await show(STATUS.SHOW_RESULT)
+      await vi.waitFor(() => expect(reload).toHaveBeenCalledTimes(1))
+      await act(async () => root.unmount())
+    } finally {
+      Object.assign(playerStore, previous)
+      vi.unstubAllGlobals()
+      vi.doUnmock(hud)
+      vi.resetModules()
+    }
+  },
+)
 
 it("keeps the question answerable when the mode HUD chunks are gone after an update", async () => {
   const hudChunks = [

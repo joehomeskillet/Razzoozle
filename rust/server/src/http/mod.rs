@@ -18,11 +18,13 @@ mod submit;
 pub(crate) use submit::submitted_by_rejected;
 mod templates;
 #[cfg(test)]
+mod tests_login_sessions;
+#[cfg(test)]
 mod tests_solo_score;
 mod users;
 
 use axum::{
-    extract::State,
+    extract::{Request, State},
     http::{HeaderMap, StatusCode},
     routing::{delete, get, post},
     Json, Router,
@@ -389,15 +391,17 @@ pub fn router(state: AppState) -> Router {
         // Static file serving routes (added before fallback so explicit API routes take precedence)
         .route(
             "/sw.js",
-            get(|| async { static_files::handle_spa_static("sw.js").await }),
+            get(|request: Request| static_files::handle_spa_static("sw.js", request)),
         )
         .route(
             "/registerSW.js",
-            get(|| async { static_files::handle_spa_static("registerSW.js").await }),
+            get(|request: Request| static_files::handle_spa_static("registerSW.js", request)),
         )
         .route(
             "/manifest.webmanifest",
-            get(|| async { static_files::handle_spa_static("manifest.webmanifest").await }),
+            get(|request: Request| {
+                static_files::handle_spa_static("manifest.webmanifest", request)
+            }),
         )
         .route("/media/*path", get(static_files::handle_media_asset))
         .route("/assets/*path", get(static_files::handle_assets))
@@ -526,7 +530,7 @@ mod tests_security_headers {
         io
     }
 
-    async fn make_test_app_state() -> AppState {
+    pub(super) async fn make_test_app_state() -> AppState {
         let empty_quiz = razzoozle_protocol::quizz::Quizz {
             subject: "Test".to_string(),
             questions: vec![],

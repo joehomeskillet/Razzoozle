@@ -179,6 +179,10 @@ export function PyramidPlayerStatus({
     defaultValue: "{{score}} Punkte",
     score: view.score,
   })
+  const signedDelta = view.delta > 0 ? `+${view.delta}` : String(view.delta)
+  const deltaAnnouncement = view.delta !== 0
+    ? ` ${t("pyramidPlayerStatus.scoreLabel", { score: signedDelta })}.`
+    : ""
 
   const answeredLabel = t("pyramidPlayerStatus.answeredLabel", {
     defaultValue: "{{answered}}/{{member}} geantwortet",
@@ -195,11 +199,11 @@ export function PyramidPlayerStatus({
   return (
     <div
       data-testid="pyramid-player-status"
-      role="status"
-      aria-live="polite"
-      className="mb-2 flex flex-wrap items-center gap-x-2.5 gap-y-1"
+      className="mb-2 flex flex-wrap items-center gap-x-1 gap-y-1 sm:gap-x-2.5"
     >
-      <span className="sr-only">{srSummary}</span>
+      <span className="sr-only" role="status" aria-live="polite">
+        {srSummary} {scoreLabel}.{deltaAnnouncement} {answeredAria}.
+      </span>
 
       {displayTeamName && (
         <span className="flex min-w-0 shrink items-center gap-1.5">
@@ -237,38 +241,40 @@ export function PyramidPlayerStatus({
         {rankLabel}
       </span>
 
-      {/* Score Pill (always show, even if 0) */}
-      <span
-        data-testid="pyramid-player-status-score-pill"
-        className={CHIP_CLASS}
-      >
-        <Star aria-hidden="true" className="size-3.5 text-ink-subtle" />
-        {scoreLabel}
-      </span>
-
-      {/* Delta indicator (only show if non-zero) */}
-      {view.delta !== 0 && (
+      {/* Points and answer count wrap together. */}
+      <span className="inline-flex items-center gap-1">
+        {/* Score Pill (always show, even if 0) */}
         <span
-          data-testid="pyramid-player-status-delta-pill"
-          className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold tabular-nums ${
-            view.delta > 0
-              ? "bg-status-online-bg text-status-online-text"
-              : "bg-status-offline-bg text-status-offline-text"
-          }`}
+          data-testid="pyramid-player-status-score-pill"
+          className={CHIP_CLASS}
         >
-          {view.delta > 0 ? "+" : ""}
-          {view.delta}
+          <Star aria-hidden="true" className="size-3.5 text-ink-subtle" />
+          {scoreLabel}
         </span>
-      )}
 
-      {/* Answered count ratio (for accessibility context) */}
-      <span
-        data-testid="pyramid-player-status-answered-count"
-        className="inline-flex items-center gap-1 text-xs text-ink-subtle tabular-nums"
-        aria-label={answeredAria}
-      >
-        <Users aria-hidden="true" className="size-3.5" />
-        {answeredLabel}
+        {/* Delta indicator (only show if non-zero) */}
+        {view.delta !== 0 && (
+          <span
+            data-testid="pyramid-player-status-delta-pill"
+            className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold tabular-nums ${
+              view.delta > 0
+                ? "bg-status-online-bg text-status-online-text"
+                : "bg-status-offline-bg text-status-offline-text"
+            }`}
+          >
+            {signedDelta}
+          </span>
+        )}
+
+        {/* Answered count ratio (for accessibility context) */}
+        <span
+          data-testid="pyramid-player-status-answered-count"
+          className="inline-flex items-center gap-1 text-xs text-ink-subtle tabular-nums"
+          aria-label={answeredAria}
+        >
+          <Users aria-hidden="true" className="size-3.5" />
+          {answeredLabel}
+        </span>
       </span>
     </div>
   )

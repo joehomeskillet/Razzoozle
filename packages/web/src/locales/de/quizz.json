@@ -5,7 +5,6 @@
   "answersCountSuffix": " Antworten",
   "deleteQuestion": "Frage löschen",
   "markAnswerCorrectLabel": "Antwort {{label}} als richtig markieren",
-  "noQuestionYet": "Noch keine Fragen",
   "question": {
     "removeOption": "Option entfernen",
     "addMediaHint": "Füge ein Bild, Video oder Audio zu deiner Frage hinzu",
@@ -60,6 +59,7 @@
   "subjectInputLabel": "Quiz-Titel",
   "titleQuizzPlaceholder": "Quiz-Titel...",
   "type": {
+    "unknown": "Unbekannter Fragetyp",
     "choice": "Auswahl",
     "boolean": "Wahr / Falsch",
     "slider": "Slider (Zahl)",
@@ -234,14 +234,14 @@
     "slideError": "Folie {{index}}: {{message}}",
     "restoreDraft": "Wiederherstellen",
     "conflictTitle": "Quiz wurde zwischenzeitlich geändert",
-    "conflictDescription": "Lade den aktuellen Stand oder überschreibe ihn mit deinen Änderungen.",
+    "conflictDescription": "«Neu laden» verwirft deine ungespeicherten Änderungen. «Trotzdem überschreiben» ersetzt den gespeicherten Stand.",
     "reload": "Neu laden",
     "overwrite": "Trotzdem überschreiben",
     "testDirty": "Das Probespiel öffnet den gespeicherten Stand. Speichere zuerst, um deine Änderungen zu testen.",
     "templateDirty": "Die Vorlage übernimmt den gespeicherten Stand. Speichere zuerst, um deine Änderungen zu übernehmen.",
     "useSaved": "Gespeicherten Stand verwenden",
     "saveReconciling": "Verbindung unterbrochen. Der Speicherstand wird nach dem Verbinden abgeglichen.",
-    "sessionExpired": "Deine Sitzung ist abgelaufen. Dein Entwurf bleibt auf diesem Gerät gespeichert. Melde dich neu an.",
+    "sessionExpired": "Du bist nicht mehr angemeldet. Dein Entwurf bleibt auf diesem Gerät gespeichert. Melde dich neu an.",
     "deletedTitle": "Dieses Quiz wurde gelöscht",
     "deletedDescription": "Du kannst deinen Stand als neues Quiz speichern.",
     "saveAsNew": "Als neues Quiz speichern",
@@ -267,7 +267,8 @@
     "optionPlaceholder": "Option",
     "removeSlot": "Lücke entfernen",
     "optionsLabel": "Optionen der Lücke",
-    "correctOption": "Richtige Option",
+    "correctOption": "Richtige Option {{index}}",
+    "removeOption": "Option {{index}} entfernen",
     "minSlotsRequired": "Mindestens 1 Lücke erforderlich"
   },
   "matching": {
@@ -276,7 +277,8 @@
     "optionPlaceholder": "Rechte Option",
     "removeItem": "Paar entfernen",
     "optionsLabel": "Optionen",
-    "correctOption": "Richtige Option",
+    "correctOption": "Richtige Option {{index}}",
+    "removeOption": "Option {{index}} entfernen",
     "minItemsRequired": "Mindestens 1 Paar erforderlich"
   },
   "dropPin": {

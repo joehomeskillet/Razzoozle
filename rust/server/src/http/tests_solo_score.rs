@@ -746,6 +746,8 @@ async fn foreign_teacher_cannot_mint_or_see_the_student_identity() {
         .unwrap();
     let validate = |assignment: &str| {
         handle_validate_pin(
+            HeaderMap::new(),
+            ConnectInfo(SocketAddr::from(([10, 78, 1, 1], 1))),
             Path(fx.key(assignment)),
             State(fx.state.clone()),
             Json(ValidatePinRequest {

@@ -12,6 +12,7 @@ import {
   Outlet,
   redirect,
   useNavigate,
+  useRouter,
 } from "@tanstack/react-router"
 import { useEffect } from "react"
 import { useTranslation } from "react-i18next"
@@ -37,6 +38,7 @@ const ManagerConfigLayout = () => {
   const { socket, isConnected } = useSocket()
   const { config, setConfig } = useManagerStore()
   const navigate = useNavigate()
+  const router = useRouter()
   const { t } = useTranslation()
 
   useEffect(() => {
@@ -52,10 +54,13 @@ const ManagerConfigLayout = () => {
   // Expired/invalid token: the server denies GET_CONFIG with UNAUTHORIZED. Only
   // then bounce to the login page — a healthy session never reaches this.
   // Only quiz editors name their requests, so a refusal that names one answers
-  // the save of an editor that was already left.
+  // the save of an editor that was already left. The login leads back to the
+  // tab. Several requests may be refused at once; the first one navigates.
   useEvent(EVENTS.MANAGER.UNAUTHORIZED, (data?: { requestId?: string }) => {
     if (data?.requestId !== undefined) return
-    navigate({ to: "/manager", replace: true })
+    const { pathname } = router.latestLocation
+    if (!pathname.startsWith("/manager/config")) return
+    navigate({ to: "/manager", search: { redirect: pathname }, replace: true })
   })
 
   if (!config) {

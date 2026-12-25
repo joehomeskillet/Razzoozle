@@ -50,8 +50,15 @@ async fn hash_password(plain: &str) -> Result<String, PasswordError> {
 }
 
 /// Maximum concurrent sessions retained per user (X2a). Enforced at login by
-/// deleting the oldest rows beyond this count — no cron, no background job.
-const MAX_SESSIONS_PER_USER: i64 = 10;
+/// deleting the least recently used rows beyond this count — no cron, no
+/// background job. Sessions that lead a game count too and are never deleted.
+const MAX_SESSIONS_PER_USER: i64 = 30;
+
+/// Keeps the session cap and the takeover of a game apart. A host holds `read`
+/// from the check of its session until the game names that session; the login
+/// holds `write` from reading the hosting sessions until `open_session` is done.
+/// Lock it before the registry.
+pub static SESSION_CAP: tokio::sync::RwLock<()> = tokio::sync::RwLock::const_new(());
 
 /// Hash a bearer session token for storage/lookup. sessions.token_hash only
 /// ever holds this digest — the raw token itself is never persisted (X2a).
@@ -190,9 +197,12 @@ pub async fn verify_password(
 /// Mint a session token for a user. Returns a URL-safe base64-encoded 256-bit random token.
 /// Token expires after ttl_days. Inserts a NEW row into sessions (X2a: multiple
 /// concurrent sessions per user are intentional — a prior login is never revoked),
-/// storing only the SHA-256 hash of the token, then caps the user's session count
-/// at MAX_SESSIONS_PER_USER by dropping the oldest rows beyond that limit.
-pub async fn mint_session(pool: &PgPool, user_id: i64, ttl_days: i64) -> Result<String, String> {
+/// storing only the SHA-256 hash of the token.
+pub async fn mint_session(
+    db: impl sqlx::PgExecutor<'_>,
+    user_id: i64,
+    ttl_days: i64,
+) -> Result<String, String> {
     // Generate 256-bit (32 bytes) random token — scoped so the ThreadRng (!Send)
     // is dropped BEFORE the await below, keeping the handler future Send.
     let token = {
@@ -214,34 +224,69 @@ pub async fn mint_session(pool: &PgPool, user_id: i64, ttl_days: i64) -> Result<
     .bind(&token_hash)
     .bind(user_id)
     .bind(expires_at)
-    .execute(pool)
-    .await
-    .map_err(|e| e.to_string())?;
-
-    // Session cap: keep only the MAX_SESSIONS_PER_USER most recent rows for
-    // this user. One DELETE, no cron/background job.
-    sqlx::query(
-        "DELETE FROM sessions WHERE user_id = $1 AND id NOT IN ( \
-           SELECT id FROM sessions WHERE user_id = $1 ORDER BY created_at DESC LIMIT $2 \
-         )",
-    )
-    .bind(user_id)
-    .bind(MAX_SESSIONS_PER_USER)
-    .execute(pool)
+    .execute(db)
     .await
     .map_err(|e| e.to_string())?;
 
     Ok(token)
 }
 
+/// Login: mint a session and apply the session cap, both or neither. Of the valid
+/// sessions, those in `leading` stay first, then the new one, then by last use.
+/// A disconnected host (`away`) wins only a tie in last use.
+/// `None`: sessions that lead a game hold every place, so nothing was changed.
+/// Call it under `SESSION_CAP.write()`.
+pub async fn open_session(
+    pool: &PgPool,
+    user_id: i64,
+    ttl_days: i64,
+    leading: &[String],
+    away: &[String],
+) -> Result<Option<String>, String> {
+    let mut tx = pool.begin().await.map_err(|e| e.to_string())?;
+    let token = mint_session(&mut *tx, user_id, ttl_days).await?;
+    let token_hash = hash_token(&token);
+    let dropped: Vec<String> = sqlx::query_scalar(
+        "DELETE FROM sessions WHERE user_id = $1 AND id NOT IN ( \
+           SELECT id FROM sessions WHERE user_id = $1 \
+           ORDER BY expires_at > now() DESC, token_hash = ANY($3) DESC, token_hash = $4 DESC, \
+                    last_seen DESC, token_hash = ANY($5) DESC, id DESC \
+           LIMIT $2 \
+         ) RETURNING token_hash",
+    )
+    .bind(user_id)
+    .bind(MAX_SESSIONS_PER_USER)
+    .bind(leading)
+    .bind(&token_hash)
+    .bind(away)
+    .fetch_all(&mut *tx)
+    .await
+    .map_err(|e| e.to_string())?;
+
+    if dropped.contains(&token_hash) {
+        // Dropping the transaction would roll back too, but only later.
+        tx.rollback().await.map_err(|e| e.to_string())?;
+        return Ok(None);
+    }
+    tx.commit().await.map_err(|e| e.to_string())?;
+    Ok(Some(token))
+}
+
 /// Retrieve a user by session token. Returns AuthUser if token is valid and not expired.
 /// Looks up by the SHA-256 hash of the supplied token — the raw token is never
-/// compared or stored. Called on every authenticated socket/HTTP request, so this
-/// intentionally does NOT write to last_seen (no DB write in a hot path).
+/// compared or stored. Called on every authenticated HTTP request and every 30 s
+/// per active socket, so last_seen (the order of the session cap) is written at
+/// most once a minute, within the same round trip.
 pub async fn session_user(pool: &PgPool, token: &str) -> Result<Option<AuthUser>, String> {
     let token_hash = hash_token(token);
     let result = sqlx::query_as::<_, (i64, String)>(
-        "SELECT u.id, u.role FROM sessions s \
+        "WITH used AS ( \
+           UPDATE sessions s SET last_seen = now() FROM users u \
+           WHERE s.token_hash = $1 AND s.expires_at > now() \
+             AND s.last_seen < now() - interval '1 minute' \
+             AND u.id = s.user_id AND u.active = true \
+         ) \
+         SELECT u.id, u.role FROM sessions s \
          JOIN users u ON s.user_id = u.id \
          WHERE s.token_hash = $1 AND s.expires_at > now() AND u.active = true",
     )
@@ -988,7 +1033,7 @@ mod tests {
     }
 
     // Multi-session behavior (two concurrent tokens valid, logout revokes only
-    // one, the 10-session cap, and 401-on-invalid-token) all require a live
+    // one, and 401-on-invalid-token) all require a live
     // Postgres — this repo has no CI Postgres service (grep: no `postgres` in
     // .gitea/workflows/ci.yml), and every other DB-touching module here follows
     // the same convention of not spinning one up in `cargo test`. These were

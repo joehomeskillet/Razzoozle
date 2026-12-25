@@ -13,7 +13,7 @@
 ![Rust](https://img.shields.io/badge/Rust-CE422B?logo=rust&logoColor=white)
 ![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?logo=typescript&logoColor=white)
 ![PWA](https://img.shields.io/badge/PWA-5A0FC8?logo=pwa&logoColor=white)
-![Tests](https://img.shields.io/badge/tests-592+-3DBFA0)
+![6165 pruebas superadas](https://img.shields.io/badge/tests-6165%20passed-3DBFA0)
 
 **[▶ Demo en vivo](https://rust.razzoozle.xyz)** · **[🌐 Galería](https://joehomeskillet.github.io/Razzoozle/)** · **[📚 Documentación](docs/)** · **[Reportar un problema](https://github.com/joehomeskillet/Razzoozle/issues)** · *derivado de [Ralex91/Razzia](https://github.com/Ralex91/Razzia)*
 
@@ -33,20 +33,27 @@ Razzoozle es una plataforma de cuestionarios en tiempo real autoalojada para aul
 
 ### Opción 1: Desarrollo local
 
-Requiere Node 22+ y pnpm 11+.
+Requiere Node.js 22.13 o posterior, pnpm 11.5.1 y Rust (según `rust/rust-toolchain.toml`).
 
 ```bash
 git clone https://github.com/joehomeskillet/Razzoozle.git
 cd Razzoozle
 pnpm install
-pnpm dev
+pnpm --filter @razzoozle/web run dev
 ```
 
-Abre `http://localhost:3000` (cliente web). El servidor se ejecuta en puertos separados (hot reload habilitado).
+Para tu primera partida en directo, [prepara una base de datos PostgreSQL local vacía y configura el primer administrador](CONTRIBUTING.md#first-local-live-game). En una segunda terminal, define `DATABASE_URL` con esa base de datos y ejecuta `migrate`. Define `BOOTSTRAP_ADMIN_USER` y `BOOTSTRAP_ADMIN_PASSWORD` antes de `serve` para que el servidor cree el primer administrador al arrancar. Vite redirige `/api`, `/socket.io` y `/_rust` a `localhost:3020`.
+
+```bash
+cargo run --manifest-path rust/Cargo.toml --bin razzoozle-server -- migrate
+CONFIG_PATH=./config cargo run --manifest-path rust/Cargo.toml --bin razzoozle-server -- serve
+```
+
+Abre `http://localhost:3000/manager` e inicia sesión con el administrador inicial. Crea o importa un cuestionario y después inicia la partida en directo desde el panel.
 
 ### Opción 2: Docker (recomendado para producción)
 
-Usa [docker-compose.yaml](docker-compose.yaml) para PostgreSQL, el servicio de ejecución única `migrate` y el servicio `app`. Sigue la guía de **[autoalojamiento](docs/Self-Hosting.md)** para configurar la cuenta inicial de administración y el proxy inverso. Antes de iniciar los servicios con una base de datos existente, haz una copia de seguridad y [verifica el registro de migraciones](docs/operations/migrations.md#pre-sqlx-baseline-initialization-for-existing-databases).
+Usa [docker-compose.yaml](docker-compose.yaml) para PostgreSQL (`postgres:16.4-alpine`), el servicio de ejecución única `migrate` y el servicio `app` (enlazado a un puerto loopback efímero en `127.0.0.1` para el puerto interno `3020`; consúltalo con `docker compose port app 3020`). Sigue la guía de **[autoalojamiento](docs/Self-Hosting.md)** para configurar la cuenta inicial de administración y el proxy inverso. Antes de iniciar los servicios con una base de datos existente, haz una copia de seguridad y [verifica el registro de migraciones](docs/operations/migrations.md#pre-sqlx-baseline-initialization-for-existing-databases).
 
 <div align="center">
 <img src="docs/screenshots/start.webp" width="680" alt="Pantalla de inicio del anfitrión mostrando PIN del juego y código QR para que los jugadores se unan" />
@@ -66,19 +73,29 @@ Abre `/manager` a través del proxy inverso. El proxy debe reescribir `/_rust/so
 | 🧑‍🎨 | **Avatares de jugadores** — cada jugador obtiene un avatar DiceBear generado (elige un estilo + renueva o carga el tuyo); los avatares flotan alrededor del lobby y aparecen en clasificaciones, podio y premios. |
 | 🏆 | **Gamificación** — 14 logros, medallas, rachas, confeti y campanas de sonido, más una galería personal de trofeos. |
 | 🥇 | **Resumen de premios de fin de juego** — una secuencia de superlativos animados (dedo más rápido, mayor escalador, racha más larga, niño regreso…) mostrando avatar y nombre de cada ganador, auto-paced en autoplay. |
-| 👥 | **Modo de equipo** — equipos rojo / azul / verde / amarillo con tabla de clasificación de equipo en vivo. |
-| 📱 | **Juego individual** — practica cualquier cuestionario solo a través de un enlace compartido, con su propio historial de puntuación. |
-| 🏫 | **Modo de clase para escuelas** — un modo de maestro opcional: crear clases, gestionar una lista de estudiantes (agregar estudiantes, moverlos entre clases, eliminar), dar a cada estudiante su propio PIN y asignar un cuestionario a una clase completa con fecha límite, límite de intentos y seguimiento de resultados pseudónimo consciente de privacidad. |
-| ✍️ | **Diecisiete tipos de preguntas** — opción única, verdadero/falso, encuesta, deslizador, selección múltiple, escribe la respuesta, constructor de oraciones, entrada matemática, tipos de palabras (Wortarten), secuenciación, rellenar espacios en blanco, emparejar, soltar alfiler, nube de palabras, lluvia de ideas, confianza y microlección, además de los azulejos de respuesta de color clásicos. |
-| 📳 | **Háptica móvil** — retroalimentación de vibración opcional en teléfonos de jugadores (cuenta atrás, respuestas), consciente del movimiento reducido. |
+| 👥 | **Modos de juego y equipo** — cuestionario clásico más 3 modos visuales (`pyramidClimb`, `deepSeaEscape`, `flowerBattle`), equipos rojo / azul / verde / amarillo (`self` o `auto` + equilibrio), puntuación (`speed` vs `accuracy`), pantallas finales (`full`/`top3`/`private`) y modo de baja latencia (`lowLatencyMode`). |
+| 📱 | **Individual, práctica y estudio** — practica cualquier cuestionario en `/quizz/:id/solo` (con historial de puntuaciones) o `/quizz/:id/practice`. El estudio (`/quizz/:id/study`) es distinto: muestra las soluciones, por lo que el servidor comprueba antes el acceso. Con base de datos, la página de estudio solo abre cuestionarios con visibilidad `public` y recibe HTTP 403 para todos los demás; los cuestionarios guardados tienen `org` por defecto. |
+| 🏫 | **Modo de clase para escuelas** — un modo de maestro opcional: crear clases, gestionar una lista de estudiantes (agregar estudiantes, moverlos entre clases, eliminar), dar a cada estudiante su propio PIN de 4 emojis y asignar un cuestionario a una clase completa con fecha límite, límite de intentos y seguimiento de resultados pseudónimo consciente de privacidad. |
+| ✍️ | **Diecisiete tipos de preguntas** — `choice`, `boolean`, `slider`, `multiple-select`, `type-answer`, `sentence-builder`, `mathematik`, `wortarten`, `sequencing`, `fill-blank`, `matching`, `drop-pin` y 5 formatos sin puntuación (`poll`, `word-cloud`, `brainstorm`, `confidence`, `micro-lesson`), además de los azulejos de respuesta de color clásicos. |
+| 📳 | **Háptica móvil** — vibración opcional en los teléfonos de los jugadores para la cuenta atrás y las respuestas, compatible con el movimiento reducido. |
 | 🔗 | **Resultados compartibles** — vistas previas de enlace por resultado ricas (despliegue de Open Graph), página de resultados con llamadas de "juega tú mismo / aloja el tuyo" y calcomanías de ganadores descargables. |
 | 🤝 | **Preguntas comunitarias** — página de envío público con cola de moderación del administrador, plus catálogo de preguntas reutilizable y archivo de cuestionarios. |
 | 🖼️ | **Imágenes IA locales** — generar imágenes de preguntas/temas en el dispositivo a través de ComfyUI (Z-Image), o conectar proveedores de nube — las claves permanecen en el servidor. |
-| 🌍 | **6 idiomas + PWA** — inglés, alemán, francés, español, italiano, chino; instalable, consciente del modo sin conexión. |
-| 📺 | **Kiosko de proyector + confiabilidad** — una vista de proyector `/display`, modo de baja latencia, recuperación de fallos, reconexión y servidor MCP para control de herramientas de IA. |
-| 🎛️ | **Consola unificada del moderador** — una UI del moderador rediseñada con sistema basado en filas, acciones de selección múltiple, operaciones masivas y controles consistentes en todas las pestañas de gestión. |
+| 🌍 | **6 idiomas + PWA** — inglés, alemán, francés, español, italiano, chino (`9` namespaces cada uno); instalable, consciente del modo sin conexión. |
+| 📺 | **Kiosko de proyector + recuperación tras reinicio** — vistas `/display` y `/satellite`, modo de baja latencia, puntos de control automáticos del estado de juego y de la bandeja de salida de resultados, gracia de reconexión (`10 s`) y servidor MCP para el control con herramientas de IA. |
+| 🎛️ | **Consola unificada del moderador** — una UI del moderador rediseñada con sistema basado en filas, acciones de selección múltiple, operaciones masivas y controles consistentes en todas las `17` pestañas integradas. |
 
-Respaldado por **592+ pruebas automatizadas**, un paso de seguridad CVE de traversal de ruta + `ws`, una superficie no autenticada endurecida (límites de recursos por juego + desalojo de juego, límites de velocidad por IP, acelerador de fuerza bruta de autenticación del administrador, auth de token de host acuñado por servidor cerrando IDOR) y un despliegue Docker regulado por salud. Probado de carga a **600 jugadores concurrentes**.
+Las suites de pruebas locales registraron **6165 pruebas superadas**: 229 en `@razzoozle/common`, 4546 en `@razzoozle/web` y 1390 en la ejecución predeterminada del workspace de Rust. El total excluye 5 pruebas omitidas y 1 pendiente de la suite web, además de 128 pruebas de Rust ignoradas. Las pruebas de integración con PostgreSQL se ejecutan por separado en `rust/gate.sh`.
+
+Las protecciones del servidor incluyen una lista de permitidos contra path traversal, límites de 100 partidas activas y 200 jugadores por partida, límites de 1200 solicitudes individuales por minuto y clave y de 60 creaciones de partidas por hora y cuenta, limitación de intentos de inicio de sesión y de PIN, y tokens de anfitrión emitidos por el servidor. La imagen Docker incluye una comprobación de actividad (`rust/Dockerfile`). Probado históricamente con **600 jugadores concurrentes**.
+
+---
+
+## Teléfonos antiguos
+
+- **Objetivos de compilación:** Vite apunta a `chrome100` e `ios16.0`. Los dispositivos de referencia son un teléfono Android de 2018 con Chrome 100 y un iPhone 8 con iOS 16.0.
+- **Cobertura de diseño:** [Playwright](e2e/playwright.config.ts) ejecuta Chromium. Las [pruebas de viewport del jugador](e2e/live-answers.spec.ts) usan tamaños verticales de `375×667`, `390×844` y `440×956` píxeles CSS.
+- **Dispositivos físicos:** la compatibilidad y el rendimiento en esos dos dispositivos de referencia no están verificados.
 
 ---
 
@@ -126,7 +143,9 @@ Personaliza completamente el aspecto y la sensación en tiempo real — colores,
 
 ## Servidor Rust
 
-El backend de Razzoozle es un **servidor Rust** (`axum` + `socketioxide`, seguro en memoria y de bajo peso) que cubre todo el juego, moderador, jugador y flujos de pantalla y habla socket.io al cliente React sin cambios. El estado del juego se persiste en **PostgreSQL**; las plantillas de cuestionarios están respaldadas por archivo bajo `config/templates/*.json`.
+El backend de Razzoozle es un **servidor Rust** (`axum` + `socketioxide`, seguro en memoria y ligero) que cubre todos los flujos de juego, moderador, jugador y pantalla y se comunica por Socket.IO con el cliente React. **PostgreSQL** guarda los cuestionarios creados en el panel, cuentas, clases, tareas, resultados, temas, medios/plugins y la configuración de juego (`db/migrations/001`–`029`). Al arrancar, el servidor carga los archivos JSON de cuestionarios de `quizz/` bajo `CONFIG_PATH` solo si la base de datos no aporta ningún cuestionario.
+
+El servidor reanuda las partidas en curso desde el último punto de control utilizable bajo `CONFIG_PATH`. Una parada brusca puede perder los cambios posteriores al último punto de control correcto. Si la instantánea falta, no se puede leer, está dañada o es incompatible, no se restaura ninguna partida desde ella. Consulta [Copia de seguridad y recuperación tras reinicio](docs/Self-Hosting.md#backup-and-restart-recovery).
 
 **→ Interna de Rust, construcción & pruebas: [`rust/README.md`](rust/README.md)**
 
@@ -153,13 +172,13 @@ Los humanos revisan y fusionan cada commit. La IA aumenta la velocidad y la cali
 
 ## Configuración y documentación
 
-Los datos en tiempo de ejecución viven en el volumen `config`, inicializado en el primer arranque. La configuración del juego se modifica en la interfaz del moderador. El servidor Rust la guarda en la tabla `games_config` de PostgreSQL. Los cuestionarios se crean en el editor del moderador o como `config/quizz/*.json`. Consulta **[docs/](docs/)**: [Auto-hospedaje](docs/Self-Hosting.md) · [Configuración](docs/Configuration.md) · [Temas](docs/Theming.md) · [Modo de baja latencia](docs/LOW-LATENCY-MODE.md).
+Edita los cuestionarios y los ajustes de juego en la interfaz del panel. El servidor Rust los guarda en PostgreSQL (`quizzes` y `games_config`). Haz copias de seguridad de PostgreSQL y del volumen `config`. Consulta **[docs/](docs/)**: [Autoalojamiento](docs/Self-Hosting.md) · [Configuración](docs/Configuration.md) · [Temas](docs/Theming.md) · [Modo de baja latencia](docs/LOW-LATENCY-MODE.md).
 
 ---
 
 ## Contribuir
 
-Los issues y pull requests son bienvenidos. Ejecuta `pnpm verify` (typecheck + lint + tests) antes de abrir una PR; para cambios de Rust, ejecuta `bash rust/gate.sh`.
+Los issues y pull requests son bienvenidos. Ejecuta `pnpm verify` (`tokens:gate`, typecheck, lint y pruebas JS/TS), `pnpm i18n:check` y `bash rust/gate.sh` (Rust fmt, clippy, pruebas del workspace y de la base de datos) antes de abrir una PR. Ver [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ---
 

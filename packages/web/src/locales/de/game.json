@@ -214,7 +214,8 @@
     "byHost": {
       "title": "Die Lehrperson hat das Spiel beendet.",
       "hint": "Du kannst das Gerät weglegen."
-    }
+    },
+    "resumeHere": "Hier weiterspielen"
   },
   "recap": {
     "title": "Deine Bilanz",
@@ -249,6 +250,7 @@
       "badgeAriaNew": "{{name}}, neu, {{count}}×"
     },
     "sticker": {
+      "attribution": "Gespielt mit Razzoozle",
       "create": "Sticker erstellen",
       "creating": "Sticker wird erstellt …",
       "shared": "Sticker geteilt.",
@@ -330,7 +332,6 @@
     "subheading": "Finde dich in der Klassenliste",
     "selectName": "Wähle deinen Namen",
     "submit": "Beitreten",
-    "submitAs": "Beitreten als {{name}}",
     "error": "Name oder PIN stimmen nicht — versuch es nochmal"
   },
   "emojiPin": {
@@ -755,7 +756,8 @@
     "rosterLabel": "Klassenliste",
     "alreadyJoined": "Beigetreten",
     "selectStudent": "{{name}} auswählen",
-    "empty": "Keine Schülerin oder Schüler gefunden. Frag deine Lehrkraft."
+    "empty": "Keine Schülerin oder Schüler gefunden. Frag deine Lehrkraft.",
+    "noMatch": "Kein Name passt. Prüfe die Schreibweise oder lösche die Suche."
   },
   "reveal": {
     "correctAnswer": "Richtige Antwort",
@@ -777,6 +779,11 @@
   },
   "sliderAnswerLabel": "Antwort",
   "join": {
+    "prompt": "Gib deine Spiel-PIN ein",
+    "play": "Mitspielen",
+    "checking": "PIN wird geprüft …",
+    "incomplete": "Gib alle sechs Ziffern vom Beamer ein.",
+    "unknown": "PIN nicht gefunden. Prüfe alle 6 Ziffern.",
     "identifier": "Kennung (optional)",
     "identifierHint": "Optional zur Verfolgung der Zuordnung"
   },
@@ -825,7 +832,7 @@
     "empty": "Keine Fragen"
   },
   "practice": {
-    "banner": "Übungsrunde — Score zählt nicht",
+    "banner": "Übungsrunde — Punkte zählen nicht",
     "finished": "Übung beendet",
     "notRanked": "Nicht gewertet — nur Übung"
   },
