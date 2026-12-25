@@ -628,22 +628,6 @@ const scrollOffset = (inner: Locator) =>
   })
 
 /**
- * The live board has to fit without scrolling. SoloAnswers gives the question the
- * whole content area and puts the board below it, so solo is measured at the end.
- */
-const scrollToBoard = async (mode: (typeof MODES)[number], inner: Locator) => {
-  if (mode === "live") {
-    expect(await scrollOffset(inner)).toBe(0)
-    return
-  }
-  await inner.evaluate((el) => {
-    for (let node = el.parentElement; node; node = node.parentElement) {
-      node.scrollTop = node.scrollHeight
-    }
-  })
-}
-
-/**
  * Submit fully visible above the name bar, 12px below the board and as tall as it
  * was before it moved into the sticky action row.
  */
@@ -678,6 +662,95 @@ for (const mode of MODES) {
   for (const viewport of PLAYER_VIEWPORTS) {
     const size = `${viewport.width}x${viewport.height}`
 
+    if (mode === "solo") {
+      const answers = ["Bern", "Basel", "Zurich", "Luzern"]
+      const pairs = ["Schweiz", "Frankreich", "Italien"].map((label) => ({ label, options: answers }))
+      const boards = [
+        { type: "choice", answers, controls: "solo-choice-tile-" },
+        { type: "multiple-select", answers, controls: "solo-multiple-select-tile-", submit: "solo-multiple-select-submit" },
+        { type: "type-answer", controls: "solo-type-answer-input", submit: "solo-type-answer-submit" },
+        {
+          type: "sequencing",
+          shuffledItems: ["3", "1", "4", "2"].map((label) => ({ id: label, label })),
+          controls: "solo-sequencing-bank-",
+          submit: "solo-sequencing-submit",
+        },
+        { type: "matching", leftItems: pairs, controls: "solo-slot-board", submit: "solo-slot-submit" },
+        { type: "slider", min: 0, max: 100, controls: "solo-slider-input", submit: "solo-slider-submit" },
+        { type: "boolean", answers: ["Ja", "Nein"], controls: "solo-choice-tile-" },
+        { type: "poll", answers, controls: "solo-choice-tile-" },
+        { type: "sentence-builder", shuffledChunks: ["Die", "Hauptstadt", "ist", "Bern"], controls: "solo-sentence-builder-bank-", submit: "solo-sentence-builder-submit" },
+        { type: "mathematik", controls: "mathematik-input", submit: "mathematik-submit" },
+        { type: "wortarten", tokens: ["Die", "Hauptstadt", "ist", "Bern"], controls: "solo-wortarten-token-", submit: "solo-wortarten-submit" },
+        { type: "fill-blank", segments: ["Die Hauptstadt ist", "."], slots: [{ options: answers }], controls: "solo-slot-board", submit: "solo-slot-submit" },
+        {
+          type: "drop-pin",
+          media: { type: "image", url: "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" },
+          controls: "solo-hotspot-image",
+          submit: "solo-hotspot-submit",
+        },
+        { type: "word-cloud", controls: "word-cloud-input", submit: "word-cloud-submit" },
+        { type: "brainstorm", controls: "brainstorm-input", submit: "brainstorm-submit" },
+        { type: "confidence", controls: "confidence-option-" },
+        { type: "micro-lesson", answers: ["Bern liegt an der Aare."], controls: "microlesson-slide-s1", submit: "microlesson-next" },
+      ]
+
+      for (const { controls, submit, ...question } of boards) {
+        test(`solo ${question.type} is reachable at scroll zero on ${size}`, async ({ page }) => {
+          await openBoard(page, viewport, mode, { question: "Welche Antwort passt?", ...question })
+          const nameBar = page.getByText("Lena", { exact: true }).locator("..")
+          const fields = page.locator(`[data-testid^="${controls}"]`)
+          const action = submit ? page.getByTestId(submit) : fields.last()
+          const heading = page.getByTestId("question-text")
+          const timer = page.getByRole("timer")
+          await expect(action).toBeVisible()
+          const top = (await box(fields.first())).y
+          const bottom = (await box(action)).bottom
+          const limit = (await box(nameBar)).y
+          const offset = await scrollOffset(action)
+          console.log(`${size} ${question.type}: controls top=${Math.round(top)}, action bottom=${Math.round(bottom)}, footer top=${Math.round(limit)}, scroll=${offset}`)
+          expect(offset).toBe(0)
+          expect(bottom).toBeLessThanOrEqual(limit)
+          for (const part of [heading, timer, fields, action]) {
+            expect(await hiddenEdges(part)).toEqual([])
+          }
+        })
+      }
+
+      test(`only long solo question and answer content scrolls on ${size}`, async ({ page }) => {
+        await openBoard(page, viewport, mode, {
+          question: "Welche Aussage passt zur Hauptstadt? ".repeat(30),
+          type: "multiple-select",
+          answers: answers.map((answer) => `${answer} ${"liegt in Europa ".repeat(16)}`),
+        })
+        const heading = page.getByTestId("question-text")
+        const timer = page.getByRole("timer")
+        const submit = page.getByTestId("solo-multiple-select-submit")
+        const nameBar = page.getByText("Lena", { exact: true }).locator("..")
+        await expect(submit).toBeVisible()
+        const footerTop = (await box(nameBar)).y
+        const timerTop = (await box(timer)).y
+        expect(await scrollOffset(heading)).toBe(0)
+        expect(await scrollOffset(submit)).toBe(0)
+        expect(await hiddenEdges(submit)).toEqual([])
+
+        await heading.locator("..").hover()
+        await page.mouse.wheel(0, 160)
+        await expect.poll(() => scrollOffset(heading)).toBeGreaterThan(0)
+        expect(await scrollOffset(submit)).toBe(0)
+        expect(await hiddenEdges(submit)).toEqual([])
+
+        const board = await box(page.getByTestId("solo-multiple-select-tile-0").locator("../.."))
+        await page.mouse.move(viewport.width / 2, board.y + 12)
+        await page.mouse.wheel(0, 160)
+        await expect.poll(() => scrollOffset(submit)).toBeGreaterThan(0)
+        expect(await scrollOffset(timer)).toBe(0)
+        expect((await box(timer)).y).toBe(timerTop)
+        expect((await box(nameBar)).y).toBe(footerTop)
+        expect(await hiddenEdges(submit)).toEqual([])
+      })
+    }
+
     test(`sequencing with four items fits a ${size} phone (${mode})`, async ({ page }) => {
       await openBoard(page, viewport, mode, {
         question: "Ordne die Zahlen der Grösse nach.",
@@ -698,7 +771,7 @@ for (const mode of MODES) {
       }
 
       await expect(submit).toBeVisible()
-      await scrollToBoard(mode, submit)
+      expect(await scrollOffset(submit)).toBe(0)
       await shoot(page, `ag03/reihenfolge-${mode}-${size}`)
       await expectTouchTargets()
       await expectReachableSubmit(page, submit, bank, 52)
@@ -707,7 +780,7 @@ for (const mode of MODES) {
         await page.getByRole("button", { name: `${label} hinzufügen` }).click()
       }
       await expect(submit).toBeEnabled()
-      await scrollToBoard(mode, submit)
+      expect(await scrollOffset(submit)).toBe(0)
       await shoot(page, `ag03/reihenfolge-gelegt-${mode}-${size}`)
       await expectTouchTargets()
       await expectReachableSubmit(page, submit, bank, 52)
@@ -725,11 +798,14 @@ for (const mode of MODES) {
       const board = page.getByTestId(`${prefix}slot-board`)
       const slots = board.getByRole("combobox")
       await expect(slots).toHaveCount(3)
+      expect(await scrollOffset(submit)).toBe(0)
+      expect(await hiddenEdges(slots)).toEqual([])
+      expect(await hiddenEdges(submit)).toEqual([])
       for (const [i, option] of options.entries()) {
         await slots.nth(i).selectOption({ label: option })
       }
       await expect(submit).toBeEnabled()
-      await scrollToBoard(mode, submit)
+      expect(await scrollOffset(submit)).toBe(0)
       await shoot(page, `ag03/zuordnen-${mode}-${size}`)
 
       expect(await hiddenEdges(slots)).toEqual([])

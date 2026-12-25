@@ -12,6 +12,7 @@
 import { isUnscoredQuestionType } from "@razzoozle/common/constants"
 import type { SoloQuestion } from "@razzoozle/common/types/game"
 import QuestionMedia from "@razzoozle/web/components/QuestionMedia"
+import { GameHud } from "@razzoozle/web/features/game/components/stage/GameHud"
 import { QuestionStage } from "@razzoozle/web/features/game/components/stage/QuestionStage"
 import { useReveal } from "@razzoozle/web/features/game/animation/presets"
 import { buildWortartenAnswer } from "@razzoozle/web/features/game/components/answers/buildWortartenAnswer"
@@ -410,23 +411,19 @@ const SoloAnswers = ({ quizzId, question }: Props) => {
     : undefined
 
   return (
-    <div className="flex h-full flex-1 flex-col justify-between">
-      <QuestionStage
-        question={question.question}
-        media={question.media ? <QuestionMedia media={question.media} alt={question.question} /> : undefined}
-        hud={
-          <div className="mx-auto mb-4 flex w-full max-w-7xl items-center justify-between gap-1 px-2 text-lg font-bold text-[color:var(--game-fg)] md:text-xl lg:max-w-[85vw] lg:text-[clamp(1rem,2.5vh,2rem)]" role="status">
-            {/* Kahoot-style circular countdown — same as the live game. `countdown`
-                is the remaining seconds; `question.time` is the total. */}
-            <div className="flex flex-col items-center gap-1">
-              <span className="text-sm">{t("game:hud.time")}</span>
-              <CircularTimer seconds={countdown} total={question.time} size={72} />
-            </div>
-          </div>
-        }
-      />
-
-      <div>
+    <QuestionStage
+      question={question.question}
+      media={
+        question.media && !isDropPin
+          ? <QuestionMedia media={question.media} alt={question.question} />
+          : undefined
+      }
+      hud={<GameHud timer={<CircularTimer seconds={countdown} total={question.time} size={72} />} />}
+      fitContent
+    >
+      {/* Keep the shared boards' submit controls in view inside the solo scroll area. */}
+      <div className="[&>div>button[data-testid$=-submit]]:sticky [&>div>button[data-testid$=-submit]]:bottom-0 [&>div>button[data-testid$=-submit]]:z-10
+                      [&>div>form]:sticky [&>div>form]:top-0 [&>div>form]:z-10 [&>div>form]:bg-surface-1">
         {isTypeAnswer ? (
           <TypeAnswerInput
             value={textAnswer}
@@ -575,6 +572,7 @@ const SoloAnswers = ({ quizzId, question }: Props) => {
           />
         ) : isMicroLesson ? (
           <MicroLessonViewer
+            className="[&>[data-testid^=microlesson-slide-]]:min-h-0 [&>div:has(>button[data-testid=microlesson-next])]:sticky [&>div:has(>button[data-testid=microlesson-next])]:bottom-0 [&>div:has(>button[data-testid=microlesson-next])]:bg-surface-1"
             slides={[
               { id: "s1", title: question.question, content: question.answers?.join("\n") ?? "", type: "text" },
             ]}
@@ -597,7 +595,7 @@ const SoloAnswers = ({ quizzId, question }: Props) => {
           />
         )}
       </div>
-    </div>
+    </QuestionStage>
   )
 }
 

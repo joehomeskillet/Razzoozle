@@ -10,6 +10,8 @@ export interface QuestionStageProps {
   hud?: ReactNode
   actions?: ReactNode
   children?: ReactNode
+  /** Bound the question and answer scroll areas to the available stage height. */
+  fitContent?: boolean
 }
 
 export function QuestionStage({
@@ -18,6 +20,7 @@ export function QuestionStage({
   hud,
   actions,
   children,
+  fitContent = false,
 }: QuestionStageProps): ReactNode {
   const audience = useGameAudience()
   const reveal = useReveal()
@@ -30,7 +33,9 @@ export function QuestionStage({
       : "text-3xl font-bold md:text-5xl lg:text-[clamp(2.5rem,6vh,6rem)]"
 
   return (
-    <div className="flex min-h-full flex-1 flex-col justify-between gap-[var(--game-space-4)]">
+    <div className={`flex flex-1 flex-col justify-between gap-(--game-space-4) ${
+      fitContent ? "min-h-0" : "min-h-full"
+    }`}>
       {/* Question + optional media — reveal container animates on question change */}
       <motion.div
         key={`question-reveal-${question}`}
@@ -38,7 +43,11 @@ export function QuestionStage({
         initial="hidden"
         animate="visible"
         transition={reveal.spring}
-        className="mx-auto inline-flex min-h-0 w-full max-w-7xl flex-1 flex-col items-center justify-center gap-[var(--game-space-5)] lg:max-w-[85vw]"
+        className={`mx-auto inline-flex w-full max-w-7xl flex-1 flex-col items-center gap-(--game-space-5) lg:max-w-[85vw] ${
+          fitContent
+            ? "min-h-16 justify-center-safe overflow-y-auto overscroll-contain [&>*]:shrink-0"
+            : "min-h-0 justify-center"
+        }`}
       >
         <motion.h2
           variants={reveal.item()}
@@ -56,10 +65,14 @@ export function QuestionStage({
       </motion.div>
 
       {/* HUD + interaction + actions */}
-      <div className="space-y-[var(--game-space-5)]">
+      <div className={fitContent ? "flex min-h-0 flex-col gap-(--game-space-3)" : "space-y-(--game-space-5)"}>
         {hud}
 
-        {children && <div className="w-full">{children}</div>}
+        {children && (
+          <div className={fitContent ? "w-full overflow-y-auto overscroll-contain" : "w-full"}>
+            {children}
+          </div>
+        )}
 
         {actions && <div className="w-full">{actions}</div>}
       </div>
