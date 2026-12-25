@@ -35,6 +35,7 @@
     "duplicate": "Duplica «{{name}}»",
     "duplicated": "Quiz duplicato",
     "export": "Esporta «{{name}}» come JSON",
+    "exportMenu": "Esporta",
     "exported": "Quiz esportato come JSON",
     "import": "Importa quiz da JSON o CSV",
     "none": "Nessun quiz creato ancora",
