@@ -39,6 +39,19 @@ import { useConfig } from "@razzoozle/web/features/manager/contexts/config-conte
 import type { useQuizzManager } from "./useQuizzManager"
 import type { ListRowAction } from "@razzoozle/web/features/manager/components/console"
 
+// Below sm (Tailwind 640px, which covers the D13 cutoff of 600px) the row
+// shows one menu. From sm up it shows the other. OverflowMenu itself is unchanged.
+const responsiveOverflow = (wide: ListRowAction[], narrow: ListRowAction[]) => (
+  <>
+    <div className="shrink-0 max-sm:hidden">
+      <OverflowMenu actions={wide} />
+    </div>
+    <div className="shrink-0 sm:hidden">
+      <OverflowMenu actions={narrow} />
+    </div>
+  </>
+)
+
 type QuizzListProps = Pick<
   ReturnType<typeof useQuizzManager>,
   | "quizz"
@@ -96,16 +109,48 @@ const QuizzList = ({
       .filter((l: Label | undefined) => l) as Label[]
   }
 
-  // SDD §4.5 active: edit, duplicate visible; export/archive/delete → overflow
+  // Wide: edit and duplicate stay inline. Below sm, D13 allows at most two
+  // visible actions, so duplicate moves into the overflow menu.
   const buildActiveActions = (
     q: QuizzMeta,
-  ): { visible: ListRowAction[]; overflow: ListRowAction[] } => {
+  ): {
+    visible: ListRowAction[]
+    overflowWide: ListRowAction[]
+    overflowNarrow: ListRowAction[]
+  } => {
     const goEdit = () => {
       void navigate({
         to: "/manager/quizz/$quizzId",
         params: { quizzId: q.id },
       })
     }
+    const duplicate: ListRowAction = {
+      key: "duplicate",
+      icon: Copy,
+      label: t("manager:quizz.duplicate", { name: q.subject }),
+      onClick: () => setPendingDuplicate({ id: q.id, subject: q.subject }),
+    }
+    const overflowWide: ListRowAction[] = [
+      {
+        key: "export",
+        icon: Download,
+        label: t("manager:quizz.export", { name: q.subject }),
+        onClick: () => handleExport(q.id),
+      },
+      {
+        key: "archive",
+        icon: Archive,
+        label: t("manager:quizz.archive"),
+        onClick: () => handleArchived(q.id, true),
+      },
+      {
+        key: "delete",
+        icon: Trash2,
+        label: t("manager:quizz.delete"),
+        destructive: true,
+        onClick: () => setPendingDelete({ id: q.id, subject: q.subject }),
+      },
+    ]
     return {
       visible: [
         {
@@ -114,81 +159,63 @@ const QuizzList = ({
           label: t("manager:quizz.edit", { name: q.subject }),
           onClick: goEdit,
         },
-        {
-          key: "duplicate",
-          icon: Copy,
-          label: t("manager:quizz.duplicate", { name: q.subject }),
-          onClick: () => setPendingDuplicate({ id: q.id, subject: q.subject }),
-        },
+        { ...duplicate, className: "max-sm:hidden" },
       ],
-      overflow: [
-        {
-          key: "export",
-          icon: Download,
-          label: t("manager:quizz.export", { name: q.subject }),
-          onClick: () => handleExport(q.id),
-        },
-        {
-          key: "archive",
-          icon: Archive,
-          label: t("manager:quizz.archive"),
-          onClick: () => handleArchived(q.id, true),
-        },
-        {
-          key: "delete",
-          icon: Trash2,
-          label: t("manager:quizz.delete"),
-          destructive: true,
-          onClick: () => setPendingDelete({ id: q.id, subject: q.subject }),
-        },
-      ],
+      overflowWide,
+      overflowNarrow: [duplicate, ...overflowWide],
     }
   }
 
-  // SDD §4.5 archived: edit, export, restore visible; delete → overflow
+  // Wide: edit, export and restore stay inline. Below sm, export joins the
+  // overflow menu so at most two actions remain visible.
   const buildArchivedActions = (
     q: QuizzMeta,
-  ): { visible: ListRowAction[]; overflow: ListRowAction[] } => ({
-    visible: [
-      {
-        key: "edit",
-        icon: SquarePen,
-        label: t("manager:quizz.edit", { name: q.subject }),
-        onClick: () => {
-          void navigate({
-            to: "/manager/quizz/$quizzId",
-            params: { quizzId: q.id },
-          })
+  ): {
+    visible: ListRowAction[]
+    overflowWide: ListRowAction[]
+    overflowNarrow: ListRowAction[]
+  } => {
+    const exportAction: ListRowAction = {
+      key: "export",
+      icon: Download,
+      label: t("manager:quizz.export", { name: q.subject }),
+      onClick: () => handleExport(q.id),
+    }
+    const deleteAction: ListRowAction = {
+      key: "delete",
+      icon: Trash2,
+      label: t("manager:quizz.delete"),
+      destructive: true,
+      onClick: () => setPendingDelete({ id: q.id, subject: q.subject }),
+    }
+    return {
+      visible: [
+        {
+          key: "edit",
+          icon: SquarePen,
+          label: t("manager:quizz.edit", { name: q.subject }),
+          onClick: () => {
+            void navigate({
+              to: "/manager/quizz/$quizzId",
+              params: { quizzId: q.id },
+            })
+          },
         },
-      },
-      {
-        key: "export",
-        icon: Download,
-        label: t("manager:quizz.export", { name: q.subject }),
-        onClick: () => handleExport(q.id),
-      },
-      {
-        key: "restore",
-        icon: ArchiveRestore,
-        label: t("manager:quizz.unarchive"),
-        onClick: () => handleArchived(q.id, false),
-      },
-    ],
-    overflow: [
-      {
-        key: "delete",
-        icon: Trash2,
-        label: t("manager:quizz.delete"),
-        destructive: true,
-        onClick: () => setPendingDelete({ id: q.id, subject: q.subject }),
-      },
-    ],
-  })
+        { ...exportAction, className: "max-sm:hidden" },
+        {
+          key: "restore",
+          icon: ArchiveRestore,
+          label: t("manager:quizz.unarchive"),
+          onClick: () => handleArchived(q.id, false),
+        },
+      ],
+      overflowWide: [deleteAction],
+      overflowNarrow: [exportAction, deleteAction],
+    }
+  }
 
   const questionCountMeta = (count: number | null | undefined) => (
-    <span>
-      {t("manager:catalog.count", { count: count ?? 0 })}
-    </span>
+    <span>{t("manager:catalog.count", { count: count ?? 0 })}</span>
   )
   return quizz.length === 0 ? (
     <div className="flex min-h-0 flex-1 flex-col justify-center">
@@ -220,13 +247,10 @@ const QuizzList = ({
         const availableLabels = labels.filter(
           (l: Label) => !assignedLabels.some((al: Label) => al.id === l.id),
         )
-        const { visible, overflow } = buildActiveActions(q)
+        const { visible, overflowWide, overflowNarrow } = buildActiveActions(q)
 
         return (
-          <motion.div
-            key={q.id}
-            {...listItemMotion(index, reducedMotion)}
-          >
+          <motion.div key={q.id} {...listItemMotion(index, reducedMotion)}>
             <ListRow
               selected={selected.has(q.id)}
               selection={
@@ -242,7 +266,7 @@ const QuizzList = ({
               title={q.subject}
               meta={questionCountMeta(q.questionCount)}
               actions={visible}
-              overflow={<OverflowMenu actions={overflow} />}
+              overflow={responsiveOverflow(overflowWide, overflowNarrow)}
               footer={
                 klassenEnabled &&
                 (assignedLabels.length > 0 || availableLabels.length > 0) ? (
@@ -341,15 +365,14 @@ const QuizzList = ({
 
           {showArchived &&
             archivedQuizz.map((q, index) => {
-              const { visible, overflow } = buildArchivedActions(q)
+              const { visible, overflowWide, overflowNarrow } =
+                buildArchivedActions(q)
               // Meta: question count OR "Archiviert" status (no opacity dimmer)
               const archivedMeta =
                 q.questionCount != null ? (
                   questionCountMeta(q.questionCount)
                 ) : (
-                  <span>
-                    {t("manager:quizz.archived")}
-                  </span>
+                  <span>{t("manager:quizz.archived")}</span>
                 )
 
               return (
@@ -358,14 +381,16 @@ const QuizzList = ({
                   {...listItemMotion(index, reducedMotion)}
                 >
                   <ListRow
-                    selection={<span aria-hidden className="block size-11 shrink-0" />}
+                    selection={
+                      <span aria-hidden className="block size-11 shrink-0" />
+                    }
                     leading={
                       <ListChecks className="size-5 shrink-0 text-[var(--ink-muted)]" />
                     }
                     title={q.subject}
                     meta={archivedMeta}
                     actions={visible}
-                    overflow={<OverflowMenu actions={overflow} />}
+                    overflow={responsiveOverflow(overflowWide, overflowNarrow)}
                   />
                 </motion.div>
               )

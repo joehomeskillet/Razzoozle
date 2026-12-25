@@ -20,6 +20,8 @@ type QuizzDialogsProps = Pick<
   | "dismissImportPreview"
 > & {
   selectionCount: number
+  /** Subjects of the selected quizzes, in list order. */
+  selectedSubjects: readonly string[]
   handleBulkDelete: () => void
 }
 
@@ -30,6 +32,7 @@ const QuizzDialogs = ({
   bulkDeleteOpen,
   setBulkDeleteOpen,
   selectionCount,
+  selectedSubjects,
   handleBulkDelete,
   pendingDuplicate,
   setPendingDuplicate,
@@ -39,6 +42,16 @@ const QuizzDialogs = ({
   dismissImportPreview,
 }: QuizzDialogsProps) => {
   const { t } = useTranslation()
+  // Same preview as ConfigUsers: the first five names, then bulk.andNMore.
+  const listedSubjects = selectedSubjects.slice(0, 5)
+  const remainingSubjects = selectedSubjects.length - listedSubjects.length
+  const subjectPreview =
+    remainingSubjects > 0
+      ? `${listedSubjects.join(", ")} ${t("manager:bulk.andNMore", { count: remainingSubjects })}`
+      : listedSubjects.join(", ")
+  const bulkDeleteDescription = subjectPreview
+    ? `${subjectPreview}\n\n${t("manager:quizz.bulkDeleteConfirm", { count: selectionCount })}`
+    : t("manager:quizz.bulkDeleteConfirm", { count: selectionCount })
 
   return (
     <>
@@ -61,7 +74,7 @@ const QuizzDialogs = ({
         open={bulkDeleteOpen}
         onOpenChange={setBulkDeleteOpen}
         title={t("manager:quizz.bulkDeleteTitle")}
-        description={t("manager:quizz.bulkDeleteConfirm", { count: selectionCount })}
+        description={bulkDeleteDescription}
         confirmLabel={t("common:delete")}
         onConfirm={handleBulkDelete}
       />
@@ -74,7 +87,9 @@ const QuizzDialogs = ({
           }
         }}
         title={t("manager:quizz.duplicateTitle")}
-        description={t("manager:quizz.duplicateConfirm", { name: pendingDuplicate?.subject ?? "" })}
+        description={t("manager:quizz.duplicateConfirm", {
+          name: pendingDuplicate?.subject ?? "",
+        })}
         confirmLabel={t("manager:quizz.duplicateAction")}
         onConfirm={handleDuplicate}
       />
@@ -112,7 +127,7 @@ const QuizzDialogs = ({
         </p>
         {importPreview && importPreview.errors.length > 0 && (
           <>
-            <p className="mt-4 text-sm font-semibold text-status-offline-text">
+            <p className="text-status-offline-text mt-4 text-sm font-semibold">
               {t("manager:quizz.csv.skipped", {
                 count: importPreview.errors.length,
               })}
