@@ -470,6 +470,17 @@ pub async fn handle_create_from_template(
     State(state): State<AppState>,
     Json(body): Json<CreateFromTemplateBody>,
 ) -> Result<Json<Value>, (StatusCode, String)> {
+    // Same blank check as the editor save (`validation::is_blank`), before any write.
+    if body
+        .subject
+        .as_deref()
+        .is_some_and(crate::socket::validation::is_blank)
+    {
+        return Err((
+            StatusCode::BAD_REQUEST,
+            "errors:quizz.subjectEmpty".to_string(),
+        ));
+    }
     let user = crate::auth::ensure_manager_user(&headers, &state.db_pool)
         .await
         .ok_or_else(|| (StatusCode::UNAUTHORIZED, String::new()))?;
@@ -760,6 +771,36 @@ mod tests {
         )
         .await;
         assert_eq!(result.unwrap_err().0, StatusCode::UNAUTHORIZED);
+    }
+
+    #[tokio::test]
+    async fn create_from_template_rejects_a_blank_subject() {
+        let state = make_test_app_state().await;
+        // U+FEFF is blank for the editor check and is not removed by `str::trim`.
+        let blank = handle_create_from_template(
+            empty_headers(),
+            State(state.clone()),
+            axum::Json(CreateFromTemplateBody {
+                template_id: "tpl-boolean-mathematik".to_string(),
+                subject: Some(" \u{FEFF} ".to_string()),
+            }),
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(blank.0, StatusCode::BAD_REQUEST);
+        assert_eq!(blank.1, "errors:quizz.subjectEmpty");
+
+        let titled = handle_create_from_template(
+            empty_headers(),
+            State(state),
+            axum::Json(CreateFromTemplateBody {
+                template_id: "tpl-boolean-mathematik".to_string(),
+                subject: Some("  Geographie".to_string()),
+            }),
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(titled.0, StatusCode::UNAUTHORIZED);
     }
 
     #[tokio::test]

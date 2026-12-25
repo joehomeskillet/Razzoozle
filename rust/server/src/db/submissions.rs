@@ -177,10 +177,14 @@ pub async fn insert_submission(
 }
 
 /// Approve a pending submission and insert its catalog entry in one transaction.
+///
+/// The catalog copy is the question read under a row lock in this transaction.
+/// `question` is ignored: a correction committed by another session must win
+/// over the copy the caller read before the transaction.
 pub async fn approve_submission_to_catalog(
     pool: &Option<PgPool>,
     id: &str,
-    question: &serde_json::Value,
+    _question: &serde_json::Value,
     user_id: i64,
     me: Option<i64>,
 ) -> Result<(), String> {
@@ -189,6 +193,19 @@ pub async fn approve_submission_to_catalog(
         .begin()
         .await
         .map_err(|_| "errors:catalog.saveFailed")?;
+    let locked: Option<(serde_json::Value,)> = sqlx::query_as(
+        "SELECT question FROM submissions \
+         WHERE id = $1 AND ($2::bigint IS NULL OR owner_id = $2) AND status = 'pending' \
+         FOR UPDATE",
+    )
+    .bind(id)
+    .bind(me)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(|_| "errors:submission.saveFailed")?;
+    let Some((question,)) = locked else {
+        return Err("errors:submission.notFound".into());
+    };
     let approval = sqlx::query(
         "UPDATE submissions SET status = 'approved', updated_at = now() \
          WHERE id = $1 AND ($2::bigint IS NULL OR owner_id = $2) AND status = 'pending'",
@@ -205,7 +222,7 @@ pub async fn approve_submission_to_catalog(
 
     super::catalog::insert_catalog_entry_on(
         &mut tx,
-        question,
+        &question,
         "submission",
         &serde_json::json!([]),
         chrono::Utc::now(),
@@ -424,5 +441,103 @@ mod tests {
             .execute(&connection)
             .await
             .unwrap();
+    }
+
+    #[tokio::test]
+    #[ignore = "requires disposable PostgreSQL"]
+    async fn catalog_approval_stores_the_question_locked_in_the_transaction() {
+        let pool = PgPool::connect(&std::env::var("DATABASE_URL").unwrap())
+            .await
+            .unwrap();
+        let id = format!("k2-lock-{}", uuid::Uuid::new_v4());
+        let owner = crate::db::users::create_user(&pool, &id, "test-only", "user")
+            .await
+            .unwrap();
+        let original = json!({"question": "Old text", "type": "choice"});
+        let corrected = json!({"question": "Corrected text", "type": "choice"});
+        let stale = json!({"question": "Stale text", "type": "choice"});
+        let scoped = Some(pool.clone());
+        insert_submission(&scoped, &id, "Author", &original, None, Some(owner))
+            .await
+            .unwrap();
+
+        let mut hold = pool.begin().await.unwrap();
+        sqlx::query_as::<_, (serde_json::Value,)>(
+            "SELECT question FROM submissions WHERE id = $1 FOR UPDATE",
+        )
+        .bind(&id)
+        .fetch_one(&mut *hold)
+        .await
+        .unwrap();
+        let (holder_pid,): (i32,) = sqlx::query_as("SELECT pg_backend_pid()")
+            .fetch_one(&mut *hold)
+            .await
+            .unwrap();
+
+        let approve_pool = Some(pool.clone());
+        let approve_id = id.clone();
+        let approve = tokio::spawn(async move {
+            approve_submission_to_catalog(&approve_pool, &approve_id, &stale, owner, Some(owner))
+                .await
+        });
+
+        let mut waiting = false;
+        for _ in 0..500 {
+            waiting = sqlx::query_scalar(
+                "SELECT EXISTS(\
+                     SELECT 1 FROM pg_stat_activity \
+                     WHERE wait_event_type = 'Lock' AND $1 = ANY (pg_blocking_pids(pid))\
+                 )",
+            )
+            .bind(holder_pid)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+            if waiting {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
+        if !waiting {
+            hold.rollback().await.ok();
+            let _ = approve.await;
+            panic!("approval did not wait for the submission row lock");
+        }
+
+        sqlx::query("UPDATE submissions SET question = $2, updated_at = now() WHERE id = $1")
+            .bind(&id)
+            .bind(&corrected)
+            .execute(&mut *hold)
+            .await
+            .unwrap();
+        hold.commit().await.unwrap();
+
+        let approval = approve.await.unwrap();
+        let stored: Option<(serde_json::Value,)> = sqlx::query_as(
+            "SELECT question FROM catalog_entries \
+             WHERE owner_id = $1 AND source = 'submission'",
+        )
+        .bind(owner)
+        .fetch_optional(&pool)
+        .await
+        .unwrap();
+        sqlx::query("DELETE FROM catalog_entries WHERE owner_id = $1")
+            .bind(owner)
+            .execute(&pool)
+            .await
+            .unwrap();
+        sqlx::query("DELETE FROM submissions WHERE id = $1")
+            .bind(&id)
+            .execute(&pool)
+            .await
+            .unwrap();
+        sqlx::query("DELETE FROM users WHERE id = $1")
+            .bind(owner)
+            .execute(&pool)
+            .await
+            .unwrap();
+
+        approval.unwrap();
+        assert_eq!(stored.map(|(question,)| question), Some(corrected));
     }
 }
