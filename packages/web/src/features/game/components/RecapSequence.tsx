@@ -26,6 +26,7 @@ import type {
   Superlative,
   SuperlativeKey,
 } from "@razzoozle/common/types/game"
+import type { RecapProgress } from "@razzoozle/common/types/game/socket"
 import Avatar from "@razzoozle/web/components/Avatar"
 import Button from "@razzoozle/web/components/Button"
 import {
@@ -67,6 +68,10 @@ interface Props {
   /** Opt OUT of auto-advance (defaults to true → cards advance on their own). */
   autoMode?: boolean
   controls?: boolean
+  /** The host's card. Starting point, and followed unless `onProgress` is set. */
+  progress?: RecapProgress | null
+  /** Host only: reports every change of card or pause, and the end. */
+  onProgress?: (_progress: RecapProgress) => void
 }
 
 // Playful emoji per superlative key — labels themselves live in i18n (du-form).
@@ -86,6 +91,9 @@ const SUPERLATIVE_EMOJI: Record<SuperlativeKey, string> = {
 const DEFAULT_AUTO_MS = 4000
 // Flip out and in takes 0.5 s of this, which leaves 1.5 s to read the final cue.
 const FINAL_CUE_MS = 2000
+// A display that follows the host waits this much longer before it goes on by
+// itself, in case the host's device has dropped out.
+const FOLLOW_GRACE_MS = 3000
 
 /**
  * Formats a superlative's numeric `value` for display.
@@ -139,6 +147,8 @@ const RecapSequence = ({
   autoAdvanceMs = DEFAULT_AUTO_MS,
   autoMode = true,
   controls = true,
+  progress = null,
+  onProgress,
 }: Props) => {
   const { t } = useTranslation()
   const reveal = useReveal()
@@ -175,9 +185,9 @@ const RecapSequence = ({
   // Step state machine: 0..n-1 are the cards, `n` is the final "Podium" cue.
   // Held in one index so click + timer share a single source.
   const total = cards.length
-  const [step, setStep] = useState(0)
+  const [step, setStep] = useState(() => Math.min(progress?.step ?? 0, total))
   // User-controlled pause via the explicit Pause button (WCAG 2.2.2).
-  const [paused, setPaused] = useState(false)
+  const [paused, setPaused] = useState(progress?.paused ?? false)
 
   const isFinalCue = step >= total
   const autoStopped = paused
@@ -196,8 +206,27 @@ const RecapSequence = ({
     if (completedRef.current) return
     completedRef.current = true
     fireFeedback("phase-complete")
+    onProgress?.({ step: total + 1, paused: false })
     onComplete?.()
-  }, [onComplete])
+  }, [onComplete, onProgress, total])
+
+  useEffect(() => {
+    onProgress?.({ step, paused })
+  }, [onProgress, step, paused])
+
+  const followed = onProgress ? null : progress
+  useEffect(() => {
+    if (!followed) return
+    setPaused(followed.paused)
+    if (followed.step > total) {
+      fireComplete()
+    } else if (followed.step !== step) {
+      setStep(followed.step)
+      fireFeedback("progress-small")
+    }
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- only a new report moves the cards, not the own timer.
+  }, [followed])
+  const cardMs = autoAdvanceMs + (followed ? FOLLOW_GRACE_MS : 0)
 
   // Auto-advance through the cards; the final cue holds briefly then completes.
   // Halted while paused; manual advance via the Weiter button / click layer always still works.
@@ -211,7 +240,8 @@ const RecapSequence = ({
     // onComplete so the sequence never dead-ends. A visible "Weiter" button
     // (below) lets the host skip the hold instead of waiting it out.
     if (isFinalCue) {
-      if (!controls) return
+      // Displays have no controls but still hand over to the podium.
+      if (!controls && !(autoMode && onComplete)) return
       const done = setTimeout(fireComplete, FINAL_CUE_MS)
       return () => clearTimeout(done)
     }
@@ -220,7 +250,7 @@ const RecapSequence = ({
     // (Weiter button / click layer) with no timer.
     if (!autoMode) return
     if (autoStopped) return
-    const timer = setTimeout(advance, autoAdvanceMs)
+    const timer = setTimeout(advance, cardMs)
     return () => clearTimeout(timer)
   }, [
     step,
@@ -229,8 +259,9 @@ const RecapSequence = ({
     autoStopped,
     advance,
     autoMode,
-    autoAdvanceMs,
+    cardMs,
     controls,
+    onComplete,
     fireComplete,
   ])
 

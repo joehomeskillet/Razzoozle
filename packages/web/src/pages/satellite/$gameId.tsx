@@ -6,6 +6,7 @@ import { STATUS } from "@razzoozle/common/types/game/status"
 import { getCustomAppTitle } from "@razzoozle/common/types/theme"
 import Loader from "@razzoozle/web/components/Loader"
 import { ExperienceDisplay } from "@razzoozle/web/features/game/components/display/ExperienceDisplay"
+import { ExperiencePauseNotice } from "@razzoozle/web/features/game/components/display/ExperiencePauseNotice"
 import GameWrapper from "@razzoozle/web/features/game/components/GameWrapper"
 import {
   useEvent,
@@ -157,13 +158,17 @@ function SatelliteManagerPage() {
       }
     >
       {experienceTransition ? (
-        <ExperienceDisplay data={experienceTransition} />
+        <>
+          <ExperienceDisplay data={experienceTransition} />
+          {session.isPaused && <ExperiencePauseNotice />}
+        </>
       ) : status?.data && !isLobby ? (
         CurrentComponent && (
           <CurrentComponent
             data={status.data as never}
             {...((status.name === STATUS.SHOW_ROOM ||
               status.name === STATUS.SHOW_ROUND_RECAP) && { controls: false })}
+            {...(status.name === STATUS.FINISHED && { recapProgress: session.recapProgress })}
           />
         )
       ) : (

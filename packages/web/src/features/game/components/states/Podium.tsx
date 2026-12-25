@@ -1,4 +1,5 @@
 import type { ManagerRecap } from "@razzoozle/common/types/game"
+import type { RecapProgress } from "@razzoozle/common/types/game/socket"
 import type { ManagerStatusDataMap } from "@razzoozle/common/types/game/status"
 import type { CssTokenName } from "@razzoozle/common/theme-tokens"
 import Avatar from "@razzoozle/web/components/Avatar"
@@ -31,7 +32,7 @@ import { useThemeStore } from "@razzoozle/web/features/theme/store"
 import clsx from "clsx"
 import { Sparkles } from "lucide-react"
 import { motion } from "motion/react"
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 import toast from "react-hot-toast"
 import { useTranslation } from "react-i18next"
 
@@ -53,6 +54,10 @@ interface Props {
   data: ManagerStatusDataMap["FINISHED"]
   /** Host only: beamer and satellite are pure displays without controls. */
   stickers?: boolean
+  /** Card of the awards on the host's device, null before its first report. */
+  recapProgress?: RecapProgress | null
+  /** Host only: reports the card to the displays. */
+  onRecapProgress?: (_progress: RecapProgress) => void
 }
 
 /** ManagerRecap is discriminated from PlayerRecap by the `superlatives` array. */
@@ -495,6 +500,8 @@ const SingleWinner = ({
 const Podium = ({
   data: { subject, top: allPlayers, teamStandings, recap, autoMode, endScreen },
   stickers = false,
+  recapProgress = null,
+  onRecapProgress,
 }: Props) => {
   // W1-M3b: "top3" mode caps the podium at the top 3 players. "full" and
   // "private" are unchanged here — the manager always sees the full result
@@ -504,7 +511,11 @@ const Podium = ({
   // Manager view: play the superlative recap BEFORE the podium when present.
   const managerRecap = isManagerRecap(recap) ? recap : null
   const hasRecap = !!managerRecap && managerRecap.superlatives.length > 0
-  const [recapDone, setRecapDone] = useState(false)
+  // Opened after the awards: straight to the podium.
+  const [recapDone, setRecapDone] = useState(
+    () => (recapProgress?.step ?? 0) > (managerRecap?.superlatives.length ?? 0),
+  )
+  const finishRecap = useCallback(() => setRecapDone(true), [])
 
   const reveal = useReveal()
 
@@ -601,8 +612,10 @@ const Podium = ({
               },
             )}
             autoMode={!showStandings}
-            controls={!showStandings}
-            onComplete={() => setRecapDone(true)}
+            controls={!showStandings && !isDisplay}
+            progress={recapProgress}
+            onProgress={onRecapProgress}
+            onComplete={finishRecap}
           />
         )}
 

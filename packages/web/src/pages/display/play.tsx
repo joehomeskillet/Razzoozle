@@ -9,6 +9,7 @@ import Button from "@razzoozle/web/components/Button"
 import Loader from "@razzoozle/web/components/Loader"
 import PinInput from "@razzoozle/web/components/PinInput"
 import { ExperienceDisplay } from "@razzoozle/web/features/game/components/display/ExperienceDisplay"
+import { ExperiencePauseNotice } from "@razzoozle/web/features/game/components/display/ExperiencePauseNotice"
 import GameWrapper from "@razzoozle/web/features/game/components/GameWrapper"
 import {
   useSocket,
@@ -300,9 +301,8 @@ const DisplayPlayPage = () => {
     void navigate({ to: "/display", replace: true })
   })
 
-  const { status, experienceTransition } = useManagerGameSession(undefined, {
-    shownGameId: gameId,
-  })
+  const { status, experienceTransition, isPaused, recapProgress } =
+    useManagerGameSession(undefined, { shownGameId: gameId })
 
   useEvent("connect", reconnectDisplay)
   useEffect(() => {
@@ -430,7 +430,10 @@ const DisplayPlayPage = () => {
         controls={false}
       >
         {showExperience && experienceTransition ? (
-          <ExperienceDisplay data={experienceTransition} />
+          <>
+            <ExperienceDisplay data={experienceTransition} />
+            {isPaused && <ExperiencePauseNotice />}
+          </>
         ) : (
           visibleStatus &&
           VisibleState && (
@@ -440,6 +443,7 @@ const DisplayPlayPage = () => {
                 visibleStatus.name === STATUS.SHOW_ROUND_RECAP) && {
                 controls: false,
               })}
+              {...(visibleStatus.name === STATUS.FINISHED && { recapProgress })}
             />
           )
         )}

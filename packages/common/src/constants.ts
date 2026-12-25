@@ -272,6 +272,9 @@ export const EVENTS = {
     RECONNECT: "display:reconnect", // C2S code-paired display returns with its token
     SET_MUTED: "display:setMuted", // C2S sound switch of the host
     MUTED: "display:muted", // S2C the same switch, to the displays of the game
+    PAUSED: "display:paused", // S2C pause of an experience mode, without content
+    SET_RECAP: "display:setRecap", // C2S card of the final awards the host is on
+    RECAP: "display:recap", // S2C the same card, to the displays of the game
     DISCONNECT: "display:disconnect",
     PING: "display:ping", // WP-15 C2S periodic heartbeat
     STATUS: "display:status", // WP-15 S2C manager-facing live status

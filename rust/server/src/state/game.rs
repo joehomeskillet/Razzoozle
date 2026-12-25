@@ -353,6 +353,9 @@ pub struct Game {
     pub display_pairings: Vec<DisplayPairing>,
     /// Sound switch of the host, repeated to the displays. `None`: never sent.
     pub display_muted: Option<bool>,
+    /// Card of the final awards the host is on (step, paused), repeated to the
+    /// displays. The host sends it again after a server restart.
+    pub display_recap: Option<(u64, bool)>,
 }
 
 impl Game {
@@ -489,6 +492,7 @@ impl Game {
             starting_teams: [false; TEAMS.len()],
             display_pairings: Vec::new(),
             display_muted: None,
+            display_recap: None,
         }
     }
 
