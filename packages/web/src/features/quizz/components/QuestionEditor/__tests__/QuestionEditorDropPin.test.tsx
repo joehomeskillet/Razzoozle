@@ -66,6 +66,7 @@ const question = (extra: Partial<Question>): Question => ({
   ...extra,
 })
 const field = (key: string) => find((p) => p["data-testid"] === `droppin-${key}-0`)
+// The fields show percent. Typing "80" stores 0.8.
 const type = (key: string, value: string) =>
   perform(() => field(key).onChange({ target: { value } }))
 
@@ -81,19 +82,19 @@ describe("drop-pin number fields", () => {
     expect(editor.currentQuestion.hotspots).toEqual([zone])
 
     perform(() => field("x").onBlur())
-    expect(field("x").value).toBe(0.2)
+    expect(field("x").value).toBe("20")
   })
 
   it("refuses a value that would leave the picture and names the range", () => {
     mountEditor(<QuestionEditorDropPin />, [question({ hotspots: [zone] })])
 
-    type("x", "0.95")
-    expect(field("x").value).toBe("0.95")
+    type("x", "95")
+    expect(field("x").value).toBe("95")
     expect(field("x")["aria-invalid"]).toBe(true)
     expect(findAll((p) => p.role === "alert")).toHaveLength(1)
     expect(editor.currentQuestion.hotspots).toEqual([zone])
 
-    type("x", "0.8")
+    type("x", "80")
     expect(field("x")["aria-invalid"]).toBeUndefined()
     expect(findAll((p) => p.role === "alert")).toHaveLength(0)
     expect(editor.currentQuestion.hotspots?.[0]?.x).toBe(0.8)
@@ -103,7 +104,7 @@ describe("drop-pin number fields", () => {
     mountEditor(<QuestionEditorDropPin />, [question({})])
     expect(editor.currentQuestion.hotspots).toBeUndefined()
 
-    type("x", "0.1")
+    type("x", "10")
     expect(editor.currentQuestion.hotspots).toEqual([
       { x: 0.1, y: 0.25, w: 0.25, h: 0.25 },
     ])
@@ -123,17 +124,17 @@ describe("drop-pin keyboard draft", () => {
     mountEditor(<QuestionEditorDropPin />, [question({ hotspots: [zone] })])
 
     press("ArrowRight")
-    expect(field("x").value).toBe(0.21)
+    expect(field("x").value).toBe("21")
     click(find((p) => p["data-testid"] === "droppin-add-zone"))
     expect(editor.currentQuestion.hotspots).toHaveLength(2)
     expect(editor.currentQuestion.hotspots?.[0]).toEqual(zone)
-    expect(field("x").value).toBe(0.21)
+    expect(field("x").value).toBe("21")
 
-    type("h", "0.3")
+    type("h", "30")
     expect(editor.currentQuestion.hotspots?.[0]).toEqual({ ...zone, h: 0.3 })
 
     press("Escape")
-    expect(field("x").value).toBe(0.2)
+    expect(field("x").value).toBe("20")
     expect(editor.currentQuestion.hotspots?.[0]).toEqual({ ...zone, h: 0.3 })
   })
 
@@ -173,11 +174,11 @@ describe("drop-pin pointer drag", () => {
     move(460, 250)
     up(460, 250)
     expect(editor.currentQuestion.hotspots).toEqual([{ ...zone, h: 0.3 }])
-    expect(field("x").value).toBe(0.21)
+    expect(field("x").value).toBe("21")
 
     press("Escape")
-    expect(field("x").value).toBe(0.2)
-    expect(field("h").value).toBe(0.3)
+    expect(field("x").value).toBe("20")
+    expect(field("h").value).toBe("30")
     expect(editor.currentQuestion.hotspots).toEqual([{ ...zone, h: 0.3 }])
   })
 
@@ -201,9 +202,9 @@ describe("drop-pin pointer drag", () => {
 
     down(id, x, y)
     move(x + 20, y)
-    expect(field(id.endsWith("move") ? "x" : "w").value).toBe(0.3)
+    expect(field(id.endsWith("move") ? "x" : "w").value).toBe("30")
     move(700, y)
-    expect([field("x").value, field("w").value]).toEqual([0.2, 0.2])
+    expect([field("x").value, field("w").value]).toEqual(["20", "20"])
     up(700, y)
     expect(editor.currentQuestion.hotspots).toEqual([zone])
 

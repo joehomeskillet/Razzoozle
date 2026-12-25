@@ -278,7 +278,12 @@
     "dropZonesTitle": "Eliminare le zone?",
     "dropZonesDescription": "Queste zone si trovano nel margine accanto all'immagine e verranno eliminate:",
     "dropZonesConfirm": "Cambia ed elimina",
-    "outOfRange": "{{field}} non è stato applicato. Consentito: da {{min}} a {{max}}."
+    "outOfRange": "{{field}} non è stato applicato. Consentito: da {{min}} a {{max}}.",
+    "left": "Sinistra",
+    "top": "Alto",
+    "width": "Larghezza",
+    "height": "Altezza",
+    "percent": "{{value}} %"
   },
   "typeCategory": {
     "basic": "Scelta",
@@ -339,5 +344,9 @@
     "toleranceRequired": "Serve una tolleranza.",
     "toleranceNonNegative": "La tolleranza deve essere 0 o maggiore.",
     "decimalsRange": "Decimali da 0 a 6."
+  },
+  "preview": {
+    "zoneCount_one": "{{count}} zona",
+    "zoneCount_other": "{{count}} zone"
   }
 }

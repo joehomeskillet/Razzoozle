@@ -278,7 +278,12 @@
     "dropZonesTitle": "Delete target zones?",
     "dropZonesDescription": "These zones lie beside the picture and will be deleted:",
     "dropZonesConfirm": "Switch and delete",
-    "outOfRange": "{{field}} was not applied. Allowed: {{min}} to {{max}}."
+    "outOfRange": "{{field}} was not applied. Allowed: {{min}} to {{max}}.",
+    "left": "Left",
+    "top": "Top",
+    "width": "Width",
+    "height": "Height",
+    "percent": "{{value}}%"
   },
   "typeCategory": {
     "basic": "Choice",
@@ -339,5 +344,9 @@
     "toleranceRequired": "A tolerance is required.",
     "toleranceNonNegative": "Tolerance must be 0 or greater.",
     "decimalsRange": "Decimal places from 0 to 6."
+  },
+  "preview": {
+    "zoneCount_one": "{{count}} zone",
+    "zoneCount_other": "{{count}} zones"
   }
 }
