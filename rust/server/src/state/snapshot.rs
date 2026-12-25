@@ -2,6 +2,7 @@ use crate::socket::lifecycle::PendingGameResult;
 use crate::state::{Game, GameRegistry, PlayerItemInventory, PyramidSpawnState};
 use razzoozle_engine::state::GamePhase;
 use razzoozle_protocol::experience::FinalResultsProjection;
+use razzoozle_protocol::status::ScoringMode;
 use serde::Deserialize;
 use std::fs;
 use std::io::Write;
@@ -35,7 +36,8 @@ use tracing::{info, warn};
 //     v1–v12 omit → None (no shuffle, natural question order).
 // v14: Durable pending results, including results for games removed from the registry.
 // v15: Independent result IDs. v14 pending writes receive a fresh ID on restore.
-const SNAPSHOT_VERSION: u32 = 15;
+// v16: Persist answer randomization. Older snapshots default to false.
+const SNAPSHOT_VERSION: u32 = 16;
 
 /// Get the snapshot directory path. Uses CONFIG_PATH env var or falls back to relative path.
 pub fn snapshot_dir() -> PathBuf {
@@ -241,8 +243,9 @@ pub fn game_to_snapshot(game: &Game) -> serde_json::Value {
         "shuffledQuestionIndices": &game.shuffled_question_indices,
         "snapshotInstanceId": &game.snapshot_instance_id,
     });
-    // Last status the displays received, for late display joins. Set separately:
-    // the json! literal above is at the macro recursion limit.
+    // Set these separately: the json! literal above is at the macro recursion limit.
+    snapshot["randomizeAnswers"] = serde_json::Value::Bool(game.engine.randomize_answers);
+    // Last status the displays received, for late display joins.
     if let Some((status, data)) = &game.last_display_status {
         snapshot["lastDisplayStatus"] = serde_json::json!({ "name": status, "data": data });
     }
@@ -666,6 +669,14 @@ fn game_from_snapshot_with_version(
             experience_mode: None,
             team_assignment: Default::default(),
         });
+    if selected_modes.scoring_mode.as_deref() == Some("accuracy") {
+        engine.set_scoring_mode(ScoringMode::Accuracy);
+    }
+    engine.set_randomize_answers(
+        snap.get("randomizeAnswers")
+            .and_then(|value| value.as_bool())
+            .unwrap_or_default(),
+    );
 
     // W1-1 Fix: Restore in-flight answers with backward compatibility
     if let Some(answers_array) = snap.get("currentAnswers").and_then(|v| v.as_array()) {
@@ -1092,7 +1103,11 @@ pub(crate) async fn save_snapshot(
 }
 
 pub(crate) async fn save_finale_snapshot(registry: &RwLock<GameRegistry>) -> Result<(), String> {
-    save_snapshot_impl(registry, true).await.map(|_| ())
+    let pending = save_snapshot_impl(registry, true).await?;
+    if !pending.is_empty() {
+        registry.read().await.finale_snapshot_saved.notify_one();
+    }
+    Ok(())
 }
 
 async fn save_snapshot_impl(
@@ -1136,6 +1151,8 @@ async fn save_snapshot_impl(
     };
     drop(registry);
 
+    // Periodic checkpoints must preserve the durability of an unconfirmed result.
+    let durable = durable || !pending_results.is_empty();
     let file = snapshot_file();
     // A finale may time out while the disk is busy. The writer keeps its guard
     // until the blocking operation ends, even when the caller has stopped waiting.
@@ -1819,10 +1836,10 @@ mod tests {
         );
     }
 
-    /// R4: v15 checkpoints independent result IDs alongside the game registry.
+    /// v16 adds answer randomization to the v15 result and game checkpoint.
     #[test]
     fn test_snapshot_version() {
-        assert_eq!(SNAPSHOT_VERSION, 15);
+        assert_eq!(SNAPSHOT_VERSION, 16);
     }
 
     fn restore_single_game_from_envelope(envelope: &serde_json::Value) -> Game {
@@ -2323,6 +2340,7 @@ mod tests {
                     rank: 1,
                 }],
                 team_standings: None,
+                winner_team_ids: Some(vec!["blue".into()]),
             });
             game.experience_revision
                 .store(37, std::sync::atomic::Ordering::Relaxed);

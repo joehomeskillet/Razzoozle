@@ -1,6 +1,6 @@
 import clsx from "clsx"
 import { AlertTriangle } from "lucide-react"
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useId, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 import type { EmojiPinSetEntry } from "@razzoozle/common/types/game/socket"
 import { fetchWithAuth } from "@razzoozle/web/lib/api"
@@ -28,9 +28,16 @@ const EmojiPinInput = ({ value, onChange, error, disabled = false }: Props) => {
   const [loading, setLoading] = useState(true)
   const [activeSlot, setActiveSlot] = useState<number | null>(null)
   const [searchQuery, setSearchQuery] = useState("")
+  const [activeOption, setActiveOption] = useState<number | null>(null)
+  const listId = useId()
   const slotRefs = useRef<Array<HTMLDivElement | null>>([])
   const searchInputRef = useRef<HTMLInputElement | null>(null)
   const pickerRef = useRef<HTMLDivElement | null>(null)
+  const listRef = useRef<HTMLDivElement | null>(null)
+
+  useEffect(() => {
+    if (activeSlot !== null) searchInputRef.current?.focus()
+  }, [activeSlot])
 
   // Fetch emoji set from server
   useEffect(() => {
@@ -68,28 +75,26 @@ const EmojiPinInput = ({ value, onChange, error, disabled = false }: Props) => {
       emoji.includes(trimmedQuery.toLowerCase()),
     )
 
-  const handleSlotClick = (index: number) => {
+  const handleSlotClick = (index: number, query = "") => {
     if (disabled) return
     setActiveSlot(index)
-    setSearchQuery("")
-    setTimeout(() => searchInputRef.current?.focus(), 0)
+    setSearchQuery(query)
+    setActiveOption(null)
+    searchInputRef.current?.focus()
   }
 
   const handleEmojiSelect = (emoji: string) => {
-    if (activeSlot === null) return
+    if (disabled || activeSlot === null) return
     const next = [...value]
     next[activeSlot] = emoji
     onChange(next)
 
     // Advance to next empty slot or close picker
     const nextEmptySlot = next.findIndex((e, i) => !e && i > activeSlot)
-    if (nextEmptySlot !== -1) {
-      setActiveSlot(nextEmptySlot)
-      setSearchQuery("")
-    } else {
-      setActiveSlot(null)
-      setSearchQuery("")
-    }
+    setActiveSlot(nextEmptySlot === -1 ? null : nextEmptySlot)
+    setSearchQuery("")
+    setActiveOption(null)
+    if (nextEmptySlot === -1) slotRefs.current[activeSlot]?.focus()
   }
 
   const handleSlotKeyDown =
@@ -154,9 +159,7 @@ const EmojiPinInput = ({ value, onChange, error, disabled = false }: Props) => {
       // Any printable character opens picker and starts search
       if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
         e.preventDefault()
-        setActiveSlot(index)
-        setSearchQuery(e.key)
-        setTimeout(() => searchInputRef.current?.focus(), 0)
+        handleSlotClick(index, e.key)
       }
     }
 
@@ -165,55 +168,27 @@ const EmojiPinInput = ({ value, onChange, error, disabled = false }: Props) => {
       e.preventDefault()
       setActiveSlot(null)
       setSearchQuery("")
+      setActiveOption(null)
       slotRefs.current[activeSlot ?? 0]?.focus()
       return
     }
 
-    if (e.key === "ArrowDown") {
+    if ((e.key === "ArrowDown" || e.key === "ArrowUp") && filteredEmoji.length) {
       e.preventDefault()
-      // Focus first option in picker list
-      const firstOption = pickerRef.current?.querySelector("[role='option']")
-      ;(firstOption as HTMLDivElement)?.focus()
+      const last = filteredEmoji.length - 1
+      const next = e.key === "ArrowDown"
+        ? Math.min((activeOption ?? -1) + 1, last)
+        : Math.max((activeOption ?? last + 1) - 1, 0)
+      setActiveOption(next)
+      listRef.current?.children[next]?.scrollIntoView?.({ block: "nearest" })
       return
     }
 
     if (e.key === "Enter" && filteredEmoji.length > 0) {
       e.preventDefault()
-      handleEmojiSelect(filteredEmoji[0].emoji)
+      handleEmojiSelect((filteredEmoji[activeOption ?? 0] ?? filteredEmoji[0]).emoji)
     }
   }
-
-  const handlePickerOptionKeyDown =
-    (emoji: string) => (e: React.KeyboardEvent<HTMLDivElement>) => {
-      if (e.key === "Enter" || e.key === " ") {
-        e.preventDefault()
-        handleEmojiSelect(emoji)
-        return
-      }
-
-      if (e.key === "Escape") {
-        e.preventDefault()
-        setActiveSlot(null)
-        setSearchQuery("")
-        slotRefs.current[activeSlot ?? 0]?.focus()
-        return
-      }
-
-      if (e.key === "ArrowDown") {
-        e.preventDefault()
-        const currentOption = e.currentTarget
-        const nextOption = currentOption.nextElementSibling as HTMLDivElement
-        nextOption?.focus()
-        return
-      }
-
-      if (e.key === "ArrowUp") {
-        e.preventDefault()
-        const currentOption = e.currentTarget
-        const prevOption = currentOption.previousElementSibling as HTMLDivElement
-        prevOption?.focus()
-      }
-    }
 
   const handlePaste = (e: React.ClipboardEvent<HTMLDivElement>) => {
     if (disabled) return
@@ -242,9 +217,10 @@ const EmojiPinInput = ({ value, onChange, error, disabled = false }: Props) => {
     }
 
     if (activeSlot !== null) {
-      document.addEventListener("mousedown", handleClickOutside)
+      // Close after the click so controls below the picker stay under the pointer.
+      document.addEventListener("click", handleClickOutside)
       return () => {
-        document.removeEventListener("mousedown", handleClickOutside)
+        document.removeEventListener("click", handleClickOutside)
       }
     }
   }, [activeSlot])
@@ -254,7 +230,7 @@ const EmojiPinInput = ({ value, onChange, error, disabled = false }: Props) => {
       {/* Label */}
       <label
         htmlFor="emoji-pin-1"
-        className="mb-3 block text-sm font-semibold text-[var(--game-fg)]"
+        className="mb-3 block text-sm font-semibold text-field-ink"
       >
         {t("game:emojiPin.label")}
       </label>
@@ -273,8 +249,9 @@ const EmojiPinInput = ({ value, onChange, error, disabled = false }: Props) => {
               slotRefs.current[i] = el
             }}
             id={`emoji-pin-${i + 1}`}
-            tabIndex={0}
+            tabIndex={disabled ? -1 : 0}
             role="button"
+            aria-disabled={disabled}
             aria-pressed={activeSlot === i}
             aria-label={t("game:emojiPin.slotAria", {
               slot: i + 1,
@@ -311,60 +288,63 @@ const EmojiPinInput = ({ value, onChange, error, disabled = false }: Props) => {
         ))}
       </div>
 
-      {/* Picker popover */}
+      {/* Keep the picker in the scrollable form so it cannot cover the submit button. */}
       {activeSlot !== null && (
         <div
           ref={pickerRef}
-          className="absolute z-50 mt-2 w-80 rounded-[var(--radius-theme)] border border-[var(--border-hairline)] bg-[var(--surface)] shadow-[var(--shadow-flat)]"
-          role="combobox"
-          aria-label={t("game:emojiPin.pickerLabel")}
-          aria-expanded={activeSlot !== null}
+          className="mt-2 w-full rounded-2xl border border-hairline bg-surface shadow-sm"
         >
           {/* Search input */}
-          <div className="border-b border-[var(--border-hairline)] p-3">
+          <div className="border-b border-hairline p-3">
             <input
               ref={searchInputRef}
               type="text"
+              role="combobox"
+              aria-label={t("game:emojiPin.pickerLabel")}
+              aria-expanded={true}
+              aria-controls={listId}
+              aria-autocomplete="list"
+              aria-activedescendant={activeOption !== null && filteredEmoji[activeOption] ? `${listId}-${activeOption}` : undefined}
               placeholder={t("game:emojiPin.searchPlaceholder")}
               value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
+              disabled={disabled}
+              onChange={(e) => {
+                setSearchQuery(e.target.value)
+                setActiveOption(null)
+              }}
               onKeyDown={handleSearchKeyDown}
-              className="min-h-11 w-full rounded-lg border border-[var(--border-hairline)] bg-[var(--surface)] px-3 py-2 text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              className="min-h-11 w-full rounded-lg border border-hairline bg-surface px-3 py-2 text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
               autoComplete="off"
             />
           </div>
 
           {/* Emoji list */}
-          <div className="max-h-64 overflow-y-auto">
-            {loading ? (
-              <div className="px-4 py-6 text-center text-sm text-[var(--ink-muted)]">
-                {t("game:emojiPin.loading")}
+          <div ref={listRef} id={listId} role="listbox" aria-label={t("game:emojiPin.pickerLabel")} className="max-h-64 overflow-y-auto">
+            {filteredEmoji.map((entry, index) => (
+              <div
+                key={entry.emoji}
+                id={`${listId}-${index}`}
+                role="option"
+                tabIndex={-1}
+                aria-selected={activeOption === index}
+                aria-posinset={index + 1}
+                aria-setsize={filteredEmoji.length}
+                onClick={() => handleEmojiSelect(entry.emoji)}
+                className={clsx(
+                  "flex min-h-11 cursor-pointer items-center gap-3 px-4 py-2 hover:bg-surface-3",
+                  activeOption === index && "bg-surface-3",
+                )}
+              >
+                <span aria-hidden="true" className="text-2xl">{entry.emoji}</span>
+                <span className="text-sm text-ink-muted">{entry.name}</span>
               </div>
-            ) : filteredEmoji.length > 0 ? (
-              filteredEmoji.map((entry) => (
-                <div
-                  key={entry.emoji}
-                  role="option"
-                  tabIndex={0}
-                  onClick={() => handleEmojiSelect(entry.emoji)}
-                  onKeyDown={handlePickerOptionKeyDown(entry.emoji)}
-                  className={clsx(
-                    "flex min-h-11 cursor-pointer items-center gap-3 px-4 py-2 hover:bg-[var(--surface-3)]",
-                    "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]",
-                  )}
-                >
-                  <span className="text-2xl">{entry.emoji}</span>
-                  <span className="text-sm text-[var(--ink-muted)]">
-                    {entry.name}
-                  </span>
-                </div>
-              ))
-            ) : (
-              <div className="px-4 py-6 text-center text-sm text-[var(--ink-muted)]">
-                {t("game:emojiPin.noResults")}
-              </div>
-            )}
+            ))}
           </div>
+          {(loading || filteredEmoji.length === 0) && (
+            <div role="status" className="px-4 py-6 text-center text-sm text-ink-muted">
+              {t(loading ? "game:emojiPin.loading" : "game:emojiPin.noResults")}
+            </div>
+          )}
         </div>
       )}
 

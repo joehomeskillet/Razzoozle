@@ -257,7 +257,7 @@ const DisplayPlayPage = () => {
   // PIN_JOIN already claims the display role and replays the snapshot.
   const { status, experienceTransition } = useManagerGameSession(
     pin ? undefined : gameId,
-    { reconnectIfConnected: true },
+    { reconnectIfConnected: true, shownGameId: gameId },
   )
 
   const cached = heldStatus.current

@@ -22,7 +22,7 @@
 use crate::socket::lifecycle::flower_battle_emit::{self, is_flower_battle};
 use crate::socket::lifecycle::pyramid_items_emit::emit_pyramid_player_statuses;
 use crate::socket::manager::game_flow::{deep_sea_display, flower_battle_display, pyramid_display};
-use crate::state::{get_now_ms, Game};
+use crate::state::{get_now_ms, socket_role, Game};
 use razzoozle_engine::state::GamePhase;
 use razzoozle_protocol::constants;
 use razzoozle_protocol::experience::{
@@ -203,7 +203,10 @@ fn post_reveal_resolution_allowed(game: &Game) -> bool {
     true
 }
 
-fn project_final_results(finished: &FinishedData) -> FinalResultsProjection {
+fn project_final_results(
+    finished: &FinishedData,
+    winner_team_ids: Option<Vec<String>>,
+) -> FinalResultsProjection {
     FinalResultsProjection {
         player_rank: finished.rank,
         display_results: finished
@@ -217,6 +220,7 @@ fn project_final_results(finished: &FinishedData) -> FinalResultsProjection {
             })
             .collect(),
         team_standings: finished.team_standings.clone(),
+        winner_team_ids,
     }
 }
 
@@ -229,7 +233,10 @@ fn cache_final_results(game: &mut Game) {
     let Some(GameStatus::Finished(finished)) = game.last_manager_game_status() else {
         return;
     };
-    game.final_results_projection = Some(project_final_results(&finished));
+    game.final_results_projection = Some(project_final_results(
+        &finished,
+        game.flower_battle_winner_team_ids.clone(),
+    ));
     game.terminal_view = Some(TerminalViewKind::FinalResults);
 }
 
@@ -302,6 +309,7 @@ pub(crate) fn build_player_finale_replay(
     if let Some(result) = private_result {
         projection.display_results = vec![result];
         projection.team_standings = None;
+        projection.winner_team_ids = None;
         match &mut transition.payload {
             ExperiencePayload::Classic => {}
             ExperiencePayload::Pyramid(payload) => payload.team_steps.clear(),
@@ -767,6 +775,15 @@ fn emit_reconnect_event<T: serde::Serialize>(socket: &SocketRef, event: &str, pa
     }
 }
 
+pub(crate) fn classic_display_snapshot(game: &Game) -> serde_json::Value {
+    let (name, mut data) = game.display_join_status();
+    if name == "SHOW_ROOM" {
+        // A lobby can mount after the separate player-count event arrives.
+        data["totalPlayers"] = serde_json::json!(game.players.len());
+    }
+    serde_json::json!({ "name": name, "data": data })
+}
+
 /// Complete an authorized manager/display reconnect under one Game guard.
 ///
 /// Manager slot update, room membership, SUCCESS_RECONNECT, player count, and
@@ -792,7 +809,20 @@ pub fn complete_manager_reconnect(
 ) {
     let mut game = game_ref.lock().unwrap();
     let game_id = game.game_id.clone();
-    if claim_manager {
+    let paired_display =
+        socket_role::role_of(&socket.id.to_string()) == Some(socket_role::VerifiedRole::Display);
+    // A browser may also carry a host session or kiosk token. Its display
+    // pairing still bounds the replay and may have changed during auth.
+    let _pairing = if paired_display {
+        let Some(pairing) = super::display::lock_display_pairing(socket, &game_id) else {
+            return;
+        };
+        Some(pairing)
+    } else {
+        None
+    };
+    let authoritative_status_allowed = authoritative_status_allowed && !paired_display;
+    if claim_manager && authoritative_status_allowed {
         game.manager_socket_id = socket.id.to_string();
     }
 
@@ -805,16 +835,16 @@ pub fn complete_manager_reconnect(
         let (name, data) = game.manager_reconnect_status();
         serde_json::json!({ "name": name, "data": data })
     } else if !status_must_exclude_display_room(game.selected_modes.experience_mode) {
-        // Keep the Classic display projection renderable after a PIN join.
-        let (name, mut data) = game.display_join_status();
-        if name == "SHOW_ROOM" {
-            data["totalPlayers"] = serde_json::json!(game.players.len());
-        }
-        serde_json::json!({ "name": name, "data": data })
+        classic_display_snapshot(&game)
     } else {
         // Experience displays get their content-free game:experience replay.
         let (name, _) = game.manager_reconnect_status();
         serde_json::json!({ "name": name })
+    };
+    let players = if authoritative_status_allowed {
+        game.players.as_slice()
+    } else {
+        &[]
     };
     let success_payload = serde_json::json!({
         "gameId": game_id,
@@ -823,7 +853,7 @@ pub fn complete_manager_reconnect(
             "total": game.engine.quiz.questions.len(),
         },
         "status": status,
-        "players": game.players,
+        "players": players,
     });
     emit_reconnect_event(
         socket,
@@ -2525,6 +2555,36 @@ pub(crate) mod tests {
         assert_eq!(gold["growthStage"], 10);
         assert_eq!(gold["sunPoints"], 17);
 
+        server.abort();
+    }
+
+    #[tokio::test]
+    async fn satellite_classic_lobby_reconnect_sends_pin_and_count_without_roster() {
+        let (client, _io, socket, server) = PollingSocketClient::connect().await;
+        let mut game = flower_game(GamePhase::ShowRoom);
+        game.selected_modes.experience_mode = Some(ExperienceMode::Classic);
+        let mut player = final_result_player("Alice", 0, None);
+        player.client_id = "private-client-id".into();
+        player.identifier_hash = Some("private-identifier-hash".into());
+        game.players.push(player);
+        let game_ref = Arc::new(Mutex::new(game));
+
+        complete_manager_reconnect(&socket, &game_ref, false, false);
+
+        let events = client.poll_events().await;
+        let success = events
+            .iter()
+            .find(|(event, _)| event == constants::manager::SUCCESS_RECONNECT)
+            .map(|(_, payload)| payload)
+            .expect("successReconnect event");
+        assert_eq!(
+            success["status"],
+            serde_json::json!({
+                "name": "SHOW_ROOM",
+                "data": { "text": "game:waitingForPlayers", "inviteCode": "INV", "teamMode": null, "totalPlayers": 1 }
+            })
+        );
+        assert_eq!(success["players"], serde_json::json!([]));
         server.abort();
     }
 

@@ -67,6 +67,9 @@ jobs:
       - name: Build web package (blocking)
         run: corepack pnpm --filter @razzoozle/web run build
 
+      - name: Check web bundle budget (blocking)
+        run: corepack pnpm bundle:budget --no-build
+
       - name: Lint (warn-only)
         continue-on-error: true
         run: corepack pnpm lint

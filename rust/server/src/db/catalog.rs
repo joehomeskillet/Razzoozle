@@ -1,4 +1,4 @@
-use sqlx::PgPool;
+use sqlx::{PgConnection, PgPool};
 
 /// Build the readable part of an id: ASCII only (`safe_id` domain), umlauts
 /// spelled out, accents dropped, at most `max_len` characters. Text without any
@@ -34,6 +34,7 @@ fn catalog_error(key: &str, error: sqlx::Error) -> String {
 
 /// Update a submission with a partial patch.
 /// Only updates fields that are present in the patch (status, rejectionReason, category, question).
+#[cfg(test)]
 pub async fn insert_catalog_entry(
     pool: &Option<PgPool>,
     question: &serde_json::Value,
@@ -66,7 +67,21 @@ pub async fn insert_catalog_entry_with_tags(
         Some(p) => p,
         None => return Err("errors:catalog.saveFailed".to_string()),
     };
+    let mut connection = pool
+        .acquire()
+        .await
+        .map_err(|e| catalog_error("errors:catalog.saveFailed", e))?;
+    insert_catalog_entry_on(&mut connection, question, source, tags, added_at, owner_id).await
+}
 
+pub(super) async fn insert_catalog_entry_on(
+    connection: &mut PgConnection,
+    question: &serde_json::Value,
+    source: &str,
+    tags: &serde_json::Value,
+    added_at: chrono::DateTime<chrono::Utc>,
+    owner_id: Option<i64>,
+) -> Result<String, String> {
     // Extract the question text to derive the id
     let question_text = question
         .get("question")
@@ -84,7 +99,7 @@ pub async fn insert_catalog_entry_with_tags(
         let existing: Option<(String,)> =
             sqlx::query_as("SELECT id FROM catalog_entries WHERE id = $1")
                 .bind(&id)
-                .fetch_optional(pool)
+                .fetch_optional(&mut *connection)
                 .await
                 .ok()
                 .flatten();
@@ -108,7 +123,7 @@ pub async fn insert_catalog_entry_with_tags(
     .bind(source)
     .bind(added_at)
     .bind(owner_id)
-    .execute(pool)
+    .execute(connection)
     .await
     .map(|_| id)
     .map_err(|e| catalog_error("errors:catalog.saveFailed", e))

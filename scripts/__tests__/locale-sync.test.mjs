@@ -172,6 +172,37 @@ test("apply is idempotent (applying twice yields the same file bytes)", (t) => {
   assert.equal(afterSecond, afterFirst, "second apply must not change the file");
 });
 
+test("check wants the bare key only where a plural form is missing", (t) => {
+  const { root, cliPath, localesDir } = makeTempRepoCopy();
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+
+  const plurals = { n_one: "1", n_other: "2" };
+  const setDe = (forms) => {
+    const obj = readNsJson(localesDir, "de", "game");
+    writeNsJson(localesDir, "de", "game", { ...obj, pluralProbe: forms });
+  };
+  for (const locale of ["en", "es", "fr", "it", "zh"]) {
+    const obj = readNsJson(localesDir, locale, "game");
+    writeNsJson(localesDir, locale, "game", {
+      ...obj,
+      // Spanish has a third category ("many") and must keep the bare key.
+      pluralProbe: locale === "es" ? plurals : { ...plurals, n: "0" },
+    });
+  }
+
+  setDe(plurals);
+  const complete = runCli(cliPath, ["check"]);
+  assert.equal(complete.status, 0, complete.stderr);
+  assert.doesNotMatch(complete.stdout, /\[de\].*pluralProbe/);
+  assert.match(complete.stdout, /game \[es\] missing: pluralProbe\.n$/m);
+
+  setDe({ n_other: "2" });
+  assert.match(
+    runCli(cliPath, ["check"]).stdout,
+    /game \[de\] missing: pluralProbe\.n, pluralProbe\.n_one$/m,
+  );
+});
+
 test("real locale files are never touched by this test suite", () => {
   // Sanity guard: the tests above only ever operate on tmpdir copies.
   // This assertion documents that REAL_LOCALES_DIR is read here (to build

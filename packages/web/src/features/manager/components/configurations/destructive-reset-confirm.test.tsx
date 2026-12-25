@@ -29,6 +29,9 @@ interface RenderState {
 
 const mocks = vi.hoisted(() => ({
   emit: vi.fn(),
+  emitWithAck: vi.fn(),
+  toastSuccess: vi.fn(),
+  toastError: vi.fn(),
   setTheme: vi.fn(),
   theme: {
     customCssEnabled: false,
@@ -93,7 +96,7 @@ vi.mock("react-i18next", () => ({
 }))
 
 vi.mock("react-hot-toast", () => ({
-  default: { success: () => undefined, error: () => undefined },
+  default: { success: mocks.toastSuccess, error: mocks.toastError },
 }))
 
 vi.mock("motion/react", () => ({
@@ -102,7 +105,13 @@ vi.mock("motion/react", () => ({
 }))
 
 vi.mock("@razzoozle/web/features/game/contexts/socket-context", () => ({
-  useSocket: () => ({ socket: { emit: mocks.emit } }),
+  useSocket: () => ({
+    socket: {
+      connected: true,
+      emit: mocks.emit,
+      timeout: () => ({ emitWithAck: mocks.emitWithAck }),
+    },
+  }),
   useEvent: () => undefined,
 }))
 
@@ -179,6 +188,9 @@ function click(onClick: ((event: MouseEvent<HTMLButtonElement>) => void) | undef
 describe("destructive resets wait for AlertDialog", () => {
   beforeEach(() => {
     mocks.emit.mockClear()
+    mocks.emitWithAck.mockReset().mockResolvedValue(true)
+    mocks.toastSuccess.mockClear()
+    mocks.toastError.mockClear()
     mocks.setTheme.mockClear()
     mocks.achievements = []
   })
@@ -217,12 +229,44 @@ describe("destructive resets wait for AlertDialog", () => {
     expect(mocks.emit).not.toHaveBeenCalled()
 
     dialog.onConfirm()
-    expect(mocks.emit).toHaveBeenCalledTimes(1)
-    expect(mocks.emit).toHaveBeenCalledWith(
+    expect(mocks.emitWithAck).toHaveBeenCalledTimes(1)
+    expect(mocks.emitWithAck).toHaveBeenCalledWith(
       EVENTS.MANAGER.SET_ACHIEVEMENTS_CONFIG,
       expect.objectContaining({ config: expect.any(Object) }),
     )
   })
+
+  it.each([true, false, new Error("socket has been disconnected")])(
+    "reports achievement reset success only for its successful acknowledgement (%s)",
+    async (reply) => {
+      let settle!: () => void
+      mocks.emitWithAck.mockReturnValue(new Promise((resolve, reject) => {
+        settle = () => reply instanceof Error ? reject(reply) : resolve(reply)
+      }))
+      const render = mount(() => ConfigAchievements())
+      propsOf(render(), ActionFooterCompact).actions
+        .find((action) => action.key === "achievements-reset")?.onClick()
+      propsOf(render(), AlertDialog).onConfirm()
+
+      expect(mocks.toastSuccess).not.toHaveBeenCalled()
+      expect(mocks.emitWithAck).toHaveBeenCalledWith(
+        EVENTS.MANAGER.SET_ACHIEVEMENTS_CONFIG,
+        expect.objectContaining({ config: expect.any(Object) }),
+      )
+      expect(propsOf(render(), ActionFooterCompact).actions.find(
+        (action) => action.key === "achievements-reset",
+      )?.disabled).toBe(true)
+
+      settle()
+      await Promise.resolve()
+      await Promise.resolve()
+      expect(mocks.toastSuccess).toHaveBeenCalledTimes(reply === true ? 1 : 0)
+      expect(mocks.toastError).toHaveBeenCalledTimes(reply === true ? 0 : 1)
+      expect(propsOf(render(), ActionFooterCompact).actions.find(
+        (action) => action.key === "achievements-reset",
+      )?.disabled).toBe(false)
+    },
+  )
 
   it("resets thresholds and activation while preserving achievement copy and bonuses", () => {
     mocks.achievements = [
@@ -248,7 +292,7 @@ describe("destructive resets wait for AlertDialog", () => {
       (item) => item.title === "manager:achievementsConfig.resetTitle",
     ).onConfirm()
 
-    const sent = mocks.emit.mock.calls[0]?.[1] as unknown
+    const sent = mocks.emitWithAck.mock.calls[0]?.[1] as unknown
     const wire = JSON.parse(JSON.stringify(sent)) as {
       config: Record<
         string,

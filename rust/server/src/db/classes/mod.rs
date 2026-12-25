@@ -487,18 +487,40 @@ pub enum BirthdatePatch {
     Set(chrono::NaiveDate),
 }
 
+fn student_name_parts<'a>(
+    old_display_name: &'a str,
+    old_first_name: Option<&'a str>,
+    old_last_name: Option<&'a str>,
+    first_name: Option<&'a str>,
+    last_name: Option<&'a str>,
+) -> (&'a str, Option<&'a str>) {
+    let (old_first, old_last) = match old_first_name.filter(|name| !name.is_empty()) {
+        Some(first) => (first, old_last_name),
+        None => {
+            let (first, last) = old_display_name
+                .split_once(' ')
+                .unwrap_or((old_display_name, ""));
+            let last = last.trim();
+            (first, old_last_name.or((!last.is_empty()).then_some(last)))
+        }
+    };
+    let first = first_name.map(str::trim).unwrap_or(old_first);
+    let last = match last_name.map(str::trim) {
+        Some("") => None,
+        Some(name) => Some(name),
+        None => old_last,
+    };
+    (first, last)
+}
+
 /// Update a student's display name and log to audit table.
 /// Each of `display_name_opt`, `first_name_opt`, `last_name_opt` is
 /// independently optional — `None` means "not touched by this update".
-/// `last_name` is gated on whether `last_name_opt` itself was passed, not
-/// on `first_name_opt` (previously a caller sending only a new first name
-/// silently wiped last_name to NULL). `last_name_opt = Some("")` still means
-/// "explicitly clear the last name" (same convention as `create_student`).
+/// `last_name_opt = Some("")` explicitly clears the last name.
 /// `birthdate` uses [`BirthdatePatch`]: `Keep` is unchanged, `Clear` writes
 /// NULL (a plain NULL bind cannot, because the old COALESCE kept the column).
-/// `display_name` is recomputed from the FINAL first/last name whenever the
-/// caller does not supply an explicit `display_name_opt` override, so it can
-/// never go stale relative to the columns it summarizes.
+/// A first or last name patch recomputes `display_name` from the final names
+/// unless the caller supplies an explicit override.
 /// Returns the persisted student details, or None if missing or not owned.
 pub async fn update_student(
     pool: &Option<PgPool>,
@@ -542,34 +564,23 @@ pub async fn update_student(
         }
     };
 
-    // last_name_opt: None = untouched (keep DB value); Some("") = explicit
-    // clear to NULL; Some(l) = new trimmed value. `last_name_provided` is the
-    // actual SQL gate — independent of first_name_opt.
-    let last_name_provided = last_name_opt.is_some();
-    let final_last: Option<String> = match last_name_opt {
-        Some(l) if l.trim().is_empty() => None,
-        Some(l) => Some(l.trim().to_string()),
-        None => old_last_name.clone(),
+    // The legacy class:addStudent path can leave the first and last name columns empty.
+    let updated_names = (first_name_opt.is_some() || last_name_opt.is_some()).then(|| {
+        student_name_parts(
+            &old_display_name,
+            old_first_name.as_deref(),
+            old_last_name.as_deref(),
+            first_name_opt,
+            last_name_opt,
+        )
+    });
+    let display_name = match (display_name_opt, updated_names) {
+        (Some(name), _) => name.to_string(),
+        (None, Some((first, Some(last)))) if !last.is_empty() => format!("{first} {last}"),
+        (None, Some((first, _))) => first.to_string(),
+        (None, None) => old_display_name.clone(),
     };
 
-    let final_first: Option<String> = first_name_opt
-        .map(|f| f.trim().to_string())
-        .or_else(|| old_first_name.clone());
-
-    let display_name = match display_name_opt {
-        Some(d) => d.to_string(),
-        None => match &final_first {
-            Some(f) => match &final_last {
-                Some(l) if !l.is_empty() => format!("{f} {l}"),
-                _ => f.clone(),
-            },
-            None => old_display_name.clone(),
-        },
-    };
-
-    // last_name is only touched when last_name_provided (i.e. the caller
-    // actually passed last_name_opt), never merely because first_name_opt
-    // was passed. birthdate is touched only for Clear and Set.
     let (birthdate_touch, birthdate_value) = match birthdate {
         BirthdatePatch::Keep => (false, None),
         BirthdatePatch::Clear => (true, None),
@@ -584,9 +595,9 @@ pub async fn update_student(
          RETURNING first_name, last_name, birthdate",
     )
     .bind(&display_name)
-    .bind(first_name_opt)
-    .bind(last_name_provided)
-    .bind(&final_last)
+    .bind(updated_names.map(|(first, _)| first))
+    .bind(updated_names.is_some())
+    .bind(updated_names.and_then(|(_, last)| last))
     .bind(birthdate_touch)
     .bind(birthdate_value)
     .bind(student_id)
@@ -969,6 +980,18 @@ pub async fn create_student(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn name_patch_preserves_the_other_name_in_legacy_rows() {
+        assert_eq!(
+            super::student_name_parts("Anna von Müller", None, None, None, Some(" Meier ")),
+            ("Anna", Some("Meier")),
+        );
+        assert_eq!(
+            super::student_name_parts("Anna von Müller", None, None, Some("Ada"), None),
+            ("Ada", Some("von Müller")),
+        );
+    }
+
     #[tokio::test]
     async fn mutations_without_pool_return_err() {
         assert!(super::create_class(&None, "Test", 1).await.is_err());
