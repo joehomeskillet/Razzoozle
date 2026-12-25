@@ -17,6 +17,10 @@ import { ACHIEVEMENT_META } from "@razzoozle/web/features/game/utils/achievement
 import { monoNow } from "@razzoozle/web/features/game/utils/monoNow"
 import { useSoundUrl } from "@razzoozle/web/features/game/utils/sfx"
 import useStickerExport from "@razzoozle/web/features/game/utils/useStickerExport"
+import {
+  contrastRatio,
+  hexToRgb,
+} from "@razzoozle/web/features/manager/components/console/contrast"
 import { useThemeStore } from "@razzoozle/web/features/theme/store"
 import clsx from "clsx"
 import { Sparkles } from "lucide-react"
@@ -386,6 +390,26 @@ const PodiumStickerButton = ({
   )
 }
 
+// ─── Text on the accent blocks ───────────────────────────────────────────────
+// The contrast token is static, the accent is themeable: a dark accent needs
+// light text. A token that a theme.css made readable, or that is no hex, stays.
+const useAccentTextClass = () => {
+  const accent = useThemeStore((s) => s.theme.accentColor)
+  const token =
+    typeof getComputedStyle === "function"
+      ? getComputedStyle(document.documentElement)
+          .getPropertyValue("--accent-contrast-text")
+          .trim()
+      : ""
+  const isReadable = (text: string) => contrastRatio(text, accent) >= 4.5
+
+  if (!hexToRgb(token) || isReadable(token)) {
+    return "text-[var(--accent-contrast-text)]"
+  }
+  // Black passes on every accent that is too light for white.
+  return isReadable("fff") ? "text-white" : "text-black"
+}
+
 // ─── Single Winner Layout ────────────────────────────────────────────────────
 // Compact, centered layout for a single player winner.
 interface SingleWinnerProps {
@@ -406,6 +430,7 @@ const SingleWinner = ({
   reveal,
 }: SingleWinnerProps) => {
   const { t } = useTranslation()
+  const accentText = useAccentTextClass()
 
   return (
     <motion.div
@@ -426,7 +451,12 @@ const SingleWinner = ({
         </p>
       </div>
 
-      <div className="flex flex-col items-center gap-2 rounded-lg bg-[var(--color-accent)] px-6 py-4 text-center text-[var(--accent-contrast-text)] shadow-lg">
+      <div
+        className={clsx(
+          "flex flex-col items-center gap-2 rounded-lg bg-[var(--color-accent)] px-6 py-4 text-center shadow-lg",
+          accentText,
+        )}
+      >
         <p className="text-sm font-semibold">
           {t("game:podium.points")}
         </p>
@@ -513,6 +543,7 @@ const Podium = ({
   const rankOf = useMemo(() => ({ 0: 1, 1: 2, 2: 3 }) as const, [])
 
   const { t } = useTranslation()
+  const accentText = useAccentTextClass()
 
   const topThree = top.slice(0, 3)
   const rankingList = top.slice(3)
@@ -622,10 +653,15 @@ const Podium = ({
                         <Medal rank={2} />
                       </motion.div>
                       <div className="flex flex-col items-center">
-                        <p className="text-sm font-semibold text-[var(--accent-contrast-text)]">
+                        <p className={clsx("text-sm font-semibold", accentText)}>
                           {t("game:podium.points")}
                         </p>
-                        <p className="text-3xl font-bold text-[var(--accent-contrast-text)] tabular-nums md:text-4xl lg:text-[clamp(2rem,5vh,6rem)]">
+                        <p
+                          className={clsx(
+                            "text-3xl font-bold tabular-nums md:text-4xl lg:text-[clamp(2rem,5vh,6rem)]",
+                            accentText,
+                          )}
+                        >
                           {topThree[1].points}
                         </p>
                       </div>
@@ -683,10 +719,15 @@ const Podium = ({
                       <Medal rank={1} />
                     </motion.div>
                     <div className="flex flex-col items-center">
-                      <p className="text-sm font-semibold text-[var(--accent-contrast-text)]">
+                      <p className={clsx("text-sm font-semibold", accentText)}>
                         {t("game:podium.points")}
                       </p>
-                      <p className="text-3xl font-bold text-[var(--accent-contrast-text)] tabular-nums md:text-4xl lg:text-[clamp(2rem,5vh,6rem)]">
+                      <p
+                        className={clsx(
+                          "text-3xl font-bold tabular-nums md:text-4xl lg:text-[clamp(2rem,5vh,6rem)]",
+                          accentText,
+                        )}
+                      >
                         {topThree[0].points}
                       </p>
                     </div>
@@ -742,10 +783,15 @@ const Podium = ({
                       </motion.div>
 
                       <div className="flex flex-col items-center">
-                        <p className="text-sm font-semibold text-[var(--accent-contrast-text)]">
+                        <p className={clsx("text-sm font-semibold", accentText)}>
                           {t("game:podium.points")}
                         </p>
-                        <p className="text-3xl font-bold text-[var(--accent-contrast-text)] tabular-nums md:text-4xl lg:text-[clamp(2rem,5vh,6rem)]">
+                        <p
+                          className={clsx(
+                            "text-3xl font-bold tabular-nums md:text-4xl lg:text-[clamp(2rem,5vh,6rem)]",
+                            accentText,
+                          )}
+                        >
                           {topThree[2].points}
                         </p>
                       </div>

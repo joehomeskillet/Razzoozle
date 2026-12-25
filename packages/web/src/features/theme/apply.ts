@@ -1,7 +1,6 @@
 import { DEFAULT_THEME, type Theme } from "@razzoozle/common/types/theme"
 import { THEME_TOKENS } from "@razzoozle/common/theme-tokens"
 import { themeValidator } from "@razzoozle/common/validators/theme"
-import { contrastRatio } from "@razzoozle/web/features/manager/components/console/contrast"
 import type { RazzoozleGlobal } from "@razzoozle/web/features/manager/plugins/host"
 
 // Resolve a dot-path (e.g. "stateColors.correct") into a nested object.
@@ -12,16 +11,6 @@ const get = (obj: unknown, path: string): unknown =>
       (o, k) => (o as Record<string, unknown> | null | undefined)?.[k],
       obj,
     )
-
-const isReadable = (text: string, fill: string) =>
-  contrastRatio(text, fill) >= 4.5
-
-// Text on accent fills, or null where the ink from index.css already reads.
-// Black passes on every fill that is too light for white.
-const accentTextOverride = (accent: string): string | null => {
-  if (isReadable("#0E1120", accent)) return null
-  return isReadable("#ffffff", accent) ? "#ffffff" : "black"
-}
 
 // Apply theme values as CSS custom properties on <html>. Tailwind v4 utilities
 // (bg-primary, etc.) reference --color-* via var(), so overriding them at runtime
@@ -48,11 +37,7 @@ export const applyTheme = (theme: Theme) => {
   style.setProperty("--radius-theme", `${t.radius}px`)
   style.setProperty("--bg-scrim", `${t.scrim / 100}`)
 
-  const accentText = accentTextOverride(t.accentColor)
-  if (accentText) style.setProperty("--accent-contrast-text", accentText)
-  else style.removeProperty("--accent-contrast-text")
-
-  // Front-of-house cream field + ink tokens (Wave 1). These are
+  // Front-of-house cream field + ink-on-accent tokens (Wave 1). These are
   // optional on the served theme: only override when present, otherwise the
   // index.css :root defaults (cream #F4F1EA / ink #0E1120) stand. Read via an
   // indexed view so this stays tsc-clean whether or not the Theme type declares
@@ -63,6 +48,7 @@ export const applyTheme = (theme: Theme) => {
   }
   setOptional("--color-field-cream", opt.colorFieldCream)
   setOptional("--color-field-ink", opt.colorFieldInk)
+  setOptional("--accent-contrast-text", opt.accentContrastText)
 
   // Registry loop — the 1:1 color tokens (teams, tiers, state, rank, misc). The
   // derived vars (-ring/-text/-glow/-soft/--timer-track) track these via
