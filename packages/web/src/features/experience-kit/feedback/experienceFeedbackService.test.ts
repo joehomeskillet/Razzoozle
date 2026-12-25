@@ -131,6 +131,19 @@ describe("experienceFeedbackService", () => {
     expect(hapticsModule.hapticTap).toHaveBeenCalledTimes(1)
   })
 
+  it("fires the first cue right after page load", () => {
+    const now = vi.spyOn(performance, "now").mockReturnValue(10)
+    try {
+      fireFeedback("progress-small")
+      expect(hapticsModule.hapticTap).toHaveBeenCalledTimes(1)
+
+      fireFeedback("progress-small")
+      expect(hapticsModule.hapticTap).toHaveBeenCalledTimes(1)
+    } finally {
+      now.mockRestore()
+    }
+  })
+
   it("bypassDedup forces fire even within dedup window", () => {
     __clearCache__()
 
