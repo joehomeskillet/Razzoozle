@@ -635,6 +635,30 @@ const fixtureImage = (width: number, height: number) => ({
 // One silent PCM sample so Chromium renders the native audio controls.
 const silentAudio = "data:audio/wav;base64,UklGRiYAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQIAAAAAAA=="
 
+// One second of 160x90 navy VP8, so the player has metadata and a real frame.
+const fixtureVideo = {
+  type: "video",
+  url: "data:video/webm;base64,GkXfo59ChoEBQveBAULygQRC84EIQoKEd2VibUKHgQJChYECGFOAZwEAAAAAAAJ/EU2bdLpNu4tTq4QVSalmU6yBoU27i1OrhBZUrmtTrIHWTbuMU6uEElTDZ1OsggEjTbuMU6uEHFO7a1OsggJp7AEAAAAAAABZAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAVSalmsCrXsYMPQkBNgIxMYXZmNjIuMy4xMDBXQYxMYXZmNjIuMy4xMDBEiYhAj0AAAAAAABZUrmvIrgEAAAAAAAA/14EBc8WI/AnJf8yKVqycgQAitZyDdW5kiIEAhoVWX1ZQOIOBASPjg4QL68IA4JCwgaC6gVqagQJVsIRVuYEBElTDZ/tzc59jwIBnyJlFo4dFTkNPREVSRIeMTGF2ZjYyLjMuMTAwc3PWY8CLY8WI/AnJf8yKVqxnyKFFo4dFTkNPREVSRIeUTGF2YzYyLjExLjEwMCBsaWJ2cHhnyKFFo4hEVVJBVElPTkSHkzAwOjAwOjAxLjAwMDAwMDAwMAAfQ7Z1QMDngQCj04EAAICwBQCdASqgAFoAAEcIhYWIhYSIAgICdaoCBnmVphqqTXcQ6qk13EOqpNdxDqqTXcQ6qk13EN4A/v+N5P/9tA//bQP/20D/7aB/jebzWrEAo5iBAMgAEQIAARAQABgAGFgv9AAIgIEAAACjmIEBkAARAgABEBAAGAAYWC/0AAiAgQAAAKOYgQJYABECAAEQEAAYABhYL/QACICBAAAAo5iBAyAAEQIAARAQABgAGFgv9AAIgIEAAAAcU7trkbuPs4EAt4r3gQHxggGj8IED",
+}
+
+const mediaFixtures: Record<string, object> = {
+  image: fixtureImage(800, 600),
+  video: fixtureVideo,
+  audio: { type: "audio", url: silentAudio },
+}
+
+/** The question media really decoded, so the layout is measured with content. */
+async function expectMediaLoaded(player: Locator, media: string) {
+  await expect(player).toBeVisible()
+  if (media === "image") {
+    await expect.poll(() => player.evaluate((el: HTMLImageElement) => el.naturalWidth)).toBe(800)
+  }
+  if (media === "video") {
+    await expect.poll(() => player.evaluate((el: HTMLVideoElement) => el.readyState)).toBeGreaterThanOrEqual(2)
+    expect(await player.evaluate((el: HTMLVideoElement) => [el.videoWidth, el.videoHeight])).toEqual([160, 90])
+  }
+}
+
 const checkAnswerUrl = `${FIXTURE_URL}api/quizz/quiz-1/check-answer`
 
 test.describe("solo review regressions", () => {
@@ -700,7 +724,7 @@ test.describe("solo review regressions", () => {
       await openBoard(page, { width, height }, "solo", {
         question: "Welche dieser Städte  \nliegen direkt an der Aare?",
         type,
-        media: media === "image" ? fixtureImage(800, 600) : { type: media, url: media === "audio" ? silentAudio : "" },
+        media: mediaFixtures[media],
         answers: type === "multiple-select" ? answers.map((answer) => `${answer} ${"liegt in Europa ".repeat(8)}`) : answers,
         leftItems: ["Schweiz", "Frankreich", "Italien"].map((label) => ({ label, options: answers })),
       })
@@ -708,10 +732,7 @@ test.describe("solo review regressions", () => {
       const player = heading.locator("..").locator(media === "image" ? "img" : media)
       const action = page.getByTestId(type === "choice" ? "solo-choice-tile-0"
         : type === "matching" ? "solo-slot-submit" : "solo-multiple-select-submit")
-      await expect(player).toBeVisible()
-      if (media === "image") {
-        await expect.poll(() => player.evaluate((el: HTMLImageElement) => el.naturalWidth)).toBe(800)
-      }
+      await expectMediaLoaded(player, media)
       const mediaBounds = await player.evaluate((el) => {
         const frame = el.getBoundingClientRect()
         const question = el.parentElement!.parentElement!.getBoundingClientRect()
@@ -741,18 +762,21 @@ test.describe("solo review regressions", () => {
   const twoLines = "Welche dieser Städte liegen direkt an der Aare?"
   const threeLines = "Welche dieser vier Schweizer Städte liegen direkt an der Aare und haben eine alte Holzbrücke?"
   const shortScreen = { width: 375, height: 553 }
+  const landscape = { width: 667, height: 375 }
   const mediaCases = [
     ...[twoLines, threeLines].flatMap((question) =>
       (["image", "video"] as const).map((media) => ({ viewport: shortScreen, question, media, practice: false }))),
-    { viewport: shortScreen, question: threeLines, media: "video", practice: true },
+    ...[shortScreen, landscape].flatMap((viewport) =>
+      (["image", "video"] as const).map((media) => ({ viewport, question: threeLines, media, practice: true }))),
+    ...PLAYER_VIEWPORTS.map((viewport) => ({ viewport, question: threeLines, media: "image", practice: false })),
     ...[
-      ...PLAYER_VIEWPORTS,
-      { width: 667, height: 375 },
+      landscape,
       { width: 1024, height: 600 },
       { width: 1366, height: 650 },
       { width: 1280, height: 720 },
-    ].map((viewport) => ({ viewport, question: threeLines, media: "image", practice: false })),
-    ...[shortScreen, { width: 1024, height: 600 }, { width: 1366, height: 650 }].map((viewport) =>
+    ].flatMap((viewport) =>
+      (["image", "video"] as const).map((media) => ({ viewport, question: threeLines, media, practice: false }))),
+    ...[shortScreen, landscape, { width: 1024, height: 600 }, { width: 1366, height: 650 }].map((viewport) =>
       ({ viewport, question: threeLines, media: "text only", practice: false })),
   ]
   for (const { viewport, question, media, practice } of mediaCases) {
@@ -765,7 +789,7 @@ test.describe("solo review regressions", () => {
         await openBoard(page, viewport, "solo", {
           question,
           type,
-          media: media === "image" ? fixtureImage(800, 600) : media === "video" ? { type: media, url: "" } : undefined,
+          media: mediaFixtures[media],
           answers: ["Bern", "Basel", "Luzern", "Zürich"],
           shuffledItems: labels.map((label) => ({ id: label, label })),
           leftItems: ["Schweiz", "Italien"].map((label) => ({ label, options: ["Bern", "Rom"] })),
@@ -780,22 +804,24 @@ test.describe("solo review regressions", () => {
           matching: page.getByRole("combobox").first(),
           slider: page.getByTestId("solo-slider-input"),
         }[type]!
+        const heading = page.getByTestId("question-text")
         await expect(submit).toBeVisible()
-        // Answers pass underneath the locked button, so it must not be see-through.
-        expect(await submit.evaluate((el) => getComputedStyle(el).opacity)).toBe(type === "sequencing" ? "0.5" : "1")
+        if (media !== "text only") {
+          await expectMediaLoaded(heading.locator("..").locator(media === "image" ? "img" : media), media)
+        }
         await shoot(page, `z1/${type}-${media}-${lines}-${size}${practice ? "-practice" : ""}`)
-        const atStart = await hiddenEdges(submit)
+        // Before the first scroll; only the text field scrolls itself in by its focus.
+        if (type !== "type-answer") expect(await scrollOffset(control)).toBe(0)
+        // Answers pass underneath the row, so it must be opaque.
+        expect(await page.getByTestId("stage-action-row").evaluate((el) => getComputedStyle(el).backgroundColor)).toMatch(/^rgb\(/)
+        expect(await hiddenEdges(submit)).toEqual([])
         if (viewport.width < 640 && viewport.height >= 640) {
-          const heading = page.getByTestId("question-text")
           expect(await heading.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(0)
         }
         await control.evaluate((el) => el.scrollIntoView({ block: "center" }))
-        const hidden = { start: atStart, control: await hiddenEdges(control), submit: await hiddenEdges(submit) }
+        const hidden = { control: await hiddenEdges(control), submit: await hiddenEdges(submit) }
         console.log(`${size} ${media}/${type} ${lines}: control h=${Math.round((await box(control)).height)}, hidden=${JSON.stringify(hidden)}`)
-        expect(hidden).toMatchObject({ control: [], submit: [] })
-        // Landscape phones and the practice notice on a short phone leave no room for
-        // the action row at first sight; everywhere else it shows without scrolling.
-        if (viewport.height > 375 && !practice) expect(atStart).toEqual([])
+        expect(hidden).toEqual({ control: [], submit: [] })
 
         if (type === "multiple-select") await control.click({ timeout: 4000 })
         if (type === "type-answer") {
@@ -826,6 +852,32 @@ test.describe("solo review regressions", () => {
               matching: { answerText: JSON.stringify([0, 0]) },
             }[type],
           })
+        }
+      })
+    }
+  }
+
+  for (const viewport of [shortScreen, landscape]) {
+    for (const { submit, ...question } of [
+      { type: "mathematik", submit: "mathematik-submit" },
+      { type: "sentence-builder", shuffledChunks: ["Die", "Hauptstadt", "ist", "Bern"], submit: "solo-sentence-builder-submit" },
+      { type: "wortarten", tokens: ["Die", "Hauptstadt", "ist", "Bern"], submit: "solo-wortarten-submit" },
+      { type: "fill-blank", segments: ["Die Hauptstadt ist", "."], slots: [{ options: ["Bern", "Rom"] }], submit: "solo-slot-submit" },
+      { type: "word-cloud", submit: "word-cloud-submit" },
+      { type: "brainstorm", submit: "brainstorm-submit" },
+      { type: "micro-lesson", answers: ["Bern liegt an der Aare."], submit: "microlesson-next" },
+    ]) {
+      test(`${question.type} with an image shows its action before scrolling at ${viewport.width}x${viewport.height}`, async ({ page }) => {
+        await openBoard(page, viewport, "solo", { question: threeLines, media: mediaFixtures.image, ...question })
+        const action = page.getByTestId(submit)
+        await expectMediaLoaded(page.getByTestId("question-text").locator("..").locator("img"), "image")
+        await expect(action).toBeVisible()
+        expect(await hiddenEdges(action)).toEqual([])
+        if (question.type === "word-cloud" || question.type === "brainstorm") {
+          await page.getByTestId(`${question.type}-input`).fill("Bern")
+          const request = page.waitForRequest(checkAnswerUrl)
+          await action.click({ timeout: 4000 })
+          expect((await request).postDataJSON()).toEqual({ questionIndex: 0, answerText: "Bern" })
         }
       })
     }
@@ -1051,7 +1103,8 @@ for (const mode of MODES) {
         const board = await box(page.getByTestId("solo-multiple-select-tile-0").locator("../.."))
         await page.mouse.move(viewport.width / 2, board.y + 12)
         await page.mouse.wheel(0, 160)
-        await expect.poll(() => scrollOffset(submit)).toBeGreaterThan(0)
+        await expect.poll(() => scrollOffset(page.getByTestId("solo-multiple-select-tile-0"))).toBeGreaterThan(0)
+        expect(await scrollOffset(submit)).toBe(0)
         expect(await scrollOffset(timer)).toBe(0)
         expect((await box(timer)).y).toBe(timerTop)
         expect((await box(nameBar)).y).toBe(footerTop)
