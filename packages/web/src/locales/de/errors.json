@@ -276,6 +276,7 @@
   },
   "catalog": {
     "notFound": "Katalog-Frage nicht gefunden.",
+    "loadFailed": "Der Katalog konnte nicht geladen werden. Versuche es später erneut.",
     "saveFailed": "Frage konnte nicht im Katalog gespeichert werden.",
     "deleteFailed": "Frage konnte nicht entfernt werden.",
     "invalid": "Die Frage ist unvollständig."

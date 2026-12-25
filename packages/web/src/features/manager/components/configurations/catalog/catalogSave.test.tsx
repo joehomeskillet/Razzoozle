@@ -160,6 +160,33 @@ beforeEach(() => {
 })
 afterEach(cleanup)
 
+describe("a catalog that cannot be read", () => {
+  it("is reported and does not end a save that still waits for its reply", () => {
+    perform(() => manager.openAddModal())
+    perform(() => modalEditor.updateQuestion(0, choice("Winterschlaf?")))
+    save()
+
+    fire(CATALOG.ERROR, "errors:catalog.loadFailed")
+    expect(toast.error).toHaveBeenCalledExactlyOnceWith("errors:catalog.loadFailed")
+    expect(isOpen()).toBe(true)
+    expect(button("common:save").disabled).toBe(true)
+
+    fire(CATALOG.ADD_SUCCESS, { id: "winterschlaf" })
+    expect(isOpen()).toBe(false)
+  })
+
+  it("does not leave a deletion waiting for the list that confirms it", () => {
+    fire(CATALOG.DATA, [entry])
+    perform(() => manager.setPendingDelete({ id: "igel", question: "Igel?" }))
+    perform(() => manager.handleDelete())
+    expect(manager.deleting).toBe(true)
+
+    fire(CATALOG.ERROR, "errors:catalog.loadFailed")
+    expect(manager.deleting).toBe(false)
+    expect(toast.error).toHaveBeenCalledExactlyOnceWith("errors:catalog.loadFailed")
+  })
+})
+
 describe("saving a catalog question", () => {
   it("drops blank answers and sends a double click only once", () => {
     perform(() => manager.openAddModal())

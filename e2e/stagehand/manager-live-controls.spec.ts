@@ -3,7 +3,7 @@
  *
  * Host live controls:
  *   R6 answer window on Q2 ends via the main button «Auflösen» (manager:abortQuiz)
- *   R7 adjustTimer +10s → time buttons stay usable (best-effort)
+ *   R7 adjustTimer +10s → the player's deadline moves by ten seconds
  *   R8 the same main button «Auflösen» closes Q1 before the natural deadline
  * Panel duplicates «Frage überspringen» / «Auflösen» are gone; do not click them.
  *
@@ -11,18 +11,16 @@
  * REVEAL_WITHIN_MS. A button without effect therefore fails the run instead of
  * passing on the natural deadline.
  *
- * Seed: E2E_PW=… node e2e/scripts/upsert-quiz.mjs e2e/fixtures/live-controls-quiz.json
- * Run: E2E_PW=… npx tsx e2e/stagehand/manager-live-controls.spec.ts
+ * Seed: E2E_BASE_URL=… E2E_PW=… node e2e/scripts/upsert-quiz.mjs e2e/fixtures/live-controls-quiz.json
+ * Run: E2E_BASE_URL=… E2E_PW=… npx tsx e2e/stagehand/manager-live-controls.spec.ts
  * Serial only.
  */
 import { Stagehand } from '@browserbasehq/stagehand';
 import type { Page } from '@browserbasehq/stagehand/lib/v3/understudy/page.js';
 import { z } from 'zod';
-import { newStagehand } from './config';
+import { BASE_URL, newStagehand } from './config';
 import { seededQuizIds } from './seed-quiz-id';
 import quizFixture from '../fixtures/live-controls-quiz.json';
-
-const BASE_URL = process.env.E2E_BASE_URL ?? 'https://rust.razzoozle.xyz';
 
 function requireE2EPassword(): string {
   const pw = process.env.E2E_PW;
@@ -113,6 +111,42 @@ async function clickControlByAria(page: Page, ...labels: string[]) {
   console.log(`Clicked control: "${clicked}"`);
 }
 
+/**
+ * End of the answer window on the page's own clock, in seconds: the countdown
+ * alone falls all the time, its sum with the clock changes only with the deadline.
+ */
+async function shownDeadline(page: Page): Promise<number> {
+  const deadline = await page.evaluate(() => {
+    const shown = document.querySelector('[role="timer"]')?.textContent?.trim() ?? '';
+    return /^\d+$/.test(shown) ? Number(shown) + performance.now() / 1000 : null;
+  });
+  if (deadline === null) throw new Error('No countdown on the answer screen');
+  return deadline;
+}
+
+/**
+ * Two readings of the same deadline differ by up to a second of rounding plus
+ * the delay of a tick.
+ */
+const DEADLINE_TOLERANCE_S = 2;
+
+/** Wait until the shown deadline has moved by `seconds` and stays there. */
+async function expectDeadlineShift(page: Page, before: number, seconds: number) {
+  const giveUpAt = Date.now() + 5_000;
+  let shift = 0;
+  do {
+    await page.waitForTimeout(250);
+    shift = (await shownDeadline(page)) - before;
+  } while (Math.abs(shift - seconds) > DEADLINE_TOLERANCE_S && Date.now() < giveUpAt);
+  // A second reading: the next server tick must not take the time back.
+  await page.waitForTimeout(1_500);
+  shift = (await shownDeadline(page)) - before;
+  if (Math.abs(shift - seconds) > DEADLINE_TOLERANCE_S) {
+    throw new Error(`R7: expected the deadline to move by ${seconds} s, it moved by ${shift.toFixed(1)} s`);
+  }
+  console.log(`R7 adjustTimer OK (deadline moved by ${shift.toFixed(1)} s)`);
+}
+
 async function resolveQuizId(page: Page): Promise<string> {
   if (!page.url().startsWith(BASE_URL)) await page.goto(BASE_URL);
   const ids = seededQuizIds();
@@ -193,6 +227,7 @@ async function run() {
     console.log('Q1 visible — testing live controls');
 
     // R7 first: +10s while answer window is open (before skip/reveal closes it).
+    const deadlineBefore = await shownDeadline(player);
     await clickControlByAria(
       manager,
       'Add 10 seconds',
@@ -201,10 +236,10 @@ async function run() {
       'Añadir 10 segundos',
       'Aggiungi 10 secondi',
     );
+    await expectDeadlineShift(player, deadlineBefore, 10);
     if (!(await isTestIdVisible(manager, 'game-control-panel'))) {
       throw new Error('game-control-panel disappeared after +10s');
     }
-    console.log('R7 adjustTimer +10s OK (panel still present)');
 
     // R8: the main button «Auflösen» ends the answer window (manager:abortQuiz).
     await expectMainReveal(manager, 'R8');

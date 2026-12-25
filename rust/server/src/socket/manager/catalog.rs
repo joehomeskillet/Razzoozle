@@ -66,6 +66,20 @@ fn catalog_add_success(id: String, payload: &serde_json::Value) -> serde_json::V
     response
 }
 
+/// Sends the list, or the reason why it could not be read. An empty list would
+/// look like an empty catalog.
+async fn send_catalog(
+    socket: &SocketRef,
+    pool: &Option<sqlx::PgPool>,
+    me: Option<i64>,
+    scope: Option<&str>,
+) {
+    match db::get_catalog(pool, me, scope).await {
+        Ok(catalog) => socket.emit(constants::catalog::DATA, &catalog).ok(),
+        Err(error) => socket.emit(constants::catalog::ERROR, &error).ok(),
+    };
+}
+
 fn register_catalog_list(socket: &SocketRef, ctx: HandlerCtx, scope: Arc<Mutex<&'static str>>) {
     socket.on(constants::catalog::LIST, {
         let ctx = ctx.clone();
@@ -99,8 +113,7 @@ fn register_catalog_list(socket: &SocketRef, ctx: HandlerCtx, scope: Arc<Mutex<&
                     *scope = requested;
                 }
 
-                let catalog = db::get_catalog(&ctx.db_pool, me, requested_scope).await;
-                socket.emit(constants::catalog::DATA, &catalog).ok();
+                send_catalog(&socket, &ctx.db_pool, me, requested_scope).await;
             });
         }
     });
@@ -143,8 +156,7 @@ fn register_catalog_add(socket: &SocketRef, ctx: HandlerCtx, scope: Arc<Mutex<&'
                                 &catalog_add_success(id, &payload),
                             )
                             .ok();
-                        let catalog = db::get_catalog(&ctx.db_pool, me, Some(*scope)).await;
-                        socket.emit(constants::catalog::DATA, &catalog).ok();
+                        send_catalog(&socket, &ctx.db_pool, me, Some(*scope)).await;
                     }
                     Err(e) => {
                         socket.emit(constants::catalog::ERROR, &e).ok();
@@ -228,15 +240,13 @@ fn register_catalog_update(socket: &SocketRef, ctx: HandlerCtx, scope: Arc<Mutex
                         socket
                             .emit(constants::catalog::ADD_SUCCESS, &serde_json::json!({}))
                             .ok();
-                        let catalog = db::get_catalog(&ctx.db_pool, me, Some(*scope)).await;
-                        socket.emit(constants::catalog::DATA, &catalog).ok();
+                        send_catalog(&socket, &ctx.db_pool, me, Some(*scope)).await;
                     }
                     Ok(_) => {
                         socket
                             .emit(constants::catalog::ERROR, "errors:catalog.notFound")
                             .ok();
-                        let catalog = db::get_catalog(&ctx.db_pool, me, Some(*scope)).await;
-                        socket.emit(constants::catalog::DATA, &catalog).ok();
+                        send_catalog(&socket, &ctx.db_pool, me, Some(*scope)).await;
                     }
                     Err(e) => {
                         socket.emit(constants::catalog::ERROR, &e).ok();
@@ -290,16 +300,19 @@ fn register_catalog_delete(socket: &SocketRef, ctx: HandlerCtx, scope: Arc<Mutex
                 // Delete from DB (owner-scoped)
                 match db::delete_catalog_entry(&ctx.db_pool, &id, me).await {
                     Ok(n) if n > 0 => {
-                        let catalog = db::get_catalog(&ctx.db_pool, me, Some(*scope)).await;
-                        // The id confirms the deletion; the filtered list cannot.
-                        socket.emit(constants::catalog::DATA, &(catalog, &id)).ok();
+                        match db::get_catalog(&ctx.db_pool, me, Some(*scope)).await {
+                            // The id confirms the deletion; the filtered list cannot.
+                            Ok(catalog) => {
+                                socket.emit(constants::catalog::DATA, &(catalog, &id)).ok()
+                            }
+                            Err(error) => socket.emit(constants::catalog::ERROR, &error).ok(),
+                        };
                     }
                     Ok(_) => {
                         socket
                             .emit(constants::catalog::ERROR, "errors:catalog.notFound")
                             .ok();
-                        let catalog = db::get_catalog(&ctx.db_pool, me, Some(*scope)).await;
-                        socket.emit(constants::catalog::DATA, &catalog).ok();
+                        send_catalog(&socket, &ctx.db_pool, me, Some(*scope)).await;
                     }
                     Err(e) => {
                         socket.emit(constants::catalog::ERROR, &e).ok();
@@ -373,6 +386,29 @@ pub(super) async fn add_catalog_entry_from_payload(
 mod tests {
     use super::{add_catalog_entry_from_payload, catalog_add_success};
     use serde_json::{json, Value};
+
+    #[tokio::test]
+    async fn an_unreadable_catalog_is_an_error_and_not_an_empty_list() {
+        use crate::socket::status_emit::tests::PollingSocketClient;
+        use razzoozle_protocol::constants::catalog::ERROR;
+
+        let (client, _io, socket, server) = PollingSocketClient::connect().await;
+        let pool = sqlx::postgres::PgPoolOptions::new()
+            .connect_lazy("postgres://localhost/unavailable")
+            .unwrap();
+        pool.close().await;
+        let pool = Some(pool);
+
+        for scope in ["all", "own", "global"] {
+            super::send_catalog(&socket, &pool, Some(1), Some(scope)).await;
+            assert_eq!(
+                client.poll_events().await,
+                [(ERROR.to_string(), json!("errors:catalog.loadFailed"))],
+                "{scope}"
+            );
+        }
+        server.abort();
+    }
 
     fn valid_question() -> Value {
         json!({

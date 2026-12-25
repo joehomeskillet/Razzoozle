@@ -17,7 +17,11 @@ import type {
   CatalogSaveRequest,
   ClickEvent,
 } from "./types"
-import { type SentCatalogSave, useCatalogAdd } from "./useCatalogSave"
+import {
+  CATALOG_LOAD_FAILED,
+  type SentCatalogSave,
+  useCatalogAdd,
+} from "./useCatalogSave"
 
 export type CatalogScope = "own" | "global" | "all"
 
@@ -184,18 +188,34 @@ export const useCatalogManager = () => {
     [requestCatalog, settleSave, socket, t],
   )
 
+  /** Whether the error ended a deletion. */
+  const failDelete = (message: string) => {
+    const batch = deleteBatchRef.current
+
+    if (!batch) {
+      return false
+    }
+
+    batch.pending.shift()
+    batch.failed += 1
+    batch.error ??= message
+    advanceDeletes(batch)
+
+    return true
+  }
+
+  // The list also confirms a deletion, so none may go on waiting for it.
+  useEvent(EVENTS.CATALOG.ERROR, (message) => {
+    if (message === CATALOG_LOAD_FAILED && !failDelete(message)) {
+      toast.error(t(message))
+    }
+  })
+
   const add = useCatalogAdd(
     () => pendingSaveRef.current?.sent,
     confirmSave,
     (message, retry) => {
-      const batch = deleteBatchRef.current
-
-      if (batch) {
-        batch.pending.shift()
-        batch.failed += 1
-        batch.error ??= message
-        advanceDeletes(batch)
-
+      if (failDelete(message)) {
         return
       }
 
