@@ -38,6 +38,11 @@ import {
 import { monoNow } from "@razzoozle/web/features/game/utils/monoNow"
 import { isReconnectForActiveRoute } from "@razzoozle/web/features/game/utils/reconnectRouteGuard"
 import Result from "@razzoozle/web/features/game/components/states/Result"
+import {
+  hasChunkFailure,
+  OPTIONAL_GAP_MS,
+  reloadWhenReachable,
+} from "@razzoozle/web/utils/chunkRecovery"
 import { createFileRoute, useNavigate, useParams } from "@tanstack/react-router"
 import {
   lazy,
@@ -404,6 +409,13 @@ const PlayerGamePage = () => {
       clearReconnectTimeout()
     }
   }, [isConnected])
+
+  // A mode HUD that did not load stays away until the page reloads. Do that
+  // while a result is on screen: no answer is open then.
+  const showsResult = status?.name === STATUS.SHOW_RESULT
+  useEffect(() => {
+    if (showsResult && hasChunkFailure()) return reloadWhenReachable(OPTIONAL_GAP_MS)
+  }, [showsResult])
 
   if (!gameIdParam) {
     return null

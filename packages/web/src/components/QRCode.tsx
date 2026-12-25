@@ -2,13 +2,42 @@ import { useThemeStore } from "@razzoozle/web/features/theme/store"
 import clsx from "clsx"
 import type QRCodeStyling from "qr-code-styling"
 import type { Options } from "qr-code-styling"
-import { useEffect, useMemo, useRef } from "react"
+import rendererUrl from "qr-code-styling/lib/qr-code-styling.js?url"
+import { useEffect, useMemo, useRef, useState } from "react"
 
 interface Props {
   value: string
   size: number
   className?: string
 }
+
+const RETRY_MS = 5_000
+
+/**
+ * The library is a classic script that sets a global. Unlike a failed import(),
+ * which the browser keeps until the page reloads, a script can be requested again.
+ */
+const loadRenderer = () =>
+  new Promise<typeof QRCodeStyling>((resolve, reject) => {
+    const renderer = () =>
+      (window as { QRCodeStyling?: typeof QRCodeStyling }).QRCodeStyling
+    const loaded = renderer()
+    if (loaded) {
+      resolve(loaded)
+      return
+    }
+    const script = document.createElement("script")
+    script.src = rendererUrl
+    const settle = () => {
+      script.remove()
+      const Renderer = renderer()
+      if (Renderer) resolve(Renderer)
+      else reject(new Error("QR renderer unavailable"))
+    }
+    script.onload = settle
+    script.onerror = settle
+    document.head.append(script)
+  })
 
 /**
  * Themed, on-brand QR code (qr-code-styling). Players SCAN this to join, so
@@ -18,6 +47,8 @@ interface Props {
  * The QRCodeStyling instance is created once (per mount), appended to a
  * container div, then `.update()`d whenever the value, size, or theme colors
  * change — matching the imperative lifecycle the library expects.
+ *
+ * Until a failed renderer has loaded, the value is shown as text.
  */
 const QRCode = ({ value, size, className }: Props) => {
   const { theme } = useThemeStore()
@@ -44,22 +75,40 @@ const QRCode = ({ value, size, className }: Props) => {
 
   const qr = useRef<QRCodeStyling | null>(null)
   const latestOptions = useRef(options)
+  const [failed, setFailed] = useState(false)
 
   useEffect(() => {
     const container = ref.current
     if (!container) return
 
     let mounted = true
-    void import("qr-code-styling").then(({ default: Renderer }) => {
-      if (!mounted) return
-      const instance = new Renderer(latestOptions.current)
-      qr.current = instance
-      instance.append(container)
-    }).catch(() => {
-      // The join code or link remains available if the QR renderer fails to load.
-    })
+    let loading = false
+    let retry: ReturnType<typeof setTimeout> | undefined
+    const load = async () => {
+      if (loading || qr.current) return
+      loading = true
+      clearTimeout(retry)
+      try {
+        const Renderer = await loadRenderer()
+        if (!mounted) return
+        const instance = new Renderer(latestOptions.current)
+        qr.current = instance
+        instance.append(container)
+        setFailed(false)
+      } catch {
+        if (!mounted) return
+        setFailed(true)
+        retry = setTimeout(load, RETRY_MS)
+      } finally {
+        loading = false
+      }
+    }
+    void load()
+    window.addEventListener("online", load)
     return () => {
       mounted = false
+      clearTimeout(retry)
+      window.removeEventListener("online", load)
       qr.current = null
       container.replaceChildren()
     }
@@ -72,11 +121,17 @@ const QRCode = ({ value, size, className }: Props) => {
 
   return (
     <div
-      ref={ref}
-      className={clsx("[&>svg]:block [&>svg]:h-auto [&>svg]:w-full", className)}
+      className={clsx("relative", className)}
       // `size` is the upper bound: narrow containers scale the code down.
       style={{ width: size, maxWidth: "100%", height: "auto", aspectRatio: 1 }}
-    />
+    >
+      <div ref={ref} className="[&>svg]:block [&>svg]:h-auto [&>svg]:w-full" />
+      {failed && (
+        <p className="absolute inset-0 flex items-center justify-center text-center text-sm font-bold break-all text-field-ink">
+          {value}
+        </p>
+      )}
+    </div>
   )
 }
 

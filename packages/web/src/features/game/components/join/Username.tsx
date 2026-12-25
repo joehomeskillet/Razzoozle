@@ -9,6 +9,7 @@ import {
 } from "@razzoozle/web/features/game/contexts/socket-context"
 import { usePlayerStore } from "@razzoozle/web/features/game/stores/player"
 import { AVATAR_STYLES } from "@razzoozle/web/features/game/utils/dicebear"
+import { hasChunkFailure, refetchChunks } from "@razzoozle/web/utils/chunkRecovery"
 import EmojiPinInput from "./EmojiPinInput"
 import PlayerNameSelect from "./PlayerNameSelect"
 
@@ -20,6 +21,7 @@ import { useTranslation } from "react-i18next"
 const USERNAME_MIN_LENGTH = 4
 const USERNAME_MAX_LENGTH = 20
 const LOGIN_TIMEOUT_MS = 8000
+const REFETCH_TIMEOUT_MS = 5000
 const CLASS_ROSTER_ERROR_ID = "class-roster-error"
 // Non-key server payloads. Not game:usernameRequired — that copy means the field was empty.
 const GENERAL_JOIN_ERROR_KEY = "game:joinTimeout"
@@ -255,7 +257,18 @@ const Username = () => {
     }
     login(klassen ? roster.find((s) => s.studentId === selectedStudentId)?.displayName || "" : username)
 
-    navigate({ to: "/party/$gameId", params: { gameId: payload.gameId } })
+    const openGame = (reloadDocument: boolean) =>
+      navigate({ to: "/party/$gameId", params: { gameId: payload.gameId }, reloadDocument })
+    if (!hasChunkFailure()) {
+      openGame(false)
+      return
+    }
+    // After a failed preload only a new document can load the game. The player
+    // token stored above brings the player back in.
+    const open = () => openGame(true)
+    const request = new AbortController()
+    setTimeout(() => request.abort(), REFETCH_TIMEOUT_MS)
+    refetchChunks(request.signal).then(open, open)
   })
 
   // Class mode, including an empty roster. The free-text form would hide klassError.

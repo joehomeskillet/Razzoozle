@@ -24,7 +24,8 @@ const PlayerAuthPage = () => {
     // The room accepted the PIN. Use the name step to warm the play route,
     // which loads all question renderers before any timed round can render.
     const preload = () => {
-      // A speculative preload must never block the name form.
+      // A speculative preload must never block the name form. If it fails, the
+      // join opens the game in a new document (see Username).
       void router.preloadRoute({ to: "/party/$gameId", params: { gameId } }).catch(() => {})
     }
     if (typeof window.requestIdleCallback === "function") {

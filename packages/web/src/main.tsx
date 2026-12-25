@@ -5,6 +5,7 @@ import {
   handleSwUpdateActivated,
   initSwAutoReload,
 } from "@razzoozle/web/features/game/utils/swAutoReload"
+import { trackChunkFailures } from "@razzoozle/web/utils/chunkRecovery"
 import { safeSwCall } from "@razzoozle/web/utils/safeSwCall"
 import { registerSW } from "virtual:pwa-register"
 import "@razzoozle/web/i18n"
@@ -13,6 +14,8 @@ import { routeTree } from "@razzoozle/web/route.gen"
 import { RouterProvider, createRouter } from "@tanstack/react-router"
 import { StrictMode } from "react"
 import { createRoot } from "react-dom/client"
+
+trackChunkFailures()
 
 const router = createRouter({ routeTree, context: { socket: socketClient } })
 

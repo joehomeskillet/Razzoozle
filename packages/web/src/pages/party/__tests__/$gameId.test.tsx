@@ -296,6 +296,7 @@ vi.mock("@razzoozle/web/features/game/utils/constants", async () => {
 })
 
 import { useEvent } from "@razzoozle/web/features/game/contexts/socket-context"
+import { trackChunkFailures } from "@razzoozle/web/utils/chunkRecovery"
 import { Route } from "../$gameId"
 
 const PlayerGamePage = Route.options.component!
@@ -1071,6 +1072,42 @@ describe("PlayerGamePage end screen", () => {
       'data-testid="finale-container"',
     )
   })
+})
+
+it("reloads for a HUD that did not load once the result is on screen", async () => {
+  const document = createDomDocument()
+  const reload = vi.fn()
+  const page = Object.assign(new EventTarget(), {
+    document,
+    HTMLIFrameElement: EventTarget,
+    location: { reload },
+  })
+  vi.stubGlobal("document", Object.assign(document, { defaultView: page, querySelectorAll: () => [] }))
+  vi.stubGlobal("window", page)
+  vi.stubGlobal("localStorage", { getItem: () => null })
+  vi.stubGlobal("sessionStorage", { getItem: () => null, setItem: vi.fn() })
+  vi.stubGlobal("fetch", async () => ({ status: 200 }))
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true)
+  trackChunkFailures()
+  window.dispatchEvent(
+    Object.assign(new Event("vite:preloadError"), { payload: new TypeError("offline") }),
+  )
+  const root = createRoot(document.createElement("div") as unknown as HTMLElement)
+  const previous = { ...playerStore }
+
+  try {
+    setGameStatus(STATUS.SELECT_ANSWER)
+    await act(async () => root.render(<PlayerGamePage />))
+    expect(reload).not.toHaveBeenCalled()
+
+    setGameStatus(STATUS.SHOW_RESULT, { message: "game:correct" })
+    await act(async () => root.render(<PlayerGamePage key="result" />))
+    expect(reload).toHaveBeenCalledTimes(1)
+    await act(async () => root.unmount())
+  } finally {
+    Object.assign(playerStore, previous)
+    vi.unstubAllGlobals()
+  }
 })
 
 it("keeps the question answerable when the mode HUD chunks are gone after an update", async () => {

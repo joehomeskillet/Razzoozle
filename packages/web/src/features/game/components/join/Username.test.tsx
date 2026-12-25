@@ -48,9 +48,14 @@ const socketHarness = vi.hoisted(() => {
 const preloadRoute = vi.hoisted(() => vi.fn(async (_options: unknown) => undefined))
 const router = { preloadRoute }
 
+const navigate = vi.hoisted(() => vi.fn())
+const chunkFailed = vi.hoisted(() => vi.fn(() => false))
+const refetchChunks = vi.hoisted(() => vi.fn(async (_signal: AbortSignal) => undefined))
+vi.mock("@razzoozle/web/utils/chunkRecovery", () => ({ hasChunkFailure: chunkFailed, refetchChunks }))
+
 vi.mock("@tanstack/react-router", () => ({
   createFileRoute: () => (options: unknown) => ({ options }),
-  useNavigate: () => () => undefined,
+  useNavigate: () => navigate,
   useRouter: () => router,
   useSearch: () => ({}),
 }))
@@ -934,6 +939,24 @@ describe("PlayerAuthPage game preload", () => {
       to: "/party/$gameId",
       params: { gameId: "accepted-room" },
     })
+  })
+
+  it.each([false, true])("opens the game in a new document only after a failed load (%s)", async (failed) => {
+    chunkFailed.mockReturnValue(failed)
+    vi.stubGlobal("localStorage", { setItem: vi.fn() })
+    try {
+      usePlayerStore.getState().join("game-1")
+      mount(<PlayerAuthPage />)
+      await act(async () => socketHarness.fire(EVENTS.GAME.SUCCESS_JOIN, { gameId: "game-1", playerToken: "token" }))
+      expect(refetchChunks).toHaveBeenCalledTimes(failed ? 1 : 0)
+      expect(navigate).toHaveBeenLastCalledWith({
+        to: "/party/$gameId",
+        params: { gameId: "game-1" },
+        reloadDocument: failed,
+      })
+    } finally {
+      chunkFailed.mockReturnValue(false)
+    }
   })
 
   it("warms the game with a timer on browsers without requestIdleCallback", () => {
