@@ -7,7 +7,7 @@ import { pixiContrastRatio } from "@razzoozle/web/experiences/_core/presenter-hu
 import { dispatchCelebration } from "@razzoozle/web/experiences/shared/celebration/ConfettiAdapter"
 import { fireFeedback } from "@razzoozle/web/features/experience-kit/feedback/experienceFeedbackService"
 import { useExperienceTimeline } from "@razzoozle/web/features/experience/timeline/useExperienceTimeline"
-import { useReveal } from "@razzoozle/web/features/game/animation/presets"
+import { EASE, useReveal } from "@razzoozle/web/features/game/animation/presets"
 import AchievementMedal from "@razzoozle/web/features/game/components/AchievementMedal"
 import { FinalStandings } from "@razzoozle/web/features/game/components/display/FinalStandings"
 import RecapSequence from "@razzoozle/web/features/game/components/RecapSequence"
@@ -712,17 +712,41 @@ const Podium = ({
                     size={72}
                     className="mx-auto"
                   />
-                  <p
-                    className={clsx(
-                      "overflow-visible text-center text-2xl font-bold whitespace-nowrap text-[color:var(--game-fg)] opacity-0 md:text-4xl lg:text-[clamp(2rem,4vh,5rem)]",
-                      {
-                        "anim-balanced": apparition >= 4 && !revisited,
-                        "opacity-100": apparition >= 4,
-                      },
-                    )}
+                  {/* The climax: same step as fanfare, haptics and confetti. */}
+                  <motion.p
+                    data-testid="podium-winner-name"
+                    className="overflow-visible text-center text-2xl font-bold whitespace-nowrap text-[color:var(--game-fg)] md:text-4xl lg:text-[clamp(2rem,4vh,5rem)]"
+                    initial={{ opacity: 0 }}
+                    animate={
+                      apparition < 4
+                        ? { opacity: 0 }
+                        : reveal.reduced
+                          ? { opacity: 1 }
+                          : { opacity: 1, scale: [0.8, 1.12, 1] }
+                    }
+                    transition={
+                      reveal.reduced
+                        ? reveal.spring
+                        : {
+                            duration: 0.5,
+                            ease: EASE.out,
+                            scale: {
+                              duration: 0.5,
+                              times: [0, 0.6, 1],
+                              ease: EASE.out,
+                            },
+                          }
+                    }
                   >
-                    {topThree[0].username}
-                  </p>
+                    {/* Own box: a CSS animation would replace the scale above. */}
+                    <span
+                      className={clsx("inline-block", {
+                        "anim-balanced": apparition >= 4 && !revisited,
+                      })}
+                    >
+                      {topThree[0].username}
+                    </span>
+                  </motion.p>
                   <div className="flex h-full w-full flex-col items-center gap-4 rounded-t-xl bg-brand-accent pt-6 text-center shadow-2xl">
                     <motion.div
                       variants={reveal.pop()}

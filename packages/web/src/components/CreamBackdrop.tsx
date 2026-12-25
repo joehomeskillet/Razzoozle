@@ -44,15 +44,17 @@ type BrandEl =
   | { kind: "sparkle4" | "star"; cls: string; style: CSSProperties }
   | { kind: "bubble"; cls: string; style: CSSProperties; tint: string }
 
+// Negative delays: every element starts inside its loop instead of waiting, still,
+// for its turn and then jumping to the first keyframe.
 const BRAND_ELS: BrandEl[] = [
   { kind: "sparkle4", cls: "cb-brand-sparkle cb-brand-sparkle--a", style: { top: "8%", left: "6%", width: "2rem", height: "2rem", color: "var(--brand-star-sparkle)", opacity: 0.55, animationDelay: "0s" } },
-  { kind: "star", cls: "cb-brand-sparkle cb-brand-sparkle--b", style: { top: "14%", right: "9%", width: "1.5rem", height: "1.5rem", color: "var(--brand-star-iris)", opacity: 0.4, animationDelay: ".6s" } },
-  { kind: "bubble", cls: "cb-brand-bubble cb-brand-bubble--fast", style: { top: "42%", left: "4%", width: "2.5rem", height: "2.5rem", opacity: 0.5, animationDelay: "1s" }, tint: "var(--brand-star-bubble-cyan)" },
-  { kind: "sparkle4", cls: "cb-brand-sparkle cb-brand-sparkle--a", style: { top: "60%", right: "6%", width: "1.75rem", height: "1.75rem", color: "var(--brand-star-sparkle)", opacity: 0.45, animationDelay: "1.4s" } },
-  { kind: "star", cls: "cb-brand-sparkle cb-brand-sparkle--b", style: { bottom: "12%", left: "10%", width: "2rem", height: "2rem", color: "var(--brand-star-iris)", opacity: 0.5, animationDelay: ".3s" } },
-  { kind: "bubble", cls: "cb-brand-bubble cb-brand-bubble--slow", style: { bottom: "8%", right: "14%", width: "2.25rem", height: "2.25rem", opacity: 0.4, animationDelay: "2s" }, tint: "var(--brand-star-bubble-coral)" },
-  { kind: "sparkle4", cls: "cb-brand-sparkle cb-brand-sparkle--a", style: { top: "22%", right: "22%", width: "1.25rem", height: "1.25rem", color: "var(--brand-star-sparkle)", opacity: 0.35, animationDelay: "2.2s" } },
-  { kind: "bubble", cls: "cb-brand-bubble cb-brand-bubble--fast", style: { bottom: "30%", left: "16%", width: "1.5rem", height: "1.5rem", opacity: 0.4, animationDelay: "1.8s" }, tint: "var(--brand-star-bubble-pink)" },
+  { kind: "star", cls: "cb-brand-sparkle cb-brand-sparkle--b", style: { top: "14%", right: "9%", width: "1.5rem", height: "1.5rem", color: "var(--brand-star-iris)", opacity: 0.4, animationDelay: "-0.6s" } },
+  { kind: "bubble", cls: "cb-brand-bubble cb-brand-bubble--fast", style: { top: "42%", left: "4%", width: "2.5rem", height: "2.5rem", opacity: 0.5, animationDelay: "-1s" }, tint: "var(--brand-star-bubble-cyan)" },
+  { kind: "sparkle4", cls: "cb-brand-sparkle cb-brand-sparkle--a", style: { top: "60%", right: "6%", width: "1.75rem", height: "1.75rem", color: "var(--brand-star-sparkle)", opacity: 0.45, animationDelay: "-1.4s" } },
+  { kind: "star", cls: "cb-brand-sparkle cb-brand-sparkle--b", style: { bottom: "12%", left: "10%", width: "2rem", height: "2rem", color: "var(--brand-star-iris)", opacity: 0.5, animationDelay: "-0.3s" } },
+  { kind: "bubble", cls: "cb-brand-bubble cb-brand-bubble--slow", style: { bottom: "8%", right: "14%", width: "2.25rem", height: "2.25rem", opacity: 0.4, animationDelay: "-2s" }, tint: "var(--brand-star-bubble-coral)" },
+  { kind: "sparkle4", cls: "cb-brand-sparkle cb-brand-sparkle--a", style: { top: "22%", right: "22%", width: "1.25rem", height: "1.25rem", color: "var(--brand-star-sparkle)", opacity: 0.35, animationDelay: "-2.2s" } },
+  { kind: "bubble", cls: "cb-brand-bubble cb-brand-bubble--fast", style: { bottom: "30%", left: "16%", width: "1.5rem", height: "1.5rem", opacity: 0.4, animationDelay: "-1.8s" }, tint: "var(--brand-star-bubble-pink)" },
 ]
 
 // Presenter-stage dosage ("stage"): the lobby is a projected beamer/TV screen
@@ -61,11 +63,11 @@ const BRAND_ELS: BrandEl[] = [
 // central content zone (spec: ~44rem) stays clean.
 const BRAND_ELS_STAGE: BrandEl[] = [
   { kind: "sparkle4", cls: "cb-brand-sparkle cb-brand-sparkle--a", style: { top: "9%", left: "4%", width: "2.75rem", height: "2.75rem", color: "var(--brand-star-sparkle)", opacity: 0.5, animationDelay: "0s" } },
-  { kind: "star", cls: "cb-brand-sparkle cb-brand-sparkle--b", style: { top: "16%", right: "5%", width: "2rem", height: "2rem", color: "var(--brand-star-iris)", opacity: 0.4, animationDelay: ".8s" } },
-  { kind: "bubble", cls: "cb-brand-bubble cb-brand-bubble--slow", style: { top: "52%", left: "3%", width: "3rem", height: "3rem", opacity: 0.45, animationDelay: "1.2s" }, tint: "var(--brand-star-bubble-cyan)" },
-  { kind: "sparkle4", cls: "cb-brand-sparkle cb-brand-sparkle--b", style: { bottom: "12%", right: "4%", width: "3rem", height: "3rem", color: "var(--brand-star-sparkle)", opacity: 0.45, animationDelay: "1.6s" } },
-  { kind: "bubble", cls: "cb-brand-bubble cb-brand-bubble--fast", style: { bottom: "24%", left: "6%", width: "2.25rem", height: "2.25rem", opacity: 0.4, animationDelay: "2.4s" }, tint: "var(--brand-star-bubble-coral)" },
-  { kind: "sparkle4", cls: "cb-brand-sparkle cb-brand-sparkle--a", style: { top: "7%", right: "30%", width: "1.5rem", height: "1.5rem", color: "var(--brand-star-sparkle)", opacity: 0.35, animationDelay: "2s" } },
+  { kind: "star", cls: "cb-brand-sparkle cb-brand-sparkle--b", style: { top: "16%", right: "5%", width: "2rem", height: "2rem", color: "var(--brand-star-iris)", opacity: 0.4, animationDelay: "-0.8s" } },
+  { kind: "bubble", cls: "cb-brand-bubble cb-brand-bubble--slow", style: { top: "52%", left: "3%", width: "3rem", height: "3rem", opacity: 0.45, animationDelay: "-1.2s" }, tint: "var(--brand-star-bubble-cyan)" },
+  { kind: "sparkle4", cls: "cb-brand-sparkle cb-brand-sparkle--b", style: { bottom: "12%", right: "4%", width: "3rem", height: "3rem", color: "var(--brand-star-sparkle)", opacity: 0.45, animationDelay: "-1.6s" } },
+  { kind: "bubble", cls: "cb-brand-bubble cb-brand-bubble--fast", style: { bottom: "24%", left: "6%", width: "2.25rem", height: "2.25rem", opacity: 0.4, animationDelay: "-2.4s" }, tint: "var(--brand-star-bubble-coral)" },
+  { kind: "sparkle4", cls: "cb-brand-sparkle cb-brand-sparkle--a", style: { top: "7%", right: "30%", width: "1.5rem", height: "1.5rem", color: "var(--brand-star-sparkle)", opacity: 0.35, animationDelay: "-2s" } },
 ]
 
 // Player-phone dosage ("phone"): the join/answer screen on a 375-430px
@@ -73,12 +75,13 @@ const BRAND_ELS_STAGE: BrandEl[] = [
 // viewport, so this tier drops the two large corner backdrop bubbles
 // entirely and keeps only a sparse edge-band scatter — three small sparkles
 // plus one small bubble, all pinned to the outer ~12% band so the center
-// stays completely clear.
+// stays completely clear. Nothing here moves: an endless animation keeps the GPU
+// of an old phone awake for a drift nobody sees.
 const BRAND_ELS_PHONE: BrandEl[] = [
-  { kind: "sparkle4", cls: "cb-brand-sparkle cb-brand-sparkle--a", style: { top: "6%", left: "7%", width: "1.5rem", height: "1.5rem", color: "var(--brand-star-sparkle)", opacity: 0.4, animationDelay: "0s" } },
-  { kind: "star", cls: "cb-brand-sparkle cb-brand-sparkle--b", style: { top: "7%", right: "8%", width: "1.25rem", height: "1.25rem", color: "var(--brand-star-iris)", opacity: 0.35, animationDelay: ".5s" } },
-  { kind: "sparkle4", cls: "cb-brand-sparkle cb-brand-sparkle--a", style: { bottom: "6%", right: "9%", width: "1.5rem", height: "1.5rem", color: "var(--brand-star-sparkle)", opacity: 0.4, animationDelay: "1.2s" } },
-  { kind: "bubble", cls: "cb-brand-bubble cb-brand-bubble--slow", style: { bottom: "7%", left: "8%", width: "1.5rem", height: "1.5rem", opacity: 0.35, animationDelay: "1.8s" }, tint: "var(--brand-star-bubble-cyan)" },
+  { kind: "sparkle4", cls: "absolute", style: { top: "6%", left: "7%", width: "1.5rem", height: "1.5rem", color: "var(--brand-star-sparkle)", opacity: 0.4 } },
+  { kind: "star", cls: "absolute", style: { top: "7%", right: "8%", width: "1.25rem", height: "1.25rem", color: "var(--brand-star-iris)", opacity: 0.35 } },
+  { kind: "sparkle4", cls: "absolute", style: { bottom: "6%", right: "9%", width: "1.5rem", height: "1.5rem", color: "var(--brand-star-sparkle)", opacity: 0.4 } },
+  { kind: "bubble", cls: "absolute", style: { bottom: "7%", left: "8%", width: "1.5rem", height: "1.5rem", opacity: 0.35 }, tint: "var(--brand-star-bubble-cyan)" },
 ]
 
 interface Props {

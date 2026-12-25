@@ -163,14 +163,14 @@ function MobileBottomSheet({
       }}
     >
       <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-40 bg-black/40" />
+        <Dialog.Overlay className="data-[state=open]:animate-fade-in data-[state=closed]:animate-fade-out data-[state=closed]:pointer-events-none! fixed inset-0 z-40 bg-black/40" />
         <Dialog.Content
           aria-labelledby={titleId}
           style={{ "--game-fg": "#0E1120" } as CSSProperties}
           className={clsx(
             ANSWER_TILE_SURFACE,
             "fixed inset-x-0 bottom-0 z-50 rounded-t-2xl border-b-0 p-4 pb-[env(safe-area-inset-bottom,1rem)] shadow-[var(--shadow-flat)] outline-none",
-            "motion-reduce:transition-none",
+            "data-[state=open]:animate-sheet-in data-[state=closed]:animate-fade-out data-[state=closed]:pointer-events-none!",
           )}
         >
           <div className="mb-3 flex items-center justify-between gap-2">
@@ -368,6 +368,9 @@ export default function WortartenPicker({
       ? tokenList[openTokenIndex]
       : undefined
   const pickerOpen = openTokenIndex != null && openToken !== undefined
+  // The sheet keeps its last word while it closes.
+  const sheetTokenRef = useRef(0)
+  if (pickerOpen) sheetTokenRef.current = openTokenIndex
 
   return (
     <div
@@ -441,9 +444,8 @@ export default function WortartenPicker({
         })}
       </div>
 
-      {pickerOpen &&
-        openTokenIndex != null &&
-        (isDesktop ? (
+      {isDesktop ? (
+        pickerOpen && (
           <DesktopPopover
             tokenIndex={openTokenIndex}
             posSet={posList}
@@ -453,18 +455,19 @@ export default function WortartenPicker({
             onClose={closePicker}
             onSelect={handleSelectPos}
           />
-        ) : (
-          <MobileBottomSheet
-            open
-            tokenLabel={openToken}
-            tokenIndex={openTokenIndex}
-            posSet={posList}
-            testIdPrefix={testIdPrefix}
-            isSolo={isSolo}
-            onClose={closePicker}
-            onSelect={handleSelectPos}
-          />
-        ))}
+        )
+      ) : (
+        <MobileBottomSheet
+          open={pickerOpen}
+          tokenLabel={tokenList[sheetTokenRef.current] ?? ""}
+          tokenIndex={sheetTokenRef.current}
+          posSet={posList}
+          testIdPrefix={testIdPrefix}
+          isSolo={isSolo}
+          onClose={closePicker}
+          onSelect={handleSelectPos}
+        />
+      )}
 
       <StageAction className="max-w-3xl px-4">
         <button

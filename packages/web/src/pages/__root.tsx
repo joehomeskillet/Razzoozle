@@ -16,6 +16,7 @@ import {
   Outlet,
   useRouterState,
 } from "@tanstack/react-router"
+import { MotionConfig } from "motion/react"
 import { useEffect } from "react"
 
 type BackdropSlot = "auth" | "managerGame" | "playerGame"
@@ -121,7 +122,11 @@ export const Route = createRootRoute({
           errorComponent (below) handles route render failures; this catches
           anything that slips past it so the user never sees a white screen. */}
       <ErrorBoundary>
-        <GameLayout />
+        {/* Reduced motion for every motion element: no move, scale or layout
+            animation; opacity still fades. */}
+        <MotionConfig reducedMotion="user">
+          <GameLayout />
+        </MotionConfig>
       </ErrorBoundary>
     </SocketProvider>
   ),

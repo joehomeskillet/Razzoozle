@@ -57,12 +57,10 @@ const Question = ({
 
   const mediaNode =
     media?.type === MEDIA_TYPES.IMAGE ? (
-      <motion.img
+      <img
         alt={question}
         src={media.url}
         className="min-h-0 max-h-[28vh] w-auto rounded-md object-contain lg:max-h-[42vh]"
-        variants={reveal.item()}
-        transition={reveal.spring}
       />
     ) : undefined
 
@@ -70,6 +68,7 @@ const Question = ({
     <QuestionStage
       question={question}
       media={mediaNode}
+      animateQuestion
       hud={
         <CircularTimer
           seconds={remaining}

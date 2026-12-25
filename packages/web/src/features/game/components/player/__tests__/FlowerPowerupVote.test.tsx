@@ -62,12 +62,15 @@ const answerVote = (answer: Pick<PowerupVoteAck, "accepted" | "reason">) =>
 // env is node) while the handlers stay reachable via the element's props.
 vi.mock("@radix-ui/react-alert-dialog", () => ({
   Root: ({
+    open,
     children,
     onOpenChange,
   }: {
+    open: boolean
     children?: ReactNode
     onOpenChange: (_open: boolean) => void
   }) => {
+    if (!open) return null
     dialogRef.onOpenChange = onOpenChange
     return children
   },

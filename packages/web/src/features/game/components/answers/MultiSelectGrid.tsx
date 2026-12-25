@@ -3,7 +3,10 @@ import type { AnswerViewProps } from "./types"
 import Markdown from "@razzoozle/web/components/Markdown"
 import AnswerButton from "@razzoozle/web/features/game/components/AnswerButton"
 import SubmitButton from "./SubmitButton"
-import { useReveal } from "@razzoozle/web/features/game/animation/presets"
+import {
+  tilePopped,
+  useReveal,
+} from "@razzoozle/web/features/game/animation/presets"
 import { ANSWERS_LABELS, answerOrder } from "@razzoozle/web/features/game/utils/answers"
 import clsx from "clsx"
 import { Check } from "lucide-react"
@@ -92,13 +95,11 @@ export default function MultiSelectGrid({
                 data-testid={getTileTestId(key)}
                 variants={{
                   ...reveal.item(50),
-                  popped: reveal.reduced
-                    ? { opacity: 1, y: 0 }
-                    : { opacity: 1, y: 0, scale: [1, 1.06, 1] },
+                  popped: reveal.reduced ? { opacity: 1, y: 0 } : tilePopped,
                 }}
                 initial="hidden"
                 animate={feedback && isPicked ? "popped" : "visible"}
-                transition={feedback && isPicked ? reveal.snap : reveal.spring}
+                transition={reveal.spring}
                 className={clsx("relative flex", tileLayout)}
               >
                 <AnswerButton
@@ -107,9 +108,8 @@ export default function MultiSelectGrid({
                   aria-pressed={isPicked}
                   className={clsx(
                     "w-full break-words hyphens-auto",
-                    !reveal.reduced &&
-                      !disabled &&
-                      "transition-transform hover:scale-[1.02]",
+                    !disabled && PRESS_FEEDBACK,
+                    !reveal.reduced && !disabled && "hover:scale-[1.02]",
                     disabled && !isPicked && "opacity-40",
                     selectionRing,
                   )}

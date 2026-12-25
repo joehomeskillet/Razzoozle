@@ -52,10 +52,10 @@ const RejoinQrDialog = ({ inviteCode, statusName }: Props) => {
       </AlertDialog.Trigger>
 
       <AlertDialog.Portal>
-        <AlertDialog.Overlay className="fixed inset-0 z-50 bg-black/70" />
+        <AlertDialog.Overlay className="data-[state=open]:animate-fade-in data-[state=closed]:animate-fade-out data-[state=closed]:pointer-events-none! fixed inset-0 z-50 bg-black/70" />
         <AlertDialog.Content
           ref={qrContentRef}
-          className="fixed top-1/2 left-1/2 z-50 flex w-[min(92vw,28rem)] -translate-x-1/2 -translate-y-1/2 flex-col items-center gap-5 rounded-2xl border border-[var(--border-hairline)] bg-[var(--surface)] p-6 text-[color:var(--color-field-ink)] shadow-[var(--shadow-flat)]"
+          className="data-[state=open]:animate-dialog-in data-[state=closed]:animate-fade-out data-[state=closed]:pointer-events-none! fixed top-1/2 left-1/2 z-50 flex w-[min(92vw,28rem)] -translate-x-1/2 -translate-y-1/2 flex-col items-center gap-5 rounded-2xl border border-[var(--border-hairline)] bg-[var(--surface)] p-6 text-[color:var(--color-field-ink)] shadow-[var(--shadow-flat)]"
         >
           <AlertDialog.Title className="text-2xl font-bold">
             {t("game:rejoin")}

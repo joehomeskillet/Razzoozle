@@ -7,7 +7,7 @@ interface Props {
 const Loader = ({ className }: Props) => (
   <svg
     xmlns="http://www.w3.org/2000/svg"
-    className={twMerge("text-current", className)}
+    className={twMerge("animate-spin text-current", className)}
     viewBox="0 0 100 100"
     preserveAspectRatio="xMidYMid"
   >
@@ -18,24 +18,9 @@ const Loader = ({ className }: Props) => (
       stroke="currentColor"
       strokeWidth="13"
       strokeLinecap="round"
+      strokeDasharray="107 107"
       fill="none"
-    >
-      <animateTransform
-        attributeName="transform"
-        type="rotate"
-        repeatCount="indefinite"
-        dur="1s"
-        values="0 50 50;180 50 50;720 50 50"
-        keyTimes="0;0.5;1"
-      ></animateTransform>
-      <animate
-        attributeName="stroke-dasharray"
-        repeatCount="indefinite"
-        dur="1s"
-        values="21.362830044410593 192.26547039969535;106.81415022205297 106.81415022205297;21.362830044410593 192.26547039969535"
-        keyTimes="0;0.5;1"
-      ></animate>
-    </circle>
+    />
   </svg>
 )
 

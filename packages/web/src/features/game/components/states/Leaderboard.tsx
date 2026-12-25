@@ -1,7 +1,7 @@
 import type { MergedAchievement } from "@razzoozle/common/achievements"
 import type { ManagerStatusDataMap } from "@razzoozle/common/types/game/status"
 import Avatar from "@razzoozle/web/components/Avatar"
-import { useReveal } from "@razzoozle/web/features/game/animation/presets"
+import { EASE, useReveal } from "@razzoozle/web/features/game/animation/presets"
 import AchievementMedal from "@razzoozle/web/features/game/components/AchievementMedal"
 import AnimatedPoints from "@razzoozle/web/features/game/components/AnimatedPoints"
 import Fire from "@razzoozle/web/features/game/components/icons/Fire"
@@ -119,16 +119,12 @@ const AchievementChips = ({
           return (
             <motion.span
               key={id}
-              variants={reveal.pop(0.5)}
+              variants={reveal.pop(0.5, i * 0.07)}
               initial="hidden"
               animate="visible"
               exit="hidden"
-              transition={
-                reveal.reduced
-                  ? reveal.spring
-                  : { ...reveal.snap, delay: i * 0.07 }
-              }
-              className="flex-shrink-0"
+              transition={reveal.snap}
+              className="flex flex-shrink-0"
               title={name}
             >
               <AchievementMedal
@@ -200,7 +196,7 @@ const CelebratoryBanner = ({
             boxShadow: BANNER_GLOW[tier],
           }}
           className={[
-            "mb-4 max-h-24 flex items-center gap-3 rounded-2xl px-5 py-3 overflow-hidden",
+            "flex max-h-full items-center gap-3 overflow-hidden rounded-2xl px-5 py-2",
             BANNER_TEXT_COLOR[tier],
             "font-bold drop-shadow-xl",
           ]
@@ -306,6 +302,16 @@ const Leaderboard = ({
     return m
   }, [leaderboard])
 
+  // This round's unlocks per player. Read from the new list from the start, so a
+  // row has its final height before the ranks change.
+  const unlocked = useMemo(() => {
+    const m = new Map<string, string[]>()
+    leaderboard.forEach((p) => {
+      if (p.achievements?.length) m.set(p.id, p.achievements)
+    })
+    return m
+  }, [leaderboard])
+
   // Derive the highest-tier unlock across all CURRENT leaderboard rows.
   const bannerInfo = useMemo(() => {
     type BestEntry = {
@@ -363,15 +369,21 @@ const Leaderboard = ({
         {t("game:leaderboard.title")}
       </h2>
 
-      {/* Celebratory banner — highest-tier unlock across this round */}
+      {/* Celebratory banner — highest-tier unlock across this round. Its place
+          is reserved from the start, so it does not push the ranking down. */}
       {bannerInfo && (
-        <CelebratoryBanner
-          tier={bannerInfo.tier}
-          playerName={bannerInfo.playerName}
-          achievementName={bannerInfo.achievementName}
-          icon={bannerInfo.icon}
-          show={chipsVisible}
-        />
+        <div
+          data-testid="leaderboard-banner-slot"
+          className="mb-4 flex h-20 w-full shrink-0 items-center justify-center"
+        >
+          <CelebratoryBanner
+            tier={bannerInfo.tier}
+            playerName={bannerInfo.playerName}
+            achievementName={bannerInfo.achievementName}
+            icon={bannerInfo.icon}
+            show={chipsVisible}
+          />
+        </div>
       )}
 
       {/* Team standings — rendered above the per-player list when present. */}
@@ -382,7 +394,8 @@ const Leaderboard = ({
       <div data-testid="leaderboard-table" className="flex w-full flex-col gap-2 overflow-x-hidden overflow-y-auto min-h-0 touch-pan-y overscroll-contain [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
         <AnimatePresence mode="popLayout">
           {displayedLeaderboard.map(
-            ({ id, username, points, streak, avatar, achievements }, index) => {
+            ({ id, username, points, streak, avatar }, index) => {
+              const achievements = unlocked.get(id)
               const rank = rankMoves.get(id)
               // Emphasis only once rows have settled into their new order.
               const emphasize = isAnimating && rank !== undefined
@@ -392,28 +405,23 @@ const Leaderboard = ({
                 <motion.div
                   data-testid={`leaderboard-row-${username}`}
                   key={id}
-                  layout={!reveal.reduced}
-                  initial={{ opacity: 0, y: 50 }}
-                  animate={{
-                    opacity: 1,
-                    y: 0,
-                    // One-shot overshoot pulse for climbers; reduced-motion holds at 1.
-                    // No fabricated motion — useReveal honours reduced via reveal.spring.
-                    scale: climbing && !reveal.reduced ? [1, 1.06, 1] : 1,
-                  }}
+                  // Position only: a full layout animation squeezes the text of a
+                  // row that changes its height.
+                  layout={reveal.reduced ? false : "position"}
+                  initial={{ opacity: 0, y: reveal.reduced ? 0 : 16 }}
+                  animate={{ opacity: 1, y: 0 }}
                   exit={{
                     opacity: 0,
-                    y: 50,
+                    y: reveal.reduced ? 0 : 16,
                     transition: reveal.tween(0.2),
                   }}
                   transition={{
                     layout: reveal.spring,
-                    default: reveal.spring,
-                    scale: reveal.reduced
+                    default: reveal.reduced
                       ? reveal.spring
-                      : reveal.tween(0.45),
+                      : { ...reveal.spring, delay: index * 0.04 },
                   }}
-                  className="flex w-full flex-col gap-1 rounded-[var(--radius-theme)] border border-[var(--border-hairline)] bg-[var(--surface)] px-4 py-2 text-3xl font-bold text-[color:var(--game-fg)] lg:text-[clamp(1.5rem,4vh,4rem)]"
+                  className="relative flex w-full flex-col gap-1 rounded-[var(--radius-theme)] border border-[var(--border-hairline)] bg-[var(--surface)] px-4 py-2 text-3xl font-bold text-[color:var(--game-fg)] lg:text-[clamp(1.5rem,4vh,4rem)]"
                 >
                   {/* Main row: rank + avatar + name + streak + points */}
                   <div className="flex w-full items-center justify-between gap-3">
@@ -445,14 +453,26 @@ const Leaderboard = ({
                   </div>
 
                   {/* Achievement chips — staggered spring after rank animation */}
-                  {achievements && achievements.length > 0 && (
-                    <div className="flex flex-wrap items-center gap-1 pl-1">
+                  {achievements && (
+                    <div className="flex min-h-7 flex-wrap items-center gap-1 pl-1">
                       <AchievementChips
                         achievementIds={achievements}
                         show={chipsVisible}
                         mergedList={mergedList}
                       />
                     </div>
+                  )}
+
+                  {/* Climber flash: a scale would be cut off by the list's edge. */}
+                  {climbing && !reveal.reduced && (
+                    <motion.span
+                      data-testid="climber-flash"
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-0 rounded-[inherit] bg-rank-up/25"
+                      initial={{ opacity: 0 }}
+                      animate={{ opacity: [0, 1, 0] }}
+                      transition={{ duration: 0.6, ease: EASE.out }}
+                    />
                   )}
                 </motion.div>
               )

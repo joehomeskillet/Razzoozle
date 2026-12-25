@@ -4,7 +4,7 @@
  * Used by <RewardStack> to render achievements and round bonuses in a single,
  * consistent visual language. Each row is dismissible three ways: a hover/focus
  * close button, a horizontal swipe (motion drag), and an auto-dismiss timer that
- * pauses while the row is hovered or focused.
+ * pauses while the row is hovered or focused (off when `durationMs` is 0).
  *
  * Titles are rendered in field ink on the flat white card. Accent only drives the
  * left border + leading wash.
@@ -23,6 +23,8 @@ import { X } from "lucide-react"
 import { useCallback, useEffect, useRef } from "react"
 import type { ReactNode } from "react"
 import {
+  DURATION,
+  EASE,
   fadeUp,
   reducedVariants,
 } from "@razzoozle/web/features/game/animation/presets"
@@ -127,12 +129,20 @@ const RewardRow = ({
 
   return (
     <motion.li
-      layout
+      layout={!reduced}
       variants={enterVariants}
       initial="hidden"
       animate="visible"
       transition={spring}
-      exit={reduced ? { opacity: 0 } : { opacity: 0, x: 60 }}
+      exit={
+        reduced
+          ? { opacity: 0 }
+          : {
+              opacity: 0,
+              x: 60,
+              transition: { duration: DURATION.fast, ease: EASE.out },
+            }
+      }
       drag={reduced ? false : "x"}
       dragSnapToOrigin
       dragConstraints={{ left: 0, right: 0 }}

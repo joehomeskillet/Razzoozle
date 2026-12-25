@@ -1,6 +1,12 @@
 import type { ReactNode } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
-import { describe, expect, it, vi } from "vitest"
+import { afterEach, describe, expect, it, vi } from "vitest"
+import {
+  cleanup,
+  hasText,
+  render,
+  setupDom,
+} from "@razzoozle/web/features/quizz/components/__tests__/editorHarness"
 import AlertDialog from "./AlertDialog"
 
 const contentProps = vi.hoisted(() => ({
@@ -37,6 +43,28 @@ vi.mock("@radix-ui/react-alert-dialog", () => ({
   Cancel: ({ children }: { children?: ReactNode }) => <>{children}</>,
   Action: ({ children }: { children?: ReactNode }) => <>{children}</>,
 }))
+
+describe("AlertDialog while it fades out", () => {
+  afterEach(cleanup)
+
+  it("keeps the text of the target its caller has already cleared", () => {
+    setupDom()
+    const dialog = (target: string | null) => (
+      <AlertDialog
+        open={target !== null}
+        title="Delete"
+        description={target ? `Delete ${target}?` : "Delete ?"}
+        onConfirm={() => {}}
+      />
+    )
+    render(dialog("Quiz A"))
+    render(dialog(null))
+    expect(hasText("Delete Quiz A?")).toBe(true)
+
+    render(dialog("Quiz B"))
+    expect(hasText("Delete Quiz B?")).toBe(true)
+  })
+})
 
 describe("AlertDialog", () => {
   it("keeps console ink outside the game theme", () => {

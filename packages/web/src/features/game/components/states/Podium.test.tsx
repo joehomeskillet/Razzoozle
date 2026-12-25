@@ -134,6 +134,20 @@ describe("Podium (SSR regression, WP-KIT-14 / WP-KIT-15)", () => {
     }
   })
 
+  it("hides the winner's name until the last step and cheers in a box of its own", () => {
+    // The CSS cheer replaces any transform on its own element, so the name's
+    // entrance scale has to sit on the parent.
+    const name = /<p data-testid="podium-winner-name"[^>]*opacity:0[^>]*><span class="([^"]*)">Alice<\/span><\/p>/
+    expect(name.exec(render())?.[1]).toBe("inline-block")
+
+    motionPref.reduced = true
+    try {
+      expect(name.exec(render())?.[1]).toBe("inline-block anim-balanced")
+    } finally {
+      motionPref.reduced = false
+    }
+  })
+
   it("does not hide the podium behind the award recap under reduced motion", () => {
     const recap: Finished["recap"] = {
       superlatives: [{ key: "fastest_finger", winnerName: "Alice", value: 1200 }],

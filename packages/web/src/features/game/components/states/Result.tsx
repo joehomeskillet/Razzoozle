@@ -479,10 +479,10 @@ const Result = ({
         // the score reads as the reward beat. Opacity-only when reduced.
         <motion.span
           className="text-answer-text mt-2 rounded-[var(--radius-theme)] border border-[var(--border-hairline)] bg-white px-4 py-2 text-2xl font-bold tabular-nums md:text-4xl lg:text-[clamp(1.75rem,4vh,3.5rem)]"
-          variants={reveal.pop(0.7)}
+          variants={reveal.pop(0.7, 0.18)}
           initial="hidden"
           animate="visible"
-          transition={reduced ? reveal.snap : { ...reveal.snap, delay: 0.18 }}
+          transition={reveal.snap}
         >
           +{points}
         </motion.span>

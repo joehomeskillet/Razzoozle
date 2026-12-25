@@ -91,6 +91,26 @@ describe("ChoiceGrid — unscored feedback suppression (#504)", () => {
   })
 })
 
+it("answers a tap in solo with the same press feedback as in a live game", () => {
+  const tile = (testIdPrefix: "" | "solo-", disabled: boolean) =>
+    /<button[^>]*>/.exec(
+      renderToStaticMarkup(
+        <ChoiceGrid
+          value={null}
+          onChange={() => {}}
+          onSubmit={() => {}}
+          disabled={disabled}
+          testIdPrefix={testIdPrefix}
+          answers={["Alpha", "Beta"]}
+        />,
+      ),
+    )?.[0]
+
+  expect(tile("solo-", false)).toContain("active:scale-[0.97]")
+  expect(tile("", false)).toContain("active:scale-[0.97]")
+  expect(tile("solo-", true)).not.toContain("active:scale-[0.97]")
+})
+
 describe("ChoiceGrid — multiplayer shape icons during question (REQ-10/11)", () => {
   it("passes colorIndex and renders each tile's ShapeIcon SVG in multiplayer mode", () => {
     const html = renderToStaticMarkup(

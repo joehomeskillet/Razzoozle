@@ -743,10 +743,9 @@ const GameWrapper = ({
                       isContentFullBleed && "h-full",
                       manager && !isContentFullBleed && "justify-center",
                     )}
-                    initial={reveal.reduced ? false : { opacity: 0, y: 8 }}
-                    animate={
-                      reveal.reduced ? { opacity: 1 } : { opacity: 1, y: 0 }
-                    }
+                    // Opacity only: the screens bring their own entrances.
+                    initial={reveal.reduced ? false : { opacity: 0 }}
+                    animate={{ opacity: 1 }}
                     // Exit is a fast pure-opacity fade (no upward jump) so the
                     // mode="wait" swap stays tight — no long blank gap on the
                     // frequent Question -> Result -> Leaderboard loop.
@@ -755,13 +754,13 @@ const GameWrapper = ({
                         ? { opacity: 0 }
                         : {
                             opacity: 0,
-                            transition: { duration: DURATION.fast },
+                            transition: { duration: DURATION.instant },
                           }
                     }
                     transition={
                       reveal.reduced
                         ? { duration: DURATION.instant }
-                        : { duration: DURATION.base, ease: EASE.out }
+                        : { duration: DURATION.fast, ease: EASE.out }
                     }
                   >
                     {children}

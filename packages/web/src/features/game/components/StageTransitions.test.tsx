@@ -13,6 +13,8 @@ import RecapSequence from "./RecapSequence"
 import Leaderboard from "./states/Leaderboard"
 import Prepared from "./states/Prepared"
 
+const motionPref = vi.hoisted(() => ({ reduced: true }))
+
 vi.mock("motion/react", async (importOriginal) => {
   const actual = await importOriginal<typeof import("motion/react")>()
   const { createElement } = await import("react")
@@ -26,7 +28,7 @@ vi.mock("motion/react", async (importOriginal) => {
     AnimatePresence: ({ children }: { children: ReactNode }) => children,
     motion: { div: element("div"), h2: element("h2"), section: element("section"),
       span: element("span"), svg: element("svg") },
-    useReducedMotion: () => true,
+    useReducedMotion: () => motionPref.reduced,
   }
 })
 
@@ -73,6 +75,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  motionPref.reduced = true
   act(() => root.unmount())
   vi.unstubAllGlobals()
   vi.useRealTimers()
@@ -124,6 +127,39 @@ it("shows the current places and both directions after the leaderboard reorders"
   expect(find(row("Bo"), "role", "status")).toBeUndefined()
 })
 
+it("reserves the banner's place from the start and flashes only the climber", async () => {
+  motionPref.reduced = false
+  const player = (username: string, achievements?: string[]): Player => ({
+    id: username, clientId: username, username, connected: true, points: 100, streak: 0,
+    achievements,
+  })
+  const oldLeaderboard = [player("Ada"), player("Cy")]
+  const leaderboard = [player("Cy", ["perfect_round"]), player("Ada")]
+  await render(<Leaderboard data={{ oldLeaderboard, leaderboard }} />)
+  const slot = () => find(container, "data-testid", "leaderboard-banner-slot")!
+  const flash = (name: string) =>
+    find(
+      find(container, "data-testid", `leaderboard-row-${name}`)!,
+      "data-testid",
+      "climber-flash",
+    )
+
+  // Rank, name and points, plus the empty line for the badges still to come.
+  const rowParts = (name: string) =>
+    find(container, "data-testid", `leaderboard-row-${name}`)!.children.length
+  expect(rowParts("Cy")).toBe(2)
+  expect(rowParts("Ada")).toBe(1)
+  expect(slot().children).toHaveLength(0)
+  expect(flash("Cy")).toBeUndefined()
+
+  act(() => vi.advanceTimersByTime(800))
+  expect(flash("Cy")).toBeDefined()
+  expect(flash("Ada")).toBeUndefined()
+
+  act(() => vi.advanceTimersByTime(600))
+  expect(find(slot(), "role", "status")).toBeDefined()
+})
+
 it.each(["choice", "sentence-builder", "sequencing"] as const)(
   "renders the %s preview on a white hairline panel",
   async (type) => {
@@ -137,6 +173,16 @@ it.each(["choice", "sentence-builder", "sequencing"] as const)(
     ]))
   },
 )
+
+it("holds the podium cue for two seconds before it hands over", async () => {
+  const onComplete = vi.fn()
+  await render(<RecapSequence superlatives={[]} onComplete={onComplete} />)
+
+  act(() => vi.advanceTimersByTime(1999))
+  expect(onComplete).not.toHaveBeenCalled()
+  act(() => vi.advanceTimersByTime(1))
+  expect(onComplete).toHaveBeenCalledOnce()
+})
 
 it("updates the visible and announced award counter until the final cue", async () => {
   const superlatives: Superlative[] = [

@@ -27,35 +27,34 @@ import { useTranslation } from "react-i18next"
 // progress pill. Absent field (manual mode / old server) => renders nothing.
 const AutoAdvanceCountdown = ({ ms }: { ms: number | undefined }) => {
   const { t } = useTranslation()
-  const [remaining, setRemaining] = useState(ms ?? 0)
+  const [seconds, setSeconds] = useState(Math.ceil((ms ?? 0) / 1000))
 
   useEffect(() => {
     if (typeof ms !== "number" || ms <= 0) {
       return
     }
 
-    // Anchor to wall-clock so the bar stays accurate even if a render is missed.
+    // Anchor to wall-clock so the number stays accurate even if a timer is late.
     const deadline = Date.now() + ms
-    setRemaining(ms)
+    let id = 0
+    const tick = () => {
+      const left = Math.max(0, deadline - Date.now())
+      setSeconds(Math.ceil(left / 1000))
 
-    const id = window.setInterval(() => {
-      const left = deadline - Date.now()
-      setRemaining(left > 0 ? left : 0)
-
-      if (left <= 0) {
-        window.clearInterval(id)
+      if (left > 0) {
+        id = window.setTimeout(tick, left % 1000 || 1000)
       }
-    }, 100)
+    }
+    tick()
 
-    return () => window.clearInterval(id)
+    return () => window.clearTimeout(id)
   }, [ms])
 
   if (typeof ms !== "number" || ms <= 0) {
     return null
   }
 
-  const seconds = Math.ceil(remaining / 1000)
-  const pct = Math.max(0, Math.min(100, (remaining / ms) * 100))
+  const fraction = Math.min(1, (seconds * 1000) / ms)
 
   return (
     <div className="pointer-events-none absolute bottom-6 left-1/2 -translate-x-1/2 z-30">
@@ -74,11 +73,17 @@ const AutoAdvanceCountdown = ({ ms }: { ms: number | undefined }) => {
           })}
           aria-valuemin={0}
           aria-valuemax={100}
-          aria-valuenow={Math.round(pct)}
+          aria-valuenow={Math.round(fraction * 100)}
         >
+          {/* One CSS run over the whole time. Without motion the bar steps with
+              the seconds. */}
           <div
-            className="h-full rounded-full bg-[var(--color-accent)] transition-[width] duration-100 ease-linear"
-            style={{ width: `${pct}%` }}
+            key={ms}
+            className="animate-countdown-bar h-full origin-left rounded-full bg-[var(--color-accent)] motion-reduce:animate-none"
+            style={{
+              animationDuration: `${ms}ms`,
+              transform: `scaleX(${fraction})`,
+            }}
           />
         </div>
       </div>
@@ -268,7 +273,7 @@ const ManagerGamePage = () => {
         }
         manager
       >
-        <AutoAdvanceCountdown ms={autoAdvanceMs} />
+        <AutoAdvanceCountdown key={status.name} ms={autoAdvanceMs} />
         {/* E-11rev/E-12rev soft start gates (experience modes, WP #879). */}
         <ExperienceStartWarning gameId={gameId} />
         

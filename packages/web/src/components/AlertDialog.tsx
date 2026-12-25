@@ -1,7 +1,7 @@
 import * as RadixAlertDialog from "@radix-ui/react-alert-dialog"
 import Button from "@razzoozle/web/components/Button"
 import clsx from "clsx"
-import type { ReactNode } from "react"
+import { useRef, type ReactNode } from "react"
 import { useTranslation } from "react-i18next"
 
 interface Props {
@@ -39,6 +39,10 @@ const AlertDialog = ({
   onCloseAutoFocus,
 }: Props) => {
   const { t } = useTranslation()
+  // Callers clear their target when they close the dialog: keep the last text
+  // while it fades out.
+  const shown = useRef({ title, description, confirmLabel })
+  if (open !== false) shown.current = { title, description, confirmLabel }
 
   return (
     <RadixAlertDialog.Root open={open} onOpenChange={onOpenChange}>
@@ -47,13 +51,14 @@ const AlertDialog = ({
       )}
 
       <RadixAlertDialog.Portal>
-        <RadixAlertDialog.Overlay className="data-[state=open]:animate-fade-in fixed inset-0 z-50 bg-black/40" />
+        <RadixAlertDialog.Overlay className="data-[state=open]:animate-fade-in data-[state=closed]:animate-fade-out data-[state=closed]:pointer-events-none! fixed inset-0 z-50 bg-black/40" />
 
         <RadixAlertDialog.Content
           onCloseAutoFocus={onCloseAutoFocus}
           className={clsx(
             // Portaled out of .console-shell: re-pin the console tokens here.
             !gameTheme && "console-shell",
+            "data-[state=open]:animate-dialog-in data-[state=closed]:animate-fade-out data-[state=closed]:pointer-events-none!",
             "fixed top-1/2 left-1/2 z-50 w-full max-w-lg -translate-x-1/2 -translate-y-1/2 rounded-[var(--radius-theme)] border border-[var(--border-hairline)] bg-[var(--surface)] p-6 shadow-[var(--shadow-flat)]",
           )}
         >
@@ -63,7 +68,7 @@ const AlertDialog = ({
               gameTheme ? "text-field-ink" : "text-[var(--ink)]",
             )}
           >
-            {title}
+            {shown.current.title}
           </RadixAlertDialog.Title>
 
           <RadixAlertDialog.Description
@@ -72,7 +77,7 @@ const AlertDialog = ({
               gameTheme ? "text-field-ink/70" : "text-[var(--ink-subtle)]",
             )}
           >
-            {description}
+            {shown.current.description}
           </RadixAlertDialog.Description>
 
           <div className="mt-6 flex justify-end gap-2">
@@ -82,7 +87,7 @@ const AlertDialog = ({
 
             <RadixAlertDialog.Action asChild>
               <Button variant="danger" onClick={onConfirm} disabled={confirmDisabled}>
-                {confirmLabel ?? t("common:confirm")}
+                {shown.current.confirmLabel ?? t("common:confirm")}
               </Button>
             </RadixAlertDialog.Action>
           </div>

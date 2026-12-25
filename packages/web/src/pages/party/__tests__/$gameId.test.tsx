@@ -200,6 +200,9 @@ vi.mock("@razzoozle/web/features/game/components/player/FlowerPowerupVote", () =
 }))
 
 vi.mock("@razzoozle/web/features/game/components/player/TargetTeamVote", () => ({
+  TARGET_TEAM_TITLE_ID: "target-title",
+  TARGET_TEAM_DESCRIPTION_ID: "target-description",
+  TargetTeamChips: () => null,
   default: ({
     mode,
     selection,

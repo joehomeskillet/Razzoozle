@@ -19,8 +19,6 @@ export interface AchievementMedalProps {
   size?: "sm" | "md" | "lg"
   /** Optional text label rendered beneath the disc. */
   label?: string
-  /** Force the animated ring regardless of tier (pass true for explicit pulse). */
-  pulse?: boolean
   className?: string
 }
 
