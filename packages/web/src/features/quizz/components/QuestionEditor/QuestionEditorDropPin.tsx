@@ -16,6 +16,7 @@ import { useTranslation } from "react-i18next"
 import {
   DISPLAY_ZONE,
   MIN_ZONE,
+  TOUCH_TARGET,
   clampZone,
   dragEndsInside,
   dragZone,
@@ -123,6 +124,8 @@ const QuestionEditorDropPin = () => {
   const zones = live
     ? placeLive(keptDraft ?? persisted, live)
     : (keyDraft ?? (persisted.length > 0 ? persisted : [DISPLAY_ZONE]))
+  const boxes = ready ? zones.map((zone) => pinBoxToFrame(space, content, frame, zone)) : []
+  const selectedBox = boxes[selected]
   const dropped =
     space === "frame" && ready ? imageSpacePatch(persisted, content, frame).dropped : []
 
@@ -344,9 +347,17 @@ const QuestionEditorDropPin = () => {
             />
             {ready &&
               zones.map((zone, index) => {
-                const box = pinBoxToFrame(space, content, frame, zone)
+                const box = boxes[index]
                 const targets = zoneTargets(box)
                 const active = selected === index
+                const centreLeft = (box.width - TOUCH_TARGET) / 2
+                const centreTop = (box.height - TOUCH_TARGET) / 2
+                // Only the part outside the selected zone can cover its protruding grips.
+                const centreClip = selectedBox && (
+                  `path(evenodd, "M0 0h${TOUCH_TARGET}v${TOUCH_TARGET}H0Z ` +
+                  `M${selectedBox.left - box.left - centreLeft} ${selectedBox.top - box.top - centreTop}` +
+                  `h${selectedBox.width}v${selectedBox.height}h${-selectedBox.width}Z")`
+                )
                 return (
                   <div
                     key={index}
@@ -356,7 +367,7 @@ const QuestionEditorDropPin = () => {
                     aria-label={zoneLabel(zone, index)}
                     className={clsx(
                       "absolute cursor-move border-2 border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]",
-                      active ? "bg-primary/30" : "bg-primary/15",
+                      active ? "z-10 bg-primary/30" : "bg-primary/15",
                       // Dashed: not stored (placeholder or keyboard draft).
                       !live && !sameZone(zone, persisted[index]) && "border-dashed",
                     )}
@@ -373,11 +384,23 @@ const QuestionEditorDropPin = () => {
                     <div className="absolute" style={{ inset: -2 }}>
                       <div
                         data-testid={`drop-pin-zone-${index}-move`}
-                        // Zone centres take precedence over every zone's grips.
-                        className="absolute z-20"
+                        className="absolute z-1"
                         style={targets.move}
                         onPointerDown={(event) => startDrag(event, index, "move")}
                       />
+                      {!active && (
+                        <div
+                          className="absolute z-20"
+                          style={{
+                            left: centreLeft,
+                            top: centreTop,
+                            width: TOUCH_TARGET,
+                            height: TOUCH_TARGET,
+                            clipPath: centreClip,
+                          }}
+                          onPointerDown={(event) => startDrag(event, index, "move")}
+                        />
+                      )}
                       {HANDLES.map((handle) => (
                         <div
                           key={handle}
