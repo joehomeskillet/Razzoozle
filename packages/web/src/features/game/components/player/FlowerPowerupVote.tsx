@@ -281,7 +281,8 @@ export function FlowerPowerupVote({ mode, offer }: FlowerPowerupVoteProps) {
   const isOpen = isFlowerBattle && hasOffer && closedOfferId !== offer.id
   const expired = timeUp && !locked && !pending && !unconfirmed
   const isOver = locked || expired || unconfirmed
-  const cardsDisabled = pending || isOver
+  // A closed dialog keeps the focus while it fades out: no vote after Escape.
+  const cardsDisabled = !isOpen || pending || isOver
 
   // New offer opened: reset the vote UI and re-anchor the countdown ring.
   useEffect(() => {
@@ -333,7 +334,8 @@ export function FlowerPowerupVote({ mode, offer }: FlowerPowerupVoteProps) {
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- only offer.id is read; the full object churns every render.
   }, [offer?.id, isOver])
 
-  if (!isOpen || !offer) {
+  // A closed offer stays mounted so that the dialog can fade out.
+  if (!isFlowerBattle || !hasOffer) {
     return null
   }
 
@@ -412,7 +414,7 @@ export function FlowerPowerupVote({ mode, offer }: FlowerPowerupVoteProps) {
       }}
     >
       <RadixAlertDialog.Portal>
-        <RadixAlertDialog.Overlay className="data-[state=open]:animate-fade-in fixed inset-0 z-50 bg-black/40" />
+        <RadixAlertDialog.Overlay className="data-[state=open]:animate-overlay-in data-[state=closed]:animate-overlay-out data-[state=closed]:pointer-events-none! fixed inset-0 z-50 bg-black/40" />
 
         <RadixAlertDialog.Content
           data-testid="flb-powerup-vote"
@@ -420,7 +422,7 @@ export function FlowerPowerupVote({ mode, offer }: FlowerPowerupVoteProps) {
           aria-describedby={DESCRIPTION_ID}
           onOpenAutoFocus={focusVoteDialog}
           onCloseAutoFocus={returnFocusToGame}
-          className="fixed top-1/2 left-1/2 z-50 outline-none w-[min(92vw,26rem)] -translate-x-1/2 -translate-y-1/2 rounded-[var(--radius-theme)] border border-[var(--border-hairline)] bg-[var(--surface)] p-5 shadow-[var(--shadow-flat)]"
+          className="data-[state=open]:animate-dialog-in data-[state=closed]:animate-dialog-out data-[state=closed]:pointer-events-none! dialog-center fixed z-50 outline-none w-[min(92vw,26rem)] rounded-[var(--radius-theme)] border border-[var(--border-hairline)] bg-[var(--surface)] p-5 shadow-[var(--shadow-flat)]"
         >
           <FlowerPowerupVoteCards
             options={options}

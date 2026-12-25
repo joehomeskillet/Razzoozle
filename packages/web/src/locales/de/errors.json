@@ -19,7 +19,7 @@
   },
   "display": {
     "invalidCode": "Ungültiger oder abgelaufener Kopplungs-Code",
-    "notConnected": "Die Satelliten-Anzeige ist nicht mehr verbunden",
+    "notConnected": "Die Anzeige ist nicht mehr verbunden",
     "notManager": "Nur der Spielleiter kann eine Anzeige koppeln"
   },
   "game": {
@@ -158,6 +158,8 @@
     "sliderCorrect": "Die richtige Antwort muss im Wertebereich liegen.",
     "sliderBounds": "Die Werte müssen zwischen -9007199254740991 und 9007199254740991 liegen.",
     "sliderStepPositive": "Die Schrittweite muss grösser als 0 sein",
+    "sliderStepRange": "Die Schrittweite darf den Wertebereich nicht überschreiten.",
+    "sliderOffGrid": "Die richtige Antwort muss mit dieser Schrittweite einstellbar sein.",
     "acceptedAnswersMin": "Gib mindestens eine gültige Antwort an.",
     "acceptedAnswersMax": "Maximal 20 gültige Antworten erlaubt",
     "acceptedAnswerEmpty": "Eine gültige Antwort darf nicht leer sein",
@@ -261,6 +263,8 @@
   "submission": {
     "rateLimited": "Du hast zu viele Fragen eingereicht. Bitte warte einen Moment.",
     "notFound": "Vorschlag nicht gefunden.",
+    "notPending": "Dieser Vorschlag wurde bereits entschieden und kann nicht mehr bearbeitet werden.",
+    "conflict": "Diese Kennung gehört bereits zu einem anderen Vorschlag.",
     "quizzNotFound": "Quiz nicht gefunden.",
     "queueFull": "Es liegen gerade zu viele Vorschläge in der Moderation. Bitte später erneut.",
     "imageLimitReached": "Du hast das Stunden-Limit für KI-Bilder erreicht. Bitte später erneut.",

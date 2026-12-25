@@ -1,5 +1,7 @@
 use super::*;
 
+mod restart;
+
 use crate::bot::BotManager;
 use crate::socket::status_emit::tests::PollingSocketClient;
 use crate::socket::HandlerCtx;
@@ -749,6 +751,7 @@ async fn empty_grace_keeps_lobby_and_finished_while_humans_are_connected() {
         );
 
         // Once the last human disconnects, the grace timer runs from that disconnect.
+        expire_empty_mark(&mut registry, &game_id);
         registry.mark_player_disconnected("player-socket", false);
         registry.cleanup_empty_games(&io);
         assert!(
@@ -1048,6 +1051,11 @@ fn student_slot_moves_to_the_new_browser_with_all_its_state() {
     }
     assert!(!game.players[1].connected);
     assert!(game.engine.current_answers.contains_key("tablet"));
+    assert!(game
+        .window_participants
+        .as_ref()
+        .unwrap()
+        .contains("tablet"));
     assert_eq!(game.engine.answer_order, vec!["tablet"]);
     assert!(game.engine.recap_stats.contains_key("tablet"));
     assert_eq!(game.player_item_inventories["tablet"].skip, 0);
@@ -1305,6 +1313,43 @@ fn player_reconnect_replays_the_open_question_on_the_current_server_clock() {
 }
 
 #[test]
+fn host_and_display_replay_the_open_question_on_the_current_server_clock() {
+    use razzoozle_protocol::status::Status;
+
+    let mut game = Game::new(
+        "game-host-open-question".into(),
+        "INVITE".into(),
+        "manager-socket".into(),
+        "test-quiz".into(),
+        test_quiz(),
+    );
+    game.engine.phase = GamePhase::SelectAnswer;
+    let stored = Some((
+        Status::SelectAnswer,
+        serde_json::json!({
+            "question": "Q",
+            "time": 20,
+            "totalPlayer": 1,
+            "serverNowMs": 1_000,
+            "answerDeadlineAtServerMs": 21_000
+        }),
+    ));
+    game.last_manager_status = stored.clone();
+    game.last_display_status = stored;
+
+    let resent = serde_json::to_value(game.last_manager_game_status().unwrap()).unwrap();
+    for (name, data) in [
+        game.manager_reconnect_status(),
+        game.display_join_status(),
+        ("SELECT_ANSWER".to_string(), resent["data"].clone()),
+    ] {
+        assert_eq!(name, "SELECT_ANSWER");
+        assert_eq!(data["answerDeadlineAtServerMs"], 21_000);
+        assert!(data["serverNowMs"].as_i64().unwrap() > 1_000, "{data}");
+    }
+}
+
+#[test]
 fn g1_rejoin_during_resolution_sends_personal_show_result() {
     use razzoozle_protocol::status::Status;
 
@@ -1343,6 +1388,7 @@ fn g1_rejoin_during_resolution_sends_personal_show_result() {
             correct_matches: None,
             correct_match_pairs: None,
             correct_hotspot_index: None,
+            drop_pin: None,
             correct_order: None,
             items: None,
             correct_token_pos: None,
@@ -1655,7 +1701,9 @@ async fn g1_duplicate_invite_code_does_not_overwrite_game() {
     snapshot::save_snapshot(&registry).await.unwrap();
 
     let mut fresh = GameRegistry::new(&None, test_quiz()).await;
+    crate::socket::test_support::capture_logs();
     fresh.load_snapshot().await;
+    let logs = crate::socket::test_support::captured_logs();
     assert!(fresh.get_game_by_id(&id_first).is_some());
     assert!(fresh.get_game_by_id(&id_second).is_some());
     let kept = fresh.get_game_by_code(&code).unwrap();
@@ -1676,6 +1724,10 @@ async fn g1_duplicate_invite_code_does_not_overwrite_game() {
         other_code, code,
         "the later snapshot game kept the code and replaced the earlier one"
     );
+    let expected = format!(
+        "snapshot invite code already used by game {kept_id}; game {other_id} receives a new one"
+    );
+    assert!(logs.lines().any(|line| line.ends_with(&expected)), "{logs}");
     assert_eq!(
         fresh
             .get_game_by_code(&code)
@@ -1957,6 +2009,7 @@ fn t4_snapshot_restores_scoring_and_answer_randomization() {
     game.engine.start().unwrap();
     game.engine.show_question(0).unwrap();
     game.engine.open_answers().unwrap();
+    game.deadline_instant = Some(tokio::time::Instant::now() + std::time::Duration::from_secs(20));
 
     let mut saved = snapshot::game_to_snapshot(&game);
     let mut restored = snapshot::game_from_snapshot(&saved).unwrap();
@@ -2466,44 +2519,12 @@ async fn concurrent_snapshots_do_not_break_each_other() {
     .expect("all queued snapshot writers must make progress");
 }
 
-/// Throwaway databases this destructive test may use: the migrated lane
-/// databases and the one from scripts/test-postgres-harness.sh.
-fn is_disposable_test_db(options: &sqlx::postgres::PgConnectOptions) -> bool {
-    matches!(options.get_host(), "127.0.0.1" | "localhost")
-        && options.get_socket().is_none()
-        && options.get_port() != 5432
-        && options
-            .get_database()
-            .is_some_and(|name| name == "testdb" || name.starts_with("rzz_"))
-}
-
-#[test]
-fn only_local_throwaway_databases_are_accepted() {
-    let accepted = |url: &str| is_disposable_test_db(&url.parse().unwrap());
-    assert!(accepted("postgres://u:p@127.0.0.1:55439/rzz_int"));
-    assert!(accepted("postgres://u:p@127.0.0.1:54321/testdb"));
-    for url in [
-        "postgres://u:p@127.0.0.1:55439/razzoozle",
-        "postgres://u:p@127.0.0.1:5432/testdb",
-        "postgres://u:p@db.example.org:55439/rzz_int",
-        "postgres://u:p@127.0.0.1:55439/rzz_int?host=/run/postgresql",
-    ] {
-        assert!(!accepted(url), "{url} must be rejected");
-    }
-}
-
 #[tokio::test]
 #[ignore = "requires a migrated disposable PostgreSQL database"]
 async fn finished_result_retries_after_removal_and_restart_without_duplicates() {
     let _guard = ConfigPathGuard::acquire().unwrap();
-    let options: sqlx::postgres::PgConnectOptions = std::env::var("DATABASE_URL")
-        .expect("disposable DATABASE_URL required")
-        .parse()
-        .unwrap();
-    assert!(
-        is_disposable_test_db(&options),
-        "DATABASE_URL is not a known throwaway test database"
-    );
+    let options: sqlx::postgres::PgConnectOptions =
+        crate::migrate::tests::test_database_url().parse().unwrap();
     let pool = sqlx::postgres::PgPoolOptions::new()
         .connect_with(options.clone())
         .await
@@ -2949,11 +2970,26 @@ async fn test_evict_running_abandoned_game_with_stale_last_activity() {
     }
 
     let io = make_socket_io();
+    crate::socket::test_support::capture_logs();
     registry.evict_stale_games(&io);
+    let logs = crate::socket::test_support::captured_logs();
 
     assert!(
         registry.get_game_by_id(&game_id).is_none(),
         "RUNNING game with dead manager and stale activity should be evicted"
+    );
+    let expected = format!(
+        "Evicting abandoned RUNNING game: gameId={game_id}, phase=SelectAnswer, \
+         manager_socket_id=manager-socket-dead, last_activity_ms=0, now_ms="
+    );
+    let line = logs
+        .lines()
+        .find(|line| line.contains(&expected))
+        .unwrap_or_else(|| panic!("{logs}"));
+    let stamp = line.split(&expected).nth(1).unwrap();
+    assert!(
+        !stamp.is_empty() && stamp.chars().all(|c| c.is_ascii_digit()),
+        "{line}"
     );
 }
 

@@ -51,9 +51,12 @@ fn normalize_filename(s: &str) -> String {
     format!("{}-{}", slug, short_id)
 }
 
-/// Validate each question in a questions array with full `validate_question` parity.
+/// Validate each question before saving new content or copying a stored quiz.
 /// Emits the specific i18n key from the first failing question.
-fn validate_questions(questions_json: &mut serde_json::Value) -> Result<(), &'static str> {
+fn validate_questions(
+    questions_json: &mut serde_json::Value,
+    writing: bool,
+) -> Result<(), &'static str> {
     let arr = questions_json
         .as_array_mut()
         .ok_or("errors:quizz.invalidPayload")?;
@@ -61,7 +64,11 @@ fn validate_questions(questions_json: &mut serde_json::Value) -> Result<(), &'st
         return Err("errors:quizz.noQuestions");
     }
     for q in arr {
-        validation::validate_and_normalize_question(q)?;
+        if writing {
+            validation::validate_and_normalize_question(q)?;
+        } else {
+            validation::normalize_question_for_read(q)?;
+        }
     }
     Ok(())
 }
@@ -298,7 +305,7 @@ async fn write_quiz(
     } else {
         normalize_filename(subject)
     };
-    validate_questions(&mut questions)?;
+    validate_questions(&mut questions, true)?;
     let theme_id = validation::validate_theme_id(payload)?;
     safe_asset_id(&id).map_err(|_| "errors:quizz.notFound")?;
 
@@ -454,7 +461,7 @@ fn register_duplicate(socket: &SocketRef, ctx: HandlerCtx) {
 
                         // Validate the same snapshot whose labels will be copied.
                         let mut copy = serde_json::json!(quiz);
-                        let theme_id = match validate_questions(&mut copy["questions"])
+                        let theme_id = match validate_questions(&mut copy["questions"], false)
                             .and_then(|()| validation::validate_theme_id(&copy))
                         {
                             Ok(theme_id) => theme_id,
@@ -598,7 +605,7 @@ mod tests {
             "question": "2+2?", "answers": ["3", "4"], "solutions": 1,
             "cooldown": 5, "time": 20
         }]);
-        validate_questions(&mut questions).unwrap();
+        validate_questions(&mut questions, true).unwrap();
         assert_eq!(questions[0]["solutions"], json!([1]));
     }
 }

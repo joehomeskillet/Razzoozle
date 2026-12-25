@@ -60,7 +60,6 @@ const ConfigTheme = () => {
   return (
     <>
       <div className="flex flex-1 flex-col">
-        {/* Extra bottom padding so the fixed ActionFooter never covers the last field */}
         <div className="mb-4 flex shrink-0 flex-col gap-3">
             <PageHeader
               title={t("manager:theme.title")}
@@ -68,7 +67,7 @@ const ConfigTheme = () => {
             />
           </div>
 
-          <div className="flex flex-col gap-4 pb-20">
+          <div className="flex flex-col gap-4">
           {/*
             Top live preview. Static thumbnail by default (pointer-events-none +
             click affordance); clicking switches it to an interactive preview.
@@ -203,22 +202,12 @@ const ConfigTheme = () => {
                         <Sparkles className="size-5" />
                       )
                     }
-                    title={t(`manager:theme.tokens.${card.key}.title`, {
-                      defaultValue: card.defaultTitle,
-                    })}
-                    description={t(
-                      `manager:theme.tokens.${card.key}.description`,
-                      {
-                        defaultValue: "",
-                      },
-                    )}
+                    title={t(`manager:theme.tokens.${card.key}.title`)}
                   >
                     {tokens.map((tok) => (
                       <ColorPickerField
                         key={tok.path}
-                        label={t(`manager:theme.tokens.fields.${tok.path}`, {
-                          defaultValue: tok.label,
-                        })}
+                        label={t(`manager:theme.tokens.fields.${tok.path}`)}
                         value={getTokenColor(draft, tok.path)}
                         onChange={setTokenValue(tok.path)}
                       />
@@ -356,9 +345,8 @@ const ConfigTheme = () => {
         AF-compact WP-b-6: replaces the Wave-1 `ActionFooter` (text-button
         reset + save) with the icon-only `ActionFooterCompact` pattern from
         PR #1045. The shell-local `ActionFooterHost` portal target sits
-        outside the tabpanel scroller so the icon bar is always visible;
-        `pb-20` on the inner column still keeps the last form field above
-        the host band on tall content. `instanceId="design"` matches the
+        outside the tabpanel scroller so the action bar is always visible.
+        `instanceId="design"` matches the
         tab key in BUILTIN_TABS (single-instance registry contract AF04).
       */}
       <ActionFooterCompact

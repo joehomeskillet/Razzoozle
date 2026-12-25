@@ -144,6 +144,7 @@ const AnswerQuestion = ({
   const isFillBlank = type === "fill-blank" && !!slotOptions?.length
   const isMatching = type === "matching" && !!matchItems?.length
   const isDropPin = type === "drop-pin" && !!media?.url
+  const interactive = audience === "player"
   const isWordCloud = type === "word-cloud"
   const isBrainstorm = type === "brainstorm"
   const isFreeText = isTypeAnswer || isWordCloud || isBrainstorm
@@ -561,9 +562,11 @@ const AnswerQuestion = ({
   return (
     <QuestionStage
       question={question}
-      media={
-        media ? <QuestionMedia media={media} alt={question} /> : undefined
-      }
+      media={isDropPin ? (!interactive && (
+        <div className="flex h-60 justify-center lg:h-80">
+          <img src={media!.url} alt={question} className="h-full max-w-full rounded-md object-contain" />
+        </div>
+      )) : media && <QuestionMedia media={media} alt={question} />}
       hud={
         <AnswersHud
           data={data}
@@ -571,6 +574,7 @@ const AnswerQuestion = ({
           sending={!!pendingAnswer}
         />
       }
+      fitContent={isDropPin || (interactive && (isMultiSelect || isMicroLesson))}
     >
       {submittedBy && (
         <p className="text-sm text-[color:var(--game-fg)]/60 text-center">
@@ -579,12 +583,9 @@ const AnswerQuestion = ({
       )}
 
       {isTypeAnswer ? (
-        <TypeAnswerInput
-          {...textField}
-          onSubmit={submitTextAnswer}
-          disabled={locked}
-          testIdPrefix=""
-        />
+        interactive && (
+          <TypeAnswerInput {...textField} onSubmit={submitTextAnswer} disabled={locked} testIdPrefix="" />
+        )
       ) : isMathematik ? (
         <MathematikInput
           value={mathematikAnswer}
@@ -632,14 +633,16 @@ const AnswerQuestion = ({
           testIdPrefix=""
         />
       ) : isDropPin ? (
-        <HotspotImage
-          value={pinPoint}
-          onChange={setPinPoint}
-          onSubmit={submitDropPin}
-          disabled={locked}
-          imageUrl={media!.url}
-          coordSpace={hotspotSpace === "image" ? "image" : "frame"}
-        />
+        interactive && (
+          <HotspotImage
+            value={pinPoint}
+            onChange={setPinPoint}
+            onSubmit={submitDropPin}
+            disabled={locked}
+            imageUrl={media!.url}
+            coordSpace={hotspotSpace === "image" ? "image" : "frame"}
+          />
+        )
       ) : isFillBlank || isMatching ? (
         <SlotDropdownBoard
           value={slotSelections}
@@ -689,6 +692,7 @@ const AnswerQuestion = ({
           onChange={setSliderValue}
           onSubmit={submitSlider}
           disabled={locked}
+          readOnly={!interactive}
           min={min ?? 0}
           max={max ?? 100}
           step={step}

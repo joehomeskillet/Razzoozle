@@ -4,6 +4,7 @@
 import { createFileRoute, useNavigate, useParams } from "@tanstack/react-router"
 import { useEffect, useRef } from "react"
 import { useTranslation } from "react-i18next"
+import Button from "@razzoozle/web/components/Button"
 import Loader from "@razzoozle/web/components/Loader"
 import SoloAnswers from "@razzoozle/web/features/game/components/states/SoloAnswers"
 import SoloShell from "@razzoozle/web/features/game/components/solo/SoloShell"
@@ -45,7 +46,7 @@ const PracticePage = () => {
     }
   }, [phase, id, finishPractice])
 
-  if (phase === "loading" || phase === "idle") return <Loader />
+  if (phase === "loading" || phase === "idle") return <Loader className="mx-auto h-20" />
   if (error) {
     return <div className="p-6 text-center text-red-600">{error}</div>
   }
@@ -102,9 +103,11 @@ const PracticePage = () => {
               defaultValue: "Not ranked — practice only",
             })}
           </p>
-          <button
+          <Button
             type="button"
-            className="min-h-12 rounded-xl bg-[var(--color-primary)] px-6 text-white"
+            variant="primary"
+            size="lg"
+            className="rounded-xl"
             onClick={() => {
               finishedRef.current = false
               reset()
@@ -112,26 +115,29 @@ const PracticePage = () => {
             }}
           >
             {t("game:solo.replay")}
-          </button>
-          <button
+          </Button>
+          <Button
             type="button"
-            className="min-h-11 text-sm underline"
+            variant="stage"
+            className="text-sm duration-150"
             onClick={() => void navigate({ to: "/" as never })}
           >
             {t("common:back", { defaultValue: "Home" })}
-          </button>
+          </Button>
         </div>
       )}
       {phase === "result" && lastResult && (
-        <button
+        <Button
           type="button"
-          className="mx-auto my-4 min-h-12 rounded-xl border px-6"
+          variant="stage"
+          size="lg"
+          className="mx-auto my-4 rounded-xl duration-150"
           onClick={nextQuestion}
         >
           {currentIndex >= questions.length - 1
             ? t("game:solo.finish")
             : t("game:solo.next")}
-        </button>
+        </Button>
       )}
     </SoloShell>
   )

@@ -11,7 +11,7 @@ import {
 } from "@razzoozle/web/features/game/contexts/socket-context"
 import { useAnswerStore } from "@razzoozle/web/features/game/stores/answer"
 import { usePlayerStore } from "@razzoozle/web/features/game/stores/player"
-import { EASE, useReveal } from "@razzoozle/web/features/game/animation/presets"
+import { useReveal } from "@razzoozle/web/features/game/animation/presets"
 import { isTeamsUnbalanced } from "@razzoozle/web/features/game/utils/teamBalance"
 import { teamSwatch } from "@razzoozle/web/features/game/utils/teams"
 import { Scale } from "lucide-react"
@@ -71,21 +71,6 @@ const Wait = ({ data: { text, teamMode } }: Props) => {
   const answerSaved = useAnswerStore((s) => s.answerSaved && s.gameId === gameId)
   const teamsUnbalanced =
     isLobby && Boolean(teamMode) && isTeamsUnbalanced(roster)
-
-  // Anticipation loop — a gentle "breathing" pulse on the loader + a soft sheen
-  // on the heading so the otherwise-static wait screen feels alive. Looping
-  // ambient motion is suppressed entirely under reduced-motion (static values),
-  // so nothing animates when the user opts out. Cheap: opacity / scale only, no
-  // layout — this screen can be on hundreds of clients at once.
-  const loaderPulse = reveal.reduced
-    ? undefined
-    : { scale: [1, 1.04, 1], opacity: [0.92, 1, 0.92] }
-  const headingSheen = reveal.reduced ? undefined : { opacity: [0.88, 1, 0.88] }
-  const breatheTransition = {
-    duration: 2.4,
-    ease: EASE.inOut,
-    repeat: Infinity,
-  }
 
   return (
     <section
@@ -214,20 +199,11 @@ const Wait = ({ data: { text, teamMode } }: Props) => {
       )}
 
       <div className={`flex flex-col items-center ${isLobby ? "gap-4 mt-6" : "gap-2 mt-8"}`}>
-        <motion.div
-          animate={loaderPulse}
-          transition={breatheTransition}
-          style={{ willChange: "transform, opacity" }}
-        >
-          <Loader className="h-30" />
-        </motion.div>
-        <motion.h2
-          animate={headingSheen}
-          transition={breatheTransition}
-          className="text-center text-3xl font-bold text-[color:var(--game-fg)] md:text-4xl lg:text-[clamp(3rem,6vh,6rem)]"
-        >
+        {/* The turning ring is the only motion: phones stay on this screen longest. */}
+        <Loader className="h-30" />
+        <h2 className="text-center text-3xl font-bold text-[color:var(--game-fg)] md:text-4xl lg:text-[clamp(3rem,6vh,6rem)]">
           {t(text)}
-        </motion.h2>
+        </h2>
         {/* Announced by the live region of the page. */}
         {answerSaved && text === "game:waitingForAnswers" && (
           <p

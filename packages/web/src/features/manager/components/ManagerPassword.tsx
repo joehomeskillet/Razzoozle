@@ -5,7 +5,7 @@ import Input from "@razzoozle/web/components/Input"
 import { useEvent } from "@razzoozle/web/features/game/contexts/socket-context"
 import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
 import { Lock } from "lucide-react"
-import { type SyntheticEvent, useState } from "react"
+import { type SyntheticEvent, useRef, useState } from "react"
 import toast from "react-hot-toast"
 import { useTranslation } from "react-i18next"
 
@@ -17,6 +17,10 @@ const ManagerPassword = ({ onSubmit }: Props) => {
   const [username, setUsername] = useState("")
   const [password, setPassword] = useState("")
   const [isLoading, setIsLoading] = useState(false)
+  const [usernameMissing, setUsernameMissing] = useState(false)
+  const [passwordMissing, setPasswordMissing] = useState(false)
+  const usernameRef = useRef<HTMLInputElement>(null)
+  const passwordRef = useRef<HTMLInputElement>(null)
   const { t } = useTranslation()
   const { setToken, setRole, setUsername: setStoreUsername } = useManagerStore()
 
@@ -24,9 +28,10 @@ const ManagerPassword = ({ onSubmit }: Props) => {
     event.preventDefault()
 
     if (!username || !password) {
-      toast.error(t("manager:auth.invalidInput", {
-        defaultValue: "Benutzername und Passwort erforderlich",
-      }))
+      setUsernameMissing(!username)
+      setPasswordMissing(!password)
+      const firstMissing = !username ? usernameRef : passwordRef
+      firstMissing.current?.focus()
       return
     }
 
@@ -74,7 +79,7 @@ const ManagerPassword = ({ onSubmit }: Props) => {
   })
 
   return (
-    <div className="z-10 w-full max-w-sm animate-console-enter">
+    <div className="z-10 w-full max-w-80 animate-console-enter">
       <Card>
         <div className="flex items-center gap-3">
           <div className="flex size-11 shrink-0 items-center justify-center rounded-[var(--radius-theme)] bg-accent-tint text-[var(--color-primary)]">
@@ -96,6 +101,7 @@ const ManagerPassword = ({ onSubmit }: Props) => {
               {t("manager:auth.usernameLabel")}
             </label>
             <Input
+              ref={usernameRef}
               data-testid="login-username"
               id="manager-username"
               name="username"
@@ -103,7 +109,12 @@ const ManagerPassword = ({ onSubmit }: Props) => {
               autoComplete="username"
               autoFocus
               className="w-full"
-              onChange={(e) => setUsername(e.target.value)}
+              aria-invalid={usernameMissing || undefined}
+              aria-describedby={usernameMissing ? "manager-login-error" : undefined}
+              onChange={(e) => {
+                setUsername(e.target.value)
+                setUsernameMissing(false)
+              }}
               placeholder={t("manager:auth.usernamePlaceholder", {
                 defaultValue: "Benutzername",
               })}
@@ -117,18 +128,30 @@ const ManagerPassword = ({ onSubmit }: Props) => {
               {t("manager:auth.passwordLabel")}
             </label>
             <Input
+              ref={passwordRef}
               data-testid="login-password"
               id="manager-password"
               name="password"
               type="password"
               autoComplete="current-password"
               className="w-full"
-              onChange={(e) => setPassword(e.target.value)}
+              aria-invalid={passwordMissing || undefined}
+              aria-describedby={passwordMissing ? "manager-login-error" : undefined}
+              onChange={(e) => {
+                setPassword(e.target.value)
+                setPasswordMissing(false)
+              }}
               placeholder={t("manager:passwordPlaceholder")}
               disabled={isLoading}
               value={password}
             />
           </div>
+
+          {(usernameMissing || passwordMissing) && (
+            <p id="manager-login-error" role="alert" className="text-sm text-status-offline-text">
+              {t("manager:auth.invalidInput")}
+            </p>
+          )}
 
           <Button
             data-testid="login-submit"

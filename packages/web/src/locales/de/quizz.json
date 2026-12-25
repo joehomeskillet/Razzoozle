@@ -7,6 +7,7 @@
   "markAnswerCorrectLabel": "Antwort {{label}} als richtig markieren",
   "noQuestionYet": "Noch keine Fragen",
   "question": {
+    "removeOption": "Option entfernen",
     "addMediaHint": "Füge ein Bild, Video oder Audio zu deiner Frage hinzu",
     "config": {
       "answerTime": "Antwortzeit",
@@ -24,6 +25,7 @@
     "deleteQuestionConfirm": "Möchtest du diese Frage wirklich löschen?",
     "inputLabel": "Frage",
     "media": {
+      "alt": "Bild zur Frage",
       "audio": "Audio",
       "image": "Bild",
       "video": "Video",
@@ -44,7 +46,8 @@
       "editing": "Wird bearbeitet",
       "chooseTypeHint": "Wähle Bild, Video oder Audio, um das Medium anzuhängen.",
       "targetGone": "Die Frage zu diesem Bild gibt es nicht mehr. Das Bild wurde nicht übernommen.",
-      "targetChanged": "Das neue Bild wurde nicht eingesetzt, weil du inzwischen ein anderes gewählt hast."
+      "targetChanged": "Das neue Bild wurde nicht eingesetzt, weil du inzwischen ein anderes gewählt hast.",
+      "loadError": "Dieses Medium lässt sich nicht laden."
     },
     "mediaUrlPlaceholder": "URL eingeben...",
     "placeholder": "Beginne deine Frage zu tippen...",
@@ -224,6 +227,11 @@
     "saveFailed": "Das Quiz konnte nicht gespeichert werden.",
     "invalidField": "Prüfe den Wert in diesem Feld.",
     "draftFound": "Lokaler Entwurf vom {{date}}",
+    "draftLocked": "Wähle zuerst, wie du mit dem Entwurf weiterfahren möchtest.",
+    "discardDraftTitle": "Entwurf verwerfen?",
+    "discardDraftDescription": "Der lokal gespeicherte Entwurf wird gelöscht.",
+    "discardDraftConfirm": "Entwurf verwerfen",
+    "slideError": "Folie {{index}}: {{message}}",
     "restoreDraft": "Wiederherstellen",
     "conflictTitle": "Quiz wurde zwischenzeitlich geändert",
     "conflictDescription": "Lade den aktuellen Stand oder überschreibe ihn mit deinen Änderungen.",
@@ -247,6 +255,8 @@
     "addItem": "Element hinzufügen",
     "moveUp": "Nach oben",
     "moveDown": "Nach unten",
+    "moveLeft": "Nach links",
+    "moveRight": "Nach rechts",
     "removeItem": "Element entfernen",
     "preview": "Spieler sehen diese Elemente gemischt",
     "minItemsRequired": "Mindestens 2 Elemente erforderlich"
@@ -354,5 +364,8 @@
   "preview": {
     "zoneCount_one": "{{count}} Zone",
     "zoneCount_other": "{{count}} Zonen"
+  },
+  "picker": {
+    "clearSearch": "Suche löschen"
   }
 }

@@ -16,6 +16,7 @@ vi.mock("react-i18next", () => ({
 }))
 
 vi.mock("motion/react", () => ({
+  AnimatePresence: ({ children }: { children?: React.ReactNode }) => children,
   useReducedMotion: () => true,
   useMotionValue: (initial: number) => {
     let current = initial

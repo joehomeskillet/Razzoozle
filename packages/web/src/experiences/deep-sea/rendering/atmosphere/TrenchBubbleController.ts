@@ -35,6 +35,7 @@ interface Bubble {
   baseX: number
   speed: number
   phase: number
+  burstX?: number
   burstT: number
 }
 
@@ -90,8 +91,17 @@ function updateBubbles(
   for (const b of bubbles) {
     const riseSpeed = b.burstT > 0 ? b.speed * 2.2 : b.speed
     b.gfx.y -= riseSpeed * dt
-    b.gfx.x = b.baseX + Math.sin((timeSec + b.phase) * BUBBLE_WOBBLE_HZ) * BUBBLE_WOBBLE_AMP
-    if (b.burstT > 0) b.burstT = Math.max(0, b.burstT - deltaMs)
+    b.gfx.x = (b.burstX ?? b.baseX) + Math.sin((timeSec + b.phase) * BUBBLE_WOBBLE_HZ) * BUBBLE_WOBBLE_AMP
+    if (b.burstT > 0) {
+      b.burstT = Math.max(0, b.burstT - deltaMs)
+      b.gfx.alpha = Math.min(1, b.burstT / 120)
+      if (!b.burstT) {
+        b.burstX = undefined
+        b.gfx.y = TRENCH_LOGICAL_HEIGHT + BUBBLE_RADIUS_MAX
+      }
+    } else {
+      b.gfx.alpha = 1
+    }
     if (b.gfx.y < -BUBBLE_RADIUS_MAX) {
       b.gfx.y = TRENCH_LOGICAL_HEIGHT + BUBBLE_RADIUS_MAX
     }
@@ -110,6 +120,8 @@ function createOvertakeBurster(
       const idx = rng.rangeInt(0, bubbles.length)
       const b = bubbles[idx]!
       if (b && b.burstT <= 0) {
+        b.burstX = x
+        b.gfx.alpha = 1
         b.gfx.x = x
         b.gfx.y = y
         b.burstT = OVERTAKE_BURST_DURATION_MS
@@ -168,7 +180,7 @@ export function createBubbleController(
     },
 
     burstBubbles(x: number, y: number) {
-      overtakeBurster(x, y)
+      if (!options.reducedMotion) overtakeBurster(x, y)
     },
   }
 }

@@ -463,22 +463,17 @@ export function FlowerBattlePlayerStatus(props: FlowerBattlePlayerStatusProps) {
       {displayedEffects.map((kind) => {
         const meta = EFFECT_META[kind]
         const inAfterglow = isAfterglowing(kind)
-        const prefersReducedMotion =
-          typeof window !== "undefined" &&
-          window.matchMedia("(prefers-reduced-motion: reduce)").matches
-        const afterglowClass = inAfterglow
-          ? `opacity-50 ${!prefersReducedMotion ? "animate-pulse" : ""}`
-          : ""
-
+        const afterglowClass = inAfterglow ? "opacity-50" : ""
         return (
           <span
             key={kind}
             data-testid={meta.testId}
             data-effect-kind={kind}
             data-afterglow={inAfterglow ? "true" : undefined}
-            className={`inline-flex shrink-0 items-center rounded-full bg-surface px-2 py-0.5 text-xs text-ink-subtle transition-opacity ${afterglowClass}`}
+            className={`inline-flex shrink-0 items-center rounded-full bg-surface px-2 py-0.5 text-xs text-ink-subtle motion-safe:transition-opacity motion-safe:duration-150 ${afterglowClass}`}
           >
             {t(meta.i18nKey, { defaultValue: meta.defaultValue })}
+            {inAfterglow && t("flowerBattlePlayerStatus.ended")}
           </span>
         )
       })}

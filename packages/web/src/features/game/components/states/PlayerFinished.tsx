@@ -89,7 +89,7 @@ const TopThreeLeaderboard = ({
 
       <motion.div
         className="flex flex-col gap-2"
-        variants={reveal.container()}
+        variants={reveal.container(undefined, undefined, displayPlayers.length)}
         initial="hidden"
         animate="visible"
       >
@@ -306,6 +306,14 @@ const TrophySummary = ({ thisGame }: { thisGame: string[] }) => {
                     )}
                   >
                     <AchievementMedal id={id} tier={tier} size="sm" />
+                    <span
+                      className={clsx(
+                        "w-full text-center text-[11px] font-bold leading-tight wrap-anywhere",
+                        isNew ? TIER_TEXT[tier] : "text-[color:var(--game-fg)]",
+                      )}
+                    >
+                      {name}
+                    </span>
                     {count > 1 && (
                       <span
                         className={clsx(
@@ -514,6 +522,21 @@ const PlayerFinished = ({ data, showStandings = true }: Props) => {
             />
           </motion.div>
         )}
+
+        <motion.a
+          href="/"
+          data-testid="player-finished-new-game"
+          className={clsx(
+            "focus-visible:ring-primary/60 inline-flex min-h-11 items-center justify-center rounded-[var(--radius-theme)] px-5 py-2.5 text-base font-bold focus-visible:ring-2 focus-visible:outline-none",
+            isTopThree !== null && playerRecap
+              ? "border border-[var(--border-hairline)] bg-white text-[color:var(--color-field-ink)] shadow-md hover:bg-field-cream"
+              : "bg-primary text-white shadow-lg drop-shadow-lg",
+          )}
+          variants={reveal.item()}
+          transition={reveal.spring}
+        >
+          {t("game:finalResults.newGame")}
+        </motion.a>
 
         <motion.a
           href="/submit"

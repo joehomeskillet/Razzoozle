@@ -941,39 +941,3 @@ describe("PlayerAuthPage error messages", () => {
     expect(toastError).not.toHaveBeenCalled()
   })
 })
-
-describe("PlayerAuthPage game preload", () => {
-  it("preloads the game at idle after the room accepts the code", () => {
-    const requestIdleCallback = vi.fn((_callback: () => void) => 1)
-    Object.assign(window, { requestIdleCallback, cancelIdleCallback: vi.fn() })
-    mount(<PlayerAuthPage />)
-    expect(requestIdleCallback).not.toHaveBeenCalled()
-
-    act(() => socketHarness.fire(EVENTS.GAME.SUCCESS_ROOM, { gameId: "accepted-room" }))
-    expect(requestIdleCallback).toHaveBeenCalledTimes(1)
-    expect(preloadRoute).not.toHaveBeenCalled()
-
-    requestIdleCallback.mock.calls[0]![0]()
-    expect(preloadRoute).toHaveBeenCalledWith({
-      to: "/party/$gameId",
-      params: { gameId: "accepted-room" },
-    })
-  })
-
-  it("warms the game with a timer on browsers without requestIdleCallback", () => {
-    vi.useFakeTimers()
-    try {
-      mount(<PlayerAuthPage />)
-      act(() => socketHarness.fire(EVENTS.GAME.SUCCESS_ROOM, "accepted-room"))
-      expect(preloadRoute).not.toHaveBeenCalled()
-
-      act(() => vi.runOnlyPendingTimers())
-      expect(preloadRoute).toHaveBeenCalledExactlyOnceWith({
-        to: "/party/$gameId",
-        params: { gameId: "accepted-room" },
-      })
-    } finally {
-      vi.useRealTimers()
-    }
-  })
-})

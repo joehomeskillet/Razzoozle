@@ -335,7 +335,7 @@ const SoloPlayPage = () => {
         questionTotal={questions.length}
         playerName={playerName}
         totalPoints={totalPoints}
-        phaseKey={currentIndex}
+        phaseKey={`${currentIndex}-${phase === "question" ? "question" : "answers"}`}
         variant="solo"
         footerAction={
           phase === "result" ? (

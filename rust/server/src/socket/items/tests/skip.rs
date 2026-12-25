@@ -1,6 +1,89 @@
 use super::*;
 
 #[tokio::test]
+async fn skip_queued_during_reveal_cannot_send_wait_after_the_result() {
+    use crate::socket::{reveal_helpers::perform_reveal_and_broadcast, SocketOps};
+
+    let (client, io, socket, server) = PollingSocketClient::connect().await;
+    let (registry, game_ref, game_id, token) = setup_game("client-a").await;
+    {
+        let mut game = game_ref.lock().unwrap();
+        game.players[0].id = socket.id.to_string();
+        game.engine.players[0].id = socket.id.to_string();
+        for index in 1..30 {
+            game.add_player(
+                format!("socket-{index}"),
+                format!("client-{index}"),
+                format!("Player {index}"),
+                None,
+            )
+            .unwrap();
+        }
+    }
+    register(
+        &socket,
+        HandlerCtx {
+            registry,
+            io: io.clone(),
+            client_id: "client-a".into(),
+            db_pool: None,
+            session_token: None,
+            satellite_token: None,
+            user_cache: Arc::new(RwLock::new(None)),
+        },
+    );
+
+    let (release_reveal, reveal_ready) = tokio::sync::oneshot::channel();
+    let ops = SocketOps::of(&socket);
+    let reveal_game = game_ref.clone();
+    let reveal_game_id = game_id.clone();
+    ops.spawn(async move {
+        reveal_ready.await.unwrap();
+        perform_reveal_and_broadcast(reveal_game, reveal_game_id, io, false).await;
+    });
+    client
+        .emit(
+            constants::player::ITEM_APPLY,
+            serde_json::json!({"gameId": game_id, "questionIndex": 0, "itemId": "skip", "playerToken": token}),
+        )
+        .await;
+    release_reveal.send(()).unwrap();
+
+    let events = tokio::time::timeout(Duration::from_secs(2), async {
+        let mut events = Vec::new();
+        loop {
+            events.extend(client.poll_events().await);
+            let revealed = events.iter().any(|(event, payload)| {
+                event == constants::game::STATUS && payload["name"] == "SHOW_RESULT"
+            });
+            let replied = events
+                .iter()
+                .any(|(event, _)| event == constants::player::ITEM_RESULT);
+            if revealed && replied {
+                break events;
+            }
+        }
+    })
+    .await
+    .expect("expected a reveal and a reply to the skip");
+    let outcome: Vec<_> = events
+        .iter()
+        .filter_map(|(event, payload)| match event.as_str() {
+            constants::game::STATUS => payload["name"].as_str(),
+            constants::player::ITEM_RESULT if payload["accepted"] == false => Some("denied"),
+            constants::player::ITEM_RESULT => Some("accepted"),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(outcome, ["SHOW_RESULT", "denied"]);
+    assert!(!game_ref
+        .lock()
+        .unwrap()
+        .has_skipped_current_question("client-a"));
+    server.abort();
+}
+
+#[tokio::test]
 async fn pyramid_last_skip_keeps_confidence_window_open() {
     let (ada, ada_io, ada_socket, ada_server) = PollingSocketClient::connect().await;
     let (ben, ben_io, ben_socket, ben_server) = PollingSocketClient::connect().await;

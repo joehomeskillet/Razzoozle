@@ -407,6 +407,7 @@ pub async fn handle_get_quizzes(
 }
 
 pub async fn handle_get_quiz_solo(
+    headers: HeaderMap,
     ConnectInfo(addr): ConnectInfo<SocketAddr>,
     Path(quiz_id): Path<String>,
     axum::extract::State(state): axum::extract::State<AppState>,
@@ -414,8 +415,8 @@ pub async fn handle_get_quiz_solo(
     // Path-traversal protection
     safe_asset_id(&quiz_id).map_err(|e| (StatusCode::BAD_REQUEST, e))?;
 
-    // Rate limiting (per client IP)
-    let client_ip = addr.ip().to_string();
+    // Rate limiting (per client throttle key)
+    let client_ip = super::request_throttle_key(addr, &headers);
     if !super::RATE_LIMITER.check_solo_rate(&client_ip) {
         return Err((
             StatusCode::TOO_MANY_REQUESTS,
@@ -511,6 +512,7 @@ pub async fn handle_get_quiz_solo(
 }
 
 pub async fn handle_check_answer(
+    headers: HeaderMap,
     ConnectInfo(addr): ConnectInfo<SocketAddr>,
     Path(quiz_id): Path<String>,
     axum::extract::State(state): axum::extract::State<AppState>,
@@ -519,8 +521,8 @@ pub async fn handle_check_answer(
     // Path-traversal protection
     safe_asset_id(&quiz_id).map_err(|e| (StatusCode::BAD_REQUEST, e))?;
 
-    // Rate limiting (per client IP)
-    let client_ip = addr.ip().to_string();
+    // Rate limiting (per client throttle key)
+    let client_ip = super::request_throttle_key(addr, &headers);
     if !super::RATE_LIMITER.check_solo_rate(&client_ip) {
         return Err((
             StatusCode::TOO_MANY_REQUESTS,
@@ -652,7 +654,7 @@ pub async fn handle_get_quiz_study(
     axum::extract::State(state): axum::extract::State<AppState>,
 ) -> Result<Json<serde_json::Value>, (StatusCode, String)> {
     safe_asset_id(&quiz_id).map_err(|e| (StatusCode::BAD_REQUEST, e))?;
-    let client_ip = addr.ip().to_string();
+    let client_ip = super::request_throttle_key(addr, &headers);
     if !super::RATE_LIMITER.check_solo_rate(&client_ip) {
         return Err((
             StatusCode::TOO_MANY_REQUESTS,
@@ -755,12 +757,13 @@ pub async fn handle_get_quiz_study(
 
 /// Practice mode score sink: never writes leaderboard entries.
 pub async fn handle_practice_score(
+    headers: HeaderMap,
     ConnectInfo(addr): ConnectInfo<SocketAddr>,
     Path(quiz_id): Path<String>,
     Json(_payload): Json<serde_json::Value>,
 ) -> Result<Json<serde_json::Value>, (StatusCode, String)> {
     safe_asset_id(&quiz_id).map_err(|e| (StatusCode::BAD_REQUEST, e))?;
-    let client_ip = addr.ip().to_string();
+    let client_ip = super::request_throttle_key(addr, &headers);
     if !super::RATE_LIMITER.check_solo_rate(&client_ip) {
         return Err((
             StatusCode::TOO_MANY_REQUESTS,
@@ -869,6 +872,7 @@ async fn confirm_stored_submission(
 }
 
 pub async fn handle_solo_score(
+    headers: HeaderMap,
     ConnectInfo(addr): ConnectInfo<SocketAddr>,
     Path(quiz_id): Path<String>,
     axum::extract::State(state): axum::extract::State<AppState>,
@@ -877,9 +881,9 @@ pub async fn handle_solo_score(
     // Path-traversal protection
     safe_asset_id(&quiz_id).map_err(|e| (StatusCode::BAD_REQUEST, e))?;
 
-    // Rate limiting (per client IP) — check BEFORE structure validation to avoid
+    // Rate limiting (per client throttle key) — check BEFORE structure validation to avoid
     // using attacker-controlled data before vetting.
-    let client_ip = addr.ip().to_string();
+    let client_ip = super::request_throttle_key(addr, &headers);
     if !super::RATE_LIMITER.check_solo_rate(&client_ip) {
         warn!("solo_score: rate limit exceeded for IP {}", client_ip);
         return Err((
@@ -1182,29 +1186,12 @@ mod tests {
         );
     }
 
-    /// Same throwaway rule as the state-test harness: local, non-default port,
-    /// database name testdb or rzz_*. Checked before any connection.
-    fn disposable_test_db(options: &sqlx::postgres::PgConnectOptions) -> bool {
-        matches!(options.get_host(), "127.0.0.1" | "localhost")
-            && options.get_socket().is_none()
-            && options.get_port() != 5432
-            && options
-                .get_database()
-                .is_some_and(|name| name == "testdb" || name.starts_with("rzz_"))
-    }
-
     #[tokio::test]
-    #[ignore = "requires disposable PostgreSQL (testdb or rzz_*)"]
+    #[ignore = "requires disposable PostgreSQL"]
     async fn p1_quiz_index_reads_visibility_rows() {
-        let url = std::env::var("DATABASE_URL").expect("DATABASE_URL must point at a test DB");
-        let options: sqlx::postgres::PgConnectOptions = url.parse().expect("valid test DB URL");
-        assert!(
-            disposable_test_db(&options),
-            "refusing to write fixture rows outside a local throwaway database"
-        );
         let pool = sqlx::postgres::PgPoolOptions::new()
             .max_connections(2)
-            .connect_with(options)
+            .connect(&crate::migrate::tests::test_database_url())
             .await
             .expect("test DB reachable");
 
@@ -1271,6 +1258,7 @@ mod tests {
         let Json(owned) =
             handle_get_quizzes(owner_headers, axum::extract::State(state.clone())).await;
         let solo = handle_get_quiz_solo(
+            HeaderMap::new(),
             ConnectInfo(SocketAddr::from(([10, 91, 0, 1], 1))),
             Path(foreign_id.clone()),
             axum::extract::State(state),
@@ -1407,6 +1395,7 @@ mod tests {
         let mut delivered = Vec::new();
         for i in 0..20 {
             let Json(response) = handle_get_quiz_solo(
+                HeaderMap::new(),
                 ConnectInfo(SocketAddr::from(([10, 77, 0, i], 1))),
                 Path("seq".to_string()),
                 axum::extract::State(state.clone()),
@@ -1537,6 +1526,7 @@ mod tests {
 
         for name in ["A", "  A  ", "\u{85}😀\u{85}"] {
             let result = handle_solo_score(
+                HeaderMap::new(),
                 ConnectInfo(std::net::SocketAddr::from(([10, 77, 9, 9], 1))),
                 Path("shortname".to_string()),
                 axum::extract::State(state.clone()),
@@ -1555,6 +1545,7 @@ mod tests {
 
         for name in ["  Al  ", "👍a"] {
             let long_enough = handle_solo_score(
+                HeaderMap::new(),
                 ConnectInfo(std::net::SocketAddr::from(([10, 77, 9, 10], 1))),
                 Path("shortname".to_string()),
                 axum::extract::State(state.clone()),
@@ -1591,6 +1582,7 @@ mod tests {
             (7, 1.5, 400, 400),
         ] {
             let check = handle_check_answer(
+                HeaderMap::new(),
                 ConnectInfo(SocketAddr::from(([10, 77, 1, 1], 1))),
                 Path("frac".to_string()),
                 axum::extract::State(state.clone()),
@@ -1606,6 +1598,7 @@ mod tests {
             assert_eq!(status, check_status, "check {question_index}/{answer_id}");
 
             let score = handle_solo_score(
+                HeaderMap::new(),
                 ConnectInfo(SocketAddr::from(([10, 77, 1, 2], 1))),
                 Path("frac".to_string()),
                 axum::extract::State(state.clone()),
@@ -1644,6 +1637,7 @@ mod tests {
             ("An\0na".to_string(), 400),
         ] {
             let result = handle_solo_score(
+                HeaderMap::new(),
                 ConnectInfo(SocketAddr::from(([10, 77, 1, 3], 1))),
                 Path("unknown".to_string()),
                 axum::extract::State(state.clone()),
@@ -2089,5 +2083,219 @@ mod tests {
         }))
         .expect("must accept explicit null");
         assert_eq!(req_null.student_token, None);
+    }
+
+    async fn solo_test_state(quiz_id: &str, quiz: Quizz) -> AppState {
+        let mut registry = crate::state::GameRegistry::new(&None, quiz.clone()).await;
+        registry.reload_quizzes([(quiz_id.to_string(), quiz)].into());
+        AppState {
+            registry: std::sync::Arc::new(tokio::sync::RwLock::new(registry)),
+            db_pool: None,
+            io: socketioxide::SocketIo::builder().build_layer().1,
+        }
+    }
+
+    async fn send_router_request(
+        app: &axum::Router,
+        method: axum::http::Method,
+        uri: &str,
+        peer: SocketAddr,
+        xff: Option<&str>,
+        x_real_ip: Option<&str>,
+        json_body: Option<serde_json::Value>,
+    ) -> StatusCode {
+        use axum::body::Body;
+        use axum::http::Request;
+        use tower::ServiceExt;
+
+        let mut builder = Request::builder().method(method).uri(uri);
+        if let Some(v) = xff {
+            builder = builder.header("x-forwarded-for", v);
+        }
+        if let Some(v) = x_real_ip {
+            builder = builder.header("x-real-ip", v);
+        }
+        let body = match json_body {
+            Some(v) => {
+                builder = builder.header("content-type", "application/json");
+                Body::from(v.to_string())
+            }
+            None => Body::empty(),
+        };
+        let mut req = builder.body(body).unwrap();
+        req.extensions_mut().insert(ConnectInfo(peer));
+        app.clone().oneshot(req).await.unwrap().status()
+    }
+
+    #[tokio::test]
+    async fn classroom_behind_proxy_can_play_solo_without_throttling() {
+        use axum::http::Method;
+
+        let mut quiz = test_quiz();
+        let mut question = quiz.questions[0].clone();
+        question.answers = Some(vec!["Wrong".into(), "Right".into()]);
+        quiz.questions = vec![question; 30];
+        let app = super::super::router(solo_test_state("classroom-solo", quiz).await);
+        let proxy: SocketAddr = "127.0.0.1:40000".parse().unwrap();
+        let school_ip = Some("198.51.100.50");
+
+        // One 60-second window: 35 students × (1 load + 30 answers + 1 submission) = 1120 calls.
+        for student in 0..35 {
+            let status = send_router_request(
+                &app,
+                Method::GET,
+                "/api/quizz/classroom-solo/solo",
+                proxy,
+                school_ip,
+                None,
+                None,
+            )
+            .await;
+            assert_eq!(status, StatusCode::OK, "student {student} solo load");
+        }
+        for round in 0..30 {
+            for student in 0..35 {
+                let status = send_router_request(
+                    &app,
+                    Method::POST,
+                    "/api/quizz/classroom-solo/check-answer",
+                    proxy,
+                    school_ip,
+                    None,
+                    Some(serde_json::json!({ "questionIndex": round, "answerId": 1 })),
+                )
+                .await;
+                assert_eq!(
+                    status,
+                    StatusCode::OK,
+                    "student {student} round {round} check-answer"
+                );
+            }
+        }
+        let answers: Vec<_> = (0..30)
+            .map(|round| {
+                serde_json::json!({ "questionIndex": round, "answerId": 1, "correct": true })
+            })
+            .collect();
+        for student in 0..35 {
+            let status = send_router_request(
+                &app,
+                Method::POST,
+                "/api/quizz/classroom-solo/practice-score",
+                proxy,
+                school_ip,
+                None,
+                Some(serde_json::json!({
+                    "playerName": format!("Student {student}"),
+                    "score": 30_000,
+                    "answers": answers,
+                })),
+            )
+            .await;
+            assert_eq!(status, StatusCode::OK, "student {student} practice-score");
+        }
+    }
+
+    #[tokio::test]
+    async fn proxy_forwarded_clients_have_isolated_solo_quotas_across_all_endpoints() {
+        use axum::http::Method;
+
+        let app = super::super::router(solo_test_state("proxy-solo", test_quiz()).await);
+        let proxy: SocketAddr = "127.0.0.1:40001".parse().unwrap();
+        let client_a = Some("198.51.100.60");
+        let client_b = Some("198.51.100.61");
+
+        for i in 0..crate::state::SOLO_RATE_MAX_PER_CLIENT {
+            let status = send_router_request(
+                &app,
+                Method::POST,
+                "/api/quizz/proxy-solo/check-answer",
+                proxy,
+                None,
+                client_a,
+                Some(serde_json::json!({ "questionIndex": 0, "answerId": 1 })),
+            )
+            .await;
+            assert_eq!(status, StatusCode::OK, "call {i} for client A");
+        }
+
+        // Abuse cap still fires on all 5 solo endpoints once client A exceeds the limit.
+        for (method, uri, body) in [
+            (Method::GET, "/api/quizz/proxy-solo/solo", None),
+            (
+                Method::POST,
+                "/api/quizz/proxy-solo/check-answer",
+                Some(serde_json::json!({ "questionIndex": 0, "answerId": 1 })),
+            ),
+            (Method::GET, "/api/quizz/proxy-solo/study", None),
+            (
+                Method::POST,
+                "/api/quizz/proxy-solo/practice-score",
+                Some(serde_json::json!({})),
+            ),
+            (
+                Method::POST,
+                "/api/quizz/proxy-solo/solo-score",
+                Some(serde_json::json!({ "playerName": "Alice" })),
+            ),
+        ] {
+            let status_a = send_router_request(
+                &app,
+                method.clone(),
+                uri,
+                proxy,
+                None,
+                client_a,
+                body.clone(),
+            )
+            .await;
+            assert_eq!(
+                status_a,
+                StatusCode::TOO_MANY_REQUESTS,
+                "client A must be throttled on {uri}"
+            );
+
+            let status_b =
+                send_router_request(&app, method, uri, proxy, None, client_b, body).await;
+            assert_ne!(
+                status_b,
+                StatusCode::TOO_MANY_REQUESTS,
+                "client B behind same proxy must remain unthrottled on {uri}"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn untrusted_peer_cannot_bypass_solo_throttle_with_forwarded_headers() {
+        use axum::http::Method;
+
+        let app = super::super::router(solo_test_state("untrusted-solo", test_quiz()).await);
+        let untrusted_peer: SocketAddr = "203.0.113.70:40002".parse().unwrap();
+
+        for i in 0..crate::state::SOLO_RATE_MAX_PER_CLIENT {
+            let status = send_router_request(
+                &app,
+                Method::GET,
+                "/api/quizz/untrusted-solo/solo",
+                untrusted_peer,
+                Some("198.51.100.71"),
+                None,
+                None,
+            )
+            .await;
+            assert_eq!(status, StatusCode::OK, "call {i}");
+        }
+
+        let spoofed_status = send_router_request(
+            &app,
+            Method::GET,
+            "/api/quizz/untrusted-solo/solo",
+            untrusted_peer,
+            Some("198.51.100.72"),
+            Some("198.51.100.73"),
+            None,
+        )
+        .await;
+        assert_eq!(spoofed_status, StatusCode::TOO_MANY_REQUESTS);
     }
 }

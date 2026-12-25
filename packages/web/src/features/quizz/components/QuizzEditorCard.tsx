@@ -7,6 +7,8 @@ import QuestionPreview from "@razzoozle/web/features/quizz/components/QuestionPr
 import clsx from "clsx"
 import {
   ArrowDown,
+  ArrowLeft,
+  ArrowRight,
   ArrowUp,
   Check,
   Copy,
@@ -15,7 +17,12 @@ import {
   Trash2,
   Video,
 } from "lucide-react"
-import { useState, type KeyboardEvent, type MouseEvent } from "react"
+import {
+  useState,
+  useSyncExternalStore,
+  type KeyboardEvent,
+  type MouseEvent,
+} from "react"
 import { useTranslation } from "react-i18next"
 import { twMerge } from "tailwind-merge"
 
@@ -42,9 +49,21 @@ const SlideMedia = ({ media }: { media?: QuestionMedia }) => {
 }
 
 // Always visible with a 44px target: touch devices have no hover (design.md D8).
-const actionClass =
-  "flex min-h-11 min-w-11 flex-1 items-center justify-center rounded-lg text-ink-subtle transition-colors hover:bg-surface-3 hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
+const actionBase =
+  "flex min-h-11 min-w-11 flex-1 items-center justify-center rounded-lg transition-colors duration-150 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
+const actionClass = `${actionBase} text-ink-subtle hover:bg-surface-3 hover:text-ink`
 const moveActionClass = `${actionClass} disabled:pointer-events-none disabled:opacity-40`
+
+// Follow the same 768px breakpoint as the sidebar's drag direction.
+let desktopRail: MediaQueryList | undefined
+const getDesktopRail = () =>
+  (desktopRail ??= globalThis.matchMedia?.("(min-width: 768px)"))
+const getRailSnapshot = () => getDesktopRail()?.matches ?? true
+const subscribeToRail = (onChange: () => void) => {
+  const query = getDesktopRail()
+  query?.addEventListener("change", onChange)
+  return () => query?.removeEventListener("change", onChange)
+}
 
 /** DOM id of a slide's select button, used to move the focus there. */
 export const slideElementId = (questionId: string) => `slide-${questionId}`
@@ -95,6 +114,15 @@ const QuizzEditorCard = ({
   backgroundGradient,
 }: Props) => {
   const { t } = useTranslation("quizz")
+  const isVertical = useSyncExternalStore(subscribeToRail, getRailSnapshot, () => true)
+  const moveBackLabel = t(
+    isVertical ? "quizz:sequencing.moveUp" : "quizz:sequencing.moveLeft",
+  )
+  const moveForwardLabel = t(
+    isVertical ? "quizz:sequencing.moveDown" : "quizz:sequencing.moveRight",
+  )
+  const MoveBackIcon = isVertical ? ArrowUp : ArrowLeft
+  const MoveForwardIcon = isVertical ? ArrowDown : ArrowRight
   // The theme may point to a background file that no longer exists. Fall back
   // to the gradient instead of the browser's broken-image icon.
   const [failedBackground, setFailedBackground] = useState<string | null>(null)
@@ -129,7 +157,7 @@ const QuizzEditorCard = ({
         aria-label={t("quizz:slideLabel", { index: index + 1 })}
         onClick={onClick}
         onKeyDown={handleKeyDown}
-        className="relative flex h-28 cursor-pointer flex-col justify-between gap-1 overflow-hidden rounded-t-lg px-6 py-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)] md:h-36"
+        className="relative flex h-28 cursor-pointer flex-col justify-between gap-1 overflow-hidden rounded-t-lg py-2 pr-2 pl-12 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary md:h-36"
       >
         {showBackground ? (
           <img
@@ -147,13 +175,12 @@ const QuizzEditorCard = ({
           />
         )}
 
-        <span className="absolute top-2 left-2 z-10 text-xs font-semibold text-gray-500">
-          {index + 1}
-        </span>
-
-        <p className="relative z-10 truncate text-center text-xs font-semibold text-gray-700">
-          {question.question || t("quizz:noQuestionYet")}
-        </p>
+        <div className="relative z-10 flex items-baseline gap-1">
+          <span className="text-xs font-semibold text-gray-500">{index + 1}</span>
+          <p className="min-w-0 flex-1 truncate text-center text-xs font-semibold text-gray-700">
+            {question.question || t("quizz:noQuestionYet")}
+          </p>
+        </div>
 
         <div className="relative z-10">
           <SlideMedia media={question.media} />
@@ -162,7 +189,7 @@ const QuizzEditorCard = ({
         <QuestionPreview question={question} />
       </div>
 
-      <div className="flex flex-wrap border-t border-[var(--line)]">
+      <div className="absolute top-0 left-0 z-20 flex flex-col">
         <button
           type="button"
           {...dragHandleProps}
@@ -185,12 +212,39 @@ const QuizzEditorCard = ({
             className={clsx(
               "flex size-5 items-center justify-center rounded-md border-2",
               selected
-                ? "border-[var(--color-primary)] bg-[var(--accent-contrast)] text-white"
-                : "border-[var(--ink-subtle)] bg-[var(--surface)] text-transparent",
+                ? "border-primary bg-accent-contrast text-white"
+                : "border-ink-subtle bg-surface text-transparent",
             )}
           >
             <Check className="size-3.5" />
           </span>
+        </button>
+      </div>
+
+      <div className="flex border-t border-line">
+        <button
+          id={slideMoveElementId(question.id, -1)}
+          type="button"
+          disabled={index === 0}
+          onClick={() => onMove(-1)}
+          aria-label={moveBackLabel}
+          title={moveBackLabel}
+          aria-describedby={slideElementId(question.id)}
+          className={moveActionClass}
+        >
+          <MoveBackIcon className="size-4" aria-hidden />
+        </button>
+        <button
+          id={slideMoveElementId(question.id, 1)}
+          type="button"
+          disabled={!canMoveDown}
+          onClick={() => onMove(1)}
+          aria-label={moveForwardLabel}
+          title={moveForwardLabel}
+          aria-describedby={slideElementId(question.id)}
+          className={moveActionClass}
+        >
+          <MoveForwardIcon className="size-4" aria-hidden />
         </button>
 
         <button
@@ -210,9 +264,9 @@ const QuizzEditorCard = ({
                 type="button"
                 aria-label={t("quizz:question.deleteQuestion")}
                 title={t("quizz:question.deleteQuestion")}
-                className={twMerge(
-                  actionClass,
-                  "hover:bg-[var(--state-wrong-soft)] hover:text-[var(--state-wrong)]",
+                className={clsx(
+                  actionBase,
+                  "bg-status-offline-bg text-status-offline-text hover:bg-danger-hover",
                 )}
               >
                 <Trash2 className="size-4" aria-hidden />
@@ -224,31 +278,6 @@ const QuizzEditorCard = ({
             onConfirm={onDelete}
           />
         )}
-
-        <div className="flex basis-full">
-          <button
-            id={slideMoveElementId(question.id, -1)}
-            type="button"
-            disabled={index === 0}
-            onClick={() => onMove(-1)}
-            aria-label={t("quizz:sequencing.moveUp")}
-            aria-describedby={slideElementId(question.id)}
-            className={moveActionClass}
-          >
-            <ArrowUp className="size-4" aria-hidden />
-          </button>
-          <button
-            id={slideMoveElementId(question.id, 1)}
-            type="button"
-            disabled={!canMoveDown}
-            onClick={() => onMove(1)}
-            aria-label={t("quizz:sequencing.moveDown")}
-            aria-describedby={slideElementId(question.id)}
-            className={moveActionClass}
-          >
-            <ArrowDown className="size-4" aria-hidden />
-          </button>
-        </div>
       </div>
     </div>
   )

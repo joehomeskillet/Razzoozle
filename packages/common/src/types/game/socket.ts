@@ -655,8 +655,9 @@ export interface ServerToClientEvents {
 
   // Question-submission events (feature #5)
   [EVENTS.MANAGER.SUBMISSIONS_DATA]: (_submissions: Submission[]) => void
+  // The public form also receives its client id as an optional second argument.
   [EVENTS.MANAGER.SUBMISSION_ERROR]: (_message: string) => void
-  [EVENTS.MANAGER.SUBMIT_SUCCESS]: () => void
+  [EVENTS.MANAGER.SUBMIT_SUCCESS]: (_reply?: { id: string | null }) => void
   [EVENTS.MANAGER.IMAGE_GENERATED]: (_data: { url: string }) => void
   [EVENTS.MANAGER.IMAGE_ERROR]: (_message: string) => void
   // #23 media pipeline (server -> client). EDIT_IMAGE + SUBMIT_UPLOAD_IMAGE
@@ -681,7 +682,9 @@ export interface ServerToClientEvents {
     id?: string
     clientRef?: string
   }) => void
-  [EVENTS.CATALOG.ERROR]: (_message: string) => void
+  // `_deleteId` is set when the error answers a DELETE. With loadFailed the entry
+  // is deleted and only the list is missing.
+  [EVENTS.CATALOG.ERROR]: (_message: string, _deleteId?: string) => void
 
   // AI provider config + generation — server → client. Settings carry only a
   // `keyConfigured` flag per provider (AISettingsPublic), never a secret.

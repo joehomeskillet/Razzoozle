@@ -26,6 +26,13 @@ function initialCooldown(time: number, serverNowMs?: number, deadline?: number) 
     : time
 }
 
+/** Exact end of the countdown on this device's clock, as of now. */
+function deadlineHere(serverNowMs?: number, deadline?: number) {
+  return typeof serverNowMs === "number" && typeof deadline === "number"
+    ? Date.now() + deadline - serverNowMs
+    : undefined
+}
+
 /**
  * Timer and answer counter of the answer screen. The values that change while a
  * question is open live here, so a tick or another player's answer renders only
@@ -62,6 +69,15 @@ const AnswersHud = ({
   const [cooldown, setCooldown] = useState(() =>
     initialCooldown(time, serverNowMs, answerDeadlineAtServerMs),
   )
+  // End of the countdown until the clock is synced. Only the number is rounded:
+  // the ring runs on this, so it does not jump on the tick after joining late.
+  const [localEnd, setLocalEnd] = useState(() =>
+    deadlineHere(serverNowMs, answerDeadlineAtServerMs),
+  )
+  const ringEnd =
+    serverCountdown && typeof answerDeadlineAtServerMs === "number"
+      ? deadlineHere(monoNow() + clockOffsetMs, answerDeadlineAtServerMs)
+      : localEnd
   const [totalAnswer, setTotalAnswer] = useState(answeredCount ?? 0)
   const sfxPop = useSfx(useSoundUrl("answersSound"), 0.1)
 
@@ -74,12 +90,13 @@ const AnswersHud = ({
       return
     }
 
+    const maxSeconds = Number.isFinite(totalTime) ? Math.ceil(totalTime) : Infinity
     const tick = () => {
       const serverNowEstimate = monoNow() + (clockOffsetMs || 0)
       const remainingMs = answerDeadlineAtServerMs - serverNowEstimate
-      // Crash-guarded clamp: never negative, never NaN.
+      // The clock can lag after standby. Keep the number within the question time.
       const remainingSec = Number.isFinite(remainingMs)
-        ? Math.max(0, Math.ceil(remainingMs / 1000))
+        ? Math.max(0, Math.min(maxSeconds, Math.ceil(remainingMs / 1000)))
         : cooldown
       setCooldown(remainingSec)
     }
@@ -90,12 +107,13 @@ const AnswersHud = ({
     return () => clearInterval(id)
     // serverNowMs restarts the timer on a re-anchored question.
     // oxlint-disable-next-line react-hooks/exhaustive-deps
-  }, [serverCountdown, answerDeadlineAtServerMs, serverNowMs, clockOffsetMs])
+  }, [serverCountdown, answerDeadlineAtServerMs, serverNowMs, clockOffsetMs, totalTime])
 
   // A replay can update the remaining time while the question stays mounted.
   useEffect(() => {
     if (!serverCountdown) {
       setCooldown(initialCooldown(time, serverNowMs, answerDeadlineAtServerMs))
+      setLocalEnd(deadlineHere(serverNowMs, answerDeadlineAtServerMs))
     }
   }, [serverCountdown, time, serverNowMs, answerDeadlineAtServerMs])
 
@@ -111,12 +129,19 @@ const AnswersHud = ({
       return
     }
 
-    if (sec > 100000) {
-      const remainingMs = (sec * 1000) - Date.now()
-      setCooldown(Math.max(0, Math.ceil(remainingMs / 1000)))
-    } else {
-      setCooldown(sec)
-    }
+    const left =
+      sec > 100000
+        ? Math.max(0, Math.ceil((sec * 1000 - Date.now()) / 1000))
+        : sec
+    setCooldown(left)
+    // The server rounds up, so `left` is at most a second above the true time.
+    // Anything further off means the time changed: follow the server.
+    setLocalEnd((end) =>
+      end !== undefined &&
+      Math.abs((end - Date.now()) / 1000 - (left - 0.5)) > 1
+        ? Date.now() + left * 1000
+        : end,
+    )
   })
 
   // After a reconnect the question stays mounted and brings the current count.
@@ -134,7 +159,7 @@ const AnswersHud = ({
       // Kahoot-style circular countdown. `cooldown` is the remaining
       // seconds (driven by the normal-mode broadcast OR the low-latency
       // server-clock path above); `totalTime` includes any host adjustments.
-      timer={<CircularTimer seconds={cooldown} total={totalTime} size={audience === "player" ? 72 : "clamp(96px, 14vh, 180px)"} />}
+      timer={<CircularTimer seconds={cooldown} total={totalTime} endsAt={ringEnd} size={audience === "player" ? 72 : "clamp(96px, 14vh, 180px)"} />}
       answered={totalAnswer}
       total={totalPlayer}
       sending={sending}

@@ -17,6 +17,7 @@ import {
   Outlet,
   useRouterState,
 } from "@tanstack/react-router"
+import { MotionConfig } from "motion/react"
 import { useEffect } from "react"
 
 type BackdropSlot = "auth" | "managerGame" | "playerGame"
@@ -35,14 +36,22 @@ const slotFromPath = (pathname: string): BackdropSlot => {
 const isStagePath = (pathname: string) =>
   pathname.startsWith("/party/manager") || pathname.startsWith("/display")
 
+// Join (/), the player handset (/party/$id), and the solo runs. These stay on
+// the plain body field until the theme has arrived.
+const isLightPlayPath = (pathname: string) => {
+  if (pathname === "/") return true
+  if (pathname.startsWith("/party/manager")) return false
+  if (pathname.startsWith("/party/")) return true
+  return /^\/quizz\/[^/]+\/(?:solo|practice|assignment)(?:\/|$)/.test(pathname)
+}
+
 export const ThemedBackdrop = () => {
-  const { theme } = useThemeStore()
+  const { theme, loaded } = useThemeStore()
   const pathname = useRouterState({ select: (s) => s.location.pathname })
 
   const still = /^\/manager\/(config|quizz|template)(?:\/|$)/.test(pathname)
 
-  // Theme not loaded yet → render the default backdrop so first paint matches.
-  if (!theme) return <CreamBackdrop still={still} />
+  if (!loaded && isLightPlayPath(pathname)) return null
 
   const slot = slotFromPath(pathname)
   const cfg = theme.backgrounds?.animated?.[slot]
@@ -89,10 +98,12 @@ const GameLayout = () => {
   // Load + apply the persisted theme on first render.
   useEffect(() => {
     fetchTheme().then((theme) => {
-      setTheme(theme)
-      applyTheme(theme)
+      // A theme pushed over the socket meanwhile is newer than this answer,
+      // and must not lose to the default that a timeout resolves to.
+      const initialTheme = useThemeStore.getState().initializeTheme(theme)
+      if (initialTheme) applyTheme(initialTheme)
     })
-  }, [setTheme])
+  }, [])
 
   // Live-update when a manager saves a new theme.
   useEvent(EVENTS.MANAGER.THEME, (theme) => {
@@ -126,7 +137,11 @@ export const Route = createRootRoute({
           errorComponent (below) handles route render failures; this catches
           anything that slips past it so the user never sees a white screen. */}
       <ErrorBoundary>
-        <GameLayout />
+        {/* Reduced motion for every motion element: no move, scale or layout
+            animation; opacity still fades. */}
+        <MotionConfig reducedMotion="user">
+          <GameLayout />
+        </MotionConfig>
       </ErrorBoundary>
     </SocketProvider>
   ),

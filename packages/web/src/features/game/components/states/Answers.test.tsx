@@ -1,6 +1,6 @@
-import { act, type ComponentType, type ReactNode, useEffect } from "react"
+import { act, type ComponentType, type ReactNode, useEffect, useLayoutEffect } from "react"
 import { createRoot, type Root } from "react-dom/client"
-import { afterEach, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { EVENTS } from "@razzoozle/common/constants"
 import { GameAudienceContext } from "../../audience"
 import { useAnswerStore } from "../../stores/answer"
@@ -960,6 +960,15 @@ it.each([
   expect(submitButton().disabled).toBe(true)
 })
 
+it.each([
+  ["sentence-builder", { shuffledChunks: ["Heute"] }, "sentence-submit"],
+  ["sequencing", { shuffledItems: SEQUENCING_ITEMS.slice(0, 1) }, "sequencing-submit"],
+  ["wortarten", { tokens: ["Heute"], posSet: ["Adverb"] }, "wortarten-submit"],
+] satisfies Array<[Parameters<typeof Answers>[0]["data"]["type"], Partial<Parameters<typeof Answers>[0]["data"]>, string]>)("uses the themed text color for the %s submit button", (type, fields, submit) => {
+  const container = renderChoice({ ...choiceQuestion, ...fields, type })
+  expect(byTestId(container, submit).className.split(" ")).toContain("text-primary-contrast-text")
+})
+
 it("hides the previous child's text after a locked rejoin on the same device", () => {
   useQuestionStore.getState().setQuestionStates({ current: 1, total: 2 })
   const data = { ...choiceQuestion, type: "type-answer" as const, questionStartAtServerMs: startedAt }
@@ -1143,4 +1152,63 @@ it.each([
     expect(card.className.split(" ")).toContain(`bg-[var(--state-${states[index]})]`)
     expect(card.className.split(" ")).not.toContain(`bg-[var(--state-${opposite})]`)
   }
+})
+
+describe("countdown ring after joining in the middle of a question", () => {
+  // 4.1 of 20 seconds are left: the number shows 5.
+  const midway = {
+    questionStartAtServerMs: 1_000_000,
+    serverNowMs: 1_015_900,
+    answerDeadlineAtServerMs: 1_020_000,
+  }
+  const animate = vi.fn((_frames: { strokeDashoffset: number }[], _options: { duration: number }) => ({ cancel: vi.fn(), pause: vi.fn() }))
+  const runs = () => animate.mock.calls.map(([, { duration }]) => Math.round(duration))
+
+  let beforePaint: number[] = []
+  const Joined = ({ data }: { data: object }) => {
+    useLayoutEffect(() => {
+      beforePaint = runs()
+    }, [])
+    return <Answers data={{ ...choiceQuestion, ...midway, ...data }} />
+  }
+
+  const join = (data: object) => {
+    installAnswerDom()
+    const create = document.createElementNS.bind(document) as (ns: string, tag: string) => Element
+    Object.assign(document, {
+      createElementNS: (ns: string, tag: string) => Object.assign(create(ns, tag), { animate }),
+    })
+    act(() => activeRoot?.render(<Joined data={data} />))
+  }
+
+  beforeEach(() => {
+    vi.useFakeTimers()
+    animate.mockClear()
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it("runs once to the deadline across the server's ticks and follows an extension", () => {
+    join({})
+    expect(beforePaint).toEqual([4100])
+    const [[start, end]] = animate.mock.calls[0]
+    expect(1 - start.strokeDashoffset / end.strokeDashoffset).toBeCloseTo(4.1 / 20)
+
+    act(() => void vi.advanceTimersByTime(100))
+    receive(EVENTS.GAME.COOLDOWN, 4)
+    act(() => void vi.advanceTimersByTime(1000))
+    receive(EVENTS.GAME.COOLDOWN, 3)
+    expect(runs()).toEqual([4100])
+
+    receive(EVENTS.GAME.COOLDOWN, 13)
+    expect(runs()).toEqual([4100, 13_000])
+  })
+
+  it("runs once to the deadline on the synced clock", () => {
+    useLowLatencyStore.getState().setOffset(midway.serverNowMs - performance.now(), 10)
+    join({ serverSeq: 1 })
+    act(() => void vi.advanceTimersByTime(2000))
+    expect(runs()).toEqual([4100])
+  })
 })

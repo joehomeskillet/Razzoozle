@@ -37,6 +37,13 @@ const createMockPalette = (): PyramidPalette => ({
   ink: 0x000000,
 })
 
+const itemSpawns = [
+  { itemId: "skip", step: 2, slotIndex: 0, spawnSeq: 4 },
+  { itemId: "push-down", step: 5, slotIndex: 1, spawnSeq: 0 },
+  { itemId: "skip", step: 8, slotIndex: 2, spawnSeq: 0 },
+] as const
+const nextSpawns = [{ ...itemSpawns[0], step: 6, spawnSeq: 5 }, itemSpawns[1], itemSpawns[2]]
+
 const PICKUP_LABELS = [
   "pickup-icon-skip-0",
   "pickup-icon-push-down-1",
@@ -108,6 +115,7 @@ describe("pyramid-pickups.controller", () => {
     const teamStates: PyramidTeamState[] = [team("team-1", 0, 0)]
 
     controller.update({
+      itemSpawns,
       deltaMs: 16,
       teamStates,
       stepCount: 10,
@@ -134,7 +142,7 @@ describe("pyramid-pickups.controller", () => {
       onload?: () => void
       set src(_url: string) { queueMicrotask(() => this.onload?.()) }
     })
-    const options = { deltaMs: 16, teamStates: [team("team-1", 0, 0)], stepCount: 10,
+    const options = { itemSpawns, deltaMs: 16, teamStates: [team("team-1", 0, 0)], stepCount: 10,
       useBackdropStepMath: false }
     const controller = createWithEmptyCache({ container, palette, reducedMotion: false, random })
     try {
@@ -145,7 +153,7 @@ describe("pyramid-pickups.controller", () => {
       expect(pickup.width).toBe(32)
       expect(pickup.height).toBe(32)
 
-      controller.update({ ...options, teamStates: [team("team-1", 2, 1)] })
+      controller.update({ ...options, itemSpawns: nextSpawns, teamStates: [team("team-1", 2, 1)] })
       expect(pickup.width).toBeGreaterThan(32)
       expect(pickup.width).toBeLessThan(45)
 
@@ -172,6 +180,7 @@ describe("pyramid-pickups.controller", () => {
     })
 
     controller.update({
+      itemSpawns,
       deltaMs: 16,
       teamStates: [],
       stepCount: 10,
@@ -193,6 +202,7 @@ describe("pyramid-pickups.controller", () => {
     const teamStates: PyramidTeamState[] = [team("team-1", 0, 0)]
 
     controller.update({
+      itemSpawns,
       deltaMs: 16,
       teamStates,
       stepCount,
@@ -227,6 +237,7 @@ describe("pyramid-pickups.controller", () => {
     ]
 
     controller.update({
+      itemSpawns,
       deltaMs: 16,
       teamStates,
       stepCount: 10,
@@ -244,7 +255,7 @@ describe("pyramid-pickups.controller", () => {
     expect(x1).toBeLessThan(x2)
   })
 
-  it("should detect collection when climber is close to pickup", () => {
+  it("waits for the next generation and landing before playing the pop", () => {
     const controller = createPickupsController({
       container,
       palette,
@@ -257,6 +268,7 @@ describe("pyramid-pickups.controller", () => {
     const teamStates: PyramidTeamState[] = [team("team-1", 0, 0)]
 
     controller.update({
+      itemSpawns,
       deltaMs: 16,
       teamStates,
       stepCount,
@@ -269,6 +281,7 @@ describe("pyramid-pickups.controller", () => {
     expect(untouched.visible).toBe(true)
 
     controller.update({
+      itemSpawns,
       deltaMs: 16,
       teamStates: [team("team-1", pickupStep, 0)],
       stepCount,
@@ -276,6 +289,11 @@ describe("pyramid-pickups.controller", () => {
     })
 
     expect(collected.visible).toBe(true)
+    expect(collected.alpha).toBe(1)
+    const changed = { itemSpawns: nextSpawns, deltaMs: 16, teamStates, stepCount, useBackdropStepMath: false }
+    controller.update({ ...changed, moving: true })
+    expect(collected.alpha).toBe(1)
+    controller.update(changed)
     expect(collected.alpha).toBeLessThan(1)
     expect(collected.scale.x).toBeGreaterThan(1)
     expect(untouched.visible).toBe(true)
@@ -284,6 +302,7 @@ describe("pyramid-pickups.controller", () => {
     // update() clamps deltaMs to 50ms, so 300ms pop needs several ticks.
     for (let i = 0; i < 8; i += 1) {
       controller.update({
+        itemSpawns: nextSpawns,
         deltaMs: 50,
         teamStates: [team("team-1", pickupStep, 0)],
         stepCount,
@@ -291,11 +310,12 @@ describe("pyramid-pickups.controller", () => {
       })
     }
 
-    expect(collected.visible).toBe(false)
+    expect(collected.destroyed).toBe(true)
+    expect(requirePickup(container, PICKUP_LABELS[0]).y).toBeCloseTo(terraceYForStep(6, stepCount))
     expect(untouched.visible).toBe(true)
   })
 
-  it("should handle multiple teams approaching different pickups", () => {
+  it("does not invent grants on a reconnect", () => {
     const controller = createPickupsController({
       container,
       palette,
@@ -312,6 +332,7 @@ describe("pyramid-pickups.controller", () => {
     ]
 
     controller.update({
+      itemSpawns,
       deltaMs: 16,
       teamStates,
       stepCount,
@@ -324,8 +345,8 @@ describe("pyramid-pickups.controller", () => {
 
     // Team 1 (slot 0, step 2) collects pickup 0; team 3 (slot 2, step 8) collects pickup 2.
     // Team 4 sits on step 5 in slot 3, so pickup 1 (slot 1, step 5) stays idle.
-    expect(first.alpha).toBeLessThan(1)
-    expect(third.alpha).toBeLessThan(1)
+    expect(first.alpha).toBe(1)
+    expect(third.alpha).toBe(1)
     expect(second.alpha).toBe(1)
     expect(second.visible).toBe(true)
   })
@@ -341,6 +362,7 @@ describe("pyramid-pickups.controller", () => {
     const teamStates: PyramidTeamState[] = [team("team-1", 0, 0)]
 
     controller.update({
+      itemSpawns,
       deltaMs: 16,
       teamStates,
       stepCount: 10,
@@ -350,7 +372,7 @@ describe("pyramid-pickups.controller", () => {
     const sprites = pickupSprites(container)
     expect(sprites).toHaveLength(3)
     for (const sprite of sprites) {
-      expect(sprite.visible).toBe(false)
+      expect(sprite.visible).toBe(true)
     }
   })
 
@@ -365,6 +387,7 @@ describe("pyramid-pickups.controller", () => {
     const teamStates: PyramidTeamState[] = [team("team-1", 0, 0)]
 
     controller.update({
+      itemSpawns,
       deltaMs: 16,
       teamStates,
       stepCount: 10,
@@ -390,6 +413,7 @@ describe("pyramid-pickups.controller", () => {
     const teamStates: PyramidTeamState[] = [team("team-1", 0, 0)]
 
     controller.update({
+      itemSpawns,
       deltaMs: 16,
       teamStates,
       stepCount,
@@ -427,6 +451,7 @@ describe("pyramid-pickups.controller", () => {
     const teamStates: PyramidTeamState[] = [team("team-1", 0, 0)]
 
     controller.update({
+      itemSpawns,
       deltaMs: 16,
       teamStates,
       stepCount: 10,
@@ -437,6 +462,7 @@ describe("pyramid-pickups.controller", () => {
     expect(firstY).toBeCloseTo(terraceYForStep(2, 10))
 
     controller.update({
+      itemSpawns,
       deltaMs: 16,
       teamStates,
       stepCount: 15,
@@ -445,7 +471,7 @@ describe("pyramid-pickups.controller", () => {
 
     // Slots are created once; positions stay on the first stepCount.
     expect(pickupSprites(container)).toHaveLength(3)
-    expect(requirePickup(container, PICKUP_LABELS[0]).y).toBeCloseTo(firstY)
+    expect(requirePickup(container, PICKUP_LABELS[0]).y).toBeCloseTo(terraceYForStep(2, 15))
     expect(requirePickup(container, PICKUP_LABELS[0]).visible).toBe(true)
   })
 })

@@ -415,6 +415,36 @@ it("shows the search hint and clears the selection when no quiz matches", async 
   }
 })
 
+it("clears a selected quiz when search only shows a different quiz", async () => {
+  currentUseConfig.mockReturnValue({
+    ...fullConfig,
+    quizz: [{ ...QUIZZ, id: "q-2", subject: "Astronomy Bee" }, QUIZZ],
+  })
+  const container = await mount(<ConfigSelectQuizz />)
+  const search = findElement(container, (node) => node.getAttribute("id") === "play-quizz-search")
+  const start = () => findElement(container, (node) => node.getAttribute("data-testid") === "quizz-start-btn")
+  const row = (id: string) => findElement(container, (node) => node.getAttribute("data-testid") === `quizz-row-${id}`)
+
+  try {
+    if (!search) throw new Error("Missing quiz search input")
+    const typeSearch = (value: string) =>
+      React.act(async () => reactProps(search).onChange({ target: { value } }))
+
+    await clickOn(container, "quizz-row-q-1")
+    await typeSearch("astronomy")
+    expect(row("q-1")).toBeUndefined()
+    expect(row("q-2")).toBeDefined()
+    expect(start()?.getAttribute("aria-disabled")).toBe("true")
+
+    await typeSearch("")
+    expect(start()?.getAttribute("aria-disabled")).toBe("true")
+    await clickOn(container, "quizz-row-q-2")
+    expect(start()?.getAttribute("aria-disabled")).not.toBe("true")
+  } finally {
+    await resetHarness()
+  }
+})
+
 it("sends the only allowed end screen when opening the lobby", async () => {
   currentUseConfig.mockReturnValue({
     quizz: [QUIZZ],
@@ -491,7 +521,7 @@ describe("ConfigSelectQuizz — compact footer migration (WP wp-ea1a389d5d03)", 
     const panelStart = html.indexOf('data-testid="play-options-panel"')
     expect(panelStart).toBeGreaterThan(-1)
     const panelHtml = html.slice(panelStart)
-    expect(panelHtml).toContain('class="grid grid-cols-1 gap-3"')
+    expect(panelHtml).toContain('class="mt-4 grid grid-cols-1 gap-3"')
     expect(panelHtml).not.toContain("xl:grid-cols-2")
     expect(panelHtml).not.toContain("xl:gap-4")
   })
@@ -747,7 +777,7 @@ describe("ConfigSelectQuizz — Spieloptionen dialog draft pattern (star-brand.m
     expect(headerHtml).toContain("manager:selectQuizz.optionsActivateHint")
   })
 
-  it("renders a footer with a ghost Abbrechen and a primary Optionen-übernehmen action, wrapped in the ConfigKlassen footer shell", () => {
+  it("renders Abbrechen and Optionen übernehmen in the shared dialog footer", () => {
     const html = renderPlay()
 
     expect(html).toContain('data-testid="play-options-cancel-btn"')
@@ -760,7 +790,7 @@ describe("ConfigSelectQuizz — Spieloptionen dialog draft pattern (star-brand.m
 
     const wrapperOpen = html.lastIndexOf("<div", cancelIndex)
     expect(html.slice(wrapperOpen, cancelIndex)).toContain(
-      "mt-6 flex justify-end gap-2",
+      "mt-6 flex items-center justify-end gap-2",
     )
   })
 

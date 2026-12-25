@@ -129,6 +129,12 @@ Before committing any Rust changes, run:
 bash rust/gate.sh
 ```
 
+The gate starts a disposable PostgreSQL instance with Docker. To supply your own
+disposable database, set `RUST_GATE_DATABASE_URL` when invoking the gate. The gate
+applies migrations and passes that database to the server tests as
+`TEST_DATABASE_URL`. When running ignored DB tests directly, set
+`TEST_DATABASE_URL` to an already migrated disposable database.
+
 This is the **single source of truth** for the Rust server's health. Never trust
 a worker's self-report ("build passes"), always run the gate. It is deterministic
 and runs all checks:

@@ -257,7 +257,7 @@ export const EndScreenModeField = ({
           disabled={disabled}
           onChange={(event) => onChange(event.target.value)}
           aria-describedby={END_SCREEN_DESCRIPTION_ID}
-          className="min-h-11 min-w-[9rem]"
+          className="min-h-11 min-w-[9rem] sm:w-full"
         >
           {modes.map((mode) => (
             <option key={mode} value={mode}>
@@ -310,7 +310,7 @@ export const ExperienceModeField = ({
         onChange={(event) => onChange(event.target.value as ExperienceModeKey)}
         aria-describedby={EXPERIENCE_MODE_DESCRIPTION_ID}
         data-testid="experience-mode-select"
-        className="min-h-11 min-w-[10rem]"
+        className="min-h-11 min-w-[10rem] sm:w-full"
       >
         {EXPERIENCE_MODE_OPTIONS.map((opt) => (
           <option
@@ -332,7 +332,7 @@ const ConfigSelectQuizz = () => {
   const config = useConfig()
   const navigate = useNavigate()
   const { classes } = useClassManager()
-  const [selected, setSelected] = useState<string | null>(null)
+  const [selectedId, setSelected] = useState<string | null>(null)
   const [scoringMode, setScoringMode] = useState<"speed" | "accuracy">("speed")
   const [teamMode, setTeamMode] = useState(false)
   const [teamAssignment, setTeamAssignment] = useState<"self" | "auto">("self")
@@ -357,11 +357,17 @@ const ConfigSelectQuizz = () => {
       : list.filter((q) => q.subject.toLowerCase().includes(query))
   }, [list, search])
 
+  const selected = useMemo(
+    () =>
+      selectedId && filteredList.some((q) => q.id === selectedId)
+        ? selectedId
+        : null,
+    [filteredList, selectedId],
+  )
+
   useEffect(() => {
-    if (selected && (filteredList.length === 0 || !list.some((q) => q.id === selected))) {
-      setSelected(null)
-    }
-  }, [filteredList.length, list, selected])
+    if (selectedId && !selected) setSelected(null)
+  }, [selectedId, selected])
 
   // Parse endScreenModes CSV and set defaults
   useEffect(() => {
@@ -710,7 +716,7 @@ const ConfigSelectQuizz = () => {
     defaultValue: "Startoptionen",
   })
   const optionsContent = (
-    <div className="grid grid-cols-1 gap-3">
+    <div className="mt-4 grid grid-cols-1 gap-3">
       {config.scoringMode !== undefined && (
         <LabelRow
           id="play-scoring-mode-label"
@@ -844,6 +850,7 @@ const ConfigSelectQuizz = () => {
         <LabelRow
           label={t("manager:selectQuizz.selectClass")}
           htmlFor="class-select"
+          className="**:min-w-0"
         >
           <Select
             id="class-select"
@@ -853,7 +860,7 @@ const ConfigSelectQuizz = () => {
             }
             data-testid="class-select"
             disabled={footerControlsDisabled}
-            className="min-h-11 min-w-[10rem]"
+            className="w-full min-w-0 max-w-72 sm:w-full"
           >
             <option value="">{t("manager:selectQuizz.chooseClass")}</option>
             {classes

@@ -27,6 +27,7 @@ import type {
  * implementations that receive the full engine via `ParticleEmitContext`.
  */
 export interface ParticleCanvasEngine {
+  readonly activeCount: number
   update(deltaMs: number): void
   render(): void
   clear(): void
@@ -71,7 +72,11 @@ interface ParticleCanvasDocument {
  */
 export interface ParticleCanvasEnvironment {
   devicePixelRatio: number
-  matchMedia: (query: string) => { matches: boolean }
+  matchMedia: (query: string) => {
+    matches: boolean
+    addEventListener?: MediaQueryList["addEventListener"]
+    removeEventListener?: MediaQueryList["removeEventListener"]
+  }
   requestAnimationFrame: (callback: FrameRequestCallback) => number
   cancelAnimationFrame: (id: number) => void
   ResizeObserver: new (
@@ -169,9 +174,8 @@ export function attachParticleCanvas(
   const resizeObserver = new environment.ResizeObserver(() => resize())
   resizeObserver.observe(canvas)
 
-  const reducedMotion = environment.matchMedia(
-    "(prefers-reduced-motion: reduce)",
-  ).matches
+  const motion = environment.matchMedia("(prefers-reduced-motion: reduce)")
+  const reducedMotion = motion.matches
   const capacity = reducedMotion
     ? REDUCED_MOTION_PARTICLE_CAPACITY
     : DEFAULT_PARTICLE_CAPACITY
@@ -189,24 +193,29 @@ export function attachParticleCanvas(
       return
     }
 
+    frameId = null
     const deltaMs = lastTimestamp === null ? 0 : timestamp - lastTimestamp
     lastTimestamp = timestamp
 
     context.clearRect(0, 0, canvas.width, canvas.height)
     engine.update(deltaMs)
+    if (engine.activeCount === 0) {
+      lastTimestamp = null
+      return
+    }
     engine.render()
-
-    frameId = environment.requestAnimationFrame(tick)
+    startLoop()
   }
 
   function startLoop(): void {
-    if (disposed || frameId !== null) {
+    if (disposed || frameId !== null || engine.activeCount === 0 || environment.document.visibilityState === "hidden") {
       return
     }
     frameId = environment.requestAnimationFrame(tick)
   }
 
   function stopLoop(): void {
+    lastTimestamp = null
     if (frameId !== null) {
       environment.cancelAnimationFrame(frameId)
       frameId = null
@@ -222,11 +231,17 @@ export function attachParticleCanvas(
   }
 
   environment.document.addEventListener("visibilitychange", onVisibilityChange)
-  startLoop()
+  function clearMotion(): void {
+    stopLoop()
+    engine.clear()
+    context.clearRect(0, 0, canvas.width, canvas.height)
+  }
+  motion.addEventListener?.("change", clearMotion)
 
   const unregisterHandlers = Object.entries(options.emittersByPresetId).map(
     ([presetId, emitter]) =>
       options.registry.register(presetId, (descriptor, seed, instanceId) => {
+        if (motion.matches || environment.document.visibilityState === "hidden") return
         const origin = resolveEffectAnchorToPixels(
           descriptor.anchor ?? STAGE_CENTER_ANCHOR,
           { width: canvas.clientWidth, height: canvas.clientHeight },
@@ -239,6 +254,7 @@ export function attachParticleCanvas(
           origin,
           colors: resolveColors(descriptor.colorRoles),
         })
+        startLoop()
       }),
   )
 
@@ -248,6 +264,7 @@ export function attachParticleCanvas(
     }
     disposed = true
     stopLoop()
+    motion.removeEventListener?.("change", clearMotion)
     resizeObserver.disconnect()
     environment.document.removeEventListener(
       "visibilitychange",

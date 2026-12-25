@@ -26,9 +26,7 @@ import {
   LOCUST_DEFAULT_SEED,
   LOCUST_ENTER_DURATION_RANGE,
   LOCUST_ENTRY_EDGE_INSET,
-  LOCUST_EXIT_DURATION_RANGE,
   LOCUST_POOL_SIZE,
-  LOCUST_RELEASE_ANCHOR_EPS,
   LOCUST_SCALE_RANGE,
   LOCUST_SWARM_RADIUS_RANGE,
   LOCUST_SWARM_VERTICAL_SQUASH,
@@ -55,6 +53,7 @@ interface LocustSlot {
   bodySprite: Sprite
   wingSprite: Sprite
   state: LocustState
+  attackId: number
   anchorX: number
   anchorY: number
   /** Orbit phase; mutated each swarming tick so the slot loops. */
@@ -105,6 +104,7 @@ export class GardenLocustController {
   private readonly wingTexture: Texture
   private readonly pool: LocustSlot[] = []
   private destroyed = false
+  private attackId = 0
 
   constructor(options: GardenLocustControllerOptions) {
     this.container = options.container
@@ -117,7 +117,7 @@ export class GardenLocustController {
       const wingSprite = mountSprite(this.container, `locust-wing-${i}`, options.wingTint, this.wingTexture)
       this.pool.push({
         bodySprite, wingSprite, state: "idle",
-        anchorX: 0, anchorY: 0, phase: 0, angularSpeed: 0, radius: 0,
+        attackId: 0, anchorX: 0, anchorY: 0, phase: 0, angularSpeed: 0, radius: 0,
         bobAmp: 0, bobFreq: 0, wingFlapFreq: 0, wingFlapPhase: 0, scale: 1,
         liveElapsed: 0, enterElapsed: 0, enterDuration: 1,
         enterFromX: 0, enterFromY: 0,
@@ -127,8 +127,9 @@ export class GardenLocustController {
     }
   }
 
-  attack(x: number, y: number, intensity = 1): void {
-    if (this.destroyed) return
+  attack(x: number, y: number, intensity = 1): number {
+    if (this.destroyed) return 0
+    this.attackId++
     const clamped = Math.min(1, Math.max(0, intensity))
     const target = Math.max(
       1,
@@ -140,18 +141,34 @@ export class GardenLocustController {
       ),
     )
     for (let i = 0; i < target; i += 1) {
-      const slot = this.pool.find((s) => s.state === "idle")
+      const slot = this.pool.find((s) => s.state === "idle") ?? this.pool.find((s) => s.state === "exiting")
       if (!slot) break
+      slot.attackId = this.attackId
       this.spawnSlot(slot, x, y)
+    }
+    return this.attackId
+  }
+
+  moveAnchor(x: number, y: number): void {
+    for (const slot of this.pool) {
+      if (slot.state === "idle" || slot.state === "exiting") continue
+      const dx = x - slot.anchorX
+      const dy = y - slot.anchorY
+      slot.bodySprite.x += dx
+      slot.bodySprite.y += dy
+      slot.wingSprite.position.copyFrom(slot.bodySprite.position)
+      slot.enterFromX += dx
+      slot.enterFromY += dy
+      slot.anchorX = x
+      slot.anchorY = y
     }
   }
 
-  release(x: number, y: number): void {
+  release(attackId: number): void {
     if (this.destroyed) return
-    const eps2 = LOCUST_RELEASE_ANCHOR_EPS * LOCUST_RELEASE_ANCHOR_EPS
     for (const slot of this.pool) {
       if (slot.state === "idle" || slot.state === "exiting") continue
-      if ((slot.anchorX - x) ** 2 + (slot.anchorY - y) ** 2 > eps2) continue
+      if (slot.attackId !== attackId) continue
       this.startExit(slot)
     }
   }
@@ -189,7 +206,7 @@ export class GardenLocustController {
     slot.radius = this.rng.range(...LOCUST_SWARM_RADIUS_RANGE)
     slot.bobAmp = this.rng.range(...LOCUST_BOB_AMP_RANGE)
     slot.bobFreq = this.rng.range(...LOCUST_BOB_FREQ_RANGE)
-    slot.wingFlapFreq = this.rng.range(...LOCUST_WING_FLAP_FREQ_RANGE)
+    slot.wingFlapFreq = this.rng.range(...LOCUST_WING_FLAP_FREQ_RANGE) / 2
     slot.wingFlapPhase = this.rng.range(0, Math.PI * 2)
     slot.scale = this.rng.range(...LOCUST_SCALE_RANGE)
     slot.liveElapsed = 0
@@ -232,7 +249,7 @@ export class GardenLocustController {
     slot.exitToX = to.x
     slot.exitToY = to.y
     slot.exitElapsed = 0
-    slot.exitDuration = this.rng.range(...LOCUST_EXIT_DURATION_RANGE)
+    slot.exitDuration = 0.5
     slot.state = "exiting"
   }
 
@@ -271,7 +288,7 @@ export class GardenLocustController {
       lerp(slot.exitFromY, slot.exitToY, t),
     )
     slot.wingSprite.position.copyFrom(slot.bodySprite.position)
-    if (raw >= 1) this.deactivate(slot)
+    if (slot.exitElapsed >= slot.exitDuration - Number.EPSILON) this.deactivate(slot)
   }
 
   private applyWingFlap(slot: LocustSlot): void {

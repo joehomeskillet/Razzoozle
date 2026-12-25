@@ -1,4 +1,5 @@
 import type {
+  Hotspot,
   ManagerRecap,
   Player,
   PlayerRecap,
@@ -32,6 +33,13 @@ export const STATUS = {
 } as const
 
 export type Status = (typeof STATUS)[keyof typeof STATUS]
+
+export interface DropPinRevealData {
+  imageUrl: string
+  hotspots: Hotspot[]
+  hotspotSpace?: "image" | "frame"
+  playerPin?: { x: number; y: number }
+}
 
 export interface CommonStatusDataMap {
   SHOW_START: { time: number; subject: string }
@@ -125,6 +133,7 @@ export interface CommonStatusDataMap {
     correctMatchPairs?: [left: string, right: string][]
     // Drop-pin: primary correct hotspot index (additive).
     correctHotspotIndex?: number
+    dropPin?: DropPinRevealData
     // Sequencing: correct order and items, revealed after the round.
     correctOrder?: string[]
     items?: SequencingItem[]
@@ -205,6 +214,7 @@ interface ManagerExtraStatus {
     correctMatchPairs?: [left: string, right: string][]
     // Drop-pin: primary correct hotspot index (additive).
     correctHotspotIndex?: number
+    dropPin?: Omit<DropPinRevealData, "playerPin">
     // Per-round recap awards (same as players see on SHOW_RESULT) so the
     // manager can display the round highlights during answer statistics.
     // OPTIONAL + additive.

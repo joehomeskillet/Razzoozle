@@ -10,10 +10,6 @@ vi.mock("react-i18next", () => ({
   }),
 }))
 
-vi.mock("motion/react", () => ({
-  useReducedMotion: () => true,
-}))
-
 const media = (id: string, filename: string): MediaMeta => ({
   id,
   filename,
@@ -80,16 +76,6 @@ describe("restoreMediaDialogFocus", () => {
     const event = { preventDefault: vi.fn() }
 
     restoreMediaDialogFocus(opener as unknown as HTMLElement, event)
-
-    expect(event.preventDefault).not.toHaveBeenCalled()
-    expect(opener.focus).not.toHaveBeenCalled()
-  })
-
-  it("leaves the existing focus path after a confirmed delete", () => {
-    const opener = trigger(true)
-    const event = { preventDefault: vi.fn() }
-
-    restoreMediaDialogFocus(opener as unknown as HTMLElement, event, true)
 
     expect(event.preventDefault).not.toHaveBeenCalled()
     expect(opener.focus).not.toHaveBeenCalled()

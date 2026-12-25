@@ -158,6 +158,8 @@
     "sliderCorrect": "正确答案必须在滑块范围内。",
     "sliderBounds": "数值必须介于 -9007199254740991 和 9007199254740991 之间。",
     "sliderStepPositive": "步长必须大于 0",
+    "sliderStepRange": "步长不得超过取值范围。",
+    "sliderOffGrid": "正确答案必须能用此步长选中。",
     "acceptedAnswersMin": "请至少填写一个可接受的答案。",
     "acceptedAnswersMax": "最多允许 20 个可接受的答案",
     "acceptedAnswerEmpty": "可接受的答案不能为空",
@@ -261,6 +263,8 @@
   "submission": {
     "rateLimited": "你提交的题目太多了。请稍候片刻。",
     "notFound": "未找到建议。",
+    "notPending": "这条建议已经处理过，不能再编辑。",
+    "conflict": "此标识已属于另一条建议。",
     "quizzNotFound": "未找到测验。",
     "queueFull": "当前审核中的建议过多。请稍后再试。",
     "imageLimitReached": "你已达到 AI 图片的每小时上限。请稍后再试。",

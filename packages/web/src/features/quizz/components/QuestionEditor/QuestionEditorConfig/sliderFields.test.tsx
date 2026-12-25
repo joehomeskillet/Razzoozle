@@ -3,6 +3,7 @@ import {
   cleanup,
   editor,
   find,
+  findAll,
   hasText,
   mountEditor,
   perform,
@@ -70,6 +71,25 @@ describe("slider number fields", () => {
     expect(hasText("errors:quizz.sliderBounds")).toBe(false)
 
     type(2147483650, "9007199254740993")
-    expect(hasText("errors:quizz.sliderBounds")).toBe(true)
+    const max = find((props) => props.type === "number" && props["aria-invalid"] === true)
+    expect(max.value).toBe(Number.MAX_SAFE_INTEGER + 1)
+    expect(find((props) => props.id === max["aria-describedby"]).children).toBe(
+      "errors:quizz.sliderBounds",
+    )
+  })
+
+  it("ties a zero step to the step field and leaves the other numbers valid", () => {
+    mountEditor(<QuestionEditorConfig />, [slider])
+
+    type(7, "0")
+
+    const step = find((props) => props.type === "number" && props.value === 0)
+    expect(step["aria-invalid"]).toBe(true)
+    const described = find((props) => props.id === step["aria-describedby"])
+    expect(String(described.children)).toContain("errors:quizz.sliderStepPositive")
+
+    for (const field of findAll((props) => props.type === "number" && props.value !== 0)) {
+      expect(field["aria-invalid"]).not.toBe(true)
+    }
   })
 })

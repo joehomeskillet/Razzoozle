@@ -127,7 +127,7 @@
     "emptyHeadline": "Aucun résultat pour l'instant",
     "open": "Ouvrir le résultat de \"{{name}}\"",
     "paginationOf": " sur ",
-    "searchPlaceholder": "Rechercher des résultats",
+    "searchPlaceholder": "Rechercher des résultats …",
     "dateFilter": "Filtrer par date",
     "noResults": "Aucun résultat correspondant",
     "noResultsHint": "Ajuste la recherche ou le filtre de date.",
@@ -279,7 +279,7 @@
     "title": "Écran satellite",
     "codeLabel": "Code d'association",
     "description": "Branche un Raspberry Pi ou un PC-vidéoprojecteur comme grand écran. Le satellite affiche la vue hôte (salon, questions, résultats) sur le grand écran, pendant que tu pilotes toute la partie depuis ton téléphone. Pas besoin d'ordinateur portable.",
-    "howto": "Ouvre sur le vidéoprojecteur l’adresse de cette page, mais remplace /party et tout ce qui suit par /display. Saisis ici le code qui s’affiche.",
+    "howto": "Ouvre cette adresse sur le vidéoprojecteur ou scanne le code QR. Saisis ci-dessous le code de jumelage affiché à l’écran.",
     "codePlaceholder": "ABC123",
     "pair": "Associer",
     "openHere": "Ouvrir sur cet appareil",
@@ -372,7 +372,47 @@
     "answerColors": "Couleurs des réponses",
     "contrastNote": "Le contraste s’adapte automatiquement pour une bonne lisibilité.",
     "showFooter": "Afficher le pied de page",
+    "scrim": "Assombrir l’arrière-plan ({{value}} %)",
+    "tokens": {
+      "teamsTiers": {
+        "title": "Équipes et niveaux"
+      },
+      "statesMisc": {
+        "title": "États et autres couleurs"
+      },
+      "fields": {
+        "teamColors": {
+          "red": "Équipe rouge",
+          "blue": "Équipe bleue",
+          "green": "Équipe verte",
+          "yellow": "Équipe jaune"
+        },
+        "tierColors": {
+          "bronze": "Bronze",
+          "silver": "Argent",
+          "gold": "Or",
+          "diamant": "Diamant"
+        },
+        "stateColors": {
+          "correct": "Correct",
+          "wrong": "Incorrect"
+        },
+        "rankColors": {
+          "up": "Gain de place",
+          "down": "Perte de place"
+        },
+        "timerUrgent": "Alerte du minuteur",
+        "streakColor": "Badge de série",
+        "surfaceMuted": "Surface atténuée",
+        "footerColors": {
+          "bg": "Fond du pied de page",
+          "text": "Texte du pied de page"
+        }
+      }
+    },
     "preview": {
+      "sampleQuestion": "Quel signe vois-tu ?",
+      "sampleAnswer": "Réponse {{label}}",
       "openWindow": "Ouvrir la fenêtre d’aperçu",
       "join": "Rejoindre",
       "leaderboard": "Classement",
@@ -490,7 +530,7 @@
     "delete": "Supprimer",
     "deleteConfirm": "Veux-tu vraiment supprimer ce média ?",
     "search": "Rechercher des médias",
-    "searchPlaceholder": "Rechercher des médias…",
+    "searchPlaceholder": "Rechercher des médias …",
     "noResults": "Aucun média correspondant",
     "tooLarge": "Le fichier est trop volumineux",
     "uploadFailed": "Échec de l'envoi",
@@ -559,7 +599,7 @@
     "tags": "Mots-clés",
     "tagsPlaceholder": "p. ex. géographie, facile",
     "search": "Rechercher",
-    "searchPlaceholder": "Rechercher dans le catalogue",
+    "searchPlaceholder": "Rechercher dans le catalogue …",
     "noResults": "Aucune question correspondante",
     "count": "{{count}} question",
     "count_other": "{{count}} questions",
@@ -913,6 +953,7 @@
     "studentUpdated": "Élève mis à jour",
     "deleteStudent": "Supprimer l'élève",
     "deleteStudentTitle": "Supprimer l'élève",
+    "removeStudent": "Retirer",
     "deleteStudentConfirm": "Veux-tu vraiment retirer \"{{name}}\" de la classe ?",
     "studentRemoved": "Élève supprimé",
     "noStudents": "Pas d'élèves dans cette classe",
@@ -955,7 +996,7 @@
     "passwordLabel": "Mot de passe",
     "roleLabel": "Rôle",
     "emptyHeadline": "Aucun utilisateur pour l'instant",
-    "empty": "Crée le premier compte ci-dessus.",
+    "empty": "Crée ton premier compte.",
     "active": "Actif",
     "disabledStatus": "Désactivé",
     "disabled": "Utilisateur désactivé",
@@ -998,11 +1039,12 @@
     "statusAll": "Tous les statuts",
     "cannot_copy_self": "Tu ne peux pas copier ton propre compte",
     "bulkFailed": "Action groupée échouée",
-    "searchPlaceholder": "Rechercher par nom d'utilisateur...",
+    "searchPlaceholder": "Rechercher par nom d'utilisateur …",
     "usernamePlaceholder": "p. ex. max.mustermann",
     "passwordPlaceholder": "Au moins 6 caractères"
   },
   "profile": {
+    "clearInputs": "Vider les champs",
     "intro": "Ton profil et tes paramètres personnels.",
     "changePassword": {
       "title": "Modifier le mot de passe",
@@ -1099,7 +1141,7 @@
   "labels": {
     "title": "Étiquettes",
     "description": "Définis des étiquettes globales (matières) pour organiser les quiz, les médias et les entrées de catalogue.",
-    "emptyState": "Aucune étiquette définie pour l'instant. Crée ta première étiquette avec le bouton ci-dessous.",
+    "emptyState": "Crée ta première étiquette avec le bouton en haut à droite.",
     "create": "Créer une étiquette",
     "namePlaceholder": "Nom de l'étiquette",
     "colorLabel": "Couleur",
@@ -1204,8 +1246,9 @@
     "draft": "Brouillon",
     "open": "À partir d’un modèle",
     "dialogTitle": "Choisir un modèle",
-    "searchPlaceholder": "Rechercher des modèles",
+    "searchPlaceholder": "Rechercher des modèles …",
     "allCategories": "Tous",
+    "categoryCustom": "Personnalisée",
     "questionCount_one": "{{count}} question",
     "questionCount_other": "{{count}} questions",
     "empty": {

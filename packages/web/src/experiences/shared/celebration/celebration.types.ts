@@ -15,4 +15,5 @@ export type CelebrationRequest = {
   // that render above specific chrome. Omitted callers get the adapter's
   // default confetti z-index.
   zIndex?: number
+  signal?: AbortSignal
 }
