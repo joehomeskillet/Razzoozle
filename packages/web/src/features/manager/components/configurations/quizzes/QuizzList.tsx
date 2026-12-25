@@ -31,7 +31,7 @@ import {
   listItemMotion,
 } from "@razzoozle/web/features/manager/components/console/listMotion"
 import { useTranslation } from "react-i18next"
-import { useEffect, useRef, useState, type ReactNode } from "react"
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react"
 import { useSocket } from "@razzoozle/web/features/game/contexts/socket-context"
 import { EVENTS } from "@razzoozle/common/constants"
 import { useConfig } from "@razzoozle/web/features/manager/contexts/config-context"
@@ -48,16 +48,94 @@ const narrowListMatches = () =>
   typeof globalThis.matchMedia === "function" &&
   globalThis.matchMedia(NARROW_LIST_QUERY).matches
 
+// CSS `max-sm:hidden` drops the focused inline action as the viewport crosses
+// sm, often before this listener runs. Remember that control and move focus
+// to the menu button, which stays in the row. Duck-typed so a non-browser
+// test host can exercise the same path.
+const asRowElement = (value: EventTarget | null): HTMLElement | null => {
+  if (!value || typeof value !== "object") return null
+  if (typeof document !== "undefined") {
+    if (value === document.body || value === document.documentElement) return null
+  }
+  const node = value as HTMLElement
+  if (typeof node.className !== "string" || typeof node.focus !== "function") {
+    return null
+  }
+  return node
+}
+
+const hiddenRowAction = (value: EventTarget | null): HTMLElement | null => {
+  const node = asRowElement(value)
+  return node?.className.includes("max-sm:hidden") ? node : null
+}
+
+const isCssHidden = (node: HTMLElement) => {
+  const view = node.ownerDocument?.defaultView
+  if (!view || typeof view.getComputedStyle !== "function") return false
+  return view.getComputedStyle(node).display === "none"
+}
+
+const moveFocusToRowMenu = (action: HTMLElement) => {
+  const menu = action.parentElement?.querySelector<HTMLButtonElement>(
+    "button[aria-haspopup='menu']",
+  )
+  if (!menu || menu === action) return
+  menu.focus()
+}
+
 const useNarrowList = () => {
   const [narrow, setNarrow] = useState(narrowListMatches)
+  const lastHiddenAction = useRef<HTMLElement | null>(null)
 
   useEffect(() => {
-    if (typeof globalThis.matchMedia !== "function") return
+    if (typeof document === "undefined") return
+    const onFocusIn = (event: Event) => {
+      const hidden = hiddenRowAction(event.target)
+      if (hidden) {
+        lastHiddenAction.current = hidden
+        return
+      }
+      // A real tab away from a still-visible action forgets it. The viewport
+      // hide fires focusin on whatever remains; that action is already
+      // display:none, so the memory has to survive until the menu is committed.
+      if (asRowElement(event.target)) {
+        const previous = lastHiddenAction.current
+        if (previous && isCssHidden(previous)) return
+        lastHiddenAction.current = null
+      }
+    }
+    document.addEventListener("focusin", onFocusIn)
+
+    if (typeof globalThis.matchMedia !== "function") {
+      return () => document.removeEventListener("focusin", onFocusIn)
+    }
     const media = globalThis.matchMedia(NARROW_LIST_QUERY)
-    const onChange = () => setNarrow(media.matches)
+    const onChange = () => {
+      if (media.matches) {
+        const action =
+          hiddenRowAction(document.activeElement) ??
+          hiddenRowAction(lastHiddenAction.current)
+        // Remember only. The menu button remounts with the narrow state, so
+        // focusing it here lands on the instance that is about to unmount.
+        if (action) lastHiddenAction.current = action
+      }
+      setNarrow(media.matches)
+    }
     media.addEventListener("change", onChange)
-    return () => media.removeEventListener("change", onChange)
+    return () => {
+      document.removeEventListener("focusin", onFocusIn)
+      media.removeEventListener("change", onChange)
+    }
   }, [])
+
+  // After the narrow menu is committed. A dev StrictMode remount drops focus
+  // that was set on the previous button; this runs again and puts it back.
+  useLayoutEffect(() => {
+    if (!narrow) return
+    const action = hiddenRowAction(lastHiddenAction.current)
+    if (!action) return
+    moveFocusToRowMenu(action)
+  }, [narrow])
 
   return narrow
 }
@@ -167,17 +245,22 @@ const QuizzList = ({
         params: { quizzId: q.id },
       })
     }
+    // Short visible menu text. The full name stays on `title`, which the menu
+    // and the icon button use as the accessible name. A title without spaces
+    // would otherwise widen the right-anchored menu past a 390px viewport.
     const duplicate: ListRowAction = {
       key: "duplicate",
       icon: Copy,
-      label: t("manager:quizz.duplicate", { name: q.subject }),
+      label: t("manager:quizz.duplicateAction"),
+      title: t("manager:quizz.duplicate", { name: q.subject }),
       onClick: () => setPendingDuplicate({ id: q.id, subject: q.subject }),
     }
     const overflowWide: ListRowAction[] = [
       {
         key: "export",
         icon: Download,
-        label: t("manager:quizz.export", { name: q.subject }),
+        label: t("manager:quizz.exportMenu"),
+        title: t("manager:quizz.export", { name: q.subject }),
         onClick: () => handleExport(q.id),
       },
       {
@@ -221,7 +304,8 @@ const QuizzList = ({
     const exportAction: ListRowAction = {
       key: "export",
       icon: Download,
-      label: t("manager:quizz.export", { name: q.subject }),
+      label: t("manager:quizz.exportMenu"),
+      title: t("manager:quizz.export", { name: q.subject }),
       onClick: () => handleExport(q.id),
     }
     const restore: ListRowAction = {

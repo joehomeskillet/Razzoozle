@@ -1,6 +1,7 @@
 import AlertDialog from "@razzoozle/web/components/AlertDialog"
 import Button from "@razzoozle/web/components/Button"
 import DialogPanel from "@razzoozle/web/components/manager/DialogPanel"
+import { useLayoutEffect } from "react"
 import { useTranslation } from "react-i18next"
 
 import type { useQuizzManager } from "./useQuizzManager"
@@ -52,11 +53,27 @@ const QuizzDialogs = ({
   const confirmText = t("manager:quizz.bulkDeleteConfirm", {
     count: selectionCount,
   })
-  // Five allowed titles (255 characters) wrap onto many lines. Cap the preview
-  // so the dialog actions stay on screen; AlertDialog itself has no max height.
+  // Five allowed titles (255 characters) wrap onto many lines. The preview is
+  // its own keyboard scrollport (D28). AlertDialog has no max height, so the
+  // open dialog is capped to the viewport; otherwise the actions sit outside
+  // a short screen with nothing to scroll.
+  useLayoutEffect(() => {
+    if (!bulkDeleteOpen || typeof document === "undefined") return
+    const preview = document.querySelector("[data-quizz-bulk-preview]")
+    const dialog = preview?.closest("[role='alertdialog']")
+    if (!dialog) return
+    dialog.classList.add("console-scroll", "max-h-dvh", "overflow-y-auto")
+    return () => {
+      dialog.classList.remove("console-scroll", "max-h-dvh", "overflow-y-auto")
+    }
+  }, [bulkDeleteOpen])
   const bulkDeleteDescription = subjectPreview ? (
     <>
-      <span className="block max-h-40 overflow-y-auto break-words">
+      <span
+        tabIndex={0}
+        data-quizz-bulk-preview="true"
+        className="console-scroll block max-h-40 overflow-y-auto break-words focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
+      >
         {subjectPreview}
       </span>
       <span className="mt-4 block">{confirmText}</span>

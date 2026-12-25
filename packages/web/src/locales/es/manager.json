@@ -55,6 +55,7 @@
     "duplicate": "Duplicar «{{name}}»",
     "duplicated": "Cuestionario duplicado",
     "export": "Exportar «{{name}}» como JSON",
+    "exportMenu": "Exportar",
     "exported": "Cuestionario exportado como JSON",
     "edit": "Editar «{{name}}»",
     "import": "Importar cuestionario desde JSON o CSV",

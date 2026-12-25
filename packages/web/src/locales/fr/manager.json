@@ -55,6 +55,7 @@
     "duplicate": "Dupliquer « {{name}} »",
     "duplicated": "Quizz dupliqué",
     "export": "Exporter « {{name}} » au format JSON",
+    "exportMenu": "Exporter",
     "exported": "Quiz exporté en JSON",
     "edit": "Modifier « {{name}} »",
     "import": "Importer un quizz (JSON ou CSV)",

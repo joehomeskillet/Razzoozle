@@ -57,6 +57,7 @@
     "edit": "«{{name}}» bearbeiten",
     "import": "Quiz aus JSON oder CSV importieren",
     "export": "«{{name}}» als JSON exportieren",
+    "exportMenu": "Exportieren",
     "exported": "Quiz als JSON exportiert",
     "invalidJson": "Ungültige oder unvollständige JSON-Datei",
     "none": "Noch kein Quiz erstellt",
