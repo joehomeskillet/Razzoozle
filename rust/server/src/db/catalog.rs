@@ -195,11 +195,12 @@ fn catalog_entry_json(me: Option<i64>, row: &CatalogListRow) -> serde_json::Valu
 /// Node `CatalogEntry` shape: id, question, tags, source, addedAt, labelIds, canEdit).
 /// `me`: None = unfiltered (admin); Some(id) = own rows + is_global.
 /// `scope`: "all" (default) = ($me IS NULL OR owner_id = $me OR is_global = true)
-///          "own" = ($me IS NULL OR owner_id = $me)
+///          "own" = owner_id = $owner_id
 ///          "global" = is_global = true
 pub async fn get_catalog(
     pool: &Option<PgPool>,
     me: Option<i64>,
+    owner_id: i64,
     scope: Option<&str>,
 ) -> Vec<serde_json::Value> {
     let pool = match pool {
@@ -218,11 +219,11 @@ pub async fn get_catalog(
                      ce.owner_id \
                      FROM catalog_entries ce \
                      LEFT JOIN catalog_labels cl ON ce.id = cl.catalog_id \
-                     WHERE ($1::bigint IS NULL OR ce.owner_id = $1) \
+                     WHERE ce.owner_id = $1 \
                      GROUP BY ce.id, ce.question, ce.tags, ce.source, ce.added_at, ce.owner_id \
                      ORDER BY ce.added_at DESC"
                 )
-                .bind(me)
+                .bind(owner_id)
                 .fetch_all(pool)
                 .await
                 .unwrap_or_default()

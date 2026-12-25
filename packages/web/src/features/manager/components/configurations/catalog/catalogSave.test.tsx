@@ -599,3 +599,25 @@ describe("entries the signed-in person may not change", () => {
     expect(manager.modalMode).toBe("edit")
   })
 })
+
+describe("visibility scope filter", () => {
+  it("requests each scope from the server and keeps server entries and edit rights intact", () => {
+    expect(emitted(CATALOG.LIST)).toEqual([{ scope: "all" }])
+
+    perform(() => manager.setScope("own"))
+    expect(emitted(CATALOG.LIST)).toEqual([{ scope: "all" }, { scope: "own" }])
+    fire(CATALOG.DATA, [{ ...entry, id: "admin-own", canEdit: true }])
+    expect(manager.filteredEntries.map((item) => item.id)).toEqual(["admin-own"])
+
+    perform(() => manager.setScope("global"))
+    expect(emitted(CATALOG.LIST)).toEqual([
+      { scope: "all" },
+      { scope: "own" },
+      { scope: "global" },
+    ])
+    fire(CATALOG.DATA, [{ ...entry, id: "teacher-global", canEdit: false }])
+    expect(manager.filteredEntries.map((item) => ({ id: item.id, canEdit: item.canEdit }))).toEqual([
+      { id: "teacher-global", canEdit: false },
+    ])
+  })
+})

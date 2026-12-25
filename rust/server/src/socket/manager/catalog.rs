@@ -99,7 +99,8 @@ fn register_catalog_list(socket: &SocketRef, ctx: HandlerCtx, scope: Arc<Mutex<&
                     *scope = requested;
                 }
 
-                let catalog = db::get_catalog(&ctx.db_pool, me, requested_scope).await;
+                let catalog =
+                    db::get_catalog(&ctx.db_pool, me, user.user_id, requested_scope).await;
                 socket.emit(constants::catalog::DATA, &catalog).ok();
             });
         }
@@ -143,7 +144,8 @@ fn register_catalog_add(socket: &SocketRef, ctx: HandlerCtx, scope: Arc<Mutex<&'
                                 &catalog_add_success(id, &payload),
                             )
                             .ok();
-                        let catalog = db::get_catalog(&ctx.db_pool, me, Some(*scope)).await;
+                        let catalog =
+                            db::get_catalog(&ctx.db_pool, me, user.user_id, Some(*scope)).await;
                         socket.emit(constants::catalog::DATA, &catalog).ok();
                     }
                     Err(e) => {
@@ -228,14 +230,16 @@ fn register_catalog_update(socket: &SocketRef, ctx: HandlerCtx, scope: Arc<Mutex
                         socket
                             .emit(constants::catalog::ADD_SUCCESS, &serde_json::json!({}))
                             .ok();
-                        let catalog = db::get_catalog(&ctx.db_pool, me, Some(*scope)).await;
+                        let catalog =
+                            db::get_catalog(&ctx.db_pool, me, user.user_id, Some(*scope)).await;
                         socket.emit(constants::catalog::DATA, &catalog).ok();
                     }
                     Ok(_) => {
                         socket
                             .emit(constants::catalog::ERROR, "errors:catalog.notFound")
                             .ok();
-                        let catalog = db::get_catalog(&ctx.db_pool, me, Some(*scope)).await;
+                        let catalog =
+                            db::get_catalog(&ctx.db_pool, me, user.user_id, Some(*scope)).await;
                         socket.emit(constants::catalog::DATA, &catalog).ok();
                     }
                     Err(e) => {
@@ -290,7 +294,8 @@ fn register_catalog_delete(socket: &SocketRef, ctx: HandlerCtx, scope: Arc<Mutex
                 // Delete from DB (owner-scoped)
                 match db::delete_catalog_entry(&ctx.db_pool, &id, me).await {
                     Ok(n) if n > 0 => {
-                        let catalog = db::get_catalog(&ctx.db_pool, me, Some(*scope)).await;
+                        let catalog =
+                            db::get_catalog(&ctx.db_pool, me, user.user_id, Some(*scope)).await;
                         // The id confirms the deletion; the filtered list cannot.
                         socket.emit(constants::catalog::DATA, &(catalog, &id)).ok();
                     }
@@ -298,7 +303,8 @@ fn register_catalog_delete(socket: &SocketRef, ctx: HandlerCtx, scope: Arc<Mutex
                         socket
                             .emit(constants::catalog::ERROR, "errors:catalog.notFound")
                             .ok();
-                        let catalog = db::get_catalog(&ctx.db_pool, me, Some(*scope)).await;
+                        let catalog =
+                            db::get_catalog(&ctx.db_pool, me, user.user_id, Some(*scope)).await;
                         socket.emit(constants::catalog::DATA, &catalog).ok();
                     }
                     Err(e) => {
