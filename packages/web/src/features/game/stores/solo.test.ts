@@ -405,8 +405,7 @@ describe("useSoloStore pending score", () => {
     const { storage } = await playToFinish(fetchMock, "assign-1")
 
     const store = await reload("assign-1")
-    expect(store.getState().resumePendingScore("quiz-a")).toBe(false)
-    await store.getState().loadQuiz("quiz-a")
+    expect(store.getState().resumePendingScore("quiz-a")).toBe(true)
     expect(store.getState()).toMatchObject({ phase: "finished", playerName: "Alex", totalPoints: 700 })
     await store.getState().finishGame("quiz-a")
 
@@ -415,6 +414,47 @@ describe("useSoloStore pending score", () => {
       submissionId: "run-1", assignmentId: "assign-1", answers: [{ questionIndex: 0, answerId: 1 }],
     })
     expect(storage.size).toBe(0)
+  })
+
+  it("keeps the finished run until the server answers if storage has no room for a second copy", async () => {
+    const fetchMock = vi.fn()
+    const { storage, store: played } = await playToFinish(fetchMock, "assign-1")
+    window.sessionStorage.setItem = (key, value) => {
+      if (!storage.has(key)) throw new DOMException("full", "QuotaExceededError")
+      storage.set(key, value)
+    }
+    fetchMock.mockRejectedValueOnce(new Error("offline"))
+    await played.getState().finishGame("quiz-a")
+    played.getState().reset()
+
+    fetchMock.mockResolvedValueOnce(Response.json({ leaderboard: [] }))
+    const store = await reload("assign-1")
+    expect(store.getState().resumePendingScore("quiz-a")).toBe(true)
+    await store.getState().finishGame("quiz-a")
+
+    const bodies = fetchMock.mock.calls.map(scoreBody)
+    expect(bodies[0]).toMatchObject({
+      submissionId: "run-1", assignmentId: "assign-1", answers: [{ questionIndex: 0, answerId: 1 }],
+    })
+    expect(bodies[1]).toEqual(bodies[0])
+    expect(storage.size).toBe(0)
+  })
+
+  it.each(["assign-2", undefined])("never reopens a finished run of another assignment (%s)", async (other) => {
+    const fetchMock = vi.fn().mockResolvedValueOnce(
+      Response.json({ subject: "Quiz", questions: [makeQuestion("Q1")] }),
+    )
+    await playToFinish(fetchMock, "assign-1")
+
+    let store = await reload(other)
+    expect(store.getState().resumePendingScore("quiz-a")).toBe(false)
+    await store.getState().loadQuiz("quiz-a")
+    expect(store.getState()).toMatchObject({ phase: "name", assignmentId: other, answers: [] })
+    store.getState().reset()
+
+    store = await reload("assign-1")
+    expect(store.getState().resumePendingScore("quiz-a")).toBe(true)
+    expect(store.getState()).toMatchObject({ submissionId: "run-1", totalPoints: 700 })
   })
 
   it("keeps every unsent run of the same quiz", async () => {

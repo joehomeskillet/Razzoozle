@@ -24,6 +24,14 @@ it.each([true, false])("disables the replay button while the score is unsent (%s
   expect(button?.includes("disabled=\"\"")).toBe(locked)
 })
 
+it("offers no replay without a handler", () => {
+  const html = renderToStaticMarkup(
+    <FinishedScreen subject="Quiz" totalPoints={0} leaderboard={[]} playerName="Alex" />,
+  )
+  expect(html).toContain('data-testid="solo-finished-score"')
+  expect(html).not.toContain('data-testid="solo-finished-restart"')
+})
+
 describe("calculateSoloRecapStats – unscored (poll) handling", () => {
   it("requires poll flag on SoloQuestionResult to compile", () => {
     // This test verifies the poll field is present in SoloQuestionResult type.

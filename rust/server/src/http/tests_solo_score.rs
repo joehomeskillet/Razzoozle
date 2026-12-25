@@ -449,8 +449,13 @@ async fn result_stored_before_the_upgrade_still_uses_its_attempt() {
     .await
     .unwrap();
 
-    let rejected = error(fx.submit(QUIZ_X, Some(LIMITED), Some("tok-open")).await);
-    assert_eq!(rejected.1, "Maximum number of attempts reached");
+    // Nothing says whose result it is, so the old rule for the whole assignment
+    // stays: the limit is reached for a classmate as well.
+    fx.mint("tok-classmate", LIMITED, fx.student_b).await;
+    for token in ["tok-open", "tok-classmate"] {
+        let rejected = error(fx.submit(QUIZ_X, Some(LIMITED), Some(token)).await);
+        assert_eq!(rejected.1, "Maximum number of attempts reached");
+    }
     sqlx::query("DELETE FROM solo_sessions WHERE assignment_id = $1 AND NOT used")
         .bind(fx.key(LIMITED))
         .execute(&fx.pool)
@@ -459,8 +464,21 @@ async fn result_stored_before_the_upgrade_still_uses_its_attempt() {
     assert_eq!(mint("tok-a", fx.student_a, 1).await, Ok(None));
     // One result is one attempt, although two tokens were consumed.
     assert!(mint("tok-a", fx.student_a, 2).await.unwrap().is_some());
-    // A classmate who never handed anything in keeps the attempt.
-    assert!(mint("tok-b", fx.student_b, 1).await.unwrap().is_some());
+    assert_eq!(mint("tok-b", fx.student_b, 1).await, Ok(None));
+    assert!(mint("tok-b", fx.student_b, 2).await.unwrap().is_some());
+
+    // A result with a session counts for the assignment as well.
+    sqlx::query("UPDATE assignments SET metadata = '{\"maxAttempts\": 2}' WHERE id = $1")
+        .bind(fx.key(LIMITED))
+        .execute(&fx.pool)
+        .await
+        .unwrap();
+    assert!(fx
+        .submit(QUIZ_X, Some(LIMITED), Some("tok-b"))
+        .await
+        .is_ok());
+    let rejected = error(fx.submit(QUIZ_X, Some(LIMITED), Some("tok-a")).await);
+    assert_eq!(rejected.1, "Maximum number of attempts reached");
     fx.cleanup().await;
 }
 
@@ -492,6 +510,63 @@ async fn stored_submission_is_confirmed_after_the_quiz_was_shortened() {
         assert_eq!(rejected.0, StatusCode::BAD_REQUEST);
     }
     assert_eq!(fx.result_count().await, 2);
+    fx.cleanup().await;
+}
+
+/// The retry finds no result yet, then the first delivery is stored and the quiz
+/// loses the question before the retry reads it.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[ignore]
+async fn retry_overtaken_by_its_first_delivery_and_a_quiz_edit_is_confirmed() {
+    let fx = Arc::new(Fixture::new().await);
+    let run = uuid::Uuid::new_v4();
+    let mut registry = fx.state.registry.write().await;
+    // Own connection: polling over the pool would reuse the one being watched.
+    let mut watcher = fx.pool.acquire().await.unwrap();
+    let retry = {
+        let fx = fx.clone();
+        tokio::spawn(async move { fx.submit_run(QUIZ_X, Some(OPEN), None, Some(run)).await })
+    };
+    // The lookup ends in a rollback; after it the retry waits for the registry.
+    tokio::time::timeout(std::time::Duration::from_secs(10), async {
+        loop {
+            let looked_up: bool = sqlx::query_scalar(
+                "SELECT EXISTS (SELECT 1 FROM pg_stat_activity
+                 WHERE application_name = $1 AND state = 'idle' AND query ILIKE 'rollback%')",
+            )
+            .bind(&fx.suffix)
+            .fetch_one(&mut *watcher)
+            .await
+            .unwrap();
+            if looked_up {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("the retry must look for its first delivery");
+
+    let (quiz_id, assignment_id) = (fx.key(QUIZ_X), fx.key(OPEN));
+    let first = SoloResult {
+        quiz_id: &quiz_id,
+        player_name: "P",
+        score: 1000,
+        answered_at: chrono::Utc::now(),
+        assignment_id: Some(&assignment_id),
+        submission_id: Some(run),
+    };
+    assert_eq!(
+        store_solo_result(&fx.pool, &first, None, None, false).await,
+        Ok(SoloSubmitOutcome::Stored)
+    );
+    let quiz: Quizz = serde_json::from_value(json!({"subject": "t", "questions": []})).unwrap();
+    registry.reload_quizzes([(quiz_id.clone(), quiz)].into());
+    drop(registry);
+
+    let Json(confirmed) = retry.await.unwrap().unwrap();
+    assert_eq!(confirmed.leaderboard.len(), 1);
+    assert_eq!(fx.result_count().await, 1);
     fx.cleanup().await;
 }
 

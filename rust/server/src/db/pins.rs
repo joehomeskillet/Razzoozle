@@ -7,8 +7,7 @@ pub(crate) const SOLO_RESULT_SESSION_MATCH: &str = "r.assignment_id = s.assignme
 )";
 
 /// Results stored before session ids went into the result id (`{quiz}-{12 hex}`).
-/// Nothing ties them to a token, so they only count for the whole assignment.
-/// New results never use this format.
+/// Nothing says which student they belong to. New results never use this format.
 const LEGACY_RESULT_ID: &str = "r.id ~ '-[0-9a-f]{12}$'";
 
 pub(crate) const STUDENT_IN_ASSIGNMENT_SCOPE: &str = "(st.owner_id = a.owner_id OR EXISTS (
@@ -118,9 +117,9 @@ async fn advisory_lock(
         .map_err(|e| format!("Failed to acquire advisory lock: {}", e))
 }
 
-/// Results that name their session count exactly. A consumed session without one
-/// predates that link: it counts as long as the assignment holds enough legacy
-/// results, so an old attempt is never missed and one result never counts twice.
+/// Counts the results that name a session of this student. An assignment with
+/// legacy results keeps the rule they were stored under: every result of the
+/// assignment counts, whoever handed it in.
 /// Only minting reserves slots for unused, unexpired tokens.
 async fn count_student_attempts(
     tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
@@ -129,11 +128,12 @@ async fn count_student_attempts(
     reserve_open_tokens: bool,
 ) -> Result<i64, String> {
     sqlx::query_scalar(&format!(
-        "SELECT COUNT(*) FILTER (WHERE linked OR ($3 AND open))
-              + LEAST(COUNT(*) FILTER (WHERE used AND NOT linked),
-                      (SELECT COUNT(*) FROM solo_results r
-                       WHERE r.assignment_id = $1 AND {LEGACY_RESULT_ID}))
-         FROM (SELECT s.used, NOT s.used AND s.expires_at > now() AS open,
+        "SELECT COUNT(*) FILTER (WHERE $3 AND open)
+              + CASE WHEN EXISTS (SELECT 1 FROM solo_results r
+                                  WHERE r.assignment_id = $1 AND {LEGACY_RESULT_ID})
+                     THEN (SELECT COUNT(*) FROM solo_results r WHERE r.assignment_id = $1)
+                     ELSE COUNT(*) FILTER (WHERE linked) END
+         FROM (SELECT NOT s.used AND s.expires_at > now() AS open,
                       EXISTS (SELECT 1 FROM solo_results r
                               WHERE {SOLO_RESULT_SESSION_MATCH}) AS linked
                FROM solo_sessions s
@@ -254,7 +254,8 @@ pub async fn solo_submission_is_stored(
 /// transaction: a failed or rejected submission leaves the token usable.
 ///
 /// - With a token: it must belong to `result.assignment_id`; `max_attempts`
-///   counts the attempts of that student only. The result id
+///   counts the attempts of that student only, except for assignments with
+///   legacy results (see `count_student_attempts`). The result id
 ///   suffix `-s{solo_sessions.id}` ties the row to the verified student for
 ///   the teacher's view (see `handle_get_assignment_results`).
 /// - Without a token (still allowed, #858): `max_attempts` counts every result

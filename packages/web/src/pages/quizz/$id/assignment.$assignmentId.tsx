@@ -85,9 +85,11 @@ const AssignmentErrorScreen = ({
 // ─────────────────────────────────────────────────────────────────────────
 
 type AssignmentLoad = { routeQuizId: string; routeAssignmentId: string } & (
-  | { quizzId: string }
+  | { quizzId: string; deadline?: number }
   | { error: "notFound" | "closed" | "networkLoad" | "quizMismatch" }
 )
+
+const isPast = (deadline?: number) => Boolean(deadline && deadline < Date.now())
 
 const AssignmentPlayPage = () => {
   const { id, assignmentId } = useParams({
@@ -165,13 +167,13 @@ const AssignmentPlayPage = () => {
         // stored it in time and confirms that even now.
         setAssignmentId(assignment.id)
         if (!resumePendingScore(assignment.quizzId)) {
-          if (assignment.deadline && assignment.deadline < Date.now()) {
+          if (isPast(assignment.deadline)) {
             setLoaded({ ...route, error: "closed" })
             return
           }
           void loadQuiz(assignment.quizzId)
         }
-        setLoaded({ ...route, quizzId: assignment.quizzId })
+        setLoaded({ ...route, quizzId: assignment.quizzId, deadline: assignment.deadline })
       } catch (err) {
         if (!cancelled) {
           setLoaded({ ...route, error: "networkLoad" })
@@ -308,10 +310,19 @@ const AssignmentPlayPage = () => {
         leaderboard={leaderboard}
         playerName={playerName}
         answers={answers}
-        onReplay={() => {
-          finishedRef.current = false
-          void loadQuiz(assignment.quizzId)
-        }}
+        onReplay={
+          isPast(assignment.deadline)
+            ? undefined
+            : () => {
+                // The deadline may have passed while the result was on screen.
+                if (isPast(assignment.deadline)) {
+                  setLoaded({ routeQuizId: id, routeAssignmentId: assignmentId, error: "closed" })
+                  return
+                }
+                finishedRef.current = false
+                void loadQuiz(assignment.quizzId)
+              }
+        }
       />
     )
   }

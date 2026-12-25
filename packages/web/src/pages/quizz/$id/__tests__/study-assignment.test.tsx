@@ -49,10 +49,15 @@ vi.mock("@razzoozle/web/features/game/components/states/SoloAnswers", () => ({
 }))
 vi.mock("@razzoozle/web/features/game/components/states/Question", () => ({ default: () => null }))
 vi.mock("@razzoozle/web/features/game/components/solo/SoloFinishedScreen", () => ({
-  default: ({ onReplay }: { onReplay: () => void }) => (
-    <button type="button" onClick={onReplay}>
-      {game.solo.replay}
-    </button>
+  default: ({ onReplay }: { onReplay?: () => void }) => (
+    <div>
+      <p>{game.solo.yourScore}</p>
+      {onReplay && (
+        <button type="button" onClick={onReplay}>
+          {game.solo.replay}
+        </button>
+      )}
+    </div>
   ),
 }))
 vi.mock("@razzoozle/web/features/game/components/ScoreToast", () => ({ default: () => null }))
@@ -232,7 +237,8 @@ it("resends an unsent assignment score when the page is opened again after the d
     "/api/quizz/quiz-a/solo-score",
   ])
   expect(fetchMock.mock.lastCall?.[1]?.body).toBe(firstBody)
-  expect(buttonLabels(container)).toContain(game.solo.replay)
+  expect(readText(container)).toContain(game.solo.yourScore)
+  expect(buttonLabels(container)).not.toContain(game.solo.replay)
   expect(storage.size).toBe(0)
 
   // With nothing left to send, the closed assignment stays closed.
@@ -267,6 +273,32 @@ function reactClick(element: DomElement) {
   const props = reactProps(element) as { onClick?: () => void } | undefined
   props?.onClick?.()
 }
+
+it("closes the assignment if the deadline passes before replay is pressed", async () => {
+  const deadline = Date.now() + 60_000
+  fetchMock
+    .mockResolvedValueOnce(Response.json({ id: "assignment-a", quizzId: "quiz-a", deadline }))
+    .mockResolvedValueOnce(
+      Response.json({ subject: "Demo", questions: [{ question: "Why?" }] }),
+    )
+    .mockResolvedValueOnce(Response.json({ leaderboard: [] }))
+  await flushAct(() => root.render(<AssignmentPage />))
+  await flushAct(() => nameScreen.mock.lastCall![0].onStart("Alex"))
+  await flushAct(() => useSoloStore.setState({ phase: "result" }))
+  await flushAct(() => useSoloStore.getState().nextQuestion())
+  const replay = findElement(
+    container,
+    (element) => element.tagName === "BUTTON" && readText(element).includes(game.solo.replay),
+  )
+  ok(replay)
+
+  const now = vi.spyOn(Date, "now").mockReturnValue(deadline + 1)
+  await flushAct(() => reactClick(replay))
+  now.mockRestore()
+
+  expect(readText(container)).toContain(errors.assignment.closed)
+  expect(fetchMock).toHaveBeenCalledTimes(3)
+})
 
 it("shows a sending status and blocks replay while an assignment retry is in flight", async () => {
   await finishAssignmentWithScoreStatus(429)

@@ -178,11 +178,12 @@ let inFlightSubmitKey: string | null = null
 const STORAGE_KEY = "razzoozle_solo_progress"
 
 // What's worth resuming: which quiz, where the player is, and what they've
-// already scored/answered. `assignmentId` is deliberately excluded — it's
-// routing context the calling page re-establishes via setAssignmentId()
-// right before loadQuiz(), not part of the run's progress.
+// already scored/answered. `assignmentId` only counts once the run is finished:
+// the score belongs to that assignment. Until then the calling page sets it via
+// setAssignmentId() right before loadQuiz().
 interface StoredSoloProgress {
   quizzId: string
+  assignmentId?: string
   submissionId?: string
   subject: string
   questions: SoloQuestion[]
@@ -208,6 +209,8 @@ function loadSoloProgress(quizzId: string): StoredSoloProgress | null {
     // Quiz-match guard: a saved run only ever resumes the SAME quiz that's
     // being opened right now — a stand from quiz A must never surface in B.
     if (parsed.quizzId !== quizzId) return null
+    // Nothing left to play: only resumePendingScore() brings back a finished run.
+    if (parsed.phase === "finished") return null
     if (!Array.isArray(parsed.questions) || parsed.questions.length === 0) return null
     // Before R3, snapshots held the original items plus a shuffled list of ids.
     // Interim R3 snapshots held untagged positions in the shuffled item objects.
@@ -257,6 +260,14 @@ function clearSoloProgress() {
   }
 }
 
+function storeSoloProgress(run: StoredSoloProgress) {
+  try {
+    window.sessionStorage.setItem(STORAGE_KEY, JSON.stringify(run))
+  } catch {
+    // Ignore storage errors (private mode / quota).
+  }
+}
+
 // Finished runs whose score POST is not confirmed yet, oldest first and one
 // entry per submissionId. The list has its own key per quiz and assignment:
 // neither another run nor reset() may drop a score, and it must never be sent
@@ -276,19 +287,40 @@ function loadPendingScores(key: string): StoredSoloProgress[] {
   }
 }
 
+// False if storage refused the write (private mode / quota).
 function storePendingScores(key: string, runs: StoredSoloProgress[]) {
   try {
     if (runs.length > 0) window.sessionStorage.setItem(key, JSON.stringify(runs))
     else window.sessionStorage.removeItem(key)
+    return true
   } catch {
-    // Ignore storage errors (private mode / quota).
+    return false
   }
 }
 
-function savePendingScore(key: string, run: StoredSoloProgress) {
+function savePendingScore(run: StoredSoloProgress) {
+  const key = pendingScoreKey(run.quizzId, run.assignmentId)
   const runs = loadPendingScores(key)
-  if (runs.some(({ submissionId }) => submissionId === run.submissionId)) return
-  storePendingScores(key, [...runs, run])
+  if (runs.some(({ submissionId }) => submissionId === run.submissionId)) return true
+  return storePendingScores(key, [...runs, run])
+}
+
+function loadStoredRun(): StoredSoloProgress | null {
+  try {
+    return JSON.parse(window.sessionStorage.getItem(STORAGE_KEY) ?? "null") as StoredSoloProgress | null
+  } catch {
+    return null
+  }
+}
+
+// Moves a finished run from the progress slot to the list of its own quiz and
+// assignment. Returns the run if that failed; it then stays in the slot.
+function moveFinishedRunToPending(): StoredSoloProgress | null {
+  const run = loadStoredRun()
+  if (run?.phase !== "finished") return null
+  if (!savePendingScore(run)) return run
+  clearSoloProgress()
+  return null
 }
 
 function clearPendingScore(key: string, submissionId: string) {
@@ -296,6 +328,8 @@ function clearPendingScore(key: string, submissionId: string) {
     key,
     loadPendingScores(key).filter((run) => run.submissionId !== submissionId),
   )
+  // The slot still holds the run if the list had no room for it.
+  if (loadStoredRun()?.submissionId === submissionId) clearSoloProgress()
 }
 
 // A 4xx is the server's final word on this run, except for a timeout or rate limit.
@@ -306,6 +340,7 @@ export function isFinalRejection(status: number) {
 function toStoredProgress(state: SoloState, quizzId: string): StoredSoloProgress {
   return {
     quizzId,
+    assignmentId: state.assignmentId,
     submissionId: state.submissionId,
     subject: state.subject,
     questions: state.questions,
@@ -326,21 +361,15 @@ function toStoredProgress(state: SoloState, quizzId: string): StoredSoloProgress
 // unknown. Leaving storage untouched during those phases keeps the last good
 // snapshot (the state right before the in-flight request) intact for resume.
 function persistSoloProgress(state: SoloState, previous: SoloState) {
-  try {
-    if (typeof window === "undefined" || !state.quizzId) return
-    // The step to "finished" is written too: a reload before the page hands the
-    // run to finishGame/finishPractice must not lose it. Those two drop it.
-    const settled =
-      state.phase === "name" ||
-      state.phase === "question" ||
-      state.phase === "result" ||
-      (state.phase === "finished" && previous.phase === "result")
-    if (!settled) return
-    const snapshot = toStoredProgress(state, state.quizzId)
-    window.sessionStorage.setItem(STORAGE_KEY, JSON.stringify(snapshot))
-  } catch {
-    // Ignore storage errors (private mode / quota).
-  }
+  if (!state.quizzId) return
+  // The step to "finished" is written too: a reload before the page hands the
+  // run to finishGame/finishPractice must not lose it. Those two drop it.
+  const settled =
+    state.phase === "name" ||
+    state.phase === "question" ||
+    state.phase === "result" ||
+    (state.phase === "finished" && previous.phase === "result")
+  if (settled) storeSoloProgress(toStoredProgress(state, state.quizzId))
 }
 
 export const useSoloStore = create<SoloState>((set, get) => ({
@@ -358,6 +387,8 @@ export const useSoloStore = create<SoloState>((set, get) => ({
     // Resume a reload-surviving run for THIS quiz before hitting the network
     // — skips re-fetching (and, more importantly, skips wiping progress back
     // to zero) when there's a matching in-progress snapshot.
+    // An unsent run makes room first; the slot is about to be written again.
+    moveFinishedRunToPending()
     const saved = loadSoloProgress(id)
     if (saved) {
       // Reconstruct lastResult/lastAchievements from the persisted answer when
@@ -374,7 +405,7 @@ export const useSoloStore = create<SoloState>((set, get) => ({
         saved.phase === "result" && !resumedAnswer ? "question" : saved.phase
       set({
         quizzId: id,
-        submissionId: saved.submissionId,
+        submissionId: saved.submissionId ?? uuid(),
         subject: saved.subject,
         questions: saved.questions,
         currentIndex: saved.currentIndex,
@@ -452,7 +483,12 @@ export const useSoloStore = create<SoloState>((set, get) => ({
 
   resumePendingScore: (id: string) => {
     const { assignmentId } = get()
-    const [pending] = loadPendingScores(pendingScoreKey(id, assignmentId))
+    const key = pendingScoreKey(id, assignmentId)
+    const unmoved = moveFinishedRunToPending()
+    const pending =
+      unmoved && pendingScoreKey(unmoved.quizzId, unmoved.assignmentId) === key
+        ? unmoved
+        : loadPendingScores(key)[0]
     // Answers of a newer run in progress come first; the unsent score waits.
     if (!pending || loadSoloProgress(id)?.answers.length) return false
     runSeq += 1
@@ -637,8 +673,10 @@ export const useSoloStore = create<SoloState>((set, get) => ({
     // the solo/assignment page after a network failure).
     set({ submissionId, submitError: null, isSubmittingScore: true })
     const pendingKey = pendingScoreKey(id, assignmentId)
-    savePendingScore(pendingKey, toStoredProgress(get(), id))
-    clearSoloProgress()
+    const run = toStoredProgress(get(), id)
+    // The slot is given up only once the list holds the run.
+    if (savePendingScore(run)) clearSoloProgress()
+    else storeSoloProgress({ ...run, phase: "finished" })
     const timeout = new AbortController()
     const timeoutId = setTimeout(() => timeout.abort(), SOLO_SCORE_TIMEOUT_MS)
     try {
@@ -751,7 +789,8 @@ export const useSoloStore = create<SoloState>((set, get) => ({
   reset: () => {
     runSeq += 1
     inFlightSubmitKey = null
-    clearSoloProgress()
+    // A finished run still in the slot is unsent and outlives leaving the page.
+    if (get().phase !== "finished") clearSoloProgress()
     set(initialState)
   },
 }))

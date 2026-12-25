@@ -92,8 +92,8 @@ fn sequencing_wire_id(quiz_id: &str, question_index: usize, item_id: &str) -> St
     format!("v2:{}", &hash[..16])
 }
 
-/// Sequencing items sorted by label. Rounds started before the v2 ids sent the
-/// position in this list.
+/// Sequencing items sorted by label. Unreleased interim builds sent the position
+/// in this list; released versions always sent the stored ids.
 fn sequencing_wire_items(items: &[SequencingItem]) -> Vec<&SequencingItem> {
     let mut sorted: Vec<&SequencingItem> = items.iter().collect();
     sorted.sort_by(|a, b| (&a.label, &a.id).cmp(&(&b.label, &b.id)));
@@ -121,8 +121,9 @@ fn shuffled_sequencing_items(
     wire
 }
 
-/// Maps wire ids to stored ids. Older rounds sent v1 label positions, before
-/// that untagged positions (interim R3) or the stored ids themselves.
+/// Maps wire ids to stored ids. Rounds of the released version send the stored
+/// ids (bare or v0), those of unreleased interim builds label positions (bare or
+/// v1). Only the positions depend on the labels staying as they were.
 fn sequencing_answer_from_wire(
     quiz_id: &str,
     question_index: usize,
@@ -714,6 +715,90 @@ fn deadline_passed(deadline_ms: i64, now_ms: i64) -> bool {
     now_ms > deadline_ms
 }
 
+/// Checks the answers against the current quiz (SEC-05 DoS guards).
+fn validate_solo_answers(
+    quiz: &Quizz,
+    answers: &[SoloScoreSubmitAnswer],
+) -> Result<(), (StatusCode, String)> {
+    // Can't have more answers than questions
+    if answers.len() > quiz.questions.len() {
+        warn!(
+            "solo_score: answers array exceeds question count ({} > {})",
+            answers.len(),
+            quiz.questions.len()
+        );
+        return Err((
+            StatusCode::BAD_REQUEST,
+            format!(
+                "Number of answers ({}) exceeds number of questions ({})",
+                answers.len(),
+                quiz.questions.len()
+            ),
+        ));
+    }
+
+    // Validate each answer's id and text length if present
+    for (idx, answer) in answers.iter().enumerate() {
+        let question = usize::try_from(answer.question_index)
+            .ok()
+            .and_then(|i| quiz.questions.get(i));
+        if !answer_id_is_valid(question, answer.answer_id) {
+            warn!("solo_score: answer[{}].id is not an option index", idx);
+            return Err((
+                StatusCode::BAD_REQUEST,
+                format!("Answer id at index {} must be an integer", idx),
+            ));
+        }
+        if let Some(ref text) = answer.answer_text {
+            if text.len() > crate::state::SOLO_SCORE_ANSWER_TEXT_MAX {
+                warn!(
+                    "solo_score: answer[{}].text exceeds max ({} > {})",
+                    idx,
+                    text.len(),
+                    crate::state::SOLO_SCORE_ANSWER_TEXT_MAX
+                );
+                return Err((
+                    StatusCode::BAD_REQUEST,
+                    format!(
+                        "Answer text at index {} exceeds maximum length of {}",
+                        idx,
+                        crate::state::SOLO_SCORE_ANSWER_TEXT_MAX
+                    ),
+                ));
+            }
+        }
+    }
+    Ok(())
+}
+
+/// The leaderboard if an earlier delivery of this submission is stored.
+async fn confirm_stored_submission(
+    state: &AppState,
+    quiz_id: &str,
+    payload: &SoloScoreRequest,
+) -> Result<Option<Json<SoloScoreResponse>>, (StatusCode, String)> {
+    let (Some(pool), Some(submission_id)) = (&state.db_pool, payload.submission_id) else {
+        return Ok(None);
+    };
+    let assignment_id = payload.assignment_id.as_deref();
+    let token = payload.student_token.as_deref();
+    let stored = solo_submission_is_stored(pool, quiz_id, assignment_id, submission_id, token)
+        .await
+        .map_err(|e| {
+            warn!("solo_score: looking up the submission failed: {}", e);
+            (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "Failed to store result".to_string(),
+            )
+        })?;
+    if !stored {
+        return Ok(None);
+    }
+    solo_leaderboard(pool, quiz_id, assignment_id)
+        .await
+        .map(Some)
+}
+
 pub async fn handle_solo_score(
     ConnectInfo(addr): ConnectInfo<SocketAddr>,
     Path(quiz_id): Path<String>,
@@ -773,25 +858,8 @@ pub async fn handle_solo_score(
 
     // A retry whose first delivery was stored succeeds even if the quiz was edited
     // since, so it is recognised before its answers are checked against the quiz.
-    if let (Some(pool), Some(submission_id)) = (&state.db_pool, payload.submission_id) {
-        let stored = solo_submission_is_stored(
-            pool,
-            &quiz_id,
-            payload.assignment_id.as_deref(),
-            submission_id,
-            payload.student_token.as_deref(),
-        )
-        .await
-        .map_err(|e| {
-            warn!("solo_score: looking up the submission failed: {}", e);
-            (
-                StatusCode::INTERNAL_SERVER_ERROR,
-                "Failed to store result".to_string(),
-            )
-        })?;
-        if stored {
-            return solo_leaderboard(pool, &quiz_id, payload.assignment_id.as_deref()).await;
-        }
+    if let Some(confirmed) = confirm_stored_submission(&state, &quiz_id, &payload).await? {
+        return Ok(confirmed);
     }
 
     // Load quiz to verify it exists and validate answer array structure
@@ -802,63 +870,20 @@ pub async fn handle_solo_score(
             format!("Quizz \"{}\" not found", quiz_id),
         )
     })?;
+    drop(registry);
 
-    // Validate answers array structure: can't have more answers than questions
-    if let Some(ref answers) = payload.answers {
-        if answers.len() > quiz.questions.len() {
-            warn!(
-                "solo_score: answers array exceeds question count ({} > {})",
-                answers.len(),
-                quiz.questions.len()
-            );
-            return Err((
-                StatusCode::BAD_REQUEST,
-                format!(
-                    "Number of answers ({}) exceeds number of questions ({})",
-                    answers.len(),
-                    quiz.questions.len()
-                ),
-            ));
-        }
-
-        // Validate each answer's id and text length if present
-        for (idx, answer) in answers.iter().enumerate() {
-            let question = usize::try_from(answer.question_index)
-                .ok()
-                .and_then(|i| quiz.questions.get(i));
-            if !answer_id_is_valid(question, answer.answer_id) {
-                warn!("solo_score: answer[{}].id is not an option index", idx);
-                return Err((
-                    StatusCode::BAD_REQUEST,
-                    format!("Answer id at index {} must be an integer", idx),
-                ));
-            }
-            if let Some(ref text) = answer.answer_text {
-                if text.len() > crate::state::SOLO_SCORE_ANSWER_TEXT_MAX {
-                    warn!(
-                        "solo_score: answer[{}].text exceeds max ({} > {})",
-                        idx,
-                        text.len(),
-                        crate::state::SOLO_SCORE_ANSWER_TEXT_MAX
-                    );
-                    return Err((
-                        StatusCode::BAD_REQUEST,
-                        format!(
-                            "Answer text at index {} exceeds maximum length of {}",
-                            idx,
-                            crate::state::SOLO_SCORE_ANSWER_TEXT_MAX
-                        ),
-                    ));
-                }
-            }
-        }
+    if let Err(rejection) = validate_solo_answers(&quiz, payload.answers.as_deref().unwrap_or(&[]))
+    {
+        // The first delivery may have been stored since the lookup above, and the
+        // quiz edited after it.
+        return confirm_stored_submission(&state, &quiz_id, &payload)
+            .await?
+            .ok_or(rejection);
     }
 
     // Count only scored questions for theoretical_max (exclude poll, word-cloud, brainstorm, etc.)
     let scored_count = count_scored_questions(&quiz);
     let theoretical_max = scored_count.saturating_mul(1000); // #49-Guard 3: prevent i32 overflow on absurdly large quizzes
-
-    drop(registry);
 
     // Recompute score server-side (SEC-05): each answer's
     // client-supplied `correct` flag is never trusted. Missing/empty answers
