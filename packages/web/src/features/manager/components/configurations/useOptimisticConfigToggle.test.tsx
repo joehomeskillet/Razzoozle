@@ -40,6 +40,11 @@ it("reports success only after the config echo carries the new value", async () 
 
 it.each([
   ["a server error", () => reply(EVENTS.MANAGER.ERROR_MESSAGE, "errors:manager.saveFailed"), "errors:manager.saveFailed"],
+  [
+    "a server rejection after admin access is lost",
+    () => reply(EVENTS.MANAGER.ERROR_MESSAGE, "errors:manager.gameConfigAdminRequired"),
+    "errors:manager.gameConfigAdminRequired",
+  ],
   ["a disconnect", () => setConnected(false), "errors:connection.interrupted"],
 ])("puts the previous value back after %s", async (_name, fail, message) => {
   const toggle = await mountHook(useTeamMode)
