@@ -45,7 +45,7 @@
     "submitRetry": "Invia di nuovo",
     "submitDiscard": "Scarta l'invio",
     "submitDiscardConfirmTitle": "Scartare questo invio?",
-    "submitDiscardConfirmMessage": "Questo invio non è ancora arrivato. Giocare di nuovo lo cancella.",
+    "submitDiscardConfirmMessage": "L'invio salvato su questo dispositivo andrà perso.",
     "invalidPayload": "I dati della partita non sono validi.",
     "noScoredQuestions": "Questo quiz non contiene domande con punteggio."
   },

@@ -50,7 +50,7 @@
     "submitRetry": "Send again",
     "submitDiscard": "Discard submission",
     "submitDiscardConfirmTitle": "Discard this submission?",
-    "submitDiscardConfirmMessage": "This submission has not arrived yet. Playing again drops it.",
+    "submitDiscardConfirmMessage": "The saved submission on this device will be lost.",
     "invalidPayload": "The game data is invalid.",
     "noScoredQuestions": "This quiz has no scored questions."
   },

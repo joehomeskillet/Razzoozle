@@ -48,6 +48,17 @@ import {
 export { getSoloSubmitErrorContent, type SoloSubmitErrorContent }
 
 /**
+ * The discard dialog has no Radix trigger. Cancel and Escape both emit
+ * `onCloseAutoFocus`; send that focus back to «Nochmal spielen».
+ */
+export function returnFocusToSoloReplay(event: Event) {
+  event.preventDefault()
+  document
+    .querySelector<HTMLElement>('[data-testid="solo-finished-restart"]')
+    ?.focus({ preventScroll: true })
+}
+
+/**
  * Decides whether entering the finished phase should automatically POST the
  * solo score for the current route quiz `routeId`. Couples submission to both
  * the matching store `quizzId` and the per-run trigger ref.
@@ -257,6 +268,7 @@ const SoloPlayPage = () => {
           description={t("errors:game.submitDiscardConfirmMessage")}
           confirmLabel={t("errors:game.submitDiscard")}
           onConfirm={replay}
+          onCloseAutoFocus={returnFocusToSoloReplay}
           gameTheme
         />
       </div>

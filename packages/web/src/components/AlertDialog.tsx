@@ -19,6 +19,11 @@ interface Props {
   confirmDisabled?: boolean
   /** Follow the game theme instead of the pinned console tokens (player pages). */
   gameTheme?: boolean
+  /**
+   * Runs when Cancel or Escape closes the dialog. Use it to return focus when
+   * there is no trigger for Radix to restore.
+   */
+  onCloseAutoFocus?: (event: Event) => void
 }
 
 const AlertDialog = ({
@@ -31,6 +36,7 @@ const AlertDialog = ({
   onOpenChange,
   confirmDisabled,
   gameTheme = false,
+  onCloseAutoFocus,
 }: Props) => {
   const { t } = useTranslation()
 
@@ -44,17 +50,28 @@ const AlertDialog = ({
         <RadixAlertDialog.Overlay className="data-[state=open]:animate-fade-in fixed inset-0 z-50 bg-black/40" />
 
         <RadixAlertDialog.Content
+          onCloseAutoFocus={onCloseAutoFocus}
           className={clsx(
             // Portaled out of .console-shell: re-pin the console tokens here.
             !gameTheme && "console-shell",
             "fixed top-1/2 left-1/2 z-50 w-full max-w-lg -translate-x-1/2 -translate-y-1/2 rounded-[var(--radius-theme)] border border-[var(--border-hairline)] bg-[var(--surface)] p-6 shadow-[var(--shadow-flat)]",
           )}
         >
-          <RadixAlertDialog.Title className="text-lg font-semibold text-[var(--ink)]">
+          <RadixAlertDialog.Title
+            className={clsx(
+              "text-lg font-semibold",
+              gameTheme ? "text-field-ink" : "text-[var(--ink)]",
+            )}
+          >
             {title}
           </RadixAlertDialog.Title>
 
-          <RadixAlertDialog.Description className="mt-2 whitespace-pre-line text-[var(--ink-subtle)]">
+          <RadixAlertDialog.Description
+            className={clsx(
+              "mt-2 whitespace-pre-line",
+              gameTheme ? "text-field-ink/70" : "text-[var(--ink-subtle)]",
+            )}
+          >
             {description}
           </RadixAlertDialog.Description>
 

@@ -114,6 +114,7 @@ vi.mock("@razzoozle/web/components/AlertDialog", () => ({
     confirmLabel,
     onConfirm,
     onOpenChange,
+    onCloseAutoFocus,
   }: {
     open?: boolean
     title: string
@@ -121,8 +122,10 @@ vi.mock("@razzoozle/web/components/AlertDialog", () => ({
     confirmLabel?: string
     onConfirm: () => void
     onOpenChange?: (open: boolean) => void
-  }) =>
-    open ? (
+    onCloseAutoFocus?: (event: Event) => void
+  }) => {
+    discardCloseFocus = onCloseAutoFocus
+    return open ? (
       <div role="alertdialog" data-testid="solo-discard-confirm">
         <h2>{title}</h2>
         <p>{description}</p>
@@ -133,14 +136,18 @@ vi.mock("@razzoozle/web/components/AlertDialog", () => ({
           {confirmLabel}
         </button>
       </div>
-    ) : null,
+    ) : null
+  },
 }))
 
 import {
   Route,
   getSoloSubmitErrorContent,
+  returnFocusToSoloReplay,
   shouldAutoSubmitSoloScore,
 } from "../solo"
+
+let discardCloseFocus: ((event: Event) => void) | undefined
 
 const SoloPlayPage = (Route as unknown as { component: React.ComponentType }).component
 
@@ -156,6 +163,7 @@ beforeEach(() => {
   mockStore.finishGame.mockReset()
   mockStore.reset.mockReset()
   mockStore.discardPendingScore.mockReset()
+  discardCloseFocus = undefined
 })
 
 describe("shouldAutoSubmitSoloScore", () => {
@@ -283,6 +291,12 @@ describe("getSoloSubmitErrorContent & SoloPlayPage error banner", () => {
     expect(htmlDeadline).toContain("errors:game.submitRejectedTitle")
     expect(htmlDeadline).toContain("errors:game.submitDeadlinePassed")
     expect(htmlDeadline).not.toContain('data-testid="solo-score-retry"')
+
+    for (const status of [408, 429, 500, 502, 503, 504]) {
+      expect(
+        getSoloSubmitErrorContent({ kind: "rejected", reason: "deadline", status }),
+      ).toMatchObject({ canRetry: true, messageKey: "errors:game.submitRejectedOther" })
+    }
   })
 
   it("renders FinishedScreen without error banner when submitError is null", () => {
@@ -532,6 +546,24 @@ describe("SoloPlayPage replay keeps a sendable score", () => {
     expect(mockStore.reset).toHaveBeenCalledTimes(1)
     expect(findElement(container, (node) => node.getAttribute?.("data-testid") === "solo-discard-confirm")).toBeUndefined()
 
+    await flushAct(() => root.unmount())
+  })
+
+  it("returns focus to replay after cancel or escape closes the discard dialog", async () => {
+    mockStore.submitError = { kind: "network" }
+    const { root } = await mountFinished()
+    expect(discardCloseFocus).toBe(returnFocusToSoloReplay)
+
+    const focus = vi.fn()
+    const doc = (globalThis as { document: { querySelector?: (selector: string) => unknown } }).document
+    doc.querySelector = (selector: string) =>
+      selector === '[data-testid="solo-finished-restart"]' ? { focus } : null
+    const event = { preventDefault: vi.fn() } as unknown as Event
+    discardCloseFocus?.(event)
+
+    expect(event.preventDefault).toHaveBeenCalledOnce()
+    expect(focus).toHaveBeenCalledOnce()
+    expect(focus).toHaveBeenCalledWith({ preventScroll: true })
     await flushAct(() => root.unmount())
   })
 })

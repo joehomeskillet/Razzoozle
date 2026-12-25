@@ -45,7 +45,7 @@
     "submitRetry": "Enviar de nuevo",
     "submitDiscard": "Descartar la entrega",
     "submitDiscardConfirmTitle": "¿Descartar esta entrega?",
-    "submitDiscardConfirmMessage": "Esta entrega todavía no ha llegado. Si juegas otra vez, se pierde.",
+    "submitDiscardConfirmMessage": "La entrega guardada en este dispositivo se perderá.",
     "invalidPayload": "Los datos de la partida no son válidos.",
     "noScoredQuestions": "Este cuestionario no tiene preguntas puntuables."
   },

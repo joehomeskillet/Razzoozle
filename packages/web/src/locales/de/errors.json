@@ -50,7 +50,7 @@
     "submitRetry": "Erneut senden",
     "submitDiscard": "Abgabe verwerfen",
     "submitDiscardConfirmTitle": "Abgabe verwerfen?",
-    "submitDiscardConfirmMessage": "Die Abgabe ist noch nicht angekommen. Wenn du noch einmal spielst, geht sie verloren.",
+    "submitDiscardConfirmMessage": "Die gespeicherte Abgabe auf diesem Gerät geht verloren.",
     "invalidPayload": "Die Spieldaten sind ungültig.",
     "noScoredQuestions": "Dieses Quiz enthält keine gewerteten Fragen."
   },
