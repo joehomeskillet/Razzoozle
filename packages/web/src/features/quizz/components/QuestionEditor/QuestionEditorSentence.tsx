@@ -82,7 +82,7 @@ const QuestionEditorSentence = () => {
             type="button"
             onClick={handleAutoGenerate}
             disabled={!localSentence.trim()}
-            className="bg-primary enabled:hover:bg-primary-hover focus-visible:ring-primary/30 flex shrink-0 items-center justify-center gap-2 rounded-lg px-4 py-2 font-semibold text-primary-contrast-text not-supports-[color:color-mix(in_srgb,black,white)]:enabled:hover:text-surface transition-colors focus-visible:ring-2 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-40"
+            className="bg-surface-3 enabled:hover:bg-surface-2 focus-visible:ring-primary/30 flex shrink-0 items-center justify-center gap-2 rounded-lg px-4 py-2 font-semibold text-ink transition-colors focus-visible:ring-2 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-40"
           >
             {t("quizz:sentenceBuilder.autoGenerate", {
               defaultValue: "Auto-generate",

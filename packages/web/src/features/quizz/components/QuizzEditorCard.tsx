@@ -157,7 +157,10 @@ const QuizzEditorCard = ({
         aria-label={t("quizz:slideLabel", { index: index + 1 })}
         onClick={onClick}
         onKeyDown={handleKeyDown}
-        className="relative flex h-28 cursor-pointer flex-col justify-between gap-1 overflow-hidden rounded-t-lg py-2 pr-2 pl-12 transition-colors hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary md:h-36"
+        className={clsx(
+          "relative flex h-28 cursor-pointer flex-col justify-between gap-1 overflow-hidden rounded-t-lg py-2 pr-2 pl-12 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary md:h-36",
+          selected ? "bg-accent-tint" : "hover:bg-surface-2",
+        )}
       >
         {showBackground ? (
           <img
@@ -176,7 +179,7 @@ const QuizzEditorCard = ({
         )}
 
         <div className="relative z-10 flex items-baseline gap-1">
-          <span className="text-xs font-semibold text-gray-500">{index + 1}</span>
+          <span className="text-xs font-semibold text-ink">{index + 1}</span>
           <p className="min-w-0 flex-1 truncate text-center text-xs font-semibold text-gray-700">
             {question.question || t("quizz:noQuestionYet")}
           </p>

@@ -226,7 +226,7 @@ const QuestionEditorVokabel = ({ onReplaced }: Props) => {
         type="button"
         onClick={createQuestions}
         disabled={!hasInput}
-        className="rounded-lg bg-[var(--color-primary)] px-4 py-2 text-sm font-semibold text-primary-contrast-text transition-colors enabled:hover:bg-primary-hover not-supports-[color:color-mix(in_srgb,black,white)]:enabled:hover:text-surface disabled:cursor-not-allowed disabled:opacity-50"
+        className="rounded-lg bg-surface-3 px-4 py-2 text-sm font-semibold text-ink transition-colors enabled:hover:bg-surface-2 disabled:cursor-not-allowed disabled:opacity-50"
       >
         {t("quizz:vokabel.createQuestions", "Create Questions")}
       </button>

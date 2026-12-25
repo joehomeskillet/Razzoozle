@@ -58,11 +58,18 @@ test.beforeAll(async () => {
           import QuizzEditorSidebar from "@razzoozle/web/features/quizz/components/QuizzEditorSidebar"
           import { QuizzEditorProvider } from "@razzoozle/web/features/quizz/contexts/quizz-editor-context"
           import { applyTheme } from "@razzoozle/web/features/theme/apply"
+          import { useThemeStore } from "@razzoozle/web/features/theme/store"
           import { DEFAULT_THEME } from "@razzoozle/common/types/theme"
           import i18n from "@razzoozle/web/i18n"
 
-          window.renderEditor = async (questions, colorPrimary) => {
+          window.renderEditor = async (questions, { colorPrimary, backgroundImage }) => {
             await i18n.changeLanguage("en")
+            if (backgroundImage) {
+              useThemeStore.getState().setTheme({
+                ...DEFAULT_THEME,
+                backgrounds: { ...DEFAULT_THEME.backgrounds, managerGame: backgroundImage },
+              })
+            }
             if (colorPrimary) {
               // The public submit form uses the game theme, not the console scope.
               document.getElementById("root").className = ""
@@ -100,7 +107,11 @@ type Question = Record<string, unknown>
 const openEditor = (page: Page, ...questions: Question[]) => open(page, questions)
 
 /** With a theme colour, the editor renders as on the public submit form. */
-const open = async (page: Page, questions: Question[], colorPrimary?: string) => {
+const open = async (
+  page: Page,
+  questions: Question[],
+  theme: { colorPrimary?: string; backgroundImage?: string } = {},
+) => {
   await page.route("**/*", (route) =>
     route.request().url() === FIXTURE_URL
       ? route.fulfill({
@@ -116,12 +127,30 @@ const open = async (page: Page, questions: Question[], colorPrimary?: string) =>
   await page.addScriptTag({ type: "module", content: fixture.js })
   await page.waitForFunction(() => "renderEditor" in window)
   await page.evaluate(
-    ([list, primary]) =>
-      (window as unknown as { renderEditor: (..._: unknown[]) => Promise<void> }).renderEditor(list, primary),
-    [questions.map((question) => ({ question: "Which one?", cooldown: 5, time: 20, ...question })), colorPrimary] as const,
+    ([list, options]) =>
+      (window as unknown as { renderEditor: (..._: unknown[]) => Promise<void> }).renderEditor(list, options),
+    [questions.map((question) => ({ question: "Which one?", cooldown: 5, time: 20, ...question })), theme] as const,
   )
   await expect(page.locator("main")).toBeVisible()
 }
+
+/** Exercise the shipped @supports fallbacks in Chromium. */
+const disableColorMix = (page: Page) =>
+  page.evaluate(() => {
+    function changeSupport(rules: CSSStyleSheet | CSSGroupingRule) {
+      for (const [index, rule] of Array.from(rules.cssRules).entries()) {
+        if (rule instanceof CSSSupportsRule && rule.conditionText.includes("color-mix(")) {
+          const condition = rule.conditionText.startsWith("not ") ? "(color: black)" : "(color: invalid)"
+          const body = Array.from(rule.cssRules, (child) => child.cssText).join("\n")
+          rules.deleteRule(index)
+          rules.insertRule(`@supports ${condition} { ${body} }`, index)
+        } else if (rule instanceof CSSGroupingRule) {
+          changeSupport(rule)
+        }
+      }
+    }
+    for (const sheet of document.styleSheets) changeSupport(sheet)
+  })
 
 const shoot = async (target: Locator, name: string) => {
   const dir = process.env.HOVER_SHOTS_DIR
@@ -139,10 +168,16 @@ const look = (locator: Locator) =>
 const contrast = (locator: Locator) =>
   locator.evaluate((element) => {
     const context = document.createElement("canvas").getContext("2d", { willReadFrequently: true })!
-    const luminance = (...layers: string[]) => {
+    const luminance = (...layers: (string | HTMLImageElement)[]) => {
       for (const layer of ["white", ...layers]) {
-        context.fillStyle = layer
-        context.fillRect(0, 0, 1, 1)
+        if (layer instanceof HTMLImageElement) {
+          context.globalAlpha = Number(getComputedStyle(layer).opacity)
+          context.drawImage(layer, 0, 0, 1, 1)
+          context.globalAlpha = 1
+        } else {
+          context.fillStyle = layer
+          context.fillRect(0, 0, 1, 1)
+        }
       }
       const [r, g, b] = [...context.getImageData(0, 0, 1, 1).data].map((value) => {
         const channel = value / 255
@@ -150,8 +185,10 @@ const contrast = (locator: Locator) =>
       })
       return 0.2126 * r + 0.7152 * g + 0.0722 * b
     }
-    const behind: string[] = []
+    const behind: (string | HTMLImageElement)[] = []
     for (let node: Element | null = element; node; node = node.parentElement) {
+      const image = node.querySelector<HTMLImageElement>(":scope > img[aria-hidden]")
+      if (image?.naturalWidth) behind.unshift(image)
       behind.unshift(getComputedStyle(node).backgroundColor)
     }
     const [dark, light] = [luminance(...behind), luminance(...behind, getComputedStyle(element).color)].sort(
@@ -202,6 +239,7 @@ const expectNeutral = async (page: Page, target: Locator) => {
 }
 
 const PIXEL = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='90'/%3E"
+const DARK_BACKGROUND = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='90'%3E%3Crect width='160' height='90' fill='black'/%3E%3C/svg%3E"
 const choice = (count: number) => ({
   type: "choice",
   answers: ["Basel", "Bern", "Genf", "Lugano"].slice(0, count),
@@ -215,40 +253,46 @@ const items = (count: number) => {
 const zone = { x: 0.1, y: 0.1, w: 0.2, h: 0.2 }
 
 // Removing is locked at the minimum and reacts above it.
-const removals: { type: string; least: Question; more: Question }[] = [
-  { type: "choice", least: choice(2), more: choice(3) },
+const removals: { type: string; least: Question; more: Question; lockedCount: number }[] = [
+  { type: "choice", least: choice(2), more: choice(3), lockedCount: 1 },
   {
     type: "type-answer",
     least: { type: "type-answer", acceptedAnswers: ["a"] },
     more: { type: "type-answer", acceptedAnswers: ["a", "b"] },
+    lockedCount: 1,
   },
   {
     type: "sentence-builder",
     least: { type: "sentence-builder", chunks: ["a", "b"] },
     more: { type: "sentence-builder", chunks: ["a", "b", "c"] },
+    lockedCount: 2,
   },
-  { type: "sequencing", least: items(2), more: items(3) },
+  { type: "sequencing", least: items(2), more: items(3), lockedCount: 2 },
   {
     type: "fill-blank",
     least: { type: "fill-blank", slots: [slot(2)], segments: ["", ""] },
     more: { type: "fill-blank", slots: [slot(3), slot(3)], segments: ["", "", ""] },
+    lockedCount: 3,
   },
   {
     type: "matching",
     least: { type: "matching", leftItems: [{ label: "l", ...slot(2) }] },
     more: { type: "matching", leftItems: [{ label: "l", ...slot(3) }, { label: "r", ...slot(3) }] },
+    lockedCount: 3,
   },
   {
     type: "drop-pin",
     least: { type: "drop-pin", media: { type: "image", url: PIXEL }, hotspotSpace: "image", hotspots: [zone] },
     more: { type: "drop-pin", media: { type: "image", url: PIXEL }, hotspotSpace: "image", hotspots: [zone, zone] },
+    lockedCount: 1,
   },
 ]
 const minus = (page: Page) => page.locator("main button:has(svg.lucide-minus)")
 
-for (const { type, least, more } of removals) {
+for (const { type, least, more, lockedCount } of removals) {
   test(`${type}: removing shows danger, darkens while active and is still while locked`, async ({ page }) => {
     await openEditor(page, least)
+    await expect(minus(page)).toHaveCount(lockedCount)
     for (const button of await minus(page).all()) await expectLocked(page, button)
     await openEditor(page, more)
     const active = await minus(page).all()
@@ -301,18 +345,25 @@ test("primary editor actions hover only while they can run", async ({ page }) =>
   await expectRemoves(page, remove.first())
 })
 
-for (const colorPrimary of ["#ffffff", "#7c3aed"]) {
-  test(`primary editor actions stay readable with the theme colour ${colorPrimary}`, async ({ page }) => {
+for (const [colorPrimary, colorMix] of [
+  ["#ffffff", true],
+  ["#7c3aed", true],
+  ["#777777", true],
+  ["#777777", false],
+] as const) {
+  test(`primary editor actions stay readable with ${colorPrimary} (color-mix: ${colorMix})`, async ({ page }) => {
     const expectReadable = async (target: Locator) => {
+      if (!colorMix) await disableColorMix(page)
       await expectNeutral(page, target)
+      expect((await look(target)).backgroundColor).toBe("rgb(249, 250, 251)")
       expect(await contrast(target)).toBeGreaterThanOrEqual(4.5)
       await page.mouse.move(0, 0)
       expect(await contrast(target)).toBeGreaterThanOrEqual(4.5)
     }
-    await open(page, [{ type: "sentence-builder", chunks: ["a", "b"] }], colorPrimary)
+    await open(page, [{ type: "sentence-builder", chunks: ["a", "b"] }], { colorPrimary })
     await expectReadable(page.getByRole("button", { name: "Auto-generate" }))
-    await shoot(page.locator("main"), `primary-${colorPrimary.slice(1)}`)
-    await open(page, [{ type: "vokabelliste" }], colorPrimary)
+    await shoot(page.locator("main"), `primary-${colorPrimary.slice(1)}-${colorMix}`)
+    await open(page, [{ type: "vokabelliste" }], { colorPrimary })
     await page.getByPlaceholder("Word", { exact: true }).fill("Hund")
     await expectReadable(page.getByRole("button", { name: "Create Questions" }))
   })
@@ -320,7 +371,7 @@ for (const colorPrimary of ["#ffffff", "#7c3aed"]) {
 
 test("removing stays readable on the public form", async ({ page }) => {
   for (const { type, more } of removals.slice(0, 3)) {
-    await open(page, [more], "#ffffff")
+    await open(page, [more], { colorPrimary: "#ffffff" })
     const active = await minus(page).all()
     expect(active.length).toBeGreaterThan(0)
     for (const button of active) await expectRemoves(page, button, { color: "rgb(255, 255, 255)" })
@@ -344,8 +395,9 @@ test("the correct-answer switch lifts its mark and keeps its surface", async ({ 
 })
 
 test("a slide reacts on its own surface, not under its action buttons", async ({ page }) => {
-  await openEditor(page, choice(2), choice(3))
+  await open(page, [choice(2), choice(3)], { backgroundImage: DARK_BACKGROUND })
   for (const slide of await page.locator("[id^=slide-][role=button]").all()) {
+    await expect(slide.locator("img[aria-hidden]")).toHaveJSProperty("naturalWidth", 160)
     const number = slide.locator("span").first()
     await page.mouse.move(0, 0)
     expect((await look(slide.locator(".."))).backgroundColor).toBe("rgb(255, 255, 255)")
@@ -358,6 +410,22 @@ test("a slide reacts on its own surface, not under its action buttons", async ({
     await slide.locator("..").getByRole("checkbox").hover()
     expect(await look(slide)).toEqual(rest)
   }
+})
+
+test("a checked slide keeps its accent surface on hover", async ({ page }) => {
+  await openEditor(page, choice(2), choice(3))
+  const slide = page.locator("[id^=slide-][role=button]").last()
+  const checkbox = slide.locator("..").getByRole("checkbox")
+  const unselected = await look(slide)
+  await checkbox.click()
+  await expect(checkbox).toBeChecked()
+  await expect(slide).toHaveAttribute("aria-pressed", "true")
+  const { rest, over } = await hover(page, slide)
+  expect(rest.backgroundColor).not.toBe(unselected.backgroundColor)
+  expect(over).toEqual(rest)
+  await checkbox.click()
+  await expect(checkbox).not.toBeChecked()
+  expect((await hover(page, slide)).over.backgroundColor).toBe("rgb(249, 250, 251)")
 })
 
 test("selects and checkboxes show the pointer unless locked", async ({ page }) => {
@@ -384,6 +452,8 @@ test.describe("touch", () => {
     const rest = await look(add)
     const removeRest = await look(remove)
     await add.tap()
+    await expect(add).toBeEnabled()
+    expect((await look(add)).backgroundColor).toBe(rest.backgroundColor)
     await add.tap()
     await expect(add).toBeDisabled()
     expect((await look(add)).backgroundColor).toBe(rest.backgroundColor)
