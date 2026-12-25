@@ -78,10 +78,11 @@ const resolveView = (playerState: DeepSeaPlayerState | undefined, playerStatus: 
 
 /**
  * Shared non-interactive pill chip — icon + short text.
- * tabular-nums so rank/score counts don't shift width digit-to-digit (design-excellence Typography).
+ * Tabular numerals so rank/score counts don't shift width digit-to-digit (design-excellence Typography).
  */
-const CHIP_CLASS =
-  "inline-flex shrink-0 items-center gap-1 rounded-full bg-surface px-2 py-0.5 text-xs font-semibold text-ink tabular-nums"
+const CHIP_BASE =
+  "inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold [font-variant-numeric:tabular-nums_slashed-zero]"
+const CHIP_CLASS = `${CHIP_BASE} border border-[var(--border-hairline)] bg-[var(--surface)] text-[var(--game-fg)]`
 
 /**
  * DeepSeaPlayerStatus — compact mobile player HUD for the Deep Sea race.
@@ -133,7 +134,7 @@ export function DeepSeaPlayerStatus({ playerState, playerStatus }: DeepSeaPlayer
       {view.name && (
         <div className="flex items-center justify-between">
           <span
-            className="min-w-0 max-w-[12rem] truncate text-sm font-semibold text-ink"
+            className="min-w-0 max-w-[12rem] truncate text-sm font-semibold text-[var(--game-fg)]"
             title={displayName}
             data-testid="deep-sea-player-status-name"
           >
@@ -142,17 +143,17 @@ export function DeepSeaPlayerStatus({ playerState, playerStatus }: DeepSeaPlayer
         </div>
       )}
 
-      {/* Progress bar */}
+      {/* Progress bar — ink on surface, because a themed accent can match the track. */}
       <div
         data-testid="deep-sea-player-status-progress-bar"
-        className="h-2 w-full overflow-hidden rounded-full bg-surface"
+        className="h-2 w-full overflow-hidden rounded-full border border-[var(--border-hairline)] bg-[var(--surface)]"
         role="progressbar"
         aria-valuenow={Math.round(view.progress * 100)}
         aria-valuemin={0}
         aria-valuemax={100}
       >
         <div
-          className="h-full bg-accent transition-all duration-300 ease-out"
+          className="h-full bg-[var(--game-fg)] transition-all duration-300 ease-out"
           style={{ width: `${view.progress * 100}%` }}
           aria-hidden="true"
         />
@@ -162,13 +163,13 @@ export function DeepSeaPlayerStatus({ playerState, playerStatus }: DeepSeaPlayer
       <div className="flex flex-wrap items-center gap-1.5">
         {/* Rank Pill */}
         <span data-testid="deep-sea-player-status-rank-pill" className={CHIP_CLASS}>
-          <Gauge aria-hidden="true" className="size-3.5 text-ink-subtle" />
+          <Gauge aria-hidden="true" className="size-3.5 opacity-70" />
           {rankLabel}
         </span>
 
         {/* Score Pill — Star icon matches PyramidPlayerStatus's score pill (never an emoji glyph). */}
         <span data-testid="deep-sea-player-status-score-pill" className={CHIP_CLASS}>
-          <Star aria-hidden="true" className="size-3.5 text-ink-subtle" />
+          <Star aria-hidden="true" className="size-3.5 opacity-70" />
           {view.score}
         </span>
 
@@ -176,7 +177,7 @@ export function DeepSeaPlayerStatus({ playerState, playerStatus }: DeepSeaPlayer
         {view.streak > 0 && (
           <span
             data-testid="deep-sea-player-status-streak-pill"
-            className={`${CHIP_CLASS} bg-status-online-bg text-status-online-text`}
+            className={`${CHIP_BASE} bg-status-online-bg text-status-online-text`}
           >
             <Zap aria-hidden="true" className="size-3.5" />
             {view.streak}

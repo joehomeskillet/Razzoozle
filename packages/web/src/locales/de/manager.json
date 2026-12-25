@@ -55,7 +55,7 @@
     "duplicate": "«{{name}}» duplizieren",
     "duplicated": "Quiz dupliziert",
     "edit": "«{{name}}» bearbeiten",
-    "import": "Quiz aus JSON importieren",
+    "import": "Quiz aus JSON oder CSV importieren",
     "export": "«{{name}}» als JSON exportieren",
     "exported": "Quiz als JSON exportiert",
     "invalidJson": "Ungültige oder unvollständige JSON-Datei",
@@ -64,6 +64,7 @@
     "pleaseCreate": "Bitte erstelle zuerst ein Quiz",
     "pleaseSelect": "Bitte wähle ein Quiz aus",
     "startGame": "Spiel starten",
+    "openLobby": "Zum Warteraum",
     "archive": "Archivieren",
     "unarchive": "Wiederherstellen",
     "archived": "Archiviert",
@@ -91,7 +92,23 @@
     "selectQuiz": "«{{name}}» auswählen",
     "moreActions": "Weitere Optionen",
     "intro": "Quizze erstellen, bearbeiten und organisieren.",
-    "readError": "Datei konnte nicht gelesen werden"
+    "readError": "Datei konnte nicht gelesen werden",
+    "imported": "Quiz importiert",
+    "csv": {
+      "title": "CSV-Import prüfen",
+      "ready_one": "{{count}} Frage wird importiert.",
+      "ready_other": "{{count}} Fragen werden importiert.",
+      "skipped_one": "{{count}} Zeile wird übersprungen:",
+      "skipped_other": "{{count}} Zeilen werden übersprungen:",
+      "line": "Zeile {{line}}",
+      "confirm": "Importieren",
+      "emptyFile": "Die Datei ist leer.",
+      "missingHeaders": "Die Spalten question, answer1, answer2 und correctIndex werden benötigt.",
+      "unclosedQuote": "Ein Anführungszeichen wird nicht geschlossen. Ab hier wurde nichts gelesen.",
+      "textAfterQuote": "Nach einem schliessenden Anführungszeichen steht weiterer Text.",
+      "invalidCorrectIndex": "correctIndex muss auf eine ausgefüllte Antwort zeigen. Gezählt werden nur ausgefüllte Antworten, ab 0.",
+      "invalidField": "Ungültiger Wert in «{{field}}»."
+    }
   },
   "result": {
     "delete": "Ergebnis löschen",
@@ -120,6 +137,7 @@
       "incorrect": " Falsch",
       "player": "Spieler",
       "points": "Punkte",
+      "totalPoints": "Gesamtpunkte",
       "rank": "Rang",
       "questionNo": "Frage",
       "question": "Frage",
@@ -307,7 +325,8 @@
       "count": "Wird in 1 Frage verwendet",
       "count_other": "Wird in {{count}} Fragen verwendet"
     },
-    "usageBadge": "{{count}}×"
+    "usageBadge": "{{count}}×",
+    "unsupported": "{{name}}: Format nicht unterstützt (PNG, JPEG, WebP, MP3, WAV, OGG)"
   },
   "catalog": {
     "title": "Fragenkatalog",
@@ -592,7 +611,8 @@
       "imageUploaded": "Bild hochgeladen",
       "saved": "Design gespeichert"
     },
-    "upload": "Hochladen"
+    "upload": "Hochladen",
+    "leaveDescription": "Deine Änderungen am Design sind nicht gespeichert und gehen beim Verlassen verloren."
   },
   "submissions": {
     "empty": "Keine ausstehenden Vorschläge.",
@@ -640,7 +660,10 @@
       "other": "Sonstiges"
     },
     "submitLinkUnavailable": "Noch nicht verfügbar — dein persönlicher Link wird demnächst aktiviert.",
-    "intro": "Eingereichte Fragen prüfen und freigeben."
+    "intro": "Eingereichte Fragen prüfen und freigeben.",
+    "approved": "Vorschlag genehmigt",
+    "rejected": "Vorschlag abgelehnt",
+    "edited": "Vorschlag gespeichert"
   },
   "selectQuizz": {
     "copySoloLink": "Solo-Link kopieren",
@@ -657,6 +680,8 @@
     "selectClass": "Klasse wählen",
     "chooseClass": "Klasse auswählen …",
     "klassenModeNeedsClass": "Bitte wähle eine Klasse aus",
+    "playWithClassList": "Mit Klassenliste spielen",
+    "playWithClassListDescription": "Kinder treten mit ihrem Namen aus deiner Klassenliste bei.",
     "intro": "Wähle ein Quiz und starte ein Spiel.",
     "optionsTitle": "Spieloptionen",
     "applyOptions": "Optionen übernehmen",
@@ -991,7 +1016,8 @@
       "removed": "Schlüssel entfernt",
       "emptyHeadline": "Keine externen Anbieter",
       "empty": "Der Administrator hat noch keine externen KI-Anbieter eingerichtet.",
-      "remove": "Entfernen"
+      "remove": "Entfernen",
+      "unavailable": "Eigene Schlüssel sind auf dieser Instanz nicht eingerichtet. Du musst nichts tun."
     },
     "welcome": "Willkommen"
   },

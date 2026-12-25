@@ -50,11 +50,21 @@ const expectCanonicalFocus = (html: string) => {
   expect(html).not.toContain("focus-visible:ring-")
 }
 
+/** Text of the designed tooltip span, not the accessible description. */
+const designedHint = (html: string) => {
+  const marker = "bottom-full"
+  const start = html.indexOf(marker)
+  const openEnd = start < 0 ? -1 : html.indexOf(">", start)
+  const close = openEnd < 0 ? -1 : html.indexOf("</span>", openEnd)
+  if (openEnd < 0 || close < 0) return ""
+  return html.slice(openEnd + 1, close).trim()
+}
+
 describe("IconBarButton", () => {
-  it("renders aria-label and title from action.label", () => {
+  it("renders aria-label without a native title tooltip", () => {
     const html = render(<IconBarButton action={baseAction} />)
     expect(html).toContain('aria-label="Auto-Modus"')
-    expect(html).toContain('title="Auto-Modus"')
+    expect(html).not.toContain("title=")
   })
 
   it("renders type=button so onClick fires on real click", () => {
@@ -84,7 +94,7 @@ describe("IconBarButton", () => {
     expectCanonicalFocus(html)
   })
 
-  it("suppresses the click handler when aria-disabled", () => {
+  it("suppresses the action click when aria-disabled", () => {
     const onClick = vi.fn()
     const enabled = IconBarButton({
       action: { ...baseAction, onClick },
@@ -94,7 +104,12 @@ describe("IconBarButton", () => {
     }) as React.ReactElement<React.ButtonHTMLAttributes<HTMLButtonElement>>
 
     expect(enabled.props.onClick).toBe(onClick)
-    expect(disabled.props.onClick).toBeUndefined()
+    const preventDefault = vi.fn()
+    disabled.props.onClick?.({
+      preventDefault,
+    } as unknown as React.MouseEvent<HTMLButtonElement>)
+    expect(onClick).not.toHaveBeenCalled()
+    expect(preventDefault).toHaveBeenCalled()
   })
 
   it("data-testid uses action.key (icon-bar-button-<key>)", () => {
@@ -120,7 +135,7 @@ describe("IconBarButton", () => {
     expectCanonicalFocus(html)
   })
 
-  it("renders a tooltip marker that is visible on hover and keyboard focus", () => {
+  it("renders a closed hint above the button and shows it when open", () => {
     const html = render(<IconBarButton action={baseAction} />)
     expect(html).toContain("pointer-events-none")
     expect(html).toContain("bottom-full")
@@ -128,9 +143,33 @@ describe("IconBarButton", () => {
     expect(html).toContain("invisible")
     expect(html).not.toContain("top-full")
     expect(html).not.toContain("mt-2")
-    expect(html).toContain("group-hover:opacity-100")
-    expect(html).toContain("group-focus-visible:opacity-100")
-    expect(html).toContain(">Auto-Modus</span>")
+    expect(designedHint(html)).toBe("Auto-Modus")
+
+    const open = render(<IconBarButton action={baseAction} hintOpen />)
+    expect(open).toContain("visible opacity-100")
+    expect(open).not.toContain("invisible")
+  })
+
+  it("shows the disabled reason in the designed hint and the label when enabled", () => {
+    const enabled = render(<IconBarButton action={baseAction} />)
+    const disabled = render(
+      <IconBarButton
+        action={{
+          ...baseAction,
+          intent: "primary",
+          disabled: true,
+          disabledReason: "Bitte wähle ein Quiz aus",
+        }}
+      />,
+    )
+
+    expect(designedHint(enabled)).toBe("Auto-Modus")
+    expect(designedHint(disabled)).toBe("Bitte wähle ein Quiz aus")
+    expect(disabled).toContain("border-dashed")
+    expect(disabled).toContain("h-11")
+    expect(disabled).toContain("w-11")
+    expect(disabled).not.toContain("w-auto")
+    expect(disabled).not.toContain("px-4")
   })
 
   it("passes popup controls through aria attributes", () => {
@@ -206,8 +245,6 @@ describe("IconBarButton", () => {
       expect(html).toContain(expectedSurface)
       expect(html).toContain(expectedForeground)
       expect(html).not.toContain("group-hover:text-[var(--ink)]")
-      expect(html).toContain("group-hover:visible")
-      expect(html).toContain("group-focus-visible:visible")
       expect(html).toContain("text-[var(--ink)]")
       expect(html).toContain("bottom-full")
       expect(html).toContain("mb-2")
@@ -227,7 +264,7 @@ describe("IconBarButton", () => {
     expectCanonicalFocus(html)
   })
 
-  it("links an accessible disabled reason without relying on title", () => {
+  it("links an accessible disabled reason without a native title tooltip", () => {
     const html = render(
       <IconBarButton
         action={{
@@ -244,7 +281,7 @@ describe("IconBarButton", () => {
     expect(html).toContain("sr-only")
     expect(html).toContain("Zuerst ein Quiz auswählen")
     expect(html).toContain('aria-label="Auto-Modus"')
-    expect(html).toContain('title="Zuerst ein Quiz auswählen"')
+    expect(html).not.toContain("title=")
   })
 
   it("does not add aria-describedby without a disabled reason", () => {
@@ -275,7 +312,6 @@ describe("IconBarButton", () => {
   ] as const)("renders supported %s icon without losing a11y", (iconName) => {
     const html = render(<IconBarButton action={{ ...baseAction, iconName }} />)
     expect(html).toContain('aria-label="Auto-Modus"')
-    expect(html).toContain('title="Auto-Modus"')
     expect(html).toContain('aria-hidden="true"')
   })
 })

@@ -259,7 +259,7 @@ test.describe("keyboard", () => {
     ["achievements", "achievements-reset-btn"],
     ["dev", null],
   ] as const) {
-    test(`returns focus to the ${triggerId ?? "skeleton reset"} button after a pointer click`, async ({ page }) => {
+    test(`restores focus after Escape, cancel and confirm on ${triggerId ?? "skeleton reset"}`, async ({ page }) => {
       await openTab(page, tab)
       const trigger = triggerId
         ? page.getByTestId(triggerId)
@@ -274,30 +274,39 @@ test.describe("keyboard", () => {
         button.addEventListener("mousedown", (event) => event.preventDefault(), { once: true })
       })
       await trigger.click()
-      await expect(page.getByRole("alertdialog")).toBeVisible()
+      const dialog = page.getByRole("alertdialog")
+      await expect(dialog).toBeVisible()
       await page.keyboard.press("Escape")
-      await expect(page.getByRole("alertdialog")).toBeHidden()
+      await expect(dialog).toBeHidden()
       await expect(trigger).toBeFocused()
+
+      await trigger.click()
+      await dialog.getByRole("button", { name: "Cancel", exact: true }).click()
+      await expect(dialog).toBeHidden()
+      await expect(trigger).toBeFocused()
+
+      const editor = page.getByPlaceholder(/Custom CSS/)
+      if (!triggerId) await editor.fill("body {}")
+      await trigger.click()
+      await dialog.getByRole("button", {
+        name: tab === "achievements" ? "Reset to defaults" : "Reset",
+        exact: true,
+      }).click()
+      await expect(dialog).toBeHidden()
+
+      if (triggerId) {
+        await expect(trigger).toBeFocused()
+      } else {
+        await expect(page.getByRole("button", { name: "Zurücksetzen...", exact: true })).toBeDisabled()
+        await expect(page.getByRole("button", { name: "Import (ZIP)" })).toBeFocused()
+        await expect(editor).toHaveValue("body {}")
+
+        await serverEvent(page, "manager:resetSkeletonSuccess", "")
+        await expect(editor).toHaveValue("")
+        await expect(trigger).toBeEnabled()
+      }
     })
   }
-
-  test("focuses the import button while a confirmed skeleton reset is pending", async ({ page }) => {
-    await openTab(page, "dev")
-    const editor = page.getByPlaceholder(/Custom CSS/)
-    await editor.fill("body {}")
-    await page.getByRole("button", { name: "Alle Skripte zurücksetzen" }).click()
-    const dialog = page.getByRole("alertdialog")
-    await dialog.getByRole("button", { name: "Reset", exact: true }).click()
-
-    await expect(dialog).toBeHidden()
-    await expect(page.getByRole("button", { name: "Zurücksetzen...", exact: true })).toBeDisabled()
-    await expect(page.getByRole("button", { name: "Import (ZIP)" })).toBeFocused()
-    await expect(editor).toHaveValue("body {}")
-
-    await serverEvent(page, "manager:resetSkeletonSuccess", "")
-    await expect(editor).toHaveValue("")
-    await expect(page.getByRole("button", { name: "Alle Skripte zurücksetzen" })).toBeEnabled()
-  })
 })
 
 test.describe("game theme stays out of the console", () => {

@@ -512,20 +512,14 @@ pub async fn update_game_config(
 
 #[cfg(test)]
 pub(crate) async fn test_config_pg_pool() -> PgPool {
-    use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
+    use sqlx::postgres::PgPoolOptions;
 
-    let socket = std::env::var_os("RZZ_TEST_PG_SOCKET").expect("set the isolated test socket");
-    assert!(std::path::Path::new(&socket).is_absolute());
-    let options = PgConnectOptions::new_without_pgpass()
-        .socket(socket)
-        .port(55432)
-        .username("d3_test")
-        .database("postgres");
+    let url = std::env::var("DATABASE_URL").expect("set DATABASE_URL to a test database");
     PgPoolOptions::new()
         .max_connections(1)
-        .connect_with(options)
+        .connect(&url)
         .await
-        .expect("connect to isolated PostgreSQL")
+        .expect("connect to test PostgreSQL")
 }
 
 /// Update achievements config with a partial patch. Deep-merges by id.
@@ -699,7 +693,7 @@ mod tests {
     }
 
     #[tokio::test]
-    #[ignore = "requires an isolated PostgreSQL socket in RZZ_TEST_PG_SOCKET"]
+    #[ignore = "requires a PostgreSQL test database in DATABASE_URL"]
     async fn achievement_reset_preserves_copy_and_bonus_in_postgres() {
         let pool = test_config_pg_pool().await;
         sqlx::query(
