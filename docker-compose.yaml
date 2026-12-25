@@ -118,8 +118,9 @@ services:
           memory: 128M
     healthcheck:
       # razzoozle-server ships its own `healthcheck` subcommand (reqwest-based
-      # GET /readyz, no external HTTP client needed) — the runtime image has
+      # GET /livez, no external HTTP client needed) — the runtime image has
       # neither curl nor wget installed, so this is the only clean option.
+      # Liveness only: check database and migrations through /readyz.
       test: ["CMD", "/usr/local/bin/razzoozle-server", "healthcheck"]
       interval: 15s
       timeout: 5s

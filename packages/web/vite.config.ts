@@ -20,11 +20,18 @@ const CORE_ROUTES = new Set([
   "src/pages/(auth)/layout.tsx",
   "src/pages/(auth)/index.tsx",
   "src/pages/party/$gameId.tsx",
+  "src/pages/party/manager/$gameId.tsx",
+  "src/pages/display/play.tsx",
+  "src/pages/satellite/$gameId.tsx",
+  "src/pages/quizz/$id/solo.tsx",
+  "src/pages/quizz/$id/practice.tsx",
+  "src/pages/quizz/$id/assignment.$assignmentId.tsx",
 ])
 const noGfmAutolink = fileURLToPath(
   new URL("./src/utils/noGfmAutolink.ts", import.meta.url),
 )
 const PLAY_LOCALE = /^src\/locales\/[^/]+\/(?:common|errors|experience_hud|game|quizz|submit)\.json$/u
+const QR_RENDERER = /\/qr-code-styling\//u
 const SHELL_FONT = /^assets\/rubik-latin-wght-[^/]+\.woff2$/u
 const offlineCopy = {
   de: de.offlinePage,
@@ -56,7 +63,7 @@ function coreAssets(manifest: Manifest) {
 
   addStaticImports("index.html")
   for (const key of Object.keys(manifest)) {
-    if (CORE_ROUTES.has(key.split("?")[0]) || PLAY_LOCALE.test(key)) {
+    if (CORE_ROUTES.has(key.split("?")[0]) || PLAY_LOCALE.test(key) || QR_RENDERER.test(key)) {
       addStaticImports(key)
     }
   }
@@ -193,6 +200,30 @@ export default defineConfig({
       },
       devOptions: { enabled: false },
     }),
+    {
+      name: "record-join-vendors",
+      apply: "build",
+      generateBundle(_options, bundle) {
+        // The file name alone cannot tell whether Rolldown absorbed a vendor
+        // module into a shared chunk. Record packages from the rendered modules.
+        const packagePattern = /\/node_modules\/(pixi\.js|zod|@hello-pangea\/dnd)\//u
+        const packagesByChunk: Record<string, string[]> = {}
+        for (const chunk of Object.values(bundle)) {
+          if (chunk.type !== "chunk") continue
+          const packages = new Set<string>()
+          for (const [id, { renderedLength }] of Object.entries(chunk.modules)) {
+            const name = packagePattern.exec(id)?.[1]
+            if (renderedLength > 0 && name) packages.add(name)
+          }
+          if (packages.size) packagesByChunk[chunk.fileName] = [...packages].sort()
+        }
+        this.emitFile({
+          type: "asset",
+          fileName: ".vite/join-vendors.json",
+          source: JSON.stringify(packagesByChunk),
+        })
+      },
+    },
   ],
   resolve: {
     alias: {
@@ -261,6 +292,14 @@ export default defineConfig({
             {
               name: "experience-pixi",
               test: /\/(?:pixi\.js\/|experiences\/_core\/presenter-hud\.ts$)/u,
+              priority: 1,
+              includeDependenciesRecursively: false,
+            },
+            {
+              // React DOM is shared with the router. Keep it out of the
+              // editor's DnD chunk so the router cannot pull that chunk in.
+              name: "vendor-dnd",
+              test: /\/@hello-pangea\/dnd\//u,
               priority: 1,
               includeDependenciesRecursively: false,
             },
@@ -407,9 +446,6 @@ export default defineConfig({
                 }
                 if (id.includes("/@tanstack/")) {
                   return "vendor-router"
-                }
-                if (id.includes("/@hello-pangea/dnd/")) {
-                  return "vendor-dnd"
                 }
                 if (id.includes("/i18next/") || id.includes("/react-i18next/")) {
                   return "vendor-i18n"

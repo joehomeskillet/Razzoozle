@@ -3,7 +3,7 @@ import { act } from "react"
 import { afterEach, expect, it, vi } from "vitest"
 
 import { useQuizzManager } from "../quizzes/useQuizzManager"
-import { mount, reply, resetHarness, sent, toast } from "../testHarness"
+import { mount, reply, resetHarness, sent, setConnected, toast } from "../testHarness"
 import ConfigAI from "./ConfigAI"
 
 const navigate = vi.hoisted(() => vi.fn())
@@ -67,6 +67,42 @@ it("saves a generated quiz after the running quiz action and waits for its own r
   await reply(EVENTS.QUIZZ.SAVE_SUCCESS, { id: "ki" })
   expect(toast.success).toHaveBeenCalledExactlyOnceWith("manager:ai.generate.quizCreated")
   expect(toast.error).toHaveBeenCalledExactlyOnceWith("errors:quizz.notFound")
+})
+
+it("opens a draft when the server finds a mistake in the generated quiz", async () => {
+  await mount(<ConfigAI />)
+  const setItem = vi.fn()
+  vi.stubGlobal("localStorage", { setItem })
+  await reply(EVENTS.AI.QUIZ_GENERATED, generated)
+  await reply(EVENTS.QUIZZ.ERROR, "errors:quizz.answerEmpty")
+
+  await vi.waitFor(() => expect(navigate).toHaveBeenCalledTimes(1))
+  const [key, raw] = setItem.mock.calls[0]
+  expect(JSON.parse(raw)).toMatchObject(generated.quizz)
+  expect(navigate).toHaveBeenCalledWith({ to: "/manager/quizz", state: { aiQuizDraftKey: key } })
+  expect(toast.error).toHaveBeenCalledExactlyOnceWith("errors:quizz.answerEmpty")
+  expect(toast.success).not.toHaveBeenCalled()
+  expect(sent(EVENTS.QUIZZ.SAVE)).toHaveLength(1)
+})
+
+it.each([
+  ["the storage failed", () => reply(EVENTS.QUIZZ.ERROR, "errors:quizz.storageFailed")],
+  ["the connection is lost", () => setConnected(false)],
+  ["no reply comes", () => act(async () => vi.advanceTimersByTime(8000))],
+])("opens no draft of a quiz that may be saved: %s", async (_name, end) => {
+  await mount(<ConfigAI />)
+  const setItem = vi.fn()
+  vi.stubGlobal("localStorage", { setItem })
+  await import("@razzoozle/web/features/quizz/components/QuizzEditorShell")
+  vi.useFakeTimers()
+  await reply(EVENTS.AI.QUIZ_GENERATED, generated)
+  await end()
+  vi.useRealTimers()
+
+  expect(toast.error).toHaveBeenCalledTimes(1)
+  await new Promise((resolve) => setTimeout(resolve, 20))
+  expect(setItem).not.toHaveBeenCalled()
+  expect(navigate).not.toHaveBeenCalled()
 })
 
 it("reports a generated quiz the server does not save", async () => {

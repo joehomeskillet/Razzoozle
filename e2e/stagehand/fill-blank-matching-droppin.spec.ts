@@ -40,11 +40,9 @@
  * "first selectable option" this spec picks per slot exercises the flow
  * (select → submit → result → next), not answer correctness.
  */
-import { newStagehand } from './config';
+import { BASE_URL, newStagehand } from './config';
 import { seededQuizIds } from './seed-quiz-id';
 import type { Page } from '@browserbasehq/stagehand/lib/v3/understudy/page.js';
-
-const BASE_URL = 'https://rust.razzoozle.xyz';
 
 // normalize_filename("E2E All Types") = lowercase, spaces->hyphens, take(10),
 // then "-" plus a random 8-hex-char suffix — the same deterministic prefix

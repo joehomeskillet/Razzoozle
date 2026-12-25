@@ -11,6 +11,21 @@ import { useTranslation } from "react-i18next"
 
 import MediaInfoDialog, { formatSize } from "./MediaInfoDialog"
 
+/**
+ * Controlled dialogs have no Radix trigger to return to. Move focus back to
+ * the button that opened them, and only while that button is still mounted.
+ * A confirmed delete removes the card; leave Radix's own focus path then.
+ */
+export function restoreMediaDialogFocus(
+  trigger: HTMLElement | null,
+  event: { preventDefault: () => void },
+  confirmed = false,
+): void {
+  if (confirmed || !trigger?.isConnected) return
+  event.preventDefault()
+  trigger.focus()
+}
+
 const MediaCard = ({
   handleCardSelect,
   handleDelete,
@@ -29,7 +44,9 @@ const MediaCard = ({
   const [dialogOpen, setDialogOpen] = useState(false)
   const [deleteOpen, setDeleteOpen] = useState(false)
   const [imgError, setImgError] = useState(false)
-  const dialogTriggerRef = useRef<HTMLButtonElement>(null)
+  const infoOpenerRef = useRef<HTMLButtonElement | null>(null)
+  const deleteButtonRef = useRef<HTMLButtonElement>(null)
+  const deleteConfirmedRef = useRef(false)
 
   const usageCount = item.usage?.length ?? 0
   const quizTitles = useMemo(() => {
@@ -46,9 +63,7 @@ const MediaCard = ({
 
   return (
     <article
-      key={item.id}
-      role="option"
-      aria-selected={isSelected}
+      aria-label={item.filename}
       className={clsx(
         "group relative flex flex-col overflow-hidden rounded-[var(--radius-theme)] bg-[var(--surface)] outline-2 -outline-offset-2 transition-colors",
         isSelected
@@ -82,7 +97,10 @@ const MediaCard = ({
       {/* Thumbnail — square, responsive; click opens details dialog */}
       <div
         className="flex aspect-square items-center justify-center bg-[var(--surface-2)] cursor-pointer relative overflow-hidden"
-        onClick={() => setDialogOpen(true)}
+        onClick={() => {
+          infoOpenerRef.current = null
+          setDialogOpen(true)
+        }}
       >
         {item.type === "audio" ? (
           <FileAudio className="size-8 text-[var(--ink-faint)]" aria-hidden />
@@ -118,13 +136,13 @@ const MediaCard = ({
         {/* Bottom-gradient scrim — info + delete buttons */}
         <div className="absolute inset-x-0 bottom-0 h-2/5 bg-gradient-to-t from-black/45 to-transparent opacity-0 transition-opacity duration-150 ease-out group-hover:opacity-100 group-focus-within:opacity-100 flex items-end justify-end gap-1 p-1.5">
           <Button
-            ref={dialogTriggerRef}
             type="button"
             variant="ghost"
             size="icon"
             className="size-8 shrink-0 rounded-lg bg-[var(--surface)]/90 text-[var(--ink)] hover:bg-[var(--surface)]"
             onClick={(e) => {
               e.stopPropagation()
+              infoOpenerRef.current = e.currentTarget
               setDialogOpen(true)
             }}
             aria-label={t("manager:media.details")}
@@ -132,6 +150,7 @@ const MediaCard = ({
             <Info className="size-4" aria-hidden />
           </Button>
           <Button
+            ref={deleteButtonRef}
             type="button"
             variant="ghost"
             size="icon"
@@ -139,6 +158,7 @@ const MediaCard = ({
             aria-label={t("manager:media.delete")}
             onClick={(e) => {
               e.stopPropagation()
+              deleteConfirmedRef.current = false
               setDeleteOpen(true)
             }}
           >
@@ -162,6 +182,9 @@ const MediaCard = ({
         item={item}
         open={dialogOpen}
         onOpenChange={setDialogOpen}
+        onCloseAutoFocus={(event) => {
+          restoreMediaDialogFocus(infoOpenerRef.current, event)
+        }}
       />
 
       {/* Delete confirmation dialog — controlled, sibling to info dialog */}
@@ -180,7 +203,15 @@ const MediaCard = ({
               })
         }
         confirmLabel={t("common:delete")}
-        onConfirm={() => handleDelete(item.id)}
+        onConfirm={() => {
+          deleteConfirmedRef.current = true
+          handleDelete(item.id)
+        }}
+        onCloseAutoFocus={(event) => {
+          const confirmed = deleteConfirmedRef.current
+          deleteConfirmedRef.current = false
+          restoreMediaDialogFocus(deleteButtonRef.current, event, confirmed)
+        }}
       />
     </article>
   )

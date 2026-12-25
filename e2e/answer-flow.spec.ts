@@ -7,10 +7,9 @@
 // Requires: twins running externally, E2E_PW set, quiz "E2E All Types" upserted
 // (W0a upsert-quiz.mjs). data-testid contract from W0_SPEC / W0b-1.
 //
-// WP-504-E2E: covers 3 of the 4 unscored question types (brainstorm, confidence,
-// micro-lesson) end to end. `word-cloud` is NOT exercised in this baseline suite
-// (historical: #533 behoben, input-affordance seit 2026-07-29 verfügbar). Suite-
-// Erweiterung für word-cloud offen; siehe #546 für Scope.
+// WP-504-E2E: covers the unscored types end to end. The last question is the
+// word cloud: both players submit fixed words, the reveal stays up on the host
+// and the paired beamer, and that round must not change the score.
 import {
   test,
   expect,
@@ -23,6 +22,14 @@ import quizFixture from "./fixtures/all-types-quiz.json" with { type: "json" }
 
 const PLAYER1 = "Player1"
 const PLAYER2 = "Player2"
+// Fixed submissions. The server buckets them with normalize_text (trim,
+// lowercase, combining marks removed), so the reveal shows these keys once each.
+const WORD_CLOUD_P1 = "Teamgeist"
+const WORD_CLOUD_P2 = "Flexibilität"
+const WORD_CLOUD_ITEMS = [
+  { id: "word-cloud-item-teamgeist", count: "(1)" },
+  { id: "word-cloud-item-flexibilitat", count: "(1)" },
+] as const
 const E2E_USER = process.env.E2E_USER ?? "admin"
 const QUIZ_SUBJECT = quizFixture.subject
 
@@ -344,7 +351,7 @@ function player1AnswerPlan(q: Question): {
     }
     case "word-cloud":
       return {
-        run: (page, opts) => answerWordCloud(page, "Teamgeist", opts),
+        run: (page, opts) => answerWordCloud(page, WORD_CLOUD_P1, opts),
       }
     default: {
       const _exhaustive: never = q as never
@@ -422,7 +429,7 @@ function player2AnswerPlan(q: Question): {
       // Wrong spot: far corner, clear of the fixture's single hotspot zone.
       return { run: (page) => answerDropPin(page, 0.85, 0.85) }
     case "word-cloud":
-      return { run: (page) => answerWordCloud(page, "Flexibilität") }
+      return { run: (page) => answerWordCloud(page, WORD_CLOUD_P2) }
     default: {
       const _exhaustive: never = q as never
       throw new Error(`Unknown question type: ${JSON.stringify(_exhaustive)}`)
@@ -626,6 +633,55 @@ const answerConfirmed = (page: Page) =>
     .or(page.getByRole("heading", { name: "Waiting for the players to answer" }))
     .first()
 
+// The recorded-answer signal for free text outside low-latency mode: the server
+// sends WAIT with this heading only after the answer is stored.
+const wordAccepted = (page: Page) =>
+  page.getByRole("heading", { name: "Waiting for the players to answer" })
+
+/** Latest SHOW_RESULT myPoints on an already-open player socket. */
+function watchShowResultPoints(
+  page: Page,
+  sink: { myPoints: number | null },
+) {
+  page.on("websocket", (socket) => {
+    socket.on("framereceived", ({ payload }) => {
+      const raw = String(payload)
+      if (!raw.includes("game:status")) return
+      const start = raw.indexOf("[")
+      if (start < 0) return
+      try {
+        const tuple = JSON.parse(raw.slice(start)) as unknown
+        if (!Array.isArray(tuple) || tuple[0] !== "game:status") return
+        const body = tuple[1] as
+          | { name?: string; data?: { myPoints?: unknown } }
+          | undefined
+        const points = body?.data?.myPoints
+        if (body?.name === "SHOW_RESULT" && typeof points === "number") {
+          sink.myPoints = points
+        }
+      } catch {
+        // Engine.io shares the socket with non-JSON frames.
+      }
+    })
+  })
+}
+
+/** Rendered reveal cloud. Empty when textResponses never reach the component. */
+async function assertWordCloudResolution(page: Page) {
+  await expect(page.getByTestId("responses-view")).toBeVisible({
+    timeout: 45_000,
+  })
+  await expect(page.getByTestId("word-cloud-empty")).toHaveCount(0)
+  await expect(page.getByTestId(/^word-cloud-item-/)).toHaveCount(
+    WORD_CLOUD_ITEMS.length,
+  )
+  for (const item of WORD_CLOUD_ITEMS) {
+    const rendered = page.getByTestId(item.id)
+    await expect(rendered).toBeVisible()
+    await expect(rendered).toContainText(item.count)
+  }
+}
+
 // ── Main suite ────────────────────────────────────────────────────────────────
 
 test.describe("Answer flow — E2E All Types", () => {
@@ -641,6 +697,10 @@ test.describe("Answer flow — E2E All Types", () => {
     const host = await hostCtx.newPage()
     const player1 = await player1Ctx.newPage()
     const player2 = await player2Ctx.newPage()
+    // Attach before the socket opens. The word-cloud question clears the sink
+    // once its controls are up, so an earlier round cannot satisfy the check.
+    const wordCloudPoints = { myPoints: null as number | null }
+    watchShowResultPoints(player1, wordCloudPoints)
     const pages: RolePages = {
       host,
       player1,
@@ -695,6 +755,7 @@ test.describe("Answer flow — E2E All Types", () => {
           // Wait for type-specific answer control (covers COOLDOWN ~5s, then SELECT_ANSWER phase).
           // Timeout 45s ensures we reach SELECT_ANSWER even if HOST is slow advancing.
           await waitForAnswerControl(player1, q.type)
+          if (q.type === "word-cloud") wordCloudPoints.myPoints = null
           // Now assert question text is visible and aligned across all roles.
           await expect(player1.getByTestId("question-text").first()).toBeVisible({
             timeout: 45_000,
@@ -747,9 +808,18 @@ test.describe("Answer flow — E2E All Types", () => {
           } else {
             // Sequential: P1 answers first, then P2.
             await p1.run(player1)
-            await expect(answerConfirmed(player1)).toBeVisible({
-              timeout: 10_000,
-            })
+            // Word cloud: the waiting heading is the server's accept signal.
+            // It is only on screen while the question is still open, so check
+            // it before P2 answers and the reveal replaces the screen.
+            if (q.type === "word-cloud") {
+              await expect(wordAccepted(player1)).toBeVisible({
+                timeout: 10_000,
+              })
+            } else {
+              await expect(answerConfirmed(player1)).toBeVisible({
+                timeout: 10_000,
+              })
+            }
             await p2.run(player2)
             // P2 is last answerer — question may end early (all-answered).
             await expect(
@@ -762,7 +832,35 @@ test.describe("Answer flow — E2E All Types", () => {
           const isLast = i === quizFixture.questions.length - 1
 
           if (isLast) {
-            // Last question: advance to podium (state-dispatch handles responses/recap/auto-jumps).
+            // Hold SHOW_RESPONSES. The old path clicked straight through to the
+            // podium, so the cloud and the unchanged score were never visible.
+            expect(q.type).toBe("word-cloud")
+            expect(prevScoreP1).toBeGreaterThan(0)
+            await expect(host).toHaveURL(/\/party\/manager\/[^/?#]+/)
+            const gameId = new URL(host.url()).pathname.split("/").filter(Boolean).pop()
+            if (!gameId) throw new Error("host url has no game id")
+            const beamerCtx = await browser.newContext()
+            try {
+              const beamer = await beamerCtx.newPage()
+              // Same pairing the host's satellite link uses. No server restart.
+              // Host and beamer become ready on their own; each wait is separate.
+              await beamer.goto(`/satellite/${gameId}#pin=${gamePin}`)
+              await assertWordCloudResolution(host)
+              await assertWordCloudResolution(beamer)
+              await expect
+                .poll(() => wordCloudPoints.myPoints, { timeout: 20_000 })
+                .not.toBeNull()
+              expect(wordCloudPoints.myPoints).toBe(prevScoreP1)
+              await expect(player1.getByTestId("answer-result")).toBeVisible({
+                timeout: 20_000,
+              })
+              await expect.poll(async () => {
+                const nums = (await player1.getByTestId("player-footer").innerText()).match(/\d+/g)
+                return nums ? Number(nums[nums.length - 1]) : null
+              }, { timeout: 10_000 }).toBe(wordCloudPoints.myPoints)
+            } finally {
+              await beamerCtx.close()
+            }
             await advanceToState(host, "podium", player1)
           } else {
             // Questions 1-9: advance to leaderboard (state-dispatch handles responses/recap/auto-jumps).

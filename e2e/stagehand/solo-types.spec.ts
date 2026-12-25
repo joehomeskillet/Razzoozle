@@ -10,12 +10,10 @@
  * Page/Locator, not Playwright's, and `@playwright/test` is not a dependency
  * of e2e/).
  */
-import { newStagehand } from './config';
+import { BASE_URL, newStagehand } from './config';
 import { seededQuizIds } from './seed-quiz-id';
 import type { Page } from '@browserbasehq/stagehand/lib/v3/understudy/page.js';
 import quizFixture from '../fixtures/all-types-quiz.json';
-
-const BASE_URL = 'https://rust.razzoozle.xyz';
 
 // normalize_filename("E2E All Types") (rust/server/src/socket/manager/quizz.rs)
 // = lowercase, spaces->hyphens, take(10 chars) = "e2e-all-ty", then "-" plus an

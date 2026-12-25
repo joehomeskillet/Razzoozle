@@ -276,6 +276,7 @@
   },
   "catalog": {
     "notFound": "Question du catalogue introuvable.",
+    "loadFailed": "Impossible de charger le catalogue. Réessaie plus tard.",
     "saveFailed": "Impossible d'enregistrer la question dans le catalogue.",
     "deleteFailed": "Impossible de retirer la question.",
     "invalid": "La question est incomplète."

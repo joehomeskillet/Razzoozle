@@ -30,6 +30,10 @@ jobs:
         with:
           persist-credentials: false
 
+      # Blocking register of e2e skip/fixme exceptions. A green step does not run a browser.
+      - name: Check e2e skip and fixme allowlist (blocking)
+        run: node --test scripts/e2e-skip-gate.test.mjs
+
       - name: Enable corepack
         run: corepack enable
 

@@ -29,7 +29,16 @@ const baselineJsonPath = path.resolve(projectRoot, 'docs/perf/web-bundle-baselin
 const webPackageDir = path.resolve(projectRoot, 'packages/web');
 const webDistPath = path.resolve(webPackageDir, 'dist');
 const joinRoutes = ['src/pages/(auth)/layout.tsx', 'src/pages/(auth)/index.tsx'];
-const joinBudgetKb = 640;
+const playRoutes = [
+  'src/pages/party/$gameId.tsx',
+  'src/pages/party/manager/$gameId.tsx',
+  'src/pages/display/play.tsx',
+  'src/pages/satellite/$gameId.tsx',
+  'src/pages/quizz/$id/solo.tsx',
+  'src/pages/quizz/$id/practice.tsx',
+  'src/pages/quizz/$id/assignment.$assignmentId.tsx'
+];
+const joinBudgetKb = 454.90; // 433.23 KiB measured + 5%, rounded up
 const startupNamespaces = ['common', 'errors', 'experience_hud', 'game', 'submit'];
 
 const args = process.argv.slice(2);
@@ -94,28 +103,36 @@ function readBuildManifest() {
   return JSON.parse(fs.readFileSync(path.join(webDistPath, '.vite/manifest.json'), 'utf8'));
 }
 
-function routeAssets(manifest, routes) {
+function routeAssets(manifest, routes, inspect) {
   const files = new Set();
-  function visit(key) {
+  function visit(key, importPath) {
     const chunk = manifest[key];
     assert(chunk, `Missing built chunk ${key}`);
     if (files.has(chunk.file)) return;
     files.add(chunk.file);
+    const chain = inspect ? [...importPath, chunk.file] : undefined;
+    inspect?.(chunk.file, chain);
     chunk.css?.forEach((file) => files.add(file));
-    chunk.imports?.forEach(visit);
+    chunk.imports?.forEach((dependency) => visit(dependency, chain));
   }
 
-  visit('index.html');
+  visit('index.html', ['index.html']);
   for (const route of routes) {
     const keys = Object.keys(manifest).filter((key) => key.split('?')[0] === route);
     // A route without a separate manifest entry is bundled into index.html.
-    keys.forEach(visit);
+    keys.forEach((key) => visit(key, [route]));
   }
   return files;
 }
 
 function measureJoin(manifest) {
-  const files = routeAssets(manifest, joinRoutes);
+  const vendors = JSON.parse(fs.readFileSync(path.join(webDistPath, '.vite/join-vendors.json'), 'utf8'));
+  const forbidden = [];
+  const files = routeAssets(manifest, joinRoutes, (file, chain) => {
+    for (const name of vendors[file] ?? []) {
+      forbidden.push(`${name}: ${chain.join(' -> ')}`);
+    }
+  });
   files.add('index.html');
   const gzipBytes = (file) => gzipSync(fs.readFileSync(path.join(webDistPath, file))).length;
   const staticBytes = [...files].reduce((sum, file) => sum + gzipBytes(file), 0);
@@ -130,6 +147,8 @@ function measureJoin(manifest) {
   const totalBytes = staticBytes + fallbackBytes + largestLocale +
     shellAssets.reduce((sum, file) => sum + gzipBytes(file), 0);
   console.log(`Join with startup locale, English fallback, Latin font and icons: ${totalBytes} gzip bytes (${(totalBytes / 1024).toFixed(2)} KiB)`);
+  assert.equal(forbidden.length, 0, `Forbidden packages in the static join path:\n${forbidden.join('\n')}`);
+  assert(![...files].some((file) => /^assets\/vendor-markdown-/u.test(file)), 'Join must defer Markdown until play');
   assert(totalBytes <= joinBudgetKb * 1024, `Join route exceeds ${joinBudgetKb} KiB gzip budget`);
   return files;
 }
@@ -225,6 +244,26 @@ function verifyWorker({ entries, routes }, manifest) {
   console.log('✅ Core routes precached and on-demand caches bounded');
 }
 
+function verifyPlayAssets({ entries }, manifest) {
+  for (const route of playRoutes) {
+    const key = `${route}?tsr-split=component`;
+    assert(manifest[key], `${route} must load separately from join`);
+    assert([...routeAssets(manifest, [route])].some((file) => /^assets\/vendor-markdown-/u.test(file)),
+      `${route} must load Markdown before the first question`);
+  }
+  const qrRenderers = Object.keys(manifest).filter((key) => /\/qr-code-styling\//u.test(key));
+  assert(qrRenderers.length > 0, 'The QR renderer must load on demand');
+  const stickerExport = manifest['src/features/game/utils/stickerExport.ts'];
+  assert(stickerExport, 'The sticker exporter must load on demand');
+  const playAssets = routeAssets(manifest, [...joinRoutes, ...playRoutes]);
+  for (const file of [...qrRenderers.map((key) => manifest[key].file), stickerExport.file]) {
+    assert(!playAssets.has(file), `${file} must load only when used`);
+  }
+  for (const file of routeAssets(manifest, [...playRoutes, ...qrRenderers])) {
+    assert(entries.has(file), `Missing game path precache for ${file}`);
+  }
+}
+
 function verifyOldPhones() {
   const assetsDir = path.join(webDistPath, 'assets');
   const read = (extension) => fs.readdirSync(assetsDir)
@@ -312,6 +351,7 @@ function main() {
     exitWithError(1, 'Bundle size budget exceeded!');
   } else {
     verifyWorker(worker, manifest);
+    verifyPlayAssets(worker, manifest);
     verifyOldPhones();
     console.log('✅ All bundles within budget');
     process.exit(0);

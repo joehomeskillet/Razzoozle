@@ -9,7 +9,7 @@ Set `BOOTSTRAP_ADMIN_USER` in the `app` service environment before startup. Comp
 ```bash
 docker compose up -d --build
 ```
-`docker-compose.yaml` builds `razzoozle-app:dck09-hardened`, runs the one-shot `migrate` service first (`razzoozle-server migrate`), and then starts `app` on port `3020` (mapped to `http://127.0.0.1:3099`). Runtime data lives in the `/config` volume, created and seeded on first boot. `/readyz` + Docker `HEALTHCHECK` (`razzoozle-server healthcheck`) verify readiness.
+`docker-compose.yaml` builds `razzoozle-app:dck09-hardened`, runs the one-shot `migrate` service first (`razzoozle-server migrate`), and then starts `app` on port `3020` (mapped to `http://127.0.0.1:3099`). Runtime data lives in the `/config` volume, created and seeded on first boot. `/readyz` verifies readiness (database and migrations). The Docker `HEALTHCHECK` (`razzoozle-server healthcheck`) only checks `/livez`, so a database outage does not mark the container unhealthy.
 
 ## Reverse proxy (TLS + public hostname)
 For both Docker and standalone installs, open the app through a reverse proxy that rewrites `/_rust/socket.io/` to `/socket.io/`. The web client uses the prefixed path and `razzoozle-server` serves the unprefixed path. Opening either server port directly can load the page, but game joins and live controls require the rewrite. This Caddy example uses the host port in [docker-compose.yaml](../docker-compose.yaml):

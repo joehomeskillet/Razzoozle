@@ -672,6 +672,136 @@ async fn empty_grace_keeps_running_game_while_players_are_connected() {
     );
 }
 
+#[tokio::test]
+async fn empty_grace_keeps_lobby_and_finished_while_humans_are_connected() {
+    for is_finished in [false, true] {
+        let quiz = test_quiz();
+        let mut registry = GameRegistry::new(&None, quiz.clone()).await;
+        seed_quiz(&mut registry, "test-quiz", quiz);
+
+        let (game_id, _, _) = registry
+            .create_game(
+                "manager-socket".to_string(),
+                Some("test-quiz".to_string()),
+                "manager-client".to_string(),
+                None,
+                false,
+                serde_json::json!({"enabled": false, "clockSync": true}),
+                None,
+            )
+            .unwrap();
+
+        {
+            let game_ref = registry.get_game_by_id(&game_id).unwrap();
+            let mut game = game_ref.lock().unwrap();
+            game.add_player(
+                "player-socket".to_string(),
+                "player-client".to_string(),
+                "Alice".to_string(),
+                None,
+            )
+            .unwrap();
+            if is_finished {
+                game.engine.phase = GamePhase::Finished;
+            }
+            game.players.push(test_bot_player("bot-client-1"));
+        }
+
+        registry.mark_game_as_empty(game_id.clone());
+        expire_empty_mark(&mut registry, &game_id);
+
+        let io = make_socket_io();
+        registry.cleanup_empty_games(&io);
+
+        assert!(
+            registry.get_game_by_id(&game_id).is_some(),
+            "phase (finished={is_finished}) with a connected human must survive expired empty mark"
+        );
+        let marked_at = registry
+            .empty_games
+            .iter()
+            .find(|entry| entry.game_id == game_id)
+            .expect("game stays in empty_games until host reconnects or humans leave")
+            .marked_at_ms;
+        assert!(
+            get_now_ms().saturating_sub(marked_at) < 10_000,
+            "idle clock must restart while humans are connected (finished={is_finished})"
+        );
+
+        // Once the last human disconnects, the grace timer runs from that disconnect.
+        registry.mark_player_disconnected("player-socket", false);
+        registry.cleanup_empty_games(&io);
+        assert!(
+            registry.get_game_by_id(&game_id).is_some(),
+            "grace period must start fresh when last human disconnects (finished={is_finished})"
+        );
+
+        // Only bots remain connected: verify original grace windows stay intact
+        // (60s for lobby ShowRoom, 5 min for Finished podium).
+        let two_minutes_ago = get_now_ms().saturating_sub(120_000);
+        for entry in &mut registry.empty_games {
+            if entry.game_id == game_id {
+                entry.marked_at_ms = two_minutes_ago;
+            }
+        }
+        registry.cleanup_empty_games(&io);
+        if is_finished {
+            assert!(
+                registry.get_game_by_id(&game_id).is_some(),
+                "Finished must keep 5 min grace window after humans leave"
+            );
+            expire_empty_mark(&mut registry, &game_id);
+            registry.cleanup_empty_games(&io);
+        }
+        assert!(
+            registry.get_game_by_id(&game_id).is_none(),
+            "expired grace with only bots connected must remove game (finished={is_finished})"
+        );
+    }
+}
+
+#[tokio::test]
+async fn empty_grace_removes_lobby_and_finished_when_only_bots_are_connected() {
+    for is_finished in [false, true] {
+        let quiz = test_quiz();
+        let mut registry = GameRegistry::new(&None, quiz.clone()).await;
+        seed_quiz(&mut registry, "test-quiz", quiz);
+
+        let (game_id, _, _) = registry
+            .create_game(
+                "manager-socket".to_string(),
+                Some("test-quiz".to_string()),
+                "manager-client".to_string(),
+                None,
+                false,
+                serde_json::json!({"enabled": false, "clockSync": true}),
+                None,
+            )
+            .unwrap();
+
+        {
+            let game_ref = registry.get_game_by_id(&game_id).unwrap();
+            let mut game = game_ref.lock().unwrap();
+            if is_finished {
+                game.engine.phase = GamePhase::Finished;
+            }
+            game.players.push(test_bot_player("bot-client-1"));
+            assert!(!game.has_connected_humans());
+        }
+
+        registry.mark_game_as_empty(game_id.clone());
+        expire_empty_mark(&mut registry, &game_id);
+
+        let io = make_socket_io();
+        registry.cleanup_empty_games(&io);
+
+        assert!(
+            registry.get_game_by_id(&game_id).is_none(),
+            "only bots connected must not keep expired game alive (finished={is_finished})"
+        );
+    }
+}
+
 /// The last player leaves between two sweeps, long after the host did and long
 /// after the last recorded activity. Both deadlines start at that moment.
 #[tokio::test]
