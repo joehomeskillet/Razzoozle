@@ -334,8 +334,9 @@ body {
 .cb-brand-sparkle--b { animation: brand-twinkle calc(3.4s / var(--cb-speed, 1)) ease-in-out infinite; }
 @keyframes brand-twinkle { 0%, 100% { transform: scale(0.85); opacity: .3; } 50% { transform: scale(1.05); opacity: .7; } }
 @keyframes brand-bubble-drift { 0%, 100% { transform: translate(0, 0); } 50% { transform: translate(0.6rem, -0.5rem); } }
-/* A running Pixi scene (ExperienceCanvasHost) covers the backdrop: give it the GPU. */
-body:has([data-ready="true"] > canvas) .cream-backdrop * { animation-play-state: paused; }
+/* A running Pixi scene (ExperienceCanvasHost sets the attribute) covers the backdrop:
+   give it the GPU. No :has() here, Chrome 100 does not know it. */
+body[data-scene-running] .cream-backdrop * { animation-play-state: paused; }
 @media (prefers-reduced-motion: reduce) { .cb-blob, .cb-ico, .cb-brand-bubble, .cb-brand-sparkle { animation: none !important; } }
 
 button:not(:disabled),

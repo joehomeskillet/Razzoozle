@@ -463,14 +463,16 @@ const Leaderboard = ({
                     </div>
                   )}
 
-                  {/* Climber flash: a scale would be cut off by the list's edge. */}
+                  {/* Climber flash: a scale would be cut off by the list's edge.
+                      The tint comes from the opacity, as Chrome 100 has no
+                      color-mix() and would paint bg-rank-up/25 solid. */}
                   {climbing && !reveal.reduced && (
                     <motion.span
                       data-testid="climber-flash"
                       aria-hidden="true"
-                      className="pointer-events-none absolute inset-0 rounded-[inherit] bg-rank-up/25"
+                      className="pointer-events-none absolute inset-0 rounded-[inherit] bg-rank-up"
                       initial={{ opacity: 0 }}
-                      animate={{ opacity: [0, 1, 0] }}
+                      animate={{ opacity: [0, 0.25, 0] }}
                       transition={{ duration: 0.6, ease: EASE.out }}
                     />
                   )}

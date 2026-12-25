@@ -384,7 +384,7 @@ const AssignmentPlayPage = () => {
         questionTotal={questions.length}
         playerName={playerName}
         totalPoints={totalPoints}
-        phaseKey={currentIndex}
+        phaseKey={`${currentIndex}-${phase === "question" ? "question" : "answers"}`}
         variant="assignment"
         footerAction={
           phase === "result" ? (

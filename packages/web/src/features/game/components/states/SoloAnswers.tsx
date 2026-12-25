@@ -426,7 +426,7 @@ const SoloAnswers = ({ quizzId, question }: Props) => {
           ? <QuestionMedia media={question.media} alt={question.question} />
           : undefined
       }
-      hud={<GameHud timer={<CircularTimer seconds={countdown} total={question.time} size={72} />} />}
+      hud={<GameHud timer={<CircularTimer seconds={countdown} total={question.time} paused={submitted} size={72} />} />}
       fitContent
     >
       {/* Drop-pin shrinks its 16:9 frame first, so the frame and submit stay in view together. */}

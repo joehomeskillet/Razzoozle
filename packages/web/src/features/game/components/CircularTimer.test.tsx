@@ -17,7 +17,8 @@ vi.mock("react-i18next", () => ({
 import CircularTimer from "./CircularTimer"
 
 const cancel = vi.fn()
-const animate = vi.fn((_frames: { strokeDashoffset: number }[], _options: object) => ({ cancel }))
+const pause = vi.fn()
+const animate = vi.fn((_frames: { strokeDashoffset: number }[], _options: object) => ({ cancel, pause }))
 
 /** Part of the ring that is gone at the start and at the end of a sweep. */
 const sweep = (call: number) => {
@@ -75,6 +76,23 @@ it("stops the run when the timer leaves the screen", () => {
   render(<CircularTimer seconds={5} total={10} />)
   render(null)
   expect(cancel).toHaveBeenCalledOnce()
+})
+
+it("holds the ring while paused and starts again from the time left", () => {
+  render(<CircularTimer seconds={5} total={10} />)
+  vi.advanceTimersByTime(400)
+  render(<CircularTimer seconds={5} total={10} paused />)
+  expect(pause).toHaveBeenCalledOnce()
+  expect(cancel).not.toHaveBeenCalled()
+
+  render(<CircularTimer seconds={5} total={10} />)
+  expect(cancel).toHaveBeenCalledOnce()
+  expect(sweep(1).options).toMatchObject({ duration: 5000 })
+})
+
+it("does not start a run while paused", () => {
+  render(<CircularTimer seconds={5} total={10} paused />)
+  expect(animate).not.toHaveBeenCalled()
 })
 
 it("steps per second without a sweep under reduced motion", () => {

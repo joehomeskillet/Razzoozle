@@ -277,6 +277,13 @@ export function ExperienceCanvasHost<
     return () => onSceneReady(false)
   }, [isReady, useStatic, onSceneReady])
 
+  // index.css pauses the page backdrop behind a running scene.
+  useEffect(() => {
+    if (!isReady || useStatic) return
+    document.body.setAttribute("data-scene-running", "")
+    return () => document.body.removeAttribute("data-scene-running")
+  }, [isReady, useStatic])
+
   useEffect(() => {
     if (!onFinaleShown) return
     if (useStatic) {

@@ -10,6 +10,7 @@ import SoloAnswers from "./SoloAnswers"
 
 const submitAnswer = vi.hoisted(() => vi.fn())
 const stopMusic = vi.hoisted(() => vi.fn())
+const pauseRing = vi.fn()
 
 vi.mock("@razzoozle/web/features/game/stores/solo", () => ({
   useSoloStore: () => ({
@@ -89,12 +90,17 @@ function byTestId(testId: string): DomElement {
 beforeEach(() => {
   submitAnswer.mockReset()
   stopMusic.mockReset()
+  pauseRing.mockReset()
   vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] })
   const document = createDomDocument()
   const createElement = document.createElement.bind(document)
   document.createElement = (tag: string) => {
     const element = createElement(tag)
     if (tag === "select") Object.assign(element, { options: [] })
+    // Only the timer ring runs a Web Animation here.
+    if (tag === "circle") {
+      Object.assign(element, { animate: () => ({ cancel() {}, pause: pauseRing }) })
+    }
     Object.assign(element, {
       querySelector: () => null,
       getBoundingClientRect: () => ({
@@ -168,6 +174,7 @@ describe("SoloAnswers locks drop-pin and slot answers", () => {
     await flushAct(() => {
       root.render(<SoloAnswers quizzId="quiz" question={fillBlank} />)
     })
+    expect(pauseRing).not.toHaveBeenCalled()
     await lockAnswer(() => {
       const onChange = reactProps(byTestId("solo-slot-select-0"))?.onChange as
         | ((event: { target: { value: string } }) => void)
@@ -178,6 +185,7 @@ describe("SoloAnswers locks drop-pin and slot answers", () => {
     expect(submitAnswer).toHaveBeenCalledTimes(1)
     expect(reactProps(byTestId("solo-slot-submit"))?.disabled).toBe(true)
     expect(stopMusic).toHaveBeenCalled()
+    expect(pauseRing).toHaveBeenCalled()
 
     await flushAct(() => {
       const onClick = reactProps(byTestId("solo-slot-submit"))?.onClick as (() => void) | undefined

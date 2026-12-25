@@ -2,8 +2,10 @@ import type { ReactNode } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import {
+  button,
   cleanup,
   hasText,
+  perform,
   render,
   setupDom,
 } from "@razzoozle/web/features/quizz/components/__tests__/editorHarness"
@@ -12,13 +14,26 @@ import AlertDialog from "./AlertDialog"
 const contentProps = vi.hoisted(() => ({
   onCloseAutoFocus: undefined as ((event: Event) => void) | undefined,
 }))
+/** What Radix calls for the trigger, Escape, Cancel and Confirm. */
+const root = vi.hoisted(() => ({
+  onOpenChange: undefined as ((open: boolean) => void) | undefined,
+}))
 
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({ t: (key: string) => key }),
 }))
 
 vi.mock("@radix-ui/react-alert-dialog", () => ({
-  Root: ({ children }: { children?: ReactNode }) => <div>{children}</div>,
+  Root: ({
+    children,
+    onOpenChange,
+  }: {
+    children?: ReactNode
+    onOpenChange?: (open: boolean) => void
+  }) => {
+    root.onOpenChange = onOpenChange
+    return <div>{children}</div>
+  },
   Trigger: ({ children }: { children?: ReactNode }) => <>{children}</>,
   Portal: ({ children }: { children?: ReactNode }) => <>{children}</>,
   Overlay: () => null,
@@ -63,6 +78,39 @@ describe("AlertDialog while it fades out", () => {
 
     render(dialog("Quiz B"))
     expect(hasText("Delete Quiz B?")).toBe(true)
+  })
+
+  // Enter still reaches the focused button while the dialog fades out.
+  const confirmDisabled = () => button("common:confirm").disabled
+
+  it("locks the confirm button at once when its caller closes it", () => {
+    setupDom()
+    const dialog = (open: boolean) => (
+      <AlertDialog open={open} title="Delete" description="Sure?" onConfirm={() => {}} />
+    )
+    render(dialog(true))
+    expect(confirmDisabled()).toBe(false)
+    render(dialog(false))
+    expect(confirmDisabled()).toBe(true)
+  })
+
+  it("locks the confirm button at once when it opens and closes on its own", () => {
+    setupDom()
+    const onOpenChange = vi.fn()
+    render(
+      <AlertDialog
+        trigger={<button type="button">open</button>}
+        title="Delete"
+        description="Sure?"
+        onConfirm={() => {}}
+        onOpenChange={onOpenChange}
+      />,
+    )
+    perform(() => root.onOpenChange?.(true))
+    expect(confirmDisabled()).toBe(false)
+    perform(() => root.onOpenChange?.(false))
+    expect(confirmDisabled()).toBe(true)
+    expect(onOpenChange.mock.calls).toEqual([[true], [false]])
   })
 })
 

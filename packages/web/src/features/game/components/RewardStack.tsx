@@ -33,7 +33,7 @@ import {
 import { AnimatePresence, motion } from "motion/react"
 import { Coins, Flame, Star, Zap } from "lucide-react"
 import type { ReactNode } from "react"
-import { useCallback, useEffect, useMemo, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 
 interface RewardItem {
@@ -187,7 +187,13 @@ const RewardStack = ({
 
   const liveItems = items.filter((i) => !dismissed.has(i.id))
 
-  if (liveItems.length === 0 || !visible) return null
+  // The dismissals whose rows have finished sliding out. The list stays mounted
+  // until then, otherwise the last row would vanish without its exit.
+  const [left, setLeft] = useState(dismissed)
+  const dismissedRef = useRef(dismissed)
+  dismissedRef.current = dismissed
+
+  if (!visible || (liveItems.length === 0 && left === dismissed)) return null
 
   return (
     <>
@@ -208,7 +214,7 @@ const RewardStack = ({
         initial="hidden"
         animate="visible"
       >
-        <AnimatePresence>
+        <AnimatePresence onExitComplete={() => setLeft(dismissedRef.current)}>
           {liveItems.map((item) => (
             <RewardRow
               key={item.id}

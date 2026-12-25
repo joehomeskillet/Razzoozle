@@ -22,12 +22,11 @@ interface SoloShellProps {
   playerName: string
   totalPoints: number
   /**
-   * Key for the AnimatePresence transition around the content slot. Keyed on
-   * the question index (NOT the phase) so SoloAnswers stays mounted across the
-   * answering→result transition — remounting it would restart its countdown
-   * and answer-music lifecycle.
+   * Key for the AnimatePresence transition around the content slot. Question
+   * and answers are two screens; answering→result must keep its key, because
+   * remounting SoloAnswers would restart its countdown and answer music.
    */
-  phaseKey: number
+  phaseKey: React.Key
   // Optional action rendered in the bottom bar next to the score — e.g. the
   // result-phase "next question" button, so it is always reachable without
   // scrolling and never crowds the answer content.

@@ -19,9 +19,10 @@ vi.mock("motion/react", async (importOriginal) => {
   const actual = await importOriginal<typeof import("motion/react")>()
   const { createElement } = await import("react")
   const element = (tag: string) => ({
-    animate: _animate, exit: _exit, initial: _initial, layout: _layout,
+    animate, exit: _exit, initial: _initial, layout: _layout,
     transition: _transition, variants: _variants, ...props
-  }: Record<string, unknown>) => createElement(tag, props)
+  }: Record<string, unknown>) =>
+    createElement(tag, { ...props, "data-animate": JSON.stringify(animate) })
 
   return {
     ...actual,
@@ -155,6 +156,9 @@ it("reserves the banner's place from the start and flashes only the climber", as
   act(() => vi.advanceTimersByTime(800))
   expect(flash("Cy")).toBeDefined()
   expect(flash("Ada")).toBeUndefined()
+  // Chrome 100 has no color-mix(): a tinted class would paint the row solid there.
+  expect(flash("Cy")!.getAttribute("class")?.split(" ")).toContain("bg-rank-up")
+  expect(JSON.parse(flash("Cy")!.getAttribute("data-animate")!)).toEqual({ opacity: [0, 0.25, 0] })
 
   act(() => vi.advanceTimersByTime(600))
   expect(find(slot(), "role", "status")).toBeDefined()

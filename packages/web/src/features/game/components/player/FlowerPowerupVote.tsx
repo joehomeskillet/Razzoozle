@@ -281,7 +281,8 @@ export function FlowerPowerupVote({ mode, offer }: FlowerPowerupVoteProps) {
   const isOpen = isFlowerBattle && hasOffer && closedOfferId !== offer.id
   const expired = timeUp && !locked && !pending && !unconfirmed
   const isOver = locked || expired || unconfirmed
-  const cardsDisabled = pending || isOver
+  // A closed dialog keeps the focus while it fades out: no vote after Escape.
+  const cardsDisabled = !isOpen || pending || isOver
 
   // New offer opened: reset the vote UI and re-anchor the countdown ring.
   useEffect(() => {

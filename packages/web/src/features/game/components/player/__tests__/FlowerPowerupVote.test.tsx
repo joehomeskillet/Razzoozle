@@ -27,7 +27,8 @@ vi.mock("react-i18next", () => ({
 const { emitMock, ackHandlerRef, dialogRef, cardsElementRef } = vi.hoisted(() => ({
   emitMock: vi.fn(),
   ackHandlerRef: { current: null as ((_ack: PowerupVoteAck) => void) | null },
-  dialogRef: { onOpenChange: null as ((_open: boolean) => void) | null },
+  // `fading`: a closed dialog stays mounted, as during its fade-out.
+  dialogRef: { onOpenChange: null as ((_open: boolean) => void) | null, fading: false },
   // The Content mock stashes the <FlowerPowerupVoteCards …/> element so the
   // emit tests can drive the real component's onSelect/onSubmit handlers.
   cardsElementRef: {
@@ -70,7 +71,7 @@ vi.mock("@radix-ui/react-alert-dialog", () => ({
     children?: ReactNode
     onOpenChange: (_open: boolean) => void
   }) => {
-    if (!open) return null
+    if (!open && !dialogRef.fading) return null
     dialogRef.onOpenChange = onOpenChange
     return children
   },
@@ -436,6 +437,7 @@ describe("FlowerPowerupVote (Player Client) — live vote emit", () => {
   })
 
   afterEach(() => {
+    dialogRef.fading = false
     vi.useRealTimers()
     vi.unstubAllGlobals()
     vi.clearAllMocks()
@@ -486,6 +488,18 @@ describe("FlowerPowerupVote (Player Client) — live vote emit", () => {
 
     act(() => dialogRef.onOpenChange?.(false))
     expect(mounted.isOpen()).toBe(false)
+    expect(emitMock).not.toHaveBeenCalled()
+    mounted.unmount()
+  })
+
+  it("casts no vote while it fades out after Escape", () => {
+    dialogRef.fading = true
+    const mounted = mountVote()
+
+    act(() => mounted.cards().onSelect("sunbeam"))
+    act(() => dialogRef.onOpenChange?.(false))
+    expect(mounted.cards().cardsDisabled).toBe(true)
+    act(() => mounted.cards().onSubmit())
     expect(emitMock).not.toHaveBeenCalled()
     mounted.unmount()
   })

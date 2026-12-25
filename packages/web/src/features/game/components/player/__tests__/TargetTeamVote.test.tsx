@@ -446,6 +446,16 @@ describe("useTargetTeamVote (Player Client) — live vote emit", () => {
     vi.clearAllMocks()
   })
 
+  it("casts no vote while it fades out after Escape", () => {
+    const mounted = mountHook()
+
+    act(() => mounted.hook().selectTeam("red"))
+    act(() => mounted.hook().dismiss())
+    act(() => mounted.hook().submit())
+    expect(emitMock).not.toHaveBeenCalled()
+    mounted.unmount()
+  })
+
   it("emits exactly one SUBMIT_POWERUP_TARGET_VOTE with { gameId, targetTeamId, playerToken, clientMessageId }", () => {
     const mounted = mountHook()
 

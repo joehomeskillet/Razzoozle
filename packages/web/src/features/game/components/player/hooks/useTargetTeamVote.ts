@@ -188,8 +188,9 @@ export function useTargetTeamVote({
       return
     }
 
-    if (chipsDisabled) {
-      console.warn("[TargetTeamVote] Submit blocked: vote window expired or locked")
+    // A closed dialog keeps the focus while it fades out: no vote after Escape.
+    if (!isOpen || chipsDisabled) {
+      console.warn("[TargetTeamVote] Submit blocked: dialog closed, vote window expired or locked")
       return
     }
 

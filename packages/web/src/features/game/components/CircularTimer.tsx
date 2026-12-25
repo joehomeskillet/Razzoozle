@@ -8,6 +8,8 @@ interface Props {
   seconds: number
   /** The full duration in seconds, including any adjustments. */
   total: number
+  /** The countdown stands still: hold the ring where it is. */
+  paused?: boolean
   /** Size of the SVG square in pixels or as a CSS length. Defaults to 88 px. */
   size?: number | string
   /** Extra classes for the wrapping element (e.g. responsive sizing). */
@@ -52,7 +54,7 @@ const RESYNC_SECONDS = 0.5
  * Theme-agnostic: the foreground uses `var(--color-accent)` over a translucent
  * white track, so it reads correctly on the flat cream theme.
  */
-const CircularTimer = ({ seconds, total, size = 88, className }: Props) => {
+const CircularTimer = ({ seconds, total, paused = false, size = 88, className }: Props) => {
   const { t } = useTranslation()
   // Keep the countdown visible even if an updated tick arrives before the total.
   // Clamp the ring separately to keep its offset in range.
@@ -80,6 +82,12 @@ const CircularTimer = ({ seconds, total, size = 88, className }: Props) => {
   useEffect(() => {
     const now = performance.now()
     const sweep = sweepRef.current
+    if (paused && fraction > 0) {
+      sweep?.animation.pause()
+      // Never matches the time left, so the next run starts afresh.
+      if (sweep) sweep.endsAt = Infinity
+      return
+    }
     if (
       sweep &&
       !reduced &&
@@ -103,7 +111,7 @@ const CircularTimer = ({ seconds, total, size = 88, className }: Props) => {
       total: safeTotal,
       endsAt: now + duration,
     }
-  }, [safeSeconds, safeTotal, fraction, dashOffset, reduced])
+  }, [safeSeconds, safeTotal, fraction, dashOffset, reduced, paused])
 
   useEffect(
     () => () => {

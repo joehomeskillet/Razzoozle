@@ -215,7 +215,8 @@ const Medal = ({ rank }: { rank: number }) => {
 
 // ─── Achievement medal row (per podium block) ─────────────────────────────────
 // Carousel of player's achievements. When autoMode is on and player has >3 badges,
-// cycles through all achievements every 3 seconds. Otherwise shows first 3 static.
+// cycles through all achievements every 3 seconds. Otherwise, and under reduced
+// motion, shows first 3 static.
 // Skips ids absent from the static meta catalog.
 
 const PodiumMedals = ({
@@ -228,6 +229,7 @@ const PodiumMedals = ({
   isRevealed?: boolean
 }) => {
   const [carouselIndex, setCarouselIndex] = useState(0)
+  const { reduced } = useReveal()
 
   const shown = useMemo(
     () =>
@@ -244,7 +246,7 @@ const PodiumMedals = ({
 
   // Set up carousel auto-advance when autoMode is on and podium is revealed
   useEffect(() => {
-    if (!autoMode || shown.length <= 3 || !isRevealed) {
+    if (!autoMode || reduced || shown.length <= 3 || !isRevealed) {
       return
     }
 
@@ -253,7 +255,7 @@ const PodiumMedals = ({
     }, 3000) // Rotate every 3 seconds
 
     return () => clearInterval(interval)
-  }, [autoMode, shown.length, isRevealed])
+  }, [autoMode, reduced, shown.length, isRevealed])
 
   // Reset carousel when auto mode turns off
   useEffect(() => {
@@ -264,7 +266,7 @@ const PodiumMedals = ({
 
   // Determine which achievements to show (carousel or static)
   const displayed =
-    autoMode && shown.length > 3
+    autoMode && !reduced && shown.length > 3
       ? [
           shown[carouselIndex % shown.length],
           shown[(carouselIndex + 1) % shown.length],

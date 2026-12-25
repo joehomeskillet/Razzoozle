@@ -4,6 +4,14 @@ import { renderToStaticMarkup } from "react-dom/server"
 import type { ManagerStatusDataMap } from "@razzoozle/common/types/game/status"
 import type { DomElement } from "@razzoozle/web/experiences/shared/test-utils/dom-shim"
 import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
+import { ACHIEVEMENT_META } from "@razzoozle/web/features/game/utils/achievements"
+import {
+  cleanup,
+  findAll,
+  perform,
+  render as renderDom,
+  setupDom,
+} from "@razzoozle/web/features/quizz/components/__tests__/editorHarness"
 import { mount, resetHarness } from "@razzoozle/web/features/manager/components/configurations/testHarness"
 import Podium, {
   deriveApparitionFromElapsed,
@@ -51,6 +59,11 @@ vi.mock("@razzoozle/web/features/game/animation/presets", async (original) => ({
     pop: () => ({}),
     reduced: motionPref.reduced,
   }),
+}))
+
+// The real one needs a canvas and outlives the test.
+vi.mock("@razzoozle/web/experiences/shared/celebration/ConfettiAdapter", () => ({
+  dispatchCelebration: vi.fn(),
 }))
 
 vi.mock("use-sound", () => ({
@@ -108,6 +121,36 @@ describe("Podium standings toggle", () => {
     expect(wrapper.children[0]).toBe(podium)
     expect(podium.children[0]).toBe(heading)
     expect(heading.getAttribute("class")).not.toContain("anim-show")
+  })
+})
+
+describe("Podium badge carousel", () => {
+  afterEach(() => {
+    cleanup()
+    vi.useRealTimers()
+    motionPref.reduced = false
+  })
+
+  const badges = () =>
+    findAll((p) => p.role === "img" && p["aria-label"]).map((p) => p["aria-label"]).join()
+
+  it.each([
+    { reduced: false, moves: true },
+    { reduced: true, moves: false },
+  ])("moves on its own only with motion (reduced: $reduced)", ({ reduced, moves }) => {
+    vi.useFakeTimers()
+    setupDom()
+    motionPref.reduced = reduced
+    const achievements = Object.keys(ACHIEVEMENT_META).slice(0, 5)
+    renderDom(
+      <Podium
+        data={{ ...base, autoMode: true, top: [{ ...basePlayer("Alice", 300), achievements }] }}
+      />,
+    )
+    const before = badges()
+    expect(before).not.toBe("")
+    perform(() => void vi.advanceTimersByTime(3000))
+    expect(badges() !== before).toBe(moves)
   })
 })
 

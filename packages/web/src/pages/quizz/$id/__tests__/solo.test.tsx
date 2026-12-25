@@ -108,6 +108,10 @@ vi.mock("@razzoozle/web/features/game/components/solo/SoloFinishedScreen", () =>
   ),
 }))
 
+vi.mock("@razzoozle/web/features/game/components/solo/SoloShell", () => ({
+  default: ({ phaseKey }: { phaseKey: string }) => <main data-phase-key={phaseKey} />,
+}))
+
 vi.mock("@razzoozle/web/components/AlertDialog", () => ({
   default: ({
     open,
@@ -184,6 +188,29 @@ describe("soloDiscardTargetMatches", () => {
       soloDiscardTargetMatches(opened, { quizzId: "quiz-a", submissionId: "sub-b" }),
     ).toBe(false)
     expect(soloDiscardTargetMatches(null, opened)).toBe(false)
+  })
+})
+
+describe("SoloPlayPage screen changes", () => {
+  afterEach(() => {
+    mockStore.questions = []
+    mockStore.currentIndex = 0
+  })
+
+  it("changes the screen from question to answers, but not from answers to result", () => {
+    mockStore.questions = [{ question: "A?" }, { question: "B?" }]
+    const screen = (phase: SoloPhase, index = 0) => {
+      mockStore.phase = phase
+      mockStore.currentIndex = index
+      return /data-phase-key="([^"]+)"/.exec(renderToStaticMarkup(<SoloPlayPage />))?.[1]
+    }
+
+    expect(screen("answering")).toBeDefined()
+    expect(screen("answering")).not.toBe(screen("question"))
+    // A new key would restart the countdown and the answer music.
+    expect(screen("result")).toBe(screen("answering"))
+    expect(screen("question", 1)).not.toBe(screen("question"))
+    expect(screen("question", 1)).not.toBe(screen("result"))
   })
 })
 

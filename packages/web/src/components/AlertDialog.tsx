@@ -1,7 +1,7 @@
 import * as RadixAlertDialog from "@radix-ui/react-alert-dialog"
 import Button from "@razzoozle/web/components/Button"
 import clsx from "clsx"
-import { useRef, type ReactNode } from "react"
+import { useRef, useState, type ReactNode } from "react"
 import { useTranslation } from "react-i18next"
 
 interface Props {
@@ -32,20 +32,28 @@ const AlertDialog = ({
   description,
   confirmLabel,
   onConfirm,
-  open,
+  open: controlledOpen,
   onOpenChange,
   confirmDisabled,
   gameTheme = false,
   onCloseAutoFocus,
 }: Props) => {
   const { t } = useTranslation()
+  const [ownOpen, setOwnOpen] = useState(false)
+  const open = controlledOpen ?? ownOpen
   // Callers clear their target when they close the dialog: keep the last text
   // while it fades out.
   const shown = useRef({ title, description, confirmLabel })
-  if (open !== false) shown.current = { title, description, confirmLabel }
+  if (controlledOpen !== false) shown.current = { title, description, confirmLabel }
 
   return (
-    <RadixAlertDialog.Root open={open} onOpenChange={onOpenChange}>
+    <RadixAlertDialog.Root
+      open={open}
+      onOpenChange={(next) => {
+        setOwnOpen(next)
+        onOpenChange?.(next)
+      }}
+    >
       {trigger && (
         <RadixAlertDialog.Trigger asChild>{trigger}</RadixAlertDialog.Trigger>
       )}
@@ -86,7 +94,9 @@ const AlertDialog = ({
             </RadixAlertDialog.Cancel>
 
             <RadixAlertDialog.Action asChild>
-              <Button variant="danger" onClick={onConfirm} disabled={confirmDisabled}>
+              {/* The button keeps the focus during the fade-out: Enter must not
+                  confirm what Escape has just cancelled. */}
+              <Button variant="danger" onClick={onConfirm} disabled={confirmDisabled || !open}>
                 {shown.current.confirmLabel ?? t("common:confirm")}
               </Button>
             </RadixAlertDialog.Action>

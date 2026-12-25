@@ -1,5 +1,6 @@
 import {
   cleanup,
+  findAll,
   hasText,
   perform,
   render,
@@ -8,13 +9,24 @@ import {
 import type { ReactNode } from "react"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 
+const presence = vi.hoisted(() => ({ exitComplete: undefined as (() => void) | undefined }))
+
 vi.mock("motion/react", async () => {
   const { createElement } = await import("react")
-  const element = (tag: string) => ({ children }: { children?: ReactNode }) =>
-    createElement(tag, null, children)
+  const element = (tag: string) => ({ children, role }: { children?: ReactNode; role?: string }) =>
+    createElement(tag, { role }, children)
 
   return {
-    AnimatePresence: ({ children }: { children?: ReactNode }) => children,
+    AnimatePresence: ({
+      children,
+      onExitComplete,
+    }: {
+      children?: ReactNode
+      onExitComplete?: () => void
+    }) => {
+      presence.exitComplete = onExitComplete
+      return children
+    },
     motion: { ul: element("ul"), li: element("li"), span: element("span") },
     useReducedMotion: () => false,
   }
@@ -50,5 +62,25 @@ it("still times out the solo toast", () => {
   render(<RewardStack bonus achievementIds={[]} visible tone="toast" />)
   expect(hasText(BONUS)).toBe(true)
   perform(() => void vi.advanceTimersByTime(4000))
+  perform(() => presence.exitComplete?.())
   expect(hasText(BONUS)).toBe(false)
+})
+
+// Without its list the last row would vanish instead of sliding out.
+it("keeps the list until the last row has left", () => {
+  const lists = () => findAll((p) => p.role === "list").length
+  const dismiss = () =>
+    perform(() => findAll((p) => p["aria-label"] === "game:reward.dismiss")[0].onClick())
+
+  render(<RewardStack bonus firstCorrect achievementIds={[]} visible />)
+  dismiss()
+  perform(() => presence.exitComplete?.())
+  expect(lists()).toBe(1)
+
+  dismiss()
+  expect(findAll((p) => p["aria-label"] === "game:reward.dismiss")).toHaveLength(0)
+  expect(lists()).toBe(1)
+
+  perform(() => presence.exitComplete?.())
+  expect(lists()).toBe(0)
 })

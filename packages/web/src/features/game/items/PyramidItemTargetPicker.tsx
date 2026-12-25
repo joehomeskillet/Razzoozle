@@ -51,6 +51,8 @@ export function PyramidItemTargetPicker({
   const { t } = useTranslation()
 
   const handleSelect = (teamName: string) => {
+    // A closed picker keeps the focus while it fades out: Enter must not spend an item.
+    if (!isOpen) return
     onSelect(teamName)
     onClose()
   }
