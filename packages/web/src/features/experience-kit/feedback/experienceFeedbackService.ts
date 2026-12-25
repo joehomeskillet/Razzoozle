@@ -82,11 +82,13 @@ const lastFiredTime = new Map<ExperienceFeedbackCue, number>()
 const audioCache = new Map<SoundSlot, HTMLAudioElement | null>()
 
 // Track whether audio unlock gesture has been performed (to bypass autoplay policy).
+const activeClips = new Map<SoundSlot, () => void>()
 let audioUnlocked = false
 
 export interface FireFeedbackOptions {
   // Force bypass deduplication for this cue (useful for guaranteed feedback).
   bypassDedup?: boolean
+  volume?: number
 }
 
 export const fireFeedback = (cue: ExperienceFeedbackCue, opts?: FireFeedbackOptions) => {
@@ -98,7 +100,7 @@ export const fireFeedback = (cue: ExperienceFeedbackCue, opts?: FireFeedbackOpti
   // Deduplication: skip if same cue fired recently (unless bypassDedup).
   if (!opts?.bypassDedup) {
     const now = performance.now()
-    const last = lastFiredTime.get(cue) ?? 0
+    const last = lastFiredTime.get(cue) ?? -Infinity
     if (now - last < DEDUP_WINDOW_MS) {
       return
     }
@@ -108,14 +110,15 @@ export const fireFeedback = (cue: ExperienceFeedbackCue, opts?: FireFeedbackOpti
   const { soundSlot, haptic } = CUE_MAP[cue]
 
   // Fire audio (if not muted).
-  playAudio(soundSlot)
+  const stop = playAudio(soundSlot, opts?.volume)
 
   // Fire haptic (independently gated by haptics-enabled toggle).
   haptic()
+  return stop
 }
 
 // Perform audio unlock on first user gesture (click, keydown, etc.)
-// This bypasses the autoplay policy by preloading and playing silence.
+// Loading is silent. A browser may still require a gesture for playback.
 export const unlockAudio = () => {
   if (audioUnlocked) {
     return
@@ -128,14 +131,14 @@ export const unlockAudio = () => {
   const uniqueSlots = Array.from(new Set(slots))
 
   uniqueSlots.forEach((slot) => {
-    playAudio(slot)
+    playAudio(slot, 0.6, true)
   })
 }
 
 // Play audio from the sound slot. Falls back to SOUND_DEFAULTS if theme override
 // is absent or null. Respects the global mute toggle.
-const playAudio = (slot: SoundSlot) => {
-  if (useSoundStore.getState().muted) {
+export const playAudio = (slot: SoundSlot, volume = 0.6, preloadOnly = false) => {
+  if (typeof Audio === "undefined" || useSoundStore.getState().muted) {
     return
   }
 
@@ -166,15 +169,48 @@ const playAudio = (slot: SoundSlot) => {
   }
 
   // Play: reset time and fire, with error logging for diagnosis.
+  if (preloadOnly || (typeof document !== "undefined" && document.visibilityState === "hidden")) return
+  activeClips.get(slot)?.()
+  const clip = audio
+  const doc = globalThis.document
+  const detach = () => {
+    doc?.removeEventListener("visibilitychange", stop)
+    activeClips.delete(slot)
+    clip.onended = null
+  }
+  const stop = () => {
+    if (clip.onended !== detach) return
+    detach()
+    if (doc?.hidden || clip.paused || typeof requestAnimationFrame === "undefined") {
+      clip.pause()
+      return
+    }
+    const start = performance.now()
+    const fade = () => {
+      if (clip.onended !== null) return
+      const t = Math.min(1, (performance.now() - start) / 120)
+      clip.volume = volume * (1 - t)
+      if (t < 1) requestAnimationFrame(fade)
+      else clip.pause()
+    }
+    requestAnimationFrame(fade)
+  }
+  activeClips.set(slot, detach)
+  clip.onended = detach
+  doc?.addEventListener("visibilitychange", stop)
+  audio.volume = volume
   audio.currentTime = 0
   void audio.play().catch((err) => {
     // Log error for diagnosis (autoplay policy, 404, NotAllowedError, etc.)
+    if (clip.onended === detach) detach()
     console.warn(`[audio] play rejected for slot="${slot}"`, err?.name, err?.message)
   })
+  return stop
 }
 
 // Exported for testing: clear all dedup and audio state.
 export const __clearCache__ = () => {
+  for (const detach of activeClips.values()) detach()
   lastFiredTime.clear()
   audioCache.clear()
   audioUnlocked = false

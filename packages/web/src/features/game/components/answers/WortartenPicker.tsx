@@ -98,6 +98,8 @@ interface PosOptionGridProps {
   testIdPrefix: string
   isSolo: boolean
   onSelect: (tokenIndex: number, pos: string) => void
+  /** Set while the sheet fades out: Enter still reaches the focused option. */
+  disabled?: boolean
   /** Extra classes for layout (sheet grid vs popover wrap). */
   className?: string
   firstOptionRef?: RefObject<HTMLButtonElement | null>
@@ -109,6 +111,7 @@ function PosOptionGrid({
   testIdPrefix,
   isSolo,
   onSelect,
+  disabled = false,
   className,
   firstOptionRef,
 }: PosOptionGridProps) {
@@ -120,6 +123,7 @@ function PosOptionGrid({
           key={pos}
           ref={index === 0 ? firstOptionRef : undefined}
           type="button"
+          disabled={disabled}
           data-testid={`${testIdPrefix}wortarten-pos-${tokenIndex}-${pos}`}
           onClick={() => onSelect(tokenIndex, pos)}
           className={clsx(
@@ -160,6 +164,8 @@ function MobileBottomSheet({
 }: MobileSheetProps) {
   const { t } = useTranslation()
   const titleId = `${testIdPrefix}wortarten-sheet-title`
+  // Radix handles Escape and both focus moves (see Content): the sheet stays
+  // mounted while closed, so listeners of its own would never stop.
   const firstOptionRef = useRef<HTMLButtonElement>(null)
   const handleOpenAutoFocus = useCallback((event: Event) => {
     event.preventDefault()
@@ -181,7 +187,7 @@ function MobileBottomSheet({
       }}
     >
       <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-40 bg-black/40" />
+        <Dialog.Overlay className="data-[state=open]:animate-overlay-in data-[state=closed]:animate-overlay-out data-[state=closed]:pointer-events-none! fixed inset-0 z-40 bg-black/40" />
         <Dialog.Content
           aria-labelledby={titleId}
           aria-describedby={undefined}
@@ -192,7 +198,7 @@ function MobileBottomSheet({
           className={clsx(
             ANSWER_TILE_SURFACE,
             "fixed inset-x-0 bottom-0 z-50 rounded-t-2xl border-b-0 p-4 pb-[env(safe-area-inset-bottom,1rem)] shadow-[var(--shadow-flat)] outline-none",
-            "motion-reduce:transition-none",
+            "data-[state=open]:animate-sheet-in data-[state=closed]:animate-overlay-out data-[state=closed]:pointer-events-none!",
           )}
         >
           <div className="mb-3 flex items-center justify-between gap-2">
@@ -221,6 +227,7 @@ function MobileBottomSheet({
             testIdPrefix={testIdPrefix}
             isSolo={isSolo}
             onSelect={onSelect}
+            disabled={!open}
             firstOptionRef={firstOptionRef}
             className="grid grid-cols-2 gap-2 sm:grid-cols-3"
           />
@@ -283,7 +290,8 @@ function DesktopPopover({
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return
+      // A dialog above the popover has taken this Escape already.
+      if (event.key !== "Escape" || event.defaultPrevented) return
       event.preventDefault()
       event.stopPropagation?.()
       const anchor = anchorRef.current
@@ -396,12 +404,12 @@ export default function WortartenPicker({
 
   const handleSelectPos = useCallback(
     (tokenIndex: number, pos: string) => {
-      if (disabled) return
+      if (disabled || tokenIndex !== openTokenIndex) return
       const next = [...choices]
       next[tokenIndex] = pos
       onChange({ choices: next, openTokenIndex: null })
     },
-    [choices, disabled, onChange],
+    [choices, disabled, onChange, openTokenIndex],
   )
 
   // Every ACTIVE (non-disabled) token must have a choice before submit unlocks.
@@ -418,6 +426,9 @@ export default function WortartenPicker({
       ? tokenList[openTokenIndex]
       : undefined
   const pickerOpen = openTokenIndex != null && openToken !== undefined
+  // The sheet keeps its last word while it closes.
+  const sheetTokenRef = useRef(0)
+  if (pickerOpen) sheetTokenRef.current = openTokenIndex
 
   return (
     <div
@@ -500,9 +511,9 @@ export default function WortartenPicker({
 
       {prefersSheet ? (
         <MobileBottomSheet
-          open={pickerOpen && openTokenIndex != null}
-          tokenLabel={openToken ?? ""}
-          tokenIndex={openTokenIndex ?? 0}
+          open={pickerOpen}
+          tokenLabel={tokenList[sheetTokenRef.current] ?? ""}
+          tokenIndex={sheetTokenRef.current}
           posSet={posList}
           testIdPrefix={testIdPrefix}
           isSolo={isSolo}
@@ -511,8 +522,7 @@ export default function WortartenPicker({
           onSelect={handleSelectPos}
         />
       ) : (
-        pickerOpen &&
-        openTokenIndex != null && (
+        pickerOpen && (
           <DesktopPopover
             key={openTokenIndex}
             tokenIndex={openTokenIndex}

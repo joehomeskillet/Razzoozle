@@ -8,6 +8,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest"
 // The pure button-resilience tests below never touch these modules.
 
 const socketState = vi.hoisted(() => ({ isConnected: true }))
+const question = vi.hoisted(() => ({ current: 1, total: 2 }))
 
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({
@@ -61,7 +62,7 @@ vi.mock("@razzoozle/web/features/game/stores/manager", () => ({
 
 vi.mock("@razzoozle/web/features/game/stores/question", () => ({
   useQuestionStore: () => ({
-    questionStates: { current: 1, total: 2 },
+    questionStates: question,
     setQuestionStates: vi.fn(),
   }),
 }))
@@ -78,6 +79,10 @@ vi.mock("@razzoozle/web/features/game/utils/lowLatencyPref", () => ({
 
 vi.mock("@razzoozle/web/features/game/utils/firstCorrectSound", () => ({
   preloadFirstCorrectSound: vi.fn(),
+}))
+
+vi.mock("@razzoozle/web/features/game/utils/sfx", () => ({
+  usePodiumSoundPreload: vi.fn(),
 }))
 
 vi.mock("@razzoozle/web/components/Button", () => ({
@@ -123,6 +128,7 @@ vi.mock("./GameControlPanel", () => ({ default: () => null }))
 import { STATUS } from "@razzoozle/common/types/game/status"
 import { createDomDocument } from "@razzoozle/web/experiences/shared/test-utils/dom-shim"
 import { preloadFirstCorrectSound } from "@razzoozle/web/features/game/utils/firstCorrectSound"
+import { usePodiumSoundPreload } from "@razzoozle/web/features/game/utils/sfx"
 
 import GameWrapper from "./GameWrapper"
 
@@ -150,6 +156,24 @@ describe("GameWrapper champions sting", () => {
     show(STATUS.SELECT_ANSWER)
     expect(preloadFirstCorrectSound).toHaveBeenCalledTimes(1)
     act(() => root.unmount())
+  })
+})
+
+describe("GameWrapper podium sounds", () => {
+  afterEach(() => {
+    question.current = 1
+  })
+
+  it.each([
+    { current: 1, props: { manager: true }, loads: false, who: "host before the last question" },
+    { current: 2, props: { manager: true }, loads: true, who: "host on the last question" },
+    { current: 2, props: { manager: true, controls: false }, loads: true, who: "display on the last question" },
+    { current: 2, props: {}, loads: false, who: "phone on the last question" },
+    { current: 2, props: { manager: true, contentTransitionKey: "flowerBattle" }, loads: false, who: "experience host" },
+  ])("$who: loads ahead = $loads", ({ current, props, loads }) => {
+    question.current = current
+    renderToStaticMarkup(<GameWrapper statusName={STATUS.SHOW_QUESTION} {...props} />)
+    expect(usePodiumSoundPreload).toHaveBeenLastCalledWith(loads)
   })
 })
 

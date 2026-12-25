@@ -43,6 +43,7 @@ export interface FlowerGardenSceneProps {
   teams: FlowerBattleTeamState[]
   className?: string
   /** Optional explicit viewport override (tests). Defaults to a sane non-zero fallback. */
+  staticMode?: boolean
   viewport?: TeamSlotViewport
 }
 
@@ -89,6 +90,7 @@ export const FlowerGardenScene = ({
   teams,
   className = "",
   viewport,
+  staticMode = false,
 }: FlowerGardenSceneProps) => {
   // Per SDD §20.3: render ALL teams in a grid fallback for unexpected
   // counts. The cap-at-4 behaviour of WP-937 is replaced by the layout
@@ -191,11 +193,12 @@ export const FlowerGardenScene = ({
                         className="plant-stage flex min-h-0 w-full flex-1 items-end justify-center"
                       >
                         <FlowerPlant
+                          staticMode={staticMode}
                           variant={variantForTeam(seed, slot.index)}
                           teamColor={teamColorForIndex(slot.index)}
                           growthStage={team.growthStage}
                         />
-                        <FlowerPowerupEffects activeEffects={team.effects} />
+                        <FlowerPowerupEffects staticMode={staticMode} activeEffects={team.effects} />
                       </div>
                       <div
                         data-testid={`garden-plant-team-card-wrap-${slot.index}`}

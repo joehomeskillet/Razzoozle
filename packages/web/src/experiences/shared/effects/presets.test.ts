@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, vi } from "vitest"
 
 import { createSeededRandom } from "../random/createSeededRandom"
 import type { ExperienceEffectColorRole } from "../types/experience-effect"
@@ -21,6 +21,17 @@ import {
 import { DEFAULT_PARTICLE_CAPACITY } from "./ParticleEngine"
 
 describe("Particle Presets: Determinism", () => {
+  it("keeps each bubble radius stable between frames", () => {
+    const random = vi.fn(createSeededRandom(42))
+    const emission = bubbleTrail({ intensity: "normal", random })
+    const particle = { x: 0, y: 0, vx: 0, vy: 0, ageMs: 0, lifetimeMs: 0 }
+    emission.initialize(particle, random)
+    random.mockClear()
+    const context = { beginPath: vi.fn(), arc: vi.fn(), stroke: vi.fn() }
+    emission.render(particle, context as unknown as CanvasRenderingContext2D)
+    expect(random).not.toHaveBeenCalled()
+  })
+
   it("produces identical particle counts and trajectories for the same seed and intensity", () => {
     const preset = dustBurst
     const testIntensities: PresetIntensity[] = ["subtle", "normal", "strong"]

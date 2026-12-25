@@ -34,6 +34,8 @@ export interface QuestionStageProps {
    * On phones the media shares one row with the HUD to leave the height to the answers.
    */
   fitContent?: boolean
+  /** Question and media rise in. Only for the screen that shows them first. */
+  animateQuestion?: boolean
 }
 
 const PHONE_LINE_CHARS = 25
@@ -53,6 +55,7 @@ export function QuestionStage({
   actions,
   children,
   fitContent = false,
+  animateQuestion = false,
 }: QuestionStageProps): ReactNode {
   const audience = useGameAudience()
   const reveal = useReveal()
@@ -93,13 +96,13 @@ export function QuestionStage({
           ? `contents [@media(height<40rem)]:grid [@media(height<40rem)]:items-start [@media(height<40rem)]:gap-(--game-space-2)
              [@media(height<40rem)]:max-sm:grid-cols-stage-media-low [@media(height<40rem)]:sm:grid-cols-stage-media-landscape`
           : "contents"}>
-      {/* Question + optional media — reveal container animates on question change */}
+      {/* Question + optional media. The player has already read the question when the
+          answers open, so it only animates where `animateQuestion` is set. */}
       <motion.div
         key={`question-reveal-${question}`}
         variants={reveal.container()}
-        initial="hidden"
+        initial={animateQuestion ? "hidden" : false}
         animate="visible"
-        transition={reveal.spring}
         className={`mx-auto inline-flex w-full max-w-7xl flex-1 flex-col items-center gap-(--game-space-5) lg:max-w-[85vw] ${
           !fitContent
             ? `min-h-0 justify-center ${lowSharedRow
@@ -115,6 +118,7 @@ export function QuestionStage({
       >
         <motion.h2
           variants={reveal.item()}
+          transition={reveal.spring}
           data-testid="question-text"
           className={`text-center text-[color:var(--game-fg)] ${headingClass}`}
         >
@@ -124,6 +128,7 @@ export function QuestionStage({
         {media && (
           <motion.div
             variants={reveal.item()}
+            transition={reveal.spring}
             className={fitContent
               ? clsx(
                   "relative w-full",

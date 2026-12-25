@@ -18,6 +18,8 @@
 // renderToStaticMarkup + module mocks (vitest node env), mirrors the
 // established pattern in party/__tests__/$gameId.test.tsx. No jsdom.
 
+import { MotionConfigContext } from "motion/react"
+import { useContext, type ComponentType } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it, vi } from "vitest"
 
@@ -26,7 +28,7 @@ let loaded = true
 
 vi.mock("@tanstack/react-router", () => ({
   createRootRoute: (opts: unknown) => opts,
-  Outlet: () => null,
+  Outlet: () => <i data-motion={useContext(MotionConfigContext).reducedMotion} />,
   useRouterState: () => mockPathname,
 }))
 
@@ -38,7 +40,18 @@ vi.mock("@razzoozle/web/features/theme/store", () => ({
   }),
 }))
 
-const { ThemedBackdrop } = await import("../__root")
+vi.mock("@razzoozle/web/features/game/contexts/socket-context", () => ({
+  SocketProvider: ({ children }: { children: React.ReactNode }) => children,
+  useEvent: () => {},
+  useSocket: () => ({ isConnected: true, connect: vi.fn() }),
+}))
+
+const { Route, ThemedBackdrop } = await import("../__root")
+
+it("lets every page follow the system's reduced-motion setting", () => {
+  const { component: Root } = Route as unknown as { component: ComponentType }
+  expect(renderToStaticMarkup(<Root />)).toContain('data-motion="user"')
+})
 
 describe("ThemedBackdrop route wiring", () => {
   it.each(["/manager/config", "/manager/config/media", "/manager/quizz/new", "/manager/template/1"])(

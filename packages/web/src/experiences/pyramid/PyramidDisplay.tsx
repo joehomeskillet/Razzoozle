@@ -20,6 +20,7 @@ import type {
   ExperienceTransition,
   PyramidBackground,
   PyramidTeamState,
+  PyramidItemSpawn,
 } from "@razzoozle/common/types/game/experience"
 
 import {
@@ -58,6 +59,7 @@ const DEFAULT_PYRAMID_BACKGROUND: PyramidBackground = {
  */
 export interface PyramidSceneSnapshot {
   teamSteps: PyramidTeamState[]
+  itemSpawns?: PyramidItemSpawn[]
   stepCount: number
   background: PyramidBackground
   phase?: string
@@ -77,6 +79,7 @@ function createAdaptedScene(
     updateSnapshot(contractSnapshot: PyramidSceneSnapshot) {
       const internalSnapshot: PyramidSceneInternalSnapshot = {
         teamSteps: contractSnapshot.teamSteps,
+        itemSpawns: contractSnapshot.itemSpawns,
         stepCount: contractSnapshot.stepCount,
         background: contractSnapshot.background,
         phase: contractSnapshot.phase,
@@ -165,8 +168,8 @@ export function PyramidDisplay({ data, quality, onSceneReady, onFinaleShown }: P
   useSceneAmbient("/sounds/ambient/pyramid-ambient.mp3")
 
   const snapshot = useMemo<PyramidSceneSnapshot>(
-    () => ({ teamSteps, stepCount, background, phase: data.phase }),
-    [teamSteps, stepCount, background, data.phase],
+    () => ({ teamSteps, stepCount, background, itemSpawns: climb?.itemSpawns, phase: data.phase }),
+    [teamSteps, stepCount, background, climb?.itemSpawns, data.phase],
   )
 
   const fallback = (

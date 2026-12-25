@@ -7,6 +7,8 @@
  * handsets that report 2 GB of memory or less. Callers (Result / Podium) pass
  * their `useReducedMotion()` value (or `reveal.reduced`) straight through.
  */
+import type { CssTokenName } from "@razzoozle/common/theme-tokens"
+import { resolveThemeTokenColor } from "@razzoozle/web/experiences/_core/color"
 import {
   ACHIEVEMENT_META,
   highestTier,
@@ -26,12 +28,13 @@ const CONFETTI_Z_INDEX = 40
  * `confetti()` call path — diamant being the only tier that fires a two-sided
  * stream rather than a single center salvo.
  */
-const TIER_COLORS: Record<string, string[]> = {
-  bronze: ["#d97706", "#f59e0b", "#fcd34d"],
-  silver: ["#94a3b8", "#cbd5e1", "#e2e8f0"],
-  gold: ["#eab308", "#facc15", "#fef08a"],
-  diamant: ["#22d3ee", "#a855f7", "#ec4899", "#f0f", "#0ff"],
+const TIER_COLORS: Record<string, CssTokenName[]> = {
+  bronze: ["--tier-bronze", "--team-yellow", "--tier-gold"],
+  silver: ["--tier-silver", "--ink-muted", "--ink"],
+  gold: ["--tier-gold", "--team-yellow", "--tier-bronze"],
+  diamant: ["--tier-diamant", "--team-blue", "--color-primary", "--color-accent"],
 }
+let stopBurst: (() => void) | undefined
 
 /**
  * Reduced-motion / low-memory guard. Returns `true` when no confetti should
@@ -40,9 +43,10 @@ const TIER_COLORS: Record<string, string[]> = {
  * explicit value of 2 GB or less takes the reduced-motion path.
  */
 function shouldSkipBurst(reduced: boolean): boolean {
-  if (reduced) return true
-  if (typeof navigator === "undefined") return false
-  const memory = (navigator as Navigator & { deviceMemory?: number }).deviceMemory
+  if (reduced || globalThis.document?.hidden || globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches) {
+    return true
+  }
+  const memory = (globalThis.navigator as (Navigator & { deviceMemory?: number }) | undefined)?.deviceMemory
   return typeof memory === "number" && memory <= 2
 }
 
@@ -51,12 +55,39 @@ function shouldSkipBurst(reduced: boolean): boolean {
  * library manage a full-window canvas (isLibCanvas); types require an element
  * so we cast null. zIndex is applied per call-site options.
  */
-async function createWorkerConfetti() {
+async function createWorkerConfetti(signal?: AbortSignal) {
   const confetti = await loadConfetti()
+  if (signal?.aborted || shouldSkipBurst(false)) return
+  stopBurst?.()
+  const media = globalThis.matchMedia?.("(prefers-reduced-motion: reduce)")
+  const doc = globalThis.document
+  const low = (globalThis.navigator?.hardwareConcurrency ?? 8) <= 4 ||
+    Boolean(globalThis.matchMedia?.("(pointer: coarse)").matches)
   // Library accepts null → auto-managed canvas; types only list HTMLCanvasElement.
-  return confetti.create(null as unknown as HTMLCanvasElement, {
+  const fire = confetti.create(null as unknown as HTMLCanvasElement, {
     useWorker: true,
   })
+  const stop = () => {
+    clearTimeout(timer)
+    signal?.removeEventListener("abort", stop)
+    doc?.removeEventListener("visibilitychange", stop)
+    media?.removeEventListener?.("change", stop)
+    stopBurst = undefined
+    if ("reset" in fire && typeof fire.reset === "function") fire.reset()
+  }
+  stopBurst = stop
+  const timer = setTimeout(stop, 2000)
+  signal?.addEventListener("abort", stop)
+  doc?.addEventListener("visibilitychange", stop)
+  media?.addEventListener?.("change", stop)
+  return (options: Parameters<typeof fire>[0], lowCount?: number) => {
+    if (stopBurst !== stop || (low && lowCount === 0)) return
+    return fire(low ? {
+      ...options,
+      particleCount: lowCount ?? Math.round((options?.particleCount ?? 50) * 0.4),
+      ticks: 120,
+    } : options)
+  }
 }
 
 /**
@@ -66,6 +97,7 @@ async function createWorkerConfetti() {
 export async function fireTierConfetti(
   achievementIds: string[],
   reduced: boolean,
+  signal?: AbortSignal,
 ): Promise<void> {
   if (shouldSkipBurst(reduced) || achievementIds.length === 0) return
 
@@ -76,8 +108,14 @@ export async function fireTierConfetti(
   const top = highestTier(tiers)
   if (!top) return
 
-  const colors = TIER_COLORS[top] ?? []
-  const fire = await createWorkerConfetti()
+  let colors: string[] | undefined
+  try {
+    colors = TIER_COLORS[top]?.map((token) => "#" + resolveThemeTokenColor(token).toString(16).padStart(6, "0"))
+  } catch {
+    // Use the library palette if the theme has not loaded yet.
+  }
+  const fire = await createWorkerConfetti(signal)
+  if (!fire) return
 
   if (top === "diamant") {
     // Two-sided stream
@@ -112,10 +150,12 @@ export async function fireTierConfetti(
 export async function fireCenterSalvo(
   reduced: boolean,
   colors?: string[],
+  signal?: AbortSignal,
 ): Promise<void> {
   if (shouldSkipBurst(reduced)) return
 
-  const fire = await createWorkerConfetti()
+  const fire = await createWorkerConfetti(signal)
+  if (!fire) return
   void fire({
     particleCount: 45,
     spread: 70,
@@ -144,11 +184,12 @@ export async function fireCenterSalvo(
  */
 export async function fireFullScreenBurst(
   reduced: boolean,
-  options?: { colors?: string[]; zIndex?: number },
+  options?: { colors?: string[]; zIndex?: number; signal?: AbortSignal },
 ): Promise<void> {
   if (shouldSkipBurst(reduced)) return
 
-  const fire = await createWorkerConfetti()
+  const fire = await createWorkerConfetti(options?.signal)
+  if (!fire) return
   const zIdx = options?.zIndex ?? CONFETTI_Z_INDEX
 
   // Heavy particles: large, fast-falling (high gravity), linger via slow decay
@@ -164,7 +205,7 @@ export async function fireFullScreenBurst(
     colors: options?.colors,
     zIndex: zIdx,
     disableForReducedMotion: true,
-  })
+  }, 32)
 
   // Medium particles: balanced physics (reference baseline)
   void fire({
@@ -179,7 +220,7 @@ export async function fireFullScreenBurst(
     colors: options?.colors,
     zIndex: zIdx,
     disableForReducedMotion: true,
-  })
+  }, 48)
 
   // Light particles: small, slow-falling (low gravity), fast decay (flutter effect)
   void fire({
@@ -195,5 +236,5 @@ export async function fireFullScreenBurst(
     colors: options?.colors,
     zIndex: zIdx,
     disableForReducedMotion: true,
-  })
+  }, 0)
 }

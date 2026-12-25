@@ -77,6 +77,14 @@ test("classic finale shows the podium, readable results and exit confirmation", 
   page: host,
   browser,
 }, testInfo) => {
+  // Everything the host sends, over either transport.
+  const sent: string[] = []
+  host.on("websocket", (socket) =>
+    socket.on("framesent", ({ payload }) => sent.push(String(payload))),
+  )
+  host.on("request", (request) => {
+    if (request.method() === "POST") sent.push(request.postData() ?? "")
+  })
   const game = await openLiveGame(host, { questions, endScreen: "full" })
   try {
     const beamer = await openBeamer(browser, game)
@@ -172,6 +180,36 @@ test("classic finale shows the podium, readable results and exit confirmation", 
           .getByRole("button", { name: "Abbrechen", exact: true })
           .click()
       }
+    })
+
+    await test.step("Enter right after Escape does not end the game", async () => {
+      // Keeps the closing dialog on screen, so Enter always lands in its fade-out.
+      const slowFade = await host.addStyleTag({
+        content:
+          '[role="alertdialog"][data-state="closed"] { animation-duration: 2s !important; }',
+      })
+      await host.getByRole("button", { name: "Beenden", exact: true }).click()
+      const dialog = host.locator('[role="alertdialog"]')
+      const confirm = dialog.getByText("Beenden", { exact: true })
+      await confirm.focus()
+      await expect(confirm).toBeFocused()
+      await host.keyboard.press("Escape")
+      await host.keyboard.press("Enter")
+      await expect(dialog, "Enter came during the fade-out").toHaveAttribute(
+        "data-state",
+        "closed",
+      )
+      await expect(dialog).toHaveCount(0)
+      await slowFade.evaluate((style) => (style as Element).remove())
+
+      expect(sent.join("\n"), "The host's messages are recorded").toContain(
+        '"manager:',
+      )
+      expect(
+        sent.filter((message) => /"manager:(?:leave|endGame)"/.test(message)),
+        "The host sends nothing that ends the game",
+      ).toEqual([])
+      await expect(podium).toBeVisible()
     })
 
     await test.step("P14: Gesamtrangliste lists rank, name and points instead of JSON", async () => {

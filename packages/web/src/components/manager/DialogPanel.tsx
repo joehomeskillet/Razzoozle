@@ -2,7 +2,7 @@ import * as Dialog from "@radix-ui/react-dialog"
 import { Portal, Overlay } from "@radix-ui/react-dialog"
 import clsx from "clsx"
 import { X, type LucideIcon } from "lucide-react"
-import type { ReactNode } from "react"
+import type { ReactNode, SyntheticEvent } from "react"
 import { useTranslation } from "react-i18next"
 
 export interface DialogPanelProps {
@@ -73,6 +73,14 @@ const DialogPanel = ({
   footer,
 }: DialogPanelProps) => {
   const { t } = useTranslation()
+  // The focus stays inside during the fade-out: Enter must not run what Escape
+  // has just cancelled.
+  const swallowWhenClosed = open
+    ? undefined
+    : (event: SyntheticEvent) => {
+        event.preventDefault()
+        event.stopPropagation()
+      }
 
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
@@ -81,6 +89,8 @@ const DialogPanel = ({
         <Dialog.Content
           aria-describedby={undefined}
           aria-labelledby={titleId}
+          onClickCapture={swallowWhenClosed}
+          onKeyDownCapture={swallowWhenClosed}
           onOpenAutoFocus={
             contentId
               ? (event) => {

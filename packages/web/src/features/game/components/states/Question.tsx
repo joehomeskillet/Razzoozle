@@ -59,6 +59,7 @@ const Question = ({
     <QuestionStage
       question={question}
       media={mediaNode}
+      animateQuestion
       hud={
         <CircularTimer
           seconds={remaining}

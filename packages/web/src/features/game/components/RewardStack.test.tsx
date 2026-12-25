@@ -1,0 +1,93 @@
+import {
+  cleanup,
+  findAll,
+  hasText,
+  perform,
+  render,
+  setupDom,
+} from "@razzoozle/web/features/quizz/components/__tests__/editorHarness"
+import type { ReactNode } from "react"
+import { afterEach, beforeEach, expect, it, vi } from "vitest"
+
+const presence = vi.hoisted(() => ({ exitComplete: undefined as (() => void) | undefined }))
+
+vi.mock("motion/react", async () => {
+  const { createElement } = await import("react")
+  const element = (tag: string) => ({ children, role }: { children?: ReactNode; role?: string }) =>
+    createElement(tag, { role }, children)
+
+  return {
+    AnimatePresence: ({
+      children,
+      onExitComplete,
+    }: {
+      children?: ReactNode
+      onExitComplete?: () => void
+    }) => {
+      presence.exitComplete = onExitComplete
+      return children
+    },
+    motion: { ul: element("ul"), li: element("li"), span: element("span") },
+    useReducedMotion: () => false,
+  }
+})
+
+vi.mock("react-i18next", () => ({
+  useTranslation: () => ({ t: (key: string) => key }),
+}))
+
+import RewardStack from "./RewardStack"
+
+const BONUS = "game:streak.bonus"
+
+beforeEach(() => {
+  vi.useFakeTimers()
+  setupDom()
+  vi.stubGlobal("fetch", vi.fn(() => new Promise(() => {})))
+})
+
+afterEach(() => {
+  cleanup()
+  vi.useRealTimers()
+})
+
+// A row that leaves on its own moves the answer the player is reading.
+it("keeps the rewards on the result screen", () => {
+  render(<RewardStack bonus achievementIds={[]} visible />)
+  perform(() => void vi.advanceTimersByTime(60_000))
+  expect(hasText(BONUS)).toBe(true)
+})
+
+// A phone has no hover to reveal it.
+it("shows the dismiss button wherever there is no hover", () => {
+  render(<RewardStack bonus achievementIds={[]} visible />)
+  const [dismiss] = findAll((p) => p["aria-label"] === "game:reward.dismiss")
+  expect(dismiss.className.split(" ")).toContain("[@media(hover:none)]:opacity-100")
+})
+
+it("still times out the solo toast", () => {
+  render(<RewardStack bonus achievementIds={[]} visible tone="toast" />)
+  expect(hasText(BONUS)).toBe(true)
+  perform(() => void vi.advanceTimersByTime(4000))
+  perform(() => presence.exitComplete?.())
+  expect(hasText(BONUS)).toBe(false)
+})
+
+// Without its list the last row would vanish instead of sliding out.
+it("keeps the list until the last row has left", () => {
+  const lists = () => findAll((p) => p.role === "list").length
+  const dismiss = () =>
+    perform(() => findAll((p) => p["aria-label"] === "game:reward.dismiss")[0].onClick())
+
+  render(<RewardStack bonus firstCorrect achievementIds={[]} visible />)
+  dismiss()
+  perform(() => presence.exitComplete?.())
+  expect(lists()).toBe(1)
+
+  dismiss()
+  expect(findAll((p) => p["aria-label"] === "game:reward.dismiss")).toHaveLength(0)
+  expect(lists()).toBe(1)
+
+  perform(() => presence.exitComplete?.())
+  expect(lists()).toBe(0)
+})

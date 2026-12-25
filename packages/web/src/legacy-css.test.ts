@@ -1,6 +1,14 @@
 import { readFileSync } from "node:fs"
 import { expect, it } from "vitest"
 
+it("gives the round banner a plain colour before the color-mix() gradient", () => {
+  const css = readFileSync(new URL("index.css", import.meta.url), "utf8")
+  const gradient = css.indexOf("@supports (color: color-mix(in srgb, black, white)) {\n  .tier-banner")
+  const plain = css.indexOf(".tier-banner { background-color: var(--banner); }")
+  expect(plain).toBeGreaterThan(-1)
+  expect(gradient).toBeGreaterThan(plain)
+})
+
 it.each([
   ["index.css", ":root"],
   ["features/manager/components/console/tokens.css", "\\.console-shell"],

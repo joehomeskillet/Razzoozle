@@ -34,6 +34,15 @@ const SimControl = () => {
       setOpen(false)
     },
   })
+  // Tabbing on to another control closes it too; the focus stays there.
+  useOnClickOutside({
+    ref: panelRef,
+    handler: () => {
+      restoreFocusRef.current = false
+      setOpen(false)
+    },
+    eventType: "focusin",
+  })
 
   useEffect(() => {
     if (open) {

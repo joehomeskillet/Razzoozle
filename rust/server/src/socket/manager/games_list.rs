@@ -164,7 +164,7 @@ fn register_end_game(socket: &SocketRef, ctx: HandlerCtx) {
                 if !owns_game {
                     warn!(
                         "END_GAME denied: not game host (game={}, client_id={})",
-                        game_id, ctx.client_id
+                        game_id, crate::http::logs::log_device_ref(&ctx.client_id)
                     );
                     return;
                 }
@@ -215,7 +215,7 @@ fn register_leave(socket: &SocketRef, ctx: HandlerCtx) {
                 if !owns_game {
                     warn!(
                         "LEAVE denied: not game host (game={}, client_id={})",
-                        game_id, ctx.client_id
+                        game_id, crate::http::logs::log_device_ref(&ctx.client_id)
                     );
                     return;
                 }
@@ -225,7 +225,7 @@ fn register_leave(socket: &SocketRef, ctx: HandlerCtx) {
                         if action == LeaveAction::EndNow {
                             info!(
                                 "LEAVE on finished game: ending immediately (game={}, client_id={})",
-                                game_id, ctx.client_id
+                                game_id, crate::http::logs::log_device_ref(&ctx.client_id)
                             );
                         }
                         remove_game_and_reset(&ctx.registry, &ctx.io, &game_id).await;
