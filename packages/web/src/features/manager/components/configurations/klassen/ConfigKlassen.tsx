@@ -29,7 +29,8 @@ const todayIso = new Date().toISOString().slice(0, 10)
 const BULK_TIMEOUT_MS = 8_000
 
 // A lost session leads to the login and back here. The name of a class that was
-// not created yet waits in this tab, one per account.
+// not created yet waits in this tab, one per account, until the class exists or
+// the host cancels.
 const classDraftKey = () =>
   `razzoozle_class_draft:${useManagerStore.getState().username}`
 
@@ -155,16 +156,20 @@ const ConfigKlassen = () => {
   const [editStudentLastName, setEditStudentLastName] = useState("")
   const [editStudentBirthdate, setEditStudentBirthdate] = useState("")
 
-  useEffect(() => storeClassDraft(""), [])
-
   useEvent(EVENTS.MANAGER.UNAUTHORIZED, () => storeClassDraft(createName))
 
   useEvent(EVENTS.CLASS.CREATE_SUCCESS, ({ name }) => {
-    setCreateName((current) => (current === name ? "" : current))
+    // A name typed since then is not created yet.
+    if (createName !== name) return
+    setCreateName("")
+    storeClassDraft("")
   })
 
   const handleCreateDialogChange = (open: boolean) => {
-    if (!open) setCreateName("")
+    if (!open) {
+      setCreateName("")
+      storeClassDraft("")
+    }
     setIsCreateDialogOpen(open)
   }
 

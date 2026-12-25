@@ -14,6 +14,7 @@ import {
   type AnyRoute,
 } from "@tanstack/react-router"
 import { act, type ReactNode } from "react"
+import toast from "react-hot-toast"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 
 vi.mock("@razzoozle/web/features/game/contexts/socket-context", async () =>
@@ -137,6 +138,46 @@ it("keeps the class name for its account when another one signs in first", async
   await settle()
   await signIn("anna")
   expect(classNameInput()?.value).toBe("7b")
+})
+
+/** Reloading the page mounts everything anew; the tab keeps its storage. */
+const reload = async () => {
+  render(null)
+  await open("/manager/config/classes")
+}
+
+it("keeps the restored class name over a reload until the class exists", async () => {
+  await loseSessionWhileCreating("7b")
+  await signIn("anna")
+  await reload()
+  expect(classNameInput()?.value).toBe("7b")
+
+  type(classNameInput(), "7c")
+  submitForm()
+  fire(EVENTS.CLASS.CREATE_SUCCESS, { id: 1, name: "7c" })
+  await reload()
+  expect(classNameInput()).toBeUndefined()
+})
+
+it("forgets the restored class name when the host cancels", async () => {
+  await loseSessionWhileCreating("7b")
+  await signIn("anna")
+  click(button("common:cancel"))
+  await reload()
+  expect(classNameInput()).toBeUndefined()
+})
+
+it("says why a login is refused while every session leads a game", async () => {
+  useManagerStore.setState({ token: null, username: null, role: null })
+  const path = await open("/manager")
+  vi.stubGlobal("fetch", async () => ({ ok: false, status: 409 }))
+  type(input("manager-username"), "anna")
+  type(input("manager-password"), "secret")
+  await act(async () => find((props) => !!props.onSubmit).onSubmit({ preventDefault: () => {} }))
+
+  expect(toast.error).toHaveBeenCalledExactlyOnceWith("manager:auth.sessionsFull")
+  expect(useManagerStore.getState().token).toBeNull()
+  expect(path()).toBe("/manager")
 })
 
 it("forgets the class name once the class exists", async () => {
