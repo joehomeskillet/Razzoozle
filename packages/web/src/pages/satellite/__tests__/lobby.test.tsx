@@ -8,6 +8,7 @@ import {
 } from "@razzoozle/web/experiences/shared/test-utils/dom-shim"
 import Room from "@razzoozle/web/features/game/components/states/Room"
 import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
+import { useSoundStore } from "@razzoozle/web/features/game/stores/sound"
 import type { ReactElement, ReactNode } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
@@ -145,6 +146,7 @@ describe("satellite lobby", () => {
       "window",
       Object.assign(doc.defaultView, {
         location: { hash: "", origin: "https://quiz.test", replace: vi.fn() },
+        sessionStorage: { getItem: () => null },
       }),
     )
     vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true)
@@ -173,6 +175,14 @@ describe("satellite lobby", () => {
     expect(textOf(container)).toContain("123456")
     expect(textOf(container)).toContain("Ada")
     expect(countHostButtons(container)).toBe(0)
+  })
+
+  it("follows the host's sound switch", async () => {
+    await render(<SatelliteManagerPage />)
+    await receive(EVENTS.DISPLAY.MUTED, { muted: true })
+    expect(useSoundStore.getState().muted).toBe(true)
+    await receive(EVENTS.DISPLAY.MUTED, { muted: false })
+    expect(useSoundStore.getState().muted).toBe(false)
   })
 
   it("shows the paired beamer lobby without team or roster actions", async () => {

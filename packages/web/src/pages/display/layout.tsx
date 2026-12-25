@@ -1,4 +1,8 @@
+import { EVENTS } from "@razzoozle/common/constants"
+import { useEvent } from "@razzoozle/web/features/game/contexts/socket-context"
+import { useDisplayTypeScale } from "@razzoozle/web/features/game/hooks/useDisplayTypeScale"
 import { useWakeLock } from "@razzoozle/web/features/game/hooks/useWakeLock"
+import { useSoundStore } from "@razzoozle/web/features/game/stores/sound"
 import { createFileRoute, Outlet } from "@tanstack/react-router"
 import { useEffect } from "react"
 
@@ -22,6 +26,13 @@ import { useEffect } from "react"
 const DisplayLayout = () => {
   // Pairing has no game status. The beamer stays awake for the whole /display tree.
   useWakeLock(true)
+  useDisplayTypeScale()
+
+  // The display has no controls of its own: the host's sound switch counts. It is
+  // not stored, this browser may be used for something else afterwards.
+  useEvent(EVENTS.DISPLAY.MUTED, ({ muted }) => {
+    useSoundStore.setState({ muted })
+  })
 
   // Lock the document into a fixed, non-scrolling, overscroll-free viewport for
   // the whole time a display route is mounted. Restored on unmount so normal

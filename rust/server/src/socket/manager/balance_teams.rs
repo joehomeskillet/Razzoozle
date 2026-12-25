@@ -1,6 +1,6 @@
 //! manager:balanceTeams — host rebalance of lobby teams (WP #952).
 //!
-//! Pure helpers (`smallest_team`, `plan_balance`) are unit-tested here and reused
+//! Pure helpers (`smallest_team`, `plan_balance`, …) are unit-tested here and reused
 //! by player login / selectTeam for auto-assignment.
 
 use super::super::HandlerCtx;
@@ -28,17 +28,39 @@ pub(crate) fn team_counts(players: &[(bool, Option<&str>)]) -> [usize; 4] {
     counts
 }
 
+/// First of `teams` (TEAMS indices) with the fewest players.
+fn smallest_of(teams: &[usize], counts: &[usize; 4]) -> usize {
+    let mut best = teams[0];
+    for &team in teams {
+        if counts[team] < counts[best] {
+            best = team;
+        }
+    }
+    best
+}
+
+/// The teams (TEAMS indices) that take players: those in use. With fewer than
+/// two of them there is no contest yet, so all four are open.
+fn open_teams(counts: &[usize; 4]) -> Vec<usize> {
+    let used: Vec<usize> = (0..TEAMS.len()).filter(|&i| counts[i] > 0).collect();
+    if used.len() < 2 {
+        (0..TEAMS.len()).collect()
+    } else {
+        used
+    }
+}
+
 /// Smallest TEAMS entry by connected-player count. Empty (0) counts as smallest.
 /// Tie-break: TEAMS order (red → blue → green → yellow).
 pub(crate) fn smallest_team(players: &[(bool, Option<&str>)]) -> &'static str {
+    TEAMS[smallest_of(&[0, 1, 2, 3], &team_counts(players))]
+}
+
+/// Team for a player who joins a running game: the smallest one in use, so that
+/// nobody plays alone in a team the game started without.
+pub(crate) fn smallest_team_in_use(players: &[(bool, Option<&str>)]) -> &'static str {
     let counts = team_counts(players);
-    let mut best = 0usize;
-    for i in 1..TEAMS.len() {
-        if counts[i] < counts[best] {
-            best = i;
-        }
-    }
-    TEAMS[best]
+    TEAMS[smallest_of(&open_teams(&counts), &counts)]
 }
 
 /// Numeric-aware player-id order (numeric ids by value; else lexicographic).
@@ -49,51 +71,63 @@ fn cmp_player_id(a: &str, b: &str) -> std::cmp::Ordering {
     }
 }
 
-/// Plan target team per connected player for a balanced lobby.
+/// Plan a balanced lobby with as few team changes as possible.
 ///
-/// - Only connected players
-/// - Sorted by player id (numeric when possible)
-/// - Fills TEAMS in order with as-even sizes as possible
-/// - Returns only **changed** (player_id, new_team) pairs — idempotent when already balanced
-///   under this deterministic assignment.
+/// - Only connected players and only the teams in use (see `open_teams`)
+/// - Players without a team go to the smallest one first
+/// - Then single players move from the largest to the smallest team until the
+///   sizes differ by one at most. The last by player id moves first.
+/// - Returns only **changed** (player_id, new_team) pairs, empty when balanced
 pub(crate) fn plan_balance(players: &[(String, bool, Option<String>)]) -> Vec<(String, String)> {
-    let mut connected: Vec<(String, Option<String>)> = players
+    let view: Vec<(bool, Option<&str>)> = players
+        .iter()
+        .map(|(_, connected, team)| (*connected, team.as_deref()))
+        .collect();
+    let mut counts = team_counts(&view);
+    let open = open_teams(&counts);
+    let mut changes = plan_fill_teamless(players);
+    for (_, team) in &changes {
+        if let Some(i) = TEAMS.iter().position(|t| t == team) {
+            counts[i] += 1;
+        }
+    }
+
+    let mut assigned: Vec<(&str, usize)> = players
         .iter()
         .filter(|(_, connected, _)| *connected)
-        .map(|(id, _, team)| (id.clone(), team.clone()))
+        .filter_map(|(id, _, team)| {
+            let team = TEAMS.iter().position(|t| Some(*t) == team.as_deref())?;
+            Some((id.as_str(), team))
+        })
         .collect();
-    connected.sort_by(|a, b| cmp_player_id(&a.0, &b.0));
+    assigned.sort_by(|a, b| cmp_player_id(b.0, a.0));
 
-    let n = connected.len();
-    if n == 0 {
-        return Vec::new();
-    }
-
-    let base = n / TEAMS.len();
-    let rem = n % TEAMS.len();
-    // Build target team list: first `base+1` for rem teams, then `base` for the rest.
-    let mut targets: Vec<&'static str> = Vec::with_capacity(n);
-    for (i, team) in TEAMS.iter().enumerate() {
-        let count = base + if i < rem { 1 } else { 0 };
-        for _ in 0..count {
-            targets.push(*team);
+    loop {
+        let smallest = smallest_of(&open, &counts);
+        // Reversed: `max_by_key` keeps the last of equals, TEAMS order wants the first.
+        let Some(&largest) = open.iter().rev().max_by_key(|&&i| counts[i]) else {
+            break;
+        };
+        if counts[largest] - counts[smallest] <= 1 {
+            break;
         }
+        // Players placed above are in the smallest teams, so this one had chosen.
+        let Some(at) = assigned.iter().position(|(_, team)| *team == largest) else {
+            break;
+        };
+        let (id, _) = assigned.remove(at);
+        counts[largest] -= 1;
+        counts[smallest] += 1;
+        changes.push((id.to_string(), TEAMS[smallest].to_string()));
     }
-
-    let mut changes = Vec::new();
-    for (i, (id, current)) in connected.into_iter().enumerate() {
-        let want = targets[i];
-        let same = current.as_deref() == Some(want);
-        if !same {
-            changes.push((id, want.to_string()));
-        }
-    }
+    changes.sort_by(|a, b| cmp_player_id(&a.0, &b.0));
     changes
 }
 
-/// Fill ONLY currently-unassigned connected players into the smallest team,
-/// one at a time (index tie-break = TEAMS order), leaving already-assigned
-/// players' teams untouched (#952 experience-mode auto-team-assign).
+/// Fill ONLY currently-unassigned connected players into the smallest team in
+/// use (see `open_teams`), one at a time (index tie-break = TEAMS order), leaving
+/// already-assigned players' teams untouched (#952 experience-mode
+/// auto-team-assign).
 ///
 /// Unlike `plan_balance` (full lobby rebalance, may move already-picked
 /// players), this never reassigns a player who already has a team — it only
@@ -110,6 +144,7 @@ pub(crate) fn plan_fill_teamless(
         .map(|(_, connected, team)| (*connected, team.as_deref()))
         .collect();
     let mut counts = team_counts(&view);
+    let open = open_teams(&counts);
 
     let mut teamless: Vec<&str> = players
         .iter()
@@ -122,12 +157,7 @@ pub(crate) fn plan_fill_teamless(
 
     let mut changes = Vec::with_capacity(teamless.len());
     for id in teamless {
-        let mut best = 0usize;
-        for i in 1..TEAMS.len() {
-            if counts[i] < counts[best] {
-                best = i;
-            }
-        }
+        let best = smallest_of(&open, &counts);
         counts[best] += 1;
         changes.push((id.to_string(), TEAMS[best].to_string()));
     }
@@ -365,9 +395,7 @@ mod tests {
 
     #[test]
     fn balance_idempotent_double_plan() {
-        // n=6 → targets red,red,blue,blue,green,yellow for sorted ids 1..6
-        // 1→red (same), 2→red (change), 3→blue (change), 4→blue (change),
-        // 5→green (change), 6→yellow (change) = 5 changes
+        // red=3, blue=1, two without a team: both go to blue, nobody else moves.
         let first = plan_rows(&[
             ("5", true, Some("red")),
             ("1", true, Some("red")),
@@ -376,7 +404,10 @@ mod tests {
             ("4", true, None),
             ("6", true, None),
         ]);
-        assert_eq!(first.len(), 5);
+        assert_eq!(
+            first,
+            vec![("4".into(), "blue".into()), ("6".into(), "blue".into())]
+        );
         let mut applied: Vec<(String, bool, Option<String>)> = vec![
             ("5".into(), true, Some("red".into())),
             ("1".into(), true, Some("red".into())),
@@ -395,6 +426,41 @@ mod tests {
             second.is_empty(),
             "second plan must be empty after apply, got {:?}",
             second
+        );
+    }
+
+    #[test]
+    fn balance_moves_only_the_surplus_between_teams_in_use() {
+        let changes = plan_rows(&[
+            ("1", true, Some("red")),
+            ("2", true, Some("red")),
+            ("3", true, Some("red")),
+            ("4", true, Some("red")),
+            ("5", true, Some("red")),
+            ("6", true, Some("blue")),
+        ]);
+        assert_eq!(
+            changes,
+            vec![("4".into(), "blue".into()), ("5".into(), "blue".into())]
+        );
+    }
+
+    #[test]
+    fn balance_splits_a_single_team_across_all_four() {
+        let changes = plan_rows(&[
+            ("1", true, Some("red")),
+            ("2", true, Some("red")),
+            ("3", true, Some("red")),
+            ("4", true, Some("red")),
+            ("5", false, Some("blue")),
+        ]);
+        assert_eq!(
+            changes,
+            vec![
+                ("2".into(), "yellow".into()),
+                ("3".into(), "green".into()),
+                ("4".into(), "blue".into()),
+            ]
         );
     }
 
@@ -466,8 +532,7 @@ mod tests {
 
     #[test]
     fn fill_teamless_fairness_across_two_to_four_existing_teams() {
-        // 2 existing non-empty teams (red=1, blue=1) + 3 teamless → fill the
-        // currently-smallest (green, yellow, then whichever is still min).
+        // Two teams in use: nobody ends up alone in a third one.
         let changes = fill_rows(&[
             ("1", true, Some("red")),
             ("2", true, Some("blue")),
@@ -478,20 +543,20 @@ mod tests {
         assert_eq!(
             changes,
             vec![
-                ("3".into(), "green".into()),
-                ("4".into(), "yellow".into()),
+                ("3".into(), "red".into()),
+                ("4".into(), "blue".into()),
                 ("5".into(), "red".into()),
             ]
         );
 
-        // 3 existing non-empty teams + 1 teamless → fills the one empty team.
+        // 3 teams in use + 1 teamless → the smallest of the three.
         let changes3 = fill_rows(&[
             ("1", true, Some("red")),
             ("2", true, Some("blue")),
             ("3", true, Some("green")),
             ("4", true, None),
         ]);
-        assert_eq!(changes3, vec![("4".into(), "yellow".into())]);
+        assert_eq!(changes3, vec![("4".into(), "red".into())]);
 
         // 4 existing non-empty teams (already balanced) + 0 teamless → no-op.
         let changes4 = fill_rows(&[

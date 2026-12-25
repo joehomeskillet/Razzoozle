@@ -36,3 +36,13 @@ export const useSoundStore = create<SoundStore>((set) => ({
       return { muted }
     }),
 }))
+
+// A second window of the same browser, such as the beamer, switches along. Without
+// a key the whole storage was cleared.
+if (typeof window !== "undefined") {
+  window.addEventListener("storage", ({ key }) => {
+    if (key === LS_KEY || key === null) {
+      useSoundStore.setState({ muted: readMuted() })
+    }
+  })
+}

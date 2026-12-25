@@ -289,6 +289,7 @@ fn build_reconnect_payload(
         username: scored.username.clone(),
         points: scored.points,
         avatar: player.avatar.clone(),
+        team_id: player.team_id.clone(),
     };
 
     let (status_name, status_data) = game.player_reconnect_status_for(socket_id);
@@ -589,7 +590,7 @@ mod tests {
     use tokio::sync::RwLock;
 
     #[test]
-    fn lobby_reconnect_carries_the_players_avatar() {
+    fn lobby_reconnect_carries_the_players_avatar_and_team() {
         let quiz = QuizFixture::load().unwrap();
         let mut game = crate::state::Game::new(
             "game".into(),
@@ -612,6 +613,14 @@ mod tests {
         let wire = serde_json::to_value(payload).unwrap();
         assert_eq!(wire["status"]["data"]["text"], "game:waitingForPlayers");
         assert_eq!(wire["player"]["avatar"], avatar);
+        // Named even when empty, or the phone would keep an outdated team.
+        assert_eq!(wire["player"].get("teamId"), Some(&serde_json::Value::Null));
+
+        game.players[0].team_id = Some("green".into());
+        let (payload, _) =
+            build_reconnect_payload(&mut game, "game", "client-a", "socket-a").unwrap();
+        let wire = serde_json::to_value(payload).unwrap();
+        assert_eq!(wire["player"]["teamId"], "green");
     }
 
     /// Everything that changes while a reconnect waits for its turn must be in the
@@ -809,7 +818,9 @@ mod tests {
                 .any(|(event, _)| event == constants::player::SUCCESS_RECONNECT),
             "{events:?}"
         );
-        assert!(!events.iter().any(|(event, _)| event == constants::game::RESET));
+        assert!(!events
+            .iter()
+            .any(|(event, _)| event == constants::game::RESET));
         assert_eq!(
             game_ref.lock().unwrap().players[0].id,
             sockets[final_client].id.to_string()

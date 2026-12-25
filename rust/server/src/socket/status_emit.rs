@@ -993,6 +993,8 @@ pub fn complete_manager_reconnect(
                 emit_reconnect_event(socket, constants::game::STATUS, &game_status);
             }
         }
+    } else {
+        super::display::emit_muted(socket, &game);
     }
 
     // WP #966 — for active FlowerBattle games the manager's display also needs

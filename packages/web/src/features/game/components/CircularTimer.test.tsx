@@ -130,7 +130,7 @@ it("ticks the number in the last quarter and never fades the dial", () => {
 it("sizes the dial label via circular-timer-label and --timer-size so Chrome 100 keeps a fallback without cqw", () => {
   render(<CircularTimer seconds={5} total={10} size={120} />)
   const [root] = findAll((p) => p.role === "timer")
-  expect(root.style["--timer-size"]).toBe("120px")
+  expect(root.style["--timer-size"]).toBe("7.5rem")
 
   const [label] = findAll((p) =>
     String(p.className ?? "").includes("circular-timer-label"),

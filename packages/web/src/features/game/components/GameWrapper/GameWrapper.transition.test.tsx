@@ -5,7 +5,9 @@ import {
 import { EVENTS } from "@razzoozle/common/constants"
 import { STATUS, type Status } from "@razzoozle/common/types/game/status"
 import { useEvent } from "@razzoozle/web/features/game/contexts/socket-context"
+import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
 import { usePlayerStore } from "@razzoozle/web/features/game/stores/player"
+import { useSoundStore } from "@razzoozle/web/features/game/stores/sound"
 import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
@@ -29,8 +31,8 @@ vi.mock("react-i18next", () => ({
 const connection = vi.hoisted(() => ({
   isConnected: true,
   socket: {
-    emit: vi.fn((_event: string, _payload: unknown, ack: (error: null, done: boolean) => void) =>
-      ack(null, true),
+    emit: vi.fn((_event: string, _payload: unknown, ack?: (error: null, done: boolean) => void) =>
+      ack?.(null, true),
     ),
     connected: true,
     sendBuffer: [],
@@ -223,6 +225,40 @@ it("sends no host command while offline and lets a lost click be repeated", asyn
   await showHost(false)
   await showHost(true)
   expect(nextBlocked()).toBe(false)
+})
+
+it("tells the displays about the host's sound switch, again after every reconnect", async () => {
+  const wrapper = async (isConnected: boolean, props: { manager?: boolean; controls?: boolean }) => {
+    connection.isConnected = isConnected
+    await act(async () => root.render(<GameWrapper statusName={STATUS.SHOW_ROOM} {...props} />))
+  }
+  const sent = () =>
+    connection.socket.emit.mock.calls
+      .filter(([event]) => event === EVENTS.DISPLAY.SET_MUTED)
+      .map(([, payload]) => payload)
+  const switched = (muted: boolean) => ({ gameId: "game-a", muted })
+  connection.socket.emit.mockClear()
+  useManagerStore.setState({ gameId: "game-a", awaitingSync: false })
+  useSoundStore.setState({ muted: true })
+
+  // Phones and displays have their own switch or follow the host's.
+  await wrapper(true, {})
+  await wrapper(true, { manager: true, controls: false })
+  expect(sent()).toEqual([])
+
+  await wrapper(true, { manager: true })
+  expect(sent()).toEqual([switched(true)])
+  await act(async () => useSoundStore.getState().toggle())
+  expect(sent()).toEqual([switched(true), switched(false)])
+
+  await wrapper(false, { manager: true })
+  await act(async () => useSoundStore.getState().toggle())
+  expect(sent()).toHaveLength(2)
+  await wrapper(true, { manager: true })
+  expect(sent().slice(2)).toEqual([switched(true)])
+
+  useSoundStore.setState({ muted: false })
+  useManagerStore.setState({ gameId: null })
 })
 
 it("tells a player about the lost connection until the server has sent the current state", async () => {

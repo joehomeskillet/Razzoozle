@@ -98,7 +98,9 @@ const Avatar = ({ src, name, size = 40, className }: Props) => {
 
   return (
     <div
-      style={{ width: size, height: size, fontSize: size * 0.4 }}
+      // In rem, so that it grows with the type on a 4K beamer. `size` is in px at
+      // the usual root size.
+      style={{ width: `${size / 16}rem`, height: `${size / 16}rem`, fontSize: `${size / 40}rem` }}
       className={twMerge(
         clsx(
           "flex shrink-0 items-center justify-center overflow-hidden rounded-full font-bold text-black select-none",

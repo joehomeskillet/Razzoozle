@@ -87,6 +87,7 @@ vi.mock("@razzoozle/web/features/game/components/GameWrapper", () => ({
   ),
 }))
 
+import { useSoundStore } from "@razzoozle/web/features/game/stores/sound"
 import { Route as RegisterRoute } from "../index"
 import { Route as LayoutRoute } from "../layout"
 import { Route } from "../play"
@@ -451,6 +452,109 @@ describe("display/play reconnect", () => {
     expect(sent(EVENTS.MANAGER.RECONNECT)).toEqual([
       [EVENTS.MANAGER.RECONNECT, { gameId: "game-b", displayOnly: true }],
     ])
+  })
+
+  it("comes back with the token of its code pairing after an outage and a reload", () => {
+    act(() => root.render(createElement(RegisterPage)))
+    receive(EVENTS.DISPLAY.PAIR_SUCCESS, { gameId: "game-a", displayToken: "secret" })
+    const returned = [EVENTS.DISPLAY.RECONNECT, { gameId: "game-a", token: "secret" }]
+
+    mount()
+    connect()
+    expect(sent(EVENTS.DISPLAY.RECONNECT).at(-1)).toEqual(returned)
+    receive(EVENTS.DISPLAY.PAIR_SUCCESS, { gameId: "game-a" })
+
+    disconnect()
+    socket.emit.mockClear()
+    connect()
+    expect(sent(EVENTS.DISPLAY.RECONNECT)).toEqual([returned])
+    receive(EVENTS.GAME.STATUS, finished)
+    receive(EVENTS.DISPLAY.PAIR_SUCCESS, { gameId: "game-a" })
+    paint()
+    expect(allText(container)).toContain("Alice")
+
+    act(() => root.unmount())
+    root = createRoot(container as unknown as HTMLElement)
+    socket.emit.mockClear()
+    mount()
+    expect(sent(EVENTS.DISPLAY.RECONNECT)).toEqual([returned])
+    // The host's channel stays closed to it.
+    expect(sent(EVENTS.MANAGER.RECONNECT)).toEqual([])
+  })
+
+  it("drops a refused token and asks for a new pairing", () => {
+    session.setItem("display.token", "expired")
+    mount()
+    connect()
+    receive(EVENTS.DISPLAY.PAIR_ERROR, "errors:game.notFound")
+    expect(session.getItem("display.token")).toBeNull()
+    expect(sent(EVENTS.MANAGER.RECONNECT)).toEqual([
+      [EVENTS.MANAGER.RECONNECT, { gameId: "game-a", displayOnly: true }],
+    ])
+
+    receive(EVENTS.MANAGER.UNAUTHORIZED)
+    paint()
+    expect(allText(container)).toContain("display:pairingLost")
+  })
+
+  it("forgets the token when the host ends the game", () => {
+    session.setItem("display.token", "secret")
+    mount()
+    receive(EVENTS.GAME.RESET, "errors:game.expired")
+    expect(session.getItem("display.token")).toBeNull()
+  })
+
+  it("replaces the pairing code before the server lets it expire", () => {
+    vi.useFakeTimers()
+    const listeners = new Map<string, () => void>()
+    Object.assign(document, {
+      visibilityState: "visible",
+      addEventListener: (event: string, listener: () => void) => listeners.set(event, listener),
+      removeEventListener: (event: string) => listeners.delete(event),
+    })
+    socket.connected = true
+    act(() => root.render(createElement(RegisterPage)))
+    expect(sent(EVENTS.DISPLAY.REGISTER)).toHaveLength(1)
+
+    act(() => void vi.advanceTimersByTime(5 * 60_000))
+    act(() => listeners.get("visibilitychange")?.())
+    // The code on the screen is still good. The host may be typing it.
+    expect(sent(EVENTS.DISPLAY.REGISTER)).toHaveLength(1)
+
+    act(() => void vi.advanceTimersByTime(4 * 60_000))
+    expect(sent(EVENTS.DISPLAY.REGISTER)).toHaveLength(2)
+
+    // A sleeping screen runs no timers: check as soon as it is back.
+    vi.setSystemTime(Date.now() + 18 * 60_000)
+    act(() => listeners.get("visibilitychange")?.())
+    expect(sent(EVENTS.DISPLAY.REGISTER)).toHaveLength(3)
+
+    act(() => root.unmount())
+    root = createRoot(container as unknown as HTMLElement)
+    vi.advanceTimersByTime(30 * 60_000)
+    expect(sent(EVENTS.DISPLAY.REGISTER)).toHaveLength(3)
+  })
+
+  it("follows the host's sound switch without changing this browser's own setting", () => {
+    const stored = vi.fn()
+    vi.stubGlobal("localStorage", { getItem: () => null, setItem: stored })
+    act(() => root.render(createElement(Layout)))
+
+    receive(EVENTS.DISPLAY.MUTED, { muted: true })
+    expect(useSoundStore.getState().muted).toBe(true)
+    receive(EVENTS.DISPLAY.MUTED, { muted: false })
+    expect(useSoundStore.getState().muted).toBe(false)
+    expect(stored).not.toHaveBeenCalled()
+  })
+
+  it("scales the type with the screen on display pages only", () => {
+    const { style } = document.documentElement
+    act(() => root.render(createElement(Layout)))
+    expect(style.fontSize).toContain("vh")
+
+    act(() => root.unmount())
+    root = createRoot(container as unknown as HTMLElement)
+    expect(style.fontSize ?? "").toBe("")
   })
 
   it("drops the previous game stage before opening a new code pairing", () => {

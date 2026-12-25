@@ -491,7 +491,12 @@ pub(super) fn register_login(socket: &SocketRef, ctx: HandlerCtx) {
                                             .filter(|p| p.id != player.id)
                                             .map(|p| (p.connected, p.team_id.as_deref()))
                                             .collect();
-                                        let team = crate::socket::manager::balance_teams::smallest_team(&counts).to_string();
+                                        let team = if game_already_started {
+                                            crate::socket::manager::balance_teams::smallest_team_in_use(&counts)
+                                        } else {
+                                            crate::socket::manager::balance_teams::smallest_team(&counts)
+                                        }
+                                        .to_string();
                                         if let Some(p) =
                                             game.players.iter_mut().find(|p| p.id == player.id)
                                         {

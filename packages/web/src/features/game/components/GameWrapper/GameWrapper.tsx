@@ -23,6 +23,7 @@ import {
 import { usePlayerStore } from "@razzoozle/web/features/game/stores/player"
 import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
 import { useQuestionStore } from "@razzoozle/web/features/game/stores/question"
+import { useSoundStore } from "@razzoozle/web/features/game/stores/sound"
 import { MANAGER_SKIP_BTN } from "@razzoozle/web/features/game/utils/constants"
 import {
   GameAudienceContext,
@@ -97,8 +98,9 @@ const GameWrapper = ({
   presenterLayout = "normal",
   fullBleedCanvas = false,
 }: Props) => {
-  const { isConnected } = useSocket()
+  const { socket, isConnected } = useSocket()
   const { ready, sendCommand } = useHostCommand()
+  const muted = useSoundStore((s) => s.muted)
   const { player, gameId: playerGameId, status: playerStatus } = usePlayerStore()
   const { gameId, inviteCode } = useManagerStore()
   const { questionStates, setQuestionStates } = useQuestionStore()
@@ -140,6 +142,15 @@ const GameWrapper = ({
   const keepScreenAwake =
     presenting && (manager === true || statusName !== STATUS.FINISHED)
   useWakeLock(keepScreenAwake)
+
+  // The beamer has no controls, so it follows the host's sound switch. Sent again
+  // after a reconnect; the server passes it on to displays that join later.
+  const isHost = manager === true && controls
+  useEffect(() => {
+    if (isHost && ready && gameId) {
+      socket.emit(EVENTS.DISPLAY.SET_MUTED, { gameId, muted })
+    }
+  }, [socket, isHost, ready, gameId, muted])
 
   const toggleAuto = async () => {
     const nextAuto = !autoOn

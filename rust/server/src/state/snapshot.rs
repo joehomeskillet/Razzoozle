@@ -1080,6 +1080,8 @@ fn game_from_snapshot_with_version(
             .get("shuffledQuestionIndices")
             .and_then(|v| serde_json::from_value(v.clone()).ok()),
         pyramid_item_spawns: pyramid_item_spawns_from_json(snap.get("pyramidItemSpawns")),
+        display_pairings: Vec::new(),
+        display_muted: None,
     };
 
     // Results saved before they named the winners: the game still knows them.

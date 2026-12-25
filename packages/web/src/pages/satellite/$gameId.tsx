@@ -11,7 +11,9 @@ import {
   useEvent,
   useSocket,
 } from "@razzoozle/web/features/game/contexts/socket-context"
+import { useDisplayTypeScale } from "@razzoozle/web/features/game/hooks/useDisplayTypeScale"
 import { useManagerGameSession } from "@razzoozle/web/features/game/hooks/useManagerGameSession"
+import { useSoundStore } from "@razzoozle/web/features/game/stores/sound"
 import { useThemeStore } from "@razzoozle/web/features/theme/store"
 import { createFileRoute, useNavigate, useParams } from "@tanstack/react-router"
 import { useEffect, useState } from "react"
@@ -44,6 +46,7 @@ function SatelliteManagerPage() {
   const appTitle = useThemeStore((s) => s.theme.appTitle)
   const [pin] = useState(readPin)
   const [pairedGameId, setPairedGameId] = useState<string | null>(null)
+  useDisplayTypeScale()
 
   // Drive the TV into fullscreen on the Pi's kiosk browser. Best-effort: some
   // browsers require a user gesture, but Chromium kiosk mode (--kiosk) already
@@ -105,6 +108,10 @@ function SatelliteManagerPage() {
   }
 
   useEvent(EVENTS.DISPLAY.PAIR_ERROR, pairAgain)
+  // No controls here: the host's sound switch counts, as on /display.
+  useEvent(EVENTS.DISPLAY.MUTED, ({ muted }) => {
+    useSoundStore.setState({ muted })
+  })
   useEvent(EVENTS.MANAGER.UNAUTHORIZED, pairAgain)
 
   // A PIN-paired display must not send MANAGER.RECONNECT, hence no gameId. The

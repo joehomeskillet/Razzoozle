@@ -50,13 +50,13 @@ export function FlowerBattleDisplay({ data, onSceneReady, onFinaleShown }: Flowe
       data-flower-battle-phase={state?.phase}
       data-phase-duration-ms={data.phaseDurationMs}
       data-presenter-layout="experience-immersive"
-      className="display-stage absolute inset-0 overflow-hidden"
+      // Timer and answer count stand above the team cards, which grow at 2xl.
+      className="display-stage absolute inset-0 overflow-hidden [--experience-safe-bottom:7.5rem] 2xl:[--experience-safe-bottom:9.5rem]"
       style={
         {
           // Defaults when parent shell has not set the experience safe-area
           // contract (e.g. satellite without immersive presenterLayout).
           "--experience-safe-top": "4.75rem",
-          "--experience-safe-bottom": "7.5rem",
           "--experience-safe-bottom-pad": "var(--experience-safe-bottom, 0.75rem)",
           "--experience-safe-left": "0.75rem",
           "--experience-safe-right": "0.75rem",
