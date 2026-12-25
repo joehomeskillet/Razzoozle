@@ -529,7 +529,7 @@ const PlayerFinished = ({ data, showStandings = true }: Props) => {
           className={clsx(
             "focus-visible:ring-primary/60 inline-flex min-h-11 items-center justify-center rounded-[var(--radius-theme)] px-5 py-2.5 text-base font-bold focus-visible:ring-2 focus-visible:outline-none",
             isTopThree !== null && playerRecap
-              ? "border border-[var(--border-hairline)] bg-white text-[color:var(--color-field-ink)] shadow-md hover:bg-surface-2"
+              ? "border border-[var(--border-hairline)] bg-white text-[color:var(--color-field-ink)] shadow-md hover:bg-field-cream"
               : "bg-primary text-white shadow-lg drop-shadow-lg",
           )}
           variants={reveal.item()}

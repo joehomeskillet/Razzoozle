@@ -828,12 +828,16 @@
     "notRanked": "Non classificato — solo esercitazione"
   },
   "wordCloud": {
+    "thanks": "Grazie per la tua parola!",
+    "noAnswer": "Nessuna parola inviata",
     "inputPlaceholder": "Inserisci un termine...",
     "addWord": "Aggiungi parola",
     "emptyHint": "In attesa delle risposte dei giocatori...",
     "wordAria": "{{text}} ({{count}} menzioni)"
   },
   "brainstorm": {
+    "thanks": "Grazie per la tua idea!",
+    "noIdea": "Nessuna idea inviata",
     "inputPlaceholder": "Condividi la tua idea...",
     "addIdea": "Aggiungi idea",
     "emptyState": "Nessuna idea inviata ancora. Sii il primo!",
@@ -1058,6 +1062,8 @@
     "points_other": "{{count}} punti"
   },
   "confidence": {
+    "thanks": "Grazie per averci detto quanto eri sicuro!",
+    "noAnswer": "Nessun livello di sicurezza indicato",
     "prompt": "Quanto sei sicuro?",
     "high": "100% sicuro",
     "medium": "Incerto",

@@ -55,6 +55,18 @@ const PinInput = ({
     onChange(next.join("").trimEnd())
   }
 
+  const enterDigit = (index: number, digit: string) => {
+    if (allSelected) {
+      setAllSelected(false)
+      onChange(digit)
+      focus(1)
+      return
+    }
+
+    update(index, digit)
+    focus(index + 1)
+  }
+
   const applyFrom = (startIndex: number, rawDigits: string) => {
     const next = padded.split("")
     let written = 0
@@ -153,15 +165,7 @@ const PinInput = ({
               : rawDigits.slice(-1)
           : rawDigits
 
-      if (allSelected) {
-        setAllSelected(false)
-        onChange(char)
-        focus(1)
-        return
-      }
-
-      update(index, char)
-      focus(index + 1)
+      enterDigit(index, char)
     }
 
   const handlePaste = (e: ClipboardEvent<HTMLInputElement>) => {
@@ -199,6 +203,13 @@ const PinInput = ({
             if (allSelected) setAllSelected(false)
           }}
           onChange={handleChange(i)}
+          onInput={(e) => {
+            // React skips onChange when typing the selected digit leaves the value unchanged.
+            const input = e.nativeEvent as InputEvent
+            if (digit && input.data === digit && e.currentTarget.value === digit) {
+              enterDigit(i, digit)
+            }
+          }}
           onKeyDown={handleKeyDown(i)}
           onPaste={handlePaste}
           className={clsx(

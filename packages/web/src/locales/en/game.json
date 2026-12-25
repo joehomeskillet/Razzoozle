@@ -828,12 +828,16 @@
     "notRanked": "Not ranked — practice only"
   },
   "wordCloud": {
+    "thanks": "Thanks for your word!",
+    "noAnswer": "No word submitted",
     "inputPlaceholder": "Enter a term...",
     "addWord": "Add word",
     "emptyHint": "Waiting for player responses...",
     "wordAria": "{{text}} ({{count}} mentions)"
   },
   "brainstorm": {
+    "thanks": "Thanks for your idea!",
+    "noIdea": "No idea submitted",
     "inputPlaceholder": "Share your idea...",
     "addIdea": "Add idea",
     "emptyState": "No ideas submitted yet. Be the first!",
@@ -1058,6 +1062,8 @@
     "points_other": "{{count}} points"
   },
   "confidence": {
+    "thanks": "Thanks for sharing how sure you felt!",
+    "noAnswer": "No confidence answer submitted",
     "prompt": "How sure are you?",
     "high": "100% sure",
     "medium": "Unsure",

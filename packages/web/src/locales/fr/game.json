@@ -828,12 +828,16 @@
     "notRanked": "Non classé — entraînement seul"
   },
   "wordCloud": {
+    "thanks": "Merci pour ton mot !",
+    "noAnswer": "Aucun mot envoyé",
     "inputPlaceholder": "Saisis un terme...",
     "addWord": "Ajouter un mot",
     "emptyHint": "En attente des réponses des joueurs...",
     "wordAria": "{{text}} ({{count}} mentions)"
   },
   "brainstorm": {
+    "thanks": "Merci pour ton idée !",
+    "noIdea": "Aucune idée envoyée",
     "inputPlaceholder": "Partage ton idée...",
     "addIdea": "Ajouter une idée",
     "emptyState": "Aucune idée soumise pour le moment. Sois le premier!",
@@ -1058,6 +1062,8 @@
     "points_other": "{{count}} points"
   },
   "confidence": {
+    "thanks": "Merci d’avoir indiqué ton niveau de confiance !",
+    "noAnswer": "Aucun niveau de confiance indiqué",
     "prompt": "À quel point êtes-vous sûr ?",
     "high": "100 % sûr",
     "medium": "Incertain",

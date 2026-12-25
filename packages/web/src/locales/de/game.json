@@ -827,12 +827,16 @@
     "notRanked": "Nicht gewertet — nur Übung"
   },
   "wordCloud": {
+    "thanks": "Danke für dein Wort!",
+    "noAnswer": "Kein Wort abgegeben",
     "inputPlaceholder": "Deinen Begriff eingeben...",
     "addWord": "Wort hinzufügen",
     "emptyHint": "Warten auf Antworten der Spieler...",
     "wordAria": "{{text}} ({{count}} Nennungen)"
   },
   "brainstorm": {
+    "thanks": "Danke für deine Idee!",
+    "noIdea": "Keine Idee abgegeben",
     "inputPlaceholder": "Deine Idee eingeben...",
     "addIdea": "Idee hinzufügen",
     "emptyState": "Noch keine Ideen eingereicht. Sei der Erste!",
@@ -1057,6 +1061,8 @@
     "points_other": "{{count}} Punkte"
   },
   "confidence": {
+    "thanks": "Danke für deine Einschätzung!",
+    "noAnswer": "Keine Einschätzung abgegeben",
     "prompt": "Wie sicher bist du?",
     "high": "100% Sicher",
     "medium": "Unsicher",

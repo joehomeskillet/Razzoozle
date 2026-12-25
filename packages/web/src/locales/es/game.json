@@ -828,12 +828,16 @@
     "notRanked": "Sin ranking — solo práctica"
   },
   "wordCloud": {
+    "thanks": "¡Gracias por tu palabra!",
+    "noAnswer": "No has enviado ninguna palabra",
     "inputPlaceholder": "Ingresa un término...",
     "addWord": "Agregar palabra",
     "emptyHint": "Esperando respuestas de los jugadores...",
     "wordAria": "{{text}} ({{count}} menciones)"
   },
   "brainstorm": {
+    "thanks": "¡Gracias por tu idea!",
+    "noIdea": "No has enviado ninguna idea",
     "inputPlaceholder": "Comparte tu idea...",
     "addIdea": "Agregar idea",
     "emptyState": "Sin ideas aún. ¡Sé el primero!",
@@ -1058,6 +1062,8 @@
     "points_other": "{{count}} puntos"
   },
   "confidence": {
+    "thanks": "¡Gracias por decirnos qué tan seguro estabas!",
+    "noAnswer": "No has indicado tu nivel de seguridad",
     "prompt": "¿Qué tan seguro estás?",
     "high": "100% seguro",
     "medium": "Inseguro",
