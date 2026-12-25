@@ -27,9 +27,15 @@ export const CatalogQuestionForm = ({
   const { labels } = useLabelManager()
   const klassenEnabled = useManagerStore((s) => s.config?.klassenEnabled ?? false)
   const readOnly = mode === "view"
+  // Chrome 100 ignores `inert`. Disabled controls are what actually lock the form.
+  const locked = readOnly || saving
 
   // Labels stay a draft until the entry is saved, so "cancel" discards them too.
   const handleLabelToggle = (labelId: number) => {
+    if (locked) {
+      return
+    }
+
     onLabelIdsChange(
       selectedLabelIds.includes(labelId)
         ? selectedLabelIds.filter((id) => id !== labelId)
@@ -64,15 +70,15 @@ export const CatalogQuestionForm = ({
 
   return (
     <>
-      {/* Inert while saving: later edits would be lost when the dialog closes. */}
+      {/* `inert` plus disabled controls: a late reply must not drop edits typed during the save. */}
       <div
         inert={saving}
         className="flex min-h-0 flex-1 flex-col bg-[var(--surface-2)]"
       >
         <fieldset
-          disabled={readOnly}
-          aria-disabled={readOnly || undefined}
-          className="flex min-h-0 min-w-0 flex-1 flex-col"
+          disabled={locked}
+          aria-disabled={locked || undefined}
+          className="m-0 flex min-h-0 min-w-0 flex-1 flex-col border-0 p-0"
           onPointerDownCapture={
             readOnly ? (event) => event.stopPropagation() : undefined
           }
@@ -95,8 +101,15 @@ export const CatalogQuestionForm = ({
               <Input
                 id="catalog-tags"
                 value={tagsValue}
-                onChange={(e) => onTagsChange(e.target.value)}
-                readOnly={readOnly}
+                onChange={(e) => {
+                  if (locked) {
+                    return
+                  }
+
+                  onTagsChange(e.target.value)
+                }}
+                readOnly={locked}
+                disabled={saving}
                 placeholder={t("manager:catalog.tagsPlaceholder")}
                 className="min-h-11 w-full rounded-[var(--radius-theme)]"
               />
@@ -123,7 +136,7 @@ export const CatalogQuestionForm = ({
                           type="button"
                           variant="ghost"
                           size="md"
-                          disabled={readOnly}
+                          disabled={locked}
                           onClick={() => handleLabelToggle(label.id)}
                           className={`rounded-full px-3 py-1.5 text-xs ${
                             isSelected

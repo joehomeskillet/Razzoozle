@@ -399,9 +399,13 @@ const QuizzEditorShell = ({ openDraft, ...props }: QuizzEditorShellProps) => {
           Editor's derived theme colors (active type selector, header band). */}
       <div className="console-shell relative z-10 m-2 flex min-h-0 flex-1 flex-col overflow-hidden rounded-[var(--radius-theme)] bg-[var(--surface-2)] shadow-lg sm:m-3 2xl:mx-auto 2xl:w-full 2xl:max-w-[110rem]">
         <EditorFeedbackContext.Provider value={{ setIssue, clearDraft, persistDraft, draftVersion, draftOffered, unconfirmedCreate }}>
-          <div className="relative z-20 shrink-0" inert={draftOffered}>
+          <fieldset
+            className="relative z-20 m-0 min-w-0 shrink-0 border-0 p-0"
+            disabled={draftOffered}
+            inert={draftOffered}
+          >
             <QuizzEditorHeader {...props} />
-          </div>
+          </fieldset>
         </EditorFeedbackContext.Provider>
         {!isConnected && (
           <p role="status" className="shrink-0 bg-status-pending-bg px-3 py-1 text-sm text-status-pending-text">
@@ -428,13 +432,17 @@ const QuizzEditorShell = ({ openDraft, ...props }: QuizzEditorShellProps) => {
             )}
           </div>
         )}
-        <div className="flex min-h-0 flex-1 flex-col overflow-hidden md:flex-row" inert={draftOffered}>
+        <fieldset
+          className="m-0 flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden border-0 p-0 md:flex-row"
+          disabled={draftOffered}
+          inert={draftOffered}
+        >
           <QuizzEditorSidebar />
           <div ref={questionFrame} className="flex min-h-0 flex-1 flex-col overflow-hidden" onChange={() => clearIssueOf(currentQuestion.id)}>
             {activeIssue && <p id={issueId} className="shrink-0 px-3 py-1 text-sm text-state-wrong">{activeIssue.message}</p>}
             <QuestionEditor />
           </div>
-        </div>
+        </fieldset>
       </div>
     </div>
   )

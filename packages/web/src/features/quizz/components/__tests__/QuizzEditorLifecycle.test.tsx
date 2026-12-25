@@ -1753,6 +1753,23 @@ it("blocks a stale word list in template mode and accepts the shipped punctuatio
   expect(editor.isDirty).toBe(true)
 })
 
+it("disables the editor while a draft is offered", async () => {
+  stubLocks()
+  await mount("/manager/quizz/")
+  fillNewQuiz("Tab A")
+  act(pressSave)
+  const tabA = openTab()
+  await mount("/manager/quizz/")
+
+  expect(button(container, "quizz:editor.restoreDraft")).toBeDefined()
+  const locked = descendants(container)
+    .filter((node) => node.tagName === "FIELDSET")
+    .map(propsOf)
+  expect(locked.length).toBeGreaterThan(0)
+  expect(locked.every((props) => props.disabled === true)).toBe(true)
+  await act(async () => tabA.unmount())
+})
+
 it("opens an empty template draft with an editable first question", async () => {
   const meta = { id: "draft", name: "Template", category: "custom", description: "", tags: [], questionCount: 0 }
   const route = createRootRoute({

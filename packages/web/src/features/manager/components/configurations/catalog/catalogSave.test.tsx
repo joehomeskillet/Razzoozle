@@ -216,10 +216,21 @@ describe("saving a catalog question", () => {
     expect(emitted(LABEL.ASSIGN)).toEqual([])
 
     fire(CATALOG.ADD_SUCCESS, { id: "winterschlaf", clientRef })
-    expect(isOpen()).toBe(false)
+    expect(isOpen()).toBe(true)
+    expect(toast.success).not.toHaveBeenCalled()
     expect(emitted(LABEL.ASSIGN)).toEqual([
       { entityType: "catalog", entityId: "winterschlaf", labelIds: [7] },
     ])
+
+    fire(LABEL.ASSIGNED, {
+      entityType: "catalog",
+      entityId: "winterschlaf",
+      labelIds: [7],
+    })
+    expect(isOpen()).toBe(false)
+    expect(toast.success).toHaveBeenCalledExactlyOnceWith(
+      "manager:catalog.saved",
+    )
   })
 
   it("can be repeated after an error or a lost connection", () => {
@@ -267,6 +278,13 @@ describe("saving a catalog question", () => {
         id: "winterschlaf",
         clientRef: first.clientRef,
       })
+      expect(isOpen()).toBe(true)
+      expect(toast.success).not.toHaveBeenCalled()
+      fire(LABEL.ASSIGNED, {
+        entityType: "catalog",
+        entityId: "winterschlaf",
+        labelIds: [7],
+      })
       expect(isOpen()).toBe(false)
       expect(toast.success).toHaveBeenCalledExactlyOnceWith(
         "manager:catalog.saved",
@@ -309,6 +327,12 @@ describe("saving a catalog question", () => {
       expect(emitted(CATALOG.ADD)).toEqual([first, first, first])
 
       fire(CATALOG.ADD_SUCCESS, { id: "winterschlaf", clientRef: first.clientRef })
+      expect(isOpen()).toBe(true)
+      fire(LABEL.ASSIGNED, {
+        entityType: "catalog",
+        entityId: "winterschlaf",
+        labelIds: [7],
+      })
       expect(isOpen()).toBe(false)
       expect(emitted(LABEL.ASSIGN)).toEqual([
         { entityType: "catalog", entityId: "winterschlaf", labelIds: [7] },
@@ -391,6 +415,43 @@ describe("saving a catalog question", () => {
     escape()
 
     expect(isOpen()).toBe(true)
+  })
+
+  it("ignores tag and label edits while the save is in flight", () => {
+    perform(() => manager.openEditModal(entry))
+    save()
+
+    const tags = find((props) => props.id === "catalog-tags")
+    expect(tags.disabled).toBe(true)
+    expect(tags.readOnly).toBe(true)
+    perform(() => tags.onChange({ target: { value: "neu" } }))
+    expect(find((props) => props.id === "catalog-tags").value).toBe("tiere")
+
+    const label = find(
+      (props) =>
+        props.onClick &&
+        props.type === "button" &&
+        /rounded-full/.test(props.className),
+    )
+    expect(label.disabled).toBe(true)
+    click(label)
+    expect(
+      find(
+        (props) =>
+          props.onClick &&
+          props.type === "button" &&
+          /rounded-full/.test(props.className),
+      ).className,
+    ).not.toContain("ring-2")
+
+    expect(
+      find(
+        (props) =>
+          typeof props.className === "string" &&
+          props.className.includes("min-h-0") &&
+          props.disabled === true,
+      ).disabled,
+    ).toBe(true)
   })
 })
 
@@ -482,9 +543,49 @@ describe("labels", () => {
     // UPDATE confirms without an id.
     fire(CATALOG.ADD_SUCCESS, {})
 
+    expect(isOpen()).toBe(true)
+    expect(toast.success).not.toHaveBeenCalled()
     expect(emitted(LABEL.ASSIGN)).toEqual([
       { entityType: "catalog", entityId: "igel", labelIds: [7] },
     ])
+
+    fire(LABEL.ASSIGNED, {
+      entityType: "catalog",
+      entityId: "igel",
+      labelIds: [7],
+    })
+    expect(isOpen()).toBe(false)
+    expect(toast.success).toHaveBeenCalledExactlyOnceWith(
+      "manager:catalog.updated",
+    )
+  })
+
+  it("stays open when the label assignment is refused", () => {
+    perform(() => manager.openEditModal(entry))
+    toggleLabel()
+    save()
+    fire(CATALOG.ADD_SUCCESS, {})
+
+    expect(isOpen()).toBe(true)
+    expect(toast.success).not.toHaveBeenCalled()
+    fire(LABEL.ASSIGNED, {
+      entityType: "catalog",
+      entityId: "other",
+      labelIds: [7],
+    })
+    fire(LABEL.ERROR, { message: "errors:label.assignFailed" })
+
+    expect(isOpen()).toBe(true)
+    expect(toast.success).not.toHaveBeenCalled()
+    expect(button("common:save").disabled).toBe(false)
+    expect(
+      find(
+        (props) =>
+          props.onClick &&
+          props.type === "button" &&
+          /rounded-full/.test(props.className),
+      ).className,
+    ).toContain("ring-2")
   })
 })
 
