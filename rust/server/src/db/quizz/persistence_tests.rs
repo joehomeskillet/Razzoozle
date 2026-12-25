@@ -117,6 +117,8 @@ async fn r1_quiz_persistence_guards_revisions_and_approval() {
     assert_eq!(
         duplicate_quiz(
             &pool,
+            &id,
+            Some(owner),
             &copy,
             "Copy",
             canonical.clone(),
@@ -263,4 +265,163 @@ async fn r1_quiz_persistence_guards_revisions_and_approval() {
     connection.close().await;
     refresh_quiz(&pool, &registry, &id).await;
     assert_eq!(registry.read().await.get_quiz_by_id(&id), Some(updated));
+}
+
+async fn duplicate_fixture() -> (Option<PgPool>, String, i64, [i64; 2]) {
+    let connection = PgPool::connect(&std::env::var("DATABASE_URL").unwrap())
+        .await
+        .unwrap();
+    let source = format!("cx02-{}", Uuid::new_v4());
+    let owner = users::create_user(&connection, &source, "test-only", "user")
+        .await
+        .unwrap();
+    let pool = Some(connection);
+    create_quiz(&pool, &source, "Source", json!([]), None, Some(owner))
+        .await
+        .unwrap();
+    let mut labels = [0; 2];
+    for (index, label) in labels.iter_mut().enumerate() {
+        *label = db::create_label(&pool, &format!("{source}-{index}"), "gray")
+            .await
+            .unwrap();
+    }
+    db::assign_labels(&pool, "quizz", &source, &labels)
+        .await
+        .unwrap();
+    (pool, source, owner, labels)
+}
+
+async fn assigned_labels(pool: &PgPool, quiz_id: &str) -> Vec<i64> {
+    sqlx::query_scalar("SELECT label_id FROM quiz_labels WHERE quiz_id = $1 ORDER BY label_id")
+        .bind(quiz_id)
+        .fetch_all(pool)
+        .await
+        .unwrap()
+}
+
+async fn remove_duplicate_fixture(
+    pool: &Option<PgPool>,
+    source: &str,
+    copy: &str,
+    users: &[i64],
+    labels: &[i64],
+) {
+    for id in [copy, source] {
+        delete_quiz(pool, id, None).await.unwrap();
+    }
+    for label in labels {
+        db::delete_label(pool, *label).await.unwrap();
+    }
+    sqlx::query("DELETE FROM users WHERE id = ANY($1)")
+        .bind(users)
+        .execute(pool.as_ref().unwrap())
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+#[ignore = "requires disposable PostgreSQL"]
+async fn duplicate_copies_both_labels_and_preserves_the_source() {
+    let (pool, source, owner, labels) = duplicate_fixture().await;
+    let copy = format!("{source}-copy");
+    let theme = Some("cx02-theme".to_string());
+    let result = duplicate_quiz(
+        &pool,
+        &source,
+        Some(owner),
+        &copy,
+        "Copy",
+        json!([]),
+        theme.clone(),
+        false,
+        Some(owner),
+    )
+    .await;
+    let connection = pool.as_ref().unwrap();
+    let source_labels = assigned_labels(connection, &source).await;
+    let copied_labels = assigned_labels(connection, &copy).await;
+    let saved_copy = get_quiz(&pool, &copy, Some(owner)).await.unwrap();
+    remove_duplicate_fixture(&pool, &source, &copy, &[owner], &labels).await;
+
+    assert_eq!(result, Ok(copy));
+    assert_eq!(source_labels, labels);
+    assert_eq!(copied_labels, labels);
+    assert_eq!(saved_copy.unwrap().0.theme_id, theme);
+}
+
+#[tokio::test]
+#[ignore = "requires disposable PostgreSQL"]
+async fn duplicate_rejects_a_source_owned_by_someone_else() {
+    let (pool, source, owner, labels) = duplicate_fixture().await;
+    let copy = format!("{source}-copy");
+    let other = users::create_user(
+        pool.as_ref().unwrap(),
+        &format!("{source}-other"),
+        "test-only",
+        "user",
+    )
+    .await
+    .unwrap();
+    let result = duplicate_quiz(
+        &pool,
+        &source,
+        Some(other),
+        &copy,
+        "Copy",
+        json!([]),
+        None,
+        false,
+        Some(other),
+    )
+    .await;
+    let saved_copy = get_quiz(&pool, &copy, None).await.unwrap();
+    let copied_labels = assigned_labels(pool.as_ref().unwrap(), &copy).await;
+    remove_duplicate_fixture(&pool, &source, &copy, &[owner, other], &labels).await;
+
+    assert_eq!(result, Err("errors:quizz.notFound".into()));
+    assert!(saved_copy.is_none());
+    assert!(copied_labels.is_empty());
+}
+
+#[tokio::test]
+#[ignore = "requires disposable PostgreSQL"]
+async fn duplicate_rolls_back_when_copying_labels_fails() {
+    let (pool, source, owner, labels) = duplicate_fixture().await;
+    let copy = format!("{source}-copy");
+    let connection = pool.as_ref().unwrap();
+    let constraint = format!("cx02_reject_copy_{}", Uuid::new_v4().simple());
+    // Reject one copied assignment at the database, after the quiz insert has succeeded.
+    sqlx::query(&format!(
+        "ALTER TABLE quiz_labels ADD CONSTRAINT {constraint} \
+         CHECK (quiz_id <> '{copy}' OR label_id <> {}) NOT VALID",
+        labels[1]
+    ))
+    .execute(connection)
+    .await
+    .unwrap();
+    let result = duplicate_quiz(
+        &pool,
+        &source,
+        Some(owner),
+        &copy,
+        "Copy",
+        json!([]),
+        None,
+        false,
+        Some(owner),
+    )
+    .await;
+    sqlx::query(&format!(
+        "ALTER TABLE quiz_labels DROP CONSTRAINT {constraint}"
+    ))
+    .execute(connection)
+    .await
+    .unwrap();
+    let saved_copy = get_quiz(&pool, &copy, None).await.unwrap();
+    let copied_labels = assigned_labels(connection, &copy).await;
+    remove_duplicate_fixture(&pool, &source, &copy, &[owner], &labels).await;
+
+    assert!(result.unwrap_err().contains(&constraint));
+    assert!(saved_copy.is_none());
+    assert!(copied_labels.is_empty());
 }
