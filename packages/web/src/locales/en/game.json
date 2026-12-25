@@ -865,7 +865,13 @@
       "submit": "Vote",
       "status": {
         "selected": "{{name}} selected",
-        "submitted": "Vote submitted"
+        "sending": "Sending…",
+        "submitted": "Vote submitted",
+        "rejected": "Vote not accepted — please try again",
+        "expired": "Time's up",
+        "awaiting": "Waiting for confirmation…",
+        "unconfirmed": "No confirmation received",
+        "error": "Connection error — please reload the page"
       },
       "options": {
         "fertilizer": {
@@ -896,7 +902,13 @@
       "submit": "Confirm",
       "status": {
         "selected": "{{name}} selected",
-        "submitted": "Target confirmed"
+        "sending": "Sending…",
+        "submitted": "Target confirmed",
+        "rejected": "Target not accepted — please try again",
+        "expired": "Time's up",
+        "awaiting": "Waiting for confirmation…",
+        "unconfirmed": "No confirmation received",
+        "error": "Connection error — please reload the page"
       },
       "shieldBadge": "Protected",
       "disabledReason": {
@@ -982,6 +994,10 @@
     "stufenLabel": "Step"
   },
   "pyramid": {
+    "targetPicker": {
+      "selectingTarget": "Choose a target team",
+      "description": "Pick the team to push down one step."
+    },
     "confidence": {
       "title": "How sure is your team?",
       "description": "Stake low, medium, or high before the climb resolves.",

@@ -174,6 +174,27 @@ describe("saving a catalog question", () => {
     )
   })
 
+  it("assigns the labels only after the reply for this add", () => {
+    perform(() => manager.openAddModal())
+    perform(() => modalEditor.updateQuestion(0, choice("Winterschlaf?")))
+    toggleLabel()
+    save()
+
+    const [{ clientRef }] = emitted(CATALOG.ADD)
+    expect(clientRef).toEqual(expect.any(String))
+    fire(CATALOG.ADD_SUCCESS, { id: "other", clientRef: "other" })
+    fire(CATALOG.ADD_SUCCESS, {})
+    expect(isOpen()).toBe(true)
+    expect(button("common:save").disabled).toBe(true)
+    expect(emitted(LABEL.ASSIGN)).toEqual([])
+
+    fire(CATALOG.ADD_SUCCESS, { id: "winterschlaf", clientRef })
+    expect(isOpen()).toBe(false)
+    expect(emitted(LABEL.ASSIGN)).toEqual([
+      { entityType: "catalog", entityId: "winterschlaf", labelIds: [7] },
+    ])
+  })
+
   it("can be repeated after an error or a lost connection", () => {
     perform(() => manager.openEditModal(entry))
     save()
@@ -190,6 +211,8 @@ describe("saving a catalog question", () => {
   })
 
   describe("when the reply to a new entry is lost with the connection", () => {
+    let olderEntry: CatalogEntry
+
     beforeEach(() => {
       perform(() => manager.openAddModal())
       perform(() =>
@@ -198,6 +221,13 @@ describe("saving a catalog question", () => {
           answers: ["Igel", "Fuchs"],
         }),
       )
+      olderEntry = {
+        ...entry,
+        id: "older-winterschlaf",
+        addedAt: new Date(Date.now() + 60_000).toISOString(),
+        question: modalEditor.currentQuestion,
+      }
+      fire(CATALOG.DATA, [olderEntry])
       toggleLabel()
       save()
       setConnected(false, () => manager.setSearch("x"))
@@ -211,7 +241,13 @@ describe("saving a catalog question", () => {
 
     it("finishes the save if the catalog has the entry", () => {
       fire(CATALOG.DATA, [
-        { ...entry, id: "winterschlaf", ...emitted(CATALOG.ADD)[0] },
+        { ...olderEntry, question: emitted(CATALOG.ADD)[0].question },
+        {
+          ...entry,
+          id: "winterschlaf",
+          addedAt: new Date(Date.now() - 60_000).toISOString(),
+          question: emitted(CATALOG.ADD)[0].question,
+        },
       ])
 
       expect(isOpen()).toBe(false)
@@ -221,6 +257,19 @@ describe("saving a catalog question", () => {
       expect(emitted(LABEL.ASSIGN)).toEqual([
         { entityType: "catalog", entityId: "winterschlaf", labelIds: [7] },
       ])
+    })
+
+    it("leaves an older entry with the same question alone", () => {
+      fire(CATALOG.DATA, [
+        { ...olderEntry, question: emitted(CATALOG.ADD)[0].question },
+      ])
+
+      expect(isOpen()).toBe(true)
+      expect(emitted(LABEL.ASSIGN)).toEqual([])
+      expect(toast.success).not.toHaveBeenCalled()
+      expect(toast.error).toHaveBeenCalledExactlyOnceWith(
+        "errors:catalog.saveFailed",
+      )
     })
 
     it("reports the failure and can be repeated if it does not", () => {
@@ -243,6 +292,33 @@ describe("saving a catalog question", () => {
     escape()
 
     expect(isOpen()).toBe(true)
+  })
+
+  it("recovers a saved entry that reuses a confirmed deleted id", () => {
+    fire(CATALOG.DATA, [entry])
+    perform(() => manager.setPendingDelete({ id: entry.id, question: "Igel?" }))
+    perform(() => manager.handleDelete())
+    expect(emitted(CATALOG.DELETE)).toEqual([{ id: entry.id }])
+    fire(CATALOG.DATA, [])
+    expect(toast.success).toHaveBeenCalledWith("manager:catalog.deleted")
+
+    perform(() => manager.openAddModal())
+    perform(() => modalEditor.updateQuestion(0, entry.question))
+    toggleLabel()
+    save()
+    setConnected(false, () => manager.setSearch("x"))
+    setConnected(true, () => manager.setSearch(""))
+    fire(CATALOG.DATA, [
+      { ...entry, question: emitted(CATALOG.ADD)[0].question },
+    ])
+
+    expect(isOpen()).toBe(false)
+    expect(toast.error).not.toHaveBeenCalled()
+    expect(toast.success).toHaveBeenCalledWith("manager:catalog.saved")
+    expect(emitted(CATALOG.ADD)).toHaveLength(1)
+    expect(emitted(LABEL.ASSIGN)).toEqual([
+      { entityType: "catalog", entityId: entry.id, labelIds: [7] },
+    ])
   })
 })
 

@@ -137,9 +137,9 @@ describe("ConfigAI — Save button in action footer", () => {
     vi.mocked(toast.error).mockClear()
   })
 
-  it("renders the EmptyState before the SETTINGS event arrives", () => {
+  it("renders a level-one page title before the SETTINGS event arrives", () => {
     const html = renderAIEmpty()
-    expect(html).toContain("manager:ai.title")
+    expect(html).toMatch(/<h1\b[^>]*>manager:ai\.title<\/h1>/)
     expect(html).not.toContain('data-testid="config-ai-save-btn"')
   })
 

@@ -53,6 +53,7 @@ import { useReducedMotion } from "motion/react"
 import { useTranslation } from "react-i18next"
 
 import type { PyramidTeamState } from "@razzoozle/common/types/game/experience"
+import { teamDot } from "@razzoozle/web/features/game/utils/teams"
 
 import {
   ExperienceHud,
@@ -207,6 +208,7 @@ const PyramidTeamRankRow = ({
           ? safeRatioPercent(team.lastRatio as number)
           : null
         const isHotStreak = hotStreakTeamIds.has(team.teamId)
+        const dotClass = teamDot(team.teamId)
         const cardAria = t("pyramidPresenter.teamCard.ariaLabel", {
           defaultValue:
             "Team {{name}} — Stufe {{step}} von {{maxStep}}, Rang {{rank}}",
@@ -261,6 +263,13 @@ const PyramidTeamRankRow = ({
             <span aria-hidden="true" className="font-bold tabular-nums">
               {`#${team.rank}`}
             </span>
+            {dotClass ? (
+              <span
+                aria-hidden="true"
+                data-testid={`pyramid-team-dot-${team.teamId}`}
+                className={`h-2.5 w-2.5 shrink-0 rounded-full ${dotClass}`}
+              />
+            ) : null}
             <span aria-hidden="true">{team.name}</span>
             {isHotStreak ? (
               <span

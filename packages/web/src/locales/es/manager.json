@@ -254,6 +254,7 @@
     "codeLabel": "Código de vinculación",
     "codePlaceholder": "ABC123",
     "pair": "Vincular",
+    "openHere": "Abrir en este dispositivo",
     "paired": "Pantalla vinculada",
     "step1": "Conecta la Pi o el proyector a internet. Abre allí la dirección de esta consola, pero sustituye /manager y todo lo que sigue por /display — la pantalla grande muestra entonces un código de vinculación.",
     "step3": "Tu teléfono sigue siendo el mando: iniciar, siguiente y modo automático se controlan desde aquí.",
@@ -972,7 +973,8 @@
       "removed": "Clave eliminada",
       "emptyHeadline": "Sin proveedores externos",
       "empty": "El administrador aún no ha configurado ningún proveedor de IA externo.",
-      "remove": "Eliminar"
+      "remove": "Eliminar",
+      "unavailable": "Las claves personales no están habilitadas en esta instancia. No tienes que hacer nada."
     },
     "welcome": "Bienvenido"
   },

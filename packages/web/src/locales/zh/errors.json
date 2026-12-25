@@ -299,7 +299,11 @@
     "testFailed": "无法连接到 AI 提供商。",
     "saveFailed": "无法保存 AI 设置。",
     "unsupported": "所选提供商不支持此功能。",
-    "unsupportedType": "AI 无法生成此题型的题目。"
+    "unsupportedType": "AI 无法生成此题型的题目。",
+    "userKeysUnavailable": "此实例尚未配置个人 AI 密钥。",
+    "userKeyOperationFailed": "无法处理你的 AI 密钥。请重试。",
+    "invalidUserKeyProvider": "请选择有效的 AI 提供商。",
+    "invalidUserKey": "请输入长度为 1 到 400 个字符的 API 密钥。"
   },
   "back": "返回首页",
   "detail": {

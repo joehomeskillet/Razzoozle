@@ -254,6 +254,7 @@
     "howto": "Ouvre sur le vidéoprojecteur l’adresse de cette page, mais remplace /party et tout ce qui suit par /display. Saisis ici le code qui s’affiche.",
     "codePlaceholder": "ABC123",
     "pair": "Associer",
+    "openHere": "Ouvrir sur cet appareil",
     "paired": "Écran associé",
     "step1": "Connecte le Pi ou le vidéoprojecteur à internet. Ouvres-y l’adresse de cette console, mais remplace /manager et tout ce qui suit par /display — le grand écran affiche alors un code d’association.",
     "step3": "Ton téléphone reste la télécommande : démarrer, suivant et le mode auto se pilotent d'ici.",
@@ -972,7 +973,8 @@
       "removed": "Clé supprimée",
       "emptyHeadline": "Aucun fournisseur externe",
       "empty": "L'administrateur n'a pas encore configuré de fournisseur d'IA externe.",
-      "remove": "Supprimer"
+      "remove": "Supprimer",
+      "unavailable": "Les clés personnelles ne sont pas configurées sur cette instance. Tu n’as rien à faire."
     },
     "welcome": "Bienvenue"
   },

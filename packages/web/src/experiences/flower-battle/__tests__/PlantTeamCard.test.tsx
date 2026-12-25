@@ -7,6 +7,11 @@ vi.mock("react-i18next", () => ({
       _key: string,
       options?: { defaultValue?: string; [param: string]: unknown },
     ) => {
+      // Team names come from the shipped German locale.
+      const teamId = /^game:teams\.(.+)$/.exec(_key)?.[1]
+      if (teamId) {
+        return (deGame.teams as Record<string, string>)[teamId] ?? _key
+      }
       if (!options?.defaultValue) {
         return _key
       }
@@ -27,6 +32,7 @@ import {
 } from "../PlantTeamCard"
 import { teamKeyFromName } from "../../../features/game/utils/teams"
 import type { FlowerBattleTeamState } from "../flower-battle-scene.types"
+import deGame from "../../../locales/de/game.json"
 
 const makeTeam = (
   name: string,
@@ -70,6 +76,21 @@ describe("PlantTeamCard", () => {
     expect(html).toContain('role="progressbar"')
     expect(html).toContain('aria-valuenow="2"')
     expect(html).toContain(`aria-valuemax="${PLANT_TEAM_CARD_MAX_GROWTH}"`)
+  })
+
+  it.each([
+    ["red", "Rot"],
+    ["blue", "Blau"],
+    ["green", "Grün"],
+    ["yellow", "Gelb"],
+  ])("shows the wire team id %s as %s", (id, label) => {
+    const html = renderToStaticMarkup(
+      <PlantTeamCard {...plantTeamCardPropsFromTeam(makeTeam(id, 4, 0), 0)} />,
+    )
+    expect(html).toContain(`title="${label}">${label}</span>`)
+    expect(html).toContain(`aria-label="Team ${label} `)
+    // Stable identifier for tests and diagnostics stays the raw id.
+    expect(html).toContain(`data-team-name="${id}"`)
   })
 
   it("shows 0 % when sun points are zero and 100 % when maxed", () => {

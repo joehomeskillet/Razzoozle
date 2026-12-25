@@ -446,6 +446,7 @@
     "codePlaceholder": "ABC123",
     "codeLabel": "配对码",
     "pair": "配对",
+    "openHere": "在此设备上打开",
     "paired": "显示屏已配对",
     "step1": "将树莓派或投影仪连接到互联网，在上面打开本控制台的网址，但要把 /manager 及其后的所有内容替换为 /display —— 大屏幕随后会显示一个配对码。",
     "step3": "你的手机仍是遥控器：开始、下一题和自动模式都在这里操控。",
@@ -972,7 +973,8 @@
       "removed": "密钥已删除",
       "emptyHeadline": "无外部提供商",
       "empty": "管理员尚未设置任何外部 AI 提供商。",
-      "remove": "移除"
+      "remove": "移除",
+      "unavailable": "此实例尚未配置个人密钥。你无需进行任何操作。"
     },
     "welcome": "欢迎"
   },

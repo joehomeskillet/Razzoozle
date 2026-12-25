@@ -310,11 +310,14 @@ pub enum ItemTypeId {
 /// SEC-01: `player_token` is **required**, same gate as
 /// `PlayerSelectConfidence` / `PowerupVotePayload`. `target_team_id` is
 /// optional and currently only meaningful for `PushDown` (skip ignores it).
+/// `question_index` is the zero-based question on the player's screen when the
+/// item was tapped; the server refuses the item once another question is open.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[ts(export)]
 #[serde(rename_all = "camelCase")]
 pub struct PlayerItemApply {
     pub game_id: String,
+    pub question_index: u32,
     pub item_id: ItemTypeId,
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
@@ -573,6 +576,7 @@ mod tests {
     fn test_player_item_apply_roundtrip_skip() {
         let payload = PlayerItemApply {
             game_id: "g1".to_string(),
+            question_index: 2,
             item_id: ItemTypeId::Skip,
             target_team_id: None,
             player_token: "tok-skip".to_string(),
@@ -587,6 +591,7 @@ mod tests {
         let v: serde_json::Value = serde_json::from_str(&json_str).unwrap();
         // Wire shape: camelCase top-level, kebab-case for itemId (R23).
         assert_eq!(v["gameId"], "g1");
+        assert_eq!(v["questionIndex"], 2);
         assert_eq!(v["itemId"], "skip");
         assert_eq!(v["playerToken"], "tok-skip");
         assert!(v.get("targetTeamId").is_none());
@@ -596,6 +601,7 @@ mod tests {
     fn test_player_item_apply_roundtrip_push_down_with_target() {
         let payload = PlayerItemApply {
             game_id: "g1".to_string(),
+            question_index: 2,
             item_id: ItemTypeId::PushDown,
             target_team_id: Some("blue".to_string()),
             player_token: "tok-pd".to_string(),
@@ -617,7 +623,19 @@ mod tests {
         // SEC-01: player_token required.
         let json = json!({
             "gameId": "g1",
+            "questionIndex": 2,
             "itemId": "skip"
+        });
+        assert!(serde_json::from_value::<PlayerItemApply>(json).is_err());
+    }
+
+    #[test]
+    fn test_player_item_apply_missing_question_rejected() {
+        // Without the question a late item could hit the next one.
+        let json = json!({
+            "gameId": "g1",
+            "itemId": "skip",
+            "playerToken": "tok"
         });
         assert!(serde_json::from_value::<PlayerItemApply>(json).is_err());
     }
@@ -627,6 +645,7 @@ mod tests {
         // R23: wire enum is closed — a stray string deserializes to nothing.
         let json = json!({
             "gameId": "g1",
+            "questionIndex": 2,
             "itemId": "wat",
             "playerToken": "tok"
         });

@@ -7,5 +7,7 @@ import type { ItemTypeId } from "./ItemTypeId";
  * SEC-01: `player_token` is **required**, same gate as
  * `PlayerSelectConfidence` / `PowerupVotePayload`. `target_team_id` is
  * optional and currently only meaningful for `PushDown` (skip ignores it).
+ * `question_index` is the zero-based question on the player's screen when the
+ * item was tapped; the server refuses the item once another question is open.
  */
-export type PlayerItemApply = { gameId: string, itemId: ItemTypeId, targetTeamId?: string, playerToken: string, };
+export type PlayerItemApply = { gameId: string, questionIndex: number, itemId: ItemTypeId, targetTeamId?: string, playerToken: string, };

@@ -265,7 +265,11 @@ fn emit_join_snapshot(socket: &SocketRef, game: &Game) {
             );
         }
         _ => {
-            let (name, data) = game.display_join_status();
+            let (name, mut data) = game.display_join_status();
+            if name == "SHOW_ROOM" {
+                // The lobby may mount after the entire pairing snapshot has arrived.
+                data["totalPlayers"] = serde_json::json!(game.players.len());
+            }
             socket
                 .emit(
                     constants::game::STATUS,
@@ -579,6 +583,19 @@ pub fn register(socket: &SocketRef, ctx: HandlerCtx) {
                                 game.game_id.clone()
                             };
 
+                            if payload
+                                .get("gameId")
+                                .is_some_and(|expected| expected.as_str() != Some(game_id.as_str()))
+                            {
+                                socket
+                                    .emit(
+                                        constants::display::PAIR_ERROR,
+                                        "errors:game.notFound",
+                                    )
+                                    .ok();
+                                return;
+                            }
+
                             // Claim Display role before joining any room or sending
                             // any game state — fail-closed on conflict (WP-23, SEC-HIGH)
                             if let Err(held_role) = socket_role::try_claim(
@@ -847,6 +864,13 @@ mod tests {
         let as_json = |status: &GameStatus| serde_json::to_value(status).unwrap();
         // (statuses sent so far, true = room-wide / false = manager only; expected)
         let cases = [
+            (
+                vec![],
+                serde_json::json!({
+                    "name": "SHOW_ROOM",
+                    "data": { "text": "game:waitingForPlayers", "teamMode": null, "totalPlayers": 1 }
+                }),
+            ),
             (vec![(true, &question)], as_json(&question)),
             (
                 vec![(true, &question), (true, &leaderboard)],
@@ -860,8 +884,8 @@ mod tests {
             (vec![(true, &question), (false, &finished)], podium),
         ];
 
-        for (sent, expected) in cases {
-            let (clients, io, sockets, server) = PollingSocketClient::connect_many(3).await;
+        for (sent, mut expected) in cases {
+            let (clients, io, sockets, server) = PollingSocketClient::connect_many(4).await;
             let quiz = QuizFixture::load().expect("fixture quiz");
             let mut registry = GameRegistry::new(&None, quiz.clone()).await;
             registry.reload_quizzes(HashMap::from([("test-quiz".to_string(), quiz)]));
@@ -877,7 +901,16 @@ mod tests {
                 )
                 .unwrap();
             let game_ref = registry.get_game_by_id(&game_id).unwrap();
-            game_ref.lock().unwrap().engine.phase = GamePhase::ShowQuestion;
+            if expected["name"] == "SHOW_ROOM" {
+                expected["data"]["inviteCode"] = serde_json::json!(invite_code);
+                game_ref
+                    .lock()
+                    .unwrap()
+                    .add_player("socket-a".into(), "client-a".into(), "Alice".into(), None)
+                    .unwrap();
+            } else {
+                game_ref.lock().unwrap().engine.phase = GamePhase::ShowQuestion;
+            }
             for &(room_wide, status) in &sent {
                 if room_wide {
                     status_emit::broadcast_status(&io, &game_ref, &game_id, status);
@@ -914,7 +947,22 @@ mod tests {
             clients[1]
                 .emit(
                     constants::display::PIN_JOIN,
-                    serde_json::json!({ "pin": invite_code }),
+                    serde_json::json!({ "pin": invite_code, "gameId": "expired-game" }),
+                )
+                .await;
+            assert_eq!(
+                clients[1].poll_events().await,
+                vec![(
+                    constants::display::PAIR_ERROR.to_string(),
+                    serde_json::json!("errors:game.notFound"),
+                )]
+            );
+            assert!(sockets[1].rooms().unwrap().is_empty());
+
+            clients[1]
+                .emit(
+                    constants::display::PIN_JOIN,
+                    serde_json::json!({ "pin": invite_code, "gameId": game_id }),
                 )
                 .await;
             let by_pin = wait_for(&clients[1], constants::display::PAIR_SUCCESS).await;
@@ -947,7 +995,7 @@ mod tests {
 
             // The game view mounts after PAIR_SUCCESS and only then listens. It
             // reconnects without any token and must get the snapshot again.
-            for client in &clients[1..] {
+            for client in &clients[1..3] {
                 client
                     .emit(
                         constants::manager::RECONNECT,
@@ -984,6 +1032,32 @@ mod tests {
                 sockets[0].id.to_string(),
                 "a display never takes the manager slot"
             );
+
+            if expected["name"] == "SHOW_QUESTION" {
+                sockets[1].clone().disconnect().unwrap();
+                let next_question = GameStatus::ShowQuestion(ShowQuestionData {
+                    question: "What is 3+3?".into(),
+                    answers: None,
+                    display_order: None,
+                    media: None,
+                    cooldown: 0,
+                    submitted_by: None,
+                });
+                status_emit::broadcast_status(&io, &game_ref, &game_id, &next_question);
+
+                // On reconnect the satellite repeats PIN_JOIN on its new socket.
+                clients[3]
+                    .emit(
+                        constants::display::PIN_JOIN,
+                        serde_json::json!({ "pin": invite_code, "gameId": game_id }),
+                    )
+                    .await;
+                let rejoined = wait_for(&clients[3], constants::display::PAIR_SUCCESS).await;
+                assert_eq!(
+                    payload(&rejoined, constants::game::STATUS),
+                    Some(&as_json(&next_question))
+                );
+            }
 
             for socket in &sockets {
                 socket_role::release(&socket.id.to_string());

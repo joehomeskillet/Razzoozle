@@ -57,6 +57,14 @@ fn validate_source(source: &str) -> Result<(), &'static str> {
     }
 }
 
+fn catalog_add_success(id: String, payload: &serde_json::Value) -> serde_json::Value {
+    let mut response = serde_json::json!({ "id": id });
+    if let Some(client_ref) = payload.get("clientRef").and_then(serde_json::Value::as_str) {
+        response["clientRef"] = serde_json::json!(client_ref);
+    }
+    response
+}
+
 fn register_catalog_list(socket: &SocketRef, ctx: HandlerCtx, scope: Arc<Mutex<&'static str>>) {
     socket.on(constants::catalog::LIST, {
         let ctx = ctx.clone();
@@ -131,7 +139,7 @@ fn register_catalog_add(socket: &SocketRef, ctx: HandlerCtx, scope: Arc<Mutex<&'
                         socket
                             .emit(
                                 constants::catalog::ADD_SUCCESS,
-                                &serde_json::json!({ "id": id }),
+                                &catalog_add_success(id, &payload),
                             )
                             .ok();
                         let catalog = db::get_catalog(&ctx.db_pool, me, Some(*scope)).await;
@@ -331,7 +339,7 @@ pub(super) async fn add_catalog_entry_from_payload(
 
 #[cfg(test)]
 mod tests {
-    use super::add_catalog_entry_from_payload;
+    use super::{add_catalog_entry_from_payload, catalog_add_success};
     use serde_json::json;
 
     #[tokio::test]
@@ -353,5 +361,17 @@ mod tests {
             .await
             .unwrap_err();
         assert_eq!(err, "errors:quizz.sliderStepPositive");
+    }
+
+    #[test]
+    fn add_success_echoes_optional_client_ref() {
+        assert_eq!(
+            catalog_add_success("question".into(), &json!({ "clientRef": "request-1" })),
+            json!({ "id": "question", "clientRef": "request-1" })
+        );
+        assert_eq!(
+            catalog_add_success("question".into(), &json!({})),
+            json!({ "id": "question" })
+        );
     }
 }

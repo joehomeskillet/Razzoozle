@@ -446,6 +446,7 @@
     "codePlaceholder": "ABC123",
     "codeLabel": "Kopplungscode",
     "pair": "Koppeln",
+    "openHere": "Auf diesem Gerät öffnen",
     "paired": "Anzeige gekoppelt",
     "step1": "Verbinde den Pi oder Beamer mit dem Internet. Öffne dort die Adresse dieser Konsole, ersetze darin aber /manager und alles danach durch /display – der grosse Bildschirm zeigt dann einen Kopplungs-Code.",
     "step3": "Dein Handy bleibt die Fernbedienung: Starten, Weiter und Auto-Modus steuerst du von hier.",
@@ -972,7 +973,8 @@
       "removed": "Schlüssel entfernt",
       "emptyHeadline": "Keine externen Anbieter",
       "empty": "Der Administrator hat noch keine externen KI-Anbieter eingerichtet.",
-      "remove": "Entfernen"
+      "remove": "Entfernen",
+      "unavailable": "Eigene Schlüssel sind auf dieser Instanz nicht eingerichtet. Du musst nichts tun."
     },
     "welcome": "Willkommen"
   },
