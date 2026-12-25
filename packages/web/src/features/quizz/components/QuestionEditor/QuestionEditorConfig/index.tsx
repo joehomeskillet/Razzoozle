@@ -1,6 +1,6 @@
 import { isUnscoredQuestionType } from "@razzoozle/common/constants"
 import type { Question } from "@razzoozle/common/types/game"
-import { sliderNearestTarget } from "@razzoozle/common/utils/slider"
+import { decimalPlaces, sliderNearestTarget } from "@razzoozle/common/utils/slider"
 import AlertDialog from "@razzoozle/web/components/AlertDialog"
 import Input from "@razzoozle/web/components/Input"
 import ConfigField from "@razzoozle/web/features/quizz/components/QuestionEditor/QuestionEditorConfig/ConfigField"
@@ -195,6 +195,22 @@ const QuestionEditorConfig = ({ excludeTypes, section, issue }: QuestionEditorCo
     ? sliderNearestTarget(min, max, correct, step)
     : undefined
   const offGridHintId = `${sliderErrorId}-off-grid`
+  const acceptedRangeId = `${sliderErrorId}-accepted-range`
+  const acceptedRange = (() => {
+    if (currentType !== "slider" || min == null || max == null || correct == null ||
+      min >= max || correct < min || correct > max || (step ?? 1) <= 0 ||
+      Math.max(Math.abs(min), Math.abs(max), step ?? 0) > Number.MAX_SAFE_INTEGER) return
+
+    // Rust scores against 5% of the range or one explicitly authored step.
+    const tolerance = Math.max((max - min) * 0.05, step ?? 0)
+    const digits = Math.max(decimalPlaces(min) + 2, decimalPlaces(max) + 2,
+      decimalPlaces(correct), decimalPlaces(step ?? 0))
+    const round = (value: number) => digits > 100 ? value : Number(value.toFixed(digits))
+    return {
+      min: round(Math.max(min, correct - tolerance)),
+      max: round(Math.min(max, correct + tolerance)),
+    }
+  })()
 
   const issueProps = (field: string) => ({
     name: field,
@@ -315,6 +331,7 @@ const QuestionEditorConfig = ({ excludeTypes, section, issue }: QuestionEditorCo
                   const boundsErrorId = `${sliderErrorId}-${field}-bounds`
                   const ownErrors = clsx(stepError && stepErrorId, boundsError && boundsErrorId)
                   const offGrid = field === "correct" && nearestTarget !== undefined
+                  const rangeHint = field === "correct" && acceptedRange
 
                   return (
                     <div key={field} className="flex flex-col gap-2">
@@ -332,6 +349,7 @@ const QuestionEditorConfig = ({ excludeTypes, section, issue }: QuestionEditorCo
                           aria-describedby={clsx(
                             ownErrors || issueProps(field)["aria-describedby"],
                             offGrid && offGridHintId,
+                            rangeHint && acceptedRangeId,
                           ) || undefined}
                         />
                       </label>
@@ -347,6 +365,11 @@ const QuestionEditorConfig = ({ excludeTypes, section, issue }: QuestionEditorCo
                       )}
                       {/* An error the field shows itself already reads the same. */}
                       {!ownErrors && issueText(field)}
+                      {rangeHint && (
+                        <p id={acceptedRangeId} className="text-xs text-ink-muted">
+                          {t("quizz:slider.acceptedRange", rangeHint)}
+                        </p>
+                      )}
                     </div>
                   )
                 })}

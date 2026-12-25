@@ -421,18 +421,18 @@ const AnswerQuestion = ({
     setSubmitted(true)
     sfxPop()
     hapticTap()
-    const answerText = placedChunks.map((chunk) => chunk.text).join(" ")
+    const chunks = placedChunks.map((chunk) => chunk.text)
 
     sendAnswer({
       gameId,
       data: {
         answerKey: -1,
-        answerText,
+        answerText: chunks.join(" "),
         ...answerContext,
       },
     })
 
-    setSubmittedChunks(answerText.split(" "))
+    setSubmittedChunks(chunks)
   }
 
 

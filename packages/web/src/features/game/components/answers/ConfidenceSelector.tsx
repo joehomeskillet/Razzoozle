@@ -25,7 +25,7 @@ export function ConfidenceSelector({
   const levels: Array<{ id: ConfidenceLevel; label: string }> = [
     {
       id: "high",
-      label: t("game:confidence.high", { defaultValue: "100% Sicher" }),
+      label: t("game:confidence.high", { defaultValue: "100% sicher" }),
     },
     {
       id: "medium",

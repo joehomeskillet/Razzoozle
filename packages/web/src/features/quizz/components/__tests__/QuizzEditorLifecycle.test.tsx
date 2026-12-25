@@ -649,7 +649,7 @@ it("keeps an error that the slider field gets while the save error is shown", as
 
   changeSlider("correct", "6")
   expect(correct.getAttribute("aria-invalid")).toBeNull()
-  expect(correct.getAttribute("aria-describedby")).toBeNull()
+  expect(describedTexts(correct)).toEqual(["quizz:slider.acceptedRange"])
 })
 
 it("saves a true/false question with an explicitly marked answer after a type switch", async () => {

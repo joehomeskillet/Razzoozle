@@ -63,7 +63,8 @@
     "step": "Paso",
     "unit": "Unidad",
     "unitPlaceholder": "p. ej. kWh",
-    "offGridHint": "Ninguna respuesta seleccionable coincide exactamente con el valor objetivo. Con {{value}} te acercas lo máximo posible."
+    "offGridHint": "Ninguna respuesta seleccionable coincide exactamente con el valor objetivo. Con {{value}} te acercas lo máximo posible.",
+    "acceptedRange": "Cuenta como correcto: de {{min}} a {{max}}"
   },
   "subjectInputLabel": "Título del cuestionario",
   "titleQuizzPlaceholder": "Título del cuestionario...",

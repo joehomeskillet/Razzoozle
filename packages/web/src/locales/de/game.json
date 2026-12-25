@@ -32,7 +32,7 @@
   "resultTop": "Du bist auf dem ",
   "startGame": "Spiel starten",
   "usernameLabel": "Spitzname",
-  "usernamePlaceholder": "Benutzername hier",
+  "usernamePlaceholder": "Dein Name",
   "usernameRequired": "Bitte gib einen Namen ein",
   "waitingForAnswers": "Warten auf die Antworten der Spieler",
   "waitingForPlayers": "Warten auf Spieler",
@@ -168,7 +168,7 @@
     },
     "perfect_round": {
       "name": "Perfekte Runde",
-      "desc": "Die Runde makellos abgeschlossen."
+      "desc": "Fünf Fragen in Folge ohne Fehler beantwortet."
     },
     "streak_10": {
       "name": "Zehnfach-Streak",
@@ -765,8 +765,8 @@
   },
   "reveal": {
     "correctAnswer": "Richtige Antwort",
-    "yourAnswer": "Deine Antwort",
-    "yourValue": "Dein Wert",
+    "yourAnswer": "Deine Antwort: {{answer}}",
+    "yourValue": "Dein Wert: {{value}}",
     "correctValue": "Richtiger Wert",
     "noAnswer": "Keine Antwort abgegeben"
   },
@@ -823,7 +823,7 @@
     "reveal": "Richtige Zone",
     "correct": "Treffer!",
     "incorrect": "Daneben",
-    "correctLocation": "Richtige Stelle",
+    "correctLocation": "Hier ist die richtige Stelle",
     "markedOnScreen": "Die Ziele sind auch vorne markiert."
   },
   "study": {
@@ -1079,7 +1079,7 @@
     "thanks": "Danke für deine Einschätzung!",
     "noAnswer": "Keine Einschätzung abgegeben",
     "prompt": "Wie sicher bist du?",
-    "high": "100% Sicher",
+    "high": "100% sicher",
     "medium": "Unsicher",
     "low": "Geraten"
   },

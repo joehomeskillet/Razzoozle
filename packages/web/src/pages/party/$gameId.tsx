@@ -188,6 +188,7 @@ const PlayerGamePage = () => {
   useClockSync()
 
   const lastServerSeqRef = useRef<number | undefined>(undefined)
+  const resultQuestionNumber = useRef<number | undefined>(undefined)
   const reconnectSocketsRef = useRef<{ gameId: string; ids: string[] } | undefined>(
     undefined,
   )
@@ -400,6 +401,10 @@ const PlayerGamePage = () => {
       )
 
       setGameId(gameIdParam)
+      setQuestionStates(currentQuestion)
+      if (reconnectStatus.name === STATUS.SHOW_RESULT) {
+        resultQuestionNumber.current = currentQuestion.current
+      }
       syncAnswerClock(reconnectStatus.name, reconnectStatus.data)
       setStatus(reconnectStatus.name, reconnectStatus.data)
 
@@ -416,7 +421,6 @@ const PlayerGamePage = () => {
       }
 
       setPlayer(player)
-      setQuestionStates(currentQuestion)
       setAlreadyAnswered(gameIdParam, alreadyAnswered ?? false)
 
       const { pendingAnswers, setAnswerSaved, takePendingAnswer } =
@@ -520,6 +524,9 @@ const PlayerGamePage = () => {
         receiveFlowerBattlePowerupApplied({ gameId: gameIdParam }, gameIdParam)
         setAlreadyAnswered(gameIdParam, false)
       }
+      if (name === STATUS.SHOW_RESULT) {
+        resultQuestionNumber.current = useQuestionStore.getState().questionStates?.current
+      }
 
       // The answer lock lasts until the next question: SELECT_ANSWER also comes
       // again for the same one when the host changes the time.
@@ -537,6 +544,10 @@ const PlayerGamePage = () => {
 
   useEvent(EVENTS.GAME.RESET, (message) => {
     clearReconnectTimeout()
+
+    if (message !== OPENED_IN_OTHER_TAB && usePlayerStore.getState().status?.name === STATUS.FINISHED) {
+      return
+    }
 
     reset()
     setQuestionStates(null)
@@ -759,10 +770,12 @@ const PlayerGamePage = () => {
         {showPyramidConfidence && <PyramidConfidenceSelector gameId={gameIdParam} />}
         {CurrentComponent && (
           <CurrentComponent
-            // A reconnect can go straight from one open question to the next.
-            key={status.name === STATUS.SELECT_ANSWER ? questionStates?.current : undefined}
+            // A reconnect can go straight to the question or result of a later round.
+            key={status.name === STATUS.SELECT_ANSWER
+              ? questionStates?.current
+              : status.name === STATUS.SHOW_RESULT ? resultQuestionNumber.current : undefined}
             {...(status.name === STATUS.WAIT ? { waitAnswer } : {})}
-            {...(CurrentComponent === Result ? { audience: "player" } : {})}
+            {...(CurrentComponent === Result ? { audience: "player", questionNumber: resultQuestionNumber.current } : {})}
             {...(status.name === STATUS.FINISHED
               ? {
                   showStandings: !experienceFinalResults?.displayResults?.length,
