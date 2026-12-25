@@ -11,6 +11,7 @@ import {
   find,
   findAll,
   fire,
+  focused,
   mountEditor,
   perform,
   setupDom,
@@ -22,6 +23,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import QuestionEditor from "."
 
 let alertOnOpenChange: ((_open: boolean) => void) | undefined
+let alertOnCloseAutoFocus: ((_event: Event) => void) | undefined
 vi.mock("@radix-ui/react-alert-dialog", () => ({
   Root: ({
     open,
@@ -33,7 +35,13 @@ vi.mock("@radix-ui/react-alert-dialog", () => ({
   },
   Portal: ({ children }: PropsWithChildren) => <div>{children}</div>,
   Overlay: () => null,
-  Content: ({ children }: PropsWithChildren) => <div role="alertdialog">{children}</div>,
+  Content: ({
+    children,
+    onCloseAutoFocus,
+  }: PropsWithChildren<{ onCloseAutoFocus?: (_event: Event) => void }>) => {
+    alertOnCloseAutoFocus = onCloseAutoFocus
+    return <div role="alertdialog">{children}</div>
+  },
   Title: ({ children }: PropsWithChildren) => <h2>{children}</h2>,
   Description: ({ children }: PropsWithChildren) => <p>{children}</p>,
   Cancel: ({ children }: PropsWithChildren) => (
@@ -280,4 +288,25 @@ it("asks via AlertDialog before discarding typed question text when creating que
   expect(editor.questions.map((q) => [q.type, q.question, q.acceptedAnswers])).toEqual([
     ["type-answer", "Igel", ["hérisson"]],
   ])
+})
+
+it("returns focus to the create button after the vocabulary confirm dialog is cancelled", () => {
+  mountEditor(<QuestionEditor />, [choice("A")])
+  perform(() =>
+    editor.updateQuestion(0, buildTypePatch(editor.currentQuestion, "vokabelliste")),
+  )
+  typeInto("quizz:question.placeholder", "Tiernamen")
+  typeInto("quizz:vokabel.wordPlaceholder", "Igel")
+  typeInto("quizz:vokabel.translationPlaceholder", "hérisson")
+  const createButtonId = button("quizz:vokabel.createQuestions").id as string
+
+  click(button("quizz:vokabel.createQuestions"))
+  click(button("common:cancel"))
+  // Radix calls this when the dialog closes, by Cancel or by Escape alike.
+  const event = { preventDefault: vi.fn() } as unknown as Event
+  perform(() => alertOnCloseAutoFocus?.(event))
+
+  expect(createButtonId).toBeTruthy()
+  expect(event.preventDefault).toHaveBeenCalled()
+  expect(focused).toEqual([createButtonId])
 })

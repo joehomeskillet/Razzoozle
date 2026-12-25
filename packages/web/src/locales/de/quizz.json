@@ -44,7 +44,7 @@
       "editing": "Wird bearbeitet",
       "chooseTypeHint": "Wähle Bild, Video oder Audio, um das Medium anzuhängen.",
       "targetGone": "Die Frage zu diesem Bild gibt es nicht mehr. Das Bild wurde nicht übernommen.",
-      "targetChanged": "Das Medium dieser Frage wurde inzwischen geändert. Das neue Bild wurde nicht übernommen — du findest es in der Medienbibliothek."
+      "targetChanged": "Das neue Bild wurde nicht eingesetzt, weil du inzwischen ein anderes gewählt hast."
     },
     "mediaUrlPlaceholder": "URL eingeben...",
     "placeholder": "Beginne deine Frage zu tippen...",

@@ -1,29 +1,27 @@
 import { isUnscoredQuestionType } from "@razzoozle/common/constants"
 import type { Question, QuestionType } from "@razzoozle/common/types/game"
-import quizzDe from "@razzoozle/web/locales/de/quizz.json"
-import quizzEn from "@razzoozle/web/locales/en/quizz.json"
-import quizzEs from "@razzoozle/web/locales/es/quizz.json"
-import quizzFr from "@razzoozle/web/locales/fr/quizz.json"
-import quizzIt from "@razzoozle/web/locales/it/quizz.json"
-import quizzZh from "@razzoozle/web/locales/zh/quizz.json"
 
 const normalizeBooleanLabel = (text: string) => text.trim().toLowerCase()
 
-const BOOLEAN_LOCALE_LABELS = [
-  quizzDe.boolean,
-  quizzEn.boolean,
-  quizzEs.boolean,
-  quizzFr.boolean,
-  quizzIt.boolean,
-  quizzZh.boolean,
-]
+/**
+ * `quizz:boolean` labels of every locale, kept here so the editor does not
+ * load all six quizz bundles. A test checks them against the locale files.
+ */
+export const BOOLEAN_LOCALE_LABELS: Record<string, { true: string; false: string }> = {
+  de: { true: "Wahr", false: "Falsch" },
+  en: { true: "True", false: "False" },
+  es: { true: "Verdadero", false: "Falso" },
+  fr: { true: "Vrai", false: "Faux" },
+  it: { true: "Vero", false: "Falso" },
+  zh: { true: "正确", false: "错误" },
+}
 
 const BOOLEAN_TRUE_LABELS = new Set(
-  BOOLEAN_LOCALE_LABELS.map((entry) => normalizeBooleanLabel(entry.true)),
+  Object.values(BOOLEAN_LOCALE_LABELS).map((entry) => normalizeBooleanLabel(entry.true)),
 )
 
 const BOOLEAN_FALSE_LABELS = new Set(
-  BOOLEAN_LOCALE_LABELS.map((entry) => normalizeBooleanLabel(entry.false)),
+  Object.values(BOOLEAN_LOCALE_LABELS).map((entry) => normalizeBooleanLabel(entry.false)),
 )
 
 export type QuestionTypeKey = QuestionType | "vokabelliste"

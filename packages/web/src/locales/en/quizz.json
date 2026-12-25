@@ -44,7 +44,7 @@
       "editing": "Editing",
       "chooseTypeHint": "Choose image, video or audio to attach the media.",
       "targetGone": "The question for this image no longer exists. The image was not applied.",
-      "targetChanged": "This question's media was changed in the meantime. The new image was not applied — you can find it in the media library."
+      "targetChanged": "The new image was not added because you have chosen a different one in the meantime."
     },
     "mediaUrlPlaceholder": "Enter URL...",
     "placeholder": "Start typing your question...",

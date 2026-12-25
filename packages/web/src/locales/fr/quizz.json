@@ -44,7 +44,7 @@
       "editing": "Modification en cours",
       "chooseTypeHint": "Choisis image, vidéo ou audio pour joindre le média.",
       "targetGone": "La question liée à cette image n'existe plus. L'image n'a pas été appliquée.",
-      "targetChanged": "Le média de cette question a été modifié entre-temps. La nouvelle image n'a pas été appliquée — tu la retrouveras dans la médiathèque."
+      "targetChanged": "La nouvelle image n'a pas été insérée, car tu en as choisi une autre entre-temps."
     },
     "mediaUrlPlaceholder": "Saisis l'URL...",
     "placeholder": "Commence à écrire ta question...",

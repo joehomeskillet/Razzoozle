@@ -2,7 +2,7 @@ import type { Question } from "@razzoozle/common/types/game"
 import AlertDialog from "@razzoozle/web/components/AlertDialog"
 import { useQuizzEditor } from "@razzoozle/web/features/quizz/contexts/quizz-editor-context"
 import type { VokabelDraft } from "@razzoozle/web/features/quizz/questionTypeTransition"
-import { useState } from "react"
+import { useId, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { X, Plus } from "lucide-react"
 import clsx from "clsx"
@@ -60,6 +60,7 @@ const QuestionEditorVokabel = ({ onReplaced }: Props) => {
   const { t } = useTranslation("quizz")
   const [incompleteRow, setIncompleteRow] = useState<number | null>(null)
   const [confirmReplace, setConfirmReplace] = useState(false)
+  const createButtonId = useId()
   const draft = currentQuestion.vokabel ?? EMPTY_DRAFT
   const { rows, direction } = draft
 
@@ -221,6 +222,7 @@ const QuestionEditorVokabel = ({ onReplaced }: Props) => {
         </p>
       )}
       <button
+        id={createButtonId}
         type="button"
         onClick={createQuestions}
         disabled={!hasInput}
@@ -239,6 +241,11 @@ const QuestionEditorVokabel = ({ onReplaced }: Props) => {
         )}
         confirmLabel={t("quizz:vokabel.replaceConfirmButton", "Create anyway")}
         onConfirm={confirmCreateQuestions}
+        onCloseAutoFocus={(event) => {
+          // No trigger to return to: after cancel or Escape, focus the button that opened it.
+          event.preventDefault()
+          document.getElementById(createButtonId)?.focus()
+        }}
       />
     </div>
   )

@@ -41,7 +41,7 @@
       "editing": "Modifica in corso",
       "chooseTypeHint": "Scegli immagine, video o audio per allegare il contenuto.",
       "targetGone": "La domanda di questa immagine non esiste più. L'immagine non è stata applicata.",
-      "targetChanged": "Il contenuto multimediale di questa domanda è stato modificato nel frattempo. La nuova immagine non è stata applicata — la trovi nella libreria multimediale."
+      "targetChanged": "La nuova immagine non è stata inserita perché nel frattempo ne hai scelta un'altra."
     },
     "mediaUrlPlaceholder": "Inserisci URL...",
     "placeholder": "Inizia a scrivere la tua domanda...",

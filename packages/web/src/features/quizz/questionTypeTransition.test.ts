@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest"
 import { zonesAfterDraw } from "./components/QuestionEditor/dropPinGeometry"
 import {
+  BOOLEAN_LOCALE_LABELS,
   buildTypePatch,
   getClearedNonEmptyFields,
   projectQuestionForMerge,
@@ -10,6 +11,12 @@ import { QUESTION_TYPES } from "@razzoozle/common/constants"
 import type { Question } from "@razzoozle/common/types/game"
 import { dropEmptyAnswers } from "@razzoozle/common/utils/dropEmptyAnswers"
 import { questionValidator } from "@razzoozle/common/validators/quizz"
+import quizzDe from "@razzoozle/web/locales/de/quizz.json"
+import quizzEn from "@razzoozle/web/locales/en/quizz.json"
+import quizzEs from "@razzoozle/web/locales/es/quizz.json"
+import quizzFr from "@razzoozle/web/locales/fr/quizz.json"
+import quizzIt from "@razzoozle/web/locales/it/quizz.json"
+import quizzZh from "@razzoozle/web/locales/zh/quizz.json"
 
 /**
  * Fixture questions: one representative from each of the 5 V3 type categories.
@@ -819,6 +826,17 @@ describe("save projection and fresh questions", () => {
 })
 
 describe("boolean solution mapping in singleSolution", () => {
+  it("keeps the boolean label constant in sync with every quizz locale file", () => {
+    expect(BOOLEAN_LOCALE_LABELS).toEqual({
+      de: quizzDe.boolean,
+      en: quizzEn.boolean,
+      es: quizzEs.boolean,
+      fr: quizzFr.boolean,
+      it: quizzIt.boolean,
+      zh: quizzZh.boolean,
+    })
+  })
+
   it("maps reversed boolean labels by text across all six locales (trimmed, case-insensitive)", () => {
     const cases: Array<[string[], number[], number[]]> = [
       [["Falsch", "Wahr"], [0], [1]],

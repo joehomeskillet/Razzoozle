@@ -44,7 +44,7 @@
       "editing": "Editando",
       "chooseTypeHint": "Elige imagen, vídeo o audio para adjuntar el medio.",
       "targetGone": "La pregunta de esta imagen ya no existe. La imagen no se ha aplicado.",
-      "targetChanged": "El medio de esta pregunta se cambió mientras tanto. La nueva imagen no se ha aplicado; puedes encontrarla en la biblioteca de medios."
+      "targetChanged": "La nueva imagen no se ha insertado porque mientras tanto elegiste otra."
     },
     "mediaUrlPlaceholder": "Introduce la URL...",
     "placeholder": "Empieza a escribir tu pregunta...",
