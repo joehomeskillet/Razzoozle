@@ -64,7 +64,9 @@ async function createWorkerConfetti(signal?: AbortSignal) {
   const low = (globalThis.navigator?.hardwareConcurrency ?? 8) <= 4 ||
     Boolean(globalThis.matchMedia?.("(pointer: coarse)").matches)
   // Library accepts null → auto-managed canvas; types only list HTMLCanvasElement.
+  // Without `resize` that canvas stays at 300×150 in the top left corner.
   const fire = confetti.create(null as unknown as HTMLCanvasElement, {
+    resize: true,
     useWorker: true,
   })
   const stop = () => {
@@ -76,7 +78,7 @@ async function createWorkerConfetti(signal?: AbortSignal) {
     if ("reset" in fire && typeof fire.reset === "function") fire.reset()
   }
   stopBurst = stop
-  const timer = setTimeout(stop, 2000)
+  const timer = setTimeout(stop, low ? 2000 : 4000)
   signal?.addEventListener("abort", stop)
   doc?.addEventListener("visibilitychange", stop)
   media?.addEventListener?.("change", stop)
@@ -168,19 +170,12 @@ export async function fireCenterSalvo(
 
 /**
  * Fire a full-window, non-recycling confetti pass with physics-based mass
- * variance. The canvas-confetti equivalent of a one-shot react-confetti mount.
- * Used for the "award-reveal" celebration kind (podium reveal, shared-result
- * page) and "game-win" celebrations (Podium): a top-down canon wide enough to
- * cover the whole viewport, tuned to read as multiple layers of falling
- * particles with varying masses, sizes, and physics properties.
+ * variance. Used for the "award-reveal" celebration kind (podium reveal,
+ * shared-result page) and "game-win" celebrations (Podium).
  *
- * Physics polishing (mass variance):
- * - Emits 3 distinct particle "classes" via separate bursts (heavy, medium, light)
- * - Heavy particles: slower decay (linger longer), higher gravity (fall faster),
- *   larger size (scalar 1.0)
- * - Medium particles: balanced physics
- * - Light particles: faster decay, lower gravity (drift longer), smaller size (0.5x)
- * - Spread is staggered vertically to create depth perception
+ * Two cannons at the sides shoot up and inwards, so the paper is on screen from
+ * the first frame and is gone before the burst stops. Each cannon fires three
+ * particle classes: heavy ones fly far and fall fast, light ones flutter.
  */
 export async function fireFullScreenBurst(
   reduced: boolean,
@@ -190,51 +185,27 @@ export async function fireFullScreenBurst(
 
   const fire = await createWorkerConfetti(options?.signal)
   if (!fire) return
-  const zIdx = options?.zIndex ?? CONFETTI_Z_INDEX
 
-  // Heavy particles: large, fast-falling (high gravity), linger via slow decay
-  void fire({
-    particleCount: 60,
-    spread: 160,
-    startVelocity: 35,
-    ticks: 300,
-    gravity: 1.0,
-    decay: 0.99,
-    scalar: 1.0,
-    origin: { x: 0.5, y: -0.05 },
-    colors: options?.colors,
-    zIndex: zIdx,
-    disableForReducedMotion: true,
-  }, 32)
-
-  // Medium particles: balanced physics (reference baseline)
-  void fire({
-    particleCount: 80,
-    spread: 160,
-    startVelocity: 45,
-    ticks: 300,
-    gravity: 0.6,
-    decay: 0.95,
-    scalar: 0.8,
-    origin: { x: 0.5, y: -0.1 },
-    colors: options?.colors,
-    zIndex: zIdx,
-    disableForReducedMotion: true,
-  }, 48)
-
-  // Light particles: small, slow-falling (low gravity), fast decay (flutter effect)
-  void fire({
-    particleCount: 60,
-    spread: 160,
-    startVelocity: 25,
-    ticks: 300,
-    gravity: 0.3,
-    decay: 0.92,
-    drift: 1.5,
-    scalar: 0.5,
-    origin: { x: 0.5, y: -0.15 },
-    colors: options?.colors,
-    zIndex: zIdx,
-    disableForReducedMotion: true,
-  }, 0)
+  // The library measures speed in pixels, so wide screens need more of it.
+  const reach = Math.min(2, Math.max(0.6, (globalThis.innerWidth || 1280) / 1280))
+  const classes = [
+    { particleCount: 30, lowCount: 16, startVelocity: 65, gravity: 1, decay: 0.92, scalar: 1.2 },
+    { particleCount: 40, lowCount: 24, startVelocity: 55, gravity: 0.8, decay: 0.92, scalar: 1 },
+    { particleCount: 30, lowCount: 0, startVelocity: 45, gravity: 0.5, decay: 0.91, scalar: 0.7 },
+  ]
+  for (const { lowCount, startVelocity, ...physics } of classes) {
+    for (const [x, angle] of [[0, 60], [1, 120]] as const) {
+      void fire({
+        ...physics,
+        startVelocity: startVelocity * reach,
+        angle,
+        spread: 60,
+        ticks: 220,
+        origin: { x, y: 0.75 },
+        colors: options?.colors,
+        zIndex: options?.zIndex ?? CONFETTI_Z_INDEX,
+        disableForReducedMotion: true,
+      }, lowCount)
+    }
+  }
 }

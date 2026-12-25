@@ -36,7 +36,7 @@ describe("CelebrationService", () => {
     )
 
     expect(createWorker).toHaveBeenCalledOnce()
-    expect(createWorker).toHaveBeenCalledWith(null, { useWorker: true })
+    expect(createWorker).toHaveBeenCalledWith(null, { resize: true, useWorker: true })
     expect(fire).toHaveBeenCalledOnce()
     expect(fire).toHaveBeenCalledWith(
       expect.objectContaining({

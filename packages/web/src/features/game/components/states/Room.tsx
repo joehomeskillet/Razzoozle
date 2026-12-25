@@ -194,7 +194,7 @@ const Room = ({ data, controls = true }: Props) => {
                 {t("game:joinInstruction")}
               </p>
               <p className="max-w-64 text-lg font-extrabold break-words lg:max-w-[11em] lg:text-[clamp(1.5rem,min(3.5vh,2.2vw),2.75rem)] lg:leading-tight">
-                {webUrl}
+                {webUrl.replace(/^https:\/\//, "")}
               </p>
             </div>
 
