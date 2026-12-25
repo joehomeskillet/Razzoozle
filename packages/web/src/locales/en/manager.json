@@ -791,7 +791,8 @@
         "description": "Sun points required before a power-up is offered."
       },
       "powerupThresholdSavedLocally": "Threshold {{threshold}} saved locally — server sync coming soon"
-    }
+    },
+    "intro": "Set how games run and how they are scored."
   },
   "achievementsConfig": {
     "title": "Configure Achievements",

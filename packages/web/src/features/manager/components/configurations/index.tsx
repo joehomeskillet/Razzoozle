@@ -64,12 +64,10 @@ import { useTranslation } from "react-i18next"
 import { useNavigate, useParams } from "@tanstack/react-router"
 
 /**
- * AF-Mandatory / Lead-Decision 2026-08-02 — every manager tab MUST render an
- * action footer (even if empty) for consistent UX. Only "required" should be
- * used by `BUILTIN_TABS` going forward. The "optional" and "none" variants
- * are retained as comment-only stubs for backward compatibility with the
- * shared `ActionFooterPolicyMode` host context and the assignability test in
- * `index.test.ts` (out-of-scope for this change).
+ * Per-tab footer policy (AF-15). The host still reserves the band
+ * (Lead-Decision 2026-08-02) regardless of this value. Tabs with no footer
+ * actions use "none" plus a reason so opening them does not warn AF03.
+ * "optional" stays for the shared host type.
  */
 export type ActionFooterPolicy =
   | { actionFooter: "required" }
@@ -171,7 +169,9 @@ export const BUILTIN_TABS: TabDef[] = [
     nameKey: "manager:tabs.results",
     icon: Trophy,
     component: ConfigResults,
-    actionFooter: "required",
+    actionFooter: "none",
+    actionFooterReason:
+      "Results are reviewed in the list; this tab has no footer actions",
     actionFooterVariant: "compact",
   },
   {
@@ -196,7 +196,9 @@ export const BUILTIN_TABS: TabDef[] = [
     icon: Users,
     component: ConfigGameMode,
     roleGate: "admin",
-    actionFooter: "required",
+    actionFooter: "none",
+    actionFooterReason:
+      "Each control saves itself; this tab has no footer actions",
     actionFooterVariant: "compact",
   },
   {
@@ -223,7 +225,9 @@ export const BUILTIN_TABS: TabDef[] = [
     icon: Radio,
     component: RunningGamesSection,
     roleGate: "admin",
-    actionFooter: "required",
+    actionFooter: "none",
+    actionFooterReason:
+      "Running games are monitored in the list; this tab has no footer actions",
     actionFooterVariant: "compact",
   },
   {

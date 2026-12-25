@@ -5,6 +5,7 @@ import type { ReactNode } from "react"
 import { beforeAll, describe, expect, it, vi } from "vitest"
 
 import type { ManagerConfig } from "@razzoozle/common/types/manager"
+import { createActionFooterRegistry } from "@razzoozle/web/features/manager/contexts/action-footer-host-context"
 
 let activeTab = "users"
 interface CapturedShellProps {
@@ -218,5 +219,53 @@ describe("configurations footer variants", () => {
     expect(html).toContain('data-testid="catalog-view"')
     expect(shellProps.variant).toBe("compact")
     expect(shellProps.footerPolicy).toBe("required")
+  })
+})
+
+const TABS_WITHOUT_FOOTER_ACTIONS = ["results", "gamemode", "running"] as const
+
+describe("tabs without footer actions", () => {
+  it("passes actionFooter none with a reason for results, gamemode and running", async () => {
+    const { BUILTIN_TABS } = await import("../index")
+    for (const key of TABS_WITHOUT_FOOTER_ACTIONS) {
+      const tab = BUILTIN_TABS.find((entry) => entry.key === key)
+      expect(tab?.actionFooter).toBe("none")
+      if (tab?.actionFooter !== "none") continue
+      expect(tab.actionFooterReason.trim().length).toBeGreaterThan(0)
+      renderConfigs(key)
+      expect(shellProps.footerPolicy).toBe("none")
+    }
+  })
+
+  it("does not warn AF03 when those tabs open with no registered footer", async () => {
+    const { BUILTIN_TABS } = await import("../index")
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {})
+    try {
+      for (const key of TABS_WITHOUT_FOOTER_ACTIONS) {
+        const tab = BUILTIN_TABS.find((entry) => entry.key === key)
+        renderConfigs(key)
+        expect(shellProps.footerPolicy).toBe(tab?.actionFooter)
+        const registry = createActionFooterRegistry({ strict: true })
+        expect(() => registry.assertPolicy(tab?.actionFooter)).not.toThrow()
+      }
+      const af03 = warn.mock.calls.filter((call) =>
+        String(call[0]).includes("[AF03]"),
+      )
+      expect(af03).toEqual([])
+    } finally {
+      warn.mockRestore()
+    }
+  })
+
+  it("trips the existing guard when one of those tabs registers a footer", async () => {
+    const { BUILTIN_TABS } = await import("../index")
+    for (const key of TABS_WITHOUT_FOOTER_ACTIONS) {
+      const tab = BUILTIN_TABS.find((entry) => entry.key === key)
+      const registry = createActionFooterRegistry({ strict: true })
+      registry.register(`${key}-footer`)
+      expect(() => registry.assertPolicy(tab?.actionFooter)).toThrow(
+        /policy "none"/,
+      )
+    }
   })
 })

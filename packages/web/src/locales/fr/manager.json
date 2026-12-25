@@ -791,7 +791,8 @@
         "description": "Points de soleil requis avant qu'un bonus ne soit proposé."
       },
       "powerupThresholdSavedLocally": "Seuil {{threshold}} enregistré localement — la synchronisation serveur arrive bientôt"
-    }
+    },
+    "intro": "Définis comment les parties se déroulent et comment elles sont notées."
   },
   "achievementsConfig": {
     "title": "Configurer les succès",

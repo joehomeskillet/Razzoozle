@@ -791,7 +791,8 @@
         "description": "Puntos de sol necesarios antes de ofrecer un power-up."
       },
       "powerupThresholdSavedLocally": "Umbral {{threshold}} guardado localmente — la sincronización con el servidor llegará pronto"
-    }
+    },
+    "intro": "Define cómo se desarrollan las partidas y cómo se puntúan."
   },
   "achievementsConfig": {
     "title": "Configurar logros",
