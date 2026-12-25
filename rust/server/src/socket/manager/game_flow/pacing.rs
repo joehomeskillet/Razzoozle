@@ -300,7 +300,10 @@ pub fn register_pause_game(socket: &SocketRef, ctx: HandlerCtx) {
                     }
                 };
                 game.paused = true;
+                // Wake the running wait, so that it stops its deadline.
+                game.pause_resume.notify_waiters();
                 game.paused_state = status.map(|status| (status, reading_left));
+                game.paused_at_ms = Some(now_ms());
 
                 info!(
                     "manager:pauseGame paused successfully: phase={:?}, gameId={}",
@@ -468,6 +471,24 @@ pub fn register_resume_game(socket: &SocketRef, ctx: HandlerCtx) {
                     let Some((mut status, reading_left)) = game.paused_state.take() else {
                         return Err(Refusal::Outdated);
                     };
+                    if let Some(paused_at) = game.paused_at_ms.take() {
+                        let elapsed = now_ms().saturating_sub(paused_at).max(0);
+                        let game = &mut *game;
+                        for vote in game.flower_battle_votes.values_mut() {
+                            if vote.deadline_ms > paused_at {
+                                vote.deadline_ms = vote.deadline_ms.saturating_add(elapsed);
+                            }
+                        }
+                        for ((_, team_id, _), offer) in &mut game.flower_battle_offers {
+                            if let Some(vote) = game.flower_battle_votes.get(team_id) {
+                                if vote.kind == razzoozle_engine::flower_battle::VoteKind::Powerup
+                                    && vote.offer_id == offer.id
+                                {
+                                    offer.expires_at = vote.deadline_ms;
+                                }
+                            }
+                        }
+                    }
                     match &mut status {
                         GameStatus::ShowQuestion(data) => {
                             let remaining = reading_left.unwrap_or_default();
@@ -488,10 +509,7 @@ pub fn register_resume_game(socket: &SocketRef, ctx: HandlerCtx) {
                         _ => return Err(Refusal::Outdated),
                     }
                     game.paused = false;
-                    // Auto-advance can wait alongside the lifecycle. Also leave a
-                    // permit for a waiter between checking the flag and polling.
                     game.pause_resume.notify_waiters();
-                    game.pause_resume.notify_one();
                     info!("manager:resumeGame resumed successfully: gameId={}", game_id);
 
                     if matches!(status, GameStatus::ShowQuestion(_)) {
@@ -623,6 +641,7 @@ mod tests {
     use crate::socket::HandlerCtx;
     use crate::state::GameRegistry;
     use razzoozle_protocol::status::Status;
+    use socketioxide::SocketIo;
     use std::time::Duration;
     use tokio::sync::RwLock;
 
@@ -699,6 +718,87 @@ mod tests {
     /// Host extends the clock. The player who already answered stays on the
     /// wait screen with the new time and the lock. Someone still answering
     /// keeps the open question.
+    #[tokio::test]
+    async fn fa4_one_show_leaderboard_command_advances_each_world() {
+        async fn check(mode: ExperienceMode) {
+            let round = start_round(Some(mode), 0).await;
+            {
+                let mut game = round.game_ref.lock().unwrap();
+                game.players[0].team_id = Some("red".into());
+                game.engine.players[0].team_id = Some("red".into());
+            }
+            wait_until(&round.game_ref, shows(Status::SelectAnswer)).await;
+            {
+                let mut game = round.game_ref.lock().unwrap();
+                game.engine
+                    .record_answer("ada", Some(1), None, None)
+                    .unwrap();
+                game.pyramid_confidence_votes.insert(
+                    "ada".into(),
+                    (razzoozle_protocol::player::PyramidConfidenceLevel::High, 1),
+                );
+            }
+            round.reveal().await;
+            assert_eq!(
+                round
+                    .click(constants::manager::SHOW_LEADERBOARD, "SHOW_RESPONSES")
+                    .await,
+                true
+            );
+            wait_until(&round.game_ref, |game| {
+                game.engine.current_question_index == 1
+            })
+            .await;
+            let game = round.game_ref.lock().unwrap();
+            assert_eq!(game.engine.phase, GamePhase::ShowQuestion);
+            if mode == ExperienceMode::PyramidClimb {
+                assert_eq!(game.pyramid_confidence_points["red"], 500);
+            }
+        }
+        tokio::join!(
+            check(ExperienceMode::FlowerBattle),
+            check(ExperienceMode::DeepSeaEscape),
+            check(ExperienceMode::PyramidClimb),
+        );
+    }
+
+    #[tokio::test]
+    async fn fa4_restored_final_resolution_waits_for_the_host() {
+        let _config = crate::state::tests::ConfigPathGuard::acquire().unwrap();
+        let mut round = start_round(Some(ExperienceMode::PyramidClimb), 0).await;
+        round
+            .game_ref
+            .lock()
+            .unwrap()
+            .engine
+            .quiz
+            .questions
+            .truncate(1);
+        round.reveal().await;
+        assert_eq!(
+            round
+                .click(constants::manager::PAUSE_GAME, "SHOW_RESPONSES")
+                .await,
+            true
+        );
+        round.restart().await;
+        round.reconnect("PAUSED", true).await;
+        round.resume("SHOW_RESPONSES").await;
+        assert_eq!(
+            round.game_ref.lock().unwrap().engine.phase,
+            GamePhase::ShowResult
+        );
+        assert_eq!(
+            round
+                .click(constants::manager::SHOW_LEADERBOARD, "SHOW_RESPONSES")
+                .await,
+            true
+        );
+        wait_until(&round.game_ref, shows(Status::Finished)).await;
+        let game = round.game_ref.lock().unwrap();
+        assert_eq!(game.engine.questions_history.len(), 1);
+    }
+
     #[tokio::test]
     async fn adjust_timer_keeps_answered_players_locked() {
         check_adjust_timer(None).await;
@@ -973,6 +1073,8 @@ mod tests {
         clients: Vec<PollingSocketClient>,
         game_id: String,
         game_ref: Arc<Mutex<Game>>,
+        registry: Arc<RwLock<GameRegistry>>,
+        io: SocketIo,
         tasks: [tokio::task::JoinHandle<()>; 2],
     }
 
@@ -1003,14 +1105,52 @@ mod tests {
                 game.engine.players[0].team_id = Some("red".into());
                 game.engine.players[0].points = 120;
             }
-            for phase in [GamePhase::SelectAnswer, GamePhase::ShowResult] {
-                wait_until(&self.game_ref, |game| game.engine.phase == phase).await;
-                assert!(crate::socket::lifecycle::request_abort(
-                    &self.game_ref,
-                    phase
-                ));
-            }
+            self.reveal().await;
+            assert_eq!(
+                self.click(constants::manager::SHOW_LEADERBOARD, "SHOW_RESPONSES")
+                    .await,
+                true
+            );
             wait_until(&self.game_ref, shows(Status::ShowLeaderboard)).await;
+        }
+
+        async fn reveal(&self) {
+            wait_until(&self.game_ref, shows(Status::SelectAnswer)).await;
+            assert_eq!(
+                self.click(constants::manager::REVEAL_ANSWER, "SELECT_ANSWER")
+                    .await,
+                true
+            );
+            wait_until(&self.game_ref, shows(Status::ShowResponses)).await;
+        }
+
+        async fn restart(&mut self) {
+            use crate::state::snapshot::{
+                game_from_snapshot, game_to_snapshot, resume_plan_from_snapshot,
+            };
+            let snapshot = game_to_snapshot(&self.game_ref.lock().unwrap());
+            self.tasks[0].abort();
+            assert!((&mut self.tasks[0]).await.unwrap_err().is_cancelled());
+            let plan = resume_plan_from_snapshot(&snapshot).unwrap();
+            *self.game_ref.lock().unwrap() = game_from_snapshot(&snapshot).unwrap();
+            self.tasks[0] = tokio::spawn(crate::socket::lifecycle::resume_game_lifecycle(
+                self.io.clone(),
+                self.registry.clone(),
+                plan,
+            ));
+        }
+
+        async fn set_auto(&self, screen: &str, auto: bool) {
+            let answer = super::super::tests::click(
+                &self.clients[0],
+                &self.game_ref,
+                constants::manager::SET_AUTO,
+                screen,
+                0,
+                serde_json::json!({"auto": auto}),
+            )
+            .await;
+            assert_eq!(answer, true);
         }
 
         async fn pause_and_reconnect(&mut self, screen: &str) {
@@ -1029,10 +1169,15 @@ mod tests {
                 .await;
                 assert!(status_named(&events, constants::game::STATUS, "PAUSED").is_some());
             }
+            self.reconnect("PAUSED", screen == "SHOW_RESPONSES").await;
+        }
+
+        async fn reconnect(&mut self, screen: &str, resolution: bool) -> Vec<serde_json::Value> {
             // Switch all three roles to fresh sockets. No buffered status from
             // before the pause can satisfy the reconnect or resume assertions.
             self.clients = self.clients.split_off(3);
             let previous = self.game_ref.lock().unwrap().manager_socket_id.clone();
+            let mut statuses = Vec::new();
             for (role, client) in self.clients.iter().enumerate() {
                 let mut payload = serde_json::json!({"gameId": self.game_id});
                 let (request, reply) = if role == 1 {
@@ -1056,18 +1201,20 @@ mod tests {
                 .await;
                 let (_, snapshot) = events.iter().find(|(name, _)| name == reply).unwrap();
                 assert_eq!(
-                    snapshot["status"]["name"], "PAUSED",
+                    snapshot["status"]["name"], screen,
                     "role {role} on {screen}"
                 );
                 if role != 1 {
                     assert_eq!(snapshot["hasControl"], role == 0);
                 }
-                if role == 2 && screen == "SHOW_RESPONSES" {
+                if role == 2 && resolution {
                     assert!(events.iter().any(|(name, data)| {
                         name == constants::experience::TRANSITION && data["phase"] == "resolution"
                     }));
                 }
+                statuses.push(snapshot["status"].clone());
             }
+            statuses
         }
 
         async fn resume(&self, screen: &str) -> serde_json::Value {
@@ -1169,16 +1316,20 @@ mod tests {
         let mut ctx = host_ctx(registry.clone(), io.clone());
         ctx.session_token = Some(crate::socket::p1_test_session(1, "admin"));
         super::super::register(&sockets[0], ctx.clone());
+        super::super::super::game_state::register(&sockets[0], ctx.clone());
         super::super::super::games_list::register(&sockets[0], ctx.clone());
         super::super::register(&sockets[3], ctx.clone());
+        super::super::super::game_state::register(&sockets[3], ctx.clone());
+        super::super::super::games_list::register(&sockets[3], ctx.clone());
         super::super::super::auth::register(&sockets[3], ctx.clone());
         super::super::super::auth::register(&sockets[5], ctx);
         let mut player = host_ctx(registry.clone(), io.clone());
         player.client_id = "ada".into();
+        crate::socket::player::register(&sockets[1], player.clone());
         crate::socket::player::register(&sockets[4], player);
         let lifecycle = tokio::spawn(crate::socket::lifecycle::resume_game_lifecycle(
-            io,
-            registry,
+            io.clone(),
+            registry.clone(),
             crate::state::snapshot::ResumePlan {
                 game_id: game_id.clone(),
                 start_index: 0,
@@ -1189,8 +1340,287 @@ mod tests {
             clients,
             game_id,
             game_ref,
+            registry,
+            io,
             tasks: [lifecycle, server],
         }
+    }
+
+    #[tokio::test]
+    async fn fa4_restarts_each_paused_phase_and_resumes_without_rescoring() {
+        async fn check(screen: &str, mode: Option<ExperienceMode>) {
+            let mut round = start_round(mode, if screen == "SHOW_QUESTION" { 4 } else { 0 }).await;
+            match screen {
+                "SHOW_QUESTION" => {
+                    wait_until(&round.game_ref, shows(Status::ShowQuestion)).await;
+                    tokio::time::sleep(Duration::from_millis(1100)).await;
+                }
+                _ => {
+                    wait_until(&round.game_ref, shows(Status::SelectAnswer)).await;
+                    round
+                        .game_ref
+                        .lock()
+                        .unwrap()
+                        .engine
+                        .record_answer("ada", Some(1), None, None)
+                        .unwrap();
+                    round.reveal().await;
+                    if screen == "SHOW_LEADERBOARD" {
+                        assert_eq!(
+                            round
+                                .click(constants::manager::SHOW_LEADERBOARD, "SHOW_RESPONSES")
+                                .await,
+                            true
+                        );
+                        wait_until(&round.game_ref, shows(Status::ShowLeaderboard)).await;
+                    }
+                }
+            }
+            let (phase, history, points) = {
+                let game = round.game_ref.lock().unwrap();
+                (
+                    game.engine.phase,
+                    game.engine.questions_history.len(),
+                    game.engine.players[0].points,
+                )
+            };
+            assert_eq!(
+                round.click(constants::manager::PAUSE_GAME, screen).await,
+                true
+            );
+            round.restart().await;
+            tokio::time::sleep(Duration::from_millis(150)).await;
+            {
+                let game = round.game_ref.lock().unwrap();
+                assert!(game.paused, "{screen} lost its pause");
+                assert_eq!(game.engine.phase, phase, "{screen}");
+                assert_eq!(game.engine.current_question_index, 0, "{screen}");
+            }
+            round.reconnect("PAUSED", screen == "SHOW_RESPONSES").await;
+            let resumed = round.resume(screen).await;
+            match screen {
+                "SHOW_QUESTION" => {
+                    assert_eq!(resumed["data"]["cooldown"], 3);
+                    wait_until(&round.game_ref, shows(Status::SelectAnswer)).await;
+                }
+                "SHOW_RESPONSES" => {
+                    let events = gather(&round.clients[1], |events| {
+                        events
+                            .iter()
+                            .any(|(name, _)| name == constants::player::SUCCESS_RECONNECT)
+                    })
+                    .await;
+                    let (_, replay) = events
+                        .iter()
+                        .find(|(name, _)| name == constants::player::SUCCESS_RECONNECT)
+                        .unwrap();
+                    assert_eq!(replay["status"]["name"], "SHOW_RESULT");
+                    assert_eq!(
+                        round
+                            .click(constants::manager::SHOW_LEADERBOARD, screen)
+                            .await,
+                        true
+                    );
+                    wait_until(&round.game_ref, |game| {
+                        game.engine.current_question_index == 1
+                    })
+                    .await;
+                }
+                _ => {
+                    assert_eq!(
+                        round.click(constants::manager::NEXT_QUESTION, screen).await,
+                        true
+                    );
+                    wait_until(&round.game_ref, |game| {
+                        game.engine.current_question_index == 1
+                    })
+                    .await;
+                }
+            }
+            let game = round.game_ref.lock().unwrap();
+            assert_eq!(game.engine.questions_history.len(), history, "{screen}");
+            assert_eq!(game.engine.players[0].points, points, "{screen}");
+        }
+        tokio::join!(
+            check("SHOW_QUESTION", None),
+            check("SHOW_RESPONSES", Some(ExperienceMode::PyramidClimb)),
+            check("SHOW_LEADERBOARD", None),
+        );
+    }
+
+    #[tokio::test]
+    async fn fa4_reading_reconnect_uses_the_remaining_time_for_every_role() {
+        let mut round = start_round(None, 15).await;
+        wait_until(&round.game_ref, shows(Status::ShowQuestion)).await;
+        tokio::time::sleep(Duration::from_millis(12_150)).await;
+        for status in round.reconnect("SHOW_QUESTION", false).await {
+            assert_eq!(status["data"]["cooldown"], 3);
+        }
+    }
+
+    #[tokio::test]
+    async fn fa4_expired_auto_dwell_respects_manual_mode_after_resume() {
+        let mut round = running_round().await;
+        round.set_auto("SELECT_ANSWER", true).await;
+        round.reveal().await;
+        wait_until(&round.game_ref, shows(Status::ShowLeaderboard)).await;
+        round.pause_and_reconnect("SHOW_LEADERBOARD").await;
+        tokio::time::sleep(Duration::from_millis(5200)).await;
+        round.set_auto("PAUSED", false).await;
+        round.resume("SHOW_LEADERBOARD").await;
+        tokio::time::sleep(Duration::from_millis(150)).await;
+        assert_eq!(
+            round.game_ref.lock().unwrap().engine.phase,
+            GamePhase::ShowLeaderboard
+        );
+        assert_eq!(
+            round
+                .click(constants::manager::NEXT_QUESTION, "SHOW_LEADERBOARD")
+                .await,
+            true
+        );
+        wait_until(&round.game_ref, |game| {
+            game.engine.current_question_index == 1
+        })
+        .await;
+    }
+
+    #[tokio::test]
+    async fn fa4_enabling_auto_in_a_paused_world_keeps_the_player_paused() {
+        let mut round = start_round(Some(ExperienceMode::PyramidClimb), 0).await;
+        round.reveal().await;
+        assert_eq!(
+            round
+                .click(constants::manager::PAUSE_GAME, "SHOW_RESPONSES")
+                .await,
+            true
+        );
+        round.set_auto("PAUSED", true).await;
+        round
+            .io
+            .to(round.game_id.clone())
+            .emit("test:afterAuto", &())
+            .unwrap();
+        let events = gather(&round.clients[1], |e| {
+            e.iter().any(|(name, _)| name == "test:afterAuto")
+        })
+        .await;
+        let screens: Vec<_> = events
+            .iter()
+            .filter(|(name, _)| name == constants::game::STATUS)
+            .filter_map(|(_, status)| status["name"].as_str())
+            .collect();
+        let after_pause = screens
+            .iter()
+            .skip_while(|name| **name != "PAUSED")
+            .collect::<Vec<_>>();
+        assert_eq!(after_pause, vec![&"PAUSED"]);
+        round.reconnect("PAUSED", true).await;
+        round.resume("SHOW_RESPONSES").await;
+        wait_until(&round.game_ref, |game| {
+            game.engine.current_question_index == 1
+        })
+        .await;
+    }
+
+    #[tokio::test]
+    async fn fa4_ending_a_paused_world_cancels_its_pending_auto_task() {
+        let mut round = start_round(Some(ExperienceMode::PyramidClimb), 0).await;
+        round.reveal().await;
+        assert_eq!(
+            round
+                .click(constants::manager::PAUSE_GAME, "SHOW_RESPONSES")
+                .await,
+            true
+        );
+        round.set_auto("PAUSED", true).await;
+        let game = Arc::downgrade(&round.game_ref);
+        assert_eq!(
+            round.click(constants::manager::END_GAME, "PAUSED").await,
+            true
+        );
+        tokio::time::timeout(Duration::from_secs(2), &mut round.tasks[0])
+            .await
+            .unwrap()
+            .unwrap();
+        drop(round);
+        assert!(
+            game.upgrade().is_none(),
+            "an auto task still holds the removed game"
+        );
+    }
+
+    #[tokio::test]
+    async fn fa4_powerup_vote_stays_open_after_resuming() {
+        use razzoozle_engine::flower_battle::{
+            generate_powerup_offer, parse_offer_options, VoteState,
+        };
+        let round = start_round(Some(ExperienceMode::FlowerBattle), 0).await;
+        round.reveal().await;
+        let (offer, expiry) = {
+            let mut game = round.game_ref.lock().unwrap();
+            game.players[0].team_id = Some("red".into());
+            let expiry = crate::state::get_now_ms() as i64 + 600;
+            let offer =
+                generate_powerup_offer(&round.game_id, "red", 0, &[], expiry, false).unwrap();
+            let mut vote = VoteState::new_powerup(
+                expiry,
+                1,
+                parse_offer_options(&offer.offer_type)
+                    .into_iter()
+                    .map(str::to_owned)
+                    .collect(),
+                "red",
+            );
+            vote.offer_id = offer.id.clone();
+            game.flower_battle_votes.insert("red".into(), vote);
+            game.flower_battle_offers
+                .insert((round.game_id.clone(), "red".into(), 0), offer.clone());
+            (offer, expiry)
+        };
+        assert_eq!(
+            round
+                .click(constants::manager::PAUSE_GAME, "SHOW_RESPONSES")
+                .await,
+            true
+        );
+        tokio::time::sleep(Duration::from_millis(700)).await;
+        assert_eq!(
+            round.click(constants::manager::RESUME_GAME, "PAUSED").await,
+            true
+        );
+        let events = gather(&round.clients[1], |events| {
+            events
+                .iter()
+                .any(|(event, _)| event == constants::flower_battle::POWERUP_OFFERED)
+        })
+        .await;
+        let (_, offered) = events
+            .iter()
+            .find(|(event, _)| event == constants::flower_battle::POWERUP_OFFERED)
+            .unwrap();
+        assert_eq!(offered["offer"]["id"], offer.id);
+        assert!(offered["offer"]["expiresAt"].as_i64().unwrap() >= expiry + 700);
+        round.clients[1]
+            .emit(
+                constants::flower_battle::SUBMIT_POWERUP_VOTE,
+                serde_json::json!({
+                    "gameId": round.game_id, "playerToken": "test-player", "optionIndex": 0,
+                    "offerId": offer.id, "clientMessageId": "after-resume",
+                }),
+            )
+            .await;
+        let events = gather(&round.clients[1], |events| {
+            events
+                .iter()
+                .any(|(event, _)| event == constants::flower_battle::POWERUP_VOTE_ACK)
+        })
+        .await;
+        let (_, ack) = events
+            .iter()
+            .find(|(event, _)| event == constants::flower_battle::POWERUP_VOTE_ACK)
+            .unwrap();
+        assert_eq!(ack["accepted"], true, "{ack}");
     }
 
     #[tokio::test]
@@ -1369,7 +1799,7 @@ mod tests {
             .emit(constants::manager::PAUSE_GAME, command.clone())
             .await;
         wait_until(&round.game_ref, shows(Status::Paused)).await;
-        crate::socket::lifecycle::request_abort(&round.game_ref, GamePhase::ShowLeaderboard);
+        round.game_ref.lock().unwrap().signal_abort();
         round
             .next_question_overtakes(constants::manager::RESUME_GAME, command)
             .await;

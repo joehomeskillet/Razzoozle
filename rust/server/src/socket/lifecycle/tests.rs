@@ -1,4 +1,3 @@
-use super::timing::wait_while_paused;
 use super::*;
 use crate::state::{Game, QuizFixture};
 
@@ -154,39 +153,6 @@ async fn fa1_switching_auto_off_during_results_waits_for_the_host() {
         GamePhase::ShowLeaderboard
     );
     task.abort();
-}
-
-#[tokio::test(start_paused = true)]
-async fn fa1_one_click_advances_worlds() {
-    for mode in [
-        Some(ExperienceMode::FlowerBattle),
-        Some(ExperienceMode::DeepSeaEscape),
-        Some(ExperienceMode::PyramidClimb),
-    ] {
-        let (_, game, task) = reading_round(mode, false).await;
-        tokio::time::sleep(Duration::from_secs(5)).await;
-        {
-            let mut game = game.lock().unwrap();
-            game.engine
-                .record_answer("ada", Some(1), None, None)
-                .unwrap();
-            game.pyramid_confidence_votes.insert(
-                "ada".into(),
-                (razzoozle_protocol::player::PyramidConfidenceLevel::High, 1),
-            );
-        }
-        assert!(request_abort(&game, GamePhase::SelectAnswer));
-        tokio::time::sleep(Duration::from_secs(1)).await;
-        if mode == Some(ExperienceMode::PyramidClimb) {
-            assert_eq!(game.lock().unwrap().pyramid_confidence_points["red"], 500);
-        }
-        assert!(request_abort(&game, GamePhase::ShowResult));
-        tokio::time::sleep(Duration::from_millis(100)).await;
-        let game = game.lock().unwrap();
-        assert_eq!(game.engine.current_question_index, 1, "{mode:?}");
-        assert_eq!(game.engine.phase, GamePhase::ShowQuestion);
-        task.abort();
-    }
 }
 
 /// Reproduces the reported "driver dies silently after reveal" bug end to
@@ -352,40 +318,34 @@ async fn temp_round_recap_survives_round_recap_dwell_for_leaderboard() {
 
 #[tokio::test(start_paused = true)]
 async fn pause_resume_wakes_dwell_without_deadlock() {
-    let quiz = QuizFixture::load().expect("fixture quiz loads");
-    let game = Game::new(
-        "game-1".to_string(),
-        "ABCD".to_string(),
-        "manager-socket".to_string(),
-        "test-quiz".to_string(),
-        quiz.clone(),
-    );
-    let game_ref = Arc::new(Mutex::new({
-        let mut g = game;
-        g.paused = true;
-        g
-    }));
+    let (registry, id, game_ref) = registered_game().await;
+    let phase = {
+        let mut game = game_ref.lock().unwrap();
+        game.paused = true;
+        game.engine.phase
+    };
 
     let game_ref_waiter = game_ref.clone();
     let waiter = tokio::spawn(async move {
         tokio::time::timeout(
             Duration::from_millis(100),
-            wait_while_paused(&game_ref_waiter),
+            active_round(&registry, &game_ref_waiter, &id, 0, phase),
         )
         .await
+        .is_ok_and(|round| round.is_some())
     });
 
     tokio::time::advance(Duration::from_millis(10)).await;
     {
         let mut game = game_ref.lock().unwrap();
         game.paused = false;
-        game.pause_resume.notify_one();
+        game.pause_resume.notify_waiters();
     }
     tokio::time::advance(Duration::from_millis(10)).await;
 
     assert!(
-        waiter.await.unwrap().is_ok(),
-        "wait_while_paused deadlocked after resume — lost-wakeup bug"
+        waiter.await.unwrap(),
+        "active round deadlocked after resume"
     );
 }
 
@@ -406,21 +366,13 @@ async fn pause_during_manual_dwell_does_not_advance() {
         g
     }));
     let abort = Arc::new(Notify::new());
+    let manual = abort.clone();
     let game_ref_dwell = game_ref.clone();
 
     let dwell = tokio::spawn(async move {
-        dwell_auto_or_manual(&game_ref_dwell, 1, 1, abort).await;
+        dwell_auto_or_manual(&game_ref_dwell, 1, abort).await;
     });
 
-    // NOTE: `tokio::time::advance()` does a single atomic clock jump and does
-    // NOT cascade through a timer that gets freshly created as a *result* of
-    // a wakeup processed during that same jump (e.g. the `wait_abortable`
-    // sleep armed only after `pause_notify` resolves below) — verified via a
-    // standalone probe against this exact tokio version. `sleep(...).await`
-    // auto-advances the paused clock step-by-step instead, correctly
-    // cascading through such chained timers, so it's used here rather than
-    // `advance()`. This is a test-only distinction; it does not change what
-    // is asserted.
     tokio::time::sleep(Duration::from_secs(5)).await;
     assert!(
         !dwell.is_finished(),
@@ -432,11 +384,47 @@ async fn pause_during_manual_dwell_does_not_advance() {
         game.paused = false;
         game.pause_resume.notify_one();
     }
-    tokio::time::sleep(Duration::from_secs(2)).await;
+    tokio::time::sleep(Duration::from_secs(3601)).await;
     assert!(
-        dwell.is_finished(),
-        "manual dwell did not advance after pause cleared"
+        !dwell.is_finished(),
+        "resume must still wait for manual advance"
     );
+    manual.notify_one();
+    dwell.await.unwrap();
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_pause_keeps_the_rest_of_the_auto_dwell() {
+    let game_ref = Arc::new(Mutex::new({
+        let mut game = Game::new(
+            "game-3".to_string(),
+            "IJKL".to_string(),
+            "manager-socket".to_string(),
+            "test-quiz".to_string(),
+            QuizFixture::load().expect("fixture quiz loads"),
+        );
+        game.auto_mode = true;
+        game
+    }));
+    let set_paused = |paused| {
+        let mut game = game_ref.lock().unwrap();
+        game.paused = paused;
+        game.pause_resume.notify_waiters();
+    };
+    let dwelling = game_ref.clone();
+    let dwell = tokio::spawn(async move {
+        dwell_auto_or_manual(&dwelling, 5, Arc::new(Notify::new())).await
+    });
+
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    set_paused(true);
+    tokio::time::sleep(Duration::from_secs(60)).await;
+    set_paused(false);
+    tokio::time::sleep(Duration::from_millis(3900)).await;
+    assert!(!dwell.is_finished(), "four seconds were left");
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    assert!(dwell.is_finished());
+    assert!(!dwell.await.unwrap());
 }
 
 /// Auto mode dwells 5s on the leaderboard, then opens the next question.
@@ -714,7 +702,7 @@ async fn last_question_show_leaderboard_lost_wakeup_repro_and_fix() {
         let abort_result = { game_ref.lock().unwrap().arm_abort() };
         let outcome = tokio::time::timeout(
             Duration::from_secs(30),
-            dwell_auto_or_manual(&game_ref, 3600, RESULT_DWELL_SECS, abort_result),
+            dwell_auto_or_manual(&game_ref, RESULT_DWELL_SECS, abort_result),
         )
         .await;
         assert!(
@@ -736,7 +724,7 @@ async fn last_question_show_leaderboard_lost_wakeup_repro_and_fix() {
         assert!(request_abort(&game_ref, GamePhase::ShowResult));
         let outcome = tokio::time::timeout(
             Duration::from_secs(30),
-            dwell_auto_or_manual(&game_ref, 3600, RESULT_DWELL_SECS, abort_result),
+            dwell_auto_or_manual(&game_ref, RESULT_DWELL_SECS, abort_result),
         )
         .await;
         assert!(
@@ -1663,8 +1651,8 @@ impl TargetVoteRound {
         self.game_ref.lock().unwrap().deadline_ms != deadline_ms
     }
 
-    /// Without the host, a manual result stays for exactly its 3600 s dwell.
-    async fn assert_full_result_dwell(&self) {
+    /// The manual result holds until the host confirms the advance.
+    async fn assert_manual_result_dwell(&self) {
         let step = Duration::from_millis(10);
         for _ in 0..2_000 {
             if self.phase() != GamePhase::SelectAnswer {
@@ -1673,14 +1661,27 @@ impl TargetVoteRound {
             tokio::time::sleep(step).await;
         }
         assert_eq!(self.phase(), GamePhase::ShowResult);
-        // The result began within the last step.
-        tokio::time::sleep(Duration::from_secs(3600) - 2 * step).await;
+        tokio::time::sleep(Duration::from_secs(3601)).await;
         assert_eq!(
             self.phase(),
             GamePhase::ShowResult,
             "the result was cut short"
         );
-        tokio::time::sleep(3 * step).await;
+        // The virtual hour expired the simulated socket's heartbeat.
+        assert!(
+            crate::socket::manager::game_state::handle_show_leaderboard_action(
+                &self.io,
+                &mut self.game_ref.lock().unwrap(),
+                &self.game_id,
+                None,
+            )
+        );
+        for _ in 0..10 {
+            if self.phase() == GamePhase::ShowQuestion {
+                break;
+            }
+            tokio::time::sleep(step).await;
+        }
         assert_eq!(self.phase(), GamePhase::ShowQuestion);
         assert_eq!(
             self.game_ref.lock().unwrap().engine.current_question_index,
@@ -1712,7 +1713,7 @@ async fn late_answer_during_the_target_vote_is_rejected_and_keeps_the_result() {
         .current_answers
         .contains_key("client-blue"));
 
-    round.assert_full_result_dwell().await;
+    round.assert_manual_result_dwell().await;
 }
 
 fn is_waiting_for_answers(status: &serde_json::Value) -> bool {
@@ -2011,7 +2012,7 @@ async fn host_reveal_up_to_the_phase_change_does_not_skip_the_result() {
             })
             .collect();
 
-        round.assert_full_result_dwell().await;
+        round.assert_manual_result_dwell().await;
         for click in clicks {
             click.join().unwrap();
         }
