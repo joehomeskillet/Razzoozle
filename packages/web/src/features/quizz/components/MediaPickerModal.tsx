@@ -5,6 +5,7 @@ import Input from "@razzoozle/web/components/Input"
 import Loader from "@razzoozle/web/components/Loader"
 import EmptyState from "@razzoozle/web/features/manager/components/console/EmptyState"
 import { MEDIA_LOAD_FAILED } from "@razzoozle/web/features/manager/components/configurations/ConfigMedia/useMediaUpload"
+import { ACK_TIMEOUT_MS } from "@razzoozle/web/features/manager/components/configurations/useAckQueue"
 import DialogPanel from "@razzoozle/web/components/manager/DialogPanel"
 import {
   useEvent,
@@ -87,8 +88,22 @@ const MediaPickerModal = ({
   const [loadFailed, setLoadFailed] = useState(false)
   const [search, setSearch] = useState("")
 
+  // A request replaced by a newer one no longer counts, however it ends.
+  const latestRequest = useRef(0)
+
   const requestMedia = useCallback(() => {
-    socket.emit(EVENTS.MEDIA.LIST)
+    const request = ++latestRequest.current
+    setLoadFailed(false)
+    socket
+      .timeout(ACK_TIMEOUT_MS)
+      .emit(EVENTS.MEDIA.LIST, { scope: "all" }, (error, reply) => {
+        if (request !== latestRequest.current) return
+        if (!error && Array.isArray(reply)) {
+          setItems(reply)
+        } else {
+          setLoadFailed(true)
+        }
+      })
   }, [socket])
 
   useEffect(() => {
@@ -182,9 +197,12 @@ const MediaPickerModal = ({
         )}
 
         {loadFailed && (
-          <p role="alert" className="rounded-xl bg-status-offline-bg p-4 text-sm text-status-offline-text">
-            {t(MEDIA_LOAD_FAILED)}
-          </p>
+          <div role="alert" className="flex flex-col items-start gap-3 rounded-xl bg-status-offline-bg p-4 text-sm text-status-offline-text">
+            <p>{t(MEDIA_LOAD_FAILED)}</p>
+            <Button type="button" variant="secondary" onClick={requestMedia}>
+              {t("common:offlinePage.retry")}
+            </Button>
+          </div>
         )}
         {loadFailed && images.length === 0 ? null : items === null ? (
           <Loader className="mx-auto my-8 size-10 text-ink-subtle" />

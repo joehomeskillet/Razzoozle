@@ -94,6 +94,13 @@ test.beforeAll(async () => {
               export const replies = {}
               const socket = {
                 connected: true,
+                // Requests with a time limit are answered through their acknowledgement.
+                timeout: () => ({
+                  emit(event, _payload, ack) {
+                    const reply = replies[event]
+                    if (reply) setTimeout(() => ack(null, reply[1]))
+                  },
+                }),
                 on(event, callback) {
                   if (!listeners.has(event)) listeners.set(event, new Set())
                   listeners.get(event).add(callback)

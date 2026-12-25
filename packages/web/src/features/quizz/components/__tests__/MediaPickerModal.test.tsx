@@ -7,6 +7,7 @@ import {
   button,
   cleanup,
   click,
+  emit,
   find,
   findAll,
   fire,
@@ -84,6 +85,48 @@ it("says that the library could not be read instead of loading forever", () => {
 
   fire(EVENTS.MEDIA.DATA, [image])
   expect(hasText("errors:media.loadFailed")).toBe(false)
+  expect(findAll((p) => p.src === image.url)).toHaveLength(1)
+})
+
+// What socket.io calls on a reply, or with an error once the time limit is up.
+const acks = () =>
+  emit.mock.calls.filter(([event]) => event === EVENTS.MEDIA.LIST).map((call) => call[2])
+const timedOut = new Error("operation has timed out")
+
+it("offers to try again when the server never answers", () => {
+  render(picker)
+  perform(() => acks()[0](timedOut))
+
+  expect(hasText("errors:media.loadFailed")).toBe(true)
+  expect(findAll((p) => p.role === "status")).toEqual([])
+  expect(hasText("manager:mediaPicker.empty")).toBe(false)
+
+  click(button("common:offlinePage.retry"))
+  expect(acks()).toHaveLength(2)
+  expect(hasText("errors:media.loadFailed")).toBe(false)
+  expect(find((p) => p.role === "status")["aria-label"]).toBe("common:loading")
+
+  perform(() => acks()[1](null, [image]))
+  expect(findAll((p) => p.src === image.url)).toHaveLength(1)
+})
+
+it("shows the load error for a refused request", () => {
+  render(picker)
+  perform(() => acks()[0](null, "errors:class.unauthorized"))
+
+  expect(hasText("errors:media.loadFailed")).toBe(true)
+  expect(findAll((p) => p.role === "status")).toEqual([])
+})
+
+it("ignores the time limit of a request that was replaced on reopening", () => {
+  const modal = (open: boolean) => <MediaPickerModal open={open} onClose={() => {}} onSelect={() => {}} />
+  render(modal(true))
+  render(modal(false))
+  render(modal(true))
+  perform(() => acks()[0](timedOut))
+
+  expect(hasText("errors:media.loadFailed")).toBe(false)
+  perform(() => acks()[1](null, [image]))
   expect(findAll((p) => p.src === image.url)).toHaveLength(1)
 })
 

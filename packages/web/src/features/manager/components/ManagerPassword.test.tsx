@@ -25,8 +25,19 @@ vi.mock("@razzoozle/web/experiences/shared/test-utils/dom-shim", async (original
 const matchMedia = vi.fn()
 afterEach(resetHarness)
 
-it.each([true, false])("focuses the username on load only with a fine pointer (%s)", async (fine) => {
-  matchMedia.mockImplementation((query: string) => ({ matches: query === "(pointer: fine)" && fine }))
+it.each([
+  { fine: true, height: 768, focused: true },
+  { fine: true, height: 525, focused: true },
+  // Focusing scrolls header and footer out of so short a window.
+  { fine: true, height: 524, focused: false },
+  { fine: false, height: 768, focused: false },
+])("focuses the username on load: fine pointer $fine, $height px high", async ({ fine, height, focused }) => {
+  matchMedia.mockImplementation((query: string) => ({
+    matches: query.split(" and ").every((feature) => {
+      const minHeight = /^\(min-height: (\d+)px\)$/.exec(feature)?.[1]
+      return minHeight ? height >= Number(minHeight) : feature === "(pointer: fine)" && fine
+    }),
+  }))
   const { ownerDocument } = await mount(<ManagerPassword onSubmit={vi.fn()} />)
-  expect(ownerDocument.activeElement?.getAttribute("id") ?? null).toBe(fine ? "manager-username" : null)
+  expect(ownerDocument.activeElement?.getAttribute("id") ?? null).toBe(focused ? "manager-username" : null)
 })
