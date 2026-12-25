@@ -2,6 +2,7 @@ import * as RadixDialog from "@radix-ui/react-dialog"
 import type { GameResult } from "@razzoozle/common/types/game"
 import ResultModalAnswers from "@razzoozle/web/features/manager/components/ResultModal/ResultModalAnswers"
 import ResultModalHeader from "@razzoozle/web/features/manager/components/ResultModal/ResultModalHeader"
+import ResultModalStats from "@razzoozle/web/features/manager/components/ResultModal/ResultModalStats"
 import { ResultModalProvider } from "@razzoozle/web/features/manager/contexts/result-modal-context"
 import type { ReactNode } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
@@ -133,5 +134,33 @@ describe("ResultModalHeader", () => {
       "manager:result.aria.prevQuestion",
       "manager:result.aria.nextQuestion",
     ])
+  })
+})
+
+describe("ResultModalStats", () => {
+  it("shows correct answers percentage for scored questions", () => {
+    const html = render(makeResult(2, 1), <ResultModalStats />)
+    expect(html).toContain("manager:result.stats.correctAnswers")
+    expect(html).toContain("50%")
+    expect(html).toContain("1/2")
+  })
+
+  it.each([
+    "poll",
+    "word-cloud",
+    "brainstorm",
+    "confidence",
+    "micro-lesson",
+  ] as const)("hides correct answers percentage for unscored type %s", (type) => {
+    const base = makeResult(2, 1)
+    const unscored: GameResult = {
+      ...base,
+      questions: [{ ...base.questions[0], type, solutions: [] }],
+    }
+    const html = render(unscored, <ResultModalStats />)
+    expect(html).not.toContain("manager:result.stats.correctAnswers")
+    expect(html).not.toContain("0%")
+    expect(html).toContain("manager:result.stats.playersAnswered")
+    expect(html).toContain("1/2")
   })
 })
