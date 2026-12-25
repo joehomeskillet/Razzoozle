@@ -205,7 +205,7 @@ it("offers a retry when the assignment score is rate-limited and none on a 403",
   expect(buttonLabels(container)).not.toContain(errors.game.submitRetry)
 })
 
-it("resends an unsent assignment score when the page is opened again", async () => {
+it("resends an unsent assignment score when the page is opened again after the deadline", async () => {
   const storage = new Map<string, string>()
   Object.assign(window, {
     sessionStorage: {
@@ -219,9 +219,10 @@ it("resends an unsent assignment score when the page is opened again", async () 
   ok(typeof firstBody === "string")
   await flushAct(() => root.unmount())
 
+  const closed = { id: "assignment-a", quizzId: "quiz-a", deadline: 1 }
   fetchMock.mockReset()
   fetchMock
-    .mockResolvedValueOnce(Response.json({ id: "assignment-a", quizzId: "quiz-a" }))
+    .mockResolvedValueOnce(Response.json(closed))
     .mockResolvedValueOnce(Response.json({ leaderboard: [] }))
   root = createRoot(container as unknown as HTMLElement)
   await flushAct(() => root.render(<AssignmentPage />))
@@ -233,6 +234,15 @@ it("resends an unsent assignment score when the page is opened again", async () 
   expect(fetchMock.mock.lastCall?.[1]?.body).toBe(firstBody)
   expect(buttonLabels(container)).toContain(game.solo.replay)
   expect(storage.size).toBe(0)
+
+  // With nothing left to send, the closed assignment stays closed.
+  await flushAct(() => root.unmount())
+  fetchMock.mockReset()
+  fetchMock.mockResolvedValueOnce(Response.json(closed))
+  root = createRoot(container as unknown as HTMLElement)
+  await flushAct(() => root.render(<AssignmentPage />))
+  expect(readText(container)).toContain(errors.assignment.closed)
+  expect(fetchMock).toHaveBeenCalledTimes(1)
 })
 
 function findElement(

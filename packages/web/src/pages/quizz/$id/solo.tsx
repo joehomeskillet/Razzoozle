@@ -221,6 +221,7 @@ const SoloPlayPage = () => {
           leaderboard={leaderboard}
           playerName={playerName}
           answers={answers}
+          replayDisabled={isSubmittingScore || submitErrorContent?.canRetry === true}
           onReplay={() => {
             loadAbortRef.current?.abort()
             const controller = new AbortController()

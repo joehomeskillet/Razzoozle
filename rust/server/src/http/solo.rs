@@ -1184,6 +1184,14 @@ mod tests {
         quiz.questions[0].items.as_mut().unwrap()[0].label = "Paleogene".to_string();
         quiz.questions[0].items.as_mut().unwrap()[3].label = "A Triassic".to_string();
         assert_eq!(compute_solo_score("seq", &quiz, Some(&submitted)), 1000);
+
+        // Rounds of the released version send the stored ids, bare or tagged v0.
+        for prefix in ["", "v0:"] {
+            let stored: Vec<String> = items.iter().map(|i| format!("{prefix}{}", i.id)).collect();
+            let mut released = answer(0, None);
+            released.answer_text = Some(serde_json::to_string(&stored).unwrap());
+            assert_eq!(compute_solo_score("seq", &quiz, Some(&[released])), 1000);
+        }
     }
 
     #[test]

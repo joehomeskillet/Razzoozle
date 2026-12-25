@@ -1,4 +1,7 @@
-import type { SubmitError } from "@razzoozle/web/features/game/stores/solo"
+import {
+  isFinalRejection,
+  type SubmitError,
+} from "@razzoozle/web/features/game/stores/solo"
 
 export interface SoloSubmitErrorContent {
   titleKey: string
@@ -6,14 +9,11 @@ export interface SoloSubmitErrorContent {
   canRetry: boolean
 }
 
-// Only retry HTTP rejections that are transient and unambiguously failed before
-// handle_solo_score inserted a row (429 rate-limit, 503 unavailable). 500 can
-// happen *after* INSERT (e.g. leaderboard SELECT failure), and 4xx are permanent.
-const RETRYABLE_REJECTED_STATUSES = new Set([429, 503])
-
 /**
  * Maps a score-POST failure to localized error copy and whether a manual
  * retry should be offered. Shared by free solo and assignment play.
+ * canRetry matches the runs the store keeps as unsent: the submissionId makes a
+ * retry safe even if a 5xx came after the server had stored the result.
  */
 export function getSoloSubmitErrorContent(
   submitError: SubmitError,
@@ -47,6 +47,6 @@ export function getSoloSubmitErrorContent(
     messageKey: "errors:game.submitRejectedOther",
     canRetry:
       typeof submitError.status === "number" &&
-      RETRYABLE_REJECTED_STATUSES.has(submitError.status),
+      !isFinalRejection(submitError.status),
   }
 }

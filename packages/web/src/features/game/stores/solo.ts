@@ -257,46 +257,49 @@ function clearSoloProgress() {
   }
 }
 
-// A finished run whose score POST is not confirmed yet. It has its own key per
-// quiz and assignment: neither another run nor reset() may drop it, and it must
-// never be sent for a different assignment.
+// Finished runs whose score POST is not confirmed yet, oldest first and one
+// entry per submissionId. The list has its own key per quiz and assignment:
+// neither another run nor reset() may drop a score, and it must never be sent
+// for a different assignment.
 const PENDING_SCORE_KEY = "razzoozle_solo_pending_score"
 
 function pendingScoreKey(quizzId: string, assignmentId: string | undefined) {
   return `${PENDING_SCORE_KEY}:${quizzId}:${assignmentId ?? ""}`
 }
 
-function loadPendingScore(key: string): StoredSoloProgress | null {
+function loadPendingScores(key: string): StoredSoloProgress[] {
   try {
-    const raw = window.sessionStorage.getItem(key)
-    if (!raw) return null
-    const parsed = JSON.parse(raw) as StoredSoloProgress
-    return Array.isArray(parsed.questions) && Array.isArray(parsed.answers) ? parsed : null
+    const runs = JSON.parse(window.sessionStorage.getItem(key) ?? "[]") as StoredSoloProgress[]
+    return runs.filter((run) => Array.isArray(run.questions) && Array.isArray(run.answers))
   } catch {
-    return null
+    return []
+  }
+}
+
+function storePendingScores(key: string, runs: StoredSoloProgress[]) {
+  try {
+    if (runs.length > 0) window.sessionStorage.setItem(key, JSON.stringify(runs))
+    else window.sessionStorage.removeItem(key)
+  } catch {
+    // Ignore storage errors (private mode / quota).
   }
 }
 
 function savePendingScore(key: string, run: StoredSoloProgress) {
-  try {
-    window.sessionStorage.setItem(key, JSON.stringify(run))
-  } catch {
-    // Ignore storage errors (private mode / quota).
-  }
+  const runs = loadPendingScores(key)
+  if (runs.some(({ submissionId }) => submissionId === run.submissionId)) return
+  storePendingScores(key, [...runs, run])
 }
 
 function clearPendingScore(key: string, submissionId: string) {
-  // A late answer to an earlier run must not drop a newer one.
-  if (loadPendingScore(key)?.submissionId !== submissionId) return
-  try {
-    window.sessionStorage.removeItem(key)
-  } catch {
-    // Ignore storage errors (private mode / quota).
-  }
+  storePendingScores(
+    key,
+    loadPendingScores(key).filter((run) => run.submissionId !== submissionId),
+  )
 }
 
 // A 4xx is the server's final word on this run, except for a timeout or rate limit.
-function isFinalRejection(status: number) {
+export function isFinalRejection(status: number) {
   return status >= 400 && status < 500 && status !== 408 && status !== 429
 }
 
@@ -322,18 +325,17 @@ function toStoredProgress(state: SoloState, quizzId: string): StoredSoloProgress
 // otherwise continue a half-submitted answer whose server-side outcome is
 // unknown. Leaving storage untouched during those phases keeps the last good
 // snapshot (the state right before the in-flight request) intact for resume.
-function persistSoloProgress(state: SoloState) {
+function persistSoloProgress(state: SoloState, previous: SoloState) {
   try {
     if (typeof window === "undefined" || !state.quizzId) return
-    // A finished run has no question left to resume; finishGame keeps the unsent
-    // score under its own key.
-    if (state.phase === "finished") {
-      window.sessionStorage.removeItem(STORAGE_KEY)
-      return
-    }
-    if (state.phase !== "name" && state.phase !== "question" && state.phase !== "result") {
-      return
-    }
+    // The step to "finished" is written too: a reload before the page hands the
+    // run to finishGame/finishPractice must not lose it. Those two drop it.
+    const settled =
+      state.phase === "name" ||
+      state.phase === "question" ||
+      state.phase === "result" ||
+      (state.phase === "finished" && previous.phase === "result")
+    if (!settled) return
     const snapshot = toStoredProgress(state, state.quizzId)
     window.sessionStorage.setItem(STORAGE_KEY, JSON.stringify(snapshot))
   } catch {
@@ -450,7 +452,7 @@ export const useSoloStore = create<SoloState>((set, get) => ({
 
   resumePendingScore: (id: string) => {
     const { assignmentId } = get()
-    const pending = loadPendingScore(pendingScoreKey(id, assignmentId))
+    const [pending] = loadPendingScores(pendingScoreKey(id, assignmentId))
     // Answers of a newer run in progress come first; the unsent score waits.
     if (!pending || loadSoloProgress(id)?.answers.length) return false
     runSeq += 1
@@ -636,6 +638,7 @@ export const useSoloStore = create<SoloState>((set, get) => ({
     set({ submissionId, submitError: null, isSubmittingScore: true })
     const pendingKey = pendingScoreKey(id, assignmentId)
     savePendingScore(pendingKey, toStoredProgress(get(), id))
+    clearSoloProgress()
     const timeout = new AbortController()
     const timeoutId = setTimeout(() => timeout.abort(), SOLO_SCORE_TIMEOUT_MS)
     try {
@@ -719,6 +722,7 @@ export const useSoloStore = create<SoloState>((set, get) => ({
   finishPractice: async (id: string) => {
     const { playerName, totalPoints, answers, quizzId: startQuizzId } = get()
     if (startQuizzId !== null && startQuizzId !== id) return
+    clearSoloProgress()
     const myRunSeq = runSeq
     try {
       const url = `/api/quizz/${encodeURIComponent(id)}/practice-score`

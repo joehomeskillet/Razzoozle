@@ -380,6 +380,8 @@ async fn consumed_legacy_session_without_result_does_not_use_attempt() {
     .execute(&fx.pool)
     .await
     .unwrap();
+    // A new result without a token must not pass for that session's old one.
+    assert!(fx.submit(QUIZ_X, Some(LIMITED), None).await.is_ok());
 
     assert!(create_solo_session(
         &fx.pool,
@@ -396,7 +398,7 @@ async fn consumed_legacy_session_without_result_does_not_use_attempt() {
         .submit(QUIZ_X, Some(LIMITED), Some("tok-replacement"))
         .await
         .is_ok());
-    assert_eq!(fx.result_count().await, 1);
+    assert_eq!(fx.result_count().await, 2);
     assert_eq!(
         create_solo_session(
             &fx.pool,
@@ -413,22 +415,27 @@ async fn consumed_legacy_session_without_result_does_not_use_attempt() {
 }
 
 /// Before result ids named their session, the token was consumed first and the
-/// result inserted right after it under a random id.
+/// result inserted afterwards, however late, under a random id.
 #[tokio::test]
 #[ignore]
 async fn result_stored_before_the_upgrade_still_uses_its_attempt() {
     let fx = Fixture::new().await;
+    // The first consumption never got a result: its INSERT failed.
+    fx.mint("tok-failed", LIMITED, fx.student_a).await;
     fx.mint("tok-old", LIMITED, fx.student_a).await;
+    sqlx::query(
+        "UPDATE solo_sessions SET used = true, consumed_at = now() - INTERVAL '1 hour'
+         WHERE assignment_id = $1",
+    )
+    .bind(fx.key(LIMITED))
+    .execute(&fx.pool)
+    .await
+    .unwrap();
     fx.mint("tok-open", LIMITED, fx.student_a).await;
-    sqlx::query("UPDATE solo_sessions SET used = true, consumed_at = now() WHERE token_hash = encode(digest($1, 'sha256'), 'hex')")
-        .bind(fx.key("tok-old"))
-        .execute(&fx.pool)
-        .await
-        .unwrap();
-    let mint = |token: &str, student_id: i64| {
+    let mint = |token: &str, student_id: i64, max: i32| {
         let (token, assignment) = (fx.key(token), fx.key(LIMITED));
         let pool = fx.pool.clone();
-        async move { create_solo_session(&pool, &token, &assignment, student_id, 120, Some(1)).await }
+        async move { create_solo_session(&pool, &token, &assignment, student_id, 120, Some(max)).await }
     };
     let random_id = uuid::Uuid::new_v4().simple().to_string();
     sqlx::query(
@@ -449,19 +456,11 @@ async fn result_stored_before_the_upgrade_still_uses_its_attempt() {
         .execute(&fx.pool)
         .await
         .unwrap();
-    assert_eq!(mint("tok-a", fx.student_a).await, Ok(None));
-    // Classmates keep their own attempt.
-    assert!(mint("tok-b", fx.student_b).await.unwrap().is_some());
-
-    // A result from another time says nothing about this token.
-    sqlx::query(
-        "UPDATE solo_results SET created_at = created_at + INTERVAL '1 hour' WHERE quiz_id = $1",
-    )
-    .bind(fx.key(QUIZ_X))
-    .execute(&fx.pool)
-    .await
-    .unwrap();
-    assert!(mint("tok-a", fx.student_a).await.unwrap().is_some());
+    assert_eq!(mint("tok-a", fx.student_a, 1).await, Ok(None));
+    // One result is one attempt, although two tokens were consumed.
+    assert!(mint("tok-a", fx.student_a, 2).await.unwrap().is_some());
+    // A classmate who never handed anything in keeps the attempt.
+    assert!(mint("tok-b", fx.student_b, 1).await.unwrap().is_some());
     fx.cleanup().await;
 }
 

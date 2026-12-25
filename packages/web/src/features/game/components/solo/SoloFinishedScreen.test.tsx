@@ -4,9 +4,25 @@
 // Pure TS — no jsdom, no Testing Library (web package runs vitest in `node` env).
 // Tests call the exported calculateSoloRecapStats function directly from the product.
 
+import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it } from "vitest"
 import type { SoloQuestionResult } from "@razzoozle/web/features/game/stores/solo"
-import { calculateSoloRecapStats } from "./SoloFinishedScreen"
+import FinishedScreen, { calculateSoloRecapStats } from "./SoloFinishedScreen"
+
+it.each([true, false])("disables the replay button while the score is unsent (%s)", (locked) => {
+  const html = renderToStaticMarkup(
+    <FinishedScreen
+      subject="Quiz"
+      totalPoints={0}
+      leaderboard={[]}
+      playerName="Alex"
+      onReplay={() => {}}
+      replayDisabled={locked}
+    />,
+  )
+  const button = /<button[^>]*data-testid="solo-finished-restart"[^>]*>/.exec(html)?.[0]
+  expect(button?.includes("disabled=\"\"")).toBe(locked)
+})
 
 describe("calculateSoloRecapStats – unscored (poll) handling", () => {
   it("requires poll flag on SoloQuestionResult to compile", () => {

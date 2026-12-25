@@ -7,12 +7,9 @@ pub(crate) const SOLO_RESULT_SESSION_MATCH: &str = "r.assignment_id = s.assignme
 )";
 
 /// Results stored before session ids went into the result id (`{quiz}-{12 hex}`).
-/// That code consumed the token and inserted the result right after it, so the
-/// first minute after consumption ties them. Good enough to count an attempt,
-/// not to name a student.
-const LEGACY_RESULT_SESSION_MATCH: &str = "r.assignment_id = s.assignment_id AND s.used
-    AND r.id ~ '-[0-9a-f]{12}$'
-    AND r.created_at BETWEEN s.consumed_at AND s.consumed_at + INTERVAL '1 minute'";
+/// Nothing ties them to a token, so they only count for the whole assignment.
+/// New results never use this format.
+const LEGACY_RESULT_ID: &str = "r.id ~ '-[0-9a-f]{12}$'";
 
 pub(crate) const STUDENT_IN_ASSIGNMENT_SCOPE: &str = "(st.owner_id = a.owner_id OR EXISTS (
     SELECT 1 FROM class_students cs JOIN classes c ON c.id = cs.class_id
@@ -121,8 +118,10 @@ async fn advisory_lock(
         .map_err(|e| format!("Failed to acquire advisory lock: {}", e))
 }
 
-/// Consumed legacy sessions without results do not count. Only minting
-/// reserves slots for unused, unexpired tokens.
+/// Results that name their session count exactly. A consumed session without one
+/// predates that link: it counts as long as the assignment holds enough legacy
+/// results, so an old attempt is never missed and one result never counts twice.
+/// Only minting reserves slots for unused, unexpired tokens.
 async fn count_student_attempts(
     tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
     assignment_id: &str,
@@ -130,12 +129,15 @@ async fn count_student_attempts(
     reserve_open_tokens: bool,
 ) -> Result<i64, String> {
     sqlx::query_scalar(&format!(
-        "SELECT COUNT(*) FROM solo_sessions s
-         WHERE s.assignment_id = $1 AND s.student_id = $2 AND (
-            ($3 AND NOT s.used AND s.expires_at > now()) OR
-            EXISTS (SELECT 1 FROM solo_results r
-                    WHERE ({SOLO_RESULT_SESSION_MATCH}) OR ({LEGACY_RESULT_SESSION_MATCH}))
-         )"
+        "SELECT COUNT(*) FILTER (WHERE linked OR ($3 AND open))
+              + LEAST(COUNT(*) FILTER (WHERE used AND NOT linked),
+                      (SELECT COUNT(*) FROM solo_results r
+                       WHERE r.assignment_id = $1 AND {LEGACY_RESULT_ID}))
+         FROM (SELECT s.used, NOT s.used AND s.expires_at > now() AS open,
+                      EXISTS (SELECT 1 FROM solo_results r
+                              WHERE {SOLO_RESULT_SESSION_MATCH}) AS linked
+               FROM solo_sessions s
+               WHERE s.assignment_id = $1 AND s.student_id = $2) sessions"
     ))
     .bind(assignment_id)
     .bind(student_id)
@@ -289,10 +291,7 @@ pub async fn store_solo_result(
     let result_id = match (result.submission_id, session) {
         (Some(id), session) => submission_result_id(id, session.map(|(id, _, _)| id)),
         (None, Some((id, _, _))) => format!("{}-s{id}", result.quiz_id),
-        (None, None) => {
-            let uuid = uuid::Uuid::new_v4().simple().to_string();
-            format!("{}-{}", result.quiz_id, &uuid[..12])
-        }
+        (None, None) => submission_result_id(uuid::Uuid::new_v4(), None),
     };
 
     if result.submission_id.is_some() {

@@ -160,13 +160,17 @@ const AssignmentPlayPage = () => {
           setLoaded({ ...route, error: "quizMismatch" })
           return
         }
-        if (assignment.deadline && assignment.deadline < Date.now()) {
-          setLoaded({ ...route, error: "closed" })
-          return
-        }
 
+        // An unsent score comes before the deadline check: the server may have
+        // stored it in time and confirms that even now.
         setAssignmentId(assignment.id)
-        if (!resumePendingScore(assignment.quizzId)) void loadQuiz(assignment.quizzId)
+        if (!resumePendingScore(assignment.quizzId)) {
+          if (assignment.deadline && assignment.deadline < Date.now()) {
+            setLoaded({ ...route, error: "closed" })
+            return
+          }
+          void loadQuiz(assignment.quizzId)
+        }
         setLoaded({ ...route, quizzId: assignment.quizzId })
       } catch (err) {
         if (!cancelled) {

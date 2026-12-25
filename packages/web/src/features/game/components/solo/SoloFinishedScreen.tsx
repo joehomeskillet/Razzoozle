@@ -15,6 +15,8 @@ interface FinishedScreenProps {
   leaderboard: import("@razzoozle/common/types/game").SoloScoreEntry[]
   playerName: string
   onReplay: () => void
+  // True while the score of this run is unsent: it has to be settled first.
+  replayDisabled?: boolean
   // Optional answer trail from the solo store — powers the personal recap
   // card below. Undefined/empty just skips the card (no data, no crash).
   answers?: SoloQuestionResult[]
@@ -105,6 +107,7 @@ const FinishedScreen = ({
   leaderboard,
   playerName,
   onReplay,
+  replayDisabled = false,
   answers,
 }: FinishedScreenProps) => {
   const { t } = useTranslation()
@@ -155,6 +158,7 @@ const FinishedScreen = ({
             data-testid="solo-finished-restart"
             type="button"
             onClick={onReplay}
+            disabled={replayDisabled}
             variant="primary"
             size="lg"
           >
