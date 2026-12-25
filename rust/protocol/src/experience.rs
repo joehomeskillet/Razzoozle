@@ -1247,7 +1247,8 @@ mod tests {
         let legacy = json!({"gameId": "g1", "optionIndex": 0, "playerToken": "tok-a"});
         let old: PowerupVotePayload = serde_json::from_value(legacy).unwrap();
         assert_eq!(old.offer_id, None);
-        let named = json!({"gameId": "g1", "optionIndex": 0, "playerToken": "tok-a", "offerId": "offer-b"});
+        let named =
+            json!({"gameId": "g1", "optionIndex": 0, "playerToken": "tok-a", "offerId": "offer-b"});
         let current: PowerupVotePayload = serde_json::from_value(named).unwrap();
         assert_eq!(current.offer_id.as_deref(), Some("offer-b"));
     }

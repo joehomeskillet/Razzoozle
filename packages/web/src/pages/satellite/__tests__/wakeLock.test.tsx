@@ -43,7 +43,7 @@ vi.mock("@razzoozle/web/features/game/animation/presets", () => ({
 }))
 
 vi.mock("@tanstack/react-router", () => ({
-  createFileRoute: () => (definition: object) => definition,
+  createFileRoute: () => (options: object) => ({ options }),
   useParams: () => ({ gameId: "satellite-game" }),
   useNavigate: () => vi.fn(),
 }))
@@ -104,7 +104,9 @@ vi.mock(
   () => ({ default: () => null }),
 )
 
-import { SatelliteManagerPage } from "../$gameId"
+import { Route } from "../$gameId"
+
+const SatelliteManagerPage = Route.options.component!
 
 describe("PIN satellite wake lock", () => {
   afterEach(() => {

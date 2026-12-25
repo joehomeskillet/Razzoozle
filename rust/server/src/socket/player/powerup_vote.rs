@@ -718,7 +718,11 @@ mod tests {
         {
             let mut game = game_ref.lock().unwrap();
             assert_eq!(game.flower_battle_votes["red"].votes.len(), 1);
-            game.flower_battle_votes.get_mut("red").unwrap().votes.clear();
+            game.flower_battle_votes
+                .get_mut("red")
+                .unwrap()
+                .votes
+                .clear();
         }
 
         emit_powerup(None, "legacy-powerup").await;
@@ -726,21 +730,18 @@ mod tests {
         assert_eq!(events[0].1["accepted"], true, "client without offer id");
         {
             let mut game = game_ref.lock().unwrap();
-            game.flower_battle_votes.insert(
-                "red".into(),
-                {
-                    let mut target = VoteState::new_target(
-                        now_ms() + 60_000,
-                        1,
-                        vec!["blue".into()],
-                        "red",
-                        Default::default(),
-                        "acid_rain",
-                    );
-                    target.offer_id = "offer-b".into();
-                    target
-                },
-            );
+            game.flower_battle_votes.insert("red".into(), {
+                let mut target = VoteState::new_target(
+                    now_ms() + 60_000,
+                    1,
+                    vec!["blue".into()],
+                    "red",
+                    Default::default(),
+                    "acid_rain",
+                );
+                target.offer_id = "offer-b".into();
+                target
+            });
         }
 
         emit_target(Some("offer-a"), "stale-target").await;
@@ -757,13 +758,19 @@ mod tests {
 
         {
             let mut game = game_ref.lock().unwrap();
-            game.flower_battle_votes.get_mut("red").unwrap().votes.clear();
+            game.flower_battle_votes
+                .get_mut("red")
+                .unwrap()
+                .votes
+                .clear();
         }
         emit_target(None, "legacy-target").await;
         let events = client.poll_events().await;
         assert_eq!(events[0].1["accepted"], true, "client without offer id");
         assert_eq!(
-            game_ref.lock().unwrap().flower_battle_votes["red"].votes.len(),
+            game_ref.lock().unwrap().flower_battle_votes["red"]
+                .votes
+                .len(),
             1
         );
         server.abort();
