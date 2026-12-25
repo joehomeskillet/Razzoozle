@@ -21,15 +21,30 @@ const SimControl = () => {
   const [count, setCount] = useState(5)
   const [error, setError] = useState<string | null>(null)
   const panelRef = useRef<HTMLDivElement>(null)
+  const triggerRef = useRef<HTMLButtonElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
+  const wasOpenRef = useRef(false)
+  const restoreFocusRef = useRef(true)
   const windowOpen = status?.name === STATUS.SELECT_ANSWER
 
-  useOnClickOutside({ ref: panelRef, handler: () => setOpen(false) })
+  useOnClickOutside({
+    ref: panelRef,
+    handler: () => {
+      restoreFocusRef.current = false
+      setOpen(false)
+    },
+  })
 
   useEffect(() => {
     if (open) {
       inputRef.current?.focus()
+    } else if (wasOpenRef.current && restoreFocusRef.current) {
+      triggerRef.current?.focus()
     }
+    if (!open) {
+      restoreFocusRef.current = true
+    }
+    wasOpenRef.current = open
   }, [open])
 
   // The pre-game password screen owns the only other ERROR_MESSAGE listener, but
@@ -53,17 +68,31 @@ const SimControl = () => {
 
     setError(null)
     socket.emit(EVENTS.MANAGER.ADD_BOTS, { gameId, count })
+    restoreFocusRef.current = true
     setOpen(false)
   }
 
   return (
-    <div className="relative" ref={panelRef}>
+    <div
+      className="relative"
+      ref={panelRef}
+      onKeyDown={(e) => {
+        if (e.key === "Escape" && open) {
+          e.preventDefault()
+          e.stopPropagation()
+          restoreFocusRef.current = true
+          setOpen(false)
+        }
+      }}
+    >
       <Button
+        ref={triggerRef}
         variant="secondary"
         size="sm"
         onClick={() =>
           setOpen((v) => {
             const next = !v
+            restoreFocusRef.current = true
             if (next) {
               setError(null)
             }
@@ -86,11 +115,6 @@ const SimControl = () => {
           id="sim-control-popover"
           role="dialog"
           aria-label={t("manager:sim.button")}
-          onKeyDown={(e) => {
-            if (e.key === "Escape") {
-              setOpen(false)
-            }
-          }}
           className="absolute right-0 z-30 mt-2 animate-menu-in w-72 max-w-[calc(100vw-1.5rem)] rounded-lg bg-[var(--surface)] p-3 text-left text-[var(--ink)] shadow-[var(--shadow-flat)]"
         >
           <p className="text-sm font-bold">{t("manager:sim.button")}</p>
@@ -110,6 +134,7 @@ const SimControl = () => {
               }}
               onKeyDown={(e) => {
                 if (e.key === "Enter" && !windowOpen) {
+                  e.preventDefault()
                   addBots()
                 }
               }}

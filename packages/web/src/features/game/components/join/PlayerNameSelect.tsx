@@ -104,11 +104,22 @@ const PlayerNameSelect = ({
 
   const handleRowClick = (studentId: number, alreadyJoined: boolean) => {
     if (!disabled && !alreadyJoined) {
+      const returnToSearch = listContainerRef.current?.contains?.(document.activeElement)
       onChange(studentId)
       setSearch("")
       commitActive(null, false)
       setCollapsed(true)
+      if (returnToSearch) searchInputRef.current?.focus()
     }
+  }
+
+  const closeOnEscape = () => {
+    commitActive(null, false)
+    if (value !== null) {
+      setCollapsed(true)
+      setSearch("")
+    }
+    searchInputRef.current?.focus()
   }
 
   const handleListFocus = () => {
@@ -132,7 +143,8 @@ const PlayerNameSelect = ({
   const addressRow = (studentId: number) => {
     commitActive(studentId, false)
     if (document.activeElement === listContainerRef.current) return
-    listContainerRef.current?.focus()
+    // Keep the pressed row under the pointer until the click arrives.
+    listContainerRef.current?.focus({ preventScroll: true })
   }
 
   const handleOptionMouseDown = (
@@ -164,7 +176,7 @@ const PlayerNameSelect = ({
         commitActive(addressed, false)
       }
       if (document.activeElement !== listContainerRef.current) {
-        listContainerRef.current?.focus()
+        listContainerRef.current?.focus({ preventScroll: true })
       }
     }
 
@@ -196,12 +208,17 @@ const PlayerNameSelect = ({
 
     if (e.key === "Escape") {
       e.preventDefault()
-      commitActive(null, false)
-      searchInputRef.current?.focus()
+      closeOnEscape()
     }
   }
 
   const handleSearchKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === "Escape" && !collapsed && value !== null) {
+      e.preventDefault()
+      closeOnEscape()
+      return
+    }
+
     if (collapsed && (e.key === "Enter" || e.key === "ArrowDown")) {
       e.preventDefault()
       setCollapsed(false)
@@ -214,7 +231,7 @@ const PlayerNameSelect = ({
     const next = filteredRoster[firstSelectableIndex(filteredRoster)]
     if (!next) return
     commitActive(next.studentId, true)
-    listContainerRef.current?.focus()
+    listContainerRef.current?.focus({ preventScroll: true })
   }
 
   return (

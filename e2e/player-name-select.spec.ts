@@ -31,6 +31,7 @@ test.beforeAll(async () => {
 
   const result = await build({
     configFile: false,
+    envDir: false,
     root: webDir,
     logLevel: "error",
     plugins: [tailwindcss()],
@@ -252,6 +253,41 @@ test("a click on a joined row keeps listbox focus and does not confirm another n
   await row(page, 3).click()
   expect(await picks(page)).toEqual([3])
   await expect(list).toHaveCount(0)
+})
+
+test.describe("roster clipped by the join page", () => {
+  test.use({ hasTouch: true })
+
+  for (const pointer of ["touch", "mouse"] as const) {
+    test(`selects on the first ${pointer} press without scrolling before click`, async ({
+      page,
+    }) => {
+      const viewport = { width: 360, height: 400 }
+      await page.setViewportSize(viewport)
+      await page.goto(`${ORIGIN}/join/roster?clipped`)
+
+      const list = page.getByRole("listbox")
+      await expect(list).toBeVisible()
+      const listBox = (await list.boundingBox())!
+      const optionBox = (await row(page, 2).boundingBox())!
+      expect(listBox.y + listBox.height).toBeGreaterThan(viewport.height)
+      expect(optionBox.y).toBeGreaterThan(0)
+      expect(optionBox.y + optionBox.height).toBeLessThan(viewport.height)
+
+      // Fixed coordinates keep Playwright from scrolling the row into view first.
+      const x = optionBox.x + optionBox.width / 2
+      const y = optionBox.y + optionBox.height / 2
+      if (pointer === "touch") {
+        await page.touchscreen.tap(x, y)
+      } else {
+        await page.mouse.click(x, y)
+      }
+
+      await expect.poll(() => picks(page)).toEqual([2])
+      await expect(list).toHaveCount(0)
+      await expect(page.getByRole("textbox", { name: "Find your name" })).toBeFocused()
+    })
+  }
 })
 
 test("filtering keeps the active student and still blocks a joined name", async ({

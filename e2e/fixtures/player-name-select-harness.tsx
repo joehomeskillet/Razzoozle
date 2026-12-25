@@ -4,6 +4,8 @@ import { createRoot } from "react-dom/client"
 import { I18nextProvider, initReactI18next } from "react-i18next"
 import i18n from "i18next"
 import "@razzoozle/web/index.css"
+import Background from "@razzoozle/web/components/Background"
+import Card from "@razzoozle/web/components/Card"
 import PlayerNameSelect from "@razzoozle/web/features/game/components/join/PlayerNameSelect"
 
 const picks: number[] = []
@@ -27,8 +29,8 @@ const roster = Array.from({ length: 15 }, (_, index) => ({
 const root = document.getElementById("root")
 if (!root) throw new Error("missing root")
 
-createRoot(root).render(
-  <I18nextProvider i18n={i18n}>
+const rosterForm = (
+  <>
     <PlayerNameSelect
       roster={roster}
       value={null}
@@ -37,5 +39,15 @@ createRoot(root).render(
       }}
     />
     <button type="button">After roster</button>
+  </>
+)
+
+createRoot(root).render(
+  <I18nextProvider i18n={i18n}>
+    {new URLSearchParams(window.location.search).has("clipped") ? (
+      <Background field="cream" scrollable>
+        <Card>{rosterForm}</Card>
+      </Background>
+    ) : rosterForm}
   </I18nextProvider>,
 )
