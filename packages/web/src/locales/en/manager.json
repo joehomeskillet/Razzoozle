@@ -824,7 +824,7 @@
     "reset": "Reset to defaults",
     "resetDone": "Reset to defaults",
     "resetTitle": "Reset achievements?",
-    "resetDescription": "Thresholds return to their defaults and disabled achievements are re-enabled. Custom names, descriptions and bonus points are preserved. The change is saved.",
+    "resetDescription": "Thresholds return to their defaults and disabled achievements are re-enabled. Saved custom names, descriptions and bonus points are preserved. Unsaved edits will be discarded. The change is saved.",
     "thresholdHint": {
       "lastPercent": "Last % of the time window",
       "maxMs": "Max answer time (ms)",

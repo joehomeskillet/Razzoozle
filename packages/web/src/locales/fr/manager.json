@@ -824,7 +824,7 @@
     "reset": "Réinitialiser les valeurs par défaut",
     "resetDone": "Valeurs par défaut restaurées",
     "resetTitle": "Réinitialiser les succès ?",
-    "resetDescription": "Les seuils reviennent à leurs valeurs par défaut et les succès désactivés sont réactivés. Les noms, les descriptions et les points bonus personnalisés sont conservés. La modification est enregistrée.",
+    "resetDescription": "Les seuils reviennent à leurs valeurs par défaut et les succès désactivés sont réactivés. Les noms, les descriptions et les points bonus personnalisés déjà enregistrés sont conservés. Les modifications non enregistrées sont perdues. La modification est enregistrée.",
     "thresholdHint": {
       "lastPercent": "Derniers % du temps",
       "maxMs": "Temps de réponse max (ms)",
