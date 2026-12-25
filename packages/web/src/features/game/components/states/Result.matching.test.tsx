@@ -169,9 +169,8 @@ describe("Result matching reveal", () => {
     expect(html).not.toContain("bg-state-correct text-state-correct-text")
     expect(html).not.toContain("bg-state-wrong")
     for (const pair of ["Hund → Welpe", "Pferd → Fohlen", "Huhn → Küken"]) {
-      expect(html).toContain(`>${pair}<`)
+      expect(html).toContain(`text-state-correct-text text-base">${pair}<`)
     }
-    expect(html.match(/bg-state-correct-soft/g)).toHaveLength(3)
   })
 
   it("falls back to correctMatches when the pair count does not match", () => {

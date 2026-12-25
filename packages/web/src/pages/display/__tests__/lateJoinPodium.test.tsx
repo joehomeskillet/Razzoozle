@@ -51,6 +51,12 @@ const pass = (ms: number) => act(async () => void (await vi.advanceTimersByTimeA
 beforeEach(() => {
   vi.useFakeTimers()
   setupDom()
+  const createElement = document.createElement.bind(document)
+  vi.spyOn(document, "createElement").mockImplementation((tag, options) => {
+    const element = createElement(tag, options)
+    if (tag === "fieldset") Object.assign(element, { querySelectorAll: () => [] })
+    return element
+  })
   Object.assign(window, {
     sessionStorage: { getItem: (key: string) => (key === "display.pin" ? "123456" : null), setItem: () => {}, removeItem: () => {} },
     location: { search: "", pathname: "/display/play", hash: "" },

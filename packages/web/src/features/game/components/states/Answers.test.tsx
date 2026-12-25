@@ -1438,7 +1438,9 @@ it.each([
   const [order] = container.querySelectorAll('[aria-label="game:sequencing.yourOrder"]')
   if (correct) {
     expect(order).toBeUndefined()
-    const chips = container.querySelectorAll("[class]").filter((card) => card.className.split(" ").includes("bg-state-correct-soft"))
+    const chips = container.querySelectorAll("[class]").filter((card) =>
+      card.tagName === "DIV" && card.className.split(" ").includes("bg-state-correct"),
+    )
     expect(chips.map((card) => card.textContent)).toEqual(placed)
     return
   }

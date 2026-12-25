@@ -6,6 +6,7 @@ import tailwindcss from "@tailwindcss/vite"
 import { build } from "vite"
 import de from "../../locales/de/game.json" with { type: "json" }
 import es from "../../locales/es/game.json" with { type: "json" }
+import fr from "../../locales/fr/game.json" with { type: "json" }
 
 const src = fileURLToPath(new URL("../../", import.meta.url))
 const entry = "reveal-fixture"
@@ -57,17 +58,24 @@ test.beforeAll(async () => {
             import SoloFinishedScreen from "@razzoozle/web/features/game/components/solo/SoloFinishedScreen"
             import SubmitPage from "@razzoozle/web/features/submission/SubmitPage/SubmitPage"
             import QuestionPreview from "@razzoozle/web/features/quizz/components/QuestionPreview"
+            import { useDisplayTypeScale } from "@razzoozle/web/features/game/hooks/useDisplayTypeScale"
             import { useAnswerStore } from "@razzoozle/web/features/game/stores/answer"
             import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
             import { usePlayerStore } from "@razzoozle/web/features/game/stores/player"
             import { useQuestionStore } from "@razzoozle/web/features/game/stores/question"
             import i18n from "@razzoozle/web/i18n"
 
+            function Kiosk({ children }) {
+              useDisplayTypeScale()
+              return h("div", { className: "display-kiosk cream-field relative h-dvh w-dvw overflow-hidden" },
+                h("div", { className: "display-stage h-full w-full" }, children))
+            }
+
             const root = createRoot(document.getElementById("root"))
             useManagerStore.setState({ gameId: "game-1", inviteCode: "123456", players: [] })
             usePlayerStore.setState({ gameId: "game-1", player: { username: "Lena", points: 0 } })
             useQuestionStore.setState({ questionStates: { current: 1, total: 6 } })
-            window.showReveal = async ({ status, data, beamer, lang }) => {
+            window.showReveal = async ({ status, data, beamer, lang, presenter }) => {
               await i18n.changeLanguage(lang)
               await i18n.loadNamespaces(["quizz", "manager", "display"])
               if (status === "preview") return root.render(h(QuestionPreview, { question: data }))
@@ -75,17 +83,14 @@ test.beforeAll(async () => {
               if (status === "solo") return root.render(h(SoloFinishedScreen, {
                 subject: "Hauptstädte", leaderboard: [], playerName: "Lena", totalPoints: 100, onReplay: () => {},
               }))
-              const manager = status === "SHOW_RESPONSES"
+              const manager = status === "SHOW_RESPONSES" || presenter
               useAnswerStore.getState().setSubmittedChunks(data.submittedChunks)
-              const content = h(manager ? Responses : status === "SELECT_ANSWER" ? Answers : Result, { data, audience: "player" })
+              const content = h(status === "SHOW_RESPONSES" ? Responses : status === "SELECT_ANSWER" ? Answers : Result, { data, audience: "player" })
               const stage = h(GameWrapper, {
                 key: status + data.type, statusName: status,
                 manager, controls: !beamer, managerKioskFullBleed: beamer, onNext: () => {},
               }, content)
-              root.render(beamer
-                ? h("div", { className: "display-kiosk cream-field relative h-dvh w-dvw overflow-hidden" },
-                    h("div", { className: "display-stage h-full w-full" }, stage))
-                : stage)
+              root.render(beamer ? h(Kiosk, null, stage) : stage)
             }
           `
         },
@@ -114,16 +119,16 @@ test.beforeEach(async ({ page }) => {
   await page.waitForFunction(() => "showReveal" in window)
 })
 
-async function show(page: Page, status: string, data: object, beamer = false, lang = "de") {
+async function show(page: Page, status: string, data: object, beamer = false, lang = "de", presenter = false) {
   await page.evaluate((options) =>
     (window as unknown as { showReveal: (_: unknown) => Promise<void> }).showReveal(options),
-  { status, data, beamer, lang })
+  { status, data, beamer, lang, presenter })
 }
 
 async function shot(page: Page, name: string) {
   await page.evaluate(() => document.fonts.ready)
   const dir = process.env.STAGE_SHOTS_DIR
-  if (dir) await page.screenshot({ path: join(dir, `${name}-${page.viewportSize()!.width}.png`), scale: "css" })
+  if (dir) await page.screenshot({ path: join(dir, `${name}-${page.viewportSize()!.width}.png`), scale: "css", animations: "disabled" })
 }
 
 const responses = { answers: [], solutions: [], responses: {} }
@@ -134,6 +139,121 @@ const dropPin = {
   ),
   hotspotSpace: "image",
   hotspots: [{ x: 0.1, y: 0.2, w: 0.3, h: 0.4 }, { x: 0.65, y: 0.7, w: 0.2, h: 0.1 }],
+}
+
+test.describe("stage answer phase", () => {
+  test.use({ viewport: { width: 1366, height: 768 } })
+
+  for (const beamer of [true, false]) {
+    test(`answer controls stay readable and cannot take focus on ${beamer ? "beamer" : "host"}`, async ({ page }) => {
+      for (const { type, fields, label } of [
+        { type: "choice", fields: { answers: ["[Saturn](https://example.invalid/)", "Erde"] }, label: "Saturn" },
+        { type: "multiple-select", fields: { answers: ["Saturn", "Erde"] }, label: "Saturn" },
+        { type: "sentence-builder", fields: { shuffledChunks: ["Eine", "Antwort"] }, label: "Antwort" },
+        { type: "sequencing", fields: { shuffledItems: [{ id: "a", label: "Erstens" }, { id: "b", label: "Zweitens" }] }, label: "Erstens" },
+        { type: "wortarten", fields: { tokens: ["Heute"], posSet: ["Adverb"] }, label: "Heute" },
+        { type: "fill-blank", fields: { segments: ["Am ", "!"], slotOptions: [["Montag", "Dienstag"]] }, label: "Am" },
+        { type: "matching", fields: { matchItems: [{ label: "Schweiz", options: ["Bern", "Paris"] }] }, label: "Schweiz" },
+      ]) {
+        await show(page, "SELECT_ANSWER", { type, question: "Welche Antwort passt?", time: 30, cooldown: 30, ...fields }, beamer, "de", true)
+        const text = page.getByText(label, { exact: true }).first()
+        await expect(text, type).toBeInViewport()
+        const control = type === "fill-blank" || type === "matching"
+          ? page.getByTestId("slot-select-0")
+          : text.locator("xpath=ancestor-or-self::button")
+        await expect(control, type).toBeVisible()
+        await expect.soft(control, type).toBeDisabled({ timeout: 600 })
+        await control.evaluate(node => (node as HTMLElement).focus())
+        await expect.soft(control, type).not.toBeFocused({ timeout: 600 })
+        if (type === "wortarten" || type === "matching" || type === "fill-blank") {
+          await expect(control, type).toHaveCSS("background-color", "rgb(255, 255, 255)")
+        }
+        if (type === "choice" || type === "multiple-select") {
+          if (type === "choice") await expect.soft(page.getByRole("link", { name: label })).toHaveCount(0, { timeout: 600 })
+          const tile = text.locator("xpath=ancestor::*[contains(@class, 'bg-answer-1')]")
+          await expect(tile).toBeVisible()
+          await expect(tile).not.toHaveCSS("background-color", "rgba(0, 0, 0, 0)")
+          const { x, y, width, height } = (await text.boundingBox())!
+          await page.mouse.click(x + width / 2, y + height / 2)
+          await expect(control).toHaveAttribute("aria-pressed", "false")
+        }
+      }
+    })
+  }
+})
+
+for (const [width, height] of [[1280, 720], [1366, 768], [1920, 1080], [3840, 2160], [390, 844]]) {
+  test.describe(`${width}x${height} polish`, () => {
+    test.use({ viewport: { width, height } })
+
+    for (const lang of ["de", "fr"]) {
+      test(`reveal screenshots in ${lang}`, async ({ page }) => {
+        const player = width === 390
+        const name = `pb2-${lang}`
+        const strings = lang === "fr" ? fr : de
+        const chunks = lang === "fr" ? ["Le petit chien", "aboie devant la maison."] : ["Der kleine Hund", "bellt vor dem Haus."]
+        if (player) {
+          await show(page, "SHOW_RESULT", { ...result, type: "sentence-builder", correctChunks: chunks }, false, lang)
+          await expect(page.getByText(chunks[1], { exact: true })).toBeInViewport()
+          const title = page.getByText(strings.sentenceBuilder.correctSentence, { exact: true })
+          await expect(title.locator("../../..")).toHaveCSS("opacity", "1")
+          await shot(page, `${name}-chips`)
+          return
+        }
+
+        const choice = {
+          ...responses, solutions: [1], responses: { 0: 2, 1: 21, 2: 1, 3: 1 }, type: "choice",
+          question: lang === "fr" ? "Quelle planète est entourée d’anneaux très visibles ?" : "Welcher Planet hat auffällige Ringe?",
+          answers: ["Mars", "Saturn", "Neptun", "Jupiter"],
+        }
+        await show(page, "SELECT_ANSWER", { ...choice, time: 30, cooldown: 30 }, true, lang, true)
+        if (width === 3840) {
+          await expect.poll(() => page.locator("html").evaluate(el => parseFloat(getComputedStyle(el).fontSize))).toBeCloseTo(32)
+        }
+        await expect(page.getByText("Saturn", { exact: true })).toBeInViewport({ ratio: 1 })
+        await shot(page, `${name}-answer`)
+        await show(page, "SHOW_RESPONSES", choice, true, lang)
+        await expect(page.getByText("Saturn", { exact: true })).toBeInViewport({ ratio: 1 })
+        const correctBar = page.getByTestId("distribution-bar-1")
+        const wrongBar = page.getByTestId("distribution-bar-0")
+        const correctLabel = strings.reveal.correctAnswer
+        await expect(correctBar.locator("..").getByRole("img", { name: correctLabel })).toBeVisible()
+        await expect(correctBar).toHaveCSS("opacity", "1")
+        await expect(wrongBar).toHaveCSS("opacity", "0.55")
+        await expect(correctBar.locator("..")).toHaveCSS("opacity", "1")
+        const correctTile = page.getByText("Saturn", { exact: true }).locator("xpath=ancestor::div[contains(@class, 'bg-state-correct')]")
+        const wrongTile = page.getByText("Mars", { exact: true }).locator("xpath=ancestor::div[contains(@class, 'bg-surface-3')]")
+        await expect(correctTile.getByText("B", { exact: true })).toBeVisible()
+        await expect(correctTile.locator(".lucide-check")).toBeVisible()
+        await expect(correctTile.locator("..")).toHaveCSS("opacity", "1")
+        await expect(wrongTile.getByText("A", { exact: true })).toBeVisible()
+        await expect(wrongTile.locator(".lucide-x")).toBeVisible()
+        await shot(page, `${name}-choice`)
+        await show(page, "SHOW_RESPONSES", {
+          ...responses, type: "wortarten", question: lang === "fr" ? "À quelles classes grammaticales appartiennent les mots de cette phrase ?" : "Welche Wortarten kommen in diesem Satz vor?",
+          correctTokenPos: [{ token: chunks[0], pos: "Nomen" }, { token: chunks[1], pos: "Verb" }],
+        }, true, lang)
+        const title = page.getByText(correctLabel, { exact: true })
+        await expect(title.locator("..").locator(".lucide-check")).toBeVisible()
+        await expect(title).toBeInViewport({ ratio: 1 })
+        await expect(page.getByText(chunks[1], { exact: true })).toBeInViewport({ ratio: 1 })
+        await shot(page, `${name}-words`)
+
+        for (const { type, solution, heading } of [
+          { type: "sentence-builder", solution: { correctChunks: chunks }, heading: strings.sentenceBuilder.correctSentence },
+          { type: "fill-blank", solution: { correctOptions: chunks }, heading: strings.fillBlank.correctAnswers },
+        ]) {
+          const question = lang === "fr" ? "Comment la phrase se termine-t-elle ?" : "Wie endet der Satz?"
+          await show(page, "SHOW_RESPONSES", { ...responses, ...solution, question, type }, true, lang)
+          const title = page.getByText(heading, { exact: true })
+          await expect(title.locator("..").locator(".lucide-check")).toBeInViewport({ ratio: 1 })
+          await expect(title.locator("../../..")).toHaveCSS("opacity", "1")
+          await expect(page.getByText(chunks[1], { exact: true })).toBeInViewport({ ratio: 1 })
+          await shot(page, `${name}-${type}`)
+        }
+      })
+    }
+  })
 }
 
 async function checkMap(page: Page, player: boolean) {
@@ -295,7 +415,8 @@ for (const [width, height, dpr] of [...phones, [820, 1180, 1], [1366, 768, 1], [
             }, beamer, lang)
             const heading = page.getByRole("heading", { name: question })
             const title = page.getByText((lang === "es" ? es : de).reveal.correctAnswer, { exact: true })
-            const card = title.locator("..")
+            const header = title.locator("..")
+            const card = header.locator("..")
             await expect(title).toBeVisible()
             await page.evaluate(() => document.fonts.ready)
             await expect(heading).toBeInViewport({ ratio: 1 })
@@ -305,7 +426,7 @@ for (const [width, height, dpr] of [...phones, [820, 1180, 1], [1366, 768, 1], [
               expect((await heading.boundingBox())!.y).toBeGreaterThanOrEqual(toolbar.y + toolbar.height)
             }
 
-            const layout = title.locator("xpath=following-sibling::div")
+            const layout = header.locator("xpath=following-sibling::div")
             await expect(layout).toHaveCSS("display", grid ? "grid" : "flex")
             const rendered = await layout.locator(":scope > div").evaluateAll(items => items.map(item => {
               const { y } = item.getBoundingClientRect()
@@ -364,7 +485,7 @@ for (const [width, height, dpr] of [...phones, [820, 1180, 1], [1366, 768, 1], [
         const text = range.getBoundingClientRect()
         const box = el.getBoundingClientRect()
         const probe = document.createElement("div")
-        probe.style.backgroundColor = "var(--state-correct-soft)"
+        probe.style.backgroundColor = "var(--state-correct)"
         el.append(probe)
         const expected = getComputedStyle(probe).backgroundColor
         probe.remove()

@@ -95,7 +95,11 @@ One shared card recipe: `bg-white` + `rounded-[var(--radius-theme)]` + 1px `--bo
 | `--answer-4` | `#CC79A7` | Tile fill. |
 | `--answer-text` | `#0B0B12` | **RUNTIME-themeable.** Uniform ink label across all tiles. Runtime default is now ink `#0B0B12` (`packages/common` `answerTextColor`), matching the static `index.css` `--answer-text`; previously drifted to white. ⚠️ |
 
-**On reveal — answer tiles recolor by correctness.** The tile fill switches to the **state colors**: `--state-correct` (green) if correct, `--state-wrong` (red) if wrong. The label uses `--state-correct-text` / `--state-wrong-text`, which `applyTheme` keeps readable on both colors, and the **hairline ring** is retained (guardrail #5). Host reveal (`Responses.tsx`) drives this through `AnswerButton`'s `correct` prop; solo tiles use the same prop. **Locked answer fields** are opaque: `bg-surface-3 text-ink-muted`, and the own choice keeps `ring-2` in ink. A wrong multiple-select answer marks no single tile, because some of them may be right. Answer tiles must **not** disappear on reveal — they recolor in place.
+**On stage reveal**, keep each tile in place with its shape, visible letter and hairline ring. Correct tiles use `bg-state-correct text-state-correct-text`, a checkmark and `reveal.pop()` with its reduced-motion variant. Incorrect tiles use `bg-surface-3 text-ink-muted` and a small `text-state-wrong` cross. In the chart, correct bars keep full colour and show a checkmark beside the count. Incorrect bars use `opacity-55` while their labels keep full contrast. With no marked solution, tiles and bars keep their answer colours. During the open answer phase, the stage keeps the answer colours and presents the answers without interaction or keyboard focus.
+
+**Player feedback** uses `--state-correct` or `--state-wrong` with the corresponding contrast text and the hairline ring. **Locked answer fields** use opaque `bg-surface-3 text-ink-muted`, and the player's own choice keeps `ring-2` in ink. A wrong multiple-select answer marks no single tile, because some of them may be right.
+
+**Solution cards** use a centred heading with a green check badge. Solution chips pair `bg-state-correct` with `text-state-correct-text` and keep the hairline border. Use the stage type scale for presenter headings and chips so they remain readable at a distance.
 
 ### Teams
 

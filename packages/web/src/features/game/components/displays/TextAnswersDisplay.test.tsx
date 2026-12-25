@@ -89,6 +89,23 @@ describe("TextAnswersDisplay SSR Parity", () => {
     expect(html).toContain("Correct Sentence")
   })
 
+  it("marks only the sentence that matches the authored chunks", () => {
+    const html = renderToStaticMarkup(
+      <TextAnswersDisplay
+        textResponses={{ "lea lauft nach hause.": 2, "nach hause lea lauft.": 1 }}
+        acceptedAnswers={undefined}
+        matchMode={undefined}
+        correctChunks={["Lea läuft", "nach Hause."]}
+        isSentenceBuilder
+      />,
+    )
+    const correctRow = html.split("lea lauft nach hause.")[1]?.split("</div>")[0]
+    const wrongRow = html.split("nach hause lea lauft.")[1]?.split("</div>")[0]
+    expect(correctRow).toContain("lucide-check")
+    expect(wrongRow).toBeDefined()
+    expect(wrongRow).not.toContain("lucide-check")
+  })
+
   it("omits chunks when isSentenceBuilder is false", () => {
     const props = { ...defaultProps, isSentenceBuilder: false }
     const html = renderToStaticMarkup(<TextAnswersDisplay {...props} />)

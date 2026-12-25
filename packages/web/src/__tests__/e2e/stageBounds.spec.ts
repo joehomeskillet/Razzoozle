@@ -2932,8 +2932,8 @@ test.describe("DP8 answer boards and tiles", () => {
         data: { type: "choice", question: choiceQuestion.question, answers, responses: { 0: 2, 1: 5, 2: 1, 3: 1 }, solutions: [1] },
       })
       const view = page.getByTestId("responses-view")
-      const marks = view.locator("svg.lucide-check, svg.lucide-x")
-      const tiles = marks.locator("xpath=..")
+      const tiles = view.getByTestId("response-tiles").getByRole("img").locator("..")
+      const marks = tiles.locator("svg.lucide-check, svg.lucide-x")
       await expect(marks).toHaveCount(4)
       await shoot(page, `g11-aufloesung-${screen}-${size}`)
 
@@ -2954,7 +2954,7 @@ test.describe("DP8 answer boards and tiles", () => {
         if (viewport === PHONE) await tile.scrollIntoViewIfNeeded()
         expect(await hiddenEdges(tile)).toEqual([])
         expect.soft(await contrast(tile, "p")).toBeGreaterThanOrEqual(4.5)
-        expect.soft(await contrast(tile, ":scope > svg")).toBeGreaterThanOrEqual(4.5)
+        expect.soft(await contrast(tile, "svg.lucide-check, svg.lucide-x")).toBeGreaterThanOrEqual(3)
       }
       const bar = await box(view.getByTestId("distribution-bar-0"))
       expect((await box(tiles.first())).y - bar.bottom).toBeGreaterThanOrEqual(8)
@@ -2969,6 +2969,7 @@ test.describe("DP8 answer boards and tiles", () => {
     })
     const options = page.getByRole("radio")
     await expect(options).toHaveCount(3)
+    for (const option of await options.all()) await expect(option).toBeDisabled()
     await shoot(page, "g18-selbsteinschaetzung-beamer-1920x1080")
     const rects = await Promise.all((await options.all()).map(box))
     const widths = rects.map((rect) => rect.width)

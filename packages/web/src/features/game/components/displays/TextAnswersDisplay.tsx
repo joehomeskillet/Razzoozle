@@ -1,4 +1,5 @@
 import { useReveal } from "@razzoozle/web/features/game/animation/presets"
+import { AnswerRevealPanel } from "@razzoozle/web/features/game/components/stage/AnswerRevealPanel"
 import { matchAnswer } from "@razzoozle/web/features/game/utils/text-match"
 import clsx from "clsx"
 import { Check } from "lucide-react"
@@ -24,13 +25,17 @@ const TextAnswersDisplay = ({
 }: Props) => {
   const reveal = useReveal()
   const { t } = useTranslation()
+  const correctSentence = correctChunks?.join(" ")
+  const accepted = isSentenceBuilder
+    ? (correctSentence ? [correctSentence] : [])
+    : acceptedAnswers ?? []
 
   return (
     <div className="mx-auto w-full max-w-7xl px-4 lg:max-w-[85vw]">
       {/* Accepted answers legend (outside scroll area) */}
       {isTypeAnswer && (
         <div className="mb-4 flex flex-wrap gap-2">
-          {(acceptedAnswers ?? []).map((a) => (
+          {accepted.map((a) => (
             <span
               key={a}
               className="text-field-ink rounded-full bg-[var(--state-correct-soft)] px-4 py-2 text-base font-semibold md:text-xl lg:text-[clamp(1.25rem,3vh,2.5rem)]"
@@ -52,8 +57,8 @@ const TextAnswersDisplay = ({
           .map(([text, count]) => {
             const isMatch = matchAnswer(
               text,
-              acceptedAnswers ?? [],
-              matchMode ?? "normalized",
+              accepted,
+              isSentenceBuilder ? "normalized" : matchMode,
             )
 
             return (
@@ -79,25 +84,13 @@ const TextAnswersDisplay = ({
             )
           })}
       </motion.div>
-      {isSentenceBuilder && correctChunks && (
+      {isSentenceBuilder && !!correctChunks?.length && (
         <motion.div
-          className="mt-6 rounded-[var(--radius-theme)] border border-[var(--border-hairline)] bg-white p-4 text-center shadow-[var(--shadow-flat)]"
+          className="mt-6"
           variants={reveal.item()}
           transition={reveal.spring}
         >
-          <p className="mb-2 text-sm font-semibold text-[color:var(--game-fg)]">
-            {t("game:sentenceBuilder.correctSentence")}
-          </p>
-          <div className="flex flex-wrap justify-center gap-2">
-            {correctChunks.map((chunk, i) => (
-              <span
-                key={`${chunk}-${i}`}
-                className="text-state-correct-text inline-flex items-center rounded-[var(--radius-theme)] border border-[var(--border-hairline)] bg-[var(--state-correct)] px-3 py-2 text-lg font-bold md:text-xl lg:text-[clamp(1.25rem,3vh,2.5rem)]"
-              >
-                {chunk}
-              </span>
-            ))}
-          </div>
+          <AnswerRevealPanel variant="chips" title={t("game:sentenceBuilder.correctSentence")} chips={correctChunks} />
         </motion.div>
       )}
     </div>
