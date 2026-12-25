@@ -662,7 +662,7 @@ Host/Display facing screens (Lobby, Question Display, Leaderboard, Podium/Recap)
 
 ### Lobby
 
-- From `lg` and a viewport height of 720px, the players float around PIN and QR code in the lobby below the toolbar (`LOBBY_SLOTS`). Check toolbar clearance at the highest point of the animation. On narrower or shorter viewports, or when extra team rows are visible, the scrollable roster grid follows the QR code and allows two lines per name. No avatar covers PIN, counter or QR code.
+- From `lg` and a viewport height of 720px, players float around the PIN and QR code below the toolbar (`LOBBY_SLOTS`). Floating cards allow two name lines and use smaller avatars so neighbouring names stay clear throughout the animation. On narrower or shorter viewports, or while a team warning or balancing control is visible, the scrollable roster grid follows the QR code. A paired display with balanced teams keeps its floating roster and shows the team counts beside the players. Avatars stay clear of the PIN, counter, QR code and team counts.
 - From `lg` the QR code, the join text and the PIN grow with the window height. At 1366×768 the floating layout fits without scrolling.
 
 ### Dialogs of the Host
