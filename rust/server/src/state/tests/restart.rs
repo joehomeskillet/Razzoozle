@@ -27,8 +27,9 @@ async fn restored_console_detached_lobby_keeps_its_own_deadline() {
     let mut registry = GameRegistry::new(&None, quiz.clone()).await;
     seed_quiz(&mut registry, "test-quiz", quiz);
     let now = get_now_ms();
-    let ids = [None, Some(now - 10 * 60_000)].map(|detached_at| {
-        let (id, _, _) = registry
+    let detached_at = now - 10 * 60_000;
+    let lobbies = [None, Some(detached_at)].map(|detached_at| {
+        let (id, pin, _) = registry
             .create_game(
                 "offline-host".into(),
                 Some("test-quiz".into()),
@@ -41,16 +42,18 @@ async fn restored_console_detached_lobby_keeps_its_own_deadline() {
             .unwrap();
         let game = registry.get_game_by_id(&id).unwrap();
         let mut game = game.lock().unwrap();
-        game.add_player("player".into(), "client".into(), "Ada".into(), None)
-            .unwrap();
+        if detached_at.is_none() {
+            game.add_player("player".into(), "client".into(), "Ada".into(), None)
+                .unwrap();
+        }
         game.console_detached_at_ms = detached_at;
-        id
+        (id, pin)
     });
     snapshot::save_snapshot(&tokio::sync::RwLock::new(registry))
         .await
         .unwrap();
 
-    let [ordinary, detached] = ids;
+    let [(ordinary, _), (detached, pin)] = lobbies;
     let mut restarted = GameRegistry::new(&None, test_quiz()).await;
     restarted.load_snapshot().await;
     for entry in &mut restarted.empty_games {
@@ -62,11 +65,18 @@ async fn restored_console_detached_lobby_keeps_its_own_deadline() {
 
     restarted.evict_stale_games(&io);
     let game = restarted
-        .get_game_by_id(&detached)
-        .expect("detached lobby has an hour");
-    game.lock().unwrap().console_detached_at_ms = Some(now - 60 * 60_000);
+        .get_game_by_code(&pin)
+        .expect("empty detached lobby keeps its PIN after restart");
+    {
+        let mut game = game.lock().unwrap();
+        assert_eq!(game.game_id, detached);
+        assert!(game.players.is_empty());
+        assert_eq!(game.console_detached_at_ms, Some(detached_at));
+        game.console_detached_at_ms = Some(now - 60 * 60_000);
+    }
     restarted.evict_stale_games(&io);
     assert!(restarted.get_game_by_id(&detached).is_none());
+    assert!(restarted.get_game_by_code(&pin).is_none());
 }
 
 /// Ada (red) and Ben (blue) in the first question. Ada answered correctly after
