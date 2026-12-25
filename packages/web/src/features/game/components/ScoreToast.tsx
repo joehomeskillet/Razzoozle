@@ -1,6 +1,6 @@
 /**
  * ScoreToast — a Steam/Valve "achievement unlocked"-style result toast for solo
- * play. Slides in at the top-center of the viewport and reveals the points for
+ * play. Slides in over the header row and reveals the points for
  * the answer as a count-up.
  *
  * Flat-light card surface matching the cream field: white background, soft
@@ -52,8 +52,9 @@ const ScoreToast = ({ correct, points, visible }: Props) => {
           animate={reduced ? { opacity: 1 } : { opacity: 1, y: 0, scale: 1 }}
           exit={reduced ? { opacity: 0 } : { opacity: 0, y: -32 }}
           transition={reveal.spring}
-          className="pointer-events-none fixed left-1/2 z-[60] -translate-x-1/2"
-          style={{ top: "max(1.5rem, env(safe-area-inset-top))" }}
+          // In the header row, on phones at its right edge: counter and question stay free.
+          className="pointer-events-none fixed inset-x-4 z-[60] flex justify-end sm:justify-center"
+          style={{ top: "max(0.5rem, env(safe-area-inset-top))" }}
         >
           {/* Single static announcement for the live region: read once with the
               final value. The ticking count-up below is aria-hidden so screen

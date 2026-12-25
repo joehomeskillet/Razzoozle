@@ -761,7 +761,8 @@
     "correctAnswer": "Richtige Antwort",
     "yourAnswer": "Deine Antwort",
     "yourValue": "Dein Wert",
-    "correctValue": "Richtiger Wert"
+    "correctValue": "Richtiger Wert",
+    "noAnswer": "Keine Antwort abgegeben"
   },
   "podium": {
     "firstPlace": "1. Platz",

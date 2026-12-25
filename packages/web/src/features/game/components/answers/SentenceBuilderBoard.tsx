@@ -66,10 +66,12 @@ export default function SentenceBuilderBoard({
         {...(isSolo && { "data-testid": "solo-sentence-builder-answer-bar" })}
       >
         {value.placed.length === 0 ? (
-          <p className="text-sm text-[color:var(--game-fg)]/60">
-            {t("game:sentenceBuilder.tapHint", {
-              defaultValue: "Tap the words below to build your answer",
-            })}
+          <p className={clsx("text-sm", feedback ? "text-answer-text" : "text-[color:var(--game-fg)]/60")}>
+            {feedback
+              ? t("game:reveal.noAnswer")
+              : t("game:sentenceBuilder.tapHint", {
+                  defaultValue: "Tap the words below to build your answer",
+                })}
           </p>
         ) : (
           value.placed.map((chip, idx) => (

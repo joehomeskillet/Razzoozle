@@ -56,53 +56,57 @@ export function MicroLessonViewer({
   return (
     <div
       className={clsx(
-        "mx-auto flex w-full max-w-4xl flex-col gap-6 rounded-[var(--radius-theme)] border border-[var(--border-hairline)] bg-[var(--surface-1)] p-6 shadow-[var(--shadow-flat)]",
+        "mx-auto flex w-full max-w-4xl flex-col gap-6 rounded-[var(--radius-theme)] border border-[var(--border-hairline)] bg-[var(--surface)] p-6 shadow-[var(--shadow-flat)]",
         className,
       )}
       data-testid={`${testIdPrefix}microlesson-container`}
     >
       {/* Header & Progress Indicator */}
-      <div className="flex items-center justify-between border-b border-[var(--border-hairline)] pb-4">
-        <span className="text-xs font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
-          {t("game:microLesson.slideCounter", {
-            defaultValue: "Folie {{current}} von {{total}}",
-            current: currentIndex + 1,
-            total: slides.length,
-          })}
-        </span>
+      {slides.length > 1 && (
+        <div className="flex items-center justify-between border-b border-[var(--border-hairline)] pb-4">
+          <span className="text-sm font-semibold text-[color:var(--game-fg)]/70">
+            {t("game:microLesson.slideCounter", {
+              defaultValue: "Folie {{current}} von {{total}}",
+              current: currentIndex + 1,
+              total: slides.length,
+            })}
+          </span>
 
-        <div className="flex gap-1.5" data-testid={`${testIdPrefix}microlesson-dots`}>
-          {slides.map((slide, idx) => (
-            <button
-              key={slide.id}
-              type="button"
-              onClick={() => !disabled && setCurrentIndex(idx)}
-              className={clsx(
-                "h-2 rounded-full transition-all",
-                idx === currentIndex
-                  ? "w-6 bg-[var(--color-primary)]"
-                  : "w-2 bg-[var(--surface-4)] hover:bg-[var(--surface-3)]",
-              )}
-              aria-label={t("game:microLesson.goToSlide", {
-                defaultValue: "Zu Folie {{index}} wechseln",
-                index: idx + 1,
-              })}
-            />
-          ))}
+          <div className="flex flex-wrap" data-testid={`${testIdPrefix}microlesson-dots`}>
+            {slides.map((slide, idx) => (
+              <button
+                key={slide.id}
+                type="button"
+                onClick={() => !disabled && setCurrentIndex(idx)}
+                className="flex min-h-11 min-w-11 items-center justify-center rounded-lg transition-colors duration-150 hover:bg-field-cream focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                aria-label={t("game:microLesson.goToSlide", {
+                  defaultValue: "Zu Folie {{index}} wechseln",
+                  index: idx + 1,
+                })}
+              >
+                <span
+                  className={clsx(
+                    "h-2 rounded-full",
+                    idx === currentIndex ? "w-6 bg-[var(--color-primary)]" : "w-2 bg-field-ink/40",
+                  )}
+                />
+              </button>
+            ))}
+          </div>
         </div>
-      </div>
+      )}
 
       {/* Slide Body */}
       <div
         className="flex min-h-[220px] flex-col gap-4 py-2"
         data-testid={`${testIdPrefix}microlesson-slide-${currentSlide.id}`}
       >
-        <h3 className="text-xl font-bold text-[var(--ink)]">
+        <h3 className="text-xl font-bold text-[color:var(--game-fg)]">
           {currentSlide.title}
         </h3>
 
         {currentSlide.mediaUrl && (
-          <div className="overflow-hidden rounded-lg bg-[var(--surface-2)]">
+          <div className="overflow-hidden rounded-lg">
             {currentSlide.type === "image" && (
               <img
                 src={currentSlide.mediaUrl}
@@ -113,7 +117,7 @@ export function MicroLessonViewer({
           </div>
         )}
 
-        <p className="whitespace-pre-line text-base text-[var(--ink-medium)]">
+        <p className="whitespace-pre-line text-base text-[color:var(--game-fg)]/70">
           {currentSlide.content}
         </p>
       </div>

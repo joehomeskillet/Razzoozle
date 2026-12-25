@@ -752,7 +752,8 @@
     "correctAnswer": "Bonne réponse",
     "yourAnswer": "Ta réponse",
     "yourValue": "Ta valeur",
-    "correctValue": "Bonne valeur"
+    "correctValue": "Bonne valeur",
+    "noAnswer": "Aucune réponse envoyée"
   },
   "podium": {
     "firstPlace": "1re place",
