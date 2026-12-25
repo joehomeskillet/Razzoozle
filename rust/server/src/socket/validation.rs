@@ -426,6 +426,14 @@ fn normalize_question(q: &mut Value, writing: bool) -> Result<(), &'static str> 
         "hotspots" | "hotspotSpace" => matches!(kind, Some(DropPin)),
         _ => true,
     });
+    // The editor can send blank slots for optional examples.
+    if matches!(kind, Some(WordCloud | Brainstorm)) {
+        if let Some(answers) = fields.get_mut("answers").and_then(Value::as_array_mut) {
+            if answers.len() <= 4 {
+                answers.retain(|answer| !answer.as_str().is_some_and(is_blank));
+            }
+        }
+    }
     db::normalize_question(q);
     check_field_types(q)?;
     let question = Question::deserialize(&*q).map_err(|_| INVALID_PAYLOAD)?;
@@ -464,7 +472,7 @@ fn validate_parsed_question(question: &Question, writing: bool) -> Result<(), &'
         }
     }
 
-    // answers (when present): non-empty items, 2–4 length (a micro-lesson may have one line)
+    // Answers (when present): non-empty items, with limits depending on the format.
     if let Some(ref answers) = question.answers {
         for a in answers {
             if is_blank(a) {
@@ -472,6 +480,7 @@ fn validate_parsed_question(question: &Question, writing: bool) -> Result<(), &'
             }
         }
         let min_answers = match question.r#type {
+            Some(QuestionType::WordCloud | QuestionType::Brainstorm) => 0,
             Some(QuestionType::MicroLesson) => 1,
             _ => 2,
         };
@@ -794,8 +803,8 @@ fn validate_parsed_question(question: &Question, writing: bool) -> Result<(), &'
                 }
             }
         }
-        Some(QuestionType::Poll | QuestionType::WordCloud | QuestionType::Brainstorm) => {
-            // Unscored formats: need (seed) answers; solutions are optional.
+        Some(QuestionType::Poll) => {
+            // Polls need options even though they are unscored.
             if question.answers.is_none() {
                 return Err("errors:quizz.tooFewAnswers");
             }
@@ -805,7 +814,7 @@ fn validate_parsed_question(question: &Question, writing: bool) -> Result<(), &'
             require(question.answers.is_some(), "errors:quizz.answerEmpty")?;
         }
         // Unscored: no extra fields required.
-        Some(QuestionType::Confidence) => {}
+        Some(QuestionType::Confidence | QuestionType::WordCloud | QuestionType::Brainstorm) => {}
         // choice / boolean / None → default (allows >=1 solution for existing data compat)
         _ => {
             validate_answer_solutions(&question, 1, "errors:quizz.noSolution")?;
@@ -1113,7 +1122,7 @@ mod tests {
     }
 
     #[test]
-    fn word_cloud_too_few_answers() {
+    fn word_cloud_one_example_is_valid() {
         let q = json!({
             "question": "Share words about nature",
             "type": "word-cloud",
@@ -1121,7 +1130,7 @@ mod tests {
             "cooldown": 5,
             "time": 30
         });
-        assert_eq!(validate_question(&q), Err("errors:quizz.tooFewAnswers"));
+        assert!(validate_question(&q).is_ok());
     }
 
     #[test]
@@ -1149,7 +1158,7 @@ mod tests {
     }
 
     #[test]
-    fn brainstorm_too_few_answers() {
+    fn brainstorm_one_example_is_valid() {
         let q = json!({
             "question": "Ideas for improvement?",
             "type": "brainstorm",
@@ -1157,7 +1166,7 @@ mod tests {
             "cooldown": 5,
             "time": 45
         });
-        assert_eq!(validate_question(&q), Err("errors:quizz.tooFewAnswers"));
+        assert!(validate_question(&q).is_ok());
     }
 
     #[test]
@@ -1264,6 +1273,7 @@ mod tests {
         valid: bool,
         expected_error: Option<String>,
         expected_unit: Option<String>,
+        expected_answers: Option<Vec<String>>,
         #[serde(default)]
         expected_absent: Vec<String>,
         question: Value,
@@ -1293,6 +1303,14 @@ mod tests {
                         Some(unit),
                         "case '{}' should retain its unit",
                         case.name
+                    );
+                }
+                if let Some(answers) = case.expected_answers {
+                    assert_eq!(
+                        case.question.get("answers"),
+                        Some(&json!(answers)),
+                        "case '{}'",
+                        case.name,
                     );
                 }
                 for field in case.expected_absent {

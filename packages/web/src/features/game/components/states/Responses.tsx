@@ -67,6 +67,7 @@ const Responses = ({
   const isDropPin = type === "drop-pin"
   const isWordCloud = type === "word-cloud"
   const isBrainstorm = type === "brainstorm"
+  const emptyTextReveal = (isWordCloud || isBrainstorm) && Object.keys(textResponses ?? {}).length === 0
   const answerList = type === "confidence"
     ? [t("game:confidence.high"), t("game:confidence.medium"), t("game:confidence.low")]
     : answers ?? []
@@ -88,7 +89,11 @@ const Responses = ({
           <Markdown>{question}</Markdown>
         </h2>
 
-        {resolveDisplay(type, defaultDisplay)({
+        {emptyTextReveal ? (
+          <p className="text-center text-lg text-field-ink md:text-2xl">
+            {t("game:reveal.noAnswers")}
+          </p>
+        ) : resolveDisplay(type ?? "choice", defaultDisplay)({
           question,
           responses,
           solutions,

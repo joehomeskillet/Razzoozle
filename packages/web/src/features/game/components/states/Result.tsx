@@ -189,7 +189,7 @@ const Result = ({
           animate="visible"
           transition={reveal.snap}
         >
-          <VerdictIcon className={clsx("aspect-square w-full", dropPin ? "max-h-36 sm:max-h-60" : "max-h-60")} />
+          <VerdictIcon className={clsx("aspect-square w-full", dropPin ? "max-h-36 [@media(height>=48rem)]:sm:max-h-60" : "max-h-60")} />
         </motion.div>
       )}
       <h2 className="mt-1 text-center text-4xl font-bold text-[color:var(--game-fg)] md:text-5xl lg:text-[clamp(2.5rem,6vh,6rem)]">
@@ -389,7 +389,7 @@ const Result = ({
         </motion.div>
       ) : !poll && dropPin ? (
         <>
-          <DropPinReveal {...dropPin} className="mt-4 px-4" />
+          <DropPinReveal {...dropPin} className="mt-4 px-4 [@media(height<48rem)]:max-w-lg" />
           {audience === "player" && (
             <p className="mt-1 text-center text-sm text-field-ink">{t("game:dropPin.markedOnScreen")}</p>
           )}

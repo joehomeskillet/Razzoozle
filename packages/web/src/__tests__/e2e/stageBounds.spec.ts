@@ -1501,7 +1501,7 @@ for (const viewport of [...PLAYER_VIEWPORTS, { width: 375, height: 553 }, { widt
   }
 }
 
-for (const [width, height] of [[375, 553], [360, 560], [320, 568]]) {
+for (const [width, height] of [[375, 553], [360, 560], [320, 568], [1280, 720]]) {
   test(`live image shows long answers above the name bar at ${width}x${height}`, async ({ page }) => {
     const labels = [
       "Basel am Rhein im Nordwesten",
@@ -2327,6 +2327,26 @@ test.describe("answer phase without overlaps", () => {
     expect(await hiddenEdges(submit)).toEqual([])
   })
 
+  for (const viewport of [...PLAYER_VIEWPORTS, { width: 1280, height: 720 }]) {
+    test.describe(`drop-pin result at ${viewport.width}x${viewport.height}`, () => {
+      test.use({ deviceScaleFactor: viewport === PHONE ? 2 : viewport.width < 640 ? 3 : 1 })
+
+      test("FC3 the full picture fits above the name bar", async ({ page }) => {
+        await openStage(page, viewport, { status: "PARTY", data: null })
+        const { url: imageUrl } = fixtureImage(800, 600)
+        await receive(page, EVENTS.GAME.STATUS, { name: "SHOW_RESULT", data: {
+          correct: true, message: "game:correct", points: 50, myPoints: 50, rank: 1, aheadOfMe: null,
+          dropPin: { imageUrl, hotspots: [{ x: 0.3, y: 0.8, w: 0.2, h: 0.1 }] },
+        } })
+        const reveal = page.getByTestId("drop-pin-reveal")
+        const image = reveal.locator("img")
+        await expectMediaLoaded(image, "image")
+        await expect(reveal.getByTestId("drop-pin-reveal-zone-0")).toBeVisible()
+        expect(await hiddenEdges(image)).toEqual([])
+      })
+    })
+  }
+
   test("live drop-pin fits the whole picture above submit at 1280x720", async ({ page }) => {
     await openBoard(page, { width: 1280, height: 720 }, "live", {
       question: "Wo liegt Bern?", type: "drop-pin", media: fixtureImage(1600, 900),
@@ -2716,15 +2736,40 @@ test.describe("DP8 answer boards and tiles", () => {
     })
   }
 
-  test("G18 lesson card on the beamer and the phone", async ({ page }) => {
-    const data = { ...choiceQuestion, type: "micro-lesson", question: "Wasser", answers: ["Wasser kocht bei 100 Grad."] }
-    for (const [name, viewport, beamer] of [["beamer", STAGE_VIEWPORTS[0]!, true], ["player", PHONE, false]] as const) {
-      await openStage(page, viewport, { status: "SELECT_ANSWER", beamer, data })
-      await expect(page.getByTestId("microlesson-container")).toBeVisible()
-      await shoot(page, `g18-lektion-${name}-${viewport.width}`)
-      expect(await hiddenEdges(page.getByTestId("microlesson-next"))).toEqual([])
-    }
+  const lesson = {
+    ...choiceQuestion, type: "micro-lesson", question: "Wasser",
+    answers: ["Wasser kocht bei 100 Grad.", "Wasser gefriert bei 0 Grad."],
+  }
+
+  test("G18 beamer shows the complete lesson in large type without player controls", async ({ page }) => {
+    await openStage(page, STAGE_VIEWPORTS[0]!, { status: "SELECT_ANSWER", beamer: true, data: lesson })
+    const card = page.getByTestId("microlesson-container")
+    await expect(card).toContainText(lesson.answers[0]!)
+    await expect(card).toContainText(lesson.answers[1]!)
+    expect(await card.locator("p").evaluate((el) => parseFloat(getComputedStyle(el).fontSize)))
+      .toBeGreaterThanOrEqual(30)
+    await expect(card.getByRole("button")).toHaveCount(0)
+    await expect(page.getByTestId("microlesson-next")).toHaveCount(0)
   })
+
+  for (const viewport of PLAYER_VIEWPORTS) {
+    test.describe(`lesson at ${viewport.width}px`, () => {
+      test.use({ deviceScaleFactor: viewport === PHONE ? 2 : 3 })
+
+      test("G18 player can page through the lesson", async ({ page }) => {
+        await openStage(page, viewport, { status: "SELECT_ANSWER", data: lesson })
+        const card = page.getByTestId("microlesson-container")
+        const next = page.getByTestId("microlesson-next")
+        await expect(card).toContainText(lesson.answers[0]!)
+        await expect(card).not.toContainText(lesson.answers[1]!)
+        expect(await hiddenEdges(next)).toEqual([])
+        await next.click()
+        await expect(card).toContainText(lesson.answers[1]!)
+        await page.getByTestId("microlesson-prev").click()
+        await expect(card).toContainText(lesson.answers[0]!)
+      })
+    })
+  }
 
   test.describe("G19 slider touch target", () => {
     test.use({ hasTouch: true, isMobile: true })
@@ -2813,6 +2858,42 @@ test.describe("DP8 answer boards and tiles", () => {
         expect(padding).toBeGreaterThanOrEqual(36)
         expect(text).toBeLessThanOrEqual(room)
       }
+    })
+  }
+
+  for (const [type, input] of [
+    ["mathematik", "mathematik-input"],
+    ["word-cloud", "word-cloud-input"],
+    ["brainstorm", "brainstorm-input"],
+  ]) {
+    test(`FC3 the beamer hides the ${type} input`, async ({ page }) => {
+      await openStage(page, STAGE_VIEWPORTS[0]!, {
+        status: "SELECT_ANSWER", beamer: true, data: { ...choiceQuestion, type },
+      })
+      await expect(page.getByTestId("question-text")).toBeVisible()
+      await expect(page.getByTestId(input!)).toHaveCount(0)
+    })
+  }
+
+  for (const viewport of PLAYER_VIEWPORTS) {
+    test.describe(`examples at ${viewport.width}px`, () => {
+      test.use({ deviceScaleFactor: viewport === PHONE ? 2 : 3 })
+
+      test("FC3 the word cloud shows examples without votes", async ({ page }) => {
+        await openBoard(page, viewport, "live", { ...choiceQuestion, type: "word-cloud", answers: ["Sonne"] })
+        await expect(page.getByText("Beispiele", { exact: true })).toBeVisible()
+        const word = page.getByTestId("word-cloud-item-Sonne")
+        await expect(word).toHaveText("Sonne")
+        await expect(word).not.toHaveAttribute("aria-label")
+        await expect(page.getByTestId("word-cloud-input")).toBeVisible()
+      })
+
+      test("FC3 brainstorm separates examples from the submit action", async ({ page }) => {
+        await openBoard(page, viewport, "live", { ...choiceQuestion, type: "brainstorm", answers: ["Übung"] })
+        await expect(page.getByText("Beispiele", { exact: true })).toBeVisible()
+        await expect(page.getByRole("button", { name: "Übung" })).toHaveCount(0)
+        await expect(page.getByRole("button", { name: "Idee abschicken" })).toBeVisible()
+      })
     })
   }
 

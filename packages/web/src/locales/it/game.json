@@ -759,7 +759,8 @@
     "yourAnswer": "La tua risposta",
     "yourValue": "Il tuo valore",
     "correctValue": "Valore corretto",
-    "noAnswer": "Nessuna risposta inviata"
+    "noAnswer": "Nessuna risposta inviata",
+    "noAnswers": "Nessuna risposta"
   },
   "podium": {
     "firstPlace": "1º posto",
@@ -841,6 +842,7 @@
     "finished": "Esercitazione completata",
     "notRanked": "Non classificato — solo esercitazione"
   },
+  "examples": "Esempi",
   "wordCloud": {
     "thanks": "Grazie per la tua parola!",
     "noAnswer": "Nessuna parola inviata",
@@ -853,7 +855,7 @@
     "thanks": "Grazie per la tua idea!",
     "noIdea": "Nessuna idea inviata",
     "inputPlaceholder": "Condividi la tua idea...",
-    "addIdea": "Aggiungi idea",
+    "addIdea": "Invia idea",
     "emptyState": "Nessuna idea inviata ancora. Sii il primo!",
     "upvoteAria": "Sostieni l'idea '{{text}}' ({{count}} voti)"
   },

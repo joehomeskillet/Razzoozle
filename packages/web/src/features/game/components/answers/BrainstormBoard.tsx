@@ -1,7 +1,6 @@
 import Button from "@razzoozle/web/components/Button"
 import Input from "@razzoozle/web/components/Input"
 import clsx from "clsx"
-import { Plus } from "lucide-react"
 import { useId, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { ANSWERS_COLORS } from "@razzoozle/web/features/game/utils/answers"
@@ -19,6 +18,7 @@ export interface BrainstormIdea {
 export interface BrainstormBoardProps {
   ideas: BrainstormIdea[]
   onAddIdea?: (text: string) => void
+  examples?: boolean
   disabled?: boolean
   textField?: TextAnswerFieldProps
   maxIdeasPerPlayer?: number
@@ -29,6 +29,7 @@ export interface BrainstormBoardProps {
 export function BrainstormBoard({
   ideas,
   onAddIdea,
+  examples = Boolean(onAddIdea),
   disabled = false,
   textField,
   testIdPrefix = "",
@@ -89,11 +90,14 @@ export function BrainstormBoard({
               disabled={disabled || !newIdeaText.trim()}
               data-testid={`${testIdPrefix}brainstorm-submit`}
             >
-              <Plus className="mr-1 h-4 w-4" />
-              {t("game:brainstorm.addIdea", { defaultValue: "Idee hinzufügen" })}
+              {t("game:brainstorm.addIdea", { defaultValue: "Idee abschicken" })}
             </Button>
           </StageAction>
         </form>
+      )}
+
+      {examples && sortedIdeas.length > 0 && (
+        <p className="text-sm font-semibold text-field-ink">{t("game:examples")}</p>
       )}
 
       {/* Ideas Grid */}
@@ -112,7 +116,9 @@ export function BrainstormBoard({
           data-testid={`${testIdPrefix}brainstorm-grid`}
         >
           {sortedIdeas.map((idea, idx) => {
-            const cardColor = ANSWERS_COLORS[idx % ANSWERS_COLORS.length]
+            const cardColor = examples
+              ? "border border-hairline bg-field-cream text-field-ink"
+              : ANSWERS_COLORS[idx % ANSWERS_COLORS.length]
 
             return (
               <div

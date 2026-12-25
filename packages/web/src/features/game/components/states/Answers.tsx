@@ -594,13 +594,15 @@ const AnswerQuestion = ({
           <TypeAnswerInput {...textField} onSubmit={submitTextAnswer} disabled={locked} testIdPrefix="" />
         )
       ) : isMathematik ? (
-        <MathematikInput
-          value={mathematikAnswer}
-          onChange={setMathematikAnswer}
-          onSubmit={submitMathematikAnswer}
-          disabled={locked}
-          testIdPrefix=""
-        />
+        interactive && (
+          <MathematikInput
+            value={mathematikAnswer}
+            onChange={setMathematikAnswer}
+            onSubmit={submitMathematikAnswer}
+            disabled={locked}
+            testIdPrefix=""
+          />
+        )
       ) : isWortarten ? (
         <WortartenPicker
           value={{ choices: wortartenChoices, openTokenIndex }}
@@ -710,15 +712,17 @@ const AnswerQuestion = ({
         />
       ) : isWordCloud ? (
         <WordCloudDisplay
-          words={answers?.map((text) => ({ text, count: 1 })) ?? []}
-          onSubmitWord={submitTextAnswer}
+          words={answers?.map((text) => ({ text, count: 0 })) ?? []}
+          examples
+          onSubmitWord={interactive ? submitTextAnswer : undefined}
           textField={textField}
           disabled={locked}
         />
       ) : isBrainstorm ? (
         <BrainstormBoard
-          ideas={answers?.map((text, i) => ({ id: String(i), text, upvotes: 1 })) ?? []}
-          onAddIdea={submitTextAnswer}
+          ideas={answers?.map((text, i) => ({ id: String(i), text, upvotes: 0 })) ?? []}
+          examples
+          onAddIdea={interactive ? submitTextAnswer : undefined}
           textField={textField}
           disabled={locked}
         />
@@ -734,10 +738,10 @@ const AnswerQuestion = ({
       ) : isMicroLesson ? (
         <MicroLessonViewer
           className="mb-2"
-          slides={[
-            // The stage already shows the question.
-            { id: "s1", title: "", content: answers?.join("\n") ?? "", type: "text" },
-          ]}
+          // The stage already shows the question.
+          slides={(interactive ? answers ?? [] : [answers?.join("\n") ?? ""]).map((content, index) => ({
+            id: `s${index + 1}`, title: "", content, type: "text",
+          }))}
           onComplete={() => {
             handleAnswer(0)()
           }}

@@ -768,7 +768,8 @@
     "yourAnswer": "Deine Antwort",
     "yourValue": "Dein Wert",
     "correctValue": "Richtiger Wert",
-    "noAnswer": "Keine Antwort abgegeben"
+    "noAnswer": "Keine Antwort abgegeben",
+    "noAnswers": "Keine Antworten"
   },
   "podium": {
     "firstPlace": "1. Platz",
@@ -840,6 +841,7 @@
     "finished": "Übung beendet",
     "notRanked": "Nicht gewertet — nur Übung"
   },
+  "examples": "Beispiele",
   "wordCloud": {
     "thanks": "Danke für dein Wort!",
     "noAnswer": "Kein Wort abgegeben",
@@ -852,7 +854,7 @@
     "thanks": "Danke für deine Idee!",
     "noIdea": "Keine Idee abgegeben",
     "inputPlaceholder": "Deine Idee eingeben...",
-    "addIdea": "Idee hinzufügen",
+    "addIdea": "Idee abschicken",
     "emptyState": "Noch keine Ideen eingereicht. Sei der Erste!",
     "upvoteAria": "Idee '{{text}}' unterstützen ({{count}} Stimmen)"
   },
