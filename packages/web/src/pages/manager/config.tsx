@@ -51,7 +51,10 @@ const ManagerConfigLayout = () => {
 
   // Expired/invalid token: the server denies GET_CONFIG with UNAUTHORIZED. Only
   // then bounce to the login page — a healthy session never reaches this.
-  useEvent(EVENTS.MANAGER.UNAUTHORIZED, () => {
+  // Only quiz editors name their requests, so a refusal that names one answers
+  // the save of an editor that was already left.
+  useEvent(EVENTS.MANAGER.UNAUTHORIZED, (data?: { requestId?: string }) => {
+    if (data?.requestId !== undefined) return
     navigate({ to: "/manager", replace: true })
   })
 

@@ -8,6 +8,7 @@ import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
 import { useQuizzEditor } from "@razzoozle/web/features/quizz/contexts/quizz-editor-context"
 import { useQuizzManager } from "@razzoozle/web/features/manager/components/configurations/quizzes/useQuizzManager"
 import { FakeFileReader } from "@razzoozle/web/features/manager/components/configurations/testHarness"
+import { Route as ConfigLayout } from "@razzoozle/web/pages/manager/config"
 import { Route as QuizLayout } from "@razzoozle/web/pages/manager/quizz/layout"
 import {
   createMemoryHistory, createRootRoute, createRoute, createRouter, Outlet, RouterProvider,
@@ -151,12 +152,13 @@ const createTestRouter = (paths: string[], initialIndex?: number) => {
   })
   const index = createRoute({ getParentRoute: () => layout, path: "/" })
   const detail = createRoute({ getParentRoute: () => layout, path: "$quizzId" })
-  const list = createRoute({
-    getParentRoute: () => rootRoute, path: "manager/config/$tab", component: QuizList,
+  const config = createRoute({
+    getParentRoute: () => rootRoute, path: "manager/config", component: ConfigLayout.options.component,
   })
+  const list = createRoute({ getParentRoute: () => config, path: "$tab", component: QuizList })
   const login = createRoute({ getParentRoute: () => rootRoute, path: "manager" })
   return createRouter({
-    routeTree: rootRoute.addChildren([layout.addChildren([index, detail]), list, login]),
+    routeTree: rootRoute.addChildren([layout.addChildren([index, detail]), config.addChildren([list]), login]),
     history: createMemoryHistory({ initialEntries: paths, initialIndex }),
     isServer: false,
   })
@@ -427,7 +429,9 @@ it.each(["poll", "word-cloud", "brainstorm", "micro-lesson"] as const)(
     await leaveTo("/manager/config/quiz")
     await leaveTo("/manager/quizz/quiz-1")
     expect(sent(EVENTS.QUIZZ.GET)).toEqual(["quiz-1"])
-    act(() => reply(EVENTS.QUIZZ.DATA, { ...created, id: "quiz-1", updatedAt: "v1" }))
+    act(() => reply(EVENTS.QUIZZ.DATA, {
+      id: "quiz-1", subject: created.subject, questions: created.questions, updatedAt: "v1",
+    }))
 
     const line = descendants(container).find((node) =>
       node.tagName === "INPUT" && propsOf(node)?.value === "Baum")!
@@ -867,9 +871,6 @@ it("ignores replies that belong to another request", async () => {
   expect(editor.updatedAt).toBe("v2")
 })
 
-/** An earlier reply on this connection has named its request. */
-const confirmRequestIds = () => act(() => reply(EVENTS.MANAGER.UNAUTHORIZED, { requestId: "earlier-request" }))
-
 const importQuiz = async (subject: string) => {
   vi.stubGlobal("FileReader", FakeFileReader)
   const files = [new File([JSON.stringify({ subject, questions: [question] })], "quiz.json")]
@@ -881,7 +882,6 @@ const importQuiz = async (subject: string) => {
 
 it("does not apply late replies for quiz A to quiz B", async () => {
   await mount("/manager/config/quiz", "/manager/quizz/")
-  confirmRequestIds()
   fillNewQuiz("Quiz A")
   act(pressSave)
   await leaveTo("/manager/config/quiz")
@@ -916,7 +916,6 @@ it("does not apply late replies for quiz A to quiz B", async () => {
 it.each(["create", "update"])("frees the queue when the editor closes during an unanswered %s", async (kind) => {
   const creating = kind === "create"
   await mount("/manager/config/quiz", creating ? "/manager/quizz/" : "/manager/quizz/quiz-1")
-  confirmRequestIds()
   if (!creating) act(() => reply(EVENTS.QUIZZ.DATA, { ...quizz, updatedAt: "v1" }))
   fillNewQuiz("Abandoned")
   act(pressSave)
@@ -933,7 +932,6 @@ it.each(["create", "update"])("frees the queue when the editor closes during an 
 
 it("frees the queue without a reconnect when the editor closes after the save timed out", async () => {
   await mount("/manager/config/quiz", "/manager/quizz/")
-  confirmRequestIds()
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] })
   Object.assign(window, { setTimeout, clearTimeout })
   fillNewQuiz("Abandoned")
@@ -956,63 +954,66 @@ it("frees the queue without a reconnect when the editor closes after the save ti
 
 it("keeps an import open when an abandoned save is refused for its session", async () => {
   await mount("/manager/config/quiz", "/manager/quizz/")
-  confirmRequestIds()
   fillNewQuiz("Abandoned")
   act(pressSave)
   await leaveTo("/manager/config/quiz")
   await importQuiz("Imported")
-  const [abandoned, imported] = sent(EVENTS.QUIZZ.SAVE)
+  const [abandoned] = sent(EVENTS.QUIZZ.SAVE)
 
-  act(() => reply(EVENTS.MANAGER.UNAUTHORIZED, { requestId: abandoned.requestId }))
+  await act(async () => reply(EVENTS.MANAGER.UNAUTHORIZED, { requestId: abandoned.requestId }))
   expect(io.toast.error).not.toHaveBeenCalled()
-  act(() => reply(EVENTS.QUIZZ.SAVE_SUCCESS, { id: "imported", requestId: imported.requestId }))
+  expect(router.state.location.pathname).toBe("/manager/config/quiz")
+  act(() => reply(EVENTS.QUIZZ.SAVE_SUCCESS, { id: "imported" }))
   expect(io.toast.success).toHaveBeenCalledExactlyOnceWith("manager:quizz.imported")
 })
 
-it.each([
-  ["its own ID", (requestId: string) => ({ requestId })],
-  ["no ID", () => undefined],
-])("ends an import on a session refusal with %s", async (_, refusal) => {
+it("ends an import and leaves for the login when the session is refused", async () => {
   await mount("/manager/config/quiz")
   await importQuiz("Imported")
-  const [{ requestId }] = sent(EVENTS.QUIZZ.SAVE)
-  act(() => reply(EVENTS.MANAGER.UNAUTHORIZED, refusal(requestId)))
+  await act(async () => reply(EVENTS.MANAGER.UNAUTHORIZED, []))
   expect(io.toast.error).toHaveBeenCalledExactlyOnceWith("errors:class.unauthorized")
+  expect(router.state.location.pathname).toBe("/manager")
 })
 
-it("holds the next request behind an abandoned save while the server names no requests", async () => {
+it("does not adopt the late reply of an older server to an abandoned save", async () => {
   await mount("/manager/config/quiz", "/manager/quizz/")
-  fillNewQuiz("Abandoned")
+  fillNewQuiz("Quiz A")
   act(pressSave)
   await leaveTo("/manager/config/quiz")
-  act(() => quizList.handleBulkDelete(["other"]))
-  expect(sent(EVENTS.QUIZZ.DELETE)).toEqual([])
+  await leaveTo("/manager/quizz")
+  act(() => click("quizz:editor.startBlank"))
+  fillNewQuiz("Quiz B")
+  act(pressSave)
+  expect(sent(EVENTS.QUIZZ.SAVE)).toHaveLength(2)
 
-  act(() => reply(EVENTS.QUIZZ.ERROR, "errors:quizz.failedToSave"))
-  expect(io.toast.error).not.toHaveBeenCalled()
-  expect(sent(EVENTS.QUIZZ.DELETE)).toEqual(["other"])
-  act(() => reply(EVENTS.QUIZZ.DELETE_SUCCESS, { id: "other" }))
-  expect(io.toast.success).toHaveBeenLastCalledWith("manager:quizz.deleted")
-
-  await importQuiz("Imported")
-  act(() => reply(EVENTS.QUIZZ.SAVE_SUCCESS, { id: "imported" }))
-  expect(io.toast.success).toHaveBeenLastCalledWith("manager:quizz.imported")
-  expect(io.toast.error).not.toHaveBeenCalled()
+  await act(async () => reply(EVENTS.QUIZZ.SAVE_SUCCESS, { id: "quiz-a", updatedAt: "a1" }))
+  expect(editor.quizzId).toBeNull()
+  await act(async () => reply(EVENTS.QUIZZ.SAVE_SUCCESS, { id: "quiz-b", updatedAt: "b1" }))
+  expect(editor.quizzId).toBe("quiz-b")
 })
 
-it("confirms a create that is repeated from the draft of an abandoned one", async () => {
+it.each(["confirmation", "refusal"])("repeats an abandoned create on a new connection and takes its %s", async (outcome) => {
   await mount("/manager/config/quiz", "/manager/quizz/")
-  confirmRequestIds()
   fillNewQuiz("Abandoned")
   act(pressSave)
   await leaveTo("/manager/config/quiz")
   await leaveTo("/manager/quizz")
   act(() => click("quizz:editor.restoreDraft"))
-  act(pressSave)
-  const [first, repeated] = sent(EVENTS.QUIZZ.SAVE)
+  // The new connection keeps out the reply to the first send, which has the same ID.
+  const sentBefore = vi.fn(() => sent(EVENTS.QUIZZ.SAVE).length)
+  io.on("disconnect", sentBefore)
+  await act(async () => pressSave())
+  expect(sentBefore.mock.results.map(({ value }) => value)).toEqual([1])
+  const [first, repeated, ...rest] = sent(EVENTS.QUIZZ.SAVE)
   expect(repeated).toEqual(first)
+  expect(rest).toEqual([])
 
-  // Either send may be the one that is answered: both create the same quiz.
+  if (outcome === "refusal") {
+    await act(async () => reply(EVENTS.QUIZZ.ERROR, "errors:quizz.storageFailed", first.requestId))
+    expect(io.toast.error).toHaveBeenCalledExactlyOnceWith("errors:quizz.storageFailed")
+    expect(editor.isDirty).toBe(true)
+    return
+  }
   await act(async () => reply(EVENTS.QUIZZ.SAVE_SUCCESS, { id: "quiz-1", updatedAt: "v1", requestId: first.requestId }))
   expect(editor.quizzId).toBe("quiz-1")
   expect(editor.isDirty).toBe(false)
@@ -1021,7 +1022,6 @@ it("confirms a create that is repeated from the draft of an abandoned one", asyn
 
 it("does not report the late refusal of an abandoned save in the quiz list", async () => {
   await mount("/manager/config/quiz", "/manager/quizz/")
-  confirmRequestIds()
   fillNewQuiz("Abandoned")
   act(pressSave)
   const [{ requestId }] = sent(EVENTS.QUIZZ.SAVE)

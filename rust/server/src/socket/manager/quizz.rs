@@ -178,11 +178,7 @@ fn register_write(socket: &SocketRef, ctx: HandlerCtx, event: &'static str) {
             };
 
             let write = write_quiz(&ctx, &payload, &user, event == constants::quizz::UPDATE);
-            let result = match request_id.and_then(Value::as_str) {
-                Some(id) => write_once(user.user_id, id, write).await,
-                None => write.await.map(|success| (success, false)),
-            };
-            match result {
+            match write_once(user.user_id, request_id.and_then(Value::as_str), write).await {
                 Ok((mut success, replayed)) => {
                     if let Some(id) = request_id {
                         success.response["requestId"] = id.clone();
@@ -198,11 +194,16 @@ fn register_write(socket: &SocketRef, ctx: HandlerCtx, event: &'static str) {
     });
 }
 
+/// Writes without an ID (imports, generated quizzes) are never repeated. They
+/// take no place in the replay cache and are not subject to its limits.
 async fn write_once(
     user_id: i64,
-    request_id: &str,
+    request_id: Option<&str>,
     write: impl Future<Output = Result<WriteSuccess, &'static str>>,
 ) -> Result<(WriteSuccess, bool), &'static str> {
+    let Some(request_id) = request_id else {
+        return write.await.map(|success| (success, false));
+    };
     let entry = {
         let mut requests = WRITE_REQUESTS.lock().await;
         let key = (user_id, request_id.to_owned());

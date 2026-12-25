@@ -53,17 +53,16 @@ it("reports a generated quiz the server does not save", async () => {
   expect(toast.error).toHaveBeenCalledExactlyOnceWith("errors:quizz.failedToSave")
 })
 
-it("waits for the reply that names the generated quiz", async () => {
+it("saves a generated quiz without an ID and ignores replies that name another request", async () => {
   await mount(<ConfigAI />)
   await reply(EVENTS.AI.QUIZ_GENERATED, generated)
-  const [{ requestId }] = sent(EVENTS.QUIZZ.SAVE) as { requestId: string }[]
-  expect(requestId).toMatch(/^[\w-]{8,64}$/)
+  expect(sent(EVENTS.QUIZZ.SAVE)).toEqual([generated.quizz])
 
   await reply(EVENTS.QUIZZ.SAVE_SUCCESS, { id: "x", requestId: "foreign-id" })
   await reply(EVENTS.QUIZZ.ERROR, "errors:quizz.conflict", "foreign-id")
   expect(toast.success).not.toHaveBeenCalled()
   expect(toast.error).not.toHaveBeenCalled()
 
-  await reply(EVENTS.QUIZZ.SAVE_SUCCESS, { id: "ki", requestId })
+  await reply(EVENTS.QUIZZ.SAVE_SUCCESS, { id: "ki" })
   expect(toast.success).toHaveBeenCalledExactlyOnceWith("manager:ai.generate.quizCreated")
 })

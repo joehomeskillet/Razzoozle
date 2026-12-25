@@ -7,7 +7,6 @@ import { useNavigate } from "@tanstack/react-router"
 import { type ChangeEvent, useMemo, useRef, useState } from "react"
 import toast from "react-hot-toast"
 import { useTranslation } from "react-i18next"
-import { v7 as uuid } from "uuid"
 
 import { type AckSummary, describeBatch, useAckQueue } from "../useAckQueue"
 import { downloadQuizzJson } from "./downloadQuizzJson"
@@ -172,19 +171,18 @@ export const useQuizzManager = () => {
       ),
     )
 
-  const saveImport = (imported: Quizz) => {
-    const requestId = uuid()
+  const saveImport = (imported: Quizz) =>
     enqueue(
       [
         {
-          requestId,
-          send: () => socket.emit(EVENTS.QUIZZ.SAVE, { ...imported, requestId }),
+          // Never repeated, so it needs no requestId and no place in the
+          // server's limited replay cache.
+          send: () => socket.emit(EVENTS.QUIZZ.SAVE, imported),
           replies: { [EVENTS.QUIZZ.SAVE_SUCCESS]: () => true },
         },
       ],
       notify("manager:quizz.imported"),
     )
-  }
 
   const handleImport = (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
