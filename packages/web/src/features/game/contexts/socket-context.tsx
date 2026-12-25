@@ -172,6 +172,8 @@ let handshakeSessionToken: string | undefined
 export const socketClient: TypedSocket = io("/", {
   path: socketPath,
   autoConnect: false,
+  transports: ["websocket", "polling"],
+  tryAllTransports: true,
   reconnection: true,
   reconnectionAttempts: Infinity,
   reconnectionDelay: 1000,
@@ -207,12 +209,23 @@ export const socketClient: TypedSocket = io("/", {
     handshakeSessionToken = payload.sessionToken
     cb(payload)
   },
-  // Also expose the token as an HTTP handshake header on the initial polling
-  // request, so a server-side validator can read whichever source it prefers.
+  // Also expose the token as an HTTP handshake header whenever polling is used.
   // Only set when this client booted as a satellite and has a token.
   ...(satelliteAuth.token
     ? { extraHeaders: { [SATELLITE_TOKEN_HEADER]: satelliteAuth.token } }
     : {}),
+})
+
+const socketManager = socketClient.io
+socketManager.on("error", (error) => {
+  if (error.message !== "timeout" || socketManager.engine.transport.name !== "websocket") return
+
+  // A silently dropped upgrade sends no transport error for tryAllTransports.
+  // Let Socket.IO's own retry start with polling until we have a connection.
+  socketManager.opts.transports = ["polling", "websocket"]
+  socketManager.once("open", () => {
+    socketManager.opts.transports = ["websocket", "polling"]
+  })
 })
 
 const LOGOUT_TIMEOUT_MS = 3_000

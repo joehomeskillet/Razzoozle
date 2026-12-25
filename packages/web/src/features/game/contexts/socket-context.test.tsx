@@ -3,6 +3,10 @@
  * sends in the handshake. Node env + the same minimal DOM shim as useSceneAmbient.test.tsx
  * (packages/web vitest has no jsdom). The hook under test is the real one.
  */
+import { once } from "node:events"
+import { createServer, type IncomingMessage } from "node:http"
+import { createRequire } from "node:module"
+import type { AddressInfo, Socket } from "node:net"
 import { act } from "react"
 import { createRoot } from "react-dom/client"
 import { afterEach, describe, expect, it, vi } from "vitest"
@@ -302,5 +306,53 @@ describe("socket handshake", () => {
     const { payload } = await boot(url.satelliteWithoutPin)
 
     expect(payload).toMatchObject({ satelliteToken: "env-token" })
+  })
+})
+
+describe("socket transport", () => {
+  it.each(["allowed", "rejected", "silent"])("starts with WebSocket (%s)", async (upgrade) => {
+    // The common workspace already has Socket.IO's server as a test dependency.
+    const requireCommon = createRequire(new URL("../../../../../common/package.json", import.meta.url))
+    const { Server } = requireCommon("socket.io")
+    const http = createServer()
+    const attempts: (string | null)[] = []
+    const server = new Server(http, {
+      path: "/_rust/socket.io/",
+      transports: upgrade === "allowed" ? ["websocket", "polling"] : ["polling"],
+      allowRequest(request: IncomingMessage, callback: (message: string | null, allowed: boolean) => void) {
+        const transport = new URL(request.url ?? "", "http://localhost").searchParams.get("transport")
+        attempts.push(transport)
+        callback(null, true)
+      },
+    })
+    const stalled = new Set<Socket>()
+    if (upgrade !== "allowed") {
+      http.on("upgrade", (_request, socket: Socket) => {
+        attempts.push("websocket")
+        if (upgrade === "rejected") socket.end("HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n")
+        else stalled.add(socket)
+      })
+    }
+    http.listen(0, "127.0.0.1")
+    await once(http, "listening")
+    const { port } = http.address() as AddressInfo
+    vi.resetModules()
+    vi.stubGlobal("location", new URL(`http://127.0.0.1:${port}`))
+    const { socketClient } = await import("./socket-context")
+
+    try {
+      socketClient.io.timeout(500).reconnectionDelay(10).reconnectionDelayMax(10)
+      socketClient.connect()
+      await vi.waitFor(() => expect(socketClient.connected).toBe(true), 3_000)
+      expect(attempts).toEqual(upgrade === "allowed" ? ["websocket"] : ["websocket", "polling"])
+      expect(socketClient.io.engine.transport.name).toBe(upgrade === "allowed" ? "websocket" : "polling")
+      expect(socketClient.io.opts.transports).toEqual(["websocket", "polling"])
+    } finally {
+      socketClient.disconnect()
+      for (const socket of stalled) socket.destroy()
+      await server.close()
+      vi.unstubAllGlobals()
+      vi.resetModules()
+    }
   })
 })
