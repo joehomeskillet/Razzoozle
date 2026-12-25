@@ -18,6 +18,25 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 - Migrations `023`–`029` add experience-mode configuration, organizations, quiz visibility, hashed solo session tokens, legacy organization repair, and persistent catalog add requests. See the [migration runbook](docs/operations/migrations.md) for the embedded `razzoozle-server migrate` command and the backup and ledger checks for existing databases.
 
+## [Release 4] — 2026-12-25
+
+### Changed
+
+- The waiting room shows up to 20 players around the logo, PIN and QR code without covering them. Short screens switch to a scrolling grid with full names.
+- The projector pairing page fits a laptop screen. The question counter appears with the first question instead of in the waiting room.
+- A slider whose answer lies between two steps can be saved. The editor shows a hint with the nearest step.
+
+### Fixed
+
+- Android phones with Chrome 100 show focus rings, shadows and even digits again, and a swipe on the question or the answers scrolls the page. Tested in a real Chromium 100 and an older WebKit.
+- A tab that hosts one game keeps it when another tab already controls the game it tries to open.
+- A slow sign-in no longer holds up hosts and displays of other accounts. Quizzes with an unusual stored format no longer hide the quiz list or the media library.
+- The media picker offers a retry when the list does not arrive.
+
+### Technical
+
+- Lint and script tests block a merge again. The 421 open lint errors are resolved.
+
 ## [Release 3] — 2026-12-25
 
 ### Changed
