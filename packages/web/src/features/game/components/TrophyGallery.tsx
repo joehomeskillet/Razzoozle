@@ -93,36 +93,38 @@ const TierSection = ({ tier, metas, counts, mergedList }: TierSectionProps) => {
             <div
               key={meta.id}
               className={clsx(
-                "relative flex flex-col items-center gap-2 rounded-2xl px-3 py-4 transition-opacity",
+                "relative flex flex-col items-center gap-2 rounded-2xl px-3 py-4",
                 unlocked
                   ? `bg-gradient-to-br ring-2 shadow-lg ${TIER_GRADIENT[tier]} ${TIER_RING[tier]}`
-                  : "bg-gray-200 opacity-50 grayscale ring-1 ring-gray-300",
+                  : "border border-[var(--border-hairline)] bg-[var(--surface)]",
               )}
               aria-label={`${display.name}${unlocked ? `, ${count}×` : `, ${t("game:locked")}`}`}
             >
-              {/* Medallion — full colour when unlocked, inherits grayscale from parent when locked */}
-              <AchievementMedal
-                id={meta.id}
-                tier={tier}
-                size="lg"
-                pulse={unlocked && (tier === "gold" || tier === "diamant")}
-              />
+              {/* Medallion — only the medal fades when locked, so the text stays readable */}
+              <div className={clsx(!unlocked && "opacity-50 grayscale")}>
+                <AchievementMedal
+                  id={meta.id}
+                  tier={tier}
+                  size="lg"
+                  pulse={unlocked && (tier === "gold" || tier === "diamant")}
+                />
+              </div>
 
               {/* Badge name */}
               <p
                 className={clsx(
                   "text-center text-xs font-bold leading-tight",
-                  unlocked ? TIER_TEXT[tier] : "text-[color:var(--color-field-ink)]/70",
+                  unlocked ? TIER_TEXT[tier] : "text-field-ink",
                 )}
               >
                 {display.name}
               </p>
 
-              {/* Description — truncated to one line */}
+              {/* Description — says how to earn it, so it is never cut off */}
               <p
                 className={clsx(
-                  "line-clamp-2 text-center text-[10px] leading-snug",
-                  unlocked ? `${TIER_TEXT[tier]} opacity-75` : "text-[color:var(--color-field-ink)]/50",
+                  "text-center text-xs leading-snug break-words",
+                  unlocked ? TIER_TEXT[tier] : "text-field-ink/70",
                 )}
               >
                 {display.description}
@@ -131,10 +133,7 @@ const TierSection = ({ tier, metas, counts, mergedList }: TierSectionProps) => {
               {/* Count badge — shown when unlocked (always show ×count) */}
               {unlocked && (
                 <span
-                  className={clsx(
-                    "absolute right-2 top-2 rounded-full bg-[var(--surface)] px-1.5 py-0.5 text-[10px] font-extrabold tabular-nums",
-                    TIER_TEXT[tier],
-                  )}
+                  className="text-answer-text absolute top-2 right-2 rounded-full bg-[var(--surface)] px-1.5 py-0.5 text-xs font-extrabold tabular-nums slashed-zero"
                   aria-hidden
                 >
                   ×{count}
@@ -190,7 +189,7 @@ const TrophyGallery = () => {
   return (
     <section
       aria-label={t("game:achievements.gallery.title", "Trophäen")}
-      className="mx-auto w-full max-w-3xl space-y-8 px-4 py-6"
+      className="mx-auto w-full max-w-3xl space-y-8 py-6"
     >
       <header className="flex items-baseline gap-3">
         <h2 className="text-2xl font-extrabold text-[color:var(--color-field-ink)]">

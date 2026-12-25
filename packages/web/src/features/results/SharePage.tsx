@@ -283,7 +283,7 @@ const SharePage = ({ id }: Props) => {
           mirroring the live Podium. RecapSequence supplies its own absolute
           inset-0 z-40 placement; we only mount it (never edit it). */}
       {hasRecap && recap && !recapDone && (
-        <div style={{ "--game-fg": "#0E1120" } as React.CSSProperties}>
+        <div style={{ "--game-fg": "var(--color-field-ink)" } as React.CSSProperties}>
           <RecapSequence
             superlatives={recap.superlatives}
             onComplete={() => setRecapDone(true)}
@@ -293,15 +293,15 @@ const SharePage = ({ id }: Props) => {
 
       <div
         className={clsx(
-          "z-10 flex min-h-0 w-full max-w-3xl flex-1 flex-col items-center overflow-y-auto px-4 pt-6 pb-20 transition-opacity",
+          "z-10 flex min-h-0 w-full max-w-3xl flex-1 flex-col items-center overflow-y-auto px-4 pt-6 pb-4 transition-opacity *:shrink-0",
           { "opacity-0": hasRecap && !recapDone },
         )}
       >
-        <header className="mb-8 text-center">
+        <header className="mb-8 w-full text-center">
           <p className="text-xs font-semibold tracking-wide uppercase text-[color:var(--color-field-ink)]/70">
             {t("results:share.title")}
           </p>
-          <h2 className="mt-1 text-3xl font-extrabold tracking-tight md:text-4xl lg:text-5xl">
+          <h2 className="mt-1 text-3xl font-extrabold tracking-tight break-words hyphens-auto md:text-4xl lg:text-5xl">
             {result.subject}
           </h2>
           <p className="mt-2 text-sm text-[color:var(--color-field-ink)]/80">
@@ -319,10 +319,10 @@ const SharePage = ({ id }: Props) => {
                   ? undefined
                   : { duration: 0.5, ease: "easeOut", delay: 0.35 }
               }
-              className="flex w-1/3 max-w-[10rem] flex-col items-center gap-2"
+              className="flex w-1/3 max-w-40 min-w-0 flex-col items-center gap-2"
               style={{ height: "75%" }}
             >
-              <p className="max-w-full truncate text-center text-sm font-bold text-[color:var(--color-field-ink)] md:text-base px-1">
+              <p className="text-field-ink line-clamp-2 max-w-full shrink-0 text-center text-sm font-bold md:text-base px-1 break-words">
                 {top3[1].username}
               </p>
               <div className="flex w-full flex-1 flex-col items-center justify-between rounded-t-xl bg-[var(--color-accent)] pt-4 pb-3 shadow-lg">
@@ -343,10 +343,10 @@ const SharePage = ({ id }: Props) => {
                   ? undefined
                   : { duration: 0.5, ease: "easeOut", delay: 0.6 }
               }
-              className="z-10 flex w-1/3 max-w-[10rem] flex-col items-center gap-2"
+              className="z-10 flex w-1/3 max-w-40 min-w-0 flex-col items-center gap-2"
               style={{ height: "90%" }}
             >
-              <p className="max-w-full truncate text-center text-base font-bold text-[color:var(--color-field-ink)] md:text-lg px-1">
+              <p className="text-field-ink line-clamp-2 max-w-full shrink-0 text-center text-base font-bold md:text-lg px-1 break-words">
                 {top3[0].username}
               </p>
               <div className="flex w-full flex-1 flex-col items-center justify-between rounded-t-xl bg-[var(--color-accent)] pt-4 pb-4 shadow-xl border-t-2 border-yellow-400/20">
@@ -367,10 +367,10 @@ const SharePage = ({ id }: Props) => {
                   ? undefined
                   : { duration: 0.5, ease: "easeOut", delay: 0.15 }
               }
-              className="flex w-1/3 max-w-[10rem] flex-col items-center gap-2"
+              className="flex w-1/3 max-w-40 min-w-0 flex-col items-center gap-2"
               style={{ height: "60%" }}
             >
-              <p className="max-w-full truncate text-center text-xs font-bold text-[color:var(--color-field-ink)] md:text-sm px-1">
+              <p className="text-field-ink line-clamp-2 max-w-full shrink-0 text-center text-xs font-bold md:text-sm px-1 break-words">
                 {top3[2].username}
               </p>
               <div className="flex w-full flex-1 flex-col items-center justify-between rounded-t-xl bg-[var(--color-accent)] pt-4 pb-3 shadow-lg">
@@ -397,15 +397,15 @@ const SharePage = ({ id }: Props) => {
                       ? undefined
                       : { duration: 0.3, delay: idx * 0.05 + 0.8 }
                   }
-                  className="flex w-full justify-between items-center rounded-xl bg-[var(--color-accent)] px-4 py-3 text-lg font-bold text-[var(--accent-contrast-text)] shadow-md"
+                  className="text-field-ink flex min-h-11 w-full items-center gap-4 rounded-[var(--radius-theme)] border border-[var(--border-hairline)] bg-[var(--surface)] px-4 py-2 text-lg font-semibold"
                 >
-                  <div className="flex items-center gap-3">
-                    <span className="flex size-7 items-center justify-center rounded-full bg-[var(--accent-contrast-text)] text-[var(--color-accent)] text-xs font-extrabold">
-                      {displayRank}
-                    </span>
-                    <span className="truncate drop-shadow-sm">{player.username}</span>
-                  </div>
-                  <span className="tabular-nums drop-shadow-sm">
+                  <span className="min-w-10 shrink-0 font-bold tabular-nums">
+                    {displayRank}.
+                  </span>
+                  <span title={player.username} className="min-w-0 flex-1 truncate">
+                    {player.username}
+                  </span>
+                  <span className="shrink-0 font-bold tabular-nums">
                     {player.points}
                   </span>
                 </motion.div>
