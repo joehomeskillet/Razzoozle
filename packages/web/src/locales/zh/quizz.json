@@ -206,6 +206,8 @@
     "saveInterrupted": "保存已中断。重新连接后请检查已保存的版本。",
     "saveTimeout": "服务器尚未确认保存。重新加载编辑器后即可再次保存。你的修改将保留在本地草稿中。",
     "saveTimeoutCreate": "再次保存前，请在测验列表中确认该测验是否已创建。",
+    "saveRetryPending": "服务器尚未确认保存。你可以在此重试。",
+    "retrySave": "重试保存",
     "saveUnauthorized": "无法保存。请重新登录。",
     "draftPersistFailed": "无法在本地保存草稿。编辑器将保持打开。",
     "loadError": "无法加载测验。",
@@ -219,7 +221,14 @@
     "overwrite": "仍然覆盖",
     "testDirty": "试玩使用已保存的版本。请先保存以测试你的修改。",
     "templateDirty": "模板使用已保存的版本。请先保存以纳入你的修改。",
-    "useSaved": "使用已保存的版本"
+    "useSaved": "使用已保存的版本",
+    "saveReconciling": "连接已中断。重新连接后将核对保存状态。",
+    "sessionExpired": "您的会话已过期。草稿仍保存在此设备上。请重新登录。",
+    "deletedTitle": "此测验已被删除",
+    "deletedDescription": "您可以将当前内容另存为新测验。",
+    "saveAsNew": "另存为新测验",
+    "openDraftAsNew": "将草稿作为新测验打开",
+    "startBlank": "从空白开始"
   },
   "sequencing": {
     "itemsLabel": "按正确顺序排列的项目",

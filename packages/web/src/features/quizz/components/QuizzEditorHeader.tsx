@@ -1,11 +1,12 @@
 import * as RadixAlertDialog from "@radix-ui/react-alert-dialog"
 import { EVENTS } from "@razzoozle/common/constants"
+import type { Question } from "@razzoozle/common/types/game"
 import { dropEmptyAnswers } from "@razzoozle/common/utils/dropEmptyAnswers"
 import { quizzValidator } from "@razzoozle/common/validators/quizz"
 import Button from "@razzoozle/web/components/Button"
 import Input from "@razzoozle/web/components/Input"
 import Loader from "@razzoozle/web/components/Loader"
-import { useSocket } from "@razzoozle/web/features/game/contexts/socket-context"
+import { useSocket, type SocketContextValue } from "@razzoozle/web/features/game/contexts/socket-context"
 import Select from "@razzoozle/web/components/Select"
 import OverflowMenu from "@razzoozle/web/components/manager/OverflowMenu"
 import { useAckQueue } from "@razzoozle/web/features/manager/components/configurations/useAckQueue"
@@ -19,21 +20,37 @@ import {
   type TemplateMeta,
 } from "@razzoozle/web/lib/templatesApi"
 import { useBlocker, useNavigate } from "@tanstack/react-router"
-import clsx from "clsx"
-import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from "react"
+import {
+  createContext, useCallback, useContext, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState,
+  type RefObject,
+} from "react"
 import toast from "react-hot-toast"
 import { useTranslation } from "react-i18next"
-import { useReducedMotion } from "motion/react"
-import { ChevronDown, CopyPlus, LogOut, Play } from "lucide-react"
+import { ChevronDown, CopyPlus, Play } from "lucide-react"
+import { v7 as uuid } from "uuid"
 
 const SUBJECT_INPUT_ID = "quizz-subject-input"
 const SUBJECT_ERROR_ID = "quizz-subject-error"
 const SAVE_TIMEOUT_MS = 15_000
+const QUIZ_CONFLICT = "errors:quizz.conflict"
+const QUIZ_NOT_FOUND = "errors:quizz.notFound"
+// The shared queue sees the first error argument. Socket.IO delivers onAny first.
+const quizRefusalIds = new WeakMap<SocketContextValue["socket"], { requestId?: string }>()
 
-/** The editor's own wording for errors of the request queue. */
-const EDITOR_MESSAGES: Record<string, string> = {
-  "errors:connection.interrupted": "quizz:editor.saveInterrupted",
-  "errors:class.unauthorized": "quizz:editor.saveUnauthorized",
+export const useQuizRefusalRequestId = (socket: SocketContextValue["socket"]) => {
+  useEffect(() => {
+    if (quizRefusalIds.has(socket)) return
+    const error: { requestId?: string } = {}
+    quizRefusalIds.set(socket, error)
+    socket.onAny((event, data: unknown, errorId: unknown) => {
+      const requestId = event === EVENTS.QUIZZ.ERROR ? errorId
+        : event === EVENTS.MANAGER.UNAUTHORIZED && data && typeof data === "object" && "requestId" in data
+          ? data.requestId : undefined
+      error.requestId = typeof requestId === "string" ? requestId : undefined
+    })
+  }, [socket])
+
+  return () => quizRefusalIds.get(socket)?.requestId
 }
 
 export interface QuizzEditorHeaderProps {
@@ -43,12 +60,25 @@ export interface QuizzEditorHeaderProps {
   }
   onCreated?: (id: string) => void
   onReload?: () => void
+  draftGuard?: RefObject<DraftGuard | null>
 }
+
+/**
+ * Called when the session has ended: stops the open save and stores unsaved
+ * edits. False if that failed, null if the reply belongs to another editor.
+ */
+export type DraftGuard = (requestId?: string) => boolean | null
 
 export interface EditorFieldIssue {
   questionId: string
   path: PropertyKey[]
   message: string
+}
+
+/** A sent create whose result is still open. It outlives a reload in the local draft. */
+export interface UnconfirmedCreate {
+  requestId: string
+  snapshot: string
 }
 
 export const EditorFeedbackContext = createContext<{
@@ -57,52 +87,73 @@ export const EditorFeedbackContext = createContext<{
   persistDraft: () => boolean
   draftVersion: string | null | undefined
   draftOffered: boolean
-}>({ setIssue: () => {}, clearDraft: () => {}, persistDraft: () => false, draftVersion: undefined, draftOffered: false })
+  unconfirmedCreate: RefObject<UnconfirmedCreate | null>
+}>({
+  setIssue: () => {}, clearDraft: () => {}, persistDraft: () => false,
+  draftVersion: undefined, draftOffered: false, unconfirmedCreate: { current: null },
+})
 
 interface SaveRequest {
   kind: "create" | "update" | "template"
   id: string | null
+  requestId: string
   subject: string
   snapshot: string
-  /** Only for templates. The request queue times the socket requests. */
   timer?: number
+  send: () => void
   proceed?: () => void
+  interrupted?: boolean
+  attempt?: object
+  acceptLegacyCreateReply?: boolean
 }
 
 interface SavedQuiz {
   id: string
   updatedAt?: string
+  requestId?: string
 }
 
-const QuizzEditorHeader = ({ templateMode, onCreated, onReload }: QuizzEditorHeaderProps) => {
+// Older servers cannot correlate a reply to a repeated create.
+const answers = (request: SaveRequest, requestId?: string) =>
+  requestId === request.requestId ||
+  (requestId === undefined && (request.kind === "update" || request.acceptLegacyCreateReply === true))
+
+const QuizzEditorHeader = ({ templateMode, onCreated, onReload, draftGuard }: QuizzEditorHeaderProps) => {
   const {
     quizzId, updatedAt, subject, setSubject, themeId, setThemeId,
     questions, setCurrentIndex, isDirty, createSnapshot, markSaved,
   } = useQuizzEditor()
-  const { setIssue, clearDraft, persistDraft, draftVersion, draftOffered } = useContext(EditorFeedbackContext)
+  const {
+    setIssue, clearDraft, persistDraft, draftVersion, draftOffered, unconfirmedCreate,
+  } = useContext(EditorFeedbackContext)
   const themeTemplates = useManagerStore((state) => state.config?.themeTemplates)
   const role = useManagerStore((state) => state.role)
   const { socket, isConnected } = useSocket()
+  const getQuizRefusalRequestId = useQuizRefusalRequestId(socket)
   const navigate = useNavigate()
   const { t, i18n } = useTranslation("quizz")
   const { enqueue } = useAckQueue(EVENTS.QUIZZ.ERROR)
-  const shouldReduceMotion = useReducedMotion()
   const blocker = useBlocker({
     shouldBlockFn: ({ current, next }) => isDirty && current.pathname !== next.pathname,
     enableBeforeUnload: isDirty,
     withResolver: true,
   })
 
-  const [saveStatus, setSaveStatus] = useState<"idle" | "saving" | "unconfirmed">("idle")
+  const [saveStatus, setSaveStatus] = useState<"idle" | "saving" | "unconfirmed" | "reconciling">("idle")
   const [subjectError, setSubjectError] = useState<string | null>(null)
-  const [dialog, setDialog] = useState<"conflict" | "test" | "template" | null>(null)
+  const [dialog, setDialog] = useState<"conflict" | "deleted" | "test" | "template" | null>(null)
+  const [deletedId, setDeletedId] = useState<string | null>(null)
   const pending = useRef<SaveRequest | null>(null)
   const latestSnapshot = useRef(createSnapshot)
+  const latestPersistDraft = useRef(persistDraft)
   const savedSubject = useRef(subject)
+  const saveButton = useRef<HTMLButtonElement>(null)
+  const dialogOpener = useRef<HTMLElement | null>(null)
 
   useLayoutEffect(() => {
     latestSnapshot.current = createSnapshot
-  }, [createSnapshot])
+    latestPersistDraft.current = persistDraft
+  }, [createSnapshot, persistDraft])
 
   const clearPending = useCallback(() => {
     if (pending.current) window.clearTimeout(pending.current.timer)
@@ -112,11 +163,19 @@ const QuizzEditorHeader = ({ templateMode, onCreated, onReload }: QuizzEditorHea
   useEffect(() => clearPending, [clearPending])
 
   const failSave = (message: string) => {
+    const request = pending.current
     clearPending()
     setSaveStatus("idle")
     blocker.reset?.()
-    if (message === "errors:quizz.conflict") {
+    if (request?.kind === "create") {
+      unconfirmedCreate.current = null
+      if (isDirty) persistDraft()
+    }
+    if (message === QUIZ_CONFLICT) {
       setDialog("conflict")
+    } else if (message === QUIZ_NOT_FOUND && request?.kind === "update") {
+      setDeletedId(request.id)
+      setDialog("deleted")
     } else {
       toast.error(t(i18n.exists(message) ? message : "quizz:editor.saveFailed"))
     }
@@ -127,9 +186,13 @@ const QuizzEditorHeader = ({ templateMode, onCreated, onReload }: QuizzEditorHea
     const unchangedSinceSend = request.snapshot === latestSnapshot.current()
     clearPending()
     setSaveStatus("idle")
+    if (request.kind === "create") {
+      unconfirmedCreate.current = null
+      setDeletedId(null)
+    }
     clearDraft(true)
     savedSubject.current = request.subject
-    markSaved({ ...data, snapshot: request.snapshot })
+    markSaved({ id: data?.id, updatedAt: data?.updatedAt, snapshot: request.snapshot })
     toast.success(t({
       template: "manager:templates.saved",
       create: "quizz:quizzSaved",
@@ -150,34 +213,97 @@ const QuizzEditorHeader = ({ templateMode, onCreated, onReload }: QuizzEditorHea
     setSaveStatus("unconfirmed")
   }
 
-  // Runs again when a timed-out save is answered after all.
   const settleSave = (request: SaveRequest, error: string | null, saved?: SavedQuiz) => {
-    if (pending.current !== request) return
     if (!error) completeSave(request, saved)
     else if (error === "errors:connection.timeout") markUnconfirmed(request)
-    else failSave(EDITOR_MESSAGES[error] ?? error)
+    else if (error === "errors:connection.interrupted" || error === "errors:connection.offline") {
+      request.interrupted = true
+      request.proceed = undefined
+      blocker.reset?.()
+      setSaveStatus("reconciling")
+    } else failSave(error)
   }
   const latestSettleSave = useRef(settleSave)
+  const latestTransmit = useRef<(request: SaveRequest, listenOnly?: boolean) => void>(() => {})
   useLayoutEffect(() => {
     latestSettleSave.current = settleSave
+    latestTransmit.current = transmit
   })
 
-  const handleSave = (proceed?: () => void, overwrite = false) => {
+  const transmit = (request: SaveRequest, listenOnly = false) => {
+    request.interrupted = false
+    setSaveStatus("saving")
+    if (request.kind === "template") {
+      request.timer = window.setTimeout(() => markUnconfirmed(request), SAVE_TIMEOUT_MS)
+      request.send()
+      return
+    }
+
+    const attempt = { started: false, timedOut: false }
+    request.attempt = attempt
+    let saved: SavedQuiz | undefined
+    const settle = (error: string | null) => {
+      const isCurrent = () => pending.current === request && request.attempt === attempt
+      if (!isCurrent()) return
+      if (error === "errors:class.unauthorized") {
+        // The queue ends all jobs on this event. The route handles matching
+        // refusals. A foreign one leaves this save waiting for its own answer.
+        queueMicrotask(() => {
+          if (isCurrent() && !attempt.timedOut) latestTransmit.current(request, attempt.started)
+        })
+        return
+      }
+      attempt.timedOut = error === "errors:connection.timeout"
+      latestSettleSave.current(request, error, saved)
+    }
+    const confirm = (data: SavedQuiz) => {
+      if (!answers(request, data.requestId)) return false
+      if (request.kind === "update" && data.id !== request.id) return false
+      saved = data
+      return true
+    }
+    enqueue([{
+      timeoutMs: SAVE_TIMEOUT_MS,
+      onLate: settle,
+      send: ({ fail }) => {
+        if (pending.current !== request) return fail("errors:connection.interrupted")
+        attempt.started = true
+        if (!listenOnly) request.send()
+      },
+      replies: {
+        ...(request.kind === "create" ? { [EVENTS.QUIZZ.SAVE_SUCCESS]: confirm } : { [EVENTS.QUIZZ.UPDATE_SUCCESS]: confirm }),
+        [EVENTS.QUIZZ.ERROR]: (message) => answers(request, getQuizRefusalRequestId()) ? message : false,
+      },
+    }], ({ error }) => settle(error))
+  }
+
+  const handleSave = (proceed?: () => void, mode?: "overwrite" | "asNew") => {
     if (!isConnected || pending.current || draftOffered) return
+
+    if (quizzId && quizzId === deletedId && mode !== "asNew") {
+      blocker.reset?.()
+      setDialog("deleted")
+      return
+    }
 
     setDialog(null)
     setSubjectError(null)
     setIssue(null)
 
-    const trimmedQuestions = questions.map(dropEmptyAnswers)
-    const result = quizzValidator.safeParse({ subject, questions: trimmedQuestions, themeId })
+    const updating = !!quizzId && mode !== "asNew"
+    const resumed = templateMode || updating ? null : unconfirmedCreate.current
+    const snapshot = resumed?.snapshot ?? createSnapshot()
+    const clicked: { subject: string; themeId: string; questions: Question[] } =
+      resumed ? JSON.parse(resumed.snapshot) : { subject, themeId, questions }
+    const trimmedQuestions = clicked.questions.map(dropEmptyAnswers)
+    const result = quizzValidator.safeParse({ ...clicked, questions: trimmedQuestions })
     if (!result.success) {
       blocker.reset?.()
       const { path, message } = result.error.issues[0]
       const translated = t(i18n.exists(message) ? message : "quizz:editor.invalidField")
       if (path[0] === "subject") {
         setSubjectError(translated)
-      } else if (path[0] === "questions" && typeof path[1] === "number") {
+      } else if (!resumed && path[0] === "questions" && typeof path[1] === "number") {
         const index = path[1]
         const question = questions[index]
         const fieldPath = path.slice(2)
@@ -202,65 +328,69 @@ const QuizzEditorHeader = ({ templateMode, onCreated, onReload }: QuizzEditorHea
       return
     }
 
+    const requestId = resumed?.requestId ?? uuid()
+    const payload = {
+      subject: clicked.subject,
+      questions: result.data.questions,
+      ...(clicked.themeId ? { themeId: clicked.themeId } : {}),
+      requestId,
+    }
+    const expectedUpdatedAt = draftVersion === undefined ? updatedAt : draftVersion
     const request: SaveRequest = {
-      kind: templateMode ? "template" : quizzId ? "update" : "create",
+      kind: templateMode ? "template" : updating ? "update" : "create",
       id: quizzId,
-      subject,
-      snapshot: createSnapshot(),
+      requestId,
+      subject: clicked.subject,
+      snapshot,
       proceed,
+      send: () => {
+        if (templateMode) {
+          const { category, description, tags } = templateMode.meta
+          updateTemplate(templateMode.templateId, {
+            name: clicked.subject, category, description, tags, questions: result.data.questions,
+          })
+            .then(() => completeSave(request))
+            .catch(() => {
+              if (pending.current === request) failSave("manager:templates.saveError")
+            })
+        } else if (updating) {
+          const update = {
+            ...payload,
+            id: quizzId,
+            ...(mode !== "overwrite" && expectedUpdatedAt ? { expectedUpdatedAt } : {}),
+          }
+          socket.emit(EVENTS.QUIZZ.UPDATE, update)
+        } else {
+          request.acceptLegacyCreateReply = unconfirmedCreate.current?.requestId !== requestId
+          if (request.acceptLegacyCreateReply) {
+            unconfirmedCreate.current = { requestId, snapshot }
+            latestPersistDraft.current()
+          }
+          socket.emit(EVENTS.QUIZZ.SAVE, payload)
+        }
+      },
     }
     pending.current = request
-    setSaveStatus("saving")
-
-    if (templateMode) {
-      request.timer = window.setTimeout(() => markUnconfirmed(request), SAVE_TIMEOUT_MS)
-      const { category, description, tags } = templateMode.meta
-      updateTemplate(templateMode.templateId, {
-        name: subject, category, description, tags, questions: result.data.questions,
-      })
-        .then(() => completeSave(request))
-        .catch(() => {
-          if (pending.current === request) failSave("manager:templates.saveError")
-        })
-      return
-    }
-
-    const payload = { subject, questions: result.data.questions, ...(themeId ? { themeId } : {}) }
-    const expectedUpdatedAt = draftVersion === undefined ? updatedAt : draftVersion
-    let saved: SavedQuiz | undefined
-    const settle = (error: string | null) => latestSettleSave.current(request, error, saved)
-    enqueue(
-      [{
-        send: () => {
-          if (quizzId) {
-            socket.emit(EVENTS.QUIZZ.UPDATE, {
-              ...payload,
-              id: quizzId,
-              ...(!overwrite && expectedUpdatedAt ? { expectedUpdatedAt } : {}),
-            })
-          } else {
-            socket.emit(EVENTS.QUIZZ.SAVE, payload)
-          }
-        },
-        replies: quizzId
-          ? {
-              [EVENTS.QUIZZ.UPDATE_SUCCESS]: (data) => {
-                saved = data
-                return data.id === quizzId
-              },
-            }
-          : {
-              [EVENTS.QUIZZ.SAVE_SUCCESS]: (data) => {
-                saved = data
-                return true
-              },
-            },
-        timeoutMs: SAVE_TIMEOUT_MS,
-        onLate: settle,
-      }],
-      ({ error }) => settle(error),
-    )
+    transmit(request)
   }
+
+  useImperativeHandle(draftGuard, () => (requestId) => {
+    const request = pending.current
+    if (requestId !== undefined && requestId !== request?.requestId) return null
+    if (request?.kind === "create" && requestId === request.requestId) unconfirmedCreate.current = null
+    clearPending()
+    setSaveStatus("idle")
+    blocker.reset?.()
+    if (!request && !isDirty) return true
+    const stored = persistDraft()
+    toast.error(t(stored ? "quizz:editor.sessionExpired" : "quizz:editor.draftPersistFailed"))
+    return stored || !isDirty
+  })
+
+  useEffect(() => {
+    const request = pending.current
+    if (isConnected && socket.connected && request?.interrupted) transmit(request)
+  })
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -316,12 +446,18 @@ const QuizzEditorHeader = ({ templateMode, onCreated, onReload }: QuizzEditorHea
       disabled: saveDisabled,
     })
   }
-  actions.push({ key: "editor-exit", icon: LogOut, label: t("common:exit"), onClick: handleExit })
   const leaveOpen = blocker.status === "blocked" && !pending.current?.proceed
+  const [dialogTitle, dialogDescription] = {
+    conflict: ["quizz:editor.conflictTitle", "quizz:editor.conflictDescription"],
+    deleted: ["quizz:editor.deletedTitle", "quizz:editor.deletedDescription"],
+    test: ["manager:editor.leaveTitle", "quizz:editor.testDirty"],
+    template: ["manager:editor.leaveTitle", "quizz:editor.templateDirty"],
+    leave: ["manager:editor.leaveTitle", "manager:editor.leaveDescription"],
+  }[dialog ?? "leave"]
 
   return (
     <header className="z-20 flex shrink-0 flex-wrap items-start gap-2 border-b border-[var(--line)] bg-[var(--surface-2)] px-2 py-2 sm:gap-4 sm:px-4">
-      <div className="flex min-w-0 flex-1 flex-col">
+      <div className="flex min-w-0 basis-full flex-col sm:flex-1">
         <Input
           id={SUBJECT_INPUT_ID}
           variant="sm"
@@ -365,10 +501,15 @@ const QuizzEditorHeader = ({ templateMode, onCreated, onReload }: QuizzEditorHea
         )}
       </div>
 
-      <div className="flex shrink-0 items-center gap-1 sm:gap-2">
-        <div className="lg:hidden">
-          <OverflowMenu actions={actions} />
-        </div>
+      <div className="flex min-w-0 basis-full items-center justify-end gap-1 sm:shrink-0 sm:basis-auto sm:gap-2">
+        <p role="status" className="min-w-0 flex-1 text-xs font-medium text-[var(--ink-muted)]">
+          {isDirty && t("manager:editor.unsavedChanges")}
+        </p>
+        {actions.length > 0 && (
+          <div className="lg:hidden">
+            <OverflowMenu actions={actions} />
+          </div>
+        )}
         <div className="hidden gap-2 lg:flex">
           {actions.map(({ key, label, onClick, disabled }) => (
             <Button key={key} size="sm" variant="secondary" className="min-h-11" data-testid={key} onClick={onClick} disabled={disabled}>
@@ -376,41 +517,46 @@ const QuizzEditorHeader = ({ templateMode, onCreated, onReload }: QuizzEditorHea
             </Button>
           ))}
         </div>
+        <Button size="sm" variant="secondary" className="min-h-11 shrink-0" data-testid="editor-exit" onClick={handleExit}>
+          {t("common:exit")}
+        </Button>
         <Button
+          ref={saveButton}
           size="sm"
-          className="relative min-h-11 min-w-11"
+          className="min-h-11 min-w-11 shrink-0"
           onClick={() => handleSave()}
           disabled={saveDisabled}
           aria-busy={isSaving}
         >
           {isSaving && <Loader className="size-4" />}
           {t("common:save")}
-          {isDirty && (
-            <span
-              role="status"
-              aria-label={t("manager:editor.unsavedChanges")}
-              title={t("manager:editor.unsavedChanges")}
-              className={clsx("absolute -top-1 -right-1 size-3 rounded-full bg-status-pending-text", !shouldReduceMotion && "animate-pulse")}
-            />
-          )}
         </Button>
       </div>
+
+      {saveStatus === "reconciling" && (
+        <p role="status" className="basis-full rounded-lg bg-status-pending-bg px-2 py-1 text-xs text-status-pending-text">
+          {t("quizz:editor.saveReconciling")}
+        </p>
+      )}
 
       {saveStatus === "unconfirmed" && (
         <div className="flex basis-full flex-wrap items-center gap-2 rounded-lg bg-status-pending-bg px-2 py-1 text-xs text-status-pending-text">
           <p role="status" className="min-w-0 flex-1">
-            {t("quizz:editor.saveTimeout")}
-            {pending.current?.kind === "create" && <> {t("quizz:editor.saveTimeoutCreate")}</>}
+            {t(templateMode ? "quizz:editor.saveTimeout" : "quizz:editor.saveRetryPending")}
           </p>
-          <Button size="sm" variant="secondary" className="min-h-11" onClick={() => {
+          <Button size="sm" variant="secondary" className="min-h-11" disabled={!templateMode && !isConnected} onClick={() => {
             if (isDirty && !persistDraft()) {
               toast.error(t("quizz:editor.draftPersistFailed"))
+              if (templateMode) return
+            }
+            if (!templateMode) {
+              if (pending.current && isConnected) transmit(pending.current)
               return
             }
             // A fresh connection keeps late replies from this save out of the next session.
             window.location.reload()
           }}>
-            {t("quizz:editor.reload")}
+            {t(templateMode ? "quizz:editor.reload" : "quizz:editor.retrySave")}
           </Button>
         </div>
       )}
@@ -426,14 +572,24 @@ const QuizzEditorHeader = ({ templateMode, onCreated, onReload }: QuizzEditorHea
       >
         <RadixAlertDialog.Portal>
           <RadixAlertDialog.Overlay className="fixed inset-0 z-50 bg-black/40" />
-          <RadixAlertDialog.Content className="console-shell fixed top-1/2 left-1/2 z-50 w-11/12 max-w-lg -translate-x-1/2 -translate-y-1/2 rounded-[var(--radius-theme)] bg-[var(--surface)] p-5 shadow-xl">
+          <RadixAlertDialog.Content
+            onOpenAutoFocus={() => { dialogOpener.current = document.activeElement as HTMLElement | null }}
+            onCloseAutoFocus={(event) => {
+              // Without a Radix trigger, the focus would get lost.
+              event.preventDefault()
+              const opener = dialogOpener.current
+              const target = opener?.isConnected && opener !== document.body
+                ? opener
+                : saveButton.current
+              target?.focus()
+            }}
+            className="console-shell fixed top-1/2 left-1/2 z-50 w-11/12 max-w-lg -translate-x-1/2 -translate-y-1/2 rounded-[var(--radius-theme)] bg-surface-4 p-5 shadow-xl"
+          >
             <RadixAlertDialog.Title className="text-lg font-semibold text-[var(--ink)]">
-              {t(dialog === "conflict" ? "quizz:editor.conflictTitle" : "manager:editor.leaveTitle")}
+              {t(dialogTitle)}
             </RadixAlertDialog.Title>
             <RadixAlertDialog.Description className="mt-2 text-[var(--ink-muted)]">
-              {t(dialog === "conflict" ? "quizz:editor.conflictDescription" :
-                dialog === "test" ? "quizz:editor.testDirty" :
-                dialog === "template" ? "quizz:editor.templateDirty" : "manager:editor.leaveDescription")}
+              {t(dialogDescription)}
             </RadixAlertDialog.Description>
 
             <div className="mt-6 flex flex-wrap justify-end gap-2">
@@ -448,10 +604,14 @@ const QuizzEditorHeader = ({ templateMode, onCreated, onReload }: QuizzEditorHea
                   }}>
                     {t("quizz:editor.reload")}
                   </Button>
-                  <Button disabled={saveDisabled} onClick={() => handleSave(undefined, true)}>
+                  <Button disabled={saveDisabled} onClick={() => handleSave(undefined, "overwrite")}>
                     {t("quizz:editor.overwrite")}
                   </Button>
                 </>
+              ) : dialog === "deleted" ? (
+                <Button disabled={saveDisabled} onClick={() => handleSave(undefined, "asNew")}>
+                  {t("quizz:editor.saveAsNew")}
+                </Button>
               ) : (
                 <>
                   {leaveOpen && (

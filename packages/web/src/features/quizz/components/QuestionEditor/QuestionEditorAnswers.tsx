@@ -214,10 +214,9 @@ const QuestionEditorAnswers = () => {
                   <label id={labelId} htmlFor={inputId} className="sr-only">
                     {inputLabel}
                   </label>
-                  {/* Editor feedback matches the generic aria-label by answer index. */}
                   <input
                     id={inputId}
-                    aria-label={t("quizz:answerInputLabel", { label: ANSWERS_LABELS[i] })}
+                    data-testid={`answer-input-${i}`}
                     aria-labelledby={labelId}
                     className="peer min-h-11 min-w-11 w-full rounded-lg border-0 bg-transparent p-0 font-semibold text-answer-text placeholder:text-answer-text/80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
                     placeholder={inputPlaceholder}

@@ -206,6 +206,8 @@
     "saveInterrupted": "Saving was interrupted. Check the saved version after reconnecting.",
     "saveTimeout": "The server has yet to confirm the save. Reload the editor to enable saving again. Your changes will be kept as a local draft.",
     "saveTimeoutCreate": "Before saving again, check the quiz list to see whether the quiz was created.",
+    "saveRetryPending": "The server has yet to confirm the save. You can retry it here.",
+    "retrySave": "Retry save",
     "saveUnauthorized": "Saving is unavailable. Sign in again.",
     "draftPersistFailed": "The draft could not be stored locally. The editor will stay open.",
     "loadError": "The quiz could not be loaded.",
@@ -219,7 +221,14 @@
     "overwrite": "Overwrite anyway",
     "testDirty": "Test play opens the saved version. Save first to test your changes.",
     "templateDirty": "The template uses the saved version. Save first to include your changes.",
-    "useSaved": "Use saved version"
+    "useSaved": "Use saved version",
+    "saveReconciling": "Connection lost. The saved version will be checked after reconnecting.",
+    "sessionExpired": "Your session has expired. Your draft stays saved on this device. Sign in again.",
+    "deletedTitle": "This quiz was deleted",
+    "deletedDescription": "You can save your version as a new quiz.",
+    "saveAsNew": "Save as new quiz",
+    "openDraftAsNew": "Open draft as new quiz",
+    "startBlank": "Start blank"
   },
   "sequencing": {
     "itemsLabel": "Items in the correct order",
