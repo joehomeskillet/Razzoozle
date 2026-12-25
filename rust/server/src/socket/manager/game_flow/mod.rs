@@ -384,7 +384,7 @@ fn register_set_auto(socket: &SocketRef, ctx: HandlerCtx) {
                         None => {
                             warn!(
                                 "manager:setAuto failed: gameId={} not found, clientId={}",
-                                game_id, ctx.client_id
+                                game_id, crate::http::logs::log_device_ref(&ctx.client_id)
                             );
                             None
                         }
@@ -397,14 +397,14 @@ fn register_set_auto(socket: &SocketRef, ctx: HandlerCtx) {
                             let game_id = game_ref.lock().unwrap().game_id.clone();
                             info!(
                                 "manager:setAuto resolved via client fallback: clientId={}, gameId={}",
-                                ctx.client_id, game_id
+                                crate::http::logs::log_device_ref(&ctx.client_id), game_id
                             );
                             Some((game_ref, game_id))
                         }
                         None => {
                             warn!(
                                 "manager:setAuto failed: no gameId in payload and no game owned by clientId={}",
-                                ctx.client_id
+                                crate::http::logs::log_device_ref(&ctx.client_id)
                             );
                             None
                         }
@@ -430,7 +430,7 @@ fn register_set_auto(socket: &SocketRef, ctx: HandlerCtx) {
                         if !is_game_host(&game, &payload, &ctx.client_id, user.as_ref()) {
                             warn!(
                                 "manager:setAuto host-check failed: clientId={}, gameId={}",
-                                ctx.client_id, game_id
+                                crate::http::logs::log_device_ref(&ctx.client_id), game_id
                             );
                             socket
                                 .emit(constants::manager::UNAUTHORIZED, &serde_json::json!([]))
@@ -558,7 +558,7 @@ fn register_next_question(socket: &SocketRef, ctx: HandlerCtx) {
                         None => {
                             warn!(
                                 "manager:nextQuestion failed: gameId={} not found, clientId={}",
-                                game_id, ctx.client_id
+                                game_id, crate::http::logs::log_device_ref(&ctx.client_id)
                             );
                             None
                         }
@@ -571,14 +571,14 @@ fn register_next_question(socket: &SocketRef, ctx: HandlerCtx) {
                             let game_id = game_ref.lock().unwrap().game_id.clone();
                             info!(
                                 "manager:nextQuestion resolved via client fallback: clientId={}, gameId={}",
-                                ctx.client_id, game_id
+                                crate::http::logs::log_device_ref(&ctx.client_id), game_id
                             );
                             Some((game_ref, game_id))
                         }
                         None => {
                             warn!(
                                 "manager:nextQuestion failed: no gameId in payload and no game owned by clientId={}",
-                                ctx.client_id
+                                crate::http::logs::log_device_ref(&ctx.client_id)
                             );
                             None
                         }
@@ -604,7 +604,7 @@ fn register_next_question(socket: &SocketRef, ctx: HandlerCtx) {
                         if !is_game_host(&game, &payload, &ctx.client_id, user.as_ref()) {
                             warn!(
                                 "manager:nextQuestion host-check failed: clientId={}, gameId={}",
-                                ctx.client_id, game_id
+                                crate::http::logs::log_device_ref(&ctx.client_id), game_id
                             );
                             socket
                                 .emit(constants::manager::UNAUTHORIZED, &serde_json::json!([]))
@@ -664,7 +664,7 @@ fn register_skip_question(socket: &SocketRef, ctx: HandlerCtx) {
                         None => {
                             warn!(
                                 "manager:skipQuestion failed: gameId={} not found, clientId={}",
-                                game_id, ctx.client_id
+                                game_id, crate::http::logs::log_device_ref(&ctx.client_id)
                             );
                             None
                         }
@@ -677,14 +677,14 @@ fn register_skip_question(socket: &SocketRef, ctx: HandlerCtx) {
                             let game_id = game_ref.lock().unwrap().game_id.clone();
                             info!(
                                 "manager:skipQuestion resolved via client fallback: clientId={}, gameId={}",
-                                ctx.client_id, game_id
+                                crate::http::logs::log_device_ref(&ctx.client_id), game_id
                             );
                             Some((game_ref, game_id))
                         }
                         None => {
                             warn!(
                                 "manager:skipQuestion failed: no gameId in payload and no game owned by clientId={}",
-                                ctx.client_id
+                                crate::http::logs::log_device_ref(&ctx.client_id)
                             );
                             None
                         }
@@ -710,7 +710,7 @@ fn register_skip_question(socket: &SocketRef, ctx: HandlerCtx) {
                             } else if !is_game_host(&game, &payload, &ctx.client_id, user.as_ref()) {
                                 warn!(
                                     "manager:skipQuestion denied: satellite_auth=false, host-check failed for clientId={}, gameId={}",
-                                    ctx.client_id, game_id
+                                    crate::http::logs::log_device_ref(&ctx.client_id), game_id
                                 );
                                 false
                             } else {
@@ -766,7 +766,7 @@ fn register_abort_quiz(socket: &SocketRef, ctx: HandlerCtx) {
                         None => {
                             warn!(
                                 "manager:abortQuiz failed: gameId={} not found, clientId={}",
-                                game_id, ctx.client_id
+                                game_id, crate::http::logs::log_device_ref(&ctx.client_id)
                             );
                             None
                         }
@@ -779,14 +779,14 @@ fn register_abort_quiz(socket: &SocketRef, ctx: HandlerCtx) {
                             let game_id = game_ref.lock().unwrap().game_id.clone();
                             info!(
                                 "manager:abortQuiz resolved via client fallback: clientId={}, gameId={}",
-                                ctx.client_id, game_id
+                                crate::http::logs::log_device_ref(&ctx.client_id), game_id
                             );
                             Some((game_ref, game_id))
                         }
                         None => {
                             warn!(
                                 "manager:abortQuiz failed: no gameId in payload and no game owned by clientId={}",
-                                ctx.client_id
+                                crate::http::logs::log_device_ref(&ctx.client_id)
                             );
                             None
                         }
@@ -812,7 +812,7 @@ fn register_abort_quiz(socket: &SocketRef, ctx: HandlerCtx) {
                         if !is_game_host(&game, &payload, &ctx.client_id, user.as_ref()) {
                             warn!(
                                 "manager:abortQuiz host-check failed: clientId={}, gameId={}",
-                                ctx.client_id, game_id
+                                crate::http::logs::log_device_ref(&ctx.client_id), game_id
                             );
                             socket
                                 .emit(constants::manager::UNAUTHORIZED, &serde_json::json!([]))
