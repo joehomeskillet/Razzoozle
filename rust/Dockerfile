@@ -6,7 +6,6 @@
 # ---- BASE IMAGE TAGS ----
 ARG NODE_VERSION=25-alpine
 ARG RUST_VERSION=1-bookworm
-ARG DEBIAN_VERSION=bookworm-slim
 
 # ---- WEB BUILDER (builds SPA dist) ----
 FROM node:${NODE_VERSION} AS webbuilder
@@ -40,6 +39,10 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     mold \
     && rm -rf /var/lib/apt/lists/*
 
+# Prepare /config skeleton in builder so runtime COPY --chown=10001:999 needs no shell/mkdir/chown.
+RUN mkdir -p /staging/config/quizz /staging/config/solo-results /staging/config/media /staging/config/theme \
+    && chmod 0755 /staging/config /staging/config/quizz /staging/config/solo-results /staging/config/media /staging/config/theme
+
 WORKDIR /build
 # fixture-quiz.json is include_str!'d at compile time, must be present during build
 COPY rust/ ./rust/
@@ -66,11 +69,27 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
     && cargo build --locked --release -p razzoozle-server \
     && cp target/release/razzoozle-server /razzoozle-server
 
-# ---- RUNTIME ----
-FROM debian:${DEBIAN_VERSION} AS runtime
+# Verify shared-library dependencies match gcr.io/distroless/cc-debian13 (glibc + libgcc_s; no libssl/libpq).
+RUN set -eu; \
+    chmod 0755 /razzoozle-server; \
+    ldd_out="$(ldd /razzoozle-server)"; \
+    printf '%s\n' "$ldd_out"; \
+    if printf '%s\n' "$ldd_out" | grep -q 'not found'; then \
+        echo "ERROR: unresolved shared library in razzoozle-server" >&2; exit 1; \
+    fi; \
+    unexpected="$(printf '%s\n' "$ldd_out" | awk '{print $1}' | grep -Ev '^(linux-vdso\.so\.1|/lib(64)?/ld-linux-.*|lib(gcc_s|m|c|pthread|dl|rt)\.so\.[0-9]+)$' || true)"; \
+    if [ -n "$unexpected" ]; then \
+        echo "ERROR: unexpected shared library for distroless cc-debian13: $unexpected" >&2; exit 1; \
+    fi
 
-# Keep the runtime and Compose volume ownership in sync.
-RUN groupadd -r -g 999 appuser && useradd -r -u 10001 -g appuser -m appuser
+# ---- RUNTIME ----
+# Multi-arch OCI index digest for gcr.io/distroless/cc-debian13 (Debian 13 trixie).
+# Provides glibc, libgcc_s, ca-certificates (SSL_CERT_FILE), tzdata, /tmp, and PATH
+# without a shell or package manager. Refresh procedure: docs/operations/self-hosting.md.
+FROM gcr.io/distroless/cc-debian13@sha256:d3060f1f46d2e4b2e11b5dfc1244df4402ec9f3e3cc2ecca5eae6bd1ee76890a AS runtime
+
+# Keep relative paths such as ./workflows/*.json resolving under /.
+WORKDIR /
 
 # Copy compiled Rust binary from builder stage
 COPY --from=builder /razzoozle-server /usr/local/bin/razzoozle-server
@@ -78,12 +97,11 @@ COPY --from=builder /razzoozle-server /usr/local/bin/razzoozle-server
 # Copy web SPA distribution from webbuilder stage
 COPY --from=webbuilder /build/packages/web/dist /app/web
 
-# Create config directories owned by appuser
+# Create config directories owned by 10001:999 (numeric UID/GID matching Compose & host config/)
 # These are persisted to a volume or Postgres at runtime (not bundled in image)
-RUN mkdir -p /config/quizz /config/solo-results /config/media /config/theme && \
-    chown -R appuser:appuser /config
+COPY --from=builder --chown=10001:999 /staging/config /config
 
-# Run as non-root user
+# Run as non-root user (numeric UID:GID; distroless has no /etc/passwd entry for 10001)
 USER 10001:999
 
 # Deploy identity (FLB-T7, #962 blocker 5): the git SHA this image was built
@@ -109,10 +127,10 @@ ENV PORT=3020 \
 # Expose listening port
 EXPOSE 3020
 
-# Health check: Use built-in healthcheck subcommand (liveness probe).
+# Health check: Use built-in healthcheck subcommand in exec form (no shell in distroless).
 # Retry up to 3 times with 30s intervals, 5s timeout, 10s start grace.
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
-    CMD razzoozle-server healthcheck
+    CMD ["/usr/local/bin/razzoozle-server", "healthcheck"]
 
-# Start server
-CMD ["razzoozle-server"]
+# Start server in exec form (keep CMD without ENTRYPOINT so `docker run ... <image> razzoozle-server migrate` works).
+CMD ["/usr/local/bin/razzoozle-server"]

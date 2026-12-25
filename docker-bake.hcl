@@ -43,7 +43,7 @@ group "default" {
 }
 
 # Rust game server target
-# Multi-stage build: node/pnpm webbuilder → rust builder → debian runtime
+# Multi-stage build: node/pnpm webbuilder → rust builder → distroless runtime (cc-debian13)
 # Builds web SPA and bundles it into the runtime image.
 #
 # BuildKit cache mounts for pnpm and cargo speed up incremental builds;
