@@ -4,6 +4,7 @@ use axum::{
     response::{IntoResponse, Response},
 };
 use std::fs;
+use std::os::fd::AsRawFd;
 use std::path::{Path as StdPath, PathBuf};
 use std::time::UNIX_EPOCH;
 use tower_http::services::ServeFile;
@@ -112,9 +113,9 @@ pub(super) async fn serve_file(
     mut request: Request,
     cache_control: &'static str,
 ) -> Result<Response, (StatusCode, String)> {
-    let etag = file_etag(path)
-        .await
-        .map_err(|_| (StatusCode::NOT_FOUND, "File not found".to_string()))?;
+    let not_found = |_| (StatusCode::NOT_FOUND, "File not found".to_string());
+    let file = tokio::fs::File::open(path).await.map_err(not_found)?;
+    let etag = file_etag(&file).await.map_err(not_found)?;
 
     // ServeFile only compares dates, so the ETag headers are handled here.
     let headers = request.headers_mut();
@@ -136,7 +137,10 @@ pub(super) async fn serve_file(
     let mut response = if unchanged {
         StatusCode::NOT_MODIFIED.into_response()
     } else {
-        call_serve_file(ServeFile::new(path), path, request).await?
+        // Serve the open file, not the path: a replacement in between must not be sent
+        // under the ETag of its predecessor.
+        let open_file = format!("/dev/fd/{}", file.as_raw_fd());
+        call_serve_file(ServeFile::new(open_file), path, request).await?
     };
     if response.status().is_success() || response.status() == StatusCode::NOT_MODIFIED {
         let headers = response.headers_mut();
@@ -149,8 +153,8 @@ pub(super) async fn serve_file(
     Ok(response)
 }
 
-async fn file_etag(path: &StdPath) -> std::io::Result<HeaderValue> {
-    let metadata = tokio::fs::metadata(path).await?;
+async fn file_etag(file: &tokio::fs::File) -> std::io::Result<HeaderValue> {
+    let metadata = file.metadata().await?;
     let modified = metadata
         .modified()?
         .duration_since(UNIX_EPOCH)
@@ -180,7 +184,7 @@ async fn call_serve_file(
     Ok(response)
 }
 
-/// Read a small file (HTML shell, service worker) with path-traversal protection
+/// Read the HTML shell with path-traversal protection
 async fn serve_static_file(
     base_dir: &str,
     rel_path: &str,
@@ -355,18 +359,12 @@ async fn is_regular_sidecar(path: &StdPath, suffix: &str) -> bool {
 }
 
 /// Handle specific SPA files: /sw.js, /registerSW.js, /manifest.webmanifest
-pub async fn handle_spa_static(filename: &str) -> Result<impl IntoResponse, (StatusCode, String)> {
-    let web_dist = get_web_dist_path();
-
-    serve_static_file(&web_dist, filename)
-        .await
-        .map(|(status, mut headers, body)| {
-            headers.insert(
-                axum::http::header::CACHE_CONTROL,
-                "no-cache".parse().unwrap(),
-            );
-            (status, headers, body)
-        })
+pub async fn handle_spa_static(
+    filename: &str,
+    request: Request,
+) -> Result<Response, (StatusCode, String)> {
+    let path = canonical_static_path(&get_web_dist_path(), filename).await?;
+    serve_file(&path, request, "no-cache").await
 }
 
 /// Handle /media/* (NEW in Rust — nginx served it before)
@@ -495,23 +493,31 @@ mod tests {
         let root = tempfile::tempdir_in(env!("CARGO_MANIFEST_DIR")).unwrap();
         fs::write(root.path().join("index.html"), "shell").unwrap();
         fs::write(root.path().join("icon.png"), "icon data").unwrap();
+        fs::write(root.path().join("sw.js"), "worker").unwrap();
         let previous = std::env::var_os("WEB_DIST");
         std::env::set_var("WEB_DIST", root.path());
 
-        let mut responses = Vec::new();
-        for uri in ["/icon.png", "/join/1234", "/missing.png"] {
+        let state = crate::http::tests_security_headers::make_test_app_state().await;
+        let app = crate::http::router(state);
+        let send = |uri: &'static str, name, value: HeaderValue| {
             let request = Request::builder()
                 .uri(uri)
-                .header(header::RANGE, "bytes=0-3")
+                .header(name, value)
                 .body(body::Body::empty())
                 .unwrap();
-            let response = Router::new()
-                .fallback(handle_spa_fallback)
-                .oneshot(request)
-                .await
-                .unwrap();
+            app.clone().oneshot(request)
+        };
+        let range = HeaderValue::from_static("bytes=0-3");
+        let mut responses = Vec::new();
+        let mut revalidated = Vec::new();
+        for uri in ["/icon.png", "/sw.js", "/join/1234", "/missing.png"] {
+            let response = send(uri, header::RANGE, range.clone()).await.unwrap();
             let status = response.status();
             let cache = response.headers()[header::CACHE_CONTROL].clone();
+            if let Some(etag) = response.headers().get(header::ETAG) {
+                let unchanged = send(uri, header::IF_NONE_MATCH, etag.clone());
+                revalidated.push((uri, unchanged.await.unwrap().status()));
+            }
             let content = body::to_bytes(response.into_body(), 32).await.unwrap();
             responses.push((status, cache, content));
         }
@@ -520,11 +526,22 @@ mod tests {
             None => std::env::remove_var("WEB_DIST"),
         }
 
-        let (status, cache, content) = &responses[0];
-        assert_eq!(*status, StatusCode::PARTIAL_CONTENT);
-        assert_eq!(cache, "public, max-age=86400");
-        assert_eq!(content, "icon");
-        for (status, cache, content) in &responses[1..] {
+        let files = [("public, max-age=86400", "icon"), ("no-cache", "work")];
+        for ((status, cache, content), expected) in responses.iter().zip(files) {
+            assert_eq!(*status, StatusCode::PARTIAL_CONTENT);
+            assert_eq!(
+                (cache.to_str().unwrap(), content.as_ref()),
+                (expected.0, expected.1.as_bytes())
+            );
+        }
+        assert_eq!(
+            revalidated,
+            [
+                ("/icon.png", StatusCode::NOT_MODIFIED),
+                ("/sw.js", StatusCode::NOT_MODIFIED)
+            ]
+        );
+        for (status, cache, content) in &responses[2..] {
             assert_eq!(*status, StatusCode::OK);
             assert_eq!(cache, "no-cache");
             assert_eq!(content, "shell");

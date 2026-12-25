@@ -221,6 +221,52 @@ mod tests {
         }
     }
 
+    /// The ETag ends with the file length, so it must match the body even while the file is
+    /// being replaced.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn etag_and_content_belong_to_the_same_file_version() {
+        let _guard = ConfigPathGuard::acquire().unwrap();
+        write_config_file("media/clip.mp3", b"first");
+        let media = std::path::Path::new(&get_config_path()).join("media");
+        let done = std::sync::atomic::AtomicBool::new(false);
+        let mut mismatches = Vec::new();
+
+        std::thread::scope(|scope| {
+            scope.spawn(|| {
+                for length in (1..=200).cycle() {
+                    if done.load(std::sync::atomic::Ordering::Relaxed) {
+                        break;
+                    }
+                    fs::write(media.join("next.tmp"), vec![b'x'; length]).unwrap();
+                    fs::rename(media.join("next.tmp"), media.join("clip.mp3")).unwrap();
+                }
+            });
+            tokio::task::block_in_place(|| {
+                tokio::runtime::Handle::current().block_on(async {
+                    for _ in 0..500 {
+                        let response = send("GET", "/media/clip.mp3", &[]).await;
+                        let status = response.status();
+                        let etag = response.headers().get(header::ETAG).cloned();
+                        let length = body_of(response).await.len();
+                        let matches = etag.as_ref().is_some_and(|etag| {
+                            etag.to_str().unwrap().ends_with(&format!("-{length:x}\""))
+                        });
+                        if status != StatusCode::OK || !matches {
+                            mismatches.push((status, etag, length));
+                        }
+                    }
+                });
+            });
+            done.store(true, std::sync::atomic::Ordering::Relaxed);
+        });
+        assert!(
+            mismatches.is_empty(),
+            "{} mismatches, first: {:?}",
+            mismatches.len(),
+            mismatches[0]
+        );
+    }
+
     #[tokio::test]
     async fn theme_and_plugin_files_keep_their_cache_rules() {
         let _guard = ConfigPathGuard::acquire().unwrap();
