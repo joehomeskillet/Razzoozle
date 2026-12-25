@@ -1,7 +1,9 @@
 use super::HandlerCtx;
+use crate::socket::items::maybe_advance_pyramid;
 use razzoozle_engine::eval::AnswerInput;
 use razzoozle_engine::state::GamePhase;
 use razzoozle_protocol::constants;
+use razzoozle_protocol::game::ExperienceMode;
 use razzoozle_protocol::status::{GameStatus, WaitData};
 use serde_json;
 use socketioxide::extract::{Data, SocketRef};
@@ -58,7 +60,7 @@ pub(super) fn register_selected_answer(socket: &SocketRef, ctx: HandlerCtx) {
                     .and_then(|v| v.as_str())
                     .map(|s| s.to_string());
 
-                // #6: Validate answerText ≤ 400 chars if present
+                // #6: Validate answerText ≤ 400 UTF-8 bytes if present
                 if let Some(ref text) = answer_text_opt {
                     if text.len() > 400 {
                         socket.emit(constants::game::ERROR_MESSAGE, "errors:game.invalidAnswer").ok();
@@ -230,17 +232,16 @@ pub(super) fn register_selected_answer(socket: &SocketRef, ctx: HandlerCtx) {
                                     socket.emit(constants::player::ANSWER_ACK, &ack).ok();
                                 }
 
-                                // #7: Auto-advance if all players (connected + disconnected) have answered
                                 let should_auto_advance = {
                                     let game = game_ref.lock().unwrap();
-                                    if game.engine.phase != GamePhase::SelectAnswer {
+                                    if game.selected_modes.experience_mode == Some(ExperienceMode::PyramidClimb) {
+                                        maybe_advance_pyramid(&game);
                                         false
                                     } else {
-                                        let total_player_count = game.players.len();
-                                        let answered_count = game.completed_player_count();
-
                                         // Fire only if all players (including disconnected) have answered and we have at least 1 player
-                                        total_player_count > 0 && answered_count >= total_player_count
+                                        game.engine.phase == GamePhase::SelectAnswer
+                                            && !game.players.is_empty()
+                                            && game.completed_player_count() >= game.players.len()
                                     }
                                 };
 
@@ -281,7 +282,87 @@ pub(crate) fn answer_token_gate(stored: Option<&str>, supplied: Option<&str>) ->
 
 #[cfg(test)]
 mod tests {
-    use super::answer_token_gate;
+    use super::*;
+    use crate::socket::status_emit::tests::PollingSocketClient;
+    use crate::state::{GameRegistry, QuizFixture};
+    use std::sync::Arc;
+    use tokio::sync::RwLock;
+
+    #[tokio::test]
+    async fn pyramid_last_answer_keeps_confidence_window_open() {
+        let (client, io, socket, server) = PollingSocketClient::connect().await;
+        let quiz = QuizFixture::load().unwrap();
+        let mut registry = GameRegistry::new(&None, quiz.clone()).await;
+        registry.quizzes.insert("test-quiz".into(), quiz);
+        let (game_id, _, _) = registry
+            .create_game(
+                "offline-manager".into(),
+                Some("test-quiz".into()),
+                "manager-client".into(),
+                None,
+                false,
+                serde_json::json!({"enabled": false}),
+                None,
+            )
+            .unwrap();
+        let game_ref = registry.get_game_by_id(&game_id).unwrap();
+        let (token, abort) = {
+            let mut game = game_ref.lock().unwrap();
+            game.selected_modes.experience_mode = Some(ExperienceMode::PyramidClimb);
+            let player = game
+                .add_player(socket.id.to_string(), "client-a".into(), "Ada".into(), None)
+                .unwrap();
+            game.players[0].team_id = Some("red".into());
+            game.engine.players[0].team_id = Some("red".into());
+            game.add_player("old-socket".into(), "client-b".into(), "Ben".into(), None)
+                .unwrap();
+            game.players[1].connected = false;
+            game.engine.players[1].connected = false;
+            game.engine.start().unwrap();
+            game.engine.show_question(0).unwrap();
+            game.engine.open_answers().unwrap();
+            (player.player_token.unwrap(), game.arm_abort())
+        };
+        super::super::register(
+            &socket,
+            HandlerCtx {
+                registry: Arc::new(RwLock::new(registry)),
+                io,
+                client_id: "client-a".into(),
+                db_pool: None,
+                session_token: None,
+                satellite_token: None,
+                user_cache: Arc::new(RwLock::new(None)),
+            },
+        );
+        client
+            .emit(
+                constants::player::SELECTED_ANSWER,
+                serde_json::json!({ "gameId": game_id, "data": { "answerKey": 1, "playerToken": token } }),
+            )
+            .await;
+        assert!(client.poll_events().await.iter().any(|(event, payload)| {
+            event == constants::game::STATUS
+                && payload["name"] == "WAIT"
+                && payload["data"]["text"] == "game:waitingForAnswers"
+        }));
+        assert_eq!(game_ref.lock().unwrap().completed_player_count(), 1);
+        assert!(
+            tokio::time::timeout(Duration::from_millis(200), abort.notified())
+                .await
+                .is_err()
+        );
+        client
+            .emit(
+                constants::player::SELECT_CONFIDENCE,
+                serde_json::json!({"gameId": game_id, "confidence": "high", "playerToken": token}),
+            )
+            .await;
+        tokio::time::timeout(Duration::from_secs(2), abort.notified())
+            .await
+            .expect("the last wager should reveal without waiting for a disconnected player");
+        server.abort();
+    }
 
     #[test]
     fn denies_when_token_missing() {

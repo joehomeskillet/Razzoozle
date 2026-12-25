@@ -5,6 +5,7 @@ import { ThumbsUp, Plus } from "lucide-react"
 import { useState } from "react"
 import { useTranslation } from "react-i18next"
 import { ANSWERS_COLORS } from "@razzoozle/web/features/game/utils/answers"
+import type { TextAnswerFieldProps } from "./TypeAnswerInput"
 
 export interface BrainstormIdea {
   id: string
@@ -19,6 +20,7 @@ export interface BrainstormBoardProps {
   onAddIdea?: (text: string) => void
   onUpvoteIdea?: (ideaId: string) => void
   disabled?: boolean
+  textField?: TextAnswerFieldProps
   maxIdeasPerPlayer?: number
   testIdPrefix?: string
   className?: string
@@ -29,17 +31,19 @@ export function BrainstormBoard({
   onAddIdea,
   onUpvoteIdea,
   disabled = false,
+  textField,
   testIdPrefix = "",
   className,
 }: BrainstormBoardProps) {
   const { t } = useTranslation()
-  const [newIdeaText, setNewIdeaText] = useState("")
+  const [draft, setDraft] = useState("")
+  const newIdeaText = textField?.value ?? draft
 
   const handleAddSubmit = (e: React.FormEvent) => {
     e.preventDefault()
     if (!newIdeaText.trim() || disabled) return
     onAddIdea?.(newIdeaText.trim())
-    setNewIdeaText("")
+    if (!textField) setDraft("")
   }
 
   // Sort ideas by upvotes descending
@@ -65,13 +69,15 @@ export function BrainstormBoard({
               className="w-full"
               type="text"
               value={newIdeaText}
-              onChange={(e) => setNewIdeaText(e.target.value)}
+              onChange={(e) => (textField?.onChange ?? setDraft)(e.target.value)}
               placeholder={t("game:brainstorm.inputPlaceholder", {
                 defaultValue: "Deine Idee eingeben...",
               })}
               disabled={disabled}
               data-testid={`${testIdPrefix}brainstorm-input`}
+              {...textField?.inputProps}
             />
+            {textField?.error}
           </div>
           <Button
             className="w-full sm:w-auto sm:shrink-0"

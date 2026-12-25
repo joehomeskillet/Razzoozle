@@ -2,6 +2,7 @@ import type { Question } from "@razzoozle/common/types/game"
 import { dropEmptyAnswers } from "@razzoozle/common/utils/dropEmptyAnswers"
 import { questionValidator } from "@razzoozle/common/validators/quizz"
 import type { QuestionWithId } from "@razzoozle/web/features/quizz/contexts/quizz-editor-context"
+import { projectQuestionForSave } from "@razzoozle/web/features/quizz/questionTypeTransition"
 
 type PreparedQuestion =
   | { question: Question; error?: undefined }
@@ -16,7 +17,7 @@ export const prepareCatalogQuestion = ({
   id: _id,
   ...rest
 }: QuestionWithId): PreparedQuestion => {
-  const question = dropEmptyAnswers(rest)
+  const question = dropEmptyAnswers(projectQuestionForSave(rest))
   const result = questionValidator.safeParse(question)
 
   if (result.success) {

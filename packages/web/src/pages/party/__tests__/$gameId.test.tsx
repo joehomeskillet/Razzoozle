@@ -12,6 +12,7 @@ import { renderToStaticMarkup } from "react-dom/server"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import { EVENTS } from "@razzoozle/common/constants"
+import type { ExperienceTransition } from "@razzoozle/common/types/game/experience"
 import type { FlowerBattlePlayerStatus as FlowerBattlePlayerStatusData } from "@razzoozle/common/types/game/socket"
 import type { Status } from "@razzoozle/common/types/game/status"
 import { STATUS } from "@razzoozle/common/types/game/status"
@@ -58,7 +59,7 @@ type PlayerStoreSlice = {
   receiveFlowerBattlePowerupApplied: ReturnType<typeof vi.fn>
   pyramidPlayerStatus: { gameId: string; currentStep: number; maxStep: number } | null
   pyramidStepCount: number | null
-  experienceTransition: { mode?: string; phase?: string } | null
+  experienceTransition: Partial<ExperienceTransition> | null
 }
 
 const playerStore: PlayerStoreSlice = {
@@ -320,6 +321,42 @@ const makeFlowerStatus = (
 const setGameStatus = (name: Status, data: unknown = {}) => {
   playerStore.status = { name, data }
 }
+
+it("renders a polite status outside the game wrapper for waiting and results", () => {
+  const previousStatus = playerStore.status
+  const region = '<div class="sr-only" role="status" aria-live="polite" aria-atomic="true">'
+  const expectAnnouncement = (message: string) => {
+    const html = renderToStaticMarkup(<PlayerGamePage />)
+    expect(html).toContain(`${region}${message}</div><main`)
+  }
+
+  try {
+    playerStore.status = null
+    expect(renderToStaticMarkup(<PlayerGamePage />)).toContain(`${region}</div>`)
+
+    setGameStatus(STATUS.SELECT_ANSWER)
+    expectAnnouncement("")
+
+    setGameStatus(STATUS.WAIT, { text: "game:waitingForAnswers" })
+    expectAnnouncement("game:waitingForAnswers")
+
+    setGameStatus(STATUS.SHOW_RESULT, { message: "game:wrong", correctAnswer: "Bern" })
+    expectAnnouncement("game:wrong — game:reveal.correctAnswer: Bern")
+
+    setGameStatus(STATUS.SHOW_RESULT, {
+      correct: true,
+      message: "game:correct",
+      correctOrder: ["a", "b"],
+      items: [{ id: "a", label: "Morgen" }, { id: "b", label: "Abend" }],
+    })
+    expectAnnouncement("game:correct — game:reveal.correctAnswer: Morgen, Abend")
+
+    setGameStatus(STATUS.SHOW_RESULT, { message: "game:pollThanks", poll: true, correctAnswer: "Bern" })
+    expectAnnouncement("game:pollThanks")
+  } finally {
+    playerStore.status = previousStatus
+  }
+})
 
 /** Finds the handler registered for `event` on the most recent render. */
 const handlerFor = (event: string) => {
@@ -869,3 +906,51 @@ describe("PlayerGamePage PyramidItemButtons mount gating (B4-B5)", () => {
     }
   })
 })
+
+describe("PlayerGamePage end screen", () => {
+  const finale = (mode: string) => ({
+    mode,
+    phase: "game_complete",
+    terminalView: "final_results" as const,
+    resultsProjection: {
+      playerRank: 2,
+      displayResults: [
+        { username: "Fuchs", points: 2103, rank: 1 },
+        { username: "Ada", points: 1850, rank: 2 },
+      ],
+    },
+  })
+
+  beforeEach(() => {
+    playerStore.flowerBattlePlayerStatus = null
+    playerStore.pyramidPlayerStatus = null
+    playerStore.flowerBattlePowerup = { offer: null, selection: null }
+  })
+
+  // Classic games: see "player end screen" in pages/__tests__/finale.test.tsx,
+  // which renders the real PlayerFinished instead of the stub used here.
+
+  it.each(["flowerBattle", "pyramidClimb", "deepSeaEscape"])(
+    "adds the standings in %s and respects endScreen=private",
+    (mode) => {
+      playerStore.experienceTransition = finale(mode)
+      setGameStatus(STATUS.FINISHED, { endScreen: "full" })
+      const full = renderToStaticMarkup(<PlayerGamePage />)
+      expect(full).toContain('data-testid="finale-container"')
+      expect(full).toContain("Fuchs")
+
+      setGameStatus(STATUS.FINISHED, { endScreen: "private" })
+      expect(renderToStaticMarkup(<PlayerGamePage />)).not.toContain("Fuchs")
+    },
+  )
+
+  it("does not carry an old finale into the next game", () => {
+    playerStore.experienceTransition = finale("flowerBattle")
+    setGameStatus(STATUS.SHOW_START, { time: 3, subject: "Quiz" })
+
+    expect(renderToStaticMarkup(<PlayerGamePage />)).not.toContain(
+      'data-testid="finale-container"',
+    )
+  })
+})
+

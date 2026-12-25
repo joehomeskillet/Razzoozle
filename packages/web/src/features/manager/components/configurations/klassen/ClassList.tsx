@@ -9,6 +9,7 @@ import ListRow from "@razzoozle/web/features/manager/components/console/ListRow"
 import {
   EmptyState,
 } from "@razzoozle/web/features/manager/components/console"
+import OverflowMenu from "@razzoozle/web/components/manager/OverflowMenu"
 import RowSelectionControl from "@razzoozle/web/components/manager/RowSelectionControl"
 import Badge from "@razzoozle/web/components/manager/Badge"
 import {
@@ -28,6 +29,11 @@ import Button from "@razzoozle/web/components/Button"
 
 import type { ListRowAction } from "@razzoozle/web/features/manager/components/console"
 import type { Student } from "./useClassManager"
+
+// design.md D13 is "<600px", while Tailwind `sm` starts at 640px.
+// Tailwind v4 compiles max-[600px] to "width < 600px".
+const HIDE_BELOW_600 = "max-[600px]:hidden"
+const HIDE_FROM_600 = "min-[600px]:hidden"
 
 interface Class {
   id: number
@@ -112,18 +118,18 @@ const ClassList = ({
           }
         }
 
-        const actions: ListRowAction[] = [
-          {
-            key: `expand-${classObj.id}`,
-            icon:
-              expandedClassId === classObj.id ? ChevronDown : ChevronRight,
-            label:
-              expandedClassId === classObj.id
-                ? t("common:collapse")
-                : t("common:expand"),
-            onClick: handleToggleExpand,
-            "aria-expanded": expandedClassId === classObj.id,
-          },
+        const expandAction: ListRowAction = {
+          key: `expand-${classObj.id}`,
+          icon:
+            expandedClassId === classObj.id ? ChevronDown : ChevronRight,
+          label:
+            expandedClassId === classObj.id
+              ? t("common:collapse")
+              : t("common:expand"),
+          onClick: handleToggleExpand,
+          "aria-expanded": expandedClassId === classObj.id,
+        }
+        const overflowActions: ListRowAction[] = [
           {
             key: `toggle-${classObj.id}`,
             icon: Power,
@@ -147,6 +153,13 @@ const ClassList = ({
               onDeleteClass({ id: classObj.id, name: classObj.name }),
             destructive: true,
           },
+        ]
+        const actions: ListRowAction[] = [
+          expandAction,
+          ...overflowActions.map((action) => ({
+            ...action,
+            className: HIDE_BELOW_600,
+          })),
         ]
 
         const studentCount =
@@ -252,6 +265,11 @@ const ClassList = ({
             }
             footer={footer}
             actions={actions}
+            overflow={
+              <span className={HIDE_FROM_600}>
+                <OverflowMenu actions={overflowActions} />
+              </span>
+            }
             expanded={expandedClassId === classObj.id}
             details={
               expandedClassId === classObj.id ? (

@@ -4,9 +4,12 @@
 use super::super::HandlerCtx;
 use crate::is_game_host;
 use crate::state::socket_role;
+use crate::state::GameRegistry;
 use razzoozle_protocol::constants;
 use serde_json::json;
 use socketioxide::extract::{Data, SocketRef};
+use socketioxide::SocketIo;
+use tokio::sync::RwLock;
 use tracing::{info, warn};
 
 /// Decision outcome for manager leave: what action to take based on game phase
@@ -147,16 +150,7 @@ fn register_end_game(socket: &SocketRef, ctx: HandlerCtx) {
                     return;
                 }
 
-                // Emit RESET to the room, then remove the game
-                ctx.io
-                    .to(game_id.clone())
-                    .emit(constants::game::RESET, "errors:game.managerDisconnected")
-                    .ok();
-
-                {
-                    let mut registry = ctx.registry.write().await;
-                    registry.remove_game(&game_id);
-                }
+                remove_game_and_reset(&ctx.registry, &ctx.io, &game_id).await;
             });
         }
     });
@@ -208,31 +202,14 @@ fn register_leave(socket: &SocketRef, ctx: HandlerCtx) {
                 }
 
                 match action {
-                    LeaveAction::LobbyRemove => {
-                        ctx.io
-                            .to(game_id.clone())
-                            .emit(constants::game::RESET, "errors:game.managerDisconnected")
-                            .ok();
-
-                        {
-                            let mut registry = ctx.registry.write().await;
-                            registry.remove_game(&game_id);
+                    LeaveAction::LobbyRemove | LeaveAction::EndNow => {
+                        if action == LeaveAction::EndNow {
+                            info!(
+                                "LEAVE on finished game: ending immediately (game={}, client_id={})",
+                                game_id, ctx.client_id
+                            );
                         }
-                    }
-                    LeaveAction::EndNow => {
-                        info!(
-                            "LEAVE on finished game: ending immediately (game={}, client_id={})",
-                            game_id, ctx.client_id
-                        );
-                        ctx.io
-                            .to(game_id.clone())
-                            .emit(constants::game::RESET, "errors:game.managerDisconnected")
-                            .ok();
-
-                        {
-                            let mut registry = ctx.registry.write().await;
-                            registry.remove_game(&game_id);
-                        }
+                        remove_game_and_reset(&ctx.registry, &ctx.io, &game_id).await;
                     }
                     LeaveAction::Park => {
                         let mut registry = ctx.registry.write().await;
@@ -242,6 +219,19 @@ fn register_leave(socket: &SocketRef, ctx: HandlerCtx) {
             });
         }
     });
+}
+
+pub(crate) async fn remove_game_and_reset(
+    registry: &RwLock<GameRegistry>,
+    io: &SocketIo,
+    game_id: &str,
+) {
+    let mut registry = registry.write().await;
+    if registry.remove_game(game_id) {
+        io.to(game_id.to_owned())
+            .emit(constants::game::RESET, "errors:game.managerDisconnected")
+            .ok();
+    }
 }
 
 #[cfg(test)]

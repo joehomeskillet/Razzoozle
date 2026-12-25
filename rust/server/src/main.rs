@@ -286,15 +286,8 @@ async fn start_server() {
     for plan in resume_plans {
         let io_resume = io.clone();
         let registry_resume = Arc::clone(&registry);
-        let db_pool_resume = db_pool.clone();
         tokio::spawn(async move {
-            socket::lifecycle::resume_game_lifecycle(
-                io_resume,
-                registry_resume,
-                plan,
-                db_pool_resume,
-            )
-            .await;
+            socket::lifecycle::resume_game_lifecycle(io_resume, registry_resume, plan).await;
         });
     }
 

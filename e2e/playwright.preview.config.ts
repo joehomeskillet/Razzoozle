@@ -8,7 +8,7 @@ const baseURL = "http://127.0.0.1:5199"
 
 export default defineConfig({
   testDir: ".",
-  testMatch: "result-modal.spec.ts",
+  testMatch: ["result-modal.spec.ts", "drop-pin-editor.spec.ts"],
   fullyParallel: false,
   forbidOnly: !!process.env.CI,
   retries: 0,

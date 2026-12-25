@@ -15,4 +15,8 @@ slotOptions?: Array<Array<string>>,
 /**
  * Matching: left labels + option lists only (correctIndex stripped).
  */
-matchItems?: Array<MatchItemPlay>, };
+matchItems?: Array<MatchItemPlay>, 
+/**
+ * Drop-pin coordinate space. Zones stay on the server. Absent means legacy frame.
+ */
+hotspotSpace?: string, };

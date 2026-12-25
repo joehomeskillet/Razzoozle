@@ -14,7 +14,9 @@
       "timings": "Tempi",
       "rangeMin": "Almeno {{min}} secondi.",
       "rangeMax": "Al massimo {{max}} secondi.",
-      "wholeSeconds": "Inserisci un numero intero di secondi."
+      "wholeSeconds": "Inserisci un numero intero di secondi.",
+      "questionType": "Tipo di domanda",
+      "options": "Opzioni"
     },
     "deleteQuestion": "Elimina domanda",
     "deleteQuestionConfirm": "Sei sicuro di voler eliminare questa domanda?",
@@ -206,6 +208,8 @@
     "saveInterrupted": "Il salvataggio è stato interrotto. Controlla la versione salvata dopo la riconnessione.",
     "saveTimeout": "Il server non ha ancora confermato il salvataggio. Ricarica l’editor per poter salvare di nuovo. Le tue modifiche saranno conservate in una bozza locale.",
     "saveTimeoutCreate": "Prima di salvare di nuovo, controlla nell’elenco dei quiz se il quiz è già stato creato.",
+    "saveRetryPending": "Il server non ha ancora confermato il salvataggio. Puoi riprovare qui.",
+    "retrySave": "Riprova a salvare",
     "saveUnauthorized": "Impossibile salvare. Accedi di nuovo.",
     "draftPersistFailed": "Non è stato possibile salvare la bozza in locale. L’editor resta aperto.",
     "loadError": "Impossibile caricare il quiz.",
@@ -219,7 +223,14 @@
     "overwrite": "Sovrascrivi comunque",
     "testDirty": "La prova apre la versione salvata. Salva prima per provare le modifiche.",
     "templateDirty": "Il modello usa la versione salvata. Salva prima per includere le tue modifiche.",
-    "useSaved": "Usa la versione salvata"
+    "useSaved": "Usa la versione salvata",
+    "saveReconciling": "Connessione interrotta. Lo stato salvato verrà verificato dopo la riconnessione.",
+    "sessionExpired": "La tua sessione è scaduta. La bozza resta salvata su questo dispositivo. Accedi di nuovo.",
+    "deletedTitle": "Questo quiz è stato eliminato",
+    "deletedDescription": "Puoi salvare la tua versione come nuovo quiz.",
+    "saveAsNew": "Salva come nuovo quiz",
+    "openDraftAsNew": "Apri la bozza come nuovo quiz",
+    "startBlank": "Inizia da zero"
   },
   "sequencing": {
     "itemsLabel": "Elementi nell’ordine corretto",
@@ -254,7 +265,18 @@
     "prompt": "Clicca sul punto giusto",
     "addZone": "Aggiungi zona",
     "removeZone": "Rimuovi zona",
-    "minZonesRequired": "Serve almeno una zona"
+    "minZonesRequired": "Serve almeno una zona",
+    "editorHint": "Traccia una zona sull'immagine. Spostala e ridimensionala con mouse, tocco o frecce.",
+    "zoneLabel": "Zona {{index}}, x {{x}}, y {{y}}, larghezza {{w}}, altezza {{h}}",
+    "moved": "Zona {{index}} spostata, x {{x}}, y {{y}}",
+    "resized": "Zona {{index}} ridimensionata, larghezza {{w}}, altezza {{h}}",
+    "zoneCount": "{{count}} zone",
+    "useImageSpace": "Passa alle coordinate dell'immagine",
+    "keyboardHint": "I tasti freccia tengono una bozza. Invio la applica, Esc la annulla.",
+    "dropZonesTitle": "Eliminare le zone?",
+    "dropZonesDescription": "Queste zone si trovano nel margine accanto all'immagine e verranno eliminate:",
+    "dropZonesConfirm": "Cambia ed elimina",
+    "outOfRange": "{{field}} non è stato applicato. Consentito: da {{min}} a {{max}}."
   },
   "typeCategory": {
     "basic": "Scelta",
@@ -302,5 +324,18 @@
     "dropped": "Hai rilasciato la diapositiva alla posizione {{index}}.",
     "cancelled": "Spostamento annullato. La diapositiva resta in posizione {{index}}.",
     "outside": "La diapositiva è fuori dall’elenco."
+  },
+  "boolean": {
+    "true": "Vero",
+    "false": "Falso"
+  },
+  "mathematik": {
+    "correct": "Risposta corretta",
+    "tolerance": "Tolleranza",
+    "decimals": "Decimali",
+    "correctRequired": "Serve una risposta corretta.",
+    "toleranceRequired": "Serve una tolleranza.",
+    "toleranceNonNegative": "La tolleranza deve essere 0 o maggiore.",
+    "decimalsRange": "Decimali da 0 a 6."
   }
 }

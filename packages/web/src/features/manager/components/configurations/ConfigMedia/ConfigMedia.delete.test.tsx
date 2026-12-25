@@ -51,7 +51,7 @@ vi.mock("@razzoozle/web/components/AlertDialog", () => ({ default: () => null })
 vi.mock("@razzoozle/web/components/manager/PageHeader", () => ({ default: () => null }))
 vi.mock("@razzoozle/web/components/ui", () => ({ ActionFooterCompact: () => null }))
 vi.mock("@razzoozle/web/features/manager/components/console", () => ({
-  EmptyState: () => null,
+  EmptyState: ({ headline }: { headline: string }) => <p data-headline={headline} />,
   SearchField: () => null,
 }))
 
@@ -67,11 +67,23 @@ const [own, shared] = [media("own"), media("shared")]
 const remove = (id: string) => act(async () => ui.cards[id]())
 const showOwn = () => act(async () => ui.filters["manager:media.scope.own"]())
 const showGlobal = () => act(async () => ui.filters["manager:media.scope.global"]())
+let mediaRoot: DomElement
+
+const listPlaceholder = (attribute: string, value?: string) =>
+  (mediaRoot.children as DomElement[])
+    .flatMap((child) => [child, ...(child.children as DomElement[])])
+    .find((child) => value
+      ? child.getAttribute?.(attribute) === value
+      : child.hasAttribute?.(attribute))
+
+const loadingText = () =>
+  (listPlaceholder("role", "status") as (DomElement & { textContent?: string }) | undefined)
+    ?.textContent
 
 beforeEach(async () => {
   ui.cards = {}
   const container = await mount(<ConfigMedia />)
-  const mediaRoot = container.children[0] as DomElement
+  mediaRoot = container.children[0] as DomElement
   Object.assign(mediaRoot, {
     insertBefore(child: DomElement, sibling: DomElement) {
       child.parentNode = mediaRoot
@@ -89,6 +101,44 @@ it("confirms a delete only with the unfiltered list that lacks the item", async 
   expect(toast.success).not.toHaveBeenCalled()
   await reply(EVENTS.MEDIA.DATA, [shared])
   expect(toast.success).toHaveBeenCalledExactlyOnceWith("manager:bulk.resultSucceeded=1")
+})
+
+it("reports a delete attempted after the connection drops", async () => {
+  await setConnected(false)
+  await remove("own")
+
+  expect(sent(EVENTS.MEDIA.DELETE)).toEqual([])
+  expect(toast.error).toHaveBeenCalledExactlyOnceWith("errors:connection.offline")
+  await setConnected(true)
+  expect(sent(EVENTS.MEDIA.DELETE)).toEqual([])
+})
+
+it("shows loading while the selected list waits, and retries the same filter after a failure", async () => {
+  await remove("own")
+  await showGlobal()
+  expect(sent(EVENTS.MEDIA.LIST)).toEqual([{ scope: "all" }])
+  expect(loadingText()).toBe("common:loading")
+  expect(listPlaceholder("data-headline")).toBeUndefined()
+
+  await reply(EVENTS.MEDIA.DATA, [shared])
+  await reply(EVENTS.MEDIA.ERROR, "errors:media.saveFailed")
+  expect(listPlaceholder("data-headline")?.getAttribute("data-headline")).toBe(
+    "errors:media.saveFailed",
+  )
+
+  await showGlobal()
+  expect(sent(EVENTS.MEDIA.LIST)).toEqual([
+    { scope: "all" },
+    { scope: "global" },
+    { scope: "global" },
+  ])
+  expect(loadingText()).toBe("common:loading")
+
+  await reply(EVENTS.MEDIA.DATA, [])
+  expect(loadingText()).toBeUndefined()
+  expect(listPlaceholder("data-headline")?.getAttribute("data-headline")).toBe(
+    "manager:media.emptyHeadline",
+  )
 })
 
 it("does not take a filtered list for the confirmation of a refused delete", async () => {

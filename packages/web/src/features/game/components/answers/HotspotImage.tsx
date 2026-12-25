@@ -1,6 +1,12 @@
 import clsx from "clsx"
 import { useCallback, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
+import {
+  pinBoxToFrame,
+  pinPointFromClient,
+  useObjectContainBox,
+  type PinSpace,
+} from "./imageContain"
 import type { AnswerViewProps } from "./types"
 
 export type PinPoint = { x: number; y: number }
@@ -10,6 +16,8 @@ export type HotspotImageProps = AnswerViewProps<PinPoint | null> & {
   /** Reveal-only: correct zones */
   hotspots?: Array<{ x: number; y: number; w: number; h: number }>
   showZones?: boolean
+  /** Saved coordinate space. Absent callers stay on the legacy frame. */
+  coordSpace?: PinSpace
 }
 
 /**
@@ -25,22 +33,31 @@ export function HotspotImage({
   imageUrl,
   hotspots,
   showZones = false,
+  coordSpace = "frame",
 }: HotspotImageProps) {
   const { t } = useTranslation()
   const isSolo = testIdPrefix === "solo-"
   const boxRef = useRef<HTMLDivElement>(null)
   const [dragging, setDragging] = useState(false)
+  const { content, frame, ready, measure } = useObjectContainBox(boxRef, imageUrl)
 
   const place = useCallback(
     (clientX: number, clientY: number) => {
-      if (disabled || !boxRef.current) return
-      const rect = boxRef.current.getBoundingClientRect()
-      if (rect.width <= 0 || rect.height <= 0) return
-      const x = Math.min(1, Math.max(0, (clientX - rect.left) / rect.width))
-      const y = Math.min(1, Math.max(0, (clientY - rect.top) / rect.height))
-      onChange({ x, y })
+      const box = boxRef.current
+      const img = box?.querySelector("img")
+      if (disabled || !box || !img || !ready) return
+      const point = pinPointFromClient(
+        coordSpace,
+        clientX,
+        clientY,
+        box.getBoundingClientRect(),
+        img.naturalWidth,
+        img.naturalHeight,
+      )
+      if (!point) return
+      onChange(point)
     },
-    [disabled, onChange],
+    [coordSpace, disabled, onChange, ready],
   )
 
   return (
@@ -80,22 +97,27 @@ export function HotspotImage({
           alt=""
           className="pointer-events-none h-full w-full object-contain"
           draggable={false}
+          onLoad={measure}
         />
         {showZones &&
-          hotspots?.map((h, i) => (
-            <div
-              key={i}
-              className="pointer-events-none absolute border-2 border-[var(--state-correct)] bg-[var(--state-correct)]/25"
-              style={{
-                left: `${h.x * 100}%`,
-                top: `${h.y * 100}%`,
-                width: `${h.w * 100}%`,
-                height: `${h.h * 100}%`,
-              }}
-              data-testid={`hotspot-zone-${i}`}
-            />
-          ))}
-        {value && (
+          ready &&
+          hotspots?.map((h, i) => {
+            const box = pinBoxToFrame(coordSpace, content, frame, h)
+            return (
+              <div
+                key={i}
+                className="pointer-events-none absolute border-2 border-[var(--state-correct)] bg-[var(--state-correct)]/25"
+                style={{
+                  left: box.left,
+                  top: box.top,
+                  width: box.width,
+                  height: box.height,
+                }}
+                data-testid={`hotspot-zone-${i}`}
+              />
+            )
+          })}
+        {value && ready && (
           <div
             className={clsx(
               "pointer-events-none absolute h-4 w-4 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-[var(--answer-text)] shadow",
@@ -103,7 +125,10 @@ export function HotspotImage({
               feedback?.correct === false && "bg-[var(--state-wrong)]",
               feedback == null && "bg-[var(--color-primary)]",
             )}
-            style={{ left: `${value.x * 100}%`, top: `${value.y * 100}%` }}
+            style={{
+              left: pinBoxToFrame(coordSpace, content, frame, value).left,
+              top: pinBoxToFrame(coordSpace, content, frame, value).top,
+            }}
             data-testid={isSolo ? "solo-hotspot-pin" : "hotspot-pin"}
           />
         )}

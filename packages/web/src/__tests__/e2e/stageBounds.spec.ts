@@ -10,11 +10,14 @@ import { expect, test, type Locator, type Page } from "@playwright/test"
 import tailwindcss from "@tailwindcss/vite"
 import { build } from "vite"
 import deCommon from "../../locales/de/common.json" with { type: "json" }
+import deErrors from "../../locales/de/errors.json" with { type: "json" }
 import deGame from "../../locales/de/game.json" with { type: "json" }
+import { EVENTS } from "../../../../common/src/constants"
 
 const SRC = fileURLToPath(new URL("../../", import.meta.url))
 const FIXTURE_URL = "https://stage-fixture.invalid/"
 const ENTRY = "stage-bounds-fixture"
+const SOCKET = "stage-bounds-socket"
 
 const fixture = { js: "", css: "" }
 
@@ -29,7 +32,7 @@ test.beforeAll(async () => {
     logLevel: "error",
     resolve: {
       alias: {
-        "@razzoozle/web/features/game/contexts/socket-context": ENTRY,
+        "@razzoozle/web/features/game/contexts/socket-context": SOCKET,
         "@razzoozle/web": SRC.replace(/\/$/, ""),
         "@razzoozle/common": join(SRC, "../../common/src"),
       },
@@ -40,22 +43,48 @@ test.beforeAll(async () => {
         name: ENTRY,
         enforce: "pre",
         resolveId(id) {
-          if (id === ENTRY) return `\0${ENTRY}`
+          if (id === ENTRY || id === SOCKET) return `\0${id}`
         },
         load(id) {
+          if (id === `\0${SOCKET}`) return `
+            import { useEffect } from "react"
+            const emissions = []
+            const handlers = new Map()
+            const noop = () => {}
+            const socket = { connected: true, emit: (...args) => emissions.push(args), on: noop, off: noop }
+            export const socketClient = socket
+            export const getClientId = () => "client-0"
+            export const useSocket = () => ({ socket, isConnected: true, clientId: "client-0" })
+            export function useEvent(event, callback) {
+              useEffect(() => {
+                const listeners = handlers.get(event) ?? new Set()
+                listeners.add(callback)
+                handlers.set(event, listeners)
+                return () => listeners.delete(callback)
+              }, [event, callback])
+            }
+            export const useClockSync = noop
+            window.stageSocket = {
+              emissions,
+              receive: (event, payload) => [...(handlers.get(event) ?? [])].forEach((callback) => callback(payload)),
+            }
+          `
           if (id !== `\0${ENTRY}`) return
           return `
           import "@fontsource-variable/rubik/wght.css"
           import "@razzoozle/web/index.css"
           import { createElement } from "react"
           import { createRoot } from "react-dom/client"
+          import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from "@tanstack/react-router"
           import GameWrapper from "@razzoozle/web/features/game/components/GameWrapper"
+          import { FinalePresenter } from "@razzoozle/web/features/game/components/display/FinalePresenter"
           import SoloShell from "@razzoozle/web/features/game/components/solo/SoloShell"
           import Answers from "@razzoozle/web/features/game/components/states/Answers"
           import Responses from "@razzoozle/web/features/game/components/states/Responses"
           import Room from "@razzoozle/web/features/game/components/states/Room"
           import SoloAnswers from "@razzoozle/web/features/game/components/states/SoloAnswers"
           import Wait from "@razzoozle/web/features/game/components/states/Wait"
+          import { Route as PlayerRoute } from "@razzoozle/web/pages/party/$gameId"
           import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
           import { usePlayerStore } from "@razzoozle/web/features/game/stores/player"
           import { useQuestionStore } from "@razzoozle/web/features/game/stores/question"
@@ -63,14 +92,9 @@ test.beforeAll(async () => {
           import i18n from "@razzoozle/web/i18n"
 
           const noop = () => {}
-          const socket = { connected: true, emit: noop, on: noop, off: noop }
-          export const socketClient = socket
-          export const getClientId = () => "client-0"
-          export const useSocket = () => ({ socket, isConnected: true, clientId: "client-0" })
-          export const useEvent = noop
-          export const useClockSync = noop
 
           const screens = {
+            FINISHED: FinalePresenter,
             SELECT_ANSWER: Answers,
             SHOW_RESPONSES: Responses,
             SHOW_ROOM: Room,
@@ -79,6 +103,16 @@ test.beforeAll(async () => {
           // Same props as pages/quizz/$id/solo.tsx, pages/display/play.tsx (beamer)
           // and pages/party (host, player).
           const stage = ({ status, data, manager, beamer }) => {
+            if (status === "PARTY") {
+              const rootRoute = createRootRoute()
+              const router = createRouter({
+                history: createMemoryHistory({ initialEntries: ["/party/game-1"] }),
+                routeTree: rootRoute.addChildren([PlayerRoute.update({
+                  id: "/party/$gameId", path: "/party/$gameId", getParentRoute: () => rootRoute,
+                })]),
+              })
+              return createElement(RouterProvider, { router })
+            }
             if (status === "SOLO") {
               return createElement(
                 SoloShell,
@@ -120,6 +154,10 @@ test.beforeAll(async () => {
             await i18n.changeLanguage("de")
             useManagerStore.setState({ gameId: "game-1", inviteCode: "123456", players })
             usePlayerStore.setState({ gameId: "game-1", player: { username: "Lena", points: 0 } })
+            if (status === "PARTY") {
+              localStorage.setItem("player_token:game-1", "fixture-token")
+              usePlayerStore.getState().setStatus("WAIT", { text: "game:waitingForPlayers" })
+            }
             useQuestionStore.setState({
               questionStates: status === "SHOW_ROOM" || status === "WAIT" ? null : { current: 1, total: 6 },
             })
@@ -146,7 +184,7 @@ test.beforeAll(async () => {
 })
 
 interface Stage {
-  status: "SELECT_ANSWER" | "SHOW_RESPONSES" | "SHOW_ROOM" | "SOLO" | "WAIT"
+  status: "SELECT_ANSWER" | "SHOW_RESPONSES" | "SHOW_ROOM" | "SOLO" | "WAIT" | "PARTY"
   data: unknown
   manager?: boolean
   /** Paired display: full bleed, without the presenter toolbar. */
@@ -159,7 +197,11 @@ interface Viewport {
   height: number
 }
 
-async function openStage(page: Page, viewport: Viewport, stage: Stage) {
+async function openStage(
+  page: Page,
+  viewport: Viewport,
+  stage: Omit<Stage, "status"> & { status: Stage["status"] | "FINISHED" },
+) {
   await page.setViewportSize(viewport)
   await page.route(`${FIXTURE_URL}**`, (route) =>
     route.request().url() === FIXTURE_URL
@@ -229,6 +271,13 @@ const players = (count: number) =>
     connected: true,
   }))
 
+const ranking = (count: number) =>
+  Array.from({ length: count }, (_, i) => ({
+    username: `Spielerin ${i + 1}`,
+    points: 24_000 - i * 310,
+    rank: i + 1,
+  }))
+
 const STAGE_VIEWPORTS = [
   { width: 1366, height: 768 },
   { width: 1280, height: 800 },
@@ -237,10 +286,119 @@ const STAGE_VIEWPORTS = [
 const PHONE = { width: 375, height: 667 }
 const PLAYER_VIEWPORTS = [PHONE, { width: 390, height: 844 }, { width: 440, height: 956 }]
 
+type StageSocket = {
+  emissions: [string, unknown][]
+  receive: (event: string, payload: unknown) => void
+}
+
+const receive = (page: Page, event: string, payload: unknown) =>
+  page.evaluate(([name, data]) => {
+    (window as unknown as { stageSocket: StageSocket }).stageSocket.receive(name, data)
+  }, [event, payload] as const)
+
+const sent = (page: Page, event: string) =>
+  page.evaluate((name) =>
+    (window as unknown as { stageSocket: StageSocket }).stageSocket.emissions
+      .filter(([type]) => type === name).map(([, data]) => data), event)
+
+const pyramidPlayerStatus = {
+  gameId: "game-1", teamId: "blue", stepCount: 9, rank: 1, score: 50, step: 1,
+  delta: 0, answeredCount: 0, memberCount: 1, targetTeamIds: [],
+  itemCounts: { skip: 0, pushDown: 0 },
+}
+const choiceQuestion = {
+  type: "choice", question: "Welche Stadt?", answers: ["Basel", "Bern", "Genf", "Lugano"],
+  time: 20, totalPlayer: 2,
+}
+
+for (const [index, viewport] of PLAYER_VIEWPORTS.entries()) {
+  const size = `${viewport.width}x${viewport.height}`
+
+  test(`Pyramid confidence stays actionable after answering at ${size}`, async ({ page }) => {
+    await openStage(page, viewport, { status: "PARTY", data: null })
+    await expect(page.getByTestId("waiting-room")).toBeVisible()
+    await receive(page, EVENTS.PLAYER.PYRAMID_STATUS, pyramidPlayerStatus)
+    const selector = page.getByRole("radiogroup", { name: deGame.pyramid.confidence.title })
+    await expect(selector).toHaveCount(0)
+    await receive(page, EVENTS.GAME.STATUS, { name: "SELECT_ANSWER", data: choiceQuestion })
+    await page.getByRole("button", { name: /Basel/ }).click()
+    await expect.poll(() => sent(page, EVENTS.PLAYER.SELECTED_ANSWER)).toEqual([
+      { gameId: "game-1", data: { answerKey: 0, playerToken: "fixture-token" } },
+    ])
+    await expect(selector).toHaveCount(0)
+    await receive(page, EVENTS.GAME.STATUS, { name: "WAIT", data: { text: "game:waitingForAnswers" } })
+    await expect(page.getByText(deGame.waitingForAnswers)).toBeVisible()
+    await expect(selector).toBeVisible()
+    await selector.getByRole("radio", { name: deGame.pyramid.confidence.levels.high }).click()
+    await page.getByRole("button", { name: deGame.pyramid.confidence.submit }).click()
+    await expect.poll(() => sent(page, EVENTS.PLAYER.SELECT_CONFIDENCE)).toEqual([
+      { gameId: "game-1", playerToken: "fixture-token", confidence: "high" },
+    ])
+    await receive(page, EVENTS.GAME.STATUS, { name: "SELECT_ANSWER", data: choiceQuestion })
+    await expect(selector).toHaveCount(0)
+    await receive(page, EVENTS.PLAYER.SUCCESS_RECONNECT, {
+      gameId: "game-1",
+      status: { name: "SELECT_ANSWER", data: choiceQuestion },
+      player: { username: "Lena", points: 0 },
+      alreadyAnswered: true,
+      pyramidPlayerStatus,
+    })
+    await expect(selector).toBeVisible()
+  })
+
+  const type = (["type-answer", "brainstorm", "word-cloud"] as const)[index]
+  test(`${type} validates UTF-8 length and retries a rejected answer at ${size}`, async ({ page }) => {
+    await openBoard(page, viewport, "live", { ...choiceQuestion, type, answers: [] })
+    const input = page.getByTestId(`${type}-input`)
+    const submit = page.getByTestId(`${type}-submit`)
+    const oversized = "答".repeat(134)
+    await input.fill(oversized)
+    await submit.click()
+    await expect(input).toHaveAccessibleDescription(/400/)
+    await expect(input).toHaveValue(oversized)
+    expect(await sent(page, EVENTS.PLAYER.SELECTED_ANSWER)).toEqual([])
+
+    const draft = `${"答".repeat(133)}a`
+    await input.fill(draft)
+    await submit.click()
+    await expect.poll(() => sent(page, EVENTS.PLAYER.SELECTED_ANSWER)).toEqual([
+      { gameId: "game-1", data: { answerKey: -1, answerText: draft } },
+    ])
+    await expect(page.getByTestId("answer-submitted")).toHaveCount(0)
+    await receive(page, EVENTS.GAME.ERROR_MESSAGE, "errors:game.invalidAnswer")
+    await expect(input).toHaveValue(draft)
+    await expect(input).toHaveAttribute("aria-invalid", "true")
+    await expect(input).toHaveAccessibleDescription(deErrors.game.invalidAnswer)
+    await expect(input).toBeFocused()
+    await expect(page.getByTestId("answer-submitted")).toHaveCount(0)
+    await input.fill("Bern")
+    await expect(input).not.toHaveAttribute("aria-invalid", "true")
+    await submit.click()
+    await expect.poll(() => sent(page, EVENTS.PLAYER.SELECTED_ANSWER)).toHaveLength(2)
+  })
+}
+
 for (const viewport of STAGE_VIEWPORTS) {
   const size = `${viewport.width}x${viewport.height}`
 
   for (const screen of ["host", "beamer"]) {
+    test(`${screen} answer phase HUD is readable and fits at ${size}`, async ({ page }) => {
+      await openStage(page, viewport, {
+        status: "SELECT_ANSWER", manager: screen === "host", beamer: screen === "beamer", data: choiceQuestion,
+      })
+      const timer = page.getByRole("timer")
+      const digits = timer.getByText("20", { exact: true })
+      const labels = [page.getByText(deGame.hud.time, { exact: true }), page.getByText(deGame.hud.answers, { exact: true })]
+      const cards = page.getByRole("button", { name: /Basel|Bern|Genf|Lugano/ })
+      const fontSize = (locator: Locator) => locator.evaluate((el) => parseFloat(getComputedStyle(el).fontSize))
+      await expect(cards).toHaveCount(4)
+      expect((await box(timer)).width).toBeCloseTo(viewport.height * 0.14, 0)
+      expect(await fontSize(digits)).toBeCloseTo(viewport.height * 0.14 * 0.34, 0)
+      for (const label of labels) expect(await fontSize(label)).toBeGreaterThan(16)
+      expect(await hiddenEdges(timer)).toEqual([])
+      expect(await hiddenEdges(cards)).toEqual([])
+    })
+
     test(`${screen} reveal keeps all answer cards and vote counts visible at ${size}`, async ({ page }) => {
       await openStage(page, viewport, {
         status: "SHOW_RESPONSES",
@@ -277,6 +435,43 @@ for (const viewport of STAGE_VIEWPORTS) {
       await expect(toolbar).toHaveCount(screen === "host" ? 1 : 0)
       const top = screen === "host" ? (await box(toolbar)).bottom : 0
       expect((await box(heading)).y).toBeGreaterThanOrEqual(top)
+    })
+  }
+
+  for (const screen of ["host", "beamer"]) {
+    test(`${screen} deep-sea ranking shows a class of 30 without scrolling at ${size}`, async ({ page }) => {
+      await openStage(page, viewport, {
+        status: "FINISHED",
+        manager: screen === "host",
+        beamer: screen === "beamer",
+        data: {
+          mode: "deepSeaEscape",
+          terminalView: "final_results",
+          resultsProjection: { displayResults: ranking(30) },
+        },
+      })
+      const list = page.getByTestId("finale-container").getByRole("list")
+      const cards = list.getByRole("listitem")
+      await expect(cards).toHaveCount(30)
+      await shoot(page, `tiefsee/endrangliste-${screen}-${size}`)
+
+      expect(await hiddenEdges(cards)).toEqual([])
+      expect(
+        await list.evaluate((el) => el.scrollHeight - el.clientHeight),
+      ).toBeLessThanOrEqual(0)
+
+      // Reading order: rank 1 top left, then along each row.
+      const rects = await Promise.all(
+        (await cards.all()).map(async (card) => ({
+          rank: Number(await card.locator("[aria-hidden]").first().textContent()),
+          ...(await box(card)),
+        })),
+      )
+      const visual = [...rects].sort((a, b) => a.y - b.y || a.x - b.x)
+      expect(visual.map(({ rank }) => rank)).toEqual(
+        Array.from({ length: 30 }, (_, i) => i + 1),
+      )
+      expect(visual[0]!.x).toBe(Math.min(...rects.map(({ x }) => x)))
     })
   }
 
@@ -338,6 +533,27 @@ for (const viewport of STAGE_VIEWPORTS) {
     }
   })
 }
+
+test("deep-sea ranking keeps rank 1 reachable when it overflows", async ({ page }) => {
+  await openStage(page, STAGE_VIEWPORTS[0]!, {
+    status: "FINISHED",
+    manager: true,
+    data: {
+      mode: "deepSeaEscape",
+      terminalView: "final_results",
+      resultsProjection: { displayResults: ranking(60) },
+    },
+  })
+  const list = page.getByTestId("finale-container").getByRole("list")
+  const cards = list.getByRole("listitem")
+  await expect(cards).toHaveCount(60)
+  expect(
+    await list.evaluate((el) => el.scrollHeight - el.clientHeight),
+  ).toBeGreaterThan(0)
+  expect(await hiddenEdges(cards.first())).toEqual([])
+  await cards.last().scrollIntoViewIfNeeded()
+  expect(await hiddenEdges(cards.last())).toEqual([])
+})
 
 for (const viewport of [PHONE, STAGE_VIEWPORTS[0]]) {
   const size = `${viewport.width}x${viewport.height}`

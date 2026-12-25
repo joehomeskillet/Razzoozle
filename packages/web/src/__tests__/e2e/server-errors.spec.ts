@@ -41,7 +41,14 @@ async function loadFixture(
           import { ConfigProvider } from "@razzoozle/web/features/manager/contexts/config-context"
           import i18n from "@razzoozle/web/i18n"
 
-          const socket = { emit: (...args) => window.recordSocketEmit(args) }
+          const socket = {
+            connected: true,
+            emit: (...args) => window.recordSocketEmit(args),
+            on: (event, callback) => {
+              window.addEventListener(event, ({ detail }) => callback(detail))
+            },
+          }
+          export const getClientId = () => "server-errors-fixture"
           export const useSocket = () => ({ socket })
           export const useEvent = (event, callback) => {
             useEffect(() => {
@@ -149,11 +156,27 @@ test("rolls back an optimistic game setting when the server rejects it", async (
 
 test("restores the achievement draft after the server rejects a reset", async ({ page }) => {
   const emitted = await loadFixture(page, "ConfigAchievements/ConfigAchievements")
-  const name = page.getByPlaceholder("First Hit", { exact: true })
-  await name.fill("Draft first hit")
+  const name = page.locator("#ach-name-streak_3")
+  const threshold = page.locator("#ach-thresh-streak_3")
+  await name.fill("Draft streak")
+  await threshold.fill("7")
   await page.getByTestId("achievements-reset-btn").click()
-  await expect.poll(() => emitted[0]?.[0]).toBe(EVENTS.MANAGER.SET_ACHIEVEMENTS_CONFIG)
-  await expect(name).toHaveValue("")
+  const dialog = page.getByRole("alertdialog", { name: "Reset achievements?" })
+  await expect(dialog).toBeVisible()
+  expect(emitted).toEqual([])
+  await expect(dialog).toContainText(
+    "Saved custom names, descriptions and bonus points are preserved.",
+  )
+  await expect(dialog).toContainText("Unsaved edits will be discarded.")
+  await dialog.getByRole("button", { name: "Reset to defaults" }).click()
+  await expect.poll(() => emitted).toEqual([
+    [
+      EVENTS.MANAGER.SET_ACHIEVEMENTS_CONFIG,
+      { config: expect.objectContaining({ streak_3: { enabled: true, threshold: 3 } }) },
+    ],
+  ])
+  await expect(threshold).toHaveValue("3")
+  await expect(name).toHaveValue("Draft streak")
 
   await page.evaluate((event) => {
     window.dispatchEvent(
@@ -161,7 +184,8 @@ test("restores the achievement draft after the server rejects a reset", async ({
     )
   }, EVENTS.MANAGER.ERROR_MESSAGE)
   await expect(page.getByText("Could not save the settings.", { exact: true })).toBeVisible()
-  await expect(name).toHaveValue("Draft first hit")
+  await expect(threshold).toHaveValue("7")
+  await expect(name).toHaveValue("Draft streak")
   await expect(
     page.getByRole("status").filter({ hasText: "Reset to defaults" }),
   ).not.toBeVisible()

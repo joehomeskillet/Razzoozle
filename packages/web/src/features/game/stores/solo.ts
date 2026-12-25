@@ -63,6 +63,10 @@ export type SubmitError =
   | { kind: "rejected"; reason: SubmitErrorReason; status?: number }
   | { kind: "network" }
 
+// A finished run already dropped its session snapshot. Cap the score POST so a
+// hung request can be retried from memory instead of leaving "sending" up.
+export const SOLO_SCORE_TIMEOUT_MS = 15_000
+
 export interface SoloQuestionResult {
   questionIndex: number
   correct: boolean
@@ -568,12 +572,15 @@ export const useSoloStore = create<SoloState>((set, get) => ({
     // A new attempt clears any previous submit error (e.g. the retry button on
     // the solo/assignment page after a network failure).
     set({ submissionId, submitError: null, isSubmittingScore: true })
+    const timeout = new AbortController()
+    const timeoutId = setTimeout(() => timeout.abort(), SOLO_SCORE_TIMEOUT_MS)
     try {
       const url = `/api/quizz/${encodeURIComponent(id)}/solo-score`
 
       const res = await fetch(url, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
+        signal: timeout.signal,
         body: JSON.stringify({
           playerName: playerName.trim() || "Anonym",
           score: totalPoints,
@@ -631,10 +638,11 @@ export const useSoloStore = create<SoloState>((set, get) => ({
       }
     } catch {
       if (isStaleFinish()) return
-      // #471: the request never got a server answer (offline, DNS, aborted).
-      // Unlike a rejection, a retry may succeed — the page offers one.
+      // #471: the request never got a server answer (offline, DNS, abort, or
+      // the score-POST deadline). A retry reuses the same answers and submissionId.
       set({ submitError: { kind: "network" }, isSubmittingScore: false })
     } finally {
+      clearTimeout(timeoutId)
       if (!isStaleFinish() && get().isSubmittingScore) {
         set({ isSubmittingScore: false })
       }

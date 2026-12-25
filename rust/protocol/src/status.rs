@@ -208,6 +208,10 @@ pub struct SelectAnswerData {
     #[serde(skip_serializing_if = "Option::is_none", rename = "matchItems")]
     #[ts(optional)]
     pub match_items: Option<Vec<MatchItemPlay>>,
+    /// Drop-pin coordinate space. Zones stay on the server. Absent means legacy frame.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub hotspot_space: Option<String>,
 }
 
 /// Matching play-time row (no correctIndex — anti-cheat).

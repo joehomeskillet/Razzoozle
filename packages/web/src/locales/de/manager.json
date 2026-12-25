@@ -161,7 +161,10 @@
     "share": {
       "action": "Link teilen",
       "copied": "Link kopiert",
-      "copyFailed": "Link konnte nicht kopiert werden"
+      "copyFailed": "Link konnte nicht kopiert werden",
+      "confirmTitle": "Ergebnis teilen?",
+      "confirmDescription": "Alle mit diesem Link sehen Namen und Punkte, ohne Anmeldung.",
+      "confirmAction": "Link kopieren"
     },
     "export": {
       "csv": "Als CSV exportieren",
@@ -250,7 +253,10 @@
     },
     "animatedCss": {
       "title": "Animated CSS",
-      "description": "Eigenes CSS für den animierten Hintergrund. Speichern überträgt das aktuelle Theme."
+      "description": "Eigenes CSS für den animierten Hintergrund. Speichern überträgt das aktuelle Theme.",
+      "resetTitle": "Animiertes CSS zurücksetzen?",
+      "resetDescription": "Das animierte CSS wird geleert und das Theme gespeichert.",
+      "resetConfirm": "Zurücksetzen"
     },
     "title": "Entwicklungswerkzeuge",
     "intro": "Diagnose, Testdaten und API-Werkzeuge für den Entwicklungsmodus.",
@@ -511,6 +517,19 @@
     },
     "sounds": {
       "slots": {
+        "answersMusic": "Antwort-Musik",
+        "answersSound": "Antwort-Sound",
+        "podiumThree": "Podium Platz 3",
+        "podiumSecond": "Podium Platz 2",
+        "podiumFirst": "Podium Platz 1",
+        "podiumSnearRoll": "Podium-Trommelwirbel",
+        "results": "Ergebnis-Sound",
+        "show": "Einblend-Sound",
+        "boump": "Bump-Sound",
+        "tierBronze": "Bronze-Stufe",
+        "tierSilver": "Silber-Stufe",
+        "tierGold": "Gold-Stufe",
+        "tierDiamant": "Diamant-Stufe",
         "flowerFertilizer": "Dünger-Sound (Blüten-Battle)",
         "flowerSunbeam": "Sonnenstrahl-Sound (Blüten-Battle)",
         "flowerAcidRain": "Saurer-Regen-Sound (Blüten-Battle)"
@@ -724,6 +743,8 @@
     "saved": "Gespeichert",
     "reset": "Auf Standard zurücksetzen",
     "resetDone": "Auf Standard zurückgesetzt",
+    "resetTitle": "Achievements zurücksetzen?",
+    "resetDescription": "Die Schwellenwerte werden auf die Standardwerte gesetzt und deaktivierte Achievements wieder aktiviert. Gespeicherte eigene Namen, Beschreibungen und Bonuspunkte bleiben erhalten. Ungespeicherte Änderungen werden verworfen. Die Änderung wird gespeichert.",
     "thresholdHint": {
       "lastPercent": "Letzte % des Zeitfensters",
       "maxMs": "Maximale Antwortzeit (ms)",
@@ -816,7 +837,8 @@
         "description": "Anzahl Sonnenpunkte, ab der ein Power-up angeboten wird."
       },
       "powerupThresholdSavedLocally": "Schwelle {{threshold}} lokal gespeichert — Server-Synchronisierung folgt"
-    }
+    },
+    "intro": "Lege fest, wie Spiele ablaufen und gewertet werden."
   },
   "achievements": {
     "active": "aktiv"

@@ -22,6 +22,15 @@ const COOLDOWN_MAX = 15
 const TIME_MIN = 5
 const TIME_MAX = 120
 
+/**
+ * Slider number while typing. Empty stays empty. Everything else is stored, also
+ * the "0" on the way to 0.5: the hint and both validators judge the result.
+ */
+export function parseSliderNumber(raw: string): number | undefined {
+  const value = raw.trim() === "" ? Number.NaN : Number(raw)
+  return Number.isFinite(value) ? value : undefined
+}
+
 const SLIDER_FIELDS: Array<{
   field: "min" | "max" | "correct" | "step"
   labelKey: string
@@ -71,14 +80,22 @@ const QuestionEditorConfig = ({ excludeTypes }: QuestionEditorConfigProps) => {
 
   const [dialogOpen, setDialogOpen] = useState(false)
   const pendingTypeRef = useRef<QuestionTypeKey | null>(null)
+  const currentType = (currentQuestion.type ?? "choice") as QuestionTypeKey
+  const typeOptions = {
+    booleanAnswers: [
+      t("boolean.true", { defaultValue: "Wahr" }),
+      t("boolean.false", { defaultValue: "Falsch" }),
+    ] as [string, string],
+  }
 
   const handleUpdateQuestion = (key: string) => (value: string | number) => {
     updateQuestion(currentIndex, { [key]: value })
   }
 
   const handleTypeChange = (next: QuestionTypeKey) => {
-    const patch = buildTypePatch(currentQuestion, next)
-    const cleared = getClearedNonEmptyFields(currentQuestion, patch)
+    if (next === currentType) return
+    const patch = buildTypePatch(currentQuestion, next, typeOptions)
+    const cleared = getClearedNonEmptyFields(currentQuestion, patch, typeOptions)
 
     if (cleared.length === 0) {
       // Non-destructive transition: apply immediately without dialog
@@ -92,7 +109,7 @@ const QuestionEditorConfig = ({ excludeTypes }: QuestionEditorConfigProps) => {
 
   const handleConfirmTypeChange = () => {
     if (pendingTypeRef.current) {
-      const patch = buildTypePatch(currentQuestion, pendingTypeRef.current)
+      const patch = buildTypePatch(currentQuestion, pendingTypeRef.current, typeOptions)
       updateQuestion(currentIndex, patch)
       pendingTypeRef.current = null
       setDialogOpen(false)
@@ -102,8 +119,8 @@ const QuestionEditorConfig = ({ excludeTypes }: QuestionEditorConfigProps) => {
   const getDialogDescription = (): string => {
     if (!pendingTypeRef.current) return ""
 
-    const patch = buildTypePatch(currentQuestion, pendingTypeRef.current)
-    const cleared = getClearedNonEmptyFields(currentQuestion, patch)
+    const patch = buildTypePatch(currentQuestion, pendingTypeRef.current, typeOptions)
+    const cleared = getClearedNonEmptyFields(currentQuestion, patch, typeOptions)
 
     if (cleared.length === 0) {
       return t("quizz:typechange.genericWarning", {
@@ -142,16 +159,17 @@ const QuestionEditorConfig = ({ excludeTypes }: QuestionEditorConfigProps) => {
   const setNum =
     (field: "min" | "max" | "correct" | "step") =>
     (e: React.ChangeEvent<HTMLInputElement>) => {
-      const value = e.target.value
-      updateQuestion(currentIndex, {
-        [field]: value === "" ? undefined : Number.parseFloat(value),
-      })
+      updateQuestion(currentIndex, { [field]: parseSliderNumber(e.target.value) })
     }
 
   const setUnit = (e: React.ChangeEvent<HTMLInputElement>) =>
     updateQuestion(currentIndex, { unit: e.target.value })
 
-  const currentType = (currentQuestion.type ?? "choice") as QuestionTypeKey
+  // Same limits as the validators: a number the answer protocol (f64) keeps exact.
+  const sliderOutOfRange = SLIDER_FIELDS.some(
+    ({ field }) => Math.abs(currentQuestion[field] ?? 0) > Number.MAX_SAFE_INTEGER,
+  )
+  const sliderStepInvalid = (currentQuestion.step ?? 1) <= 0
 
   return (
     <aside className="z-10 m-4 flex shrink-0 flex-col gap-6 self-start overflow-visible rounded-2xl bg-white p-4 shadow-sm xl:mt-6 xl:w-72 xl:overflow-auto console-scroll">
@@ -233,6 +251,7 @@ const QuestionEditorConfig = ({ excludeTypes }: QuestionEditorConfigProps) => {
                   </span>
                   <input
                     type="number"
+                    step="any"
                     value={currentQuestion[field] ?? ""}
                     onChange={setNum(field)}
                     className="h-8 rounded-md border border-[var(--line)] px-2 text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink-muted)]"
@@ -252,6 +271,12 @@ const QuestionEditorConfig = ({ excludeTypes }: QuestionEditorConfigProps) => {
                 />
               </label>
             </div>
+            {sliderStepInvalid && (
+              <p className="text-xs text-ink-muted">{t("errors:quizz.sliderStepPositive")}</p>
+            )}
+            {sliderOutOfRange && (
+              <p className="text-xs text-ink-muted">{t("errors:quizz.sliderBounds")}</p>
+            )}
           </div>
         )}
 

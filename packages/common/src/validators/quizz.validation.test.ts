@@ -13,6 +13,7 @@ interface QuestionFixtureCase {
   name: string
   valid: boolean
   expectedError?: string
+  expectedUnit?: string
   question: Record<string, unknown>
 }
 
@@ -47,6 +48,9 @@ describe("questionValidator - shared fixture parity cases", () => {
   it.each(fixtureCases)("$name", (testCase) => {
     const result = questionValidator.safeParse(testCase.question)
     expect(result.success).toBe(testCase.valid)
+    if (result.success && testCase.expectedUnit !== undefined) {
+      expect(result.data.unit).toBe(testCase.expectedUnit)
+    }
     if (!testCase.valid) {
       expect(result.success).toBe(false)
       if (!result.success) {
@@ -236,6 +240,28 @@ describe("questionValidator & quizzValidator - field paths", () => {
         expect(res.error.issues[0]?.path).toEqual(c.expectedPath)
       }
     }
+  })
+
+  it("limits quiz titles to 255 Unicode scalar values on write", () => {
+    const quiz = {
+      subject: "🌳".repeat(255),
+      questions: [{
+        question: "Q?",
+        type: "choice",
+        answers: ["A", "B"],
+        solutions: [0],
+        cooldown: 5,
+        time: 20,
+      }],
+    }
+    expect(quizzValidator.safeParse(quiz).success).toBe(true)
+
+    const legacyQuiz = { ...quiz, subject: `${quiz.subject}🌳` }
+    expect(quizzReadValidator.safeParse(legacyQuiz).success).toBe(true)
+    const result = quizzValidator.safeParse(legacyQuiz)
+    expect(result.error?.issues).toMatchObject([
+      { message: "errors:quizz.subjectTooLong", path: ["subject"] },
+    ])
   })
 
   it("rejects themeId > 80 chars with localized key and path", () => {

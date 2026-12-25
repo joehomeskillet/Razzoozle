@@ -16,7 +16,9 @@
       "timings": "Tiempos",
       "rangeMin": "Al menos {{min}} segundos.",
       "rangeMax": "Como máximo {{max}} segundos.",
-      "wholeSeconds": "Introduce un número entero de segundos."
+      "wholeSeconds": "Introduce un número entero de segundos.",
+      "questionType": "Tipo de pregunta",
+      "options": "Opciones"
     },
     "deleteQuestion": "Eliminar pregunta",
     "deleteQuestionConfirm": "¿Estás seguro de que quieres eliminar esta pregunta?",
@@ -206,6 +208,8 @@
     "saveInterrupted": "Se interrumpió el guardado. Comprueba la versión guardada al reconectar.",
     "saveTimeout": "El servidor aún no ha confirmado el guardado. Recarga el editor para volver a guardar. Tus cambios se conservarán como borrador local.",
     "saveTimeoutCreate": "Antes de volver a guardar, comprueba en la lista de cuestionarios si el cuestionario ya se ha creado.",
+    "saveRetryPending": "El servidor aún no ha confirmado el guardado. Puedes volver a intentarlo aquí.",
+    "retrySave": "Reintentar el guardado",
     "saveUnauthorized": "No se puede guardar. Vuelve a iniciar sesión.",
     "draftPersistFailed": "No se ha podido guardar el borrador localmente. El editor seguirá abierto.",
     "loadError": "No se pudo cargar el cuestionario.",
@@ -219,7 +223,14 @@
     "overwrite": "Sobrescribir de todos modos",
     "testDirty": "La prueba abre la versión guardada. Guarda primero para probar tus cambios.",
     "templateDirty": "La plantilla usa la versión guardada. Guarda primero para incluir tus cambios.",
-    "useSaved": "Usar la versión guardada"
+    "useSaved": "Usar la versión guardada",
+    "saveReconciling": "Conexión interrumpida. El estado guardado se comprobará al reconectar.",
+    "sessionExpired": "Tu sesión ha caducado. Tu borrador sigue guardado en este dispositivo. Vuelve a iniciar sesión.",
+    "deletedTitle": "Este cuestionario se ha eliminado",
+    "deletedDescription": "Puedes guardar tu versión como un cuestionario nuevo.",
+    "saveAsNew": "Guardar como cuestionario nuevo",
+    "openDraftAsNew": "Abrir el borrador como cuestionario nuevo",
+    "startBlank": "Empezar en blanco"
   },
   "sequencing": {
     "itemsLabel": "Elementos en el orden correcto",
@@ -254,7 +265,18 @@
     "prompt": "Haz clic en el punto correcto",
     "addZone": "Añadir zona",
     "removeZone": "Quitar zona",
-    "minZonesRequired": "Se requiere al menos una zona"
+    "minZonesRequired": "Se requiere al menos una zona",
+    "editorHint": "Dibuja una zona sobre la imagen. Muévela y cambia su tamaño con el ratón, el toque o las flechas.",
+    "zoneLabel": "Zona {{index}}, x {{x}}, y {{y}}, ancho {{w}}, alto {{h}}",
+    "moved": "Zona {{index}} movida, x {{x}}, y {{y}}",
+    "resized": "Zona {{index}} cambiada, ancho {{w}}, alto {{h}}",
+    "zoneCount": "{{count}} zonas",
+    "useImageSpace": "Pasar a coordenadas de la imagen",
+    "keyboardHint": "Las flechas guardan un borrador. Enter lo aplica, Escape lo descarta.",
+    "dropZonesTitle": "¿Eliminar zonas?",
+    "dropZonesDescription": "Estas zonas quedan en el margen, fuera de la imagen, y se eliminarán:",
+    "dropZonesConfirm": "Cambiar y eliminar",
+    "outOfRange": "{{field}} no se ha aplicado. Permitido: de {{min}} a {{max}}."
   },
   "typeCategory": {
     "basic": "Selección",
@@ -302,5 +324,18 @@
     "dropped": "Has soltado la diapositiva en la posición {{index}}.",
     "cancelled": "Movimiento cancelado. La diapositiva sigue en la posición {{index}}.",
     "outside": "La diapositiva está fuera de la lista de diapositivas."
+  },
+  "boolean": {
+    "true": "Verdadero",
+    "false": "Falso"
+  },
+  "mathematik": {
+    "correct": "Respuesta correcta",
+    "tolerance": "Tolerancia",
+    "decimals": "Decimales",
+    "correctRequired": "Hace falta una respuesta correcta.",
+    "toleranceRequired": "Hace falta una tolerancia.",
+    "toleranceNonNegative": "La tolerancia debe ser 0 o mayor.",
+    "decimalsRange": "Decimales de 0 a 6."
   }
 }

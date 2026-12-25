@@ -8,6 +8,7 @@ use crate::socket::manager::game_flow::pyramid_display::player_status_for_reconn
 use crate::socket::status_emit::build_player_finale_replay;
 use crate::socket::SocketOps;
 use razzoozle_protocol::constants;
+use razzoozle_protocol::game::ExperienceMode;
 use razzoozle_protocol::player::{GameUpdateQuestion, PlayerReconnectInfo, PlayerSuccessReconnect};
 use serde_json;
 use socketioxide::extract::{Data, SocketRef};
@@ -239,7 +240,9 @@ fn personalize_finished_reconnect(
     serde_json::Value,
     Option<razzoozle_protocol::experience::ExperienceTransition>,
 ) {
-    let fallback_status = if game.engine.phase == razzoozle_engine::state::GamePhase::Finished {
+    let fallback_status = if game.engine.phase == razzoozle_engine::state::GamePhase::Finished
+        && !game.finale_pending()
+    {
         serde_json::json!({ "name": "FINISHED", "data": {} })
     } else {
         fallback_status
@@ -303,10 +306,13 @@ fn build_reconnect_payload(
         serde_json::json!({ "name": status_name, "data": status_data }),
     );
 
-    // Already answered the current question (low-latency mode) or skipped it
+    // Pyramid players need their answer lock on reconnect to place a wager.
     let skipped_current = game.has_skipped_current_question(client_id);
-    let already_answered = (game.low_latency || skipped_current)
-        .then(|| skipped_current || game.engine.current_answers.contains_key(client_id));
+    let answered_current = game.engine.current_answers.contains_key(client_id);
+    let pyramid_answered = answered_current
+        && game.selected_modes.experience_mode == Some(ExperienceMode::PyramidClimb);
+    let already_answered = (game.low_latency || skipped_current || pyramid_answered)
+        .then_some(skipped_current || answered_current);
 
     let payload = PlayerSuccessReconnect {
         game_id: game_id.to_string(),
@@ -522,7 +528,6 @@ mod tests {
     use crate::socket::status_emit::tests::PollingSocketClient;
     use crate::state::{GameRegistry, QuizFixture};
     use razzoozle_engine::state::{GamePhase, RecapStat};
-    use razzoozle_protocol::game::ExperienceMode;
     use razzoozle_protocol::status::{FinishedData, GameStatus, TeamStanding};
     use std::sync::Arc;
     use tokio::sync::RwLock;
@@ -627,6 +632,68 @@ mod tests {
             }
         }
         assert_eq!(skips, [("live", 3.into()), ("reconnect", 3.into())]);
+
+        server.abort();
+    }
+
+    #[tokio::test]
+    async fn pyramid_reconnect_reports_answer_without_low_latency() {
+        let (client, io, socket, server) = PollingSocketClient::connect().await;
+        let quiz = QuizFixture::load().unwrap();
+        let mut registry = GameRegistry::new(&None, quiz.clone()).await;
+        registry.quizzes.insert("test-quiz".into(), quiz);
+        let (game_id, _, _) = registry
+            .create_game(
+                "offline-manager".into(),
+                Some("test-quiz".into()),
+                "manager-client".into(),
+                None,
+                false,
+                serde_json::json!({"enabled": false}),
+                None,
+            )
+            .unwrap();
+        let token = {
+            let game_ref = registry.get_game_by_id(&game_id).unwrap();
+            let mut game = game_ref.lock().unwrap();
+            game.selected_modes.experience_mode = Some(ExperienceMode::PyramidClimb);
+            let player = game
+                .add_player("old-socket".into(), "client-a".into(), "Ada".into(), None)
+                .unwrap();
+            game.engine.start().unwrap();
+            game.engine.show_question(0).unwrap();
+            game.engine.open_answers().unwrap();
+            game.engine
+                .record_answer("client-a", Some(1), None, None)
+                .unwrap();
+            player.player_token.unwrap()
+        };
+        register_reconnect(
+            &socket,
+            HandlerCtx {
+                registry: Arc::new(RwLock::new(registry)),
+                io,
+                client_id: "client-a".into(),
+                db_pool: None,
+                session_token: None,
+                satellite_token: None,
+                user_cache: Arc::new(RwLock::new(None)),
+            },
+        );
+        client
+            .emit(
+                constants::player::RECONNECT,
+                serde_json::json!({ "gameId": game_id, "playerToken": token }),
+            )
+            .await;
+        let (_, payload) = client
+            .poll_events()
+            .await
+            .into_iter()
+            .find(|(event, _)| event == constants::player::SUCCESS_RECONNECT)
+            .expect("reconnecting player receives their status");
+        assert_eq!(payload["status"]["name"], "SELECT_ANSWER");
+        assert_eq!(payload["alreadyAnswered"], true);
 
         server.abort();
     }

@@ -1,4 +1,5 @@
 import clsx from "clsx"
+import type { ComponentPropsWithRef, ReactNode } from "react"
 import { useTranslation } from "react-i18next"
 import type { AnswerViewProps } from "./types"
 import SubmitButton from "./SubmitButton"
@@ -11,7 +12,12 @@ import { ANSWER_TILE_SURFACE } from "@razzoozle/web/features/game/utils/answers"
  * Renders a text input + submit button. Solo-specific feedback via optional
  * `feedback` prop (inert in MP). No socket/store/timer/motion imports.
  */
-interface TypeAnswerInputProps extends AnswerViewProps<string> {
+export interface TextAnswerFieldProps extends Pick<AnswerViewProps<string>, "value" | "onChange"> {
+  inputProps?: Pick<ComponentPropsWithRef<"input">, "ref" | "aria-invalid" | "aria-describedby">
+  error?: ReactNode
+}
+
+interface TypeAnswerInputProps extends AnswerViewProps<string>, TextAnswerFieldProps {
   /** Solo-specific feedback (correct/wrong indicator). MP ignores this. */
   feedback?: { correct: boolean }
   /** Test ID prefix ('' for MP, 'solo-' for Solo). Defaults to ''. */
@@ -24,6 +30,8 @@ export default function TypeAnswerInput({
   onSubmit,
   disabled,
   feedback,
+  inputProps,
+  error,
   testIdPrefix = '',
 }: TypeAnswerInputProps) {
   const { t } = useTranslation()
@@ -51,6 +59,7 @@ export default function TypeAnswerInput({
         autoFocus
         autoComplete="off"
         autoCorrect="off"
+        {...inputProps}
         className={clsx(
           ANSWER_TILE_SURFACE,
           "h-14 w-full px-5 py-4 text-center text-lg text-[color:var(--game-fg)] placeholder-[color:var(--game-fg)]/60 focus:border-[var(--border-hairline)] focus:ring-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)] disabled:opacity-50 md:text-xl",
@@ -60,6 +69,7 @@ export default function TypeAnswerInput({
               : "ring-2 ring-[var(--state-wrong)]"),
         )}
       />
+      {error}
       <SubmitButton
         onClick={onSubmit}
         disabled={disabled || value.trim().length === 0}

@@ -1,10 +1,16 @@
 use razzoozle_engine::state::GamePhase;
 use razzoozle_protocol::constants;
+use razzoozle_protocol::game::ExperienceMode;
 use razzoozle_protocol::player::Player;
 use socketioxide::SocketIo;
+use std::{sync::Arc, time::Duration};
+use tokio::time::{sleep_until, Instant};
 use tracing::warn;
 
 use super::{get_now_ms, GameRegistry};
+use crate::socket::items::maybe_advance_pyramid;
+
+const PYRAMID_RECONNECT_GRACE: Duration = Duration::from_secs(3);
 
 impl GameRegistry {
     /// C4 — Game eviction: remove stale/finished games and clear their player sessions.
@@ -181,6 +187,36 @@ impl GameRegistry {
                 let last_human_left = was_connected && !game.has_connected_humans();
                 if last_human_left {
                     game.touch();
+                }
+                if was_connected
+                    && game.selected_modes.experience_mode == Some(ExperienceMode::PyramidClimb)
+                    && game.engine.phase == GamePhase::SelectAnswer
+                {
+                    if lobby_hard_remove {
+                        maybe_advance_pyramid(&game);
+                    } else if let Some(abort) = game.cooldown_abort.clone() {
+                        let game_ref = Arc::downgrade(&game_ref);
+                        let socket_id = removed_player_socket_id.clone();
+                        let retry_at = Instant::now() + PYRAMID_RECONNECT_GRACE;
+                        tokio::spawn(async move {
+                            sleep_until(retry_at).await;
+                            if let Some(game_ref) = game_ref.upgrade() {
+                                let game = game_ref.lock().unwrap();
+                                // Only this answer window and this transport loss may trigger a reveal.
+                                if game
+                                    .cooldown_abort
+                                    .as_ref()
+                                    .is_some_and(|current| Arc::ptr_eq(current, &abort))
+                                    && game
+                                        .players
+                                        .iter()
+                                        .any(|p| p.id == socket_id && !p.connected)
+                                {
+                                    maybe_advance_pyramid(&game);
+                                }
+                            }
+                        });
+                    }
                 }
 
                 let result = (
