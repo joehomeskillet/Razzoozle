@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest"
 import { zonesAfterDraw } from "./components/QuestionEditor/dropPinGeometry"
 import {
+  BOOLEAN_LOCALE_LABELS,
   buildTypePatch,
   getClearedNonEmptyFields,
   projectQuestionForMerge,
@@ -10,6 +11,12 @@ import { QUESTION_TYPES } from "@razzoozle/common/constants"
 import type { Question } from "@razzoozle/common/types/game"
 import { dropEmptyAnswers } from "@razzoozle/common/utils/dropEmptyAnswers"
 import { questionValidator } from "@razzoozle/common/validators/quizz"
+import quizzDe from "@razzoozle/web/locales/de/quizz.json"
+import quizzEn from "@razzoozle/web/locales/en/quizz.json"
+import quizzEs from "@razzoozle/web/locales/es/quizz.json"
+import quizzFr from "@razzoozle/web/locales/fr/quizz.json"
+import quizzIt from "@razzoozle/web/locales/it/quizz.json"
+import quizzZh from "@razzoozle/web/locales/zh/quizz.json"
 
 /**
  * Fixture questions: one representative from each of the 5 V3 type categories.
@@ -68,14 +75,14 @@ const fixtures = {
 }
 
 describe("buildTypePatch", () => {
-  it("should transition choice → boolean with filtered solutions", () => {
+  it("should transition choice → boolean and default to [0] when non-empty text does not match", () => {
     const current = fixtures.choice
     const patch = buildTypePatch(current, "boolean")
 
     expect(patch.type).toBe("boolean")
     expect(patch.answers).toEqual(["Wahr", "Falsch"])
-    // Solutions filtered to < 2
-    expect(patch.solutions).toEqual([1])
+    // Marked answer "4" is non-empty and not a boolean label → defaults to first answer
+    expect(patch.solutions).toEqual([0])
     // Slider fields cleared
     expect(patch.min).toBeUndefined()
     expect(patch.max).toBeUndefined()
@@ -174,7 +181,7 @@ describe("buildTypePatch", () => {
   })
 
   it.each([
-    ["boolean", ["a", "b", "c"], [1, 0], [1]],
+    ["boolean", ["a", "b", "c"], [1, 0], [0]],
     ["choice", ["a", "b", "c"], [2, 0], [2]],
     ["choice", ["a", "b"], [5, 1], [1]],
     ["choice", ["a", "b"], [5], [0]],
@@ -815,5 +822,63 @@ describe("save projection and fresh questions", () => {
     expect(patch.acceptedAnswers).toEqual(["Bern"])
     expect(patch.answers).toBeUndefined()
     expect(patch.chunks).toBeUndefined()
+  })
+})
+
+describe("boolean solution mapping in singleSolution", () => {
+  it("keeps the boolean label constant in sync with every quizz locale file", () => {
+    expect(BOOLEAN_LOCALE_LABELS).toEqual({
+      de: quizzDe.boolean,
+      en: quizzEn.boolean,
+      es: quizzEs.boolean,
+      fr: quizzFr.boolean,
+      it: quizzIt.boolean,
+      zh: quizzZh.boolean,
+    })
+  })
+
+  it("maps reversed boolean labels by text across all six locales (trimmed, case-insensitive)", () => {
+    const cases: Array<[string[], number[], number[]]> = [
+      [["Falsch", "Wahr"], [0], [1]],
+      [["Falsch", "Wahr"], [1], [0]],
+      [["  fAlSe ", " tRuE "], [0], [1]],
+      [["Falso", "Verdadero"], [0], [1]],
+      [["faux", "VRAI"], [1], [0]],
+      [["Falso", "Vero"], [0], [1]],
+      [["错误", "正确"], [0], [1]],
+      [["A", "B", "  wahr  "], [2], [0]],
+      [["A", "B", "Falsch"], [2], [1]],
+    ]
+
+    for (const [answers, solutions, expected] of cases) {
+      const patch = buildTypePatch({ type: "choice", answers, solutions }, "boolean")
+      expect(patch.solutions, `answers=${JSON.stringify(answers)} solutions=${JSON.stringify(solutions)}`).toEqual(expected)
+    }
+  })
+
+  it("matches custom locale booleanAnswers options by text", () => {
+    const patch = buildTypePatch(
+      { type: "choice", answers: ["Non", "Oui"], solutions: [0] },
+      "boolean",
+      { booleanAnswers: ["Oui", "Non"] },
+    )
+    expect(patch.solutions).toEqual([1])
+  })
+
+  it("defaults to first answer when non-empty text does not match any boolean label", () => {
+    const patch = buildTypePatch(
+      { type: "choice", answers: ["Ja", "Nein"], solutions: [1] },
+      "boolean",
+    )
+    expect(patch.solutions).toEqual([0])
+  })
+
+  it("keeps the solution index only when the marked answer text was empty", () => {
+    expect(
+      buildTypePatch({ type: "choice", answers: ["", "   "], solutions: [1] }, "boolean").solutions,
+    ).toEqual([1])
+    expect(
+      buildTypePatch({ type: "choice", answers: undefined, solutions: [1] }, "boolean").solutions,
+    ).toEqual([1])
   })
 })

@@ -34,6 +34,16 @@ export interface QuestionStageProps {
   fitContent?: boolean
 }
 
+const PHONE_LINE_CHARS = 25
+
+function estimatePhoneQuestionLines(question: string): number {
+  const lines = question.trimEnd().split(/\r?\n/)
+  return lines.reduce((total, line) => {
+    const visibleLength = line.replace(/\\$/, "").trimEnd().length
+    return total + Math.max(1, Math.ceil(visibleLength / PHONE_LINE_CHARS))
+  }, 0)
+}
+
 export function QuestionStage({
   question,
   media,
@@ -55,8 +65,9 @@ export function QuestionStage({
 
   const sharedRow = fitContent && media
 
-  // Three lines stay visible for a question that wraps past two on a phone.
-  const reservedLines = question.length > 50 ? "min-h-24 md:min-h-30" : "min-h-16 md:min-h-24"
+  // Three lines stay visible for a question that wraps or breaks past two on a phone.
+  const reservedLines =
+    estimatePhoneQuestionLines(question) > 2 ? "min-h-24 md:min-h-30" : "min-h-16 md:min-h-24"
 
   return (
     <div className={`flex flex-1 flex-col justify-between gap-(--game-space-4) ${
@@ -64,8 +75,8 @@ export function QuestionStage({
     }`}>
       {/* No box of its own, except on phones with media: question, media | HUD, answers. */}
       <div className={sharedRow
-        ? `contents max-sm:grid max-sm:min-h-min max-sm:flex-1 max-sm:grid-cols-[minmax(0,1fr)_auto]
-           max-sm:grid-rows-[min-content_minmax(min-content,1fr)] max-sm:items-start max-sm:gap-(--game-space-2)`
+        ? `contents max-sm:grid max-sm:min-h-min max-sm:flex-1 max-sm:grid-cols-stage-media
+           max-sm:grid-rows-stage-media max-sm:items-start max-sm:gap-(--game-space-2)`
         : "contents"}>
       {/* Question + optional media — reveal container animates on question change */}
       <motion.div

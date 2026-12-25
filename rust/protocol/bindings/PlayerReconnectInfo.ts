@@ -3,4 +3,4 @@
 /**
  * Minimal player info in reconnect.
  */
-export type PlayerReconnectInfo = { username: string, points: number, };
+export type PlayerReconnectInfo = { username: string, points: number, avatar?: string, };

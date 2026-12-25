@@ -57,7 +57,7 @@ interface ClassListProps {
   onDeleteClass: (classObj: { id: number; name: string }) => void
   onAddStudent: (classId: number) => void
   onEditStudent: (student: Student) => void
-  onDeleteStudent: (student: { id: number; displayName: string }) => void
+  onDeleteStudent: (student: { id: number; displayName: string; classId: number }) => void
   onFetchStudents?: (classId: number) => void
   onAssignLabels?: (classId: number, labelIds: number[]) => void
 }
@@ -297,6 +297,7 @@ const ClassList = ({
                                 onDeleteStudent({
                                   id: student.id,
                                   displayName: student.displayName,
+                                  classId: classObj.id,
                                 }),
                             },
                           ]}
