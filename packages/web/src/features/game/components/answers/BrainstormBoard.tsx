@@ -2,9 +2,10 @@ import Button from "@razzoozle/web/components/Button"
 import Input from "@razzoozle/web/components/Input"
 import clsx from "clsx"
 import { ThumbsUp, Plus } from "lucide-react"
-import { useState } from "react"
+import { useId, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { ANSWERS_COLORS } from "@razzoozle/web/features/game/utils/answers"
+import { StageAction } from "@razzoozle/web/features/game/components/stage/QuestionStage"
 import type { TextAnswerFieldProps } from "./TypeAnswerInput"
 
 export interface BrainstormIdea {
@@ -36,6 +37,7 @@ export function BrainstormBoard({
   className,
 }: BrainstormBoardProps) {
   const { t } = useTranslation()
+  const formId = useId()
   const [draft, setDraft] = useState("")
   const newIdeaText = textField?.value ?? draft
 
@@ -60,6 +62,7 @@ export function BrainstormBoard({
       {/* Idea submission input form */}
       {!disabled && onAddIdea && (
         <form
+          id={formId}
           onSubmit={handleAddSubmit}
           className="flex flex-col gap-3 sm:flex-row sm:items-center"
           data-testid={`${testIdPrefix}brainstorm-form`}
@@ -79,16 +82,19 @@ export function BrainstormBoard({
             />
             {textField?.error}
           </div>
-          <Button
-            className="w-full sm:w-auto sm:shrink-0"
-            type="submit"
-            variant="primary"
-            disabled={disabled || !newIdeaText.trim()}
-            data-testid={`${testIdPrefix}brainstorm-submit`}
-          >
-            <Plus className="mr-1 h-4 w-4" />
-            {t("game:brainstorm.addIdea", { defaultValue: "Idee hinzufügen" })}
-          </Button>
+          <StageAction className="max-w-4xl flex-col px-4">
+            <Button
+              className="w-full sm:w-auto sm:shrink-0"
+              type="submit"
+              form={formId}
+              variant="primary"
+              disabled={disabled || !newIdeaText.trim()}
+              data-testid={`${testIdPrefix}brainstorm-submit`}
+            >
+              <Plus className="mr-1 h-4 w-4" />
+              {t("game:brainstorm.addIdea", { defaultValue: "Idee hinzufügen" })}
+            </Button>
+          </StageAction>
         </form>
       )}
 

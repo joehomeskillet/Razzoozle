@@ -1,3 +1,4 @@
+import { StageAction } from "@razzoozle/web/features/game/components/stage/QuestionStage"
 import type { AnswerViewProps } from "./types"
 import Markdown from "@razzoozle/web/components/Markdown"
 import AnswerButton from "@razzoozle/web/features/game/components/AnswerButton"
@@ -144,13 +145,15 @@ export default function MultiSelectGrid({
           )
         })}
       </div>
-      <SubmitButton
-        testId={submitTestId}
-        onClick={onSubmit}
-        disabled={disabled || value.length === 0}
-      >
-        {t("quizz:multipleSelect.submitButton")}
-      </SubmitButton>
+      <StageAction className="max-w-7xl flex-col px-2 lg:max-w-[85vw]">
+        <SubmitButton
+          testId={submitTestId}
+          onClick={onSubmit}
+          disabled={disabled || value.length === 0}
+        >
+          {t("quizz:multipleSelect.submitButton")}
+        </SubmitButton>
+      </StageAction>
     </div>
   )
 }

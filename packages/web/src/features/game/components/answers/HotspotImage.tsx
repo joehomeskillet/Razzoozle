@@ -15,6 +15,7 @@ import {
   useObjectContainBox,
   type PinSpace,
 } from "./imageContain"
+import { StageAction } from "@razzoozle/web/features/game/components/stage/QuestionStage"
 import type { AnswerViewProps } from "./types"
 
 export type PinPoint = { x: number; y: number }
@@ -243,21 +244,23 @@ export function HotspotImage({
             },
           )}
       </div>
-      <button
-        type="button"
-        disabled={disabled || !value}
-        onClick={onSubmit}
-        data-testid={isSolo ? "solo-hotspot-submit" : "hotspot-submit"}
-        className={clsx(
-          "mx-auto min-h-12 w-full max-w-sm rounded-[var(--radius-theme)] px-6 py-3 text-base font-semibold text-white",
-          "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]",
-          value && !disabled
-            ? "bg-[var(--color-primary)]"
-            : "cursor-not-allowed bg-[var(--color-primary)]/40",
-        )}
-      >
-        {t("game:submitAnswer", { defaultValue: "Submit" })}
-      </button>
+      <StageAction className="max-w-4xl px-4">
+        <button
+          type="button"
+          disabled={disabled || !value}
+          onClick={onSubmit}
+          data-testid={isSolo ? "solo-hotspot-submit" : "hotspot-submit"}
+          className={clsx(
+            "mx-auto min-h-12 w-full max-w-sm rounded-[var(--radius-theme)] px-6 py-3 text-base font-semibold text-white",
+            "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]",
+            value && !disabled
+              ? "bg-[var(--color-primary)]"
+              : "cursor-not-allowed bg-[var(--color-primary)]/40",
+          )}
+        >
+          {t("game:submitAnswer", { defaultValue: "Submit" })}
+        </button>
+      </StageAction>
     </div>
   )
 }

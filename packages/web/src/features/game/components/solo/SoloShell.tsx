@@ -77,7 +77,7 @@ const SoloShell = ({
           <AnimatePresence mode="wait">
             <motion.div
               key={phaseKey}
-              className="flex min-h-0 flex-1 flex-col justify-center-safe overflow-y-auto"
+              className="flex min-h-0 flex-1 flex-col justify-center-safe overflow-y-auto scroll-pb-20"
               initial={
                 reduced ? { opacity: 0 } : { opacity: 0, y: 20 }
               }

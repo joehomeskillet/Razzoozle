@@ -1,6 +1,7 @@
 import clsx from "clsx"
 import { useTranslation } from "react-i18next"
 import { ANSWERS_COLORS, ANSWER_TILE_SURFACE } from "@razzoozle/web/features/game/utils/answers"
+import { StageAction } from "@razzoozle/web/features/game/components/stage/QuestionStage"
 import type { AnswerViewProps } from "./types"
 
 interface Chip {
@@ -131,18 +132,20 @@ export default function SentenceBuilderBoard({
       </div>
 
       {/* Submit button */}
-      <button
-        type="button"
-        onClick={onSubmit}
-        disabled={disabled || !isComplete}
-        data-testid={isSolo ? "solo-sentence-builder-submit" : "sentence-submit"}
-        className={clsx(
-          "bg-[var(--color-primary)] rounded-[var(--radius-theme)] px-8 py-3 text-xl font-bold text-white disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)] lg:px-12 lg:py-5 lg:text-[clamp(1.25rem,3vh,2.5rem)]",
-          !disabled && PRESS_FEEDBACK,
-        )}
-      >
-        {t("game:sentenceBuilder.submit")}
-      </button>
+      <StageAction className="max-w-4xl flex-col px-4">
+        <button
+          type="button"
+          onClick={onSubmit}
+          disabled={disabled || !isComplete}
+          data-testid={isSolo ? "solo-sentence-builder-submit" : "sentence-submit"}
+          className={clsx(
+            "bg-[var(--color-primary)] rounded-[var(--radius-theme)] px-8 py-3 text-xl font-bold text-white disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)] lg:px-12 lg:py-5 lg:text-[clamp(1.25rem,3vh,2.5rem)]",
+            !disabled && PRESS_FEEDBACK,
+          )}
+        >
+          {t("game:sentenceBuilder.submit")}
+        </button>
+      </StageAction>
     </div>
   )
 }

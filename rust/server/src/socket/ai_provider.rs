@@ -157,7 +157,7 @@ fn shape_hint_for_type(q_type: &str) -> &'static str {
             r#"JSON shape: {"question": string, "leftItems": [{"label": string, "options": string[], "correctIndex": number}]}."#
         }
         "drop-pin" => {
-            r#"JSON shape: {"question": string, "hotspots": [{"x":0-1,"y":0-1,"w":0-1,"h":0-1}]}. Image media is supplied separately."#
+            r#"JSON shape: {"question": string, "hotspots": [{"x":0-1,"y":0-1,"w":0-1,"h":0-1}]}. Coordinates are relative to the image from its top-left corner. Image media is supplied separately."#
         }
         "slider" => {
             r#"JSON shape: {"question": string, "min": number, "max": number, "correct": number, "unit": string optional}."#
@@ -341,10 +341,7 @@ pub(crate) fn map_llm_to_question(q_type: &str, parsed: &Value, language: &str) 
             built["leftItems"] = Value::Array(left);
         }
         "drop-pin" => {
-            built["media"] = json!({
-                "type": "image",
-                "url": "/media/placeholder-map.webp",
-            });
+            built["hotspotSpace"] = json!("image");
             let hotspots = parsed
                 .get("hotspots")
                 .and_then(|a| a.as_array())
@@ -647,7 +644,8 @@ mod tests {
             &json!({"question": "Q", "hotspots": [{"x": 0.5, "y": 0.5, "w": 0.1, "h": 0.1}]}),
             "en",
         );
-        assert_eq!(pin["media"]["type"], json!("image"));
+        assert_eq!(pin["hotspotSpace"], json!("image"));
+        assert!(pin.get("media").is_none());
         assert!(!pin["hotspots"].as_array().unwrap().is_empty());
     }
 

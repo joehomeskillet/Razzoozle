@@ -383,7 +383,11 @@ async fn start_server() {
             None
         }
     };
-    state::snapshot::save_shutdown_snapshot(&registry, result_task).await;
+    let pending = state::snapshot::save_shutdown_snapshot(&registry, result_task).await;
+    if db_pool.is_some() && !pending.is_empty() {
+        state::snapshot::persist_pending_results(&registry, &db_pool, pending).await;
+        let _ = state::snapshot::save_shutdown_snapshot(&registry, None).await;
+    }
     info!("Server shutdown complete");
 }
 
