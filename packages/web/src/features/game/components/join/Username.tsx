@@ -21,8 +21,9 @@ const USERNAME_MIN_LENGTH = 4
 const USERNAME_MAX_LENGTH = 20
 // Non-key server payloads. Not game:usernameRequired — that copy means the field was empty.
 const GENERAL_JOIN_ERROR_KEY = "game:joinTimeout"
+const CLASS_JOIN_ERROR_KEY = "game:classJoin.error"
 const ERRORS_KEY = /^errors:[A-Za-z][A-Za-z0-9]*\.[A-Za-z][A-Za-z0-9]*$/
-// Keep class credentials indistinguishable while preserving game-state errors.
+// These confirm or deny that a name is on the class list. Game state stays specific.
 const CLASS_CREDENTIAL_KEYS = new Set([
   "errors:game.invalidCredentials",
   "errors:game.alreadyJoined",
@@ -39,6 +40,15 @@ function fieldErrorKey(value: string): string | null {
 
 function serverErrorKey(message: string): string {
   return ERRORS_KEY.test(message) ? message : GENERAL_JOIN_ERROR_KEY
+}
+
+function classServerErrorKey(
+  message: string,
+  keyExists: (key: string) => boolean,
+): string {
+  if (CLASS_CREDENTIAL_KEYS.has(message)) return CLASS_JOIN_ERROR_KEY
+  if (ERRORS_KEY.test(message) && keyExists(message)) return message
+  return GENERAL_JOIN_ERROR_KEY
 }
 
 const Username = () => {
@@ -59,9 +69,11 @@ const Username = () => {
   const [roster, setRoster] = useState<RosterEntry[]>([])
   const [selectedStudentId, setSelectedStudentId] = useState<number | null>(null)
   const [emojiPin, setEmojiPin] = useState<string[]>(["", "", "", ""])
-  const [klassError, setKlassError] = useState("")
+  const [klassErrorKey, setKlassErrorKey] = useState<string | null>(null)
 
   const { t, i18n } = useTranslation()
+  // Translate on render so a language change updates an alert that is already open.
+  const klassError = klassErrorKey ? t(klassErrorKey) : ""
 
   // Apply SUCCESS_ROOM stash from Room → Username swap (event is not replayed).
   useEffect(() => {
@@ -71,7 +83,7 @@ const Username = () => {
     setKlassen(pendingRoom.klassen)
     if (pendingRoom.klassen) {
       setRoster(pendingRoom.roster)
-      setKlassError("")
+      setKlassErrorKey(null)
     } else {
       setRequireIdentifier(pendingRoom.requireIdentifier)
     }
@@ -121,6 +133,9 @@ const Username = () => {
     if (!selectedStudent) {
       return
     }
+
+    // Drop the previous alert so the same rejection mounts a new one and is read again.
+    setKlassErrorKey(null)
 
     const style =
       AVATAR_STYLES[Math.floor(Math.random() * AVATAR_STYLES.length)]!
@@ -173,7 +188,7 @@ const Username = () => {
     if (isKlassen) {
       setRoster(rosterData)
       // Clear any previous errors when reconnecting
-      setKlassError("")
+      setKlassErrorKey(null)
     }
 
     // For free-text flow, extract requireIdentifier (backward compat)
@@ -189,13 +204,9 @@ const Username = () => {
   })
 
   useEvent(EVENTS.GAME.ERROR_MESSAGE, (message: string) => {
-    if (klassen && roster.length > 0) {
-      if (CLASS_CREDENTIAL_KEYS.has(message)) {
-        setKlassError(t("game:classJoin.error"))
-      } else {
-        const key = serverErrorKey(message)
-        setKlassError(t(i18n.exists(key) ? key : GENERAL_JOIN_ERROR_KEY))
-      }
+    if (klassen) {
+      // Name and PIN stay filled for the next attempt.
+      setKlassErrorKey(classServerErrorKey(message, (key) => i18n.exists(key)))
       return
     }
     setErrorKey(serverErrorKey(message))
@@ -212,8 +223,8 @@ const Username = () => {
     navigate({ to: "/party/$gameId", params: { gameId: payload.gameId } })
   })
 
-  // Class-mode flow
-  if (klassen && roster.length > 0) {
+  // Class mode, including an empty roster. The free-text form would hide klassError.
+  if (klassen) {
     return (
       <Card>
         <div className="space-y-4">
