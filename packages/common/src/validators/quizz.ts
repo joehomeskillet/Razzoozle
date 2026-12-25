@@ -360,6 +360,7 @@ const buildQuestionValidator = (strict: boolean) => {
         q.answers &&
         (q.type === undefined ||
           q.type === "choice" ||
+          q.type === "boolean" ||
           q.type === "multiple-select" ||
           q.type === "poll")
       ) {

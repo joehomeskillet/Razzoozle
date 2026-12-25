@@ -412,6 +412,18 @@ describe("questionValidator & quizzValidator - field paths", () => {
       },
       {
         input: {
+          question: "Boolean dup",
+          type: "boolean",
+          answers: ["Wahr", "Wahr "],
+          solutions: [0],
+          cooldown: 5,
+          time: 20,
+        },
+        expectedPath: ["answers", 1],
+        expectedMessage: "errors:quizz.duplicateAnswer",
+      },
+      {
+        input: {
           question: "Seq dup",
           type: "sequencing",
           items: [

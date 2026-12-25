@@ -524,7 +524,12 @@ fn validate_parsed_question(question: &Question, writing: bool) -> Result<(), &'
         if writing
             && matches!(
                 question.r#type,
-                None | Some(QuestionType::Choice | QuestionType::MultipleSelect | QuestionType::Poll)
+                None | Some(
+                    QuestionType::Choice
+                        | QuestionType::Boolean
+                        | QuestionType::MultipleSelect
+                        | QuestionType::Poll
+                )
             )
         {
             let mut seen = HashSet::with_capacity(answers.len());
@@ -1455,7 +1460,13 @@ mod tests {
 
     #[test]
     fn duplicate_answers_and_sequencing_labels_rejected_on_write_only() {
-        for q_type in [None, Some("choice"), Some("multiple-select"), Some("poll")] {
+        for q_type in [
+            None,
+            Some("choice"),
+            Some("boolean"),
+            Some("multiple-select"),
+            Some("poll"),
+        ] {
             let mut q = json!({
                 "question": "Pick",
                 "answers": ["Igel", " Igel "],
