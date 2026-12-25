@@ -3,7 +3,7 @@ import {
   useEvent,
   useSocket,
 } from "@razzoozle/web/features/game/contexts/socket-context"
-import { useCallback, useEffect, useMemo, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import toast from "react-hot-toast"
 import { useTranslation } from "react-i18next"
 
@@ -64,11 +64,13 @@ interface UseSchuelerManagerOptions {
   onBulkSettled?: () => void
 }
 
+const BULK_TIMEOUT_MS = 8_000
+
 export const useSchuelerManager = (
   options: UseSchuelerManagerOptions = {},
 ) => {
   const { onBulkSettled } = options
-  const { socket, isConnected } = useSocket()
+  const { socket, isConnected, reconnect } = useSocket()
   const { t } = useTranslation()
 
   const [students, setStudents] = useState<SchuelerStudent[]>([])
@@ -98,6 +100,53 @@ export const useSchuelerManager = (
   const [pendingRegenPin, setPendingRegenPin] = useState<{
     studentId: number
   } | null>(null)
+
+  const [bulkOperationLoading, setBulkOperationLoading] = useState(false)
+  const pendingBulk = useRef<{
+    reply: string
+    error: string
+    remaining: number
+    rejected: boolean
+  } | null>(null)
+
+  const startBulk = useCallback((reply: string, error: string, count = 1) => {
+    if (!isConnected || !socket.connected || pendingBulk.current || count === 0) return false
+    pendingBulk.current = { reply, error, remaining: count, rejected: false }
+    setBulkOperationLoading(true)
+    return true
+  }, [isConnected, socket])
+
+  const resetBulk = useCallback(() => {
+    pendingBulk.current = null
+    setBulkOperationLoading(false)
+  }, [])
+
+  const settleBulkReply = (reply: string, rejected = false) => {
+    const pending = pendingBulk.current
+    if (!pending || pending.reply !== reply) return
+    pending.rejected ||= rejected
+    pending.remaining -= 1
+    if (pending.remaining > 0) return
+    resetBulk()
+    if (!pending.rejected) onBulkSettled?.()
+  }
+
+  useEffect(() => {
+    socket.on("disconnect", resetBulk)
+    return () => { socket.off("disconnect", resetBulk) }
+  }, [socket, resetBulk])
+
+  useEffect(() => {
+    if (!bulkOperationLoading) return
+    const timeout = setTimeout(() => {
+      if (!pendingBulk.current) return
+      resetBulk()
+      toast.error(t("errors:connection.timeout"))
+      // Bulk replies have no request ID. Reconnect before allowing a retry.
+      reconnect()
+    }, BULK_TIMEOUT_MS)
+    return () => clearTimeout(timeout)
+  }, [bulkOperationLoading, reconnect, resetBulk, t])
 
   const filteredStudents = useMemo(() => {
     let list = students
@@ -210,7 +259,7 @@ export const useSchuelerManager = (
       )
     }
     socket.emit(EVENTS.CLASS.LIST_ALL_STUDENTS)
-    onBulkSettled?.()
+    settleBulkReply(EVENTS.CLASS.BULK_STUDENT_ACTIVE_SET)
   })
 
   useEvent(EVENTS.CLASS.BULK_STUDENT_DELETED, (data: {
@@ -228,7 +277,7 @@ export const useSchuelerManager = (
       )
     }
     socket.emit(EVENTS.CLASS.LIST_ALL_STUDENTS)
-    onBulkSettled?.()
+    settleBulkReply(EVENTS.CLASS.BULK_STUDENT_DELETED)
   })
 
   // Bulk class-assign ack (WP-F2d): toast succeeded; skip "skipped" (already_member)
@@ -249,7 +298,7 @@ export const useSchuelerManager = (
       )
     }
     socket.emit(EVENTS.CLASS.LIST_ALL_STUDENTS)
-    onBulkSettled?.()
+    settleBulkReply(EVENTS.CLASS.BULK_STUDENT_ASSIGNED)
   })
 
   useEvent(EVENTS.CLASS.BULK_STUDENT_REMOVED, (data: {
@@ -267,7 +316,7 @@ export const useSchuelerManager = (
       )
     }
     socket.emit(EVENTS.CLASS.LIST_ALL_STUDENTS)
-    onBulkSettled?.()
+    settleBulkReply(EVENTS.CLASS.BULK_STUDENT_REMOVED)
   })
 
   useEvent(
@@ -345,6 +394,16 @@ export const useSchuelerManager = (
 
   useEvent(EVENTS.CLASS.ERROR, (message: string) => {
     toast.error(t(message))
+    const pending = pendingBulk.current
+    if (!pending) return
+    const isClassMembershipAction = pending.reply === EVENTS.CLASS.BULK_STUDENT_ASSIGNED ||
+      pending.reply === EVENTS.CLASS.BULK_STUDENT_REMOVED
+    if (message === pending.error || message === "errors:class.bulkEmpty" ||
+      message === "errors:class.bulkTooMany" ||
+      (isClassMembershipAction && message === "errors:class.invalidClassId")) {
+      settleBulkReply(pending.reply, true)
+      socket.emit(EVENTS.CLASS.LIST_ALL_STUDENTS)
+    }
   })
 
   // Initial loads — gated on isConnected (namespace-connected + authed), never
@@ -428,38 +487,42 @@ export const useSchuelerManager = (
 
   const handleBulkSetStudentActive = useCallback(
     (ids: number[], active: boolean): void => {
+      if (!startBulk(EVENTS.CLASS.BULK_STUDENT_ACTIVE_SET, "errors:class.updateStudentFailed")) return
       socket.emit(EVENTS.CLASS.BULK_SET_STUDENT_ACTIVE, {
         studentIds: ids,
         active,
       })
     },
-    [socket],
+    [socket, startBulk],
   )
 
   const handleBulkDeleteStudents = useCallback(
     (ids: number[]): void => {
+      if (!startBulk(EVENTS.CLASS.BULK_STUDENT_DELETED, "errors:class.removeStudentFailed")) return
       socket.emit(EVENTS.CLASS.BULK_DELETE_STUDENT, { studentIds: ids })
     },
-    [socket],
+    [socket, startBulk],
   )
 
   // WP-F2d: one emit per classId (server contract is single classId per call).
   const handleBulkAssignStudents = useCallback(
     (studentIds: number[], classIds: number[]): void => {
+      if (!startBulk(EVENTS.CLASS.BULK_STUDENT_ASSIGNED, "errors:class.moveStudentFailed", classIds.length)) return
       for (const classId of classIds) {
         socket.emit(EVENTS.CLASS.BULK_ASSIGN_STUDENT, { studentIds, classId })
       }
     },
-    [socket],
+    [socket, startBulk],
   )
 
   const handleBulkRemoveStudents = useCallback(
     (studentIds: number[], classIds: number[]): void => {
+      if (!startBulk(EVENTS.CLASS.BULK_STUDENT_REMOVED, "errors:class.removeFromClassFailed", classIds.length)) return
       for (const classId of classIds) {
         socket.emit(EVENTS.CLASS.BULK_REMOVE_STUDENT, { studentIds, classId })
       }
     },
-    [socket],
+    [socket, startBulk],
   )
 
   const clearPinView = useCallback(() => {
@@ -490,6 +553,8 @@ export const useSchuelerManager = (
     handleRemoveFromClass,
     handleAddToClass,
     handleSetStudentActive,
+    bulkOperationLoading,
+    bulkActionsDisabled: bulkOperationLoading || !isConnected,
     handleBulkSetStudentActive,
     handleBulkDeleteStudents,
     handleBulkAssignStudents,

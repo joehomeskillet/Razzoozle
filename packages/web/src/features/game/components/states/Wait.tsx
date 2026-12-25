@@ -1,6 +1,6 @@
 import { EVENTS, TEAMS } from "@razzoozle/common/constants"
 import type { Team } from "@razzoozle/common/constants"
-import type { Player } from "@razzoozle/common/types/game"
+import type { LeaderboardPlayer } from "@razzoozle/common/types/game/socket"
 import type { PlayerStatusDataMap } from "@razzoozle/common/types/game/status"
 import Button from "@razzoozle/web/components/Button"
 import Loader from "@razzoozle/web/components/Loader"
@@ -24,11 +24,11 @@ interface Props {
 
 const Wait = ({ data: { text, teamMode } }: Props) => {
   const { t } = useTranslation()
-  const { socket, clientId } = useSocket()
+  const { socket } = useSocket()
   const reveal = useReveal()
   const [showPicker, setShowPicker] = useState(true)
   const [selectedTeam, setSelectedTeam] = useState<Team | null>(null)
-  const [roster, setRoster] = useState<Player[]>([])
+  const [roster, setRoster] = useState<LeaderboardPlayer[]>([])
 
   // Continuous avatar reconciliation: the server-broadcast roster
   // (UPDATE_LEADERBOARD) is the single source of truth for every player's
@@ -36,16 +36,16 @@ const Wait = ({ data: { text, teamMode } }: Props) => {
   // join, then picker/upload), so it can drift from what the server actually
   // stored + re-broadcast to the lobby roster — e.g. an uploaded image the
   // server transcoded to a /media URL, or a random avatar that lost a race. On
-  // each roster update we locate our OWN record by the durable clientId and, if
+  // each roster update we locate our OWN record by this connection's socket ID and, if
   // the authoritative avatar differs from the local one, re-sync the store so
   // the player's own screen (picker preview) always matches the lobby. Keyed on
   // the existing socket event — no polling. Cheap: a single find + equality
   // check per broadcast; only writes the store on an actual drift.
   // Also keeps a local roster copy for the team-imbalance badge (WP #952).
   const reconcileAvatar = useCallback(
-    ({ leaderboard }: { leaderboard: Player[] }) => {
+    ({ leaderboard }: { leaderboard: LeaderboardPlayer[] }) => {
       setRoster(leaderboard)
-      const own = leaderboard.find((p) => p.clientId === clientId)
+      const own = leaderboard.find((p) => p.id === socket.id)
 
       if (!own) {
         return
@@ -57,7 +57,7 @@ const Wait = ({ data: { text, teamMode } }: Props) => {
         store.setAvatar(own.avatar)
       }
     },
-    [clientId],
+    [socket],
   )
 
   useEvent(EVENTS.PLAYER.UPDATE_LEADERBOARD, reconcileAvatar)
