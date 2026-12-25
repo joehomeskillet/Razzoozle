@@ -1166,16 +1166,20 @@ async fn colliding_invite_codes_never_replace_another_game() {
 }
 
 #[tokio::test]
-#[ignore = "requires the migrated R4 disposable PostgreSQL database"]
+#[ignore = "requires a migrated disposable PostgreSQL database"]
 async fn finished_result_retries_after_removal_and_restart_without_duplicates() {
     let _guard = ConfigPathGuard::acquire().unwrap();
     let options: sqlx::postgres::PgConnectOptions = std::env::var("DATABASE_URL")
-        .expect("R4 disposable DATABASE_URL required")
+        .expect("disposable DATABASE_URL required")
         .parse()
         .unwrap();
-    assert_eq!(options.get_host(), "127.0.0.1");
-    assert_eq!(options.get_port(), 55439);
-    assert_eq!(options.get_database(), Some("rzz_r4"));
+    assert!(
+        matches!(options.get_host(), "127.0.0.1" | "localhost")
+            && options
+                .get_database()
+                .is_some_and(|name| name == "testdb" || name.starts_with("rzz_")),
+        "use a local disposable database named testdb or rzz_*"
+    );
     let pool = sqlx::postgres::PgPoolOptions::new()
         .connect_with(options.clone())
         .await

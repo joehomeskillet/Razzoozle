@@ -20,46 +20,57 @@
 
 set -euo pipefail
 
-# Unique prefix to avoid collisions if multiple tests run simultaneously
-HARNESS_ID="razzoozle-test-$(date +%s)-$$"
-CONTAINER_NAME="${HARNESS_ID}-db"
+CONTAINER_ID=""  # Set by setup_test_db only once Docker has created our container
 POSTGRES_USER="testuser"
 POSTGRES_PASSWORD="testpass"
 POSTGRES_DB="testdb"
-POSTGRES_PORT="54321"  # Avoid 5432 (prod) and any local dev instance
+POSTGRES_PORT=""  # Free port assigned by Docker in setup_test_db (parallel runs must not collide)
 
 # Will be exported by setup_test_db
 TEST_DATABASE_URL=""
 
 # Cleanup function to be called on exit (or manually)
 cleanup_test_db() {
-  if [[ -n "${CONTAINER_NAME:-}" ]]; then
-    printf '[harness] cleaning up container: %s\n' "$CONTAINER_NAME" >&2
-    docker rm -f "$CONTAINER_NAME" 2>/dev/null || true
+  if [[ -n "$CONTAINER_ID" ]]; then
+    printf '[harness] cleaning up container: %s\n' "$CONTAINER_ID" >&2
+    docker rm -f "$CONTAINER_ID" >/dev/null 2>&1 || true
+    CONTAINER_ID=""
   fi
 }
 
 # Start an ephemeral PostgreSQL container
 # Does NOT set a trap; caller is responsible for cleanup
 setup_test_db() {
-  printf '[harness] starting PostgreSQL container: %s\n' "$CONTAINER_NAME" >&2
+  # BASHPID distinguishes subshells and the suffix distinguishes starts in one shell.
+  local suffix container_name container_id
+  suffix="$(mktemp -u XXXXXXXXXX)" || exit 1
+  container_name="razzoozle-test-${BASHPID}-${suffix}-db"
+  printf '[harness] starting PostgreSQL container: %s\n' "$container_name" >&2
 
-  docker run \
+  # Explicit exit: callers may run this in an `if`, where errexit is off.
+  container_id="$(docker run \
     --rm \
-    --name "$CONTAINER_NAME" \
+    --name "$container_name" \
     --detach \
     -e POSTGRES_USER="$POSTGRES_USER" \
     -e POSTGRES_PASSWORD="$POSTGRES_PASSWORD" \
     -e POSTGRES_DB="$POSTGRES_DB" \
     -e PGDATA=/var/lib/postgresql/data/pgdata \
-    -p "127.0.0.1:${POSTGRES_PORT}:5432" \
-    postgres:16.4-alpine \
-    >/dev/null
+    -p "127.0.0.1::5432" \
+    postgres:16.4-alpine)" || exit 1
+  CONTAINER_ID="$container_id"
+
+  POSTGRES_PORT="$(docker port "$CONTAINER_ID" 5432/tcp)" || exit 1
+  POSTGRES_PORT="${POSTGRES_PORT##*:}"
+  if [[ -z "$POSTGRES_PORT" ]]; then
+    printf 'Error: Docker assigned no host port to the PostgreSQL container\n' >&2
+    exit 1
+  fi
 
   printf '[harness] waiting for PostgreSQL to be ready...\n' >&2
   local retries=30
   while ((retries > 0)); do
-    if docker exec "$CONTAINER_NAME" pg_isready -h 127.0.0.1 -p 5432 -U "$POSTGRES_USER" -d "$POSTGRES_DB" >/dev/null 2>&1; then
+    if docker exec "$CONTAINER_ID" pg_isready -h 127.0.0.1 -p 5432 -U "$POSTGRES_USER" -d "$POSTGRES_DB" >/dev/null 2>&1; then
       printf '[harness] PostgreSQL is ready\n' >&2
       break
     fi
@@ -76,7 +87,7 @@ setup_test_db() {
   TEST_DATABASE_URL="postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@127.0.0.1:${POSTGRES_PORT}/${POSTGRES_DB}"
   export TEST_DATABASE_URL
 
-  printf '[harness] PostgreSQL ready: %s\n' "$TEST_DATABASE_URL" >&2
+  printf '[harness] PostgreSQL ready on port %s\n' "$POSTGRES_PORT" >&2
 }
 
 # Run a command with test DB setup/teardown (sets trap internally)
