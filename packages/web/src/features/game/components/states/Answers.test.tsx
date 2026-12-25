@@ -1,5 +1,10 @@
+import { once } from "node:events"
+import { createServer } from "node:http"
+import { createRequire } from "node:module"
+import type { AddressInfo } from "node:net"
 import { act, type ComponentType, type ReactNode, useEffect, useLayoutEffect } from "react"
 import { createRoot, type Root } from "react-dom/client"
+import { io, type Socket } from "socket.io-client"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { EVENTS } from "@razzoozle/common/constants"
 import { GameAudienceContext } from "../../audience"
@@ -28,7 +33,7 @@ vi.mock("@razzoozle/web/features/game/contexts/socket-context", () => ({
       return () => void listeners.delete(handler)
     }, [event, handler])
   },
-  useSocket: () => ({ socket: connection.socket, isConnected: connection.isConnected }),
+  useSocket: () => ({ socket: connection.live ?? connection.socket, isConnected: connection.isConnected }),
 }))
 
 // The player page around the answer screen: only its shell is replaced.
@@ -75,6 +80,7 @@ vi.mock("react-hot-toast", () => ({ default: { error: toastError } }))
 const toastError = vi.hoisted(() => vi.fn())
 const socketEmit = vi.hoisted(() => vi.fn())
 const connection = vi.hoisted(() => ({
+  live: undefined as Socket | undefined,
   isConnected: true,
   socket: { emit: socketEmit, connected: true, id: "socket-1" },
 }))
@@ -377,7 +383,7 @@ function createTestDom(): { doc: DomDoc; container: DomNode } {
 
   function matchesSelector(element: DomNode, selector: string): boolean {
     if (element.nodeType !== 1) return false
-    if (selector === "button") return element.tagName === "BUTTON"
+    if (selector === "button" || selector === "p") return element.tagName === selector.toUpperCase()
     if (selector.startsWith("[") && selector.endsWith("]")) {
       const inner = selector.slice(1, -1)
       const eq = inner.indexOf("=")
@@ -685,6 +691,10 @@ it("confirms the saved answer on the waiting screen that replaces the question",
   receive(...waiting)
   expect(container.querySelectorAll('[data-testid="answer-btn-1"]')).toEqual([])
   expect(saved(container)).toEqual([])
+  expect(container.querySelectorAll('[role="status"]')[0]!.textContent).toBe(
+    "game:sending. game:waitingForAnswers",
+  )
+  expect(container.querySelectorAll("p").map((p) => p.textContent)).toContain("game:sending")
 
   receive(...verdict("ok"))
   expect(saved(container)).toEqual(["game:hud.answerSaved"])
@@ -696,6 +706,69 @@ it("confirms the saved answer on the waiting screen that replaces the question",
   expect(saved(container)).toEqual([])
   receive(...waiting)
   expect(saved(container)).toEqual([])
+  expect(container.textContent).not.toContain("game:sending")
+})
+
+it("keeps the next question open when a positive ACK arrives after the change", () => {
+  const container = renderPage()
+  act(() => byTestId(container, "answer-btn-1").click())
+  receive(...waiting)
+  openNextQuestion()
+  receive(...verdict("ok"))
+
+  expect(saved(container)).toEqual([])
+  expect(byTestId(container, "answer-btn-0").disabled).toBe(false)
+  act(() => byTestId(container, "answer-btn-0").click())
+  expect(sentAnswers()).toEqual([lostAnswer, { answerKey: 0, questionIndex: 3 }])
+  receive(...verdict("ok", 1))
+  expect(answerStatus(container)).toBe("game:hud.answerSaved")
+})
+
+it.each(["closed", "expired"])("sends one answer over Socket.IO when the transport has %s at tap time", async (loss) => {
+  const requireCommon = createRequire(new URL("../../../../../../common/package.json", import.meta.url))
+  const { Server } = requireCommon("socket.io")
+  const http = createServer()
+  const server = new Server(http)
+  const answers: unknown[] = []
+  server.on("connection", (peer: { on: (event: string, handler: (value: unknown) => void) => void }) => {
+    peer.on(EVENTS.PLAYER.SELECTED_ANSWER, (message) => answers.push(message))
+    peer.on("test:done", (ack) => (ack as () => void)())
+  })
+  http.listen(0, "127.0.0.1")
+  await once(http, "listening")
+  const { port } = http.address() as AddressInfo
+  const client = io(`http://127.0.0.1:${port}`, { transports: ["websocket"], reconnection: false })
+  try {
+    await vi.waitFor(() => expect(client.connected).toBe(true), 4000)
+    connection.live = client
+    const container = renderPage()
+    // React still shows enabled tiles. Socket.IO would buffer the tap.
+    const tap = () => act(() => byTestId(container, "answer-btn-1").click())
+    if (loss === "closed") {
+      client.io.engine.transport.close()
+      expect(client.connected).toBe(false)
+      tap()
+    } else {
+      // After sleep the ping deadline has passed but the timer has not fired.
+      const clock = vi.spyOn(Date, "now").mockReturnValue(Date.now() + 60_000)
+      try {
+        tap()
+      } finally {
+        clock.mockRestore()
+      }
+      await vi.waitFor(() => expect(client.connected).toBe(false), 4000)
+    }
+    expect(client.sendBuffer).toHaveLength(0)
+    client.connect()
+    await vi.waitFor(() => expect(client.connected).toBe(true), 4000)
+    receive(...stateReply(false))
+    await client.timeout(3000).emitWithAck("test:done")
+    expect(answers).toEqual([expect.objectContaining({ data: expect.objectContaining(lostAnswer) })])
+  } finally {
+    connection.live = undefined
+    client.disconnect()
+    await server.close()
+  }
 })
 
 it("sends an answer lost with the connection again, once, while the question is open", () => {
@@ -754,17 +827,27 @@ it("does not call a skipped question saved after a reload", () => {
   expect(answerStatus(container)).toBe("")
 })
 
-it.each([
-  ["the question is closed", { name: "WAIT" }],
-  ["the next question is open", { current: 4 }],
-])("tells the player that the lost answer is too late when %s", (_title, state) => {
+it("tells the player that the lost answer is too late when the question is closed", () => {
   const container = tapLosingConnection()
+  const state = { name: "WAIT" }
   receiveAll(stateReply(false, state), stateReply(false, state))
 
   expect(sentAnswers()).toHaveLength(1)
   expect(toastError).toHaveBeenCalledExactlyOnceWith("errors:game.answerTooLate")
   expect(saved(container)).toEqual([])
   expect(container.textContent).not.toContain("game:sending")
+})
+
+it("gets the verdict on the previous question after reconnect without locking the new one", () => {
+  const container = tapLosingConnection()
+  const next = stateReply(false, { current: 4 })
+  const [tap] = sentMessages()
+  receiveAll(next, next)
+  expect(sentMessages()).toEqual([tap, tap])
+  receive(...verdict("ok"))
+  expect(toastError).not.toHaveBeenCalled()
+  expect(answerStatus(container)).toBe("")
+  expect(byTestId(container, "answer-btn-1").disabled).toBe(false)
 })
 
 it("stays quiet when the lost connection hid the result of a counted answer", () => {
@@ -790,11 +873,22 @@ it("lets the player answer again after another tab had the game", () => {
   act(() => byTestId(container, "answer-btn-1").click())
   receive(EVENTS.GAME.RESET, "errors:game.openedInOtherTab")
   act(() => byTestId(container, "play-here").click())
+  expect(socketEmit).toHaveBeenCalledWith(EVENTS.PLAYER.RECONNECT, expect.objectContaining({ automatic: false }))
   receive(...stateReply(false))
 
   expect(byTestId(container, "answer-btn-1").disabled).toBe(false)
   expect(answerStatus(container)).toBe("")
   expect(sentAnswers()).toHaveLength(1)
+})
+
+it("resumes after RESET followed by a successful reconnect in the same tab", () => {
+  const container = renderPage()
+  receive("connect", undefined)
+  expect(socketEmit).toHaveBeenCalledWith(EVENTS.PLAYER.RECONNECT, expect.objectContaining({ automatic: true }))
+  receive(EVENTS.GAME.RESET, "errors:game.openedInOtherTab")
+  receive(...stateReply(false))
+  expect(container.querySelectorAll('[data-testid="play-here"]')).toEqual([])
+  expect(byTestId(container, "answer-btn-1").disabled).toBe(false)
 })
 
 it("starts a replayed question with the answers given so far", () => {

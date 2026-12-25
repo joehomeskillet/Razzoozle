@@ -9,7 +9,6 @@ import {
   useEvent,
   useSocket,
 } from "@razzoozle/web/features/game/contexts/socket-context"
-import { useAnswerStore } from "@razzoozle/web/features/game/stores/answer"
 import { usePlayerStore } from "@razzoozle/web/features/game/stores/player"
 import { useReveal } from "@razzoozle/web/features/game/animation/presets"
 import { isTeamsUnbalanced } from "@razzoozle/web/features/game/utils/teamBalance"
@@ -21,9 +20,10 @@ import { useTranslation } from "react-i18next"
 
 interface Props {
   data: PlayerStatusDataMap["WAIT"]
+  waitAnswer?: "game:sending" | "game:hud.answerSaved"
 }
 
-const Wait = ({ data: { text, teamMode } }: Props) => {
+const Wait = ({ data: { text, teamMode }, waitAnswer }: Props) => {
   const { t } = useTranslation()
   const { socket } = useSocket()
   const reveal = useReveal()
@@ -66,9 +66,6 @@ const Wait = ({ data: { text, teamMode } }: Props) => {
   // Only the lobby wait (pre-game) lets the player pick an avatar; the same WAIT
   // state is reused between questions where the picker would be out of place.
   const isLobby = text === "game:waitingForPlayers"
-  // The same text also closes a question for players who did not answer it.
-  const gameId = usePlayerStore((s) => s.gameId)
-  const answerSaved = useAnswerStore((s) => s.answerSaved && s.gameId === gameId)
   const teamsUnbalanced =
     isLobby && Boolean(teamMode) && isTeamsUnbalanced(roster)
 
@@ -205,12 +202,12 @@ const Wait = ({ data: { text, teamMode } }: Props) => {
           {t(text)}
         </h2>
         {/* Announced by the live region of the page. */}
-        {answerSaved && text === "game:waitingForAnswers" && (
+        {waitAnswer && (
           <p
-            data-testid="answer-submitted"
-            className="rounded-full border border-[var(--border-hairline)] bg-white px-4 py-2 text-sm font-bold text-[color:var(--color-field-ink)] shadow-sm"
+            data-testid={waitAnswer === "game:hud.answerSaved" ? "answer-submitted" : undefined}
+            className="rounded-full border border-hairline bg-white px-4 py-2 text-sm font-bold text-field-ink shadow-sm"
           >
-            {t("game:hud.answerSaved")}
+            {t(waitAnswer)}
           </p>
         )}
       </div>

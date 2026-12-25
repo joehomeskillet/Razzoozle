@@ -22,6 +22,7 @@ import { MicroLessonViewer } from "@razzoozle/web/features/game/components/answe
 
 import AnswersHud from "@razzoozle/web/features/game/components/states/AnswersHud"
 import {
+  type SocketContextValue,
   useEvent,
   useSocket,
 } from "@razzoozle/web/features/game/contexts/socket-context"
@@ -46,6 +47,16 @@ interface Props {
 
 // Matches the UTF-8 byte limit in rust/server/src/socket/player/answer.rs.
 const MAX_ANSWER_TEXT_BYTES = 400
+
+// The page retries after SUCCESS_RECONNECT. Socket.IO would flush a buffered
+// answer before that, even before the server has restored this player's socket.
+export function sendPendingAnswer(socket: SocketContextValue["socket"], { message, sentAt }: PendingAnswer) {
+  useAnswerStore.getState().setPendingAnswer({ message, socketId: socket.id, sentAt })
+  if (!socket.connected) return
+  socket.emit(EVENTS.PLAYER.SELECTED_ANSWER, message)
+  // A ping timeout can be detected inside emit, before "disconnect".
+  if (socket.sendBuffer?.at(-1)?.data[1] === message) socket.sendBuffer.pop()
+}
 
 const Answers = ({ data }: Props) => {
   const username = usePlayerStore((state) => state.player?.username)
@@ -117,7 +128,6 @@ const AnswerQuestion = ({
         message.data.questionIndex === answerContext.questionIndex,
     ),
   )
-  const setPendingAnswer = useAnswerStore((s) => s.setPendingAnswer)
   const takePendingAnswer = useAnswerStore((s) => s.takePendingAnswer)
   const setSubmissionScope = useAnswerStore((s) => s.setSubmissionScope)
   const setSubmittedChunks = useAnswerStore((s) => s.setSubmittedChunks)
@@ -220,12 +230,10 @@ const AnswerQuestion = ({
   // The id ties the server's verdict to this answer.
   const sendAnswer = ({ gameId, data }: PendingAnswer["message"]) => {
     const message = { gameId, data: { ...data, clientMessageId: uuid() } }
-    setPendingAnswer({
+    sendPendingAnswer(socket, {
       message,
-      socketId: socket.id,
       sentAt: lowLatency ? monoNow() : undefined,
     })
-    socket.emit(EVENTS.PLAYER.SELECTED_ANSWER, message)
   }
 
   const sfxPop = useSfx(useSoundUrl("answersSound"), 0.1)

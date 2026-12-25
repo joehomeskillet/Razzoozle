@@ -426,6 +426,21 @@ pub(super) fn register_reconnect(socket: &SocketRef, ctx: HandlerCtx) {
                                 }
                             }
 
+                            // An automatic retry may already be in flight when another
+                            // tab takes over. Only an explicit request can displace it.
+                            let other_tab = pos_opt
+                                .filter(|&pos| game.players[pos].id != socket_id)
+                                .and_then(|pos| game.players[pos].id.parse().ok())
+                                .and_then(|sid| io_handle.get_socket(sid));
+                            if other_tab.is_some()
+                                && payload.get("automatic").and_then(|v| v.as_bool()) == Some(true)
+                            {
+                                socket
+                                    .emit(constants::game::RESET, "errors:game.openedInOtherTab")
+                                    .ok();
+                                return;
+                            }
+
                             pos_opt.map(|pos| {
                                 let old_socket_id = game.players[pos].id.clone();
                                 let manager_socket_id = game.manager_socket_id.clone();
@@ -459,6 +474,7 @@ pub(super) fn register_reconnect(socket: &SocketRef, ctx: HandlerCtx) {
 
                                 (
                                     old_socket_id,
+                                    other_tab,
                                     manager_socket_id,
                                     player_client_id,
                                     is_return,
@@ -468,6 +484,7 @@ pub(super) fn register_reconnect(socket: &SocketRef, ctx: HandlerCtx) {
 
                         if let Some((
                             old_socket_id,
+                            other_tab,
                             manager_socket_id,
                             player_client_id,
                             is_return,
@@ -483,20 +500,11 @@ pub(super) fn register_reconnect(socket: &SocketRef, ctx: HandlerCtx) {
 
                             // Still connected: the game was opened in a second tab. Personal
                             // results no longer reach the old one, so it must step aside.
-                            if old_socket_id != socket_id {
-                                let old_socket = old_socket_id
-                                    .parse()
-                                    .ok()
-                                    .and_then(|sid| io_handle.get_socket(sid));
-                                if let Some(old_socket) = old_socket {
-                                    old_socket.leave(game_id.clone());
-                                    old_socket
-                                        .emit(
-                                            constants::game::RESET,
-                                            "errors:game.openedInOtherTab",
-                                        )
-                                        .ok();
-                                }
+                            if let Some(old_socket) = other_tab {
+                                old_socket.leave(game_id.clone());
+                                old_socket
+                                    .emit(constants::game::RESET, "errors:game.openedInOtherTab")
+                                    .ok();
                             }
 
                             // The game may have moved on since the lock above, so the
@@ -820,6 +828,25 @@ mod tests {
                 ]
             );
             clients[playing].poll_events().await;
+
+            // The other tab's automatic request was already on its way.
+            clients[idle]
+                .emit(
+                    constants::player::RECONNECT,
+                    serde_json::json!({ "gameId": game_id, "playerToken": token, "automatic": true }),
+                )
+                .await;
+            let events = clients[idle].poll_events().await;
+            assert!(
+                events.iter().any(|(event, message)| {
+                    event == constants::game::RESET && message == "errors:game.openedInOtherTab"
+                }),
+                "{events:?}"
+            );
+            assert_eq!(
+                game_ref.lock().unwrap().players[0].id,
+                sockets[playing].id.to_string()
+            );
         }
 
         // The first tab has the game back.

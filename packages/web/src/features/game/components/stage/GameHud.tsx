@@ -68,7 +68,7 @@ export function GameHud({
         aria-live="polite"
         data-testid={submitted ? submittedTestId : undefined}
         className={submitted || sending
-          ? "flex basis-full items-center justify-center rounded-full bg-white sm:basis-auto px-4 py-2 text-sm font-bold text-[color:var(--color-field-ink)] border border-[var(--border-hairline)] shadow-sm"
+          ? "flex basis-full items-center justify-center rounded-full bg-white sm:basis-auto px-4 py-2 text-sm font-bold text-field-ink border border-hairline shadow-sm"
           : "sr-only"}
       >
         {submitted ? t("game:hud.answerSaved") : sending ? t("game:sending") : ""}

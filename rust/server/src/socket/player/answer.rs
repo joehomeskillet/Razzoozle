@@ -121,6 +121,23 @@ fn send_answer_wait(socket: &SocketRef, game: &crate::state::Game, question_inde
     }
 }
 
+// Reveal keeps one row per player, including those who did not answer.
+// The history identifies players by name, so never guess between namesakes.
+fn revealed_answer<'a>(
+    game: &'a crate::state::Game,
+    index: usize,
+    client_id: &str,
+) -> Option<&'a razzoozle_protocol::results_display::PlayerAnswerRecord> {
+    let round = game.engine.questions_history.get(index)?;
+    let player = game.players.iter().find(|p| p.client_id == client_id)?;
+    let mut rows = round
+        .player_answers
+        .iter()
+        .filter(|row| row.player_name == player.username);
+    let row = rows.next()?;
+    (row.response_ms.is_some() && rows.next().is_none()).then_some(row)
+}
+
 pub(super) fn register_selected_answer(socket: &SocketRef, ctx: HandlerCtx) {
     socket.on(constants::player::SELECTED_ANSWER, {
         let registry = ctx.registry.clone();
@@ -247,7 +264,18 @@ pub(super) fn register_selected_answer(socket: &SocketRef, ctx: HandlerCtx) {
                             // question is already open. No error event: the client would
                             // take it as the verdict on the question it shows by now.
                             let open_question = game.engine.current_question_index;
-                            if question_index_opt.is_some_and(|index| index != open_question as u64) {
+                            if let Some(index) = question_index_opt.filter(|&index| index != open_question as u64) {
+                                // Recover only the ACK. WAIT would close the new question.
+                                if client_message_id.is_some() && index < open_question as u64
+                                    && revealed_answer(&game, index as usize, &client_id).is_some_and(|row| {
+                                        row.answer_id == answer_key_opt
+                                            && row.answer_ids == answer_keys_opt
+                                            && row.answer_text.as_deref() == answer_text_opt
+                                    })
+                                {
+                                    send_answer_ack(&socket, AnswerAckReason::Ok, server_now_ms, client_message_id);
+                                    return;
+                                }
                                 drop(game);
                                 tracing::warn!(
                                     "answer dropped: question {:?} is not open, {} is (game={}, client_id={})",
@@ -1062,6 +1090,21 @@ mod tests {
             }),
             "{events:?}"
         );
+        assert!(game_ref.lock().unwrap().engine.current_answers.is_empty());
+
+        // The receipt was lost and the next question is already open.
+        {
+            let mut game = game_ref.lock().unwrap();
+            game.engine.leaderboard_view().unwrap();
+            game.engine.next_or_finish().unwrap();
+            game.engine.open_answers().unwrap();
+            game.deadline_instant = Some(tokio::time::Instant::now() + Duration::from_secs(60));
+        }
+        let events = send(1).await;
+        assert!(is_confirmed(&events), "next question: {events:?}");
+        assert!(!is_waiting(&events));
+        let events = send(2).await;
+        assert!(!is_confirmed(&events), "different answer: {events:?}");
         assert!(game_ref.lock().unwrap().engine.current_answers.is_empty());
         server.abort();
     }

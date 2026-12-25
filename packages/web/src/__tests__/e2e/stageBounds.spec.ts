@@ -768,7 +768,7 @@ for (const [index, viewport] of PLAYER_VIEWPORTS.entries()) {
   })
 }
 
-for (const viewport of [{ width: 320, height: 568 }, { width: 360, height: 640 }, PHONE]) {
+for (const viewport of [{ width: 320, height: 568 }, { width: 360, height: 640 }, ...PLAYER_VIEWPORTS]) {
   const size = `${viewport.width}x${viewport.height}`
 
   test(`player answer status is fully on screen at ${size}`, async ({ page }) => {
@@ -785,6 +785,9 @@ for (const viewport of [{ width: 320, height: 568 }, { width: 360, height: 640 }
     // What the server sends for a counted answer, in this order.
     const [answer] = await sent(page, EVENTS.PLAYER.SELECTED_ANSWER) as { data: { clientMessageId: string } }[]
     await receive(page, EVENTS.GAME.STATUS, { name: "WAIT", data: { text: "game:waitingForAnswers" } })
+    const waiting = page.locator("p").filter({ hasText: deGame.sending })
+    await expect(waiting).toBeVisible()
+    expect(await hiddenEdges(waiting)).toEqual([])
     await receive(page, EVENTS.PLAYER.ANSWER_ACK, {
       accepted: true, reason: "ok", serverReceivedAtMs: 1, clientMessageId: answer!.data.clientMessageId,
     })
