@@ -20,20 +20,20 @@ import type { Question } from "@razzoozle/common/types/game"
 describe("buildTypePatch — Characterization Matrix", () => {
   /**
    * BOOLEAN: solutions filter branch
-   * Branch 1: filter result non-empty (keep filtered)
+   * Branch 1: filter result non-empty (keep the first one)
    * Branch 2: filter result empty (default to [0])
    */
   describe("boolean type transitions", () => {
-    it("boolean: solutions < 2 preserved when filter non-empty", () => {
+    it("boolean: keeps one solution < 2 when filter non-empty", () => {
       const current = {
         type: "choice" as const,
-        solutions: [0, 1, 5, 10], // Only 0, 1 pass filter
+        solutions: [5, 1, 0, 10], // Only 1, 0 pass filter
       }
       const patch = buildTypePatch(current, "boolean")
 
       expect(patch.type).toBe("boolean")
       expect(patch.answers).toEqual(["Wahr", "Falsch"])
-      expect(patch.solutions).toEqual([0, 1])
+      expect(patch.solutions).toEqual([1])
       expect(patch.min).toBeUndefined()
       expect(patch.max).toBeUndefined()
       expect(patch.correct).toBeUndefined()
@@ -236,7 +236,7 @@ describe("buildTypePatch — Characterization Matrix", () => {
       expect(patch.solutions).toEqual([0, 2])
     })
 
-    it("multiple-select: defaults answers/solutions when < 2", () => {
+    it("multiple-select: defaults answers when < 2 and adds no solution", () => {
       const current = {
         type: "choice" as const,
         answers: ["A"],
@@ -246,7 +246,7 @@ describe("buildTypePatch — Characterization Matrix", () => {
 
       expect(patch.type).toBe("multiple-select")
       expect(patch.answers).toEqual(["", ""])
-      expect(patch.solutions).toEqual([0, 1])
+      expect(patch.solutions).toEqual([0])
     })
   })
 
@@ -426,17 +426,17 @@ describe("buildTypePatch — Characterization Matrix", () => {
   })
 
   describe("choice type transitions (default fallback)", () => {
-    it("choice: preserves answers and solutions when present", () => {
+    it("choice: preserves answers and one valid solution when present", () => {
       const current = {
         type: "poll" as const,
         answers: ["Yes", "No"],
-        solutions: [0, 2],
+        solutions: [2, 1],
       }
       const patch = buildTypePatch(current, "choice")
 
       expect(patch.type).toBe("choice")
       expect(patch.answers).toEqual(["Yes", "No"])
-      expect(patch.solutions).toEqual([0, 2])
+      expect(patch.solutions).toEqual([1])
     })
 
     it("choice: defaults to ['', ''] and [0] when missing", () => {

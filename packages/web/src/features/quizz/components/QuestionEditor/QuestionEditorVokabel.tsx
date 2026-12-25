@@ -1,33 +1,34 @@
 import type { Question } from "@razzoozle/common/types/game"
 import { useQuizzEditor } from "@razzoozle/web/features/quizz/contexts/quizz-editor-context"
-import { useTranslation } from "react-i18next"
+import type { VokabelDraft } from "@razzoozle/web/features/quizz/questionTypeTransition"
 import { useState } from "react"
+import { useTranslation } from "react-i18next"
 import { X, Plus } from "lucide-react"
 import clsx from "clsx"
 
-interface VokabelRow {
-  word: string
-  translation: string
+const EMPTY_DRAFT: VokabelDraft = {
+  rows: [{ word: "", translation: "" }],
+  direction: "word-to-translation",
 }
-
-export type VokabelDirection = "word-to-translation" | "translation-to-word"
 
 /**
  * Build the type-answer questions that replace one vocabulary list.
  * Neighbours stay untouched because the caller swaps this id in one update.
+ * The list has one medium at most; it goes to the first question.
  */
 export function planVokabelReplacement(
   id: string,
-  rows: VokabelRow[],
-  direction: VokabelDirection,
-  timings: { cooldown: number; time: number },
-): { id: string; questions: Question[] } | null {
+  rows: VokabelDraft["rows"],
+  direction: VokabelDraft["direction"],
+  settings: Pick<Question, "cooldown" | "time" | "bonus" | "practice" | "media">,
+): { id: string; questions: Question[] } | { incompleteRow: number } | null {
   const questions: Question[] = []
 
-  for (const row of rows) {
+  for (const [index, row] of rows.entries()) {
     const word = row.word.trim()
     const translation = row.translation.trim()
-    if (!word || !translation) continue
+    if (!word && !translation) continue
+    if (!word || !translation) return { incompleteRow: index + 1 }
     const prompt = direction === "word-to-translation" ? word : translation
     const answer = direction === "word-to-translation" ? translation : word
     questions.push({
@@ -35,8 +36,11 @@ export function planVokabelReplacement(
       question: prompt,
       acceptedAnswers: [answer],
       matchMode: "normalized",
-      cooldown: timings.cooldown,
-      time: timings.time,
+      cooldown: settings.cooldown,
+      time: settings.time,
+      bonus: settings.bonus,
+      practice: settings.practice,
+      media: questions.length === 0 ? settings.media : undefined,
     })
   }
 
@@ -44,15 +48,27 @@ export function planVokabelReplacement(
   return { id, questions }
 }
 
-const QuestionEditorVokabel = () => {
-  const { currentQuestion, replaceQuestionWithMany } = useQuizzEditor()
+interface Props {
+  /** The list became questions; `_firstId` is the one that took over its medium. */
+  onReplaced: (_listId: string, _firstId: string) => void
+}
+
+const QuestionEditorVokabel = ({ onReplaced }: Props) => {
+  const { currentQuestion, currentIndex, updateQuestion, replaceQuestionWithMany } =
+    useQuizzEditor()
   const { t } = useTranslation("quizz")
-  const [rows, setRows] = useState<VokabelRow[]>([
-    { word: "", translation: "" },
-  ])
-  const [direction, setDirection] = useState<
-    "word-to-translation" | "translation-to-word"
-  >("word-to-translation")
+  const [incompleteRow, setIncompleteRow] = useState<number | null>(null)
+  const draft = currentQuestion.vokabel ?? EMPTY_DRAFT
+  const { rows, direction } = draft
+
+  const updateDraft = (changes: Partial<VokabelDraft>) => {
+    updateQuestion(currentIndex, { vokabel: { ...draft, ...changes } })
+  }
+
+  const setRows = (next: VokabelDraft["rows"]) => {
+    setIncompleteRow(null)
+    updateDraft({ rows: next })
+  }
 
   const addRow = () => {
     setRows([...rows, { word: "", translation: "" }])
@@ -75,16 +91,23 @@ const QuestionEditorVokabel = () => {
   }
 
   const createQuestions = () => {
-    const plan = planVokabelReplacement(currentQuestion.id, rows, direction, {
-      cooldown: currentQuestion.cooldown,
-      time: currentQuestion.time,
-    })
+    const plan = planVokabelReplacement(
+      currentQuestion.id,
+      rows,
+      direction,
+      currentQuestion,
+    )
     if (!plan) return
-    replaceQuestionWithMany(plan.id, plan.questions)
+    if ("incompleteRow" in plan) {
+      setIncompleteRow(plan.incompleteRow)
+      return
+    }
+    const firstId = replaceQuestionWithMany(plan.id, plan.questions)
+    if (firstId) onReplaced(plan.id, firstId)
   }
 
-  const hasValidRows = rows.some(
-    (row) => row.word.trim() && row.translation.trim(),
+  const hasInput = rows.some(
+    (row) => row.word.trim() || row.translation.trim(),
   )
 
   return (
@@ -96,7 +119,7 @@ const QuestionEditorVokabel = () => {
         <div className="flex gap-2">
           <button
             type="button"
-            onClick={() => setDirection("word-to-translation")}
+            onClick={() => updateDraft({ direction: "word-to-translation" })}
             className={clsx(
               "flex-1 rounded-lg px-3 py-2 text-sm font-semibold transition-colors",
               direction === "word-to-translation"
@@ -108,7 +131,7 @@ const QuestionEditorVokabel = () => {
           </button>
           <button
             type="button"
-            onClick={() => setDirection("translation-to-word")}
+            onClick={() => updateDraft({ direction: "translation-to-word" })}
             className={clsx(
               "flex-1 rounded-lg px-3 py-2 text-sm font-semibold transition-colors",
               direction === "translation-to-word"
@@ -170,10 +193,15 @@ const QuestionEditorVokabel = () => {
         </button>
       </div>
 
+      {incompleteRow !== null && (
+        <p role="alert" className="text-sm font-medium text-status-offline-text">
+          {t("quizz:vokabel.incompleteRow", { row: incompleteRow })}
+        </p>
+      )}
       <button
         type="button"
         onClick={createQuestions}
-        disabled={!hasValidRows}
+        disabled={!hasInput}
         className="rounded-lg bg-[var(--color-primary)] px-4 py-2 text-sm font-semibold text-white transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
       >
         {t("quizz:vokabel.createQuestions", "Create Questions")}

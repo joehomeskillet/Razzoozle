@@ -3,6 +3,15 @@ import type { Question, QuestionType } from "@razzoozle/common/types/game"
 
 export type QuestionTypeKey = QuestionType | "vokabelliste"
 
+/**
+ * Word pairs typed into a vocabulary list. They live on the editor question
+ * until they become questions, so slides, drafts and type changes keep them.
+ */
+export interface VokabelDraft {
+  rows: Array<{ word: string; translation: string }>
+  direction: "word-to-translation" | "translation-to-word"
+}
+
 export type TypePatchOptions = {
   /** Labels for a true/false question in the active locale. */
   booleanAnswers?: [string, string]
@@ -38,6 +47,7 @@ interface CurrentQuestion {
   tolerance?: number
   decimals?: number
   hotspotSpace?: "image" | "frame"
+  vokabel?: VokabelDraft
   question?: string
 }
 
@@ -70,6 +80,7 @@ const TYPE_FIELDS = [
   "tolerance",
   "decimals",
   "hotspotSpace",
+  "vokabel",
 ] as const
 
 type TypeField = (typeof TYPE_FIELDS)[number]
@@ -110,6 +121,7 @@ function clearedTypeFields(): Record<TypeField, undefined> {
     tolerance: undefined,
     decimals: undefined,
     hotspotSpace: undefined,
+    vokabel: undefined,
   }
 }
 
@@ -117,9 +129,22 @@ function numberOr(value: number | undefined, fallback: number): number {
   return typeof value === "number" && Number.isFinite(value) ? value : fallback
 }
 
-function booleanSolutions(current: CurrentQuestion): number[] {
-  const kept = current.solutions?.filter((solution) => solution < 2) ?? []
-  return kept.length > 0 ? kept : [0]
+/**
+ * Marked answers that still exist among `answerCount` answers.
+ * The solutions of a word-class question index its posSet, not answers.
+ */
+function keptSolutions(current: CurrentQuestion, answerCount: number): number[] {
+  if (current.type === "wortarten") return []
+  return [...new Set(current.solutions)].filter((solution) => solution >= 0 && solution < answerCount)
+}
+
+/**
+ * Choice and true/false have exactly one correct answer. Saving drops blank
+ * answers, so a marked answer with text goes before a marked blank one.
+ */
+function singleSolution(current: CurrentQuestion, answers: string[]): number[] {
+  const kept = keptSolutions(current, answers.length)
+  return [kept.find((solution) => answers[solution].trim() !== "") ?? kept[0] ?? 0]
 }
 
 function specificFields(
@@ -134,7 +159,7 @@ function specificFields(
       return {
         type: "boolean",
         answers: [...labels],
-        solutions: booleanSolutions(current),
+        solutions: singleSolution(current, labels),
       }
     case "slider": {
       const min = numberOr(current.min, 0)
@@ -163,18 +188,18 @@ function specificFields(
         solutions: [],
         bonus: undefined,
       }
-    case "multiple-select":
+    case "multiple-select": {
+      const answers =
+        current.answers && current.answers.length >= 2
+          ? current.answers
+          : ["", ""]
       return {
         type: "multiple-select",
-        answers:
-          current.answers && current.answers.length >= 2
-            ? current.answers
-            : ["", ""],
-        solutions:
-          current.solutions && current.solutions.length >= 2
-            ? current.solutions
-            : [0, 1],
+        answers,
+        // Fewer than two cannot be saved: the teacher marks what is missing.
+        solutions: keptSolutions(current, answers.length),
       }
+    }
     case "type-answer":
       return {
         type: "type-answer",
@@ -219,12 +244,14 @@ function specificFields(
         type: "vokabelliste" as QuestionType,
         question: "",
       }
-    default:
+    default: {
+      const answers = current.answers?.length ? current.answers : ["", ""]
       return {
         type: "choice",
-        answers: current.answers?.length ? current.answers : ["", ""],
-        solutions: current.solutions?.length ? current.solutions : [0],
+        answers,
+        solutions: singleSolution(current, answers),
       }
+    }
   }
 }
 
@@ -263,8 +290,9 @@ function sameValue(a: unknown, b: unknown): boolean {
 
 /**
  * Empty means the teacher has not entered content.
- * Blank strings, empty arrays and blank slot templates (a correctIndex alone)
- * do not count. The number 0 does: a slider minimum of 0 is real input.
+ * Blank strings, empty arrays, blank slot templates (a correctIndex alone) and
+ * a word list without words (a direction alone) do not count.
+ * The number 0 does: a slider minimum of 0 is real input.
  * `false` is the unchecked default of the bonus/practice flags.
  */
 function isValueEmpty(value: unknown): boolean {
@@ -277,7 +305,7 @@ function isValueEmpty(value: unknown): boolean {
   }
   if (typeof value === "object") {
     return Object.entries(value).every(([key, entry]) => {
-      if (key === "correctIndex" || key === "id") return true
+      if (key === "correctIndex" || key === "id" || key === "direction") return true
       return isValueEmpty(entry)
     })
   }
@@ -311,7 +339,8 @@ export function getClearedNonEmptyFields(
   options?: TypePatchOptions,
 ): string[] {
   // A new question has no type yet. It is the choice default, including solutions [0].
-  const seed = projectType({}, current.type ?? "choice", options)
+  // Multiple-select takes that [0] over from it.
+  const seed = projectType({ solutions: [0] }, current.type ?? "choice", options)
   const untouched = isUntouchedDraft(current, seed) &&
     (current.type !== "mathematik" || isValueEmpty(current.question))
   // The answers of a true/false statement are always the seed labels, so a

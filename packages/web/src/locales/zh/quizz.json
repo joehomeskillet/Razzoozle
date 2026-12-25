@@ -178,7 +178,8 @@
     "translationPlaceholder": "翻译",
     "removeRow": "删除行",
     "addRow": "添加行",
-    "createQuestions": "创建问题"
+    "createQuestions": "创建问题",
+    "incompleteRow": "请补全第 {{row}} 行缺少的单词或译文。"
   },
   "wortarten": {
     "sentence": "句子",

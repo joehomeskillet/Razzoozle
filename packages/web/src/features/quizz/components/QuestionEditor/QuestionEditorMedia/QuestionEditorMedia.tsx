@@ -10,7 +10,14 @@ import { useState, type ChangeEvent } from "react"
 import toast from "react-hot-toast"
 import { useTranslation } from "react-i18next"
 
-const QuestionEditorMedia = () => {
+interface QuestionEditorMediaViewProps {
+  generation: ReturnType<typeof useMediaGeneration>
+}
+
+/** The media card. Its parent holds the requests, so they outlive the card. */
+export const QuestionEditorMediaView = ({
+  generation,
+}: QuestionEditorMediaViewProps) => {
   const { updateQuestion, currentIndex, currentQuestion, isManager } =
     useQuizzEditor()
   const questionMedia = currentQuestion.media
@@ -42,7 +49,7 @@ const QuestionEditorMedia = () => {
     handleFile,
     handleEnhance,
     handleEdit,
-  } = useMediaGeneration()
+  } = generation
 
   const handleSelectFromLibrary = (url: string) => {
     updateQuestion(currentIndex, { media: { type: "image", url } })
@@ -142,5 +149,9 @@ const QuestionEditorMedia = () => {
     </div>
   )
 }
+
+const QuestionEditorMedia = () => (
+  <QuestionEditorMediaView generation={useMediaGeneration()} />
+)
 
 export default QuestionEditorMedia

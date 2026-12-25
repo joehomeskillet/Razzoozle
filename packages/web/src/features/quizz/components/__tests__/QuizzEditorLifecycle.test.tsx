@@ -20,9 +20,18 @@ import QuizzEditorShell from "../QuizzEditorShell"
 import QuestionEditorAnswers from "../QuestionEditor/QuestionEditorAnswers"
 import QuestionEditorConfig from "../QuestionEditor/QuestionEditorConfig"
 import QuestionEditorTitle from "../QuestionEditor/QuestionEditorTitle"
+import QuestionEditorVokabel from "../QuestionEditor/QuestionEditorVokabel"
 import { QuizzEditorProvider } from "@razzoozle/web/features/quizz/contexts/quizz-editor-context"
 
 const handlers = vi.hoisted(() => new Map<string, Set<(...args: unknown[]) => void>>())
+// React decides while it loads whether the browser sends input events.
+await vi.hoisted(async () => {
+  const document = { oninput: null, createElement: () => ({ style: {} }) }
+  vi.stubGlobal("document", document)
+  vi.stubGlobal("window", { document })
+  await import("react-dom/client")
+  vi.unstubAllGlobals()
+})
 const io = vi.hoisted(() => ({
   emit: vi.fn(),
   handlers,
@@ -62,9 +71,9 @@ vi.mock("@razzoozle/web/features/game/contexts/socket-context", () => ({
 }))
 
 vi.mock("react-i18next", () => {
-  const t = (key: string | string[], options?: { label?: string; fields?: string }) => {
+  const t = (key: string | string[], options?: { label?: string; fields?: string; row?: number }) => {
     const first = Array.isArray(key) ? key[0] : key
-    const detail = options?.label ?? options?.fields
+    const detail = options?.label ?? options?.fields ?? options?.row
     return detail ? `${first} ${detail}` : first
   }
   return { useTranslation: () => ({ t, i18n: { exists: () => true, language: "en" } }) }
@@ -109,14 +118,19 @@ vi.mock("@razzoozle/web/features/quizz/components/QuizzEditorSidebar", () => ({ 
 vi.mock("@razzoozle/web/features/quizz/components/QuestionEditorAIAssist", () => ({ default: () => null }))
 vi.mock("@razzoozle/web/features/quizz/components/QuestionTypeSelector", () => ({
   QuestionTypeSelector: ({ onTypeChange }: { onTypeChange: (type: string) => void }) =>
-    ["choice", "poll"].map((type) => (
+    ["choice", "poll", "vokabelliste"].map((type) => (
       <button key={type} data-testid={`switch-${type}`} onClick={() => onTypeChange(type)} />
     )),
 }))
 vi.mock("@razzoozle/web/features/quizz/components/QuestionEditor", () => ({
   default: function EditorProbe() {
     editor = useQuizzEditor()
-    return <><QuestionEditorTitle /><QuestionEditorAnswers /><QuestionEditorConfig /></>
+    const { id, type } = editor.currentQuestion
+    return <>
+      <QuestionEditorTitle />
+      {(type as string) === "vokabelliste" ? <QuestionEditorVokabel key={id} onReplaced={() => {}} /> : <QuestionEditorAnswers />}
+      <QuestionEditorConfig />
+    </>
   },
 }))
 
@@ -168,6 +182,7 @@ let editor: ReturnType<typeof useQuizzEditor>
 let container: DomElement
 let root: Root
 let keyboard: ((event: Partial<KeyboardEvent>) => void) | undefined
+let keyboardCaptures = false
 let router: ReturnType<typeof createTestRouter>
 
 const mount = async (...paths: string[]) => {
@@ -249,7 +264,41 @@ const descendants = (node: DomElement): DomElement[] => node.children
 const propsOf = (node: DomElement) =>
   Reflect.get(node, Object.keys(node).find((key) => key.startsWith("__reactProps"))!)
 
-const switchType = (type: "choice" | "poll") => act(() => {
+const inputs = (key: string, value: unknown) => descendants(container)
+  .filter((node) => node.tagName === "INPUT" && propsOf(node)?.[key] === value)
+  .map(propsOf)
+const typeInto = (placeholder: string, value: string) =>
+  act(() => inputs("placeholder", placeholder)[0].onChange({ target: { value } }))
+const press = (label: string) => act(() => descendants(container)
+  .filter((node) => node.tagName === "BUTTON").map(propsOf)
+  .find(({ children }) => children === label).onClick())
+/** The change event of any question field, once it reaches the frame around the editor. */
+const editFrame = () => act(() => descendants(container)
+  .filter((node) => node.tagName === "DIV").map(propsOf)
+  .find((props) => props?.onChange).onChange())
+const WORD = "quizz:vokabel.wordPlaceholder"
+const TRANSLATION = "quizz:vokabel.translationPlaceholder"
+
+type Listener = (event: object) => void
+const listeners = new WeakMap<object, Array<{ type: string; listener: Listener; capture: boolean }>>()
+/** Sends an event along its real path: React listens on the root element, the editor header on the window. */
+const dispatch = (target: DomElement, type: string, init: object = {}) => {
+  const path: DomElement[] = []
+  for (let node: DomElement | null = target; node; node = node.parentNode as DomElement | null) path.push(node)
+  const event = { type, target, bubbles: true, timeStamp: Date.now(), preventDefault: vi.fn(), ...init }
+  const run = (node: DomElement, capture: boolean) => {
+    for (const entry of [...(listeners.get(node) ?? [])]) {
+      if (entry.type === type && entry.capture === capture) entry.listener(event)
+    }
+  }
+  const early = keyboardCaptures
+  if (type === "keydown" && early) keyboard?.(event as unknown as KeyboardEvent)
+  for (const node of [...path].reverse()) run(node, true)
+  for (const node of path) run(node, false)
+  if (type === "keydown" && !early) keyboard?.(event as unknown as KeyboardEvent)
+}
+
+const switchType = (type: "choice" | "poll" | "vokabelliste") => act(() => {
   const option = descendants(container).find((node) => node.getAttribute("data-testid") === `switch-${type}`)!
   propsOf(option).onClick()
 })
@@ -266,7 +315,15 @@ beforeEach(() => {
     createElement: (tag: string) => {
       const element = createElement(tag)
       Object.assign(element, {
-        focus: () => { doc.activeElement = element },
+        focus: () => {
+          const previous = doc.activeElement as DomElement | null
+          doc.activeElement = element
+          if (previous && previous !== element && descendants(container).includes(previous)) dispatch(previous, "focusout")
+        },
+        addEventListener: (type: string, listener: Listener, options?: boolean | { capture?: boolean }) => {
+          const capture = typeof options === "object" ? !!options.capture : !!options
+          listeners.set(element, [...(listeners.get(element) ?? []), { type, listener, capture }])
+        },
         querySelectorAll: (selector: string) => descendants(element).filter((node) =>
           selector === "[aria-label]" ? node.hasAttribute("aria-label") : node.tagName.toLowerCase() === selector),
         querySelector: (selector: string) => descendants(element).find((node) =>
@@ -287,8 +344,10 @@ beforeEach(() => {
     cancelAnimationFrame: clearTimeout,
     location: { reload: io.reload },
     history: { state: null },
-    addEventListener: (event: string, callback: typeof keyboard) => {
-      if (event === "keydown") keyboard = callback
+    addEventListener: (event: string, callback: typeof keyboard, capture?: boolean) => {
+      if (event !== "keydown") return
+      keyboard = callback
+      keyboardCaptures = !!capture
     },
     removeEventListener: (event: string, callback: typeof keyboard) => {
       if (event === "keydown" && keyboard === callback) keyboard = undefined
@@ -478,6 +537,192 @@ it("lists the translated target zone once when switching from a stored drop-pin 
   switchType("choice")
 
   expect(hasText("quizz:typechange.fieldLossWarning quizz:typechange.fieldLabels.hotspots")).toBe(true)
+})
+
+it("names the question text that switching to a word list discards", async () => {
+  await mount("/manager/quizz/quiz-1")
+  act(() => reply(EVENTS.QUIZZ.DATA, { ...quizz, questions: [{ ...question, answers: ["", ""] }] }))
+  switchType("vokabelliste")
+
+  expect(hasText("quizz:typechange.fieldLossWarning quizz:question.inputLabel")).toBe(true)
+})
+
+it("cancels a type change when Ctrl+S selects a different slide with a save error", async () => {
+  await mount("/manager/quizz/quiz-1")
+  act(() => reply(EVENTS.QUIZZ.DATA, { ...quizz, questions: [
+    question, { ...question, question: "", answers: ["C", "D"] },
+  ] }))
+  const before = editor.questions
+  switchType("vokabelliste")
+  expect(hasText("quizz:typechange.confirmTitle")).toBe(true)
+
+  act(pressSave)
+
+  expect(sent(EVENTS.QUIZZ.UPDATE)).toEqual([])
+  expect(editor.currentIndex).toBe(1)
+  expect(hasText("quizz:typechange.confirmTitle")).toBe(false)
+  expect(editor.questions).toEqual(before)
+
+  act(() => editor.setCurrentIndex(0))
+  expect(hasText("quizz:typechange.confirmTitle")).toBe(false)
+})
+
+it.each(["word", "translation"] as const)("blocks conversion when a row has only its %s", async (field) => {
+  await mount("/manager/quizz/quiz-1")
+  act(() => reply(EVENTS.QUIZZ.DATA, quizz))
+  act(() => editor.updateQuestion(0, {
+    ...buildTypePatch(question, "vokabelliste"),
+    vokabel: {
+      direction: "word-to-translation",
+      rows: [
+        { word: "Hund", translation: "chien" },
+        { word: field === "word" ? "Katze" : " ", translation: field === "translation" ? "chat" : " " },
+        { word: " ", translation: "" },
+      ],
+    },
+  }))
+  const before = editor.currentQuestion
+
+  press("quizz:vokabel.createQuestions")
+
+  expect(editor.currentQuestion).toEqual(before)
+  expect(hasText("quizz:vokabel.incompleteRow 2")).toBe(true)
+  const placeholder = field === "word" ? TRANSLATION : WORD
+  const missingValue = field === "word" ? "chat" : "Katze"
+  act(() => inputs("placeholder", placeholder)[1].onChange({ target: { value: missingValue } }))
+  expect(hasText("quizz:vokabel.incompleteRow 2")).toBe(false)
+
+  press("quizz:vokabel.createQuestions")
+  expect(editor.questions.map((item) => [item.question, item.acceptedAnswers])).toEqual([
+    ["Hund", ["chien"]], ["Katze", ["chat"]],
+  ])
+})
+
+it("keeps the word pairs across slides, a declined type change and a session end", async () => {
+  await mount("/manager/quizz/quiz-1")
+  const stored = { ...quizz, questions: [question, { ...question, question: "Second?" }], updatedAt: "v1" }
+  act(() => reply(EVENTS.QUIZZ.DATA, stored))
+  switchType("vokabelliste")
+  act(() => click("quizz:typechange.confirmButton"))
+  typeInto(WORD, "Hund")
+  typeInto(TRANSLATION, "chien")
+  press("quizz:vokabel.translationToWord")
+
+  const expectWords = () => {
+    expect(inputs("placeholder", WORD).map(({ value }) => value)).toEqual(["Hund"])
+    expect(inputs("placeholder", TRANSLATION).map(({ value }) => value)).toEqual(["chien"])
+  }
+  act(() => editor.setCurrentIndex(1))
+  act(() => editor.setCurrentIndex(0))
+  expectWords()
+
+  switchType("choice")
+  expect(hasText("quizz:typechange.fieldLossWarning quizz:vokabel.wordList")).toBe(true)
+  expectWords()
+
+  await act(async () => reply(EVENTS.MANAGER.UNAUTHORIZED, undefined))
+  await leaveTo("/manager/quizz/quiz-1")
+  act(() => reply(EVENTS.QUIZZ.DATA, stored))
+  act(() => click("quizz:editor.restoreDraft"))
+  expectWords()
+
+  press("quizz:vokabel.createQuestions")
+  expect(editor.questions.map((item) => item.question)).toEqual(["chien", "Second?"])
+  expect(editor.questions[0]).toMatchObject({ type: "type-answer", acceptedAnswers: ["Hund"] })
+})
+
+it("drops the save error of a word list once its questions are created", async () => {
+  await mount("/manager/quizz/quiz-1")
+  act(() => reply(EVENTS.QUIZZ.DATA, { ...quizz, questions: [question] }))
+  act(() => editor.updateQuestion(0, buildTypePatch(question, "vokabelliste")))
+  typeInto(WORD, "Hund")
+  typeInto(TRANSLATION, "chien")
+  act(pressSave)
+  const [message] = io.toast.error.mock.lastCall!
+  expect(hasText(message)).toBe(true)
+
+  press("quizz:vokabel.createQuestions")
+
+  expect(editor.currentQuestion).toMatchObject({ type: "type-answer", question: "Hund" })
+  expect(hasText(message)).toBe(false)
+})
+
+it("keeps the save error of a slide while another slide is changed", async () => {
+  await mount("/manager/quizz/quiz-1")
+  act(() => reply(EVENTS.QUIZZ.DATA, { ...quizz, questions: [{ ...question, question: "" }, question] }))
+  act(pressSave)
+  const [message] = io.toast.error.mock.lastCall!
+  expect(hasText(message)).toBe(true)
+
+  act(() => editor.setCurrentIndex(1))
+  expect(hasText(message)).toBe(false)
+  switchType("poll")
+  act(() => click("quizz:typechange.confirmButton"))
+  expect(editor.currentQuestion.type).toBe("poll")
+  editFrame()
+  act(() => editor.setCurrentIndex(0))
+  expect(hasText(message)).toBe(true)
+
+  editFrame()
+  expect(hasText(message)).toBe(false)
+})
+
+const timeField = () => descendants(container)
+  .find((node) => node.tagName === "INPUT" && propsOf(node)?.max === 120)!
+const pressSaveIn = (field: DomElement) => {
+  act(() => (field as unknown as HTMLElement).focus())
+  act(() => dispatch(field, "keydown", { ctrlKey: true, key: "s" }))
+}
+
+it("saves the limited answer time when Ctrl+S is pressed inside the field", async () => {
+  await mount("/manager/quizz/quiz-1")
+  act(() => reply(EVENTS.QUIZZ.DATA, { ...quizz, updatedAt: "v1" }))
+  const time = () => inputs("max", 120)[0]
+  act(() => time().onChange({ target: { value: "150" } }))
+  pressSaveIn(timeField())
+
+  expect(time().value).toBe("120")
+  expect(sent(EVENTS.QUIZZ.UPDATE)[0].questions[0].time).toBe(120)
+})
+
+it("keeps the times of both slides when Ctrl+S in the field leads to an error on the other one", async () => {
+  await mount("/manager/quizz/quiz-1")
+  act(() => reply(EVENTS.QUIZZ.DATA, { ...quizz, questions: [question, { ...question, question: "" }] }))
+  act(() => inputs("max", 120)[0].onChange({ target: { value: "150" } }))
+  const former = timeField()
+  pressSaveIn(former)
+
+  expect(sent(EVENTS.QUIZZ.UPDATE)).toEqual([])
+  expect(editor.currentIndex).toBe(1)
+  await act(async () => {
+    await vi.waitFor(() => expect(document.activeElement?.getAttribute("aria-label")).toBe("quizz:question.inputLabel"))
+  })
+  expect(timeField()).not.toBe(former)
+  expect(editor.questions.map((item) => item.time)).toEqual([120, 20])
+  expect(inputs("max", 120)[0].value).toBe("20")
+})
+
+it("does not carry an uncommitted answer time over to another slide", async () => {
+  await mount("/manager/quizz/quiz-1")
+  act(() => reply(EVENTS.QUIZZ.DATA, { ...quizz, questions: [question, question] }))
+  const time = () => inputs("max", 120)[0]
+  act(() => time().onChange({ target: { value: "150" } }))
+  act(() => editor.setCurrentIndex(1))
+  act(() => time().onBlur())
+
+  expect(editor.questions.map((item) => item.time)).toEqual([20, 20])
+})
+
+it("restores the bonus flag of an unscored question after visiting another slide", async () => {
+  await mount("/manager/quizz/quiz-1")
+  act(() => reply(EVENTS.QUIZZ.DATA, { ...quizz, questions: [{ ...question, bonus: true }, question] }))
+  switchType("poll")
+  act(() => click("quizz:typechange.confirmButton"))
+  act(() => editor.setCurrentIndex(1))
+  act(() => editor.setCurrentIndex(0))
+  switchType("choice")
+
+  expect(editor.currentQuestion).toMatchObject({ type: "choice", bonus: true })
 })
 
 it.each([
