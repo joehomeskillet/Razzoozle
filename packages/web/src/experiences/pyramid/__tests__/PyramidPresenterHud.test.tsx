@@ -228,7 +228,7 @@ describe("PyramidPresenterHud — overlay variant (default)", () => {
     // [var(--...)] classes) — Design Governance §2 forbids unmapped
     // arbitrary classes. The CSS variable references stay intact so the
     // runtime safe-zone contract (set on PyramidDisplay) is preserved.
-    expect(attrs).toContain('top:var(--experience-safe-top, 4.75rem)')
+    expect(attrs).toContain('top:var(--experience-safe-top, 0.75rem)')
     expect(attrs).toContain('left:var(--experience-safe-left, 0.75rem)')
     expect(cls).toContain("z-20")
   })
