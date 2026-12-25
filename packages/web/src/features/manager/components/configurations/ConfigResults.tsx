@@ -67,6 +67,10 @@ const ConfigResults = () => {
   } | null>(null)
   const [pendingShareId, setPendingShareId] = useState<string | null>(null)
   const shareReturnFocus = useRef<HTMLElement | null>(null)
+  // A detail reply can land while Teilen is open. Hold it, or the result
+  // window stacks on that dialog and takes focus.
+  const shareOpen = useRef(false)
+  const deferredResult = useRef<GameResult | null>(null)
   const [bulkConfirm, setBulkConfirm] = useState(false)
   const [typeConfirmValue, setTypeConfirmValue] = useState("")
   const { t } = useTranslation()
@@ -97,7 +101,13 @@ const ConfigResults = () => {
 
   useEvent(
     EVENTS.RESULTS.DATA,
-    useCallback((data) => setSelectedResult(data), []),
+    useCallback((data) => {
+      if (shareOpen.current) {
+        deferredResult.current = data
+        return
+      }
+      setSelectedResult(data)
+    }, []),
   )
 
   const handleOpen = (id: string) => () => {
@@ -175,15 +185,21 @@ const ConfigResults = () => {
       trigger && typeof (trigger as HTMLElement).focus === "function"
         ? (trigger as HTMLElement)
         : null
+    shareOpen.current = true
     setPendingShareId(id)
   }
 
   const dismissShare = () => {
     const returnFocus = shareReturnFocus.current
     shareReturnFocus.current = null
+    shareOpen.current = false
     setPendingShareId(null)
+    const deferred = deferredResult.current
+    deferredResult.current = null
+    if (deferred) setSelectedResult(deferred)
     // After the dialog unmounts. Radix restores focus on a timer as well.
-    if (returnFocus) setTimeout(() => returnFocus.focus(), 0)
+    // The held detail opens its own window and takes focus from there.
+    if (returnFocus && !deferred) setTimeout(() => returnFocus.focus(), 0)
   }
 
   const confirmShare = async () => {
