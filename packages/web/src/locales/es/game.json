@@ -796,6 +796,8 @@
   "dropPin": {
     "prompt": "Haz clic en el punto correcto",
     "clickImage": "Coloca el pin",
+    "keyboardHint": "Las flechas mueven el pin; con Mayús, en pasos más grandes.",
+    "pinPosition": "Pin al {{x}} % desde la izquierda y al {{y}} % desde arriba",
     "reveal": "Zona correcta",
     "correct": "¡Acierto!",
     "incorrect": "Fallo",

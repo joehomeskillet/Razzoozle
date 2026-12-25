@@ -796,6 +796,8 @@
   "dropPin": {
     "prompt": "Clique sur le bon endroit",
     "clickImage": "Place l'épingle",
+    "keyboardHint": "Les flèches déplacent l'épingle, avec Maj par plus grands pas.",
+    "pinPosition": "Épingle à {{x}} % de la gauche et {{y}} % du haut",
     "reveal": "Zone correcte",
     "correct": "Touché !",
     "incorrect": "Raté",

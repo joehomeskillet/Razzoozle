@@ -795,6 +795,8 @@
   "dropPin": {
     "prompt": "Klicke auf die richtige Stelle im Bild",
     "clickImage": "Setze den Pin",
+    "keyboardHint": "Pfeiltasten verschieben den Pin, mit Umschalttaste in grösseren Schritten.",
+    "pinPosition": "Pin bei {{x}} % von links, {{y}} % von oben",
     "reveal": "Richtige Zone",
     "correct": "Treffer!",
     "incorrect": "Daneben",

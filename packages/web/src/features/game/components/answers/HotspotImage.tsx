@@ -1,5 +1,5 @@
 import clsx from "clsx"
-import { useCallback, useRef, useState } from "react"
+import { useCallback, useId, useRef, useState, type KeyboardEvent } from "react"
 import { useTranslation } from "react-i18next"
 import {
   pinBoxToFrame,
@@ -20,8 +20,22 @@ export type HotspotImageProps = AnswerViewProps<PinPoint | null> & {
   coordSpace?: PinSpace
 }
 
+const ARROWS: Partial<Record<string, PinPoint>> = {
+  ArrowLeft: { x: -1, y: 0 },
+  ArrowRight: { x: 1, y: 0 },
+  ArrowUp: { x: 0, y: -1 },
+  ArrowDown: { x: 0, y: 1 },
+}
+// Zones can be as small as 0.01, so a wider step could jump over one.
+const STEP = 0.01
+const LARGE_STEP = 0.05
+
+const nudge = (from: number, by: number) =>
+  Math.round(Math.min(1, Math.max(0, from + by)) * 10000) / 10000
+
 /**
- * Drop-pin answer UI: image with one relative pin (0–1). Click/touch places pin.
+ * Drop-pin answer UI: image with one relative pin (0–1). Click/touch places the
+ * pin; arrow keys place it in the centre first, then move it.
  */
 export function HotspotImage({
   value,
@@ -38,6 +52,7 @@ export function HotspotImage({
   const { t } = useTranslation()
   const isSolo = testIdPrefix === "solo-"
   const boxRef = useRef<HTMLDivElement>(null)
+  const hintId = useId()
   const [dragging, setDragging] = useState(false)
   const { content, frame, ready, measure } = useObjectContainBox(boxRef, imageUrl)
 
@@ -60,6 +75,18 @@ export function HotspotImage({
     [coordSpace, disabled, onChange, ready],
   )
 
+  const onKeyDown = (e: KeyboardEvent) => {
+    const arrow = ARROWS[e.key]
+    if (!arrow || disabled || !ready || e.altKey || e.ctrlKey || e.metaKey) return
+    e.preventDefault()
+    const step = e.shiftKey ? LARGE_STEP : STEP
+    onChange(
+      value
+        ? { x: nudge(value.x, arrow.x * step), y: nudge(value.y, arrow.y * step) }
+        : { x: 0.5, y: 0.5 },
+    )
+  }
+
   return (
     <div className="mx-auto mb-4 flex w-full max-w-4xl flex-col gap-3 px-4">
       <p className="text-center text-sm text-[color:var(--game-fg)]/70">
@@ -67,13 +94,18 @@ export function HotspotImage({
       </p>
       <div
         ref={boxRef}
-        role="img"
+        // Not "img": screen readers only pass arrow keys on to a widget.
+        role="application"
+        tabIndex={disabled ? -1 : 0}
+        aria-disabled={disabled}
+        aria-describedby={hintId}
         aria-label={t("game:dropPin.prompt", {
           defaultValue: "Click the correct spot on the image",
         })}
         data-testid={isSolo ? "solo-hotspot-image" : "hotspot-image"}
         className={clsx(
-          "relative aspect-video w-full cursor-crosshair overflow-hidden rounded-[var(--radius-theme)] border border-[var(--border-hairline)] bg-[var(--surface)] shadow-[var(--shadow-flat)]",
+          "peer relative aspect-video w-full cursor-crosshair overflow-hidden rounded-[var(--radius-theme)] border border-[var(--border-hairline)] bg-[var(--surface)] shadow-[var(--shadow-flat)]",
+          "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]",
           disabled && "cursor-not-allowed opacity-90",
         )}
         onClick={(e) => {
@@ -91,6 +123,8 @@ export function HotspotImage({
           place(e.clientX, e.clientY)
         }}
         onPointerUp={() => setDragging(false)}
+        onPointerCancel={() => setDragging(false)}
+        onKeyDown={onKeyDown}
       >
         <img
           src={imageUrl}
@@ -133,6 +167,22 @@ export function HotspotImage({
           />
         )}
       </div>
+      <p
+        id={hintId}
+        className="sr-only text-center text-sm text-[color:var(--game-fg)]/70 peer-focus-visible:not-sr-only"
+      >
+        {t("game:dropPin.keyboardHint", {
+          defaultValue: "Arrow keys move the pin, with Shift in larger steps.",
+        })}
+      </p>
+      <div className="sr-only" aria-live="polite">
+        {value &&
+          t("game:dropPin.pinPosition", {
+            x: Math.round(value.x * 100),
+            y: Math.round(value.y * 100),
+            defaultValue: "Pin {{x}}% from the left, {{y}}% from the top",
+          })}
+      </div>
       <button
         type="button"
         disabled={disabled || !value}
@@ -140,6 +190,7 @@ export function HotspotImage({
         data-testid={isSolo ? "solo-hotspot-submit" : "hotspot-submit"}
         className={clsx(
           "mx-auto min-h-12 w-full max-w-sm rounded-[var(--radius-theme)] px-6 py-3 text-base font-semibold text-white",
+          "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]",
           value && !disabled
             ? "bg-[var(--color-primary)]"
             : "cursor-not-allowed bg-[var(--color-primary)]/40",

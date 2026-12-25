@@ -796,6 +796,8 @@
   "dropPin": {
     "prompt": "Click the correct spot on the image",
     "clickImage": "Place the pin",
+    "keyboardHint": "Arrow keys move the pin, with Shift in larger steps.",
+    "pinPosition": "Pin {{x}}% from the left, {{y}}% from the top",
     "reveal": "Correct zone",
     "correct": "Hit!",
     "incorrect": "Miss",
