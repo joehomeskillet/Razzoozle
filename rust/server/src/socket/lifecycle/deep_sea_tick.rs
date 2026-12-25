@@ -7,8 +7,10 @@
 //! - This module is the DeepSea implementation of that contract.
 #![allow(clippy::all)]
 
+use crate::socket::manager::game_flow::deep_sea_display::connected_player_statuses;
 use crate::state::{Game, GameRegistry};
 use razzoozle_engine::state::ModeOutcome;
+use razzoozle_protocol::constants;
 use razzoozle_protocol::game::ExperienceMode;
 use socketioxide::SocketIo;
 use std::sync::{Arc, Mutex};
@@ -78,6 +80,20 @@ pub async fn after_reveal_tick(
         }
     } else {
         false
+    }
+}
+
+/// Push `player:deepSeaStatus` to every connected player's own socket.
+/// No-op outside DeepSeaEscape. Players never get the display's
+/// `game:experience`, so this is what keeps their HUD level with the beamer.
+/// Callers hold the Game guard (pattern: `emit_pyramid_player_statuses`).
+pub fn emit_deep_sea_player_statuses(io: &SocketIo, game_id: &str, game: &Game) {
+    for (player, status) in connected_player_statuses(game_id, game) {
+        if let Some(socket) = player.id.parse().ok().and_then(|sid| io.get_socket(sid)) {
+            socket
+                .emit(constants::player::DEEP_SEA_STATUS, &status)
+                .ok();
+        }
     }
 }
 

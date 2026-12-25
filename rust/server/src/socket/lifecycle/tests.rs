@@ -860,6 +860,92 @@ async fn pyramid_players_get_their_own_status_before_answers_open_on_wire() {
     server.abort();
 }
 
+/// The phone HUD used to keep the zeros of the first reconnect payload for the
+/// whole game. Every resolution must bring it level with the beamer.
+#[tokio::test]
+async fn deep_sea_players_get_the_beamer_progress_after_each_resolution_on_wire() {
+    use crate::socket::manager::game_flow::deep_sea_display::player_status_for_reconnect;
+    use crate::socket::status_emit::tests::PollingSocketClient;
+
+    let (clients, io, sockets, server) = PollingSocketClient::connect_many(3).await;
+    let game_id = "game-deep-sea-status";
+    let mut game = Game::new(
+        game_id.into(),
+        "DEEP".into(),
+        "offline-manager".into(),
+        "test-quiz".into(),
+        QuizFixture::load().expect("fixture quiz loads"),
+    );
+    game.selected_modes.experience_mode = Some(ExperienceMode::DeepSeaEscape);
+    for (index, name) in ["Ada", "Bo"].into_iter().enumerate() {
+        game.add_player(
+            sockets[index].id.to_string(),
+            format!("client-{index}"),
+            name.into(),
+            None,
+        )
+        .unwrap();
+        sockets[index].join(game_id).unwrap();
+    }
+    sockets[2].join(game_id).unwrap();
+    sockets[2].join(format!("display:{game_id}")).unwrap();
+    game.engine.phase = GamePhase::ShowResult;
+    let game_ref = Arc::new(Mutex::new(game));
+
+    for (points, progress, ranks) in [
+        ([1000, 440], [1.0, 0.44], [1, 2]),
+        ([1000, 2000], [0.5, 1.0], [2, 1]),
+    ] {
+        {
+            let mut game = game_ref.lock().unwrap();
+            for (player, points) in game.engine.players.iter_mut().zip(points) {
+                player.points = points;
+            }
+        }
+        emit_post_reveal_resolution(&io, &game_ref, game_id);
+
+        let display = clients[2].poll_events().await;
+        assert!(
+            display
+                .iter()
+                .all(|(event, _)| event != constants::player::DEEP_SEA_STATUS),
+            "{display:?}"
+        );
+        let beamer = display
+            .iter()
+            .find(|(event, _)| event == constants::experience::TRANSITION)
+            .map(|(_, transition)| &transition["payload"]["data"]["players"])
+            .expect("resolution on the display socket");
+
+        for index in 0..2 {
+            let events = clients[index].poll_events().await;
+            // Only the own status: all standings stay off player sockets.
+            assert_eq!(events.len(), 1, "{events:?}");
+            let (event, status) = &events[0];
+            assert_eq!(event, constants::player::DEEP_SEA_STATUS);
+            assert_eq!(status["gameId"], game_id);
+            assert_eq!(status["score"], points[index]);
+            assert_eq!(status["rank"], ranks[index]);
+            assert_eq!(status["progress"], progress[index]);
+
+            let own_fish = beamer
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|fish| fish["playerId"] == status["playerId"])
+                .expect("the beamer shows this player's fish");
+            assert_eq!(status["progress"], own_fish["progress"]);
+
+            // A reload right after the resolution shows the same state.
+            let game = game_ref.lock().unwrap();
+            let reconnect = player_status_for_reconnect(game_id, &game, &game.players[index]);
+            assert_eq!(status, &serde_json::to_value(reconnect).unwrap());
+        }
+    }
+
+    server.abort();
+}
+
 /// A player who reconnects into the open question never saw SHOW_QUESTION, so
 /// the replayed SELECT_ANSWER has to carry the tile order itself.
 #[tokio::test]

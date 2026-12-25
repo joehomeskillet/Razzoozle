@@ -382,6 +382,34 @@ it("discards another player's answer on a direct result replay", () => {
   }
 })
 
+it("keeps the Deep Sea HUD level with the beamer after each resolution", async () => {
+  const { usePlayerStore } = await vi.importActual<
+    typeof import("@razzoozle/web/features/game/stores/player")
+  >("@razzoozle/web/features/game/stores/player")
+  const store = usePlayerStore.getState()
+  const mockedHydrate = playerStore.hydrateDeepSeaPlayerStatus
+  const status = { gameId: "game-a", playerId: "fish-a", rank: 1, score: 0, streak: 0, progress: 0 }
+  const resolved = { ...status, rank: 2, score: 974, streak: 1, progress: 0.44 }
+
+  store.setGameId("game-a")
+  store.hydrateDeepSeaPlayerStatus(status, "game-a")
+  playerStore.hydrateDeepSeaPlayerStatus = vi.fn(store.hydrateDeepSeaPlayerStatus)
+  try {
+    vi.mocked(useEvent).mockClear()
+    renderToStaticMarkup(<PlayerGamePage />)
+    const receive = handlerFor(EVENTS.PLAYER.DEEP_SEA_STATUS)
+
+    receive(resolved)
+    expect(usePlayerStore.getState().deepSeaPlayerStatus).toEqual(resolved)
+
+    receive({ ...resolved, gameId: "game-b", score: 1 })
+    expect(usePlayerStore.getState().deepSeaPlayerStatus).toEqual(resolved)
+  } finally {
+    playerStore.hydrateDeepSeaPlayerStatus = mockedHydrate
+    store.reset()
+  }
+})
+
 it("uses the reconnect inventory to render Pyramid item buttons", async () => {
   const { PyramidItemButtons } = await vi.importActual<
     typeof import("@razzoozle/web/features/game/items/PyramidItemButtons")
