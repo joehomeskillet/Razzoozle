@@ -156,7 +156,6 @@
     "sliderBounds": "Les valeurs doivent être comprises entre -9007199254740991 et 9007199254740991.",
     "sliderStepPositive": "Le pas doit être supérieur à 0",
     "sliderStepRange": "Le pas ne doit pas dépasser l’intervalle.",
-    "sliderOffGrid": "La bonne réponse doit pouvoir être sélectionnée avec ce pas.",
     "acceptedAnswersMin": "Indique au moins une réponse acceptée.",
     "acceptedAnswersMax": "Au maximum 20 réponses acceptées sont autorisées",
     "acceptedAnswerEmpty": "Une réponse acceptée ne peut pas être vide",

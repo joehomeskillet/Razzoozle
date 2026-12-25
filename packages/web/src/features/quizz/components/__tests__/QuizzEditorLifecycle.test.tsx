@@ -586,20 +586,19 @@ it("blocks leaving with an unopened Wortarten slide until its words match the se
   })])
 })
 
-it("opens a legacy slider and flags its unreachable answer when saving", async () => {
+it("saves a new title of a quiz whose slider answer is beside the step grid", async () => {
   await mount("/manager/quizz/quiz-1")
   act(() => reply(EVENTS.QUIZZ.DATA, {
     ...quizz, questions: [{ ...question, type: "slider", min: 0, max: 10, correct: 5, step: 3 }],
   }))
-  expect(editor.currentQuestion.correct).toBe(5)
-  act(pressSave)
-  expect(sent(EVENTS.QUIZZ.UPDATE)).toEqual([])
-  expect(hasText("errors:quizz.sliderOffGrid")).toBe(true)
-  act(() => editor.updateQuestion(0, { correct: 6 }))
+  act(() => editor.setSubject("New title"))
   act(pressSave)
   expect(sent(EVENTS.QUIZZ.UPDATE)).toEqual([
-    expect.objectContaining({ questions: [expect.objectContaining({ correct: 6, step: 3 })] }),
+    expect.objectContaining({
+      subject: "New title", questions: [expect.objectContaining({ correct: 5, step: 3 })],
+    }),
   ])
+  expect(sliderField("correct").getAttribute("aria-invalid")).toBeNull()
 })
 
 const sliderField = (name: string) => {
@@ -638,11 +637,11 @@ it("reuses the slider field error on save and keeps it until corrected", async (
 it("keeps an error that the slider field gets while the save error is shown", async () => {
   await mount("/manager/quizz/quiz-1")
   act(() => reply(EVENTS.QUIZZ.DATA, {
-    ...quizz, questions: [{ ...question, type: "slider", min: 0, max: 10, correct: 5, step: 3 }],
+    ...quizz, questions: [{ ...question, type: "slider", min: 0, max: 10, correct: 50, step: 3 }],
   }))
   const correct = sliderField("correct")
   act(pressSave)
-  expect(describedTexts(correct)).toEqual(["Slide 1: errors:quizz.sliderOffGrid"])
+  expect(describedTexts(correct)).toEqual(["Slide 1: errors:quizz.sliderCorrect"])
 
   changeSlider("correct", "9007199254740993")
   expect(correct.getAttribute("aria-invalid")).toBe("true")

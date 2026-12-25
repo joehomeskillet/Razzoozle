@@ -161,7 +161,6 @@
     "sliderBounds": "Values must be between -9007199254740991 and 9007199254740991.",
     "sliderStepPositive": "Step size must be greater than 0",
     "sliderStepRange": "The step size must not exceed the range.",
-    "sliderOffGrid": "The correct answer must be reachable with this step size.",
     "acceptedAnswersMin": "Provide at least one accepted answer.",
     "acceptedAnswersMax": "At most 20 accepted answers are allowed",
     "acceptedAnswerEmpty": "An accepted answer cannot be empty",
