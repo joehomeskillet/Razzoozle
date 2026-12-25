@@ -453,6 +453,18 @@ for (const viewport of PHONES) {
     const option = page.getByRole("option", { name: LONG_NAME })
     expect(await overflow(option.getByText(LONG_NAME, { exact: true }))).toBeLessThanOrEqual(0)
     await shoot(page, `klasse-liste-${size}`)
+    const list = page.getByRole("listbox")
+    const active = page.getByRole("option", { name: "Anna" })
+    const idleFill = await active.evaluate((el) => getComputedStyle(el).backgroundColor)
+    await list.focus()
+    await list.press("ArrowDown")
+    await expect(list).toHaveAttribute("aria-activedescendant", await active.evaluate((el) => el.id))
+    await option.hover()
+    await expect(option).not.toHaveCSS("background-color", idleFill)
+    await expect(active).toHaveCSS("background-color", await option.evaluate((el) => getComputedStyle(el).backgroundColor))
+    await expect(active).toHaveCSS("outline-style", "solid")
+    await expect(active).toHaveCSS("outline-width", "2px")
+    await shoot(page, `klasse-liste-tastatur-hover-${size}`)
     await option.click()
     const name = page.getByText(LONG_NAME, { exact: true })
     await expect(name).toBeVisible()
@@ -522,19 +534,23 @@ test("the keyboard-active emoji has an outline while another emoji is hovered", 
   await expect.soft(active).toHaveCSS("outline-style", "solid")
   await expect.soft(active).toHaveCSS("outline-width", "2px")
   await expect.soft(hovered).toHaveCSS("outline-style", "none")
+  await page.emulateMedia({ reducedMotion: "no-preference" })
+  await expect.soft(hovered).toHaveCSS("transition-property", /\bbackground-color\b/)
+  await expect.soft(hovered).toHaveCSS("transition-duration", "0.15s")
   await shoot(page, "klasse-emoji-tastatur-hover-375x667")
   await page.keyboard.press("Enter")
   await expect(page.locator("#emoji-pin-1")).toHaveText(EMOJI_SET[0].emoji)
 })
 
-/** Text and fill of each element must not follow the console tokens. */
+/** Text, fill and input placeholders must not follow the console tokens. */
 async function expectStagePaint(page: Page, targets: Record<string, Locator>) {
   const read = async () => {
-    const paint: Record<string, string> = {}
+    const paint: Record<string, { color: string; backgroundColor: string; placeholder?: string }> = {}
     for (const [name, target] of Object.entries(targets)) {
       paint[name] = await target.evaluate((el) => {
         const { color, backgroundColor } = getComputedStyle(el)
-        return `${color} on ${backgroundColor}`
+        const placeholder = el instanceof HTMLInputElement ? getComputedStyle(el, "::placeholder").color : undefined
+        return { color, backgroundColor, placeholder }
       })
     }
     return paint

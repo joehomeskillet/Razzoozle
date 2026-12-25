@@ -319,7 +319,8 @@ const PlayerNameSelect = ({
                 onFocus={(event) => handleOptionFocus(event, entry.studentId)}
                 onClick={() => handleRowClick(entry.studentId, entry.alreadyJoined)}
                 className={clsx(
-                  "flex items-center gap-3 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface)] px-4 py-3 transition-colors",
+                  "flex items-center gap-3 rounded-lg border border-[var(--border-hairline)] px-4 py-3 transition-colors",
+                  isActive && !isDisabledRow ? "bg-field-cream" : "bg-surface",
                   isActive && "outline-2 -outline-offset-2 outline-field-ink",
                   isDisabledRow ? "cursor-not-allowed" : "cursor-pointer hover:bg-field-cream",
                   isDisabledRow && !isActive && "opacity-50",

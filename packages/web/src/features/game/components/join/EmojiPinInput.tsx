@@ -352,7 +352,7 @@ const EmojiPinInput = ({ value, onChange, error, disabled = false }: Props) => {
                 aria-setsize={filteredEmoji.length}
                 onClick={() => handleEmojiSelect(entry.emoji)}
                 className={clsx(
-                  "flex min-h-11 cursor-pointer items-center gap-3 px-4 py-2 hover:bg-field-cream",
+                  "flex min-h-11 cursor-pointer items-center gap-3 px-4 py-2 transition-colors hover:bg-field-cream",
                   activeOption === index && "bg-field-cream outline-2 -outline-offset-2 outline-field-ink",
                 )}
               >
