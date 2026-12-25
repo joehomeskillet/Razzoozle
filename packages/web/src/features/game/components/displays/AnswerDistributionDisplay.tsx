@@ -5,12 +5,15 @@ import {
 } from "@razzoozle/web/features/game/utils/answers"
 import { useReveal } from "@razzoozle/web/features/game/animation/presets"
 import clsx from "clsx"
+import { Check } from "lucide-react"
 import { motion } from "motion/react"
+import { useTranslation } from "react-i18next"
 
 interface Props {
   answers: string[]
   responses: Record<string, number>
   percentages: Record<string, string>
+  solutions?: number[]
 }
 
 // Bars follow each other by this much, the count appears while its bar grows.
@@ -25,8 +28,10 @@ export function AnswerDistributionDisplay({
   answers,
   responses,
   percentages,
+  solutions,
 }: Props) {
   const reveal = useReveal()
+  const { t } = useTranslation()
 
   return (
     <motion.div
@@ -63,10 +68,17 @@ export function AnswerDistributionDisplay({
             >
               {responses[key] || 0}
             </motion.span>
+            {solutions?.includes(key) && (
+              <span role="img" aria-label={t("game:reveal.correctAnswer")}>
+                <Check aria-hidden className="size-5 shrink-0 rounded-full bg-state-correct p-0.5 text-state-correct-text lg:size-7" />
+              </span>
+            )}
           </span>
           <motion.div
             data-testid={`distribution-bar-${key}`}
-            className={clsx("origin-bottom rounded-md", answerColor(key))}
+            className={clsx("origin-bottom rounded-md", answerColor(key),
+              solutions?.length && !solutions.includes(key) && "opacity-55",
+            )}
             style={{ height: percentages[key] }}
             initial={reveal.reduced ? false : { scaleY: 0 }}
             animate={{ scaleY: 1 }}

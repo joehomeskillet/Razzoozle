@@ -3,6 +3,7 @@ import type { ManagerStatusDataMap } from "@razzoozle/common/types/game/status"
 import type { ReactNode } from "react"
 import type { QuestionTypeKey } from "@razzoozle/web/lib/questionTypeMeta"
 import { useReveal } from "@razzoozle/web/features/game/animation/presets"
+import { isUnscoredQuestionType } from "@razzoozle/common/constants"
 import { AnswerRevealPanel } from "@razzoozle/web/features/game/components/stage/AnswerRevealPanel"
 import { calculatePercentages } from "@razzoozle/web/features/game/utils/score"
 import { motion } from "motion/react"
@@ -23,7 +24,7 @@ export interface ResponsesDisplayProps {
   solutions: number[]
   answers: string[]
   media?: QuestionMedia
-  type?: string
+  type?: ManagerStatusDataMap["SHOW_RESPONSES"]["type"]
   correct?: number
   correctAnswer?: string
   unit?: string
@@ -85,6 +86,7 @@ const answerDistribution: QuestionTypeDisplay = (props) => (
     answers={props.answers}
     responses={props.responses}
     percentages={calculatePercentages(props.responses)}
+    solutions={isUnscoredQuestionType(props.type) ? undefined : props.solutions}
   />
 )
 

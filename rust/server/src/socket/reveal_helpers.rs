@@ -14,7 +14,7 @@ use razzoozle_protocol::status::{
     DropPinPoint, DropPinRevealData, GameStatus, ShowResponsesData, TokenPos,
 };
 use socketioxide::SocketIo;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};
 use tracing::info;
 
@@ -30,7 +30,15 @@ fn public_text_responses(engine: &razzoozle_engine::state::GameState) -> HashMap
     }
 
     let mut buckets: HashMap<String, Bucket<'_>> = HashMap::new();
-    for (index, client_id) in engine.answer_order.iter().enumerate() {
+    // Older snapshots may contain answers without their submission order.
+    let ordered: HashSet<_> = engine.answer_order.iter().collect();
+    let mut unordered: Vec<_> = engine
+        .current_answers
+        .keys()
+        .filter(|id| !ordered.contains(id))
+        .collect();
+    unordered.sort_unstable();
+    for (index, client_id) in engine.answer_order.iter().chain(unordered).enumerate() {
         let Some(text) = engine
             .current_answers
             .get(client_id)
@@ -317,7 +325,6 @@ pub fn build_manager_show_responses(game: &Game) -> GameStatus {
     let collects_text = is_type_answer || is_sentence_builder || is_word_cloud || is_brainstorm;
     let mut responses = HashMap::new();
     let mut slider_values = Vec::new();
-    let mut text_responses = HashMap::new();
 
     for answer in game.engine.current_answers.values() {
         if let Some(answer_keys) = &answer.answer_input.answer_keys {
@@ -333,21 +340,24 @@ pub fn build_manager_show_responses(game: &Game) -> GameStatus {
                 slider_values.push(answer_key);
             }
         }
+    }
 
-        if is_type_answer || is_sentence_builder {
-            if let Some(answer_text) = &answer.answer_input.answer_text {
-                let normalized_text = normalize_text(answer_text);
-
-                if !normalized_text.is_empty() {
-                    *text_responses.entry(normalized_text).or_insert(0) += 1;
+    let text_responses = if is_type_answer && question.match_mode.as_deref() == Some("exact") {
+        let mut counts = HashMap::new();
+        for answer in game.engine.current_answers.values() {
+            if let Some(text) = answer.answer_input.answer_text.as_ref() {
+                // Exact scoring compares the original strings byte for byte.
+                if !text.trim().is_empty() {
+                    *counts.entry(text.clone()).or_insert(0) += 1;
                 }
             }
         }
-    }
-
-    if is_word_cloud || is_brainstorm {
-        text_responses = public_text_responses(&game.engine);
-    }
+        counts
+    } else if collects_text {
+        public_text_responses(&game.engine)
+    } else {
+        HashMap::new()
+    };
 
     let average_guess = if is_slider && !slider_values.is_empty() {
         // Round to the precision of the step: 1 → whole numbers, 0.25 → two decimals.
@@ -1320,6 +1330,55 @@ mod tests {
         assert_eq!(
             show_result.correct_answer, None,
             "word-cloud is unscored and must not display correct_answer"
+        );
+    }
+
+    #[test]
+    fn exact_type_answer_keeps_case_and_accent_variants_separate_on_stage() {
+        let mut game = game_with_quiz(
+            r#"{"subject":"S","questions":[{"question":"Welche Stadt?","type":"type-answer","acceptedAnswers":["Zürich"],"matchMode":"exact","cooldown":5,"time":20}]}"#,
+        );
+        game.add_player("other-socket".into(), "client-2".into(), "Bob".into(), None)
+            .unwrap();
+        game.engine.start().unwrap();
+        game.engine.show_question(0).unwrap();
+        game.engine.open_answers().unwrap();
+        for (client_id, answer) in [("client-1", "Zürich"), ("client-2", "zurich")] {
+            game.engine
+                .record_answer(client_id, None, None, Some(answer.into()))
+                .unwrap();
+        }
+        game.engine.reveal(ScoringMode::Speed).unwrap();
+
+        let GameStatus::ShowResponses(data) = build_manager_show_responses(&game) else {
+            panic!("expected ShowResponses");
+        };
+        assert_eq!(
+            data.text_responses.unwrap(),
+            HashMap::from([("Zürich".into(), 1), ("zurich".into(), 1)])
+        );
+    }
+
+    #[test]
+    fn text_reveal_keeps_answers_from_snapshots_without_submission_order() {
+        let mut game = game_with_quiz(
+            r#"{"subject":"S","questions":[{"question":"Welche Stadt?","type":"type-answer","acceptedAnswers":["Zürich"],"cooldown":5,"time":20}]}"#,
+        );
+        game.engine.start().unwrap();
+        game.engine.show_question(0).unwrap();
+        game.engine.open_answers().unwrap();
+        game.engine
+            .record_answer("client-1", None, None, Some("Zürich".into()))
+            .unwrap();
+        game.engine.reveal(ScoringMode::Speed).unwrap();
+        game.engine.answer_order.clear();
+
+        let GameStatus::ShowResponses(data) = build_manager_show_responses(&game) else {
+            panic!("expected ShowResponses");
+        };
+        assert_eq!(
+            data.text_responses.unwrap(),
+            HashMap::from([("Zürich".into(), 1)])
         );
     }
 

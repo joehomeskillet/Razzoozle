@@ -11,6 +11,9 @@ import { answerLabel } from "@razzoozle/web/features/game/utils/answers"
 import { useSoundUrl } from "@razzoozle/web/features/game/utils/sfx"
 import { useSfx } from "@razzoozle/web/features/game/utils/useSfx"
 import type { QuestionTypeKey } from "@razzoozle/web/lib/questionTypeMeta"
+import { useReveal } from "@razzoozle/web/features/game/animation/presets"
+import { X } from "lucide-react"
+import { motion } from "motion/react"
 import { useEffect } from "react"
 import { useTranslation } from "react-i18next"
 
@@ -54,6 +57,7 @@ const Responses = ({
   },
 }: Props) => {
   const { t } = useTranslation()
+  const reveal = useReveal()
   const isSlider = type === "slider"
   const isTypeAnswer = type === "type-answer"
   const isSentenceBuilder = type === "sentence-builder"
@@ -72,6 +76,7 @@ const Responses = ({
     ? [t("game:confidence.high"), t("game:confidence.medium"), t("game:confidence.low")]
     : answers ?? []
   const solutionList = solutions ?? []
+  const hasSolutions = !isUnscoredQuestionType(type) && solutionList.length > 0
 
   const sfxResults = useSfx(useSoundUrl("results"), 0.2)
 
@@ -132,21 +137,33 @@ const Responses = ({
         type !== "micro-lesson" &&
         !isBrainstorm && (
           <div>
-            <div className={`mx-auto mt-3 mb-4 grid w-full max-w-7xl gap-2 px-2 text-lg font-bold md:gap-3 md:text-xl lg:max-w-[85vw] lg:text-[clamp(1.25rem,3vh,2.5rem)] ${type === "confidence" ? "grid-cols-1 sm:grid-cols-3" : "grid-cols-2"}`}>
-              {answerList.map((answer, key) => (
-                <AnswerButton
-                  key={key}
-                  colorIndex={key}
-                  label={answerLabel(key)}
-                  correct={
-                    isUnscoredQuestionType(type)
-                      ? undefined
-                      : solutionList.includes(key)
-                  }
-                >
-                  <Markdown>{answer}</Markdown>
-                </AnswerButton>
-              ))}
+            <div data-testid="response-tiles" className={`mx-auto mt-3 mb-4 grid w-full max-w-7xl gap-2 px-2 text-lg font-bold md:gap-3 md:text-xl lg:max-w-[85vw] lg:text-[clamp(1.25rem,3vh,2.5rem)] ${type === "confidence" ? "grid-cols-1 sm:grid-cols-3" : "grid-cols-2"}`}>
+              {answerList.map((answer, key) => {
+                const correct = hasSolutions && solutionList.includes(key)
+                const wrong = hasSolutions && !correct
+                const letter = answerLabel(key)
+                const tile = (
+                  <AnswerButton
+                    key={key}
+                    colorIndex={key}
+                    label={letter}
+                    correct={correct ? true : undefined}
+                    muted={wrong}
+                    className={correct ? "h-full" : undefined}
+                  >
+                    <span className="flex items-center gap-2 sm:gap-3">
+                      <span aria-hidden="true" className="shrink-0">{letter}</span>
+                      <Markdown className="min-w-0">{answer}</Markdown>
+                      {wrong && <X aria-hidden className="ml-auto size-4 shrink-0 text-state-wrong md:size-5 lg:size-7" />}
+                    </span>
+                  </AnswerButton>
+                )
+                return correct ? (
+                  <motion.div key={key} variants={reveal.pop()} initial="hidden" animate="visible" transition={reveal.snap}>
+                    {tile}
+                  </motion.div>
+                ) : tile
+              })}
             </div>
           </div>
         )}

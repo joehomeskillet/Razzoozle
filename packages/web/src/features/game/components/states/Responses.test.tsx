@@ -26,6 +26,7 @@ vi.mock("@razzoozle/web/features/game/animation/presets", () => ({
   useReveal: () => ({
     container: () => ({}),
     item: () => ({}),
+    pop: () => ({}),
     tween: () => ({}),
     spring: {},
     reduced: false,
