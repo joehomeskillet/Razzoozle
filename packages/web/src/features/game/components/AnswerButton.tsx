@@ -76,7 +76,8 @@ const AnswerButton = ({
   ...otherProps
 }: Props) => {
   const interactive = otherProps.onClick !== undefined
-  const CorrectIcon = correct ? Check : X
+  const selected = reserveFeedback && otherProps["aria-pressed"] === true
+  const FeedbackIcon = (correct ?? selected) ? Check : X
   const resolvedLabel =
     label ?? (colorIndex !== undefined ? answerLabel(colorIndex) : undefined)
   const tileClassName = clsx(
@@ -127,9 +128,9 @@ const AnswerButton = ({
         {children}
       </p>
       {(correct !== undefined || reserveFeedback) && (
-        <CorrectIcon
+        <FeedbackIcon
           aria-hidden="true"
-          className={clsx("size-4 shrink-0 stroke-6 md:size-6 lg:size-10", correct === undefined && "invisible")}
+          className={clsx("size-4 shrink-0 stroke-6 md:size-6 lg:size-10", correct === undefined && !selected && "invisible")}
         />
       )}
     </>

@@ -204,6 +204,20 @@ for (const viewport of [phone, laptop, projector]) {
   }
 }
 
+test("NB22 the projector heading clears the top edge without losing a ranking row", async ({ page }) => {
+  const leaderboard = players(25)
+  await openStage(page, projector, { leaderboard, oldLeaderboard: leaderboard }, {
+    beamer: true, status: "SHOW_LEADERBOARD",
+  })
+  const table = page.getByTestId("leaderboard-table")
+  const heading = table.locator("../h2")
+  const rows = table.locator("[data-ranking-row]:visible")
+  await expect(page.getByTestId("ranking-more")).toContainText(/und \d+ weitere/)
+  expect((await heading.boundingBox())!.y).toBeGreaterThanOrEqual(12)
+  await expect(rows).toHaveCount(12)
+  await expect(rows.last()).toBeInViewport({ ratio: 1 })
+})
+
 test("a departing player cannot leave a clipped row on the projector", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "no-preference" })
   const oldLeaderboard = players(16)

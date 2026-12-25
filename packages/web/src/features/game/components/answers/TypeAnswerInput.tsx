@@ -42,7 +42,7 @@ export default function TypeAnswerInput({
   const showFeedback = hasFeedback
 
   return (
-    <div className="mx-auto mb-4 flex w-full max-w-xl flex-col gap-4 px-4">
+    <div className="mx-auto mb-4 flex w-full max-w-xl flex-col gap-4 px-4 pt-1">
       <input
         data-testid={`${testIdPrefix}type-answer-input`}
         type="text"
@@ -63,7 +63,7 @@ export default function TypeAnswerInput({
         {...inputProps}
         className={clsx(
           ANSWER_TILE_SURFACE,
-          "h-14 w-full px-5 py-4 text-center text-lg text-[color:var(--game-fg)] placeholder-[color:var(--game-fg)]/60 focus:border-[var(--border-hairline)] focus:ring-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)] disabled:opacity-50 md:text-xl",
+          "h-14 w-full px-5 py-4 text-center text-lg text-[color:var(--game-fg)] placeholder-[color:var(--game-fg)]/60 focus:border-[var(--border-hairline)] focus:ring-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)] disabled:bg-surface-3 disabled:text-ink-muted disabled:opacity-100 disabled:placeholder:text-ink-muted md:text-xl",
           showFeedback &&
             (feedback.correct
               ? "ring-2 ring-[var(--state-correct)]"

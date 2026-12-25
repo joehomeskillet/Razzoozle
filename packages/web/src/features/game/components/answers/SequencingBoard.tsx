@@ -121,9 +121,9 @@ export function SequencingBoard({
               data-testid={isSolo ? `solo-sequencing-bank-${chip.id}` : `sequencing-item-${idx}`}
               className={clsx(
                 "inline-flex min-h-11 min-w-11 items-center justify-center rounded-[var(--radius-theme)] border border-[var(--border-hairline)] px-3 py-2 text-base font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)] sm:px-4 sm:py-3 md:text-lg",
-                ANSWERS_COLORS[idx % ANSWERS_COLORS.length],
-                !disabled && PRESS_FEEDBACK,
-                disabled && "cursor-not-allowed opacity-40 grayscale",
+                disabled
+                  ? "cursor-not-allowed bg-surface-3 text-ink-muted"
+                  : [ANSWERS_COLORS[idx % ANSWERS_COLORS.length], PRESS_FEEDBACK],
               )}
               aria-label={t("game:sequencing.addItem", {
                 label: chip.label,

@@ -118,9 +118,9 @@ export default function SentenceBuilderBoard({
               data-testid={isSolo ? `solo-sentence-builder-bank-${chip.id}` : `sentence-chunk-${chip.originalIndex}`}
               className={clsx(
                 "inline-flex min-h-11 items-center rounded-[var(--radius-theme)] border border-[var(--border-hairline)] px-4 py-3 text-base font-medium md:text-lg",
-                ANSWERS_COLORS[chip.originalIndex % ANSWERS_COLORS.length],
-                !disabled && PRESS_FEEDBACK,
-                disabled && "cursor-not-allowed opacity-40 grayscale",
+                disabled
+                  ? "cursor-not-allowed bg-surface-3 text-ink-muted"
+                  : [ANSWERS_COLORS[chip.originalIndex % ANSWERS_COLORS.length], PRESS_FEEDBACK],
               )}
               aria-label={t("game:sentenceBuilder.addChunk", {
                 defaultValue: "Add {{chunk}}",
