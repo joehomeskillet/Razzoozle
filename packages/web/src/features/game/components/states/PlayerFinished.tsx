@@ -1,5 +1,6 @@
 import type { Player, PlayerRecap } from "@razzoozle/common/types/game"
 import type { CommonStatusDataMap } from "@razzoozle/common/types/game/status"
+import Button from "@razzoozle/web/components/Button"
 import { useReveal } from "@razzoozle/web/features/game/animation/presets"
 import AchievementMedal from "@razzoozle/web/features/game/components/AchievementMedal"
 import TrophySticker from "@razzoozle/web/features/game/components/TrophySticker"
@@ -19,7 +20,7 @@ import useStickerExport from "@razzoozle/web/features/game/utils/useStickerExpor
 import clsx from "clsx"
 import { Share2, Trophy, Medal } from "lucide-react"
 import { motion } from "motion/react"
-import { useRef } from "react"
+import { useRef, useState } from "react"
 import toast from "react-hot-toast"
 import { useTranslation } from "react-i18next"
 
@@ -420,6 +421,7 @@ const PlayerFinished = ({
   const rankKey = typeof rank === "number" ? rankKeyFor(rank) : null
   const playerRecap = isPlayerRecap(recap) ? recap : null
   const showPublicRanking = showStandings && endScreen !== "private"
+  const [expanded, setExpanded] = useState(false)
 
   const isTopThree =
     typeof rank === "number" && rank >= 1 && rank <= 3
@@ -480,7 +482,16 @@ const PlayerFinished = ({
       )}
 
       {showPublicRanking && top && top.length > 0 && (
-        <TopThreeLeaderboard topPlayers={top} topThree={endScreen === "top3"} />
+        <>
+          <Button
+            variant="stage"
+            aria-expanded={expanded}
+            onClick={() => setExpanded((open) => !open)}
+          >
+            {t(expanded ? "game:finalResults.hideStandings" : "game:finalResults.showStandings")}
+          </Button>
+          {expanded && <TopThreeLeaderboard topPlayers={top} topThree={endScreen === "top3"} />}
+        </>
       )}
 
       {playerRecap && (

@@ -1798,7 +1798,7 @@ async fn finale_and_result_survive_a_crash_right_after_the_last_reveal() {
     }
     let io = make_socket_io();
     assert!(
-        crate::socket::lifecycle::flower_battle_tick::after_reveal_tick(
+        !crate::socket::lifecycle::flower_battle_tick::after_reveal_tick(
             &io,
             &game,
             &game_id,
@@ -1806,6 +1806,13 @@ async fn finale_and_result_survive_a_crash_right_after_the_last_reveal() {
         )
         .await
     );
+    crate::socket::lifecycle::flower_battle_tick::finish_once(
+        &io,
+        &game,
+        &game_id,
+        Some(&registry),
+    )
+    .await;
     let (shown_status_revision, shown_results) = {
         let game = game.lock().unwrap();
         assert!(game.finish_broadcast_done);

@@ -47,11 +47,15 @@ pub(crate) async fn dwell_auto_or_manual(
     // BOTH paths wait for pause to clear first
     wait_while_paused(game_ref).await;
 
-    // Then dwell (manual or auto timeout)
-    let seconds = if game_ref.lock().unwrap().auto_mode {
-        auto_secs
-    } else {
-        manual_secs
-    };
-    wait_abortable(seconds, abort).await;
+    if game_ref.lock().unwrap().auto_mode {
+        tokio::select! {
+            _ = abort.notified() => return,
+            _ = tokio::time::sleep(Duration::from_secs(auto_secs.max(0) as u64)) => {}
+        }
+        // The host can switch auto off while this screen is already visible.
+        if game_ref.lock().unwrap().auto_mode {
+            return;
+        }
+    }
+    wait_abortable(manual_secs, abort).await;
 }

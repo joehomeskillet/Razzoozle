@@ -1083,6 +1083,8 @@
     "flowerRanking": "Si varios equipos llegan al nivel 10, gana el que tenga más puntos en el concurso.",
     "yourRank": "Tu rango",
     "standings": "Resultados finales",
+    "showStandings": "Mostrar clasificación",
+    "hideStandings": "Ocultar clasificación",
     "overall": "Clasificación general",
     "newGame": "Nuevo juego",
     "points_one": "{{count}} punto",

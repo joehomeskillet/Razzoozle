@@ -1082,6 +1082,8 @@
     "flowerRanking": "Erreichen mehrere Teams Stufe 10, gewinnt das Team mit den meisten Quizpunkten.",
     "yourRank": "Deine Platzierung",
     "standings": "Endergebnisse",
+    "showStandings": "Rangliste anzeigen",
+    "hideStandings": "Rangliste ausblenden",
     "overall": "Gesamtrangliste",
     "newGame": "Neues Spiel",
     "points_one": "{{count}} Punkt",

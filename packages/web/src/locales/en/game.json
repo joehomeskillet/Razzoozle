@@ -1083,6 +1083,8 @@
     "flowerRanking": "If several teams reach stage 10, the team with the most quiz points wins.",
     "yourRank": "Your rank",
     "standings": "Final standings",
+    "showStandings": "Show standings",
+    "hideStandings": "Hide standings",
     "overall": "Overall standings",
     "newGame": "New game",
     "points_one": "{{count}} point",

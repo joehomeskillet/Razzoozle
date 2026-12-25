@@ -261,6 +261,31 @@ it("tells the displays about the host's sound switch, again after every reconnec
   useManagerStore.setState({ gameId: null })
 })
 
+it("reads auto mode when the reconnect status mounts the toolbar", async () => {
+  const data = { question: "Quiz", responses: {}, solutions: [], answers: [], autoMode: true }
+  useManagerStore.getState().setStatus(STATUS.SHOW_RESPONSES, data)
+  await act(async () => root.render(<GameWrapper statusName={STATUS.SHOW_RESPONSES} manager />))
+  expect(hostButton("aria-pressed")?.["aria-pressed"]).toBe(true)
+  useManagerStore.getState().reset()
+})
+
+it("restores auto mode on reconnect so the first click switches it off", async () => {
+  useManagerStore.getState().setGameId("game-a")
+  connection.socket.emit.mockClear()
+  await act(async () => root.render(<GameWrapper statusName={STATUS.SHOW_RESPONSES} manager />))
+  const handler = vi.mocked(useEvent).mock.calls
+    .filter(([event]) => event === EVENTS.MANAGER.SUCCESS_RECONNECT)
+    .at(-1)?.[1] as unknown as (_state: { gameId: string; autoMode: boolean }) => void
+  await act(async () => handler({ gameId: "game-a", autoMode: true }))
+  expect(hostButton("aria-pressed")?.["aria-pressed"]).toBe(true)
+  await act(async () => hostButton("aria-pressed")!.onClick())
+  expect(connection.socket.emit).toHaveBeenCalledWith(
+    EVENTS.MANAGER.SET_AUTO, expect.objectContaining({ auto: false }), expect.any(Function),
+  )
+  expect(hostButton("aria-pressed")?.["aria-pressed"]).toBe(false)
+  useManagerStore.getState().reset()
+})
+
 it("tells a player about the lost connection until the server has sent the current state", async () => {
   usePlayerStore.getState().setGameId("game-a")
   const text = (node: DomElement): string =>

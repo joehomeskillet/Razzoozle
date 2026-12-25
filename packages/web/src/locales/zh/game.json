@@ -1081,6 +1081,8 @@
     "flowerRanking": "如果多支队伍达到第10级，答题总分最高的队伍获胜。",
     "yourRank": "你的排名",
     "standings": "最终结果",
+    "showStandings": "显示排名",
+    "hideStandings": "隐藏排名",
     "overall": "总排行榜",
     "newGame": "新游戏",
     "points_one": "{{count}} 分",
