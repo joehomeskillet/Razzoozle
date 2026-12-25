@@ -163,6 +163,9 @@ pub struct RingLayer;
 
 impl<S: tracing::Subscriber> tracing_subscriber::Layer<S> for RingLayer {
     fn on_event(&self, event: &tracing::Event<'_>, _ctx: Context<'_, S>) {
+        if !is_dev_mode() {
+            return;
+        }
         let mut visitor = JsonVisitor::default();
         event.record(&mut visitor);
 
@@ -311,6 +314,36 @@ pub async fn handle_logs_client(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use tracing_subscriber::prelude::*;
+
+    #[test]
+    fn server_ring_only_records_and_redacts_in_dev_mode() {
+        let previous = std::env::var_os("RAZZOOLE_DEV");
+        let subscriber = tracing_subscriber::registry().with(RingLayer);
+        tracing::subscriber::with_default(subscriber, || {
+            std::env::remove_var("RAZZOOLE_DEV");
+            tracing::info!("production ring probe");
+            std::env::set_var("RAZZOOLE_DEV", "1");
+            tracing::info!(token = "test-only", "dev ring probe");
+        });
+        match previous {
+            Some(value) => std::env::set_var("RAZZOOLE_DEV", value),
+            None => std::env::remove_var("RAZZOOLE_DEV"),
+        }
+
+        let logged = lines(&SERVER_RING);
+        assert!(!logged
+            .iter()
+            .any(|line| line.contains("production ring probe")));
+        let dev = logged
+            .iter()
+            .find(|line| line.contains("dev ring probe"))
+            .unwrap();
+        assert_eq!(
+            serde_json::from_str::<Value>(dev).unwrap()["token"],
+            REDACTED
+        );
+    }
 
     #[test]
     fn push_skips_empty_and_whitespace_lines() {
