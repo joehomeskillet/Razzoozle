@@ -114,41 +114,36 @@ const RejoinQrDialog = ({ inviteCode, statusName }: Props) => {
             )}
           </div>
           {canChangePause && (
-            <>
-              <p className="text-center text-sm text-[color:var(--color-field-ink)] opacity-70">
-                {t("game:pause.resumeHint")}
-              </p>
-              <div className="flex w-full justify-center gap-3">
-                {isPaused ? (
-                  // Locked once closed: Enter still reaches it during the fade-out.
-                  <Button
-                    variant="primary"
-                    size="sm"
-                    className="min-h-11 px-5"
-                    disabled={!qrOpen}
-                    aria-disabled={pausePending}
-                    onClick={changePause}
-                    onKeyDown={(event) => event.repeat && event.preventDefault()}
-                  >
-                    <Play className="size-5" aria-hidden />
-                    {t("game:pause.resumeGame")}
-                  </Button>
-                ) : (
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    className="min-h-11 px-5"
-                    disabled={!qrOpen}
-                    aria-disabled={pausePending}
-                    onClick={changePause}
-                    onKeyDown={(event) => event.repeat && event.preventDefault()}
-                  >
-                    <Pause className="size-5" aria-hidden />
-                    {t("game:pause.pauseGame")}
-                  </Button>
-                )}
-              </div>
-            </>
+            <div className="flex w-full justify-center gap-3">
+              {isPaused ? (
+                // Locked once closed: Enter still reaches it during the fade-out.
+                <Button
+                  variant="primary"
+                  size="sm"
+                  className="min-h-11 px-5"
+                  disabled={!qrOpen}
+                  aria-disabled={pausePending}
+                  onClick={changePause}
+                  onKeyDown={(event) => event.repeat && event.preventDefault()}
+                >
+                  <Play className="size-5" aria-hidden />
+                  {t("game:pause.resumeGame")}
+                </Button>
+              ) : (
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  className="min-h-11 px-5"
+                  disabled={!qrOpen}
+                  aria-disabled={pausePending}
+                  onClick={changePause}
+                  onKeyDown={(event) => event.repeat && event.preventDefault()}
+                >
+                  <Pause className="size-5" aria-hidden />
+                  {t("game:pause.pauseGame")}
+                </Button>
+              )}
+            </div>
           )}
         </AlertDialog.Content>
       </AlertDialog.Portal>

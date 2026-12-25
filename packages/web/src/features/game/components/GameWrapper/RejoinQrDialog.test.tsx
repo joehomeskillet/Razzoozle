@@ -18,7 +18,6 @@ const labels: Record<string, string> = {
   "game:rejoin": "Wieder rein",
   "game:pause.pauseGame": "Spiel pausieren",
   "game:pause.resumeGame": "Spiel fortsetzen",
-  "game:pause.resumeHint": "Du machst weiter, sobald der Host fortsetzt",
 }
 
 vi.mock("react-i18next", () => ({
@@ -267,9 +266,6 @@ describe("RejoinQrDialog", () => {
     expect(labelsText).not.toContain("Spiel pausieren")
     expect(labelsText).not.toContain("Spiel fortsetzen")
     expect(readText(host)).toContain("123456")
-    expect(readText(host)).not.toContain(
-      "Du machst weiter, sobald der Host fortsetzt",
-    )
   })
 
   it.each([
