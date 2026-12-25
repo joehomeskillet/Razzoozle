@@ -55,7 +55,7 @@ type Node = {
   ownerDocument: Doc | null
   children: Node[]
   className: string
-  style: { setProperty: () => void; getPropertyValue: () => string }
+  style: { visibility?: string; setProperty: () => void; getPropertyValue: () => string }
   focus: () => void
   appendChild: (child: Node) => Node
   removeChild: (child: Node) => Node
@@ -167,8 +167,13 @@ function installDom(width: number, height: number) {
       ownerDocument: null,
       children,
       className: "",
-      style: { setProperty() {}, getPropertyValue: () => "" },
+      style: { visibility: "", setProperty() {}, getPropertyValue: () => "" },
       focus() {
+        let cur: Node | null = node
+        while (cur) {
+          if (cur.style.visibility === "hidden") return
+          cur = cur.parentNode
+        }
         doc.activeElement = node
       },
       appendChild(child: Node) {
@@ -339,5 +344,73 @@ describe("WortartenPicker", () => {
     expect(query(doc.body, "wortarten-sheet")).toBeDefined()
     expect(query(doc.body, "wortarten-popover")).toBeUndefined()
     expect(doc.activeElement?.getAttribute("data-testid")).toBe("wortarten-pos-0-Adverb")
+  })
+
+  it("moves focus to the new token option on switch and restores it on Escape", async () => {
+    installDom(1024, 800)
+    const onChange = vi.fn()
+    await flushAct(() => {
+      root.render(
+        <WortartenPicker
+          value={{ choices: [null, null], openTokenIndex: 0 }}
+          onChange={onChange}
+          onSubmit={() => {}}
+          disabled={false}
+          tokens={["Heute", "regnet"]}
+          posSet={["Adverb", "Verb"]}
+        />,
+      )
+    })
+    expect(doc.activeElement?.getAttribute("data-testid")).toBe("wortarten-pos-0-Adverb")
+
+    await flushAct(() => {
+      root.render(
+        <WortartenPicker
+          value={{ choices: [null, null], openTokenIndex: 1 }}
+          onChange={onChange}
+          onSubmit={() => {}}
+          disabled={false}
+          tokens={["Heute", "regnet"]}
+          posSet={["Adverb", "Verb"]}
+        />,
+      )
+    })
+    expect(doc.activeElement?.getAttribute("data-testid")).toBe("wortarten-pos-1-Adverb")
+
+    doc.dispatchKey("Escape")
+    expect(onChange).toHaveBeenCalledWith({ choices: [null, null], openTokenIndex: null })
+    expect(doc.activeElement?.getAttribute("data-testid")).toBe("wortarten-token-1")
+  })
+
+  it("restores focus to the trigger token when MobileBottomSheet closes", async () => {
+    installDom(375, 667)
+    const onChange = vi.fn()
+    await flushAct(() => {
+      root.render(
+        <WortartenPicker
+          value={{ choices: [null], openTokenIndex: 0 }}
+          onChange={onChange}
+          onSubmit={() => {}}
+          disabled={false}
+          tokens={["Heute"]}
+          posSet={["Adverb", "Nomen"]}
+        />,
+      )
+    })
+    expect(doc.activeElement?.getAttribute("data-testid")).toBe("wortarten-pos-0-Adverb")
+
+    await flushAct(() => {
+      root.render(
+        <WortartenPicker
+          value={{ choices: ["Adverb"], openTokenIndex: null }}
+          onChange={onChange}
+          onSubmit={() => {}}
+          disabled={false}
+          tokens={["Heute"]}
+          posSet={["Adverb", "Nomen"]}
+        />,
+      )
+    })
+    expect(doc.activeElement?.getAttribute("data-testid")).toBe("wortarten-token-0")
   })
 })
