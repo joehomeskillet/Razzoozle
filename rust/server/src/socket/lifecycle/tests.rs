@@ -951,6 +951,7 @@ async fn pyramid_item_grant_sends_each_member_their_own_count_on_wire() {
 /// around wire calls.
 struct TargetVoteRound {
     client: crate::socket::status_emit::tests::PollingSocketClient,
+    io: SocketIo,
     server: tokio::task::JoinHandle<()>,
     lifecycle: tokio::task::JoinHandle<()>,
     game_ref: Arc<Mutex<Game>>,
@@ -1016,10 +1017,17 @@ impl TargetVoteRound {
         crate::socket::manager::game_flow::register_adjust_timer(&socket, ctx);
 
         tokio::time::pause();
-        let lifecycle = tokio::spawn(run_lifecycle_from(io, registry, game_id.clone(), 0, false));
+        let lifecycle = tokio::spawn(run_lifecycle_from(
+            io.clone(),
+            registry,
+            game_id.clone(),
+            0,
+            false,
+        ));
         tokio::time::sleep(Duration::from_secs(1)).await;
         Self {
             client,
+            io,
             server,
             lifecycle,
             game_ref,
@@ -1167,8 +1175,12 @@ impl TargetVoteRound {
         accepted
     }
 
-    /// Blue's socket asks for more time as the host. True if the timer moved.
     async fn host_adds_time(&self) -> bool {
+        self.host_adjusts_timer(5).await
+    }
+
+    /// Blue's socket moves the timer as the host. True if it moved.
+    async fn host_adjusts_timer(&self, delta_seconds: i64) -> bool {
         let (deadline_ms, host_token) = {
             let mut game = self.game_ref.lock().unwrap();
             game.manager_socket_id = game.players[1].id.clone();
@@ -1181,7 +1193,7 @@ impl TargetVoteRound {
                 serde_json::json!({
                     "gameId": self.game_id,
                     "hostToken": host_token,
-                    "deltaSeconds": 5
+                    "deltaSeconds": delta_seconds
                 }),
             )
             .await;
@@ -1324,6 +1336,89 @@ async fn reconnect_during_the_target_vote_gets_the_closed_question_and_the_vote(
     let again = round.blue_reconnects().await;
     assert!(is_waiting_for_answers(&again[0].1["status"]), "{again:?}");
     assert_eq!(payload_of(&again, POWERUP_SELECTED), None);
+}
+
+/// The host may remove the last player of a team that can already be chosen. The
+/// live screens keep that team, so a device that comes back needs it too.
+#[tokio::test]
+async fn reconnect_keeps_a_target_whose_last_player_was_removed() {
+    use constants::flower_battle::POWERUP_SELECTED;
+
+    let round = TargetVoteRound::open().await;
+    round.pick_acid_rain("blue");
+    round.reach_target_vote().await;
+    let live = round
+        .events_until(|event, data| event == POWERUP_SELECTED && data["teamId"] == "blue")
+        .await;
+    let (_, live_vote) = live
+        .iter()
+        .find(|(event, data)| event == POWERUP_SELECTED && data["teamId"] == "blue")
+        .unwrap();
+    assert_eq!(
+        live_vote["targetVote"]["candidates"],
+        serde_json::json!([{"teamId": "red", "shielded": false, "selectable": true}])
+    );
+
+    crate::socket::manager::players::remove_kicked_player(
+        &mut round.game_ref.lock().unwrap(),
+        "red-socket",
+    )
+    .unwrap();
+
+    let back = round.blue_reconnects().await;
+    assert_eq!(payload_of(&back, POWERUP_SELECTED), Some(live_vote));
+}
+
+/// The host cuts the time short on the last tick. A second thread closes the
+/// question as soon as the timer handler lets go of the lock, like the lifecycle
+/// does on the server's other worker threads.
+#[tokio::test]
+async fn shortened_timer_never_reopens_the_closed_question() {
+    for _ in 0..5 {
+        let round = TargetVoteRound::open().await;
+        let (io, game_ref, game_id) = (
+            round.io.clone(),
+            round.game_ref.clone(),
+            round.game_id.clone(),
+        );
+        let deadline_ms = game_ref.lock().unwrap().deadline_ms;
+        let closing = std::thread::spawn(move || {
+            let started = std::time::Instant::now();
+            while started.elapsed() < Duration::from_secs(20) {
+                let Ok(mut game) = game_ref.try_lock() else {
+                    std::hint::spin_loop();
+                    continue;
+                };
+                if game.deadline_ms != deadline_ms {
+                    game.deadline_instant = None;
+                    flower_battle_votes_tick::show_question_closed(&io, &game, &game_id);
+                    return;
+                }
+                drop(game);
+                std::thread::yield_now();
+            }
+            panic!("the host's timer change never arrived");
+        });
+
+        assert!(round.host_adjusts_timer(-60).await);
+        closing.join().unwrap();
+
+        round
+            .io
+            .to(round.game_id.clone())
+            .emit("test:end", &())
+            .ok();
+        let events = round.events_until(|event, _| event == "test:end").await;
+        let statuses: Vec<_> = events
+            .iter()
+            .filter(|(event, _)| event == constants::game::STATUS)
+            .map(|(_, status)| status["name"].as_str().unwrap())
+            .collect();
+        assert!(statuses.contains(&"SELECT_ANSWER"), "{statuses:?}");
+        assert_eq!(statuses.last(), Some(&"WAIT"), "{statuses:?}");
+        // The next round opens its own socket in real time.
+        tokio::time::resume();
+    }
 }
 
 /// Live screens keep an open offer during "Question N of M" and drop it with the

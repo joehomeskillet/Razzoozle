@@ -609,16 +609,22 @@ pub fn broadcast_status(
     game_id: &str,
     status: &GameStatus,
 ) {
-    let mut game = game_ref.lock().unwrap();
+    broadcast_status_locked(io, &mut game_ref.lock().unwrap(), game_id, status);
+}
+
+/// [`broadcast_status`] for a caller that decided under the game lock whether the
+/// status is still valid: releasing it before the emit would let another status
+/// overtake this one.
+pub fn broadcast_status_locked(io: &SocketIo, game: &mut Game, game_id: &str, status: &GameStatus) {
     game.record_last_manager_status(status);
-    cache_final_results(&mut game);
+    cache_final_results(game);
     let experience_mode = game.selected_modes.experience_mode;
-    let display_status = project_classic_round_status(&game, status);
+    let display_status = project_classic_round_status(game, status);
     let transition = match (
-        status_experience_mode(&game, status),
+        status_experience_mode(game, status),
         status_to_experience_phase(status),
     ) {
-        (Some(mode), Some(phase)) => Some(build_experience_transition(&game, mode, phase, true)),
+        (Some(mode), Some(phase)) => Some(build_experience_transition(game, mode, phase, true)),
         _ => None,
     };
 
@@ -644,13 +650,7 @@ pub fn broadcast_status(
             manager_socket.emit(constants::game::STATUS, status).ok();
         }
         if let Some(display_status) = display_status {
-            emit_classic_display_status(
-                io,
-                &mut game,
-                game_id,
-                manager_socket.as_ref(),
-                display_status,
-            );
+            emit_classic_display_status(io, game, game_id, manager_socket.as_ref(), display_status);
         }
     } else {
         game.last_display_status = game.last_manager_status.clone();

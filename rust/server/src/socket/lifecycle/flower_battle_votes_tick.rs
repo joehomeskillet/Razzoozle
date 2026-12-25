@@ -54,7 +54,7 @@ pub async fn resolve_votes_before_reveal(
 /// The answer window is over, but SHOW_RESULT only follows the target vote.
 /// Stop the visible countdown at 0 and move every player off the answer fields,
 /// like a submitted answer does. The target vote dialog stays on top of WAIT.
-fn show_question_closed(io: &SocketIo, game: &Game, game_id: &str) {
+pub(super) fn show_question_closed(io: &SocketIo, game: &Game, game_id: &str) {
     io.to(game_id.to_string())
         .emit(constants::game::COOLDOWN, &0)
         .ok();
@@ -95,9 +95,9 @@ pub fn open_target_vote_for_reconnect(
         .iter()
         .filter(|((gid, tid, _), _)| gid == game_id && tid == team_id)
         .max_by_key(|((_, _, q), _)| *q)?;
-    let mut candidates = target_candidates(game, team_id);
-    // Teams that joined after the vote opened are no legal target.
-    candidates.retain(|candidate| vote.candidates.contains(&candidate.team_id));
+    // The teams fixed when the vote opened, not the current roster: a team whose
+    // last player left since then can still be chosen on the live screens.
+    let candidates = target_candidates(game, team_id, vote.candidates.clone());
     Some(PowerupSelected {
         game_id: game_id.to_string(),
         team_id: team_id.to_string(),
@@ -276,7 +276,7 @@ fn open_target_vote(
     allow_open_target: bool,
 ) -> bool {
     let candidates = if allow_open_target {
-        target_candidates(game, team_id)
+        target_candidates(game, team_id, other_team_ids(game, team_id))
     } else {
         vec![]
     };
@@ -316,10 +316,14 @@ fn open_target_vote(
     true
 }
 
-/// Every opposing team with the state the vote dialog needs. `selectable` uses
-/// the same rule the vote handler enforces.
-fn target_candidates(game: &Game, attacker: &str) -> Vec<PowerupTargetCandidate> {
-    other_team_ids(game, attacker)
+/// The given opposing teams with the state the vote dialog needs. `selectable`
+/// uses the same rule the vote handler enforces.
+fn target_candidates(
+    game: &Game,
+    attacker: &str,
+    team_ids: Vec<String>,
+) -> Vec<PowerupTargetCandidate> {
+    team_ids
         .into_iter()
         .map(|team_id| {
             let previous = game

@@ -6,7 +6,7 @@ use crate::socket::auth;
 use crate::socket::lifecycle::build_select_answer_data;
 use crate::socket::reveal_helpers::build_manager_show_responses;
 use crate::socket::status_emit::{
-    broadcast_status, emit_post_reveal_resolution, send_status_to_manager,
+    broadcast_status, broadcast_status_locked, emit_post_reveal_resolution, send_status_to_manager,
 };
 use razzoozle_engine::state::GamePhase;
 use razzoozle_protocol::constants;
@@ -155,20 +155,21 @@ pub fn register_adjust_timer(socket: &SocketRef, ctx: HandlerCtx) {
                     shuffled_chunks,
                     shuffled_items,
                 );
-                drop(game);
 
                 info!(
                     "manager:adjustTimer deadline shifted by {}s, new countdown: {}s, gameId={}",
                     delta_clamped, new_remaining_secs, game_id
                 );
 
+                // Under the lock that found the window open: the lifecycle closes
+                // it under the same one, so no open question can follow its WAIT.
                 ctx.io
                     .to(game_id.clone())
                     .emit(constants::game::COOLDOWN, &new_remaining_secs)
                     .ok();
-                broadcast_status(
+                broadcast_status_locked(
                     &ctx.io,
-                    &game_ref,
+                    &mut game,
                     &game_id,
                     &GameStatus::SelectAnswer(select_data),
                 );
