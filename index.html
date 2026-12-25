@@ -341,7 +341,7 @@ html.js [data-reveal].in{opacity:1;transform:none}
 <header class="site">
   <div class="wrap header-row">
     <a class="brandmark" href="#top" aria-label="Razzoozle home">
-      <img src="razzoozle-logo.svg" alt="" aria-hidden="true" />
+      <img src="favicon.svg" alt="" aria-hidden="true" />
       <span class="name">Razzoozle</span>
     </a>
     <div class="header-spacer"></div>
@@ -383,8 +383,8 @@ html.js [data-reveal].in{opacity:1;transform:none}
           </a>
         </div>
         <div class="hero-stats" aria-hidden="true">
-          <div class="stat"><div class="n">592</div><div class="l" data-i18n="hero.statTests">automated tests</div></div>
-          <div class="stat"><div class="n">600</div><div class="l" data-i18n="hero.statPlayers">concurrent players</div></div>
+          <div class="stat"><div class="n">6&#8239;513</div><div class="l" data-i18n="hero.statTests">passing tests in Release 4</div></div>
+          <div class="stat"><div class="n">600</div><div class="l" data-i18n="hero.statPlayers">players in load tests</div></div>
           <div class="stat"><div class="n">6</div><div class="l" data-i18n="hero.statLangs">languages + PWA</div></div>
         </div>
       </div>
@@ -466,7 +466,7 @@ html.js [data-reveal].in{opacity:1;transform:none}
 
       <div class="showcase-row">
         <div class="shot-wrap">
-          <img class="shot" src="shots/lobby.webp" width="1100" height="619" loading="lazy" decoding="async" alt="A presenter lobby filling up with dozens of player avatars" data-i18n="show.r1.alt" data-i18n-attr="alt" />
+          <img class="shot" src="shots/lobby.webp" width="1100" height="619" loading="lazy" decoding="async" alt="A presenter lobby with a game PIN, QR code and player avatars" data-i18n="show.r1.alt" data-i18n-attr="alt" />
         </div>
         <div class="shot-copy">
           <h3 data-i18n="show.r1.h">Join in seconds</h3>
@@ -490,7 +490,7 @@ html.js [data-reveal].in{opacity:1;transform:none}
         </div>
         <div class="shot-copy">
           <h3 data-i18n="show.r3.h">Gamification that lands</h3>
-          <p data-i18n="show.r3.p">Live leaderboards with overtake animations, 15 achievements, medals, streaks and sound — plus a personal trophy gallery you keep between games.</p>
+          <p data-i18n="show.r3.p">Live leaderboards with overtake animations, 14 achievements, medals, streaks and sound — plus a personal trophy gallery you keep between games.</p>
         </div>
       </div>
 
@@ -625,7 +625,7 @@ html.js [data-reveal].in{opacity:1;transform:none}
         <div class="section-head center">
           <p class="kicker" data-i18n="rust.kicker">Powered by Rust</p>
           <h2 id="rust-title" data-i18n="rust.title">A memory-safe game engine</h2>
-          <p data-i18n="rust.sub">Razzoozle's server was ported from Node.js to Rust — and Rust is now the sole backend. It persists everything in a single Postgres database and speaks socket.io to the unchanged React client.</p>
+          <p data-i18n="rust.sub">The Rust server uses axum and socketioxide and communicates with the React client over Socket.IO.</p>
         </div>
 
         <div class="rust-grid">
@@ -633,15 +633,15 @@ html.js [data-reveal].in{opacity:1;transform:none}
             <div class="rust-item">
               <div class="ico">🦀</div>
               <div class="rust-item-text">
-                <h3 data-i18n="rust.f1.t">Complete gameplay parity</h3>
-                <p data-i18n="rust.f1.d">Full scored multi-question games, all 9 question types, player reconnect, manager auth, AI media and a real-game CI gate that plays 100-player games on every deploy.</p>
+                <h3 data-i18n="rust.f1.t">Live gameplay</h3>
+                <p data-i18n="rust.f1.d">The Rust server supports games with multiple questions, all 17 question types, player reconnects, manager sign-in and AI-generated images.</p>
               </div>
             </div>
             <div class="rust-item">
               <div class="ico">🔐</div>
               <div class="rust-item-text">
                 <h3 data-i18n="rust.f2.t">Rust-only backend</h3>
-                <p data-i18n="rust.f2.d">The Node.js server has been retired — Rust is now the only backend, with Postgres as the single source of truth for every game, quiz and result.</p>
+                <p data-i18n="rust.f2.d">PostgreSQL stores quizzes, accounts, classes, results and themes. Game checkpoints allow recovery after a restart.</p>
               </div>
             </div>
             <div class="rust-item">
@@ -703,16 +703,14 @@ html.js [data-reveal].in{opacity:1;transform:none}
         </div>
 
         <div class="stack-group">
-          <h3 data-i18n="stack.backend">Backend (dual)</h3>
+          <h3 data-i18n="stack.backend">Backend</h3>
           <div class="logo-grid">
-            <div class="logo-card"><img src="https://cdn.simpleicons.org/nodedotjs" alt="" loading="lazy" /><span class="lname">Node.js</span></div>
             <div class="logo-card"><img src="https://cdn.simpleicons.org/socketdotio" alt="" loading="lazy" /><span class="lname">Socket.IO</span></div>
             <div class="logo-card"><img src="https://cdn.simpleicons.org/rust" alt="" loading="lazy" /><span class="lname">Rust</span></div>
             <div class="logo-card"><img src="https://cdn.simpleicons.org/postgresql" alt="" loading="lazy" /><span class="lname">Postgres</span></div>
             <div class="logo-card"><img src="https://cdn.simpleicons.org/zod" alt="" loading="lazy" /><span class="lname">Zod</span></div>
             <div class="logo-card"><img src="https://cdn.simpleicons.org/i18next" alt="" loading="lazy" /><span class="lname">i18next</span></div>
             <div class="logo-card"><img src="https://cdn.simpleicons.org/prometheus" alt="" loading="lazy" /><span class="lname">Prometheus</span></div>
-            <div class="logo-card"><svg class="lsvg" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2 6.5 11H9l-4 6h5.2v3h2.6v-3H18l-4-6h2.5L12 2Z"/></svg><span class="lname">Pino</span></div>
           </div>
         </div>
 
@@ -747,7 +745,7 @@ html.js [data-reveal].in{opacity:1;transform:none}
         <article class="feature">
           <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9V2h12v7a6 6 0 0 1-12 0Z"/><path d="M6 4H3v2a3 3 0 0 0 3 3M18 4h3v2a3 3 0 0 1-3 3M9 22h6M12 16v6"/></svg></div>
           <h3 data-i18n="feat.f2.t">Gamification &amp; trophies</h3>
-          <p data-i18n="feat.f2.d">15 achievements, medals, streaks, confetti and sound chimes, plus a personal trophy gallery and an animated end-game awards recap.</p>
+          <p data-i18n="feat.f2.d">14 achievements, medals, streaks, confetti and sound chimes, plus a personal trophy gallery and an animated end-game awards recap.</p>
         </article>
 
         <article class="feature">
@@ -801,7 +799,7 @@ html.js [data-reveal].in{opacity:1;transform:none}
         <article class="feature">
           <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18"/><path d="M7 14l3-4 3 3 5-7"/></svg></div>
           <h3 data-i18n="feat.f10.t">Self-host with metrics</h3>
-          <p data-i18n="feat.f10.d">Ships as a Docker image you run with one command. Prometheus metrics and structured pino logs are built in, so you can actually watch a live game's health.</p>
+          <p data-i18n="feat.f10.d">The Docker image includes a liveness check. Prometheus metrics and server logs help track the health of a live game.</p>
         </article>
 
         <article class="feature">
@@ -832,7 +830,7 @@ html.js [data-reveal].in{opacity:1;transform:none}
       <div class="section-head center">
         <p class="kicker" data-i18n="modes.kicker">However you play</p>
         <h2 id="modes-title" data-i18n="modes.title">Modes &amp; question types</h2>
-        <p data-i18n="modes.alltypes">Nine question types: single choice, true/false, poll, slider, multiple-select, type-the-answer, sentence-builder, math input and word-types.</p>
+        <p data-i18n="modes.alltypes">17 question types: single choice, true/false, slider, multiple select, typed answer, sentence builder, math input, parts of speech, sequencing, fill in the blanks, matching and drop pin. Five formats carry no score: poll, word cloud, brainstorm, confidence and micro-lesson.</p>
       </div>
 
       <div class="modes-grid">
@@ -885,15 +883,15 @@ html.js [data-reveal].in{opacity:1;transform:none}
   <section aria-labelledby="cta-title">
     <div class="wrap">
       <div class="cta-strip">
-        <h2 id="cta-title" data-i18n="cta.title">Self-host it in two commands</h2>
-        <p data-i18n="cta.sub">Clone the repo and run it with Docker Compose. Your data stays in a local config volume — put it behind your own reverse proxy for TLS and a public name.</p>
+        <h2 id="cta-title" data-i18n="cta.title">Self-host with Docker Compose</h2>
+        <p data-i18n="cta.sub">Configure PostgreSQL, the first admin account and a reverse proxy using the self-hosting guide. Then start the stack with Docker Compose.</p>
         <div class="hero-cta">
-          <a class="btn btn-primary" href="https://github.com/joehomeskillet/Razzoozle" rel="noopener">
+          <a class="btn btn-primary" href="https://github.com/joehomeskillet/Razzoozle/blob/main/docs/Self-Hosting.md" rel="noopener">
             <svg viewBox="0 0 16 16" aria-hidden="true" fill="currentColor"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg>
-            <span data-i18n="cta.btn">Get it on GitHub</span>
+            <span data-i18n="cta.btn">Read the self-hosting guide</span>
           </a>
         </div>
-        <code class="code-hint">git clone …/Razzoozle &amp;&amp; cd Razzoozle &amp;&amp; docker compose -f compose.rust.yml up -d</code>
+        <code class="code-hint">docker compose up -d</code>
       </div>
     </div>
   </section>
@@ -904,7 +902,7 @@ html.js [data-reveal].in{opacity:1;transform:none}
 <footer class="site">
   <div class="wrap footer-grid">
     <div class="footer-brand">
-      <img src="razzoozle-logo.svg" alt="Razzoozle" />
+      <img src="favicon.svg" alt="" aria-hidden="true" />
       <span class="name">Razzoozle</span>
     </div>
     <nav class="footer-links" aria-label="Footer">
@@ -912,7 +910,7 @@ html.js [data-reveal].in{opacity:1;transform:none}
       <a href="https://github.com/joehomeskillet/Razzoozle/issues" rel="noopener" data-i18n="footer.issues">Report an issue</a>
       <a href="https://github.com/joehomeskillet/Razzoozle/blob/main/LICENSE" rel="noopener" data-i18n="footer.license">MIT License</a>
     </nav>
-    <p class="footer-note" data-i18n="footer.note" data-i18n-html>Free and open source under the MIT License. Self-host it — the live instance is local-only. A friendly fork of <a href="https://github.com/Ralex91/Razzia" rel="noopener">Ralex91/Razzia</a>. Not affiliated with Kahoot!®</p>
+    <p class="footer-note" data-i18n="footer.note" data-i18n-html>Free and open source under the MIT License. Self-host it. A friendly fork of <a href="https://github.com/Ralex91/Razzia" rel="noopener">Ralex91/Razzia</a>. Not affiliated with Kahoot!®</p>
   </div>
 </footer>
 
@@ -930,8 +928,8 @@ html.js [data-reveal].in{opacity:1;transform:none}
       "hero.lede": "A self-hosted, real-time quiz game for classrooms, events and game nights. A host opens a game on the big screen, players join by PIN on their phones, and everyone races to answer.",
       "hero.ctaGithub": "View on GitHub",
       "hero.ctaFeatures": "See features",
-      "hero.statTests": "automated tests",
-      "hero.statPlayers": "concurrent players",
+      "hero.statTests": "passing tests in Release 4",
+      "hero.statPlayers": "players in load tests",
       "hero.statLangs": "languages + PWA",
       "hero.mockAlt": "A player phone showing a game PIN and four colored answer tiles",
       "hero.mockPin": "Game PIN",
@@ -939,11 +937,11 @@ html.js [data-reveal].in{opacity:1;transform:none}
       "hero.mockTimer": "00:18",
       "rust.kicker": "Powered by Rust",
       "rust.title": "A memory-safe game engine",
-      "rust.sub": "Razzoozle's server was ported from Node.js to Rust — and Rust is now the sole backend. It persists everything in a single Postgres database and speaks socket.io to the unchanged React client.",
-      "rust.f1.t": "Complete gameplay parity",
-      "rust.f1.d": "Full scored multi-question games, all 9 question types, player reconnect, manager auth, AI media and a real-game CI gate that plays 100-player games on every deploy.",
+      "rust.sub": "The Rust server uses axum and socketioxide and communicates with the React client over Socket.IO.",
+      "rust.f1.t": "Live gameplay",
+      "rust.f1.d": "The Rust server supports games with multiple questions, all 17 question types, player reconnects, manager sign-in and AI-generated images.",
       "rust.f2.t": "Rust-only backend",
-      "rust.f2.d": "The Node.js server has been retired — Rust is now the only backend, with Postgres as the single source of truth for every game, quiz and result.",
+      "rust.f2.d": "PostgreSQL stores quizzes, accounts, classes, results and themes. Game checkpoints allow recovery after a restart.",
       "rust.f3.t": "Compile-checked game state",
       "rust.f3.d": "The game's state machine (Lobby → Round → Reveal → Scoreboard) is compile-time-checked. Single static binary, no runtime overhead.",
       "rust.f4.t": "Typed wire protocol",
@@ -953,7 +951,7 @@ html.js [data-reveal].in{opacity:1;transform:none}
       "stack.title": "A modern, typed stack",
       "stack.sub": "A pnpm monorepo — React + Vite + Tailwind on the front, a Rust server on the back, shared Zod-validated types, shipped as a single Docker image.",
       "stack.frontend": "Frontend",
-      "stack.backend": "Backend (dual)",
+      "stack.backend": "Backend",
       "stack.tooling": "Tooling & delivery",
       "feat.kicker": "Built for game nights",
       "feat.title": "Everything a live quiz needs",
@@ -961,7 +959,7 @@ html.js [data-reveal].in{opacity:1;transform:none}
       "feat.f1.t": "Presenter + phone, in real time",
       "feat.f1.d": "A host opens a game on the big screen, players join by PIN on their phones — colored answer tiles with shapes, a circular countdown and an animated podium.",
       "feat.f2.t": "Gamification & trophies",
-      "feat.f2.d": "15 achievements, medals, streaks, confetti and sound chimes, plus a personal trophy gallery and an animated end-game awards recap.",
+      "feat.f2.d": "14 achievements, medals, streaks, confetti and sound chimes, plus a personal trophy gallery and an animated end-game awards recap.",
       "feat.f3.t": "Team mode & solo play",
       "feat.f3.d": "Red, blue, green and yellow teams with a live team leaderboard — or practise any quiz alone via a solo share link with its own score history.",
       "feat.f4.t": "Theme cockpit & skeletons",
@@ -977,7 +975,7 @@ html.js [data-reveal].in{opacity:1;transform:none}
       "feat.f9.t": "Player avatars",
       "feat.f9.d": "Every player gets a generated DiceBear avatar — pick a style and reroll, or upload your own. Avatars float around the lobby and show up on leaderboards, the podium and the awards.",
       "feat.f10.t": "Self-host with metrics",
-      "feat.f10.d": "Ships as a Docker image you run with one command. Prometheus metrics and structured pino logs are built in, so you can actually watch a live game's health.",
+      "feat.f10.d": "The Docker image includes a liveness check. Prometheus metrics and server logs help track the health of a live game.",
       "feat.f11.t": "Built-in quiz editor",
       "feat.f11.d": "Author quizzes in the manager: multiple question types, a media picker for images, and an importable quiz catalog — no JSON wrangling required.",
       "feat.f12.t": "Speaks your language",
@@ -986,7 +984,7 @@ html.js [data-reveal].in{opacity:1;transform:none}
       "feat.f14.d": "An optional teacher mode: create classes, manage a student roster, give each student their own PIN, and assign quizzes to a class with deadlines, attempt limits and privacy-first pseudonymous results.",
       "modes.kicker": "However you play",
       "modes.title": "Modes & question types",
-      "modes.alltypes": "Nine question types: single choice, true/false, poll, slider, multiple-select, type-the-answer, sentence-builder, math input and word-types.",
+      "modes.alltypes": "17 question types: single choice, true/false, slider, multiple select, typed answer, sentence builder, math input, parts of speech, sequencing, fill in the blanks, matching and drop pin. Five formats carry no score: poll, word cloud, brainstorm, confidence and micro-lesson.",
       "modes.m1.t": "Classic",
       "modes.m1.d": "Host on the big screen.",
       "modes.m2.t": "Team",
@@ -1001,9 +999,9 @@ html.js [data-reveal].in{opacity:1;transform:none}
       "modes.q3.d": "Drag to the closest number.",
       "modes.q4.t": "Sentence builder",
       "modes.q4.d": "Tap word chunks into the right order.",
-      "cta.title": "Self-host it in two commands",
-      "cta.sub": "Clone the repo and run it with Docker Compose. Your data stays in a local config volume — put it behind your own reverse proxy for TLS and a public name.",
-      "cta.btn": "Get it on GitHub",
+      "cta.title": "Self-host with Docker Compose",
+      "cta.sub": "Configure PostgreSQL, the first admin account and a reverse proxy using the self-hosting guide. Then start the stack with Docker Compose.",
+      "cta.btn": "Read the self-hosting guide",
       "footer.github": "GitHub",
       "footer.issues": "Report an issue",
       "footer.license": "MIT License",
@@ -1011,12 +1009,12 @@ html.js [data-reveal].in{opacity:1;transform:none}
       "show.title": "A full live-quiz platform, not a demo",
       "show.r1.h": "Join in seconds",
       "show.r1.p": "Host on the big screen; players scan a QR code or type the game PIN and play from their own phones — no app, no signup. Load-tested to hundreds of players.",
-      "show.r1.alt": "A presenter lobby filling up with dozens of player avatars",
+      "show.r1.alt": "A presenter lobby with a game PIN, QR code and player avatars",
       "show.r2.h": "Answer, then see the split",
       "show.r2.p": "Four colour-and-shape answer tiles and a live timer on every phone — then the whole room watches the answer distribution land on the big screen.",
       "show.r2.alt": "A live question with the answer distribution on the presenter screen",
       "show.r3.h": "Gamification that lands",
-      "show.r3.p": "Live leaderboards with overtake animations, 15 achievements, medals, streaks and sound — plus a personal trophy gallery you keep between games.",
+      "show.r3.p": "Live leaderboards with overtake animations, 14 achievements, medals, streaks and sound — plus a personal trophy gallery you keep between games.",
       "show.r3.alt": "A live leaderboard with an achievement banner",
       "show.r4.h": "A confetti finale",
       "show.r4.p": "Every game ends on an animated winners' podium — confetti, medals and one-tap shareable winner stickers.",
@@ -1060,7 +1058,7 @@ html.js [data-reveal].in{opacity:1;transform:none}
       "demo.a2": "Mars",
       "demo.a3": "Venus",
       "demo.a4": "Mercury",
-      "footer.note": "Free and open source under the MIT License. Self-host it — the live instance is local-only. A friendly fork of <a href=\"https://github.com/Ralex91/Razzia\" rel=\"noopener\">Ralex91/Razzia</a>. Not affiliated with Kahoot!®"
+      "footer.note": "Free and open source under the MIT License. Self-host it. A friendly fork of <a href=\"https://github.com/Ralex91/Razzia\" rel=\"noopener\">Ralex91/Razzia</a>. Not affiliated with Kahoot!®"
     },
     de: {
       "metaDesc": "Razzoozle ist eine selbstgehostete, quelloffene Live-Quiz-Plattform in Echtzeit im Kahoot-Stil. Du öffnest ein Spiel auf dem großen Bildschirm, die Spielenden treten per PIN von ihren Handys bei — Live-Ranglisten, Erfolge, Teams, Solo-Links, themebare Skeletons, PWA.",
@@ -1070,8 +1068,8 @@ html.js [data-reveal].in{opacity:1;transform:none}
       "hero.lede": "Ein selbstgehostetes Quizspiel in Echtzeit für Klassenzimmer, Events und Spieleabende. Du öffnest ein Spiel auf dem großen Bildschirm, die Spielenden treten per PIN von ihren Handys bei, und alle wetteifern um die schnellste Antwort.",
       "hero.ctaGithub": "Auf GitHub ansehen",
       "hero.ctaFeatures": "Features ansehen",
-      "hero.statTests": "automatisierte Tests",
-      "hero.statPlayers": "gleichzeitige Spielende",
+      "hero.statTests": "bestandene Tests in Release 4",
+      "hero.statPlayers": "Spielende im Lasttest",
       "hero.statLangs": "Sprachen + PWA",
       "hero.mockAlt": "Ein Spieler-Handy mit Spiel-PIN und vier farbigen Antwortkacheln",
       "hero.mockPin": "Spiel-PIN",
@@ -1079,11 +1077,11 @@ html.js [data-reveal].in{opacity:1;transform:none}
       "hero.mockTimer": "00:18",
       "rust.kicker": "Angetrieben von Rust",
       "rust.title": "Ein speichersicheres Spiel-Backend",
-      "rust.sub": "Der Razzoozle-Server wurde von Node.js nach Rust portiert — und Rust ist jetzt das alleinige Backend. Es speichert alles in einer einzigen Postgres-Datenbank und spricht socket.io mit dem unveränderten React-Client.",
-      "rust.f1.t": "Vollständige Gameplay-Parität",
-      "rust.f1.d": "Vollwertige Multi-Fragen-Spiele, alle 9 Fragetypen, Player-Reconnect, Manager-Auth, KI-Medien und ein Real-Game-CI-Gate, das bei jedem Deploy 100-Player-Spiele spielt.",
+      "rust.sub": "Der Rust-Server nutzt axum und socketioxide und kommuniziert über Socket.IO mit dem React-Client.",
+      "rust.f1.t": "Live-Spielbetrieb",
+      "rust.f1.d": "Der Rust-Server unterstützt Spiele mit mehreren Fragen, alle 17 Fragetypen, die Wiederverbindung für Spielende, die Manager-Anmeldung und KI-generierte Bilder.",
       "rust.f2.t": "Reines Rust-Backend",
-      "rust.f2.d": "Der Node.js-Server wurde abgeschaltet — Rust ist jetzt das einzige Backend, mit Postgres als Single Source of Truth für jedes Spiel, Quiz und Ergebnis.",
+      "rust.f2.d": "PostgreSQL speichert Quizze, Konten, Klassen, Ergebnisse und Themes. Gespeicherte Spielstände ermöglichen die Wiederherstellung nach einem Neustart.",
       "rust.f3.t": "Compile-Zeit-geprüfter Spielzustand",
       "rust.f3.d": "Die State Machine des Spiels (Lobby → Round → Reveal → Scoreboard) wird zur Compile-Zeit überprüft. Ein einziger statischer Binary, kein Runtime-Overhead.",
       "rust.f4.t": "Typsicheres Wire-Protokoll",
@@ -1093,7 +1091,7 @@ html.js [data-reveal].in{opacity:1;transform:none}
       "stack.title": "Ein moderner, typsicherer Stack",
       "stack.sub": "Ein pnpm-Monorepo — React + Vite + Tailwind im Frontend, ein Rust-Server im Backend, geteilte Zod-validierte Typen, ausgeliefert als ein einziges Docker-Image.",
       "stack.frontend": "Frontend",
-      "stack.backend": "Backend (dual)",
+      "stack.backend": "Backend",
       "stack.tooling": "Tooling & Auslieferung",
       "feat.kicker": "Gemacht für Spieleabende",
       "feat.title": "Alles, was ein Live-Quiz braucht",
@@ -1101,7 +1099,7 @@ html.js [data-reveal].in{opacity:1;transform:none}
       "feat.f1.t": "Presenter + Handy, in Echtzeit",
       "feat.f1.d": "Du öffnest ein Spiel auf dem großen Bildschirm, die Spielenden treten per PIN von ihren Handys bei — farbige Antwortkacheln mit Formen, ein kreisförmiger Countdown und ein animiertes Siegertreppchen.",
       "feat.f2.t": "Gamification & Trophäen",
-      "feat.f2.d": "15 Erfolge, Medaillen, Serien, Konfetti und Klangsignale, dazu eine persönliche Trophäengalerie und ein animiertes End-Auszeichnungs-Recap.",
+      "feat.f2.d": "14 Erfolge, Medaillen, Serien, Konfetti und Klangsignale, dazu eine persönliche Trophäengalerie und ein animiertes End-Auszeichnungs-Recap.",
       "feat.f3.t": "Team-Modus & Solo-Spiel",
       "feat.f3.d": "Rote, blaue, grüne und gelbe Teams mit einer Live-Team-Rangliste — oder übe jedes Quiz allein über einen Solo-Teilen-Link mit eigener Punkte-Historie.",
       "feat.f4.t": "Theme-Cockpit & Skeletons",
@@ -1117,7 +1115,7 @@ html.js [data-reveal].in{opacity:1;transform:none}
       "feat.f9.t": "Spieler-Avatare",
       "feat.f9.d": "Jeder Spielende bekommt einen generierten DiceBear-Avatar — wähle einen Stil und würfle neu, oder lade ein eigenes Bild hoch. Avatare schweben in der Lobby und erscheinen auf Ranglisten, dem Podest und den Auszeichnungen.",
       "feat.f10.t": "Selbst hosten mit Metriken",
-      "feat.f10.d": "Wird als Docker-Image ausgeliefert, das du mit einem Befehl startest. Prometheus-Metriken und strukturierte pino-Logs sind eingebaut, sodass du die Gesundheit eines laufenden Spiels wirklich beobachten kannst.",
+      "feat.f10.d": "Das Docker-Image prüft, ob der Server läuft. Prometheus-Metriken und Serverprotokolle helfen, ein laufendes Spiel zu überwachen.",
       "feat.f11.t": "Eingebauter Quiz-Editor",
       "feat.f11.d": "Erstelle Quizze direkt im Manager: mehrere Fragetypen, ein Medien-Picker für Bilder und ein importierbarer Fragenkatalog — kein JSON-Gebastel nötig.",
       "feat.f12.t": "Spricht deine Sprache",
@@ -1126,7 +1124,7 @@ html.js [data-reveal].in{opacity:1;transform:none}
       "feat.f14.d": "Optionaler Lehrermodus: Klassen anlegen, Schülerlisten verwalten, jedem Schüler eine eigene PIN geben und Quizze einer Klasse zuweisen — mit Fristen, Versuchslimits und datenschutzfreundlichen pseudonymen Ergebnissen.",
       "modes.kicker": "Wie auch immer du spielst",
       "modes.title": "Modi & Fragetypen",
-      "modes.alltypes": "Neun Fragetypen: Einzelauswahl, Richtig/Falsch, Umfrage, Schieberegler, Mehrfachauswahl, Freitext-Antwort, Satz-Builder, Mathematik-Eingabe und Wortarten.",
+      "modes.alltypes": "17 Fragetypen: Einzelauswahl, Richtig/Falsch, Schieberegler, Mehrfachauswahl, Freitextantwort, Satzbau, Mathematik-Eingabe, Wortarten, Reihenfolge, Lückentext, Zuordnung und Markierung auf einem Bild. Fünf Formate ohne Punkte: Umfrage, Wortwolke, Ideensammlung, Selbsteinschätzung und Mini-Lektion.",
       "modes.m1.t": "Klassisch",
       "modes.m1.d": "Hoste auf dem großen Bildschirm.",
       "modes.m2.t": "Team",
@@ -1141,9 +1139,9 @@ html.js [data-reveal].in{opacity:1;transform:none}
       "modes.q3.d": "Zieh ihn auf die passendste Zahl.",
       "modes.q4.t": "Satz-Builder",
       "modes.q4.d": "Tippe Wortschnipsel in die richtige Reihenfolge.",
-      "cta.title": "Selbst hosten mit zwei Befehlen",
-      "cta.sub": "Klone das Repo und starte es mit Docker Compose. Deine Daten bleiben in einem lokalen Config-Volume — stell es hinter deinen eigenen Reverse-Proxy für TLS und einen öffentlichen Namen.",
-      "cta.btn": "Auf GitHub holen",
+      "cta.title": "Selbst hosten mit Docker Compose",
+      "cta.sub": "Richte PostgreSQL, das erste Admin-Konto und einen Reverse-Proxy gemäss Anleitung ein. Starte den Stack danach mit Docker Compose.",
+      "cta.btn": "Anleitung zum Selbsthosten",
       "footer.github": "GitHub",
       "footer.issues": "Problem melden",
       "footer.license": "MIT-Lizenz",
@@ -1151,12 +1149,12 @@ html.js [data-reveal].in{opacity:1;transform:none}
       "show.title": "Eine vollwertige Live-Quiz-Plattform, keine Demo",
       "show.r1.h": "In Sekunden dabei",
       "show.r1.p": "Du hostest auf dem großen Bildschirm; die Spielenden scannen einen QR-Code oder tippen die Spiel-PIN ein und spielen von ihren eigenen Handys — keine App, keine Anmeldung. Auf Hunderte Spielende getestet.",
-      "show.r1.alt": "Eine Präsentator-Lobby, die sich mit Dutzenden Spieler-Avataren füllt",
+      "show.r1.alt": "Eine Lobby mit Spiel-PIN, QR-Code und Avataren der Spielenden",
       "show.r2.h": "Antworten, dann die Verteilung sehen",
       "show.r2.p": "Vier farb- und formcodierte Antwortfelder und ein Live-Timer auf jedem Handy — danach sieht der ganze Raum die Antwortverteilung auf dem großen Bildschirm.",
       "show.r2.alt": "Eine Live-Frage mit Antwortverteilung auf dem Präsentator-Bildschirm",
       "show.r3.h": "Gamification, die zündet",
-      "show.r3.p": "Live-Ranglisten mit Überhol-Animationen, 15 Erfolge, Medaillen, Serien und Sound — dazu eine persönliche Trophäengalerie, die zwischen Spielen erhalten bleibt.",
+      "show.r3.p": "Live-Ranglisten mit Überhol-Animationen, 14 Erfolge, Medaillen, Serien und Sound — dazu eine persönliche Trophäengalerie, die zwischen Spielen erhalten bleibt.",
       "show.r3.alt": "Eine Live-Rangliste mit Erfolgs-Banner",
       "show.r4.h": "Ein Konfetti-Finale",
       "show.r4.p": "Jedes Spiel endet auf einem animierten Siegertreppchen — Konfetti, Medaillen und teilbare Sieger-Sticker mit einem Tipp.",
@@ -1201,7 +1199,7 @@ html.js [data-reveal].in{opacity:1;transform:none}
       "demo.a2": "Mars",
       "demo.a3": "Venus",
       "demo.a4": "Merkur",
-      "footer.note": "Frei und quelloffen unter der MIT-Lizenz. Selbst hosten — die Live-Instanz ist nur lokal erreichbar. Ein freundlicher Fork von <a href=\"https://github.com/Ralex91/Razzia\" rel=\"noopener\">Ralex91/Razzia</a>. Steht in keiner Verbindung zu Kahoot!®"
+      "footer.note": "Frei und quelloffen unter der MIT-Lizenz. Selbst hosten. Ein freundlicher Fork von <a href=\"https://github.com/Ralex91/Razzia\" rel=\"noopener\">Ralex91/Razzia</a>. Steht in keiner Verbindung zu Kahoot!®"
     },
     zh: {
       "metaDesc": "Razzoozle 是一个自托管、开源、实时的 Kahoot 风格答题平台。主持人在大屏幕上开局，玩家用手机输入 PIN 码加入 —— 实时排行榜、成就、团队、单人分享链接、可主题化 skeleton、PWA。",
@@ -1211,8 +1209,8 @@ html.js [data-reveal].in{opacity:1;transform:none}
       "hero.lede": "一个自托管、实时的答题游戏，适用于课堂、活动和游戏之夜。主持人在大屏幕上开局，玩家用手机输入 PIN 码加入，所有人争相作答。",
       "hero.ctaGithub": "在 GitHub 上查看",
       "hero.ctaFeatures": "查看功能",
-      "hero.statTests": "项自动化测试",
-      "hero.statPlayers": "名并发玩家",
+      "hero.statTests": "项通过的测试（版本 4）",
+      "hero.statPlayers": "名并发玩家（负载测试）",
       "hero.statLangs": "种语言 + PWA",
       "hero.mockAlt": "一部玩家手机，显示游戏 PIN 码和四个彩色答案方块",
       "hero.mockPin": "游戏 PIN 码",
@@ -1220,11 +1218,11 @@ html.js [data-reveal].in{opacity:1;transform:none}
       "hero.mockTimer": "00:18",
       "rust.kicker": "由 Rust 驱动",
       "rust.title": "内存安全的游戏引擎",
-      "rust.sub": "Razzoozle 服务器已从 Node.js 移植到 Rust —— 现在 Rust 是唯一的后端。它将所有数据持久化到单个 Postgres 数据库，并通过 socket.io 与未改动的 React 客户端通信。",
-      "rust.f1.t": "完整的游戏对等",
-      "rust.f1.d": "完整的多题游戏、全部 9 种题型、玩家断线重连、管理员认证、AI 媒体，以及在每次部署时都运行 100 名玩家游戏的实际游戏 CI 门。",
+      "rust.sub": "Rust 服务器使用 axum 和 socketioxide，通过 Socket.IO 与 React 客户端通信。",
+      "rust.f1.t": "实时游戏",
+      "rust.f1.d": "Rust 服务器支持多题游戏、全部 17 种题型、玩家断线重连、管理端登录和 AI 生成图片。",
       "rust.f2.t": "纯 Rust 后端",
-      "rust.f2.d": "Node.js 服务器已退役 —— Rust 现在是唯一后端，Postgres 作为每个游戏、测验和结果的唯一数据源。",
+      "rust.f2.d": "PostgreSQL 存储测验、账户、班级、结果和主题。游戏检查点可用于重启后的恢复。",
       "rust.f3.t": "编译时检查的游戏状态",
       "rust.f3.d": "游戏的状态机（Lobby → Round → Reveal → Scoreboard）在编译时被检查。单一静态二进制文件，无运行时开销。",
       "rust.f4.t": "类型安全的 Wire 协议",
@@ -1234,7 +1232,7 @@ html.js [data-reveal].in{opacity:1;transform:none}
       "stack.title": "现代、类型安全的技术栈",
       "stack.sub": "一个 pnpm monorepo —— 前端是 React + Vite + Tailwind，后端是 Rust 服务器，共享 Zod 校验的类型，以单个 Docker 镜像交付。",
       "stack.frontend": "前端",
-      "stack.backend": "后端（双）",
+      "stack.backend": "后端",
       "stack.tooling": "工具与交付",
       "feat.kicker": "为游戏之夜打造",
       "feat.title": "实时答题所需的一切",
@@ -1242,7 +1240,7 @@ html.js [data-reveal].in{opacity:1;transform:none}
       "feat.f1.t": "主持人 + 手机，实时同步",
       "feat.f1.d": "主持人在大屏幕上开局，玩家用手机输入 PIN 码加入 —— 带形状的彩色答案方块、环形倒计时和带动画的领奖台。",
       "feat.f2.t": "游戏化与奖杯",
-      "feat.f2.d": "15 项成就、奖牌、连胜、彩带和音效铃声，外加个人奖杯陈列室和带动画的终局颁奖回顾。",
+      "feat.f2.d": "14 项成就、奖牌、连胜、彩带和音效铃声，外加个人奖杯陈列室和带动画的终局颁奖回顾。",
       "feat.f3.t": "团队模式与单人玩法",
       "feat.f3.d": "红、蓝、绿、黄队配实时团队排行榜 —— 或通过单人分享链接独自练习任意测验，拥有自己的得分历史。",
       "feat.f4.t": "主题驾驶舱与 Skeleton",
@@ -1258,7 +1256,7 @@ html.js [data-reveal].in{opacity:1;transform:none}
       "feat.f9.t": "玩家头像",
       "feat.f9.d": "每位玩家获得生成的 DiceBear 头像 —— 选择风格并重新随机，或上传自己的图片。头像在大厅中漂浮，并显示在排行榜、领奖台和颁奖中。",
       "feat.f10.t": "自托管并带指标",
-      "feat.f10.d": "以单个 Docker 镜像发布，你用一条命令即可运行。内置 Prometheus 指标和结构化的 pino 日志，让你真正能监控一局实时游戏的健康状况。",
+      "feat.f10.d": "Docker 镜像包含存活检查。Prometheus 指标和服务器日志可用于监控实时游戏的运行状况。",
       "feat.f11.t": "内置测验编辑器",
       "feat.f11.d": "在管理员中编写测验：多种题型、用于图片的媒体选择器，以及可导入的测验目录 —— 无需手动折腾 JSON。",
       "feat.f12.t": "会说你的语言",
@@ -1267,7 +1265,7 @@ html.js [data-reveal].in{opacity:1;transform:none}
       "feat.f14.d": "可选的教师模式：创建班级、管理学生名册、为每位学生分配专属 PIN，并向班级布置测验，支持截止时间、作答次数限制以及隐私优先的化名成绩追踪。",
       "modes.kicker": "无论你怎么玩",
       "modes.title": "模式与题型",
-      "modes.alltypes": "九种题型：单选、判断、投票、滑块、多选、填空、造句、数学输入和词性。",
+      "modes.alltypes": "17 种题型：单选、判断、滑块、多选、自由输入、造句、数学输入、词性、排序、填空、配对和在图片上标记位置，以及投票、词云、头脑风暴、自信度评估和微课这五种不计分的形式。",
       "modes.m1.t": "经典",
       "modes.m1.d": "在大屏幕上主持。",
       "modes.m2.t": "团队",
@@ -1282,9 +1280,9 @@ html.js [data-reveal].in{opacity:1;transform:none}
       "modes.q3.d": "拖到最接近的数字。",
       "modes.q4.t": "造句",
       "modes.q4.d": "点按词块排出正确顺序。",
-      "cta.title": "两条命令即可自托管",
-      "cta.sub": "克隆仓库并用 Docker Compose 运行。你的数据保存在本地 config 卷中 —— 把它放在你自己的反向代理后面以获得 TLS 和公开域名。",
-      "cta.btn": "前往 GitHub 获取",
+      "cta.title": "使用 Docker Compose 自托管",
+      "cta.sub": "按照自托管指南配置 PostgreSQL、首个管理员账户和反向代理，然后使用 Docker Compose 启动服务。",
+      "cta.btn": "查看自托管指南",
       "footer.github": "GitHub",
       "footer.issues": "反馈问题",
       "footer.license": "MIT 许可证",
@@ -1292,12 +1290,12 @@ html.js [data-reveal].in{opacity:1;transform:none}
       "show.title": "一个完整的实时答题平台，而非演示",
       "show.r1.h": "几秒即可加入",
       "show.r1.p": "你在大屏幕上主持；玩家扫描二维码或输入游戏 PIN，用自己的手机即可游玩——无需应用、无需注册。已压力测试至数百名玩家。",
-      "show.r1.alt": "主持人大厅里挤满了数十个玩家头像",
+      "show.r1.alt": "显示游戏 PIN、二维码和玩家头像的主持人大厅",
       "show.r2.h": "作答后即见分布",
       "show.r2.p": "每部手机上都有四个按颜色与形状区分的选项和实时计时器——随后全场在大屏幕上看到答案分布。",
       "show.r2.alt": "演示屏幕上的实时题目与答案分布",
       "show.r3.h": "真正有感的游戏化",
-      "show.r3.p": "实时排行榜配超越动画、15 项成就、奖牌、连胜与音效——还有可跨场保留的个人奖杯墙。",
+      "show.r3.p": "实时排行榜配超越动画、14 项成就、奖牌、连胜与音效——还有可跨场保留的个人奖杯墙。",
       "show.r3.alt": "带成就横幅的实时排行榜",
       "show.r4.h": "彩带满天的收官",
       "show.r4.p": "每局都以动画领奖台收尾——彩带、奖牌，以及一键即可分享的获胜者贴纸。",
@@ -1342,7 +1340,7 @@ html.js [data-reveal].in{opacity:1;transform:none}
       "demo.a2": "火星",
       "demo.a3": "金星",
       "demo.a4": "水星",
-      "footer.note": "基于 MIT 许可证免费开源。请自行托管 —— 在线实例仅限本地访问。它是 <a href=\"https://github.com/Ralex91/Razzia\" rel=\"noopener\">Ralex91/Razzia</a> 的一个友好分支。与 Kahoot!® 无任何关联。"
+      "footer.note": "基于 MIT 许可证免费开源。请自行托管。它是 <a href=\"https://github.com/Ralex91/Razzia\" rel=\"noopener\">Ralex91/Razzia</a> 的一个友好分支。与 Kahoot!® 无任何关联。"
     },
     es: {
       "metaDesc": "Razzoozle es una plataforma de cuestionarios estilo Kahoot en tiempo real: autoalojada, de código abierto y lista para usar. El anfitrión abre la partida en la pantalla grande y los jugadores entran con un PIN desde el móvil — clasificaciones en vivo, logros, equipos, enlaces para jugar en solitario, skeletons personalizables y PWA.",
@@ -1352,8 +1350,8 @@ html.js [data-reveal].in{opacity:1;transform:none}
       "hero.lede": "Un juego de preguntas en tiempo real y autoalojado para aulas, eventos y noches de juegos. El anfitrión abre la partida en la pantalla grande, los jugadores entran con un PIN desde el móvil y todos compiten por responder primero.",
       "hero.ctaGithub": "Verlo en GitHub",
       "hero.ctaFeatures": "Ver funciones",
-      "hero.statTests": "pruebas automatizadas",
-      "hero.statPlayers": "jugadores simultáneos",
+      "hero.statTests": "pruebas superadas en la versión 4",
+      "hero.statPlayers": "jugadores en pruebas",
       "hero.statLangs": "idiomas + PWA",
       "hero.mockAlt": "El móvil de un jugador mostrando el PIN de la partida y cuatro fichas de respuesta de colores",
       "hero.mockPin": "PIN de la partida",
@@ -1361,11 +1359,11 @@ html.js [data-reveal].in{opacity:1;transform:none}
       "hero.mockTimer": "00:18",
       "rust.kicker": "Impulsado por Rust",
       "rust.title": "Un motor de juego seguro en memoria",
-      "rust.sub": "El servidor de Razzoozle se portó de Node.js a Rust — y Rust es ahora el único backend. Persiste todo en una sola base de datos Postgres y habla socket.io con el cliente React sin cambios.",
-      "rust.f1.t": "Paridad de juego completa",
-      "rust.f1.d": "Juegos completos de múltiples preguntas, todos los 9 tipos de preguntas, reconexión de jugadores, autenticación del administrador, medios de IA y una puerta de CI de juego real que juega partidas de 100 jugadores en cada implementación.",
+      "rust.sub": "El servidor Rust usa axum y socketioxide y se comunica con el cliente React mediante Socket.IO.",
+      "rust.f1.t": "Partidas en directo",
+      "rust.f1.d": "El servidor Rust admite partidas con varias preguntas, los 17 tipos de pregunta, la reconexión de jugadores, el acceso al panel y las imágenes generadas por IA.",
       "rust.f2.t": "Backend solo en Rust",
-      "rust.f2.d": "El servidor Node.js ha sido retirado — Rust es ahora el único backend, con Postgres como la única fuente de verdad para cada juego, cuestionario y resultado.",
+      "rust.f2.d": "PostgreSQL guarda cuestionarios, cuentas, clases, resultados y temas. Los puntos de control permiten recuperar partidas tras un reinicio.",
       "rust.f3.t": "Estado del juego verificado en tiempo de compilación",
       "rust.f3.d": "La máquina de estado del juego (Lobby → Round → Reveal → Scoreboard) se verifica en tiempo de compilación. Un único binario estático, sin sobrecarga en tiempo de ejecución.",
       "rust.f4.t": "Protocolo de cable tipado",
@@ -1375,7 +1373,7 @@ html.js [data-reveal].in{opacity:1;transform:none}
       "stack.title": "Un stack moderno y tipado",
       "stack.sub": "Un monorepo de pnpm — React + Vite + Tailwind en el front, un servidor Rust en el back, tipos compartidos validados con Zod y todo entregado como una única imagen de Docker.",
       "stack.frontend": "Frontend",
-      "stack.backend": "Backend (dual)",
+      "stack.backend": "Backend",
       "stack.tooling": "Herramientas y despliegue",
       "feat.kicker": "Hecho para noches de juegos",
       "feat.title": "Todo lo que necesita un cuestionario en vivo",
@@ -1383,7 +1381,7 @@ html.js [data-reveal].in{opacity:1;transform:none}
       "feat.f1.t": "Presentador + móvil, en tiempo real",
       "feat.f1.d": "El anfitrión abre la partida en la pantalla grande y los jugadores entran con un PIN desde el móvil — fichas de respuesta de colores con formas, una cuenta atrás circular y un podio animado.",
       "feat.f2.t": "Gamificación y trofeos",
-      "feat.f2.d": "15 logros, medallas, rachas, confeti y sonidos, además de una galería de trofeos personal y un repaso animado de premios al final de la partida.",
+      "feat.f2.d": "14 logros, medallas, rachas, confeti y sonidos, además de una galería de trofeos personal y un repaso animado de premios al final de la partida.",
       "feat.f3.t": "Modo equipo y juego en solitario",
       "feat.f3.d": "Equipos rojo, azul, verde y amarillo con una clasificación de equipos en vivo — o practica cualquier cuestionario tú solo con un enlace en solitario que guarda tu propio historial de puntuaciones.",
       "feat.f4.t": "Cabina de temas y skeletons",
@@ -1399,7 +1397,7 @@ html.js [data-reveal].in{opacity:1;transform:none}
       "feat.f9.t": "Avatares de jugador",
       "feat.f9.d": "Cada jugador recibe un avatar generado con DiceBear — elige un estilo y vuelve a tirar, o sube el tuyo propio. Los avatares flotan por la sala de espera y aparecen en las clasificaciones, el podio y los premios.",
       "feat.f10.t": "Autoalojado con métricas",
-      "feat.f10.d": "Se distribuye como una imagen de Docker que ejecutas con un solo comando. Incluye métricas de Prometheus y logs estructurados de pino, para que puedas vigilar de verdad la salud de una partida en vivo.",
+      "feat.f10.d": "La imagen Docker incluye una comprobación de actividad. Las métricas de Prometheus y los registros del servidor ayudan a supervisar las partidas.",
       "feat.f11.t": "Editor de cuestionarios integrado",
       "feat.f11.d": "Crea cuestionarios desde el panel: varios tipos de pregunta, un selector de medios para imágenes y un catálogo de cuestionarios importable — sin tener que pelearte con JSON.",
       "feat.f12.t": "Habla tu idioma",
@@ -1408,7 +1406,7 @@ html.js [data-reveal].in{opacity:1;transform:none}
       "feat.f14.d": "Un modo opcional para docentes: crea clases, gestiona la lista de estudiantes, da a cada alumno su propio PIN y asigna cuestionarios a una clase con plazos, límites de intentos y resultados seudónimos orientados a la privacidad.",
       "modes.kicker": "Como prefieras jugar",
       "modes.title": "Modos y tipos de pregunta",
-      "modes.alltypes": "Nueve tipos de pregunta: opción única, verdadero/falso, encuesta, deslizador, selección múltiple, respuesta escrita, constructor de oraciones, entrada matemática y tipos de palabra.",
+      "modes.alltypes": "17 tipos de pregunta: opción única, verdadero/falso, deslizador, selección múltiple, respuesta escrita, construcción de frases, entrada matemática, categorías gramaticales, ordenación, rellenar huecos, emparejamiento y marcar un punto en una imagen. Cinco formatos sin puntuación: encuesta, nube de palabras, lluvia de ideas, nivel de confianza y microlección.",
       "modes.m1.t": "Clásico",
       "modes.m1.d": "Presenta en la pantalla grande.",
       "modes.m2.t": "Equipo",
@@ -1423,9 +1421,9 @@ html.js [data-reveal].in{opacity:1;transform:none}
       "modes.q3.d": "Arrastra hasta el número más cercano.",
       "modes.q4.t": "Constructor de frases",
       "modes.q4.d": "Toca fragmentos de palabras en el orden correcto.",
-      "cta.title": "Autoalójalo en dos comandos",
-      "cta.sub": "Clona el repositorio y ejecútalo con Docker Compose. Tus datos se quedan en un volumen de configuración local — ponlo detrás de tu propio proxy inverso para tener TLS y un nombre público.",
-      "cta.btn": "Conséguelo en GitHub",
+      "cta.title": "Autoalojamiento con Docker Compose",
+      "cta.sub": "Sigue la guía para configurar PostgreSQL, la primera cuenta de administrador y un proxy inverso. Después inicia los servicios con Docker Compose.",
+      "cta.btn": "Consulta la guía de autoalojamiento",
       "footer.github": "GitHub",
       "footer.issues": "Reportar un problema",
       "footer.license": "Licencia MIT",
@@ -1433,12 +1431,12 @@ html.js [data-reveal].in{opacity:1;transform:none}
       "show.title": "Una plataforma de cuestionarios completa, no una demo",
       "show.r1.h": "Únete en segundos",
       "show.r1.p": "Tú presentas en la pantalla grande; los jugadores escanean un código QR o escriben el PIN y juegan desde sus móviles — sin app, sin registro. Probado con cientos de jugadores.",
-      "show.r1.alt": "Una sala de presentador llenándose de docenas de avatares de jugadores",
+      "show.r1.alt": "Una sala del presentador con el PIN, el código QR y los avatares de los jugadores",
       "show.r2.h": "Responde y mira el reparto",
       "show.r2.p": "Cuatro fichas de respuesta por color y forma y un temporizador en vivo en cada móvil — luego toda la sala ve la distribución de respuestas en la pantalla grande.",
       "show.r2.alt": "Una pregunta en vivo con la distribución de respuestas en la pantalla del presentador",
       "show.r3.h": "Gamificación que cala",
-      "show.r3.p": "Clasificaciones en vivo con animaciones de adelantamiento, 15 logros, medallas, rachas y sonido — además de una galería de trofeos personal que conservas entre partidas.",
+      "show.r3.p": "Clasificaciones en vivo con animaciones de adelantamiento, 14 logros, medallas, rachas y sonido — además de una galería de trofeos personal que conservas entre partidas.",
       "show.r3.alt": "Una clasificación en vivo con un banner de logro",
       "show.r4.h": "Un final con confeti",
       "show.r4.p": "Cada partida termina en un podio animado de ganadores — confeti, medallas y pegatinas de ganador que se comparten con un toque.",
@@ -1483,7 +1481,7 @@ html.js [data-reveal].in{opacity:1;transform:none}
       "demo.a2": "Marte",
       "demo.a3": "Venus",
       "demo.a4": "Mercurio",
-      "footer.note": "Gratis y de código abierto bajo la Licencia MIT. Autoalójalo — la instancia en vivo es solo local. Un fork amistoso de <a href=\"https://github.com/Ralex91/Razzia\" rel=\"noopener\">Ralex91/Razzia</a>. Sin relación con Kahoot!®"
+      "footer.note": "Gratis y de código abierto bajo la Licencia MIT. Autoalójalo. Un fork amistoso de <a href=\"https://github.com/Ralex91/Razzia\" rel=\"noopener\">Ralex91/Razzia</a>. Sin relación con Kahoot!®"
     },
     fr: {
       "metaDesc": "Razzoozle est une plateforme de quiz en temps réel façon Kahoot, auto-hébergée et open-source. L'animateur lance une partie sur grand écran, les joueurs rejoignent avec un code PIN depuis leur téléphone — classements en direct, succès, équipes, liens solo, skeletons personnalisables et PWA.",
@@ -1493,8 +1491,8 @@ html.js [data-reveal].in{opacity:1;transform:none}
       "hero.lede": "Un jeu de quiz en temps réel et auto-hébergé pour les salles de classe, les événements et les soirées jeux. L'animateur lance une partie sur grand écran, les joueurs rejoignent avec un code PIN depuis leur téléphone, et tout le monde se dépêche de répondre.",
       "hero.ctaGithub": "Voir sur GitHub",
       "hero.ctaFeatures": "Voir les fonctionnalités",
-      "hero.statTests": "tests automatisés",
-      "hero.statPlayers": "joueurs simultanés",
+      "hero.statTests": "tests réussis dans la version 4",
+      "hero.statPlayers": "joueurs en test de charge",
       "hero.statLangs": "langues + PWA",
       "hero.mockAlt": "Le téléphone d'un joueur affichant un code PIN de partie et quatre tuiles de réponse colorées",
       "hero.mockPin": "PIN de la partie",
@@ -1502,11 +1500,11 @@ html.js [data-reveal].in{opacity:1;transform:none}
       "hero.mockTimer": "00:18",
       "rust.kicker": "Propulsé par Rust",
       "rust.title": "Un moteur de jeu sûr en mémoire",
-      "rust.sub": "Le serveur de Razzoozle a été porté de Node.js vers Rust — et Rust est désormais le seul backend. Il persiste tout dans une seule base de données Postgres et parle socket.io au client React inchangé.",
-      "rust.f1.t": "Parité de jeu complète",
-      "rust.f1.d": "Jeux multi-questions complets, tous les 9 types de questions, reconnexion des joueurs, authentification du gestionnaire, médias IA et une porte CI de jeu réel qui joue des parties de 100 joueurs à chaque déploiement.",
+      "rust.sub": "Le serveur Rust utilise axum et socketioxide et communique avec le client React via Socket.IO.",
+      "rust.f1.t": "Jeu en direct",
+      "rust.f1.d": "Le serveur Rust prend en charge les parties à plusieurs questions, les 17 types de questions, la reconnexion des joueurs, la connexion au gestionnaire et les images générées par IA.",
       "rust.f2.t": "Backend uniquement en Rust",
-      "rust.f2.d": "Le serveur Node.js a été retiré — Rust est désormais le seul backend, avec Postgres comme unique source de vérité pour chaque partie, quiz et résultat.",
+      "rust.f2.d": "PostgreSQL stocke les quiz, les comptes, les classes, les résultats et les thèmes. Les points de sauvegarde permettent de reprendre les parties après un redémarrage.",
       "rust.f3.t": "État du jeu vérifié au moment de la compilation",
       "rust.f3.d": "La machine d'état du jeu (Lobby → Round → Reveal → Scoreboard) est vérifiée au moment de la compilation. Un seul binaire statique, aucune surcharge d'exécution.",
       "rust.f4.t": "Protocole filaire typé",
@@ -1516,7 +1514,7 @@ html.js [data-reveal].in{opacity:1;transform:none}
       "stack.title": "Une stack moderne et typée",
       "stack.sub": "Un monorepo pnpm — React + Vite + Tailwind côté front, un serveur Rust côté back, des types partagés validés par Zod, le tout livré sous forme d'une seule image Docker.",
       "stack.frontend": "Frontend",
-      "stack.backend": "Backend (dual)",
+      "stack.backend": "Backend",
       "stack.tooling": "Outils et déploiement",
       "feat.kicker": "Conçu pour les soirées jeux",
       "feat.title": "Tout ce qu'il faut pour un quiz en direct",
@@ -1524,7 +1522,7 @@ html.js [data-reveal].in{opacity:1;transform:none}
       "feat.f1.t": "Animateur + téléphone, en temps réel",
       "feat.f1.d": "L'animateur lance une partie sur grand écran, les joueurs rejoignent avec un code PIN depuis leur téléphone — des tuiles de réponse colorées avec des formes, un compte à rebours circulaire et un podium animé.",
       "feat.f2.t": "Gamification et trophées",
-      "feat.f2.d": "15 succès, des médailles, des séries, des confettis et des sons, ainsi qu'une galerie de trophées personnelle et une remise de prix animée en fin de partie.",
+      "feat.f2.d": "14 succès, des médailles, des séries, des confettis et des sons, ainsi qu'une galerie de trophées personnelle et une remise de prix animée en fin de partie.",
       "feat.f3.t": "Mode équipe et jeu en solo",
       "feat.f3.d": "Des équipes rouge, bleue, verte et jaune avec un classement d'équipes en direct — ou entraînez-vous seul sur n'importe quel quiz via un lien solo doté de son propre historique de scores.",
       "feat.f4.t": "Cockpit de thèmes et skeletons",
@@ -1540,7 +1538,7 @@ html.js [data-reveal].in{opacity:1;transform:none}
       "feat.f9.t": "Avatars des joueurs",
       "feat.f9.d": "Chaque joueur reçoit un avatar généré par DiceBear — choisissez un style et relancez, ou importez le vôtre. Les avatars flottent dans le salon et apparaissent sur les classements, le podium et la remise des prix.",
       "feat.f10.t": "Auto-hébergement avec métriques",
-      "feat.f10.d": "Livré sous forme d'image Docker que vous lancez en une seule commande. Les métriques Prometheus et les logs structurés pino sont intégrés, pour que vous puissiez réellement suivre la santé d'une partie en direct.",
+      "feat.f10.d": "L’image Docker inclut une sonde de disponibilité. Les métriques Prometheus et les journaux serveur aident à surveiller les parties en direct.",
       "feat.f11.t": "Éditeur de quiz intégré",
       "feat.f11.d": "Créez des quiz dans le manager : plusieurs types de questions, un sélecteur de médias pour les images et un catalogue de quiz importable — sans avoir à bricoler du JSON.",
       "feat.f12.t": "Parle votre langue",
@@ -1549,7 +1547,7 @@ html.js [data-reveal].in{opacity:1;transform:none}
       "feat.f14.d": "Un mode enseignant optionnel : créez des classes, gérez la liste des élèves, donnez à chaque élève son propre code PIN et assignez des quiz à une classe avec échéances, limites de tentatives et résultats pseudonymes respectueux de la vie privée.",
       "modes.kicker": "Quelle que soit votre façon de jouer",
       "modes.title": "Modes et types de questions",
-      "modes.alltypes": "Neuf types de questions : choix unique, vrai/faux, sondage, curseur, sélection multiple, réponse saisie, constructeur de phrases, saisie mathématique et types de mots.",
+      "modes.alltypes": "17 types de questions : choix unique, vrai/faux, curseur, choix multiples, réponse saisie, construction de phrases, saisie mathématique, classes de mots, classement, texte à trous, association et repère sur une image. Cinq formats sans score : sondage, nuage de mots, remue-méninges, niveau de confiance et micro-leçon.",
       "modes.m1.t": "Classique",
       "modes.m1.d": "Animez sur grand écran.",
       "modes.m2.t": "Équipe",
@@ -1564,9 +1562,9 @@ html.js [data-reveal].in{opacity:1;transform:none}
       "modes.q3.d": "Glissez jusqu'au nombre le plus proche.",
       "modes.q4.t": "Constructeur de phrases",
       "modes.q4.d": "Touchez les fragments de mots dans le bon ordre.",
-      "cta.title": "Auto-hébergez-le en deux commandes",
-      "cta.sub": "Clonez le dépôt et lancez-le avec Docker Compose. Vos données restent dans un volume de configuration local — placez-le derrière votre propre reverse proxy pour le TLS et un nom public.",
-      "cta.btn": "Obtenez-le sur GitHub",
+      "cta.title": "Auto-hébergement avec Docker Compose",
+      "cta.sub": "Suivez le guide pour configurer PostgreSQL, le premier compte administrateur et un proxy inverse. Démarrez ensuite les services avec Docker Compose.",
+      "cta.btn": "Consulter le guide d’auto-hébergement",
       "footer.github": "GitHub",
       "footer.issues": "Signaler un problème",
       "footer.license": "Licence MIT",
@@ -1574,12 +1572,12 @@ html.js [data-reveal].in{opacity:1;transform:none}
       "show.title": "Une vraie plateforme de quiz en direct, pas une démo",
       "show.r1.h": "Rejoignez en quelques secondes",
       "show.r1.p": "Vous animez sur grand écran ; les joueurs scannent un QR code ou saisissent le PIN et jouent depuis leur téléphone — sans appli, sans inscription. Testé jusqu'à des centaines de joueurs.",
-      "show.r1.alt": "Un lobby de présentateur se remplissant de dizaines d'avatars de joueurs",
+      "show.r1.alt": "Un salon avec le code PIN, le code QR et les avatars des joueurs",
       "show.r2.h": "Répondez, puis voyez la répartition",
       "show.r2.p": "Quatre tuiles de réponse par couleur et forme et un minuteur en direct sur chaque téléphone — puis toute la salle voit la répartition des réponses sur grand écran.",
       "show.r2.alt": "Une question en direct avec la répartition des réponses sur l'écran du présentateur",
       "show.r3.h": "Une gamification qui marque",
-      "show.r3.p": "Classements en direct avec animations de dépassement, 15 succès, médailles, séries et son — ainsi qu'une galerie de trophées personnelle conservée d'une partie à l'autre.",
+      "show.r3.p": "Classements en direct avec animations de dépassement, 14 succès, médailles, séries et son — ainsi qu'une galerie de trophées personnelle conservée d'une partie à l'autre.",
       "show.r3.alt": "Un classement en direct avec une bannière de succès",
       "show.r4.h": "Un final en confettis",
       "show.r4.p": "Chaque partie se termine sur un podium animé — confettis, médailles et autocollants de gagnant partageables en un geste.",
@@ -1624,7 +1622,7 @@ html.js [data-reveal].in{opacity:1;transform:none}
       "demo.a2": "Mars",
       "demo.a3": "Vénus",
       "demo.a4": "Mercure",
-      "footer.note": "Gratuit et open-source sous la Licence MIT. Auto-hébergez-le — l'instance en direct est uniquement locale. Un fork amical de <a href=\"https://github.com/Ralex91/Razzia\" rel=\"noopener\">Ralex91/Razzia</a>. Sans aucun lien avec Kahoot!®"
+      "footer.note": "Gratuit et open-source sous la Licence MIT. Auto-hébergez-le. Un fork amical de <a href=\"https://github.com/Ralex91/Razzia\" rel=\"noopener\">Ralex91/Razzia</a>. Sans aucun lien avec Kahoot!®"
     },
     it: {
       "metaDesc": "Razzoozle è una piattaforma di quiz in tempo reale in stile Kahoot: self-hosted, open-source e pronta all'uso. Il conduttore apre una partita sul grande schermo e i giocatori entrano con un PIN dal telefono — classifiche in tempo reale, obiettivi, squadre, link in solitaria, skeleton personalizzabili e PWA.",
@@ -1634,8 +1632,8 @@ html.js [data-reveal].in{opacity:1;transform:none}
       "hero.lede": "Un gioco di quiz in tempo reale e self-hosted per aule, eventi e serate di giochi. Il conduttore apre una partita sul grande schermo, i giocatori entrano con un PIN dal telefono e tutti fanno a gara per rispondere.",
       "hero.ctaGithub": "Guarda su GitHub",
       "hero.ctaFeatures": "Scopri le funzioni",
-      "hero.statTests": "test automatizzati",
-      "hero.statPlayers": "giocatori in contemporanea",
+      "hero.statTests": "test superati nella versione 4",
+      "hero.statPlayers": "giocatori nei test di carico",
       "hero.statLangs": "lingue + PWA",
       "hero.mockAlt": "Il telefono di un giocatore che mostra un PIN della partita e quattro caselle di risposta colorate",
       "hero.mockPin": "PIN della partita",
@@ -1643,11 +1641,11 @@ html.js [data-reveal].in{opacity:1;transform:none}
       "hero.mockTimer": "00:18",
       "rust.kicker": "Alimentato da Rust",
       "rust.title": "Un motore di gioco sicuro in memoria",
-      "rust.sub": "Il server di Razzoozle è stato portato da Node.js a Rust — e Rust è ora l'unico backend. Persiste tutto in un singolo database Postgres e parla socket.io con il client React invariato.",
-      "rust.f1.t": "Parità di gioco completa",
-      "rust.f1.d": "Giochi completi multi-domande, tutti i 9 tipi di domanda, riconnessione del giocatore, autenticazione del gestore, media IA e un gate CI di gioco reale che gioca partite con 100 giocatori ad ogni implementazione.",
+      "rust.sub": "Il server Rust usa axum e socketioxide e comunica con il client React tramite Socket.IO.",
+      "rust.f1.t": "Partite in diretta",
+      "rust.f1.d": "Il server Rust supporta partite con più domande, tutti i 17 tipi di domanda, la riconnessione dei giocatori, l’accesso al gestore e le immagini generate dall’IA.",
       "rust.f2.t": "Backend solo Rust",
-      "rust.f2.d": "Il server Node.js è stato ritirato — Rust è ora l'unico backend, con Postgres come unica fonte di verità per ogni partita, quiz e risultato.",
+      "rust.f2.d": "PostgreSQL salva quiz, account, classi, risultati e temi. I punti di ripristino consentono di recuperare le partite dopo un riavvio.",
       "rust.f3.t": "Stato del gioco controllato in fase di compilazione",
       "rust.f3.d": "La macchina di stato del gioco (Lobby → Round → Reveal → Scoreboard) viene controllata in fase di compilazione. Un singolo binario statico, nessun sovraccarico in fase di esecuzione.",
       "rust.f4.t": "Protocollo cablato tipizzato",
@@ -1657,7 +1655,7 @@ html.js [data-reveal].in{opacity:1;transform:none}
       "stack.title": "Uno stack moderno e tipizzato",
       "stack.sub": "Un monorepo pnpm — React + Vite + Tailwind sul front, un server Rust sul back, tipi condivisi validati con Zod, il tutto distribuito come una singola immagine Docker.",
       "stack.frontend": "Frontend",
-      "stack.backend": "Backend (dual)",
+      "stack.backend": "Backend",
       "stack.tooling": "Strumenti e distribuzione",
       "feat.kicker": "Pensato per le serate di giochi",
       "feat.title": "Tutto ciò che serve a un quiz dal vivo",
@@ -1665,7 +1663,7 @@ html.js [data-reveal].in{opacity:1;transform:none}
       "feat.f1.t": "Conduttore + telefono, in tempo reale",
       "feat.f1.d": "Il conduttore apre una partita sul grande schermo e i giocatori entrano con un PIN dal telefono — caselle di risposta colorate con forme, un conto alla rovescia circolare e un podio animato.",
       "feat.f2.t": "Gamification e trofei",
-      "feat.f2.d": "15 obiettivi, medaglie, serie, coriandoli e suoni, oltre a una galleria di trofei personale e un riepilogo animato dei premi a fine partita.",
+      "feat.f2.d": "14 obiettivi, medaglie, serie, coriandoli e suoni, oltre a una galleria di trofei personale e un riepilogo animato dei premi a fine partita.",
       "feat.f3.t": "Modalità squadra e gioco in solitaria",
       "feat.f3.d": "Squadre rossa, blu, verde e gialla con una classifica a squadre in tempo reale — oppure allenati da solo su qualsiasi quiz tramite un link in solitaria con la sua cronologia dei punteggi.",
       "feat.f4.t": "Cabina dei temi e skeleton",
@@ -1681,7 +1679,7 @@ html.js [data-reveal].in{opacity:1;transform:none}
       "feat.f9.t": "Avatar dei giocatori",
       "feat.f9.d": "Ogni giocatore riceve un avatar generato con DiceBear — scegli uno stile e rilancia, oppure carica il tuo. Gli avatar fluttuano nella sala d'attesa e compaiono nelle classifiche, sul podio e nei premi.",
       "feat.f10.t": "Self-hosting con metriche",
-      "feat.f10.d": "Distribuito come immagine Docker che avvii con un solo comando. Metriche Prometheus e log strutturati pino sono integrati, così puoi davvero tenere d'occhio lo stato di una partita dal vivo.",
+      "feat.f10.d": "L’immagine Docker include un controllo di operatività. Le metriche Prometheus e i log del server aiutano a monitorare le partite in diretta.",
       "feat.f11.t": "Editor di quiz integrato",
       "feat.f11.d": "Crea quiz nel manager: diversi tipi di domanda, un selettore di media per le immagini e un catalogo di quiz importabile — senza dover smanettare con il JSON.",
       "feat.f12.t": "Parla la tua lingua",
@@ -1690,7 +1688,7 @@ html.js [data-reveal].in{opacity:1;transform:none}
       "feat.f14.d": "Una modalità insegnante opzionale: crea classi, gestisci l'elenco degli studenti, assegna a ogni studente un proprio PIN e assegna quiz a una classe con scadenze, limiti di tentativi e risultati pseudonimi basati sulla privacy.",
       "modes.kicker": "Comunque tu voglia giocare",
       "modes.title": "Modalità e tipi di domanda",
-      "modes.alltypes": "Nove tipi di domanda: scelta singola, vero/falso, sondaggio, cursore, selezione multipla, risposta digitata, costruttore di frasi, input matematico e parti del discorso.",
+      "modes.alltypes": "17 tipi di domanda: scelta singola, vero/falso, cursore, scelta multipla, risposta digitata, costruzione di frasi, input matematico, parti del discorso, ordinamento, completamento, abbinamento e punto su un’immagine. Cinque formati senza punteggio: sondaggio, nuvola di parole, raccolta di idee, grado di fiducia nella risposta e microlezione.",
       "modes.m1.t": "Classica",
       "modes.m1.d": "Conduci sul grande schermo.",
       "modes.m2.t": "Squadra",
@@ -1705,9 +1703,9 @@ html.js [data-reveal].in{opacity:1;transform:none}
       "modes.q3.d": "Trascina fino al numero più vicino.",
       "modes.q4.t": "Costruttore di frasi",
       "modes.q4.d": "Tocca i frammenti di parole nell'ordine giusto.",
-      "cta.title": "Fai self-hosting in due comandi",
-      "cta.sub": "Clona il repository ed eseguilo con Docker Compose. I tuoi dati restano in un volume di configurazione locale — mettilo dietro il tuo reverse proxy per avere TLS e un nome pubblico.",
-      "cta.btn": "Scaricalo da GitHub",
+      "cta.title": "Self-hosting con Docker Compose",
+      "cta.sub": "Segui la guida per configurare PostgreSQL, il primo account amministratore e un proxy inverso. Poi avvia i servizi con Docker Compose.",
+      "cta.btn": "Leggi la guida al self-hosting",
       "footer.github": "GitHub",
       "footer.issues": "Segnala un problema",
       "footer.license": "Licenza MIT",
@@ -1715,12 +1713,12 @@ html.js [data-reveal].in{opacity:1;transform:none}
       "show.title": "Una piattaforma di quiz dal vivo completa, non una demo",
       "show.r1.h": "Entra in pochi secondi",
       "show.r1.p": "Tu conduci sul grande schermo; i giocatori scansionano un QR code o digitano il PIN e giocano dai propri telefoni — niente app, niente registrazione. Testato con centinaia di giocatori.",
-      "show.r1.alt": "Una lobby del presentatore che si riempie di decine di avatar dei giocatori",
+      "show.r1.alt": "Una lobby con PIN, codice QR e avatar dei giocatori",
       "show.r2.h": "Rispondi, poi vedi la distribuzione",
       "show.r2.p": "Quattro tessere di risposta per colore e forma e un timer dal vivo su ogni telefono — poi tutta la sala vede la distribuzione delle risposte sul grande schermo.",
       "show.r2.alt": "Una domanda dal vivo con la distribuzione delle risposte sullo schermo del presentatore",
       "show.r3.h": "Gamification che lascia il segno",
-      "show.r3.p": "Classifiche dal vivo con animazioni di sorpasso, 15 obiettivi, medaglie, serie e suono — più una galleria di trofei personale che conservi tra una partita e l'altra.",
+      "show.r3.p": "Classifiche dal vivo con animazioni di sorpasso, 14 obiettivi, medaglie, serie e suono — più una galleria di trofei personale che conservi tra una partita e l'altra.",
       "show.r3.alt": "Una classifica dal vivo con un banner obiettivo",
       "show.r4.h": "Un finale di coriandoli",
       "show.r4.p": "Ogni partita si chiude su un podio animato dei vincitori — coriandoli, medaglie e adesivi del vincitore condivisibili con un tocco.",
@@ -1765,7 +1763,7 @@ html.js [data-reveal].in{opacity:1;transform:none}
       "demo.a2": "Marte",
       "demo.a3": "Venere",
       "demo.a4": "Mercurio",
-      "footer.note": "Gratuito e open-source sotto la Licenza MIT. Fai self-hosting — l'istanza dal vivo è solo locale. Un fork amichevole di <a href=\"https://github.com/Ralex91/Razzia\" rel=\"noopener\">Ralex91/Razzia</a>. Senza alcun legame con Kahoot!®"
+      "footer.note": "Gratuito e open-source sotto la Licenza MIT. Fai self-hosting. Un fork amichevole di <a href=\"https://github.com/Ralex91/Razzia\" rel=\"noopener\">Ralex91/Razzia</a>. Senza alcun legame con Kahoot!®"
     }
   };
 
