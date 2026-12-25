@@ -1104,7 +1104,7 @@ mod tests {
     async fn code_pairing_authorizes_the_owner_session_from_a_second_socket() {
         use crate::db::users::{create_user, mint_session};
 
-        let db_url = std::env::var("DATABASE_URL").expect("test database URL");
+        let db_url = crate::migrate::tests::test_database_url();
         let pool = sqlx::postgres::PgPoolOptions::new()
             .max_connections(1)
             .connect(&db_url)

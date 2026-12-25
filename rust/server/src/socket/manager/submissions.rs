@@ -366,8 +366,7 @@ mod tests {
     #[tokio::test]
     #[ignore = "requires disposable PostgreSQL"]
     async fn catalog_approval_is_atomic_and_accepts_only_pending_submissions() {
-        let url = std::env::var("TEST_DATABASE_URL").expect("set harness TEST_DATABASE_URL");
-        let connection = sqlx::PgPool::connect(&url).await.unwrap();
+        let connection = crate::migrate::tests::disposable_test_pool().await;
         let pool = Some(connection.clone());
         let id = format!("t7-approval-{}", uuid::Uuid::new_v4());
         let owner = crate::db::users::create_user(&connection, &id, "test-only", "user")
@@ -435,14 +434,14 @@ mod tests {
     }
 
     #[tokio::test]
-    #[ignore = "requires disposable PostgreSQL"]
+    #[ignore] // Requires TEST_DATABASE_URL
     async fn both_catalog_write_paths_reject_slider_step_zero_in_db() {
-        let db_url = std::env::var("TEST_DATABASE_URL").expect("set harness TEST_DATABASE_URL");
+        let db_url = crate::migrate::tests::test_database_url();
         let pool = sqlx::postgres::PgPoolOptions::new()
             .max_connections(2)
             .connect(&db_url)
             .await
-            .expect("connect to disposable test database");
+            .expect("connect to TEST_DATABASE_URL");
         let opt_pool = Some(pool.clone());
 
         let unique_q = format!(

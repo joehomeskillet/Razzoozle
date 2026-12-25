@@ -3,7 +3,7 @@
 //! - Group 2: bulk_delete_students (WP-F6g2)
 //! - Group 3: bulk_assign_students / bulk_remove_students (WP-F6g3)
 //! - Group 4: validate_student_pin / validate_student_pin_plain (WP-F6g4)
-//! Requires a live Postgres database (`DATABASE_URL`).
+//! Requires a migrated disposable PostgreSQL database (`TEST_DATABASE_URL`).
 //! Run with: `cargo test -- --include-ignored`.
 
 #[cfg(test)]
@@ -13,7 +13,7 @@ mod tests {
     use sqlx::postgres::PgPoolOptions;
     use tokio::sync::MutexGuard;
 
-    /// Serializes DB-mutating bulk student tests (shared DATABASE_URL).
+    /// Serializes DB-mutating bulk student tests (shared TEST_DATABASE_URL).
     static DB_ISOLATION_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
     async fn lock_db_isolation() -> MutexGuard<'static, ()> {
@@ -23,12 +23,12 @@ mod tests {
     /// These tests are `#[ignore]`d, so reaching this point is an explicit DB run.
     /// A missing or unreachable database must fail instead of passing unasserted.
     async fn get_test_pool() -> sqlx::PgPool {
-        let db_url = std::env::var("DATABASE_URL").expect("DATABASE_URL must be set for DB tests");
+        let db_url = crate::migrate::tests::test_database_url();
         PgPoolOptions::new()
             .max_connections(1)
             .connect(&db_url)
             .await
-            .expect("DATABASE_URL must point to a reachable test database")
+            .expect("TEST_DATABASE_URL must point to a reachable test database")
     }
 
     /// Fresh owner user with a per-run unique name.
