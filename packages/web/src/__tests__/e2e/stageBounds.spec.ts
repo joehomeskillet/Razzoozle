@@ -148,7 +148,7 @@ test.beforeAll(async () => {
 })
 
 interface Stage {
-  status: "FINISHED" | "SELECT_ANSWER" | "SHOW_RESPONSES" | "SHOW_ROOM" | "SOLO" | "WAIT"
+  status: "SELECT_ANSWER" | "SHOW_RESPONSES" | "SHOW_ROOM" | "SOLO" | "WAIT"
   data: unknown
   manager?: boolean
   /** Paired display: full bleed, without the presenter toolbar. */
@@ -161,7 +161,11 @@ interface Viewport {
   height: number
 }
 
-async function openStage(page: Page, viewport: Viewport, stage: Stage) {
+async function openStage(
+  page: Page,
+  viewport: Viewport,
+  stage: Omit<Stage, "status"> & { status: Stage["status"] | "FINISHED" },
+) {
   await page.setViewportSize(viewport)
   await page.route(`${FIXTURE_URL}**`, (route) =>
     route.request().url() === FIXTURE_URL
