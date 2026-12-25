@@ -185,4 +185,30 @@ describe("QuestionEditorAIAssist", () => {
     expect(hasText("Hund → wau")).toBe(true)
     expect(findAll((p) => p.children === DISTRACTORS)).toEqual([])
   })
+
+  it("keeps the existing slide time and cooldown when applying a generated question", () => {
+    mountEditor(<QuestionEditorAIAssist />, [
+      choice("A", ["a", "b"], { time: 45, cooldown: 12 }),
+    ])
+    generate()
+    fire(AI.QUESTION_GENERATED, {
+      question: {
+        type: "choice",
+        question: "KI",
+        answers: ["x", "y"],
+        solutions: [1],
+        time: 20,
+        cooldown: 5,
+      },
+    })
+    click(button(APPLY))
+
+    expect(editor.currentQuestion).toMatchObject({
+      question: "KI",
+      answers: ["x", "y"],
+      solutions: [1],
+      time: 45,
+      cooldown: 12,
+    })
+  })
 })
