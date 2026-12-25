@@ -1781,7 +1781,7 @@ async fn an_open_question_is_already_on_screen_with_its_deadline() {
                 }
             }
         }
-        assert!(opening.await.unwrap());
+        assert!(opening.await.unwrap().is_some());
         assert_eq!(deadlines, [original, original + 5_000]);
         assert_eq!(game_ref.lock().unwrap().deadline_ms, original + 5_000);
     })

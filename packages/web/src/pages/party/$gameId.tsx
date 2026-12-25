@@ -161,6 +161,9 @@ const PlayerGamePage = () => {
   useClockSync()
 
   const lastServerSeqRef = useRef<number | undefined>(undefined)
+  const confirmedConnectionRef = useRef<{ gameId: string; socketId: string } | undefined>(
+    undefined,
+  )
 
   const reconnectTimeoutRef = useRef<ReturnType<typeof setTimeout> | undefined>(
     undefined,
@@ -213,9 +216,13 @@ const PlayerGamePage = () => {
 
     clearReconnectTimeout()
     setGameId(gameIdParam)
+    const confirmedConnection = confirmedConnectionRef.current
     const request = {
       gameId: gameIdParam,
       automatic,
+      previousSocketId: confirmedConnection?.gameId === gameIdParam
+        ? confirmedConnection.socketId
+        : undefined,
       playerToken:
         localStorage.getItem(`player_token:${gameIdParam}`) ?? undefined,
       lastServerSeq: lastServerSeqRef.current,
@@ -332,6 +339,9 @@ const PlayerGamePage = () => {
         return
       }
 
+      if (socket.id) {
+        confirmedConnectionRef.current = { gameId: gameIdParam, socketId: socket.id }
+      }
       clearReconnectTimeout()
       setEndedMessage((message) => message === OPENED_IN_OTHER_TAB ? null : message)
 

@@ -383,6 +383,7 @@ pub(super) fn register_reconnect(socket: &SocketRef, ctx: HandlerCtx) {
             ops.spawn(async move {
                 let game_id_opt = payload.get("gameId").and_then(|v| v.as_str());
                 let player_token_opt = payload.get("playerToken").and_then(|v| v.as_str());
+                let previous_socket_id = payload.get("previousSocketId").and_then(|v| v.as_str());
 
                 if let Some(game_id) = game_id_opt {
                     let game_id = game_id.to_string();
@@ -426,13 +427,17 @@ pub(super) fn register_reconnect(socket: &SocketRef, ctx: HandlerCtx) {
                                 }
                             }
 
-                            // An automatic retry may already be in flight when another
-                            // tab takes over. Only an explicit request can displace it.
-                            let other_tab = pos_opt
+                            // A dropped connection can still be alive until the server's
+                            // heartbeat expires. The same tab can name its last socket.
+                            let old_socket = pos_opt
                                 .filter(|&pos| game.players[pos].id != socket_id)
                                 .and_then(|pos| game.players[pos].id.parse().ok())
                                 .and_then(|sid| io_handle.get_socket(sid));
-                            if other_tab.is_some()
+                            let same_tab = pos_opt.is_some_and(|pos| {
+                                previous_socket_id == Some(game.players[pos].id.as_str())
+                            });
+                            if old_socket.is_some()
+                                && !same_tab
                                 && payload.get("automatic").and_then(|v| v.as_bool()) == Some(true)
                             {
                                 socket
@@ -474,7 +479,7 @@ pub(super) fn register_reconnect(socket: &SocketRef, ctx: HandlerCtx) {
 
                                 (
                                     old_socket_id,
-                                    other_tab,
+                                    old_socket,
                                     manager_socket_id,
                                     player_client_id,
                                     is_return,
@@ -484,7 +489,7 @@ pub(super) fn register_reconnect(socket: &SocketRef, ctx: HandlerCtx) {
 
                         if let Some((
                             old_socket_id,
-                            other_tab,
+                            old_socket,
                             manager_socket_id,
                             player_client_id,
                             is_return,
@@ -498,13 +503,15 @@ pub(super) fn register_reconnect(socket: &SocketRef, ctx: HandlerCtx) {
                             // Join the room
                             socket.join(game_id.clone());
 
-                            // Still connected: the game was opened in a second tab. Personal
-                            // results no longer reach the old one, so it must step aside.
-                            if let Some(old_socket) = other_tab {
+                            // Only the new socket receives game events. A different tab
+                            // also needs to know that it no longer has the player.
+                            if let Some(old_socket) = old_socket {
                                 old_socket.leave(game_id.clone());
-                                old_socket
-                                    .emit(constants::game::RESET, "errors:game.openedInOtherTab")
-                                    .ok();
+                                if previous_socket_id != Some(old_socket_id.as_str()) {
+                                    old_socket
+                                        .emit(constants::game::RESET, "errors:game.openedInOtherTab")
+                                        .ok();
+                                }
                             }
 
                             // The game may have moved on since the lock above, so the
@@ -706,6 +713,86 @@ mod tests {
         server.abort();
     }
 
+    #[tokio::test]
+    async fn automatic_reconnect_replaces_a_still_connected_socket_in_the_same_tab() {
+        let (clients, io, sockets, server) = PollingSocketClient::connect_many(2).await;
+        let quiz = QuizFixture::load().expect("fixture quiz loads");
+        let mut registry = GameRegistry::new(&None, quiz.clone()).await;
+        registry.quizzes.insert("test-quiz".into(), quiz);
+        let (game_id, _, _) = registry
+            .create_game(
+                "offline-manager".into(),
+                Some("test-quiz".into()),
+                "manager-client".into(),
+                None,
+                false,
+                serde_json::json!({ "enabled": false }),
+                None,
+            )
+            .unwrap();
+        let game_ref = registry.get_game_by_id(&game_id).unwrap();
+        let old_socket_id = sockets[0].id.to_string();
+        let token = game_ref
+            .lock()
+            .unwrap()
+            .add_player(old_socket_id.clone(), "client-a".into(), "Ada".into(), None)
+            .unwrap()
+            .player_token
+            .unwrap();
+        registry.index_player_socket(old_socket_id.clone(), game_id.clone());
+        sockets[0].join(game_id.clone()).unwrap();
+        register_reconnect(
+            &sockets[1],
+            HandlerCtx {
+                registry: Arc::new(RwLock::new(registry)),
+                io: io.clone(),
+                client_id: "client-a".into(),
+                db_pool: None,
+                session_token: None,
+                satellite_token: None,
+                user_cache: Arc::new(RwLock::new(None)),
+            },
+        );
+
+        clients[1]
+            .emit(
+                constants::player::RECONNECT,
+                serde_json::json!({
+                    "gameId": game_id,
+                    "playerToken": token,
+                    "automatic": true,
+                    "previousSocketId": old_socket_id,
+                }),
+            )
+            .await;
+        let mut events = Vec::new();
+        while !events.iter().any(|(event, _)| {
+            event == constants::game::RESET || event == constants::game::TOTAL_PLAYERS
+        }) {
+            events.extend(clients[1].poll_events().await);
+        }
+        assert!(
+            events
+                .iter()
+                .any(|(event, _)| event == constants::player::SUCCESS_RECONNECT),
+            "{events:?}"
+        );
+        assert!(!events.iter().any(|(event, _)| event == constants::game::RESET));
+        assert_eq!(
+            game_ref.lock().unwrap().players[0].id,
+            sockets[1].id.to_string()
+        );
+
+        io.to(game_id).emit("test:room", &true).unwrap();
+        sockets[0].emit("test:done", &true).unwrap();
+        let mut events = Vec::new();
+        while !events.iter().any(|(event, _)| event == "test:done") {
+            events.extend(clients[0].poll_events().await);
+        }
+        assert_eq!(events, [("test:done".to_owned(), serde_json::json!(true))]);
+        server.abort();
+    }
+
     /// The same game opened in a second tab: the results go to that tab only, so
     /// the first one must learn that it no longer plays. It can take the game back.
     /// An answer it sent before must not count against the tab that plays now.
@@ -833,7 +920,12 @@ mod tests {
             clients[idle]
                 .emit(
                     constants::player::RECONNECT,
-                    serde_json::json!({ "gameId": game_id, "playerToken": token, "automatic": true }),
+                    serde_json::json!({
+                        "gameId": game_id,
+                        "playerToken": token,
+                        "automatic": true,
+                        "previousSocketId": sockets[idle].id.to_string(),
+                    }),
                 )
                 .await;
             let events = clients[idle].poll_events().await;

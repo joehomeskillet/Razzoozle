@@ -598,14 +598,18 @@ const setConnected = (isConnected: boolean, page = <Answers data={choiceQuestion
 }
 const stateReply = (
   alreadyAnswered: boolean,
-  { gameId = "game-1", name = "SELECT_ANSWER", current = 3, skipped = undefined as true | undefined } = {},
+  {
+    gameId = "game-1", name = "SELECT_ANSWER", current = 3,
+    skipped = undefined as true | undefined,
+    data = undefined as Parameters<typeof Answers>[0]["data"] | undefined,
+  } = {},
 ): [string, unknown] => [
   EVENTS.PLAYER.SUCCESS_RECONNECT,
   {
     gameId,
     alreadyAnswered,
     skipped,
-    status: { name, data: name === "SELECT_ANSWER" ? choiceQuestion : { text: "game:waitingForAnswers" } },
+    status: { name, data: data ?? (name === "SELECT_ANSWER" ? choiceQuestion : { text: "game:waitingForAnswers" }) },
     player: { username: "Ada", points: 0 },
     currentQuestion: { current, total: 5 },
   },
@@ -641,11 +645,11 @@ const saved = (container: DomNode) =>
   container.querySelectorAll('[data-testid="answer-submitted"]').map((pill) => pill.textContent)
 
 /** The real player page with question 3 of 5 open. */
-const renderPage = () => {
+const renderPage = (data: Partial<Parameters<typeof Answers>[0]["data"]> = {}) => {
   const container = installAnswerDom()
   usePlayerStore.getState().setGameId("game-1")
   usePlayerStore.getState().setPlayer({ username: "Ada" })
-  usePlayerStore.getState().setStatus("SELECT_ANSWER", choiceQuestion)
+  usePlayerStore.getState().setStatus("SELECT_ANSWER", { ...choiceQuestion, ...data })
   useQuestionStore.getState().setQuestionStates({ current: 3, total: 5 })
   socketEmit.mockClear()
   toastError.mockClear()
@@ -891,6 +895,31 @@ it("resumes after RESET followed by a successful reconnect in the same tab", () 
   expect(byTestId(container, "answer-btn-1").disabled).toBe(false)
 })
 
+it("identifies a reconnect from the same tab and resends its pending answer", () => {
+  const container = renderPage()
+  receive(...stateReply(false))
+  act(() => byTestId(container, "answer-btn-1").click())
+  setConnected(false, <PlayerPage />)
+  setConnected(true, <PlayerPage />)
+  receive("connect", undefined)
+
+  expect(socketEmit).toHaveBeenLastCalledWith(
+    EVENTS.PLAYER.RECONNECT,
+    expect.objectContaining({ automatic: true, previousSocketId: "socket-1" }),
+  )
+  receive(...stateReply(false))
+  expect(sentAnswers()).toEqual([lostAnswer, lostAnswer])
+  receive(...verdict("ok"))
+  expect(answerStatus(container)).toBe("game:hud.answerSaved")
+
+  connection.socket.id = "socket-3"
+  receive("connect", undefined)
+  expect(socketEmit).toHaveBeenLastCalledWith(
+    EVENTS.PLAYER.RECONNECT,
+    expect.objectContaining({ automatic: true, previousSocketId: "socket-2" }),
+  )
+})
+
 it("starts a replayed question with the answers given so far", () => {
   const container = renderChoice({ totalPlayer: 6, answeredCount: 3 })
   expect(container.textContent).toContain("3/6")
@@ -934,49 +963,46 @@ it("sends no answer between a connection loss and the server's current state", (
 })
 
 it("calls a slider answer submitted only once the server has it", () => {
-  const slider = { ...choiceQuestion, type: "slider" as const, min: 0, max: 10 }
-  const container = renderChoice(slider)
-  const label = () => byTestId(container, "slider-submit").textContent
-  const setSliderConnected = (isConnected: boolean) => {
-    connection.isConnected = isConnected
-    act(() => activeRoot?.render(<Answers data={slider} />))
+  const slider: Parameters<typeof Answers>[0]["data"] = {
+    ...choiceQuestion, type: "slider", min: 0, max: 10,
   }
+  const container = renderPage(slider)
+  const label = () => byTestId(container, "slider-submit").textContent
   expect(label()).toBe("game:slider.submit")
 
-  setSliderConnected(false)
+  setConnected(false, <PlayerPage />)
   expect(byTestId(container, "slider-submit").disabled).toBe(true)
   expect(label()).toBe("common:reconnecting")
 
-  setSliderConnected(true)
-  stateReply(false)
+  setConnected(true, <PlayerPage />)
+  receive(...stateReply(false, { data: slider }))
   act(() => byTestId(container, "slider-submit").click())
   expect(label()).toBe("game:sending")
 
-  // The network breaks while the answer is on its way, and it is lost.
-  setSliderConnected(false)
-  expect(label()).toBe("common:reconnecting")
-  setSliderConnected(true)
-  expect(label()).toBe("common:reconnecting")
-  stateReply(false)
-  expect(label()).toBe("game:slider.submit")
+  // The connection drops before the server gets the answer.
+  setConnected(false, <PlayerPage />)
+  expect(label()).toBe("game:sending")
+  setConnected(true, <PlayerPage />)
+  connection.socket.id = "socket-3"
+  receive(...stateReply(false, { data: slider }))
+  expect(label()).toBe("game:sending")
+  const [answer] = sentMessages()
+  expect(sentMessages()).toEqual([answer, answer])
 
-  // The second one arrives, only its confirmation is lost.
-  act(() => byTestId(container, "slider-submit").click())
-  setSliderConnected(false)
-  setSliderConnected(true)
-  stateReply(true)
+  receive(...verdict("ok"))
   expect(label()).toBe("game:slider.submitted")
-  expect(sentAnswers()).toHaveLength(2)
 })
 
 it("reports an answer as saved only after the server has accepted it", () => {
-  const container = renderChoice({ serverSeq: 1, answerDeadlineAtServerMs: Date.now() + 20_000 })
-  const saved = () => container.querySelectorAll('[data-testid="answer-submitted"]').length
+  const container = renderPage({ serverSeq: 1, answerDeadlineAtServerMs: Date.now() + 20_000 })
   act(() => container.querySelectorAll('[data-testid="answer-btn-1"]')[0]!.click())
-  expect(saved()).toBe(0)
+  expect(saved(container)).toHaveLength(0)
 
+  // A receipt without the tap's id cannot confirm this answer.
   receive(EVENTS.PLAYER.ANSWER_ACK, { accepted: true })
-  expect(saved()).toBe(1)
+  expect(saved(container)).toHaveLength(0)
+  receive(...verdict("ok"))
+  expect(saved(container)).toHaveLength(1)
 })
 
 it("orders the tiles as the question says, for players only", () => {
