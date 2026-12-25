@@ -62,3 +62,10 @@
   --status-pending-bg: #fef3c7;
   --status-pending-text: #92400e;
 }
+
+@supports not (color: color-mix(in srgb, red, blue)) {
+  .console-shell {
+    --accent-tint: rgb(239 231 253);
+    --accent-contrast: rgb(76 39 144);
+  }
+}

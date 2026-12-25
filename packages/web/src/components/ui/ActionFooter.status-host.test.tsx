@@ -178,17 +178,20 @@ function host() {
 }
 
 describe("ActionFooter status in the shell host", () => {
-  it("leaves the host empty when the footer only carries a dirty status", () => {
+  it.each([
+    { dirty: true },
+    { status: <span role="status">Saving</span>, primaryAction: false },
+  ])("leaves the host empty when the footer only carries status (%j)", (props) => {
     mount(
       <ActionFooterHostProvider activeKey="play" footerPolicy="optional" strict={false}>
         <ActionFooterHostSlot />
-        <ActionFooter dirty />
+        <ActionFooter {...props} />
       </ActionFooterHostProvider>,
     )
 
     const slot = host()
     expect(slot).not.toBeNull()
-    expect(slot?.children).toEqual([])
+    expect(slot?.children).toHaveLength(0)
     expect(textOf(doc.body as { children?: unknown[] })).not.toContain(managerDe.editor.unsavedChanges)
     expect(textOf(doc.body as { children?: unknown[] })).not.toContain("action-footer-dirty")
   })

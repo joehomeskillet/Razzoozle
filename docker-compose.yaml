@@ -20,10 +20,11 @@
 #     (pre-existing gap in the app code, outside WP DCK-09's scope — see
 #     the "migrate" service comment below).
 #   docker compose up --build
+#   docker compose port app 3020   (show the assigned loopback port)
 #   docker compose down -v   (tears down ONLY this stack's containers/volumes)
 #
 # Hardening applied to every service:
-#   - non-root user
+#   - non-root app and migrate (Postgres drops privileges after initialization)
 #   - cap_drop: ALL (+ the minimal cap_add postgres' init needs)
 #   - security_opt: no-new-privileges:true
 #   - read_only root filesystem (tmpfs/volumes for the few writable paths)
@@ -48,19 +49,18 @@ services:
   # used everywhere else in this file — still never a literal value in this
   # checked-in file.
   migrate:
-    image: razzoozle-app:dck09-hardened
-    container_name: razzoozle-dck09-migrate
-    user: "10001:10001"
+    image: ${RAZZOOZLE_IMAGE:-razzoozle-app:dck09-hardened}
+    user: "10001:999"
     read_only: true
     cap_drop:
       - ALL
     security_opt:
       - no-new-privileges:true
     tmpfs:
-      - /tmp:mode=1777,size=64m
+      - /tmp:rw,nosuid,nodev,noexec,mode=1777,size=64m
     command: ["/usr/local/bin/razzoozle-server", "migrate"]
     env_file:
-      - .env
+      - ${RAZZOOZLE_MIGRATE_ENV_FILE:-.env}
     networks:
       - dck09_net
     depends_on:
@@ -72,19 +72,21 @@ services:
     build:
       context: .
       dockerfile: rust/Dockerfile
-    image: razzoozle-app:dck09-hardened
-    container_name: razzoozle-dck09-app
-    user: "10001:10001"
+      args:
+        RAZZOOZLE_BUILD_SHA: ${RAZZOOZLE_BUILD_SHA:-}
+    image: ${RAZZOOZLE_IMAGE:-razzoozle-app:dck09-hardened}
+    user: "10001:999"
     read_only: true
     cap_drop:
       - ALL
     security_opt:
       - no-new-privileges:true
     tmpfs:
-      - /tmp:mode=1777,size=64m
+      - /tmp:rw,nosuid,nodev,noexec,mode=1777,size=64m
     environment:
       PORT: "3020"
       CONFIG_PATH: "/config"
+      BOOTSTRAP_ADMIN_USER:
       DATABASE_URL_FILE: /run/secrets/database_url
       AI_KEY_ENCRYPTION_KEY_FILE: /run/secrets/ai_key_encryption_key
       BOOTSTRAP_ADMIN_PASSWORD_FILE: /run/secrets/bootstrap_admin_password
@@ -93,9 +95,11 @@ services:
       - ai_key_encryption_key
       - bootstrap_admin_password
     ports:
-      - "127.0.0.1:3099:3020"
+      - target: 3020
+        host_ip: 127.0.0.1
     volumes:
       - dck09_config:/config
+      - ./docker:/workflows:ro
     networks:
       - dck09_net
     depends_on:
@@ -114,8 +118,9 @@ services:
           memory: 128M
     healthcheck:
       # razzoozle-server ships its own `healthcheck` subcommand (reqwest-based
-      # GET /readyz, no external HTTP client needed) — the runtime image has
+      # GET /livez, no external HTTP client needed) — the runtime image has
       # neither curl nor wget installed, so this is the only clean option.
+      # Liveness only: check database and migrations through /readyz.
       test: ["CMD", "/usr/local/bin/razzoozle-server", "healthcheck"]
       interval: 15s
       timeout: 5s
@@ -124,7 +129,6 @@ services:
 
   db:
     image: postgres:16.4-alpine
-    container_name: razzoozle-dck09-db
     cap_drop:
       - ALL
     # postgres' entrypoint needs to chown/initialize a fresh PGDATA volume and
@@ -163,7 +167,7 @@ services:
           cpus: "0.25"
           memory: 128M
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U razzoozle -d razzoozle"]
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "razzoozle", "-d", "razzoozle", "-t", "2"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -171,21 +175,18 @@ services:
 
 networks:
   dck09_net:
-    name: razzoozle_dck09_net
     driver: bridge
 
 volumes:
   dck09_pgdata:
-    name: razzoozle_dck09_pgdata
   dck09_config:
-    name: razzoozle_dck09_config
 
 secrets:
   database_url:
-    file: ./.secrets/database_url
+    file: ${RAZZOOZLE_SECRETS_DIR:-./.secrets}/database_url
   ai_key_encryption_key:
-    file: ./.secrets/ai_key_encryption_key
+    file: ${RAZZOOZLE_SECRETS_DIR:-./.secrets}/ai_key_encryption_key
   bootstrap_admin_password:
-    file: ./.secrets/bootstrap_admin_password
+    file: ${RAZZOOZLE_SECRETS_DIR:-./.secrets}/bootstrap_admin_password
   postgres_password:
-    file: ./.secrets/postgres_password
+    file: ${RAZZOOZLE_SECRETS_DIR:-./.secrets}/postgres_password

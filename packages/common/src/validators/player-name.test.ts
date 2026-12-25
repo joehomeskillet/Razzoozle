@@ -25,8 +25,8 @@ describe("player name minimum of 2 after trim", () => {
     expect(soloScoreSubmitValidator.safeParse({ playerName: " A ", score: 1 }).success).toBe(false)
     expect(soloScoreSubmitValidator.safeParse({ playerName: "😀", score: 1 }).success).toBe(false)
     expect(soloScoreSubmitValidator.parse({ playerName: "👍a", score: 1 }).playerName).toBe("👍a")
-    expect(soloScoreSubmitValidator.safeParse({ playerName: "A".repeat(40), score: 1 }).success).toBe(true)
-    expect(soloScoreSubmitValidator.safeParse({ playerName: "A".repeat(41), score: 1 }).success).toBe(false)
+    expect(soloScoreSubmitValidator.safeParse({ playerName: "A".repeat(100), score: 1 }).success).toBe(true)
+    expect(soloScoreSubmitValidator.safeParse({ playerName: "A".repeat(101), score: 1 }).success).toBe(false)
 
     const parsed = submissionValidator.parse({
       submittedBy: "  Li  ",
@@ -46,11 +46,11 @@ describe("player name minimum of 2 after trim", () => {
       question: choice,
     }).submittedBy).toBe("👍a")
     expect(submissionValidator.safeParse({
-      submittedBy: "A".repeat(20),
+      submittedBy: "A".repeat(100),
       question: choice,
     }).success).toBe(true)
     expect(submissionValidator.safeParse({
-      submittedBy: "A".repeat(21),
+      submittedBy: "A".repeat(101),
       question: choice,
     }).success).toBe(false)
   })

@@ -25,11 +25,7 @@ import {
   SquarePen,
   Trash2,
 } from "lucide-react"
-import { motion, useReducedMotion } from "motion/react"
-import {
-  listContainerMotion,
-  listItemMotion,
-} from "@razzoozle/web/features/manager/components/console/listMotion"
+import { listMotion } from "@razzoozle/web/features/manager/components/console/listMotion"
 import { useTranslation } from "react-i18next"
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react"
 import { useSocket } from "@razzoozle/web/features/game/contexts/socket-context"
@@ -180,6 +176,7 @@ type QuizzListProps = Pick<
   | "archivedQuizz"
   | "showArchived"
   | "navigate"
+  | "busy"
   | "handleExport"
   | "handleArchived"
   | "setPendingDelete"
@@ -200,6 +197,7 @@ const QuizzList = ({
   showArchived,
   navigate,
   toggleSelect,
+  busy,
   handleExport,
   handleArchived,
   setPendingDelete,
@@ -210,7 +208,6 @@ const QuizzList = ({
   const { t } = useTranslation()
   const { socket } = useSocket()
   const { klassenEnabled } = useConfig()
-  const reducedMotion = useReducedMotion()
   const narrow = useNarrowList()
   const [assigningLabelTo, setAssigningLabelTo] = useState<string | null>(null)
 
@@ -261,6 +258,7 @@ const QuizzList = ({
         icon: Download,
         label: t("manager:quizz.exportMenu"),
         title: t("manager:quizz.export", { name: q.subject }),
+        disabled: busy,
         onClick: () => handleExport(q.id),
       },
       {
@@ -306,12 +304,14 @@ const QuizzList = ({
       icon: Download,
       label: t("manager:quizz.exportMenu"),
       title: t("manager:quizz.export", { name: q.subject }),
+      disabled: busy,
       onClick: () => handleExport(q.id),
     }
     const restore: ListRowAction = {
       key: "restore",
       icon: ArchiveRestore,
       label: t("manager:quizz.unarchive"),
+      disabled: busy,
       onClick: () => handleArchived(q.id, false),
     }
     const deleteAction: ListRowAction = {
@@ -366,11 +366,11 @@ const QuizzList = ({
       hint={t("manager:quizz.noResultsHint")}
     />
   ) : (
-    <motion.div
+    <div
       className="min-h-0 flex-1 space-y-3 p-0.5"
-      {...listContainerMotion(reducedMotion)}
+      ref={listMotion("quiz", activeQuizz.length)}
     >
-      {activeQuizz.map((q, index) => {
+      {activeQuizz.map((q) => {
         const assignedLabels = getLabelMap(q)
         const availableLabels = labels.filter(
           (l: Label) => !assignedLabels.some((al: Label) => al.id === l.id),
@@ -378,7 +378,7 @@ const QuizzList = ({
         const { visible, overflowWide, overflowNarrow } = buildActiveActions(q)
 
         return (
-          <motion.div key={q.id} {...listItemMotion(index, reducedMotion)}>
+          <div key={q.id}>
             <ListRow
               selected={selected.has(q.id)}
               selection={
@@ -468,7 +468,7 @@ const QuizzList = ({
                 ) : undefined
               }
             />
-          </motion.div>
+          </div>
         )
       })}
 
@@ -499,7 +499,7 @@ const QuizzList = ({
           </div>
 
           {showArchived &&
-            archivedQuizz.map((q, index) => {
+            archivedQuizz.map((q) => {
               const { visible, overflowWide, overflowNarrow } =
                 buildArchivedActions(q)
               // Meta: question count OR "Archiviert" status (no opacity dimmer)
@@ -511,10 +511,7 @@ const QuizzList = ({
                 )
 
               return (
-                <motion.div
-                  key={q.id}
-                  {...listItemMotion(index, reducedMotion)}
-                >
+                <div key={q.id}>
                   <ListRow
                     selection={
                       <span aria-hidden className="block size-11 shrink-0" />
@@ -534,12 +531,12 @@ const QuizzList = ({
                 </FocusRestore>
               }
                   />
-                </motion.div>
+                </div>
               )
             })}
         </div>
       )}
-    </motion.div>
+    </div>
   )
 }
 

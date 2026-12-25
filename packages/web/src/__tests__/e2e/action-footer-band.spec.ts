@@ -1,5 +1,5 @@
 // Real-browser geometry at 390px. The client bundle renders the real footer
-// components with the real Tailwind build. A dirty-only footer must leave the
+// components with the real Tailwind build. A status-only footer must leave the
 // host empty, the primary label stays visible, and secondary actions stay 44×44.
 // Run from the worktree:
 // playwright test --config packages/web/src/__tests__/e2e/playwright.config.ts action-footer-band
@@ -90,7 +90,10 @@ test.beforeAll(async () => {
                   { activeKey: "play", footerPolicy: "optional", strict: false },
                   createElement(IconBarDock, { actions }),
                   createElement(ActionFooterHostSlot),
-                  createElement(ActionFooter, { dirty: true }),
+                  createElement(ActionFooter, {
+                    status: createElement("span", { role: "status" }, ${JSON.stringify(UNSAVED)}),
+                    primaryAction: false,
+                  }),
                 ),
               ),
             )
@@ -128,39 +131,23 @@ test("primary label is visible at 390px, secondary stays 44px, empty host has no
     `<!doctype html><html lang="de"><head><meta name="viewport" content="width=device-width"><style>${css}</style></head><body><div id="root"></div></body></html>`,
   )
   await page.addScriptTag({ type: "module", content: script })
-  await expect(page.locator("[data-footer-label]")).toBeVisible()
+  const primary = page.getByRole("button", { name: "Speichern" })
+  const label = primary.locator('[data-footer-label="true"]')
+  await expect(label).toBeVisible()
+  await expect(label).toHaveText("Speichern")
+  const labelBox = (await label.boundingBox())!
+  const iconBox = (await primary.locator("svg").boundingBox())!
+  expect(labelBox.width).toBeGreaterThan(1)
+  expect(labelBox.height).toBeGreaterThan(1)
+  expect(labelBox.x).toBeGreaterThan(iconBox.x + iconBox.width)
+  expect(labelBox.x + labelBox.width).toBeLessThanOrEqual(390)
 
-  const metrics = await page.evaluate(() => {
-    const box = (el: Element | null) => {
-      if (!el) return null
-      const rect = el.getBoundingClientRect()
-      const style = getComputedStyle(el)
-      return {
-        width: rect.width,
-        height: rect.height,
-        display: style.display,
-        visibility: style.visibility,
-        text: el.textContent ?? "",
-      }
-    }
-    return {
-      label: box(document.querySelector("[data-footer-label]")),
-      secondary: box(document.querySelector('button[data-action-key="copy"]')),
-      host: box(document.querySelector("[data-testid='console-action-footer-host']")),
-    }
-  })
+  const secondary = page.getByRole("button", { name: "Kopieren" })
+  await expect(secondary.locator("[data-footer-label]")).toHaveCount(0)
+  expect(await secondary.boundingBox()).toMatchObject({ width: 44, height: 44 })
 
-  expect(metrics.label).not.toBeNull()
-  expect(metrics.label?.display).not.toBe("none")
-  expect(metrics.label?.visibility).toBe("visible")
-  expect(metrics.label?.width ?? 0).toBeGreaterThan(0)
-  expect(metrics.label?.height ?? 0).toBeGreaterThan(0)
-  expect(metrics.label?.text).toContain("Speichern")
-
-  expect(Math.round(metrics.secondary?.width ?? 0)).toBe(44)
-  expect(Math.round(metrics.secondary?.height ?? 0)).toBe(44)
-
-  expect(metrics.host?.display).toBe("none")
-  expect(metrics.host?.height).toBe(0)
-  expect(metrics.host?.text ?? "").not.toContain(UNSAVED)
+  const host = page.getByTestId("console-action-footer-host")
+  await expect(host).toBeEmpty()
+  await expect(host).toHaveCSS("display", "none")
+  expect(await host.evaluate((el) => el.getBoundingClientRect().height)).toBe(0)
 })

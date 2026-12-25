@@ -22,6 +22,7 @@ import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it, vi } from "vitest"
 
 let mockPathname = "/"
+let loaded = true
 
 vi.mock("@tanstack/react-router", () => ({
   createRootRoute: (opts: unknown) => opts,
@@ -31,7 +32,7 @@ vi.mock("@tanstack/react-router", () => ({
 
 vi.mock("@razzoozle/web/features/theme/store", () => ({
   useThemeStore: () => ({
-    theme: { backgrounds: { animated: {}, animatedCss: undefined } },
+    theme: loaded ? { backgrounds: { animated: {}, animatedCss: undefined } } : null,
     setTheme: vi.fn(),
   }),
 }))
@@ -39,6 +40,20 @@ vi.mock("@razzoozle/web/features/theme/store", () => ({
 const { ThemedBackdrop } = await import("../__root")
 
 describe("ThemedBackdrop route wiring", () => {
+  it.each(["/manager/config", "/manager/config/media", "/manager/quizz/new", "/manager/template/1"])(
+    "stops background work on %s even before the theme arrives",
+    (path) => {
+      mockPathname = path
+      loaded = false
+      const firstPaint = renderToStaticMarkup(<ThemedBackdrop />)
+      loaded = true
+      expect(firstPaint).toContain("data-still")
+      expect(renderToStaticMarkup(<ThemedBackdrop />)).toContain("data-still")
+      mockPathname = "/manager"
+      expect(renderToStaticMarkup(<ThemedBackdrop />)).not.toContain("data-still")
+    },
+  )
+
   it("forwards motif=\"brand\" (full dosage) to CreamBackdrop on the auth slot", () => {
     mockPathname = "/"
     const html = renderToStaticMarkup(<ThemedBackdrop />)

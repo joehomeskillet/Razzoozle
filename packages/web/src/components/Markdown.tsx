@@ -1,5 +1,5 @@
 import type { AnchorHTMLAttributes, ReactNode } from "react"
-import { Fragment } from "react"
+import { Fragment, memo } from "react"
 import ReactMarkdown from "react-markdown"
 import remarkGfm from "remark-gfm"
 import { twMerge } from "tailwind-merge"
@@ -58,4 +58,5 @@ const Markdown = ({ children, className }: Props) => {
   )
 }
 
-export default Markdown
+// Parsing is the expensive part of a question: skip it while the text is the same.
+export default memo(Markdown)

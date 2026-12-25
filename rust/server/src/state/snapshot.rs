@@ -900,7 +900,7 @@ fn game_from_snapshot_with_version(
         low_latency_config: snap
             .get("lowLatencyConfig")
             .cloned()
-            .unwrap_or_else(|| serde_json::json!({"enabled": false, "clockSync": true})),
+            .unwrap_or_else(|| serde_json::json!({"enabled": false})),
         server_seq: 0,
         auto_mode,
         cooldown_abort: None,
@@ -926,7 +926,7 @@ fn game_from_snapshot_with_version(
         pause_resume: std::sync::Arc::new(tokio::sync::Notify::new()),
         last_show_result_data: std::collections::HashMap::new(),
         answer_count_push_pending: false,
-        bot_manager: None,
+        bot_manager: Some(Arc::new(crate::bot::BotManager::new())),
         auto_advance_task: None,
         temp_round_recap: None,
         shuffled_chunks: None,

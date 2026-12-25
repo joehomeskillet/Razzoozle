@@ -363,6 +363,15 @@ describe("replaceQuestionWithMany", () => {
 })
 
 describe("duplicateQuestion", () => {
+  it("preserves the answer marking when duplicating both marked and unmarked slides", () => {
+    mount()
+    act(() => editor.duplicateQuestion(editor.currentQuestion.id))
+    expect(editor.currentQuestion.solutions).toEqual([])
+    act(() => editor.updateQuestion(editor.currentIndex, { solutions: [1] }))
+    act(() => editor.duplicateQuestion(editor.currentQuestion.id))
+    expect(editor.currentQuestion.solutions).toEqual([1])
+  })
+
   it("copies directly behind the source and selects the copy", () => {
     mount(quizz("A", "B", "C"))
     const [, idB] = ids()

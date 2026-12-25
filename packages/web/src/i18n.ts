@@ -16,6 +16,7 @@ const loaders = import.meta.glob<{ default: ResourceKey }>(
 
 const LOADER_RE = /\.\/locales\/(\w+)\/(\w+)\.json$/u
 const SUPPORTED = ["en", "de", "es", "fr", "it", "zh"] as const
+const INITIAL_NAMESPACES = ["common", "errors", "experience_hud", "game", "submit"]
 
 const baseLang = (lng?: string) => (lng ?? "en").split("-")[0]
 
@@ -68,14 +69,13 @@ const detectInitialLang = (): string => {
 
 const initialLang = detectInitialLang()
 
-// Eager-load (await) only the active language's namespaces, then register the
-// rest via the lazy backend. `partialBundledLanguages` lets bundled resources
-// and the backend coexist.
+// Load the shared namespaces before rendering. The router asks the backend
+// for the remaining ones when a route needs them.
 const initialResources: Resource = { [initialLang]: {} }
 await Promise.all(
   Object.entries(loaders).map(async ([path, loader]) => {
     const match = LOADER_RE.exec(path)
-    if (!match || match[1] !== initialLang) {
+    if (!match || match[1] !== initialLang || !INITIAL_NAMESPACES.includes(match[2])) {
       return
     }
     const mod = await loader()
@@ -106,5 +106,39 @@ syncHtmlLang(i18n.resolvedLanguage ?? i18n.language)
 i18n.on("languageChanged", (lng) => {
   syncHtmlLang(lng)
 })
+
+export function loadRouteTranslations(pathname: string): Promise<void> | undefined {
+  const [, section, child, tab] = pathname.split("/")
+  let namespaces: string[]
+  switch (section) {
+    case "manager":
+      namespaces = ["manager"]
+      if (child) namespaces.push("quizz")
+      if (child === "config" && tab === "results") namespaces.push("results")
+      break
+    case "party":
+      namespaces = child === "manager" ? ["manager", "quizz"] : ["quizz"]
+      break
+    case "quizz":
+      namespaces = ["quizz"]
+      break
+    case "display":
+      namespaces = child === "play" ? ["display", "manager", "quizz"] : ["display"]
+      break
+    case "satellite":
+      namespaces = ["display", "manager", "quizz"]
+      break
+    case "r":
+      namespaces = ["results", "manager"]
+      break
+    case "theme-preview":
+      namespaces = ["manager"]
+      break
+    default:
+      return
+  }
+
+  return i18n.loadNamespaces(namespaces).then(() => undefined)
+}
 
 export default i18n

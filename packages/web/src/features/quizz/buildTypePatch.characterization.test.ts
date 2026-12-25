@@ -21,7 +21,7 @@ describe("buildTypePatch — Characterization Matrix", () => {
   /**
    * BOOLEAN: solutions filter branch
    * Branch 1: filter result non-empty (keep the first one)
-   * Branch 2: filter result empty (default to [0])
+   * Branch 2: filter result empty (leave the question unmarked)
    */
   describe("boolean type transitions", () => {
     it("boolean: keeps one solution < 2 when filter non-empty", () => {
@@ -41,7 +41,7 @@ describe("buildTypePatch — Characterization Matrix", () => {
       expect(patch.unit).toBeUndefined()
     })
 
-    it("boolean: defaults to [0] when all solutions >= 2", () => {
+    it("boolean: stays unmarked when all solutions are out of range", () => {
       const current = {
         type: "choice" as const,
         solutions: [2, 5, 10],
@@ -49,15 +49,15 @@ describe("buildTypePatch — Characterization Matrix", () => {
       const patch = buildTypePatch(current, "boolean")
 
       expect(patch.type).toBe("boolean")
-      expect(patch.solutions).toEqual([0])
+      expect(patch.solutions).toEqual([])
     })
 
-    it("boolean: defaults to [0] when solutions undefined", () => {
+    it("boolean: stays unmarked when solutions are missing", () => {
       const current = { type: "choice" as const }
       const patch = buildTypePatch(current, "boolean")
 
       expect(patch.type).toBe("boolean")
-      expect(patch.solutions).toEqual([0])
+      expect(patch.solutions).toEqual([])
     })
 
     it("boolean: clears slider fields via SLIDER_CLEAR", () => {
@@ -439,13 +439,13 @@ describe("buildTypePatch — Characterization Matrix", () => {
       expect(patch.solutions).toEqual([1])
     })
 
-    it("choice: defaults to ['', ''] and [0] when missing", () => {
+    it("choice: starts with blank answers and no marking when both are missing", () => {
       const current = { type: "type-answer" as const }
       const patch = buildTypePatch(current, "choice")
 
       expect(patch.type).toBe("choice")
       expect(patch.answers).toEqual(["", ""])
-      expect(patch.solutions).toEqual([0])
+      expect(patch.solutions).toEqual([])
     })
   })
 })
@@ -497,7 +497,7 @@ describe("getClearedNonEmptyFields — Characterization Matrix", () => {
   it("ignores empty arrays in current", () => {
     const current = {
       answers: [],
-      solutions: [0],
+      solutions: [],
       items: [],
     }
     const patch: Partial<Question> = {
@@ -509,7 +509,6 @@ describe("getClearedNonEmptyFields — Characterization Matrix", () => {
     const cleared = getClearedNonEmptyFields(current, patch)
 
     expect(cleared).not.toContain("answers")
-    // solutions [0] is the untouched choice default on a question without a type.
     expect(cleared).not.toContain("solutions")
     expect(cleared).not.toContain("items")
   })

@@ -220,8 +220,8 @@ export function useTargetTeamVote({
     setErrorMessage("")
 
     if (TARGET_VOTE_HANDLER_LIVE) {
-      // Flat { gameId, targetTeamId, playerToken, … } — TargetVotePayload; the
-      // server re-derives the attacker team from the socket's own player.
+      // Flat { gameId, targetTeamId, playerToken, offerId, … } — TargetVotePayload;
+      // the server re-derives the attacker team from the socket's own player.
       console.debug("[TargetTeamVote] Emitting SUBMIT_POWERUP_TARGET_VOTE", {
         gameId,
         targetTeamId: selectedTeam,
@@ -231,6 +231,7 @@ export function useTargetTeamVote({
         targetTeamId: selectedTeam,
         playerToken,
         clientMessageId,
+        offerId: selection.offerId,
       })
     }
   }

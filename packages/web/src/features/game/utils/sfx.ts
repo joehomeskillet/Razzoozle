@@ -8,7 +8,7 @@ import {
 } from "@razzoozle/common/constants"
 import { useThemeStore } from "@razzoozle/web/features/theme/store"
 
-// Subscribes to the active theme so useSound re-initialises when the slot's
-// resolved url changes (use-sound re-inits on url arg change).
+// Subscribes to the active theme, so a caller gets the new sound when the slot's
+// resolved url changes.
 export const useSoundUrl = (slot: SoundSlot): string =>
   useThemeStore((s) => s.theme.sounds?.[slot]) ?? SOUND_DEFAULTS[slot]

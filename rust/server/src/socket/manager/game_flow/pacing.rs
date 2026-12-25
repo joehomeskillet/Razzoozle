@@ -6,7 +6,7 @@ use crate::socket::auth;
 use crate::socket::lifecycle::build_select_answer_data;
 use crate::socket::reveal_helpers::build_manager_show_responses;
 use crate::socket::status_emit::{
-    broadcast_status, emit_post_reveal_resolution, send_status_to_manager,
+    broadcast_status, broadcast_status_locked, emit_post_reveal_resolution, send_status_to_manager,
 };
 use razzoozle_engine::state::GamePhase;
 use razzoozle_protocol::constants;
@@ -24,13 +24,18 @@ fn now_ms() -> i64 {
         .unwrap_or(0)
 }
 
+#[cfg(test)]
+type AdjustTimerHook = Box<dyn FnOnce(&mut crate::state::Game) + Send>;
+
 /// Answer recorded after the deadline moves and before the fan-out. The handler
 /// test uses it to stand in for that arrival; recipients are chosen afterwards,
-/// still under the same guard. Production builds have no gap to hook.
+/// still under the same guard. Bound to one game id, other tests adjust timers in
+/// parallel. Production builds have no gap to hook.
 #[cfg(test)]
-static ADJUST_TIMER_RACE_HOOK: std::sync::Mutex<
-    Option<Box<dyn FnOnce(&mut crate::state::Game) + Send>>,
-> = std::sync::Mutex::new(None);
+type AdjustTimerRaceHook = (String, AdjustTimerHook);
+#[cfg(test)]
+static ADJUST_TIMER_RACE_HOOK: std::sync::Mutex<Option<AdjustTimerRaceHook>> =
+    std::sync::Mutex::new(None);
 
 /// Adjust the answer timer by deltaSeconds. Only meaningful while a question is live (SelectAnswer phase).
 /// Handler now supports fallback resolution: when gameId is absent, resolve via manager_client_id.
@@ -147,8 +152,11 @@ pub fn register_adjust_timer(socket: &SocketRef, ctx: HandlerCtx) {
                 // sending before the guard drops, is what keeps the two in step.
                 #[cfg(test)]
                 {
-                    let hook = ADJUST_TIMER_RACE_HOOK.lock().unwrap().take();
-                    if let Some(hook) = hook {
+                    let hook = ADJUST_TIMER_RACE_HOOK
+                        .lock()
+                        .unwrap()
+                        .take_if(|(hooked_game, _)| *hooked_game == game_id);
+                    if let Some((_, hook)) = hook {
                         hook(&mut game);
                     }
                 }
@@ -194,11 +202,13 @@ pub fn register_adjust_timer(socket: &SocketRef, ctx: HandlerCtx) {
                     delta_clamped, new_remaining_secs, game_id
                 );
 
+                // Under the lock that found the window open: the lifecycle closes
+                // it under the same one, so no open question can follow its WAIT.
                 ctx.io
                     .to(game_id.clone())
                     .emit(constants::game::COOLDOWN, &new_remaining_secs)
                     .ok();
-                crate::socket::status_emit::broadcast_status_with_game(
+                broadcast_status_locked(
                     &ctx.io,
                     &mut game,
                     &game_id,
@@ -311,13 +321,9 @@ pub fn register_pause_game(socket: &SocketRef, ctx: HandlerCtx) {
                     return;
                 }
 
-                // Check if current phase is pausable (match Node's isPausableStatus)
-                let is_pausable = matches!(
-                    game.engine.phase,
-                    GamePhase::ShowLeaderboard
-                        | GamePhase::ShowStart
-                        | GamePhase::ShowRoom
-                );
+                // Only ShowLeaderboard can be paused safely (ShowStart lead/intro
+                // and ShowRoom lobby do not honour pause_resume).
+                let is_pausable = matches!(game.engine.phase, GamePhase::ShowLeaderboard);
 
                 if !is_pausable {
                     info!(
@@ -827,7 +833,9 @@ mod tests {
         .await;
         let open = status_named(&ben, constants::game::STATUS, "SELECT_ANSWER")
             .unwrap_or_else(|| panic!("open player lost the question: {ben:?}"));
-        let open_deadline = open["data"]["answerDeadlineAtServerMs"].as_i64().unwrap_or(0);
+        let open_deadline = open["data"]["answerDeadlineAtServerMs"]
+            .as_i64()
+            .unwrap_or(0);
         assert!(
             open_deadline >= before_deadline + 10_000,
             "open player did not see the new deadline: {open_deadline} vs {before_deadline}"
@@ -895,7 +903,7 @@ mod tests {
             game.deadline_ms
         };
         let probe = game_ref.clone();
-        *ADJUST_TIMER_RACE_HOOK.lock().unwrap() = Some(Box::new(move |game| {
+        let answer = move |game: &mut crate::state::Game| {
             assert!(
                 probe.try_lock().is_err(),
                 "answer landed after the timer update released the game lock"
@@ -903,7 +911,8 @@ mod tests {
             game.engine
                 .record_answer("ben", Some(1), None, None)
                 .expect("answer during timer update");
-        }));
+        };
+        *ADJUST_TIMER_RACE_HOOK.lock().unwrap() = Some((game_id.clone(), Box::new(answer)));
         let _clear_hook = ClearRaceHook;
         for socket in &sockets {
             socket.join(game_id.clone()).unwrap();
@@ -940,7 +949,9 @@ mod tests {
         .await;
         let open = status_named(&host, constants::game::STATUS, "SELECT_ANSWER")
             .unwrap_or_else(|| panic!("host lost the question: {host:?}"));
-        let open_deadline = open["data"]["answerDeadlineAtServerMs"].as_i64().unwrap_or(0);
+        let open_deadline = open["data"]["answerDeadlineAtServerMs"]
+            .as_i64()
+            .unwrap_or(0);
         assert!(
             open_deadline >= before_deadline + 10_000,
             "deadline was not shifted: {open_deadline} vs {before_deadline}"
@@ -1033,6 +1044,122 @@ mod tests {
             status_named(&beamer, constants::game::STATUS, "SHOW_LEADERBOARD").is_some(),
             "{beamer:?}"
         );
+        server.abort();
+    }
+
+    #[tokio::test]
+    async fn pause_game_rejects_show_start_and_show_room() {
+        for phase in [GamePhase::ShowStart, GamePhase::ShowRoom] {
+            let (clients, io, sockets, server) = PollingSocketClient::connect_many(2).await;
+            let quiz = QuizFixture::load().expect("fixture quiz loads");
+            let mut registry = GameRegistry::new(&None, quiz.clone()).await;
+            registry.quizzes.insert("test-quiz".into(), quiz);
+            let (game_id, _, _) = registry
+                .create_game(
+                    sockets[0].id.to_string(),
+                    Some("test-quiz".into()),
+                    "host-client".into(),
+                    None,
+                    false,
+                    serde_json::json!({"enabled": false}),
+                    None,
+                )
+                .unwrap();
+            let game_ref = registry.get_game_by_id(&game_id).unwrap();
+            {
+                let mut game = game_ref.lock().unwrap();
+                game.add_player(sockets[1].id.to_string(), "ada".into(), "Ada".into(), None)
+                    .unwrap();
+                game.engine.phase = phase;
+            }
+            sockets[0].join(game_id.clone()).unwrap();
+            sockets[1].join(game_id.clone()).unwrap();
+            register_pause_game(
+                &sockets[0],
+                host_ctx(Arc::new(RwLock::new(registry)), io.clone()),
+            );
+            clients[0]
+                .emit(
+                    constants::manager::PAUSE_GAME,
+                    serde_json::json!({"gameId": game_id}),
+                )
+                .await;
+
+            tokio::time::sleep(Duration::from_millis(100)).await;
+            {
+                let game = game_ref.lock().unwrap();
+                assert!(
+                    !game.paused,
+                    "phase {phase:?} must reject pauseGame without setting game.paused"
+                );
+                assert!(
+                    game.paused_state.is_none(),
+                    "phase {phase:?} must not save paused_state"
+                );
+            }
+
+            io.to(game_id.clone()).emit("test:sentinel", &true).unwrap();
+            for client in &clients {
+                let events = gather(client, |events| {
+                    events.iter().any(|(event, _)| event == "test:sentinel")
+                })
+                .await;
+                assert!(
+                    status_named(&events, constants::game::STATUS, "PAUSED").is_none(),
+                    "phase {phase:?} must not broadcast PAUSED: {events:?}"
+                );
+            }
+            server.abort();
+        }
+    }
+
+    #[tokio::test]
+    async fn pause_game_accepts_show_leaderboard() {
+        let (clients, io, sockets, server) = PollingSocketClient::connect_many(2).await;
+        let quiz = QuizFixture::load().expect("fixture quiz loads");
+        let mut registry = GameRegistry::new(&None, quiz.clone()).await;
+        registry.quizzes.insert("test-quiz".into(), quiz);
+        let (game_id, _, _) = registry
+            .create_game(
+                sockets[0].id.to_string(),
+                Some("test-quiz".into()),
+                "host-client".into(),
+                None,
+                false,
+                serde_json::json!({"enabled": false}),
+                None,
+            )
+            .unwrap();
+        let game_ref = registry.get_game_by_id(&game_id).unwrap();
+        {
+            let mut game = game_ref.lock().unwrap();
+            game.add_player(sockets[1].id.to_string(), "ada".into(), "Ada".into(), None)
+                .unwrap();
+            game.engine.phase = GamePhase::ShowLeaderboard;
+        }
+        sockets[0].join(game_id.clone()).unwrap();
+        sockets[1].join(game_id.clone()).unwrap();
+        register_pause_game(&sockets[0], host_ctx(Arc::new(RwLock::new(registry)), io));
+        clients[0]
+            .emit(
+                constants::manager::PAUSE_GAME,
+                serde_json::json!({"gameId": game_id}),
+            )
+            .await;
+
+        for client in &clients {
+            let events = gather(client, |events| {
+                status_named(events, constants::game::STATUS, "PAUSED").is_some()
+            })
+            .await;
+            assert!(
+                status_named(&events, constants::game::STATUS, "PAUSED").is_some(),
+                "ShowLeaderboard must broadcast PAUSED: {events:?}"
+            );
+        }
+        let game = game_ref.lock().unwrap();
+        assert!(game.paused);
+        assert!(game.paused_state.is_some());
         server.abort();
     }
 }

@@ -19,6 +19,7 @@ import {
 import { prepareCatalogQuestion } from "@razzoozle/web/features/manager/components/configurations/catalog/utils"
 import QuizzEditorCard, {
   slideElementId,
+  slideMoveElementId,
 } from "@razzoozle/web/features/quizz/components/QuizzEditorCard"
 import {
   useQuizzEditor,
@@ -29,7 +30,13 @@ import { useThemeStore } from "@razzoozle/web/features/theme/store"
 import useScreenSize from "@razzoozle/web/hooks/useScreenSize"
 import clsx from "clsx"
 import { BookmarkPlus, BookOpen, Plus, Trash2, X } from "lucide-react"
-import { type MouseEvent, useEffect, useRef, useState } from "react"
+import {
+  type MouseEvent,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react"
 import toast from "react-hot-toast"
 import { useTranslation } from "react-i18next"
 
@@ -57,6 +64,17 @@ const QuizzEditorSidebar = () => {
   const [pickerOpen, setPickerOpen] = useState(false)
   const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false)
   const [templates, setTemplates] = useState<ThemeTemplate[]>([])
+  const [moveFeedback, setMoveFeedback] = useState<{
+    focusId: string
+    position: number
+    sequence: number
+  } | null>(null)
+
+  useLayoutEffect(() => {
+    if (moveFeedback) {
+      document.getElementById(moveFeedback.focusId)?.focus()
+    }
+  }, [moveFeedback])
 
   // Multi-select state, keyed by question id so it survives deleting, inserting
   // and reordering. `anchor` is the pivot for Shift+click range selection (set
@@ -165,6 +183,33 @@ const QuizzEditorSidebar = () => {
     removeQuestion(index)
   }
 
+  const reorderSlide = (from: number, to: number, keepSelection: boolean) => {
+    reorderQuestions(from, to)
+
+    // The context selects the moved slide. Keep the canvas selection for actions
+    // that can move a slide without first selecting it.
+    if (keepSelection && currentIndex !== from) {
+      const indexAfterRemoval = currentIndex - Number(from < currentIndex)
+      setCurrentIndex(indexAfterRemoval + Number(to <= indexAfterRemoval))
+    }
+  }
+
+  const handleMove = (from: number, step: -1 | 1) => {
+    const to = from + step
+
+    if (isDragging.current || to < 0 || to >= questions.length) {
+      return
+    }
+
+    const focusStep = to === 0 ? 1 : to === questions.length - 1 ? -1 : step
+    reorderSlide(from, to, true)
+    setMoveFeedback((previous) => ({
+      focusId: slideMoveElementId(questions[from].id, focusStep),
+      position: to + 1,
+      sequence: (previous?.sequence ?? 0) + 1,
+    }))
+  }
+
   const handleDragEnd = (
     { source, destination, mode }: DropResult,
     provided: ResponderProvided,
@@ -187,14 +232,7 @@ const QuizzEditorSidebar = () => {
       return
     }
 
-    reorderQuestions(from, to)
-
-    // The context selects the moved question. Keep the canvas selection for
-    // keyboard reordering, where focusing a handle does not select its slide.
-    if (mode === "SNAP" && currentIndex !== from) {
-      const indexAfterRemoval = currentIndex - Number(from < currentIndex)
-      setCurrentIndex(indexAfterRemoval + Number(to <= indexAfterRemoval))
-    }
+    reorderSlide(from, to, mode === "SNAP")
   }
 
   const handlePick = (question: Question) => {
@@ -345,11 +383,13 @@ const QuizzEditorSidebar = () => {
                           index={index}
                           isActive={currentIndex === index}
                           canDelete={questions.length > 1}
+                          canMoveDown={index < questions.length - 1}
                           selected={selected.has(q.id)}
                           onClick={handleSlideClick(index)}
                           onToggleSelect={() => toggleSelect(q.id)}
                           onDuplicate={() => duplicateQuestion(q.id)}
                           onDelete={handleDelete(index)}
+                          onMove={(step) => handleMove(index, step)}
                           dragHandleProps={draggableProvided.dragHandleProps}
                           backgroundImage={bgImage}
                           backgroundGradient={bgGradient}
@@ -400,6 +440,14 @@ const QuizzEditorSidebar = () => {
           </span>
         </Button>
       </aside>
+
+      <div role="status" aria-atomic="true" className="sr-only">
+        {moveFeedback && (
+          <span key={moveFeedback.sequence}>
+            {t("quizz:reorderSlide.moved", { index: moveFeedback.position })}
+          </span>
+        )}
+      </div>
 
       <AlertDialog
         open={bulkDeleteOpen}

@@ -393,7 +393,7 @@ export function IconBarButton({
           "pointer-events-none absolute right-0 bottom-full mb-2 w-max max-w-48",
           "z-10 rounded-[var(--radius-theme)] text-left wrap-break-word",
           "border border-[var(--line)] bg-[var(--surface-2)] px-2 py-1 text-xs",
-          "text-[var(--ink)] transition-opacity motion-reduce:transition-none",
+          "text-[var(--ink)] transition-[opacity,visibility] duration-150 motion-reduce:transition-none",
           hintOpen ? "visible opacity-100" : "invisible opacity-0",
         )}
       >

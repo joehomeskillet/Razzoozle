@@ -9,7 +9,7 @@
 Flat **"cream"** design. Two-field system:
 
 - **Cream (front-of-house)** — `--color-field-cream: #F4F1EA`. Landing, lobby, player phone, trophies, join/auth.
-- **Ink (stage)** — `--color-field-ink: #0E1120`. Stage token for shared result `/r/:id`. **NOTE (ground truth):** manager / display / podium / recap are now **CREAM-converted** — `GameWrapper` forces ink `--game-fg` + the `cream-field` background for **both player and manager** (`index.css` ~line 551 + `GameWrapper.tsx` ~line 154). The older "manager/kiosk stays dark, `--game-fg` = white" model is **superseded**.
+- **Ink (stage)** — `--color-field-ink: #0E1120`. Stage token for shared result `/r/:id`. **NOTE (ground truth):** manager / display / podium / recap are now **CREAM-converted** — `GameWrapper` forces ink `--game-fg` (`#0E1120`, `GameWrapper.tsx:229`) and a fixed `h-dvh overflow-hidden` frame for **both player and manager** (`GameWrapper.tsx:222-224`; the legacy `.cream-field` underlay was removed from `GameWrapper`, while `.cream-field { background: transparent }` stays in `index.css:541-543` for display/submission pages). The older "manager/kiosk stays dark, `--game-fg` = white" model is **superseded**.
 
 Identity comes from the **violet brand**, the **"Zig" logo motif**, and **motion** — NOT from glass/blur. The app is **flat only**; the glass/liquid-glass theme system was **fully removed** (2026-07-17, deep-removal — see §6). Do not reintroduce it.
 
@@ -69,7 +69,7 @@ Components must read the CSS var — **never the literal**.
 
 ### Toast / overlay cards
 
-One shared card recipe: `bg-white` + `rounded-[var(--radius-theme)]` + 1px `--border-hairline` + a 4px **left accent border** + ink text. Used by `ScoreToast` (solo points), `RewardRow` (achievements), and any flat overlay. In solo the two top-center cards must read identically: pass `tone="toast"` to `RewardStack`/`RewardRow` so the achievement card matches `ScoreToast`'s metrics (`px-5 py-3`, `shadow-xl`); the compact `shadow-md` default stays for the multiplayer result stack.
+One shared card recipe: `bg-white` + `rounded-[var(--radius-theme)]` + 1px `--border-hairline` + a 4px **left accent border** + ink text. Used by `ScoreToast` (solo points), `RewardRow` (achievements), and any flat overlay. In solo the two top-center cards must read identically: pass `tone="toast"` to `RewardStack`/`RewardRow` so the achievement card matches `ScoreToast`'s metrics (`px-5 py-3`, `shadow-xl`); the compact `shadow-md` default stays for the multiplayer result stack. Global `Toaster` notifications (`components/Toaster.tsx:3-24`) wrap `<ToasterRaw>` in one `<div aria-live="polite">` and pass empty `ariaProps` (`NO_LIVE_REGION`) to each `<ToastBar>`, keeping toasts audible while an open Radix dialog sets `aria-hidden` on outside siblings without double announcement.
 
 ### Answer Tiles
 
@@ -469,7 +469,7 @@ An `EmptyState` recovery CTA may remain in content when it solely resolves the e
 
 ##### AF-14 – No empty footer
 
-Tabs without page actions reserve no footer height. No decorative empty bar. An `ActionFooter` or `ActionFooterCompact` with no action renders nothing. The shell host uses `empty:hidden`, so an empty band is invisible and takes no space. This supersedes the 2026-08-02 decision that kept a reserved band on tabs without actions.
+Tabs without page actions reserve no footer height. No decorative empty bar. An `ActionFooter` or `ActionFooterCompact` with no action renders nothing. Status and dirty indicators appear in the band only alongside actions. The shell host uses `empty:hidden`, so an empty band is invisible and takes no space. This supersedes the 2026-08-02 decision that kept a reserved band on tabs without actions.
 
 ##### AF-15 – Explicit tab policy
 
@@ -571,7 +571,7 @@ Documented exceptions (D8 toolbar-density, D4 destructive-intent, etc.) require 
 
 6. **FilterPill `min-h-9` mit Exception.** Marker `token-ok: toolbar-density-36` — supersedes die H44-Zeile der 20-visual-consistency-matrix (D8 Ausnahme-Regel bleibt gültig).
 
-7. **`console/listMotion.ts` = Bewegungs-Kanon.** Container nur Opacity, Items y-Offset + Stagger. Alle Listen verwenden dieselbe Ein-/Ausfahrts-Kurve.
+7. **`console/listMotion.ts` = Bewegungs-Kanon.** Der Reiterinhalt blendet zentral über 140 ms ein. Listen haben keinen eigenen Container-Fade. Nur die ersten Zeilen beim ersten Besuch je Reiter und Sitzung nutzen `console-enter` (Deckkraft und 8 px, 220 ms, `cubic-bezier(0.16,1,0.3,1)`, Verzögerung `min(index, 4) * 30 ms`). Suche, Filter, Rückkehr und reduzierte Bewegung zeigen Zeilen sofort.
 
 8. **W7-D27 wurde NICHT übernommen.** Checkbox bleibt im selection-Slot, ⋮ bleibt letzter Action-Slot — Bestand über Perfektionismus.
 
@@ -583,7 +583,7 @@ Documented exceptions (D8 toolbar-density, D4 destructive-intent, etc.) require 
 
 12. **Chip/Label-Kanon.** Zuordnungs-Chips (z.B. Klassen an Schülern) nutzen Badge-Komponente: ~28px Höhe, text-xs, px-2 py-0.5, flex-wrap. Keine 44px-Pills pro Zuordnung. Entfernen-× mit sichtbarem Fokus + aria-label.
 
-13. **Dialog-Kanon (Bulk).** AlertDialog immer mit title + description (Namens-Vorschau max 5 + manager:bulk.andNMore) + confirmDisabled während laufender Operation. Loading-Flags via Settled-Callbacks zurückgesetzt.
+13. **Dialog-Kanon (Bulk) & Server-Bestätigung.** AlertDialog immer mit title + description (Namens-Vorschau max 5 + manager:bulk.andNMore) + confirmDisabled während laufender Operation. Loading-Flags via Settled-Callbacks zurückgesetzt. Schreib-, Lösch-, Logout- und KI-Key-Aktionen bestätigen erst nach passender Serverantwort (`useAckQueue.ts:138-288`, `requestId` in `quizz.rs:165-193`, `clientRef`/Tuple-Bestätigung `(catalog, id)` in `catalog.rs:294,321-355`, `results:bulkDeleted` in `ConfigResults.tsx:107-135`, `emitWithAck` für persönliche KI-Keys in `ConfigProfile.tsx:26-34,119-165`); wenn ein Request (auch mit `requestId`) nach dem Timeout noch als `overdue` aussteht oder ein verworfener `requestId` wiederholt wird, wird vor dem nächsten Request neu verbunden (`useAckQueue.ts:142-170,226-234`). Das Teilen eines öffentlichen Ergebnis-Links verlangt vor dem Kopieren eine ausdrückliche `AlertDialog`-Bestätigung (`ConfigResults.tsx:177-212`), und Dialoge (`ConfigResults`, `CatalogQuestionModal`, `ConfigSkeleton`) geben den Fokus beim Schliessen an den geklickten Auslöser zurück.
 
 14. **Select-Breiten.** Formulare/Settings-Selects nie full-width auf Desktop — `w-full sm:w-72` (bzw. max-w-sm) rechtsbündig in der Control-Spalte.
 
@@ -647,7 +647,8 @@ Player-facing views (Join flow, answer submission, results) use the same stage t
 
 - Inherits all stage tokens from §3 (answer tiles, state, brand, fields)
 - `--game-fg: #0E1120` set by stage shell
-- Cream field background via GameWrapper
+- Fixed viewport frame: `GameWrapper` (`GameWrapper.tsx:222-224,261-264,686-691,724-736,766`) pins the player section to `h-dvh flex-col overflow-hidden`, scrolls the content area internally (`min-h-0 flex-1 overflow-y-auto` + `my-auto`), and keeps `player-footer` (`shrink-0`) below it so answer actions stay on the name bar and reachable on short viewports (`375×667`). `SoloShell` (`SoloShell.tsx:48,76,94`) uses the same `h-dvh overflow-hidden` + internal scroller + fixed bottom bar layout; `Background` (`Background.tsx:15,27-31`) enables `scrollable` on player auth/join pages (`pages/(auth)/layout.tsx:39`).
+- `EmojiPinInput` (`EmojiPinInput.tsx:16-24,64-77,163-167,354-361`): search folds accents (`NFD` + `\p{M}`) and typographic apostrophes (`\u2019` → `'`) in translated names and legacy labels. It lowercases the text before folding `ß` to `ss`, so `Fussball` matches `fußball` and `FUẞBALL`. The picker also matches emoji symbols. Typing a printable character on a slot opens the picker; PIN errors render in `text-field-ink` on `bg-state-wrong-soft` with `<AlertTriangle>` while `Username.tsx:310-318` suppresses the duplicate outer alert when `EmojiPinInput` is mounted.
 
 ### Critical Prohibition: No Console or Presenter Cross-Leakage
 

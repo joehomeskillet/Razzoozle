@@ -46,28 +46,13 @@ pnpm dev
 
 ### 选项 2：Docker（推荐用于生产环境）
 
-```bash
-git clone https://github.com/joehomeskillet/Razzoozle.git
-cd Razzoozle
-
-# 构建 Docker 镜像（包含 Web SPA + Rust 服务器）
-DOCKER_BUILDKIT=1 docker build -f rust/Dockerfile -t razzoozle:latest .
-
-# 使用 Postgres 运行（需要 DATABASE_URL 环境变量）
-# 示例：为主持人设置默认管理员密码
-docker run -d \
-  -p 3020:3020 \
-  -e DATABASE_URL='postgresql://razzoozle:password@postgres:5432/razzoozle' \
-  -e BOOTSTRAP_ADMIN_PASSWORD='你的安全密码' \
-  -v razzoozle-config:/config \
-  razzoozle:latest
-```
+使用 [docker-compose.yaml](docker-compose.yaml) 启动 PostgreSQL、运行一次的 `migrate` 服务和 `app` 服务。按 **[自托管指南](docs/Self-Hosting.md)** 配置初始管理员账户和反向代理。如果使用现有数据库，请在启动服务前备份数据库并[核对迁移记录](docs/operations/migrations.md#pre-sqlx-baseline-initialization-for-existing-databases)。
 
 <div align="center">
 <img src="docs/screenshots/start.webp" width="680" alt="主持人启动界面，显示游戏 PIN 和玩家加入二维码" />
 </div>
 
-服务器运行在端口 `3020` 上，需要 PostgreSQL 数据库。打开应用，进入 `/manager`，**更改默认的管理员密码**。使用反向代理（Caddy/Traefik/nginx）处理 TLS 和公共主机名。详见 **[自托管](docs/Self-Hosting.md)** 获取详细设置。
+通过反向代理打开 `/manager`。代理必须将 `/_rust/socket.io/` 重写为 `/socket.io/`。直接访问服务器端口可能可以加载页面，但加入游戏和实时控制都需要此重写。
 
 ---
 
@@ -168,7 +153,7 @@ Razzoozle 几乎完全由 AI 编码代理开发，由人工监督进行编排。
 
 ## 配置和文档
 
-运行时数据存储在 `config` 卷中，在首次启动时初始化。游戏设置在 `config/game.json`；测验在主持人编辑器中创作或作为 `config/quizz/*.json`。详见 **[docs/](docs/)**：[自托管](docs/Self-Hosting.md) · [配置](docs/Configuration.md) · [主题](docs/Theming.md) · [低延迟模式](docs/LOW-LATENCY-MODE.md)。
+运行时数据存储在 `config` 卷中，在首次启动时初始化。请在主持人界面修改游戏设置。Rust 服务器将这些设置保存到 PostgreSQL 的 `games_config` 表中。测验在主持人编辑器中创作或作为 `config/quizz/*.json`。详见 **[docs/](docs/)**：[自托管](docs/Self-Hosting.md) · [配置](docs/Configuration.md) · [主题](docs/Theming.md) · [低延迟模式](docs/LOW-LATENCY-MODE.md)。
 
 ---
 

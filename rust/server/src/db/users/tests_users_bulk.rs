@@ -694,7 +694,7 @@ mod tests {
         let schema = OwnSchema::create().await;
         let pool = schema.pool.clone();
 
-        let id1 = create_test_user(&pool, "test_deactivate_g_spec_idem_a1", "admin").await;
+        create_test_user(&pool, "test_deactivate_g_spec_idem_a1", "admin").await;
         let id2 = create_test_user(&pool, "test_deactivate_g_spec_idem_u2", "user").await;
         set_user_active(&pool, id2, false)
             .await

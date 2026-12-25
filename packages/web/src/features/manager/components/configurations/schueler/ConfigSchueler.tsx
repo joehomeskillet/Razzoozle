@@ -17,26 +17,17 @@ import PinDialog from "./PinDialog"
 import PrintCredentialsTrigger from "./PrintCredentialsTrigger"
 import StudentList from "./StudentList"
 import {
+  getComposedStudentName,
   useSchuelerManager,
-  type SchuelerStudent,
 } from "./useSchuelerManager"
 
 /** Per-class membership of the current selection (SDD §9.3). */
 type ClassMembership = "all" | "partial" | "none"
 
-// Compose display name from firstName/lastName with displayName fallback.
-const getComposedName = (student: SchuelerStudent): string => {
-  if (student.firstName) {
-    return student.lastName
-      ? `${student.firstName} ${student.lastName}`
-      : student.firstName
-  }
-  return student.displayName
-}
-
 const ConfigSchueler = () => {
   const bulkSettleRef = useRef<() => void>(() => {})
   const {
+    allStudents,
     filteredStudents,
     hasStudents,
     search,
@@ -44,6 +35,7 @@ const ConfigSchueler = () => {
     statusFilter,
     setStatusFilter,
     classes,
+    classesByRecency,
     pinView,
     clearPinView,
     pendingDeleteStudent,
@@ -161,7 +153,7 @@ const ConfigSchueler = () => {
   )
 
   const namePreview = useMemo(() => {
-    const names = selectedStudents.slice(0, 5).map(getComposedName)
+    const names = selectedStudents.slice(0, 5).map(getComposedStudentName)
     const extra = selectedStudents.length - 5
     if (extra > 0) {
       return `${names.join(", ")} ${t("manager:bulk.andNMore", { count: extra })}`
@@ -258,7 +250,10 @@ const ConfigSchueler = () => {
               {t("manager:schueler.filterInactive")}
             </FilterPill>
             <div className="ml-auto">
-              <PrintCredentialsTrigger />
+              <PrintCredentialsTrigger
+                students={allStudents}
+                classes={classesByRecency}
+              />
             </div>
           </div>
 

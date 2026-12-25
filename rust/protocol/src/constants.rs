@@ -73,6 +73,9 @@ pub mod player {
     /// S2C: personalized PyramidClimb status (`PyramidPlayerStatus`) for one
     /// player socket — own team, item counts and Push-Down targets.
     pub const PYRAMID_STATUS: &str = "player:pyramidStatus";
+    /// S2C: personalized DeepSeaEscape status (`DeepSeaPlayerStatus`) for one
+    /// player socket — own rank, score, streak and progress.
+    pub const DEEP_SEA_STATUS: &str = "player:deepSeaStatus";
 }
 
 pub mod clock {

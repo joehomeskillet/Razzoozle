@@ -235,7 +235,7 @@ fn fixture_only_accepts_throwaway_databases() {
 }
 
 fn error(result: SubmitResult) -> (StatusCode, String) {
-    result.err().expect("submission must be rejected")
+    result.expect_err("submission must be rejected")
 }
 
 #[tokio::test]

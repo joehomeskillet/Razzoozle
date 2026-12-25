@@ -5,7 +5,6 @@ import { I18nextProvider } from "react-i18next"
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { EVENTS } from "@razzoozle/common/constants"
-import { playerNameScalarLength } from "@razzoozle/common/validators/auth"
 import { soloScoreSubmitValidator } from "@razzoozle/common/validators/solo"
 import { socketClient } from "@razzoozle/web/features/game/contexts/socket-context"
 import { useSoloStore } from "@razzoozle/web/features/game/stores/solo"
@@ -393,40 +392,74 @@ describe("SoloNameScreen", () => {
   })
 
   it("counts one emoji as one character, then saves a two-scalar name", async () => {
+    const quizId = "quiz-emoji"
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(Response.json({ correct: true, points: 3 }))
+      .mockResolvedValueOnce(Response.json({ leaderboard: [{ playerName: "👍a", score: 3 }] }))
+    vi.stubGlobal("fetch", fetchMock)
+    useSoloStore.setState({
+      quizzId: quizId,
+      mode: "ranked",
+      phase: "name",
+      questions: [{ question: "Pick one", type: "choice", answers: ["A", "B"], time: 20, cooldown: 3 }],
+    })
+    onStart.mockImplementation((name: string) => {
+      useSoloStore.getState().setPlayerName(name)
+      useSoloStore.getState().startGame()
+    })
     mount(<NameScreen subject="Mathe" onStart={onStart} />)
-    typeName("😀")
+    typeName(" \u0085😀 ")
     submit()
     expectFieldError(TOO_SHORT)
     expect(onStart).not.toHaveBeenCalled()
-    expect(soloScoreSubmitValidator.safeParse({ playerName: "😀", score: 1 }).success).toBe(false)
+    expect(useSoloStore.getState().phase).toBe("name")
 
-    typeName("👍a")
+    typeName(" \u0085👍a ")
     submit()
     expect(errorNode()).toBeNull()
     expect(onStart).toHaveBeenCalledWith("👍a")
+    expect(useSoloStore.getState().phase).toBe("question")
 
-    const fetchMock = vi.fn().mockResolvedValue(
-      Response.json({ leaderboard: [{ playerName: "👍a", score: 3 }] }),
-    )
-    vi.stubGlobal("fetch", fetchMock)
-    useSoloStore.setState({
-      quizzId: "quiz-emoji",
-      mode: "ranked",
-      phase: "finished",
+    await useSoloStore.getState().submitAnswer(quizId, { answerId: 0 })
+    useSoloStore.getState().nextQuestion()
+    expect(useSoloStore.getState().phase).toBe("finished")
+    await useSoloStore.getState().finishGame(quizId)
+
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+    const [url, request] = fetchMock.mock.calls[1] as [string, RequestInit]
+    expect(url).toBe("/api/quizz/quiz-emoji/solo-score")
+    const body = JSON.parse(request.body as string)
+    expect(soloScoreSubmitValidator.parse(body)).toMatchObject({
       playerName: "👍a",
-      totalPoints: 3,
-      answers: [],
+      score: 3,
     })
-    await useSoloStore.getState().finishGame("quiz-emoji")
-
-    expect(fetchMock).toHaveBeenCalledTimes(1)
-    const body = JSON.parse(
-      (fetchMock.mock.calls[0] as [string, RequestInit])[1].body as string,
-    ) as { playerName: string; score: number }
-    expect(body.playerName).toBe("👍a")
-    expect(playerNameScalarLength(body.playerName)).toBeGreaterThanOrEqual(2)
-    expect(soloScoreSubmitValidator.parse(body).playerName).toBe("👍a")
+    expect(body.answers).toMatchObject([{ questionIndex: 0, answerId: 0 }])
     expect(useSoloStore.getState().submitError).toBeNull()
+  })
+
+  it("applies the server's name rule before the quiz starts", () => {
+    mount(<NameScreen subject="Mathe" onStart={onStart} />)
+    // Rust trims NEL, String.prototype.trim does not.
+    typeName("\u0085".repeat(4))
+    submit()
+    expectFieldError(REQUIRED)
+    typeName("\u0085M\u0085")
+    submit()
+    expectFieldError(TOO_SHORT)
+    typeName("An\u0000na")
+    submit()
+    expectFieldError(errorsDe.auth.nameInvalidCharacter)
+    expect(onStart).not.toHaveBeenCalled()
+
+    typeName(" \u0085Anna\u0085 ")
+    submit()
+    expect(errorNode()).toBeNull()
+    expect(onStart).toHaveBeenCalledWith("Anna")
+
+    // String.prototype.trim drops a BOM, Rust keeps it.
+    typeName(" \uFEFFAnna ")
+    submit()
+    expect(onStart).toHaveBeenLastCalledWith("\uFEFFAnna")
   })
 
   it("updates a visible error while typing, from empty to too short to valid", () => {

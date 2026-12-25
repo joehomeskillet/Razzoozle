@@ -43,8 +43,10 @@ vi.mock("@razzoozle/web/features/game/contexts/socket-context", () => ({
   useSocket: () => ({ socket: { emit: vi.fn(), on: vi.fn(), off: vi.fn() } }),
 }))
 
-vi.mock("../schueler/useSchuelerManager", () => ({
+vi.mock("../schueler/useSchuelerManager", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../schueler/useSchuelerManager")>()),
   useSchuelerManager: () => ({
+    allStudents: [],
     filteredStudents: [],
     hasStudents: false,
     search: "",

@@ -19,7 +19,6 @@ import SoundControls from "@razzoozle/web/features/manager/components/configurat
 import PageHeader from "@razzoozle/web/components/manager/PageHeader"
 import ThemePreviewPanel from "@razzoozle/web/features/manager/components/configurations/theme-preview/ThemePreviewPanel"
 import { Image as ImageIcon, Palette, Sparkles } from "lucide-react"
-import { motion, useReducedMotion } from "motion/react"
 import { useTranslation } from "react-i18next"
 import ThemeTemplatesCard from "./ThemeTemplatesCard"
 import { getTokenColor, TOKEN_CARDS } from "./constants"
@@ -57,18 +56,10 @@ const ConfigTheme = () => {
     handleDeleteTemplate,
   } = useConfigTheme()
   const { t } = useTranslation()
-  const reducedMotion = useReducedMotion()
 
   return (
     <>
-      <motion.div
-        className="flex flex-1 flex-col"
-        initial={reducedMotion ? false : { opacity: 0, y: 12 }}
-        animate={reducedMotion ? undefined : { opacity: 1, y: 0 }}
-        transition={
-          reducedMotion ? undefined : { duration: 0.3, ease: "easeOut" }
-        }
-      >
+      <div className="flex flex-1 flex-col">
         {/* Extra bottom padding so the fixed ActionFooter never covers the last field */}
         <div className="mb-4 flex shrink-0 flex-col gap-3">
             <PageHeader
@@ -359,7 +350,7 @@ const ConfigTheme = () => {
             </div>
           </div>
         </div>
-      </motion.div>
+      </div>
 
       {/*
         AF-compact WP-b-6: replaces the Wave-1 `ActionFooter` (text-button

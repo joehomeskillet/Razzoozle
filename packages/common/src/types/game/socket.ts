@@ -462,6 +462,8 @@ export interface FlowerBattlePowerupVote {
   playerToken: string
   /** Echoed in PowerupVoteAck. */
   clientMessageId?: string
+  /** Offer the player voted on. Omitted by tabs opened before this field. */
+  offerId?: string
 }
 
 /**
@@ -498,6 +500,8 @@ export interface FlowerBattleTargetVote {
   playerToken: string
   /** Echoed in PowerupVoteAck. */
   clientMessageId?: string
+  /** Offer the selection came from. Omitted by tabs opened before this field. */
+  offerId?: string
 }
 
 export interface ServerToClientEvents {
@@ -562,6 +566,7 @@ export interface ServerToClientEvents {
   [EVENTS.PLAYER.ITEM_GRANTED]: (_data: PlayerItemGranted) => void
   [EVENTS.PLAYER.ITEM_RESULT]: (_data: PlayerItemResult) => void
   [EVENTS.PLAYER.PYRAMID_STATUS]: (_data: PyramidPlayerStatus) => void
+  [EVENTS.PLAYER.DEEP_SEA_STATUS]: (_data: DeepSeaPlayerStatus) => void
 
   // Manager events
   [EVENTS.MANAGER.SUCCESS_RECONNECT]: (_data: {

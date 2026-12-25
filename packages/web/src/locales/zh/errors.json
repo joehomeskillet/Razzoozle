@@ -9,6 +9,8 @@
     "invalidInviteCode": "邀请码无效",
     "usernameTooLong": "用户名不能超过 20 个字符",
     "usernameTooShort": "用户名不能少于 2 个字符",
+    "nameTooLong": "名字不能超过 100 个字符",
+    "nameInvalidCharacter": "名字包含无效字符",
     "roleConflict": "此账号已以其他角色连接。"
   },
   "avatar": {
@@ -48,6 +50,8 @@
     "submitNetworkTitle": "提交未发送成功",
     "submitNetworkMessage": "你的提交没有送达。请检查网络连接后再试一次。",
     "submitRetry": "重新发送",
+    "checkAnswerNetwork": "无法核对答案。",
+    "checkAnswerRetry": "重试",
     "submitDiscard": "丢弃提交",
     "submitDiscardConfirmTitle": "丢弃这次提交？",
     "submitDiscardConfirmMessage": "保存在此设备上的提交会丢失。",
@@ -140,7 +144,7 @@
     "dropPinMinHotspots": "至少需要一个区域",
     "dropPinHotspotBounds": "区域超出图片范围",
     "dropPinHotspotSize": "区域的宽度和高度至少为 1%",
-    "noSolution": "这道题缺少正确答案。",
+    "noSolution": "请选择一个正确答案。",
     "solutionsMin2": "请至少选择两个正确答案。",
     "invalidSolutionIndex": "正确答案索引无效",
     "integerOutOfRange": "整数超出允许范围",
@@ -167,6 +171,7 @@
     "mathematikDecimalsRange": "小数位数必须在 0 到 6 之间",
     "sentenceEmpty": "句子不能为空。",
     "wortartenTokensEmpty": "请先将句子拆分为词语",
+    "wortartenTokensMismatch": "词语列表与句子不匹配。",
     "wortartenTooManyTokens": "句子最多只能包含 100 个词",
     "wortartenTokenEmpty": "词语不能为空",
     "wortartenPosSetEmpty": "至少需要一个词性标签",
@@ -271,6 +276,7 @@
   },
   "catalog": {
     "notFound": "未找到题库中的题目。",
+    "loadFailed": "无法加载题库。请稍后重试。",
     "saveFailed": "无法将题目保存到题库。",
     "deleteFailed": "无法移除该题目。",
     "invalid": "该题目不完整。"

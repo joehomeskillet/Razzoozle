@@ -7,7 +7,6 @@ import {
   Wifi,
   XCircle,
 } from "lucide-react"
-import { motion, useReducedMotion } from "motion/react"
 import PageHeader from "@razzoozle/web/components/manager/PageHeader"
 import { useTranslation } from "react-i18next"
 
@@ -22,7 +21,6 @@ import { useTranslation } from "react-i18next"
 // known DISPLAY.PAIR_ERROR causes (display.ts) to laienverständliche hints.
 const ConfigDisplay = () => {
   const { t } = useTranslation()
-  const reducedMotion = useReducedMotion()
 
   // Stepper: each step names what to do AND what you should see, so the
   // "enter code, then it connects" flow is unambiguous even for non-techies.
@@ -74,14 +72,7 @@ const ConfigDisplay = () => {
         />
       </div>
 
-      <motion.div
-      className="flex min-h-0 flex-1 flex-col gap-4 p-0.5"
-      initial={reducedMotion ? false : { opacity: 0, y: 12 }}
-      animate={reducedMotion ? undefined : { opacity: 1, y: 0 }}
-      transition={
-        reducedMotion ? undefined : { duration: 0.3, ease: "easeOut" }
-      }
-    >
+      <div className="flex min-h-0 flex-1 flex-col gap-4 p-0.5">
       <p className="text-sm leading-relaxed text-[var(--ink-medium)]">
         {t("manager:satellite.description")}
       </p>
@@ -141,7 +132,7 @@ const ConfigDisplay = () => {
           ))}
         </ul>
       </section>
-      </motion.div>
+      </div>
     </>
   )
 }

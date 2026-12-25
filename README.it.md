@@ -46,28 +46,13 @@ Apri `http://localhost:3000` (client web). Il server gira su porte separate (hot
 
 ### Opzione 2: Docker (consigliato per la produzione)
 
-```bash
-git clone https://github.com/joehomeskillet/Razzoozle.git
-cd Razzoozle
-
-# Costruisci l'immagine Docker (include SPA web + server Rust)
-DOCKER_BUILDKIT=1 docker build -f rust/Dockerfile -t razzoozle:latest .
-
-# Esegui con Postgres (richiede variabile di ambiente DATABASE_URL)
-# Esempio: imposta una password amministratore predefinita
-docker run -d \
-  -p 3020:3020 \
-  -e DATABASE_URL='postgresql://razzoozle:password@postgres:5432/razzoozle' \
-  -e BOOTSTRAP_ADMIN_PASSWORD='tua-password-sicura' \
-  -v razzoozle-config:/config \
-  razzoozle:latest
-```
+Usa [docker-compose.yaml](docker-compose.yaml) per PostgreSQL, il servizio `migrate` da eseguire una sola volta e il servizio `app`. Segui la guida al **[self-hosting](docs/Self-Hosting.md)** per configurare l’account amministratore iniziale e il proxy inverso. Prima di avviare i servizi con un database esistente, eseguine il backup e [verifica il registro delle migrazioni](docs/operations/migrations.md#pre-sqlx-baseline-initialization-for-existing-databases).
 
 <div align="center">
 <img src="docs/screenshots/start.webp" width="680" alt="Schermata di avvio dell'host che mostra il PIN della partita e il codice QR per i giocatori" />
 </div>
 
-Il server gira sulla porta `3020` e richiede un database PostgreSQL. Apri l'app, vai a `/manager` e **cambia la password amministratore predefinita**. Metti un proxy inverso (Caddy/Traefik/nginx) davanti per TLS e un nome host pubblico. Vedi **[Self-Hosting](docs/Self-Hosting.md)** per la configurazione dettagliata.
+Apri `/manager` tramite il proxy inverso. Il proxy deve riscrivere `/_rust/socket.io/` come `/socket.io/`. L’accesso diretto alla porta del server può caricare la pagina. La riscrittura è necessaria per partecipare alle partite e gestirle in diretta.
 
 ---
 
@@ -168,7 +153,7 @@ Gli umani revisionano e uniscono ogni commit. L'IA aumenta la velocità e la qua
 
 ## Configurazione e documentazione
 
-I dati di runtime vivono nel volume `config`, seminati al primo avvio. Le impostazioni di gioco sono in `config/game.json`; i quiz sono creati nell'editor dell'host o come `config/quizz/*.json`. Vedi **[docs/](docs/)**: [Self-Hosting](docs/Self-Hosting.md) · [Configurazione](docs/Configuration.md) · [Temi](docs/Theming.md) · [Modalità bassa latenza](docs/LOW-LATENCY-MODE.md).
+I dati di runtime vivono nel volume `config`, seminati al primo avvio. Le impostazioni di gioco si modificano nell'interfaccia dell'host. Il server Rust le salva nella tabella `games_config` di PostgreSQL. I quiz sono creati nell'editor dell'host o come `config/quizz/*.json`. Vedi **[docs/](docs/)**: [Self-Hosting](docs/Self-Hosting.md) · [Configurazione](docs/Configuration.md) · [Temi](docs/Theming.md) · [Modalità bassa latenza](docs/LOW-LATENCY-MODE.md).
 
 ---
 

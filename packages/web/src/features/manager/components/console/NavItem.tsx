@@ -71,7 +71,7 @@ const NavItem = ({
             "absolute rounded-full bg-[var(--accent-contrast)]",
             isVertical
               ? "top-1.5 bottom-1.5 left-0 w-1"
-              : "inset-x-2 bottom-0 h-0.5",
+              : "inset-x-2 bottom-0 h-0.5 animate-tab-marker",
           )}
         />
       )}

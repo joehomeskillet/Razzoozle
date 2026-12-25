@@ -3,6 +3,33 @@
 @plugin "@tailwindcss/forms";
 
 @theme {
+  --ease-console: cubic-bezier(0.16, 1, 0.3, 1);
+  --animate-console-enter: console-enter 220ms var(--ease-console) backwards;
+  --animate-shell-in: overlay-in 160ms ease-out;
+  --animate-tab-in: overlay-in 140ms ease-out;
+  --animate-answer-in: overlay-in 120ms ease-out;
+  --animate-tab-marker: tab-marker 160ms var(--ease-console);
+  --animate-overlay-in: overlay-in 160ms ease-out;
+  --animate-overlay-out: overlay-out 120ms ease-in;
+  --animate-dialog-in: dialog-in 200ms var(--ease-console);
+  --animate-dialog-out: dialog-out 120ms ease-in;
+  --animate-drawer-in: drawer-in 220ms var(--ease-console);
+  --animate-drawer-out: drawer-out 160ms ease-in;
+  --animate-menu-in: menu-in 120ms ease-out;
+  --animate-result-bar: result-bar 240ms var(--ease-console);
+  --animate-loader: spin 800ms linear infinite;
+
+  @keyframes console-enter { from { opacity: 0; transform: translateY(8px); } }
+  @keyframes tab-marker { from { opacity: 0; transform: scaleX(.4); } }
+  @keyframes overlay-in { from { opacity: 0; } }
+  @keyframes overlay-out { to { opacity: 0; } }
+  @keyframes dialog-in { from { opacity: 0; transform: scale(.97); } }
+  @keyframes dialog-out { to { opacity: 0; transform: scale(.97); } }
+  @keyframes drawer-in { from { transform: translateX(-100%); } }
+  @keyframes drawer-out { to { transform: translateX(-100%); } }
+  @keyframes menu-in { from { opacity: 0; transform: translateY(-4px); } }
+  @keyframes result-bar { from { transform: translateX(-100%); } }
+
   --color-primary: #7c3aed;
   --color-secondary: #2e1065;
   --color-text: #ffffff;
@@ -140,6 +167,12 @@
    the utility read the token itself, so scoped overrides (.console-shell) apply. */
 @theme inline {
   --color-brand-primary: var(--color-primary);
+  --color-primary-contrast-text: var(--primary-contrast-text);
+  --color-button-danger: var(--button-danger);
+  --color-primary-hover: var(--primary-hover);
+  --color-primary-pressed: var(--primary-pressed);
+  --color-danger-hover: var(--danger-hover);
+  --color-danger-pressed: var(--danger-pressed);
   --color-brand-accent: var(--color-accent);
   --color-accent-contrast-text: var(--accent-contrast-text);
   --color-ink: var(--ink);
@@ -167,6 +200,7 @@
 
 /* Defaults overridden at runtime by the theme (features/theme/apply.ts). */
 :root {
+  --primary-contrast-text: white;
   --answer-1: #e69f00;
   --answer-2: #56b4e9;
   --answer-3: #3dbfa0;
@@ -272,6 +306,37 @@
   --status-pending-text: #92400e;
 }
 
+/* Keep the primary theme colour at rest. Older browsers use ink for hover and press. */
+:root {
+  --button-danger: var(--status-offline-text);
+  --primary-hover: var(--ink);
+  --primary-pressed: var(--ink);
+  --danger-hover: var(--ink);
+  --danger-pressed: var(--ink);
+}
+@supports (color: oklch(from white l c h)) {
+  :root {
+    --button-danger: oklch(from var(--danger-bg) min(l, .54) c h);
+  }
+}
+.console-shell {
+  --button-danger: var(--status-offline-bg);
+  --danger-hover: var(--surface-2);
+  --danger-pressed: var(--surface-4);
+}
+@supports (color: color-mix(in srgb, black, white)) {
+  :root, .console-shell {
+    --primary-hover: color-mix(in srgb, var(--color-primary), black 10%);
+    --primary-pressed: color-mix(in srgb, var(--color-primary), black 20%);
+    --danger-hover: color-mix(in srgb, var(--button-danger), black 15%);
+    --danger-pressed: color-mix(in srgb, var(--button-danger), black 25%);
+  }
+  .console-shell {
+    --danger-hover: color-mix(in srgb, var(--status-offline-bg), var(--status-offline-text) 6%);
+    --danger-pressed: color-mix(in srgb, var(--status-offline-bg), var(--status-offline-text) 12%);
+  }
+}
+
 body {
   background:
     radial-gradient(135% 105% at 50% -10%, color-mix(in srgb, var(--color-field-cream), white 45%), var(--color-field-cream) 52%, color-mix(in srgb, var(--color-field-cream), black 6%));
@@ -287,10 +352,26 @@ body {
   .max-h-dvh { max-height: 100vh; }
 }
 
-.cb-blob { position: absolute; border-radius: 50%; filter: blur(64px); will-change: transform; }
-.cb-blob--a { width: 44rem; height: 44rem; top: -12rem; left: -10rem; background: color-mix(in srgb, var(--cb-color, var(--color-primary)) 22%, transparent); opacity: .5; animation: cb-drift-a calc(34s / var(--cb-speed, 1)) ease-in-out infinite; }
-.cb-blob--b { width: 40rem; height: 40rem; bottom: -14rem; right: -10rem; background: color-mix(in srgb, var(--cb-color, var(--color-accent)) 20%, transparent); opacity: .45; animation: cb-drift-b calc(42s / var(--cb-speed, 1)) ease-in-out infinite; }
-.cb-blob--c { width: 32rem; height: 32rem; top: 28%; left: 38%; background: color-mix(in srgb, var(--cb-color, var(--color-primary)) 13%, transparent); opacity: .4; animation: cb-drift-c calc(50s / var(--cb-speed, 1)) ease-in-out infinite; }
+/* Auto margins centre the dialog without a persistent transform on fixed menus. */
+.dialog-center { inset: 0; height: fit-content; margin: auto; }
+@supports not (height: 100dvh) {
+  .dialog-center.max-h-dvh { max-height: 100vh; }
+}
+
+.cb-blob {
+  position: absolute;
+  background: radial-gradient(closest-side, var(--cb-color, var(--color-primary)), transparent);
+  will-change: transform;
+}
+.cb-blob--a { width: 44rem; height: 44rem; top: -12rem; left: -10rem; opacity: .11; animation: cb-drift-a calc(34s / var(--cb-speed, 1)) ease-in-out infinite; }
+.cb-blob--b { width: 40rem; height: 40rem; bottom: -14rem; right: -10rem; background: radial-gradient(closest-side, var(--cb-color, var(--color-accent)), transparent); opacity: .09; animation: cb-drift-b calc(42s / var(--cb-speed, 1)) ease-in-out infinite; }
+.cb-blob--c { width: 32rem; height: 32rem; top: 28%; left: 38%; opacity: .052; animation: cb-drift-c calc(50s / var(--cb-speed, 1)) ease-in-out infinite; }
+.backdrop-preview .cb-blob { width: 16rem; height: 16rem; }
+.backdrop-preview .cb-blob--a { top: -6rem; left: -5rem; }
+.backdrop-preview .cb-blob--b { bottom: -6rem; right: -5rem; }
+.backdrop-preview .cb-blob--c { top: -3rem; left: 25%; }
+.backdrop-preview[data-paused] .cream-backdrop > * { animation-play-state: paused; }
+.cream-backdrop[data-still] > * { animation: none; will-change: auto; }
 .cb-ico { position: absolute; height: auto; opacity: .13; will-change: transform; }
 .cb-fa { animation: cb-float-1 calc(30s / var(--cb-speed, 1)) ease-in-out infinite; }
 .cb-fb { animation: cb-float-2 calc(26s / var(--cb-speed, 1)) ease-in-out infinite; }
@@ -325,7 +406,7 @@ body {
 .cb-brand-sparkle--b { animation: brand-twinkle calc(3.4s / var(--cb-speed, 1)) ease-in-out infinite; }
 @keyframes brand-twinkle { 0%, 100% { transform: scale(0.85); opacity: .3; } 50% { transform: scale(1.05); opacity: .7; } }
 @keyframes brand-bubble-drift { 0%, 100% { transform: translate(0, 0); } 50% { transform: translate(0.6rem, -0.5rem); } }
-@media (prefers-reduced-motion: reduce) { .cb-blob, .cb-ico, .cb-brand-bubble, .cb-brand-sparkle { animation: none !important; } }
+@media (prefers-reduced-motion: reduce) { .cb-blob, .cb-ico, .cb-brand-bubble, .cb-brand-sparkle, .animate-loader { animation: none !important; will-change: auto; } }
 
 button:not(:disabled),
 [role="button"]:not(:disabled) {
@@ -372,6 +453,7 @@ button:not(:disabled),
   *,
   *::before,
   *::after {
+    animation-delay: 0s !important;
     animation-duration: 0.001ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.001ms !important;
@@ -620,5 +702,83 @@ button:not(:disabled),
   @page {
     size: A4;
     margin: 0;
+  }
+}
+
+@supports not (color: color-mix(in srgb, red, blue)) {
+  /* The pre-mixed sRGB values use the same default palette as :root above. */
+  :root {
+    --team-red-ring: rgb(163 46 46);
+    --team-red-text: rgb(108 31 31);
+    --team-blue-ring: rgb(40 88 167);
+    --team-blue-text: rgb(27 58 111);
+    --team-green-ring: rgb(23 134 64);
+    --team-green-text: rgb(15 89 42);
+    --team-yellow-ring: rgb(170 139 14);
+    --team-yellow-text: rgb(112 92 9);
+    --tier-bronze-glow: 0 8px 20px rgb(180 83 9 / 16%);
+    --tier-silver-glow: 0 8px 20px rgb(156 163 175 / 16%);
+    --tier-gold-glow: 0 8px 20px rgb(234 179 8 / 18%);
+    --tier-diamant-glow: 0 8px 20px rgb(56 189 248 / 18%);
+    --state-correct-soft: rgb(34 197 94 / 22%);
+    --state-wrong-soft: rgb(239 68 68 / 22%);
+    --danger-bg: rgb(215 61 61);
+    --rank-up-soft: rgb(16 185 129 / 25%);
+    --rank-down-soft: rgb(244 63 94 / 25%);
+    --timer-track: rgb(255 255 255 / 22%);
+    --label-red-bg: rgb(254 240 240);
+    --label-blue-bg: rgb(239 245 254);
+    --label-green-bg: rgb(237 250 242);
+    --label-yellow-bg: rgb(255 251 236);
+    --label-purple-bg: rgb(248 241 254);
+    --label-pink-bg: rgb(253 240 247);
+    --label-indigo-bg: rgb(243 243 254);
+    --label-gray-bg: rgb(243 244 245);
+    --accent-tint: rgb(239 231 253);
+    --accent-contrast: rgb(76 39 144);
+    --brand-star-backdrop-cyan: rgb(210 233 235);
+    --brand-star-backdrop-coral: rgb(246 225 212);
+    --brand-star-backdrop-pink: rgb(243 229 236);
+  }
+
+  @media screen {
+    body {
+      background: radial-gradient(135% 105% at 50% -10%, rgb(249 247 243), var(--color-field-cream) 52%, rgb(229 227 220));
+    }
+  }
+}
+
+@supports not (height: 100dvh) {
+  .h-dvh,
+  .h-svh,
+  .display-kiosk {
+    height: var(--app-height, 100vh);
+  }
+
+  .min-h-dvh,
+  .min-h-svh,
+  body {
+    min-height: var(--app-height, 100vh);
+  }
+
+  .max-h-dvh {
+    max-height: var(--app-height, 100vh);
+  }
+}
+
+@supports not (translate: 0) {
+  :is(
+    [class^="translate-x-"], [class*=" translate-x-"],
+    [class^="-translate-x-"], [class*=" -translate-x-"],
+    [class^="translate-y-"], [class*=" translate-y-"],
+    [class^="-translate-y-"], [class*=" -translate-y-"]
+  ) {
+    transform: translate(var(--tw-translate-x, 0), var(--tw-translate-y, 0));
+  }
+
+  @media (hover: hover) {
+    [class~="hover:-translate-y-0.5"]:hover {
+      transform: translate(var(--tw-translate-x, 0), var(--tw-translate-y, 0));
+    }
   }
 }

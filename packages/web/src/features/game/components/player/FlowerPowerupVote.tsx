@@ -388,13 +388,14 @@ export function FlowerPowerupVote({ mode, offer }: FlowerPowerupVoteProps) {
     setErrorMessage("")
 
     if (POWERUP_VOTE_HANDLER_LIVE) {
-      // Flat { gameId, optionIndex, playerToken, … } — PowerupVotePayload;
+      // Flat { gameId, optionIndex, playerToken, offerId, … } — PowerupVotePayload;
       // optionIndex is the index into `options`, not the PowerupType string.
       const payload = {
         gameId,
         optionIndex: options.indexOf(selected),
         playerToken,
         clientMessageId,
+        offerId: offer.id,
       }
       console.warn(
         `[FlowerPowerupVote] emitting ${EVENTS.FLOWER_BATTLE.SUBMIT_POWERUP_VOTE} connected=${socket?.connected} id=${socket?.id} optionIndex=${payload.optionIndex}`,

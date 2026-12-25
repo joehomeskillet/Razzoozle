@@ -48,7 +48,7 @@ const RANGE_CLASS = [
 ].join(" ")
 
 // Static mock rows for the live preview — no game state, no secrets.
-const PREVIEW_ROWS = [1, 2, 3, 4]
+const PREVIEW_ROWS = [1, 2, 3, 4, 5]
 
 /**
  * AnimationControls — four range sliders that tune the draft theme's
@@ -66,6 +66,7 @@ const AnimationControls = ({ value, onChange }: AnimationControlsProps) => {
   const { t } = useTranslation()
   // Bumping this remounts the preview list, re-firing the reveal animation.
   const [replayKey, setReplayKey] = useState(0)
+  const replay = () => setReplayKey((k) => k + 1)
   const reveal = useReveal(value)
 
   const setToken = (key: keyof AnimationTokens) => (next: number) =>
@@ -99,6 +100,10 @@ const AnimationControls = ({ value, onChange }: AnimationControlsProps) => {
               aria-label={label}
               aria-valuetext={String(current)}
               onChange={(e) => setToken(key)(Number(e.target.value))}
+              onPointerUp={replay}
+              onKeyUp={(event) => {
+                if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End", "PageUp", "PageDown"].includes(event.key)) replay()
+              }}
               className={RANGE_CLASS}
             />
           </LabelRow>
@@ -117,7 +122,7 @@ const AnimationControls = ({ value, onChange }: AnimationControlsProps) => {
           variant="secondary"
           size="md"
           type="button"
-          onClick={() => setReplayKey((k) => k + 1)}
+          onClick={replay}
           className="text-[var(--color-primary)] outline-1 -outline-offset-1 outline-[var(--border-hairline)]"
         >
           <RefreshCw className="size-4" aria-hidden />
@@ -136,7 +141,7 @@ const AnimationControls = ({ value, onChange }: AnimationControlsProps) => {
           <motion.li
             key={row}
             variants={reveal.item()}
-            transition={reveal.spring}
+            transition={row === PREVIEW_ROWS.length ? reveal.tween() : reveal.spring}
             className="flex min-h-11 items-center gap-3 rounded-lg bg-[var(--surface-2)] px-3 outline-1 -outline-offset-1 outline-[var(--border-hairline)]"
           >
             <span className="grid size-7 shrink-0 place-items-center rounded-full bg-[var(--color-primary)] text-xs font-bold text-white"> {/* token-ok: white-on-primary, AA per design.md §8·B D6 */}

@@ -1,5 +1,6 @@
 import clsx from "clsx"
 import {
+  Children,
   useId,
   useLayoutEffect,
   type ReactNode,
@@ -103,15 +104,11 @@ const ActionFooter = ({
 
   const statusNode = status ?? dirtyStatus
 
-  const hasAction =
-    secondaryActions != null ||
-    overflowActions != null ||
-    primaryAction != null ||
-    children != null
-
   // AF-14: a footer with no action renders nothing. Dirty or status text alone
   // is not an action, so it must not fill the shell host.
-  if (!hasAction) return null
+  if (Children.toArray([secondaryActions, overflowActions, primaryAction, children]).length === 0) {
+    return null
+  }
 
   const hasZones =
     context != null ||

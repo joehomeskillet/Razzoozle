@@ -137,51 +137,20 @@ ls -lh razzoozle_*.dump
 
 ### Docker Deployment
 
-The Docker image (`rust/Dockerfile`) defaults to serving HTTP/WebSocket traffic (`CMD ["razzoozle-server"]`); `main.rs` separates `serve` and `migrate`, so starting the container without running `migrate` first leaves pending migrations unapplied and causes `/readyz` (and the container `HEALTHCHECK`) to fail with HTTP 503.
+The Docker image (`rust/Dockerfile`) defaults to serving HTTP/WebSocket traffic (`CMD ["razzoozle-server"]`); `main.rs` separates `serve` and `migrate`, so starting the container without running `migrate` first leaves pending migrations unapplied and causes `/readyz` to fail with HTTP 503. The container `HEALTHCHECK` probes `/livez` and stays green.
 
 Gate release and traffic on `/readyz` returning HTTP 200.
 
-Both Docker examples below start the migrate job. On any existing database, including one already at migration 026, complete the [baseline and ledger checks](#pre-sqlx-baseline-initialization-for-existing-databases) before starting either example. A missing row for migration 014 can cause the migrator to restore an old class membership even when `_sqlx_migrations` exists.
+The Docker command below starts the migrate job on a fresh database. Before migrating any existing database, [back it up](#backup-before-migration) and complete the [baseline and ledger checks](#pre-sqlx-baseline-initialization-for-existing-databases). A missing row for migration 014 can cause the migrator to restore an old class membership even when `_sqlx_migrations` exists.
 
-**Docker Compose (reference stack in `docker-compose.yaml`)**:
-On an existing database, verify the ledger first. `docker compose up -d` starts the `migrate` service (`depends_on: migrate: condition: service_completed_successfully`). The `app` service uses `razzoozle-server healthcheck` (which probes `/readyz`):
+In [docker-compose.yaml](../../docker-compose.yaml), `app` starts after the `migrate` service completes successfully. The `app` healthcheck runs `razzoozle-server healthcheck`, which probes `/livez`. Check readiness through `/readyz`.
 ```bash
 docker compose up -d
 ```
 
-**Standalone `docker run` deployment**:
-On an existing database, verify the ledger first. Step 1 runs `razzoozle-server migrate` on `DATABASE_URL`.
-```bash
-# 1. One-shot migration job. Verify the ledger first on any existing database.
-docker run --rm \
-  -e DATABASE_URL=postgresql://user:password@host:5432/razzoozle \
-  razzoozle-rust:latest \
-  razzoozle-server migrate
-
-# 2. Start the server container (CMD ["razzoozle-server"])
-docker run -d --name razzoozle-rust \
-  -p 127.0.0.1:3012:3020 \
-  -e DATABASE_URL=postgresql://user:password@host:5432/razzoozle \
-  razzoozle-rust:latest
-
-# 3. Release gate: wait for /readyz == 200
-curl -fsS http://127.0.0.1:3012/readyz
-```
-
 ### Standalone / Local Testing
 
-Use an empty database or verify the ledger against the applied versions before running either command.
-
-```bash
-# Set the database connection string
-export DATABASE_URL=postgresql://postgres:postgres@localhost:5432/razzoozle
-
-# Option A: Run the compiled server binary
-razzoozle-server migrate
-
-# Option B: From source (requires Rust toolchain)
-cargo run --bin razzoozle-server -- migrate
-```
+The standalone `razzoozle-server migrate` command reads `DATABASE_URL` from its environment. Use an empty database or back up the existing database and verify the ledger first. For a containerized deployment, use [docker-compose.yaml](../../docker-compose.yaml).
 
 ### Verification
 

@@ -2,7 +2,7 @@
   "form": {
     "title": "建议一道题目",
     "subtitle": "提交你自己的测验题目 —— 我们会进行审核，并将最好的题目加入测验。",
-    "namePlaceholder": "你的名字（2–20 个字符）",
+    "namePlaceholder": "你的名字",
     "questionPlaceholder": "你的题目…",
     "answerPlaceholder": "答案 {{index}}",
     "correctAnswerLabel": "正确答案",

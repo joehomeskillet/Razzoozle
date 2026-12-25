@@ -199,7 +199,7 @@ fn register_create(socket: &SocketRef, ctx: HandlerCtx) {
 
                 // C3 — active-game cap; also rejects an unresolved quizzId
                 // (parity with Node — see create_game's own doc comment).
-                let create_result = registry.create_game(socket.id.to_string(), quizz_id.clone(), ctx.client_id.clone(), owner_user_id, low_latency, low_latency_config.unwrap_or_else(|| serde_json::json!({"enabled": false, "clockSync": true})), question_order_seed);
+                let create_result = registry.create_game(socket.id.to_string(), quizz_id.clone(), ctx.client_id.clone(), owner_user_id, low_latency, low_latency_config.unwrap_or_else(|| serde_json::json!({"enabled": false})), question_order_seed);
 
                 match create_result {
                     Ok((game_id, invite_code, host_token)) => {
@@ -401,13 +401,17 @@ mod tests {
             .find(|(event, _)| event == constants::experience::TRANSITION)
             .expect("terminal player transition")
             .1;
+        assert_eq!(status["name"], "FINISHED");
         assert_eq!(status["data"]["endScreen"], "private");
         assert_eq!(status["data"]["rank"], 2);
-        assert_eq!(status["data"]["top"].as_array().unwrap().len(), 1);
-        assert_eq!(status["data"]["top"][0]["username"], "Igel");
+        assert_eq!(
+            status["data"]["top"],
+            serde_json::json!([{ "id": "1", "username": "Igel", "points": 500 }])
+        );
+        assert_eq!(transition["resultsProjection"]["playerRank"], 2);
         assert_eq!(
             transition["resultsProjection"]["displayResults"],
-            serde_json::json!([{ "username": "Igel", "points": 500, "rank": 2 }])
+            serde_json::json!([])
         );
         server.abort();
     }

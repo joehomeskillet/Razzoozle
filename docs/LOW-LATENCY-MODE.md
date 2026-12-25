@@ -6,19 +6,18 @@ byte-identical to the current Razzoozle build.
 This document describes an **optional** mode that tightens timing fairness, gives
 players instant local feedback, smooths reconnects, and adds observability — all
 on top of the existing socket.io transport. It does **not** rewrite the game
-engine. Every behaviour described here is gated behind one config flag
-(`lowLatencyMode.enabled`), and every sub-feature has its own toggle.
+engine. The master switch is `games_config.low_latency_enabled`.
 
 ---
 
 ## 1. What the mode does
 
-When `lowLatencyMode.enabled = true`, the server and client additionally:
+When `low_latency_enabled = true`, the server and client additionally:
 
 1. **Server-authoritative timing** — each `SELECT_ANSWER` payload carries server
    clock anchors (`serverSeq`, `serverNowMs`, `questionStartAtServerMs`,
    `answerDeadlineAtServerMs`). Scoring still uses the **server receive
-   timestamp** (`Date.now()` at the answer handler), exactly as today. The
+   timestamp** captured by the Rust answer handler. The
    anchors are for the **client UI only** (countdown that matches reality).
 2. **Clock sync (UI only)** — the client measures its offset from the server
    clock via a tiny ping/pong, so the countdown bar is drawn against the real
@@ -46,14 +45,12 @@ When `lowLatencyMode.enabled = true`, the server and client additionally:
 
 - **It is not a fairness oracle.** Scoring remains based on the time the answer
   **arrives at the server**, not the time the player physically tapped. A player
-  on a slow uplink is still measured from their packet's arrival. Low-latency
-  mode can apply at most a small, **configured** `maxLatencyCompensationMs`
-  (default 150 ms, capped) — it never trusts a client-supplied timestamp for
-  points. Client time is used **only** to render the countdown.
+  on a slow uplink is still measured from their packet's arrival. Client time is
+  used **only** to render the countdown.
 - **It does not make the network faster.** It removes UI drift and server-side
   jitter; it cannot remove the player's own RTT.
 - **It does not change the game model or the scoring formula** when sub-flags are
-  off. With `enabled = false` the wire format and the points are identical to
+  off. With `low_latency_enabled = false` the wire format and the points are identical to
   today.
 - **It does not add a hard dependency on any new transport.** See §3.
 - **It does not weaken answer secrecy.** Preloading never sends a player
@@ -64,10 +61,7 @@ When `lowLatencyMode.enabled = true`, the server and client additionally:
 
 **socket.io over WebSocket stays the default transport.** Reasons:
 
-- It is already the entire realtime layer of this app (`packages/socket/src/index.ts`,
-  path `/ws`, with tuned `pingInterval`/`pingTimeout`, compression, and an
-  Infinity-retry reconnect client in `socket-context.tsx`). It works in every
-  browser the audience uses, behind every proxy, on flaky venue wifi.
+- It is already the entire realtime layer of this app (`rust/server/src/main.rs:219-223`, Socket.IO mounted at `/socket.io/` with `ping_interval=10000ms` and `ping_timeout=8000ms`; browser connects via `/_rust/socket.io/` in `socket-context.tsx:165-169`, while `/ws` belongs to the legacy Node path; Infinity-retry reconnect client in `socket-context.tsx`). It works in every browser the audience uses, behind every proxy, on flaky venue wifi.
 - The reconnect/resume guarantee this mode needs is built on socket.io's
   reconnection + the durable `clientId` handshake that already exists.
 
@@ -96,67 +90,47 @@ point. This doc records the design intent, not an implemented abstraction.
 
 ## 4. Config shape
 
-Extends `GameConfig` (loaded from `config/game.json` by
-`packages/socket/src/services/config.ts`). Validated with **zod**, fully
-defaulted and back-compatible — an existing `game.json` with only
-`managerPassword` keeps working and gets `enabled = false`.
+Stored in PostgreSQL table `games_config` (`id = 1`) and read on game creation
+by `db::get_game_config` (`rust/server/src/db/config.rs:315-320`, `rust/server/src/socket/game.rs:90-95`)
+rather than `config/game.json`; updated via `manager:setGameConfig` (`rust/server/src/socket/manager/config.rs:84-94`).
+(`rust/server/src/config/mod.rs` only resolves `*_FILE` secrets.) The API field
+`lowLatencyEnabled` maps to `games_config.low_latency_enabled` (default `false`):
 
 ```jsonc
 {
-  "managerPassword": "…",
-  "lowLatencyMode": {
-    "enabled": false,                      // master switch; OFF = today's behaviour
-    "clockSync": true,                     // §6 client offset estimation (UI only)
+  "lowLatencyEnabled": false,              // master switch in games_config.low_latency_enabled; OFF = today's behaviour
+  "lowLatencyMode": {                      // JSONB object in games_config.low_latency_config
     "preloadNextQuestion": true,           // §8 prefetch next media
     "answerAck": true,                     // §7 emit answer.ack
-    "scoreboardBroadcastThrottleMs": 100,  // §9 coalesce scoreboard chatter
-    "maxLatencyCompensationMs": 150        // §5 server-side, capped, never client-authoritative
+    "scoreboardBroadcastThrottleMs": 100   // §9 coalesce scoreboard chatter
   }
 }
 ```
 
-`getGameConfig()` parses the file through a `gameConfigValidator` and applies
-defaults. Sub-flags only take effect when `enabled` is true; with `enabled`
-false the validator still fills defaults but no behaviour changes.
-
 ## 5. Server-authoritative timing model
 
-Today (`round-manager.ts`):
-
-- `this.startTime = Date.now()` is captured at the moment `SELECT_ANSWER` is
-  broadcast (line 186).
-- On answer receipt, `timeToPoint(this.startTime, question.time)` computes points
-  from `Date.now()` **at the server** (`utils/game.ts`). This is already
-  server-receive-based — the client never sends a timestamp.
-
-Low-latency mode keeps that exactly and **adds anchors to the `SELECT_ANSWER`
-payload** (only populated when `enabled`):
+The Rust server captures the answer receipt time in `player/answer.rs:172-194`.
+The `SELECT_ANSWER` payload carries server clock anchors
+(`socket/lifecycle/payloads.rs:35-66`):
 
 | Field                       | Meaning                                                |
 |-----------------------------|--------------------------------------------------------|
-| `serverSeq`                 | Monotonic per-game question sequence number            |
-| `serverNowMs`               | `Date.now()` when the answer window opened             |
-| `questionStartAtServerMs`   | `= serverNowMs` (window open instant)                  |
-| `answerDeadlineAtServerMs`  | `= serverNowMs + question.time * 1000`                 |
+| `serverSeq`                 | Monotonic per-game question sequence number in low-latency mode |
+| `serverNowMs`               | Server time when the payload was built                 |
+| `questionStartAtServerMs`   | Server time when the answer window opened              |
+| `answerDeadlineAtServerMs`  | Current answer deadline on the server                  |
 
 The **client uses these only to draw the countdown** against the real deadline
 (combined with the clock offset from §6), so the bar no longer drifts from the
-1 Hz `COOLDOWN` ticks. **Scoring is untouched**: still `Date.now()` at server
-receive.
+1 Hz `COOLDOWN` ticks. **Scoring uses the server receive time.**
 
-`maxLatencyCompensationMs` (default 150) is an *optional, server-side, capped*
-grace window. It is applied **only** to the late-answer gate: an answer that
-arrives after `answerDeadlineAtServerMs` is still accepted as long as it arrives
-within `answerDeadlineAtServerMs + clamp(maxLatencyCompensationMs)`; later than
-that it is rejected as `too_late`. The value is read straight from server config,
-clamped server-side to **`[0, 2000]` ms** (`Math.min(maxLatencyCompensationMs,
-2000)`), and is **never** derived from any client-supplied number — so it cannot
-become a scoring cheat vector. The points themselves are still computed from the
-server receive time via `timeToPoint`; the compensation only widens the
-acceptance window, it does not award extra points.
+The server accepts answers only while the answer window is open and strictly
+before its deadline. At or after the deadline, the player answer handler emits
+`errors:game.invalidAnswer` (`rust/server/src/state/game.rs:790-795`,
+`rust/server/src/socket/player/answer.rs:242-255`).
 
 All new fields are additive and optional in `StatusDataMap["SELECT_ANSWER"]`, so
-an old client (or `enabled = false`) simply ignores them. The client must read
+an old client simply ignores them. The client must read
 them crash-safely (`?? Date.now()`, optional chaining) because the production
 docker build does **not** run `tsc`.
 
@@ -175,8 +149,9 @@ New lightweight events `clock:ping` / `clock:pong`:
 
 The offset is used **only** to convert `answerDeadlineAtServerMs` into a local
 deadline for the countdown UI. It is never sent back to the server and never
-influences scoring — so it is not a cheat vector. Gated by
-`lowLatencyMode.clockSync`.
+influences scoring — so it is not a cheat vector. The countdown needs it, so
+there is no setting to turn it off. A `clockSync` value in a stored
+configuration is ignored.
 
 ## 7. Answer path — instant feedback, idempotency, ack
 
@@ -254,8 +229,10 @@ identity mechanism is introduced — `clientId` is reused.
 ## 11. Observability
 
 Metrics are aggregated **per room** in a small in-memory module
-(`packages/socket/src/services/metrics.ts`) — bounded ring buffers plus a
-`p50`/`p95` getter, no timers and no new datastore. Three additive events carry
+(`rust/server/src/socket/metrics.rs`) — bounded ring buffers plus a
+`p50`/`p95` getter, no new datastore, and a per-window `tokio::time::sleep`
+throttle timer (`HEALTH_PUSH_THROTTLE_MS = 1000 ms`, `metrics.rs:17,161-183`)
+that schedules delayed `metrics:health` pushes when reports arrive. Three additive events carry
 them (`EVENTS.METRICS`, inert in normal mode):
 
 - `metrics:report` (client → server) — the client measures the latency-style
@@ -279,7 +256,7 @@ them (`EVENTS.METRICS`, inert in normal mode):
 
 The snapshot is optionally rendered in a host/admin **"Low Latency Health"**
 widget (`packages/web/src/features/game/components/LowLatencyHealth.tsx`). With
-`enabled = false` nothing is recorded, no host push happens, and the snapshot is
+`low_latency_enabled = false` nothing is recorded, no host push happens, and the snapshot is
 all-`null` (the widget shows "—"). The two server-side counters (reconnect,
 rejected) are authoritative; the three latency distributions are best-effort,
 client-reported and for diagnostics only — never an input to scoring.
@@ -310,7 +287,7 @@ four optional anchors from §5.
 ## Build & safety notes
 
 - **Default OFF, byte-identical normal mode.** Every new branch checks the flag;
-  with `enabled = false` the payloads, scoring, broadcast timing, and answer/UX
+  with `low_latency_enabled = false` the payloads, scoring, broadcast timing, and answer/UX
   behaviour are exactly today's. This is asserted by the flag-off scoring tests.
 - **No tsc in the docker build.** The build runs vite/esbuild only — **type**
   errors won't fail it, but **runtime** crashes (`.map`/`.includes`/`.length` on
@@ -323,10 +300,5 @@ four optional anchors from §5.
   `pnpm -r run build` builds every package. `vitest` is pinned to **4.1.7** to
   satisfy the 7-day `minimumReleaseAge` gate; the diff is purely the
   vitest + `socket.io-client` ecosystem, no churn on unrelated deps.
-- **Tests use Vitest, never Jest** (jest previously broke the pnpm lockfile).
-  `pnpm --filter @razzoozle/socket test` runs the suite: server-receive scoring
-  with fake timers, duplicate dedup by `clientId` **and** `clientMessageId`,
-  just-before/grace/just-after-deadline, the 2000 ms compensation clamp, the
-  flag-off byte-identical path, clock-offset median-of-5 + outlier rejection,
-  and a real socket.io integration test (idempotency + ack reasons over the
-  wire). See `packages/socket/src/services/game/__tests__/`.
+- The Rust test `answer_to_a_closed_question_is_dropped` in
+  `rust/server/src/socket/player/answer.rs` covers the closed answer window.

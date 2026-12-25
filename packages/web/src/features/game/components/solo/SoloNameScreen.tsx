@@ -1,50 +1,48 @@
-import { playerNameScalarLength } from "@razzoozle/common/validators/auth"
 import { motion, useReducedMotion } from "motion/react"
 import { useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
+import { storedNameIssues, trimWhiteSpace, USERNAME_MIN_LENGTH } from "@razzoozle/common/validators/storedName"
 import Button from "@razzoozle/web/components/Button"
 
 // ---------------------------------------------------------------------------
 // Name entry screen
 // ---------------------------------------------------------------------------
 
-const USERNAME_MIN_LENGTH = 2
-
-function fieldErrorKey(value: string): string | null {
-  const trimmed = value.trim()
-  if (trimmed.length === 0) return "game:usernameRequired"
-  if (playerNameScalarLength(trimmed) < USERNAME_MIN_LENGTH) {
-    return "errors:auth.usernameTooShort"
-  }
-  return null
+// The server checks the name only after the quiz, so its rule applies here too.
+function parseName(value: string) {
+  const name = trimWhiteSpace(value)
+  return { name, errorKey: storedNameIssues(name)[0] ?? null }
 }
 
 interface NameScreenProps {
   subject: string
+  /** Stored name the server refuses. The quiz is over, only the score waits. */
+  invalidName?: string
   onStart: (name: string) => void
 }
 
-const NameScreen = ({ subject, onStart }: NameScreenProps) => {
-  const [name, setName] = useState("")
-  const [errorKey, setErrorKey] = useState<string | null>(null)
+const NameScreen = ({ subject, invalidName, onStart }: NameScreenProps) => {
+  const correcting = invalidName !== undefined
+  const [name, setName] = useState(invalidName ?? "")
+  const [errorKey, setErrorKey] = useState(correcting ? parseName(invalidName).errorKey : null)
   const inputRef = useRef<HTMLInputElement>(null)
   const { t } = useTranslation()
   const reduced = useReducedMotion() ?? false
 
   const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault()
-    const validationError = fieldErrorKey(name)
-    if (validationError) {
-      setErrorKey(validationError)
+    const parsed = parseName(name)
+    if (parsed.errorKey) {
+      setErrorKey(parsed.errorKey)
       inputRef.current?.focus()
       return
     }
     setErrorKey(null)
-    onStart(name.trim() || "Anonym")
+    onStart(parsed.name)
   }
 
   const handleBlur = () => {
-    const validationError = fieldErrorKey(name)
+    const validationError = parseName(name).errorKey
     if (validationError) {
       setErrorKey(validationError)
     }
@@ -53,7 +51,7 @@ const NameScreen = ({ subject, onStart }: NameScreenProps) => {
   const handleInputChange = (value: string) => {
     setName(value)
     if (errorKey) {
-      setErrorKey(fieldErrorKey(value))
+      setErrorKey(parseName(value).errorKey)
     }
   }
 
@@ -73,7 +71,7 @@ const NameScreen = ({ subject, onStart }: NameScreenProps) => {
           {subject}
         </h1>
         <p className="mb-6 text-center text-lg text-[color:var(--color-field-ink)]/70">
-          {t("game:solo.play")}
+          {t(correcting ? "game:solo.enterName" : "game:solo.play")}
         </p>
 
         <form
@@ -109,7 +107,7 @@ const NameScreen = ({ subject, onStart }: NameScreenProps) => {
             variant="primary"
             size="lg"
           >
-            {t("game:startGame")}
+            {t(correcting ? "common:submit" : "game:startGame")}
           </Button>
         </form>
       </motion.div>

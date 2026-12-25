@@ -130,10 +130,10 @@ rust/
 |--------|---------|-----------|
 | **socket** | Socket.IO event handlers (114 registrations) | `socket/mod.rs` registers all handlers; `lifecycle/mod.rs` drives game phases; `player/*.rs` and `manager/*.rs` split role-based logic; `display.rs` for kiosk output |
 | **http** | REST API (30 routes) | `http/mod.rs` router; `login.rs`, `solo.rs`, `assignments.rs` for auth and stateless play |
-| **db** | SQL queries and schema | `db/mod.rs` public interface; migrations stored in `db/migrations/` (22 files); tables: users, classes, students, quizzes, results, media, themes, config |
+| **db** | SQL queries and schema | `db/mod.rs` public interface; migrations stored in `db/migrations/` (29 files, `001`–`029`); tables: users, classes, students, quizzes, results, media, themes, config |
 | **state** | In-memory game registry | `state/game.rs` wraps engine + session metadata; `state/registry.rs` manages HashMap<gameId, Game> with eviction timers and snapshots |
 | **auth** | JWT and token logic | `auth/jwt.rs` (manager login tokens); `auth/token.rs` (player reconnection tokens) |
-| **config** | Runtime configuration | `config/mod.rs` loads from ENV + `game.json` file (gitignored quiz data) |
+| **config** | Runtime configuration | `config/mod.rs` resolves environment secrets. Edit game settings in the manager UI. `db/config.rs` reads and writes the PostgreSQL `games_config` table. |
 | **media_ai** | AI image generation | Hooks into ComfyUI; stores generated images to disk + Postgres |
 | **bot** | Testing bot client | Simulates players for e2e tests; uses same socket protocol as real clients |
 

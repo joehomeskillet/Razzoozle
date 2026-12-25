@@ -160,6 +160,33 @@ beforeEach(() => {
 })
 afterEach(cleanup)
 
+describe("a catalog that cannot be read", () => {
+  it("is reported and does not end a save that still waits for its reply", () => {
+    perform(() => manager.openAddModal())
+    perform(() => modalEditor.updateQuestion(0, choice("Winterschlaf?")))
+    save()
+
+    fire(CATALOG.ERROR, "errors:catalog.loadFailed")
+    expect(toast.error).toHaveBeenCalledExactlyOnceWith("errors:catalog.loadFailed")
+    expect(isOpen()).toBe(true)
+    expect(button("common:save").disabled).toBe(true)
+
+    fire(CATALOG.ADD_SUCCESS, { id: "winterschlaf" })
+    expect(isOpen()).toBe(false)
+  })
+
+  it("does not leave a deletion waiting for the list that confirms it", () => {
+    fire(CATALOG.DATA, [entry])
+    perform(() => manager.setPendingDelete({ id: "igel", question: "Igel?" }))
+    perform(() => manager.handleDelete())
+    expect(manager.deleting).toBe(true)
+
+    fire(CATALOG.ERROR, "errors:catalog.loadFailed")
+    expect(manager.deleting).toBe(false)
+    expect(toast.error).toHaveBeenCalledExactlyOnceWith("errors:catalog.loadFailed")
+  })
+})
+
 describe("saving a catalog question", () => {
   it("drops blank answers and sends a double click only once", () => {
     perform(() => manager.openAddModal())
@@ -167,6 +194,7 @@ describe("saving a catalog question", () => {
       modalEditor.updateQuestion(0, {
         question: "Winterschlaf?",
         answers: ["Igel", "Fuchs", "", ""],
+        solutions: [0],
       }),
     )
     const saveButton = button("common:save")
@@ -515,7 +543,7 @@ describe("deleting", () => {
 
     fire(CATALOG.DATA, [], "fuchs")
     expect(toast.success).toHaveBeenCalledExactlyOnceWith(
-      "manager:catalog.deleted",
+      "manager:bulk.resultSucceeded 2",
     )
   })
 
@@ -528,5 +556,73 @@ describe("deleting", () => {
 
     expect(toast.success).not.toHaveBeenCalled()
     expect(toast.error).toHaveBeenCalledTimes(1)
+  })
+
+  it("counts a refused deletion and a confirmed one in one message", () => {
+    fire(CATALOG.DATA, [entry, { ...entry, id: "fuchs" }])
+    perform(() => manager.selection.toggleAll())
+    perform(() => manager.handleBulkDelete())
+
+    expect(emitted(CATALOG.DELETE)).toEqual([{ id: "igel" }])
+    fire(CATALOG.ERROR, "errors:catalog.notFound")
+    expect(emitted(CATALOG.DELETE)).toEqual([{ id: "igel" }, { id: "fuchs" }])
+    expect(toast.error).not.toHaveBeenCalled()
+    expect(toast.success).not.toHaveBeenCalled()
+
+    fire(CATALOG.DATA, [], "fuchs")
+    expect(toast.success).not.toHaveBeenCalled()
+    expect(toast.error).toHaveBeenCalledExactlyOnceWith(
+      "manager:bulk.resultSucceeded 1 · manager:bulk.resultFailed 1 · errors:catalog.notFound",
+    )
+  })
+
+  it("asks for the list again after the connection returns", () => {
+    const lists = () => emitted(CATALOG.LIST).length
+    const before = lists()
+
+    setConnected(false, () => manager.setSearch("x"))
+    expect(lists()).toBe(before)
+    expect(toast.error).not.toHaveBeenCalled()
+
+    setConnected(true, () => manager.setSearch(""))
+    expect(lists()).toBe(before + 1)
+  })
+})
+
+describe("entries the signed-in person may not change", () => {
+  const locked = { ...entry, id: "welt", canEdit: false }
+
+  it("stays out of the selection and cannot be edited or deleted", () => {
+    fire(CATALOG.DATA, [entry, locked])
+    perform(() => manager.selection.toggleAll())
+    expect([...manager.selected]).toEqual(["igel"])
+
+    perform(() => manager.handleBulkDelete())
+    expect(emitted(CATALOG.DELETE)).toEqual([{ id: "igel" }])
+    fire(CATALOG.DATA, [entry, locked], "igel")
+
+    perform(() => manager.setPendingDelete({ id: "welt", question: "Welt?" }))
+    perform(() => manager.handleDelete())
+    expect(emitted(CATALOG.DELETE)).toEqual([{ id: "igel" }])
+
+    perform(() => manager.openEditModal(locked))
+    expect(manager.modalMode).toBe("view")
+    expect(isOpen()).toBe(true)
+    expect(find((props) => props["aria-disabled"] === true).disabled).toBe(true)
+    expect(findAll((props) => props.children === "common:save")).toHaveLength(0)
+
+    perform(() =>
+      manager.startSave({
+        entryId: "welt",
+        question: entry.question,
+        tags: [],
+      }),
+    )
+    expect(emitted(CATALOG.UPDATE)).toEqual([])
+    perform(() => manager.handleLabelAssign("welt", [7]))
+    expect(emitted(LABEL.ASSIGN)).toEqual([])
+
+    perform(() => manager.openEditModal(entry))
+    expect(manager.modalMode).toBe("edit")
   })
 })

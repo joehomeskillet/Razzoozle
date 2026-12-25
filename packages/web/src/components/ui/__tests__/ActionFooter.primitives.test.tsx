@@ -15,6 +15,7 @@
 // Mirrors the package's vitest conventions (describe/it/expect, 2-space
 // indent, no semicolons).
 
+import { Children, isValidElement, type ReactElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it, vi } from "vitest"
 
@@ -126,24 +127,23 @@ describe("IconBarButton", () => {
   })
 
   it("shows the primary label beside the icon and keeps secondary actions compact", () => {
-    const primary = render(
-      <IconBarButton action={{ ...baseAction, intent: "primary", label: "Speichern" }} />,
-    )
-    const secondary = render(
-      <IconBarButton action={{ ...baseAction, intent: "secondary", label: "Kopieren" }} />,
+    const button = (intent: "primary" | "secondary", label: string) =>
+      IconBarButton({ action: { ...baseAction, intent, label } }) as ReactElement<{
+        className: string
+        children: React.ReactNode
+      }>
+    const primary = button("primary", "Speichern")
+    const secondary = button("secondary", "Kopieren")
+    const label = (node: typeof primary) => Children.toArray(node.props.children).find(
+      (child) => isValidElement<{ "data-footer-label"?: string; children: string }>(child) &&
+        child.props["data-footer-label"] === "true",
     )
 
-    expect(primary).toContain('data-footer-label="true"')
-    expect(primary).toContain("whitespace-nowrap")
-    expect(primary).toContain(">Speichern</span>")
-    expect(primary).toMatch(/class="[^"]*\bw-auto\b/)
-    expect(primary).toMatch(/class="[^"]*\bmin-w-11\b/)
-    expect(primary).not.toMatch(/data-footer-label="true"[^>]*\bsr-only\b/)
-    expect(primary).not.toContain("sm:hidden")
-    expect(primary).not.toContain("max-[390px]")
-    expect(secondary).not.toContain("data-footer-label")
-    expect(secondary).toMatch(/class="[^"]*\bw-11\b/)
-    expect(secondary).not.toMatch(/class="[^"]*\bw-auto\b/)
+    expect(label(primary)).toMatchObject({ type: "span", props: { children: "Speichern" } })
+    expect(primary.props.className.split(" ")).toEqual(expect.arrayContaining(["h-11", "w-auto", "min-w-11"]))
+    expect(label(secondary)).toBeUndefined()
+    expect(secondary.props.className.split(" ")).toEqual(expect.arrayContaining(["h-11", "w-11"]))
+    expect(secondary.props.className.split(" ")).not.toContain("w-auto")
   })
 
   it("keeps the legacy Users action styling when intent is omitted", () => {

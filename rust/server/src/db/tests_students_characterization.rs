@@ -219,7 +219,9 @@ mod tests {
             "the class owner still sees the roster"
         );
 
-        let pins = crate::db::pins::students_with_pins(&opt, class_id, admin).await;
+        let pins = crate::db::pins::students_with_pins(&opt, class_id, admin)
+            .await
+            .unwrap();
         assert!(
             pins.iter()
                 .any(|(id, _, pin, active)| *id == student_id && pin == "1234" && *active),
@@ -232,6 +234,7 @@ mod tests {
         assert!(
             crate::db::pins::students_with_pins(&opt, class_id, stranger)
                 .await
+                .unwrap()
                 .is_empty(),
             "a stranger must not read PINs"
         );
@@ -895,8 +898,8 @@ mod tests {
             Some(other),
             super::super::classes::BULK_MAX_IDS,
         )
-            .await
-            .expect("bulk delete must answer, not error");
+        .await
+        .expect("bulk delete must answer, not error");
         assert!(
             bulk.succeeded.is_empty(),
             "a class owner must not bulk-delete a student they do not own: {bulk:?}"
@@ -908,13 +911,12 @@ mod tests {
         );
         assert_eq!(bulk.failed[0].id, student_id);
         assert_eq!(bulk.failed[0].reason, "not_found");
-        let still: i64 =
-            sqlx::query_as::<_, (i64,)>("SELECT COUNT(*) FROM students WHERE id = $1")
-                .bind(student_id)
-                .fetch_one(&pool)
-                .await
-                .unwrap()
-                .0;
+        let still: i64 = sqlx::query_as::<_, (i64,)>("SELECT COUNT(*) FROM students WHERE id = $1")
+            .bind(student_id)
+            .fetch_one(&pool)
+            .await
+            .unwrap()
+            .0;
         assert_eq!(still, 1, "bulk delete must leave the student row");
         assert_eq!(count_membership(&pool, student_id, class_owner).await, 1);
         assert_eq!(count_membership(&pool, student_id, class_other).await, 1);

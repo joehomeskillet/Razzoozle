@@ -184,7 +184,7 @@ fn user_from_p1_test_token(token: &str) -> Option<crate::db::users::AuthUser> {
 /// Handlers still inline in main.rs are registered there until they migrate here.
 pub fn register_all(socket: &SocketRef, ctx: &HandlerCtx) {
     ai::register(socket, ctx.clone());
-    clock_ping::register(socket, ctx.clone());
+    clock_ping::register(socket);
     display::register(socket, ctx.clone());
     game::register(socket, ctx.clone());
     items::register(socket, ctx.clone());
@@ -220,12 +220,7 @@ pub(crate) mod test_support {
         role: &str,
         client_id: &str,
         registry: Arc<RwLock<GameRegistry>>,
-    ) -> (
-        PollingSocketClient,
-        SocketRef,
-        HandlerCtx,
-        JoinHandle<()>,
-    ) {
+    ) -> (PollingSocketClient, SocketRef, HandlerCtx, JoinHandle<()>) {
         let (client, io, socket, server) = PollingSocketClient::connect().await;
         let ctx = HandlerCtx {
             registry,

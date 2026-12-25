@@ -112,8 +112,7 @@ export const isFlowerBattleGameplay = (
 
 const RECONNECT_RETRY_MS = 8000
 
-/** Exported for focused route-integration tests (WP-946-C3). */
-export const PlayerGamePage = () => {
+const PlayerGamePage = () => {
   const navigate = useNavigate()
   const { socket, isConnected, clientId } = useSocket()
   const { gameId: gameIdParam } = useParams({ from: "/party/$gameId" })
@@ -267,6 +266,19 @@ export const PlayerGamePage = () => {
       setGameId(gameIdParam)
       syncAnswerClock(reconnectStatus.name, reconnectStatus.data)
       setStatus(reconnectStatus.name, reconnectStatus.data)
+
+      // A stored vote may be long over, this device missed the events that end
+      // it. The server repeats an open one right after this state. Only while the
+      // answers are closed can a selection belong to the running target vote: it
+      // stays, because the server does not repeat it after the player's own vote.
+      const answersClosed =
+        reconnectStatus.name === STATUS.WAIT &&
+        (reconnectStatus.data as CommonStatusDataMap["WAIT"]).text ===
+          "game:waitingForAnswers"
+      if (!answersClosed || usePlayerStore.getState().flowerBattlePowerup.offer) {
+        receiveFlowerBattlePowerupApplied({ gameId: gameIdParam }, gameIdParam)
+      }
+
       setPlayer(player)
       setQuestionStates(currentQuestion)
       setAlreadyAnswered(gameIdParam, alreadyAnswered ?? false)
@@ -288,6 +300,14 @@ export const PlayerGamePage = () => {
       return
     }
     receiveFlowerBattlePlayerStatus(payload, gameIdParam)
+  })
+
+  // Arrives after every resolution, so the HUD keeps up with the beamer.
+  useEvent(EVENTS.PLAYER.DEEP_SEA_STATUS, (payload) => {
+    if (!gameIdParam || payload.gameId !== gameIdParam) {
+      return
+    }
+    hydrateDeepSeaPlayerStatus(payload, gameIdParam)
   })
 
   useEvent(EVENTS.FLOWER_BATTLE.POWERUP_OFFERED, (payload) => {

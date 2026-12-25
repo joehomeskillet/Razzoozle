@@ -7,8 +7,10 @@
 //! - This module is the DeepSea implementation of that contract.
 #![allow(clippy::all)]
 
+use crate::socket::manager::game_flow::deep_sea_display::connected_player_statuses;
 use crate::state::{Game, GameRegistry};
 use razzoozle_engine::state::ModeOutcome;
+use razzoozle_protocol::constants;
 use razzoozle_protocol::game::ExperienceMode;
 use socketioxide::SocketIo;
 use std::sync::{Arc, Mutex};
@@ -45,7 +47,9 @@ pub fn check_deep_sea_outcome(game: &Game) -> ModeOutcome {
     ModeOutcome::Ongoing
 }
 
-/// After reveal: check if game should end early (GameFailed).
+/// After reveal: bring every phone HUD level with the beamer, then check if the
+/// game should end early (GameFailed). Runs once per resolution; the later repeat
+/// of the display resolution is for Pyramid wagers and items only.
 ///
 /// Returns `true` if the game finished early (caller must `return` from loop).
 pub async fn after_reveal_tick(
@@ -59,6 +63,7 @@ pub async fn after_reveal_tick(
         if game.selected_modes.experience_mode != Some(ExperienceMode::DeepSeaEscape) {
             return false;
         }
+        emit_deep_sea_player_statuses(io, game_id, &game);
         check_deep_sea_outcome(&game)
     };
 
@@ -78,6 +83,20 @@ pub async fn after_reveal_tick(
         }
     } else {
         false
+    }
+}
+
+/// Push `player:deepSeaStatus` to every connected player's own socket.
+/// No-op outside DeepSeaEscape. Players never get the display's
+/// `game:experience`, so this is what keeps their HUD level with the beamer.
+/// Callers hold the Game guard (pattern: `emit_pyramid_player_statuses`).
+fn emit_deep_sea_player_statuses(io: &SocketIo, game_id: &str, game: &Game) {
+    for (player, status) in connected_player_statuses(game_id, game) {
+        if let Some(socket) = player.id.parse().ok().and_then(|sid| io.get_socket(sid)) {
+            socket
+                .emit(constants::player::DEEP_SEA_STATUS, &status)
+                .ok();
+        }
     }
 }
 

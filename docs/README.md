@@ -6,7 +6,7 @@
 
 ## Pages
 - **[Self-Hosting](Self-Hosting.md)** — Docker, reverse proxy, beamer kiosk, environment variables
-- **[Configuration](Configuration.md)** — `game.json`, quizzes, question types
+- **[Configuration](Configuration.md)** — game settings in the manager UI and PostgreSQL `games_config`, quizzes, question types
 - **[Theming](Theming.md)** — the Design cockpit, templates, colors, animations, local AI imagery
 
 ## At a glance

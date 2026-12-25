@@ -7,10 +7,7 @@ import Avatar from "@razzoozle/web/components/Avatar"
 import Button from "@razzoozle/web/components/Button"
 import { useSocket } from "@razzoozle/web/features/game/contexts/socket-context"
 import { usePlayerStore } from "@razzoozle/web/features/game/stores/player"
-import {
-  AVATAR_STYLES,
-  generateAvatar,
-} from "@razzoozle/web/features/game/utils/dicebear"
+import { AVATAR_STYLES } from "@razzoozle/web/features/game/utils/dicebear"
 import type { AvatarStyle } from "@razzoozle/web/features/game/utils/dicebear"
 import clsx from "clsx"
 import { Bot, Smile, ThumbsUp, UserRound } from "lucide-react"
@@ -103,9 +100,6 @@ const AvatarPicker = () => {
   const [uploading, setUploading] = useState(false)
   const [style, setStyle] = useState<AvatarStyle>(AVATAR_STYLES[0]!)
   const [seed, setSeed] = useState<string>(() => makeSeed(username, 0))
-  // Disable the generate controls while an async generateAvatar() is in flight
-  // so rapid taps don't race each other.
-  const [generating, setGenerating] = useState(false)
   // Upload outcome surfaced to assistive tech via a live region (the toasts are
   // visual-only). Errors use role="alert" (assertive); successes role="status".
   const [status, setStatus] = useState<
@@ -125,30 +119,16 @@ const AvatarPicker = () => {
     socket.emit(EVENTS.PLAYER.SET_AVATAR, { avatar: value })
   }
 
-  // Generate a DiceBear avatar for (style, seed) and apply it immediately so the
-  // lobby updates in real time. generateAvatar is async (the @dicebear libs are
-  // dynamically imported / code-split), so we await before choosing.
-  const applyGenerated = async (nextStyle: AvatarStyle, nextSeed: string) => {
-    setGenerating(true)
-
-    try {
-      const uri = await generateAvatar(nextStyle, nextSeed)
-      choose(uri)
-    } finally {
-      setGenerating(false)
-    }
-  }
-
   const reroll = () => {
     rollCount.current += 1
     const nextSeed = makeSeed(username, rollCount.current)
     setSeed(nextSeed)
-    void applyGenerated(style, nextSeed)
+    choose(`dicebear:${style}:${nextSeed}`)
   }
 
   const handleStyleChange = (nextStyle: AvatarStyle) => {
     setStyle(nextStyle)
-    void applyGenerated(nextStyle, seed)
+    choose(`dicebear:${nextStyle}:${seed}`)
   }
 
   const handleFile = async (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -196,7 +176,7 @@ const AvatarPicker = () => {
           type="button"
           aria-label={t("game:avatar.previewSelected")}
           aria-pressed={true}
-          disabled={generating || !selected}
+          disabled={!selected}
           onClick={() => selected && choose(selected)}
           className={clsx(
             "rounded-full outline-3 outline-offset-2 outline-[var(--color-primary)] transition",
@@ -219,7 +199,6 @@ const AvatarPicker = () => {
                 key={value}
                 type="button"
                 aria-pressed={active}
-                disabled={generating}
                 onClick={() => handleStyleChange(value)}
                 className={clsx(
                   "flex min-h-11 flex-col items-center justify-center gap-0.5 rounded-lg border px-1 py-1.5 text-[0.65rem] font-semibold leading-tight transition-colors",
@@ -241,7 +220,6 @@ const AvatarPicker = () => {
         <Button
           variant="secondary"
           size="sm"
-          disabled={generating}
           onClick={reroll}
           className="h-auto min-h-11 w-full max-w-xs"
         >
