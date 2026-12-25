@@ -116,6 +116,19 @@ impl PyramidSpawnState {
     }
 }
 
+/// Progress of an answer window for the snapshot. Relative, because the clock
+/// runs on while the server is down. Nothing remaining means it was closed.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AnswerWindow {
+    pub elapsed_ms: i64,
+    pub remaining_ms: i64,
+    /// Part of the remaining time an earlier restart added. It does not count as
+    /// response time.
+    #[serde(default)]
+    pub extra_ms: i64,
+}
+
 /// In-memory game state, wrapping the engine's GameState.
 #[derive(Debug)]
 pub struct Game {
@@ -214,6 +227,13 @@ pub struct Game {
     // (adjustTimer re-emitting SELECT_ANSWER) can report the true original
     // start alongside the shifted deadline instead of resetting it to "now".
     pub question_start_at_server_ms: i64,
+    // Set on restore until the question a restart interrupted is open again. Its
+    // confirmed answers are in the engine.
+    pub interrupted_question: Option<AnswerWindow>,
+    // Client IDs connected when the answer window closed. After a restart before
+    // the reveal exactly they count for FlowerBattle growth, whoever is connected
+    // by then. `None`: whoever is connected at the reveal.
+    pub window_participants: Option<HashSet<String>>,
     // Wakes lifecycle dwell pause-loops on resume (separate from cooldown_abort).
     pub pause_resume: Arc<tokio::sync::Notify>,
     // Per-player SHOW_RESULT payloads cached at reveal time — used by setAuto to
@@ -402,6 +422,8 @@ impl Game {
             deadline_ms: 0,
             deadline_instant: None,
             question_start_at_server_ms: 0,
+            interrupted_question: None,
+            window_participants: None,
             pause_resume: Arc::new(tokio::sync::Notify::new()),
             last_show_result_data: HashMap::new(),
             answer_count_push_pending: false,
@@ -829,6 +851,38 @@ impl Game {
                 .is_some_and(|deadline| tokio::time::Instant::now() < deadline)
     }
 
+    /// The answer window to continue after a restart, `None` outside a question.
+    pub fn answer_window(&self) -> Option<AnswerWindow> {
+        if self.engine.phase != GamePhase::SelectAnswer {
+            return self.interrupted_question;
+        }
+        let remaining = self.deadline_instant.map_or(Duration::ZERO, |deadline| {
+            deadline.saturating_duration_since(tokio::time::Instant::now())
+        });
+        let now = get_now_ms() as i64;
+        Some(AnswerWindow {
+            elapsed_ms: self.engine.response_time_at(now),
+            remaining_ms: remaining.as_millis() as i64,
+            extra_ms: self.engine.extra_time_left_at(now),
+        })
+    }
+
+    /// Players connected when the answer window closed, or now while it is open.
+    pub fn window_participants(&self) -> Option<HashSet<String>> {
+        if self.deadline_instant.is_none() {
+            return self.window_participants.clone();
+        }
+        let connected = self.players.iter().filter(|player| player.connected);
+        Some(connected.map(|player| player.client_id.clone()).collect())
+    }
+
+    /// Time is up: no more answers, even though the phase stays SelectAnswer until
+    /// the reveal (a FlowerBattle target vote holds it for 12 s).
+    pub fn close_answer_window(&mut self) {
+        self.window_participants = self.window_participants();
+        self.deadline_instant = None;
+    }
+
     /// `manager:adjustTimer`: shifts BOTH clock representations of the current
     /// question's answer-window deadline by `delta_seconds` (may be negative).
     /// `deadline_ms` (wall-clock, client-facing) and `deadline_instant`
@@ -935,6 +989,11 @@ impl Game {
         rekey(&mut self.pyramid_confidence_votes, old, new);
         for vote in self.flower_battle_votes.values_mut() {
             rekey(&mut vote.votes, old, new);
+        }
+        if let Some(participants) = &mut self.window_participants {
+            if participants.remove(old) {
+                participants.insert(new.to_string());
+            }
         }
         for player in self.players.iter_mut().filter(|p| p.client_id == old) {
             player.client_id = new.to_string();
