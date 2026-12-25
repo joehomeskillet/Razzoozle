@@ -2275,7 +2275,7 @@ test.describe("presenter toolbar on small screens", () => {
           // Auto mode, main action and exit share the first row.
           const centre = async (part: Locator) => { const { y, height } = await box(part); return y + height / 2 }
           const auto = await centre(toolbar.getByRole("button").first())
-          const exit = toolbar.getByRole("button").filter({ has: page.locator("svg.lucide-log-out") })
+          const exit = toolbar.getByRole("button", { name: deCommon.exit, exact: true })
           expect(await centre(next)).toBeCloseTo(auto, 0)
           expect(await centre(exit)).toBeCloseTo(auto, 0)
           expect((await box(exit)).x - (await box(next)).right).toBeLessThanOrEqual(8)

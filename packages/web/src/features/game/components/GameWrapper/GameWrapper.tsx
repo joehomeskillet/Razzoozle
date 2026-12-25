@@ -51,7 +51,6 @@ type Props = PropsWithChildren & {
   // scenes (Flower/Pixi) survive Question → Result → next Question. When omitted,
   // falls back to statusName (classic remount / re-animation behavior).
   contentTransitionKey?: string
-  /** Returns false when the command was not sent. */
   // Resolves to true once the server has confirmed the advance. Until then the
   // host may repeat it.
   onNext?: () => Promise<boolean | null> | undefined
@@ -498,11 +497,10 @@ const GameWrapper = ({
                         variant="secondary"
                         size="sm"
                         className="min-h-11 min-w-11 shrink-0"
-                        aria-label={t("common:exit")}
                         onClick={onBack}
                       >
                         <LogOut className="size-5" aria-hidden />
-                        <span className="hidden sm:inline">
+                        <span className="sr-only sm:not-sr-only">
                           {t("common:exit")}
                         </span>
                       </Button>
@@ -707,11 +705,10 @@ const GameWrapper = ({
                         variant="secondary"
                         size="sm"
                         className="min-h-11 min-w-11 shrink-0"
-                        aria-label={t("common:exit")}
                         onClick={onBack}
                       >
                         <LogOut className="size-5" aria-hidden />
-                        <span className="hidden sm:inline">
+                        <span className="sr-only sm:not-sr-only">
                           {t("common:exit")}
                         </span>
                       </Button>
