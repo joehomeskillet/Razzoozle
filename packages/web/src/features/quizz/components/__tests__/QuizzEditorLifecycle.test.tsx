@@ -406,6 +406,7 @@ it("opens a stored micro-lesson without answers, takes a line and saves it", asy
 
   expect(io.toast.error).not.toHaveBeenCalled()
   expect(io.emit).toHaveBeenLastCalledWith(EVENTS.QUIZZ.UPDATE, {
+    requestId: expect.any(String),
     id: "quiz-1",
     subject: "Quiz",
     questions: [{ ...stored, answers: ["First line"] }],
@@ -425,6 +426,7 @@ it("keeps the unit of a stored mathematics question after a title change", async
 
   expect(io.toast.error).not.toHaveBeenCalled()
   expect(io.emit).toHaveBeenLastCalledWith(EVENTS.QUIZZ.UPDATE, {
+    requestId: expect.any(String),
     id: "quiz-1", subject: "Renamed", questions: [stored], expectedUpdatedAt: "v1",
   })
 })
