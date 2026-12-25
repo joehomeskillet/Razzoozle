@@ -31,6 +31,18 @@ const CLASS_CREDENTIAL_KEYS = new Set([
   "errors:game.alreadyJoined",
   "errors:game.duplicateName",
 ])
+const CLASS_JOIN_REASON_KEYS = new Set([
+  "errors:game.locked",
+  "errors:game.gameFull",
+  "errors:game.gameEnded",
+  "errors:game.notFound",
+  "errors:game.expired",
+  "errors:game.invalidPayload",
+  "errors:game.playerAlreadyConnected",
+  "errors:auth.usernameTooShort",
+  "errors:auth.usernameTooLong",
+  "errors:avatar.tooLarge",
+])
 
 // ponytail: SoloNameScreen has its own fieldErrorKey. A shared module would be a new file outside this fix.
 function fieldErrorKey(value: string): string | null {
@@ -44,12 +56,9 @@ function serverErrorKey(message: string): string {
   return ERRORS_KEY.test(message) ? message : GENERAL_JOIN_ERROR_KEY
 }
 
-function classServerErrorKey(
-  message: string,
-  keyExists: (key: string) => boolean,
-): string {
+function classServerErrorKey(message: string): string {
   if (CLASS_CREDENTIAL_KEYS.has(message)) return CLASS_JOIN_ERROR_KEY
-  if (ERRORS_KEY.test(message) && keyExists(message)) return message
+  if (CLASS_JOIN_REASON_KEYS.has(message)) return message
   return GENERAL_JOIN_ERROR_KEY
 }
 
@@ -73,7 +82,7 @@ const Username = () => {
   const [emojiPin, setEmojiPin] = useState<string[]>(["", "", "", ""])
   const [klassErrorKey, setKlassErrorKey] = useState<string | null>(null)
 
-  const { t, i18n } = useTranslation()
+  const { t } = useTranslation()
   // Translate on render so a language change updates an alert that is already open.
   const klassError = klassErrorKey ? t(klassErrorKey) : ""
 
@@ -208,7 +217,7 @@ const Username = () => {
   useEvent(EVENTS.GAME.ERROR_MESSAGE, (message: string) => {
     if (klassen) {
       // Name and PIN stay filled for the next attempt.
-      setKlassErrorKey(classServerErrorKey(message, (key) => i18n.exists(key)))
+      setKlassErrorKey(classServerErrorKey(message))
       return
     }
     setErrorKey(serverErrorKey(message))

@@ -7,7 +7,9 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import { EVENTS } from "@razzoozle/common/constants"
 import errorsDe from "../../../../locales/de/errors.json"
 import errorsFr from "../../../../locales/fr/errors.json"
+import errorsIt from "../../../../locales/it/errors.json"
 import gameDe from "../../../../locales/de/game.json"
+import gameIt from "../../../../locales/it/game.json"
 import commonDe from "../../../../locales/de/common.json"
 import { usePlayerStore } from "@razzoozle/web/features/game/stores/player"
 
@@ -51,7 +53,8 @@ vi.mock("@tanstack/react-router", () => ({
 const toastError = vi.hoisted(() => vi.fn())
 vi.mock("react-hot-toast", () => ({ default: { error: toastError } }))
 vi.mock("@razzoozle/web/lib/api", () => ({
-  fetchWithAuth: vi.fn(async () => ({ ok: true, json: async () => [] })),
+  // PIN entry by paste does not need the emoji catalog.
+  fetchWithAuth: vi.fn(() => new Promise(() => {})),
 }))
 
 vi.mock("@razzoozle/web/features/game/contexts/socket-context", async () => {
@@ -351,6 +354,7 @@ beforeAll(async () => {
     resources: {
       de: { game: gameDe, errors: errorsDe, common: commonDe },
       fr: { errors: errorsFr },
+      it: { game: gameIt, errors: errorsIt },
     },
   })
 })
@@ -465,9 +469,6 @@ function classErrorNode(): DomNode | null {
 }
 
 function mountClassJoin() {
-  // The PIN field asks for the emoji catalog. A settled fetch updates state
-  // after the harness removes window. Leave the request pending.
-  vi.stubGlobal("fetch", () => new Promise(() => {}))
   usePlayerStore.getState().join("game-1", {
     klassen: true,
     roster: [{ studentId: 1, displayName: CLASS_NAME, alreadyJoined: false }],
@@ -646,6 +647,7 @@ describe("PlayerAuthPage error messages", () => {
     ["errors:game.gameEnded", errorsDe.game.gameEnded],
     ["errors:game.notFound", errorsDe.game.notFound],
     ["errors:game.expired", errorsDe.game.expired],
+    ["errors:game.invalidPayload", errorsDe.game.invalidPayload],
   ] as const)("names %s with its own text", (key, copy) => {
     beginClassAttempt()
     fireError(key)
@@ -653,15 +655,25 @@ describe("PlayerAuthPage error messages", () => {
     expect(container?.textContent).not.toContain(CLASS_GENERIC)
   })
 
-  it("uses the general join message for an unknown key and plain text", () => {
+  it("distinguishes an expired game from an ended game in Italian", async () => {
     beginClassAttempt()
-    fireError("errors:game.notARealKey")
-    expectLinkedClassError(GENERAL)
-    expect(classErrorNode()?.textContent).not.toBe(CLASS_GENERIC)
+    await act(async () => {
+      await i18n.changeLanguage("it")
+    })
+    fireError("errors:game.expired")
+    expect(alertNode()?.textContent).toBe("Partita scaduta")
+    fireError("errors:game.gameEnded")
+    expect(alertNode()?.textContent).toBe("La partita è terminata")
+  })
 
-    fireError("plain server text")
+  it.each([
+    "errors:game.notARealKey",
+    "errors:game.invalidAnswer",
+    "plain server text",
+  ])("uses the general join message for %s", (message) => {
+    beginClassAttempt()
+    fireError(message)
     expectLinkedClassError(GENERAL)
-    expect(container?.textContent).not.toContain("plain server text")
   })
 
   it("clears the class alert on resubmit and announces the same rejection again", () => {
@@ -715,7 +727,6 @@ describe("PlayerAuthPage error messages", () => {
   })
 
   it("keeps class mode for an empty roster and shows the server reason", () => {
-    vi.stubGlobal("fetch", () => new Promise(() => {}))
     usePlayerStore.getState().join("game-1", { klassen: true, roster: [] })
     mount(<PlayerAuthPage />)
 
