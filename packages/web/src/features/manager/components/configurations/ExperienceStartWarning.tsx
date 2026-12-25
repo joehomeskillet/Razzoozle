@@ -17,6 +17,7 @@ export interface ExperienceStartWarningViewProps {
   warning: StartWarningPayload | null
   onConfirm: () => void
   onDismiss: () => void
+  onCloseAutoFocus?: (event: Event) => void
 }
 
 /**
@@ -30,6 +31,7 @@ export const ExperienceStartWarningView = ({
   warning,
   onConfirm,
   onDismiss,
+  onCloseAutoFocus,
 }: ExperienceStartWarningViewProps) => {
   const { t } = useTranslation()
 
@@ -47,6 +49,7 @@ export const ExperienceStartWarningView = ({
       )}
       confirmLabel={t("manager:startWarning.confirmAnyway")}
       onConfirm={onConfirm}
+      onCloseAutoFocus={onCloseAutoFocus}
     />
   )
 }
@@ -54,6 +57,7 @@ export const ExperienceStartWarningView = ({
 interface ExperienceStartWarningProps {
   /** Game id of the host's own game — forwarded on the confirmed re-start. */
   gameId?: string | null
+  onCloseAutoFocus?: (event: Event) => void
 }
 
 /**
@@ -73,7 +77,7 @@ interface ExperienceStartWarningProps {
  * Rendered by the host route (/party/manager/$gameId); the warning is emitted
  * socket-direct to the starting manager, so displays/players never see it.
  */
-const ExperienceStartWarning = ({ gameId }: ExperienceStartWarningProps) => {
+const ExperienceStartWarning = ({ gameId, onCloseAutoFocus }: ExperienceStartWarningProps) => {
   const { socket } = useSocket()
   const { t } = useTranslation()
   const [warning, setWarning] = useState<StartWarningPayload | null>(null)
@@ -113,6 +117,7 @@ const ExperienceStartWarning = ({ gameId }: ExperienceStartWarningProps) => {
       warning={warning}
       onConfirm={handleConfirm}
       onDismiss={() => setWarning(null)}
+      onCloseAutoFocus={onCloseAutoFocus}
     />
   )
 }

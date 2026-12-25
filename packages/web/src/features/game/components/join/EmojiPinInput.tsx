@@ -213,9 +213,9 @@ const EmojiPinInput = ({ value, onChange, error, disabled = false }: Props) => {
     onChange(next)
   }
 
-  // Close picker when clicking outside
+  // Close after an outside click or when keyboard focus leaves the widget.
   useEffect(() => {
-    const handleClickOutside = (event: MouseEvent) => {
+    const handleOutside = (event: Event) => {
       if (
         pickerRef.current &&
         !pickerRef.current.contains(event.target as Node) &&
@@ -224,14 +224,17 @@ const EmojiPinInput = ({ value, onChange, error, disabled = false }: Props) => {
       ) {
         setActiveSlot(null)
         setSearchQuery("")
+        setActiveOption(null)
       }
     }
 
     if (activeSlot !== null) {
       // Close after the click so controls below the picker stay under the pointer.
-      document.addEventListener("click", handleClickOutside)
+      document.addEventListener("click", handleOutside)
+      document.addEventListener("focusin", handleOutside)
       return () => {
-        document.removeEventListener("click", handleClickOutside)
+        document.removeEventListener("click", handleOutside)
+        document.removeEventListener("focusin", handleOutside)
       }
     }
   }, [activeSlot])

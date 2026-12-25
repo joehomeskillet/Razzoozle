@@ -146,7 +146,7 @@ interface MobileSheetProps {
   posSet: string[]
   testIdPrefix: string
   isSolo: boolean
-  anchorRef: RefObject<HTMLButtonElement | null>
+  onRestoreFocus: () => void
   onClose: () => void
   onSelect: (tokenIndex: number, pos: string) => void
 }
@@ -158,7 +158,7 @@ function MobileBottomSheet({
   posSet,
   testIdPrefix,
   isSolo,
-  anchorRef,
+  onRestoreFocus,
   onClose,
   onSelect,
 }: MobileSheetProps) {
@@ -168,15 +168,17 @@ function MobileBottomSheet({
   // mounted while closed, so listeners of its own would never stop.
   const firstOptionRef = useRef<HTMLButtonElement>(null)
   const handleOpenAutoFocus = useCallback((event: Event) => {
-    event.preventDefault()
-    firstOptionRef.current?.focus()
+    if (firstOptionRef.current) {
+      event.preventDefault()
+      firstOptionRef.current.focus()
+    }
   }, [])
   const handleCloseAutoFocus = useCallback(
     (event: Event) => {
       event.preventDefault()
-      anchorRef.current?.focus()
+      onRestoreFocus()
     },
-    [anchorRef],
+    [onRestoreFocus],
   )
 
   return (
@@ -243,6 +245,7 @@ interface DesktopPopoverProps {
   testIdPrefix: string
   isSolo: boolean
   anchorRef: RefObject<HTMLButtonElement | null>
+  onRestoreFocus: () => void
   onClose: () => void
   onSelect: (tokenIndex: number, pos: string) => void
 }
@@ -253,6 +256,7 @@ function DesktopPopover({
   testIdPrefix,
   isSolo,
   anchorRef,
+  onRestoreFocus,
   onClose,
   onSelect,
 }: DesktopPopoverProps) {
@@ -285,7 +289,8 @@ function DesktopPopover({
   // Focus only once the popover is positioned and visible in the DOM.
   useLayoutEffect(() => {
     if (style.visibility !== "visible") return
-    firstOptionRef.current?.focus()
+    const target = firstOptionRef.current ?? popoverRef.current
+    target?.focus()
   }, [style.visibility, tokenIndex])
 
   useEffect(() => {
@@ -294,21 +299,19 @@ function DesktopPopover({
       if (event.key !== "Escape" || event.defaultPrevented) return
       event.preventDefault()
       event.stopPropagation?.()
-      const anchor = anchorRef.current
       onClose()
-      anchor?.focus()
+      onRestoreFocus()
     }
     document.addEventListener("keydown", onKeyDown)
     return () => document.removeEventListener("keydown", onKeyDown)
-  }, [anchorRef, onClose])
+  }, [onClose, onRestoreFocus])
 
   const handleOptionSelect = useCallback(
     (idx: number, pos: string) => {
-      const anchor = anchorRef.current
       onSelect(idx, pos)
-      anchor?.focus()
+      onRestoreFocus()
     },
-    [anchorRef, onSelect],
+    [onSelect, onRestoreFocus],
   )
 
   useEffect(() => {
@@ -340,6 +343,24 @@ function DesktopPopover({
     <div
       ref={popoverRef}
       role="dialog"
+      tabIndex={-1}
+      onKeyDown={(event) => {
+        if (event.key !== "Tab") return
+        const options = event.currentTarget.querySelectorAll<HTMLButtonElement>(
+          "button:not(:disabled)",
+        )
+        const first = options[0]
+        const last = options[options.length - 1]
+        if (
+          !first ||
+          event.target === event.currentTarget ||
+          event.target === (event.shiftKey ? first : last)
+        ) {
+          event.preventDefault()
+          const target = event.shiftKey ? last : first
+          target?.focus()
+        }
+      }}
       data-testid={`${testIdPrefix}wortarten-popover`}
       aria-label={t("quizz:wortarten.selectLabel")}
       style={{ ...style, "--game-fg": "#0E1120" } as CSSProperties}
@@ -386,6 +407,7 @@ export default function WortartenPicker({
   const { t } = useTranslation()
   const isSolo = testIdPrefix === "solo-"
   const prefersSheet = usePrefersSheet()
+  const rootRef = useRef<HTMLDivElement>(null)
   const tokenRefs = useRef<Map<number, HTMLButtonElement | null>>(new Map())
   // Keep pointing at the last opened token across the closing render so
   // onCloseAutoFocus can return focus after openTokenIndex becomes null.
@@ -422,7 +444,7 @@ export default function WortartenPicker({
   const tokenList = tokens ?? []
   const posList = posSet ?? []
   const openToken =
-    openTokenIndex != null && !isTokenDisabled(openTokenIndex)
+    !disabled && openTokenIndex != null && !isTokenDisabled(openTokenIndex)
       ? tokenList[openTokenIndex]
       : undefined
   const pickerOpen = openTokenIndex != null && openToken !== undefined
@@ -430,8 +452,34 @@ export default function WortartenPicker({
   const sheetTokenRef = useRef(0)
   if (pickerOpen) sheetTokenRef.current = openTokenIndex
 
+  const restoreTokenFocus = useCallback(() => {
+    const anchor = openTokenRef.current
+    if (anchor?.isConnected && !anchor.disabled) {
+      anchor.focus({ preventScroll: true })
+      return
+    }
+
+    const enabledTokens = Array.from(tokenRefs.current.entries()).filter(
+      ([, token]) => token && !token.disabled,
+    )
+    const next = enabledTokens.find(([index]) => index > sheetTokenRef.current) ?? enabledTokens.at(-1)
+    const root = rootRef.current
+    const target = next?.[1] ?? root?.closest<HTMLElement>('[data-audience="player"]') ?? root
+    target?.focus({ preventScroll: true })
+  }, [])
+
+  useLayoutEffect(() => {
+    if (openTokenIndex === null || pickerOpen) return
+    closePicker()
+    if (!prefersSheet && document.activeElement === document.body) {
+      restoreTokenFocus()
+    }
+  }, [closePicker, openTokenIndex, pickerOpen, prefersSheet, restoreTokenFocus])
+
   return (
     <div
+      ref={rootRef}
+      tabIndex={-1}
       className={clsx(
         "mx-auto mb-4 flex w-full flex-col gap-4 px-4",
         isSolo
@@ -458,7 +506,7 @@ export default function WortartenPicker({
       <div className="flex flex-wrap items-start justify-center gap-2">
         {tokenList.map((token, i) => {
           const choice = choices[i] ?? null
-          const isOpen = openTokenIndex === i
+          const isOpen = pickerOpen && openTokenIndex === i
           const isDisabled = isTokenDisabled(i)
 
           return (
@@ -476,11 +524,11 @@ export default function WortartenPicker({
                   }
                 }}
                 data-testid={`${testIdPrefix}wortarten-token-${i}`}
-                onClick={() =>
-                  !disabled &&
-                  !isDisabled &&
+                onClick={() => {
+                  if (disabled || isDisabled) return
                   onChange({ choices, openTokenIndex: isOpen ? null : i })
-                }
+                  if (isOpen && !prefersSheet) restoreTokenFocus()
+                }}
                 disabled={disabled || isDisabled}
                 aria-expanded={isOpen}
                 aria-haspopup="dialog"
@@ -517,7 +565,7 @@ export default function WortartenPicker({
           posSet={posList}
           testIdPrefix={testIdPrefix}
           isSolo={isSolo}
-          anchorRef={openTokenRef}
+          onRestoreFocus={restoreTokenFocus}
           onClose={closePicker}
           onSelect={handleSelectPos}
         />
@@ -530,6 +578,7 @@ export default function WortartenPicker({
             testIdPrefix={testIdPrefix}
             isSolo={isSolo}
             anchorRef={openTokenRef}
+            onRestoreFocus={restoreTokenFocus}
             onClose={closePicker}
             onSelect={handleSelectPos}
           />

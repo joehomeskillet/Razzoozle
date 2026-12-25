@@ -63,6 +63,7 @@ const LowLatencyHealth = () => {
   const [visible, setVisible] = useState(false)
   const panelRef = useRef<HTMLDivElement>(null)
   const triggerRef = useRef<HTMLButtonElement>(null)
+  const statusRef = useRef<HTMLDivElement>(null)
 
   useOnClickOutside({ ref: panelRef, handler: () => setOpen(false) })
   useOnClickOutside({
@@ -84,6 +85,7 @@ const LowLatencyHealth = () => {
 
   useEffect(() => {
     if (!open) return
+    statusRef.current?.focus({ preventScroll: true })
     if (
       typeof document.dispatchEvent === "function" &&
       typeof CustomEvent === "function"
@@ -195,7 +197,9 @@ const LowLatencyHealth = () => {
       {open && (
         <div
           id="low-latency-health-popover"
+          ref={statusRef}
           role="region"
+          tabIndex={-1}
           aria-label={t("manager:lowLatency.title")}
           className="absolute right-0 z-30 mt-2 w-72 max-w-[calc(100vw-1.5rem)] rounded-lg bg-[var(--surface)] p-3 text-sm text-[color:var(--game-fg)] shadow-xl"
         >

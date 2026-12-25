@@ -27,8 +27,6 @@ const hookHarness = vi.hoisted(() => ({
   },
 }))
 
-const mockToastError = vi.hoisted(() => vi.fn())
-const mockToastSuccess = vi.hoisted(() => vi.fn())
 const mockSocketEmit = vi.hoisted(() => vi.fn())
 const mockSetAvatar = vi.hoisted(() => vi.fn())
 
@@ -83,13 +81,6 @@ vi.mock("react-i18next", () => ({
   useTranslation: () => ({
     t: (key: string) => lookupDeGame(key),
   }),
-}))
-
-vi.mock("react-hot-toast", () => ({
-  default: {
-    error: mockToastError,
-    success: mockToastSuccess,
-  },
 }))
 
 vi.mock("@razzoozle/web/features/game/contexts/socket-context", () => ({
@@ -167,7 +158,6 @@ describe("AvatarPicker (AG-03)", () => {
   })
 
   it("replaces uploadHint with the error status message when file exceeds AVATAR_MAX_BYTES", () => {
-    mockToastError.mockClear()
     hookHarness.clear()
     hookHarness.active = true
 
@@ -200,8 +190,6 @@ describe("AvatarPicker (AG-03)", () => {
         },
       } as unknown as ChangeEvent<HTMLInputElement>)
 
-      expect(mockToastError).toHaveBeenCalledWith(deGame.avatar.tooLarge)
-
       const updatedTree = render()
       const errorStatus = findElement(
         updatedTree,
@@ -225,8 +213,6 @@ describe("AvatarPicker (AG-03)", () => {
     ["reports a photo that never fits", [tooLarge], undefined],
   ])("scales a chosen photo to 192 px and %s", async (_name, encoded, sent) => {
     mockSocketEmit.mockClear()
-    mockToastSuccess.mockClear()
-    mockToastError.mockClear()
     hookHarness.clear()
     hookHarness.active = true
 
@@ -260,13 +246,16 @@ describe("AvatarPicker (AG-03)", () => {
       )
       const onChange = fileInput!.props.onChange as (
         e: ChangeEvent<HTMLInputElement>,
-      ) => void
-      onChange({
+      ) => Promise<void>
+      await onChange({
         target: { files: [{ size: 3_000_000 } as File], value: "photo.jpg" },
       } as unknown as ChangeEvent<HTMLInputElement>)
-      await vi.waitFor(() =>
-        expect(sent ? mockToastSuccess : mockToastError).toHaveBeenCalled(),
+      hookHarness.reset()
+      const status = findElement(
+        AvatarPicker(),
+        (el) => el.type === "p" && el.props.role === (sent ? "status" : "alert"),
       )
+      expect(status?.props.children).toBe(sent ? deGame.avatar.uploaded : deGame.avatar.uploadFailed)
 
       expect([canvas.width, canvas.height]).toEqual([192, 144])
       expect(context.drawImage).toHaveBeenCalledWith(expect.anything(), 0, 0, 192, 144)
@@ -281,7 +270,6 @@ describe("AvatarPicker (AG-03)", () => {
         })
       } else {
         expect(mockSocketEmit).not.toHaveBeenCalled()
-        expect(mockToastSuccess).not.toHaveBeenCalled()
       }
       expect(revokeObjectURL).toHaveBeenCalledWith("blob:photo")
     } finally {

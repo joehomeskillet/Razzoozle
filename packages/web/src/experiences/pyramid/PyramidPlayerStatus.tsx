@@ -195,11 +195,11 @@ export function PyramidPlayerStatus({
   return (
     <div
       data-testid="pyramid-player-status"
-      role="status"
-      aria-live="polite"
       className="mb-2 flex flex-wrap items-center gap-x-2.5 gap-y-1"
     >
-      <span className="sr-only">{srSummary}</span>
+      <span className="sr-only" role="status" aria-live="polite">
+        {srSummary} {scoreLabel}. {answeredAria}.
+      </span>
 
       {displayTeamName && (
         <span className="flex min-w-0 shrink items-center gap-1.5">

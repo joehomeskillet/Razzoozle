@@ -60,4 +60,10 @@ describe("SliderInput Characterization & Parity Tests", () => {
     const html = renderToStaticMarkup(<SliderInput {...defaultProps} disabled={true} />)
     expect(html).toContain("disabled")
   })
+
+  it("omits aria-live from the visual value display so native range input is not duplicated", () => {
+    const html = renderToStaticMarkup(<SliderInput {...defaultProps} />)
+    expect(html).toContain('data-testid="slider-value-display"')
+    expect(html).not.toContain('aria-live="polite"')
+  })
 })

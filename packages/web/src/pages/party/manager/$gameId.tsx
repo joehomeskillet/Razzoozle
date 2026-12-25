@@ -17,7 +17,7 @@ import {
   isKeyOf,
 } from "@razzoozle/web/features/game/utils/constants"
 import { createFileRoute, useNavigate, useParams } from "@tanstack/react-router"
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useRef, useState, type MouseEvent } from "react"
 import toast from "react-hot-toast"
 import { useTranslation } from "react-i18next"
 
@@ -100,6 +100,8 @@ const ManagerGamePage = () => {
   const { t } = useTranslation()
   const [confirmExit, setConfirmExit] = useState(false)
   const exitOpenerRef = useRef<HTMLElement | null>(null)
+  const exitButtonRef = useRef<HTMLButtonElement>(null)
+  const startButtonRef = useRef<HTMLButtonElement | null>(null)
   // Set once the host ends the game, so the server's GAME.RESET echo of our own
   // MANAGER.LEAVE is not reported as an error while the route is still leaving.
   const hasLeftRef = useRef(false)
@@ -149,7 +151,18 @@ const ManagerGamePage = () => {
     }
   }
 
-  const handleSkip = () => {
+  const restoreManagerFocus = (opener: HTMLElement | null) => {
+    const target = opener?.isConnected &&
+      opener !== document.body &&
+      opener !== document.documentElement &&
+      !opener.matches(":disabled") &&
+      opener.getClientRects().length > 0
+      ? opener
+      : exitButtonRef.current
+    target?.focus({ preventScroll: true })
+  }
+
+  const handleSkip = (event: MouseEvent<HTMLButtonElement>) => {
     if (!status) {
       return
     }
@@ -165,6 +178,7 @@ const ManagerGamePage = () => {
     }
 
     if (isKeyOf(MANAGER_SKIP_EVENTS, status.name)) {
+      if (status.name === STATUS.SHOW_ROOM) startButtonRef.current = event.currentTarget
       socket.emit(MANAGER_SKIP_EVENTS[status.name], { gameId })
     }
   }
@@ -252,6 +266,7 @@ const ManagerGamePage = () => {
           experienceTransition?.mode === "flowerBattle" && !terminalView
         }
         onNext={handleSkip}
+        exitButtonRef={exitButtonRef}
         // Exit (LogOut) button opens the confirm dialog instead of leaving
         // immediately; performExit runs after the host confirms.
         onBack={(event) => {
@@ -280,9 +295,6 @@ const ManagerGamePage = () => {
         manager
       >
         <AutoAdvanceCountdown key={status.name} ms={autoAdvanceMs} />
-        {/* E-11rev/E-12rev soft start gates (experience modes, WP #879). */}
-        <ExperienceStartWarning gameId={gameId} />
-        
         {/* WP #1357: SHOW_ROUND_RECAP is a manager-only interstitial that must render
             CurrentComponent (recap page) even when experienceTransition exists. */}
         {status?.name === STATUS.SHOW_ROUND_RECAP ? (
@@ -297,68 +309,70 @@ const ManagerGamePage = () => {
             />
           )
         )}
-
-        <AlertDialog.Root
-          open={exitOpen}
-          onOpenChange={handleExitDialogChange}
-        >
-          <AlertDialog.Portal>
-            <AlertDialog.Overlay className="data-[state=open]:animate-overlay-in data-[state=closed]:animate-overlay-out data-[state=closed]:pointer-events-none! fixed inset-0 z-50 bg-black/40" />
-            <AlertDialog.Content
-              onOpenAutoFocus={() => {
-                if (
-                  !exitOpenerRef.current &&
-                  document.activeElement instanceof HTMLElement
-                ) {
-                  exitOpenerRef.current = document.activeElement
-                }
-              }}
-              onCloseAutoFocus={(event) => {
-                event.preventDefault()
-                const opener = exitOpenerRef.current
-                exitOpenerRef.current = null
-                if (
-                  opener?.isConnected &&
-                  opener !== document.body &&
-                  opener !== document.documentElement &&
-                  !(opener as { disabled?: boolean }).disabled
-                ) {
-                  opener.focus({ preventScroll: true })
-                }
-              }}
-              className="data-[state=open]:animate-dialog-in data-[state=closed]:animate-dialog-out data-[state=closed]:pointer-events-none! dialog-center fixed z-50 w-[min(90vw,28rem)] rounded-[var(--radius-theme)] bg-white p-6 shadow-xl"
-            >
-              <AlertDialog.Title className="text-xl font-bold text-gray-900">
-                {t("manager:exit.title", {
-                  defaultValue: "Spiel wirklich beenden?",
-                })}
-              </AlertDialog.Title>
-              <AlertDialog.Description className="mt-2 text-base text-gray-600">
-                {t("manager:exit.description", {
-                  defaultValue:
-                    "Alle Spieler werden benachrichtigt und das Spiel wird beendet.",
-                })}
-              </AlertDialog.Description>
-              <div className="mt-6 flex justify-end gap-3">
-                <AlertDialog.Cancel className="focus-visible:ring-primary/60 min-h-11 rounded-[var(--radius-theme)] px-4 py-2 text-base font-semibold text-gray-700 hover:bg-gray-100 focus-visible:ring-2 focus-visible:outline-none">
-                  {t("common:cancel", { defaultValue: "Abbrechen" })}
-                </AlertDialog.Cancel>
-                <AlertDialog.Action
-                  // The button keeps the focus during the fade-out: Enter must
-                  // not end the game after Escape.
-                  disabled={!exitOpen}
-                  onClick={() => {
-                    if (exitOpen) performExit()
-                  }}
-                  className="focus-visible:ring-primary/60 min-h-11 rounded-[var(--radius-theme)] bg-red-600 px-4 py-2 text-base font-semibold text-white hover:bg-red-700 focus-visible:ring-2 focus-visible:outline-none"
-                >
-                  {t("manager:exit.confirm", { defaultValue: "Beenden" })}
-                </AlertDialog.Action>
-              </div>
-            </AlertDialog.Content>
-          </AlertDialog.Portal>
-        </AlertDialog.Root>
       </GameWrapper>
+
+      {/* E-11rev/E-12rev soft start gates (experience modes, WP #879). */}
+      <ExperienceStartWarning
+        gameId={gameId}
+        onCloseAutoFocus={(event) => {
+          event.preventDefault()
+          restoreManagerFocus(startButtonRef.current)
+          startButtonRef.current = null
+        }}
+      />
+
+      <AlertDialog.Root
+        open={exitOpen}
+        onOpenChange={handleExitDialogChange}
+      >
+        <AlertDialog.Portal>
+          <AlertDialog.Overlay className="data-[state=open]:animate-overlay-in data-[state=closed]:animate-overlay-out data-[state=closed]:pointer-events-none! fixed inset-0 z-50 bg-black/40" />
+          <AlertDialog.Content
+            onOpenAutoFocus={() => {
+              if (
+                !exitOpenerRef.current &&
+                document.activeElement instanceof HTMLElement
+              ) {
+                exitOpenerRef.current = document.activeElement
+              }
+            }}
+            onCloseAutoFocus={(event) => {
+              event.preventDefault()
+              restoreManagerFocus(exitOpenerRef.current)
+              exitOpenerRef.current = null
+            }}
+            className="data-[state=open]:animate-dialog-in data-[state=closed]:animate-dialog-out data-[state=closed]:pointer-events-none! dialog-center fixed z-50 w-[min(90vw,28rem)] rounded-[var(--radius-theme)] bg-white p-6 shadow-xl"
+          >
+            <AlertDialog.Title className="text-xl font-bold text-gray-900">
+              {t("manager:exit.title", {
+                defaultValue: "Spiel wirklich beenden?",
+              })}
+            </AlertDialog.Title>
+            <AlertDialog.Description className="mt-2 text-base text-gray-600">
+              {t("manager:exit.description", {
+                defaultValue:
+                  "Alle Spieler werden benachrichtigt und das Spiel wird beendet.",
+              })}
+            </AlertDialog.Description>
+            <div className="mt-6 flex justify-end gap-3">
+              <AlertDialog.Cancel className="focus-visible:ring-primary/60 min-h-11 rounded-[var(--radius-theme)] px-4 py-2 text-base font-semibold text-gray-700 hover:bg-gray-100 focus-visible:ring-2 focus-visible:outline-none">
+                {t("common:cancel", { defaultValue: "Abbrechen" })}
+              </AlertDialog.Cancel>
+              <AlertDialog.Action
+                // The button keeps the focus during the fade-out: Enter must
+                // not end the game after Escape.
+                disabled={!exitOpen}
+                onClick={() => {
+                  if (exitOpen) performExit()
+                }}
+                className="focus-visible:ring-primary/60 min-h-11 rounded-[var(--radius-theme)] bg-red-600 px-4 py-2 text-base font-semibold text-white hover:bg-red-700 focus-visible:ring-2 focus-visible:outline-none"
+              >
+                {t("manager:exit.confirm", { defaultValue: "Beenden" })}
+              </AlertDialog.Action>
+            </div>
+          </AlertDialog.Content>
+        </AlertDialog.Portal>
+      </AlertDialog.Root>
     </div>
   )
 }

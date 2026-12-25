@@ -30,6 +30,7 @@ import {
   type MouseEvent,
   type PropsWithChildren,
   type ReactNode,
+  type RefObject,
   useEffect,
   useState,
   useRef,
@@ -56,8 +57,9 @@ type Props = PropsWithChildren & {
    * replaces it; classic/join/waiting keep the default top bar.
    */
   hidePlayerTopbar?: boolean
-  onNext?: () => void
+  onNext?: (event: MouseEvent<HTMLButtonElement>) => void
   onBack?: (event?: MouseEvent<HTMLButtonElement>) => void
+  exitButtonRef?: RefObject<HTMLButtonElement | null>
   /** Extra phase action, rendered next to the exit button. */
   toolbarAction?: ReactNode
   manager?: boolean
@@ -91,6 +93,7 @@ const GameWrapper = ({
   hidePlayerTopbar = false,
   onNext,
   onBack,
+  exitButtonRef,
   toolbarAction,
   manager,
   controls = true,
@@ -186,7 +189,7 @@ const GameWrapper = ({
       questionStates.current >= questionStates.total,
   )
 
-  const handleNext = () => {
+  const handleNext = (event: MouseEvent<HTMLButtonElement>) => {
     setIsDisabled(true)
     // Arm a timeout: if no new status arrives within ~5s, re-enable the button
     // so the host can retry instead of being permanently stuck. Clear the
@@ -195,7 +198,7 @@ const GameWrapper = ({
       setIsDisabled(false)
       timeoutRef.current = null
     }, 5000)
-    onNext?.()
+    onNext?.(event)
   }
 
   const audience = audienceFromWrapperProps(manager, controls)
@@ -487,6 +490,8 @@ const GameWrapper = ({
                     {toolbarAction}
                     {onBack && (
                       <Button
+                        ref={exitButtonRef}
+                        aria-label={t("common:exit")}
                         variant="secondary"
                         size="sm"
                         className="min-h-11"
@@ -560,6 +565,8 @@ const GameWrapper = ({
                       )}
                     {onBack && (
                       <Button
+                        ref={exitButtonRef}
+                        aria-label={t("common:exit")}
                         variant="secondary"
                         size="sm"
                         className="min-h-11"
@@ -696,6 +703,8 @@ const GameWrapper = ({
                     {toolbarAction}
                     {onBack && (
                       <Button
+                        ref={exitButtonRef}
+                        aria-label={t("common:exit")}
                         variant="secondary"
                         size="sm"
                         className="min-h-11"

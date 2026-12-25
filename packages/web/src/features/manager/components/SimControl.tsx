@@ -123,6 +123,12 @@ const SimControl = () => {
         <div
           id="sim-control-popover"
           role="dialog"
+          tabIndex={-1}
+          onClick={(event) => {
+            if (document.activeElement === document.body) {
+              event.currentTarget.focus({ preventScroll: true })
+            }
+          }}
           aria-label={t("manager:sim.button")}
           className="absolute right-0 z-30 mt-2 animate-menu-in w-72 max-w-[calc(100vw-1.5rem)] rounded-lg bg-[var(--surface)] p-3 text-left text-[var(--ink)] shadow-[var(--shadow-flat)]"
         >

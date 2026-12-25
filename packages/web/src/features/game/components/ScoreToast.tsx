@@ -44,10 +44,15 @@ const ScoreToast = ({ correct, points, visible }: Props) => {
 
   return createPortal(
     <AnimatePresence>
+      {/* Keep the live region mounted so each result updates its text once.
+          The animated card is hidden from AT, including the point count-up. */}
+      <span key="announcement" className="sr-only" role="status" aria-live="polite">
+        {visible && (correct ? `${t("game:correct")} +${points}` : t("game:wrong"))}
+      </span>
       {visible && (
         <motion.div
-          role="status"
-          aria-live="polite"
+          key="card"
+          aria-hidden="true"
           initial={reduced ? { opacity: 0 } : { opacity: 0, y: -64, scale: 0.9 }}
           animate={reduced ? { opacity: 1 } : { opacity: 1, y: 0, scale: 1 }}
           exit={reduced ? { opacity: 0 } : { opacity: 0, y: -32 }}
@@ -55,13 +60,6 @@ const ScoreToast = ({ correct, points, visible }: Props) => {
           className="pointer-events-none fixed left-1/2 z-[60] -translate-x-1/2"
           style={{ top: "max(1.5rem, env(safe-area-inset-top))" }}
         >
-          {/* Single static announcement for the live region: read once with the
-              final value. The ticking count-up below is aria-hidden so screen
-              readers do not announce every intermediate spring frame. */}
-          <span className="sr-only">
-            {correct ? `${t("game:correct")} +${points}` : t("game:wrong")}
-          </span>
-
           <div
             className={rewardCardClass("toast")}
             style={{ borderLeft: `4px solid ${accent}` }}

@@ -38,6 +38,7 @@ const DisplayStatusCard = () => {
   const [now, setNow] = useState(() => Math.floor(Date.now() / 1000))
   const panelRef = useRef<HTMLDivElement>(null)
   const triggerRef = useRef<HTMLButtonElement>(null)
+  const statusRef = useRef<HTMLDivElement>(null)
 
   useOnClickOutside({ ref: panelRef, handler: () => setOpen(false) })
   useOnClickOutside({
@@ -59,6 +60,7 @@ const DisplayStatusCard = () => {
 
   useEffect(() => {
     if (!open) return
+    statusRef.current?.focus({ preventScroll: true })
     if (
       typeof document.dispatchEvent === "function" &&
       typeof CustomEvent === "function"
@@ -146,7 +148,9 @@ const DisplayStatusCard = () => {
       {open && (
         <div
           id="display-status-popover"
+          ref={statusRef}
           role="region"
+          tabIndex={-1}
           aria-label={t("manager:display.status.title")}
           className="absolute right-0 z-30 mt-2 w-72 max-w-[calc(100vw-1.5rem)] rounded-lg bg-[var(--surface)] p-3 text-left text-[var(--ink-muted)] shadow-xl"
         >
