@@ -43,7 +43,7 @@ Components must read the CSS var — **never the literal**.
 **RUNTIME-themeable vs STATIC.** Two classes of token exist:
 
 - **RUNTIME-themeable (manager-tunable, applied by `applyTheme`):** brand primary / secondary / text / **accent**, answer fills + answer text, `--radius-theme`, `--bg-scrim`, teams, tiers, state, rank, `--timer-urgent`, streak, `--surface-muted`, footer. Defaults live in `packages/common` (`types/theme.ts` + `validators/theme.ts`); `apply.ts` writes the served theme over the `:root` defaults at runtime.
-- **STATIC — `:root`-only, NOT manager-tunable:** `--surface`, `--border-hairline`, `--shadow-flat`, `--color-field-cream`, `--color-field-ink`, `--accent-contrast-text`, `--game-fg`. These have **no theme field**; they are fixed in `index.css` (`--game-fg` is set by the shell — see §3 *Brand / Fields* + §1). Tagged **STATIC** in the tables below.
+- **STATIC — `:root`-only, NOT manager-tunable:** `--surface`, `--border-hairline`, `--shadow-flat`, `--color-field-cream`, `--color-field-ink`, `--game-fg`. These have **no theme field**; they are fixed in `index.css` (`--game-fg` is set by the shell — see §3 *Brand / Fields* + §1). Tagged **STATIC** in the tables below.
 
 ### Brand / Fields
 
@@ -65,7 +65,7 @@ Components must read the CSS var — **never the literal**.
 | `--shadow-flat` | (recipe) | **STATIC (`:root`-only).** Single shadow rung — a recipe, **not** a ladder of elevations. |
 | `--radius-theme` | `16px` | **RUNTIME-themeable.** Standard corner radius. (Radius *utilities* across buttons/inputs are inconsistent — catalog-only, not mass-rewritten this pass; see §7.) |
 | `--bg-scrim` | `0` (in flat) | **RUNTIME-themeable.** Keep at 0; legacy scrim murks cream. |
-| `--accent-contrast-text` | `#0E1120` | **STATIC (`:root`-only).** Ink text on accent fills. |
+| `--accent-contrast-text` | `:root` default `#0E1120` | **Derived, no theme field.** Text on accent fills. `applyTheme` keeps the ink while it reaches 4.5:1 on the applied accent; otherwise it sets white, or black where white fails too. |
 
 ### Toast / overlay cards
 

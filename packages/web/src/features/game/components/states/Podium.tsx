@@ -427,7 +427,7 @@ const SingleWinner = ({
       </div>
 
       <div className="flex flex-col items-center gap-2 rounded-lg bg-[var(--color-accent)] px-6 py-4 text-center text-[var(--accent-contrast-text)] shadow-lg">
-        <p className="text-sm font-semibold opacity-90">
+        <p className="text-sm font-semibold">
           {t("game:podium.points")}
         </p>
         <p className="text-5xl font-bold tabular-nums">

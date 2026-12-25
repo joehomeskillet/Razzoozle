@@ -11,12 +11,13 @@ import tailwindcss from "@tailwindcss/vite"
 import type { ReactElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { build } from "vite"
-import { beforeAll, describe, expect, it, vi } from "vitest"
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest"
 
 import { DEFAULT_THEME } from "@razzoozle/common/types/theme"
 import { DeepSeaFinalResults } from "@razzoozle/web/features/game/components/display/DeepSeaFinalResults"
 import { DeepSeaPlayerStatus } from "@razzoozle/web/features/game/components/player/DeepSeaPlayerStatus"
 import Podium from "@razzoozle/web/features/game/components/states/Podium"
+import { applyTheme } from "@razzoozle/web/features/theme/apply"
 
 import { pixiContrastRatio } from "../_core/presenter-hud"
 import { DeepSeaPresenterHud } from "../deep-sea/DeepSeaPresenterHud"
@@ -150,6 +151,7 @@ function effectiveColor(
   ) {
     value = tokens.get(match[1]!) ?? "undefined token"
   }
+  if (value === "black") return 0
   const hex = /^#([\da-f]{3}|[\da-f]{6})$/i.exec(value)?.[1]
   if (!hex) throw new Error(`${prop} of "${classNames}" is ${value}`)
   return parseInt(hex.length === 3 ? hex.replace(/./g, "$&$&") : hex, 16)
@@ -332,11 +334,52 @@ describe("stage color classes in the built CSS", () => {
   })
 })
 
+/** The variables on <html> after the app applied these accents in turn. */
+function themeTokens(...accents: string[]): Record<string, string> {
+  const tokens: Record<string, string> = {}
+  vi.stubGlobal("document", {
+    documentElement: {
+      dataset: {},
+      style: {
+        setProperty: (name: string, value: string) => {
+          tokens[name] = value
+        },
+        removeProperty: (name: string) => {
+          delete tokens[name]
+        },
+      },
+    },
+    getElementById: () => null,
+  })
+  for (const accentColor of accents) {
+    applyTheme({ ...DEFAULT_THEME, accentColor })
+  }
+  return tokens
+}
+
 describe("podium points on the accent block", () => {
-  it.each([
-    ["three winners", [2103, 1850, 1732]],
-    ["a single winner", [2103]],
-  ])("are readable with the default theme for %s", (_name, scores) => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  it("go back to the ink of the stylesheet after a dark accent", () => {
+    expect(themeTokens("#0E1120")).toHaveProperty("--accent-contrast-text")
+    expect(themeTokens("#0E1120", DEFAULT_THEME.accentColor)).not.toHaveProperty(
+      "--accent-contrast-text",
+    )
+  })
+
+  it.each(
+    [
+      ["default", DEFAULT_THEME.accentColor],
+      ["white", "#ffffff"],
+      ["ink", "#0E1120"],
+      ["violet", "#7c3aed"],
+      // Neither ink nor white reaches 4.5:1 here.
+      ["indigo", "#6366f1"],
+    ].flatMap(([accent, color]) => [
+      [accent!, "three winners", color!, [2103, 1850, 1732]] as const,
+      [accent!, "a single winner", color!, [2103]] as const,
+    ]),
+  )("are readable on the %s accent for %s", (_accent, _name, color, scores) => {
     const html = markupOf(
       <Podium
         data={{
@@ -357,7 +400,7 @@ describe("podium points on the accent block", () => {
       .slice(1)
     expect(blocks).toHaveLength(scores.length)
 
-    const theme = { "--color-accent": DEFAULT_THEME.accentColor }
+    const theme = themeTokens(color)
     for (const block of blocks) {
       const surface = /class="([^"]*)"/.exec(block)![1]!
       const texts = [
@@ -367,6 +410,7 @@ describe("podium points on the accent block", () => {
       ]
       expect(texts).toHaveLength(2)
       for (const [, text] of texts) {
+        expect(text).not.toMatch(/(^|\s)opacity-/)
         expect(
           pixiContrastRatio(
             // Text without its own color inherits the one of the block.
