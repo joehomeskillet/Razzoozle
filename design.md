@@ -8,8 +8,8 @@
 
 Flat **"cream"** design. Two-field system:
 
-- **Cream (front-of-house)** — `--color-field-cream: #F4F1EA`. Landing, lobby, player phone, trophies, join/auth.
-- **Ink (stage)** — `--color-field-ink: #0E1120`. Stage token for shared result `/r/:id`. **NOTE (ground truth):** manager / display / podium / recap are now **CREAM-converted** — `GameWrapper` forces ink `--game-fg` (`#0E1120`, `GameWrapper.tsx:229`) and a fixed `h-dvh overflow-hidden` frame for **both player and manager** (`GameWrapper.tsx:222-224`; the legacy `.cream-field` underlay was removed from `GameWrapper`, while `.cream-field { background: transparent }` stays in `index.css:541-543` for display/submission pages). The older "manager/kiosk stays dark, `--game-fg` = white" model is **superseded**.
+- **Cream (front-of-house)** — `--color-field-cream: #F4F1EA`. Landing, lobby, player phone, trophies, join/auth, shared result `/r/:id`.
+- **Ink (stage)** — `--color-field-ink: #0E1120`. Text color on cream; no longer the field of the shared result `/r/:id`. **NOTE (ground truth):** manager / display / podium / recap are now **CREAM-converted** — `GameWrapper` forces ink `--game-fg` (`#0E1120`, `GameWrapper.tsx:229`) and a fixed `h-dvh overflow-hidden` frame for **both player and manager** (`GameWrapper.tsx:222-224`; the legacy `.cream-field` underlay was removed from `GameWrapper`, while `.cream-field { background: transparent }` stays in `index.css:541-543` for display/submission pages). The older "manager/kiosk stays dark, `--game-fg` = white" model is **superseded**.
 
 Identity comes from the **violet brand**, the **"Zig" logo motif**, and **motion** — NOT from glass/blur. The app is **flat only**; the glass/liquid-glass theme system was **fully removed** (2026-07-17, deep-removal — see §6). Do not reintroduce it.
 

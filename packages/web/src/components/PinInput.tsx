@@ -180,7 +180,7 @@ const PinInput = ({
   }
 
   return (
-    <div className={clsx("flex gap-2", className)} data-testid={dataTestId}>
+    <div className={clsx("flex gap-1", className)} data-testid={dataTestId}>
       {digits.map((digit, i) => (
         <input
           data-testid={dataTestId ? `${dataTestId}-digit-${i}` : undefined}
@@ -213,7 +213,7 @@ const PinInput = ({
           onKeyDown={handleKeyDown(i)}
           onPaste={handlePaste}
           className={clsx(
-            "focus:border-[var(--color-primary)] focus-visible:border-[var(--color-primary)] focus-visible:ring-2 focus-visible:ring-[var(--color-primary)]/40 min-h-11 w-10 min-w-0 flex-1 rounded-lg border-2 p-2 text-center text-lg font-semibold outline-none focus-visible:outline-none",
+            "focus:border-[var(--color-primary)] focus-visible:border-[var(--color-primary)] focus-visible:ring-2 focus-visible:ring-[var(--color-primary)]/40 min-h-11 w-11 min-w-0 flex-1 rounded-lg border-2 p-2 text-center text-lg font-semibold tabular-nums slashed-zero outline-none focus-visible:outline-none",
             allSelected && digit
               ? "border-primary bg-accent-tint"
               : "border-[var(--border-hairline)]",

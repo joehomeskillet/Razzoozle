@@ -110,7 +110,7 @@ const Room = () => {
   useEffect(() => clearJoinTimeout, [clearJoinTimeout])
 
   return (
-    <Card>
+    <Card className="p-4">
       <h2 className="mb-3 text-xl font-bold text-[color:var(--color-field-ink)]">
         {t("game:pinLabel")}
       </h2>
