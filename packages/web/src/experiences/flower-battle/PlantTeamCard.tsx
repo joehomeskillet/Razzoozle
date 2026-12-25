@@ -51,9 +51,8 @@ interface EffectIconMeta {
 /**
  * Icon + zugaenglicher Name je Effekt — je Effekt konstant. Bewusst ohne
  * Farbcodierung: spiegelt die neutrale Statusdarstellung, die
- * FlowerPowerupStatusIcons und die Presenter-`powerupLegend` fuer dieselben
- * Effekte bereits verwenden (Unterscheidung per Icon + Name, nicht per
- * Farbe).
+ * FlowerPowerupStatusIcons fuer dieselben Effekte bereits verwendet
+ * (Unterscheidung per Icon + Name, nicht per Farbe).
  */
 const EFFECT_ICON_META: Record<FlowerBattleActiveEffect, EffectIconMeta> = {
   umbrella_shield: {

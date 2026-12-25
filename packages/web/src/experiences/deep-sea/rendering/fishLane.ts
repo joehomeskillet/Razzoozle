@@ -15,16 +15,22 @@ export function laneSeed(playerId: string): number {
 /** Allow room above the first fish for its label, the standings and the host toolbar. */
 export const LANE_BAND_MIN = 0.26
 export const LANE_BAND_MAX = 0.82
-/** A display has no toolbar and puts the name beside the fish: 25 lanes hold one each. */
-export const DISPLAY_LANE_BAND_MIN = 0.14
+/**
+ * A display has no toolbar and puts the name beside the fish. Its lanes keep
+ * this distance (logical px) to the standings and the timer, for half a fish
+ * and its sway. At 16:9 that leaves 25 lanes the height of a name.
+ */
+export const DISPLAY_LANE_CLEARANCE = 22
+/** Timer and counters at the bottom of a display, in CSS px at a 16px root font. */
+export const DISPLAY_BOTTOM_HUD = 70
 
 /** Stable lanes until the roster changes. Stagger the crowded starting line only. */
-export function fishLanes(ids: Set<string>, bandMin = LANE_BAND_MIN) {
+export function fishLanes(ids: Set<string>, bandMin = LANE_BAND_MIN, bandMax = LANE_BAND_MAX) {
   const columns = Math.min(3, Math.ceil(ids.size / 8))
   return new Map([...ids].sort().map((id, index) => {
     const y = ids.size === 1
       ? 0.5
-      : bandMin + (index / (ids.size - 1)) * (LANE_BAND_MAX - bandMin)
+      : bandMin + (index / (ids.size - 1)) * (bandMax - bandMin)
     return [id, { y, startOffset: (index % columns) * 240 }]
   }))
 }

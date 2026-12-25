@@ -52,6 +52,7 @@ test.beforeAll(async () => {
             import { Application } from "pixi.js"
             import GameWrapper from "@razzoozle/web/features/game/components/GameWrapper"
             import { ExperienceDisplay } from "@razzoozle/web/features/game/components/display/ExperienceDisplay"
+            import { useDisplayTypeScale } from "@razzoozle/web/features/game/hooks/useDisplayTypeScale"
             import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
             import i18n, { loadRouteTranslations } from "@razzoozle/web/i18n"
 
@@ -59,6 +60,10 @@ test.beforeAll(async () => {
             Application.prototype.init = function (options) {
               window.pixiApp = this
               return init.call(this, options)
+            }
+            const DisplayLayout = ({ children }) => {
+              useDisplayTypeScale()
+              return h("div", { className: "display-kiosk cream-field relative h-dvh w-dvw overflow-hidden" }, children)
             }
             let root
             // The same props as pages/display/play.tsx and pages/party/manager/$gameId.tsx.
@@ -70,7 +75,7 @@ test.beforeAll(async () => {
               const content = h(ExperienceDisplay, { data })
               const props = { statusName: "SELECT_ANSWER", manager: true, contentTransitionKey: data.mode }
               root.render(beamer
-                ? h("div", { className: "display-kiosk cream-field relative h-dvh w-dvw overflow-hidden" },
+                ? h(DisplayLayout, null,
                     h("div", { className: "display-stage h-full w-full" },
                       h(GameWrapper, { ...props, presenterLayout: "experience-immersive", managerKioskFullBleed: true, controls: false }, content)))
                 : h("div", { className: "flex h-dvh w-full" },
@@ -176,8 +181,8 @@ type SceneText = {
   left: number, right: number, top: number, bottom: number
 }
 
-/** Every text and fish on screen in CSS px; a number of the standings counts as one text. */
-function readScene(page: Page): Promise<{ texts: SceneText[], fish: SceneText[], hud: SceneText[] }> {
+/** Every text and fish on screen in CSS px; a number of the standings counts as one text. `dom` is the HTML at the bottom of the race. */
+function readScene(page: Page): Promise<{ texts: SceneText[], fish: SceneText[], hud: SceneText[], dom: SceneText[] }> {
   return page.evaluate(() => {
     type Node = {
       label: string, text?: string, visible: boolean, children: Node[], resolution: number
@@ -208,13 +213,18 @@ function readScene(page: Page): Promise<{ texts: SceneText[], fish: SceneText[],
       else node.children.forEach(visit)
     }
     visit(stage)
-    return { texts, fish, hud }
+    const dom = [...document.querySelectorAll('[data-testid="deep-sea-bottom-hud"] > * > *')].map(element => {
+      const { left, right, top, bottom } = element.getBoundingClientRect()
+      return { label: element.getAttribute("data-testid") ?? "", text: "", fontSize: 0, resolution: 1, left, right, top, bottom }
+    })
+    return { texts, fish, hud, dom }
   })
 }
 
 async function shoot(page: Page, name: string) {
   const dir = process.env.STAGE_SHOTS_DIR
-  if (dir) await page.screenshot({ path: join(dir, `${name}-${page.viewportSize()!.width}.png`) })
+  const { width, height } = page.viewportSize()!
+  if (dir) await page.screenshot({ path: join(dir, `${name}-${width}x${height}.png`) })
 }
 
 const crossing = (a: SceneText, b: SceneText) =>
@@ -225,14 +235,17 @@ const hudNames = (texts: SceneText[]) => texts.filter(t => t.label.startsWith("h
 
 async function expectReadable(page: Page) {
   const { width, height } = page.viewportSize()!
-  const { texts, fish, hud } = await readScene(page)
+  const { texts, fish, hud, dom } = await readScene(page)
+  const names = texts.filter(t => t.label === "fishNameLabel")
   expect(texts.length).toBeGreaterThan(3)
   expect(texts.filter(t => t.fontSize < 0.022 * height)).toEqual([])
   expect(texts.filter(t => t.left < 0 || t.top < 0 || t.right > width || t.bottom > height)).toEqual([])
   // Drawn at the size shown, not stretched.
   expect(texts.filter(t => t.resolution < 1)).toEqual([])
   expect(texts.flatMap((a, i) => texts.slice(i + 1).filter(b => crossing(a, b)).map(b => [a, b]))).toEqual([])
-  expect([...texts, ...hud].flatMap(a => fish.filter(b => crossing(a, b)).map(b => [a, b]))).toEqual([])
+  expect([...texts, ...hud, ...dom].flatMap(a => fish.filter(b => crossing(a, b)).map(b => [a, b]))).toEqual([])
+  expect([...hud, ...dom].flatMap(a => names.filter(b => crossing(a, b)).map(b => [a, b]))).toEqual([])
+  expect(fish.filter(f => f.top < 0 || f.bottom > height)).toEqual([])
   return texts
 }
 
@@ -249,7 +262,17 @@ const scenes = {
   "garden-long": garden([LONG, LONG + "1", "Mia", "blue"]),
 }
 
-for (const size of [...sizes, { width: 1600, height: 1200 }, { width: 1024, height: 768 }]) {
+/** 4:3 and 16:10 cut the sides off, a window without full screen and 21:9 the top and bottom. */
+const ratios = [
+  { width: 1600, height: 1200 },
+  { width: 1024, height: 768 },
+  { width: 1280, height: 800 },
+  { width: 1920, height: 950 },
+  { width: 1366, height: 657 },
+  { width: 2560, height: 1080 },
+]
+
+for (const size of [...sizes, ...ratios]) {
   test(`a display shows large, separate names at ${size.width}x${size.height}`, async ({ page }) => {
     test.setTimeout(240_000)
     await page.setViewportSize(size)
@@ -295,6 +318,24 @@ test("40 fish leave out names instead of stacking them", async ({ page }) => {
   }
 })
 
+for (const size of [sizes[2], ...ratios]) {
+  test(`names behind their fish stay apart at ${size.width}x${size.height}`, async ({ page }) => {
+    test.setTimeout(120_000)
+    await page.setViewportSize(size)
+    for (const count of [25, 34, 40]) {
+      // Half of them at the finish, the rest 350 to 550px behind.
+      const progress = (i: number) => i % 2 === 0 ? 1 : 1 - (350 + (i * 37) % 200) / 17_280
+      await show(page, { ...field(count, progress), phase: "resolution" })
+      await shoot(page, `sea-finish-${count}`)
+      const { texts, hud } = await readScene(page)
+      const shown = texts.filter(t => t.label === "fishNameLabel")
+      expect(shown.map(t => t.text)).toEqual(expect.arrayContaining(names.slice(0, 3)))
+      expect(shown.flatMap((a, i) => shown.slice(i + 1).filter(b => crossing(a, b)).map(b => [a, b]))).toEqual([])
+      expect(shown.filter(t => t.left < 0 || t.right > size.width || crossing(t, hud[0]))).toEqual([])
+    }
+  })
+}
+
 for (const reducedMotion of ["no-preference", "reduce"] as const) {
   test(`names follow the window with motion ${reducedMotion}`, async ({ page }) => {
     test.setTimeout(120_000)
@@ -302,7 +343,7 @@ for (const reducedMotion of ["no-preference", "reduce"] as const) {
     for (const name of ["sea-finish", "pyramid-top", "garden"] as const) {
       await page.setViewportSize(sizes[0])
       await show(page, scenes[name])
-      for (const size of [sizes[3], { width: 1600, height: 1200 }, sizes[1]]) {
+      for (const size of [sizes[3], ratios[0], ratios[5], sizes[1]]) {
         await page.setViewportSize(size)
         await page.waitForTimeout(800)
         await expectReadable(page)

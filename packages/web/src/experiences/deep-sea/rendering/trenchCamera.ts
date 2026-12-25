@@ -137,6 +137,8 @@ export interface TrenchCamera {
   updatePhase(phase: ExperiencePhase): void
   tick(deltaMs: number): void
   getCameraX(): number
+  /** Where the current pan ends. */
+  getTargetX(): number
 }
 
 const normalizePhase = (phase: string): string =>
@@ -183,6 +185,9 @@ export function createTrenchCamera(config: TrenchCameraConfig): TrenchCamera {
     },
     getCameraX(): number {
       return cameraX
+    },
+    getTargetX(): number {
+      return targetX
     },
   }
 }

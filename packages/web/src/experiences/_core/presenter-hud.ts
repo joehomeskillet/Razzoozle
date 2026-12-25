@@ -155,6 +155,8 @@ export class PresenterHud {
   private parentTransform = new Matrix()
   /** Width available to the chip row, in chip units. */
   private rowWidth = 0
+  /** Lines the chips wrap to. */
+  private rows = 0
   private overlayBottom: number
   private display = false
   /** Texture pixels per chip unit; undefined leaves it to the renderer. */
@@ -246,6 +248,17 @@ export class PresenterHud {
   }
 
   /**
+   * Lower edge of the standings in the units of the scene. A display counts the
+   * second name line even while no name needs it, so the edge does not move
+   * with the leaders.
+   */
+  bottom(): number {
+    const chipHeight = CHIP_HEIGHT + (this.display ? NAME_LINE_HEIGHT : 0)
+    const height = Math.max(0, this.rows * (chipHeight + CHIP_GAP) - CHIP_GAP)
+    return this.root.y + height * this.root.scale.y
+  }
+
+  /**
    * Update the HUD display from a list of entries.
    * Diffing is light — if entries are identical, redraw is skipped.
    * Otherwise, clear graphics and redraw chip layout.
@@ -328,6 +341,7 @@ export class PresenterHud {
     }
 
     const entries = this.lastEntries.slice(0, this.config.maxEntries ?? 4)
+    this.rows = 0
     if (entries.length === 0) return
 
     const extra = this.config.sceneName === "deepSea" ? this.lastEntries.length - entries.length : 0
@@ -346,6 +360,7 @@ export class PresenterHud {
       CHIP_WIDTH,
       (available - CHIP_GAP * (columns - 1)) / columns,
     )
+    this.rows = Math.ceil(entries.length / columns)
     // Skip text when no real canvas 2d (node / vitest DOM shim) — pills still draw.
     const withText = canRenderHudText()
     // Rubik's tabular digits all share the advance of its zero.

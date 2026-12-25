@@ -298,6 +298,8 @@ const FISH_LABEL_PILL_MIN_WIDTH = 32
 /** On a display the name stands beside the fish, in its own lane. */
 const DISPLAY_NAME_HEIGHT = 30
 const DISPLAY_NAME_GAP = 10
+/** Their names are shown even where the lanes are narrower than a name. */
+const TOP_RANKS = 3
 
 const half = { w: FISH_BODY_WIDTH / 2, h: FISH_BODY_HEIGHT / 2 }
 
@@ -626,7 +628,7 @@ function buildFishEnsemble(palette: DeepSeaPalette): FishEnsemble {
   return { root, aura, nameLabel, flankStripe, tail, namePill, answeredCheckmark }
 }
 
-export function setFishName(label: Text, name: string): void {
+export function setFishName(label: Text, name: string, onFont?: () => void): void {
   if (label.text === name) return
   label.text = name
   // Pixi caches metrics by font name, including those measured before Rubik loads.
@@ -634,7 +636,9 @@ export function setFishName(label: Text, name: string): void {
   if (typeof document === "undefined" || !document.fonts) return
   document.fonts.load('600 18px "Rubik Variable"', name).then(
     () => {
-      if (!label.destroyed && label.text === name) label.style.fontFamily = FONT_FAMILY
+      if (label.destroyed || label.text !== name) return
+      label.style.fontFamily = FONT_FAMILY
+      onFont?.()
     },
     () => { /* Keep the fallback when offline. */ },
   )
@@ -655,7 +659,7 @@ export interface FishSlot {
   lastAnswered: boolean | undefined
   lastStreakActive: boolean
   lastRank: number
-  /** Display only: a better rank needs the room of this name. */
+  /** Display only: there is no room for this name. */
   nameCrowded?: boolean
 }
 
@@ -756,27 +760,50 @@ function fishNamePillWidth(label: Text): number {
   return (width || label.text.length * label.style.fontSize * FISH_LABEL_CHAR_WIDTH) + FISH_LABEL_PILL_PAD_X * 2
 }
 
-/** Display: the name goes ahead of the fish, or behind it where the screen ends. */
-export function placeFishName(slot: FishSlot, rightEdge: number): void {
-  const parts = ensembleParts.get(slot)
-  if (parts?.nameReach === undefined) return
-  const { nameReach, pillWidth, namePill } = parts
-  const x = slot.reaction.glideX() + nameReach + pillWidth > rightEdge
-    ? -nameReach - ANSWERED_CHECKMARK_SIZE - pillWidth
-    : nameReach
-  namePill.x = x
-  slot.nameLabel.x = x + FISH_LABEL_PILL_PAD_X
-}
-
-/** Display with more fish than lanes for a name: the better rank keeps its name. */
-export function thinOutFishNames(slots: FishSlot[]): void {
-  const shown: { left: number; right: number; y: number }[] = []
-  for (const slot of slots.sort((a, b) => a.lastRank - b.lastRank)) {
-    const left = slot.reaction.targetX() + (ensembleParts.get(slot)?.nameReach ?? 0)
-    const right = left + fishNamePillWidth(slot.nameLabel)
-    slot.nameCrowded = shown.some((other) =>
-      Math.abs(other.y - slot.laneY) < DISPLAY_NAME_HEIGHT && left < other.right && other.left < right)
-    if (showsFishName(slot)) shown.push({ left, right, y: slot.laneY })
+/**
+ * Display: gives every name its side and leaves out those without room. A name
+ * goes ahead of its fish, or behind it where the screen ends or another name
+ * is in the way. The better rank chooses first. Up to TOP_RANKS a name may also
+ * stand behind the name in its way and touch a fish in the lane beside it.
+ */
+export function thinOutFishNames(slots: FishSlot[], leftEdge: number, rightEdge: number): void {
+  type Box = { left: number; right: number; y: number }
+  const crossing = (a: Box, b: Box) =>
+    Math.abs(a.y - b.y) < DISPLAY_NAME_HEIGHT && a.left < b.right && b.left < a.right
+  const entries = slots.flatMap((slot) => {
+    const parts = ensembleParts.get(slot)
+    if (parts?.nameReach === undefined) return []
+    const { nameReach } = parts
+    const x = slot.reaction.targetX()
+    const halfFish = nameReach - DISPLAY_NAME_GAP
+    const fish: Box = { left: x - halfFish, right: x + halfFish, y: slot.laneY }
+    return [{ slot, parts, nameReach, x, fish }]
+  }).sort((a, b) => a.slot.lastRank - b.slot.lastRank)
+  const shown: Box[] = []
+  for (const { slot, parts, nameReach, x, fish } of entries) {
+    const top = slot.lastRank <= TOP_RANKS
+    const width = fishNamePillWidth(slot.nameLabel)
+    const behind = -nameReach - ANSWERED_CHECKMARK_SIZE - width
+    const offsets = [nameReach, behind]
+    if (top) {
+      const inTheWay = shown.filter((other) => Math.abs(other.y - slot.laneY) < DISPLAY_NAME_HEIGHT)
+      offsets.push(Math.min(behind, ...inTheWay.map((other) => other.left - x - DISPLAY_NAME_GAP - width)))
+    }
+    const nameX = offsets.find((offset) => {
+      const name: Box = { left: x + offset, right: x + offset + width, y: slot.laneY }
+      return name.left >= leftEdge && name.right <= rightEdge &&
+        !shown.some((other) => crossing(name, other)) &&
+        (top || !entries.some((other) => other.fish !== fish && crossing(name, other.fish)))
+    })
+    slot.nameCrowded = nameX === undefined
+    // A better rank is drawn on top, so no other fish hides its name.
+    slot.root.zIndex = -slot.lastRank
+    if (nameX !== undefined) {
+      if (showsFishName(slot)) shown.push({ left: x + nameX, right: x + nameX + width, y: slot.laneY })
+      parts.namePill.x = nameX
+      slot.nameLabel.x = nameX + FISH_LABEL_PILL_PAD_X
+    }
+    syncFishTransform(slot)
   }
 }
 

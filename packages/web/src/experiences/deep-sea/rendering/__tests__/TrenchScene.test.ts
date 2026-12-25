@@ -125,6 +125,19 @@ function mittelGroup(scene: { root: Container }): Container {
   ) as Container
 }
 
+/** One rendered frame on a beamer: the standings find their place, then the fish. */
+function renderDisplay(scene: { root: Container }): void {
+  const Canvas = class {
+    closest() {
+      return { querySelectorAll: () => [] }
+    }
+  }
+  vi.stubGlobal("HTMLCanvasElement", Canvas)
+  scene.root.getChildByLabel("presenter-hud", true)!.onRender!({ canvas: new Canvas(), resolution: 1 } as never)
+  vi.unstubAllGlobals()
+  fishLayer(scene).onRender!({} as never)
+}
+
 describe("createTrenchScene", () => {
   it("draws standings above all moving layers and keeps them fixed as the camera pans", () => {
     const { app, tick } = fakeApp()
@@ -451,7 +464,7 @@ describe("createTrenchScene", () => {
       player({ playerId: String(i), rank: i + 1, name: "Alexandrine Wüthrich" }),
     )
     scene.updateSnapshot({ players, background: BACKGROUND })
-    fishLayer(scene).onRender!({} as never)
+    renderDisplay(scene)
     const shown = names()
     expect(shown).toHaveLength(25)
     const ys = shown.map(({ y }) => y).sort((a, b) => a - b)
@@ -467,10 +480,34 @@ describe("createTrenchScene", () => {
         player({ playerId: String(i), rank: i + 1, progress: 0.3, name: "Alexandrine Wüthrich" })),
       background: BACKGROUND,
     })
-    const kept = names().map(({ y }) => y).sort((a, b) => a - b)
-    expect(kept.length).toBeGreaterThan(3)
-    expect(kept.length).toBeLessThan(12)
-    for (const [i, y] of kept.slice(1).entries()) expect(y - kept[i]!).toBeGreaterThanOrEqual(30)
+    renderDisplay(scene)
+    expect(names().length).toBeLessThanOrEqual(12)
+    // At equal progress all names on one side of the fish start at the same x.
+    for (const ahead of [true, false]) {
+      const side = names().filter(({ x }) => x > 0 === ahead).map(({ y }) => y).sort((a, b) => a - b)
+      expect(side.length).toBeGreaterThan(1)
+      for (const [i, y] of side.slice(1).entries()) expect(y - side[i]!).toBeGreaterThanOrEqual(29.9)
+    }
+    scene.destroy()
+  })
+
+  it("starts the lanes below the standings when the display cuts off the top", () => {
+    const { app } = fakeApp()
+    const scene = createTrenchScene(app, { palette: TEST_PALETTE, display: true })
+    const players = Array.from({ length: 20 }, (_, i) => player({ playerId: String(i), rank: i + 1 }))
+    scene.updateSnapshot({ players, background: BACKGROUND })
+    const topFish = () => Math.min(...fishLayer(scene).children.map(({ y }) => y))
+    renderDisplay(scene)
+    expect(topFish()).toBeCloseTo(148)
+    // 1920x950: the stage keeps its size and loses 65px at the top.
+    scene.root.y = -65
+    renderDisplay(scene)
+    // Below the cut, the standings and half a name.
+    expect(topFish()).toBeGreaterThan(65 + 113 + 15)
+    // A new snapshot keeps the lanes.
+    const top = topFish()
+    scene.updateSnapshot({ players, background: BACKGROUND })
+    expect(topFish()).toBe(top)
     scene.destroy()
   })
 
@@ -482,7 +519,7 @@ describe("createTrenchScene", () => {
         players: [player({ progress, name: "Alexandrine Wüthrich-Montgomery" })],
         background: BACKGROUND,
       })
-      fishLayer(scene).onRender!({} as never)
+      renderDisplay(scene)
       return fishLayer(scene).getChildByLabel("fishNameLabel", true)!.x
     }
     expect(nameX(0.5)).toBeGreaterThan(0)
