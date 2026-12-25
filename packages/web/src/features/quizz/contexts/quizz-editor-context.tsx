@@ -14,6 +14,8 @@ export type QuestionWithId = Question & {
   id: string
   /** Editor-only: stored in local drafts, dropped by projectQuestionForSave. */
   vokabel?: VokabelDraft
+  /** Pending text for the sequencing editor, excluded from the saved quiz. */
+  sequencingDraft?: string
 }
 
 interface QuizzEditorContextType {

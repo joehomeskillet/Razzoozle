@@ -697,6 +697,7 @@ button:not(:disabled),
 
 @media print {
   /* Hide all UI chrome during print */
+  body[data-print-credentials] > :not(.credential-print),
   .no-print,
   [class*="ActionFooter"],
   [class*="nav"],
@@ -713,7 +714,7 @@ button:not(:disabled),
   }
 
   /* Show print-only content */
-  .print-only {
+  body[data-print-credentials] .print-only {
     display: block !important;
   }
 
@@ -724,19 +725,23 @@ button:not(:disabled),
     padding: 0;
   }
 
-  .print-sheet,
-  .print-summary {
-    display: block !important;
-    page-break-after: always;
-    break-after: page;
-    margin: 0 !important;
-    padding: 0 !important;
+  .print-sheet {
+    min-height: 250mm;
+  }
+
+  .print-sheet + .print-sheet {
+    page-break-before: always;
+    break-before: page;
+  }
+
+  .print-summary tr {
+    break-inside: avoid;
   }
 
   /* A4 page size (210mm × 297mm) */
   @page {
     size: A4;
-    margin: 0;
+    margin: 20mm;
   }
 }
 

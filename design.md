@@ -142,6 +142,7 @@ a **Tailwind 4 utility bound to a §3 token** (no `tailwind.config`; tokens live
 - Primary CTA — `inline-flex items-center justify-center px-5 py-3 rounded-[var(--radius-theme)] bg-brand-primary text-primary-contrast-text shadow-[var(--shadow-flat)]`.
 - Accent — `… bg-[var(--color-accent)] text-[var(--accent-contrast-text)] …` · ink text on amber, never white-on-accent on cream.
 - Ghost — `… bg-[var(--surface)] text-[var(--game-fg)] border border-[var(--border-hairline)] shadow-[var(--shadow-flat)]`.
+- Shared `Button` sizes `md` and `lg` use `py-2` so wrapped labels keep their vertical padding.
 
 **Surface card (cream)** — `bg-[var(--surface)] rounded-[var(--radius-theme)] border border-[var(--border-hairline)] shadow-[var(--shadow-flat)] text-[var(--game-fg)]` · no `bg-black/X` in flow, no `backdrop-blur`.
 
@@ -268,6 +269,7 @@ The admin console is the **backstage manifestation** of the same flat design lan
 | Token | Value | Use / Rule |
 |---|---|---|
 | `--color-primary` (pinned) | `#7c3aed` (fixed in `.console-shell`) | Violet, primary CTA. White text OK. **NOT themed.** |
+| `--primary-contrast-text` (pinned) | white | Label on the console's pinned primary fill. |
 | `--color-secondary` (pinned) | `#2e1065` (fixed in `.console-shell`) | Dark ink, headings. **NOT themed.** |
 | `--color-accent` (pinned) | `#ff9900` (fixed in `.console-shell`) | Amber accent default. **NOT themed.** Use ink/contrast text on fills; white-on-amber violates §2 Guardrail #5. ⚠️ |
 | `--accent-tint` | `color-mix(in srgb, var(--color-primary), white 88%)` | Soft wash for active nav rows + header band. Re-derived from pinned primary. |
@@ -329,7 +331,7 @@ Legacy ring variants (`:ring`, `:ring-primary`, etc.) migrate to this outline fo
 
 **D9 — Radius scale, 2 levels.** Primary surfaces (cards, dialogs, large buttons) use `rounded-[var(--radius-theme)]` (16px, pinned in console). Compact rows, chips, badges, and tightly-spaced UI use `rounded-lg` (8px). No xl/2xl. Migrate 161 existing lg/xl/2xl occurrences into this two-level system.
 
-**D10 — Dialog standard = Radix Dialog + uniform scrim.** All modal/dialog overlays use Radix Dialog (focus-trap, Escape-to-close, return-focus) with `bg-black/40` scrim (the only sanctioned dark fill, fixed overlay only). Replaces custom div + manual escape handlers + scattered `bg-black/50` / `bg-black/30` inconsistency. (See §2 Guardrail #6 carve-out.)
+**D10 — Dialog standard = Radix Dialog + uniform scrim.** All modal/dialog overlays use Radix Dialog (focus-trap, Escape-to-close, return-focus) with `bg-black/40` scrim (the only sanctioned dark fill, fixed overlay only). In nested `DialogPanel` dialogs, overlay and content share the same stacking level so DOM order puts the newer scrim above the underlying panel. Replaces custom div + manual escape handlers + scattered `bg-black/50` / `bg-black/30` inconsistency. (See §2 Guardrail #6 carve-out.)
 
 **D11 — Primitives mandatory.** Compose from existing inventory: ListRow (table rows), SectionCard (section containers), EmptyState (zero-state screens), FilterPill (filter/tag UI), Badge/StatusBadge (labels), PageHeader (page titles), NavItem (navigation), SubGroup (nav grouping). No handmade row lookalikes or card re-implementations. Adopt vs. refactor; migrate ClassList + StudentList to ListRow (D13, W5).
 

@@ -10,6 +10,7 @@ interface Props {
   title: string
   description: ReactNode
   confirmLabel?: string
+  confirmVariant?: "primary" | "danger"
   onConfirm: () => void
   /** Controlled open state. When provided, the dialog is driven by the caller. */
   open?: boolean
@@ -31,6 +32,7 @@ const AlertDialog = ({
   title,
   description,
   confirmLabel,
+  confirmVariant = "danger",
   onConfirm,
   open: controlledOpen,
   onOpenChange,
@@ -95,7 +97,7 @@ const AlertDialog = ({
             <RadixAlertDialog.Action asChild>
               {/* The button keeps the focus during the fade-out: Enter must not
                   confirm what Escape has just cancelled. */}
-              <Button variant="danger" onClick={onConfirm} disabled={confirmDisabled || !open}>
+              <Button variant={confirmVariant} onClick={onConfirm} disabled={confirmDisabled || !open}>
                 {shown.current.confirmLabel ?? t("common:confirm")}
               </Button>
             </RadixAlertDialog.Action>

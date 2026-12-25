@@ -107,3 +107,11 @@ it("offers Edit for drafts and Use only for templates the server can turn into q
   expect(api.createQuizFromTemplate).toHaveBeenCalledExactlyOnceWith("ready")
   expect(api.navigate).toHaveBeenLastCalledWith({ to: "/manager/quizz/quiz-from-template" })
 })
+
+it("localizes the custom category in the template filter and in the list", async () => {
+  api.listTemplates.mockResolvedValue([{ ...template, category: "custom", questionCount: 1, canUse: true }])
+  await flushAct(() => root.render(<TemplatePickerDialog open onOpenChange={vi.fn()} onRename={vi.fn()} onCreate={vi.fn()} />))
+  const texts = descendants(container).flatMap((node) => [propsOf(node)?.children].flat())
+  expect(texts).toContain("manager:templates.categoryCustom")
+  expect(texts).toContain("manager:templates.categoryCustom · manager:templates.questionCount")
+})

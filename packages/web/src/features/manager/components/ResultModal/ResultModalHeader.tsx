@@ -68,7 +68,7 @@ const ResultModalHeader = () => {
       <RadixDialog.Title asChild>
         <h2
           id={RESULT_MODAL_TITLE_ID}
-          className="min-w-0 flex-1 truncate text-base font-semibold text-[var(--ink)]"
+          className="min-w-0 flex-1 truncate text-lg font-semibold text-[var(--ink)]"
         >
           {result.subject}
         </h2>
@@ -89,7 +89,7 @@ const ResultModalHeader = () => {
         {/* Whitespace-nowrap keeps the "1 von 5" counter on one line; the
             separator string already carries its own spaces, so we don't add
             extra ones. */}
-        <span className="mr-auto text-sm whitespace-nowrap text-[var(--ink-faint)] tabular-nums">
+        <span className="mr-auto text-sm whitespace-nowrap text-ink-medium tabular-nums">
           {questionIndex + 1}
           {t("manager:result.paginationOf")}
           {total}

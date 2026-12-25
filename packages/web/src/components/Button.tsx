@@ -27,7 +27,9 @@ const baseClasses =
 const variantClasses: Record<ButtonVariant, string> = {
   // Use the game primary directly so scoped console overrides also apply.
   primary:
-    "bg-brand-primary text-white shadow-[var(--shadow-flat)] duration-150 hover:bg-primary-hover active:bg-primary-pressed focus-visible:outline-[var(--color-primary)]",
+    "bg-brand-primary text-primary-contrast-text shadow-[var(--shadow-flat)] duration-150 hover:bg-primary-hover active:bg-primary-pressed focus-visible:outline-[var(--color-primary)] " +
+    // The interaction backgrounds fall back to dark ink without color-mix.
+    "not-supports-[color:color-mix(in_srgb,black,white)]:hover:text-surface not-supports-[color:color-mix(in_srgb,black,white)]:active:text-surface",
   // Neutral actions — paper-white surface, gray border, gray-700 text (AA).
   // Ring uses the runtime accent so it reads against the light surface.
   secondary:
@@ -58,9 +60,9 @@ const sizeClasses: Record<ButtonSize, string> = {
   // Compact rows (~36px) — below 44px on purpose, for dense toolbars only.
   sm: "h-9 px-3 text-sm",
   // Default — 44px min touch target.
-  md: "min-h-11 px-4 text-base",
+  md: "min-h-11 px-4 py-2 text-base",
   // Prominent — 48px min touch target.
-  lg: "min-h-12 px-6 text-lg",
+  lg: "min-h-12 px-6 py-2 text-lg",
   // Icon-only — 44px square. Pair with an aria-label on the call site.
   icon: "size-11 p-0",
 }
