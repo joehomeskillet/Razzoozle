@@ -208,6 +208,7 @@
 @theme reference inline {
   --color-field-cream: var(--color-field-cream);
   --color-field-ink: var(--color-field-ink);
+  --radius-theme: var(--radius-theme);
 }
 
 /* Defaults overridden at runtime by the theme (features/theme/apply.ts). */
@@ -498,7 +499,7 @@ button:not(:disabled),
   );
   opacity: 0;
   /* Resting position; the animation offsets this with transform only. */
-  left: -50%;
+  left: calc(-50% + var(--spotlight-x, 0px));
   top: -50%;
   transform-origin: center;
   transition:
