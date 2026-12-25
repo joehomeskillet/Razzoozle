@@ -368,7 +368,6 @@
     "branding": "Identità visiva",
     "appTitle": "Titolo dell’app",
     "logo": "Logo",
-    "backgrounds": "Sfondi",
     "uiColors": "Colori dell’interfaccia",
     "colors": {
       "primary": "Primario",
@@ -379,7 +378,6 @@
     "answerColors": "Colori delle risposte",
     "contrastNote": "Il contrasto si adatta automaticamente per una buona leggibilità.",
     "showFooter": "Mostra piè di pagina",
-    "scrim": "Oscura lo sfondo ({{value}}%)",
     "tokens": {
       "teamsTiers": {
         "title": "Squadre e livelli"

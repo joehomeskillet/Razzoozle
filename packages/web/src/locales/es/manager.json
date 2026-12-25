@@ -368,7 +368,6 @@
     "branding": "Marca",
     "appTitle": "Título de la aplicación",
     "logo": "Logotipo",
-    "backgrounds": "Fondos",
     "uiColors": "Colores de la interfaz",
     "colors": {
       "primary": "Primario",
@@ -379,7 +378,6 @@
     "answerColors": "Colores de respuesta",
     "contrastNote": "El contraste se ajusta automáticamente para facilitar la lectura.",
     "showFooter": "Mostrar pie de página",
-    "scrim": "Oscurecer el fondo ({{value}} %)",
     "tokens": {
       "teamsTiers": {
         "title": "Equipos y niveles"

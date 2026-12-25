@@ -1,5 +1,4 @@
 import {
-  type BackgroundSlot,
   EVENTS,
   type SoundSlot,
   type ThemeSlot,
@@ -345,12 +344,6 @@ export const useConfigTheme = () => {
     )
   }
 
-  const clearBackground = (slot: BackgroundSlot) => () =>
-    setDraft((prev) => ({
-      ...prev,
-      backgrounds: { ...prev.backgrounds, [slot]: null },
-    }))
-
   // Open (or focus) the standalone live-preview window. BroadcastChannel carries
   // the draft updates; the returned handle is kept only to focus an existing window.
   const openPreviewWindow = () => {
@@ -555,7 +548,6 @@ export const useConfigTheme = () => {
     setAnswerValue,
     setTokenValue,
     handleUpload,
-    clearBackground,
     openPreviewWindow,
     handleSave,
     handleReset,

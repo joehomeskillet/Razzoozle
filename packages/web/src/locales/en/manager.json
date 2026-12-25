@@ -569,7 +569,6 @@
     "branding": "Branding",
     "appTitle": "App title",
     "logo": "Logo",
-    "backgrounds": "Backgrounds",
     "uiColors": "UI colors",
     "colors": {
       "primary": "Primary",
@@ -580,7 +579,6 @@
     "answerColors": "Answer colors",
     "contrastNote": "Contrast automatically adjusts for readability.",
     "showFooter": "Show footer",
-    "scrim": "Dim background ({{value}}%)",
     "tokens": {
       "teamsTiers": {
         "title": "Teams and tiers"

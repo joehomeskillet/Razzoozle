@@ -42,7 +42,6 @@ it.each(["de", "en", "es", "fr", "it", "zh"])(
   async (language) => {
     const i18n = await managerI18n(language)
 
-    expect(i18n.t("manager:theme.scrim", { value: 42 })).toContain("42")
     expect(i18n.t("manager:theme.preview.sampleAnswer", { label: "D" })).toContain("D")
     expect(i18n.t("manager:theme.templates.deleteConfirm", { name: "Herbst" })).toContain("Herbst")
     for (const key of ["importError", "readError"]) {

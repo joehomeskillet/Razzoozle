@@ -179,7 +179,7 @@ const ConfigUsers = () => {
     try {
       const response = await resetUserPasswordApi(targetUser.id, resetNewPassword)
       if (!response.ok) {
-        toast.error((await parseErrorMessage(response)) ?? t("manager:users.resetFailed"))
+        toast.error(t(response.status === 400 ? "manager:users.passwordTooShort" : "manager:users.resetFailed"))
         return
       }
 

@@ -569,7 +569,6 @@
     "branding": "Branding",
     "appTitle": "App-Titel",
     "logo": "Logo",
-    "backgrounds": "Hintergründe",
     "uiColors": "UI-Farben",
     "colors": {
       "primary": "Primärfarbe",
@@ -580,7 +579,6 @@
     "answerColors": "Antwortfarben",
     "contrastNote": "Der Kontrast wird automatisch für gute Lesbarkeit angepasst.",
     "showFooter": "Fusszeile anzeigen",
-    "scrim": "Hintergrund abdunkeln ({{value}} %)",
     "tokens": {
       "teamsTiers": {
         "title": "Teams und Stufen"

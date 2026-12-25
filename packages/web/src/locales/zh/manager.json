@@ -569,7 +569,6 @@
     "branding": "品牌",
     "appTitle": "应用标题",
     "logo": "徽标",
-    "backgrounds": "背景",
     "uiColors": "界面颜色",
     "colors": {
       "primary": "主色",
@@ -580,7 +579,6 @@
     "answerColors": "答案颜色",
     "contrastNote": "对比度会自动调整，以保证清晰易读。",
     "showFooter": "显示页脚",
-    "scrim": "调暗背景（{{value}}%）",
     "tokens": {
       "teamsTiers": {
         "title": "队伍和等级"

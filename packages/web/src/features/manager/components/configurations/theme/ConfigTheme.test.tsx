@@ -89,7 +89,6 @@ vi.mock("./useConfigTheme", () => ({
     setAnswerValue: noop,
     setTokenValue: noop,
     handleUpload: () => noop,
-    clearBackground: () => noop,
     openPreviewWindow: noop,
     handleSave: mockedHandleSave,
     handleReset: mockedHandleReset,
@@ -204,7 +203,6 @@ vi.mock(
   "@razzoozle/web/features/manager/components/console",
   () => ({
     AssetPreview: () => <div data-testid="asset-preview-stub" />,
-    AssetPreviewCard: () => <div data-testid="asset-preview-card-stub" />,
     SectionCard: ({ children, title }: { children: React.ReactNode; title?: string }) => (
       <section data-testid="section-card-stub">
         {title ? <h3>{title}</h3> : null}
