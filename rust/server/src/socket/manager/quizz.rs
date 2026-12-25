@@ -38,8 +38,7 @@ fn validate_questions(questions_json: &mut serde_json::Value) -> Result<(), &'st
         return Err("errors:quizz.noQuestions");
     }
     for q in arr {
-        db::normalize_question(q);
-        validation::validate_question(q)?;
+        validation::validate_and_normalize_question(q)?;
     }
     Ok(())
 }
@@ -130,18 +129,22 @@ fn register_save(socket: &SocketRef, ctx: HandlerCtx) {
                 // Validate the quizz payload: {subject: string, questions: Question[], oldId?: string}
                 let subject = payload.get("subject").and_then(|v| v.as_str());
                 let questions = payload.get("questions").and_then(|v| v.as_array());
-                let theme_id = payload.get("themeId").and_then(|v| v.as_str());
                 let old_id = payload.get("oldId").and_then(|v| v.as_str());
 
                 match (subject, questions) {
-                    (Some(subj), Some(qs)) if !subj.is_empty() && !qs.is_empty() => {
+                    (Some(subj), Some(qs)) if !subj.is_empty() => {
                         let mut questions_json = serde_json::Value::Array(qs.clone());
 
                         // Validate each question with full questionValidator
-                        if let Err(e) = validate_questions(&mut questions_json) {
-                            socket.emit(constants::quizz::ERROR, e).ok();
-                            return;
-                        }
+                        let theme_id = match validate_questions(&mut questions_json)
+                            .and_then(|()| validation::validate_theme_id(&payload))
+                        {
+                            Ok(theme_id) => theme_id,
+                            Err(e) => {
+                                socket.emit(constants::quizz::ERROR, e).ok();
+                                return;
+                            }
+                        };
 
                         // Generate id from subject via normalize_filename
                         let id = normalize_filename(subj);
@@ -157,7 +160,7 @@ fn register_save(socket: &SocketRef, ctx: HandlerCtx) {
                             &id,
                             subj,
                             questions_json,
-                            theme_id.map(|s| s.to_string()),
+                            theme_id,
                             Some(user.user_id),
                         )
                         .await
@@ -226,7 +229,6 @@ fn register_update(socket: &SocketRef, ctx: HandlerCtx) {
                 let id = payload.get("id").and_then(|v| v.as_str());
                 let subject = payload.get("subject").and_then(|v| v.as_str());
                 let questions = payload.get("questions").and_then(|v| v.as_array());
-                let theme_id = payload.get("themeId").and_then(|v| v.as_str());
                 let expected_updated_at = match payload.get("expectedUpdatedAt") {
                     Some(serde_json::Value::String(expected)) => Some(expected.as_str()),
                     None => None,
@@ -240,15 +242,20 @@ fn register_update(socket: &SocketRef, ctx: HandlerCtx) {
 
                 match (id, subject, questions) {
                     (Some(quiz_id), Some(subj), Some(qs))
-                        if !quiz_id.is_empty() && !subj.is_empty() && !qs.is_empty() =>
+                        if !quiz_id.is_empty() && !subj.is_empty() =>
                     {
                         let mut questions_json = serde_json::Value::Array(qs.clone());
 
                         // Validate questions against full questionValidator
-                        if let Err(e) = validate_questions(&mut questions_json) {
-                            socket.emit(constants::quizz::ERROR, e).ok();
-                            return;
-                        }
+                        let theme_id = match validate_questions(&mut questions_json)
+                            .and_then(|()| validation::validate_theme_id(&payload))
+                        {
+                            Ok(theme_id) => theme_id,
+                            Err(e) => {
+                                socket.emit(constants::quizz::ERROR, e).ok();
+                                return;
+                            }
+                        };
 
                         if safe_asset_id(quiz_id).is_err() {
                             socket
@@ -262,7 +269,7 @@ fn register_update(socket: &SocketRef, ctx: HandlerCtx) {
                             quiz_id,
                             subj,
                             questions_json,
-                            theme_id.map(|s| s.to_string()),
+                            theme_id,
                             me,
                             expected_updated_at,
                         )
@@ -397,22 +404,25 @@ fn register_duplicate(socket: &SocketRef, ctx: HandlerCtx) {
                             return;
                         }
 
-                        // Re-validate the source questions before duplicating
-                        let mut questions_json =
-                            serde_json::to_value(&quiz.questions).unwrap_or(serde_json::json!([]));
-                        if validate_questions(&mut questions_json).is_err() {
-                            socket
-                                .emit(constants::quizz::ERROR, "errors:quizz.failedToSave")
-                                .ok();
-                            return;
-                        }
+                        // The copy is written from this checked version, not from a second read
+                        let mut copy = serde_json::json!(quiz);
+                        let theme_id = match validate_questions(&mut copy["questions"])
+                            .and_then(|()| validation::validate_theme_id(&copy))
+                        {
+                            Ok(theme_id) => theme_id,
+                            Err(e) => {
+                                socket.emit(constants::quizz::ERROR, e).ok();
+                                return;
+                            }
+                        };
 
                         match db::duplicate_quiz(
                             &ctx.db_pool,
-                            &source_id,
                             &new_id,
                             &new_subject,
-                            me,
+                            copy["questions"].take(),
+                            theme_id,
+                            quiz.archived.unwrap_or(false),
                             Some(user.user_id),
                         )
                         .await

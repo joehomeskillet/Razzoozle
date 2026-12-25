@@ -1,6 +1,8 @@
 import { describe, it, expect } from "vitest"
 import { buildTypePatch, getClearedNonEmptyFields } from "./questionTypeTransition"
+import { QUESTION_TYPES } from "@razzoozle/common/constants"
 import type { Question } from "@razzoozle/common/types/game"
+import { questionValidator } from "@razzoozle/common/validators/quizz"
 
 /**
  * Fixture questions: one representative from each of the 5 V3 type categories.
@@ -339,6 +341,20 @@ describe("buildTypePatch", () => {
     expect(patch.answers).toBeUndefined()
     expect(patch.min).toBeUndefined()
   })
+
+  it.each(QUESTION_TYPES)(
+    "leaves nothing from an untouched %s draft that blocks a valid boolean question",
+    (from) => {
+      const draft = { question: "Is Bern the capital?", cooldown: 5, time: 20 }
+      const previous = { ...draft, ...buildTypePatch(draft, from) }
+      const next = { ...previous, ...buildTypePatch(previous, "boolean") }
+
+      expect(questionValidator.safeParse(next).error?.issues).toBeUndefined()
+      expect(Object.keys(JSON.parse(JSON.stringify(next))).sort()).toEqual(
+        ["answers", "cooldown", "question", "solutions", "time", "type"],
+      )
+    },
+  )
 
   it("should default to choice on unknown type", () => {
     const current = fixtures.choice

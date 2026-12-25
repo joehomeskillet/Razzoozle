@@ -1,4 +1,6 @@
 import AlertDialog from "@razzoozle/web/components/AlertDialog"
+import Button from "@razzoozle/web/components/Button"
+import DialogPanel from "@razzoozle/web/components/manager/DialogPanel"
 import { useTranslation } from "react-i18next"
 
 import type { useQuizzManager } from "./useQuizzManager"
@@ -13,7 +15,11 @@ type QuizzDialogsProps = Pick<
   | "pendingDuplicate"
   | "setPendingDuplicate"
   | "handleDuplicate"
+  | "importPreview"
+  | "confirmImport"
+  | "dismissImportPreview"
 > & {
+  importPreviewId: string
   selectionCount: number
   handleBulkDelete: () => void
 }
@@ -29,6 +35,10 @@ const QuizzDialogs = ({
   pendingDuplicate,
   setPendingDuplicate,
   handleDuplicate,
+  importPreview,
+  importPreviewId,
+  confirmImport,
+  dismissImportPreview,
 }: QuizzDialogsProps) => {
   const { t } = useTranslation()
 
@@ -70,6 +80,63 @@ const QuizzDialogs = ({
         confirmLabel={t("manager:quizz.duplicateAction")}
         onConfirm={handleDuplicate}
       />
+
+      <DialogPanel
+        open={importPreview !== null}
+        contentId={importPreviewId}
+        onOpenChange={(open) => {
+          if (!open) {
+            dismissImportPreview()
+          }
+        }}
+        titleId="quizz-csv-preview-title"
+        title={t("manager:quizz.csv.title")}
+        subtitle={importPreview?.quizz?.subject}
+        contentTestId="quizz-csv-preview"
+        footer={
+          <>
+            <Button variant="secondary" onClick={dismissImportPreview}>
+              {t("common:cancel")}
+            </Button>
+            <Button
+              onClick={confirmImport}
+              disabled={!importPreview?.quizz}
+              data-testid="quizz-csv-confirm"
+            >
+              {t("manager:quizz.csv.confirm")}
+            </Button>
+          </>
+        }
+      >
+        <p className="mt-4 text-sm text-[var(--ink)]">
+          {t("manager:quizz.csv.ready", {
+            count: importPreview?.quizz?.questions.length ?? 0,
+          })}
+        </p>
+        {importPreview && importPreview.errors.length > 0 && (
+          <>
+            <p className="mt-4 text-sm font-semibold text-status-offline-text">
+              {t("manager:quizz.csv.skipped", {
+                count: importPreview.errors.length,
+              })}
+            </p>
+            <ul
+              tabIndex={0}
+              aria-label={t("manager:quizz.csv.skipped", {
+                count: importPreview.errors.length,
+              })}
+              className="mt-2 max-h-60 space-y-1 overflow-y-auto text-sm text-[var(--ink-muted)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
+            >
+              {importPreview.errors.map(({ line, message, field }) => (
+                <li key={`${line}-${message}`}>
+                  {t("manager:quizz.csv.line", { line })}:{" "}
+                  {t([message, "manager:quizz.csv.invalidField"], { field })}
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+      </DialogPanel>
     </>
   )
 }

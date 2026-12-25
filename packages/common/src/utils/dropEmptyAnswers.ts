@@ -9,13 +9,13 @@
 // multiple-select). Slider and type-answer have `answers` undefined and pass
 // through untouched; boolean answers ("Wahr"/"Falsch") contain no blanks.
 //
-// If fewer than two answers survive, the ORIGINAL question is returned unchanged
-// so the validator still surfaces the friendly `tooFewAnswers` message instead of
-// this helper silently fabricating answers. A solution pointing at a removed
+// If too few answers survive (none for a micro-lesson, fewer than two otherwise),
+// the ORIGINAL question is returned unchanged so the validator still reports the
+// empty slots. A solution pointing at a removed
 // (blank) slot is dropped, not remapped to a wrong answer — if that empties the
 // solution set the validator surfaces `noSolution`, which is correct.
 export const dropEmptyAnswers = <
-  T extends { answers?: string[]; solutions?: number[] },
+  T extends { type?: string; answers?: string[]; solutions?: number[] },
 >(
   question: T,
 ): T => {
@@ -37,7 +37,9 @@ export const dropEmptyAnswers = <
 
   // Nothing to trim (no blanks), or too few real answers — leave it to the
   // validator to report honestly.
-  if (kept.length === answers.length || kept.length < 2) {
+  const minAnswers = question.type === "micro-lesson" ? 1 : 2
+
+  if (kept.length === answers.length || kept.length < minAnswers) {
     return question
   }
 

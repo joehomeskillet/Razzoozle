@@ -13,6 +13,7 @@ import {
   useEvent,
   useSocket,
 } from "@razzoozle/web/features/game/contexts/socket-context"
+import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
 import { setTokenColor } from "@razzoozle/web/features/manager/utils/setTokenColor"
 import { applyTheme } from "@razzoozle/web/features/theme/apply"
 import {
@@ -24,21 +25,31 @@ import {
   THEME_PREVIEW_WINDOW_NAME,
 } from "@razzoozle/web/features/theme/preview-channel"
 import { useThemeStore } from "@razzoozle/web/features/theme/store"
+import { useBlocker } from "@tanstack/react-router"
 import { type ChangeEvent, useEffect, useRef, useState } from "react"
 import toast from "react-hot-toast"
 import { useTranslation } from "react-i18next"
-import { MAX_UPLOAD_BYTES, type ThemeAction } from "./constants"
+import { sendFile, UPLOAD_TIMEOUT_MS, useAckQueue } from "../useAckQueue"
+import { MAX_UPLOAD_BYTES } from "./constants"
 
 export const useConfigTheme = () => {
   const { socket } = useSocket()
   const { theme, setTheme } = useThemeStore()
   const { t } = useTranslation()
   const [draft, setDraft] = useState<Theme>({ ...DEFAULT_THEME, ...theme })
+  // The draft as last saved. Same key order as `draft`, so JSON compares them.
+  const [savedDraft, setSavedDraft] = useState(draft)
+  const isDirty = JSON.stringify(draft) !== JSON.stringify(savedDraft)
+  const { enqueue } = useAckQueue(
+    EVENTS.MANAGER.THEME_ERROR,
+    (message) => toast.error(t(message)),
+  )
+  const { enqueue: enqueueTemplate } = useAckQueue(
+    EVENTS.THEME_TEMPLATE.ERROR,
+    (message) => toast.error(t(message)),
+  )
   // The single slot whose upload is currently in flight (one at a time).
   const [pendingSlot, setPendingSlot] = useState<ThemeSlot | null>(null)
-  // The theme operation currently awaiting a server response, used to route a
-  // context-free THEME_ERROR to the right handler / pending-state cleanup.
-  const pendingActionRef = useRef<ThemeAction | null>(null)
   const channelRef = useRef<BroadcastChannel | null>(null)
   const previewWindowRef = useRef<Window | null>(null)
   // Latest draft, read inside the channel message listener to avoid a stale closure.
@@ -81,39 +92,34 @@ export const useConfigTheme = () => {
       sounds: { ...prev.sounds, [slot]: value },
     }))
 
+  const leaveBlocker = useBlocker({
+    // Logout clears the token first and must not be held back.
+    shouldBlockFn: ({ current, next }) =>
+      isDirty &&
+      current.pathname !== next.pathname &&
+      useManagerStore.getState().token !== null,
+    enableBeforeUnload: isDirty,
+    withResolver: true,
+  })
+
+  // preview() paints the whole app, so leaving must bring the saved theme back.
+  useEffect(() => () => applyTheme(useThemeStore.getState().theme), [])
+
+  const toastError = ({ error }: { error: string | null }) => {
+    if (error) toast.error(t(error))
+  }
+
   useEvent(EVENTS.MANAGER.BACKGROUND_UPLOADED, ({ slot, path }) => {
-    pendingActionRef.current = null
-    setPendingSlot((current) => (current === slot ? null : current))
-    setSlotError(slot, null)
     setDraft((prev) =>
       slot === "logo"
         ? { ...prev, logo: path }
         : { ...prev, backgrounds: { ...prev.backgrounds, [slot]: path } },
     )
-    toast.success(t("manager:theme.toast.imageUploaded"))
   })
 
   useEvent(EVENTS.MANAGER.SET_THEME_SUCCESS, (saved) => {
-    pendingActionRef.current = null
     setTheme(saved)
     applyTheme(saved)
-    toast.success(t("manager:theme.toast.saved"))
-  })
-
-  useEvent(EVENTS.MANAGER.THEME_ERROR, (message) => {
-    // THEME_ERROR carries no slot/context. Route by the action we kicked off:
-    // an upload failure attaches inline to its slot; everything else toasts.
-    const action = pendingActionRef.current
-    pendingActionRef.current = null
-
-    if (action === "upload" && pendingSlot) {
-      setSlotError(pendingSlot, message)
-      setPendingSlot(null)
-
-      return
-    }
-
-    toast.error(message)
   })
 
   // Request the saved templates once on mount.
@@ -152,17 +158,6 @@ export const useConfigTheme = () => {
 
   useEvent(EVENTS.THEME_TEMPLATE.DATA, setTemplates)
 
-  useEvent(EVENTS.THEME_TEMPLATE.SAVE_SUCCESS, () => {
-    pendingActionRef.current = null
-    toast.success(t("manager:theme.templates.saved"))
-    setTemplateName("")
-  })
-
-  useEvent(EVENTS.THEME_TEMPLATE.ERROR, (message) => {
-    pendingActionRef.current = null
-    toast.error(t(message))
-  })
-
   // ColorPickerField hands back the hex string directly (not a change event).
   const setColorValue =
     (
@@ -199,21 +194,26 @@ export const useConfigTheme = () => {
 
     setSlotError(slot, null)
     setPendingSlot(slot)
-    pendingActionRef.current = "upload"
 
-    const reader = new FileReader()
-    reader.onload = () => {
-      socket.emit(EVENTS.MANAGER.UPLOAD_BACKGROUND, {
-        slot,
-        dataUrl: reader.result as string,
-      })
-    }
-    reader.onerror = () => {
-      setSlotError(slot, "errors:theme.uploadFailed")
-      setPendingSlot((current) => (current === slot ? null : current))
-      pendingActionRef.current = null
-    }
-    reader.readAsDataURL(file)
+    enqueue(
+      [
+        {
+          send: sendFile(file, "errors:theme.uploadFailed", (dataUrl) =>
+            socket.emit(EVENTS.MANAGER.UPLOAD_BACKGROUND, { slot, dataUrl }),
+          ),
+          replies: {
+            [EVENTS.MANAGER.BACKGROUND_UPLOADED]: (uploaded) =>
+              uploaded.slot === slot,
+          },
+          timeoutMs: UPLOAD_TIMEOUT_MS,
+        },
+      ],
+      ({ error }) => {
+        setPendingSlot((current) => (current === slot ? null : current))
+        setSlotError(slot, error)
+        if (!error) toast.success(t("manager:theme.toast.imageUploaded"))
+      },
+    )
   }
 
   const clearBackground = (slot: BackgroundSlot) => () =>
@@ -238,11 +238,43 @@ export const useConfigTheme = () => {
     postThemeDraft(channelRef.current, draft)
   }
 
-  const handleSave = () => {
-    pendingActionRef.current = "save"
-    socket.emit(EVENTS.MANAGER.SET_THEME, draft)
-  }
+  const handleSave = () =>
+    enqueue(
+      [
+        {
+          send: () => socket.emit(EVENTS.MANAGER.SET_THEME, draft),
+          replies: { [EVENTS.MANAGER.SET_THEME_SUCCESS]: () => true },
+        },
+      ],
+      ({ error }) => {
+        if (error) {
+          toast.error(t(error))
+          return
+        }
+        setSavedDraft(draft)
+        toast.success(t("manager:theme.toast.saved"))
+      },
+    )
+
   const handleReset = () => preview({ ...DEFAULT_THEME })
+
+  const saveTemplate = (template: { name: string; theme: unknown }) =>
+    enqueueTemplate(
+      [
+        {
+          send: () => socket.emit(EVENTS.THEME_TEMPLATE.SAVE, template),
+          replies: { [EVENTS.THEME_TEMPLATE.SAVE_SUCCESS]: () => true },
+        },
+      ],
+      ({ error }) => {
+        if (error) {
+          toast.error(t(error))
+          return
+        }
+        toast.success(t("manager:theme.templates.saved"))
+        setTemplateName("")
+      },
+    )
 
   const handleSaveTemplate = () => {
     const name = templateName.trim()
@@ -251,8 +283,7 @@ export const useConfigTheme = () => {
       return
     }
 
-    pendingActionRef.current = "template"
-    socket.emit(EVENTS.THEME_TEMPLATE.SAVE, { name, theme: draft })
+    saveTemplate({ name, theme: draft })
   }
 
   // Load a template into the editor so the admin can preview + save it.
@@ -324,8 +355,7 @@ export const useConfigTheme = () => {
           ? parsed.name.trim()
           : file.name.replace(/\.json$/i, "")
 
-      pendingActionRef.current = "template"
-      socket.emit(EVENTS.THEME_TEMPLATE.SAVE, { name, theme: parsed.theme })
+      saveTemplate({ name, theme: parsed.theme })
     }
 
     reader.onerror = () => {
@@ -346,11 +376,25 @@ export const useConfigTheme = () => {
       return
     }
 
-    socket.emit(EVENTS.THEME_TEMPLATE.DELETE, { id: pendingDeleteId })
+    const id = pendingDeleteId
+    enqueueTemplate(
+      [
+        {
+          send: () => socket.emit(EVENTS.THEME_TEMPLATE.DELETE, { id }),
+          // No reply of its own; the refreshed list lacks the template.
+          replies: {
+            [EVENTS.THEME_TEMPLATE.DATA]: (next) =>
+              !next.some((template) => template.id === id),
+          },
+        },
+      ],
+      toastError,
+    )
     setPendingDeleteId(null)
   }
 
   return {
+    leaveBlocker,
     draft,
     setDraft,
     pendingSlot,

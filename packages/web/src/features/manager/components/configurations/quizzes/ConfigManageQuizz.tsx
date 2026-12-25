@@ -48,8 +48,12 @@ const ConfigManageQuizz = () => {
     handleDuplicate,
     handleArchived,
     handleImport,
+    importPreview,
+    confirmImport,
+    dismissImportPreview,
   } = useQuizzManager()
   const { t } = useTranslation()
+  const importPreviewId = "quizz-csv-preview"
   const { klassenEnabled } = useConfig()
   const { labels } = useLabelManager()
   const [activeFilterId, setActiveFilterId] = useState<number | null>(null)
@@ -110,7 +114,7 @@ const ConfigManageQuizz = () => {
         <input
           ref={fileInputRef}
           type="file"
-          accept=".json"
+          accept=".json,.csv"
           className="hidden"
           data-testid="quizz-file-input"
           onChange={handleImport}
@@ -226,6 +230,10 @@ const ConfigManageQuizz = () => {
           pendingDuplicate={pendingDuplicate}
           setPendingDuplicate={setPendingDuplicate}
           handleDuplicate={handleDuplicate}
+          importPreview={importPreview}
+          importPreviewId={importPreviewId}
+          confirmImport={confirmImport}
+          dismissImportPreview={dismissImportPreview}
         />
       </div>
 
@@ -246,6 +254,7 @@ const ConfigManageQuizz = () => {
             intent: "secondary",
             testId: "quizz-import-btn",
             label: t("manager:quizz.import"),
+            popup: { hasPopup: "dialog", controls: importPreviewId, expanded: Boolean(importPreview) },
             onClick: () => fileInputRef.current?.click(),
           },
           {

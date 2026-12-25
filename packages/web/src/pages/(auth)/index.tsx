@@ -1,13 +1,9 @@
 import Room from "@razzoozle/web/features/game/components/join/Room"
 import Username from "@razzoozle/web/features/game/components/join/Username"
-import {
-  useEvent,
-  useSocket,
-} from "@razzoozle/web/features/game/contexts/socket-context"
+import { useSocket } from "@razzoozle/web/features/game/contexts/socket-context"
 import { usePlayerStore } from "@razzoozle/web/features/game/stores/player"
 import { createFileRoute } from "@tanstack/react-router"
 import { useEffect } from "react"
-import toast from "react-hot-toast"
 import { useTranslation } from "react-i18next"
 
 const PlayerAuthPage = () => {
@@ -20,10 +16,6 @@ const PlayerAuthPage = () => {
       connect()
     }
   }, [connect, isConnected])
-
-  useEvent("game:errorMessage", (message) => {
-    toast.error(t(message))
-  })
 
   if (player) {
     return <Username />

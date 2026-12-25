@@ -5,17 +5,16 @@ import { quizzValidator } from "@razzoozle/common/validators/quizz"
 import Button from "@razzoozle/web/components/Button"
 import Input from "@razzoozle/web/components/Input"
 import Loader from "@razzoozle/web/components/Loader"
-import {
-  useEvent,
-  useSocket,
-} from "@razzoozle/web/features/game/contexts/socket-context"
+import { useSocket } from "@razzoozle/web/features/game/contexts/socket-context"
 import Select from "@razzoozle/web/components/Select"
 import OverflowMenu from "@razzoozle/web/components/manager/OverflowMenu"
+import { useAckQueue } from "@razzoozle/web/features/manager/components/configurations/useAckQueue"
 import type { ListRowAction } from "@razzoozle/web/features/manager/components/console"
 import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
 import { useQuizzEditor } from "@razzoozle/web/features/quizz/contexts/quizz-editor-context"
 import {
   createTemplate,
+  formatTemplateApiError,
   updateTemplate,
   type TemplateMeta,
 } from "@razzoozle/web/lib/templatesApi"
@@ -30,6 +29,12 @@ import { ChevronDown, CopyPlus, LogOut, Play } from "lucide-react"
 const SUBJECT_INPUT_ID = "quizz-subject-input"
 const SUBJECT_ERROR_ID = "quizz-subject-error"
 const SAVE_TIMEOUT_MS = 15_000
+
+/** The editor's own wording for errors of the request queue. */
+const EDITOR_MESSAGES: Record<string, string> = {
+  "errors:connection.interrupted": "quizz:editor.saveInterrupted",
+  "errors:class.unauthorized": "quizz:editor.saveUnauthorized",
+}
 
 export interface QuizzEditorHeaderProps {
   templateMode?: {
@@ -59,7 +64,8 @@ interface SaveRequest {
   id: string | null
   subject: string
   snapshot: string
-  timer: number
+  /** Only for templates. The request queue times the socket requests. */
+  timer?: number
   proceed?: () => void
 }
 
@@ -79,6 +85,7 @@ const QuizzEditorHeader = ({ templateMode, onCreated, onReload }: QuizzEditorHea
   const { socket, isConnected } = useSocket()
   const navigate = useNavigate()
   const { t, i18n } = useTranslation("quizz")
+  const { enqueue } = useAckQueue(EVENTS.QUIZZ.ERROR)
   const shouldReduceMotion = useReducedMotion()
   const blocker = useBlocker({
     shouldBlockFn: ({ current, next }) => isDirty && current.pathname !== next.pathname,
@@ -137,6 +144,24 @@ const QuizzEditorHeader = ({ templateMode, onCreated, onReload }: QuizzEditorHea
     }
   }
 
+  const markUnconfirmed = (request: SaveRequest) => {
+    request.proceed = undefined
+    blocker.reset?.()
+    setSaveStatus("unconfirmed")
+  }
+
+  // Runs again when a timed-out save is answered after all.
+  const settleSave = (request: SaveRequest, error: string | null, saved?: SavedQuiz) => {
+    if (pending.current !== request) return
+    if (!error) completeSave(request, saved)
+    else if (error === "errors:connection.timeout") markUnconfirmed(request)
+    else failSave(EDITOR_MESSAGES[error] ?? error)
+  }
+  const latestSettleSave = useRef(settleSave)
+  useLayoutEffect(() => {
+    latestSettleSave.current = settleSave
+  })
+
   const handleSave = (proceed?: () => void, overwrite = false) => {
     if (!isConnected || pending.current || draftOffered) return
 
@@ -183,20 +208,15 @@ const QuizzEditorHeader = ({ templateMode, onCreated, onReload }: QuizzEditorHea
       subject,
       snapshot: createSnapshot(),
       proceed,
-      timer: window.setTimeout(() => {
-        // Socket replies have no request ID. Keep the sent snapshot until its result arrives.
-        request.proceed = undefined
-        blocker.reset?.()
-        setSaveStatus("unconfirmed")
-      }, SAVE_TIMEOUT_MS),
     }
     pending.current = request
     setSaveStatus("saving")
 
     if (templateMode) {
+      request.timer = window.setTimeout(() => markUnconfirmed(request), SAVE_TIMEOUT_MS)
       const { category, description, tags } = templateMode.meta
       updateTemplate(templateMode.templateId, {
-        name: subject, category, description, tags, questions: trimmedQuestions,
+        name: subject, category, description, tags, questions: result.data.questions,
       })
         .then(() => completeSave(request))
         .catch(() => {
@@ -205,40 +225,42 @@ const QuizzEditorHeader = ({ templateMode, onCreated, onReload }: QuizzEditorHea
       return
     }
 
-    const payload = { subject, questions: trimmedQuestions, ...(themeId ? { themeId } : {}) }
+    const payload = { subject, questions: result.data.questions, ...(themeId ? { themeId } : {}) }
     const expectedUpdatedAt = draftVersion === undefined ? updatedAt : draftVersion
-    if (quizzId) {
-      const update = {
-        ...payload,
-        id: quizzId,
-        ...(!overwrite && expectedUpdatedAt ? { expectedUpdatedAt } : {}),
-      }
-      socket.emit(EVENTS.QUIZZ.UPDATE, update)
-    } else {
-      socket.emit(EVENTS.QUIZZ.SAVE, payload)
-    }
+    let saved: SavedQuiz | undefined
+    const settle = (error: string | null) => latestSettleSave.current(request, error, saved)
+    enqueue(
+      [{
+        send: () => {
+          if (quizzId) {
+            socket.emit(EVENTS.QUIZZ.UPDATE, {
+              ...payload,
+              id: quizzId,
+              ...(!overwrite && expectedUpdatedAt ? { expectedUpdatedAt } : {}),
+            })
+          } else {
+            socket.emit(EVENTS.QUIZZ.SAVE, payload)
+          }
+        },
+        replies: quizzId
+          ? {
+              [EVENTS.QUIZZ.UPDATE_SUCCESS]: (data) => {
+                saved = data
+                return data.id === quizzId
+              },
+            }
+          : {
+              [EVENTS.QUIZZ.SAVE_SUCCESS]: (data) => {
+                saved = data
+                return true
+              },
+            },
+        timeoutMs: SAVE_TIMEOUT_MS,
+        onLate: settle,
+      }],
+      ({ error }) => settle(error),
+    )
   }
-
-  useEvent(EVENTS.QUIZZ.SAVE_SUCCESS, (data: SavedQuiz) => {
-    const request = pending.current
-    if (request?.kind === "create") completeSave(request, data)
-  })
-  useEvent(EVENTS.QUIZZ.UPDATE_SUCCESS, (data: SavedQuiz) => {
-    const request = pending.current
-    if (request?.kind === "update" && data.id === request.id) completeSave(request, data)
-  })
-  useEvent(EVENTS.QUIZZ.ERROR, (message) => {
-    if (pending.current && pending.current.kind !== "template") failSave(message)
-  })
-  useEvent(EVENTS.MANAGER.UNAUTHORIZED, () => {
-    if (pending.current && pending.current.kind !== "template") failSave("quizz:editor.saveUnauthorized")
-  })
-
-  useEffect(() => {
-    if (!isConnected && pending.current && pending.current.kind !== "template") {
-      failSave("quizz:editor.saveInterrupted")
-    }
-  })
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -276,8 +298,8 @@ const QuizzEditorHeader = ({ templateMode, onCreated, onReload }: QuizzEditorHea
         questions: [], fromQuizId: quizzId,
       })
       toast.success(t("manager:templates.saved"))
-    } catch {
-      toast.error(t("manager:templates.saveError"))
+    } catch (error) {
+      toast.error(formatTemplateApiError(error, t, "manager:templates.saveError"))
     }
   }
 

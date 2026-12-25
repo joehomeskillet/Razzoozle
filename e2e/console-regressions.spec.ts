@@ -267,6 +267,91 @@ test("P47 shows why the start button is disabled", async ({ page }) => {
     .toBe(true)
 })
 
+test.describe("P47 on a 390 px touch screen", () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true })
+
+  const reason = "Bitte wähle ein Quiz aus"
+  const hint = (page: Page, key: string) =>
+    page.locator(`button[data-action-key="${key}"] > span[aria-hidden="true"]`)
+
+  async function expectHintInsideConsole(target: Locator) {
+    await expect(target).toHaveText(reason)
+    // toBeVisible() ignores opacity, so a transparent hint would pass it.
+    await expect
+      .poll(
+        () =>
+          target.evaluate((node) =>
+            node.checkVisibility({
+              opacityProperty: true,
+              visibilityProperty: true,
+            }),
+          ),
+        { message: "The reason is visible and not transparent" },
+      )
+      .toBe(true)
+    const fits = await target.evaluate((node) => {
+      const shell = node.closest(".console-shell")!.getBoundingClientRect()
+      const box = node.getBoundingClientRect()
+      return (
+        box.width > 1 &&
+        box.height > 1 &&
+        node.scrollWidth <= node.clientWidth &&
+        box.left >= Math.max(0, shell.left) &&
+        box.right <= Math.min(innerWidth, shell.right) &&
+        box.top >= Math.max(0, shell.top) &&
+        box.bottom <= Math.min(innerHeight, shell.bottom)
+      )
+    })
+    expect(fits, "The console does not cut off the reason").toBe(true)
+  }
+
+  test.beforeEach(async ({ page }) => {
+    const quiz = `${prefix()} Winterquiz`
+    // The console slides in otherwise and a forced tap would not wait for it.
+    await page.emulateMedia({ reducedMotion: "reduce" })
+    await consoleFixtures(page, { quizzes: [quiz] })
+    await page.goto(`${consolePath}/play`)
+    await expect(page.getByText(quiz, { exact: true })).toBeVisible()
+  })
+
+  test("shows one full reason per tap and closes it outside or with Escape", async ({
+    page,
+  }) => {
+    // Playwright waits for enabled targets; aria-disabled needs force to be tapped.
+    const tap = (key: string) =>
+      page.locator(`button[data-action-key="${key}"]`).tap({ force: true })
+    await tap("play-start")
+    await expectHintInsideConsole(hint(page, "play-start"))
+
+    await tap("play-copy")
+    await expectHintInsideConsole(hint(page, "play-copy"))
+    await expect(hint(page, "play-start")).toBeHidden()
+
+    await page.getByRole("heading", { level: 1 }).tap()
+    await expect(hint(page, "play-copy")).toBeHidden()
+
+    await tap("play-start")
+    await expect(hint(page, "play-start")).toBeVisible()
+    await page.keyboard.press("Escape")
+    await expect(hint(page, "play-start")).toBeHidden()
+  })
+
+  test("shows the full reason on keyboard focus and hides it on blur", async ({
+    page,
+  }) => {
+    await page.locator('button[data-action-key="play-options"]').focus()
+    await page.keyboard.press("Tab")
+    await expect(
+      page.locator('button[data-action-key="play-start"]'),
+    ).toBeFocused()
+    await expectHintInsideConsole(hint(page, "play-start"))
+    await expect(hint(page, "play-options")).toBeHidden()
+
+    await page.keyboard.press("Shift+Tab")
+    await expect(hint(page, "play-start")).toBeHidden()
+  })
+})
+
 test("P48 asks before copying a public result link", async ({ page }) => {
   const result = resultFixture(prefix())
   await consoleFixtures(page, { result })
