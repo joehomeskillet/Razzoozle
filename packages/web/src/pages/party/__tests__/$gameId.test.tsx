@@ -322,6 +322,42 @@ const setGameStatus = (name: Status, data: unknown = {}) => {
   playerStore.status = { name, data }
 }
 
+it("renders a polite status outside the game wrapper for waiting and results", () => {
+  const previousStatus = playerStore.status
+  const region = '<div class="sr-only" role="status" aria-live="polite" aria-atomic="true">'
+  const expectAnnouncement = (message: string) => {
+    const html = renderToStaticMarkup(<PlayerGamePage />)
+    expect(html).toContain(`${region}${message}</div><main`)
+  }
+
+  try {
+    playerStore.status = null
+    expect(renderToStaticMarkup(<PlayerGamePage />)).toContain(`${region}</div>`)
+
+    setGameStatus(STATUS.SELECT_ANSWER)
+    expectAnnouncement("")
+
+    setGameStatus(STATUS.WAIT, { text: "game:waitingForAnswers" })
+    expectAnnouncement("game:waitingForAnswers")
+
+    setGameStatus(STATUS.SHOW_RESULT, { message: "game:wrong", correctAnswer: "Bern" })
+    expectAnnouncement("game:wrong — game:reveal.correctAnswer: Bern")
+
+    setGameStatus(STATUS.SHOW_RESULT, {
+      correct: true,
+      message: "game:correct",
+      correctOrder: ["a", "b"],
+      items: [{ id: "a", label: "Morgen" }, { id: "b", label: "Abend" }],
+    })
+    expectAnnouncement("game:correct — game:reveal.correctAnswer: Morgen, Abend")
+
+    setGameStatus(STATUS.SHOW_RESULT, { message: "game:pollThanks", poll: true, correctAnswer: "Bern" })
+    expectAnnouncement("game:pollThanks")
+  } finally {
+    playerStore.status = previousStatus
+  }
+})
+
 /** Finds the handler registered for `event` on the most recent render. */
 const handlerFor = (event: string) => {
   const call = vi.mocked(useEvent).mock.calls.find(([e]) => e === event)

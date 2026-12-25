@@ -3,6 +3,7 @@ import { createRoot, type Root } from "react-dom/client"
 import { afterEach, expect, it, vi } from "vitest"
 import { useAnswerStore } from "../../stores/answer"
 import { usePlayerStore } from "../../stores/player"
+import { GameHud } from "../stage/GameHud"
 import Answers from "./Answers"
 import Result from "./Result"
 
@@ -487,6 +488,22 @@ afterEach(() => {
   usePlayerStore.getState().reset()
   useAnswerStore.getState().setAlreadyAnswered(null, false)
   useAnswerStore.getState().setSubmittedChunks(undefined)
+})
+
+it("keeps the HUD live region mounted and announces only the saved answer", () => {
+  const container = installAnswerDom()
+
+  act(() => activeRoot?.render(<GameHud timer={20} answered={1} total={4} />))
+  const [status] = container.querySelectorAll('[role="status"]')
+  expect(status.textContent).toBe("")
+  expect(container.textContent).toContain("1/4")
+
+  act(() => activeRoot?.render(<GameHud timer={19} answered={2} total={4} />))
+  expect(status.textContent).toBe("")
+
+  act(() => activeRoot?.render(<GameHud timer={19} answered={2} total={4} submitted />))
+  expect(container.querySelectorAll('[role="status"]')[0]).toBe(status)
+  expect(status.textContent).toBe("game:hud.answerSaved")
 })
 
 it.each([
