@@ -1,5 +1,8 @@
 import { EVENTS } from "@razzoozle/common/constants"
-import { STATUS } from "@razzoozle/common/types/game/status"
+import {
+  STATUS,
+  type CommonStatusDataMap,
+} from "@razzoozle/common/types/game/status"
 import type { FlowerBattlePlayerStatus as FlowerBattlePlayerStatusData } from "@razzoozle/common/types/game/socket"
 import AlertDialog from "@razzoozle/web/components/AlertDialog"
 import Loader from "@razzoozle/web/components/Loader"
@@ -410,6 +413,10 @@ export const PlayerGamePage = () => {
     powerupSelection && TARGETED_POWERUP_IDS.includes(powerupSelection.optionId)
       ? { ...powerupSelection, optionId: powerupSelection.optionId as any }
       : null
+  const experienceFinalResults =
+    status.name === STATUS.FINISHED && experienceTransition?.mode !== "classic"
+      ? experienceTransition?.resultsProjection
+      : undefined
 
   return (
     <>
@@ -449,14 +456,22 @@ export const PlayerGamePage = () => {
             />
           </Suspense>
         )}
-        {experienceTransition?.terminalView === "final_results" && experienceTransition?.resultsProjection && (
-          <div className="flex h-full w-full flex-col items-center justify-center">
-            <PlayerFinalResults projection={experienceTransition.resultsProjection} />
-          </div>
+        {/* Experience modes only: classic games get the same envelope, but
+            PlayerFinished below already is their complete end screen. */}
+        {experienceFinalResults && (
+          <PlayerFinalResults
+            projection={experienceFinalResults}
+            endScreen={
+              (status.data as CommonStatusDataMap["FINISHED"]).endScreen
+            }
+          />
         )}
         {CurrentComponent && (
           <CurrentComponent
             {...(CurrentComponent === Result ? { audience: "player" } : {})}
+            {...(status.name === STATUS.FINISHED
+              ? { showStandings: !experienceFinalResults?.displayResults?.length }
+              : {})}
             data={status.data as never}
           />
         )}

@@ -1023,6 +1023,7 @@
   "finalResults": {
     "yourRank": "Your rank",
     "standings": "Final standings",
+    "overall": "Overall standings",
     "points_one": "{{count}} point",
     "points_other": "{{count}} points"
   },
