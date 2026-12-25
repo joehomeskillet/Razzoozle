@@ -493,12 +493,12 @@ async fn run_lifecycle_from(
         };
 
         if should_show_recap {
-            // Arm abort for the recap dwell
-            let abort_recap = { game_ref.lock().unwrap().arm_abort() };
-
-            // Set phase to ShowRoundRecap and emit to manager (+ experience mirror)
-            {
+            // Set phase to ShowRoundRecap and emit to manager (+ experience mirror).
+            // The abort for the recap dwell is armed under the same lock: a late
+            // click on the result screen would otherwise end the recap unseen.
+            let abort_recap = {
                 let mut game = game_ref.lock().unwrap();
+                let abort = game.arm_abort();
                 game.engine.phase = GamePhase::ShowRoundRecap;
                 game.last_show_result_data.clear();
                 game.last_show_result_data.clear();
@@ -513,7 +513,8 @@ async fn run_lifecycle_from(
                         round_recap: recap_data,
                     }),
                 );
-            }
+                abort
+            };
 
             // Dwell on the recap screen (manual or auto mode)
             dwell_auto_or_manual(&game_ref, 3600, RESULT_DWELL_SECS, abort_recap).await;
@@ -531,15 +532,15 @@ async fn run_lifecycle_from(
             }
         }
 
-        // Leaderboard-Notify VOR dem phase-flip armen (L105-Race:
-        // ein request_abort der phase==ShowLeaderboard sieht, landet garantiert auf DIESEM Notify).
-        let abort_leaderboard = { game_ref.lock().unwrap().arm_abort() };
-
-        let (leaderboard_result, phase_after_leaderboard) = {
+        // Leaderboard-Notify unter demselben Lock wie den phase-flip armen (L105-Race:
+        // ein request_abort der phase==ShowLeaderboard sieht, landet garantiert auf DIESEM
+        // Notify, ein verspaeteter Klick auf den Ergebnisbildschirm nie).
+        let (abort_leaderboard, leaderboard_result, phase_after_leaderboard) = {
             let mut game = game_ref.lock().unwrap();
+            let abort = game.arm_abort();
             let result = game.engine.leaderboard_view();
             let phase = game.engine.phase;
-            (result, phase)
+            (abort, result, phase)
         };
         let leaderboard_data = match leaderboard_result {
             Ok(data) => data,

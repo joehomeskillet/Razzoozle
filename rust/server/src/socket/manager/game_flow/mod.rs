@@ -10,6 +10,7 @@
 //! round-manager's state machine, never duplicate its transitions.
 
 use super::super::HandlerCtx;
+use super::{answer_host_command, Refusal};
 use crate::is_game_host;
 use crate::socket::auth;
 use crate::socket::lifecycle;
@@ -50,10 +51,9 @@ fn register_start_game(socket: &SocketRef, ctx: HandlerCtx) {
         let ctx = ctx.clone();
 
         move |socket: SocketRef, ack: AckSender, Data::<serde_json::Value>(payload)| {
-            ack.send(&true).ok();
             let ctx = ctx.clone();
 
-            tokio::spawn(async move {
+            answer_host_command(ack, async move {
                 let user = ctx.require_user().await;
 
                 let game_id_opt = payload.get("gameId").and_then(|v| v.as_str());
@@ -74,7 +74,7 @@ fn register_start_game(socket: &SocketRef, ctx: HandlerCtx) {
                                 socket
                                     .emit(constants::manager::UNAUTHORIZED, &serde_json::json!([]))
                                     .ok();
-                                return;
+                                return Err(Refusal::Denied);
                             }
                             // Legacy hostToken check (is_game_host verifies clientId + optional hostToken)
                             if !is_game_host(&game, &payload, &ctx.client_id, user.as_ref()) {
@@ -82,7 +82,7 @@ fn register_start_game(socket: &SocketRef, ctx: HandlerCtx) {
                                 socket
                                     .emit(constants::manager::UNAUTHORIZED, &serde_json::json!([]))
                                     .ok();
-                                return;
+                                return Err(Refusal::Denied);
                             }
                         }
 
@@ -106,6 +106,10 @@ fn register_start_game(socket: &SocketRef, ctx: HandlerCtx) {
 
                         {
                             let mut game = game_ref.lock().unwrap();
+                            if game.is_outdated_host_command(&payload) {
+                                info!("manager:startGame ignored: outdated, gameId={}", game_id);
+                                return Err(Refusal::Outdated);
+                            }
                             let experience_mode = game.selected_modes.experience_mode;
                             let team_mode = game.selected_modes.team_mode.unwrap_or(false);
 
@@ -126,7 +130,7 @@ fn register_start_game(socket: &SocketRef, ctx: HandlerCtx) {
                                         "errors:game.notFound"
                                     };
                                     socket.emit(constants::game::ERROR_MESSAGE, msg).ok();
-                                    return;
+                                    return Err(Refusal::Reported);
                                 }
                                 experience::StartGateResult::SoftWarning { reason } => {
                                     info!(
@@ -143,7 +147,7 @@ fn register_start_game(socket: &SocketRef, ctx: HandlerCtx) {
                                             }),
                                         )
                                         .ok();
-                                    return;
+                                    return Err(Refusal::Reported);
                                 }
                                 experience::StartGateResult::Ok => {}
                             }
@@ -225,7 +229,7 @@ fn register_start_game(socket: &SocketRef, ctx: HandlerCtx) {
                                         "errors:game.noScoredQuestions",
                                     )
                                     .ok();
-                                return;
+                                return Err(Refusal::Reported);
                             }
                             game.engine.quiz.questions = kept;
                             if skipped > 0 {
@@ -319,6 +323,7 @@ fn register_start_game(socket: &SocketRef, ctx: HandlerCtx) {
                                     tokio::time::sleep(Duration::from_secs(3)).await;
                                     lifecycle::run_game_lifecycle(io_handle, registry, game_id).await;
                                 });
+                                return Ok(());
                             }
                             Err(e) => {
                                 let error_msg = match e {
@@ -346,6 +351,7 @@ fn register_start_game(socket: &SocketRef, ctx: HandlerCtx) {
                         )
                         .ok();
                 }
+                Err(Refusal::Reported)
             });
         }
     });
@@ -368,10 +374,9 @@ fn register_set_auto(socket: &SocketRef, ctx: HandlerCtx) {
         let ctx = ctx.clone();
 
         move |socket: SocketRef, ack: AckSender, Data::<serde_json::Value>(payload)| {
-            ack.send(&true).ok();
             let ctx = ctx.clone();
 
-            tokio::spawn(async move {
+            answer_host_command(ack, async move {
                 let user = ctx.require_user().await;
 
                 // Extract gameId and auto flag from payload
@@ -414,34 +419,36 @@ fn register_set_auto(socket: &SocketRef, ctx: HandlerCtx) {
                 };
 
                 if let Some((game_ref, game_id)) = game_ref {
-                    {
-                        let game = game_ref.lock().unwrap();
-                        // Per-game ownership check: only the socket that created this game can set auto
-                        if game.manager_socket_id != socket.id.to_string() {
-                            warn!(
-                                "manager:setAuto unauthorized: socket.id={} not manager of gameId={}",
-                                socket.id.to_string(),
-                                game_id
-                            );
-                            socket
-                                .emit(constants::manager::UNAUTHORIZED, &serde_json::json!([]))
-                                .ok();
-                            return;
-                        }
-                        // Legacy hostToken check (is_game_host verifies clientId + optional hostToken)
-                        if !is_game_host(&game, &payload, &ctx.client_id, user.as_ref()) {
-                            warn!(
-                                "manager:setAuto host-check failed: clientId={}, gameId={}",
-                                ctx.client_id, game_id
-                            );
-                            socket
-                                .emit(constants::manager::UNAUTHORIZED, &serde_json::json!([]))
-                                .ok();
-                            return;
-                        }
+                    let mut game = game_ref.lock().unwrap();
+                    // Per-game ownership check: only the socket that created this game can set auto
+                    if game.manager_socket_id != socket.id.to_string() {
+                        warn!(
+                            "manager:setAuto unauthorized: socket.id={} not manager of gameId={}",
+                            socket.id.to_string(),
+                            game_id
+                        );
+                        socket
+                            .emit(constants::manager::UNAUTHORIZED, &serde_json::json!([]))
+                            .ok();
+                        return Err(Refusal::Denied);
+                    }
+                    // Legacy hostToken check (is_game_host verifies clientId + optional hostToken)
+                    if !is_game_host(&game, &payload, &ctx.client_id, user.as_ref()) {
+                        warn!(
+                            "manager:setAuto host-check failed: clientId={}, gameId={}",
+                            ctx.client_id, game_id
+                        );
+                        socket
+                            .emit(constants::manager::UNAUTHORIZED, &serde_json::json!([]))
+                            .ok();
+                        return Err(Refusal::Denied);
                     }
 
-                    let mut game = game_ref.lock().unwrap();
+                    if game.is_outdated_host_command(&payload) {
+                        info!("manager:setAuto ignored: outdated, gameId={}", game_id);
+                        return Err(Refusal::Outdated);
+                    }
+
                     let was_auto = game.auto_mode;
                     game.auto_mode = auto_flag;
                     info!("auto_mode set to {} for game {}", game.auto_mode, game_id);
@@ -515,8 +522,7 @@ fn register_set_auto(socket: &SocketRef, ctx: HandlerCtx) {
                                 }
                             }
                             GamePhase::ShowLeaderboard => {
-                                drop(game);
-                                lifecycle::request_abort(&game_ref, current_phase);
+                                game.abort_phase(current_phase);
                             }
                             _ => {}
                         }
@@ -525,6 +531,9 @@ fn register_set_auto(socket: &SocketRef, ctx: HandlerCtx) {
                         game.clear_auto_advance();
                         info!("auto-advance task cancelled for gameId={}", game_id);
                     }
+                    Ok(())
+                } else {
+                    Err(Refusal::GameNotFound)
                 }
             });
         }
@@ -544,10 +553,9 @@ fn register_next_question(socket: &SocketRef, ctx: HandlerCtx) {
         let ctx = ctx.clone();
 
         move |socket: SocketRef, ack: AckSender, Data::<serde_json::Value>(payload)| {
-            ack.send(&true).ok();
             let ctx = ctx.clone();
 
-            tokio::spawn(async move {
+            answer_host_command(ack, async move {
                 let user = ctx.require_user().await;
 
                 // Extract gameId from payload
@@ -589,49 +597,54 @@ fn register_next_question(socket: &SocketRef, ctx: HandlerCtx) {
                 };
 
                 if let Some((game_ref, game_id)) = game_ref {
-                    {
-                        let game = game_ref.lock().unwrap();
-                        // Per-game ownership check
-                        if game.manager_socket_id != socket.id.to_string() {
-                            warn!(
-                                "manager:nextQuestion unauthorized: socket.id={} not manager of gameId={}",
-                                socket.id.to_string(),
-                                game_id
-                            );
-                            socket
-                                .emit(constants::manager::UNAUTHORIZED, &serde_json::json!([]))
-                                .ok();
-                            return;
-                        }
-                        // Legacy hostToken check
-                        if !is_game_host(&game, &payload, &ctx.client_id, user.as_ref()) {
-                            warn!(
-                                "manager:nextQuestion host-check failed: clientId={}, gameId={}",
-                                ctx.client_id, game_id
-                            );
-                            socket
-                                .emit(constants::manager::UNAUTHORIZED, &serde_json::json!([]))
-                                .ok();
-                            return;
-                        }
+                    let game = game_ref.lock().unwrap();
+                    // Per-game ownership check
+                    if game.manager_socket_id != socket.id.to_string() {
+                        warn!(
+                            "manager:nextQuestion unauthorized: socket.id={} not manager of gameId={}",
+                            socket.id.to_string(),
+                            game_id
+                        );
+                        socket
+                            .emit(constants::manager::UNAUTHORIZED, &serde_json::json!([]))
+                            .ok();
+                        return Err(Refusal::Denied);
+                    }
+                    // Legacy hostToken check
+                    if !is_game_host(&game, &payload, &ctx.client_id, user.as_ref()) {
+                        warn!(
+                            "manager:nextQuestion host-check failed: clientId={}, gameId={}",
+                            ctx.client_id, game_id
+                        );
+                        socket
+                            .emit(constants::manager::UNAUTHORIZED, &serde_json::json!([]))
+                            .ok();
+                        return Err(Refusal::Denied);
                     }
 
-                    if game_ref.lock().unwrap().is_outdated_host_command(&payload) {
+                    if game.is_outdated_host_command(&payload) {
                         info!("manager:nextQuestion ignored: outdated, gameId={}", game_id);
-                        return;
+                        return Err(Refusal::Outdated);
                     }
 
-                    if game_ref.lock().unwrap().paused {
+                    if game.paused {
                         info!("manager:nextQuestion ignored: game is paused, gameId={}", game_id);
-                        return;
+                        return Err(Refusal::Outdated);
                     }
 
-                    let fired = lifecycle::request_abort(&game_ref, GamePhase::ShowLeaderboard);
+                    let fired = game.abort_phase(GamePhase::ShowLeaderboard);
                     info!(
                         "manager:nextQuestion abort {} for gameId={}",
                         if fired { "fired" } else { "no-op (not in ShowLeaderboard)" },
                         game_id
                     );
+                    if fired {
+                        Ok(())
+                    } else {
+                        Err(Refusal::Outdated)
+                    }
+                } else {
+                    Err(Refusal::GameNotFound)
                 }
             });
         }
@@ -656,10 +669,9 @@ fn register_skip_question(socket: &SocketRef, ctx: HandlerCtx) {
         let ctx = ctx.clone();
 
         move |socket: SocketRef, ack: AckSender, Data::<serde_json::Value>(payload)| {
-            ack.send(&true).ok();
             let ctx = ctx.clone();
 
-            tokio::spawn(async move {
+            answer_host_command(ack, async move {
                 let user = ctx.require_user().await;
 
                 // Extract gameId from payload
@@ -701,51 +713,56 @@ fn register_skip_question(socket: &SocketRef, ctx: HandlerCtx) {
                 };
 
                 if let Some((game_ref, game_id)) = game_ref {
-                    {
-                        let game = game_ref.lock().unwrap();
-                        // Authorization check: allow if satellite-authenticated OR is game host
-                        let is_authorized = if auth::can_authorize_display_event(&ctx) {
-                            // Satellite displays can skip questions
-                            true
+                    let game = game_ref.lock().unwrap();
+                    // Authorization check: allow if satellite-authenticated OR is game host
+                    let is_authorized = if auth::can_authorize_display_event(&ctx) {
+                        // Satellite displays can skip questions
+                        true
+                    } else {
+                        // Regular managers: check per-game ownership and hostToken
+                        if game.manager_socket_id != socket.id.to_string() {
+                            warn!(
+                                "manager:skipQuestion denied: satellite_auth=false, socket.id={} not manager of gameId={}",
+                                socket.id.to_string(),
+                                game_id
+                            );
+                            false
+                        } else if !is_game_host(&game, &payload, &ctx.client_id, user.as_ref()) {
+                            warn!(
+                                "manager:skipQuestion denied: satellite_auth=false, host-check failed for clientId={}, gameId={}",
+                                ctx.client_id, game_id
+                            );
+                            false
                         } else {
-                            // Regular managers: check per-game ownership and hostToken
-                            if game.manager_socket_id != socket.id.to_string() {
-                                warn!(
-                                    "manager:skipQuestion denied: satellite_auth=false, socket.id={} not manager of gameId={}",
-                                    socket.id.to_string(),
-                                    game_id
-                                );
-                                false
-                            } else if !is_game_host(&game, &payload, &ctx.client_id, user.as_ref()) {
-                                warn!(
-                                    "manager:skipQuestion denied: satellite_auth=false, host-check failed for clientId={}, gameId={}",
-                                    ctx.client_id, game_id
-                                );
-                                false
-                            } else {
-                                true
-                            }
-                        };
-
-                        if !is_authorized {
-                            socket
-                                .emit(constants::manager::UNAUTHORIZED, &serde_json::json!([]))
-                                .ok();
-                            return;
+                            true
                         }
+                    };
+
+                    if !is_authorized {
+                        socket
+                            .emit(constants::manager::UNAUTHORIZED, &serde_json::json!([]))
+                            .ok();
+                        return Err(Refusal::Denied);
                     }
 
-                    if game_ref.lock().unwrap().is_outdated_host_command(&payload) {
+                    if game.is_outdated_host_command(&payload) {
                         info!("manager:skipQuestion ignored: outdated, gameId={}", game_id);
-                        return;
+                        return Err(Refusal::Outdated);
                     }
 
-                    let fired = lifecycle::request_abort(&game_ref, GamePhase::SelectAnswer);
+                    let fired = game.abort_phase(GamePhase::SelectAnswer);
                     info!(
                         "manager:skipQuestion abort {} for gameId={}",
                         if fired { "fired" } else { "no-op (no live answer window)" },
                         game_id
                     );
+                    if fired {
+                        Ok(())
+                    } else {
+                        Err(Refusal::Outdated)
+                    }
+                } else {
+                    Err(Refusal::GameNotFound)
                 }
             });
         }
@@ -764,10 +781,9 @@ fn register_abort_quiz(socket: &SocketRef, ctx: HandlerCtx) {
         let ctx = ctx.clone();
 
         move |socket: SocketRef, ack: AckSender, Data::<serde_json::Value>(payload)| {
-            ack.send(&true).ok();
             let ctx = ctx.clone();
 
-            tokio::spawn(async move {
+            answer_host_command(ack, async move {
                 let user = ctx.require_user().await;
 
                 // Extract gameId from payload
@@ -809,44 +825,49 @@ fn register_abort_quiz(socket: &SocketRef, ctx: HandlerCtx) {
                 };
 
                 if let Some((game_ref, game_id)) = game_ref {
-                    {
-                        let game = game_ref.lock().unwrap();
-                        // Per-game ownership check
-                        if game.manager_socket_id != socket.id.to_string() {
-                            warn!(
-                                "manager:abortQuiz unauthorized: socket.id={} not manager of gameId={}",
-                                socket.id.to_string(),
-                                game_id
-                            );
-                            socket
-                                .emit(constants::manager::UNAUTHORIZED, &serde_json::json!([]))
-                                .ok();
-                            return;
-                        }
-                        // Legacy hostToken check
-                        if !is_game_host(&game, &payload, &ctx.client_id, user.as_ref()) {
-                            warn!(
-                                "manager:abortQuiz host-check failed: clientId={}, gameId={}",
-                                ctx.client_id, game_id
-                            );
-                            socket
-                                .emit(constants::manager::UNAUTHORIZED, &serde_json::json!([]))
-                                .ok();
-                            return;
-                        }
+                    let game = game_ref.lock().unwrap();
+                    // Per-game ownership check
+                    if game.manager_socket_id != socket.id.to_string() {
+                        warn!(
+                            "manager:abortQuiz unauthorized: socket.id={} not manager of gameId={}",
+                            socket.id.to_string(),
+                            game_id
+                        );
+                        socket
+                            .emit(constants::manager::UNAUTHORIZED, &serde_json::json!([]))
+                            .ok();
+                        return Err(Refusal::Denied);
+                    }
+                    // Legacy hostToken check
+                    if !is_game_host(&game, &payload, &ctx.client_id, user.as_ref()) {
+                        warn!(
+                            "manager:abortQuiz host-check failed: clientId={}, gameId={}",
+                            ctx.client_id, game_id
+                        );
+                        socket
+                            .emit(constants::manager::UNAUTHORIZED, &serde_json::json!([]))
+                            .ok();
+                        return Err(Refusal::Denied);
                     }
 
-                    if game_ref.lock().unwrap().is_outdated_host_command(&payload) {
+                    if game.is_outdated_host_command(&payload) {
                         info!("manager:abortQuiz ignored: outdated, gameId={}", game_id);
-                        return;
+                        return Err(Refusal::Outdated);
                     }
 
-                    let fired = lifecycle::request_abort(&game_ref, GamePhase::SelectAnswer);
+                    let fired = game.abort_phase(GamePhase::SelectAnswer);
                     info!(
                         "manager:abortQuiz abort {} for gameId={}",
                         if fired { "fired" } else { "no-op (no live answer window)" },
                         game_id
                     );
+                    if fired {
+                        Ok(())
+                    } else {
+                        Err(Refusal::Outdated)
+                    }
+                } else {
+                    Err(Refusal::GameNotFound)
                 }
             });
         }
@@ -906,15 +927,19 @@ mod tests {
         Arc::new(Mutex::new(game))
     }
 
-    /// A click delayed in the network arrives when the game shows something else.
-    #[tokio::test]
-    async fn delayed_host_commands_never_reach_a_later_screen_or_question() {
-        use crate::socket::status_emit::tests::PollingSocketClient;
+    use crate::socket::status_emit::tests::PollingSocketClient;
+
+    /// A running game whose host is the first of two connected sockets, with
+    /// every handler for host commands registered on both.
+    async fn hosted_game() -> (
+        Vec<PollingSocketClient>,
+        Arc<Mutex<Game>>,
+        crate::socket::test_support::AbortOnDrop,
+    ) {
         use crate::state::GameRegistry;
         use tokio::sync::RwLock;
 
-        let (clients, io, sockets, server) = PollingSocketClient::connect_many(1).await;
-        let _server = crate::socket::test_support::AbortOnDrop(server);
+        let (clients, io, sockets, server) = PollingSocketClient::connect_many(2).await;
         let quiz = QuizFixture::load().unwrap();
         let mut registry = GameRegistry::new(&None, quiz.clone()).await;
         registry.quizzes.insert("quiz".into(), quiz);
@@ -939,8 +964,67 @@ mod tests {
             satellite_token: None,
             user_cache: Arc::new(RwLock::new(None)),
         };
-        register(&sockets[0], ctx.clone());
-        super::super::game_state::register(&sockets[0], ctx);
+        for socket in &sockets {
+            register(socket, ctx.clone());
+            super::super::game_state::register(socket, ctx.clone());
+            super::super::players::register(socket, ctx.clone());
+        }
+        (
+            clients,
+            game_ref,
+            crate::socket::test_support::AbortOnDrop(server),
+        )
+    }
+
+    /// Puts the game on `screen` of the second question.
+    fn show(
+        game_ref: &Arc<Mutex<Game>>,
+        phase: GamePhase,
+        screen: &str,
+    ) -> Arc<tokio::sync::Notify> {
+        let mut game = game_ref.lock().unwrap();
+        game.engine.phase = phase;
+        game.engine.current_question_index = 1;
+        game.last_manager_status = Some((
+            serde_json::from_value(serde_json::json!(screen)).unwrap(),
+            serde_json::json!({}),
+        ));
+        game.arm_abort()
+    }
+
+    /// Sends a command as clicked on `screen` and returns the server's answer.
+    async fn click(
+        client: &PollingSocketClient,
+        game_ref: &Arc<Mutex<Game>>,
+        event: &str,
+        screen: &str,
+        question_index: usize,
+        mut payload: serde_json::Value,
+    ) -> serde_json::Value {
+        payload["gameId"] = game_ref.lock().unwrap().game_id.clone().into();
+        payload["screen"] = screen.into();
+        payload["questionIndex"] = question_index.into();
+        client.emit_with_ack(event, Some(payload)).await;
+        loop {
+            let packets = client.poll_packets().await;
+            if let Some(answer) = packets.split('\u{1e}').find_map(|p| p.strip_prefix("431")) {
+                return serde_json::from_str::<serde_json::Value>(answer).unwrap()[0].clone();
+            }
+        }
+    }
+
+    async fn advanced(abort: &tokio::sync::Notify) -> bool {
+        tokio::time::timeout(Duration::from_millis(20), abort.notified())
+            .await
+            .is_ok()
+    }
+
+    const OUTDATED: &str = "errors:game.commandOutdated";
+
+    /// A click delayed in the network arrives when the game shows something else.
+    #[tokio::test]
+    async fn delayed_host_commands_never_reach_a_later_screen_or_question() {
+        let (clients, game_ref, _server) = hosted_game().await;
 
         for (event, phase, screen) in [
             (
@@ -969,41 +1053,141 @@ mod tests {
                 "SHOW_LEADERBOARD",
             ),
         ] {
-            let advanced = {
-                let mut game = game_ref.lock().unwrap();
-                game.engine.phase = phase;
-                game.engine.current_question_index = 1;
-                game.last_manager_status = Some((
-                    serde_json::from_value(serde_json::json!(screen)).unwrap(),
+            let abort = show(&game_ref, phase, screen);
+            for (clicked_on, question_index) in [(screen, 0), ("SHOW_RESPONSES", 1)] {
+                let answer = click(
+                    &clients[0],
+                    &game_ref,
+                    event,
+                    clicked_on,
+                    question_index,
                     serde_json::json!({}),
-                ));
-                game.arm_abort()
-            };
-            let command = |screen: &str, question_index: usize| {
-                serde_json::json!({
-                    "gameId": game_id,
-                    "screen": screen,
-                    "questionIndex": question_index,
-                })
-            };
-
-            clients[0].emit(event, command(screen, 0)).await;
-            clients[0].emit(event, command("SHOW_RESPONSES", 1)).await;
-            tokio::time::timeout(Duration::from_millis(150), advanced.notified())
-                .await
-                .expect_err(event);
-
-            clients[0]
-                .emit_with_ack(event, Some(command(screen, 1)))
+                )
                 .await;
-            tokio::time::timeout(Duration::from_secs(2), advanced.notified())
-                .await
-                .expect(event);
-            assert!(
-                clients[0].poll_packets().await.contains("431[true]"),
-                "{event}"
-            );
+                assert_eq!(answer, OUTDATED, "{event}");
+            }
+            assert!(!advanced(&abort).await, "{event}");
+
+            let answer = click(
+                &clients[0],
+                &game_ref,
+                event,
+                screen,
+                1,
+                serde_json::json!({}),
+            )
+            .await;
+            assert_eq!(answer, true, "{event}");
+            assert!(advanced(&abort).await, "{event}");
         }
+    }
+
+    /// The engine enters the next phase a moment before the host gets its screen.
+    /// A click on the old screen must not end the phase nobody has seen yet.
+    #[tokio::test]
+    async fn a_click_during_a_transition_does_not_skip_the_next_screen() {
+        let (clients, game_ref, _server) = hosted_game().await;
+
+        for (event, phase, old_screen) in [
+            (
+                constants::manager::SHOW_LEADERBOARD,
+                GamePhase::ShowRoundRecap,
+                "SHOW_RESPONSES",
+            ),
+            (
+                constants::manager::NEXT_QUESTION,
+                GamePhase::ShowLeaderboard,
+                "SHOW_ROUND_RECAP",
+            ),
+            (
+                constants::manager::SET_AUTO,
+                GamePhase::ShowLeaderboard,
+                "SHOW_ROUND_RECAP",
+            ),
+        ] {
+            let abort = show(&game_ref, phase, old_screen);
+            let answer = click(
+                &clients[0],
+                &game_ref,
+                event,
+                old_screen,
+                1,
+                serde_json::json!({ "auto": true }),
+            )
+            .await;
+            assert_eq!(answer, OUTDATED, "{event}");
+            assert!(!advanced(&abort).await, "{event}");
+        }
+        assert!(!game_ref.lock().unwrap().auto_mode);
+    }
+
+    /// The host opened the game in a second tab, only one of them is in control.
+    #[tokio::test]
+    async fn a_refused_host_command_is_not_confirmed() {
+        let (clients, game_ref, _server) = hosted_game().await;
+        let abort = show(&game_ref, GamePhase::ShowLeaderboard, "SHOW_LEADERBOARD");
+
+        for event in [
+            constants::manager::SET_AUTO,
+            constants::manager::NEXT_QUESTION,
+            constants::manager::PAUSE_GAME,
+        ] {
+            let answer = click(
+                &clients[1],
+                &game_ref,
+                event,
+                "SHOW_LEADERBOARD",
+                1,
+                serde_json::json!({ "auto": true }),
+            )
+            .await;
+            assert_eq!(answer, false, "{event}");
+        }
+        assert!(!advanced(&abort).await);
+        {
+            let game = game_ref.lock().unwrap();
+            assert!(!game.auto_mode && !game.paused);
+        }
+
+        let auto = click(
+            &clients[0],
+            &game_ref,
+            constants::manager::SET_AUTO,
+            "SHOW_LEADERBOARD",
+            1,
+            serde_json::json!({ "auto": true }),
+        )
+        .await;
+        assert_eq!(auto, true);
+        assert!(game_ref.lock().unwrap().auto_mode);
+    }
+
+    #[tokio::test]
+    async fn a_kick_from_the_lobby_does_not_remove_a_child_during_a_question() {
+        let (clients, game_ref, _server) = hosted_game().await;
+        game_ref
+            .lock()
+            .unwrap()
+            .add_player("ada-socket".into(), "ada".into(), "Ada".into(), None)
+            .unwrap();
+        let kick = || {
+            click(
+                &clients[0],
+                &game_ref,
+                constants::manager::KICK_PLAYER,
+                "SHOW_ROOM",
+                0,
+                serde_json::json!({ "playerId": "ada-socket" }),
+            )
+        };
+
+        game_ref.lock().unwrap().engine.phase = GamePhase::SelectAnswer;
+        assert_eq!(kick().await, OUTDATED);
+        assert_eq!(game_ref.lock().unwrap().players.len(), 1);
+
+        game_ref.lock().unwrap().engine.phase = GamePhase::ShowRoom;
+        assert_eq!(kick().await, true);
+        assert!(game_ref.lock().unwrap().players.is_empty());
     }
 
     #[test]

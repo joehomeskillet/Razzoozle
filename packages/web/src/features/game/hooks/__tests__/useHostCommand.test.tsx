@@ -68,7 +68,8 @@ const internal = (name: string, ...args: unknown[]) =>
   act(async () => Reflect.get(socket, name).apply(socket, args))
 const connect = () => internal("onconnect", "sid")
 const disconnect = () => internal("onclose", "transport close")
-const confirm = () => internal("onack", { id: wire.at(-1)?.id, data: [true] })
+const answer = (value: unknown) => internal("onack", { id: wire.at(-1)?.id, data: [value] })
+const confirm = () => answer(true)
 
 beforeEach(async () => {
   vi.useFakeTimers()
@@ -146,6 +147,19 @@ it.each([
   expect(toast.error).toHaveBeenCalledExactlyOnceWith(message, expect.anything())
 })
 
+it.each([
+  ["is not in control of the game", false, "errors:class.unauthorized"],
+  ["clicked on a screen that is gone", "errors:game.commandOutdated", "errors:game.commandOutdated"],
+  ["has already been told why", null, undefined],
+])("reports a refused command as failed when the host %s", async (_case, value, message) => {
+  const sent = next()
+  await vi.waitFor(() => expect(wire).toHaveLength(1))
+  await answer(value)
+
+  expect(await sent).toBeNull()
+  expect(vi.mocked(toast.error).mock.calls.map(([text]) => text)).toEqual(message ? [message] : [])
+})
+
 it("lets the host leave the round recap after the first advance was lost", async () => {
   useManagerStore.setState({
     status: { name: STATUS.SHOW_ROUND_RECAP, data: { roundRecap: [] } } as never,
@@ -163,4 +177,18 @@ it("lets the host leave the round recap after the first advance was lost", async
   await confirm()
   await act(async () => vi.advanceTimersByTimeAsync(10_000))
   expect(wire).toHaveLength(2)
+})
+
+it("does not send a refused advance from the round recap again", async () => {
+  useManagerStore.setState({
+    status: { name: STATUS.SHOW_ROUND_RECAP, data: { roundRecap: [] } } as never,
+  })
+  await mount(<RoundRecap data={{ roundRecap: [] }} />)
+  await act(async () => vi.advanceTimersByTimeAsync(1_400))
+  expect(wire).toHaveLength(1)
+
+  await answer("errors:game.commandOutdated")
+  await act(async () => vi.advanceTimersByTimeAsync(10_000))
+  expect(wire).toHaveLength(1)
+  expect(toast.error).toHaveBeenCalledOnce()
 })

@@ -1,6 +1,7 @@
 //! MANAGER.KICK_PLAYER, ADD_BOTS — player management handlers
 
 use super::super::HandlerCtx;
+use super::{answer_host_command, Refusal};
 use crate::bot::BotManager;
 use crate::is_game_host;
 use crate::socket::items::maybe_advance_pyramid;
@@ -11,7 +12,7 @@ use razzoozle_protocol::game::ExperienceMode;
 use socketioxide::extract::{AckSender, Data, SocketRef};
 use std::collections::HashSet;
 use std::sync::Arc;
-use tracing::warn;
+use tracing::{info, warn};
 
 pub fn register(socket: &SocketRef, ctx: HandlerCtx) {
     register_kick_player(socket, ctx.clone());
@@ -23,12 +24,11 @@ fn register_kick_player(socket: &SocketRef, ctx: HandlerCtx) {
         let ctx = ctx.clone();
 
         move |socket: SocketRef, ack: AckSender, Data::<serde_json::Value>(payload)| {
-            ack.send(&true).ok();
             let game_id_opt = payload.get("gameId").and_then(|v| v.as_str()).map(|s| s.to_string());
             let player_id_opt = payload.get("playerId").and_then(|v| v.as_str()).map(|s| s.to_string());
             let ctx = ctx.clone();
 
-            tokio::spawn(async move {
+            answer_host_command(ack, async move {
                 let user = match ctx.require_user().await {
                     Some(user) => user,
                     None => {
@@ -36,7 +36,7 @@ fn register_kick_player(socket: &SocketRef, ctx: HandlerCtx) {
                         socket
                             .emit(constants::manager::UNAUTHORIZED, &serde_json::json!([]))
                             .ok();
-                        return;
+                        return Err(Refusal::Denied);
                     }
                 };
 
@@ -45,21 +45,21 @@ fn register_kick_player(socket: &SocketRef, ctx: HandlerCtx) {
                         let registry = ctx.registry.read().await;
                         let game_opt = registry.get_game_by_id(&game_id);
                         if let Some(game_ref) = game_opt {
-                            {
-                                let game = game_ref.lock().unwrap();
-                                if !is_game_host(&game, &payload, &ctx.client_id, Some(&user)) {
-                                    warn!("manager control denied: event=kickPlayer gameId={} check=is_game_host", game_id);
-                                    socket.emit(constants::manager::UNAUTHORIZED, &serde_json::json!([])).ok();
-                                    return;
-                                }
-                            }
-
                             let mut game = game_ref.lock().unwrap();
+                            if !is_game_host(&game, &payload, &ctx.client_id, Some(&user)) {
+                                warn!("manager control denied: event=kickPlayer gameId={} check=is_game_host", game_id);
+                                socket.emit(constants::manager::UNAUTHORIZED, &serde_json::json!([])).ok();
+                                return Err(Refusal::Denied);
+                            }
                             // SECURITY: Only the manager socket of THIS game can kick players from it
                             if game.manager_socket_id != socket.id.to_string() {
                                 warn!("manager control denied: event=kickPlayer gameId={} check=manager_socket_mismatch expected={} got={}", game_id, game.manager_socket_id, socket.id);
                                 socket.emit(constants::manager::UNAUTHORIZED, &serde_json::json!([])).ok();
-                                return;
+                                return Err(Refusal::Denied);
+                            }
+                            if game.is_outdated_host_command(&payload) {
+                                info!("manager:kickPlayer ignored: outdated, gameId={}", game_id);
+                                return Err(Refusal::Outdated);
                             }
                             if let Some(client_id) = remove_kicked_player(&mut game, &player_id) {
                                 let bot_manager = game.bot_manager.clone();
@@ -75,7 +75,7 @@ fn register_kick_player(socket: &SocketRef, ctx: HandlerCtx) {
                             }
                         } else {
                             warn!("manager control failed: event=kickPlayer gameId={} check=game_not_found", game_id);
-                            (None, None, None)
+                            return Err(Refusal::GameNotFound);
                         }
                     };
 
@@ -110,6 +110,10 @@ fn register_kick_player(socket: &SocketRef, ctx: HandlerCtx) {
                             .emit(constants::game::TOTAL_PLAYERS, &(total as i32))
                             .ok();
                     }
+                    // A player who is already gone needs no second kick.
+                    Ok(())
+                } else {
+                    Err(Refusal::GameNotFound)
                 }
             });
         }
@@ -135,10 +139,9 @@ fn register_add_bots(socket: &SocketRef, ctx: HandlerCtx) {
         let ctx = ctx.clone();
 
         move |socket: SocketRef, ack: AckSender, Data::<serde_json::Value>(payload)| {
-            ack.send(&true).ok();
             let ctx = ctx.clone();
 
-            tokio::spawn(async move {
+            answer_host_command(ack, async move {
                 // Check auth
                 let user = match ctx.require_user().await {
                     Some(user) => user,
@@ -146,7 +149,7 @@ fn register_add_bots(socket: &SocketRef, ctx: HandlerCtx) {
                         socket
                             .emit(constants::manager::UNAUTHORIZED, &serde_json::json!([]))
                             .ok();
-                        return;
+                        return Err(Refusal::Denied);
                     }
                 };
 
@@ -157,7 +160,7 @@ fn register_add_bots(socket: &SocketRef, ctx: HandlerCtx) {
                 if let (Some(game_id), Some(count)) = (game_id_opt, count_opt) {
                     // Validate count is in [1, 50]
                     if !(1..=50).contains(&count) {
-                        return;
+                        return Err(Refusal::Denied);
                     }
                     let count = count as usize;
                     let game_id = game_id.to_string();
@@ -168,7 +171,7 @@ fn register_add_bots(socket: &SocketRef, ctx: HandlerCtx) {
                             constants::manager::ERROR_MESSAGE,
                             "errors:manager.simModeDisabled"
                         ).ok();
-                        return;
+                        return Err(Refusal::Reported);
                     }
 
                     let game_opt = {
@@ -177,20 +180,21 @@ fn register_add_bots(socket: &SocketRef, ctx: HandlerCtx) {
                     };
 
                     if let Some(game_ref) = game_opt {
-                        {
-                            let game = game_ref.lock().unwrap();
-                            if !is_game_host(&game, &payload, &ctx.client_id, Some(&user)) {
-                                warn!("manager control denied: event=addBots gameId={} check=is_game_host", game_id);
-                                socket.emit(constants::manager::UNAUTHORIZED, &serde_json::json!([])).ok();
-                                return;
-                            }
-                        }
-
                         let mut game = game_ref.lock().unwrap();
+                        if !is_game_host(&game, &payload, &ctx.client_id, Some(&user)) {
+                            warn!("manager control denied: event=addBots gameId={} check=is_game_host", game_id);
+                            socket.emit(constants::manager::UNAUTHORIZED, &serde_json::json!([])).ok();
+                            return Err(Refusal::Denied);
+                        }
 
                         // Verify caller is manager
                         if game.manager_socket_id != socket.id.to_string() {
-                            return;
+                            return Err(Refusal::Denied);
+                        }
+
+                        if game.is_outdated_host_command(&payload) {
+                            info!("manager:addBots ignored: outdated, gameId={}", game_id);
+                            return Err(Refusal::Outdated);
                         }
 
                         // Check if answer window is open (cannot add bots during SelectAnswer phase)
@@ -199,7 +203,7 @@ fn register_add_bots(socket: &SocketRef, ctx: HandlerCtx) {
                                 constants::manager::ERROR_MESSAGE,
                                 "errors:manager.simWindowOpen"
                             ).ok();
-                            return;
+                            return Err(Refusal::Reported);
                         }
 
                         // Validate cumulative cap (BOT.MAX_TOTAL = 200)
@@ -211,7 +215,7 @@ fn register_add_bots(socket: &SocketRef, ctx: HandlerCtx) {
                         let actual_count = std::cmp::min(count, room);
 
                         if actual_count == 0 {
-                            return;
+                            return Ok(());
                         }
 
                         let bot_names = vec![
@@ -308,9 +312,10 @@ fn register_add_bots(socket: &SocketRef, ctx: HandlerCtx) {
                             .emit(constants::game::TOTAL_PLAYERS, &total)
                             .ok();
 
-                        drop(game);
+                        return Ok(());
                     }
                 }
+                Err(Refusal::GameNotFound)
             });
         }
     });

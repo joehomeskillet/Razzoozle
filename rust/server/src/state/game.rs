@@ -469,15 +469,30 @@ impl Game {
     /// True when a host command belongs to a screen this game has already left.
     /// The host names the status and question it clicked on, so a click that was
     /// delayed on the way cannot act on a later phase or round. A command that
-    /// names neither is not restricted.
+    /// names neither is not restricted. The engine changes its phase before the
+    /// new screen is sent, so the screen must match both. Only valid while the
+    /// caller keeps the lock it executes the command under.
     pub fn is_outdated_host_command(&self, payload: &serde_json::Value) -> bool {
-        let screen_left = match (
-            payload.get("screen").and_then(|v| v.as_str()),
-            &self.last_manager_status,
-        ) {
-            (Some(screen), Some((status, _))) => screen != Self::status_wire_name(status),
-            _ => false,
-        };
+        let screen_left = payload.get("screen").is_some_and(|screen| {
+            let Ok(screen) = Status::deserialize(screen) else {
+                return true;
+            };
+            let phase = match screen {
+                Status::ShowRoom | Status::Wait => GamePhase::ShowRoom,
+                Status::ShowStart => GamePhase::ShowStart,
+                Status::ShowPrepared | Status::ShowQuestion => GamePhase::ShowQuestion,
+                Status::SelectAnswer => GamePhase::SelectAnswer,
+                Status::ShowResult | Status::ShowResponses => GamePhase::ShowResult,
+                Status::ShowRoundRecap => GamePhase::ShowRoundRecap,
+                Status::ShowLeaderboard | Status::Paused => GamePhase::ShowLeaderboard,
+                Status::Finished => GamePhase::Finished,
+            };
+            phase != self.engine.phase
+                || self
+                    .last_manager_status
+                    .as_ref()
+                    .is_some_and(|(shown, _)| *shown != screen)
+        });
         let question_left = payload
             .get("questionIndex")
             .and_then(|v| v.as_u64())
@@ -812,6 +827,15 @@ impl Game {
         if let Some(notify) = &self.cooldown_abort {
             notify.notify_one();
         }
+    }
+
+    /// [`Self::signal_abort`], but only in `expected_phase`. Returns whether it fired.
+    pub fn abort_phase(&self, expected_phase: GamePhase) -> bool {
+        if self.engine.phase != expected_phase {
+            return false;
+        }
+        self.signal_abort();
+        true
     }
 
     /// Seconds remaining until `deadline_instant` on tokio's clock — 0 if no

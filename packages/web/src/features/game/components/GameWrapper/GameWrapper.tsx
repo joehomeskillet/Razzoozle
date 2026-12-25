@@ -62,8 +62,9 @@ type Props = PropsWithChildren & {
    */
   hidePlayerTopbar?: boolean
   /** Returns false when the command was not sent. */
-  // Resolves to false when the advance was not confirmed and may be repeated.
-  onNext?: () => Promise<boolean> | undefined
+  // Resolves to true once the server has confirmed the advance. Until then the
+  // host may repeat it.
+  onNext?: () => Promise<boolean | null> | undefined
   onBack?: () => void
   /** Extra phase action, rendered next to the exit button. */
   toolbarAction?: ReactNode
@@ -107,7 +108,7 @@ const GameWrapper = ({
 }: Props) => {
   const { isConnected } = useSocket()
   const { ready, sendCommand } = useHostCommand()
-  const { player } = usePlayerStore()
+  const { player, gameId: playerGameId } = usePlayerStore()
   const { gameId, inviteCode } = useManagerStore()
   const { questionStates, setQuestionStates } = useQuestionStore()
   // Host opt-in for the LowLatencyHealth diagnostic widget. Mirrors the
@@ -116,6 +117,9 @@ const GameWrapper = ({
   const [lowLatencyEnabled] = useState(getLowLatencyPref)
   const { t } = useTranslation()
   const reveal = useReveal()
+  // Players cannot answer again before the server has sent the current state.
+  const [playerSynced, setPlayerSynced] = useState(true)
+  const reconnecting = !isConnected || (!manager && !playerSynced)
   const [isDisabled, setIsDisabled] = useState(false)
   const [autoOn, setAutoOn] = useState(false)
   const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -169,6 +173,14 @@ const GameWrapper = ({
   // screen (not just in the lobby roster).
   useEvent(EVENTS.MANAGER.PLAYER_RECONNECTED, ({ username }) => {
     toast.success(t("game:playerReconnected", { name: username }))
+  })
+
+  useEffect(() => {
+    if (!isConnected) setPlayerSynced(false)
+  }, [isConnected])
+
+  useEvent(EVENTS.PLAYER.SUCCESS_RECONNECT, (state) => {
+    if (state.gameId === playerGameId) setPlayerSynced(true)
   })
 
   useEffect(() => {
@@ -304,8 +316,9 @@ const GameWrapper = ({
                   statusName is already set, so the full-screen connecting loader
                   above no longer fires) would otherwise be invisible. Show it
                   whenever the socket is down so players/host know the game is
-                  paused, and block answer interaction until it recovers. */}
-              {!isConnected && (
+                  paused. For players it stays until the current state is here,
+                  which is also when every answer type unlocks again. */}
+              {reconnecting && statusName && (
                 <div
                   role="status"
                   aria-live="polite"

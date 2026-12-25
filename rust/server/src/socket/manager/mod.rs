@@ -1,7 +1,8 @@
 //! MANAGER.* — manager/quiz-host control handlers
 
 use super::HandlerCtx;
-use socketioxide::extract::SocketRef;
+use socketioxide::extract::{AckSender, SocketRef};
+use std::future::Future;
 
 pub mod auth;
 pub mod balance_teams;
@@ -45,6 +46,34 @@ pub fn register(socket: &SocketRef, ctx: HandlerCtx) {
     theme_templates::register(socket, ctx.clone());
     plugins::register(socket, ctx.clone());
     user_ai::register(socket, ctx.clone());
+}
+
+/// Why a host command had no effect.
+pub(crate) enum Refusal {
+    Denied,
+    GameNotFound,
+    /// The game is no longer where the command belongs.
+    Outdated,
+    /// The host has been told by an event of its own.
+    Reported,
+}
+
+/// Runs a host command and acknowledges it afterwards: `true` once it took
+/// effect, otherwise `false` (denied), an error key or `null` (already told).
+pub(crate) fn answer_host_command(
+    ack: AckSender,
+    command: impl Future<Output = Result<(), Refusal>> + Send + 'static,
+) {
+    tokio::spawn(async move {
+        let answer = match command.await {
+            Ok(()) => serde_json::json!(true),
+            Err(Refusal::Denied) => serde_json::json!(false),
+            Err(Refusal::GameNotFound) => serde_json::json!("errors:game.notFound"),
+            Err(Refusal::Outdated) => serde_json::json!("errors:game.commandOutdated"),
+            Err(Refusal::Reported) => serde_json::Value::Null,
+        };
+        ack.send(&answer).ok();
+    });
 }
 
 fn list_scope(payload: &serde_json::Value) -> Option<&'static str> {

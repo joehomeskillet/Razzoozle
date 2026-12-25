@@ -16,17 +16,20 @@ const CONFIRM_TIMEOUT_MS = 5_000
 const OFFLINE = "errors:connection.offline"
 
 /**
- * Sends now or not at all. Resolves to the error to show, or to null once the
- * server has confirmed the command.
+ * true: the server has carried out the command. false: it was not sent or the
+ * answer is missing. null: the server refused it, sending it again is no use.
  */
+type Outcome = boolean | null
+
+/** Sends now or not at all. Resolves to the outcome and the error to show. */
 const emitOnce = (
   socket: SocketContextValue["socket"],
   event: HostCommand,
   payload: unknown,
 ) =>
-  new Promise<string | null>((resolve) => {
+  new Promise<{ outcome: Outcome; error?: string | null }>((resolve) => {
     if (!socket.connected) {
-      resolve(OFFLINE)
+      resolve({ outcome: false, error: OFFLINE })
 
       return
     }
@@ -36,18 +39,22 @@ const emitOnce = (
       emit: (
         _event: HostCommand,
         _payload: unknown,
-        _ack: (_error: Error | null, _done?: boolean) => void,
+        _ack: (_error: Error | null, _answer?: boolean | string | null) => void,
       ) => void
     }
-    sender.emit(event, payload, (error, done) => {
+    sender.emit(event, payload, (error, answer) => {
       if (error) {
-        resolve(
-          socket.connected
+        resolve({
+          outcome: false,
+          error: socket.connected
             ? "errors:connection.timeout"
             : "errors:connection.interrupted",
-        )
+        })
+      } else if (answer === true) {
+        resolve({ outcome: true })
       } else {
-        resolve(done ? null : "errors:class.unauthorized")
+        // Without a reason the server has told the host by an event of its own.
+        resolve({ outcome: null, error: answer === false ? "errors:class.unauthorized" : answer })
       }
     })
 
@@ -55,14 +62,14 @@ const emitOnce = (
     // Taken back, or it would arrive after the reconnect, ahead of everything else.
     if (socket.sendBuffer.length > buffered) {
       socket.sendBuffer.length = buffered
-      resolve(OFFLINE)
+      resolve({ outcome: false, error: OFFLINE })
     }
   })
 
 // A host command belongs to the screen it was clicked on. It is never kept for
 // later, and it names its screen and question so that the server can drop one
-// that was delayed on the way. Both senders resolve to whether the server
-// confirmed the command; if not, the host has been told.
+// that was delayed on the way. Unless both senders resolve to true, the command
+// had no confirmed effect and the host has been told.
 export const useHostCommand = () => {
   const { socket, isConnected } = useSocket()
   const { awaitingSync, status } = useManagerStore()
@@ -77,14 +84,14 @@ export const useHostCommand = () => {
     async <E extends HostCommand>(
       event: E,
       payload: Payload<E>,
-    ): Promise<boolean> => {
-      const error = await emitOnce(socket, event, payload)
+    ): Promise<Outcome> => {
+      const { outcome, error } = await emitOnce(socket, event, payload)
 
       if (error) {
         toast.error(t(error), { id: "host-command" })
       }
 
-      return !error
+      return outcome
     },
     [socket, t],
   )
@@ -94,7 +101,7 @@ export const useHostCommand = () => {
     async <E extends HostCommand>(
       event: E,
       payload: Payload<E>,
-    ): Promise<boolean> => {
+    ): Promise<Outcome> => {
       if (!ready) {
         toast.error(t(OFFLINE), { id: "host-command" })
 

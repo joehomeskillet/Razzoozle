@@ -1,6 +1,7 @@
 //! Pacing and timing handlers: ADJUST_TIMER, PAUSE_GAME, RESUME_GAME
 
 use super::super::super::HandlerCtx;
+use super::super::{answer_host_command, Refusal};
 use crate::is_game_host;
 use crate::socket::auth;
 use crate::socket::lifecycle::build_select_answer_data;
@@ -44,7 +45,6 @@ pub fn register_adjust_timer(socket: &SocketRef, ctx: HandlerCtx) {
         let ctx = ctx.clone();
 
         move |socket: SocketRef, ack: AckSender, Data::<serde_json::Value>(payload)| {
-            ack.send(&true).ok();
             let game_id_opt = payload.get("gameId").and_then(|v| v.as_str()).map(|s| s.to_string());
             let delta_seconds = payload
                 .get("deltaSeconds")
@@ -52,7 +52,7 @@ pub fn register_adjust_timer(socket: &SocketRef, ctx: HandlerCtx) {
                 .unwrap_or(0);
             let ctx = ctx.clone();
 
-            tokio::spawn(async move {
+            answer_host_command(ack, async move {
                 let user = ctx.require_user().await;
 
                 // Resolve game: try gameId first, then fall back to manager_client_id (mirrors Node)
@@ -91,49 +91,46 @@ pub fn register_adjust_timer(socket: &SocketRef, ctx: HandlerCtx) {
                 };
 
                 let Some((game_ref, game_id)) = game_ref else {
-                    return;
+                    return Err(Refusal::GameNotFound);
                 };
 
-                {
-                    let game = game_ref.lock().unwrap();
-                    // Authorization check: allow if satellite-authenticated OR is game host
-                    let is_authorized = if auth::can_authorize_display_event(&ctx) {
-                        // Satellite displays can adjust timers
-                        true
+                let mut game = game_ref.lock().unwrap();
+                // Authorization check: allow if satellite-authenticated OR is game host
+                let is_authorized = if auth::can_authorize_display_event(&ctx) {
+                    // Satellite displays can adjust timers
+                    true
+                } else {
+                    // Regular managers: check per-game ownership and hostToken
+                    if game.manager_socket_id != socket.id.to_string() {
+                        warn!(
+                            "manager:adjustTimer denied: satellite_auth=false, socket.id={} not manager of gameId={}",
+                            socket.id.to_string(),
+                            game_id
+                        );
+                        false
+                    } else if !is_game_host(&game, &payload, &ctx.client_id, user.as_ref()) {
+                        warn!(
+                            "manager:adjustTimer denied: satellite_auth=false, host-check failed for clientId={}, gameId={}",
+                            ctx.client_id, game_id
+                        );
+                        false
                     } else {
-                        // Regular managers: check per-game ownership and hostToken
-                        if game.manager_socket_id != socket.id.to_string() {
-                            warn!(
-                                "manager:adjustTimer denied: satellite_auth=false, socket.id={} not manager of gameId={}",
-                                socket.id.to_string(),
-                                game_id
-                            );
-                            false
-                        } else if !is_game_host(&game, &payload, &ctx.client_id, user.as_ref()) {
-                            warn!(
-                                "manager:adjustTimer denied: satellite_auth=false, host-check failed for clientId={}, gameId={}",
-                                ctx.client_id, game_id
-                            );
-                            false
-                        } else {
-                            true
-                        }
-                    };
-
-                    if !is_authorized {
-                        socket
-                            .emit(constants::manager::UNAUTHORIZED, &serde_json::json!([]))
-                            .ok();
-                        return;
+                        true
                     }
+                };
+
+                if !is_authorized {
+                    socket
+                        .emit(constants::manager::UNAUTHORIZED, &serde_json::json!([]))
+                        .ok();
+                    return Err(Refusal::Denied);
                 }
 
                 let delta_clamped = delta_seconds.clamp(-60, 60);
 
-                let mut game = game_ref.lock().unwrap();
                 if game.is_outdated_host_command(&payload) {
                     info!("manager:adjustTimer ignored: outdated, gameId={}", game_id);
-                    return;
+                    return Err(Refusal::Outdated);
                 }
                 if game.paused || !game.answer_window_open() {
                     info!(
@@ -143,7 +140,7 @@ pub fn register_adjust_timer(socket: &SocketRef, ctx: HandlerCtx) {
                         game.answer_window_open(),
                         game_id
                     );
-                    return;
+                    return Err(Refusal::Outdated);
                 }
 
                 // Shifts BOTH the client-facing wall-clock deadline AND the
@@ -235,6 +232,7 @@ pub fn register_adjust_timer(socket: &SocketRef, ctx: HandlerCtx) {
                         .emit(constants::game::STATUS, &wait_status)
                         .ok();
                 }
+                Ok(())
             });
         }
     });
@@ -249,11 +247,10 @@ pub fn register_pause_game(socket: &SocketRef, ctx: HandlerCtx) {
         let ctx = ctx.clone();
 
         move |socket: SocketRef, ack: AckSender, Data::<serde_json::Value>(payload)| {
-            ack.send(&true).ok();
             let game_id_opt = payload.get("gameId").and_then(|v| v.as_str()).map(|s| s.to_string());
             let ctx = ctx.clone();
 
-            tokio::spawn(async move {
+            answer_host_command(ack, async move {
                 let user = ctx.require_user().await;
 
                 // Resolve game: try gameId first, then fall back to manager_client_id (mirrors Node)
@@ -292,44 +289,40 @@ pub fn register_pause_game(socket: &SocketRef, ctx: HandlerCtx) {
                 };
 
                 let Some((game_ref, game_id)) = game_ref else {
-                    return;
+                    return Err(Refusal::GameNotFound);
                 };
 
-                {
-                    let game = game_ref.lock().unwrap();
-                    if game.manager_socket_id != socket.id.to_string() {
-                        warn!(
-                            "manager:pauseGame unauthorized: socket.id={} not manager of gameId={}",
-                            socket.id.to_string(),
-                            game_id
-                        );
-                        socket
-                            .emit(constants::manager::UNAUTHORIZED, &serde_json::json!([]))
-                            .ok();
-                        return;
-                    }
-                    if !is_game_host(&game, &payload, &ctx.client_id, user.as_ref()) {
-                        warn!(
-                            "manager:pauseGame host-check failed: clientId={}, gameId={}",
-                            ctx.client_id, game_id
-                        );
-                        socket
-                            .emit(constants::manager::UNAUTHORIZED, &serde_json::json!([]))
-                            .ok();
-                        return;
-                    }
-                }
-
                 let mut game = game_ref.lock().unwrap();
+                if game.manager_socket_id != socket.id.to_string() {
+                    warn!(
+                        "manager:pauseGame unauthorized: socket.id={} not manager of gameId={}",
+                        socket.id.to_string(),
+                        game_id
+                    );
+                    socket
+                        .emit(constants::manager::UNAUTHORIZED, &serde_json::json!([]))
+                        .ok();
+                    return Err(Refusal::Denied);
+                }
+                if !is_game_host(&game, &payload, &ctx.client_id, user.as_ref()) {
+                    warn!(
+                        "manager:pauseGame host-check failed: clientId={}, gameId={}",
+                        ctx.client_id, game_id
+                    );
+                    socket
+                        .emit(constants::manager::UNAUTHORIZED, &serde_json::json!([]))
+                        .ok();
+                    return Err(Refusal::Denied);
+                }
 
                 if game.is_outdated_host_command(&payload) {
                     info!("manager:pauseGame ignored: outdated, gameId={}", game_id);
-                    return;
+                    return Err(Refusal::Outdated);
                 }
 
                 if game.paused {
                     info!("manager:pauseGame ignored: already paused, gameId={}", game_id);
-                    return;
+                    return Ok(());
                 }
 
                 // Only ShowLeaderboard can be paused safely (ShowStart lead/intro
@@ -341,7 +334,7 @@ pub fn register_pause_game(socket: &SocketRef, ctx: HandlerCtx) {
                         "manager:pauseGame rejected: current status is not pausable (phase={:?}), gameId={}",
                         game.engine.phase, game_id
                     );
-                    return;
+                    return Err(Refusal::Outdated);
                 }
 
                 let status_to_save = match game.engine.phase {
@@ -378,7 +371,7 @@ pub fn register_pause_game(socket: &SocketRef, ctx: HandlerCtx) {
                             serde_json::to_value(&leaderboard_data).unwrap_or(serde_json::json!({})),
                         )
                     }
-                    _ => return,
+                    _ => return Err(Refusal::Outdated),
                 };
 
                 game.paused = true;
@@ -395,6 +388,7 @@ pub fn register_pause_game(socket: &SocketRef, ctx: HandlerCtx) {
                 // Drop before chokepoint: record re-locks non-reentrant Mutex.
                 drop(game);
                 broadcast_status(&ctx.io, &game_ref, &game_id, &paused_status);
+                Ok(())
             });
         }
     });
@@ -407,11 +401,10 @@ pub fn register_resume_game(socket: &SocketRef, ctx: HandlerCtx) {
         let ctx = ctx.clone();
 
         move |socket: SocketRef, ack: AckSender, Data::<serde_json::Value>(payload)| {
-            ack.send(&true).ok();
             let game_id_opt = payload.get("gameId").and_then(|v| v.as_str()).map(|s| s.to_string());
             let ctx = ctx.clone();
 
-            tokio::spawn(async move {
+            answer_host_command(ack, async move {
                 let user = ctx.require_user().await;
 
                 // Resolve game: try gameId first, then fall back to manager_client_id (mirrors Node)
@@ -450,11 +443,11 @@ pub fn register_resume_game(socket: &SocketRef, ctx: HandlerCtx) {
                 };
 
                 let Some((game_ref, game_id)) = game_ref else {
-                    return;
+                    return Err(Refusal::GameNotFound);
                 };
 
-                {
-                    let game = game_ref.lock().unwrap();
+                let (saved_status, manager_socket_id) = {
+                    let mut game = game_ref.lock().unwrap();
                     if game.manager_socket_id != socket.id.to_string() {
                         warn!(
                             "manager:resumeGame unauthorized: socket.id={} not manager of gameId={}",
@@ -464,7 +457,7 @@ pub fn register_resume_game(socket: &SocketRef, ctx: HandlerCtx) {
                         socket
                             .emit(constants::manager::UNAUTHORIZED, &serde_json::json!([]))
                             .ok();
-                        return;
+                        return Err(Refusal::Denied);
                     }
                     if !is_game_host(&game, &payload, &ctx.client_id, user.as_ref()) {
                         warn!(
@@ -474,16 +467,17 @@ pub fn register_resume_game(socket: &SocketRef, ctx: HandlerCtx) {
                         socket
                             .emit(constants::manager::UNAUTHORIZED, &serde_json::json!([]))
                             .ok();
-                        return;
+                        return Err(Refusal::Denied);
                     }
-                }
-
-                let (saved_status, manager_socket_id) = {
-                    let mut game = game_ref.lock().unwrap();
 
                     if !game.paused {
                         info!("manager:resumeGame ignored: not paused, gameId={}", game_id);
-                        return;
+                        return Ok(());
+                    }
+
+                    if game.is_outdated_host_command(&payload) {
+                        info!("manager:resumeGame ignored: outdated, gameId={}", game_id);
+                        return Err(Refusal::Outdated);
                     }
 
                     let Some((status, data)) = game.paused_state.take() else {
@@ -493,7 +487,7 @@ pub fn register_resume_game(socket: &SocketRef, ctx: HandlerCtx) {
                             "manager:resumeGame resumed with empty paused_state: gameId={}",
                             game_id
                         );
-                        return;
+                        return Ok(());
                     };
 
                     game.paused = false;
@@ -505,7 +499,7 @@ pub fn register_resume_game(socket: &SocketRef, ctx: HandlerCtx) {
                 };
 
                 let Some((status, data)) = saved_status else {
-                    return;
+                    return Ok(());
                 };
 
                 match status {
@@ -610,6 +604,7 @@ pub fn register_resume_game(socket: &SocketRef, ctx: HandlerCtx) {
                     }
                     _ => {}
                 }
+                Ok(())
             });
         }
     });

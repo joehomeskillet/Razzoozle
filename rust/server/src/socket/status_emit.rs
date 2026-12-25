@@ -1097,8 +1097,7 @@ pub(crate) fn send_locked_status_to_manager(
 /// Toggle the cached terminal presentation and synchronize every display-room
 /// member. This is presentation-only: it reuses the cached projection and the
 /// current revision without reading FinishedData or advancing game state.
-pub fn toggle_terminal_view(io: &SocketIo, game_ref: &Arc<Mutex<Game>>, game_id: &str) -> bool {
-    let mut game = game_ref.lock().unwrap();
+pub fn toggle_terminal_view(io: &SocketIo, game: &mut Game, game_id: &str) -> bool {
     if game.engine.phase != GamePhase::Finished || game.final_results_projection.is_none() {
         return false;
     }
@@ -1110,7 +1109,7 @@ pub fn toggle_terminal_view(io: &SocketIo, game_ref: &Arc<Mutex<Game>>, game_id:
         .selected_modes
         .experience_mode
         .unwrap_or(ExperienceMode::Classic);
-    let transition = build_experience_transition(&game, mode, ExperiencePhase::GameComplete, false);
+    let transition = build_experience_transition(game, mode, ExperiencePhase::GameComplete, false);
     emit_experience_to_display_room(io, game_id, &transition);
     true
 }
@@ -1968,7 +1967,9 @@ pub(crate) mod tests {
 
         assert!(
             crate::socket::manager::game_state::handle_show_leaderboard_action(
-                &io, &game_ref, game_id
+                &io,
+                &mut game_ref.lock().unwrap(),
+                game_id
             )
         );
         for client in &clients {
@@ -1984,7 +1985,9 @@ pub(crate) mod tests {
 
         assert!(
             crate::socket::manager::game_state::handle_show_leaderboard_action(
-                &io, &game_ref, game_id
+                &io,
+                &mut game_ref.lock().unwrap(),
+                game_id
             )
         );
         for client in &clients {

@@ -2,7 +2,10 @@ import {
   createDomDocument,
   type DomElement,
 } from "@razzoozle/web/experiences/shared/test-utils/dom-shim"
+import { EVENTS } from "@razzoozle/common/constants"
 import { STATUS, type Status } from "@razzoozle/common/types/game/status"
+import { useEvent } from "@razzoozle/web/features/game/contexts/socket-context"
+import { usePlayerStore } from "@razzoozle/web/features/game/stores/player"
 import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
@@ -201,4 +204,37 @@ it("sends no host command while offline and lets a lost click be repeated", asyn
   await showHost(false)
   await showHost(true)
   expect(nextBlocked()).toBe(false)
+})
+
+it("tells a player about the lost connection until the server has sent the current state", async () => {
+  usePlayerStore.getState().setGameId("game-a")
+  const text = (node: DomElement): string =>
+    node.nodeType === 3 ? String(Reflect.get(node, "nodeValue")) : (node.children ?? []).map((child) => text(child as DomElement)).join("")
+  const banner = () => text(container).includes("common:reconnecting")
+  const showPlayer = (isConnected: boolean) => {
+    connection.isConnected = isConnected
+
+    return show(STATUS.SELECT_ANSWER)
+  }
+  const stateReply = (gameId: string) => {
+    const handler = vi
+      .mocked(useEvent)
+      .mock.calls.filter(([event]) => event === EVENTS.PLAYER.SUCCESS_RECONNECT)
+      .at(-1)?.[1] as unknown as (_state: { gameId: string }) => void
+
+    return act(async () => handler({ gameId }))
+  }
+
+  await showPlayer(true)
+  expect(banner()).toBe(false)
+  await showPlayer(false)
+  expect(banner()).toBe(true)
+
+  // Answers stay locked here, whatever the question type.
+  await showPlayer(true)
+  expect(banner()).toBe(true)
+  await stateReply("game-b")
+  expect(banner()).toBe(true)
+  await stateReply("game-a")
+  expect(banner()).toBe(false)
 })

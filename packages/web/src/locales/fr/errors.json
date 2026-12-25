@@ -30,6 +30,7 @@
     "notFound": "Partie introuvable",
     "playerAlreadyConnected": "Ce joueur est déjà connecté",
     "serverBusy": "Le serveur est occupé. Réessaie plus tard.",
+    "commandOutdated": "Action non exécutée : le jeu est déjà passé à autre chose.",
     "createLimit": "Tu as ouvert beaucoup de parties en peu de temps. Tu pourras ouvrir la prochaine dans {{minutes}} min.",
     "locked": "Cette partie est verrouillée — aucun nouveau joueur ne peut rejoindre.",
     "playerNotFound": "Partie ou joueur introuvable. Essaie de rejoindre à nouveau.",
