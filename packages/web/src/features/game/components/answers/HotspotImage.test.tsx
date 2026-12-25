@@ -28,6 +28,7 @@ vi.mock("./imageContain", async (importOriginal) => ({
 }))
 
 let pin: PinPoint | null
+const submit = vi.fn()
 
 const Question = ({ start = null, disabled = false }: {
   start?: PinPoint | null
@@ -39,7 +40,7 @@ const Question = ({ start = null, disabled = false }: {
     <HotspotImage
       value={value}
       onChange={setValue}
-      onSubmit={() => {}}
+      onSubmit={submit}
       disabled={disabled}
       imageUrl="/media/karte.webp"
       coordSpace="image"
@@ -55,7 +56,10 @@ const press = (key: string, modifiers: object = {}) => {
   return preventDefault
 }
 
-beforeEach(setupDom)
+beforeEach(() => {
+  setupDom()
+  submit.mockClear()
+})
 afterEach(cleanup)
 
 describe("HotspotImage keyboard", () => {
@@ -112,6 +116,44 @@ describe("HotspotImage keyboard", () => {
     press("ArrowRight")
     expect(pin).toEqual({ x: 0.2, y: 0.2 })
     expect(area().tabIndex).toBe(-1)
+  })
+})
+
+describe("HotspotImage switch access", () => {
+  const activate = (id: string) => {
+    expect(byTestId(id).disabled).toBe(false)
+    perform(() => byTestId(id).onClick())
+  }
+
+  it("places, moves and submits the pin with buttons alone", () => {
+    render(<Question />)
+    expect(byTestId("hotspot-submit").disabled).toBe(true)
+    expect(byTestId("hotspot-moveLeft")["aria-label"]).toBe(
+      "game:dropPin.moveLeft",
+    )
+
+    activate("hotspot-moveLeft")
+    expect(pin).toEqual({ x: 0.5, y: 0.5 })
+
+    activate("hotspot-moveLeft")
+    activate("hotspot-moveUp")
+    expect(pin).toEqual({ x: 0.45, y: 0.45 })
+
+    activate("hotspot-fineSteps")
+    expect(byTestId("hotspot-fineSteps")["aria-pressed"]).toBe(true)
+    activate("hotspot-moveRight")
+    activate("hotspot-moveDown")
+    expect(pin).toEqual({ x: 0.46, y: 0.46 })
+
+    activate("hotspot-submit")
+    expect(submit).toHaveBeenCalledTimes(1)
+  })
+
+  it("locks the buttons after submitting", () => {
+    render(<Question start={{ x: 0.2, y: 0.2 }} disabled />)
+
+    for (const id of ["moveLeft", "moveUp", "moveDown", "moveRight", "fineSteps"])
+      expect(byTestId(`hotspot-${id}`).disabled).toBe(true)
   })
 })
 
