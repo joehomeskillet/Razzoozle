@@ -601,6 +601,10 @@ fn validate_parsed_question(question: &Question) -> Result<(), &'static str> {
                         return Err("errors:quizz.invalidDisabledToken");
                     }
                 }
+                // Without an active word nobody can answer the question.
+                if (0..tokens.len()).all(|i| disabled.contains(&(i as i32))) {
+                    return Err("errors:quizz.invalidDisabledToken");
+                }
             }
             let pos_set = match &question.pos_set {
                 Some(ps) if !ps.is_empty() => ps,

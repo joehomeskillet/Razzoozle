@@ -8,6 +8,7 @@ use axum::{
     http::StatusCode,
     Json,
 };
+use razzoozle_protocol::manager::SubmissionCategory;
 use serde::Deserialize;
 use sqlx::PgPool;
 use uuid::Uuid;
@@ -22,6 +23,14 @@ pub struct SubmitRequest {
     pub question: serde_json::Value,
     #[serde(default)]
     pub category: Option<String>,
+}
+
+/// Name and category rules of `submissionValidator` in packages/common. The
+/// columns are `submitted_by VARCHAR(100)` and `category VARCHAR(50)`.
+fn sender_is_valid(submitted_by: &str, category: Option<&str>) -> bool {
+    !submitted_by.is_empty()
+        && submitted_by.chars().count() <= 100
+        && category.is_none_or(|c| SubmissionCategory::deserialize(serde_json::json!(c)).is_ok())
 }
 
 /// POST /api/submit/:token
@@ -58,8 +67,7 @@ pub async fn handle_submit(
         .map(|s| s.len())
         .unwrap_or(usize::MAX);
 
-    if submitted_by.is_empty()
-        || submitted_by.chars().count() > 100
+    if !sender_is_valid(&submitted_by, req.category.as_deref())
         || q_text.chars().count() > 1000
         || question_bytes > 16_384
     {
@@ -129,6 +137,24 @@ fn slug_id(text: &str) -> String {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn sender_follows_the_column_widths_and_known_categories() {
+        for (name, category, expected) in [
+            ("A".to_string(), None, true),
+            ("🌳".repeat(100), Some("science".to_string()), true),
+            (String::new(), None, false),
+            ("🌳".repeat(101), None, false),
+            ("Anna".to_string(), Some("unknown".to_string()), false),
+            ("Anna".to_string(), Some("x".repeat(51)), false),
+        ] {
+            assert_eq!(
+                sender_is_valid(&name, category.as_deref()),
+                expected,
+                "{name:?} {category:?}"
+            );
+        }
+    }
 
     #[tokio::test]
     #[ignore = "requires R2 disposable PostgreSQL"]

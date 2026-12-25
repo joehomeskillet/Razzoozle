@@ -1,9 +1,15 @@
 import z from "zod"
 
-export const usernameValidator = z
+/** Trims like Rust's str::trim(): NEL is whitespace, BOM is not. */
+export const trimWhiteSpace = (value: string): string =>
+  value.match(/\P{White_Space}(?:.*\P{White_Space})?/su)?.[0] ?? ""
+
+/** Name in a VARCHAR(100) column. Mirrors http/submit.rs and http/solo.rs. */
+export const storedNameValidator = z
   .string()
-  .min(4, "errors:auth.usernameTooShort")
-  .max(20, "errors:auth.usernameTooLong")
+  .overwrite(trimWhiteSpace)
+  .min(1, "game:usernameRequired")
+  .refine((name) => [...name].length <= 100, "errors:auth.nameTooLong")
 
 export const inviteCodeValidator = z
   .string()

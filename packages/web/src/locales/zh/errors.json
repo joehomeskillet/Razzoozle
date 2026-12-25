@@ -9,6 +9,7 @@
     "invalidInviteCode": "邀请码无效",
     "usernameTooLong": "用户名不能超过 20 个字符",
     "usernameTooShort": "用户名不能少于 4 个字符",
+    "nameTooLong": "名字不能超过 100 个字符",
     "roleConflict": "此账号已以其他角色连接。"
   },
   "avatar": {

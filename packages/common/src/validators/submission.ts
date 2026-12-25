@@ -1,14 +1,13 @@
 import { SUBMISSION_CATEGORIES } from "@razzoozle/common/constants"
 import { z } from "zod"
-import { usernameValidator } from "./auth"
+import { storedNameValidator, trimWhiteSpace } from "./auth"
 import { questionReadValidator, questionValidator } from "./quizz"
 
 // Used on both socket server (input guard) and web client (pre-submit validation)
 export const submissionValidator = z.object({
-  submittedBy: usernameValidator,
+  submittedBy: storedNameValidator,
   question: questionValidator.superRefine(({ question }, ctx) => {
-    // Match Rust str::trim(): NEL is whitespace, BOM is not.
-    const trimmed = question.match(/\P{White_Space}(?:.*\P{White_Space})?/su)?.[0]
+    const trimmed = trimWhiteSpace(question)
     if (!trimmed || [...trimmed].length > 1000) {
       ctx.addIssue({
         code: "custom",
@@ -31,7 +30,7 @@ export const submissionRecordValidator = submissionValidator.extend({
   // WP-17 — ON DISK: drop-safe. category is a free string here (NOT z.enum) so a
   // future enum rename never silently drops a persisted record on read.
   rejectionReason: z.string().max(500).optional(),
-  category: z.string().max(40).optional(),
+  category: z.string().max(50).optional(),
 })
 
 export type SubmissionRecord = z.infer<typeof submissionRecordValidator>

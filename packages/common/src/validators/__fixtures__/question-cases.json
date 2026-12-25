@@ -430,6 +430,38 @@
     }
   },
   {
+    "name": "wortarten with every token disabled",
+    "valid": false,
+    "readable": true,
+    "expectedError": "errors:quizz.invalidDisabledToken",
+    "question": {
+      "question": "Bestimme die Wortarten",
+      "type": "wortarten",
+      "sentence": "Der Hund",
+      "tokens": ["Der", "Hund"],
+      "posSet": ["Artikel", "Nomen"],
+      "solutions": [0, 1],
+      "disabledTokens": [1, 0],
+      "cooldown": 5,
+      "time": 30
+    }
+  },
+  {
+    "name": "wortarten with one token disabled twice",
+    "valid": true,
+    "question": {
+      "question": "Bestimme die Wortarten",
+      "type": "wortarten",
+      "sentence": "Der Hund",
+      "tokens": ["Der", "Hund"],
+      "posSet": ["Artikel", "Nomen"],
+      "solutions": [0, 1],
+      "disabledTokens": [0, 0],
+      "cooldown": 5,
+      "time": 30
+    }
+  },
+  {
     "name": "wortarten disabledToken exceeds i32",
     "valid": false,
     "expectedError": "errors:quizz.integerOutOfRange",
