@@ -570,7 +570,7 @@ Documented exceptions (D8 toolbar-density, D4 destructive-intent, etc.) require 
 
 6. **FilterPill `min-h-9` mit Exception.** Marker `token-ok: toolbar-density-36` — supersedes die H44-Zeile der 20-visual-consistency-matrix (D8 Ausnahme-Regel bleibt gültig).
 
-7. **`console/listMotion.ts` = Bewegungs-Kanon.** Container nur Opacity, Items y-Offset + Stagger. Alle Listen verwenden dieselbe Ein-/Ausfahrts-Kurve.
+7. **`console/listMotion.ts` = Bewegungs-Kanon.** Der Reiterinhalt blendet zentral über 140 ms ein. Listen haben keinen eigenen Container-Fade. Nur die ersten Zeilen beim ersten Besuch je Reiter und Sitzung nutzen `console-enter` (Deckkraft und 8 px, 220 ms, `cubic-bezier(0.16,1,0.3,1)`, Verzögerung `min(index, 4) * 30 ms`). Suche, Filter, Rückkehr und reduzierte Bewegung zeigen Zeilen sofort.
 
 8. **W7-D27 wurde NICHT übernommen.** Checkbox bleibt im selection-Slot, ⋮ bleibt letzter Action-Slot — Bestand über Perfektionismus.
 

@@ -569,7 +569,7 @@ const QuizzEditorHeader = ({ templateMode, onCreated, onReload, draftGuard }: Qu
         }}
       >
         <RadixAlertDialog.Portal>
-          <RadixAlertDialog.Overlay className="fixed inset-0 z-50 bg-black/40" />
+          <RadixAlertDialog.Overlay className="data-[state=open]:animate-overlay-in data-[state=closed]:animate-overlay-out fixed inset-0 z-50 bg-black/40" />
           <RadixAlertDialog.Content
             onOpenAutoFocus={() => { dialogOpener.current = document.activeElement as HTMLElement | null }}
             onCloseAutoFocus={(event) => {
@@ -581,7 +581,7 @@ const QuizzEditorHeader = ({ templateMode, onCreated, onReload, draftGuard }: Qu
                 : saveButton.current
               target?.focus()
             }}
-            className="console-shell fixed top-1/2 left-1/2 z-50 w-11/12 max-w-lg -translate-x-1/2 -translate-y-1/2 rounded-[var(--radius-theme)] bg-surface-4 p-5 shadow-xl"
+            className="console-shell fixed dialog-center data-[state=open]:animate-dialog-in data-[state=closed]:animate-dialog-out z-50 w-11/12 max-w-lg rounded-[var(--radius-theme)] bg-surface-4 p-5 shadow-xl"
           >
             <RadixAlertDialog.Title className="text-lg font-semibold text-[var(--ink)]">
               {t(dialogTitle)}

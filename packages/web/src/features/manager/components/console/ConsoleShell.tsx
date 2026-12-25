@@ -3,7 +3,8 @@ import * as DropdownMenu from "@radix-ui/react-dropdown-menu"
 import clsx from "clsx"
 import type { LucideIcon } from "lucide-react"
 import { Menu, Settings, X } from "lucide-react"
-import { motion, useReducedMotion } from "motion/react"
+import { useManagerStore } from "@razzoozle/web/features/game/stores/manager"
+import { resetListMotion } from "./listMotion"
 import {
   type KeyboardEvent,
   type ReactNode,
@@ -246,13 +247,16 @@ const ConsoleShell = ({
   variant,
 }: ConsoleShellProps) => {
   const { t } = useTranslation()
-  const reducedMotion = useReducedMotion()
   const baseId = useId()
   const tablistRef = useRef<HTMLDivElement>(null)
   const topTablistRef = useRef<HTMLDivElement>(null)
   const panelRef = useRef<HTMLDivElement>(null)
   const isDesktop = useIsDesktopNav()
   const [drawerOpen, setDrawerOpen] = useState(false)
+
+  useEffect(() => useManagerStore.subscribe((state, previous) => {
+    if (previous.token && !state.token) resetListMotion()
+  }), [])
 
   // Reset the content scroll to the top when the active section changes — the
   // single tabpanel is reused across tabs, so without this a switch would
@@ -449,12 +453,7 @@ const ConsoleShell = ({
         footerPolicy={footerPolicy}
         variant={variant}
       >
-      <motion.section
-        initial={reducedMotion ? false : { opacity: 0, y: 16 }}
-        animate={reducedMotion ? undefined : { opacity: 1, y: 0 }}
-        transition={
-          reducedMotion ? undefined : { duration: 0.32, ease: "easeOut" }
-        }
+      <section
         className={clsx(
           // Fills the full-viewport frame with a UNIFORM margin on every side
           // (m-2/sm:m-3) — flex `align-self: stretch` sizes the width, so no
@@ -463,7 +462,7 @@ const ConsoleShell = ({
           // `console-shell` pins the brand tokens to fixed values (tokens.css) so an
           // active skeleton/theme never recolors the admin console — it stays a
           // stable workspace regardless of the player-facing theme.
-          "console-shell z-10 m-2 flex min-h-0 flex-1 flex-col overflow-hidden rounded-[var(--radius-theme)] bg-[var(--surface-2)] shadow-lg sm:m-3",
+          "console-shell animate-shell-in z-10 m-2 flex min-h-0 flex-1 flex-col overflow-hidden rounded-[var(--radius-theme)] bg-[var(--surface-2)] shadow-lg sm:m-3",
           className,
         )}
       >
@@ -579,7 +578,7 @@ const ConsoleShell = ({
                       align="end"
                       sideOffset={4}
                       // Portaled out of the shell: re-pin the console tokens.
-                      className="console-shell z-50 min-w-52 overflow-hidden rounded-lg border border-[var(--border-hairline)] bg-[var(--surface)] p-1 shadow-[var(--shadow-flat)]"
+                      className="console-shell animate-menu-in z-50 min-w-52 overflow-hidden rounded-lg border border-[var(--border-hairline)] bg-[var(--surface)] p-1 shadow-[var(--shadow-flat)]"
                     >
                       {adminSections.map((section, index) => (
                         <div
@@ -654,19 +653,21 @@ const ConsoleShell = ({
               "focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--color-primary)]",
             )}
           >
-            {children}
+            <div key={activeKey} className="flex min-h-0 flex-1 animate-tab-in flex-col">
+              {children}
+            </div>
           </div>
         </div>
-      </motion.section>
+      </section>
       </ActionFooterHostProvider>
 
       {/* ── Mobile nav Drawer (D12 + D10 dialog standard) — full 4-group IA ─ */}
       <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-50 bg-black/40" />
+        <Dialog.Overlay className="data-[state=open]:animate-overlay-in data-[state=closed]:animate-overlay-out fixed inset-0 z-50 bg-black/40" />
         <Dialog.Content
           aria-describedby={undefined}
           // Portaled out of the shell: re-pin the console tokens.
-          className="console-shell fixed inset-y-0 left-0 z-50 flex w-72 max-w-[85vw] flex-col gap-3 bg-[var(--surface)] p-3 shadow-xl focus-visible:outline-none"
+          className="console-shell data-[state=open]:animate-drawer-in data-[state=closed]:animate-drawer-out fixed inset-y-0 left-0 z-50 flex w-72 max-w-[85vw] flex-col gap-3 bg-[var(--surface)] p-3 shadow-xl focus-visible:outline-none"
         >
           <div className="flex items-center justify-between px-1">
             <Dialog.Title className="text-sm font-semibold text-[var(--ink-muted)]">

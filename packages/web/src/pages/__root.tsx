@@ -38,8 +38,10 @@ export const ThemedBackdrop = () => {
   const { theme } = useThemeStore()
   const pathname = useRouterState({ select: (s) => s.location.pathname })
 
+  const still = /^\/manager\/(config|quizz|template)(?:\/|$)/.test(pathname)
+
   // Theme not loaded yet → render the default backdrop so first paint matches.
-  if (!theme) return <CreamBackdrop />
+  if (!theme) return <CreamBackdrop still={still} />
 
   const slot = slotFromPath(pathname)
   const cfg = theme.backgrounds?.animated?.[slot]
@@ -61,6 +63,7 @@ export const ThemedBackdrop = () => {
   return (
     <>
       <CreamBackdrop
+        still={still}
         motif={motif}
         brandDensity={brandDensity}
         speed={cfg?.speed}

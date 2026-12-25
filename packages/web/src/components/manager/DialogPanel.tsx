@@ -77,7 +77,7 @@ const DialogPanel = ({
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Portal>
-        <Overlay className="fixed inset-0 z-40 bg-black/40" />
+        <Overlay className="data-[state=open]:animate-overlay-in data-[state=closed]:animate-overlay-out fixed inset-0 z-40 bg-black/40" />
         <Dialog.Content
           aria-describedby={undefined}
           aria-labelledby={titleId}
@@ -108,7 +108,7 @@ const DialogPanel = ({
           }
           className={clsx(
             // Portaled out of .console-shell: re-pin the console tokens here.
-            "console-shell fixed top-1/2 left-1/2 z-50 w-full -translate-x-1/2 -translate-y-1/2 rounded-[var(--radius-theme)] border border-[var(--border-hairline)] bg-[var(--surface)] p-6 shadow-[var(--shadow-flat)]",
+            "console-shell fixed dialog-center data-[state=open]:animate-dialog-in data-[state=closed]:animate-dialog-out z-50 w-full rounded-[var(--radius-theme)] border border-[var(--border-hairline)] bg-[var(--surface)] p-6 shadow-[var(--shadow-flat)]",
             scrollable && "max-h-dvh overflow-y-auto",
             maxWidth === "md" ? "max-w-md" : "max-w-lg",
           )}

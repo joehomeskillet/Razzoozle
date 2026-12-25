@@ -171,7 +171,7 @@ export function ParticipantCapSetting({
                 onClick={() => !disabled && onChange(preset)}
                 disabled={disabled}
                 className={clsx(
-                  "rounded-lg px-3 py-2 text-xs font-bold transition-all border",
+                  "rounded-lg px-3 py-2 text-xs font-bold transition-colors border",
                   isSelected
                     ? "border-[var(--color-primary)] bg-[var(--color-primary)] text-white" // token-ok: white-on-primary, AA per design.md §8·B D6
                     : "border-[var(--border-hairline)] bg-[var(--surface-2)] text-[var(--ink-medium)] hover:bg-[var(--surface-3)]",

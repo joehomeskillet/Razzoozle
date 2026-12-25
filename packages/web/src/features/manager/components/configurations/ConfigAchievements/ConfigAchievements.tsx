@@ -21,7 +21,6 @@ import {
 } from "@razzoozle/web/features/manager/components/configurations/ConfigSkeleton"
 import PageHeader from "@razzoozle/web/components/manager/PageHeader"
 import { ActionFooterCompact } from "@razzoozle/web/components/ui"
-import { AnimatePresence, useReducedMotion } from "motion/react"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import toast from "react-hot-toast"
 import { useTranslation } from "react-i18next"
@@ -43,7 +42,6 @@ const ConfigAchievements = () => {
   const { socket } = useSocket()
   const { t } = useTranslation()
   const config = useConfig()
-  const reduced = useReducedMotion() ?? false
 
   // Build initial local state from server config or ACHIEVEMENTS_REGISTRY defaults
   const buildInitial = useCallback((): LocalState => {
@@ -196,46 +194,43 @@ const ConfigAchievements = () => {
 
               {/* Badge editor cards for this tier */}
               <div className="flex flex-col gap-3">
-                <AnimatePresence initial={false}>
-                  {tierEntries.map((entry) => {
-                    const thresholdDef =
-                      "threshold" in entry ? entry.threshold : undefined
-                    const defaultName = t(
-                      `game:achievements.${entry.id}.name`,
-                      { defaultValue: entry.id },
-                    )
-                    const defaultDesc = t(
-                      `game:achievements.${entry.id}.desc`,
-                      { defaultValue: "" },
-                    )
-                    const thresholdHint = thresholdDef
-                      ? t(
-                          `manager:achievementsConfig.thresholdHint.${thresholdDef.key}`,
-                        )
-                      : undefined
-                    const thresholdUnit =
-                      thresholdDef?.unit === "places" ||
-                      thresholdDef?.unit === "points"
-                        ? t(`game:achievements.${thresholdDef.unit}`)
-                        : thresholdDef?.unit
-                    return (
-                      <BadgeRow
-                        key={entry.id}
-                        id={entry.id as AchievementId}
-                        tier={tier}
-                        state={local[entry.id as AchievementId] ?? EMPTY_ROW}
-                        defaultName={defaultName}
-                        defaultDesc={defaultDesc}
-                        thresholdUnit={thresholdUnit}
-                        thresholdMin={thresholdDef?.min}
-                        thresholdMax={thresholdDef?.max}
-                        thresholdHint={thresholdHint}
-                        onChange={handleChange}
-                        reduced={reduced}
-                      />
-                    )
-                  })}
-                </AnimatePresence>
+                {tierEntries.map((entry) => {
+                  const thresholdDef =
+                    "threshold" in entry ? entry.threshold : undefined
+                  const defaultName = t(
+                    `game:achievements.${entry.id}.name`,
+                    { defaultValue: entry.id },
+                  )
+                  const defaultDesc = t(
+                    `game:achievements.${entry.id}.desc`,
+                    { defaultValue: "" },
+                  )
+                  const thresholdHint = thresholdDef
+                    ? t(
+                        `manager:achievementsConfig.thresholdHint.${thresholdDef.key}`,
+                      )
+                    : undefined
+                  const thresholdUnit =
+                    thresholdDef?.unit === "places" ||
+                    thresholdDef?.unit === "points"
+                      ? t(`game:achievements.${thresholdDef.unit}`)
+                      : thresholdDef?.unit
+                  return (
+                    <BadgeRow
+                      key={entry.id}
+                      id={entry.id as AchievementId}
+                      tier={tier}
+                      state={local[entry.id as AchievementId] ?? EMPTY_ROW}
+                      defaultName={defaultName}
+                      defaultDesc={defaultDesc}
+                      thresholdUnit={thresholdUnit}
+                      thresholdMin={thresholdDef?.min}
+                      thresholdMax={thresholdDef?.max}
+                      thresholdHint={thresholdHint}
+                      onChange={handleChange}
+                    />
+                  )
+                })}
               </div>
             </div>
           )

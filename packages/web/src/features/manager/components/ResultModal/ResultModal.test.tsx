@@ -68,26 +68,26 @@ const render = (result: GameResult, children: ReactNode) =>
     </RadixDialog.Root>,
   )
 
-const barWidths = (html: string) =>
-  [...html.matchAll(/style="width:([^"]+)"/g)].map((match) => match[1])
+const barOffsets = (html: string) =>
+  [...html.matchAll(/style="transform:translateX\(([^)]+)\)"/g)].map((match) => match[1])
 
 describe("ResultModalAnswers distribution", () => {
   it("scales every bar against the no-answer row when that is the longest", () => {
     const html = render(makeResult(10, 2), <ResultModalAnswers />)
 
-    expect(barWidths(html)).toEqual(["25%", "0%", "100%"])
+    expect(barOffsets(html)).toEqual(["-75%", "-100%", "0%"])
   })
 
   it("keeps the most picked option as the reference otherwise", () => {
     const html = render(makeResult(10, 8), <ResultModalAnswers />)
 
-    expect(barWidths(html)).toEqual(["100%", "0%", "25%"])
+    expect(barOffsets(html)).toEqual(["0%", "-100%", "-75%"])
   })
 
   it("never renders a negative no-answer bar when a player left the roster", () => {
     const html = render(makeResult(1, 2), <ResultModalAnswers />)
 
-    expect(barWidths(html)).toEqual(["100%", "0%", "0%"])
+    expect(barOffsets(html)).toEqual(["0%", "-100%", "-100%"])
   })
 
   it("pairs every check and cross with its status fill", () => {

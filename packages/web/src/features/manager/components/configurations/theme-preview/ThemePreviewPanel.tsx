@@ -3,7 +3,7 @@ import CreamBackdrop from "@razzoozle/web/components/CreamBackdrop"
 import { sanitizeAnimatedCss } from "@razzoozle/web/features/theme/sanitizeAnimatedCss"
 import clsx from "clsx"
 import { Eye, Trophy } from "lucide-react"
-import type { CSSProperties, ReactNode } from "react"
+import { type CSSProperties, type ReactNode, useEffect, useRef } from "react"
 import { useTranslation } from "react-i18next"
 
 export interface ThemePreviewPanelProps {
@@ -36,53 +36,66 @@ const MockCard = ({
   background: string | null
   animated?: { speed: number; intensity: number; iconCount: number; color: string } | null
   children: ReactNode
-}) => (
-  <div className="overflow-hidden rounded-[var(--radius-theme)] outline-2 -outline-offset-2 outline-[var(--line)]">
-    <p className="bg-[var(--surface-2)] px-3 py-1.5 text-xs font-semibold text-[var(--ink-subtle)]">
-      {label}
-    </p>
-    <div className="relative isolate h-36 overflow-hidden">
-      {background ? (
-        <img
-          src={background}
-          alt=""
-          aria-hidden
-          className="pointer-events-none absolute inset-0 size-full object-cover select-none"
-        />
-      ) : (
-        <div
-          className="absolute inset-0"
-          style={{ background: "var(--color-field-cream)" }}
-        />
-      )}
-      {/* Scoped animated backdrop — CreamBackdrop's root is fixed/-z-10; this
-          absolute wrapper clips it to the card and pushes it behind content. */}
-      {animated && (
-        <div
-          className="pointer-events-none absolute inset-0 z-0 overflow-hidden opacity-60 [&>.cream-backdrop]:absolute [&>.cream-backdrop]:z-0"
-          aria-hidden
-        >
-          <CreamBackdrop
-            speed={animated.speed}
-            intensity={animated.intensity}
-            iconCount={animated.iconCount}
-            color={animated.color}
+}) => {
+  const card = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const node = card.current
+    if (!node || typeof IntersectionObserver === "undefined") return
+    const observer = new IntersectionObserver(([entry]) => {
+      node.toggleAttribute("data-paused", !entry.isIntersecting)
+    })
+    observer.observe(node)
+    return () => observer.disconnect()
+  }, [])
+
+  return (
+    <div ref={card} className="backdrop-preview overflow-hidden rounded-[var(--radius-theme)] outline-2 -outline-offset-2 outline-[var(--line)]">
+      <p className="bg-[var(--surface-2)] px-3 py-1.5 text-xs font-semibold text-[var(--ink-subtle)]">
+        {label}
+      </p>
+      <div className="relative isolate h-36 overflow-hidden">
+        {background ? (
+          <img
+            src={background}
+            alt=""
+            aria-hidden
+            className="pointer-events-none absolute inset-0 size-full object-cover select-none"
           />
+        ) : (
+          <div
+            className="absolute inset-0"
+            style={{ background: "var(--color-field-cream)" }}
+          />
+        )}
+        {/* Scoped animated backdrop — CreamBackdrop's root is fixed/-z-10; this
+            absolute wrapper clips it to the card and pushes it behind content. */}
+        {animated && (
+          <div
+            className="pointer-events-none absolute inset-0 z-0 overflow-hidden opacity-60 [&>.cream-backdrop]:absolute [&>.cream-backdrop]:z-0"
+            aria-hidden
+          >
+            <CreamBackdrop
+              speed={animated.speed}
+              intensity={animated.intensity}
+              iconCount={animated.iconCount}
+              color={animated.color}
+            />
+          </div>
+        )}
+        {background && (
+          <div
+            className="pointer-events-none absolute inset-0 bg-black"
+            style={{ opacity: "var(--bg-scrim)" }}
+            aria-hidden
+          />
+        )}
+        <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-2 p-3 text-[color:var(--color-field-ink)]">
+          {children}
         </div>
-      )}
-      {background && (
-        <div
-          className="pointer-events-none absolute inset-0 bg-black"
-          style={{ opacity: "var(--bg-scrim)" }}
-          aria-hidden
-        />
-      )}
-      <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-2 p-3 text-[color:var(--color-field-ink)]">
-        {children}
       </div>
     </div>
-  </div>
-)
+  )
+}
 
 /**
  * A sticky right-column preview of the draft theme. Renders three small mock

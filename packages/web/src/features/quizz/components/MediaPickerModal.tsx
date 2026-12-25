@@ -7,7 +7,6 @@ import {
   useEvent,
   useSocket,
 } from "@razzoozle/web/features/game/contexts/socket-context"
-import { motion, useReducedMotion } from "motion/react"
 import { useCallback, useEffect, useMemo, useState } from "react"
 import { useTranslation } from "react-i18next"
 
@@ -24,7 +23,6 @@ const MediaPickerModal = ({
 }: MediaPickerModalProps) => {
   const { socket } = useSocket()
   const { t } = useTranslation()
-  const reducedMotion = useReducedMotion()
   const [items, setItems] = useState<MediaMeta[]>([])
   const [search, setSearch] = useState("")
 
@@ -113,14 +111,7 @@ const MediaPickerModal = ({
             })}
           </p>
         ) : (
-          <motion.div
-            className="grid auto-rows-min grid-cols-2 gap-3 p-0.5 sm:grid-cols-3"
-            initial={reducedMotion ? false : { opacity: 0, y: 12 }}
-            animate={reducedMotion ? undefined : { opacity: 1, y: 0 }}
-            transition={
-              reducedMotion ? undefined : { duration: 0.3, ease: "easeOut" }
-            }
-          >
+          <div className="grid auto-rows-min grid-cols-2 gap-3 p-0.5 sm:grid-cols-3">
             {filtered.map((item) => (
               <button
                 key={item.id}
@@ -148,7 +139,7 @@ const MediaPickerModal = ({
                 </p>
               </button>
             ))}
-          </motion.div>
+          </div>
         )}
       </div>
     </DialogPanel>

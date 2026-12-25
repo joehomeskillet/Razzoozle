@@ -16,15 +16,11 @@ import {
   ListRow,
   SearchField,
 } from "@razzoozle/web/features/manager/components/console"
-import {
-  listContainerMotion,
-  listItemMotion,
-} from "@razzoozle/web/features/manager/components/console/listMotion"
+import { listMotion } from "@razzoozle/web/features/manager/components/console/listMotion"
 import ResultModal from "@razzoozle/web/features/manager/components/ResultModal"
 import { useConfig } from "@razzoozle/web/features/manager/contexts/config-context"
 import { useEntitySelection } from "@razzoozle/web/features/manager/hooks/useEntitySelection"
 import { BarChart3, SearchX, Share2, Trash2 } from "lucide-react"
-import { motion, useReducedMotion } from "motion/react"
 import { useCallback, useMemo, useRef, useState } from "react"
 import toast from "react-hot-toast"
 import { useTranslation } from "react-i18next"
@@ -74,7 +70,6 @@ const ConfigResults = () => {
   const [bulkConfirm, setBulkConfirm] = useState(false)
   const [typeConfirmValue, setTypeConfirmValue] = useState("")
   const { t } = useTranslation()
-  const reducedMotion = useReducedMotion()
   const { busy: bulkProcessing, enqueue } = useAckQueue(
     EVENTS.MANAGER.ERROR_MESSAGE,
     (message) => {
@@ -324,15 +319,12 @@ const ConfigResults = () => {
                 onToggleAll={selection.toggleAll}
               />
 
-              <motion.div
+              <div
                 className="min-h-0 flex-1 space-y-3 p-0.5"
-                {...listContainerMotion(reducedMotion)}
+                ref={listMotion("results", filteredResults.length)}
               >
-                {filteredResults.map((r, index) => (
-                  <motion.div
-                    key={r.id}
-                    {...listItemMotion(index, reducedMotion)}
-                  >
+                {filteredResults.map((r) => (
+                  <div key={r.id}>
                     <ListRow
                       selection={
                         <RowSelectionControl
@@ -375,9 +367,9 @@ const ConfigResults = () => {
                         },
                       ]}
                     />
-                  </motion.div>
+                  </div>
                 ))}
-              </motion.div>
+              </div>
             </>
           )}
         </>
