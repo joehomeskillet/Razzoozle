@@ -59,7 +59,10 @@ fn register_create(socket: &SocketRef, ctx: HandlerCtx) {
                 let user = match ctx.require_user().await {
                     Some(u) => u,
                     None => {
-                        tracing::warn!("game:create denied: unauthenticated (client_id={})", ctx.client_id);
+                        tracing::warn!(
+                            "game:create denied: unauthenticated (client_id={})",
+                            crate::http::logs::log_device_ref(&ctx.client_id)
+                        );
                         socket.emit(constants::manager::UNAUTHORIZED, &serde_json::json!([])).ok();
                         return;
                     }

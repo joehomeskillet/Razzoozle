@@ -218,6 +218,7 @@ pub fn register(socket: &SocketRef, ctx: HandlerCtx) {
             let target_team_id = payload.target_team_id.clone();
 
             tokio::spawn(async move {
+                let device = crate::http::logs::log_device_ref(&client_id);
                 let game_ref = {
                     let registry = registry.read().await;
                     registry.get_game_by_id(&game_id)
@@ -236,7 +237,7 @@ pub fn register(socket: &SocketRef, ctx: HandlerCtx) {
                         tracing::warn!(
                             "player:item:apply denied: game={}, client_id={}, reason={:?}",
                             game_id,
-                            client_id,
+                            device,
                             reason
                         );
                         emit_item_result(&socket, false, payload.item_id, target_team_id);
@@ -280,7 +281,7 @@ pub fn register(socket: &SocketRef, ctx: HandlerCtx) {
                 tracing::info!(
                     "player:item:apply accepted: game={}, client_id={}, item={:?}",
                     game_id,
-                    client_id,
+                    device,
                     outcome.item_id
                 );
             });

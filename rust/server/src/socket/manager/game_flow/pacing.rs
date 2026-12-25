@@ -62,7 +62,7 @@ pub fn register_adjust_timer(socket: &SocketRef, ctx: HandlerCtx) {
                         None => {
                             warn!(
                                 "manager:adjustTimer failed: gameId={} not found, clientId={}",
-                                game_id, ctx.client_id
+                                game_id, crate::http::logs::log_device_ref(&ctx.client_id)
                             );
                             None
                         }
@@ -75,14 +75,14 @@ pub fn register_adjust_timer(socket: &SocketRef, ctx: HandlerCtx) {
                             let game_id = game_ref.lock().unwrap().game_id.clone();
                             info!(
                                 "manager:adjustTimer resolved via client fallback: clientId={}, gameId={}",
-                                ctx.client_id, game_id
+                                crate::http::logs::log_device_ref(&ctx.client_id), game_id
                             );
                             Some((game_ref, game_id))
                         }
                         None => {
                             warn!(
                                 "manager:adjustTimer failed: no gameId in payload and no game owned by clientId={}",
-                                ctx.client_id
+                                crate::http::logs::log_device_ref(&ctx.client_id)
                             );
                             None
                         }
@@ -111,7 +111,7 @@ pub fn register_adjust_timer(socket: &SocketRef, ctx: HandlerCtx) {
                         } else if !is_game_host(&game, &payload, &ctx.client_id, user.as_ref()) {
                             warn!(
                                 "manager:adjustTimer denied: satellite_auth=false, host-check failed for clientId={}, gameId={}",
-                                ctx.client_id, game_id
+                                crate::http::logs::log_device_ref(&ctx.client_id), game_id
                             );
                             false
                         } else {
@@ -258,7 +258,7 @@ pub fn register_pause_game(socket: &SocketRef, ctx: HandlerCtx) {
                         None => {
                             warn!(
                                 "manager:pauseGame failed: gameId={} not found, clientId={}",
-                                game_id, ctx.client_id
+                                game_id, crate::http::logs::log_device_ref(&ctx.client_id)
                             );
                             None
                         }
@@ -271,14 +271,14 @@ pub fn register_pause_game(socket: &SocketRef, ctx: HandlerCtx) {
                             let game_id = game_ref.lock().unwrap().game_id.clone();
                             info!(
                                 "manager:pauseGame resolved via client fallback: clientId={}, gameId={}",
-                                ctx.client_id, game_id
+                                crate::http::logs::log_device_ref(&ctx.client_id), game_id
                             );
                             Some((game_ref, game_id))
                         }
                         None => {
                             warn!(
                                 "manager:pauseGame failed: no gameId in payload and no game owned by clientId={}",
-                                ctx.client_id
+                                crate::http::logs::log_device_ref(&ctx.client_id)
                             );
                             None
                         }
@@ -305,7 +305,7 @@ pub fn register_pause_game(socket: &SocketRef, ctx: HandlerCtx) {
                     if !is_game_host(&game, &payload, &ctx.client_id, user.as_ref()) {
                         warn!(
                             "manager:pauseGame host-check failed: clientId={}, gameId={}",
-                            ctx.client_id, game_id
+                            crate::http::logs::log_device_ref(&ctx.client_id), game_id
                         );
                         socket
                             .emit(constants::manager::UNAUTHORIZED, &serde_json::json!([]))
@@ -410,7 +410,7 @@ pub fn register_resume_game(socket: &SocketRef, ctx: HandlerCtx) {
                         None => {
                             warn!(
                                 "manager:resumeGame failed: gameId={} not found, clientId={}",
-                                game_id, ctx.client_id
+                                game_id, crate::http::logs::log_device_ref(&ctx.client_id)
                             );
                             None
                         }
@@ -423,14 +423,14 @@ pub fn register_resume_game(socket: &SocketRef, ctx: HandlerCtx) {
                             let game_id = game_ref.lock().unwrap().game_id.clone();
                             info!(
                                 "manager:resumeGame resolved via client fallback: clientId={}, gameId={}",
-                                ctx.client_id, game_id
+                                crate::http::logs::log_device_ref(&ctx.client_id), game_id
                             );
                             Some((game_ref, game_id))
                         }
                         None => {
                             warn!(
                                 "manager:resumeGame failed: no gameId in payload and no game owned by clientId={}",
-                                ctx.client_id
+                                crate::http::logs::log_device_ref(&ctx.client_id)
                             );
                             None
                         }
@@ -457,7 +457,7 @@ pub fn register_resume_game(socket: &SocketRef, ctx: HandlerCtx) {
                     if !is_game_host(&game, &payload, &ctx.client_id, user.as_ref()) {
                         warn!(
                             "manager:resumeGame host-check failed: clientId={}, gameId={}",
-                            ctx.client_id, game_id
+                            crate::http::logs::log_device_ref(&ctx.client_id), game_id
                         );
                         socket
                             .emit(constants::manager::UNAUTHORIZED, &serde_json::json!([]))

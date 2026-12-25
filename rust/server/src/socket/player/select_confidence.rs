@@ -62,6 +62,7 @@ async fn handle_select_confidence(
     confidence: razzoozle_protocol::player::PyramidConfidenceLevel,
     player_token: String,
 ) {
+    let device = crate::http::logs::log_device_ref(&client_id);
     let game_opt = {
         let registry = registry.read().await;
         registry.get_game_by_id(&game_id)
@@ -80,7 +81,7 @@ async fn handle_select_confidence(
         tracing::warn!(
             "selectConfidence denied: not PyramidClimb (game={}, client_id={})",
             game_id,
-            client_id
+            device
         );
         emit_denied(&socket, "errors:game.invalidAnswer");
         return;
@@ -93,7 +94,7 @@ async fn handle_select_confidence(
             "selectConfidence denied: invalid phase {:?} (game={}, client_id={})",
             game.engine.phase,
             game_id,
-            client_id
+            device
         );
         emit_denied(&socket, "errors:game.invalidAnswer");
         return;
@@ -103,7 +104,7 @@ async fn handle_select_confidence(
         tracing::warn!(
             "selectConfidence denied: already resolved (game={}, client_id={})",
             game_id,
-            client_id
+            device
         );
         emit_denied(&socket, "errors:game.invalidAnswer");
         return;
@@ -113,7 +114,7 @@ async fn handle_select_confidence(
         tracing::warn!(
             "selectConfidence denied: player not in game (game={}, client_id={})",
             game_id,
-            client_id
+            device
         );
         emit_denied(&socket, "errors:game.invalidAnswer");
         return;
@@ -124,7 +125,7 @@ async fn handle_select_confidence(
         tracing::warn!(
             "selectConfidence denied: playerToken mismatch/missing (game={}, client_id={})",
             game_id,
-            client_id
+            device
         );
         emit_denied(&socket, "errors:game.invalidAnswer");
         return;
@@ -134,7 +135,7 @@ async fn handle_select_confidence(
         tracing::warn!(
             "selectConfidence denied: ineligible voter (game={}, client_id={})",
             game_id,
-            client_id
+            device
         );
         emit_denied(&socket, "errors:game.invalidAnswer");
         return;
@@ -147,7 +148,7 @@ async fn handle_select_confidence(
     tracing::debug!(
         "selectConfidence accepted: game={}, client_id={}, confidence={:?}, votes={}",
         game_id,
-        client_id,
+        device,
         confidence,
         game.pyramid_confidence_votes.len()
     );
