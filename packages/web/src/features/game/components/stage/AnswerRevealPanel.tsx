@@ -12,6 +12,16 @@ export interface AnswerRevealPanelProps {
   className?: string;
 }
 
+function presenterTokenPosClasses(count: number): string {
+  if (count >= 14) {
+    return "gap-x-5 gap-y-1.5 text-xl md:text-3xl"
+  }
+  if (count >= 8) {
+    return "gap-x-6 gap-y-2 text-2xl md:text-4xl"
+  }
+  return "gap-x-8 gap-y-2 text-4xl md:text-5xl"
+}
+
 export function AnswerRevealPanel({
   title,
   variant,
@@ -66,7 +76,13 @@ export function AnswerRevealPanel({
       )}
 
       {variant === "tokenPos" && tokenPos && (
-        <div className={isPresenter ? `flex flex-wrap justify-center gap-x-8 gap-y-2 ${contentClasses}` : "space-y-2"}>
+        <div
+          className={
+            isPresenter
+              ? `flex flex-wrap justify-center ${presenterTokenPosClasses(tokenPos.length)}`
+              : "space-y-2"
+          }
+        >
           {tokenPos.map((pair, idx) => (
             <div key={idx} className="flex flex-wrap items-center gap-2 wrap-anywhere">
               <span className="font-semibold">{pair.token}</span>
