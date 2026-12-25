@@ -8,8 +8,8 @@ import { WordCloudDisplay } from "@razzoozle/web/features/game/components/answer
 import RoundRecapStrip from "@razzoozle/web/features/game/recap/RoundRecapStrip"
 import { useAnswerStore } from "@razzoozle/web/features/game/stores/answer"
 import { usePlayerStore } from "@razzoozle/web/features/game/stores/player"
-import { useSoundStore } from "@razzoozle/web/features/game/stores/sound"
 import { useSoundUrl } from "@razzoozle/web/features/game/utils/sfx"
+import { useSfx } from "@razzoozle/web/features/game/utils/useSfx"
 import { playFirstCorrectSound } from "@razzoozle/web/features/game/utils/firstCorrectSound"
 import {
   hapticAchievement,
@@ -27,7 +27,6 @@ import { fireTierConfetti } from "@razzoozle/web/features/game/utils/confetti"
 import { useReveal } from "@razzoozle/web/features/game/animation/presets"
 import { useEffect, useRef } from "react"
 import { useTranslation } from "react-i18next"
-import useSound from "use-sound"
 import { motion } from "motion/react"
 import clsx from "clsx"
 
@@ -81,7 +80,6 @@ const Result = ({
   const submittedSlotIndices = useAnswerStore((s) => s.submittedSlotIndices)
   const submittedChunks =
     useAnswerStore((s) => s.submittedChunks) ?? EMPTY_CHUNKS
-  const muted = useSoundStore((s) => s.muted)
   const { t } = useTranslation()
   const rankKey = rankKeyFor(rank)
   const reveal = useReveal()
@@ -121,37 +119,13 @@ const Result = ({
   // Hide round recap for players; only managers/presenters see the highlights
   const showRoundRecap = audience !== "player"
 
-  const resultsUrl = useSoundUrl("results")
-  const boumpUrl = useSoundUrl("boump")
-  const bronzeUrl = useSoundUrl("tierBronze")
-  const silverUrl = useSoundUrl("tierSilver")
-  const goldUrl = useSoundUrl("tierGold")
-  const diamantUrl = useSoundUrl("tierDiamant")
-  const [sfxResults] = useSound(resultsUrl, {
-    volume: 0.2,
-    soundEnabled: !muted,
-  })
+  const sfxResults = useSfx(useSoundUrl("results"), 0.2)
   // Wrong-answer chime — reuse the existing boump asset (mirrors SoloAnswers).
-  const [sfxWrong] = useSound(boumpUrl, {
-    volume: 0.3,
-    soundEnabled: !muted,
-  })
-  const [sfxBronze] = useSound(bronzeUrl, {
-    volume: 0.4,
-    soundEnabled: !muted,
-  })
-  const [sfxSilver] = useSound(silverUrl, {
-    volume: 0.4,
-    soundEnabled: !muted,
-  })
-  const [sfxGold] = useSound(goldUrl, {
-    volume: 0.4,
-    soundEnabled: !muted,
-  })
-  const [sfxDiamant] = useSound(diamantUrl, {
-    volume: 0.4,
-    soundEnabled: !muted,
-  })
+  const sfxWrong = useSfx(useSoundUrl("boump"), 0.3)
+  const sfxBronze = useSfx(useSoundUrl("tierBronze"), 0.4)
+  const sfxSilver = useSfx(useSoundUrl("tierSilver"), 0.4)
+  const sfxGold = useSfx(useSoundUrl("tierGold"), 0.4)
+  const sfxDiamant = useSfx(useSoundUrl("tierDiamant"), 0.4)
 
   useEffect(() => {
     player.updatePoints(myPoints)

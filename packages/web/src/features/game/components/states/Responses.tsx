@@ -7,12 +7,11 @@ import {
   resolveDisplay,
   type QuestionTypeDisplay,
 } from "@razzoozle/web/features/game/components/displays/questionTypeDisplays"
-import { useSoundStore } from "@razzoozle/web/features/game/stores/sound"
 import { answerLabel } from "@razzoozle/web/features/game/utils/answers"
 import { useSoundUrl } from "@razzoozle/web/features/game/utils/sfx"
+import { useSfx } from "@razzoozle/web/features/game/utils/useSfx"
 import type { QuestionTypeKey } from "@razzoozle/web/lib/questionTypeMeta"
-import { useEffect, useState } from "react"
-import useSound from "use-sound"
+import { useEffect } from "react"
 
 interface Props {
   data: ManagerStatusDataMap["SHOW_RESPONSES"]
@@ -66,41 +65,12 @@ const Responses = ({
   const isBrainstorm = type === "brainstorm"
   const answerList = answers ?? []
   const solutionList = solutions ?? []
-  const [isMusicPlaying, setIsMusicPlaying] = useState(false)
-  const muted = useSoundStore((s) => s.muted)
 
-  const resultsUrl = useSoundUrl("results")
-  const musicUrl = useSoundUrl("answersMusic")
-  const [sfxResults] = useSound(resultsUrl, {
-    volume: 0.2,
-    soundEnabled: !muted,
-  })
-
-  const [playMusic, { stop: stopMusic }] = useSound(musicUrl, {
-    volume: 0.2,
-    soundEnabled: !muted,
-    onplay: () => {
-      setIsMusicPlaying(true)
-    },
-    onend: () => {
-      setIsMusicPlaying(false)
-    },
-  })
+  const sfxResults = useSfx(useSoundUrl("results"), 0.2)
 
   useEffect(() => {
-    stopMusic()
     sfxResults()
-  }, [responses, playMusic, stopMusic, sfxResults])
-
-  useEffect(() => {
-    if (!isMusicPlaying) {
-      playMusic()
-    }
-  }, [isMusicPlaying, playMusic])
-
-  useEffect(() => {
-    stopMusic()
-  }, [playMusic, stopMusic])
+  }, [responses, sfxResults])
 
   return (
     <div

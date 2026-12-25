@@ -164,10 +164,11 @@ const GameWrapper = ({
     setIsDisabled(false)
   }, [statusName])
 
-  // Preload the "champions" sting at game start so it plays instantly.
+  // Preload the "champions" sting while the players answer: the result that may
+  // need it comes next, and the lobby stays light.
   useEffect(() => {
-    preloadFirstCorrectSound()
-  }, [])
+    if (statusName === STATUS.SELECT_ANSWER) preloadFirstCorrectSound()
+  }, [statusName])
 
   const handleNext = () => {
     setIsDisabled(true)

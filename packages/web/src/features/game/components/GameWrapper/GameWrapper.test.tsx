@@ -1,5 +1,6 @@
 import { renderToStaticMarkup } from "react-dom/server"
-import type { ReactNode } from "react"
+import { createRoot } from "react-dom/client"
+import { act, type ReactNode } from "react"
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest"
 
 // --- Render-contract mocks (route height chain, WP-958D) -------------------
@@ -120,11 +121,36 @@ vi.mock("./RejoinQrDialog", () => ({ default: () => null }))
 vi.mock("./GameControlPanel", () => ({ default: () => null }))
 
 import { STATUS } from "@razzoozle/common/types/game/status"
+import { createDomDocument } from "@razzoozle/web/experiences/shared/test-utils/dom-shim"
+import { preloadFirstCorrectSound } from "@razzoozle/web/features/game/utils/firstCorrectSound"
 
 import GameWrapper from "./GameWrapper"
 
 beforeEach(() => {
   socketState.isConnected = true
+})
+
+describe("GameWrapper champions sting", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it("stays out of the lobby download and loads once the players answer", () => {
+    const doc = createDomDocument()
+    vi.stubGlobal("document", doc)
+    vi.stubGlobal("window", doc.defaultView)
+    vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true)
+    const root = createRoot(doc.createElement("div") as unknown as HTMLElement)
+    const show = (statusName: (typeof STATUS)[keyof typeof STATUS]) =>
+      act(() => root.render(<GameWrapper statusName={statusName} hidePlayerTopbar />))
+
+    for (const status of [STATUS.WAIT, STATUS.SHOW_START, STATUS.SHOW_QUESTION]) show(status)
+    expect(preloadFirstCorrectSound).not.toHaveBeenCalled()
+
+    show(STATUS.SELECT_ANSWER)
+    expect(preloadFirstCorrectSound).toHaveBeenCalledTimes(1)
+    act(() => root.unmount())
+  })
 })
 
 describe("GameWrapper button resilience", () => {
