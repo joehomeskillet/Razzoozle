@@ -57,7 +57,8 @@
     "passwordNotConfigured": "Manager password is not configured",
     "simModeDisabled": "Simulation mode is not enabled on the server",
     "simWindowOpen": "You can only add bots in the lobby or between questions, not while a question is open",
-    "saveFailed": "Could not save the settings."
+    "saveFailed": "Could not save the settings.",
+    "logoutUnconfirmed": "You signed out locally. The server did not confirm that your session was revoked."
   },
   "notFound": {
     "back": "Go back home",
@@ -278,7 +279,10 @@
   },
   "connection": {
     "lost": "Connection lost — trying to reconnect",
-    "restored": "Connection restored"
+    "restored": "Connection restored",
+    "timeout": "The server did not respond. Check the current state.",
+    "interrupted": "Connection interrupted. Check the current state after reconnecting.",
+    "offline": "No connection. Try again after reconnecting."
   },
   "label": {
     "nameExists": "A label with this name already exists.",

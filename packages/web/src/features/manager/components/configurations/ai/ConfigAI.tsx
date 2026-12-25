@@ -19,6 +19,7 @@ import TextProviderSection from "./TextProviderSection"
 import ImageSection from "./ImageSection"
 import PageHeader from "@razzoozle/web/components/manager/PageHeader"
 import QuizGenSection from "./QuizGenSection"
+import { useAckQueue } from "../useAckQueue"
 
 // Serialize only the user-editable fields so the dirty snapshot excludes
 // server-only state (e.g. `keyConfigured`) and provider ordering noise.
@@ -40,6 +41,8 @@ const savableForm = (s: AISettingsPublic) => ({
 const ConfigAI = () => {
   const { socket } = useSocket()
   const { t } = useTranslation()
+  // Shared with the import and the editor: quiz replies name no request.
+  const { enqueue } = useAckQueue(EVENTS.QUIZZ.ERROR)
   const [settings, setSettings] = useState<AISettingsPublic | null>(null)
   const [keyInput, setKeyInput] = useState("")
   const [testing, setTesting] = useState(false)
@@ -108,18 +111,25 @@ const ConfigAI = () => {
     }, [t]),
   )
 
-  useEvent(
-    EVENTS.AI.QUIZ_GENERATED,
-    useCallback(
-      ({ quizz }: { quizz: Quizz }) => {
-        socket.emit(EVENTS.QUIZZ.SAVE, quizz)
+  useEvent(EVENTS.AI.QUIZ_GENERATED, ({ quizz }: { quizz: Quizz }) => {
+    enqueue(
+      [
+        {
+          send: () => socket.emit(EVENTS.QUIZZ.SAVE, quizz),
+          replies: { [EVENTS.QUIZZ.SAVE_SUCCESS]: () => true },
+        },
+      ],
+      ({ error }) => {
         setGenerating(false)
+        if (error) {
+          toast.error(t(error))
+          return
+        }
         setGenerated(true)
         toast.success(t("manager:ai.generate.quizCreated"))
       },
-      [socket, t],
-    ),
-  )
+    )
+  })
 
   useEvent(
     EVENTS.AI.ERROR,

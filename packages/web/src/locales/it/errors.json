@@ -52,7 +52,8 @@
     "passwordNotConfigured": "La password del gestore non è configurata",
     "simModeDisabled": "La modalità simulazione non è attivata sul server",
     "simWindowOpen": "Puoi aggiungere bot solo nella lobby o tra una domanda e l'altra, non mentre una domanda è aperta",
-    "saveFailed": "Impossibile salvare le impostazioni."
+    "saveFailed": "Impossibile salvare le impostazioni.",
+    "logoutUnconfirmed": "Hai effettuato la disconnessione su questo dispositivo. Il server non ha confermato la revoca della sessione."
   },
   "notFound": {
     "back": "Torna alla home",
@@ -278,7 +279,10 @@
   },
   "connection": {
     "lost": "Connessione persa — tentativo di riconnessione",
-    "restored": "Connessione ripristinata"
+    "restored": "Connessione ripristinata",
+    "timeout": "Il server non ha risposto. Controlla lo stato attuale.",
+    "interrupted": "Connessione interrotta. Controlla lo stato attuale dopo la riconnessione.",
+    "offline": "Nessuna connessione. Riprova dopo la riconnessione."
   },
   "label": {
     "nameExists": "Un'etichetta con questo nome esiste già.",

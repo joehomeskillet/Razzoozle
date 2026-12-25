@@ -57,7 +57,8 @@
     "passwordNotConfigured": "尚未配置主持人密码",
     "simModeDisabled": "服务器未启用模拟模式",
     "simWindowOpen": "你只能在大厅或题目之间添加机器人，不能在题目进行时添加",
-    "saveFailed": "无法保存设置。"
+    "saveFailed": "无法保存设置。",
+    "logoutUnconfirmed": "你已在此设备上退出登录。服务器未确认撤销你的会话。"
   },
   "notFound": {
     "back": "返回首页",
@@ -278,7 +279,10 @@
   },
   "connection": {
     "lost": "连接已断开 —— 正在尝试重新连接",
-    "restored": "连接已恢复"
+    "restored": "连接已恢复",
+    "timeout": "服务器没有响应。请检查当前状态。",
+    "interrupted": "连接已中断。重新连接后请检查当前状态。",
+    "offline": "没有连接。请在重新连接后再试。"
   },
   "label": {
     "nameExists": "已存在同名标签。",

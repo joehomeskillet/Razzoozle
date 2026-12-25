@@ -57,7 +57,8 @@
     "passwordNotConfigured": "Manager-Passwort ist nicht konfiguriert",
     "simModeDisabled": "Der Simulationsmodus ist auf dem Server nicht aktiviert",
     "simWindowOpen": "Du kannst Bots nur in der Lobby oder zwischen Fragen hinzufügen, nicht während eine Frage offen ist",
-    "saveFailed": "Die Einstellungen konnten nicht gespeichert werden."
+    "saveFailed": "Die Einstellungen konnten nicht gespeichert werden.",
+    "logoutUnconfirmed": "Du wurdest lokal abgemeldet. Der Server hat den Widerruf deiner Sitzung nicht bestätigt."
   },
   "notFound": {
     "back": "Zurück zur Startseite",
@@ -278,7 +279,10 @@
   },
   "connection": {
     "lost": "Verbindung verloren — versuche neu zu verbinden",
-    "restored": "Verbindung wiederhergestellt"
+    "restored": "Verbindung wiederhergestellt",
+    "timeout": "Der Server hat nicht geantwortet. Prüfe den aktuellen Stand.",
+    "interrupted": "Verbindung unterbrochen. Prüfe nach dem Verbinden den aktuellen Stand.",
+    "offline": "Keine Verbindung. Versuche es nach dem Verbinden erneut."
   },
   "label": {
     "nameExists": "Ein Fach mit diesem Namen existiert bereits.",

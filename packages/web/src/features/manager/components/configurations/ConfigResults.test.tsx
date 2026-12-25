@@ -1,0 +1,159 @@
+import { EVENTS } from "@razzoozle/common/constants"
+import type { ReactNode } from "react"
+import { act } from "react"
+import { afterEach, beforeEach, expect, it, vi } from "vitest"
+
+import ConfigResults from "./ConfigResults"
+import {
+  mount,
+  reply,
+  resetHarness,
+  sent,
+  setConnected,
+  toast,
+  unmount,
+} from "./testHarness"
+
+const ui = vi.hoisted(() => ({
+  toggleAll: () => {},
+  dialogs: {} as Record<string, () => void>,
+  bulkDisabled: false,
+  rowActions: [] as { key: string; onClick: () => void }[],
+}))
+const results = vi.hoisted(() =>
+  Array.from({ length: 250 }, (_, index) => ({
+    id: `r${index}`,
+    subject: `Quiz ${index}`,
+    date: "2026-12-24T10:00:00Z",
+    playerCount: 1,
+  })),
+)
+
+vi.mock("@razzoozle/web/features/game/contexts/socket-context", async () => (await import("./testHarness")).socketContext)
+vi.mock("react-i18next", async () => (await import("./testHarness")).i18n)
+vi.mock("react-hot-toast", async () => ({ default: (await import("./testHarness")).toast }))
+vi.mock("@razzoozle/web/features/manager/contexts/config-context", () => ({
+  useConfig: () => ({ results }),
+}))
+vi.mock("@razzoozle/web/components/AlertDialog", () => ({
+  default: (props: { title: string; onConfirm: () => void }) => {
+    ui.dialogs[props.title.split("=")[0]] = props.onConfirm
+    return null
+  },
+}))
+vi.mock("@razzoozle/web/components/manager/SelectAllControl", () => ({
+  default: (props: { onToggleAll: () => void }) => {
+    ui.toggleAll = props.onToggleAll
+    return null
+  },
+}))
+vi.mock("@razzoozle/web/components/manager/BulkActionToolbar", () => ({
+  default: ({ children }: { children: ReactNode }) => children,
+}))
+vi.mock("@razzoozle/web/components/Button", () => ({
+  default: (props: { disabled?: boolean }) => {
+    ui.bulkDisabled = Boolean(props.disabled)
+    return null
+  },
+}))
+vi.mock("@razzoozle/web/components/DateInput", () => ({ default: () => null }))
+vi.mock("@razzoozle/web/components/manager/PageHeader", () => ({ default: () => null }))
+vi.mock("@razzoozle/web/features/manager/components/ResultModal", () => ({ default: () => null }))
+vi.mock("@razzoozle/web/features/manager/components/console", () => ({
+  EmptyState: () => null,
+  ListRow: (props: { actions: typeof ui.rowActions }) => {
+    ui.rowActions = props.actions
+    return null
+  },
+  SearchField: () => null,
+}))
+vi.mock("motion/react", () => ({
+  motion: { div: ({ children }: { children: ReactNode }) => children },
+  useReducedMotion: () => true,
+}))
+
+const ids = (from: number, to: number) => results.slice(from, to).map(({ id }) => id)
+
+const deleteAll = async () => {
+  await act(async () => ui.toggleAll())
+  await act(async () => ui.dialogs["manager:result.bulkDeleteTitle"]())
+}
+
+beforeEach(() => mount(<ConfigResults />))
+afterEach(resetHarness)
+
+it("deletes 250 results in blocks of at most 200", async () => {
+  await deleteAll()
+  expect(sent(EVENTS.RESULTS.BULK_DELETE)).toEqual([{ ids: ids(0, 200) }])
+  await reply(EVENTS.RESULTS.BULK_DELETED, { succeeded: ids(0, 200), failed: [] })
+  expect(sent(EVENTS.RESULTS.BULK_DELETE)).toEqual([
+    { ids: ids(0, 200) },
+    { ids: ids(200, 250) },
+  ])
+  expect(ui.bulkDisabled).toBe(true)
+  expect(toast.success).not.toHaveBeenCalled()
+
+  await reply(EVENTS.RESULTS.BULK_DELETED, { succeeded: ids(200, 250), failed: [] })
+  expect(toast.success).toHaveBeenCalledExactlyOnceWith("manager:bulk.resultSucceeded=250")
+})
+
+it("shows a server error and unlocks the delete button", async () => {
+  await deleteAll()
+  await reply(EVENTS.RESULTS.BULK_DELETED, {
+    succeeded: ids(0, 199),
+    failed: [{ id: "r199", reason: "notFound" }],
+  })
+  await reply(EVENTS.MANAGER.ERROR_MESSAGE, "errors:results.bulkFailed")
+
+  expect(toast.error).toHaveBeenCalledExactlyOnceWith(
+    "manager:bulk.resultSucceeded=199 · manager:bulk.resultFailed=51 · errors:results.bulkFailed",
+  )
+  expect(ui.bulkDisabled).toBe(false)
+})
+
+it("unlocks the delete button on a disconnect", async () => {
+  await deleteAll()
+  expect(ui.bulkDisabled).toBe(true)
+  await setConnected(false)
+  expect(ui.bulkDisabled).toBe(false)
+  expect(toast.error).toHaveBeenCalledOnce()
+})
+
+it("reports a single delete only after a reply that names the result", async () => {
+  await act(async () => ui.rowActions.find(({ key }) => key === "delete")?.onClick())
+  await act(async () => ui.dialogs["manager:result.delete"]())
+  expect(sent(EVENTS.RESULTS.BULK_DELETE)).toEqual([{ ids: ["r249"] }])
+
+  // A failed read on the server looks like an empty list.
+  await reply(EVENTS.MANAGER.CONFIG, { results: [] })
+  await reply(EVENTS.RESULTS.BULK_DELETED, { succeeded: ["r1"], failed: [] })
+  expect(toast.success).not.toHaveBeenCalled()
+
+  await reply(EVENTS.RESULTS.BULK_DELETED, { succeeded: ["r249"], failed: [] })
+  expect(toast.success).toHaveBeenCalledExactlyOnceWith("manager:result.deleted")
+})
+
+it("reports a single delete the server refuses", async () => {
+  await act(async () => ui.rowActions.find(({ key }) => key === "delete")?.onClick())
+  await act(async () => ui.dialogs["manager:result.delete"]())
+  await reply(EVENTS.RESULTS.BULK_DELETED, {
+    succeeded: [],
+    failed: [{ id: "r249", reason: "not_found" }],
+  })
+  await reply(EVENTS.MANAGER.CONFIG, { results: [] })
+
+  expect(toast.success).not.toHaveBeenCalled()
+  expect(toast.error).toHaveBeenCalledExactlyOnceWith("errors:results.notFound")
+})
+
+it("deletes the second block and reports the outcome after the tab is left", async () => {
+  await deleteAll()
+  await unmount()
+  await reply(EVENTS.RESULTS.BULK_DELETED, { succeeded: ids(0, 200), failed: [] })
+  expect(sent(EVENTS.RESULTS.BULK_DELETE)).toHaveLength(2)
+  await reply(EVENTS.MANAGER.ERROR_MESSAGE, "errors:results.bulkFailed")
+
+  expect(toast.error).toHaveBeenCalledExactlyOnceWith(
+    "manager:bulk.resultSucceeded=200 · manager:bulk.resultFailed=50 · errors:results.bulkFailed",
+  )
+})
