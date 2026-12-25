@@ -26,6 +26,35 @@ const findLoader = (lang: string, ns: string) =>
     return match && match[1] === lang && match[2] === ns
   })?.[1]
 
+// Chrome 100 and iOS 16.0 keep a failed import() until reload, so calling it again
+// sends no request. The retry reads the startup file as a plain JSON asset instead.
+const retryUrls = import.meta.glob<string>(
+  "./locales/*/{common,errors,experience_hud,game,submit}.json",
+  { query: "?url&no-inline", import: "default", eager: true },
+)
+const RETRY_DELAY_MS = 300
+
+const readChunk = async (
+  lang: string,
+  ns: string,
+  loader: () => Promise<{ default: ResourceKey }>,
+): Promise<ResourceKey> => {
+  try {
+    return (await loader()).default
+  } catch (err) {
+    const url = retryUrls[`./locales/${lang}/${ns}.json`]
+    if (!url) {
+      throw err
+    }
+    await new Promise((resolve) => setTimeout(resolve, RETRY_DELAY_MS))
+    const response = await fetch(url)
+    if (!response.ok) {
+      throw err
+    }
+    return response.json()
+  }
+}
+
 // Tiny i18next backend that resolves a single (language, namespace) to its
 // lazily-imported JSON chunk. Non-active languages never enter the eager bundle.
 const lazyBackend: BackendModule = {
@@ -37,8 +66,8 @@ const lazyBackend: BackendModule = {
       callback(new Error(`No locale chunk for ${language}/${namespace}`), false)
       return
     }
-    loader().then(
-      (mod) => callback(null, mod.default),
+    readChunk(language, namespace, loader).then(
+      (data) => callback(null, data),
       (err) => callback(err as Error, false),
     )
   },
@@ -71,23 +100,26 @@ const initialLang = detectInitialLang()
 
 // Load the shared namespaces before rendering. The router asks the backend
 // for the remaining ones when a route needs them.
-const initialResources: Resource = { [initialLang]: {} }
-await Promise.all(
-  Object.entries(loaders).map(async ([path, loader]) => {
-    const match = LOADER_RE.exec(path)
-    if (!match || match[1] !== initialLang || !INITIAL_NAMESPACES.includes(match[2])) {
-      return
-    }
-    try {
-      const mod = await loader()
-      initialResources[initialLang][match[2]] = mod.default
-    } catch (err) {
-      // A lost chunk must not stop the app before React renders. Browsers keep a
-      // failed import() until reload, so a retry would not fetch it again.
-      console.warn(`Locale chunk ${initialLang}/${match[2]} failed to load`, err)
-    }
-  }),
-)
+export async function loadInitialNamespaces(lang: string): Promise<Resource> {
+  const resources: Resource = { [lang]: {} }
+  await Promise.all(
+    INITIAL_NAMESPACES.map(async (ns) => {
+      const loader = findLoader(lang, ns)
+      if (!loader) {
+        return
+      }
+      try {
+        resources[lang][ns] = await readChunk(lang, ns, loader)
+      } catch (err) {
+        // A lost file must not stop the app before React renders.
+        console.warn(`Locale chunk ${lang}/${ns} failed to load`, err)
+      }
+    }),
+  )
+  return resources
+}
+
+const initialResources = await loadInitialNamespaces(initialLang)
 
 await i18n
   .use(lazyBackend)
