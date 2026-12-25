@@ -399,13 +399,13 @@ const SharePage = ({ id }: Props) => {
                   }
                   className="text-field-ink flex min-h-11 w-full items-center gap-4 rounded-[var(--radius-theme)] border border-[var(--border-hairline)] bg-[var(--surface)] px-4 py-2 text-lg font-semibold"
                 >
-                  <span className="min-w-10 shrink-0 font-bold tabular-nums">
+                  <span className="min-w-10 shrink-0 font-bold tabular-nums slashed-zero">
                     {displayRank}.
                   </span>
                   <span title={player.username} className="min-w-0 flex-1 truncate">
                     {player.username}
                   </span>
-                  <span className="shrink-0 font-bold tabular-nums">
+                  <span className="shrink-0 font-bold tabular-nums slashed-zero">
                     {player.points}
                   </span>
                 </motion.div>

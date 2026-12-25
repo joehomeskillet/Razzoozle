@@ -128,7 +128,7 @@ const TierSection = ({ tier, metas, counts, mergedList }: TierSectionProps) => {
               {/* Count badge — shown when unlocked (always show ×count) */}
               {unlocked && (
                 <span
-                  className="text-answer-text absolute top-2 right-2 rounded-full bg-[var(--surface)] px-1.5 py-0.5 text-xs font-extrabold tabular-nums slashed-zero"
+                  className="text-field-ink absolute top-2 right-2 rounded-full bg-[var(--surface)] px-1.5 py-0.5 text-xs font-extrabold tabular-nums slashed-zero"
                   aria-hidden
                 >
                   ×{count}

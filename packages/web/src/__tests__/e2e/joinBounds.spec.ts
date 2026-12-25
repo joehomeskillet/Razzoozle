@@ -78,8 +78,11 @@ test.beforeAll(async () => {
             import { Route as DisplayPlay } from "@razzoozle/web/pages/display/play"
             import { Route as Trophies } from "@razzoozle/web/pages/trophies/index"
             import { Route as Shared } from "@razzoozle/web/pages/r/$id"
+            import { applyTheme } from "@razzoozle/web/features/theme/apply"
+            import { DEFAULT_THEME } from "@razzoozle/common/types/theme"
             import i18n, { loadRouteTranslations } from "@razzoozle/web/i18n"
 
+            window.applyWhiteAnswerText = () => applyTheme({ ...DEFAULT_THEME, answerTextColor: "white" })
             const root = createRootRoute()
             const page = (route, path) => route.update({ id: path, path, getParentRoute: () => root })
             const auth = AuthLayout.update({ id: "/(auth)", getParentRoute: () => root })
@@ -298,13 +301,16 @@ test("display PIN fields keep their size while filling", async ({ page }) => {
   }
 })
 
-test("the unlock count is readable on every tier", async ({ page }) => {
+test("the unlock count is readable on every tier with white answer text", async ({ page }) => {
   await openPage(page, PHONES[1], "/trophies", {
     first_correct: 1,
     speed_demon: 2,
     first_responder: 3,
     perfect_game: 10,
   })
+  await page.evaluate(() =>
+    (window as unknown as { applyWhiteAnswerText: () => void }).applyWhiteAnswerText(),
+  )
   for (const count of ["×1", "×2", "×3", "×10"]) {
     const badge = page.getByText(count, { exact: true })
     expect(await contrast(badge), count).toBeGreaterThanOrEqual(4.5)
@@ -341,6 +347,14 @@ for (const viewport of VIEWPORTS) {
       .toBe(1)
     const title = page.getByRole("heading", { name: sharedResult.subject })
     await expect(title).toBeVisible()
+    await expect.soft(page.getByText("10.", { exact: true })).toHaveCSS(
+      "font-variant-numeric",
+      "tabular-nums slashed-zero",
+    )
+    await expect.soft(page.getByText("10140", { exact: true })).toHaveCSS(
+      "font-variant-numeric",
+      "tabular-nums slashed-zero",
+    )
     await shoot(page, `ergebnis-${size}`)
 
     // Range rects are the painted lines; a box alone hides overflowing words.
