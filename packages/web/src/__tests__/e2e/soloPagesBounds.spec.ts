@@ -191,6 +191,10 @@ async function open(page: Page, path: string, colorPrimary?: string) {
     return route.fulfill({ status: 404, json: {} })
   })
   await page.goto("https://solo-fixture.invalid/")
+  await renderPage(page, path, colorPrimary)
+}
+
+async function renderPage(page: Page, path: string, colorPrimary?: string) {
   await page.addStyleTag({ content: fixture.css })
   await page.addScriptTag({ type: "module", content: fixture.js })
   await page.waitForFunction(() => "renderPage" in window)
@@ -506,6 +510,9 @@ for (const [width, height, deviceScaleFactor] of [[375, 667, 2], [390, 844, 3], 
         await open(page, "/quizz/learn/solo")
         const learn = page.getByRole("button", { name: game.study.badge, exact: true })
         await checkVisible(learn)
+        await page.reload()
+        await renderPage(page, "/quizz/learn/solo")
+        await checkVisible(learn)
         for (const screen of ["start", "finish"]) {
           if (screen === "finish") {
             await page.getByRole("textbox").fill("Lena")
@@ -524,6 +531,22 @@ for (const [width, height, deviceScaleFactor] of [[375, 667, 2], [390, 844, 3], 
           await expect(learn).toBeVisible()
         }
       })
+
+      for (const [id, studyAllowed] of [["learn", false], ["live", true]] as const) {
+        test(`solo finish ${studyAllowed ? "shows" : "hides"} study when access changes during play`, async ({ page }) => {
+          await open(page, `/quizz/${id}/solo`)
+          const learn = page.getByRole("button", { name: game.study.badge, exact: true })
+          await page.getByRole("textbox").fill("Lena")
+          await expect(learn).toHaveCount(studyAllowed ? 0 : 1)
+          await page.getByRole("button", { name: game.startGame }).click()
+          await page.getByTestId("solo-choice-tile-1").click()
+          const leaderboard = [{ playerName: "Lena", score: 100, answeredAt: "2026-12-25" }]
+          await page.route("**/solo-score", route => route.fulfill({ json: { leaderboard, studyAllowed } }))
+          await page.getByRole("button", { name: game.solo.finish }).click()
+          await expect(page.getByTestId("solo-finished-leaderboard")).toContainText("Lena")
+          await expect(learn).toHaveCount(studyAllowed ? 1 : 0)
+        })
+      }
 
       for (const [id, message] of [["locked", game.study.assignmentOpen], ["live", game.study.gameLive]]) {
         test(`study explains the ${id} restriction and hides the solo action`, async ({ page }) => {

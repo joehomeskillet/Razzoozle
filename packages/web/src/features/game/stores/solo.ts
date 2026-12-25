@@ -246,6 +246,8 @@ function loadSoloProgress(
     // being opened right now — a stand from quiz A must never surface in B.
     if (parsed.quizzId !== quizzId) return null
     if (storedRunMode(parsed) !== mode || parsed.assignmentId !== assignmentId) return null
+    // Reload the solo start screen so the server can refresh study access.
+    if (mode === "ranked" && !assignmentId && parsed.phase === "name" && parsed.answers.length === 0) return null
     // Nothing left to play: only resumePendingScore() brings back a finished run.
     if (parsed.phase === "finished") return null
     if (!Array.isArray(parsed.questions) || parsed.questions.length === 0) return null

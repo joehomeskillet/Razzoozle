@@ -913,6 +913,7 @@ const ConfigSelectQuizz = () => {
             label={t("manager:quizz.search")}
             className="relative w-full"
           />
+          <p className="text-sm text-ink-medium">{t("manager:selectQuizz.studyLinkHint")}</p>
         </div>
 
         {filteredList.length === 0 ? (
@@ -1040,7 +1041,7 @@ const ConfigSelectQuizz = () => {
             iconName: "Eye",
             intent: "secondary",
             testId: "play-copy-study-btn",
-            label: `${t("manager:selectQuizz.copyStudyLink")}. ${t("manager:selectQuizz.studyLinkHint")}`,
+            label: t("manager:selectQuizz.copyStudyLink"),
             onClick: () => void handleCopyLink("study"),
             disabled: actionDisabledReasons.copy !== undefined,
             disabledReason: actionDisabledReasons.copy,

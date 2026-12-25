@@ -453,6 +453,10 @@ it("copies separate solo and study links and tells teachers when study is blocke
   Object.assign(window, { location: { origin: "https://quiz.test" } })
   try {
     await clickOn(container, "quizz-row-q-1")
+    const study = findElement(container, (node) => node.getAttribute("data-testid") === "play-copy-study-btn")
+    expect(study?.getAttribute("aria-label")).toBe("manager:selectQuizz.copyStudyLink")
+    const hint = findElement(container, (node) => Reflect.get(node, "textContent") === "manager:selectQuizz.studyLinkHint")
+    expect(hint).toBeDefined()
     await clickOn(container, "play-copy-btn")
     await clickOn(container, "play-copy-study-btn")
     expect(writeText.mock.calls).toEqual([
