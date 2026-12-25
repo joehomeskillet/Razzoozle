@@ -115,29 +115,33 @@ const lineBoxes = (locator: Locator) => locator.evaluate((el) => {
   return Array.from(text.getClientRects(), ({ top, bottom }) => ({ top, bottom }))
 })
 
-for (const [path, field] of [["/", "pin-input-digit-0"], ["/manager", "login-username"]]) {
-  test(`short entry viewport only hides navigation during input on ${path}`, async ({ page }) => {
-    await open(page, { width: 667, height: 375 }, path)
-    const header = page.locator(".entry header")
-    const footer = page.locator(".entry footer")
-    await expect(header).toBeInViewport({ ratio: 1 })
-    await expect(footer).toBeInViewport({ ratio: 1 })
-    await page.getByTestId(field).focus()
-    await expect(header).toBeHidden()
-    await expect(footer).toBeHidden()
-    await page.setViewportSize(phone)
-    await expect(header).toBeVisible()
-    await page.setViewportSize({ width: 683, height: 384 })
-    await expect(header).toBeHidden()
-    const submit = page.getByTestId(path === "/" ? "join-submit" : "login-submit")
-    await submit.focus()
-    await expect(header).toBeVisible()
-    await expect(footer).toBeVisible()
-    await page.getByTestId(field).focus()
-    await submit.click()
-    await expect(page.getByRole("alert")).toBeInViewport()
-  })
-}
+test.describe("short touch viewport", () => {
+  test.use({ hasTouch: true })
+
+  for (const [path, field] of [["/", "pin-input-digit-0"], ["/manager", "login-username"]]) {
+    test(`short entry viewport only hides navigation during input on ${path}`, async ({ page }) => {
+      await open(page, { width: 667, height: 375 }, path)
+      const header = page.locator(".entry header")
+      const footer = page.locator(".entry footer")
+      await expect(header).toBeInViewport({ ratio: 1 })
+      await expect(footer).toBeInViewport({ ratio: 1 })
+      await page.getByTestId(field).focus()
+      await expect(header).toBeHidden()
+      await expect(footer).toBeHidden()
+      await page.setViewportSize(phone)
+      await expect(header).toBeVisible()
+      await page.setViewportSize({ width: 683, height: 384 })
+      await expect(header).toBeHidden()
+      const submit = page.getByTestId(path === "/" ? "join-submit" : "login-submit")
+      await submit.focus()
+      await expect(header).toBeVisible()
+      await expect(footer).toBeVisible()
+      await page.getByTestId(field).focus()
+      await submit.click()
+      await expect(page.getByRole("alert")).toBeInViewport()
+    })
+  }
+})
 
 test("PIN entry follows keyboard focus and keeps help reachable above the keyboard", async ({ page }) => {
   await open(page, phone, "/")

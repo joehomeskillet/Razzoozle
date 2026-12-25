@@ -62,8 +62,17 @@ test.beforeAll(async () => {
             const handlers = new Map()
             const noop = () => {}
             const socket = {
-              connected: true, sendBuffer: [], emit: (...args) => emissions.push(args), on: noop, off: noop,
-              timeout: () => ({ emit: (event, payload, ack) => { socket.emit(event, payload); ack(null, true) } }),
+              connected: true,
+              sendBuffer: [],
+              emit: (...args) => emissions.push(args),
+              timeout: () => ({
+                emit: (event, data, ack) => {
+                  socket.emit(event, data)
+                  ack(null, true)
+                },
+              }),
+              on: noop,
+              off: noop,
             }
             export const socketClient = socket
             export const getClientId = () => "client-0"

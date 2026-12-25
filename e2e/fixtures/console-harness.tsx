@@ -77,11 +77,26 @@ const setManagerConfig = (patch: Partial<ManagerConfig>) => {
   })
 }
 
-Object.assign(window, { serverEvent, setManagerConfig })
+let replyToMediaList: ((_reply: unknown) => void) | undefined
+const replyMediaList = (items: unknown) => {
+  const reply = replyToMediaList
+  if (!reply) return false
+  replyToMediaList = undefined
+  reply(items)
+  return true
+}
+
+Object.assign(window, { serverEvent, setManagerConfig, replyMediaList })
 
 Object.assign(socketClient, {
   connected: true,
   emit: (event: string, ...args: unknown[]) => {
+    if (event === EVENTS.MEDIA.LIST) {
+      const acknowledge = args.at(-1)
+      if (typeof acknowledge === "function") {
+        replyToMediaList = (items) => acknowledge(null, items)
+      }
+    }
     if (event === EVENTS.USER.GET_AI_KEY_STATUS) {
       const acknowledge = args.at(-1) as (error: null, reply: unknown) => void
       acknowledge(null, { status: { openai: true } })

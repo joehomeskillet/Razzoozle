@@ -102,6 +102,7 @@ const QuestionEditorFillBlank = () => {
           />
           <QuestionEditorSlotOptions
             slot={slot}
+            groupIndex={i}
             onChange={(s) => setSlot(i, s)}
             i18nPrefix="fillBlank"
             testIdPrefix={`fillblank-slot-${i}`}

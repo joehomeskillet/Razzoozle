@@ -261,6 +261,7 @@
     "minItemsRequired": "Sono richiesti almeno 2 elementi"
   },
   "fillBlank": {
+    "groupLegend": "Spazio {{index}}",
     "addSlot": "Aggiungi spazio",
     "placeholder": "Testo o spazio",
     "optionPlaceholder": "Opzione",
@@ -271,6 +272,7 @@
     "minSlotsRequired": "Serve almeno 1 spazio"
   },
   "matching": {
+    "groupLegend": "Coppia {{index}}",
     "addItem": "Aggiungi coppia",
     "labelPlaceholder": "Etichetta sinistra",
     "optionPlaceholder": "Opzione destra",

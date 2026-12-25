@@ -30,6 +30,7 @@ test.beforeAll(async () => {
 
   const result = await build({
     configFile: false,
+    envDir: false,
     root: webDir,
     logLevel: "error",
     plugins: [tailwindcss()],

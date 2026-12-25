@@ -480,7 +480,7 @@ test("a library file cannot be picked while its answer is still out", async ({ p
 
   answer()
   await expect(hill).toBeEnabled()
-  await expect(gone.getByText("Dieses Medium lässt sich nicht laden.", { exact: true })).toBeVisible()
+  await expect(gone.getByRole("status")).toHaveText("Dieses Medium lässt sich nicht laden.")
   await expect(gone).toBeDisabled()
   await hill.click()
   expect(await picked()).toBe(`${FIXTURE_URL}late-hill.svg`)
@@ -1131,12 +1131,13 @@ for (const [type, question] of Object.entries(forms)) {
     const media = page.getByTestId("question-media-card")
     expect(await surface(media)).toEqual(title)
     // The empty media card sits flat inside it.
-    const inner = media.locator(".rounded-2xl")
-    if (await inner.count()) {
+    if (type !== "drop-pin") {
+      const inner = media.getByText("Füge ein Bild, Video oder Audio zu deiner Frage hinzu").locator("..")
+      await expect(inner).toHaveCSS("border-top-left-radius", "8px")
       // shadow-none computes to a list of transparent layers.
-      const { shadow } = await surface(inner.first())
+      const { shadow } = await surface(inner)
       expect(shadow.replaceAll("rgba(0, 0, 0, 0)", "")).not.toContain("rgb")
-      await expect(inner.first()).toHaveCSS("border-top-width", "0px")
+      await expect(inner).toHaveCSS("border-top-width", "0px")
     }
   })
 }
@@ -1170,6 +1171,20 @@ for (const viewport of [{ width: 375, height: 667 }, { width: 820, height: 1180 
       await expectTabOrder(page, typeCard(page))
     })
   }
+}
+
+for (const [type, add, group] of [
+  ["fill-blank", "Lücke hinzufügen", "Lücke"],
+  ["matching", "Paar hinzufügen", "Paar"],
+] as const) {
+  test(`${type} names each option group`, async ({ page }) => {
+    await openFixture(page, { width: 375, height: 667 }, "renderEditor", forms[type])
+    await page.getByRole("button", { name: add }).click()
+    for (const index of [1, 2]) {
+      const options = page.getByRole("group", { name: `${group} ${index}`, exact: true })
+      await expect(options.getByRole("radio", { name: "Richtige Option 1" })).toBeVisible()
+    }
+  })
 }
 
 test("the public sentence builder tabs in the order shown at 375", async ({ page }) => {

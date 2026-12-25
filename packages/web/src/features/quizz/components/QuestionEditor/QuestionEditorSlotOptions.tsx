@@ -8,6 +8,7 @@ export type SlotDraft = {
 
 type Props = {
   slot: SlotDraft
+  groupIndex: number
   onChange: (next: SlotDraft) => void
   i18nPrefix?: "fillBlank" | "matching"
   testIdPrefix?: string
@@ -16,6 +17,7 @@ type Props = {
 /** Shared options + correctIndex picker for fill-blank and matching editors. */
 export function QuestionEditorSlotOptions({
   slot,
+  groupIndex,
   onChange,
   i18nPrefix = "fillBlank",
   testIdPrefix = "slot",
@@ -47,7 +49,10 @@ export function QuestionEditorSlotOptions({
   }
 
   return (
-    <div className="flex flex-col gap-2 rounded-lg border border-line bg-surface-2 p-3">
+    <fieldset className="flex min-w-0 flex-col gap-2 rounded-lg border border-line bg-surface-2 p-3">
+      <legend className="sr-only">
+        {t(`quizz:${i18nPrefix}.groupLegend`, { index: groupIndex + 1 })}
+      </legend>
       <span className="text-xs font-semibold uppercase tracking-wide text-ink-subtle">
         {t(`quizz:${i18nPrefix}.optionsLabel`, { defaultValue: "Options" })}
       </span>
@@ -95,7 +100,7 @@ export function QuestionEditorSlotOptions({
         <Plus className="h-4 w-4" />
         {t(`quizz:${i18nPrefix}.optionPlaceholder`, { defaultValue: "Option" })}
       </button>
-    </div>
+    </fieldset>
   )
 }
 

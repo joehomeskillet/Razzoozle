@@ -261,6 +261,7 @@
     "minItemsRequired": "需要至少 2 个项目"
   },
   "fillBlank": {
+    "groupLegend": "第 {{index}} 个空格",
     "addSlot": "添加空格",
     "placeholder": "文本或空格",
     "optionPlaceholder": "选项",
@@ -271,6 +272,7 @@
     "minSlotsRequired": "至少需要 1 个空格"
   },
   "matching": {
+    "groupLegend": "第 {{index}} 对",
     "addItem": "添加配对",
     "labelPlaceholder": "左侧标签",
     "optionPlaceholder": "右侧选项",

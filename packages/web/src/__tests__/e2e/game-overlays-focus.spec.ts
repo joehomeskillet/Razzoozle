@@ -11,6 +11,7 @@ declare global {
     __fireHealth: () => void
     __firePinError: () => void
     __fireGameStatus: (name: string, data: unknown) => void
+    __fireQuestionUpdate: (current: number, total: number) => void
     __firePlayerKicked: (playerId: string) => void
     __fireQuestionUpdate: (current: number, total: number) => void
     __fireStartWarning: () => void
@@ -357,6 +358,10 @@ test.beforeAll(async () => {
             window.__fireGameStatus = (name, data) => {
               fireSocketEvent(EVENTS.GAME.STATUS, { name, data })
             }
+            window.__fireQuestionUpdate = (current, total) => {
+              fireSocketEvent(EVENTS.GAME.UPDATE_QUESTION, { current, total })
+            }
+
             window.__fireQuestionUpdate = (current, total) => {
               fireSocketEvent(EVENTS.GAME.UPDATE_QUESTION, { current, total })
             }

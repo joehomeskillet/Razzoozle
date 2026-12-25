@@ -121,6 +121,14 @@ const serverEvent = (page: Page, event: string, payload: unknown) =>
     [event, payload] as const,
   )
 
+const replyMediaList = (page: Page, items: typeof media) =>
+  expect.poll(() => page.evaluate(
+    (list) => (window as unknown as {
+      replyMediaList: (_items: typeof media) => boolean
+    }).replyMediaList(list),
+    items,
+  )).toBe(true)
+
 const expectConsoleTheme = async (content: Locator) => {
   await expect(content).toBeVisible()
   await expect(content).toHaveCSS("border-top-left-radius", "16px")
@@ -810,7 +818,8 @@ test.describe("DP10 console lists", () => {
   for (const tab of ["catalog", "media"]) {
     test(`${tab} explains and resets an empty search`, async ({ page }) => {
       await openTab(page, tab, phone)
-      await serverEvent(page, `${tab}:data`, tab === "media" ? media : questions)
+      if (tab === "media") await replyMediaList(page, media)
+      else await serverEvent(page, "catalog:data", questions)
       const search = page.locator(`#${tab}-search`)
       await search.fill("missing")
       await expect(page.getByText(/Adjust your search or filters/)).toBeVisible()
@@ -826,7 +835,7 @@ test.describe("DP10 console lists", () => {
     test(`${tab} shows selected rows and previews deletion targets`, async ({ page }) => {
       await openTab(page, tab, DESKTOP)
       if (tab === "media") {
-        await serverEvent(page, "media:data", media)
+        await replyMediaList(page, media)
         const boxes = page.getByRole("article").getByRole("checkbox")
         await expect(boxes).toHaveCount(6)
         await page.setViewportSize(laptop)
@@ -900,7 +909,7 @@ test.describe("DP10 console lists", () => {
   test("empty French library stays below filters and upload is reachable", async ({ page }) => {
     await useLanguage(page, "fr")
     await openTab(page, "media")
-    await serverEvent(page, "media:data", [])
+    await replyMediaList(page, [])
     const group = page.getByRole("group", { name: "Visibilité" })
     const empty = page.getByText("La bibliothèque est vide").locator("..")
     await expect(empty).toBeVisible()
@@ -947,7 +956,7 @@ test.describe("DP10 console lists", () => {
       await page.route(`${ORIGIN}/media/questions/1.webp`, (route) =>
         route.fulfill({ path: path.join(webDir, "public/og-image.webp") }))
       await openTab(page, "media")
-      await serverEvent(page, "media:data", media.slice(0, 2))
+      await replyMediaList(page, media.slice(0, 2))
       const card = page.getByRole("article").first()
       await expect(card).toBeVisible()
       expect((await card.boundingBox())!.width).toBeGreaterThanOrEqual(150)
