@@ -83,13 +83,31 @@ it("keeps a running image generation while the question is a word list", () => {
 })
 
 describe("media requested before the word list becomes questions", () => {
+  const replyToManagerUpload = () => {
+    const uploads = emitted(EVENTS.MEDIA.UPLOAD)
+    expect(uploads).toHaveLength(1)
+    const { filename } = uploads[0] as { filename: string }
+    const savedFilename = `${filename.slice(0, -4)}-9ce1f56a.webp`
+    const url = `/media/questions/${savedFilename}`
+
+    fire(EVENTS.MEDIA.UPLOAD_SUCCESS)
+    expect(emitted(EVENTS.MEDIA.LIST)).toHaveLength(1)
+    fire(EVENTS.MEDIA.DATA, [{ filename: savedFilename, url, category: "questions", type: "image" }])
+
+    return url
+  }
+
   const requests = {
     "generated image": {
       start: () => {
         typeInto(PROMPT, "Igel")
         click(button("quizz:question.media.aiGenerate"))
       },
-      reply: EVENTS.MANAGER.IMAGE_GENERATED,
+      answer: () => {
+        const url = "/media/igel.webp"
+        fire(EVENTS.MANAGER.IMAGE_GENERATED, { url })
+        return url
+      },
     },
     upload: {
       start: () => {
@@ -109,18 +127,9 @@ describe("media requested before the word list becomes questions", () => {
           }),
         )
       },
-      reply: EVENTS.MEDIA.DATA,
+      answer: replyToManagerUpload,
     },
   }
-  // The manager upload is confirmed by the media list, not by a direct URL.
-  const uploaded = () => [
-    {
-      filename: emitted(EVENTS.MEDIA.UPLOAD).at(-1)?.filename,
-      category: "questions",
-      type: "image",
-      url: "/media/igel.webp",
-    },
-  ]
 
   it.each([
     { kind: "generated image", arrives: "before" },
@@ -128,9 +137,7 @@ describe("media requested before the word list becomes questions", () => {
     { kind: "upload", arrives: "before" },
     { kind: "upload", arrives: "after" },
   ] as const)("keeps the $kind that arrives $arrives the replacement", ({ kind, arrives }) => {
-    const { start, reply } = requests[kind]
-    const answer = () =>
-      fire(reply, kind === "upload" ? uploaded() : { url: "/media/igel.webp" })
+    const { start, answer } = requests[kind]
     mountEditor(<QuestionEditor />, [choice("A"), choice("B")])
     start()
     perform(() =>
@@ -150,12 +157,12 @@ describe("media requested before the word list becomes questions", () => {
       }),
     )
 
-    if (arrives === "before") answer()
+    const earlyUrl = arrives === "before" ? answer() : undefined
     click(button("quizz:vokabel.createQuestions"))
-    if (arrives === "after") answer()
+    const url = earlyUrl ?? answer()
 
     expect(editor.questions.map((q) => [q.question, q.media?.url])).toEqual([
-      ["Igel", "/media/igel.webp"],
+      ["Igel", url],
       ["Hund", undefined],
       ["B", undefined],
     ])
@@ -186,11 +193,11 @@ describe("media requested before the word list becomes questions", () => {
     typeInto("quizz:vokabel.wordPlaceholder", "Igel")
     typeInto("quizz:vokabel.translationPlaceholder", "hérisson")
     click(button("quizz:vokabel.createQuestions"))
+    expect(emitted(EVENTS.MEDIA.UPLOAD)).toEqual([])
     perform(() => read())
-    expect(emitted(EVENTS.MEDIA.UPLOAD)).toHaveLength(1)
-    fire(EVENTS.MEDIA.DATA, uploaded())
+    const url = replyToManagerUpload()
 
-    expect(editor.currentQuestion.media?.url).toBe("/media/igel.webp")
+    expect(editor.currentQuestion.media?.url).toBe(url)
   })
 })
 
