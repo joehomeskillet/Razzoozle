@@ -290,6 +290,14 @@ export const PlayerGamePage = () => {
     receiveFlowerBattlePlayerStatus(payload, gameIdParam)
   })
 
+  // Arrives after every resolution, so the HUD keeps up with the beamer.
+  useEvent(EVENTS.PLAYER.DEEP_SEA_STATUS, (payload) => {
+    if (!gameIdParam || payload.gameId !== gameIdParam) {
+      return
+    }
+    hydrateDeepSeaPlayerStatus(payload, gameIdParam)
+  })
+
   useEvent(EVENTS.FLOWER_BATTLE.POWERUP_OFFERED, (payload) => {
     if (!gameIdParam) {
       return

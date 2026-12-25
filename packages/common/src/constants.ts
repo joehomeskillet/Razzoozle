@@ -66,6 +66,8 @@ export const EVENTS = {
     ITEM_GRANTED: "player:item:granted",
     /** S2C: personalized PyramidClimb status for this player socket. */
     PYRAMID_STATUS: "player:pyramidStatus",
+    /** S2C: personalized DeepSeaEscape status for this player socket. */
+    DEEP_SEA_STATUS: "player:deepSeaStatus",
   },
   // Low-latency mode: UI-only clock sync (never a scoring input).
   CLOCK: {

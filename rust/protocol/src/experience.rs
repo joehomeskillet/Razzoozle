@@ -873,7 +873,8 @@ pub struct DeepSeaPayload {
 /// already carries a stable `player_id` (`Player.client_id`), so identity is
 /// never ambiguous/absent the way `team_id` can be.
 ///
-/// Emitted only on `player:successReconnect`, built from the SAME stateless
+/// Emitted on `player:successReconnect` and, after every resolution, as
+/// `player:deepSeaStatus`. Built from the SAME stateless
 /// race projection the broadcast uses (`deep_sea_display::build_player_states`),
 /// keyed by the reconnecting player's own `client_id` — never the first
 /// standings row. No `name`: `PlayerReconnectInfo.username` in the SAME
