@@ -7,6 +7,7 @@ import { expect, test, type BrowserContext, type Page } from "@playwright/test"
 import quizFixture from "./fixtures/all-types-quiz.json" with { type: "json" }
 import {
   ensureExperienceModesEnabled,
+  ensureTeamModeEnabled,
   hostClickStartGame,
   managerLogin,
   openOptionsPanel,
@@ -120,6 +121,7 @@ test.describe("Deep-Sea endgame with failure (WP-3)", () => {
       await test.step("Setup: configure deep-sea with 2 players", async () => {
         await managerLogin(host)
         await ensureExperienceModesEnabled(host)
+        await ensureTeamModeEnabled(host)
         await selectQuizRow(host)
         await openOptionsPanel(host)
         await setTeamModeAuto(host)
