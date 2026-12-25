@@ -52,18 +52,18 @@ const QuestionEditorMatching = () => {
   }
 
   return (
-    <div className="z-10 flex flex-col gap-4 rounded-xl bg-white p-4 shadow-sm">
+    <div className="z-10 flex flex-col gap-4 rounded-[var(--radius-theme)] border border-[var(--border-hairline)] bg-[var(--surface)] p-4 shadow-[var(--shadow-flat)]">
       {leftItems.map((item, i) => (
-        <div key={i} className="flex flex-col gap-2 rounded-lg border border-gray-100 p-3">
+        <div key={i} className="flex flex-col gap-2 rounded-lg border border-line p-3">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-sm font-semibold text-gray-700">
+            <span className="text-sm font-semibold text-ink-muted">
               #{i + 1}
             </span>
             <button
               type="button"
               onClick={() => removeItem(i)}
               disabled={leftItems.length <= 1}
-              className="inline-flex min-h-10 items-center gap-1 rounded-md border border-gray-200 bg-status-offline-bg text-status-offline-text px-2 text-sm transition-colors enabled:hover:bg-danger-hover disabled:cursor-not-allowed disabled:opacity-40"
+              className="inline-flex min-h-11 min-w-11 items-center justify-center gap-1 rounded-lg border border-line bg-status-offline-bg text-status-offline-text transition-colors enabled:hover:bg-danger-hover px-2 text-sm disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
               aria-label={t("quizz:matching.removeItem", {
                 defaultValue: "Remove pair",
               })}
@@ -78,7 +78,7 @@ const QuestionEditorMatching = () => {
             placeholder={t("quizz:matching.labelPlaceholder", {
               defaultValue: "Left label",
             })}
-            className="min-h-10 rounded-md border border-gray-200 px-3 text-sm"
+            className="min-h-11 min-w-0 rounded-lg border border-line bg-surface px-3 text-sm text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
             data-testid={`matching-label-${i}`}
           />
           <QuestionEditorSlotOptions
@@ -93,7 +93,7 @@ const QuestionEditorMatching = () => {
       <button
         type="button"
         onClick={addItem}
-        className="inline-flex min-h-11 items-center justify-center gap-2 rounded-md border border-dashed border-gray-300 text-sm font-medium transition-colors enabled:hover:bg-surface-2"
+        className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-dashed border-line text-sm font-medium transition-colors enabled:hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
         data-testid="matching-add-item"
       >
         <Plus className="h-4 w-4" />

@@ -267,7 +267,8 @@
     "optionPlaceholder": "选项",
     "removeSlot": "删除空格",
     "optionsLabel": "空格选项",
-    "correctOption": "正确选项",
+    "correctOption": "正确选项 {{index}}",
+    "removeOption": "移除选项 {{index}}",
     "minSlotsRequired": "至少需要 1 个空格"
   },
   "matching": {
@@ -276,7 +277,8 @@
     "optionPlaceholder": "右侧选项",
     "removeItem": "删除配对",
     "optionsLabel": "选项",
-    "correctOption": "正确选项",
+    "correctOption": "正确选项 {{index}}",
+    "removeOption": "移除选项 {{index}}",
     "minItemsRequired": "至少需要 1 组配对"
   },
   "dropPin": {

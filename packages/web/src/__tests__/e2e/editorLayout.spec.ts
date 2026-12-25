@@ -3,7 +3,7 @@
 // Builds the pages with Vite and opens them without a server.
 // Run from packages/web:
 // playwright test --config src/__tests__/e2e/playwright.config.ts editorLayout
-// Set DP6_SHOTS_DIR or DP18_SHOTS_DIR to keep the screenshots.
+// Set DP6_SHOTS_DIR, DP18_SHOTS_DIR or DP15_SHOTS_DIR to keep the screenshots.
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
 
@@ -15,7 +15,7 @@ const SRC = fileURLToPath(new URL("../../", import.meta.url))
 const FIXTURE_URL = "https://editor-layout-fixture.invalid/"
 const ENTRY = "editor-layout-fixture"
 const SOCKET = "editor-layout-socket"
-const SHOTS = process.env.DP18_SHOTS_DIR ?? process.env.DP6_SHOTS_DIR
+const SHOTS = process.env.DP15_SHOTS_DIR ?? process.env.DP18_SHOTS_DIR ?? process.env.DP6_SHOTS_DIR
 
 const fixture = { js: "", css: "" }
 
@@ -137,7 +137,7 @@ test.beforeAll(async () => {
             import i18n from "@razzoozle/web/i18n"
 
             const prepare = async () => {
-              await i18n.changeLanguage("de")
+              await i18n.changeLanguage(window.editorLanguage ?? "de")
               await i18n.loadNamespaces(["quizz", "errors", "game", "submit", "manager"])
             }
 
@@ -316,7 +316,7 @@ test("config card shares the main card edges at 820", async ({ page }) => {
   const aside = configAside(page)
   await aside.waitFor()
   await shoot(page, "editor-820x1180")
-  const card = page.locator("main .rounded-2xl").first()
+  const card = page.getByTestId("question-media-card")
   const asideBox = await box(aside)
   const cardBox = await box(card)
   expect(Math.abs(asideBox.x - cardBox.x)).toBeLessThanOrEqual(1)
@@ -371,11 +371,11 @@ test("a missing name is one message at 375", async ({ page }) => {
   await openFixture(page, { width: 375, height: 667 }, "renderSubmit")
   await page.getByRole("button", { name: "Frage einreichen" }).click()
   await shoot(page, "submit-375x667-name-error")
-  const message = page.getByText("Bitte gib einen Spitznamen ein")
+  const message = page.getByText("Bitte gib einen Namen ein")
   await expect(message).toHaveCount(1)
   const name = page.locator("#submit-submitted-by")
   await expect(name).toBeFocused()
-  await expect(name).toHaveAccessibleDescription("Bitte gib einen Spitznamen ein")
+  await expect(name).toHaveAccessibleDescription("Bitte gib einen Namen ein")
 })
 
 const choice = {
@@ -400,7 +400,7 @@ for (const viewport of tablets) {
     await player.scrollIntoViewIfNeeded()
     await shoot(page, `audio-${size}`)
     const inner = await box(player)
-    const card = await box(page.locator("main .rounded-2xl").first())
+    const card = await box(page.getByTestId("question-media-card"))
     expect(inner.width).toBeGreaterThanOrEqual(240)
     expect(inner.x).toBeGreaterThanOrEqual(card.x)
     expect(inner.x + inner.width).toBeLessThanOrEqual(card.x + card.width)
@@ -550,3 +550,270 @@ for (const viewport of [{ width: 1366, height: 768 }, { width: 375, height: 667 
     await shoot(page, `catalog-${size}-tags`)
   })
 }
+
+// ── Forms of the question types (dp15) ─────────────────────────────────────
+
+const base = { question: "Wie klingt Stille?", cooldown: 5, time: 20 }
+const LONG = "Gemeindeversammlung und Gesamtschulkommission."
+const hill = { type: "image", url: `${FIXTURE_URL}hill.svg` }
+
+const forms = {
+  "type-answer": { ...base, type: "type-answer", acceptedAnswers: [LONG, "Leise"] },
+  "sentence-builder": { ...base, type: "sentence-builder", chunks: [LONG, "tagt heute", "im Schulhaus"] },
+  sequencing: {
+    ...base,
+    type: "sequencing",
+    items: [{ id: "a", label: LONG }, { id: "b", label: "Zweitens" }, { id: "c", label: "Drittens" }],
+    correctOrder: ["a", "b", "c"],
+  },
+  vokabelliste: {
+    ...base,
+    type: "vokabelliste",
+    vokabel: {
+      rows: [{ word: LONG, translation: LONG }, { word: "tree", translation: "Baum" }],
+      direction: "word-to-translation",
+    },
+  },
+  wortarten: {
+    ...base,
+    type: "wortarten",
+    sentence: LONG,
+    tokens: ["Gemeindeversammlung", "und", "Gesamtschulkommission."],
+    solutions: [0, 7, 0],
+    posSet: ["Nomen", "Verb", "Adjektiv", "Artikel", "Pronomen", "Adverb", "Präposition", "Konjunktion"],
+  },
+  "fill-blank": {
+    ...base,
+    type: "fill-blank",
+    slots: [{ options: [LONG, "Zwei", "Drei"], correctIndex: 0 }],
+    segments: ["Die", "tagt."],
+  },
+  matching: {
+    ...base,
+    type: "matching",
+    leftItems: [{ label: LONG, options: [LONG, "Zwei", "Drei"], correctIndex: 0 }],
+  },
+  "drop-pin": {
+    ...base,
+    type: "drop-pin",
+    media: hill,
+    hotspots: [{ x: 0.125, y: 0.25, w: 0.375, h: 0.5 }],
+    hotspotSpace: "image",
+  },
+  mathematik: { ...base, type: "mathematik", correct: 42, tolerance: 0, decimals: 0 },
+}
+
+/** The card of the open question type: the last block of the canvas. */
+const typeCard = (page: Page) => page.locator("main > div").last().locator("> div")
+
+/** Nothing scrolls sideways and every control ends inside the card. */
+const expectInside = async (card: Locator) => {
+  expect(await card.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0)
+  const frame = await box(card)
+  for (const control of await card.locator("input, textarea, select, button").all()) {
+    const rect = await box(control)
+    expect(rect.x).toBeGreaterThanOrEqual(frame.x)
+    expect(rect.x + rect.width).toBeLessThanOrEqual(frame.x + frame.width + 0.5)
+  }
+}
+
+const expectTouchSize = async (targets: Locator) => {
+  expect(await targets.count()).toBeGreaterThan(0)
+  for (const target of await targets.all()) {
+    const rect = await box(target)
+    expect(Math.round(rect.width)).toBeGreaterThanOrEqual(44)
+    expect(Math.round(rect.height)).toBeGreaterThanOrEqual(44)
+  }
+}
+
+const formSizes = [
+  { width: 375, height: 667 },
+  { width: 390, height: 844 },
+  { width: 820, height: 1180 },
+]
+
+for (const viewport of formSizes) {
+  const size = `${viewport.width}x${viewport.height}`
+  for (const type of ["vokabelliste", "sentence-builder", "sequencing", "fill-blank", "matching"] as const) {
+    test(`${type} keeps every control inside its card at ${size}`, async ({ page }) => {
+      await openFixture(page, viewport, "renderEditor", forms[type])
+      const card = typeCard(page)
+      await card.scrollIntoViewIfNeeded()
+      await shoot(page, `${type}-${size}`)
+      await expectInside(card)
+      await expectTouchSize(card.locator("button"))
+      const radios = card.locator('label:has(input[type="radio"])')
+      if (type === "fill-blank" || type === "matching") await expectTouchSize(radios)
+    })
+  }
+
+  test(`the whole word stays readable at ${size}`, async ({ page }) => {
+    await openFixture(page, viewport, "renderEditor", forms.wortarten)
+    const word = typeCard(page).getByText("Gemeindeversammlung", { exact: true })
+    await word.scrollIntoViewIfNeeded()
+    await shoot(page, `wortarten-${size}`)
+    expect(await word.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0)
+    await expectInside(typeCard(page))
+  })
+}
+
+for (const viewport of [{ width: 820, height: 1180 }, { width: 1366, height: 768 }]) {
+  const size = `${viewport.width}x${viewport.height}`
+  test(`answer fields are wide enough to read at ${size}`, async ({ page }) => {
+    await openFixture(page, viewport, "renderEditor", {
+      ...choice,
+      answers: ["Winterschlaf", "Gemeinde", "Stille", "Lärm"],
+    })
+    const first = page.getByTestId("answer-input-0")
+    await first.scrollIntoViewIfNeeded()
+    await shoot(page, `choice-${size}`)
+    expect((await box(first)).width).toBeGreaterThanOrEqual(180)
+    const second = await box(page.getByTestId("answer-input-1"))
+    // Side by side only where the window leaves room next to the rail.
+    expect(Math.abs(second.y - (await box(first)).y) < 1).toBe(viewport.width >= 1024)
+  })
+}
+
+for (const language of ["de", "fr"]) {
+  for (const viewport of [{ width: 820, height: 1180 }, { width: 1366, height: 768 }]) {
+    const size = `${viewport.width}x${viewport.height}`
+    test(`drop-pin coordinates line up at ${size} in ${language}`, async ({ page }) => {
+      await page.addInitScript((value) => {
+        ;(window as unknown as { editorLanguage: string }).editorLanguage = value
+      }, language)
+      await openFixture(page, viewport, "renderEditor", forms["drop-pin"])
+      const fields = ["x", "y", "w", "h"].map((key) => page.getByTestId(`droppin-${key}-0`))
+      await fields[0].scrollIntoViewIfNeeded()
+      await shoot(page, `drop-pin-${language}-${size}`)
+      const boxes = await Promise.all(fields.map(box))
+      // Two columns below lg, one row from there on.
+      const rows = viewport.width >= 1024 ? [boxes] : [boxes.slice(0, 2), boxes.slice(2)]
+      for (const row of rows) {
+        for (const rect of row) expect(Math.abs(rect.y - row[0].y)).toBeLessThanOrEqual(1)
+      }
+      for (const key of ["x", "y", "w", "h"]) {
+        const percent = page.getByTestId(`droppin-percent-${key}-0`)
+        const lines = await percent.evaluate((el) => el.getClientRects().length && el.getBoundingClientRect().height / parseFloat(getComputedStyle(el).lineHeight))
+        expect(lines).toBeLessThan(1.5)
+      }
+      const minus = typeCard(page).locator("button").filter({ has: page.locator(".lucide-minus") })
+      expect((await box(minus)).height).toBeLessThanOrEqual(48)
+      await expectInside(typeCard(page))
+    })
+  }
+}
+
+for (const [type, question] of Object.entries({ ...forms, slider })) {
+  test(`every control shows the same focus outline in the ${type} form`, async ({ page }) => {
+    await openFixture(page, { width: 1366, height: 768 }, "renderEditor", question)
+    const primary = await page.evaluate(() => {
+      const probe = document.createElement("div")
+      probe.style.color = "var(--color-primary)"
+      document.querySelector(".console-shell")?.appendChild(probe)
+      const color = getComputedStyle(probe).color
+      probe.remove()
+      return color
+    })
+    const inForm = await page.locator("main > div").last().locator("input, textarea, select, button, [tabindex]").count()
+    const seen = new Set<string>()
+    const wrong: string[] = []
+    for (let step = 0; step < 90; step += 1) {
+      await page.keyboard.press("Tab")
+      const focused = await page.evaluate(async () => {
+        // Reduced motion leaves a 0.001ms transition on every property.
+        await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))
+        const el = document.activeElement as HTMLElement | null
+        // The media card and the type picker belong to other components.
+        if (!el || el === document.body || el.closest('[data-testid="question-media-card"], [data-testid="question-type-trigger"]')) return null
+        const style = getComputedStyle(el)
+        const id = `${el.tagName}|${el.getAttribute("data-testid") ?? el.getAttribute("aria-label") ?? el.textContent}|${[...document.querySelectorAll("*")].indexOf(el)}`
+        return { id, outline: `${style.outlineStyle} ${style.outlineWidth} ${style.outlineOffset} ${style.outlineColor}` }
+      })
+      if (!focused) continue
+      seen.add(focused.id)
+      if (focused.outline !== `solid 2px 2px ${primary}`) wrong.push(`${focused.id}: ${focused.outline}`)
+    }
+    // The walk must have gone through the whole form, not just the header.
+    expect(seen.size).toBeGreaterThan(inForm)
+    expect([...new Set(wrong)]).toEqual([])
+  })
+}
+
+for (const [type, question] of Object.entries(forms)) {
+  test(`cards of the ${type} form match the question card`, async ({ page }) => {
+    await openFixture(page, { width: 1366, height: 768 }, "renderEditor", question)
+    const surface = (locator: Locator) =>
+      locator.evaluate((el) => {
+        const style = getComputedStyle(el)
+        return { radius: style.borderTopLeftRadius, shadow: style.boxShadow }
+      })
+    const title = await surface(page.locator("main textarea").first().locator(".."))
+    await shoot(page, `cards-${type}-1366x768`)
+    expect(await surface(typeCard(page))).toEqual(title)
+    if (type === "vokabelliste") return
+    const media = page.getByTestId("question-media-card")
+    expect(await surface(media)).toEqual(title)
+    // The empty media card sits flat inside it.
+    const inner = media.locator(".rounded-2xl")
+    if (await inner.count()) {
+      // shadow-none computes to a list of transparent layers.
+      const { shadow } = await surface(inner.first())
+      expect(shadow.replaceAll("rgba(0, 0, 0, 0)", "")).not.toContain("rgb")
+      await expect(inner.first()).toHaveCSS("border-top-width", "0px")
+    }
+  })
+}
+
+/** Tabs through the card and expects every stop right of or below the one before. */
+const expectTabOrder = async (page: Page, card: Locator) => {
+  await card.locator("input").first().focus()
+  const stops: { x: number; y: number; width: number; height: number }[] = []
+  while (await card.evaluate((el) => el.contains(document.activeElement))) {
+    // Relative to the card: focusing scrolls the page under the measurement.
+    const frame = await box(card)
+    const stop = await box(card.locator(":focus"))
+    stops.push({ ...stop, x: stop.x - frame.x, y: stop.y - frame.y })
+    await page.keyboard.press("Tab")
+  }
+  // Three rows of at least an input and two buttons.
+  expect(stops.length).toBeGreaterThanOrEqual(9)
+  for (const [index, next] of stops.slice(1).entries()) {
+    const last = stops[index]
+    const below = next.y >= last.y + last.height - 1
+    const beside = next.y < last.y + last.height && next.x >= last.x + last.width
+    expect(below || beside, `stop ${index + 2} jumps back`).toBe(true)
+  }
+}
+
+for (const viewport of [{ width: 375, height: 667 }, { width: 820, height: 1180 }]) {
+  const size = `${viewport.width}x${viewport.height}`
+  for (const type of ["sentence-builder", "sequencing"] as const) {
+    test(`${type} tabs in the order shown at ${size}`, async ({ page }) => {
+      await openFixture(page, viewport, "renderEditor", forms[type])
+      await expectTabOrder(page, typeCard(page))
+    })
+  }
+}
+
+test("the public sentence builder tabs in the order shown at 375", async ({ page }) => {
+  await openFixture(page, { width: 375, height: 667 }, "renderSubmit")
+  await page.getByTestId("question-type-trigger").click()
+  await page.getByRole("option", { name: /Satzbau/ }).click()
+  const card = page.locator("#submit-section-answers div.z-10").filter({ has: page.locator("input") })
+  await card.locator("input").first().fill(LONG)
+  await card.getByRole("button", { name: "Automatisch erzeugen" }).click()
+  await expectTabOrder(page, card)
+})
+
+test("the public sentence builder keeps every control inside its card at 375", async ({ page }) => {
+  await openFixture(page, { width: 375, height: 667 }, "renderSubmit")
+  await page.getByTestId("question-type-trigger").click()
+  await page.getByRole("option", { name: /Satzbau/ }).click()
+  const card = page.locator("#submit-section-answers div.z-10").filter({ has: page.locator("input") })
+  await card.scrollIntoViewIfNeeded()
+  await card.locator("input").first().fill(LONG)
+  await card.getByRole("button", { name: "Automatisch erzeugen" }).click()
+  await shoot(page, "submit-sentence-375x667")
+  await expectInside(card)
+  await expectTouchSize(card.locator("button"))
+})

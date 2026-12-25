@@ -267,7 +267,8 @@
     "optionPlaceholder": "Option",
     "removeSlot": "Lücke entfernen",
     "optionsLabel": "Optionen der Lücke",
-    "correctOption": "Richtige Option",
+    "correctOption": "Richtige Option {{index}}",
+    "removeOption": "Option {{index}} entfernen",
     "minSlotsRequired": "Mindestens 1 Lücke erforderlich"
   },
   "matching": {
@@ -276,7 +277,8 @@
     "optionPlaceholder": "Rechte Option",
     "removeItem": "Paar entfernen",
     "optionsLabel": "Optionen",
-    "correctOption": "Richtige Option",
+    "correctOption": "Richtige Option {{index}}",
+    "removeOption": "Option {{index}} entfernen",
     "minItemsRequired": "Mindestens 1 Paar erforderlich"
   },
   "dropPin": {

@@ -267,7 +267,8 @@
     "optionPlaceholder": "Option",
     "removeSlot": "Remove blank",
     "optionsLabel": "Blank options",
-    "correctOption": "Correct option",
+    "correctOption": "Correct option {{index}}",
+    "removeOption": "Remove option {{index}}",
     "minSlotsRequired": "At least 1 blank required"
   },
   "matching": {
@@ -276,7 +277,8 @@
     "optionPlaceholder": "Right option",
     "removeItem": "Remove pair",
     "optionsLabel": "Options",
-    "correctOption": "Correct option",
+    "correctOption": "Correct option {{index}}",
+    "removeOption": "Remove option {{index}}",
     "minItemsRequired": "At least 1 pair required"
   },
   "dropPin": {
