@@ -4,5 +4,6 @@
   "registering": "Anzeige wird vorbereitet …",
   "waitingForManager": "Warten auf die Kopplung durch die Leitung …",
   "waitingForGame": "Warten auf den Spielstart …",
-  "defaultName": "Beamer"
+  "defaultName": "Beamer",
+  "pairingLost": "Die Verbindung zum Spiel wurde getrennt. Kopple die Anzeige erneut."
 }
