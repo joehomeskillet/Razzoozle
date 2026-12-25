@@ -5,7 +5,7 @@
 // `renderToStaticMarkup`, and the upload-error state transition drives the real
 // AvatarPicker function through a minimal hook harness (no extra dependencies).
 
-import { AVATAR_MAX_BYTES } from "@razzoozle/common/constants"
+import { AVATAR_MAX_BYTES, EVENTS } from "@razzoozle/common/constants"
 import deGame from "@razzoozle/web/locales/de/game.json"
 import type { ChangeEvent, ReactElement, ReactNode } from "react"
 import { isValidElement } from "react"
@@ -132,6 +132,32 @@ const findElement = (
 }
 
 describe("AvatarPicker (AG-03)", () => {
+  it("stores and sends a short DiceBear reference when re-rolling", () => {
+    mockSetAvatar.mockClear()
+    mockSocketEmit.mockClear()
+    hookHarness.clear()
+    hookHarness.active = true
+
+    try {
+      const roll = findElement(
+        AvatarPicker(),
+        (el) => el.props.children === deGame.avatar.reroll,
+      )?.props.onClick as (() => void) | undefined
+      expect(roll).toBeDefined()
+      roll!()
+
+      expect(mockSetAvatar).toHaveBeenCalledWith(
+        expect.stringMatching(/^dicebear:bottts:.+$/u),
+      )
+      expect(mockSocketEmit).toHaveBeenCalledWith(EVENTS.PLAYER.SET_AVATAR, {
+        avatar: mockSetAvatar.mock.calls[0]?.[0],
+      })
+    } finally {
+      hookHarness.active = false
+      hookHarness.clear()
+    }
+  })
+
   it("shows uploadHint initially inside the reserved status line", () => {
     const html = renderToStaticMarkup(<AvatarPicker />)
 
