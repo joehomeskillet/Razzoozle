@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { CelebrationService } from "./CelebrationService"
 
@@ -16,9 +16,13 @@ vi.mock("canvas-confetti", () => ({
 
 describe("CelebrationService", () => {
   beforeEach(() => {
+    // The particle count depends on the device, not on the machine that runs the test.
+    vi.stubGlobal("navigator", { hardwareConcurrency: 8, deviceMemory: 8 })
     createWorker.mockClear()
     fire.mockClear()
   })
+
+  afterEach(() => vi.unstubAllGlobals())
 
   it("dispatches a center salvo through the real confetti adapter", async () => {
     const service = new CelebrationService()

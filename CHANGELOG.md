@@ -18,6 +18,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 - Migrations `023`–`029` add experience-mode configuration, organizations, quiz visibility, hashed solo session tokens, legacy organization repair, and persistent catalog add requests. See the [migration runbook](docs/operations/migrations.md) for the embedded `razzoozle-server migrate` command and the backup and ledger checks for existing databases.
 
+## [Release 5] — 2026-12-25
+
+### Fixed
+
+- A read-only host tab shows only the game it switched to. The slider hint says when no selectable answer matches the target.
+- A downward swipe during a question does not reload the page on Android phones.
+
+### Technical
+
+- The GitHub container checks pin action releases that exist, and one test no longer depends on the number of processor cores.
+
 ## [Release 4] — 2026-12-25
 
 ### Changed
