@@ -173,7 +173,9 @@
     "slotTooManyOptions": "Se permiten como máximo 12 opciones",
     "slotOptionEmpty": "Una opción no puede estar vacía",
     "matchingLabelEmpty": "Una etiqueta de emparejamiento no puede estar vacía",
-    "themeIdTooLong": "El ID del tema no puede superar los 80 caracteres"
+    "themeIdTooLong": "El ID del tema no puede superar los 80 caracteres",
+    "storageFailed": "No se pudo guardar el cuestionario. Inténtalo de nuevo más tarde.",
+    "subjectTooLong": "El título del cuestionario no puede superar los 255 caracteres."
   },
   "route": {
     "back": "Volver al inicio",

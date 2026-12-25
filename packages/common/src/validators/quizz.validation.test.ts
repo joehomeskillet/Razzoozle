@@ -242,6 +242,28 @@ describe("questionValidator & quizzValidator - field paths", () => {
     }
   })
 
+  it("limits quiz titles to 255 Unicode scalar values on write", () => {
+    const quiz = {
+      subject: "🌳".repeat(255),
+      questions: [{
+        question: "Q?",
+        type: "choice",
+        answers: ["A", "B"],
+        solutions: [0],
+        cooldown: 5,
+        time: 20,
+      }],
+    }
+    expect(quizzValidator.safeParse(quiz).success).toBe(true)
+
+    const legacyQuiz = { ...quiz, subject: `${quiz.subject}🌳` }
+    expect(quizzReadValidator.safeParse(legacyQuiz).success).toBe(true)
+    const result = quizzValidator.safeParse(legacyQuiz)
+    expect(result.error?.issues).toMatchObject([
+      { message: "errors:quizz.subjectTooLong", path: ["subject"] },
+    ])
+  })
+
   it("rejects themeId > 80 chars with localized key and path", () => {
     const res = quizzValidator.safeParse({
       subject: "Quiz",

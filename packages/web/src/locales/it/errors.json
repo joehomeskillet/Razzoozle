@@ -173,7 +173,9 @@
     "slotTooManyOptions": "Sono consentite al massimo 12 opzioni",
     "slotOptionEmpty": "Un'opzione non può essere vuota",
     "matchingLabelEmpty": "Un'etichetta di abbinamento non può essere vuota",
-    "themeIdTooLong": "L'ID del tema non può superare gli 80 caratteri"
+    "themeIdTooLong": "L'ID del tema non può superare gli 80 caratteri",
+    "storageFailed": "Non è stato possibile salvare il quiz. Riprova più tardi.",
+    "subjectTooLong": "Il titolo del quiz non può superare i 255 caratteri."
   },
   "route": {
     "back": "Torna alla home",
