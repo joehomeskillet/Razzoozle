@@ -1173,11 +1173,11 @@ async fn finished_result_retries_after_removal_and_restart_without_duplicates() 
         .expect("disposable DATABASE_URL required")
         .parse()
         .unwrap();
-    assert_eq!(options.get_host(), "127.0.0.1");
     assert!(
-        options
-            .get_database()
-            .is_some_and(|name| name == "testdb" || name.starts_with("rzz_")),
+        matches!(options.get_host(), "127.0.0.1" | "localhost")
+            && options
+                .get_database()
+                .is_some_and(|name| name == "testdb" || name.starts_with("rzz_")),
         "use a local disposable database named testdb or rzz_*"
     );
     let pool = sqlx::postgres::PgPoolOptions::new()
