@@ -648,6 +648,9 @@ export function createTrenchScene(
       slots.clear()
       fernSections.clear()
       mittelSections.clear()
+      // The section manager mounts its own instances, so root does not own these.
+      layers.farRock.destroy({ children: true })
+      layers.bioDecor.destroy({ children: true })
       hud.destroy()
       if (root.parent) {
         root.parent.removeChild(root)

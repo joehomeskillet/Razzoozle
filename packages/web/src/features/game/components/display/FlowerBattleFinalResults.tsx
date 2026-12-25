@@ -1,8 +1,7 @@
-import { useEffect, useId } from "react"
+import { useId } from "react"
 import { useTranslation } from "react-i18next"
 
 import type { FinalResultsProjection } from "../../../../../../../rust/protocol/bindings/FinalResultsProjection"
-import { playFinaleFanfareSound } from "../../utils/finaleFanfareSound"
 
 export interface FlowerBattleFinalResultsProps {
   projection: FinalResultsProjection
@@ -19,7 +18,6 @@ const compareText = (left: string, right: string): number => {
 /**
  * FlowerBattleFinalResults — team-first finale standings on shallow garden beds.
  * Scaffolded via `pnpm g:display FlowerBattleFinalResults`.
- * WP-33a: Plays finale fanfare on mount.
  */
 export function FlowerBattleFinalResults({
   projection,
@@ -71,11 +69,6 @@ export function FlowerBattleFinalResults({
             points: player.points,
             rank: player.rank,
           }))
-
-  // WP-33a: Play finale fanfare on mount, once per completion.
-  useEffect(() => {
-    playFinaleFanfareSound()
-  }, [])
 
   return (
     <section
